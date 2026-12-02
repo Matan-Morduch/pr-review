@@ -39,7 +39,7 @@ describe('import lines', () => {
   })
 
   it('knows builder files by name or folder, code files only', () => {
-    expect(['go/x/price-builder.go', 'a/client_builders.ts', 'go/model/builder.go', 'packages/frontend/src/testkit/builders/invoice.ts', 'go/app/app-builders/payment/setup.go'].map(isBuilderFile)).toEqual([true, true, true, true, true])
+    expect(['go/x/price-builder.go', 'a/client_builders.ts', 'go/model/builder.go', 'packages/frontend/src/testkit/builders/invoice.ts', 'go/app/app-builders/payment/setup.go'].map(isBuilderFile)).toEqual([true, false, true, true, false])
     expect(['go/x/rebuilder.go', 'docs/service-builder.md', 'go/x/price-builder_test.go', 'go/x/building.go'].map(isBuilderFile)).toEqual([false, false, false, false])
   })
 

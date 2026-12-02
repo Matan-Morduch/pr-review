@@ -1,9 +1,10 @@
 import { type DiffLine, parsePatch } from './diff'
 
 const CODE_FILE = /\.(go|ts|tsx|js|jsx|mjs|cjs|mts|cts|py)$/i
-const BUILDER_NAME = /(^|[-_.])builders?$/i
+const BUILDER_NAME = /(^|[-_.])builder$/i
+const BUILDER_FOLDER = /^builders?$/i
 const TEST_SUFFIX = /(_test|[._-](test|spec))$/i
-const TEST_FOLDER = /^(__tests__|tests?|testing|testutils?|testkit|testdata|fakes?|fake-.+|mocks?|drivers?|fixtures?|e2e)$/i
+const TEST_FOLDER = /^(__tests__|tests?|testing|testutils?|testkit|testdata|fakes?|fake-.+|mocks?|drivers?|fixtures?|orchestrators?|e2e)$/i
 const TEST_SUPPORT_NAME = /(^|[-_.])(driver|fake|fixture|mock|testkit|test-?utils?)s?$/i
 
 const stemOf = (path: string) => {
@@ -14,7 +15,7 @@ const stemOf = (path: string) => {
 const foldersOf = (path: string) => path.split('/').slice(0, -1)
 
 export const isBuilderFile = (path: string): boolean =>
-  CODE_FILE.test(path) && (BUILDER_NAME.test(stemOf(path)) || foldersOf(path).some((folder) => BUILDER_NAME.test(folder)))
+  CODE_FILE.test(path) && (BUILDER_NAME.test(stemOf(path)) || foldersOf(path).some((folder) => BUILDER_FOLDER.test(folder)))
 
 export const isTestCode = (path: string): boolean => {
   const stem = stemOf(path)

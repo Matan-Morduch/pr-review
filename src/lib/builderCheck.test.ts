@@ -81,7 +81,8 @@ describe('productionUsesOf', () => {
 describe('file kinds', () => {
   it('knows builder files, their test files and test code', () => {
     expect(isBuilderFile('go/x/invoice-builder.go')).toBe(true)
-    expect(isBuilderFile('go/x/builders/invoice.go')).toBe(true)
+    expect(isBuilderFile('go/x/app-payment-builders/payments-module.go')).toBe(false)
+    expect(isBuilderFile('go/x/app-payment-builders/build-payout-handler.go')).toBe(false)
     expect(isBuilderFile('go/x/rebuilder.go')).toBe(false)
     expect(isBuilderTestFile('go/x/invoice-builder_test.go')).toBe(true)
     expect(isBuilderTestFile('go/x/invoice_test.go')).toBe(false)
