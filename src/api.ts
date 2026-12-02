@@ -1,3 +1,4 @@
+import type { Job, JobRequest } from './hub/jobs'
 import type { AutomationView, ProjectSettings, ServerNotice } from './hub/automation'
 import type { BuilderFinding } from './lib/builderCheck'
 import type { OrchestratorView } from './hub/orchestrator'
@@ -355,3 +356,18 @@ export const dismissAutomationNotice = (id: string) => request<{ notices: Server
 export const sendOrchestratorHandoff = (ticket: string, at: string, position: number) => request<OrchestratorView>(orchestratorPath('/handoff', ticket), { method: 'POST', ...json({ at, position }) })
 
 export const relayOrchestratorAnswer = (ticket: string, at: string, position: number) => request<OrchestratorView>(orchestratorPath('/relay', ticket), { method: 'POST', ...json({ at, position }) })
+
+export interface JobView extends Job {
+  title: string
+  summary: string
+  needsYou: boolean
+  next: JobRequest[]
+}
+
+const jobsPath = (path: string, ticket: string) => `/api/jobs${path}?ticket=${encodeURIComponent(ticket)}`
+
+export const fetchJobs = (ticket: string) => request<{ jobs: JobView[] }>(jobsPath('', ticket))
+
+export const requestJob = (ticket: string, job: JobRequest) => request<{ jobs: JobView[] }>(jobsPath('', ticket), { method: 'POST', ...json(job) })
+
+export const stopJob = (ticket: string, id: string) => request<{ jobs: JobView[] }>(jobsPath('/stop', ticket), { method: 'POST', ...json({ id }) })

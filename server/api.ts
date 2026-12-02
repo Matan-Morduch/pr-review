@@ -18,6 +18,7 @@ import { addMachine, hostOfPr, listMachines, machineLoads, machineStatuses, remo
 import { afterHandoff, afterOrchestrator, isHandoffFollowUp, isOrchestratorFollowUp, relayOrchestratorAnswer, sendOrchestratorHandoff, loadOrchestrator, orchestratorKey, requireTicket, resetOrchestrator, runOrchestrator, stopOrchestrator } from './orchestrator.ts'
 import { afterRollout, automationNotices, dismissNotice, isRolloutFollowUp, loadAutomation, pollNow, saveAutomationSettings } from './automation.ts'
 import { linearStates } from './hub.ts'
+import { afterJob, isJobFollowUp, jobNotices, listJobs, markJobSeen, requestJob, stopJob } from './jobs.ts'
 import { markBuildersApplied, publicSkipReview, readSkipReview, saveSkipReview } from './skipReview.ts'
 import { type AfterReview, isAfterReview } from '../src/review/afterReview.ts'
 import { feedbackReport } from '../src/review/feedbackReport.ts'
@@ -394,7 +395,7 @@ const startOrderRun = (ref: PrRef, request: RunRequest, mode: OrderMode) => {
 }
 
 const resumedRuns = resumeKeptRuns((_key, _run, followUp) =>
-  isReviewFollowUp(followUp) ? afterReview(followUp) : isOrderFollowUp(followUp) ? afterOrder(followUp) : isMergeFixFollowUp(followUp) ? afterMergeFix(followUp) : isExplainFollowUp(followUp) ? afterExplain(followUp) : isOrchestratorFollowUp(followUp) ? afterOrchestrator(followUp) : isRolloutFollowUp(followUp) ? afterRollout(followUp) : isHandoffFollowUp(followUp) ? afterHandoff(followUp) : undefined,
+  isReviewFollowUp(followUp) ? afterReview(followUp) : isOrderFollowUp(followUp) ? afterOrder(followUp) : isMergeFixFollowUp(followUp) ? afterMergeFix(followUp) : isExplainFollowUp(followUp) ? afterExplain(followUp) : isOrchestratorFollowUp(followUp) ? afterOrchestrator(followUp) : isRolloutFollowUp(followUp) ? afterRollout(followUp) : isHandoffFollowUp(followUp) ? afterHandoff(followUp) : isJobFollowUp(followUp) ? afterJob(followUp) : undefined,
 )
 if (resumedRuns.length > 0) console.log(`[pr-review] following again after a restart: ${resumedRuns.join(', ')}`)
 
@@ -440,8 +441,16 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     await requireJson(req)
     return remote(pollNow(requireTicket(url.searchParams.get('ticket'))))
   }
-  if (url.pathname === '/automation/notices' && req.method === 'GET') return automationNotices()
-  if (url.pathname === '/automation/dismiss' && req.method === 'POST') return dismissNotice(await requireJson(req))
+  if (url.pathname === '/automation/notices' && req.method === 'GET') return { notices: [...(await automationNotices()).notices, ...(await jobNotices())] }
+  if (url.pathname === '/automation/dismiss' && req.method === 'POST') {
+    const body = await requireJson(req)
+    if (typeof body.id === 'string' && body.id.startsWith('job:')) await markJobSeen(body.id.slice('job:'.length))
+    else await dismissNotice(body)
+    return { notices: [...(await automationNotices()).notices, ...(await jobNotices())] }
+  }
+  if (url.pathname === '/jobs' && req.method === 'GET') return listJobs(requireTicket(url.searchParams.get('ticket')))
+  if (url.pathname === '/jobs' && req.method === 'POST') return remote(requestJob(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))
+  if (url.pathname === '/jobs/stop' && req.method === 'POST') return stopJob(requireTicket(url.searchParams.get('ticket')), await requireJson(req))
   if (url.pathname === '/automation/linear-states' && req.method === 'GET') return remote(linearStates(requireTicket(url.searchParams.get('ticket'))).then((states) => ({ states })))
   if (url.pathname === '/orchestrator' && req.method === 'GET') return loadOrchestrator(requireTicket(url.searchParams.get('ticket')))
   if (url.pathname === '/orchestrator/run' && req.method === 'POST') return remote(runOrchestrator(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))

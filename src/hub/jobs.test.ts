@@ -1,0 +1,113 @@
+import { describe, expect, it } from 'vitest'
+import { dueAtHours, followUps, type Job, jobPrompt, jobSummary, needsYou, parseJobResult } from './jobs'
+
+const settings = { fullstack: 'Dana Levi', slackChannel: '#shop-checkout', auto: true }
+
+const job = (change: Partial<Job>): Job => ({
+  id: 'j1',
+  ticket: 'SHOP-1',
+  kind: 'investigate',
+  subject: 'SHOP-9',
+  input: { bug: 'SHOP-9' },
+  state: 'done',
+  by: 'app',
+  createdAt: '2026-12-02T10:00:00.000Z',
+  startedAt: '2026-12-02T10:00:00.000Z',
+  finishedAt: '2026-12-02T10:05:00.000Z',
+  result: null,
+  answer: '',
+  seen: false,
+  ...change,
+})
+
+describe('parseJobResult', () => {
+  it('reads the JSON at the end of an answer, also when it holds nested objects', () => {
+    expect(parseJobResult('Done.\n{"passed": 3, "bugs": [{"title": "Totals", "area": "backend"}]}')).toEqual({ passed: 3, bugs: [{ title: 'Totals', area: 'backend' }] })
+  })
+
+  it('answers nothing when there is no JSON', () => {
+    expect(parseJobResult('I could not finish.')).toBeNull()
+  })
+})
+
+describe('followUps', () => {
+  it('does nothing by itself while automatic actions are off', () => {
+    expect(followUps(job({ result: { area: 'backend', sure: true, summary: 'nil map' } }), { ...settings, auto: false })).toEqual([])
+  })
+
+  it('starts a fix for a backend bug it is sure about', () => {
+    expect(followUps(job({ result: { area: 'backend', sure: true, summary: 'nil map' } }), settings)).toEqual([{ kind: 'fix', subject: 'SHOP-9', input: { bug: 'SHOP-9', context: 'nil map' } }])
+  })
+
+  it('hands a frontend bug to the fullstack developer, when one is set', () => {
+    expect(followUps(job({ result: { area: 'frontend', sure: true, summary: 'button state' } }), settings)).toEqual([{ kind: 'handover', subject: 'SHOP-9', input: { bug: 'SHOP-9', summary: 'button state' } }])
+    expect(followUps(job({ result: { area: 'frontend', sure: true, summary: 'button state' } }), { ...settings, fullstack: null })).toEqual([])
+  })
+
+  it('leaves a bug it is not sure about to you', () => {
+    expect(followUps(job({ result: { area: 'backend', sure: false, summary: 'maybe' } }), settings)).toEqual([])
+  })
+
+  it('turns sure dev test bugs into tickets and sends the questions to the channel', () => {
+    const done = job({ kind: 'devtest', subject: 'SHOP-1', result: { bugs: [{ title: 'Totals wrong', area: 'backend', sure: true, detail: 'steps' }, { title: 'Maybe', area: 'frontend', sure: false, detail: '' }], questions: ['Is zero allowed?'] } })
+    expect(followUps(done, settings)).toEqual([
+      { kind: 'ticket', subject: 'Totals wrong', input: { title: 'Totals wrong', detail: 'steps', area: 'backend' } },
+      { kind: 'ask', subject: '1 questions', input: { questions: '1. Is zero allowed?' } },
+    ])
+  })
+
+  it('fixes the backend bug a new ticket was made for', () => {
+    expect(followUps(job({ kind: 'ticket', subject: 'Totals wrong', input: { title: 'Totals wrong', detail: 'steps', area: 'backend' }, result: { id: 'SHOP-12', url: '', existed: false } }), settings)).toEqual([
+      { kind: 'fix', subject: 'SHOP-12', input: { bug: 'SHOP-12', context: 'steps' } },
+    ])
+  })
+
+  it('asks for another fix when the first one did not solve the bug on demo', () => {
+    const failed = job({ kind: 'verify', subject: 'SHOP-9', input: { bugs: 'SHOP-9', pr: '7' }, result: { fixed: false, detail: 'still 0' } })
+    expect(followUps(failed, settings)).toEqual([{ kind: 'fix', subject: 'SHOP-9', input: { bug: 'SHOP-9', context: 'The fix in pull request #7 did not solve it on demo: still 0' } }])
+  })
+})
+
+describe('needsYou', () => {
+  it('calls you for a failed job, an unsure finding and a fix that did not work', () => {
+    expect(needsYou(job({ state: 'failed' }))).toBe(true)
+    expect(needsYou(job({ result: { area: 'backend', sure: false } }))).toBe(true)
+    expect(needsYou(job({ kind: 'verify', result: { fixed: false } }))).toBe(true)
+  })
+
+  it('stays quiet for a sure finding, a fix that works, and anything you have seen', () => {
+    expect(needsYou(job({ result: { area: 'backend', sure: true } }))).toBe(false)
+    expect(needsYou(job({ kind: 'verify', result: { fixed: true } }))).toBe(false)
+    expect(needsYou(job({ state: 'failed', seen: true }))).toBe(false)
+  })
+})
+
+describe('jobSummary and jobPrompt', () => {
+  it('sums up a dev test', () => {
+    expect(jobSummary(job({ kind: 'devtest', result: { passed: 12, failed: 2, bugs: [{ area: 'backend' }, { area: 'frontend' }], questions: ['a'] } }))).toBe('12 passed, 2 failed · 2 bugs (1 backend, 1 frontend) · 1 questions for product')
+  })
+
+  it('names the person and the channel from the project settings', () => {
+    expect(jobPrompt({ ticket: 'SHOP-1', kind: 'handover', input: { bug: 'SHOP-9', summary: 'button state' } }, settings)).toContain('assign SHOP-9 to Dana Levi')
+    expect(jobPrompt({ ticket: 'SHOP-1', kind: 'spec-sync', input: {} }, settings)).toContain('#shop-checkout')
+  })
+
+  it('keeps a fix from merging or marking ready', () => {
+    expect(jobPrompt({ ticket: 'SHOP-1', kind: 'fix', input: { bug: 'SHOP-9' } }, settings)).toContain('Never merge a pull request, never mark one ready for review')
+  })
+})
+
+describe('dueAtHours', () => {
+  const at = (hour: number, minute = 0) => new Date(2026, 11, 2, hour, minute)
+
+  it('is due once the hour has come and it did not run since', () => {
+    expect(dueAtHours([10, 18], null, at(10, 5))).toBe(true)
+    expect(dueAtHours([10, 18], at(10, 6).toISOString(), at(10, 30))).toBe(false)
+    expect(dueAtHours([10, 18], at(10, 6).toISOString(), at(18, 1))).toBe(true)
+  })
+
+  it('is not due before the first hour of the day, or long after a missed one', () => {
+    expect(dueAtHours([10, 18], null, at(9, 59))).toBe(false)
+    expect(dueAtHours([10], null, at(17))).toBe(false)
+  })
+})

@@ -78,6 +78,12 @@ Drill-in ("go to declaration") asks a real Go type checker first and falls back 
 
 A browser allows about 6 connections to the app at once, shared by every open tab and window. A run stream (`useRunStream` in `src/review/useClaudeRun.ts`) holds one for as long as it is open. On 2 Dec 2026 three open PR tabs held all six, and a fourth tab could not load at all. So: a stream closes while its tab is hidden and reopens when it is shown (the server sends the whole run again on connect), and a stream is opened only while something needs it. Do not add a connection that stays open per tab without the same care.
 
+## Jobs and automatic actions
+
+`server/jobs.ts`, `server/automation.ts` and the hand-off in `server/orchestrator.ts` start Claude runs that write for real: Linear tickets and states, Slack messages, branches and draft pull requests, a merge of the dev test plan PR in `playwright-e2e`. Never start a job, turn on a project's Automatic actions, or send a hand-off to test something (`POST /api/jobs`, `PUT /api/automation/settings` with `auto: true`, `POST /api/orchestrator/handoff`). The decisions are pure functions in `src/hub/jobs.ts`, `src/hub/automation.ts` and `src/hub/orchestrator.ts`; test those with made-up data. Read-only jobs (`done-report`, `investigate`, `spec-sync`, `improvements`, `replies`) may be run when the user asks. The three timers do not run under Vitest; keep the guards.
+
+Every job prompt forbids merging, marking a PR ready and touching production. Keep that sentence when changing a prompt, and keep every new automatic step behind the project's `auto` switch with a manual button beside it.
+
 ## Machines
 
 A PR's Claude sessions and checkout live on one machine, kept in `data/machines.json` (`server/machines.ts`). Server code that talks to a machine for a PR must take the host from `hostOfPr(ref)`, never from `SSH_HOST` directly and never from the browser: a run request's `host` is set by the server. A host must match `SSH_TARGET` in `server/vm.ts` before it reaches `ssh` (it must not be able to start with `-`).

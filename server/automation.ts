@@ -209,6 +209,12 @@ if (!process.env.VITEST) {
   holder.prReviewAutomationTimer.unref()
 }
 
+export const automationState = async (ticket: string) => {
+  const stored = await read()
+  const project = projectOf(stored, ticket)
+  return { settings: project.settings, bugs: project.bugs, rollouts: stored.rollouts.filter((rollout) => rollout.ticket === ticket) }
+}
+
 export const isAutomatic = async (ticket: string): Promise<boolean> => projectOf(await read(), ticket).settings.auto
 
 export const loadAutomation = async (ticket: string): Promise<AutomationView> => {

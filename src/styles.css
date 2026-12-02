@@ -5457,3 +5457,64 @@ body.drawer-open .layout-wide > .sidebar-expand {
   gap: 8px;
   align-items: center;
 }
+
+.automation-bug {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+
+.automation-bug > .automation-row {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.automation-actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.automation-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.automation-job {
+  padding: 6px 8px;
+  border-radius: 6px;
+}
+
+.automation-job-new {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.automation-job > summary {
+  display: grid;
+  gap: 2px;
+  cursor: pointer;
+  list-style: none;
+  font-size: calc(12px * var(--fs));
+}
+
+.automation-job-title {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: calc(13px * var(--fs));
+  font-weight: 600;
+}
+
+.automation-job-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.automation-job-body pre {
+  max-width: 100%;
+  overflow-x: auto;
+}

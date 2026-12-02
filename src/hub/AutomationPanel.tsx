@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import { fetchAutomation, pollAutomation, saveAutomationSettings } from '../api'
+import { dismissAutomationNotice, fetchAutomation, fetchJobs, type JobView, pollAutomation, requestJob, saveAutomationSettings, stopJob } from '../api'
+import { ClaudeText } from '../components/Markdown'
+import { JOB_TITLE, type JobRequest } from './jobs'
 import { timeAgo } from '../lib/time'
 import { type AutomationView, openBugs, type ProjectSettings } from './automation'
 
@@ -32,6 +34,26 @@ export const AutomationPanel = ({ ticket }: { ticket: string }) => {
   const [open, setOpenState] = useState(() => readOpen(ticket))
   const [checking, setChecking] = useState(false)
   const [draft, setDraft] = useState<ProjectSettings | null>(null)
+  const [jobs, setJobs] = useState<JobView[]>([])
+  const loadJobs = useCallback(() => {
+    fetchJobs(ticket)
+      .then((answer) => setJobs(answer.jobs))
+      .catch(() => undefined)
+  }, [ticket])
+  const busy = jobs.some((job) => job.state === 'queued' || job.state === 'running')
+  useEffect(() => {
+    loadJobs()
+    const timer = window.setInterval(() => document.visibilityState === 'visible' && loadJobs(), busy ? 8000 : REFRESH_MS)
+    return () => window.clearInterval(timer)
+  }, [loadJobs, busy])
+  const ask = (job: JobRequest) =>
+    void requestJob(ticket, job)
+      .then((answer) => {
+        setJobs(answer.jobs)
+        setError(null)
+      })
+      .catch((failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)))
+  const asked = (kind: string, subject: string) => jobs.some((job) => job.kind === kind && job.subject === subject && (job.state === 'queued' || job.state === 'running'))
   const act = useCallback(async (work: () => Promise<AutomationView>) => {
     try {
       setView(await work())
@@ -88,20 +110,101 @@ export const AutomationPanel = ({ ticket }: { ticket: string }) => {
           )}
           {view && view.bugs.length > 0 && (
             <div className="automation-list">
-              {view.bugs.map((bug) => (
-                <a className="automation-row" key={bug.id} href={bug.url} target="_blank" rel="noreferrer">
-                  <span className="hub-code">{bug.id}</span>
-                  <span className="automation-title">
-                    {bug.isNew && <span className="hub-text-changed">new · </span>}
-                    {bug.title}
-                  </span>
-                  <span className="muted">
-                    {bug.state}
-                    {bug.assignee ? ` · ${bug.assignee}` : ' · nobody assigned'}
-                    {bug.creator ? ` · from ${bug.creator}` : ''}
-                    {bug.prs.length > 0 ? ` · PR ${bug.prs.map((number) => `#${number}`).join(', ')}` : ' · no PR yet'}
-                  </span>
-                </a>
+              {stillOpen.map((bug) => (
+                <div className="automation-bug" key={bug.id}>
+                  <a className="automation-row" href={bug.url} target="_blank" rel="noreferrer">
+                    <span className="hub-code">{bug.id}</span>
+                    <span className="automation-title">
+                      {bug.isNew && <span className="hub-text-changed">new · </span>}
+                      {bug.title}
+                    </span>
+                    <span className="muted">
+                      {bug.state}
+                      {bug.assignee ? ` · ${bug.assignee}` : ' · nobody assigned'}
+                      {bug.creator ? ` · from ${bug.creator}` : ''}
+                      {bug.prs.length > 0 ? ` · PR ${bug.prs.map((number) => `#${number}`).join(', ')}` : ' · no PR yet'}
+                    </span>
+                  </a>
+                  {bug.prs.length === 0 && (
+                    <span className="automation-actions">
+                      <button className="btn" disabled={asked('investigate', bug.id)} onClick={() => ask({ kind: 'investigate', subject: bug.id, input: { bug: bug.id } })} title="Claude reads the ticket, reproduces it and says whether it is a backend or a frontend bug. Changes nothing.">
+                        Investigate
+                      </button>
+                      <button className="btn" disabled={asked('fix', bug.id)} onClick={() => ask({ kind: 'fix', subject: bug.id, input: { bug: bug.id } })} title="Claude fixes it on a new branch and opens a draft pull request for you to review.">
+                        Fix
+                      </button>
+                    </span>
+                  )}
+                </div>
+              ))}
+              {view.bugs.length > stillOpen.length && (
+                <details className="automation-log">
+                  <summary className="muted">{view.bugs.length - stillOpen.length} done or cancelled</summary>
+                  {view.bugs
+                    .filter((bug) => !stillOpen.includes(bug))
+                    .map((bug) => (
+                      <a className="automation-row" key={bug.id} href={bug.url} target="_blank" rel="noreferrer">
+                        <span className="hub-code">{bug.id}</span>
+                        <span className="automation-title">{bug.title}</span>
+                        <span className="muted">
+                          {bug.state}
+                          {bug.prs.length > 0 ? ` · PR ${bug.prs.map((number) => `#${number}`).join(', ')}` : ''}
+                        </span>
+                      </a>
+                    ))}
+                </details>
+              )}
+            </div>
+          )}
+          <div className="automation-buttons">
+            <button className="btn btn-primary" disabled={asked('devtest', ticket)} onClick={() => ask({ kind: 'devtest', subject: ticket, input: {} })} title="Claude writes a detailed dev test plan from the spec, puts it in a pull request, runs the tests on demo and reports bugs (split into backend and frontend) and questions for product.">
+              Ready for dev testing
+            </button>
+            <button className="btn" disabled={!view?.settings.slackChannel || asked('spec-sync', ticket)} onClick={() => ask({ kind: 'spec-sync', subject: ticket, input: {} })} title={view?.settings.slackChannel ? 'Compares the spec with what was agreed in the Slack channel. Writes nothing.' : 'Set the Slack channel of this project first'}>
+              Compare spec with Slack
+            </button>
+            <button className="btn" disabled={!view?.settings.slackChannel || asked('improvements', ticket)} onClick={() => ask({ kind: 'improvements', subject: ticket, input: {} })} title={view?.settings.slackChannel ? 'Collects improvement requests from the Slack channel. Writes nothing.' : 'Set the Slack channel of this project first'}>
+              Improvement requests
+            </button>
+            <button className="btn" disabled={asked('done-report', ticket)} onClick={() => ask({ kind: 'done-report', subject: ticket, input: {} })} title="Lists the bugs and requests that are still open. Changes nothing.">
+              What is still open
+            </button>
+          </div>
+          {jobs.length > 0 && (
+            <div className="automation-list">
+              {[...jobs].reverse().map((job) => (
+                <details className={job.needsYou ? 'automation-job automation-job-new' : 'automation-job'} key={job.id}>
+                  <summary>
+                    <span className="automation-job-title">
+                      {(job.state === 'running' || job.state === 'queued') && <span className="spinner" />}
+                      {JOB_TITLE[job.kind]}
+                      {job.subject !== ticket && <span className="hub-code"> {job.subject}</span>}
+                    </span>
+                    <span className={job.state === 'failed' ? 'hub-text-changed' : 'muted'}>
+                      {job.summary} · {job.by === 'app' ? 'started by the app' : 'started by you'} · {timeAgo(job.finishedAt ?? job.startedAt ?? job.createdAt)}
+                    </span>
+                  </summary>
+                  <div className="automation-job-body">
+                    <div className="automation-buttons">
+                      {(job.state === 'running' || job.state === 'queued') && (
+                        <button className="btn" onClick={() => void stopJob(ticket, job.id).then((answer) => setJobs(answer.jobs))}>
+                          {job.state === 'queued' ? 'Remove' : 'Stop'}
+                        </button>
+                      )}
+                      {job.next.map((next) => (
+                        <button className="btn btn-primary" key={`${next.kind}:${next.subject}`} disabled={asked(next.kind, next.subject)} onClick={() => ask(next)}>
+                          {JOB_TITLE[next.kind]}: {next.subject}
+                        </button>
+                      ))}
+                      {job.needsYou && (
+                        <button className="btn" onClick={() => void dismissAutomationNotice(`job:${job.id}`).then(loadJobs)}>
+                          Seen
+                        </button>
+                      )}
+                    </div>
+                    {job.answer ? <ClaudeText text={job.answer} /> : <span className="muted">No answer yet.</span>}
+                  </div>
+                </details>
               ))}
             </div>
           )}
