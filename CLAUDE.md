@@ -18,6 +18,8 @@ Since 2 Dec 2026 the app the user reviews in does **not** run from this folder.
 4. To try something locally, start a server here on another port with its own data folder: `PR_REVIEW_PORT=5298 PR_REVIEW_DATA_DIR=/some/scratch/folder npm run dev`. Never point a second server at real review data: the merge queue timer would run twice.
 5. homebox reaches dev-vm with a service account (`pr-review-tunnel`, key in `~/.config/pr-review/` on homebox, never in this folder) and its own ssh key (`~/.ssh/id_ed25519_pr_review`). Do not copy, print or move either.
 
+Since 2 Dec 2026 also shared with the server: `src/hub/automation.ts`, `src/hub/jobs.ts` (`server/automation.ts`, `server/jobs.ts`) and `src/lib/builderCheck.ts` (`server/api.ts`, `src/lib/imports.ts`).
+
 Server files are `vite.config.ts`, everything under `server/`, and every `src/` file a server file imports (find them with `grep -rhno "from '\.\./src/[^']*'" server | sort -u` and follow their imports). They only matter for what a change can break; all files deploy the same way.
 
 ## A reload must not cost the user anything they built up
@@ -41,6 +43,7 @@ Server files are `vite.config.ts`, everything under `server/`, and every `src/` 
    - width of the comment and question boxes in full screen (`pr-review.comment-width`)
    - context lines hidden by hand, per PR and file (`pr-review.hidden-context`)
    - the half-written message to a project's orchestrator and whether its panel is folded, per project (`pr-review.orchestrator-drafts`, `pr-review.orchestrator-open`); the conversation itself (server, `data/orchestrators.json`)
+   - whether a project's "Bugs and automation" panel is folded (`pr-review.automation-open`); its settings, bug tickets seen, rollouts, jobs and activity (server, `data/automation.json`, `data/jobs.json`)
    - PRs where the builder-files notice was dismissed (`pr-review.skip-dismissed`); the skip rules themselves and the PRs they were applied to (server, `data/skip-review.json`)
    - collapsed header, collapsed side panel, settings, shortcuts, text sizes
 3. New navigation or working state (a new kind of history, a selection, a filter, an open panel, a half-written text) gets the same treatment in the change that adds it.
