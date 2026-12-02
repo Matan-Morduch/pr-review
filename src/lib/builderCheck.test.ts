@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { builderFindings, isBuilderFile, isBuilderTestFile, isTestCode, mergeFindings, productionUsesOf } from './builderCheck'
+import { builderFindings, isBuilderFile, isTestCode, mergeFindings, productionUsesOf } from './builderCheck'
 
 const patch = (...added: string[]) => `@@ -0,0 +1,${added.length} @@\n${added.map((line) => `+${line}`).join('\n')}`
 
@@ -13,17 +13,6 @@ describe('builderFindings', () => {
         { path: 'go/invoices/handler_test.go', patch: patch('invoice := NewInvoiceBuilder().Build()') },
       ]),
     ).toEqual([])
-  })
-
-  it('reports a condition or loop added to a builder file, once per file, at the first such line', () => {
-    expect(rulesOf([{ path: 'go/invoices/invoice-builder.go', patch: patch('func (b *InvoiceBuilder) Build() Invoice {', '  if b.total == 0 {', '    for _, line := range b.lines {', '    }', '  }', '}') }])).toEqual([
-      'logic go/invoices/invoice-builder.go:2',
-    ])
-  })
-
-  it('reports a test file written for a builder', () => {
-    expect(rulesOf([{ path: 'go/invoices/invoice-builder_test.go', patch: patch('func TestBuilder(t *testing.T) {}') }])).toEqual(['test-file go/invoices/invoice-builder_test.go'])
-    expect(rulesOf([{ path: 'src/invoice.builder.test.ts', patch: patch("it('builds', () => {})") }])).toEqual(['test-file src/invoice.builder.test.ts'])
   })
 
   it('reports production code that uses a builder this PR declares', () => {
@@ -79,13 +68,12 @@ describe('productionUsesOf', () => {
 })
 
 describe('file kinds', () => {
-  it('knows builder files, their test files and test code', () => {
+  it('knows builder files and test code', () => {
     expect(isBuilderFile('go/x/invoice-builder.go')).toBe(true)
     expect(isBuilderFile('go/x/app-payment-builders/payments-module.go')).toBe(false)
     expect(isBuilderFile('go/x/app-payment-builders/build-payout-handler.go')).toBe(false)
     expect(isBuilderFile('go/x/rebuilder.go')).toBe(false)
-    expect(isBuilderTestFile('go/x/invoice-builder_test.go')).toBe(true)
-    expect(isBuilderTestFile('go/x/invoice_test.go')).toBe(false)
+    expect(isBuilderFile('go/x/invoice-builder_test.go')).toBe(false)
     expect(isTestCode('go/x/invoice_test.go')).toBe(true)
     expect(isTestCode('go/x/invoice.go')).toBe(false)
   })

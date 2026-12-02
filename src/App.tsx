@@ -824,9 +824,9 @@ export const App = () => {
     setNotice({
       id,
       level: 'warning',
-      title: `Builder rules broken in ${builderNoticeFor.slice(builderNoticeFor.indexOf('#'))}: ${builderProblems.length} place${builderProblems.length === 1 ? '' : 's'}`,
+      title: `A builder is used in production code in ${builderNoticeFor.slice(builderNoticeFor.indexOf('#'))}: ${builderProblems.length} place${builderProblems.length === 1 ? '' : 's'}`,
       text: findingLine(builderProblems[0]),
-      detail: [...builderProblems.slice(1, 8).map(findingLine), builderProblems.length > 8 ? `and ${builderProblems.length - 8} more` : '', 'A builder file with logic is not marked viewed for you.'].filter(Boolean).join('\n'),
+      detail: [...builderProblems.slice(1, 8).map(findingLine), builderProblems.length > 8 ? `and ${builderProblems.length - 8} more` : ''].filter(Boolean).join('\n'),
     })
     return () => clearNotice(id)
   }, [builderNoticeFor, builderProblems])

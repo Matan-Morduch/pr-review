@@ -1,6 +1,6 @@
 import { type DiffLine, type ParsedDiff, parsePatch } from './diff'
 import { changeKeys } from './viewed'
-import { builderLogicLines, isBuilderFile, isBuilderTestFile } from './builderCheck'
+import { isBuilderFile } from './builderCheck'
 
 type Language = 'go' | 'script' | 'python'
 
@@ -114,7 +114,7 @@ export const autoViewed = (files: FileWithPatch[], viewed: Record<string, string
   const adds: Record<string, string[]> = {}
   for (const file of files) {
     const parsed = parsePatch(file.patch ?? '')
-    const builder = rules.builders && isBuilderFile(file.path) && !isBuilderTestFile(file.path) && builderLogicLines(parsed.lines).length === 0
+    const builder = rules.builders && isBuilderFile(file.path)
     if (!builder && (!rules.imports || !file.patch)) continue
     const have = new Set(viewed[file.path] ?? [])
     const missing = (builder ? changeKeys(parsed.lines) : importLineKeys(file.path, parsed)).filter((key) => !have.has(key))

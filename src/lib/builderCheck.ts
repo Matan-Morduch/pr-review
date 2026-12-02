@@ -22,13 +22,7 @@ export const isTestCode = (path: string): boolean => {
   return TEST_SUFFIX.test(stem) || TEST_SUPPORT_NAME.test(stem) || foldersOf(path).some((folder) => TEST_FOLDER.test(folder))
 }
 
-export const isBuilderTestFile = (path: string): boolean => CODE_FILE.test(path) && TEST_SUFFIX.test(stemOf(path)) && BUILDER_NAME.test(stemOf(path).replace(TEST_SUFFIX, ''))
-
 const isProductionCode = (path: string) => CODE_FILE.test(path) && !isTestCode(path) && !isBuilderFile(path)
-
-const CONTROL_FLOW = /^\s*(\}\s*else\b|if\b|for\b|while\b|switch\b|select\b|try\b|go\s|defer\b)/
-
-export const builderLogicLines = (lines: DiffLine[]): DiffLine[] => lines.filter((line) => line.kind === 'add' && CONTROL_FLOW.test(line.text))
 
 const DECLARATIONS = [/^\s*type\s+([A-Z]\w+)/, /^\s*func\s+([A-Z]\w+)\s*[(\[]/, /^\s*export\s+(?:default\s+)?(?:abstract\s+)?(?:class|function|const|let)\s+([A-Za-z_$][\w$]*)/]
 const SHORTEST_NAME = 4
@@ -45,7 +39,7 @@ export const builderNames = (lines: DiffLine[]): string[] => {
   return [...names]
 }
 
-export type BuilderRule = 'logic' | 'test-file' | 'production-use'
+export type BuilderRule = 'production-use'
 
 export interface BuilderFinding {
   rule: BuilderRule
@@ -63,17 +57,8 @@ const sameLanguage = (first: string, second: string) => first.endsWith('.go') ==
 
 export const builderFindings = (files: FileWithPatch[]): BuilderFinding[] => {
   const parsed = files.map((file) => ({ path: file.path, lines: parsePatch(file.patch ?? '').lines }))
-  const builders = parsed.filter((file) => isBuilderFile(file.path) && !isBuilderTestFile(file.path))
+  const builders = parsed.filter((file) => isBuilderFile(file.path))
   const findings: BuilderFinding[] = []
-  for (const file of builders) {
-    const logic = builderLogicLines(file.lines)
-    if (logic.length > 0) {
-      findings.push({ rule: 'logic', path: file.path, line: logic[0].newNo, detail: `${logic.length} added line${logic.length === 1 ? '' : 's'} with a condition or loop, first: ${logic[0].text.trim().slice(0, 80)}` })
-    }
-  }
-  for (const file of parsed) {
-    if (isBuilderTestFile(file.path) && file.lines.some((line) => line.kind === 'add')) findings.push({ rule: 'test-file', path: file.path, line: null, detail: 'a builder should not need its own test file' })
-  }
   const declared = builders.flatMap((file) => builderNames(file.lines).map((name) => ({ name, from: file.path })))
   for (const file of parsed) {
     if (!isProductionCode(file.path)) continue
@@ -109,8 +94,6 @@ export const mergeFindings = (first: BuilderFinding[], second: BuilderFinding[])
 }
 
 const RULE_TEXT: Record<BuilderRule, string> = {
-  logic: 'Logic inside a builder file',
-  'test-file': 'A builder has a test file',
   'production-use': 'A builder is used in production code',
 }
 
