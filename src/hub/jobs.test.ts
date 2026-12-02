@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dueAtHours, followUps, type Job, jobPrompt, jobSummary, needsYou, parseJobResult } from './jobs'
+import { dueAtHours, followUps, type Job, jobPrompt, jobSummary, laterSteps, needsYou, parseJobResult } from './jobs'
 
 const settings = { fullstack: 'Dana Levi', slackChannel: '#shop-checkout', auto: true }
 
@@ -109,5 +109,16 @@ describe('dueAtHours', () => {
   it('is not due before the first hour of the day, or long after a missed one', () => {
     expect(dueAtHours([10, 18], null, at(9, 59))).toBe(false)
     expect(dueAtHours([10], null, at(17))).toBe(false)
+  })
+})
+
+describe('laterSteps', () => {
+  it('offers to read the replies to questions that were posted', () => {
+    const asked = job({ kind: 'ask', subject: '2 questions', result: { sent: [{ question: 'Is zero allowed?', link: 'https://slack/1' }, { question: 'No link', link: '' }] } })
+    expect(laterSteps(asked)).toEqual([{ kind: 'replies', subject: '2 questions', input: { threads: '- Is zero allowed? https://slack/1' } }])
+  })
+
+  it('offers nothing for other jobs', () => {
+    expect(laterSteps(job({ result: { area: 'backend', sure: true } }))).toEqual([])
   })
 })

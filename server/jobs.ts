@@ -7,7 +7,7 @@ import { machineOfProject } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { repoRoot } from './vm.ts'
 import type { ServerNotice } from '../src/hub/automation.ts'
-import { DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, modelsOf, needsYou, parseJobResult } from '../src/hub/jobs.ts'
+import { DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, modelsOf, needsYou, parseJobResult } from '../src/hub/jobs.ts'
 
 const FILE = path.join(DATA_DIR, 'jobs.json')
 const TICK_MS = 60_000
@@ -149,7 +149,7 @@ export const listJobs = async (ticket: string) => {
   const { settings } = await automationState(ticket)
   const jobs = (await read()).jobs.filter((job) => job.ticket === ticket).slice(-60)
   return {
-    jobs: jobs.map((job) => ({ ...job, title: JOB_TITLE[job.kind], summary: jobSummary(job), needsYou: needsYou(job), next: settings.auto ? [] : followUps(job, { ...settings, auto: true }) })),
+    jobs: jobs.map((job) => ({ ...job, title: JOB_TITLE[job.kind], summary: jobSummary(job), needsYou: needsYou(job), next: [...(settings.auto ? [] : followUps(job, { ...settings, auto: true })), ...laterSteps(job)] })),
   }
 }
 

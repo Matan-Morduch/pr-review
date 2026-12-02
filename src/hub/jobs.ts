@@ -222,6 +222,13 @@ export const followUps = (job: Job, settings: ProjectSettings): JobRequest[] => 
   return []
 }
 
+export const laterSteps = (job: Job): JobRequest[] => {
+  if (job.kind !== 'ask' || job.state !== 'done' || !job.result) return []
+  const threads = list(job.result.sent).filter((sent) => text(sent.link))
+  if (threads.length === 0) return []
+  return [{ kind: 'replies', subject: job.subject, input: { threads: threads.map((sent) => `- ${text(sent.question)} ${text(sent.link)}`).join('\n') } }]
+}
+
 const HOUR = 60 * 60 * 1000
 
 export const dueAtHours = (hours: number[], lastRunAt: string | null, now: Date): boolean => {
