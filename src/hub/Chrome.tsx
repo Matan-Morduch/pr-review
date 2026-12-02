@@ -1,0 +1,304 @@
+import { ArrowLeftIcon, ArrowRightIcon, ChevronDownIcon, ChevronRightIcon, FilterIcon, GearIcon, SidebarCollapseIcon, SidebarExpandIcon, SyncIcon } from '@primer/octicons-react'
+import { Fragment, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { SettingsDialog } from '../components/SettingsDialog'
+import { canGoBack, canGoForward, openPage, pageVisit, subscribeToPages } from '../lib/pageHistory'
+import { keyHint, keyPressed, useSettings } from '../lib/settings'
+import { timeAgo } from '../lib/time'
+import { BAR_ORDER, filterLabel, type HubProject, keepingPrs, railsOf, treeRows, type PrStatus, prLink, projectLink, showingStatuses, STATUS_LABEL, STATUS_SHORT } from './hub'
+import { useDrawer, useHub, useStatusFilter } from './useHub'
+
+export const StatusDot = ({ status }: { status: PrStatus }) => <span className={`hub-dot hub-dot-${status}`} aria-hidden />
+
+export const StatusFilter = ({ prs, compact = false }: { prs: { status: PrStatus }[]; compact?: boolean }) => {
+  const { selected, toggle, clear } = useStatusFilter()
+  const [open, setOpen] = useState(false)
+  const holder = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const onDown = (event: MouseEvent) => {
+      if (!holder.current?.contains(event.target as Node)) setOpen(false)
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.stopPropagation()
+      setOpen(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey, true)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey, true)
+    }
+  }, [open])
+  return (
+    <div className={`status-filter${compact ? ' status-filter-compact' : ''}`} ref={holder}>
+      <button
+        type="button"
+        className={`btn status-filter-button${selected.length > 0 ? ' status-filter-active' : ''}`}
+        aria-haspopup="true"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        title="Choose which PR statuses to show. Nothing chosen shows all."
+      >
+        <FilterIcon size={compact ? 12 : 16} />
+        <span>{filterLabel(selected)}</span>
+        <ChevronDownIcon size={12} />
+      </button>
+      {open && (
+        <div className="status-filter-menu" role="group" aria-label="Show PRs with these statuses">
+          {BAR_ORDER.map((status) => (
+            <label key={status} className="status-filter-option">
+              <input type="checkbox" checked={selected.includes(status)} onChange={() => toggle(status)} />
+              <StatusDot status={status} />
+              <span>{STATUS_LABEL[status]}</span>
+              <span className="muted">{prs.filter((pr) => pr.status === status).length}</span>
+            </label>
+          ))}
+          <div className="status-filter-foot">
+            <span className="muted">{selected.length === 0 ? 'Nothing chosen: showing all' : `Showing ${selected.length} of ${BAR_ORDER.length}`}</span>
+            <button type="button" className="link-button" onClick={clear} disabled={selected.length === 0}>
+              Clear
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export const DrawerToggle = () => {
+  const { open, toggle } = useDrawer()
+  useSettings()
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!keyPressed('drawer', event, 'always')) return
+      event.preventDefault()
+      toggle()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [toggle])
+  const hint = keyHint('drawer')
+  return (
+    <button
+      className={`btn drawer-toggle${open ? ' claude-toggle-on' : ''}`}
+      onClick={toggle}
+      title={`${open ? 'Hide the projects drawer' : 'Show the projects drawer'}${hint}`}
+      aria-label={open ? 'Hide the projects drawer' : 'Show the projects drawer'}
+      aria-pressed={open}
+    >
+      {open ? <SidebarExpandIcon size={16} /> : <SidebarCollapseIcon size={16} />}
+    </button>
+  )
+}
+
+export const PageArrows = () => {
+  useSyncExternalStore(subscribeToPages, pageVisit)
+  const back = canGoBack()
+  const forward = canGoForward()
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const back = keyPressed('pageBack', event, 'always')
+      if (!back && !keyPressed('pageForward', event, 'always')) return
+      event.preventDefault()
+      if (back && canGoBack()) window.history.back()
+      if (!back && canGoForward()) window.history.forward()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  return (
+    <span className="page-arrows">
+      <button className="btn" onClick={() => window.history.back()} disabled={!back} title={`Back to the previous page${keyHint('pageBack')}`} aria-label="Back to the previous page">
+        <ArrowLeftIcon size={16} />
+      </button>
+      <button className="btn" onClick={() => window.history.forward()} disabled={!forward} title={`Forward to the next page${keyHint('pageForward')}`} aria-label="Forward to the next page">
+        <ArrowRightIcon size={16} />
+      </button>
+    </span>
+  )
+}
+
+export interface Crumb {
+  label: string
+  href?: string
+}
+
+export const Crumbs = ({ crumbs }: { crumbs: Crumb[] }) => (
+  <nav className="crumbs" aria-label="Breadcrumb">
+    {crumbs.map((crumb, position) => (
+      <Fragment key={crumb.label}>
+        {position > 0 && (
+          <span className="muted" aria-hidden>
+            ›
+          </span>
+        )}
+        {crumb.href ? (
+          <a className="crumb" href={crumb.href}>
+            {crumb.label}
+          </a>
+        ) : (
+          <span className="crumb crumb-on">{crumb.label}</span>
+        )}
+      </Fragment>
+    ))}
+  </nav>
+)
+
+interface Current {
+  project?: string
+  pr?: { repo: string; number: number }
+}
+
+const TICKET_TONE: Record<string, string> = { completed: 'done', started: 'started', canceled: 'idle', backlog: 'idle', unstarted: 'idle', triage: 'idle' }
+
+const DrawerProject = ({ project, current }: { project: HubProject; current: Current }) => {
+  const { isClosed, toggleRow } = useDrawer()
+  const { hidden } = useStatusFilter()
+  const currentNumber = current.pr && project.prs.some((pr) => pr.repo === current.pr?.repo && pr.number === current.pr?.number) ? current.pr.number : null
+  const shownPrs = showingStatuses(project.prs, hidden, currentNumber)
+  const shownNumbers = new Set(shownPrs.map((pr) => pr.number))
+  const holdsCurrent =
+    current.project === project.ticket ||
+    (current.pr !== undefined && project.prs.some((pr) => pr.repo === current.pr?.repo && pr.number === current.pr?.number))
+  const projectKey = `p:${project.ticket}`
+  const projectOpen = holdsCurrent ? !isClosed(projectKey) : isClosed(`open:${projectKey}`)
+  const toggleProject = () => toggleRow(holdsCurrent ? projectKey : `open:${projectKey}`)
+  return (
+    <div className="drawer-project">
+      <div className={`drawer-row drawer-row-project${current.project === project.ticket ? ' drawer-row-on' : ''}`}>
+        <button className="drawer-caret" onClick={toggleProject} aria-label={projectOpen ? 'Collapse project' : 'Expand project'}>
+          {projectOpen ? <ChevronDownIcon size={12} /> : <ChevronRightIcon size={12} />}
+        </button>
+        <a href={projectLink(project.ticket)} title={project.title}>
+          <span className="drawer-code">{project.ticket}</span>
+          <span className="drawer-title">{project.title === project.ticket ? '' : project.title}</span>
+        </a>
+      </div>
+      {projectOpen && shownPrs.length === 0 && (
+        <div className="muted drawer-empty">{project.prs.length === 0 ? 'No PRs of yours yet.' : 'No PRs with the chosen statuses.'}</div>
+      )}
+      {projectOpen &&
+        project.tickets.map((ticket) => {
+          const shown = ticket.prs.filter((number) => shownNumbers.has(number))
+          if (shown.length === 0) return null
+          const ticketKey = `t:${project.ticket}:${ticket.id}`
+          const ticketOpen = !isClosed(ticketKey)
+          const isParent = ticket.id === project.ticket
+          return (
+            <Fragment key={ticket.id}>
+              <div className="drawer-row drawer-row-ticket">
+                <button
+                  className="drawer-caret"
+                  onClick={() => toggleRow(ticketKey)}
+                  aria-label={ticketOpen ? 'Collapse ticket' : 'Expand ticket'}
+                >
+                  {ticketOpen ? <ChevronDownIcon size={12} /> : <ChevronRightIcon size={12} />}
+                </button>
+                <span className={`hub-square hub-square-${TICKET_TONE[ticket.stateType] ?? 'idle'}`} aria-hidden />
+                <span className="drawer-code">{ticket.id}</span>
+                <span className="drawer-title" title={ticket.title}>
+                  {isParent ? 'on the parent ticket itself' : ticket.title}
+                </span>
+                <span className="drawer-note">
+                  {shown.length === ticket.prs.length
+                      ? `${shown.length} PR${shown.length === 1 ? '' : 's'}`
+                      : `${shown.length} of ${ticket.prs.length} PRs`}
+                </span>
+              </div>
+              {ticketOpen &&
+                treeRows(keepingPrs(shownPrs, (pr) => ticket.prs.includes(pr.number))).map(({ pr, depth, last, guides }) => {
+                  const isCurrent = current.pr?.repo === pr.repo && current.pr.number === pr.number
+                  return (
+                    <a
+                      className={`drawer-row drawer-row-pr${isCurrent ? ' drawer-row-on' : ''}`}
+                      key={pr.number}
+                      href={prLink(pr)}
+                      title={`${pr.title}${pr.parent === null ? '' : `\nBuilt on #${pr.parent}`}`}
+                      style={railsOf(depth, last, guides, 34, 12, 14)}
+                    >
+                      <StatusDot status={pr.status} />
+                      <span className="drawer-code">#{pr.number}</span>
+                      <span className="drawer-title">{shortTitle(pr.title)}</span>
+                      <span className={`drawer-note hub-text-${pr.status}`}>{STATUS_SHORT[pr.status]}</span>
+                    </a>
+                  )
+                })}
+            </Fragment>
+          )
+        })}
+    </div>
+  )
+}
+
+export const shortTitle = (title: string) => title.replace(/^[a-z]+(\([^)]*\))?!?:\s*/i, '').replace(/\[[A-Za-z]+-\d+\]\s*/g, '')
+
+export const Drawer = ({ current }: { current: Current }) => {
+  const { open } = useDrawer()
+  const { hub, error } = useHub()
+  if (!open) return null
+  return (
+    <aside className="drawer" aria-label="Projects">
+      <div className="drawer-head">
+        <span>Projects</span>
+        <a href="?">Hub</a>
+      </div>
+      {hub && <StatusFilter prs={hub.projects.flatMap((project) => project.prs)} compact />}
+      {error && <div className="muted drawer-empty">Could not load: {error}</div>}
+      {hub?.projects.length === 0 && (
+        <div className="muted drawer-empty">
+          No projects yet. <a href="?">Add one in the hub.</a>
+        </div>
+      )}
+      {hub?.projects.map((project) => <DrawerProject key={project.ticket} project={project} current={current} />)}
+      <div className="muted drawer-legend">A PR sits under the PR it is built on; PRs side by side under the same parent do not depend on each other. Circles are PRs with your review status. Squares are tickets with their Linear status; tickets without PRs of yours are left out.</div>
+    </aside>
+  )
+}
+
+export const HubTopBar = ({ crumbs, children }: { crumbs: Crumb[]; children?: ReactNode }) => {
+  const { hub, loading, refresh } = useHub()
+  const { settings, toggle, setClickKey } = useSettings()
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  return (
+    <>
+      <header className="topbar hub-topbar">
+        <DrawerToggle />
+        <PageArrows />
+        <strong>PR Review</strong>
+        <Crumbs crumbs={crumbs} />
+        <form
+          className="hub-open"
+          onSubmit={(event) => {
+            event.preventDefault()
+            const value = new FormData(event.currentTarget).get('pr')
+            if (typeof value === 'string' && value.trim()) openPage(`?pr=${encodeURIComponent(value.trim())}`)
+          }}
+        >
+          <input name="pr" placeholder="Open any PR: number or GitHub URL" spellCheck={false} aria-label="Open any PR" />
+        </form>
+        {children}
+        <span className="file-spacer" />
+        <span className="muted hub-synced">{hub ? `Synced ${timeAgo(hub.syncedAt)}` : ''}</span>
+        <button className="btn hub-sync" onClick={() => void refresh(true)} disabled={loading}>
+          <SyncIcon size={16} />
+          {loading ? 'Syncing…' : 'Sync now'}
+        </button>
+        <button className="btn settings-toggle" onClick={() => setSettingsOpen(true)} title="Settings" aria-label="Settings">
+          <GearIcon size={16} />
+        </button>
+      </header>
+      {settingsOpen && (
+        <SettingsDialog
+          settings={settings}
+          onToggle={toggle}
+          onClickKey={setClickKey}
+          onClose={() => {
+            setSettingsOpen(false)
+            void refresh(true)
+          }}
+        />
+      )}
+    </>
+  )
+}

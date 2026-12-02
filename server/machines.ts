@@ -1,0 +1,195 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
+import { readLoad, SSH_HOST, SSH_TARGET, vmStatus, type VmStatus } from './vm.ts'
+import type { MachineLoad } from '../src/hub/machinePick.ts'
+import type { PrRef } from '../src/lib/prRef.ts'
+
+const FILE = path.join(DATA_DIR, 'machines.json')
+const LOAD_FRESH_MS = 30_000
+const MACHINE_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}$/
+const TICKET_ID = /^[A-Z][A-Z0-9]*-\d+$/
+export const DEFAULT_MACHINE = 'dev-vm'
+
+export interface Machine {
+  id: string
+  name: string
+  host: string
+}
+
+interface Stored {
+  machines: Machine[]
+  projects: Record<string, string>
+  prs: Record<string, string>
+}
+
+const builtIn = (): Machine => ({ id: DEFAULT_MACHINE, name: SSH_HOST, host: SSH_HOST })
+
+const isMachine = (value: unknown): value is Machine => {
+  const machine = value as Partial<Machine> | null
+  return typeof machine === 'object' && machine !== null && typeof machine.id === 'string' && typeof machine.name === 'string' && typeof machine.host === 'string' && SSH_TARGET.test(machine.host)
+}
+
+const idMap = (value: unknown): Record<string, string> =>
+  typeof value === 'object' && value !== null ? Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string')) : {}
+
+const shaped = (raw: unknown): Stored => {
+  const stored = (raw ?? {}) as Partial<Stored>
+  const added = Array.isArray(stored.machines) ? stored.machines.filter(isMachine).filter((machine) => machine.id !== DEFAULT_MACHINE) : []
+  return { machines: [builtIn(), ...added], projects: idMap(stored.projects), prs: idMap(stored.prs) }
+}
+
+const read = async (): Promise<Stored> => shaped(await readJson(FILE))
+
+const readNow = (): Stored => {
+  try {
+    return shaped(JSON.parse(readFileSync(FILE, 'utf8')))
+  } catch {
+    return shaped(null)
+  }
+}
+
+let writing: Promise<unknown> = Promise.resolve()
+const change = (work: (stored: Stored) => Stored): Promise<Stored> => {
+  const next = writing.then(async () => {
+    const stored = work(await read())
+    await writeJson(FILE, { ...stored, machines: stored.machines.filter((machine) => machine.id !== DEFAULT_MACHINE) })
+    return stored
+  })
+  writing = next.catch(() => undefined)
+  return next
+}
+
+const prKey = (ref: PrRef) => `${ref.owner}/${ref.repo}#${ref.number}`.toLowerCase()
+
+export const hostOfPr = (ref: PrRef): string => {
+  const stored = readNow()
+  return stored.machines.find((machine) => machine.id === stored.prs[prKey(ref)])?.host ?? SSH_HOST
+}
+
+export const machineOfProject = async (ticket: string): Promise<Machine> => {
+  const stored = await read()
+  return stored.machines.find((machine) => machine.id === stored.projects[ticket]) ?? builtIn()
+}
+
+const view = (stored: Stored, ref: PrRef | null) => ({
+  machines: stored.machines.map((machine) => ({ ...machine, builtIn: machine.id === DEFAULT_MACHINE })),
+  defaultMachine: DEFAULT_MACHINE,
+  projects: stored.projects,
+  prMachine: ref ? (stored.prs[prKey(ref)] ?? null) : null,
+})
+
+export const listMachines = async (ref: PrRef | null) => view(await read(), ref)
+
+const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+
+export const addMachine = async (body: Record<string, unknown>) => {
+  const name = String(body.name ?? '').trim()
+  const host = String(body.host ?? '').trim()
+  if (!MACHINE_NAME.test(name)) throw new HttpError(400, 'Give the machine a short name: letters, digits, spaces, dots, dashes')
+  if (!SSH_TARGET.test(host)) throw new HttpError(400, 'The ssh host must look like homebox or user@homebox')
+  const id = slug(name)
+  const stored = await change((before) => {
+    if (id === '' || before.machines.some((machine) => machine.id === id)) throw new HttpError(409, `A machine named ${name} already exists`)
+    return { ...before, machines: [...before.machines, { id, name, host }] }
+  })
+  return view(stored, null)
+}
+
+export const removeMachine = async (id: string | null) => {
+  if (id === DEFAULT_MACHINE) throw new HttpError(400, 'The default machine cannot be removed')
+  const stored = await change((before) => {
+    const users = [...Object.entries(before.projects), ...Object.entries(before.prs)].filter(([, machine]) => machine === id).map(([name]) => name)
+    if (users.length > 0) throw new HttpError(409, `Still used by ${users.slice(0, 5).join(', ')}${users.length > 5 ? ` and ${users.length - 5} more` : ''}`)
+    return { ...before, machines: before.machines.filter((machine) => machine.id !== id) }
+  })
+  return view(stored, null)
+}
+
+const requireMachine = (stored: Stored, id: unknown): string => {
+  if (typeof id !== 'string' || !stored.machines.some((machine) => machine.id === id)) throw new HttpError(400, 'Unknown machine')
+  return id
+}
+
+const hasSession = async (ref: PrRef) => {
+  const review = (await readJson(path.join(DATA_DIR, `${ref.owner}__${ref.repo}__${ref.number}.review.json`))) as { target?: unknown } | null
+  return Boolean(review?.target)
+}
+
+export const setPrMachine = async (ref: PrRef, body: Record<string, unknown>) => {
+  const pinned = await hasSession(ref)
+  const stored = await change((before) => {
+    const id = requireMachine(before, body.machine)
+    const current = before.prs[prKey(ref)] ?? DEFAULT_MACHINE
+    if (pinned && current !== id) throw new HttpError(409, 'This PR already has a Claude session on another machine')
+    return { ...before, prs: { ...before.prs, [prKey(ref)]: id } }
+  })
+  return view(stored, ref)
+}
+
+export const setProjectMachine = async (body: Record<string, unknown>) => {
+  const ticket = String(body.ticket ?? '').trim().toUpperCase()
+  if (!TICKET_ID.test(ticket)) throw new HttpError(400, 'Enter a ticket id like ANCR-1234')
+  const stored = await change((before) => {
+    const id = requireMachine(before, body.machine)
+    if (before.projects[ticket] && before.projects[ticket] !== id) throw new HttpError(409, `${ticket} already works on ${before.projects[ticket]}`)
+    return { ...before, projects: { ...before.projects, [ticket]: id } }
+  })
+  return view(stored, null)
+}
+
+const plainReason = (error: unknown, host: string) => {
+  const firstLine = (error instanceof Error ? error.message : String(error)).split('\n')[0]
+  const withoutHost = firstLine.split(': ').filter((part) => part !== host && part !== host.split('@').pop())
+  return withoutHost.join(': ').slice(0, 200) || 'does not answer'
+}
+
+const loads = new Map<string, MachineLoad>()
+const loading = new Map<string, Promise<MachineLoad>>()
+
+const loadOf = (machine: Machine, repo: string, fresh: boolean): Promise<MachineLoad> => {
+  const known = loads.get(machine.id)
+  if (!fresh && known && Date.now() - Date.parse(known.checkedAt) < LOAD_FRESH_MS) return Promise.resolve(known)
+  const running = loading.get(machine.id)
+  if (running) return running
+  const check = readLoad(repo, machine.host)
+    .then((load): MachineLoad => ({ id: machine.id, reachable: true, ...load, checkedAt: new Date().toISOString() }))
+    .catch(
+      (error: unknown): MachineLoad => ({
+        id: machine.id,
+        reachable: false,
+        problems: [plainReason(error, machine.host)],
+        cpus: 0,
+        load1: 0,
+        freeMemBytes: 0,
+        totalMemBytes: 0,
+        freeDiskBytes: null,
+        sessions: 0,
+        checkedAt: new Date().toISOString(),
+      }),
+    )
+    .then((load) => {
+      loads.set(machine.id, load)
+      loading.delete(machine.id)
+      return load
+    })
+  loading.set(machine.id, check)
+  return check
+}
+
+export const machineLoads = async (repo: string, fresh: boolean) => {
+  const stored = await read()
+  return { loads: await Promise.all(stored.machines.map((machine) => loadOf(machine, repo, fresh))) }
+}
+
+export interface MachineStatus extends VmStatus {
+  id: string
+  name: string
+}
+
+export const machineStatuses = async (fresh: boolean): Promise<{ statuses: MachineStatus[] }> => {
+  const stored = await read()
+  const used = new Set([DEFAULT_MACHINE, ...Object.values(stored.projects), ...Object.values(stored.prs)])
+  const watched = stored.machines.filter((machine) => used.has(machine.id))
+  return { statuses: await Promise.all(watched.map(async (machine) => ({ id: machine.id, name: machine.name, ...(await vmStatus(fresh, machine.host)) }))) }
+}

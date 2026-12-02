@@ -1,0 +1,176 @@
+import type { ParsedDiff } from '../lib/diff'
+import type { ViewedState } from '../lib/viewed'
+import { keptOrder, mergePlacement, placeUnsorted } from './orderCheck'
+import { parseReviewResult } from './prompts'
+import { assignSections, parsePlan, snapshotKeys } from './sections'
+import { openCycle, type ReviewCycle, type ReviewState, type Section, type SectionPlan } from './types'
+
+export interface AfterReview {
+  headSha: string
+  typesFirst: boolean
+  stackedBranches: string[]
+}
+
+export const isAfterReview = (value: unknown): value is AfterReview => {
+  if (typeof value !== 'object' || value === null) return false
+  const after = value as Record<string, unknown>
+  return (
+    typeof after.headSha === 'string' &&
+    typeof after.typesFirst === 'boolean' &&
+    Array.isArray(after.stackedBranches) &&
+    after.stackedBranches.every((branch) => typeof branch === 'string')
+  )
+}
+
+const carriedOrder = (state: ReviewState, headSha: string): Pick<ReviewCycle, 'sections' | 'lineKeys' | 'explanations' | 'fieldNotes' | 'carried'> => {
+  const last = state.cycles[state.cycles.length - 1]
+  if (!last?.finishedAt || !last.sections || last.headSha !== headSha) return { sections: null, lineKeys: {} }
+  return {
+    sections: last.sections.map((section) => ({ ...section, changedSinceLastCycle: false })),
+    lineKeys: last.lineKeys,
+    carried: true,
+    ...(last.explanations ? { explanations: last.explanations } : {}),
+    ...(last.fieldNotes ? { fieldNotes: last.fieldNotes } : {}),
+  }
+}
+
+const newCycle = (state: ReviewState, headSha: string): ReviewCycle => ({
+  number: state.cycles.length + 1,
+  headSha,
+  startedAt: new Date().toISOString(),
+  ...carriedOrder(state, headSha),
+  comments: [],
+  sentAt: null,
+  finishedAt: null,
+  summary: null,
+  replies: [],
+})
+
+export const withOpenCycle = (state: ReviewState, headSha: string): ReviewState =>
+  openCycle(state) ? state : { ...state, cycles: [...state.cycles, newCycle(state, headSha)] }
+
+export const mapOpenCycle = (state: ReviewState, change: (cycle: ReviewCycle) => ReviewCycle): ReviewState => ({
+  ...state,
+  cycles: state.cycles.map((cycle, position) => (position === state.cycles.length - 1 ? change(cycle) : cycle)),
+})
+
+export const withRunHandled = (state: ReviewState, runId: string, succeeded: boolean): ReviewState => ({
+  ...state,
+  handledRuns: [...state.handledRuns.slice(-20), runId],
+  target: state.target && succeeded ? { ...state.target, started: true } : state.target,
+})
+
+export interface FinishedReview {
+  state: ReviewState
+  outcome: 'blocked' | 'finished'
+  parseError: string | null
+}
+
+export const finishReview = (
+  state: ReviewState,
+  runId: string,
+  result: string,
+  finishedAt: string,
+  lineKeysNow: () => Record<string, string[]>,
+): FinishedReview => {
+  let parsed: ReturnType<typeof parseReviewResult> = { summary: result, replies: [], blocked: null }
+  let parseError: string | null = null
+  try {
+    parsed = parseReviewResult(result)
+  } catch (failure) {
+    parseError = failure instanceof Error ? failure.message : String(failure)
+  }
+  const handled = withRunHandled(state, runId, true)
+  if (parsed.blocked !== null) {
+    const reason = parsed.blocked
+    return {
+      outcome: 'blocked',
+      parseError,
+      state: mapOpenCycle(handled, (cycle) => ({
+        ...cycle,
+        sentAt: null,
+        held: { ...cycle.held, reason, since: cycle.held?.since ?? finishedAt, by: 'claude' as const },
+      })),
+    }
+  }
+  return {
+    outcome: 'finished',
+    parseError,
+    state: mapOpenCycle(handled, (cycle) => ({
+      ...cycle,
+      finishedAt,
+      summary: parsed.summary,
+      replies: parsed.replies,
+      lineKeys: Object.keys(cycle.lineKeys).length > 0 ? cycle.lineKeys : lineKeysNow(),
+    })),
+  }
+}
+
+export type OrderDecision = { start: true } | { start: false; why: string }
+
+export const orderAfterReview = (state: ReviewState, headNow: string, headAtSend: string, asks: number, pendingFiles: number): OrderDecision => {
+  if (headNow === headAtSend) return { start: false, why: 'no new commits' }
+  if (asks > 0) return { start: false, why: `Claude asks ${asks} question${asks === 1 ? '' : 's'}` }
+  if (pendingFiles === 0) return { start: false, why: 'every changed line is viewed' }
+  const open = openCycle(state)
+  if (open?.sections && open.headSha === headNow) return { start: false, why: 'this commit already has an order' }
+  if (open && open.comments.length > 0 && open.sections) return { start: false, why: 'the open cycle already holds comments on its order' }
+  return { start: true }
+}
+
+export const withStepIds = (state: ReviewState, cycle: ReviewCycle, renamed: ReadonlyMap<string, string>): { cycle: ReviewCycle; toolNotes: ReviewState['toolNotes'] } => {
+  const idOf = (id: string) => renamed.get(id) ?? id
+  const rekey = <T,>(record: Record<string, T> | undefined, keyOf: (key: string) => string) =>
+    record ? Object.fromEntries(Object.entries(record).map(([key, value]) => [keyOf(key), value])) : undefined
+  const explanations = rekey(cycle.explanations, (key) => {
+    const cut = key.indexOf(':')
+    return cut === -1 ? key : `${idOf(key.slice(0, cut))}${key.slice(cut)}`
+  })
+  const fieldNotes = rekey(cycle.fieldNotes, idOf)
+  return {
+    cycle: {
+      ...cycle,
+      comments: cycle.comments.map((comment) => (comment.sectionId === null ? comment : { ...comment, sectionId: idOf(comment.sectionId) })),
+      ...(explanations ? { explanations } : {}),
+      ...(fieldNotes ? { fieldNotes } : {}),
+    },
+    toolNotes: state.toolNotes?.map((note) => (note.cycle === cycle.number ? { ...note, sectionId: idOf(note.sectionId) } : note)),
+  }
+}
+
+export interface AppliedOrder {
+  state: ReviewState
+  sections: Section[]
+  plans: SectionPlan[]
+  placed: number
+}
+
+export const applyOrderAnswer = (
+  state: ReviewState,
+  runId: string,
+  answer: string,
+  placing: boolean,
+  diffs: ReadonlyMap<string, ParsedDiff>,
+  viewed: ViewedState,
+  headSha: string,
+): AppliedOrder | null => {
+  const open = state.cycles[state.cycles.length - 1]
+  if (!open || open.sentAt) return null
+  const previous = state.cycles[state.cycles.length - 2]?.lineKeys ?? null
+  const kept = placing && open.sections ? keptOrder(open.sections, diffs, viewed, open.lineKeys).plans : null
+  const plans = kept ? mergePlacement(kept, answer) : parsePlan(answer)
+  const { sections, placed } = placeUnsorted(assignSections(plans, diffs, viewed, previous), diffs)
+  const keptIds = new Set((kept ?? []).map((plan) => plan.id))
+  const renamed = new Map(plans.flatMap((plan, position) => (keptIds.has(plan.id) ? [[plan.id, `s${position + 1}`] as const] : [])))
+  const handled = withRunHandled(state, runId, true)
+  const moved = withStepIds(handled, open, renamed)
+  return {
+    state: {
+      ...mapOpenCycle(handled, () => ({ ...moved.cycle, sections, carried: false, lineKeys: snapshotKeys(diffs), headSha })),
+      ...(moved.toolNotes ? { toolNotes: moved.toolNotes } : {}),
+    },
+    sections,
+    plans,
+    placed,
+  }
+}

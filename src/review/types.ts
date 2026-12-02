@@ -1,0 +1,177 @@
+import type { Approval } from '../hub/hub'
+
+export interface SectionRange {
+  path: string
+  start?: number
+  end?: number
+}
+
+export const SECTION_KINDS = ['code', 'orientation', 'approval'] as const
+export type SectionKind = (typeof SECTION_KINDS)[number]
+
+export interface FieldNote {
+  name: string
+  purpose: string
+  setIn: string[]
+  readIn: string[]
+}
+
+export const FIELDS_KIND = 'fields:'
+
+export interface SectionPlan {
+  id: string
+  parent: string | null
+  title: string
+  calledBy: string[]
+  kind: SectionKind
+  defines: string[]
+  why: string
+  ranges: SectionRange[]
+  context?: SectionRange[]
+}
+
+export interface Section {
+  id: string
+  parentId: string | null
+  title: string
+  calledBy?: string[]
+  kind?: SectionKind
+  defines?: string[]
+  previewKeys?: Record<string, string[]>
+  context?: SectionRange[]
+  why: string
+  changedSinceLastCycle: boolean
+  keys: Record<string, string[]>
+}
+
+export interface ReviewComment {
+  id: number
+  sectionId: string | null
+  path: string | null
+  lineKey: string | null
+  lineLabel: string
+  excerpt: string
+  text: string
+  createdAt: string
+  replyTo?: number
+}
+
+export const REPLY_STATUSES = ['done', 'partly', 'not-done', 'answered', 'question'] as const
+export type ReplyStatus = (typeof REPLY_STATUSES)[number]
+
+export interface CommentReply {
+  id: number
+  status: ReplyStatus
+  text: string
+}
+
+export interface ReviewCycle {
+  number: number
+  headSha: string
+  startedAt: string
+  sections: Section[] | null
+  lineKeys: Record<string, string[]>
+  comments: ReviewComment[]
+  sentAt: string | null
+  finishedAt: string | null
+  summary: string | null
+  replies: CommentReply[]
+  explanations?: Record<string, string>
+  fieldNotes?: Record<string, FieldNote[]>
+  held?: ReviewHold | null
+  carried?: boolean
+}
+
+export interface ReviewHold {
+  reason: string
+  since: string
+  by: 'check' | 'claude'
+  writtenAt?: string
+}
+
+export const EXPLAIN_KIND = 'explain:'
+
+export const explainKey = (sectionId: string, path: string) => `${sectionId}:${path}`
+
+export interface OrderEntry {
+  id: string
+  pr: string
+  cycle: number
+  reason: string
+  typesFirst: boolean
+  headSha: string
+  sessionId: string
+  pendingFiles: number
+  pendingLines: number
+  startedAt: string
+  status: 'running' | 'done' | 'error'
+  finishedAt?: string
+  durationMs?: number
+  sections?: number
+  unsortedLines?: number
+  toolCalls?: number
+  error?: string
+}
+
+export interface ChatMessage {
+  role: 'me' | 'claude'
+  text: string
+  at: string
+}
+
+export interface QuestionThread {
+  id: number
+  path: string
+  lineKey: string
+  lineLabel: string
+  excerpt: string
+  messages: ChatMessage[]
+}
+
+export interface ToolNote {
+  id: number
+  cycle: number
+  sectionId: string
+  sectionTitle: string
+  step: number
+  of: number
+  text: string
+  createdAt: string
+}
+
+export const ASK_KIND = 'ask:'
+export const REPLY_KIND = 'reply:'
+
+export interface ReviewTarget {
+  cwd: string
+  worktree: string
+  sessionId: string
+  started: boolean
+}
+
+export interface ReviewState {
+  target: ReviewTarget | null
+  cycles: ReviewCycle[]
+  chat: ChatMessage[]
+  questions: QuestionThread[]
+  commentChats?: Record<string, ChatMessage[]>
+  toolNotes?: ToolNote[]
+  approval?: Approval | null
+  nextCommentId: number
+  handledRuns: string[]
+  revision?: number
+}
+
+export const emptyReview = (): ReviewState => ({
+  target: null,
+  cycles: [],
+  chat: [],
+  questions: [],
+  nextCommentId: 1,
+  handledRuns: [],
+})
+
+export const openCycle = (state: ReviewState): ReviewCycle | null => {
+  const last = state.cycles[state.cycles.length - 1]
+  return last && last.sentAt === null ? last : null
+}

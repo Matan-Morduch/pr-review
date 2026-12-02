@@ -1,0 +1,253 @@
+import { createHash } from 'node:crypto'
+import path from 'node:path'
+import { currentRun, type OnFinish, startRun } from './claude.ts'
+import { hostOfPr } from './machines.ts'
+import { DATA_DIR, githubToken, HttpError, readJson, writeJson } from './store.ts'
+import { changeFingerprintInput, fixPrompt, type MergeFacts, nextMergeStep, parseFixAnswer } from '../src/hub/mergeDecision.ts'
+import type { PrRef } from '../src/lib/prRef.ts'
+
+const FILE = path.join(DATA_DIR, 'merge-queue.json')
+const CHECK_EVERY_MS = 60_000
+const KEEP_MERGED_MS = 24 * 60 * 60 * 1000
+
+export interface MergeEntry {
+  key: string
+  owner: string
+  repo: string
+  number: number
+  title: string
+  queuedAt: string
+  state: 'queued' | 'merged' | 'stopped'
+  note: string
+  needsYou: boolean
+  checkedAt: string | null
+  approvedChange: string
+  fixAttempts: number
+  fixing: string | null
+}
+
+const keyOf = (ref: PrRef) => `${ref.owner}/${ref.repo}#${ref.number}`.toLowerCase()
+
+const readQueue = async (): Promise<MergeEntry[]> => ((await readJson(FILE)) as { entries?: MergeEntry[] } | null)?.entries ?? []
+
+let writing: Promise<unknown> = Promise.resolve()
+const changeQueue = (change: (entries: MergeEntry[]) => MergeEntry[]): Promise<MergeEntry[]> => {
+  const next = writing.then(async () => {
+    const entries = change(await readQueue()).filter((entry) => entry.state !== 'merged' || Date.now() - Date.parse(entry.checkedAt ?? entry.queuedAt) < KEEP_MERGED_MS)
+    await writeJson(FILE, { entries })
+    return entries
+  })
+  writing = next.catch(() => undefined)
+  return next
+}
+
+const changeEntry = (key: string, change: Partial<MergeEntry>) =>
+  changeQueue((entries) => entries.map((entry) => (entry.key === key ? { ...entry, ...change, checkedAt: new Date().toISOString() } : entry)))
+
+const github = async <T>(apiPath: string, init: { method?: string; body?: unknown } = {}): Promise<T> => {
+  const response = await fetch(`https://api.github.com${apiPath}`, {
+    method: init.method ?? 'GET',
+    headers: {
+      Authorization: `Bearer ${await githubToken()}`,
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'User-Agent': 'pr-review-local',
+      ...(init.body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    },
+    ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+  })
+  const payload = (await response.json().catch(() => null)) as (T & { message?: string; errors?: { message: string }[]; data?: unknown }) | null
+  if (!response.ok || payload === null) throw new Error(payload?.message ?? `GitHub answered ${response.status} for ${apiPath}`)
+  if (apiPath === '/graphql' && payload.errors?.length) throw new Error(payload.errors[0].message)
+  return payload
+}
+
+interface PrNode {
+  id: string
+  title: string
+  state: 'OPEN' | 'MERGED' | 'CLOSED'
+  isDraft: boolean
+  baseRefName: string
+  headRefName: string
+  headRefOid: string
+  mergeable: string
+  mergeStateStatus: string
+  reviewDecision: string | null
+  author: { login: string } | null
+  commits: { nodes: { commit: { statusCheckRollup: { state: string } | null } }[] }
+}
+
+const NAME = /^[A-Za-z0-9._-]+$/
+
+const loadPr = async (ref: PrRef) => {
+  if (!NAME.test(ref.owner) || !NAME.test(ref.repo) || !Number.isInteger(ref.number)) throw new HttpError(400, 'Invalid PR')
+  const query = `query { viewer { login } repository(owner: "${ref.owner}", name: "${ref.repo}") { pullRequest(number: ${ref.number}) { id title state isDraft baseRefName headRefName headRefOid mergeable mergeStateStatus reviewDecision author { login } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } } }`
+  const { data } = await github<{ data: { viewer: { login: string }; repository: { pullRequest: PrNode | null } | null } }>('/graphql', { method: 'POST', body: { query } })
+  const pr = data.repository?.pullRequest
+  if (!pr) throw new HttpError(404, 'PR not found')
+  return { pr, viewer: data.viewer.login }
+}
+
+const changeFingerprint = async (ref: PrRef): Promise<string> => {
+  const files: { filename: string; status: string; patch?: string }[] = []
+  for (let page = 1; page <= 30; page++) {
+    const batch = await github<{ filename: string; status: string; patch?: string }[]>(`/repos/${ref.owner}/${ref.repo}/pulls/${ref.number}/files?per_page=100&page=${page}`)
+    files.push(...batch)
+    if (batch.length < 100) break
+  }
+  return createHash('sha256').update(changeFingerprintInput(files)).digest('hex')
+}
+
+interface StoredReview {
+  approval?: { sha: string } | null
+  target?: { cwd: string; sessionId: string } | null
+}
+
+const readReview = async (ref: PrRef) => (await readJson(path.join(DATA_DIR, `${ref.owner}__${ref.repo}__${ref.number}.review.json`))) as StoredReview | null
+
+const openParentOf = async (ref: PrRef, baseRef: string): Promise<number | null> => {
+  const open = await github<{ number: number }[]>(`/repos/${ref.owner}/${ref.repo}/pulls?state=open&head=${encodeURIComponent(`${ref.owner}:${baseRef}`)}&per_page=5`)
+  return open[0]?.number ?? null
+}
+
+interface FixFollowUp {
+  type: 'merge-fix'
+  ref: PrRef
+}
+
+export const isMergeFixFollowUp = (value: unknown): value is FixFollowUp => {
+  const followUp = value as Partial<FixFollowUp> | null
+  const ref = followUp?.ref
+  return typeof followUp === 'object' && followUp !== null && followUp.type === 'merge-fix' && typeof ref === 'object' && ref !== null && typeof ref.owner === 'string' && typeof ref.repo === 'string' && typeof ref.number === 'number'
+}
+
+export const afterMergeFix =
+  ({ ref }: FixFollowUp): OnFinish =>
+  (status, result) => {
+    const key = keyOf(ref)
+    const answer = status === 'done' ? parseFixAnswer(result) : null
+    const change: Partial<MergeEntry> = !answer
+      ? { state: 'stopped', needsYou: true, note: `Claude could not merge the base branch in: ${result.slice(0, 200) || 'no answer'}` }
+      : answer.result === 'blocked'
+        ? { note: `the checkout is busy, trying again later. ${answer.summary}`.trim() }
+        : answer.result === 'stopped' || answer.logicChanged
+          ? { state: 'stopped', needsYou: true, note: `Claude stopped: merging the base branch in needs a decision from you. ${answer.summary}`.trim() }
+          : { note: `Claude merged the base branch in. ${answer.summary}`.trim() }
+    void changeEntry(key, { ...change, fixing: null })
+      .then(() => checkOne(key))
+      .catch((error: unknown) => console.error(`[pr-review] ${key} merge queue`, error))
+  }
+
+const checkOne = async (key: string): Promise<void> => {
+  const entry = (await readQueue()).find((candidate) => candidate.key === key)
+  if (!entry || entry.state !== 'queued' || entry.fixing) return
+  const ref: PrRef = { owner: entry.owner, repo: entry.repo, number: entry.number }
+  const { pr } = await loadPr(ref)
+  const review = await readReview(ref)
+  const state = pr.state === 'MERGED' ? ('merged' as const) : pr.state === 'CLOSED' ? ('closed' as const) : ('open' as const)
+  const sameChange = async () => review?.approval?.sha === pr.headRefOid || (await changeFingerprint(ref)) === entry.approvedChange
+  const approved = state !== 'open' ? ('yes' as const) : !review?.approval ? ('no' as const) : (await sameChange()) ? ('yes' as const) : ('changed' as const)
+  const facts: MergeFacts = {
+    state,
+    draft: pr.isDraft,
+    approved,
+    openParent: state === 'open' ? await openParentOf(ref, pr.baseRefName) : null,
+    mergeable: pr.mergeable,
+    mergeState: pr.mergeStateStatus,
+    checks: pr.commits.nodes[0]?.commit.statusCheckRollup?.state ?? null,
+    review: pr.reviewDecision,
+    busy: currentRun(key)?.status === 'running',
+    hasSession: Boolean(review?.target),
+    fixAttempts: entry.fixAttempts,
+  }
+  const step = nextMergeStep(facts)
+  if (step.do === 'done') return void (await changeEntry(key, { state: 'merged', note: step.note, needsYou: false }))
+  if (step.do === 'stop') return void (await changeEntry(key, { state: 'stopped', note: step.note, needsYou: true }))
+  if (step.do === 'wait') return void (await changeEntry(key, { note: step.note, needsYou: step.needsYou }))
+  if (step.do === 'ready') {
+    await github('/graphql', { method: 'POST', body: { query: `mutation { markPullRequestReadyForReview(input: { pullRequestId: "${pr.id}" }) { pullRequest { isDraft } } }` } })
+    console.log(`[pr-review] ${key} merge queue: marked ready for review`)
+    return void (await changeEntry(key, { note: 'marked ready for review; checks are starting', needsYou: false }))
+  }
+  if (step.do === 'fix') {
+    const target = review?.target
+    if (!target) return
+    const followUp: FixFollowUp = { type: 'merge-fix', ref }
+    const started = startRun(
+      key,
+      { kind: 'chat', prompt: fixPrompt({ number: ref.number, headRef: pr.headRefName, baseRef: pr.baseRefName }, step.why), path: target.cwd, sessionId: target.sessionId, resume: true, host: hostOfPr(ref) },
+      afterMergeFix(followUp),
+      followUp,
+    )
+    console.log(`[pr-review] ${key} merge queue: asked Claude to merge ${pr.baseRefName} in (${step.why})`)
+    return void (await changeEntry(key, { fixing: started.id, fixAttempts: entry.fixAttempts + 1, needsYou: false, note: `Claude is merging ${pr.baseRefName} in (${step.why})` }))
+  }
+  await github(`/repos/${ref.owner}/${ref.repo}/pulls/${ref.number}/merge`, { method: 'PUT', body: { merge_method: 'squash', sha: pr.headRefOid } })
+  console.log(`[pr-review] ${key} merge queue: merged into ${pr.baseRefName}`)
+  await changeEntry(key, { state: 'merged', note: `merged into ${pr.baseRefName}`, needsYou: false })
+}
+
+let checking = false
+
+const checkAll = async () => {
+  if (checking) return
+  checking = true
+  try {
+    for (const entry of await readQueue()) {
+      if (entry.state !== 'queued') continue
+      if (entry.fixing && currentRun(entry.key)?.id !== entry.fixing) await changeEntry(entry.key, { fixing: null })
+      await checkOne(entry.key).catch((error: unknown) =>
+        changeEntry(entry.key, { note: `could not check: ${error instanceof Error ? error.message : String(error)}`.slice(0, 240) }).catch(() => undefined),
+      )
+    }
+  } finally {
+    checking = false
+  }
+}
+
+const holder = globalThis as { prReviewMergeTimer?: ReturnType<typeof setInterval> }
+if (holder.prReviewMergeTimer) clearInterval(holder.prReviewMergeTimer)
+if (!process.env.VITEST) {
+  holder.prReviewMergeTimer = setInterval(() => void checkAll().catch(() => undefined), CHECK_EVERY_MS)
+  holder.prReviewMergeTimer.unref()
+}
+
+export const listMergeQueue = async () => ({ entries: await readQueue() })
+
+export const queueMerge = async (ref: PrRef) => {
+  const key = keyOf(ref)
+  const [{ pr, viewer }, review] = await Promise.all([loadPr(ref), readReview(ref)])
+  if (pr.state !== 'OPEN') throw new HttpError(409, 'This PR is not open')
+  if (pr.author?.login !== viewer) throw new HttpError(403, 'Only your own PRs can be queued to merge')
+  if (review?.approval?.sha !== pr.headRefOid) throw new HttpError(409, 'Approve the PR at its current commit first')
+  const approvedChange = await changeFingerprint(ref)
+  const entry: MergeEntry = {
+    key,
+    owner: ref.owner,
+    repo: ref.repo,
+    number: ref.number,
+    title: pr.title,
+    queuedAt: new Date().toISOString(),
+    state: 'queued',
+    note: 'queued',
+    needsYou: false,
+    checkedAt: null,
+    approvedChange,
+    fixAttempts: 0,
+    fixing: null,
+  }
+  await changeQueue((entries) => [...entries.filter((candidate) => candidate.key !== key), entry])
+  await checkOne(key).catch((error: unknown) => changeEntry(key, { note: `could not check: ${error instanceof Error ? error.message : String(error)}`.slice(0, 240) }))
+  return listMergeQueue()
+}
+
+export const cancelMerge = async (ref: PrRef) => ({ entries: await changeQueue((entries) => entries.filter((entry) => entry.key !== keyOf(ref))) })
+
+export const closePr = async (ref: PrRef) => {
+  const { pr, viewer } = await loadPr(ref)
+  if (pr.state !== 'OPEN') throw new HttpError(409, 'This PR is not open')
+  if (pr.author?.login !== viewer) throw new HttpError(403, 'Only your own PRs can be closed from here')
+  await cancelMerge(ref)
+  await github(`/repos/${ref.owner}/${ref.repo}/pulls/${ref.number}`, { method: 'PATCH', body: { state: 'closed' } })
+  return listMergeQueue()
+}

@@ -1,0 +1,394 @@
+import { type ChildProcess, spawn } from 'node:child_process'
+import { createHash, randomUUID } from 'node:crypto'
+import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import type { ServerResponse } from 'node:http'
+import path from 'node:path'
+import { DATA_DIR } from './store.ts'
+import { shellQuote, SSH_HOST, SSH_TARGET, sshArgs } from './vm.ts'
+import { pickAnswer } from '../src/lib/runAnswer.ts'
+import { detachedStartCommand, KEEP_ALIVE_OPTIONS, reattachCommand, SSH_CONNECTION_FAILED } from './remoteRun.ts'
+
+export interface RunEvent {
+  seq: number
+  t: 'text' | 'tool' | 'done' | 'error'
+  text: string
+}
+
+export interface RunView {
+  id: string
+  kind: string
+  status: 'running' | 'done' | 'error'
+  startedAt: string
+  finishedAt: string | null
+  sessionId: string
+  result: string | null
+  events: RunEvent[]
+}
+
+interface Run extends RunView {
+  child: ChildProcess
+  local: boolean
+  host: string
+  stopped: boolean
+}
+
+export interface RunRequest {
+  kind: string
+  prompt: string
+  path: string
+  sessionId: string
+  resume: boolean
+  local?: boolean
+  host?: string
+  model?: string
+  fallbackModel?: string
+}
+
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+export const REMOTE_PATH = /^\/[A-Za-z0-9._/-]+$/
+const MODEL_NAME = /^[a-z0-9][a-z0-9.-]{0,60}$/
+const modelFlag = (flag: string, model: string | undefined) => (typeof model === 'string' && MODEL_NAME.test(model) ? ` ${flag} ${model}` : '')
+const MAX_EVENTS = 2000
+const KEEP_ALIVE_MS = 20_000
+
+const KEPT_POLL_MS = 3000
+const QUIET_AFTER_ANSWER_MS = 180_000
+const RUNS_DIR = path.join(DATA_DIR, 'runs')
+const SSH_RETRY_WINDOW_MS = 15_000
+const RECONNECT_EVERY_MS = 10_000
+const RECONNECT_FOR_MS = 12 * 60 * 60 * 1000
+const START_WAIT_MS = 15 * 60 * 1000
+const SSH_NEVER_CONNECTED = /Connection closed by UNKNOWN port|kex_exchange_identification|Connection refused|Connection timed out|Connection reset by peer|Could not resolve hostname/
+const SERVER_STOPPED = 'The app server stopped while Claude was working, so the answer was not received. Run it again: the session keeps what Claude already did.'
+
+const runs = new Map<string, Run>()
+
+interface KeptRun {
+  key: string
+  pid: number
+  run: RunView
+  detached?: boolean
+  followUp?: unknown
+  host?: string
+}
+
+export type OnFinish = (status: 'done' | 'error', result: string, run: RunView) => void
+
+const keptFile = (key: string) => path.join(RUNS_DIR, `${createHash('sha256').update(key).digest('hex').slice(0, 32)}.json`)
+
+const keepRun = (key: string, run: RunView, detached: boolean, followUp: unknown, host: string) => {
+  try {
+    mkdirSync(RUNS_DIR, { recursive: true })
+    const file = keptFile(key)
+    const kept: KeptRun = { key, pid: process.pid, run, detached, followUp, host }
+    writeFileSync(`${file}.tmp`, JSON.stringify(kept))
+    renameSync(`${file}.tmp`, file)
+  } catch (error) {
+    console.error('[pr-review] could not keep the run', error)
+  }
+}
+
+const isKeptRun = (value: unknown): value is KeptRun => {
+  if (typeof value !== 'object' || value === null) return false
+  const kept = value as Record<string, unknown>
+  const run = kept.run as Record<string, unknown> | null | undefined
+  return typeof kept.key === 'string' && typeof kept.pid === 'number' && typeof run === 'object' && run !== null && typeof run.id === 'string' && Array.isArray(run.events)
+}
+
+const keptRun = (key: string): RunView | null => {
+  try {
+    const kept: unknown = JSON.parse(readFileSync(keptFile(key), 'utf8'))
+    if (!isKeptRun(kept) || kept.key !== key) return null
+    if (kept.run.status !== 'running' || kept.pid === process.pid) return kept.run
+    return { ...kept.run, status: 'error', finishedAt: kept.run.finishedAt ?? new Date().toISOString(), result: SERVER_STOPPED }
+  } catch {
+    return null
+  }
+}
+const hostOf = (kept: KeptRun) => (typeof kept.host === 'string' && SSH_TARGET.test(kept.host) ? kept.host : SSH_HOST)
+
+const keptHost = (key: string): string => {
+  try {
+    const kept: unknown = JSON.parse(readFileSync(keptFile(key), 'utf8'))
+    return isKeptRun(kept) && kept.key === key ? hostOf(kept) : SSH_HOST
+  } catch {
+    return SSH_HOST
+  }
+}
+
+const listeners = new Map<string, Set<ServerResponse>>()
+
+const view = ({ child: _child, local: _local, stopped: _stopped, host: _host, ...rest }: Run): RunView => rest
+
+const broadcast = (key: string, payload: unknown) => {
+  for (const response of listeners.get(key) ?? []) response.write(`data: ${JSON.stringify(payload)}\n\n`)
+}
+
+const toolSummary = (name: string, input: Record<string, unknown>) => {
+  const detail = input.file_path ?? input.command ?? input.pattern ?? input.description ?? input.prompt ?? ''
+  return `${name} ${String(detail).replace(/\s+/g, ' ').slice(0, 140)}`.trim()
+}
+
+export const isValidRunRequest = (value: unknown): value is RunRequest => {
+  if (typeof value !== 'object' || value === null) return false
+  const request = value as Record<string, unknown>
+  return (
+    typeof request.kind === 'string' &&
+    typeof request.prompt === 'string' &&
+    request.prompt.length > 0 &&
+    typeof request.path === 'string' &&
+    REMOTE_PATH.test(request.path) &&
+    !request.path.includes('..') &&
+    typeof request.sessionId === 'string' &&
+    UUID.test(request.sessionId) &&
+    typeof request.resume === 'boolean'
+  )
+}
+
+export const runningKeys = (kind: string): string[] => [...runs].filter(([, run]) => run.status === 'running' && run.kind === kind).map(([key]) => key)
+
+export const activeRuns = () => [...runs].filter(([, run]) => run.status === 'running').map(([key, run]) => ({ key, kind: run.kind, startedAt: run.startedAt, survivesRestart: !run.local }))
+
+export const currentRun = (key: string): RunView | null => {
+  const run = runs.get(key)
+  return run ? view(run) : keptRun(key)
+}
+
+const overSsh = (remoteCommand: string, host: string) => spawn('ssh', [...KEEP_ALIVE_OPTIONS, ...sshArgs(remoteCommand, host)], { stdio: ['pipe', 'pipe', 'pipe'] })
+
+const isAlive = (pid: number) => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM'
+  }
+}
+
+export const resumeKeptRuns = (onFinishFor: (key: string, run: RunView, followUp: unknown) => OnFinish | undefined): string[] => {
+  let names: string[] = []
+  try {
+    names = readdirSync(RUNS_DIR).filter((name) => name.endsWith('.json'))
+  } catch {
+    return []
+  }
+  const resumed: string[] = []
+  for (const name of names) {
+    try {
+      const kept: unknown = JSON.parse(readFileSync(path.join(RUNS_DIR, name), 'utf8'))
+      if (!isKeptRun(kept) || kept.detached !== true || kept.run.status !== 'running') continue
+      if (kept.pid === process.pid || isAlive(kept.pid) || runs.has(kept.key)) continue
+      drive(kept.key, { ...kept.run, events: [], result: null, finishedAt: null }, null, kept.followUp, onFinishFor(kept.key, kept.run, kept.followUp), hostOf(kept))
+      resumed.push(kept.key)
+    } catch (error) {
+      console.error('[pr-review] could not resume a kept run', name, error)
+    }
+  }
+  return resumed
+}
+
+export const startRun = (key: string, request: RunRequest, onFinish?: OnFinish, followUp?: unknown): RunView =>
+  drive(
+    key,
+    { id: randomUUID(), kind: request.kind, status: 'running', startedAt: new Date().toISOString(), finishedAt: null, sessionId: request.sessionId, result: null, events: [] },
+    request,
+    followUp,
+    onFinish,
+  )
+
+const drive = (key: string, started: RunView, request: RunRequest | null, followUp: unknown, onFinish?: OnFinish, keptOn: string = SSH_HOST): RunView => {
+  if (request === null) {
+    const host = keptOn
+    const where = host
+    const local = false
+    const runId = started.id
+    const open = () => overSsh(reattachCommand(runId, 0), host)
+    return follow({ key, started, where, host, local, runId, open, firstMode: 'reattach', prompt: null, followUp, onFinish })
+  }
+  const host = typeof request.host === 'string' && SSH_TARGET.test(request.host) ? request.host : SSH_HOST
+  const sessionFile = `"$HOME"/.claude/projects/*/${request.sessionId}.jsonl`
+  const sessionFlag = `$(if ls ${sessionFile} >/dev/null 2>&1; then echo --resume; else echo --session-id; fi)`
+  const claude = `claude -p --permission-mode auto --output-format stream-json --verbose${modelFlag('--model', request.model)}${modelFlag('--fallback-model', request.fallbackModel)} ${sessionFlag} ${request.sessionId}`
+  const command = `cd ${shellQuote(request.path)} && exec ${claude}`
+  const local = request.local === true
+  const runId = started.id
+  const where = local ? 'the app server' : host
+  const localPath = `/opt/homebrew/bin:/usr/local/bin:${process.env.HOME ?? ''}/.local/bin:${process.env.PATH ?? ''}`
+  const open = () =>
+    local
+      ? spawn('bash', ['-lc', command], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, PATH: localPath } })
+      : overSsh(detachedStartCommand(runId, request.path, claude), host)
+  return follow({ key, started, where, host, local, runId, open, firstMode: 'start', prompt: request.prompt, followUp, onFinish })
+}
+
+interface Following {
+  key: string
+  started: RunView
+  where: string
+  host: string
+  local: boolean
+  runId: string
+  open: () => ChildProcess
+  firstMode: 'start' | 'reattach'
+  prompt: string | null
+  followUp: unknown
+  onFinish?: OnFinish
+}
+
+const follow = ({ key, started, where, host, local, runId, open, firstMode, prompt, followUp, onFinish }: Following): RunView => {
+  const child = open()
+  const openedAt = Date.now()
+  const run: Run = { ...started, child, local, host, stopped: false }
+  const keep = () => keepRun(key, view(run), !local, followUp, host)
+  runs.set(key, run)
+  keep()
+  broadcast(key, { type: 'start', run: view(run) })
+
+  const emit = (t: RunEvent['t'], text: string) => {
+    const event: RunEvent = { seq: run.events.length, t, text }
+    if (run.events.length < MAX_EVENTS || t === 'done' || t === 'error') run.events.push(event)
+    broadcast(key, { type: 'event', runId: run.id, status: run.status, result: run.result, finishedAt: run.finishedAt, event })
+  }
+  const finish = (status: 'done' | 'error', text: string) => {
+    if (run.status !== 'running') return
+    run.status = status
+    run.finishedAt = new Date().toISOString()
+    run.result = text
+    emit(status, text)
+    keep()
+    onFinish?.(status, text, view(run))
+  }
+  const handleLine = (line: string) => {
+    let message: Record<string, any>
+    try {
+      message = JSON.parse(line)
+    } catch {
+      return
+    }
+    if (message.type === 'assistant') {
+      for (const part of message.message?.content ?? []) {
+        if (part.type === 'text' && part.text) emit('text', part.text)
+        if (part.type === 'tool_use') emit('tool', toolSummary(part.name, part.input ?? {}))
+      }
+    }
+    if (message.type === 'result') {
+      const failed = message.is_error === true || message.subtype !== 'success'
+      const text = String(message.result ?? message.subtype ?? '')
+      if (failed) return finish('error', text)
+      turns.push(text)
+    }
+  }
+
+  const turns: string[] = []
+  let quiet: ReturnType<typeof setTimeout> | undefined
+  const settle = () => finish('done', pickAnswer(turns))
+  const watchQuiet = () => {
+    clearTimeout(quiet)
+    if (turns.some((turn) => turn.trim())) quiet = setTimeout(settle, QUIET_AFTER_ANSWER_MS)
+  }
+
+  let linesReceived = 0
+  let lostAt: number | null = null
+  let waitingToStart = false
+  const reconnect = () => {
+    if (run.status !== 'running') return
+    run.child = overSsh(reattachCommand(runId, linesReceived), host)
+    attach(run.child, 'reattach')
+  }
+
+  const attach = (child: ChildProcess, mode: 'start' | 'retry' | 'reattach') => {
+  let buffer = ''
+  let stderr = ''
+  child.stdout?.on('data', (chunk: Buffer) => {
+    buffer += chunk.toString('utf8')
+    const lines = buffer.split('\n')
+    buffer = lines.pop() ?? ''
+    linesReceived += lines.length
+    if (waitingToStart && lines.length > 0) {
+      waitingToStart = false
+      emit('text', `Connected to ${where}. Claude started.`)
+    }
+    if (lostAt !== null && lines.length > 0) {
+      lostAt = null
+      emit('text', `Connected to ${where} again.`)
+    }
+    lines.filter((line) => line.trim()).forEach(handleLine)
+    watchQuiet()
+  })
+  child.stderr?.on('data', (chunk: Buffer) => (stderr = (stderr + chunk.toString('utf8')).slice(-2000)))
+  child.on('error', (error) => finish('error', `Could not start Claude on ${where}: ${error.message}`))
+  child.on('close', (code) => {
+    if (buffer.trim()) handleLine(buffer)
+    clearTimeout(quiet)
+    const neverConnected = !local && mode !== 'reattach' && !run.stopped && run.status === 'running' && turns.length === 0 && linesReceived === 0 && SSH_NEVER_CONNECTED.test(stderr)
+    if (neverConnected && Date.now() - openedAt < SSH_RETRY_WINDOW_MS && mode === 'start') {
+      run.child = open()
+      return attach(run.child, 'retry')
+    }
+    if (neverConnected && Date.now() - openedAt < START_WAIT_MS) {
+      if (!waitingToStart) {
+        waitingToStart = true
+        emit('text', `No connection to ${where}, so Claude has not started yet. Trying again every ${RECONNECT_EVERY_MS / 1000} seconds for ${START_WAIT_MS / 60_000} minutes; it starts by itself once the connection is back.`)
+      }
+      setTimeout(() => {
+        if (run.status !== 'running') return
+        if (run.stopped) return finish('error', 'Stopped before Claude could start.')
+        run.child = open()
+        attach(run.child, 'retry')
+      }, RECONNECT_EVERY_MS)
+      return
+    }
+    const connectionLost = !local && !run.stopped && run.status === 'running' && code === SSH_CONNECTION_FAILED && (mode === 'reattach' || linesReceived > 0 || !SSH_NEVER_CONNECTED.test(stderr))
+    if (connectionLost && Date.now() - (lostAt ?? Date.now()) < RECONNECT_FOR_MS) {
+      if (lostAt === null) {
+        lostAt = Date.now()
+        emit('text', `Lost the connection to ${where}. Claude keeps working there; the answer is picked up when the connection is back.`)
+      }
+      setTimeout(reconnect, RECONNECT_EVERY_MS)
+      return
+    }
+    if (turns.some((turn) => turn.trim()) || (turns.length > 0 && code === 0)) settle()
+    finish('error', stderr.trim() || `Claude on ${where} exited with code ${code} before finishing.`)
+  })
+  child.stdin?.end(mode === 'reattach' ? '' : (prompt ?? ''))
+  }
+  attach(child, firstMode)
+  return view(run)
+}
+
+export const stopRun = (key: string, options: { local?: boolean } = {}) => {
+  const run = runs.get(key)
+  const kept = run ? null : keptRun(key)
+  const sessionId = run?.status === 'running' ? run.sessionId : kept?.status === 'running' ? kept.sessionId : null
+  if (!sessionId) return
+  if (run) run.stopped = true
+  run?.child.kill()
+  if (options.local ?? run?.local) spawn('pkill', ['-f', sessionId], { stdio: 'ignore' })
+  else spawn('ssh', sshArgs(`pkill -f ${shellQuote(sessionId)} || true`, run?.host ?? keptHost(key)), { stdio: 'ignore' })
+}
+
+export const subscribe = (key: string, response: ServerResponse) => {
+  response.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+    Connection: 'keep-alive',
+  })
+  response.write(`data: ${JSON.stringify({ type: 'snapshot', run: currentRun(key) })}\n\n`)
+  const group = listeners.get(key) ?? new Set<ServerResponse>()
+  group.add(response)
+  listeners.set(key, group)
+  const keepAlive = setInterval(() => response.write(': keep-alive\n\n'), KEEP_ALIVE_MS)
+  let lastKept = runs.has(key) ? null : (keptRun(key)?.status ?? null)
+  const watchKept = setInterval(() => {
+    if (runs.has(key) || lastKept !== 'running') return
+    const kept = keptRun(key)
+    if (!kept || kept.status === lastKept) return
+    lastKept = kept.status
+    response.write(`data: ${JSON.stringify({ type: 'snapshot', run: kept })}\n\n`)
+  }, KEPT_POLL_MS)
+  response.on('close', () => {
+    clearInterval(keepAlive)
+    clearInterval(watchKept)
+    group.delete(response)
+  })
+}

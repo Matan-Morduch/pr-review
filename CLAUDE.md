@@ -1,0 +1,91 @@
+# PR Review: rules for agents
+
+Read `README.md` for what the tool is. This file holds the rules an agent must follow when changing it.
+
+## Where the app runs, and how a change reaches it
+
+Since 2 Dec 2026 the app the user reviews in does **not** run from this folder.
+
+- **homebox** (the user's Linux machine, on Tailscale) runs it 24/7: the built app, as the systemd user service `pr-review`, from `~/pr-review`, listening only on the Tailscale address (`http://homebox:5199`). All review data lives there, in `~/pr-review/data`. It is backed up daily to `~/backups/pr-review` on homebox.
+- **This folder on the Mac is the workbench.** Editing a file here changes nothing for the user. There is no `data/` here; never copy the real data back to run against it.
+- **A change reaches the user only through `scripts/deploy.sh`.** It typechecks, runs the tests, copies the code (never `data/`), builds on homebox and restarts the service: about 5 seconds in which the app does not answer.
+
+**Rules:**
+
+1. Before a deploy, `python3 scripts/pending-runs.py` must print exactly `CLEAR`. `deploy.sh` checks this itself and refuses otherwise. A run on a machine keeps working through a restart and is followed again afterwards, but do not lean on that: wait, or ask the user. A run marked "(lost by a restart)" (the feedback review, which runs on homebox itself) is lost for real.
+2. Never stop, kill or restart the service or the user's runs for any other reason.
+3. Batch changes: one deploy is one restart. Tell the user in one line before each deploy.
+4. To try something locally, start a server here on another port with its own data folder: `PR_REVIEW_PORT=5298 PR_REVIEW_DATA_DIR=/some/scratch/folder npm run dev`. Never point a second server at real review data: the merge queue timer would run twice.
+5. homebox reaches dev-vm with a service account (`pr-review-tunnel`, key in `~/.config/pr-review/` on homebox, never in this folder) and its own ssh key (`~/.ssh/id_ed25519_pr_review`). Do not copy, print or move either.
+
+Server files are `vite.config.ts`, everything under `server/`, and every `src/` file a server file imports (find them with `grep -rhno "from '\.\./src/[^']*'" server | sort -u` and follow their imports). They only matter for what a change can break; all files deploy the same way.
+
+## A reload must not cost the user anything they built up
+
+**Applies to:** every change, because almost every change ends with the user pressing ⌘R, and edits to `src/App.tsx` can remount the page on their own.
+
+**Why:** the user reviews in the running app while the agent changes it. Anything kept only in React state or a ref is wiped by ⌘R, by a page change between PRs, and by an app restart. On 27 Nov 2026 a routine change plus ⌘R wiped the step history (⌥⌘← / ⌥⌘→) in the middle of a review.
+
+**The rule:**
+
+1. Before telling the user to reload, ask: what does the page hold right now that is not saved? If the answer is not "nothing", save it first (see 2) or say so plainly in the same message.
+2. State the user builds up by working is saved as they go, keyed by PR (and by review cycle where it belongs to one), in `localStorage` or on the server. Never only in `useState` / `useRef`. Already saved this way, keep it so:
+   - viewed lines (server), comments, questions and review cycles (server)
+   - step history of the drill-in and step navigation (`pr-review.step-history`)
+   - jump history of the drill-in inside the Files view, per PR (`pr-review.files-history`)
+   - console message draft per PR (`pr-review.console-drafts`)
+   - open comment, question, answer and reply boxes with their half-written text (`pr-review.drafts`, see `src/lib/drafts.ts`); a box closes only on Esc, Cancel or after it was sent
+   - what kind of ordering run is in progress, per run id: a repair or "place new lines" (`pr-review.order-modes`, see `src/review/orderCheck.ts`)
+   - last tab per PR (`pr-review.last-tab`), current step and Files/Review mode (URL)
+   - full screen on or off, per browser tab (`pr-review.full-screen` in `sessionStorage`)
+   - width of the comment and question boxes in full screen (`pr-review.comment-width`)
+   - context lines hidden by hand, per PR and file (`pr-review.hidden-context`)
+   - the half-written message to a project's orchestrator and whether its panel is folded, per project (`pr-review.orchestrator-drafts`, `pr-review.orchestrator-open`); the conversation itself (server, `data/orchestrators.json`)
+   - PRs where the builder-files notice was dismissed (`pr-review.skip-dismissed`); the skip rules themselves and the PRs they were applied to (server, `data/skip-review.json`)
+   - collapsed header, collapsed side panel, settings, shortcuts, text sizes
+3. New navigation or working state (a new kind of history, a selection, a filter, an open panel, a half-written text) gets the same treatment in the change that adds it.
+4. Known gaps, fix when touching them: the edit box of an existing comment, undo stack of viewed marks, scroll position per tab, the transcript cache of the console.
+5. When a change alters the shape of something saved, read the old shape too. Do not drop the user's saved state because the format moved.
+
+## Checking a change in a browser
+
+**Applies to:** every time an agent opens the running app (`http://localhost:5199`) to check its own work.
+
+**Why:** the app has no test PR. Every PR it shows is one the user is really reviewing, and the review data under `data/` is their real work. A test browser that can write, or a window that pops up over their screen, disturbs that work.
+
+**The rule:**
+
+1. Headless only. Never open a visible browser window on the user's PRs.
+2. Every test script blocks all requests to `/api/**` that are not `GET`, before the first page load:
+
+   ```js
+   await page.route('**/api/**', (route) => (route.request().method() === 'GET' ? route.continue() : route.abort()))
+   ```
+
+3. Do not click controls that change a review, even with writes blocked: Send review, Generate or regenerate the order, viewed marks, approve, merge, close PR, anything that starts a Claude run. Opening menus, tabs and panels is fine.
+4. Do not write to any `data/*.review.json` to test something, and do not start a Claude run on a PR to test something. Test logic with Vitest and made-up data (fakes) instead.
+
+## Go type index (drill-in)
+
+Drill-in ("go to declaration") asks a real Go type checker first and falls back to text matching.
+
+- `tools/typeindex/main.go`: standard-library Go program. Run in a Go module root with package folders, then `--`, then the files to report on. Prints every name used in those files with where it is declared (and the receiver type for methods), plus `impls`: which interface method each method in those files satisfies. It also checks the packages that declare those interfaces, to report the calls made through them.
+- `server/typeindex.ts`: copies that program to dev-vm (`~/pr-review-tools/typeindex/`, rebuilt when the source changes), runs it in the PR's checkout only when the checkout is at the PR head commit, and caches the answer in `data/typeindex/` per checkout, commit and file list.
+- `src/review/typeIndex.ts`: the app asks once per commit, in the background, when a review order exists. Until the answer is there, or when it fails, `src/review/receiver.ts` and `narrowTargets` (text matching) decide.
+- It never writes into the checkout and never runs git commands that change it. Keep it that way: the user's Claude sessions work in the same checkout.
+
+## Long-lived connections
+
+A browser allows about 6 connections to the app at once, shared by every open tab and window. A run stream (`useRunStream` in `src/review/useClaudeRun.ts`) holds one for as long as it is open. On 2 Dec 2026 three open PR tabs held all six, and a fourth tab could not load at all. So: a stream closes while its tab is hidden and reopens when it is shown (the server sends the whole run again on connect), and a stream is opened only while something needs it. Do not add a connection that stays open per tab without the same care.
+
+## Machines
+
+A PR's Claude sessions and checkout live on one machine, kept in `data/machines.json` (`server/machines.ts`). Server code that talks to a machine for a PR must take the host from `hostOfPr(ref)`, never from `SSH_HOST` directly and never from the browser: a run request's `host` is set by the server. A host must match `SSH_TARGET` in `server/vm.ts` before it reaches `ssh` (it must not be able to start with `-`).
+
+## Keyboard shortcuts
+
+Every shortcut must be changeable in Settings. See "Keyboard shortcuts" in `README.md`.
+
+## Merge queue
+
+`server/mergeQueue.ts` merges real PRs and marks drafts ready by itself. Never queue, cancel or trigger a merge to test it (`POST` / `DELETE /api/merge-queue`), and never call `POST /api/pr/close` (it closes a real PR); test the rules in `src/hub/mergeDecision.test.ts` with made-up facts. Its timer does not run under Vitest; keep that guard.

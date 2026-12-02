@@ -1,0 +1,325 @@
+import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon, ScreenFullIcon, ScreenNormalIcon } from '@primer/octicons-react'
+import { draftId } from '../lib/drafts'
+import { keyHint } from '../lib/settings'
+import { Fragment, type ReactNode, useState } from 'react'
+import { describeSection } from '../review/sections'
+import type { FieldNote, Section } from '../review/types'
+import type { Review } from '../review/useReview'
+import { CommentComposer, CommentThreadCard } from './Comments'
+
+interface Props {
+  review: Review
+  section: Section
+  ancestors: Section[]
+  position: number
+  stepsDone: number
+  count: number
+  progress: { done: number; total: number }
+  onStep: (delta: number) => void
+  onMarkViewed: () => void
+  back: { title: string; onBack: () => void } | null
+  fields: FieldsControl | null
+  focus: boolean
+  onToggleFocus: () => void
+  children: ReactNode
+}
+
+export interface FieldsControl {
+  notes: FieldNote[] | null
+  busy: boolean
+  disabled: boolean
+  titleOf: (id: string) => string
+  onExplain: () => void
+  onCancel: () => void
+}
+
+const KIND_LABEL: Record<string, string> = { approval: 'approve the shape' }
+
+const DETAILS_KEY = 'pr-review.section-details'
+
+const readDetailsOpen = () => {
+  try {
+    return window.localStorage.getItem(DETAILS_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+const rememberDetailsOpen = (open: boolean) => {
+  try {
+    window.localStorage.setItem(DETAILS_KEY, open ? '1' : '0')
+  } catch {
+    return
+  }
+}
+
+const InlineCode = ({ text }: { text: string }) => (
+  <>
+    {text.split('`').map((part, position) =>
+      position % 2 === 1 ? <code key={position}>{part}</code> : <Fragment key={position}>{part}</Fragment>,
+    )}
+  </>
+)
+
+export const SectionView = ({
+  review,
+  section,
+  ancestors,
+  position,
+  stepsDone,
+  count,
+  progress,
+  onStep,
+  onMarkViewed,
+  back,
+  fields,
+  focus,
+  onToggleFocus,
+  children,
+}: Props) => {
+  const stepChips = (ids: string[]) =>
+    ids.length === 0 ? (
+      <span className="muted">—</span>
+    ) : (
+      ids.map((id) => (
+        <button className="chip chip-link" key={id} onClick={() => review.selectSection(id)}>
+          {fields?.titleOf(id) ?? id}
+        </button>
+      ))
+    )
+  const cycleNumber = review.cycle?.number ?? 0
+  const comments = review.threads.filter(
+    (thread) => thread.cycle === cycleNumber && thread.sectionId === section.id && thread.path === null,
+  )
+  const notes = (review.state.toolNotes ?? []).filter((note) => note.cycle === cycleNumber && note.sectionId === section.id)
+  const done = progress.done === progress.total
+  const { what, calledBy } = describeSection(section)
+  const [detailsOpen, setDetailsOpen] = useState(readDetailsOpen)
+  const toggleDetails = () =>
+    setDetailsOpen((open) => {
+      rememberDetailsOpen(!open)
+      return !open
+    })
+  return (
+    <div className="section-view">
+      <header className={`section-head${detailsOpen ? '' : ' section-compact'}`}>
+        <div className="section-nav">
+          <button className="btn" onClick={() => onStep(-1)} disabled={position === 0} title="Previous section (k)">
+            <ChevronLeftIcon size={16} />
+          </button>
+          <span className="muted section-count" title={`Step ${position + 1} of ${count}. ${stepsDone} of ${count} steps are fully viewed.`}>
+            {position + 1} / {count}
+            <span className={`section-steps-done${stepsDone === count ? ' section-steps-all' : ''}`}>{stepsDone} done</span>
+          </span>
+          <button className="btn" onClick={() => onStep(1)} disabled={position === count - 1} title="Next section (j)">
+            <ChevronRightIcon size={16} />
+          </button>
+        </div>
+
+        <div className="section-title">
+          <h2 title={section.title}>
+            {back && (
+              <button className="chip chip-link back-chip" onClick={back.onBack} title={`Back to ${back.title}`}>
+                ← {back.title}
+              </button>
+            )}
+            <span className="section-name">{section.title}</span>
+            {section.kind && KIND_LABEL[section.kind] && <span className="pill pill-running">{KIND_LABEL[section.kind]}</span>}
+            {section.changedSinceLastCycle && <span className="pill pill-pending">changed since last cycle</span>}
+            {!detailsOpen && (
+              <span className="section-inline-what" title={what}>
+                <InlineCode text={what} />
+              </span>
+            )}
+          </h2>
+          {!detailsOpen && ancestors.length === 0 && calledBy.length > 0 && (
+            <div className="section-way-in muted" title={calledBy.join('\n')}>
+              ↳ <InlineCode text={calledBy[0]} />
+              {calledBy.length > 1 && ` · +${calledBy.length - 1} more`}
+            </div>
+          )}
+          <dl className="section-facts" hidden={!detailsOpen}>
+            <dt>What it does</dt>
+            <dd className="section-what">
+              <InlineCode text={what || '—'} />
+            </dd>
+            <dt>Reached from</dt>
+            <dd className="chip-row" title={ancestors.map((parent) => parent.title).join(' → ')}>
+              {ancestors.length === 0 && <span className="chip chip-root">entry point</span>}
+              {ancestors.map((parent, index) => (
+                <Fragment key={parent.id}>
+                  {index > 0 && <span className="muted">›</span>}
+                  <button className="chip chip-link" onClick={() => review.selectSection(parent.id)}>
+                    {parent.title}
+                  </button>
+                </Fragment>
+              ))}
+            </dd>
+            <dt>Also called by</dt>
+            <dd className="chip-row" title={calledBy.join(', ')}>
+              {calledBy.length === 0 && <span className="muted">no one else</span>}
+              {calledBy.map((caller) => (
+                <span className="chip" key={caller}>
+                  {caller}
+                </span>
+              ))}
+            </dd>
+          </dl>
+        </div>
+
+        <span className="muted section-progress">
+          {progress.done}/{progress.total} lines
+        </span>
+        <button className="btn btn-primary" onClick={onMarkViewed}>
+          {done ? 'Next section' : 'Mark viewed & next'}
+        </button>
+        <button
+          className="icon-button section-toggle"
+          onClick={onToggleFocus}
+          title={focus ? `Leave full screen${keyHint('leaveFullScreen', 'fullScreen', 'fullScreenAlt')}` : `Full screen: only this step${keyHint('fullScreen', 'fullScreenAlt')}`}
+          aria-label={focus ? 'Leave full screen' : 'Full screen'}
+          aria-pressed={focus}
+        >
+          {focus ? <ScreenNormalIcon size={16} /> : <ScreenFullIcon size={16} />}
+        </button>
+        <button
+          className="icon-button section-toggle"
+          onClick={toggleDetails}
+          title={detailsOpen ? 'Hide details' : 'Show what it does and who calls it'}
+          aria-label={detailsOpen ? 'Hide section details' : 'Show section details'}
+        >
+          {detailsOpen ? <ChevronUpIcon size={16} /> : <ChevronDownIcon size={16} />}
+        </button>
+      </header>
+
+      {fields && (
+        <div className="fields-box">
+          <div className="fields-head">
+            <strong>Fields of this type</strong>
+            <span className="muted">what each one is for, and which steps set and read it</span>
+            <span className="file-spacer" />
+            <button
+              className="btn explain-button"
+              onClick={fields.busy ? fields.onCancel : fields.onExplain}
+              disabled={fields.disabled && !fields.busy}
+              title={fields.busy ? 'Click to stop' : undefined}
+            >
+              {fields.busy && <span className="spinner" />}
+              {fields.busy ? 'Reading the code… Stop' : fields.notes ? 'Refresh' : 'Explain fields'}
+            </button>
+          </div>
+          {fields.notes && (
+            <table className="fields-table">
+              <thead>
+                <tr>
+                  <th>Field</th>
+                  <th>What it is for</th>
+                  <th>Set in</th>
+                  <th>Read in</th>
+                </tr>
+              </thead>
+              <tbody>
+                {fields.notes.map((note) => (
+                  <tr key={note.name}>
+                    <td>
+                      <code>{note.name}</code>
+                    </td>
+                    <td>
+                      <InlineCode text={note.purpose} />
+                    </td>
+                    <td className="fields-steps">{stepChips(note.setIn)}</td>
+                    <td className="fields-steps">{stepChips(note.readIn)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+
+      {children}
+
+      <div className="section-comments">
+        <h3>Comments on this whole section</h3>
+        {comments.map((thread) => (
+          <CommentThreadCard
+            key={thread.id}
+            thread={thread}
+            collapsedByDefault={false}
+            busy={review.replyingId === thread.id}
+            disabled={!review.state.target}
+            onAskNow={(id, text) => void review.askOnComment(id, text)}
+            onQueue={review.queueOnComment}
+            onEdit={review.editComment}
+            onDelete={review.deleteComment}
+          />
+        ))}
+        <CommentComposer
+          key={`comment-${section.id}`}
+          draft={draftId('section', section.id, 'comment')}
+          placeholder="Comment on this section as a whole"
+          onSave={(text) =>
+            review.addComment({
+              sectionId: section.id,
+              path: null,
+              lineKey: null,
+              lineLabel: `Section "${section.title}"`,
+              excerpt: '',
+              text,
+            })
+          }
+        />
+      </div>
+
+      <div className="section-comments tool-notes">
+        <h3>Notes for improving the tool</h3>
+        <div className="muted tool-notes-hint">
+          About the review itself, not the code: wrong order, step too big or too small, a confusing description, a missing
+          feature. Never sent to Claude with the review — collected into a feedback report under Review cycles.
+        </div>
+        {notes.map((note) => (
+          <ToolNoteCard key={note.id} text={note.text} onEdit={(text) => review.editToolNote(note.id, text)} onDelete={() => review.deleteToolNote(note.id)} />
+        ))}
+        <CommentComposer
+          key={`note-${section.id}`}
+          draft={draftId('section', section.id, 'tool-note')}
+          placeholder="What should the tool have done differently on this step?"
+          submitLabel="Add note"
+          onSave={(text) => review.addToolNote(section, position + 1, count, text)}
+        />
+      </div>
+    </div>
+  )
+}
+
+const ToolNoteCard = ({ text, onEdit, onDelete }: { text: string; onEdit: (text: string) => void; onDelete: () => void }) => {
+  const [editing, setEditing] = useState(false)
+  if (editing) {
+    return (
+      <CommentComposer
+        initial={text}
+        submitLabel="Save"
+        onCancel={() => setEditing(false)}
+        onSave={(next) => {
+          onEdit(next)
+          setEditing(false)
+        }}
+      />
+    )
+  }
+  return (
+    <div className="comment-card tool-note">
+      <div className="comment-card-head">
+        <span className="pill">Tool note</span>
+        <span className="file-spacer" />
+        <button className="link-button" onClick={() => setEditing(true)}>
+          Edit
+        </button>
+        <button className="link-button" onClick={onDelete}>
+          Delete
+        </button>
+      </div>
+      <div className="comment-card-text">{text}</div>
+    </div>
+  )
+}

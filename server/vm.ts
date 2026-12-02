@@ -1,0 +1,413 @@
+import { spawn } from 'node:child_process'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+
+export const SSH_HOST = process.env.PR_REVIEW_SSH_HOST ?? 'dev-vm'
+const REMOTE_TIMEOUT_MS = 90_000
+
+export const shellQuote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`
+
+export const SSH_TARGET = /^([A-Za-z0-9_][A-Za-z0-9._-]*@)?[A-Za-z0-9][A-Za-z0-9._-]*$/
+
+export const sshArgs = (remoteCommand: string, host: string = SSH_HOST) => [
+  '-o',
+  'BatchMode=yes',
+  '-o',
+  'ConnectTimeout=20',
+  host,
+  `bash -lc ${shellQuote(remoteCommand)}`,
+]
+
+const SHARED_PATH = `ControlPath=${join(homedir(), '.ssh', 'pr-review-%C')}`
+const SHARED_SECONDS = 600
+
+const sshExit = (args: string[]): Promise<number | null> =>
+  new Promise((resolve) => {
+    const child = spawn('ssh', args, { stdio: 'ignore' })
+    child.on('error', () => resolve(null))
+    child.on('close', resolve)
+  })
+
+const opening = new Map<string, Promise<void>>()
+
+const openSharedConnection = (host: string): Promise<void> => {
+  const known = opening.get(host)
+  if (known) return known
+  const started = sshExit(['-o', SHARED_PATH, '-O', 'check', host])
+    .then((code) =>
+      code === 0
+        ? 0
+        : sshExit(['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=20', '-o', SHARED_PATH, '-o', `ControlPersist=${SHARED_SECONDS}`, '-MNf', host]),
+    )
+    .then(() => {
+      opening.delete(host)
+    })
+  opening.set(host, started)
+  return started
+}
+
+const dropSharedConnection = (host: string) => void sshExit(['-o', SHARED_PATH, '-O', 'exit', host])
+
+export const runRemoteNode = async <T>(script: string, input: unknown, host: string = SSH_HOST, timeoutMs: number = REMOTE_TIMEOUT_MS): Promise<T> => {
+  await openSharedConnection(host)
+  return new Promise((resolve, reject) => {
+    const child = spawn('ssh', ['-o', SHARED_PATH, '-o', 'ControlMaster=no', ...sshArgs('node -', host)], { stdio: ['pipe', 'pipe', 'pipe'] })
+    let stdout = ''
+    let stderr = ''
+    const timer = setTimeout(() => {
+      child.kill()
+      dropSharedConnection(host)
+      reject(new Error(`${host} did not answer within ${timeoutMs / 1000}s`))
+    }, timeoutMs)
+    child.stdout.on('data', (chunk) => (stdout += chunk))
+    child.stderr.on('data', (chunk) => (stderr += chunk))
+    child.on('error', (error) => {
+      clearTimeout(timer)
+      reject(error)
+    })
+    child.on('close', (code) => {
+      clearTimeout(timer)
+      const marker = stdout.lastIndexOf('\n@@RESULT@@')
+      if (code !== 0 || marker === -1) {
+        reject(new Error(`${host}: ${(stderr || stdout).trim().slice(-400) || `ssh exited with ${code}`}`))
+        return
+      }
+      try {
+        resolve(JSON.parse(stdout.slice(marker + '\n@@RESULT@@'.length)) as T)
+      } catch {
+        reject(new Error(`${host} returned unreadable output`))
+      }
+    })
+    child.stdin.end(`const INPUT = ${JSON.stringify(input)};\n${script}`)
+  })
+}
+
+const COMMON = String.raw`
+const fs = require('fs'), path = require('path'), os = require('os')
+const { execFileSync } = require('child_process')
+const home = os.homedir()
+const git = (dir, ...args) => {
+  try { return execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim() }
+  catch (error) { return null }
+}
+const dirs = (dir) => {
+  try { return fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => path.join(dir, e.name)) }
+  catch { return [] }
+}
+const isRepo = (dir) => fs.existsSync(path.join(dir, '.git'))
+const roots = [...dirs(home), ...dirs(path.join(home, 'repos')), ...dirs(path.join(home, 'repos')).flatMap(dirs)].filter(isRepo)
+const matchesRepo = (dir) => (git(dir, 'remote', 'get-url', 'origin') || '').toLowerCase().replace(/\.git$/, '').endsWith(INPUT.repo.toLowerCase())
+const worktrees = () => {
+  const found = new Map()
+  for (const root of roots) {
+    if (!matchesRepo(root)) continue
+    const listing = git(root, 'worktree', 'list', '--porcelain') || ''
+    for (const block of listing.split('\n\n')) {
+      const dir = (block.match(/^worktree (.+)$/m) || [])[1]
+      const branch = (block.match(/^branch refs\/heads\/(.+)$/m) || [])[1]
+      const head = (block.match(/^HEAD (.+)$/m) || [])[1]
+      if (dir && !found.has(dir)) found.set(dir, { path: dir, branch: branch || null, headSha: head || '' })
+    }
+  }
+  return [...found.values()]
+}
+const finish = (result) => process.stdout.write('\n@@RESULT@@' + JSON.stringify(result))
+`
+
+const TARGETS_SCRIPT = String.raw`${COMMON}
+const firstPrompt = (file) => {
+  try {
+    const fd = fs.openSync(file, 'r'); const buffer = Buffer.alloc(300000)
+    const read = fs.readSync(fd, buffer, 0, buffer.length, 0); fs.closeSync(fd)
+    for (const line of buffer.toString('utf8', 0, read).split('\n')) {
+      let entry; try { entry = JSON.parse(line) } catch { continue }
+      if (entry.type !== 'user' || !entry.message) continue
+      const content = entry.message.content
+      const text = typeof content === 'string' ? content : (content.find((part) => part.type === 'text') || {}).text
+      if (text && !text.trimStart().startsWith('<')) return text.trim().replace(/\s+/g, ' ').slice(0, 90)
+    }
+  } catch {}
+  return ''
+}
+const sessionsOf = (dir) => {
+  const folder = path.join(home, '.claude', 'projects', dir.replace(/[\/.]/g, '-'))
+  let files = []
+  try { files = fs.readdirSync(folder).filter((name) => /^[0-9a-f-]{36}\.jsonl$/.test(name)) } catch {}
+  return files
+    .map((name) => ({ id: name.slice(0, -6), file: path.join(folder, name), updatedAt: fs.statSync(path.join(folder, name)).mtime.toISOString() }))
+    .map((session) => ({ ...session, cwd: dir }))
+}
+const ancestorsOf = (dir) => {
+  const chain = []
+  for (let current = dir; current.startsWith(home + path.sep); current = path.dirname(current)) chain.push(current)
+  return chain
+}
+const recentSessions = (dir) => ancestorsOf(dir).flatMap(sessionsOf)
+  .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 15)
+  .map(({ id, file, updatedAt, cwd }) => ({ id, updatedAt, cwd, title: firstPrompt(file) }))
+finish({
+  worktrees: worktrees().filter((tree) => tree.branch === INPUT.branch).map((tree) => ({ ...tree, sessions: recentSessions(tree.path) })),
+  canCreate: roots.some(matchesRepo),
+})
+`
+
+const CREATE_SCRIPT = String.raw`${COMMON}
+const root = roots.find(matchesRepo)
+if (!root) { finish({ error: 'No clone of ' + INPUT.repo + ' found on this machine.' }); process.exit(0) }
+const existing = worktrees().find((tree) => tree.branch === INPUT.branch)
+if (existing) { finish({ path: existing.path }); process.exit(0) }
+const target = path.join(home, 'pr-review-worktrees', INPUT.repo.split('/')[1] + '-' + INPUT.number)
+fs.mkdirSync(path.dirname(target), { recursive: true })
+const run = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+try {
+  run('fetch', 'origin', INPUT.branch)
+  run('worktree', 'add', target, INPUT.branch)
+  finish({ path: target })
+} catch (error) {
+  finish({ error: String(error.stderr || error.message).trim().slice(-300) })
+}
+`
+
+const SKILL_SCRIPT = String.raw`
+const fs = require('fs'), path = require('path'), os = require('os')
+const dir = path.join(os.homedir(), '.claude', 'skills', INPUT.name)
+fs.mkdirSync(dir, { recursive: true })
+fs.writeFileSync(path.join(dir, 'SKILL.md'), INPUT.text)
+process.stdout.write('\n@@RESULT@@' + JSON.stringify({ ok: true }))
+`
+
+export const syncSkill = (name: string, text: string, host?: string) => runRemoteNode<{ ok: true }>(SKILL_SCRIPT, { name, text }, host)
+
+const ROOT_SCRIPT = String.raw`${COMMON}
+finish({ root: roots.find(matchesRepo) || null })
+`
+
+export const repoRoot = (repo: string, host?: string) => runRemoteNode<{ root: string | null }>(ROOT_SCRIPT, { repo }, host)
+
+export interface VmSession {
+  id: string
+  updatedAt: string
+  cwd: string
+  title: string
+}
+
+export interface VmWorktree {
+  path: string
+  branch: string
+  headSha: string
+  sessions: VmSession[]
+}
+
+export interface VmTargets {
+  worktrees: VmWorktree[]
+  canCreate: boolean
+}
+
+const BRANCH = /^[A-Za-z0-9._][A-Za-z0-9._/-]*$/
+
+export const assertBranch = (branch: string) => {
+  if (!BRANCH.test(branch)) throw new Error('Unsupported branch name.')
+  return branch
+}
+
+export const listTargets = (repo: string, branch: string, host?: string) =>
+  runRemoteNode<VmTargets>(TARGETS_SCRIPT, { repo, branch: assertBranch(branch) }, host)
+
+export const createWorktree = (repo: string, branch: string, number: number, host?: string) =>
+  runRemoteNode<{ path?: string; error?: string }>(CREATE_SCRIPT, { repo, branch: assertBranch(branch), number }, host)
+
+const TRANSCRIPT_SCRIPT = String.raw`
+const fs = require('fs'), path = require('path'), os = require('os'), readline = require('readline')
+const projects = path.join(os.homedir(), '.claude', 'projects')
+const name = INPUT.sessionId + '.jsonl'
+const finish = (result) => process.stdout.write('\n@@RESULT@@' + JSON.stringify(result))
+const locate = () => {
+  const direct = path.join(projects, INPUT.cwd.replace(/[\/.]/g, '-'), name)
+  if (fs.existsSync(direct)) return direct
+  let folders = []
+  try { folders = fs.readdirSync(projects) } catch {}
+  for (const folder of folders) {
+    const candidate = path.join(projects, folder, name)
+    if (fs.existsSync(candidate)) return candidate
+  }
+  return null
+}
+const clip = (text) => text.length > INPUT.maxChars
+  ? text.slice(0, INPUT.maxChars) + '\n… (' + (text.length - INPUT.maxChars) + ' more characters)'
+  : text
+const toolLine = (part) => {
+  const input = part.input || {}
+  const detail = input.file_path || input.command || input.pattern || input.description || input.prompt || ''
+  return (part.name + ' ' + String(detail).replace(/\s+/g, ' ').slice(0, 160)).trim()
+}
+const main = async () => {
+  const file = locate()
+  if (!file) return finish({ entries: [], total: 0, missing: true })
+  const entries = []
+  let total = 0
+  const push = (entry) => {
+    total++
+    entries.push(entry)
+    if (entries.length > INPUT.limit) entries.shift()
+  }
+  const reader = readline.createInterface({ input: fs.createReadStream(file, 'utf8'), crlfDelay: Infinity })
+  for await (const line of reader) {
+    let entry
+    try { entry = JSON.parse(line) } catch { continue }
+    if (entry.isSidechain || entry.isMeta || !entry.message) continue
+    const content = entry.message.content
+    const at = entry.timestamp || ''
+    if (entry.type === 'user') {
+      const text = typeof content === 'string'
+        ? content
+        : Array.isArray(content) ? content.filter((part) => part.type === 'text').map((part) => part.text).join('\n') : ''
+      if (!text.trim()) continue
+      const role = entry.isCompactSummary ? 'summary' : text.trimStart().startsWith('<') ? 'note' : 'user'
+      push({ role, text: clip(text), at })
+    }
+    if (entry.type === 'assistant' && Array.isArray(content)) {
+      for (const part of content) {
+        if (part.type === 'text' && part.text && part.text.trim()) push({ role: 'assistant', text: clip(part.text), at })
+        if (part.type === 'tool_use') push({ role: 'tool', text: toolLine(part), at })
+      }
+    }
+  }
+  finish({ entries, total, missing: false })
+}
+main().catch((error) => finish({ entries: [], total: 0, missing: false, error: String(error && error.message || error) }))
+`
+
+export interface TranscriptEntry {
+  role: 'user' | 'assistant' | 'tool' | 'note' | 'summary'
+  text: string
+  at: string
+}
+
+export interface Transcript {
+  entries: TranscriptEntry[]
+  total: number
+  missing: boolean
+  error?: string
+}
+
+const MAX_ENTRY_CHARS = 12_000
+
+export const readTranscript = (cwd: string, sessionId: string, limit: number, host?: string) =>
+  runRemoteNode<Transcript>(TRANSCRIPT_SCRIPT, { cwd, sessionId, limit, maxChars: MAX_ENTRY_CHARS }, host)
+
+const STATE_SCRIPT = String.raw`
+const fs = require('fs'), path = require('path')
+const { execFileSync } = require('child_process')
+const git = (...args) => {
+  try { return execFileSync('git', ['-C', INPUT.path, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim() }
+  catch (error) { return null }
+}
+const gitDir = git('rev-parse', '--absolute-git-dir')
+let reason = null
+if (!gitDir) reason = 'the checkout could not be read'
+else {
+  const has = (name) => fs.existsSync(path.join(gitDir, name))
+  if (has('MERGE_HEAD')) reason = 'a merge is in progress and not committed'
+  else if (has('rebase-merge') || has('rebase-apply')) reason = 'a rebase is in progress'
+  else if (has('CHERRY_PICK_HEAD')) reason = 'a cherry-pick is in progress'
+  else if (has('REVERT_HEAD')) reason = 'a revert is in progress'
+  else if (has('index.lock')) reason = 'git is running there right now'
+  else {
+    const changed = (git('status', '--porcelain', '--untracked-files=no') || '').split('\n').filter(Boolean)
+    if (changed.length > 0) reason = changed.length + ' file' + (changed.length === 1 ? ' has' : 's have') + ' uncommitted changes'
+  }
+}
+process.stdout.write('\n@@RESULT@@' + JSON.stringify({ busy: reason !== null, reason, head: git('rev-parse', 'HEAD') }))
+`
+
+export interface WorktreeState {
+  busy: boolean
+  reason: string | null
+  head: string | null
+}
+
+export const worktreeState = (worktree: string, host?: string) => runRemoteNode<WorktreeState>(STATE_SCRIPT, { path: worktree }, host)
+
+export interface VmStatus {
+  state: 'ok' | 'login' | 'unreachable'
+  detail: string
+  checkedAt: string
+}
+
+const STATUS_FRESH_MS = 8000
+const STATUS_TIMEOUT_SECONDS = 12
+const LOGIN_EXPIRED = /gcloud login expired|reauthentication|gcloud auth login|invalid_grant/i
+
+const lastStatus = new Map<string, VmStatus>()
+const checkingStatus = new Map<string, Promise<VmStatus>>()
+
+const checkVm = (host: string): Promise<VmStatus> =>
+  new Promise((resolve) => {
+    const child = spawn('ssh', ['-o', 'BatchMode=yes', '-o', `ConnectTimeout=${STATUS_TIMEOUT_SECONDS}`, host, 'true'], { stdio: ['ignore', 'ignore', 'pipe'] })
+    let stderr = ''
+    const answer = (state: VmStatus['state'], detail: string) => resolve({ state, detail, checkedAt: new Date().toISOString() })
+    const timer = setTimeout(() => {
+      child.kill()
+      answer('unreachable', `${host} did not answer within ${STATUS_TIMEOUT_SECONDS + 8}s`)
+    }, (STATUS_TIMEOUT_SECONDS + 8) * 1000)
+    child.stderr.on('data', (chunk) => (stderr = (stderr + chunk).slice(-600)))
+    child.on('error', (error) => {
+      clearTimeout(timer)
+      answer('unreachable', error.message)
+    })
+    child.on('close', (code) => {
+      clearTimeout(timer)
+      if (code === 0) return answer('ok', '')
+      answer(LOGIN_EXPIRED.test(stderr) ? 'login' : 'unreachable', stderr.trim().split('\n').slice(-2).join(' ') || `ssh exited with code ${code}`)
+    })
+  })
+
+export const vmStatus = (fresh: boolean, host: string = SSH_HOST): Promise<VmStatus> => {
+  const last = lastStatus.get(host)
+  if (!fresh && last && Date.now() - Date.parse(last.checkedAt) < STATUS_FRESH_MS) return Promise.resolve(last)
+  const running = checkingStatus.get(host)
+  if (running) return running
+  const check = checkVm(host).then((status) => {
+    lastStatus.set(host, status)
+    checkingStatus.delete(host)
+    return status
+  })
+  checkingStatus.set(host, check)
+  return check
+}
+
+const LOAD_SCRIPT = String.raw`${COMMON}
+const sh = (command) => {
+  try { return execFileSync('bash', ['-lc', command], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 20000 }).trim() }
+  catch { return null }
+}
+const problems = []
+if (os.platform() !== 'linux') problems.push('It runs ' + os.platform() + '. Following a Claude run needs Linux for now.')
+if (!roots.some(matchesRepo)) problems.push('No clone of ' + INPUT.repo + ' found in the home folder.')
+if (sh('command -v claude') === null) problems.push('Claude Code (claude) is not installed.')
+if (sh('command -v gh') === null) problems.push('The GitHub CLI (gh) is not installed.')
+else if (sh('gh auth status') === null) problems.push('gh is not logged in to GitHub.')
+let freeMem = os.freemem()
+try {
+  const available = (fs.readFileSync('/proc/meminfo', 'utf8').match(/^MemAvailable:\s+(\d+) kB/m) || [])[1]
+  if (available) freeMem = Number(available) * 1024
+} catch {}
+let freeDisk = null
+try { const stat = fs.statfsSync(home); freeDisk = stat.bavail * stat.bsize } catch {}
+const sessions = (sh('ps -eo args') || '').split('\n').filter((line) => path.basename(line.trim().split(' ')[0]) === 'claude').length
+finish({ problems, cpus: os.cpus().length, load1: os.loadavg()[0], freeMemBytes: freeMem, totalMemBytes: os.totalmem(), freeDiskBytes: freeDisk, sessions })
+`
+
+export interface RemoteLoad {
+  problems: string[]
+  cpus: number
+  load1: number
+  freeMemBytes: number
+  totalMemBytes: number
+  freeDiskBytes: number | null
+  sessions: number
+}
+
+const LOAD_TIMEOUT_MS = 45_000
+
+export const readLoad = (repo: string, host: string) => runRemoteNode<RemoteLoad>(LOAD_SCRIPT, { repo }, host, LOAD_TIMEOUT_MS)

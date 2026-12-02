@@ -1,0 +1,605 @@
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import path from 'node:path'
+import { afterOrderRun, type OrderMode } from './afterOrder.ts'
+import { afterMergeFix, cancelMerge, closePr, isMergeFixFollowUp, listMergeQueue, queueMerge } from './mergeQueue.ts'
+import { afterReviewRun } from './afterReview.ts'
+import { activeRuns, currentRun, isValidRunRequest, type OnFinish, REMOTE_PATH, resumeKeptRuns, runningKeys, type RunRequest, startRun, stopRun, subscribe, UUID } from './claude.ts'
+import { addProject, currentFingerprint, loadHub, publicConfig, removeProject, saveLinearKey } from './hub.ts'
+import { loadTypeIndex } from './typeindex.ts'
+import { afterExplain, EXPLAIN_PAGE_HEADERS, explainKey, isExplainFollowUp, loadExplain, readExplainPage, runExplain, stopExplain } from './explain.ts'
+import { IMPROVE_KEY, loadImprove, markImproveNotes, resetImprove, runImprove, stopImprove } from './improve.ts'
+import { DATA_DIR, forgetGithubToken, githubToken, HttpError, readJson, writeJson } from './store.ts'
+import { createWorktree, listTargets, readTranscript, syncSkill, vmStatus, worktreeState } from './vm.ts'
+import { formatPrRef, parsePrRef, type PrRef } from '../src/lib/prRef.ts'
+import { autoViewed, withKeysViewed } from '../src/lib/imports.ts'
+import { addMachine, hostOfPr, listMachines, machineLoads, machineStatuses, removeMachine, setPrMachine, setProjectMachine } from './machines.ts'
+import { afterOrchestrator, isOrchestratorFollowUp, loadOrchestrator, orchestratorKey, requireTicket, resetOrchestrator, runOrchestrator, stopOrchestrator } from './orchestrator.ts'
+import { markBuildersApplied, publicSkipReview, readSkipReview, saveSkipReview } from './skipReview.ts'
+import { type AfterReview, isAfterReview } from '../src/review/afterReview.ts'
+import { feedbackReport } from '../src/review/feedbackReport.ts'
+import { emptyReview, type OrderEntry, type ReviewState } from '../src/review/types.ts'
+import {
+  buildTimeline,
+  type RawCommit,
+  type RawIssueComment,
+  type RawReview,
+  type RawReviewComment,
+  type RawUser,
+  toActor,
+} from '../src/lib/timeline.ts'
+
+const DEFAULT_REPO = process.env.PR_REVIEW_DEFAULT_REPO ?? 'anchor-g/mono'
+const PAGE_SIZE = 100
+const MAX_PAGES = 30
+const MAX_BODY_BYTES = 5 * 1024 * 1024
+
+const github = async <T>(apiPath: string): Promise<T> => {
+  const response = await fetch(`https://api.github.com${apiPath}`, {
+    headers: {
+      Authorization: `Bearer ${await githubToken()}`,
+      Accept: 'application/vnd.github.full+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'User-Agent': 'pr-review-local',
+    },
+  })
+  if (response.status === 401) forgetGithubToken()
+  if (response.status === 404) throw new HttpError(404, 'PR not found, or your gh account cannot see that repo.')
+  if (!response.ok) throw new HttpError(502, `GitHub answered ${response.status} for ${apiPath}`)
+  return (await response.json()) as T
+}
+
+interface GithubPr {
+  title: string
+  body_html?: string
+  created_at: string
+  commits: number
+  labels: { name: string; color: string }[]
+  requested_reviewers: RawUser[]
+  state: string
+  draft: boolean
+  merged: boolean
+  html_url: string
+  additions: number
+  deletions: number
+  changed_files: number
+  user: RawUser
+  base: { ref: string }
+  head: { ref: string; sha: string }
+}
+
+interface GithubFile {
+  filename: string
+  previous_filename?: string
+  status: string
+  additions: number
+  deletions: number
+  patch?: string
+}
+
+const SHA = /^[0-9a-f]{7,64}$/
+const MAX_SOURCE_BYTES = 2 * 1024 * 1024
+
+const loadFileSource = async (ref: PrRef, filePath: string, sha: string) => {
+  if (!SHA.test(sha)) throw new HttpError(400, 'Invalid commit sha')
+  const segments = filePath.split('/')
+  if (segments.length === 0 || segments.some((segment) => segment === '' || segment === '.' || segment === '..')) {
+    throw new HttpError(400, 'Invalid file path')
+  }
+  const response = await fetch(
+    `https://api.github.com/repos/${ref.owner}/${ref.repo}/contents/${segments.map(encodeURIComponent).join('/')}?ref=${sha}`,
+    {
+      headers: {
+        Authorization: `Bearer ${await githubToken()}`,
+        Accept: 'application/vnd.github.raw+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'User-Agent': 'pr-review-local',
+      },
+    },
+  )
+  if (response.status === 404) throw new HttpError(404, 'File does not exist at that commit.')
+  if (!response.ok) throw new HttpError(502, `GitHub answered ${response.status} for the file content`)
+  const text = await response.text()
+  if (text.length > MAX_SOURCE_BYTES) throw new HttpError(413, 'File is too large to expand.')
+  return { lines: text.split('\n') }
+}
+
+const fetchAll = async <T>(apiPath: string): Promise<T[]> => {
+  const all: T[] = []
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const batch = await github<T[]>(`${apiPath}?per_page=${PAGE_SIZE}&page=${page}`)
+    all.push(...batch)
+    if (batch.length < PAGE_SIZE) break
+  }
+  return all
+}
+
+const loadConversation = async (ref: PrRef) => {
+  const repo = `/repos/${ref.owner}/${ref.repo}`
+  const [comments, reviews, reviewComments, commits] = await Promise.all([
+    fetchAll<RawIssueComment>(`${repo}/issues/${ref.number}/comments`),
+    fetchAll<RawReview>(`${repo}/pulls/${ref.number}/reviews`),
+    fetchAll<RawReviewComment>(`${repo}/pulls/${ref.number}/comments`),
+    fetchAll<RawCommit>(`${repo}/pulls/${ref.number}/commits`),
+  ])
+  return { items: buildTimeline({ comments, reviews, reviewComments, commits }) }
+}
+
+const viewedFile = (ref: PrRef) => path.join(DATA_DIR, `${ref.owner}__${ref.repo}__${ref.number}.json`)
+
+const readViewed = async (ref: PrRef): Promise<Record<string, string[]>> => {
+  try {
+    return JSON.parse(await readFile(viewedFile(ref), 'utf8'))
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {}
+    throw error
+  }
+}
+
+const SKILL_NAME = 'review-order'
+const readSkillFile = (file: string) => readFile(path.resolve(process.cwd(), 'skills', SKILL_NAME, file), 'utf8')
+const readSkill = () => readSkillFile('SKILL.md')
+const readReplyRules = () => readFile(path.resolve(process.cwd(), 'skills', 'review-reply', 'SKILL.md'), 'utf8')
+
+const DEFAULT_TRANSCRIPT_ENTRIES = 300
+const MAX_TRANSCRIPT_ENTRIES = 5000
+
+const reviewFile = (ref: PrRef) => path.join(DATA_DIR, `${ref.owner}__${ref.repo}__${ref.number}.review.json`)
+
+const feedbackFile = (ref: PrRef) => path.join(DATA_DIR, 'feedback', `${ref.owner}__${ref.repo}__${ref.number}.md`)
+
+const writeFeedbackReport = async (ref: PrRef) => {
+  const state = { ...emptyReview(), ...((await readJson(reviewFile(ref))) as Partial<ReviewState> | null) }
+  const text = feedbackReport(formatPrRef(ref), state, (await readOrderLog()) as unknown as OrderEntry[])
+  const file = feedbackFile(ref)
+  await mkdir(path.dirname(file), { recursive: true })
+  await writeFile(file, text)
+  return { path: file, notes: state.toolNotes?.length ?? 0, bytes: text.length }
+}
+
+const ORDER_LOG = path.join(DATA_DIR, 'order-log.json')
+const LOCAL_STATE = path.join(DATA_DIR, 'local-state.json')
+
+const readOrderLog = async (): Promise<Record<string, unknown>[]> => {
+  const stored = (await readJson(ORDER_LOG)) as { entries?: Record<string, unknown>[] } | null
+  return stored?.entries ?? []
+}
+
+const upsertOrderEntry = (entry: Record<string, unknown>) =>
+  serialized(ORDER_LOG, async () => {
+    if (typeof entry.id !== 'string' || entry.id === '') throw new HttpError(400, 'An order log entry needs an id')
+    const entries = await readOrderLog()
+    const existing = entries.find((candidate) => candidate.id === entry.id)
+    const merged = existing
+      ? entries.map((candidate) => (candidate === existing ? { ...candidate, ...entry } : candidate))
+      : [...entries, entry]
+    await writeJson(ORDER_LOG, { entries: merged })
+    return { entries: merged }
+  })
+
+const locks = new Map<string, Promise<unknown>>()
+
+const serialized = <T>(key: string, work: () => Promise<T>): Promise<T> => {
+  const result = (locks.get(key) ?? Promise.resolve()).then(work, work)
+  locks.set(
+    key,
+    result.catch(() => undefined),
+  )
+  return result
+}
+
+const keyOf = (ref: PrRef) => `${ref.owner}/${ref.repo}#${ref.number}`.toLowerCase()
+
+const requireJson = async (req: IncomingMessage): Promise<Record<string, unknown>> => {
+  if (!req.headers['content-type']?.startsWith('application/json')) {
+    throw new HttpError(415, 'Content-Type must be application/json')
+  }
+  const body = await readBody(req)
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) throw new HttpError(400, 'Body must be a JSON object')
+  return body as Record<string, unknown>
+}
+
+const remote = async <T>(work: Promise<T>): Promise<T> => {
+  try {
+    return await work
+  } catch (error) {
+    throw new HttpError(502, error instanceof Error ? error.message : String(error))
+  }
+}
+
+const isViewedWire = (value: unknown): value is Record<string, string[]> =>
+  typeof value === 'object' &&
+  value !== null &&
+  !Array.isArray(value) &&
+  Object.values(value).every((keys) => Array.isArray(keys) && keys.every((key) => typeof key === 'string'))
+
+const writeViewed = async (ref: PrRef, viewed: Record<string, string[]>) => {
+  await mkdir(DATA_DIR, { recursive: true })
+  const target = viewedFile(ref)
+  const temp = `${target}.tmp`
+  await writeFile(temp, JSON.stringify(viewed))
+  await rename(temp, target)
+}
+
+const readBody = async (req: IncomingMessage): Promise<unknown> => {
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of req) {
+    size += chunk.length
+    if (size > MAX_BODY_BYTES) throw new HttpError(413, 'Body too large')
+    chunks.push(chunk)
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+  } catch {
+    throw new HttpError(400, 'Body is not valid JSON')
+  }
+}
+
+const requireRef = (url: URL): PrRef => {
+  const ref = parsePrRef(url.searchParams.get('ref') ?? '', DEFAULT_REPO)
+  if (!ref) throw new HttpError(400, 'Enter a PR number, owner/repo#123, or a GitHub PR URL.')
+  return ref
+}
+
+const loadPr = async (ref: PrRef) => {
+  const base = `/repos/${ref.owner}/${ref.repo}/pulls/${ref.number}`
+  const [pr, files, viewed, skip] = await Promise.all([github<GithubPr>(base), fetchAll<GithubFile>(`${base}/files`), readViewed(ref), readSkipReview()])
+  const patches = files.map((file) => ({ path: file.filename, patch: file.patch ?? null }))
+  const importKeys = skip.imports ? autoViewed(patches, viewed, { imports: true, builders: false }) : {}
+  const builderKeys = skip.builders ? autoViewed(patches, viewed, { imports: false, builders: true }) : {}
+  const hasBuilderKeys = Object.keys(builderKeys).length > 0
+  const startsFresh = hasBuilderKeys && !skip.buildersAppliedTo.includes(keyOf(ref)) && !(await hasReviewOrder(ref))
+  if (startsFresh) await markBuildersApplied(keyOf(ref))
+  const buildersApply = hasBuilderKeys && (startsFresh || skip.buildersAppliedTo.includes(keyOf(ref)))
+  const autoKeys = buildersApply ? withKeysViewed(importKeys, builderKeys) : importKeys
+  return {
+    ref,
+    pr: {
+      title: pr.title,
+      bodyHtml: pr.body_html ?? '',
+      createdAt: pr.created_at,
+      commits: pr.commits,
+      labels: pr.labels.map((label) => ({ name: label.name, color: label.color })),
+      requestedReviewers: pr.requested_reviewers.map((user) => toActor(user)),
+      state: pr.merged ? 'merged' : pr.draft ? 'draft' : pr.state,
+      url: pr.html_url,
+      author: toActor(pr.user),
+      baseRef: pr.base.ref,
+      headRef: pr.head.ref,
+      headSha: pr.head.sha,
+      additions: pr.additions,
+      deletions: pr.deletions,
+      changedFiles: pr.changed_files,
+    },
+    files: files.map((file) => ({
+      path: file.filename,
+      previousPath: file.previous_filename ?? null,
+      status: file.status,
+      additions: file.additions,
+      deletions: file.deletions,
+      patch: file.patch ?? null,
+    })),
+    viewed: withKeysViewed(viewed, autoKeys),
+    autoViewed: autoKeys,
+    skipPending: buildersApply ? [] : Object.entries(builderKeys).map(([path, keys]) => ({ path, keys })),
+  }
+}
+
+const hasReviewOrder = async (ref: PrRef) => {
+  const stored = (await readJson(reviewFile(ref))) as { cycles?: { sections?: unknown }[] } | null
+  return (stored?.cycles ?? []).some((cycle) => Array.isArray(cycle.sections))
+}
+
+interface ReviewFollowUp {
+  type: 'review'
+  ref: PrRef
+  after: AfterReview | null
+}
+
+const isReviewFollowUp = (value: unknown): value is ReviewFollowUp => {
+  const followUp = value as Partial<ReviewFollowUp> | null
+  const ref = followUp?.ref
+  return (
+    typeof followUp === 'object' &&
+    followUp !== null &&
+    followUp.type === 'review' &&
+    typeof ref === 'object' &&
+    ref !== null &&
+    typeof ref.owner === 'string' &&
+    typeof ref.repo === 'string' &&
+    typeof ref.number === 'number' &&
+    (followUp.after === null || isAfterReview(followUp.after))
+  )
+}
+
+const afterReview =
+  ({ ref, after }: ReviewFollowUp): OnFinish =>
+  (status, result, finished) => {
+    const key = keyOf(ref)
+    const ended = currentRun(key)
+    if (status !== 'done' || ended?.id !== finished.id) return
+    afterReviewRun(ended, result, after, {
+      reviewFile: reviewFile(ref),
+      label: formatPrRef(ref),
+      repo: `${ref.owner}/${ref.repo}`,
+      number: ref.number,
+      serialized,
+      isBusy: () => currentRun(key)?.status === 'running',
+      startRun: (request) => startOrderRun(ref, request, null),
+      loadPr: async () => {
+        const loaded = await loadPr(ref)
+        return { title: loaded.pr.title, baseRef: loaded.pr.baseRef, headRef: loaded.pr.headRef, headSha: loaded.pr.headSha, files: loaded.files, viewed: loaded.viewed }
+      },
+      readSkill: async (typesFirst) => ({ text: await readSkill(), typesFirst: typesFirst ? await readSkillFile('types-first.md') : null }),
+      syncSkill: (text) => syncSkill(SKILL_NAME, text, hostOfPr(ref)),
+      recordOrder: upsertOrderEntry,
+    })
+      .then((outcome) => console.log(`[pr-review] ${key} after review: ${outcome}`))
+      .catch((error: unknown) => console.error(`[pr-review] ${key} after review failed`, error))
+  }
+
+interface OrderFollowUp {
+  type: 'order'
+  ref: PrRef
+  mode: OrderMode
+}
+
+const isOrderFollowUp = (value: unknown): value is OrderFollowUp => {
+  const followUp = value as Partial<OrderFollowUp> | null
+  const ref = followUp?.ref
+  return (
+    typeof followUp === 'object' &&
+    followUp !== null &&
+    followUp.type === 'order' &&
+    (followUp.mode === null || followUp.mode === 'place' || followUp.mode === 'repair') &&
+    typeof ref === 'object' &&
+    ref !== null &&
+    typeof ref.owner === 'string' &&
+    typeof ref.repo === 'string' &&
+    typeof ref.number === 'number'
+  )
+}
+
+const afterOrder =
+  ({ ref, mode }: OrderFollowUp): OnFinish =>
+  (status, result, finished) => {
+    const key = keyOf(ref)
+    if (status !== 'done') return
+    afterOrderRun(finished, result, mode, {
+      reviewFile: reviewFile(ref),
+      label: formatPrRef(ref),
+      serialized,
+      isBusy: () => currentRun(key)?.status === 'running',
+      startRepair: (request) => startOrderRun(ref, request, 'repair'),
+      loadPr: async () => {
+        const loaded = await loadPr(ref)
+        return { headSha: loaded.pr.headSha, files: loaded.files, viewed: loaded.viewed }
+      },
+      orderEntry: async (id) => (await readOrderLog()).find((entry) => entry.id === id) ?? null,
+      recordOrder: upsertOrderEntry,
+    })
+      .then((outcome) => console.log(`[pr-review] ${key} after order: ${outcome}`))
+      .catch((error: unknown) => console.error(`[pr-review] ${key} after order failed, the page applies it when the PR is opened`, error))
+  }
+
+const startOrderRun = (ref: PrRef, request: RunRequest, mode: OrderMode) => {
+  const followUp: OrderFollowUp = { type: 'order', ref, mode }
+  return startRun(keyOf(ref), { ...request, host: hostOfPr(ref) }, afterOrder(followUp), followUp)
+}
+
+const resumedRuns = resumeKeptRuns((_key, _run, followUp) =>
+  isReviewFollowUp(followUp) ? afterReview(followUp) : isOrderFollowUp(followUp) ? afterOrder(followUp) : isMergeFixFollowUp(followUp) ? afterMergeFix(followUp) : isExplainFollowUp(followUp) ? afterExplain(followUp) : isOrchestratorFollowUp(followUp) ? afterOrchestrator(followUp) : undefined,
+)
+if (resumedRuns.length > 0) console.log(`[pr-review] following again after a restart: ${resumedRuns.join(', ')}`)
+
+const route = async (req: IncomingMessage): Promise<unknown> => {
+  const url = new URL(req.url ?? '/', 'http://localhost')
+  if (url.pathname === '/pr' && req.method === 'GET') return loadPr(requireRef(url))
+  if (url.pathname === '/conversation' && req.method === 'GET') return loadConversation(requireRef(url))
+  if (url.pathname === '/file' && req.method === 'GET') {
+    return loadFileSource(requireRef(url), url.searchParams.get('path') ?? '', url.searchParams.get('sha') ?? '')
+  }
+  if (url.pathname === '/order-log' && req.method === 'GET') return { entries: await readOrderLog() }
+  if (url.pathname === '/order-log' && req.method === 'PUT') return upsertOrderEntry(await requireJson(req))
+  if (url.pathname === '/skill' && req.method === 'GET') return { text: await readSkill(), typesFirst: await readSkillFile('types-first.md'), reply: await readReplyRules() }
+  if (url.pathname === '/merge-queue' && req.method === 'GET') return listMergeQueue()
+  if (url.pathname === '/merge-queue' && req.method === 'POST') {
+    await requireJson(req)
+    return remote(queueMerge(requireRef(url)))
+  }
+  if (url.pathname === '/merge-queue' && req.method === 'DELETE') return cancelMerge(requireRef(url))
+  if (url.pathname === '/pr/close' && req.method === 'POST') {
+    await requireJson(req)
+    return remote(closePr(requireRef(url)))
+  }
+  if (url.pathname === '/skip-review' && req.method === 'GET') return publicSkipReview()
+  if (url.pathname === '/skip-review' && req.method === 'PUT') return saveSkipReview(await requireJson(req))
+  if (url.pathname === '/skip-review/apply' && req.method === 'POST') {
+    await requireJson(req)
+    return markBuildersApplied(keyOf(requireRef(url)))
+  }
+  if (url.pathname === '/runs/active' && req.method === 'GET') return { runs: activeRuns() }
+  if (url.pathname === '/runs/ordering' && req.method === 'GET') return { keys: runningKeys('order') }
+  if (url.pathname === '/vm/status' && req.method === 'GET') return vmStatus(url.searchParams.get('fresh') === '1')
+  if (url.pathname === '/local-state' && req.method === 'GET') return (await readJson(LOCAL_STATE)) ?? { entries: {} }
+  if (url.pathname === '/local-state' && req.method === 'PUT') {
+    const entries = (await requireJson(req)).entries
+    if (typeof entries !== 'object' || entries === null || Object.values(entries).some((value) => typeof value !== 'string')) throw new HttpError(400, 'entries must map names to text')
+    await writeJson(LOCAL_STATE, { savedAt: new Date().toISOString(), entries })
+    return { saved: Object.keys(entries).length }
+  }
+  if (url.pathname === '/orchestrator' && req.method === 'GET') return loadOrchestrator(requireTicket(url.searchParams.get('ticket')))
+  if (url.pathname === '/orchestrator/run' && req.method === 'POST') return remote(runOrchestrator(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))
+  if (url.pathname === '/orchestrator/stop' && req.method === 'POST') {
+    await requireJson(req)
+    return stopOrchestrator(requireTicket(url.searchParams.get('ticket')))
+  }
+  if (url.pathname === '/orchestrator/reset' && req.method === 'POST') {
+    await requireJson(req)
+    return resetOrchestrator(requireTicket(url.searchParams.get('ticket')))
+  }
+  if (url.pathname === '/machines' && req.method === 'GET') return listMachines(parsePrRef(url.searchParams.get('ref') ?? '', DEFAULT_REPO))
+  if (url.pathname === '/machines' && req.method === 'POST') return addMachine(await requireJson(req))
+  if (url.pathname === '/machines' && req.method === 'DELETE') return removeMachine(url.searchParams.get('id'))
+  if (url.pathname === '/machines/load' && req.method === 'GET') return machineLoads(DEFAULT_REPO, url.searchParams.get('fresh') === '1')
+  if (url.pathname === '/machines/status' && req.method === 'GET') return machineStatuses(url.searchParams.get('fresh') === '1')
+  if (url.pathname === '/machines/pr' && req.method === 'PUT') return setPrMachine(requireRef(url), await requireJson(req))
+  if (url.pathname === '/machines/project' && req.method === 'PUT') return setProjectMachine(await requireJson(req))
+  if (url.pathname === '/hub' && req.method === 'GET') return remote(loadHub(url.searchParams.get('fresh') === '1'))
+  if (url.pathname === '/hub/projects' && req.method === 'POST') return addProject((await requireJson(req)).ticket)
+  if (url.pathname === '/hub/projects' && req.method === 'DELETE') return removeProject(url.searchParams.get('ticket'))
+  if (url.pathname === '/explain' && req.method === 'GET') return loadExplain(requireRef(url))
+  if (url.pathname === '/explain/run' && req.method === 'POST') return runExplain(requireRef(url), await requireJson(req))
+  if (url.pathname === '/explain/stop' && req.method === 'POST') {
+    await requireJson(req)
+    return stopExplain(requireRef(url))
+  }
+  if (url.pathname === '/improve' && req.method === 'GET') return loadImprove()
+  if (url.pathname === '/improve/run' && req.method === 'POST') return remote(runImprove(await requireJson(req)))
+  if (url.pathname === '/improve/stop' && req.method === 'POST') {
+    await requireJson(req)
+    return stopImprove()
+  }
+  if (url.pathname === '/improve/notes' && req.method === 'POST') return markImproveNotes(await requireJson(req))
+  if (url.pathname === '/improve/reset' && req.method === 'POST') {
+    await requireJson(req)
+    return resetImprove()
+  }
+  if (url.pathname === '/typeindex' && req.method === 'POST') {
+    const body = await requireJson(req)
+    const ref = parsePrRef(String(body.ref ?? ''), DEFAULT_REPO)
+    return remote(loadTypeIndex(body, ref ? hostOfPr(ref) : undefined))
+  }
+  if (url.pathname === '/config' && req.method === 'GET') return publicConfig()
+  if (url.pathname === '/config' && req.method === 'PUT') return saveLinearKey((await requireJson(req)).linearApiKey)
+  if (url.pathname === '/fingerprint' && req.method === 'GET') {
+    const ref = requireRef(url)
+    return remote(currentFingerprint(`${ref.owner}/${ref.repo}`, ref.number))
+  }
+  if (url.pathname === '/feedback-report' && req.method === 'POST') {
+    await requireJson(req)
+    return writeFeedbackReport(requireRef(url))
+  }
+  if (url.pathname === '/review' && req.method === 'GET') return { review: await readJson(reviewFile(requireRef(url))) }
+  if (url.pathname === '/review' && req.method === 'PUT') {
+    const file = reviewFile(requireRef(url))
+    const body = await requireJson(req)
+    const sent = Number(url.searchParams.get('revision'))
+    return serialized(file, async () => {
+      const stored = (await readJson(file)) as { revision?: number } | null
+      const current = stored?.revision ?? 0
+      if (sent !== current) throw new HttpError(409, 'The review was changed elsewhere')
+      await writeJson(file, { ...body, revision: current + 1 })
+      return { revision: current + 1 }
+    })
+  }
+  if (url.pathname === '/vm/worktree-state' && req.method === 'GET') {
+    const ref = requireRef(url)
+    const worktree = url.searchParams.get('path') ?? ''
+    if (!REMOTE_PATH.test(worktree) || worktree.includes('..')) throw new HttpError(400, 'Invalid worktree path')
+    return remote(worktreeState(worktree, hostOfPr(ref)))
+  }
+  if (url.pathname === '/vm/targets' && req.method === 'GET') {
+    const ref = requireRef(url)
+    return remote(listTargets(`${ref.owner}/${ref.repo}`, url.searchParams.get('branch') ?? '', hostOfPr(ref)))
+  }
+  if (url.pathname === '/vm/worktree' && req.method === 'POST') {
+    const ref = requireRef(url)
+    const body = await requireJson(req)
+    return remote(createWorktree(`${ref.owner}/${ref.repo}`, String(body.branch ?? ''), ref.number, hostOfPr(ref)))
+  }
+  if (url.pathname === '/claude/run' && req.method === 'POST') {
+    const ref = requireRef(url)
+    const key = keyOf(ref)
+    const sent = await requireJson(req)
+    if (!isValidRunRequest(sent)) throw new HttpError(400, 'Invalid Claude run request')
+    const body: RunRequest = { ...sent, host: hostOfPr(ref), model: undefined, fallbackModel: undefined }
+    if (currentRun(key)?.status === 'running') throw new HttpError(409, 'Claude is already working on this PR')
+    if (body.kind === 'order') {
+      void readSkill()
+        .then((text) => syncSkill(SKILL_NAME, text, body.host))
+        .catch((error: unknown) => console.error('[pr-review] skill sync failed', error))
+    }
+    if (body.kind === 'order') {
+      const asked = (body as unknown as { orderMode?: unknown }).orderMode
+      return { run: startOrderRun(ref, body, asked === 'place' || asked === 'repair' ? asked : null) }
+    }
+    if (body.kind !== 'review') return { run: startRun(key, body) }
+    const after = (sent as unknown as { after?: unknown }).after
+    const followUp: ReviewFollowUp = { type: 'review', ref, after: isAfterReview(after) ? after : null }
+    return { run: startRun(key, body, afterReview(followUp), followUp) }
+  }
+  if (url.pathname === '/claude/transcript' && req.method === 'GET') {
+    const cwd = url.searchParams.get('path') ?? ''
+    const sessionId = url.searchParams.get('session') ?? ''
+    if (!REMOTE_PATH.test(cwd) || cwd.includes('..') || !UUID.test(sessionId)) throw new HttpError(400, 'Invalid session')
+    const asked = Number(url.searchParams.get('limit'))
+    const limit = Number.isInteger(asked) && asked > 0 ? Math.min(asked, MAX_TRANSCRIPT_ENTRIES) : DEFAULT_TRANSCRIPT_ENTRIES
+    const ref = parsePrRef(url.searchParams.get('ref') ?? '', DEFAULT_REPO)
+    return remote(readTranscript(cwd, sessionId, limit, ref ? hostOfPr(ref) : undefined))
+  }
+  if (url.pathname === '/claude/stop' && req.method === 'POST') {
+    await requireJson(req)
+    stopRun(keyOf(requireRef(url)))
+    return { ok: true }
+  }
+  if (url.pathname === '/viewed' && req.method === 'PUT') {
+    if (!req.headers['content-type']?.startsWith('application/json')) {
+      throw new HttpError(415, 'Content-Type must be application/json')
+    }
+    const body = await readBody(req)
+    if (!isViewedWire(body)) throw new HttpError(400, 'Body must map file paths to arrays of line keys')
+    await writeViewed(requireRef(url), body)
+    return { ok: true }
+  }
+  throw new HttpError(404, 'Unknown API route')
+}
+
+export const apiMiddleware = (req: IncomingMessage, res: ServerResponse) => {
+  const url = new URL(req.url ?? '/', 'http://localhost')
+  if (url.pathname === '/claude/events' && req.method === 'GET') {
+    const ref = parsePrRef(url.searchParams.get('ref') ?? '', DEFAULT_REPO)
+    if (ref) {
+      subscribe(keyOf(ref), res)
+      return
+    }
+  }
+  if ((url.pathname === '/explain/events' || url.pathname === '/explain/page') && req.method === 'GET') {
+    const ref = parsePrRef(url.searchParams.get('ref') ?? '', DEFAULT_REPO)
+    if (ref && url.pathname === '/explain/events') {
+      subscribe(explainKey(ref), res)
+      return
+    }
+    if (ref) {
+      void readExplainPage(ref).then((html) => {
+        res.writeHead(html === null ? 404 : 200, EXPLAIN_PAGE_HEADERS)
+        res.end(html ?? '<!doctype html><title>Not generated</title>')
+      })
+      return
+    }
+  }
+  if (url.pathname === '/orchestrator/events' && req.method === 'GET') {
+    const ticket = String(url.searchParams.get('ticket') ?? '').toUpperCase()
+    if (/^[A-Z][A-Z0-9]*-\d+$/.test(ticket)) {
+      subscribe(orchestratorKey(ticket), res)
+      return
+    }
+  }
+  if (url.pathname === '/improve/events' && req.method === 'GET') {
+    subscribe(IMPROVE_KEY, res)
+    return
+  }
+  route(req)
+    .then((payload) => ({ status: 200, payload }))
+    .catch((error: unknown) => {
+      if (error instanceof HttpError) return { status: error.status, payload: { error: error.message } }
+      console.error('[pr-review]', error)
+      return { status: 500, payload: { error: 'Unexpected server error, see the terminal.' } }
+    })
+    .then(({ status, payload }) => {
+      res.statusCode = status
+      res.setHeader('Content-Type', 'application/json')
+      res.end(JSON.stringify(payload))
+    })
+}

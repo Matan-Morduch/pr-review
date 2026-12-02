@@ -1,0 +1,71 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { fetchMachineStatuses, type MachineStatus } from '../api'
+import { clearNotice, setNotice } from '../lib/notices'
+
+const CHECK_EVERY_MS = 60_000
+const CHECK_WHEN_DOWN_MS = 10_000
+const LOGIN_COMMAND = '~/.local/bin/vm-login'
+const WHAT_WAITS = 'Reviewing goes on as usual: marks and comments are saved by the app. Claude runs, sessions and drill-in on this machine wait. Work already running there continues and is picked up after.'
+
+const noticeId = (id: string) => `machine:${id}`
+
+export const VmWatch = () => {
+  const [statuses, setStatuses] = useState<MachineStatus[]>([])
+  const [checking, setChecking] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const running = useRef(false)
+  const noticed = useRef<string[]>([])
+  const check = useCallback((fresh: boolean) => {
+    if (running.current) return
+    running.current = true
+    setChecking(true)
+    fetchMachineStatuses(fresh)
+      .then((answer) => setStatuses(answer.statuses))
+      .catch(() => undefined)
+      .finally(() => {
+        running.current = false
+        setChecking(false)
+      })
+  }, [])
+  const down = statuses.some((status) => status.state !== 'ok')
+  useEffect(() => {
+    check(false)
+    const onFocus = () => check(true)
+    window.addEventListener('focus', onFocus)
+    window.addEventListener('online', onFocus)
+    return () => {
+      window.removeEventListener('focus', onFocus)
+      window.removeEventListener('online', onFocus)
+    }
+  }, [check])
+  useEffect(() => {
+    const timer = window.setInterval(() => check(down), down ? CHECK_WHEN_DOWN_MS : CHECK_EVERY_MS)
+    return () => window.clearInterval(timer)
+  }, [check, down])
+  useEffect(() => {
+    const failing = statuses.filter((status) => status.state !== 'ok')
+    for (const id of noticed.current.filter((known) => !failing.some((status) => noticeId(status.id) === known))) clearNotice(id)
+    noticed.current = failing.map((status) => noticeId(status.id))
+    const copy = () =>
+      void navigator.clipboard.writeText(LOGIN_COMMAND).then(() => {
+        setCopied(true)
+        window.setTimeout(() => setCopied(false), 1500)
+      })
+    const again = { label: checking ? 'Checking…' : 'Check again', run: () => check(true), disabled: checking }
+    for (const status of failing) {
+      setNotice(
+        status.state === 'login'
+          ? {
+              id: noticeId(status.id),
+              level: 'error',
+              title: `Not connected to ${status.name}: the gcloud login expired`,
+              text: `Run ${LOGIN_COMMAND} in a terminal.`,
+              detail: WHAT_WAITS,
+              actions: [{ label: copied ? 'Copied' : 'Copy command', run: copy }, again],
+            }
+          : { id: noticeId(status.id), level: 'error', title: `Not connected to ${status.name}`, text: status.detail.slice(0, 200) || 'It does not answer.', detail: WHAT_WAITS, actions: [again] },
+      )
+    }
+  }, [statuses, checking, copied, check])
+  return null
+}

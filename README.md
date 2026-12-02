@@ -1,0 +1,229 @@
+# pr-review
+
+Local PR review tool with line-level "viewed" tracking.
+
+## Purpose
+
+GitHub lets you mark a whole file as viewed. This marks single lines or ranges, folds them away,
+and keeps them folded across pushes as long as the line and its neighbours did not change.
+
+## Usage
+
+The app runs on **homebox** (a Linux machine on Tailscale), all day, as the systemd user service `pr-review`: open `http://homebox:5199` from any device on the tailnet, or the Mac app (`macos/install-app.sh` builds it). It listens only on the Tailscale address. The review data lives on homebox in `~/pr-review/data` and is copied every night to `~/backups/pr-review` (14 days kept).
+
+```bash
+./scripts/deploy.sh                # check, copy the code to homebox, build there, restart the app (about 5 s)
+ssh matan@homebox systemctl --user status pr-review
+ssh matan@homebox journalctl --user -u pr-review -n 50
+```
+
+This folder on the Mac is the workbench; changing a file here does nothing until a deploy. To try a change locally without touching real data:
+
+```bash
+npm install
+PR_REVIEW_PORT=5298 PR_REVIEW_DATA_DIR=/path/to/a/scratch/folder npm run dev
+```
+
+The machine that runs the app needs the `gh` CLI logged in (`gh auth login`); the server reads the token with `gh auth token`. homebox reaches dev-vm through Google's tunnel with a service account, so no `gcloud auth login` is needed for the app.
+
+Settings kept in the browser (text sizes, shortcuts, drafts, step history) belong to the address the app is opened at. They were carried over once from the old `127.0.0.1:5199` to `homebox:5199` (`data/local-state.json`, the script in `index.html`).
+
+Enter a PR as `123` (default repo), `owner/repo#123`, or a GitHub PR URL.
+
+- Click a line's number gutter: mark that line viewed.
+- Drag over the gutter: mark the range.
+- Click a striped "N viewed lines" bar: show them again; click or drag their gutter to un-view.
+- "Mark hunk viewed" (hover a hunk header) and "Mark file viewed" for bigger steps.
+- Fold-up / fold-down arrows in the blue cells show 20 more lines of the file above or below a hunk.
+- Cmd/Ctrl+Z or the toast's Undo reverts the last change.
+- When every added/removed line of a file is viewed, the rest of the file is marked viewed too.
+- The "Viewed" checkbox in a file header marks or unmarks the whole file.
+- "Conversation" tab: description, comments, reviews with inline threads, commits. Read-only.
+
+## Hub, projects and stacks
+
+Opening the app without a PR shows the **Hub**: your projects. A project is one parent ticket; add it by typing the ticket id (`ANCR-1234`). It collects your PRs that are linked in Linear to that ticket or to any sub-ticket, plus PRs whose title carries one of those ticket ids. PRs by other people are left out.
+
+- **Linear access** (Settings → Linear access): paste a personal Linear API key. It is checked, then stored only in `data/config.json` (owner-readable) and never sent to the browser again. Without a key a project shows only PRs matched by the ticket id in the title, and no sub-tickets.
+- **Project page** (`?project=ANCR-1234`): every PR sits under the PR it is based on, with its status, size and one action. The side panel lists what can be reviewed in parallel, and the PRs that are behind their parent.
+  A merged parent keeps its children: when a PR merges and its branch is deleted, GitHub moves the child PRs to the base of the merged PR. The tree still shows them under the merged PR (GitHub records the old base). "Behind" and Restack use the open PR the child is based on now.
+- **Drawer**: the button at the far top-left of every screen opens a tree of project → tickets → PRs. Circles are PRs with your review status; squares are tickets with their Linear status.
+- **Inside a PR**: a breadcrumb back to the hub and project, a strip showing what the PR is based on, what is built on it and what is reviewable in parallel, and **Approve this PR**.
+
+PR status:
+
+| Status | When |
+|---|---|
+| Merged / Closed | from GitHub |
+| Approved by you | you pressed Approve; stored with the commit and a hash of the diff |
+| Changed since approval | the head moved and the diff is no longer the one you approved (a pure restack keeps the approval) |
+| With Claude | a review is sent, or answered and not yet continued |
+| In review | you viewed lines, wrote comments or generated an order |
+| Ready to start | untouched, and its parent is approved or merged (or it is based on a branch outside the project) |
+| Waiting on parent | untouched, and its parent is not approved yet — it can still be opened |
+
+Approval is local to this tool; it does not touch GitHub.
+
+**Restack.** When a parent got new commits, the project page offers "Restack N PRs…". It lists the branches in order and, after you confirm, asks Claude to rebase each onto its updated parent, test and push with `--force-with-lease`, stopping at the first conflict it cannot resolve safely. The run uses the Claude session of the PR the stack is rebased onto, so that PR needs a session picked first.
+
+Projects are stored in `data/projects.json`.
+
+## Review with Claude
+
+Claude Code runs on the dev VM over `ssh dev-vm` (override host with `PR_REVIEW_SSH_HOST`), headless, in auto permission mode.
+
+1. Files changed → **Review** → *Find sessions*: lists the VM worktree that has the PR branch checked out and its Claude sessions. Pick one or start a new one.
+2. **Generate review order**: Claude splits the lines you have not viewed into small sections ordered as a call tree (one root per endpoint with its route and its part of the acceptance test, every caller before what it calls; one function plus its tests per section). The sidebar tree is that call tree. Each section is one whole function with all of its tests. Lines it misses land in an "Unsorted" section.
+
+   The rules live in `skills/review-order/SKILL.md` — edit that file to change how the order is made. It is sent with every order request and copied to `~/.claude/skills/review-order/` on the VM, so `/review-order` also works in a terminal session there.
+3. Walk sections with the arrows or `j` / `k`. "Mark viewed & next" folds the section. Comment on a line (blue `+` on hover) or on the whole section.
+4. **Send review**: Claude gets every comment, makes the requested changes, answers the questions, pushes, and replies per comment. Each reply shows inline under its comment (and under **Review cycles**) with a status: Done, Partly done, Not done, Answered or Claude asks.
+
+   How Claude replies is defined in `skills/review-reply/SKILL.md` — "Done." for an implemented request, a short reason when it did not do it, only the answer for a question. Edit that file to change the reply style; it is sent with every review.
+5. Reply inside a comment thread: **Ask now** gets an answer right away and changes no code; **Add to next review** queues a new request in the same thread for the next Send review.
+6. Next cycle: generate the order again — it only covers what is still unviewed, i.e. new and changed lines.
+
+While Claude orders, the sidebar shows a timer and a progress bar estimated from earlier runs (median for this PR, else all PRs, else 6 minutes). Reordering asks why first; the reason is sent to Claude and stored. Every ordering run is recorded in `data/order-log.json` (when, PR, cycle, reason, duration, input size, steps produced, unsorted lines, tool calls, settings, failures) and listed under **Review cycles → Ordering history**.
+
+The **Console** tab (also the **Claude** button) shows the whole Claude session, read from its session file on the VM: your messages, Claude's answers, tool calls (grouped, click to open) and the run in progress. Requests the app sends are folded to one line such as "Order request · cycle 2". Type at the bottom to message the session; a message sent while Claude is busy is queued and goes out when it is free. The view shows the last 300 entries, with a button for earlier ones, and re-reads on Refresh, on window focus and when a run ends.
+
+**Notes for improving the tool.** Under every step, below the section comments, there is a second box for notes about the review itself (wrong order, step too big or small, confusing description, missing feature). They are never sent to Claude with the review. Review cycles → **Tool feedback** lists them and writes one report file, `data/feedback/<owner>__<repo>__<number>.md`, holding the notes, every ordering run, each cycle's steps, the comments with their replies, and the questions asked on lines. Give that file to an agent in this folder to improve the skill files.
+
+**A review waits when the branch is busy.** Send review first checks the PR's checkout on dev-vm: a merge, rebase, cherry-pick or revert in progress, or tracked files with uncommitted changes, means someone else is working there. Then nothing is sent; the review is marked "waiting", the comments stay as written, and the app checks again every 2 minutes while the PR is open and sends by itself once the checkout is free. Claude runs the same check and answers `{"blocked": "..."}` instead of replies if it finds the checkout busy, which puts the review back into the same waiting state. A review sent after a wait tells Claude to look at what changed since the comments were written: requests that still fit are done, and one that no longer fits gets a `question` reply instead of a guess. The waiting card has Check now, Send anyway and Stop waiting.
+
+**Explain diff tab.** A PR has an "Explain diff" tab. Nothing is generated until you click **Generate**. That runs the Anchor repo's `explain-diff` skill (`.claude/skills/explain-diff/SKILL.md` in the PR's checkout) with Claude on dev-vm, in a fresh session of its own so the review session stays clean, read-only. Claude writes one self-contained HTML page to `~/pr-review-explain/` on dev-vm; the app copies it to `data/explain/<owner>__<repo>__<number>.html` and shows it in the tab inside a sandboxed frame with no network access. The tab says at which commit the page was generated and offers **Generate again** when the PR has moved. It needs a checkout of the PR's branch on dev-vm and creates the worktree if there is none.
+
+**Improving the tool (hub).** The hub has an "Improving the tool" section showing the latest notes from every PR; it opens a page (`?improve=1`) with all notes grouped by PR and a **Run feedback review** button. That starts one Claude conversation on the machine that runs the app (homebox), inside the app's folder there (`~/pr-review`). **Known gap since the move to homebox:** what it changes there is overwritten by the next `scripts/deploy.sh` from the Mac, so use it for ideas only until that is solved, with the notes, each session's report, this README and the three skill files inlined, and asks for ideas only: top changes, exact rule edits, short specs for app changes, and notes it did not act on. Follow-up messages continue the same conversation, and when you tell it to implement something it edits the rule files and the app here, following `CLAUDE.md`. A conversation that began on dev-vm is handed over with its messages on the next message. "New conversation" starts over. Notes written after the last review are marked "new". **History:** once a note is dealt with, "Done" on the note, or "Move reviewed to history" for every note the last review already read, moves it to the History section at the bottom of the notes (folded by default). The Notes list and the feedback review hold only notes that are not in History; "Back to notes" brings one back. The conversation and the History marks are kept in `data/improve.json`; the notes themselves are not changed.
+
+Conversations in the diff (comment threads, `?` question threads, Explain boxes) collapse to one line with the chevron on each. The speech-bubble button in the top bar, or `c`, collapses or shows all of them. Threads marked Done collapse on their own once the next cycle starts. A thread whose line has since changed is not shown in the step view (it no longer belongs to any step); it appears at the top of its file in the Files view and stays under Review cycles.
+
+Do not drive the same session from a terminal while the app is running it.
+
+Review state is saved in `data/<owner>__<repo>__<number>.review.json`.
+
+## Settings (experimental features)
+
+Gear button, top right. Flags are per browser and off by default.
+
+- **Types: approve last** — applied when the order is generated (adds `skills/review-order/types-first.md` to the rules). A changed data type (a value of the domain) gets its own step after the code that uses it, holding its declaration and its plumbing such as constructors and `Clone`, with an on-demand field table (what each field is for, which steps set and read it). Handlers, repositories and fakes get no such step: their declaration and constructor sit with their first method.
+- **Drill-in links** (always on, no flag) — functions, methods and types declared in the PR become links in the code; a Back chip returns you. In Go, struct fields declared in the PR are links too (`i.PastAgreements` jumps to the field line); this needs the type index, so it appears once the type checker has answered.
+  - ⌘-click: go to the step that declares the name. On the declaration itself (nowhere further to go) it lists the uses instead, like an IDE. A dot before the name picks the method, no dot picks the plain function; a chooser appears only when several declarations still match.
+  - Go, once the type checker answered: only names it can resolve are links, including names declared in files the PR does not change. Those open a **peek**: the unchanged lines in a popover (Esc closes), without leaving the step.
+  - Interfaces (Go): a method that satisfies an interface is marked `← implements Iface.Method`. ⌥-click on it also lists the calls made through that interface method; ⌘-click on such a call offers the interface method and the implementations in this PR.
+  - Files view (Go, needs the type checker; works without a review order): the same clicks jump inside the Files view and flash the line, or open a peek. ⌥⌘← / ⌥⌘→ go back and forward through those jumps (saved per PR in `pr-review.files-history`).
+  - ⌥-click: find uses in the changed lines. One use jumps straight to the line and flashes it; several open a list, production code first and tests last. Works on the declaration itself too. Matching is by name, so same-named methods of different types are listed together, and callers in unchanged files are not found.
+- **Key map** — the step-history shortcut and both clicks above can be changed; picking a click the other action uses swaps the two.
+
+Looks follow GitHub's dark dimmed theme (colors from Primer).
+
+### As a Mac app
+
+```bash
+./macos/install-app.sh   # builds ~/Applications/PR Review.app; run again if the project folder moves or macos/PRReview.swift changes
+```
+
+A small native app (`macos/PRReview.swift`, WebKit window) with its own icon and Dock entry. It is not a browser, so no browser shortcut collides with the tool.
+
+- Starts the local server when it is not running; log in `~/Library/Application Support/pr-review/server.log`. The server keeps running after the app quits.
+- Links to GitHub open in your default browser.
+- Menu: Reload (⌘R), Open in Browser (⇧⌘O), zoom (⌘+ / ⌘- / ⌘0). Right-click → Inspect Element for dev tools.
+- The project lives under `~/Desktop`, which macOS protects: the first server start may ask to allow access to the Desktop folder. A rebuild changes the app signature, so macOS may ask again.
+- Settings (feature flags, collapsed panels) are stored per app, separately from any browser.
+
+## Parameters
+
+- `PR_REVIEW_DEFAULT_REPO` — repo used for a bare PR number. Default `anchor-g/mono`.
+
+## Data
+
+Viewed state is saved per PR in `data/<owner>__<repo>__<number>.json` (git-ignored).
+
+## Development
+
+```bash
+npm test
+npm run typecheck
+```
+
+## Keyboard shortcuts
+
+Every shortcut is declared once, in `src/lib/shortcuts.ts` (`SHORTCUTS`), with a title, a group and default keys. Settings → Key map lists all of them and lets you change, turn off or reset each one; the choice is stored in this browser's `localStorage`.
+
+Rule for new shortcuts: add an entry to `SHORTCUTS` and test the key press with `keyPressed('<id>', event)` from `src/lib/settings.ts`. Never compare `event.key` or `event.code` in a handler. Show the keys in tooltips with `keyHint('<id>')` or `keyLabel('<id>')`, so the text follows the user's choice. A shortcut without ⌘, ⌃ or ⌥ is ignored while typing in a text box.
+
+Not changeable, on purpose: Esc to close a dialog, menu, find bar or comment box, and ↵ / ⇧↵ inside the find box.
+
+**A step shows the whole function.** The order rules ask for every step's function from signature to closing brace, with all of its direct tests. The lines still to review are the step's `ranges`; the rest (unchanged lines, lines you already viewed) are its `context`. The app weaves both into the normal file view, in file order: lines to review look as always, the others are dimmed with a grey bar and a gutter that cannot be marked. Lines outside the diff are read from the file at the PR head, and a file the PR does not change shows as its own file card ("unchanged"). Comments, `?` questions, Explain and both drill-in clicks work on every line. Progress, "Mark viewed & next" and the file's Viewed box count only the lines to review. A comment on a line outside the diff is kept on its line number at that commit: it shows in the step that holds the line and under Review cycles, not in the Files view. Drill-in to a declaration that is already viewed goes to the step that shows it; when no step does, it opens the Files view on that line.
+
+**Order check.** When an order arrives the app checks it: lines left unsorted, a constructor in a small step of its own, a test builder file split over steps, a step that holds only tests and shows no function, one title on several steps, a `— plumbing` step under 40 lines, a step over 250 lines that declares more than three names, a root step with no way in (`calledBy` empty). Up to 10 unsorted lines are placed by the app itself, each into the step that holds the nearest line of the same file; no Claude run is spent on them. With findings left it asks Claude once, in the same session, to repair exactly those, and replaces the order with the answer. The sidebar says so with the step count before and after, and Ordering history lists the findings (hover) for the order and what was left after the repair. When a repair moved the step count by more than its findings, the sidebar offers **Keep first order**, which puts back the order from before the repair (kept in this browser for the last 8 repairs).
+
+**Where a root step plugs in.** A step nothing in the PR calls shows one muted line under its title, without opening the details: the first entry of its `calledBy`, the user action, endpoint and caller that reach it, or the later caller on a stacked branch.
+
+An ssh connection that cannot be opened when a run starts (nothing reached dev-vm) is retried at once, then every 10 seconds for 15 minutes; the run stays "running" and its stream says it waits for the connection. Claude starts by itself once dev-vm answers. Stop ends the wait.
+
+**A lost connection does not lose the answer.** On dev-vm, Claude runs detached from the ssh connection and writes its output to `~/pr-review-runs/<run id>.jsonl` (files older than 7 days are removed when a run starts). The server only follows that file. When the connection drops (noticed within about a minute), the run stays "running", the stream says the connection was lost, and the server tries every 10 seconds, for up to 12 hours, to follow the file again from the line where it stopped. Claude keeps working on dev-vm meanwhile; once the connection is back the rest of the output arrives and the run ends as usual, including what follows it (the next review order). The commands are in `server/remoteRun.ts`. Runs on the app's own machine (the feedback review) are not detached. The same file covers a restart of the app server: the run is kept in `data/runs/` with what has to happen after it (the step after a review, saving an explanation page), and a server that starts while a run of a stopped server is still marked running follows the file again from the first line and finishes the run as usual.
+
+**Context lines in a step fold away.** Lines a step shows only for context (seen in an earlier cycle, or not changed by the PR) cannot be marked. They fold together with the lines around them: a run of such lines is folded once the markable line before it and the one after it are viewed. Clicking the line numbers of a context line hides its run at once, also in a block with nothing to mark; clicking the fold shows the block again. Hidden runs are remembered per PR and file.
+
+**Wider comments in full screen.** In full screen, the comment and question boxes under a line have a handle on their right edge. Drag it right to widen all of them, up to the right edge of the code block, and back left down to the normal width (780px). Double-click resets. The width is remembered.
+
+**Link colour tells where a name is declared.** A drill-in link has a blue underline when its declaration is part of the current review: in a step of this cycle's order, or, in the Files view, on a line the PR adds. It has a grey underline when the declaration is outside it: already reviewed in an earlier cycle, or code the PR does not change.
+
+**Notification center.** Problems that do not stop the review are not drawn over the page. A small bell sits in the bottom-left corner of every page, only while there is something to tell, with the number of notices and the colour of the worst one. Clicking it opens the list; Esc or a click outside closes it. A notice disappears by itself when its cause is gone. New kinds of notices are added with `setNotice` / `clearNotice` from `src/lib/notices.ts`. Today there are two:
+
+- **Not connected to dev-vm.** Every page checks the connection (`GET /api/vm/status`, one `ssh dev-vm true`) when it opens, when the window gets focus, every minute, and every 10 seconds while it is down. For an expired gcloud login the notice names the command to run (`~/.local/bin/vm-login`) and can copy it; otherwise it shows what ssh said.
+- **The list of PRs could not be refreshed.** The hub keeps the PRs as last loaded and tries again every 15 seconds.
+
+**New commits that change nothing left to review.** When the PR moves to a new commit but every line still to review is already in the standing order (for example the base branch was merged in), the order is kept and stamped with the new commit, without a Claude run and without the "New commits landed" notice. The notice shows only when there are lines the order does not hold.
+
+**Status "Ordering".** While an order run is in progress for a PR (first order, regenerate, the order after a review, or a repair pass), the hub, project page and drawer show it as "Ordering" instead of "In review". Every page asks the server every 10 seconds which PRs are being ordered (`GET /api/runs/ordering`) and reloads the hub when that set changes. A saved status filter that shows "In review" also shows "Ordering". In the PR's sidebar, a repair pass says "Claude is fixing the order" and why, so it is not mistaken for a restart.
+
+**The hub survives a failed refresh.** When a refresh cannot reach GitHub, the hub, project page and drawer keep the PRs they showed before and each project says "Could not refresh, showing the PRs as last loaded" with the reason. The next try comes when the browser reports it is online again, on window focus, and every 2 minutes.
+
+**An order is finished by the server, tab or no tab.** When an order run ends, the app server reads the current PR, writes the steps into the open cycle, runs the order check, and when the check finds problems starts the repair pass itself and applies that too (`server/afterOrder.ts`). This covers every order: the first one, Regenerate, Place new lines, and the order after a review. A tab that is open waits up to 25 seconds for the server and then shows what it saved; only if the server did not do it (an answer it could not read, a server restart from before this existed) does the tab apply the answer itself, as before. Failed runs are still reported by the tab.
+
+**Machines (Settings → Machines).** Claude sessions and PR checkouts can live on more than one machine. The list starts with `dev-vm`; add others by a name and what you type after `ssh` (a host from your ssh config, or `user@host`). For each machine the section shows whether it is ready (reachable, Linux, a clone of the repo, Claude Code installed, `gh` logged in) and how busy it is (free memory, free disk, CPU, Claude processes running). The least busy ready machine is marked.
+
+- **A project gets its machine when you add it** on the hub: the picker next to the ticket field starts on `dev-vm` and offers the least busy one. Every PR of the project uses that machine. A project's machine cannot be changed afterwards. Projects added before this existed use `dev-vm`.
+- **A PR outside a project asks once.** Before the first session, the sidebar shows "Where should Claude work on this PR?" with the same picker, `dev-vm` preselected, and **Start on …**. Until a session is picked, "Change machine" brings the picker back; once the PR has a session the machine is fixed.
+- The choice is kept on the app server in `data/machines.json` (`server/machines.ts`). Every run, checkout check, session list, transcript, type index and explanation of a PR goes to its machine. A run remembers its machine, so it is followed again on the right one after a server restart.
+- A machine that does not answer gets its own notice in the notification center, only while a project or PR uses it.
+- macOS machines are listed as not ready for now: following a run uses `tail --pid`, which only Linux has.
+
+**Orchestrator (project page).** Every project has one Claude session for the whole project, with its console at the top of the project page. It runs on the project's machine, in the main clone of the repo. With every message the app gives it the current state: the tickets and each PR with its state, review status, branches and whether it has a session. It plans and answers and does not change code; when code work is needed it says which PR's session should do it and with what message. It runs on Fable 5.2 and switches to Opus 5.5 by itself when Fable is busy, unavailable or ran out: Claude Code's own fallback covers a busy model, and when a run still fails with a limit message the app sends the same message again on Opus and stays on Opus for an hour before trying Fable again. The conversation is kept in `data/orchestrators.json`; the half-written message and whether the panel is folded are kept in the browser (`pr-review.orchestrator-drafts`, `pr-review.orchestrator-open`). "New conversation" starts a new session. Code: `server/orchestrator.ts`, prompt and rules in `src/hub/orchestrator.ts`.
+
+**PR actions.** The PR header has one **PR actions** menu: Approve this PR (or Undo approval), Merge when it can (or Cancel merge), and **Close PR**. Close PR closes your own open PR on GitHub without merging, keeps the branch, and takes the PR out of the merge queue; it asks for a second click first (`POST /api/pr/close`, `closePr` in `server/mergeQueue.ts`).
+
+**Merge when it can.** In the PR actions menu, an approved PR has **Merge when it can**. It puts the PR into the merge queue (`data/merge-queue.json`); the app server works the queue every minute, also with no tab open (`server/mergeQueue.ts`, rules in `src/hub/mergeDecision.ts`). Only your own PRs, and only one approved at its current commit, can be queued. For each queued PR, in this order:
+
+1. Not approved any more, or its added and removed lines differ from what was approved: it waits for you. A base branch merged in that leaves those lines the same still counts as approved.
+2. Its base branch is the branch of another open PR: it waits for that PR to merge (GitHub then moves it to the next base).
+3. Conflicts with the base, or behind it: the PR's Claude session on dev-vm is asked to merge the base in, mechanical resolutions only, and push. When that needs a decision about behaviour, or build or tests fail, Claude aborts and the merge stops with a notice. At most two such fixes per PR.
+4. Still a draft: it is marked ready for review, which starts the full CI.
+5. Checks running: it waits. Checks failed, or GitHub wants a review: it waits for you.
+6. GitHub reports it clean: squash merge into the PR's own base branch, pinned to the commit that was checked.
+
+The header shows the current reason while it waits, with **Cancel merge**. A stopped merge and anything that waits for you appear in the notification center.
+
+**Full screen in the Files view.** The Files view of "Files changed" has full screen too: the button next to the Files / Review switch, or the full screen shortcuts (F, ⌥F; Esc leaves). It hides the top bar, the PR header and the tabs, and keeps the file list, which still hides and shows with the side panel shortcut (⌘D). With the list hidden, the full screen button sits under the "show sidebar" button at the left edge.
+
+**An answer waits for the fresh PR.** A PR tab first shows the copy it remembered and loads the current PR behind it. A finished Claude run is applied only once the current PR is loaded. For a review order the page also reads the commit the order was made for from the order history and loads the PR again if it still shows another commit. Until the review state is loaded, the sidebar says "Loading…" instead of offering a new session.
+
+**Skip review (Settings → Skip review).** Two rules mark lines viewed for you when a PR loads, so they fold away, do not count in the progress and are not put into a review order. They are saved on the app server (`data/skip-review.json`), because the server also orders changes by itself after a review.
+
+- **Import lines**, on by default: the changed import lines of Go, TypeScript/JavaScript and Python files (`src/lib/imports.ts`). Un-viewing one lasts until the next load. Turning the rule off stops new marks; lines already saved as viewed stay viewed.
+- **Builder files**, off by default: every changed line of a code file named `builder`, `*-builder`, `*_builder`, `*-builders` (same with `.`), or of any code file in a folder named like that. Test files of a builder (`*-builder_test.go`) are not builder files. A PR that has no review order yet gets the rule at once. A PR that already has an order is not changed: it shows a notice with the files and line counts that would be marked, with **Apply to this PR** (marks them, can be undone like any mark, and the PR follows the rule from then on, also in later cycles) and **Not for this PR**.
+
+**The session is still busy.** When an order cannot start because dev-vm says the session id is already in use (an earlier run of it is still alive, often one whose answer was lost), the sidebar says so and offers **Try again** and **Order in a new session**. The new session does not remember the earlier conversation.
+
+**New commits after an order.** The banner offers **Place new lines**: the steps, their sequence and your comments stay, and Claude gets only the lines no step holds any more (new lines, and lines whose neighbours changed) with the list of standing steps; it adds them to a step or makes a new one. When no line is loose, nothing is sent. **Reorder everything** is the old behaviour. The step history (⌥⌘← / ⌥⌘→) is not renumbered when a step is inserted.
+
+**A request that belongs to another PR.** When Claude's reply to a comment names another PR (`#13367`), the thread gets **Add to #13367's next review**. It writes the comment and Claude's reply into the open review of that PR, where it goes out with the next Send review, and leaves a "Carried to #13367" line in the thread here. It refuses while that PR's review is with Claude.
+
+**The server finishes a review cycle, not the page.** When a review run ends, the app server parses Claude's answer, saves the replies and closes the cycle with the time Claude really ended. If Claude pushed, asked no question and lines are left to review, the server opens the next cycle and starts the order run itself. No tab has to be open; the page shows the result when you come back. (`server/afterReview.ts`; the page runs the same code from `src/review/afterReview.ts` when it is open, and the review file's revision check keeps the two from clashing.) An order's answer is still applied by the page when the PR is opened.
+
+**No automatic order while Claude asks.** When a review cycle ends with a question from Claude and new commits, the app does not order the changes by itself: the answer usually changes the code again. It orders after the cycle that ends with no open question. "Generate order" in the sidebar still orders at once.
+
+An ordering run that never reported back is marked "lost" in Ordering history after 30 minutes.
+
+**What an order request carries besides the lines.** The branches of open PRs built on this one (from the project's stack), so Claude can name the future caller of code nothing calls yet, and the commit of the last sent review, so it can see what was removed since.

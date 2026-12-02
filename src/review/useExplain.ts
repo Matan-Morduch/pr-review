@@ -1,0 +1,132 @@
+import { useCallback, useEffect, useState } from 'react'
+import { type ClaudeRun, type ExplainView, explainEventsUrl, fetchExplain, type PrData, runExplain, stopExplain } from '../api'
+import { formatPrRef } from '../lib/prRef'
+import { useRunStream } from './useClaudeRun'
+
+const AWAITED_KEY = 'pr-review.explain-awaited'
+
+const readAwaited = (): string[] => {
+  try {
+    const stored: unknown = JSON.parse(window.localStorage.getItem(AWAITED_KEY) ?? '[]')
+    return Array.isArray(stored) ? stored.filter((entry): entry is string => typeof entry === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+const writeAwaited = (refs: string[]) => {
+  try {
+    window.localStorage.setItem(AWAITED_KEY, JSON.stringify(refs))
+  } catch {
+    return
+  }
+}
+
+export type ExplainNews = 'ready' | 'failed' | null
+
+export const explainNews = (state: { awaited: boolean; running: boolean; known: boolean; hasPage: boolean; failed: boolean }): ExplainNews => {
+  if (!state.awaited || !state.known || state.running) return null
+  if (state.failed) return 'failed'
+  return state.hasPage ? 'ready' : null
+}
+
+export interface Explain {
+  ref: string | null
+  view: ExplainView | null
+  run: ClaudeRun | null
+  running: boolean
+  starting: boolean
+  error: string | null
+  failure: string | null
+  news: ExplainNews
+  generate: (worktreePath: () => Promise<string>) => Promise<void>
+  stop: () => void
+}
+
+export const useExplain = (data: PrData | null, watching: boolean): Explain => {
+  const ref = data ? formatPrRef(data.ref) : null
+  const [view, setView] = useState<ExplainView | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [starting, setStarting] = useState(false)
+  const [awaited, setAwaited] = useState<string[]>(readAwaited)
+  const run = useRunStream(ref && (watching || view?.running === true) ? explainEventsUrl(ref) : null)
+  const running = run?.status === 'running' || (run === null && view?.running === true)
+  const runState = run ? `${run.id}:${run.status}` : null
+
+  const act = useCallback(async (work: () => Promise<ExplainView>) => {
+    try {
+      setView(await work())
+      setError(null)
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure))
+    }
+  }, [])
+
+  const setWaiting = useCallback((target: string, waiting: boolean) => {
+    setAwaited(() => {
+      const others = readAwaited().filter((entry) => entry !== target)
+      const next = waiting ? [...others, target] : others
+      writeAwaited(next)
+      return next
+    })
+  }, [])
+
+  useEffect(() => {
+    setView(null)
+    setError(null)
+    if (ref) void act(() => fetchExplain(ref))
+  }, [ref, act])
+
+  useEffect(() => {
+    if (!ref || !runState || runState.endsWith(':running')) return
+    const timers = [0, 2500, 6000].map((delay) => window.setTimeout(() => void act(() => fetchExplain(ref)), delay))
+    return () => timers.forEach((timer) => window.clearTimeout(timer))
+  }, [runState, ref, act])
+
+  const isAwaited = ref !== null && awaited.includes(ref)
+  const known = view !== null
+
+  useEffect(() => {
+    if (ref && running && !isAwaited) setWaiting(ref, true)
+  }, [ref, running, isAwaited, setWaiting])
+
+  useEffect(() => {
+    if (ref && watching && isAwaited && known && !running) setWaiting(ref, false)
+  }, [ref, watching, isAwaited, known, running, setWaiting])
+
+  const failure = !running ? (view?.failure ?? (run?.status === 'error' ? run.result : null)) : null
+
+  const generate = async (worktreePath: () => Promise<string>) => {
+    if (!ref || !data) return
+    setStarting(true)
+    setError(null)
+    try {
+      const worktree = await worktreePath()
+      const started = await runExplain(ref, { worktree, headSha: data.pr.headSha, baseRef: data.pr.baseRef, title: data.pr.title })
+      setView(started)
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : String(problem))
+    } finally {
+      setStarting(false)
+    }
+  }
+
+  const stop = () => {
+    if (!ref) return
+    setWaiting(ref, false)
+    void act(() => stopExplain(ref))
+  }
+
+  return {
+    ref,
+    view,
+    run,
+    running,
+    starting,
+    error,
+    failure,
+    news: watching ? null : explainNews({ awaited: isAwaited, running, known, hasPage: view?.page != null, failed: failure !== null }),
+    generate,
+    stop,
+  }
+}

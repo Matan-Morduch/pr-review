@@ -1,0 +1,1214 @@
+import { randomId } from '../lib/randomId'
+import { type QueuedJob, readQueue, rememberQueue } from './queue'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  createVmWorktree,
+  fetchFingerprint,
+  fetchOrderLog,
+  fetchReview,
+  saveOrderEntry,
+  fetchSkill,
+  fetchTargets,
+  fetchWorktreeState,
+  type PrData,
+  saveReview,
+  startClaudeRun,
+  stopClaudeRun,
+  type VmTargets,
+  fetchPr,
+} from '../api'
+import type { ParsedDiff } from '../lib/diff'
+import { formatPrRef } from '../lib/prRef'
+import type { ViewedState } from '../lib/viewed'
+import type { DiffLine } from '../lib/diff'
+import { splitRequests } from './requests'
+import { askPrompt, commentFollowUpPrompt, explainPrompt, fieldsPrompt, followUpPrompt, orderPrompt, parseFields, parseReviewResult, type PrContext, reviewPrompt } from './prompts'
+import { buildThreads, type CommentThread, repliesToRead, transcriptOf } from './threads'
+import { assignSections, parsePlan, pendingFiles, snapshotKeys, UNSORTED_ID } from './sections'
+import { carriedText, carryNote, withCarriedComment } from './carry'
+import { type AfterReview, finishReview, mapOpenCycle, withOpenCycle, withRunHandled, withStepIds } from './afterReview'
+import { type CheckedOrderEntry, checkOrder, keptOrder, mergePlacement, orderModeOf, placePrompt, placeUnsorted, rememberLoggedModes, rememberOrderMode, repairPrompt } from './orderCheck'
+import {
+  ASK_KIND,
+  emptyReview,
+  FIELDS_KIND,
+  EXPLAIN_KIND,
+  explainKey,
+  openCycle,
+  type OrderEntry,
+  type QuestionThread,
+  REPLY_KIND,
+  type ReviewComment,
+  type ReviewCycle,
+  type ReviewState,
+  type ReviewTarget,
+} from './types'
+import { useClaudeRun } from './useClaudeRun'
+
+interface Inputs {
+  data: PrData | null
+  parsed: ReadonlyMap<string, ParsedDiff>
+  viewedRef: { current: ViewedState }
+  reload: () => void
+  prFresh: boolean
+  onReviewAnswered: () => void
+  stackedBranchesRef?: { current: string[] }
+  typesFirstRef?: { current: boolean }
+}
+
+export type NewComment = Pick<ReviewComment, 'sectionId' | 'path' | 'lineKey' | 'lineLabel' | 'excerpt' | 'text' | 'replyTo'>
+
+const message = (failure: unknown) => (failure instanceof Error ? failure.message : String(failure))
+
+const isReviewState = (value: unknown): value is ReviewState =>
+  typeof value === 'object' && value !== null && Array.isArray((value as ReviewState).cycles)
+
+const MAX_SAVE_ATTEMPTS = 5
+
+const toReviewState = (value: unknown): ReviewState =>
+  isReviewState(value) ? { ...emptyReview(), ...value } : emptyReview()
+
+const LOST_ORDER_MS = 30 * 60_000
+
+const SERVER_APPLIES_WITHIN_MS = 25_000
+const SERVER_CHECK_EVERY_MS = 2000
+
+const linesIn = (pending: { ranges: [number, number][] }[]) =>
+  pending.reduce((sum, file) => sum + file.ranges.reduce((lines, [start, end]) => lines + end - start + 1, 0), 0)
+
+interface TargetLookup {
+  pending: Promise<VmTargets> | null
+  value: VmTargets | null
+}
+
+const HOLD_RETRY_MS = 120_000
+
+const targetLookups = new Map<string, TargetLookup>()
+const wantsNewSession = new Set<string>()
+
+const trackLookup = (ref: string, work: Promise<VmTargets>): Promise<VmTargets> => {
+  const before = targetLookups.get(ref)?.value ?? null
+  const pending = work.then(
+    (value) => {
+      targetLookups.set(ref, { pending: null, value })
+      return value
+    },
+    (failure: unknown) => {
+      targetLookups.set(ref, { pending: null, value: before })
+      throw failure
+    },
+  )
+  targetLookups.set(ref, { pending, value: before })
+  return pending
+}
+
+const lookUpTargets = (ref: string, branch: string, fresh: boolean): Promise<VmTargets> => {
+  const known = targetLookups.get(ref)
+  if (known?.pending) return known.pending
+  if (!fresh && known?.value) return Promise.resolve(known.value)
+  return trackLookup(ref, fetchTargets(ref, branch))
+}
+
+const lookUpWithWorktree = (ref: string, branch: string): Promise<VmTargets> => {
+  const known = targetLookups.get(ref)
+  if (known?.pending) return known.pending
+  return trackLookup(
+    ref,
+    (async () => {
+      const found = known?.value && known.value.worktrees.length > 0 ? known.value : await fetchTargets(ref, branch)
+      if (found.worktrees.length > 0) return found
+      if (!found.canCreate) throw new Error(`No checkout of ${branch} on this PR's machine, and no clone of the repo to create one from.`)
+      const created = await createVmWorktree(ref, branch)
+      if (created.error) throw new Error(created.error)
+      return fetchTargets(ref, branch)
+    })(),
+  )
+}
+
+export const useReview = ({ data, parsed, viewedRef, reload, prFresh, onReviewAnswered, stackedBranchesRef, typesFirstRef }: Inputs) => {
+  const refKey = data ? formatPrRef(data.ref) : null
+  const [state, setState] = useState<ReviewState>(emptyReview)
+  const [loadedFor, setLoadedFor] = useState<string | null>(null)
+  const [targets, setTargets] = useState<VmTargets | null>(null)
+  const [targetsLoading, setTargetsLoading] = useState(false)
+  const [newSessionAsks, setNewSessionAsks] = useState(0)
+  const [error, setError] = useState<string | null>(null)
+  const [sectionId, setSectionId] = useState<string | null>(null)
+  const [orderLog, setOrderLog] = useState<CheckedOrderEntry[]>([])
+  const orderLogRef = useRef(orderLog)
+  orderLogRef.current = orderLog
+  useEffect(() => rememberLoggedModes(orderLog), [orderLog])
+  const headCheckStarted = useRef<string | null>(null)
+  const [headCheckedFor, setHeadCheckedFor] = useState<string | null>(null)
+  useEffect(() => {
+    void fetchOrderLog()
+      .then(({ entries }) => setOrderLog(entries))
+      .catch(() => undefined)
+  }, [])
+  const run = useClaudeRun(refKey)
+  const orderRunning = run?.kind === 'order' && run.status === 'running' ? run.id : null
+  useEffect(() => {
+    if (!orderRunning) return
+    const timer = window.setTimeout(() => {
+      void fetchOrderLog()
+        .then(({ entries }) => setOrderLog(entries))
+        .catch(() => undefined)
+    }, 3000)
+    return () => window.clearTimeout(timer)
+  }, [orderRunning])
+  const [queue, setQueueState] = useState<QueuedJob[]>([])
+  const queueRef = useRef<QueuedJob[]>([])
+  const [queuePaused, setQueuePaused] = useState<string | null>(null)
+  const [holdChecking, setHoldChecking] = useState(false)
+  const [holdCheckedAt, setHoldCheckedAt] = useState<string | null>(null)
+  const [autoOrder, setAutoOrder] = useState<{ from: PrData | null; cycle: number } | null>(null)
+  const awaitingStart = useRef<string | null>(null)
+
+  const stateRef = useRef(state)
+  stateRef.current = state
+  const dataRef = useRef(data)
+  dataRef.current = data
+  const parsedRef = useRef(parsed)
+  parsedRef.current = parsed
+  const saveQueue = useRef<Promise<unknown>>(Promise.resolve())
+  const pendingRef = useRef<((current: ReviewState) => ReviewState)[]>([])
+  const revisionRef = useRef(0)
+  const refKeyRef = useRef(refKey)
+  refKeyRef.current = refKey
+
+  const persist = useCallback(async (key: string) => {
+    for (let attempt = 0; attempt < MAX_SAVE_ATTEMPTS; attempt++) {
+      const included = pendingRef.current.length
+      if (included === 0 || refKeyRef.current !== key) return
+      const saved = await saveReview(key, stateRef.current, revisionRef.current)
+      if (refKeyRef.current !== key) return
+      if (saved !== 'conflict') {
+        revisionRef.current = saved.revision
+        pendingRef.current.splice(0, included)
+        return
+      }
+      const latest = toReviewState((await fetchReview(key)).review)
+      if (refKeyRef.current !== key) return
+      revisionRef.current = latest.revision ?? 0
+      stateRef.current = pendingRef.current.reduce((state, change) => change(state), latest)
+      setState(stateRef.current)
+    }
+    throw new Error('it kept changing in another tab')
+  }, [])
+
+  const update = useCallback(
+    (change: (current: ReviewState) => ReviewState) => {
+      if (!refKey) return
+      const next = change(stateRef.current)
+      stateRef.current = next
+      setState(next)
+      pendingRef.current.push(change)
+      saveQueue.current = saveQueue.current
+        .then(() => persist(refKey))
+        .catch((failure: unknown) => setError(`Review not saved: ${message(failure)}`))
+    },
+    [refKey, persist],
+  )
+
+  useEffect(() => {
+    setLoadedFor(null)
+    setOrderBlocked(null)
+    setTargets(refKey ? (targetLookups.get(refKey)?.value ?? null) : null)
+    queueRef.current = refKey ? readQueue(refKey) : []
+    setQueueState(queueRef.current)
+    setQueuePaused(null)
+    setError(null)
+    setSectionId(null)
+    stateRef.current = emptyReview()
+    pendingRef.current = []
+    revisionRef.current = 0
+    setState(stateRef.current)
+    if (!refKey) return
+    let current = true
+    fetchReview(refKey)
+      .then(({ review }) => {
+        if (!current) return
+        stateRef.current = toReviewState(review)
+        revisionRef.current = stateRef.current.revision ?? 0
+        setState(stateRef.current)
+        setLoadedFor(refKey)
+      })
+      .catch((failure: unknown) => current && setError(message(failure)))
+    return () => {
+      current = false
+    }
+  }, [refKey])
+
+  useEffect(() => {
+    if (!refKey) return
+    const adoptLatest = () => {
+      if (pendingRef.current.length > 0) return
+      void fetchReview(refKey)
+        .then(({ review }) => {
+          const latest = toReviewState(review)
+          if (refKeyRef.current !== refKey || pendingRef.current.length > 0) return
+          if ((latest.revision ?? 0) === revisionRef.current) return
+          revisionRef.current = latest.revision ?? 0
+          stateRef.current = latest
+          setState(latest)
+        })
+        .catch(() => undefined)
+    }
+    window.addEventListener('focus', adoptLatest)
+    return () => window.removeEventListener('focus', adoptLatest)
+  }, [refKey])
+
+  const followLookup = useCallback(async (ref: string, lookup: Promise<VmTargets>) => {
+    setTargetsLoading(true)
+    setError(null)
+    try {
+      const found = await lookup
+      if (refKeyRef.current === ref) setTargets(found)
+    } catch (failure) {
+      wantsNewSession.delete(ref)
+      if (refKeyRef.current === ref) setError(message(failure))
+    } finally {
+      if (refKeyRef.current === ref) setTargetsLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    setTargetsLoading(false)
+    const pending = refKey ? targetLookups.get(refKey)?.pending : null
+    if (refKey && pending) void followLookup(refKey, pending)
+  }, [refKey, followLookup])
+
+  const refreshTargets = useCallback(async () => {
+    const pr = dataRef.current
+    if (!pr) return
+    const ref = formatPrRef(pr.ref)
+    await followLookup(ref, lookUpTargets(ref, pr.pr.headRef, true))
+  }, [followLookup])
+
+  const worktreePath = useCallback(async (): Promise<string> => {
+    const picked = stateRef.current.target?.worktree
+    if (picked) return picked
+    const pr = dataRef.current
+    if (!pr) throw new Error('No PR loaded.')
+    const found = await lookUpWithWorktree(formatPrRef(pr.ref), pr.pr.headRef)
+    const tree = found.worktrees[0]
+    if (!tree) throw new Error(`No checkout of ${pr.pr.headRef} on this PR's machine.`)
+    return tree.path
+  }, [])
+
+  const startNewSession = useCallback(async () => {
+    const pr = dataRef.current
+    if (!pr) return
+    const ref = formatPrRef(pr.ref)
+    wantsNewSession.add(ref)
+    await followLookup(ref, lookUpWithWorktree(ref, pr.pr.headRef))
+    setNewSessionAsks((count) => count + 1)
+  }, [followLookup])
+
+  const chooseTarget = useCallback(
+    (target: ReviewTarget | null) => update((current) => ({ ...current, target })),
+    [update],
+  )
+
+  useEffect(() => {
+    if (!refKey || loadedFor !== refKey || !wantsNewSession.has(refKey) || !targets) return
+    const tree = targets.worktrees[0]
+    if (!tree) return
+    wantsNewSession.delete(refKey)
+    if (!state.target) chooseTarget({ cwd: tree.path, worktree: tree.path, sessionId: randomId(), started: false })
+  }, [refKey, loadedFor, targets, state.target, chooseTarget, newSessionAsks])
+
+  const context = (): PrContext | null => {
+    const pr = dataRef.current
+    const target = stateRef.current.target
+    if (!pr || !target) return null
+    return {
+      repo: `${pr.ref.owner}/${pr.ref.repo}`,
+      number: pr.ref.number,
+      title: pr.pr.title,
+      baseRef: pr.pr.baseRef,
+      headRef: pr.pr.headRef,
+      headSha: pr.pr.headSha,
+      worktree: target.worktree,
+    }
+  }
+
+  const launch = useCallback(
+    async (kind: string, prompt: string, after?: AfterReview, orderMode?: 'place' | 'repair') => {
+      const target = stateRef.current.target
+      if (!refKey || !target) {
+        setError('Pick a Claude session first.')
+        return null
+      }
+      setError(null)
+      try {
+        const { run: started } = await startClaudeRun(refKey, {
+          kind,
+          prompt,
+          path: target.cwd,
+          sessionId: target.sessionId,
+          resume: target.started,
+          ...(after ? { after } : {}),
+          ...(orderMode ? { orderMode } : {}),
+        })
+        awaitingStart.current = started.id
+        return started
+      } catch (failure) {
+        setError(message(failure))
+        return null
+      }
+    },
+    [refKey],
+  )
+
+  const recordOrder = useCallback((entry: Partial<CheckedOrderEntry> & { id: string }) => {
+    void saveOrderEntry(entry)
+      .then(({ entries }) => setOrderLog(entries))
+      .catch((failure: unknown) => setError(`Order history not saved: ${message(failure)}`))
+  }, [])
+
+  const applyOrder = useCallback(
+    (plans: Parameters<typeof assignSections>[0], keptIds: ReadonlySet<string> | null, before: (current: ReviewState) => ReviewState | null) => {
+      const previous = stateRef.current.cycles[stateRef.current.cycles.length - 2]?.lineKeys ?? null
+      const { sections, placed } = placeUnsorted(assignSections(plans, parsedRef.current, viewedRef.current, previous), parsedRef.current)
+      const renamed = new Map(plans.flatMap((plan, position) => (keptIds?.has(plan.id) ? [[plan.id, `s${position + 1}`] as const] : [])))
+      update((current) => {
+        const next = before(current)
+        if (next === null) return current
+        const open = next.cycles[next.cycles.length - 1]
+        if (!open) return next
+        const moved = withStepIds(next, open, renamed)
+        return {
+          ...mapOpenCycle(next, () => ({
+            ...moved.cycle,
+            sections,
+            carried: false,
+            lineKeys: snapshotKeys(parsedRef.current),
+            headSha: dataRef.current?.pr.headSha ?? open.headSha,
+          })),
+          ...(moved.toolNotes ? { toolNotes: moved.toolNotes } : {}),
+        }
+      })
+      setSectionId((selected) => {
+        const kept = selected ? renamed.get(selected) : undefined
+        return kept && sections.some((candidate) => candidate.id === kept) ? kept : (sections[0]?.id ?? null)
+      })
+      return { sections, placed }
+    },
+    [update],
+  )
+
+  const generateOrder = useCallback(async (options: { typesFirst: boolean; reason: string; keep?: boolean }) => {
+    const pr = context()
+    if (!pr) return setError('Pick a Claude session first.')
+    const pending = pendingFiles(parsedRef.current, viewedRef.current)
+    if (pending.length === 0) return setError('Nothing left to review: every changed line is viewed.')
+    const standing = openCycle(stateRef.current)
+    const kept = options.keep && standing?.sections ? keptOrder(standing.sections, parsedRef.current, viewedRef.current, standing.lineKeys) : null
+    if (kept && kept.unplaced.length === 0) {
+      applyOrder(kept.plans, new Set(kept.plans.map((plan) => plan.id)), (current) => current)
+      return
+    }
+    let skill: string
+    let typesFirst: string | null = null
+    try {
+      const fetched = await fetchSkill()
+      skill = fetched.text
+      typesFirst = options.typesFirst ? fetched.typesFirst : null
+    } catch (failure) {
+      return setError(`Could not read the review-order skill: ${message(failure)}`)
+    }
+    update((current) => withOpenCycle(current, pr.headSha))
+    const cycleNumber = stateRef.current.cycles.length
+    const lastReviewedSha = stateRef.current.cycles.filter((cycle) => cycle.sentAt !== null).slice(-1)[0]?.headSha ?? null
+    const started = await launch(
+      'order',
+      kept
+        ? placePrompt(pr, kept, cycleNumber, skill, typesFirst)
+        : orderPrompt(pr, pending, cycleNumber, skill, typesFirst, options.reason, { stackedBranches: stackedBranchesRef?.current ?? [], lastReviewedSha }),
+      undefined,
+      kept ? 'place' : undefined,
+    )
+    if (!started || !refKey) return
+    if (kept) rememberOrderMode(started.id, { kind: 'place' })
+    recordOrder({
+      ...(kept ? { mode: 'place' as const } : {}),
+      id: started.id,
+      pr: refKey,
+      cycle: cycleNumber,
+      reason: options.reason,
+      typesFirst: options.typesFirst,
+      headSha: pr.headSha,
+      sessionId: started.sessionId,
+      pendingFiles: (kept?.unplaced ?? pending).length,
+      pendingLines: linesIn(kept?.unplaced ?? pending),
+      startedAt: started.startedAt,
+      status: 'running',
+    })
+  }, [launch, update, viewedRef, recordOrder, refKey, applyOrder])
+
+  const activeRunId = run?.status === 'running' ? run.id : null
+  useEffect(() => {
+    if (!refKey || loadedFor !== refKey) return
+    const lost = orderLog.filter(
+      (entry) => entry.pr === refKey && entry.status === 'running' && entry.id !== activeRunId && entry.id !== awaitingStart.current && Date.now() - Date.parse(entry.startedAt) > LOST_ORDER_MS,
+    )
+    for (const entry of lost) recordOrder({ id: entry.id, status: 'error', error: 'lost: the run ended without its answer reaching the app', finishedAt: new Date().toISOString() })
+  }, [orderLog, activeRunId, loadedFor, refKey, recordOrder])
+
+  const [orderBlocked, setOrderBlocked] = useState<{ reason: string; typesFirst: boolean; keep: boolean } | null>(null)
+  const retryOrder = useCallback(
+    (inNewSession: boolean) => {
+      const blocked = orderBlocked
+      const target = stateRef.current.target
+      if (!blocked || !target) return
+      setOrderBlocked(null)
+      if (inNewSession) update((current) => ({ ...current, target: { ...target, sessionId: randomId(), started: false } }))
+      void generateOrder({ typesFirst: blocked.typesFirst, reason: blocked.reason, keep: blocked.keep && !inNewSession })
+    },
+    [orderBlocked, update, generateOrder],
+  )
+  const keepFirstOrder = useCallback(
+    (repairRunId: string) => {
+      const mode = orderModeOf(repairRunId)
+      if (mode?.kind !== 'repair' || !mode.first) return setError('The first order of that repair is no longer kept in this browser.')
+      applyOrder(mode.first, null, (current) => current)
+      recordOrder({ id: repairRunId, kept: 'first' })
+    },
+    [applyOrder, recordOrder],
+  )
+
+  const holdReview = useCallback(
+    (reason: string, by: 'check' | 'claude') =>
+      update((current) =>
+        mapOpenCycle(current, (open) => ({ ...open, sentAt: null, held: { ...open.held, reason, since: open.held?.since ?? new Date().toISOString(), by } })),
+      ),
+    [update],
+  )
+
+  const sendingReview = useRef(false)
+  const sendReview = useCallback(
+    async (options: { skipCheck?: boolean } = {}) => {
+      const pr = context()
+      const cycle = openCycle(stateRef.current)
+      if (!pr || !refKey || !cycle || cycle.comments.length === 0 || sendingReview.current) return
+      sendingReview.current = true
+      try {
+        if (!options.skipCheck) {
+          setHoldChecking(true)
+          try {
+            const found = await fetchWorktreeState(refKey, pr.worktree)
+            setHoldCheckedAt(new Date().toISOString())
+            if (found.busy) return holdReview(found.reason ?? 'the checkout is busy', 'check')
+          } catch (failure) {
+            return setError(`Could not check the checkout, so the review was not sent: ${message(failure)}`)
+          } finally {
+            setHoldChecking(false)
+          }
+        }
+        let rules: string
+        try {
+          rules = (await fetchSkill()).reply
+        } catch (failure) {
+          return setError(`Could not read the review-reply rules: ${message(failure)}`)
+        }
+        const threads = buildThreads(stateRef.current)
+        const earlier = Object.fromEntries(
+          cycle.comments.flatMap((comment) => {
+            const thread = comment.replyTo === undefined ? undefined : threads.find((candidate) => candidate.id === comment.replyTo)
+            return thread ? [[comment.id, transcriptOf(thread)] as const] : []
+          }),
+        )
+        const started = await launch('review', reviewPrompt(pr, cycle.comments, cycle.number, rules, earlier, cycle.held ? { reason: cycle.held.reason, writtenAt: cycle.held.writtenAt ?? cycle.headSha } : null), {
+          headSha: pr.headSha,
+          typesFirst: typesFirstRef?.current ?? false,
+          stackedBranches: stackedBranchesRef?.current ?? [],
+        })
+        const keysAtSend = snapshotKeys(parsedRef.current)
+        if (started) {
+          update((current) =>
+            mapOpenCycle(current, (open) => ({ ...open, sentAt: new Date().toISOString(), held: null, lineKeys: Object.keys(open.lineKeys).length > 0 ? open.lineKeys : keysAtSend })),
+          )
+        }
+      } finally {
+        sendingReview.current = false
+      }
+    },
+    [launch, update, refKey, holdReview],
+  )
+
+  const cancelHold = useCallback(() => update((current) => mapOpenCycle(current, (open) => ({ ...open, held: null }))), [update])
+
+  const heldSince = openCycle(state)?.held?.since ?? null
+  const sendReviewRef = useRef(sendReview)
+  sendReviewRef.current = sendReview
+  useEffect(() => {
+    if (heldSince === null || loadedFor !== refKey) return
+    const retry = () => {
+      if (runRef.current?.status === 'running' || awaitingStart.current !== null || queueRef.current.length > 0) return
+      void sendReviewRef.current()
+    }
+    const timer = window.setInterval(retry, HOLD_RETRY_MS)
+    return () => window.clearInterval(timer)
+  }, [heldSince, loadedFor, refKey])
+
+  const setQueue = useCallback(
+    (next: QueuedJob[]) => {
+      queueRef.current = next
+      setQueueState(next)
+      if (refKey) rememberQueue(refKey, next)
+    },
+    [refKey],
+  )
+
+  const runRef = useRef(run)
+  runRef.current = run
+  const isFree = () => runRef.current?.status !== 'running' && awaitingStart.current === null && queueRef.current.length === 0
+
+  const submit = useCallback(
+    async (kind: string, prompt: string, text: string): Promise<boolean> => {
+      if (!stateRef.current.target) {
+        setError('Pick a Claude session first.')
+        return false
+      }
+      if (isFree()) return (await launch(kind, prompt)) !== null
+      setQueue([...queueRef.current, { id: randomId(), kind, prompt, text }])
+      return true
+    },
+    [launch, setQueue],
+  )
+
+  const addChat = useCallback(
+    (text: string) => update((current) => ({ ...current, chat: [...current.chat, { role: 'me', text, at: new Date().toISOString() }] })),
+    [update],
+  )
+
+  const sendChat = useCallback(
+    async (text: string) => {
+      if (!isFree()) {
+        if (!stateRef.current.target) return false
+        setQueue([...queueRef.current, { id: randomId(), kind: 'chat', prompt: text, text }])
+        return true
+      }
+      const started = await launch('chat', text)
+      if (started) addChat(text)
+      return started !== null
+    },
+    [launch, addChat, setQueue],
+  )
+
+  const unqueue = useCallback((id: string) => setQueue(queueRef.current.filter((job) => job.id !== id)), [setQueue])
+
+  const runIsSettled = run?.status !== 'running' && (awaitingStart.current === null || awaitingStart.current === run?.id)
+  useEffect(() => {
+    if (run && awaitingStart.current === run.id && run.status !== 'running') awaitingStart.current = null
+    const next = queue[0]
+    if (!runIsSettled || !next || queuePaused !== null || loadedFor !== refKey || !stateRef.current.target) return
+    if (run && run.status !== 'running' && !stateRef.current.handledRuns.includes(run.id)) return
+    awaitingStart.current = 'queued'
+    void launch(next.kind, next.prompt).then((started) => {
+      if (!started) {
+        awaitingStart.current = null
+        return
+      }
+      setQueue(queueRef.current.filter((job) => job.id !== next.id))
+      if (next.kind === 'chat') addChat(next.text)
+    })
+  }, [run, runIsSettled, queue, queuePaused, launch, setQueue, addChat, loadedFor, refKey, state.handledRuns])
+
+  const appendToCommentChat = useCallback(
+    (id: number, role: 'me' | 'claude', text: string) =>
+      update((current) => ({
+        ...current,
+        commentChats: {
+          ...current.commentChats,
+          [String(id)]: [...(current.commentChats?.[String(id)] ?? []), { role, text, at: new Date().toISOString() }],
+        },
+      })),
+    [update],
+  )
+
+  const askOnComment = useCallback(
+    async (id: number, text: string) => {
+      const pr = context()
+      const thread = buildThreads(stateRef.current).find((candidate) => candidate.id === id)
+      if (!pr || !thread) return setError('Pick a Claude session first (Review sidebar).')
+      if (await submit(`${REPLY_KIND}${id}`, commentFollowUpPrompt(pr, thread, transcriptOf(thread), text), text)) appendToCommentChat(id, 'me', text)
+    },
+    [submit, appendToCommentChat],
+  )
+
+  const explain = useCallback(
+    async (sectionId: string, path: string, lines: DiffLine[]) => {
+      const pr = context()
+      const target = stateRef.current.cycles[stateRef.current.cycles.length - 1]?.sections?.find(
+        (candidate) => candidate.id === sectionId,
+      )
+      if (!pr || !target) return setError('Pick a Claude session first.')
+      await submit(`${EXPLAIN_KIND}${explainKey(sectionId, path)}`, explainPrompt(pr, target, path, lines), `Explain ${path.slice(path.lastIndexOf('/') + 1)}`)
+    },
+    [submit],
+  )
+
+  const explainFields = useCallback(
+    async (sectionId: string, title: string, shown: { path: string; lines: DiffLine[] }[]) => {
+      const pr = context()
+      const steps = stateRef.current.cycles[stateRef.current.cycles.length - 1]?.sections ?? []
+      if (!pr) return setError('Pick a Claude session first.')
+      await submit(
+        `${FIELDS_KIND}${sectionId}`,
+        fieldsPrompt(
+          pr,
+          title,
+          shown,
+          steps.filter((step) => step.kind !== 'orientation').map((step) => ({ id: step.id, title: step.title })),
+        ),
+        `Explain fields of ${title}`,
+      )
+    },
+    [submit],
+  )
+
+  const appendToThread = useCallback(
+    (id: number, role: 'me' | 'claude', text: string) =>
+      update((current) => ({
+        ...current,
+        questions: current.questions.map((thread) =>
+          thread.id === id
+            ? { ...thread, messages: [...thread.messages, { role, text, at: new Date().toISOString() }] }
+            : thread,
+        ),
+      })),
+    [update],
+  )
+
+  const ask = useCallback(
+    async (path: string, line: DiffLine, contextLines: DiffLine[], text: string) => {
+      const pr = context()
+      if (!pr) return setError('Pick a Claude session first (Review sidebar).')
+      const id = stateRef.current.nextCommentId
+      const lineLabel = line.newNo !== null ? `line ${line.newNo}` : `removed line ${line.oldNo}`
+      if (!(await submit(`${ASK_KIND}${id}`, askPrompt(pr, path, lineLabel, contextLines, text), text))) return
+      const thread: QuestionThread = {
+        id,
+        path,
+        lineKey: line.key,
+        lineLabel,
+        excerpt: line.text,
+        messages: [{ role: 'me', text, at: new Date().toISOString() }],
+      }
+      update((current) => ({
+        ...current,
+        questions: [...current.questions, thread],
+        nextCommentId: Math.max(current.nextCommentId, id + 1),
+      }))
+    },
+    [submit, update],
+  )
+
+  const followUp = useCallback(
+    async (id: number, text: string) => {
+      const thread = stateRef.current.questions.find((candidate) => candidate.id === id)
+      if (!thread) return
+      if (await submit(`${ASK_KIND}${id}`, followUpPrompt(thread.path, thread.lineLabel, text), text)) appendToThread(id, 'me', text)
+    },
+    [submit, appendToThread],
+  )
+
+  const deleteThread = useCallback(
+    (id: number) =>
+      update((current) => ({ ...current, questions: current.questions.filter((thread) => thread.id !== id) })),
+    [update],
+  )
+
+  const [carryingTo, setCarryingTo] = useState<string | null>(null)
+  const carryToPr = useCallback(
+    async (thread: CommentThread, number: number) => {
+      if (!refKey || carryingTo !== null) return
+      const otherRef = `${refKey.slice(0, refKey.indexOf('#'))}#${number}`
+      const text = carriedText(thread, refKey)
+      setCarryingTo(`${thread.id}:${number}`)
+      try {
+        const other = await fetchPr(otherRef)
+        for (let attempt = 0; ; attempt++) {
+          const stored = toReviewState((await fetchReview(otherRef)).review)
+          const inFlight = stored.cycles[stored.cycles.length - 1]
+          if (inFlight && inFlight.sentAt !== null && inFlight.finishedAt === null) throw new Error('its review is with Claude right now; try again when Claude has answered there')
+          const next = withCarriedComment(withOpenCycle(stored, other.pr.headSha), text)
+          if (next === stored) break
+          const saved = await saveReview(otherRef, next, stored.revision ?? 0)
+          if (saved !== 'conflict') break
+          if (attempt >= MAX_SAVE_ATTEMPTS) throw new Error('its review kept changing in another tab')
+        }
+        const key = String(thread.id)
+        update((current) => {
+          const chat = current.commentChats?.[key] ?? []
+          if (chat.some((entry) => entry.text === carryNote(number))) return current
+          return { ...current, commentChats: { ...current.commentChats, [key]: [...chat, { role: 'me', text: carryNote(number), at: new Date().toISOString() }] } }
+        })
+      } catch (failure) {
+        setError(`Not carried to #${number}: ${message(failure)}`)
+      } finally {
+        setCarryingTo(null)
+      }
+    },
+    [refKey, carryingTo, update],
+  )
+
+  const addComment = useCallback(
+    (comment: NewComment) => {
+      const pr = dataRef.current
+      if (!pr) return
+      update((current) => {
+        const ready = withOpenCycle(current, pr.pr.headSha)
+        const twin = openCycle(ready)?.comments.some(
+          (queued) => queued.text.trim() === comment.text.trim() && queued.path === comment.path && queued.lineKey === comment.lineKey && queued.replyTo === comment.replyTo,
+        )
+        if (twin) {
+          setError('Already queued: the same comment is waiting on this line for the next Send review.')
+          return current
+        }
+        const created: ReviewComment = { ...comment, id: ready.nextCommentId, createdAt: new Date().toISOString() }
+        return {
+          ...mapOpenCycle(ready, (cycle) => ({ ...cycle, comments: [...cycle.comments, created] })),
+          nextCommentId: ready.nextCommentId + 1,
+        }
+      })
+    },
+    [update],
+  )
+
+  const adoptHead = useCallback((): boolean => {
+    const standing = openCycle(stateRef.current)
+    if (!standing?.sections || standing.sentAt) return false
+    const kept = keptOrder(standing.sections, parsedRef.current, viewedRef.current, standing.lineKeys)
+    if (kept.unplaced.length > 0) return false
+    applyOrder(kept.plans, new Set(kept.plans.map((plan) => plan.id)), (current) => current)
+    return true
+  }, [applyOrder, viewedRef])
+
+  const carryOrder = useCallback(() => {
+    const pr = dataRef.current
+    if (pr) update((current) => withOpenCycle(current, pr.pr.headSha))
+  }, [update])
+
+  const queueOnComment = useCallback(
+    (id: number, text: string) => {
+      const thread = buildThreads(stateRef.current).find((candidate) => candidate.id === id)
+      if (!thread) return
+      addComment({
+        sectionId: thread.sectionId,
+        path: thread.path,
+        lineKey: thread.lineKey,
+        lineLabel: thread.lineLabel,
+        excerpt: thread.excerpt,
+        text,
+        replyTo: id,
+      })
+    },
+    [addComment],
+  )
+
+  const addToolNote = useCallback(
+    (section: { id: string; title: string }, step: number, of: number, text: string) =>
+      update((current) => ({
+        ...current,
+        toolNotes: [
+          ...(current.toolNotes ?? []),
+          {
+            id: current.nextCommentId,
+            cycle: current.cycles.length,
+            sectionId: section.id,
+            sectionTitle: section.title,
+            step,
+            of,
+            text,
+            createdAt: new Date().toISOString(),
+          },
+        ],
+        nextCommentId: current.nextCommentId + 1,
+      })),
+    [update],
+  )
+
+  const editToolNote = useCallback(
+    (id: number, text: string) =>
+      update((current) => ({
+        ...current,
+        toolNotes: (current.toolNotes ?? []).map((note) => (note.id === id ? { ...note, text } : note)),
+      })),
+    [update],
+  )
+
+  const deleteToolNote = useCallback(
+    (id: number) =>
+      update((current) => ({ ...current, toolNotes: (current.toolNotes ?? []).filter((note) => note.id !== id) })),
+    [update],
+  )
+
+  const approve = useCallback(async () => {
+    if (!refKey) return false
+    try {
+      const { sha, fingerprint } = await fetchFingerprint(refKey)
+      update((current) => ({ ...current, approval: { sha, fingerprint, at: new Date().toISOString() } }))
+      await saveQueue.current
+      return true
+    } catch (failure) {
+      setError(`Not approved: ${message(failure)}`)
+      return false
+    }
+  }, [refKey, update])
+
+  const unapprove = useCallback(async () => {
+    update((current) => ({ ...current, approval: null }))
+    await saveQueue.current
+  }, [update])
+
+  const editComment = useCallback(
+    (id: number, text: string) =>
+      update((current) =>
+        mapOpenCycle(current, (cycle) => ({
+          ...cycle,
+          comments: cycle.comments.map((comment) => (comment.id === id ? { ...comment, text } : comment)),
+        })),
+      ),
+    [update],
+  )
+
+  const deleteComment = useCallback(
+    (id: number) =>
+      update((current) =>
+        mapOpenCycle(current, (cycle) => ({
+          ...cycle,
+          comments: cycle.comments.filter((comment) => comment.id !== id),
+        })),
+      ),
+    [update],
+  )
+
+  const stop = useCallback(() => {
+    if (refKey) void stopClaudeRun(refKey).catch((failure: unknown) => setError(message(failure)))
+  }, [refKey])
+
+  const stoppedByUser = useRef<string | null>(null)
+  const cancelKind = useCallback(
+    (kind: string) => {
+      const queued = queueRef.current.filter((job) => job.kind === kind)
+      if (queued.length > 0) setQueue(queueRef.current.filter((job) => job.kind !== kind))
+      if (run?.status !== 'running' || run.kind !== kind) return
+      stoppedByUser.current = run.id
+      stop()
+    },
+    [run, setQueue, stop],
+  )
+  const cancelExplain = useCallback((sectionId: string, path: string) => cancelKind(`${EXPLAIN_KIND}${explainKey(sectionId, path)}`), [cancelKind])
+  const cancelFields = useCallback((sectionId: string) => cancelKind(`${FIELDS_KIND}${sectionId}`), [cancelKind])
+
+  useEffect(() => {
+    if (!run || run.status === 'running' || loadedFor !== refKey || !prFresh) return
+    if (stateRef.current.handledRuns.includes(run.id)) return
+    if (run.kind === 'order' && run.status === 'done' && headCheckedFor !== run.id) {
+      if (headCheckStarted.current === run.id || !refKey) return
+      headCheckStarted.current = run.id
+      const key = refKey
+      const giveUpAt = Math.max(Date.parse(run.finishedAt ?? '') + SERVER_APPLIES_WITHIN_MS, Date.now() + 1500)
+      const readLog = () =>
+        fetchOrderLog().then(({ entries }) => {
+          orderLogRef.current = entries
+          setOrderLog(entries)
+          const orderedAt = entries.find((entry) => entry.id === run.id)?.headSha
+          if (orderedAt && dataRef.current && dataRef.current.pr.headSha !== orderedAt) reload()
+        })
+      const waitForServer = async (): Promise<void> => {
+        const latest = toReviewState((await fetchReview(key)).review)
+        if (refKeyRef.current !== key) return
+        if (latest.handledRuns.includes(run.id)) {
+          if (pendingRef.current.length === 0) {
+            revisionRef.current = latest.revision ?? 0
+            stateRef.current = latest
+            setState(latest)
+          } else update((current) => current)
+          const steps = latest.cycles[latest.cycles.length - 1]?.sections ?? []
+          setSectionId((selected) => (steps.some((step) => step.id === selected) ? selected : (steps[0]?.id ?? null)))
+          return
+        }
+        if (Date.now() > giveUpAt) return
+        await new Promise((resolve) => window.setTimeout(resolve, SERVER_CHECK_EVERY_MS))
+        return waitForServer()
+      }
+      void waitForServer()
+        .then(readLog)
+        .catch(() => undefined)
+        .finally(() => setHeadCheckedFor(run.id))
+      return
+    }
+    const applyOnce = (change: (current: ReviewState) => ReviewState) =>
+      update((current) => (current.handledRuns.includes(run.id) ? current : change(current)))
+    const result = run.result ?? ''
+    const userStopped = stoppedByUser.current === run.id
+    if (run.status === 'error' && !userStopped && queueRef.current.length > 0) setQueuePaused(result.slice(0, 300) || 'The last request failed.')
+    const handled = (current: ReviewState): ReviewState => withRunHandled(current, run.id, run.status === 'done')
+    if (run.kind.startsWith(ASK_KIND)) {
+      const id = Number(run.kind.slice(ASK_KIND.length))
+      const answer = run.status === 'error' ? { text: `Could not answer: ${result.slice(0, 300)}`, requests: [] } : splitRequests(result)
+      const headSha = dataRef.current?.pr.headSha
+      applyOnce((current) => {
+        const asked = current.questions.find((thread) => thread.id === id)
+        const answered: ReviewState = {
+          ...handled(current),
+          questions: current.questions.map((thread) =>
+            thread.id === id
+              ? { ...thread, messages: [...thread.messages, { role: 'claude', text: answer.text, at: new Date().toISOString() }] }
+              : thread,
+          ),
+        }
+        if (!asked || !headSha || answer.requests.length === 0) return answered
+        const ready = withOpenCycle(answered, headSha)
+        const alreadyQueued = new Set(openCycle(ready)?.comments.map((comment) => comment.text.trim()) ?? [])
+        const fresh = [...new Set(answer.requests.map((text) => text.trim()))].filter((text) => !alreadyQueued.has(text))
+        if (fresh.length === 0) return answered
+        const created: ReviewComment[] = fresh.map((text, position) => ({
+          sectionId: null,
+          path: asked.path,
+          lineKey: asked.lineKey,
+          lineLabel: asked.lineLabel,
+          excerpt: asked.excerpt,
+          text,
+          id: ready.nextCommentId + position,
+          createdAt: new Date().toISOString(),
+        }))
+        return {
+          ...mapOpenCycle(ready, (cycle) => ({ ...cycle, comments: [...cycle.comments, ...created] })),
+          nextCommentId: ready.nextCommentId + created.length,
+        }
+      })
+      return
+    }
+    if (run.kind.startsWith(REPLY_KIND)) {
+      const id = run.kind.slice(REPLY_KIND.length)
+      const text = run.status === 'error' ? `Could not answer: ${result.slice(0, 300)}` : result
+      applyOnce((current) => ({
+        ...handled(current),
+        commentChats: {
+          ...current.commentChats,
+          [id]: [...(current.commentChats?.[id] ?? []), { role: 'claude', text, at: new Date().toISOString() }],
+        },
+      }))
+      return
+    }
+    const finishedAt = run.finishedAt ?? new Date().toISOString()
+    const orderOutcome = {
+      id: run.id,
+      finishedAt,
+      durationMs: Date.parse(finishedAt) - Date.parse(run.startedAt),
+      toolCalls: run.events.filter((event) => event.t === 'tool').length,
+    }
+    if (run.status === 'error') {
+      if (run.kind === 'order') recordOrder({ ...orderOutcome, status: 'error', error: result.slice(0, 300) })
+      const sessionInUse = /Session ID \S+ is already in use/.test(result)
+      if (sessionInUse && run.kind === 'order' && !userStopped) {
+        const asked = orderLogRef.current.find((entry) => entry.id === run.id)
+        setOrderBlocked({ reason: asked?.reason || 'Order again', typesFirst: asked?.typesFirst ?? false, keep: orderModeOf(run.id)?.kind === 'place' })
+      }
+      if (!userStopped) {
+        setError(
+          sessionInUse
+            ? 'This Claude session is still busy on its machine: an earlier run of it has not ended (often one whose answer was lost). Wait for it and try again, or use a new session.'
+            : `Claude run failed: ${result.slice(0, 400)}`,
+        )
+      }
+      applyOnce((current) => {
+        const next = handled(current)
+        const last = next.cycles[next.cycles.length - 1]
+        const reopen = run.kind === 'review' && last && last.sentAt !== null && last.finishedAt === null
+        return reopen ? mapOpenCycle(next, (cycle) => ({ ...cycle, sentAt: null })) : next
+      })
+      return
+    }
+    if (run.kind.startsWith(FIELDS_KIND) && run.status === 'done') {
+      const key = run.kind.slice(FIELDS_KIND.length)
+      try {
+        const validIds = new Set((stateRef.current.cycles[stateRef.current.cycles.length - 1]?.sections ?? []).map((step) => step.id))
+        const notes = parseFields(result, validIds)
+        applyOnce((current) =>
+          mapOpenCycle(handled(current), (cycle) => ({ ...cycle, fieldNotes: { ...cycle.fieldNotes, [key]: notes } })),
+        )
+      } catch (failure) {
+        setError(message(failure))
+        applyOnce(handled)
+      }
+      return
+    }
+    if (run.kind.startsWith(EXPLAIN_KIND)) {
+      const key = run.kind.slice(EXPLAIN_KIND.length)
+      if (userStopped) {
+        applyOnce(handled)
+        return
+      }
+      applyOnce((current) =>
+        mapOpenCycle(handled(current), (cycle) => ({
+          ...cycle,
+          explanations: { ...cycle.explanations, [key]: result },
+        })),
+      )
+      return
+    }
+    if (run.kind === 'chat') {
+      applyOnce((current) => ({
+        ...handled(current),
+        chat: [...current.chat, { role: 'claude', text: result, at: new Date().toISOString() }],
+      }))
+      return
+    }
+    if (run.kind === 'order') {
+      try {
+        const mode = orderModeOf(run.id)
+        const standing = stateRef.current.cycles[stateRef.current.cycles.length - 1]
+        const kept = mode?.kind === 'place' && standing?.sections ? keptOrder(standing.sections, parsedRef.current, viewedRef.current, standing.lineKeys).plans : null
+        const plans = kept ? mergePlacement(kept, result) : parsePlan(result)
+        const { sections, placed } = applyOrder(plans, kept ? new Set(kept.map((plan) => plan.id)) : null, (current) => (current.handledRuns.includes(run.id) ? null : handled(current)))
+        const findings = checkOrder(sections)
+        recordOrder({
+          ...orderOutcome,
+          status: 'done',
+          sections: sections.length,
+          unsortedLines: Object.values(sections.find((candidate) => candidate.id === UNSORTED_ID)?.keys ?? {}).flat().length,
+          findings,
+          ...(placed > 0 ? { placedByApp: placed } : {}),
+        })
+        const asked = orderLogRef.current.find((entry) => entry.id === run.id)
+        if (findings.length > 0 && mode === null && refKey && queueRef.current.length === 0) {
+          awaitingStart.current = 'queued'
+          void launch('order', repairPrompt(findings, asked?.typesFirst ?? false), undefined, 'repair').then((started) => {
+            if (!started) {
+              awaitingStart.current = null
+              return
+            }
+            rememberOrderMode(started.id, { kind: 'repair', findings, first: plans })
+            recordOrder({
+              id: started.id,
+              pr: refKey,
+              cycle: asked?.cycle ?? stateRef.current.cycles.length,
+              reason: `Repair: the order check found ${findings.length} problem${findings.length === 1 ? '' : 's'}`,
+              typesFirst: asked?.typesFirst ?? false,
+              headSha: dataRef.current?.pr.headSha ?? '',
+              sessionId: started.sessionId,
+              pendingFiles: asked?.pendingFiles ?? 0,
+              pendingLines: asked?.pendingLines ?? 0,
+              startedAt: started.startedAt,
+              status: 'running',
+              mode: 'repair',
+              stepsBefore: sections.length,
+              findingsBefore: findings.length,
+            })
+          })
+        }
+      } catch (failure) {
+        setError(message(failure))
+        recordOrder({ ...orderOutcome, status: 'error', error: message(failure) })
+        applyOnce(handled)
+      }
+      return
+    }
+    if (run.kind === 'review') {
+      const finishedNow = run.finishedAt ?? new Date().toISOString()
+      const finished = finishReview(stateRef.current, run.id, result, finishedNow, () => snapshotKeys(parsedRef.current))
+      if (finished.parseError) setError(`${finished.parseError} Showing its full answer as the summary.`)
+      applyOnce((current) => finishReview(current, run.id, result, finishedNow, () => snapshotKeys(parsedRef.current)).state)
+      if (finished.outcome === 'blocked') return
+      setAutoOrder({ from: dataRef.current, cycle: stateRef.current.cycles.length })
+      onReviewAnswered()
+      reload()
+      return
+    }
+    applyOnce(handled)
+  }, [run, loadedFor, refKey, prFresh, headCheckedFor, update, viewedRef, reload, onReviewAnswered, recordOrder])
+
+  const cycle = useMemo(() => openCycle(state), [state])
+  const threads = useMemo(() => buildThreads(state), [state])
+  const replies = useMemo(
+    () => repliesToRead(threads, state.cycles.filter((entry) => entry.finishedAt !== null).slice(-1)[0]?.number ?? null),
+    [threads, state.cycles],
+  )
+  const sections = useMemo(
+    () => cycle?.sections?.filter((candidate) => candidate.kind !== 'orientation') ?? null,
+    [cycle],
+  )
+  const section = useMemo(
+    () => sections?.find((candidate) => candidate.id === sectionId) ?? sections?.[0] ?? null,
+    [sections, sectionId],
+  )
+
+  return {
+    state,
+    cycle,
+    sections,
+    section,
+    selectSection: setSectionId,
+    carryToPr,
+    carryingTo,
+    orderBlocked,
+    retryOrder,
+    dismissOrderBlocked: () => setOrderBlocked(null),
+    keepFirstOrder,
+    run,
+    loaded: refKey !== null && loadedFor === refKey,
+    orderLog,
+    busy: run?.status === 'running',
+    targets,
+    targetsLoading,
+    error,
+    clearError: () => setError(null),
+    refreshTargets,
+    startNewSession,
+    worktreePath,
+    chooseTarget,
+    generateOrder,
+    adoptHead,
+    sendReview,
+    held: openCycle(state)?.held ?? null,
+    holdChecking,
+    holdCheckedAt,
+    cancelHold,
+    sendChat,
+    queue,
+    unqueue,
+    queuePaused,
+    resumeQueue: () => setQueuePaused(null),
+    clearQueue: () => {
+      setQueue([])
+      setQueuePaused(null)
+    },
+    closeOrder: (id: string) => recordOrder({ id, status: 'error', error: 'stopped: no end was recorded', finishedAt: new Date().toISOString() }),
+    autoOrder,
+    clearAutoOrder: () => setAutoOrder(null),
+    lastCycle: state.cycles[state.cycles.length - 1] ?? null,
+    threads,
+    askOnComment,
+    queueOnComment,
+    carryOrder,
+    replies,
+    replyingId: run?.status === 'running' && run.kind.startsWith(REPLY_KIND) ? Number(run.kind.slice(REPLY_KIND.length)) : null,
+    explain,
+    explainFields,
+    cancelExplain,
+    cancelFields,
+    fieldsBusyFor: run?.status === 'running' && run.kind.startsWith(FIELDS_KIND) ? run.kind.slice(FIELDS_KIND.length) : null,
+    ask,
+    followUp,
+    deleteThread,
+    askingId: run?.status === 'running' && run.kind.startsWith(ASK_KIND) ? Number(run.kind.slice(ASK_KIND.length)) : null,
+    explainingKey: run?.status === 'running' && run.kind.startsWith(EXPLAIN_KIND) ? run.kind.slice(EXPLAIN_KIND.length) : null,
+    approve,
+    unapprove,
+    addToolNote,
+    editToolNote,
+    deleteToolNote,
+    addComment,
+    editComment,
+    deleteComment,
+    stop,
+  }
+}
+
+export type Review = ReturnType<typeof useReview>

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PR Review</title>
+    <style>
+      html {
+        background: #212830;
+        color-scheme: dark;
+      }
+    </style>
+      <script>
+      ;(function () {
+        try {
+          var local = location.hostname === '127.0.0.1' || location.hostname === 'localhost'
+          if (local) {
+            var entries = {}
+            for (var index = 0; index < localStorage.length; index++) {
+              var name = localStorage.key(index)
+              if (name && name.indexOf('pr-review.') === 0) entries[name] = localStorage.getItem(name)
+            }
+            fetch('/api/local-state', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ entries: entries }) })
+          } else if (!localStorage.getItem('pr-review.carried-over')) {
+            var request = new XMLHttpRequest()
+            request.open('GET', '/api/local-state', false)
+            request.send()
+            if (request.status === 200) {
+              var saved = JSON.parse(request.responseText).entries || {}
+              Object.keys(saved).forEach(function (key) {
+                if (localStorage.getItem(key) === null) localStorage.setItem(key, saved[key])
+              })
+              localStorage.setItem('pr-review.carried-over', new Date().toISOString())
+            }
+          }
+        } catch (error) {}
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
