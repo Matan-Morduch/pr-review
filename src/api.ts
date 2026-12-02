@@ -1,3 +1,4 @@
+import type { BuilderFinding } from './lib/builderCheck'
 import type { OrchestratorView } from './hub/orchestrator'
 import type { MachineLoad } from './hub/machinePick'
 import type { Hub } from './hub/hub'
@@ -25,6 +26,8 @@ export interface PrData {
   ref: PrRef
   autoViewed?: Record<string, string[]>
   skipPending?: SkipFile[]
+  builderChecks?: boolean
+  builderFindings?: BuilderFinding[]
   pr: {
     title: string
     bodyHtml: string

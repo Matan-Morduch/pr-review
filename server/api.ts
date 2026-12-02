@@ -13,6 +13,7 @@ import { DATA_DIR, forgetGithubToken, githubToken, HttpError, readJson, writeJso
 import { createWorktree, listTargets, readTranscript, syncSkill, vmStatus, worktreeState } from './vm.ts'
 import { formatPrRef, parsePrRef, type PrRef } from '../src/lib/prRef.ts'
 import { autoViewed, withKeysViewed } from '../src/lib/imports.ts'
+import { builderFindings } from '../src/lib/builderCheck.ts'
 import { addMachine, hostOfPr, listMachines, machineLoads, machineStatuses, removeMachine, setPrMachine, setProjectMachine } from './machines.ts'
 import { afterOrchestrator, isOrchestratorFollowUp, loadOrchestrator, orchestratorKey, requireTicket, resetOrchestrator, runOrchestrator, stopOrchestrator } from './orchestrator.ts'
 import { markBuildersApplied, publicSkipReview, readSkipReview, saveSkipReview } from './skipReview.ts'
@@ -283,6 +284,8 @@ const loadPr = async (ref: PrRef) => {
     viewed: withKeysViewed(viewed, autoKeys),
     autoViewed: autoKeys,
     skipPending: buildersApply ? [] : Object.entries(builderKeys).map(([path, keys]) => ({ path, keys })),
+    builderChecks: skip.builders,
+    builderFindings: skip.builders ? builderFindings(patches) : [],
   }
 }
 

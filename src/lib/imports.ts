@@ -1,5 +1,6 @@
 import { type DiffLine, type ParsedDiff, parsePatch } from './diff'
 import { changeKeys } from './viewed'
+import { builderLogicLines, isBuilderFile, isBuilderTestFile } from './builderCheck'
 
 type Language = 'go' | 'script' | 'python'
 
@@ -102,15 +103,7 @@ interface FileWithPatch {
   patch: string | null
 }
 
-const CODE_FILE = /\.(go|ts|tsx|js|jsx|mjs|cjs|mts|cts|py)$/i
-const BUILDER_NAME = /(^|[-_.])builders?$/i
-
-export const isBuilderFile = (path: string): boolean => {
-  if (!CODE_FILE.test(path)) return false
-  const folders = path.split('/')
-  const file = folders.pop() ?? ''
-  return BUILDER_NAME.test(file.slice(0, file.lastIndexOf('.'))) || folders.some((folder) => BUILDER_NAME.test(folder))
-}
+export { isBuilderFile }
 
 export interface SkipRules {
   imports: boolean
@@ -120,9 +113,9 @@ export interface SkipRules {
 export const autoViewed = (files: FileWithPatch[], viewed: Record<string, string[]>, rules: SkipRules): Record<string, string[]> => {
   const adds: Record<string, string[]> = {}
   for (const file of files) {
-    const builder = rules.builders && isBuilderFile(file.path)
-    if (!builder && (!rules.imports || !file.patch)) continue
     const parsed = parsePatch(file.patch ?? '')
+    const builder = rules.builders && isBuilderFile(file.path) && !isBuilderTestFile(file.path) && builderLogicLines(parsed.lines).length === 0
+    if (!builder && (!rules.imports || !file.patch)) continue
     const have = new Set(viewed[file.path] ?? [])
     const missing = (builder ? changeKeys(parsed.lines) : importLineKeys(file.path, parsed)).filter((key) => !have.has(key))
     if (missing.length > 0) adds[file.path] = missing

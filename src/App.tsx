@@ -1,3 +1,5 @@
+import { clearNotice, setNotice } from './lib/notices'
+import { findingLine, mergeFindings, productionUsesOf } from './lib/builderCheck'
 import {
   GearIcon,
   ChevronDownIcon,
@@ -808,6 +810,26 @@ export const App = () => {
     return files.length > 0 ? { ref: formatPrRef(data.ref), worktree: indexWorktree, headSha: data.pr.headSha, files } : null
   }, [data, indexWorktree, parsed])
   const typeIndexState = useTypeIndex(indexWanted)
+  const builderNoticeFor = data?.builderChecks ? formatPrRef(data.ref) : null
+  const builderProblems = useMemo(() => {
+    if (!data?.builderChecks) return []
+    const addedLines = (path: string) => new Set((parsed.get(path)?.lines ?? []).filter((line) => line.kind === 'add' && line.newNo !== null).map((line) => line.newNo as number))
+    const typed = typeIndexState.index ? productionUsesOf([...typeIndexState.index.byLine.values()].flat(), addedLines) : []
+    return mergeFindings(data.builderFindings ?? [], typed)
+  }, [data, parsed, typeIndexState.index])
+  useEffect(() => {
+    if (!builderNoticeFor) return
+    const id = `builders:${builderNoticeFor}`
+    if (builderProblems.length === 0) return clearNotice(id)
+    setNotice({
+      id,
+      level: 'warning',
+      title: `Builder rules broken in ${builderNoticeFor.slice(builderNoticeFor.indexOf('#'))}: ${builderProblems.length} place${builderProblems.length === 1 ? '' : 's'}`,
+      text: findingLine(builderProblems[0]),
+      detail: [...builderProblems.slice(1, 8).map(findingLine), builderProblems.length > 8 ? `and ${builderProblems.length - 8} more` : '', 'A builder file with logic is not marked viewed for you.'].filter(Boolean).join('\n'),
+    })
+    return () => clearNotice(id)
+  }, [builderNoticeFor, builderProblems])
   const typeIndex = typeIndexState.index
   const fieldNames = useMemo(
     () => (typeIndex ? fieldNamesDeclaredIn(typeIndex, () => true) : []),
