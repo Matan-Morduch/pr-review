@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { HubPr, HubProject } from './hub'
-import { modelNow, ORCHESTRATOR_FALLBACK, ORCHESTRATOR_MODEL, orchestratorPrompt, ranOut } from './orchestrator'
+import { modelNow, ORCHESTRATOR_FALLBACK, ORCHESTRATOR_MODEL, orchestratorPrompt, parseHandoffs, ranOut, relayText } from './orchestrator'
 
 const pr = (number: number, change: Partial<HubPr> = {}): HubPr => ({
   repo: 'acme/shop',
@@ -54,6 +54,10 @@ describe('orchestratorPrompt', () => {
     expect(prompt).toContain('- #8 [open, review: review] Change 8 | branch-8 -> master | SHOP-2 | behind its parent | no session')
   })
 
+  it('tells on every message how to hand work to a PR session', () => {
+    expect(promptWith(false)).toContain('<send-to-pr number="123">')
+  })
+
   it('ends with the message', () => {
     expect(promptWith(false).endsWith('Message from Matan:\nWhat is next?')).toBe(true)
   })
@@ -86,5 +90,31 @@ describe('modelNow', () => {
 
   it('goes back to the main model once that time has passed', () => {
     expect(modelNow('2026-12-02T09:30:00.000Z', now)).toBe(ORCHESTRATOR_MODEL)
+  })
+})
+
+describe('parseHandoffs', () => {
+  it('takes the messages for PR sessions out of the answer', () => {
+    const parsed = parseHandoffs('Two things to do.\n\n<send-to-pr number="7">Rebase onto master and push.</send-to-pr>\n<send-to-pr number="8">\nFix the failing test in cart_test.go.\n</send-to-pr>')
+    expect(parsed.text).toBe('Two things to do.')
+    expect(parsed.handoffs).toEqual([
+      { number: 7, text: 'Rebase onto master and push.', state: 'proposed' },
+      { number: 8, text: 'Fix the failing test in cart_test.go.', state: 'proposed' },
+    ])
+  })
+
+  it('leaves an answer without hand-offs as it is', () => {
+    expect(parseHandoffs('Nothing to hand over.')).toEqual({ text: 'Nothing to hand over.', handoffs: [] })
+  })
+
+  it('drops an empty hand-off', () => {
+    expect(parseHandoffs('Done. <send-to-pr number="7">  </send-to-pr>').handoffs).toEqual([])
+  })
+})
+
+describe('relayText', () => {
+  it('names the PR the answer comes from', () => {
+    expect(relayText(7, false, 'Rebased and pushed.')).toBe('Answer from the session of #7 (carried back by the app):\n\nRebased and pushed.')
+    expect(relayText(7, true, '')).toBe('The session of #7 failed (carried back by the app):\n\nNo answer.')
   })
 })

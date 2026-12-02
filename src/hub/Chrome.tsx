@@ -197,6 +197,7 @@ const DrawerProject = ({ project, current }: { project: HubProject; current: Cur
                 </button>
                 <span className={`hub-square hub-square-${TICKET_TONE[ticket.stateType] ?? 'idle'}`} aria-hidden />
                 <span className="drawer-code">{ticket.id}</span>
+                {ticket.bug && <span className="bug-chip">bug</span>}
                 <span className="drawer-title" title={ticket.title}>
                   {isParent ? 'on the parent ticket itself' : ticket.title}
                 </span>

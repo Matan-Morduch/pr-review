@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest'
+import { afterRolloutCheck, firstCheckAt, newBugs, noticesOf, parseRolloutAnswer, type Rollout, withBugsSeen } from './automation'
+
+const bug = (id: string, stateType = 'started') => ({ id, title: `Bug ${id}`, stateType })
+
+describe('bug tickets', () => {
+  it('does not announce the bugs that already existed when a project is first checked', () => {
+    const known = withBugsSeen({}, [bug('A-1'), bug('A-2')], '2026-12-02T10:00:00.000Z', true)
+    expect(newBugs(known, [bug('A-1'), bug('A-2')])).toEqual([])
+  })
+
+  it('announces a bug that appears on a later check, until it is marked seen', () => {
+    const first = withBugsSeen({}, [bug('A-1')], '2026-12-02T10:00:00.000Z', true)
+    const later = withBugsSeen(first, [bug('A-1'), bug('A-3')], '2026-12-02T10:30:00.000Z', false)
+    expect(newBugs(later, [bug('A-1'), bug('A-3')]).map((entry) => entry.id)).toEqual(['A-3'])
+    expect(newBugs({ ...later, 'A-3': { ...later['A-3'], seenAt: '2026-12-02T11:00:00.000Z' } }, [bug('A-3')])).toEqual([])
+  })
+
+  it('stops announcing a bug once its ticket is done or cancelled', () => {
+    const known = withBugsSeen(withBugsSeen({}, [], '2026-12-02T10:00:00.000Z', true), [bug('A-3')], '2026-12-02T10:30:00.000Z', false)
+    expect(newBugs(known, [bug('A-3', 'completed')])).toEqual([])
+    expect(newBugs(known, [bug('A-3', 'canceled')])).toEqual([])
+  })
+})
+
+describe('parseRolloutAnswer', () => {
+  it('reads the last JSON line of the answer', () => {
+    expect(parseRolloutAnswer('Checked mgmt-api.\n{"deployed": true, "detail": "mgmt-api runs abc123"}')).toEqual({ deployed: true, detail: 'mgmt-api runs abc123' })
+  })
+
+  it('reads "could not check"', () => {
+    expect(parseRolloutAnswer('{"deployed": null, "detail": "kubectl could not reach the cluster"}')).toEqual({ deployed: null, detail: 'kubectl could not reach the cluster' })
+  })
+
+  it('answers nothing when there is no such line', () => {
+    expect(parseRolloutAnswer('I think it is deployed.')).toBeNull()
+  })
+})
+
+const merged = '2026-12-02T10:00:00.000Z'
+const rollout = (change: Partial<Rollout> = {}): Rollout => ({
+  id: 'acme/shop#7',
+  ticket: 'SHOP-1',
+  repo: 'acme/shop',
+  number: 7,
+  title: 'Fix totals',
+  bugTickets: ['SHOP-9'],
+  mergeSha: 'a'.repeat(40),
+  mergedAt: merged,
+  state: 'waiting',
+  note: '',
+  checks: 0,
+  blockedChecks: 0,
+  lastCheckAt: null,
+  nextCheckAt: merged,
+  dismissed: false,
+  ...change,
+})
+const at = (minutesAfterMerge: number) => Date.parse(merged) + minutesAfterMerge * 60_000
+
+describe('afterRolloutCheck', () => {
+  it('waits a few minutes after the merge before the first check', () => {
+    expect(firstCheckAt(merged, at(1))).toBe('2026-12-02T10:08:00.000Z')
+    expect(firstCheckAt(merged, at(60))).toBe('2026-12-02T11:00:00.000Z')
+  })
+
+  it('is done once the commit is on demo', () => {
+    expect(afterRolloutCheck(rollout(), { deployed: true, detail: 'mgmt-api runs it' }, null, at(20))).toMatchObject({ state: 'on-demo', checks: 1, note: 'mgmt-api runs it' })
+  })
+
+  it('checks again in 10 minutes while it is not there yet, then every 30 minutes', () => {
+    expect(afterRolloutCheck(rollout(), { deployed: false, detail: 'still on the old image' }, null, at(20))).toMatchObject({ state: 'waiting', nextCheckAt: '2026-12-02T10:30:00.000Z' })
+    expect(afterRolloutCheck(rollout({ checks: 12 }), { deployed: false, detail: '' }, null, at(180))).toMatchObject({ state: 'waiting', nextCheckAt: '2026-12-02T13:30:00.000Z' })
+  })
+
+  it('gives up a day after the merge', () => {
+    expect(afterRolloutCheck(rollout({ checks: 40 }), { deployed: false, detail: '' }, null, at(25 * 60))).toMatchObject({ state: 'gave-up' })
+  })
+
+  it('says why when it could not check, tries again later, and gives up after four such tries', () => {
+    const blocked = afterRolloutCheck(rollout(), { deployed: null, detail: 'kubectl could not reach the cluster' }, null, at(20))
+    expect(blocked).toMatchObject({ state: 'blocked', note: 'could not check: kubectl could not reach the cluster', blockedChecks: 1, nextCheckAt: '2026-12-02T10:50:00.000Z' })
+    expect(afterRolloutCheck(rollout({ state: 'blocked', blockedChecks: 3 }), null, 'ssh failed', at(120))).toMatchObject({ state: 'gave-up', note: 'could not check: ssh failed' })
+  })
+
+  it('keeps a blocked notice dismissed while it stays blocked', () => {
+    expect(afterRolloutCheck(rollout({ state: 'blocked', blockedChecks: 1, dismissed: true }), null, 'ssh failed', at(60)).dismissed).toBe(true)
+  })
+})
+
+describe('noticesOf', () => {
+  it('tells about new bug tickets and about fixes that reached demo', () => {
+    const notices = noticesOf([{ ticket: 'SHOP-1', fresh: [{ id: 'SHOP-9', title: 'Totals wrong' }] }, { ticket: 'SHOP-2', fresh: [] }], [rollout({ state: 'on-demo' }), rollout({ id: 'acme/shop#8', number: 8 })])
+    expect(notices.map((notice) => `${notice.level} ${notice.title}`)).toEqual(['warning 1 new bug ticket under SHOP-1', 'info The fix in #7 is on demo'])
+    expect(notices[1].text).toBe('SHOP-9: ready to be dev tested.')
+  })
+
+  it('says nothing about a dismissed rollout', () => {
+    expect(noticesOf([], [rollout({ state: 'on-demo', dismissed: true })])).toEqual([])
+  })
+})

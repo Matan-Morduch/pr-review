@@ -15,7 +15,9 @@ import { formatPrRef, parsePrRef, type PrRef } from '../src/lib/prRef.ts'
 import { autoViewed, withKeysViewed } from '../src/lib/imports.ts'
 import { builderFindings } from '../src/lib/builderCheck.ts'
 import { addMachine, hostOfPr, listMachines, machineLoads, machineStatuses, removeMachine, setPrMachine, setProjectMachine } from './machines.ts'
-import { afterOrchestrator, isOrchestratorFollowUp, loadOrchestrator, orchestratorKey, requireTicket, resetOrchestrator, runOrchestrator, stopOrchestrator } from './orchestrator.ts'
+import { afterHandoff, afterOrchestrator, isHandoffFollowUp, isOrchestratorFollowUp, relayOrchestratorAnswer, sendOrchestratorHandoff, loadOrchestrator, orchestratorKey, requireTicket, resetOrchestrator, runOrchestrator, stopOrchestrator } from './orchestrator.ts'
+import { afterRollout, automationNotices, dismissNotice, isRolloutFollowUp, loadAutomation, pollNow, saveAutomationSettings } from './automation.ts'
+import { linearStates } from './hub.ts'
 import { markBuildersApplied, publicSkipReview, readSkipReview, saveSkipReview } from './skipReview.ts'
 import { type AfterReview, isAfterReview } from '../src/review/afterReview.ts'
 import { feedbackReport } from '../src/review/feedbackReport.ts'
@@ -392,7 +394,7 @@ const startOrderRun = (ref: PrRef, request: RunRequest, mode: OrderMode) => {
 }
 
 const resumedRuns = resumeKeptRuns((_key, _run, followUp) =>
-  isReviewFollowUp(followUp) ? afterReview(followUp) : isOrderFollowUp(followUp) ? afterOrder(followUp) : isMergeFixFollowUp(followUp) ? afterMergeFix(followUp) : isExplainFollowUp(followUp) ? afterExplain(followUp) : isOrchestratorFollowUp(followUp) ? afterOrchestrator(followUp) : undefined,
+  isReviewFollowUp(followUp) ? afterReview(followUp) : isOrderFollowUp(followUp) ? afterOrder(followUp) : isMergeFixFollowUp(followUp) ? afterMergeFix(followUp) : isExplainFollowUp(followUp) ? afterExplain(followUp) : isOrchestratorFollowUp(followUp) ? afterOrchestrator(followUp) : isRolloutFollowUp(followUp) ? afterRollout(followUp) : isHandoffFollowUp(followUp) ? afterHandoff(followUp) : undefined,
 )
 if (resumedRuns.length > 0) console.log(`[pr-review] following again after a restart: ${resumedRuns.join(', ')}`)
 
@@ -432,8 +434,19 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     await writeJson(LOCAL_STATE, { savedAt: new Date().toISOString(), entries })
     return { saved: Object.keys(entries).length }
   }
+  if (url.pathname === '/automation' && req.method === 'GET') return loadAutomation(requireTicket(url.searchParams.get('ticket')))
+  if (url.pathname === '/automation/settings' && req.method === 'PUT') return saveAutomationSettings(requireTicket(url.searchParams.get('ticket')), await requireJson(req))
+  if (url.pathname === '/automation/poll' && req.method === 'POST') {
+    await requireJson(req)
+    return remote(pollNow(requireTicket(url.searchParams.get('ticket'))))
+  }
+  if (url.pathname === '/automation/notices' && req.method === 'GET') return automationNotices()
+  if (url.pathname === '/automation/dismiss' && req.method === 'POST') return dismissNotice(await requireJson(req))
+  if (url.pathname === '/automation/linear-states' && req.method === 'GET') return remote(linearStates(requireTicket(url.searchParams.get('ticket'))).then((states) => ({ states })))
   if (url.pathname === '/orchestrator' && req.method === 'GET') return loadOrchestrator(requireTicket(url.searchParams.get('ticket')))
   if (url.pathname === '/orchestrator/run' && req.method === 'POST') return remote(runOrchestrator(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))
+  if (url.pathname === '/orchestrator/handoff' && req.method === 'POST') return remote(sendOrchestratorHandoff(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))
+  if (url.pathname === '/orchestrator/relay' && req.method === 'POST') return remote(relayOrchestratorAnswer(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))
   if (url.pathname === '/orchestrator/stop' && req.method === 'POST') {
     await requireJson(req)
     return stopOrchestrator(requireTicket(url.searchParams.get('ticket')))

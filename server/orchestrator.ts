@@ -2,11 +2,17 @@ import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { currentRun, type OnFinish, startRun, stopRun } from './claude.ts'
 import { loadHub } from './hub.ts'
-import { machineOfProject } from './machines.ts'
+import { isAutomatic } from './automation.ts'
+import { hostOfPr, machineOfProject } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { repoRoot } from './vm.ts'
 import {
   FALLBACK_FOR_MS,
+  type Handoff,
+  handoffPrompt,
+  MAX_RELAY_HOPS,
+  parseHandoffs,
+  relayText,
   modelNow,
   ORCHESTRATOR_FALLBACK,
   ORCHESTRATOR_MODEL,
@@ -81,7 +87,7 @@ const sessionsOf = async (repo: string, numbers: number[]) => {
   return found
 }
 
-const send = async (ticket: string, text: string, model: string, retried: boolean): Promise<void> => {
+const send = async (ticket: string, text: string, model: string, retried: boolean, hop = 0, fromApp = false): Promise<void> => {
   const key = orchestratorKey(ticket)
   const machine = await machineOfProject(ticket)
   const project = (await loadHub(false)).projects.find((candidate) => candidate.ticket === ticket)
@@ -101,10 +107,10 @@ const send = async (ticket: string, text: string, model: string, retried: boolea
     sessionId,
     machine: machine.id,
     started: first ? false : stored.started,
-    messages: retried ? stored.messages : [...stored.messages, { role: 'me', text, at: new Date().toISOString() }],
+    messages: retried ? stored.messages : [...stored.messages, { role: 'me', text, at: new Date().toISOString(), fromApp: fromApp || undefined }],
   }))
   const fallback = model === ORCHESTRATOR_MODEL ? ORCHESTRATOR_FALLBACK : undefined
-  const followUp: OrchestratorFollowUp = { type: 'orchestrator', ticket, text, model, retried }
+  const followUp: OrchestratorFollowUp = { type: 'orchestrator', ticket, text, model, retried, hop }
   startRun(key, { kind: 'orchestrator', prompt, path: cwd, sessionId, resume: !first, host: machine.host, model, fallbackModel: fallback }, afterOrchestrator(followUp), followUp)
 }
 
@@ -114,6 +120,7 @@ interface OrchestratorFollowUp {
   text: string
   model: string
   retried: boolean
+  hop?: number
 }
 
 export const isOrchestratorFollowUp = (value: unknown): value is OrchestratorFollowUp => {
@@ -131,20 +138,129 @@ export const isOrchestratorFollowUp = (value: unknown): value is OrchestratorFol
 }
 
 export const afterOrchestrator =
-  ({ ticket, text, model, retried }: OrchestratorFollowUp): OnFinish =>
+  ({ ticket, text, model, retried, hop = 0 }: OrchestratorFollowUp): OnFinish =>
   (status, result) => {
     if (status === 'error' && !retried && model === ORCHESTRATOR_MODEL && ranOut(result)) {
       void change(ticket, (stored) => ({ ...stored, fallbackUntil: new Date(Date.now() + FALLBACK_FOR_MS).toISOString() }))
-        .then(() => send(ticket, text, ORCHESTRATOR_FALLBACK, true))
+        .then(() => send(ticket, text, ORCHESTRATOR_FALLBACK, true, hop))
         .catch((error: unknown) => console.error(`[pr-review] ${orchestratorKey(ticket)} could not retry on the fallback model`, error))
       return
     }
+    const at = new Date().toISOString()
+    const parsed = status === 'done' ? parseHandoffs(result) : { text: result, handoffs: [] }
     void change(ticket, (stored) => ({
       ...stored,
       started: stored.started || status === 'done',
-      messages: [...stored.messages, { role: 'claude', text: result || 'No answer.', at: new Date().toISOString(), failed: status === 'error' || undefined, model }],
+      messages: [
+        ...stored.messages,
+        { role: 'claude', text: parsed.text || 'No answer.', at, failed: status === 'error' || undefined, model, handoffs: parsed.handoffs.length > 0 ? parsed.handoffs : undefined },
+      ],
     }))
+      .then(async () => {
+        if (parsed.handoffs.length === 0 || hop >= MAX_RELAY_HOPS || !(await isAutomatic(ticket))) return
+        for (const position of parsed.handoffs.keys()) await sendHandoff(ticket, at, position, hop).catch((error: unknown) => console.error(`[pr-review] ${orchestratorKey(ticket)} hand-off failed`, error))
+      })
+      .catch((error: unknown) => console.error(`[pr-review] ${orchestratorKey(ticket)} answer could not be saved`, error))
   }
+
+const changeHandoff = (ticket: string, at: string, position: number, apply: (handoff: Handoff) => Handoff) =>
+  change(ticket, (stored) => ({
+    ...stored,
+    messages: stored.messages.map((message) => (message.at === at && message.handoffs ? { ...message, handoffs: message.handoffs.map((handoff, index) => (index === position ? apply(handoff) : handoff)) } : message)),
+  }))
+
+const handoffAt = async (ticket: string, at: string, position: number): Promise<Handoff> => {
+  const handoff = (await readAll())[ticket]?.messages.find((message) => message.at === at)?.handoffs?.[position]
+  if (!handoff) throw new HttpError(404, 'That hand-off does not exist any more')
+  return handoff
+}
+
+interface HandoffFollowUp {
+  type: 'handoff'
+  ticket: string
+  at: string
+  position: number
+  hop: number
+}
+
+export const isHandoffFollowUp = (value: unknown): value is HandoffFollowUp => {
+  const followUp = value as Partial<HandoffFollowUp> | null
+  return (
+    typeof followUp === 'object' &&
+    followUp !== null &&
+    followUp.type === 'handoff' &&
+    typeof followUp.ticket === 'string' &&
+    TICKET_ID.test(followUp.ticket) &&
+    typeof followUp.at === 'string' &&
+    typeof followUp.position === 'number' &&
+    typeof followUp.hop === 'number'
+  )
+}
+
+const RELAY_RETRY_MS = 15_000
+const RELAY_TRIES = 40
+
+const relayAnswer = async (ticket: string, at: string, position: number, hop: number, tries = 0): Promise<void> => {
+  const handoff = await handoffAt(ticket, at, position)
+  if (handoff.relayed || (handoff.state !== 'answered' && handoff.state !== 'failed')) return
+  if (currentRun(orchestratorKey(ticket))?.status === 'running') {
+    if (tries < RELAY_TRIES) setTimeout(() => void relayAnswer(ticket, at, position, hop, tries + 1).catch(() => undefined), RELAY_RETRY_MS)
+    return
+  }
+  await changeHandoff(ticket, at, position, (before) => ({ ...before, relayed: true }))
+  const stored = { ...EMPTY, ...(await readAll())[ticket] }
+  await send(ticket, relayText(handoff.number, handoff.state === 'failed', handoff.answer ?? ''), modelNow(stored.fallbackUntil, Date.now()), false, hop + 1, true)
+}
+
+export const afterHandoff =
+  ({ ticket, at, position, hop }: HandoffFollowUp): OnFinish =>
+  (status, result) => {
+    void changeHandoff(ticket, at, position, (before) => ({ ...before, state: status === 'done' ? 'answered' : 'failed', answer: result.slice(0, 20_000) }))
+      .then(async () => {
+        if (await isAutomatic(ticket)) await relayAnswer(ticket, at, position, hop)
+      })
+      .catch((error: unknown) => console.error(`[pr-review] ${orchestratorKey(ticket)} hand-off answer could not be saved`, error))
+  }
+
+const sendHandoff = async (ticket: string, at: string, position: number, hop: number): Promise<void> => {
+  const handoff = await handoffAt(ticket, at, position)
+  if (handoff.state !== 'proposed' && handoff.state !== 'failed') throw new HttpError(409, 'Already sent')
+  const project = (await loadHub(false)).projects.find((candidate) => candidate.ticket === ticket)
+  const pr = project?.prs.find((candidate) => candidate.number === handoff.number)
+  if (!pr) throw new HttpError(404, `#${handoff.number} is not a PR of ${ticket}`)
+  const [owner, name] = pr.repo.split('/')
+  const review = (await readJson(path.join(DATA_DIR, `${owner}__${name}__${pr.number}.review.json`))) as { target?: { cwd?: string; sessionId?: string } | null } | null
+  const target = review?.target
+  if (!target?.cwd || !target.sessionId) throw new HttpError(409, `#${pr.number} has no Claude session yet. Open the PR and pick one.`)
+  const key = `${pr.repo}#${pr.number}`.toLowerCase()
+  if (currentRun(key)?.status === 'running') throw new HttpError(409, `Claude is already working on #${pr.number}. Try again when it is done.`)
+  const followUp: HandoffFollowUp = { type: 'handoff', ticket, at, position, hop }
+  await changeHandoff(ticket, at, position, (before) => ({ ...before, state: 'sent', answer: undefined, relayed: false }))
+  startRun(
+    key,
+    { kind: 'chat', prompt: handoffPrompt(ticket, handoff.text), path: target.cwd, sessionId: target.sessionId, resume: true, host: hostOfPr({ owner, repo: name, number: pr.number }) },
+    afterHandoff(followUp),
+    followUp,
+  )
+}
+
+const handoffInput = (body: Record<string, unknown>) => {
+  if (typeof body.at !== 'string' || typeof body.position !== 'number' || !Number.isInteger(body.position) || body.position < 0) throw new HttpError(400, 'Which hand-off?')
+  return { at: body.at, position: body.position }
+}
+
+export const sendOrchestratorHandoff = async (ticket: string, body: Record<string, unknown>): Promise<OrchestratorView> => {
+  const { at, position } = handoffInput(body)
+  await sendHandoff(ticket, at, position, MAX_RELAY_HOPS)
+  return loadOrchestrator(ticket)
+}
+
+export const relayOrchestratorAnswer = async (ticket: string, body: Record<string, unknown>): Promise<OrchestratorView> => {
+  const { at, position } = handoffInput(body)
+  if (currentRun(orchestratorKey(ticket))?.status === 'running') throw new HttpError(409, 'The orchestrator is working. Try again when it is done.')
+  await relayAnswer(ticket, at, position, MAX_RELAY_HOPS)
+  return loadOrchestrator(ticket)
+}
 
 export const runOrchestrator = async (ticket: string, body: Record<string, unknown>): Promise<OrchestratorView> => {
   if (currentRun(orchestratorKey(ticket))?.status === 'running') throw new HttpError(409, 'The orchestrator is already working')

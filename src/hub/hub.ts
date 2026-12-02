@@ -58,6 +58,7 @@ export interface HubPr {
   detail: string
   behindParent: boolean
   hasSession: boolean
+  bug?: boolean
 }
 
 export interface HubTicket {
@@ -67,6 +68,12 @@ export interface HubTicket {
   stateType: string
   url: string
   prs: number[]
+  labels?: string[]
+  bug?: boolean
+  assignee?: string | null
+  creator?: string | null
+  createdAt?: string | null
+  parent?: string | null
 }
 
 export interface HubProject {
@@ -297,6 +304,10 @@ export const shapeOf = (prs: { number: number; parent: number | null; status: Pr
 }
 
 export const TICKET_ID = /^[A-Za-z][A-Za-z0-9]{1,9}-\d{1,7}$/
+
+const BUG_LABEL = /(^|[^a-z])bug([^a-z]|$)/i
+
+export const isBugLabel = (label: string): boolean => BUG_LABEL.test(label)
 
 export const mentionsTicket = (title: string, ticket: string): boolean =>
   new RegExp(`(^|[^A-Za-z0-9])${ticket}([^0-9]|$)`, 'i').test(title)

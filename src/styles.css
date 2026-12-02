@@ -5354,3 +5354,106 @@ body.drawer-open .layout-wide > .sidebar-expand {
 .notice-detail {
   white-space: pre-line;
 }
+
+.bug-chip {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px solid rgb(248 81 73 / 50%);
+  border-radius: 999px;
+  font-size: calc(11px * var(--fs));
+  font-weight: 600;
+  line-height: 1.5;
+  color: #f85149;
+  vertical-align: 1px;
+}
+
+.automation-list {
+  display: grid;
+  gap: 2px;
+}
+
+.automation-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 10px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.automation-row:hover {
+  background: var(--hover);
+  text-decoration: none;
+}
+
+.automation-row > :nth-child(3) {
+  grid-column: 2;
+  font-size: calc(12px * var(--fs));
+}
+
+.automation-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.automation-settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  align-items: flex-end;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-muted);
+}
+
+.automation-settings label {
+  display: grid;
+  gap: 4px;
+  font-size: calc(12px * var(--fs));
+}
+
+.automation-settings input:not(.switch) {
+  width: 230px;
+  height: 30px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.automation-settings .automation-switch {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  height: 30px;
+  font-size: calc(13px * var(--fs));
+}
+
+.automation-log-row {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 10px;
+  padding: 3px 0;
+  font-size: calc(12px * var(--fs));
+}
+
+.handoff {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  margin-top: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-inset);
+}
+
+.handoff-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}

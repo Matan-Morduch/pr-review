@@ -7,6 +7,7 @@ import {
   type HubProject,
   type HubTicket,
   type LocalReview,
+  isBugLabel,
   mentionsTicket,
   NO_LOCAL,
   ownStatus,
@@ -34,7 +35,7 @@ interface StoredProjects {
 }
 
 const readConfig = async (): Promise<Config> => ((await readJson(CONFIG_FILE)) as Config | null) ?? {}
-const readProjects = async (): Promise<StoredProjects> => ((await readJson(PROJECTS_FILE)) as StoredProjects | null) ?? { projects: [] }
+export const readProjects = async (): Promise<StoredProjects> => ((await readJson(PROJECTS_FILE)) as StoredProjects | null) ?? { projects: [] }
 
 let cached: { at: number; hub: Hub } | null = null
 const forgetHub = () => {
@@ -106,28 +107,60 @@ interface LinearIssue {
   url: string
   state: { name: string; type: string }
   attachments: { nodes: { url: string }[] }
+  labels?: { nodes: { name: string }[] }
+  assignee?: { name: string } | null
+  creator?: { name: string } | null
+  createdAt?: string
   children?: { nodes: LinearIssue[] }
 }
 
-const ISSUE_FIELDS = 'identifier title url state { name type } attachments(first: 100) { nodes { url } }'
-const ISSUE_QUERY = `query($id: String!) { issue(id: $id) { ${ISSUE_FIELDS} children(first: 100) { nodes { ${ISSUE_FIELDS} } } } }`
+const ISSUE_FIELDS = 'identifier title url createdAt state { name type } labels { nodes { name } } assignee { name } creator { name } attachments(first: 100) { nodes { url } }'
+const ISSUE_QUERY = `query($id: String!) { issue(id: $id) { ${ISSUE_FIELDS} children(first: 100) { nodes { ${ISSUE_FIELDS} children(first: 50) { nodes { ${ISSUE_FIELDS} } } } } } }`
 
 interface TicketSource extends Omit<HubTicket, 'prs'> {
   links: { repo: string; number: number }[]
 }
 
+const withDescendants = (issue: LinearIssue, parent: string | null): { issue: LinearIssue; parent: string | null }[] => [
+  { issue, parent },
+  ...(issue.children?.nodes ?? []).flatMap((child) => withDescendants(child, issue.identifier)),
+]
+
 export const ticketsFromLinear = (issue: LinearIssue): TicketSource[] =>
-  [issue, ...(issue.children?.nodes ?? [])].map((entry) => ({
-    id: entry.identifier,
-    title: entry.title,
-    state: entry.state.name,
-    stateType: entry.state.type,
-    url: entry.url,
-    links: entry.attachments.nodes.flatMap((attachment) => {
-      const link = prFromUrl(attachment.url)
-      return link && REPO.test(link.repo) ? [link] : []
-    }),
-  }))
+  withDescendants(issue, null).map(({ issue: entry, parent }) => {
+    const labels = (entry.labels?.nodes ?? []).map((label) => label.name)
+    return {
+      id: entry.identifier,
+      title: entry.title,
+      state: entry.state.name,
+      stateType: entry.state.type,
+      url: entry.url,
+      labels,
+      bug: labels.some(isBugLabel),
+      assignee: entry.assignee?.name ?? null,
+      creator: entry.creator?.name ?? null,
+      createdAt: entry.createdAt ?? null,
+      parent,
+      links: entry.attachments.nodes.flatMap((attachment) => {
+        const link = prFromUrl(attachment.url)
+        return link && REPO.test(link.repo) ? [link] : []
+      }),
+    }
+  })
+
+export const loadTickets = async (ticket: string): Promise<TicketSource[] | null> => {
+  const key = (await readConfig()).linearApiKey
+  if (!key) return null
+  const { issue } = await linearRequest<{ issue: LinearIssue | null }>(key, ISSUE_QUERY, { id: ticket })
+  return issue ? ticketsFromLinear(issue) : null
+}
+
+export const linearStates = async (ticket: string): Promise<{ name: string; type: string }[] | null> => {
+  const key = (await readConfig()).linearApiKey
+  if (!key) return null
+  const { issue } = await linearRequest<{ issue: { team: { states: { nodes: { name: string; type: string }[] } } } | null }>(key, 'query($id: String!) { issue(id: $id) { team { states { nodes { name type } } } } }', { id: ticket })
+  return issue?.team.states.nodes ?? null
+}
 
 interface GithubPrNode {
   number: number
@@ -215,20 +248,74 @@ export const prQueries = (defaultRepo: string, tickets: TicketSource[]): string[
   )
 }
 
-const fetchPrs = async (defaultRepo: string, tickets: TicketSource[]): Promise<{ viewer: string; prs: GithubPrNode[] }> => {
+const keepInto = (found: Map<string, GithubPrNode>) => (node: unknown) => {
+  const pr = node as GithubPrNode | null
+  if (pr && typeof pr.number === 'number') found.set(`${pr.repository.nameWithOwner}#${pr.number}`, pr)
+}
+
+const fetchAllPrs = async (defaultRepo: string, tickets: TicketSource[]): Promise<{ viewer: string; prs: Map<string, GithubPrNode> }> => {
   const answers = await inBatches(prQueries(defaultRepo, tickets), 4, (query) => githubGraphql<Record<string, unknown>>(query))
   const found = new Map<string, GithubPrNode>()
-  const keep = (node: unknown) => {
-    const pr = node as GithubPrNode | null
-    if (pr && typeof pr.number === 'number') found.set(`${pr.repository.nameWithOwner}#${pr.number}`, pr)
-  }
+  const keep = keepInto(found)
   for (const data of answers) {
     for (const [alias, value] of Object.entries(data)) {
       if (alias.startsWith('s')) (value as { nodes: unknown[] } | null)?.nodes.forEach(keep)
       if (alias.startsWith('r')) Object.values((value as Record<string, unknown> | null) ?? {}).forEach(keep)
     }
   }
-  return { viewer: (answers[0]?.viewer as { login: string }).login, prs: [...found.values()] }
+  return { viewer: (answers[0]?.viewer as { login: string }).login, prs: found }
+}
+
+interface KnownPrs {
+  fullAt: number
+  syncedAt: number
+  ticketIds: string
+  viewer: string
+  prs: Map<string, GithubPrNode>
+}
+
+const knownPrs = new Map<string, KnownPrs>()
+const FULL_LOAD_EVERY_MS = 6 * 60 * 60 * 1000
+const CHANGED_OVERLAP_MS = 10 * 60 * 1000
+const CHANGED_LIMIT = 100
+
+export const changedQuery = (defaultRepo: string, sinceIso: string, missing: { repo: string; number: number }[]): string => {
+  const byRepo = new Map<string, number[]>()
+  for (const link of missing) byRepo.set(link.repo, [...(byRepo.get(link.repo) ?? []), link.number])
+  const lookups = [...byRepo].map(([repo, numbers], position) => {
+    const [owner, name] = repo.split('/')
+    return `r${position}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { ${numbers.slice(0, PULLS_PER_QUERY).map((number) => `p${number}: pullRequest(number: ${number}) { ...F }`).join(' ')} }`
+  })
+  const search = `changed: search(query: ${JSON.stringify(`repo:${defaultRepo} is:pr author:@me updated:>=${sinceIso}`)}, type: ISSUE, first: ${CHANGED_LIMIT}) { issueCount nodes { ...F } }`
+  return `query { ${search} ${lookups.join(' ')} } ${PR_FRAGMENT}`
+}
+
+const fetchPrs = async (defaultRepo: string, tickets: TicketSource[], cacheKey: string): Promise<{ viewer: string; prs: GithubPrNode[] }> => {
+  const ticketIds = tickets.map((ticket) => ticket.id).sort().join(',')
+  const known = knownPrs.get(cacheKey)
+  if (known && known.ticketIds === ticketIds && Date.now() - known.fullAt < FULL_LOAD_EVERY_MS) {
+    const startedAt = Date.now()
+    const links = tickets.flatMap((ticket) => ticket.links)
+    const missing = links.filter((link) => !known.prs.has(`${link.repo}#${link.number}`))
+    const data = await githubGraphql<Record<string, unknown>>(changedQuery(defaultRepo, new Date(known.syncedAt - CHANGED_OVERLAP_MS).toISOString().slice(0, 19) + 'Z', missing))
+    const changed = data.changed as { issueCount: number; nodes: unknown[] }
+    if (changed.issueCount <= CHANGED_LIMIT) {
+      const fresh = new Map<string, GithubPrNode>()
+      const keep = keepInto(fresh)
+      changed.nodes.forEach(keep)
+      for (const [alias, value] of Object.entries(data)) if (alias.startsWith('r')) Object.values((value as Record<string, unknown> | null) ?? {}).forEach(keep)
+      const linked = new Set(links.map((link) => `${link.repo}#${link.number}`))
+      for (const [key, pr] of fresh) {
+        if (known.prs.has(key) || linked.has(key) || tickets.some((ticket) => mentionsTicket(pr.title, ticket.id))) known.prs.set(key, pr)
+      }
+      known.syncedAt = startedAt
+      return { viewer: known.viewer, prs: [...known.prs.values()] }
+    }
+  }
+  const startedAt = Date.now()
+  const loaded = await fetchAllPrs(defaultRepo, tickets)
+  knownPrs.set(cacheKey, { fullAt: startedAt, syncedAt: startedAt, ticketIds, viewer: loaded.viewer, prs: loaded.prs })
+  return { viewer: loaded.viewer, prs: [...loaded.prs.values()] }
 }
 
 const fileStem = (repo: string, number: number) => path.join(DATA_DIR, `${repo.replace('/', '__')}__${number}`)
@@ -313,7 +400,7 @@ const loadProject = async (ticket: string, linearKey: string | undefined, defaul
       error = `Linear: ${failure instanceof Error ? failure.message : String(failure)}. Showing PRs matched by title only.`
     }
   }
-  const { viewer, prs: nodes } = await fetchPrs(defaultRepo, sources)
+  const { viewer, prs: nodes } = await fetchPrs(defaultRepo, sources, ticket)
   const mine = nodes.filter((node) => node.author?.login === viewer)
   const ticketsOf = (node: GithubPrNode) =>
     sources
@@ -347,6 +434,7 @@ const loadProject = async (ticket: string, linearKey: string | undefined, defaul
         deletions: node.deletions,
         mergedAt: node.mergedAt,
         tickets: ticketsOf(node),
+        bug: sources.some((source) => source.bug === true && ticketsOf(node).includes(source.id)),
         hasSession: local.hasSession,
         own: ownStatus({ state, headSha: node.headRefOid }, local, fingerprint),
       }

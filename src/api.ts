@@ -1,3 +1,4 @@
+import type { AutomationView, ProjectSettings, ServerNotice } from './hub/automation'
 import type { BuilderFinding } from './lib/builderCheck'
 import type { OrchestratorView } from './hub/orchestrator'
 import type { MachineLoad } from './hub/machinePick'
@@ -338,3 +339,19 @@ export const runOrchestrator = (ticket: string, text: string) => request<Orchest
 export const stopOrchestrator = (ticket: string) => request<OrchestratorView>(orchestratorPath('/stop', ticket), { method: 'POST', ...json({}) })
 
 export const resetOrchestrator = (ticket: string) => request<OrchestratorView>(orchestratorPath('/reset', ticket), { method: 'POST', ...json({}) })
+
+const automationPath = (path: string, ticket: string) => `/api/automation${path}?ticket=${encodeURIComponent(ticket)}`
+
+export const fetchAutomation = (ticket: string) => request<AutomationView>(automationPath('', ticket))
+
+export const saveAutomationSettings = (ticket: string, settings: ProjectSettings) => request<AutomationView>(automationPath('/settings', ticket), { method: 'PUT', ...json(settings) })
+
+export const pollAutomation = (ticket: string) => request<AutomationView>(automationPath('/poll', ticket), { method: 'POST', ...json({}) })
+
+export const fetchAutomationNotices = () => request<{ notices: ServerNotice[] }>('/api/automation/notices')
+
+export const dismissAutomationNotice = (id: string) => request<{ notices: ServerNotice[] }>('/api/automation/dismiss', { method: 'POST', ...json({ id }) })
+
+export const sendOrchestratorHandoff = (ticket: string, at: string, position: number) => request<OrchestratorView>(orchestratorPath('/handoff', ticket), { method: 'POST', ...json({ at, position }) })
+
+export const relayOrchestratorAnswer = (ticket: string, at: string, position: number) => request<OrchestratorView>(orchestratorPath('/relay', ticket), { method: 'POST', ...json({ at, position }) })

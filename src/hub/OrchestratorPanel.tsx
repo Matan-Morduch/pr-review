@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { fetchOrchestrator, orchestratorEventsUrl, resetOrchestrator, runOrchestrator, stopOrchestrator } from '../api'
+import { fetchOrchestrator, orchestratorEventsUrl, relayOrchestratorAnswer, resetOrchestrator, runOrchestrator, sendOrchestratorHandoff, stopOrchestrator } from '../api'
 import { ClaudeText } from '../components/Markdown'
 import { formatDuration, useElapsed } from '../lib/duration'
 import { keyLabel, keyPressed, keysOf } from '../lib/settings'
@@ -52,6 +52,12 @@ export const OrchestratorPanel = ({ ticket }: { ticket: string }) => {
   useEffect(() => {
     void act(() => fetchOrchestrator(ticket))
   }, [ticket, runState, act])
+  const waiting = view?.messages.some((message) => message.handoffs?.some((handoff) => handoff.state === 'sent')) === true
+  useEffect(() => {
+    if (!waiting || !open) return
+    const timer = window.setInterval(() => document.visibilityState === 'visible' && void act(() => fetchOrchestrator(ticket)), 8000)
+    return () => window.clearInterval(timer)
+  }, [waiting, open, ticket, act])
   const setDraft = (text: string) => {
     setDraftText(text)
     writeEntry(DRAFTS_KEY, ticket, text)
@@ -108,9 +114,37 @@ export const OrchestratorPanel = ({ ticket }: { ticket: string }) => {
             {view?.messages.map((message, position) => (
               <div className={`improve-message improve-message-${message.role}${message.failed ? ' improve-message-failed' : ''}`} key={position}>
                 <div className="improve-message-who muted">
-                  {message.role === 'me' ? 'You' : `${message.failed ? 'Orchestrator · failed' : 'Orchestrator'}${message.model ? ` · ${label(message.model)}` : ''}`} · {timeAgo(message.at)}
+                  {message.role === 'me' ? (message.fromApp ? 'The app' : 'You') : `${message.failed ? 'Orchestrator · failed' : 'Orchestrator'}${message.model ? ` · ${label(message.model)}` : ''}`} · {timeAgo(message.at)}
                 </div>
                 {message.role === 'claude' ? <ClaudeText text={message.text} /> : <div className="improve-note-text">{message.text}</div>}
+                {message.handoffs?.map((handoff, index) => (
+                  <div className="handoff" key={index}>
+                    <div className="handoff-head">
+                      <strong>For the session of #{handoff.number}</strong>
+                      <span className="muted">
+                        {handoff.state === 'proposed' ? 'not sent' : handoff.state === 'sent' ? 'sent, working…' : handoff.state === 'answered' ? (handoff.relayed ? 'answered, given to the orchestrator' : 'answered') : 'failed'}
+                      </span>
+                      <span className="file-spacer" />
+                      {(handoff.state === 'proposed' || handoff.state === 'failed') && (
+                        <button className="btn btn-primary" onClick={() => void act(() => sendOrchestratorHandoff(ticket, message.at, index))} title="Starts a turn in that PR's Claude session with this message">
+                          {handoff.state === 'failed' ? 'Send again' : `Send to #${handoff.number}`}
+                        </button>
+                      )}
+                      {(handoff.state === 'answered' || handoff.state === 'failed') && !handoff.relayed && handoff.answer && (
+                        <button className="btn" onClick={() => void act(() => relayOrchestratorAnswer(ticket, message.at, index))} disabled={running}>
+                          Give the answer to the orchestrator
+                        </button>
+                      )}
+                    </div>
+                    <div className="improve-note-text">{handoff.text}</div>
+                    {handoff.answer && (
+                      <details>
+                        <summary className="muted">Answer from #{handoff.number}</summary>
+                        <ClaudeText text={handoff.answer} />
+                      </details>
+                    )}
+                  </div>
+                ))}
               </div>
             ))}
             {running && (

@@ -63,9 +63,9 @@ const HAND_OVER_CHARS = 30_000
 
 export const handOver = (earlier: readonly ImproveMessage[], text: string): string =>
   [
-    'You are helping me improve my personal PR review tool. You are on my Mac, inside the repo of this tool (the current directory); its rules for agents are in `CLAUDE.md`, follow them.',
+    'You are helping me improve my personal PR review tool. You are on the machine that runs this tool, inside its repo (the current directory); its rules for agents are in `CLAUDE.md`, follow them.',
     'This conversation started in another session that could not reach the repo. Its messages are below, oldest first; treat them as what was said so far.',
-    'Change files only when I tell you to implement something. Then: before editing `vite.config.ts`, anything under `server/`, or a `src/` file the server imports, run `python3 scripts/pending-runs.py` (ignore the line for this conversation itself; if another run is listed, write to a side file and say so). Run `npx tsc --noEmit -p .` and `npx vitest run`. Never commit, push, kill processes, restart the dev server or touch `data/`.',
+    'You give ideas only: never edit, create or delete a file, and never commit, push, kill processes or touch `data/`. This copy of the repo is the running app; changes are made elsewhere and deployed over it. When I ask you to implement something, answer with the exact change to make (file, place, text) so it can be applied.',
     '',
     '=== EARLIER MESSAGES ===',
     '',
@@ -87,13 +87,12 @@ export const improvePrompt = ({ reports, noteCount, readme, skills, again }: Pro
     '',
     `While reviewing I left ${noteCount} note${noteCount === 1 ? '' : 's'} about the TOOL itself (not about the code under review). Read them together with how each review session went, and tell me how to make the tool better.`,
     '',
-    'Where you are: on my Mac, inside the repo of this tool (the current directory). Its rules for agents are in `CLAUDE.md`; follow them.',
+    'Where you are: on the machine that runs this tool, inside its repo (the current directory). Its rules for agents are in `CLAUDE.md`; follow them.',
     '',
     'Rules for this conversation:',
     '- A feedback review is ideas only: do not edit, create or delete any file for it. You may read the repo to check how something works today.',
-    '- Change files only after I tell you to implement something. Then do it here in this repo, rule files and app code alike, run `npx tsc --noEmit -p .` and `npx vitest run`, and tell me what you changed, what you verified and what you did not.',
-    '- The app I review in is the dev server of this same repo, and it is running. Before editing `vite.config.ts`, anything under `server/`, or a `src/` file the server imports, run `python3 scripts/pending-runs.py`; ignore the line for this conversation itself, and if any other run is listed, write the change to a side file and say so instead of editing.',
-    '- Never commit, push, kill processes, restart the dev server or touch anything under `data/`.',
+    '- When I tell you to implement something, do not edit files either: this copy of the repo is the running app, and changes are made elsewhere and deployed over it. Answer with the exact change to make (file, place, text) so it can be applied.',
+    '- Never commit, push, kill processes, restart anything or touch anything under `data/`.',
     '- The tool has two kinds of things to change: its RULES (the skill files quoted below, which drive how Claude orders steps and answers comments) and the APP (screens, buttons, behaviour).',
     '',
     'Answer in this shape:',

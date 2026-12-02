@@ -1,3 +1,4 @@
+import { AutomationPanel } from './AutomationPanel'
 import { OrchestratorPanel } from './OrchestratorPanel'
 import { useMachines } from '../lib/machines'
 import { MachinePicker, notReady } from '../components/MachinePicker'
@@ -298,6 +299,7 @@ export const ProjectPage = ({ ticket }: { ticket: string }) => {
             <LinearNotice linear={hub?.linear ?? true} />
             {runRef && <RestackRun runRef={runRef} onDone={() => void refresh(true)} />}
             <OrchestratorPanel ticket={project.ticket} />
+            <AutomationPanel ticket={project.ticket} />
             <div className="project-layout">
               <section className="pr-tree" aria-label="PR tree">
                 <div className="pr-tree-head muted">
@@ -323,7 +325,7 @@ export const ProjectPage = ({ ticket }: { ticket: string }) => {
                     <StatusDot status={pr.status} />
                     <a className="pr-tree-main" href={prLink(pr)} title={pr.title}>
                       <span className="pr-tree-title">
-                        <span className="hub-code">#{pr.number}</span> {shortTitle(pr.title)}
+                        <span className="hub-code">#{pr.number}</span> {pr.bug && <span className="bug-chip">bug</span>} {shortTitle(pr.title)}
                       </span>
                       <span className="pr-tree-detail muted">
                         <span className={`hub-text-${pr.status}`}>{STATUS_LABEL[pr.status]}</span>
