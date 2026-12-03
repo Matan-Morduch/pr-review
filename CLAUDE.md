@@ -12,7 +12,7 @@ Since 2 Dec 2026 the app the user reviews in does **not** run from this folder.
 
 **Rules:**
 
-1. Before a deploy, `python3 scripts/pending-runs.py` must print exactly `CLEAR`. `deploy.sh` checks this itself and refuses otherwise. A run on a machine keeps working through a restart and is followed again afterwards, but do not lean on that: wait, or ask the user. A run marked "(lost by a restart)" (the feedback review, which runs on homebox itself) is lost for real.
+1. Before a deploy, `python3 scripts/pending-runs.py` must print exactly `CLEAR`. `deploy.sh` checks this itself and refuses otherwise. It prints `CLEAR` while runs on a machine (dev-vm) are in progress: those are detached from the app, keep working through a restart and are followed again afterwards, so a deploy may go out at any time (the user asked for this on 3 Dec 2026). Only a run marked "(lost by a restart)" (the feedback review, which runs on homebox itself) blocks a deploy.
 2. Never stop, kill or restart the service or the user's runs for any other reason.
 3. Batch changes: one deploy is one restart. Tell the user in one line before each deploy.
 4. To try something locally, start a server here on another port with its own data folder: `PR_REVIEW_PORT=5298 PR_REVIEW_DATA_DIR=/some/scratch/folder npm run dev`. Never point a second server at real review data: the merge queue timer would run twice.

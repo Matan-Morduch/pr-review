@@ -1,4 +1,7 @@
-"""Prints CLEAR when the running app has no Claude run in progress, else one line per run.
+"""Prints CLEAR when a restart of the app loses no Claude run, else one line per run it would lose.
+
+A run on a machine (dev-vm) is detached from the app: it keeps working through a restart and the app
+follows it again afterwards. Only a run on the app server itself is lost.
 
 The app runs on homebox; set PR_REVIEW_URL to ask another server."""
 import json, os, sys, urllib.request
@@ -9,7 +12,11 @@ try:
 except Exception as error:
     print(f'UNKNOWN: could not ask {url}: {error}')
     sys.exit(1)
-if not runs:
-    print('CLEAR')
+lost = [run for run in runs if not run['survivesRestart']]
 for run in runs:
-    print(run['key'], run['kind'], 'running since', run['startedAt'], '' if run['survivesRestart'] else '(lost by a restart)')
+    if run['survivesRestart']:
+        print(run['key'], run['kind'], 'running since', run['startedAt'], '(keeps working through a restart)', file=sys.stderr)
+if not lost:
+    print('CLEAR')
+for run in lost:
+    print(run['key'], run['kind'], 'running since', run['startedAt'], '(lost by a restart)')
