@@ -4,6 +4,7 @@ import path from 'node:path'
 import { afterOrderRun, type OrderMode } from './afterOrder.ts'
 import { afterMergeFix, cancelMerge, closePr, isMergeFixFollowUp, listMergeQueue, queueMerge } from './mergeQueue.ts'
 import { afterReviewRun } from './afterReview.ts'
+import { changeImprovement, listImprovements } from './improvements.ts'
 import { activeRuns, currentRun, isValidRunRequest, type OnFinish, REMOTE_PATH, resumeKeptRuns, runningKeys, type RunRequest, startRun, stopRun, subscribe, UUID } from './claude.ts'
 import { addProject, currentFingerprint, loadHub, publicConfig, removeProject, saveLinearKey } from './hub.ts'
 import { loadTypeIndex } from './typeindex.ts'
@@ -455,6 +456,8 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     await requireJson(req)
     return remote(pollNow(requireTicket(url.searchParams.get('ticket'))))
   }
+  if (url.pathname === '/automation/improvements' && req.method === 'GET') return listImprovements(requireTicket(url.searchParams.get('ticket')))
+  if (url.pathname === '/automation/improvements' && req.method === 'PUT') return changeImprovement(requireTicket(url.searchParams.get('ticket')), await requireJson(req))
   if (url.pathname === '/automation/rollouts' && req.method === 'POST') {
     const ticket = requireTicket(url.searchParams.get('ticket'))
     const body = await requireJson(req)

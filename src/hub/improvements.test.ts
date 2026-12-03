@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest'
+import { type Improvement, knownForPrompt, mergeFound, parseFound, sections, stageOf } from './improvements'
+
+const NOW = '2026-12-04T10:00:00.000Z'
+const LATER = '2026-12-05T10:00:00.000Z'
+
+const found = (change: Record<string, unknown>) => parseFound({ items: [{ id: null, title: 'Filter by reference field', detail: 'Moran asked', link: 'https://slack/1', status: 'todo', update: '', ...change }] })
+
+describe('the kept list of improvement requests', () => {
+  it('adds a request it has not seen as new, with the next number', () => {
+    const first = mergeFound([], found({}), NOW)
+    const second = mergeFound(first, found({ title: 'A new intro video' }), LATER)
+    expect(second.map((item) => [item.id, item.news, item.firstSeenAt])).toEqual([
+      ['I-1', 'new', NOW],
+      ['I-2', 'new', LATER],
+    ])
+  })
+
+  it('keeps a known request as it is when nothing changed', () => {
+    const [seen] = mergeFound([], found({}), NOW).map((item): Improvement => ({ ...item, news: null, research: 'the plan' }))
+    const [again] = mergeFound([seen], found({ id: 'I-1' }), LATER)
+    expect([again.news, again.updatedAt, again.research]).toEqual([null, NOW, 'the plan'])
+  })
+
+  it('marks a known request as updated when its state moved, and says how', () => {
+    const [seen] = mergeFound([], found({}), NOW).map((item): Improvement => ({ ...item, news: null }))
+    const [built] = mergeFound([seen], found({ id: 'I-1', status: 'built' }), LATER)
+    expect([built.status, built.news, built.update, built.updatedAt]).toEqual(['built', 'updated', 'Was "To do", now "Built".', LATER])
+    const [noted] = mergeFound([seen], found({ id: 'I-1', update: 'Moran now wants it on both screens.' }), LATER)
+    expect([noted.news, noted.update]).toEqual(['updated', 'Moran now wants it on both screens.'])
+  })
+
+  it('does not raise a request you are not interested in again', () => {
+    const [ignored] = mergeFound([], found({}), NOW).map((item): Improvement => ({ ...item, news: null, ignored: true }))
+    expect(mergeFound([ignored], found({ id: 'I-1', status: 'undecided' }), LATER)[0].news).toBeNull()
+  })
+
+  it('reads the old answer shape and drops entries it cannot use', () => {
+    expect(parseFound({ items: [{ text: 'Old shape', status: 'asked' }, { title: 'No status' }, 'junk'] })).toEqual([{ id: null, title: 'Old shape', detail: '', link: '', status: 'todo', update: '' }])
+    expect(parseFound(null)).toEqual([])
+  })
+
+  it('tells Claude what is on the list already', () => {
+    const list = mergeFound([], found({}), NOW).map((item): Improvement => ({ ...item, ignored: true }))
+    expect(knownForPrompt(list)).toBe('- I-1 [todo, Matan is not interested] Filter by reference field (https://slack/1)')
+    expect(knownForPrompt([])).toBe('')
+  })
+
+  it('shows what is open first, and puts built, declined and ignored ones aside', () => {
+    const all = mergeFound([], [...found({ status: 'built' }), ...found({ title: 'B', status: 'undecided' }), ...found({ title: 'C' }), ...found({ title: 'D' })], NOW).map((item): Improvement => ({ ...item, news: item.title === 'C' ? 'new' : null, ignored: item.title === 'D' }))
+    const { active, closed, ignored } = sections(all)
+    expect([active.map((item) => item.title), closed.map((item) => item.title), ignored.map((item) => item.title)]).toEqual([['C', 'B'], ['Filter by reference field'], ['D']])
+  })
+})
+
+describe('stageOf', () => {
+  const item = { id: 'I-1', research: null, prUrl: null }
+  const job = (kind: string, state: 'queued' | 'running' | 'done' | 'failed', subject = 'I-1') => ({ kind, subject, state })
+
+  it('follows the work on a request', () => {
+    expect(stageOf(item, [])).toBe('open')
+    expect(stageOf(item, [job('research', 'running')])).toBe('researching')
+    expect(stageOf(item, [job('research', 'running', 'I-2')])).toBe('open')
+    expect(stageOf({ ...item, research: 'doc' }, [job('research', 'done')])).toBe('researched')
+    expect(stageOf({ ...item, research: 'doc' }, [job('research', 'done'), job('build', 'queued')])).toBe('building')
+    expect(stageOf({ ...item, prUrl: 'https://github.com/a/b/pull/3' }, [job('build', 'done')])).toBe('pr')
+    expect(stageOf(item, [job('build', 'failed')])).toBe('failed')
+  })
+})

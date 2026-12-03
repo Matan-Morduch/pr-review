@@ -3,6 +3,7 @@ import { changeRollouts, dismissAutomationNotice, saveBugHold, fetchAutomation, 
 import { ClaudeText } from '../components/Markdown'
 import { prefetchBug } from './bugDetail'
 import { BugSheet } from './BugSheet'
+import { ImprovementsList } from './ImprovementsList'
 import { JOB_TITLE, type JobRequest, readableAnswer } from './jobs'
 import { timeAgo } from '../lib/time'
 import { type AutomationView, attentionOf, BUG_STEPS, demoProgress, type BugCard, bugCard, jobsOfBug, openBugs, type ProjectSettings, type PrStates, type Rollout, WORKING_TEXT } from './automation'
@@ -50,10 +51,9 @@ interface Step {
   blocked?: string
 }
 
-const ACTIONS: { kind: 'devtest' | 'spec-sync' | 'improvements' | 'monitor' | 'done-report'; label: string; what: string; primary?: boolean; needsChannel?: boolean }[] = [
+const ACTIONS: { kind: 'devtest' | 'spec-sync' | 'monitor' | 'done-report'; label: string; what: string; primary?: boolean; needsChannel?: boolean }[] = [
   { kind: 'devtest', label: 'Dev test the project', what: 'Writes a test plan from the spec, runs it on demo, reports bugs and questions. Opens one pull request, never merges.', primary: true },
   { kind: 'spec-sync', label: 'Compare spec with Slack', what: 'Finds where the spec and the channel disagree. Writes nothing.', needsChannel: true },
-  { kind: 'improvements', label: 'Improvement requests', what: 'Collects what people asked for in the channel. Writes nothing.', needsChannel: true },
   { kind: 'monitor', label: 'Check production', what: 'Is the feature live, used and free of errors? Reads only.' },
   { kind: 'done-report', label: 'What is still open', what: 'Lists the open bugs and requests. Changes nothing.' },
 ]
@@ -210,7 +210,7 @@ export const AutomationPanel = ({ ticket, prs, teamPrs }: { ticket: string; prs:
   const needOf = (card: Card) => (view ? attentionOf(card, view.settings.auto, view.settings.fullstack, card.last?.needsYou === true) : null)
   const needing = cards.filter((card) => needOf(card) !== null).length
   const onCards = new Set((view?.bugs ?? []).flatMap((bug) => jobsOfBug(bug.id, jobs)).map((job) => job.id))
-  const projectJobs = jobs.filter((job) => !onCards.has(job.id))
+  const projectJobs = jobs.filter((job) => !onCards.has(job.id) && job.kind !== 'research' && job.kind !== 'build')
   const runsNewestFirst = [...projectJobs].reverse()
   const shownRuns = allRuns ? runsNewestFirst : runsNewestFirst.filter((job, position) => position < RUNS_SHOWN || job.needsYou || job.state === 'queued' || job.state === 'running')
   const prLink = (number: number) => {
@@ -518,6 +518,7 @@ export const AutomationPanel = ({ ticket, prs, teamPrs }: { ticket: string; prs:
               })}
             </div>
           </div>
+          <ImprovementsList ticket={ticket} jobs={jobs} channel={view?.settings.slackChannel ?? null} ask={ask} asked={asked} onStop={(id) => void stopJob(ticket, id).then((answer) => setJobs(answer.jobs))} />
           {projectJobs.length > 0 && (
             <div className="group">
               <div className="group-head">

@@ -4,6 +4,7 @@ import path from 'node:path'
 import { automationState, fixSeenOnDemo, pollProject } from './automation.ts'
 import { currentRun, type OnFinish, startRun, stopRun } from './claude.ts'
 import { loadHub, readProjects } from './hub.ts'
+import { afterImprovementJob, knownImprovements } from './improvements.ts'
 import { machineOfProject } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { repoRoot, syncTool } from './vm.ts'
@@ -98,10 +99,11 @@ export const afterJob =
         await change((before) => ({ ...before, sessions: { ...before.sessions, [sessionKey(job)]: { sessionId, cwd } } }))
         const prUrl = job.result?.prUrl
         const worktree = job.result?.worktree
-        if (job.kind === 'fix' && typeof prUrl === 'string' && prUrl && typeof worktree === 'string' && worktree) {
+        if ((job.kind === 'fix' || job.kind === 'build') && typeof prUrl === 'string' && prUrl && typeof worktree === 'string' && worktree) {
           await adoptFix({ ticket: job.ticket, prUrl, worktree, sessionId, cwd }).catch((error: unknown) => console.error(`[pr-review] the session of job ${id} could not be attached to its pull request`, error))
         }
       }
+      await afterImprovementJob(job).catch((error: unknown) => console.error(`[pr-review] job ${id} could not update the improvement requests`, error))
       if (job.kind === 'verify' && job.state === 'done') {
         if (job.result?.fixed === true && /^\d+$/.test(job.input.pr ?? '')) await fixSeenOnDemo(job.ticket, Number(job.input.pr))
         await pollProject(job.ticket)
@@ -124,7 +126,7 @@ const start = async (job: Job): Promise<void> => {
     const known = keepsSession(job.kind) ? marked.sessions[sessionKey(job)] : undefined
     const session = known && known.cwd === cwd ? { sessionId: known.sessionId, resume: true } : { sessionId: randomUUID(), resume: false }
     await changeJob(job.id, (before) => ({ ...before, sessionId: session.sessionId, cwd }))
-    startRun(jobKey(job.id), { kind: `job:${job.kind}`, prompt: jobPrompt(job, settings, demoTool), path: cwd, ...session, host: machine.host, ...modelsOf(job.kind) }, afterJob(followUp), followUp)
+    startRun(jobKey(job.id), { kind: `job:${job.kind}`, prompt: jobPrompt(job.kind === 'improvements' ? { ...job, input: { ...job.input, known: await knownImprovements(job.ticket) } } : job, settings, demoTool), path: cwd, ...session, host: machine.host, ...modelsOf(job.kind) }, afterJob(followUp), followUp)
   } catch (failure) {
     afterJob(followUp)('error', failure instanceof Error ? failure.message : String(failure), { id: '', kind: '', status: 'error', startedAt: '', finishedAt: null, sessionId: '', result: null, events: [] })
   }

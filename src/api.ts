@@ -1,3 +1,4 @@
+import type { Improvement } from './hub/improvements'
 import type { Job, JobRequest } from './hub/jobs'
 import type { SlackChannelsView } from './hub/slackChannels'
 import type { AutomationView, ProjectSettings, ServerNotice } from './hub/automation'
@@ -351,6 +352,10 @@ export const saveAutomationSettings = (ticket: string, settings: ProjectSettings
 export const saveBugHold = (ticket: string, bug: string, note: string | null) => request<AutomationView>(automationPath('/hold', ticket), { method: 'PUT', ...json({ bug, note }) })
 
 export const pollAutomation = (ticket: string) => request<AutomationView>(automationPath('/poll', ticket), { method: 'POST', ...json({}) })
+
+export const fetchImprovements = (ticket: string) => request<{ items: Improvement[] }>(automationPath('/improvements', ticket))
+
+export const changeImprovement = (ticket: string, change: { id: string; ignored?: boolean; seen?: true }) => request<{ items: Improvement[] }>(automationPath('/improvements', ticket), { method: 'PUT', ...json(change) })
 
 export const changeRollouts = (ticket: string, action: 'recheck' | 'hide', ids: string[]) => request<AutomationView>(automationPath('/rollouts', ticket), { method: 'POST', ...json({ action, ids }) })
 

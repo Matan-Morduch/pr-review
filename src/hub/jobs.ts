@@ -1,6 +1,7 @@
 import type { ProjectSettings } from './automation'
+import { parseFound } from './improvements'
 
-export type JobKind = 'devtest' | 'investigate' | 'handover' | 'fix' | 'verify' | 'ticket' | 'ask' | 'replies' | 'spec-sync' | 'improvements' | 'done-report' | 'monitor' | 'chat'
+export type JobKind = 'devtest' | 'investigate' | 'handover' | 'fix' | 'verify' | 'ticket' | 'ask' | 'replies' | 'spec-sync' | 'improvements' | 'done-report' | 'monitor' | 'chat' | 'research' | 'build'
 
 export type JobState = 'queued' | 'running' | 'done' | 'failed'
 
@@ -43,12 +44,14 @@ export const JOB_TITLE: Record<JobKind, string> = {
   'done-report': 'Report what is still open',
   monitor: 'Check the feature in production',
   chat: 'Your question about a bug',
+  research: 'Research an improvement',
+  build: 'Build an improvement',
 }
 
 const STRONG_MODEL = 'claude-fable-5-2'
 const STRONG_FALLBACK = 'claude-opus-5-5'
 const LIGHT_MODEL = 'claude-sonnet-5-5'
-const HEAVY: JobKind[] = ['devtest', 'investigate', 'fix', 'verify', 'spec-sync', 'monitor', 'chat']
+const HEAVY: JobKind[] = ['devtest', 'investigate', 'fix', 'verify', 'spec-sync', 'monitor', 'chat', 'improvements', 'research', 'build']
 
 export const modelsOf = (kind: JobKind): { model: string; fallbackModel?: string } => (HEAVY.includes(kind) ? { model: STRONG_MODEL, fallbackModel: STRONG_FALLBACK } : { model: LIGHT_MODEL })
 
@@ -140,18 +143,22 @@ const PROMPTS: Record<JobKind, PromptOf> = {
       'When there are differences, draft one message for the channel that lists them and asks which is right.',
       ENDING('{"matches": true | false, "differences": ["one per entry, with the Slack link"], "draft": "the message for the channel, or empty"}'),
     ].join('\n\n'),
-  improvements: (ticket, _input, settings) =>
+  improvements: (ticket, input, settings) =>
     [
-      `Read the Slack channel ${settings.slackChannel ?? '(no channel set: stop and say so)'} of project ${ticket} and collect improvement requests and ideas that are not bugs. Write nothing in Slack.`,
-      'Matan only wants to see what is NOT built yet. So for every request that was agreed, check whether it already exists: look at the code on master, the merged pull requests and the Linear tickets of the project. Call it done only with that evidence, not because someone in Slack said so.',
+      `Read the Slack channel ${settings.slackChannel ?? '(no channel set: stop and say so)'} of project ${ticket} and find the improvement requests and ideas that are not bugs. Write nothing in Slack and change nothing.`,
+      input.known
+        ? `The app keeps a list of these requests. This is what is on it already, each with its id and the state it had:\n${input.known}\nGo through Slack again and return every request you find. For a request that is on the list, return it with its id, even when nothing changed. Give a request "id": null only when it is truly not on the list; do not add the same request twice in other words.`
+        : 'The app keeps a list of these requests. It is empty, so return every request with "id": null.',
       [
-        'Write the answer for a quick read, in exactly this shape and nothing else before the JSON line:',
-        '1. A heading "Still to do" with the requests that were agreed and are not built. One line each, at most 25 words: the request in bold, who asked, what is missing, and the Slack link. When one part is built and another is not, say which part is missing.',
-        '2. A heading "Waiting for a decision" with the requests nobody decided on. One line each, at most 25 words: the request in bold, who must decide, and the Slack link.',
-        '3. One closing line with only the counts: how many are already built and how many were declined. Do not list those, do not explain the scope, and add no other sections.',
-        'Leave a heading out when it has no entries.',
+        'The state of a request is one of:',
+        '- "built": it exists already. Check this yourself in the code on master, the merged pull requests and the Linear tickets of the project. Somebody saying "done" in Slack is not enough, and neither is a ticket that is still open.',
+        '- "todo": it was agreed and is not built, or only partly built.',
+        '- "undecided": nobody decided.',
+        '- "declined": product said no.',
       ].join('\n'),
-      ENDING('{"items": [{"text": "", "link": "", "status": "todo" | "undecided" | "done" | "declined"}]}'),
+      'For a request that is on the list, fill "update" only when something really changed since: a decision, a new requirement, or it got built. One sentence saying what changed. Otherwise leave it empty.',
+      'Write no report: the app shows the list. Before the JSON line write one short line per new or changed request, or "Nothing new." when there is none.',
+      ENDING('{"items": [{"id": "I-1" | null, "title": "the request in at most ten words", "detail": "one or two plain sentences: who asked, what exactly, and for a partly built one what is missing", "link": "the Slack link", "status": "todo" | "undecided" | "built" | "declined", "update": ""}]}'),
     ].join('\n\n'),
   'done-report': (ticket, _input, settings) =>
     [
@@ -172,6 +179,33 @@ const PROMPTS: Record<JobKind, PromptOf> = {
       'Answer him directly, as in a chat: short, in plain words, no closing JSON. Change code, a pull request, Linear or Slack only when his message asks for exactly that; then say what you changed.',
       LIMITS,
       `His message:\n${input.message}`,
+    ].join('\n\n'),
+  research: (ticket, input) =>
+    [
+      `Research improvement request ${input.id} of project ${ticket}: ${input.title}`,
+      `${input.detail ?? ''}${input.link ? `\nThe Slack thread: ${input.link}` : ''}`.trim(),
+      'Read the Slack thread, the spec of the project and the code this would touch. Change nothing: no code, no ticket, no message.',
+      [
+        'Your answer is a Markdown document that Matan reads to decide whether to build it. Keep it short and concrete, with these headings:',
+        '## What is asked: two or three sentences, with one example using real values.',
+        '## My opinion: is it worth building, and is there a simpler way to get the same result? Say so plainly.',
+        '## How to build it: numbered steps, backend and frontend apart, each naming the files and functions to change.',
+        '## Effort and risk: small, medium or large, and what could break.',
+        '## Open questions: only what product must answer before it can be built. Leave the heading out when there is none.',
+      ].join('\n'),
+      ENDING('{"worth": "yes" | "no" | "unsure", "effort": "small" | "medium" | "large", "area": "backend" | "frontend" | "both", "summary": "your opinion in one sentence"}'),
+    ].join('\n\n'),
+  build: (ticket, input) =>
+    [
+      `Build improvement request ${input.id} of project ${ticket}: ${input.title}`,
+      `${input.detail ?? ''}${input.link ? `\nThe Slack thread: ${input.link}` : ''}`.trim(),
+      'When this session already holds your research of this request, follow that plan. Otherwise read the Slack thread, the spec and the code first.',
+      `First the ticket: search the sub-tickets of ${ticket} in Linear for this request. When none exists, create one sub-ticket of ${ticket} for it, assigned to Matan, with the Slack link in the description. Matan approved creating it by starting this task, so do not stop to ask.`,
+      'Work in a new git worktree on a new branch from the latest master; do not touch any other checkout or branch. Follow the repository rules: a failing test first, then the code, all tests of the area green, and the feature flag rules when the change is not a bug fix.',
+      'Open the pull request as a draft, with the ticket in the title in the repository\'s commit format, and link it to the Linear ticket. Put one concrete example with real values in its description, as "Before" and "After". Then stop: Matan reviews it.',
+      'When a part of it cannot be built without a decision from product, build the rest, and say clearly in the answer and in the pull request what is left and why.',
+      LIMITS,
+      ENDING('{"prUrl": "", "branch": "", "worktree": "absolute path of the worktree you worked in", "ticket": "ANCR-1", "summary": "what you built, and what is left if anything", "tested": "what you ran"}'),
     ].join('\n\n'),
 }
 
@@ -234,6 +268,9 @@ export const jobSummary = (job: Job): string => {
       return `${text(result.area) || 'unclear'}${result.sure === true ? '' : ', not sure'}: ${text(result.summary)}`
     case 'handover':
       return `${result.done === true ? 'handed over' : 'not handed over'}: ${text(result.detail)}`
+    case 'research':
+      return `${result.worth === 'yes' ? 'worth building' : result.worth === 'no' ? 'not worth building' : 'not sure it is worth it'}, ${text(result.effort) || 'unknown'} effort: ${text(result.summary)}`
+    case 'build':
     case 'fix':
       return `${/\/pull\/(\d+)/.test(text(result.prUrl)) ? `pull request #${/\/pull\/(\d+)/.exec(text(result.prUrl))?.[1]} opened` : 'no pull request'} · ${text(result.summary)}`
     case 'verify':
@@ -248,17 +285,18 @@ export const jobSummary = (job: Job): string => {
     }
     case 'spec-sync':
       return result.matches === true ? 'the spec matches the channel' : `${Array.isArray(result.differences) ? result.differences.length : 0} difference${Array.isArray(result.differences) && result.differences.length === 1 ? '' : 's'} between the spec and the channel`
-    case 'improvements':
-      return `${improvementCount(result, 'todo')} still to do, ${improvementCount(result, 'undecided')} waiting for a decision · ${improvementCount(result, 'done')} already built, ${improvementCount(result, 'declined')} declined`
+    case 'improvements': {
+      const found = parseFound(result)
+      const fresh = found.filter((item) => item.id === null).length
+      const changed = found.filter((item) => item.id !== null && item.update !== '').length
+      return fresh + changed === 0 ? `nothing new · ${found.length} requests on the list` : `${fresh} new, ${changed} changed · ${found.length} requests on the list`
+    }
     case 'monitor':
       return `${text(result.verdict) || (result.released === false ? 'not released' : 'checked')}: ${text(result.summary)}`
     case 'done-report':
       return `${list(result.openBugs).length} open bug${list(result.openBugs).length === 1 ? '' : 's'}, ${list(result.openRequests).length} open request${list(result.openRequests).length === 1 ? '' : 's'}`
   }
 }
-
-const improvementCount = (result: Record<string, unknown>, status: 'todo' | 'undecided' | 'done' | 'declined'): number =>
-  list(result.items).filter((item) => item.status === status || (status === 'todo' && item.status === 'asked')).length
 
 const TOOL_NOISE = /^(warning:|debug:|info:)/i
 
@@ -272,14 +310,14 @@ export const needsYou = (job: Job): boolean => {
   if (job.seen || job.state === 'queued' || job.state === 'running') return false
   if (job.state === 'failed' || !job.result) return true
   const result = job.result
-  if (job.kind === 'devtest' || job.kind === 'fix' || job.kind === 'done-report') return true
+  if (job.kind === 'devtest' || job.kind === 'fix' || job.kind === 'build' || job.kind === 'research' || job.kind === 'done-report') return true
   if (job.kind === 'verify') return result.fixed !== true
   if (job.kind === 'handover') return result.done !== true
   if (job.kind === 'investigate') return result.area === 'unclear' || result.sure !== true
   if (job.kind === 'replies') return list(result.threads).some((thread) => thread.status === 'question')
   if (job.kind === 'spec-sync') return result.matches !== true
   if (job.kind === 'monitor') return Array.isArray(result.needs) && result.needs.length > 0
-  if (job.kind === 'improvements') return improvementCount(result, 'todo') > 0
+  if (job.kind === 'improvements') return parseFound(result).some((item) => item.id === null || item.update !== '')
   return false
 }
 
@@ -330,7 +368,7 @@ export const DAILY: { kind: JobKind; hours: number[]; needsChannel: boolean }[] 
   { kind: 'improvements', hours: [11], needsChannel: true },
 ]
 
-const BUG_KINDS: JobKind[] = ['investigate', 'fix', 'handover', 'verify', 'chat']
+const BUG_KINDS: JobKind[] = ['investigate', 'fix', 'handover', 'verify', 'chat', 'research', 'build']
 
 export const keepsSession = (kind: JobKind): boolean => BUG_KINDS.includes(kind)
 

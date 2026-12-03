@@ -287,15 +287,32 @@ describe('failureLine', () => {
 })
 
 describe('improvement requests', () => {
-  const found = job({ kind: 'improvements', state: 'done', result: { items: [{ status: 'todo' }, { status: 'asked' }, { status: 'undecided' }, { status: 'done' }, { status: 'done' }, { status: 'declined' }] } })
+  const settings = { fullstack: null, slackChannel: '#shop', auto: false }
+  const item = (change: Record<string, unknown>) => ({ id: 'I-1', title: 'Filter by field', detail: '', link: '', status: 'todo', update: '', ...change })
+  const found = (...items: Record<string, unknown>[]) => job({ kind: 'improvements', state: 'done', result: { items } })
 
-  it('leads with what is not built and only counts the rest', () => {
-    expect(jobSummary(found)).toBe('2 still to do, 1 waiting for a decision · 2 already built, 1 declined')
-    expect(jobPrompt(found, { fullstack: null, slackChannel: '#shop', auto: false })).toContain('only wants to see what is NOT built yet')
+  it('says only what is new or changed', () => {
+    expect(jobSummary(found(item({}), item({ id: null }), item({ id: 'I-2', update: 'now agreed' })))).toBe('1 new, 1 changed · 3 requests on the list')
+    expect(jobSummary(found(item({})))).toBe('nothing new · 1 requests on the list')
   })
 
-  it('needs you only while something is still to do', () => {
-    expect(needsYou(found)).toBe(true)
-    expect(needsYou(job({ kind: 'improvements', state: 'done', result: { items: [{ status: 'done' }, { status: 'undecided' }] } }))).toBe(false)
+  it('needs you only when something is new or changed', () => {
+    expect(needsYou(found(item({ id: null })))).toBe(true)
+    expect(needsYou(found(item({})))).toBe(false)
+  })
+
+  it('gives Claude the list it already has, and asks for proof before calling something built', () => {
+    const prompt = jobPrompt(job({ kind: 'improvements', input: { known: '- I-1 [todo] Filter by field' } }), settings)
+    expect(prompt).toContain('- I-1 [todo] Filter by field')
+    expect(prompt).toContain('Somebody saying "done" in Slack is not enough')
+    expect(jobPrompt(job({ kind: 'improvements', input: {} }), settings)).toContain('It is empty')
+  })
+
+  it('researches without changing anything, and builds as a draft pull request in the same session', () => {
+    const input = { id: 'I-1', title: 'Filter by field', detail: 'Moran asked', link: 'https://slack/1' }
+    expect(jobPrompt(job({ kind: 'research', subject: 'I-1', input }), settings)).toContain('Change nothing')
+    expect(jobPrompt(job({ kind: 'build', subject: 'I-1', input }), settings)).toContain('Open the pull request as a draft')
+    expect([keepsSession('research'), keepsSession('build'), laneOf(job({ kind: 'build', subject: 'I-1' }))]).toEqual([true, true, 'I-1'])
+    expect(jobSummary(job({ kind: 'research', state: 'done', result: { worth: 'yes', effort: 'small', summary: 'Cheap and useful.' } }))).toBe('worth building, small effort: Cheap and useful.')
   })
 })
