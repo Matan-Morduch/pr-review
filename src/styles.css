@@ -5582,6 +5582,7 @@ body.drawer-open .layout-wide > .sidebar-expand {
   outline: none;
 }
 
+.bug-card,
 .bug-card > * {
   flex: none;
 }

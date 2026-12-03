@@ -15,6 +15,7 @@ import {
   TICKET_ID,
   type BugDetail,
   bugDetailOf,
+  LINEAR_FILE_PATH,
   withParentsAndStatus,
 } from '../src/hub/hub.ts'
 import { openAsks } from '../src/review/threads'
@@ -177,14 +178,26 @@ interface LinearBugDetail {
 }
 
 const BUG_QUERY = 'query($id: String!) { issue(id: $id) { identifier title url description createdAt state { name } creator { name } assignee { name } comments(first: 100) { nodes { id body createdAt user { name } parent { id } } } } }'
-const PICTURES_READABLE_FOR_SECONDS = '3600'
 
 export const loadBugDetail = async (id: string): Promise<BugDetail | null> => {
   if (!TICKET_ID.test(id)) throw new HttpError(400, 'Enter a ticket id like ANCR-1234')
   const key = (await readConfig()).linearApiKey
   if (!key) return null
-  const { issue } = await linearRequest<{ issue: LinearBugDetail | null }>(key, BUG_QUERY, { id }, { 'public-file-urls-expire-in': PICTURES_READABLE_FOR_SECONDS })
+  const { issue } = await linearRequest<{ issue: LinearBugDetail | null }>(key, BUG_QUERY, { id })
   return issue ? bugDetailOf(issue) : null
+}
+
+const SHOWABLE = /^(image\/(png|jpeg|gif|webp)|video\/(mp4|webm|quicktime))$/
+
+export const loadBugFile = async (filePath: string): Promise<{ type: string; body: Buffer }> => {
+  if (!LINEAR_FILE_PATH.test(filePath)) throw new HttpError(400, 'Not a Linear file')
+  const key = (await readConfig()).linearApiKey
+  if (!key) throw new HttpError(409, 'Linear is not connected')
+  const response = await fetch(`https://uploads.linear.app${filePath}`, { headers: { Authorization: key } })
+  const type = (response.headers.get('content-type') ?? '').split(';')[0].trim()
+  if (!response.ok) throw new HttpError(502, `Linear answered ${response.status} for the file`)
+  if (!SHOWABLE.test(type)) throw new HttpError(415, 'Only pictures and videos are shown here')
+  return { type, body: Buffer.from(await response.arrayBuffer()) }
 }
 
 export const linearPeople = async (): Promise<string[] | null> => {

@@ -354,6 +354,11 @@ interface BugSource {
   comments: { nodes: { id: string; body: string; createdAt: string; user: { name: string } | null; parent: { id: string } | null }[] }
 }
 
+const LINEAR_FILE = /https:\/\/uploads\.linear\.app(\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/[0-9a-f-]{36})(\?[^\s)"'<>]*)?/g
+export const LINEAR_FILE_PATH = /^\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/[0-9a-f-]{36}$/
+
+export const throughTheApp = (markdown: string): string => markdown.replace(LINEAR_FILE, (_whole, filePath: string) => `/api/automation/bug-file?path=${encodeURIComponent(filePath)}`)
+
 export const bugDetailOf = (issue: BugSource): BugDetail => {
   const oldestFirst = [...issue.comments.nodes].sort((left, right) => left.createdAt.localeCompare(right.createdAt))
   const threads = oldestFirst.filter((comment) => comment.parent === null)
@@ -364,10 +369,10 @@ export const bugDetailOf = (issue: BugSource): BugDetail => {
     title: issue.title,
     url: issue.url,
     state: issue.state.name,
-    description: issue.description ?? '',
+    description: throughTheApp(issue.description ?? ''),
     creator: issue.creator?.name ?? null,
     assignee: issue.assignee?.name ?? null,
     createdAt: issue.createdAt,
-    comments: [...ordered, ...orphans].map((comment) => ({ id: comment.id, author: comment.user?.name ?? 'someone', at: comment.createdAt, body: comment.body, replyTo: comment.parent?.id ?? null })),
+    comments: [...ordered, ...orphans].map((comment) => ({ id: comment.id, author: comment.user?.name ?? 'someone', at: comment.createdAt, body: throughTheApp(comment.body), replyTo: comment.parent?.id ?? null })),
   }
 }

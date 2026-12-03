@@ -17,7 +17,7 @@ import { builderFindings } from '../src/lib/builderCheck.ts'
 import { addMachine, hostOfPr, listMachines, machineLoads, machineStatuses, removeMachine, setPrMachine, setProjectMachine } from './machines.ts'
 import { afterHandoff, afterOrchestrator, isHandoffFollowUp, isOrchestratorFollowUp, relayOrchestratorAnswer, sendOrchestratorHandoff, loadOrchestrator, orchestratorKey, requireTicket, resetOrchestrator, runOrchestrator, stopOrchestrator } from './orchestrator.ts'
 import { afterRollout, automationNotices, dismissNotice, isRolloutFollowUp, loadAutomation, pollNow, saveAutomationSettings } from './automation.ts'
-import { linearPeople, linearStates, loadBugDetail } from './hub.ts'
+import { linearPeople, linearStates, loadBugDetail, loadBugFile } from './hub.ts'
 import { loadSlackChannels, slackChannels } from './slackChannels.ts'
 import { afterJob, isJobFollowUp, jobNotices, listJobs, markJobSeen, requestJob, stopJob } from './jobs.ts'
 import { markBuildersApplied, publicSkipReview, readSkipReview, saveSkipReview } from './skipReview.ts'
@@ -608,6 +608,18 @@ export const apiMiddleware = (req: IncomingMessage, res: ServerResponse) => {
       })
       return
     }
+  }
+  if (url.pathname === '/automation/bug-file' && req.method === 'GET') {
+    void loadBugFile(url.searchParams.get('path') ?? '')
+      .then((file) => {
+        res.writeHead(200, { 'Content-Type': file.type, 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'" })
+        res.end(file.body)
+      })
+      .catch((error: unknown) => {
+        res.writeHead(error instanceof HttpError ? error.status : 502, { 'Content-Type': 'text/plain' })
+        res.end(error instanceof Error ? error.message : 'failed')
+      })
+    return
   }
   if (url.pathname === '/orchestrator/events' && req.method === 'GET') {
     const ticket = String(url.searchParams.get('ticket') ?? '').toUpperCase()

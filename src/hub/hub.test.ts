@@ -17,7 +17,7 @@ import {
   summaryOf,
   TICKET_ID,
   treeRows,
-  withParentsAndStatus, bugDetailOf } from './hub'
+  withParentsAndStatus, bugDetailOf, throughTheApp } from './hub'
 
 const open = { state: 'open' as const, headSha: 'aaaaaaa1' }
 const local = (patch: Partial<LocalReview>): LocalReview => ({ ...NO_LOCAL, ...patch })
@@ -477,5 +477,17 @@ describe('a bug ticket in full', () => {
 
   it('shows an empty description and an unknown creator as such', () => {
     expect(bugDetailOf(issue)).toMatchObject({ id: 'SHOP-9', description: '', creator: null, assignee: 'Matan', state: 'Failed QA' })
+  })
+})
+
+describe('pictures of a Linear ticket', () => {
+  const file = '/3baa9607-3d5d-4ec1-b03a-527bd44168ab/3a7dbe7c-a276-4d58-a497-5fc9b2120481/5124b448-1406-49bc-a3b1-fb667c868aca'
+
+  it('are loaded through the app, because Linear only serves them to a logged-in reader', () => {
+    expect(throughTheApp(`![shot](https://uploads.linear.app${file}?signature=abc.def) text`)).toBe(`![shot](/api/automation/bug-file?path=${encodeURIComponent(file)}) text`)
+  })
+
+  it('leaves other links alone', () => {
+    expect(throughTheApp('[doc](https://example.com/a.png)')).toBe('[doc](https://example.com/a.png)')
   })
 })
