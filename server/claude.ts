@@ -209,7 +209,7 @@ const drive = (key: string, started: RunView, request: RunRequest | null, follow
   const host = typeof request.host === 'string' && SSH_TARGET.test(request.host) ? request.host : SSH_HOST
   const sessionFile = `"$HOME"/.claude/projects/*/${request.sessionId}.jsonl`
   const sessionFlag = `$(if ls ${sessionFile} >/dev/null 2>&1; then echo --resume; else echo --session-id; fi)`
-  const claude = `${SENDS_SLACK.has(request.kind) ? 'CLAUDE_SLACK_SKILL_GATE=off ' : ''}claude -p --permission-mode auto --output-format stream-json --verbose${modelFlag('--model', request.model)}${modelFlag('--fallback-model', request.fallbackModel)} ${sessionFlag} ${request.sessionId}`
+  const claude = `${SENDS_SLACK.has(request.kind) ? 'env CLAUDE_SLACK_SKILL_GATE=off ' : ''}claude -p --permission-mode auto --output-format stream-json --verbose${modelFlag('--model', request.model)}${modelFlag('--fallback-model', request.fallbackModel)} ${sessionFlag} ${request.sessionId}`
   const command = `cd ${shellQuote(request.path)} && exec ${claude}`
   const local = request.local === true
   const runId = started.id
