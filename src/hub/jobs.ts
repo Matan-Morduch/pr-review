@@ -149,11 +149,13 @@ export const usesDemo = (kind: JobKind): boolean => DEMO_KINDS.includes(kind)
 
 export const demoToolNote = (toolPath: string): string =>
   [
-    `When a test needs a fresh account on demo, create it with this script instead of asking Matan (run it with --help for the options): node ${toolPath}`,
-    '- create-vendor: a new vendor business with a new owner user.',
-    '- invite-member: a new team member (member, admin or owner) in an existing vendor, already accepted.',
-    '- create-contact: a new client contact for a vendor.',
-    'Each prints the email and password of what it created. It works on demo only; never try to point it, or anything like it, at production.',
+    `Test accounts on demo come from this script, not from Matan (run it with --help for the options): node ${toolPath}`,
+    '- create-vendor: a vendor business with its owner user.',
+    '- invite-member: a team member (member, admin or owner) of that vendor, invitation already accepted.',
+    '- create-contact: a client contact of that vendor.',
+    '- list: what is saved already.',
+    'The script saves what it creates and returns the saved account on the next call, so the same few accounts serve every test. Use those. Pass --new only when the test cannot work on a used account (a sign-up or first-login flow, or data that must start empty), and say in your answer why you needed it.',
+    'Each call prints the email and password. It works on demo only; never try to point it, or anything like it, at production.',
   ].join('\n')
 
 export const jobPrompt = (job: Pick<Job, 'ticket' | 'kind' | 'input'>, settings: ProjectSettings, demoTool: string | null = null): string => {

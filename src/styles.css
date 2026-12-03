@@ -5604,17 +5604,83 @@ body.drawer-open .layout-wide > .sidebar-expand {
   font-weight: 400;
 }
 
-.bug-card-result > summary {
+.bug-card-result {
   display: -webkit-box;
   overflow: hidden;
-  cursor: pointer;
-  list-style: none;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 4;
 }
 
-.bug-card-result[open] > summary {
-  display: block;
+button.bug-card-title,
+button.bug-card-result {
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+button.bug-card-title {
+  font-size: calc(13px * var(--fs));
+}
+
+button.bug-card-title:hover,
+button.bug-card-result:hover {
+  text-decoration: underline;
+}
+
+.bug-dialog-backdrop {
+  padding: 24px;
+  place-items: stretch;
+}
+
+.bug-dialog {
+  display: flex;
+  flex-direction: column;
+  width: auto;
+  min-height: 0;
+}
+
+.bug-dialog-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-content: start;
+  padding: 20px 24px;
+  overflow-y: auto;
+  font-size: calc(14px * var(--fs));
+  line-height: 1.55;
+}
+
+.bug-dialog-title {
+  margin: 0;
+  font-size: calc(18px * var(--fs));
+}
+
+.bug-dialog-run {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-muted);
+}
+
+.bug-dialog-run p {
+  margin: 0;
+}
+
+.bug-dialog-run pre {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.bug-dialog-run-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
 }
 
 .bug-card-actions {

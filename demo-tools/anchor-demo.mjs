@@ -1,5 +1,8 @@
 #!/usr/bin/env node
 import { randomBytes } from 'node:crypto'
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import path from 'node:path'
 
 const API = 'https://apigw.demo.anchor-hq.io'
 const BACKOFFICE_API = 'https://boapi.demo.anchor-hq.io'
@@ -7,18 +10,27 @@ const ALLOWED_HOSTS = new Set(['apigw.demo.anchor-hq.io', 'boapi.demo.anchor-hq.
 const EMAIL_DOMAIN = 'sayanchor.com'
 const ROLES = ['member', 'admin', 'owner']
 
+const SAVED = path.join(homedir(), '.pr-review', 'demo-accounts.json')
+
 const USAGE = `Test data for the Anchor DEMO environment only (https://demo.anchor-hq.io). It cannot reach any other environment.
 
-  anchor-demo.mjs create-vendor [--name "Business name"] [--first Ada] [--last Lovelace]
-      Signs up a new owner user, verifies the email, creates a vendor business.
-      Prints {email, password, userId, businessId, authToken}.
+Everything it creates is saved in ${SAVED} and reused: a command returns a saved account that still works
+instead of creating another one. Pass --new only when the test really needs a fresh one (for example a
+sign-up or first-login flow, or data that must start empty).
 
-  anchor-demo.mjs invite-member --owner-email E --owner-password P --business-id B [--role member|admin|owner] [--first F] [--last L]
-      Signs up a new user, invites them to the business as the owner, accepts the invitation as the new user.
-      Prints {email, password, role, businessId, invitationId, authToken}.
+  anchor-demo.mjs list
+      Prints the saved vendors with their members and contacts (no passwords).
 
-  anchor-demo.mjs create-contact --owner-email E --owner-password P [--company "Client name"] [--first F] [--last L]
-      Creates a client contact for the vendor of that user. Prints {contactId, email}.
+  anchor-demo.mjs create-vendor [--new] [--name "Business name"] [--first Ada] [--last Lovelace]
+      A vendor business with its owner user.
+      Prints {email, password, userId, businessId, businessName, authToken, reused}.
+
+  anchor-demo.mjs invite-member [--new] [--business-id B] [--role member|admin|owner] [--first F] [--last L]
+      A team member of a saved vendor (the first saved vendor when --business-id is left out), invitation already accepted.
+      Prints {email, password, role, businessId, authToken, reused}.
+
+  anchor-demo.mjs create-contact [--new] [--business-id B] [--company "Client name"] [--first F] [--last L]
+      A client contact of a saved vendor. Prints {contactId, email, businessId, reused}.
 
 Every command prints one line of JSON on success and exits with 1 and a message on stderr on failure.`
 
@@ -65,6 +77,10 @@ const argsOf = (list) => {
   for (let position = 0; position < list.length; position += 1) {
     const name = list[position]
     if (!name.startsWith('--')) fail(`Unexpected argument ${name}\n\n${USAGE}`)
+    if (name === '--new') {
+      args.new = 'true'
+      continue
+    }
     const value = list[position + 1]
     if (value === undefined || value.startsWith('--')) fail(`${name} needs a value`)
     args[name.slice(2)] = value
@@ -72,8 +88,6 @@ const argsOf = (list) => {
   }
   return args
 }
-
-const need = (args, name) => args[name] ?? fail(`--${name} is required\n\n${USAGE}`)
 
 const stamp = () => `${Date.now().toString(36)}${randomBytes(2).toString('hex')}`
 const newEmail = (kind) => `pr-review-agent+${kind}.${stamp()}@${EMAIL_DOMAIN}`
@@ -99,12 +113,29 @@ const signUp = async (kind, first, last) => {
   return { email, password, userId: created.id ?? created.userId ?? null, authToken: verified.authToken }
 }
 
-const logIn = async (email, password) => {
-  const answer = await must('Login', API, '/login', { method: 'POST', body: { email, password, utms: {} } })
-  return typeof answer.authToken === 'string' ? answer.authToken : fail(`Login of ${email} did not return a token (the account may ask for a code): ${JSON.stringify(answer).slice(0, 200)}`)
+const readSaved = () => {
+  try {
+    const saved = JSON.parse(readFileSync(SAVED, 'utf8'))
+    return Array.isArray(saved?.vendors) ? saved : { vendors: [] }
+  } catch {
+    return { vendors: [] }
+  }
 }
 
-const createVendor = async (args) => {
+const writeSaved = (saved) => {
+  mkdirSync(path.dirname(SAVED), { recursive: true })
+  writeFileSync(SAVED, `${JSON.stringify(saved, null, 2)}\n`, { mode: 0o600 })
+  chmodSync(SAVED, 0o600)
+}
+
+const tryLogIn = async (email, password) => {
+  const answer = await call(API, '/login', { method: 'POST', body: { email, password, utms: {} } })
+  return answer.ok && typeof answer.json?.authToken === 'string' ? answer.json.authToken : null
+}
+
+const wantsNew = (args) => args.new === 'true'
+
+const newVendor = async (args) => {
   const user = await signUp('owner', args.first ?? 'Demo', args.last ?? 'Owner')
   const name = args.name ?? `Agent Test ${stamp()}`
   const business = await must('Creating the business', API, '/v4/business/vendor', {
@@ -112,33 +143,81 @@ const createVendor = async (args) => {
     token: user.authToken,
     body: { name, entitleOnboardingVideoCredit: false, sessionId: `session-${stamp()}`, clientTimestamp: Date.now(), postalAddress: { address1: '1 Test Street', address2: null, city: 'New York', state: 'NY', postalCode: '10001', country: 'USA' } },
   })
-  return { ...user, authToken: business.authToken ?? user.authToken, businessName: name, businessId: business.id ?? business.businessId ?? business.business?.id ?? null, raw: business.id || business.businessId || business.business?.id ? undefined : business }
+  const businessId = business.id ?? business.businessId ?? business.business?.id ?? fail(`The new business has no id: ${JSON.stringify(business).slice(0, 200)}`)
+  const vendor = { businessId, businessName: name, email: user.email, password: user.password, userId: user.userId, createdAt: new Date().toISOString(), members: [], contacts: [] }
+  const saved = readSaved()
+  writeSaved({ ...saved, vendors: [...saved.vendors, vendor] })
+  return { vendor, authToken: business.authToken ?? user.authToken }
+}
+
+const usableVendor = async (args) => {
+  const saved = readSaved()
+  const candidates = args['business-id'] ? saved.vendors.filter((vendor) => vendor.businessId === args['business-id']) : saved.vendors
+  if (args['business-id'] && candidates.length === 0) fail(`No saved vendor with business id ${args['business-id']}. Run "list" to see the saved ones.`)
+  for (const vendor of candidates) {
+    const authToken = await tryLogIn(vendor.email, vendor.password)
+    if (authToken) return { vendor, authToken, reused: true }
+  }
+  if (args['business-id']) fail(`The owner of ${args['business-id']} can no longer log in`)
+  return { ...(await newVendor(args)), reused: false }
+}
+
+const updateVendor = (businessId, apply) => {
+  const saved = readSaved()
+  writeSaved({ ...saved, vendors: saved.vendors.map((vendor) => (vendor.businessId === businessId ? apply(vendor) : vendor)) })
+}
+
+const createVendor = async (args) => {
+  const { vendor, authToken, reused } = wantsNew(args) ? { ...(await newVendor(args)), reused: false } : await usableVendor(args)
+  return { email: vendor.email, password: vendor.password, userId: vendor.userId, businessId: vendor.businessId, businessName: vendor.businessName, authToken, reused }
 }
 
 const inviteMember = async (args) => {
   const role = args.role ?? 'member'
   if (!ROLES.includes(role)) fail(`--role must be one of ${ROLES.join(', ')}`)
-  const businessId = need(args, 'business-id')
-  const ownerPassword = need(args, 'owner-password')
-  const ownerToken = await logIn(need(args, 'owner-email'), ownerPassword)
+  const owner = await usableVendor(args)
+  const { vendor } = owner
+  if (!wantsNew(args)) {
+    for (const member of vendor.members.filter((candidate) => candidate.role === role)) {
+      const authToken = await tryLogIn(member.email, member.password)
+      if (authToken) return { ...member, businessId: vendor.businessId, authToken, reused: true }
+    }
+  }
   const first = args.first ?? 'Demo'
   const last = args.last ?? 'Member'
   const member = await signUp('member', first, last)
-  const invited = await withProof('Inviting the member', ownerPassword, API, `/business/${encodeURIComponent(businessId)}/member/invite`, { method: 'POST', token: ownerToken, body: { firstName: first, lastName: last, email: member.email, role } })
+  const invited = await withProof('Inviting the member', vendor.password, API, `/business/${encodeURIComponent(vendor.businessId)}/member/invite`, { method: 'POST', token: owner.authToken, body: { firstName: first, lastName: last, email: member.email, role } })
   if (typeof invited.id !== 'string') fail(`The invitation has no id: ${JSON.stringify(invited).slice(0, 200)}`)
-  const accepted = await withProof('Accepting the invitation', member.password, API, `/business/${encodeURIComponent(businessId)}/member/accept-invite`, { method: 'POST', token: member.authToken, body: { invitationId: invited.id } })
-  return { ...member, authToken: accepted.authToken ?? member.authToken, role, businessId, invitationId: invited.id }
+  const accepted = await withProof('Accepting the invitation', member.password, API, `/business/${encodeURIComponent(vendor.businessId)}/member/accept-invite`, { method: 'POST', token: member.authToken, body: { invitationId: invited.id } })
+  const kept = { email: member.email, password: member.password, userId: member.userId, role, createdAt: new Date().toISOString() }
+  updateVendor(vendor.businessId, (before) => ({ ...before, members: [...before.members, kept] }))
+  return { ...kept, businessId: vendor.businessId, authToken: accepted.authToken ?? member.authToken, reused: false }
 }
 
 const createContact = async (args) => {
-  const token = await logIn(need(args, 'owner-email'), need(args, 'owner-password'))
+  const { vendor, authToken } = await usableVendor(args)
+  if (!wantsNew(args) && vendor.contacts.length > 0) return { ...vendor.contacts[0], businessId: vendor.businessId, reused: true }
   const email = newEmail('client')
-  const contact = await must('Creating the contact', API, '/contacts', { method: 'POST', token, body: { companyName: args.company ?? `Agent Client ${stamp()}`, firstName: args.first ?? 'Demo', lastName: args.last ?? 'Client', email } })
-  const contactId = typeof contact === 'string' ? contact : (contact.id ?? null)
-  return { contactId, email, raw: contactId ? undefined : contact }
+  const companyName = args.company ?? `Agent Client ${stamp()}`
+  const contact = await must('Creating the contact', API, '/contacts', { method: 'POST', token: authToken, body: { companyName, firstName: args.first ?? 'Demo', lastName: args.last ?? 'Client', email } })
+  const contactId = typeof contact === 'string' ? contact : (contact.id ?? fail(`The new contact has no id: ${JSON.stringify(contact).slice(0, 200)}`))
+  const kept = { contactId, email, companyName, createdAt: new Date().toISOString() }
+  updateVendor(vendor.businessId, (before) => ({ ...before, contacts: [...before.contacts, kept] }))
+  return { ...kept, businessId: vendor.businessId, reused: false }
 }
 
-const COMMANDS = { 'create-vendor': createVendor, 'invite-member': inviteMember, 'create-contact': createContact }
+const list = async () => ({
+  vendors: readSaved().vendors.map((vendor) => ({
+    businessId: vendor.businessId,
+    businessName: vendor.businessName,
+    owner: vendor.email,
+    createdAt: vendor.createdAt,
+    members: vendor.members.map((member) => ({ email: member.email, role: member.role })),
+    contacts: vendor.contacts.map((contact) => ({ contactId: contact.contactId, email: contact.email, companyName: contact.companyName })),
+  })),
+})
+
+const COMMANDS = { list, 'create-vendor': createVendor, 'invite-member': inviteMember, 'create-contact': createContact }
 
 const [command, ...rest] = process.argv.slice(2)
 if (!command || command === '--help' || command === 'help') {

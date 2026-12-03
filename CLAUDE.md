@@ -103,4 +103,5 @@ Every shortcut must be changeable in Settings. See "Keyboard shortcuts" in `READ
 
 - Creates test vendors, team members and client contacts on the DEMO environment only. Its hosts are fixed in the file; never add an option, variable or host that could point it at production.
 - The app copies it to `~/.pr-review/` on the project's machine before a job that works on demo (dev test, investigate, check on demo) and tells Claude about it in the prompt.
-- Running it creates real accounts on demo. Run it only when a test needs one.
+- It saves what it creates in `~/.pr-review/demo-accounts.json` on that machine (mode 0600) and returns the saved account on the next call; `--new` forces a fresh one. Never copy that file elsewhere or print its passwords.
+- Running it with `--new`, or on a machine with nothing saved, creates real accounts on demo. Do that only when a test needs one.

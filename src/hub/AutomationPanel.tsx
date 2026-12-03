@@ -82,6 +82,17 @@ export const AutomationPanel = ({ ticket, prs }: { ticket: string; prs: HubPr[] 
     return () => window.clearInterval(timer)
   }, [loadJobs, busy])
   const [pending, setPending] = useState<string[]>([])
+  const [enlarged, setEnlarged] = useState<string | null>(null)
+  useEffect(() => {
+    if (enlarged === null) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.stopPropagation()
+      setEnlarged(null)
+    }
+    document.addEventListener('keydown', onKey, true)
+    return () => document.removeEventListener('keydown', onKey, true)
+  }, [enlarged])
   const ask = (job: JobRequest) => {
     const mark = `${job.kind}:${job.subject}`
     setPending((before) => [...before, mark])
@@ -173,6 +184,92 @@ export const AutomationPanel = ({ ticket, prs }: { ticket: string; prs: HubPr[] 
           {view && view.bugs.length === 0 && !view.pollError && (
             <p className="muted orchestrator-empty">No bug tickets under {ticket}. A sub-ticket (or its sub-ticket) with a "bug" label in Linear shows up here.</p>
           )}
+          {view &&
+            cards
+              .filter((card) => card.bug.id === enlarged)
+              .map((card) => {
+                const { bug } = card
+                const history = jobsOfBug(bug.id, jobs).reverse()
+                const idle = card.working === null && starting(bug.id) === null
+                return (
+                  <div className="dialog-backdrop bug-dialog-backdrop" key={bug.id} onClick={() => setEnlarged(null)}>
+                    <div className="dialog bug-dialog" role="dialog" aria-label={`Bug ${bug.id}`} onClick={(event) => event.stopPropagation()}>
+                      <header className="dialog-head">
+                        <a className="hub-code" href={bug.url} target="_blank" rel="noreferrer">
+                          {bug.id}
+                        </a>
+                        <span className="muted">
+                          {bug.state} · {bug.assignee ?? 'nobody assigned'}
+                          {bug.creator ? ` · from ${bug.creator}` : ''}
+                        </span>
+                        <span className="file-spacer" />
+                        <a className="btn" href={bug.url} target="_blank" rel="noreferrer">
+                          Open in Linear
+                        </a>
+                        <button className="btn" onClick={() => setEnlarged(null)}>
+                          Close
+                        </button>
+                      </header>
+                      <div className="bug-dialog-body">
+                        <h2 className="bug-dialog-title">{bug.title}</h2>
+                        {[...card.openPrs, ...card.mergedPrs].length > 0 && (
+                          <div>
+                            Pull requests:{' '}
+                            {[...card.openPrs, ...card.mergedPrs].map((number) => {
+                              const link = prLink(number)
+                              return link ? (
+                                <a key={number} href={link}>
+                                  #{number}{' '}
+                                </a>
+                              ) : (
+                                <span key={number}>#{number} </span>
+                              )
+                            })}
+                          </div>
+                        )}
+                        {card.working && (
+                          <div className="bug-card-working">
+                            <span className="spinner" />
+                            <span>
+                              {WORKING_TEXT[card.working.kind] ?? JOB_TITLE[card.working.kind]}…{' '}
+                              <span className="muted">{card.working.state === 'queued' ? 'waiting for its turn' : `started ${timeAgo(card.working.startedAt ?? card.working.createdAt)}`}</span>
+                            </span>
+                          </div>
+                        )}
+                        {idle && stepsOf(card, view.settings.fullstack).length > 0 && (
+                          <div className="bug-card-actions">
+                            {stepsOf(card, view.settings.fullstack).map((step) => (
+                              <button className={step.primary ? 'btn btn-primary' : 'btn'} key={step.label} disabled={step.blocked !== undefined} title={step.blocked ?? step.hint} onClick={() => ask(step.request)}>
+                                {step.label}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        {history.length === 0 && <p className="muted">Claude has not worked on this bug yet.</p>}
+                        {history
+                          .filter((job) => job.state === 'done' || job.state === 'failed')
+                          .map((job) => (
+                            <section className="bug-dialog-run" key={job.id}>
+                              <div className="bug-dialog-run-head">
+                                <strong>{JOB_TITLE[job.kind]}</strong>
+                                <span className="muted">
+                                  {timeAgo(job.finishedAt ?? job.createdAt)} · {job.by === 'app' ? 'started by the app' : 'started by you'}
+                                </span>
+                                {job.needsYou && (
+                                  <button className="btn" onClick={() => void dismissAutomationNotice(`job:${job.id}`).then(loadJobs)}>
+                                    Seen
+                                  </button>
+                                )}
+                              </div>
+                              <p className={job.state === 'failed' ? 'hub-text-changed' : undefined}>{job.summary}</p>
+                              {job.answer && <ClaudeText text={job.answer} />}
+                            </section>
+                          ))}
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
           {view && view.bugs.length > 0 && (
             <div className="automation-list">
               <div className="bug-board">
@@ -197,9 +294,9 @@ export const AutomationPanel = ({ ticket, prs }: { ticket: string; prs: HubPr[] 
                               {bug.isNew && <span className="hub-text-changed">new</span>}
                               <span className="muted">{bug.state}</span>
                             </div>
-                            <div className="bug-card-title" title={bug.title}>
+                            <button className="bug-card-title" title="Open this bug full size" onClick={() => setEnlarged(bug.id)}>
                               {bug.title}
-                            </div>
+                            </button>
                             <div className="muted bug-card-meta">
                               {bug.assignee ?? 'nobody assigned'}
                               {bug.creator ? ` · from ${bug.creator}` : ''}
@@ -238,22 +335,12 @@ export const AutomationPanel = ({ ticket, prs }: { ticket: string; prs: HubPr[] 
                               </div>
                             )}
                             {idle && card.last && (
-                              <details className="bug-card-result">
-                                <summary className={card.last.state === 'failed' ? 'hub-text-changed' : undefined}>
-                                  <span className="muted">{JOB_TITLE[card.last.kind]}, {timeAgo(card.last.finishedAt ?? card.last.createdAt)}: </span>
-                                  {card.last.summary}
-                                </summary>
-                                <div className="automation-job-body">
-                                  {card.last.needsYou && (
-                                    <div className="automation-buttons">
-                                      <button className="btn" onClick={() => card.last && void dismissAutomationNotice(`job:${card.last.id}`).then(loadJobs)}>
-                                        Seen
-                                      </button>
-                                    </div>
-                                  )}
-                                  {card.last.answer ? <ClaudeText text={card.last.answer} /> : <span className="muted">No answer.</span>}
-                                </div>
-                              </details>
+                              <button className={card.last.state === 'failed' ? 'bug-card-result hub-text-changed' : 'bug-card-result'} title="Open this bug full size" onClick={() => setEnlarged(bug.id)}>
+                                <span className="muted">
+                                  {JOB_TITLE[card.last.kind]}, {timeAgo(card.last.finishedAt ?? card.last.createdAt)}:{' '}
+                                </span>
+                                {card.last.summary}
+                              </button>
                             )}
                             {idle && stepsOf(card, view.settings.fullstack).length > 0 && (
                               <div className="bug-card-actions">
