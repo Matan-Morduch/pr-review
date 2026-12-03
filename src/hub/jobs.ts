@@ -214,7 +214,7 @@ export const jobSummary = (job: Job): string => {
   if (job.state === 'queued') return 'waiting for its turn'
   if (job.state === 'running') return 'working…'
   if (job.stopped) return 'stopped by you'
-  if (job.state === 'failed') return `failed: ${(job.answer ?? '').slice(0, 160) || 'no answer'}`
+  if (job.state === 'failed') return `failed: ${failureLine(job.answer)}`
   if (job.kind === 'chat') return (job.answer ?? '').trim().slice(0, 160) || 'no answer'
   if (!result) return 'finished, but the answer could not be read; open it'
   switch (job.kind) {
@@ -248,6 +248,13 @@ export const jobSummary = (job: Job): string => {
     case 'done-report':
       return `${list(result.openBugs).length} open bug${list(result.openBugs).length === 1 ? '' : 's'}, ${list(result.openRequests).length} open request${list(result.openRequests).length === 1 ? '' : 's'}`
   }
+}
+
+const TOOL_NOISE = /^(warning:|debug:|info:)/i
+
+export const failureLine = (answer: string | null | undefined): string => {
+  const lines = (answer ?? '').split('\n').map((line) => line.trim()).filter((line) => line !== '')
+  return (lines.find((line) => !TOOL_NOISE.test(line)) ?? lines[0] ?? 'no answer').slice(0, 160)
 }
 
 export const needsYou = (job: Job): boolean => {

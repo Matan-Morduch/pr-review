@@ -5,7 +5,7 @@ import { prefetchBug } from './bugDetail'
 import { BugSheet } from './BugSheet'
 import { JOB_TITLE, type JobRequest, readableAnswer } from './jobs'
 import { timeAgo } from '../lib/time'
-import { type AutomationView, attentionOf, BUG_STEPS, demoProgress, type BugCard, bugCard, jobsOfBug, openBugs, type ProjectSettings, type PrStates, WORKING_TEXT } from './automation'
+import { type AutomationView, attentionOf, BUG_STEPS, demoProgress, type BugCard, bugCard, jobsOfBug, openBugs, type ProjectSettings, type PrStates, type Rollout, WORKING_TEXT } from './automation'
 import type { HubPr, TeamPr } from './hub'
 import type { SlackChannelsView } from './slackChannels'
 
@@ -49,6 +49,22 @@ interface Step {
   primary?: boolean
   blocked?: string
 }
+
+const ACTIONS: { kind: 'devtest' | 'spec-sync' | 'improvements' | 'monitor' | 'done-report'; label: string; what: string; primary?: boolean; needsChannel?: boolean }[] = [
+  { kind: 'devtest', label: 'Dev test the project', what: 'Writes a test plan from the spec, runs it on demo, reports bugs and questions. Opens one pull request, never merges.', primary: true },
+  { kind: 'spec-sync', label: 'Compare spec with Slack', what: 'Finds where the spec and the channel disagree. Writes nothing.', needsChannel: true },
+  { kind: 'improvements', label: 'Improvement requests', what: 'Collects what people asked for in the channel. Writes nothing.', needsChannel: true },
+  { kind: 'monitor', label: 'Check production', what: 'Is the feature live, used and free of errors? Reads only.' },
+  { kind: 'done-report', label: 'What is still open', what: 'Lists the open bugs and requests. Changes nothing.' },
+]
+
+const ROLLOUT_GROUPS: { title: string; caption: string; states: Rollout['state'][]; dot: 'live' | 'failed' | 'done'; folded: boolean }[] = [
+  { title: 'waiting for demo', caption: '', states: ['waiting'], dot: 'live', folded: false },
+  { title: 'need a look', caption: 'the app could not confirm these on demo and stopped checking', states: ['blocked', 'gave-up'], dot: 'failed', folded: true },
+  { title: 'on demo', caption: 'fully rolled out', states: ['on-demo'], dot: 'done', folded: true },
+]
+
+const RUNS_SHOWN = 5
 
 const stepsOf = (card: Card, fullstack: string | null, hold: string | null = null): Step[] => {
   const bug = card.bug.id
@@ -120,6 +136,7 @@ export const AutomationPanel = ({ ticket, prs, teamPrs }: { ticket: string; prs:
   const [pending, setPending] = useState<string[]>([])
   const [holdDraft, setHoldDraft] = useState<string | null>(null)
   const [enlarged, setEnlarged] = useState<string | null>(null)
+  const [allRuns, setAllRuns] = useState(false)
   const ask = (job: JobRequest) => {
     const mark = `${job.kind}:${job.subject}`
     setPending((before) => [...before, mark])
@@ -194,6 +211,8 @@ export const AutomationPanel = ({ ticket, prs, teamPrs }: { ticket: string; prs:
   const needing = cards.filter((card) => needOf(card) !== null).length
   const onCards = new Set((view?.bugs ?? []).flatMap((bug) => jobsOfBug(bug.id, jobs)).map((job) => job.id))
   const projectJobs = jobs.filter((job) => !onCards.has(job.id))
+  const runsNewestFirst = [...projectJobs].reverse()
+  const shownRuns = allRuns ? runsNewestFirst : runsNewestFirst.filter((job, position) => position < RUNS_SHOWN || job.needsYou || job.state === 'queued' || job.state === 'running')
   const prLink = (number: number) => {
     const known = prs.find((pr) => pr.number === number)
     const repo = known?.repo ?? prs[0]?.repo ?? null
@@ -282,7 +301,9 @@ export const AutomationPanel = ({ ticket, prs, teamPrs }: { ticket: string; prs:
                                 <span>
                                   <strong>{step.title}</strong>
                                   {step.title === 'Merged' && rolloutOf(card) ? <span className="muted"> {timeAgo(rolloutOf(card)?.mergedAt ?? '')}</span> : null}
-                                  {step.state === 'now' && step.title === 'Reaches demo' && rolloutOf(card)?.lastCheckAt ? <span className="muted"> · checked {timeAgo(rolloutOf(card)?.lastCheckAt ?? '')}, the app checks again every 10 minutes</span> : null}
+                                  {step.state === 'now' && step.title === 'Reaches demo' && rolloutOf(card)?.lastCheckAt ? (
+                                    <span className="muted"> · checked {timeAgo(rolloutOf(card)?.lastCheckAt ?? '')}, the app checks again every 10 minutes</span>
+                                  ) : null}
                                   {step.note && <span className="progress-note">{step.note}</span>}
                                 </span>
                               </li>
@@ -308,12 +329,23 @@ export const AutomationPanel = ({ ticket, prs, teamPrs }: { ticket: string; prs:
                             </button>
                           </div>
                         ) : holdDraft === null ? (
-                          <button className="link-button hold-start" onClick={() => setHoldDraft('')} title="For a bug with more than one part, for example a backend fix by you and a frontend fix by a teammate. While it is set, the dev test checks only your part, the ticket is not moved and no new fix starts.">
+                          <button
+                            className="link-button hold-start"
+                            onClick={() => setHoldDraft('')}
+                            title="For a bug with more than one part, for example a backend fix by you and a frontend fix by a teammate. While it is set, the dev test checks only your part, the ticket is not moved and no new fix starts."
+                          >
                             Another part of this bug is still open…
                           </button>
                         ) : (
                           <div className="hold-line">
-                            <input autoFocus value={holdDraft} onChange={(event) => setHoldDraft(event.target.value)} placeholder="What is still open and who does it, for example: the frontend part, by Meital" maxLength={120} spellCheck={false} />
+                            <input
+                              autoFocus
+                              value={holdDraft}
+                              onChange={(event) => setHoldDraft(event.target.value)}
+                              placeholder="What is still open and who does it, for example: the frontend part, by Meital"
+                              maxLength={120}
+                              spellCheck={false}
+                            />
                             <button className="btn btn-primary" disabled={holdDraft.trim() === ''} onClick={() => void act(() => saveBugHold(ticket, bug.id, holdDraft.trim())).then(() => setHoldDraft(null))}>
                               Save
                             </button>
@@ -457,191 +489,222 @@ export const AutomationPanel = ({ ticket, prs, teamPrs }: { ticket: string; prs:
               )}
             </div>
           )}
-          <div className="automation-buttons">
-            <button
-              className="btn btn-primary"
-              disabled={asked('devtest', ticket)}
-              onClick={() => ask({ kind: 'devtest', subject: ticket, input: {} })}
-              title="Claude writes a detailed dev test plan from the spec, puts it in a pull request, runs the tests on demo and reports bugs (split into backend and frontend) and questions for product."
-            >
-              {asked('devtest', ticket) && <span className="spinner" />}
-              Ready for dev testing
-            </button>
-            <button
-              className="btn"
-              disabled={!view?.settings.slackChannel || asked('spec-sync', ticket)}
-              onClick={() => ask({ kind: 'spec-sync', subject: ticket, input: {} })}
-              title={view?.settings.slackChannel ? 'Compares the spec with what was agreed in the Slack channel. Writes nothing.' : 'Set the Slack channel of this project first'}
-            >
-              {asked('spec-sync', ticket) && <span className="spinner" />}
-              Compare spec with Slack
-            </button>
-            <button
-              className="btn"
-              disabled={!view?.settings.slackChannel || asked('improvements', ticket)}
-              onClick={() => ask({ kind: 'improvements', subject: ticket, input: {} })}
-              title={view?.settings.slackChannel ? 'Collects improvement requests from the Slack channel. Writes nothing.' : 'Set the Slack channel of this project first'}
-            >
-              {asked('improvements', ticket) && <span className="spinner" />}
-              Improvement requests
-            </button>
-            <button
-              className="btn"
-              disabled={asked('monitor', ticket)}
-              onClick={() => ask({ kind: 'monitor', subject: ticket, input: {} })}
-              title="Claude checks in production whether the feature is live, used and free of errors. Reads only. Runs by itself every morning for three weeks once the ticket is Done and automatic actions are on."
-            >
-              {asked('monitor', ticket) && <span className="spinner" />}
-              Check production
-            </button>
-            <button className="btn" disabled={asked('done-report', ticket)} onClick={() => ask({ kind: 'done-report', subject: ticket, input: {} })} title="Lists the bugs and requests that are still open. Changes nothing.">
-              {asked('done-report', ticket) && <span className="spinner" />}
-              What is still open
-            </button>
+          <div className="group">
+            <div className="group-head">
+              <h3 className="group-title">Project actions</h3>
+              <span className="group-caption">Each one starts a Claude run for the whole project</span>
+            </div>
+            <div className="action-grid">
+              {ACTIONS.map((action) => {
+                const running = asked(action.kind, ticket)
+                const last = projectJobs.findLast((job) => job.kind === action.kind && job.subject === ticket && job.state !== 'queued' && job.state !== 'running') ?? null
+                const blocked = action.needsChannel && !view?.settings.slackChannel ? 'Set the Slack channel below first' : null
+                return (
+                  <div className={action.primary ? 'action-tile action-tile-main' : 'action-tile'} key={action.kind}>
+                    <div className="action-name">{action.label}</div>
+                    <div className="action-what">{action.what}</div>
+                    <div className={blocked || last?.state === 'failed' ? 'action-last action-last-problem' : 'action-last'} title={last ? last.summary : undefined}>
+                      {blocked ?? (running ? 'Running now…' : last ? last.summary : 'Never run')}
+                    </div>
+                    <div className="action-foot">
+                      <span className="run-when">{last && !blocked ? `Last run ${timeAgo(last.finishedAt ?? last.createdAt)}` : ''}</span>
+                      <button className={action.primary ? 'btn btn-primary' : 'btn'} disabled={running || blocked !== null} onClick={() => ask({ kind: action.kind, subject: ticket, input: {} })}>
+                        {running && <span className="spinner" />}
+                        Run
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
           </div>
           {projectJobs.length > 0 && (
-            <div className="automation-list">
-              {[...projectJobs].reverse().map((job) => (
-                <details className={job.needsYou ? 'automation-job automation-job-new' : 'automation-job'} key={job.id}>
-                  <summary>
-                    <span className="automation-job-title">
-                      {(job.state === 'running' || job.state === 'queued') && <span className="spinner" />}
-                      {JOB_TITLE[job.kind]}
-                      {job.subject !== ticket && <span className="hub-code"> {job.subject}</span>}
-                    </span>
-                    <span className={job.state === 'failed' ? 'hub-text-changed' : 'muted'}>
-                      {job.summary} · {job.by === 'app' ? 'started by the app' : 'started by you'} · {timeAgo(job.finishedAt ?? job.startedAt ?? job.createdAt)}
-                    </span>
-                  </summary>
-                  <div className="automation-job-body">
-                    <div className="automation-buttons">
-                      {(job.state === 'running' || job.state === 'queued') && (
-                        <button className="btn" onClick={() => void stopJob(ticket, job.id).then((answer) => setJobs(answer.jobs))}>
-                          {job.state === 'queued' ? 'Remove' : 'Stop'}
-                        </button>
-                      )}
-                      {job.next.map((next) => (
-                        <button className="btn btn-primary" key={`${next.kind}:${next.subject}`} disabled={asked(next.kind, next.subject)} onClick={() => ask(next)}>
-                          {JOB_TITLE[next.kind]}: {next.subject}
-                        </button>
-                      ))}
-                      {job.needsYou && (
-                        <button className="btn" onClick={() => void dismissAutomationNotice(`job:${job.id}`).then(loadJobs)}>
-                          Seen
-                        </button>
-                      )}
-                    </div>
-                    {job.answer ? <ClaudeText text={readableAnswer(job.answer)} /> : <span className="muted">No answer yet.</span>}
-                  </div>
-                </details>
-              ))}
+            <div className="group">
+              <div className="group-head">
+                <h3 className="group-title">Runs</h3>
+                <span className="group-caption">Newest first. Click a run to read Claude's answer</span>
+              </div>
+              <div className="inset-list">
+                {shownRuns.map((job) => {
+                  const live = job.state === 'running' || job.state === 'queued'
+                  return (
+                    <details className="run-row" key={job.id}>
+                      <summary>
+                        <span
+                          className={`run-dot run-dot-${live ? 'live' : job.state === 'failed' ? 'failed' : job.needsYou ? 'new' : 'done'}`}
+                          title={live ? 'Running' : job.state === 'failed' ? 'Failed' : job.needsYou ? 'New, not seen by you yet' : 'Done'}
+                        >
+                          {live && <span className="spinner" />}
+                        </span>
+                        <span className="run-title">
+                          {JOB_TITLE[job.kind]}
+                          {job.subject !== ticket && <span className="hub-code"> {job.subject}</span>}
+                        </span>
+                        <span className={job.state === 'failed' ? 'run-summary run-summary-failed' : 'run-summary'}>{job.summary}</span>
+                        <span className="run-when" title={job.by === 'app' ? 'Started by the app' : 'Started by you'}>
+                          {job.by === 'app' ? 'app' : 'you'} · {timeAgo(job.finishedAt ?? job.startedAt ?? job.createdAt)}
+                        </span>
+                        <span className="run-chevron" aria-hidden="true">
+                          ›
+                        </span>
+                      </summary>
+                      <div className="run-body">
+                        {(live || job.next.length > 0 || job.needsYou) && (
+                          <div className="automation-buttons">
+                            {live && (
+                              <button className="btn" onClick={() => void stopJob(ticket, job.id).then((answer) => setJobs(answer.jobs))}>
+                                {job.state === 'queued' ? 'Remove' : 'Stop'}
+                              </button>
+                            )}
+                            {job.next.map((next) => (
+                              <button className="btn btn-primary" key={`${next.kind}:${next.subject}`} disabled={asked(next.kind, next.subject)} onClick={() => ask(next)}>
+                                {JOB_TITLE[next.kind]}: {next.subject}
+                              </button>
+                            ))}
+                            {job.needsYou && (
+                              <button className="btn" onClick={() => void dismissAutomationNotice(`job:${job.id}`).then(loadJobs)}>
+                                Mark as seen
+                              </button>
+                            )}
+                          </div>
+                        )}
+                        {job.answer ? <ClaudeText text={readableAnswer(job.answer)} /> : <span className="muted">No answer yet.</span>}
+                      </div>
+                    </details>
+                  )
+                })}
+              </div>
+              {runsNewestFirst.length > shownRuns.length && (
+                <button className="link-button group-more" onClick={() => setAllRuns(true)}>
+                  Show {runsNewestFirst.length - shownRuns.length} earlier runs
+                </button>
+              )}
             </div>
           )}
           {view && view.rollouts.length > 0 && (
-            <div className="automation-list">
-              {view.rollouts.map((rollout) => (
-                <a className="automation-row" key={rollout.id} href={`?pr=${encodeURIComponent(rollout.id)}`}>
-                  <span className="hub-code">#{rollout.number}</span>
-                  <span className="automation-title">{rollout.title}</span>
-                  <span className={rollout.state === 'on-demo' ? 'hub-text-approved' : rollout.state === 'waiting' ? 'muted' : 'hub-text-changed'}>
-                    {ROLLOUT_TEXT[rollout.state]}
-                    {rollout.note ? ` · ${rollout.note}` : ''}
-                    {rollout.lastCheckAt ? ` · checked ${timeAgo(rollout.lastCheckAt)}` : ''}
-                  </span>
-                </a>
-              ))}
+            <div className="group">
+              <div className="group-head">
+                <h3 className="group-title">Merged fixes</h3>
+                <span className="group-caption">The app watches each merged bug fix until it is fully on demo</span>
+              </div>
+              {ROLLOUT_GROUPS.map((group) => {
+                const rows = view.rollouts.filter((rollout) => group.states.includes(rollout.state))
+                if (rows.length === 0) return null
+                const list = (
+                  <div className="inset-list">
+                    {rows.map((rollout) => (
+                      <details className="run-row" key={rollout.id}>
+                        <summary>
+                          <span className={`run-dot run-dot-${group.dot}`}>{group.dot === 'live' && <span className="spinner" />}</span>
+                          <a className="hub-code" href={`?pr=${encodeURIComponent(rollout.id)}`} onClick={(event) => event.stopPropagation()} title="Open this pull request in the app">
+                            #{rollout.number}
+                          </a>
+                          <span className="run-summary run-summary-main">{rollout.title}</span>
+                          <span className={`state-pill state-pill-${group.dot}`}>{ROLLOUT_TEXT[rollout.state]}</span>
+                          <span className="run-when">{rollout.lastCheckAt ? `checked ${timeAgo(rollout.lastCheckAt)}` : 'not checked yet'}</span>
+                          <span className="run-chevron" aria-hidden="true">
+                            ›
+                          </span>
+                        </summary>
+                        <div className="run-body">{rollout.note || 'No details yet.'}</div>
+                      </details>
+                    ))}
+                  </div>
+                )
+                return group.folded ? (
+                  <details className="group-fold" key={group.title}>
+                    <summary>
+                      {rows.length} {group.title}
+                      <span className="group-caption"> · {group.caption}</span>
+                    </summary>
+                    {list}
+                  </details>
+                ) : (
+                  <div key={group.title}>{list}</div>
+                )
+              })}
             </div>
           )}
           {settings && (
-            <div className="automation-settings">
-              <label>
-                <span className="muted">Fullstack developer for frontend bugs</span>
-                {people.length > 0 ? (
-                  <select
-                    value={settings.fullstack ?? ''}
-                    onChange={(event) =>
-                      setDraft({
-                        ...settings,
-                        fullstack: event.target.value || null,
-                      })
-                    }
-                  >
-                    <option value="">nobody chosen</option>
-                    {settings.fullstack && !people.includes(settings.fullstack) && <option value={settings.fullstack}>{settings.fullstack}</option>}
-                    {people.map((name) => (
-                      <option key={name} value={name}>
-                        {name}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    value={settings.fullstack ?? ''}
-                    onChange={(event) =>
-                      setDraft({
-                        ...settings,
-                        fullstack: event.target.value || null,
-                      })
-                    }
-                    placeholder="Name as in Linear"
-                    spellCheck={false}
-                  />
-                )}
-              </label>
-              <label>
-                <span className="muted">
-                  Slack channel of this project
-                  {channels?.loading ? ' · loading the list…' : channels && channels.channels.length > 0 ? ` · ${channels.channels.length} channels` : ''}
-                </span>
-                <span className="automation-channel">
-                  <input
-                    list={`slack-channels-${ticket}`}
-                    value={settings.slackChannel ?? ''}
-                    onChange={(event) =>
-                      setDraft({
-                        ...settings,
-                        slackChannel: event.target.value || null,
-                      })
-                    }
-                    placeholder={channels && channels.channels.length > 0 ? 'Type to search' : '#channel-name'}
-                    spellCheck={false}
-                  />
-                  <datalist id={`slack-channels-${ticket}`}>
-                    {(channels?.channels ?? []).map((name) => (
-                      <option key={name} value={name} />
-                    ))}
-                  </datalist>
-                  <button
-                    className="btn"
-                    type="button"
-                    disabled={channels?.loading === true}
-                    title={
-                      channels?.error ?? (channels?.loadedAt ? `Loaded ${timeAgo(channels.loadedAt)}. Claude reads the list from Slack; it takes about a minute.` : 'Claude reads the list of channels from Slack; it takes about a minute.')
-                    }
-                    onClick={() =>
-                      void loadSlackChannels(ticket)
-                        .then(setChannels)
-                        .catch((failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)))
-                    }
-                  >
-                    {channels?.loading && <span className="spinner" />}
-                    {channels && channels.channels.length > 0 ? 'Reload list' : 'Load list'}
+            <div className="group">
+              <div className="group-head">
+                <h3 className="group-title">Project settings</h3>
+                <span className="file-spacer" />
+                {changed && (
+                  <button className="btn btn-primary" onClick={() => draft && save(draft)}>
+                    Save changes
                   </button>
-                </span>
-                {channels?.error && !channels.loading && <span className="hub-text-changed">{channels.error}</span>}
-              </label>
-              <label
-                className="automation-switch"
-                title="When on, the app acts by itself for this project: it watches a merged bug fix until it is on demo (one small Claude run per check), and hands the orchestrator's messages to PR sessions without your click."
-              >
-                <input className="switch" type="checkbox" role="switch" checked={settings.auto} onChange={() => save({ ...settings, auto: !settings.auto })} />
-                <span>Automatic actions</span>
-              </label>
-              {changed && (
-                <button className="btn btn-primary" onClick={() => draft && save(draft)}>
-                  Save
-                </button>
-              )}
+                )}
+              </div>
+              <div className="inset-list">
+                <label className="opt-row">
+                  <span className="opt-text">
+                    <span className="opt-name">Automatic actions</span>
+                    <span className="opt-note">The app acts by itself: investigates new bugs, starts fixes, watches merged fixes until they are on demo, then dev tests them. It never merges.</span>
+                  </span>
+                  <input className="switch" type="checkbox" role="switch" checked={settings.auto} onChange={() => save({ ...settings, auto: !settings.auto })} />
+                </label>
+                <label className="opt-row">
+                  <span className="opt-text">
+                    <span className="opt-name">Fullstack developer</span>
+                    <span className="opt-note">Gets the frontend bugs: assigned in Linear and told in Slack.</span>
+                  </span>
+                  {people.length > 0 ? (
+                    <select value={settings.fullstack ?? ''} onChange={(event) => setDraft({ ...settings, fullstack: event.target.value || null })}>
+                      <option value="">nobody chosen</option>
+                      {settings.fullstack && !people.includes(settings.fullstack) && <option value={settings.fullstack}>{settings.fullstack}</option>}
+                      {people.map((name) => (
+                        <option key={name} value={name}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input value={settings.fullstack ?? ''} onChange={(event) => setDraft({ ...settings, fullstack: event.target.value || null })} placeholder="Name as in Linear" spellCheck={false} />
+                  )}
+                </label>
+                <div className="opt-row">
+                  <span className="opt-text">
+                    <span className="opt-name">Slack channel</span>
+                    <span className={channels?.error && !channels.loading ? 'opt-note action-last-problem' : 'opt-note'}>
+                      {channels?.error && !channels.loading
+                        ? channels.error
+                        : channels?.loading
+                          ? 'Claude is reading the channel list from Slack, about a minute…'
+                          : `Where the project is discussed. Used for the spec comparison, improvement requests and questions.${channels && channels.channels.length > 0 ? ` ${channels.channels.length} channels to choose from.` : ''}`}
+                    </span>
+                  </span>
+                  <span className="automation-channel">
+                    <input
+                      list={`slack-channels-${ticket}`}
+                      value={settings.slackChannel ?? ''}
+                      onChange={(event) => setDraft({ ...settings, slackChannel: event.target.value || null })}
+                      placeholder={channels && channels.channels.length > 0 ? 'Type to search' : '#channel-name'}
+                      spellCheck={false}
+                      aria-label="Slack channel"
+                    />
+                    <datalist id={`slack-channels-${ticket}`}>
+                      {(channels?.channels ?? []).map((name) => (
+                        <option key={name} value={name} />
+                      ))}
+                    </datalist>
+                    <button
+                      className="btn"
+                      type="button"
+                      disabled={channels?.loading === true}
+                      title={channels?.loadedAt ? `Loaded ${timeAgo(channels.loadedAt)}. Claude reads the list from Slack; it takes about a minute.` : 'Claude reads the list of channels from Slack; it takes about a minute.'}
+                      onClick={() =>
+                        void loadSlackChannels(ticket)
+                          .then(setChannels)
+                          .catch((failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)))
+                      }
+                    >
+                      {channels?.loading && <span className="spinner" />}
+                      {channels && channels.channels.length > 0 ? 'Reload list' : 'Load list'}
+                    </button>
+                  </span>
+                </div>
+              </div>
             </div>
           )}
           {view && view.log.length > 0 && (

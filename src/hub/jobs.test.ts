@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dueAtHours, followUps, type Job, jobPrompt, jobSummary, laterSteps, needsYou, parseJobResult, chatOf, chatSize, keepsSession, readableAnswer, laneOf, monitorDue, nextToStart } from './jobs'
+import { dueAtHours, failureLine, followUps, type Job, jobPrompt, jobSummary, laterSteps, needsYou, parseJobResult, chatOf, chatSize, keepsSession, readableAnswer, laneOf, monitorDue, nextToStart } from './jobs'
 
 const settings = { fullstack: 'Dana Levi', slackChannel: '#shop-checkout', auto: true }
 
@@ -275,5 +275,13 @@ describe('a check on demo while another part of the bug is still open', () => {
 
   it('moves the ticket as usual without a hold', () => {
     expect(jobPrompt({ ticket: 'SHOP-1', kind: 'verify', input: { bugs: 'SHOP-2', pr: '7' } }, settings)).toContain('move it to "Ready for QA"')
+  })
+})
+
+describe('failureLine', () => {
+  it('skips tool warnings and shows the first real line', () => {
+    expect(failureLine('WARNING: consider installing NumPy\n\nssh: connect to host dev-vm timed out')).toBe('ssh: connect to host dev-vm timed out')
+    expect(failureLine('WARNING: only this')).toBe('WARNING: only this')
+    expect(failureLine(null)).toBe('no answer')
   })
 })
