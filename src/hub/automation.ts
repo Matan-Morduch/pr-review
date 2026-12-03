@@ -243,3 +243,37 @@ export const attentionOf = <B, J extends BoardJob>(card: BugCard<B, J>, automati
   if (area === 'frontend') return fullstack && automatic && !lastNeedsYou ? null : 'hand it over'
   return automatic && !lastNeedsYou ? null : 'start the fix'
 }
+
+export interface ProgressStep {
+  title: string
+  state: 'done' | 'now' | 'later' | 'problem'
+  note: string
+}
+
+const VERIFY_NOTE = (result: Record<string, unknown> | null): string => (typeof result?.detail === 'string' ? result.detail : '')
+
+export const demoProgress = (rollout: Pick<Rollout, 'state' | 'note' | 'mergedAt' | 'lastCheckAt' | 'nextCheckAt'> | null, check: BoardJob | null, bugState: string): ProgressStep[] => {
+  const onDemo = rollout?.state === 'on-demo'
+  const reaches: ProgressStep = !rollout
+    ? { title: 'Reaches demo', state: 'later', note: 'The app is not watching this merge (automatic actions were off when it merged, or it merged more than two days ago).' }
+    : onDemo
+      ? { title: 'Reached demo', state: 'done', note: rollout.note }
+      : rollout.state === 'waiting'
+        ? { title: 'Reaches demo', state: 'now', note: `Not fully there yet. ${rollout.note}` }
+        : { title: 'Reaches demo', state: 'problem', note: rollout.note }
+  const running = check !== null && (check.state === 'queued' || check.state === 'running')
+  const fixed = check?.state === 'done' ? check.result?.fixed : undefined
+  const tested: ProgressStep = running
+    ? { title: 'Dev test on demo', state: 'now', note: onDemo ? 'Claude is following the steps of the ticket on demo.' : 'Claude is testing, but the app has not seen the fix fully on demo yet, so the result may be about the old code.' }
+    : check === null
+      ? { title: 'Dev test on demo', state: 'later', note: onDemo ? 'Starts by itself within a minute when automatic actions are on.' : 'Starts once the fix is on demo.' }
+      : check.state === 'failed'
+        ? { title: 'Dev test on demo', state: 'problem', note: 'The run failed or was stopped.' }
+        : fixed === true
+          ? { title: 'Dev tested on demo: the bug is gone', state: 'done', note: VERIFY_NOTE(check.result) }
+          : fixed === false
+            ? { title: 'Dev tested on demo: the bug is still there', state: 'problem', note: VERIFY_NOTE(check.result) }
+            : { title: 'Dev test on demo could not run', state: 'problem', note: VERIFY_NOTE(check.result) }
+  const moved: ProgressStep = WITH_QA(bugState) || /done/i.test(bugState) ? { title: `Ticket moved to ${bugState}`, state: 'done', note: '' } : { title: 'Ticket moves to Ready for QA', state: 'later', note: `Now: ${bugState}. It moves after a dev test that passed.` }
+  return [{ title: 'Merged', state: 'done', note: '' }, reaches, tested, moved]
+}

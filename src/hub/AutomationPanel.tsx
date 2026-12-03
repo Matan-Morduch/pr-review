@@ -5,7 +5,7 @@ import { prefetchBug } from './bugDetail'
 import { BugSheet } from './BugSheet'
 import { JOB_TITLE, type JobRequest, readableAnswer } from './jobs'
 import { timeAgo } from '../lib/time'
-import { type AutomationView, attentionOf, BUG_STEPS, type BugCard, bugCard, jobsOfBug, openBugs, type ProjectSettings, type PrStates, WORKING_TEXT } from './automation'
+import { type AutomationView, attentionOf, BUG_STEPS, demoProgress, type BugCard, bugCard, jobsOfBug, openBugs, type ProjectSettings, type PrStates, WORKING_TEXT } from './automation'
 import type { HubPr } from './hub'
 import type { SlackChannelsView } from './slackChannels'
 
@@ -179,6 +179,7 @@ export const AutomationPanel = ({ ticket, prs }: { ticket: string; prs: HubPr[] 
   const prStates: PrStates = Object.fromEntries(prs.map((pr) => [pr.number, pr.state]))
   const withHubPrs = (bug: OpenBug): OpenBug => ({ ...bug, prs: [...new Set([...bug.prs, ...prs.filter((pr) => pr.tickets.includes(bug.id)).map((pr) => pr.number)])] })
   const cards = stillOpen.map((bug) => bugCard(withHubPrs(bug), jobs, prStates))
+  const rolloutOf = (card: Card) => view?.rollouts.find((entry) => card.mergedPrs.includes(entry.number)) ?? null
   const needOf = (card: Card) => (view ? attentionOf(card, view.settings.auto, view.settings.fullstack, card.last?.needsYou === true) : null)
   const needing = cards.filter((card) => needOf(card) !== null).length
   const onCards = new Set((view?.bugs ?? []).flatMap((bug) => jobsOfBug(bug.id, jobs)).map((job) => job.id))
@@ -260,6 +261,23 @@ export const AutomationPanel = ({ ticket, prs }: { ticket: string; prs: HubPr[] 
                             )
                           })}
                         </div>
+                        {card.mergedPrs.length > 0 && card.openPrs.length === 0 && (
+                          <ol className="progress">
+                            {demoProgress(rolloutOf(card), jobsOfBug(bug.id, jobs).findLast((job) => job.kind === 'verify') ?? null, bug.state).map((step) => (
+                              <li className={`progress-step progress-${step.state}`} key={step.title}>
+                                <span className="progress-mark" aria-hidden="true">
+                                  {step.state === 'now' ? <span className="spinner" /> : step.state === 'done' ? '✓' : step.state === 'problem' ? '!' : ''}
+                                </span>
+                                <span>
+                                  <strong>{step.title}</strong>
+                                  {step.title === 'Merged' && rolloutOf(card) ? <span className="muted"> {timeAgo(rolloutOf(card)?.mergedAt ?? '')}</span> : null}
+                                  {step.state === 'now' && step.title === 'Reaches demo' && rolloutOf(card)?.lastCheckAt ? <span className="muted"> · checked {timeAgo(rolloutOf(card)?.lastCheckAt ?? '')}, the app checks again every 10 minutes</span> : null}
+                                  {step.note && <span className="progress-note">{step.note}</span>}
+                                </span>
+                              </li>
+                            ))}
+                          </ol>
+                        )}
                         {card.working && (
                           <div className="bug-card-working">
                             <span className="spinner" />

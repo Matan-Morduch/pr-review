@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { afterRolloutCheck, attentionOf, type BoardJob, bugCard, firstCheckAt, newBugs, noticesOf, parseRolloutAnswer, type Rollout, withBugsSeen, worthShowing } from './automation'
+import { afterRolloutCheck, attentionOf, demoProgress, type BoardJob, bugCard, firstCheckAt, newBugs, noticesOf, parseRolloutAnswer, type Rollout, withBugsSeen, worthShowing } from './automation'
 
 const bug = (id: string, stateType = 'started') => ({ id, title: `Bug ${id}`, stateType })
 
@@ -186,5 +186,36 @@ describe('what on the board needs you', () => {
 
   it('tells you about a failed run', () => {
     expect(need([job('investigate', 'failed')], true, [], true)).toBe('the last run failed')
+  })
+})
+
+describe('the way of a merged fix to QA', () => {
+  const rollout = (state: Rollout['state'], note = 'two services still roll out') => ({ state, note, mergedAt: '2026-12-03T13:05:00.000Z', lastCheckAt: null, nextCheckAt: '2026-12-03T14:00:00.000Z' })
+  const check = (state: BoardJob['state'], fixed?: boolean | null): BoardJob => ({ id: 'v', kind: 'verify', subject: '#7', state, input: {}, result: fixed === undefined ? null : { fixed, detail: 'what was seen' } })
+  const states = (steps: ReturnType<typeof demoProgress>) => steps.map((step) => step.state)
+
+  it('shows the fix still rolling out as the current step', () => {
+    const steps = demoProgress(rollout('waiting'), null, 'Failed QA')
+    expect(states(steps)).toEqual(['done', 'now', 'later', 'later'])
+    expect(steps[1].note).toContain('two services still roll out')
+  })
+
+  it('warns when the test runs before the fix was seen on demo', () => {
+    expect(demoProgress(rollout('waiting'), check('running'), 'Failed QA')[2].note).toContain('may be about the old code')
+  })
+
+  it('shows a passed test and the moved ticket as done', () => {
+    const steps = demoProgress(rollout('on-demo'), check('done', true), 'Ready for QA')
+    expect(states(steps)).toEqual(['done', 'done', 'done', 'done'])
+    expect(steps[3].title).toBe('Ticket moved to Ready for QA')
+  })
+
+  it('tells a bug that is still there apart from a test that could not run', () => {
+    expect(demoProgress(rollout('on-demo'), check('done', false), 'Failed QA')[2].title).toBe('Dev tested on demo: the bug is still there')
+    expect(demoProgress(rollout('on-demo'), check('done', null), 'Failed QA')[2].title).toBe('Dev test on demo could not run')
+  })
+
+  it('says so when nobody watches the merge', () => {
+    expect(demoProgress(null, null, 'Failed QA')[1].note).toContain('not watching')
   })
 })

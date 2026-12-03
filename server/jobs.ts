@@ -146,7 +146,7 @@ const scheduleFor = async (ticket: string, stored: Stored): Promise<void> => {
   }
   for (const rollout of rollouts) {
     const subject = `#${rollout.number}`
-    if (rollout.state === 'on-demo' && rollout.bugTickets.length > 0 && !has('verify', subject)) await addJob(ticket, { kind: 'verify', subject, input: { bugs: rollout.bugTickets.join(', '), pr: String(rollout.number) } }, 'app')
+    if (rollout.state === 'on-demo' && rollout.bugTickets.length > 0 && !has('verify', subject)) await addJob(ticket, { kind: 'verify', subject, input: { bugs: rollout.bugTickets.join(', '), pr: String(rollout.number), sha: rollout.mergeSha } }, 'app')
   }
   const monitored = stored.daily[ticket] ?? {}
   if (monitorDue(done, monitored['monitor:first'] ?? null, monitored.monitor ?? null, new Date())) {
