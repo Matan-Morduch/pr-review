@@ -17,7 +17,7 @@ import {
   summaryOf,
   TICKET_ID,
   treeRows,
-  withParentsAndStatus, bugDetailOf, throughTheApp } from './hub'
+  withParentsAndStatus, bugDetailOf, throughTheApp, ticketsOfPr } from './hub'
 
 const open = { state: 'open' as const, headSha: 'aaaaaaa1' }
 const local = (patch: Partial<LocalReview>): LocalReview => ({ ...NO_LOCAL, ...patch })
@@ -489,5 +489,15 @@ describe('pictures of a Linear ticket', () => {
 
   it('leaves other links alone', () => {
     expect(throughTheApp('[doc](https://example.com/a.png)')).toBe('[doc](https://example.com/a.png)')
+  })
+})
+
+describe('the tickets of a pull request', () => {
+  it('come from its title and from the tickets linked to it, without the project ticket itself', () => {
+    expect(ticketsOfPr('fix(x): [SHOP-9] totals', ['SHOP-9', 'SHOP-1', 'SHOP-12'], 'SHOP-1')).toEqual(['SHOP-9', 'SHOP-12'])
+  })
+
+  it('are none when the pull request names no ticket', () => {
+    expect(ticketsOfPr('bump deps', [], null)).toEqual([])
   })
 })

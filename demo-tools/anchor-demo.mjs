@@ -44,9 +44,14 @@ sign-up or first-login flow, or data that must start empty).
       Says whether a feature flag is open on demo for a saved vendor. Changes nothing.
       Prints {key, exists, status, openForVendor}.
 
+  anchor-demo.mjs create-flag --key MY_NEW_FLAG --scope FE|MGMT --name "What it gates (ANCR-1234)"
+      Creates a feature flag that has no record on demo yet. It is always created CLOSED. Scope FE for a
+      flag the frontend reads, MGMT for a flag the backend reads. It refuses a key that exists already.
+      Prints {key, scope, status, created}.
+
   anchor-demo.mjs open-flag --key BULK_CREATE_PRICING_FROM_HISTORY [--business-id B]
       Opens a feature flag on demo for one saved vendor only (a business override), for testing. It never
-      opens a flag for everybody, never closes one and never creates one. Same Backoffice token as grant-feature.
+      opens a flag for everybody and never closes one. Same Backoffice token as grant-feature.
       Prints {key, openForVendor, changed}.
 
 Every command prints one line of JSON on success and exits with 1 and a message on stderr on failure.`
@@ -262,7 +267,9 @@ const grantFeature = async (args) => {
 const readFlag = async (key) => {
   const found = await backoffice(`Reading the flag ${key}`, `/feature-flags/by-key/${encodeURIComponent(key)}`)
   const id = found.featureFlags?.[0]?.id
-  return typeof id === 'string' ? backoffice(`Reading the flag ${key}`, `/v2/feature-flags/${encodeURIComponent(id)}`) : null
+  if (typeof id !== 'string' || found.featureFlags[0].status === 'deleted') return null
+  const flag = await backoffice(`Reading the flag ${key}`, `/v2/feature-flags/${encodeURIComponent(id)}`)
+  return flag.status === 'deleted' ? null : flag
 }
 
 const openFor = (flag, businessId) => flag.status === 'open' || (flag.businessOverrides ?? []).some((override) => override.businessId === businessId && override.value === true)
@@ -274,11 +281,36 @@ const flagStatus = async (args) => {
   return flag ? { key, exists: true, status: flag.status, businessId: vendor.businessId, openForVendor: openFor(flag, vendor.businessId) } : { key, exists: false, status: 'closed', businessId: vendor.businessId, openForVendor: false }
 }
 
+const SCOPES = ['FE', 'MGMT']
+
+const tokenEmail = () => {
+  try {
+    const email = JSON.parse(Buffer.from(backofficeToken().split('.')[1], 'base64url').toString('utf8')).email
+    return typeof email === 'string' && email.includes('@') ? email : fail('The Backoffice token does not say whose it is')
+  } catch {
+    return fail('The Backoffice token could not be read')
+  }
+}
+
+const createFlag = async (args) => {
+  const key = keyOf(args, 'MY_NEW_FLAG')
+  const scope = args.scope ?? fail(`--scope is required: FE for a flag the frontend reads, MGMT for a flag the backend reads`)
+  if (!SCOPES.includes(scope)) fail(`--scope must be FE (frontend flag) or MGMT (backend flag)`)
+  const name = (args.name ?? '').trim()
+  if (name.length < 10) fail('--name is required: one sentence saying what the flag gates, with its ticket id')
+  if (await readFlag(key)) fail(`The flag ${key} exists on demo already; use flag-status and open-flag`)
+  await backoffice(`Creating the flag ${key}`, '/v2/feature-flags/', { method: 'POST', body: { key, name: name.slice(0, 500), scope, owner: tokenEmail(), status: 'closed' } })
+  const created = await readFlag(key)
+  if (!created) fail(`Backoffice accepted the new flag ${key}, but it cannot be read back`)
+  if (created.status !== 'closed') fail(`The new flag ${key} is not closed; tell Matan to look at it in Backoffice now`)
+  return { key, scope: created.scope, status: created.status, created: true }
+}
+
 const openFlag = async (args) => {
   const key = keyOf(args, 'BULK_CREATE_PRICING_FROM_HISTORY')
   const vendor = ownVendor(args)
   const flag = await readFlag(key)
-  if (!flag) fail(`The flag ${key} has no record on demo, so it reads as closed for everybody. Creating a flag is Matan's call; say so in your answer.`)
+  if (!flag) fail(`The flag ${key} has no record on demo, so it reads as closed for everybody. Create it first with create-flag (it is created closed), then open it for the vendor.`)
   if (openFor(flag, vendor.businessId)) return { key, businessId: vendor.businessId, openForVendor: true, changed: false }
   const others = (flag.businessOverrides ?? []).filter((override) => override.businessId !== vendor.businessId)
   await backoffice(`Opening ${key}`, `/v2/feature-flags/${encodeURIComponent(flag.id)}`, { method: 'POST', body: { ...flag, businessOverrides: [...others, { businessId: vendor.businessId, value: true }] } })
@@ -302,7 +334,7 @@ const list = async () => ({
   })),
 })
 
-const COMMANDS = { list, 'grant-feature': grantFeature, 'flag-status': flagStatus, 'open-flag': openFlag, 'create-vendor': createVendor, 'invite-member': inviteMember, 'create-contact': createContact }
+const COMMANDS = { list, 'grant-feature': grantFeature, 'flag-status': flagStatus, 'create-flag': createFlag, 'open-flag': openFlag, 'create-vendor': createVendor, 'invite-member': inviteMember, 'create-contact': createContact }
 
 const [command, ...rest] = process.argv.slice(2)
 if (!command || command === '--help' || command === 'help') {

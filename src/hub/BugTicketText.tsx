@@ -6,7 +6,7 @@ import type { BugDetail } from './hub'
 
 type Loaded = { state: 'loading' } | { state: 'failed'; reason: string } | { state: 'ready'; bug: BugDetail | null }
 
-export const BugTicketText = ({ id }: { id: string }) => {
+export const BugTicketText = ({ id, withTitle = false }: { id: string; withTitle?: boolean }) => {
   const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' })
   useEffect(() => {
     let current = true
@@ -30,6 +30,15 @@ export const BugTicketText = ({ id }: { id: string }) => {
   const { bug } = loaded
   return (
     <>
+      {withTitle && (
+        <div>
+          <h2 className="bug-dialog-title">{bug.title}</h2>
+          <span className="muted">
+            {bug.state} · {bug.assignee ?? 'nobody assigned'}
+            {bug.creator ? ` · from ${bug.creator}` : ''}
+          </span>
+        </div>
+      )}
       <section className="bug-dialog-part">
         <h3>Description</h3>
         {bug.description.trim() ? <ClaudeText text={bug.description} /> : <p className="muted">The ticket has no description.</p>}

@@ -24,6 +24,8 @@ import { applyBuilderSkip, type PrData, saveViewed, type SkipFile } from './api'
 import { SkipBanner } from './components/SkipBanner'
 import { useMergeQueue } from './lib/mergeQueue'
 import { PrActions, type PrAction } from './components/PrActions'
+import { TicketDialog } from './hub/TicketDialog'
+import { ticketsOfPr } from './hub/hub'
 import { cachedConversation, cachedPr, loadConversation, loadPr, rememberViewed, sameDiff, sameViewed } from './lib/prCache'
 import { CollapseProvider, useCollapse } from './components/Collapse'
 import { ConsoleTab } from './components/ConsoleTab'
@@ -1323,6 +1325,7 @@ export const App = () => {
     setApproving(false)
   }
   const [closing, setClosing] = useState(false)
+  const [shownTicket, setShownTicket] = useState<string | null>(null)
   const prIsOpen = data !== null && (data.pr.state === 'open' || data.pr.state === 'draft')
   const mergeQueued = mergeEntry !== null && mergeEntry.state !== 'merged'
   const failed = (failure: unknown) => setMergeError(failure instanceof Error ? failure.message : String(failure))
@@ -1378,6 +1381,7 @@ export const App = () => {
         },
       ]
     : []
+  const prTickets = data ? ticketsOfPr(data.pr.title, hubProject?.prs.find((pr) => pr.number === data.ref.number)?.tickets ?? [], hubProject?.ticket ?? null) : []
   const nextPr = isApproved && hubProject ? nextUp(hubProject.prs.filter((pr) => pr.number !== data?.ref.number)) : null
   const prKey = data ? formatPrRef(data.ref) : ''
   const chatDraft = typeof drafts[prKey] === 'string' ? drafts[prKey] : ''
@@ -1640,6 +1644,7 @@ export const App = () => {
         <div className="empty">Enter a PR to start. Click or drag over the line numbers to mark lines viewed.</div>
       )}
 
+      {shownTicket && <TicketDialog id={shownTicket} project={hubProject?.ticket ?? null} onClose={() => setShownTicket(null)} />}
       {data && (
         <div className={tab === 'console' ? 'page page-console' : 'page'}>
           <div className={headOpen ? 'pr-head' : 'pr-head pr-head-collapsed'}>
@@ -1662,6 +1667,11 @@ export const App = () => {
                 </span>
               )}
               {isApproved && <span className="hub-text-approved">Approved by you at {approval.sha.slice(0, 7)}</span>}
+              {prTickets.map((id) => (
+                <button className="btn" key={id} onClick={() => setShownTicket(id)} title="Read the ticket here: description, comments, and what Claude found and did">
+                  Ticket {id}
+                </button>
+              ))}
               {nextPr && <a href={prLink(nextPr)}>Next: #{nextPr.number}</a>}
               {isApproved && hubProject && <a href={projectLink(hubProject.ticket)}>Back to the tree</a>}
               {mergeEntry && mergeEntry.state !== 'merged' && (

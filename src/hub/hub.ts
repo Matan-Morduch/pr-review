@@ -376,3 +376,7 @@ export const bugDetailOf = (issue: BugSource): BugDetail => {
     comments: [...ordered, ...orphans].map((comment) => ({ id: comment.id, author: comment.user?.name ?? 'someone', at: comment.createdAt, body: throughTheApp(comment.body), replyTo: comment.parent?.id ?? null })),
   }
 }
+
+const TICKET_IN_TEXT = /\b[A-Z][A-Z0-9]{1,9}-\d{1,7}\b/g
+
+export const ticketsOfPr = (title: string, linked: string[], project: string | null): string[] => [...new Set([...(title.match(TICKET_IN_TEXT) ?? []), ...linked])].filter((id) => id !== project).slice(0, 3)
