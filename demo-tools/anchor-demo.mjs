@@ -29,6 +29,7 @@ sign-up or first-login flow, or data that must start empty).
 
   anchor-demo.mjs invite-member [--new] [--business-id B] [--role member|admin|owner] [--first F] [--last L]
       A team member of a saved vendor (the first saved vendor when --business-id is left out), invitation already accepted.
+      Without --role any saved member is returned; with --role one of that role.
       Prints {email, password, role, businessId, authToken, reused}.
 
   anchor-demo.mjs create-contact [--new] [--business-id B] [--company "Client name"] [--first F] [--last L]
@@ -200,7 +201,7 @@ const inviteMember = async (args) => {
   const owner = await usableVendor(args)
   const { vendor } = owner
   if (!wantsNew(args)) {
-    for (const member of vendor.members.filter((candidate) => candidate.role === role)) {
+    for (const member of vendor.members.filter((candidate) => args.role === undefined || candidate.role === role)) {
       const authToken = await tryLogIn(member.email, member.password)
       if (authToken) return { ...member, businessId: vendor.businessId, authToken, reused: true }
     }
