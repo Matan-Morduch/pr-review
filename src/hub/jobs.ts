@@ -331,3 +331,30 @@ export interface ChatTurn {
 
 export const chatOf = (bugId: string, jobs: Job[]): ChatTurn[] =>
   jobs.filter((job) => job.kind === 'chat' && job.subject === bugId).map((job) => ({ id: job.id, at: job.createdAt, question: job.input.message ?? '', answer: job.state === 'done' || job.state === 'failed' ? (job.answer ?? '') : null, state: job.state }))
+
+const FIELD_LABEL: Record<string, string> = { summary: 'Summary', tested: 'Tested', detail: 'Detail', branch: 'Branch', prUrl: 'Pull request', area: 'Where the fix belongs', draft: 'Draft message' }
+
+export const readableAnswer = (answer: string): string => {
+  const end = answer.lastIndexOf('}')
+  if (end < 0 || answer.slice(end + 1).trim() !== '') return answer
+  for (let start = answer.lastIndexOf('{', end); start >= 0; start = answer.lastIndexOf('{', start - 1)) {
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(answer.slice(start, end + 1))
+    } catch {
+      if (start === 0) break
+      continue
+    }
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return answer
+    const prose = answer
+      .slice(0, start)
+      .replace(/```(json)?\s*$/, '')
+      .trim()
+    if (prose) return prose
+    return Object.entries(parsed)
+      .filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].trim() !== '' && FIELD_LABEL[entry[0]] !== undefined)
+      .map(([key, value]) => `**${FIELD_LABEL[key]}:** ${value}`)
+      .join('\n\n')
+  }
+  return answer
+}

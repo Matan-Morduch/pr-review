@@ -6,7 +6,7 @@ import { useLockScroll } from '../lib/useLockScroll'
 import { jobsOfBug } from './automation'
 import { BugChat } from './BugChat'
 import { useBugDetail } from './bugDetail'
-import { JOB_TITLE } from './jobs'
+import { JOB_TITLE, readableAnswer } from './jobs'
 
 const initials = (name: string) =>
   name
@@ -103,7 +103,7 @@ export const BugSheet = ({ id, project, title, jobs, status, onSeen, onClose }: 
                             Mark as seen
                           </button>
                         )}
-                        {job.answer ? <ClaudeText text={job.answer} /> : <span className="muted">No answer.</span>}
+                        {job.answer ? <ClaudeText text={readableAnswer(job.answer)} /> : <span className="muted">No answer.</span>}
                       </div>
                     </details>
                   ))}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dueAtHours, followUps, type Job, jobPrompt, jobSummary, laterSteps, needsYou, parseJobResult, chatOf, keepsSession, laneOf, monitorDue, nextToStart } from './jobs'
+import { dueAtHours, followUps, type Job, jobPrompt, jobSummary, laterSteps, needsYou, parseJobResult, chatOf, keepsSession, readableAnswer, laneOf, monitorDue, nextToStart } from './jobs'
 
 const settings = { fullstack: 'Dana Levi', slackChannel: '#shop-checkout', auto: true }
 
@@ -217,5 +217,20 @@ describe('the chat about a bug', () => {
   it('shows the answer itself as the summary and asks for no JSON', () => {
     expect(jobSummary(turn('1', 'done', 'why?', 'Because the sheet is stale.'))).toBe('Because the sheet is stale.')
     expect(jobPrompt({ ticket: 'SHOP-1', kind: 'chat', input: { bug: 'SHOP-2', message: 'why?' } }, { fullstack: null, slackChannel: null, auto: false })).not.toContain('Finish with one line of JSON')
+  })
+})
+
+describe("Claude's answer as shown to a reader", () => {
+  it('leaves out the closing line of JSON, which is only for the app', () => {
+    expect(readableAnswer('The sheet is stale.\n\n{"area": "backend", "sure": true, "summary": "stale sheet"}')).toBe('The sheet is stale.')
+    expect(readableAnswer('Found it.\n\n```json\n{"area": "backend"}')).toBe('Found it.')
+  })
+
+  it('turns an answer that is only JSON into plain lines', () => {
+    expect(readableAnswer('{"prUrl": "https://x/pull/7", "worktree": "/home/me/w", "summary": "Refuses a stale sheet.", "tested": "go test green"}')).toBe('**Pull request:** https://x/pull/7\n\n**Summary:** Refuses a stale sheet.\n\n**Tested:** go test green')
+  })
+
+  it('keeps an answer without closing JSON as it is', () => {
+    expect(readableAnswer('Just text, with {braces} inside.')).toBe('Just text, with {braces} inside.')
   })
 })

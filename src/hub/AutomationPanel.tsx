@@ -3,7 +3,7 @@ import { dismissAutomationNotice, fetchAutomation, fetchJobs, fetchPeople, fetch
 import { ClaudeText } from '../components/Markdown'
 import { prefetchBug } from './bugDetail'
 import { BugSheet } from './BugSheet'
-import { JOB_TITLE, type JobRequest } from './jobs'
+import { JOB_TITLE, type JobRequest, readableAnswer } from './jobs'
 import { timeAgo } from '../lib/time'
 import { type AutomationView, attentionOf, BUG_STEPS, type BugCard, bugCard, jobsOfBug, openBugs, type ProjectSettings, type PrStates, WORKING_TEXT } from './automation'
 import type { HubPr } from './hub'
@@ -477,7 +477,7 @@ export const AutomationPanel = ({ ticket, prs }: { ticket: string; prs: HubPr[] 
                         </button>
                       )}
                     </div>
-                    {job.answer ? <ClaudeText text={job.answer} /> : <span className="muted">No answer yet.</span>}
+                    {job.answer ? <ClaudeText text={readableAnswer(job.answer)} /> : <span className="muted">No answer yet.</span>}
                   </div>
                 </details>
               ))}
