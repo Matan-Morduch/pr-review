@@ -13,6 +13,8 @@ import {
   ownStatus,
   prFromUrl,
   TICKET_ID,
+  type BugDetail,
+  bugDetailOf,
   withParentsAndStatus,
 } from '../src/hub/hub.ts'
 import { openAsks } from '../src/review/threads'
@@ -42,10 +44,10 @@ const forgetHub = () => {
   cached = null
 }
 
-const linearRequest = async <T>(key: string, query: string, variables: Record<string, unknown>): Promise<T> => {
+const linearRequest = async <T>(key: string, query: string, variables: Record<string, unknown>, extraHeaders: Record<string, string> = {}): Promise<T> => {
   const response = await fetch('https://api.linear.app/graphql', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: key },
+    headers: { 'Content-Type': 'application/json', Authorization: key, ...extraHeaders },
     body: JSON.stringify({ query, variables }),
   })
   const payload = (await response.json().catch(() => null)) as { data?: T; errors?: { message: string }[] } | null
@@ -160,6 +162,29 @@ export const linearStates = async (ticket: string): Promise<{ name: string; type
   if (!key) return null
   const { issue } = await linearRequest<{ issue: { team: { states: { nodes: { name: string; type: string }[] } } } | null }>(key, 'query($id: String!) { issue(id: $id) { team { states { nodes { name type } } } } }', { id: ticket })
   return issue?.team.states.nodes ?? null
+}
+
+interface LinearBugDetail {
+  identifier: string
+  title: string
+  url: string
+  description: string | null
+  createdAt: string
+  state: { name: string }
+  creator: { name: string } | null
+  assignee: { name: string } | null
+  comments: { nodes: { id: string; body: string; createdAt: string; user: { name: string } | null; parent: { id: string } | null }[] }
+}
+
+const BUG_QUERY = 'query($id: String!) { issue(id: $id) { identifier title url description createdAt state { name } creator { name } assignee { name } comments(first: 100) { nodes { id body createdAt user { name } parent { id } } } } }'
+const PICTURES_READABLE_FOR_SECONDS = '3600'
+
+export const loadBugDetail = async (id: string): Promise<BugDetail | null> => {
+  if (!TICKET_ID.test(id)) throw new HttpError(400, 'Enter a ticket id like ANCR-1234')
+  const key = (await readConfig()).linearApiKey
+  if (!key) return null
+  const { issue } = await linearRequest<{ issue: LinearBugDetail | null }>(key, BUG_QUERY, { id }, { 'public-file-urls-expire-in': PICTURES_READABLE_FOR_SECONDS })
+  return issue ? bugDetailOf(issue) : null
 }
 
 export const linearPeople = async (): Promise<string[] | null> => {

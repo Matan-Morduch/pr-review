@@ -17,7 +17,7 @@ import { builderFindings } from '../src/lib/builderCheck.ts'
 import { addMachine, hostOfPr, listMachines, machineLoads, machineStatuses, removeMachine, setPrMachine, setProjectMachine } from './machines.ts'
 import { afterHandoff, afterOrchestrator, isHandoffFollowUp, isOrchestratorFollowUp, relayOrchestratorAnswer, sendOrchestratorHandoff, loadOrchestrator, orchestratorKey, requireTicket, resetOrchestrator, runOrchestrator, stopOrchestrator } from './orchestrator.ts'
 import { afterRollout, automationNotices, dismissNotice, isRolloutFollowUp, loadAutomation, pollNow, saveAutomationSettings } from './automation.ts'
-import { linearPeople, linearStates } from './hub.ts'
+import { linearPeople, linearStates, loadBugDetail } from './hub.ts'
 import { loadSlackChannels, slackChannels } from './slackChannels.ts'
 import { afterJob, isJobFollowUp, jobNotices, listJobs, markJobSeen, requestJob, stopJob } from './jobs.ts'
 import { markBuildersApplied, publicSkipReview, readSkipReview, saveSkipReview } from './skipReview.ts'
@@ -449,6 +449,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     else await dismissNotice(body)
     return { notices: [...(await automationNotices()).notices, ...(await jobNotices())] }
   }
+  if (url.pathname === '/automation/bug' && req.method === 'GET') return remote(loadBugDetail(url.searchParams.get('id') ?? '').then((bug) => ({ bug })))
   if (url.pathname === '/automation/people' && req.method === 'GET') return remote(linearPeople().then((people) => ({ people: people ?? [] })))
   if (url.pathname === '/automation/slack-channels' && req.method === 'GET') return slackChannels()
   if (url.pathname === '/automation/slack-channels' && req.method === 'POST') return remote(loadSlackChannels(requireTicket(url.searchParams.get('ticket'))))

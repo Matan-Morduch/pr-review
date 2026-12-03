@@ -321,3 +321,53 @@ export const prFromUrl = (url: string): { repo: string; number: number } | null 
 
 export const prLink = (pr: { repo: string; number: number }) => `?pr=${encodeURIComponent(`${pr.repo}#${pr.number}`)}&view=review`
 export const projectLink = (ticket: string) => `?project=${encodeURIComponent(ticket)}`
+
+export interface BugComment {
+  id: string
+  author: string
+  at: string
+  body: string
+  replyTo: string | null
+}
+
+export interface BugDetail {
+  id: string
+  title: string
+  url: string
+  state: string
+  description: string
+  creator: string | null
+  assignee: string | null
+  createdAt: string
+  comments: BugComment[]
+}
+
+interface BugSource {
+  identifier: string
+  title: string
+  url: string
+  description: string | null
+  createdAt: string
+  state: { name: string }
+  creator: { name: string } | null
+  assignee: { name: string } | null
+  comments: { nodes: { id: string; body: string; createdAt: string; user: { name: string } | null; parent: { id: string } | null }[] }
+}
+
+export const bugDetailOf = (issue: BugSource): BugDetail => {
+  const oldestFirst = [...issue.comments.nodes].sort((left, right) => left.createdAt.localeCompare(right.createdAt))
+  const threads = oldestFirst.filter((comment) => comment.parent === null)
+  const ordered = threads.flatMap((thread) => [thread, ...oldestFirst.filter((comment) => comment.parent?.id === thread.id)])
+  const orphans = oldestFirst.filter((comment) => !ordered.includes(comment))
+  return {
+    id: issue.identifier,
+    title: issue.title,
+    url: issue.url,
+    state: issue.state.name,
+    description: issue.description ?? '',
+    creator: issue.creator?.name ?? null,
+    assignee: issue.assignee?.name ?? null,
+    createdAt: issue.createdAt,
+    comments: [...ordered, ...orphans].map((comment) => ({ id: comment.id, author: comment.user?.name ?? 'someone', at: comment.createdAt, body: comment.body, replyTo: comment.parent?.id ?? null })),
+  }
+}

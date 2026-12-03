@@ -17,8 +17,7 @@ import {
   summaryOf,
   TICKET_ID,
   treeRows,
-  withParentsAndStatus,
-} from './hub'
+  withParentsAndStatus, bugDetailOf } from './hub'
 
 const open = { state: 'open' as const, headSha: 'aaaaaaa1' }
 const local = (patch: Partial<LocalReview>): LocalReview => ({ ...NO_LOCAL, ...patch })
@@ -465,5 +464,18 @@ describe('shortcuts', () => {
       expect(SHORTCUTS[id].title).not.toBe('')
       expect(SHORTCUT_GROUPS).toContain(SHORTCUTS[id].group)
     }
+  })
+})
+
+describe('a bug ticket in full', () => {
+  const comment = (id: string, createdAt: string, parent: string | null = null) => ({ id, body: `text ${id}`, createdAt, user: { name: 'Dana' }, parent: parent ? { id: parent } : null })
+  const issue = { identifier: 'SHOP-9', title: 'Totals wrong', url: 'https://linear.app/x', description: null, createdAt: '2026-12-01T10:00:00.000Z', state: { name: 'Failed QA' }, creator: null, assignee: { name: 'Matan' }, comments: { nodes: [comment('c', '2026-12-03T10:00:00.000Z'), comment('b', '2026-12-04T10:00:00.000Z', 'a'), comment('a', '2026-12-02T10:00:00.000Z')] } }
+
+  it('lists the comments oldest first, each reply right under the comment it answers', () => {
+    expect(bugDetailOf(issue).comments.map((entry) => [entry.id, entry.replyTo])).toEqual([['a', null], ['b', 'a'], ['c', null]])
+  })
+
+  it('shows an empty description and an unknown creator as such', () => {
+    expect(bugDetailOf(issue)).toMatchObject({ id: 'SHOP-9', description: '', creator: null, assignee: 'Matan', state: 'Failed QA' })
   })
 })

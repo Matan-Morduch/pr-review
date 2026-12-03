@@ -4,7 +4,7 @@ import type { AutomationView, ProjectSettings, ServerNotice } from './hub/automa
 import type { BuilderFinding } from './lib/builderCheck'
 import type { OrchestratorView } from './hub/orchestrator'
 import type { MachineLoad } from './hub/machinePick'
-import type { Hub } from './hub/hub'
+import type { BugDetail, Hub } from './hub/hub'
 import type { PrRef } from './lib/prRef'
 import type { Actor, TimelineItem } from './lib/timeline'
 import type { OrderEntry } from './review/types'
@@ -357,6 +357,8 @@ export const dismissAutomationNotice = (id: string) => request<{ notices: Server
 export const sendOrchestratorHandoff = (ticket: string, at: string, position: number) => request<OrchestratorView>(orchestratorPath('/handoff', ticket), { method: 'POST', ...json({ at, position }) })
 
 export const relayOrchestratorAnswer = (ticket: string, at: string, position: number) => request<OrchestratorView>(orchestratorPath('/relay', ticket), { method: 'POST', ...json({ at, position }) })
+
+export const fetchBugDetail = (id: string) => request<{ bug: BugDetail | null }>(`/api/automation/bug?id=${encodeURIComponent(id)}`)
 
 export const fetchPeople = () => request<{ people: string[] }>('/api/automation/people')
 
