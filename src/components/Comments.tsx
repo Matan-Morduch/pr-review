@@ -277,12 +277,13 @@ export const CommentThreadCard = ({
 interface ThreadProps {
   thread: QuestionThread
   busy: boolean
+  starting?: boolean
   disabled: boolean
   onFollowUp: (id: number, text: string) => void
   onDelete: (id: number) => void
 }
 
-export const QuestionThreadCard = ({ thread, busy, disabled, onFollowUp, onDelete }: ThreadProps) => {
+export const QuestionThreadCard = ({ thread, busy, starting = false, disabled, onFollowUp, onDelete }: ThreadProps) => {
   const place = useQueuePlace(`${ASK_KIND}${thread.id}`)
   const [collapsed, toggle] = useCollapsed(`question:${thread.id}`, false)
   const pill = <span className="pill pill-running">Question · {thread.lineLabel}</span>
@@ -323,7 +324,7 @@ export const QuestionThreadCard = ({ thread, busy, disabled, onFollowUp, onDelet
         {busy && (
           <div className="muted">
             <span className="spinner" />
-            Claude is answering…
+            {starting ? 'Getting a Claude session ready for this PR. A first one can take a minute…' : 'Claude is answering…'}
           </div>
         )}
         {!busy && place !== null && <QueuedNote place={place} />}

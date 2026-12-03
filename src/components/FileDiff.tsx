@@ -46,6 +46,7 @@ interface Props {
   flash?: Flash
   threads?: QuestionThread[]
   askingId?: number | null
+  startingAskId?: number | null
   askDisabled?: boolean
   onAsk?: (path: string, line: DiffLine, text: string) => void
   onFollowUp?: (id: number, text: string) => void
@@ -170,6 +171,7 @@ export const FileDiff = memo(function FileDiff({
   flash,
   threads = NO_THREADS,
   askingId = null,
+  startingAskId = null,
   askDisabled = false,
   onAsk,
   onFollowUp,
@@ -677,7 +679,8 @@ export const FileDiff = memo(function FileDiff({
                     <QuestionThreadCard
                       key={thread.id}
                       thread={thread}
-                      busy={askingId === thread.id}
+                      busy={askingId === thread.id || startingAskId === thread.id}
+                      starting={startingAskId === thread.id}
                       disabled={askDisabled}
                       onFollowUp={onFollowUp ?? (() => undefined)}
                       onDelete={onDeleteThread ?? (() => undefined)}

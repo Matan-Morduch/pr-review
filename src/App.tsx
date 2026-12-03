@@ -1556,6 +1556,7 @@ export const App = () => {
       onDeleteComment={review.deleteComment}
       threads={threadsByPath.get(file.path)}
       askingId={review.askingId}
+      startingAskId={review.startingAskId}
       askDisabled={!review.state.target}
       onAsk={askAboutLine}
       onFollowUp={review.followUp}

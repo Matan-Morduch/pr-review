@@ -1,3 +1,4 @@
+import { draftId, openDraft, writeDraft } from '../lib/drafts'
 import { randomId } from '../lib/randomId'
 import { type QueuedJob, readQueue, rememberQueue } from './queue'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -698,14 +699,11 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, onReviewAn
     [update],
   )
 
+  const [startingAskId, setStartingAskId] = useState<number | null>(null)
   const ask = useCallback(
     async (path: string, line: DiffLine, contextLines: DiffLine[], text: string) => {
-      if (!(await ensureTarget())) return
-      const pr = context()
-      if (!pr) return setError('Pick a Claude session first (Review sidebar).')
       const id = stateRef.current.nextCommentId
       const lineLabel = line.newNo !== null ? `line ${line.newNo}` : `removed line ${line.oldNo}`
-      if (!(await submit(`${ASK_KIND}${id}`, askPrompt(pr, path, lineLabel, contextLines, text), text))) return
       const thread: QuestionThread = {
         id,
         path,
@@ -719,6 +717,24 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, onReviewAn
         questions: [...current.questions, thread],
         nextCommentId: Math.max(current.nextCommentId, id + 1),
       }))
+      setStartingAskId(id)
+      const giveBack = () => {
+        update((current) => ({ ...current, questions: current.questions.filter((candidate) => candidate.id !== id) }))
+        const draft = draftId('line', path, line.key, 'ask')
+        writeDraft(draft, text)
+        openDraft(draft)
+      }
+      try {
+        const ready = await ensureTarget()
+        const pr = ready ? context() : null
+        if (!pr) {
+          if (ready) setError('Pick a Claude session first (Review sidebar).')
+          return giveBack()
+        }
+        if (!(await submit(`${ASK_KIND}${id}`, askPrompt(pr, path, lineLabel, contextLines, text), text))) giveBack()
+      } finally {
+        setStartingAskId(null)
+      }
     },
     [submit, update, ensureTarget],
   )
@@ -1214,6 +1230,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, onReviewAn
     ask,
     followUp,
     deleteThread,
+    startingAskId,
     askingId: run?.status === 'running' && run.kind.startsWith(ASK_KIND) ? Number(run.kind.slice(ASK_KIND.length)) : null,
     explainingKey: run?.status === 'running' && run.kind.startsWith(EXPLAIN_KIND) ? run.kind.slice(EXPLAIN_KIND.length) : null,
     approve,
