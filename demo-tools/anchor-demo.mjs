@@ -11,6 +11,8 @@ const EMAIL_DOMAIN = 'sayanchor.com'
 const ROLES = ['member', 'admin', 'owner']
 
 const SAVED = path.join(homedir(), '.pr-review', 'demo-accounts.json')
+const BACKOFFICE_TOKEN = path.join(homedir(), '.pr-review', 'demo-backoffice-token')
+const FEATURE_KEY = /^[A-Z][A-Z0-9_]{2,60}$/
 
 const USAGE = `Test data for the Anchor DEMO environment only (https://demo.anchor-hq.io). It cannot reach any other environment.
 
@@ -32,6 +34,12 @@ sign-up or first-login flow, or data that must start empty).
   anchor-demo.mjs create-contact [--new] [--business-id B] [--company "Client name"] [--first F] [--last L]
       A client contact of a saved vendor. Prints {contactId, email, businessId, reused}.
 
+  anchor-demo.mjs grant-feature --key BULK_CREATE_DRAFTS [--business-id B]
+      Turns a feature permission on for a saved vendor, as Backoffice would. Works only for vendors this
+      script created. Needs Matan's demo Backoffice token in ${BACKOFFICE_TOKEN}; when it is missing or
+      expired the command says so, and only Matan can renew it.
+      Prints {businessId, key, enabled}.
+
 Every command prints one line of JSON on success and exits with 1 and a message on stderr on failure.`
 
 const fail = (message) => {
@@ -39,12 +47,12 @@ const fail = (message) => {
   process.exit(1)
 }
 
-const call = async (base, path, { method = 'GET', body, token } = {}) => {
+const call = async (base, path, { method = 'GET', body, token, cookie } = {}) => {
   const url = new URL(path, base)
   if (url.protocol !== 'https:' || !ALLOWED_HOSTS.has(url.host)) fail(`Refusing to call ${url.host}: only the demo environment is allowed`)
   const response = await fetch(url, {
     method,
-    headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(cookie ? { Cookie: cookie } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   })
   const text = await response.text()
@@ -206,18 +214,39 @@ const createContact = async (args) => {
   return { ...kept, businessId: vendor.businessId, reused: false }
 }
 
+const grantFeature = async (args) => {
+  const key = args.key ?? fail('--key is required, for example --key BULK_CREATE_DRAFTS')
+  if (!FEATURE_KEY.test(key)) fail('--key must be a feature permission name in capitals, like BULK_CREATE_DRAFTS')
+  const saved = readSaved()
+  const vendor = args['business-id'] ? saved.vendors.find((candidate) => candidate.businessId === args['business-id']) : saved.vendors[0]
+  if (!vendor) fail('A feature can only be granted to a vendor this script created. Run "list" to see them, or create-vendor first.')
+  let token = ''
+  try {
+    token = readFileSync(BACKOFFICE_TOKEN, 'utf8').trim().replace(/;+$/, '')
+  } catch {
+    fail(`No Backoffice token in ${BACKOFFICE_TOKEN}. Only Matan can put one there; say so in your answer and carry on without the feature.`)
+  }
+  if (!/^[A-Za-z0-9._-]+$/.test(token)) fail(`The file ${BACKOFFICE_TOKEN} does not hold a token`)
+  const answer = await call(BACKOFFICE_API, `/businesses/${encodeURIComponent(vendor.businessId)}/update/feature-permission`, { method: 'POST', cookie: `BoAuthToken=${token}`, body: { key, enabled: true } })
+  if (answer.status === 401 || answer.status === 403) fail('Backoffice refused the token (expired, or not an admin). Only Matan can renew it; say so in your answer and carry on without the feature.')
+  if (!answer.ok) fail(`Granting ${key} failed: Backoffice answered ${answer.status} ${answer.text.slice(0, 200)}`)
+  updateVendor(vendor.businessId, (before) => ({ ...before, features: [...new Set([...(before.features ?? []), key])] }))
+  return { businessId: vendor.businessId, key, enabled: true }
+}
+
 const list = async () => ({
   vendors: readSaved().vendors.map((vendor) => ({
     businessId: vendor.businessId,
     businessName: vendor.businessName,
     owner: vendor.email,
     createdAt: vendor.createdAt,
+    features: vendor.features ?? [],
     members: vendor.members.map((member) => ({ email: member.email, role: member.role })),
     contacts: vendor.contacts.map((contact) => ({ contactId: contact.contactId, email: contact.email, companyName: contact.companyName })),
   })),
 })
 
-const COMMANDS = { list, 'create-vendor': createVendor, 'invite-member': inviteMember, 'create-contact': createContact }
+const COMMANDS = { list, 'grant-feature': grantFeature, 'create-vendor': createVendor, 'invite-member': inviteMember, 'create-contact': createContact }
 
 const [command, ...rest] = process.argv.slice(2)
 if (!command || command === '--help' || command === 'help') {
