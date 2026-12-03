@@ -72,8 +72,9 @@ const PROMPTS: Record<JobKind, PromptOf> = {
     [
       `Investigate bug ticket ${input.bug} of project ${ticket} with the investigate skill. Read the ticket with its comments and attachments, reproduce on demo when you can, and find the cause in the code.`,
       'Decide where the fix belongs: "backend" (Go services) or "frontend" (frontend packages and TypeScript services). Say "unclear" when you cannot tell.',
+      'Explain it with one concrete example that a person who does not know the code can follow, with real values (names, amounts, the buttons clicked), written as two short numbered step lists under the headings "What happens today" and "What should happen": the same steps in both, and what the user sees at the end of each.',
       'Change nothing: no code, no ticket, no message.',
-      ENDING('{"area": "backend" | "frontend" | "unclear", "sure": true | false, "summary": "cause and the place in the code, two or three sentences"}'),
+      ENDING('{"area": "backend" | "frontend" | "unclear", "sure": true | false, "summary": "cause and the place in the code, two or three sentences", "example": "Today: … Expected: …, in two or three plain sentences with the real values"}'),
     ].join('\n\n'),
   handover: (ticket, input, settings) =>
     [
@@ -90,9 +91,10 @@ const PROMPTS: Record<JobKind, PromptOf> = {
     [
       `Fix backend bug ${input.bug} of project ${ticket}.${input.context ? ` Context: ${input.context}` : ''}`,
       'Work in a new git worktree on a new branch from the latest master; do not touch any other checkout or branch. Follow the repository rules: a failing test first, then the fix, all tests of the area green.',
+      'Explain it with one concrete example that a person who does not know the code can follow, with real values (names, amounts, the buttons clicked), written as two short numbered step lists under the headings "Before the fix" and "After the fix": the same steps in both, and what the user sees at the end of each. Put this example in your answer and in the description of the pull request.',
       `Open the pull request as a draft, with ${input.bug} in the title in the repository's commit format, and link it to the Linear ticket. Then stop: Matan reviews it.`,
       LIMITS,
-      ENDING('{"prUrl": "", "branch": "", "worktree": "absolute path of the worktree you worked in", "summary": "what was wrong and what you changed", "tested": "what you ran"}'),
+      ENDING('{"prUrl": "", "branch": "", "worktree": "absolute path of the worktree you worked in", "summary": "what was wrong and what you changed", "example": "Before the fix: … After the fix: …, in two or three plain sentences with the real values", "tested": "what you ran"}'),
     ].join('\n\n'),
   verify: (ticket, input) =>
     [
@@ -332,7 +334,7 @@ export interface ChatTurn {
 export const chatOf = (bugId: string, jobs: Job[]): ChatTurn[] =>
   jobs.filter((job) => job.kind === 'chat' && job.subject === bugId).map((job) => ({ id: job.id, at: job.createdAt, question: job.input.message ?? '', answer: job.state === 'done' || job.state === 'failed' ? (job.answer ?? '') : null, state: job.state }))
 
-const FIELD_LABEL: Record<string, string> = { summary: 'Summary', tested: 'Tested', detail: 'Detail', branch: 'Branch', prUrl: 'Pull request', area: 'Where the fix belongs', draft: 'Draft message' }
+const FIELD_LABEL: Record<string, string> = { summary: 'Summary', example: 'Example', tested: 'Tested', detail: 'Detail', branch: 'Branch', prUrl: 'Pull request', area: 'Where the fix belongs', draft: 'Draft message' }
 
 export const readableAnswer = (answer: string): string => {
   const end = answer.lastIndexOf('}')
