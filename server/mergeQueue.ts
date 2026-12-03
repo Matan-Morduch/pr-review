@@ -3,7 +3,7 @@ import path from 'node:path'
 import { currentRun, type OnFinish, startRun } from './claude.ts'
 import { hostOfPr } from './machines.ts'
 import { DATA_DIR, githubToken, HttpError, readJson, writeJson } from './store.ts'
-import { afterCheckFix, changeFingerprintInput, checkFixPrompt, fixPrompt, MAX_CHECK_FIXES, type MergeFacts, nextMergeStep, parseFixAnswer } from '../src/hub/mergeDecision.ts'
+import { afterCheckFix, changeFingerprintInput, checkFixPrompt, fixPrompt, judgePrompt, MAX_CHECK_FIXES, type MergeFacts, nextMergeStep, parseFixAnswer, parseJudgeAnswer } from '../src/hub/mergeDecision.ts'
 import type { PrRef } from '../src/lib/prRef.ts'
 
 const FILE = path.join(DATA_DIR, 'merge-queue.json')
@@ -26,6 +26,7 @@ export interface MergeEntry {
   fixing: string | null
   checkFixAttempts?: number
   checkFixAt?: string | null
+  judged?: { sha: string; logicChange: string } | null
 }
 
 const keyOf = (ref: PrRef) => `${ref.owner}/${ref.repo}#${ref.number}`.toLowerCase()
@@ -115,7 +116,8 @@ const openParentOf = async (ref: PrRef, baseRef: string): Promise<number | null>
 interface FixFollowUp {
   type: 'merge-fix'
   ref: PrRef
-  what?: 'checks'
+  what?: 'checks' | 'judge'
+  sha?: string
 }
 
 export interface QueueSession {
@@ -146,10 +148,30 @@ const afterChecksFix = async (ref: PrRef, status: string, result: string): Promi
   console.log(`[pr-review] ${key} merge queue: ${outcome.note.slice(0, 160)}`)
 }
 
+const afterJudge = async (ref: PrRef, sha: string, status: string, result: string): Promise<void> => {
+  const key = keyOf(ref)
+  const verdict = status === 'done' ? parseJudgeAnswer(result) : null
+  const head = (await loadPr(ref)).pr.headRefOid
+  if (head !== sha) return void (await changeEntry(key, { fixing: null, note: 'it changed again while Claude was comparing it with what you approved; comparing again' }))
+  if (verdict && !verdict.logicChanged) {
+    const approvedChange = await changeFingerprint(ref)
+    console.log(`[pr-review] ${key} merge queue: no logic change since the approval (${verdict.summary.slice(0, 160)})`)
+    return void (await changeEntry(key, { fixing: null, approvedChange, judged: null, needsYou: false, note: `changed since you approved, but not in its logic, so your approval stands. ${verdict.summary}`.trim().slice(0, 400) }))
+  }
+  const logicChange = (verdict ? verdict.summary : `Claude could not compare it: ${result.slice(0, 160) || 'no answer'}`).slice(0, 300)
+  await changeEntry(key, { fixing: null, judged: { sha, logicChange } })
+}
+
 export const afterMergeFix =
-  ({ ref, what }: FixFollowUp): OnFinish =>
+  ({ ref, what, sha }: FixFollowUp): OnFinish =>
   (status, result) => {
     const key = keyOf(ref)
+    if (what === 'judge') {
+      void afterJudge(ref, sha ?? '', status, result)
+        .then(() => checkOne(key))
+        .catch((error: unknown) => console.error(`[pr-review] ${key} merge queue`, error))
+      return
+    }
     if (what === 'checks') {
       void afterChecksFix(ref, status, result)
         .then(() => checkOne(key))
@@ -191,6 +213,7 @@ const checkOne = async (key: string): Promise<void> => {
     fixAttempts: entry.fixAttempts,
     checkFixAttempts: entry.checkFixAttempts ?? 0,
     sinceCheckFixMs: entry.checkFixAt ? Date.now() - Date.parse(entry.checkFixAt) : null,
+    logicChange: entry.judged && entry.judged.sha === pr.headRefOid ? entry.judged.logicChange : null,
   }
   const step = nextMergeStep(facts)
   if (step.do === 'done') return void (await changeEntry(key, { state: 'merged', note: step.note, needsYou: false }))
@@ -200,6 +223,20 @@ const checkOne = async (key: string): Promise<void> => {
     await github('/graphql', { method: 'POST', body: { query: `mutation { markPullRequestReadyForReview(input: { pullRequestId: "${pr.id}" }) { pullRequest { isDraft } } }` } })
     console.log(`[pr-review] ${key} merge queue: marked ready for review`)
     return void (await changeEntry(key, { note: 'marked ready for review; checks are starting', needsYou: false }))
+  }
+  if (step.do === 'judge') {
+    const approvedSha = review?.approval?.sha
+    if (!approvedSha) return
+    const target = review?.target ?? (await sessionFor(ref, pr.headRefName))
+    const followUp: FixFollowUp = { type: 'merge-fix', ref, what: 'judge', sha: pr.headRefOid }
+    const started = startRun(
+      key,
+      { kind: 'chat', prompt: judgePrompt({ number: ref.number, headRef: pr.headRefName, baseRef: pr.baseRefName }, approvedSha, pr.headRefOid), path: target.cwd, sessionId: target.sessionId, resume: true, host: hostOfPr(ref) },
+      afterMergeFix(followUp),
+      followUp,
+    )
+    console.log(`[pr-review] ${key} merge queue: asked Claude whether the change since the approval touches logic`)
+    return void (await changeEntry(key, { fixing: started.id, needsYou: false, note: 'it changed since you approved; Claude is checking whether the logic changed' }))
   }
   if (step.do === 'fix-checks') {
     const target = review?.target ?? (await sessionFor(ref, pr.headRefName))

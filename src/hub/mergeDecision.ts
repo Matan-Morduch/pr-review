@@ -11,6 +11,7 @@ export interface MergeFacts {
   fixAttempts: number
   checkFixAttempts: number
   sinceCheckFixMs: number | null
+  logicChange: string | null
 }
 
 export type MergeStep =
@@ -19,6 +20,7 @@ export type MergeStep =
   | { do: 'wait'; note: string; needsYou: boolean }
   | { do: 'fix'; why: 'conflicts' | 'behind' }
   | { do: 'fix-checks' }
+  | { do: 'judge' }
   | { do: 'ready' }
   | { do: 'merge' }
 
@@ -32,7 +34,11 @@ export const nextMergeStep = (facts: MergeFacts): MergeStep => {
   if (facts.state === 'merged') return { do: 'done', note: 'merged' }
   if (facts.state === 'closed') return { do: 'stop', note: 'the PR was closed without merging' }
   if (facts.approved === 'no') return wait('waits for your approval', true)
-  if (facts.approved === 'changed') return wait('its changes differ from what you approved: review and approve again', true)
+  if (facts.approved === 'changed') {
+    if (facts.logicChange !== null) return wait(`its logic changed since you approved: review and approve again. ${facts.logicChange}`.trim(), true)
+    if (facts.busy) return wait('it changed since you approved; Claude is busy on this PR')
+    return { do: 'judge' }
+  }
   if (facts.openParent !== null) return wait(`waits for #${facts.openParent} to merge first`)
   if (facts.mergeable === 'UNKNOWN') return wait('GitHub is still working out whether it can merge')
   const behind = facts.mergeState === 'BEHIND'
@@ -128,4 +134,30 @@ export const afterCheckFix = (answer: FixAnswer | null, raw: string): CheckFixOu
   if (answer.result === 'rerun') return { keep: 'nothing', note: `Claude reran the failed checks: not caused by this PR. ${said}`.trim() }
   if (answer.logicChanged) return { keep: 'nothing', note: `Claude pushed a fix for the failed checks that changes behaviour: review and approve again. ${said}`.trim() }
   return { keep: 'approval', note: `Claude pushed a fix for the failed checks; they are running again. ${said}`.trim() }
+}
+
+export const judgePrompt = (pr: { number: number; headRef: string; baseRef: string }, approvedSha: string, headSha: string): string =>
+  [
+    `This is the merge queue of the PR review app. The reviewer approved PR #${pr.number} (branch \`${pr.headRef}\`, into \`${pr.baseRef}\`) at commit ${approvedSha}. The branch is now at ${headSha}. Decide whether what this PR changes is still what the reviewer approved. Change nothing: no edit, no commit, no push.`,
+    '',
+    `1. \`git fetch origin ${pr.headRef} ${pr.baseRef}\` (a plain fetch, no depth flags).`,
+    `2. Compare the PR's own change then and now: its diff against the base at ${approvedSha} with its diff against the base at ${headSha} (\`git range-diff\`, or diff the two diffs). What only arrived because the base branch was merged in is not a change of this PR.`,
+    '3. Answer `"logicChanged": false` only when every difference is one of these: formatting or whitespace, comments, import order, a rename or a move with no change in behaviour, generated files and lock files, a conflict resolution that keeps both sides as they were, or a test edit that only follows such a rename or move.',
+    '4. Anything else is a logic change: a condition, a value, a call added, removed or reordered, an error handled differently, a test that expects something else, a test skipped or deleted. When you are not sure, it is a logic change.',
+    '',
+    'End your answer with exactly one JSON object on its own line:',
+    '{"logicChanged": true | false, "summary": "what differs from the approved commit, one or two sentences"}',
+  ].join('\n')
+
+export const parseJudgeAnswer = (text: string): { logicChanged: boolean; summary: string } | null => {
+  const blocks = [...text.matchAll(/\{[^{}]*"logicChanged"[^{}]*\}/g)]
+  const last = blocks[blocks.length - 1]?.[0]
+  if (!last) return null
+  try {
+    const parsed = JSON.parse(last) as { logicChanged?: unknown; summary?: unknown }
+    if (typeof parsed.logicChanged !== 'boolean') return null
+    return { logicChanged: parsed.logicChanged, summary: typeof parsed.summary === 'string' ? parsed.summary : '' }
+  } catch {
+    return null
+  }
 }

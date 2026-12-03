@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { afterCheckFix, changeFingerprintInput, checkFixPrompt, type MergeFacts, nextMergeStep, parseFixAnswer } from './mergeDecision'
+import { judgePrompt, parseJudgeAnswer, afterCheckFix, changeFingerprintInput, checkFixPrompt, type MergeFacts, nextMergeStep, parseFixAnswer } from './mergeDecision'
 
 const facts = (change: Partial<MergeFacts> = {}): MergeFacts => ({
   state: 'open',
@@ -14,6 +14,7 @@ const facts = (change: Partial<MergeFacts> = {}): MergeFacts => ({
   fixAttempts: 0,
   checkFixAttempts: 0,
   sinceCheckFixMs: null,
+  logicChange: null,
   ...change,
 })
 
@@ -22,7 +23,7 @@ describe('the next step of a queued merge', () => {
     expect(nextMergeStep(facts())).toEqual({ do: 'merge' })
     expect(nextMergeStep(facts({ checks: null }))).toEqual({ do: 'merge' })
     expect(nextMergeStep(facts({ approved: 'no' }))).toMatchObject({ do: 'wait', needsYou: true })
-    expect(nextMergeStep(facts({ approved: 'changed' }))).toMatchObject({ do: 'wait', needsYou: true })
+    expect(nextMergeStep(facts({ approved: 'changed', logicChange: 'a condition changed' }))).toMatchObject({ do: 'wait', needsYou: true })
     expect(nextMergeStep(facts({ openParent: 12 }))).toEqual({ do: 'wait', note: 'waits for #12 to merge first', needsYou: false })
     expect(nextMergeStep(facts({ checks: 'PENDING', mergeState: 'BLOCKED' }))).toMatchObject({ do: 'wait', note: 'checks are running', needsYou: false })
     expect(nextMergeStep(facts({ checks: 'FAILURE', mergeState: 'UNSTABLE' }))).toEqual({ do: 'fix-checks' })
@@ -86,7 +87,8 @@ describe('failed checks on a queued pull request', () => {
   })
 
   it('does not start before you approved, or while a parent is open', () => {
-    expect(failed({ approved: 'changed' })).toMatchObject({ do: 'wait', needsYou: true })
+    expect(failed({ approved: 'no' })).toMatchObject({ do: 'wait', needsYou: true })
+    expect(failed({ approved: 'changed' })).toEqual({ do: 'judge' })
     expect(failed({ openParent: 7 })).toMatchObject({ do: 'wait' })
   })
 
@@ -106,5 +108,25 @@ describe('failed checks on a queued pull request', () => {
     expect(prompt).toContain('attempt 2 of 3')
     expect(prompt).toContain('skipping or deleting a test')
     expect(prompt).toContain('Never merge the pull request yourself')
+  })
+})
+
+describe('a pull request that changed after you approved it', () => {
+  const changed = (change: Partial<MergeFacts> = {}) => nextMergeStep(facts({ approved: 'changed', ...change }))
+
+  it('lets Claude decide whether the logic changed, instead of asking you', () => {
+    expect(changed()).toEqual({ do: 'judge' })
+    expect(changed({ busy: true })).toMatchObject({ do: 'wait', needsYou: false })
+  })
+
+  it('asks you only when the logic changed, and says what changed', () => {
+    expect(changed({ logicChange: 'A nil check was added.' })).toEqual({ do: 'wait', needsYou: true, note: 'its logic changed since you approved: review and approve again. A nil check was added.' })
+  })
+
+  it('reads the verdict, and treats an unreadable one as no verdict', () => {
+    expect(parseJudgeAnswer('ok\n{"logicChanged": false, "summary": "import order"}')).toEqual({ logicChanged: false, summary: 'import order' })
+    expect(parseJudgeAnswer('{"logicChanged": "no"}')).toBeNull()
+    expect(parseJudgeAnswer('no json')).toBeNull()
+    expect(judgePrompt({ number: 3, headRef: 'me/x', baseRef: 'master' }, 'aaa', 'bbb')).toContain('When you are not sure, it is a logic change')
   })
 })
