@@ -5556,14 +5556,29 @@ body.drawer-open .layout-wide > .sidebar-expand {
 }
 
 .bug-card {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   gap: 4px;
+  height: 196px;
   padding: 8px 10px;
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--bg);
   font-size: calc(12px * var(--fs));
+  cursor: pointer;
+  transition: border-color 0.12s, background-color 0.12s;
+}
+
+.bug-card:hover,
+.bug-card:focus-visible {
+  border-color: var(--accent);
+  background: var(--hover);
+  outline: none;
+}
+
+.bug-card > * {
+  flex: none;
 }
 
 .bug-card-new {
@@ -5582,7 +5597,7 @@ body.drawer-open .layout-wide > .sidebar-expand {
   overflow: hidden;
   font-size: calc(13px * var(--fs));
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 2;
 }
 
 .bug-card-meta {
@@ -5608,27 +5623,7 @@ body.drawer-open .layout-wide > .sidebar-expand {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
-}
-
-button.bug-card-title,
-button.bug-card-result {
-  padding: 0;
-  font: inherit;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-  background: none;
-  border: 0;
-}
-
-button.bug-card-title {
-  font-size: calc(13px * var(--fs));
-}
-
-button.bug-card-title:hover,
-button.bug-card-result:hover {
-  text-decoration: underline;
+  -webkit-line-clamp: 2;
 }
 
 .bug-dialog-backdrop {
@@ -5688,4 +5683,9 @@ button.bug-card-result:hover {
   flex-wrap: wrap;
   gap: 6px;
   padding-top: 4px;
+  margin-top: auto;
+}
+
+.bug-dialog .bug-card-actions {
+  margin-top: 0;
 }

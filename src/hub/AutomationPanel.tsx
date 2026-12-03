@@ -286,7 +286,15 @@ export const AutomationPanel = ({ ticket, prs }: { ticket: string; prs: HubPr[] 
                         const idle = card.working === null && beginning === null
                         const rollout = view.rollouts.find((entry) => card.mergedPrs.includes(entry.number))
                         return (
-                          <div className={card.last?.needsYou && idle ? 'bug-card bug-card-new' : 'bug-card'} key={bug.id}>
+                          <div
+                            className={card.last?.needsYou && idle ? 'bug-card bug-card-new' : 'bug-card'}
+                            key={bug.id}
+                            role="button"
+                            tabIndex={0}
+                            title="Open this bug full size"
+                            onClick={(event) => (event.target as HTMLElement).closest('button, a') === null && setEnlarged(bug.id)}
+                            onKeyDown={(event) => event.key === 'Enter' && event.target === event.currentTarget && setEnlarged(bug.id)}
+                          >
                             <div className="bug-card-head">
                               <a className="hub-code" href={bug.url} target="_blank" rel="noreferrer">
                                 {bug.id}
@@ -294,9 +302,7 @@ export const AutomationPanel = ({ ticket, prs }: { ticket: string; prs: HubPr[] 
                               {bug.isNew && <span className="hub-text-changed">new</span>}
                               <span className="muted">{bug.state}</span>
                             </div>
-                            <button className="bug-card-title" title="Open this bug full size" onClick={() => setEnlarged(bug.id)}>
-                              {bug.title}
-                            </button>
+                            <div className="bug-card-title">{bug.title}</div>
                             <div className="muted bug-card-meta">
                               {bug.assignee ?? 'nobody assigned'}
                               {bug.creator ? ` · from ${bug.creator}` : ''}
@@ -335,12 +341,12 @@ export const AutomationPanel = ({ ticket, prs }: { ticket: string; prs: HubPr[] 
                               </div>
                             )}
                             {idle && card.last && (
-                              <button className={card.last.state === 'failed' ? 'bug-card-result hub-text-changed' : 'bug-card-result'} title="Open this bug full size" onClick={() => setEnlarged(bug.id)}>
+                              <div className={card.last.state === 'failed' ? 'bug-card-result hub-text-changed' : 'bug-card-result'}>
                                 <span className="muted">
                                   {JOB_TITLE[card.last.kind]}, {timeAgo(card.last.finishedAt ?? card.last.createdAt)}:{' '}
                                 </span>
                                 {card.last.summary}
-                              </button>
+                              </div>
                             )}
                             {idle && stepsOf(card, view.settings.fullstack).length > 0 && (
                               <div className="bug-card-actions">
