@@ -285,3 +285,17 @@ describe('failureLine', () => {
     expect(failureLine(null)).toBe('no answer')
   })
 })
+
+describe('improvement requests', () => {
+  const found = job({ kind: 'improvements', state: 'done', result: { items: [{ status: 'todo' }, { status: 'asked' }, { status: 'undecided' }, { status: 'done' }, { status: 'done' }, { status: 'declined' }] } })
+
+  it('leads with what is not built and only counts the rest', () => {
+    expect(jobSummary(found)).toBe('2 still to do, 1 waiting for a decision · 2 already built, 1 declined')
+    expect(jobPrompt(found, { fullstack: null, slackChannel: '#shop', auto: false })).toContain('only wants to see what is NOT built yet')
+  })
+
+  it('needs you only while something is still to do', () => {
+    expect(needsYou(found)).toBe(true)
+    expect(needsYou(job({ kind: 'improvements', state: 'done', result: { items: [{ status: 'done' }, { status: 'undecided' }] } }))).toBe(false)
+  })
+})

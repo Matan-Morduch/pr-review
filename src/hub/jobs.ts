@@ -143,8 +143,15 @@ const PROMPTS: Record<JobKind, PromptOf> = {
   improvements: (ticket, _input, settings) =>
     [
       `Read the Slack channel ${settings.slackChannel ?? '(no channel set: stop and say so)'} of project ${ticket} and collect improvement requests and ideas that are not bugs. Write nothing in Slack.`,
-      'For each: what is asked, the link to the message, and whether someone asked to implement it, it was declined, or it is still undecided.',
-      ENDING('{"items": [{"text": "", "link": "", "status": "asked" | "declined" | "undecided"}]}'),
+      'Matan only wants to see what is NOT built yet. So for every request that was agreed, check whether it already exists: look at the code on master, the merged pull requests and the Linear tickets of the project. Call it done only with that evidence, not because someone in Slack said so.',
+      [
+        'Write the answer for a quick read, in exactly this shape and nothing else before the JSON line:',
+        '1. A heading "Still to do" with the requests that were agreed and are not built. One line each, at most 25 words: the request in bold, who asked, what is missing, and the Slack link. When one part is built and another is not, say which part is missing.',
+        '2. A heading "Waiting for a decision" with the requests nobody decided on. One line each, at most 25 words: the request in bold, who must decide, and the Slack link.',
+        '3. One closing line with only the counts: how many are already built and how many were declined. Do not list those, do not explain the scope, and add no other sections.',
+        'Leave a heading out when it has no entries.',
+      ].join('\n'),
+      ENDING('{"items": [{"text": "", "link": "", "status": "todo" | "undecided" | "done" | "declined"}]}'),
     ].join('\n\n'),
   'done-report': (ticket, _input, settings) =>
     [
@@ -242,13 +249,16 @@ export const jobSummary = (job: Job): string => {
     case 'spec-sync':
       return result.matches === true ? 'the spec matches the channel' : `${Array.isArray(result.differences) ? result.differences.length : 0} difference${Array.isArray(result.differences) && result.differences.length === 1 ? '' : 's'} between the spec and the channel`
     case 'improvements':
-      return `${list(result.items).length} request${list(result.items).length === 1 ? '' : 's'}, ${list(result.items).filter((item) => item.status === 'asked').length} asked to implement`
+      return `${improvementCount(result, 'todo')} still to do, ${improvementCount(result, 'undecided')} waiting for a decision · ${improvementCount(result, 'done')} already built, ${improvementCount(result, 'declined')} declined`
     case 'monitor':
       return `${text(result.verdict) || (result.released === false ? 'not released' : 'checked')}: ${text(result.summary)}`
     case 'done-report':
       return `${list(result.openBugs).length} open bug${list(result.openBugs).length === 1 ? '' : 's'}, ${list(result.openRequests).length} open request${list(result.openRequests).length === 1 ? '' : 's'}`
   }
 }
+
+const improvementCount = (result: Record<string, unknown>, status: 'todo' | 'undecided' | 'done' | 'declined'): number =>
+  list(result.items).filter((item) => item.status === status || (status === 'todo' && item.status === 'asked')).length
 
 const TOOL_NOISE = /^(warning:|debug:|info:)/i
 
@@ -269,7 +279,7 @@ export const needsYou = (job: Job): boolean => {
   if (job.kind === 'replies') return list(result.threads).some((thread) => thread.status === 'question')
   if (job.kind === 'spec-sync') return result.matches !== true
   if (job.kind === 'monitor') return Array.isArray(result.needs) && result.needs.length > 0
-  if (job.kind === 'improvements') return list(result.items).some((item) => item.status === 'asked')
+  if (job.kind === 'improvements') return improvementCount(result, 'todo') > 0
   return false
 }
 
