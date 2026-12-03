@@ -310,6 +310,22 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, onReviewAn
     [update],
   )
 
+  const ensureTarget = useCallback(async (): Promise<boolean> => {
+    if (stateRef.current.target) return true
+    const pr = dataRef.current
+    if (!pr) return false
+    try {
+      const found = await lookUpWithWorktree(formatPrRef(pr.ref), pr.pr.headRef)
+      const tree = found.worktrees[0]
+      if (!tree) throw new Error(`No checkout of ${pr.pr.headRef} on this PR's machine.`)
+      if (!stateRef.current.target) chooseTarget({ cwd: tree.path, worktree: tree.path, sessionId: randomId(), started: false })
+      return true
+    } catch (failure) {
+      setError(`No new Claude session could be started: ${message(failure)}`)
+      return false
+    }
+  }, [chooseTarget])
+
   useEffect(() => {
     if (!refKey || loadedFor !== refKey || !wantsNewSession.has(refKey) || !targets) return
     const tree = targets.worktrees[0]
@@ -684,6 +700,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, onReviewAn
 
   const ask = useCallback(
     async (path: string, line: DiffLine, contextLines: DiffLine[], text: string) => {
+      if (!(await ensureTarget())) return
       const pr = context()
       if (!pr) return setError('Pick a Claude session first (Review sidebar).')
       const id = stateRef.current.nextCommentId
@@ -703,7 +720,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, onReviewAn
         nextCommentId: Math.max(current.nextCommentId, id + 1),
       }))
     },
-    [submit, update],
+    [submit, update, ensureTarget],
   )
 
   const followUp = useCallback(

@@ -686,11 +686,10 @@ export const FileDiff = memo(function FileDiff({
                   {openDrafts.has(askDraft(line.key)) && onAsk && (
                     <CommentComposer
                       draft={askDraft(line.key)}
-                      placeholder={askDisabled ? 'Pick a Claude session first' : 'Ask Claude about this line — queued if Claude is busy'}
+                      placeholder="Ask Claude about this line — queued if Claude is busy"
                       submitLabel="Ask"
                       onCancel={() => undefined}
-                      submitDisabled={askDisabled}
-                      disabledReason="This PR has no Claude session yet, so there is nobody to ask. Pick one in Files changed → Review, on the left."
+                      note={askDisabled ? 'This PR has no Claude session yet. Ask starts a new one for it.' : undefined}
                       onSave={(text) => onAsk(file.path, line, text)}
                     />
                   )}

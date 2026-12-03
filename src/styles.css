@@ -6627,3 +6627,9 @@ body.drawer-open .layout-wide > .sidebar-expand {
 .orchestrator-full .improve-input {
   flex: none;
 }
+
+.composer-note {
+  margin-right: auto;
+  font-size: calc(12px * var(--fs));
+  color: var(--muted);
+}
