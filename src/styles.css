@@ -4513,6 +4513,7 @@ body.drawer-open .sidebar-expand {
   --fs-console: 1;
   --fs-side: 1;
   --fs-explain: 1;
+  --fs-popup: 1;
   --fs: var(--fs-all);
 }
 
@@ -4537,6 +4538,10 @@ body.drawer-open .sidebar-expand {
 .sidebar,
 .drawer {
   --fs: calc(var(--fs-all) * var(--fs-side));
+}
+
+.bug-dialog {
+  --fs: calc(var(--fs-all) * var(--fs-popup));
 }
 
 .explain-frame {

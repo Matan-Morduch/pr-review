@@ -753,7 +753,7 @@ describe('explain tab news', () => {
 
 describe('text sizes', () => {
   it('falls back to 100% and keeps saved sizes inside the allowed range', () => {
-    expect(readTextSizes(undefined)).toEqual({ all: 100, code: 100, comments: 100, console: 100, side: 100, explain: 100 })
-    expect(readTextSizes({ all: 112, code: 999, console: 'big', side: 10 })).toEqual({ all: 110, code: 200, comments: 100, console: 100, side: 70, explain: 100 })
+    expect(readTextSizes(undefined)).toEqual({ all: 100, code: 100, comments: 100, console: 100, side: 100, popup: 100, explain: 100 })
+    expect(readTextSizes({ all: 112, code: 999, console: 'big', side: 10 })).toEqual({ all: 110, code: 200, comments: 100, console: 100, side: 70, popup: 100, explain: 100 })
   })
 })

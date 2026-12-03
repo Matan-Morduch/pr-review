@@ -43,6 +43,7 @@ export const TEXT_SIZES = [
   { id: 'comments', title: 'Comments and answers on the code', text: 'Your comments, questions, Claude answers, explanations and the field table.' },
   { id: 'console', title: 'Console', text: 'The Claude console, including a response in full screen.' },
   { id: 'side', title: 'Side panels', text: 'File tree, review steps and the projects drawer.' },
+  { id: 'popup', title: 'Bug pop-up', text: 'The full-size view of a bug on the project board, with the answers Claude wrote.' },
   { id: 'explain', title: 'Explain diff page', text: 'The generated explanation page. Zooms the whole page, pictures included.' },
 ] as const
 
@@ -53,7 +54,7 @@ export const TEXT_SIZE_MIN = 70
 export const TEXT_SIZE_MAX = 200
 export const TEXT_SIZE_STEP = 5
 
-const DEFAULT_TEXT_SIZES: TextSizes = { all: 100, code: 100, comments: 100, console: 100, side: 100, explain: 100 }
+const DEFAULT_TEXT_SIZES: TextSizes = { all: 100, code: 100, comments: 100, console: 100, side: 100, popup: 100, explain: 100 }
 
 export const clampTextSize = (value: unknown): number =>
   typeof value === 'number' && Number.isFinite(value) ? Math.min(TEXT_SIZE_MAX, Math.max(TEXT_SIZE_MIN, Math.round(value / TEXT_SIZE_STEP) * TEXT_SIZE_STEP)) : 100
