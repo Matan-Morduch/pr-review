@@ -18,7 +18,13 @@ export const AutomationWatch = () => {
           title: notice.title,
           text: notice.text,
           actions: [
-            { label: 'Open', run: () => window.location.assign(notice.link) },
+            {
+              label: 'Open',
+              run: () =>
+                void dismissAutomationNotice(notice.id)
+                  .catch(() => undefined)
+                  .then(() => window.location.assign(notice.link)),
+            },
             { label: 'Seen', run: () => void dismissAutomationNotice(notice.id).then((answer) => show(answer.notices)).catch(() => undefined) },
           ],
         })
