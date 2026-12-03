@@ -3,11 +3,14 @@ import { fetchJobs, type JobView } from '../api'
 import { ClaudeText } from '../components/Markdown'
 import { timeAgo } from '../lib/time'
 import { jobsOfBug } from './automation'
+import { useLockScroll } from '../lib/useLockScroll'
+import { BugChat } from './BugChat'
 import { BugTicketText } from './BugTicketText'
 import { JOB_TITLE } from './jobs'
 
 export const TicketDialog = ({ id, project, onClose }: { id: string; project: string | null; onClose: () => void }) => {
   const [jobs, setJobs] = useState<JobView[]>([])
+  useLockScroll(true)
   useEffect(() => {
     if (!project) return
     let current = true
@@ -28,7 +31,7 @@ export const TicketDialog = ({ id, project, onClose }: { id: string; project: st
     return () => document.removeEventListener('keydown', onKey, true)
   }, [onClose])
   const runs = jobsOfBug(id, jobs)
-    .filter((job) => job.state === 'done' || job.state === 'failed')
+    .filter((job) => job.kind !== 'chat' && (job.state === 'done' || job.state === 'failed'))
     .reverse()
   return (
     <div className="dialog-backdrop bug-dialog-backdrop" onClick={onClose}>
@@ -62,6 +65,7 @@ export const TicketDialog = ({ id, project, onClose }: { id: string; project: st
           ))}
           <BugTicketText id={id} withTitle />
         </div>
+        {project && <BugChat project={project} bugId={id} />}
       </div>
     </div>
   )

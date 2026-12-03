@@ -1,6 +1,6 @@
 import type { ProjectSettings } from './automation'
 
-export type JobKind = 'devtest' | 'investigate' | 'handover' | 'fix' | 'verify' | 'ticket' | 'ask' | 'replies' | 'spec-sync' | 'improvements' | 'done-report' | 'monitor'
+export type JobKind = 'devtest' | 'investigate' | 'handover' | 'fix' | 'verify' | 'ticket' | 'ask' | 'replies' | 'spec-sync' | 'improvements' | 'done-report' | 'monitor' | 'chat'
 
 export type JobState = 'queued' | 'running' | 'done' | 'failed'
 
@@ -41,12 +41,13 @@ export const JOB_TITLE: Record<JobKind, string> = {
   improvements: 'Collect improvement requests from Slack',
   'done-report': 'Report what is still open',
   monitor: 'Check the feature in production',
+  chat: 'Your question about a bug',
 }
 
 const STRONG_MODEL = 'claude-fable-5-2'
 const STRONG_FALLBACK = 'claude-opus-5-5'
 const LIGHT_MODEL = 'claude-sonnet-5-5'
-const HEAVY: JobKind[] = ['devtest', 'investigate', 'fix', 'verify', 'spec-sync', 'monitor']
+const HEAVY: JobKind[] = ['devtest', 'investigate', 'fix', 'verify', 'spec-sync', 'monitor', 'chat']
 
 export const modelsOf = (kind: JobKind): { model: string; fallbackModel?: string } => (HEAVY.includes(kind) ? { model: STRONG_MODEL, fallbackModel: STRONG_FALLBACK } : { model: LIGHT_MODEL })
 
@@ -148,6 +149,13 @@ const PROMPTS: Record<JobKind, PromptOf> = {
       'When the feature flags of the feature are still closed for everybody in production, say it is not released and stop there.',
       ENDING('{"released": true | false, "verdict": "live | used | low use | healthy | not released | needs you | can\'t tell", "summary": "two or three sentences with the numbers", "needs": ["one thing Matan must act on per entry, with its number"]}'),
     ].join('\n\n'),
+  chat: (ticket, input) =>
+    [
+      `Matan writes to you about bug ${input.bug} of project ${ticket}. When this session already holds the investigation or the fix of that bug, answer from what you know and did there; otherwise read the ticket first.`,
+      'Answer him directly, as in a chat: short, in plain words, no closing JSON. Change code, a pull request, Linear or Slack only when his message asks for exactly that; then say what you changed.',
+      LIMITS,
+      `His message:\n${input.message}`,
+    ].join('\n\n'),
 }
 
 const DEMO_KINDS: JobKind[] = ['devtest', 'investigate', 'verify']
@@ -196,6 +204,7 @@ export const jobSummary = (job: Job): string => {
   if (job.state === 'queued') return 'waiting for its turn'
   if (job.state === 'running') return 'working…'
   if (job.state === 'failed') return `failed: ${(job.answer ?? '').slice(0, 160) || 'no answer'}`
+  if (job.kind === 'chat') return (job.answer ?? '').trim().slice(0, 160) || 'no answer'
   if (!result) return 'finished, but the answer could not be read; open it'
   switch (job.kind) {
     case 'devtest': {
@@ -292,7 +301,7 @@ export const DAILY: { kind: JobKind; hours: number[]; needsChannel: boolean }[] 
   { kind: 'improvements', hours: [11], needsChannel: true },
 ]
 
-const BUG_KINDS: JobKind[] = ['investigate', 'fix', 'handover', 'verify']
+const BUG_KINDS: JobKind[] = ['investigate', 'fix', 'handover', 'verify', 'chat']
 
 export const keepsSession = (kind: JobKind): boolean => BUG_KINDS.includes(kind)
 
@@ -311,3 +320,14 @@ export const nextToStart = (jobs: Job[], limit: number = MAX_PARALLEL): Job[] =>
   }
   return picked
 }
+
+export interface ChatTurn {
+  id: string
+  at: string
+  question: string
+  answer: string | null
+  state: JobState
+}
+
+export const chatOf = (bugId: string, jobs: Job[]): ChatTurn[] =>
+  jobs.filter((job) => job.kind === 'chat' && job.subject === bugId).map((job) => ({ id: job.id, at: job.createdAt, question: job.input.message ?? '', answer: job.state === 'done' || job.state === 'failed' ? (job.answer ?? '') : null, state: job.state }))

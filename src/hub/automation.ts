@@ -208,7 +208,7 @@ export const jobsOfBug = <J extends BoardJob>(bugId: string, jobs: J[]): J[] =>
 export const bugCard = <B extends { id: string; state: string; prs: number[] }, J extends BoardJob>(bug: B, jobs: J[], prStates: PrStates): BugCard<B, J> => {
   const mine = jobsOfBug(bug.id, jobs)
   const working = mine.findLast((job) => job.state === 'queued' || job.state === 'running') ?? null
-  const last = mine.findLast((job) => job.state === 'done' || job.state === 'failed') ?? null
+  const last = mine.findLast((job) => job.kind !== 'chat' && (job.state === 'done' || job.state === 'failed')) ?? null
   const finding = mine.findLast((job) => job.kind === 'investigate' && job.state === 'done' && job.result !== null) ?? null
   const handedOver = mine.findLast((job) => job.kind === 'handover' && job.state === 'done')?.result?.done === true
   const fixed = mine.filter((job) => job.kind === 'fix' && job.state === 'done').map((job) => prNumberOf(job.result?.prUrl))
@@ -228,6 +228,7 @@ export const WORKING_TEXT: Record<string, string> = {
   fix: 'Fixing',
   handover: 'Handing over',
   verify: 'Checking on demo',
+  chat: 'Answering you',
 }
 
 export const attentionOf = <B, J extends BoardJob>(card: BugCard<B, J>, automatic: boolean, fullstack: string | null, lastNeedsYou: boolean): string | null => {

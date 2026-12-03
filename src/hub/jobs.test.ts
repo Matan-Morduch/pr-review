@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dueAtHours, followUps, type Job, jobPrompt, jobSummary, laterSteps, needsYou, parseJobResult, laneOf, monitorDue, nextToStart } from './jobs'
+import { dueAtHours, followUps, type Job, jobPrompt, jobSummary, laterSteps, needsYou, parseJobResult, chatOf, keepsSession, laneOf, monitorDue, nextToStart } from './jobs'
 
 const settings = { fullstack: 'Dana Levi', slackChannel: '#shop-checkout', auto: true }
 
@@ -199,5 +199,23 @@ describe('sending only the message of a hand-over', () => {
     expect(prompt).toContain('change nothing in Linear')
     expect(prompt).not.toContain('assign SHOP-9')
     expect(prompt).toContain('Send Dana one short direct message')
+  })
+})
+
+describe('the chat about a bug', () => {
+  const turn = (id: string, state: Job['state'], message: string, answer: string | null): Job => ({ id, ticket: 'SHOP-1', kind: 'chat', subject: 'SHOP-2', input: { bug: 'SHOP-2', message }, state, by: 'you', createdAt: id, startedAt: null, finishedAt: null, result: null, answer, seen: false })
+
+  it('continues in the session of the bug and waits for its other jobs', () => {
+    expect(keepsSession('chat')).toBe(true)
+    expect(laneOf(turn('a', 'queued', 'why?', null))).toBe('SHOP-2')
+  })
+
+  it('lists the questions with their answers in order, the last one still open', () => {
+    expect(chatOf('SHOP-2', [turn('1', 'done', 'why?', 'Because.'), turn('2', 'running', 'and now?', null)]).map((entry) => [entry.question, entry.answer])).toEqual([['why?', 'Because.'], ['and now?', null]])
+  })
+
+  it('shows the answer itself as the summary and asks for no JSON', () => {
+    expect(jobSummary(turn('1', 'done', 'why?', 'Because the sheet is stale.'))).toBe('Because the sheet is stale.')
+    expect(jobPrompt({ ticket: 'SHOP-1', kind: 'chat', input: { bug: 'SHOP-2', message: 'why?' } }, { fullstack: null, slackChannel: null, auto: false })).not.toContain('Finish with one line of JSON')
   })
 })

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { dismissAutomationNotice, fetchAutomation, fetchJobs, fetchPeople, fetchSlackChannels, type JobView, loadSlackChannels, pollAutomation, requestJob, saveAutomationSettings, stopJob } from '../api'
 import { ClaudeText } from '../components/Markdown'
+import { useLockScroll } from '../lib/useLockScroll'
+import { BugChat } from './BugChat'
 import { BugTicketText } from './BugTicketText'
 import { JOB_TITLE, type JobRequest } from './jobs'
 import { timeAgo } from '../lib/time'
@@ -118,6 +120,7 @@ export const AutomationPanel = ({ ticket, prs }: { ticket: string; prs: HubPr[] 
   }, [loadJobs, busy])
   const [pending, setPending] = useState<string[]>([])
   const [enlarged, setEnlarged] = useState<string | null>(null)
+  useLockScroll(enlarged !== null)
   useEffect(() => {
     if (enlarged === null) return
     const onKey = (event: KeyboardEvent) => {
@@ -299,7 +302,7 @@ export const AutomationPanel = ({ ticket, prs }: { ticket: string; prs: HubPr[] 
                           </div>
                         )}
                         {history
-                          .filter((job) => job.state === 'done' || job.state === 'failed')
+                          .filter((job) => job.kind !== 'chat' && (job.state === 'done' || job.state === 'failed'))
                           .map((job) => (
                             <details className="bug-dialog-run" key={job.id}>
                               <summary>
@@ -321,6 +324,7 @@ export const AutomationPanel = ({ ticket, prs }: { ticket: string; prs: HubPr[] 
                           ))}
                         <BugTicketText id={bug.id} />
                       </div>
+                      <BugChat project={ticket} bugId={bug.id} />
                     </div>
                   </div>
                 )

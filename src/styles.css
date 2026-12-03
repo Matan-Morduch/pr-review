@@ -5643,6 +5643,7 @@ body.drawer-open .layout-wide > .sidebar-expand {
 }
 
 .bug-dialog {
+  position: relative;
   display: flex;
   flex-direction: column;
   width: auto;
@@ -5656,6 +5657,7 @@ body.drawer-open .layout-wide > .sidebar-expand {
   align-content: start;
   padding: 20px 24px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   font-size: calc(14px * var(--fs));
   line-height: 1.55;
 }
@@ -5753,4 +5755,91 @@ body.drawer-open .layout-wide > .sidebar-expand {
 
 .bug-dialog .bug-card-actions {
   margin-top: 0;
+}
+
+.bug-chat-toggle {
+  position: absolute;
+  right: 24px;
+  bottom: 20px;
+  box-shadow: 0 6px 20px rgb(1 4 9 / 55%);
+}
+
+.bug-chat {
+  position: absolute;
+  right: 20px;
+  bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  width: min(520px, calc(100% - 40px));
+  height: min(62vh, calc(100% - 80px));
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-muted);
+  box-shadow: 0 12px 40px rgb(1 4 9 / 65%);
+  font-size: calc(13px * var(--fs));
+}
+
+.bug-chat-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.bug-chat-turns {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  align-content: start;
+  min-height: 0;
+  padding: 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.bug-chat-turns > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
+.bug-chat-you {
+  justify-self: end;
+  max-width: 85%;
+  padding: 6px 10px;
+  white-space: pre-wrap;
+  border-radius: 10px 10px 2px 10px;
+  background: var(--accent-muted, rgb(56 139 253 / 22%));
+}
+
+.bug-chat-claude {
+  min-width: 0;
+}
+
+.bug-chat-claude pre {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.bug-chat-write {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  padding: 10px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.bug-chat-write textarea {
+  flex: 1 1 auto;
+  min-height: 56px;
+  max-height: 160px;
+  padding: 8px 10px;
+  font: inherit;
+  color: var(--text);
+  resize: vertical;
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+  border-radius: 6px;
 }

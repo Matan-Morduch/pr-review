@@ -188,7 +188,7 @@ if (!process.env.VITEST) {
 
 export const listJobs = async (ticket: string) => {
   const { settings } = await automationState(ticket)
-  const jobs = (await read()).jobs.filter((job) => job.ticket === ticket).slice(-60)
+  const jobs = (await read()).jobs.filter((job) => job.ticket === ticket).slice(-200)
   return {
     jobs: jobs.map((job) => ({ ...job, title: JOB_TITLE[job.kind], summary: jobSummary(job), needsYou: needsYou(job), next: [...(settings.auto ? [] : followUps(job, { ...settings, auto: true })), ...laterSteps(job)] })),
   }
