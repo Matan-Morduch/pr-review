@@ -161,6 +161,7 @@ export const demoToolNote = (toolPath: string): string =>
     '- invite-member: a team member (member, admin or owner) of that vendor, invitation already accepted.',
     '- create-contact: a client contact of that vendor.',
     '- grant-feature --key NAME: turns a feature permission (for example BULK_CREATE_DRAFTS) on for that vendor, when the screen under test only shows a request-access form.',
+    '- flag-status --key NAME and open-flag --key NAME: check a feature flag on demo, and open it for that one vendor when it is closed. Never open a flag for everybody.',
     '- list: what is saved already.',
     'The script saves what it creates and returns the saved account on the next call, so the same few accounts serve every test. Use those. Pass --new only when the test cannot work on a used account (a sign-up or first-login flow, or data that must start empty), and say in your answer why you needed it.',
     'Each call prints the email and password. It works on demo only; never try to point it, or anything like it, at production.',
