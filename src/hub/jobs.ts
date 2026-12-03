@@ -77,7 +77,9 @@ const PROMPTS: Record<JobKind, PromptOf> = {
   handover: (ticket, input, settings) =>
     [
       `Bug ticket ${input.bug} of project ${ticket} is a frontend bug. Hand it to ${settings.fullstack ?? 'the fullstack developer'}.`,
-      `1. In Linear, assign ${input.bug} to ${settings.fullstack ?? 'that person'} and add a comment with this finding: ${input.summary ?? 'see the ticket'}`,
+      input.only === 'message'
+        ? `1. The ticket is already assigned in Linear and the finding is already posted there as a comment: change nothing in Linear. The finding: ${input.summary ?? 'see the ticket'}`
+        : `1. In Linear, assign ${input.bug} to ${settings.fullstack ?? 'that person'} and add a comment with this finding: ${input.summary ?? 'see the ticket'}`,
       `2. Send ${settings.fullstack ?? 'that person'} one short direct message in Slack with the ticket link and the finding. Write it as Matan would, plain and friendly.`,
       'Matan approved this message in advance: send it without showing a draft or waiting for an approval. Do not load the writing-slack-messages skill for it; the approval step of that skill does not apply to messages this app sends.',
       'If you cannot find exactly one matching person in Linear or Slack, do neither and say so.',

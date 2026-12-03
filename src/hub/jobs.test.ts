@@ -192,3 +192,12 @@ describe('a check on demo that could not run', () => {
     expect(followUps(checked(false), settings).map((next) => [next.kind, next.subject])).toEqual([['fix', 'SHOP-2']])
   })
 })
+
+describe('sending only the message of a hand-over', () => {
+  it('leaves Linear alone when the ticket was handed over already', () => {
+    const prompt = jobPrompt({ ticket: 'SHOP-1', kind: 'handover', input: { bug: 'SHOP-9', summary: 'the table drops a column', only: 'message' } }, { fullstack: 'Dana', slackChannel: null, auto: false })
+    expect(prompt).toContain('change nothing in Linear')
+    expect(prompt).not.toContain('assign SHOP-9')
+    expect(prompt).toContain('Send Dana one short direct message')
+  })
+})
