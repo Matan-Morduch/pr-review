@@ -79,7 +79,7 @@ const PROMPTS: Record<JobKind, PromptOf> = {
       `Bug ticket ${input.bug} of project ${ticket} is a frontend bug. Hand it to ${settings.fullstack ?? 'the fullstack developer'}.`,
       `1. In Linear, assign ${input.bug} to ${settings.fullstack ?? 'that person'} and add a comment with this finding: ${input.summary ?? 'see the ticket'}`,
       `2. Send ${settings.fullstack ?? 'that person'} one short direct message in Slack with the ticket link and the finding. Write it as Matan would, plain and friendly.`,
-      'Matan approved this message in advance: send it without showing a draft or waiting for an approval, also when a skill of the repository asks for one.',
+      'Matan approved this message in advance: send it without showing a draft or waiting for an approval. Do not load the writing-slack-messages skill for it; the approval step of that skill does not apply to messages this app sends.',
       'If you cannot find exactly one matching person in Linear or Slack, do neither and say so.',
       ENDING('{"done": true | false, "detail": "what you did, or why not"}'),
     ].join('\n\n'),
@@ -110,7 +110,7 @@ const PROMPTS: Record<JobKind, PromptOf> = {
     [
       `Post these questions for product in the Slack channel ${settings.slackChannel ?? '(no channel set: stop and say so)'} of project ${ticket}. One message per question, each starting a thread, written as Matan would: short, with the context needed to answer without opening anything.`,
       input.questions,
-      'Matan approved these messages in advance: send them without showing a draft or waiting for an approval, also when a skill of the repository asks for one.',
+      'Matan approved these messages in advance: send them without showing a draft or waiting for an approval. Do not load the writing-slack-messages skill for them; the approval step of that skill does not apply to messages this app sends.',
       ENDING('{"sent": [{"question": "", "link": ""}]}'),
     ].join('\n\n'),
   replies: (ticket, input, settings) =>

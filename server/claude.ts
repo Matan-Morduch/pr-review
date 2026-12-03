@@ -48,6 +48,7 @@ export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 export const REMOTE_PATH = /^\/[A-Za-z0-9._/-]+$/
 const MODEL_NAME = /^[a-z0-9][a-z0-9.-]{0,60}$/
 const modelFlag = (flag: string, model: string | undefined) => (typeof model === 'string' && MODEL_NAME.test(model) ? ` ${flag} ${model}` : '')
+const SENDS_SLACK = new Set(['job:handover', 'job:ask'])
 const MAX_EVENTS = 2000
 const KEEP_ALIVE_MS = 20_000
 
@@ -208,7 +209,7 @@ const drive = (key: string, started: RunView, request: RunRequest | null, follow
   const host = typeof request.host === 'string' && SSH_TARGET.test(request.host) ? request.host : SSH_HOST
   const sessionFile = `"$HOME"/.claude/projects/*/${request.sessionId}.jsonl`
   const sessionFlag = `$(if ls ${sessionFile} >/dev/null 2>&1; then echo --resume; else echo --session-id; fi)`
-  const claude = `claude -p --permission-mode auto --output-format stream-json --verbose${modelFlag('--model', request.model)}${modelFlag('--fallback-model', request.fallbackModel)} ${sessionFlag} ${request.sessionId}`
+  const claude = `${SENDS_SLACK.has(request.kind) ? 'CLAUDE_SLACK_SKILL_GATE=off ' : ''}claude -p --permission-mode auto --output-format stream-json --verbose${modelFlag('--model', request.model)}${modelFlag('--fallback-model', request.fallbackModel)} ${sessionFlag} ${request.sessionId}`
   const command = `cd ${shellQuote(request.path)} && exec ${claude}`
   const local = request.local === true
   const runId = started.id
