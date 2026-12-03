@@ -1,19 +1,21 @@
 import { randomUUID } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { automationState } from './automation.ts'
 import { currentRun, type OnFinish, startRun, stopRun } from './claude.ts'
 import { loadHub, readProjects } from './hub.ts'
 import { machineOfProject } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
-import { repoRoot } from './vm.ts'
+import { repoRoot, syncTool } from './vm.ts'
 import type { ServerNotice } from '../src/hub/automation.ts'
-import { DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, modelsOf, needsYou, parseJobResult } from '../src/hub/jobs.ts'
+import { DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, modelsOf, monitorDue, usesDemo, needsYou, parseJobResult } from '../src/hub/jobs.ts'
 
 const FILE = path.join(DATA_DIR, 'jobs.json')
 const TICK_MS = 60_000
 const MAX_JOBS = 400
 const MAX_ANSWER = 60_000
 const DEFAULT_REPO = process.env.PR_REVIEW_DEFAULT_REPO ?? 'anchor-g/mono'
+const DEMO_TOOL = path.resolve('demo-tools', 'anchor-demo.mjs')
 const NEEDS_FIRST_LOOK = /failed qa|triage|to do|backlog/i
 
 interface Stored {
@@ -84,7 +86,8 @@ const start = async (job: Job): Promise<void> => {
     const repo = (await loadHub(false)).projects.find((project) => project.ticket === job.ticket)?.prs[0]?.repo ?? DEFAULT_REPO
     const cwd = (await repoRoot(repo, machine.host)).root
     if (!cwd) throw new Error(`no clone of ${repo} on ${machine.name}`)
-    startRun(jobKey(job.id), { kind: `job:${job.kind}`, prompt: jobPrompt(job, settings), path: cwd, sessionId: randomUUID(), resume: false, host: machine.host, ...modelsOf(job.kind) }, afterJob(followUp), followUp)
+    const demoTool = usesDemo(job.kind) ? (await syncTool('anchor-demo.mjs', await readFile(DEMO_TOOL, 'utf8'), machine.host)).path : null
+    startRun(jobKey(job.id), { kind: `job:${job.kind}`, prompt: jobPrompt(job, settings, demoTool), path: cwd, sessionId: randomUUID(), resume: false, host: machine.host, ...modelsOf(job.kind) }, afterJob(followUp), followUp)
   } catch (failure) {
     afterJob(followUp)('error', failure instanceof Error ? failure.message : String(failure), { id: '', kind: '', status: 'error', startedAt: '', finishedAt: null, sessionId: '', result: null, events: [] })
   }
@@ -101,7 +104,7 @@ const pump = async (ticket: string): Promise<void> => {
 }
 
 const scheduleFor = async (ticket: string, stored: Stored): Promise<void> => {
-  const { settings, bugs, rollouts } = await automationState(ticket)
+  const { settings, bugs, rollouts, done } = await automationState(ticket)
   if (!settings.auto) return
   const mine = stored.jobs.filter((job) => job.ticket === ticket)
   const has = (kind: JobKind, subject: string) => mine.some((job) => job.kind === kind && job.subject === subject)
@@ -112,6 +115,12 @@ const scheduleFor = async (ticket: string, stored: Stored): Promise<void> => {
   for (const rollout of rollouts) {
     const subject = `#${rollout.number}`
     if (rollout.state === 'on-demo' && rollout.bugTickets.length > 0 && !has('verify', subject)) await addJob(ticket, { kind: 'verify', subject, input: { bugs: rollout.bugTickets.join(', '), pr: String(rollout.number) } }, 'app')
+  }
+  const monitored = stored.daily[ticket] ?? {}
+  if (monitorDue(done, monitored['monitor:first'] ?? null, monitored.monitor ?? null, new Date())) {
+    const now = new Date().toISOString()
+    await change((before) => ({ ...before, daily: { ...before.daily, [ticket]: { ...before.daily[ticket], monitor: now, 'monitor:first': before.daily[ticket]?.['monitor:first'] ?? now } } }))
+    await addJob(ticket, { kind: 'monitor', subject: ticket, input: {} }, 'app')
   }
   for (const daily of DAILY) {
     if (daily.needsChannel && !settings.slackChannel) continue

@@ -38,6 +38,7 @@ interface ProjectState {
   bugs: BugTicket[]
   lastPollAt: string | null
   pollError: string | null
+  done: boolean
 }
 
 interface Stored {
@@ -46,7 +47,7 @@ interface Stored {
   log: LogEntry[]
 }
 
-const EMPTY_PROJECT: ProjectState = { settings: DEFAULT_SETTINGS, known: {}, bugs: [], lastPollAt: null, pollError: null }
+const EMPTY_PROJECT: ProjectState = { settings: DEFAULT_SETTINGS, known: {}, bugs: [], lastPollAt: null, pollError: null, done: false }
 
 const read = async (): Promise<Stored> => {
   const stored = (await readJson(FILE)) as Partial<Stored> | null
@@ -132,7 +133,8 @@ export const pollProject = async (ticket: string): Promise<void> => {
       const before = projectOf(stored, ticket)
       const known = withBugsSeen(before.known, bugs, now, before.lastPollAt === null)
       const fresh = bugs.filter((bug) => before.lastPollAt !== null && !before.known[bug.id])
-      const next = { ...stored, projects: { ...stored.projects, [ticket]: { ...before, known, bugs, lastPollAt: now, pollError: null } } }
+      const done = tickets.find((entry) => entry.id === ticket)?.stateType === 'completed'
+      const next = { ...stored, projects: { ...stored.projects, [ticket]: { ...before, known, bugs, lastPollAt: now, pollError: null, done } } }
       return fresh.reduce((state, bug) => logged(state, ticket, `New bug ticket ${bug.id}: ${bug.title}${bug.creator ? ` (from ${bug.creator})` : ''}`, bug.url), next)
     })
     if (projectOf(await read(), ticket).settings.auto) await trackMerges(ticket)
@@ -213,7 +215,7 @@ if (!process.env.VITEST) {
 export const automationState = async (ticket: string) => {
   const stored = await read()
   const project = projectOf(stored, ticket)
-  return { settings: project.settings, bugs: project.bugs, rollouts: stored.rollouts.filter((rollout) => rollout.ticket === ticket) }
+  return { settings: project.settings, bugs: project.bugs, done: project.done, rollouts: stored.rollouts.filter((rollout) => rollout.ticket === ticket) }
 }
 
 export const isAutomatic = async (ticket: string): Promise<boolean> => projectOf(await read(), ticket).settings.auto

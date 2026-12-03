@@ -1,6 +1,6 @@
 import type { ProjectSettings } from './automation'
 
-export type JobKind = 'devtest' | 'investigate' | 'handover' | 'fix' | 'verify' | 'ticket' | 'ask' | 'replies' | 'spec-sync' | 'improvements' | 'done-report'
+export type JobKind = 'devtest' | 'investigate' | 'handover' | 'fix' | 'verify' | 'ticket' | 'ask' | 'replies' | 'spec-sync' | 'improvements' | 'done-report' | 'monitor'
 
 export type JobState = 'queued' | 'running' | 'done' | 'failed'
 
@@ -38,12 +38,13 @@ export const JOB_TITLE: Record<JobKind, string> = {
   'spec-sync': 'Compare the spec with Slack',
   improvements: 'Collect improvement requests from Slack',
   'done-report': 'Report what is still open',
+  monitor: 'Check the feature in production',
 }
 
 const STRONG_MODEL = 'claude-fable-5-2'
 const STRONG_FALLBACK = 'claude-opus-5-5'
 const LIGHT_MODEL = 'claude-sonnet-5-5'
-const HEAVY: JobKind[] = ['devtest', 'investigate', 'fix', 'verify', 'spec-sync']
+const HEAVY: JobKind[] = ['devtest', 'investigate', 'fix', 'verify', 'spec-sync', 'monitor']
 
 export const modelsOf = (kind: JobKind): { model: string; fallbackModel?: string } => (HEAVY.includes(kind) ? { model: STRONG_MODEL, fallbackModel: STRONG_FALLBACK } : { model: LIGHT_MODEL })
 
@@ -132,9 +133,35 @@ const PROMPTS: Record<JobKind, PromptOf> = {
       `Project ${ticket} is done or close to it. List what is still open: bug sub-tickets that are not Done or Canceled, and improvement requests in the Slack channel ${settings.slackChannel ?? '(none set)'} that were neither done nor declined. Change nothing and write nothing in Slack.`,
       ENDING('{"ticketState": "", "openBugs": [{"id": "", "title": "", "state": ""}], "openRequests": [{"text": "", "link": ""}]}'),
     ].join('\n\n'),
+  monitor: (ticket) =>
+    [
+      `Use the reviewing-shipped-features skill for the one feature ${ticket} (pass the ticket as the feature to review), in production.`,
+      'Read only: never toggle a flag, never run a mutator or a migration, never write to a database. Do not create Linear tickets; describe a bug you find in your answer instead.',
+      'Answer in chat. When the tools for the skill\'s page are missing here, skip the page and carry on. The production database connection on this machine may be called "postgres" instead of "anchor-db", and the demo one "postgres-demo".',
+      'When the feature flags of the feature are still closed for everybody in production, say it is not released and stop there.',
+      ENDING('{"released": true | false, "verdict": "live | used | low use | healthy | not released | needs you | can\'t tell", "summary": "two or three sentences with the numbers", "needs": ["one thing Matan must act on per entry, with its number"]}'),
+    ].join('\n\n'),
 }
 
-export const jobPrompt = (job: Pick<Job, 'ticket' | 'kind' | 'input'>, settings: ProjectSettings): string => PROMPTS[job.kind](job.ticket, job.input, settings)
+const DEMO_KINDS: JobKind[] = ['devtest', 'investigate', 'verify']
+
+export const usesDemo = (kind: JobKind): boolean => DEMO_KINDS.includes(kind)
+
+export const demoToolNote = (toolPath: string): string =>
+  [
+    `When a test needs a fresh account on demo, create it with this script instead of asking Matan (run it with --help for the options): node ${toolPath}`,
+    '- create-vendor: a new vendor business with a new owner user.',
+    '- invite-member: a new team member (member, admin or owner) in an existing vendor, already accepted.',
+    '- create-contact: a new client contact for a vendor.',
+    'Each prints the email and password of what it created. It works on demo only; never try to point it, or anything like it, at production.',
+  ].join('\n')
+
+export const jobPrompt = (job: Pick<Job, 'ticket' | 'kind' | 'input'>, settings: ProjectSettings, demoTool: string | null = null): string => {
+  const prompt = PROMPTS[job.kind](job.ticket, job.input, settings)
+  if (!demoTool || !usesDemo(job.kind)) return prompt
+  const end = prompt.lastIndexOf('Finish with one line of JSON')
+  return `${prompt.slice(0, end)}${demoToolNote(demoTool)}\n\n${prompt.slice(end)}`
+}
 
 export const parseJobResult = (answer: string): Record<string, unknown> | null => {
   const end = answer.lastIndexOf('}')
@@ -184,6 +211,8 @@ export const jobSummary = (job: Job): string => {
       return result.matches === true ? 'the spec matches the channel' : `${Array.isArray(result.differences) ? result.differences.length : 0} difference${Array.isArray(result.differences) && result.differences.length === 1 ? '' : 's'} between the spec and the channel`
     case 'improvements':
       return `${list(result.items).length} request${list(result.items).length === 1 ? '' : 's'}, ${list(result.items).filter((item) => item.status === 'asked').length} asked to implement`
+    case 'monitor':
+      return `${text(result.verdict) || (result.released === false ? 'not released' : 'checked')}: ${text(result.summary)}`
     case 'done-report':
       return `${list(result.openBugs).length} open bug${list(result.openBugs).length === 1 ? '' : 's'}, ${list(result.openRequests).length} open request${list(result.openRequests).length === 1 ? '' : 's'}`
   }
@@ -199,6 +228,7 @@ export const needsYou = (job: Job): boolean => {
   if (job.kind === 'investigate') return result.area === 'unclear' || result.sure !== true
   if (job.kind === 'replies') return list(result.threads).some((thread) => thread.status === 'question')
   if (job.kind === 'spec-sync') return result.matches !== true
+  if (job.kind === 'monitor') return Array.isArray(result.needs) && result.needs.length > 0
   if (job.kind === 'improvements') return list(result.items).some((item) => item.status === 'asked')
   return false
 }
@@ -237,6 +267,13 @@ export const dueAtHours = (hours: number[], lastRunAt: string | null, now: Date)
   const latest = Math.max(...slots, -Infinity)
   return Number.isFinite(latest) && now.getTime() - latest < 6 * HOUR && (lastRunAt === null || Date.parse(lastRunAt) < latest)
 }
+
+const DAY = 24 * HOUR
+export const MONITOR_HOURS = [9]
+export const MONITOR_FOR_DAYS = 21
+
+export const monitorDue = (ticketDone: boolean, firstRunAt: string | null, lastRunAt: string | null, now: Date): boolean =>
+  ticketDone && (firstRunAt === null || now.getTime() - Date.parse(firstRunAt) < MONITOR_FOR_DAYS * DAY) && dueAtHours(MONITOR_HOURS, lastRunAt, now)
 
 export const DAILY: { kind: JobKind; hours: number[]; needsChannel: boolean }[] = [
   { kind: 'spec-sync', hours: [10, 18], needsChannel: true },

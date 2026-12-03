@@ -98,3 +98,9 @@ Every shortcut must be changeable in Settings. See "Keyboard shortcuts" in `READ
 ## Merge queue
 
 `server/mergeQueue.ts` merges real PRs and marks drafts ready by itself. Never queue, cancel or trigger a merge to test it (`POST` / `DELETE /api/merge-queue`), and never call `POST /api/pr/close` (it closes a real PR); test the rules in `src/hub/mergeDecision.test.ts` with made-up facts. Its timer does not run under Vitest; keep that guard.
+
+## Demo test data (`demo-tools/anchor-demo.mjs`)
+
+- Creates test vendors, team members and client contacts on the DEMO environment only. Its hosts are fixed in the file; never add an option, variable or host that could point it at production.
+- The app copies it to `~/.pr-review/` on the project's machine before a job that works on demo (dev test, investigate, check on demo) and tells Claude about it in the prompt.
+- Running it creates real accounts on demo. Run it only when a test needs one.

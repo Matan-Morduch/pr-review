@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dueAtHours, followUps, type Job, jobPrompt, jobSummary, laterSteps, needsYou, parseJobResult } from './jobs'
+import { dueAtHours, followUps, type Job, jobPrompt, jobSummary, laterSteps, needsYou, parseJobResult, monitorDue } from './jobs'
 
 const settings = { fullstack: 'Dana Levi', slackChannel: '#shop-checkout', auto: true }
 
@@ -120,5 +120,39 @@ describe('laterSteps', () => {
 
   it('offers nothing for other jobs', () => {
     expect(laterSteps(job({ result: { area: 'backend', sure: true } }))).toEqual([])
+  })
+})
+
+describe('the daily production check', () => {
+  const at = (day: number, hour: number) => new Date(2026, 11, day, hour)
+
+  it('starts once the ticket is done, at nine', () => {
+    expect(monitorDue(true, null, null, at(3, 9))).toBe(true)
+    expect(monitorDue(false, null, null, at(3, 9))).toBe(false)
+    expect(monitorDue(true, null, null, at(3, 8))).toBe(false)
+  })
+
+  it('runs once a day', () => {
+    expect(monitorDue(true, at(3, 9).toISOString(), at(3, 9).toISOString(), at(3, 11))).toBe(false)
+    expect(monitorDue(true, at(3, 9).toISOString(), at(3, 9).toISOString(), at(4, 9))).toBe(true)
+  })
+
+  it('stops three weeks after its first run', () => {
+    expect(monitorDue(true, at(1, 9).toISOString(), at(20, 9).toISOString(), at(21, 9))).toBe(true)
+    expect(monitorDue(true, at(1, 9).toISOString(), at(21, 9).toISOString(), at(22, 10))).toBe(false)
+  })
+})
+
+describe('the demo account script', () => {
+  const settings = { fullstack: null, slackChannel: null, auto: false }
+
+  it('is offered to the jobs that work on demo, before the closing instruction', () => {
+    const prompt = jobPrompt({ ticket: 'SHOP-1', kind: 'devtest', input: {} }, settings, '/home/me/.pr-review/anchor-demo.mjs')
+    expect(prompt).toContain('node /home/me/.pr-review/anchor-demo.mjs')
+    expect(prompt.indexOf('anchor-demo.mjs')).toBeLessThan(prompt.indexOf('Finish with one line of JSON'))
+  })
+
+  it('is not offered to jobs that never touch demo', () => {
+    expect(jobPrompt({ ticket: 'SHOP-1', kind: 'done-report', input: {} }, settings, '/x/anchor-demo.mjs')).not.toContain('anchor-demo')
   })
 })

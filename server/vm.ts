@@ -176,6 +176,17 @@ fs.writeFileSync(path.join(dir, 'SKILL.md'), INPUT.text)
 process.stdout.write('\n@@RESULT@@' + JSON.stringify({ ok: true }))
 `
 
+const TOOL_SCRIPT = String.raw`
+const fs = require('fs'), path = require('path'), os = require('os')
+const dir = path.join(os.homedir(), '.pr-review')
+fs.mkdirSync(dir, { recursive: true })
+const target = path.join(dir, INPUT.name)
+fs.writeFileSync(target, INPUT.text, { mode: 0o755 })
+process.stdout.write('\n@@RESULT@@' + JSON.stringify({ path: target }))
+`
+
+export const syncTool = (name: string, text: string, host?: string) => runRemoteNode<{ path: string }>(TOOL_SCRIPT, { name, text }, host)
+
 export const syncSkill = (name: string, text: string, host?: string) => runRemoteNode<{ ok: true }>(SKILL_SCRIPT, { name, text }, host)
 
 const ROOT_SCRIPT = String.raw`${COMMON}

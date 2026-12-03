@@ -304,6 +304,10 @@ export const AutomationPanel = ({ ticket, prs }: { ticket: string; prs: HubPr[] 
               {asked('improvements', ticket) && <span className="spinner" />}
               Improvement requests
             </button>
+            <button className="btn" disabled={asked('monitor', ticket)} onClick={() => ask({ kind: 'monitor', subject: ticket, input: {} })} title="Claude checks in production whether the feature is live, used and free of errors. Reads only. Runs by itself every morning for three weeks once the ticket is Done and automatic actions are on.">
+              {asked('monitor', ticket) && <span className="spinner" />}
+              Check production
+            </button>
             <button className="btn" disabled={asked('done-report', ticket)} onClick={() => ask({ kind: 'done-report', subject: ticket, input: {} })} title="Lists the bugs and requests that are still open. Changes nothing.">
               {asked('done-report', ticket) && <span className="spinner" />}
               What is still open
