@@ -16,7 +16,7 @@ import { autoViewed, withKeysViewed } from '../src/lib/imports.ts'
 import { builderFindings } from '../src/lib/builderCheck.ts'
 import { addMachine, hostOfPr, listMachines, machineLoads, machineOfProject, machineStatuses, removeMachine, setPrMachine, setProjectMachine } from './machines.ts'
 import { afterHandoff, afterOrchestrator, isHandoffFollowUp, isOrchestratorFollowUp, relayOrchestratorAnswer, sendOrchestratorHandoff, loadOrchestrator, orchestratorKey, requireTicket, resetOrchestrator, runOrchestrator, stopOrchestrator } from './orchestrator.ts'
-import { afterRollout, automationNotices, dismissNotice, isRolloutFollowUp, loadAutomation, pollNow, saveAutomationSettings, saveHold } from './automation.ts'
+import { afterRollout, automationNotices, dismissNotice, hideRollouts, isRolloutFollowUp, loadAutomation, pollNow, recheckRollouts, saveAutomationSettings, saveHold } from './automation.ts'
 import { linearPeople, linearStates, loadBugDetail, loadBugFile } from './hub.ts'
 import { loadSlackChannels, slackChannels } from './slackChannels.ts'
 import { afterJob, isJobFollowUp, jobNotices, listJobs, markJobSeen, onFixOpenedPr, requestJob, stopJob } from './jobs.ts'
@@ -454,6 +454,15 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/automation/poll' && req.method === 'POST') {
     await requireJson(req)
     return remote(pollNow(requireTicket(url.searchParams.get('ticket'))))
+  }
+  if (url.pathname === '/automation/rollouts' && req.method === 'POST') {
+    const ticket = requireTicket(url.searchParams.get('ticket'))
+    const body = await requireJson(req)
+    const ids = Array.isArray(body.ids) ? body.ids.filter((id): id is string => typeof id === 'string') : []
+    if (body.action === 'recheck') await recheckRollouts(ticket, ids)
+    else if (body.action === 'hide') await hideRollouts(ticket, ids)
+    else throw new HttpError(400, 'Unknown action')
+    return loadAutomation(ticket)
   }
   if (url.pathname === '/automation/notices' && req.method === 'GET') return { notices: [...(await automationNotices()).notices, ...(await jobNotices())] }
   if (url.pathname === '/automation/dismiss' && req.method === 'POST') {

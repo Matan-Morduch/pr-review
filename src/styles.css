@@ -6551,3 +6551,7 @@ body.drawer-open .layout-wide > .sidebar-expand {
 .opt-row .automation-channel {
   flex: none;
 }
+
+.group-fold-actions {
+  margin-bottom: 8px;
+}

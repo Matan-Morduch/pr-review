@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { dismissAutomationNotice, saveBugHold, fetchAutomation, fetchJobs, fetchPeople, fetchSlackChannels, type JobView, loadSlackChannels, pollAutomation, requestJob, saveAutomationSettings, stopJob } from '../api'
+import { changeRollouts, dismissAutomationNotice, saveBugHold, fetchAutomation, fetchJobs, fetchPeople, fetchSlackChannels, type JobView, loadSlackChannels, pollAutomation, requestJob, saveAutomationSettings, stopJob } from '../api'
 import { ClaudeText } from '../components/Markdown'
 import { prefetchBug } from './bugDetail'
 import { BugSheet } from './BugSheet'
@@ -34,7 +34,7 @@ const ROLLOUT_TEXT = {
   waiting: 'waiting for demo',
   'on-demo': 'on demo',
   blocked: 'could not check',
-  'gave-up': 'stopped checking',
+  'gave-up': 'not confirmed',
 } as const
 
 type OpenBug = AutomationView['bugs'][number]
@@ -60,7 +60,7 @@ const ACTIONS: { kind: 'devtest' | 'spec-sync' | 'improvements' | 'monitor' | 'd
 
 const ROLLOUT_GROUPS: { title: string; caption: string; states: Rollout['state'][]; dot: 'live' | 'failed' | 'done'; folded: boolean }[] = [
   { title: 'waiting for demo', caption: '', states: ['waiting'], dot: 'live', folded: false },
-  { title: 'need a look', caption: 'the app could not confirm these on demo and stopped checking', states: ['blocked', 'gave-up'], dot: 'failed', folded: true },
+  { title: 'not confirmed on demo', caption: 'a day after the merge the app still could not see them fully rolled out, so it stopped checking. They may well be there', states: ['blocked', 'gave-up'], dot: 'failed', folded: true },
   { title: 'on demo', caption: 'fully rolled out', states: ['on-demo'], dot: 'done', folded: true },
 ]
 
@@ -606,7 +606,19 @@ export const AutomationPanel = ({ ticket, prs, teamPrs }: { ticket: string; prs:
                             ›
                           </span>
                         </summary>
-                        <div className="run-body">{rollout.note || 'No details yet.'}</div>
+                        <div className="run-body">
+                          <div>{rollout.note || 'No details yet.'}</div>
+                          {group.dot === 'failed' && (
+                            <div className="automation-buttons">
+                              <button className="btn" onClick={() => void act(() => changeRollouts(ticket, 'recheck', [rollout.id]))} title="One small Claude run looks at demo again now">
+                                Check again
+                              </button>
+                              <button className="btn" onClick={() => void act(() => changeRollouts(ticket, 'hide', [rollout.id]))} title="Takes it off this list. Changes nothing else">
+                                Remove from list
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       </details>
                     ))}
                   </div>
@@ -617,6 +629,40 @@ export const AutomationPanel = ({ ticket, prs, teamPrs }: { ticket: string; prs:
                       {rows.length} {group.title}
                       <span className="group-caption"> · {group.caption}</span>
                     </summary>
+                    {group.dot === 'failed' && (
+                      <div className="automation-buttons group-fold-actions">
+                        <button
+                          className="btn"
+                          onClick={() =>
+                            void act(() =>
+                              changeRollouts(
+                                ticket,
+                                'recheck',
+                                rows.map((rollout) => rollout.id),
+                              ),
+                            )
+                          }
+                          title="One small Claude run per pull request looks at demo again now"
+                        >
+                          Check all again
+                        </button>
+                        <button
+                          className="btn"
+                          onClick={() =>
+                            void act(() =>
+                              changeRollouts(
+                                ticket,
+                                'hide',
+                                rows.map((rollout) => rollout.id),
+                              ),
+                            )
+                          }
+                          title="Takes them off this list. Changes nothing else"
+                        >
+                          Remove all from list
+                        </button>
+                      </div>
+                    )}
                     {list}
                   </details>
                 ) : (

@@ -352,6 +352,8 @@ export const saveBugHold = (ticket: string, bug: string, note: string | null) =>
 
 export const pollAutomation = (ticket: string) => request<AutomationView>(automationPath('/poll', ticket), { method: 'POST', ...json({}) })
 
+export const changeRollouts = (ticket: string, action: 'recheck' | 'hide', ids: string[]) => request<AutomationView>(automationPath('/rollouts', ticket), { method: 'POST', ...json({ action, ids }) })
+
 export const fetchAutomationNotices = () => request<{ notices: ServerNotice[] }>('/api/automation/notices')
 
 export const dismissAutomationNotice = (id: string) => request<{ notices: ServerNotice[] }>('/api/automation/dismiss', { method: 'POST', ...json({ id }) })

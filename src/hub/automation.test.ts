@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { afterRolloutCheck, attentionOf, demoProgress, type BoardJob, bugCard, firstCheckAt, newBugs, noticesOf, parseRolloutAnswer, type Rollout, withBugsSeen, worthShowing } from './automation'
+import { afterRolloutCheck, attentionOf, demoProgress, type BoardJob, bugCard, firstCheckAt, newBugs, noticesOf, parseRolloutAnswer, recheckedRollout, type Rollout, withBugsSeen, worthShowing } from './automation'
 
 const bug = (id: string, stateType = 'started') => ({ id, title: `Bug ${id}`, stateType })
 
@@ -261,5 +261,13 @@ describe('a bug with another part still open', () => {
     expect(attentionOf(merged, true, 'Dana', false)).toBe('the other part is merged (#9), end the hold')
     expect(bugCard({ id: 'A-1', state: 'In Progress', prs: [9] }, [], { 9: 'open' }, null, theirs).step).toBe('others')
     expect(bugCard(bug, [], { 7: 'open', 9: 'merged' }, null, theirs).step).toBe('review')
+  })
+})
+
+describe('recheckedRollout', () => {
+  it('puts a rollout the app gave up on back in line, due now', () => {
+    const gaveUp = { state: 'gave-up', note: 'not on demo a day after the merge.', blockedChecks: 2, nextCheckAt: '2026-01-01T00:00:00.000Z', dismissed: false } as Rollout
+    const again = recheckedRollout(gaveUp, Date.parse('2026-01-03T10:00:00.000Z'))
+    expect([again.state, again.blockedChecks, again.nextCheckAt]).toEqual(['waiting', 0, '2026-01-03T10:00:00.000Z'])
   })
 })

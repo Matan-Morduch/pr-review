@@ -19,6 +19,7 @@ import {
   POLL_EVERY_MS,
   type ProjectSettings,
   type Rollout,
+  recheckedRollout,
   rolloutPrompt,
   type ServerNotice,
   TRACK_MERGES_FOR_MS,
@@ -213,6 +214,15 @@ if (!process.env.VITEST) {
   holder.prReviewAutomationTimer.unref()
 }
 
+export const recheckRollouts = async (ticket: string, ids: string[]): Promise<void> => {
+  const stored = await change((before) => ({ ...before, rollouts: before.rollouts.map((rollout) => (rollout.ticket === ticket && ids.includes(rollout.id) && rollout.state !== 'on-demo' ? recheckedRollout(rollout, Date.now()) : rollout)) }))
+  for (const rollout of stored.rollouts.filter((entry) => entry.ticket === ticket && ids.includes(entry.id) && entry.state === 'waiting')) await checkRollout(rollout)
+}
+
+export const hideRollouts = async (ticket: string, ids: string[]): Promise<void> => {
+  await change((before) => ({ ...before, rollouts: before.rollouts.map((rollout) => (rollout.ticket === ticket && ids.includes(rollout.id) ? { ...rollout, hidden: true, dismissed: true } : rollout)) }))
+}
+
 export const fixSeenOnDemo = async (ticket: string, prNumber: number): Promise<void> => {
   await change((stored) => ({
     ...stored,
@@ -236,7 +246,7 @@ export const loadAutomation = async (ticket: string): Promise<AutomationView> =>
     ticket,
     settings: project.settings,
     bugs: project.bugs.map((bug) => ({ ...bug, firstSeenAt: project.known[bug.id]?.firstSeenAt ?? null, isNew: fresh.has(bug.id) })),
-    rollouts: stored.rollouts.filter((rollout) => rollout.ticket === ticket).slice(-20),
+    rollouts: stored.rollouts.filter((rollout) => rollout.ticket === ticket && rollout.hidden !== true).slice(-20),
     holds: project.holds,
     log: stored.log.filter((entry) => entry.ticket === ticket && worthShowing(entry)).slice(-40),
     lastPollAt: project.lastPollAt,

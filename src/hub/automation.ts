@@ -40,6 +40,7 @@ export interface Rollout {
   lastCheckAt: string | null
   nextCheckAt: string
   dismissed: boolean
+  hidden?: boolean
 }
 
 export interface LogEntry {
@@ -130,9 +131,12 @@ export const afterRolloutCheck = (rollout: Rollout, answer: RolloutAnswer | null
   return { ...checked, blockedChecks, state: 'blocked', note: `could not check: ${reason}`, nextCheckAt: new Date(now + SLOW_CHECK_MS).toISOString(), dismissed: rollout.state === 'blocked' ? rollout.dismissed : false }
 }
 
+export const recheckedRollout = (rollout: Rollout, now: number): Rollout => ({ ...rollout, state: 'waiting', note: 'checking again, asked by you', blockedChecks: 0, nextCheckAt: new Date(now).toISOString(), dismissed: true })
+
 export const rolloutPrompt = (sha: string): string =>
   [
     `Use the notify-deployed skill in status-query mode: has commit ${sha} reached the demo environment?`,
+    'It has reached demo when every demo service that runs code changed by this commit is set to an image that contains the commit and has its new pods ready. Old pods that are still shutting down do not count against it, and neither do services that do not use the changed code, even when their own rollout is unfinished.',
     'Check once. Do not start a monitor, do not send a notification, do not run any follow-up action, and do not change anything.',
     'Finish with one line of JSON and nothing after it:',
     '{"deployed": true | false | null, "detail": "<one sentence>"}',
