@@ -212,6 +212,13 @@ if (!process.env.VITEST) {
   holder.prReviewAutomationTimer.unref()
 }
 
+export const fixSeenOnDemo = async (ticket: string, prNumber: number): Promise<void> => {
+  await change((stored) => ({
+    ...stored,
+    rollouts: stored.rollouts.map((rollout) => (rollout.ticket === ticket && rollout.number === prNumber && rollout.state !== 'on-demo' ? { ...rollout, state: 'on-demo' as const, note: 'the dev test saw the fix working on demo', dismissed: true } : rollout)),
+  }))
+}
+
 export const automationState = async (ticket: string) => {
   const stored = await read()
   const project = projectOf(stored, ticket)

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { automationState } from './automation.ts'
+import { automationState, fixSeenOnDemo, pollProject } from './automation.ts'
 import { currentRun, type OnFinish, startRun, stopRun } from './claude.ts'
 import { loadHub, readProjects } from './hub.ts'
 import { machineOfProject } from './machines.ts'
@@ -101,6 +101,10 @@ export const afterJob =
         if (job.kind === 'fix' && typeof prUrl === 'string' && prUrl && typeof worktree === 'string' && worktree) {
           await adoptFix({ ticket: job.ticket, prUrl, worktree, sessionId, cwd }).catch((error: unknown) => console.error(`[pr-review] the session of job ${id} could not be attached to its pull request`, error))
         }
+      }
+      if (job.kind === 'verify' && job.state === 'done') {
+        if (job.result?.fixed === true && /^\d+$/.test(job.input.pr ?? '')) await fixSeenOnDemo(job.ticket, Number(job.input.pr))
+        await pollProject(job.ticket)
       }
       const { settings } = await automationState(job.ticket)
       for (const request of followUps(job, settings)) await addJob(job.ticket, request, 'app')

@@ -219,3 +219,18 @@ describe('the way of a merged fix to QA', () => {
     expect(demoProgress(null, null, 'Failed QA')[1].note).toContain('not watching')
   })
 })
+
+describe('a merged fix whose dev test passed', () => {
+  const waiting = { state: 'waiting' as const, note: 'old pods shutting down', mergedAt: '', lastCheckAt: null, nextCheckAt: '' }
+  const passed: BoardJob = { id: 'v', kind: 'verify', subject: '#7', state: 'done', input: {}, result: { fixed: true, detail: 'seen working', moved: ['A-1 -> Ready for QA'] } }
+
+  it('counts as on demo even when the rollout watch has not caught up', () => {
+    const steps = demoProgress(waiting, passed, 'Failed QA')
+    expect(steps.map((step) => step.state)).toEqual(['done', 'done', 'done', 'done'])
+    expect(steps[1].title).toBe('Reached demo')
+  })
+
+  it('shows the ticket as moved from what the test did, before Linear is read again', () => {
+    expect(demoProgress(waiting, passed, 'Failed QA')[3].title).toBe('Ticket moved to Ready for QA')
+  })
+})

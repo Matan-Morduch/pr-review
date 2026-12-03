@@ -253,11 +253,14 @@ export interface ProgressStep {
 const VERIFY_NOTE = (result: Record<string, unknown> | null): string => (typeof result?.detail === 'string' ? result.detail : '')
 
 export const demoProgress = (rollout: Pick<Rollout, 'state' | 'note' | 'mergedAt' | 'lastCheckAt' | 'nextCheckAt'> | null, check: BoardJob | null, bugState: string): ProgressStep[] => {
-  const onDemo = rollout?.state === 'on-demo'
-  const reaches: ProgressStep = !rollout
+  const passed = check?.state === 'done' && check.result?.fixed === true
+  const onDemo = rollout?.state === 'on-demo' || passed
+  const reaches: ProgressStep = !rollout && passed
+    ? { title: 'Reached demo', state: 'done', note: 'The dev test saw the fix working there.' }
+    : !rollout
     ? { title: 'Reaches demo', state: 'later', note: 'The app is not watching this merge (automatic actions were off when it merged, or it merged more than two days ago).' }
     : onDemo
-      ? { title: 'Reached demo', state: 'done', note: rollout.note }
+      ? { title: 'Reached demo', state: 'done', note: rollout.state === 'on-demo' ? rollout.note : 'The dev test saw the fix working there.' }
       : rollout.state === 'waiting'
         ? { title: 'Reaches demo', state: 'now', note: `Not fully there yet. ${rollout.note}` }
         : { title: 'Reaches demo', state: 'problem', note: rollout.note }
@@ -274,6 +277,9 @@ export const demoProgress = (rollout: Pick<Rollout, 'state' | 'note' | 'mergedAt
           : fixed === false
             ? { title: 'Dev tested on demo: the bug is still there', state: 'problem', note: VERIFY_NOTE(check.result) }
             : { title: 'Dev test on demo could not run', state: 'problem', note: VERIFY_NOTE(check.result) }
-  const moved: ProgressStep = WITH_QA(bugState) || /done/i.test(bugState) ? { title: `Ticket moved to ${bugState}`, state: 'done', note: '' } : { title: 'Ticket moves to Ready for QA', state: 'later', note: `Now: ${bugState}. It moves after a dev test that passed.` }
+  const movedTo = (Array.isArray(check?.result?.moved) ? check.result.moved : []).map((entry) => (typeof entry === 'string' ? /->\s*(.+)$/.exec(entry)?.[1]?.trim() : undefined)).find(Boolean)
+  const moved: ProgressStep = movedTo
+    ? { title: `Ticket moved to ${movedTo}`, state: 'done', note: '' }
+    : WITH_QA(bugState) || /done/i.test(bugState) ? { title: `Ticket moved to ${bugState}`, state: 'done', note: '' } : { title: 'Ticket moves to Ready for QA', state: 'later', note: `Now: ${bugState}. It moves after a dev test that passed.` }
   return [{ title: 'Merged', state: 'done', note: '' }, reaches, tested, moved]
 }

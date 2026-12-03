@@ -82,7 +82,7 @@ const stepsOf = (card: Card, fullstack: string | null): Step[] => {
   }
   if (card.step === 'demo') {
     const pr = card.mergedPrs.at(-1)
-    return pr === undefined
+    return pr === undefined || (card.last?.kind === 'verify' && card.last.result?.fixed === true)
       ? []
       : [
           {
