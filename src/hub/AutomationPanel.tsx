@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { dismissAutomationNotice, fetchAutomation, fetchJobs, fetchPeople, fetchSlackChannels, type JobView, loadSlackChannels, pollAutomation, requestJob, saveAutomationSettings, stopJob } from '../api'
 import { ClaudeText } from '../components/Markdown'
-import { useLockScroll } from '../lib/useLockScroll'
-import { BugChat } from './BugChat'
-import { BugTicketText } from './BugTicketText'
+import { prefetchBug } from './bugDetail'
+import { BugSheet } from './BugSheet'
 import { JOB_TITLE, type JobRequest } from './jobs'
 import { timeAgo } from '../lib/time'
 import { type AutomationView, attentionOf, BUG_STEPS, type BugCard, bugCard, jobsOfBug, openBugs, type ProjectSettings, type PrStates, WORKING_TEXT } from './automation'
@@ -120,17 +119,6 @@ export const AutomationPanel = ({ ticket, prs }: { ticket: string; prs: HubPr[] 
   }, [loadJobs, busy])
   const [pending, setPending] = useState<string[]>([])
   const [enlarged, setEnlarged] = useState<string | null>(null)
-  useLockScroll(enlarged !== null)
-  useEffect(() => {
-    if (enlarged === null) return
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      event.stopPropagation()
-      setEnlarged(null)
-    }
-    document.addEventListener('keydown', onKey, true)
-    return () => document.removeEventListener('keydown', onKey, true)
-  }, [enlarged])
   const ask = (job: JobRequest) => {
     const mark = `${job.kind}:${job.subject}`
     setPending((before) => [...before, mark])
@@ -244,44 +232,34 @@ export const AutomationPanel = ({ ticket, prs }: { ticket: string; prs: HubPr[] 
               .filter((card) => card.bug.id === enlarged)
               .map((card) => {
                 const { bug } = card
-                const history = jobsOfBug(bug.id, jobs).reverse()
                 const idle = card.working === null && starting(bug.id) === null
+                const need = needOf(card)
+                const shownPrs = [...card.openPrs, ...card.mergedPrs]
                 return (
-                  <div className="dialog-backdrop bug-dialog-backdrop" key={bug.id} onClick={() => setEnlarged(null)}>
-                    <div className="dialog bug-dialog" role="dialog" aria-label={`Bug ${bug.id}`} onClick={(event) => event.stopPropagation()}>
-                      <header className="dialog-head">
-                        <a className="hub-code" href={bug.url} target="_blank" rel="noreferrer">
-                          {bug.id}
-                        </a>
-                        <span className="muted">
-                          {bug.state} · {bug.assignee ?? 'nobody assigned'}
-                          {bug.creator ? ` · from ${bug.creator}` : ''}
-                        </span>
-                        <span className="file-spacer" />
-                        <a className="btn" href={bug.url} target="_blank" rel="noreferrer">
-                          Open in Linear
-                        </a>
-                        <button className="btn" onClick={() => setEnlarged(null)}>
-                          Close
-                        </button>
-                      </header>
-                      <div className="bug-dialog-body">
-                        <h2 className="bug-dialog-title">{bug.title}</h2>
-                        {[...card.openPrs, ...card.mergedPrs].length > 0 && (
-                          <div>
-                            Pull requests:{' '}
-                            {[...card.openPrs, ...card.mergedPrs].map((number) => {
-                              const link = prLink(number)
-                              return link ? (
-                                <a key={number} href={link}>
-                                  #{number}{' '}
-                                </a>
-                              ) : (
-                                <span key={number}>#{number} </span>
-                              )
-                            })}
-                          </div>
-                        )}
+                  <BugSheet
+                    key={bug.id}
+                    id={bug.id}
+                    project={ticket}
+                    title={bug.title}
+                    jobs={jobs}
+                    onClose={() => setEnlarged(null)}
+                    onSeen={(job) => void dismissAutomationNotice(`job:${job.id}`).then(loadJobs)}
+                    status={
+                      <>
+                        <div className="sheet-status-line">
+                          <strong>{BUG_STEPS.find((step) => step.step === card.step)?.title}</strong>
+                          {need && idle && <span className="bug-need">Needs you: {need}</span>}
+                          {shownPrs.map((number) => {
+                            const link = prLink(number)
+                            return link ? (
+                              <a key={number} href={link}>
+                                #{number}
+                              </a>
+                            ) : (
+                              <span key={number}>#{number}</span>
+                            )
+                          })}
+                        </div>
                         {card.working && (
                           <div className="bug-card-working">
                             <span className="spinner" />
@@ -301,32 +279,9 @@ export const AutomationPanel = ({ ticket, prs }: { ticket: string; prs: HubPr[] 
                             ))}
                           </div>
                         )}
-                        {history
-                          .filter((job) => job.kind !== 'chat' && (job.state === 'done' || job.state === 'failed'))
-                          .map((job) => (
-                            <details className="bug-dialog-run" key={job.id}>
-                              <summary>
-                                <span className="bug-dialog-run-head">
-                                  <strong>{JOB_TITLE[job.kind]}</strong>
-                                  <span className="muted">
-                                    {timeAgo(job.finishedAt ?? job.createdAt)} · {job.by === 'app' ? 'started by the app' : 'started by you'} · click to read it all
-                                  </span>
-                                </span>
-                                <span className={job.state === 'failed' ? 'hub-text-changed' : undefined}>{job.summary}</span>
-                              </summary>
-                              {job.needsYou && (
-                                <button className="btn" onClick={() => void dismissAutomationNotice(`job:${job.id}`).then(loadJobs)}>
-                                  Seen
-                                </button>
-                              )}
-                              {job.answer ? <ClaudeText text={job.answer} /> : <span className="muted">No answer.</span>}
-                            </details>
-                          ))}
-                        <BugTicketText id={bug.id} />
-                      </div>
-                      <BugChat project={ticket} bugId={bug.id} />
-                    </div>
-                  </div>
+                      </>
+                    }
+                  />
                 )
               })}
           {view && view.bugs.length > 0 && (
@@ -352,6 +307,7 @@ export const AutomationPanel = ({ ticket, prs }: { ticket: string; prs: HubPr[] 
                               role="button"
                               tabIndex={0}
                               title="Open this bug full size"
+                              onMouseEnter={() => prefetchBug(bug.id)}
                               onClick={(event) => (event.target as HTMLElement).closest('button, a') === null && setEnlarged(bug.id)}
                               onKeyDown={(event) => event.key === 'Enter' && event.target === event.currentTarget && setEnlarged(bug.id)}
                             >
