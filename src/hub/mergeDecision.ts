@@ -8,8 +8,9 @@ export interface MergeFacts {
   checks: string | null
   review: string | null
   busy: boolean
-  hasSession: boolean
   fixAttempts: number
+  checkFixAttempts: number
+  sinceCheckFixMs: number | null
 }
 
 export type MergeStep =
@@ -17,10 +18,13 @@ export type MergeStep =
   | { do: 'stop'; note: string }
   | { do: 'wait'; note: string; needsYou: boolean }
   | { do: 'fix'; why: 'conflicts' | 'behind' }
+  | { do: 'fix-checks' }
   | { do: 'ready' }
   | { do: 'merge' }
 
 export const MAX_FIXES = 2
+export const MAX_CHECK_FIXES = 3
+export const SETTLE_AFTER_CHECK_FIX_MS = 3 * 60 * 1000
 
 const wait = (note: string, needsYou = false): MergeStep => ({ do: 'wait', note, needsYou })
 
@@ -35,13 +39,17 @@ export const nextMergeStep = (facts: MergeFacts): MergeStep => {
   if (facts.mergeable === 'CONFLICTING' || behind) {
     const what = behind ? 'is behind its base branch' : 'has conflicts with its base branch'
     if (facts.busy) return wait(`${what}; Claude is busy on this PR`)
-    if (!facts.hasSession) return wait(`${what} and no Claude session is picked for it`, true)
     if (facts.fixAttempts >= MAX_FIXES) return { do: 'stop', note: `${what}, still, after Claude merged the base in ${MAX_FIXES} times` }
     return { do: 'fix', why: behind ? 'behind' : 'conflicts' }
   }
   if (facts.draft) return { do: 'ready' }
   if (facts.checks === 'PENDING' || facts.checks === 'EXPECTED') return wait('checks are running')
-  if (facts.checks === 'FAILURE' || facts.checks === 'ERROR') return wait('checks failed', true)
+  if (facts.checks === 'FAILURE' || facts.checks === 'ERROR') {
+    if (facts.busy) return wait('checks failed; Claude is busy on this PR')
+    if (facts.sinceCheckFixMs !== null && facts.sinceCheckFixMs < SETTLE_AFTER_CHECK_FIX_MS) return wait('checks still show as failed right after Claude worked on them; looking again in a few minutes')
+    if (facts.checkFixAttempts >= MAX_CHECK_FIXES) return { do: 'stop', note: `checks failed, still, after Claude worked on them ${MAX_CHECK_FIXES} times` }
+    return { do: 'fix-checks' }
+  }
   if (facts.review === 'CHANGES_REQUESTED' || facts.review === 'REVIEW_REQUIRED') return wait('GitHub needs a review approval from someone', true)
   if (facts.mergeState === 'CLEAN' || facts.mergeState === 'HAS_HOOKS') return { do: 'merge' }
   return wait(`GitHub does not allow the merge yet (${facts.mergeState.toLowerCase()})`, facts.mergeState === 'BLOCKED')
@@ -59,7 +67,7 @@ export const changeFingerprintInput = (files: { filename: string; status: string
     .join('\n\u0000')
 
 export interface FixAnswer {
-  result: 'pushed' | 'stopped' | 'blocked'
+  result: 'pushed' | 'rerun' | 'stopped' | 'blocked'
   logicChanged: boolean
   summary: string
 }
@@ -70,7 +78,7 @@ export const parseFixAnswer = (text: string): FixAnswer | null => {
   if (!last) return null
   try {
     const parsed = JSON.parse(last) as Partial<FixAnswer>
-    if (parsed.result !== 'pushed' && parsed.result !== 'stopped' && parsed.result !== 'blocked') return null
+    if (parsed.result !== 'pushed' && parsed.result !== 'rerun' && parsed.result !== 'stopped' && parsed.result !== 'blocked') return null
     return { result: parsed.result, logicChanged: parsed.logicChanged === true, summary: typeof parsed.summary === 'string' ? parsed.summary : '' }
   } catch {
     return null
@@ -92,3 +100,32 @@ export const fixPrompt = (pr: { number: number; headRef: string; baseRef: string
     '{"result": "pushed" | "stopped" | "blocked", "logicChanged": true | false, "summary": "one or two sentences"}',
     '`logicChanged` is true when anything you did changes the behaviour of the code this PR adds or changes.',
   ].join('\n')
+
+export const checkFixPrompt = (pr: { number: number; headRef: string; baseRef: string }, attempt: number): string =>
+  [
+    `This is the merge queue of the PR review app. PR #${pr.number} (branch \`${pr.headRef}\`) is approved by the reviewer and queued to merge into \`${pr.baseRef}\`, but its checks failed. Get them green so it can merge. This is attempt ${attempt} of ${MAX_CHECK_FIXES}.`,
+    '',
+    'Steps, in this checkout:',
+    '1. If the checkout has uncommitted changes to tracked files, or a merge, rebase, cherry-pick or revert in progress, change nothing and answer `blocked`.',
+    `2. \`git fetch origin ${pr.headRef}\` (a plain fetch, no depth flags) and make sure the checkout is on \`${pr.headRef}\` at the commit GitHub has; fast-forward it when it is behind.`,
+    `3. Find what failed: \`gh pr checks ${pr.number}\`, then the log of each failed job (\`gh run view <run id> --log-failed\`). Read the real error, not only the job name.`,
+    '4. When the failure is not caused by this PR (a flaky test, a timeout, a runner or network problem, a failure that is also on the base branch): rerun only the failed jobs (`gh run rerun <run id> --failed`), change no code and answer `rerun`.',
+    '5. When this PR causes it: fix the cause with the smallest change. That covers lint and formatting, compile errors, generated files that must be regenerated, and a test that has to follow a rename, a move or a signature change this PR made. Follow the repository rules, run the failing check locally when you can, commit in the repository\'s commit format and push the branch (no force push).',
+    '6. When getting green would mean changing how the code of this PR behaves, changing what a test expects about behaviour, choosing between two behaviours, skipping or deleting a test, or you cannot find the cause: push nothing, undo what you tried and answer `stopped` with what you found.',
+    '',
+    'Never merge the pull request yourself and never touch the base branch. The reviewer is not watching. End your answer with exactly one JSON object on its own line:',
+    '{"result": "pushed" | "rerun" | "stopped" | "blocked", "logicChanged": true | false, "summary": "one or two sentences: what failed and what you did"}',
+    '`logicChanged` is true when anything you pushed changes the behaviour of the code this PR adds or changes.',
+  ].join('\n')
+
+export type CheckFixOutcome = { keep: 'approval'; note: string } | { keep: 'nothing'; note: string } | { stop: true; note: string }
+
+export const afterCheckFix = (answer: FixAnswer | null, raw: string): CheckFixOutcome => {
+  if (!answer) return { stop: true, note: `Claude could not work on the failed checks: ${raw.slice(0, 200) || 'no answer'}` }
+  const said = answer.summary.trim()
+  if (answer.result === 'blocked') return { keep: 'nothing', note: `checks failed and the checkout is busy, trying again later. ${said}`.trim() }
+  if (answer.result === 'stopped') return { stop: true, note: `checks failed and Claude stopped: getting them green needs a decision from you. ${said}`.trim() }
+  if (answer.result === 'rerun') return { keep: 'nothing', note: `Claude reran the failed checks: not caused by this PR. ${said}`.trim() }
+  if (answer.logicChanged) return { keep: 'nothing', note: `Claude pushed a fix for the failed checks that changes behaviour: review and approve again. ${said}`.trim() }
+  return { keep: 'approval', note: `Claude pushed a fix for the failed checks; they are running again. ${said}`.trim() }
+}

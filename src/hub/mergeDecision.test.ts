@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changeFingerprintInput, type MergeFacts, nextMergeStep, parseFixAnswer } from './mergeDecision'
+import { afterCheckFix, changeFingerprintInput, checkFixPrompt, type MergeFacts, nextMergeStep, parseFixAnswer } from './mergeDecision'
 
 const facts = (change: Partial<MergeFacts> = {}): MergeFacts => ({
   state: 'open',
@@ -11,8 +11,9 @@ const facts = (change: Partial<MergeFacts> = {}): MergeFacts => ({
   checks: 'SUCCESS',
   review: null,
   busy: false,
-  hasSession: true,
   fixAttempts: 0,
+  checkFixAttempts: 0,
+  sinceCheckFixMs: null,
   ...change,
 })
 
@@ -24,7 +25,7 @@ describe('the next step of a queued merge', () => {
     expect(nextMergeStep(facts({ approved: 'changed' }))).toMatchObject({ do: 'wait', needsYou: true })
     expect(nextMergeStep(facts({ openParent: 12 }))).toEqual({ do: 'wait', note: 'waits for #12 to merge first', needsYou: false })
     expect(nextMergeStep(facts({ checks: 'PENDING', mergeState: 'BLOCKED' }))).toMatchObject({ do: 'wait', note: 'checks are running', needsYou: false })
-    expect(nextMergeStep(facts({ checks: 'FAILURE', mergeState: 'UNSTABLE' }))).toMatchObject({ do: 'wait', needsYou: true })
+    expect(nextMergeStep(facts({ checks: 'FAILURE', mergeState: 'UNSTABLE' }))).toEqual({ do: 'fix-checks' })
     expect(nextMergeStep(facts({ mergeState: 'BLOCKED' }))).toMatchObject({ do: 'wait', needsYou: true })
     expect(nextMergeStep(facts({ mergeable: 'UNKNOWN' }))).toMatchObject({ do: 'wait', needsYou: false })
   })
@@ -37,7 +38,6 @@ describe('the next step of a queued merge', () => {
     expect(nextMergeStep(facts({ draft: true, mergeState: 'DRAFT', mergeable: 'CONFLICTING' }))).toEqual({ do: 'fix', why: 'conflicts' })
     expect(nextMergeStep(facts({ mergeState: 'BEHIND' }))).toEqual({ do: 'fix', why: 'behind' })
     expect(nextMergeStep(facts({ mergeable: 'CONFLICTING', busy: true }))).toMatchObject({ do: 'wait', needsYou: false })
-    expect(nextMergeStep(facts({ mergeable: 'CONFLICTING', hasSession: false }))).toMatchObject({ do: 'wait', needsYou: true })
     expect(nextMergeStep(facts({ mergeable: 'CONFLICTING', fixAttempts: 2 }))).toMatchObject({ do: 'stop' })
     expect(nextMergeStep(facts({ draft: true, mergeState: 'DRAFT' }))).toEqual({ do: 'ready' })
   })
@@ -64,5 +64,47 @@ describe("Claude's answer to a merge fix", () => {
     expect(parseFixAnswer('{"result":"stopped","logicChanged":true,"summary":"x"}')?.result).toBe('stopped')
     expect(parseFixAnswer('all good')).toBeNull()
     expect(parseFixAnswer('{"result": "maybe"}')).toBeNull()
+  })
+})
+
+describe('failed checks on a queued pull request', () => {
+  const failed = (change: Partial<MergeFacts> = {}) => nextMergeStep(facts({ checks: 'FAILURE', mergeState: 'UNSTABLE', ...change }))
+
+  it('asks Claude to get them green, also when the pull request has no session yet', () => {
+    expect(failed()).toEqual({ do: 'fix-checks' })
+    expect(failed({ checks: 'ERROR' })).toEqual({ do: 'fix-checks' })
+  })
+
+  it('waits while Claude is busy, and for the new run to show up after a fix', () => {
+    expect(failed({ busy: true })).toMatchObject({ do: 'wait', needsYou: false })
+    expect(failed({ checkFixAttempts: 1, sinceCheckFixMs: 60_000 })).toMatchObject({ do: 'wait', needsYou: false })
+    expect(failed({ checkFixAttempts: 1, sinceCheckFixMs: 4 * 60_000 })).toEqual({ do: 'fix-checks' })
+  })
+
+  it('stops after three tries', () => {
+    expect(failed({ checkFixAttempts: 3, sinceCheckFixMs: 10 * 60_000 })).toMatchObject({ do: 'stop' })
+  })
+
+  it('does not start before you approved, or while a parent is open', () => {
+    expect(failed({ approved: 'changed' })).toMatchObject({ do: 'wait', needsYou: true })
+    expect(failed({ openParent: 7 })).toMatchObject({ do: 'wait' })
+  })
+
+  it('keeps your approval only for a pushed fix that does not change behaviour', () => {
+    const answer = (result: 'pushed' | 'rerun' | 'stopped' | 'blocked', logicChanged = false) => afterCheckFix({ result, logicChanged, summary: 'lint' }, '')
+    expect(answer('pushed')).toMatchObject({ keep: 'approval' })
+    expect(answer('pushed', true)).toMatchObject({ keep: 'nothing' })
+    expect(answer('rerun')).toMatchObject({ keep: 'nothing' })
+    expect(answer('blocked')).toMatchObject({ keep: 'nothing' })
+    expect(answer('stopped')).toMatchObject({ stop: true })
+    expect(afterCheckFix(null, 'ssh failed')).toEqual({ stop: true, note: 'Claude could not work on the failed checks: ssh failed' })
+  })
+
+  it('reads a rerun answer and tells Claude where the line is', () => {
+    expect(parseFixAnswer('done\n{"result": "rerun", "logicChanged": false, "summary": "flaky"}')).toEqual({ result: 'rerun', logicChanged: false, summary: 'flaky' })
+    const prompt = checkFixPrompt({ number: 12, headRef: 'me/fix', baseRef: 'master' }, 2)
+    expect(prompt).toContain('attempt 2 of 3')
+    expect(prompt).toContain('skipping or deleting a test')
+    expect(prompt).toContain('Never merge the pull request yourself')
   })
 })

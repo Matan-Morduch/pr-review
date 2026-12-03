@@ -3,7 +3,7 @@ import path from 'node:path'
 import { currentRun, type OnFinish, startRun } from './claude.ts'
 import { hostOfPr } from './machines.ts'
 import { DATA_DIR, githubToken, HttpError, readJson, writeJson } from './store.ts'
-import { changeFingerprintInput, fixPrompt, type MergeFacts, nextMergeStep, parseFixAnswer } from '../src/hub/mergeDecision.ts'
+import { afterCheckFix, changeFingerprintInput, checkFixPrompt, fixPrompt, MAX_CHECK_FIXES, type MergeFacts, nextMergeStep, parseFixAnswer } from '../src/hub/mergeDecision.ts'
 import type { PrRef } from '../src/lib/prRef.ts'
 
 const FILE = path.join(DATA_DIR, 'merge-queue.json')
@@ -24,6 +24,8 @@ export interface MergeEntry {
   approvedChange: string
   fixAttempts: number
   fixing: string | null
+  checkFixAttempts?: number
+  checkFixAt?: string | null
 }
 
 const keyOf = (ref: PrRef) => `${ref.owner}/${ref.repo}#${ref.number}`.toLowerCase()
@@ -113,6 +115,19 @@ const openParentOf = async (ref: PrRef, baseRef: string): Promise<number | null>
 interface FixFollowUp {
   type: 'merge-fix'
   ref: PrRef
+  what?: 'checks'
+}
+
+export interface QueueSession {
+  cwd: string
+  sessionId: string
+}
+
+let sessionFor: (ref: PrRef, headRef: string) => Promise<QueueSession> = async () => {
+  throw new Error('no way to create a Claude session')
+}
+export const onQueueNeedsSession = (find: (ref: PrRef, headRef: string) => Promise<QueueSession>) => {
+  sessionFor = find
 }
 
 export const isMergeFixFollowUp = (value: unknown): value is FixFollowUp => {
@@ -121,10 +136,26 @@ export const isMergeFixFollowUp = (value: unknown): value is FixFollowUp => {
   return typeof followUp === 'object' && followUp !== null && followUp.type === 'merge-fix' && typeof ref === 'object' && ref !== null && typeof ref.owner === 'string' && typeof ref.repo === 'string' && typeof ref.number === 'number'
 }
 
+const afterChecksFix = async (ref: PrRef, status: string, result: string): Promise<void> => {
+  const key = keyOf(ref)
+  const outcome = afterCheckFix(status === 'done' ? parseFixAnswer(result) : null, result)
+  const at = new Date().toISOString()
+  if ('stop' in outcome) return void (await changeEntry(key, { state: 'stopped', needsYou: true, note: outcome.note.slice(0, 400), fixing: null, checkFixAt: at }))
+  const approvedChange = outcome.keep === 'approval' ? await changeFingerprint(ref).catch(() => null) : null
+  await changeEntry(key, { note: outcome.note.slice(0, 400), fixing: null, checkFixAt: at, ...(approvedChange ? { approvedChange } : {}) })
+  console.log(`[pr-review] ${key} merge queue: ${outcome.note.slice(0, 160)}`)
+}
+
 export const afterMergeFix =
-  ({ ref }: FixFollowUp): OnFinish =>
+  ({ ref, what }: FixFollowUp): OnFinish =>
   (status, result) => {
     const key = keyOf(ref)
+    if (what === 'checks') {
+      void afterChecksFix(ref, status, result)
+        .then(() => checkOne(key))
+        .catch((error: unknown) => console.error(`[pr-review] ${key} merge queue`, error))
+      return
+    }
     const answer = status === 'done' ? parseFixAnswer(result) : null
     const change: Partial<MergeEntry> = !answer
       ? { state: 'stopped', needsYou: true, note: `Claude could not merge the base branch in: ${result.slice(0, 200) || 'no answer'}` }
@@ -157,8 +188,9 @@ const checkOne = async (key: string): Promise<void> => {
     checks: pr.commits.nodes[0]?.commit.statusCheckRollup?.state ?? null,
     review: pr.reviewDecision,
     busy: currentRun(key)?.status === 'running',
-    hasSession: Boolean(review?.target),
     fixAttempts: entry.fixAttempts,
+    checkFixAttempts: entry.checkFixAttempts ?? 0,
+    sinceCheckFixMs: entry.checkFixAt ? Date.now() - Date.parse(entry.checkFixAt) : null,
   }
   const step = nextMergeStep(facts)
   if (step.do === 'done') return void (await changeEntry(key, { state: 'merged', note: step.note, needsYou: false }))
@@ -169,9 +201,21 @@ const checkOne = async (key: string): Promise<void> => {
     console.log(`[pr-review] ${key} merge queue: marked ready for review`)
     return void (await changeEntry(key, { note: 'marked ready for review; checks are starting', needsYou: false }))
   }
+  if (step.do === 'fix-checks') {
+    const target = review?.target ?? (await sessionFor(ref, pr.headRefName))
+    const attempt = (entry.checkFixAttempts ?? 0) + 1
+    const followUp: FixFollowUp = { type: 'merge-fix', ref, what: 'checks' }
+    const started = startRun(
+      key,
+      { kind: 'chat', prompt: checkFixPrompt({ number: ref.number, headRef: pr.headRefName, baseRef: pr.baseRefName }, attempt), path: target.cwd, sessionId: target.sessionId, resume: true, host: hostOfPr(ref) },
+      afterMergeFix(followUp),
+      followUp,
+    )
+    console.log(`[pr-review] ${key} merge queue: asked Claude to get the failed checks green (attempt ${attempt})`)
+    return void (await changeEntry(key, { fixing: started.id, checkFixAttempts: attempt, checkFixAt: new Date().toISOString(), needsYou: false, note: `checks failed; Claude is working on them (try ${attempt} of ${MAX_CHECK_FIXES})` }))
+  }
   if (step.do === 'fix') {
-    const target = review?.target
-    if (!target) return
+    const target = review?.target ?? (await sessionFor(ref, pr.headRefName))
     const followUp: FixFollowUp = { type: 'merge-fix', ref }
     const started = startRun(
       key,

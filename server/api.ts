@@ -1,8 +1,9 @@
+import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import path from 'node:path'
 import { afterOrderRun, type OrderMode } from './afterOrder.ts'
-import { afterMergeFix, cancelMerge, closePr, isMergeFixFollowUp, listMergeQueue, queueMerge } from './mergeQueue.ts'
+import { afterMergeFix, cancelMerge, closePr, isMergeFixFollowUp, listMergeQueue, onQueueNeedsSession, queueMerge } from './mergeQueue.ts'
 import { afterReviewRun } from './afterReview.ts'
 import { changeImprovement, listImprovements } from './improvements.ts'
 import { activeRuns, currentRun, isValidRunRequest, type OnFinish, REMOTE_PATH, resumeKeptRuns, runningKeys, type RunRequest, startRun, stopRun, subscribe, UUID } from './claude.ts'
@@ -203,6 +204,22 @@ onFixOpenedPr(async ({ ticket, prUrl, worktree, sessionId, cwd }) => {
     if (before?.target) return
     await setPrMachine(ref, { machine: machine.id })
     await writeJson(reviewFile(ref), { ...emptyReview(), ...before, target: { cwd, worktree, sessionId, started: true }, revision: (before?.revision ?? 0) + 1 })
+  })
+})
+
+onQueueNeedsSession(async (ref, headRef) => {
+  const repo = `${ref.owner}/${ref.repo}`
+  const host = hostOfPr(ref)
+  const known = (await listTargets(repo, headRef, host)).worktrees[0]?.path
+  const created = known ? null : await createWorktree(repo, headRef, ref.number, host)
+  const tree = known ?? created?.path
+  if (!tree || !REMOTE_PATH.test(tree) || tree.includes('..')) throw new Error(created?.error ?? `no checkout of ${headRef} could be created for a Claude session`)
+  return serialized(reviewFile(ref), async () => {
+    const before = (await readJson(reviewFile(ref))) as Partial<ReviewState> | null
+    if (before?.target) return before.target
+    const target = { cwd: tree, worktree: tree, sessionId: randomUUID(), started: true }
+    await writeJson(reviewFile(ref), { ...emptyReview(), ...before, target, revision: (before?.revision ?? 0) + 1 })
+    return target
   })
 })
 
