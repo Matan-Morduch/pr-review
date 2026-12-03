@@ -100,7 +100,14 @@ const PROMPTS: Record<JobKind, PromptOf> = {
   verify: (ticket, input) =>
     [
       `The fix for ${input.bugs} (pull request #${input.pr}) of project ${ticket} was merged${input.sha ? ` as commit ${input.sha}` : ''}. First make sure that commit is fully rolled out on demo (notify-deployed skill, status-query mode, check once); when it is not, stop and answer with "fixed": null and what is still rolling out. Then check on demo that the bug is gone: follow the steps of the ticket with the browser tools, and check one neighbouring case that could have broken.`,
-      'Then, in Linear, for each of those tickets: when the bug is gone, move it to "Ready for QA" if someone else created it, or to "Done" if Matan created it, and add a comment saying it was checked on demo and how. When the bug is still there, leave the state as it is and add a comment with what you saw.',
+      ...(input.hold
+        ? [
+            `Only one part of this bug is in that pull request. Still open, and not yours to judge: ${input.hold}. Check only what this pull request changed; when the screen cannot show it without the missing part, check it through the API or the database instead.`,
+            'Do not move the ticket and do not change its state, whatever you find. Add one comment in Linear saying that this part was checked on demo, how, and what is still open.',
+          ]
+        : [
+            'Then, in Linear, for each of those tickets: when the bug is gone, move it to "Ready for QA" if someone else created it, or to "Done" if Matan created it, and add a comment saying it was checked on demo and how. When the bug is still there, leave the state as it is and add a comment with what you saw.',
+          ]),
       'When you could not run the check at all (no access to the feature, demo down, login failed), change nothing in Linear and answer with "fixed": null. Use false only when you saw the bug happen.',
       ENDING('{"fixed": true | false | null, "detail": "what you did and saw, or what stopped you", "moved": ["ANCR-1 -> Ready for QA"]}'),
     ].join('\n\n'),

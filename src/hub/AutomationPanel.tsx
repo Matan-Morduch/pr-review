@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { dismissAutomationNotice, fetchAutomation, fetchJobs, fetchPeople, fetchSlackChannels, type JobView, loadSlackChannels, pollAutomation, requestJob, saveAutomationSettings, stopJob } from '../api'
+import { dismissAutomationNotice, saveBugHold, fetchAutomation, fetchJobs, fetchPeople, fetchSlackChannels, type JobView, loadSlackChannels, pollAutomation, requestJob, saveAutomationSettings, stopJob } from '../api'
 import { ClaudeText } from '../components/Markdown'
 import { prefetchBug } from './bugDetail'
 import { BugSheet } from './BugSheet'
@@ -50,7 +50,7 @@ interface Step {
   blocked?: string
 }
 
-const stepsOf = (card: Card, fullstack: string | null): Step[] => {
+const stepsOf = (card: Card, fullstack: string | null, hold: string | null = null): Step[] => {
   const bug = card.bug.id
   const summary = text(card.finding?.result?.summary)
   const investigate: Step = {
@@ -82,14 +82,14 @@ const stepsOf = (card: Card, fullstack: string | null): Step[] => {
   }
   if (card.step === 'demo') {
     const pr = card.mergedPrs.at(-1)
-    return pr === undefined || (card.last?.kind === 'verify' && card.last.result?.fixed === true)
+    return pr === undefined || (card.last?.kind === 'verify' && card.last.result?.fixed === true && Array.isArray(card.last.result.moved) && card.last.result.moved.length > 0)
       ? []
       : [
           {
             request: {
               kind: 'verify',
               subject: `#${pr}`,
-              input: { bugs: bug, pr: String(pr) },
+              input: hold ? { bugs: bug, pr: String(pr), hold } : { bugs: bug, pr: String(pr) },
             },
             label: 'Check on demo',
             hint: 'Claude follows the steps of the ticket on demo, then moves the ticket in Linear when the bug is gone.',
@@ -118,6 +118,7 @@ export const AutomationPanel = ({ ticket, prs }: { ticket: string; prs: HubPr[] 
     return () => window.clearInterval(timer)
   }, [loadJobs, busy])
   const [pending, setPending] = useState<string[]>([])
+  const [holdDraft, setHoldDraft] = useState<string | null>(null)
   const [enlarged, setEnlarged] = useState<string | null>(null)
   const ask = (job: JobRequest) => {
     const mark = `${job.kind}:${job.subject}`
@@ -178,7 +179,7 @@ export const AutomationPanel = ({ ticket, prs }: { ticket: string; prs: HubPr[] 
   const fresh = stillOpen.filter((bug) => bug.isNew).length
   const prStates: PrStates = Object.fromEntries(prs.map((pr) => [pr.number, pr.state]))
   const withHubPrs = (bug: OpenBug): OpenBug => ({ ...bug, prs: [...new Set([...bug.prs, ...prs.filter((pr) => pr.tickets.includes(bug.id)).map((pr) => pr.number)])] })
-  const cards = stillOpen.map((bug) => bugCard(withHubPrs(bug), jobs, prStates))
+  const cards = stillOpen.map((bug) => bugCard(withHubPrs(bug), jobs, prStates, view?.holds[bug.id] ?? null))
   const rolloutOf = (card: Card) => view?.rollouts.find((entry) => card.mergedPrs.includes(entry.number)) ?? null
   const needOf = (card: Card) => (view ? attentionOf(card, view.settings.auto, view.settings.fullstack, card.last?.needsYou === true) : null)
   const needing = cards.filter((card) => needOf(card) !== null).length
@@ -263,7 +264,7 @@ export const AutomationPanel = ({ ticket, prs }: { ticket: string; prs: HubPr[] 
                         </div>
                         {card.mergedPrs.length > 0 && card.openPrs.length === 0 && (
                           <ol className="progress">
-                            {demoProgress(rolloutOf(card), jobsOfBug(bug.id, jobs).findLast((job) => job.kind === 'verify') ?? null, bug.state).map((step) => (
+                            {demoProgress(rolloutOf(card), jobsOfBug(bug.id, jobs).findLast((job) => job.kind === 'verify') ?? null, bug.state, view.holds[bug.id] ?? null).map((step) => (
                               <li className={`progress-step progress-${step.state}`} key={step.title}>
                                 <span className="progress-mark" aria-hidden="true">
                                   {step.state === 'now' ? <span className="spinner" /> : step.state === 'done' ? '✓' : step.state === 'problem' ? '!' : ''}
@@ -287,10 +288,34 @@ export const AutomationPanel = ({ ticket, prs }: { ticket: string; prs: HubPr[] 
                             </span>
                           </div>
                         )}
-                        {idle && (stepsOf(card, view.settings.fullstack).length > 0 || openPrButton(card)) && (
+                        {view.holds[bug.id] ? (
+                          <div className="hold-line">
+                            <span>
+                              <strong>Another part is still open:</strong> {view.holds[bug.id]}
+                            </span>
+                            <button className="btn" onClick={() => void act(() => saveBugHold(ticket, bug.id, null))} title="Ends the hold. Check on demo again afterwards; the ticket moves when that check passes.">
+                              The other part is done
+                            </button>
+                          </div>
+                        ) : holdDraft === null ? (
+                          <button className="link-button hold-start" onClick={() => setHoldDraft('')} title="For a bug with more than one part, for example a backend fix by you and a frontend fix by a teammate. While it is set, the dev test checks only your part, the ticket is not moved and no new fix starts.">
+                            Another part of this bug is still open…
+                          </button>
+                        ) : (
+                          <div className="hold-line">
+                            <input autoFocus value={holdDraft} onChange={(event) => setHoldDraft(event.target.value)} placeholder="What is still open and who does it, for example: the frontend part, by Meital" maxLength={120} spellCheck={false} />
+                            <button className="btn btn-primary" disabled={holdDraft.trim() === ''} onClick={() => void act(() => saveBugHold(ticket, bug.id, holdDraft.trim())).then(() => setHoldDraft(null))}>
+                              Save
+                            </button>
+                            <button className="btn" onClick={() => setHoldDraft(null)}>
+                              Cancel
+                            </button>
+                          </div>
+                        )}
+                        {idle && (stepsOf(card, view.settings.fullstack, view.holds[card.bug.id] ?? null).length > 0 || openPrButton(card)) && (
                           <div className="bug-card-actions">
                             {openPrButton(card)}
-                            {stepsOf(card, view.settings.fullstack).map((step) => (
+                            {stepsOf(card, view.settings.fullstack, view.holds[card.bug.id] ?? null).map((step) => (
                               <button className={step.primary ? 'btn btn-primary' : 'btn'} key={step.label} disabled={step.blocked !== undefined} title={step.blocked ?? step.hint} onClick={() => ask(step.request)}>
                                 {step.label}
                               </button>
@@ -383,10 +408,10 @@ export const AutomationPanel = ({ ticket, prs }: { ticket: string; prs: HubPr[] 
                                   {card.last.summary}
                                 </div>
                               )}
-                              {idle && (stepsOf(card, view.settings.fullstack).length > 0 || openPrButton(card)) && (
+                              {idle && (stepsOf(card, view.settings.fullstack, view.holds[card.bug.id] ?? null).length > 0 || openPrButton(card)) && (
                                 <div className="bug-card-actions">
                                   {openPrButton(card)}
-                                  {stepsOf(card, view.settings.fullstack).map((step) => (
+                                  {stepsOf(card, view.settings.fullstack, view.holds[card.bug.id] ?? null).map((step) => (
                                     <button className={step.primary ? 'btn btn-primary' : 'btn'} key={step.label} disabled={step.blocked !== undefined} title={step.blocked ?? step.hint} onClick={() => ask(step.request)}>
                                       {step.label}
                                     </button>

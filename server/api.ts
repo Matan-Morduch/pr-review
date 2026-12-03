@@ -16,7 +16,7 @@ import { autoViewed, withKeysViewed } from '../src/lib/imports.ts'
 import { builderFindings } from '../src/lib/builderCheck.ts'
 import { addMachine, hostOfPr, listMachines, machineLoads, machineOfProject, machineStatuses, removeMachine, setPrMachine, setProjectMachine } from './machines.ts'
 import { afterHandoff, afterOrchestrator, isHandoffFollowUp, isOrchestratorFollowUp, relayOrchestratorAnswer, sendOrchestratorHandoff, loadOrchestrator, orchestratorKey, requireTicket, resetOrchestrator, runOrchestrator, stopOrchestrator } from './orchestrator.ts'
-import { afterRollout, automationNotices, dismissNotice, isRolloutFollowUp, loadAutomation, pollNow, saveAutomationSettings } from './automation.ts'
+import { afterRollout, automationNotices, dismissNotice, isRolloutFollowUp, loadAutomation, pollNow, saveAutomationSettings, saveHold } from './automation.ts'
 import { linearPeople, linearStates, loadBugDetail, loadBugFile } from './hub.ts'
 import { loadSlackChannels, slackChannels } from './slackChannels.ts'
 import { afterJob, isJobFollowUp, jobNotices, listJobs, markJobSeen, onFixOpenedPr, requestJob, stopJob } from './jobs.ts'
@@ -450,6 +450,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   }
   if (url.pathname === '/automation' && req.method === 'GET') return loadAutomation(requireTicket(url.searchParams.get('ticket')))
   if (url.pathname === '/automation/settings' && req.method === 'PUT') return saveAutomationSettings(requireTicket(url.searchParams.get('ticket')), await requireJson(req))
+  if (url.pathname === '/automation/hold' && req.method === 'PUT') return saveHold(requireTicket(url.searchParams.get('ticket')), await requireJson(req))
   if (url.pathname === '/automation/poll' && req.method === 'POST') {
     await requireJson(req)
     return remote(pollNow(requireTicket(url.searchParams.get('ticket'))))

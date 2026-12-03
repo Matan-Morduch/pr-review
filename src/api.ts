@@ -348,6 +348,8 @@ export const fetchAutomation = (ticket: string) => request<AutomationView>(autom
 
 export const saveAutomationSettings = (ticket: string, settings: ProjectSettings) => request<AutomationView>(automationPath('/settings', ticket), { method: 'PUT', ...json(settings) })
 
+export const saveBugHold = (ticket: string, bug: string, note: string | null) => request<AutomationView>(automationPath('/hold', ticket), { method: 'PUT', ...json({ bug, note }) })
+
 export const pollAutomation = (ticket: string) => request<AutomationView>(automationPath('/poll', ticket), { method: 'POST', ...json({}) })
 
 export const fetchAutomationNotices = () => request<{ notices: ServerNotice[] }>('/api/automation/notices')

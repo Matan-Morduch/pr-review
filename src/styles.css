@@ -6260,3 +6260,27 @@ body.drawer-open .layout-wide > .sidebar-expand {
   line-height: 1.5;
   color: var(--muted);
 }
+
+.hold-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  font-size: calc(14px * var(--fs));
+}
+
+.hold-line input {
+  flex: 1 1 320px;
+  height: 32px;
+  padding: 0 10px;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.hold-start {
+  justify-self: start;
+  font-size: calc(13px * var(--fs));
+}

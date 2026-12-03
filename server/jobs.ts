@@ -139,8 +139,13 @@ const pump = async (ticket: string): Promise<void> => {
   for (const next of nextToStart(alive)) await start(next)
 }
 
+const holdOf = (bugs: string[], holds: Record<string, string>): { hold?: string } => {
+  const notes = bugs.map((bug) => holds[bug]).filter(Boolean)
+  return notes.length > 0 ? { hold: notes.join('; ') } : {}
+}
+
 const scheduleFor = async (ticket: string, stored: Stored): Promise<void> => {
-  const { settings, bugs, rollouts, done } = await automationState(ticket)
+  const { settings, bugs, rollouts, done, holds } = await automationState(ticket)
   if (!settings.auto) return
   const mine = stored.jobs.filter((job) => job.ticket === ticket)
   const has = (kind: JobKind, subject: string) => mine.some((job) => job.kind === kind && job.subject === subject)
@@ -150,7 +155,7 @@ const scheduleFor = async (ticket: string, stored: Stored): Promise<void> => {
   }
   for (const rollout of rollouts) {
     const subject = `#${rollout.number}`
-    if (rollout.state === 'on-demo' && rollout.bugTickets.length > 0 && !has('verify', subject)) await addJob(ticket, { kind: 'verify', subject, input: { bugs: rollout.bugTickets.join(', '), pr: String(rollout.number), sha: rollout.mergeSha } }, 'app')
+    if (rollout.state === 'on-demo' && rollout.bugTickets.length > 0 && !has('verify', subject)) await addJob(ticket, { kind: 'verify', subject, input: { bugs: rollout.bugTickets.join(', '), pr: String(rollout.number), sha: rollout.mergeSha, ...holdOf(rollout.bugTickets, holds) } }, 'app')
   }
   const monitored = stored.daily[ticket] ?? {}
   if (monitorDue(done, monitored['monitor:first'] ?? null, monitored.monitor ?? null, new Date())) {

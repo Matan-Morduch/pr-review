@@ -111,3 +111,7 @@ Every shortcut must be changeable in Settings. See "Keyboard shortcuts" in `READ
 - Jobs of different bugs run side by side (`MAX_PARALLEL` per project); two jobs of the same bug never overlap, because they resume the same Claude session (`sessions` in `data/jobs.json`, saved only after a job finished well).
 - When a fix job returns a pull request and its worktree, that session becomes the PR's review session (`onFixOpenedPr` in `server/api.ts`), unless the PR already has one.
 - `grant-feature`, `flag-status` and `open-flag` use the user's demo Backoffice token from `~/.pr-review/demo-backoffice-token` on that machine. Never print, copy or move that file, never send the token to any host but the demo Backoffice, and keep the commands limited to vendors the script created. `open-flag` only adds a business override for such a vendor: it must never open a flag for everybody or close one. `create-flag` creates a missing flag, always closed, scope `FE` or `MGMT` only, and refuses an existing key (the Backoffice route would replace it).
+
+## A bug with more than one part
+
+- A bug can carry a hold ("another part is still open", `holds` in `data/automation.json`). While it is set, the check on demo tests only the merged part, never moves the ticket, and the card waits with the teammates once that check passed. Releasing the hold and checking on demo again moves the ticket.

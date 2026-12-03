@@ -262,3 +262,18 @@ describe('a run you stopped', () => {
     expect(chatOf('SHOP-2', [stopped])[0]).toMatchObject({ question: 'do it', stopped: true })
   })
 })
+
+describe('a check on demo while another part of the bug is still open', () => {
+  const settings = { fullstack: null, slackChannel: null, auto: true }
+
+  it('checks only this part and never moves the ticket', () => {
+    const prompt = jobPrompt({ ticket: 'SHOP-1', kind: 'verify', input: { bugs: 'SHOP-2', pr: '7', hold: 'the frontend part by Dana' } }, settings)
+    expect(prompt).toContain('Still open, and not yours to judge: the frontend part by Dana')
+    expect(prompt).toContain('Do not move the ticket')
+    expect(prompt).not.toContain('move it to "Ready for QA"')
+  })
+
+  it('moves the ticket as usual without a hold', () => {
+    expect(jobPrompt({ ticket: 'SHOP-1', kind: 'verify', input: { bugs: 'SHOP-2', pr: '7' } }, settings)).toContain('move it to "Ready for QA"')
+  })
+})

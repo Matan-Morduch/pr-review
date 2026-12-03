@@ -234,3 +234,19 @@ describe('a merged fix whose dev test passed', () => {
     expect(demoProgress(waiting, passed, 'Failed QA')[3].title).toBe('Ticket moved to Ready for QA')
   })
 })
+
+describe('a bug with another part still open', () => {
+  const waiting = { state: 'on-demo' as const, note: 'live', mergedAt: '', lastCheckAt: null, nextCheckAt: '' }
+  const passed: BoardJob = { id: 'v', kind: 'verify', subject: '#7', state: 'done', input: { bugs: 'A-1' }, result: { fixed: true, detail: 'backend ok', moved: [] } }
+
+  it('says the ticket stays and what it waits for', () => {
+    const steps = demoProgress(waiting, passed, 'Failed QA', 'the frontend part by Dana')
+    expect(steps[2].title).toBe('Dev tested on demo: this part works')
+    expect(steps[3].title).toBe('Ticket stays where it is: waits for the frontend part by Dana')
+  })
+
+  it('waits with the teammates once its own part is merged and tested', () => {
+    expect(bugCard({ id: 'A-1', state: 'Failed QA', prs: [7] }, [passed], { 7: 'merged' }, 'the frontend part').step).toBe('others')
+    expect(bugCard({ id: 'A-1', state: 'Failed QA', prs: [7] }, [passed], { 7: 'merged' }).step).toBe('demo')
+  })
+})

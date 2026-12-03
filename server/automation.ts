@@ -39,6 +39,7 @@ interface ProjectState {
   lastPollAt: string | null
   pollError: string | null
   done: boolean
+  holds: Record<string, string>
 }
 
 interface Stored {
@@ -47,7 +48,7 @@ interface Stored {
   log: LogEntry[]
 }
 
-const EMPTY_PROJECT: ProjectState = { settings: DEFAULT_SETTINGS, known: {}, bugs: [], lastPollAt: null, pollError: null, done: false }
+const EMPTY_PROJECT: ProjectState = { settings: DEFAULT_SETTINGS, known: {}, bugs: [], lastPollAt: null, pollError: null, done: false, holds: {} }
 
 const read = async (): Promise<Stored> => {
   const stored = (await readJson(FILE)) as Partial<Stored> | null
@@ -222,7 +223,7 @@ export const fixSeenOnDemo = async (ticket: string, prNumber: number): Promise<v
 export const automationState = async (ticket: string) => {
   const stored = await read()
   const project = projectOf(stored, ticket)
-  return { settings: project.settings, bugs: project.bugs, done: project.done, rollouts: stored.rollouts.filter((rollout) => rollout.ticket === ticket) }
+  return { settings: project.settings, bugs: project.bugs, done: project.done, holds: project.holds, rollouts: stored.rollouts.filter((rollout) => rollout.ticket === ticket) }
 }
 
 export const isAutomatic = async (ticket: string): Promise<boolean> => projectOf(await read(), ticket).settings.auto
@@ -236,6 +237,7 @@ export const loadAutomation = async (ticket: string): Promise<AutomationView> =>
     settings: project.settings,
     bugs: project.bugs.map((bug) => ({ ...bug, firstSeenAt: project.known[bug.id]?.firstSeenAt ?? null, isNew: fresh.has(bug.id) })),
     rollouts: stored.rollouts.filter((rollout) => rollout.ticket === ticket).slice(-20),
+    holds: project.holds,
     log: stored.log.filter((entry) => entry.ticket === ticket && worthShowing(entry)).slice(-40),
     lastPollAt: project.lastPollAt,
     pollError: project.pollError,
@@ -255,6 +257,21 @@ export const saveAutomationSettings = async (ticket: string, body: Record<string
   await change((stored) => {
     const before = projectOf(stored, ticket)
     return { ...stored, projects: { ...stored.projects, [ticket]: { ...before, settings } } }
+  })
+  return loadAutomation(ticket)
+}
+
+const BUG_ID = /^[A-Za-z][A-Za-z0-9]{1,9}-\d{1,7}$/
+
+export const saveHold = async (ticket: string, body: Record<string, unknown>): Promise<AutomationView> => {
+  const bug = typeof body.bug === 'string' && BUG_ID.test(body.bug) ? body.bug.toUpperCase() : null
+  if (!bug) throw new HttpError(400, 'Which bug?')
+  const note = cleanText(body.note)
+  await change((stored) => {
+    const before = projectOf(stored, ticket)
+    const { [bug]: _dropped, ...others } = before.holds
+    const next = { ...stored, projects: { ...stored.projects, [ticket]: { ...before, holds: note ? { ...others, [bug]: note } : others } } }
+    return logged(next, ticket, note ? `${bug} waits for another part: ${note}` : `${bug}: the other part is done`)
   })
   return loadAutomation(ticket)
 }

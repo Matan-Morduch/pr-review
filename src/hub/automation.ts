@@ -55,6 +55,7 @@ export interface AutomationView {
   bugs: (BugTicket & { firstSeenAt: string | null; isNew: boolean })[]
   rollouts: Rollout[]
   log: LogEntry[]
+  holds: Record<string, string>
   lastPollAt: string | null
   pollError: string | null
   linear: boolean
@@ -205,7 +206,7 @@ const WITH_QA = (state: string) => /qa/i.test(state) && !/fail/i.test(state)
 export const jobsOfBug = <J extends BoardJob>(bugId: string, jobs: J[]): J[] =>
   jobs.filter((job) => job.subject === bugId || (job.kind === 'verify' && (job.input.bugs ?? '').split(/[\s,]+/).includes(bugId)))
 
-export const bugCard = <B extends { id: string; state: string; prs: number[] }, J extends BoardJob>(bug: B, jobs: J[], prStates: PrStates): BugCard<B, J> => {
+export const bugCard = <B extends { id: string; state: string; prs: number[] }, J extends BoardJob>(bug: B, jobs: J[], prStates: PrStates, hold: string | null = null): BugCard<B, J> => {
   const mine = jobsOfBug(bug.id, jobs)
   const working = mine.findLast((job) => job.state === 'queued' || job.state === 'running') ?? null
   const last = mine.findLast((job) => job.kind !== 'chat' && (job.state === 'done' || job.state === 'failed')) ?? null
@@ -215,7 +216,8 @@ export const bugCard = <B extends { id: string; state: string; prs: number[] }, 
   const prs = [...new Set([...bug.prs, ...fixed.filter((number): number is number => number !== null)])]
   const openPrs = prs.filter((number) => (prStates[number] ?? 'open') === 'open')
   const mergedPrs = prs.filter((number) => prStates[number] === 'merged')
-  const step: BugStep = WITH_QA(bug.state) || handedOver ? 'others' : openPrs.length > 0 ? 'review' : mergedPrs.length > 0 ? 'demo' : finding ? 'investigated' : 'new'
+  const partDone = hold !== null && openPrs.length === 0 && mergedPrs.length > 0 && mine.findLast((job) => job.kind === 'verify' && job.state === 'done')?.result?.fixed === true
+  const step: BugStep = WITH_QA(bug.state) || handedOver || partDone ? 'others' : openPrs.length > 0 ? 'review' : mergedPrs.length > 0 ? 'demo' : finding ? 'investigated' : 'new'
   return { bug, step, working, last, finding, openPrs, mergedPrs }
 }
 
@@ -252,7 +254,7 @@ export interface ProgressStep {
 
 const VERIFY_NOTE = (result: Record<string, unknown> | null): string => (typeof result?.detail === 'string' ? result.detail : '')
 
-export const demoProgress = (rollout: Pick<Rollout, 'state' | 'note' | 'mergedAt' | 'lastCheckAt' | 'nextCheckAt'> | null, check: BoardJob | null, bugState: string): ProgressStep[] => {
+export const demoProgress = (rollout: Pick<Rollout, 'state' | 'note' | 'mergedAt' | 'lastCheckAt' | 'nextCheckAt'> | null, check: BoardJob | null, bugState: string, hold: string | null = null): ProgressStep[] => {
   const passed = check?.state === 'done' && check.result?.fixed === true
   const onDemo = rollout?.state === 'on-demo' || passed
   const reaches: ProgressStep = !rollout && passed
@@ -273,11 +275,12 @@ export const demoProgress = (rollout: Pick<Rollout, 'state' | 'note' | 'mergedAt
       : check.state === 'failed'
         ? { title: 'Dev test on demo', state: 'problem', note: 'The run failed or was stopped.' }
         : fixed === true
-          ? { title: 'Dev tested on demo: the bug is gone', state: 'done', note: VERIFY_NOTE(check.result) }
+          ? { title: hold ? 'Dev tested on demo: this part works' : 'Dev tested on demo: the bug is gone', state: 'done', note: VERIFY_NOTE(check.result) }
           : fixed === false
             ? { title: 'Dev tested on demo: the bug is still there', state: 'problem', note: VERIFY_NOTE(check.result) }
             : { title: 'Dev test on demo could not run', state: 'problem', note: VERIFY_NOTE(check.result) }
   const movedTo = (Array.isArray(check?.result?.moved) ? check.result.moved : []).map((entry) => (typeof entry === 'string' ? /->\s*(.+)$/.exec(entry)?.[1]?.trim() : undefined)).find(Boolean)
+  if (hold && !movedTo) return [{ title: 'Merged', state: 'done', note: '' }, reaches, tested, { title: `Ticket stays where it is: waits for ${hold}`, state: 'later', note: 'When that part has landed, press "The other part is done" and check on demo again; the ticket moves then.' }]
   const moved: ProgressStep = movedTo
     ? { title: `Ticket moved to ${movedTo}`, state: 'done', note: '' }
     : WITH_QA(bugState) || /done/i.test(bugState) ? { title: `Ticket moved to ${bugState}`, state: 'done', note: '' } : { title: 'Ticket moves to Ready for QA', state: 'later', note: `Now: ${bugState}. It moves after a dev test that passed.` }
