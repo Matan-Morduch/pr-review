@@ -5564,7 +5564,7 @@ body.drawer-open .layout-wide > .sidebar-expand {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  height: 196px;
+  height: 216px;
   padding: 8px 10px;
   overflow: hidden;
   border: 1px solid var(--border);
@@ -5588,7 +5588,12 @@ body.drawer-open .layout-wide > .sidebar-expand {
 }
 
 .bug-card-new {
-  box-shadow: inset 2px 0 0 var(--accent);
+  box-shadow: inset 3px 0 0 var(--orange);
+}
+
+.bug-need {
+  font-weight: 600;
+  color: var(--orange);
 }
 
 .bug-card-head {
@@ -5664,7 +5669,7 @@ body.drawer-open .layout-wide > .sidebar-expand {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: calc(196px * 3 + 8px * 2);
+  max-height: calc(216px * 3 + 8px * 2);
   overflow-y: auto;
   scrollbar-width: thin;
 }

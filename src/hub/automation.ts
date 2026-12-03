@@ -195,6 +195,11 @@ export interface BugCard<B, J> {
   mergedPrs: number[]
 }
 
+export const prNumberOf = (url: unknown): number | null => {
+  const found = typeof url === 'string' ? /\/pull\/(\d+)/.exec(url) : null
+  return found ? Number(found[1]) : null
+}
+
 const WITH_QA = (state: string) => /qa/i.test(state) && !/fail/i.test(state)
 
 export const jobsOfBug = <J extends BoardJob>(bugId: string, jobs: J[]): J[] =>
@@ -206,8 +211,10 @@ export const bugCard = <B extends { id: string; state: string; prs: number[] }, 
   const last = mine.findLast((job) => job.state === 'done' || job.state === 'failed') ?? null
   const finding = mine.findLast((job) => job.kind === 'investigate' && job.state === 'done' && job.result !== null) ?? null
   const handedOver = mine.findLast((job) => job.kind === 'handover' && job.state === 'done')?.result?.done === true
-  const openPrs = bug.prs.filter((number) => (prStates[number] ?? 'open') === 'open')
-  const mergedPrs = bug.prs.filter((number) => prStates[number] === 'merged')
+  const fixed = mine.filter((job) => job.kind === 'fix' && job.state === 'done').map((job) => prNumberOf(job.result?.prUrl))
+  const prs = [...new Set([...bug.prs, ...fixed.filter((number): number is number => number !== null)])]
+  const openPrs = prs.filter((number) => (prStates[number] ?? 'open') === 'open')
+  const mergedPrs = prs.filter((number) => prStates[number] === 'merged')
   const step: BugStep = WITH_QA(bug.state) || handedOver ? 'others' : openPrs.length > 0 ? 'review' : mergedPrs.length > 0 ? 'demo' : finding ? 'investigated' : 'new'
   return { bug, step, working, last, finding, openPrs, mergedPrs }
 }
@@ -221,4 +228,17 @@ export const WORKING_TEXT: Record<string, string> = {
   fix: 'Fixing',
   handover: 'Handing over',
   verify: 'Checking on demo',
+}
+
+export const attentionOf = <B, J extends BoardJob>(card: BugCard<B, J>, automatic: boolean, fullstack: string | null, lastNeedsYou: boolean): string | null => {
+  if (card.working) return null
+  if (card.last?.state === 'failed' && lastNeedsYou) return 'the last run failed'
+  if (card.step === 'others') return null
+  if (card.step === 'review') return 'review the fix'
+  if (card.step === 'demo') return lastNeedsYou ? 'the check on demo did not pass' : null
+  if (card.step === 'new') return automatic ? null : 'not started'
+  const area = card.finding?.result?.area
+  if (card.finding?.result?.sure !== true || (area !== 'backend' && area !== 'frontend')) return 'Claude is not sure, decide'
+  if (area === 'frontend') return fullstack && automatic && !lastNeedsYou ? null : 'hand it over'
+  return automatic && !lastNeedsYou ? null : 'start the fix'
 }

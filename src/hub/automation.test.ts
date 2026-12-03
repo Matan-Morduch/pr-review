@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { afterRolloutCheck, type BoardJob, bugCard, firstCheckAt, newBugs, noticesOf, parseRolloutAnswer, type Rollout, withBugsSeen, worthShowing } from './automation'
+import { afterRolloutCheck, attentionOf, type BoardJob, bugCard, firstCheckAt, newBugs, noticesOf, parseRolloutAnswer, type Rollout, withBugsSeen, worthShowing } from './automation'
 
 const bug = (id: string, stateType = 'started') => ({ id, title: `Bug ${id}`, stateType })
 
@@ -150,5 +150,41 @@ describe('bug board', () => {
   it('leaves switch flips out of the activity list', () => {
     expect(worthShowing({ at: '', ticket: 'A', text: 'Automatic actions turned on' })).toBe(false)
     expect(worthShowing({ at: '', ticket: 'A', text: 'New bug ticket A-1: x' })).toBe(true)
+  })
+})
+
+describe('what on the board needs you', () => {
+  const ticket = (state = 'Failed QA', prs: number[] = []) => ({ id: 'A-1', state, prs })
+  const job = (kind: string, state: BoardJob['state'], result: Record<string, unknown> | null = null): BoardJob => ({ id: `${kind}-${state}`, kind, subject: 'A-1', state, input: {}, result })
+  const need = (jobs: BoardJob[], automatic: boolean, prs: number[] = [], lastNeedsYou = false, state = 'Failed QA') => attentionOf(bugCard(ticket(state, prs), jobs, {}), automatic, 'Dana', lastNeedsYou)
+
+  it('moves a bug to review as soon as its fix opened a pull request, before Linear knows the link', () => {
+    const card = bugCard(ticket(), [job('fix', 'done', { prUrl: 'https://github.com/acme/mono/pull/41' })], {})
+    expect([card.step, card.openPrs]).toEqual(['review', [41]])
+  })
+
+  it('asks you to review an open fix', () => {
+    expect(need([], true, [7])).toBe('review the fix')
+  })
+
+  it('asks nothing while Claude works, while it waits for QA, or while the app will take the next step itself', () => {
+    expect(need([job('investigate', 'running')], false)).toBeNull()
+    expect(need([], false, [], false, 'Ready for QA')).toBeNull()
+    expect(need([], true)).toBeNull()
+    expect(need([job('investigate', 'done', { area: 'backend', sure: true })], true)).toBeNull()
+  })
+
+  it('asks you to start things when the app does not act by itself', () => {
+    expect(need([], false)).toBe('not started')
+    expect(need([job('investigate', 'done', { area: 'backend', sure: true })], false)).toBe('start the fix')
+    expect(need([job('investigate', 'done', { area: 'frontend', sure: true })], false)).toBe('hand it over')
+  })
+
+  it('asks you to decide when Claude could not tell', () => {
+    expect(need([job('investigate', 'done', { area: 'unclear', sure: false })], true, [], true)).toBe('Claude is not sure, decide')
+  })
+
+  it('tells you about a failed run', () => {
+    expect(need([job('investigate', 'failed')], true, [], true)).toBe('the last run failed')
   })
 })

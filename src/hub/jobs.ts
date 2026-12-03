@@ -205,7 +205,7 @@ export const jobSummary = (job: Job): string => {
     case 'handover':
       return `${result.done === true ? 'handed over' : 'not handed over'}: ${text(result.detail)}`
     case 'fix':
-      return `${text(result.prUrl) || 'no pull request'} · ${text(result.summary)}`
+      return `${/\/pull\/(\d+)/.test(text(result.prUrl)) ? `pull request #${/\/pull\/(\d+)/.exec(text(result.prUrl))?.[1]} opened` : 'no pull request'} · ${text(result.summary)}`
     case 'verify':
       return `${result.fixed === true ? 'fixed on demo' : result.fixed === false ? 'NOT fixed on demo' : 'could not check on demo'}: ${text(result.detail)}`
     case 'ticket':
