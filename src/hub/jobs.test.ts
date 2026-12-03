@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dueAtHours, followUps, type Job, jobPrompt, jobSummary, laterSteps, needsYou, parseJobResult, monitorDue } from './jobs'
+import { dueAtHours, followUps, type Job, jobPrompt, jobSummary, laterSteps, needsYou, parseJobResult, laneOf, monitorDue, nextToStart } from './jobs'
 
 const settings = { fullstack: 'Dana Levi', slackChannel: '#shop-checkout', auto: true }
 
@@ -154,5 +154,26 @@ describe('the demo account script', () => {
 
   it('is not offered to jobs that never touch demo', () => {
     expect(jobPrompt({ ticket: 'SHOP-1', kind: 'done-report', input: {} }, settings, '/x/anchor-demo.mjs')).not.toContain('anchor-demo')
+  })
+})
+
+describe('running jobs side by side', () => {
+  const entry = (id: string, state: Job['state'], subject: string, kind: Job['kind'] = 'investigate', input: Record<string, string> = {}): Job => ({ id, ticket: 'SHOP-1', kind, subject, input, state, by: 'you', createdAt: '', startedAt: null, finishedAt: null, result: null, answer: null, seen: false })
+
+  it('starts one job per bug at the same time', () => {
+    expect(nextToStart([entry('a', 'queued', 'SHOP-2'), entry('b', 'queued', 'SHOP-3'), entry('c', 'queued', 'SHOP-4')]).map((job) => job.id)).toEqual(['a', 'b', 'c'])
+  })
+
+  it('keeps the second job of a bug waiting until the first is finished, because they share one session', () => {
+    expect(nextToStart([entry('a', 'running', 'SHOP-2'), entry('b', 'queued', 'SHOP-2', 'fix'), entry('c', 'queued', 'SHOP-3')]).map((job) => job.id)).toEqual(['c'])
+    expect(nextToStart([entry('a', 'queued', 'SHOP-2'), entry('b', 'queued', 'SHOP-2', 'fix')]).map((job) => job.id)).toEqual(['a'])
+  })
+
+  it('never runs more than the limit at once', () => {
+    expect(nextToStart([entry('a', 'running', 'SHOP-2'), entry('b', 'running', 'SHOP-3'), entry('c', 'queued', 'SHOP-4'), entry('d', 'queued', 'SHOP-5')], 3).map((job) => job.id)).toEqual(['c'])
+  })
+
+  it('counts a check on demo as work on the bug it checks', () => {
+    expect(laneOf(entry('a', 'queued', '#7', 'verify', { bugs: 'SHOP-2, SHOP-3' }))).toBe('SHOP-2')
   })
 })

@@ -14,12 +14,12 @@ import { createWorktree, listTargets, readTranscript, syncSkill, vmStatus, workt
 import { formatPrRef, parsePrRef, type PrRef } from '../src/lib/prRef.ts'
 import { autoViewed, withKeysViewed } from '../src/lib/imports.ts'
 import { builderFindings } from '../src/lib/builderCheck.ts'
-import { addMachine, hostOfPr, listMachines, machineLoads, machineStatuses, removeMachine, setPrMachine, setProjectMachine } from './machines.ts'
+import { addMachine, hostOfPr, listMachines, machineLoads, machineOfProject, machineStatuses, removeMachine, setPrMachine, setProjectMachine } from './machines.ts'
 import { afterHandoff, afterOrchestrator, isHandoffFollowUp, isOrchestratorFollowUp, relayOrchestratorAnswer, sendOrchestratorHandoff, loadOrchestrator, orchestratorKey, requireTicket, resetOrchestrator, runOrchestrator, stopOrchestrator } from './orchestrator.ts'
 import { afterRollout, automationNotices, dismissNotice, isRolloutFollowUp, loadAutomation, pollNow, saveAutomationSettings } from './automation.ts'
 import { linearPeople, linearStates, loadBugDetail, loadBugFile } from './hub.ts'
 import { loadSlackChannels, slackChannels } from './slackChannels.ts'
-import { afterJob, isJobFollowUp, jobNotices, listJobs, markJobSeen, requestJob, stopJob } from './jobs.ts'
+import { afterJob, isJobFollowUp, jobNotices, listJobs, markJobSeen, onFixOpenedPr, requestJob, stopJob } from './jobs.ts'
 import { markBuildersApplied, publicSkipReview, readSkipReview, saveSkipReview } from './skipReview.ts'
 import { type AfterReview, isAfterReview } from '../src/review/afterReview.ts'
 import { feedbackReport } from '../src/review/feedbackReport.ts'
@@ -192,6 +192,18 @@ const serialized = <T>(key: string, work: () => Promise<T>): Promise<T> => {
   )
   return result
 }
+
+onFixOpenedPr(async ({ ticket, prUrl, worktree, sessionId, cwd }) => {
+  const ref = parsePrRef(prUrl, DEFAULT_REPO)
+  if (!ref || !REMOTE_PATH.test(worktree) || worktree.includes('..') || !REMOTE_PATH.test(cwd)) return
+  const machine = await machineOfProject(ticket)
+  await serialized(reviewFile(ref), async () => {
+    const before = (await readJson(reviewFile(ref))) as Partial<ReviewState> | null
+    if (before?.target) return
+    await setPrMachine(ref, { machine: machine.id })
+    await writeJson(reviewFile(ref), { ...emptyReview(), ...before, target: { cwd, worktree, sessionId, started: true }, revision: (before?.revision ?? 0) + 1 })
+  })
+})
 
 const keyOf = (ref: PrRef) => `${ref.owner}/${ref.repo}#${ref.number}`.toLowerCase()
 

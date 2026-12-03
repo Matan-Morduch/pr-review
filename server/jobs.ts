@@ -8,7 +8,7 @@ import { machineOfProject } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { repoRoot, syncTool } from './vm.ts'
 import type { ServerNotice } from '../src/hub/automation.ts'
-import { DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, modelsOf, monitorDue, usesDemo, needsYou, parseJobResult } from '../src/hub/jobs.ts'
+import { DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, keepsSession, laneOf, modelsOf, monitorDue, nextToStart, usesDemo, needsYou, parseJobResult } from '../src/hub/jobs.ts'
 
 const FILE = path.join(DATA_DIR, 'jobs.json')
 const TICK_MS = 60_000
@@ -18,14 +18,35 @@ const DEFAULT_REPO = process.env.PR_REVIEW_DEFAULT_REPO ?? 'anchor-g/mono'
 const DEMO_TOOL = path.resolve('demo-tools', 'anchor-demo.mjs')
 const NEEDS_FIRST_LOOK = /failed qa|triage|to do|backlog/i
 
+interface BugSession {
+  sessionId: string
+  cwd: string
+}
+
 interface Stored {
   jobs: Job[]
   daily: Record<string, Record<string, string>>
+  sessions: Record<string, BugSession>
+}
+
+const sessionKey = (job: Pick<Job, 'ticket' | 'kind' | 'subject' | 'input'>) => `${job.ticket}:${laneOf(job)}`
+
+export interface FixedPr {
+  ticket: string
+  prUrl: string
+  worktree: string
+  sessionId: string
+  cwd: string
+}
+
+let adoptFix: (fixed: FixedPr) => Promise<void> = async () => undefined
+export const onFixOpenedPr = (adopt: (fixed: FixedPr) => Promise<void>) => {
+  adoptFix = adopt
 }
 
 const read = async (): Promise<Stored> => {
   const stored = (await readJson(FILE)) as Partial<Stored> | null
-  return { jobs: stored?.jobs ?? [], daily: stored?.daily ?? {} }
+  return { jobs: stored?.jobs ?? [], daily: stored?.daily ?? {}, sessions: stored?.sessions ?? {} }
 }
 
 let writing: Promise<unknown> = Promise.resolve()
@@ -72,6 +93,15 @@ export const afterJob =
       const stored = await changeJob(id, (job) => ({ ...job, state: status === 'done' ? 'done' : 'failed', finishedAt: new Date().toISOString(), answer: result.slice(0, MAX_ANSWER), result: status === 'done' ? parseJobResult(result) : null }))
       const job = stored.jobs.find((candidate) => candidate.id === id)
       if (!job) return
+      const { sessionId, cwd } = job
+      if (job.state === 'done' && keepsSession(job.kind) && sessionId && cwd) {
+        await change((before) => ({ ...before, sessions: { ...before.sessions, [sessionKey(job)]: { sessionId, cwd } } }))
+        const prUrl = job.result?.prUrl
+        const worktree = job.result?.worktree
+        if (job.kind === 'fix' && typeof prUrl === 'string' && prUrl && typeof worktree === 'string' && worktree) {
+          await adoptFix({ ticket: job.ticket, prUrl, worktree, sessionId, cwd }).catch((error: unknown) => console.error(`[pr-review] the session of job ${id} could not be attached to its pull request`, error))
+        }
+      }
       const { settings } = await automationState(job.ticket)
       for (const request of followUps(job, settings)) await addJob(job.ticket, request, 'app')
       await pump(job.ticket)
@@ -80,14 +110,17 @@ export const afterJob =
 
 const start = async (job: Job): Promise<void> => {
   const followUp: JobFollowUp = { type: 'job', id: job.id }
-  await changeJob(job.id, (before) => ({ ...before, state: 'running', startedAt: new Date().toISOString() }))
+  const marked = await changeJob(job.id, (before) => ({ ...before, state: 'running', startedAt: new Date().toISOString() }))
   try {
     const [machine, { settings }] = await Promise.all([machineOfProject(job.ticket), automationState(job.ticket)])
     const repo = (await loadHub(false)).projects.find((project) => project.ticket === job.ticket)?.prs[0]?.repo ?? DEFAULT_REPO
     const cwd = (await repoRoot(repo, machine.host)).root
     if (!cwd) throw new Error(`no clone of ${repo} on ${machine.name}`)
     const demoTool = usesDemo(job.kind) ? (await syncTool('anchor-demo.mjs', await readFile(DEMO_TOOL, 'utf8'), machine.host)).path : null
-    startRun(jobKey(job.id), { kind: `job:${job.kind}`, prompt: jobPrompt(job, settings, demoTool), path: cwd, sessionId: randomUUID(), resume: false, host: machine.host, ...modelsOf(job.kind) }, afterJob(followUp), followUp)
+    const known = keepsSession(job.kind) ? marked.sessions[sessionKey(job)] : undefined
+    const session = known && known.cwd === cwd ? { sessionId: known.sessionId, resume: true } : { sessionId: randomUUID(), resume: false }
+    await changeJob(job.id, (before) => ({ ...before, sessionId: session.sessionId, cwd }))
+    startRun(jobKey(job.id), { kind: `job:${job.kind}`, prompt: jobPrompt(job, settings, demoTool), path: cwd, ...session, host: machine.host, ...modelsOf(job.kind) }, afterJob(followUp), followUp)
   } catch (failure) {
     afterJob(followUp)('error', failure instanceof Error ? failure.message : String(failure), { id: '', kind: '', status: 'error', startedAt: '', finishedAt: null, sessionId: '', result: null, events: [] })
   }
@@ -98,9 +131,8 @@ const pump = async (ticket: string): Promise<void> => {
   const mine = jobs.filter((job) => job.ticket === ticket)
   const lost = mine.filter((job) => job.state === 'running' && currentRun(jobKey(job.id))?.status !== 'running' && Date.now() - Date.parse(job.startedAt ?? job.createdAt) > 2 * TICK_MS)
   for (const job of lost) await changeJob(job.id, (before) => (before.state === 'running' ? { ...before, state: 'failed', finishedAt: new Date().toISOString(), answer: before.answer ?? 'The run was lost (the app restarted before it started, or its answer never arrived).' } : before))
-  if (mine.some((job) => job.state === 'running' && !lost.includes(job))) return
-  const next = mine.find((job) => job.state === 'queued')
-  if (next) await start(next)
+  const alive = mine.filter((job) => !lost.includes(job))
+  for (const next of nextToStart(alive)) await start(next)
 }
 
 const scheduleFor = async (ticket: string, stored: Stored): Promise<void> => {

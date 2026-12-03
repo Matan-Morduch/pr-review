@@ -105,3 +105,8 @@ Every shortcut must be changeable in Settings. See "Keyboard shortcuts" in `READ
 - The app copies it to `~/.pr-review/` on the project's machine before a job that works on demo (dev test, investigate, check on demo) and tells Claude about it in the prompt.
 - It saves what it creates in `~/.pr-review/demo-accounts.json` on that machine (mode 0600) and returns the saved account on the next call; `--new` forces a fresh one. Never copy that file elsewhere or print its passwords.
 - Running it with `--new`, or on a machine with nothing saved, creates real accounts on demo. Do that only when a test needs one.
+
+## Bug jobs: one session per bug
+
+- Jobs of different bugs run side by side (`MAX_PARALLEL` per project); two jobs of the same bug never overlap, because they resume the same Claude session (`sessions` in `data/jobs.json`, saved only after a job finished well).
+- When a fix job returns a pull request and its worktree, that session becomes the PR's review session (`onFixOpenedPr` in `server/api.ts`), unless the PR already has one.

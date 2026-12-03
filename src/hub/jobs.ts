@@ -18,6 +18,8 @@ export interface Job {
   result: Record<string, unknown> | null
   answer: string | null
   seen: boolean
+  sessionId?: string
+  cwd?: string
 }
 
 export interface JobRequest {
@@ -86,7 +88,7 @@ const PROMPTS: Record<JobKind, PromptOf> = {
       'Work in a new git worktree on a new branch from the latest master; do not touch any other checkout or branch. Follow the repository rules: a failing test first, then the fix, all tests of the area green.',
       `Open the pull request as a draft, with ${input.bug} in the title in the repository's commit format, and link it to the Linear ticket. Then stop: Matan reviews it.`,
       LIMITS,
-      ENDING('{"prUrl": "", "branch": "", "summary": "what was wrong and what you changed", "tested": "what you ran"}'),
+      ENDING('{"prUrl": "", "branch": "", "worktree": "absolute path of the worktree you worked in", "summary": "what was wrong and what you changed", "tested": "what you ran"}'),
     ].join('\n\n'),
   verify: (ticket, input) =>
     [
@@ -281,3 +283,23 @@ export const DAILY: { kind: JobKind; hours: number[]; needsChannel: boolean }[] 
   { kind: 'spec-sync', hours: [10, 18], needsChannel: true },
   { kind: 'improvements', hours: [11], needsChannel: true },
 ]
+
+const BUG_KINDS: JobKind[] = ['investigate', 'fix', 'handover', 'verify']
+
+export const keepsSession = (kind: JobKind): boolean => BUG_KINDS.includes(kind)
+
+export const laneOf = (job: Pick<Job, 'kind' | 'subject' | 'input'>): string => (job.kind === 'verify' ? ((job.input.bugs ?? '').split(/[\s,]+/).find(Boolean) ?? job.subject) : job.subject)
+
+export const MAX_PARALLEL = 4
+
+export const nextToStart = (jobs: Job[], limit: number = MAX_PARALLEL): Job[] => {
+  const busy = new Set(jobs.filter((job) => job.state === 'running').map(laneOf))
+  const picked: Job[] = []
+  for (const job of jobs) {
+    if (busy.size >= limit) break
+    if (job.state !== 'queued' || busy.has(laneOf(job))) continue
+    busy.add(laneOf(job))
+    picked.push(job)
+  }
+  return picked
+}
