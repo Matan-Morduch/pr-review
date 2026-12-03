@@ -133,7 +133,13 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, onReviewAn
   const [targets, setTargets] = useState<VmTargets | null>(null)
   const [targetsLoading, setTargetsLoading] = useState(false)
   const [newSessionAsks, setNewSessionAsks] = useState(0)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setErrorState] = useState<string | null>(null)
+  const errorRef = useRef<string | null>(null)
+  const setError = useCallback((next: string | null) => {
+    errorRef.current = next
+    setErrorState(next)
+  }, [])
+  const [askFailure, setAskFailure] = useState<{ draft: string; text: string } | null>(null)
   const [sectionId, setSectionId] = useState<string | null>(null)
   const [orderLog, setOrderLog] = useState<CheckedOrderEntry[]>([])
   const orderLogRef = useRef(orderLog)
@@ -314,7 +320,10 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, onReviewAn
   const ensureTarget = useCallback(async (): Promise<boolean> => {
     if (stateRef.current.target) return true
     const pr = dataRef.current
-    if (!pr) return false
+    if (!pr) {
+      setError('The pull request is not loaded yet. Try again in a moment.')
+      return false
+    }
     try {
       const found = await lookUpWithWorktree(formatPrRef(pr.ref), pr.pr.headRef)
       const tree = found.worktrees[0]
@@ -718,11 +727,14 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, onReviewAn
         nextCommentId: Math.max(current.nextCommentId, id + 1),
       }))
       setStartingAskId(id)
+      setAskFailure(null)
+      setError(null)
       const giveBack = () => {
         update((current) => ({ ...current, questions: current.questions.filter((candidate) => candidate.id !== id) }))
         const draft = draftId('line', path, line.key, 'ask')
         writeDraft(draft, text)
         openDraft(draft)
+        setAskFailure({ draft, text: errorRef.current ?? 'The question could not be sent, and the app got no reason.' })
       }
       try {
         const ready = await ensureTarget()
@@ -1231,6 +1243,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, onReviewAn
     followUp,
     deleteThread,
     startingAskId,
+    askFailure,
     askingId: run?.status === 'running' && run.kind.startsWith(ASK_KIND) ? Number(run.kind.slice(ASK_KIND.length)) : null,
     explainingKey: run?.status === 'running' && run.kind.startsWith(EXPLAIN_KIND) ? run.kind.slice(EXPLAIN_KIND.length) : null,
     approve,

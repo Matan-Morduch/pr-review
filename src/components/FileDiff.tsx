@@ -47,6 +47,7 @@ interface Props {
   threads?: QuestionThread[]
   askingId?: number | null
   startingAskId?: number | null
+  askFailure?: { draft: string; text: string } | null
   askDisabled?: boolean
   onAsk?: (path: string, line: DiffLine, text: string) => void
   onFollowUp?: (id: number, text: string) => void
@@ -172,6 +173,7 @@ export const FileDiff = memo(function FileDiff({
   threads = NO_THREADS,
   askingId = null,
   startingAskId = null,
+  askFailure = null,
   askDisabled = false,
   onAsk,
   onFollowUp,
@@ -693,6 +695,7 @@ export const FileDiff = memo(function FileDiff({
                       submitLabel="Ask"
                       onCancel={() => undefined}
                       note={askDisabled ? 'This PR has no Claude session yet. Ask starts a new one for it.' : undefined}
+                      problem={askFailure?.draft === askDraft(line.key) ? `Not sent: ${askFailure.text}` : undefined}
                       onSave={(text) => onAsk(file.path, line, text)}
                     />
                   )}

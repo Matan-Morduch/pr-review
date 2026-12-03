@@ -1557,6 +1557,7 @@ export const App = () => {
       threads={threadsByPath.get(file.path)}
       askingId={review.askingId}
       startingAskId={review.startingAskId}
+      askFailure={review.askFailure}
       askDisabled={!review.state.target}
       onAsk={askAboutLine}
       onFollowUp={review.followUp}

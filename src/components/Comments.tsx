@@ -18,6 +18,7 @@ interface ComposerProps {
   submitDisabled?: boolean
   disabledReason?: string
   note?: string
+  problem?: string
   secondary?: { label: string; title?: string; onSave: (text: string) => void }
   onSave: (text: string) => void
   onCancel?: () => void
@@ -31,6 +32,7 @@ export const CommentComposer = ({
   submitDisabled = false,
   disabledReason,
   note,
+  problem,
   secondary,
   onSave,
   onCancel,
@@ -67,7 +69,7 @@ export const CommentComposer = ({
         }}
       />
       <div className="composer-actions">
-        {submitDisabled && disabledReason ? <span className="composer-blocked">{disabledReason}</span> : note ? <span className="composer-note">{note}</span> : <span className="muted">{keysOf('send') ? `${keyLabel('send')} to ${(submitLabel ?? 'save').toLowerCase()}` : ''}</span>}
+        {problem ? <span className="composer-blocked">{problem}</span> : submitDisabled && disabledReason ? <span className="composer-blocked">{disabledReason}</span> : note ? <span className="composer-note">{note}</span> : <span className="muted">{keysOf('send') ? `${keyLabel('send')} to ${(submitLabel ?? 'save').toLowerCase()}` : ''}</span>}
         {onCancel && (
           <button className="btn" onClick={cancel}>
             Cancel
