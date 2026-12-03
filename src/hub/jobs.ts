@@ -79,6 +79,7 @@ const PROMPTS: Record<JobKind, PromptOf> = {
       `Bug ticket ${input.bug} of project ${ticket} is a frontend bug. Hand it to ${settings.fullstack ?? 'the fullstack developer'}.`,
       `1. In Linear, assign ${input.bug} to ${settings.fullstack ?? 'that person'} and add a comment with this finding: ${input.summary ?? 'see the ticket'}`,
       `2. Send ${settings.fullstack ?? 'that person'} one short direct message in Slack with the ticket link and the finding. Write it as Matan would, plain and friendly.`,
+      'Matan approved this message in advance: send it without showing a draft or waiting for an approval, also when a skill of the repository asks for one.',
       'If you cannot find exactly one matching person in Linear or Slack, do neither and say so.',
       ENDING('{"done": true | false, "detail": "what you did, or why not"}'),
     ].join('\n\n'),
@@ -94,7 +95,8 @@ const PROMPTS: Record<JobKind, PromptOf> = {
     [
       `The fix for ${input.bugs} (pull request #${input.pr}) of project ${ticket} is on demo. Check on demo that the bug is gone: follow the steps of the ticket with the browser tools, and check one neighbouring case that could have broken.`,
       'Then, in Linear, for each of those tickets: when the bug is gone, move it to "Ready for QA" if someone else created it, or to "Done" if Matan created it, and add a comment saying it was checked on demo and how. When the bug is still there, leave the state as it is and add a comment with what you saw.',
-      ENDING('{"fixed": true | false, "detail": "what you did and saw", "moved": ["ANCR-1 -> Ready for QA"]}'),
+      'When you could not run the check at all (no access to the feature, demo down, login failed), change nothing in Linear and answer with "fixed": null. Use false only when you saw the bug happen.',
+      ENDING('{"fixed": true | false | null, "detail": "what you did and saw, or what stopped you", "moved": ["ANCR-1 -> Ready for QA"]}'),
     ].join('\n\n'),
   ticket: (ticket, input) =>
     [
@@ -108,6 +110,7 @@ const PROMPTS: Record<JobKind, PromptOf> = {
     [
       `Post these questions for product in the Slack channel ${settings.slackChannel ?? '(no channel set: stop and say so)'} of project ${ticket}. One message per question, each starting a thread, written as Matan would: short, with the context needed to answer without opening anything.`,
       input.questions,
+      'Matan approved these messages in advance: send them without showing a draft or waiting for an approval, also when a skill of the repository asks for one.',
       ENDING('{"sent": [{"question": "", "link": ""}]}'),
     ].join('\n\n'),
   replies: (ticket, input, settings) =>
@@ -202,7 +205,7 @@ export const jobSummary = (job: Job): string => {
     case 'fix':
       return `${text(result.prUrl) || 'no pull request'} · ${text(result.summary)}`
     case 'verify':
-      return `${result.fixed === true ? 'fixed on demo' : 'NOT fixed on demo'}: ${text(result.detail)}`
+      return `${result.fixed === true ? 'fixed on demo' : result.fixed === false ? 'NOT fixed on demo' : 'could not check on demo'}: ${text(result.detail)}`
     case 'ticket':
       return `${text(result.id)}${result.existed === true ? ' (existed already)' : ' created'}`
     case 'ask':
@@ -253,7 +256,7 @@ export const followUps = (job: Job, settings: ProjectSettings): JobRequest[] => 
     return [...tickets, ...ask]
   }
   if (job.kind === 'ticket' && job.input.area === 'backend' && text(result.id)) return [{ kind: 'fix', subject: text(result.id), input: { bug: text(result.id), context: job.input.detail ?? '' } }]
-  if (job.kind === 'verify' && result.fixed === false) return [{ kind: 'fix', subject: job.subject, input: { bug: job.input.bugs ?? job.subject, context: `The fix in pull request #${job.input.pr} did not solve it on demo: ${text(result.detail)}` } }]
+  if (job.kind === 'verify' && result.fixed === false) return [{ kind: 'fix', subject: laneOf(job), input: { bug: job.input.bugs ?? job.subject, context: `The fix in pull request #${job.input.pr} did not solve it on demo: ${text(result.detail)}` } }]
   return []
 }
 

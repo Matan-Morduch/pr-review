@@ -177,3 +177,18 @@ describe('running jobs side by side', () => {
     expect(laneOf(entry('a', 'queued', '#7', 'verify', { bugs: 'SHOP-2, SHOP-3' }))).toBe('SHOP-2')
   })
 })
+
+describe('a check on demo that could not run', () => {
+  const settings = { fullstack: null, slackChannel: null, auto: true }
+  const checked = (fixed: boolean | null): Job => ({ id: 'v', ticket: 'SHOP-1', kind: 'verify', subject: '#7', input: { bugs: 'SHOP-2', pr: '7' }, state: 'done', by: 'app', createdAt: '', startedAt: null, finishedAt: null, result: { fixed, detail: 'no access' }, answer: null, seen: false })
+
+  it('is not reported as a bug that is still there, and starts no new fix', () => {
+    expect(jobSummary(checked(null))).toBe('could not check on demo: no access')
+    expect(followUps(checked(null), settings)).toEqual([])
+    expect(needsYou(checked(null))).toBe(true)
+  })
+
+  it('starts the new fix under the bug, so it continues in the session of that bug', () => {
+    expect(followUps(checked(false), settings).map((next) => [next.kind, next.subject])).toEqual([['fix', 'SHOP-2']])
+  })
+})
