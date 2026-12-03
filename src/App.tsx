@@ -1331,29 +1331,41 @@ export const App = () => {
   const failed = (failure: unknown) => setMergeError(failure instanceof Error ? failure.message : String(failure))
   const prActions: PrAction[] = data
     ? [
-        {
-          id: 'approve',
-          label: isApproved ? 'Undo approval' : approval ? 'Approve again' : 'Approve this PR',
-          hint: isApproved ? `Approved at ${approval.sha.slice(0, 7)}` : 'Saved in this app only, at the current commit',
-          disabled: data.pr.state === 'merged',
-          run: () => void toggleApproval(),
-        },
+        ...(mergeQueued && !isApproved
+          ? [
+              {
+                id: 'approve',
+                label: 'Approve the new changes',
+                hint: 'The PR changed after you approved it, so the merge waits. This approves the current commit and lets the merge go on.',
+                run: () => void toggleApproval(),
+              },
+            ]
+          : []),
         mergeQueued
-          ? { id: 'merge', label: 'Cancel merge', hint: 'Takes this PR out of the merge queue', run: () => void merges.cancel(formatPrRef(data.ref)).catch(failed) }
+          ? {
+              id: 'merge',
+              label: 'Cancel merge',
+              hint: 'Takes this PR out of the merge queue and removes your approval',
+              run: () =>
+                void merges
+                  .cancel(formatPrRef(data.ref))
+                  .then(() => (isApproved ? review.unapprove() : undefined))
+                  .then(() => refreshHub(true))
+                  .catch(failed),
+            }
           : {
               id: 'merge',
-              label: 'Merge when it can',
-              hint: !prIsOpen
-                ? 'This PR is not open'
-                : isApproved
-                  ? 'Queues this PR. The app server merges it (squash) into its base branch as soon as it can: parent PRs merged first, no conflicts, marked ready, checks green. It keeps going with this tab closed.'
-                  : 'Approve the PR first',
-              disabled: !prIsOpen || !isApproved,
+              label: 'Approve and merge',
+              hint: prIsOpen
+                ? 'Approves the PR at this commit and queues it. The app server merges it (squash) into its base branch as soon as it can: parent PRs merged first, no conflicts, marked ready, checks green. It keeps going with this tab closed.'
+                : 'This PR is not open',
+              disabled: !prIsOpen,
               run: () => {
                 setQueueing(true)
                 setMergeError(null)
-                void merges
-                  .queue(formatPrRef(data.ref))
+                void (isApproved ? Promise.resolve(true) : review.approve())
+                  .then((approved) => (approved ? merges.queue(formatPrRef(data.ref)) : Promise.reject(new Error('The approval could not be saved, so the PR was not queued'))))
+                  .then(() => refreshHub(true))
                   .catch(failed)
                   .finally(() => setQueueing(false))
               },
