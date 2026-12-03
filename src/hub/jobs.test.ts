@@ -249,3 +249,16 @@ describe('the size of the chat panel', () => {
     expect(chatSize({ width: 100, height: 100 }, smallest, { width: 300, height: 300 })).toEqual(smallest)
   })
 })
+
+describe('a run you stopped', () => {
+  const stopped: Job = { id: 's', ticket: 'SHOP-1', kind: 'chat', subject: 'SHOP-2', input: { bug: 'SHOP-2', message: 'do it' }, state: 'failed', by: 'you', createdAt: '', startedAt: null, finishedAt: null, result: null, answer: 'ssh noise', seen: false, stopped: true }
+
+  it('is not reported as a failure that needs you', () => {
+    expect(needsYou(stopped)).toBe(false)
+    expect(jobSummary(stopped)).toBe('stopped by you')
+  })
+
+  it('is marked in the chat, so the message can be edited and sent again', () => {
+    expect(chatOf('SHOP-2', [stopped])[0]).toMatchObject({ question: 'do it', stopped: true })
+  })
+})

@@ -90,7 +90,7 @@ export const afterJob =
   ({ id }: JobFollowUp): OnFinish =>
   (status, result) => {
     void (async () => {
-      const stored = await changeJob(id, (job) => ({ ...job, state: status === 'done' ? 'done' : 'failed', finishedAt: new Date().toISOString(), answer: result.slice(0, MAX_ANSWER), result: status === 'done' ? parseJobResult(result) : null }))
+      const stored = await changeJob(id, (job) => ({ ...job, state: status === 'done' ? 'done' : 'failed', finishedAt: new Date().toISOString(), answer: job.stopped ? 'Stopped by you before it finished.' : result.slice(0, MAX_ANSWER), result: status === 'done' && !job.stopped ? parseJobResult(result) : null }))
       const job = stored.jobs.find((candidate) => candidate.id === id)
       if (!job) return
       const { sessionId, cwd } = job
@@ -216,8 +216,11 @@ export const stopJob = async (ticket: string, body: Record<string, unknown>) => 
   const id = typeof body.id === 'string' ? body.id : ''
   const job = (await read()).jobs.find((candidate) => candidate.id === id && candidate.ticket === ticket)
   if (!job) throw new HttpError(404, 'No such job')
-  if (job.state === 'queued') await changeJob(id, (before) => ({ ...before, state: 'failed', finishedAt: new Date().toISOString(), answer: 'Removed before it started.', seen: true }))
-  else stopRun(jobKey(id))
+  if (job.state === 'queued') await changeJob(id, (before) => ({ ...before, state: 'failed', finishedAt: new Date().toISOString(), answer: 'Removed before it started.', seen: true, stopped: true }))
+  else {
+    await changeJob(id, (before) => ({ ...before, stopped: true }))
+    stopRun(jobKey(id))
+  }
   return listJobs(ticket)
 }
 

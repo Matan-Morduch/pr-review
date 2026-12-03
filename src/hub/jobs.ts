@@ -20,6 +20,7 @@ export interface Job {
   seen: boolean
   sessionId?: string
   cwd?: string
+  stopped?: boolean
 }
 
 export interface JobRequest {
@@ -205,6 +206,7 @@ export const jobSummary = (job: Job): string => {
   const result = job.result
   if (job.state === 'queued') return 'waiting for its turn'
   if (job.state === 'running') return 'working…'
+  if (job.stopped) return 'stopped by you'
   if (job.state === 'failed') return `failed: ${(job.answer ?? '').slice(0, 160) || 'no answer'}`
   if (job.kind === 'chat') return (job.answer ?? '').trim().slice(0, 160) || 'no answer'
   if (!result) return 'finished, but the answer could not be read; open it'
@@ -242,6 +244,7 @@ export const jobSummary = (job: Job): string => {
 }
 
 export const needsYou = (job: Job): boolean => {
+  if (job.stopped) return false
   if (job.seen || job.state === 'queued' || job.state === 'running') return false
   if (job.state === 'failed' || !job.result) return true
   const result = job.result
@@ -329,10 +332,11 @@ export interface ChatTurn {
   question: string
   answer: string | null
   state: JobState
+  stopped: boolean
 }
 
 export const chatOf = (bugId: string, jobs: Job[]): ChatTurn[] =>
-  jobs.filter((job) => job.kind === 'chat' && job.subject === bugId).map((job) => ({ id: job.id, at: job.createdAt, question: job.input.message ?? '', answer: job.state === 'done' || job.state === 'failed' ? (job.answer ?? '') : null, state: job.state }))
+  jobs.filter((job) => job.kind === 'chat' && job.subject === bugId).map((job) => ({ id: job.id, at: job.createdAt, question: job.input.message ?? '', answer: job.state === 'done' || job.state === 'failed' ? (job.answer ?? '') : null, state: job.state, stopped: job.stopped === true }))
 
 const FIELD_LABEL: Record<string, string> = { summary: 'Summary', example: 'Example', tested: 'Tested', detail: 'Detail', branch: 'Branch', prUrl: 'Pull request', area: 'Where the fix belongs', draft: 'Draft message' }
 

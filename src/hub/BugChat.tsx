@@ -1,6 +1,6 @@
 import type React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { dismissAutomationNotice, fetchJobs, type JobView, requestJob } from '../api'
+import { dismissAutomationNotice, fetchJobs, type JobView, requestJob, stopJob } from '../api'
 import { ClaudeText } from '../components/Markdown'
 import { chatOf, chatSize, type Size } from './jobs'
 
@@ -108,6 +108,17 @@ export const BugChat = ({ project, bugId }: { project: string; bugId: string }) 
       .catch((failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)))
       .finally(() => setSending(false))
   }
+  const stop = () => {
+    const running = turns.findLast((turn) => turn.answer === null)
+    if (!running) return
+    setError(null)
+    stopJob(project, running.id)
+      .then((answer) => {
+        setJobs(answer.jobs)
+        setDraft((typed) => (typed.trim() ? typed : running.question))
+      })
+      .catch((failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)))
+  }
   if (!open)
     return (
       <button className="btn btn-primary bug-chat-toggle" onClick={() => setOpen(true)} title="Talk with the Claude session of this bug: the one that investigated it and wrote the fix">
@@ -135,6 +146,8 @@ export const BugChat = ({ project, bugId }: { project: string; bugId: string }) 
                 <span className="spinner" />
                 {turn.state === 'queued' ? 'Waits until the other work on this bug is finished…' : 'Claude is answering…'}
               </div>
+            ) : turn.stopped ? (
+              <div className="bug-chat-claude muted">You stopped this one before Claude finished. Anything it had already changed stays as it is; ask it what it did if you are not sure.</div>
             ) : (
               <div className={turn.state === 'failed' ? 'bug-chat-claude hub-text-changed' : 'bug-chat-claude'}>{turn.answer ? <ClaudeText text={turn.answer} /> : 'No answer.'}</div>
             )}
@@ -146,7 +159,7 @@ export const BugChat = ({ project, bugId }: { project: string; bugId: string }) 
       <div className="bug-chat-write">
         <textarea
           value={draft}
-          placeholder={waiting ? 'Wait for the answer…' : 'Write to Claude. Enter sends, Shift+Enter starts a new line.'}
+          placeholder={waiting ? 'Claude is working. Stop puts your message back here to edit.' : 'Write to Claude. Enter sends, Shift+Enter starts a new line.'}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
             if (event.key !== 'Enter' || event.shiftKey) return
@@ -154,9 +167,15 @@ export const BugChat = ({ project, bugId }: { project: string; bugId: string }) 
             send()
           }}
         />
-        <button className="btn btn-primary" disabled={waiting || draft.trim() === ''} onClick={send}>
-          Send
-        </button>
+        {waiting && !sending ? (
+          <button className="btn" onClick={stop} title="Stops Claude now and puts your message back in the box, so you can change it and send it again">
+            Stop
+          </button>
+        ) : (
+          <button className="btn btn-primary" disabled={waiting || draft.trim() === ''} onClick={send}>
+            Send
+          </button>
+        )}
       </div>
     </aside>
   )
