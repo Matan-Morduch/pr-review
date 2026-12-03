@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Hub, HubPr, HubProject } from './hub'
 import { keepLoadedProjects } from './keepLoaded'
 
-const project = (ticket: string, prs: number[], error: string | null = null): HubProject => ({ ticket, title: ticket, url: '', tickets: [], prs: prs.map((number) => ({ number }) as HubPr), error })
+const project = (ticket: string, prs: number[], error: string | null = null): HubProject => ({ ticket, title: ticket, url: '', tickets: [], prs: prs.map((number) => ({ number }) as HubPr), teamPrs: [], error })
 const hub = (syncedAt: string, ...projects: HubProject[]): Hub => ({ projects, linear: true, viewer: projects.some((entry) => entry.error) ? '' : 'me', syncedAt })
 
 describe('a hub refresh that failed', () => {

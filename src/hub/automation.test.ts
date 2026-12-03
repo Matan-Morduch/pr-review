@@ -249,4 +249,17 @@ describe('a bug with another part still open', () => {
     expect(bugCard({ id: 'A-1', state: 'Failed QA', prs: [7] }, [passed], { 7: 'merged' }, 'the frontend part').step).toBe('others')
     expect(bugCard({ id: 'A-1', state: 'Failed QA', prs: [7] }, [passed], { 7: 'merged' }).step).toBe('demo')
   })
+
+  it('does not ask you to review a teammate pull request, and says when their part is merged', () => {
+    const theirs = new Set([9])
+    const bug = { id: 'A-1', state: 'In Progress', prs: [9, 7] }
+    const waiting = bugCard(bug, [passed], { 7: 'merged', 9: 'open' }, 'the frontend part', theirs)
+    expect([waiting.step, waiting.openPrs, waiting.teamOpen, waiting.otherPartMerged]).toEqual(['others', [], [9], false])
+    expect(attentionOf(waiting, true, 'Dana', false)).toBeNull()
+    const merged = bugCard(bug, [passed], { 7: 'merged', 9: 'merged' }, 'the frontend part', theirs)
+    expect([merged.step, merged.mergedPrs, merged.teamMerged]).toEqual(['others', [7], [9]])
+    expect(attentionOf(merged, true, 'Dana', false)).toBe('the other part is merged (#9), end the hold')
+    expect(bugCard({ id: 'A-1', state: 'In Progress', prs: [9] }, [], { 9: 'open' }, null, theirs).step).toBe('others')
+    expect(bugCard(bug, [], { 7: 'open', 9: 'merged' }, null, theirs).step).toBe('review')
+  })
 })

@@ -5,6 +5,7 @@ import {
   type Hub,
   type HubPr,
   type HubProject,
+  type TeamPr,
   type HubTicket,
   type LocalReview,
   isBugLabel,
@@ -341,7 +342,10 @@ const fetchPrs = async (defaultRepo: string, tickets: TicketSource[], cacheKey: 
   if (known && known.ticketIds === ticketIds && Date.now() - known.fullAt < FULL_LOAD_EVERY_MS) {
     const startedAt = Date.now()
     const links = tickets.flatMap((ticket) => ticket.links)
-    const missing = links.filter((link) => !known.prs.has(`${link.repo}#${link.number}`))
+    const missing = links.filter((link) => {
+      const seen = known.prs.get(`${link.repo}#${link.number}`)
+      return !seen || (seen.state === 'OPEN' && seen.author?.login !== known.viewer)
+    })
     const data = await githubGraphql<Record<string, unknown>>(changedQuery(defaultRepo, new Date(known.syncedAt - CHANGED_OVERLAP_MS).toISOString().slice(0, 19) + 'Z', missing))
     const changed = data.changed as { issueCount: number; nodes: unknown[] }
     if (changed.issueCount <= CHANGED_LIMIT) {
@@ -498,7 +502,19 @@ const loadProject = async (ticket: string, linearKey: string | undefined, defaul
     ...source,
     prs: prs.filter((pr) => pr.tickets.includes(source.id)).map((pr) => pr.number),
   }))
-  return { project: { ticket, title, url, tickets, prs, error }, viewer }
+  const teamPrs: TeamPr[] = nodes
+    .filter((node) => node.author?.login !== viewer && ticketsOf(node).length > 0)
+    .map((node) => ({
+      repo: node.repository.nameWithOwner,
+      number: node.number,
+      title: node.title,
+      url: node.url,
+      author: node.author?.login ?? '',
+      state: node.state === 'MERGED' ? ('merged' as const) : node.state === 'CLOSED' ? ('closed' as const) : ('open' as const),
+      tickets: ticketsOf(node),
+    }))
+    .sort((a, b) => a.number - b.number)
+  return { project: { ticket, title, url, tickets, prs, teamPrs, error }, viewer }
 }
 
 export const loadHub = async (fresh: boolean, defaultRepo = process.env.PR_REVIEW_DEFAULT_REPO ?? 'anchor-g/mono'): Promise<Hub> => {
@@ -514,6 +530,7 @@ export const loadHub = async (fresh: boolean, defaultRepo = process.env.PR_REVIE
           url: '',
           tickets: [],
           prs: [],
+          teamPrs: [],
           error: failure instanceof Error ? failure.message : String(failure),
         } satisfies HubProject,
       })),

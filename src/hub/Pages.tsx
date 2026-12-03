@@ -299,7 +299,7 @@ export const ProjectPage = ({ ticket }: { ticket: string }) => {
             <LinearNotice linear={hub?.linear ?? true} />
             {runRef && <RestackRun runRef={runRef} onDone={() => void refresh(true)} />}
             <OrchestratorPanel ticket={project.ticket} />
-            <AutomationPanel ticket={project.ticket} prs={project.prs} />
+            <AutomationPanel ticket={project.ticket} prs={project.prs} teamPrs={project.teamPrs ?? []} />
             <div className="project-layout">
               <section className="pr-tree" aria-label="PR tree">
                 <div className="pr-tree-head muted">

@@ -76,12 +76,23 @@ export interface HubTicket {
   parent?: string | null
 }
 
+export interface TeamPr {
+  repo: string
+  number: number
+  title: string
+  url: string
+  author: string
+  state: 'open' | 'closed' | 'merged'
+  tickets: string[]
+}
+
 export interface HubProject {
   ticket: string
   title: string
   url: string
   tickets: HubTicket[]
   prs: HubPr[]
+  teamPrs: TeamPr[]
   error: string | null
 }
 

@@ -194,6 +194,9 @@ export interface BugCard<B, J> {
   finding: J | null
   openPrs: number[]
   mergedPrs: number[]
+  teamOpen: number[]
+  teamMerged: number[]
+  otherPartMerged: boolean
 }
 
 export const prNumberOf = (url: unknown): number | null => {
@@ -206,19 +209,24 @@ const WITH_QA = (state: string) => /qa/i.test(state) && !/fail/i.test(state)
 export const jobsOfBug = <J extends BoardJob>(bugId: string, jobs: J[]): J[] =>
   jobs.filter((job) => job.subject === bugId || (job.kind === 'verify' && (job.input.bugs ?? '').split(/[\s,]+/).includes(bugId)))
 
-export const bugCard = <B extends { id: string; state: string; prs: number[] }, J extends BoardJob>(bug: B, jobs: J[], prStates: PrStates, hold: string | null = null): BugCard<B, J> => {
+export const bugCard = <B extends { id: string; state: string; prs: number[] }, J extends BoardJob>(bug: B, jobs: J[], prStates: PrStates, hold: string | null = null, theirs: ReadonlySet<number> = new Set()): BugCard<B, J> => {
   const mine = jobsOfBug(bug.id, jobs)
   const working = mine.findLast((job) => job.state === 'queued' || job.state === 'running') ?? null
   const last = mine.findLast((job) => job.kind !== 'chat' && (job.state === 'done' || job.state === 'failed')) ?? null
   const finding = mine.findLast((job) => job.kind === 'investigate' && job.state === 'done' && job.result !== null) ?? null
   const handedOver = mine.findLast((job) => job.kind === 'handover' && job.state === 'done')?.result?.done === true
   const fixed = mine.filter((job) => job.kind === 'fix' && job.state === 'done').map((job) => prNumberOf(job.result?.prUrl))
-  const prs = [...new Set([...bug.prs, ...fixed.filter((number): number is number => number !== null)])]
+  const linked = [...new Set([...bug.prs, ...fixed.filter((number): number is number => number !== null)])]
+  const prs = linked.filter((number) => !theirs.has(number))
+  const teamOpen = linked.filter((number) => theirs.has(number) && prStates[number] === 'open')
+  const teamMerged = linked.filter((number) => theirs.has(number) && prStates[number] === 'merged')
   const openPrs = prs.filter((number) => (prStates[number] ?? 'open') === 'open')
   const mergedPrs = prs.filter((number) => prStates[number] === 'merged')
   const partDone = hold !== null && openPrs.length === 0 && mergedPrs.length > 0 && mine.findLast((job) => job.kind === 'verify' && job.state === 'done')?.result?.fixed === true
-  const step: BugStep = WITH_QA(bug.state) || handedOver || partDone ? 'others' : openPrs.length > 0 ? 'review' : mergedPrs.length > 0 ? 'demo' : finding ? 'investigated' : 'new'
-  return { bug, step, working, last, finding, openPrs, mergedPrs }
+  const withTeammate = teamOpen.length + teamMerged.length > 0
+  const step: BugStep = WITH_QA(bug.state) || handedOver || partDone ? 'others' : openPrs.length > 0 ? 'review' : mergedPrs.length > 0 ? 'demo' : withTeammate ? 'others' : finding ? 'investigated' : 'new'
+  const otherPartMerged = partDone && !WITH_QA(bug.state) && teamOpen.length === 0 && teamMerged.length > 0
+  return { bug, step, working, last, finding, openPrs, mergedPrs, teamOpen, teamMerged, otherPartMerged }
 }
 
 const SETTINGS_NOISE = /^Automatic actions turned o(n|ff)$/
@@ -236,7 +244,7 @@ export const WORKING_TEXT: Record<string, string> = {
 export const attentionOf = <B, J extends BoardJob>(card: BugCard<B, J>, automatic: boolean, fullstack: string | null, lastNeedsYou: boolean): string | null => {
   if (card.working) return null
   if (card.last?.state === 'failed' && lastNeedsYou) return 'the last run failed'
-  if (card.step === 'others') return null
+  if (card.step === 'others') return card.otherPartMerged ? `the other part is merged (${card.teamMerged.map((number) => `#${number}`).join(', ')}), end the hold` : null
   if (card.step === 'review') return 'review the fix'
   if (card.step === 'demo') return lastNeedsYou ? 'the check on demo did not pass' : null
   if (card.step === 'new') return automatic ? null : 'not started'

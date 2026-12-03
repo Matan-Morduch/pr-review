@@ -6,7 +6,7 @@ import { BugSheet } from './BugSheet'
 import { JOB_TITLE, type JobRequest, readableAnswer } from './jobs'
 import { timeAgo } from '../lib/time'
 import { type AutomationView, attentionOf, BUG_STEPS, demoProgress, type BugCard, bugCard, jobsOfBug, openBugs, type ProjectSettings, type PrStates, WORKING_TEXT } from './automation'
-import type { HubPr } from './hub'
+import type { HubPr, TeamPr } from './hub'
 import type { SlackChannelsView } from './slackChannels'
 
 const OPEN_KEY = 'pr-review.automation-open'
@@ -99,7 +99,7 @@ const stepsOf = (card: Card, fullstack: string | null, hold: string | null = nul
   return []
 }
 
-export const AutomationPanel = ({ ticket, prs }: { ticket: string; prs: HubPr[] }) => {
+export const AutomationPanel = ({ ticket, prs, teamPrs }: { ticket: string; prs: HubPr[]; teamPrs: TeamPr[] }) => {
   const [view, setView] = useState<AutomationView | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [open, setOpenState] = useState(() => readOpen(ticket))
@@ -177,9 +177,18 @@ export const AutomationPanel = ({ ticket, prs }: { ticket: string; prs: HubPr[] 
   const save = (next: ProjectSettings) => void act(() => saveAutomationSettings(ticket, next)).then(() => setDraft(null))
   const stillOpen = view ? openBugs(view.bugs) : []
   const fresh = stillOpen.filter((bug) => bug.isNew).length
-  const prStates: PrStates = Object.fromEntries(prs.map((pr) => [pr.number, pr.state]))
+  const prStates: PrStates = Object.fromEntries([...teamPrs, ...prs].map((pr) => [pr.number, pr.state]))
+  const theirs = new Set(teamPrs.map((pr) => pr.number))
+  const teamChips = (card: Card, short = false) =>
+    teamPrs
+      .filter((pr) => card.teamOpen.includes(pr.number) || card.teamMerged.includes(pr.number))
+      .map((pr) => (
+        <a key={pr.number} className="team-pr" href={pr.url} target="_blank" rel="noreferrer" title={`${pr.title}. A teammate's pull request, opens on GitHub.`} onClick={(event) => event.stopPropagation()}>
+          {short ? `#${pr.number} (${pr.author}) ` : `#${pr.number} by ${pr.author}, ${pr.state === 'merged' ? 'merged' : 'open'} `}
+        </a>
+      ))
   const withHubPrs = (bug: OpenBug): OpenBug => ({ ...bug, prs: [...new Set([...bug.prs, ...prs.filter((pr) => pr.tickets.includes(bug.id)).map((pr) => pr.number)])] })
-  const cards = stillOpen.map((bug) => bugCard(withHubPrs(bug), jobs, prStates, view?.holds[bug.id] ?? null))
+  const cards = stillOpen.map((bug) => bugCard(withHubPrs(bug), jobs, prStates, view?.holds[bug.id] ?? null, theirs))
   const rolloutOf = (card: Card) => view?.rollouts.find((entry) => card.mergedPrs.includes(entry.number)) ?? null
   const needOf = (card: Card) => (view ? attentionOf(card, view.settings.auto, view.settings.fullstack, card.last?.needsYou === true) : null)
   const needing = cards.filter((card) => needOf(card) !== null).length
@@ -261,6 +270,7 @@ export const AutomationPanel = ({ ticket, prs }: { ticket: string; prs: HubPr[] 
                               <span key={number}>#{number}</span>
                             )
                           })}
+                          {teamChips(card)}
                         </div>
                         {card.mergedPrs.length > 0 && card.openPrs.length === 0 && (
                           <ol className="progress">
@@ -367,7 +377,7 @@ export const AutomationPanel = ({ ticket, prs }: { ticket: string; prs: HubPr[] 
                                 {bug.assignee ?? 'nobody assigned'}
                                 {bug.creator ? ` · from ${bug.creator}` : ''}
                               </div>
-                              {[...card.openPrs, ...card.mergedPrs].length > 0 && (
+                              {[...card.openPrs, ...card.mergedPrs, ...card.teamOpen, ...card.teamMerged].length > 0 && (
                                 <div className="bug-card-meta">
                                   {[...card.openPrs, ...card.mergedPrs].map((number) => {
                                     const link = prLink(number)
@@ -379,6 +389,7 @@ export const AutomationPanel = ({ ticket, prs }: { ticket: string; prs: HubPr[] 
                                       <span key={number}>#{number} </span>
                                     )
                                   })}
+                                  {teamChips(card, true)}
                                   {rollout && <span className="muted">· {ROLLOUT_TEXT[rollout.state]}</span>}
                                 </div>
                               )}

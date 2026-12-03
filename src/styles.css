@@ -6284,3 +6284,7 @@ body.drawer-open .layout-wide > .sidebar-expand {
   justify-self: start;
   font-size: calc(13px * var(--fs));
 }
+
+.team-pr {
+  color: var(--muted, #9aa4b2);
+}

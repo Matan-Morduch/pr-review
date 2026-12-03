@@ -28,6 +28,7 @@ const pr = (number: number, change: Partial<HubPr> = {}): HubPr => ({
 const project: HubProject = {
   ticket: 'SHOP-1',
   title: 'Checkout rewrite',
+  teamPrs: [],
   url: '',
   tickets: [{ id: 'SHOP-2', title: 'Cart totals', state: 'In Progress', stateType: 'started', url: '', prs: [7] }],
   prs: [pr(7, { draft: true }), pr(8, { behindParent: true })],
