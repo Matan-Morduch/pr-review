@@ -163,3 +163,62 @@ export const noticesOf = (projects: { ticket: string; fresh: { id: string; title
       link: `?pr=${encodeURIComponent(`${rollout.repo}#${rollout.number}`)}`,
     })),
 ]
+
+export type BugStep = 'new' | 'investigated' | 'review' | 'demo' | 'others'
+
+export const BUG_STEPS: { step: BugStep; title: string; hint: string }[] = [
+  { step: 'new', title: 'To look at', hint: 'No pull request and nobody investigated it yet' },
+  { step: 'investigated', title: 'Investigated', hint: 'The cause is known; it waits for a fix or a hand-over' },
+  { step: 'review', title: 'Fix in review', hint: 'A pull request is open' },
+  { step: 'demo', title: 'Merged, on the way to demo', hint: 'The fix is merged; it must reach demo and be checked there' },
+  { step: 'others', title: 'With QA or a teammate', hint: 'Waiting for QA, or handed to the fullstack developer' },
+]
+
+export interface BoardJob {
+  id: string
+  kind: string
+  subject: string
+  state: 'queued' | 'running' | 'done' | 'failed'
+  input: Record<string, string>
+  result: Record<string, unknown> | null
+}
+
+export type PrStates = Record<number, 'open' | 'closed' | 'merged'>
+
+export interface BugCard<B, J> {
+  bug: B
+  step: BugStep
+  working: J | null
+  last: J | null
+  finding: J | null
+  openPrs: number[]
+  mergedPrs: number[]
+}
+
+const WITH_QA = (state: string) => /qa/i.test(state) && !/fail/i.test(state)
+
+export const jobsOfBug = <J extends BoardJob>(bugId: string, jobs: J[]): J[] =>
+  jobs.filter((job) => job.subject === bugId || (job.kind === 'verify' && (job.input.bugs ?? '').split(/[\s,]+/).includes(bugId)))
+
+export const bugCard = <B extends { id: string; state: string; prs: number[] }, J extends BoardJob>(bug: B, jobs: J[], prStates: PrStates): BugCard<B, J> => {
+  const mine = jobsOfBug(bug.id, jobs)
+  const working = mine.findLast((job) => job.state === 'queued' || job.state === 'running') ?? null
+  const last = mine.findLast((job) => job.state === 'done' || job.state === 'failed') ?? null
+  const finding = mine.findLast((job) => job.kind === 'investigate' && job.state === 'done' && job.result !== null) ?? null
+  const handedOver = mine.findLast((job) => job.kind === 'handover' && job.state === 'done')?.result?.done === true
+  const openPrs = bug.prs.filter((number) => (prStates[number] ?? 'open') === 'open')
+  const mergedPrs = bug.prs.filter((number) => prStates[number] === 'merged')
+  const step: BugStep = WITH_QA(bug.state) || handedOver ? 'others' : openPrs.length > 0 ? 'review' : mergedPrs.length > 0 ? 'demo' : finding ? 'investigated' : 'new'
+  return { bug, step, working, last, finding, openPrs, mergedPrs }
+}
+
+const SETTINGS_NOISE = /^Automatic actions turned o(n|ff)$/
+
+export const worthShowing = (entry: LogEntry): boolean => !SETTINGS_NOISE.test(entry.text)
+
+export const WORKING_TEXT: Record<string, string> = {
+  investigate: 'Investigating',
+  fix: 'Fixing',
+  handover: 'Handing over',
+  verify: 'Checking on demo',
+}

@@ -48,7 +48,7 @@ const HEAVY: JobKind[] = ['devtest', 'investigate', 'fix', 'verify', 'spec-sync'
 export const modelsOf = (kind: JobKind): { model: string; fallbackModel?: string } => (HEAVY.includes(kind) ? { model: STRONG_MODEL, fallbackModel: STRONG_FALLBACK } : { model: LIGHT_MODEL })
 
 const ENDING = (shape: string) => `Finish with one line of JSON and nothing after it:\n${shape}`
-const LIMITS = 'Never merge a pull request, never mark one ready for review, never force-push a branch you did not create, and never change anything in production.'
+const LIMITS = 'Never merge a pull request, never push to a main or master branch, never mark a pull request ready for review, never force-push a branch you did not create, and never change anything in production.'
 
 type PromptOf = (ticket: string, input: Record<string, string>, settings: ProjectSettings) => string
 
@@ -56,12 +56,13 @@ const PROMPTS: Record<JobKind, PromptOf> = {
   devtest: (ticket) =>
     [
       `Dev test project ${ticket} with the dev-test skill, from start to finish, without stopping for approval: Matan waives the plan review and reads the plan afterwards.`,
-      'Plan: read the whole spec of the ticket and its sub-tickets, then write the plan as a list of user actions, as detailed as you can, covering every edge case the spec and the code imply. Put the plan in a pull request in the playwright-e2e repo so Matan can read it, and merge that pull request yourself once the tests are written (this one merge is allowed).',
-      'Then write the tests, run them, and study every failure: reproduce it by hand before calling it a product bug.',
+      'Plan: read the whole spec of the ticket and its sub-tickets, then write the plan as a list of user actions, as detailed as you can, covering every edge case the spec and the code imply.',
+      'Put the plan and the tests on one new branch in the playwright-e2e repo and open one pull request for it. Never merge that pull request and never push to its main branch: Matan merges it himself. Run the tests from the branch of the pull request.',
+      'Then study every failure: reproduce it by hand before calling it a product bug.',
       'For each product bug decide whether it is a backend bug (Go services) or a frontend bug, and whether you are sure it is a real bug. Collect every question that only product can answer.',
       'Do not create Linear tickets, do not open fix pull requests and do not write in Slack; the app does that from your answer.',
-      LIMITS.replace('Never merge a pull request, never', 'Apart from the plan pull request, never merge a pull request, never'),
-      ENDING('{"planUrl": "", "runUrl": "", "passed": 0, "failed": 0, "bugs": [{"title": "", "area": "backend" | "frontend", "sure": true | false, "detail": "steps, expected, actual, evidence"}], "questions": ["one question for product per entry"]}'),
+      LIMITS,
+      ENDING('{"prUrl": "", "runUrl": "", "passed": 0, "failed": 0, "bugs": [{"title": "", "area": "backend" | "frontend", "sure": true | false, "detail": "steps, expected, actual, evidence"}], "questions": ["one question for product per entry"]}'),
     ].join('\n\n'),
   investigate: (ticket, input) =>
     [

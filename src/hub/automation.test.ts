@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { afterRolloutCheck, firstCheckAt, newBugs, noticesOf, parseRolloutAnswer, type Rollout, withBugsSeen } from './automation'
+import { afterRolloutCheck, type BoardJob, bugCard, firstCheckAt, newBugs, noticesOf, parseRolloutAnswer, type Rollout, withBugsSeen, worthShowing } from './automation'
 
 const bug = (id: string, stateType = 'started') => ({ id, title: `Bug ${id}`, stateType })
 
@@ -97,5 +97,58 @@ describe('noticesOf', () => {
 
   it('says nothing about a dismissed rollout', () => {
     expect(noticesOf([], [rollout({ state: 'on-demo', dismissed: true })])).toEqual([])
+  })
+})
+
+describe('bug board', () => {
+  const ticket = (state = 'Failed QA', prs: number[] = []) => ({ id: 'A-1', state, prs })
+  const job = (kind: string, state: BoardJob['state'], result: Record<string, unknown> | null = null, subject = 'A-1', input: Record<string, string> = {}): BoardJob => ({ id: `${kind}-${state}`, kind, subject, state, input, result })
+
+  it('starts a bug nobody touched in the first column', () => {
+    expect(bugCard(ticket(), [], {}).step).toBe('new')
+  })
+
+  it('keeps a bug in its column while Claude works on it, and says so', () => {
+    const card = bugCard(ticket(), [job('investigate', 'running')], {})
+    expect(card.step).toBe('new')
+    expect(card.working?.kind).toBe('investigate')
+  })
+
+  it('moves a bug on once its cause is known', () => {
+    const card = bugCard(ticket(), [job('investigate', 'done', { area: 'backend', sure: true })], {})
+    expect(card.step).toBe('investigated')
+    expect(card.finding?.result?.area).toBe('backend')
+  })
+
+  it('ignores the jobs of other bugs', () => {
+    expect(bugCard(ticket(), [job('investigate', 'done', { area: 'backend' }, 'A-2')], {}).step).toBe('new')
+  })
+
+  it('shows a bug with an open pull request as in review, also when the app does not know the pull request', () => {
+    expect(bugCard(ticket('Failed QA', [7]), [], { 7: 'open' }).step).toBe('review')
+    expect(bugCard(ticket('Failed QA', [7]), [], {}).step).toBe('review')
+  })
+
+  it('shows a bug whose fix is merged as on the way to demo', () => {
+    expect(bugCard(ticket('Failed QA', [7]), [], { 7: 'merged' }).step).toBe('demo')
+  })
+
+  it('does not count a closed pull request as a fix', () => {
+    expect(bugCard(ticket('Failed QA', [7]), [], { 7: 'closed' }).step).toBe('new')
+  })
+
+  it('puts a bug that waits for QA, or was handed over, in the last column', () => {
+    expect(bugCard(ticket('Ready for QA', [7]), [], { 7: 'merged' }).step).toBe('others')
+    expect(bugCard(ticket(), [job('handover', 'done', { done: true })], {}).step).toBe('others')
+    expect(bugCard(ticket(), [job('handover', 'done', { done: false })], {}).step).toBe('new')
+  })
+
+  it('ties a check on demo to the bugs it names', () => {
+    expect(bugCard(ticket('Failed QA', [7]), [job('verify', 'running', null, '#7', { bugs: 'A-1, A-9' })], { 7: 'merged' }).working?.kind).toBe('verify')
+  })
+
+  it('leaves switch flips out of the activity list', () => {
+    expect(worthShowing({ at: '', ticket: 'A', text: 'Automatic actions turned on' })).toBe(false)
+    expect(worthShowing({ at: '', ticket: 'A', text: 'New bug ticket A-1: x' })).toBe(true)
   })
 })

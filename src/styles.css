@@ -5413,6 +5413,7 @@ body.drawer-open .layout-wide > .sidebar-expand {
   font-size: calc(12px * var(--fs));
 }
 
+.automation-settings select,
 .automation-settings input:not(.switch) {
   width: 230px;
   height: 30px;
@@ -5517,4 +5518,108 @@ body.drawer-open .layout-wide > .sidebar-expand {
 .automation-job-body pre {
   max-width: 100%;
   overflow-x: auto;
+}
+
+.automation-channel {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.bug-board {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(230px, 1fr);
+  gap: 10px;
+  padding-bottom: 6px;
+  overflow-x: auto;
+}
+
+.bug-column {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--bg-inset);
+}
+
+.bug-column-head {
+  font-size: calc(12px * var(--fs));
+  font-weight: 600;
+}
+
+.bug-column-empty {
+  padding: 6px 2px;
+  font-size: calc(12px * var(--fs));
+}
+
+.bug-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  font-size: calc(12px * var(--fs));
+}
+
+.bug-card-new {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.bug-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.bug-card-title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: calc(13px * var(--fs));
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.bug-card-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bug-card-working {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 4px 0;
+  font-weight: 600;
+}
+
+.bug-card-working .link-button {
+  margin-left: auto;
+  font-weight: 400;
+}
+
+.bug-card-result > summary {
+  display: -webkit-box;
+  overflow: hidden;
+  cursor: pointer;
+  list-style: none;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.bug-card-result[open] > summary {
+  display: block;
+}
+
+.bug-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 4px;
 }

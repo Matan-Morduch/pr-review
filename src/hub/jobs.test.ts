@@ -93,7 +93,7 @@ describe('jobSummary and jobPrompt', () => {
   })
 
   it('keeps a fix from merging or marking ready', () => {
-    expect(jobPrompt({ ticket: 'SHOP-1', kind: 'fix', input: { bug: 'SHOP-9' } }, settings)).toContain('Never merge a pull request, never mark one ready for review')
+    expect(jobPrompt({ ticket: 'SHOP-1', kind: 'fix', input: { bug: 'SHOP-9' } }, settings)).toContain('Never merge a pull request, never push to a main or master branch')
   })
 })
 

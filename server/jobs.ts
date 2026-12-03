@@ -162,7 +162,7 @@ export const requestJob = async (ticket: string, body: Record<string, unknown>) 
   if (typeof body.kind !== 'string' || !KINDS.has(body.kind)) throw new HttpError(400, 'Unknown kind of job')
   const subject = typeof body.subject === 'string' && body.subject.trim() ? body.subject.trim().slice(0, 120) : ticket
   await addJob(ticket, { kind: body.kind as JobKind, subject, input: cleanInput(body.input) }, 'you')
-  await pump(ticket)
+  void pump(ticket).catch((error: unknown) => console.error(`[pr-review] jobs of ${ticket} could not be started`, error))
   return listJobs(ticket)
 }
 

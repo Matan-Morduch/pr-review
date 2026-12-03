@@ -1,4 +1,5 @@
 import type { Job, JobRequest } from './hub/jobs'
+import type { SlackChannelsView } from './hub/slackChannels'
 import type { AutomationView, ProjectSettings, ServerNotice } from './hub/automation'
 import type { BuilderFinding } from './lib/builderCheck'
 import type { OrchestratorView } from './hub/orchestrator'
@@ -356,6 +357,12 @@ export const dismissAutomationNotice = (id: string) => request<{ notices: Server
 export const sendOrchestratorHandoff = (ticket: string, at: string, position: number) => request<OrchestratorView>(orchestratorPath('/handoff', ticket), { method: 'POST', ...json({ at, position }) })
 
 export const relayOrchestratorAnswer = (ticket: string, at: string, position: number) => request<OrchestratorView>(orchestratorPath('/relay', ticket), { method: 'POST', ...json({ at, position }) })
+
+export const fetchPeople = () => request<{ people: string[] }>('/api/automation/people')
+
+export const fetchSlackChannels = () => request<SlackChannelsView>('/api/automation/slack-channels')
+
+export const loadSlackChannels = (ticket: string) => request<SlackChannelsView>(automationPath('/slack-channels', ticket), { method: 'POST', ...json({}) })
 
 export interface JobView extends Job {
   title: string

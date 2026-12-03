@@ -23,6 +23,7 @@ import {
   type ServerNotice,
   TRACK_MERGES_FOR_MS,
   withBugsSeen,
+  worthShowing,
 } from '../src/hub/automation.ts'
 
 const FILE = path.join(DATA_DIR, 'automation.json')
@@ -226,7 +227,7 @@ export const loadAutomation = async (ticket: string): Promise<AutomationView> =>
     settings: project.settings,
     bugs: project.bugs.map((bug) => ({ ...bug, firstSeenAt: project.known[bug.id]?.firstSeenAt ?? null, isNew: fresh.has(bug.id) })),
     rollouts: stored.rollouts.filter((rollout) => rollout.ticket === ticket).slice(-20),
-    log: stored.log.filter((entry) => entry.ticket === ticket).slice(-40),
+    log: stored.log.filter((entry) => entry.ticket === ticket && worthShowing(entry)).slice(-40),
     lastPollAt: project.lastPollAt,
     pollError: project.pollError,
     linear: project.pollError !== 'Linear is not connected or has no such ticket',
@@ -244,8 +245,7 @@ export const saveAutomationSettings = async (ticket: string, body: Record<string
   const settings: ProjectSettings = { fullstack: cleanText(body.fullstack), slackChannel: cleanText(body.slackChannel), auto: body.auto }
   await change((stored) => {
     const before = projectOf(stored, ticket)
-    const next = { ...stored, projects: { ...stored.projects, [ticket]: { ...before, settings } } }
-    return before.settings.auto === settings.auto ? next : logged(next, ticket, settings.auto ? 'Automatic actions turned on' : 'Automatic actions turned off')
+    return { ...stored, projects: { ...stored.projects, [ticket]: { ...before, settings } } }
   })
   return loadAutomation(ticket)
 }

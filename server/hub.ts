@@ -162,6 +162,13 @@ export const linearStates = async (ticket: string): Promise<{ name: string; type
   return issue?.team.states.nodes ?? null
 }
 
+export const linearPeople = async (): Promise<string[] | null> => {
+  const key = (await readConfig()).linearApiKey
+  if (!key) return null
+  const { users } = await linearRequest<{ users: { nodes: { name: string }[] } }>(key, 'query { users(first: 250, filter: { active: { eq: true } }) { nodes { name } } }', {})
+  return [...new Set(users.nodes.map((user) => user.name.trim()).filter(Boolean))].sort((left, right) => left.localeCompare(right))
+}
+
 interface GithubPrNode {
   number: number
   title: string
