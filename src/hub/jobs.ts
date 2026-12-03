@@ -360,3 +360,13 @@ export const readableAnswer = (answer: string): string => {
   }
   return answer
 }
+
+export interface Size {
+  width: number
+  height: number
+}
+
+export const chatSize = (wanted: Size, smallest: Size, largest: Size): Size => ({
+  width: Math.round(Math.max(smallest.width, Math.min(Math.max(smallest.width, largest.width), wanted.width))),
+  height: Math.round(Math.max(smallest.height, Math.min(Math.max(smallest.height, largest.height), wanted.height))),
+})

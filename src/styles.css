@@ -5773,6 +5773,8 @@ body.drawer-open .layout-wide > .sidebar-expand {
   flex-direction: column;
   width: min(520px, calc(100% - 40px));
   height: min(62vh, calc(100% - 80px));
+  max-width: calc(100% - 40px);
+  max-height: calc(100% - 80px);
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--bg-muted);
@@ -6168,4 +6170,35 @@ body.drawer-open .layout-wide > .sidebar-expand {
 .sheet-prose td code,
 .sheet-prose th code {
   white-space: nowrap;
+}
+
+.bug-chat-grip {
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  z-index: 1;
+  width: 22px;
+  height: 22px;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+
+.bug-chat-grip::after {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 8px;
+  height: 8px;
+  content: '';
+  border-top: 2px solid var(--muted);
+  border-left: 2px solid var(--muted);
+  border-radius: 2px 0 0;
+}
+
+.bug-chat-grip:hover::after {
+  border-color: var(--accent);
+}
+
+.bug-chat-head {
+  padding-left: 26px;
 }

@@ -1,9 +1,20 @@
+import type React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { dismissAutomationNotice, fetchJobs, type JobView, requestJob } from '../api'
 import { ClaudeText } from '../components/Markdown'
-import { chatOf } from './jobs'
+import { chatOf, chatSize, type Size } from './jobs'
 
 const OPEN_KEY = 'pr-review.bug-chat-open'
+const SIZE_KEY = 'pr-review.bug-chat-size'
+
+const readSize = (): Size | null => {
+  try {
+    const kept = JSON.parse(window.localStorage.getItem(SIZE_KEY) ?? 'null') as Partial<Size> | null
+    return kept && typeof kept.width === 'number' && typeof kept.height === 'number' ? { width: kept.width, height: kept.height } : null
+  } catch {
+    return null
+  }
+}
 
 const readOpen = () => {
   try {
@@ -20,6 +31,42 @@ export const BugChat = ({ project, bugId }: { project: string; bugId: string }) 
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const end = useRef<HTMLDivElement>(null)
+  const panel = useRef<HTMLElement>(null)
+  const smallest = useRef<Size | null>(null)
+  const [size, setSize] = useState<Size | null>(readSize)
+  const limits = () => {
+    const holder = panel.current?.parentElement
+    const least = smallest.current ?? { width: 520, height: Math.round(window.innerHeight * 0.62) }
+    return { least, most: { width: (holder?.clientWidth ?? window.innerWidth) - 40, height: (holder?.clientHeight ?? window.innerHeight) - 80 } }
+  }
+  const startResize = (event: React.PointerEvent<HTMLDivElement>) => {
+    const box = panel.current
+    if (!box) return
+    event.preventDefault()
+    if (!smallest.current) smallest.current = size ? { width: Math.min(520, box.offsetWidth), height: Math.min(Math.round(window.innerHeight * 0.62), box.offsetHeight) } : { width: box.offsetWidth, height: box.offsetHeight }
+    const from = { x: event.clientX, y: event.clientY, width: box.offsetWidth, height: box.offsetHeight }
+    const grip = event.currentTarget
+    grip.setPointerCapture(event.pointerId)
+    let latest: Size | null = null
+    const onMove = (moved: PointerEvent) => {
+      const { least, most } = limits()
+      latest = chatSize({ width: from.width + (from.x - moved.clientX), height: from.height + (from.y - moved.clientY) }, least, most)
+      setSize(latest)
+    }
+    const onUp = () => {
+      grip.removeEventListener('pointermove', onMove)
+      grip.removeEventListener('pointerup', onUp)
+      grip.removeEventListener('pointercancel', onUp)
+      try {
+        if (latest) window.localStorage.setItem(SIZE_KEY, JSON.stringify(latest))
+      } catch {
+        return
+      }
+    }
+    grip.addEventListener('pointermove', onMove)
+    grip.addEventListener('pointerup', onUp)
+    grip.addEventListener('pointercancel', onUp)
+  }
   const turns = chatOf(bugId, jobs)
   const waiting = sending || turns.some((turn) => turn.answer === null)
   const unread = jobs.filter((job) => job.kind === 'chat' && job.subject === bugId && job.needsYou)
@@ -69,7 +116,8 @@ export const BugChat = ({ project, bugId }: { project: string; bugId: string }) 
       </button>
     )
   return (
-    <aside className="bug-chat" aria-label={`Chat about ${bugId}`}>
+    <aside className="bug-chat" aria-label={`Chat about ${bugId}`} ref={panel} style={size ? { width: size.width, height: size.height } : undefined}>
+      <div className="bug-chat-grip" onPointerDown={startResize} title="Drag to make the chat larger" />
       <header className="bug-chat-head">
         <strong>Chat about {bugId}</strong>
         <span className="file-spacer" />

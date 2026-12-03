@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dueAtHours, followUps, type Job, jobPrompt, jobSummary, laterSteps, needsYou, parseJobResult, chatOf, keepsSession, readableAnswer, laneOf, monitorDue, nextToStart } from './jobs'
+import { dueAtHours, followUps, type Job, jobPrompt, jobSummary, laterSteps, needsYou, parseJobResult, chatOf, chatSize, keepsSession, readableAnswer, laneOf, monitorDue, nextToStart } from './jobs'
 
 const settings = { fullstack: 'Dana Levi', slackChannel: '#shop-checkout', auto: true }
 
@@ -232,5 +232,20 @@ describe("Claude's answer as shown to a reader", () => {
 
   it('keeps an answer without closing JSON as it is', () => {
     expect(readableAnswer('Just text, with {braces} inside.')).toBe('Just text, with {braces} inside.')
+  })
+})
+
+describe('the size of the chat panel', () => {
+  const smallest = { width: 520, height: 500 }
+  const largest = { width: 1200, height: 800 }
+
+  it('grows as far as it is dragged, up to the pop-up it sits in', () => {
+    expect(chatSize({ width: 900, height: 700 }, smallest, largest)).toEqual({ width: 900, height: 700 })
+    expect(chatSize({ width: 5000, height: 5000 }, smallest, largest)).toEqual(largest)
+  })
+
+  it('never gets smaller than the size it starts with', () => {
+    expect(chatSize({ width: 100, height: 100 }, smallest, largest)).toEqual(smallest)
+    expect(chatSize({ width: 100, height: 100 }, smallest, { width: 300, height: 300 })).toEqual(smallest)
   })
 })
