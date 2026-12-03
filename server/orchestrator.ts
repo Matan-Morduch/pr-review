@@ -262,12 +262,19 @@ export const relayOrchestratorAnswer = async (ticket: string, body: Record<strin
   return loadOrchestrator(ticket)
 }
 
+const starting = new Set<string>()
+
 export const runOrchestrator = async (ticket: string, body: Record<string, unknown>): Promise<OrchestratorView> => {
-  if (currentRun(orchestratorKey(ticket))?.status === 'running') throw new HttpError(409, 'The orchestrator is already working')
+  if (currentRun(orchestratorKey(ticket))?.status === 'running' || starting.has(ticket)) throw new HttpError(409, 'The orchestrator is already working')
   const text = typeof body.text === 'string' ? body.text.trim().slice(0, MAX_TEXT) : ''
   if (!text) throw new HttpError(400, 'Write a message first')
-  const stored = { ...EMPTY, ...(await readAll())[ticket] }
-  await send(ticket, text, modelNow(stored.fallbackUntil, Date.now()), false)
+  starting.add(ticket)
+  try {
+    const stored = { ...EMPTY, ...(await readAll())[ticket] }
+    await send(ticket, text, modelNow(stored.fallbackUntil, Date.now()), false)
+  } finally {
+    starting.delete(ticket)
+  }
   return loadOrchestrator(ticket)
 }
 

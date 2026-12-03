@@ -16,6 +16,7 @@ interface ComposerProps {
   placeholder?: string
   submitLabel?: string
   submitDisabled?: boolean
+  disabledReason?: string
   secondary?: { label: string; title?: string; onSave: (text: string) => void }
   onSave: (text: string) => void
   onCancel?: () => void
@@ -27,6 +28,7 @@ export const CommentComposer = ({
   placeholder,
   submitLabel,
   submitDisabled = false,
+  disabledReason,
   secondary,
   onSave,
   onCancel,
@@ -63,7 +65,7 @@ export const CommentComposer = ({
         }}
       />
       <div className="composer-actions">
-        <span className="muted">{keysOf('send') ? `${keyLabel('send')} to ${(submitLabel ?? 'save').toLowerCase()}` : ''}</span>
+        {submitDisabled && disabledReason ? <span className="composer-blocked">{disabledReason}</span> : <span className="muted">{keysOf('send') ? `${keyLabel('send')} to ${(submitLabel ?? 'save').toLowerCase()}` : ''}</span>}
         {onCancel && (
           <button className="btn" onClick={cancel}>
             Cancel
@@ -74,7 +76,7 @@ export const CommentComposer = ({
             {secondary.label}
           </button>
         )}
-        <button className="btn btn-primary" onClick={save} disabled={submitDisabled || !text.trim()}>
+        <button className="btn btn-primary" onClick={save} disabled={submitDisabled || !text.trim()} title={submitDisabled ? disabledReason : undefined}>
           {submitLabel ?? 'Add comment'}
         </button>
       </div>
@@ -256,6 +258,7 @@ export const CommentThreadCard = ({
             placeholder="Reply — ask now for an answer only, or add a request to the next review"
             submitLabel="Ask now"
             submitDisabled={disabled}
+            disabledReason="This PR has no Claude session yet, so there is nobody to ask. Pick one in Files changed → Review, on the left."
             secondary={{
               label: 'Add to next review',
               title: 'A new request: stays here and is sent with the next Send review',
@@ -328,6 +331,7 @@ export const QuestionThreadCard = ({ thread, busy, disabled, onFollowUp, onDelet
             placeholder={disabled ? 'Pick a Claude session first' : 'Ask a follow-up'}
             submitLabel="Ask"
             submitDisabled={disabled}
+            disabledReason="This PR has no Claude session yet, so there is nobody to ask. Pick one in Files changed → Review, on the left."
             onSave={(text) => onFollowUp(thread.id, text)}
           />
         )}

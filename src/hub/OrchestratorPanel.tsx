@@ -1,3 +1,4 @@
+import { useLockScroll } from '../lib/useLockScroll'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchOrchestrator, orchestratorEventsUrl, relayOrchestratorAnswer, resetOrchestrator, runOrchestrator, sendOrchestratorHandoff, stopOrchestrator } from '../api'
 import { ClaudeText } from '../components/Markdown'
@@ -36,6 +37,16 @@ export const OrchestratorPanel = ({ ticket }: { ticket: string }) => {
   const [open, setOpenState] = useState(() => readMap(OPEN_KEY)[ticket] !== 'closed')
   const run = useRunStream(open ? orchestratorEventsUrl(ticket) : null)
   const end = useRef<HTMLDivElement>(null)
+  const [sending, setSending] = useState<string | null>(null)
+  const busySending = useRef(false)
+  const [full, setFull] = useState(false)
+  useLockScroll(full)
+  useEffect(() => {
+    if (!full) return
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setFull(false)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [full])
   const running = run?.status === 'running' || (run === null && view?.running === true)
   const elapsed = useElapsed(run?.status === 'running' ? run.startedAt : null)
   const runState = run ? `${run.id}:${run.status}` : null
@@ -66,121 +77,155 @@ export const OrchestratorPanel = ({ ticket }: { ticket: string }) => {
     setOpenState(next)
     writeEntry(OPEN_KEY, ticket, next ? '' : 'closed')
   }
-  const liveText = run?.status === 'running' ? run.events.filter((event) => event.t === 'text').map((event) => event.text).join('\n\n') : ''
+  const liveText =
+    run?.status === 'running'
+      ? run.events
+          .filter((event) => event.t === 'text')
+          .map((event) => event.text)
+          .join('\n\n')
+      : ''
   const liveTool = run?.status === 'running' ? run.events.filter((event) => event.t === 'tool').slice(-1)[0]?.text : undefined
   const messageCount = view?.messages.length ?? 0
   useEffect(() => {
-    if (open && (messageCount > 0 || running)) end.current?.scrollIntoView({ block: 'nearest' })
-  }, [open, messageCount, running, liveText.length])
+    if (open && (messageCount > 0 || running || sending !== null)) end.current?.scrollIntoView({ block: 'nearest' })
+  }, [open, messageCount, running, liveText.length, sending, full])
   const send = async () => {
     const text = draft.trim()
-    if (!text || running) return
-    if (await act(() => runOrchestrator(ticket, text))) setDraft('')
+    if (!text || running || busySending.current) return
+    busySending.current = true
+    setSending(text)
+    setDraft('')
+    const sent = await act(() => runOrchestrator(ticket, text))
+    if (!sent) setDraft(text)
+    setSending(null)
+    busySending.current = false
   }
   const onFallback = view?.model === ORCHESTRATOR_FALLBACK
   return (
-    <section className="orchestrator" aria-label="Orchestrator">
-      <div className="orchestrator-head">
-        <button className="link-button orchestrator-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
-          {open ? '▾' : '▸'} Orchestrator
-        </button>
-        <span className="muted">
-          {view ? `on ${view.machine} · ${label(view.model)}` : ''}
-          {view && !onFallback ? ` · switches to ${label(ORCHESTRATOR_FALLBACK)} by itself when ${label(ORCHESTRATOR_MODEL)} runs out` : ''}
-          {view && onFallback && view.fallbackUntil ? ` · ${label(ORCHESTRATOR_MODEL)} ran out, trying it again at ${new Date(view.fallbackUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}
-        </span>
-        <span className="file-spacer" />
-        {open && running && (
-          <button className="btn" onClick={() => void act(() => stopOrchestrator(ticket))}>
-            Stop
+    <>
+      {full && <div className="orchestrator-backdrop" onClick={() => setFull(false)} />}
+      <section className={full ? 'orchestrator orchestrator-full' : 'orchestrator'} aria-label="Orchestrator">
+        <div className="orchestrator-head">
+          <button className="link-button orchestrator-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
+            {open ? '▾' : '▸'} Orchestrator
           </button>
-        )}
-        {open && !running && messageCount > 0 && (
-          <button className="btn" onClick={() => void act(() => resetOrchestrator(ticket))} title="Forget this conversation. The next message starts a new session.">
-            New conversation
-          </button>
-        )}
-      </div>
-      {open && (
-        <>
-          {error && <div className="banner banner-error">{error}</div>}
-          {messageCount === 0 && !running && (
-            <p className="muted orchestrator-empty">
-              One Claude session for the whole project. It sees every ticket and PR of {ticket} with each message, and plans and answers; it does not change code. Ask it what is
-              next, what blocks what, or what to tell a PR&apos;s session.
-            </p>
+          <span className="muted">
+            {view ? `on ${view.machine} · ${label(view.model)}` : ''}
+            {view && !onFallback ? ` · switches to ${label(ORCHESTRATOR_FALLBACK)} by itself when ${label(ORCHESTRATOR_MODEL)} runs out` : ''}
+            {view && onFallback && view.fallbackUntil ? ` · ${label(ORCHESTRATOR_MODEL)} ran out, trying it again at ${new Date(view.fallbackUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}
+          </span>
+          <span className="file-spacer" />
+          {open && (
+            <button className="btn" onClick={() => setFull(!full)} title={full ? 'Back to the project page (Esc)' : 'Show this conversation over the whole window'}>
+              {full ? 'Exit full screen' : 'Full screen'}
+            </button>
           )}
-          <div className="orchestrator-messages">
-            {view?.messages.map((message, position) => (
-              <div className={`improve-message improve-message-${message.role}${message.failed ? ' improve-message-failed' : ''}`} key={position}>
-                <div className="improve-message-who muted">
-                  {message.role === 'me' ? (message.fromApp ? 'The app' : 'You') : `${message.failed ? 'Orchestrator · failed' : 'Orchestrator'}${message.model ? ` · ${label(message.model)}` : ''}`} · {timeAgo(message.at)}
-                </div>
-                {message.role === 'claude' ? <ClaudeText text={message.text} /> : <div className="improve-note-text">{message.text}</div>}
-                {message.handoffs?.map((handoff, index) => (
-                  <div className="handoff" key={index}>
-                    <div className="handoff-head">
-                      <strong>For the session of #{handoff.number}</strong>
-                      <span className="muted">
-                        {handoff.state === 'proposed' ? 'not sent' : handoff.state === 'sent' ? 'sent, working…' : handoff.state === 'answered' ? (handoff.relayed ? 'answered, given to the orchestrator' : 'answered') : 'failed'}
-                      </span>
-                      <span className="file-spacer" />
-                      {(handoff.state === 'proposed' || handoff.state === 'failed') && (
-                        <button className="btn btn-primary" onClick={() => void act(() => sendOrchestratorHandoff(ticket, message.at, index))} title="Starts a turn in that PR's Claude session with this message">
-                          {handoff.state === 'failed' ? 'Send again' : `Send to #${handoff.number}`}
-                        </button>
-                      )}
-                      {(handoff.state === 'answered' || handoff.state === 'failed') && !handoff.relayed && handoff.answer && (
-                        <button className="btn" onClick={() => void act(() => relayOrchestratorAnswer(ticket, message.at, index))} disabled={running}>
-                          Give the answer to the orchestrator
-                        </button>
+          {open && running && (
+            <button className="btn" onClick={() => void act(() => stopOrchestrator(ticket))}>
+              Stop
+            </button>
+          )}
+          {open && !running && messageCount > 0 && (
+            <button className="btn" onClick={() => void act(() => resetOrchestrator(ticket))} title="Forget this conversation. The next message starts a new session.">
+              New conversation
+            </button>
+          )}
+        </div>
+        {open && (
+          <>
+            {error && <div className="banner banner-error">{error}</div>}
+            {messageCount === 0 && !running && sending === null && (
+              <p className="muted orchestrator-empty">
+                One Claude session for the whole project. It sees every ticket and PR of {ticket} with each message, and plans and answers; it does not change code. Ask it what is next, what blocks what, or what to tell a PR&apos;s session.
+              </p>
+            )}
+            <div className="orchestrator-messages">
+              {view?.messages.map((message, position) => (
+                <div className={`improve-message improve-message-${message.role}${message.failed ? ' improve-message-failed' : ''}`} key={position}>
+                  <div className="improve-message-who muted">
+                    {message.role === 'me' ? (message.fromApp ? 'The app' : 'You') : `${message.failed ? 'Orchestrator · failed' : 'Orchestrator'}${message.model ? ` · ${label(message.model)}` : ''}`} · {timeAgo(message.at)}
+                  </div>
+                  {message.role === 'claude' ? <ClaudeText text={message.text} /> : <div className="improve-note-text">{message.text}</div>}
+                  {message.handoffs?.map((handoff, index) => (
+                    <div className="handoff" key={index}>
+                      <div className="handoff-head">
+                        <strong>For the session of #{handoff.number}</strong>
+                        <span className="muted">
+                          {handoff.state === 'proposed' ? 'not sent' : handoff.state === 'sent' ? 'sent, working…' : handoff.state === 'answered' ? (handoff.relayed ? 'answered, given to the orchestrator' : 'answered') : 'failed'}
+                        </span>
+                        <span className="file-spacer" />
+                        {(handoff.state === 'proposed' || handoff.state === 'failed') && (
+                          <button className="btn btn-primary" onClick={() => void act(() => sendOrchestratorHandoff(ticket, message.at, index))} title="Starts a turn in that PR's Claude session with this message">
+                            {handoff.state === 'failed' ? 'Send again' : `Send to #${handoff.number}`}
+                          </button>
+                        )}
+                        {(handoff.state === 'answered' || handoff.state === 'failed') && !handoff.relayed && handoff.answer && (
+                          <button className="btn" onClick={() => void act(() => relayOrchestratorAnswer(ticket, message.at, index))} disabled={running}>
+                            Give the answer to the orchestrator
+                          </button>
+                        )}
+                      </div>
+                      <div className="improve-note-text">{handoff.text}</div>
+                      {handoff.answer && (
+                        <details>
+                          <summary className="muted">Answer from #{handoff.number}</summary>
+                          <ClaudeText text={handoff.answer} />
+                        </details>
                       )}
                     </div>
-                    <div className="improve-note-text">{handoff.text}</div>
-                    {handoff.answer && (
-                      <details>
-                        <summary className="muted">Answer from #{handoff.number}</summary>
-                        <ClaudeText text={handoff.answer} />
-                      </details>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ))}
-            {running && (
-              <div className="improve-message improve-message-claude">
-                <div className="improve-message-who muted">
-                  <span className="spinner" />
-                  Working · {formatDuration(elapsed)}
-                  {liveTool ? ` · ${liveTool}` : ''}
+                  ))}
                 </div>
-                {liveText && <ClaudeText text={liveText} />}
-              </div>
-            )}
-            <div ref={end} />
-          </div>
-          <form
-            className="improve-input"
-            onSubmit={(event) => {
-              event.preventDefault()
-              void send()
-            }}
-          >
-            <textarea
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (keyPressed('send', event.nativeEvent, 'always')) void send()
+              ))}
+              {sending !== null && (
+                <>
+                  <div className="improve-message improve-message-me">
+                    <div className="improve-message-who muted">You · now</div>
+                    <div className="improve-note-text">{sending}</div>
+                  </div>
+                  <div className="improve-message improve-message-claude">
+                    <div className="improve-message-who muted">
+                      <span className="spinner" />
+                      Sending to the orchestrator…
+                    </div>
+                  </div>
+                </>
+              )}
+              {running && sending === null && (
+                <div className="improve-message improve-message-claude">
+                  <div className="improve-message-who muted">
+                    <span className="spinner" />
+                    Working · {formatDuration(elapsed)}
+                    {liveTool ? ` · ${liveTool}` : ''}
+                  </div>
+                  {liveText && <ClaudeText text={liveText} />}
+                </div>
+              )}
+              <div ref={end} />
+            </div>
+            <form
+              className="improve-input"
+              onSubmit={(event) => {
+                event.preventDefault()
+                void send()
               }}
-              placeholder={`Message the orchestrator of ${ticket}${keysOf('send') ? ` (${keyLabel('send')} to send)` : ''}`}
-              rows={3}
-            />
-            <button className="btn btn-primary" type="submit" disabled={running || !draft.trim()}>
-              Send
-            </button>
-          </form>
-        </>
-      )}
-    </section>
+            >
+              <textarea
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (keyPressed('send', event.nativeEvent, 'always')) void send()
+                }}
+                placeholder={`Message the orchestrator of ${ticket}${keysOf('send') ? ` (${keyLabel('send')} to send)` : ''}`}
+                rows={3}
+              />
+              <button className="btn btn-primary" type="submit" disabled={running || sending !== null || !draft.trim()}>
+                {sending !== null && <span className="spinner" />}
+                Send
+              </button>
+            </form>
+          </>
+        )}
+      </section>
+    </>
   )
 }

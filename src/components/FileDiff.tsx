@@ -690,6 +690,7 @@ export const FileDiff = memo(function FileDiff({
                       submitLabel="Ask"
                       onCancel={() => undefined}
                       submitDisabled={askDisabled}
+                      disabledReason="This PR has no Claude session yet, so there is nobody to ask. Pick one in Files changed → Review, on the left."
                       onSave={(text) => onAsk(file.path, line, text)}
                     />
                   )}
