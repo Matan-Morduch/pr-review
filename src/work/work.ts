@@ -1,0 +1,559 @@
+import { parseJobResult } from '../hub/jobs'
+
+export type WorkKind = 'ticket' | 'idea' | 'alert'
+export type LinkKind = 'linear' | 'slack' | 'sentry' | 'canvas' | 'pr' | 'other'
+
+export interface WorkLink {
+  url: string
+  kind: LinkKind
+  addedAt: string
+  sentAt: string | null
+}
+
+export interface WorkFile {
+  name: string
+  size: number
+  type: string
+  addedAt: string
+  sentAt: string | null
+}
+
+export interface WorkMessage {
+  role: 'me' | 'claude'
+  text: string
+  at: string
+  step?: StepName
+  failed?: boolean
+}
+
+export type StepName = 'design' | 'understand' | 'ask' | 'specify' | 'clarify' | 'answer' | 'plan' | 'split' | 'launch' | 'idea-ticket' | 'create-ticket' | 'investigate' | 'fix' | 'reply' | 'check'
+
+export interface StepState {
+  name: StepName
+  status: 'running' | 'done' | 'error'
+  startedAt: string
+  finishedAt: string | null
+  error: string | null
+}
+
+export interface DesignBoard {
+  name: string
+  title: string
+  summary: string
+  file: string | null
+}
+
+export interface FlowPart {
+  title: string
+  text: string
+  board: string | null
+}
+
+export interface EdgeCase {
+  when: string
+  then: string
+  source: string
+}
+
+export interface Understand {
+  summary: string
+  parts: FlowPart[]
+  edgeCases: EdgeCase[]
+  unclear: string[]
+}
+
+export interface ChoiceOption {
+  key: string
+  label: string
+  detail: string
+}
+
+export interface Question {
+  id: string
+  question: string
+  why: string
+  options: ChoiceOption[]
+  recommended: string | null
+  evidence: string
+  board: string | null
+}
+
+export interface Answer {
+  id: string
+  choice: string | null
+  own: string | null
+  at: string
+  sentAt: string | null
+}
+
+export interface Audit {
+  name: string
+  status: 'pass' | 'needs-you'
+  note: string
+}
+
+export interface Slice {
+  id: string
+  title: string
+  lane: string
+  dependsOn: string[]
+  tasks: number
+  summary: string
+}
+
+export interface LaunchState {
+  mode: 'herdr' | 'subagents'
+  parallel: number
+  started: string[]
+  at: string
+}
+
+export interface IdeaDoc {
+  title: string
+  problem: string
+  keep: string[]
+  change: string[]
+  open: string[]
+}
+
+export interface TicketDraft {
+  title: string
+  description: string
+}
+
+export interface AlertFindings {
+  summary: string
+  confidence: 'sure' | 'likely' | 'unsure'
+  timeline: { at: string; text: string }[]
+  cause: string
+  checked: string
+  next: 'fix' | 'ticket' | 'idea' | 'nothing'
+  reply: string
+  slug: string
+}
+
+export interface FixResult {
+  pr: string | null
+  verdict: 'verified' | 'partial' | 'failed'
+  summary: string
+}
+
+export interface CheckResult {
+  status: 'agree' | 'differs' | 'error'
+  differences: { where: string; spec: string; design: string; suggestion: string }[]
+  at: string
+}
+
+export interface WorkItem {
+  id: string
+  kind: WorkKind
+  title: string
+  ticket: string | null
+  links: WorkLink[]
+  notes: string
+  notesAt: string | null
+  notesSentAt: string | null
+  files: WorkFile[]
+  machine: string
+  createdAt: string
+  updatedAt: string
+  stage: string
+  sessionId: string | null
+  started: boolean
+  teamSessionId: string | null
+  teamStarted: boolean
+  worktree: string | null
+  branch: string | null
+  messages: WorkMessage[]
+  step: StepState | null
+  design: DesignBoard[]
+  designReadAt: string | null
+  understand: Understand | null
+  specDir: string | null
+  questions: Question[]
+  answers: Answer[]
+  audits: Audit[]
+  slices: Slice[]
+  launch: LaunchState | null
+  idea: IdeaDoc | null
+  ticketDraft: TicketDraft | null
+  alert: AlertFindings | null
+  fix: FixResult | null
+  check: CheckResult | null
+  replySentAt: string | null
+  archived: boolean
+}
+
+export const STAGES: Record<WorkKind, { id: string; label: string; detail: string }[]> = {
+  ticket: [
+    { id: 'understand', label: 'Understand', detail: 'ticket, design, threads' },
+    { id: 'specify', label: 'Specify', detail: 'spec.md' },
+    { id: 'clarify', label: 'Clarify', detail: 'your answers' },
+    { id: 'plan', label: 'Plan', detail: 'plan.md, audits' },
+    { id: 'split', label: 'Split', detail: 'tasks, slices' },
+    { id: 'build', label: 'Build', detail: 'agents' },
+  ],
+  idea: [
+    { id: 'explore', label: 'Explore', detail: 'talk it through' },
+    { id: 'decide', label: 'Decide', detail: 'the idea so far' },
+    { id: 'ticket', label: 'Ticket', detail: 'draft, then Linear' },
+  ],
+  alert: [
+    { id: 'investigate', label: 'Investigate', detail: 'what happened' },
+    { id: 'assess', label: 'Assess', detail: 'cause, next step' },
+    { id: 'fix', label: 'Fix', detail: 'fix + draft PR' },
+    { id: 'test', label: 'Test', detail: 'reproduce, verify' },
+  ],
+}
+
+export const FIRST_STAGE: Record<WorkKind, string> = { ticket: 'understand', idea: 'explore', alert: 'investigate' }
+
+export const WORK_ID = /^w-[a-z0-9]{6,20}$/
+export const TICKET = /^[A-Z][A-Z0-9]*-\d+$/
+
+const LINEAR_URL = /^https:\/\/linear\.app\/[^/]+\/issue\/([A-Za-z][A-Za-z0-9]*-\d+)/
+
+export const linkKind = (url: string): LinkKind => {
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    return 'other'
+  }
+  const host = parsed.hostname.toLowerCase()
+  if (host === 'linear.app') return 'linear'
+  if (host.endsWith('.slack.com') || host === 'slack.com') return 'slack'
+  if (host === 'sentry.io' || host.endsWith('.sentry.io')) return 'sentry'
+  if ((host === 'claude.ai' || host.endsWith('.claude.ai')) && /^\/(artifact|design)\//.test(parsed.pathname)) return 'canvas'
+  if (host === 'github.com' && /^\/[^/]+\/[^/]+\/pull\/\d+/.test(parsed.pathname)) return 'pr'
+  return 'other'
+}
+
+export const cleanLink = (raw: unknown): string | null => {
+  if (typeof raw !== 'string') return null
+  const trimmed = raw.trim()
+  if (trimmed.length === 0 || trimmed.length > 2000) return null
+  try {
+    const parsed = new URL(trimmed)
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.toString() : null
+  } catch {
+    return null
+  }
+}
+
+export const ticketOfLinks = (links: readonly { url: string }[]): string | null => {
+  for (const link of links) {
+    const match = LINEAR_URL.exec(link.url)
+    if (match) return match[1].toUpperCase()
+  }
+  return null
+}
+
+export const ticketOfText = (text: string): string | null => {
+  const match = /\b([A-Z][A-Z0-9]{1,9}-\d{1,6})\b/.exec(text)
+  return match ? match[1] : null
+}
+
+export const SAFE_FILE = /^[A-Za-z0-9][A-Za-z0-9._ -]{0,119}$/
+
+export const safeFileName = (raw: string): string | null => {
+  const base = raw.split(/[\\/]/).pop() ?? ''
+  const cleaned = base.replace(/[^A-Za-z0-9._ -]/g, '_').replace(/^[._ -]+/, '').slice(0, 120)
+  return SAFE_FILE.test(cleaned) && !cleaned.includes('..') ? cleaned : null
+}
+
+export interface MachineChoice {
+  id: string
+  name: string
+  host: string
+  account?: 'team'
+}
+
+export type MachinePick = { machine: MachineChoice; warning: string | null }
+
+export const pickMachine = (kind: WorkKind | 'design' | 'check', machines: readonly MachineChoice[], projectMachine: MachineChoice): MachinePick => {
+  const team = machines.find((machine) => machine.account === 'team') ?? null
+  if (kind === 'ticket' || kind === 'idea') return { machine: projectMachine, warning: null }
+  if (team) return { machine: team, warning: null }
+  const what = kind === 'alert' ? 'Alerts are investigated' : 'Team designs are read'
+  return { machine: projectMachine, warning: `${what} on the team-account machine, and none is set up. Add one in Settings → Machines and tick "team account". Using ${projectMachine.name} (personal account) for now.` }
+}
+
+export const emptyWork = (id: string, kind: WorkKind, machine: string, at: string): WorkItem => ({
+  id,
+  kind,
+  title: '',
+  ticket: null,
+  links: [],
+  notes: '',
+  notesAt: null,
+  notesSentAt: null,
+  files: [],
+  machine,
+  createdAt: at,
+  updatedAt: at,
+  stage: FIRST_STAGE[kind],
+  sessionId: null,
+  started: false,
+  teamSessionId: null,
+  teamStarted: false,
+  worktree: null,
+  branch: null,
+  messages: [],
+  step: null,
+  design: [],
+  designReadAt: null,
+  understand: null,
+  specDir: null,
+  questions: [],
+  answers: [],
+  audits: [],
+  slices: [],
+  launch: null,
+  idea: null,
+  ticketDraft: null,
+  alert: null,
+  fix: null,
+  check: null,
+  replySentAt: null,
+  archived: false,
+})
+
+const record = (value: unknown): Record<string, unknown> => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {})
+const list = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value.filter((entry) => typeof entry === 'object' && entry !== null && !Array.isArray(entry)) as Record<string, unknown>[] : [])
+const str = (value: unknown, max = 4000): string => (typeof value === 'string' ? value.trim().slice(0, max) : '')
+const strOrNull = (value: unknown, max = 200): string | null => {
+  const text = str(value, max)
+  return text ? text : null
+}
+const strings = (value: unknown, max = 600): string[] => (Array.isArray(value) ? value.map((entry) => str(entry, max)).filter(Boolean).slice(0, 50) : [])
+
+export const shapeWork = (raw: unknown): WorkItem | null => {
+  const item = record(raw)
+  if (typeof item.id !== 'string' || !WORK_ID.test(item.id)) return null
+  const kind = item.kind === 'ticket' || item.kind === 'idea' || item.kind === 'alert' ? item.kind : null
+  if (!kind) return null
+  const base = emptyWork(item.id, kind, typeof item.machine === 'string' ? item.machine : 'dev-vm', typeof item.createdAt === 'string' ? item.createdAt : new Date(0).toISOString())
+  return { ...base, ...(item as Partial<WorkItem>), id: item.id, kind }
+}
+
+export const answerText = (answer: string): string => {
+  const end = answer.lastIndexOf('}')
+  if (end < 0 || answer.slice(end + 1).replace(/```/g, '').trim() !== '') return answer.trim()
+  for (let start = answer.lastIndexOf('{', end); start >= 0; start = answer.lastIndexOf('{', start - 1)) {
+    try {
+      JSON.parse(answer.slice(start, end + 1))
+      const before = answer.slice(0, start).replace(/```(json)?\s*$/i, '').trim()
+      return before
+    } catch {
+      if (start === 0) break
+    }
+  }
+  return answer.trim()
+}
+
+export const parseDesign = (answer: string): DesignBoard[] | null => {
+  const boards = list(parseJobResult(answer)?.boards)
+    .map((board) => ({ name: str(board.name, 80), title: str(board.title, 200), summary: str(board.summary, 2000), file: strOrNull(board.file, 300) }))
+    .filter((board) => board.name)
+  return boards.length > 0 ? boards.slice(0, 40) : null
+}
+
+export const parseUnderstand = (answer: string): Understand | null => {
+  const result = record(parseJobResult(answer)?.understand)
+  const summary = str(result.summary, 600)
+  if (!summary) return null
+  return {
+    summary,
+    parts: list(result.parts)
+      .map((part) => ({ title: str(part.title, 200), text: str(part.text, 3000), board: strOrNull(part.board, 80) }))
+      .filter((part) => part.title && part.text)
+      .slice(0, 20),
+    edgeCases: list(result.edgeCases)
+      .map((edge) => ({ when: str(edge.when, 400), then: str(edge.then, 600), source: str(edge.source, 200) }))
+      .filter((edge) => edge.when && edge.then)
+      .slice(0, 40),
+    unclear: strings(result.unclear),
+  }
+}
+
+export const parseQuestions = (answer: string): Question[] | null => {
+  const parsed = parseJobResult(answer)
+  if (!parsed || !Array.isArray(parsed.questions)) return null
+  return list(parsed.questions)
+    .map((question, index) => {
+      const options = list(question.options)
+        .map((option, position) => ({ key: str(option.key, 4) || String(position + 1), label: str(option.label, 300), detail: str(option.detail, 1000) }))
+        .filter((option) => option.label)
+        .slice(0, 3)
+      return {
+        id: str(question.id, 40) || `q${index + 1}`,
+        question: str(question.question, 1000),
+        why: str(question.why, 1000),
+        options,
+        recommended: strOrNull(question.recommended, 4),
+        evidence: str(question.evidence, 2000),
+        board: strOrNull(question.board, 80),
+      }
+    })
+    .filter((question) => question.question)
+    .slice(0, 10)
+}
+
+export const parseSpecDir = (answer: string): string | null => {
+  const dir = str(parseJobResult(answer)?.specDir, 300)
+  return /^[A-Za-z0-9._/-]+$/.test(dir) && !dir.includes('..') ? dir : null
+}
+
+export const parseAudits = (answer: string): Audit[] =>
+  list(parseJobResult(answer)?.audits)
+    .map((audit) => ({ name: str(audit.name, 120), status: audit.status === 'pass' ? ('pass' as const) : ('needs-you' as const), note: str(audit.note, 1500) }))
+    .filter((audit) => audit.name)
+    .slice(0, 12)
+
+export const parseSlices = (answer: string): Slice[] | null => {
+  const slices = list(parseJobResult(answer)?.slices)
+    .map((slice) => ({
+      id: str(slice.id, 20),
+      title: str(slice.title, 200),
+      lane: str(slice.lane, 40) || 'main',
+      dependsOn: strings(slice.dependsOn, 20),
+      tasks: typeof slice.tasks === 'number' && Number.isFinite(slice.tasks) ? Math.max(0, Math.round(slice.tasks)) : 0,
+      summary: str(slice.summary, 1500),
+    }))
+    .filter((slice) => /^[A-Za-z0-9._-]{1,20}$/.test(slice.id) && slice.title)
+  return slices.length > 0 ? slices.slice(0, 40) : null
+}
+
+export const readySlices = (slices: readonly Slice[], started: readonly string[]): Slice[] =>
+  slices.filter((slice) => !started.includes(slice.id) && slice.dependsOn.every((dependency) => started.includes(dependency) || !slices.some((other) => other.id === dependency)))
+
+export const parseIdea = (answer: string): IdeaDoc | null => {
+  const idea = record(parseJobResult(answer)?.idea)
+  const title = str(idea.title, 200)
+  if (!title) return null
+  return { title, problem: str(idea.problem, 3000), keep: strings(idea.keep), change: strings(idea.change), open: strings(idea.open) }
+}
+
+export const parseTicketDraft = (answer: string): TicketDraft | null => {
+  const draft = record(parseJobResult(answer)?.ticket)
+  const title = str(draft.title, 200)
+  const description = str(draft.description, 20_000)
+  return title && description ? { title, description } : null
+}
+
+export const parseCreatedTicket = (answer: string): string | null => {
+  const id = str(parseJobResult(answer)?.created, 20).toUpperCase()
+  return TICKET.test(id) ? id : null
+}
+
+export const parseAlert = (answer: string): AlertFindings | null => {
+  const alert = record(parseJobResult(answer)?.alert)
+  const summary = str(alert.summary, 1500)
+  if (!summary) return null
+  const confidence = alert.confidence === 'sure' || alert.confidence === 'likely' ? alert.confidence : 'unsure'
+  const next = alert.next === 'fix' || alert.next === 'ticket' || alert.next === 'idea' ? alert.next : 'nothing'
+  const slug = str(alert.slug, 60).toLowerCase()
+  return {
+    summary,
+    confidence,
+    timeline: list(alert.timeline)
+      .map((entry) => ({ at: str(entry.at, 40), text: str(entry.text, 600) }))
+      .filter((entry) => entry.text)
+      .slice(0, 30),
+    cause: str(alert.cause, 3000),
+    checked: str(alert.checked, 2000),
+    next,
+    reply: str(alert.reply, 2000),
+    slug: /^[a-z0-9][a-z0-9-]{1,59}$/.test(slug) ? slug : 'alert',
+  }
+}
+
+export const parseFix = (answer: string): FixResult | null => {
+  const fix = record(parseJobResult(answer)?.fix)
+  const verdict = fix.verdict === 'verified' || fix.verdict === 'partial' || fix.verdict === 'failed' ? fix.verdict : null
+  if (!verdict) return null
+  const pr = str(fix.pr, 300)
+  return { pr: /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+$/.test(pr) ? pr : null, verdict, summary: str(fix.summary, 3000) }
+}
+
+export const parseCheck = (answer: string, at: string): CheckResult => {
+  const check = record(parseJobResult(answer)?.check)
+  const status = check.status === 'agree' || check.status === 'differs' ? check.status : 'error'
+  return {
+    status,
+    differences: list(check.differences)
+      .map((difference) => ({ where: str(difference.where, 200), spec: str(difference.spec, 1000), design: str(difference.design, 1000), suggestion: str(difference.suggestion, 1000) }))
+      .filter((difference) => difference.where)
+      .slice(0, 30),
+    at,
+  }
+}
+
+export const titleOf = (item: Pick<WorkItem, 'title' | 'ticket' | 'kind' | 'notes' | 'links'>): string => {
+  if (item.title) return item.title
+  if (item.ticket) return item.ticket
+  const firstLine = item.notes.split('\n').find((line) => line.trim())?.trim()
+  if (firstLine) return firstLine.slice(0, 80)
+  return item.kind === 'alert' ? 'An alert' : item.kind === 'idea' ? 'A new idea' : 'A new ticket'
+}
+
+export const branchFor = (item: Pick<WorkItem, 'id' | 'kind' | 'ticket'>): string =>
+  item.kind === 'ticket' && item.ticket ? `matan/${item.ticket.toLowerCase()}-work` : `matan/${item.kind}-${item.id.slice(2)}`
+
+export const unsentContext = (item: Pick<WorkItem, 'notes' | 'notesAt' | 'notesSentAt' | 'links' | 'files'>, filesDir: string): string => {
+  const parts: string[] = []
+  const newLinks = item.links.filter((link) => link.sentAt === null)
+  if (newLinks.length > 0) parts.push(`Links Matan added:\n${newLinks.map((link) => `- ${link.url} (${link.kind})`).join('\n')}`)
+  if (item.notes.trim() && item.notesAt !== null && item.notesAt !== item.notesSentAt) parts.push(`Matan's notes (the whole text, as it is now):\n${item.notes.trim()}`)
+  const newFiles = item.files.filter((file) => file.sentAt === null)
+  if (newFiles.length > 0) parts.push(`Files Matan added, saved on this machine in ${filesDir}:\n${newFiles.map((file) => `- ${file.name} (${file.type || 'file'})`).join('\n')}`)
+  return parts.length > 0 ? `New context from Matan:\n\n${parts.join('\n\n')}` : ''
+}
+
+export const markContextSent = <T extends Pick<WorkItem, 'notesAt' | 'notesSentAt' | 'links' | 'files'>>(item: T, at: string): T => ({
+  ...item,
+  notesSentAt: item.notesAt,
+  links: item.links.map((link) => (link.sentAt === null ? { ...link, sentAt: at } : link)),
+  files: item.files.map((file) => (file.sentAt === null ? { ...file, sentAt: at } : file)),
+})
+
+export const answersText = (questions: readonly Question[], answers: readonly Answer[]): string =>
+  answers
+    .filter((answer) => answer.sentAt === null)
+    .map((answer) => {
+      const question = questions.find((candidate) => candidate.id === answer.id)
+      const chosen = question?.options.find((option) => option.key === answer.choice)
+      const reply = answer.own ? `Matan's own answer, word for word: ${answer.own}` : chosen ? `Option ${chosen.key}: ${chosen.label}` : 'No answer'
+      return `- ${answer.id}: ${question?.question ?? '(question)'}\n  ${reply}`
+    })
+    .join('\n')
+
+export const workSummary = (item: WorkItem): string => {
+  const step = item.step?.status === 'running' ? `${item.step.name} running` : STAGES[item.kind].find((stage) => stage.id === item.stage)?.label ?? item.stage
+  return `${item.kind} · ${step}`
+}
+
+export interface AlertEntry {
+  channel: string
+  link: string
+  at: string
+  title: string
+  source: 'sentry' | 'aquaman' | 'person' | 'other'
+  handled: boolean
+}
+
+export const ALERT_CHANNELS = ['#production', '#rnd-escalations']
+
+export const parseAlerts = (answer: string): AlertEntry[] | null => {
+  const parsed = parseJobResult(answer)
+  if (!parsed || !Array.isArray(parsed.alerts)) return null
+  return list(parsed.alerts)
+    .map((alert) => {
+      const source: AlertEntry['source'] = alert.source === 'sentry' || alert.source === 'aquaman' || alert.source === 'person' ? alert.source : 'other'
+      return { channel: str(alert.channel, 80), link: cleanLink(alert.link) ?? '', at: str(alert.at, 40), title: str(alert.title, 300), source, handled: alert.handled === true }
+    })
+    .filter((alert) => alert.title && linkKind(alert.link) === 'slack')
+    .sort((left, right) => right.at.localeCompare(left.at))
+    .slice(0, 60)
+}

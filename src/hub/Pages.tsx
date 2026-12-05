@@ -10,6 +10,12 @@ import { FindBar } from '../components/FindBar'
 import { formatDuration, useElapsed } from '../lib/duration'
 import type { ReviewTarget } from '../review/types'
 import { useClaudeRun } from '../review/useClaudeRun'
+import { StartWorkButton } from '../work/WorkPages'
+import { NeedsYouList } from '../work/TodayPage'
+import { buildToday } from '../work/today'
+import { fetchWorkList, type WorkView } from '../api'
+import { useMergeQueue } from '../lib/mergeQueue'
+import { FINISHED_OPEN, splitProjects } from './hubFold'
 import { Drawer, HubTopBar, shortTitle, StatusDot, StatusFilter } from './Chrome'
 import {
   type HubPr,
@@ -69,9 +75,20 @@ export const HubPage = () => {
   const [machine, setMachine] = useState<string | null>(null)
   const [machineError, setMachineError] = useState<string | null>(null)
   const chosenMachine = machine ?? machines.defaultMachine
+  const { entries: queue } = useMergeQueue()
+  const [work, setWork] = useState<WorkView[]>([])
+  const [finishedOpen, setFinishedOpen] = useState(() => window.localStorage.getItem(FINISHED_OPEN) === 'true')
   useEffect(() => {
     document.title = 'PR Review — Hub'
+    fetchWorkList().then((answer) => setWork(answer.items), () => undefined)
   }, [])
+  const toggleFinished = () => {
+    const next = !finishedOpen
+    setFinishedOpen(next)
+    window.localStorage.setItem(FINISHED_OPEN, String(next))
+  }
+  const needsYou = buildToday(hub?.projects ?? [], queue, [], work, new Date()).needsYou
+  const { active, finished } = splitProjects(hub?.projects ?? [])
   const submit = (event: FormEvent) => {
     event.preventDefault()
     const wanted = ticket.trim().toUpperCase()
@@ -87,8 +104,20 @@ export const HubPage = () => {
       <HubTopBar crumbs={[{ label: 'Hub' }]} />
       <Drawer current={{}} />
       <main className="hub-page">
-        <div className="hub-head">
+        <div className="hub-head hub-home-head">
           <h1>Projects</h1>
+          <span className="muted hub-summary">
+            {hub ? `${active.length} active${finished.length > 0 ? `, ${finished.length} finished` : ''}. ${needsYou.length === 0 ? 'Nothing needs you.' : `${needsYou.length} thing${needsYou.length === 1 ? '' : 's'} need${needsYou.length === 1 ? 's' : ''} you.`}` : ''}
+          </span>
+          <span className="file-spacer" />
+          <StartWorkButton />
+        </div>
+        {error && <div className="banner banner-error">{error}</div>}
+        {machineError && <div className="banner banner-error">The project was added, but its machine was not saved: {machineError}</div>}
+        {hub && <LinearNotice linear={hub.linear} />}
+        <NeedsYouList entries={needsYou} loading={!hub} />
+        <div className="hub-group-head">
+          <h2>Projects</h2>
           <form className="hub-add" onSubmit={submit}>
             <label htmlFor="hub-ticket" className="muted">
               Add a project by its parent ticket
@@ -97,7 +126,7 @@ export const HubPage = () => {
             {ticket.trim() && machines.loaded && (
               <MachinePicker compact id="hub-machine" machines={machines.machines} loads={machines.loads} loadsLoading={machines.loadsLoading} value={chosenMachine} onChange={setMachine} />
             )}
-            <button className="btn btn-primary" type="submit" disabled={loading || !ticket.trim() || notReady(machines.loads, chosenMachine)} title="Every Claude session of this project will run on the chosen machine">
+            <button className="btn" type="submit" disabled={loading || !ticket.trim() || notReady(machines.loads, chosenMachine)} title="Every Claude session of this project will run on the chosen machine">
               Add project
             </button>
           </form>
@@ -106,13 +135,11 @@ export const HubPage = () => {
           A project is one parent ticket. It collects your PRs linked to that ticket and to every sub-ticket under it, including side tasks you add
           later.
         </p>
-        {error && <div className="banner banner-error">{error}</div>}
-        {machineError && <div className="banner banner-error">The project was added, but its machine was not saved: {machineError}</div>}
-        {hub && <LinearNotice linear={hub.linear} />}
         {!hub && loading && <div className="empty">Loading your projects…</div>}
         {hub?.projects.length === 0 && <div className="empty">No projects yet. Type a parent ticket id above to add the first one.</div>}
+        {active.length + (finishedOpen ? finished.length : 0) > 0 && (
         <div className="hub-grid">
-          {hub?.projects.map((project) => {
+          {[...active, ...(finishedOpen ? finished : [])].map((project) => {
             const next = nextUp(project.prs)
             return (
               <div className="hub-card" key={project.ticket}>
@@ -143,6 +170,12 @@ export const HubPage = () => {
             )
           })}
         </div>
+        )}
+        {finished.length > 0 && (
+          <button className="link-button hub-finished" onClick={toggleFinished} aria-expanded={finishedOpen}>
+            {finishedOpen ? `Hide the ${finished.length} finished project${finished.length === 1 ? '' : 's'}` : `${finished.length} finished project${finished.length === 1 ? '' : 's'}: every PR merged or closed. Show`}
+          </button>
+        )}
         <Legend />
         <ImproveSection />
       </main>

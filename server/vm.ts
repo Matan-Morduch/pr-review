@@ -82,7 +82,7 @@ export const runRemoteNode = async <T>(script: string, input: unknown, host: str
   })
 }
 
-const COMMON = String.raw`
+export const COMMON = String.raw`
 const fs = require('fs'), path = require('path'), os = require('os')
 const { execFileSync } = require('child_process')
 const home = os.homedir()
@@ -95,7 +95,7 @@ const dirs = (dir) => {
   catch { return [] }
 }
 const isRepo = (dir) => fs.existsSync(path.join(dir, '.git'))
-const roots = [...dirs(home), ...dirs(path.join(home, 'repos')), ...dirs(path.join(home, 'repos')).flatMap(dirs)].filter(isRepo)
+const roots = [...dirs(home), ...dirs(path.join(home, 'repos')), ...dirs(path.join(home, 'repos')).flatMap(dirs), ...dirs(path.join(home, 'code'))].filter(isRepo)
 const matchesRepo = (dir) => (git(dir, 'remote', 'get-url', 'origin') || '').toLowerCase().replace(/\.git$/, '').endsWith(INPUT.repo.toLowerCase())
 const worktrees = () => {
   const found = new Map()
@@ -393,9 +393,10 @@ const sh = (command) => {
   catch { return null }
 }
 const problems = []
-if (os.platform() !== 'linux') problems.push('It runs ' + os.platform() + '. Following a Claude run needs Linux for now.')
+if (os.platform() !== 'linux' && os.platform() !== 'darwin') problems.push('It runs ' + os.platform() + '. Following a Claude run needs Linux or macOS.')
 if (!roots.some(matchesRepo)) problems.push('No clone of ' + INPUT.repo + ' found in the home folder.')
 if (sh('command -v claude') === null) problems.push('Claude Code (claude) is not installed.')
+else if (/"loggedIn":\s*false/.test(sh('claude auth status 2>/dev/null; true') || '')) problems.push('Claude Code is not signed in. Run claude on that machine and sign in.')
 if (sh('command -v gh') === null) problems.push('The GitHub CLI (gh) is not installed.')
 else if (sh('gh auth status') === null) problems.push('gh is not logged in to GitHub.')
 let freeMem = os.freemem()

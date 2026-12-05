@@ -1,0 +1,661 @@
+import { randomBytes, randomUUID } from 'node:crypto'
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import { currentRun, type OnFinish, startRun, stopRun } from './claude.ts'
+import { myOpenTickets, type OpenTicket } from './hub.ts'
+import { allMachines, type Machine, machineById, machineOfProject } from './machines.ts'
+import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
+import { COMMON, runRemoteNode } from './vm.ts'
+import {
+  ALERT_CHANNELS,
+  type AlertEntry,
+  answerText,
+  branchFor,
+  cleanLink,
+  emptyWork,
+  linkKind,
+  markContextSent,
+  parseAlert,
+  parseAlerts,
+  parseAudits,
+  parseCheck,
+  parseCreatedTicket,
+  parseDesign,
+  parseFix,
+  parseIdea,
+  parseQuestions,
+  parseSlices,
+  parseSpecDir,
+  parseTicketDraft,
+  parseUnderstand,
+  pickMachine,
+  readySlices,
+  safeFileName,
+  shapeWork,
+  type StepName,
+  ticketOfLinks,
+  TICKET,
+  titleOf,
+  unsentContext,
+  WORK_ID,
+  type WorkItem,
+  type WorkKind,
+} from '../src/work/work.ts'
+import {
+  alertsPrompt,
+  answerPrompt,
+  askPrompt,
+  checkPrompt,
+  createTicketPrompt,
+  designPrompt,
+  fixPrompt,
+  ideaTicketPrompt,
+  investigatePrompt,
+  launchPrompt,
+  planPrompt,
+  replyPrompt,
+  specifyPrompt,
+  splitPrompt,
+  understandPrompt,
+  workIntro,
+} from '../src/work/prompts.ts'
+
+const REPO = process.env.PR_REVIEW_DEFAULT_REPO ?? 'anchor-g/mono'
+const WORK_DIR = path.join(DATA_DIR, 'work')
+const ALERTS_FILE = path.join(DATA_DIR, 'work-alerts.json')
+const CHECK_FILE = path.join(DATA_DIR, 'work-check.json')
+const MAX_NOTES = 100_000
+const MAX_FILE_BYTES = 3 * 1024 * 1024
+const MAX_FILES = 30
+const MAX_MESSAGES = 400
+const REMOTE_WORK = '.pr-review/work'
+
+const itemFile = (id: string) => path.join(WORK_DIR, `${id}.json`)
+const filesDir = (id: string) => path.join(WORK_DIR, id, 'files')
+const designDir = (id: string) => path.join(WORK_DIR, id, 'design')
+
+const requireId = (value: unknown): string => {
+  if (typeof value !== 'string' || !WORK_ID.test(value)) throw new HttpError(400, 'Unknown work item')
+  return value
+}
+
+const readItem = async (id: string): Promise<WorkItem | null> => shapeWork(await readJson(itemFile(id)))
+
+const requireItem = async (id: string): Promise<WorkItem> => {
+  const item = await readItem(id)
+  if (!item) throw new HttpError(404, 'This work item does not exist')
+  return item
+}
+
+const queues = new Map<string, Promise<unknown>>()
+const change = (id: string, apply: (item: WorkItem) => WorkItem): Promise<WorkItem> => {
+  const next = (queues.get(id) ?? Promise.resolve()).then(async () => {
+    const item = apply(await requireItem(id))
+    const saved = { ...item, updatedAt: new Date().toISOString(), messages: item.messages.slice(-MAX_MESSAGES) }
+    await writeJson(itemFile(id), saved)
+    return saved
+  })
+  queues.set(
+    id,
+    next.catch(() => undefined),
+  )
+  return next
+}
+
+export const runKey = (id: string, team: boolean) => `${team ? 'work-team' : 'work'}:${id}`
+
+export interface WorkView extends WorkItem {
+  running: boolean
+  teamRunning: boolean
+  machineName: string
+  teamMachineName: string | null
+  warning: string | null
+}
+
+const viewOf = async (item: WorkItem): Promise<WorkView> => {
+  const machines = await allMachines()
+  const main = machines.find((machine) => machine.id === item.machine) ?? null
+  const team = machines.find((machine) => machine.account === 'team') ?? null
+  const needsTeam = item.kind !== 'alert' && item.links.some((link) => link.kind === 'canvas')
+  return {
+    ...item,
+    title: titleOf(item),
+    running: currentRun(runKey(item.id, false))?.status === 'running',
+    teamRunning: currentRun(runKey(item.id, true))?.status === 'running',
+    machineName: main?.name ?? item.machine,
+    teamMachineName: team?.name ?? null,
+    warning: !main
+      ? `The machine ${item.machine} is no longer in Settings → Machines.`
+      : needsTeam && !team
+        ? 'This work has a design canvas, and no team-account machine is set up to read it. Add one in Settings → Machines.'
+        : null,
+  }
+}
+
+export const listWork = async (): Promise<{ items: WorkView[] }> => {
+  const names = await readdir(WORK_DIR).catch(() => [] as string[])
+  const items = (await Promise.all(names.filter((name) => name.endsWith('.json')).map((name) => readItem(name.slice(0, -5))))).filter((item): item is WorkItem => item !== null)
+  const views = await Promise.all(items.filter((item) => !item.archived).map(viewOf))
+  return { items: views.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt)) }
+}
+
+export const loadWork = async (id: string): Promise<WorkView> => viewOf(await requireItem(requireId(id)))
+
+const machineFor = async (kind: WorkKind | 'design' | 'check', ticket: string | null): Promise<{ machine: Machine; warning: string | null }> => {
+  const project = await machineOfProject(ticket ?? '')
+  return pickMachine(kind, await allMachines(), project)
+}
+
+export const createWork = async (body: Record<string, unknown>): Promise<WorkView> => {
+  const kind = body.kind === 'ticket' || body.kind === 'idea' || body.kind === 'alert' ? body.kind : null
+  if (!kind) throw new HttpError(400, 'Choose ticket, idea or alert')
+  const at = new Date().toISOString()
+  const links = (Array.isArray(body.links) ? body.links : [])
+    .map(cleanLink)
+    .filter((url): url is string => url !== null)
+    .slice(0, 30)
+    .map((url) => ({ url, kind: linkKind(url), addedAt: at, sentAt: null }))
+  const notes = typeof body.notes === 'string' ? body.notes.slice(0, MAX_NOTES) : ''
+  const typedTicket = typeof body.ticket === 'string' ? body.ticket.trim().toUpperCase() : ''
+  const ticket = TICKET.test(typedTicket) ? typedTicket : ticketOfLinks(links)
+  const { machine } = await machineFor(kind, ticket)
+  const id = `w-${randomBytes(6).toString('hex')}`
+  const title = typeof body.title === 'string' ? body.title.trim().slice(0, 200) : ''
+  const item: WorkItem = { ...emptyWork(id, kind, machine.id, at), title, ticket: kind === 'ticket' ? ticket : null, links, notes, notesAt: notes ? at : null }
+  await mkdir(WORK_DIR, { recursive: true })
+  await writeJson(itemFile(id), item)
+  return viewOf(item)
+}
+
+export const updateWork = async (id: string, body: Record<string, unknown>): Promise<WorkView> => {
+  requireId(id)
+  const at = new Date().toISOString()
+  const item = await change(id, (before) => {
+    let next = before
+    if (typeof body.notes === 'string' && body.notes !== before.notes) next = { ...next, notes: body.notes.slice(0, MAX_NOTES), notesAt: at }
+    if (typeof body.title === 'string') next = { ...next, title: body.title.trim().slice(0, 200) }
+    if (typeof body.addLink === 'string') {
+      const url = cleanLink(body.addLink)
+      if (!url) throw new HttpError(400, 'That is not a web link')
+      if (!next.links.some((link) => link.url === url)) next = { ...next, links: [...next.links, { url, kind: linkKind(url), addedAt: at, sentAt: null }].slice(0, 50) }
+      if (next.kind === 'ticket' && !next.ticket) next = { ...next, ticket: ticketOfLinks(next.links) }
+    }
+    if (typeof body.removeLink === 'string') next = { ...next, links: next.links.filter((link) => link.url !== body.removeLink) }
+    if (typeof body.ticket === 'string' && next.kind === 'ticket') {
+      const ticket = body.ticket.trim().toUpperCase()
+      if (!TICKET.test(ticket)) throw new HttpError(400, 'Enter a ticket id like ANCR-1234')
+      next = { ...next, ticket }
+    }
+    if (body.archived === true || body.archived === false) next = { ...next, archived: body.archived }
+    if (body.answer && typeof body.answer === 'object') next = withAnswer(next, body.answer as Record<string, unknown>, at)
+    if (body.ticketDraft && typeof body.ticketDraft === 'object') {
+      const draft = body.ticketDraft as Record<string, unknown>
+      if (typeof draft.title === 'string' && typeof draft.description === 'string') next = { ...next, ticketDraft: { title: draft.title.slice(0, 200), description: draft.description.slice(0, 20_000) } }
+    }
+    if (body.alertReply !== undefined && next.alert && typeof body.alertReply === 'string') next = { ...next, alert: { ...next.alert, reply: body.alertReply.slice(0, 2000) } }
+    return next
+  })
+  return viewOf(item)
+}
+
+const withAnswer = (item: WorkItem, raw: Record<string, unknown>, at: string): WorkItem => {
+  const id = typeof raw.id === 'string' ? raw.id : ''
+  const question = item.questions.find((candidate) => candidate.id === id)
+  if (!question) throw new HttpError(400, 'Unknown question')
+  const own = typeof raw.own === 'string' && raw.own.trim() ? raw.own.trim().slice(0, 4000) : null
+  const choice = !own && typeof raw.choice === 'string' && question.options.some((option) => option.key === raw.choice) ? raw.choice : null
+  if (!own && !choice) throw new HttpError(400, 'Pick an option or write your own answer')
+  return { ...item, answers: [...item.answers.filter((answer) => answer.id !== id || answer.sentAt !== null), { id, choice, own, at, sentAt: null }] }
+}
+
+export const addWorkFile = async (id: string, body: Record<string, unknown>): Promise<WorkView> => {
+  requireId(id)
+  const name = safeFileName(String(body.name ?? ''))
+  if (!name) throw new HttpError(400, 'That file name cannot be used')
+  const data = typeof body.data === 'string' ? Buffer.from(body.data, 'base64') : null
+  if (!data || data.length === 0) throw new HttpError(400, 'The file is empty')
+  if (data.length > MAX_FILE_BYTES) throw new HttpError(413, `Files can be at most ${MAX_FILE_BYTES / 1024 / 1024} MB`)
+  const type = typeof body.type === 'string' ? body.type.slice(0, 100) : ''
+  const before = await requireItem(id)
+  if (before.files.length >= MAX_FILES && !before.files.some((file) => file.name === name)) throw new HttpError(400, `At most ${MAX_FILES} files`)
+  await mkdir(filesDir(id), { recursive: true })
+  await writeFile(path.join(filesDir(id), name), data)
+  const at = new Date().toISOString()
+  const item = await change(id, (current) => ({ ...current, files: [...current.files.filter((file) => file.name !== name), { name, size: data.length, type, addedAt: at, sentAt: null }] }))
+  return viewOf(item)
+}
+
+export const readWorkFile = async (id: string, name: string, folder: 'files' | 'design'): Promise<{ type: string; data: Buffer }> => {
+  requireId(id)
+  const safe = safeFileName(name)
+  if (!safe || safe !== name) throw new HttpError(400, 'Unknown file')
+  const dir = folder === 'files' ? filesDir(id) : designDir(id)
+  const data = await readFile(path.join(dir, safe)).catch(() => null)
+  if (!data) throw new HttpError(404, 'File not found')
+  const lower = safe.toLowerCase()
+  const type = lower.endsWith('.png')
+    ? 'image/png'
+    : lower.endsWith('.jpg') || lower.endsWith('.jpeg')
+      ? 'image/jpeg'
+      : lower.endsWith('.gif')
+        ? 'image/gif'
+        : lower.endsWith('.webp')
+          ? 'image/webp'
+          : lower.endsWith('.html')
+            ? 'text/html; charset=utf-8'
+            : lower.endsWith('.pdf')
+              ? 'application/pdf'
+              : 'text/plain; charset=utf-8'
+  return { type, data }
+}
+
+const WORKTREE_SCRIPT = String.raw`${COMMON}
+const root = roots.find(matchesRepo)
+if (!root) { finish({ error: 'No clone of ' + INPUT.repo + ' on this machine' }); process.exit(0) }
+const target = path.join(home, 'pr-review-work', INPUT.id)
+if (fs.existsSync(target)) { finish({ path: target, root }); process.exit(0) }
+fs.mkdirSync(path.dirname(target), { recursive: true })
+const run = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+try { run('fetch', 'origin', 'master') } catch (error) {}
+const exists = git(root, 'rev-parse', '--verify', '--quiet', 'refs/heads/' + INPUT.branch) !== null
+try {
+  if (exists) run('worktree', 'add', target, INPUT.branch)
+  else run('worktree', 'add', '-b', INPUT.branch, target, 'origin/master')
+  finish({ path: target, root })
+} catch (error) { finish({ error: String(error.stderr || error.message).slice(0, 400) }) }
+`
+
+const PUT_FILES_SCRIPT = String.raw`
+const fs = require('fs'), path = require('path'), os = require('os')
+const dir = path.join(os.homedir(), ${JSON.stringify(REMOTE_WORK)}, INPUT.id, 'files')
+fs.mkdirSync(dir, { recursive: true })
+for (const file of INPUT.files) fs.writeFileSync(path.join(dir, path.basename(file.name)), Buffer.from(file.data, 'base64'))
+process.stdout.write('\n@@RESULT@@' + JSON.stringify({ dir }))
+`
+
+const GET_FILES_SCRIPT = String.raw`
+const fs = require('fs'), path = require('path'), os = require('os')
+const dir = path.join(os.homedir(), ${JSON.stringify(REMOTE_WORK)}, INPUT.id, INPUT.folder)
+const files = []
+for (const name of INPUT.names) {
+  const file = path.join(dir, path.basename(name))
+  try { const stat = fs.statSync(file); if (stat.size <= 2000000) files.push({ name: path.basename(name), data: fs.readFileSync(file).toString('base64') }) } catch {}
+}
+process.stdout.write('\n@@RESULT@@' + JSON.stringify({ files }))
+`
+
+const READ_SPEC_SCRIPT = String.raw`
+const fs = require('fs'), path = require('path')
+const dir = path.join(INPUT.worktree, INPUT.specDir)
+const read = (name) => { try { return fs.readFileSync(path.join(dir, name), 'utf8').slice(0, 120000) } catch { return '' } }
+process.stdout.write('\n@@RESULT@@' + JSON.stringify({ spec: read('spec.md'), tasks: read('tasks.md'), split: read('work-split.md') }))
+`
+
+const HERDR_SCRIPT = String.raw`
+const { execFileSync } = require('child_process')
+let agents = []
+try { agents = JSON.parse(execFileSync('herdr', ['agent', 'list'], { encoding: 'utf8', timeout: 20000 })).result.agents || [] } catch (error) {}
+process.stdout.write('\n@@RESULT@@' + JSON.stringify({ agents }))
+`
+
+export const REMOTE_SCRIPTS = { worktree: () => WORKTREE_SCRIPT, putFiles: () => PUT_FILES_SCRIPT, getFiles: () => GET_FILES_SCRIPT, readSpec: () => READ_SPEC_SCRIPT, herdr: () => HERDR_SCRIPT }
+
+const remoteDir = (id: string, folder: 'files' | 'design') => `~/${REMOTE_WORK}/${id}/${folder}`
+
+const ensureWorktree = async (item: WorkItem, machine: Machine): Promise<string> => {
+  if (item.worktree) return item.worktree
+  const branch = branchFor(item)
+  const result = await runRemoteNode<{ path?: string; error?: string }>(WORKTREE_SCRIPT, { repo: REPO, id: item.id, branch }, machine.host, 300_000)
+  if (!result.path) throw new HttpError(502, `Could not make a worktree on ${machine.name}: ${result.error ?? 'no answer'}`)
+  await change(item.id, (current) => ({ ...current, worktree: result.path ?? null, branch }))
+  return result.path
+}
+
+const pushFiles = async (item: WorkItem, machine: Machine) => {
+  const unsent = item.files.filter((file) => file.sentAt === null)
+  if (unsent.length === 0) return
+  const files = await Promise.all(unsent.map(async (file) => ({ name: file.name, data: (await readFile(path.join(filesDir(item.id), file.name))).toString('base64') })))
+  await runRemoteNode(PUT_FILES_SCRIPT, { id: item.id, files }, machine.host)
+}
+
+const pullDesign = async (id: string, machine: Machine, names: string[]) => {
+  const safe = names.map((name) => safeFileName(name)).filter((name): name is string => name !== null)
+  if (safe.length === 0) return
+  const { files } = await runRemoteNode<{ files: { name: string; data: string }[] }>(GET_FILES_SCRIPT, { id, folder: 'design', names: safe }, machine.host)
+  await mkdir(designDir(id), { recursive: true })
+  await Promise.all(files.map((file) => writeFile(path.join(designDir(id), safeFileName(file.name) ?? 'board.html'), Buffer.from(file.data, 'base64'))))
+}
+
+export const readSpecFiles = async (item: WorkItem): Promise<{ spec: string; tasks: string; split: string }> => {
+  if (!item.worktree || !item.specDir) return { spec: '', tasks: '', split: '' }
+  const machine = await machineById(item.machine)
+  if (!machine) return { spec: '', tasks: '', split: '' }
+  return runRemoteNode(READ_SPEC_SCRIPT, { worktree: item.worktree, specDir: item.specDir }, machine.host)
+}
+
+export const loadWorkSpec = async (id: string) => readSpecFiles(await requireItem(requireId(id)))
+
+export const loadAgents = async (id: string): Promise<{ agents: { name: string; state: string }[] }> => {
+  const item = await requireItem(requireId(id))
+  const machine = await machineById(item.machine)
+  if (!machine || !item.launch) return { agents: [] }
+  const { agents } = await runRemoteNode<{ agents: Record<string, unknown>[] }>(HERDR_SCRIPT, {}, machine.host, 30_000)
+  const prefix = `${(item.ticket ?? 'work').toLowerCase()}-`
+  return {
+    agents: agents
+      .map((agent) => ({ name: String(agent.name ?? agent.label ?? ''), state: String(agent.state ?? agent.status ?? 'unknown') }))
+      .filter((agent) => agent.name.startsWith(prefix)),
+  }
+}
+
+interface WorkFollowUp {
+  work: { id: string; step: StepName; team: boolean; payload?: Record<string, unknown> }
+}
+
+export const isWorkFollowUp = (value: unknown): value is WorkFollowUp => {
+  const work = (value as WorkFollowUp | null)?.work
+  return typeof work === 'object' && work !== null && typeof work.id === 'string' && WORK_ID.test(work.id) && typeof work.step === 'string' && typeof work.team === 'boolean'
+}
+
+const STEP_LABEL: Record<StepName, string> = {
+  design: 'Read the design canvas',
+  understand: 'Read the ticket, the design and the threads',
+  ask: 'Message',
+  specify: 'Write the spec and find the questions',
+  clarify: 'Find the questions',
+  answer: 'Write your answers into the spec',
+  plan: 'Write the plan, with its audits',
+  split: 'Write the tasks and split them into slices',
+  launch: 'Start the slices',
+  'idea-ticket': 'Draft the Linear ticket',
+  'create-ticket': 'Create the ticket in Linear',
+  investigate: 'Investigate and assess',
+  fix: 'Fix, test, open a draft PR',
+  reply: 'Send the reply in the thread',
+  check: 'Compare spec, design and Slack',
+}
+
+const NEXT_STAGE: Partial<Record<StepName, string>> = {
+  specify: 'clarify',
+  plan: 'plan',
+  split: 'split',
+  launch: 'build',
+  'idea-ticket': 'ticket',
+  investigate: 'assess',
+  fix: 'test',
+}
+
+export const applyResult = (item: WorkItem, step: StepName, status: 'done' | 'error', result: string, payload: Record<string, unknown> | undefined, at: string): WorkItem => {
+  const failed = status === 'error'
+  const shown = failed ? result || 'Claude stopped without an answer.' : answerText(result) || 'Done.'
+  let next: WorkItem = {
+    ...item,
+    step: item.step ? { ...item.step, status, finishedAt: at, error: failed ? shown.slice(0, 600) : null } : null,
+    messages: [...item.messages, { role: 'claude', text: shown, at, step, failed: failed || undefined }],
+  }
+  if (failed) return next
+  if (NEXT_STAGE[step]) next = { ...next, stage: NEXT_STAGE[step] }
+  if (step === 'design') next = { ...next, design: parseDesign(result) ?? next.design, designReadAt: at }
+  if (step === 'understand') next = { ...next, understand: parseUnderstand(result) ?? next.understand }
+  if (step === 'specify') {
+    const questions = parseQuestions(result)
+    next = { ...next, specDir: parseSpecDir(result) ?? next.specDir, questions: questions ?? next.questions, stage: questions && questions.length === 0 ? 'plan' : 'clarify' }
+  }
+  if (step === 'answer') {
+    const remaining = parseQuestions(result) ?? []
+    next = { ...next, answers: next.answers.map((answer) => (answer.sentAt === null ? { ...answer, sentAt: at } : answer)), questions: [...next.questions, ...remaining.filter((question) => !next.questions.some((known) => known.id === question.id))] }
+    const open = next.questions.filter((question) => !next.answers.some((answer) => answer.id === question.id))
+    if (open.length === 0) next = { ...next, stage: 'plan' }
+  }
+  if (step === 'plan') next = { ...next, audits: parseAudits(result) }
+  if (step === 'split') next = { ...next, audits: [...next.audits, ...parseAudits(result)], slices: parseSlices(result) ?? next.slices }
+  if (step === 'launch') {
+    const started = (payload?.slices as string[] | undefined) ?? []
+    next = { ...next, launch: { mode: payload?.mode === 'subagents' ? 'subagents' : 'herdr', parallel: Number(payload?.parallel) || 2, started: [...new Set([...(next.launch?.started ?? []), ...started])], at } }
+  }
+  if (step === 'ask' && next.kind === 'idea') {
+    const idea = parseIdea(result)
+    if (idea) next = { ...next, idea, stage: next.stage === 'explore' ? 'decide' : next.stage }
+  }
+  if (step === 'idea-ticket') next = { ...next, ticketDraft: parseTicketDraft(result) ?? next.ticketDraft }
+  if (step === 'create-ticket') {
+    const ticket = parseCreatedTicket(result)
+    if (ticket) next = { ...next, kind: 'ticket', ticket, stage: 'understand', links: [...next.links, { url: `https://linear.app/sayanchor/issue/${ticket}`, kind: 'linear', addedAt: at, sentAt: at }] }
+  }
+  if (step === 'investigate') next = { ...next, alert: parseAlert(result) ?? next.alert }
+  if (step === 'fix') next = { ...next, fix: parseFix(result) ?? next.fix }
+  if (step === 'reply') next = { ...next, replySentAt: at }
+  if (step === 'check') next = { ...next, check: parseCheck(result, at) }
+  return next
+}
+
+export const afterWork =
+  ({ work }: WorkFollowUp): OnFinish =>
+  (status, result) => {
+    void (async () => {
+      const at = new Date().toISOString()
+      if (work.step === 'design' && status === 'done') {
+        const boards = parseDesign(result) ?? []
+        const team = await teamOrMain(work.id)
+        if (team) await pullDesign(work.id, team, boards.map((board) => board.file ?? '').filter(Boolean)).catch((error: unknown) => console.error('[pr-review] design boards could not be copied', error))
+      }
+      const saved = await change(work.id, (item) => applyResult(item, work.step, status, result, work.payload, at))
+      if (work.step === 'design' && work.payload?.thenUnderstand === true) await runStep(saved.id, { step: 'understand' }).catch((error: unknown) => console.error('[pr-review] could not start reading', error))
+    })().catch((error: unknown) => console.error('[pr-review] a work step result could not be saved', error))
+  }
+
+const teamOrMain = async (id: string): Promise<Machine | null> => {
+  const item = await readItem(id)
+  if (!item) return null
+  const { machine } = await machineFor('design', item.ticket)
+  return machine
+}
+
+const canvasLinks = (item: WorkItem) => item.links.filter((link) => link.kind === 'canvas').map((link) => link.url)
+const slackLinks = (item: WorkItem) => item.links.filter((link) => link.kind === 'slack').map((link) => link.url)
+
+const ALLOWED_STEPS: Record<WorkKind, StepName[]> = {
+  ticket: ['design', 'understand', 'ask', 'specify', 'answer', 'plan', 'split', 'launch', 'check'],
+  idea: ['ask', 'idea-ticket', 'create-ticket'],
+  alert: ['investigate', 'ask', 'fix', 'reply', 'idea-ticket', 'create-ticket'],
+}
+
+const TEAM_STEPS = new Set<StepName>(['design', 'check'])
+
+export const runStep = async (id: string, body: Record<string, unknown>): Promise<WorkView> => {
+  requireId(id)
+  const step = body.step as StepName
+  const item = await requireItem(id)
+  if (!ALLOWED_STEPS[item.kind].includes(step)) throw new HttpError(400, `${STEP_LABEL[step] ?? 'That step'} is not a step of this ${item.kind}`)
+  const team = TEAM_STEPS.has(step) && item.kind !== 'alert'
+  const key = runKey(id, team)
+  if (currentRun(key)?.status === 'running') throw new HttpError(409, 'Claude is already working on this. Wait for the answer or press Stop.')
+  const machine = team ? (await machineFor(step === 'check' ? 'check' : 'design', item.ticket)).machine : await machineById(item.machine)
+  if (!machine) throw new HttpError(409, `The machine ${item.machine} is no longer in Settings → Machines`)
+  const at = new Date().toISOString()
+  const payload: Record<string, unknown> = {}
+  let prompt: string
+  let shown: string = STEP_LABEL[step]
+  let cwd: string
+  let sessionId: string
+  let resume: boolean
+  if (team) {
+    const links = canvasLinks(item)
+    if (links.length === 0) throw new HttpError(400, 'Add the design canvas link first')
+    const root = await runRemoteNode<{ path?: string; root?: string; error?: string }>(String.raw`${COMMON}
+finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host)
+    if (!root.root) throw new HttpError(409, `No clone of ${REPO} on ${machine.name}, so Claude cannot run there`)
+    cwd = root.root
+    sessionId = item.teamSessionId ?? randomUUID()
+    resume = item.teamStarted
+    if (step === 'design') {
+      prompt = designPrompt(links, `${remoteDir(id, 'design')}`)
+      payload.thenUnderstand = body.thenUnderstand === true
+    } else {
+      const { spec } = await readSpecFiles(item)
+      if (!spec) throw new HttpError(409, 'There is no spec yet to compare')
+      prompt = checkPrompt(links, spec, slackLinks(item))
+    }
+  } else {
+    cwd = await ensureWorktree(item, machine)
+    await pushFiles(item, machine)
+    const fresh = await requireItem(id)
+    const context = unsentContext(fresh, remoteDir(id, 'files'))
+    const intro = fresh.started ? context : workIntro(fresh, remoteDir(id, 'files'), cwd)
+    sessionId = fresh.sessionId ?? randomUUID()
+    resume = fresh.started
+    if (step === 'ask') {
+      const text = typeof body.text === 'string' ? body.text.trim().slice(0, 20_000) : ''
+      if (!text) throw new HttpError(400, 'Write a message first')
+      shown = text
+      prompt = askPrompt(text, intro, fresh.kind === 'idea')
+    } else {
+      const stepPrompt = await promptFor(fresh, step, body, payload)
+      prompt = [intro, stepPrompt].filter(Boolean).join('\n\n')
+    }
+  }
+  await change(id, (current) => {
+    const sent = team ? current : markContextSent(current, at)
+    return {
+      ...sent,
+      ...(team ? { teamSessionId: sessionId } : { sessionId }),
+      step: { name: step, status: 'running', startedAt: at, finishedAt: null, error: null },
+      messages: [...sent.messages, { role: 'me', text: shown, at, step }],
+    }
+  })
+  const followUp: WorkFollowUp = { work: { id, step, team, payload } }
+  const onFinish = afterWork(followUp)
+  startRun(
+    key,
+    { kind: step === 'reply' ? 'job:handover' : `work:${step}`, prompt, path: cwd, sessionId, resume, host: machine.host },
+    (status, result, run) => {
+      void change(id, (current) => (team ? { ...current, teamStarted: current.teamStarted || status === 'done' } : { ...current, started: current.started || status === 'done' })).then(() => onFinish(status, result, run))
+    },
+    followUp,
+  )
+  return viewOf(await requireItem(id))
+}
+
+const promptFor = async (item: WorkItem, step: StepName, body: Record<string, unknown>, payload: Record<string, unknown>): Promise<string> => {
+  if (step === 'understand') return understandPrompt(item, item.design.length > 0 ? remoteDir(item.id, 'design') : null)
+  if (step === 'specify') return specifyPrompt(item)
+  if (step === 'answer') {
+    if (!item.answers.some((answer) => answer.sentAt === null)) throw new HttpError(400, 'Answer at least one question first')
+    return answerPrompt(item.questions, item.answers)
+  }
+  if (step === 'plan') return planPrompt()
+  if (step === 'split') return splitPrompt()
+  if (step === 'launch') {
+    const mode = body.mode === 'subagents' ? 'subagents' : 'herdr'
+    const parallel = [2, 3, 5].includes(Number(body.parallel)) ? Number(body.parallel) : 2
+    const wanted = Array.isArray(body.slices) ? body.slices.filter((slice): slice is string => typeof slice === 'string') : []
+    const ready = readySlices(item.slices, item.launch?.started ?? [])
+    const slices = wanted.length > 0 ? ready.filter((slice) => wanted.includes(slice.id)) : ready.slice(0, parallel)
+    if (slices.length === 0) throw new HttpError(400, 'No slice is ready to start')
+    Object.assign(payload, { mode, parallel, slices: slices.map((slice) => slice.id) })
+    return launchPrompt(slices, mode, parallel, item.ticket)
+  }
+  if (step === 'idea-ticket') return ideaTicketPrompt()
+  if (step === 'create-ticket') {
+    if (!item.ticketDraft) throw new HttpError(400, 'Draft the ticket first')
+    return createTicketPrompt(item.ticketDraft.title, item.ticketDraft.description)
+  }
+  if (step === 'investigate') return investigatePrompt()
+  if (step === 'fix') {
+    if (!item.alert) throw new HttpError(400, 'Investigate first')
+    return fixPrompt(item.alert.slug)
+  }
+  if (step === 'reply') {
+    const thread = item.links.find((link) => link.kind === 'slack')
+    if (!item.alert?.reply || !thread) throw new HttpError(400, 'There is no reply or no Slack thread')
+    if (item.replySentAt) throw new HttpError(409, 'The reply was already sent')
+    return replyPrompt(item.alert.reply, thread.url)
+  }
+  throw new HttpError(400, 'Unknown step')
+}
+
+export const stopWork = async (id: string, team: boolean): Promise<WorkView> => {
+  requireId(id)
+  stopRun(runKey(id, team))
+  return viewOf(await requireItem(id))
+}
+
+interface StoredAlerts {
+  alerts: AlertEntry[]
+  loadedAt: string | null
+  error: string | null
+}
+
+const ALERTS_KEY = 'work-alerts'
+
+export const loadAlerts = async (): Promise<StoredAlerts & { loading: boolean; machineName: string; warning: string | null }> => {
+  const stored = ((await readJson(ALERTS_FILE)) as StoredAlerts | null) ?? { alerts: [], loadedAt: null, error: null }
+  const { machine, warning } = await machineFor('alert', null)
+  return { ...stored, loading: currentRun(ALERTS_KEY)?.status === 'running', machineName: machine.name, warning }
+}
+
+export const refreshAlerts = async () => {
+  if (currentRun(ALERTS_KEY)?.status === 'running') return loadAlerts()
+  const { machine } = await machineFor('alert', null)
+  const root = await runRemoteNode<{ root: string | null }>(String.raw`${COMMON}
+finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host)
+  if (!root.root) throw new HttpError(409, `No clone of ${REPO} on ${machine.name}, so Claude cannot run there`)
+  startRun(ALERTS_KEY, { kind: 'work-alerts', prompt: alertsPrompt(ALERT_CHANNELS, 72), path: root.root, sessionId: randomUUID(), resume: false, host: machine.host }, (status, result) => {
+    void (async () => {
+      const alerts = status === 'done' ? parseAlerts(result) : null
+      const before = ((await readJson(ALERTS_FILE)) as StoredAlerts | null) ?? { alerts: [], loadedAt: null, error: null }
+      await writeJson(ALERTS_FILE, alerts ? { alerts, loadedAt: new Date().toISOString(), error: null } : { ...before, error: (status === 'done' ? 'Claude did not return a list of alerts' : result).slice(0, 300) })
+    })().catch((error: unknown) => console.error('[pr-review] the alert list could not be saved', error))
+  })
+  return loadAlerts()
+}
+
+export const investigateAlert = async (body: Record<string, unknown>): Promise<WorkView> => {
+  const link = cleanLink(body.link)
+  if (!link) throw new HttpError(400, 'The alert needs its Slack link')
+  const created = await createWork({ kind: 'alert', links: [link], title: typeof body.title === 'string' ? body.title : '', notes: typeof body.notes === 'string' ? body.notes : '' })
+  return runStep(created.id, { step: 'investigate' })
+}
+
+let ticketsCache: { at: number; tickets: OpenTicket[] | null; error: string | null } | null = null
+const TICKETS_FRESH_MS = 5 * 60 * 1000
+
+export const ticketsForMe = async (fresh: boolean): Promise<{ tickets: OpenTicket[] | null; error: string | null }> => {
+  if (!fresh && ticketsCache && Date.now() - ticketsCache.at < TICKETS_FRESH_MS) return ticketsCache
+  try {
+    ticketsCache = { at: Date.now(), tickets: await myOpenTickets(), error: null }
+  } catch (error) {
+    ticketsCache = { at: Date.now(), tickets: null, error: error instanceof Error ? error.message : String(error) }
+  }
+  return ticketsCache
+}
+
+interface StoredCheck {
+  lastDay: string | null
+}
+
+const israelDay = (date: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date)
+const israelHour = (date: Date) => Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', hourCycle: 'h23' }).format(date))
+
+export const dailyCheckDue = (now: Date, lastDay: string | null): boolean => israelHour(now) >= 8 && israelDay(now) !== lastDay
+
+const runDailyChecks = async () => {
+  const now = new Date()
+  const stored = ((await readJson(CHECK_FILE)) as StoredCheck | null) ?? { lastDay: null }
+  if (!dailyCheckDue(now, stored.lastDay)) return
+  await writeJson(CHECK_FILE, { lastDay: israelDay(now) })
+  const { items } = await listWork()
+  for (const item of items) {
+    if (item.kind !== 'ticket' || !item.specDir || canvasLinks(item).length === 0 || item.teamRunning) continue
+    await runStep(item.id, { step: 'check' }).catch((error: unknown) => console.error('[pr-review] daily spec check could not start for', item.id, error))
+  }
+}
+
+const CHECK_EVERY_MS = 10 * 60 * 1000
+const holder = globalThis as { prReviewWorkCheckTimer?: ReturnType<typeof setInterval> }
+if (!process.env.VITEST && !process.env.PR_REVIEW_DATA_DIR) {
+  if (holder.prReviewWorkCheckTimer) clearInterval(holder.prReviewWorkCheckTimer)
+  holder.prReviewWorkCheckTimer = setInterval(() => void runDailyChecks().catch((error: unknown) => console.error('[pr-review] daily spec check failed', error)), CHECK_EVERY_MS)
+  holder.prReviewWorkCheckTimer.unref()
+}
+

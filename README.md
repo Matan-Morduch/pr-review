@@ -9,7 +9,7 @@ and keeps them folded across pushes as long as the line and its neighbours did n
 
 ## Usage
 
-The app runs on **homebox** (a Linux machine on Tailscale), all day, as the systemd user service `pr-review`: open `http://homebox:5199` from any device on the tailnet, or the Mac app (`macos/install-app.sh` builds it). It listens only on the Tailscale address. The review data lives on homebox in `~/pr-review/data` and is copied every night to `~/backups/pr-review` (14 days kept).
+The app runs on **homebox** (a Linux machine on Tailscale), all day, as the systemd user service `pr-review`: open `http://homebox:5199` from any device on the tailnet, or the Mac app (`macos/install-app.sh` builds it). It listens only on the Tailscale address. The review data lives on homebox in `~/pr-review/data` and is copied every night to `~/backups/pr-review` (14 days kept). `scripts/deploy.sh` also takes a copy before every deploy (`predeploy-<time>.tar.gz`, last 20 kept) and runs `scripts/data-check.mjs` before and after: it fails when a data file is gone, no longer parses, or there are fewer PR reviews.
 
 ```bash
 ./scripts/deploy.sh                # check, copy the code to homebox, build there, restart the app (about 5 s)
@@ -130,6 +130,28 @@ A small native app (`macos/PRReview.swift`, WebKit window) with its own icon and
 - The project lives under `~/Desktop`, which macOS protects: the first server start may ask to allow access to the Desktop folder. A rebuild changes the app signature, so macOS may ask again.
 - Settings (feature flags, collapsed panels) are stored per app, separately from any browser.
 
+## Look and pages
+
+Colours, fonts and buttons follow the design system from the redesign canvas (dark, Apple-style: background `#1c1c1e`, accent `#0071e3`), set once as CSS variables at the top of `src/styles.css`. The drawer (top-left button) lists Start work, Today, Merge queue, Projects (the hub), Improve the tool and Future ideas above the project tree.
+
+- **Hub** (the home page, `?`): opens with **Needs you** (the same list as Today), then the projects with **Add project**. Projects whose PRs are all merged or closed fold into one line ("1 finished project … Show"); whether they are shown is kept in this browser. **Start work** is the one primary button.
+- **Today** (`?today=1`): what needs you (changed PRs, Claude waiting for an answer, a stopped merge, work items with open questions or an investigated alert), what is on its way to master, what Claude is running, what is ready to review, and how many PRs merged today.
+- **Merge queue** (`?merge=1`): the queue grouped by project, with each PR's state, **Open pull request** and **Take out of the queue** (asks once more).
+
+## Start work: tickets, ideas and alerts
+
+`?start=1` (the **Start work** button on the hub, or the drawer) is where new work begins. Three doors open one full page (`?new=ticket|idea|alert`) with any number of links, a large notes editor and screenshots or files (paste a screenshot into the notes). Notes and links are kept in the browser until you start.
+
+Each work item (`?work=<id>`) has one Claude conversation for its whole life, in its own git worktree (`~/pr-review-work/<id>`, branch `matan/<ticket>-work`, `matan/idea-…` or `matan/alert-…`) on its machine. The **ask bar** at the bottom of every step talks to that same Claude; notes, links and files you add later are sent with your next message or step. Unsent text (ask bar, own answers to questions) is kept in `localStorage` (`pr-review.work-drafts`, `pr-review.work-answers`, `pr-review.new-work`).
+
+- **Ticket:** Understand (Claude reads the ticket, the Slack threads and the design; the design canvas is read on the team-account machine, its boards are saved with the work and shown next to each part of the flow) → Specify and Clarify (Spec Kit; each question has up to three options and **My own answer**, passed word for word) → Plan (with the mandatory audits) → Split (tasks into slices with lanes and dependencies) → Build (herdr panes or subagents, 2, 3 or 5 at a time; slices end as draft PRs).
+- **Idea:** a conversation with an "idea so far" page Claude keeps up to date; **Draft the ticket**, edit it, then **Create in Linear** (asks once more). It then continues as a ticket.
+- **Alert:** **Read the channels** lists the last 3 days of #production and #rnd-escalations (read on the team-account machine). **Investigate** starts a read-only investigation there with the Spec Kit bug flow's assessment; then fix (failing test first, draft PR), make a ticket, start an idea, or close. A drafted reply is posted in the thread only after **Send in the thread** and a second confirmation.
+- **Spec vs design vs Slack:** for a ticket with a design canvas and a spec, the team-account machine compares them every morning at 08:00 (Israel time) and on **Check now**. It writes nothing.
+- **Future ideas:** a tab on the Improve page (`?improve=1&tab=ideas`), kept in `data/future-ideas.json`.
+
+Data: one file per work item in `data/work/<id>.json`, files and saved design boards in `data/work/<id>/`, the alert list in `data/work-alerts.json`, the day of the last daily check in `data/work-check.json`. Code: `server/work.ts`, `src/work/`.
+
 ## Parameters
 
 - `PR_REVIEW_DEFAULT_REPO` — repo used for a bare PR number. Default `anchor-g/mono`.
@@ -182,10 +204,11 @@ An ssh connection that cannot be opened when a run starts (nothing reached dev-v
 
 **An order is finished by the server, tab or no tab.** When an order run ends, the app server reads the current PR, writes the steps into the open cycle, runs the order check, and when the check finds problems starts the repair pass itself and applies that too (`server/afterOrder.ts`). This covers every order: the first one, Regenerate, Place new lines, and the order after a review. A tab that is open waits up to 25 seconds for the server and then shows what it saved; only if the server did not do it (an answer it could not read, a server restart from before this existed) does the tab apply the answer itself, as before. Failed runs are still reported by the tab.
 
-**Machines (Settings → Machines).** Claude sessions and PR checkouts can live on more than one machine. The list starts with `dev-vm`; add others by a name and what you type after `ssh` (a host from your ssh config, or `user@host`). For each machine the section shows whether it is ready (reachable, Linux, a clone of the repo, Claude Code installed, `gh` logged in) and how busy it is (free memory, free disk, CPU, Claude processes running). The least busy ready machine is marked.
+**Machines (Settings → Machines).** Claude sessions and PR checkouts can live on more than one machine. The list starts with `dev-vm`; add others by a name and what you type after `ssh` (a host from your ssh config, or `user@host`). For each machine the section shows whether it is ready (reachable, Linux or macOS, a clone of the repo in the home folder, `~/repos` or `~/code`, Claude Code installed and signed in, `gh` logged in) and how busy it is (free memory, free disk, CPU, Claude processes running). The least busy ready machine is marked.
 
 - **A project gets its machine when you add it** on the hub: the picker next to the ticket field starts on `dev-vm` and offers the least busy one. Every PR of the project uses that machine. A project's machine cannot be changed afterwards. Projects added before this existed use `dev-vm`.
 - **A PR outside a project asks once.** Before the first session, the sidebar shows "Where should Claude work on this PR?" with the same picker, `dev-vm` preselected, and **Start on …**. Until a session is picked, "Change machine" brings the picker back; once the PR has a session the machine is fixed.
+- **One machine can be the team-account machine** (tick "Logged in to the team Claude account" when adding it; today that is `anchor-mac`). It reads team design canvases and investigates alerts (see Start work). Without one, those steps run on the project's machine and the page says so.
 - The choice is kept on the app server in `data/machines.json` (`server/machines.ts`). Every run, checkout check, session list, transcript, type index and explanation of a PR goes to its machine. A run remembers its machine, so it is followed again on the right one after a server restart.
 - A machine that does not answer gets its own notice in the notification center, only while a project or PR uses it.
 - macOS machines are listed as not ready for now: following a run uses `tail --pid`, which only Linux has.

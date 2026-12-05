@@ -9,6 +9,7 @@ import { formatDuration, useElapsed } from '../lib/duration'
 import { timeAgo } from '../lib/time'
 import { useRunStream } from '../review/useClaudeRun'
 import { Drawer, HubTopBar } from './Chrome'
+import { FutureIdeasPanel } from '../work/FutureIdeasPanel'
 import { prLink } from './hub'
 import { type HubToolNote, IMPROVE_LINK, type ImproveMessage, type ImproveView, newNotes, noteKey, notesByPr, notesSummary, reviewedNotes, splitNotes } from './improve'
 
@@ -200,6 +201,14 @@ export const ImprovePage = () => {
   const [draft, setDraft] = useState('')
   const end = useRef<HTMLDivElement>(null)
   const [fullAt, setFullAt] = useState<string | null>(null)
+  const [tab, setTab] = useState<'review' | 'ideas'>(() => (new URLSearchParams(window.location.search).get('tab') === 'ideas' ? 'ideas' : 'review'))
+  const chooseTab = (next: 'review' | 'ideas') => {
+    setTab(next)
+    const params = new URLSearchParams(window.location.search)
+    if (next === 'ideas') params.set('tab', 'ideas')
+    else params.delete('tab')
+    window.history.replaceState(window.history.state, '', `?${params.toString()}`)
+  }
   const running = run?.status === 'running'
   const elapsed = useElapsed(running ? (run?.startedAt ?? null) : null)
   const runState = run ? `${run.id}:${run.status}` : null
@@ -258,9 +267,18 @@ export const ImprovePage = () => {
           Claude on this Mac, inside the tool’s own repo, together with how each review session went and the tool’s current rules. It answers with ideas
           and changes nothing until you tell it to implement something. Once a note is dealt with, move it to History.
         </p>
-        {error && <div className="banner banner-error">{error}</div>}
-        {!view && !error && <div className="empty">Loading…</div>}
-        {view && (
+        <div className="wk-switch improve-tabs" role="tablist" aria-label="Improve the tool">
+          <button role="tab" aria-selected={tab === 'review'} className={tab === 'review' ? 'wk-switch-on' : ''} onClick={() => chooseTab('review')}>
+            Notes and feedback review
+          </button>
+          <button role="tab" aria-selected={tab === 'ideas'} className={tab === 'ideas' ? 'wk-switch-on' : ''} onClick={() => chooseTab('ideas')}>
+            Future ideas
+          </button>
+        </div>
+        {tab === 'ideas' && <FutureIdeasPanel />}
+        {tab === 'review' && error && <div className="banner banner-error">{error}</div>}
+        {tab === 'review' && !view && !error && <div className="empty">Loading…</div>}
+        {tab === 'review' && view && (
           <div className="improve-layout">
             <CollapseProvider scope="improve-notes">
             <section className="improve-notes" aria-label="Tool notes">

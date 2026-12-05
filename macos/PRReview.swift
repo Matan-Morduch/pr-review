@@ -109,9 +109,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
     webView.loadHTMLString(
       """
-      <body style="margin:0;height:100vh;display:grid;place-items:center;background:#212830;color:#d1d7e0;font:15px -apple-system">
+      <body style="margin:0;height:100vh;display:grid;place-items:center;background:#1c1c1e;color:#f5f5f7;font:15px -apple-system">
       <div style="text-align:center;max-width:640px;padding:24px"><div style="font-size:20px;font-weight:600">\(escape(title))</div>
-      <div style="margin-top:10px;color:#9198a1;word-break:break-all">\(escape(detail))</div></div></body>
+      <div style="margin-top:10px;color:#aeaeb2;word-break:break-all">\(escape(detail))</div></div></body>
       """,
       baseURL: nil
     )

@@ -89,6 +89,7 @@ const Machines = () => {
   const machines = useMachines()
   const [name, setName] = useState('')
   const [host, setHost] = useState('')
+  const [team, setTeam] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   useEffect(() => checkMachineLoads(false), [])
   const recommended = machines.loads ? recommendMachine(machines.loads) : null
@@ -96,10 +97,11 @@ const Machines = () => {
   const add = () => {
     setMessage(null)
     machines
-      .add(name.trim(), host.trim())
+      .add(name.trim(), host.trim(), team)
       .then(() => {
         setName('')
         setHost('')
+        setTeam(false)
         checkMachineLoads(true)
       })
       .catch(failed)
@@ -128,6 +130,7 @@ const Machines = () => {
                 <span className="setting-text muted">
                   ssh {machine.host}
                   {machine.builtIn ? ' · default' : ''}
+                  {machine.account === 'team' ? ' · team account: reads team designs, investigates alerts' : ''}
                 </span>
                 {load && <span className="setting-text muted">{loadSummary(load)}</span>}
                 {load?.reachable &&
@@ -156,6 +159,9 @@ const Machines = () => {
             Add
           </button>
         </div>
+        <label className="setting-text">
+          <input type="checkbox" checked={team} onChange={(event) => setTeam(event.target.checked)} /> Logged in to the team Claude account: it reads team design canvases and investigates alerts
+        </label>
         {message && <div className="setting-text hub-text-changed">{message}</div>}
       </div>
     </>

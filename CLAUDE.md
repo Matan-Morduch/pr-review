@@ -45,6 +45,8 @@ Server files are `vite.config.ts`, everything under `server/`, and every `src/` 
    - the half-written message to a project's orchestrator and whether its panel is folded, per project (`pr-review.orchestrator-drafts`, `pr-review.orchestrator-open`); the conversation itself (server, `data/orchestrators.json`)
    - whether a project's "Bugs and automation" panel is folded (`pr-review.automation-open`); its settings, bug tickets seen, rollouts, jobs and activity (server, `data/automation.json`, `data/jobs.json`)
    - PRs where the builder-files notice was dismissed (`pr-review.skip-dismissed`); the skip rules themselves and the PRs they were applied to (server, `data/skip-review.json`)
+   - work items: the ask bar draft per item (`pr-review.work-drafts`), half-written own answers per question (`pr-review.work-answers`), the New work page per kind (`pr-review.new-work`); notes, links, files, answers and the conversation (server, `data/work/`)
+   - whether the finished projects on the hub are shown (`pr-review.hub-finished-open`)
    - collapsed header, collapsed side panel, settings, shortcuts, text sizes
 3. New navigation or working state (a new kind of history, a selection, a filter, an open panel, a half-written text) gets the same treatment in the change that adds it.
 4. Known gaps, fix when touching them: the edit box of an existing comment, undo stack of viewed marks, scroll position per tab, the transcript cache of the console.
@@ -86,6 +88,10 @@ A browser allows about 6 connections to the app at once, shared by every open ta
 `server/jobs.ts`, `server/automation.ts` and the hand-off in `server/orchestrator.ts` start Claude runs that write for real: Linear tickets and states, Slack messages, branches and draft pull requests, a merge of the dev test plan PR in `playwright-e2e`. Never start a job, turn on a project's Automatic actions, or send a hand-off to test something (`POST /api/jobs`, `PUT /api/automation/settings` with `auto: true`, `POST /api/orchestrator/handoff`). The decisions are pure functions in `src/hub/jobs.ts`, `src/hub/automation.ts` and `src/hub/orchestrator.ts`; test those with made-up data. Read-only jobs (`done-report`, `investigate`, `spec-sync`, `improvements`, `replies`) may be run when the user asks. The three timers do not run under Vitest; keep the guards.
 
 Every job prompt forbids merging, marking a PR ready and touching production. Keep that sentence when changing a prompt, and keep every new automatic step behind the project's `auto` switch with a manual button beside it.
+
+## Work items (Start work)
+
+`server/work.ts` starts Claude runs that can write for real: worktrees and branches on a machine, Spec Kit files, herdr agents, draft PRs, a Linear ticket (`create-ticket`) and a Slack reply (`reply`). Never run a step to test it (`POST /api/work/step`, `POST /api/work/investigate`, `POST /api/work/alerts`); test the parsers and `applyResult` with made-up answers, as `src/work/*.test.ts` do. `create-ticket` and `reply` run only after the user confirmed in the page; keep the second confirmation. The daily check timer does not run under Vitest or when `PR_REVIEW_DATA_DIR` is set (a local test server), and it is `unref()`ed so a build can exit.
 
 ## Machines
 

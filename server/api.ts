@@ -21,6 +21,8 @@ import { afterHandoff, afterOrchestrator, isHandoffFollowUp, isOrchestratorFollo
 import { afterRollout, automationNotices, dismissNotice, hideRollouts, isRolloutFollowUp, loadAutomation, pollNow, recheckRollouts, saveAutomationSettings, saveHold } from './automation.ts'
 import { linearPeople, linearStates, loadBugDetail, loadBugFile } from './hub.ts'
 import { loadSlackChannels, slackChannels } from './slackChannels.ts'
+import { changeFutureIdeas, loadFutureIdeas } from './futureIdeas.ts'
+import { addWorkFile, afterWork, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
 import { afterJob, isJobFollowUp, jobNotices, listJobs, markJobSeen, onFixOpenedPr, requestJob, stopJob } from './jobs.ts'
 import { markBuildersApplied, publicSkipReview, readSkipReview, saveSkipReview } from './skipReview.ts'
 import { type AfterReview, isAfterReview } from '../src/review/afterReview.ts'
@@ -426,7 +428,7 @@ const startOrderRun = (ref: PrRef, request: RunRequest, mode: OrderMode) => {
 }
 
 const resumedRuns = resumeKeptRuns((_key, _run, followUp) =>
-  isReviewFollowUp(followUp) ? afterReview(followUp) : isOrderFollowUp(followUp) ? afterOrder(followUp) : isMergeFixFollowUp(followUp) ? afterMergeFix(followUp) : isExplainFollowUp(followUp) ? afterExplain(followUp) : isOrchestratorFollowUp(followUp) ? afterOrchestrator(followUp) : isRolloutFollowUp(followUp) ? afterRollout(followUp) : isHandoffFollowUp(followUp) ? afterHandoff(followUp) : isJobFollowUp(followUp) ? afterJob(followUp) : undefined,
+  isReviewFollowUp(followUp) ? afterReview(followUp) : isOrderFollowUp(followUp) ? afterOrder(followUp) : isMergeFixFollowUp(followUp) ? afterMergeFix(followUp) : isExplainFollowUp(followUp) ? afterExplain(followUp) : isOrchestratorFollowUp(followUp) ? afterOrchestrator(followUp) : isRolloutFollowUp(followUp) ? afterRollout(followUp) : isHandoffFollowUp(followUp) ? afterHandoff(followUp) : isJobFollowUp(followUp) ? afterJob(followUp) : isWorkFollowUp(followUp) ? afterWork(followUp) : undefined,
 )
 if (resumedRuns.length > 0) console.log(`[pr-review] following again after a restart: ${resumedRuns.join(', ')}`)
 
@@ -527,6 +529,27 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     await requireJson(req)
     return stopExplain(requireRef(url))
   }
+  if (url.pathname === '/work' && req.method === 'GET') return listWork()
+  if (url.pathname === '/work' && req.method === 'POST') return remote(createWork(await requireJson(req)))
+  if (url.pathname === '/work/item' && req.method === 'GET') return loadWork(url.searchParams.get('id') ?? '')
+  if (url.pathname === '/work/item' && req.method === 'PUT') return updateWork(url.searchParams.get('id') ?? '', await requireJson(req))
+  if (url.pathname === '/work/file' && req.method === 'POST') return addWorkFile(url.searchParams.get('id') ?? '', await requireJson(req))
+  if (url.pathname === '/work/step' && req.method === 'POST') return remote(runStep(url.searchParams.get('id') ?? '', await requireJson(req)))
+  if (url.pathname === '/work/stop' && req.method === 'POST') {
+    const body = await requireJson(req)
+    return stopWork(url.searchParams.get('id') ?? '', body.team === true)
+  }
+  if (url.pathname === '/work/spec' && req.method === 'GET') return remote(loadWorkSpec(url.searchParams.get('id') ?? ''))
+  if (url.pathname === '/work/agents' && req.method === 'GET') return remote(loadAgents(url.searchParams.get('id') ?? ''))
+  if (url.pathname === '/work/alerts' && req.method === 'GET') return loadAlerts()
+  if (url.pathname === '/work/alerts' && req.method === 'POST') {
+    await requireJson(req)
+    return remote(refreshAlerts())
+  }
+  if (url.pathname === '/work/investigate' && req.method === 'POST') return remote(investigateAlert(await requireJson(req)))
+  if (url.pathname === '/work/tickets' && req.method === 'GET') return ticketsForMe(url.searchParams.get('fresh') === '1')
+  if (url.pathname === '/future-ideas' && req.method === 'GET') return loadFutureIdeas()
+  if (url.pathname === '/future-ideas' && req.method === 'PUT') return changeFutureIdeas(await requireJson(req))
   if (url.pathname === '/improve' && req.method === 'GET') return loadImprove()
   if (url.pathname === '/improve/run' && req.method === 'POST') return remote(runImprove(await requireJson(req)))
   if (url.pathname === '/improve/stop' && req.method === 'POST') {
@@ -669,6 +692,31 @@ export const apiMiddleware = (req: IncomingMessage, res: ServerResponse) => {
       subscribe(orchestratorKey(ticket), res)
       return
     }
+  }
+  if (url.pathname === '/work/events' && req.method === 'GET') {
+    const id = url.searchParams.get('id') ?? ''
+    if (/^w-[a-z0-9]{6,20}$/.test(id)) {
+      subscribe(runKey(id, url.searchParams.get('team') === '1'), res)
+      return
+    }
+  }
+  if (url.pathname === '/work/raw' && req.method === 'GET') {
+    const folder = url.searchParams.get('folder') === 'design' ? 'design' : 'files'
+    void readWorkFile(url.searchParams.get('id') ?? '', url.searchParams.get('name') ?? '', folder)
+      .then((file) => {
+        res.writeHead(200, {
+          'Content-Type': file.type,
+          'Cache-Control': 'private, max-age=60',
+          'X-Content-Type-Options': 'nosniff',
+          'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline' https:; img-src data: https:; font-src data: https:; sandbox",
+        })
+        res.end(file.data)
+      })
+      .catch((error: unknown) => {
+        res.writeHead(error instanceof HttpError ? error.status : 502, { 'Content-Type': 'text/plain' })
+        res.end(error instanceof Error ? error.message : 'failed')
+      })
+    return
   }
   if (url.pathname === '/improve/events' && req.method === 'GET') {
     subscribe(IMPROVE_KEY, res)

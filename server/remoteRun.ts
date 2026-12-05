@@ -2,7 +2,8 @@ import { shellQuote } from './vm.ts'
 
 const RUNS_FOLDER = '"$HOME/pr-review-runs"'
 const KEEP_DAYS = 7
-const BOOT_ID = '/proc/sys/kernel/random/boot_id'
+// Linux has a boot id file; macOS (anchor-mac) has no /proc, so its boot time stands in.
+export const BOOT_ID_COMMAND = '$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || sysctl -n kern.boottime 2>/dev/null)'
 
 export const KEEP_ALIVE_OPTIONS = ['-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=4']
 export const SSH_CONNECTION_FAILED = 255
@@ -15,8 +16,16 @@ export const CONTINUE_TEXT =
 
 const outputOf = (runId: string) => `out=${RUNS_FOLDER}/${runId}`
 
-const follow = (fromLine: number, pid: string) =>
-  `tail -n +${fromLine} -f --pid=${pid} "$out.jsonl"; cat "$out.err" >&2; exit "$(cat "$out.exit" 2>/dev/null || echo 1)"`
+// GNU tail (Linux) stops by itself when the process ends; BSD tail (macOS) has no --pid, so a loop waits for the process instead.
+export const followCommand = (fromLine: number, pid: string) =>
+  [
+    `following=${pid}`,
+    `if tail --version >/dev/null 2>&1; then tail -n +${fromLine} -f --pid=$following "$out.jsonl"`,
+    `else tail -n +${fromLine} -f "$out.jsonl" & follower=$!; while kill -0 $following 2>/dev/null; do sleep 1; done; sleep 1; kill $follower 2>/dev/null; wait $follower 2>/dev/null; fi`,
+    `cat "$out.err" >&2; exit "$(cat "$out.exit" 2>/dev/null || echo 1)"`,
+  ].join('; ')
+
+const follow = followCommand
 
 const inBackground = (command: string, prompt: string, output: string) =>
   `( trap '' HUP; ${command} < "${prompt}" ${output} "$out.jsonl" 2> "$out.err"; echo $? > "$out.exit" ) > /dev/null 2>&1 &`
@@ -29,7 +38,7 @@ export const detachedStartCommand = (runId: string, directory: string, claudeCom
     'cat > "$out.prompt"',
     ': > "$out.jsonl"',
     `printf '%s\\n' ${shellQuote(`cd ${shellQuote(directory)} || exit 1`)} ${shellQuote(`exec ${claudeCommand}`)} > "$out.run"`,
-    `cat ${BOOT_ID} > "$out.boot" 2>/dev/null`,
+    `echo "${BOOT_ID_COMMAND}" > "$out.boot"`,
     `cd ${shellQuote(directory)} || exit 1`,
     inBackground(claudeCommand, '$out.prompt', '>'),
     'echo $! > "$out.pid"',
@@ -42,7 +51,7 @@ export const reattachCommand = (runId: string, linesReceived: number) =>
   [
     outputOf(runId),
     `[ -f "$out.pid" ] || { echo "Claude was never started on the VM for this run." >&2; exit ${NEVER_STARTED}; }`,
-    `if [ ! -f "$out.exit" ] && [ -f "$out.boot" ] && [ "$(cat "$out.boot")" != "$(cat ${BOOT_ID})" ]; then echo "The machine restarted while Claude was working." >&2; exit ${CUT_OFF_BY_RESTART}; fi`,
+    `if [ ! -f "$out.exit" ] && [ -f "$out.boot" ] && [ "$(cat "$out.boot")" != "${BOOT_ID_COMMAND}" ]; then echo "The machine restarted while Claude was working." >&2; exit ${CUT_OFF_BY_RESTART}; fi`,
     follow(linesReceived + 1, '"$(cat "$out.pid")"'),
   ].join('\n')
 
@@ -55,7 +64,7 @@ export const continueCommand = (runId: string, linesReceived: number) =>
     'echo $((continued + 1)) > "$out.continued"',
     `{ printf '%s\\n\\n' ${shellQuote(CONTINUE_TEXT)}; cat "$out.prompt"; } > "$out.again"`,
     'echo >> "$out.jsonl"',
-    `cat ${BOOT_ID} > "$out.boot"`,
+    `echo "${BOOT_ID_COMMAND}" > "$out.boot"`,
     inBackground('bash "$out.run"', '$out.again', '>>'),
     'echo $! > "$out.pid"',
     follow(linesReceived + 1, '$!'),

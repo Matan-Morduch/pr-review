@@ -1,0 +1,72 @@
+import { useEffect, useState } from 'react'
+import { changeFutureIdea, fetchFutureIdeas } from '../api'
+import type { FutureIdea } from './futureIdeas'
+import './work.css'
+
+const STATUS_LABEL: Record<FutureIdea['status'], string> = { next: 'Next', later: 'Later', done: 'Done' }
+
+export const FutureIdeasPanel = () => {
+  const [ideas, setIdeas] = useState<FutureIdea[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [title, setTitle] = useState('')
+  const [text, setText] = useState('')
+  const act = (work: Promise<{ ideas: FutureIdea[] }>) =>
+    work.then(
+      (view) => {
+        setIdeas(view.ideas)
+        setError(null)
+      },
+      (failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)),
+    )
+  useEffect(() => void act(fetchFutureIdeas()), [])
+  return (
+    <section className="wk-panel" aria-label="Future ideas">
+      <h2>Future ideas</h2>
+      <p className="muted">Things to build into this tool later. Nothing here runs; it is a list to come back to.</p>
+      {error && <div className="banner banner-error">{error}</div>}
+      {!ideas && !error && <div className="muted">Loading…</div>}
+      <ol className="wk-future">
+        {ideas?.map((idea, index) => (
+          <li key={idea.id}>
+            <b>{idea.title}</b> <span className={idea.status === 'next' ? 'hub-text-approved' : 'muted'}>{STATUS_LABEL[idea.status]}</span>
+            {idea.text && <div className="muted">{idea.text}</div>}
+            <div className="wk-actions">
+              {(['next', 'later', 'done'] as const)
+                .filter((status) => status !== idea.status)
+                .map((status) => (
+                  <button key={status} className="link-button" onClick={() => void act(changeFutureIdea({ id: idea.id, status }))}>
+                    Mark {STATUS_LABEL[status].toLowerCase()}
+                  </button>
+                ))}
+              <button className="link-button" disabled={index === 0} onClick={() => void act(changeFutureIdea({ id: idea.id, move: 'up' }))}>
+                Up
+              </button>
+              <button className="link-button" disabled={index === (ideas?.length ?? 0) - 1} onClick={() => void act(changeFutureIdea({ id: idea.id, move: 'down' }))}>
+                Down
+              </button>
+              <button className="link-button" onClick={() => void act(changeFutureIdea({ id: idea.id, remove: true }))}>
+                Remove
+              </button>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (!title.trim()) return
+          void act(changeFutureIdea({ add: title, text })).then(() => {
+            setTitle('')
+            setText('')
+          })
+        }}
+      >
+        <input className="wk-input" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="A new idea" aria-label="New idea" />
+        <textarea className="wk-editor wk-editor-small" value={text} onChange={(event) => setText(event.target.value)} placeholder="Why, and what it would do (optional)" aria-label="New idea details" />
+        <button className="btn btn-primary" type="submit" disabled={!title.trim()}>
+          Add
+        </button>
+      </form>
+    </section>
+  )
+}

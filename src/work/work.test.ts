@@ -1,0 +1,269 @@
+import { describe, expect, it } from 'vitest'
+import {
+  answerText,
+  answersText,
+  branchFor,
+  cleanLink,
+  emptyWork,
+  linkKind,
+  markContextSent,
+  parseAlert,
+  parseAudits,
+  parseCheck,
+  parseCreatedTicket,
+  parseDesign,
+  parseFix,
+  parseIdea,
+  parseQuestions,
+  parseSlices,
+  parseSpecDir,
+  parseTicketDraft,
+  parseUnderstand,
+  pickMachine,
+  readySlices,
+  safeFileName,
+  shapeWork,
+  ticketOfLinks,
+  ticketOfText,
+  titleOf,
+  unsentContext,
+} from './work'
+
+const AT = '2026-12-05T10:00:00.000Z'
+const devVm = { id: 'dev-vm', name: 'dev-vm', host: 'dev-vm' }
+const anchorMac = { id: 'anchor-mac', name: 'anchor-mac', host: 'anchor-mac', account: 'team' as const }
+
+describe('links', () => {
+  it('knows each kind of link', () => {
+    expect(linkKind('https://linear.app/sayanchor/issue/ANCR-8052/bulk')).toBe('linear')
+    expect(linkKind('https://anchor.slack.com/archives/C02GWV1PHM0/p1733400000000000')).toBe('slack')
+    expect(linkKind('https://anchor.sentry.io/issues/123/')).toBe('sentry')
+    expect(linkKind('https://claude.ai/artifact/EtQdq5mFqpxtGLHTjscuxy')).toBe('canvas')
+    expect(linkKind('https://claude.ai/design/p/abc')).toBe('canvas')
+    expect(linkKind('https://github.com/anchor-g/mono/pull/13366')).toBe('pr')
+    expect(linkKind('https://example.com/x')).toBe('other')
+    expect(linkKind('not a url')).toBe('other')
+  })
+
+  it('accepts only http and https links of sane length', () => {
+    expect(cleanLink('  https://linear.app/x  ')).toBe('https://linear.app/x')
+    expect(cleanLink('javascript:alert(1)')).toBeNull()
+    expect(cleanLink('file:///etc/passwd')).toBeNull()
+    expect(cleanLink(`https://x.com/${'a'.repeat(2100)}`)).toBeNull()
+    expect(cleanLink(42)).toBeNull()
+  })
+
+  it('finds the ticket in a Linear link or in text', () => {
+    expect(ticketOfLinks([{ url: 'https://example.com' }, { url: 'https://linear.app/sayanchor/issue/ancr-8052/bulk' }])).toBe('ANCR-8052')
+    expect(ticketOfLinks([{ url: 'https://example.com' }])).toBeNull()
+    expect(ticketOfText('see ANCR-9012 please')).toBe('ANCR-9012')
+    expect(ticketOfText('nothing here')).toBeNull()
+  })
+})
+
+describe('file names', () => {
+  it('keeps a plain name and strips folders', () => {
+    expect(safeFileName('Screenshot 2026-12-05 at 15.02.40.png')).toBe('Screenshot 2026-12-05 at 15.02.40.png')
+    expect(safeFileName('../../etc/passwd')).toBe('passwd')
+    expect(safeFileName('C:\\Users\\me\\notes.txt')).toBe('notes.txt')
+  })
+
+  it('refuses names that are only dots or empty', () => {
+    expect(safeFileName('..')).toBeNull()
+    expect(safeFileName('')).toBeNull()
+    expect(safeFileName('...hidden')).toBe('hidden')
+  })
+})
+
+describe('which machine runs what', () => {
+  it('ticket and idea work runs on the project machine', () => {
+    expect(pickMachine('ticket', [devVm, anchorMac], devVm)).toEqual({ machine: devVm, warning: null })
+    expect(pickMachine('idea', [devVm, anchorMac], devVm)).toEqual({ machine: devVm, warning: null })
+  })
+
+  it('alerts, design reads and checks run on the team machine', () => {
+    expect(pickMachine('alert', [devVm, anchorMac], devVm).machine).toBe(anchorMac)
+    expect(pickMachine('design', [devVm, anchorMac], devVm).machine).toBe(anchorMac)
+    expect(pickMachine('check', [devVm, anchorMac], devVm).machine).toBe(anchorMac)
+  })
+
+  it('without a team machine it says so and uses the project machine, never silently', () => {
+    const pick = pickMachine('alert', [devVm], devVm)
+    expect(pick.machine).toBe(devVm)
+    expect(pick.warning).toContain('team-account machine')
+  })
+})
+
+describe('reading answers', () => {
+  it('drops the final JSON from the text shown to Matan', () => {
+    expect(answerText('Here is what I found.\n\n{"alert": {"summary": "x"}}')).toBe('Here is what I found.')
+    expect(answerText('Done.\n```json\n{"a": 1}')).toBe('Done.')
+    expect(answerText('Done.\n```json\n{"a": 1}\n```')).toBe('Done.')
+    expect(answerText('Use {curly} braces {x')).toBe('Use {curly} braces {x')
+    expect(answerText('No json at all')).toBe('No json at all')
+  })
+
+  it('design boards: good, partial, broken', () => {
+    expect(parseDesign('{"boards":[{"name":"Sources","title":"Where prices come from","summary":"s","file":"Sources.html"}]}')).toEqual([
+      { name: 'Sources', title: 'Where prices come from', summary: 's', file: 'Sources.html' },
+    ])
+    expect(parseDesign('{"boards":[{"title":"no name"}]}')).toBeNull()
+    expect(parseDesign('sorry, could not open it')).toBeNull()
+  })
+
+  it('understand: keeps complete parts, drops broken ones', () => {
+    const answer = JSON.stringify({
+      understand: {
+        summary: 'Bulk create prices from history',
+        parts: [{ title: 'Pick sources', text: 'The SP picks...', board: 'Sources' }, { title: 'no text' }],
+        edgeCases: [{ when: 'service canceled', then: 'still gives its price', source: 'Slack 1 Dec' }, { when: 'x' }],
+        unclear: ['rounding', 3],
+      },
+    })
+    const parsed = parseUnderstand(answer)
+    expect(parsed?.parts).toHaveLength(1)
+    expect(parsed?.edgeCases).toHaveLength(1)
+    expect(parsed?.unclear).toEqual(['rounding'])
+    expect(parseUnderstand('{"understand": {}}')).toBeNull()
+    expect(parseUnderstand('broken {')).toBeNull()
+  })
+
+  it('questions: at most 3 options each; an empty list is a valid answer', () => {
+    const parsed = parseQuestions(
+      JSON.stringify({
+        questions: [{ id: 'q1', question: 'Round how?', options: [{ label: 'Up' }, { label: 'Down' }, { label: 'Nearest' }, { label: 'Extra' }], recommended: '3' }, { id: 'q2' }],
+      }),
+    )
+    expect(parsed).toHaveLength(1)
+    expect(parsed?.[0].options.map((option) => option.key)).toEqual(['1', '2', '3'])
+    expect(parseQuestions('{"questions": []}')).toEqual([])
+    expect(parseQuestions('no answer')).toBeNull()
+  })
+
+  it('spec dir must be a plain relative path', () => {
+    expect(parseSpecDir('{"specDir":"go/specs/20261205-bulk"}')).toBe('go/specs/20261205-bulk')
+    expect(parseSpecDir('{"specDir":"../../etc"}')).toBeNull()
+    expect(parseSpecDir('{"specDir":"a; rm -rf /"}')).toBeNull()
+  })
+
+  it('audits: anything but pass needs Matan', () => {
+    expect(parseAudits('{"audits":[{"name":"cross-spec","status":"pass"},{"name":"tasks","status":"weird"}]}').map((audit) => audit.status)).toEqual(['pass', 'needs-you'])
+    expect(parseAudits('nothing')).toEqual([])
+  })
+
+  it('slices: needs id and title; ready ones have no open dependency', () => {
+    const slices = parseSlices(
+      JSON.stringify({
+        slices: [
+          { id: 'S1', title: 'Store', lane: 'go', tasks: 4 },
+          { id: 'S2', title: 'API', lane: 'go', dependsOn: ['S1'], tasks: 3 },
+          { id: 'F1', title: 'Screen', lane: 'frontend', dependsOn: ['X9'] },
+          { id: 'bad id!', title: 'x' },
+        ],
+      }),
+    )
+    expect(slices?.map((slice) => slice.id)).toEqual(['S1', 'S2', 'F1'])
+    expect(readySlices(slices ?? [], []).map((slice) => slice.id)).toEqual(['S1', 'F1'])
+    expect(readySlices(slices ?? [], ['S1']).map((slice) => slice.id)).toEqual(['S2', 'F1'])
+    expect(parseSlices('{"slices": []}')).toBeNull()
+  })
+
+  it('idea, ticket draft, created ticket', () => {
+    expect(parseIdea('{"idea":{"title":"Acceptance tests","problem":"slow","keep":["db tests"],"change":[],"open":["which?"]}}')?.keep).toEqual(['db tests'])
+    expect(parseIdea('{"idea":{}}')).toBeNull()
+    expect(parseTicketDraft('{"ticket":{"title":"T","description":"D"}}')).toEqual({ title: 'T', description: 'D' })
+    expect(parseTicketDraft('{"ticket":{"title":"T"}}')).toBeNull()
+    expect(parseCreatedTicket('{"created":"ancr-9100"}')).toBe('ANCR-9100')
+    expect(parseCreatedTicket('{"created":"nope"}')).toBeNull()
+  })
+
+  it('alert findings fall back to safe values', () => {
+    const alert = parseAlert('{"alert":{"summary":"KYB 400","confidence":"maybe","next":"rewrite","slug":"Bad Slug!"}}')
+    expect(alert).toMatchObject({ summary: 'KYB 400', confidence: 'unsure', next: 'nothing', slug: 'alert' })
+    expect(parseAlert('{"alert":{}}')).toBeNull()
+  })
+
+  it('fix result accepts only a GitHub PR link', () => {
+    expect(parseFix('{"fix":{"verdict":"verified","pr":"https://github.com/anchor-g/mono/pull/1","summary":"ok"}}')?.pr).toBe('https://github.com/anchor-g/mono/pull/1')
+    expect(parseFix('{"fix":{"verdict":"verified","pr":"https://evil.example/pull/1"}}')?.pr).toBeNull()
+    expect(parseFix('{"fix":{"verdict":"meh"}}')).toBeNull()
+  })
+
+  it('check: agree, differs, or error when the answer is unclear', () => {
+    expect(parseCheck('{"check":{"status":"agree","differences":[]}}', AT)).toEqual({ status: 'agree', differences: [], at: AT })
+    expect(parseCheck('{"check":{"status":"differs","differences":[{"where":"Sources","spec":"a","design":"b","suggestion":"c"}]}}', AT).differences).toHaveLength(1)
+    expect(parseCheck('oops', AT).status).toBe('error')
+  })
+})
+
+describe('context Matan adds', () => {
+  it('sends only what is new, and the whole notes text when it changed', () => {
+    const item = {
+      ...emptyWork('w-abc123', 'ticket', 'dev-vm', AT),
+      notes: 'Moran said rounding is up',
+      notesAt: AT,
+      links: [
+        { url: 'https://linear.app/a/issue/ANCR-1', kind: 'linear' as const, addedAt: AT, sentAt: AT },
+        { url: 'https://anchor.slack.com/archives/C1/p1', kind: 'slack' as const, addedAt: AT, sentAt: null },
+      ],
+      files: [{ name: 'shot.png', size: 10, type: 'image/png', addedAt: AT, sentAt: null }],
+    }
+    const text = unsentContext(item, '~/.pr-review/work/w-abc123/files')
+    expect(text).toContain('anchor.slack.com')
+    expect(text).not.toContain('ANCR-1 ')
+    expect(text).toContain('Moran said rounding is up')
+    expect(text).toContain('shot.png')
+    const sent = markContextSent(item, AT)
+    expect(unsentContext(sent, 'x')).toBe('')
+  })
+
+  it('passes Matan’s own answer word for word', () => {
+    const questions = [{ id: 'q1', question: 'Round how?', why: '', options: [{ key: '1', label: 'Up', detail: '' }], recommended: null, evidence: '', board: null }]
+    const text = answersText(questions, [{ id: 'q1', choice: null, own: 'Round half to even, like the invoices do', at: AT, sentAt: null }])
+    expect(text).toContain('Round half to even, like the invoices do')
+    expect(answersText(questions, [{ id: 'q1', choice: '1', own: null, at: AT, sentAt: null }])).toContain('Option 1: Up')
+    expect(answersText(questions, [{ id: 'q1', choice: '1', own: null, at: AT, sentAt: AT }])).toBe('')
+  })
+})
+
+describe('stored work items', () => {
+  it('loads an older item without the newer fields', () => {
+    const shaped = shapeWork({ id: 'w-abc123', kind: 'idea', notes: 'x', createdAt: AT })
+    expect(shaped?.questions).toEqual([])
+    expect(shaped?.notes).toBe('x')
+    expect(shaped?.stage).toBe('explore')
+  })
+
+  it('refuses a bad id or kind', () => {
+    expect(shapeWork({ id: '../x', kind: 'idea' })).toBeNull()
+    expect(shapeWork({ id: 'w-abc123', kind: 'other' })).toBeNull()
+    expect(shapeWork(null)).toBeNull()
+  })
+
+  it('titles and branches', () => {
+    const item = emptyWork('w-abc123', 'ticket', 'dev-vm', AT)
+    expect(titleOf(item)).toBe('A new ticket')
+    expect(titleOf({ ...item, ticket: 'ANCR-8052' })).toBe('ANCR-8052')
+    expect(titleOf({ ...item, notes: '\nConvert integration tests\nmore' })).toBe('Convert integration tests')
+    expect(branchFor({ ...item, ticket: 'ANCR-8052' })).toBe('matan/ancr-8052-work')
+    expect(branchFor({ ...item, kind: 'alert' })).toBe('matan/alert-abc123')
+  })
+})
+
+describe('alert list', () => {
+  it('keeps alerts with a Slack link, newest first', async () => {
+    const { parseAlerts } = await import('./work')
+    const alerts = parseAlerts(
+      JSON.stringify({
+        alerts: [
+          { channel: '#production', link: 'https://anchor.slack.com/archives/C02GWV1PHM0/p1', at: '2026-12-05T08:00:00Z', title: 'Old', source: 'sentry' },
+          { channel: '#rnd-escalations', link: 'https://anchor.slack.com/archives/C0601301CJV/p2', at: '2026-12-05T09:00:00Z', title: 'New', source: 'robot' },
+          { channel: '#production', link: 'https://evil.example/x', at: '2026-12-05T10:00:00Z', title: 'Bad link' },
+        ],
+      }),
+    )
+    expect(alerts?.map((alert) => alert.title)).toEqual(['New', 'Old'])
+    expect(alerts?.[0].source).toBe('other')
+    expect(parseAlerts('nothing')).toBeNull()
+  })
+})

@@ -3,6 +3,9 @@ import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { ImprovePage } from './hub/ImprovePage'
 import { HubPage, ProjectPage } from './hub/Pages'
+import { NewWorkPage, StartPage, WorkPage } from './work/WorkPages'
+import { TodayPage } from './work/TodayPage'
+import { MergeQueuePage } from './work/MergeQueuePage'
 import { TICKET_ID } from './hub/hub'
 import { refreshHub } from './hub/useHub'
 import { listenForPages, pageVisit, subscribeToPages } from './lib/pageHistory'
@@ -35,8 +38,20 @@ const Root = () => {
   }, [visit])
   const params = new URLSearchParams(window.location.search)
   const project = (params.get('project') ?? '').toUpperCase()
+  const newKind = params.get('new')
+  const workId = params.get('work') ?? ''
   const page = params.get('pr') ? (
     <App key={visit} />
+  ) : /^w-[a-z0-9]{6,20}$/.test(workId) ? (
+    <WorkPage key={visit} id={workId} />
+  ) : newKind === 'ticket' || newKind === 'idea' || newKind === 'alert' ? (
+    <NewWorkPage key={visit} kind={newKind} />
+  ) : params.get('merge') ? (
+    <MergeQueuePage key={visit} />
+  ) : params.get('today') ? (
+    <TodayPage key={visit} />
+  ) : params.get('start') ? (
+    <StartPage key={visit} />
   ) : params.get('improve') ? (
     <ImprovePage key={visit} />
   ) : TICKET_ID.test(project) ? (

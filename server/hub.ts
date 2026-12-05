@@ -545,3 +545,26 @@ export const loadHub = async (fresh: boolean, defaultRepo = process.env.PR_REVIE
   cached = { at: Date.now(), hub }
   return hub
 }
+
+export interface OpenTicket {
+  id: string
+  title: string
+  url: string
+  state: string
+  updatedAt: string
+}
+
+const OPEN_TICKETS_QUERY = `query {
+  viewer {
+    assignedIssues(first: 40, orderBy: updatedAt, filter: { state: { type: { in: ["triage", "backlog", "unstarted"] } } }) {
+      nodes { identifier title url updatedAt state { name } }
+    }
+  }
+}`
+
+export const myOpenTickets = async (): Promise<OpenTicket[] | null> => {
+  const key = (await readConfig()).linearApiKey
+  if (!key) return null
+  const data = await linearRequest<{ viewer: { assignedIssues: { nodes: { identifier: string; title: string; url: string; updatedAt: string; state: { name: string } }[] } } }>(key, OPEN_TICKETS_QUERY, {})
+  return data.viewer.assignedIssues.nodes.map((node) => ({ id: node.identifier, title: node.title, url: node.url, state: node.state.name, updatedAt: node.updatedAt }))
+}

@@ -15,6 +15,7 @@ export interface Machine {
   id: string
   name: string
   host: string
+  account?: 'team'
 }
 
 interface Stored {
@@ -30,12 +31,14 @@ const isMachine = (value: unknown): value is Machine => {
   return typeof machine === 'object' && machine !== null && typeof machine.id === 'string' && typeof machine.name === 'string' && typeof machine.host === 'string' && SSH_TARGET.test(machine.host)
 }
 
+const withAccount = (machine: Machine): Machine => (machine.account === 'team' ? { id: machine.id, name: machine.name, host: machine.host, account: 'team' } : { id: machine.id, name: machine.name, host: machine.host })
+
 const idMap = (value: unknown): Record<string, string> =>
   typeof value === 'object' && value !== null ? Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string')) : {}
 
 const shaped = (raw: unknown): Stored => {
   const stored = (raw ?? {}) as Partial<Stored>
-  const added = Array.isArray(stored.machines) ? stored.machines.filter(isMachine).filter((machine) => machine.id !== DEFAULT_MACHINE) : []
+  const added = Array.isArray(stored.machines) ? stored.machines.filter(isMachine).filter((machine) => machine.id !== DEFAULT_MACHINE).map(withAccount) : []
   return { machines: [builtIn(), ...added], projects: idMap(stored.projects), prs: idMap(stored.prs) }
 }
 
@@ -79,6 +82,12 @@ const view = (stored: Stored, ref: PrRef | null) => ({
   prMachine: ref ? (stored.prs[prKey(ref)] ?? null) : null,
 })
 
+export const teamMachine = async (): Promise<Machine | null> => (await read()).machines.find((machine) => machine.account === 'team') ?? null
+
+export const machineById = async (id: string): Promise<Machine | null> => (await read()).machines.find((machine) => machine.id === id) ?? null
+
+export const allMachines = async (): Promise<Machine[]> => (await read()).machines
+
 export const listMachines = async (ref: PrRef | null) => view(await read(), ref)
 
 const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
@@ -91,7 +100,7 @@ export const addMachine = async (body: Record<string, unknown>) => {
   const id = slug(name)
   const stored = await change((before) => {
     if (id === '' || before.machines.some((machine) => machine.id === id)) throw new HttpError(409, `A machine named ${name} already exists`)
-    return { ...before, machines: [...before.machines, { id, name, host }] }
+    return { ...before, machines: [...before.machines, body.account === 'team' ? { id, name, host, account: 'team' as const } : { id, name, host }] }
   })
   return view(stored, null)
 }

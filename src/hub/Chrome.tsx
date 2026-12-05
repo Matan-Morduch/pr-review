@@ -234,12 +234,30 @@ const DrawerProject = ({ project, current }: { project: HubProject; current: Cur
 
 export const shortTitle = (title: string) => title.replace(/^[a-z]+(\([^)]*\))?!?:\s*/i, '').replace(/\[[A-Za-z]+-\d+\]\s*/g, '')
 
+const pageParam = (name: string) => new URLSearchParams(window.location.search).has(name)
+
+const NAV = [
+  { label: 'Start work', href: '?start=1', current: () => pageParam('start') || pageParam('new') || pageParam('work') },
+  { label: 'Today', href: '?today=1', current: () => pageParam('today') },
+  { label: 'Merge queue', href: '?merge=1', current: () => pageParam('merge') },
+  { label: 'Projects', href: '?', current: () => window.location.search === '' || window.location.search === '?' },
+  { label: 'Improve the tool', href: '?improve=1', current: () => pageParam('improve') && new URLSearchParams(window.location.search).get('tab') !== 'ideas' },
+  { label: 'Future ideas', href: '?improve=1&tab=ideas', current: () => new URLSearchParams(window.location.search).get('tab') === 'ideas' },
+]
+
 export const Drawer = ({ current }: { current: Current }) => {
   const { open } = useDrawer()
   const { hub, error } = useHub()
   if (!open) return null
   return (
     <aside className="drawer" aria-label="Projects">
+      <nav className="drawer-nav" aria-label="Main">
+        {NAV.map((item) => (
+          <a key={item.href} href={item.href} aria-current={item.current() ? 'page' : undefined}>
+            {item.label}
+          </a>
+        ))}
+      </nav>
       <div className="drawer-head">
         <span>Projects</span>
         <a href="?">Hub</a>

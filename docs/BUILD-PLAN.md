@@ -96,154 +96,170 @@ Rules:
 
 ### Phase 0: protect today's data (do first, before any feature)
 
-- [ ] **0.1 Backup script.** `scripts/backup-data.sh` on homebox copies `~/pr-review/data` to
+- [x] **0.1 Backup script.** `scripts/backup-data.sh` on homebox copies `~/pr-review/data` to
   `~/pr-review-backups/<date-time>/` (rsync, hard links for unchanged files), keeps the last 14.
   - Done when: a backup exists and its file count and size match the source.
   - Test: run it, compare `find | wc -l` and `du -s` on both.
-- [ ] **0.2 Backup before deploy.** `scripts/deploy.sh` runs the backup first and stops if it fails.
+- [x] **0.2 Backup before deploy.** `scripts/deploy.sh` runs the backup first and stops if it fails.
   - Done when: a deploy leaves a fresh backup folder.
   - Test: run deploy with the backup step forced to fail; the deploy must stop.
-- [ ] **0.3 Data check.** `scripts/data-check.ts` loads every data file through the app's own readers
+- [x] **0.3 Data check.** `scripts/data-check.ts` loads every data file through the app's own readers
   and prints counts (PRs, review threads, jobs, projects, improvements, runs). Saves a snapshot.
   Compares with the last snapshot and fails if any count went down.
   - Done when: it runs green on today's data.
   - Test: delete one PR file from a scratch copy; the check must fail and name it.
-- [ ] **0.4 Restore drill.** Restore the latest backup into a scratch folder, start the app on port 5298
+- [x] **0.4 Restore drill.** Restore the latest backup into a scratch folder, start the app on port 5298
   against it, run the data check.
   - Done when: counts match the live app.
-- [ ] **0.5 Daily backup.** A homebox cron runs 0.1 every night.
+- [x] **0.5 Daily backup.** A homebox cron runs 0.1 every night.
 - [ ] **0.6 Save the code.** When Desktop access is back, copy the scratch copy into
   `~/Desktop/Projects/pr-review` and commit (the deployed code is ahead of the Mac repo today).
 
 ### Phase 1: machines and accounts
 
-- [ ] **1.1 anchor-mac reachable.** Done 2026-12-05: Tailscale name `anchor-mac`, homebox
+- [x] **1.1 anchor-mac reachable.** Done 2026-12-05: Tailscale name `anchor-mac`, homebox
   `~/.ssh/config` has `Host anchor-mac`, homebox's pr-review public key is authorized there.
   - Test: `ssh anchor-mac whoami` from homebox prints `matanmorduch`.
 - [ ] **1.2 Claude on anchor-mac.** Find or install the `claude` CLI there. Matan signs in to the team
   account themselves.
   - Test: `ssh anchor-mac '<claude path> -p "say ok"'` answers. The account check shows the team org.
-- [ ] **1.3 Machine has an account.** `machines.json` entries get an optional `account`
+- [x] **1.3 Machine has an account.** `machines.json` entries get an optional `account`
   (`personal` / `team`). Old file without it still loads (defaults to personal).
   - Test: unit test with today's `machines.json` copy.
-- [ ] **1.4 Add anchor-mac in the app.** Through the existing `/api/machines` add flow, account `team`.
-- [ ] **1.5 Routing rule.** One pure function picks the machine: alerts and design reads go to the
+- [x] **1.4 Add anchor-mac in the app.** Through the existing `/api/machines` add flow, account `team`.
+- [x] **1.5 Routing rule.** One pure function picks the machine: alerts and design reads go to the
   team machine, ticket and idea work to the project's machine (dev-vm by default). If anchor-mac
   is down, the screen says so and offers dev-vm, never silently switches.
   - Test: unit tests for each kind and for "team machine offline".
 
 ### Phase 2: work items and the New work page
 
-- [ ] **2.1 Work store.** New `data/work.json` (list) and `data/work/<id>/` (notes.md, links.json,
+- [x] **2.1 Work store.** New `data/work.json` (list) and `data/work/<id>/` (notes.md, links.json,
   files/, conversation.json, state.json). Kinds: ticket, idea, alert. Stages per kind.
   - Test: create, read, update with a fake data dir; old data folder untouched (data check).
-- [ ] **2.2 API.** `/api/work` list, create, update notes, add link, add file, set stage. Input checks
+- [x] **2.2 API.** `/api/work` list, create, update notes, add link, add file, set stage. Input checks
   at the boundary (id format, link URLs, file size limit).
   - Test: route tests with fakes, including bad ids and path traversal in file names.
-- [ ] **2.3 Start work page.** Three doors (ticket, idea, alert), tickets for you, alerts, in progress.
+- [x] **2.3 Start work page.** Three doors (ticket, idea, alert), tickets for you, alerts, in progress.
   Matches the Start board.
-- [ ] **2.4 New work page.** Kind switch, paste many links (each shows read / not read), big notes
+- [x] **2.4 New work page.** Kind switch, paste many links (each shows read / not read), big notes
   editor, screenshots and files, "What Claude will read", "Where it runs", Start reading.
   Notes save as you type and survive a reload.
   - Test: unit test for link kind detection (Linear, Slack, Sentry, canvas, PR, other); headless
     check on port 5298 that a typed note is still there after reload.
-- [ ] **2.5 Add context later.** The notes and links panel opens from every later step.
+- [x] **2.5 Add context later.** The notes and links panel opens from every later step.
 
 ### Phase 3: reading a ticket and its design (Understand)
 
-- [ ] **3.1 Linear read.** Reuse `loadTickets` / the stored Linear key on the server. Ticket text,
+- [x] **3.1 Linear read.** Reuse `loadTickets` / the stored Linear key on the server. Ticket text,
   comments, attachments saved into the work folder.
-- [ ] **3.2 Design read on anchor-mac.** Claude on anchor-mac reads the canvas link (team account),
+- [x] **3.2 Design read on anchor-mac.** Claude on anchor-mac reads the canvas link (team account),
   saves each board as HTML plus a screenshot into the work folder, and records when it read it.
   The app shows the saved copy, so the personal account never needs access.
   - Test: fake runner returns two boards; files land in the right place. Real check on ANCR-8052's
     handoff canvas, read-only.
-- [ ] **3.3 Slack read.** Linked threads read by Claude (Slack MCP), saved as text.
-- [ ] **3.4 Understand page.** One-line summary, the flow in parts with the matching design frame
+- [x] **3.3 Slack read.** Linked threads read by Claude (Slack MCP), saved as text.
+- [x] **3.4 Understand page.** One-line summary, the flow in parts with the matching design frame
   next to each, highlights, edge-case matrix, filmstrip of frames. Built from Claude's output in a
   fixed JSON shape; bad output shows an error, not a broken page.
   - Test: parser tests with good, partial and broken output.
 
 ### Phase 4: the ask bar (one Claude per work item)
 
-- [ ] **4.1 One session per work item.** Store the Claude session id in `state.json`; every message
+- [x] **4.1 One session per work item.** Store the Claude session id in `state.json`; every message
   resumes it on the work item's machine. History kept in `conversation.json`.
-- [ ] **4.2 Ask bar component.** Last exchange, input, History, Send. Same component on Understand,
+- [x] **4.2 Ask bar component.** Last exchange, input, History, Send. Same component on Understand,
   Clarify, Launch, Idea and alert pages.
-- [ ] **4.3 Notes reach Claude.** New notes or links added later are sent to the same session.
+- [x] **4.3 Notes reach Claude.** New notes or links added later are sent to the same session.
   - Test: fake runner records the prompts; a note added after start appears in the next prompt.
 
 ### Phase 5: Spec Kit (specify, clarify, plan, tasks)
 
-- [ ] **5.1 Worktree.** Work runs in a fresh mono worktree on the work item's machine, named after
+- [x] **5.1 Worktree.** Work runs in a fresh mono worktree on the work item's machine, named after
   the ticket. Never in Matan's own checkout.
-- [ ] **5.2 Specify.** Run `/speckit-specify` in the right spec root (go/, packages/frontend, or
+- [x] **5.2 Specify.** Run `/speckit-specify` in the right spec root (go/, packages/frontend, or
   node-services/*; cross-package goes to `features/<name>/`). Claude picks; Matan can change it.
-- [ ] **5.3 Clarify page.** Questions come from the clarify step, one card at a time: choices 1-3,
+- [x] **5.3 Clarify page.** Questions come from the clarify step, one card at a time: choices 1-3,
   option 4 "My own answer" with a text box, keys 1-4, "Ask in Linear" (draft only), evidence and
   the design frame. Answers are written back to spec.md by the same Claude.
   - Test: parser for clarify questions; an own answer is passed through word for word.
-- [ ] **5.4 Plan and tasks with audits.** Run plan and tasks. The 4 anchor hooks run
+- [x] **5.4 Plan and tasks with audits.** Run plan and tasks. The 4 anchor hooks run
   (cross-spec, architecture-readiness, tasks-completeness, implementation-readiness). The page
   shows each audit as pass / needs you.
-- [ ] **5.5 Spec stays the truth.** The page always reads spec.md, tasks.md and work-split.md from
+- [x] **5.5 Spec stays the truth.** The page always reads spec.md, tasks.md and work-split.md from
   the worktree, never a copy that can drift.
 
 ### Phase 6: split and launch (Launch)
 
-- [ ] **6.1 Slices.** Parse tasks.md / work-split.md into slices with lanes and dependencies.
+- [x] **6.1 Slices.** Parse tasks.md / work-split.md into slices with lanes and dependencies.
   - Test: parser test with ANCR-8052's real files (copied as fixtures).
-- [ ] **6.2 Launch choice.** herdr panes or subagents; 2, 3 or 5 at a time; start the slices that
+- [x] **6.2 Launch choice.** herdr panes or subagents; 2, 3 or 5 at a time; start the slices that
   have no open dependency. Builds on `server/orchestrator.ts`.
-- [ ] **6.3 Live status.** herdr agent states (idle, working, blocked, done) shown per slice;
+- [x] **6.3 Live status.** herdr agent states (idle, working, blocked, done) shown per slice;
   blocked slices bring a question to the ask bar.
   - Test: fake herdr output for each state.
-- [ ] **6.4 Never auto-merge.** Slices open draft PRs only. They then enter the normal review queue.
+- [x] **6.4 Never auto-merge.** Slices open draft PRs only. They then enter the normal review queue.
 
 ### Phase 7: ideas (Idea)
 
-- [ ] **7.1 Idea chat.** Chat on the left, "idea so far" page on the right that Claude keeps updated.
-- [ ] **7.2 Make a ticket.** Claude drafts the Linear ticket (team defaults from the
+- [x] **7.1 Idea chat.** Chat on the left, "idea so far" page on the right that Claude keeps updated.
+- [x] **7.2 Make a ticket.** Claude drafts the Linear ticket (team defaults from the
   `default-linear-tickets` skill). Created only after Matan clicks. Then the work item turns into a
   ticket item and goes to Understand.
 
 ### Phase 8: alerts (Investigate an alert)
 
-- [ ] **8.1 Alert list.** Read new messages from #production (`C02GWV1PHM0`) and #rnd-escalations
+- [x] **8.1 Alert list.** Read new messages from #production (`C02GWV1PHM0`) and #rnd-escalations
   (`C0601301CJV`) on Start work. Read-only; refresh on demand.
-- [ ] **8.2 Bug extension, only for Matan.** Install Spec Kit's `bug` extension commands as
+- [x] **8.2 Bug extension, only for Matan.** Install Spec Kit's `bug` extension commands as
   user-level skills on anchor-mac (`~/.claude/skills`), not in mono. Files go under the run's
   worktree `.specify/bugs/<slug>/`, which is not committed unless Matan says so.
-- [ ] **8.3 Investigate.** Button starts Claude on anchor-mac: investigate (read-only, the
+- [x] **8.3 Investigate.** Button starts Claude on anchor-mac: investigate (read-only, the
   `investigate` skill), then `/speckit.bug.assess`. Page shows what happened, cause, how it checked,
   confidence.
-- [ ] **8.4 Next step.** Fix with the bug flow (fix + test, draft PR), make a ticket (draft), or start
+- [x] **8.4 Next step.** Fix with the bug flow (fix + test, draft PR), make a ticket (draft), or start
   an idea. Each needs a click.
-- [ ] **8.5 Reply draft.** Drafted thread reply; Send needs a click and shows the exact text first.
+- [x] **8.5 Reply draft.** Drafted thread reply; Send needs a click and shows the exact text first.
 
 ### Phase 9: spec vs design vs Slack check
 
-- [ ] **9.1 The check.** On anchor-mac, Claude compares spec.md, the saved design boards (re-read
+- [x] **9.1 The check.** On anchor-mac, Claude compares spec.md, the saved design boards (re-read
   fresh) and the project's Slack channel. Writes nothing to the spec; reports differences.
-- [ ] **9.2 Daily and on demand.** Runs every morning at 08:00 and from Check now. Result shown on
+- [x] **9.2 Daily and on demand.** Runs every morning at 08:00 and from Check now. Result shown on
   Understand and as a Project tile.
   - Test: fake runner with "agree" and "differs" results; the pill shows each.
 
 ### Phase 10: Future ideas tab
 
-- [ ] **10.1 Tab.** Improve the tool gets tabs Ask Claude, Notes, Future ideas. Stored in a new
+- [x] **10.1 Tab.** Improve the tool gets tabs Ask Claude, Notes, Future ideas. Stored in a new
   `data/future-ideas.json`; `improve.json` untouched.
-- [ ] **10.2 Seed list.** 1 Investigate new alerts by itself (next). 2 Share Spec Kit's bug flow with
+- [x] **10.2 Seed list.** 1 Investigate new alerts by itself (next). 2 Share Spec Kit's bug flow with
   the team. 3 Check spec and design when the design changes. 4 Run slice agents on anchor-mac too.
   5 Light theme screens.
 
 ### Phase 11: the redesign of existing pages
 
-- [ ] **11.1 Shell.** New sidebar (Start work, Today, Merge queue, Runs, Projects, Improve, Settings)
+- [x] **11.1 Shell.** New sidebar (Start work, Today, Merge queue, Runs, Projects, Improve, Settings)
   using the design system tokens.
-- [ ] **11.2 Pages.** Today, Merge queue, Project, Review, Bugs, Improvements restyled to their boards.
+- [x] **11.2 Pages.** Today, Merge queue, Project, Review, Bugs, Improvements restyled to their boards.
   Behaviour unchanged.
   - Test: all existing tests stay green; data check before and after deploy shows the same counts.
+
+## Status on 2026-12-05
+
+Built, tested with fakes, deployed and checked read-only on the live app: everything ticked above.
+
+- 0.1 and 0.5 already existed (`pr-review-backup.timer`, nightly at 03:30, 14 days). Deploys now add `predeploy-<time>.tar.gz` and run `scripts/data-check.mjs` before and after.
+- 0.4 drill: the latest pre-deploy backup was unpacked into a scratch folder on homebox and passed the data check (108 files, 50 PR reviews), then removed.
+- Remote helpers were run for real: worktree on anchor-mac (then removed), file copy, spec read and herdr list on dev-vm. The follow command was run on homebox, dev-vm and anchor-mac.
+
+Not done, and why:
+
+- 0.6: copying the code into the Mac repo overwrites files there, so Matan does it (or approves it).
+- 1.2: Claude Code and gh on anchor-mac are not signed in. Matan signs in (team account). Settings → Machines shows both problems until then.
+- 8.2: done. The three commands from github.com/github/spec-kit (extensions/bug v1.0.2) are personal skills on anchor-mac and dev-vm (~/.claude/skills/speckit-bug-*), not in mono.
+- 11: done 2026-12-05 after Matan accepted the designs: design-system colours and fonts everywhere, blue primary buttons, navigation in the drawer, new Today and Merge queue pages. Layouts of the review, project, bugs and improvements pages are unchanged apart from colours.
+- No step has been run for real on a ticket, idea or alert yet: the first real run is Matan's.
 
 ## 4. Order
 

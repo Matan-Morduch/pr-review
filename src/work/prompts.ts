@@ -1,0 +1,177 @@
+import type { Answer, DesignBoard, Question, Slice, WorkItem } from './work'
+import { answersText } from './work'
+
+export const SAFETY =
+  'Rules for this whole conversation: never merge a pull request, never mark one ready for review, never touch production (no writes to production databases, services or settings), and never post to Slack or write to Linear unless the step you are given says so in plain words. Pull requests you open are drafts. Matan reads your answers in the PR Review app.'
+
+export const ANSWER_LAST = 'End your answer with one line of JSON and nothing after it, in exactly the shape below.'
+
+const linksText = (item: Pick<WorkItem, 'links'>) => (item.links.length > 0 ? item.links.map((link) => `- ${link.url} (${link.kind})`).join('\n') : '(none)')
+
+const designText = (boards: readonly DesignBoard[], dir: string | null) =>
+  boards.length === 0
+    ? 'No design was read.'
+    : [
+        `The design canvas was read on the team machine${dir ? ` and its boards are saved on this machine in ${dir}` : ''}:`,
+        ...boards.map((board) => `- ${board.name}: ${board.title}. ${board.summary}`),
+      ].join('\n')
+
+export const workIntro = (item: WorkItem, filesDir: string, worktree: string) =>
+  [
+    SAFETY,
+    '',
+    item.kind === 'ticket'
+      ? `You are the Claude responsible for ticket ${item.ticket ?? '(no id yet)'} from Matan's first read of it to the agents that build it. Matan will ask you questions and add context at every step; you keep the whole picture.`
+      : item.kind === 'idea'
+        ? 'You are thinking an idea through with Matan. There is no ticket yet. Research the code when it helps; when the idea is settled you will draft a Linear ticket.'
+        : 'You are investigating an alert for Matan. Read only until Matan picks a next step.',
+    '',
+    `Your git worktree for this work is ${worktree}. Make every change there, never in another checkout.`,
+    `Links Matan gave:\n${linksText(item)}`,
+    item.notes.trim() ? `Matan's notes:\n${item.notes.trim()}` : 'Matan wrote no notes yet.',
+    item.files.length > 0 ? `Files from Matan, saved in ${filesDir}: ${item.files.map((file) => file.name).join(', ')}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n')
+
+export const designPrompt = (canvasLinks: readonly string[], saveDir: string) =>
+  [
+    'Read only. Change nothing anywhere.',
+    `Read these Claude design canvases with your claude-artifacts tools (list_files, then read_file for each board): ${canvasLinks.join(', ')}.`,
+    `For each board (each project/*.dc.html file, or the page itself when it has no boards), save its HTML unchanged as a file in ${saveDir} (create the folder), named after the board, ending in .html.`,
+    'Then describe each board in two or three sentences: what the screen shows and what the user can do there.',
+    ANSWER_LAST,
+    '{"boards": [{"name": "Board name", "title": "What the screen is", "summary": "Two or three sentences.", "file": "BoardName.html"}]}',
+  ].join('\n')
+
+export const understandPrompt = (item: WorkItem, designDir: string | null) =>
+  [
+    'Step: understand. Read only, change nothing.',
+    item.ticket ? `Read Linear ticket ${item.ticket} with its comments and attachments, and every linked Slack thread.` : 'Read every link above.',
+    designText(item.design, designDir),
+    'Then explain the feature to Matan as a flow: the parts in the order a user meets them. For each part name the design board that shows it (exact board name from the list, or null).',
+    'List the edge cases with where each comes from (ticket, design, Slack, code), and the points that are still unclear.',
+    'Write for a developer who has not read the ticket. Short sentences.',
+    ANSWER_LAST,
+    '{"understand": {"summary": "One sentence.", "parts": [{"title": "", "text": "", "board": null}], "edgeCases": [{"when": "", "then": "", "source": ""}], "unclear": [""]}}',
+  ].join('\n')
+
+export const askPrompt = (text: string, context: string, idea: boolean) =>
+  [
+    context,
+    `Matan writes: ${text}`,
+    idea
+      ? `Answer Matan. Then keep the idea page up to date. ${ANSWER_LAST}\n{"idea": {"title": "", "problem": "", "keep": [""], "change": [""], "open": [""]}}`
+      : 'Answer Matan. If Matan tells you to change the spec or the plan, change it in your worktree and say what you changed.',
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+
+export const specifyPrompt = (item: WorkItem) =>
+  [
+    'Step: specify, then clarify.',
+    `Run the Spec Kit specify step for ${item.ticket ?? 'this work'} in your worktree. Pick the right spec root by the repo's rules: go/, packages/frontend, a node-services/* package, or features/<name>/ when it spans packages. Follow that root's .specify setup and its hooks.`,
+    'Then run the clarify step, but do not answer the questions yourself and do not ask them interactively: Matan answers them in the app. Find at most 5 questions that change what gets built. For each give up to 3 options, your recommended option, why it matters, and the evidence (ticket, design board, Slack, code).',
+    ANSWER_LAST,
+    '{"specDir": "go/specs/<folder>", "questions": [{"id": "q1", "question": "", "why": "", "options": [{"key": "1", "label": "", "detail": ""}], "recommended": "1", "evidence": "", "board": null}]}',
+  ].join('\n')
+
+export const answerPrompt = (questions: readonly Question[], answers: readonly Answer[]) =>
+  [
+    'Step: clarify answers from Matan.',
+    answersText(questions, answers),
+    'Write each answer into the spec the way the Spec Kit clarify step does (the Clarifications section and the requirements it changes). Use Matan’s own words where Matan wrote an own answer. If an answer raises a new question, or a question is still open, list it; otherwise return an empty list.',
+    ANSWER_LAST,
+    '{"questions": [{"id": "q6", "question": "", "why": "", "options": [{"key": "1", "label": "", "detail": ""}], "recommended": "1", "evidence": "", "board": null}]}',
+  ].join('\n')
+
+export const planPrompt = () =>
+  [
+    'Step: plan.',
+    'Run the Spec Kit plan step in your worktree, with its mandatory hooks (the cross-spec audit before, the architecture-readiness audit after). Do not continue past a hook that fails: report it.',
+    ANSWER_LAST,
+    '{"audits": [{"name": "cross-spec audit", "status": "pass", "note": ""}]}',
+  ].join('\n')
+
+export const splitPrompt = () =>
+  [
+    'Step: tasks and split.',
+    'Run the Spec Kit tasks step in your worktree, with its mandatory hooks (tasks-completeness audit before, implementation-readiness audit after).',
+    'Then split the tasks into slices that one agent can build and open as one draft PR each. Give each slice an id (S1, S2… for backend, F1… for frontend), a lane, the slices it depends on, how many tasks it has and one line on what it does. Write the split to work-split.md next to tasks.md.',
+    ANSWER_LAST,
+    '{"audits": [{"name": "", "status": "pass", "note": ""}], "slices": [{"id": "S1", "title": "", "lane": "go", "dependsOn": [], "tasks": 0, "summary": ""}]}',
+  ].join('\n')
+
+export const launchPrompt = (slices: readonly Slice[], mode: 'herdr' | 'subagents', parallel: number, ticket: string | null) =>
+  [
+    'Step: build.',
+    `Start these slices now: ${slices.map((slice) => `${slice.id} (${slice.title})`).join(', ')}. At most ${parallel} at a time; start the next when one finishes.`,
+    mode === 'herdr'
+      ? `Use herdr (run \`herdr --skill\` first if you do not know it): for each slice create a worktree with \`herdr worktree create\` from your branch, start a claude agent in it with \`herdr agent start\`, named ${ticket ? ticket.toLowerCase() : 'work'}-<slice id in lower case>, and prompt it with the slice's tasks and the spec folder. Then stop: the agents keep working on their own.`
+      : 'Use subagents, following the orchestrating-speckit-subagents skill: one worktree per slice, one subagent per slice, review each result before the next.',
+    'Each slice ends as a draft pull request. Never merge and never mark a pull request ready.',
+    ANSWER_LAST,
+    '{"started": ["S1"]}',
+  ].join('\n')
+
+export const ideaTicketPrompt = () =>
+  [
+    'Step: draft the Linear ticket for this idea. Do not create it: Matan reads the draft first.',
+    'Use the default-linear-tickets skill for team, project and labels; write the description for people (short sentences), with an "Agent notes" section at the end for the details.',
+    ANSWER_LAST,
+    '{"ticket": {"title": "", "description": ""}}',
+  ].join('\n')
+
+export const createTicketPrompt = (title: string, description: string) =>
+  [
+    'Step: create the Linear ticket. Matan approved this exact title and description; create it now, once, with the defaults from the default-linear-tickets skill.',
+    `Title: ${title}`,
+    `Description:\n${description}`,
+    ANSWER_LAST,
+    '{"created": "ANCR-1234"}',
+  ].join('\n')
+
+export const investigatePrompt = () =>
+  [
+    'Step: investigate and assess. Read only: change no code, no data, no settings, post nothing.',
+    'Use the investigate skill on the alert in the links (Sentry, logs, the read-only database, recent changes, demo). Then run the speckit-bug-assess skill (Spec Kit’s bug flow, non-interactive: pick the slug yourself) so the assessment lands in .specify/bugs/<slug>/assessment.md in your worktree.',
+    'Say plainly how sure you are. Suggest the next step: fix (small and clear), ticket (someone else should take it), idea (it needs a real change), or nothing (not a bug). Draft a short reply for the alert thread; it is only sent if Matan clicks Send.',
+    ANSWER_LAST,
+    '{"alert": {"summary": "", "confidence": "sure", "timeline": [{"at": "", "text": ""}], "cause": "", "checked": "", "next": "fix", "reply": "", "slug": "short-slug"}}',
+  ].join('\n')
+
+export const fixPrompt = (slug: string) =>
+  [
+    'Step: fix and test. Matan chose to fix it.',
+    `Follow the Spec Kit bug flow for .specify/bugs/${slug}/: run the speckit-bug-fix skill with a failing test first, then the speckit-bug-test skill: reproduce, verify. Commit with the repo's commit format and open a draft pull request. Do not commit the .specify/bugs folder.`,
+    ANSWER_LAST,
+    '{"fix": {"pr": "https://github.com/anchor-g/mono/pull/1", "verdict": "verified", "summary": ""}}',
+  ].join('\n')
+
+export const replyPrompt = (text: string, link: string) =>
+  [
+    'Step: send the reply. Matan approved this exact text. Post it once, as a reply in the thread of this Slack message, and nothing else.',
+    `Thread: ${link}`,
+    `Text:\n${text}`,
+    ANSWER_LAST,
+    '{"sent": true}',
+  ].join('\n')
+
+export const checkPrompt = (canvasLinks: readonly string[], spec: string, slackLinks: readonly string[]) =>
+  [
+    'Read only. Change nothing, post nothing.',
+    `Compare three sources for one feature and report where they disagree. 1) The design canvas, read fresh with your claude-artifacts tools: ${canvasLinks.join(', ')}. 2) The spec below. 3) ${slackLinks.length > 0 ? `These Slack threads: ${slackLinks.join(', ')}` : 'No Slack threads were given'}.`,
+    'A difference is something a developer would build differently depending on the source. Ignore wording.',
+    `The spec:\n-----\n${spec}\n-----`,
+    ANSWER_LAST,
+    '{"check": {"status": "agree", "differences": [{"where": "", "spec": "", "design": "", "suggestion": ""}]}}',
+  ].join('\n')
+
+export const alertsPrompt = (channels: readonly string[], sinceHours: number) =>
+  [
+    'Read only. Post nothing, react to nothing.',
+    `Read the messages of the last ${sinceHours} hours in these Slack channels: ${channels.join(', ')}. Each top-level message is one alert (a Sentry alert, a bot post, or a person asking). Skip messages that are only "resolved" or bot noise about an alert already listed.`,
+    'For each give: channel, the message link (permalink), when it was posted (ISO time), a one-line title, the source (sentry, aquaman, person, other) and whether the thread says it is handled.',
+    ANSWER_LAST,
+    '{"alerts": [{"channel": "#production", "link": "https://...slack.com/archives/...", "at": "2026-12-05T10:00:00Z", "title": "", "source": "sentry", "handled": false}]}',
+  ].join('\n')

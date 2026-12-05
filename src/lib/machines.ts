@@ -76,7 +76,7 @@ export const useMachines = (ref: string | null = null) => {
     nameOf: (id: string | null) => current.machines.find((machine) => machine.id === (id ?? current.defaultMachine))?.name ?? id ?? current.defaultMachine,
     choosePr,
     chooseProject: (ticket: string, machine: string) => saveProjectMachine(ticket, machine).then((view) => take(view, null)),
-    add: (name: string, host: string) => addMachine(name, host).then((view) => take(view, null)),
+    add: (name: string, host: string, team = false) => addMachine(name, host, team).then((view) => take(view, null)),
     remove: (id: string) => removeMachine(id).then((view) => take(view, null)),
   }
 }

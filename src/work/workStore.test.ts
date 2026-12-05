@@ -1,0 +1,125 @@
+import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { emptyWork, type WorkItem } from './work'
+
+const dataDir = mkdtempSync(path.join(tmpdir(), 'work-data-'))
+type WorkServer = typeof import('../../server/work.ts')
+let server: WorkServer
+
+beforeAll(async () => {
+  vi.stubEnv('PR_REVIEW_DATA_DIR', dataDir)
+  writeFileSync(path.join(dataDir, 'anchor-g__mono__1.review.json'), '{"keep":"me"}')
+  server = await import('../../server/work.ts')
+})
+
+const AT = '2026-12-05T10:00:00.000Z'
+
+describe('work store, with a scratch data folder', () => {
+  it('creates an item from links and notes, and finds the ticket in the Linear link', async () => {
+    const created = await server.createWork({ kind: 'ticket', links: ['https://linear.app/sayanchor/issue/ANCR-8052/bulk', 'javascript:alert(1)'], notes: 'Read the canvas first' })
+    expect(created.ticket).toBe('ANCR-8052')
+    expect(created.links.map((link) => link.kind)).toEqual(['linear'])
+    expect(created.machine).toBe('dev-vm')
+    const listed = await server.listWork()
+    expect(listed.items.map((item) => item.id)).toContain(created.id)
+  })
+
+  it('saves notes and links later, and refuses bad links', async () => {
+    const created = await server.createWork({ kind: 'idea', notes: '' })
+    const updated = await server.updateWork(created.id, { notes: 'Integration tests are slow', addLink: 'https://anchor.slack.com/archives/C1/p2' })
+    expect(updated.notes).toBe('Integration tests are slow')
+    expect(updated.links[0].kind).toBe('slack')
+    await expect(server.updateWork(created.id, { addLink: 'file:///etc/passwd' })).rejects.toThrow('not a web link')
+    await expect(server.updateWork('../../etc', { notes: 'x' })).rejects.toThrow('Unknown work item')
+  })
+
+  it('stores a file under a safe name and serves it back, never outside its folder', async () => {
+    const created = await server.createWork({ kind: 'alert', links: ['https://anchor.slack.com/archives/C02GWV1PHM0/p1'] })
+    const withFile = await server.addWorkFile(created.id, { name: '../../shot.png', type: 'image/png', data: Buffer.from('png-bytes').toString('base64') })
+    expect(withFile.files.map((file) => file.name)).toEqual(['shot.png'])
+    const served = await server.readWorkFile(created.id, 'shot.png', 'files')
+    expect(served.type).toBe('image/png')
+    expect(served.data.toString()).toBe('png-bytes')
+    await expect(server.readWorkFile(created.id, '../work-alerts.json', 'files')).rejects.toThrow('Unknown file')
+    await expect(server.addWorkFile(created.id, { name: 'empty.txt', data: '' })).rejects.toThrow('empty')
+  })
+
+  it('takes an own answer word for word, or a known option, nothing else', async () => {
+    const created = await server.createWork({ kind: 'ticket', ticket: 'ANCR-1' })
+    const file = path.join(dataDir, 'work', `${created.id}.json`)
+    const stored = { ...emptyWork(created.id, 'ticket', 'dev-vm', AT), questions: [{ id: 'q1', question: 'Round?', why: '', options: [{ key: '1', label: 'Up', detail: '' }], recommended: '1', evidence: '', board: null }] }
+    writeFileSync(file, JSON.stringify(stored))
+    const own = await server.updateWork(created.id, { answer: { id: 'q1', own: '  Like the invoices  ' } })
+    expect(own.answers[0]).toMatchObject({ id: 'q1', own: 'Like the invoices', choice: null })
+    const chosen = await server.updateWork(created.id, { answer: { id: 'q1', choice: '1' } })
+    expect(chosen.answers).toHaveLength(1)
+    expect(chosen.answers[0].choice).toBe('1')
+    await expect(server.updateWork(created.id, { answer: { id: 'q1', choice: '9' } })).rejects.toThrow('Pick an option')
+    await expect(server.updateWork(created.id, { answer: { id: 'q7', choice: '1' } })).rejects.toThrow('Unknown question')
+  })
+
+  it('never touches the files that were already in the data folder', () => {
+    expect(readdirSync(dataDir).sort()).toEqual(['anchor-g__mono__1.review.json', 'work'])
+  })
+})
+
+describe('applying a step result', () => {
+  const base = (): WorkItem => ({ ...emptyWork('w-abc123', 'ticket', 'dev-vm', AT), step: { name: 'specify', status: 'running', startedAt: AT, finishedAt: null, error: null } })
+
+  it('a failed step keeps everything and shows the error', () => {
+    const next = server.applyResult(base(), 'specify', 'error', 'ssh failed', undefined, AT)
+    expect(next.step?.status).toBe('error')
+    expect(next.stage).toBe('understand')
+    expect(next.messages.at(-1)).toMatchObject({ role: 'claude', failed: true, text: 'ssh failed' })
+  })
+
+  it('specify with questions goes to clarify; without questions straight to plan', () => {
+    const withQuestions = server.applyResult(base(), 'specify', 'done', 'Spec written.\n{"specDir":"go/specs/x","questions":[{"id":"q1","question":"Round?","options":[{"label":"Up"}]}]}', undefined, AT)
+    expect(withQuestions).toMatchObject({ stage: 'clarify', specDir: 'go/specs/x' })
+    expect(withQuestions.messages.at(-1)?.text).toBe('Spec written.')
+    const none = server.applyResult(base(), 'specify', 'done', '{"specDir":"go/specs/x","questions":[]}', undefined, AT)
+    expect(none.stage).toBe('plan')
+  })
+
+  it('answers are marked sent; plan opens once every question has an answer', () => {
+    const item: WorkItem = {
+      ...base(),
+      stage: 'clarify',
+      questions: [{ id: 'q1', question: 'Round?', why: '', options: [], recommended: null, evidence: '', board: null }],
+      answers: [{ id: 'q1', choice: null, own: 'Up', at: AT, sentAt: null }],
+    }
+    const next = server.applyResult(item, 'answer', 'done', '{"questions":[]}', undefined, AT)
+    expect(next.answers[0].sentAt).toBe(AT)
+    expect(next.stage).toBe('plan')
+    const more = server.applyResult(item, 'answer', 'done', '{"questions":[{"id":"q2","question":"And the cap?"}]}', undefined, AT)
+    expect(more.stage).toBe('clarify')
+    expect(more.questions.map((question) => question.id)).toEqual(['q1', 'q2'])
+  })
+
+  it('launch records the started slices; create-ticket turns an idea into a ticket', () => {
+    const launched = server.applyResult({ ...base(), slices: [] }, 'launch', 'done', '{"started":["S1"]}', { mode: 'herdr', parallel: 3, slices: ['S1', 'F1'] }, AT)
+    expect(launched.launch).toMatchObject({ mode: 'herdr', parallel: 3, started: ['S1', 'F1'] })
+    expect(launched.stage).toBe('build')
+    const idea = { ...emptyWork('w-def456', 'idea', 'dev-vm', AT) }
+    const ticket = server.applyResult(idea, 'create-ticket', 'done', '{"created":"ANCR-9100"}', undefined, AT)
+    expect(ticket).toMatchObject({ kind: 'ticket', ticket: 'ANCR-9100', stage: 'understand' })
+  })
+
+  it('an idea answer updates the idea page', () => {
+    const idea = emptyWork('w-def456', 'idea', 'dev-vm', AT)
+    const next = server.applyResult(idea, 'ask', 'done', 'Good point.\n{"idea":{"title":"Acceptance tests","problem":"slow","keep":["db"],"change":[],"open":[]}}', undefined, AT)
+    expect(next.idea?.title).toBe('Acceptance tests')
+    expect(next.stage).toBe('decide')
+  })
+})
+
+describe('daily check timing (Israel time)', () => {
+  it('runs once a day after 08:00', () => {
+    expect(server.dailyCheckDue(new Date('2026-12-05T05:30:00Z'), null)).toBe(false)
+    expect(server.dailyCheckDue(new Date('2026-12-05T06:30:00Z'), null)).toBe(true)
+    expect(server.dailyCheckDue(new Date('2026-12-05T06:30:00Z'), '2026-12-05')).toBe(false)
+    expect(server.dailyCheckDue(new Date('2026-12-06T06:30:00Z'), '2026-12-05')).toBe(true)
+  })
+})

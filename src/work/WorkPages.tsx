@@ -1,0 +1,1291 @@
+import { type ClipboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import {
+  addWorkFile,
+  type AlertsView,
+  createWork,
+  fetchAlerts,
+  fetchTicketsForMe,
+  fetchWork,
+  fetchWorkAgents,
+  fetchWorkList,
+  fetchWorkSpec,
+  investigateAlert,
+  type OpenTicket,
+  refreshAlerts,
+  runWorkStep,
+  stopWork,
+  updateWork,
+  workEventsUrl,
+  type WorkView,
+  workRawUrl,
+} from '../api'
+import { ClaudeText } from '../components/Markdown'
+import { formatDuration, useElapsed } from '../lib/duration'
+import { openPage } from '../lib/pageHistory'
+import { timeAgo } from '../lib/time'
+import { useRunStream } from '../review/useClaudeRun'
+import { Drawer, HubTopBar } from '../hub/Chrome'
+import { readNewWork, readText, saveNewWork, saveText, WORK_ANSWERS, WORK_DRAFTS } from './localText'
+import { cleanLink, type DesignBoard, linkKind, type Question, readySlices, type Slice, STAGES, type StepName, type WorkKind } from './work'
+import './work.css'
+
+const KIND_LABEL: Record<WorkKind, string> = { ticket: 'Ticket', idea: 'Idea', alert: 'Alert' }
+const LINK_LABEL: Record<string, string> = { linear: 'Linear', slack: 'Slack', sentry: 'Sentry', canvas: 'Design canvas', pr: 'Pull request', other: 'Link' }
+
+const errorText = (failure: unknown) => (failure instanceof Error ? failure.message : String(failure))
+
+const fileToBase64 = (file: Blob): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ''))
+    reader.onerror = () => reject(reader.error ?? new Error('Could not read the file'))
+    reader.readAsDataURL(file)
+  })
+
+const pastedFiles = (event: ClipboardEvent): File[] =>
+  [...event.clipboardData.items].filter((item) => item.kind === 'file').map((item) => item.getAsFile()).filter((file): file is File => file !== null)
+
+const namedFile = (file: File, index: number) => (file.name && file.name !== 'image.png' ? file.name : `pasted-${new Date().toISOString().replace(/[:.]/g, '-')}-${index}.png`)
+
+const Page = ({ title, crumbs, children }: { title: string; crumbs: { label: string; href?: string }[]; children: ReactNode }) => {
+  useEffect(() => {
+    document.title = `${title} — PR Review`
+  }, [title])
+  return (
+    <div className="app">
+      <HubTopBar crumbs={[{ label: 'Hub', href: '?' }, ...crumbs]} />
+      <Drawer current={{}} />
+      <main className="hub-page wk-page">{children}</main>
+    </div>
+  )
+}
+
+export const StartWorkButton = () => (
+  <a className="btn btn-primary" href="?start=1" onClick={(event) => (event.preventDefault(), openPage('?start=1'))}>
+    Start work
+  </a>
+)
+
+const go = (search: string) => (event: { preventDefault: () => void }) => {
+  event.preventDefault()
+  openPage(search)
+}
+
+const Doors = () => (
+  <div className="wk-doors">
+    <a className="wk-door" href="?new=ticket" onClick={go('?new=ticket')}>
+      <b>A ticket from product</b>
+      <span className="muted">Read it with its design, answer the questions, split it, start agents.</span>
+    </a>
+    <a className="wk-door" href="?new=idea" onClick={go('?new=idea')}>
+      <b>An idea of yours</b>
+      <span className="muted">Think it through with Claude. When it is settled, it becomes a ticket.</span>
+    </a>
+    <a className="wk-door" href="?new=alert" onClick={go('?new=alert')}>
+      <b>An alert or escalation</b>
+      <span className="muted">Claude investigates on the team machine, then you pick the next step.</span>
+    </a>
+  </div>
+)
+
+export const StartPage = () => {
+  const [items, setItems] = useState<WorkView[] | null>(null)
+  const [tickets, setTickets] = useState<{ tickets: OpenTicket[] | null; error: string | null } | null>(null)
+  const [alerts, setAlerts] = useState<AlertsView | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const load = useCallback(() => {
+    fetchWorkList().then((view) => setItems(view.items), (failure) => setError(errorText(failure)))
+    fetchTicketsForMe(false).then(setTickets, (failure) => setTickets({ tickets: null, error: errorText(failure) }))
+    fetchAlerts().then(setAlerts, (failure) => setError(errorText(failure)))
+  }, [])
+  useEffect(load, [load])
+  useEffect(() => {
+    if (!alerts?.loading) return
+    const timer = window.setInterval(() => fetchAlerts().then(setAlerts, () => undefined), 5000)
+    return () => window.clearInterval(timer)
+  }, [alerts?.loading])
+  const startTicket = async (ticket: OpenTicket) => {
+    setBusy(ticket.id)
+    try {
+      const created = await createWork({ kind: 'ticket', links: [ticket.url], notes: '', ticket: ticket.id, title: `${ticket.id} · ${ticket.title}` })
+      openPage(`?work=${created.id}`)
+    } catch (failure) {
+      setError(errorText(failure))
+      setBusy(null)
+    }
+  }
+  const investigate = async (link: string, title: string) => {
+    setBusy(link)
+    try {
+      const created = await investigateAlert({ link, title })
+      openPage(`?work=${created.id}`)
+    } catch (failure) {
+      setError(errorText(failure))
+      setBusy(null)
+    }
+  }
+  const working = new Set((items ?? []).flatMap((item) => [item.ticket ?? '', ...item.links.map((link) => link.url)]))
+  return (
+    <Page title="Start work" crumbs={[{ label: 'Start work' }]}>
+      <div className="hub-head">
+        <h1>Start work</h1>
+        <span className="muted">A ticket, an idea or an alert. Everything starts on one page where you add links and your own notes.</span>
+      </div>
+      {error && <div className="banner banner-error">{error}</div>}
+      <Doors />
+      <div className="wk-columns">
+        <section className="wk-panel" aria-label="In progress">
+          <h2>In progress</h2>
+          {!items && <div className="muted">Loading…</div>}
+          {items?.length === 0 && <div className="muted">Nothing yet.</div>}
+          {items?.map((item) => (
+            <a key={item.id} className="wk-row" href={`?work=${item.id}`} onClick={go(`?work=${item.id}`)}>
+              <span className={`wk-kind wk-kind-${item.kind}`}>{KIND_LABEL[item.kind]}</span>
+              <span className="wk-row-title">{item.title}</span>
+              <span className="muted">{item.running || item.teamRunning ? 'Claude is working' : (STAGES[item.kind].find((stage) => stage.id === item.stage)?.label ?? item.stage)}</span>
+              <span className="muted">{timeAgo(item.updatedAt)}</span>
+            </a>
+          ))}
+        </section>
+        <section className="wk-panel" aria-label="Tickets for you">
+          <div className="wk-panel-head">
+            <h2>Tickets for you</h2>
+            <span className="file-spacer" />
+            <button className="link-button" onClick={() => fetchTicketsForMe(true).then(setTickets, (failure) => setTickets({ tickets: null, error: errorText(failure) }))}>
+              Refresh
+            </button>
+          </div>
+          <div className="muted wk-hint">Assigned to you in Linear and not started.</div>
+          {tickets?.error && <div className="hub-text-changed">{tickets.error}</div>}
+          {tickets && tickets.tickets === null && !tickets.error && <div className="muted">Add a Linear API key in Settings to see them.</div>}
+          {tickets?.tickets?.length === 0 && <div className="muted">None.</div>}
+          {tickets?.tickets?.map((ticket) => (
+            <div key={ticket.id} className="wk-row">
+              <a className="hub-code" href={ticket.url} target="_blank" rel="noreferrer">
+                {ticket.id}
+              </a>
+              <span className="wk-row-title">{ticket.title}</span>
+              <span className="muted">{ticket.state}</span>
+              {working.has(ticket.id) || working.has(ticket.url) ? (
+                <span className="muted">started</span>
+              ) : (
+                <button className="btn" disabled={busy !== null} onClick={() => void startTicket(ticket)}>
+                  {busy === ticket.id ? 'Starting…' : 'Start'}
+                </button>
+              )}
+            </div>
+          ))}
+        </section>
+        <section className="wk-panel" aria-label="Alerts">
+          <div className="wk-panel-head">
+            <h2>Alerts</h2>
+            <span className="file-spacer" />
+            <button className="link-button" disabled={alerts?.loading} onClick={() => refreshAlerts().then(setAlerts, (failure) => setError(errorText(failure)))}>
+              {alerts?.loading ? 'Reading the channels…' : 'Read the channels'}
+            </button>
+          </div>
+          <div className="muted wk-hint">
+            #production and #rnd-escalations, last 3 days. Read on {alerts?.machineName ?? '…'}
+            {alerts?.loadedAt ? ` · ${timeAgo(alerts.loadedAt)}` : ''}. Nothing is investigated until you press Investigate.
+          </div>
+          {alerts?.warning && <div className="hub-text-changed">{alerts.warning}</div>}
+          {alerts?.error && <div className="hub-text-changed">{alerts.error}</div>}
+          {alerts && alerts.alerts.length === 0 && !alerts.loading && <div className="muted">None read yet.</div>}
+          {alerts?.alerts.map((alert) => (
+            <div key={alert.link} className={`wk-row${alert.handled ? ' wk-row-done' : ''}`}>
+              <span className="muted">{alert.channel}</span>
+              <a className="wk-row-title" href={alert.link} target="_blank" rel="noreferrer">
+                {alert.title}
+              </a>
+              <span className="muted">{alert.at ? timeAgo(alert.at) : ''}</span>
+              {working.has(alert.link) ? (
+                <span className="muted">investigating</span>
+              ) : (
+                <button className="btn" disabled={busy !== null} onClick={() => void investigate(alert.link, alert.title)}>
+                  {busy === alert.link ? 'Starting…' : 'Investigate'}
+                </button>
+              )}
+            </div>
+          ))}
+        </section>
+      </div>
+    </Page>
+  )
+}
+
+const LinkList = ({ links, onRemove }: { links: { url: string; sentAt?: string | null }[]; onRemove?: (url: string) => void }) => (
+  <div className="wk-links">
+    {links.map((link) => (
+      <div className="wk-link" key={link.url}>
+        <span className={`wk-badge wk-badge-${linkKind(link.url)}`}>{LINK_LABEL[linkKind(link.url)]}</span>
+        <a href={link.url} target="_blank" rel="noreferrer" className="wk-link-url">
+          {link.url}
+        </a>
+        {link.sentAt !== undefined && <span className="muted">{link.sentAt ? 'read' : 'not read yet'}</span>}
+        {onRemove && (
+          <button className="link-button" onClick={() => onRemove(link.url)}>
+            Remove
+          </button>
+        )}
+      </div>
+    ))}
+  </div>
+)
+
+const AddLink = ({ onAdd }: { onAdd: (url: string) => void }) => {
+  const [value, setValue] = useState('')
+  const [bad, setBad] = useState(false)
+  const add = () => {
+    const urls = value.split(/\s+/).map(cleanLink).filter((url): url is string => url !== null)
+    if (urls.length === 0) return setBad(true)
+    urls.forEach(onAdd)
+    setValue('')
+    setBad(false)
+  }
+  return (
+    <form
+      className="wk-add-link"
+      onSubmit={(event) => {
+        event.preventDefault()
+        add()
+      }}
+    >
+      <input value={value} onChange={(event) => setValue(event.target.value)} placeholder="Paste a link: Linear, Slack, Sentry, design canvas, pull request…" aria-label="Add a link" spellCheck={false} />
+      <button className="btn" type="submit" disabled={!value.trim()}>
+        Add
+      </button>
+      {bad && <span className="hub-text-changed">That is not a web link.</span>}
+    </form>
+  )
+}
+
+const NEW_KIND_TEXT: Record<WorkKind, { lead: string; placeholder: string; start: string }> = {
+  ticket: {
+    lead: 'Paste the Linear ticket and anything around it: the design canvas, Slack threads. Then write what you already know.',
+    placeholder: 'Your notes: what you already know, who decided what, what worries you, where you would start…',
+    start: 'Start reading',
+  },
+  idea: {
+    lead: 'Write the idea the way you would tell a teammate. Add links if you have any. Claude researches the code while you talk.',
+    placeholder: 'The idea: what bothers you today, what you would change, what must stay…',
+    start: 'Start thinking it through',
+  },
+  alert: {
+    lead: 'Paste the Slack message of the alert (and Sentry if you have it). Add what you already know.',
+    placeholder: 'What you know: who reported it, since when, what you suspect…',
+    start: 'Investigate',
+  },
+}
+
+export const NewWorkPage = ({ kind: initialKind }: { kind: WorkKind }) => {
+  const [kind, setKind] = useState<WorkKind>(initialKind)
+  const [draft, setDraft] = useState(() => readNewWork(window.localStorage, initialKind))
+  const [files, setFiles] = useState<File[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const [starting, setStarting] = useState(false)
+  useEffect(() => saveNewWork(window.localStorage, kind, draft), [kind, draft])
+  const switchKind = (next: WorkKind) => {
+    setKind(next)
+    setDraft(readNewWork(window.localStorage, next))
+    window.history.replaceState(window.history.state, '', `?new=${next}`)
+  }
+  const addFiles = (added: File[]) => setFiles((current) => [...current, ...added.map((file, index) => new File([file], namedFile(file, index), { type: file.type }))])
+  const hasCanvas = draft.links.some((url) => linkKind(url) === 'canvas')
+  const text = NEW_KIND_TEXT[kind]
+  const canStart = draft.links.length > 0 || draft.notes.trim().length > 0
+  const start = async () => {
+    setStarting(true)
+    setError(null)
+    try {
+      const created = await createWork({ kind, links: draft.links, notes: draft.notes })
+      for (const file of files) await addWorkFile(created.id, { name: file.name, type: file.type, data: await fileToBase64(file) })
+      if (kind === 'ticket') await runWorkStep(created.id, hasCanvas && created.teamMachineName ? { step: 'design', thenUnderstand: true } : { step: 'understand' })
+      if (kind === 'idea') await runWorkStep(created.id, { step: 'ask', text: 'Here is my idea (in the notes above). Help me think it through: what do you see in the code, what should stay, what would you change, what is still open?' })
+      if (kind === 'alert') await runWorkStep(created.id, { step: 'investigate' })
+      saveNewWork(window.localStorage, kind, { links: [], notes: '' })
+      openPage(`?work=${created.id}`)
+    } catch (failure) {
+      setError(errorText(failure))
+      setStarting(false)
+    }
+  }
+  return (
+    <Page title="New work" crumbs={[{ label: 'Start work', href: '?start=1' }, { label: 'New work' }]}>
+      <div className="hub-head">
+        <h1>New work</h1>
+        <div className="wk-switch" role="tablist" aria-label="Kind of work">
+          {(['ticket', 'idea', 'alert'] as WorkKind[]).map((option) => (
+            <button key={option} role="tab" aria-selected={kind === option} className={kind === option ? 'wk-switch-on' : ''} onClick={() => switchKind(option)}>
+              {KIND_LABEL[option]}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="muted hub-lead">{text.lead}</p>
+      {error && <div className="banner banner-error">{error}</div>}
+      <div className="wk-new">
+        <div className="wk-new-main">
+          <section className="wk-panel">
+            <h2>Links</h2>
+            <LinkList links={draft.links.map((url) => ({ url }))} onRemove={(url) => setDraft((current) => ({ ...current, links: current.links.filter((link) => link !== url) }))} />
+            <AddLink onAdd={(url) => setDraft((current) => (current.links.includes(url) ? current : { ...current, links: [...current.links, url] }))} />
+          </section>
+          <section className="wk-panel wk-grow">
+            <h2>Your notes</h2>
+            <textarea
+              className="wk-editor"
+              value={draft.notes}
+              onChange={(event) => setDraft((current) => ({ ...current, notes: event.target.value }))}
+              onPaste={(event) => {
+                const pasted = pastedFiles(event)
+                if (pasted.length > 0) {
+                  event.preventDefault()
+                  addFiles(pasted)
+                }
+              }}
+              placeholder={text.placeholder}
+              aria-label="Your notes"
+            />
+            <div className="wk-files">
+              <label className="btn">
+                Add screenshots or files
+                <input type="file" multiple hidden onChange={(event) => addFiles([...(event.target.files ?? [])])} />
+              </label>
+              <span className="muted">or paste a screenshot into the notes</span>
+              {files.map((file) => (
+                <span className="wk-file" key={file.name}>
+                  {file.name}
+                  <button className="link-button" onClick={() => setFiles((current) => current.filter((candidate) => candidate !== file))}>
+                    Remove
+                  </button>
+                </span>
+              ))}
+            </div>
+            <div className="muted wk-hint">Your notes and links are kept in this browser until you start. Files are not: add them right before you start.</div>
+          </section>
+        </div>
+        <aside className="wk-new-side">
+          <section className="wk-panel">
+            <h2>What Claude will read</h2>
+            <ul className="wk-checklist">
+              {draft.links.map((url) => (
+                <li key={url}>
+                  {LINK_LABEL[linkKind(url)]}
+                  {linkKind(url) === 'canvas' ? ' (read on the team machine, saved with the work)' : ''}
+                </li>
+              ))}
+              {draft.notes.trim() && <li>Your notes</li>}
+              {files.length > 0 && <li>{files.length} file{files.length === 1 ? '' : 's'}</li>}
+              {!canStart && <li className="muted">Nothing yet</li>}
+            </ul>
+          </section>
+          <section className="wk-panel">
+            <h2>Where it runs</h2>
+            <div className="muted">
+              {kind === 'alert'
+                ? 'On the team-account machine (anchor-mac). Read only until you pick a next step.'
+                : `On the project's machine (dev-vm unless the project says otherwise), in its own git worktree.${hasCanvas ? ' The design is read on the team-account machine.' : ''}`}
+            </div>
+          </section>
+          <button className="btn btn-primary wk-start" disabled={!canStart || starting} onClick={() => void start()}>
+            {starting ? 'Starting…' : text.start}
+          </button>
+        </aside>
+      </div>
+    </Page>
+  )
+}
+
+const useWork = (id: string) => {
+  const [item, setItem] = useState<WorkView | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const act = useCallback(async (work: () => Promise<WorkView>) => {
+    try {
+      setItem(await work())
+      setError(null)
+      return true
+    } catch (failure) {
+      setError(errorText(failure))
+      return false
+    }
+  }, [])
+  useEffect(() => {
+    void act(() => fetchWork(id))
+  }, [id, act])
+  return { item, error, act, setError }
+}
+
+const StagesBar = ({ item }: { item: WorkView }) => {
+  const stages = STAGES[item.kind]
+  const current = stages.findIndex((stage) => stage.id === item.stage)
+  return (
+    <ol className="wk-stages" aria-label="Stages">
+      {stages.map((stage, index) => (
+        <li key={stage.id} className={index < current ? 'wk-stage-done' : index === current ? 'wk-stage-on' : ''}>
+          <b>{stage.label}</b>
+          <span>{stage.detail}</span>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+const ContextPanel = ({ item, act }: { item: WorkView; act: (work: () => Promise<WorkView>) => Promise<boolean> }) => {
+  const [notes, setNotes] = useState(item.notes)
+  const [saved, setSaved] = useState(true)
+  const timer = useRef<number | undefined>(undefined)
+  useEffect(() => {
+    setNotes(item.notes)
+    setSaved(true)
+  }, [item.id])
+  const onNotes = (text: string) => {
+    setNotes(text)
+    setSaved(false)
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => void act(() => updateWork(item.id, { notes: text })).then((ok) => setSaved(ok)), 800)
+  }
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  const upload = async (files: File[]) => {
+    for (const [index, file] of files.entries()) await act(async () => addWorkFile(item.id, { name: namedFile(file, index), type: file.type, data: await fileToBase64(file) }))
+  }
+  return (
+    <section className="wk-panel wk-context" aria-label="Your context">
+      <div className="wk-panel-head">
+        <h2>Your context</h2>
+        <span className="file-spacer" />
+        <span className="muted">{saved ? 'saved' : 'saving…'}</span>
+      </div>
+      <textarea
+        className="wk-editor wk-editor-small"
+        value={notes}
+        onChange={(event) => onNotes(event.target.value)}
+        onPaste={(event) => {
+          const pasted = pastedFiles(event)
+          if (pasted.length > 0) {
+            event.preventDefault()
+            void upload(pasted)
+          }
+        }}
+        placeholder="Add anything Claude should know. It reads what is new with your next message or step."
+        aria-label="Your notes"
+      />
+      <LinkList links={item.links} onRemove={(url) => void act(() => updateWork(item.id, { removeLink: url }))} />
+      <AddLink onAdd={(url) => void act(() => updateWork(item.id, { addLink: url }))} />
+      <div className="wk-files">
+        <label className="btn btn-sm">
+          Add files
+          <input type="file" multiple hidden onChange={(event) => void upload([...(event.target.files ?? [])])} />
+        </label>
+        {item.files.map((file) => (
+          <a key={file.name} className="wk-file" href={workRawUrl(item.id, file.name, 'files')} target="_blank" rel="noreferrer">
+            {file.name}
+            <span className="muted">{file.sentAt ? '' : ' · not sent yet'}</span>
+          </a>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+const RunStatus = ({ run, label }: { run: ReturnType<typeof useRunStream>; label: string }) => {
+  const running = run?.status === 'running'
+  const elapsed = useElapsed(running ? (run?.startedAt ?? null) : null)
+  if (!running) return null
+  const tool = run.events.filter((event) => event.t === 'tool').slice(-1)[0]?.text
+  const text = run.events.filter((event) => event.t === 'text').slice(-1)[0]?.text
+  return (
+    <div className="wk-running">
+      <span className="spinner" /> {label} · {formatDuration(elapsed)}
+      {tool ? <span className="muted"> · {tool}</span> : null}
+      {text && <div className="wk-running-text">{text.slice(0, 600)}</div>}
+    </div>
+  )
+}
+
+const AskBar = ({ item, act, onStop }: { item: WorkView; act: (work: () => Promise<WorkView>) => Promise<boolean>; onStop: () => void }) => {
+  const [draft, setDraft] = useState(() => readText(window.localStorage, WORK_DRAFTS, item.id))
+  const [history, setHistory] = useState(false)
+  useEffect(() => saveText(window.localStorage, WORK_DRAFTS, item.id, draft), [item.id, draft])
+  const exchanges = item.messages
+  const last = exchanges.slice(-2)
+  const send = async () => {
+    const text = draft.trim()
+    if (!text || item.running) return
+    if (await act(() => runWorkStep(item.id, { step: 'ask', text }))) setDraft('')
+  }
+  const who = item.kind === 'alert' ? 'Claude for this alert' : item.kind === 'idea' ? 'Claude for this idea' : `Claude for ${item.ticket ?? 'this ticket'}`
+  return (
+    <section className="wk-askbar" aria-label={`Talk to ${who}`}>
+      {history ? (
+        <div className="wk-history">
+          {exchanges.map((message, index) => (
+            <div key={index} className={`wk-msg wk-msg-${message.role}${message.failed ? ' wk-msg-failed' : ''}`}>
+              <div className="muted">
+                {message.role === 'me' ? 'You' : 'Claude'} · {timeAgo(message.at)}
+              </div>
+              {message.role === 'claude' ? <ClaudeText text={message.text} /> : <div className="wk-pre">{message.text}</div>}
+            </div>
+          ))}
+        </div>
+      ) : (
+        last.length > 0 && (
+          <div className="wk-last">
+            {last.map((message, index) => (
+              <div key={index} className={`wk-msg wk-msg-${message.role}${message.failed ? ' wk-msg-failed' : ''}`}>
+                <b>{message.role === 'me' ? 'You' : 'Claude'}</b> {message.text.length > 400 ? `${message.text.slice(0, 400)}…` : message.text}
+              </div>
+            ))}
+          </div>
+        )
+      )}
+      <form
+        className="wk-ask-row"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void send()
+        }}
+      >
+        <textarea
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) void send()
+          }}
+          rows={2}
+          placeholder={`Ask, or add what you know (⌘↩ to send)`}
+          aria-label={`Message ${who}`}
+        />
+        <button type="button" className="btn btn-sm" onClick={() => setHistory((open) => !open)}>
+          {history ? 'Hide history' : `History (${exchanges.length})`}
+        </button>
+        {item.running ? (
+          <button type="button" className="btn btn-sm" onClick={onStop}>
+            Stop
+          </button>
+        ) : (
+          <button type="submit" className="btn btn-primary btn-sm" disabled={!draft.trim()}>
+            Send
+          </button>
+        )}
+      </form>
+      <div className="muted wk-hint">
+        {who}: the same Claude that does every step, on {item.machineName}. It hears everything you write here and can change the spec when you tell it to.
+      </div>
+    </section>
+  )
+}
+
+const BoardFrame = ({ id, board, onOpen }: { id: string; board: DesignBoard; onOpen: () => void }) => (
+  <button className="wk-board" onClick={onOpen} title={`Open ${board.title || board.name}`}>
+    {board.file ? <iframe src={workRawUrl(id, board.file, 'design')} title={board.name} sandbox="" loading="lazy" tabIndex={-1} /> : <div className="wk-board-empty">{board.name}</div>}
+    <span>{board.title || board.name}</span>
+  </button>
+)
+
+const BoardDialog = ({ id, board, onClose }: { id: string; board: DesignBoard; onClose: () => void }) => {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  return (
+    <div className="dialog-backdrop" onClick={onClose}>
+      <div className="wk-board-dialog" role="dialog" aria-label={board.title || board.name} onClick={(event) => event.stopPropagation()}>
+        <div className="wk-panel-head">
+          <b>{board.title || board.name}</b>
+          <span className="muted"> {board.summary}</span>
+          <span className="file-spacer" />
+          <button className="btn" onClick={onClose}>
+            Close
+          </button>
+        </div>
+        {board.file ? <iframe src={workRawUrl(id, board.file, 'design')} title={board.name} sandbox="" /> : <div className="muted">This board was described but not saved.</div>}
+      </div>
+    </div>
+  )
+}
+
+const CheckPill = ({ item, step }: { item: WorkView; step: (body: { step: StepName } & Record<string, unknown>) => void }) => {
+  if (!item.links.some((link) => link.kind === 'canvas')) return null
+  const check = item.check
+  return (
+    <div className={`wk-check wk-check-${check?.status ?? 'none'}`}>
+      <b>{!check ? 'Spec and design not compared yet' : check.status === 'agree' ? 'Spec and design agree' : check.status === 'differs' ? `Spec and design differ in ${check.differences.length} place${check.differences.length === 1 ? '' : 's'}` : 'The last comparison failed'}</b>
+      <span className="muted">
+        {check ? ` Checked ${timeAgo(check.at)} on ${item.teamMachineName ?? 'the team machine'}. ` : ' '}Runs every morning at 08:00 once there is a spec. Writes nothing.
+      </span>
+      <button className="btn btn-sm" disabled={item.teamRunning || !item.specDir} title={item.specDir ? undefined : 'Needs a spec first'} onClick={() => step({ step: 'check' })}>
+        {item.teamRunning ? 'Checking…' : 'Check now'}
+      </button>
+      {check?.status === 'differs' && (
+        <ul>
+          {check.differences.map((difference, index) => (
+            <li key={index}>
+              <b>{difference.where}:</b> spec says {difference.spec}; design shows {difference.design}. <span className="muted">{difference.suggestion}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+const UnderstandView = ({ item, step }: { item: WorkView; step: (body: { step: StepName } & Record<string, unknown>) => void }) => {
+  const [open, setOpen] = useState<DesignBoard | null>(null)
+  const understand = item.understand
+  const boardOf = (name: string | null) => item.design.find((board) => board.name === name) ?? null
+  return (
+    <>
+      <CheckPill item={item} step={step} />
+      {!understand && !item.running && !item.teamRunning && (
+        <div className="wk-panel">
+          <p className="muted">Claude has not read this yet.</p>
+          <button className="btn btn-primary" onClick={() => step(item.links.some((link) => link.kind === 'canvas') && item.teamMachineName ? { step: 'design', thenUnderstand: true } : { step: 'understand' })}>
+            Start reading
+          </button>
+        </div>
+      )}
+      {understand && (
+        <>
+          <div className="banner banner-info">
+            <b>In one sentence:</b> {understand.summary}
+          </div>
+          <section className="wk-flow" aria-label="The flow">
+            {understand.parts.map((part, index) => {
+              const board = boardOf(part.board)
+              return (
+                <div className="wk-part" key={index}>
+                  <div className="wk-part-text">
+                    <h3>
+                      {index + 1}. {part.title}
+                    </h3>
+                    <ClaudeText text={part.text} />
+                  </div>
+                  {board && <BoardFrame id={item.id} board={board} onOpen={() => setOpen(board)} />}
+                </div>
+              )
+            })}
+          </section>
+          {understand.edgeCases.length > 0 && (
+            <section className="wk-panel">
+              <h2>Edge cases</h2>
+              <ul className="wk-edges">
+                {understand.edgeCases.map((edge, index) => (
+                  <li key={index}>
+                    <b>When</b> {edge.when} <b>then</b> {edge.then} <span className="muted">· {edge.source}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {understand.unclear.length > 0 && (
+            <section className="wk-panel">
+              <h2>Still unclear</h2>
+              <ul>
+                {understand.unclear.map((point, index) => (
+                  <li key={index}>{point}</li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
+      )}
+      {item.design.length > 0 && (
+        <section className="wk-panel">
+          <h2>
+            Design boards <span className="muted">read {item.designReadAt ? timeAgo(item.designReadAt) : ''} on the team machine</span>
+          </h2>
+          <div className="wk-film">
+            {item.design.map((board) => (
+              <BoardFrame key={board.name} id={item.id} board={board} onOpen={() => setOpen(board)} />
+            ))}
+          </div>
+        </section>
+      )}
+      {understand && item.stage === 'understand' && (
+        <div className="wk-actions">
+          <button className="btn" disabled={item.running} onClick={() => step({ step: 'understand' })}>
+            Read again
+          </button>
+          <button className="btn btn-primary" disabled={item.running} onClick={() => step({ step: 'specify' })}>
+            Write the spec and find the questions
+          </button>
+        </div>
+      )}
+      {open && <BoardDialog id={item.id} board={open} onClose={() => setOpen(null)} />}
+    </>
+  )
+}
+
+const QuestionCard = ({ item, question, act }: { item: WorkView; question: Question; act: (work: () => Promise<WorkView>) => Promise<boolean> }) => {
+  const answer = item.answers.filter((candidate) => candidate.id === question.id).slice(-1)[0] ?? null
+  const draftKey = `${item.id}:${question.id}`
+  const [own, setOwn] = useState(() => readText(window.localStorage, WORK_ANSWERS, draftKey) || answer?.own || '')
+  const [writing, setWriting] = useState(Boolean(own) && !answer?.choice)
+  const [open, setOpen] = useState(false)
+  useEffect(() => saveText(window.localStorage, WORK_ANSWERS, draftKey, answer?.own === own ? '' : own), [draftKey, own, answer?.own])
+  const board = item.design.find((candidate) => candidate.name === question.board) ?? null
+  const choose = (choice: string) => {
+    setWriting(false)
+    void act(() => updateWork(item.id, { answer: { id: question.id, choice } }))
+  }
+  const sent = answer?.sentAt !== null && answer !== null
+  return (
+    <div
+      className={`wk-qcard${sent ? ' wk-qcard-sent' : ''}`}
+      tabIndex={0}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return
+        const option = question.options.find((candidate) => candidate.key === event.key)
+        if (option) choose(option.key)
+        if (event.key === String(question.options.length + 1)) setWriting(true)
+      }}
+    >
+      <div className="wk-panel-head">
+        <span className="hub-code">{question.id}</span>
+        <h3 className="wk-q">{question.question}</h3>
+      </div>
+      {question.why && <p className="muted">{question.why}</p>}
+      {question.options.map((option) => (
+        <button key={option.key} className={`wk-choice${answer?.choice === option.key ? ' wk-choice-on' : ''}`} onClick={() => choose(option.key)}>
+          <span className="wk-key">{option.key}</span>
+          <span>
+            <b>{option.label}</b>
+            {question.recommended === option.key && <span className="wk-rec"> recommended</span>}
+            {option.detail && <span className="muted"> {option.detail}</span>}
+          </span>
+        </button>
+      ))}
+      <div className={`wk-choice${writing || answer?.own ? ' wk-choice-on' : ''}`} onClick={() => setWriting(true)}>
+        <span className="wk-key">{question.options.length + 1}</span>
+        <span className="wk-grow">
+          <b>My own answer</b>
+          {(writing || answer?.own) && (
+            <>
+              <textarea className="wk-own" value={own} onChange={(event) => setOwn(event.target.value)} placeholder="Write the rule in your own words. Claude writes it into the spec as you wrote it." aria-label="Your own answer" />
+              <button className="btn btn-sm" disabled={!own.trim() || own.trim() === answer?.own} onClick={() => void act(() => updateWork(item.id, { answer: { id: question.id, own } }))}>
+                {own.trim() === answer?.own ? 'Saved' : 'Use this answer'}
+              </button>
+            </>
+          )}
+        </span>
+      </div>
+      <div className="wk-q-foot">
+        {question.evidence && (
+          <button className="link-button" onClick={() => setOpen((value) => !value)}>
+            {open ? 'Hide evidence' : 'Evidence'}
+          </button>
+        )}
+        <button
+          className="link-button"
+          title="Copies the question for a Linear comment; nothing is posted"
+          onClick={() => void navigator.clipboard?.writeText(`${question.question}\n\n${question.options.map((option) => `${option.key}. ${option.label}`).join('\n')}`)}
+        >
+          Copy to ask in Linear
+        </button>
+        {sent && <span className="muted">in the spec</span>}
+      </div>
+      {open && <div className="wk-evidence">{question.evidence}</div>}
+      {board && <BoardFrame id={item.id} board={board} onOpen={() => window.open(workRawUrl(item.id, board.file ?? '', 'design'), '_blank')} />}
+    </div>
+  )
+}
+
+const ClarifyView = ({ item, act, step }: { item: WorkView; act: (work: () => Promise<WorkView>) => Promise<boolean>; step: (body: { step: StepName } & Record<string, unknown>) => void }) => {
+  const unsent = item.answers.filter((answer) => answer.sentAt === null).length
+  const open = item.questions.filter((question) => !item.answers.some((answer) => answer.id === question.id))
+  return (
+    <>
+      <div className="wk-panel-head">
+        <h2>Questions</h2>
+        <span className="muted">
+          {open.length} open · {unsent} answered, not in the spec yet
+        </span>
+        <span className="file-spacer" />
+        <SpecButton item={item} />
+        <button className="btn btn-primary" disabled={unsent === 0 || item.running} onClick={() => step({ step: 'answer' })}>
+          Write my answers into the spec
+        </button>
+      </div>
+      <p className="muted">Keys 1 to {Math.max(1, ...item.questions.map((question) => question.options.length)) + 1} pick an answer when a card is focused. The last one is always your own answer.</p>
+      {item.questions.map((question) => (
+        <QuestionCard key={question.id} item={item} question={question} act={act} />
+      ))}
+      {item.questions.length === 0 && <div className="muted">No questions.</div>}
+      {open.length === 0 && unsent === 0 && (
+        <div className="wk-actions">
+          <button className="btn btn-primary" disabled={item.running} onClick={() => step({ step: 'plan' })}>
+            Write the plan
+          </button>
+        </div>
+      )}
+    </>
+  )
+}
+
+const SpecButton = ({ item }: { item: WorkView }) => {
+  const [spec, setSpec] = useState<{ spec: string; tasks: string; split: string } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [tab, setTab] = useState<'spec' | 'tasks' | 'split'>('spec')
+  if (!item.specDir) return null
+  return (
+    <>
+      <button className="btn" onClick={() => fetchWorkSpec(item.id).then(setSpec, (failure) => setError(errorText(failure)))}>
+        Read the spec
+      </button>
+      {error && <span className="hub-text-changed">{error}</span>}
+      {spec && (
+        <div className="dialog-backdrop" onClick={() => setSpec(null)}>
+          <div className="wk-board-dialog" role="dialog" aria-label="Spec" onClick={(event) => event.stopPropagation()}>
+            <div className="wk-panel-head">
+              <b>{item.specDir}</b>
+              {(['spec', 'tasks', 'split'] as const).map((name) => (
+                <button key={name} className={`btn btn-sm${tab === name ? ' btn-primary' : ''}`} onClick={() => setTab(name)} disabled={!spec[name]}>
+                  {name === 'split' ? 'work-split.md' : `${name}.md`}
+                </button>
+              ))}
+              <span className="file-spacer" />
+              <button className="btn" onClick={() => setSpec(null)}>
+                Close
+              </button>
+            </div>
+            <div className="wk-spec">
+              <ClaudeText text={spec[tab] || 'Not written yet.'} />
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  )
+}
+
+const PlanView = ({ item, step }: { item: WorkView; step: (body: { step: StepName } & Record<string, unknown>) => void }) => (
+  <>
+    <div className="wk-panel-head">
+      <h2>Plan</h2>
+      <span className="file-spacer" />
+      <SpecButton item={item} />
+    </div>
+    {item.audits.length > 0 && (
+      <section className="wk-panel">
+        <h2>Audits</h2>
+        {item.audits.map((audit, index) => (
+          <div key={index} className="wk-audit">
+            <span className={audit.status === 'pass' ? 'hub-text-approved' : 'hub-text-changed'}>{audit.status === 'pass' ? 'Pass' : 'Needs you'}</span> <b>{audit.name}</b>{' '}
+            <span className="muted">{audit.note}</span>
+          </div>
+        ))}
+      </section>
+    )}
+    <div className="wk-actions">
+      <button className="btn" disabled={item.running} onClick={() => step({ step: 'plan' })}>
+        {item.audits.length > 0 ? 'Write the plan again' : 'Write the plan'}
+      </button>
+      <button className="btn btn-primary" disabled={item.running || item.audits.length === 0} onClick={() => step({ step: 'split' })}>
+        Write the tasks and split them
+      </button>
+    </div>
+  </>
+)
+
+const SliceCard = ({ slice, state }: { slice: Slice; state: string }) => (
+  <div className={`wk-slice wk-slice-${state}`}>
+    <div>
+      <span className="hub-code">{slice.id}</span> <b>{slice.title}</b>
+    </div>
+    <div className="muted">{slice.summary}</div>
+    <div className="muted">
+      {slice.tasks} task{slice.tasks === 1 ? '' : 's'}
+      {slice.dependsOn.length > 0 ? ` · after ${slice.dependsOn.join(', ')}` : ''} · {state}
+    </div>
+  </div>
+)
+
+const SplitView = ({ item, step }: { item: WorkView; step: (body: { step: StepName } & Record<string, unknown>) => void }) => {
+  const [mode, setMode] = useState<'herdr' | 'subagents'>(item.launch?.mode ?? 'herdr')
+  const [parallel, setParallel] = useState(item.launch?.parallel ?? 2)
+  const [agents, setAgents] = useState<{ name: string; state: string }[] | null>(null)
+  const started = item.launch?.started ?? []
+  const ready = readySlices(item.slices, started)
+  useEffect(() => {
+    if (!item.launch || item.launch.mode !== 'herdr') return
+    const load = () => fetchWorkAgents(item.id).then((view) => setAgents(view.agents), () => undefined)
+    load()
+    const timer = window.setInterval(load, 30_000)
+    return () => window.clearInterval(timer)
+  }, [item.id, item.launch])
+  const stateOf = (slice: Slice) => {
+    const agent = agents?.find((candidate) => candidate.name.endsWith(`-${slice.id.toLowerCase()}`))
+    if (agent) return agent.state
+    if (started.includes(slice.id)) return 'started'
+    return ready.some((candidate) => candidate.id === slice.id) ? 'ready' : 'waiting'
+  }
+  const lanes = [...new Set(item.slices.map((slice) => slice.lane))]
+  return (
+    <>
+      <div className="wk-panel-head">
+        <h2>Slices</h2>
+        <span className="muted">{item.slices.length} slices · {started.length} started</span>
+        <span className="file-spacer" />
+        <SpecButton item={item} />
+      </div>
+      <div className="wk-lanes">
+        {lanes.map((lane) => (
+          <div className="wk-lane" key={lane}>
+            <h3>{lane}</h3>
+            {item.slices
+              .filter((slice) => slice.lane === lane)
+              .map((slice) => (
+                <SliceCard key={slice.id} slice={slice} state={stateOf(slice)} />
+              ))}
+          </div>
+        ))}
+      </div>
+      {item.audits.some((audit) => audit.status !== 'pass') && <div className="banner banner-error">An audit needs you before the agents start. Ask Claude below.</div>}
+      <section className="wk-panel wk-launch">
+        <h2>Start agents</h2>
+        <div className="wk-radio">
+          <label>
+            <input type="radio" checked={mode === 'herdr'} onChange={() => setMode('herdr')} /> herdr panes on {item.machineName}: real agents you can open and talk to
+          </label>
+          <label>
+            <input type="radio" checked={mode === 'subagents'} onChange={() => setMode('subagents')} /> subagents inside this Claude
+          </label>
+        </div>
+        <div className="wk-radio">
+          At most
+          {[2, 3, 5].map((count) => (
+            <label key={count}>
+              <input type="radio" checked={parallel === count} onChange={() => setParallel(count)} /> {count}
+            </label>
+          ))}
+          at a time
+        </div>
+        <p className="muted">Each slice ends as a draft PR. Nothing is merged or marked ready.</p>
+        <button className="btn btn-primary" disabled={item.running || ready.length === 0} onClick={() => step({ step: 'launch', mode, parallel })}>
+          {ready.length === 0 ? 'No slice is ready' : `Start ${ready.slice(0, parallel).map((slice) => slice.id).join(' and ')}`}
+        </button>
+      </section>
+    </>
+  )
+}
+
+const IdeaView = ({ item, act, step }: { item: WorkView; act: (work: () => Promise<WorkView>) => Promise<boolean>; step: (body: { step: StepName } & Record<string, unknown>) => void }) => {
+  const idea = item.idea
+  return (
+    <>
+      <section className="wk-panel">
+        <div className="wk-panel-head">
+          <h2>The idea so far</h2>
+          <span className="file-spacer" />
+          <span className="muted">Claude keeps this page up to date while you talk.</span>
+        </div>
+        {!idea && <p className="muted">Not written yet. Talk it through below.</p>}
+        {idea && (
+          <>
+            <h3>{idea.title}</h3>
+            <p>{idea.problem}</p>
+            <IdeaList title="Keep" items={idea.keep} />
+            <IdeaList title="Change" items={idea.change} />
+            <IdeaList title="Still open" items={idea.open} />
+          </>
+        )}
+      </section>
+      <TicketDraftPanel item={item} act={act} step={step} />
+    </>
+  )
+}
+
+const IdeaList = ({ title, items }: { title: string; items: string[] }) =>
+  items.length === 0 ? null : (
+    <>
+      <h4>{title}</h4>
+      <ul>
+        {items.map((entry, index) => (
+          <li key={index}>{entry}</li>
+        ))}
+      </ul>
+    </>
+  )
+
+const TicketDraftPanel = ({ item, act, step }: { item: WorkView; act: (work: () => Promise<WorkView>) => Promise<boolean>; step: (body: { step: StepName } & Record<string, unknown>) => void }) => {
+  const [title, setTitle] = useState(item.ticketDraft?.title ?? '')
+  const [description, setDescription] = useState(item.ticketDraft?.description ?? '')
+  const [sure, setSure] = useState(false)
+  useEffect(() => {
+    setTitle(item.ticketDraft?.title ?? '')
+    setDescription(item.ticketDraft?.description ?? '')
+  }, [item.ticketDraft?.title, item.ticketDraft?.description])
+  const changed = title !== (item.ticketDraft?.title ?? '') || description !== (item.ticketDraft?.description ?? '')
+  return (
+    <section className="wk-panel">
+      <div className="wk-panel-head">
+        <h2>Linear ticket</h2>
+        <span className="file-spacer" />
+        <button className="btn" disabled={item.running} onClick={() => step({ step: 'idea-ticket' })}>
+          {item.ticketDraft ? 'Draft again' : 'Draft the ticket'}
+        </button>
+      </div>
+      {!item.ticketDraft && <p className="muted">When the idea is settled, Claude drafts the ticket. Nothing is created until you press Create.</p>}
+      {item.ticketDraft && (
+        <>
+          <input className="wk-input" value={title} onChange={(event) => setTitle(event.target.value)} aria-label="Ticket title" />
+          <textarea className="wk-editor wk-editor-small" value={description} onChange={(event) => setDescription(event.target.value)} aria-label="Ticket description" />
+          <div className="wk-actions">
+            {changed && (
+              <button className="btn" onClick={() => void act(() => updateWork(item.id, { ticketDraft: { title, description } }))}>
+                Save my edits
+              </button>
+            )}
+            {!sure ? (
+              <button className="btn btn-primary" disabled={changed || item.running} onClick={() => setSure(true)}>
+                Create in Linear
+              </button>
+            ) : (
+              <>
+                <span>Create “{title}” in Linear now?</span>
+                <button
+                  className="btn btn-primary"
+                  onClick={() => {
+                    setSure(false)
+                    step({ step: 'create-ticket' })
+                  }}
+                >
+                  Yes, create it
+                </button>
+                <button className="btn" onClick={() => setSure(false)}>
+                  Not yet
+                </button>
+              </>
+            )}
+          </div>
+        </>
+      )}
+    </section>
+  )
+}
+
+const AlertView = ({ item, act, step }: { item: WorkView; act: (work: () => Promise<WorkView>) => Promise<boolean>; step: (body: { step: StepName } & Record<string, unknown>) => void }) => {
+  const alert = item.alert
+  const [reply, setReply] = useState(alert?.reply ?? '')
+  const [sure, setSure] = useState(false)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => setReply(alert?.reply ?? ''), [alert?.reply])
+  const asIdea = async () => {
+    setBusy(true)
+    try {
+      const created = await createWork({ kind: 'idea', links: item.links.map((link) => link.url), notes: `From the alert “${item.title}”:\n\n${alert?.summary ?? ''}\n\nCause: ${alert?.cause ?? ''}` })
+      await runWorkStep(created.id, { step: 'ask', text: 'This came out of an alert investigation (in the notes). It needs a real change, not a quick fix. Help me think it through.' })
+      openPage(`?work=${created.id}`)
+    } catch (failure) {
+      setBusy(false)
+      await act(() => Promise.reject(failure))
+    }
+  }
+  if (!alert) return item.running ? null : (
+    <div className="wk-panel">
+      <p className="muted">Not investigated yet.</p>
+      <button className="btn btn-primary" onClick={() => step({ step: 'investigate' })}>
+        Investigate
+      </button>
+    </div>
+  )
+  return (
+    <div className="wk-split">
+      <div>
+        <div className="banner banner-info">
+          <b>Short answer:</b> {alert.summary} <span className={`wk-sure wk-sure-${alert.confidence}`}>{alert.confidence}</span>
+        </div>
+        {alert.timeline.length > 0 && (
+          <section className="wk-panel">
+            <h2>What happened</h2>
+            <div className="wk-tl">
+              {alert.timeline.map((entry, index) => (
+                <div key={index}>
+                  <span className="muted">{entry.at}</span> {entry.text}
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+        <section className="wk-panel">
+          <h2>Cause</h2>
+          <ClaudeText text={alert.cause || 'Not found.'} />
+        </section>
+        <section className="wk-panel">
+          <h2>How Claude checked</h2>
+          <ClaudeText text={alert.checked || '—'} />
+        </section>
+        {item.fix && (
+          <section className="wk-panel">
+            <h2>Fix</h2>
+            <div>
+              <span className={item.fix.verdict === 'verified' ? 'hub-text-approved' : 'hub-text-changed'}>{item.fix.verdict}</span>{' '}
+              {item.fix.pr && (
+                <a href={item.fix.pr} target="_blank" rel="noreferrer">
+                  {item.fix.pr}
+                </a>
+              )}
+            </div>
+            <ClaudeText text={item.fix.summary} />
+          </section>
+        )}
+      </div>
+      <aside>
+        <section className="wk-panel">
+          <h2>Next step</h2>
+          <p className="muted">Claude suggests: {alert.next === 'fix' ? 'fix it' : alert.next === 'ticket' ? 'make a ticket' : alert.next === 'idea' ? 'it needs a real change' : 'not a bug'}.</p>
+          <button className={`wk-choice${alert.next === 'fix' ? ' wk-choice-on' : ''}`} disabled={item.running || item.fix !== null} onClick={() => step({ step: 'fix' })}>
+            <span className="wk-key">1</span>
+            <span>
+              <b>Fix it with Spec Kit’s bug flow</b>
+              <span className="muted"> Fix with a failing test first, test, open a draft PR.</span>
+            </span>
+          </button>
+          <button className={`wk-choice${alert.next === 'ticket' ? ' wk-choice-on' : ''}`} disabled={item.running} onClick={() => step({ step: 'idea-ticket' })}>
+            <span className="wk-key">2</span>
+            <span>
+              <b>Make it a ticket</b>
+              <span className="muted"> Drafts a Linear ticket for someone else. You create it.</span>
+            </span>
+          </button>
+          <button className={`wk-choice${alert.next === 'idea' ? ' wk-choice-on' : ''}`} disabled={busy} onClick={() => void asIdea()}>
+            <span className="wk-key">3</span>
+            <span>
+              <b>It needs a real change</b>
+              <span className="muted"> Starts an idea with these findings.</span>
+            </span>
+          </button>
+          <button className={`wk-choice${alert.next === 'nothing' ? ' wk-choice-on' : ''}`} onClick={() => void act(() => updateWork(item.id, { archived: true })).then(() => openPage('?start=1'))}>
+            <span className="wk-key">4</span>
+            <span>
+              <b>Not a bug</b>
+              <span className="muted"> Closes this work item.</span>
+            </span>
+          </button>
+        </section>
+        {item.ticketDraft && <TicketDraftPanel item={item} act={act} step={step} />}
+        <section className="wk-panel">
+          <div className="wk-panel-head">
+            <h2>Reply in the thread</h2>
+            <span className="file-spacer" />
+            <span className="muted">{item.replySentAt ? `sent ${timeAgo(item.replySentAt)}` : 'draft'}</span>
+          </div>
+          <textarea className="wk-editor wk-editor-small" value={reply} onChange={(event) => setReply(event.target.value)} aria-label="Reply" disabled={item.replySentAt !== null} />
+          {!item.replySentAt && (
+            <div className="wk-actions">
+              {reply !== alert.reply && (
+                <button className="btn" onClick={() => void act(() => updateWork(item.id, { alertReply: reply }))}>
+                  Save
+                </button>
+              )}
+              {!sure ? (
+                <button className="btn" disabled={reply !== alert.reply || !reply.trim() || item.running || !item.links.some((link) => link.kind === 'slack')} onClick={() => setSure(true)}>
+                  Send in the thread
+                </button>
+              ) : (
+                <>
+                  <span>Post this text in the Slack thread now?</span>
+                  <button
+                    className="btn btn-primary"
+                    onClick={() => {
+                      setSure(false)
+                      step({ step: 'reply' })
+                    }}
+                  >
+                    Yes, send it
+                  </button>
+                  <button className="btn" onClick={() => setSure(false)}>
+                    Not yet
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+        </section>
+      </aside>
+    </div>
+  )
+}
+
+const STEP_RUNNING: Partial<Record<StepName, string>> = {
+  design: 'Reading the design canvas on the team machine',
+  understand: 'Reading the ticket, design and threads',
+  specify: 'Writing the spec and finding questions',
+  answer: 'Writing your answers into the spec',
+  plan: 'Writing the plan and running its audits',
+  split: 'Writing the tasks and splitting them',
+  launch: 'Starting the slices',
+  investigate: 'Investigating',
+  fix: 'Fixing and testing',
+  check: 'Comparing spec, design and Slack',
+  'idea-ticket': 'Drafting the ticket',
+  'create-ticket': 'Creating the ticket',
+  reply: 'Sending the reply',
+  ask: 'Answering',
+}
+
+export const WorkPage = ({ id }: { id: string }) => {
+  const { item, error, act } = useWork(id)
+  const run = useRunStream(workEventsUrl(id, false))
+  const teamRun = useRunStream(workEventsUrl(id, true))
+  const runState = `${run?.id}:${run?.status}:${teamRun?.id}:${teamRun?.status}`
+  useEffect(() => {
+    void act(() => fetchWork(id))
+  }, [runState, id, act])
+  useEffect(() => {
+    if (!item?.running && !item?.teamRunning) return
+    const timer = window.setInterval(() => void act(() => fetchWork(id)), 15_000)
+    return () => window.clearInterval(timer)
+  }, [item?.running, item?.teamRunning, id, act])
+  const step = (body: { step: StepName } & Record<string, unknown>) => void act(() => runWorkStep(id, body))
+  if (!item)
+    return (
+      <Page title="Work" crumbs={[{ label: 'Start work', href: '?start=1' }]}>
+        {error ? <div className="banner banner-error">{error}</div> : <div className="empty">Loading…</div>}
+      </Page>
+    )
+  const stepName = item.step?.status === 'running' ? item.step.name : null
+  const label = stepName ? (STEP_RUNNING[stepName] ?? 'Working') : 'Working'
+  return (
+    <Page title={item.title} crumbs={[{ label: 'Start work', href: '?start=1' }, { label: item.title }]}>
+      <header className="wk-header">
+        <div className="muted">
+          <span className={`wk-kind wk-kind-${item.kind}`}>{KIND_LABEL[item.kind]}</span> {item.ticket && <span className="hub-code">{item.ticket}</span>} · on {item.machineName}
+          {item.branch ? ` · ${item.branch}` : ''} · started {timeAgo(item.createdAt)}
+        </div>
+        <h1>{item.title}</h1>
+        <StagesBar item={item} />
+      </header>
+      {item.warning && <div className="banner banner-error">{item.warning}</div>}
+      {error && <div className="banner banner-error">{error}</div>}
+      {item.step?.status === 'error' && <div className="banner banner-error">The last step stopped: {item.step.error}</div>}
+      <RunStatus run={run} label={label} />
+      <RunStatus run={teamRun} label={stepName === 'design' || stepName === 'check' ? label : `On ${item.teamMachineName ?? 'the team machine'}`} />
+      <div className="wk-body">
+        <div className="wk-main">
+          {item.kind === 'ticket' && item.stage === 'understand' && <UnderstandView item={item} step={step} />}
+          {item.kind === 'ticket' && (item.stage === 'specify' || item.stage === 'clarify') && <ClarifyView item={item} act={act} step={step} />}
+          {item.kind === 'ticket' && item.stage === 'plan' && <PlanView item={item} step={step} />}
+          {item.kind === 'ticket' && (item.stage === 'split' || item.stage === 'build') && <SplitView item={item} step={step} />}
+          {item.kind === 'ticket' && item.stage !== 'understand' && (
+            <details className="wk-panel">
+              <summary>What Claude understood</summary>
+              <UnderstandView item={{ ...item, stage: 'done' }} step={step} />
+            </details>
+          )}
+          {item.kind === 'idea' && <IdeaView item={item} act={act} step={step} />}
+          {item.kind === 'alert' && <AlertView item={item} act={act} step={step} />}
+        </div>
+        <aside className="wk-side">
+          <ContextPanel item={item} act={act} />
+          <button className="link-button" onClick={() => void act(() => updateWork(item.id, { archived: !item.archived }))}>
+            {item.archived ? 'Bring back' : 'Close this work item'}
+          </button>
+        </aside>
+      </div>
+      <AskBar item={item} act={act} onStop={() => void act(() => stopWork(item.id, false))} />
+    </Page>
+  )
+}

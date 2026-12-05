@@ -1,4 +1,6 @@
 import type { Improvement } from './hub/improvements'
+import type { FutureIdea } from './work/futureIdeas'
+import type { AlertEntry, StepName, WorkItem, WorkKind } from './work/work'
 import type { Job, JobRequest } from './hub/jobs'
 import type { SlackChannelsView } from './hub/slackChannels'
 import type { AutomationView, ProjectSettings, ServerNotice } from './hub/automation'
@@ -303,6 +305,7 @@ export interface MachineInfo {
   name: string
   host: string
   builtIn: boolean
+  account?: 'team'
 }
 
 export interface MachinesView {
@@ -319,7 +322,7 @@ export interface MachineStatus extends VmStatus {
 
 export const fetchMachines = (ref: string | null) => request<MachinesView>(ref ? withRef('/machines', ref) : '/api/machines')
 
-export const addMachine = (name: string, host: string) => request<MachinesView>('/api/machines', { method: 'POST', ...json({ name, host }) })
+export const addMachine = (name: string, host: string, team = false) => request<MachinesView>('/api/machines', { method: 'POST', ...json(team ? { name, host, account: 'team' } : { name, host }) })
 
 export const removeMachine = (id: string) => request<MachinesView>(`/api/machines?id=${encodeURIComponent(id)}`, { method: 'DELETE' })
 
@@ -389,3 +392,66 @@ export const fetchJobs = (ticket: string) => request<{ jobs: JobView[] }>(jobsPa
 export const requestJob = (ticket: string, job: JobRequest) => request<{ jobs: JobView[] }>(jobsPath('', ticket), { method: 'POST', ...json(job) })
 
 export const stopJob = (ticket: string, id: string) => request<{ jobs: JobView[] }>(jobsPath('/stop', ticket), { method: 'POST', ...json({ id }) })
+
+export interface WorkView extends WorkItem {
+  running: boolean
+  teamRunning: boolean
+  machineName: string
+  teamMachineName: string | null
+  warning: string | null
+}
+
+export interface OpenTicket {
+  id: string
+  title: string
+  url: string
+  state: string
+  updatedAt: string
+}
+
+export interface AlertsView {
+  alerts: AlertEntry[]
+  loadedAt: string | null
+  error: string | null
+  loading: boolean
+  machineName: string
+  warning: string | null
+}
+
+const workPath = (route: string, id: string) => `/api/work${route}?id=${encodeURIComponent(id)}`
+
+export const workEventsUrl = (id: string, team: boolean) => `${workPath('/events', id)}${team ? '&team=1' : ''}`
+
+export const workRawUrl = (id: string, name: string, folder: 'files' | 'design') => `${workPath('/raw', id)}&folder=${folder}&name=${encodeURIComponent(name)}`
+
+export const fetchWorkList = () => request<{ items: WorkView[] }>('/api/work')
+
+export const createWork = (body: { kind: WorkKind; links: string[]; notes: string; title?: string; ticket?: string }) => request<WorkView>('/api/work', { method: 'POST', ...json(body) })
+
+export const fetchWork = (id: string) => request<WorkView>(workPath('/item', id))
+
+export const updateWork = (id: string, change: Record<string, unknown>) => request<WorkView>(workPath('/item', id), { method: 'PUT', ...json(change) })
+
+export const addWorkFile = (id: string, file: { name: string; type: string; data: string }) => request<WorkView>(workPath('/file', id), { method: 'POST', ...json(file) })
+
+export const runWorkStep = (id: string, body: { step: StepName } & Record<string, unknown>) => request<WorkView>(workPath('/step', id), { method: 'POST', ...json(body) })
+
+export const stopWork = (id: string, team: boolean) => request<WorkView>(workPath('/stop', id), { method: 'POST', ...json({ team }) })
+
+export const fetchWorkSpec = (id: string) => request<{ spec: string; tasks: string; split: string }>(workPath('/spec', id))
+
+export const fetchWorkAgents = (id: string) => request<{ agents: { name: string; state: string }[] }>(workPath('/agents', id))
+
+export const fetchAlerts = () => request<AlertsView>('/api/work/alerts')
+
+export const refreshAlerts = () => request<AlertsView>('/api/work/alerts', { method: 'POST', ...json({}) })
+
+export const investigateAlert = (alert: { link: string; title: string }) => request<WorkView>('/api/work/investigate', { method: 'POST', ...json(alert) })
+
+export const fetchTicketsForMe = (fresh: boolean) => request<{ tickets: OpenTicket[] | null; error: string | null }>(`/api/work/tickets${fresh ? '?fresh=1' : ''}`)
+
+export const fetchFutureIdeas = () => request<{ ideas: FutureIdea[] }>('/api/future-ideas')
+
+export const changeFutureIdea = (change: Record<string, unknown>) => request<{ ideas: FutureIdea[] }>('/api/future-ideas', { method: 'PUT', ...json(change) })
+
+export const fetchActiveRuns = () => request<{ runs: { key: string; kind: string; startedAt: string; survivesRestart: boolean }[] }>('/api/runs/active')
