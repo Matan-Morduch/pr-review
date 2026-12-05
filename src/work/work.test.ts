@@ -266,4 +266,26 @@ describe('alert list', () => {
     expect(alerts?.[0].source).toBe('other')
     expect(parseAlerts('nothing')).toBeNull()
   })
+
+  it('leaves out alerts marked done with a green check or declined with a red X', async () => {
+    const { parseAlerts } = await import('./work')
+    const link = (n: number) => `https://anchor.slack.com/archives/C02GWV1PHM0/p${n}`
+    const alerts = parseAlerts(
+      JSON.stringify({
+        alerts: [
+          { channel: '#production', link: link(1), at: '2026-12-05T08:00:00Z', title: 'Open', mark: 'none' },
+          { channel: '#production', link: link(2), at: '2026-12-05T08:00:00Z', title: 'Done', mark: 'done' },
+          { channel: '#production', link: link(3), at: '2026-12-05T08:00:00Z', title: 'Declined', mark: 'declined' },
+          { channel: '#production', link: link(4), at: '2026-12-05T08:00:00Z', title: 'No mark given' },
+        ],
+      }),
+    )
+    expect(alerts?.map((alert) => alert.title).sort()).toEqual(['No mark given', 'Open'])
+  })
+
+  it('hides the alerts you removed from the list', async () => {
+    const { visibleAlerts } = await import('./work')
+    const alert = (link: string) => ({ channel: '#production', link, at: '', title: link, source: 'other' as const, handled: false })
+    expect(visibleAlerts([alert('a'), alert('b')], ['a']).map((entry) => entry.link)).toEqual(['b'])
+  })
 })

@@ -407,6 +407,7 @@ export interface OpenTicket {
   url: string
   state: string
   updatedAt: string
+  parent?: { id: string; title: string; url: string } | null
 }
 
 export interface AlertsView {
@@ -444,6 +445,7 @@ export const fetchWorkAgents = (id: string) => request<{ agents: { name: string;
 
 export const fetchAlerts = () => request<AlertsView>('/api/work/alerts')
 
+export const removeAlert = (link: string) => request<AlertsView>('/api/work/alerts/remove', { method: 'POST', ...json({ link }) })
 export const refreshAlerts = () => request<AlertsView>('/api/work/alerts', { method: 'POST', ...json({}) })
 
 export const investigateAlert = (alert: { link: string; title: string }) => request<WorkView>('/api/work/investigate', { method: 'POST', ...json(alert) })

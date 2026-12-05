@@ -553,7 +553,14 @@ export const parseAlerts = (answer: string): AlertEntry[] | null => {
       const source: AlertEntry['source'] = alert.source === 'sentry' || alert.source === 'aquaman' || alert.source === 'person' ? alert.source : 'other'
       return { channel: str(alert.channel, 80), link: cleanLink(alert.link) ?? '', at: str(alert.at, 40), title: str(alert.title, 300), source, handled: alert.handled === true }
     })
-    .filter((alert) => alert.title && linkKind(alert.link) === 'slack')
+    .filter((alert, index) => alert.title && linkKind(alert.link) === 'slack' && !CLOSED_MARKS.has(String(list(parsed.alerts)[index].mark)))
     .sort((left, right) => right.at.localeCompare(left.at))
     .slice(0, 60)
+}
+
+const CLOSED_MARKS = new Set(['done', 'declined'])
+
+export const visibleAlerts = (alerts: readonly AlertEntry[], removed: readonly string[]): AlertEntry[] => {
+  const hidden = new Set(removed)
+  return alerts.filter((alert) => !hidden.has(alert.link))
 }

@@ -17,6 +17,7 @@ import {
   markContextSent,
   parseAlert,
   parseAlerts,
+  visibleAlerts,
   parseAudits,
   parseCheck,
   parseCreatedTicket,
@@ -584,14 +585,18 @@ interface StoredAlerts {
   alerts: AlertEntry[]
   loadedAt: string | null
   error: string | null
+  removed?: string[]
 }
+
+const MAX_REMOVED = 500
+const readAlerts = async (): Promise<StoredAlerts> => ((await readJson(ALERTS_FILE)) as StoredAlerts | null) ?? { alerts: [], loadedAt: null, error: null }
 
 const ALERTS_KEY = 'work-alerts'
 
 export const loadAlerts = async (): Promise<StoredAlerts & { loading: boolean; machineName: string; warning: string | null }> => {
-  const stored = ((await readJson(ALERTS_FILE)) as StoredAlerts | null) ?? { alerts: [], loadedAt: null, error: null }
+  const { removed = [], ...stored } = await readAlerts()
   const { machine, warning } = await machineFor('alert', null)
-  return { ...stored, loading: currentRun(ALERTS_KEY)?.status === 'running', machineName: machine.name, warning }
+  return { ...stored, alerts: visibleAlerts(stored.alerts, removed), loading: currentRun(ALERTS_KEY)?.status === 'running', machineName: machine.name, warning }
 }
 
 export const refreshAlerts = async () => {
@@ -603,10 +608,18 @@ finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host
   startRun(ALERTS_KEY, { kind: 'work-alerts', prompt: alertsPrompt(ALERT_CHANNELS, 72), path: root.root, sessionId: randomUUID(), resume: false, host: machine.host }, (status, result) => {
     void (async () => {
       const alerts = status === 'done' ? parseAlerts(result) : null
-      const before = ((await readJson(ALERTS_FILE)) as StoredAlerts | null) ?? { alerts: [], loadedAt: null, error: null }
-      await writeJson(ALERTS_FILE, alerts ? { alerts, loadedAt: new Date().toISOString(), error: null } : { ...before, error: (status === 'done' ? 'Claude did not return a list of alerts' : result).slice(0, 300) })
+      const before = await readAlerts()
+      await writeJson(ALERTS_FILE, alerts ? { alerts, loadedAt: new Date().toISOString(), error: null, removed: before.removed } : { ...before, error: (status === 'done' ? 'Claude did not return a list of alerts' : result).slice(0, 300) })
     })().catch((error: unknown) => console.error('[pr-review] the alert list could not be saved', error))
   })
+  return loadAlerts()
+}
+
+export const removeAlert = async (body: Record<string, unknown>) => {
+  const link = cleanLink(body.link)
+  if (!link) throw new HttpError(400, 'The alert needs its Slack link')
+  const stored = await readAlerts()
+  await writeJson(ALERTS_FILE, { ...stored, removed: [...(stored.removed ?? []).filter((known) => known !== link), link].slice(-MAX_REMOVED) })
   return loadAlerts()
 }
 

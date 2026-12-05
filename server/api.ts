@@ -22,7 +22,7 @@ import { afterRollout, automationNotices, dismissNotice, hideRollouts, isRollout
 import { linearPeople, linearStates, loadBugDetail, loadBugFile } from './hub.ts'
 import { loadSlackChannels, slackChannels } from './slackChannels.ts'
 import { changeFutureIdeas, loadFutureIdeas } from './futureIdeas.ts'
-import { addWorkFile, afterWork, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
+import { addWorkFile, afterWork, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, removeAlert, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
 import { afterJob, isJobFollowUp, jobNotices, listJobs, markJobSeen, onFixOpenedPr, requestJob, stopJob } from './jobs.ts'
 import { markBuildersApplied, publicSkipReview, readSkipReview, saveSkipReview } from './skipReview.ts'
 import { type AfterReview, isAfterReview } from '../src/review/afterReview.ts'
@@ -546,6 +546,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     await requireJson(req)
     return remote(refreshAlerts())
   }
+  if (url.pathname === '/work/alerts/remove' && req.method === 'POST') return removeAlert(await requireJson(req))
   if (url.pathname === '/work/investigate' && req.method === 'POST') return remote(investigateAlert(await requireJson(req)))
   if (url.pathname === '/work/tickets' && req.method === 'GET') return ticketsForMe(url.searchParams.get('fresh') === '1')
   if (url.pathname === '/future-ideas' && req.method === 'GET') return loadFutureIdeas()

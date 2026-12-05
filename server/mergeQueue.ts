@@ -1,3 +1,4 @@
+import { recentEntries } from '../src/work/mergeView.ts'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { currentRun, type OnFinish, startRun } from './claude.ts'
@@ -8,7 +9,6 @@ import type { PrRef } from '../src/lib/prRef.ts'
 
 const FILE = path.join(DATA_DIR, 'merge-queue.json')
 const CHECK_EVERY_MS = 60_000
-const KEEP_MERGED_MS = 24 * 60 * 60 * 1000
 
 export interface MergeEntry {
   key: string
@@ -21,6 +21,7 @@ export interface MergeEntry {
   note: string
   needsYou: boolean
   checkedAt: string | null
+  mergedAt?: string | null
   approvedChange: string
   fixAttempts: number
   fixing: string | null
@@ -36,7 +37,7 @@ const readQueue = async (): Promise<MergeEntry[]> => ((await readJson(FILE)) as 
 let writing: Promise<unknown> = Promise.resolve()
 const changeQueue = (change: (entries: MergeEntry[]) => MergeEntry[]): Promise<MergeEntry[]> => {
   const next = writing.then(async () => {
-    const entries = change(await readQueue()).filter((entry) => entry.state !== 'merged' || Date.now() - Date.parse(entry.checkedAt ?? entry.queuedAt) < KEEP_MERGED_MS)
+    const entries = recentEntries(change(await readQueue()), Date.now())
     await writeJson(FILE, { entries })
     return entries
   })
@@ -45,7 +46,7 @@ const changeQueue = (change: (entries: MergeEntry[]) => MergeEntry[]): Promise<M
 }
 
 const changeEntry = (key: string, change: Partial<MergeEntry>) =>
-  changeQueue((entries) => entries.map((entry) => (entry.key === key ? { ...entry, ...change, checkedAt: new Date().toISOString() } : entry)))
+  changeQueue((entries) => entries.map((entry) => (entry.key === key ? { ...entry, ...change, checkedAt: new Date().toISOString(), mergedAt: change.state === 'merged' && entry.state !== 'merged' ? new Date().toISOString() : entry.mergedAt } : entry)))
 
 const github = async <T>(apiPath: string, init: { method?: string; body?: unknown } = {}): Promise<T> => {
   const response = await fetch(`https://api.github.com${apiPath}`, {
@@ -293,7 +294,7 @@ if (!process.env.VITEST) {
   holder.prReviewMergeTimer.unref()
 }
 
-export const listMergeQueue = async () => ({ entries: await readQueue() })
+export const listMergeQueue = async () => ({ entries: recentEntries(await readQueue(), Date.now()) })
 
 export const queueMerge = async (ref: PrRef) => {
   const key = keyOf(ref)

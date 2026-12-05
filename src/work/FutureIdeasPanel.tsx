@@ -20,7 +20,7 @@ export const FutureIdeasPanel = () => {
     )
   useEffect(() => void act(fetchFutureIdeas()), [])
   return (
-    <section className="wk-panel" aria-label="Future ideas">
+    <section className="wk-panel future-panel" aria-label="Future ideas">
       <h2>Future ideas</h2>
       <p className="muted">Things to build into this tool later. Nothing here runs; it is a list to come back to.</p>
       {error && <div className="banner banner-error">{error}</div>}
@@ -52,6 +52,7 @@ export const FutureIdeasPanel = () => {
         ))}
       </ol>
       <form
+        className="future-add"
         onSubmit={(event) => {
           event.preventDefault()
           if (!title.trim()) return
@@ -62,7 +63,7 @@ export const FutureIdeasPanel = () => {
         }}
       >
         <input className="wk-input" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="A new idea" aria-label="New idea" />
-        <textarea className="wk-editor wk-editor-small" value={text} onChange={(event) => setText(event.target.value)} placeholder="Why, and what it would do (optional)" aria-label="New idea details" />
+        <textarea className="wk-editor future-add-text" value={text} onChange={(event) => setText(event.target.value)} placeholder="Why, and what it would do (optional)" aria-label="New idea details" />
         <button className="btn btn-primary" type="submit" disabled={!title.trim()}>
           Add
         </button>

@@ -22,3 +22,10 @@ export const groupQueue = (entries: readonly QueueEntry[], projects: readonly Hu
   }
   return [...groups.values()].map((group) => ({ ...group, entries: [...group.entries].sort((left, right) => left.number - right.number) }))
 }
+
+const KEEP_MERGED_MS = 24 * 60 * 60 * 1000
+
+type Aging = { state: 'queued' | 'merged' | 'stopped'; mergedAt?: string | null; checkedAt: string | null; queuedAt: string }
+
+export const recentEntries = <T extends Aging>(entries: readonly T[], now: number): T[] =>
+  entries.filter((entry) => entry.state !== 'merged' || now - Date.parse(entry.mergedAt ?? entry.checkedAt ?? entry.queuedAt) < KEEP_MERGED_MS)

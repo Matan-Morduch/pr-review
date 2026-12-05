@@ -552,12 +552,13 @@ export interface OpenTicket {
   url: string
   state: string
   updatedAt: string
+  parent: { id: string; title: string; url: string } | null
 }
 
 const OPEN_TICKETS_QUERY = `query {
   viewer {
     assignedIssues(first: 40, orderBy: updatedAt, filter: { state: { type: { in: ["triage", "backlog", "unstarted"] } } }) {
-      nodes { identifier title url updatedAt state { name } }
+      nodes { identifier title url updatedAt state { name } parent { identifier title url } }
     }
   }
 }`
@@ -565,6 +566,6 @@ const OPEN_TICKETS_QUERY = `query {
 export const myOpenTickets = async (): Promise<OpenTicket[] | null> => {
   const key = (await readConfig()).linearApiKey
   if (!key) return null
-  const data = await linearRequest<{ viewer: { assignedIssues: { nodes: { identifier: string; title: string; url: string; updatedAt: string; state: { name: string } }[] } } }>(key, OPEN_TICKETS_QUERY, {})
-  return data.viewer.assignedIssues.nodes.map((node) => ({ id: node.identifier, title: node.title, url: node.url, state: node.state.name, updatedAt: node.updatedAt }))
+  const data = await linearRequest<{ viewer: { assignedIssues: { nodes: { identifier: string; title: string; url: string; updatedAt: string; state: { name: string }; parent: { identifier: string; title: string; url: string } | null }[] } } }>(key, OPEN_TICKETS_QUERY, {})
+  return data.viewer.assignedIssues.nodes.map((node) => ({ id: node.identifier, title: node.title, url: node.url, state: node.state.name, updatedAt: node.updatedAt, parent: node.parent ? { id: node.parent.identifier, title: node.parent.title, url: node.parent.url } : null }))
 }

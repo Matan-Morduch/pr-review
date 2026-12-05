@@ -171,7 +171,7 @@ export const alertsPrompt = (channels: readonly string[], sinceHours: number) =>
   [
     'Read only. Post nothing, react to nothing.',
     `Read the messages of the last ${sinceHours} hours in these Slack channels: ${channels.join(', ')}. Each top-level message is one alert (a Sentry alert, a bot post, or a person asking). Skip messages that are only "resolved" or bot noise about an alert already listed.`,
-    'For each give: channel, the message link (permalink), when it was posted (ISO time), a one-line title, the source (sentry, aquaman, person, other) and whether the thread says it is handled.',
+    'For each give: channel, the message link (permalink), when it was posted (ISO time), a one-line title, the source (sentry, aquaman, person, other), whether the thread says it is handled, and its mark: "done" if the top-level message has a green check reaction (white_check_mark or heavy_check_mark), "declined" if it has a red X reaction (x or heavy_multiplication_x), otherwise "none".',
     ANSWER_LAST,
-    '{"alerts": [{"channel": "#production", "link": "https://...slack.com/archives/...", "at": "2026-12-05T10:00:00Z", "title": "", "source": "sentry", "handled": false}]}',
+    '{"alerts": [{"channel": "#production", "link": "https://...slack.com/archives/...", "at": "2026-12-05T10:00:00Z", "title": "", "source": "sentry", "handled": false, "mark": "none"}]}',
   ].join('\n')

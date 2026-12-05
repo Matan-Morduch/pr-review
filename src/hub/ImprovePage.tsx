@@ -240,11 +240,11 @@ export const ImprovePage = () => {
           Claude on this Mac, inside the tool’s own repo, together with how each review session went and the tool’s current rules. It answers with ideas
           and changes nothing until you tell it to implement something. Once a note is dealt with, move it to History.
         </p>
-        <div className="wk-switch improve-tabs" role="tablist" aria-label="Improve the tool">
-          <button role="tab" aria-selected={tab === 'review'} className={tab === 'review' ? 'wk-switch-on' : ''} onClick={() => chooseTab('review')}>
+        <div className="tabs improve-tabs" role="tablist" aria-label="Improve the tool">
+          <button role="tab" aria-selected={tab === 'review'} className={tab === 'review' ? 'tab tab-on' : 'tab'} onClick={() => chooseTab('review')}>
             Notes and feedback review
           </button>
-          <button role="tab" aria-selected={tab === 'ideas'} className={tab === 'ideas' ? 'wk-switch-on' : ''} onClick={() => chooseTab('ideas')}>
+          <button role="tab" aria-selected={tab === 'ideas'} className={tab === 'ideas' ? 'tab tab-on' : 'tab'} onClick={() => chooseTab('ideas')}>
             Future ideas
           </button>
         </div>

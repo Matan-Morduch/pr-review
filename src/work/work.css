@@ -46,19 +46,44 @@
 }
 
 .wk-door {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 18px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  padding: 18px 44px 18px 18px;
+  border-radius: 14px;
   background: var(--bg-muted);
   color: var(--text);
   text-decoration: none;
+  cursor: pointer;
+  transition: background 120ms ease, transform 120ms ease, box-shadow 120ms ease;
 }
 
-.wk-door:hover {
-  border-color: var(--accent);
+.wk-door::after {
+  content: '→';
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  color: var(--muted);
+  transition: transform 120ms ease, color 120ms ease;
+}
+
+.wk-door:hover,
+.wk-door:focus-visible {
+  text-decoration: none;
+  background: #343437;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 35%);
+}
+
+.wk-door:hover::after,
+.wk-door:focus-visible::after {
+  color: var(--accent);
+  transform: translateX(3px);
+}
+
+.wk-door:active {
+  transform: translateY(0);
 }
 
 .wk-door b {
@@ -124,22 +149,30 @@
 
 .wk-switch {
   display: inline-flex;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  overflow: hidden;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--bg-inset);
   margin-left: 12px;
 }
 
 .wk-switch button {
   background: none;
   border: 0;
-  padding: 4px 14px;
+  border-radius: 8px;
+  padding: 5px 14px;
+  color: var(--muted);
   cursor: pointer;
 }
 
+.wk-switch button:hover {
+  color: var(--text);
+}
+
 .wk-switch .wk-switch-on {
-  background: var(--accent);
-  color: #fff;
+  background: var(--control);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 40%);
 }
 
 .wk-new {
@@ -708,7 +741,7 @@
 }
 
 .improve-tabs {
-  margin: 0 0 14px;
+  margin: 0 0 20px;
 }
 
 .wk-columns-2 {
@@ -751,4 +784,170 @@ a.wk-row:hover {
 .wk-tone-busy {
   color: var(--accent);
   background: rgb(74 163 255 / 15%);
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin: 4px 0 0;
+  border-bottom: 1px solid var(--border-muted);
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  margin-bottom: -1px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.tab-on {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+
+.tab-count {
+  min-width: 20px;
+  padding: 0 7px;
+  border-radius: 10px;
+  background: var(--bg-muted);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+  text-align: center;
+}
+
+.tab-on .tab-count {
+  background: var(--control);
+  color: var(--text);
+}
+
+.wk-table {
+  display: flex;
+  flex-direction: column;
+  margin-top: 16px;
+  border-radius: 14px;
+  background: var(--bg-muted);
+  overflow: hidden;
+}
+
+.wk-table-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  font-size: 13px;
+}
+
+.wk-table-body {
+  max-height: calc(100vh - 430px);
+  min-height: 160px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.wk-table-body .wk-row {
+  padding: 8px 16px;
+}
+
+.wk-table-empty {
+  padding: 16px;
+  border-top: 1px solid var(--border-muted);
+}
+
+.wk-row-link {
+  cursor: pointer;
+}
+
+.wk-row-link:hover {
+  text-decoration: none;
+}
+
+.wk-row-when {
+  flex: 0 0 auto;
+  min-width: 84px;
+  text-align: right;
+}
+
+.wk-row-channel {
+  flex: 0 0 130px;
+}
+
+.wk-row-group {
+  background: rgb(255 255 255 / 3%);
+}
+
+.wk-row-group .wk-row-title {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.wk-tree-elbow {
+  flex: 0 0 10px;
+  height: 12px;
+  margin: -8px 0 0 -14px;
+  border-left: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-bottom-left-radius: 4px;
+}
+
+.wk-row-remove {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+
+.future-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.future-panel > * {
+  flex: none;
+}
+
+.future-panel .wk-future {
+  flex: 1 1 auto;
+  min-height: 80px;
+  overflow-y: auto;
+  padding-right: 8px;
+}
+
+.improve-page .future-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-bottom: 24px;
+}
+
+.future-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-muted);
+}
+
+.future-add .future-add-text {
+  grid-column: 1;
+  min-height: 56px;
+  height: 56px;
+  resize: vertical;
+}
+
+.future-add .btn {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: end;
 }

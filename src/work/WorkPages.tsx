@@ -12,6 +12,7 @@ import {
   investigateAlert,
   type OpenTicket,
   refreshAlerts,
+  removeAlert,
   runWorkStep,
   stopWork,
   updateWork,
@@ -27,6 +28,7 @@ import { useRunStream } from '../review/useClaudeRun'
 import { Drawer, HubTopBar } from '../hub/Chrome'
 import { readNewWork, readText, saveNewWork, saveText, WORK_ANSWERS, WORK_DRAFTS } from './localText'
 import { cleanLink, type DesignBoard, linkKind, type Question, readySlices, type Slice, STAGES, type StepName, type WorkKind } from './work'
+import { type TicketNode, ticketTree } from './ticketTree'
 import './work.css'
 
 const KIND_LABEL: Record<WorkKind, string> = { ticket: 'Ticket', idea: 'Idea', alert: 'Alert' }
@@ -125,7 +127,22 @@ export const StartPage = () => {
       setBusy(null)
     }
   }
+  const remove = async (link: string) => {
+    try {
+      setAlerts(await removeAlert(link))
+    } catch (failure) {
+      setError(errorText(failure))
+    }
+  }
   const working = new Set((items ?? []).flatMap((item) => [item.ticket ?? '', ...item.links.map((link) => link.url)]))
+  const [tab, setTab] = useState<StartTab>(readStartTab)
+  const chooseTab = (next: StartTab) => {
+    setTab(next)
+    const params = new URLSearchParams(window.location.search)
+    params.set('tab', next)
+    window.history.replaceState(window.history.state, '', `?${params.toString()}`)
+  }
+  const counts: Record<StartTab, number | null> = { progress: items?.length ?? null, tickets: tickets?.tickets?.length ?? null, alerts: alerts?.alerts.length ?? null }
   return (
     <Page title="Start work" crumbs={[{ label: 'Start work' }]}>
       <div className="hub-head">
@@ -134,83 +151,147 @@ export const StartPage = () => {
       </div>
       {error && <div className="banner banner-error">{error}</div>}
       <Doors />
-      <div className="wk-columns">
-        <section className="wk-panel" aria-label="In progress">
-          <h2>In progress</h2>
-          {!items && <div className="muted">Loading…</div>}
-          {items?.length === 0 && <div className="muted">Nothing yet.</div>}
-          {items?.map((item) => (
-            <a key={item.id} className="wk-row" href={`?work=${item.id}`} onClick={go(`?work=${item.id}`)}>
-              <span className={`wk-kind wk-kind-${item.kind}`}>{KIND_LABEL[item.kind]}</span>
-              <span className="wk-row-title">{item.title}</span>
-              <span className="muted">{item.running || item.teamRunning ? 'Claude is working' : (STAGES[item.kind].find((stage) => stage.id === item.stage)?.label ?? item.stage)}</span>
-              <span className="muted">{timeAgo(item.updatedAt)}</span>
-            </a>
-          ))}
+      <div className="tabs" role="tablist" aria-label="Your work">
+        {START_TABS.map((entry) => (
+          <button key={entry.id} role="tab" aria-selected={tab === entry.id} className={tab === entry.id ? 'tab tab-on' : 'tab'} onClick={() => chooseTab(entry.id)}>
+            {entry.label}
+            {counts[entry.id] !== null && <span className="tab-count">{counts[entry.id]}</span>}
+          </button>
+        ))}
+      </div>
+      {tab === 'progress' && (
+        <section className="wk-table" aria-label="In progress">
+          <div className="wk-table-head">
+            <span className="muted">Work you started here, newest first.</span>
+          </div>
+          <div className="wk-table-body">
+            {!items && <div className="muted wk-table-empty">Loading…</div>}
+            {items?.length === 0 && <div className="muted wk-table-empty">Nothing yet. Pick a ticket from Tickets for you, or start from one of the cards above.</div>}
+            {items?.map((item) => (
+              <a key={item.id} className="wk-row wk-row-link" href={`?work=${item.id}`} onClick={go(`?work=${item.id}`)}>
+                <span className={`wk-kind wk-kind-${item.kind}`}>{KIND_LABEL[item.kind]}</span>
+                <span className="wk-row-title">{item.title}</span>
+                <span className="muted">{item.running || item.teamRunning ? 'Claude is working' : (STAGES[item.kind].find((stage) => stage.id === item.stage)?.label ?? item.stage)}</span>
+                <span className="muted wk-row-when">{timeAgo(item.updatedAt)}</span>
+              </a>
+            ))}
+          </div>
         </section>
-        <section className="wk-panel" aria-label="Tickets for you">
-          <div className="wk-panel-head">
-            <h2>Tickets for you</h2>
+      )}
+      {tab === 'tickets' && (
+        <section className="wk-table" aria-label="Tickets for you">
+          <div className="wk-table-head">
+            <span className="muted">Assigned to you in Linear and not started. Sub-tickets sit under their parent.</span>
             <span className="file-spacer" />
-            <button className="link-button" onClick={() => fetchTicketsForMe(true).then(setTickets, (failure) => setTickets({ tickets: null, error: errorText(failure) }))}>
+            <button className="btn" onClick={() => fetchTicketsForMe(true).then(setTickets, (failure) => setTickets({ tickets: null, error: errorText(failure) }))}>
               Refresh
             </button>
           </div>
-          <div className="muted wk-hint">Assigned to you in Linear and not started.</div>
-          {tickets?.error && <div className="hub-text-changed">{tickets.error}</div>}
-          {tickets && tickets.tickets === null && !tickets.error && <div className="muted">Add a Linear API key in Settings to see them.</div>}
-          {tickets?.tickets?.length === 0 && <div className="muted">None.</div>}
-          {tickets?.tickets?.map((ticket) => (
-            <div key={ticket.id} className="wk-row">
-              <a className="hub-code" href={ticket.url} target="_blank" rel="noreferrer">
-                {ticket.id}
-              </a>
-              <span className="wk-row-title">{ticket.title}</span>
-              <span className="muted">{ticket.state}</span>
-              {working.has(ticket.id) || working.has(ticket.url) ? (
-                <span className="muted">started</span>
-              ) : (
-                <button className="btn" disabled={busy !== null} onClick={() => void startTicket(ticket)}>
-                  {busy === ticket.id ? 'Starting…' : 'Start'}
-                </button>
-              )}
-            </div>
-          ))}
+          <div className="wk-table-body">
+            {!tickets && <div className="muted wk-table-empty">Loading…</div>}
+            {tickets?.error && <div className="hub-text-changed wk-table-empty">{tickets.error}</div>}
+            {tickets && tickets.tickets === null && !tickets.error && <div className="muted wk-table-empty">Add a Linear API key in Settings to see them.</div>}
+            {tickets?.tickets?.length === 0 && <div className="muted wk-table-empty">None.</div>}
+            {ticketTree(tickets?.tickets ?? []).map((node) => (
+              <TicketRow key={node.id} node={node} depth={0} busy={busy} working={working} onStart={(ticket) => void startTicket(ticket)} />
+            ))}
+          </div>
         </section>
-        <section className="wk-panel" aria-label="Alerts">
-          <div className="wk-panel-head">
-            <h2>Alerts</h2>
+      )}
+      {tab === 'alerts' && (
+        <section className="wk-table" aria-label="Alerts">
+          <div className="wk-table-head">
+            <span className="muted">
+              #production and #rnd-escalations, last 3 days, without the ones marked done or declined. Read on {alerts?.machineName ?? '…'}
+              {alerts?.loadedAt ? ` · ${timeAgo(alerts.loadedAt)}` : ''}. Nothing is investigated until you press Investigate.
+            </span>
             <span className="file-spacer" />
-            <button className="link-button" disabled={alerts?.loading} onClick={() => refreshAlerts().then(setAlerts, (failure) => setError(errorText(failure)))}>
+            <button className="btn" disabled={alerts?.loading} onClick={() => refreshAlerts().then(setAlerts, (failure) => setError(errorText(failure)))}>
               {alerts?.loading ? 'Reading the channels…' : 'Read the channels'}
             </button>
           </div>
-          <div className="muted wk-hint">
-            #production and #rnd-escalations, last 3 days. Read on {alerts?.machineName ?? '…'}
-            {alerts?.loadedAt ? ` · ${timeAgo(alerts.loadedAt)}` : ''}. Nothing is investigated until you press Investigate.
-          </div>
-          {alerts?.warning && <div className="hub-text-changed">{alerts.warning}</div>}
-          {alerts?.error && <div className="hub-text-changed">{alerts.error}</div>}
-          {alerts && alerts.alerts.length === 0 && !alerts.loading && <div className="muted">None read yet.</div>}
-          {alerts?.alerts.map((alert) => (
-            <div key={alert.link} className={`wk-row${alert.handled ? ' wk-row-done' : ''}`}>
-              <span className="muted">{alert.channel}</span>
-              <a className="wk-row-title" href={alert.link} target="_blank" rel="noreferrer">
-                {alert.title}
-              </a>
-              <span className="muted">{alert.at ? timeAgo(alert.at) : ''}</span>
-              {working.has(alert.link) ? (
-                <span className="muted">investigating</span>
-              ) : (
-                <button className="btn" disabled={busy !== null} onClick={() => void investigate(alert.link, alert.title)}>
-                  {busy === alert.link ? 'Starting…' : 'Investigate'}
+          <div className="wk-table-body">
+            {alerts?.warning && <div className="hub-text-changed wk-table-empty">{alerts.warning}</div>}
+            {alerts?.error && <div className="hub-text-changed wk-table-empty">{alerts.error}</div>}
+            {alerts && alerts.alerts.length === 0 && !alerts.loading && <div className="muted wk-table-empty">No open alerts.</div>}
+            {alerts?.alerts.map((alert) => (
+              <div key={alert.link} className={`wk-row${alert.handled ? ' wk-row-done' : ''}`}>
+                <span className="muted wk-row-channel">{alert.channel}</span>
+                <a className="wk-row-title" href={alert.link} target="_blank" rel="noreferrer">
+                  {alert.title}
+                </a>
+                <span className="muted wk-row-when">{alert.at ? timeAgo(alert.at) : ''}</span>
+                {working.has(alert.link) ? (
+                  <span className="muted">investigating</span>
+                ) : (
+                  <button className="btn" disabled={busy !== null} onClick={() => void investigate(alert.link, alert.title)}>
+                    {busy === alert.link ? 'Starting…' : 'Investigate'}
+                  </button>
+                )}
+                <button className="icon-button wk-row-remove" aria-label={`Remove ${alert.title} from the list`} title="Remove from the list" onClick={() => void remove(alert.link)}>
+                  ×
                 </button>
-              )}
-            </div>
-          ))}
+              </div>
+            ))}
+          </div>
         </section>
-      </div>
+      )}
     </Page>
+  )
+}
+
+type StartTab = 'progress' | 'tickets' | 'alerts'
+
+const START_TABS: { id: StartTab; label: string }[] = [
+  { id: 'progress', label: 'In progress' },
+  { id: 'tickets', label: 'Tickets for you' },
+  { id: 'alerts', label: 'Alerts' },
+]
+
+const readStartTab = (): StartTab => {
+  const asked = new URLSearchParams(window.location.search).get('tab')
+  return START_TABS.find((entry) => entry.id === asked)?.id ?? 'progress'
+}
+
+interface TicketRowProps {
+  node: TicketNode
+  depth: number
+  busy: string | null
+  working: Set<string>
+  onStart: (ticket: OpenTicket) => void
+}
+
+const TicketRow = ({ node, depth, busy, working, onStart }: TicketRowProps) => {
+  const { ticket } = node
+  return (
+    <>
+      <div className={ticket ? 'wk-row' : 'wk-row wk-row-group'} style={{ paddingLeft: `${12 + depth * 22}px` }}>
+        {depth > 0 && <span className="wk-tree-elbow" aria-hidden="true" />}
+        <a className="hub-code" href={node.url} target="_blank" rel="noreferrer">
+          {node.id}
+        </a>
+        <span className="wk-row-title" title={node.title}>
+          {node.title}
+        </span>
+        {ticket ? (
+          <>
+            <span className="muted">{ticket.state}</span>
+            {working.has(ticket.id) || working.has(ticket.url) ? (
+              <span className="muted">started</span>
+            ) : (
+              <button className="btn" disabled={busy !== null} onClick={() => onStart(ticket)}>
+                {busy === ticket.id ? 'Starting…' : 'Start'}
+              </button>
+            )}
+          </>
+        ) : (
+          <span className="muted">parent · {node.children.length} yours</span>
+        )}
+      </div>
+      {node.children.map((child) => (
+        <TicketRow key={child.id} node={child} depth={depth + 1} busy={busy} working={working} onStart={onStart} />
+      ))}
+    </>
   )
 }
 
