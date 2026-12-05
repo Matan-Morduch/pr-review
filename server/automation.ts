@@ -30,7 +30,6 @@ import {
 const FILE = path.join(DATA_DIR, 'automation.json')
 const TICK_MS = 60_000
 const MAX_LOG = 500
-const ROLLOUT_MODEL = 'claude-sonnet-5-5'
 const TEXT = /^[^\n\r]{0,120}$/
 
 interface ProjectState {
@@ -180,7 +179,7 @@ const checkRollout = async (rollout: Rollout): Promise<void> => {
   try {
     const cwd = (await repoRoot(rollout.repo, machine.host)).root
     if (!cwd) throw new Error(`no clone of ${rollout.repo} on ${machine.name}`)
-    startRun(key, { kind: 'rollout', prompt: rolloutPrompt(rollout.mergeSha), path: cwd, sessionId: randomUUID(), resume: false, host: machine.host, model: ROLLOUT_MODEL }, afterRollout(followUp), followUp)
+    startRun(key, { kind: 'rollout', prompt: rolloutPrompt(rollout.mergeSha), path: cwd, sessionId: randomUUID(), resume: false, host: machine.host }, afterRollout(followUp), followUp)
   } catch (failure) {
     afterRollout(followUp)('error', failure instanceof Error ? failure.message : String(failure), { id: '', kind: 'rollout', status: 'error', startedAt: '', finishedAt: null, sessionId: '', result: null, events: [] })
   }

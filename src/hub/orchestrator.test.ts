@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { HubPr, HubProject } from './hub'
-import { modelNow, ORCHESTRATOR_FALLBACK, ORCHESTRATOR_MODEL, orchestratorPrompt, parseHandoffs, ranOut, relayText } from './orchestrator'
+import { orchestratorPrompt, parseHandoffs, relayText } from './orchestrator'
 
 const pr = (number: number, change: Partial<HubPr> = {}): HubPr => ({
   repo: 'acme/shop',
@@ -71,35 +71,6 @@ describe('orchestratorPrompt', () => {
   })
 })
 
-describe('ranOut', () => {
-  it('recognises a usage limit', () => {
-    expect(ranOut('Claude usage limit reached. Your limit will reset at 3pm.')).toBe(true)
-  })
-
-  it('recognises an overloaded model', () => {
-    expect(ranOut('API Error: 529 Overloaded')).toBe(true)
-  })
-
-  it('does not take an ordinary failure for running out', () => {
-    expect(ranOut('fatal: not a git repository')).toBe(false)
-  })
-})
-
-describe('modelNow', () => {
-  const now = Date.parse('2026-12-02T10:00:00.000Z')
-
-  it('uses the main model by default', () => {
-    expect(modelNow(null, now)).toBe(ORCHESTRATOR_MODEL)
-  })
-
-  it('stays on the fallback while the main model is marked as out', () => {
-    expect(modelNow('2026-12-02T10:30:00.000Z', now)).toBe(ORCHESTRATOR_FALLBACK)
-  })
-
-  it('goes back to the main model once that time has passed', () => {
-    expect(modelNow('2026-12-02T09:30:00.000Z', now)).toBe(ORCHESTRATOR_MODEL)
-  })
-})
 
 describe('parseHandoffs', () => {
   it('takes the messages for PR sessions out of the answer', () => {

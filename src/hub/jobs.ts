@@ -48,12 +48,6 @@ export const JOB_TITLE: Record<JobKind, string> = {
   build: 'Build an improvement',
 }
 
-const STRONG_MODEL = 'claude-fable-5-2'
-const STRONG_FALLBACK = 'claude-opus-5-5'
-const LIGHT_MODEL = 'claude-sonnet-5-5'
-const HEAVY: JobKind[] = ['devtest', 'investigate', 'fix', 'verify', 'spec-sync', 'monitor', 'chat', 'improvements', 'research', 'build']
-
-export const modelsOf = (kind: JobKind): { model: string; fallbackModel?: string } => (HEAVY.includes(kind) ? { model: STRONG_MODEL, fallbackModel: STRONG_FALLBACK } : { model: LIGHT_MODEL })
 
 const ENDING = (shape: string) => `Finish with one line of JSON and nothing after it:\n${shape}`
 const LIMITS = 'Never merge a pull request, never push to a main or master branch, never mark a pull request ready for review, never force-push a branch you did not create, and never change anything in production.'

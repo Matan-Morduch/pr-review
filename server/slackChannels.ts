@@ -8,7 +8,6 @@ import { channelsPrompt, parseChannels, type SlackChannelsView } from '../src/hu
 
 const FILE = path.join(DATA_DIR, 'slack-channels.json')
 const KEY = 'slack-channels'
-const MODEL = 'claude-sonnet-5-5'
 const DEFAULT_REPO = process.env.PR_REVIEW_DEFAULT_REPO ?? 'anchor-g/mono'
 
 type Stored = Omit<SlackChannelsView, 'loading'>
@@ -22,7 +21,7 @@ export const loadSlackChannels = async (ticket: string): Promise<SlackChannelsVi
   const machine = await machineOfProject(ticket)
   const cwd = (await repoRoot(DEFAULT_REPO, machine.host)).root
   if (!cwd) throw new HttpError(409, `No clone of ${DEFAULT_REPO} on ${machine.name}, so Claude cannot run there`)
-  startRun(KEY, { kind: 'slack-channels', prompt: channelsPrompt, path: cwd, sessionId: randomUUID(), resume: false, host: machine.host, model: MODEL }, (status, result) => {
+  startRun(KEY, { kind: 'slack-channels', prompt: channelsPrompt, path: cwd, sessionId: randomUUID(), resume: false, host: machine.host }, (status, result) => {
     void (async () => {
       const channels = status === 'done' ? parseChannels(result) : null
       const before = await read()

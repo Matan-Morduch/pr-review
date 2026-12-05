@@ -609,7 +609,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     const key = keyOf(ref)
     const sent = await requireJson(req)
     if (!isValidRunRequest(sent)) throw new HttpError(400, 'Invalid Claude run request')
-    const body: RunRequest = { ...sent, host: hostOfPr(ref), model: undefined, fallbackModel: undefined }
+    const body: RunRequest = { ...sent, host: hostOfPr(ref) }
     if (currentRun(key)?.status === 'running') throw new HttpError(409, 'Claude is already working on this PR')
     if (body.kind === 'order') {
       void readSkill()

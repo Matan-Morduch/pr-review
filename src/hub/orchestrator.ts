@@ -1,11 +1,10 @@
 import type { HubProject } from './hub'
 
-export const ORCHESTRATOR_MODEL = 'claude-fable-5-2'
-export const ORCHESTRATOR_FALLBACK = 'claude-opus-5-5'
+export const ORCHESTRATOR_MODEL = 'claude-opus-5-5'
 
 export const MODEL_LABEL: Record<string, string> = {
-  [ORCHESTRATOR_MODEL]: 'Fable 5.2',
-  [ORCHESTRATOR_FALLBACK]: 'Opus 5.5',
+  'claude-fable-5-2': 'Fable 5.2',
+  [ORCHESTRATOR_MODEL]: 'Opus 5.5',
 }
 
 export type HandoffState = 'proposed' | 'sent' | 'answered' | 'failed'
@@ -57,18 +56,8 @@ export interface OrchestratorView {
   started: boolean
   running: boolean
   model: string
-  fallbackUntil: string | null
   messages: OrchestratorMessage[]
 }
-
-const RAN_OUT = /usage limit|rate limit|limit reached|quota|out of (extra )?usage|overloaded|at capacity|not available|unavailable|credit balance/i
-
-export const ranOut = (errorText: string): boolean => RAN_OUT.test(errorText)
-
-export const FALLBACK_FOR_MS = 60 * 60 * 1000
-
-export const modelNow = (fallbackUntil: string | null, now: number): string =>
-  fallbackUntil !== null && Date.parse(fallbackUntil) > now ? ORCHESTRATOR_FALLBACK : ORCHESTRATOR_MODEL
 
 const ROLE = (project: HubProject) => `You are the orchestrator of project ${project.ticket}${project.title && project.title !== project.ticket ? ` ("${project.title}")` : ''} in Matan's PR review app.
 

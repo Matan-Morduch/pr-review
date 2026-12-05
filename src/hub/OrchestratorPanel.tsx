@@ -6,7 +6,7 @@ import { formatDuration, useElapsed } from '../lib/duration'
 import { keyLabel, keyPressed, keysOf } from '../lib/settings'
 import { timeAgo } from '../lib/time'
 import { useRunStream } from '../review/useClaudeRun'
-import { MODEL_LABEL, ORCHESTRATOR_FALLBACK, ORCHESTRATOR_MODEL, type OrchestratorView } from './orchestrator'
+import { MODEL_LABEL, type OrchestratorView } from './orchestrator'
 
 const DRAFTS_KEY = 'pr-review.orchestrator-drafts'
 const OPEN_KEY = 'pr-review.orchestrator-open'
@@ -100,7 +100,6 @@ export const OrchestratorPanel = ({ ticket }: { ticket: string }) => {
     setSending(null)
     busySending.current = false
   }
-  const onFallback = view?.model === ORCHESTRATOR_FALLBACK
   return (
     <>
       {full && <div className="orchestrator-backdrop" onClick={() => setFull(false)} />}
@@ -111,8 +110,6 @@ export const OrchestratorPanel = ({ ticket }: { ticket: string }) => {
           </button>
           <span className="muted">
             {view ? `on ${view.machine} · ${label(view.model)}` : ''}
-            {view && !onFallback ? ` · switches to ${label(ORCHESTRATOR_FALLBACK)} by itself when ${label(ORCHESTRATOR_MODEL)} runs out` : ''}
-            {view && onFallback && view.fallbackUntil ? ` · ${label(ORCHESTRATOR_MODEL)} ran out, trying it again at ${new Date(view.fallbackUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}
           </span>
           <span className="file-spacer" />
           {open && (

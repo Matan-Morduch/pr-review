@@ -10,19 +10,15 @@ import { hostOfPr, machineOfProject } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { repoRoot } from './vm.ts'
 import {
-  FALLBACK_FOR_MS,
   type Handoff,
   handoffPrompt,
   MAX_RELAY_HOPS,
   parseHandoffs,
   relayText,
-  modelNow,
-  ORCHESTRATOR_FALLBACK,
   ORCHESTRATOR_MODEL,
   type OrchestratorMessage,
   orchestratorPrompt,
   type OrchestratorView,
-  ranOut,
 } from '../src/hub/orchestrator.ts'
 
 const FILE = path.join(DATA_DIR, 'orchestrators.json')
@@ -72,8 +68,7 @@ export const loadOrchestrator = async (ticket: string): Promise<OrchestratorView
     cwd: stored.cwd,
     started: stored.started,
     running: currentRun(orchestratorKey(ticket))?.status === 'running',
-    model: modelNow(stored.fallbackUntil, Date.now()),
-    fallbackUntil: stored.fallbackUntil,
+    model: ORCHESTRATOR_MODEL,
     messages: stored.messages,
   }
 }
@@ -123,9 +118,8 @@ const send = async (ticket: string, text: string, model: string, retried: boolea
     started: first ? false : stored.started,
     messages: retried ? stored.messages : [...stored.messages, { role: 'me', text, at: new Date().toISOString(), fromApp: fromApp || undefined }],
   }))
-  const fallback = model === ORCHESTRATOR_MODEL ? ORCHESTRATOR_FALLBACK : undefined
   const followUp: OrchestratorFollowUp = { type: 'orchestrator', ticket, text, model, retried, hop }
-  startRun(key, { kind: 'orchestrator', prompt, path: cwd, sessionId, resume: !first, host: machine.host, model, fallbackModel: fallback }, afterOrchestrator(followUp), followUp)
+  startRun(key, { kind: 'orchestrator', prompt, path: cwd, sessionId, resume: !first, host: machine.host }, afterOrchestrator(followUp), followUp)
 }
 
 interface OrchestratorFollowUp {
@@ -154,12 +148,6 @@ export const isOrchestratorFollowUp = (value: unknown): value is OrchestratorFol
 export const afterOrchestrator =
   ({ ticket, text, model, retried, hop = 0 }: OrchestratorFollowUp): OnFinish =>
   (status, result) => {
-    if (status === 'error' && !retried && model === ORCHESTRATOR_MODEL && ranOut(result)) {
-      void change(ticket, (stored) => ({ ...stored, fallbackUntil: new Date(Date.now() + FALLBACK_FOR_MS).toISOString() }))
-        .then(() => send(ticket, text, ORCHESTRATOR_FALLBACK, true, hop))
-        .catch((error: unknown) => console.error(`[pr-review] ${orchestratorKey(ticket)} could not retry on the fallback model`, error))
-      return
-    }
     const at = new Date().toISOString()
     const parsed = status === 'done' ? parseHandoffs(result) : { text: result, handoffs: [] }
     void change(ticket, (stored) => ({
@@ -223,7 +211,7 @@ const relayAnswer = async (ticket: string, at: string, position: number, hop: nu
   }
   await changeHandoff(ticket, at, position, (before) => ({ ...before, relayed: true }))
   const stored = { ...EMPTY, ...(await readAll())[ticket] }
-  await send(ticket, relayText(handoff.number, handoff.state === 'failed', handoff.answer ?? ''), modelNow(stored.fallbackUntil, Date.now()), false, hop + 1, true)
+  await send(ticket, relayText(handoff.number, handoff.state === 'failed', handoff.answer ?? ''), ORCHESTRATOR_MODEL, false, hop + 1, true)
 }
 
 export const afterHandoff =
@@ -285,7 +273,7 @@ export const runOrchestrator = async (ticket: string, body: Record<string, unkno
   starting.add(ticket)
   try {
     const stored = { ...EMPTY, ...(await readAll())[ticket] }
-    await send(ticket, text, modelNow(stored.fallbackUntil, Date.now()), false)
+    await send(ticket, text, ORCHESTRATOR_MODEL, false)
   } finally {
     starting.delete(ticket)
   }

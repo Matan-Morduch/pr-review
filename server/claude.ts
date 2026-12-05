@@ -40,14 +40,11 @@ export interface RunRequest {
   resume: boolean
   local?: boolean
   host?: string
-  model?: string
-  fallbackModel?: string
 }
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export const REMOTE_PATH = /^\/[A-Za-z0-9._/-]+$/
-const MODEL_NAME = /^[a-z0-9][a-z0-9.-]{0,60}$/
-const modelFlag = (flag: string, model: string | undefined) => (typeof model === 'string' && MODEL_NAME.test(model) ? ` ${flag} ${model}` : '')
+export const CLAUDE_MODEL = 'claude-opus-5-5'
 const SENDS_SLACK = new Set(['job:handover', 'job:ask'])
 const READS_DESIGNS = new Set(['work:design', 'work:check'])
 
@@ -200,6 +197,12 @@ export const startRun = (key: string, request: RunRequest, onFinish?: OnFinish, 
     onFinish,
   )
 
+export const claudeLine = (request: RunRequest): string => {
+  const sessionFile = `"$HOME"/.claude/projects/*/${request.sessionId}.jsonl`
+  const sessionFlag = `$(if ls ${sessionFile} >/dev/null 2>&1; then echo --resume; else echo --session-id; fi)`
+  return `${claudeEnvPrefix(request.kind)}claude -p --permission-mode auto --output-format stream-json --verbose --model ${CLAUDE_MODEL} ${sessionFlag} ${request.sessionId}`
+}
+
 const drive = (key: string, started: RunView, request: RunRequest | null, followUp: unknown, onFinish?: OnFinish, keptOn: string = SSH_HOST): RunView => {
   if (request === null) {
     const host = keptOn
@@ -210,9 +213,7 @@ const drive = (key: string, started: RunView, request: RunRequest | null, follow
     return follow({ key, started, where, host, local, runId, open, firstMode: 'reattach', prompt: null, followUp, onFinish })
   }
   const host = typeof request.host === 'string' && SSH_TARGET.test(request.host) ? request.host : SSH_HOST
-  const sessionFile = `"$HOME"/.claude/projects/*/${request.sessionId}.jsonl`
-  const sessionFlag = `$(if ls ${sessionFile} >/dev/null 2>&1; then echo --resume; else echo --session-id; fi)`
-  const claude = `${claudeEnvPrefix(request.kind)}claude -p --permission-mode auto --output-format stream-json --verbose${modelFlag('--model', request.model)}${modelFlag('--fallback-model', request.fallbackModel)} ${sessionFlag} ${request.sessionId}`
+  const claude = claudeLine(request)
   const command = `cd ${shellQuote(request.path)} && exec ${claude}`
   const local = request.local === true
   const runId = started.id

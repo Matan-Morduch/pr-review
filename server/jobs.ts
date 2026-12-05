@@ -9,7 +9,7 @@ import { machineOfProject } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { repoRoot, syncTool } from './vm.ts'
 import type { ServerNotice } from '../src/hub/automation.ts'
-import { DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, keepsSession, laneOf, modelsOf, monitorDue, nextToStart, usesDemo, needsYou, parseJobResult } from '../src/hub/jobs.ts'
+import { DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, keepsSession, laneOf, monitorDue, nextToStart, usesDemo, needsYou, parseJobResult } from '../src/hub/jobs.ts'
 
 const FILE = path.join(DATA_DIR, 'jobs.json')
 const TICK_MS = 60_000
@@ -126,7 +126,7 @@ const start = async (job: Job): Promise<void> => {
     const known = keepsSession(job.kind) ? marked.sessions[sessionKey(job)] : undefined
     const session = known && known.cwd === cwd ? { sessionId: known.sessionId, resume: true } : { sessionId: randomUUID(), resume: false }
     await changeJob(job.id, (before) => ({ ...before, sessionId: session.sessionId, cwd }))
-    startRun(jobKey(job.id), { kind: `job:${job.kind}`, prompt: jobPrompt(job.kind === 'improvements' ? { ...job, input: { ...job.input, known: await knownImprovements(job.ticket) } } : job, settings, demoTool), path: cwd, ...session, host: machine.host, ...modelsOf(job.kind) }, afterJob(followUp), followUp)
+    startRun(jobKey(job.id), { kind: `job:${job.kind}`, prompt: jobPrompt(job.kind === 'improvements' ? { ...job, input: { ...job.input, known: await knownImprovements(job.ticket) } } : job, settings, demoTool), path: cwd, ...session, host: machine.host }, afterJob(followUp), followUp)
   } catch (failure) {
     afterJob(followUp)('error', failure instanceof Error ? failure.message : String(failure), { id: '', kind: '', status: 'error', startedAt: '', finishedAt: null, sessionId: '', result: null, events: [] })
   }
