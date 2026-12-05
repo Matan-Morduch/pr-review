@@ -16,10 +16,10 @@ const follow = (href: string) => (event: { preventDefault: () => void }) => {
 const prLink = (owner: string, repo: string, number: number) => `?pr=${encodeURIComponent(`${owner}/${repo}#${number}`)}`
 
 export const NeedsYouList = ({ entries, loading }: { entries: NeedsYou[]; loading: boolean }) => (
-  <section className="wk-panel" aria-label="Needs you">
+  <section className="wk-panel attn-you" aria-label="Needs you">
     <div className="wk-panel-head">
       <h2>Needs you</h2>
-      {entries.length > 0 && <span className="muted">{entries.length}</span>}
+      {entries.length > 0 && <span className="count-badge count-you">{entries.length}</span>}
     </div>
     {loading && <div className="muted">Loading…</div>}
     {!loading && entries.length === 0 && <div className="muted">Nothing needs you.</div>}

@@ -15,6 +15,7 @@ import { NeedsYouList } from '../work/TodayPage'
 import { buildToday } from '../work/today'
 import { fetchWorkList, type WorkView } from '../api'
 import { useMergeQueue } from '../lib/mergeQueue'
+import { projectNeedsYou } from './attention'
 import { FINISHED_OPEN, splitProjects } from './hubFold'
 import { Drawer, HubTopBar, shortTitle, StatusDot, StatusFilter } from './Chrome'
 import {
@@ -141,7 +142,7 @@ export const HubPage = () => {
           {[...active, ...(finishedOpen ? finished : [])].map((project) => {
             const next = nextUp(project.prs)
             return (
-              <div className="hub-card" key={project.ticket}>
+              <div className={projectNeedsYou(project) ? 'hub-card attn-you' : 'hub-card'} key={project.ticket}>
                 <button className="icon-button hub-card-remove" onClick={() => void remove(project.ticket)} title="Remove this project from the hub" aria-label={`Remove ${project.ticket}`}>
                   <XIcon size={16} />
                 </button>

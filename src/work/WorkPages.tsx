@@ -136,6 +136,16 @@ export const StartPage = () => {
   }
   const working = new Set((items ?? []).flatMap((item) => [item.ticket ?? '', ...item.links.map((link) => link.url)]))
   const [tab, setTab] = useState<StartTab>(readStartTab)
+  const [closedTickets, setClosedTickets] = useState<string[]>(() => readList(TREE_CLOSED))
+  const toggleTicket = (id: string) => {
+    const next = closedTickets.includes(id) ? closedTickets.filter((known) => known !== id) : [...closedTickets, id]
+    window.localStorage.setItem(TREE_CLOSED, JSON.stringify(next))
+    setClosedTickets(next)
+  }
+  const [seenAlerts] = useState<string[] | null>(() => (window.localStorage.getItem(ALERTS_SEEN) === null ? null : readList(ALERTS_SEEN)))
+  useEffect(() => {
+    if (tab === 'alerts' && alerts && !alerts.loading) window.localStorage.setItem(ALERTS_SEEN, JSON.stringify(alerts.alerts.map((alert) => alert.link).slice(0, 200)))
+  }, [tab, alerts])
   const chooseTab = (next: StartTab) => {
     setTab(next)
     const params = new URLSearchParams(window.location.search)
@@ -193,7 +203,7 @@ export const StartPage = () => {
             {tickets && tickets.tickets === null && !tickets.error && <div className="muted wk-table-empty">Add a Linear API key in Settings to see them.</div>}
             {tickets?.tickets?.length === 0 && <div className="muted wk-table-empty">None.</div>}
             {ticketTree(tickets?.tickets ?? []).map((node) => (
-              <TicketRow key={node.id} node={node} depth={0} busy={busy} working={working} onStart={(ticket) => void startTicket(ticket)} />
+              <TicketRow key={node.id} node={node} depth={0} busy={busy} working={working} closed={closedTickets} onToggle={toggleTicket} onStart={(ticket) => void startTicket(ticket)} />
             ))}
           </div>
         </section>
@@ -215,7 +225,7 @@ export const StartPage = () => {
             {alerts?.error && <div className="hub-text-changed wk-table-empty">{alerts.error}</div>}
             {alerts && alerts.alerts.length === 0 && !alerts.loading && <div className="muted wk-table-empty">No open alerts.</div>}
             {alerts?.alerts.map((alert) => (
-              <div key={alert.link} className={`wk-row${alert.handled ? ' wk-row-done' : ''}`}>
+              <div key={alert.link} className={`wk-row${alert.handled ? ' wk-row-done' : ''}${seenAlerts && !seenAlerts.includes(alert.link) ? ' wk-row-new' : ''}`}>
                 <span className="muted wk-row-channel">{alert.channel}</span>
                 <a className="wk-row-title" href={alert.link} target="_blank" rel="noreferrer">
                   {alert.title}
@@ -242,6 +252,18 @@ export const StartPage = () => {
 
 type StartTab = 'progress' | 'tickets' | 'alerts'
 
+const TREE_CLOSED = 'pr-review.ticket-tree-closed'
+const ALERTS_SEEN = 'pr-review.alerts-seen'
+
+const readList = (key: string): string[] => {
+  try {
+    const value: unknown = JSON.parse(window.localStorage.getItem(key) ?? '[]')
+    return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : []
+  } catch {
+    return []
+  }
+}
+
 const START_TABS: { id: StartTab; label: string }[] = [
   { id: 'progress', label: 'In progress' },
   { id: 'tickets', label: 'Tickets for you' },
@@ -258,15 +280,26 @@ interface TicketRowProps {
   depth: number
   busy: string | null
   working: Set<string>
+  closed: string[]
+  onToggle: (id: string) => void
   onStart: (ticket: OpenTicket) => void
 }
 
-const TicketRow = ({ node, depth, busy, working, onStart }: TicketRowProps) => {
+const TicketRow = ({ node, depth, busy, working, closed, onToggle, onStart }: TicketRowProps) => {
   const { ticket } = node
+  const parent = node.children.length > 0
+  const open = !closed.includes(node.id)
   return (
     <>
       <div className={ticket ? 'wk-row' : 'wk-row wk-row-group'} style={{ paddingLeft: `${12 + depth * 22}px` }}>
         {depth > 0 && <span className="wk-tree-elbow" aria-hidden="true" />}
+        {parent ? (
+          <button className="wk-tree-caret" onClick={() => onToggle(node.id)} aria-expanded={open} aria-label={`${open ? 'Collapse' : 'Expand'} ${node.id}`}>
+            <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+          </button>
+        ) : (
+          <span className="wk-tree-caret-space" aria-hidden="true" />
+        )}
         <a className="hub-code" href={node.url} target="_blank" rel="noreferrer">
           {node.id}
         </a>
@@ -285,12 +318,13 @@ const TicketRow = ({ node, depth, busy, working, onStart }: TicketRowProps) => {
             )}
           </>
         ) : (
-          <span className="muted">parent · {node.children.length} yours</span>
+          <span className="muted">parent · {node.children.length} yours{open ? '' : ' · folded'}</span>
         )}
       </div>
-      {node.children.map((child) => (
-        <TicketRow key={child.id} node={child} depth={depth + 1} busy={busy} working={working} onStart={onStart} />
-      ))}
+      {open &&
+        node.children.map((child) => (
+          <TicketRow key={child.id} node={child} depth={depth + 1} busy={busy} working={working} closed={closed} onToggle={onToggle} onStart={onStart} />
+        ))}
     </>
   )
 }

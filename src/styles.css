@@ -6766,9 +6766,12 @@ h2,
 }
 
 .wk-need {
-  box-shadow: inset 3px 0 0 var(--accent);
-  padding-left: 12px;
   border-radius: 6px;
+}
+
+.wk-need .wk-need-what {
+  color: var(--you);
+  font-weight: 600;
 }
 
 .wk-need:hover {
@@ -6781,4 +6784,135 @@ h2,
   .hub-card {
     transition: background 120ms ease, transform 120ms ease, box-shadow 120ms ease;
   }
+}
+
+/* Direction A: amber waits for you, blue is a machine at work, settled work is muted. */
+:root {
+  --you: #ffb340;
+  --you-tint: #40300f;
+  --machine: #4aa3ff;
+  --machine-tint: #162a44;
+  --settled-ok: #8fb3ad;
+  --settled-merged: #a59fb8;
+  --idle: #8e8e93;
+}
+
+.hub-dot-asks,
+.hub-dot-changed { background: var(--you); border-color: var(--you); }
+.hub-dot-ready,
+.hub-dot-review { background: transparent; border-color: var(--you); }
+.hub-dot-claude { background: var(--machine); border-color: var(--machine); }
+.hub-dot-ordering { background: transparent; border-color: var(--machine); border-style: dashed; }
+.hub-dot-approved { background: var(--settled-ok); border-color: var(--settled-ok); }
+.hub-dot-merged { background: var(--settled-merged); border-color: var(--settled-merged); }
+.hub-dot-closed { background: var(--idle); border-color: var(--idle); }
+.hub-dot-waiting { background: transparent; border-color: var(--idle); }
+
+.hub-text-asks,
+.hub-text-changed,
+.hub-text-ready,
+.hub-text-review { color: var(--you); }
+.hub-text-claude,
+.hub-text-ordering { color: var(--machine); }
+.hub-text-approved { color: var(--settled-ok); font-weight: 500; }
+.hub-text-merged { color: var(--settled-merged); font-weight: 500; }
+.hub-text-closed,
+.hub-text-waiting { color: var(--idle); font-weight: 500; }
+
+.drawer-row-pr.attn-settled .drawer-title,
+.drawer-row-pr.attn-idle .drawer-title,
+.drawer-row-pr.attn-settled .drawer-code,
+.drawer-row-pr.attn-idle .drawer-code { color: var(--muted); }
+
+.drawer-row-pr.attn-you-now .drawer-title,
+.drawer-row-pr.attn-you .drawer-title { font-weight: 600; }
+
+.drawer-nav a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.count-badge {
+  min-width: 20px;
+  padding: 0 7px;
+  border-radius: 10px;
+  background: var(--control);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+  text-align: center;
+}
+
+.count-badge.count-you {
+  background: var(--you-tint);
+  color: var(--you);
+}
+
+.focus-toggle-on {
+  background: var(--machine-tint);
+  color: var(--machine);
+}
+
+/* Focus mode: only what needs you keeps its colour. */
+body.focus-mode .drawer-nav,
+body.focus-mode .drawer-row-ticket,
+body.focus-mode .drawer-row-project:not(.attn-you),
+body.focus-mode .drawer-row-pr:not(.attn-you-now):not(.attn-you),
+body.focus-mode .drawer-legend,
+body.focus-mode .hub-card:not(.attn-you),
+body.focus-mode .wk-today .wk-panel:not(.attn-you),
+body.focus-mode .wk-door,
+body.focus-mode .hub-legend,
+body.focus-mode .hub-finished {
+  opacity: 0.4;
+  filter: saturate(0);
+  transition: opacity 150ms ease, filter 150ms ease;
+}
+
+body.focus-mode .drawer-nav:hover,
+body.focus-mode .hub-card:hover,
+body.focus-mode .wk-door:hover {
+  opacity: 1;
+  filter: none;
+}
+
+.wk-tree-caret {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.wk-tree-caret:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.wk-tree-caret-space {
+  flex: none;
+  width: 18px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .wk-row-new {
+    animation: alert-arrives 600ms ease-out 1;
+  }
+}
+
+.wk-row-new {
+  background: rgb(255 179 64 / 7%);
+}
+
+@keyframes alert-arrives {
+  from { box-shadow: inset 0 0 0 2px rgb(255 179 64 / 55%); }
+  to { box-shadow: inset 0 0 0 2px rgb(255 179 64 / 0%); }
 }

@@ -5,7 +5,10 @@ import { canGoBack, canGoForward, openPage, pageVisit, subscribeToPages } from '
 import { keyHint, keyPressed, useSettings } from '../lib/settings'
 import { timeAgo } from '../lib/time'
 import { BAR_ORDER, filterLabel, type HubProject, keepingPrs, railsOf, treeRows, type PrStatus, prLink, projectLink, showingStatuses, STATUS_LABEL, STATUS_SHORT } from './hub'
+import { attentionOf, projectNeedsYou, waitsOnYou } from './attention'
 import { DRAWER_TICKETS, projectPrNote } from './drawerView'
+import { useMergeQueue } from '../lib/mergeQueue'
+import { setFocusMode, useFocusMode } from '../lib/focusMode'
 import { useDrawer, useHub, useStatusFilter } from './useHub'
 
 export const StatusDot = ({ status }: { status: PrStatus }) => <span className={`hub-dot hub-dot-${status}`} aria-hidden />
@@ -157,7 +160,7 @@ const DrawerPr = ({ pr, rails, current }: { pr: HubProject['prs'][number]; rails
   const isCurrent = current.pr?.repo === pr.repo && current.pr.number === pr.number
   return (
     <a
-      className={`drawer-row drawer-row-pr${isCurrent ? ' drawer-row-on' : ''}`}
+      className={`drawer-row drawer-row-pr attn-${attentionOf(pr.status)}${isCurrent ? ' drawer-row-on' : ''}`}
       href={prLink(pr)}
       title={`Pull request #${pr.number}: ${pr.title}${pr.parent === null ? '' : `\nBuilt on #${pr.parent}`}`}
       style={rails}
@@ -185,7 +188,7 @@ const DrawerProject = ({ project, current, showTickets }: { project: HubProject;
   const toggleProject = () => toggleRow(holdsCurrent ? projectKey : `open:${projectKey}`)
   return (
     <div className="drawer-project">
-      <div className={`drawer-row drawer-row-project${current.project === project.ticket ? ' drawer-row-on' : ''}`}>
+      <div className={`drawer-row drawer-row-project${projectNeedsYou(project) ? ' attn-you' : ''}${current.project === project.ticket ? ' drawer-row-on' : ''}`}>
         <button className="drawer-caret" onClick={toggleProject} disabled={!canOpen} aria-label={projectOpen ? 'Collapse project' : 'Expand project'}>
           {projectOpen ? <ChevronDownIcon size={12} /> : <ChevronRightIcon size={12} />}
         </button>
@@ -254,6 +257,10 @@ export const Drawer = ({ current }: { current: Current }) => {
   const { open } = useDrawer()
   const { hub, error } = useHub()
   const [showTickets, setShowTickets] = useState(() => window.localStorage.getItem(DRAWER_TICKETS) !== 'false')
+  const { entries: queue } = useMergeQueue()
+  useFocusMode()
+  const queueNeedsYou = queue.some((entry) => entry.state === 'stopped' || entry.needsYou)
+  const youCount = (hub?.projects ?? []).flatMap((project) => project.prs).filter((pr) => waitsOnYou(pr.status)).length
   const toggleTickets = () => {
     window.localStorage.setItem(DRAWER_TICKETS, String(!showTickets))
     setShowTickets(!showTickets)
@@ -265,6 +272,8 @@ export const Drawer = ({ current }: { current: Current }) => {
         {NAV.map((item) => (
           <a key={item.href} href={item.href} aria-current={item.current() ? 'page' : undefined}>
             {item.label}
+            {item.href === '?today=1' && youCount > 0 && <span className="count-badge count-you">{youCount}</span>}
+            {item.href === '?merge=1' && queue.length > 0 && <span className={`count-badge${queueNeedsYou ? ' count-you' : ''}`}>{queue.length}</span>}
           </a>
         ))}
       </nav>
@@ -299,6 +308,7 @@ export const HubTopBar = ({ crumbs, children }: { crumbs: Crumb[]; children?: Re
   const { hub, loading, refresh } = useHub()
   const { settings, toggle, setClickKey } = useSettings()
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const focus = useFocusMode()
   return (
     <>
       <header className="topbar hub-topbar">
@@ -318,6 +328,9 @@ export const HubTopBar = ({ crumbs, children }: { crumbs: Crumb[]; children?: Re
         </form>
         {children}
         <span className="file-spacer" />
+        <button className={`btn focus-toggle${focus ? ' focus-toggle-on' : ''}`} aria-pressed={focus} onClick={() => setFocusMode(!focus)} title={`Focus mode: dim everything that does not need you${keyHint('focusMode')}`}>
+          Focus
+        </button>
         <span className="muted hub-synced">{hub ? `Synced ${timeAgo(hub.syncedAt)}` : ''}</span>
         <button className="btn hub-sync" onClick={() => void refresh(true)} disabled={loading}>
           <SyncIcon size={16} />
