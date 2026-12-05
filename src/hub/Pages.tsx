@@ -36,7 +36,6 @@ import {
   summaryOf,
   treeRows,
 } from './hub'
-import { ImproveSection } from './ImprovePage'
 import { restackPrompt } from './prompts'
 import { useHub, useStatusFilter } from './useHub'
 
@@ -173,11 +172,10 @@ export const HubPage = () => {
         )}
         {finished.length > 0 && (
           <button className="link-button hub-finished" onClick={toggleFinished} aria-expanded={finishedOpen}>
-            {finishedOpen ? `Hide the ${finished.length} finished project${finished.length === 1 ? '' : 's'}` : `${finished.length} finished project${finished.length === 1 ? '' : 's'}: every PR merged or closed. Show`}
+            {finishedOpen ? `Hide the ${finished.length} finished project${finished.length === 1 ? '' : 's'}` : `${finished.length} finished project${finished.length === 1 ? '' : 's'}: parent ticket done in Linear. Show`}
           </button>
         )}
         <Legend />
-        <ImproveSection />
       </main>
       <FindBar />
     </div>

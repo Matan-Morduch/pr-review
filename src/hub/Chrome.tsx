@@ -241,8 +241,7 @@ const NAV = [
   { label: 'Today', href: '?today=1', current: () => pageParam('today') },
   { label: 'Merge queue', href: '?merge=1', current: () => pageParam('merge') },
   { label: 'Projects', href: '?', current: () => window.location.search === '' || window.location.search === '?' },
-  { label: 'Improve the tool', href: '?improve=1', current: () => pageParam('improve') && new URLSearchParams(window.location.search).get('tab') !== 'ideas' },
-  { label: 'Future ideas', href: '?improve=1&tab=ideas', current: () => new URLSearchParams(window.location.search).get('tab') === 'ideas' },
+  { label: 'Improve the tool', href: '?improve=1', current: () => pageParam('improve') },
 ]
 
 export const Drawer = ({ current }: { current: Current }) => {

@@ -168,33 +168,6 @@ const useImprove = () => {
   return { view, error, act }
 }
 
-export const ImproveSection = () => {
-  const { view, error } = useImprove()
-  const latest = view ? [...splitNotes(view.notes, view.handled).open].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 3) : []
-  return (
-    <section className="improve-card" aria-label="Improving the tool">
-      <div className="improve-card-head">
-        <h2>Improving the tool</h2>
-        <span className="muted">{view ? notesSummary(view.notes, view.lastReviewAt, view.handled) : error ? `Could not load: ${error}` : 'Loading…'}</span>
-        <span className="file-spacer" />
-        <a className="btn" href={IMPROVE_LINK}>
-          {view?.running ? 'Claude is reviewing…' : 'Open notes and feedback review'}
-        </a>
-      </div>
-      {view && view.notes.length === 0 && (
-        <p className="muted">While reviewing a PR, write under a step in “Notes for improving the tool”. They are collected here from every PR.</p>
-      )}
-      {latest.map((note) => (
-        <a className="improve-card-note" key={`${note.pr}:${note.id}`} href={prLink(prOf(note.pr))}>
-          <span className="hub-code">#{prOf(note.pr).number}</span>
-          <span className="improve-card-text">{note.text.replace(/\s+/g, ' ')}</span>
-          <span className="muted">{timeAgo(note.createdAt)}</span>
-        </a>
-      ))}
-    </section>
-  )
-}
-
 export const ImprovePage = () => {
   const { view, error, act } = useImprove()
   const run = useRunStream(IMPROVE_EVENTS_URL)
