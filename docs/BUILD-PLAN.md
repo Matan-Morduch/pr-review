@@ -120,7 +120,7 @@ Rules:
 - [x] **1.1 anchor-mac reachable.** Done 2026-12-05: Tailscale name `anchor-mac`, homebox
   `~/.ssh/config` has `Host anchor-mac`, homebox's pr-review public key is authorized there.
   - Test: `ssh anchor-mac whoami` from homebox prints `matanmorduch`.
-- [ ] **1.2 Claude on anchor-mac.** Find or install the `claude` CLI there. Matan signs in to the team
+- [x] **1.2 Claude on anchor-mac.** Find or install the `claude` CLI there. Matan signs in to the team
   account themselves.
   - Test: `ssh anchor-mac '<claude path> -p "say ok"'` answers. The account check shows the team org.
 - [x] **1.3 Machine has an account.** `machines.json` entries get an optional `account`
@@ -255,8 +255,8 @@ Built, tested with fakes, deployed and checked read-only on the live app: everyt
 
 Not done, and why:
 
-- 0.6: copying the code into the Mac repo overwrites files there, so Matan does it (or approves it).
-- 1.2: Claude Code and gh on anchor-mac are not signed in. Matan signs in (team account). Settings → Machines shows both problems until then.
+- 0.6: done. The Mac repo has the code (commits 6925e6d and 1ddc669); work continues there.
+- 1.2: done. Team-account Claude and gh work over ssh on anchor-mac; it read ANCR-8052's handoff canvas (23 boards) with the app's own design prompt.
 - 8.2: done. The three commands from github.com/github/spec-kit (extensions/bug v1.0.2) are personal skills on anchor-mac and dev-vm (~/.claude/skills/speckit-bug-*), not in mono.
 - 11: done 2026-12-05 after Matan accepted the designs: design-system colours and fonts everywhere, blue primary buttons, navigation in the drawer, new Today and Merge queue pages. Layouts of the review, project, bugs and improvements pages are unchanged apart from colours.
 - No step has been run for real on a ticket, idea or alert yet: the first real run is Matan's.
