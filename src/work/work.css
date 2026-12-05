@@ -741,7 +741,7 @@
 }
 
 .improve-tabs {
-  margin: 0 0 20px;
+  margin: 0;
 }
 
 .wk-columns-2 {
@@ -793,7 +793,7 @@ a.wk-row:hover {
   border-bottom: 1px solid var(--border-muted);
 }
 
-.tab {
+.tabs .tab {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -808,11 +808,11 @@ a.wk-row:hover {
   cursor: pointer;
 }
 
-.tab:hover {
+.tabs .tab:hover {
   color: var(--text);
 }
 
-.tab-on {
+.tabs .tab-on {
   color: var(--text);
   border-bottom-color: var(--accent);
 }
@@ -837,10 +837,14 @@ a.wk-row:hover {
 .wk-table {
   display: flex;
   flex-direction: column;
-  margin-top: 16px;
+  margin-top: -12px;
   border-radius: 14px;
   background: var(--bg-muted);
   overflow: hidden;
+}
+
+.wk-table-head .btn {
+  white-space: nowrap;
 }
 
 .wk-table-head {
@@ -852,7 +856,7 @@ a.wk-row:hover {
 }
 
 .wk-table-body {
-  max-height: calc(100vh - 430px);
+  max-height: calc(100vh - 450px);
   min-height: 160px;
   overflow-y: auto;
   overscroll-behavior: contain;

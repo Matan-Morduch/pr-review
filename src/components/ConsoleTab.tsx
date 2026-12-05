@@ -217,7 +217,15 @@ export const ConsoleTab = ({ review, pr, draft, onDraft, onBack, focus, onToggle
   }
 
   if (!target) {
-    return <div className="empty">No Claude session picked yet. Open Files changed → Review and pick one in the sidebar.</div>
+    return (
+      <div className="empty console-start">
+        <p>No Claude session for this PR yet.</p>
+        <button className="btn btn-primary" onClick={() => void review.startNewSession()} disabled={review.targetsLoading}>
+          {review.targetsLoading ? 'Preparing the checkout…' : 'Start a Claude session'}
+        </button>
+        <p className="muted">It opens on this PR’s branch, creating the checkout if there is none. Claude starts with your first message. To continue an older session, pick it in Files changed → Review.</p>
+      </div>
+    )
   }
 
   return (

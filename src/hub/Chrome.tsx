@@ -1,10 +1,11 @@
-import { ArrowLeftIcon, ArrowRightIcon, ChevronDownIcon, ChevronRightIcon, FilterIcon, GearIcon, SidebarCollapseIcon, SidebarExpandIcon, SyncIcon } from '@primer/octicons-react'
+import { ArrowLeftIcon, ArrowRightIcon, ChevronDownIcon, ChevronRightIcon, FileDirectoryIcon, FilterIcon, GearIcon, SidebarCollapseIcon, SidebarExpandIcon, SyncIcon } from '@primer/octicons-react'
 import { Fragment, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { SettingsDialog } from '../components/SettingsDialog'
 import { canGoBack, canGoForward, openPage, pageVisit, subscribeToPages } from '../lib/pageHistory'
 import { keyHint, keyPressed, useSettings } from '../lib/settings'
 import { timeAgo } from '../lib/time'
 import { BAR_ORDER, filterLabel, type HubProject, keepingPrs, railsOf, treeRows, type PrStatus, prLink, projectLink, showingStatuses, STATUS_LABEL, STATUS_SHORT } from './hub'
+import { DRAWER_TICKETS, projectPrNote } from './drawerView'
 import { useDrawer, useHub, useStatusFilter } from './useHub'
 
 export const StatusDot = ({ status }: { status: PrStatus }) => <span className={`hub-dot hub-dot-${status}`} aria-hidden />
@@ -152,7 +153,24 @@ interface Current {
 
 const TICKET_TONE: Record<string, string> = { completed: 'done', started: 'started', canceled: 'idle', backlog: 'idle', unstarted: 'idle', triage: 'idle' }
 
-const DrawerProject = ({ project, current }: { project: HubProject; current: Current }) => {
+const DrawerPr = ({ pr, rails, current }: { pr: HubProject['prs'][number]; rails: ReturnType<typeof railsOf>; current: Current }) => {
+  const isCurrent = current.pr?.repo === pr.repo && current.pr.number === pr.number
+  return (
+    <a
+      className={`drawer-row drawer-row-pr${isCurrent ? ' drawer-row-on' : ''}`}
+      href={prLink(pr)}
+      title={`Pull request #${pr.number}: ${pr.title}${pr.parent === null ? '' : `\nBuilt on #${pr.parent}`}`}
+      style={rails}
+    >
+      <StatusDot status={pr.status} />
+      <span className="drawer-code">#{pr.number}</span>
+      <span className="drawer-title">{shortTitle(pr.title)}</span>
+      <span className={`drawer-note hub-text-${pr.status}`}>{STATUS_SHORT[pr.status]}</span>
+    </a>
+  )
+}
+
+const DrawerProject = ({ project, current, showTickets }: { project: HubProject; current: Current; showTickets: boolean }) => {
   const { isClosed, toggleRow } = useDrawer()
   const { hidden } = useStatusFilter()
   const currentNumber = current.pr && project.prs.some((pr) => pr.repo === current.pr?.repo && pr.number === current.pr?.number) ? current.pr.number : null
@@ -162,23 +180,27 @@ const DrawerProject = ({ project, current }: { project: HubProject; current: Cur
     current.project === project.ticket ||
     (current.pr !== undefined && project.prs.some((pr) => pr.repo === current.pr?.repo && pr.number === current.pr?.number))
   const projectKey = `p:${project.ticket}`
-  const projectOpen = holdsCurrent ? !isClosed(projectKey) : isClosed(`open:${projectKey}`)
+  const canOpen = shownPrs.length > 0
+  const projectOpen = canOpen && (holdsCurrent ? !isClosed(projectKey) : isClosed(`open:${projectKey}`))
   const toggleProject = () => toggleRow(holdsCurrent ? projectKey : `open:${projectKey}`)
   return (
     <div className="drawer-project">
       <div className={`drawer-row drawer-row-project${current.project === project.ticket ? ' drawer-row-on' : ''}`}>
-        <button className="drawer-caret" onClick={toggleProject} aria-label={projectOpen ? 'Collapse project' : 'Expand project'}>
+        <button className="drawer-caret" onClick={toggleProject} disabled={!canOpen} aria-label={projectOpen ? 'Collapse project' : 'Expand project'}>
           {projectOpen ? <ChevronDownIcon size={12} /> : <ChevronRightIcon size={12} />}
         </button>
-        <a href={projectLink(project.ticket)} title={project.title}>
+        <a href={projectLink(project.ticket)} title={`Project ${project.ticket}: ${project.title}`}>
+          <FileDirectoryIcon size={14} className="drawer-kind-project" aria-hidden />
           <span className="drawer-code">{project.ticket}</span>
           <span className="drawer-title">{project.title === project.ticket ? '' : project.title}</span>
+          <span className="drawer-note">{projectPrNote(shownPrs.length, project.prs.length)}</span>
         </a>
       </div>
-      {projectOpen && shownPrs.length === 0 && (
-        <div className="muted drawer-empty">{project.prs.length === 0 ? 'No PRs of yours yet.' : 'No PRs with the chosen statuses.'}</div>
-      )}
       {projectOpen &&
+        !showTickets &&
+        treeRows(shownPrs).map(({ pr, depth, last, guides }) => <DrawerPr key={pr.number} pr={pr} current={current} rails={railsOf(depth, last, guides, 18, 12, 14)} />)}
+      {projectOpen &&
+        showTickets &&
         project.tickets.map((ticket) => {
           const shown = ticket.prs.filter((number) => shownNumbers.has(number))
           if (shown.length === 0) return null
@@ -187,7 +209,7 @@ const DrawerProject = ({ project, current }: { project: HubProject; current: Cur
           const isParent = ticket.id === project.ticket
           return (
             <Fragment key={ticket.id}>
-              <div className="drawer-row drawer-row-ticket">
+              <div className="drawer-row drawer-row-ticket" title={`Linear ticket ${ticket.id}: ${ticket.title} (${ticket.state})`}>
                 <button
                   className="drawer-caret"
                   onClick={() => toggleRow(ticketKey)}
@@ -196,11 +218,9 @@ const DrawerProject = ({ project, current }: { project: HubProject; current: Cur
                   {ticketOpen ? <ChevronDownIcon size={12} /> : <ChevronRightIcon size={12} />}
                 </button>
                 <span className={`hub-square hub-square-${TICKET_TONE[ticket.stateType] ?? 'idle'}`} aria-hidden />
-                <span className="drawer-code">{ticket.id}</span>
+                <span className="drawer-code drawer-code-ticket">{ticket.id}</span>
                 {ticket.bug && <span className="bug-chip">bug</span>}
-                <span className="drawer-title" title={ticket.title}>
-                  {isParent ? 'on the parent ticket itself' : ticket.title}
-                </span>
+                <span className="drawer-title">{isParent ? 'on the parent ticket itself' : ticket.title}</span>
                 <span className="drawer-note">
                   {shown.length === ticket.prs.length
                       ? `${shown.length} PR${shown.length === 1 ? '' : 's'}`
@@ -208,23 +228,9 @@ const DrawerProject = ({ project, current }: { project: HubProject; current: Cur
                 </span>
               </div>
               {ticketOpen &&
-                treeRows(keepingPrs(shownPrs, (pr) => ticket.prs.includes(pr.number))).map(({ pr, depth, last, guides }) => {
-                  const isCurrent = current.pr?.repo === pr.repo && current.pr.number === pr.number
-                  return (
-                    <a
-                      className={`drawer-row drawer-row-pr${isCurrent ? ' drawer-row-on' : ''}`}
-                      key={pr.number}
-                      href={prLink(pr)}
-                      title={`${pr.title}${pr.parent === null ? '' : `\nBuilt on #${pr.parent}`}`}
-                      style={railsOf(depth, last, guides, 34, 12, 14)}
-                    >
-                      <StatusDot status={pr.status} />
-                      <span className="drawer-code">#{pr.number}</span>
-                      <span className="drawer-title">{shortTitle(pr.title)}</span>
-                      <span className={`drawer-note hub-text-${pr.status}`}>{STATUS_SHORT[pr.status]}</span>
-                    </a>
-                  )
-                })}
+                treeRows(keepingPrs(shownPrs, (pr) => ticket.prs.includes(pr.number))).map(({ pr, depth, last, guides }) => (
+                  <DrawerPr key={pr.number} pr={pr} current={current} rails={railsOf(depth, last, guides, 34, 12, 14)} />
+                ))}
             </Fragment>
           )
         })}
@@ -247,6 +253,11 @@ const NAV = [
 export const Drawer = ({ current }: { current: Current }) => {
   const { open } = useDrawer()
   const { hub, error } = useHub()
+  const [showTickets, setShowTickets] = useState(() => window.localStorage.getItem(DRAWER_TICKETS) !== 'false')
+  const toggleTickets = () => {
+    window.localStorage.setItem(DRAWER_TICKETS, String(!showTickets))
+    setShowTickets(!showTickets)
+  }
   if (!open) return null
   return (
     <aside className="drawer" aria-label="Projects">
@@ -261,15 +272,25 @@ export const Drawer = ({ current }: { current: Current }) => {
         <span>Projects</span>
         <a href="?">Hub</a>
       </div>
-      {hub && <StatusFilter prs={hub.projects.flatMap((project) => project.prs)} compact />}
+      {hub && (
+        <div className="drawer-tools">
+          <StatusFilter prs={hub.projects.flatMap((project) => project.prs)} compact />
+          <label className="drawer-switch" title="Show the Linear tickets between a project and its PRs">
+            <input type="checkbox" checked={showTickets} onChange={() => toggleTickets()} />
+            Tickets
+          </label>
+        </div>
+      )}
       {error && <div className="muted drawer-empty">Could not load: {error}</div>}
       {hub?.projects.length === 0 && (
         <div className="muted drawer-empty">
           No projects yet. <a href="?">Add one in the hub.</a>
         </div>
       )}
-      {hub?.projects.map((project) => <DrawerProject key={project.ticket} project={project} current={current} />)}
-      <div className="muted drawer-legend">A PR sits under the PR it is built on; PRs side by side under the same parent do not depend on each other. Circles are PRs with your review status. Squares are tickets with their Linear status; tickets without PRs of yours are left out.</div>
+      {hub?.projects.map((project) => <DrawerProject key={project.ticket} project={project} current={current} showTickets={showTickets} />)}
+      <div className="muted drawer-legend">
+        <FileDirectoryIcon size={12} aria-hidden /> a project (its parent ticket). <span className="hub-square hub-square-idle" aria-hidden /> a Linear ticket, coloured by its status. <span className="hub-dot hub-dot-ready" aria-hidden /> a PR of yours, coloured by your review. A PR sits under the PR it is built on.
+      </div>
     </aside>
   )
 }

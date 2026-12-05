@@ -8,13 +8,14 @@
   --hover: rgb(120 120 128 / 22%);
   --border: #3a3a3c;
   --border-muted: rgb(72 72 74 / 60%);
-  --text: #f5f5f7;
+  --text: #e5e5ea;
+  --text-strong: #f5f5f7;
   --muted: #aeaeb2;
   --accent: #4aa3ff;
   --green: #5fd6c4;
   --red: #ff8078;
   --yellow: #ffb340;
-  --purple: #cba6ff;
+  --purple: #a59fb8;
   --success-emphasis: #1f7a6f;
   --danger-emphasis: #c9433b;
   --done-emphasis: #8b5cd6;
@@ -6679,4 +6680,105 @@ select:focus-visible,
 
 .hub-home-head {
   align-items: center;
+}
+
+.console-start {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: 520px;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.console-start p {
+  margin: 0;
+}
+
+.drawer-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 8px 8px;
+}
+
+.drawer-tools .status-filter-compact {
+  margin: 0;
+}
+
+.drawer-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: calc(12px * var(--fs));
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.drawer-row-project {
+  margin-top: 6px;
+}
+
+.drawer-row-project > a {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  gap: 8px;
+  align-items: center;
+}
+
+.drawer-kind-project {
+  flex: none;
+  color: var(--purple);
+}
+
+.drawer-code-ticket {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 6%);
+}
+
+.drawer-row-ticket .drawer-title {
+  color: var(--muted);
+}
+
+.drawer-row-pr .drawer-code {
+  color: var(--text);
+}
+
+.drawer-caret:disabled {
+  visibility: hidden;
+}
+
+.drawer-legend .hub-square,
+.drawer-legend .hub-dot,
+.drawer-legend svg {
+  display: inline-block;
+  vertical-align: -1px;
+  margin: 0 2px 0 6px;
+}
+
+h1,
+h2,
+.hub-page h1 {
+  color: var(--text-strong);
+}
+
+.wk-need {
+  box-shadow: inset 3px 0 0 var(--accent);
+  padding-left: 12px;
+  border-radius: 6px;
+}
+
+.wk-need:hover {
+  background: var(--hover);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .wk-door,
+  .wk-row-link,
+  .hub-card {
+    transition: background 120ms ease, transform 120ms ease, box-shadow 120ms ease;
+  }
 }
