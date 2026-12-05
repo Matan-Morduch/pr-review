@@ -107,3 +107,33 @@ export const sections = (items: Improvement[]): { active: Improvement[]; closed:
     ignored: items.filter((item) => item.ignored),
   }
 }
+
+const RESEARCH_SHOWN = 1500
+
+const STAGE_FOR_ORCHESTRATOR: Record<ImprovementStage, string> = {
+  researching: 'a research run is in progress',
+  building: 'a Claude agent is building it now',
+  pr: 'built by a Claude agent, pull request open',
+  researched: 'researched, not built',
+  failed: 'the last research or build run failed',
+  open: 'not researched, not built',
+}
+
+const forOrchestrator = (item: Improvement, jobs: StageJob[]): string => {
+  const stage = stageOf(item, jobs)
+  const head = `- ${item.id} [${STATUS_LABEL[item.status]}; ${STAGE_FOR_ORCHESTRATOR[stage]}${item.ignored ? '; Matan is not interested' : ''}] ${item.title}`
+  const lines = [head, item.detail ? `  Asked: ${item.detail}` : '', item.link ? `  Source: ${item.link}` : '', item.prUrl ? `  Pull request: ${item.prUrl}` : '']
+  const research = item.research && !item.ignored && item.status !== 'declined' ? item.research.trim() : ''
+  const shown = research.length > RESEARCH_SHOWN ? `${research.slice(0, RESEARCH_SHOWN)}\n[research cut here; Matan has the full text in the app]` : research
+  return [...lines.filter(Boolean), shown ? `  Research:\n${shown.replace(/^/gm, '    ')}` : ''].filter(Boolean).join('\n')
+}
+
+export const improvementsForOrchestrator = (items: Improvement[], jobs: StageJob[]): string =>
+  items.length === 0
+    ? ''
+    : [
+        `<improvement-requests count="${items.length}">`,
+        'Requests for improvements that people made on this project, kept as a list in the app. Research and builds on them are run by the app with separate Claude agents, not by you; this is their state now.',
+        ...items.map((item) => forOrchestrator(item, jobs)),
+        '</improvement-requests>',
+      ].join('\n')

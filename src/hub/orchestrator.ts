@@ -98,5 +98,7 @@ export const projectState = (project: HubProject, machine: string, sessionOf: (n
     HANDOFF_RULE,
   ].join('\n')
 
-export const orchestratorPrompt = (input: { first: boolean; project: HubProject; machine: string; sessionOf: (number: number) => string | null; at: string; message: string }): string =>
-  [input.first ? ROLE(input.project) : null, projectState(input.project, input.machine, input.sessionOf, input.at), `Message from Matan:\n${input.message}`].filter((part) => part !== null).join('\n\n')
+export const orchestratorPrompt = (input: { first: boolean; project: HubProject; machine: string; sessionOf: (number: number) => string | null; at: string; message: string; improvements?: string }): string =>
+  [input.first ? ROLE(input.project) : null, projectState(input.project, input.machine, input.sessionOf, input.at), input.improvements || null, `Message from Matan:\n${input.message}`]
+    .filter((part) => part !== null)
+    .join('\n\n')

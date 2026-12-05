@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type Improvement, knownForPrompt, mergeFound, parseFound, sections, stageOf } from './improvements'
+import { type Improvement, improvementsForOrchestrator, knownForPrompt, mergeFound, parseFound, sections, stageOf } from './improvements'
 
 const NOW = '2026-12-04T10:00:00.000Z'
 const LATER = '2026-12-05T10:00:00.000Z'
@@ -65,5 +65,33 @@ describe('stageOf', () => {
     expect(stageOf({ ...item, research: 'doc' }, [job('research', 'done'), job('build', 'queued')])).toBe('building')
     expect(stageOf({ ...item, prUrl: 'https://github.com/a/b/pull/3' }, [job('build', 'done')])).toBe('pr')
     expect(stageOf(item, [job('build', 'failed')])).toBe('failed')
+  })
+})
+
+describe('what the orchestrator is told about improvement requests', () => {
+  const [item] = mergeFound([], found({}), NOW)
+
+  it('is nothing when the list is empty', () => {
+    expect(improvementsForOrchestrator([], [])).toBe('')
+  })
+
+  it('carries each request with its state, its pull request and its research', () => {
+    const text = improvementsForOrchestrator([{ ...item, research: '# What is asked\nA filter', prUrl: 'https://github.com/acme/shop/pull/9' }], [])
+    expect(text).toContain('- I-1 [To do; built by a Claude agent, pull request open] Filter by reference field')
+    expect(text).toContain('Pull request: https://github.com/acme/shop/pull/9')
+    expect(text).toContain('    # What is asked')
+  })
+
+  it('says when a build is in progress, and cuts long research', () => {
+    const text = improvementsForOrchestrator([{ ...item, research: 'x'.repeat(5000) }], [{ kind: 'build', subject: 'I-1', state: 'running' }])
+    expect(text).toContain('a Claude agent is building it now')
+    expect(text).toContain('[research cut here')
+    expect(text.length).toBeLessThan(2500)
+  })
+
+  it('leaves out the research of a request Matan is not interested in', () => {
+    const text = improvementsForOrchestrator([{ ...item, ignored: true, research: 'the plan' }], [])
+    expect(text).toContain('Matan is not interested')
+    expect(text).not.toContain('the plan')
   })
 })

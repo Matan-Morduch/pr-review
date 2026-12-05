@@ -6,7 +6,7 @@ import path from 'node:path'
 import { DATA_DIR } from './store.ts'
 import { shellQuote, SSH_HOST, SSH_TARGET, sshArgs } from './vm.ts'
 import { pickAnswer } from '../src/lib/runAnswer.ts'
-import { detachedStartCommand, KEEP_ALIVE_OPTIONS, reattachCommand, SSH_CONNECTION_FAILED } from './remoteRun.ts'
+import { continueCommand, CUT_OFF_BY_RESTART, detachedStartCommand, KEEP_ALIVE_OPTIONS, reattachCommand, SSH_CONNECTION_FAILED } from './remoteRun.ts'
 
 export interface RunEvent {
   seq: number
@@ -338,6 +338,12 @@ const follow = ({ key, started, where, host, local, runId, open, firstMode, prom
         attach(run.child, 'retry')
       }, RECONNECT_EVERY_MS)
       return
+    }
+    if (!local && !run.stopped && run.status === 'running' && code === CUT_OFF_BY_RESTART) {
+      lostAt = null
+      emit('text', `${where} restarted while Claude was working. Continuing by itself in the same session; Claude first checks what it already did.`)
+      run.child = overSsh(continueCommand(runId, linesReceived), host)
+      return attach(run.child, 'reattach')
     }
     const connectionLost = !local && !run.stopped && run.status === 'running' && code === SSH_CONNECTION_FAILED && (mode === 'reattach' || linesReceived > 0 || !SSH_NEVER_CONNECTED.test(stderr))
     if (connectionLost && Date.now() - (lostAt ?? Date.now()) < RECONNECT_FOR_MS) {

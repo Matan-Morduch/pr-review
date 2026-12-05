@@ -44,6 +44,13 @@ describe('orchestratorPrompt', () => {
     expect(promptWith(true)).toContain('You do not write, change, commit or push code.')
   })
 
+  it('carries the improvement requests when there are any, before the message', () => {
+    const prompt = orchestratorPrompt({ first: false, project, machine: 'homebox', sessionOf: () => null, at: '2026-12-02T10:00:00.000Z', message: 'What is next?', improvements: '<improvement-requests count="1">' })
+    expect(prompt.indexOf('<improvement-requests')).toBeGreaterThan(prompt.indexOf('</project-state>'))
+    expect(prompt.indexOf('<improvement-requests')).toBeLessThan(prompt.indexOf('Message from Matan'))
+    expect(promptWith(false)).not.toContain('improvement-requests')
+  })
+
   it('does not repeat the role on later messages', () => {
     expect(promptWith(false)).not.toContain('You are the orchestrator')
   })

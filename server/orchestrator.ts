@@ -2,6 +2,9 @@ import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { currentRun, type OnFinish, startRun, stopRun } from './claude.ts'
 import { loadHub } from './hub.ts'
+import { listImprovements } from './improvements.ts'
+import { listJobs } from './jobs.ts'
+import { improvementsForOrchestrator } from '../src/hub/improvements.ts'
 import { isAutomatic } from './automation.ts'
 import { hostOfPr, machineOfProject } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
@@ -87,6 +90,16 @@ const sessionsOf = async (repo: string, numbers: number[]) => {
   return found
 }
 
+const improvementsText = async (ticket: string): Promise<string> => {
+  try {
+    const [{ items }, { jobs }] = await Promise.all([listImprovements(ticket), listJobs(ticket)])
+    return improvementsForOrchestrator(items, jobs)
+  } catch (error) {
+    console.error(`[pr-review] ${orchestratorKey(ticket)} could not read the improvement requests`, error)
+    return ''
+  }
+}
+
 const send = async (ticket: string, text: string, model: string, retried: boolean, hop = 0, fromApp = false): Promise<void> => {
   const key = orchestratorKey(ticket)
   const machine = await machineOfProject(ticket)
@@ -100,7 +113,8 @@ const send = async (ticket: string, text: string, model: string, retried: boolea
   const first = moved || !before.started
   const sessionId = !moved && before.sessionId ? before.sessionId : randomUUID()
   const sessions = await sessionsOf(repo, project.prs.map((pr) => pr.number))
-  const prompt = orchestratorPrompt({ first, project, machine: machine.name, sessionOf: (number) => sessions.get(number) ?? null, at: new Date().toISOString(), message: text })
+  const improvements = await improvementsText(ticket)
+  const prompt = orchestratorPrompt({ first, project, machine: machine.name, sessionOf: (number) => sessions.get(number) ?? null, at: new Date().toISOString(), message: text, improvements })
   await change(ticket, (stored) => ({
     ...stored,
     cwd,
