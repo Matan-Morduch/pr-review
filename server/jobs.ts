@@ -87,7 +87,7 @@ const KINDS = new Set<string>(Object.keys(JOB_TITLE))
 
 const addJob = async (ticket: string, request: JobRequest, by: Job['by']): Promise<void> => {
   await change((stored) => {
-    const waiting = stored.jobs.some((job) => job.ticket === ticket && job.kind === request.kind && job.subject === request.subject && (job.state === 'queued' || job.state === 'running'))
+    const waiting = request.kind !== 'chat' && stored.jobs.some((job) => job.ticket === ticket && job.kind === request.kind && job.subject === request.subject && (job.state === 'queued' || job.state === 'running'))
     if (waiting) return stored
     const job: Job = { id: randomUUID(), ticket, kind: request.kind, subject: request.subject, input: request.input, state: 'queued', by, createdAt: new Date().toISOString(), startedAt: null, finishedAt: null, result: null, answer: null, seen: false }
     return { ...stored, jobs: [...stored.jobs, job] }

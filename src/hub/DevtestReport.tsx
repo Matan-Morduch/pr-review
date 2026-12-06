@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { type JobView, rewriteDevtest } from '../api'
 import { ClaudeText } from '../components/Markdown'
-import { useLockScroll } from '../lib/useLockScroll'
-import { bugMedia, bugOutcome, type DevtestBug, isShortFormat, type Media, parseDevtest, scoreLine, ticketRequest } from './devtest'
+import { Group, Popup } from '../components/Popup'
+import { AskAboutBug } from './AskAboutBug'
+import { bugContext, bugMedia, bugOutcome, type DevtestBug, isShortFormat, type Media, parseDevtest, scoreLine, ticketRequest } from './devtest'
 import { type JobRequest, readableAnswer } from './jobs'
 import { Lightbox, MediaStrip, MediaThumb } from './MediaViewer'
 
@@ -43,7 +44,7 @@ const BugActions = ({ bug, job, jobs, fullstack, ask, asked, onDismiss }: BugPro
     )
   if (outcome.state === 'dismissed') return <span className="dt-status muted">Not a bug</span>
   return (
-    <span className="dt-actions" onClick={stop}>
+    <span className="dt-actions ap-actions" onClick={stop}>
       {outcome.state === 'failed' && <span className="action-last-problem">Ticket failed. </span>}
       <button className="btn btn-primary" disabled={busy || fixBlocked !== null} title={fixBlocked ?? 'Creates the bug ticket with the pictures, then starts the next step'} onClick={() => ask(ticketRequest(bug, 'fix', job.id))}>
         {fixLabel}
@@ -59,96 +60,91 @@ const BugActions = ({ bug, job, jobs, fullstack, ask, asked, onDismiss }: BugPro
 }
 
 const BugPopup = (props: BugProps & { onClose: () => void }) => {
-  const { bug, job, onClose } = props
+  const { bug, job, jobs, ask, onClose } = props
   const media = bugMedia(bug)
   const [viewing, setViewing] = useState<number | null>(null)
-  useLockScroll(true)
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || viewing !== null) return
-      event.stopPropagation()
-      onClose()
-    }
-    document.addEventListener('keydown', onKey, true)
-    return () => document.removeEventListener('keydown', onKey, true)
-  }, [onClose, viewing])
   const openFile = (file: string) => setViewing(Math.max(0, media.findIndex((entry) => entry.file === file)))
   return (
-    <div className="dt-popup-shade" onClick={onClose}>
-      <div className="dt-popup" role="dialog" aria-modal="true" aria-label={bug.title} onClick={(event) => event.stopPropagation()}>
-        <header className="dt-popup-head">
-          <div>
-            <div className="dt-bug-head">
-              <span className={`dt-chip dt-chip-${bug.area}`}>{AREA_TEXT[bug.area]}</span>
-              {!bug.sure && <span className="dt-chip dt-chip-unsure">Claude is not sure</span>}
+    <Popup
+      title={bug.summary || bug.title}
+      subtitle={bug.summary ? bug.title : undefined}
+      kicker={
+        <>
+          <span className="ap-tag">{AREA_TEXT[bug.area]}</span>
+          {!bug.sure && <span className="ap-tag ap-tag-orange">Claude is not sure</span>}
+        </>
+      }
+      onClose={onClose}
+      foot={<BugActions {...props} />}
+    >
+      {media.length > 0 && (
+        <Group className="ap-gallery">
+          {media.map((entry, position) => (
+            <figure key={entry.file} className="ap-figure">
+              <MediaThumb jobId={job.id} media={entry} size="large" onOpen={() => setViewing(position)} />
+              {entry.caption && <figcaption>{entry.caption}</figcaption>}
+            </figure>
+          ))}
+        </Group>
+      )}
+      {(bug.actual || bug.expected) && (
+        <div className="ap-compare">
+          {bug.actual && (
+            <div className="ap-group ap-compare-card">
+              <span className="ap-icon ap-icon-red" aria-hidden="true">
+                ✕
+              </span>
+              <div>
+                <div className="ap-compare-label ap-red">What the user sees</div>
+                <div>{bug.actual}</div>
+              </div>
             </div>
-            <h3 className="dt-popup-title">{bug.summary || bug.title}</h3>
-            {bug.summary && <div className="muted">{bug.title}</div>}
-          </div>
-          <button className="btn" onClick={onClose}>
-            Close
-          </button>
-        </header>
-        <div className="dt-popup-body">
-          {media.length > 0 && (
-            <section className="dt-gallery">
-              {media.map((entry, position) => (
-                <figure key={entry.file} className="dt-figure">
-                  <MediaThumb jobId={job.id} media={entry} size="large" onOpen={() => setViewing(position)} />
-                  {entry.caption && <figcaption>{entry.caption}</figcaption>}
-                </figure>
-              ))}
-            </section>
           )}
-          {bug.steps.length > 0 ? (
-            <section className="dt-section">
-              <h4 className="dt-heading">What happens</h4>
-              <ol className="dt-steps">
-                {bug.steps.map((step, position) => (
-                  <li key={position} className="dt-step">
-                    <span className="dt-step-text">{step.text}</span>
-                    {step.media && <MediaThumb jobId={job.id} media={{ file: step.media, caption: step.text }} onOpen={() => openFile(step.media)} />}
-                  </li>
-                ))}
-              </ol>
-            </section>
-          ) : (
-            bug.today && (
-              <section className="dt-section">
-                <h4 className="dt-heading">What happens</h4>
-                <ClaudeText text={bug.today} />
-              </section>
-            )
-          )}
-          {(bug.actual || bug.expected) && (
-            <section className="dt-compare">
-              {bug.actual && (
-                <div className="dt-compare-box dt-compare-now">
-                  <div className="dt-label">What the user sees</div>
-                  <div>{bug.actual}</div>
-                </div>
-              )}
-              {bug.expected && (
-                <div className="dt-compare-box dt-compare-want">
-                  <div className="dt-label">What should happen</div>
-                  <div>{bug.expected}</div>
-                </div>
-              )}
-            </section>
-          )}
-          {bug.dev && (
-            <details className="dt-evidence">
-              <summary className="muted">For developers</summary>
-              <ClaudeText text={bug.dev} />
-            </details>
+          {bug.expected && (
+            <div className="ap-group ap-compare-card">
+              <span className="ap-icon ap-icon-green" aria-hidden="true">
+                ✓
+              </span>
+              <div>
+                <div className="ap-compare-label ap-green">What should happen</div>
+                <div>{bug.expected}</div>
+              </div>
+            </div>
           )}
         </div>
-        <footer className="dt-popup-foot">
-          <BugActions {...props} />
-        </footer>
-        {viewing !== null && <Lightbox jobId={job.id} media={media} start={viewing} onClose={() => setViewing(null)} />}
-      </div>
-    </div>
+      )}
+      {bug.steps.length > 0 ? (
+        <Group title="Steps" className="ap-list">
+          {bug.steps.map((step, position) => (
+            <div key={position} className="ap-row">
+              <span className="ap-num">{position + 1}</span>
+              <span className="ap-row-text">{step.text}</span>
+              {step.media && <MediaThumb jobId={job.id} media={{ file: step.media, caption: step.text }} onOpen={() => openFile(step.media)} />}
+            </div>
+          ))}
+        </Group>
+      ) : (
+        bug.today && (
+          <Group title="Steps">
+            <ClaudeText text={bug.today} />
+          </Group>
+        )
+      )}
+      {bug.dev && (
+        <Group className="ap-list">
+          <details className="ap-disclosure">
+            <summary>For developers</summary>
+            <div className="ap-dev">
+              <ClaudeText text={bug.dev} />
+            </div>
+          </details>
+        </Group>
+      )}
+      <Group title="Ask Claude">
+        <AskAboutBug bug={bug.title} context={bugContext(bug, job.id)} jobs={jobs} ask={ask} />
+      </Group>
+      {viewing !== null && <Lightbox jobId={job.id} media={media} start={viewing} onClose={() => setViewing(null)} />}
+    </Popup>
   )
 }
 

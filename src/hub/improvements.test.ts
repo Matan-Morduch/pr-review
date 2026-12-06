@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type Improvement, improvementColumn, improvementsForOrchestrator, knownForPrompt, mergeFound, parseFound, sections, stageOf } from './improvements'
+import { combinedPrState, type Improvement, improvementColumn, prNumbersOf, improvementsForOrchestrator, knownForPrompt, mergeFound, parseFound, sections, stageOf } from './improvements'
 
 const NOW = '2026-12-04T10:00:00.000Z'
 const LATER = '2026-12-05T10:00:00.000Z'
@@ -131,5 +131,15 @@ describe('improvementColumn', () => {
     expect(improvementColumn({ ...item, prUrl: pr }, [{ kind: 'devtest', subject: 'I-1', state: 'done', result: { failed: 1 } }], 'merged', true)).toBe('devtest')
     expect(improvementColumn({ ...item, prUrl: pr }, [{ kind: 'devtest', subject: 'I-1', state: 'done', result: { failed: 0, bugs: [] } }], 'merged', true)).toBe('done')
     expect(improvementColumn({ ...item, status: 'built' }, [], null, false)).toBe('done')
+  })
+})
+
+describe('the pull requests of an improvement', () => {
+  it('finds every pull request the request names, and waits for all of them', () => {
+    expect(prNumbersOf({ prUrl: 'https://github.com/a/b/pull/14023', detail: 'Backend merged (PRs #14023 and #14026); the frontend PR #14047 is a draft.', update: '' })).toEqual([14023, 14026, 14047])
+    expect(combinedPrState(['merged', 'merged', 'open'])).toBe('open')
+    expect(combinedPrState(['merged', null, 'merged'])).toBe('merged')
+    expect(combinedPrState(['closed', 'merged'])).toBe('merged')
+    expect(combinedPrState([null])).toBeNull()
   })
 })

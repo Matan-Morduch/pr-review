@@ -176,7 +176,21 @@ const devtestPassed = (job: ColumnJob | undefined): boolean => {
 
 export const lastDevtestOf = <J extends ColumnJob>(id: string, jobs: J[]): J | undefined => jobs.findLast((job) => job.kind === 'devtest' && job.subject === id)
 
-export const improvementColumn = (item: Pick<Improvement, 'id' | 'research' | 'prUrl' | 'status'>, jobs: ColumnJob[], prState: 'open' | 'closed' | 'merged' | null, onDemo: boolean): ImprovementColumn => {
+export const prNumbersOf = (item: Pick<Improvement, 'prUrl' | 'detail' | 'update'>): number[] => {
+  const own = /\/pull\/(\d+)/.exec(item.prUrl ?? '')?.[1]
+  const mentioned = [...`${item.detail} ${item.update}`.matchAll(/(?:#|\/pull\/)(\d{3,7})\b/g)].map((found) => found[1])
+  return [...new Set([own, ...mentioned].filter((value): value is string => value !== undefined).map(Number))]
+}
+
+type PrState = 'open' | 'closed' | 'merged' | null
+
+export const combinedPrState = (states: PrState[]): PrState => {
+  const known = states.filter((state): state is Exclude<PrState, null> => state !== null && state !== 'closed')
+  if (known.length === 0) return states.includes('closed') ? 'closed' : null
+  return known.every((state) => state === 'merged') ? 'merged' : 'open'
+}
+
+export const improvementColumn = (item: Pick<Improvement, 'id' | 'research' | 'prUrl' | 'status'>, jobs: ColumnJob[], prState: PrState, onDemo: boolean): ImprovementColumn => {
   const stage = stageOf(item, jobs)
   if (devtestPassed(lastDevtestOf(item.id, jobs))) return 'done'
   if (item.prUrl && prState === 'merged') return onDemo ? 'devtest' : 'demo'

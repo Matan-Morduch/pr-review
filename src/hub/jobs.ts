@@ -207,8 +207,9 @@ const PROMPTS: Record<JobKind, PromptOf> = {
     ].join('\n\n'),
   chat: (ticket, input) =>
     [
-      `Matan writes to you about bug ${input.bug} of project ${ticket}. When this session already holds the investigation or the fix of that bug, answer from what you know and did there; otherwise read the ticket first.`,
-      'Answer him directly, as in a chat: short, in plain words, no closing JSON. Change code, a pull request, Linear or Slack only when his message asks for exactly that; then say what you changed.',
+      `Matan asks you about bug ${input.bug} of project ${ticket}. This conversation is the one place where he asks about any bug of this project, so earlier turns may be about other bugs; keep them apart.`,
+      input.context ? `What the app knows about this bug:\n${input.context}` : 'Read the ticket, its comments and the earlier findings on it when you need them.',
+      'Answer him directly, as in a chat: short, in plain words, no closing JSON. Only answer: do not change code, pull requests, Linear or Slack. When he wants a fix or a ticket, tell him to use the buttons in the app.',
       LIMITS,
       `His message:\n${input.message}`,
     ].join('\n\n'),
@@ -444,8 +445,12 @@ export interface ChatTurn {
   stopped: boolean
 }
 
-export const chatOf = (bugId: string, jobs: Job[]): ChatTurn[] =>
-  jobs.filter((job) => job.kind === 'chat' && job.subject === bugId).map((job) => ({ id: job.id, at: job.createdAt, question: job.input.message ?? '', answer: job.state === 'done' || job.state === 'failed' ? (job.answer ?? '') : null, state: job.state, stopped: job.stopped === true }))
+export const BUG_TALK = 'bug-talk'
+
+export const isChatAbout = (bug: string, job: Pick<Job, 'kind' | 'subject' | 'input'>): boolean => job.kind === 'chat' && (job.subject === bug || (job.subject === BUG_TALK && job.input.bug === bug))
+
+export const chatOf = (bug: string, jobs: Job[]): ChatTurn[] =>
+  jobs.filter((job) => isChatAbout(bug, job)).map((job) => ({ id: job.id, at: job.createdAt, question: job.input.message ?? '', answer: job.state === 'done' || job.state === 'failed' ? (job.answer ?? '') : null, state: job.state, stopped: job.stopped === true }))
 
 const FIELD_LABEL: Record<string, string> = { summary: 'Summary', example: 'Example', tested: 'Tested', detail: 'Detail', branch: 'Branch', prUrl: 'Pull request', area: 'Where the fix belongs', draft: 'Draft message' }
 

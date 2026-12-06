@@ -2,7 +2,7 @@ import type React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { dismissAutomationNotice, fetchJobs, type JobView, requestJob, stopJob } from '../api'
 import { ClaudeText } from '../components/Markdown'
-import { chatOf, chatSize, type Size } from './jobs'
+import { BUG_TALK, chatOf, chatSize, isChatAbout, type Size } from './jobs'
 
 const OPEN_KEY = 'pr-review.bug-chat-open'
 const SIZE_KEY = 'pr-review.bug-chat-size'
@@ -69,7 +69,7 @@ export const BugChat = ({ project, bugId }: { project: string; bugId: string }) 
   }
   const turns = chatOf(bugId, jobs)
   const waiting = sending || turns.some((turn) => turn.answer === null)
-  const unread = jobs.filter((job) => job.kind === 'chat' && job.subject === bugId && job.needsYou)
+  const unread = jobs.filter((job) => isChatAbout(bugId, job) && job.needsYou)
   const load = useCallback(() => {
     fetchJobs(project)
       .then((answer) => setJobs(answer.jobs))
@@ -100,7 +100,7 @@ export const BugChat = ({ project, bugId }: { project: string; bugId: string }) 
     if (!message || waiting) return
     setSending(true)
     setError(null)
-    requestJob(project, { kind: 'chat', subject: bugId, input: { bug: bugId, message } })
+    requestJob(project, { kind: 'chat', subject: BUG_TALK, input: { bug: bugId, message } })
       .then((answer) => {
         setJobs(answer.jobs)
         setDraft('')

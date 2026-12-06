@@ -4,6 +4,7 @@ import { ClaudeText } from '../components/Markdown'
 import { prefetchBug } from './bugDetail'
 import { BugSheet } from './BugSheet'
 import { DevtestReport } from './DevtestReport'
+import { refreshHub } from './useHub'
 import '../work/work.css'
 import { ImprovementsList } from './ImprovementsList'
 import { JOB_TITLE, type JobRequest, readableAnswer } from './jobs'
@@ -241,7 +242,7 @@ export const AutomationPanel = ({ ticket, prs, teamPrs }: { ticket: string; prs:
   const needOf = (card: Card) => (view ? attentionOf(card, view.settings.auto, view.settings.fullstack, card.last?.needsYou === true) : null)
   const needing = cards.filter((card) => needOf(card) !== null).length
   const onCards = new Set((view?.bugs ?? []).flatMap((bug) => jobsOfBug(bug.id, jobs)).map((job) => job.id))
-  const projectJobs = jobs.filter((job) => !onCards.has(job.id) && job.kind !== 'research' && job.kind !== 'build')
+  const projectJobs = jobs.filter((job) => !onCards.has(job.id) && job.kind !== 'research' && job.kind !== 'build' && job.kind !== 'chat')
   const runsNewestFirst = [...projectJobs].reverse()
   const shownRuns = allRuns ? runsNewestFirst : runsNewestFirst.filter((job, position) => position < RUNS_SHOWN || job.needsYou || job.state === 'queued' || job.state === 'running')
   const prLink = (number: number) => {
@@ -309,6 +310,7 @@ export const AutomationPanel = ({ ticket, prs, teamPrs }: { ticket: string; prs:
               onDemoPrs={onDemoPrs}
               fullstack={view?.settings.fullstack ?? null}
               onDismissBug={(id, title) => void dismissDevtestBug(ticket, id, title).then((answer) => setJobs(answer.jobs))}
+              onSync={() => Promise.all([refreshHub(true), act(() => fetchAutomation(ticket)), fetchJobs(ticket).then((answer) => setJobs(answer.jobs))])}
             />
           )}
           {board === 'bugs' && view && view.bugs.length === 0 && !view.pollError && <p className="muted orchestrator-empty">No bug tickets under {ticket}. A sub-ticket (or its sub-ticket) with a "bug" label in Linear shows up here.</p>}

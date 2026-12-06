@@ -1,7 +1,16 @@
 import { type ReactNode, useEffect } from 'react'
 import { useLockScroll } from '../lib/useLockScroll'
 
-export const Popup = ({ title, kicker, onClose, children, foot }: { title: ReactNode; kicker?: ReactNode; onClose: () => void; children: ReactNode; foot?: ReactNode }) => {
+interface Props {
+  title: ReactNode
+  subtitle?: ReactNode
+  kicker?: ReactNode
+  onClose: () => void
+  children: ReactNode
+  foot?: ReactNode
+}
+
+export const Popup = ({ title, subtitle, kicker, onClose, children, foot }: Props) => {
   useLockScroll(true)
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -13,20 +22,28 @@ export const Popup = ({ title, kicker, onClose, children, foot }: { title: React
     return () => document.removeEventListener('keydown', onKey, true)
   }, [onClose])
   return (
-    <div className="dt-popup-shade" onClick={onClose}>
-      <div className="dt-popup" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
-        <header className="dt-popup-head">
-          <div>
-            {kicker && <div className="dt-bug-head">{kicker}</div>}
-            <h3 className="dt-popup-title">{title}</h3>
+    <div className="ap-shade" onClick={onClose}>
+      <div className="ap-sheet" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
+        <header className="ap-head">
+          <div className="ap-head-text">
+            {kicker && <div className="ap-tags">{kicker}</div>}
+            <h3 className="ap-title">{title}</h3>
+            {subtitle && <div className="ap-subtitle">{subtitle}</div>}
           </div>
-          <button className="btn" onClick={onClose}>
-            Close
+          <button className="ap-close" onClick={onClose} aria-label="Close" title="Close (Esc)">
+            ✕
           </button>
         </header>
-        <div className="dt-popup-body">{children}</div>
-        {foot && <footer className="dt-popup-foot">{foot}</footer>}
+        <div className="ap-body">{children}</div>
+        {foot && <footer className="ap-foot">{foot}</footer>}
       </div>
     </div>
   )
 }
+
+export const Group = ({ title, children, className }: { title?: ReactNode; children: ReactNode; className?: string }) => (
+  <section className="ap-group-wrap">
+    {title && <h4 className="ap-group-title">{title}</h4>}
+    <div className={className ? `ap-group ${className}` : 'ap-group'}>{children}</div>
+  </section>
+)

@@ -2,13 +2,13 @@ import { useCallback, useEffect, useState } from 'react'
 import { changeImprovement, fetchImprovements, type JobView } from '../api'
 import { ClaudeText } from '../components/Markdown'
 import { timeAgo } from '../lib/time'
-import { type Improvement, IMPROVEMENT_COLUMNS, improvementColumn, jobsOfImprovement, lastDevtestOf, sections, STAGE_TEXT, STATUS_LABEL, stageOf } from './improvements'
+import { combinedPrState, type Improvement, IMPROVEMENT_COLUMNS, improvementColumn, prNumbersOf, jobsOfImprovement, lastDevtestOf, sections, STAGE_TEXT, STATUS_LABEL, stageOf } from './improvements'
 import { type PrStates, prNumberOf } from './automation'
 import { DevtestReport } from './DevtestReport'
 import { parseDevtest, scoreLine } from './devtest'
 import type { JobRequest } from './jobs'
 import { StepTrack } from './StepTrack'
-import { Popup } from '../components/Popup'
+import { Group, Popup } from '../components/Popup'
 import { slackHref } from '../lib/slackLink'
 
 interface Props {
@@ -22,6 +22,7 @@ interface Props {
   onDemoPrs: ReadonlySet<number>
   fullstack: string | null
   onDismissBug: (jobId: string, title: string) => void
+  onSync: () => Promise<unknown>
 }
 
 const ticketOf = (item: Improvement, jobs: JobView[]): string => {
@@ -45,7 +46,7 @@ const download = (item: Improvement) => {
   URL.revokeObjectURL(link.href)
 }
 
-export const ImprovementsList = ({ ticket, jobs, channel, ask, asked, onStop, prStates, onDemoPrs, fullstack, onDismissBug }: Props) => {
+export const ImprovementsList = ({ ticket, jobs, channel, ask, asked, onStop, prStates, onDemoPrs, fullstack, onDismissBug, onSync }: Props) => {
   const [selected, setSelected] = useState<string | null>(null)
   const [items, setItems] = useState<Improvement[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -67,8 +68,16 @@ export const ImprovementsList = ({ ticket, jobs, channel, ask, asked, onStop, pr
 
   const onBoard = [...active, ...closed.filter((item) => item.status === 'built')]
   const columnOf = (item: Improvement) => {
-    const number = prNumberOf(item.prUrl)
-    return improvementColumn(item, jobs, number === null ? null : (prStates[number] ?? null), number !== null && onDemoPrs.has(number))
+    const numbers = prNumbersOf(item)
+    return improvementColumn(item, jobs, combinedPrState(numbers.map((number) => prStates[number] ?? null)), numbers.some((number) => onDemoPrs.has(number)))
+  }
+  const repoOf = (item: Improvement) => /github\.com\/([^/]+\/[^/]+)\/pull/.exec(item.prUrl ?? '')?.[1] ?? 'anchor-g/mono'
+  const [syncing, setSyncing] = useState(false)
+  const sync = () => {
+    setSyncing(true)
+    void Promise.all([onSync(), fetchImprovements(ticket).then((answer) => setItems(answer.items))])
+      .catch((failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)))
+      .finally(() => setSyncing(false))
   }
   const open = (item: Improvement) => {
     setSelected(item.id)
@@ -139,7 +148,7 @@ export const ImprovementsList = ({ ticket, jobs, channel, ask, asked, onStop, pr
       <>
           {item.update && (
             <div className="improve-update">
-              <strong>What changed:</strong> {item.update}
+              <strong>From Slack, {timeAgo(item.updatedAt)}:</strong> {item.update}
             </div>
           )}
           <div>
@@ -300,12 +309,29 @@ export const ImprovementsList = ({ ticket, jobs, channel, ask, asked, onStop, pr
           title={chosen.title}
           kicker={
             <>
-              <span className={`state-pill state-pill-${chosen.status}`}>{STATUS_LABEL[chosen.status]}</span>
-              <span className="muted">{IMPROVEMENT_COLUMNS.find((column) => column.column === columnOf(chosen))?.title}</span>
+              <span className="ap-tag ap-tag-blue">{IMPROVEMENT_COLUMNS.find((column) => column.column === columnOf(chosen))?.title}</span>
+              <span className="ap-tag">{STATUS_LABEL[chosen.status]} in Slack</span>
+              <button className="ap-sync" disabled={syncing} onClick={sync} title="Reads the pull requests from GitHub and the rollout to demo again now. The app also does this by itself every few minutes">
+                {syncing ? <span className="spinner" /> : '↻'} {syncing ? 'Syncing…' : 'Sync'}
+              </button>
             </>
           }
           onClose={() => setSelected(null)}
         >
+          {prNumbersOf(chosen).length > 0 && (
+            <Group title="Pull requests, live from GitHub" className="ap-list">
+              {prNumbersOf(chosen).map((number) => {
+                const state = prStates[number] ?? null
+                const own = appLinkOf(`https://github.com/${repoOf(chosen)}/pull/${number}`)
+                return (
+                  <a key={number} className="ap-row ap-link-row" href={own ?? `https://github.com/${repoOf(chosen)}/pull/${number}`}>
+                    <span className="ap-row-text">#{number}</span>
+                    <span className={`ap-state ap-state-${state ?? 'unknown'}`}>{state === 'merged' ? (onDemoPrs.has(number) ? 'Merged · on demo' : 'Merged') : state === 'open' ? 'Open' : state === 'closed' ? 'Closed' : 'Not in this project'}</span>
+                  </a>
+                )
+              })}
+            </Group>
+          )}
           <div className="improve-popup">{body(chosen)}</div>
           {chosenTest && chosenTest.state === 'done' && (
             <section className="dt-section">

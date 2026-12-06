@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dueAtHours, failureLine, followUps, type Job, jobPrompt, jobSummary, laterSteps, needsYou, parseJobResult, chatOf, chatSize, keepsSession, readableAnswer, laneOf, monitorDue, nextToStart } from './jobs'
+import { BUG_TALK, dueAtHours, failureLine, followUps, type Job, jobPrompt, jobSummary, laterSteps, needsYou, parseJobResult, chatOf, chatSize, keepsSession, readableAnswer, laneOf, monitorDue, nextToStart } from './jobs'
 
 const settings = { fullstack: 'Dana Levi', slackChannel: '#shop-checkout', auto: true }
 
@@ -332,5 +332,20 @@ describe('retrying a job', () => {
     expect(prompt.startsWith('This task was tried before and stopped: You\'ve hit your Fable limit')).toBe(true)
     expect(prompt).toContain('continue from where it stopped')
     expect(prompt.endsWith('Build improvement I-3.')).toBe(true)
+  })
+})
+
+describe('one conversation for every bug question', () => {
+  it('shows each bug only its own turns from the shared session, and old per-bug chats too', () => {
+    const shared = (bug: string, message: string) => ({ id: message, ticket: 'SHOP-1', kind: 'chat' as const, subject: BUG_TALK, input: { bug, message }, state: 'done' as const, by: 'you' as const, createdAt: '', startedAt: null, finishedAt: null, result: null, answer: 'a', seen: true })
+    const jobs = [shared('SHOP-2', 'why?'), shared('Negative bill accepted', 'how?'), { ...shared('SHOP-2', 'old'), subject: 'SHOP-2' }]
+    expect(chatOf('SHOP-2', jobs).map((turn) => turn.question)).toEqual(['why?', 'old'])
+    expect(chatOf('Negative bill accepted', jobs).map((turn) => turn.question)).toEqual(['how?'])
+  })
+
+  it('tells Claude to answer only and passes what the app knows', () => {
+    const prompt = jobPrompt({ ticket: 'SHOP-1', kind: 'chat', input: { bug: 'Negative bill accepted', message: 'why?', context: 'Backend. Steps: 1. click' } }, settings)
+    expect(prompt).toContain('do not change code')
+    expect(prompt).toContain('Steps: 1. click')
   })
 })

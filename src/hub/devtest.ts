@@ -206,3 +206,17 @@ export const jobMedia = (result: Record<string, unknown> | null): Media[] => {
   for (const entry of [...parseMedia(result.media), ...cases, ...(video ? [{ file: video, caption: 'The full run' }] : [])]) if (!byFile.has(entry.file)) byFile.set(entry.file, entry)
   return [...byFile.values()]
 }
+
+export const bugContext = (bug: DevtestBug, jobId: string): string =>
+  [
+    `Found by the dev test (app job ${jobId}); its pictures and videos are in ${mediaDirOf(jobId)} on this machine.`,
+    `Title: ${bug.title}`,
+    bug.summary && `In short: ${bug.summary}`,
+    `Area: ${bug.area}${bug.sure ? '' : ' (the dev test was not sure it is a bug)'}`,
+    stepsText(bug) && `Steps:\n${stepsText(bug)}`,
+    bug.actual && `What the user sees: ${bug.actual}`,
+    bug.expected && `What should happen: ${bug.expected}`,
+    bug.dev && `For developers: ${bug.dev}`,
+  ]
+    .filter(Boolean)
+    .join('\n')
