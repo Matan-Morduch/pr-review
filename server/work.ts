@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { currentRun, type OnFinish, startRun, stopRun } from './claude.ts'
-import { myOpenTickets, type OpenTicket } from './hub.ts'
+import { assignTicketToMe, ensureProjectFor, myOpenTickets, type OpenTicket } from './hub.ts'
 import { allMachines, type Machine, machineById, machineOfProject } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { COMMON, runRemoteNode } from './vm.ts'
@@ -51,6 +51,7 @@ import {
   type WorkKind,
   STEP_LABEL,
   ticketsOfWork,
+  fixTicketOf,
 } from '../src/work/work.ts'
 import {
   alertsPrompt,
@@ -456,6 +457,7 @@ export const afterWork =
         if (team) await pullDesign(work.id, team, boards.map((board) => board.file ?? '').filter(Boolean)).catch((error: unknown) => console.error('[pr-review] design boards could not be copied', error))
       }
       const saved = await change(work.id, (item) => applyResult(item, work.step, status, result, work.payload, at))
+      if (work.step === 'fix' && status === 'done' && saved.fix?.pr) await adoptFixTicket(saved.id).catch((error: unknown) => console.error('[pr-review] the fix ticket could not be added as a project', error))
       if (work.step === 'design' && work.payload?.thenUnderstand === true) await runStep(saved.id, { step: 'understand' }).catch((error: unknown) => console.error('[pr-review] could not start reading', error))
       if (work.step === 'task-plan' && work.payload?.thenRun === true && status === 'done' && saved.task && saved.task.plan.length > 0) await runStep(saved.id, { step: 'task-run' }).catch((error: unknown) => console.error('[pr-review] could not start the task', error))
     })().catch((error: unknown) => console.error('[pr-review] a work step result could not be saved', error))
@@ -680,6 +682,15 @@ export const removeAlert = async (body: Record<string, unknown>) => {
   const stored = await readAlerts()
   await writeJson(ALERTS_FILE, { ...stored, removed: [...(stored.removed ?? []).filter((known) => known !== link), link].slice(-MAX_REMOVED) })
   return loadAlerts()
+}
+
+export const adoptFixTicket = async (id: string): Promise<WorkView> => {
+  const item = await requireItem(requireId(id))
+  const ticket = fixTicketOf(item)
+  if (!ticket) throw new HttpError(409, 'No Linear ticket found for this fix')
+  const [project, assigned] = await Promise.all([ensureProjectFor(ticket), assignTicketToMe(ticket).catch(() => false)])
+  console.log(`[pr-review] fix of ${id}: ${ticket} ${project === 'added' ? 'added as a project' : 'already in a project'}${assigned ? ', assigned to you' : ''}`)
+  return viewOf(await change(id, (current) => ({ ...current, fixTicket: { ticket, project, assigned } })))
 }
 
 export const closeInvestigation = async (id: string): Promise<WorkView> => {

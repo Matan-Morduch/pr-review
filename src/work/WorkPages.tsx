@@ -1488,6 +1488,17 @@ const AlertView = ({ item, act, step, onClose }: { item: WorkView; act: (work: (
         <section className="wk-group" aria-label="Fix">
           <h2 className="wk-section-label">Fix</h2>
           <div className="wk-box">
+            {item.fixTicket && (
+              <div className="wk-box-row muted">
+                <a href={`?project=${item.fixTicket.ticket}`} onClick={go(`?project=${item.fixTicket.ticket}`)}>
+                  {item.fixTicket.ticket}
+                </a>
+                <span>
+                  {item.fixTicket.project === 'added' ? 'added to your projects' : 'already in your projects'}
+                  {item.fixTicket.assigned ? ' · assigned to you' : ''}
+                </span>
+              </div>
+            )}
             <div className="wk-box-row">
               <span className={item.fix.verdict === 'verified' ? 'hub-text-approved' : 'hub-text-changed'}>{item.fix.verdict}</span>
               {item.fix.pr && (

@@ -392,3 +392,16 @@ describe('your context for one step', () => {
     expect(withStepContext('Step: fix and test.', 'Fix it', undefined)).toEqual({ prompt: 'Step: fix and test.', shown: 'Fix it' })
   })
 })
+
+describe('the ticket a fix belongs to', () => {
+  it('takes the ticket Claude reports, else the work ticket, the title, then a Linear link', async () => {
+    const { parseFix, fixTicketOf } = await import('./work')
+    expect(parseFix(JSON.stringify({ fix: { pr: 'https://github.com/anchor-g/mono/pull/14028', verdict: 'partial', summary: 's', ticket: 'ANCR-8985' } }))?.ticket).toBe('ANCR-8985')
+    const item = (extra: Record<string, unknown>) => ({ ticket: null, title: '', links: [], fix: null, ...extra }) as never
+    expect(fixTicketOf(item({ fix: { ticket: 'ANCR-1' }, ticket: 'ANCR-2' }))).toBe('ANCR-1')
+    expect(fixTicketOf(item({ ticket: 'ANCR-2' }))).toBe('ANCR-2')
+    expect(fixTicketOf(item({ title: 'ANCR-8985 "Add to bill" does nothing' }))).toBe('ANCR-8985')
+    expect(fixTicketOf(item({ links: [{ kind: 'linear', url: 'https://linear.app/sayanchor/issue/ANCR-77/x' }] }))).toBe('ANCR-77')
+    expect(fixTicketOf(item({}))).toBeNull()
+  })
+})

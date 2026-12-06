@@ -147,7 +147,8 @@ export const fixPrompt = (slug: string) =>
     'Step: fix and test. Matan chose to fix it.',
     `Follow the Spec Kit bug flow for .specify/bugs/${slug}/: run the speckit-bug-fix skill with a failing test first, then the speckit-bug-test skill: reproduce, verify. Commit with the repo's commit format and open a draft pull request. Do not commit the .specify/bugs folder.`,
     ANSWER_LAST,
-    '{"fix": {"pr": "https://github.com/anchor-g/mono/pull/1", "verdict": "verified", "summary": ""}}',
+    'Put in "ticket" the Linear ticket the pull requests are for (the one in their titles).',
+    '{"fix": {"pr": "https://github.com/anchor-g/mono/pull/1", "verdict": "verified", "summary": "", "ticket": "ANCR-1"}}',
   ].join('\n')
 
 export const closePrompt = (link: string, tickets: readonly string[]) =>

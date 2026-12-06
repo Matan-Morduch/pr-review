@@ -137,6 +137,7 @@ export interface FixResult {
   pr: string | null
   verdict: 'verified' | 'partial' | 'failed'
   summary: string
+  ticket?: string | null
 }
 
 export interface CheckResult {
@@ -185,6 +186,7 @@ export interface WorkItem {
   archived: boolean
   closed?: { at: string; x: string; canceled: string[]; note: string } | null
   task: TaskState | null
+  fixTicket?: { ticket: string; project: 'added' | 'already'; assigned: boolean } | null
 }
 
 export const STAGES: Record<WorkKind, { id: string; label: string; detail: string }[]> = {
@@ -483,7 +485,8 @@ export const parseFix = (answer: string): FixResult | null => {
   const verdict = fix.verdict === 'verified' || fix.verdict === 'partial' || fix.verdict === 'failed' ? fix.verdict : null
   if (!verdict) return null
   const pr = str(fix.pr, 300)
-  return { pr: /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+$/.test(pr) ? pr : null, verdict, summary: str(fix.summary, 3000) }
+  const ticket = str(fix.ticket, 40).toUpperCase()
+  return { pr: /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+$/.test(pr) ? pr : null, verdict, summary: str(fix.summary, 3000), ticket: TICKET.test(ticket) ? ticket : null }
 }
 
 export const parseCheck = (answer: string, at: string): CheckResult => {
@@ -641,3 +644,8 @@ export const investigationState = (item: Pick<WorkItem, 'archived' | 'alert' | '
   if (item.alert) return { label: `Assessed · ${NEXT_WORDS[item.alert.next] ?? item.alert.next}`, tone: 'you' }
   return { label: 'Not investigated', tone: 'idle' }
 }
+
+const TICKET_IN_TEXT = /\b([A-Z][A-Z0-9]+-\d+)\b/
+
+export const fixTicketOf = (item: Pick<WorkItem, 'ticket' | 'title' | 'links' | 'fix'>): string | null =>
+  item.fix?.ticket ?? item.ticket ?? TICKET_IN_TEXT.exec(item.title)?.[1] ?? ticketsOfWork(item)[0] ?? null

@@ -97,6 +97,21 @@ export const addProject = async (value: unknown) => {
   return loadHub(true)
 }
 
+export const assignTicketToMe = async (ticket: string): Promise<boolean> => {
+  const key = (await readConfig()).linearApiKey
+  if (!key) return false
+  const { viewer } = await linearRequest<{ viewer: { id: string } }>(key, 'query { viewer { id } }', {})
+  const { issueUpdate } = await linearRequest<{ issueUpdate: { success: boolean } }>(key, 'mutation($id: String!, $assignee: String!) { issueUpdate(id: $id, input: { assigneeId: $assignee }) { success } }', { id: requireTicket(ticket), assignee: viewer.id })
+  return issueUpdate.success
+}
+
+export const ensureProjectFor = async (ticket: string): Promise<'added' | 'already'> => {
+  const hub = await loadHub(false)
+  if (hub.projects.some((project) => project.ticket === ticket || project.tickets.some((entry) => entry.id === ticket))) return 'already'
+  await addProject(ticket)
+  return 'added'
+}
+
 export const removeProject = async (value: unknown) => {
   const ticket = requireTicket(value)
   const stored = await readProjects()
