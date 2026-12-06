@@ -24,6 +24,7 @@ export interface Job {
   cwd?: string
   stopped?: boolean
   reached?: Record<string, string>
+  retryReason?: string
 }
 
 export interface JobRequest {
@@ -223,6 +224,13 @@ export const demoToolNote = (toolPath: string): string =>
     'The script saves what it creates and returns the saved account on the next call, so the same few accounts serve every test. Use those. Pass --new only when the test cannot work on a used account (a sign-up or first-login flow, or data that must start empty), and say in your answer why you needed it.',
     'Each call prints the email and password. It works on demo only; never try to point it, or anything like it, at production.',
   ].join('\n')
+
+export const retryPrompt = (prompt: string, reason: string): string =>
+  [
+    `This task was tried before and stopped: ${reason.replace(/\s+/g, ' ').slice(0, 300)}`,
+    'When this conversation already shows your earlier work on it, continue from where it stopped instead of starting over: check what is already done (ticket, branch, commits, pull request) and do not do it twice. Otherwise start from the beginning. The task:',
+    prompt,
+  ].join('\n\n')
 
 export const jobPrompt = (job: Pick<Job, 'ticket' | 'kind' | 'input'>, settings: ProjectSettings, demoTool: string | null = null): string => {
   const base = PROMPTS[job.kind](job.ticket, job.input, settings)

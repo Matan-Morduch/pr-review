@@ -7,10 +7,10 @@ import { loadHub, readProjects } from './hub.ts'
 import { afterImprovementJob, knownImprovements } from './improvements.ts'
 import { machineOfProject } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
-import { repoRoot, syncTool } from './vm.ts'
+import { readTranscript, repoRoot, syncTool } from './vm.ts'
 import type { ServerNotice } from '../src/hub/automation.ts'
 import { reachedSteps, stepsView } from '../src/hub/agentSteps.ts'
-import { DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, keepsSession, laneOf, monitorDue, nextToStart, usesDemo, needsYou, parseJobResult } from '../src/hub/jobs.ts'
+import { DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, keepsSession, laneOf, monitorDue, nextToStart, usesDemo, needsYou, parseJobResult, failureLine, retryPrompt } from '../src/hub/jobs.ts'
 
 const FILE = path.join(DATA_DIR, 'jobs.json')
 const TICK_MS = 60_000
@@ -140,9 +140,13 @@ const start = async (job: Job): Promise<void> => {
     if (!cwd) throw new Error(`no clone of ${repo} on ${machine.name}`)
     const demoTool = usesDemo(job.kind) ? (await syncTool('anchor-demo.mjs', await readFile(DEMO_TOOL, 'utf8'), machine.host)).path : null
     const known = keepsSession(job.kind) ? marked.sessions[sessionKey(job)] : undefined
-    const session = known && known.cwd === cwd ? { sessionId: known.sessionId, resume: true } : { sessionId: randomUUID(), resume: false }
+    const own = job.retryReason !== undefined && job.sessionId && job.cwd === cwd ? { sessionId: job.sessionId, cwd } : undefined
+    const kept = own ?? known
+    const session = kept && kept.cwd === cwd ? { sessionId: kept.sessionId, resume: true } : { sessionId: randomUUID(), resume: false }
     await changeJob(job.id, (before) => ({ ...before, sessionId: session.sessionId, cwd }))
-    startRun(jobKey(job.id), { kind: `job:${job.kind}`, prompt: jobPrompt(job.kind === 'improvements' ? { ...job, input: { ...job.input, known: await knownImprovements(job.ticket) } } : job, settings, demoTool), path: cwd, ...session, host: machine.host }, afterJob(followUp), followUp)
+    const task = jobPrompt(job.kind === 'improvements' ? { ...job, input: { ...job.input, known: await knownImprovements(job.ticket) } } : job, settings, demoTool)
+    const prompt = job.retryReason !== undefined ? retryPrompt(task, job.retryReason) : task
+    startRun(jobKey(job.id), { kind: `job:${job.kind}`, prompt, path: cwd, ...session, host: machine.host }, afterJob(followUp), followUp)
   } catch (failure) {
     afterJob(followUp)('error', failure instanceof Error ? failure.message : String(failure), { id: '', kind: '', status: 'error', startedAt: '', finishedAt: null, sessionId: '', result: null, events: [] })
   }
@@ -247,9 +251,51 @@ export const listAgents = async () => {
         activity: job.state === 'running' ? lastActivity(job.id) : '',
         summary: job.state === 'done' || job.state === 'failed' ? jobSummary(job) : '',
         prUrl: typeof job.result?.prUrl === 'string' ? job.result.prUrl : null,
+        hasSession: Boolean(job.sessionId && job.cwd),
+        failure: job.state === 'failed' && !job.stopped ? failureLine(job.answer) : '',
       }))
       .reverse(),
   }
+}
+
+const findJob = async (id: string): Promise<Job> => {
+  const job = (await read()).jobs.find((candidate) => candidate.id === id)
+  if (!job) throw new HttpError(404, 'No such job')
+  return job
+}
+
+export const retryAgent = async (body: Record<string, unknown>) => {
+  const job = await findJob(typeof body.id === 'string' ? body.id : '')
+  if (job.state !== 'failed') throw new HttpError(409, 'Only a failed or stopped job can be retried')
+  const reason = job.stopped ? 'Matan stopped it.' : failureLine(job.answer)
+  await changeJob(job.id, (before) => ({ ...before, state: 'queued', by: 'you', retryReason: reason, startedAt: null, finishedAt: null, result: null, answer: null, seen: false, stopped: false, reached: {} }))
+  await pump(job.ticket)
+  return listAgents()
+}
+
+const MAX_MESSAGE = 8000
+const AFTER_MESSAGE = 'When this finishes the task you were given in this conversation, end with the same one line of JSON it asked for.'
+
+export const messageAgent = async (body: Record<string, unknown>) => {
+  const job = await findJob(typeof body.id === 'string' ? body.id : '')
+  const text = typeof body.text === 'string' ? body.text.trim().slice(0, MAX_MESSAGE) : ''
+  if (!text) throw new HttpError(400, 'Write a message first')
+  if (job.state === 'running' || job.state === 'queued') throw new HttpError(409, 'It is still working; wait until it stops')
+  if (!job.sessionId || !job.cwd) throw new HttpError(409, 'This job has no Claude session to continue')
+  const machine = await machineOfProject(job.ticket)
+  const followUp: JobFollowUp = { type: 'job', id: job.id }
+  await changeJob(job.id, (before) => ({ ...before, state: 'running', by: 'you', startedAt: new Date().toISOString(), finishedAt: null, stopped: false, seen: false }))
+  startRun(jobKey(job.id), { kind: `job:${job.kind}`, prompt: `Message from Matan:\n${text}\n\n${AFTER_MESSAGE}`, path: job.cwd, sessionId: job.sessionId, resume: true, host: machine.host }, afterJob(followUp), followUp)
+  return listAgents()
+}
+
+const AGENT_TRANSCRIPT = 400
+
+export const agentTranscript = async (id: string) => {
+  const job = await findJob(id)
+  if (!job.sessionId || !job.cwd) throw new HttpError(409, 'This job has no Claude session yet')
+  const machine = await machineOfProject(job.ticket)
+  return readTranscript(job.cwd, job.sessionId, AGENT_TRANSCRIPT, machine.host)
 }
 
 export const requestJob = async (ticket: string, body: Record<string, unknown>) => {

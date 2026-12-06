@@ -133,7 +133,7 @@ export const createTicketPrompt = (title: string, description: string) =>
 
 export const investigatePrompt = () =>
   [
-    'Step: investigate and assess. Read only: change no code, no data, no settings, post nothing.',
+    'Step: investigate and assess. First add the :eyes: reaction (eyes) to the top message of the alert thread in the links, so the team sees someone is on it; that is the only thing you write in Slack. Apart from it this step is read only: change no code, no data, no settings, post nothing.',
     'Use the investigate skill on the alert in the links (Sentry, logs, the read-only database, recent changes, demo). Then run the speckit-bug-assess skill (Spec Kit’s bug flow, non-interactive: pick the slug yourself) so the assessment lands in .specify/bugs/<slug>/assessment.md in your worktree.',
     'Say plainly how sure you are. Suggest the next step: fix (small and clear), ticket (someone else should take it), idea (it needs a real change), or nothing (not a bug). Draft a short reply for the alert thread; it is only sent if Matan clicks Send.',
     ANSWER_LAST,

@@ -212,7 +212,7 @@ export const StartPage = () => {
         <section className="wk-table" aria-label="Alerts">
           <div className="wk-table-head">
             <span className="muted">
-              #production and #rnd-escalations, last 3 days, without the ones marked done or declined. Read on {alerts?.machineName ?? '…'}
+              #rnd-escalations first, then #production, last 3 days, without the ones marked done or declined. Read on {alerts?.machineName ?? '…'}
               {alerts?.loadedAt ? ` · ${timeAgo(alerts.loadedAt)}` : ''}. Nothing is investigated until you press Investigate.
             </span>
             <span className="file-spacer" />
@@ -224,25 +224,51 @@ export const StartPage = () => {
             {alerts?.warning && <div className="hub-text-changed wk-table-empty">{alerts.warning}</div>}
             {alerts?.error && <div className="hub-text-changed wk-table-empty">{alerts.error}</div>}
             {alerts && alerts.alerts.length === 0 && !alerts.loading && <div className="muted wk-table-empty">No open alerts.</div>}
-            {alerts?.alerts.map((alert) => (
-              <div key={alert.link} className={`wk-row${alert.handled ? ' wk-row-done' : ''}${seenAlerts && !seenAlerts.includes(alert.link) ? ' wk-row-new' : ''}`}>
-                <span className="muted wk-row-channel">{alert.channel}</span>
-                <a className="wk-row-title" href={alert.link} target="_blank" rel="noreferrer">
-                  {alert.title}
-                </a>
-                <span className="muted wk-row-when">{alert.at ? timeAgo(alert.at) : ''}</span>
-                {working.has(alert.link) ? (
-                  <span className="muted">investigating</span>
-                ) : (
-                  <button className="btn" disabled={busy !== null} onClick={() => void investigate(alert.link, alert.title)}>
-                    {busy === alert.link ? 'Starting…' : 'Investigate'}
-                  </button>
-                )}
-                <button className="icon-button wk-row-remove" aria-label={`Remove ${alert.title} from the list`} title="Remove from the list" onClick={() => void remove(alert.link)}>
-                  ×
-                </button>
-              </div>
-            ))}
+            {alerts && alerts.alerts.length > 0 && (
+              <table className="wk-alerts">
+                <thead>
+                  <tr>
+                    <th scope="col">Channel</th>
+                    <th scope="col">Alert</th>
+                    <th scope="col">Posted</th>
+                    <th scope="col">
+                      <span className="visually-hidden">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {alerts.alerts.map((alert) => (
+                    <tr key={alert.link} className={`${alert.handled ? 'wk-row-done' : ''}${seenAlerts && !seenAlerts.includes(alert.link) ? ' wk-row-new' : ''}`}>
+                      <td className="wk-alert-channel">
+                        <span className={alert.channel === '#rnd-escalations' ? 'wk-channel wk-channel-escalation' : 'wk-channel'}>{alert.channel}</span>
+                      </td>
+                      <td className="wk-alert-title">{alert.title}</td>
+                      <td className="muted wk-alert-when">{alert.at ? timeAgo(alert.at) : ''}</td>
+                      <td className="wk-alert-actions">
+                        {working.has(alert.link) ? (
+                          <span className="muted">Investigating</span>
+                        ) : (
+                          <button
+                            className="btn"
+                            disabled={busy !== null}
+                            onClick={() => void investigate(alert.link, alert.title)}
+                            title="Claude adds 👀 to the alert in Slack so the team sees it is taken, then investigates read-only on the team machine"
+                          >
+                            {busy === alert.link ? 'Starting…' : 'Investigate'}
+                          </button>
+                        )}
+                        <a className="btn" href={alert.link} target="_blank" rel="noreferrer" title="Opens the thread in Slack">
+                          View in Slack
+                        </a>
+                        <button className="icon-button wk-row-remove" aria-label={`Remove ${alert.title} from the list`} title="Remove from the list" onClick={() => void remove(alert.link)}>
+                          ×
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         </section>
       )}

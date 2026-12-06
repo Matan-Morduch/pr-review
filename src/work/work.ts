@@ -560,6 +560,15 @@ export const parseAlerts = (answer: string): AlertEntry[] | null => {
 
 const CLOSED_MARKS = new Set(['done', 'declined'])
 
+const CHANNEL_ORDER = ['#rnd-escalations', '#production']
+const channelRank = (channel: string) => {
+  const rank = CHANNEL_ORDER.indexOf(channel)
+  return rank < 0 ? CHANNEL_ORDER.length : rank
+}
+
+export const orderAlerts = <T extends Pick<AlertEntry, 'channel' | 'at'>>(alerts: readonly T[]): T[] =>
+  [...alerts].sort((left, right) => channelRank(left.channel) - channelRank(right.channel) || right.at.localeCompare(left.at))
+
 export const visibleAlerts = (alerts: readonly AlertEntry[], removed: readonly string[]): AlertEntry[] => {
   const hidden = new Set(removed)
   return alerts.filter((alert) => !hidden.has(alert.link))

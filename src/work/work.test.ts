@@ -289,3 +289,20 @@ describe('alert list', () => {
     expect(visibleAlerts([alert('a'), alert('b')], ['a']).map((entry) => entry.link)).toEqual(['b'])
   })
 })
+
+describe('order of the alerts', () => {
+  it('puts #rnd-escalations first and #production second, newest first within each', async () => {
+    const { orderAlerts } = await import('./work')
+    const alert = (channel: string, at: string) => ({ channel, link: `${channel}${at}`, at, title: '', source: 'other' as const, handled: false })
+    const ordered = orderAlerts([alert('#production', '2026-12-05T10:00:00Z'), alert('#rnd-escalations', '2026-12-04T10:00:00Z'), alert('#production', '2026-12-05T12:00:00Z'), alert('#rnd-escalations', '2026-12-05T09:00:00Z')])
+    expect(ordered.map((entry) => `${entry.channel} ${entry.at.slice(8, 13)}`)).toEqual(['#rnd-escalations 05T09', '#rnd-escalations 04T10', '#production 05T12', '#production 05T10'])
+  })
+})
+
+describe('investigating an alert', () => {
+  it('marks the alert with eyes in Slack, and writes nothing else there', async () => {
+    const { investigatePrompt } = await import('./prompts')
+    expect(investigatePrompt()).toContain(':eyes:')
+    expect(investigatePrompt()).toContain('the only thing you write in Slack')
+  })
+})

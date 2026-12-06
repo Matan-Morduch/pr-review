@@ -316,3 +316,13 @@ describe('improvement requests', () => {
     expect(jobSummary(job({ kind: 'research', state: 'done', result: { worth: 'yes', effort: 'small', summary: 'Cheap and useful.' } }))).toBe('worth building, small effort: Cheap and useful.')
   })
 })
+
+describe('retrying a job', () => {
+  it('asks Claude to continue from where it stopped, with the full task under it', async () => {
+    const { retryPrompt } = await import('./jobs')
+    const prompt = retryPrompt('Build improvement I-3.', "You've hit your Fable limit")
+    expect(prompt.startsWith('This task was tried before and stopped: You\'ve hit your Fable limit')).toBe(true)
+    expect(prompt).toContain('continue from where it stopped')
+    expect(prompt.endsWith('Build improvement I-3.')).toBe(true)
+  })
+})

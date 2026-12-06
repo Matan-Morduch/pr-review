@@ -1166,3 +1166,142 @@ a.wk-row:hover {
 .run-body .step-track {
   margin: 4px 0 8px;
 }
+
+.wk-alerts {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.wk-alerts th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 8px 16px;
+  background: var(--bg-muted);
+  border-top: 1px solid var(--border-muted);
+  border-bottom: 1px solid var(--border-muted);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.wk-alerts td {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border-muted);
+  vertical-align: middle;
+}
+
+.wk-alerts tbody tr:hover {
+  background: var(--hover);
+}
+
+.wk-alert-channel {
+  width: 140px;
+  white-space: nowrap;
+}
+
+.wk-channel {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--control);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.wk-channel-escalation {
+  background: var(--you-tint, #40300f);
+  color: var(--you, #ffb340);
+}
+
+.wk-alert-title {
+  color: var(--text);
+}
+
+.wk-alert-when {
+  width: 96px;
+  white-space: nowrap;
+}
+
+.wk-alert-actions {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.wk-alert-actions > * + * {
+  margin-left: 8px;
+}
+
+.agent-failure {
+  display: block;
+  color: var(--red);
+  font-size: 12px;
+}
+
+.agent-summary {
+  display: block;
+  font-size: 12px;
+}
+
+.agent-row .wk-row-title {
+  display: block;
+  -webkit-line-clamp: unset;
+}
+
+.agent-console {
+  padding-bottom: 40px;
+}
+
+.agent-failed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.agent-transcript {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.agent-msg {
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--bg-muted);
+}
+
+.agent-msg-me {
+  background: #1d2a3c;
+}
+
+.agent-msg-who {
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+
+.agent-tools {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--bg-inset);
+  color: var(--muted);
+  font: 12px var(--mono);
+}
+
+.agent-compose {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: end;
+  padding: 12px 0;
+  background: var(--bg);
+}
+
+.agent-compose textarea {
+  min-height: 64px;
+}

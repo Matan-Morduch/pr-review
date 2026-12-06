@@ -6,7 +6,7 @@ import { HubPage, ProjectPage } from './hub/Pages'
 import { NewWorkPage, StartPage, WorkPage } from './work/WorkPages'
 import { TodayPage } from './work/TodayPage'
 import { MergeQueuePage } from './work/MergeQueuePage'
-import { AgentsPage } from './work/AgentsPage'
+import { AgentConsolePage, AgentsPage } from './work/AgentsPage'
 import { TICKET_ID } from './hub/hub'
 import { refreshHub } from './hub/useHub'
 import { listenForPages, pageVisit, subscribeToPages } from './lib/pageHistory'
@@ -49,6 +49,8 @@ const Root = () => {
     <NewWorkPage key={visit} kind={newKind} />
   ) : params.get('merge') ? (
     <MergeQueuePage key={visit} />
+  ) : /^[0-9a-f-]{36}$/.test(params.get('agent') ?? '') ? (
+    <AgentConsolePage key={visit} id={params.get('agent') ?? ''} />
   ) : params.get('agents') ? (
     <AgentsPage key={visit} />
   ) : params.get('today') ? (

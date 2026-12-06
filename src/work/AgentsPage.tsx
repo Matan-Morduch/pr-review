@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react'
-import { type AgentView, fetchAgents } from '../api'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type AgentView, fetchAgents, fetchAgentTranscript, messageAgent, retryAgent, type Transcript } from '../api'
+import { ClaudeText } from '../components/Markdown'
+import { toConsoleItems } from '../lib/transcript'
 import { Drawer, HubTopBar } from '../hub/Chrome'
 import { projectLink } from '../hub/hub'
 import { StepTrack } from '../hub/StepTrack'
@@ -20,6 +22,8 @@ const follow = (href: string) => (event: { preventDefault: () => void }) => {
   openPage(href)
 }
 
+const consoleLink = (id: string) => `?agent=${encodeURIComponent(id)}`
+
 const Working = ({ agent }: { agent: AgentView }) => {
   const elapsed = useElapsed(agent.startedAt)
   const pr = agent.prUrl ? prPage(agent.prUrl) : null
@@ -35,6 +39,11 @@ const Working = ({ agent }: { agent: AgentView }) => {
             {agent.title} · <a href={projectLink(agent.ticket)} onClick={follow(projectLink(agent.ticket))} className="hub-code">{agent.ticket}</a> · {agent.state === 'queued' ? `queued ${timeAgo(agent.createdAt)}` : `working for ${formatDuration(elapsed)}`}
           </span>
         </div>
+        {agent.hasSession && (
+          <a className="btn" href={consoleLink(agent.id)} onClick={follow(consoleLink(agent.id))}>
+            Console
+          </a>
+        )}
         {pr && (
           <a className="btn" href={pr} onClick={follow(pr)}>
             Open the PR
@@ -56,6 +65,16 @@ const STATE_WORD: Record<AgentView['state'], string> = { queued: 'Queued', runni
 export const AgentsPage = () => {
   const [agents, setAgents] = useState<AgentView[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const retry = async (id: string) => {
+    setBusy(id)
+    try {
+      setAgents((await retryAgent(id)).jobs)
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure))
+    }
+    setBusy(null)
+  }
   useEffect(() => {
     document.title = 'Agents at work — PR Review'
     const load = () =>
@@ -99,12 +118,28 @@ export const AgentsPage = () => {
                     <span className={`agent-state agent-state-${agent.state}`}>{STATE_WORD[agent.state]}</span>
                     <span className="wk-row-title">
                       <strong>{agent.subject || agent.title}</strong>
-                      <span className="muted"> · {agent.summary || agent.title}</span>
+                      <span className="muted"> · {agent.title}</span>
+                      <span className={agent.state === 'failed' ? 'agent-failure' : 'muted agent-summary'}>{agent.failure || agent.summary}</span>
                     </span>
                     <a className="hub-code" href={projectLink(agent.ticket)} onClick={follow(projectLink(agent.ticket))}>
                       {agent.ticket}
                     </a>
                     <span className="muted wk-row-when">{agent.finishedAt ? timeAgo(agent.finishedAt) : ''}</span>
+                    {(agent.state === 'failed' || agent.state === 'stopped') && (
+                      <button
+                        className="btn btn-sm"
+                        disabled={busy !== null}
+                        onClick={() => void retry(agent.id)}
+                        title={agent.hasSession ? 'Runs it again with Opus 5.5 in the same Claude session, continuing from where it stopped' : 'Runs it again with Opus 5.5'}
+                      >
+                        {busy === agent.id ? 'Retrying…' : 'Retry'}
+                      </button>
+                    )}
+                    {agent.hasSession && (
+                      <a className="btn btn-sm" href={consoleLink(agent.id)} onClick={follow(consoleLink(agent.id))}>
+                        Console
+                      </a>
+                    )}
                     {pr && (
                       <a className="btn btn-sm" href={pr} onClick={follow(pr)}>
                         Open the PR
@@ -116,6 +151,127 @@ export const AgentsPage = () => {
             </div>
           </section>
         )}
+      </main>
+    </div>
+  )
+}
+
+export const AgentConsolePage = ({ id }: { id: string }) => {
+  const [agent, setAgent] = useState<AgentView | null>(null)
+  const [transcript, setTranscript] = useState<Transcript | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [draft, setDraft] = useState('')
+  const [sending, setSending] = useState(false)
+  const end = useRef<HTMLDivElement>(null)
+  const load = useCallback(async () => {
+    try {
+      const { jobs } = await fetchAgents()
+      const found = jobs.find((job) => job.id === id) ?? null
+      setAgent(found)
+      if (found?.hasSession) setTranscript(await fetchAgentTranscript(id))
+      setError(null)
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure))
+    }
+  }, [id])
+  useEffect(() => {
+    document.title = 'Agent console — PR Review'
+    void load()
+    const timer = window.setInterval(() => document.visibilityState === 'visible' && void load(), CHECK_EVERY_MS)
+    return () => window.clearInterval(timer)
+  }, [load])
+  const items = useMemo(() => toConsoleItems(transcript?.entries ?? []), [transcript])
+  useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [items.length])
+  const working = agent?.state === 'running' || agent?.state === 'queued'
+  const send = async () => {
+    const text = draft.trim()
+    if (!text || working) return
+    setSending(true)
+    try {
+      await messageAgent(id, text)
+      setDraft('')
+      await load()
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure))
+    }
+    setSending(false)
+  }
+  const retry = async () => {
+    try {
+      await retryAgent(id)
+      await load()
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure))
+    }
+  }
+  return (
+    <div className="app">
+      <HubTopBar crumbs={[{ label: 'Agents at work', href: '?agents=1' }, { label: 'Console' }]} />
+      <Drawer current={{}} />
+      <main className="hub-page wk-page agent-console">
+        <div className="hub-head">
+          <h1>{agent ? agent.subject || agent.title : 'Console'}</h1>
+          <span className="muted">{agent ? `${agent.title} · ${agent.ticket} · ${STATE_WORD[agent.state]} · Opus 5.5` : 'Only jobs from the last day are shown here.'}</span>
+        </div>
+        {error && <div className="banner banner-error">{error}</div>}
+        {agent?.steps && <StepTrack steps={agent.steps} />}
+        {agent?.failure && (
+          <div className="banner banner-error agent-failed">
+            <span>It failed: {agent.failure}</span>
+            <button className="btn btn-primary" onClick={() => void retry()}>
+              Retry
+            </button>
+          </div>
+        )}
+        <section className="agent-transcript" aria-label="Claude session">
+          {transcript?.missing && <div className="muted">The session file is not on the machine yet.</div>}
+          {items.map((item, index) =>
+            item.type === 'tools' ? (
+              <div className="agent-tools" key={index}>
+                {item.lines.slice(-6).map((line, position) => (
+                  <div key={position}>{line}</div>
+                ))}
+                {item.lines.length > 6 && <div className="muted">and {item.lines.length - 6} earlier tool calls</div>}
+              </div>
+            ) : item.type === 'user' ? (
+              <div className="agent-msg agent-msg-me" key={index}>
+                <div className="muted agent-msg-who">{item.label ?? 'Prompt'} · {timeAgo(item.at)}</div>
+                <ClaudeText text={item.folded ? (item.gist ?? item.text.slice(0, 400)) : item.text} />
+              </div>
+            ) : (
+              <div className="agent-msg" key={index}>
+                <div className="muted agent-msg-who">{item.type === 'note' ? item.label : 'Claude'} · {timeAgo(item.at)}</div>
+                <ClaudeText text={item.text} />
+              </div>
+            ),
+          )}
+          <div ref={end} />
+        </section>
+        <form
+          className="agent-compose"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void send()
+          }}
+        >
+          <textarea
+            className="wk-editor"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && event.metaKey) {
+                event.preventDefault()
+                void send()
+              }
+            }}
+            placeholder={working ? 'Claude is working. You can write once it stops.' : 'Message this Claude session (⌘↵ to send). It continues where it stopped, with Opus 5.5.'}
+            disabled={!agent?.hasSession}
+            aria-label="Message the Claude session"
+          />
+          <button className="btn btn-primary" type="submit" disabled={working || sending || !draft.trim() || !agent?.hasSession}>
+            {sending ? 'Sending…' : 'Send'}
+          </button>
+        </form>
       </main>
     </div>
   )

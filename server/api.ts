@@ -23,7 +23,7 @@ import { linearPeople, linearStates, loadBugDetail, loadBugFile } from './hub.ts
 import { loadSlackChannels, slackChannels } from './slackChannels.ts'
 import { changeFutureIdeas, loadFutureIdeas } from './futureIdeas.ts'
 import { addWorkFile, afterWork, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, removeAlert, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
-import { afterJob, isJobFollowUp, jobNotices, listAgents, listJobs, markJobSeen, onFixOpenedPr, requestJob, stopJob } from './jobs.ts'
+import { afterJob, agentTranscript, isJobFollowUp, jobNotices, listAgents, messageAgent, retryAgent, listJobs, markJobSeen, onFixOpenedPr, requestJob, stopJob } from './jobs.ts'
 import { markBuildersApplied, publicSkipReview, readSkipReview, saveSkipReview } from './skipReview.ts'
 import { type AfterReview, isAfterReview } from '../src/review/afterReview.ts'
 import { feedbackReport } from '../src/review/feedbackReport.ts'
@@ -498,6 +498,9 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/automation/slack-channels' && req.method === 'GET') return slackChannels()
   if (url.pathname === '/automation/slack-channels' && req.method === 'POST') return remote(loadSlackChannels(requireTicket(url.searchParams.get('ticket'))))
   if (url.pathname === '/agents' && req.method === 'GET') return listAgents()
+  if (url.pathname === '/agents/retry' && req.method === 'POST') return remote(retryAgent(await requireJson(req)))
+  if (url.pathname === '/agents/message' && req.method === 'POST') return remote(messageAgent(await requireJson(req)))
+  if (url.pathname === '/agents/transcript' && req.method === 'GET') return remote(agentTranscript(url.searchParams.get('id') ?? ''))
   if (url.pathname === '/jobs' && req.method === 'GET') return listJobs(requireTicket(url.searchParams.get('ticket')))
   if (url.pathname === '/jobs' && req.method === 'POST') return remote(requestJob(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))
   if (url.pathname === '/jobs/stop' && req.method === 'POST') return stopJob(requireTicket(url.searchParams.get('ticket')), await requireJson(req))

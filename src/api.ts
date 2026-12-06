@@ -403,9 +403,14 @@ export interface AgentView {
   activity: string
   summary: string
   prUrl: string | null
+  hasSession: boolean
+  failure: string
 }
 
 export const fetchAgents = () => request<{ jobs: AgentView[] }>('/api/agents')
+export const retryAgent = (id: string) => request<{ jobs: AgentView[] }>('/api/agents/retry', { method: 'POST', ...json({ id }) })
+export const messageAgent = (id: string, text: string) => request<{ jobs: AgentView[] }>('/api/agents/message', { method: 'POST', ...json({ id, text }) })
+export const fetchAgentTranscript = (id: string) => request<Transcript>(`/api/agents/transcript?id=${encodeURIComponent(id)}`)
 
 export const fetchJobs = (ticket: string) => request<{ jobs: JobView[] }>(jobsPath('', ticket))
 

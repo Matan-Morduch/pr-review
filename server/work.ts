@@ -18,6 +18,7 @@ import {
   parseAlert,
   parseAlerts,
   visibleAlerts,
+  orderAlerts,
   parseAudits,
   parseCheck,
   parseCreatedTicket,
@@ -596,7 +597,7 @@ const ALERTS_KEY = 'work-alerts'
 export const loadAlerts = async (): Promise<StoredAlerts & { loading: boolean; machineName: string; warning: string | null }> => {
   const { removed = [], ...stored } = await readAlerts()
   const { machine, warning } = await machineFor('alert', null)
-  return { ...stored, alerts: visibleAlerts(stored.alerts, removed), loading: currentRun(ALERTS_KEY)?.status === 'running', machineName: machine.name, warning }
+  return { ...stored, alerts: orderAlerts(visibleAlerts(stored.alerts, removed)), loading: currentRun(ALERTS_KEY)?.status === 'running', machineName: machine.name, warning }
 }
 
 export const refreshAlerts = async () => {

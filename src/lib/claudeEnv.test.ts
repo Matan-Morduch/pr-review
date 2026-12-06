@@ -9,6 +9,7 @@ describe('environment of a Claude run', () => {
 
   it('a Slack reply keeps its gate switch, and other runs get nothing', () => {
     expect(claudeEnvPrefix('job:handover')).toBe('env CLAUDE_SLACK_SKILL_GATE=off ')
+    expect(claudeEnvPrefix('work:investigate')).toBe('env CLAUDE_SLACK_SKILL_GATE=off ')
     expect(claudeEnvPrefix('review')).toBe('')
     expect(claudeEnvPrefix('work:understand')).toBe('')
   })
