@@ -319,7 +319,7 @@ export const queueMerge = async (ref: PrRef) => {
     fixing: null,
   }
   await changeQueue((entries) => [...entries.filter((candidate) => candidate.key !== key), entry])
-  await checkOne(key).catch((error: unknown) => changeEntry(key, { note: `could not check: ${error instanceof Error ? error.message : String(error)}`.slice(0, 240) }))
+  void checkOne(key).catch((error: unknown) => changeEntry(key, { note: `could not check: ${error instanceof Error ? error.message : String(error)}`.slice(0, 240) }))
   return listMergeQueue()
 }
 
