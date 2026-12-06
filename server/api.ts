@@ -23,7 +23,7 @@ import { linearPeople, linearStates, loadBugDetail, loadBugFile } from './hub.ts
 import { withOrchestratorRule } from '../src/hub/orchestrator.ts'
 import { loadSlackChannels, slackChannels } from './slackChannels.ts'
 import { changeFutureIdeas, loadFutureIdeas } from './futureIdeas.ts'
-import { addWorkFile, afterAlerts, afterWork, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, removeAlert, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
+import { addWorkFile, afterAlerts, afterWork, closeInvestigation, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, removeAlert, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
 import { listAgents } from './agents.ts'
 import { afterJob, agentTranscript, isJobFollowUp, jobNotices, messageAgent, retryAgent, listJobs, markJobSeen, onFixOpenedPr, requestJob, stopJob } from './jobs.ts'
 import { markBuildersApplied, publicSkipReview, readSkipReview, saveSkipReview } from './skipReview.ts'
@@ -546,7 +546,8 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     await requireJson(req)
     return stopExplain(requireRef(url))
   }
-  if (url.pathname === '/work' && req.method === 'GET') return listWork()
+  if (url.pathname === '/work' && req.method === 'GET') return listWork(url.searchParams.get('all') === '1')
+  if (url.pathname === '/work/close' && req.method === 'POST') return remote(closeInvestigation(url.searchParams.get('id') ?? ''))
   if (url.pathname === '/work' && req.method === 'POST') return remote(createWork(await requireJson(req)))
   if (url.pathname === '/work/item' && req.method === 'GET') return loadWork(url.searchParams.get('id') ?? '')
   if (url.pathname === '/work/item' && req.method === 'PUT') return updateWork(url.searchParams.get('id') ?? '', await requireJson(req))

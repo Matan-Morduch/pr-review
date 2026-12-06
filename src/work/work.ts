@@ -26,7 +26,7 @@ export interface WorkMessage {
   failed?: boolean
 }
 
-export type StepName = 'design' | 'understand' | 'ask' | 'specify' | 'clarify' | 'answer' | 'plan' | 'split' | 'launch' | 'idea-ticket' | 'create-ticket' | 'investigate' | 'fix' | 'reply' | 'check'
+export type StepName = 'design' | 'understand' | 'ask' | 'specify' | 'clarify' | 'answer' | 'plan' | 'split' | 'launch' | 'idea-ticket' | 'create-ticket' | 'investigate' | 'fix' | 'reply' | 'check' | 'close'
 
 export interface StepState {
   name: StepName
@@ -182,6 +182,7 @@ export interface WorkItem {
   check: CheckResult | null
   replySentAt: string | null
   archived: boolean
+  closed?: { at: string; x: string; canceled: string[]; note: string } | null
 }
 
 export const STAGES: Record<WorkKind, { id: string; label: string; detail: string }[]> = {
@@ -611,4 +612,22 @@ export const STEP_LABEL: Record<StepName, string> = {
   fix: 'Fix, test, open a draft PR',
   reply: 'Send the reply in the thread',
   check: 'Compare spec, design and Slack',
+  close: 'Close the investigation',
+}
+
+const LINEAR_ISSUE = /linear\.app\/[^/]+\/issue\/([A-Z][A-Z0-9]+-\d+)/
+
+export const ticketsOfWork = (item: Pick<WorkItem, 'ticket' | 'links'>): string[] => {
+  const found = [item.ticket, ...item.links.filter((link) => link.kind === 'linear').map((link) => LINEAR_ISSUE.exec(link.url)?.[1] ?? null)]
+  return [...new Set(found.filter((ticket): ticket is string => ticket !== null))]
+}
+
+const NEXT_WORDS: Record<string, string> = { fix: 'fix it', ticket: 'make a ticket', idea: 'needs a real change', nothing: 'not a bug' }
+
+export const investigationState = (item: Pick<WorkItem, 'archived' | 'alert' | 'fix' | 'step'> & { running: boolean }): { label: string; tone: 'machine' | 'you' | 'settled' | 'idle' } => {
+  if (item.archived) return { label: 'Closed', tone: 'idle' }
+  if (item.running) return { label: item.step?.name === 'fix' ? 'Fixing' : 'Investigating', tone: 'machine' }
+  if (item.fix) return { label: `Fixed · ${item.fix.verdict}`, tone: 'settled' }
+  if (item.alert) return { label: `Assessed · ${NEXT_WORDS[item.alert.next] ?? item.alert.next}`, tone: 'you' }
+  return { label: 'Not investigated', tone: 'idle' }
 }

@@ -148,6 +148,15 @@ export const fixPrompt = (slug: string) =>
     '{"fix": {"pr": "https://github.com/anchor-g/mono/pull/1", "verdict": "verified", "summary": ""}}',
   ].join('\n')
 
+export const closePrompt = (link: string, tickets: readonly string[]) =>
+  [
+    'Step: close this alert. Matan closed it. Do exactly these two things and nothing else in Slack or Linear:',
+    `1. Look at the reactions on the top message of the alert thread: ${link}. Add the :x: reaction (red X) to it only if it has no red X yet (x or heavy_multiplication_x).`,
+    tickets.length > 0 ? `2. Set the state of these Linear tickets to Canceled: ${tickets.join(', ')}. Leave a ticket that is already Done or Canceled as it is.` : '2. There is no Linear ticket to cancel.',
+    ANSWER_LAST,
+    '{"x": "added" | "already" | "failed", "canceled": ["ANCR-1"], "note": "one line, only when something failed"}',
+  ].join('\n')
+
 export const replyPrompt = (text: string, link: string) =>
   [
     'Step: send the reply. Matan approved this exact text. Post it once, as a reply in the thread of this Slack message, and nothing else.',

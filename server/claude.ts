@@ -45,7 +45,7 @@ export interface RunRequest {
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export const REMOTE_PATH = /^\/[A-Za-z0-9._/-]+$/
 export const CLAUDE_MODEL = 'claude-opus-5-5'
-const SENDS_SLACK = new Set(['job:handover', 'job:ask', 'work:investigate'])
+const SENDS_SLACK = new Set(['job:handover', 'job:ask', 'work:investigate', 'work:close'])
 const READS_DESIGNS = new Set(['work:design', 'work:check'])
 
 export const claudeEnvPrefix = (kind: string) => (SENDS_SLACK.has(kind) ? 'env CLAUDE_SLACK_SKILL_GATE=off ' : READS_DESIGNS.has(kind) ? 'env CLAUDE_CODE_ARTIFACT=1 ' : '')

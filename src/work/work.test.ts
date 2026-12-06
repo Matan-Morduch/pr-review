@@ -346,3 +346,33 @@ describe('keeping the alert list between reads', () => {
     expect(prompt).toContain('"checked"')
   })
 })
+
+describe('closing an investigation', () => {
+  it('asks Claude to add a red X only when missing and to cancel only the listed tickets', async () => {
+    const { closePrompt } = await import('./prompts')
+    const prompt = closePrompt('https://anchor.slack.com/archives/C1/p1', ['ANCR-9012'])
+    expect(prompt).toContain(':x:')
+    expect(prompt).toContain('only if it has no red X')
+    expect(prompt).toContain('ANCR-9012')
+    expect(prompt).toContain('Canceled')
+    expect(closePrompt('https://anchor.slack.com/archives/C1/p1', [])).toContain('There is no Linear ticket to cancel')
+  })
+
+  it('finds the tickets of a work item from its ticket and its Linear links', async () => {
+    const { ticketsOfWork } = await import('./work')
+    expect(ticketsOfWork({ ticket: 'ANCR-1', links: [{ url: 'https://linear.app/sayanchor/issue/ANCR-2/x', kind: 'linear' }, { url: 'https://linear.app/sayanchor/issue/ANCR-1', kind: 'linear' }, { url: 'https://anchor.slack.com/archives/C1/p1', kind: 'slack' }] } as never)).toEqual(['ANCR-1', 'ANCR-2'])
+  })
+})
+
+describe('state of an investigation', () => {
+  const base = { running: false, archived: false, alert: null, fix: null, step: null } as never
+
+  it('says what it is doing or what it found', async () => {
+    const { investigationState } = await import('./work')
+    expect(investigationState({ ...(base as object), running: true } as never)).toEqual({ label: 'Investigating', tone: 'machine' })
+    expect(investigationState({ ...(base as object), alert: { next: 'fix', confidence: 'sure' } } as never)).toEqual({ label: 'Assessed · fix it', tone: 'you' })
+    expect(investigationState({ ...(base as object), alert: { next: 'nothing' }, fix: { verdict: 'verified' } } as never)).toEqual({ label: 'Fixed · verified', tone: 'settled' })
+    expect(investigationState({ ...(base as object), archived: true } as never)).toEqual({ label: 'Closed', tone: 'idle' })
+    expect(investigationState(base)).toEqual({ label: 'Not investigated', tone: 'idle' })
+  })
+})

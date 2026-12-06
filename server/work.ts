@@ -6,6 +6,7 @@ import { myOpenTickets, type OpenTicket } from './hub.ts'
 import { allMachines, type Machine, machineById, machineOfProject } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { COMMON, runRemoteNode } from './vm.ts'
+import { parseJobResult } from '../src/hub/jobs.ts'
 import {
   ALERT_CHANNELS,
   type AlertEntry,
@@ -47,6 +48,7 @@ import {
   type WorkItem,
   type WorkKind,
   STEP_LABEL,
+  ticketsOfWork,
 } from '../src/work/work.ts'
 import {
   alertsPrompt,
@@ -58,6 +60,7 @@ import {
   fixPrompt,
   ideaTicketPrompt,
   investigatePrompt,
+  closePrompt,
   launchPrompt,
   planPrompt,
   replyPrompt,
@@ -139,10 +142,10 @@ const viewOf = async (item: WorkItem): Promise<WorkView> => {
   }
 }
 
-export const listWork = async (): Promise<{ items: WorkView[] }> => {
+export const listWork = async (all = false): Promise<{ items: WorkView[] }> => {
   const names = await readdir(WORK_DIR).catch(() => [] as string[])
   const items = (await Promise.all(names.filter((name) => name.endsWith('.json')).map((name) => readItem(name.slice(0, -5))))).filter((item): item is WorkItem => item !== null)
-  const views = await Promise.all(items.filter((item) => !item.archived).map(viewOf))
+  const views = await Promise.all(items.filter((item) => all || !item.archived).map(viewOf))
   return { items: views.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt)) }
 }
 
@@ -415,6 +418,11 @@ export const applyResult = (item: WorkItem, step: StepName, status: 'done' | 'er
   if (step === 'investigate') next = { ...next, alert: parseAlert(result) ?? next.alert }
   if (step === 'fix') next = { ...next, fix: parseFix(result) ?? next.fix }
   if (step === 'reply') next = { ...next, replySentAt: at }
+  if (step === 'close') {
+    const parsed = parseJobResult(result)
+    const canceled = Array.isArray(parsed?.canceled) ? parsed.canceled.filter((ticket): ticket is string => typeof ticket === 'string') : []
+    next = { ...next, closed: { at, x: status === 'done' && typeof parsed?.x === 'string' ? parsed.x : 'failed', canceled, note: typeof parsed?.note === 'string' ? parsed.note.slice(0, 300) : status === 'done' ? '' : result.slice(0, 300) } }
+  }
   if (step === 'check') next = { ...next, check: parseCheck(result, at) }
   return next
 }
@@ -447,7 +455,7 @@ const slackLinks = (item: WorkItem) => item.links.filter((link) => link.kind ===
 const ALLOWED_STEPS: Record<WorkKind, StepName[]> = {
   ticket: ['design', 'understand', 'ask', 'specify', 'answer', 'plan', 'split', 'launch', 'check'],
   idea: ['ask', 'idea-ticket', 'create-ticket'],
-  alert: ['investigate', 'ask', 'fix', 'reply', 'idea-ticket', 'create-ticket'],
+  alert: ['investigate', 'ask', 'fix', 'reply', 'idea-ticket', 'create-ticket', 'close'],
 }
 
 const TEAM_STEPS = new Set<StepName>(['design', 'check'])
@@ -555,6 +563,11 @@ const promptFor = async (item: WorkItem, step: StepName, body: Record<string, un
     if (!item.alert) throw new HttpError(400, 'Investigate first')
     return fixPrompt(item.alert.slug)
   }
+  if (step === 'close') {
+    const thread = item.links.find((link) => link.kind === 'slack')
+    if (!thread) throw new HttpError(400, 'This work item has no Slack alert to close')
+    return closePrompt(thread.url, ticketsOfWork(item))
+  }
   if (step === 'reply') {
     const thread = item.links.find((link) => link.kind === 'slack')
     if (!item.alert?.reply || !thread) throw new HttpError(400, 'There is no reply or no Slack thread')
@@ -637,6 +650,18 @@ export const removeAlert = async (body: Record<string, unknown>) => {
   const stored = await readAlerts()
   await writeJson(ALERTS_FILE, { ...stored, removed: [...(stored.removed ?? []).filter((known) => known !== link), link].slice(-MAX_REMOVED) })
   return loadAlerts()
+}
+
+export const closeInvestigation = async (id: string): Promise<WorkView> => {
+  requireId(id)
+  const item = await requireItem(id)
+  if (currentRun(runKey(id, false))?.status === 'running') throw new HttpError(409, 'Claude is still working on it; stop it first')
+  const slack = item.links.filter((link) => link.kind === 'slack').map((link) => link.url)
+  if (slack.length === 0) throw new HttpError(400, 'This work item has no Slack alert to close')
+  await runStep(id, { step: 'close' })
+  await change(id, (before) => ({ ...before, archived: true }))
+  for (const link of slack) await removeAlert({ link })
+  return viewOf(await requireItem(id))
 }
 
 export const investigateAlert = async (body: Record<string, unknown>): Promise<WorkView> => {

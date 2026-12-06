@@ -460,7 +460,8 @@ export const workEventsUrl = (id: string, team: boolean) => `${workPath('/events
 
 export const workRawUrl = (id: string, name: string, folder: 'files' | 'design') => `${workPath('/raw', id)}&folder=${folder}&name=${encodeURIComponent(name)}`
 
-export const fetchWorkList = () => request<{ items: WorkView[] }>('/api/work')
+export const fetchWorkList = (all = false) => request<{ items: WorkView[] }>(all ? '/api/work?all=1' : '/api/work')
+export const closeInvestigation = (id: string) => request<WorkView>(`/api/work/close?id=${encodeURIComponent(id)}`, { method: 'POST', ...json({}) })
 
 export const createWork = (body: { kind: WorkKind; links: string[]; notes: string; title?: string; ticket?: string }) => request<WorkView>('/api/work', { method: 'POST', ...json(body) })
 

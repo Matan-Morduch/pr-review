@@ -14,6 +14,7 @@ import {
   type OpenTicket,
   refreshAlerts,
   removeAlert,
+  closeInvestigation,
   runWorkStep,
   stopWork,
   updateWork,
@@ -28,7 +29,7 @@ import { timeAgo } from '../lib/time'
 import { useRunStream } from '../review/useClaudeRun'
 import { Drawer, HubTopBar } from '../hub/Chrome'
 import { readNewWork, readText, saveNewWork, saveText, WORK_ANSWERS, WORK_DRAFTS } from './localText'
-import { cleanLink, type DesignBoard, linkKind, type Question, readySlices, type Slice, STAGES, type StepName, type WorkKind } from './work'
+import { cleanLink, investigationState, ticketsOfWork, type DesignBoard, linkKind, type Question, readySlices, type Slice, STAGES, type StepName, type WorkKind } from './work'
 import { type TicketNode, ticketTree } from './ticketTree'
 import './work.css'
 
@@ -92,13 +93,15 @@ const Doors = () => (
 )
 
 export const StartPage = () => {
-  const [items, setItems] = useState<WorkView[] | null>(null)
+  const [allItems, setAllItems] = useState<WorkView[] | null>(null)
+  const items = allItems?.filter((item) => !item.archived) ?? null
+  const investigations = allItems?.filter((item) => item.kind === 'alert' || item.alert !== null) ?? null
   const [tickets, setTickets] = useState<{ tickets: OpenTicket[] | null; error: string | null } | null>(null)
   const [alerts, setAlerts] = useState<AlertsView | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const load = useCallback(() => {
-    fetchWorkList().then((view) => setItems(view.items), (failure) => setError(errorText(failure)))
+    fetchWorkList(true).then((view) => setAllItems(view.items), (failure) => setError(errorText(failure)))
     fetchTicketsForMe(false).then(setTickets, (failure) => setTickets({ tickets: null, error: errorText(failure) }))
     fetchAlerts().then(setAlerts, (failure) => setError(errorText(failure)))
   }, [])
@@ -162,7 +165,11 @@ export const StartPage = () => {
     params.set('tab', next)
     window.history.replaceState(window.history.state, '', `?${params.toString()}`)
   }
-  const counts: Record<StartTab, number | null> = { progress: items?.length ?? null, tickets: tickets?.tickets?.length ?? null, alerts: alerts?.alerts.length ?? null }
+  const counts: Record<StartTab, number | null> = { progress: items?.length ?? null, tickets: tickets?.tickets?.length ?? null, alerts: alerts?.alerts.length ?? null, investigations: investigations?.filter((item) => !item.archived).length ?? null }
+  const channelOf = (item: WorkView) => {
+    const link = item.links.find((entry) => entry.kind === 'slack')?.url ?? ''
+    return alerts?.alerts.find((alert) => alert.link === link)?.channel ?? CHANNEL_BY_ID[/archives\/([A-Z0-9]+)/.exec(link)?.[1] ?? ''] ?? 'Slack'
+  }
   return (
     <Page title="Start work" crumbs={[{ label: 'Start work' }]}>
       <div className="hub-head">
@@ -215,6 +222,60 @@ export const StartPage = () => {
             {ticketTree(tickets?.tickets ?? []).map((node) => (
               <TicketRow key={node.id} node={node} depth={0} busy={busy} working={working} closed={closedTickets} onToggle={toggleTicket} onStart={(ticket) => void startTicket(ticket)} />
             ))}
+          </div>
+        </section>
+      )}
+      {tab === 'investigations' && (
+        <section className="wk-table" aria-label="Investigations">
+          <div className="wk-table-head">
+            <span className="muted">Every alert and escalation you sent Claude to investigate, open ones first. Closed ones stay here.</span>
+          </div>
+          <div className="wk-table-body">
+            {!investigations && <div className="muted wk-table-empty">Loading…</div>}
+            {investigations?.length === 0 && <div className="muted wk-table-empty">None yet. Press Investigate on an alert.</div>}
+            {investigations && investigations.length > 0 && (
+              <table className="wk-alerts">
+                <thead>
+                  <tr>
+                    <th scope="col">Channel</th>
+                    <th scope="col">Investigation</th>
+                    <th scope="col">State</th>
+                    <th scope="col">Started</th>
+                    <th scope="col">
+                      <span className="visually-hidden">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...investigations]
+                    .sort((left, right) => Number(left.archived) - Number(right.archived) || right.updatedAt.localeCompare(left.updatedAt))
+                    .map((item) => {
+                      const state = investigationState(item)
+                      const channel = channelOf(item)
+                      return (
+                        <tr key={item.id} className={item.archived ? 'wk-row-done' : ''}>
+                          <td className="wk-alert-channel">
+                            <span className={channel === '#rnd-escalations' ? 'wk-channel wk-channel-escalation' : 'wk-channel'}>{channel}</span>
+                          </td>
+                          <td className="wk-alert-title">{item.title}</td>
+                          <td className="wk-alert-state">
+                            <span className={`wk-state wk-state-${state.tone}`}>
+                              {state.tone === 'machine' && <span className="mini-spinner" aria-hidden="true" />}
+                              {state.label}
+                            </span>
+                          </td>
+                          <td className="muted wk-alert-when">{timeAgo(item.createdAt)}</td>
+                          <td className="wk-alert-actions">
+                            <a className="btn" href={`?work=${item.id}`} onClick={go(`?work=${item.id}`)}>
+                              Open
+                            </a>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                </tbody>
+              </table>
+            )}
           </div>
         </section>
       )}
@@ -295,7 +356,9 @@ export const StartPage = () => {
   )
 }
 
-type StartTab = 'progress' | 'tickets' | 'alerts'
+type StartTab = 'progress' | 'tickets' | 'alerts' | 'investigations'
+
+const CHANNEL_BY_ID: Record<string, string> = { C0601301CJV: '#rnd-escalations', C02GWV1PHM0: '#production' }
 
 const TREE_CLOSED = 'pr-review.ticket-tree-closed'
 const ALERTS_SEEN = 'pr-review.alerts-seen'
@@ -313,6 +376,7 @@ const START_TABS: { id: StartTab; label: string }[] = [
   { id: 'progress', label: 'In progress' },
   { id: 'tickets', label: 'Tickets for you' },
   { id: 'alerts', label: 'Alerts' },
+  { id: 'investigations', label: 'Investigations' },
 ]
 
 const readStartTab = (): StartTab => {
@@ -778,9 +842,11 @@ const Inspector = ({ item, act, onStop, onClose, run, label }: { item: WorkView;
       ) : (
         <div className="insp-context">
           <ContextPanel item={item} act={act} />
-          <button className="link-button insp-close-item" onClick={() => void act(() => updateWork(item.id, { archived: !item.archived }))}>
-            {item.archived ? 'Bring this work item back' : 'Close this work item'}
-          </button>
+          {(item.archived || (item.kind !== 'alert' && item.alert === null)) && (
+            <button className="link-button insp-close-item" onClick={() => void act(() => updateWork(item.id, { archived: !item.archived }))}>
+              {item.archived ? 'Bring this work item back' : 'Close this work item'}
+            </button>
+          )}
         </div>
       )}
     </aside>
@@ -1277,7 +1343,7 @@ const TicketDraftPanel = ({ item, act, step }: { item: WorkView; act: (work: () 
   )
 }
 
-const AlertView = ({ item, act, step }: { item: WorkView; act: (work: () => Promise<WorkView>) => Promise<boolean>; step: (body: { step: StepName } & Record<string, unknown>) => void }) => {
+const AlertView = ({ item, act, step, onClose }: { item: WorkView; act: (work: () => Promise<WorkView>) => Promise<boolean>; step: (body: { step: StepName } & Record<string, unknown>) => void; onClose: () => void }) => {
   const alert = item.alert
   const [reply, setReply] = useState(alert?.reply ?? '')
   const [sure, setSure] = useState(false)
@@ -1307,7 +1373,7 @@ const AlertView = ({ item, act, step }: { item: WorkView; act: (work: () => Prom
     { key: 'fix', title: 'Fix it', text: 'Spec Kit’s bug flow: a failing test first, the fix, a draft PR.', on: suggested === 'fix', disabled: item.running || item.fix !== null, run: () => step({ step: 'fix' }) },
     { key: 'ticket', title: 'Make it a ticket', text: 'Drafts a Linear ticket for someone else. You create it.', on: suggested === 'ticket', disabled: item.running, run: () => step({ step: 'idea-ticket' }) },
     { key: 'idea', title: 'It needs a real change', text: 'Starts an idea with these findings.', on: suggested === 'idea', disabled: busy, run: () => void asIdea() },
-    { key: 'nothing', title: 'Not a bug', text: 'Closes this work item.', on: suggested === 'nothing', disabled: false, run: () => void act(() => updateWork(item.id, { archived: true })).then(() => openPage('?start=1')) },
+    { key: 'nothing', title: 'Not a bug', text: 'Close the investigation: red X in Slack, its ticket canceled, off your list.', on: suggested === 'nothing', disabled: item.archived, run: onClose },
   ]
   return (
     <div className="wk-flow">
@@ -1432,6 +1498,58 @@ const AlertView = ({ item, act, step }: { item: WorkView; act: (work: () => Prom
   )
 }
 
+const X_WORDS: Record<string, string> = { added: 'red X added in Slack', already: 'it already had a red X', failed: 'the red X could not be added' }
+
+const CloseInvestigation = ({ item, asking, onAsk, act }: { item: WorkView; asking: boolean; onAsk: (open: boolean) => void; act: (work: () => Promise<WorkView>) => Promise<boolean> }) => {
+  const tickets = ticketsOfWork(item)
+  if (item.archived) {
+    const closed = item.closed
+    const running = item.running && item.step?.name === 'close'
+    return (
+      <div className="wk-closed" role="status">
+        <span className="wk-closed-mark" aria-hidden="true">
+          ✓
+        </span>
+        <span>
+          <b>Closed</b>
+          {running ? ' · Claude is adding the red X and canceling the ticket…' : closed ? ` · ${X_WORDS[closed.x] ?? closed.x}${closed.canceled.length > 0 ? ` · ${closed.canceled.join(', ')} canceled` : ''}${closed.note ? ` · ${closed.note}` : ''}` : ''}
+        </span>
+        <span className="file-spacer" />
+        <button className="link-button" onClick={() => void act(() => updateWork(item.id, { archived: false }))}>
+          Reopen
+        </button>
+      </div>
+    )
+  }
+  if (!asking) return null
+  return (
+    <section className="wk-confirm" aria-label="Close this investigation">
+      <h2>Close this investigation?</h2>
+      <ul>
+        <li>Adds a red X to the alert in Slack, if it has none.</li>
+        <li>{tickets.length > 0 ? `Cancels ${tickets.join(', ')} in Linear.` : 'No Linear ticket to cancel.'}</li>
+        <li>Takes the alert off your Alerts list. The investigation stays under Investigations.</li>
+      </ul>
+      <div className="wk-actions">
+        <button
+          className="btn btn-primary"
+          disabled={item.running}
+          onClick={() => {
+            onAsk(false)
+            void act(() => closeInvestigation(item.id))
+          }}
+        >
+          Close it
+        </button>
+        <button className="btn" onClick={() => onAsk(false)}>
+          Keep it open
+        </button>
+        {item.running && <span className="muted">Claude is still working. Stop it first.</span>}
+      </div>
+    </section>
+  )
+}
+
 const STEP_RUNNING: Partial<Record<StepName, string>> = {
   design: 'Reading the design canvas on the team machine',
   understand: 'Reading the ticket, design and threads',
@@ -1446,6 +1564,7 @@ const STEP_RUNNING: Partial<Record<StepName, string>> = {
   'idea-ticket': 'Drafting the ticket',
   'create-ticket': 'Creating the ticket',
   reply: 'Sending the reply',
+  close: 'Closing: red X and ticket',
   ask: 'Answering',
 }
 
@@ -1464,6 +1583,7 @@ export const WorkPage = ({ id }: { id: string }) => {
   }, [item?.running, item?.teamRunning, id, act])
   const step = (body: { step: StepName } & Record<string, unknown>) => void act(() => runWorkStep(id, body))
   const inspector = useInspector()
+  const [closing, setClosing] = useState(false)
   if (!item)
     return (
       <Page title="Work" crumbs={[{ label: 'Start work', href: '?start=1' }]}>
@@ -1472,6 +1592,7 @@ export const WorkPage = ({ id }: { id: string }) => {
     )
   const stepName = item.step?.status === 'running' ? item.step.name : null
   const label = stepName ? (STEP_RUNNING[stepName] ?? 'Working') : 'Working'
+  const closable = item.links.some((link) => link.kind === 'slack') && (item.kind === 'alert' || item.alert !== null)
   return (
     <Page title={item.title} crumbs={[{ label: 'Start work', href: '?start=1' }, { label: item.title }]} wide={inspector.open}>
       <div className="wk-column">
@@ -1484,6 +1605,11 @@ export const WorkPage = ({ id }: { id: string }) => {
               {item.branch ? ` · ${item.branch}` : ''} · started {timeAgo(item.createdAt)}
             </span>
             <span className="file-spacer" />
+            {closable && !item.archived && !closing && (
+              <button className="btn" onClick={() => setClosing(true)} title="Adds a red X in Slack if missing, cancels its Linear ticket, closes it and takes the alert off your list">
+                Close investigation
+              </button>
+            )}
             {!inspector.open && (
               <button className="btn" onClick={inspector.toggle} title="Show Claude and your context">
                 <SidebarExpandIcon size={16} /> Claude{item.messages.length > 0 ? ` · ${item.messages.length}` : ''}
@@ -1493,6 +1619,7 @@ export const WorkPage = ({ id }: { id: string }) => {
           <h1>{item.title}</h1>
           <StagesBar item={item} />
         </header>
+        {closable && <CloseInvestigation item={item} asking={closing} onAsk={setClosing} act={act} />}
         {item.warning && <div className="banner banner-error">{item.warning}</div>}
         {error && <div className="banner banner-error">{error}</div>}
         {item.step?.status === 'error' && <div className="banner banner-error">The last step stopped: {item.step.error}</div>}
@@ -1510,7 +1637,7 @@ export const WorkPage = ({ id }: { id: string }) => {
             </details>
           )}
           {item.kind === 'idea' && <IdeaView item={item} act={act} step={step} />}
-          {item.kind === 'alert' && <AlertView item={item} act={act} step={step} />}
+          {item.kind === 'alert' && <AlertView item={item} act={act} step={step} onClose={() => setClosing(true)} />}
         </div>
       </div>
       {inspector.open && <Inspector item={item} act={act} run={run} label={label} onStop={() => void act(() => stopWork(item.id, false))} onClose={inspector.toggle} />}
