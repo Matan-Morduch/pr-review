@@ -1,7 +1,7 @@
 import { useMergeQueue } from '../lib/mergeQueue'
 import { withMergeQueue, withRunningClaude } from './hub'
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
-import { addHubProject, fetchActiveRuns, fetchHub, fetchOrderingKeys, removeHubProject } from '../api'
+import { addHubProject, fetchActiveRuns, orderHubProjects, fetchHub, fetchOrderingKeys, removeHubProject } from '../api'
 import { hiddenStatuses, type Hub, PR_STATUSES, type PrStatus } from './hub'
 import { clearNotice, setNotice } from '../lib/notices'
 import { keepLoadedProjects } from './keepLoaded'
@@ -162,8 +162,16 @@ export const useHub = () => {
     keepFresh()
   }, [])
   const add = useCallback((ticket: string) => run(() => addHubProject(ticket)), [])
+  const reorder = useCallback((order: string[]) => {
+    if (!store.hub) return
+    const position = (ticket: string) => order.indexOf(ticket)
+    const hub = { ...store.hub, projects: [...store.hub.projects].sort((left, right) => position(left.ticket) - position(right.ticket)) }
+    remember(SNAPSHOT_KEY, hub)
+    emit({ hub })
+    void orderHubProjects(order).catch(() => undefined)
+  }, [])
   const remove = useCallback((ticket: string) => run(() => removeHubProject(ticket)), [])
-  return { ...state, refresh: refreshHub, add, remove }
+  return { ...state, refresh: refreshHub, add, remove, reorder }
 }
 
 interface DrawerState {

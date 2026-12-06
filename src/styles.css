@@ -7074,3 +7074,71 @@ body.focus-mode .wk-door:hover {
 .pr-head-collapsed .pr-head-toggle {
   order: 5;
 }
+
+.drawer-star {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 18px;
+  cursor: pointer;
+  visibility: hidden;
+}
+
+.drawer-row:hover .drawer-star,
+.drawer-row:focus-within .drawer-star,
+.drawer-star-on {
+  visibility: visible;
+}
+
+.drawer-star:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.drawer-star-on {
+  color: var(--you);
+}
+
+.drawer-row-working {
+  margin-top: 6px;
+}
+
+.drawer-working-star {
+  flex: none;
+  width: 14px;
+  color: var(--you);
+  font-size: 13px;
+  text-align: center;
+}
+
+.drawer-working {
+  padding-bottom: 6px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--border-muted);
+}
+
+.drawer-fav {
+  cursor: grab;
+}
+
+.drawer-row-project[draggable='true'] {
+  cursor: grab;
+}
+
+.drawer-dragging {
+  opacity: 0.45;
+}
+
+.drawer-drop-above {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.drawer-drop-below {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}

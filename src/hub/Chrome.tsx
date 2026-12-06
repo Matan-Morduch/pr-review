@@ -1,5 +1,5 @@
 import { ArrowLeftIcon, ArrowRightIcon, ChevronDownIcon, ChevronRightIcon, FileDirectoryIcon, FilterIcon, GearIcon, SidebarCollapseIcon, SidebarExpandIcon, SyncIcon } from '@primer/octicons-react'
-import { Fragment, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { type CSSProperties, type DragEvent, Fragment, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { SettingsDialog } from '../components/SettingsDialog'
 import { canGoBack, canGoForward, openPage, pageVisit, subscribeToPages } from '../lib/pageHistory'
 import { keyHint, keyPressed, useSettings } from '../lib/settings'
@@ -7,6 +7,8 @@ import { timeAgo } from '../lib/time'
 import { BAR_ORDER, filterLabel, type HubProject, keepingPrs, railsOf, treeRows, type PrStatus, prLink, projectLink, showingStatuses, STATUS_LABEL, STATUS_SHORT } from './hub'
 import { attentionOf, projectNeedsYou, waitsOnYou } from './attention'
 import { DRAWER_TICKETS, projectPrNote } from './drawerView'
+import { type Favorite, favoriteKey, moveNextTo, resolveFavorites } from './favorites'
+import { useFavorites } from './useFavorites'
 import { useMergeQueue } from '../lib/mergeQueue'
 import { setFocusMode, useFocusMode } from '../lib/focusMode'
 import { fetchAgentCounts, fetchWorkList } from '../api'
@@ -159,7 +161,35 @@ interface Current {
 
 const TICKET_TONE: Record<string, string> = { completed: 'done', started: 'started', canceled: 'idle', backlog: 'idle', unstarted: 'idle', triage: 'idle' }
 
-const DrawerPr = ({ pr, rails, current }: { pr: HubProject['prs'][number]; rails: ReturnType<typeof railsOf>; current: Current }) => {
+const StarButton = ({ favorite, label }: { favorite: Favorite; label: string }) => {
+  const favorites = useFavorites()
+  const on = favorites.has(favorite)
+  return (
+    <button
+      type="button"
+      className={on ? 'drawer-star drawer-star-on' : 'drawer-star'}
+      aria-pressed={on}
+      aria-label={on ? `Remove ${label} from Working on now` : `Add ${label} to Working on now`}
+      title={on ? 'Remove from Working on now' : 'Add to Working on now'}
+      onClick={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        favorites.toggle(favorite)
+      }}
+    >
+      {on ? '★' : '☆'}
+    </button>
+  )
+}
+
+type DropSide = 'above' | 'below'
+
+const sideOf = (event: DragEvent<HTMLElement>): DropSide => {
+  const box = event.currentTarget.getBoundingClientRect()
+  return event.clientY < box.top + box.height / 2 ? 'above' : 'below'
+}
+
+const DrawerPr = ({ pr, rails, current }: { pr: HubProject['prs'][number]; rails: CSSProperties; current: Current }) => {
   const isCurrent = current.pr?.repo === pr.repo && current.pr.number === pr.number
   return (
     <a
@@ -172,11 +202,105 @@ const DrawerPr = ({ pr, rails, current }: { pr: HubProject['prs'][number]; rails
       <span className="drawer-code">#{pr.number}</span>
       <span className="drawer-title">{shortTitle(pr.title)}</span>
       <span className={`drawer-note hub-text-${pr.status}`}>{STATUS_SHORT[pr.status]}</span>
+      <StarButton favorite={{ kind: 'pr', ref: `${pr.repo}#${pr.number}` }} label={`#${pr.number}`} />
     </a>
   )
 }
 
-const DrawerProject = ({ project, current, showTickets }: { project: HubProject; current: Current; showTickets: boolean }) => {
+interface ProjectDrag {
+  dragging: string | null
+  over: { ticket: string; side: DropSide } | null
+  start: (ticket: string) => void
+  hover: (ticket: string, side: DropSide) => void
+  drop: (ticket: string, side: DropSide) => void
+  end: () => void
+  nudge: (ticket: string, by: -1 | 1) => void
+}
+
+const WorkingOnNow = ({ projects, current }: { projects: HubProject[]; current: Current }) => {
+  const favorites = useFavorites()
+  const { isClosed, toggleRow } = useDrawer()
+  const [dragging, setDragging] = useState<string | null>(null)
+  const [over, setOver] = useState<{ key: string; side: DropSide } | null>(null)
+  const shown = resolveFavorites(favorites.items, projects)
+  if (shown.length === 0) return null
+  const open = !isClosed('fav:working')
+  const keys = favorites.items.map(favoriteKey)
+  const move = (key: string, target: string, side: DropSide) => favorites.order(moveNextTo(keys, key, target, side))
+  const dragProps = (key: string) => ({
+    draggable: true,
+    onDragStart: (event: DragEvent<HTMLElement>) => {
+      event.dataTransfer.effectAllowed = 'move'
+      event.dataTransfer.setData('text/plain', key)
+      setDragging(key)
+    },
+    onDragOver: (event: DragEvent<HTMLElement>) => {
+      if (!dragging || dragging === key) return
+      event.preventDefault()
+      const side = sideOf(event)
+      if (over?.key !== key || over.side !== side) setOver({ key, side })
+    },
+    onDrop: (event: DragEvent<HTMLElement>) => {
+      event.preventDefault()
+      if (dragging) move(dragging, key, sideOf(event))
+      setDragging(null)
+      setOver(null)
+    },
+    onDragEnd: () => {
+      setDragging(null)
+      setOver(null)
+    },
+    onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
+      if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
+      event.preventDefault()
+      const at = keys.indexOf(key)
+      const neighbour = keys[at + (event.key === 'ArrowUp' ? -1 : 1)]
+      if (neighbour) move(key, neighbour, event.key === 'ArrowUp' ? 'above' : 'below')
+    },
+  })
+  const dropClass = (key: string) => (over?.key === key ? ` drawer-drop-${over.side}` : '')
+  return (
+    <div className="drawer-project drawer-working">
+      <div className="drawer-row drawer-row-project drawer-row-working">
+        <button className="drawer-caret" onClick={() => toggleRow('fav:working')} aria-label={open ? 'Collapse Working on now' : 'Expand Working on now'}>
+          {open ? <ChevronDownIcon size={12} /> : <ChevronRightIcon size={12} />}
+        </button>
+        <span className="drawer-working-star" aria-hidden="true">
+          ★
+        </span>
+        <span className="drawer-title">Working on now</span>
+        <span className="drawer-note">{shown.length}</span>
+      </div>
+      {open &&
+        shown.map((entry) =>
+          entry.kind === 'pr' ? (
+            <div key={entry.key} className={`drawer-fav${dragging === entry.key ? ' drawer-dragging' : ''}${dropClass(entry.key)}`} {...dragProps(entry.key)} title="Drag to reorder, or ⌥↑ / ⌥↓">
+              <DrawerPr pr={entry.pr} current={current} rails={{ paddingLeft: 30 }} />
+            </div>
+          ) : (
+            <div key={entry.key} className={`drawer-fav${dragging === entry.key ? ' drawer-dragging' : ''}${dropClass(entry.key)}`} {...dragProps(entry.key)} title="Drag to reorder, or ⌥↑ / ⌥↓">
+              <div className="drawer-row drawer-row-ticket drawer-fav-ticket">
+                <button className="drawer-caret" onClick={() => toggleRow(`fav:${entry.key}`)} aria-label="Show its PRs">
+                  {isClosed(`fav:${entry.key}`) ? <ChevronRightIcon size={12} /> : <ChevronDownIcon size={12} />}
+                </button>
+                <span className="hub-square hub-square-idle" aria-hidden />
+                <span className="drawer-code drawer-code-ticket">{entry.ticket.id}</span>
+                <span className="drawer-title" title={entry.ticket.title}>
+                  {entry.ticket.title}
+                </span>
+                <span className="drawer-note">{entry.prs.length} PR{entry.prs.length === 1 ? '' : 's'}</span>
+                <StarButton favorite={entry.favorite} label={entry.ticket.id} />
+              </div>
+              {!isClosed(`fav:${entry.key}`) &&
+                treeRows(entry.prs).map(({ pr, depth, last, guides }) => <DrawerPr key={pr.number} pr={pr} current={current} rails={railsOf(depth, last, guides, 44, 12, 14)} />)}
+            </div>
+          ),
+        )}
+    </div>
+  )
+}
+
+const DrawerProject = ({ project, current, showTickets, drag }: { project: HubProject; current: Current; showTickets: boolean; drag: ProjectDrag }) => {
   const { isClosed, toggleRow } = useDrawer()
   const { hidden } = useStatusFilter()
   const currentNumber = current.pr && project.prs.some((pr) => pr.repo === current.pr?.repo && pr.number === current.pr?.number) ? current.pr.number : null
@@ -190,8 +314,32 @@ const DrawerProject = ({ project, current, showTickets }: { project: HubProject;
   const projectOpen = canOpen && (holdsCurrent ? !isClosed(projectKey) : isClosed(`open:${projectKey}`))
   const toggleProject = () => toggleRow(holdsCurrent ? projectKey : `open:${projectKey}`)
   return (
-    <div className="drawer-project">
-      <div className={`drawer-row drawer-row-project${projectNeedsYou(project) ? ' attn-you' : ''}${current.project === project.ticket ? ' drawer-row-on' : ''}`}>
+    <div className={`drawer-project${drag.dragging === project.ticket ? ' drawer-dragging' : ''}`}>
+      <div
+        className={`drawer-row drawer-row-project${projectNeedsYou(project) ? ' attn-you' : ''}${current.project === project.ticket ? ' drawer-row-on' : ''}${drag.over?.ticket === project.ticket ? ` drawer-drop-${drag.over.side}` : ''}`}
+        draggable
+        onDragStart={(event) => {
+          event.dataTransfer.effectAllowed = 'move'
+          event.dataTransfer.setData('text/plain', project.ticket)
+          drag.start(project.ticket)
+        }}
+        onDragOver={(event) => {
+          if (!drag.dragging || drag.dragging === project.ticket) return
+          event.preventDefault()
+          drag.hover(project.ticket, sideOf(event))
+        }}
+        onDrop={(event) => {
+          event.preventDefault()
+          drag.drop(project.ticket, sideOf(event))
+        }}
+        onDragEnd={drag.end}
+        onKeyDown={(event) => {
+          if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
+          event.preventDefault()
+          drag.nudge(project.ticket, event.key === 'ArrowUp' ? -1 : 1)
+        }}
+        title="Drag to move it, or ⌥↑ / ⌥↓"
+      >
         <button className="drawer-caret" onClick={toggleProject} disabled={!canOpen} aria-label={projectOpen ? 'Collapse project' : 'Expand project'}>
           {projectOpen ? <ChevronDownIcon size={12} /> : <ChevronRightIcon size={12} />}
         </button>
@@ -232,6 +380,7 @@ const DrawerProject = ({ project, current, showTickets }: { project: HubProject;
                       ? `${shown.length} PR${shown.length === 1 ? '' : 's'}`
                       : `${shown.length} of ${ticket.prs.length} PRs`}
                 </span>
+                {!isParent && <StarButton favorite={{ kind: 'ticket', id: ticket.id }} label={ticket.id} />}
               </div>
               {ticketOpen &&
                 treeRows(keepingPrs(shownPrs, (pr) => ticket.prs.includes(pr.number))).map(({ pr, depth, last, guides }) => (
@@ -316,7 +465,30 @@ const NAV = [
 
 export const Drawer = ({ current }: { current: Current }) => {
   const { open } = useDrawer()
-  const { hub, error } = useHub()
+  const { hub, error, reorder } = useHub()
+  const [dragging, setDragging] = useState<string | null>(null)
+  const [over, setOver] = useState<{ ticket: string; side: DropSide } | null>(null)
+  const order = (hub?.projects ?? []).map((project) => project.ticket)
+  const projectDrag: ProjectDrag = {
+    dragging,
+    over,
+    start: (ticket) => setDragging(ticket),
+    hover: (ticket, side) => (over?.ticket !== ticket || over.side !== side) && setOver({ ticket, side }),
+    drop: (ticket, side) => {
+      if (dragging) reorder(moveNextTo(order, dragging, ticket, side))
+      setDragging(null)
+      setOver(null)
+    },
+    end: () => {
+      setDragging(null)
+      setOver(null)
+    },
+    nudge: (ticket, by) => {
+      const at = order.indexOf(ticket)
+      const neighbour = order[at + by]
+      if (neighbour) reorder(moveNextTo(order, ticket, neighbour, by < 0 ? 'above' : 'below'))
+    },
+  }
   const [showTickets, setShowTickets] = useState(() => window.localStorage.getItem(DRAWER_TICKETS) !== 'false')
   const { entries: queue } = useMergeQueue()
   const agentCounts = useAgentCounts()
@@ -375,7 +547,8 @@ export const Drawer = ({ current }: { current: Current }) => {
           No projects yet. <a href="?">Add one in the hub.</a>
         </div>
       )}
-      {hub?.projects.map((project) => <DrawerProject key={project.ticket} project={project} current={current} showTickets={showTickets} />)}
+      {hub && <WorkingOnNow projects={hub.projects} current={current} />}
+      {hub?.projects.map((project) => <DrawerProject key={project.ticket} project={project} current={current} showTickets={showTickets} drag={projectDrag} />)}
       <div className="muted drawer-legend">
         <FileDirectoryIcon size={12} aria-hidden /> a project (its parent ticket). <span className="hub-square hub-square-idle" aria-hidden /> a Linear ticket, coloured by its status. <span className="hub-dot hub-dot-ready" aria-hidden /> a PR of yours, coloured by your review. A PR sits under the PR it is built on.
       </div>

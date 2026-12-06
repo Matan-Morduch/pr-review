@@ -112,6 +112,19 @@ export const ensureProjectFor = async (ticket: string): Promise<'added' | 'alrea
   return 'added'
 }
 
+export const orderProjects = async (value: unknown) => {
+  const wanted = Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : []
+  const stored = await readProjects()
+  const position = (ticket: string) => {
+    const at = wanted.indexOf(ticket)
+    return at < 0 ? wanted.length : at
+  }
+  const projects = [...stored.projects].sort((left, right) => position(left.ticket) - position(right.ticket))
+  await writeJson(PROJECTS_FILE, { ...stored, projects })
+  if (cached) cached = { ...cached, hub: { ...cached.hub, projects: [...cached.hub.projects].sort((left, right) => position(left.ticket) - position(right.ticket)) } }
+  return { order: projects.map((project) => project.ticket) }
+}
+
 export const removeProject = async (value: unknown) => {
   const ticket = requireTicket(value)
   const stored = await readProjects()
