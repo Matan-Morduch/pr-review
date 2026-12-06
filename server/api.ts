@@ -17,9 +17,10 @@ import { formatPrRef, parsePrRef, type PrRef } from '../src/lib/prRef.ts'
 import { autoViewed, withKeysViewed } from '../src/lib/imports.ts'
 import { builderFindings } from '../src/lib/builderCheck.ts'
 import { addMachine, hostOfPr, listMachines, machineLoads, machineOfProject, machineStatuses, removeMachine, setPrMachine, setProjectMachine } from './machines.ts'
-import { afterHandoff, afterOrchestrator, isHandoffFollowUp, isOrchestratorFollowUp, relayOrchestratorAnswer, sendOrchestratorHandoff, loadOrchestrator, orchestratorKey, requireTicket, resetOrchestrator, runOrchestrator, stopOrchestrator } from './orchestrator.ts'
+import { afterHandoff, afterOrchestrator, isHandoffFollowUp, isOrchestratorFollowUp, listFromPr, relayOrchestratorAnswer, sendFromPr, sendOrchestratorHandoff, loadOrchestrator, orchestratorKey, requireTicket, resetOrchestrator, runOrchestrator, stopOrchestrator } from './orchestrator.ts'
 import { afterRollout, automationNotices, dismissNotice, hideRollouts, isRolloutFollowUp, loadAutomation, pollNow, recheckRollouts, saveAutomationSettings, saveHold } from './automation.ts'
 import { linearPeople, linearStates, loadBugDetail, loadBugFile } from './hub.ts'
+import { withOrchestratorRule } from '../src/hub/orchestrator.ts'
 import { loadSlackChannels, slackChannels } from './slackChannels.ts'
 import { changeFutureIdeas, loadFutureIdeas } from './futureIdeas.ts'
 import { addWorkFile, afterWork, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, removeAlert, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
@@ -40,6 +41,9 @@ import {
 
 const DEFAULT_REPO = process.env.PR_REVIEW_DEFAULT_REPO ?? 'anchor-g/mono'
 const PAGE_SIZE = 100
+
+const projectOfPr = async (ref: { owner: string; repo: string; number: number }): Promise<string | null> =>
+  (await loadHub(false)).projects.find((project) => project.prs.some((pr) => pr.repo === `${ref.owner}/${ref.repo}` && pr.number === ref.number))?.ticket ?? null
 const MAX_PAGES = 30
 const MAX_BODY_BYTES = 5 * 1024 * 1024
 
@@ -507,6 +511,8 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/automation/linear-states' && req.method === 'GET') return remote(linearStates(requireTicket(url.searchParams.get('ticket'))).then((states) => ({ states })))
   if (url.pathname === '/orchestrator' && req.method === 'GET') return loadOrchestrator(requireTicket(url.searchParams.get('ticket')))
   if (url.pathname === '/orchestrator/run' && req.method === 'POST') return remote(runOrchestrator(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))
+  if (url.pathname === '/orchestrator/from-pr' && req.method === 'GET') return listFromPr(requireTicket(url.searchParams.get('ticket')))
+  if (url.pathname === '/orchestrator/from-pr' && req.method === 'POST') return remote(sendFromPr(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))
   if (url.pathname === '/orchestrator/handoff' && req.method === 'POST') return remote(sendOrchestratorHandoff(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))
   if (url.pathname === '/orchestrator/relay' && req.method === 'POST') return remote(relayOrchestratorAnswer(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))
   if (url.pathname === '/orchestrator/stop' && req.method === 'POST') {
@@ -614,7 +620,8 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     const key = keyOf(ref)
     const sent = await requireJson(req)
     if (!isValidRunRequest(sent)) throw new HttpError(400, 'Invalid Claude run request')
-    const body: RunRequest = { ...sent, host: hostOfPr(ref) }
+    const project = sent.kind === 'chat' ? await projectOfPr(ref) : null
+    const body: RunRequest = { ...sent, prompt: project ? withOrchestratorRule(sent.prompt, project) : sent.prompt, host: hostOfPr(ref) }
     if (currentRun(key)?.status === 'running') throw new HttpError(409, 'Claude is already working on this PR')
     if (body.kind === 'order') {
       void readSkill()

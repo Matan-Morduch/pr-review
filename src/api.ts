@@ -341,6 +341,9 @@ const orchestratorPath = (path: string, ticket: string) => `/api/orchestrator${p
 
 export const fetchOrchestrator = (ticket: string) => request<OrchestratorView>(orchestratorPath('', ticket))
 
+export const fetchSentFromPr = (ticket: string) => request<{ sent: string[] }>(orchestratorPath('/from-pr', ticket))
+export const sendFromPr = (ticket: string, pr: number, text: string) => request<{ sent: string[] }>(orchestratorPath('/from-pr', ticket), { method: 'POST', ...json({ pr, text }) })
+
 export const runOrchestrator = (ticket: string, text: string) => request<OrchestratorView>(orchestratorPath('/run', ticket), { method: 'POST', ...json({ text }) })
 
 export const stopOrchestrator = (ticket: string) => request<OrchestratorView>(orchestratorPath('/stop', ticket), { method: 'POST', ...json({}) })

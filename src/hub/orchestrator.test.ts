@@ -97,3 +97,25 @@ describe('relayText', () => {
     expect(relayText(7, true, '')).toBe('The session of #7 failed (carried back by the app):\n\nNo answer.')
   })
 })
+
+describe('a PR session writing to the orchestrator', () => {
+  it('every message to a PR session in a project says how to reach its orchestrator', async () => {
+    const { withOrchestratorRule } = await import('./orchestrator')
+    const prompt = withOrchestratorRule('Remove the read fallback.', 'ANCR-8052')
+    expect(prompt.startsWith('Remove the read fallback.')).toBe(true)
+    expect(prompt).toContain('<send-to-orchestrator>')
+    expect(prompt).toContain('ANCR-8052')
+  })
+
+  it('finds the messages for the orchestrator in an answer and leaves the rest as text', async () => {
+    const { splitToOrchestrator } = await import('./orchestrator')
+    const answer = 'Done with the fallback.\n<send-to-orchestrator>Please plan a stacked PR for reading from the new field.</send-to-orchestrator>\nThat is all.'
+    expect(splitToOrchestrator(answer)).toEqual({ text: 'Done with the fallback.\n\nThat is all.', messages: ['Please plan a stacked PR for reading from the new field.'] })
+    expect(splitToOrchestrator('Plain answer').messages).toEqual([])
+  })
+
+  it('tells the orchestrator which PR session wrote', async () => {
+    const { fromPrText } = await import('./orchestrator')
+    expect(fromPrText(14023, 'Plan a stacked PR.')).toBe('Message from the Claude session of #14023 (carried by the app):\n\nPlan a stacked PR.')
+  })
+})

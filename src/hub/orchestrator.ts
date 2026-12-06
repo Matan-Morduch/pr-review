@@ -91,3 +91,22 @@ export const orchestratorPrompt = (input: { first: boolean; project: HubProject;
   [input.first ? ROLE(input.project) : null, projectState(input.project, input.machine, input.sessionOf, input.at), input.improvements || null, `Message from Matan:\n${input.message}`]
     .filter((part) => part !== null)
     .join('\n\n')
+
+const TO_ORCHESTRATOR = /<send-to-orchestrator>([\s\S]*?)<\/send-to-orchestrator>/g
+const MAX_TO_ORCHESTRATOR = 8000
+
+export const withOrchestratorRule = (prompt: string, ticket: string): string =>
+  `${prompt}\n\n(From the PR review app: this pull request belongs to project ${ticket}, which has an orchestrator: one Claude session that keeps the whole project in view and can hand work to the sessions of its other pull requests. To write to it, put the message in a block at the end of your answer: <send-to-orchestrator>your message</send-to-orchestrator>. The app shows it to Matan, who sends it. Use it only when the orchestrator should know or plan something, for example a stacked pull request.)`
+
+export const splitToOrchestrator = (answer: string): { text: string; messages: string[] } => {
+  const messages: string[] = []
+  const text = answer.replace(TO_ORCHESTRATOR, (_whole, body: string) => {
+    if (body.trim()) messages.push(body.trim().slice(0, MAX_TO_ORCHESTRATOR))
+    return ''
+  })
+  return { text: messages.length > 0 ? text.replace(/\n{3,}/g, '\n\n').trim() : answer, messages }
+}
+
+export const fromPrKey = (pr: number, text: string) => `${pr}:${text.trim().slice(0, 300)}`
+
+export const fromPrText = (number: number, text: string): string => `Message from the Claude session of #${number} (carried by the app):\n\n${text}`

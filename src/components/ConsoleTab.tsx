@@ -1,7 +1,9 @@
 import { ScreenFullIcon, ScreenNormalIcon, SyncIcon } from '@primer/octicons-react'
 import { keyHint, keyLabel, keyPressed, keysOf } from '../lib/settings'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { fetchTranscript, type Transcript } from '../api'
+import { fetchSentFromPr, fetchTranscript, sendFromPr, type Transcript } from '../api'
+import { fromPrKey, splitToOrchestrator } from '../hub/orchestrator'
+import { useHub } from '../hub/useHub'
 import { formatDuration, useElapsed } from '../lib/duration'
 import { timeAgo } from '../lib/time'
 import { type ConsoleItem, labelPrompt, pendingQuestion, toConsoleItems } from '../lib/transcript'
@@ -51,8 +53,51 @@ const RUN_LABEL: Record<string, string> = {
 
 const runLabel = (kind: string) => RUN_LABEL[kind.split(':')[0]] ?? kind
 
-const Item = ({ item, onExpand }: { item: ConsoleItem; onExpand: () => void }) => {
+interface ToOrchestrator {
+  ticket: string | null
+  pr: number
+  sent: string[]
+  send: (text: string) => Promise<void>
+}
+
+const OrchestratorCard = ({ text, to }: { text: string; to: ToOrchestrator }) => {
+  const [sending, setSending] = useState(false)
+  const [failed, setFailed] = useState<string | null>(null)
+  const sent = to.sent.includes(fromPrKey(to.pr, text))
+  return (
+    <div className="to-orchestrator">
+      <div className="chat-who">
+        For the orchestrator{to.ticket ? ` of ${to.ticket}` : ''}
+        <span className="file-spacer" />
+        {to.ticket ? (
+          sent ? (
+            <span className="hub-text-approved">Sent</span>
+          ) : (
+            <button
+              className="btn btn-primary"
+              disabled={sending}
+              onClick={() => {
+                setSending(true)
+                setFailed(null)
+                to.send(text).catch((failure: unknown) => setFailed(failure instanceof Error ? failure.message : String(failure))).finally(() => setSending(false))
+              }}
+            >
+              {sending ? 'Sending…' : 'Send to the orchestrator'}
+            </button>
+          )
+        ) : (
+          <span className="muted">This PR is not in a project, so there is no orchestrator.</span>
+        )}
+      </div>
+      <ClaudeText text={text} />
+      {failed && <div className="hub-text-changed">{failed}</div>}
+    </div>
+  )
+}
+
+const Item = ({ item, onExpand, to }: { item: ConsoleItem; onExpand: () => void; to: ToOrchestrator }) => {
   if (item.type === 'assistant') {
+    const { text, messages } = splitToOrchestrator(item.text)
     return (
       <div className="console-item console-claude">
         <div className="chat-who">
@@ -62,7 +107,10 @@ const Item = ({ item, onExpand }: { item: ConsoleItem; onExpand: () => void }) =
             <ScreenFullIcon size={14} />
           </button>
         </div>
-        <ClaudeText text={item.text} />
+        <ClaudeText text={text} />
+        {messages.map((message, position) => (
+          <OrchestratorCard key={position} text={message} to={to} />
+        ))}
       </div>
     )
   }
@@ -112,6 +160,23 @@ const Item = ({ item, onExpand }: { item: ConsoleItem; onExpand: () => void }) =
 export const ConsoleTab = ({ review, pr, draft, onDraft, onBack, focus, onToggleFocus }: Props) => {
   const { state, run, busy, queue } = review
   const target = state.target
+  const { hub } = useHub()
+  const prNumber = Number(pr.split('#')[1] ?? 0)
+  const prRepo = pr.split('#')[0] ?? ''
+  const ticket = hub?.projects.find((project) => project.prs.some((candidate) => candidate.number === prNumber && candidate.repo.toLowerCase() === prRepo.toLowerCase()))?.ticket ?? null
+  const [sentToOrchestrator, setSentToOrchestrator] = useState<string[]>([])
+  useEffect(() => {
+    if (ticket) fetchSentFromPr(ticket).then((answer) => setSentToOrchestrator(answer.sent), () => undefined)
+  }, [ticket])
+  const to: ToOrchestrator = {
+    ticket,
+    pr: prNumber,
+    sent: sentToOrchestrator,
+    send: async (text) => {
+      if (!ticket) return
+      setSentToOrchestrator((await sendFromPr(ticket, prNumber, text)).sent)
+    },
+  }
   const keptKey = target ? `${pr}|${target.cwd}|${target.sessionId}` : null
   const remembered = keptKey ? kept.get(keptKey) : undefined
   const [transcript, setTranscript] = useState<Transcript | null>(remembered?.transcript ?? null)
@@ -280,7 +345,7 @@ export const ConsoleTab = ({ review, pr, draft, onDraft, onBack, focus, onToggle
 
       <div className="console-items">
         {items.map((item, position) => (
-          <Item item={item} key={position} onExpand={() => setExpanded(position)} />
+          <Item item={item} key={position} onExpand={() => setExpanded(position)} to={to} />
         ))}
 
         {run?.status === 'running' && (

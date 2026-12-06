@@ -10,6 +10,8 @@ import { hostOfPr, machineOfProject } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { repoRoot } from './vm.ts'
 import {
+  fromPrKey,
+  fromPrText,
   type Handoff,
   handoffPrompt,
   MAX_RELAY_HOPS,
@@ -33,6 +35,7 @@ interface Stored {
   started: boolean
   fallbackUntil: string | null
   messages: OrchestratorMessage[]
+  fromPr?: string[]
 }
 
 const EMPTY: Stored = { sessionId: null, cwd: null, machine: null, started: false, fallbackUntil: null, messages: [] }
@@ -278,6 +281,28 @@ export const runOrchestrator = async (ticket: string, body: Record<string, unkno
     starting.delete(ticket)
   }
   return loadOrchestrator(ticket)
+}
+
+const MAX_FROM_PR = 300
+
+export const listFromPr = async (ticket: string) => ({ sent: (await readAll())[ticket]?.fromPr ?? [] })
+
+export const sendFromPr = async (ticket: string, body: Record<string, unknown>) => {
+  const pr = typeof body.pr === 'number' && Number.isInteger(body.pr) ? body.pr : 0
+  const text = typeof body.text === 'string' ? body.text.trim().slice(0, MAX_TEXT) : ''
+  if (!pr || !text) throw new HttpError(400, 'A message needs its PR number and text')
+  const project = (await loadHub(false)).projects.find((candidate) => candidate.ticket === ticket)
+  if (!project?.prs.some((candidate) => candidate.number === pr)) throw new HttpError(400, `#${pr} is not a pull request of ${ticket}`)
+  if (currentRun(orchestratorKey(ticket))?.status === 'running' || starting.has(ticket)) throw new HttpError(409, 'The orchestrator is working; send it once it stops')
+  const key = fromPrKey(pr, text)
+  starting.add(ticket)
+  try {
+    await change(ticket, (stored) => ({ ...stored, fromPr: [...(stored.fromPr ?? []).filter((known) => known !== key), key].slice(-MAX_FROM_PR) }))
+    await send(ticket, fromPrText(pr, text), ORCHESTRATOR_MODEL, false, 0, true)
+  } finally {
+    starting.delete(ticket)
+  }
+  return listFromPr(ticket)
 }
 
 export const stopOrchestrator = async (ticket: string): Promise<OrchestratorView> => {

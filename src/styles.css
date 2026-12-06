@@ -6923,3 +6923,17 @@ body.focus-mode .wk-door:hover {
   border-radius: 10px;
   background: #1d2a3c;
 }
+
+.to-orchestrator {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--machine-tint, #162a44);
+}
+
+.to-orchestrator .chat-who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
