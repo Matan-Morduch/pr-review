@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fetchTranscript, type Transcript } from '../api'
 import { formatDuration, useElapsed } from '../lib/duration'
 import { timeAgo } from '../lib/time'
-import { type ConsoleItem, labelPrompt, toConsoleItems } from '../lib/transcript'
+import { type ConsoleItem, labelPrompt, pendingQuestion, toConsoleItems } from '../lib/transcript'
 import type { Review } from '../review/useReview'
 import { ClaudeText } from './Markdown'
 
@@ -208,6 +208,7 @@ export const ConsoleTab = ({ review, pr, draft, onDraft, onBack, focus, onToggle
   const items = useMemo(() => toConsoleItems(transcript?.entries ?? []), [transcript])
   const hidden = transcript ? transcript.total - transcript.entries.length : 0
   const expandedItem = expanded !== null ? items[expanded] : undefined
+  const question = run?.status === 'running' ? pendingQuestion(run.kind, review.state.chat, items) : null
 
   const send = async () => {
     const text = draft.trim()
@@ -295,6 +296,12 @@ export const ConsoleTab = ({ review, pr, draft, onDraft, onBack, focus, onToggle
                 Stop
               </button>
             </div>
+            {question && (
+              <div className="console-asked">
+                <div className="chat-who">You asked</div>
+                <ClaudeText text={question} />
+              </div>
+            )}
             {liveEvents.map((event) => (
               <div className={`run-event run-${event.t}`} key={event.seq}>
                 {event.t === 'text' ? <ClaudeText text={event.text} /> : event.text}

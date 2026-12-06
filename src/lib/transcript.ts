@@ -70,3 +70,11 @@ export const toConsoleItems = (entries: readonly TranscriptEntry[]): ConsoleItem
   }
   return items
 }
+
+export const pendingQuestion = (runKind: string, chat: readonly { role: string; text: string }[], items: readonly ConsoleItem[]): string | null => {
+  if (runKind.split(':')[0] !== 'chat') return null
+  const asked = [...chat].reverse().find((message) => message.role === 'me')?.text.trim()
+  if (!asked) return null
+  const lastUser = [...items].reverse().find((item) => item.type === 'user')
+  return lastUser?.type === 'user' && lastUser.text.trim() === asked ? null : asked
+}
