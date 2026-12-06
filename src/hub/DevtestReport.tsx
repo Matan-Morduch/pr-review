@@ -113,8 +113,13 @@ const BugPopup = (props: BugProps & { onClose: () => void }) => {
           )}
         </div>
       )}
+      {bug.why && (
+        <Group title="Why it happens" className="ap-why">
+          {bug.why}
+        </Group>
+      )}
       {bug.steps.length > 0 ? (
-        <Group title="Steps" className="ap-list">
+        <Group title="Steps to reproduce" className="ap-list">
           {bug.steps.map((step, position) => (
             <div key={position} className="ap-row">
               <span className="ap-num">{position + 1}</span>
@@ -125,7 +130,7 @@ const BugPopup = (props: BugProps & { onClose: () => void }) => {
         </Group>
       ) : (
         bug.today && (
-          <Group title="Steps">
+          <Group title="Steps to reproduce">
             <ClaudeText text={bug.today} />
           </Group>
         )

@@ -31,7 +31,7 @@ describe('devtestBadges', () => {
 })
 
 describe('bugOutcome', () => {
-  const bug = { title: 'Broken', summary: '', area: 'backend' as const, sure: true, steps: [], today: '1. click', expected: 'blocked', actual: '', dev: '', media: [] }
+  const bug = { title: 'Broken', summary: '', area: 'backend' as const, sure: true, steps: [], today: '1. click', expected: 'blocked', actual: '', why: '', dev: '', media: [] }
   it('follows the ticket job of the bug', () => {
     const request = ticketRequest(bug, 'fix')
     expect(request.input.detail).toBe('**Steps to reproduce:**\n\n1. click\n\n**Actual result:**\n(see the steps)\n\n**Expected result:**\nblocked')
@@ -75,6 +75,6 @@ it('jobMedia gathers the pictures, case videos and the full run of any job', () 
 })
 
 it('writes a bug ticket like a QA report: steps to reproduce, actual, expected, developer notes folded', () => {
-  const bug = parseDevtest({ bugs: [{ title: 'B', summary: 'Short.', steps: [{ text: 'Create a proposal with a past effective date' }, { text: 'Accept it' }], actual: 'Exact dates', expected: 'Relative text', dev: 'calc.ts' }] })!.bugs[0]
-  expect(ticketRequest(bug).input.detail).toBe('Short.\n\n**Steps to reproduce:**\n\n1. Create a proposal with a past effective date\n2. Accept it\n\n**Actual result:**\nExact dates\n\n**Expected result:**\nRelative text\n\n+++ For developers\n\ncalc.ts\n\n+++')
+  const bug = parseDevtest({ bugs: [{ title: 'B', summary: 'Short.', steps: [{ text: 'Create a proposal with a past effective date' }, { text: 'Accept it' }], actual: 'Exact dates', expected: 'Relative text', why: 'The date is worked out from today.', dev: 'calc.ts' }] })!.bugs[0]
+  expect(ticketRequest(bug).input.detail).toBe('Short.\n\n**Steps to reproduce:**\n\n1. Create a proposal with a past effective date\n2. Accept it\n\n**Actual result:**\nExact dates\n\n**Expected result:**\nRelative text\n\n**Why it happens:**\nThe date is worked out from today.\n\n+++ For developers\n\ncalc.ts\n\n+++')
 })

@@ -8026,3 +8026,8 @@ body.focus-mode .wk-door:hover {
   align-items: center;
   text-decoration: none;
 }
+
+.ap-why {
+  font-size: 16px;
+  line-height: 1.5;
+}

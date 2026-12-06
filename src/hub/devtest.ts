@@ -25,6 +25,7 @@ export interface DevtestBug {
   today: string
   expected: string
   actual: string
+  why: string
   dev: string
   media: Media[]
 }
@@ -78,6 +79,7 @@ export const parseDevtest = (result: Record<string, unknown> | null): DevtestRep
       today: text(entry.today) || text(entry.detail),
       expected: text(entry.expected),
       actual: text(entry.actual),
+      why: text(entry.why),
       dev: text(entry.dev) || text(entry.evidence),
       media: parseMedia(entry.media),
     }))
@@ -189,6 +191,7 @@ export const bugTicketText = (bug: DevtestBug): string =>
     stepsText(bug) && `**Steps to reproduce:**\n\n${stepsText(bug)}`,
     `**Actual result:**\n${bug.actual || '(see the steps)'}`,
     bug.expected && `**Expected result:**\n${bug.expected}`,
+    bug.why && `**Why it happens:**\n${bug.why}`,
     bug.dev && `+++ For developers\n\n${bug.dev}\n\n+++`,
   ]
     .filter(Boolean)
@@ -227,6 +230,7 @@ export const bugContext = (bug: DevtestBug, jobId: string): string =>
     stepsText(bug) && `Steps:\n${stepsText(bug)}`,
     bug.actual && `What the user sees: ${bug.actual}`,
     bug.expected && `What should happen: ${bug.expected}`,
+    bug.why && `Why it happens: ${bug.why}`,
     bug.dev && `For developers: ${bug.dev}`,
   ]
     .filter(Boolean)
