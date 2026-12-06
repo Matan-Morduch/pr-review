@@ -159,16 +159,22 @@ export const highlightLines = async (lines: DiffLine[], language: string | null)
   if (!shiki.getLoadedLanguages().includes(language)) {
     await shiki.loadLanguage(language as keyof typeof bundledLanguages)
   }
-  return new Map([
-    ...highlightSide(
-      shiki,
-      lines.filter((line) => line.kind !== 'del'),
-      language,
-    ),
-    ...highlightSide(
-      shiki,
-      lines.filter((line) => line.kind === 'del'),
-      language,
-    ),
-  ])
+  const kindOf = new Map(lines.map((line) => [line.idx, line.kind]))
+  const oldSide = sideRuns(lines, 'old').flatMap((run) => highlightSide(shiki, run, language)).filter(([idx]) => kindOf.get(idx) === 'del')
+  const newSide = sideRuns(lines, 'new').flatMap((run) => highlightSide(shiki, run, language))
+  return new Map([...newSide, ...oldSide])
+}
+
+export const sideRuns = (lines: readonly DiffLine[], side: 'old' | 'new'): DiffLine[][] => {
+  const numberOf = (line: DiffLine) => (side === 'old' ? line.oldNo : line.newNo)
+  const runs: DiffLine[][] = []
+  let previous: number | null = null
+  for (const line of lines) {
+    const number = numberOf(line)
+    if (number === null) continue
+    if (previous === null || number !== previous + 1) runs.push([])
+    runs[runs.length - 1].push(line)
+    previous = number
+  }
+  return runs
 }
