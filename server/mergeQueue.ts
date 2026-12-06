@@ -29,6 +29,7 @@ export interface MergeEntry {
   checkFixAt?: string | null
   judged?: { sha: string; logicChange: string } | null
   hint?: string
+  lastFix?: string
 }
 
 const keyOf = (ref: PrRef) => `${ref.owner}/${ref.repo}#${ref.number}`.toLowerCase()
@@ -146,7 +147,7 @@ const afterChecksFix = async (ref: PrRef, status: string, result: string): Promi
   const at = new Date().toISOString()
   if ('stop' in outcome) return void (await changeEntry(key, { state: 'stopped', needsYou: true, note: outcome.note.slice(0, 400), fixing: null, checkFixAt: at }))
   const approvedChange = outcome.keep === 'approval' ? await changeFingerprint(ref).catch(() => null) : null
-  await changeEntry(key, { note: outcome.note.slice(0, 400), fixing: null, checkFixAt: at, ...(approvedChange ? { approvedChange } : {}) })
+  await changeEntry(key, { note: outcome.note.slice(0, 400), lastFix: outcome.note.slice(0, 600), fixing: null, checkFixAt: at, ...(approvedChange ? { approvedChange } : {}) })
   console.log(`[pr-review] ${key} merge queue: ${outcome.note.slice(0, 160)}`)
 }
 
@@ -188,7 +189,7 @@ export const afterMergeFix =
         : answer.result === 'stopped' || answer.logicChanged
           ? { state: 'stopped', needsYou: true, note: `Claude stopped: merging the base branch in needs a decision from you. ${answer.summary}`.trim() }
           : { note: `Claude merged the base branch in. ${answer.summary}`.trim() }
-    void changeEntry(key, { ...change, fixing: null })
+    void changeEntry(key, { ...change, fixing: null, lastFix: answer?.summary || undefined })
       .then(() => checkOne(key))
       .catch((error: unknown) => console.error(`[pr-review] ${key} merge queue`, error))
   }
@@ -219,7 +220,7 @@ const checkOne = async (key: string): Promise<void> => {
   }
   const step = nextMergeStep(facts)
   if (step.do === 'done') return void (await changeEntry(key, { state: 'merged', note: step.note, needsYou: false }))
-  if (step.do === 'stop') return void (await changeEntry(key, { state: 'stopped', note: step.note, needsYou: true }))
+  if (step.do === 'stop') return void (await changeEntry(key, { state: 'stopped', note: entry.lastFix ? `${step.note}.\nClaude’s last try: ${entry.lastFix}` : step.note, needsYou: true }))
   if (step.do === 'wait') return void (await changeEntry(key, { note: step.note, needsYou: step.needsYou }))
   if (step.do === 'ready') {
     await github('/graphql', { method: 'POST', body: { query: `mutation { markPullRequestReadyForReview(input: { pullRequestId: "${pr.id}" }) { pullRequest { isDraft } } }` } })
