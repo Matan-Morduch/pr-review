@@ -1,5 +1,6 @@
 import type { StepView } from './hub/agentSteps'
 import type { AgentCounts } from './hub/agentsView'
+import type { DevtestBadge } from './hub/devtest'
 import type { Favorite } from './hub/favorites'
 import type { Improvement } from './hub/improvements'
 import type { FutureIdea } from './work/futureIdeas'
@@ -421,7 +422,7 @@ export interface AgentView {
 }
 
 export const fetchAgents = () => request<{ jobs: AgentView[]; counts: AgentCounts }>('/api/agents')
-export const fetchAgentCounts = () => request<{ counts: AgentCounts }>('/api/agents/counts')
+export const fetchAgentCounts = () => request<{ counts: AgentCounts; devtests?: Record<string, DevtestBadge> }>('/api/agents/counts')
 export const markAgentSeen = (id: string) => request<{ ok: true }>('/api/agents/seen', { method: 'POST', ...json({ id }) })
 export const retryAgent = (id: string) => request<{ ok: true }>('/api/agents/retry', { method: 'POST', ...json({ id }) })
 export const messageAgent = (id: string, text: string) => request<{ ok: true }>('/api/agents/message', { method: 'POST', ...json({ id, text }) })
@@ -431,6 +432,7 @@ export const fetchJobs = (ticket: string) => request<{ jobs: JobView[] }>(jobsPa
 
 export const requestJob = (ticket: string, job: JobRequest) => request<{ jobs: JobView[] }>(jobsPath('', ticket), { method: 'POST', ...json(job) })
 
+export const dismissDevtestBug = (ticket: string, id: string, title: string) => request<{ jobs: JobView[] }>(jobsPath('/dismiss-bug', ticket), { method: 'POST', ...json({ id, title }) })
 export const stopJob = (ticket: string, id: string) => request<{ jobs: JobView[] }>(jobsPath('/stop', ticket), { method: 'POST', ...json({ id }) })
 
 export interface WorkView extends WorkItem {

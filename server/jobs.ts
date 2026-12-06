@@ -8,6 +8,7 @@ import { afterImprovementJob, knownImprovements } from './improvements.ts'
 import { machineOfProject } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { readTranscript, repoRoot, syncTool } from './vm.ts'
+import { devtestBadges } from '../src/hub/devtest.ts'
 import type { ServerNotice } from '../src/hub/automation.ts'
 import { reachedFromResult, reachedSteps, stepsView } from '../src/hub/agentSteps.ts'
 import { DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, keepsSession, laneOf, monitorDue, nextToStart, usesDemo, needsYou, parseJobResult, failureLine, retryPrompt } from '../src/hub/jobs.ts'
@@ -327,6 +328,17 @@ export const stopJob = async (ticket: string, body: Record<string, unknown>) => 
   }
   return listJobs(ticket)
 }
+
+export const dismissBug = async (ticket: string, body: Record<string, unknown>) => {
+  const id = typeof body.id === 'string' ? body.id : ''
+  const title = typeof body.title === 'string' ? body.title.slice(0, 400) : ''
+  const job = (await read()).jobs.find((candidate) => candidate.id === id && candidate.ticket === ticket && candidate.kind === 'devtest')
+  if (!job || !title) throw new HttpError(404, 'No such dev test or bug')
+  await changeJob(id, (before) => ({ ...before, dismissed: [...new Set([...(before.dismissed ?? []), title])] }))
+  return listJobs(ticket)
+}
+
+export const devtestStates = async () => devtestBadges((await read()).jobs)
 
 export const jobNotices = async (): Promise<ServerNotice[]> =>
   (await read()).jobs.filter(needsYou).map((job) => ({

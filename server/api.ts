@@ -26,7 +26,7 @@ import { loadSlackChannels, slackChannels } from './slackChannels.ts'
 import { changeFutureIdeas, loadFutureIdeas } from './futureIdeas.ts'
 import { addWorkFile, adoptFixTicket, afterAlerts, afterWork, closeInvestigation, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, removeAlert, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
 import { listAgents } from './agents.ts'
-import { afterJob, agentTranscript, isJobFollowUp, jobNotices, messageAgent, retryAgent, listJobs, markJobSeen, onFixOpenedPr, requestJob, stopJob } from './jobs.ts'
+import { afterJob, agentTranscript, devtestStates, dismissBug, isJobFollowUp, jobNotices, messageAgent, retryAgent, listJobs, markJobSeen, onFixOpenedPr, requestJob, stopJob } from './jobs.ts'
 import { markBuildersApplied, publicSkipReview, readSkipReview, saveSkipReview } from './skipReview.ts'
 import { type AfterReview, isAfterReview } from '../src/review/afterReview.ts'
 import { feedbackReport } from '../src/review/feedbackReport.ts'
@@ -505,7 +505,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/automation/slack-channels' && req.method === 'GET') return slackChannels()
   if (url.pathname === '/automation/slack-channels' && req.method === 'POST') return remote(loadSlackChannels(requireTicket(url.searchParams.get('ticket'))))
   if (url.pathname === '/agents' && req.method === 'GET') return listAgents()
-  if (url.pathname === '/agents/counts' && req.method === 'GET') return { counts: (await listAgents()).counts }
+  if (url.pathname === '/agents/counts' && req.method === 'GET') return { counts: (await listAgents()).counts, devtests: await devtestStates() }
   if (url.pathname === '/agents/seen' && req.method === 'POST') {
     const body = await requireJson(req)
     await markJobSeen(typeof body.id === 'string' ? body.id : '')
@@ -516,6 +516,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/agents/transcript' && req.method === 'GET') return remote(agentTranscript(url.searchParams.get('id') ?? ''))
   if (url.pathname === '/jobs' && req.method === 'GET') return listJobs(requireTicket(url.searchParams.get('ticket')))
   if (url.pathname === '/jobs' && req.method === 'POST') return remote(requestJob(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))
+  if (url.pathname === '/jobs/dismiss-bug' && req.method === 'POST') return dismissBug(requireTicket(url.searchParams.get('ticket')), await requireJson(req))
   if (url.pathname === '/jobs/stop' && req.method === 'POST') return stopJob(requireTicket(url.searchParams.get('ticket')), await requireJson(req))
   if (url.pathname === '/automation/linear-states' && req.method === 'GET') return remote(linearStates(requireTicket(url.searchParams.get('ticket'))).then((states) => ({ states })))
   if (url.pathname === '/orchestrator' && req.method === 'GET') return loadOrchestrator(requireTicket(url.searchParams.get('ticket')))

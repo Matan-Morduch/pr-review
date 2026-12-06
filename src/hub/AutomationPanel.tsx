@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { changeRollouts, dismissAutomationNotice, saveBugHold, fetchAutomation, fetchJobs, fetchPeople, fetchSlackChannels, type JobView, loadSlackChannels, pollAutomation, requestJob, saveAutomationSettings, stopJob } from '../api'
+import { changeRollouts, dismissAutomationNotice, dismissDevtestBug, saveBugHold, fetchAutomation, fetchJobs, fetchPeople, fetchSlackChannels, type JobView, loadSlackChannels, pollAutomation, requestJob, saveAutomationSettings, stopJob } from '../api'
 import { ClaudeText } from '../components/Markdown'
 import { prefetchBug } from './bugDetail'
 import { BugSheet } from './BugSheet'
+import { DevtestReport } from './DevtestReport'
+import '../work/work.css'
 import { ImprovementsList } from './ImprovementsList'
 import { JOB_TITLE, type JobRequest, readableAnswer } from './jobs'
 import { timeAgo } from '../lib/time'
@@ -31,6 +33,25 @@ const writeOpen = (ticket: string, open: boolean) => {
 
 const REFRESH_MS = 60_000
 
+type Board = 'bugs' | 'improvements'
+const BOARD_KEY = 'pr-review.board'
+
+const readBoard = (ticket: string): Board => {
+  try {
+    return (JSON.parse(window.localStorage.getItem(BOARD_KEY) ?? '{}') as Record<string, Board>)[ticket] === 'improvements' ? 'improvements' : 'bugs'
+  } catch {
+    return 'bugs'
+  }
+}
+
+const writeBoard = (ticket: string, board: Board) => {
+  try {
+    window.localStorage.setItem(BOARD_KEY, JSON.stringify({ ...(JSON.parse(window.localStorage.getItem(BOARD_KEY) ?? '{}') as Record<string, Board>), [ticket]: board }))
+  } catch {
+    return
+  }
+}
+
 const ROLLOUT_TEXT = {
   waiting: 'waiting for demo',
   'on-demo': 'on demo',
@@ -52,7 +73,7 @@ interface Step {
 }
 
 const ACTIONS: { kind: 'devtest' | 'spec-sync' | 'monitor' | 'done-report'; label: string; what: string; primary?: boolean; needsChannel?: boolean }[] = [
-  { kind: 'devtest', label: 'Dev test the project', what: 'Writes a test plan from the spec, runs it on demo, reports bugs and questions. Opens one pull request, never merges.', primary: true },
+  { kind: 'devtest', label: 'Dev test the project', what: 'Writes the test cases from the spec and runs them on demo with Playwright. Each bug it finds gets its own buttons. No pull request.', primary: true },
   { kind: 'spec-sync', label: 'Compare spec with Slack', what: 'Finds where the spec and the channel disagree. Writes nothing.', needsChannel: true },
   { kind: 'monitor', label: 'Check production', what: 'Is the feature live, used and free of errors? Reads only.' },
   { kind: 'done-report', label: 'What is still open', what: 'Lists the open bugs and requests. Changes nothing.' },
@@ -96,7 +117,7 @@ const stepsOf = (card: Card, fullstack: string | null, hold: string | null = nul
     if (area === 'frontend') return [{ ...handover, primary: true }, fix]
     return [investigate, fix]
   }
-  if (card.step === 'demo') {
+  if (card.step === 'demo' || card.step === 'devtest') {
     const pr = card.mergedPrs.at(-1)
     return pr === undefined || (card.last?.kind === 'verify' && card.last.result?.fixed === true && Array.isArray(card.last.result.moved) && card.last.result.moved.length > 0)
       ? []
@@ -107,8 +128,9 @@ const stepsOf = (card: Card, fullstack: string | null, hold: string | null = nul
               subject: `#${pr}`,
               input: hold ? { bugs: bug, pr: String(pr), hold } : { bugs: bug, pr: String(pr) },
             },
-            label: 'Check on demo',
-            hint: 'Claude follows the steps of the ticket on demo, then moves the ticket in Linear when the bug is gone.',
+            label: card.step === 'devtest' ? 'Dev test this' : 'Dev test now',
+            hint: card.step === 'devtest' ? 'Claude dev tests this bug on demo with Playwright, then moves the ticket in Linear when the bug is gone.' : 'The app has not seen the fix fully on demo yet. Claude checks that first and stops when it is not there.',
+            primary: card.step === 'devtest',
           },
         ]
   }
@@ -137,6 +159,11 @@ export const AutomationPanel = ({ ticket, prs, teamPrs }: { ticket: string; prs:
   const [holdDraft, setHoldDraft] = useState<string | null>(null)
   const [enlarged, setEnlarged] = useState<string | null>(null)
   const [allRuns, setAllRuns] = useState(false)
+  const [board, setBoard] = useState<Board>(() => readBoard(ticket))
+  const chooseBoard = (next: Board) => {
+    setBoard(next)
+    writeBoard(ticket, next)
+  }
   const ask = (job: JobRequest) => {
     const mark = `${job.kind}:${job.subject}`
     setPending((before) => [...before, mark])
@@ -205,7 +232,11 @@ export const AutomationPanel = ({ ticket, prs, teamPrs }: { ticket: string; prs:
         </a>
       ))
   const withHubPrs = (bug: OpenBug): OpenBug => ({ ...bug, prs: [...new Set([...bug.prs, ...prs.filter((pr) => pr.tickets.includes(bug.id)).map((pr) => pr.number)])] })
-  const cards = stillOpen.map((bug) => bugCard(withHubPrs(bug), jobs, prStates, view?.holds[bug.id] ?? null, theirs))
+  const onDemoPrs = new Set((view?.rollouts ?? []).filter((rollout) => rollout.state === 'on-demo').map((rollout) => rollout.number))
+  const cards = stillOpen.map((bug) => {
+    const linked = withHubPrs(bug)
+    return bugCard(linked, jobs, prStates, view?.holds[bug.id] ?? null, theirs, linked.prs.some((number) => onDemoPrs.has(number)))
+  })
   const rolloutOf = (card: Card) => view?.rollouts.find((entry) => card.mergedPrs.includes(entry.number)) ?? null
   const needOf = (card: Card) => (view ? attentionOf(card, view.settings.auto, view.settings.fullstack, card.last?.needsYou === true) : null)
   const needing = cards.filter((card) => needOf(card) !== null).length
@@ -256,7 +287,31 @@ export const AutomationPanel = ({ ticket, prs, teamPrs }: { ticket: string; prs:
         <>
           {error && <div className="banner banner-error">{error}</div>}
           {view?.pollError && <div className="banner">Could not read the tickets: {view.pollError}</div>}
-          {view && view.bugs.length === 0 && !view.pollError && <p className="muted orchestrator-empty">No bug tickets under {ticket}. A sub-ticket (or its sub-ticket) with a "bug" label in Linear shows up here.</p>}
+          {view && (
+            <div className="wk-switch board-tabs" role="tablist" aria-label="Board">
+              <button role="tab" aria-selected={board === 'bugs'} className={board === 'bugs' ? 'wk-switch-on' : ''} onClick={() => chooseBoard('bugs')}>
+                Bugs <span className="muted">{stillOpen.length}</span>
+              </button>
+              <button role="tab" aria-selected={board === 'improvements'} className={board === 'improvements' ? 'wk-switch-on' : ''} onClick={() => chooseBoard('improvements')}>
+                Improvements
+              </button>
+            </div>
+          )}
+          {board === 'improvements' && (
+            <ImprovementsList
+              ticket={ticket}
+              jobs={jobs}
+              channel={view?.settings.slackChannel ?? null}
+              ask={ask}
+              asked={asked}
+              onStop={(id) => void stopJob(ticket, id).then((answer) => setJobs(answer.jobs))}
+              prStates={prStates}
+              onDemoPrs={onDemoPrs}
+              fullstack={view?.settings.fullstack ?? null}
+              onDismissBug={(id, title) => void dismissDevtestBug(ticket, id, title).then((answer) => setJobs(answer.jobs))}
+            />
+          )}
+          {board === 'bugs' && view && view.bugs.length === 0 && !view.pollError && <p className="muted orchestrator-empty">No bug tickets under {ticket}. A sub-ticket (or its sub-ticket) with a "bug" label in Linear shows up here.</p>}
           {view &&
             cards
               .filter((card) => card.bug.id === enlarged)
@@ -369,7 +424,7 @@ export const AutomationPanel = ({ ticket, prs, teamPrs }: { ticket: string; prs:
                   />
                 )
               })}
-          {view && view.bugs.length > 0 && (
+          {board === 'bugs' && view && view.bugs.length > 0 && (
             <div className="automation-list">
               <div className="bug-board">
                 {BUG_STEPS.map((column) => {
@@ -518,7 +573,6 @@ export const AutomationPanel = ({ ticket, prs, teamPrs }: { ticket: string; prs:
               })}
             </div>
           </div>
-          <ImprovementsList ticket={ticket} jobs={jobs} channel={view?.settings.slackChannel ?? null} ask={ask} asked={asked} onStop={(id) => void stopJob(ticket, id).then((answer) => setJobs(answer.jobs))} />
           {projectJobs.length > 0 && (
             <div className="group">
               <div className="group-head">
@@ -557,7 +611,7 @@ export const AutomationPanel = ({ ticket, prs, teamPrs }: { ticket: string; prs:
                                 {job.state === 'queued' ? 'Remove' : 'Stop'}
                               </button>
                             )}
-                            {job.next.map((next) => (
+                            {(job.kind === 'devtest' ? [] : job.next).map((next) => (
                               <button className="btn btn-primary" key={`${next.kind}:${next.subject}`} disabled={asked(next.kind, next.subject)} onClick={() => ask(next)}>
                                 {JOB_TITLE[next.kind]}: {next.subject}
                               </button>
@@ -569,7 +623,20 @@ export const AutomationPanel = ({ ticket, prs, teamPrs }: { ticket: string; prs:
                             )}
                           </div>
                         )}
-                        {job.answer ? <ClaudeText text={readableAnswer(job.answer)} /> : <span className="muted">No answer yet.</span>}
+                        {job.kind === 'devtest' && job.state === 'done' ? (
+                          <DevtestReport
+                            job={job}
+                            jobs={jobs}
+                            fullstack={view?.settings.fullstack ?? null}
+                            ask={ask}
+                            asked={asked}
+                            onDismiss={(title) => void dismissDevtestBug(ticket, job.id, title).then((answer) => setJobs(answer.jobs))}
+                          />
+                        ) : job.answer ? (
+                          <ClaudeText text={readableAnswer(job.answer)} />
+                        ) : (
+                          <span className="muted">No answer yet.</span>
+                        )}
                       </div>
                     </details>
                   )

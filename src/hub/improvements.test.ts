@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type Improvement, improvementsForOrchestrator, knownForPrompt, mergeFound, parseFound, sections, stageOf } from './improvements'
+import { type Improvement, improvementColumn, improvementsForOrchestrator, knownForPrompt, mergeFound, parseFound, sections, stageOf } from './improvements'
 
 const NOW = '2026-12-04T10:00:00.000Z'
 const LATER = '2026-12-05T10:00:00.000Z'
@@ -115,5 +115,21 @@ describe('what the orchestrator is told about improvement requests', () => {
     const text = improvementsForOrchestrator([{ ...item, ignored: true, research: 'the plan' }], [])
     expect(text).toContain('Matan is not interested')
     expect(text).not.toContain('the plan')
+  })
+})
+
+describe('improvementColumn', () => {
+  const item = { id: 'I-1', research: null, prUrl: null, status: 'todo' as const }
+  const pr = 'https://github.com/a/b/pull/5'
+  it('moves an improvement along the board', () => {
+    expect(improvementColumn(item, [], null, false)).toBe('todo')
+    expect(improvementColumn({ ...item, research: 'r' }, [], null, false)).toBe('understanding')
+    expect(improvementColumn(item, [{ kind: 'build', subject: 'I-1', state: 'running' }], null, false)).toBe('building')
+    expect(improvementColumn({ ...item, prUrl: pr }, [], 'open', false)).toBe('building')
+    expect(improvementColumn({ ...item, prUrl: pr }, [], 'merged', false)).toBe('demo')
+    expect(improvementColumn({ ...item, prUrl: pr }, [], 'merged', true)).toBe('devtest')
+    expect(improvementColumn({ ...item, prUrl: pr }, [{ kind: 'devtest', subject: 'I-1', state: 'done', result: { failed: 1 } }], 'merged', true)).toBe('devtest')
+    expect(improvementColumn({ ...item, prUrl: pr }, [{ kind: 'devtest', subject: 'I-1', state: 'done', result: { failed: 0, bugs: [] } }], 'merged', true)).toBe('done')
+    expect(improvementColumn({ ...item, status: 'built' }, [], null, false)).toBe('done')
   })
 })

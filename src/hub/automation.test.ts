@@ -247,7 +247,15 @@ describe('a bug with another part still open', () => {
 
   it('waits with the teammates once its own part is merged and tested', () => {
     expect(bugCard({ id: 'A-1', state: 'Failed QA', prs: [7] }, [passed], { 7: 'merged' }, 'the frontend part').step).toBe('others')
-    expect(bugCard({ id: 'A-1', state: 'Failed QA', prs: [7] }, [passed], { 7: 'merged' }).step).toBe('demo')
+    expect(bugCard({ id: 'A-1', state: 'Failed QA', prs: [7] }, [passed], { 7: 'merged' }).step).toBe('devtest')
+  })
+
+  it('waits for demo after the merge, then moves to the dev test column', () => {
+    const bug = { id: 'A-1', state: 'In Progress', prs: [7] }
+    expect(bugCard(bug, [], { 7: 'merged' }).step).toBe('demo')
+    const onDemo = bugCard(bug, [], { 7: 'merged' }, null, new Set(), true)
+    expect(onDemo.step).toBe('devtest')
+    expect(attentionOf(onDemo, false, null, false)).toBe('dev test it')
   })
 
   it('does not ask you to review a teammate pull request, and says when their part is merged', () => {

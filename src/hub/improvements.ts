@@ -151,3 +151,37 @@ export const improvementsForOrchestrator = (items: Improvement[], jobs: StageJob
         ...items.map((item) => forOrchestrator(item, jobs)),
         '</improvement-requests>',
       ].join('\n')
+
+export type ImprovementColumn = 'todo' | 'understanding' | 'building' | 'demo' | 'devtest' | 'done'
+
+export const IMPROVEMENT_COLUMNS: { column: ImprovementColumn; title: string; hint: string }[] = [
+  { column: 'todo', title: 'To do', hint: 'Asked for in Slack; nobody looked into it yet' },
+  { column: 'understanding', title: 'Understanding', hint: 'Claude researches it, or the research waits for you' },
+  { column: 'building', title: 'Building', hint: 'Claude builds it, or its pull request is open' },
+  { column: 'demo', title: 'Merged, on the way to demo', hint: 'The pull request is merged; it must reach demo' },
+  { column: 'devtest', title: 'Dev test on demo', hint: 'On demo; dev test it with Playwright' },
+  { column: 'done', title: 'Done', hint: 'Built, and the dev test passed' },
+]
+
+interface ColumnJob extends StageJob {
+  result?: Record<string, unknown> | null
+}
+
+const devtestPassed = (job: ColumnJob | undefined): boolean => {
+  if (!job || job.state !== 'done' || !job.result) return false
+  const failed = typeof job.result.failed === 'number' ? job.result.failed : 0
+  const bugs = Array.isArray(job.result.bugs) ? job.result.bugs.length : 0
+  return failed === 0 && bugs === 0
+}
+
+export const lastDevtestOf = <J extends ColumnJob>(id: string, jobs: J[]): J | undefined => jobs.findLast((job) => job.kind === 'devtest' && job.subject === id)
+
+export const improvementColumn = (item: Pick<Improvement, 'id' | 'research' | 'prUrl' | 'status'>, jobs: ColumnJob[], prState: 'open' | 'closed' | 'merged' | null, onDemo: boolean): ImprovementColumn => {
+  const stage = stageOf(item, jobs)
+  if (devtestPassed(lastDevtestOf(item.id, jobs))) return 'done'
+  if (item.prUrl && prState === 'merged') return onDemo ? 'devtest' : 'demo'
+  if (stage === 'building' || (item.prUrl && prState !== 'closed')) return 'building'
+  if (stage === 'researching' || stage === 'researched') return 'understanding'
+  if (item.status === 'built') return 'done'
+  return 'todo'
+}

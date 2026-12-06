@@ -51,7 +51,7 @@ describe('followUps', () => {
   it('turns sure dev test bugs into tickets and sends the questions to the channel', () => {
     const done = job({ kind: 'devtest', subject: 'SHOP-1', result: { bugs: [{ title: 'Totals wrong', area: 'backend', sure: true, detail: 'steps' }, { title: 'Maybe', area: 'frontend', sure: false, detail: '' }], questions: ['Is zero allowed?'] } })
     expect(followUps(done, settings)).toEqual([
-      { kind: 'ticket', subject: 'Totals wrong', input: { title: 'Totals wrong', detail: 'steps', area: 'backend' } },
+      { kind: 'ticket', subject: 'Totals wrong', input: { title: 'Totals wrong', detail: 'What happens today:\nsteps', area: 'backend' } },
       { kind: 'ask', subject: '1 questions', input: { questions: '1. Is zero allowed?' } },
     ])
   })
@@ -60,6 +60,14 @@ describe('followUps', () => {
     expect(followUps(job({ kind: 'ticket', subject: 'Totals wrong', input: { title: 'Totals wrong', detail: 'steps', area: 'backend' }, result: { id: 'SHOP-12', url: '', existed: false } }), settings)).toEqual([
       { kind: 'fix', subject: 'SHOP-12', input: { bug: 'SHOP-12', context: 'steps' } },
     ])
+  })
+
+  it('fixes or hands over a bug ticket you asked to fix, even with automatic actions off', () => {
+    const manual = { ...settings, auto: false }
+    const made = (area: string) => job({ kind: 'ticket', subject: 'Totals wrong', input: { title: 'Totals wrong', detail: 'steps', area, then: 'fix' }, result: { id: 'SHOP-12', url: '', existed: false } })
+    expect(followUps(made('backend'), manual)).toEqual([{ kind: 'fix', subject: 'SHOP-12', input: { bug: 'SHOP-12', context: 'steps' } }])
+    expect(followUps(made('frontend'), manual)).toEqual([{ kind: 'handover', subject: 'SHOP-12', input: { bug: 'SHOP-12', summary: 'steps' } }])
+    expect(followUps(job({ kind: 'ticket', subject: 'x', input: { area: 'backend', then: 'none' }, result: { id: 'SHOP-13' } }), settings)).toEqual([])
   })
 
   it('asks for another fix when the first one did not solve the bug on demo', () => {
@@ -84,7 +92,7 @@ describe('needsYou', () => {
 
 describe('jobSummary and jobPrompt', () => {
   it('sums up a dev test', () => {
-    expect(jobSummary(job({ kind: 'devtest', result: { passed: 12, failed: 2, bugs: [{ area: 'backend' }, { area: 'frontend' }], questions: ['a'] } }))).toBe('12 passed, 2 failed · 2 bugs (1 backend, 1 frontend) · 1 questions for product')
+    expect(jobSummary(job({ kind: 'devtest', result: { passed: 12, failed: 2, bugs: [{ title: 'a', area: 'backend' }, { title: 'b', area: 'frontend' }], questions: ['a'] } }))).toBe('12 of 14 passed · 2 bugs · 1 question')
   })
 
   it('names the person and the channel from the project settings', () => {

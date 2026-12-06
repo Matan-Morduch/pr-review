@@ -1,5 +1,6 @@
 import { stepRule } from './agentSteps'
 import type { ProjectSettings } from './automation'
+import { parseDevtest, scoreLine, ticketRequest } from './devtest'
 import { parseFound } from './improvements'
 
 export type JobKind = 'devtest' | 'investigate' | 'handover' | 'fix' | 'verify' | 'ticket' | 'ask' | 'replies' | 'spec-sync' | 'improvements' | 'done-report' | 'monitor' | 'chat' | 'research' | 'build'
@@ -25,6 +26,7 @@ export interface Job {
   stopped?: boolean
   reached?: Record<string, string>
   retryReason?: string
+  dismissed?: string[]
 }
 
 export interface JobRequest {
@@ -34,11 +36,11 @@ export interface JobRequest {
 }
 
 export const JOB_TITLE: Record<JobKind, string> = {
-  devtest: 'Dev test the project',
+  devtest: 'Dev test',
   investigate: 'Investigate a bug',
   handover: 'Hand a frontend bug to the fullstack developer',
   fix: 'Fix a backend bug',
-  verify: 'Check a fix on demo',
+  verify: 'Dev test a fix on demo',
   ticket: 'Create a bug ticket',
   ask: 'Send questions to Slack',
   replies: 'Read the replies in Slack',
@@ -53,21 +55,29 @@ export const JOB_TITLE: Record<JobKind, string> = {
 
 
 const ENDING = (shape: string) => `Finish with one line of JSON and nothing after it:\n${shape}`
+
+export const devtestBranchRule = (name: string) =>
+  `Put the plan, as one Markdown file listing the test cases, and the Playwright specs on a new branch named devtest/${name} in the playwright-e2e repo (add a short suffix when that branch exists already), push it, and run the specs on demo from that branch. Do not open a pull request: Matan does not want to see one. When CI can only run from a pull request, open it as a draft and close it, without merging, as soon as the run has finished. Never delete the branch. When the CI run fails for a reason that is not the product (setup, secrets, a flaky runner), fix that and run it again; when it still cannot run in CI, run the specs locally against demo and say so.`
 const LIMITS = 'Never merge a pull request, never push to a main or master branch, never mark a pull request ready for review, never force-push a branch you did not create, and never change anything in production.'
 
 type PromptOf = (ticket: string, input: Record<string, string>, settings: ProjectSettings) => string
 
 const PROMPTS: Record<JobKind, PromptOf> = {
-  devtest: (ticket) =>
+  devtest: (ticket, input) =>
     [
-      `Dev test project ${ticket} with the dev-test skill, from start to finish, without stopping for approval: Matan waives the plan review and reads the plan afterwards.`,
-      'Plan: read the whole spec of the ticket and its sub-tickets, then write the plan as a list of user actions, as detailed as you can, covering every edge case the spec and the code imply.',
-      'Put the plan and the tests on one new branch in the playwright-e2e repo and open one pull request for it. Never merge that pull request and never push to its main branch: Matan merges it himself. Run the tests from the branch of the pull request.',
-      'Then study every failure: reproduce it by hand before calling it a product bug.',
+      input.scope
+        ? `Dev test only ${input.scope} of project ${ticket}${input.what ? ` (${input.what})` : ''} with the dev-test skill, from start to finish, without stopping for approval: Matan waives the plan review and reads the plan afterwards. Test what ${input.scope} and its pull requests changed, plus one neighbouring case that could have broken; not the rest of the project.`
+        : `Dev test project ${ticket} with the dev-test skill, from start to finish, without stopping for approval: Matan waives the plan review and reads the plan afterwards.`,
+      'Plan: read the spec of the ticket (and of its sub-tickets when you test the whole project), then write the plan as a list of user actions, as detailed as you can, covering every edge case the spec and the code imply.',
+      devtestBranchRule(input.scope ?? ticket),
+      'Then study every failure: reproduce it by hand before calling it a product bug. A failure caused by your own test is not a bug: fix the test and run it again.',
       'For each product bug decide whether it is a backend bug (Go services) or a frontend bug, and whether you are sure it is a real bug. Collect every question that only product can answer.',
-      'Do not create Linear tickets, do not open fix pull requests and do not write in Slack; the app does that from your answer.',
+      'Do not create Linear tickets, do not open fix pull requests and do not write in Slack; the app does that from your answer, one bug at a time.',
+      'The app shows your JSON as the report, so before the JSON write at most three short lines. Write every text in the JSON for a person who does not know the code: plain words and real values (names, amounts, buttons).',
       LIMITS,
-      ENDING('{"prUrl": "", "runUrl": "", "passed": 0, "failed": 0, "bugs": [{"title": "", "area": "backend" | "frontend", "sure": true | false, "detail": "steps, expected, actual, evidence"}], "questions": ["one question for product per entry"]}'),
+      ENDING(
+        '{"branch": "devtest/…", "runUrl": "", "passed": 0, "failed": 0, "cases": [{"id": "TC-001", "title": "one line: what the user does and what they should see", "passed": true, "note": "for a failure only: what went wrong, in one line"}], "bugs": [{"title": "one line", "area": "backend" | "frontend", "sure": true | false, "today": "numbered steps with real values, and what the user sees at the end", "expected": "what should happen instead, in one or two lines", "evidence": "the request and response, a log line or a screenshot path"}], "questions": ["one question for product per entry"], "setup": "accounts used, test bugs you fixed, anything unusual: at most four short lines"}',
+      ),
     ].join('\n\n'),
   investigate: (ticket, input) =>
     [
@@ -99,7 +109,8 @@ const PROMPTS: Record<JobKind, PromptOf> = {
     ].join('\n\n'),
   verify: (ticket, input) =>
     [
-      `The fix for ${input.bugs} (pull request #${input.pr}) of project ${ticket} was merged${input.sha ? ` as commit ${input.sha}` : ''}. First make sure that commit is fully rolled out on demo (notify-deployed skill, status-query mode, check once); when it is not, stop and answer with "fixed": null and what is still rolling out. Then check on demo that the bug is gone: follow the steps of the ticket with the browser tools, and check one neighbouring case that could have broken.`,
+      `The fix for ${input.bugs} (pull request #${input.pr}) of project ${ticket} was merged${input.sha ? ` as commit ${input.sha}` : ''}. First make sure that commit is fully rolled out on demo (notify-deployed skill, status-query mode, check once); when it is not, stop and answer with "fixed": null and what is still rolling out. Then dev test it on demo with the dev-test skill, scoped to this bug: the steps of the ticket, plus one neighbouring case that could have broken.`,
+      devtestBranchRule((input.bugs ?? '').split(/[\s,]+/).find(Boolean) ?? `pr-${input.pr}`),
       ...(input.hold
         ? [
             `Only one part of this bug is in that pull request. Still open, and not yours to judge: ${input.hold}. Check only what this pull request changed; when the screen cannot show it without the missing part, check it through the API or the database instead.`,
@@ -109,7 +120,7 @@ const PROMPTS: Record<JobKind, PromptOf> = {
             'Then, in Linear, for each of those tickets: when the bug is gone, move it to "Ready for QA" if someone else created it, or to "Done" if Matan created it, and add a comment saying it was checked on demo and how. When the bug is still there, leave the state as it is and add a comment with what you saw.',
           ]),
       'When you could not run the check at all (no access to the feature, demo down, login failed), change nothing in Linear and answer with "fixed": null. Use false only when you saw the bug happen.',
-      ENDING('{"fixed": true | false | null, "detail": "what you did and saw, or what stopped you", "moved": ["ANCR-1 -> Ready for QA"]}'),
+      ENDING('{"fixed": true | false | null, "detail": "what you did and saw, or what stopped you", "moved": ["ANCR-1 -> Ready for QA"], "branch": "devtest/…", "cases": [{"id": "TC-001", "title": "", "passed": true, "note": ""}]}'),
     ].join('\n\n'),
   ticket: (ticket, input) =>
     [
@@ -268,9 +279,8 @@ export const jobSummary = (job: Job): string => {
   if (!result) return 'finished, but the answer could not be read; open it'
   switch (job.kind) {
     case 'devtest': {
-      const bugs = list(result.bugs)
-      const backend = bugs.filter((bug) => bug.area === 'backend').length
-      return `${Number(result.passed) || 0} passed, ${Number(result.failed) || 0} failed · ${bugs.length} bug${bugs.length === 1 ? '' : 's'} (${backend} backend, ${bugs.length - backend} frontend) · ${Array.isArray(result.questions) ? result.questions.length : 0} questions for product`
+      const report = parseDevtest(result)
+      return report ? scoreLine(report) : 'finished, but the report could not be read; open it'
     }
     case 'investigate':
       return `${text(result.area) || 'unclear'}${result.sure === true ? '' : ', not sure'}: ${text(result.summary)}`
@@ -329,22 +339,28 @@ export const needsYou = (job: Job): boolean => {
   return false
 }
 
+const fixOrHandover = (bug: string, area: string, context: string, settings: ProjectSettings): JobRequest[] => {
+  if (area === 'frontend') return settings.fullstack ? [{ kind: 'handover', subject: bug, input: { bug, summary: context } }] : []
+  return [{ kind: 'fix', subject: bug, input: { bug, context } }]
+}
+
 export const followUps = (job: Job, settings: ProjectSettings): JobRequest[] => {
-  if (!settings.auto || job.state !== 'done' || !job.result) return []
+  if (job.state !== 'done' || !job.result) return []
   const result = job.result
+  if (job.kind === 'ticket' && job.input.then === 'fix' && text(result.id)) return fixOrHandover(text(result.id), job.input.area ?? '', job.input.detail ?? '', settings)
+  if (!settings.auto) return []
   if (job.kind === 'investigate' && result.sure === true) {
     if (result.area === 'frontend' && settings.fullstack) return [{ kind: 'handover', subject: job.subject, input: { bug: job.subject, summary: text(result.summary) } }]
     if (result.area === 'backend') return [{ kind: 'fix', subject: job.subject, input: { bug: job.subject, context: text(result.summary) } }]
   }
   if (job.kind === 'devtest') {
-    const tickets = list(result.bugs)
-      .filter((bug) => bug.sure === true && text(bug.title))
-      .map((bug): JobRequest => ({ kind: 'ticket', subject: text(bug.title).slice(0, 80), input: { title: text(bug.title), detail: text(bug.detail), area: text(bug.area) } }))
+    const dismissed = job.dismissed ?? []
+    const tickets = (parseDevtest(result)?.bugs ?? []).filter((bug) => bug.sure && !dismissed.includes(bug.title)).map((bug): JobRequest => ticketRequest(bug))
     const questions = Array.isArray(result.questions) ? result.questions.filter((question): question is string => typeof question === 'string' && question.trim() !== '') : []
     const ask: JobRequest[] = questions.length > 0 && settings.slackChannel ? [{ kind: 'ask', subject: `${questions.length} questions`, input: { questions: questions.map((question, position) => `${position + 1}. ${question}`).join('\n') } }] : []
     return [...tickets, ...ask]
   }
-  if (job.kind === 'ticket' && job.input.area === 'backend' && text(result.id)) return [{ kind: 'fix', subject: text(result.id), input: { bug: text(result.id), context: job.input.detail ?? '' } }]
+  if (job.kind === 'ticket' && job.input.then === undefined && job.input.area === 'backend' && text(result.id)) return [{ kind: 'fix', subject: text(result.id), input: { bug: text(result.id), context: job.input.detail ?? '' } }]
   if (job.kind === 'verify' && result.fixed === false) return [{ kind: 'fix', subject: laneOf(job), input: { bug: job.input.bugs ?? job.subject, context: `The fix in pull request #${job.input.pr} did not solve it on demo: ${text(result.detail)}` } }]
   return []
 }

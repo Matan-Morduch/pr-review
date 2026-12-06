@@ -2,7 +2,10 @@ import { useCallback, useEffect, useState } from 'react'
 import { changeImprovement, fetchImprovements, type JobView } from '../api'
 import { ClaudeText } from '../components/Markdown'
 import { timeAgo } from '../lib/time'
-import { type Improvement, jobsOfImprovement, sections, STAGE_TEXT, STATUS_LABEL, stageOf } from './improvements'
+import { type Improvement, IMPROVEMENT_COLUMNS, improvementColumn, jobsOfImprovement, lastDevtestOf, sections, STAGE_TEXT, STATUS_LABEL, stageOf } from './improvements'
+import { type PrStates, prNumberOf } from './automation'
+import { DevtestReport } from './DevtestReport'
+import { parseDevtest, scoreLine } from './devtest'
 import type { JobRequest } from './jobs'
 import { StepTrack } from './StepTrack'
 import { slackHref } from '../lib/slackLink'
@@ -14,6 +17,15 @@ interface Props {
   ask: (job: JobRequest) => void
   asked: (kind: string, subject: string) => boolean
   onStop: (jobId: string) => void
+  prStates: PrStates
+  onDemoPrs: ReadonlySet<number>
+  fullstack: string | null
+  onDismissBug: (jobId: string, title: string) => void
+}
+
+const ticketOf = (item: Improvement, jobs: JobView[]): string => {
+  const built = jobs.findLast((job) => job.kind === 'build' && job.subject === item.id && typeof job.result?.ticket === 'string' && job.result.ticket !== '')
+  return typeof built?.result?.ticket === 'string' ? built.result.ticket : ''
 }
 
 const appLinkOf = (prUrl: string): string | null => {
@@ -32,7 +44,8 @@ const download = (item: Improvement) => {
   URL.revokeObjectURL(link.href)
 }
 
-export const ImprovementsList = ({ ticket, jobs, channel, ask, asked, onStop }: Props) => {
+export const ImprovementsList = ({ ticket, jobs, channel, ask, asked, onStop, prStates, onDemoPrs, fullstack, onDismissBug }: Props) => {
+  const [selected, setSelected] = useState<string | null>(null)
   const [items, setItems] = useState<Improvement[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const finished = jobs.filter((job) => (job.kind === 'improvements' || job.kind === 'research' || job.kind === 'build') && (job.state === 'done' || job.state === 'failed')).length
@@ -51,7 +64,67 @@ export const ImprovementsList = ({ ticket, jobs, channel, ask, asked, onStop }: 
   const { active, waiting, closed, ignored } = sections(items ?? [])
   const inputOf = (item: Improvement) => ({ id: item.id, title: item.title, detail: item.detail, link: item.link })
 
-  const row = (item: Improvement) => {
+  const onBoard = [...active, ...closed.filter((item) => item.status === 'built')]
+  const columnOf = (item: Improvement) => {
+    const number = prNumberOf(item.prUrl)
+    return improvementColumn(item, jobs, number === null ? null : (prStates[number] ?? null), number !== null && onDemoPrs.has(number))
+  }
+  const chosen = onBoard.find((item) => item.id === selected) ?? null
+  const chosenTest = chosen ? (lastDevtestOf(chosen.id, jobs) ?? null) : null
+
+  const card = (item: Improvement) => {
+    const column = columnOf(item)
+    const working = jobsOfImprovement(item.id, jobs).findLast((job) => job.state === 'queued' || job.state === 'running') ?? null
+    const test = lastDevtestOf(item.id, jobs)
+    const testing = test && (test.state === 'queued' || test.state === 'running')
+    const report = test?.state === 'done' ? parseDevtest(test.result) : null
+    const prLink = item.prUrl ? appLinkOf(item.prUrl) : null
+    const scope = ticketOf(item, jobs)
+    return (
+      <div
+        className={item.news ? 'bug-card bug-card-new' : selected === item.id ? 'bug-card bug-card-on' : 'bug-card'}
+        key={item.id}
+        role="button"
+        tabIndex={0}
+        title="Open it below the board"
+        onClick={(event) => (event.target as HTMLElement).closest('button, a') === null && setSelected(selected === item.id ? null : item.id)}
+        onKeyDown={(event) => event.key === 'Enter' && event.target === event.currentTarget && setSelected(item.id)}
+      >
+        <div className="bug-card-head">
+          <span className={`state-pill state-pill-${item.status}`}>{STATUS_LABEL[item.status]}</span>
+          {item.news && <span className="hub-text-changed">{item.news}</span>}
+          {scope && <span className="hub-code">{scope}</span>}
+        </div>
+        <div className="bug-card-title">{item.title}</div>
+        {prLink && (
+          <div className="bug-card-meta">
+            <a href={prLink}>#{prNumberOf(item.prUrl)}</a>
+          </div>
+        )}
+        {(working || testing) && (
+          <div className="bug-card-working">
+            <span className="spinner" />
+            <span>{testing ? 'Dev testing on demo…' : STAGE_TEXT[stageOf(item, jobs)]}</span>
+          </div>
+        )}
+        {!testing && report && <div className={report.bugs.length > 0 || report.failed > 0 ? 'bug-card-result hub-text-changed' : 'bug-card-result'}>Dev test: {scoreLine(report)}</div>}
+        {!testing && !working && (column === 'devtest' || column === 'demo') && (
+          <div className="bug-card-actions">
+            <button
+              className={column === 'devtest' ? 'btn btn-primary' : 'btn'}
+              disabled={asked('devtest', item.id)}
+              title="Claude dev tests only this improvement on demo with Playwright and reports each bug with its own buttons. No pull request."
+              onClick={() => ask({ kind: 'devtest', subject: item.id, input: { scope: scope || item.id, what: item.title } })}
+            >
+              {report ? 'Dev test again' : column === 'devtest' ? 'Dev test this' : 'Dev test now'}
+            </button>
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  const row = (item: Improvement, open = false) => {
     const stage = stageOf(item, jobs)
     const working = jobsOfImprovement(item.id, jobs).findLast((job) => job.state === 'queued' || job.state === 'running') ?? null
     const starting = asked('research', item.id) || asked('build', item.id)
@@ -61,7 +134,7 @@ export const ImprovementsList = ({ ticket, jobs, channel, ask, asked, onStop }: 
     const stageText = working && nowStep ? `${STAGE_TEXT[stage].replace('…', '')} · ${nowStep.label}` : STAGE_TEXT[stage]
     const isWaiting = (item.waitingSince ?? null) !== null
     return (
-      <details className="run-row" key={item.id} onToggle={(event) => event.currentTarget.open && item.news !== null && change(item.id, { seen: true })}>
+      <details className="run-row" key={item.id} open={open || undefined} onToggle={(event) => event.currentTarget.open && item.news !== null && change(item.id, { seen: true })}>
         <summary>
           <span className={`run-dot run-dot-${working ? 'live' : item.news ? 'new' : 'idle'}`} title={item.news === 'new' ? 'New since you last looked' : item.news === 'updated' ? 'Changed since you last looked' : undefined}>
             {working && <span className="spinner" />}
@@ -166,7 +239,7 @@ export const ImprovementsList = ({ ticket, jobs, channel, ask, asked, onStop }: 
         <summary>
           {rows.length} {title}
         </summary>
-        <div className="inset-list">{rows.map(row)}</div>
+        <div className="inset-list">{rows.map((item) => row(item))}</div>
       </details>
     )
 
@@ -190,10 +263,38 @@ export const ImprovementsList = ({ ticket, jobs, channel, ask, asked, onStop }: 
       {items !== null && items.length === 0 && (
         <div className="muted improve-empty">{channel ? 'Nothing on the list yet. "Check Slack now" fills it; it takes a few minutes.' : 'Set the Slack channel of this project below, then check Slack.'}</div>
       )}
-      {active.length > 0 && <div className="inset-list">{active.map(row)}</div>}
-      {items !== null && items.length > 0 && active.length === 0 && <div className="muted improve-empty">Nothing open. Everything asked for is built, declined or set aside.</div>}
+      {onBoard.length > 0 && (
+        <div className="bug-board improve-board">
+          {IMPROVEMENT_COLUMNS.map((column) => {
+            const inColumn = onBoard.filter((item) => columnOf(item) === column.column)
+            return (
+              <div className="bug-column" key={column.column}>
+                <div className="bug-column-head" title={column.hint}>
+                  {column.title} <span className="muted">{inColumn.length}</span>
+                </div>
+                <div className="bug-column-cards">{inColumn.map(card)}</div>
+                {inColumn.length === 0 && <div className="bug-column-empty muted">nothing here</div>}
+              </div>
+            )
+          })}
+        </div>
+      )}
+      {chosen && (
+        <div className="improve-chosen">
+          <div className="improve-chosen-head">
+            <strong>{chosen.title}</strong>
+            <span className="file-spacer" />
+            <button className="link-button" onClick={() => setSelected(null)}>
+              Close
+            </button>
+          </div>
+          <div className="inset-list">{row(chosen, true)}</div>
+          {chosenTest && chosenTest.state === 'done' && <DevtestReport job={chosenTest} jobs={jobs} fullstack={fullstack} ask={ask} asked={asked} onDismiss={(title) => onDismissBug(chosenTest.id, title)} />}
+        </div>
+      )}
+      {items !== null && items.length > 0 && onBoard.length === 0 && <div className="muted improve-empty">Nothing open. Everything asked for is built, declined or set aside.</div>}
       {fold('waiting for new replies in Slack', waiting)}
-      {fold('built or declined', closed)}
+      {fold('declined', closed.filter((item) => item.status === 'declined'))}
       {fold('not interested', ignored)}
     </div>
   )

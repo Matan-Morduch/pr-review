@@ -7142,3 +7142,229 @@ body.focus-mode .wk-door:hover {
 .drawer-drop-below {
   box-shadow: inset 0 -2px 0 var(--accent);
 }
+
+/* Dev test report */
+.dt-report {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dt-score {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  font-size: calc(13px * var(--fs));
+}
+
+.dt-score-main {
+  font-size: calc(15px * var(--fs));
+  font-weight: 600;
+}
+
+.dt-score-good {
+  color: var(--settled-ok);
+}
+
+.dt-score-bad {
+  color: var(--you);
+}
+
+.dt-run {
+  margin-left: auto;
+}
+
+.dt-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dt-heading {
+  margin: 0;
+  color: var(--muted);
+  font-size: calc(11px * var(--fs));
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.dt-bug {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--you);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.dt-bug-dismissed {
+  opacity: 0.55;
+  border-left-color: var(--border);
+}
+
+.dt-bug-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.dt-bug-title {
+  font-size: calc(14px * var(--fs));
+}
+
+.dt-chip {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--fill, #3a3a3c);
+  color: var(--muted);
+  font-size: calc(11px * var(--fs));
+  font-weight: 600;
+}
+
+.dt-chip-backend,
+.dt-chip-frontend {
+  color: var(--text);
+}
+
+.dt-chip-unsure {
+  color: var(--you);
+}
+
+.dt-label {
+  margin-bottom: 2px;
+  color: var(--muted);
+  font-size: calc(11px * var(--fs));
+  font-weight: 600;
+}
+
+.dt-bug-part p,
+.dt-bug-part ol,
+.dt-bug-part ul {
+  margin: 0;
+}
+
+.dt-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dt-questions {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.dt-cases {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dt-case {
+  display: grid;
+  grid-template-columns: 16px 64px 1fr;
+  gap: 6px;
+  font-size: calc(12px * var(--fs));
+}
+
+.dt-case .dt-mark {
+  color: var(--settled-ok);
+}
+
+.dt-case-failed .dt-mark {
+  color: #ff8078;
+}
+
+.dt-case-id {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.dt-case-note {
+  color: var(--muted);
+}
+
+.dt-hidden {
+  font-size: calc(12px * var(--fs));
+}
+
+/* Drawer: dev test status on a project row */
+.drawer-devtest {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: calc(10.5px * var(--fs));
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.drawer-devtest-running {
+  background: color-mix(in srgb, var(--machine) 18%, transparent);
+  color: var(--machine);
+}
+
+.drawer-devtest-bugs {
+  background: color-mix(in srgb, var(--you) 18%, transparent);
+  color: var(--you);
+}
+
+.drawer-devtest-passed {
+  background: color-mix(in srgb, var(--settled-ok) 18%, transparent);
+  color: var(--settled-ok);
+}
+
+.drawer-devtest-failed {
+  background: color-mix(in srgb, #ff8078 18%, transparent);
+  color: #ff8078;
+}
+
+/* Bugs / Improvements boards */
+.board-tabs {
+  display: inline-flex;
+  width: auto;
+  align-self: flex-start;
+  margin: 4px 0 10px;
+}
+
+.bug-card-on {
+  border-color: var(--machine);
+}
+
+.improve-board {
+  margin-bottom: 10px;
+}
+
+.improve-board .bug-card {
+  height: auto;
+  min-height: 120px;
+}
+
+.improve-chosen {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.improve-chosen-head {
+  display: flex;
+  align-items: center;
+}
+
+.dt-section > .btn {
+  align-self: flex-start;
+}

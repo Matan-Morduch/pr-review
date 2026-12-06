@@ -14,6 +14,7 @@ import { setFocusMode, useFocusMode } from '../lib/focusMode'
 import { fetchAgentCounts, fetchWorkList } from '../api'
 import { investigationState } from '../work/work'
 import type { AgentCounts } from './agentsView'
+import type { DevtestBadge } from './devtest'
 import { useDrawer, useHub, useStatusFilter } from './useHub'
 
 export const StatusDot = ({ status }: { status: PrStatus }) => <span className={`hub-dot hub-dot-${status}`} aria-hidden />
@@ -300,7 +301,7 @@ const WorkingOnNow = ({ projects, current }: { projects: HubProject[]; current: 
   )
 }
 
-const DrawerProject = ({ project, current, showTickets, drag }: { project: HubProject; current: Current; showTickets: boolean; drag: ProjectDrag }) => {
+const DrawerProject = ({ project, current, showTickets, drag, devtest }: { project: HubProject; current: Current; showTickets: boolean; drag: ProjectDrag; devtest: DevtestBadge | null }) => {
   const { isClosed, toggleRow } = useDrawer()
   const { hidden } = useStatusFilter()
   const currentNumber = current.pr && project.prs.some((pr) => pr.repo === current.pr?.repo && pr.number === current.pr?.number) ? current.pr.number : null
@@ -347,7 +348,7 @@ const DrawerProject = ({ project, current, showTickets, drag }: { project: HubPr
           <FileDirectoryIcon size={14} className="drawer-kind-project" aria-hidden />
           <span className="drawer-code">{project.ticket}</span>
           <span className="drawer-title">{project.title === project.ticket ? '' : project.title}</span>
-          <span className="drawer-note">{projectPrNote(shownPrs.length, project.prs.length)}</span>
+          {devtest ? <DevtestChip badge={devtest} /> : <span className="drawer-note">{projectPrNote(shownPrs.length, project.prs.length)}</span>}
         </a>
       </div>
       {projectOpen &&
@@ -397,16 +398,31 @@ export const shortTitle = (title: string) => title.replace(/^[a-z]+(\([^)]*\))?!
 
 const AGENT_COUNTS_EVERY_MS = 15_000
 
-const useAgentCounts = (): AgentCounts | null => {
+const useAgentCounts = (): { counts: AgentCounts | null; devtests: Record<string, DevtestBadge> } => {
   const [counts, setCounts] = useState<AgentCounts | null>(null)
+  const [devtests, setDevtests] = useState<Record<string, DevtestBadge>>({})
   useEffect(() => {
-    const load = () => fetchAgentCounts().then((answer) => setCounts(answer.counts), () => undefined)
+    const load = () =>
+      fetchAgentCounts().then(
+        (answer) => {
+          setCounts(answer.counts)
+          setDevtests(answer.devtests ?? {})
+        },
+        () => undefined,
+      )
     void load()
     const timer = window.setInterval(() => document.visibilityState === 'visible' && void load(), AGENT_COUNTS_EVERY_MS)
     return () => window.clearInterval(timer)
   }, [])
-  return counts
+  return { counts, devtests }
 }
+
+const DevtestChip = ({ badge }: { badge: DevtestBadge }) => (
+  <span className={`drawer-devtest drawer-devtest-${badge.state}`} title={badge.state === 'running' ? 'Claude is dev testing this project on demo' : 'The last dev test of this project. Open the project to read it'}>
+    {badge.state === 'running' && <span className="mini-spinner" aria-hidden="true" />}
+    {badge.text}
+  </span>
+)
 
 const AgentBadges = ({ counts }: { counts: AgentCounts }) => (
   <span className="agent-badges">
@@ -491,7 +507,7 @@ export const Drawer = ({ current }: { current: Current }) => {
   }
   const [showTickets, setShowTickets] = useState(() => window.localStorage.getItem(DRAWER_TICKETS) !== 'false')
   const { entries: queue } = useMergeQueue()
-  const agentCounts = useAgentCounts()
+  const { counts: agentCounts, devtests } = useAgentCounts()
   const investigationCounts = useInvestigationCounts()
   useFocusMode()
   const queueNeedsYou = queue.some((entry) => entry.state === 'stopped' || entry.needsYou)
@@ -548,7 +564,7 @@ export const Drawer = ({ current }: { current: Current }) => {
         </div>
       )}
       {hub && <WorkingOnNow projects={hub.projects} current={current} />}
-      {hub?.projects.map((project) => <DrawerProject key={project.ticket} project={project} current={current} showTickets={showTickets} drag={projectDrag} />)}
+      {hub?.projects.map((project) => <DrawerProject key={project.ticket} project={project} current={current} showTickets={showTickets} drag={projectDrag} devtest={devtests[project.ticket] ?? null} />)}
       <div className="muted drawer-legend">
         <FileDirectoryIcon size={12} aria-hidden /> a project (its parent ticket). <span className="hub-square hub-square-idle" aria-hidden /> a Linear ticket, coloured by its status. <span className="hub-dot hub-dot-ready" aria-hidden /> a PR of yours, coloured by your review. A PR sits under the PR it is built on.
       </div>

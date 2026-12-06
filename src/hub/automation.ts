@@ -169,13 +169,14 @@ export const noticesOf = (projects: { ticket: string; fresh: { id: string; title
     })),
 ]
 
-export type BugStep = 'new' | 'investigated' | 'review' | 'demo' | 'others'
+export type BugStep = 'new' | 'investigated' | 'review' | 'demo' | 'devtest' | 'others'
 
 export const BUG_STEPS: { step: BugStep; title: string; hint: string }[] = [
   { step: 'new', title: 'To look at', hint: 'No pull request and nobody investigated it yet' },
   { step: 'investigated', title: 'Investigated', hint: 'The cause is known; it waits for a fix or a hand-over' },
   { step: 'review', title: 'Fix in review', hint: 'A pull request is open' },
-  { step: 'demo', title: 'Merged, on the way to demo', hint: 'The fix is merged; it must reach demo and be checked there' },
+  { step: 'demo', title: 'Merged, on the way to demo', hint: 'The fix is merged; the app watches it until it is fully on demo' },
+  { step: 'devtest', title: 'Dev test on demo', hint: 'The fix is on demo; Claude dev tests it there with Playwright, then moves the ticket' },
   { step: 'others', title: 'With QA or a teammate', hint: 'Waiting for QA, or handed to the fullstack developer' },
 ]
 
@@ -213,7 +214,7 @@ const WITH_QA = (state: string) => /qa/i.test(state) && !/fail/i.test(state)
 export const jobsOfBug = <J extends BoardJob>(bugId: string, jobs: J[]): J[] =>
   jobs.filter((job) => job.subject === bugId || (job.kind === 'verify' && (job.input.bugs ?? '').split(/[\s,]+/).includes(bugId)))
 
-export const bugCard = <B extends { id: string; state: string; prs: number[] }, J extends BoardJob>(bug: B, jobs: J[], prStates: PrStates, hold: string | null = null, theirs: ReadonlySet<number> = new Set()): BugCard<B, J> => {
+export const bugCard = <B extends { id: string; state: string; prs: number[] }, J extends BoardJob>(bug: B, jobs: J[], prStates: PrStates, hold: string | null = null, theirs: ReadonlySet<number> = new Set(), onDemo = false): BugCard<B, J> => {
   const mine = jobsOfBug(bug.id, jobs)
   const working = mine.findLast((job) => job.state === 'queued' || job.state === 'running') ?? null
   const last = mine.findLast((job) => job.kind !== 'chat' && (job.state === 'done' || job.state === 'failed')) ?? null
@@ -228,7 +229,7 @@ export const bugCard = <B extends { id: string; state: string; prs: number[] }, 
   const mergedPrs = prs.filter((number) => prStates[number] === 'merged')
   const partDone = hold !== null && openPrs.length === 0 && mergedPrs.length > 0 && mine.findLast((job) => job.kind === 'verify' && job.state === 'done')?.result?.fixed === true
   const withTeammate = teamOpen.length + teamMerged.length > 0
-  const step: BugStep = WITH_QA(bug.state) || handedOver || partDone ? 'others' : openPrs.length > 0 ? 'review' : mergedPrs.length > 0 ? 'demo' : withTeammate ? 'others' : finding ? 'investigated' : 'new'
+  const step: BugStep = WITH_QA(bug.state) || handedOver || partDone ? 'others' : openPrs.length > 0 ? 'review' : mergedPrs.length > 0 ? (onDemo || mine.some((job) => job.kind === 'verify') ? 'devtest' : 'demo') : withTeammate ? 'others' : finding ? 'investigated' : 'new'
   const otherPartMerged = partDone && !WITH_QA(bug.state) && teamOpen.length === 0 && teamMerged.length > 0
   return { bug, step, working, last, finding, openPrs, mergedPrs, teamOpen, teamMerged, otherPartMerged }
 }
@@ -241,7 +242,7 @@ export const WORKING_TEXT: Record<string, string> = {
   investigate: 'Investigating',
   fix: 'Fixing',
   handover: 'Handing over',
-  verify: 'Checking on demo',
+  verify: 'Dev testing on demo',
   chat: 'Answering you',
 }
 
@@ -250,7 +251,8 @@ export const attentionOf = <B, J extends BoardJob>(card: BugCard<B, J>, automati
   if (card.last?.state === 'failed' && lastNeedsYou) return 'the last run failed'
   if (card.step === 'others') return card.otherPartMerged ? `the other part is merged (${card.teamMerged.map((number) => `#${number}`).join(', ')}), end the hold` : null
   if (card.step === 'review') return 'review the fix'
-  if (card.step === 'demo') return lastNeedsYou ? 'the check on demo did not pass' : null
+  if (card.step === 'demo') return lastNeedsYou ? 'the dev test did not pass' : null
+  if (card.step === 'devtest') return lastNeedsYou ? 'the dev test did not pass' : automatic ? null : 'dev test it'
   if (card.step === 'new') return automatic ? null : 'not started'
   const area = card.finding?.result?.area
   if (card.finding?.result?.sure !== true || (area !== 'backend' && area !== 'frontend')) return 'Claude is not sure, decide'

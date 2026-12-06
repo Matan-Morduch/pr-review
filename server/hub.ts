@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { isTestRepo } from '../src/hub/devtest.ts'
 import path from 'node:path'
 import {
   type Approval,
@@ -175,7 +176,7 @@ export const ticketsFromLinear = (issue: LinearIssue): TicketSource[] =>
       parent,
       links: entry.attachments.nodes.flatMap((attachment) => {
         const link = prFromUrl(attachment.url)
-        return link && REPO.test(link.repo) ? [link] : []
+        return link && REPO.test(link.repo) && !isTestRepo(link.repo) ? [link] : []
       }),
     }
   })

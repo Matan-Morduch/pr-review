@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { currentRun, type OnFinish, startRun } from './claude.ts'
 import { loadHub, loadTickets, readProjects } from './hub.ts'
+import { listImprovements } from './improvements.ts'
 import { machineOfProject } from './machines.ts'
 import { DATA_DIR, githubToken, HttpError, readJson, writeJson } from './store.ts'
 import { repoRoot } from './vm.ts'
@@ -83,7 +84,8 @@ const trackMerges = async (ticket: string): Promise<void> => {
   const project = (await loadHub(false)).projects.find((candidate) => candidate.ticket === ticket)
   if (!project) return
   const tracked = new Set((await read()).rollouts.map((rollout) => rollout.id))
-  const recent = project.prs.filter((pr) => pr.bug === true && pr.state === 'merged' && pr.mergedAt !== null && Date.now() - Date.parse(pr.mergedAt) < TRACK_MERGES_FOR_MS && !tracked.has(`${pr.repo}#${pr.number}`))
+  const improvementPrs = new Set((await listImprovements(ticket)).items.map((item) => item.prUrl).filter((url): url is string => url !== null))
+  const recent = project.prs.filter((pr) => (pr.bug === true || improvementPrs.has(pr.url)) && pr.state === 'merged' && pr.mergedAt !== null && Date.now() - Date.parse(pr.mergedAt) < TRACK_MERGES_FOR_MS && !tracked.has(`${pr.repo}#${pr.number}`))
   for (const pr of recent) {
     const merged = await github<{ merge_commit_sha: string | null }>(`/repos/${pr.repo}/pulls/${pr.number}`)
     if (!merged.merge_commit_sha || !pr.mergedAt) continue
@@ -104,7 +106,7 @@ const trackMerges = async (ticket: string): Promise<void> => {
       nextCheckAt: firstCheckAt(pr.mergedAt, Date.now()),
       dismissed: false,
     }
-    await change((stored) => (stored.rollouts.some((known) => known.id === rollout.id) ? stored : logged({ ...stored, rollouts: [...stored.rollouts, rollout] }, ticket, `Bug fix #${pr.number} merged; watching for it on demo`, pr.url)))
+    await change((stored) => (stored.rollouts.some((known) => known.id === rollout.id) ? stored : logged({ ...stored, rollouts: [...stored.rollouts, rollout] }, ticket, `${pr.bug === true ? 'Bug fix' : 'Improvement'} #${pr.number} merged; watching for it on demo`, pr.url)))
   }
 }
 
