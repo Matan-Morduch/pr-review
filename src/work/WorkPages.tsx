@@ -269,6 +269,11 @@ export const StartPage = () => {
                             <a className="btn" href={`?work=${item.id}`} onClick={go(`?work=${item.id}`)}>
                               Open
                             </a>
+                            {item.links.find((link) => link.kind === 'slack') && (
+                              <a className="btn" href={item.links.find((link) => link.kind === 'slack')?.url} target="_blank" rel="noreferrer">
+                                View in Slack
+                              </a>
+                            )}
                           </td>
                         </tr>
                       )
@@ -1592,7 +1597,8 @@ export const WorkPage = ({ id }: { id: string }) => {
     )
   const stepName = item.step?.status === 'running' ? item.step.name : null
   const label = stepName ? (STEP_RUNNING[stepName] ?? 'Working') : 'Working'
-  const closable = item.links.some((link) => link.kind === 'slack') && (item.kind === 'alert' || item.alert !== null)
+  const slackThread = item.links.find((link) => link.kind === 'slack')?.url ?? null
+  const closable = slackThread !== null && (item.kind === 'alert' || item.alert !== null)
   return (
     <Page title={item.title} crumbs={[{ label: 'Start work', href: '?start=1' }, { label: item.title }]} wide={inspector.open}>
       <div className="wk-column">
@@ -1605,6 +1611,11 @@ export const WorkPage = ({ id }: { id: string }) => {
               {item.branch ? ` · ${item.branch}` : ''} · started {timeAgo(item.createdAt)}
             </span>
             <span className="file-spacer" />
+            {slackThread && (
+              <a className="btn" href={slackThread} target="_blank" rel="noreferrer" title="Opens the alert's thread in Slack">
+                View in Slack
+              </a>
+            )}
             {closable && !item.archived && !closing && (
               <button className="btn" onClick={() => setClosing(true)} title="Adds a red X in Slack if missing, cancels its Linear ticket, closes it and takes the alert off your list">
                 Close investigation
