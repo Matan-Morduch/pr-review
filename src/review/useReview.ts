@@ -300,8 +300,9 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, onReviewAn
     const found = await lookUpWithWorktree(formatPrRef(pr.ref), pr.pr.headRef)
     const tree = found.worktrees[0]
     if (!tree) throw new Error(`No checkout of ${pr.pr.headRef} on this PR's machine.`)
+    if (!stateRef.current.target) update((current) => (current.target ? current : { ...current, target: { cwd: tree.path, worktree: tree.path, sessionId: randomId(), started: false } }))
     return tree.path
-  }, [])
+  }, [update])
 
   const startNewSession = useCallback(async () => {
     const pr = dataRef.current

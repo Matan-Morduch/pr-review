@@ -50,7 +50,7 @@ export const detachedStartCommand = (runId: string, directory: string, claudeCom
 export const reattachCommand = (runId: string, linesReceived: number) =>
   [
     outputOf(runId),
-    `[ -f "$out.pid" ] || { echo "Claude was never started on the VM for this run." >&2; exit ${NEVER_STARTED}; }`,
+    `[ -f "$out.pid" ] || { echo "Claude did not start on the machine: the app was probably restarted while it was starting. Run it again." >&2; exit ${NEVER_STARTED}; }`,
     `if [ ! -f "$out.exit" ] && [ -f "$out.boot" ] && [ "$(cat "$out.boot")" != "${BOOT_ID_COMMAND}" ]; then echo "The machine restarted while Claude was working." >&2; exit ${CUT_OFF_BY_RESTART}; fi`,
     follow(linesReceived + 1, '"$(cat "$out.pid")"'),
   ].join('\n')
