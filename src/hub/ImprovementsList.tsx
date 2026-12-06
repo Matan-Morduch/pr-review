@@ -4,6 +4,7 @@ import { ClaudeText } from '../components/Markdown'
 import { timeAgo } from '../lib/time'
 import { type Improvement, jobsOfImprovement, sections, STAGE_TEXT, STATUS_LABEL, stageOf } from './improvements'
 import type { JobRequest } from './jobs'
+import { StepTrack } from './StepTrack'
 
 interface Props {
   ticket: string
@@ -40,13 +41,13 @@ export const ImprovementsList = ({ ticket, jobs, channel, ask, asked, onStop }: 
       .catch((failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)))
   }, [ticket])
   useEffect(load, [load, finished])
-  const change = (id: string, next: { ignored?: boolean; seen?: true }) =>
+  const change = (id: string, next: { ignored?: boolean; seen?: true; wait?: boolean }) =>
     void changeImprovement(ticket, { id, ...next })
       .then((answer) => setItems(answer.items))
       .catch((failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)))
   const checking = asked('improvements', ticket)
   const lastCheck = jobs.findLast((job) => job.kind === 'improvements' && job.subject === ticket && job.state === 'done')
-  const { active, closed, ignored } = sections(items ?? [])
+  const { active, waiting, closed, ignored } = sections(items ?? [])
   const inputOf = (item: Improvement) => ({ id: item.id, title: item.title, detail: item.detail, link: item.link })
 
   const row = (item: Improvement) => {
@@ -54,6 +55,10 @@ export const ImprovementsList = ({ ticket, jobs, channel, ask, asked, onStop }: 
     const working = jobsOfImprovement(item.id, jobs).findLast((job) => job.state === 'queued' || job.state === 'running') ?? null
     const starting = asked('research', item.id) || asked('build', item.id)
     const prLink = item.prUrl ? appLinkOf(item.prUrl) : null
+    const steps = working?.steps ?? null
+    const nowStep = steps?.find((step) => step.state === 'now') ?? null
+    const stageText = working && nowStep ? `${STAGE_TEXT[stage].replace('…', '')} · ${nowStep.label}` : STAGE_TEXT[stage]
+    const isWaiting = (item.waitingSince ?? null) !== null
     return (
       <details className="run-row" key={item.id} onToggle={(event) => event.currentTarget.open && item.news !== null && change(item.id, { seen: true })}>
         <summary>
@@ -65,7 +70,7 @@ export const ImprovementsList = ({ ticket, jobs, channel, ask, asked, onStop }: 
             <strong>{item.title}</strong>
             {item.news === 'updated' && item.update ? <span className="improve-update"> · {item.update}</span> : item.detail ? <span className="muted"> · {item.detail}</span> : null}
           </span>
-          <span className={stage === 'failed' ? 'run-when action-last-problem' : 'run-when'}>{STAGE_TEXT[stage]}</span>
+          <span className={stage === 'failed' ? 'run-when action-last-problem' : 'run-when'}>{isWaiting ? `Waiting for new replies since ${timeAgo(item.waitingSince ?? '')}` : stageText}</span>
           <span className="run-chevron" aria-hidden="true">
             ›
           </span>
@@ -84,6 +89,7 @@ export const ImprovementsList = ({ ticket, jobs, channel, ask, asked, onStop }: 
               </a>
             )}
           </div>
+          {steps && working && <StepTrack steps={steps} />}
           <div className="automation-buttons">
             {working ? (
               <button className="btn" onClick={() => onStop(working.id)}>
@@ -92,6 +98,10 @@ export const ImprovementsList = ({ ticket, jobs, channel, ask, asked, onStop }: 
             ) : item.ignored ? (
               <button className="btn" onClick={() => change(item.id, { ignored: false })}>
                 Put back on the list
+              </button>
+            ) : isWaiting ? (
+              <button className="btn" onClick={() => change(item.id, { wait: false })}>
+                Bring it back now
               </button>
             ) : (
               <>
@@ -116,6 +126,15 @@ export const ImprovementsList = ({ ticket, jobs, channel, ask, asked, onStop }: 
                 >
                   {item.prUrl ? 'Build again' : 'Make it a task: build it'}
                 </button>
+                {item.link && (item.status === 'undecided' || item.status === 'todo') && (
+                  <button
+                    className="btn"
+                    onClick={() => change(item.id, { wait: true })}
+                    title="Takes it off the list until someone writes in its Slack thread again. The next Slack check that finds a newer message brings it back."
+                  >
+                    Back when there are new replies
+                  </button>
+                )}
                 <button className="btn" onClick={() => change(item.id, { ignored: true })} title="Takes it off the list. A later check of Slack does not bring it back.">
                   Not interested
                 </button>
@@ -172,6 +191,7 @@ export const ImprovementsList = ({ ticket, jobs, channel, ask, asked, onStop }: 
       )}
       {active.length > 0 && <div className="inset-list">{active.map(row)}</div>}
       {items !== null && items.length > 0 && active.length === 0 && <div className="muted improve-empty">Nothing open. Everything asked for is built, declined or set aside.</div>}
+      {fold('waiting for new replies in Slack', waiting)}
       {fold('built or declined', closed)}
       {fold('not interested', ignored)}
     </div>

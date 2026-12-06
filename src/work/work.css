@@ -955,3 +955,214 @@ a.wk-row:hover {
   grid-row: 1 / span 2;
   align-self: end;
 }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.step-track {
+  display: flex;
+  gap: 0;
+  margin: 4px 0 2px;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.step::before {
+  content: '';
+  position: absolute;
+  top: 10px;
+  left: calc(-50% + 14px);
+  right: calc(50% + 14px);
+  height: 2px;
+  background: var(--control);
+}
+
+.step:first-child::before {
+  display: none;
+}
+
+.step-done::before,
+.step-now::before,
+.step-failed::before {
+  background: var(--machine, #4aa3ff);
+}
+
+.step-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--control);
+  background: var(--bg-muted);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 700;
+  box-sizing: border-box;
+}
+
+.step-mark .spinner {
+  width: 12px;
+  height: 12px;
+  margin: 0;
+}
+
+.step-done .step-mark {
+  border-color: var(--machine, #4aa3ff);
+  background: var(--machine, #4aa3ff);
+  color: #0b1a2b;
+}
+
+.step-now .step-mark {
+  border-color: var(--machine, #4aa3ff);
+}
+
+.step-failed .step-mark {
+  border-color: var(--red);
+  background: var(--red);
+  color: #2a0c0a;
+}
+
+.step-now .step-label,
+.step-failed .step-label {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.step-done .step-label {
+  color: var(--text);
+}
+
+.step-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 100%;
+  padding: 0 4px;
+}
+
+.step-note {
+  overflow: hidden;
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 11px;
+  font-family: var(--mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.step-track-compact .step {
+  font-size: 11px;
+}
+
+.agent-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.agent-group h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.agent-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 20px;
+  border-radius: 14px;
+  background: var(--bg-muted);
+}
+
+.agent-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.agent-live .spinner {
+  margin: 0;
+}
+
+.agent-what {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.agent-what strong {
+  font-size: 15px;
+}
+
+.agent-what .muted {
+  font-size: 13px;
+}
+
+.agent-activity {
+  overflow: hidden;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--bg-inset);
+  color: var(--muted);
+  font: 12px var(--mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-empty {
+  padding: 16px 20px;
+  border-radius: 14px;
+  background: var(--bg-muted);
+}
+
+.agent-list {
+  border-radius: 14px;
+  background: var(--bg-muted);
+  overflow: hidden;
+}
+
+.agent-list .wk-row {
+  padding: 10px 16px;
+}
+
+.agent-list .wk-row:first-child {
+  border-top: 0;
+}
+
+.agent-state {
+  flex: none;
+  min-width: 64px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.agent-state-done { color: var(--settled-ok, #8fb3ad); }
+.agent-state-failed { color: var(--red); }
+.agent-state-stopped { color: var(--muted); }
+
+.run-body .step-track {
+  margin: 4px 0 8px;
+}

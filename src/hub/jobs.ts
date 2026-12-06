@@ -1,3 +1,4 @@
+import { stepRule } from './agentSteps'
 import type { ProjectSettings } from './automation'
 import { parseFound } from './improvements'
 
@@ -22,6 +23,7 @@ export interface Job {
   sessionId?: string
   cwd?: string
   stopped?: boolean
+  reached?: Record<string, string>
 }
 
 export interface JobRequest {
@@ -146,13 +148,14 @@ const PROMPTS: Record<JobKind, PromptOf> = {
       [
         'The state of a request is one of:',
         '- "built": it exists already. Check this yourself in the code on master, the merged pull requests and the Linear tickets of the project. Somebody saying "done" in Slack is not enough, and neither is a ticket that is still open.',
-        '- "todo": it was agreed and is not built, or only partly built.',
-        '- "undecided": nobody decided.',
+        '- "todo": settled and not built, or only partly built. Settled means someone who decides (product, the team lead, or Matan himself) said it should be done, or asked Matan to do it, and nobody reopened it later in the thread. "Good point", "+1" or one person agreeing is not a decision.',
+        '- "undecided": anything else that is still open, including a thread where people are still discussing it. When unsure between "todo" and "undecided", choose "undecided".',
         '- "declined": product said no.',
       ].join('\n'),
       'For a request that is on the list, fill "update" only when something really changed since: a decision, a new requirement, or it got built. One sentence saying what changed. Otherwise leave it empty.',
       'Write no report: the app shows the list. Before the JSON line write one short line per new or changed request, or "Nothing new." when there is none.',
-      ENDING('{"items": [{"id": "I-1" | null, "title": "the request in at most ten words", "detail": "one or two plain sentences: who asked, what exactly, and for a partly built one what is missing", "link": "the Slack link", "status": "todo" | "undecided" | "built" | "declined", "update": ""}]}'),
+      'For every request also give "lastReplyAt": the time (ISO 8601) of the newest message in its Slack thread, the top message included.',
+      ENDING('{"items": [{"id": "I-1" | null, "title": "the request in at most ten words", "detail": "one or two plain sentences: who asked, what exactly, and for a partly built one what is missing", "link": "the Slack link", "status": "todo" | "undecided" | "built" | "declined", "update": "", "lastReplyAt": "2026-12-05T10:00:00Z"}]}'),
     ].join('\n\n'),
   'done-report': (ticket, _input, settings) =>
     [
@@ -222,7 +225,10 @@ export const demoToolNote = (toolPath: string): string =>
   ].join('\n')
 
 export const jobPrompt = (job: Pick<Job, 'ticket' | 'kind' | 'input'>, settings: ProjectSettings, demoTool: string | null = null): string => {
-  const prompt = PROMPTS[job.kind](job.ticket, job.input, settings)
+  const base = PROMPTS[job.kind](job.ticket, job.input, settings)
+  const steps = stepRule(job.kind)
+  const ending = base.lastIndexOf('Finish with one line of JSON')
+  const prompt = steps && ending >= 0 ? `${base.slice(0, ending)}${steps}\n\n${base.slice(ending)}` : base
   if (!demoTool || !usesDemo(job.kind)) return prompt
   const end = prompt.lastIndexOf('Finish with one line of JSON')
   return `${prompt.slice(0, end)}${demoToolNote(demoTool)}\n\n${prompt.slice(end)}`

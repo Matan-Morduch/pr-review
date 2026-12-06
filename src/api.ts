@@ -1,3 +1,4 @@
+import type { StepView } from './hub/agentSteps'
 import type { Improvement } from './hub/improvements'
 import type { FutureIdea } from './work/futureIdeas'
 import type { AlertEntry, StepName, WorkItem, WorkKind } from './work/work'
@@ -358,7 +359,7 @@ export const pollAutomation = (ticket: string) => request<AutomationView>(automa
 
 export const fetchImprovements = (ticket: string) => request<{ items: Improvement[] }>(automationPath('/improvements', ticket))
 
-export const changeImprovement = (ticket: string, change: { id: string; ignored?: boolean; seen?: true }) => request<{ items: Improvement[] }>(automationPath('/improvements', ticket), { method: 'PUT', ...json(change) })
+export const changeImprovement = (ticket: string, change: { id: string; ignored?: boolean; seen?: true; wait?: boolean }) => request<{ items: Improvement[] }>(automationPath('/improvements', ticket), { method: 'PUT', ...json(change) })
 
 export const changeRollouts = (ticket: string, action: 'recheck' | 'hide', ids: string[]) => request<AutomationView>(automationPath('/rollouts', ticket), { method: 'POST', ...json({ action, ids }) })
 
@@ -383,9 +384,28 @@ export interface JobView extends Job {
   summary: string
   needsYou: boolean
   next: JobRequest[]
+  steps: StepView[] | null
 }
 
 const jobsPath = (path: string, ticket: string) => `/api/jobs${path}?ticket=${encodeURIComponent(ticket)}`
+
+export interface AgentView {
+  id: string
+  ticket: string
+  kind: string
+  title: string
+  subject: string
+  state: 'queued' | 'running' | 'done' | 'failed' | 'stopped'
+  createdAt: string
+  startedAt: string | null
+  finishedAt: string | null
+  steps: StepView[] | null
+  activity: string
+  summary: string
+  prUrl: string | null
+}
+
+export const fetchAgents = () => request<{ jobs: AgentView[] }>('/api/agents')
 
 export const fetchJobs = (ticket: string) => request<{ jobs: JobView[] }>(jobsPath('', ticket))
 

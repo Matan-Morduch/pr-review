@@ -36,7 +36,7 @@ describe('the kept list of improvement requests', () => {
   })
 
   it('reads the old answer shape and drops entries it cannot use', () => {
-    expect(parseFound({ items: [{ text: 'Old shape', status: 'asked' }, { title: 'No status' }, 'junk'] })).toEqual([{ id: null, title: 'Old shape', detail: '', link: '', status: 'todo', update: '' }])
+    expect(parseFound({ items: [{ text: 'Old shape', status: 'asked' }, { title: 'No status' }, 'junk'] })).toEqual([{ id: null, title: 'Old shape', detail: '', link: '', status: 'todo', update: '', lastReplyAt: '' }])
     expect(parseFound(null)).toEqual([])
   })
 
@@ -50,6 +50,28 @@ describe('the kept list of improvement requests', () => {
     const all = mergeFound([], [...found({ status: 'built' }), ...found({ title: 'B', status: 'undecided' }), ...found({ title: 'C' }), ...found({ title: 'D' })], NOW).map((item): Improvement => ({ ...item, news: item.title === 'C' ? 'new' : null, ignored: item.title === 'D' }))
     const { active, closed, ignored } = sections(all)
     expect([active.map((item) => item.title), closed.map((item) => item.title), ignored.map((item) => item.title)]).toEqual([['C', 'B'], ['Filter by reference field'], ['D']])
+  })
+})
+
+describe('waiting for new replies', () => {
+  const waiting = (since: string) => mergeFound([], found({ status: 'undecided' }), NOW).map((item): Improvement => ({ ...item, news: null, waitingSince: since }))
+
+  it('stays out of the list while the thread has nothing newer', () => {
+    const [still] = mergeFound(waiting(LATER), found({ id: 'I-1', status: 'undecided', lastReplyAt: NOW }), LATER)
+    expect([still.waitingSince, still.news]).toEqual([LATER, null])
+    expect(sections([still]).waiting.map((item) => item.id)).toEqual(['I-1'])
+    expect(sections([still]).active).toEqual([])
+  })
+
+  it('comes back, marked updated, once someone wrote in the thread after you set it aside', () => {
+    const [back] = mergeFound(waiting(NOW), found({ id: 'I-1', status: 'undecided', lastReplyAt: LATER }), LATER)
+    expect([back.waitingSince, back.news, back.update]).toEqual([null, 'updated', 'New replies in the Slack thread.'])
+    expect(sections([back]).active.map((item) => item.id)).toEqual(['I-1'])
+  })
+
+  it('keeps Claude\'s own sentence about what changed when it gave one', () => {
+    const [back] = mergeFound(waiting(NOW), found({ id: 'I-1', status: 'todo', lastReplyAt: LATER, update: 'Moran decided: build it.' }), LATER)
+    expect(back.update).toBe('Moran decided: build it.')
   })
 })
 

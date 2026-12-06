@@ -249,6 +249,7 @@ const NAV = [
   { label: 'Start work', href: '?start=1', current: () => pageParam('start') || pageParam('new') || pageParam('work') },
   { label: 'Today', href: '?today=1', current: () => pageParam('today') },
   { label: 'Merge queue', href: '?merge=1', current: () => pageParam('merge') },
+  { label: 'Agents at work', href: '?agents=1', current: () => pageParam('agents') },
   { label: 'Projects', href: '?', current: () => window.location.search === '' || window.location.search === '?' },
   { label: 'Improve the tool', href: '?improve=1', current: () => pageParam('improve') },
 ]

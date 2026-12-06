@@ -14,6 +14,7 @@ export interface Improvement {
   research: string | null
   researchedAt: string | null
   prUrl: string | null
+  waitingSince?: string | null
 }
 
 export interface FoundRequest {
@@ -23,6 +24,7 @@ export interface FoundRequest {
   link: string
   status: RequestStatus
   update: string
+  lastReplyAt: string
 }
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '')
@@ -37,7 +39,7 @@ export const parseFound = (result: Record<string, unknown> | null): FoundRequest
     const status = STATUS[text(item.status)]
     const title = (text(item.title) || text(item.text)).slice(0, 160)
     if (!status || !title) return []
-    return [{ id: text(item.id) || null, title, detail: text(item.detail).slice(0, 1200), link: text(item.link).slice(0, 400), status, update: text(item.update).slice(0, 400) }]
+    return [{ id: text(item.id) || null, title, detail: text(item.detail).slice(0, 1200), link: text(item.link).slice(0, 400), status, update: text(item.update).slice(0, 400), lastReplyAt: text(item.lastReplyAt).slice(0, 40) }]
   })
 }
 
@@ -54,6 +56,16 @@ export const mergeFound = (known: Improvement[], found: FoundRequest[], now: str
       continue
     }
     const before = merged[position]
+    const waiting = before.waitingSince ?? null
+    const repliedSince = waiting !== null && request.lastReplyAt !== '' && Date.parse(request.lastReplyAt) > Date.parse(waiting)
+    if (waiting !== null && !repliedSince) {
+      merged[position] = { ...before, title: request.title, detail: request.detail || before.detail, link: request.link || before.link, status: request.status }
+      continue
+    }
+    if (repliedSince) {
+      merged[position] = { ...before, title: request.title, detail: request.detail || before.detail, link: request.link || before.link, status: request.status, waitingSince: null, news: 'updated', update: request.update || 'New replies in the Slack thread.', updatedAt: now }
+      continue
+    }
     const moved = before.status !== request.status
     const changed = moved || request.update !== ''
     merged[position] = {
@@ -98,10 +110,12 @@ export const stageOf = (item: Pick<Improvement, 'id' | 'research' | 'prUrl'>, jo
 
 export const STAGE_TEXT: Record<ImprovementStage, string> = { researching: 'Claude is researching…', building: 'Claude is building it…', pr: 'Pull request open', researched: 'Research ready', failed: 'The last run failed', open: '' }
 
-export const sections = (items: Improvement[]): { active: Improvement[]; closed: Improvement[]; ignored: Improvement[] } => {
+export const sections = (items: Improvement[]): { active: Improvement[]; waiting: Improvement[]; closed: Improvement[]; ignored: Improvement[] } => {
   const fresh = (item: Improvement) => (item.news === null ? 1 : 0)
-  const open = items.filter((item) => !item.ignored)
+  const isWaiting = (item: Improvement) => !item.ignored && (item.waitingSince ?? null) !== null && (item.status === 'todo' || item.status === 'undecided')
+  const open = items.filter((item) => !item.ignored && !isWaiting(item))
   return {
+    waiting: items.filter(isWaiting),
     active: open.filter((item) => item.status === 'todo' || item.status === 'undecided').sort((a, b) => fresh(a) - fresh(b) || (a.status === b.status ? 0 : a.status === 'todo' ? -1 : 1)),
     closed: open.filter((item) => item.status === 'built' || item.status === 'declined'),
     ignored: items.filter((item) => item.ignored),

@@ -49,7 +49,16 @@ export const changeImprovement = async (ticket: string, body: Record<string, unk
   const known = (await read()).projects[ticket] ?? []
   if (!known.some((item) => item.id === id)) throw new HttpError(404, 'No such improvement request')
   const items = await change(ticket, (before) =>
-    before.map((item) => (item.id !== id ? item : { ...item, ignored: typeof body.ignored === 'boolean' ? body.ignored : item.ignored, news: body.seen === true || body.ignored === true ? null : item.news })),
+    before.map((item) =>
+      item.id !== id
+        ? item
+        : {
+            ...item,
+            ignored: typeof body.ignored === 'boolean' ? body.ignored : item.ignored,
+            waitingSince: body.wait === true ? new Date().toISOString() : body.wait === false ? null : (item.waitingSince ?? null),
+            news: body.seen === true || body.ignored === true || body.wait === true ? null : item.news,
+          },
+    ),
   )
   return { items }
 }

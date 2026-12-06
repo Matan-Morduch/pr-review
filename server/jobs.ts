@@ -9,6 +9,7 @@ import { machineOfProject } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { repoRoot, syncTool } from './vm.ts'
 import type { ServerNotice } from '../src/hub/automation.ts'
+import { reachedSteps, stepsView } from '../src/hub/agentSteps.ts'
 import { DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, keepsSession, laneOf, monitorDue, nextToStart, usesDemo, needsYou, parseJobResult } from '../src/hub/jobs.ts'
 
 const FILE = path.join(DATA_DIR, 'jobs.json')
@@ -66,6 +67,20 @@ const changeJob = (id: string, apply: (job: Job) => Job) => change((stored) => (
 
 const jobKey = (id: string) => `job:${id}`
 
+const runTexts = (id: string): string[] => (currentRun(jobKey(id))?.events ?? []).filter((event) => event.t === 'text').map((event) => event.text)
+
+const reachedOf = (job: Job): Record<string, string> => (job.state === 'running' ? reachedSteps(runTexts(job.id)) : (job.reached ?? {}))
+
+const RUN_ACTIVITY = 140
+
+const lastActivity = (id: string): string => {
+  const events = currentRun(jobKey(id))?.events ?? []
+  const last = events.filter((event) => event.t === 'tool' || event.t === 'text').at(-1)
+  return last ? last.text.replace(/\s+/g, ' ').trim().slice(0, RUN_ACTIVITY) : ''
+}
+
+const withProgress = (job: Job) => ({ ...job, steps: stepsView(job.kind, reachedOf(job), job.stopped ? 'failed' : job.state) })
+
 const KINDS = new Set<string>(Object.keys(JOB_TITLE))
 
 const addJob = async (ticket: string, request: JobRequest, by: Job['by']): Promise<void> => {
@@ -91,7 +106,8 @@ export const afterJob =
   ({ id }: JobFollowUp): OnFinish =>
   (status, result) => {
     void (async () => {
-      const stored = await changeJob(id, (job) => ({ ...job, state: status === 'done' ? 'done' : 'failed', finishedAt: new Date().toISOString(), answer: job.stopped ? 'Stopped by you before it finished.' : result.slice(0, MAX_ANSWER), result: status === 'done' && !job.stopped ? parseJobResult(result) : null }))
+      const reached = reachedSteps(runTexts(id))
+      const stored = await changeJob(id, (job) => ({ ...job, reached, state: status === 'done' ? 'done' : 'failed', finishedAt: new Date().toISOString(), answer: job.stopped ? 'Stopped by you before it finished.' : result.slice(0, MAX_ANSWER), result: status === 'done' && !job.stopped ? parseJobResult(result) : null }))
       const job = stored.jobs.find((candidate) => candidate.id === id)
       if (!job) return
       const { sessionId, cwd } = job
@@ -201,13 +217,39 @@ export const listJobs = async (ticket: string) => {
   const { settings } = await automationState(ticket)
   const jobs = (await read()).jobs.filter((job) => job.ticket === ticket).slice(-200)
   return {
-    jobs: jobs.map((job) => ({ ...job, title: JOB_TITLE[job.kind], summary: jobSummary(job), needsYou: needsYou(job), next: [...(settings.auto ? [] : followUps(job, { ...settings, auto: true })), ...laterSteps(job)] })),
+    jobs: jobs.map((job) => ({ ...withProgress(job), title: JOB_TITLE[job.kind], summary: jobSummary(job), needsYou: needsYou(job), next: [...(settings.auto ? [] : followUps(job, { ...settings, auto: true })), ...laterSteps(job)] })),
   }
 }
 
 const cleanInput = (value: unknown): Record<string, string> => {
   if (typeof value !== 'object' || value === null) return {}
   return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string').map(([key, text]) => [key.slice(0, 40), text.slice(0, 8000)]))
+}
+
+const AGENTS_FINISHED_MS = 24 * 60 * 60 * 1000
+
+export const listAgents = async () => {
+  const now = Date.now()
+  const jobs = (await read()).jobs.filter((job) => job.state === 'running' || job.state === 'queued' || (job.finishedAt !== null && now - Date.parse(job.finishedAt) < AGENTS_FINISHED_MS))
+  return {
+    jobs: jobs
+      .map((job) => ({
+        id: job.id,
+        ticket: job.ticket,
+        kind: job.kind,
+        title: JOB_TITLE[job.kind],
+        subject: job.input.title ?? job.input.bug ?? job.subject,
+        state: job.stopped ? ('stopped' as const) : job.state,
+        createdAt: job.createdAt,
+        startedAt: job.startedAt,
+        finishedAt: job.finishedAt,
+        steps: withProgress(job).steps,
+        activity: job.state === 'running' ? lastActivity(job.id) : '',
+        summary: job.state === 'done' || job.state === 'failed' ? jobSummary(job) : '',
+        prUrl: typeof job.result?.prUrl === 'string' ? job.result.prUrl : null,
+      }))
+      .reverse(),
+  }
 }
 
 export const requestJob = async (ticket: string, body: Record<string, unknown>) => {
