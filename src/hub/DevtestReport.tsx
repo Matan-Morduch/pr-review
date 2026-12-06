@@ -27,6 +27,14 @@ const BugActions = ({ bug, job, jobs, fullstack, ask, asked, onDismiss }: BugPro
   const fixLabel = bug.area === 'frontend' ? `Ticket + hand to ${fullstack ?? 'the fullstack developer'}` : 'Ticket + fix'
   const fixBlocked = bug.area === 'frontend' && !fullstack ? 'Choose the fullstack developer in the project settings first' : null
   const stop = (event: { stopPropagation: () => void }) => event.stopPropagation()
+  const [writing, setWriting] = useState<'fix' | 'none' | null>(null)
+  const [note, setNote] = useState('')
+  const create = () => {
+    if (writing === null) return
+    ask(ticketRequest(bug, writing, job.id, note.trim()))
+    setWriting(null)
+    setNote('')
+  }
   if (outcome.state === 'creating')
     return (
       <span className="dt-status" onClick={stop}>
@@ -43,14 +51,42 @@ const BugActions = ({ bug, job, jobs, fullstack, ask, asked, onDismiss }: BugPro
       </span>
     )
   if (outcome.state === 'dismissed') return <span className="dt-status muted">Not a bug</span>
+  if (writing !== null)
+    return (
+      <span className="dt-context" onClick={stop}>
+        <textarea
+          autoFocus
+          value={note}
+          rows={2}
+          onChange={(event) => setNote(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) create()
+            if (event.key === 'Escape') {
+              event.stopPropagation()
+              setWriting(null)
+            }
+          }}
+          placeholder="Anything to add to the ticket? For example who reported it, a customer, how urgent, a link. Optional."
+          aria-label="Context for the ticket"
+        />
+        <span className="dt-context-buttons">
+          <button className="btn" onClick={() => setWriting(null)}>
+            Cancel
+          </button>
+          <button className="btn btn-primary" disabled={busy} onClick={create} title="⌘↩">
+            {writing === 'fix' ? fixLabel : 'Create ticket'}
+          </button>
+        </span>
+      </span>
+    )
   return (
     <span className="dt-actions ap-actions" onClick={stop}>
       {outcome.state === 'failed' && <span className="action-last-problem">Ticket failed. </span>}
-      <button className="btn btn-primary" disabled={busy || fixBlocked !== null} title={fixBlocked ?? 'Creates the bug ticket with the pictures, then starts the next step'} onClick={() => ask(ticketRequest(bug, 'fix', job.id))}>
-        {fixLabel}
+      <button className="btn btn-primary" disabled={busy || fixBlocked !== null} title={fixBlocked ?? 'Creates the bug ticket with the pictures, then starts the next step. You can add context first'} onClick={() => setWriting('fix')}>
+        {fixLabel}…
       </button>
-      <button className="btn" disabled={busy} title="Creates the bug ticket with the pictures and stops there" onClick={() => ask(ticketRequest(bug, 'none', job.id))}>
-        Create ticket
+      <button className="btn" disabled={busy} title="Creates the bug ticket with the pictures and stops there. You can add context first" onClick={() => setWriting('none')}>
+        Create ticket…
       </button>
       <button className="btn" onClick={() => onDismiss(bug.title)} title="Hides it. Nothing is created">
         Not a bug

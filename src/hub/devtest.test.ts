@@ -78,3 +78,9 @@ it('writes a bug ticket like a QA report: steps to reproduce, actual, expected, 
   const bug = parseDevtest({ bugs: [{ title: 'B', summary: 'Short.', steps: [{ text: 'Create a proposal with a past effective date' }, { text: 'Accept it' }], actual: 'Exact dates', expected: 'Relative text', why: 'The date is worked out from today.', dev: 'calc.ts' }] })!.bugs[0]
   expect(ticketRequest(bug).input.detail).toBe('Short.\n\n**Steps to reproduce:**\n\n1. Create a proposal with a past effective date\n2. Accept it\n\n**Actual result:**\nExact dates\n\n**Expected result:**\nRelative text\n\n**Why it happens:**\nThe date is worked out from today.\n\n+++ For developers\n\ncalc.ts\n\n+++')
 })
+
+it('passes your context for the ticket along', () => {
+  const bug = parseDevtest({ bugs: [{ title: 'B', summary: 'S' }] })!.bugs[0]
+  expect(ticketRequest(bug, 'none', undefined, 'Reported by Ironwood').input.note).toBe('Reported by Ironwood')
+  expect(ticketRequest(bug, 'none').input.note).toBeUndefined()
+})

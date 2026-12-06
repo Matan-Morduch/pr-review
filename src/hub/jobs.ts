@@ -156,6 +156,7 @@ const PROMPTS: Record<JobKind, PromptOf> = {
       `Create one Linear bug ticket as a sub-ticket of ${ticket}, with the label "bug", assigned to Matan.`,
       `Title: ${input.title}`,
       `What is known about the bug:\n${input.detail}`,
+      ...(input.note ? [`Context from Matan, which goes into the ticket as written, in a "**Context:**" section right after the first sentence, and which you take into account:\n${input.note}`] : []),
       BUG_TICKET_FORMAT,
       `First search the sub-tickets of ${ticket} for the same bug; when one exists, create nothing and return it.`,
       ...(input.media
@@ -381,7 +382,7 @@ const fixOrHandover = (bug: string, area: string, context: string, settings: Pro
 export const followUps = (job: Job, settings: ProjectSettings): JobRequest[] => {
   if (job.state !== 'done' || !job.result) return []
   const result = job.result
-  if (job.kind === 'ticket' && job.input.then === 'fix' && text(result.id)) return fixOrHandover(text(result.id), job.input.area ?? '', job.input.detail ?? '', settings)
+  if (job.kind === 'ticket' && job.input.then === 'fix' && text(result.id)) return fixOrHandover(text(result.id), job.input.area ?? '', [job.input.detail ?? '', job.input.note ? `Context from Matan: ${job.input.note}` : ''].filter(Boolean).join('\n\n'), settings)
   if (!settings.auto) return []
   if (job.kind === 'investigate' && result.sure === true) {
     if (result.area === 'frontend' && settings.fullstack) return [{ kind: 'handover', subject: job.subject, input: { bug: job.subject, summary: text(result.summary) } }]

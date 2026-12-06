@@ -197,7 +197,7 @@ export const bugTicketText = (bug: DevtestBug): string =>
     .filter(Boolean)
     .join('\n\n')
 
-export const ticketRequest = (bug: DevtestBug, then?: 'none' | 'fix', fromJob?: string): { kind: 'ticket'; subject: string; input: Record<string, string> } => {
+export const ticketRequest = (bug: DevtestBug, then?: 'none' | 'fix', fromJob?: string, note = ''): { kind: 'ticket'; subject: string; input: Record<string, string> } => {
   const media = fromJob ? bugMedia(bug).map((entry) => `${mediaDirOf(fromJob)}/${entry.file}${entry.caption ? ` (${entry.caption})` : ''}`) : []
   return {
     kind: 'ticket' as const,
@@ -208,6 +208,7 @@ export const ticketRequest = (bug: DevtestBug, then?: 'none' | 'fix', fromJob?: 
       area: bug.area,
       ...(then ? { then } : {}),
       ...(media.length > 0 ? { media: media.join('\n') } : {}),
+      ...(note ? { note } : {}),
     },
   }
 }

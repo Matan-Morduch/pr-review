@@ -8031,3 +8031,28 @@ body.focus-mode .wk-door:hover {
   font-size: 16px;
   line-height: 1.5;
 }
+
+.dt-context {
+  display: flex;
+  min-width: min(460px, 100%);
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dt-context textarea {
+  min-height: 56px;
+  padding: 8px 12px;
+  border: 0.5px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  resize: vertical;
+}
+
+.dt-context-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
