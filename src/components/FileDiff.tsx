@@ -1,3 +1,4 @@
+import { keepRowInView } from '../lib/keepInView'
 import { CheckIcon, ChevronDownIcon, CommentIcon, ChevronRightIcon, CopyIcon, FoldDownIcon, FoldIcon, FoldUpIcon, UnfoldIcon } from '@primer/octicons-react'
 import { keyHint } from '../lib/settings'
 import { Fragment, memo, type MouseEvent, useEffect, useMemo, useRef, useState } from 'react'
@@ -260,6 +261,7 @@ export const FileDiff = memo(function FileDiff({
   const folds = useCollapse()
   const flashedLine = flash ? parsed.lines.find((line) => line.key === flash.key) : undefined
   const flashDone = useRef(0)
+  const stopKeeping = useRef<(() => void) | null>(null)
   useEffect(() => {
     if (!flash || !flashedLine || flashDone.current === flash.nonce) return
     if (collapsed) return onToggleCollapse(file.path, false)
@@ -271,7 +273,10 @@ export const FileDiff = memo(function FileDiff({
     }
     flashDone.current = flash.nonce
     row.scrollIntoView({ block: 'center' })
+    stopKeeping.current?.()
+    stopKeeping.current = keepRowInView(row)
   }, [flash, flashedLine, collapsed, expandedHunks, parsed, file.path, onToggleCollapse, ref])
+  useEffect(() => () => stopKeeping.current?.(), [])
 
   const [extra, setExtra] = useState<Record<number, { above: number; below: number }>>({})
   const [gapChoice, setGapChoice] = useState<Record<number, boolean>>({})
