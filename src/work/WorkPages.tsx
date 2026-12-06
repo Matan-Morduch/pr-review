@@ -1,3 +1,4 @@
+import { SidebarCollapseIcon, SidebarExpandIcon } from '@primer/octicons-react'
 import { type ClipboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import {
   addWorkFile,
@@ -49,7 +50,7 @@ const pastedFiles = (event: ClipboardEvent): File[] =>
 
 const namedFile = (file: File, index: number) => (file.name && file.name !== 'image.png' ? file.name : `pasted-${new Date().toISOString().replace(/[:.]/g, '-')}-${index}.png`)
 
-const Page = ({ title, crumbs, children }: { title: string; crumbs: { label: string; href?: string }[]; children: ReactNode }) => {
+const Page = ({ title, crumbs, children, wide = false }: { title: string; crumbs: { label: string; href?: string }[]; children: ReactNode; wide?: boolean }) => {
   useEffect(() => {
     document.title = `${title} — PR Review`
   }, [title])
@@ -57,7 +58,7 @@ const Page = ({ title, crumbs, children }: { title: string; crumbs: { label: str
     <div className="app">
       <HubTopBar crumbs={[{ label: 'Hub', href: '?' }, ...crumbs]} />
       <Drawer current={{}} />
-      <main className="hub-page wk-page">{children}</main>
+      <main className={wide ? 'hub-page wk-page wk-page-inspector' : 'hub-page wk-page'}>{children}</main>
     </div>
   )
 }
@@ -662,44 +663,62 @@ const RunStatus = ({ run, label }: { run: ReturnType<typeof useRunStream>; label
   )
 }
 
-const AskBar = ({ item, act, onStop }: { item: WorkView; act: (work: () => Promise<WorkView>) => Promise<boolean>; onStop: () => void }) => {
+const INSPECTOR_OPEN = 'pr-review.work-inspector'
+const INSPECTOR_TAB = 'pr-review.work-inspector-tab'
+
+const useInspector = () => {
+  const [open, setOpen] = useState(() => window.localStorage.getItem(INSPECTOR_OPEN) !== 'false')
+  const toggle = () => {
+    window.localStorage.setItem(INSPECTOR_OPEN, String(!open))
+    setOpen(!open)
+  }
+  return { open, toggle }
+}
+
+const ChatPane = ({ item, act, onStop, run, label }: { item: WorkView; act: (work: () => Promise<WorkView>) => Promise<boolean>; onStop: () => void; run: ReturnType<typeof useRunStream>; label: string }) => {
   const [draft, setDraft] = useState(() => readText(window.localStorage, WORK_DRAFTS, item.id))
-  const [history, setHistory] = useState(false)
+  const end = useRef<HTMLDivElement>(null)
   useEffect(() => saveText(window.localStorage, WORK_DRAFTS, item.id, draft), [item.id, draft])
-  const exchanges = item.messages
-  const last = exchanges.slice(-2)
+  const running = run?.status === 'running'
+  const elapsed = useElapsed(running ? (run?.startedAt ?? null) : null)
+  const liveText = running ? (run.events.filter((event) => event.t === 'text').slice(-1)[0]?.text ?? '') : ''
+  const liveTool = running ? run.events.filter((event) => event.t === 'tool').slice(-1)[0]?.text : undefined
+  useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [item.messages.length, liveText.length])
   const send = async () => {
     const text = draft.trim()
     if (!text || item.running) return
     if (await act(() => runWorkStep(item.id, { step: 'ask', text }))) setDraft('')
   }
-  const who = item.kind === 'alert' ? 'Claude for this alert' : item.kind === 'idea' ? 'Claude for this idea' : `Claude for ${item.ticket ?? 'this ticket'}`
+  const who = item.kind === 'alert' ? 'this alert' : item.kind === 'idea' ? 'this idea' : (item.ticket ?? 'this ticket')
   return (
-    <section className="wk-askbar" aria-label={`Talk to ${who}`}>
-      {history ? (
-        <div className="wk-history">
-          {exchanges.map((message, index) => (
-            <div key={index} className={`wk-msg wk-msg-${message.role}${message.failed ? ' wk-msg-failed' : ''}`}>
-              <div className="muted">
-                {message.role === 'me' ? 'You' : 'Claude'} · {timeAgo(message.at)}
-              </div>
-              {message.role === 'claude' ? <ClaudeText text={message.text} /> : <div className="wk-pre">{message.text}</div>}
+    <div className="insp-chat">
+      <div className="insp-thread">
+        {item.messages.length === 0 && !running && <p className="muted insp-empty">Ask Claude about {who}, or tell it what you know. It is the same Claude that runs every step, on {item.machineName}.</p>}
+        {item.messages.map((message, index) => (
+          <div key={index} className={`insp-msg insp-msg-${message.role}${message.failed ? ' insp-msg-failed' : ''}`}>
+            <div className="insp-msg-who">
+              {message.role === 'me' ? 'You' : 'Claude'} · {timeAgo(message.at)}
             </div>
-          ))}
-        </div>
-      ) : (
-        last.length > 0 && (
-          <div className="wk-last">
-            {last.map((message, index) => (
-              <div key={index} className={`wk-msg wk-msg-${message.role}${message.failed ? ' wk-msg-failed' : ''}`}>
-                <b>{message.role === 'me' ? 'You' : 'Claude'}</b> {message.text.length > 400 ? `${message.text.slice(0, 400)}…` : message.text}
-              </div>
-            ))}
+            {message.role === 'claude' ? <ClaudeText text={message.text} /> : <div className="wk-pre">{message.text}</div>}
           </div>
-        )
-      )}
+        ))}
+        {running && (
+          <div className="insp-msg insp-msg-claude insp-msg-live">
+            <div className="insp-msg-who">
+              <span className="agent-dots" aria-hidden="true">
+                <span />
+                <span />
+                <span />
+              </span>
+              {label} · {formatDuration(elapsed)}
+            </div>
+            {liveText ? <ClaudeText text={liveText.slice(-1200)} /> : <span className="muted">{liveTool ?? 'Starting…'}</span>}
+          </div>
+        )}
+        <div ref={end} />
+      </div>
       <form
-        className="wk-ask-row"
+        className="insp-compose"
         onSubmit={(event) => {
           event.preventDefault()
           void send()
@@ -711,27 +730,60 @@ const AskBar = ({ item, act, onStop }: { item: WorkView; act: (work: () => Promi
           onKeyDown={(event) => {
             if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) void send()
           }}
-          rows={2}
-          placeholder={`Ask, or add what you know (⌘↩ to send)`}
-          aria-label={`Message ${who}`}
+          rows={3}
+          placeholder="Ask, or add what you know"
+          aria-label={`Message Claude about ${who}`}
         />
-        <button type="button" className="btn btn-sm" onClick={() => setHistory((open) => !open)}>
-          {history ? 'Hide history' : `History (${exchanges.length})`}
-        </button>
-        {item.running ? (
-          <button type="button" className="btn btn-sm" onClick={onStop}>
-            Stop
-          </button>
-        ) : (
-          <button type="submit" className="btn btn-primary btn-sm" disabled={!draft.trim()}>
-            Send
-          </button>
-        )}
+        <div className="insp-compose-bar">
+          <span className="muted">⌘↩ to send</span>
+          <span className="file-spacer" />
+          {item.running ? (
+            <button type="button" className="btn" onClick={onStop}>
+              Stop
+            </button>
+          ) : (
+            <button type="submit" className="btn btn-primary" disabled={!draft.trim()}>
+              Send
+            </button>
+          )}
+        </div>
       </form>
-      <div className="muted wk-hint">
-        {who}: the same Claude that does every step, on {item.machineName}. It hears everything you write here and can change the spec when you tell it to.
+    </div>
+  )
+}
+
+const Inspector = ({ item, act, onStop, onClose, run, label }: { item: WorkView; act: (work: () => Promise<WorkView>) => Promise<boolean>; onStop: () => void; onClose: () => void; run: ReturnType<typeof useRunStream>; label: string }) => {
+  const [tab, setTab] = useState<'chat' | 'context'>(() => (window.localStorage.getItem(INSPECTOR_TAB) === 'context' ? 'context' : 'chat'))
+  const choose = (next: 'chat' | 'context') => {
+    window.localStorage.setItem(INSPECTOR_TAB, next)
+    setTab(next)
+  }
+  return (
+    <aside className="insp" aria-label="Inspector">
+      <div className="insp-head">
+        <div className="wk-switch insp-switch" role="tablist" aria-label="Inspector">
+          <button role="tab" aria-selected={tab === 'chat'} className={tab === 'chat' ? 'wk-switch-on' : ''} onClick={() => choose('chat')}>
+            Claude{item.messages.length > 0 ? ` · ${item.messages.length}` : ''}
+          </button>
+          <button role="tab" aria-selected={tab === 'context'} className={tab === 'context' ? 'wk-switch-on' : ''} onClick={() => choose('context')}>
+            Your context
+          </button>
+        </div>
+        <button className="icon-button" onClick={onClose} aria-label="Hide the inspector" title="Hide the inspector">
+          <SidebarCollapseIcon size={16} />
+        </button>
       </div>
-    </section>
+      {tab === 'chat' ? (
+        <ChatPane item={item} act={act} onStop={onStop} run={run} label={label} />
+      ) : (
+        <div className="insp-context">
+          <ContextPanel item={item} act={act} />
+          <button className="link-button insp-close-item" onClick={() => void act(() => updateWork(item.id, { archived: !item.archived }))}>
+            {item.archived ? 'Bring this work item back' : 'Close this work item'}
+          </button>
+        </div>
+      )}
+    </aside>
   )
 }
 
@@ -1250,37 +1302,52 @@ const AlertView = ({ item, act, step }: { item: WorkView; act: (work: () => Prom
       </button>
     </div>
   )
+  const suggested = alert.next
+  const options: { key: string; title: string; text: string; on: boolean; disabled: boolean; run: () => void }[] = [
+    { key: 'fix', title: 'Fix it', text: 'Spec Kit’s bug flow: a failing test first, the fix, a draft PR.', on: suggested === 'fix', disabled: item.running || item.fix !== null, run: () => step({ step: 'fix' }) },
+    { key: 'ticket', title: 'Make it a ticket', text: 'Drafts a Linear ticket for someone else. You create it.', on: suggested === 'ticket', disabled: item.running, run: () => step({ step: 'idea-ticket' }) },
+    { key: 'idea', title: 'It needs a real change', text: 'Starts an idea with these findings.', on: suggested === 'idea', disabled: busy, run: () => void asIdea() },
+    { key: 'nothing', title: 'Not a bug', text: 'Closes this work item.', on: suggested === 'nothing', disabled: false, run: () => void act(() => updateWork(item.id, { archived: true })).then(() => openPage('?start=1')) },
+  ]
   return (
-    <div className="wk-split">
-      <div>
-        <div className="banner banner-info">
-          <b>Short answer:</b> {alert.summary} <span className={`wk-sure wk-sure-${alert.confidence}`}>{alert.confidence}</span>
+    <div className="wk-flow">
+      <section className="wk-answer" aria-label="Short answer">
+        <div className="wk-answer-head">
+          <span className="wk-section-label">Short answer</span>
+          <span className={`wk-sure wk-sure-${alert.confidence}`}>{alert.confidence}</span>
         </div>
-        {alert.timeline.length > 0 && (
-          <section className="wk-panel">
-            <h2>What happened</h2>
-            <div className="wk-tl">
-              {alert.timeline.map((entry, index) => (
-                <div key={index}>
-                  <span className="muted">{entry.at}</span> {entry.text}
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-        <section className="wk-panel">
-          <h2>Cause</h2>
-          <ClaudeText text={alert.cause || 'Not found.'} />
-        </section>
-        <section className="wk-panel">
-          <h2>How Claude checked</h2>
-          <ClaudeText text={alert.checked || '—'} />
-        </section>
-        {item.fix && (
-          <section className="wk-panel">
-            <h2>Fix</h2>
-            <div>
-              <span className={item.fix.verdict === 'verified' ? 'hub-text-approved' : 'hub-text-changed'}>{item.fix.verdict}</span>{' '}
+        <p>{alert.summary}</p>
+      </section>
+
+      <section className="wk-group" aria-label="Next step">
+        <h2 className="wk-section-label">Next step</h2>
+        <div className="wk-list">
+          {options.map((option, index) => (
+            <button key={option.key} className={`wk-option${option.on ? ' wk-option-on' : ''}`} disabled={option.disabled} onClick={option.run}>
+              <span className="wk-key">{index + 1}</span>
+              <span className="wk-option-text">
+                <span className="wk-option-title">
+                  {option.title}
+                  {option.on && <span className="wk-suggested">Claude suggests</span>}
+                </span>
+                <span className="muted">{option.text}</span>
+              </span>
+              <span className="wk-chevron" aria-hidden="true">
+                ›
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {item.ticketDraft && <TicketDraftPanel item={item} act={act} step={step} />}
+
+      {item.fix && (
+        <section className="wk-group" aria-label="Fix">
+          <h2 className="wk-section-label">Fix</h2>
+          <div className="wk-box">
+            <div className="wk-box-row">
+              <span className={item.fix.verdict === 'verified' ? 'hub-text-approved' : 'hub-text-changed'}>{item.fix.verdict}</span>
               {item.fix.pr && (
                 <a href={item.fix.pr} target="_blank" rel="noreferrer">
                   {item.fix.pr}
@@ -1288,61 +1355,58 @@ const AlertView = ({ item, act, step }: { item: WorkView; act: (work: () => Prom
               )}
             </div>
             <ClaudeText text={item.fix.summary} />
-          </section>
-        )}
-      </div>
-      <aside>
-        <section className="wk-panel">
-          <h2>Next step</h2>
-          <p className="muted">Claude suggests: {alert.next === 'fix' ? 'fix it' : alert.next === 'ticket' ? 'make a ticket' : alert.next === 'idea' ? 'it needs a real change' : 'not a bug'}.</p>
-          <button className={`wk-choice${alert.next === 'fix' ? ' wk-choice-on' : ''}`} disabled={item.running || item.fix !== null} onClick={() => step({ step: 'fix' })}>
-            <span className="wk-key">1</span>
-            <span>
-              <b>Fix it with Spec Kit’s bug flow</b>
-              <span className="muted"> Fix with a failing test first, test, open a draft PR.</span>
-            </span>
-          </button>
-          <button className={`wk-choice${alert.next === 'ticket' ? ' wk-choice-on' : ''}`} disabled={item.running} onClick={() => step({ step: 'idea-ticket' })}>
-            <span className="wk-key">2</span>
-            <span>
-              <b>Make it a ticket</b>
-              <span className="muted"> Drafts a Linear ticket for someone else. You create it.</span>
-            </span>
-          </button>
-          <button className={`wk-choice${alert.next === 'idea' ? ' wk-choice-on' : ''}`} disabled={busy} onClick={() => void asIdea()}>
-            <span className="wk-key">3</span>
-            <span>
-              <b>It needs a real change</b>
-              <span className="muted"> Starts an idea with these findings.</span>
-            </span>
-          </button>
-          <button className={`wk-choice${alert.next === 'nothing' ? ' wk-choice-on' : ''}`} onClick={() => void act(() => updateWork(item.id, { archived: true })).then(() => openPage('?start=1'))}>
-            <span className="wk-key">4</span>
-            <span>
-              <b>Not a bug</b>
-              <span className="muted"> Closes this work item.</span>
-            </span>
-          </button>
-        </section>
-        {item.ticketDraft && <TicketDraftPanel item={item} act={act} step={step} />}
-        <section className="wk-panel">
-          <div className="wk-panel-head">
-            <h2>Reply in the thread</h2>
-            <span className="file-spacer" />
-            <span className="muted">{item.replySentAt ? `sent ${timeAgo(item.replySentAt)}` : 'draft'}</span>
           </div>
-          <textarea className="wk-editor wk-editor-small" value={reply} onChange={(event) => setReply(event.target.value)} aria-label="Reply" disabled={item.replySentAt !== null} />
+        </section>
+      )}
+
+      {alert.timeline.length > 0 && (
+        <section className="wk-group" aria-label="What happened">
+          <h2 className="wk-section-label">What happened</h2>
+          <ol className="wk-box wk-timeline">
+            {alert.timeline.map((entry, index) => (
+              <li key={index}>
+                <time>{entry.at}</time>
+                <span>{entry.text}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
+      <section className="wk-group" aria-label="Cause">
+        <h2 className="wk-section-label">Cause</h2>
+        <div className="wk-box">
+          <ClaudeText text={alert.cause || 'Not found.'} />
+        </div>
+      </section>
+
+      <section className="wk-group" aria-label="How Claude checked">
+        <h2 className="wk-section-label">How Claude checked</h2>
+        <div className="wk-box wk-box-quiet">
+          <ClaudeText text={alert.checked || '—'} />
+        </div>
+      </section>
+
+      <section className="wk-group" aria-label="Reply in the thread">
+        <div className="wk-section-head">
+          <h2 className="wk-section-label">Reply in the thread</h2>
+          <span className="muted">{item.replySentAt ? `sent ${timeAgo(item.replySentAt)}` : 'draft, not sent'}</span>
+        </div>
+        <div className="wk-box">
+          <textarea className="wk-editor wk-reply" value={reply} onChange={(event) => setReply(event.target.value)} aria-label="Reply" disabled={item.replySentAt !== null} />
           {!item.replySentAt && (
             <div className="wk-actions">
-              {reply !== alert.reply && (
-                <button className="btn" onClick={() => void act(() => updateWork(item.id, { alertReply: reply }))}>
-                  Save
-                </button>
-              )}
               {!sure ? (
-                <button className="btn" disabled={reply !== alert.reply || !reply.trim() || item.running || !item.links.some((link) => link.kind === 'slack')} onClick={() => setSure(true)}>
-                  Send in the thread
-                </button>
+                <>
+                  {reply !== alert.reply && (
+                    <button className="btn" onClick={() => void act(() => updateWork(item.id, { alertReply: reply }))}>
+                      Save
+                    </button>
+                  )}
+                  <button className="btn" disabled={reply !== alert.reply || !reply.trim() || item.running || !item.links.some((link) => link.kind === 'slack')} onClick={() => setSure(true)}>
+                    Send in the thread
+                  </button>
+                </>
               ) : (
                 <>
                   <span>Post this text in the Slack thread now?</span>
@@ -1362,8 +1426,8 @@ const AlertView = ({ item, act, step }: { item: WorkView; act: (work: () => Prom
               )}
             </div>
           )}
-        </section>
-      </aside>
+        </div>
+      </section>
     </div>
   )
 }
@@ -1399,6 +1463,7 @@ export const WorkPage = ({ id }: { id: string }) => {
     return () => window.clearInterval(timer)
   }, [item?.running, item?.teamRunning, id, act])
   const step = (body: { step: StepName } & Record<string, unknown>) => void act(() => runWorkStep(id, body))
+  const inspector = useInspector()
   if (!item)
     return (
       <Page title="Work" crumbs={[{ label: 'Start work', href: '?start=1' }]}>
@@ -1408,21 +1473,31 @@ export const WorkPage = ({ id }: { id: string }) => {
   const stepName = item.step?.status === 'running' ? item.step.name : null
   const label = stepName ? (STEP_RUNNING[stepName] ?? 'Working') : 'Working'
   return (
-    <Page title={item.title} crumbs={[{ label: 'Start work', href: '?start=1' }, { label: item.title }]}>
-      <header className="wk-header">
-        <div className="muted">
-          <span className={`wk-kind wk-kind-${item.kind}`}>{KIND_LABEL[item.kind]}</span> {item.ticket && <span className="hub-code">{item.ticket}</span>} · on {item.machineName}
-          {item.branch ? ` · ${item.branch}` : ''} · started {timeAgo(item.createdAt)}
-        </div>
-        <h1>{item.title}</h1>
-        <StagesBar item={item} />
-      </header>
-      {item.warning && <div className="banner banner-error">{item.warning}</div>}
-      {error && <div className="banner banner-error">{error}</div>}
-      {item.step?.status === 'error' && <div className="banner banner-error">The last step stopped: {item.step.error}</div>}
-      <RunStatus run={run} label={label} />
-      <RunStatus run={teamRun} label={stepName === 'design' || stepName === 'check' ? label : `On ${item.teamMachineName ?? 'the team machine'}`} />
-      <div className="wk-body">
+    <Page title={item.title} crumbs={[{ label: 'Start work', href: '?start=1' }, { label: item.title }]} wide={inspector.open}>
+      <div className="wk-column">
+        <header className="wk-header">
+          <div className="wk-meta">
+            <span className={`wk-kind wk-kind-${item.kind}`}>{KIND_LABEL[item.kind]}</span>
+            {item.ticket && <span className="hub-code">{item.ticket}</span>}
+            <span className="muted">
+              on {item.machineName}
+              {item.branch ? ` · ${item.branch}` : ''} · started {timeAgo(item.createdAt)}
+            </span>
+            <span className="file-spacer" />
+            {!inspector.open && (
+              <button className="btn" onClick={inspector.toggle} title="Show Claude and your context">
+                <SidebarExpandIcon size={16} /> Claude{item.messages.length > 0 ? ` · ${item.messages.length}` : ''}
+              </button>
+            )}
+          </div>
+          <h1>{item.title}</h1>
+          <StagesBar item={item} />
+        </header>
+        {item.warning && <div className="banner banner-error">{item.warning}</div>}
+        {error && <div className="banner banner-error">{error}</div>}
+        {item.step?.status === 'error' && <div className="banner banner-error">The last step stopped: {item.step.error}</div>}
+        <RunStatus run={run} label={label} />
+        <RunStatus run={teamRun} label={stepName === 'design' || stepName === 'check' ? label : `On ${item.teamMachineName ?? 'the team machine'}`} />
         <div className="wk-main">
           {item.kind === 'ticket' && item.stage === 'understand' && <UnderstandView item={item} step={step} />}
           {item.kind === 'ticket' && (item.stage === 'specify' || item.stage === 'clarify') && <ClarifyView item={item} act={act} step={step} />}
@@ -1437,14 +1512,8 @@ export const WorkPage = ({ id }: { id: string }) => {
           {item.kind === 'idea' && <IdeaView item={item} act={act} step={step} />}
           {item.kind === 'alert' && <AlertView item={item} act={act} step={step} />}
         </div>
-        <aside className="wk-side">
-          <ContextPanel item={item} act={act} />
-          <button className="link-button" onClick={() => void act(() => updateWork(item.id, { archived: !item.archived }))}>
-            {item.archived ? 'Bring back' : 'Close this work item'}
-          </button>
-        </aside>
       </div>
-      <AskBar item={item} act={act} onStop={() => void act(() => stopWork(item.id, false))} />
+      {inspector.open && <Inspector item={item} act={act} run={run} label={label} onStop={() => void act(() => stopWork(item.id, false))} onClose={inspector.toggle} />}
     </Page>
   )
 }
