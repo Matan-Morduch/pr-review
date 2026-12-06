@@ -51,7 +51,7 @@ describe('followUps', () => {
   it('turns sure dev test bugs into tickets and sends the questions to the channel', () => {
     const done = job({ kind: 'devtest', subject: 'SHOP-1', result: { bugs: [{ title: 'Totals wrong', area: 'backend', sure: true, detail: 'steps' }, { title: 'Maybe', area: 'frontend', sure: false, detail: '' }], questions: ['Is zero allowed?'] } })
     expect(followUps(done, settings)).toEqual([
-      { kind: 'ticket', subject: 'Totals wrong', input: { title: 'Totals wrong', detail: 'What happens today:\nsteps', area: 'backend' } },
+      { kind: 'ticket', subject: 'Totals wrong', input: { title: 'Totals wrong', detail: '**Steps to reproduce:**\n\nsteps\n\n**Actual result:**\n(see the steps)', area: 'backend' } },
       { kind: 'ask', subject: '1 questions', input: { questions: '1. Is zero allowed?' } },
     ])
   })

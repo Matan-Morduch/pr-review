@@ -60,7 +60,15 @@ export const DEVTEST_SHAPE =
   '{"branch": "devtest/…", "runUrl": "", "video": "file name of the one full-run video", "passed": 0, "failed": 0, "cases": [{"id": "TC-001", "title": "one line: what the user does and what they should see", "passed": true, "note": "for a failure only: what went wrong, in one line", "media": [{"file": "", "caption": ""}]}], "bugs": [{"title": "at most twelve words", "summary": "one plain sentence a product manager understands, no code names", "area": "backend" | "frontend", "sure": true | false, "steps": [{"text": "one short user action with real values", "media": "file name of its screenshot, or empty"}], "actual": "what the user sees at the end, one line", "expected": "what they should see instead, one line", "dev": "for developers only: requests, responses, error codes, the cause in the code", "media": [{"file": "", "caption": "one line saying what the picture shows"}]}], "questions": ["one question for product per entry"], "setup": "accounts used, test bugs you fixed, anything unusual: at most four short lines"}'
 
 export const WRITING_RULE =
-  'Write for a person who does not know the code. Every text outside "dev" is short and plain: no endpoint paths, error codes, function names or ids there; those go in "dev". Steps are separate entries of at most fifteen words each, with real values (names, amounts, buttons).'
+  'Write for a person who does not know the code. Every text outside "dev" is short and plain: no endpoint paths, error codes, function names or ids there; those go in "dev". Steps are separate entries of at most fifteen words each, with real values (names, amounts, buttons). The steps reproduce the bug from nothing: the first steps set up the situation (what to create, with which settings and dates), then the actions that show the bug, so QA can follow them on a fresh account.'
+
+export const BUG_TICKET_FORMAT = [
+  'Write the description of the ticket in exactly this format, plain and short, like a QA bug report:',
+  '**Steps to reproduce:** a numbered list that starts from nothing: first set up the situation (what to create, with which settings, values and dates, for example "Create a proposal with an effective date in the past, with a staged service whose stages are 5 and 30 days after proposal acceptance"), then the actions that show the bug.',
+  '**Actual result:** what the user sees, with the real values on the screen, then the picture of it.',
+  '**Expected result:** what should happen instead, per the spec, then a picture of the expected screen when you have one.',
+  'Technical details (requests, error codes, the cause in the code) go last, in a collapsed section that starts with a line "+++ For developers" and ends with a line "+++".',
+].join('\n')
 
 export const mediaRule = (dir: string) =>
   `Pictures and video, so Matan sees what happened: record video of every test (video: 'on' in the Playwright config of your run) and take a screenshot at each important step and at every failure. Save every picture and video you want to show in ${dir} (create it), with short file names such as tc-013-step-2.png. Keep the video of every failed case and one video of one full run that passed; delete the other videos. Keep each video under 20 MB. Only files in that folder can be shown, so copy them there; name them in the JSON by file name only.`
@@ -146,10 +154,11 @@ const PROMPTS: Record<JobKind, PromptOf> = {
     [
       `Create one Linear bug ticket as a sub-ticket of ${ticket}, with the label "bug", assigned to Matan.`,
       `Title: ${input.title}`,
-      `Description: ${input.detail}`,
+      `What is known about the bug:\n${input.detail}`,
+      BUG_TICKET_FORMAT,
       `First search the sub-tickets of ${ticket} for the same bug; when one exists, create nothing and return it.`,
       ...(input.media
-        ? [`Attach these pictures and videos, which are files on this machine, to the ticket: upload each with the Linear tools (prepare_file_upload) and embed the pictures in the description, each under its caption. Skip a file that is missing.\n${input.media}`]
+        ? [`Attach these pictures and videos, which are files on this machine, to the ticket: upload each with the Linear tools (prepare_file_upload). Embed the picture of what happens under "Actual result", and a picture of the expected screen (from the spec or design) under "Expected result" when you have one; put the other pictures under the step they show. Skip a file that is missing.\n${input.media}`]
         : []),
       ENDING('{"id": "ANCR-1", "url": "", "existed": true | false}'),
     ].join('\n\n'),

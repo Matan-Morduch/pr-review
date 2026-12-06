@@ -183,6 +183,17 @@ export const bugOutcome = (title: string, dismissed: string[], jobs: TicketJob[]
 
 const stepsText = (bug: DevtestBug): string => (bug.steps.length > 0 ? bug.steps.map((step, position) => `${position + 1}. ${step.text}`).join('\n') : bug.today)
 
+export const bugTicketText = (bug: DevtestBug): string =>
+  [
+    bug.summary,
+    stepsText(bug) && `**Steps to reproduce:**\n\n${stepsText(bug)}`,
+    `**Actual result:**\n${bug.actual || '(see the steps)'}`,
+    bug.expected && `**Expected result:**\n${bug.expected}`,
+    bug.dev && `+++ For developers\n\n${bug.dev}\n\n+++`,
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+
 export const ticketRequest = (bug: DevtestBug, then?: 'none' | 'fix', fromJob?: string): { kind: 'ticket'; subject: string; input: Record<string, string> } => {
   const media = fromJob ? bugMedia(bug).map((entry) => `${mediaDirOf(fromJob)}/${entry.file}${entry.caption ? ` (${entry.caption})` : ''}`) : []
   return {
@@ -190,7 +201,7 @@ export const ticketRequest = (bug: DevtestBug, then?: 'none' | 'fix', fromJob?: 
     subject: bugSubject(bug.title),
     input: {
       title: bug.title,
-      detail: [bug.summary, stepsText(bug) && `What happens today:\n${stepsText(bug)}`, bug.actual && `What the user sees:\n${bug.actual}`, bug.expected && `What should happen:\n${bug.expected}`, bug.dev && `For developers:\n${bug.dev}`].filter(Boolean).join('\n\n'),
+      detail: bugTicketText(bug),
       area: bug.area,
       ...(then ? { then } : {}),
       ...(media.length > 0 ? { media: media.join('\n') } : {}),

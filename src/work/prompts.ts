@@ -1,3 +1,4 @@
+import { BUG_TICKET_FORMAT } from '../hub/jobs'
 import type { Answer, DesignBoard, Question, Slice, WorkItem } from './work'
 import { answersText } from './work'
 
@@ -148,6 +149,7 @@ export const fixPrompt = (slug: string) =>
     `Follow the Spec Kit bug flow for .specify/bugs/${slug}/: run the speckit-bug-fix skill with a failing test first, then the speckit-bug-test skill: reproduce, verify. Commit with the repo's commit format and open a draft pull request. Do not commit the .specify/bugs folder.`,
     ANSWER_LAST,
     'Put in "ticket" the Linear ticket the pull requests are for (the one in their titles).',
+    `When you create a Linear bug ticket for it, or the ticket has no steps to reproduce yet: ${BUG_TICKET_FORMAT}`,
     '{"fix": {"pr": "https://github.com/anchor-g/mono/pull/1", "verdict": "verified", "summary": "", "ticket": "ANCR-1"}}',
   ].join('\n')
 

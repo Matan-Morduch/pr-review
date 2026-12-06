@@ -34,7 +34,7 @@ describe('bugOutcome', () => {
   const bug = { title: 'Broken', summary: '', area: 'backend' as const, sure: true, steps: [], today: '1. click', expected: 'blocked', actual: '', dev: '', media: [] }
   it('follows the ticket job of the bug', () => {
     const request = ticketRequest(bug, 'fix')
-    expect(request.input.detail).toBe('What happens today:\n1. click\n\nWhat should happen:\nblocked')
+    expect(request.input.detail).toBe('**Steps to reproduce:**\n\n1. click\n\n**Actual result:**\n(see the steps)\n\n**Expected result:**\nblocked')
     expect(bugOutcome('Broken', [], [])).toEqual({ state: 'none' })
     expect(bugOutcome('Broken', ['Broken'], [])).toEqual({ state: 'dismissed' })
     expect(bugOutcome('Broken', [], [{ ...request, state: 'running', result: null }])).toEqual({ state: 'creating' })
@@ -72,4 +72,9 @@ it('jobMedia gathers the pictures, case videos and the full run of any job', () 
     { file: 'tc-1.webm', caption: '' },
     { file: 'run.webm', caption: 'The full run' },
   ])
+})
+
+it('writes a bug ticket like a QA report: steps to reproduce, actual, expected, developer notes folded', () => {
+  const bug = parseDevtest({ bugs: [{ title: 'B', summary: 'Short.', steps: [{ text: 'Create a proposal with a past effective date' }, { text: 'Accept it' }], actual: 'Exact dates', expected: 'Relative text', dev: 'calc.ts' }] })!.bugs[0]
+  expect(ticketRequest(bug).input.detail).toBe('Short.\n\n**Steps to reproduce:**\n\n1. Create a proposal with a past effective date\n2. Accept it\n\n**Actual result:**\nExact dates\n\n**Expected result:**\nRelative text\n\n+++ For developers\n\ncalc.ts\n\n+++')
 })
