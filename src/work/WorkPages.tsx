@@ -31,9 +31,11 @@ import { Drawer, HubTopBar } from '../hub/Chrome'
 import { readNewWork, readText, saveNewWork, saveText, WORK_ANSWERS, WORK_DRAFTS } from './localText'
 import { cleanLink, investigationState, ticketsOfWork, type DesignBoard, linkKind, type Question, readySlices, type Slice, STAGES, type StepName, type WorkKind } from './work'
 import { type TicketNode, ticketTree } from './ticketTree'
+import { taskSteps } from './task'
+import { reachedSteps } from '../hub/agentSteps'
 import './work.css'
 
-const KIND_LABEL: Record<WorkKind, string> = { ticket: 'Ticket', idea: 'Idea', alert: 'Alert' }
+const KIND_LABEL: Record<WorkKind, string> = { ticket: 'Ticket', idea: 'Idea', alert: 'Alert', task: 'Task' }
 const LINK_LABEL: Record<string, string> = { linear: 'Linear', slack: 'Slack', sentry: 'Sentry', canvas: 'Design canvas', pr: 'Pull request', other: 'Link' }
 
 const errorText = (failure: unknown) => (failure instanceof Error ? failure.message : String(failure))
@@ -88,6 +90,10 @@ const Doors = () => (
     <a className="wk-door" href="?new=alert" onClick={go('?new=alert')}>
       <b>An alert or escalation</b>
       <span className="muted">Claude investigates on the team machine, then you pick the next step.</span>
+    </a>
+    <a className="wk-door" href="?new=task" onClick={go('?new=task')}>
+      <b>A task for Claude</b>
+      <span className="muted">Work that already exists: a thread, a PR. Claude plans, you approve, it asks before any write.</span>
     </a>
   </div>
 )
@@ -174,7 +180,7 @@ export const StartPage = () => {
     <Page title="Start work" crumbs={[{ label: 'Start work' }]}>
       <div className="hub-head">
         <h1>Start work</h1>
-        <span className="muted">A ticket, an idea or an alert. Everything starts on one page where you add links and your own notes.</span>
+        <span className="muted">A ticket, an idea, an alert, or a task for work that already exists. Everything starts on one page where you add links and your own notes.</span>
       </div>
       {error && <div className="banner banner-error">{error}</div>}
       <Doors />
@@ -505,6 +511,11 @@ const NEW_KIND_TEXT: Record<WorkKind, { lead: string; placeholder: string; start
     placeholder: 'What you know: who reported it, since when, what you suspect…',
     start: 'Investigate',
   },
+  task: {
+    lead: 'Paste the links (Slack thread, pull request, Linear, Sentry) and write what you want done, in your own words. Claude reads them and answers with a plan you approve before it starts.',
+    placeholder: 'What to do, for example: find the ticket, dev test it on demo, check in the production logs that users went through it, then bring the PR up to date for me to merge…',
+    start: 'Plan it',
+  },
 }
 
 export const NewWorkPage = ({ kind: initialKind }: { kind: WorkKind }) => {
@@ -532,6 +543,7 @@ export const NewWorkPage = ({ kind: initialKind }: { kind: WorkKind }) => {
       if (kind === 'ticket') await runWorkStep(created.id, hasCanvas && created.teamMachineName ? { step: 'design', thenUnderstand: true } : { step: 'understand' })
       if (kind === 'idea') await runWorkStep(created.id, { step: 'ask', text: 'Here is my idea (in the notes above). Help me think it through: what do you see in the code, what should stay, what would you change, what is still open?' })
       if (kind === 'alert') await runWorkStep(created.id, { step: 'investigate' })
+      if (kind === 'task') await runWorkStep(created.id, { step: 'task-plan' })
       saveNewWork(window.localStorage, kind, { links: [], notes: '' })
       openPage(`?work=${created.id}`)
     } catch (failure) {
@@ -544,7 +556,7 @@ export const NewWorkPage = ({ kind: initialKind }: { kind: WorkKind }) => {
       <div className="hub-head">
         <h1>New work</h1>
         <div className="wk-switch" role="tablist" aria-label="Kind of work">
-          {(['ticket', 'idea', 'alert'] as WorkKind[]).map((option) => (
+          {(['ticket', 'idea', 'alert', 'task'] as WorkKind[]).map((option) => (
             <button key={option} role="tab" aria-selected={kind === option} className={kind === option ? 'wk-switch-on' : ''} onClick={() => switchKind(option)}>
               {KIND_LABEL[option]}
             </button>
@@ -614,6 +626,8 @@ export const NewWorkPage = ({ kind: initialKind }: { kind: WorkKind }) => {
             <div className="muted">
               {kind === 'alert'
                 ? 'On the team-account machine (anchor-mac). Read only until you pick a next step.'
+                : kind === 'task'
+                ? 'On the project’s machine (dev-vm unless the project says otherwise), in its own git worktree. Read only until you approve the plan; it asks again before any write outside the machine.'
                 : `On the project's machine (dev-vm unless the project says otherwise), in its own git worktree.${hasCanvas ? ' The design is read on the team-account machine.' : ''}`}
             </div>
           </section>
@@ -758,7 +772,7 @@ const ChatPane = ({ item, act, onStop, run, label }: { item: WorkView; act: (wor
     if (!text || item.running) return
     if (await act(() => runWorkStep(item.id, { step: 'ask', text }))) setDraft('')
   }
-  const who = item.kind === 'alert' ? 'this alert' : item.kind === 'idea' ? 'this idea' : (item.ticket ?? 'this ticket')
+  const who = item.kind === 'alert' ? 'this alert' : item.kind === 'idea' ? 'this idea' : item.kind === 'task' ? 'this task' : (item.ticket ?? 'this ticket')
   return (
     <div className="insp-chat">
       <div className="insp-thread">
@@ -1603,6 +1617,175 @@ const CloseInvestigation = ({ item, asking, onAsk, act }: { item: WorkView; aski
   )
 }
 
+const TASK_STATE_WORD: Record<string, string> = { done: 'Done', now: 'Working', next: '', failed: 'Failed', waiting: 'Waits for you', skipped: 'Skipped' }
+
+const appPrLink = (prUrl: string) => {
+  const found = /github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(prUrl)
+  return found ? `?pr=${encodeURIComponent(`${found[1]}#${found[2]}`)}` : prUrl
+}
+
+const TaskView = ({ item, step, run }: { item: WorkView; step: (body: { step: StepName } & Record<string, unknown>) => void; run: ReturnType<typeof useRunStream> }) => {
+  const task = item.task
+  const [edits, setEdits] = useState('')
+  const [reply, setReply] = useState('')
+  const running = item.running
+  const live = run?.status === 'running' ? reachedSteps(run.events.filter((event) => event.t === 'text').map((event) => event.text)) : {}
+  if (!task) {
+    return (
+      <div className="wk-flow">
+        <section className="wk-answer">
+          <div className="wk-answer-head">
+            <span className="wk-section-label">Plan</span>
+          </div>
+          <p>{running ? 'Claude is reading your links and writing a plan.' : 'No plan yet.'}</p>
+        </section>
+        {!running && (
+          <div className="wk-actions">
+            <button className="btn btn-primary" onClick={() => step({ step: 'task-plan' })}>
+              Plan it
+            </button>
+          </div>
+        )}
+      </div>
+    )
+  }
+  const report = task.report
+  const runState = running && item.step?.name === 'task-run' ? 'running' : item.step?.status === 'error' && item.step.name === 'task-run' ? 'failed' : report ? 'done' : 'idle'
+  const steps = taskSteps(task.plan, { ...task.reached, ...live }, runState, report)
+  const approved = task.approvedAt !== null
+  return (
+    <div className="wk-flow">
+      {report?.status === 'waiting' && !running && (
+        <section className="wk-confirm" aria-label="Claude waits for you">
+          <h2>Claude waits for your yes</h2>
+          <p className="wk-waiting-for">{report.waitingFor || 'The next step writes outside the machine.'}</p>
+          <textarea className="wk-editor wk-reply" value={reply} onChange={(event) => setReply(event.target.value)} rows={2} placeholder="Anything to add? Optional." aria-label="Your answer" />
+          <div className="wk-actions">
+            <button
+              className="btn btn-primary"
+              onClick={() => {
+                step({ step: 'task-run', approve: report.waitingFor || 'the next step', context: reply })
+                setReply('')
+              }}
+            >
+              Yes, go ahead
+            </button>
+            <span className="muted">Or tell Claude something else in the chat on the right.</span>
+          </div>
+        </section>
+      )}
+
+      {report && (
+        <section className={report.status === 'blocked' ? 'wk-answer wk-answer-blocked' : 'wk-answer'} aria-label="Report">
+          <div className="wk-answer-head">
+            <span className="wk-section-label">{report.status === 'done' ? 'Done' : report.status === 'waiting' ? 'So far' : 'Stuck'}</span>
+            <span className="wk-report-links">
+              {report.ticket && (
+                <a className="btn" href={`https://linear.app/sayanchor/issue/${report.ticket}`} target="_blank" rel="noreferrer">
+                  {report.ticket}
+                </a>
+              )}
+              {report.prUrl && (
+                <a className="btn btn-primary" href={appPrLink(report.prUrl)} onClick={go(appPrLink(report.prUrl))}>
+                  Open the PR
+                </a>
+              )}
+            </span>
+          </div>
+          <p>{report.summary}</p>
+        </section>
+      )}
+
+      <section className="wk-group" aria-label="Plan">
+        <div className="wk-section-head">
+          <h2 className="wk-section-label">Plan</h2>
+          <span className="muted">{approved ? `approved ${timeAgo(task.approvedAt ?? '')}` : 'waiting for your approval'}</span>
+        </div>
+        <ol className="wk-list wk-plan">
+          {steps.map((entry, index) => {
+            const planned = task.plan[index]
+            return (
+              <li key={entry.key} className={`wk-plan-step wk-plan-${entry.state}`}>
+                <span className="wk-plan-mark" aria-hidden="true">
+                  {entry.state === 'done' ? '✓' : entry.state === 'now' ? <span className="spinner" /> : entry.state === 'failed' ? '✕' : index + 1}
+                </span>
+                <span className="wk-option-text">
+                  <span className="wk-option-title">
+                    {entry.label}
+                    {planned?.asksFirst && <span className="wk-asks">asks you first</span>}
+                  </span>
+                  {planned?.detail && <span className="muted">{planned.detail}</span>}
+                  {entry.note && <span className="wk-plan-note">{entry.note}</span>}
+                </span>
+                <span className={`wk-plan-state wk-plan-state-${entry.state}`}>{TASK_STATE_WORD[entry.state] ?? ''}</span>
+              </li>
+            )
+          })}
+        </ol>
+      </section>
+
+      {!approved && !running && (
+        <section className="wk-group" aria-label="Approve the plan">
+          <h2 className="wk-section-label">Approve</h2>
+          <div className="wk-box">
+            {Object.keys(task.found).length > 0 && (
+              <p className="wk-found">
+                Claude found:{' '}
+                {Object.entries(task.found)
+                  .map(([key, value]) => `${key} ${value}`)
+                  .join(' · ')}
+              </p>
+            )}
+            {task.questions.length > 0 && (
+              <ul className="wk-questions">
+                {task.questions.map((question) => (
+                  <li key={question}>{question}</li>
+                ))}
+              </ul>
+            )}
+            <textarea className="wk-editor wk-reply" value={edits} onChange={(event) => setEdits(event.target.value)} rows={3} placeholder="Change anything, answer its questions, or add what it should know. Optional." aria-label="Changes to the plan" />
+            <div className="wk-actions">
+              <button className="btn btn-primary" onClick={() => step({ step: 'task-run', context: edits })}>
+                Approve and start
+              </button>
+              <button className="btn" onClick={() => step({ step: 'task-plan', context: edits })} title="Claude plans again, with what you wrote">
+                Plan again
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {report && (report.tested || report.logs) && (
+        <section className="wk-group" aria-label="What Claude checked">
+          <h2 className="wk-section-label">What Claude checked</h2>
+          <div className="wk-box">
+            {report.tested && (
+              <p>
+                <b>Tested:</b> {report.tested}
+              </p>
+            )}
+            {report.logs && (
+              <p>
+                <b>Production logs:</b> {report.logs}
+              </p>
+            )}
+          </div>
+        </section>
+      )}
+
+      {approved && !running && report?.status !== 'waiting' && report?.status !== 'done' && (
+        <div className="wk-actions">
+          <button className="btn" onClick={() => step({ step: 'task-run', context: '' })}>
+            Run it again
+          </button>
+          <span className="muted">Claude continues from where it stopped.</span>
+        </div>
+      )}
+    </div>
+  )
+}
+
 const STEP_RUNNING: Partial<Record<StepName, string>> = {
   design: 'Reading the design canvas on the team machine',
   understand: 'Reading the ticket, design and threads',
@@ -1618,6 +1801,8 @@ const STEP_RUNNING: Partial<Record<StepName, string>> = {
   'create-ticket': 'Creating the ticket',
   reply: 'Sending the reply',
   close: 'Closing: red X and ticket',
+  'task-plan': 'Reading the links and planning',
+  'task-run': 'Doing the task',
   ask: 'Answering',
 }
 
@@ -1697,6 +1882,7 @@ export const WorkPage = ({ id }: { id: string }) => {
           )}
           {item.kind === 'idea' && <IdeaView item={item} act={act} step={step} />}
           {item.kind === 'alert' && <AlertView item={item} act={act} step={step} onClose={() => setClosing(true)} />}
+          {item.kind === 'task' && <TaskView item={item} step={step} run={run} />}
         </div>
       </div>
       {inspector.open && <Inspector item={item} act={act} run={run} label={label} onStop={() => void act(() => stopWork(item.id, false))} onClose={inspector.toggle} />}

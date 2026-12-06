@@ -1,0 +1,71 @@
+import { parseJobResult } from '../hub/jobs'
+import type { StepView } from '../hub/agentSteps'
+
+export interface TaskStep {
+  id: string
+  title: string
+  detail: string
+  asksFirst: boolean
+}
+
+export interface TaskReport {
+  status: 'done' | 'waiting' | 'blocked'
+  summary: string
+  waitingFor: string
+  tested: string
+  logs: string
+  prUrl: string | null
+  ticket: string | null
+}
+
+export interface TaskState {
+  plan: TaskStep[]
+  found: Record<string, string>
+  questions: string[]
+  approvedAt: string | null
+  reached: Record<string, string>
+  report: TaskReport | null
+}
+
+const text = (value: unknown, max = 2000): string => (typeof value === 'string' ? value.trim().slice(0, max) : '')
+const MAX_STEPS = 12
+
+export const parseTaskPlan = (answer: string): Pick<TaskState, 'plan' | 'found' | 'questions'> | null => {
+  const parsed = parseJobResult(answer)
+  if (!parsed || !Array.isArray(parsed.plan)) return null
+  const plan = parsed.plan
+    .filter((entry): entry is Record<string, unknown> => typeof entry === 'object' && entry !== null)
+    .map((entry) => ({ title: text(entry.title, 160), detail: text(entry.detail, 600), asksFirst: entry.asksFirst === true }))
+    .filter((step) => step.title)
+    .slice(0, MAX_STEPS)
+    .map((step, index) => ({ id: `s${index + 1}`, ...step }))
+  if (plan.length === 0) return null
+  const found = typeof parsed.found === 'object' && parsed.found !== null ? Object.fromEntries(Object.entries(parsed.found).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1] !== '').map(([key, value]) => [key.slice(0, 40), value.slice(0, 300)])) : {}
+  const questions = Array.isArray(parsed.questions) ? parsed.questions.map((question) => text(question, 400)).filter(Boolean).slice(0, 10) : []
+  return { plan, found, questions }
+}
+
+export const parseTaskReport = (answer: string): TaskReport | null => {
+  const parsed = parseJobResult(answer)
+  if (!parsed || typeof parsed.summary !== 'string') return null
+  const status = parsed.status === 'done' || parsed.status === 'waiting' ? parsed.status : 'blocked'
+  const prUrl = text(parsed.prUrl, 300)
+  const ticket = text(parsed.ticket, 40)
+  return { status, summary: text(parsed.summary, 3000), waitingFor: text(parsed.waitingFor, 600), tested: text(parsed.tested, 2000), logs: text(parsed.logs, 2000), prUrl: /\/pull\/\d+/.test(prUrl) ? prUrl : null, ticket: /^[A-Z][A-Z0-9]+-\d+$/.test(ticket) ? ticket : null }
+}
+
+export type TaskStepState = StepView['state'] | 'waiting'
+
+export const taskSteps = (plan: readonly TaskStep[], reached: Record<string, string>, run: 'running' | 'done' | 'failed' | 'idle', report: TaskReport | null): (Omit<StepView, 'state'> & { state: TaskStepState })[] => {
+  const firstOpen = plan.findIndex((step) => !(step.id in reached))
+  const finished = report?.status === 'done' && run !== 'running'
+  return plan.map((step, index) => {
+    const base = { key: step.id, label: step.title, note: reached[step.id] ?? '' }
+    if (finished || step.id in reached) return { ...base, state: 'done' }
+    if (index !== firstOpen) return { ...base, state: 'next' }
+    if (run === 'running') return { ...base, state: 'now' }
+    if (run === 'failed') return { ...base, state: 'failed' }
+    if (report?.status === 'waiting') return { ...base, state: 'waiting' }
+    return { ...base, state: 'next' }
+  })
+}

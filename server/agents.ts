@@ -2,7 +2,8 @@ import { activeRuns, currentRun } from './claude.ts'
 import { jobAgents } from './jobs.ts'
 import { listWork } from './work.ts'
 import { agentCounts, describeRun, shownAgents } from '../src/hub/agentsView.ts'
-import { stepsView, withStepLinks } from '../src/hub/agentSteps.ts'
+import { reachedSteps, stepsView, withStepLinks } from '../src/hub/agentSteps.ts'
+import { taskSteps } from '../src/work/task.ts'
 import { loadHub } from './hub.ts'
 
 const DEFAULT_REPO = process.env.PR_REVIEW_DEFAULT_REPO ?? 'anchor-g/mono'
@@ -31,6 +32,13 @@ export const listAgents = async () => {
   const repoOf = (ticket: string) => hub.projects.find((project) => project.ticket === ticket)?.prs[0]?.repo ?? DEFAULT_REPO
   const linked = fromJobs.map((job) => ({ ...job, steps: job.steps ? withStepLinks(job.steps, linearBase, repoOf(job.ticket)) : null }))
   const claimed = new Set(linked.flatMap((job) => (job.continuedIn && job.sessionId ? [job.sessionId] : [])))
+  const tasks = new Map(items.filter((item) => item.task).map((item) => [item.id, item.task]))
+  const taskStepsOf = (key: string) => {
+    const task = tasks.get(/^work:(w-[a-z0-9]+)$/.exec(key)?.[1] ?? '')
+    if (!task) return null
+    const live = reachedSteps((currentRun(key)?.events ?? []).filter((event) => event.t === 'text').map((event) => event.text))
+    return taskSteps(task.plan, { ...task.reached, ...live }, 'running', null).map((step) => ({ ...step, state: step.state === 'waiting' ? ('next' as const) : step.state }))
+  }
   const others = runs
     .filter((run) => !run.sessionId || !claimed.has(run.sessionId))
     .map((run) => {
@@ -45,7 +53,7 @@ export const listAgents = async () => {
         createdAt: run.startedAt,
         startedAt: run.startedAt,
         finishedAt: null,
-        steps: null,
+        steps: run.kind === 'work:task-run' ? taskStepsOf(run.key) : null,
         activity: lastActivity(run.key),
         summary: '',
         prUrl: null,

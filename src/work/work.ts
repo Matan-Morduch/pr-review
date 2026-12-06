@@ -1,6 +1,7 @@
+import type { TaskState } from './task'
 import { parseJobResult } from '../hub/jobs'
 
-export type WorkKind = 'ticket' | 'idea' | 'alert'
+export type WorkKind = 'ticket' | 'idea' | 'alert' | 'task'
 export type LinkKind = 'linear' | 'slack' | 'sentry' | 'canvas' | 'pr' | 'other'
 
 export interface WorkLink {
@@ -26,7 +27,7 @@ export interface WorkMessage {
   failed?: boolean
 }
 
-export type StepName = 'design' | 'understand' | 'ask' | 'specify' | 'clarify' | 'answer' | 'plan' | 'split' | 'launch' | 'idea-ticket' | 'create-ticket' | 'investigate' | 'fix' | 'reply' | 'check' | 'close'
+export type StepName = 'design' | 'understand' | 'ask' | 'specify' | 'clarify' | 'answer' | 'plan' | 'split' | 'launch' | 'idea-ticket' | 'create-ticket' | 'investigate' | 'fix' | 'reply' | 'check' | 'close' | 'task-plan' | 'task-run'
 
 export interface StepState {
   name: StepName
@@ -183,6 +184,7 @@ export interface WorkItem {
   replySentAt: string | null
   archived: boolean
   closed?: { at: string; x: string; canceled: string[]; note: string } | null
+  task: TaskState | null
 }
 
 export const STAGES: Record<WorkKind, { id: string; label: string; detail: string }[]> = {
@@ -205,9 +207,14 @@ export const STAGES: Record<WorkKind, { id: string; label: string; detail: strin
     { id: 'fix', label: 'Fix', detail: 'fix + draft PR' },
     { id: 'test', label: 'Test', detail: 'reproduce, verify' },
   ],
+  task: [
+    { id: 'plan', label: 'Plan', detail: 'Claude reads, you approve' },
+    { id: 'work', label: 'Work', detail: 'the steps, asks before writes' },
+    { id: 'review', label: 'Your review', detail: 'report, PR for you' },
+  ],
 }
 
-export const FIRST_STAGE: Record<WorkKind, string> = { ticket: 'understand', idea: 'explore', alert: 'investigate' }
+export const FIRST_STAGE: Record<WorkKind, string> = { ticket: 'understand', idea: 'explore', alert: 'investigate', task: 'plan' }
 
 export const WORK_ID = /^w-[a-z0-9]{6,20}$/
 export const TICKET = /^[A-Z][A-Z0-9]*-\d+$/
@@ -274,7 +281,7 @@ export type MachinePick = { machine: MachineChoice; warning: string | null }
 
 export const pickMachine = (kind: WorkKind | 'design' | 'check', machines: readonly MachineChoice[], projectMachine: MachineChoice): MachinePick => {
   const team = machines.find((machine) => machine.account === 'team') ?? null
-  if (kind === 'ticket' || kind === 'idea') return { machine: projectMachine, warning: null }
+  if (kind === 'ticket' || kind === 'idea' || kind === 'task') return { machine: projectMachine, warning: null }
   if (team) return { machine: team, warning: null }
   const what = kind === 'alert' ? 'Alerts are investigated' : 'Team designs are read'
   return { machine: projectMachine, warning: `${what} on the team-account machine, and none is set up. Add one in Settings → Machines and tick "team account". Using ${projectMachine.name} (personal account) for now.` }
@@ -318,6 +325,7 @@ export const emptyWork = (id: string, kind: WorkKind, machine: string, at: strin
   check: null,
   replySentAt: null,
   archived: false,
+  task: null,
 })
 
 const record = (value: unknown): Record<string, unknown> => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {})
@@ -332,7 +340,7 @@ const strings = (value: unknown, max = 600): string[] => (Array.isArray(value) ?
 export const shapeWork = (raw: unknown): WorkItem | null => {
   const item = record(raw)
   if (typeof item.id !== 'string' || !WORK_ID.test(item.id)) return null
-  const kind = item.kind === 'ticket' || item.kind === 'idea' || item.kind === 'alert' ? item.kind : null
+  const kind = item.kind === 'ticket' || item.kind === 'idea' || item.kind === 'alert' || item.kind === 'task' ? item.kind : null
   if (!kind) return null
   const base = emptyWork(item.id, kind, typeof item.machine === 'string' ? item.machine : 'dev-vm', typeof item.createdAt === 'string' ? item.createdAt : new Date(0).toISOString())
   return { ...base, ...(item as Partial<WorkItem>), id: item.id, kind }
@@ -496,7 +504,7 @@ export const titleOf = (item: Pick<WorkItem, 'title' | 'ticket' | 'kind' | 'note
   if (item.ticket) return item.ticket
   const firstLine = item.notes.split('\n').find((line) => line.trim())?.trim()
   if (firstLine) return firstLine.slice(0, 80)
-  return item.kind === 'alert' ? 'An alert' : item.kind === 'idea' ? 'A new idea' : 'A new ticket'
+  return item.kind === 'alert' ? 'An alert' : item.kind === 'idea' ? 'A new idea' : item.kind === 'task' ? 'A task' : 'A new ticket'
 }
 
 export const branchFor = (item: Pick<WorkItem, 'id' | 'kind' | 'ticket'>): string =>
@@ -613,6 +621,8 @@ export const STEP_LABEL: Record<StepName, string> = {
   reply: 'Send the reply in the thread',
   check: 'Compare spec, design and Slack',
   close: 'Close the investigation',
+  'task-plan': 'Read the links and plan',
+  'task-run': 'Do the task',
 }
 
 const LINEAR_ISSUE = /linear\.app\/[^/]+\/issue\/([A-Z][A-Z0-9]+-\d+)/

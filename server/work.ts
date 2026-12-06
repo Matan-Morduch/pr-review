@@ -7,6 +7,8 @@ import { allMachines, type Machine, machineById, machineOfProject } from './mach
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { COMMON, runRemoteNode } from './vm.ts'
 import { parseJobResult } from '../src/hub/jobs.ts'
+import { reachedSteps } from '../src/hub/agentSteps.ts'
+import { parseTaskPlan, parseTaskReport } from '../src/work/task.ts'
 import {
   ALERT_CHANNELS,
   type AlertEntry,
@@ -61,6 +63,9 @@ import {
   ideaTicketPrompt,
   investigatePrompt,
   closePrompt,
+  taskPlanPrompt,
+  taskRunPrompt,
+  taskContinuePrompt,
   withStepContext,
   launchPrompt,
   planPrompt,
@@ -158,8 +163,8 @@ const machineFor = async (kind: WorkKind | 'design' | 'check', ticket: string | 
 }
 
 export const createWork = async (body: Record<string, unknown>): Promise<WorkView> => {
-  const kind = body.kind === 'ticket' || body.kind === 'idea' || body.kind === 'alert' ? body.kind : null
-  if (!kind) throw new HttpError(400, 'Choose ticket, idea or alert')
+  const kind = body.kind === 'ticket' || body.kind === 'idea' || body.kind === 'alert' || body.kind === 'task' ? body.kind : null
+  if (!kind) throw new HttpError(400, 'Choose ticket, idea, alert or task')
   const at = new Date().toISOString()
   const links = (Array.isArray(body.links) ? body.links : [])
     .map(cleanLink)
@@ -425,14 +430,26 @@ export const applyResult = (item: WorkItem, step: StepName, status: 'done' | 'er
     next = { ...next, closed: { at, x: status === 'done' && typeof parsed?.x === 'string' ? parsed.x : 'failed', canceled, note: typeof parsed?.note === 'string' ? parsed.note.slice(0, 300) : status === 'done' ? '' : result.slice(0, 300) } }
   }
   if (step === 'check') next = { ...next, check: parseCheck(result, at) }
+  if (step === 'task-plan' && status === 'done') {
+    const planned = parseTaskPlan(result)
+    if (planned) next = { ...next, stage: 'plan', task: { ...planned, approvedAt: null, reached: {}, report: null } }
+  }
+  if (step === 'task-run' && next.task) {
+    const report = parseTaskReport(result)
+    next = { ...next, stage: report?.status === 'done' ? 'review' : 'work', task: { ...next.task, report: report ?? (status === 'done' ? null : { status: 'blocked', summary: result.slice(0, 600), waitingFor: '', tested: '', logs: '', prUrl: null, ticket: null }) } }
+  }
   return next
 }
 
 export const afterWork =
   ({ work }: WorkFollowUp): OnFinish =>
-  (status, result) => {
+  (status, result, run) => {
     void (async () => {
       const at = new Date().toISOString()
+      if (work.step === 'task-run') {
+        const reached = reachedSteps((run?.events ?? []).filter((event) => event.t === 'text').map((event) => event.text))
+        await change(work.id, (item) => (item.task ? { ...item, task: { ...item.task, reached: { ...item.task.reached, ...reached } } } : item))
+      }
       if (work.step === 'design' && status === 'done') {
         const boards = parseDesign(result) ?? []
         const team = await teamOrMain(work.id)
@@ -457,6 +474,7 @@ const ALLOWED_STEPS: Record<WorkKind, StepName[]> = {
   ticket: ['design', 'understand', 'ask', 'specify', 'answer', 'plan', 'split', 'launch', 'check'],
   idea: ['ask', 'idea-ticket', 'create-ticket'],
   alert: ['investigate', 'ask', 'fix', 'reply', 'idea-ticket', 'create-ticket', 'close'],
+  task: ['ask', 'task-plan', 'task-run'],
 }
 
 const TEAM_STEPS = new Set<StepName>(['design', 'check'])
@@ -474,7 +492,7 @@ export const runStep = async (id: string, body: Record<string, unknown>): Promis
   const at = new Date().toISOString()
   const payload: Record<string, unknown> = {}
   let prompt: string
-  let shown: string = STEP_LABEL[step]
+  let shown: string = step === 'task-run' && typeof body.approve === 'string' && body.approve.trim() ? `Yes: ${body.approve.trim().slice(0, 600)}` : STEP_LABEL[step]
   let cwd: string
   let sessionId: string
   let resume: boolean
@@ -516,8 +534,11 @@ finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host
   }
   await change(id, (current) => {
     const sent = team ? current : markContextSent(current, at)
+    const task = step === 'task-run' && sent.task ? { ...sent.task, approvedAt: sent.task.approvedAt ?? at, report: null } : sent.task
     return {
       ...sent,
+      task,
+      stage: step === 'task-run' ? 'work' : sent.stage,
       ...(team ? { teamSessionId: sessionId } : { sessionId }),
       step: { name: step, status: 'running', startedAt: at, finishedAt: null, error: null },
       messages: [...sent.messages, { role: 'me', text: shown, at, step }],
@@ -564,6 +585,12 @@ const promptFor = async (item: WorkItem, step: StepName, body: Record<string, un
   if (step === 'fix') {
     if (!item.alert) throw new HttpError(400, 'Investigate first')
     return fixPrompt(item.alert.slug)
+  }
+  if (step === 'task-plan') return taskPlanPrompt()
+  if (step === 'task-run') {
+    if (typeof body.approve === 'string' && body.approve.trim()) return taskContinuePrompt(body.approve.trim().slice(0, 600), '')
+    if (!item.task || item.task.plan.length === 0) throw new HttpError(400, 'Let Claude plan the task first')
+    return taskRunPrompt(item.task.plan, '')
   }
   if (step === 'close') {
     const thread = item.links.find((link) => link.kind === 'slack')

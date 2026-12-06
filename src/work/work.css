@@ -1917,3 +1917,136 @@ a.step-link:hover {
 .insp-switch[hidden] {
   display: none;
 }
+
+.wk-doors {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 1200px) {
+  .wk-doors {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.wk-kind-task {
+  color: var(--settled-ok, #8fb3ad);
+}
+
+.wk-plan {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wk-plan-step {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+  border-top: 1px solid var(--border-muted);
+}
+
+.wk-plan-step:first-child {
+  border-top: 0;
+}
+
+.wk-plan-mark {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid var(--control);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  box-sizing: border-box;
+}
+
+.wk-plan-mark .spinner {
+  width: 12px;
+  height: 12px;
+  margin: 0;
+}
+
+.wk-plan-done .wk-plan-mark {
+  border-color: var(--machine, #4aa3ff);
+  background: var(--machine, #4aa3ff);
+  color: #0b1a2b;
+}
+
+.wk-plan-now .wk-plan-mark {
+  border-color: var(--machine, #4aa3ff);
+}
+
+.wk-plan-waiting .wk-plan-mark {
+  border-color: var(--you, #ffb340);
+  color: var(--you, #ffb340);
+}
+
+.wk-plan-failed .wk-plan-mark {
+  border-color: var(--red);
+  background: var(--red);
+  color: #2a0c0a;
+}
+
+.wk-plan-next .wk-option-title {
+  color: var(--muted);
+}
+
+.wk-plan-note {
+  color: var(--muted);
+  font: 12px var(--mono);
+}
+
+.wk-plan-state {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.wk-plan-state-now { color: var(--machine, #4aa3ff); }
+.wk-plan-state-waiting { color: var(--you, #ffb340); }
+.wk-plan-state-done { color: var(--settled-ok, #8fb3ad); }
+.wk-plan-state-failed { color: var(--red); }
+
+.wk-asks {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--you-tint, #40300f);
+  color: var(--you, #ffb340);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.wk-answer-blocked {
+  background: var(--danger-tint, #45201e);
+}
+
+.wk-answer-blocked .wk-section-label {
+  color: var(--red);
+}
+
+.wk-report-links {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.wk-waiting-for {
+  margin: 0 0 12px;
+  font-size: 15px;
+  color: var(--text);
+}
+
+.wk-found {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.wk-questions {
+  margin: 0 0 12px;
+  padding-left: 18px;
+  color: var(--you, #ffb340);
+}

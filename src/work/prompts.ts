@@ -24,7 +24,9 @@ export const workIntro = (item: WorkItem, filesDir: string, worktree: string) =>
       ? `You are the Claude responsible for ticket ${item.ticket ?? '(no id yet)'} from Matan's first read of it to the agents that build it. Matan will ask you questions and add context at every step; you keep the whole picture.`
       : item.kind === 'idea'
         ? 'You are thinking an idea through with Matan. There is no ticket yet. Research the code when it helps; when the idea is settled you will draft a Linear ticket.'
-        : 'You are investigating an alert for Matan. Read only until Matan picks a next step.',
+        : item.kind === 'task'
+          ? 'You are doing a task for Matan, described in his notes. First you plan and he approves; then you do the steps, and you stop to ask him before anything that writes outside this machine.'
+          : 'You are investigating an alert for Matan. Read only until Matan picks a next step.',
     '',
     `Your git worktree for this work is ${worktree}. Make every change there, never in another checkout.`,
     `Links Matan gave:\n${linksText(item)}`,
@@ -196,3 +198,45 @@ export const withStepContext = (prompt: string, label: string, context: unknown)
   const text = typeof context === 'string' ? context.trim().slice(0, MAX_STEP_CONTEXT) : ''
   return text ? { prompt: `${prompt}\n\nMatan adds for this step:\n${text}`, shown: `${label}\n\n${text}` } : { prompt, shown: label }
 }
+
+const TASK_LIMITS =
+  'Never merge a pull request, never mark one ready for review, never force-push a branch you did not create, and never write to production. Reading production logs, metrics and the read-only database is fine.'
+
+export const taskPlanPrompt = () =>
+  [
+    'Step: plan. Read only: change nothing, write nothing anywhere.',
+    'Matan gave you a task in his notes, with links. Read the links (Slack threads, pull requests, Linear, Sentry) and find what the task needs that he did not say, for example the ticket id behind a pull request.',
+    'Then write a short plan for him to approve: numbered steps, each one a concrete action you will take. Mark a step "asksFirst" when it writes anything outside this machine (pushing a branch, commenting, posting in Slack, changing Linear); you will stop and ask him before it. Reading, running tests and dev testing on demo do not ask first.',
+    'List open questions only when you cannot do the task without his answer.',
+    ANSWER_LAST,
+    '{"plan": [{"title": "", "detail": "", "asksFirst": false}], "found": {"ticket": "ANCR-1", "pr": "https://github.com/..."}, "questions": [""]}',
+  ].join('\n')
+
+const REPORT_SHAPE =
+  '{"status": "done" | "waiting" | "blocked", "summary": "what you did and found, in a few sentences", "waitingFor": "the exact thing you ask Matan to approve, when waiting", "tested": "what you tested and the result", "logs": "what the production logs showed", "prUrl": "", "ticket": ""}'
+
+export const taskRunPrompt = (plan: readonly { id: string; title: string; detail: string; asksFirst: boolean }[], edits: string) =>
+  [
+    'Step: do the task. Matan approved this plan:',
+    ...plan.map((step) => `${step.id}. ${step.title}${step.asksFirst ? ' (ask Matan first)' : ''}${step.detail ? `: ${step.detail}` : ''}`),
+    edits.trim() ? `Matan adds:\n${edits.trim()}` : '',
+    `Do the steps in order. Each time you finish one, write a line on its own, exactly "[step:ID] a few words" (for example "[step:s1] ANCR-7001"), so Matan can follow it in the app.`,
+    'Before a step marked "ask Matan first", stop: end your answer with status "waiting" and put the exact action you want to take in "waitingFor". When everything is done, end with status "done". When you cannot go on, end with status "blocked" and say why in the summary.',
+    TASK_LIMITS,
+    ANSWER_LAST,
+    REPORT_SHAPE,
+  ]
+    .filter(Boolean)
+    .join('\n')
+
+export const taskContinuePrompt = (approved: string, context: string) =>
+  [
+    `Matan said yes to: ${approved}`,
+    context.trim() ? `He adds: ${context.trim()}` : '',
+    'Do it, then go on with the rest of the plan the same way: step lines as you go, stop before the next step that asks first.',
+    TASK_LIMITS,
+    ANSWER_LAST,
+    REPORT_SHAPE,
+  ]
+    .filter(Boolean)
+    .join('\n')

@@ -45,7 +45,7 @@ const Root = () => {
     <App key={visit} />
   ) : /^w-[a-z0-9]{6,20}$/.test(workId) ? (
     <WorkPage key={visit} id={workId} />
-  ) : newKind === 'ticket' || newKind === 'idea' || newKind === 'alert' ? (
+  ) : newKind === 'ticket' || newKind === 'idea' || newKind === 'alert' || newKind === 'task' ? (
     <NewWorkPage key={visit} kind={newKind} />
   ) : params.get('merge') ? (
     <MergeQueuePage key={visit} />
