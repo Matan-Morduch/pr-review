@@ -24,3 +24,11 @@ describe('naming a Claude run that is not a job', () => {
     expect(describeRun('work-alerts', 'work-alerts', works).title).toBe('Read the alert channels')
   })
 })
+
+describe('agents you do not follow', () => {
+  it('leaves out the Slack comparisons and the improvement collection', async () => {
+    const { shownAgents } = await import('./agentsView')
+    const kinds = ['spec-sync', 'improvements', 'build', 'research', 'work:investigate', 'chat']
+    expect(shownAgents(kinds.map((kind) => ({ kind }))).map((agent) => agent.kind)).toEqual(['build', 'research', 'work:investigate', 'chat'])
+  })
+})

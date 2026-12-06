@@ -43,3 +43,7 @@ export const describeRun = (key: string, kind: string, workTitles: Record<string
   if (key === 'work-alerts') return { title: 'Read the alert channels', subject: '#rnd-escalations, #production', href: '?start=1&tab=alerts', ticket: null }
   return { title: 'Claude run', subject: key, href: '?agents=1', ticket: null }
 }
+
+const HIDDEN_KINDS = new Set(['spec-sync', 'improvements'])
+
+export const shownAgents = <T extends { kind: string }>(agents: readonly T[]): T[] => agents.filter((agent) => !HIDDEN_KINDS.has(agent.kind))

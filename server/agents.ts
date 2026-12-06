@@ -1,7 +1,7 @@
 import { activeRuns, currentRun } from './claude.ts'
 import { jobAgents } from './jobs.ts'
 import { listWork } from './work.ts'
-import { agentCounts, describeRun } from '../src/hub/agentsView.ts'
+import { agentCounts, describeRun, shownAgents } from '../src/hub/agentsView.ts'
 import { stepsView, withStepLinks } from '../src/hub/agentSteps.ts'
 import { loadHub } from './hub.ts'
 
@@ -58,6 +58,6 @@ export const listAgents = async () => {
         continuedIn: null,
       }
     })
-  const all = [...others, ...linked]
+  const all = shownAgents([...others, ...linked])
   return { jobs: all, counts: agentCounts(all) }
 }
