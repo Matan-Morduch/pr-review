@@ -28,6 +28,7 @@ export interface MergeEntry {
   checkFixAttempts?: number
   checkFixAt?: string | null
   judged?: { sha: string; logicChange: string } | null
+  hint?: string
 }
 
 const keyOf = (ref: PrRef) => `${ref.owner}/${ref.repo}#${ref.number}`.toLowerCase()
@@ -245,7 +246,7 @@ const checkOne = async (key: string): Promise<void> => {
     const followUp: FixFollowUp = { type: 'merge-fix', ref, what: 'checks' }
     const started = startRun(
       key,
-      { kind: 'chat', prompt: checkFixPrompt({ number: ref.number, headRef: pr.headRefName, baseRef: pr.baseRefName }, attempt), path: target.cwd, sessionId: target.sessionId, resume: true, host: hostOfPr(ref) },
+      { kind: 'chat', prompt: checkFixPrompt({ number: ref.number, headRef: pr.headRefName, baseRef: pr.baseRefName }, attempt, entry.hint ?? ''), path: target.cwd, sessionId: target.sessionId, resume: true, host: hostOfPr(ref) },
       afterMergeFix(followUp),
       followUp,
     )
@@ -257,7 +258,7 @@ const checkOne = async (key: string): Promise<void> => {
     const followUp: FixFollowUp = { type: 'merge-fix', ref }
     const started = startRun(
       key,
-      { kind: 'chat', prompt: fixPrompt({ number: ref.number, headRef: pr.headRefName, baseRef: pr.baseRefName }, step.why), path: target.cwd, sessionId: target.sessionId, resume: true, host: hostOfPr(ref) },
+      { kind: 'chat', prompt: fixPrompt({ number: ref.number, headRef: pr.headRefName, baseRef: pr.baseRefName }, step.why, entry.hint ?? ''), path: target.cwd, sessionId: target.sessionId, resume: true, host: hostOfPr(ref) },
       afterMergeFix(followUp),
       followUp,
     )
@@ -319,6 +320,19 @@ export const queueMerge = async (ref: PrRef) => {
     fixing: null,
   }
   await changeQueue((entries) => [...entries.filter((candidate) => candidate.key !== key), entry])
+  void checkOne(key).catch((error: unknown) => changeEntry(key, { note: `could not check: ${error instanceof Error ? error.message : String(error)}`.slice(0, 240) }))
+  return listMergeQueue()
+}
+
+const MAX_HINT = 2000
+
+export const retryMerge = async (ref: PrRef, body: Record<string, unknown>) => {
+  const key = keyOf(ref)
+  const entry = (await readQueue()).find((candidate) => candidate.key === key)
+  if (!entry) throw new HttpError(404, 'This PR is not in the merge queue')
+  if (entry.state === 'merged') throw new HttpError(409, 'It is merged already')
+  const hint = typeof body.hint === 'string' ? body.hint.trim().slice(0, MAX_HINT) : ''
+  await changeEntry(key, { state: 'queued', needsYou: false, fixAttempts: 0, checkFixAttempts: 0, checkFixAt: null, fixing: null, hint, note: hint ? 'trying again with your note' : 'trying again' })
   void checkOne(key).catch((error: unknown) => changeEntry(key, { note: `could not check: ${error instanceof Error ? error.message : String(error)}`.slice(0, 240) }))
   return listMergeQueue()
 }

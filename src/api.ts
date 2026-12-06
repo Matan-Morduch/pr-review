@@ -157,6 +157,7 @@ export interface MergeEntry {
 
 export const fetchMergeQueue = () => request<{ entries: MergeEntry[] }>('/api/merge-queue')
 
+export const retryMerge = (ref: string, hint: string) => request<{ entries: MergeEntry[] }>(withRef('/merge-queue/retry', ref), { method: 'POST', ...json({ hint }) })
 export const queueMerge = (ref: string) => request<{ entries: MergeEntry[] }>(withRef('/merge-queue', ref), { method: 'POST', ...json({}) })
 
 export const cancelMerge = (ref: string) => request<{ entries: MergeEntry[] }>(withRef('/merge-queue', ref), { method: 'DELETE' })

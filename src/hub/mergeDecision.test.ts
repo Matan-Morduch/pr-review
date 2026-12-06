@@ -130,3 +130,13 @@ describe('a pull request that changed after you approved it', () => {
     expect(judgePrompt({ number: 3, headRef: 'me/x', baseRef: 'master' }, 'aaa', 'bbb')).toContain('When you are not sure, it is a logic change')
   })
 })
+
+describe('trying a stopped merge again', () => {
+  it('puts your note for Claude into the fix and the check prompts', async () => {
+    const { fixPrompt } = await import('./mergeDecision')
+    const pr = { number: 13838, headRef: 'me/x', baseRef: 'master' }
+    expect(fixPrompt(pr, 'conflicts', 'Keep master’s version of the generated files.')).toContain('The reviewer adds: Keep master’s version of the generated files.')
+    expect(checkFixPrompt(pr, 1, 'The lint failure is from this PR.')).toContain('The reviewer adds: The lint failure is from this PR.')
+    expect(fixPrompt(pr, 'conflicts')).not.toContain('The reviewer adds')
+  })
+})

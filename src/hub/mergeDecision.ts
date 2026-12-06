@@ -91,9 +91,12 @@ export const parseFixAnswer = (text: string): FixAnswer | null => {
   }
 }
 
-export const fixPrompt = (pr: { number: number; headRef: string; baseRef: string }, why: 'conflicts' | 'behind'): string =>
+const reviewerAdds = (hint: string): string[] => (hint.trim() ? ['', `The reviewer adds: ${hint.trim().slice(0, 2000)}`] : [])
+
+export const fixPrompt = (pr: { number: number; headRef: string; baseRef: string }, why: 'conflicts' | 'behind', hint = ''): string =>
   [
     `This is the merge queue of the PR review app. PR #${pr.number} (branch \`${pr.headRef}\`) is approved by the reviewer and queued to merge into \`${pr.baseRef}\`, but it ${why === 'behind' ? 'is behind that branch' : 'has conflicts with that branch'}. Bring the base branch in, without changing what the PR does.`,
+    ...reviewerAdds(hint),
     '',
     'Steps, in this checkout:',
     '1. If the checkout has uncommitted changes to tracked files, or a merge, rebase, cherry-pick or revert in progress, change nothing and answer `blocked`.',
@@ -107,9 +110,10 @@ export const fixPrompt = (pr: { number: number; headRef: string; baseRef: string
     '`logicChanged` is true when anything you did changes the behaviour of the code this PR adds or changes.',
   ].join('\n')
 
-export const checkFixPrompt = (pr: { number: number; headRef: string; baseRef: string }, attempt: number): string =>
+export const checkFixPrompt = (pr: { number: number; headRef: string; baseRef: string }, attempt: number, hint = ''): string =>
   [
     `This is the merge queue of the PR review app. PR #${pr.number} (branch \`${pr.headRef}\`) is approved by the reviewer and queued to merge into \`${pr.baseRef}\`, but its checks failed. Get them green so it can merge. This is attempt ${attempt} of ${MAX_CHECK_FIXES}.`,
+    ...reviewerAdds(hint),
     '',
     'Steps, in this checkout:',
     '1. If the checkout has uncommitted changes to tracked files, or a merge, rebase, cherry-pick or revert in progress, change nothing and answer `blocked`.',

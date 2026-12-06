@@ -1664,6 +1664,25 @@ export const App = () => {
       {data && (
         <div className={tab === 'console' ? 'page page-console' : 'page'}>
           <div className={headOpen ? 'pr-head' : 'pr-head pr-head-collapsed'}>
+            {(prTickets.length > 0 || nextPr || hubProject) && (
+              <div className="pr-kicker">
+                {prTickets.map((id) => (
+                  <button className="pr-ticket" key={id} onClick={() => setShownTicket(id)} title="Read the ticket here: description, comments, and what Claude found and did">
+                    {id}
+                  </button>
+                ))}
+                {hubProject && (
+                  <a className="pr-kicker-link" href={projectLink(hubProject.ticket)}>
+                    {hubProject.title && hubProject.title !== hubProject.ticket ? hubProject.title : hubProject.ticket}
+                  </a>
+                )}
+                {nextPr && (
+                  <a className="pr-kicker-link" href={prLink(nextPr)}>
+                    Next: #{nextPr.number}
+                  </a>
+                )}
+              </div>
+            )}
             <h1 title={headOpen ? undefined : `${data.pr.title} #${data.ref.number}`}>
               {data.pr.title}{' '}
               <a href={data.pr.url} target="_blank" rel="noreferrer">
@@ -1682,17 +1701,9 @@ export const App = () => {
                   Claude left {review.replies.leftAsIs.length} comment{review.replies.leftAsIs.length === 1 ? '' : 's'} as is
                 </span>
               )}
-              {isApproved && <span className="hub-text-approved">Approved by you at {approval.sha.slice(0, 7)}</span>}
-              {prTickets.map((id) => (
-                <button className="btn" key={id} onClick={() => setShownTicket(id)} title="Read the ticket here: description, comments, and what Claude found and did">
-                  Ticket {id}
-                </button>
-              ))}
-              {nextPr && <a href={prLink(nextPr)}>Next: #{nextPr.number}</a>}
-              {isApproved && hubProject && <a href={projectLink(hubProject.ticket)}>Back to the tree</a>}
-              {mergeEntry && mergeEntry.state !== 'merged' && (
-                <span className={mergeEntry.state === 'stopped' || mergeEntry.needsYou ? 'hub-text-changed merge-note' : 'muted merge-note'} title={mergeEntry.note}>
-                  {mergeEntry.state === 'stopped' ? 'Merge stopped' : 'Merges when it can'}: {mergeEntry.note}
+              {mergeEntry && mergeEntry.state === 'queued' && !mergeEntry.needsYou && (
+                <span className="muted merge-note" title={mergeEntry.note}>
+                  In the merge queue: {mergeEntry.note}
                 </span>
               )}
               <PrActions busy={approving ? 'Saving…' : queueing ? 'Queueing…' : closing ? 'Closing…' : null} actions={prActions} />
@@ -1709,6 +1720,13 @@ export const App = () => {
                 <span className="branch">{data.pr.baseRef}</span> from <span className="branch">{data.pr.headRef}</span>
               </span>
             </div>
+            {mergeEntry && (mergeEntry.state === 'stopped' || mergeEntry.needsYou) && (
+              <MergeStopped
+                note={mergeEntry.note}
+                stopped={mergeEntry.state === 'stopped'}
+                onRetry={(hint) => merges.retry(formatPrRef(data.ref), hint).then(() => undefined, failed)}
+              />
+            )}
             <button
               className="icon-button pr-head-toggle"
               onClick={toggleHead}
@@ -1980,6 +1998,52 @@ export const App = () => {
     </CarryProvider>
     </QueueProvider>
     </CollapseProvider>
+  )
+}
+
+const MergeStopped = ({ note, stopped, onRetry }: { note: string; stopped: boolean; onRetry: (hint: string) => Promise<void> }) => {
+  const [hint, setHint] = useState('')
+  const [open, setOpen] = useState(false)
+  const [sending, setSending] = useState(false)
+  const retry = () => {
+    setSending(true)
+    void onRetry(hint).finally(() => {
+      setSending(false)
+      setOpen(false)
+      setHint('')
+    })
+  }
+  return (
+    <section className="merge-stopped" aria-label={stopped ? 'Merge stopped' : 'The merge waits for you'}>
+      <div className="merge-stopped-head">
+        <b>{stopped ? 'Merge stopped' : 'The merge waits for you'}</b>
+        <span className="file-spacer" />
+        {!open && (
+          <>
+            <button className="btn" onClick={() => setOpen(true)}>
+              Tell Claude how
+            </button>
+            <button className="btn btn-primary" disabled={sending} onClick={retry} title="Claude tries again from the start: merges the base in, resolves the conflicts, gets the checks green, then it merges">
+              {sending ? 'Starting…' : 'Try again'}
+            </button>
+          </>
+        )}
+      </div>
+      <p className="merge-stopped-note">{note}</p>
+      {open && (
+        <div className="merge-stopped-form">
+          <textarea autoFocus rows={2} value={hint} onChange={(event) => setHint(event.target.value)} placeholder="For example: resolve the conflicts, keep master’s version of the generated files, then merge." aria-label="Your note for Claude" />
+          <div className="merge-stopped-actions">
+            <button className="btn btn-primary" disabled={sending} onClick={retry}>
+              {sending ? 'Starting…' : 'Try again with this'}
+            </button>
+            <button className="btn" onClick={() => setOpen(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
   )
 }
 

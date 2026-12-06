@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import path from 'node:path'
 import { afterOrderRun, type OrderMode } from './afterOrder.ts'
-import { afterMergeFix, cancelMerge, closePr, isMergeFixFollowUp, listMergeQueue, onQueueNeedsSession, queueMerge } from './mergeQueue.ts'
+import { afterMergeFix, cancelMerge, retryMerge, closePr, isMergeFixFollowUp, listMergeQueue, onQueueNeedsSession, queueMerge } from './mergeQueue.ts'
 import { afterReviewRun } from './afterReview.ts'
 import { changeImprovement, listImprovements } from './improvements.ts'
 import { activeRuns, currentRun, isValidRunRequest, type OnFinish, REMOTE_PATH, resumeKeptRuns, runningKeys, type RunRequest, startRun, stopRun, subscribe, UUID } from './claude.ts'
@@ -453,6 +453,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     return remote(queueMerge(requireRef(url)))
   }
   if (url.pathname === '/merge-queue' && req.method === 'DELETE') return cancelMerge(requireRef(url))
+  if (url.pathname === '/merge-queue/retry' && req.method === 'POST') return retryMerge(requireRef(url), await requireJson(req))
   if (url.pathname === '/pr/close' && req.method === 'POST') {
     await requireJson(req)
     return remote(closePr(requireRef(url)))

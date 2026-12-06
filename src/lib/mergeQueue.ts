@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { cancelMerge, closePr, fetchMergeQueue, type MergeEntry, queueMerge } from '../api'
+import { cancelMerge, closePr, fetchMergeQueue, type MergeEntry, queueMerge, retryMerge } from '../api'
 import { clearNotice, setNotice } from './notices'
 
 const CHECK_EVERY_MS = 20_000
@@ -55,6 +55,7 @@ export const useMergeQueue = () => {
     entries: list,
     queue: (ref: string) => change(queueMerge(ref)),
     cancel: (ref: string) => change(cancelMerge(ref)),
+    retry: (ref: string, hint: string) => change(retryMerge(ref, hint)),
     close: (ref: string) => change(closePr(ref)),
   }
 }
