@@ -5,6 +5,7 @@ import { timeAgo } from '../lib/time'
 import { type Improvement, jobsOfImprovement, sections, STAGE_TEXT, STATUS_LABEL, stageOf } from './improvements'
 import type { JobRequest } from './jobs'
 import { StepTrack } from './StepTrack'
+import { slackHref } from '../lib/slackLink'
 
 interface Props {
   ticket: string
@@ -84,7 +85,7 @@ export const ImprovementsList = ({ ticket, jobs, channel, ask, asked, onStop }: 
           <div>
             {item.detail}{' '}
             {item.link && (
-              <a href={item.link} target="_blank" rel="noreferrer">
+              <a href={slackHref(item.link)} target={slackHref(item.link) === item.link ? '_blank' : undefined} rel="noreferrer">
                 Open the Slack thread
               </a>
             )}

@@ -32,6 +32,7 @@ import { readNewWork, readText, saveNewWork, saveText, WORK_ANSWERS, WORK_DRAFTS
 import { cleanLink, investigationState, ticketsOfWork, type DesignBoard, linkKind, type Question, readySlices, type Slice, STAGES, type StepName, type WorkKind } from './work'
 import { type TicketNode, ticketTree } from './ticketTree'
 import { taskSteps } from './task'
+import { slackHref } from '../lib/slackLink'
 import { reachedSteps } from '../hub/agentSteps'
 import './work.css'
 
@@ -276,7 +277,7 @@ export const StartPage = () => {
                               Open
                             </a>
                             {item.links.find((link) => link.kind === 'slack') && (
-                              <a className="btn" href={item.links.find((link) => link.kind === 'slack')?.url} target="_blank" rel="noreferrer">
+                              <a className="btn" href={slackHref(item.links.find((link) => link.kind === 'slack')?.url ?? '')}>
                                 View in Slack
                               </a>
                             )}
@@ -348,7 +349,7 @@ export const StartPage = () => {
                             {busy === alert.link ? 'Starting…' : 'Investigate'}
                           </button>
                         )}
-                        <a className="btn" href={alert.link} target="_blank" rel="noreferrer" title="Opens the thread in Slack">
+                        <a className="btn" href={slackHref(alert.link)} title="Opens the thread in the Slack app">
                           View in Slack
                         </a>
                         <button className="icon-button wk-row-remove" aria-label={`Remove ${alert.title} from the list`} title="Remove from the list" onClick={() => void remove(alert.link)}>
@@ -454,7 +455,7 @@ const LinkList = ({ links, onRemove }: { links: { url: string; sentAt?: string |
     {links.map((link) => (
       <div className="wk-link" key={link.url}>
         <span className={`wk-badge wk-badge-${linkKind(link.url)}`}>{LINK_LABEL[linkKind(link.url)]}</span>
-        <a href={link.url} target="_blank" rel="noreferrer" className="wk-link-url">
+        <a href={slackHref(link.url)} target={slackHref(link.url) === link.url ? '_blank' : undefined} rel="noreferrer" className="wk-link-url">
           {link.url}
         </a>
         {link.sentAt !== undefined && <span className="muted">{link.sentAt ? 'read' : 'not read yet'}</span>}
@@ -1865,7 +1866,7 @@ export const WorkPage = ({ id }: { id: string }) => {
             </span>
             <span className="file-spacer" />
             {slackThread && (
-              <a className="btn" href={slackThread} target="_blank" rel="noreferrer" title="Opens the alert's thread in Slack">
+              <a className="btn" href={slackHref(slackThread)} title="Opens the alert's thread in the Slack app">
                 View in Slack
               </a>
             )}
