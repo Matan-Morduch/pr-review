@@ -1,7 +1,7 @@
 import { useMergeQueue } from '../lib/mergeQueue'
-import { withMergeQueue } from './hub'
+import { withMergeQueue, withRunningClaude } from './hub'
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
-import { addHubProject, fetchHub, fetchOrderingKeys, removeHubProject } from '../api'
+import { addHubProject, fetchActiveRuns, fetchHub, fetchOrderingKeys, removeHubProject } from '../api'
 import { hiddenStatuses, type Hub, PR_STATUSES, type PrStatus } from './hub'
 import { clearNotice, setNotice } from '../lib/notices'
 import { keepLoadedProjects } from './keepLoaded'
@@ -110,7 +110,27 @@ const refreshWhenOrderingChanged = () => {
     .catch(() => undefined)
 }
 
+let activeRuns: readonly { key: string; kind: string }[] = []
+const runListeners = new Set<() => void>()
+const subscribeRuns = (listener: () => void) => {
+  runListeners.add(listener)
+  return () => runListeners.delete(listener)
+}
+const loadActiveRuns = () => {
+  if (document.visibilityState !== 'visible') return
+  fetchActiveRuns()
+    .then(({ runs }) => {
+      const next = runs.map((run) => ({ key: run.key, kind: run.kind }))
+      if (JSON.stringify(next) === JSON.stringify(activeRuns)) return
+      activeRuns = next
+      runListeners.forEach((listener) => listener())
+    })
+    .catch(() => undefined)
+}
+
 const keepFresh = () => {
+  loadActiveRuns()
+  window.setInterval(loadActiveRuns, ORDERING_CHECK_MS)
   document.addEventListener('visibilitychange', refreshIfStale)
   window.addEventListener('focus', refreshIfStale)
   window.addEventListener('online', refreshIfStale)
@@ -133,7 +153,8 @@ export const refreshHubWhenBehind = (pr: { repo: string; number: number; state: 
 export const useHub = () => {
   const raw = useSyncExternalStore(subscribe, () => store)
   const { entries: merging } = useMergeQueue()
-  const state = useMemo(() => (raw.hub ? { ...raw, hub: { ...raw.hub, projects: withMergeQueue(raw.hub.projects, merging) } } : raw), [raw, merging])
+  const runs = useSyncExternalStore(subscribeRuns, () => activeRuns)
+  const state = useMemo(() => (raw.hub ? { ...raw, hub: { ...raw.hub, projects: withMergeQueue(withRunningClaude(raw.hub.projects, runs), merging) } } : raw), [raw, merging, runs])
   useEffect(() => {
     if (started) return
     started = true

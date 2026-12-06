@@ -520,3 +520,23 @@ describe('PRs in the merge queue', () => {
     ])
   })
 })
+
+describe('PRs Claude is working on right now', () => {
+  it('an open PR with a running Claude session shows With Claude, whatever it showed before', async () => {
+    const { withRunningClaude } = await import('./hub')
+    const projects = [{ ticket: 'ANCR-1', prs: [{ repo: 'anchor-g/mono', number: 14028, state: 'open', status: 'ready' }, { repo: 'anchor-g/mono', number: 14029, state: 'open', status: 'approved' }, { repo: 'anchor-g/mono', number: 14030, state: 'merged', status: 'merged' }] }] as never
+    const [project] = withRunningClaude(projects, [{ key: 'anchor-g/mono#14028', kind: 'chat' }, { key: 'anchor-g/mono#14030', kind: 'chat' }, { key: 'work:w-1', kind: 'work:fix' }]) as { prs: { number: number; status: string }[] }[]
+    expect(project.prs.map((pr) => [pr.number, pr.status])).toEqual([
+      [14028, 'claude'],
+      [14029, 'approved'],
+      [14030, 'merged'],
+    ])
+  })
+
+  it('an ordering run keeps its own Ordering status', async () => {
+    const { withRunningClaude } = await import('./hub')
+    const projects = [{ ticket: 'ANCR-1', prs: [{ repo: 'anchor-g/mono', number: 1, state: 'open', status: 'ordering' }] }] as never
+    const [project] = withRunningClaude(projects, [{ key: 'anchor-g/mono#1', kind: 'order' }]) as { prs: { status: string }[] }[]
+    expect(project.prs[0].status).toBe('ordering')
+  })
+})

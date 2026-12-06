@@ -405,3 +405,15 @@ export const withMergeQueue = <P extends { prs: { repo: string; number: number; 
     prs: project.prs.map((pr) => (pr.state === 'open' && queued.has(`${pr.repo}#${pr.number}`.toLowerCase()) ? { ...pr, status: 'queued' as const } : pr)),
   }))
 }
+
+export const withRunningClaude = <P extends { prs: { repo: string; number: number; state: string; status: PrStatus }[] }>(
+  projects: readonly P[],
+  runs: readonly { key: string; kind: string }[],
+): P[] => {
+  const working = new Set(runs.filter((run) => run.kind !== 'order' && /^[^:\s]+\/[^#\s]+#\d+$/.test(run.key)).map((run) => run.key.toLowerCase()))
+  if (working.size === 0) return [...projects]
+  return projects.map((project) => ({
+    ...project,
+    prs: project.prs.map((pr) => (pr.state === 'open' && working.has(`${pr.repo}#${pr.number}`.toLowerCase()) ? { ...pr, status: 'claude' as const } : pr)),
+  }))
+}
