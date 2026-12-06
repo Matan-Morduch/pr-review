@@ -260,8 +260,9 @@ describe('status filter', () => {
 
   it('shows everything when nothing is chosen, otherwise only the chosen statuses', () => {
     expect(hiddenStatuses([])).toEqual([])
-    expect(hiddenStatuses(['ready', 'waiting'])).toEqual(['merged', 'closed', 'approved', 'changed', 'asks', 'claude', 'ordering', 'review'])
+    expect(hiddenStatuses(['ready', 'waiting'])).toEqual(['merged', 'closed', 'queued', 'approved', 'changed', 'asks', 'claude', 'ordering', 'review'])
     expect(hiddenStatuses(['review'])).not.toContain('ordering')
+    expect(hiddenStatuses(['approved'])).not.toContain('queued')
     expect(filterLabel([])).toBe('All statuses')
     expect(filterLabel(['waiting', 'ready'])).toBe('Ready, Waiting')
     expect(filterLabel(['waiting', 'ready', 'review'])).toBe('3 statuses')
@@ -499,5 +500,23 @@ describe('the tickets of a pull request', () => {
 
   it('are none when the pull request names no ticket', () => {
     expect(ticketsOfPr('bump deps', [], null)).toEqual([])
+  })
+})
+
+describe('PRs in the merge queue', () => {
+  it('an open PR waiting in the merge queue shows Merge queue right away', async () => {
+    const { withMergeQueue } = await import('./hub')
+    const projects = [{ ticket: 'ANCR-1', prs: [{ repo: 'anchor-g/mono', number: 13836, state: 'open', status: 'approved' }, { repo: 'anchor-g/mono', number: 13837, state: 'open', status: 'review' }, { repo: 'anchor-g/mono', number: 13838, state: 'merged', status: 'merged' }] }] as never
+    const entries = [
+      { owner: 'anchor-g', repo: 'mono', number: 13836, state: 'queued' },
+      { owner: 'anchor-g', repo: 'mono', number: 13838, state: 'queued' },
+      { owner: 'anchor-g', repo: 'mono', number: 13837, state: 'stopped' },
+    ] as never
+    const [project] = withMergeQueue(projects, entries) as { prs: { number: number; status: string }[] }[]
+    expect(project.prs.map((pr) => [pr.number, pr.status])).toEqual([
+      [13836, 'queued'],
+      [13837, 'review'],
+      [13838, 'merged'],
+    ])
   })
 })

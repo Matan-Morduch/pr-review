@@ -10,6 +10,7 @@ const ATTENTION: Record<PrStatus, Attention> = {
   claude: 'machine',
   ordering: 'machine',
   approved: 'settled',
+  queued: 'machine',
   merged: 'settled',
   closed: 'idle',
   waiting: 'idle',

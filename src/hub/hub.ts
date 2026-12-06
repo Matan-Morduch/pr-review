@@ -1,9 +1,10 @@
-export const PR_STATUSES = ['merged', 'closed', 'approved', 'changed', 'asks', 'claude', 'ordering', 'review', 'ready', 'waiting'] as const
+export const PR_STATUSES = ['merged', 'closed', 'queued', 'approved', 'changed', 'asks', 'claude', 'ordering', 'review', 'ready', 'waiting'] as const
 export type PrStatus = (typeof PR_STATUSES)[number]
 
 export const STATUS_LABEL: Record<PrStatus, string> = {
   merged: 'Merged',
   closed: 'Closed',
+  queued: 'In the merge queue',
   approved: 'Approved by you',
   changed: 'Changed since approval',
   asks: 'Claude waits for your answer',
@@ -17,6 +18,7 @@ export const STATUS_LABEL: Record<PrStatus, string> = {
 export const STATUS_SHORT: Record<PrStatus, string> = {
   merged: 'Merged',
   closed: 'Closed',
+  queued: 'Merge queue',
   approved: 'Approved',
   changed: 'Changed',
   asks: 'Needs answer',
@@ -35,7 +37,7 @@ export const STATUS_ACTION: Partial<Record<PrStatus, string>> = {
   ready: 'Start',
 }
 
-export const BAR_ORDER: PrStatus[] = ['merged', 'approved', 'changed', 'asks', 'review', 'ordering', 'claude', 'ready', 'waiting', 'closed']
+export const BAR_ORDER: PrStatus[] = ['merged', 'queued', 'approved', 'changed', 'asks', 'review', 'ordering', 'claude', 'ready', 'waiting', 'closed']
 
 export interface HubPr {
   repo: string
@@ -206,7 +208,7 @@ export const treeRows = <T extends { number: number; parent: number | null }>(pr
 }
 
 export const hiddenStatuses = (selected: readonly PrStatus[]): PrStatus[] =>
-  selected.length === 0 ? [] : PR_STATUSES.filter((status) => !selected.includes(status) && !(status === 'ordering' && selected.includes('review')))
+  selected.length === 0 ? [] : PR_STATUSES.filter((status) => !selected.includes(status) && !(status === 'ordering' && selected.includes('review')) && !(status === 'queued' && selected.includes('approved')))
 
 export const filterLabel = (selected: readonly PrStatus[]): string =>
   selected.length === 0
@@ -391,3 +393,15 @@ export const bugDetailOf = (issue: BugSource): BugDetail => {
 const TICKET_IN_TEXT = /\b[A-Z][A-Z0-9]{1,9}-\d{1,7}\b/g
 
 export const ticketsOfPr = (title: string, linked: string[], project: string | null): string[] => [...new Set([...(title.match(TICKET_IN_TEXT) ?? []), ...linked])].filter((id) => id !== project).slice(0, 3)
+
+export const withMergeQueue = <P extends { prs: { repo: string; number: number; state: string; status: PrStatus }[] }>(
+  projects: readonly P[],
+  entries: readonly { owner: string; repo: string; number: number; state: string }[],
+): P[] => {
+  const queued = new Set(entries.filter((entry) => entry.state === 'queued').map((entry) => `${entry.owner}/${entry.repo}#${entry.number}`.toLowerCase()))
+  if (queued.size === 0) return [...projects]
+  return projects.map((project) => ({
+    ...project,
+    prs: project.prs.map((pr) => (pr.state === 'open' && queued.has(`${pr.repo}#${pr.number}`.toLowerCase()) ? { ...pr, status: 'queued' as const } : pr)),
+  }))
+}

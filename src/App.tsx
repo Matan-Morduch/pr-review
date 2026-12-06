@@ -71,6 +71,8 @@ import type { CommentThread } from './review/threads'
 import { useFileSources } from './components/useFileSources'
 import { goReturnTypes, narrowByReceiver, receiverTypeOf } from './review/receiver'
 import { describeElsewhere, drillableNames, fieldNamesDeclaredIn, implementationsOf, implementsNotes, namesDeclaredOutside, interfacesOf, targetsOfUse, useAt, usesOfDeclaration, useTypeIndex } from './review/typeIndex'
+import { LazyFile } from './components/LazyFile'
+import { estimateFileHeight, shouldLazyLoad } from './lib/lazyFiles'
 import { SettingsDialog } from './components/SettingsDialog'
 import { clickMatches, keyHint, keyPressed, useSettings } from './lib/settings'
 import { formatDuration, median, useElapsed } from './lib/duration'
@@ -1900,7 +1902,18 @@ export const App = () => {
                   {[...(stepFiles ?? [])].some(([, built]) => built.waitsForSource) && <div className="muted step-reading">Reading the rest of the function…</div>}
                 </SectionView>
               )}
-              {filesMode === 'files' && data.files.map((file, index) => renderFile(file, index, parsed.get(file.path)!))}
+              {filesMode === 'files' &&
+                (shouldLazyLoad(data.files.length)
+                  ? data.files.map((file, index) => {
+                      const diff = parsed.get(file.path)!
+                      const collapsed = collapseOverrides[file.path] ?? viewedOf(viewed, file.path).size >= diff.lines.length
+                      return (
+                        <LazyFile key={file.path} index={index} path={file.path} height={estimateFileHeight(diff.lines.length, collapsed)}>
+                          {() => renderFile(file, index, diff)}
+                        </LazyFile>
+                      )
+                    })
+                  : data.files.map((file, index) => renderFile(file, index, parsed.get(file.path)!)))}
             </main>
           </div>
         </div>

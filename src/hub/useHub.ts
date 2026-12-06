@@ -1,3 +1,5 @@
+import { useMergeQueue } from '../lib/mergeQueue'
+import { withMergeQueue } from './hub'
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { addHubProject, fetchHub, fetchOrderingKeys, removeHubProject } from '../api'
 import { hiddenStatuses, type Hub, PR_STATUSES, type PrStatus } from './hub'
@@ -129,7 +131,9 @@ export const refreshHubWhenBehind = (pr: { repo: string; number: number; state: 
 }
 
 export const useHub = () => {
-  const state = useSyncExternalStore(subscribe, () => store)
+  const raw = useSyncExternalStore(subscribe, () => store)
+  const { entries: merging } = useMergeQueue()
+  const state = useMemo(() => (raw.hub ? { ...raw, hub: { ...raw.hub, projects: withMergeQueue(raw.hub.projects, merging) } } : raw), [raw, merging])
   useEffect(() => {
     if (started) return
     started = true
