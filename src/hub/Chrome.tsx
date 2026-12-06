@@ -9,7 +9,8 @@ import { attentionOf, projectNeedsYou, waitsOnYou } from './attention'
 import { DRAWER_TICKETS, projectPrNote } from './drawerView'
 import { useMergeQueue } from '../lib/mergeQueue'
 import { setFocusMode, useFocusMode } from '../lib/focusMode'
-import { fetchAgentCounts } from '../api'
+import { fetchAgentCounts, fetchWorkList } from '../api'
+import { investigationState } from '../work/work'
 import type { AgentCounts } from './agentsView'
 import { useDrawer, useHub, useStatusFilter } from './useHub'
 
@@ -279,10 +280,33 @@ const AgentBadges = ({ counts }: { counts: AgentCounts }) => (
   </span>
 )
 
+const onInvestigations = () => new URLSearchParams(window.location.search).get('tab') === 'investigations'
+
+const INVESTIGATIONS_EVERY_MS = 30_000
+
+const useInvestigationCounts = () => {
+  const [counts, setCounts] = useState<{ working: number; you: number } | null>(null)
+  useEffect(() => {
+    const load = () =>
+      fetchWorkList(true).then(
+        ({ items }) => {
+          const states = items.filter((item) => item.kind === 'alert' || item.alert !== null).map(investigationState)
+          setCounts({ working: states.filter((state) => state.tone === 'machine').length, you: states.filter((state) => state.tone === 'you').length })
+        },
+        () => undefined,
+      )
+    void load()
+    const timer = window.setInterval(() => document.visibilityState === 'visible' && void load(), INVESTIGATIONS_EVERY_MS)
+    return () => window.clearInterval(timer)
+  }, [])
+  return counts
+}
+
 const pageParam = (name: string) => new URLSearchParams(window.location.search).has(name)
 
 const NAV = [
-  { label: 'Start work', href: '?start=1', current: () => pageParam('start') || pageParam('new') || pageParam('work') },
+  { label: 'Start work', href: '?start=1', current: () => (pageParam('start') && !onInvestigations()) || pageParam('new') || (pageParam('work') && !onInvestigations()) },
+  { label: 'Investigations', href: '?start=1&tab=investigations', current: onInvestigations },
   { label: 'Today', href: '?today=1', current: () => pageParam('today') },
   { label: 'Merge queue', href: '?merge=1', current: () => pageParam('merge') },
   { label: 'Agents at work', href: '?agents=1', current: () => pageParam('agents') || pageParam('agent') },
@@ -296,6 +320,7 @@ export const Drawer = ({ current }: { current: Current }) => {
   const [showTickets, setShowTickets] = useState(() => window.localStorage.getItem(DRAWER_TICKETS) !== 'false')
   const { entries: queue } = useMergeQueue()
   const agentCounts = useAgentCounts()
+  const investigationCounts = useInvestigationCounts()
   useFocusMode()
   const queueNeedsYou = queue.some((entry) => entry.state === 'stopped' || entry.needsYou)
   const youCount = (hub?.projects ?? []).flatMap((project) => project.prs).filter((pr) => waitsOnYou(pr.status)).length
@@ -313,6 +338,21 @@ export const Drawer = ({ current }: { current: Current }) => {
             {item.href === '?today=1' && youCount > 0 && <span className="count-badge count-you">{youCount}</span>}
             {item.href === '?merge=1' && queue.length > 0 && <span className={`count-badge${queueNeedsYou ? ' count-you' : ''}`}>{queue.length}</span>}
             {item.href === '?agents=1' && agentCounts && <AgentBadges counts={agentCounts} />}
+            {item.label === 'Investigations' && investigationCounts && (
+              <span className="agent-badges">
+                {investigationCounts.working > 0 && (
+                  <span className="count-badge count-working" title={`${investigationCounts.working} being investigated`}>
+                    <span className="mini-spinner" aria-hidden="true" />
+                    {investigationCounts.working}
+                  </span>
+                )}
+                {investigationCounts.you > 0 && (
+                  <span className="count-badge count-you" title={`${investigationCounts.you} assessed and waiting for you`}>
+                    {investigationCounts.you}
+                  </span>
+                )}
+              </span>
+            )}
           </a>
         ))}
       </nav>
