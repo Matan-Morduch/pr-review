@@ -2,6 +2,10 @@ import { activeRuns, currentRun } from './claude.ts'
 import { jobAgents } from './jobs.ts'
 import { listWork } from './work.ts'
 import { agentCounts, describeRun } from '../src/hub/agentsView.ts'
+import { stepsView, withStepLinks } from '../src/hub/agentSteps.ts'
+import { loadHub } from './hub.ts'
+
+const DEFAULT_REPO = process.env.PR_REVIEW_DEFAULT_REPO ?? 'anchor-g/mono'
 
 const ACTIVITY = 140
 
@@ -11,7 +15,7 @@ const lastActivity = (key: string): string => {
 }
 
 export const listAgents = async () => {
-  const [jobs, { items }] = await Promise.all([jobAgents(), listWork()])
+  const [jobs, { items }, hub] = await Promise.all([jobAgents(), listWork(), loadHub(false)])
   const workTitles = Object.fromEntries(items.map((item) => [item.id, item.title]))
   const runs = activeRuns()
     .filter((run) => !run.key.startsWith('job:'))
@@ -21,9 +25,12 @@ export const listAgents = async () => {
     const run = job.sessionId ? continued.get(job.sessionId) : undefined
     if (!run || job.state === 'running' || job.state === 'queued') return { ...job, continuedIn: null }
     const where = describeRun(run.key, run.kind, workTitles)
-    return { ...job, state: 'running' as const, activity: lastActivity(run.key), startedAt: run.startedAt, continuedIn: { label: `${where.title} on ${where.subject}`, href: where.href } }
+    return { ...job, state: 'running' as const, steps: stepsView(job.kind, job.reached, 'running', true), activity: lastActivity(run.key), startedAt: run.startedAt, continuedIn: { label: `${where.title} on ${where.subject}`, href: where.href } }
   })
-  const claimed = new Set(fromJobs.flatMap((job) => (job.continuedIn && job.sessionId ? [job.sessionId] : [])))
+  const linearBase = (hub.projects.map((project) => /^(https:\/\/linear\.app\/[^/]+\/issue\/)/.exec(project.url)?.[1]).find(Boolean) ?? null)
+  const repoOf = (ticket: string) => hub.projects.find((project) => project.ticket === ticket)?.prs[0]?.repo ?? DEFAULT_REPO
+  const linked = fromJobs.map((job) => ({ ...job, steps: job.steps ? withStepLinks(job.steps, linearBase, repoOf(job.ticket)) : null }))
+  const claimed = new Set(linked.flatMap((job) => (job.continuedIn && job.sessionId ? [job.sessionId] : [])))
   const others = runs
     .filter((run) => !run.sessionId || !claimed.has(run.sessionId))
     .map((run) => {
@@ -51,6 +58,6 @@ export const listAgents = async () => {
         continuedIn: null,
       }
     })
-  const all = [...others, ...fromJobs]
+  const all = [...others, ...linked]
   return { jobs: all, counts: agentCounts(all) }
 }

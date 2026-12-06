@@ -1783,3 +1783,26 @@ a.wk-row:hover {
     border-radius: 14px;
   }
 }
+
+.step-skipped .step-mark {
+  border-style: dashed;
+  color: var(--muted);
+}
+
+.step-skipped .step-label {
+  color: var(--muted);
+}
+
+.step-skipped::before {
+  background: var(--machine, #4aa3ff);
+  opacity: 0.5;
+}
+
+a.step-link {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+a.step-link:hover {
+  text-decoration: underline;
+}

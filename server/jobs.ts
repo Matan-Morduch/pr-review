@@ -9,7 +9,7 @@ import { machineOfProject } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { readTranscript, repoRoot, syncTool } from './vm.ts'
 import type { ServerNotice } from '../src/hub/automation.ts'
-import { reachedSteps, stepsView } from '../src/hub/agentSteps.ts'
+import { reachedFromResult, reachedSteps, stepsView } from '../src/hub/agentSteps.ts'
 import { DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, keepsSession, laneOf, monitorDue, nextToStart, usesDemo, needsYou, parseJobResult, failureLine, retryPrompt } from '../src/hub/jobs.ts'
 
 const FILE = path.join(DATA_DIR, 'jobs.json')
@@ -69,7 +69,7 @@ const jobKey = (id: string) => `job:${id}`
 
 const runTexts = (id: string): string[] => (currentRun(jobKey(id))?.events ?? []).filter((event) => event.t === 'text').map((event) => event.text)
 
-const reachedOf = (job: Job): Record<string, string> => (job.state === 'running' ? reachedSteps(runTexts(job.id)) : (job.reached ?? {}))
+const reachedOf = (job: Job): Record<string, string> => (job.state === 'running' ? reachedSteps(runTexts(job.id)) : { ...reachedFromResult(job.result), ...(job.reached ?? {}) })
 
 const RUN_ACTIVITY = 140
 
@@ -248,6 +248,7 @@ export const jobAgents = async () => {
         startedAt: job.startedAt,
         finishedAt: job.finishedAt,
         steps: withProgress(job).steps,
+        reached: reachedOf(job),
         activity: job.state === 'running' ? lastActivity(job.id) : '',
         summary: job.state === 'done' || job.state === 'failed' ? jobSummary(job) : '',
         prUrl: typeof job.result?.prUrl === 'string' ? job.result.prUrl : null,
