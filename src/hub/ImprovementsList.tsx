@@ -8,6 +8,7 @@ import { DevtestReport } from './DevtestReport'
 import { parseDevtest, scoreLine } from './devtest'
 import type { JobRequest } from './jobs'
 import { StepTrack } from './StepTrack'
+import { Popup } from '../components/Popup'
 import { slackHref } from '../lib/slackLink'
 
 interface Props {
@@ -69,6 +70,10 @@ export const ImprovementsList = ({ ticket, jobs, channel, ask, asked, onStop, pr
     const number = prNumberOf(item.prUrl)
     return improvementColumn(item, jobs, number === null ? null : (prStates[number] ?? null), number !== null && onDemoPrs.has(number))
   }
+  const open = (item: Improvement) => {
+    setSelected(item.id)
+    if (item.news !== null) change(item.id, { seen: true })
+  }
   const chosen = onBoard.find((item) => item.id === selected) ?? null
   const chosenTest = chosen ? (lastDevtestOf(chosen.id, jobs) ?? null) : null
 
@@ -86,9 +91,9 @@ export const ImprovementsList = ({ ticket, jobs, channel, ask, asked, onStop, pr
         key={item.id}
         role="button"
         tabIndex={0}
-        title="Open it below the board"
-        onClick={(event) => (event.target as HTMLElement).closest('button, a') === null && setSelected(selected === item.id ? null : item.id)}
-        onKeyDown={(event) => event.key === 'Enter' && event.target === event.currentTarget && setSelected(item.id)}
+        title="Open it"
+        onClick={(event) => (event.target as HTMLElement).closest('button, a') === null && open(item)}
+        onKeyDown={(event) => event.key === 'Enter' && event.target === event.currentTarget && open(item)}
       >
         <div className="bug-card-head">
           <span className={`state-pill state-pill-${item.status}`}>{STATUS_LABEL[item.status]}</span>
@@ -124,32 +129,14 @@ export const ImprovementsList = ({ ticket, jobs, channel, ask, asked, onStop, pr
     )
   }
 
-  const row = (item: Improvement, open = false) => {
-    const stage = stageOf(item, jobs)
+  const body = (item: Improvement) => {
     const working = jobsOfImprovement(item.id, jobs).findLast((job) => job.state === 'queued' || job.state === 'running') ?? null
     const starting = asked('research', item.id) || asked('build', item.id)
     const prLink = item.prUrl ? appLinkOf(item.prUrl) : null
     const steps = working?.steps ?? null
-    const nowStep = steps?.find((step) => step.state === 'now') ?? null
-    const stageText = working && nowStep ? `${STAGE_TEXT[stage].replace('…', '')} · ${nowStep.label}` : STAGE_TEXT[stage]
     const isWaiting = (item.waitingSince ?? null) !== null
     return (
-      <details className="run-row" key={item.id} open={open || undefined} onToggle={(event) => event.currentTarget.open && item.news !== null && change(item.id, { seen: true })}>
-        <summary>
-          <span className={`run-dot run-dot-${working ? 'live' : item.news ? 'new' : 'idle'}`} title={item.news === 'new' ? 'New since you last looked' : item.news === 'updated' ? 'Changed since you last looked' : undefined}>
-            {working && <span className="spinner" />}
-          </span>
-          <span className={`state-pill state-pill-${item.status}`}>{STATUS_LABEL[item.status]}</span>
-          <span className="run-summary run-summary-main">
-            <strong>{item.title}</strong>
-            {item.news === 'updated' && item.update ? <span className="improve-update"> · {item.update}</span> : item.detail ? <span className="muted"> · {item.detail}</span> : null}
-          </span>
-          <span className={stage === 'failed' ? 'run-when action-last-problem' : 'run-when'}>{isWaiting ? `Waiting for new replies since ${timeAgo(item.waitingSince ?? '')}` : stageText}</span>
-          <span className="run-chevron" aria-hidden="true">
-            ›
-          </span>
-        </summary>
-        <div className="run-body">
+      <>
           {item.update && (
             <div className="improve-update">
               <strong>What changed:</strong> {item.update}
@@ -228,7 +215,36 @@ export const ImprovementsList = ({ ticket, jobs, channel, ask, asked, onStop, pr
               <ClaudeText text={item.research} />
             </div>
           )}
-        </div>
+      </>
+    )
+  }
+
+  const row = (item: Improvement) => {
+    const stage = stageOf(item, jobs)
+    const working = jobsOfImprovement(item.id, jobs).findLast((job) => job.state === 'queued' || job.state === 'running') ?? null
+    const starting = asked('research', item.id) || asked('build', item.id)
+    const prLink = item.prUrl ? appLinkOf(item.prUrl) : null
+    const steps = working?.steps ?? null
+    const nowStep = steps?.find((step) => step.state === 'now') ?? null
+    const stageText = working && nowStep ? `${STAGE_TEXT[stage].replace('…', '')} · ${nowStep.label}` : STAGE_TEXT[stage]
+    const isWaiting = (item.waitingSince ?? null) !== null
+    return (
+      <details className="run-row" key={item.id} onToggle={(event) => event.currentTarget.open && item.news !== null && change(item.id, { seen: true })}>
+        <summary>
+          <span className={`run-dot run-dot-${working ? 'live' : item.news ? 'new' : 'idle'}`} title={item.news === 'new' ? 'New since you last looked' : item.news === 'updated' ? 'Changed since you last looked' : undefined}>
+            {working && <span className="spinner" />}
+          </span>
+          <span className={`state-pill state-pill-${item.status}`}>{STATUS_LABEL[item.status]}</span>
+          <span className="run-summary run-summary-main">
+            <strong>{item.title}</strong>
+            {item.news === 'updated' && item.update ? <span className="improve-update"> · {item.update}</span> : item.detail ? <span className="muted"> · {item.detail}</span> : null}
+          </span>
+          <span className={stage === 'failed' ? 'run-when action-last-problem' : 'run-when'}>{isWaiting ? `Waiting for new replies since ${timeAgo(item.waitingSince ?? '')}` : stageText}</span>
+          <span className="run-chevron" aria-hidden="true">
+            ›
+          </span>
+        </summary>
+        <div className="run-body">{body(item)}</div>
       </details>
     )
   }
@@ -280,17 +296,24 @@ export const ImprovementsList = ({ ticket, jobs, channel, ask, asked, onStop, pr
         </div>
       )}
       {chosen && (
-        <div className="improve-chosen">
-          <div className="improve-chosen-head">
-            <strong>{chosen.title}</strong>
-            <span className="file-spacer" />
-            <button className="link-button" onClick={() => setSelected(null)}>
-              Close
-            </button>
-          </div>
-          <div className="inset-list">{row(chosen, true)}</div>
-          {chosenTest && chosenTest.state === 'done' && <DevtestReport job={chosenTest} jobs={jobs} fullstack={fullstack} ask={ask} asked={asked} onDismiss={(title) => onDismissBug(chosenTest.id, title)} />}
-        </div>
+        <Popup
+          title={chosen.title}
+          kicker={
+            <>
+              <span className={`state-pill state-pill-${chosen.status}`}>{STATUS_LABEL[chosen.status]}</span>
+              <span className="muted">{IMPROVEMENT_COLUMNS.find((column) => column.column === columnOf(chosen))?.title}</span>
+            </>
+          }
+          onClose={() => setSelected(null)}
+        >
+          <div className="improve-popup">{body(chosen)}</div>
+          {chosenTest && chosenTest.state === 'done' && (
+            <section className="dt-section">
+              <h4 className="dt-heading">Dev test on demo</h4>
+              <DevtestReport job={chosenTest} jobs={jobs} fullstack={fullstack} ask={ask} asked={asked} onDismiss={(title) => onDismissBug(chosenTest.id, title)} />
+            </section>
+          )}
+        </Popup>
       )}
       {items !== null && items.length > 0 && onBoard.length === 0 && <div className="muted improve-empty">Nothing open. Everything asked for is built, declined or set aside.</div>}
       {fold('waiting for new replies in Slack', waiting)}

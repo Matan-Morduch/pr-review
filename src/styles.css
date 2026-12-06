@@ -7328,21 +7328,6 @@ body.focus-mode .wk-door:hover {
   min-height: 120px;
 }
 
-.improve-chosen {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-bottom: 12px;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-}
-
-.improve-chosen-head {
-  display: flex;
-  align-items: center;
-}
-
 .dt-section > .btn {
   align-self: flex-start;
 }
@@ -7644,4 +7629,10 @@ body.focus-mode .wk-door:hover {
   flex: 1;
   color: #e5e5ea;
   text-align: center;
+}
+
+.improve-popup {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
