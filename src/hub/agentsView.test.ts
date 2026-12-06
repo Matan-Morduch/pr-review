@@ -32,3 +32,9 @@ describe('agents you do not follow', () => {
     expect(shownAgents(kinds.map((kind) => ({ kind }))).map((agent) => agent.kind)).toEqual(['build', 'research', 'work:investigate', 'chat'])
   })
 })
+
+describe('naming an explain run', () => {
+  it('links to the PR it explains', () => {
+    expect(describeRun('explain:anchor-g/mono#14023', 'explain', {})).toEqual({ title: 'Explaining a change', subject: '#14023', href: '?pr=anchor-g%2Fmono%2314023&tab=console', ticket: null })
+  })
+})

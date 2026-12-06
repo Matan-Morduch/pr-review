@@ -33,8 +33,8 @@ export interface RunDescription {
 export const describeRun = (key: string, kind: string, workTitles: Record<string, string>): RunDescription => {
   const work = /^work(?:-team)?:(w-[a-z0-9]+)$/.exec(key)
   if (work) return { title: kind === 'job:handover' ? STEP_LABEL.reply : (STEP_LABEL[kind.replace(/^work:/, '') as StepName] ?? 'Work step'), subject: workTitles[work[1]] ?? work[1], href: `?work=${work[1]}`, ticket: null }
-  const pr = /^([^/\s]+\/[^#\s]+)#(\d+)$/.exec(key)
-  if (pr) return { title: PR_RUN[kind.split(':')[0]] ?? 'Working on the PR', subject: `#${pr[2]}`, href: `?pr=${encodeURIComponent(key)}&tab=console`, ticket: null }
+  const pr = /^(?:[a-z]+:)?([^/:\s]+\/[^#\s]+)#(\d+)$/.exec(key)
+  if (pr) return { title: PR_RUN[kind.split(':')[0]] ?? 'Working on the PR', subject: `#${pr[2]}`, href: `?pr=${encodeURIComponent(`${pr[1]}#${pr[2]}`)}&tab=console`, ticket: null }
   const orchestrator = /^orchestrator:(.+)$/.exec(key)
   if (orchestrator) {
     const ticket = orchestrator[1].toUpperCase()
