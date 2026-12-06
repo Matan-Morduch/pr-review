@@ -1866,3 +1866,54 @@ a.step-link:hover {
   width: 1%;
   white-space: nowrap;
 }
+
+.wk-option-group + .wk-option-group {
+  border-top: 1px solid var(--border-muted);
+}
+
+.wk-option-group .wk-option {
+  border-top: 0;
+}
+
+.wk-option-open {
+  background: rgb(255 255 255 / 3%);
+}
+
+.wk-option-context {
+  padding: 0 18px 16px 54px;
+}
+
+.wk-option-context textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-inset);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  resize: vertical;
+}
+
+.wk-option-context textarea:focus {
+  outline: 2px solid var(--accent);
+  border-color: transparent;
+}
+
+.wk-option-context .wk-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.insp-title {
+  flex: 1;
+  margin: 0;
+  font-size: 14px;
+}
+
+.insp-switch[hidden] {
+  display: none;
+}

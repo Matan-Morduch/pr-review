@@ -376,3 +376,19 @@ describe('state of an investigation', () => {
     expect(investigationState(base)).toEqual({ label: 'Not investigated', tone: 'idle' })
   })
 })
+
+describe('your context for one step', () => {
+  it('goes into the step prompt and into the message you see', async () => {
+    const { withStepContext } = await import('./prompts')
+    expect(withStepContext('Step: fix and test.', 'Fix it', '  Only the FE part; the BE is fine.  ')).toEqual({
+      prompt: 'Step: fix and test.\n\nMatan adds for this step:\nOnly the FE part; the BE is fine.',
+      shown: 'Fix it\n\nOnly the FE part; the BE is fine.',
+    })
+  })
+
+  it('leaves the step as it is without context', async () => {
+    const { withStepContext } = await import('./prompts')
+    expect(withStepContext('Step: fix and test.', 'Fix it', '')).toEqual({ prompt: 'Step: fix and test.', shown: 'Fix it' })
+    expect(withStepContext('Step: fix and test.', 'Fix it', undefined)).toEqual({ prompt: 'Step: fix and test.', shown: 'Fix it' })
+  })
+})

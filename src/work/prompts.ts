@@ -189,3 +189,10 @@ export const alertsPrompt = (channels: readonly string[], sinceHours: number, ol
   ]
     .filter(Boolean)
     .join('\n')
+
+const MAX_STEP_CONTEXT = 8000
+
+export const withStepContext = (prompt: string, label: string, context: unknown): { prompt: string; shown: string } => {
+  const text = typeof context === 'string' ? context.trim().slice(0, MAX_STEP_CONTEXT) : ''
+  return text ? { prompt: `${prompt}\n\nMatan adds for this step:\n${text}`, shown: `${label}\n\n${text}` } : { prompt, shown: label }
+}

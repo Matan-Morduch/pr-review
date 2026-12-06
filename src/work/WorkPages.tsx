@@ -822,7 +822,9 @@ const ChatPane = ({ item, act, onStop, run, label }: { item: WorkView; act: (wor
 }
 
 const Inspector = ({ item, act, onStop, onClose, run, label }: { item: WorkView; act: (work: () => Promise<WorkView>) => Promise<boolean>; onStop: () => void; onClose: () => void; run: ReturnType<typeof useRunStream>; label: string }) => {
-  const [tab, setTab] = useState<'chat' | 'context'>(() => (window.localStorage.getItem(INSPECTOR_TAB) === 'context' ? 'context' : 'chat'))
+  const withContext = item.kind !== 'alert' && item.alert === null
+  const [chosen, setTab] = useState<'chat' | 'context'>(() => (window.localStorage.getItem(INSPECTOR_TAB) === 'context' ? 'context' : 'chat'))
+  const tab = withContext ? chosen : 'chat'
   const choose = (next: 'chat' | 'context') => {
     window.localStorage.setItem(INSPECTOR_TAB, next)
     setTab(next)
@@ -830,7 +832,8 @@ const Inspector = ({ item, act, onStop, onClose, run, label }: { item: WorkView;
   return (
     <aside className="insp" aria-label="Inspector">
       <div className="insp-head">
-        <div className="wk-switch insp-switch" role="tablist" aria-label="Inspector">
+        {!withContext && <h2 className="insp-title">Claude{item.messages.length > 0 ? ` · ${item.messages.length}` : ''}</h2>}
+        <div className="wk-switch insp-switch" role="tablist" aria-label="Inspector" hidden={!withContext}>
           <button role="tab" aria-selected={tab === 'chat'} className={tab === 'chat' ? 'wk-switch-on' : ''} onClick={() => choose('chat')}>
             Claude{item.messages.length > 0 ? ` · ${item.messages.length}` : ''}
           </button>
@@ -1354,10 +1357,12 @@ const AlertView = ({ item, act, step, onClose }: { item: WorkView; act: (work: (
   const [sure, setSure] = useState(false)
   const [busy, setBusy] = useState(false)
   useEffect(() => setReply(alert?.reply ?? ''), [alert?.reply])
-  const asIdea = async () => {
+  const [asking, setAsking] = useState<string | null>(null)
+  const [extra, setExtra] = useState('')
+  const asIdea = async (context: string) => {
     setBusy(true)
     try {
-      const created = await createWork({ kind: 'idea', links: item.links.map((link) => link.url), notes: `From the alert “${item.title}”:\n\n${alert?.summary ?? ''}\n\nCause: ${alert?.cause ?? ''}` })
+      const created = await createWork({ kind: 'idea', links: item.links.map((link) => link.url), notes: `From the alert “${item.title}”:\n\n${alert?.summary ?? ''}\n\nCause: ${alert?.cause ?? ''}${context.trim() ? `\n\nMatan adds: ${context.trim()}` : ''}` })
       await runWorkStep(created.id, { step: 'ask', text: 'This came out of an alert investigation (in the notes). It needs a real change, not a quick fix. Help me think it through.' })
       openPage(`?work=${created.id}`)
     } catch (failure) {
@@ -1374,12 +1379,17 @@ const AlertView = ({ item, act, step, onClose }: { item: WorkView; act: (work: (
     </div>
   )
   const suggested = alert.next
-  const options: { key: string; title: string; text: string; on: boolean; disabled: boolean; run: () => void }[] = [
-    { key: 'fix', title: 'Fix it', text: 'Spec Kit’s bug flow: a failing test first, the fix, a draft PR.', on: suggested === 'fix', disabled: item.running || item.fix !== null, run: () => step({ step: 'fix' }) },
-    { key: 'ticket', title: 'Make it a ticket', text: 'Drafts a Linear ticket for someone else. You create it.', on: suggested === 'ticket', disabled: item.running, run: () => step({ step: 'idea-ticket' }) },
-    { key: 'idea', title: 'It needs a real change', text: 'Starts an idea with these findings.', on: suggested === 'idea', disabled: busy, run: () => void asIdea() },
-    { key: 'nothing', title: 'Not a bug', text: 'Close the investigation: red X in Slack, its ticket canceled, off your list.', on: suggested === 'nothing', disabled: item.archived, run: onClose },
+  const options: { key: string; title: string; text: string; on: boolean; disabled: boolean; start: string | null; run: (context: string) => void }[] = [
+    { key: 'fix', title: 'Fix it', text: 'Spec Kit’s bug flow: a failing test first, the fix, a draft PR.', on: suggested === 'fix', disabled: item.running || item.fix !== null, start: 'Start fixing', run: (context) => step({ step: 'fix', context }) },
+    { key: 'ticket', title: 'Make it a ticket', text: 'Drafts a Linear ticket for someone else. You create it.', on: suggested === 'ticket', disabled: item.running, start: 'Draft the ticket', run: (context) => step({ step: 'idea-ticket', context }) },
+    { key: 'idea', title: 'It needs a real change', text: 'Starts an idea with these findings.', on: suggested === 'idea', disabled: busy, start: 'Start the idea', run: (context) => void asIdea(context) },
+    { key: 'nothing', title: 'Not a bug', text: 'Close the investigation: red X in Slack, its ticket canceled, off your list.', on: suggested === 'nothing', disabled: item.archived, start: null, run: () => onClose() },
   ]
+  const choose = (key: string, start: string | null, run: (context: string) => void) => {
+    if (start === null) return run('')
+    setExtra('')
+    setAsking(asking === key ? null : key)
+  }
   return (
     <div className="wk-flow">
       <section className="wk-answer" aria-label="Short answer">
@@ -1394,19 +1404,57 @@ const AlertView = ({ item, act, step, onClose }: { item: WorkView; act: (work: (
         <h2 className="wk-section-label">Next step</h2>
         <div className="wk-list">
           {options.map((option, index) => (
-            <button key={option.key} className={`wk-option${option.on ? ' wk-option-on' : ''}`} disabled={option.disabled} onClick={option.run}>
-              <span className="wk-key">{index + 1}</span>
-              <span className="wk-option-text">
-                <span className="wk-option-title">
-                  {option.title}
-                  {option.on && <span className="wk-suggested">Claude suggests</span>}
+            <div key={option.key} className={asking === option.key ? 'wk-option-group wk-option-open' : 'wk-option-group'}>
+              <button className={`wk-option${option.on ? ' wk-option-on' : ''}`} disabled={option.disabled} onClick={() => choose(option.key, option.start, option.run)} aria-expanded={option.start ? asking === option.key : undefined}>
+                <span className="wk-key">{index + 1}</span>
+                <span className="wk-option-text">
+                  <span className="wk-option-title">
+                    {option.title}
+                    {option.on && <span className="wk-suggested">Claude suggests</span>}
+                  </span>
+                  <span className="muted">{option.text}</span>
                 </span>
-                <span className="muted">{option.text}</span>
-              </span>
-              <span className="wk-chevron" aria-hidden="true">
-                ›
-              </span>
-            </button>
+                <span className="wk-chevron" aria-hidden="true">
+                  {asking === option.key ? '⌄' : '›'}
+                </span>
+              </button>
+              {asking === option.key && option.start && (
+                <form
+                  className="wk-option-context"
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    setAsking(null)
+                    option.run(extra)
+                  }}
+                >
+                  <textarea
+                    autoFocus
+                    value={extra}
+                    onChange={(event) => setExtra(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                        event.preventDefault()
+                        setAsking(null)
+                        option.run(extra)
+                      }
+                      if (event.key === 'Escape') setAsking(null)
+                    }}
+                    rows={3}
+                    placeholder="Anything Claude should know for this step? Optional."
+                    aria-label={`Your context for ${option.title}`}
+                  />
+                  <div className="wk-actions">
+                    <button className="btn btn-primary" type="submit">
+                      {option.start}
+                    </button>
+                    <button className="btn" type="button" onClick={() => setAsking(null)}>
+                      Cancel
+                    </button>
+                    <span className="muted">⌘↩ to start</span>
+                  </div>
+                </form>
+              )}
+            </div>
           ))}
         </div>
       </section>

@@ -61,6 +61,7 @@ import {
   ideaTicketPrompt,
   investigatePrompt,
   closePrompt,
+  withStepContext,
   launchPrompt,
   planPrompt,
   replyPrompt,
@@ -508,8 +509,9 @@ finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host
       shown = text
       prompt = askPrompt(text, intro, fresh.kind === 'idea')
     } else {
-      const stepPrompt = await promptFor(fresh, step, body, payload)
-      prompt = [intro, stepPrompt].filter(Boolean).join('\n\n')
+      const stepped = withStepContext(await promptFor(fresh, step, body, payload), shown, body.context)
+      shown = stepped.shown
+      prompt = [intro, stepped.prompt].filter(Boolean).join('\n\n')
     }
   }
   await change(id, (current) => {
