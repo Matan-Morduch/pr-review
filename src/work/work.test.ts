@@ -306,3 +306,43 @@ describe('investigating an alert', () => {
     expect(investigatePrompt()).toContain('the only thing you write in Slack')
   })
 })
+
+describe('keeping the alert list between reads', () => {
+  const NOW = Date.parse('2026-12-06T10:00:00Z')
+  const alert = (link: string, at: string) => ({ channel: '#production', link, at, title: link, source: 'other' as const, handled: false })
+
+  it('a read of the last day replaces what it covers and keeps older open alerts', async () => {
+    const { mergeAlerts } = await import('./work')
+    const before = [alert('old-open', '2026-12-03T10:00:00Z'), alert('recent-gone', '2026-12-06T08:00:00Z')]
+    const merged = mergeAlerts(before, [alert('new', '2026-12-06T09:00:00Z')], [], NOW)
+    expect(merged.map((entry) => entry.link)).toEqual(['new', 'old-open'])
+  })
+
+  it('drops an older alert once its own check finds a green check or a red X', async () => {
+    const { mergeAlerts } = await import('./work')
+    const before = [alert('done', '2026-12-03T10:00:00Z'), alert('declined', '2026-12-03T11:00:00Z'), alert('open', '2026-12-03T12:00:00Z')]
+    const merged = mergeAlerts(before, [], [{ link: 'done', mark: 'done' }, { link: 'declined', mark: 'declined' }, { link: 'open', mark: 'none' }], NOW)
+    expect(merged.map((entry) => entry.link)).toEqual(['open'])
+  })
+
+  it('forgets alerts older than a week', async () => {
+    const { mergeAlerts } = await import('./work')
+    expect(mergeAlerts([alert('ancient', '2026-11-20T10:00:00Z')], [], [], NOW)).toEqual([])
+  })
+
+  it('reads the checks of older alerts from the answer', async () => {
+    const { parseAlertChecks } = await import('./work')
+    expect(parseAlertChecks(JSON.stringify({ alerts: [], checked: [{ link: 'https://anchor.slack.com/archives/C1/p1', mark: 'declined' }, { link: 'x', mark: 'weird' }] }))).toEqual([
+      { link: 'https://anchor.slack.com/archives/C1/p1', mark: 'declined' },
+      { link: 'x', mark: 'none' },
+    ])
+  })
+
+  it('asks Claude about the last day only, and to check each older alert by its link', async () => {
+    const { alertsPrompt } = await import('./prompts')
+    const prompt = alertsPrompt(['#rnd-escalations', '#production'], 24, [{ link: 'https://anchor.slack.com/archives/C1/p1', title: 'Billing skipped' }])
+    expect(prompt).toContain('last 24 hours')
+    expect(prompt).toContain('https://anchor.slack.com/archives/C1/p1')
+    expect(prompt).toContain('"checked"')
+  })
+})

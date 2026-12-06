@@ -560,6 +560,27 @@ export const parseAlerts = (answer: string): AlertEntry[] | null => {
 
 const CLOSED_MARKS = new Set(['done', 'declined'])
 
+export type AlertMark = 'done' | 'declined' | 'none'
+
+export const ALERT_WINDOW_HOURS = 24
+const ALERT_WINDOW_MS = ALERT_WINDOW_HOURS * 60 * 60 * 1000
+const ALERT_KEEP_MS = 7 * 24 * 60 * 60 * 1000
+
+export const parseAlertChecks = (answer: string): { link: string; mark: AlertMark }[] => {
+  const parsed = parseJobResult(answer)
+  if (!parsed || !Array.isArray(parsed.checked)) return []
+  return list(parsed.checked).map((entry) => ({ link: str(entry.link, 400), mark: entry.mark === 'done' || entry.mark === 'declined' ? entry.mark : 'none' }))
+}
+
+export const olderAlerts = <T extends Pick<AlertEntry, 'at'>>(alerts: readonly T[], now: number): T[] => alerts.filter((alert) => now - Date.parse(alert.at) >= ALERT_WINDOW_MS)
+
+export const mergeAlerts = (previous: readonly AlertEntry[], fresh: readonly AlertEntry[], checked: readonly { link: string; mark: AlertMark }[], now: number): AlertEntry[] => {
+  const closed = new Set(checked.filter((check) => check.mark !== 'none').map((check) => check.link))
+  const freshLinks = new Set(fresh.map((alert) => alert.link))
+  const kept = olderAlerts(previous, now).filter((alert) => !freshLinks.has(alert.link) && !closed.has(alert.link) && now - Date.parse(alert.at) < ALERT_KEEP_MS)
+  return [...fresh, ...kept].sort((left, right) => right.at.localeCompare(left.at))
+}
+
 const CHANNEL_ORDER = ['#rnd-escalations', '#production']
 const channelRank = (channel: string) => {
   const rank = CHANNEL_ORDER.indexOf(channel)

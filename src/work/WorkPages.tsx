@@ -135,6 +135,15 @@ export const StartPage = () => {
     }
   }
   const working = new Set((items ?? []).flatMap((item) => [item.ticket ?? '', ...item.links.map((link) => link.url)]))
+  const investigationOf = (link: string) => (items ?? []).find((item) => item.kind === 'alert' && item.links.some((entry) => entry.url === link)) ?? null
+  const stopInvestigation = async (id: string) => {
+    try {
+      await stopWork(id, false)
+      load()
+    } catch (failure) {
+      setError(errorText(failure))
+    }
+  }
   const [tab, setTab] = useState<StartTab>(readStartTab)
   const [closedTickets, setClosedTickets] = useState<string[]>(() => readList(TREE_CLOSED))
   const toggleTicket = (id: string) => {
@@ -212,7 +221,7 @@ export const StartPage = () => {
         <section className="wk-table" aria-label="Alerts">
           <div className="wk-table-head">
             <span className="muted">
-              #rnd-escalations first, then #production, last 3 days, without the ones marked done or declined. Read on {alerts?.machineName ?? '…'}
+              #rnd-escalations first, then #production. Read every hour: the last day, plus a check of each older one by its link. Ones marked done or declined leave the list. Read on {alerts?.machineName ?? '…'}
               {alerts?.loadedAt ? ` · ${timeAgo(alerts.loadedAt)}` : ''}. Nothing is investigated until you press Investigate.
             </span>
             <span className="file-spacer" />
@@ -245,8 +254,17 @@ export const StartPage = () => {
                       <td className="wk-alert-title">{alert.title}</td>
                       <td className="muted wk-alert-when">{alert.at ? timeAgo(alert.at) : ''}</td>
                       <td className="wk-alert-actions">
-                        {working.has(alert.link) ? (
-                          <span className="muted">Investigating</span>
+                        {investigationOf(alert.link)?.running ? (
+                          <>
+                            <span className="muted">Investigating</span>
+                            <button className="btn" onClick={() => void stopInvestigation(investigationOf(alert.link)?.id ?? '')} title="Stops Claude's investigation of this alert">
+                              Stop
+                            </button>
+                          </>
+                        ) : investigationOf(alert.link) ? (
+                          <a className="btn" href={`?work=${investigationOf(alert.link)?.id}`} onClick={go(`?work=${investigationOf(alert.link)?.id}`)}>
+                            Open
+                          </a>
                         ) : (
                           <button
                             className="btn"

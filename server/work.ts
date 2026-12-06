@@ -18,6 +18,10 @@ import {
   parseAlert,
   parseAlerts,
   visibleAlerts,
+  mergeAlerts,
+  olderAlerts,
+  parseAlertChecks,
+  ALERT_WINDOW_HOURS,
   orderAlerts,
   parseAudits,
   parseCheck,
@@ -606,14 +610,41 @@ export const refreshAlerts = async () => {
   const root = await runRemoteNode<{ root: string | null }>(String.raw`${COMMON}
 finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host)
   if (!root.root) throw new HttpError(409, `No clone of ${REPO} on ${machine.name}, so Claude cannot run there`)
-  startRun(ALERTS_KEY, { kind: 'work-alerts', prompt: alertsPrompt(ALERT_CHANNELS, 72), path: root.root, sessionId: randomUUID(), resume: false, host: machine.host }, (status, result) => {
-    void (async () => {
-      const alerts = status === 'done' ? parseAlerts(result) : null
-      const before = await readAlerts()
-      await writeJson(ALERTS_FILE, alerts ? { alerts, loadedAt: new Date().toISOString(), error: null, removed: before.removed } : { ...before, error: (status === 'done' ? 'Claude did not return a list of alerts' : result).slice(0, 300) })
-    })().catch((error: unknown) => console.error('[pr-review] the alert list could not be saved', error))
-  })
+  const before = await readAlerts()
+  const removed = new Set(before.removed ?? [])
+  const older = olderAlerts(before.alerts, Date.now()).filter((alert) => !removed.has(alert.link))
+  const followUp: AlertsFollowUp = { type: 'work-alerts' }
+  startRun(ALERTS_KEY, { kind: 'work-alerts', prompt: alertsPrompt(ALERT_CHANNELS, ALERT_WINDOW_HOURS, older), path: root.root, sessionId: randomUUID(), resume: false, host: machine.host }, afterAlerts(followUp), followUp)
   return loadAlerts()
+}
+
+interface AlertsFollowUp {
+  type: 'work-alerts'
+}
+
+export const isAlertsFollowUp = (value: unknown): value is AlertsFollowUp => (value as AlertsFollowUp | null)?.type === 'work-alerts'
+
+export const afterAlerts =
+  (_followUp: AlertsFollowUp): OnFinish =>
+  (status, result) => {
+    void (async () => {
+      const fresh = status === 'done' ? parseAlerts(result) : null
+      const before = await readAlerts()
+      await writeJson(
+        ALERTS_FILE,
+        fresh
+          ? { alerts: mergeAlerts(before.alerts, fresh, parseAlertChecks(result), Date.now()), loadedAt: new Date().toISOString(), error: null, removed: before.removed }
+          : { ...before, error: (status === 'done' ? 'Claude did not return a list of alerts' : result).slice(0, 300) },
+      )
+    })().catch((error: unknown) => console.error('[pr-review] the alert list could not be saved', error))
+  }
+
+const ALERTS_EVERY_MS = 60 * 60 * 1000
+
+const readAlertsHourly = async () => {
+  const { loadedAt } = await readAlerts()
+  if (loadedAt && Date.now() - Date.parse(loadedAt) < ALERTS_EVERY_MS - 5 * 60 * 1000) return
+  await refreshAlerts()
 }
 
 export const removeAlert = async (body: Record<string, unknown>) => {
@@ -671,5 +702,9 @@ if (!process.env.VITEST && !process.env.PR_REVIEW_DATA_DIR) {
   if (holder.prReviewWorkCheckTimer) clearInterval(holder.prReviewWorkCheckTimer)
   holder.prReviewWorkCheckTimer = setInterval(() => void runDailyChecks().catch((error: unknown) => console.error('[pr-review] daily spec check failed', error)), CHECK_EVERY_MS)
   holder.prReviewWorkCheckTimer.unref()
+  const alertsHolder = globalThis as { prReviewAlertsTimer?: ReturnType<typeof setInterval> }
+  if (alertsHolder.prReviewAlertsTimer) clearInterval(alertsHolder.prReviewAlertsTimer)
+  alertsHolder.prReviewAlertsTimer = setInterval(() => void readAlertsHourly().catch((error: unknown) => console.error('[pr-review] the hourly alert read failed', error)), CHECK_EVERY_MS)
+  alertsHolder.prReviewAlertsTimer.unref()
 }
 
