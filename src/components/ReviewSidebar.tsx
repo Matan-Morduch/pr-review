@@ -231,7 +231,10 @@ export const ReviewSidebar = ({
       )}
       {typeIndex.status === 'unavailable' && (
         <div className="muted review-hint">
-          Drill-in: <span className="hub-text-changed">by name only. {typeIndex.reason}</span>
+          Drill-in: <span className="hub-text-changed">by name only. {typeIndex.reason}</span>{' '}
+          <button className="link-button" onClick={typeIndex.retry}>
+            Try again
+          </button>
         </div>
       )}
 

@@ -81,13 +81,13 @@ if (head !== INPUT.headSha) {
     const prefix = path.relative(INPUT.worktree, root)
     const inRepo = (file) => (file ? path.join(prefix, file) : undefined)
     try {
-      const raw = execFileSync(binary, [...dirs, '--', ...files], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: 75000, stdio: ['ignore', 'pipe', 'ignore'] })
+      const raw = execFileSync(binary, [...dirs, '--', ...files], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: 240000, stdio: ['ignore', 'pipe', 'ignore'] })
       const result = JSON.parse(raw)
       for (const use of result.uses) uses.push({ ...use, file: inRepo(use.file), defFile: inRepo(use.defFile) })
       for (const impl of result.impls || []) impls.push({ ...impl, file: inRepo(impl.file), ifaceFile: inRepo(impl.ifaceFile) })
       errors.push(...result.errors.slice(0, 10))
     } catch (error) {
-      errors.push(String(error && error.message ? error.message : error).slice(0, 300))
+      errors.push(error && error.code === 'ETIMEDOUT' ? 'The type checker took over 4 minutes on ' + prefix + '. The first run on a new checkout is slow; try again.' : String(error && error.message ? error.message : error).slice(0, 300))
     }
   }
   done({ uses, impls, errors, tookMs: Date.now() - started })
@@ -114,7 +114,7 @@ export const loadTypeIndex = async (body: Record<string, unknown>, host?: string
   const pending =
     running.get(file) ??
     (async () => {
-      const result = await runRemoteNode<{ skipped?: string; uses?: TypeUse[]; impls?: TypeImpl[]; errors?: string[]; tookMs?: number }>(INDEX_SCRIPT, { worktree, headSha, files, source, sourceHash }, host)
+      const result = await runRemoteNode<{ skipped?: string; uses?: TypeUse[]; impls?: TypeImpl[]; errors?: string[]; tookMs?: number }>(INDEX_SCRIPT, { worktree, headSha, files, source, sourceHash }, host, 300_000)
       if (result.skipped) throw new HttpError(409, result.skipped)
       const index: TypeIndex = { headSha, uses: result.uses ?? [], impls: result.impls ?? [], errors: result.errors ?? [], tookMs: result.tookMs ?? 0 }
       if (index.uses.length > 0) await writeJson(file, index)

@@ -150,6 +150,7 @@ export interface TypeIndexState {
   index: UsesByLine | null
   status: 'off' | 'reading' | 'ready' | 'unavailable'
   reason: string | null
+  retry: () => void
 }
 
 const loaded = new Map<string, UsesByLine>()
@@ -158,10 +159,12 @@ const failed = new Map<string, string>()
 export const useTypeIndex = (wanted: Wanted | null): TypeIndexState => {
   const key = wanted ? JSON.stringify([wanted.worktree, wanted.headSha, wanted.files]) : null
   const [, setVersion] = useState(0)
+  const [attempt, setAttempt] = useState(0)
+  const retry = () => setAttempt((count) => count + 1)
   useEffect(() => {
     if (!key || !wanted || loaded.has(key)) return
     let current = true
-    failed.delete(key)
+    if (failed.delete(key)) setVersion((count) => count + 1)
     fetchTypeIndex(wanted.ref, wanted.worktree, wanted.headSha, wanted.files)
       .then((index) => {
         if (index.uses.length === 0) failed.set(key, index.errors[0] ?? 'the type checker found nothing in the changed Go files')
@@ -174,10 +177,10 @@ export const useTypeIndex = (wanted: Wanted | null): TypeIndexState => {
     return () => {
       current = false
     }
-  }, [key])
-  if (!key) return { index: null, status: 'off', reason: null }
+  }, [key, attempt])
+  if (!key) return { index: null, status: 'off', reason: null, retry }
   const index = loaded.get(key) ?? null
-  if (index) return { index, status: 'ready', reason: null }
+  if (index) return { index, status: 'ready', reason: null, retry }
   const reason = failed.get(key) ?? null
-  return { index: null, status: reason ? 'unavailable' : 'reading', reason }
+  return { index: null, status: reason ? 'unavailable' : 'reading', reason, retry }
 }
