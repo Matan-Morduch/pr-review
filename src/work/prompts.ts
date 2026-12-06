@@ -199,6 +199,9 @@ export const withStepContext = (prompt: string, label: string, context: unknown)
   return text ? { prompt: `${prompt}\n\nMatan adds for this step:\n${text}`, shown: `${label}\n\n${text}` } : { prompt, shown: label }
 }
 
+const TICKET_RULE =
+  'Every task has a Linear ticket. The first step of your plan is always: find the ticket for this task (from his links, the pull request title or branch, or a search in Linear); when there is none, create one in the Engineering team, assigned to Matan, with his links and a short description of the task. Creating that ticket does not ask first: Matan approved it by starting the task.'
+
 const TASK_LIMITS =
   'Never merge a pull request, never mark one ready for review, never force-push a branch you did not create, and never write to production. Reading production logs, metrics and the read-only database is fine.'
 
@@ -206,6 +209,7 @@ export const taskPlanPrompt = () =>
   [
     'Step: plan. Read only: change nothing, write nothing anywhere.',
     'Matan gave you a task in his notes, with links. Read the links (Slack threads, pull requests, Linear, Sentry) and find what the task needs that he did not say, for example the ticket id behind a pull request.',
+    TICKET_RULE,
     'Then write a short plan for him to approve: numbered steps, each one a concrete action you will take. Mark a step "asksFirst" when it writes anything outside this machine (pushing a branch, commenting, posting in Slack, changing Linear); you will stop and ask him before it. Reading, running tests and dev testing on demo do not ask first.',
     'List open questions only when you cannot do the task without his answer.',
     ANSWER_LAST,
@@ -220,6 +224,7 @@ export const taskRunPrompt = (plan: readonly { id: string; title: string; detail
     'Step: do the task. Matan approved this plan:',
     ...plan.map((step) => `${step.id}. ${step.title}${step.asksFirst ? ' (ask Matan first)' : ''}${step.detail ? `: ${step.detail}` : ''}`),
     edits.trim() ? `Matan adds:\n${edits.trim()}` : '',
+    'Creating the Linear ticket for this task does not ask first; put its id in the step line.',
     `Do the steps in order. Each time you finish one, write a line on its own, exactly "[step:ID] a few words" (for example "[step:s1] ANCR-7001"), so Matan can follow it in the app.`,
     'Before a step marked "ask Matan first", stop: end your answer with status "waiting" and put the exact action you want to take in "waitingFor". When everything is done, end with status "done". When you cannot go on, end with status "blocked" and say why in the summary.',
     TASK_LIMITS,

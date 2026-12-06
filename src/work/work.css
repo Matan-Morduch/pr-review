@@ -2050,3 +2050,180 @@ a.step-link:hover {
   padding-left: 18px;
   color: var(--you, #ffb340);
 }
+
+/* New work: one composer, centred */
+.nw {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding-top: 8px;
+}
+
+.nw-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.nw-head h1 {
+  margin: 0;
+  font-size: 28px;
+  letter-spacing: -0.01em;
+}
+
+.nw-kinds {
+  margin: 0;
+}
+
+.nw-lead {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.nw-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  background: var(--bg-muted);
+  overflow: hidden;
+}
+
+.nw-card:focus-within {
+  box-shadow: 0 0 0 2px rgb(74 163 255 / 45%);
+}
+
+.nw-text {
+  min-height: 180px;
+  padding: 18px 20px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.nw-text:focus {
+  outline: none;
+}
+
+.nw-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border-muted);
+}
+
+.nw-row-label {
+  flex: none;
+  width: 44px;
+  padding-top: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.nw-row-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.nw-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 4px 3px 4px;
+  border-radius: 8px;
+  background: var(--control);
+  font-size: 12px;
+}
+
+.nw-chip-text {
+  overflow: hidden;
+  max-width: 360px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nw-chip-x {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.nw-chip-x:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.nw-row .wk-add-link {
+  flex: 1;
+  min-width: 240px;
+  display: flex;
+  gap: 8px;
+  margin: 0;
+}
+
+.nw-row .wk-add-link input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.nw-row .wk-add-link input:focus {
+  outline: none;
+}
+
+.nw-row .wk-add-link .btn {
+  padding: 2px 10px;
+  font-size: 12px;
+}
+
+.nw-add-files {
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.nw-hint {
+  font-size: 12px;
+}
+
+.nw-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.nw-where {
+  flex: 1;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.nw-keep {
+  margin: -8px 0 0;
+  font-size: 12px;
+}

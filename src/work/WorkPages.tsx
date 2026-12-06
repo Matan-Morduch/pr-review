@@ -512,9 +512,9 @@ const NEW_KIND_TEXT: Record<WorkKind, { lead: string; placeholder: string; start
     start: 'Investigate',
   },
   task: {
-    lead: 'Paste the links (Slack thread, pull request, Linear, Sentry) and write what you want done, in your own words. Claude reads them and answers with a plan you approve before it starts.',
-    placeholder: 'What to do, for example: find the ticket, dev test it on demo, check in the production logs that users went through it, then bring the PR up to date for me to merge…',
-    start: 'Plan it',
+    lead: 'Work that already exists. Say what you want done and add the links. Claude finds or creates its Linear ticket first.',
+    placeholder: 'What do you want done? For example: dev test it on demo, check in the production logs that users went through it, then bring the PR up to date for me to merge.',
+    start: 'Start now',
   },
 }
 
@@ -534,7 +534,7 @@ export const NewWorkPage = ({ kind: initialKind }: { kind: WorkKind }) => {
   const hasCanvas = draft.links.some((url) => linkKind(url) === 'canvas')
   const text = NEW_KIND_TEXT[kind]
   const canStart = draft.links.length > 0 || draft.notes.trim().length > 0
-  const start = async () => {
+  const start = async (now: boolean) => {
     setStarting(true)
     setError(null)
     try {
@@ -543,7 +543,7 @@ export const NewWorkPage = ({ kind: initialKind }: { kind: WorkKind }) => {
       if (kind === 'ticket') await runWorkStep(created.id, hasCanvas && created.teamMachineName ? { step: 'design', thenUnderstand: true } : { step: 'understand' })
       if (kind === 'idea') await runWorkStep(created.id, { step: 'ask', text: 'Here is my idea (in the notes above). Help me think it through: what do you see in the code, what should stay, what would you change, what is still open?' })
       if (kind === 'alert') await runWorkStep(created.id, { step: 'investigate' })
-      if (kind === 'task') await runWorkStep(created.id, { step: 'task-plan' })
+      if (kind === 'task') await runWorkStep(created.id, { step: 'task-plan', thenRun: now })
       saveNewWork(window.localStorage, kind, { links: [], notes: '' })
       openPage(`?work=${created.id}`)
     } catch (failure) {
@@ -551,90 +551,99 @@ export const NewWorkPage = ({ kind: initialKind }: { kind: WorkKind }) => {
       setStarting(false)
     }
   }
+  const where =
+    kind === 'alert'
+      ? 'Runs on the team machine (anchor-mac), read only until you pick a next step.'
+      : `Runs on the project’s machine, in its own git worktree.${kind === 'task' ? ' Asks you before anything that writes outside the machine.' : ''}${hasCanvas ? ' The design is read on the team machine.' : ''}`
   return (
     <Page title="New work" crumbs={[{ label: 'Start work', href: '?start=1' }, { label: 'New work' }]}>
-      <div className="hub-head">
-        <h1>New work</h1>
-        <div className="wk-switch" role="tablist" aria-label="Kind of work">
-          {(['ticket', 'idea', 'alert', 'task'] as WorkKind[]).map((option) => (
-            <button key={option} role="tab" aria-selected={kind === option} className={kind === option ? 'wk-switch-on' : ''} onClick={() => switchKind(option)}>
-              {KIND_LABEL[option]}
-            </button>
-          ))}
-        </div>
-      </div>
-      <p className="muted hub-lead">{text.lead}</p>
-      {error && <div className="banner banner-error">{error}</div>}
-      <div className="wk-new">
-        <div className="wk-new-main">
-          <section className="wk-panel">
-            <h2>Links</h2>
-            <LinkList links={draft.links.map((url) => ({ url }))} onRemove={(url) => setDraft((current) => ({ ...current, links: current.links.filter((link) => link !== url) }))} />
-            <AddLink onAdd={(url) => setDraft((current) => (current.links.includes(url) ? current : { ...current, links: [...current.links, url] }))} />
-          </section>
-          <section className="wk-panel wk-grow">
-            <h2>Your notes</h2>
-            <textarea
-              className="wk-editor"
-              value={draft.notes}
-              onChange={(event) => setDraft((current) => ({ ...current, notes: event.target.value }))}
-              onPaste={(event) => {
-                const pasted = pastedFiles(event)
-                if (pasted.length > 0) {
-                  event.preventDefault()
-                  addFiles(pasted)
-                }
-              }}
-              placeholder={text.placeholder}
-              aria-label="Your notes"
-            />
-            <div className="wk-files">
-              <label className="btn">
-                Add screenshots or files
-                <input type="file" multiple hidden onChange={(event) => addFiles([...(event.target.files ?? [])])} />
-              </label>
-              <span className="muted">or paste a screenshot into the notes</span>
-              {files.map((file) => (
-                <span className="wk-file" key={file.name}>
-                  {file.name}
-                  <button className="link-button" onClick={() => setFiles((current) => current.filter((candidate) => candidate !== file))}>
-                    Remove
+      <div className="nw">
+        <header className="nw-head">
+          <h1>New {KIND_LABEL[kind].toLowerCase()}</h1>
+          <div className="wk-switch nw-kinds" role="tablist" aria-label="Kind of work">
+            {(['ticket', 'idea', 'alert', 'task'] as WorkKind[]).map((option) => (
+              <button key={option} role="tab" aria-selected={kind === option} className={kind === option ? 'wk-switch-on' : ''} onClick={() => switchKind(option)}>
+                {KIND_LABEL[option]}
+              </button>
+            ))}
+          </div>
+          <p className="nw-lead">{text.lead}</p>
+        </header>
+        {error && <div className="banner banner-error">{error}</div>}
+        <section className="nw-card" aria-label="Your work">
+          <textarea
+            className="nw-text"
+            autoFocus
+            value={draft.notes}
+            onChange={(event) => setDraft((current) => ({ ...current, notes: event.target.value }))}
+            onPaste={(event) => {
+              const pasted = pastedFiles(event)
+              if (pasted.length > 0) {
+                event.preventDefault()
+                addFiles(pasted)
+              }
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && canStart && !starting) {
+                event.preventDefault()
+                void start(kind === 'task')
+              }
+            }}
+            placeholder={text.placeholder}
+            aria-label="What you want"
+          />
+          <div className="nw-row">
+            <span className="nw-row-label">Links</span>
+            <div className="nw-row-body">
+              {draft.links.map((url) => (
+                <span className="nw-chip" key={url} title={url}>
+                  <span className={`wk-badge wk-badge-${linkKind(url)}`}>{LINK_LABEL[linkKind(url)]}</span>
+                  <span className="nw-chip-text">{url.replace(/^https?:\/\//, '')}</span>
+                  <button className="nw-chip-x" aria-label={`Remove ${url}`} onClick={() => setDraft((current) => ({ ...current, links: current.links.filter((link) => link !== url) }))}>
+                    ×
                   </button>
                 </span>
               ))}
+              <AddLink onAdd={(url) => setDraft((current) => (current.links.includes(url) ? current : { ...current, links: [...current.links, url] }))} />
             </div>
-            <div className="muted wk-hint">Your notes and links are kept in this browser until you start. Files are not: add them right before you start.</div>
-          </section>
-        </div>
-        <aside className="wk-new-side">
-          <section className="wk-panel">
-            <h2>What Claude will read</h2>
-            <ul className="wk-checklist">
-              {draft.links.map((url) => (
-                <li key={url}>
-                  {LINK_LABEL[linkKind(url)]}
-                  {linkKind(url) === 'canvas' ? ' (read on the team machine, saved with the work)' : ''}
-                </li>
+          </div>
+          <div className="nw-row">
+            <span className="nw-row-label">Files</span>
+            <div className="nw-row-body">
+              {files.map((file) => (
+                <span className="nw-chip" key={file.name}>
+                  <span className="nw-chip-text">{file.name}</span>
+                  <button className="nw-chip-x" aria-label={`Remove ${file.name}`} onClick={() => setFiles((current) => current.filter((candidate) => candidate !== file))}>
+                    ×
+                  </button>
+                </span>
               ))}
-              {draft.notes.trim() && <li>Your notes</li>}
-              {files.length > 0 && <li>{files.length} file{files.length === 1 ? '' : 's'}</li>}
-              {!canStart && <li className="muted">Nothing yet</li>}
-            </ul>
-          </section>
-          <section className="wk-panel">
-            <h2>Where it runs</h2>
-            <div className="muted">
-              {kind === 'alert'
-                ? 'On the team-account machine (anchor-mac). Read only until you pick a next step.'
-                : kind === 'task'
-                ? 'On the project’s machine (dev-vm unless the project says otherwise), in its own git worktree. Read only until you approve the plan; it asks again before any write outside the machine.'
-                : `On the project's machine (dev-vm unless the project says otherwise), in its own git worktree.${hasCanvas ? ' The design is read on the team-account machine.' : ''}`}
+              <label className="link-button nw-add-files">
+                Add screenshots or files
+                <input type="file" multiple hidden onChange={(event) => addFiles([...(event.target.files ?? [])])} />
+              </label>
+              <span className="muted nw-hint">or paste a screenshot into the text</span>
             </div>
-          </section>
-          <button className="btn btn-primary wk-start" disabled={!canStart || starting} onClick={() => void start()}>
-            {starting ? 'Starting…' : text.start}
-          </button>
-        </aside>
+          </div>
+        </section>
+        <footer className="nw-actions">
+          <span className="muted nw-where">{where}</span>
+          {kind === 'task' ? (
+            <>
+              <button className="btn" disabled={!canStart || starting} onClick={() => void start(false)} title="Claude reads the links and answers with a plan; nothing runs until you approve it">
+                Plan first
+              </button>
+              <button className="btn btn-primary" disabled={!canStart || starting} onClick={() => void start(true)} title="Claude plans and starts right away. It still asks you before anything that writes outside the machine">
+                {starting ? 'Starting…' : 'Start now'}
+              </button>
+            </>
+          ) : (
+            <button className="btn btn-primary" disabled={!canStart || starting} onClick={() => void start(false)}>
+              {starting ? 'Starting…' : text.start}
+            </button>
+          )}
+        </footer>
+        <p className="muted nw-keep">Your text and links stay in this browser until you start; files do not. ⌘↩ starts{kind === 'task' ? ' right away' : ''}.</p>
       </div>
     </Page>
   )

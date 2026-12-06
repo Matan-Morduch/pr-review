@@ -457,6 +457,7 @@ export const afterWork =
       }
       const saved = await change(work.id, (item) => applyResult(item, work.step, status, result, work.payload, at))
       if (work.step === 'design' && work.payload?.thenUnderstand === true) await runStep(saved.id, { step: 'understand' }).catch((error: unknown) => console.error('[pr-review] could not start reading', error))
+      if (work.step === 'task-plan' && work.payload?.thenRun === true && status === 'done' && saved.task && saved.task.plan.length > 0) await runStep(saved.id, { step: 'task-run' }).catch((error: unknown) => console.error('[pr-review] could not start the task', error))
     })().catch((error: unknown) => console.error('[pr-review] a work step result could not be saved', error))
   }
 
@@ -490,7 +491,7 @@ export const runStep = async (id: string, body: Record<string, unknown>): Promis
   const machine = team ? (await machineFor(step === 'check' ? 'check' : 'design', item.ticket)).machine : await machineById(item.machine)
   if (!machine) throw new HttpError(409, `The machine ${item.machine} is no longer in Settings → Machines`)
   const at = new Date().toISOString()
-  const payload: Record<string, unknown> = {}
+  const payload: Record<string, unknown> = step === 'task-plan' && body.thenRun === true ? { thenRun: true } : {}
   let prompt: string
   let shown: string = step === 'task-run' && typeof body.approve === 'string' && body.approve.trim() ? `Yes: ${body.approve.trim().slice(0, 600)}` : STEP_LABEL[step]
   let cwd: string

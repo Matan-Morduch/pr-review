@@ -79,3 +79,16 @@ describe('task prompts', () => {
     expect(taskContinuePrompt('Push the rebased branch to #13001?', 'yes, but squash first')).toContain('Matan said yes to: Push the rebased branch to #13001?')
   })
 })
+
+describe('every task has a Linear ticket', () => {
+  it('the plan always starts by finding the ticket, or creating one when there is none', () => {
+    const prompt = taskPlanPrompt()
+    expect(prompt).toContain('first step')
+    expect(prompt).toContain('create one')
+  })
+
+  it('running may create the ticket without asking, and nothing else without asking', () => {
+    const prompt = taskRunPrompt([{ id: 's1', title: 'Find or create the ticket', detail: '', asksFirst: false }], '')
+    expect(prompt).toContain('Creating the Linear ticket for this task does not ask first')
+  })
+})
