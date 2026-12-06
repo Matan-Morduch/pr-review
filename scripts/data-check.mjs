@@ -15,7 +15,7 @@ const look = () => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const name = prefix ? `${prefix}/${entry.name}` : entry.name
       if (entry.isDirectory()) {
-        if (entry.name !== 'typeindex' && entry.name !== 'runs') walk(path.join(dir, entry.name), name)
+        if (entry.name !== 'typeindex' && entry.name !== 'runs' && entry.name !== 'media') walk(path.join(dir, entry.name), name)
         continue
       }
       if (entry.name.endsWith('.tmp')) continue

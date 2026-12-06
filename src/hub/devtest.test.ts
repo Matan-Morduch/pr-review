@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bugOutcome, devtestBadges, type DevtestJob, isTestRepo, parseDevtest, scoreLine, ticketRequest } from './devtest'
+import { bugMedia, bugOutcome, devtestBadges, isShortFormat, jobMedia, type DevtestJob, isTestRepo, parseDevtest, scoreLine, ticketRequest } from './devtest'
 
 const job = (over: Partial<DevtestJob>): DevtestJob => ({ id: 'j', ticket: 'ANCR-1', kind: 'devtest', subject: 'ANCR-1', state: 'done', seen: false, finishedAt: '2026-12-06T10:00:00Z', result: null, ...over })
 
@@ -31,7 +31,7 @@ describe('devtestBadges', () => {
 })
 
 describe('bugOutcome', () => {
-  const bug = { title: 'Broken', area: 'backend' as const, sure: true, today: '1. click', expected: 'blocked', evidence: '' }
+  const bug = { title: 'Broken', summary: '', area: 'backend' as const, sure: true, steps: [], today: '1. click', expected: 'blocked', actual: '', dev: '', media: [] }
   it('follows the ticket job of the bug', () => {
     const request = ticketRequest(bug, 'fix')
     expect(request.input.detail).toBe('What happens today:\n1. click\n\nWhat should happen:\nblocked')
@@ -45,4 +45,31 @@ describe('bugOutcome', () => {
 it('isTestRepo matches only the playwright repo', () => {
   expect(isTestRepo('anchor-g/playwright-e2e')).toBe(true)
   expect(isTestRepo('anchor-g/mono')).toBe(false)
+})
+
+describe('media', () => {
+  it('keeps only safe file names, and gathers the pictures of a bug from its steps', () => {
+    const report = parseDevtest({
+      video: 'full-run.webm',
+      bugs: [{ title: 'B', summary: 'Short', media: [{ file: 'a.png', caption: 'the error' }, { file: '../etc/passwd' }], steps: [{ text: 'Click Schedule', media: 'b.png' }, { text: 'See it', media: 'a.png' }, { text: '' }] }],
+    })!
+    expect(report.video).toBe('full-run.webm')
+    expect(report.bugs[0].steps).toEqual([{ text: 'Click Schedule', media: 'b.png' }, { text: 'See it', media: 'a.png' }])
+    expect(bugMedia(report.bugs[0])).toEqual([{ file: 'a.png', caption: 'the error' }, { file: 'b.png', caption: 'Click Schedule' }])
+    expect(isShortFormat(report)).toBe(true)
+    expect(isShortFormat(parseDevtest({ bugs: [{ title: 'old', detail: 'long' }] })!)).toBe(false)
+  })
+
+  it('passes the pictures to the ticket job as paths on the machine', () => {
+    const report = parseDevtest({ bugs: [{ title: 'B', summary: 'Short', media: [{ file: 'a.png', caption: 'the error' }] }] })!
+    expect(ticketRequest(report.bugs[0], 'fix', 'job-1').input.media).toBe('~/pr-review-media/job-1/a.png (the error)')
+  })
+})
+
+it('jobMedia gathers the pictures, case videos and the full run of any job', () => {
+  expect(jobMedia({ media: [{ file: 'a.png', caption: 'x' }], cases: [{ media: [{ file: 'tc-1.webm' }] }], video: 'run.webm' })).toEqual([
+    { file: 'a.png', caption: 'x' },
+    { file: 'tc-1.webm', caption: '' },
+    { file: 'run.webm', caption: 'The full run' },
+  ])
 })

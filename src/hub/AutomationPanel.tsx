@@ -631,6 +631,7 @@ export const AutomationPanel = ({ ticket, prs, teamPrs }: { ticket: string; prs:
                             ask={ask}
                             asked={asked}
                             onDismiss={(title) => void dismissDevtestBug(ticket, job.id, title).then((answer) => setJobs(answer.jobs))}
+                            onChanged={loadJobs}
                           />
                         ) : job.answer ? (
                           <ClaudeText text={readableAnswer(job.answer)} />

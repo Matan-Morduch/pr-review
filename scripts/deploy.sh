@@ -13,7 +13,7 @@ fi
 npx tsc --noEmit -p .
 npx vitest run >/dev/null
 STAMP="$(date +%Y%m%d-%H%M%S)"
-ssh "$TARGET" "cd ~/pr-review && mkdir -p ~/backups/pr-review && tar -czf ~/backups/pr-review/predeploy-$STAMP.tar.gz --exclude=data/typeindex data && ls -t ~/backups/pr-review/predeploy-*.tar.gz | tail -n +21 | xargs -r rm --" || { echo "Not deploying: the backup before the deploy failed"; exit 1; }
+ssh "$TARGET" "cd ~/pr-review && mkdir -p ~/backups/pr-review && tar -czf ~/backups/pr-review/predeploy-$STAMP.tar.gz --exclude=data/typeindex --exclude=data/media data && ls -t ~/backups/pr-review/predeploy-*.tar.gz | tail -n +21 | xargs -r rm --" || { echo "Not deploying: the backup before the deploy failed"; exit 1; }
 echo "backup: ~/backups/pr-review/predeploy-$STAMP.tar.gz"
 ssh "$TARGET" node - save < scripts/data-check.mjs || { echo "Not deploying: the data check failed"; exit 1; }
 rsync -az --delete --exclude node_modules --exclude data --exclude dist --exclude .git --exclude .vitest ./ "$TARGET:pr-review/"

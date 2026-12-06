@@ -26,7 +26,8 @@ import { loadSlackChannels, slackChannels } from './slackChannels.ts'
 import { changeFutureIdeas, loadFutureIdeas } from './futureIdeas.ts'
 import { addWorkFile, adoptFixTicket, afterAlerts, afterWork, closeInvestigation, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, removeAlert, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
 import { listAgents } from './agents.ts'
-import { afterJob, agentTranscript, devtestStates, dismissBug, isJobFollowUp, jobNotices, messageAgent, retryAgent, listJobs, markJobSeen, onFixOpenedPr, requestJob, stopJob } from './jobs.ts'
+import { serveMedia } from './media.ts'
+import { afterJob, agentTranscript, devtestStates, dismissBug, rewriteReport, isJobFollowUp, jobNotices, messageAgent, retryAgent, listJobs, markJobSeen, onFixOpenedPr, requestJob, stopJob } from './jobs.ts'
 import { markBuildersApplied, publicSkipReview, readSkipReview, saveSkipReview } from './skipReview.ts'
 import { type AfterReview, isAfterReview } from '../src/review/afterReview.ts'
 import { feedbackReport } from '../src/review/feedbackReport.ts'
@@ -516,6 +517,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/agents/transcript' && req.method === 'GET') return remote(agentTranscript(url.searchParams.get('id') ?? ''))
   if (url.pathname === '/jobs' && req.method === 'GET') return listJobs(requireTicket(url.searchParams.get('ticket')))
   if (url.pathname === '/jobs' && req.method === 'POST') return remote(requestJob(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))
+  if (url.pathname === '/jobs/rewrite' && req.method === 'POST') return remote(rewriteReport(await requireJson(req)))
   if (url.pathname === '/jobs/dismiss-bug' && req.method === 'POST') return dismissBug(requireTicket(url.searchParams.get('ticket')), await requireJson(req))
   if (url.pathname === '/jobs/stop' && req.method === 'POST') return stopJob(requireTicket(url.searchParams.get('ticket')), await requireJson(req))
   if (url.pathname === '/automation/linear-states' && req.method === 'GET') return remote(linearStates(requireTicket(url.searchParams.get('ticket'))).then((states) => ({ states })))
@@ -700,6 +702,10 @@ export const apiMiddleware = (req: IncomingMessage, res: ServerResponse) => {
       })
       return
     }
+  }
+  if (url.pathname === '/media' && req.method === 'GET') {
+    serveMedia(req, res, url.searchParams.get('job') ?? '', url.searchParams.get('file') ?? '')
+    return
   }
   if (url.pathname === '/automation/bug-file' && req.method === 'GET') {
     void loadBugFile(url.searchParams.get('path') ?? '')

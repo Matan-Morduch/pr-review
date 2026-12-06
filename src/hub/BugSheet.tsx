@@ -5,6 +5,8 @@ import { timeAgo } from '../lib/time'
 import { useLockScroll } from '../lib/useLockScroll'
 import { jobsOfBug } from './automation'
 import { BugChat } from './BugChat'
+import { jobMedia } from './devtest'
+import { MediaStrip } from './MediaViewer'
 import { useBugDetail } from './bugDetail'
 import { JOB_TITLE, readableAnswer } from './jobs'
 
@@ -103,6 +105,7 @@ export const BugSheet = ({ id, project, title, jobs, status, onSeen, onClose }: 
                             Mark as seen
                           </button>
                         )}
+                        <MediaStrip jobId={job.id} media={jobMedia(job.result)} />
                         {job.answer ? <ClaudeText text={readableAnswer(job.answer)} /> : <span className="muted">No answer.</span>}
                       </div>
                     </details>

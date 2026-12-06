@@ -432,6 +432,7 @@ export const fetchJobs = (ticket: string) => request<{ jobs: JobView[] }>(jobsPa
 
 export const requestJob = (ticket: string, job: JobRequest) => request<{ jobs: JobView[] }>(jobsPath('', ticket), { method: 'POST', ...json(job) })
 
+export const rewriteDevtest = (id: string) => request<{ ok: true }>('/api/jobs/rewrite', { method: 'POST', ...json({ id }) })
 export const dismissDevtestBug = (ticket: string, id: string, title: string) => request<{ jobs: JobView[] }>(jobsPath('/dismiss-bug', ticket), { method: 'POST', ...json({ id, title }) })
 export const stopJob = (ticket: string, id: string) => request<{ jobs: JobView[] }>(jobsPath('/stop', ticket), { method: 'POST', ...json({ id }) })
 

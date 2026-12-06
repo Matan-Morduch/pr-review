@@ -56,6 +56,24 @@ export const JOB_TITLE: Record<JobKind, string> = {
 
 const ENDING = (shape: string) => `Finish with one line of JSON and nothing after it:\n${shape}`
 
+export const DEVTEST_SHAPE =
+  '{"branch": "devtest/…", "runUrl": "", "video": "file name of the one full-run video", "passed": 0, "failed": 0, "cases": [{"id": "TC-001", "title": "one line: what the user does and what they should see", "passed": true, "note": "for a failure only: what went wrong, in one line", "media": [{"file": "", "caption": ""}]}], "bugs": [{"title": "at most twelve words", "summary": "one plain sentence a product manager understands, no code names", "area": "backend" | "frontend", "sure": true | false, "steps": [{"text": "one short user action with real values", "media": "file name of its screenshot, or empty"}], "actual": "what the user sees at the end, one line", "expected": "what they should see instead, one line", "dev": "for developers only: requests, responses, error codes, the cause in the code", "media": [{"file": "", "caption": "one line saying what the picture shows"}]}], "questions": ["one question for product per entry"], "setup": "accounts used, test bugs you fixed, anything unusual: at most four short lines"}'
+
+export const WRITING_RULE =
+  'Write for a person who does not know the code. Every text outside "dev" is short and plain: no endpoint paths, error codes, function names or ids there; those go in "dev". Steps are separate entries of at most fifteen words each, with real values (names, amounts, buttons).'
+
+export const mediaRule = (dir: string) =>
+  `Pictures and video, so Matan sees what happened: record video of every test (video: 'on' in the Playwright config of your run) and take a screenshot at each important step and at every failure. Save every picture and video you want to show in ${dir} (create it), with short file names such as tc-013-step-2.png. Keep the video of every failed case and one video of one full run that passed; delete the other videos. Keep each video under 20 MB. Only files in that folder can be shown, so copy them there; name them in the JSON by file name only.`
+
+export const rewritePrompt = (dir: string) =>
+  [
+    'Matan finds your dev test report hard to read. Rewrite it in the shape below. Do not test again and change nothing in the code, Linear, Slack or the playwright-e2e repo.',
+    WRITING_RULE,
+    `Pictures: when screenshots or videos from this dev test are still on this machine (from your exploration or the Playwright run, for example test-results or /tmp folders), copy the useful ones into ${dir} (create it) and name them in the JSON by file name only. Keep each video under 20 MB. Leave "media" empty when you have none.`,
+    'Before the JSON write at most one short line.',
+    ENDING(DEVTEST_SHAPE),
+  ].join('\n\n')
+
 export const devtestBranchRule = (name: string) =>
   `Put the plan, as one Markdown file listing the test cases, and the Playwright specs on a new branch named devtest/${name} in the playwright-e2e repo (add a short suffix when that branch exists already), push it, and run the specs on demo from that branch. Do not open a pull request: Matan does not want to see one. When CI can only run from a pull request, open it as a draft and close it, without merging, as soon as the run has finished. Never delete the branch. When the CI run fails for a reason that is not the product (setup, secrets, a flaky runner), fix that and run it again; when it still cannot run in CI, run the specs locally against demo and say so.`
 const LIMITS = 'Never merge a pull request, never push to a main or master branch, never mark a pull request ready for review, never force-push a branch you did not create, and never change anything in production.'
@@ -73,19 +91,19 @@ const PROMPTS: Record<JobKind, PromptOf> = {
       'Then study every failure: reproduce it by hand before calling it a product bug. A failure caused by your own test is not a bug: fix the test and run it again.',
       'For each product bug decide whether it is a backend bug (Go services) or a frontend bug, and whether you are sure it is a real bug. Collect every question that only product can answer.',
       'Do not create Linear tickets, do not open fix pull requests and do not write in Slack; the app does that from your answer, one bug at a time.',
-      'The app shows your JSON as the report, so before the JSON write at most three short lines. Write every text in the JSON for a person who does not know the code: plain words and real values (names, amounts, buttons).',
+      mediaRule(input.mediaDir ?? '~/pr-review-media/run'),
+      `The app shows your JSON as the report, so before the JSON write at most three short lines. ${WRITING_RULE}`,
       LIMITS,
-      ENDING(
-        '{"branch": "devtest/…", "runUrl": "", "passed": 0, "failed": 0, "cases": [{"id": "TC-001", "title": "one line: what the user does and what they should see", "passed": true, "note": "for a failure only: what went wrong, in one line"}], "bugs": [{"title": "one line", "area": "backend" | "frontend", "sure": true | false, "today": "numbered steps with real values, and what the user sees at the end", "expected": "what should happen instead, in one or two lines", "evidence": "the request and response, a log line or a screenshot path"}], "questions": ["one question for product per entry"], "setup": "accounts used, test bugs you fixed, anything unusual: at most four short lines"}',
-      ),
+      ENDING(DEVTEST_SHAPE),
     ].join('\n\n'),
   investigate: (ticket, input) =>
     [
       `Investigate bug ticket ${input.bug} of project ${ticket} with the investigate skill. Read the ticket with its comments and attachments, reproduce on demo when you can, and find the cause in the code.`,
       'Decide where the fix belongs: "backend" (Go services) or "frontend" (frontend packages and TypeScript services). Say "unclear" when you cannot tell.',
       'Explain it with one concrete example that a person who does not know the code can follow, with real values (names, amounts, the buttons clicked), written as two short numbered step lists under the headings "What happens today" and "What should happen": the same steps in both, and what the user sees at the end of each.',
+      `When you reproduce it on a screen, save a screenshot of what the user sees, and a short video when the bug needs several steps, in ${input.mediaDir ?? '~/pr-review-media/run'} (create it); keep each video under 20 MB and name the files in the JSON by file name only.`,
       'Change nothing: no code, no ticket, no message.',
-      ENDING('{"area": "backend" | "frontend" | "unclear", "sure": true | false, "summary": "cause and the place in the code, two or three sentences", "example": "Today: … Expected: …, in two or three plain sentences with the real values"}'),
+      ENDING('{"area": "backend" | "frontend" | "unclear", "sure": true | false, "summary": "cause and the place in the code, two or three sentences", "example": "Today: … Expected: …, in two or three plain sentences with the real values", "media": [{"file": "", "caption": "one line saying what the picture shows"}]}'),
     ].join('\n\n'),
   handover: (ticket, input, settings) =>
     [
@@ -104,13 +122,15 @@ const PROMPTS: Record<JobKind, PromptOf> = {
       'Work in a new git worktree on a new branch from the latest master; do not touch any other checkout or branch. Follow the repository rules: a failing test first, then the fix, all tests of the area green.',
       'Explain it with one concrete example that a person who does not know the code can follow, with real values (names, amounts, the buttons clicked), written as two short numbered step lists under the headings "Before the fix" and "After the fix": the same steps in both, and what the user sees at the end of each. Put this example in your answer and in the description of the pull request.',
       `Open the pull request as a draft, with ${input.bug} in the title in the repository's commit format, and link it to the Linear ticket. Then stop: Matan reviews it.`,
+      `When the fix changes what a user sees, save one screenshot before and one after the fix in ${input.mediaDir ?? '~/pr-review-media/run'} (create it) and name them in the JSON by file name only.`,
       LIMITS,
-      ENDING('{"prUrl": "", "branch": "", "worktree": "absolute path of the worktree you worked in", "summary": "what was wrong and what you changed", "example": "Before the fix: … After the fix: …, in two or three plain sentences with the real values", "tested": "what you ran"}'),
+      ENDING('{"prUrl": "", "branch": "", "worktree": "absolute path of the worktree you worked in", "summary": "what was wrong and what you changed", "example": "Before the fix: … After the fix: …, in two or three plain sentences with the real values", "tested": "what you ran", "media": [{"file": "", "caption": "Before the fix: … / After the fix: …"}]}'),
     ].join('\n\n'),
   verify: (ticket, input) =>
     [
       `The fix for ${input.bugs} (pull request #${input.pr}) of project ${ticket} was merged${input.sha ? ` as commit ${input.sha}` : ''}. First make sure that commit is fully rolled out on demo (notify-deployed skill, status-query mode, check once); when it is not, stop and answer with "fixed": null and what is still rolling out. Then dev test it on demo with the dev-test skill, scoped to this bug: the steps of the ticket, plus one neighbouring case that could have broken.`,
       devtestBranchRule((input.bugs ?? '').split(/[\s,]+/).find(Boolean) ?? `pr-${input.pr}`),
+      mediaRule(input.mediaDir ?? '~/pr-review-media/run'),
       ...(input.hold
         ? [
             `Only one part of this bug is in that pull request. Still open, and not yours to judge: ${input.hold}. Check only what this pull request changed; when the screen cannot show it without the missing part, check it through the API or the database instead.`,
@@ -120,7 +140,7 @@ const PROMPTS: Record<JobKind, PromptOf> = {
             'Then, in Linear, for each of those tickets: when the bug is gone, move it to "Ready for QA" if someone else created it, or to "Done" if Matan created it, and add a comment saying it was checked on demo and how. When the bug is still there, leave the state as it is and add a comment with what you saw.',
           ]),
       'When you could not run the check at all (no access to the feature, demo down, login failed), change nothing in Linear and answer with "fixed": null. Use false only when you saw the bug happen.',
-      ENDING('{"fixed": true | false | null, "detail": "what you did and saw, or what stopped you", "moved": ["ANCR-1 -> Ready for QA"], "branch": "devtest/…", "cases": [{"id": "TC-001", "title": "", "passed": true, "note": ""}]}'),
+      ENDING('{"fixed": true | false | null, "detail": "what you did and saw, or what stopped you", "moved": ["ANCR-1 -> Ready for QA"], "branch": "devtest/…", "video": "", "cases": [{"id": "TC-001", "title": "", "passed": true, "note": "", "media": [{"file": "", "caption": ""}]}]}'),
     ].join('\n\n'),
   ticket: (ticket, input) =>
     [
@@ -128,6 +148,9 @@ const PROMPTS: Record<JobKind, PromptOf> = {
       `Title: ${input.title}`,
       `Description: ${input.detail}`,
       `First search the sub-tickets of ${ticket} for the same bug; when one exists, create nothing and return it.`,
+      ...(input.media
+        ? [`Attach these pictures and videos, which are files on this machine, to the ticket: upload each with the Linear tools (prepare_file_upload) and embed the pictures in the description, each under its caption. Skip a file that is missing.\n${input.media}`]
+        : []),
       ENDING('{"id": "ANCR-1", "url": "", "existed": true | false}'),
     ].join('\n\n'),
   ask: (ticket, input, settings) =>

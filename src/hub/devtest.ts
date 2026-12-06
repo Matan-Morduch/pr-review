@@ -1,17 +1,32 @@
+export interface Media {
+  file: string
+  caption: string
+}
+
 export interface DevtestCase {
   id: string
   title: string
   passed: boolean
   note: string
+  media: Media[]
+}
+
+export interface DevtestStep {
+  text: string
+  media: string
 }
 
 export interface DevtestBug {
   title: string
+  summary: string
   area: 'backend' | 'frontend' | 'unclear'
   sure: boolean
+  steps: DevtestStep[]
   today: string
   expected: string
-  evidence: string
+  actual: string
+  dev: string
+  media: Media[]
 }
 
 export interface DevtestReport {
@@ -23,7 +38,20 @@ export interface DevtestReport {
   setup: string
   branch: string
   runUrl: string
+  video: string
 }
+
+const MEDIA_FILE = /^[\w][\w .()-]*(\/[\w][\w .()-]*)?\.(png|jpe?g|webp|gif|webm|mp4)$/i
+
+export const safeMediaFile = (file: string): string => (MEDIA_FILE.test(file) && !file.includes('..') ? file : '')
+
+export const isVideo = (file: string): boolean => /\.(webm|mp4)$/i.test(file)
+
+export const parseMedia = (value: unknown): Media[] =>
+  (Array.isArray(value) ? value : []).flatMap((entry): Media[] => {
+    const file = safeMediaFile(typeof entry === 'string' ? entry : text((entry as Record<string, unknown> | null)?.file))
+    return file ? [{ file, caption: typeof entry === 'string' ? '' : text((entry as Record<string, unknown>).caption) }] : []
+  })
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '')
 const list = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value.filter((entry): entry is Record<string, unknown> => typeof entry === 'object' && entry !== null) : [])
@@ -37,16 +65,21 @@ export const parseDevtest = (result: Record<string, unknown> | null): DevtestRep
     title: text(entry.title),
     passed: entry.passed === true,
     note: text(entry.note),
+    media: parseMedia(entry.media),
   }))
   const bugs = list(result.bugs)
     .filter((entry) => text(entry.title) !== '')
     .map((entry) => ({
       title: text(entry.title),
+      summary: text(entry.summary),
       area: areaOf(entry.area),
       sure: entry.sure === true,
+      steps: list(entry.steps).flatMap((step) => (text(step.text) ? [{ text: text(step.text), media: safeMediaFile(text(step.media)) }] : [])),
       today: text(entry.today) || text(entry.detail),
       expected: text(entry.expected),
-      evidence: text(entry.evidence),
+      actual: text(entry.actual),
+      dev: text(entry.dev) || text(entry.evidence),
+      media: parseMedia(entry.media),
     }))
   const counted = (value: unknown, fallback: number) => (typeof value === 'number' && Number.isFinite(value) ? value : fallback)
   return {
@@ -58,6 +91,7 @@ export const parseDevtest = (result: Record<string, unknown> | null): DevtestRep
     setup: text(result.setup),
     branch: text(result.branch),
     runUrl: text(result.runUrl),
+    video: safeMediaFile(text(result.video)),
   }
 }
 
@@ -124,6 +158,19 @@ interface TicketJob {
   result: Record<string, unknown> | null
 }
 
+export const isShortFormat = (report: DevtestReport): boolean => report.bugs.every((bug) => bug.summary !== '')
+
+export const bugMedia = (bug: DevtestBug): Media[] => {
+  const fromSteps = bug.steps.filter((step) => step.media !== '').map((step) => ({ file: step.media, caption: step.text }))
+  const byFile = new Map<string, Media>()
+  for (const entry of [...bug.media, ...fromSteps]) if (!byFile.has(entry.file)) byFile.set(entry.file, entry)
+  return [...byFile.values()]
+}
+
+export const mediaDirOf = (jobId: string): string => `~/pr-review-media/${jobId}`
+
+export const mediaUrl = (jobId: string, file: string): string => `/api/media?job=${encodeURIComponent(jobId)}&file=${encodeURIComponent(file)}`
+
 export const bugOutcome = (title: string, dismissed: string[], jobs: TicketJob[]): BugOutcome => {
   if (dismissed.includes(title)) return { state: 'dismissed' }
   const job = jobs.findLast((candidate) => candidate.kind === 'ticket' && candidate.subject === bugSubject(title))
@@ -134,13 +181,28 @@ export const bugOutcome = (title: string, dismissed: string[], jobs: TicketJob[]
   return { state: 'created', id, url: text(job.result?.url), then: job.input.then ?? '' }
 }
 
-export const ticketRequest = (bug: DevtestBug, then?: 'none' | 'fix'): { kind: 'ticket'; subject: string; input: Record<string, string> } => ({
-  kind: 'ticket' as const,
-  subject: bugSubject(bug.title),
-  input: {
-    title: bug.title,
-    detail: [bug.today && `What happens today:\n${bug.today}`, bug.expected && `What should happen:\n${bug.expected}`, bug.evidence && `Evidence:\n${bug.evidence}`].filter(Boolean).join('\n\n'),
-    area: bug.area,
-    ...(then ? { then } : {}),
-  },
-})
+const stepsText = (bug: DevtestBug): string => (bug.steps.length > 0 ? bug.steps.map((step, position) => `${position + 1}. ${step.text}`).join('\n') : bug.today)
+
+export const ticketRequest = (bug: DevtestBug, then?: 'none' | 'fix', fromJob?: string): { kind: 'ticket'; subject: string; input: Record<string, string> } => {
+  const media = fromJob ? bugMedia(bug).map((entry) => `${mediaDirOf(fromJob)}/${entry.file}${entry.caption ? ` (${entry.caption})` : ''}`) : []
+  return {
+    kind: 'ticket' as const,
+    subject: bugSubject(bug.title),
+    input: {
+      title: bug.title,
+      detail: [bug.summary, stepsText(bug) && `What happens today:\n${stepsText(bug)}`, bug.actual && `What the user sees:\n${bug.actual}`, bug.expected && `What should happen:\n${bug.expected}`, bug.dev && `For developers:\n${bug.dev}`].filter(Boolean).join('\n\n'),
+      area: bug.area,
+      ...(then ? { then } : {}),
+      ...(media.length > 0 ? { media: media.join('\n') } : {}),
+    },
+  }
+}
+
+export const jobMedia = (result: Record<string, unknown> | null): Media[] => {
+  if (!result) return []
+  const video = safeMediaFile(text(result.video))
+  const cases = list(result.cases).flatMap((entry) => parseMedia(entry.media))
+  const byFile = new Map<string, Media>()
+  for (const entry of [...parseMedia(result.media), ...cases, ...(video ? [{ file: video, caption: 'The full run' }] : [])]) if (!byFile.has(entry.file)) byFile.set(entry.file, entry)
+  return [...byFile.values()]
+}

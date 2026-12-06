@@ -8,10 +8,11 @@ import { afterImprovementJob, knownImprovements } from './improvements.ts'
 import { machineOfProject } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { readTranscript, repoRoot, syncTool } from './vm.ts'
-import { devtestBadges } from '../src/hub/devtest.ts'
+import { devtestBadges, mediaDirOf } from '../src/hub/devtest.ts'
+import { copyMedia } from './media.ts'
 import type { ServerNotice } from '../src/hub/automation.ts'
 import { reachedFromResult, reachedSteps, stepsView } from '../src/hub/agentSteps.ts'
-import { DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, keepsSession, laneOf, monitorDue, nextToStart, usesDemo, needsYou, parseJobResult, failureLine, retryPrompt } from '../src/hub/jobs.ts'
+import { DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, keepsSession, laneOf, monitorDue, nextToStart, usesDemo, needsYou, parseJobResult, failureLine, retryPrompt, rewritePrompt } from '../src/hub/jobs.ts'
 
 const FILE = path.join(DATA_DIR, 'jobs.json')
 const TICK_MS = 60_000
@@ -120,6 +121,10 @@ export const afterJob =
           await adoptFix({ ticket: job.ticket, prUrl, worktree, sessionId, cwd }).catch((error: unknown) => console.error(`[pr-review] the session of job ${id} could not be attached to its pull request`, error))
         }
       }
+      if (job.state === 'done' && MEDIA_KINDS.has(job.kind)) {
+        const machine = await machineOfProject(job.ticket)
+        await copyMedia(job.id, machine.host).catch((error: unknown) => console.error(`[pr-review] the pictures of job ${id} could not be copied`, error))
+      }
       await afterImprovementJob(job).catch((error: unknown) => console.error(`[pr-review] job ${id} could not update the improvement requests`, error))
       if (job.kind === 'verify' && job.state === 'done') {
         if (job.result?.fixed === true && /^\d+$/.test(job.input.pr ?? '')) await fixSeenOnDemo(job.ticket, Number(job.input.pr))
@@ -145,7 +150,8 @@ const start = async (job: Job): Promise<void> => {
     const kept = own ?? known
     const session = kept && kept.cwd === cwd ? { sessionId: kept.sessionId, resume: true } : { sessionId: randomUUID(), resume: false }
     await changeJob(job.id, (before) => ({ ...before, sessionId: session.sessionId, cwd }))
-    const task = jobPrompt(job.kind === 'improvements' ? { ...job, input: { ...job.input, known: await knownImprovements(job.ticket) } } : job, settings, demoTool)
+    const input = { ...job.input, mediaDir: mediaDirOf(job.id), ...(job.kind === 'improvements' ? { known: await knownImprovements(job.ticket) } : {}) }
+    const task = jobPrompt({ ...job, input }, settings, demoTool)
     const prompt = job.retryReason !== undefined ? retryPrompt(task, job.retryReason) : task
     startRun(jobKey(job.id), { kind: `job:${job.kind}`, prompt, path: cwd, ...session, host: machine.host }, afterJob(followUp), followUp)
   } catch (failure) {
@@ -279,20 +285,32 @@ export const retryAgent = async (body: Record<string, unknown>) => {
   return { ok: true }
 }
 
+const MEDIA_KINDS = new Set<string>(['devtest', 'verify', 'investigate', 'fix'])
+
 const MAX_MESSAGE = 8000
 const AFTER_MESSAGE = 'When this finishes the task you were given in this conversation, end with the same one line of JSON it asked for.'
 
-export const messageAgent = async (body: Record<string, unknown>) => {
-  const job = await findJob(typeof body.id === 'string' ? body.id : '')
-  const text = typeof body.text === 'string' ? body.text.trim().slice(0, MAX_MESSAGE) : ''
-  if (!text) throw new HttpError(400, 'Write a message first')
+const continueJob = async (job: Job, prompt: string) => {
   if (job.state === 'running' || job.state === 'queued') throw new HttpError(409, 'It is still working; wait until it stops')
   if (!job.sessionId || !job.cwd) throw new HttpError(409, 'This job has no Claude session to continue')
   const machine = await machineOfProject(job.ticket)
   const followUp: JobFollowUp = { type: 'job', id: job.id }
   await changeJob(job.id, (before) => ({ ...before, state: 'running', by: 'you', startedAt: new Date().toISOString(), finishedAt: null, stopped: false, seen: false }))
-  startRun(jobKey(job.id), { kind: `job:${job.kind}`, prompt: `Message from Matan:\n${text}\n\n${AFTER_MESSAGE}`, path: job.cwd, sessionId: job.sessionId, resume: true, host: machine.host }, afterJob(followUp), followUp)
+  startRun(jobKey(job.id), { kind: `job:${job.kind}`, prompt, path: job.cwd, sessionId: job.sessionId, resume: true, host: machine.host }, afterJob(followUp), followUp)
   return { ok: true }
+}
+
+export const rewriteReport = async (body: Record<string, unknown>) => {
+  const job = await findJob(typeof body.id === 'string' ? body.id : '')
+  if (job.kind !== 'devtest' || job.state !== 'done') throw new HttpError(409, 'Only a finished dev test can be rewritten')
+  return continueJob(job, rewritePrompt(mediaDirOf(job.id)))
+}
+
+export const messageAgent = async (body: Record<string, unknown>) => {
+  const job = await findJob(typeof body.id === 'string' ? body.id : '')
+  const text = typeof body.text === 'string' ? body.text.trim().slice(0, MAX_MESSAGE) : ''
+  if (!text) throw new HttpError(400, 'Write a message first')
+  return continueJob(job, `Message from Matan:\n${text}\n\n${AFTER_MESSAGE}`)
 }
 
 const AGENT_TRANSCRIPT = 400
