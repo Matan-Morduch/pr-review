@@ -9,6 +9,8 @@ import { attentionOf, projectNeedsYou, waitsOnYou } from './attention'
 import { DRAWER_TICKETS, projectPrNote } from './drawerView'
 import { useMergeQueue } from '../lib/mergeQueue'
 import { setFocusMode, useFocusMode } from '../lib/focusMode'
+import { fetchAgentCounts } from '../api'
+import type { AgentCounts } from './agentsView'
 import { useDrawer, useHub, useStatusFilter } from './useHub'
 
 export const StatusDot = ({ status }: { status: PrStatus }) => <span className={`hub-dot hub-dot-${status}`} aria-hidden />
@@ -243,6 +245,40 @@ const DrawerProject = ({ project, current, showTickets }: { project: HubProject;
 
 export const shortTitle = (title: string) => title.replace(/^[a-z]+(\([^)]*\))?!?:\s*/i, '').replace(/\[[A-Za-z]+-\d+\]\s*/g, '')
 
+const AGENT_COUNTS_EVERY_MS = 15_000
+
+const useAgentCounts = (): AgentCounts | null => {
+  const [counts, setCounts] = useState<AgentCounts | null>(null)
+  useEffect(() => {
+    const load = () => fetchAgentCounts().then((answer) => setCounts(answer.counts), () => undefined)
+    void load()
+    const timer = window.setInterval(() => document.visibilityState === 'visible' && void load(), AGENT_COUNTS_EVERY_MS)
+    return () => window.clearInterval(timer)
+  }, [])
+  return counts
+}
+
+const AgentBadges = ({ counts }: { counts: AgentCounts }) => (
+  <span className="agent-badges">
+    {counts.working > 0 && (
+      <span className="count-badge count-working" title={`${counts.working} working`}>
+        <span className="mini-spinner" aria-hidden="true" />
+        {counts.working}
+      </span>
+    )}
+    {counts.needsYou > 0 && (
+      <span className="count-badge count-you" title={`${counts.needsYou} finished and waiting for you`}>
+        {counts.needsYou}
+      </span>
+    )}
+    {counts.failed > 0 && (
+      <span className="count-badge count-failed" title={`${counts.failed} failed`}>
+        {counts.failed}
+      </span>
+    )}
+  </span>
+)
+
 const pageParam = (name: string) => new URLSearchParams(window.location.search).has(name)
 
 const NAV = [
@@ -259,6 +295,7 @@ export const Drawer = ({ current }: { current: Current }) => {
   const { hub, error } = useHub()
   const [showTickets, setShowTickets] = useState(() => window.localStorage.getItem(DRAWER_TICKETS) !== 'false')
   const { entries: queue } = useMergeQueue()
+  const agentCounts = useAgentCounts()
   useFocusMode()
   const queueNeedsYou = queue.some((entry) => entry.state === 'stopped' || entry.needsYou)
   const youCount = (hub?.projects ?? []).flatMap((project) => project.prs).filter((pr) => waitsOnYou(pr.status)).length
@@ -275,6 +312,7 @@ export const Drawer = ({ current }: { current: Current }) => {
             {item.label}
             {item.href === '?today=1' && youCount > 0 && <span className="count-badge count-you">{youCount}</span>}
             {item.href === '?merge=1' && queue.length > 0 && <span className={`count-badge${queueNeedsYou ? ' count-you' : ''}`}>{queue.length}</span>}
+            {item.href === '?agents=1' && agentCounts && <AgentBadges counts={agentCounts} />}
           </a>
         ))}
       </nav>

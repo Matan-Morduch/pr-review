@@ -46,6 +46,7 @@ import {
   WORK_ID,
   type WorkItem,
   type WorkKind,
+  STEP_LABEL,
 } from '../src/work/work.ts'
 import {
   alertsPrompt,
@@ -363,23 +364,6 @@ export const isWorkFollowUp = (value: unknown): value is WorkFollowUp => {
   return typeof work === 'object' && work !== null && typeof work.id === 'string' && WORK_ID.test(work.id) && typeof work.step === 'string' && typeof work.team === 'boolean'
 }
 
-const STEP_LABEL: Record<StepName, string> = {
-  design: 'Read the design canvas',
-  understand: 'Read the ticket, the design and the threads',
-  ask: 'Message',
-  specify: 'Write the spec and find the questions',
-  clarify: 'Find the questions',
-  answer: 'Write your answers into the spec',
-  plan: 'Write the plan, with its audits',
-  split: 'Write the tasks and split them into slices',
-  launch: 'Start the slices',
-  'idea-ticket': 'Draft the Linear ticket',
-  'create-ticket': 'Create the ticket in Linear',
-  investigate: 'Investigate and assess',
-  fix: 'Fix, test, open a draft PR',
-  reply: 'Send the reply in the thread',
-  check: 'Compare spec, design and Slack',
-}
 
 const NEXT_STAGE: Partial<Record<StepName, string>> = {
   specify: 'clarify',

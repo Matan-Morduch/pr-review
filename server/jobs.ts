@@ -232,7 +232,7 @@ const cleanInput = (value: unknown): Record<string, string> => {
 
 const AGENTS_FINISHED_MS = 24 * 60 * 60 * 1000
 
-export const listAgents = async () => {
+export const jobAgents = async () => {
   const now = Date.now()
   const jobs = (await read()).jobs.filter((job) => job.state === 'running' || job.state === 'queued' || (job.finishedAt !== null && now - Date.parse(job.finishedAt) < AGENTS_FINISHED_MS))
   return {
@@ -252,7 +252,11 @@ export const listAgents = async () => {
         summary: job.state === 'done' || job.state === 'failed' ? jobSummary(job) : '',
         prUrl: typeof job.result?.prUrl === 'string' ? job.result.prUrl : null,
         hasSession: Boolean(job.sessionId && job.cwd),
+        sessionId: job.sessionId ?? null,
         failure: job.state === 'failed' && !job.stopped ? failureLine(job.answer) : '',
+        seen: job.seen,
+        needsYou: needsYou(job),
+        href: `?agent=${encodeURIComponent(job.id)}`,
       }))
       .reverse(),
   }
@@ -270,7 +274,7 @@ export const retryAgent = async (body: Record<string, unknown>) => {
   const reason = job.stopped ? 'Matan stopped it.' : failureLine(job.answer)
   await changeJob(job.id, (before) => ({ ...before, state: 'queued', by: 'you', retryReason: reason, startedAt: null, finishedAt: null, result: null, answer: null, seen: false, stopped: false, reached: {} }))
   await pump(job.ticket)
-  return listAgents()
+  return { ok: true }
 }
 
 const MAX_MESSAGE = 8000
@@ -286,7 +290,7 @@ export const messageAgent = async (body: Record<string, unknown>) => {
   const followUp: JobFollowUp = { type: 'job', id: job.id }
   await changeJob(job.id, (before) => ({ ...before, state: 'running', by: 'you', startedAt: new Date().toISOString(), finishedAt: null, stopped: false, seen: false }))
   startRun(jobKey(job.id), { kind: `job:${job.kind}`, prompt: `Message from Matan:\n${text}\n\n${AFTER_MESSAGE}`, path: job.cwd, sessionId: job.sessionId, resume: true, host: machine.host }, afterJob(followUp), followUp)
-  return listAgents()
+  return { ok: true }
 }
 
 const AGENT_TRANSCRIPT = 400

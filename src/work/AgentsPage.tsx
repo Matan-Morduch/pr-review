@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { type AgentView, fetchAgents, fetchAgentTranscript, messageAgent, retryAgent, type Transcript } from '../api'
+import { type AgentView, fetchAgents, fetchAgentTranscript, markAgentSeen, messageAgent, retryAgent, type Transcript } from '../api'
 import { ClaudeText } from '../components/Markdown'
 import { toConsoleItems } from '../lib/transcript'
 import { Drawer, HubTopBar } from '../hub/Chrome'
@@ -30,20 +30,28 @@ const Working = ({ agent }: { agent: AgentView }) => {
   return (
     <article className="agent-card">
       <div className="agent-head">
-        <span className="agent-live" aria-hidden="true">
-          <span className="spinner" />
+        <span className={agent.state === 'queued' ? 'agent-live agent-live-queued' : 'agent-live'} aria-label={agent.state === 'queued' ? 'Queued' : 'Working'}>
+          <span className="agent-orbit" />
         </span>
         <div className="agent-what">
           <strong>{agent.subject || agent.title}</strong>
           <span className="muted">
-            {agent.title} · <a href={projectLink(agent.ticket)} onClick={follow(projectLink(agent.ticket))} className="hub-code">{agent.ticket}</a> · {agent.state === 'queued' ? `queued ${timeAgo(agent.createdAt)}` : `working for ${formatDuration(elapsed)}`}
+            {agent.continuedIn ? agent.continuedIn.label : agent.title}
+            {agent.ticket && (
+              <>
+                {' · '}
+                <a href={projectLink(agent.ticket)} onClick={follow(projectLink(agent.ticket))} className="hub-code">
+                  {agent.ticket}
+                </a>
+              </>
+            )}
+            {' · '}
+            {agent.state === 'queued' ? `queued ${timeAgo(agent.createdAt)}` : `working for ${formatDuration(elapsed)}`}
           </span>
         </div>
-        {agent.hasSession && (
-          <a className="btn" href={consoleLink(agent.id)} onClick={follow(consoleLink(agent.id))}>
-            Console
-          </a>
-        )}
+        <a className="btn" href={agent.continuedIn?.href ?? agent.href} onClick={follow(agent.continuedIn?.href ?? agent.href)}>
+          {agent.hasSession && !agent.continuedIn ? 'Console' : 'Open'}
+        </a>
         {pr && (
           <a className="btn" href={pr} onClick={follow(pr)}>
             Open the PR
@@ -51,9 +59,14 @@ const Working = ({ agent }: { agent: AgentView }) => {
         )}
       </div>
       {agent.steps && <StepTrack steps={agent.steps} />}
-      {agent.activity && (
+      {agent.state === 'running' && (
         <div className="agent-activity" title="The last thing Claude did">
-          {agent.activity}
+          <span className="agent-dots" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+          </span>
+          <span className="agent-activity-text">{agent.activity || 'Starting…'}</span>
         </div>
       )}
     </article>
@@ -69,7 +82,8 @@ export const AgentsPage = () => {
   const retry = async (id: string) => {
     setBusy(id)
     try {
-      setAgents((await retryAgent(id)).jobs)
+      await retryAgent(id)
+      setAgents((await fetchAgents()).jobs)
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure))
     }
@@ -102,7 +116,7 @@ export const AgentsPage = () => {
         {error && <div className="banner banner-error">{error}</div>}
         <section className="agent-group" aria-label="Working now">
           <h2>Working now</h2>
-          {agents && working.length === 0 && <div className="muted agent-empty">No agent is working. Research, builds and fixes you start show up here with their steps.</div>}
+          {agents && working.length === 0 && <div className="muted agent-empty">No Claude is working right now. Every run shows up here: research, builds, fixes, investigations, PR sessions and the orchestrator.</div>}
           {working.map((agent) => (
             <Working key={agent.id} agent={agent} />
           ))}
@@ -114,12 +128,14 @@ export const AgentsPage = () => {
               {finished.map((agent) => {
                 const pr = agent.prUrl ? prPage(agent.prUrl) : null
                 return (
-                  <div className="wk-row agent-row" key={agent.id}>
+                  <div className={`wk-row agent-row${agent.needsYou && !agent.seen ? ' agent-row-you' : ''}`} key={agent.id}>
                     <span className={`agent-state agent-state-${agent.state}`}>{STATE_WORD[agent.state]}</span>
                     <span className="wk-row-title">
                       <strong>{agent.subject || agent.title}</strong>
                       <span className="muted"> · {agent.title}</span>
-                      <span className={agent.state === 'failed' ? 'agent-failure' : 'muted agent-summary'}>{agent.failure || agent.summary}</span>
+                      <span className={agent.state === 'failed' ? 'agent-failure' : 'muted agent-summary'} title={agent.failure || agent.summary}>
+                        {agent.failure || agent.summary}
+                      </span>
                     </span>
                     <a className="hub-code" href={projectLink(agent.ticket)} onClick={follow(projectLink(agent.ticket))}>
                       {agent.ticket}
@@ -136,7 +152,14 @@ export const AgentsPage = () => {
                       </button>
                     )}
                     {agent.hasSession && (
-                      <a className="btn btn-sm" href={consoleLink(agent.id)} onClick={follow(consoleLink(agent.id))}>
+                      <a
+                        className="btn btn-sm"
+                        href={consoleLink(agent.id)}
+                        onClick={(event) => {
+                          if (!agent.seen) void markAgentSeen(agent.id)
+                          follow(consoleLink(agent.id))(event)
+                        }}
+                      >
                         Console
                       </a>
                     )}
@@ -173,6 +196,9 @@ export const AgentConsolePage = ({ id }: { id: string }) => {
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure))
     }
+  }, [id])
+  useEffect(() => {
+    void markAgentSeen(id).catch(() => undefined)
   }, [id])
   useEffect(() => {
     document.title = 'Agent console — PR Review'

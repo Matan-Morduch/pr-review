@@ -1,4 +1,5 @@
 import type { StepView } from './hub/agentSteps'
+import type { AgentCounts } from './hub/agentsView'
 import type { Improvement } from './hub/improvements'
 import type { FutureIdea } from './work/futureIdeas'
 import type { AlertEntry, StepName, WorkItem, WorkKind } from './work/work'
@@ -408,11 +409,17 @@ export interface AgentView {
   prUrl: string | null
   hasSession: boolean
   failure: string
+  seen: boolean
+  needsYou: boolean
+  href: string
+  continuedIn: { label: string; href: string } | null
 }
 
-export const fetchAgents = () => request<{ jobs: AgentView[] }>('/api/agents')
-export const retryAgent = (id: string) => request<{ jobs: AgentView[] }>('/api/agents/retry', { method: 'POST', ...json({ id }) })
-export const messageAgent = (id: string, text: string) => request<{ jobs: AgentView[] }>('/api/agents/message', { method: 'POST', ...json({ id, text }) })
+export const fetchAgents = () => request<{ jobs: AgentView[]; counts: AgentCounts }>('/api/agents')
+export const fetchAgentCounts = () => request<{ counts: AgentCounts }>('/api/agents/counts')
+export const markAgentSeen = (id: string) => request<{ ok: true }>('/api/agents/seen', { method: 'POST', ...json({ id }) })
+export const retryAgent = (id: string) => request<{ ok: true }>('/api/agents/retry', { method: 'POST', ...json({ id }) })
+export const messageAgent = (id: string, text: string) => request<{ ok: true }>('/api/agents/message', { method: 'POST', ...json({ id, text }) })
 export const fetchAgentTranscript = (id: string) => request<Transcript>(`/api/agents/transcript?id=${encodeURIComponent(id)}`)
 
 export const fetchJobs = (ticket: string) => request<{ jobs: JobView[] }>(jobsPath('', ticket))

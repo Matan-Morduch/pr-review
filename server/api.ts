@@ -24,7 +24,8 @@ import { withOrchestratorRule } from '../src/hub/orchestrator.ts'
 import { loadSlackChannels, slackChannels } from './slackChannels.ts'
 import { changeFutureIdeas, loadFutureIdeas } from './futureIdeas.ts'
 import { addWorkFile, afterAlerts, afterWork, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, removeAlert, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
-import { afterJob, agentTranscript, isJobFollowUp, jobNotices, listAgents, messageAgent, retryAgent, listJobs, markJobSeen, onFixOpenedPr, requestJob, stopJob } from './jobs.ts'
+import { listAgents } from './agents.ts'
+import { afterJob, agentTranscript, isJobFollowUp, jobNotices, messageAgent, retryAgent, listJobs, markJobSeen, onFixOpenedPr, requestJob, stopJob } from './jobs.ts'
 import { markBuildersApplied, publicSkipReview, readSkipReview, saveSkipReview } from './skipReview.ts'
 import { type AfterReview, isAfterReview } from '../src/review/afterReview.ts'
 import { feedbackReport } from '../src/review/feedbackReport.ts'
@@ -502,6 +503,12 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/automation/slack-channels' && req.method === 'GET') return slackChannels()
   if (url.pathname === '/automation/slack-channels' && req.method === 'POST') return remote(loadSlackChannels(requireTicket(url.searchParams.get('ticket'))))
   if (url.pathname === '/agents' && req.method === 'GET') return listAgents()
+  if (url.pathname === '/agents/counts' && req.method === 'GET') return { counts: (await listAgents()).counts }
+  if (url.pathname === '/agents/seen' && req.method === 'POST') {
+    const body = await requireJson(req)
+    await markJobSeen(typeof body.id === 'string' ? body.id : '')
+    return { ok: true }
+  }
   if (url.pathname === '/agents/retry' && req.method === 'POST') return remote(retryAgent(await requireJson(req)))
   if (url.pathname === '/agents/message' && req.method === 'POST') return remote(messageAgent(await requireJson(req)))
   if (url.pathname === '/agents/transcript' && req.method === 'GET') return remote(agentTranscript(url.searchParams.get('id') ?? ''))

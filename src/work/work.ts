@@ -594,3 +594,21 @@ export const visibleAlerts = (alerts: readonly AlertEntry[], removed: readonly s
   const hidden = new Set(removed)
   return alerts.filter((alert) => !hidden.has(alert.link))
 }
+
+export const STEP_LABEL: Record<StepName, string> = {
+  design: 'Read the design canvas',
+  understand: 'Read the ticket, the design and the threads',
+  ask: 'Message',
+  specify: 'Write the spec and find the questions',
+  clarify: 'Find the questions',
+  answer: 'Write your answers into the spec',
+  plan: 'Write the plan, with its audits',
+  split: 'Write the tasks and split them into slices',
+  launch: 'Start the slices',
+  'idea-ticket': 'Draft the Linear ticket',
+  'create-ticket': 'Create the ticket in Linear',
+  investigate: 'Investigate and assess',
+  fix: 'Fix, test, open a draft PR',
+  reply: 'Send the reply in the thread',
+  check: 'Compare spec, design and Slack',
+}

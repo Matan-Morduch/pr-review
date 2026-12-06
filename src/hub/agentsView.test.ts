@@ -1,0 +1,26 @@
+import { describe, expect, it } from 'vitest'
+import { agentCounts, describeRun } from './agentsView'
+
+describe('agent counts for the drawer', () => {
+  it('counts working, failed and waiting on you apart', () => {
+    const agent = (state: string, needsYou = false, seen = false) => ({ state, needsYou, seen }) as never
+    expect(agentCounts([agent('running'), agent('queued'), agent('failed'), agent('failed', true, true), agent('done', true), agent('done'), agent('stopped')])).toEqual({ working: 2, failed: 1, needsYou: 1 })
+  })
+})
+
+describe('naming a Claude run that is not a job', () => {
+  const works = { 'w-0af72a5f502b': 'Billing skipped due to price increase' }
+
+  it('a work step names the work item and opens its page', () => {
+    expect(describeRun('work:w-0af72a5f502b', 'work:investigate', works)).toEqual({ title: 'Investigate and assess', subject: 'Billing skipped due to price increase', href: '?work=w-0af72a5f502b', ticket: null })
+  })
+
+  it('a PR run names the PR and opens its console', () => {
+    expect(describeRun('anchor-g/mono#14023', 'chat', works)).toEqual({ title: 'Answering your message', subject: '#14023', href: '?pr=anchor-g%2Fmono%2314023&tab=console', ticket: null })
+  })
+
+  it('the orchestrator and the alert read have their own names', () => {
+    expect(describeRun('orchestrator:ancr-8052', 'orchestrator', works)).toEqual({ title: 'Orchestrator', subject: 'ANCR-8052', href: '?project=ANCR-8052', ticket: 'ANCR-8052' })
+    expect(describeRun('work-alerts', 'work-alerts', works).title).toBe('Read the alert channels')
+  })
+})

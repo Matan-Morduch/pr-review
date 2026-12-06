@@ -1,0 +1,45 @@
+import { STEP_LABEL, type StepName } from '../work/work'
+
+export interface AgentCounts {
+  working: number
+  failed: number
+  needsYou: number
+}
+
+export const agentCounts = (agents: readonly { state: string; needsYou: boolean; seen: boolean }[]): AgentCounts => ({
+  working: agents.filter((agent) => agent.state === 'running' || agent.state === 'queued').length,
+  failed: agents.filter((agent) => agent.state === 'failed' && !agent.seen).length,
+  needsYou: agents.filter((agent) => agent.state === 'done' && agent.needsYou).length,
+})
+
+
+const PR_RUN: Record<string, string> = {
+  chat: 'Answering your message',
+  review: 'Working through your review',
+  order: 'Ordering the review',
+  explain: 'Explaining a change',
+  ask: 'Answering a question on a line',
+  reply: 'Answering a comment',
+  restack: 'Restacking',
+}
+
+export interface RunDescription {
+  title: string
+  subject: string
+  href: string
+  ticket: string | null
+}
+
+export const describeRun = (key: string, kind: string, workTitles: Record<string, string>): RunDescription => {
+  const work = /^work(?:-team)?:(w-[a-z0-9]+)$/.exec(key)
+  if (work) return { title: kind === 'job:handover' ? STEP_LABEL.reply : (STEP_LABEL[kind.replace(/^work:/, '') as StepName] ?? 'Work step'), subject: workTitles[work[1]] ?? work[1], href: `?work=${work[1]}`, ticket: null }
+  const pr = /^([^/\s]+\/[^#\s]+)#(\d+)$/.exec(key)
+  if (pr) return { title: PR_RUN[kind.split(':')[0]] ?? 'Working on the PR', subject: `#${pr[2]}`, href: `?pr=${encodeURIComponent(key)}&tab=console`, ticket: null }
+  const orchestrator = /^orchestrator:(.+)$/.exec(key)
+  if (orchestrator) {
+    const ticket = orchestrator[1].toUpperCase()
+    return { title: 'Orchestrator', subject: ticket, href: `?project=${ticket}`, ticket }
+  }
+  if (key === 'work-alerts') return { title: 'Read the alert channels', subject: '#rnd-escalations, #production', href: '?start=1&tab=alerts', ticket: null }
+  return { title: 'Claude run', subject: key, href: '?agents=1', ticket: null }
+}

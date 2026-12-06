@@ -6937,3 +6937,30 @@ body.focus-mode .wk-door:hover {
   gap: 8px;
   margin-bottom: 6px;
 }
+
+.agent-badges {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.count-badge.count-working {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--machine-tint);
+  color: var(--machine);
+}
+
+.count-badge.count-failed {
+  background: var(--danger-tint, #45201e);
+  color: var(--red);
+}
+
+.mini-spinner {
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}

@@ -1305,3 +1305,81 @@ a.wk-row:hover {
 .agent-compose textarea {
   min-height: 64px;
 }
+
+.agent-live {
+  position: relative;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--machine-tint, #162a44);
+}
+
+.agent-orbit {
+  position: absolute;
+  inset: 4px;
+  border: 2px solid var(--machine, #4aa3ff);
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+.agent-live-queued .agent-orbit {
+  border-style: dashed;
+  border-top-color: var(--muted);
+  animation-duration: 3s;
+}
+
+.agent-activity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.agent-activity-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-dots {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.agent-dots span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--machine, #4aa3ff);
+  animation: agent-dot 1.2s ease-in-out infinite;
+}
+
+.agent-dots span:nth-child(2) { animation-delay: 0.15s; }
+.agent-dots span:nth-child(3) { animation-delay: 0.3s; }
+
+@keyframes agent-dot {
+  0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-2px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-orbit,
+  .agent-dots span,
+  .mini-spinner { animation: none; }
+}
+
+.agent-summary,
+.agent-failure {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-row .wk-row-title {
+  min-width: 0;
+}
+
+.agent-row-you .agent-state {
+  color: var(--you, #ffb340);
+}
