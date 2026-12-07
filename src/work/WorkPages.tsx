@@ -1,4 +1,5 @@
 import { SidebarCollapseIcon, SidebarExpandIcon } from '@primer/octicons-react'
+import { TicketDialog } from '../hub/TicketDialog'
 import { type ClipboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import {
   addWorkFile,
@@ -1840,6 +1841,7 @@ const STEP_RUNNING: Partial<Record<StepName, string>> = {
 }
 
 export const WorkPage = ({ id }: { id: string }) => {
+  const [shownTicket, setShownTicket] = useState<string | null>(null)
   const { item, error, act } = useWork(id)
   const run = useRunStream(workEventsUrl(id, false))
   const teamRun = useRunStream(workEventsUrl(id, true))
@@ -1868,10 +1870,15 @@ export const WorkPage = ({ id }: { id: string }) => {
   return (
     <Page title={item.title} crumbs={[{ label: 'Start work', href: '?start=1' }, { label: item.title }]} wide={inspector.open}>
       <div className="wk-column">
+        {shownTicket && <TicketDialog id={shownTicket} project={null} onClose={() => setShownTicket(null)} />}
         <header className="wk-header">
           <div className="wk-meta">
             <span className={`wk-kind wk-kind-${item.kind}`}>{KIND_LABEL[item.kind]}</span>
-            {item.ticket && <span className="hub-code">{item.ticket}</span>}
+            {item.ticket && (
+              <button className="hub-code wk-ticket-link" onClick={() => setShownTicket(item.ticket)} title="Show the ticket from Linear">
+                {item.ticket}
+              </button>
+            )}
             <span className="muted">
               on {item.machineName}
               {item.branch ? ` · ${item.branch}` : ''} · started {timeAgo(item.createdAt)}
