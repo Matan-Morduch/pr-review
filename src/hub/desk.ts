@@ -63,7 +63,8 @@ const snoozeNote = (until: string): string => {
   return `snoozed till ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
 }
 
-export const buildDesk = (candidates: DeskCandidate[], stored: DeskMarks, now: Date): DeskItem[] => {
+export const buildDesk = (candidates: DeskCandidate[], stored: DeskMarks, now: Date, projectOrder: string[] = []): DeskItem[] => {
+  const rank = (project: string) => (project === '' ? projectOrder.length + 1 : projectOrder.includes(project) ? projectOrder.indexOf(project) : projectOrder.length)
   const items: DeskItem[] = []
   for (const candidate of candidates) {
     if (candidate.state === 'handled') continue
@@ -92,7 +93,7 @@ export const buildDesk = (candidates: DeskCandidate[], stored: DeskMarks, now: D
   }
   return items
     .map((item, position) => ({ item, position }))
-    .sort((left, right) => GROUP_ORDER[left.item.group] - GROUP_ORDER[right.item.group] || Number(right.item.fresh) - Number(left.item.fresh) || left.position - right.position)
+    .sort((left, right) => rank(left.item.project) - rank(right.item.project) || GROUP_ORDER[left.item.group] - GROUP_ORDER[right.item.group] || Number(right.item.fresh) - Number(left.item.fresh) || left.position - right.position)
     .map(({ item }) => item)
 }
 

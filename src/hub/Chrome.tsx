@@ -9,7 +9,8 @@ import { attentionOf, projectNeedsYou, waitsOnYou } from './attention'
 import { DRAWER_TAB, DRAWER_TICKETS, projectPrNote } from './drawerView'
 import { drawerProjects } from './hubFold'
 import { DeskList } from './DeskPanel'
-import { useDesk } from './useDesk'
+import { refreshDesk, useDesk } from './useDesk'
+import { type DropSide, type ProjectDrag, sideOf } from './projectDrag'
 import { type Favorite, favoriteKey, moveNextTo, resolveFavorites } from './favorites'
 import { useFavorites } from './useFavorites'
 import { useMergeQueue } from '../lib/mergeQueue'
@@ -186,12 +187,6 @@ const StarButton = ({ favorite, label }: { favorite: Favorite; label: string }) 
   )
 }
 
-type DropSide = 'above' | 'below'
-
-const sideOf = (event: DragEvent<HTMLElement>): DropSide => {
-  const box = event.currentTarget.getBoundingClientRect()
-  return event.clientY < box.top + box.height / 2 ? 'above' : 'below'
-}
 
 const DrawerPr = ({ pr, rails, current }: { pr: HubProject['prs'][number]; rails: CSSProperties; current: Current }) => {
   const isCurrent = current.pr?.repo === pr.repo && current.pr.number === pr.number
@@ -211,15 +206,6 @@ const DrawerPr = ({ pr, rails, current }: { pr: HubProject['prs'][number]; rails
   )
 }
 
-interface ProjectDrag {
-  dragging: string | null
-  over: { ticket: string; side: DropSide } | null
-  start: (ticket: string) => void
-  hover: (ticket: string, side: DropSide) => void
-  drop: (ticket: string, side: DropSide) => void
-  end: () => void
-  nudge: (ticket: string, by: -1 | 1) => void
-}
 
 const WorkingOnNow = ({ projects, current }: { projects: HubProject[]; current: Current }) => {
   const favorites = useFavorites()
@@ -494,7 +480,7 @@ export const Drawer = ({ current }: { current: Current }) => {
     start: (ticket) => setDragging(ticket),
     hover: (ticket, side) => (over?.ticket !== ticket || over.side !== side) && setOver({ ticket, side }),
     drop: (ticket, side) => {
-      if (dragging) reorder(moveNextTo(order, dragging, ticket, side))
+      if (dragging) void Promise.resolve(reorder(moveNextTo(order, dragging, ticket, side))).then(refreshDesk)
       setDragging(null)
       setOver(null)
     },
@@ -505,7 +491,7 @@ export const Drawer = ({ current }: { current: Current }) => {
     nudge: (ticket, by) => {
       const at = order.indexOf(ticket)
       const neighbour = order[at + by]
-      if (neighbour) reorder(moveNextTo(order, ticket, neighbour, by < 0 ? 'above' : 'below'))
+      if (neighbour) void Promise.resolve(reorder(moveNextTo(order, ticket, neighbour, by < 0 ? 'above' : 'below'))).then(refreshDesk)
     },
   }
   const [showTickets, setShowTickets] = useState(() => window.localStorage.getItem(DRAWER_TICKETS) !== 'false')
@@ -566,7 +552,7 @@ export const Drawer = ({ current }: { current: Current }) => {
         <span className="file-spacer" />
         <a href="?">Hub</a>
       </div>
-      {tab === 'desk' && <DeskList />}
+      {tab === 'desk' && <DeskList projects={hub?.projects ?? []} drag={projectDrag} />}
       {tab === 'projects' && hub && (
         <div className="drawer-tools">
           <StatusFilter prs={hub.projects.flatMap((project) => project.prs)} compact />

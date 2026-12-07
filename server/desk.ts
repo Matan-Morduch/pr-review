@@ -49,7 +49,7 @@ const settled = async <T>(work: Promise<T>, fallback: T, what: string): Promise<
     return fallback
   })
 
-const gather = async (): Promise<DeskCandidate[]> => {
+const gather = async (): Promise<{ candidates: DeskCandidate[]; order: string[] }> => {
   const hub = await loadHub(false)
   const live = hub.projects.filter((project) => !isFinished(project))
   const finished = new Set(hub.projects.filter(isFinished).map((project) => project.ticket))
@@ -70,7 +70,7 @@ const gather = async (): Promise<DeskCandidate[]> => {
       }),
     ),
   ])
-  return [
+  const candidates = [
     ...perProject.flatMap((entry) => (entry.orchestrator ? [orchestratorCandidate(entry.orchestrator)].filter((row): row is DeskCandidate => row !== null) : [])),
     ...bugCandidates(jobs, finished),
     ...prCandidates(hub.projects),
@@ -83,11 +83,12 @@ const gather = async (): Promise<DeskCandidate[]> => {
     ),
     ...workCandidates(work.items, investigationState),
   ]
+  return { candidates, order: hub.projects.map((project) => project.ticket) }
 }
 
 export const loadDesk = async (): Promise<{ items: DeskItem[] }> => {
-  const [candidates, marks] = await Promise.all([gather(), read()])
-  return { items: buildDesk(candidates, marks, new Date()) }
+  const [{ candidates, order }, marks] = await Promise.all([gather(), read()])
+  return { items: buildDesk(candidates, marks, new Date(), order) }
 }
 
 const requireKey = (value: unknown): string => {

@@ -8265,3 +8265,49 @@ body.drawer-open .orchestrator-full {
   left: calc(var(--drawer) + 3vw);
   right: 3vw;
 }
+
+.desk-project {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 26px;
+  margin-top: 2px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: calc(12px * var(--fs));
+  font-weight: 600;
+}
+
+.desk-project[draggable='true'] {
+  cursor: grab;
+}
+
+.desk-project:hover {
+  background: var(--hover);
+}
+
+.desk-project-icon {
+  flex: none;
+  color: #bf9eee;
+}
+
+.desk-project-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.desk-project-title:hover {
+  text-decoration: none;
+}
+
+.desk-project .hub-code {
+  font-size: calc(11px * var(--fs));
+}
+
+.desk-group .desk-row {
+  margin-left: 10px;
+}

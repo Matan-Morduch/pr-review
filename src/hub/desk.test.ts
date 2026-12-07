@@ -292,3 +292,10 @@ describe('moving through the desk', () => {
     expect(stepDesk(items, 'c', -1)?.key).toBe('a')
   })
 })
+
+describe('the desk follows your project priority', () => {
+  it('lists projects in your order, then what needs you before what Claude works on inside each, and items of no project last', () => {
+    const rows = [candidate('a', 'working', { project: 'ANCR-1' }), candidate('b', 'you', { project: 'ANCR-2' }), candidate('c', 'you', { project: '' }), candidate('d', 'you', { project: 'ANCR-1' }), candidate('e', 'you', { project: 'ANCR-9' })]
+    expect(buildDesk(rows, empty, NOW, ['ANCR-2', 'ANCR-1']).map((item) => item.key)).toEqual(['b', 'd', 'a', 'e', 'c'])
+  })
+})
