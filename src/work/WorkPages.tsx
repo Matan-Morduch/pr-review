@@ -29,7 +29,7 @@ import { timeAgo } from '../lib/time'
 import { useRunStream } from '../review/useClaudeRun'
 import { Drawer, HubTopBar } from '../hub/Chrome'
 import { readNewWork, readText, saveNewWork, saveText, WORK_ANSWERS, WORK_DRAFTS } from './localText'
-import { cleanLink, investigationState, ticketsOfWork, type DesignBoard, linkKind, type Question, readySlices, type Slice, STAGES, type StepName, type WorkKind } from './work'
+import { cleanLink, startLinks, investigationState, ticketsOfWork, type DesignBoard, linkKind, type Question, readySlices, type Slice, STAGES, type StepName, type WorkKind } from './work'
 import { type TicketNode, ticketTree } from './ticketTree'
 import { taskSteps } from './task'
 import { slackHref } from '../lib/slackLink'
@@ -469,8 +469,12 @@ const LinkList = ({ links, onRemove }: { links: { url: string; sentAt?: string |
   </div>
 )
 
-const AddLink = ({ onAdd }: { onAdd: (url: string) => void }) => {
-  const [value, setValue] = useState('')
+const AddLink = ({ onAdd, onTyping }: { onAdd: (url: string) => void; onTyping?: (value: string) => void }) => {
+  const [value, setTyped] = useState('')
+  const setValue = (next: string) => {
+    setTyped(next)
+    onTyping?.(next)
+  }
   const [bad, setBad] = useState(false)
   const add = () => {
     const urls = value.split(/\s+/).map(cleanLink).filter((url): url is string => url !== null)
@@ -525,6 +529,7 @@ export const NewWorkPage = ({ kind: initialKind }: { kind: WorkKind }) => {
   const [files, setFiles] = useState<File[]>([])
   const [error, setError] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
+  const [typedLink, setTypedLink] = useState('')
   useEffect(() => saveNewWork(window.localStorage, kind, draft), [kind, draft])
   const switchKind = (next: WorkKind) => {
     setKind(next)
@@ -534,12 +539,12 @@ export const NewWorkPage = ({ kind: initialKind }: { kind: WorkKind }) => {
   const addFiles = (added: File[]) => setFiles((current) => [...current, ...added.map((file, index) => new File([file], namedFile(file, index), { type: file.type }))])
   const hasCanvas = draft.links.some((url) => linkKind(url) === 'canvas')
   const text = NEW_KIND_TEXT[kind]
-  const canStart = draft.links.length > 0 || draft.notes.trim().length > 0
+  const canStart = draft.links.length > 0 || draft.notes.trim().length > 0 || typedLink.trim().length > 0
   const start = async (now: boolean) => {
     setStarting(true)
     setError(null)
     try {
-      const created = await createWork({ kind, links: draft.links, notes: draft.notes })
+      const created = await createWork({ kind, links: startLinks(draft.links, typedLink, draft.notes), notes: draft.notes })
       for (const file of files) await addWorkFile(created.id, { name: file.name, type: file.type, data: await fileToBase64(file) })
       if (kind === 'ticket') await runWorkStep(created.id, hasCanvas && created.teamMachineName ? { step: 'design', thenUnderstand: true } : { step: 'understand' })
       if (kind === 'idea') await runWorkStep(created.id, { step: 'ask', text: 'Here is my idea (in the notes above). Help me think it through: what do you see in the code, what should stay, what would you change, what is still open?' })
@@ -605,7 +610,7 @@ export const NewWorkPage = ({ kind: initialKind }: { kind: WorkKind }) => {
                   </button>
                 </span>
               ))}
-              <AddLink onAdd={(url) => setDraft((current) => (current.links.includes(url) ? current : { ...current, links: [...current.links, url] }))} />
+              <AddLink onTyping={setTypedLink} onAdd={(url) => setDraft((current) => (current.links.includes(url) ? current : { ...current, links: [...current.links, url] }))} />
             </div>
           </div>
           <div className="nw-row">

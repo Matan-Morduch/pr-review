@@ -251,6 +251,11 @@ export const cleanLink = (raw: unknown): string | null => {
   }
 }
 
+export const startLinks = (added: readonly string[], typed: string, notes: string): string[] => {
+  const found = [...typed.split(/\s+/), ...(notes.match(/https?:\/\/[^\s<>()]+/g) ?? [])].map(cleanLink).filter((url): url is string => url !== null)
+  return [...new Set([...added, ...found])]
+}
+
 export const ticketOfLinks = (links: readonly { url: string }[]): string | null => {
   for (const link of links) {
     const match = LINEAR_URL.exec(link.url)
