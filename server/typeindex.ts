@@ -51,12 +51,22 @@ if (head !== INPUT.headSha) {
   done({ skipped: 'The checkout on dev-vm is at ' + (head ? head.slice(0, 7) : 'an unknown commit') + ', not at the PR head ' + INPUT.headSha.slice(0, 7) + '.' })
 } else {
   const toolDir = path.join(os.homedir(), 'pr-review-tools', 'typeindex')
-  const binary = path.join(toolDir, 'typeindex-' + INPUT.sourceHash)
-  if (!fs.existsSync(binary)) {
-    fs.mkdirSync(toolDir, { recursive: true })
-    fs.writeFileSync(path.join(toolDir, 'main.go'), INPUT.source)
-    if (!fs.existsSync(path.join(toolDir, 'go.mod'))) execFileSync('go', ['mod', 'init', 'typeindex'], { cwd: toolDir, stdio: 'ignore' })
-    execFileSync('go', ['build', '-o', binary, '.'], { cwd: toolDir, stdio: ['ignore', 'ignore', 'pipe'] })
+  const binaryFor = (root) => {
+    const goVersion = execFileSync('go', ['env', 'GOVERSION'], { cwd: root, encoding: 'utf8' }).trim()
+    if (!/^go[0-9][\w.]*$/.test(goVersion)) throw new Error('Unexpected Go version ' + goVersion.slice(0, 40))
+    const binary = path.join(toolDir, 'typeindex-' + INPUT.sourceHash + '-' + goVersion)
+    if (!fs.existsSync(binary)) {
+      fs.mkdirSync(toolDir, { recursive: true })
+      fs.writeFileSync(path.join(toolDir, 'main.go'), INPUT.source)
+      if (!fs.existsSync(path.join(toolDir, 'go.mod'))) execFileSync('go', ['mod', 'init', 'typeindex'], { cwd: toolDir, stdio: 'ignore' })
+      execFileSync('go', ['build', '-o', binary, '.'], { cwd: toolDir, stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, GOTOOLCHAIN: goVersion } })
+    }
+    return binary
+  }
+  const reasonOf = (error) => {
+    const stderr = String((error && error.stderr) || '')
+    const line = stderr.split('\n').find((text) => /^(panic|fatal error|error)[: ]/i.test(text.trim())) || stderr.trim().split('\n').slice(-1)[0] || ''
+    return (line.trim() || String(error && error.message ? error.message : error)).slice(0, 300)
   }
   const moduleOf = (file) => {
     let dir = path.dirname(path.join(INPUT.worktree, file))
@@ -81,13 +91,13 @@ if (head !== INPUT.headSha) {
     const prefix = path.relative(INPUT.worktree, root)
     const inRepo = (file) => (file ? path.join(prefix, file) : undefined)
     try {
-      const raw = execFileSync(binary, [...dirs, '--', ...files], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: 240000, stdio: ['ignore', 'pipe', 'ignore'] })
+      const raw = execFileSync(binaryFor(root), [...dirs, '--', ...files], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: 240000, stdio: ['ignore', 'pipe', 'pipe'] })
       const result = JSON.parse(raw)
       for (const use of result.uses) uses.push({ ...use, file: inRepo(use.file), defFile: inRepo(use.defFile) })
       for (const impl of result.impls || []) impls.push({ ...impl, file: inRepo(impl.file), ifaceFile: inRepo(impl.ifaceFile) })
       errors.push(...result.errors.slice(0, 10))
     } catch (error) {
-      errors.push(error && error.code === 'ETIMEDOUT' ? 'The type checker took over 4 minutes on ' + prefix + '. The first run on a new checkout is slow; try again.' : String(error && error.message ? error.message : error).slice(0, 300))
+      errors.push(error && error.code === 'ETIMEDOUT' ? 'The type checker took over 4 minutes on ' + prefix + '. The first run on a new checkout is slow; try again.' : reasonOf(error))
     }
   }
   done({ uses, impls, errors, tookMs: Date.now() - started })
