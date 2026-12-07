@@ -8,6 +8,7 @@ import { afterReviewRun } from './afterReview.ts'
 import { changeImprovement, listImprovements } from './improvements.ts'
 import { activeRuns, currentRun, isValidRunRequest, type OnFinish, REMOTE_PATH, resumeKeptRuns, runningKeys, type RunRequest, startRun, stopRun, subscribe, UUID } from './claude.ts'
 import { addProject, currentFingerprint, loadHub, orderProjects, publicConfig, removeProject, saveLinearKey } from './hub.ts'
+import { loadDesk, markDesk } from './desk.ts'
 import { loadFavorites, saveFavorites } from './favorites.ts'
 import { loadTypeIndex } from './typeindex.ts'
 import { afterExplain, EXPLAIN_PAGE_HEADERS, explainKey, isExplainFollowUp, loadExplain, readExplainPage, runExplain, stopExplain } from './explain.ts'
@@ -545,6 +546,8 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/hub' && req.method === 'GET') return remote(loadHub(url.searchParams.get('fresh') === '1'))
   if (url.pathname === '/hub/projects' && req.method === 'POST') return addProject((await requireJson(req)).ticket)
   if (url.pathname === '/hub/projects/order' && req.method === 'PUT') return orderProjects((await requireJson(req)).order)
+  if (url.pathname === '/desk' && req.method === 'GET') return loadDesk()
+  if (url.pathname === '/desk/mark' && req.method === 'POST') return markDesk(await requireJson(req))
   if (url.pathname === '/favorites' && req.method === 'GET') return loadFavorites()
   if (url.pathname === '/favorites' && req.method === 'PUT') return saveFavorites(await requireJson(req))
   if (url.pathname === '/hub/projects' && req.method === 'DELETE') return removeProject(url.searchParams.get('ticket'))

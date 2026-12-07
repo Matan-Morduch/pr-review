@@ -6,6 +6,7 @@ import { formatDuration, useElapsed } from '../lib/duration'
 import { keyLabel, keyPressed, keysOf } from '../lib/settings'
 import { timeAgo } from '../lib/time'
 import { useRunStream } from '../review/useClaudeRun'
+import { setUrlParams, useUrlParam } from '../lib/urlParam'
 import { MODEL_LABEL, type OrchestratorView } from './orchestrator'
 
 const DRAFTS_KEY = 'pr-review.orchestrator-drafts'
@@ -39,11 +40,24 @@ export const OrchestratorPanel = ({ ticket }: { ticket: string }) => {
   const end = useRef<HTMLDivElement>(null)
   const [sending, setSending] = useState<string | null>(null)
   const busySending = useRef(false)
-  const [full, setFull] = useState(false)
+  const [full, setFull] = useState(() => new URLSearchParams(window.location.search).get('orchestrator') !== null)
+  const focusParam = useUrlParam('orchestrator')
+  const hadFocus = useRef(focusParam !== null)
+  useEffect(() => {
+    if (focusParam !== null) {
+      setOpenState(true)
+      setFull(true)
+    } else if (hadFocus.current) setFull(false)
+    hadFocus.current = focusParam !== null
+  }, [focusParam])
+  const changeFull = (next: boolean) => {
+    setFull(next)
+    if (!next && new URLSearchParams(window.location.search).get('orchestrator') !== null) setUrlParams({ orchestrator: null })
+  }
   useLockScroll(full)
   useEffect(() => {
     if (!full) return
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setFull(false)
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && changeFull(false)
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [full])
@@ -102,7 +116,7 @@ export const OrchestratorPanel = ({ ticket }: { ticket: string }) => {
   }
   return (
     <>
-      {full && <div className="orchestrator-backdrop" onClick={() => setFull(false)} />}
+      {full && <div className="orchestrator-backdrop" onClick={() => changeFull(false)} />}
       <section className={full ? 'orchestrator orchestrator-full' : 'orchestrator'} aria-label="Orchestrator">
         <div className="orchestrator-head">
           <button className="link-button orchestrator-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
@@ -113,7 +127,7 @@ export const OrchestratorPanel = ({ ticket }: { ticket: string }) => {
           </span>
           <span className="file-spacer" />
           {open && (
-            <button className="btn" onClick={() => setFull(!full)} title={full ? 'Back to the project page (Esc)' : 'Show this conversation over the whole window'}>
+            <button className="btn" onClick={() => changeFull(!full)} title={full ? 'Back to the project page (Esc)' : 'Show this conversation over the whole window'}>
               {full ? 'Exit full screen' : 'Full screen'}
             </button>
           )}

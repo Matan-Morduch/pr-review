@@ -1,6 +1,7 @@
 import type { StepView } from './hub/agentSteps'
 import type { AgentCounts } from './hub/agentsView'
 import type { DevtestBadge } from './hub/devtest'
+import type { DeskItem } from './hub/desk'
 import type { Favorite } from './hub/favorites'
 import type { Improvement } from './hub/improvements'
 import type { FutureIdea } from './work/futureIdeas'
@@ -169,6 +170,8 @@ export const fetchOrderingKeys = () => request<{ keys: string[] }>('/api/runs/or
 export const fetchHub = (fresh: boolean) => request<Hub>(`/api/hub${fresh ? '?fresh=1' : ''}`)
 
 export const orderHubProjects = (order: string[]) => request<{ order: string[] }>('/api/hub/projects/order', { method: 'PUT', ...json({ order }) })
+export const fetchDesk = () => request<{ items: DeskItem[] }>('/api/desk')
+export const markDeskItem = (mark: { key: string; action: 'open' | 'done' | 'snooze' | 'unsnooze'; sig?: string; until?: string }) => request<{ items: DeskItem[] }>('/api/desk/mark', { method: 'POST', ...json(mark) })
 export const fetchFavorites = () => request<{ items: Favorite[] }>('/api/favorites')
 export const saveFavorites = (items: Favorite[]) => request<{ items: Favorite[] }>('/api/favorites', { method: 'PUT', ...json({ items }) })
 export const addHubProject = (ticket: string) => request<Hub>('/api/hub/projects', { method: 'POST', ...json({ ticket }) })

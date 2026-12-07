@@ -224,6 +224,8 @@ if (!process.env.VITEST) {
   holder.prReviewJobsTimer.unref()
 }
 
+export const allJobs = async (): Promise<Job[]> => (await read()).jobs
+
 export const listJobs = async (ticket: string) => {
   const { settings } = await automationState(ticket)
   const jobs = (await read()).jobs.filter((job) => job.ticket === ticket).slice(-200)

@@ -8063,3 +8063,205 @@ body.focus-mode .wk-door:hover {
   justify-content: flex-end;
   gap: 8px;
 }
+
+.drawer-tabs {
+  align-items: center;
+  gap: 4px;
+}
+
+.drawer-tab {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.drawer-tab:hover {
+  background: var(--hover);
+}
+
+.drawer-tab-on {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.desk-group + .desk-group {
+  margin-top: 10px;
+}
+
+.desk-group-title {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  margin: 4px 0 2px;
+  padding: 0 8px;
+  font-size: calc(11px * var(--fs));
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.desk-hint {
+  margin-left: auto;
+  font-weight: 400;
+}
+
+.desk-row {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  border-radius: 6px;
+}
+
+.desk-row:hover,
+.desk-current {
+  background: var(--hover);
+}
+
+.desk-current {
+  box-shadow: inset 2px 0 0 var(--machine);
+}
+
+.desk-main {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+  align-items: flex-start;
+  min-width: 0;
+  padding: 5px 4px 5px 4px;
+  color: var(--text);
+}
+
+.desk-main:hover {
+  text-decoration: none;
+}
+
+.desk-state {
+  display: grid;
+  flex: none;
+  width: 12px;
+  height: 18px;
+  place-items: center;
+}
+
+.desk-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--machine);
+}
+
+.desk-icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--muted);
+}
+
+.desk-icon-bug {
+  color: #ff6961;
+}
+
+.desk-icon-improvement {
+  color: #ffd60a;
+}
+
+.desk-icon-orchestrator {
+  color: var(--machine);
+}
+
+.desk-text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.desk-title {
+  overflow: hidden;
+  font-size: calc(13px * var(--fs));
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.desk-fresh .desk-title {
+  font-weight: 600;
+}
+
+.desk-parked .desk-title {
+  color: var(--muted);
+}
+
+.desk-meta {
+  display: flex;
+  gap: 6px;
+  overflow: hidden;
+  font-size: calc(11px * var(--fs));
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.desk-meta .hub-code {
+  font-size: calc(11px * var(--fs));
+}
+
+.desk-note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.desk-you .desk-note {
+  color: var(--you);
+}
+
+.desk-fresh .desk-note {
+  color: var(--machine);
+}
+
+.desk-tools {
+  display: none;
+  flex: none;
+  gap: 2px;
+  align-items: center;
+  padding-right: 4px;
+}
+
+.desk-row:hover .desk-tools,
+.desk-row:focus-within .desk-tools {
+  display: flex;
+}
+
+.desk-tool {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.desk-tool:hover {
+  background: var(--bg);
+  color: var(--text);
+}
+
+body.drawer-open .ap-shade,
+body.drawer-open .orchestrator-backdrop {
+  left: var(--drawer);
+}
+
+body.drawer-open .orchestrator-full {
+  left: calc(var(--drawer) + 3vw);
+  right: 3vw;
+}

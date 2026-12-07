@@ -1,0 +1,392 @@
+import { attentionOf } from './attention'
+import { bugOutcome, parseDevtest } from './devtest'
+import type { HubProject } from './hub'
+import { prLink } from './hub'
+import { isFinished } from './hubFold'
+import { type Improvement, stageOf } from './improvements'
+import { isChatAbout, type JobKind } from './jobs'
+
+export type DeskKind = 'pr' | 'bug' | 'improvement' | 'orchestrator' | 'investigation' | 'work' | 'devtest'
+
+export type SourceState = 'you' | 'working' | 'news' | 'idle' | 'handled'
+
+export interface DeskCandidate {
+  key: string
+  kind: DeskKind
+  project: string
+  code: string
+  title: string
+  href: string
+  state: SourceState
+  note: string
+  at: string
+}
+
+export type DeskGroup = 'you' | 'working' | 'parked'
+
+export interface DeskItem {
+  key: string
+  kind: DeskKind
+  project: string
+  code: string
+  title: string
+  href: string
+  group: DeskGroup
+  note: string
+  fresh: boolean
+  sig: string
+  at: string
+}
+
+export interface DeskMark {
+  touched?: string
+  seen?: string
+  done?: string
+  snoozed?: string
+}
+
+export interface DeskMarks {
+  since: string
+  marks: Record<string, DeskMark>
+}
+
+export const sigOf = (candidate: Pick<DeskCandidate, 'state' | 'note' | 'at'>): string => `${candidate.state}|${candidate.note}|${candidate.at}`
+
+const GROUP_ORDER: Record<DeskGroup, number> = {
+  you: 0,
+  working: 1,
+  parked: 2,
+}
+
+const snoozeNote = (until: string): string => {
+  const date = new Date(until)
+  return `snoozed till ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+}
+
+export const buildDesk = (candidates: DeskCandidate[], stored: DeskMarks, now: Date): DeskItem[] => {
+  const items: DeskItem[] = []
+  for (const candidate of candidates) {
+    if (candidate.state === 'handled') continue
+    const mark = stored.marks[candidate.key] ?? {}
+    const sig = sigOf(candidate)
+    if (mark.done === sig) continue
+    const unseen = mark.seen !== sig
+    const isNews = candidate.state === 'news' && unseen && candidate.at > stored.since
+    const active = candidate.state === 'you' || candidate.state === 'working' || isNews
+    const snoozed = mark.snoozed !== undefined && Date.parse(mark.snoozed) > now.getTime()
+    if (!active && !mark.touched && !snoozed) continue
+    const group: DeskGroup = snoozed ? 'parked' : candidate.state === 'working' ? 'working' : active ? 'you' : 'parked'
+    items.push({
+      key: candidate.key,
+      kind: candidate.kind,
+      project: candidate.project,
+      code: candidate.code,
+      title: candidate.title,
+      href: candidate.href,
+      group,
+      note: snoozed && mark.snoozed ? snoozeNote(mark.snoozed) : candidate.note,
+      fresh: group === 'you' && unseen,
+      sig,
+      at: candidate.at,
+    })
+  }
+  return items
+    .map((item, position) => ({ item, position }))
+    .sort((left, right) => GROUP_ORDER[left.item.group] - GROUP_ORDER[right.item.group] || Number(right.item.fresh) - Number(left.item.fresh) || left.position - right.position)
+    .map(({ item }) => item)
+}
+
+const PR_NOTE: Partial<Record<string, string>> = {
+  asks: 'Claude asks you',
+  changed: 'changed since your review',
+  ready: 'ready for review',
+  review: 'review in progress',
+  claude: 'Claude is working',
+  ordering: 'ordering the changes',
+  queued: 'in the merge queue',
+}
+
+export const prCandidates = (projects: HubProject[]): DeskCandidate[] =>
+  projects
+    .filter((project) => !isFinished(project))
+    .flatMap((project) =>
+      project.prs.map((pr): DeskCandidate => {
+        const attention = attentionOf(pr.status)
+        const state: SourceState =
+          attention === 'you' || attention === 'you-now' ? 'you' : attention === 'machine' ? 'working' : attention === 'settled' ? 'handled' : pr.state === 'open' ? 'idle' : 'handled'
+        return {
+          key: `pr:${pr.repo}#${pr.number}`,
+          kind: 'pr',
+          project: project.ticket,
+          code: `#${pr.number}`,
+          title: pr.title,
+          href: prLink(pr),
+          state,
+          note: PR_NOTE[pr.status] ?? pr.status,
+          at: '',
+        }
+      }),
+    )
+
+interface DeskJob {
+  id: string
+  ticket: string
+  kind: string
+  subject: string
+  input: Record<string, string>
+  state: 'queued' | 'running' | 'done' | 'failed'
+  stopped?: boolean
+  createdAt: string
+  finishedAt: string | null
+  result: Record<string, unknown> | null
+  dismissed?: string[]
+}
+
+export const bugHref = (ticket: string, jobId: string, index: number): string => `?project=${encodeURIComponent(ticket)}&bug=${jobId}.${index}`
+
+export const bugCandidates = (jobs: DeskJob[], finished: ReadonlySet<string>): DeskCandidate[] => {
+  const latest = new Map<string, DeskJob>()
+  for (const job of jobs) if (job.kind === 'devtest' && !finished.has(job.ticket)) latest.set(`${job.ticket}:${job.subject}`, job)
+  return [...latest.values()].flatMap((job): DeskCandidate[] => {
+    const ticketJobs = jobs.filter((other) => other.ticket === job.ticket)
+    if (job.state === 'queued' || job.state === 'running')
+      return [
+        {
+          key: `devtest:${job.id}`,
+          kind: 'devtest',
+          project: job.ticket,
+          code: job.subject,
+          title: 'Dev test',
+          href: `?project=${encodeURIComponent(job.ticket)}`,
+          state: 'working',
+          note: job.state === 'queued' ? 'waiting to start' : 'dev testing',
+          at: job.createdAt,
+        },
+      ]
+    if (job.state !== 'done' || job.stopped) return []
+    const report = parseDevtest(job.result)
+    if (!report) return []
+    return report.bugs.map((bug, index): DeskCandidate => {
+      const base = {
+        key: `bug:${job.id}.${index}`,
+        kind: 'bug' as const,
+        project: job.ticket,
+        code: job.subject,
+        title: bug.summary || bug.title,
+        href: bugHref(job.ticket, job.id, index),
+      }
+      const outcome = bugOutcome(
+        bug.title,
+        job.dismissed ?? [],
+        ticketJobs.map((other) => ({ ...other, input: other.input })),
+      )
+      if (outcome.state === 'created' || outcome.state === 'dismissed') return { ...base, state: 'handled', note: '', at: '' }
+      if (outcome.state === 'creating')
+        return {
+          ...base,
+          state: 'working',
+          note: 'creating the ticket',
+          at: '',
+        }
+      const chat = ticketJobs.findLast((other) => isChatAbout(bug.title, { ...other, kind: other.kind as JobKind }))
+      if (chat && (chat.state === 'queued' || chat.state === 'running'))
+        return {
+          ...base,
+          state: 'working',
+          note: 'Claude is answering',
+          at: chat.createdAt,
+        }
+      if (chat && chat.state === 'done')
+        return {
+          ...base,
+          state: 'you',
+          note: 'answer ready',
+          at: chat.finishedAt ?? chat.createdAt,
+        }
+      if (outcome.state === 'failed') return { ...base, state: 'you', note: 'the ticket failed', at: '' }
+      return {
+        ...base,
+        state: 'you',
+        note: 'ticket or not a bug?',
+        at: job.finishedAt ?? '',
+      }
+    })
+  })
+}
+
+export const improvementHref = (ticket: string, id: string): string => `?project=${encodeURIComponent(ticket)}&improvement=${encodeURIComponent(id)}`
+
+export const improvementCandidates = (ticket: string, items: Improvement[], jobs: DeskJob[]): DeskCandidate[] =>
+  items.map((item): DeskCandidate => {
+    const base = {
+      key: `imp:${ticket}:${item.id}`,
+      kind: 'improvement' as const,
+      project: ticket,
+      code: 'Improvement',
+      title: item.title,
+      href: improvementHref(ticket, item.id),
+    }
+    if (item.ignored || item.status === 'built' || item.status === 'declined') return { ...base, state: 'handled', note: '', at: '' }
+    const stage = stageOf(item, jobs)
+    if (stage === 'researching')
+      return {
+        ...base,
+        state: 'working',
+        note: 'Claude is researching',
+        at: '',
+      }
+    if (stage === 'building')
+      return {
+        ...base,
+        state: 'working',
+        note: 'Claude is building it',
+        at: '',
+      }
+    if (stage === 'failed') return { ...base, state: 'you', note: 'the last run failed', at: '' }
+    if (item.news === 'new')
+      return {
+        ...base,
+        state: 'you',
+        note: 'new from Slack',
+        at: item.updatedAt,
+      }
+    if (item.news === 'updated')
+      return {
+        ...base,
+        state: 'you',
+        note: 'updated in Slack',
+        at: item.updatedAt,
+      }
+    if (stage === 'researched')
+      return {
+        ...base,
+        state: 'you',
+        note: 'research ready, decide',
+        at: item.researchedAt ?? '',
+      }
+    return {
+      ...base,
+      state: 'idle',
+      note: stage === 'pr' ? 'pull request open' : 'to do',
+      at: '',
+    }
+  })
+
+interface OrchestratorLike {
+  ticket: string
+  running: boolean
+  messages: {
+    role: 'me' | 'claude'
+    text: string
+    at: string
+    failed?: boolean
+  }[]
+}
+
+export const orchestratorHref = (ticket: string): string => `?project=${encodeURIComponent(ticket)}&orchestrator=1`
+
+export const orchestratorCandidate = (view: OrchestratorLike): DeskCandidate | null => {
+  const last = view.messages.at(-1)
+  const question = view.messages.findLast((message) => message.role === 'me')?.text ?? ''
+  const base = {
+    key: `orch:${view.ticket}`,
+    kind: 'orchestrator' as const,
+    project: view.ticket,
+    code: 'Orchestrator',
+    title: question ? `“${question.slice(0, 120)}”` : 'Orchestrator',
+  }
+  if (view.running)
+    return {
+      ...base,
+      href: orchestratorHref(view.ticket),
+      state: 'working',
+      note: 'answering',
+      at: last?.at ?? '',
+    }
+  if (!last) return null
+  if (last.role === 'claude')
+    return {
+      ...base,
+      href: orchestratorHref(view.ticket),
+      state: 'news',
+      note: last.failed ? 'the answer failed' : 'answer ready',
+      at: last.at,
+    }
+  return {
+    ...base,
+    href: orchestratorHref(view.ticket),
+    state: 'idle',
+    note: 'no answer',
+    at: last.at,
+  }
+}
+
+interface WorkLike {
+  id: string
+  kind: string
+  title: string
+  archived: boolean
+  running: boolean
+  updatedAt: string
+  ticket?: string | null
+  alert: { next: string } | null
+  fix: { verdict: string } | null
+  step?: { name: string } | null
+}
+
+export const workCandidates = <W extends WorkLike>(items: W[], stateOf: (item: W) => { label: string; tone: string }): DeskCandidate[] =>
+  items.map((item): DeskCandidate => {
+    const base = {
+      key: `work:${item.id}`,
+      kind: item.kind === 'alert' ? ('investigation' as const) : ('work' as const),
+      project: item.ticket ?? '',
+      code: item.kind === 'alert' ? 'Investigation' : 'Work',
+      title: item.title,
+      href: `?work=${item.id}`,
+    }
+    if (item.archived) return { ...base, state: 'handled', note: '', at: '' }
+    if (item.kind !== 'alert')
+      return {
+        ...base,
+        state: item.running ? 'working' : 'idle',
+        note: item.running ? 'Claude is working' : '',
+        at: item.updatedAt,
+      }
+    const { label, tone } = stateOf(item)
+    return {
+      ...base,
+      state: tone === 'you' ? 'you' : tone === 'machine' ? 'working' : 'idle',
+      note: label,
+      at: tone === 'you' ? item.updatedAt : '',
+    }
+  })
+
+export const deskKeyOf = (search: string): string | null => {
+  const params = new URLSearchParams(search)
+  const pr = params.get('pr')
+  if (pr) return `pr:${pr}`
+  const work = params.get('work')
+  if (work) return `work:${work}`
+  const project = (params.get('project') ?? '').toUpperCase()
+  if (!project) return null
+  const bug = params.get('bug')
+  if (bug) return `bug:${bug}`
+  const improvement = params.get('improvement')
+  if (improvement) return `imp:${project}:${improvement}`
+  if (params.get('orchestrator')) return `orch:${project}`
+  return null
+}
+
+export const nextYourTurn = (items: DeskItem[], current: string | null): DeskItem | null => {
+  const yours = items.filter((item) => item.group === 'you')
+  if (yours.length === 0) return null
+  const at = yours.findIndex((item) => item.key === current)
+  return yours.find((item, position) => position > at && item.key !== current) ?? yours.find((item) => item.key !== current) ?? null
+}
+
+export const stepDesk = (items: DeskItem[], current: string | null, by: 1 | -1): DeskItem | null => {
+  if (items.length === 0) return null
+  const at = items.findIndex((item) => item.key === current)
+  if (at === -1) return by === 1 ? items[0] : items[items.length - 1]
+  return items[at + by] ?? null
+}

@@ -15,6 +15,7 @@ interface Props {
   asked: (kind: string, subject: string) => boolean
   onDismiss: (title: string) => void
   onChanged?: () => void
+  onOpenBug?: (index: number) => void
 }
 
 const AREA_TEXT = { backend: 'Backend', frontend: 'Frontend', unclear: 'Not sure where' } as const
@@ -95,7 +96,7 @@ const BugActions = ({ bug, job, jobs, fullstack, ask, asked, onDismiss }: BugPro
   )
 }
 
-const BugPopup = (props: BugProps & { onClose: () => void }) => {
+export const BugPopup = (props: BugProps & { onClose: () => void }) => {
   const { bug, job, jobs, ask, onClose } = props
   const media = bugMedia(bug)
   const [viewing, setViewing] = useState<number | null>(null)
@@ -269,7 +270,7 @@ export const DevtestReport = (props: Props) => {
           <h4 className="dt-heading">Bugs · click one for the whole story</h4>
           <div className="dt-rows">
             {shownBugs.map((bug) => (
-              <BugRow key={bug.title} {...props} bug={bug} onOpen={() => setOpened(bug.title)} />
+              <BugRow key={bug.title} {...props} bug={bug} onOpen={() => (props.onOpenBug ? props.onOpenBug(report.bugs.indexOf(bug)) : setOpened(bug.title))} />
             ))}
           </div>
         </section>

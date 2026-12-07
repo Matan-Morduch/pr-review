@@ -5,3 +5,5 @@ export const projectPrNote = (shown: number, total: number): string => {
 }
 
 export const DRAWER_TICKETS = 'pr-review.drawer-tickets'
+
+export const DRAWER_TAB = 'pr-review.drawer-tab'

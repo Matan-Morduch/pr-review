@@ -16,7 +16,7 @@ export interface KeyPress {
 
 const combo = (code: string, mods: Partial<Omit<Combo, 'code'>> = {}): Combo => ({ code, meta: false, ctrl: false, alt: false, shift: false, ...mods })
 
-export const SHORTCUT_GROUPS = ['Review steps', 'Lines and conversations', 'Pages and drawer', 'Find', 'Writing'] as const
+export const SHORTCUT_GROUPS = ['Review steps', 'Lines and conversations', 'Pages and drawer', 'Desk', 'Find', 'Writing'] as const
 export type ShortcutGroup = (typeof SHORTCUT_GROUPS)[number]
 
 interface ShortcutInfo {
@@ -72,6 +72,11 @@ export const SHORTCUTS = define({
   focusMode: { group: 'Pages and drawer', title: 'Focus mode', text: 'Dim everything that does not need you, on every screen, and bring it back.', keys: combo('KeyF', { shift: true, meta: true }) },
   pageBack: { group: 'Pages and drawer', title: 'Page back', text: 'Back to the previous page: PR, project or hub.', keys: combo('BracketLeft', { meta: true }) },
   pageForward: { group: 'Pages and drawer', title: 'Page forward', text: 'Forward to the next page.', keys: combo('BracketRight', { meta: true }) },
+  deskNext: { group: 'Desk', title: 'Next thing that needs you', text: 'Open the next item in "Your turn" on the desk, from any screen. Wraps around.', keys: combo('KeyJ', { meta: true }) },
+  deskDown: { group: 'Desk', title: 'Next desk item', text: 'Open the item below the current one on the desk.', keys: combo('ArrowDown', { alt: true }) },
+  deskUp: { group: 'Desk', title: 'Previous desk item', text: 'Open the item above the current one on the desk.', keys: combo('ArrowUp', { alt: true }) },
+  deskDone: { group: 'Desk', title: 'Done with this item', text: 'Takes the item you are on off the desk until something about it changes.', keys: combo('KeyE') },
+  deskSnooze: { group: 'Desk', title: 'Snooze this item for an hour', text: 'Parks the item you are on for an hour.', keys: combo('KeyS') },
   find: { group: 'Find', title: 'Find on the page', text: 'Open the find bar.', keys: combo('KeyF', { meta: true }) },
   findNext: { group: 'Find', title: 'Next match', text: 'While the find bar is open.', keys: combo('KeyG', { meta: true }) },
   findPrev: { group: 'Find', title: 'Previous match', text: 'While the find bar is open.', keys: combo('KeyG', { meta: true, shift: true }) },

@@ -6,8 +6,10 @@ import { keyHint, keyPressed, useSettings } from '../lib/settings'
 import { timeAgo } from '../lib/time'
 import { BAR_ORDER, filterLabel, type HubProject, keepingPrs, railsOf, treeRows, type PrStatus, prLink, projectLink, showingStatuses, STATUS_LABEL, STATUS_SHORT } from './hub'
 import { attentionOf, projectNeedsYou, waitsOnYou } from './attention'
-import { DRAWER_TICKETS, projectPrNote } from './drawerView'
+import { DRAWER_TAB, DRAWER_TICKETS, projectPrNote } from './drawerView'
 import { drawerProjects } from './hubFold'
+import { DeskList } from './DeskPanel'
+import { useDesk } from './useDesk'
 import { type Favorite, favoriteKey, moveNextTo, resolveFavorites } from './favorites'
 import { useFavorites } from './useFavorites'
 import { useMergeQueue } from '../lib/mergeQueue'
@@ -513,6 +515,12 @@ export const Drawer = ({ current }: { current: Current }) => {
   useFocusMode()
   const queueNeedsYou = queue.some((entry) => entry.state === 'stopped' || entry.needsYou)
   const youCount = (hub?.projects ?? []).flatMap((project) => project.prs).filter((pr) => waitsOnYou(pr.status)).length
+  const [tab, setTab] = useState<'desk' | 'projects'>(() => (window.localStorage.getItem(DRAWER_TAB) === 'projects' ? 'projects' : 'desk'))
+  const chooseTab = (next: 'desk' | 'projects') => {
+    window.localStorage.setItem(DRAWER_TAB, next)
+    setTab(next)
+  }
+  const deskCount = (useDesk().items ?? []).filter((item) => item.group === 'you').length
   const toggleTickets = () => {
     window.localStorage.setItem(DRAWER_TICKETS, String(!showTickets))
     setShowTickets(!showTickets)
@@ -547,11 +555,19 @@ export const Drawer = ({ current }: { current: Current }) => {
           </a>
         ))}
       </nav>
-      <div className="drawer-head">
-        <span>Projects</span>
+      <div className="drawer-head drawer-tabs" role="tablist" aria-label="Drawer view">
+        <button role="tab" aria-selected={tab === 'desk'} className={tab === 'desk' ? 'drawer-tab drawer-tab-on' : 'drawer-tab'} onClick={() => chooseTab('desk')}>
+          Desk
+          {deskCount > 0 && <span className="count-badge count-you">{deskCount}</span>}
+        </button>
+        <button role="tab" aria-selected={tab === 'projects'} className={tab === 'projects' ? 'drawer-tab drawer-tab-on' : 'drawer-tab'} onClick={() => chooseTab('projects')}>
+          Projects
+        </button>
+        <span className="file-spacer" />
         <a href="?">Hub</a>
       </div>
-      {hub && (
+      {tab === 'desk' && <DeskList />}
+      {tab === 'projects' && hub && (
         <div className="drawer-tools">
           <StatusFilter prs={hub.projects.flatMap((project) => project.prs)} compact />
           <label className="drawer-switch" title="Show the Linear tickets between a project and its PRs">
@@ -560,17 +576,19 @@ export const Drawer = ({ current }: { current: Current }) => {
           </label>
         </div>
       )}
-      {error && <div className="muted drawer-empty">Could not load: {error}</div>}
-      {hub?.projects.length === 0 && (
+      {tab === 'projects' && error && <div className="muted drawer-empty">Could not load: {error}</div>}
+      {tab === 'projects' && hub?.projects.length === 0 && (
         <div className="muted drawer-empty">
           No projects yet. <a href="?">Add one in the hub.</a>
         </div>
       )}
-      {hub && <WorkingOnNow projects={hub.projects} current={current} />}
-      {shownProjects.map((project) => <DrawerProject key={project.ticket} project={project} current={current} showTickets={showTickets} drag={projectDrag} devtest={devtests[project.ticket] ?? null} />)}
-      <div className="muted drawer-legend">
-        <FileDirectoryIcon size={12} aria-hidden /> a project (its parent ticket). <span className="hub-square hub-square-idle" aria-hidden /> a Linear ticket, coloured by its status. <span className="hub-dot hub-dot-ready" aria-hidden /> a PR of yours, coloured by your review. A PR sits under the PR it is built on.
-      </div>
+      {tab === 'projects' && hub && <WorkingOnNow projects={hub.projects} current={current} />}
+      {tab === 'projects' && shownProjects.map((project) => <DrawerProject key={project.ticket} project={project} current={current} showTickets={showTickets} drag={projectDrag} devtest={devtests[project.ticket] ?? null} />)}
+      {tab === 'projects' && (
+        <div className="muted drawer-legend">
+          <FileDirectoryIcon size={12} aria-hidden /> a project (its parent ticket). <span className="hub-square hub-square-idle" aria-hidden /> a Linear ticket, coloured by its status. <span className="hub-dot hub-dot-ready" aria-hidden /> a PR of yours, coloured by your review. A PR sits under the PR it is built on.
+        </div>
+      )}
     </aside>
   )
 }

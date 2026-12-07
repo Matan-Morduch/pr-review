@@ -1,0 +1,135 @@
+import path from 'node:path'
+import {
+  bugCandidates,
+  buildDesk,
+  type DeskCandidate,
+  type DeskItem,
+  type DeskMark,
+  type DeskMarks,
+  improvementCandidates,
+  orchestratorCandidate,
+  prCandidates,
+  workCandidates,
+} from '../src/hub/desk.ts'
+import { isFinished } from '../src/hub/hubFold.ts'
+import { investigationState } from '../src/work/work.ts'
+import { loadHub } from './hub.ts'
+import { listImprovements } from './improvements.ts'
+import { allJobs } from './jobs.ts'
+import { loadOrchestrator } from './orchestrator.ts'
+import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
+import { listWork } from './work.ts'
+
+const FILE = path.join(DATA_DIR, 'desk.json')
+const KEY = /^(pr|bug|imp|orch|work|devtest):[\w.:#/-]{1,200}$/
+const KEEP_MARKS_MS = 30 * 24 * 60 * 60 * 1000
+
+const read = async (): Promise<DeskMarks> => {
+  const stored = (await readJson(FILE)) as Partial<DeskMarks> | null
+  if (stored?.since) return { since: stored.since, marks: stored.marks ?? {} }
+  const fresh = { since: new Date().toISOString(), marks: {} }
+  await writeJson(FILE, fresh)
+  return fresh
+}
+
+let writing: Promise<unknown> = Promise.resolve()
+const change = (apply: (stored: DeskMarks) => DeskMarks): Promise<DeskMarks> => {
+  const next = writing.then(async () => {
+    const stored = apply(await read())
+    await writeJson(FILE, stored)
+    return stored
+  })
+  writing = next.catch(() => undefined)
+  return next
+}
+
+const settled = async <T>(work: Promise<T>, fallback: T, what: string): Promise<T> =>
+  work.catch((error: unknown) => {
+    console.error(`[pr-review] desk could not read ${what}`, error)
+    return fallback
+  })
+
+const gather = async (): Promise<DeskCandidate[]> => {
+  const hub = await loadHub(false)
+  const live = hub.projects.filter((project) => !isFinished(project))
+  const finished = new Set(hub.projects.filter(isFinished).map((project) => project.ticket))
+  const [jobs, work, perProject] = await Promise.all([
+    settled(allJobs(), [], 'the jobs'),
+    settled(listWork(), { items: [] }, 'the work items'),
+    Promise.all(
+      live.map(async (project) => {
+        const [improvements, orchestrator] = await Promise.all([
+          settled(listImprovements(project.ticket), { items: [] }, `${project.ticket} improvements`),
+          settled(loadOrchestrator(project.ticket), null, `${project.ticket} orchestrator`),
+        ])
+        return {
+          ticket: project.ticket,
+          improvements: improvements.items,
+          orchestrator,
+        }
+      }),
+    ),
+  ])
+  return [
+    ...perProject.flatMap((entry) => (entry.orchestrator ? [orchestratorCandidate(entry.orchestrator)].filter((row): row is DeskCandidate => row !== null) : [])),
+    ...bugCandidates(jobs, finished),
+    ...prCandidates(hub.projects),
+    ...perProject.flatMap((entry) =>
+      improvementCandidates(
+        entry.ticket,
+        entry.improvements,
+        jobs.filter((job) => job.ticket === entry.ticket),
+      ),
+    ),
+    ...workCandidates(work.items, investigationState),
+  ]
+}
+
+export const loadDesk = async (): Promise<{ items: DeskItem[] }> => {
+  const [candidates, marks] = await Promise.all([gather(), read()])
+  return { items: buildDesk(candidates, marks, new Date()) }
+}
+
+const requireKey = (value: unknown): string => {
+  if (typeof value !== 'string' || !KEY.test(value)) throw new HttpError(400, 'Unknown desk item')
+  return value
+}
+
+const prune = (marks: Record<string, DeskMark>, now: number): Record<string, DeskMark> =>
+  Object.fromEntries(
+    Object.entries(marks).filter(([, mark]) => {
+      const times = [mark.touched, mark.snoozed].filter((time): time is string => typeof time === 'string').map(Date.parse)
+      return times.length === 0 ? mark.seen !== undefined || mark.done !== undefined : Math.max(...times) > now - KEEP_MARKS_MS
+    }),
+  )
+
+export const markDesk = async (body: Record<string, unknown>): Promise<{ items: DeskItem[] }> => {
+  const key = requireKey(body.key)
+  const sig = typeof body.sig === 'string' ? body.sig.slice(0, 600) : undefined
+  const now = new Date()
+  const until = typeof body.until === 'string' && Number.isFinite(Date.parse(body.until)) ? new Date(body.until).toISOString() : null
+  await change((stored) => {
+    const before = stored.marks[key] ?? {}
+    const after: DeskMark =
+      body.action === 'open'
+        ? {
+            ...before,
+            touched: now.toISOString(),
+            ...(sig ? { seen: sig } : {}),
+          }
+        : body.action === 'done'
+          ? { ...(sig ? { done: sig, seen: sig } : {}) }
+          : body.action === 'snooze' && until
+            ? { ...before, snoozed: until }
+            : body.action === 'unsnooze'
+              ? { ...before, snoozed: undefined }
+              : (() => {
+                  throw new HttpError(400, 'Unknown desk action')
+                })()
+    return {
+      ...stored,
+      marks: prune({ ...stored.marks, [key]: after }, now.getTime()),
+    }
+  })
+  return loadDesk()
+}

@@ -3,7 +3,9 @@ import { changeRollouts, dismissAutomationNotice, dismissDevtestBug, saveBugHold
 import { ClaudeText } from '../components/Markdown'
 import { prefetchBug } from './bugDetail'
 import { BugSheet } from './BugSheet'
-import { DevtestReport } from './DevtestReport'
+import { BugPopup, DevtestReport } from './DevtestReport'
+import { parseDevtest } from './devtest'
+import { setUrlParams, useUrlParam } from '../lib/urlParam'
 import { refreshHub } from './useHub'
 import '../work/work.css'
 import { ImprovementsList } from './ImprovementsList'
@@ -213,6 +215,17 @@ export const AutomationPanel = ({ ticket, prs, teamPrs }: { ticket: string; prs:
     const timer = window.setInterval(() => document.visibilityState === 'visible' && void act(() => fetchAutomation(ticket)), REFRESH_MS)
     return () => window.clearInterval(timer)
   }, [ticket, act])
+  const bugParam = useUrlParam('bug')
+  const improvementParam = useUrlParam('improvement')
+  useEffect(() => {
+    if (improvementParam === null) return
+    setOpenState(true)
+    setBoard('improvements')
+  }, [improvementParam])
+  const openBugAt = (jobId: string, index: number) => setUrlParams({ bug: `${jobId}.${index}`, improvement: null, orchestrator: null })
+  const [bugJobId, bugIndex] = (bugParam ?? '').split('.')
+  const bugJob = bugParam ? (jobs.find((job) => job.id === bugJobId) ?? null) : null
+  const paramBug = bugJob ? (parseDevtest(bugJob.result)?.bugs[Number(bugIndex)] ?? null) : null
   const setOpen = (next: boolean) => {
     setOpenState(next)
     writeOpen(ticket, next)
@@ -310,6 +323,7 @@ export const AutomationPanel = ({ ticket, prs, teamPrs }: { ticket: string; prs:
               onDemoPrs={onDemoPrs}
               fullstack={view?.settings.fullstack ?? null}
               onDismissBug={(id, title) => void dismissDevtestBug(ticket, id, title).then((answer) => setJobs(answer.jobs))}
+              onOpenBug={openBugAt}
               onSync={() => Promise.all([refreshHub(true), act(() => fetchAutomation(ticket)), fetchJobs(ticket).then((answer) => setJobs(answer.jobs))])}
             />
           )}
@@ -634,6 +648,7 @@ export const AutomationPanel = ({ ticket, prs, teamPrs }: { ticket: string; prs:
                             asked={asked}
                             onDismiss={(title) => void dismissDevtestBug(ticket, job.id, title).then((answer) => setJobs(answer.jobs))}
                             onChanged={loadJobs}
+                            onOpenBug={(index) => openBugAt(job.id, index)}
                           />
                         ) : job.answer ? (
                           <ClaudeText text={readableAnswer(job.answer)} />
@@ -842,6 +857,18 @@ export const AutomationPanel = ({ ticket, prs, teamPrs }: { ticket: string; prs:
             </details>
           )}
         </>
+      )}
+      {bugJob && paramBug && (
+        <BugPopup
+          job={bugJob}
+          jobs={jobs}
+          bug={paramBug}
+          fullstack={view?.settings.fullstack ?? null}
+          ask={ask}
+          asked={asked}
+          onDismiss={(title) => void dismissDevtestBug(ticket, bugJob.id, title).then((answer) => setJobs(answer.jobs))}
+          onClose={() => setUrlParams({ bug: null })}
+        />
       )}
     </section>
   )

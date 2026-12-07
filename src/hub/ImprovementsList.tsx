@@ -10,6 +10,7 @@ import type { JobRequest } from './jobs'
 import { StepTrack } from './StepTrack'
 import { Group, Popup } from '../components/Popup'
 import { slackHref } from '../lib/slackLink'
+import { setUrlParams, useUrlParam } from '../lib/urlParam'
 
 interface Props {
   ticket: string
@@ -23,6 +24,7 @@ interface Props {
   fullstack: string | null
   onDismissBug: (jobId: string, title: string) => void
   onSync: () => Promise<unknown>
+  onOpenBug: (jobId: string, index: number) => void
 }
 
 const ticketOf = (item: Improvement, jobs: JobView[]): string => {
@@ -46,8 +48,9 @@ const download = (item: Improvement) => {
   URL.revokeObjectURL(link.href)
 }
 
-export const ImprovementsList = ({ ticket, jobs, channel, ask, asked, onStop, prStates, onDemoPrs, fullstack, onDismissBug, onSync }: Props) => {
-  const [selected, setSelected] = useState<string | null>(null)
+export const ImprovementsList = ({ ticket, jobs, channel, ask, asked, onStop, prStates, onDemoPrs, fullstack, onDismissBug, onSync, onOpenBug }: Props) => {
+  const selected = useUrlParam('improvement')
+  const setSelected = (id: string | null) => setUrlParams({ improvement: id, bug: null, orchestrator: null })
   const [items, setItems] = useState<Improvement[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const finished = jobs.filter((job) => (job.kind === 'improvements' || job.kind === 'research' || job.kind === 'build') && (job.state === 'done' || job.state === 'failed')).length
@@ -336,7 +339,7 @@ export const ImprovementsList = ({ ticket, jobs, channel, ask, asked, onStop, pr
           {chosenTest && chosenTest.state === 'done' && (
             <section className="dt-section">
               <h4 className="dt-heading">Dev test on demo</h4>
-              <DevtestReport job={chosenTest} jobs={jobs} fullstack={fullstack} ask={ask} asked={asked} onDismiss={(title) => onDismissBug(chosenTest.id, title)} />
+              <DevtestReport job={chosenTest} jobs={jobs} fullstack={fullstack} ask={ask} asked={asked} onDismiss={(title) => onDismissBug(chosenTest.id, title)} onOpenBug={(index) => onOpenBug(chosenTest.id, index)} />
             </section>
           )}
         </Popup>

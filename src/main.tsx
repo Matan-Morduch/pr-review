@@ -15,6 +15,7 @@ import { NotificationCenter } from './components/NotificationCenter'
 import { VmWatch } from './components/VmBanner'
 import { MergeWatch } from './lib/mergeQueue'
 import { AutomationWatch } from './hub/AutomationWatch'
+import { DeskWatch } from './hub/DeskPanel'
 import './styles.css'
 
 listenForPages(prefetchPr)
@@ -69,6 +70,7 @@ const Root = () => {
       <VmWatch />
       <MergeWatch />
       <AutomationWatch />
+      <DeskWatch />
       <NotificationCenter />
       {page}
     </>
