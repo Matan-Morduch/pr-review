@@ -7,6 +7,7 @@ import { timeAgo } from '../lib/time'
 import { BAR_ORDER, filterLabel, type HubProject, keepingPrs, railsOf, treeRows, type PrStatus, prLink, projectLink, showingStatuses, STATUS_LABEL, STATUS_SHORT } from './hub'
 import { attentionOf, projectNeedsYou, waitsOnYou } from './attention'
 import { DRAWER_TICKETS, projectPrNote } from './drawerView'
+import { drawerProjects } from './hubFold'
 import { type Favorite, favoriteKey, moveNextTo, resolveFavorites } from './favorites'
 import { useFavorites } from './useFavorites'
 import { useMergeQueue } from '../lib/mergeQueue'
@@ -516,6 +517,8 @@ export const Drawer = ({ current }: { current: Current }) => {
     window.localStorage.setItem(DRAWER_TICKETS, String(!showTickets))
     setShowTickets(!showTickets)
   }
+  const viewing = hub?.projects.find((project) => current.project === project.ticket || project.prs.some((pr) => pr.repo === current.pr?.repo && pr.number === current.pr?.number))?.ticket ?? null
+  const shownProjects = drawerProjects(hub?.projects ?? [], viewing)
   if (!open) return null
   return (
     <aside className="drawer" aria-label="Projects">
@@ -564,7 +567,7 @@ export const Drawer = ({ current }: { current: Current }) => {
         </div>
       )}
       {hub && <WorkingOnNow projects={hub.projects} current={current} />}
-      {hub?.projects.map((project) => <DrawerProject key={project.ticket} project={project} current={current} showTickets={showTickets} drag={projectDrag} devtest={devtests[project.ticket] ?? null} />)}
+      {shownProjects.map((project) => <DrawerProject key={project.ticket} project={project} current={current} showTickets={showTickets} drag={projectDrag} devtest={devtests[project.ticket] ?? null} />)}
       <div className="muted drawer-legend">
         <FileDirectoryIcon size={12} aria-hidden /> a project (its parent ticket). <span className="hub-square hub-square-idle" aria-hidden /> a Linear ticket, coloured by its status. <span className="hub-dot hub-dot-ready" aria-hidden /> a PR of yours, coloured by your review. A PR sits under the PR it is built on.
       </div>
