@@ -8380,3 +8380,49 @@ body.drawer-open .orchestrator-full {
 .wk-ticket-link:hover {
   text-decoration: underline;
 }
+
+.pane-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.pane-resizer::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 2px;
+  content: '';
+  background: transparent;
+  transition: background 0.15s;
+}
+
+.pane-resizer:hover::after,
+body.pane-resizing .pane-resizer::after {
+  background: var(--accent, #4493f8);
+}
+
+.pane-resizer-drawer {
+  position: fixed;
+  top: var(--bar);
+  left: calc(var(--drawer) - 4px);
+  z-index: 19;
+}
+
+.pane-resizer-inspector {
+  left: -4px;
+}
+
+body.pane-resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
+body.pane-resizing iframe {
+  pointer-events: none;
+}

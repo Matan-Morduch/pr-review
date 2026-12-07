@@ -8,6 +8,7 @@ import { TodayPage } from './work/TodayPage'
 import { MergeQueuePage } from './work/MergeQueuePage'
 import { AgentConsolePage, AgentsPage } from './work/AgentsPage'
 import { TICKET_ID } from './hub/hub'
+import { restorePaneWidths } from './lib/paneWidth'
 import { refreshHub } from './hub/useHub'
 import { listenForPages, pageVisit, subscribeToPages } from './lib/pageHistory'
 import { prefetchPr } from './lib/prCache'
@@ -77,6 +78,7 @@ const Root = () => {
   )
 }
 
+restorePaneWidths()
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <Root />

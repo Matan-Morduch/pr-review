@@ -1641,6 +1641,10 @@ a.wk-row:hover {
   border-left: 1px solid var(--border-muted);
 }
 
+.insp > .pane-resizer {
+  z-index: 3;
+}
+
 .insp-head {
   display: flex;
   align-items: center;
