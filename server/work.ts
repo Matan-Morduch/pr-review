@@ -52,6 +52,7 @@ import {
   STEP_LABEL,
   ticketsOfWork,
   fixTicketOf,
+  alertToReuse,
 } from '../src/work/work.ts'
 import {
   alertsPrompt,
@@ -708,6 +709,8 @@ export const closeInvestigation = async (id: string): Promise<WorkView> => {
 export const investigateAlert = async (body: Record<string, unknown>): Promise<WorkView> => {
   const link = cleanLink(body.link)
   if (!link) throw new HttpError(400, 'The alert needs its Slack link')
+  const existing = alertToReuse((await listWork()).items, link)
+  if (existing) return existing.step || existing.running ? existing : runStep(existing.id, { step: 'investigate' })
   const created = await createWork({ kind: 'alert', links: [link], title: typeof body.title === 'string' ? body.title : '', notes: typeof body.notes === 'string' ? body.notes : '' })
   return runStep(created.id, { step: 'investigate' })
 }

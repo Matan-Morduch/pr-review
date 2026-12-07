@@ -649,3 +649,6 @@ const TICKET_IN_TEXT = /\b([A-Z][A-Z0-9]+-\d+)\b/
 
 export const fixTicketOf = (item: Pick<WorkItem, 'ticket' | 'title' | 'links' | 'fix'>): string | null =>
   item.fix?.ticket ?? item.ticket ?? TICKET_IN_TEXT.exec(item.title)?.[1] ?? ticketsOfWork(item)[0] ?? null
+
+export const alertToReuse = <T extends { kind: string; archived: boolean; links: readonly { url: string }[] }>(items: readonly T[], link: string): T | null =>
+  items.find((item) => item.kind === 'alert' && !item.archived && item.links.some((entry) => entry.url === link)) ?? null
