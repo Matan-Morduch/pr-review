@@ -1,4 +1,18 @@
-import { BeakerIcon, BugIcon, CheckIcon, CommentDiscussionIcon, FileDirectoryIcon, FlameIcon, GitPullRequestIcon, LightBulbIcon, MoonIcon, SunIcon, TasklistIcon } from '@primer/octicons-react'
+import {
+  BeakerIcon,
+  BugIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  CommentDiscussionIcon,
+  FileDirectoryIcon,
+  FlameIcon,
+  GitPullRequestIcon,
+  LightBulbIcon,
+  MoonIcon,
+  SunIcon,
+  TasklistIcon,
+} from '@primer/octicons-react'
 import { useEffect, useSyncExternalStore } from 'react'
 import { openPage, pageVisit, subscribeToPages } from '../lib/pageHistory'
 import { keyHint, keyPressed, useSettings } from '../lib/settings'
@@ -7,6 +21,7 @@ import { type DeskGroup, type DeskItem, type DeskKind, deskKeyOf, nextYourTurn, 
 import { deskItems, markDesk, useDesk } from './useDesk'
 import { type HubProject, projectLink } from './hub'
 import { type ProjectDrag, sideOf } from './projectDrag'
+import { useDrawer } from './useHub'
 
 const ICON: Record<DeskKind, typeof BugIcon> = {
   pr: GitPullRequestIcon,
@@ -187,12 +202,27 @@ const blocksOf = (items: DeskItem[], projects: HubProject[]): ProjectBlock[] => 
   return [...blocks, { ticket: '', title: 'Not in a project', rows: others }].filter((block) => block.rows.length > 0)
 }
 
-const ProjectHead = ({ block, drag }: { block: ProjectBlock; drag: ProjectDrag }) => {
+const Caret = ({ open, onToggle, label }: { open: boolean; onToggle: () => void; label: string }) => (
+  <button
+    className="drawer-caret"
+    onClick={(event) => {
+      event.preventDefault()
+      onToggle()
+    }}
+    aria-expanded={open}
+    aria-label={open ? `Collapse ${label}` : `Expand ${label}`}
+  >
+    {open ? <ChevronDownIcon size={12} /> : <ChevronRightIcon size={12} />}
+  </button>
+)
+
+const ProjectHead = ({ block, drag, open, onToggle }: { block: ProjectBlock; drag: ProjectDrag; open: boolean; onToggle: () => void }) => {
   const yours = block.rows.filter((item) => item.group === 'you').length
   const working = block.rows.filter((item) => item.group === 'working').length
   if (block.ticket === '')
     return (
       <div className="desk-project">
+        <Caret open={open} onToggle={onToggle} label={block.title} />
         <span className="desk-project-title muted">{block.title}</span>
       </div>
     )
@@ -223,6 +253,7 @@ const ProjectHead = ({ block, drag }: { block: ProjectBlock; drag: ProjectDrag }
       }}
       title="Your priority: drag to move it, or focus it and press ⌥↑ / ⌥↓. The same order as the Projects tab"
     >
+      <Caret open={open} onToggle={onToggle} label={block.ticket} />
       <FileDirectoryIcon size={13} className="desk-project-icon" />
       <a className="desk-project-title" href={projectLink(block.ticket)} draggable={false}>
         <span className="hub-code">{block.ticket}</span> {block.title}
@@ -245,6 +276,7 @@ const ProjectHead = ({ block, drag }: { block: ProjectBlock; drag: ProjectDrag }
 export const DeskList = ({ projects, drag }: { projects: HubProject[]; drag: ProjectDrag }) => {
   const { items, error } = useDesk()
   const key = useCurrentKey()
+  const { isClosed, toggleRow } = useDrawer()
   if (!items) return <div className="muted drawer-empty">{error ? `Could not load the desk: ${error}` : 'Loading the desk…'}</div>
   return (
     <div className="desk" aria-label="Desk">
@@ -252,10 +284,12 @@ export const DeskList = ({ projects, drag }: { projects: HubProject[]; drag: Pro
       {items.length === 0 && <div className="muted drawer-empty">Nothing needs you right now.</div>}
       {blocksOf(items, projects).map((block) => (
         <section key={block.ticket || 'none'} className={`desk-group${drag.dragging === block.ticket && block.ticket ? ' drawer-dragging' : ''}`}>
-          <ProjectHead block={block} drag={drag} />
-          {block.rows.map((item) => (
-            <DeskRow key={item.key} item={item} current={item.key === key} />
-          ))}
+          <ProjectHead block={block} drag={drag} open={!isClosed(`desk:${block.ticket || 'none'}`)} onToggle={() => toggleRow(`desk:${block.ticket || 'none'}`)} />
+          {block.rows
+            .filter((item) => !isClosed(`desk:${block.ticket || 'none'}`) || item.key === key)
+            .map((item) => (
+              <DeskRow key={item.key} item={item} current={item.key === key} />
+            ))}
         </section>
       ))}
       <div className="muted drawer-legend">
