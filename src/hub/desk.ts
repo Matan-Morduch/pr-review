@@ -36,6 +36,7 @@ export interface DeskItem {
   fresh: boolean
   sig: string
   at: string
+  snoozed: boolean
 }
 
 export interface DeskMark {
@@ -89,6 +90,7 @@ export const buildDesk = (candidates: DeskCandidate[], stored: DeskMarks, now: D
       fresh: group === 'you' && unseen,
       sig,
       at: candidate.at,
+      snoozed,
     })
   }
   return items
@@ -391,3 +393,5 @@ export const stepDesk = (items: DeskItem[], current: string | null, by: 1 | -1):
   if (at === -1) return by === 1 ? items[0] : items[items.length - 1]
   return items[at + by] ?? null
 }
+
+export const awake = (items: readonly DeskItem[]): DeskItem[] => items.filter((item) => !item.snoozed)

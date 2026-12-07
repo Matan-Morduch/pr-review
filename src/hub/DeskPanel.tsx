@@ -18,7 +18,7 @@ import { openPage, pageVisit, subscribeToPages } from '../lib/pageHistory'
 import { keyHint, keyPressed, useSettings } from '../lib/settings'
 import { inPageChange, setUrlParams, useSearch } from '../lib/urlParam'
 import { type DeskGroup, type DeskItem, type DeskKind, deskKeyOf, nextYourTurn, stepDesk } from './desk'
-import { deskItems, markDesk, useDesk } from './useDesk'
+import { deskItems, markDesk, setAwakeOnly, shownOnDesk, useAwakeOnly, useDesk } from './useDesk'
 import { type HubProject, projectLink } from './hub'
 import { type ProjectDrag, sideOf } from './projectDrag'
 import { useDrawer } from './useHub'
@@ -130,7 +130,7 @@ export const DeskWatch = () => {
 
 const DeskRow = ({ item, current }: { item: DeskItem; current: boolean }) => {
   const Icon = ICON[item.kind]
-  const snoozed = item.group === 'parked' && item.note.startsWith('snoozed')
+  const snoozed = item.snoozed
   return (
     <div className={`desk-row desk-${item.group}${current ? ' desk-current' : ''}${item.fresh ? ' desk-fresh' : ''}`}>
       <a
@@ -274,14 +274,30 @@ const ProjectHead = ({ block, drag, open, onToggle }: { block: ProjectBlock; dra
 }
 
 export const DeskList = ({ projects, drag }: { projects: HubProject[]; drag: ProjectDrag }) => {
-  const { items, error } = useDesk()
+  const { items: all, error } = useDesk()
+  const onlyAwake = useAwakeOnly()
   const key = useCurrentKey()
   const { isClosed, toggleRow } = useDrawer()
-  if (!items) return <div className="muted drawer-empty">{error ? `Could not load the desk: ${error}` : 'Loading the desk…'}</div>
+  if (!all) return <div className="muted drawer-empty">{error ? `Could not load the desk: ${error}` : 'Loading the desk…'}</div>
+  const items = shownOnDesk(all, onlyAwake)
+  const sleeping = all.length - all.filter((item) => !item.snoozed).length
   return (
     <div className="desk" aria-label="Desk">
+      <div className="desk-filter" role="radiogroup" aria-label="Which items to show">
+        <button role="radio" aria-checked={!onlyAwake} className={onlyAwake ? '' : 'desk-filter-on'} onClick={() => setAwakeOnly(false)} title="Show everything, snoozed items too">
+          All
+        </button>
+        <button role="radio" aria-checked={onlyAwake} className={onlyAwake ? 'desk-filter-on' : ''} onClick={() => setAwakeOnly(true)} title="Hide snoozed items">
+          <SunIcon size={12} /> Awake
+        </button>
+        {sleeping > 0 && (
+          <span className="muted desk-filter-count">
+            <MoonIcon size={11} /> {sleeping} snoozed{onlyAwake ? ', hidden' : ''}
+          </span>
+        )}
+      </div>
       {error && <div className="muted drawer-empty">Could not refresh: {error}</div>}
-      {items.length === 0 && <div className="muted drawer-empty">Nothing needs you right now.</div>}
+      {items.length === 0 && <div className="muted drawer-empty">{all.length > 0 ? 'Nothing awake needs you right now.' : 'Nothing needs you right now.'}</div>}
       {blocksOf(items, projects).map((block) => (
         <section key={block.ticket || 'none'} className={`desk-group${drag.dragging === block.ticket && block.ticket ? ' drawer-dragging' : ''}`}>
           <ProjectHead block={block} drag={drag} open={!isClosed(`desk:${block.ticket || 'none'}`)} onToggle={() => toggleRow(`desk:${block.ticket || 'none'}`)} />

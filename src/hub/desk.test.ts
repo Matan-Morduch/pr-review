@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  awake,
   bugCandidates,
   buildDesk,
   type DeskCandidate,
@@ -77,6 +78,15 @@ describe('the desk list', () => {
         marks: { b: { snoozed: '2026-12-07T11:00:00Z' } },
       }),
     ).toEqual(['you:b*'])
+  })
+
+  it('marks snoozed items so the desk can show only the awake ones', () => {
+    const items = buildDesk([candidate('a', 'you'), candidate('b', 'you')], { ...empty, marks: { b: { snoozed: '2026-12-07T15:00:00Z' } } }, NOW)
+    expect(items.map((entry) => [entry.key, entry.snoozed])).toEqual([
+      ['a', false],
+      ['b', true],
+    ])
+    expect(awake(items).map((entry) => entry.key)).toEqual(['a'])
   })
 
   it('puts unseen items first among those that need you', () => {

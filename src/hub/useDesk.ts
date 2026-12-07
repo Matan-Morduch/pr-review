@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { fetchDesk, markDeskItem } from '../api'
-import type { DeskItem } from './desk'
+import { awake, type DeskItem } from './desk'
 
 interface DeskState {
   items: DeskItem[] | null
@@ -52,7 +52,28 @@ const current = () => state
 
 export const useDesk = (): DeskState => useSyncExternalStore(subscribe, current)
 
-export const deskItems = (): DeskItem[] => state.items ?? []
+const AWAKE_KEY = 'pr-review.desk-awake-only'
+let awakeOnly = window.localStorage.getItem(AWAKE_KEY) === '1'
+const awakeListeners = new Set<() => void>()
+
+export const setAwakeOnly = (next: boolean) => {
+  awakeOnly = next
+  window.localStorage.setItem(AWAKE_KEY, next ? '1' : '0')
+  awakeListeners.forEach((listener) => listener())
+}
+
+export const useAwakeOnly = (): boolean =>
+  useSyncExternalStore(
+    (listener) => {
+      awakeListeners.add(listener)
+      return () => awakeListeners.delete(listener)
+    },
+    () => awakeOnly,
+  )
+
+export const shownOnDesk = (items: DeskItem[], onlyAwake: boolean): DeskItem[] => (onlyAwake ? awake(items) : items)
+
+export const deskItems = (): DeskItem[] => shownOnDesk(state.items ?? [], awakeOnly)
 
 export const markDesk = (mark: Parameters<typeof markDeskItem>[0]): Promise<void> =>
   markDeskItem(mark)

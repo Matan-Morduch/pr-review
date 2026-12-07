@@ -8338,3 +8338,35 @@ body.drawer-open .orchestrator-full {
   gap: 8px;
   margin: 4px 0 12px;
 }
+
+.desk-filter {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px 6px;
+  font-size: 12px;
+}
+
+.desk-filter button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--border, #3a3a3a);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.desk-filter button.desk-filter-on {
+  background: var(--accent-soft, rgba(80, 140, 255, 0.18));
+  border-color: var(--accent, #508cff);
+}
+
+.desk-filter-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 4px;
+}
