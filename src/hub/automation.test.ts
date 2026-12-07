@@ -258,6 +258,17 @@ describe('a bug with another part still open', () => {
     expect(attentionOf(onDemo, false, null, false)).toBe('dev test it')
   })
 
+  it('blames the dev test only when a dev test ran, not an unseen fix', () => {
+    const bug = { id: 'A-1', state: 'Backlog', prs: [7] }
+    const fixed: BoardJob = { id: 'f', kind: 'fix', subject: 'A-1', state: 'done', input: {}, result: { prUrl: 'https://github.com/acme/mono/pull/7' } }
+    const waitingForDemo = bugCard(bug, [fixed], { 7: 'merged' })
+    expect(waitingForDemo.step).toBe('demo')
+    expect(attentionOf(waitingForDemo, true, null, true)).toBeNull()
+    expect(attentionOf(waitingForDemo, false, null, true)).toBe('dev test it, the app is not watching this merge')
+    const failed: BoardJob = { ...passed, result: { fixed: false, detail: 'still there' } }
+    expect(attentionOf(bugCard(bug, [fixed, failed], { 7: 'merged' }), true, null, true)).toBe('the dev test did not pass')
+  })
+
   it('does not ask you to review a teammate pull request, and says when their part is merged', () => {
     const theirs = new Set([9])
     const bug = { id: 'A-1', state: 'In Progress', prs: [9, 7] }

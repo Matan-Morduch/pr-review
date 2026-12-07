@@ -260,8 +260,9 @@ export const attentionOf = <B, J extends BoardJob>(card: BugCard<B, J>, automati
   if (card.last?.state === 'failed' && lastNeedsYou) return 'the last run failed'
   if (card.step === 'others') return card.otherPartMerged ? `the other part is merged (${card.teamMerged.map((number) => `#${number}`).join(', ')}), end the hold` : null
   if (card.step === 'review') return 'review the fix'
-  if (card.step === 'demo') return lastNeedsYou ? 'the dev test did not pass' : null
-  if (card.step === 'devtest') return lastNeedsYou ? 'the dev test did not pass' : automatic ? null : 'dev test it'
+  const testFailed = lastNeedsYou && card.last?.kind === 'verify'
+  if (card.step === 'demo') return testFailed ? 'the dev test did not pass' : automatic ? null : 'dev test it, the app is not watching this merge'
+  if (card.step === 'devtest') return testFailed ? 'the dev test did not pass' : automatic ? null : 'dev test it'
   if (card.step === 'new') return automatic ? null : 'not started'
   const area = card.finding?.result?.area
   if (card.finding?.result?.sure !== true || (area !== 'backend' && area !== 'frontend')) return 'Claude is not sure, decide'
