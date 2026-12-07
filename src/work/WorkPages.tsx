@@ -29,7 +29,7 @@ import { timeAgo } from '../lib/time'
 import { useRunStream } from '../review/useClaudeRun'
 import { Drawer, HubTopBar } from '../hub/Chrome'
 import { readNewWork, readText, saveNewWork, saveText, WORK_ANSWERS, WORK_DRAFTS } from './localText'
-import { cleanLink, startLinks, investigationState, ticketsOfWork, type DesignBoard, linkKind, type Question, readySlices, type Slice, STAGES, type StepName, type WorkKind } from './work'
+import { cleanLink, firstStep, startLinks, investigationState, ticketsOfWork, type DesignBoard, linkKind, type Question, readySlices, type Slice, STAGES, type StepName, type WorkKind } from './work'
 import { type TicketNode, ticketTree } from './ticketTree'
 import { taskSteps } from './task'
 import { slackHref } from '../lib/slackLink'
@@ -546,10 +546,7 @@ export const NewWorkPage = ({ kind: initialKind }: { kind: WorkKind }) => {
     try {
       const created = await createWork({ kind, links: startLinks(draft.links, typedLink, draft.notes), notes: draft.notes })
       for (const file of files) await addWorkFile(created.id, { name: file.name, type: file.type, data: await fileToBase64(file) })
-      if (kind === 'ticket') await runWorkStep(created.id, hasCanvas && created.teamMachineName ? { step: 'design', thenUnderstand: true } : { step: 'understand' })
-      if (kind === 'idea') await runWorkStep(created.id, { step: 'ask', text: 'Here is my idea (in the notes above). Help me think it through: what do you see in the code, what should stay, what would you change, what is still open?' })
-      if (kind === 'alert') await runWorkStep(created.id, { step: 'investigate' })
-      if (kind === 'task') await runWorkStep(created.id, { step: 'task-plan', thenRun: now })
+      await runWorkStep(created.id, firstStep(kind, { canvas: created.links.some((link) => link.kind === 'canvas'), team: Boolean(created.teamMachineName), now }))
       saveNewWork(window.localStorage, kind, { links: [], notes: '' })
       openPage(`?work=${created.id}`)
     } catch (failure) {
@@ -730,6 +727,16 @@ const ContextPanel = ({ item, act }: { item: WorkView; act: (work: () => Promise
       />
       <LinkList links={item.links} onRemove={(url) => void act(() => updateWork(item.id, { removeLink: url }))} />
       <AddLink onAdd={(url) => void act(() => updateWork(item.id, { addLink: url }))} />
+      {(item.kind === 'idea' || item.kind === 'task') && item.teamMachineName && item.design.length === 0 && item.links.some((link) => link.kind === 'canvas') && (
+        <button
+          className="btn btn-sm"
+          disabled={item.running}
+          title="This machine's Claude cannot open claude.ai links. Claude on the team machine reads it, saves a copy here, and then Claude goes on with it."
+          onClick={() => void act(() => runWorkStep(item.id, { step: 'design', then: { step: 'ask', text: `I had the claude.ai link read for you on ${item.teamMachineName}; its copy is saved on this machine in ~/.pr-review/work/${item.id}/design. Read it and go on with what I asked.` } }))}
+        >
+          Read the claude.ai link on {item.teamMachineName}
+        </button>
+      )}
       <div className="wk-files">
         <label className="btn btn-sm">
           Add files

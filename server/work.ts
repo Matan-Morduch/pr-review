@@ -285,7 +285,7 @@ try {
 
 const PUT_FILES_SCRIPT = String.raw`
 const fs = require('fs'), path = require('path'), os = require('os')
-const dir = path.join(os.homedir(), ${JSON.stringify(REMOTE_WORK)}, INPUT.id, 'files')
+const dir = path.join(os.homedir(), ${JSON.stringify(REMOTE_WORK)}, INPUT.id, INPUT.folder === 'design' ? 'design' : 'files')
 fs.mkdirSync(dir, { recursive: true })
 for (const file of INPUT.files) fs.writeFileSync(path.join(dir, path.basename(file.name)), Buffer.from(file.data, 'base64'))
 process.stdout.write('\n@@RESULT@@' + JSON.stringify({ dir }))
@@ -342,6 +342,8 @@ const pullDesign = async (id: string, machine: Machine, names: string[]) => {
   const { files } = await runRemoteNode<{ files: { name: string; data: string }[] }>(GET_FILES_SCRIPT, { id, folder: 'design', names: safe }, machine.host)
   await mkdir(designDir(id), { recursive: true })
   await Promise.all(files.map((file) => writeFile(path.join(designDir(id), safeFileName(file.name) ?? 'board.html'), Buffer.from(file.data, 'base64'))))
+  const main = await machineById((await requireItem(id)).machine)
+  if (main && main.host !== machine.host) await runRemoteNode(PUT_FILES_SCRIPT, { id, folder: 'design', files }, main.host)
 }
 
 export const readSpecFiles = async (item: WorkItem): Promise<{ spec: string; tasks: string; split: string }> => {
@@ -460,6 +462,7 @@ export const afterWork =
       const saved = await change(work.id, (item) => applyResult(item, work.step, status, result, work.payload, at))
       if (work.step === 'fix' && status === 'done' && saved.fix?.pr) await adoptFixTicket(saved.id).catch((error: unknown) => console.error('[pr-review] the fix ticket could not be added as a project', error))
       if (work.step === 'design' && work.payload?.thenUnderstand === true) await runStep(saved.id, { step: 'understand' }).catch((error: unknown) => console.error('[pr-review] could not start reading', error))
+      if (work.step === 'design' && work.payload?.then && typeof work.payload.then === 'object') await runStep(saved.id, work.payload.then as Record<string, unknown>).catch((error: unknown) => console.error('[pr-review] could not go on after reading the link', error))
       if (work.step === 'task-plan' && work.payload?.thenRun === true && status === 'done' && saved.task && saved.task.plan.length > 0) await runStep(saved.id, { step: 'task-run' }).catch((error: unknown) => console.error('[pr-review] could not start the task', error))
     })().catch((error: unknown) => console.error('[pr-review] a work step result could not be saved', error))
   }
@@ -476,9 +479,9 @@ const slackLinks = (item: WorkItem) => item.links.filter((link) => link.kind ===
 
 const ALLOWED_STEPS: Record<WorkKind, StepName[]> = {
   ticket: ['design', 'understand', 'ask', 'specify', 'answer', 'plan', 'split', 'launch', 'check'],
-  idea: ['ask', 'idea-ticket', 'create-ticket'],
+  idea: ['design', 'ask', 'idea-ticket', 'create-ticket'],
   alert: ['investigate', 'ask', 'fix', 'reply', 'idea-ticket', 'create-ticket', 'close'],
-  task: ['ask', 'task-plan', 'task-run'],
+  task: ['design', 'ask', 'task-plan', 'task-run'],
 }
 
 const TEAM_STEPS = new Set<StepName>(['design', 'check'])
@@ -512,6 +515,7 @@ finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host
     if (step === 'design') {
       prompt = designPrompt(links, `${remoteDir(id, 'design')}`)
       payload.thenUnderstand = body.thenUnderstand === true
+      if (body.then && typeof body.then === 'object') payload.then = body.then
     } else {
       const { spec } = await readSpecFiles(item)
       if (!spec) throw new HttpError(409, 'There is no spec yet to compare')

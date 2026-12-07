@@ -256,6 +256,15 @@ export const startLinks = (added: readonly string[], typed: string, notes: strin
   return [...new Set([...added, ...found])]
 }
 
+export const IDEA_OPENING = 'Here is my idea (in the notes above). Help me think it through: what do you see in the code, what should stay, what would you change, what is still open?'
+
+export const firstStep = (kind: WorkKind, { canvas, team, now }: { canvas: boolean; team: boolean; now: boolean }): { step: StepName } & Record<string, unknown> => {
+  const usual: { step: StepName } & Record<string, unknown> =
+    kind === 'idea' ? { step: 'ask', text: IDEA_OPENING } : kind === 'task' ? { step: 'task-plan', thenRun: now } : kind === 'alert' ? { step: 'investigate' } : { step: 'understand' }
+  if (kind === 'alert' || !canvas || !team) return usual
+  return kind === 'ticket' ? { step: 'design', thenUnderstand: true } : { step: 'design', then: usual }
+}
+
 export const ticketOfLinks = (links: readonly { url: string }[]): string | null => {
   for (const link of links) {
     const match = LINEAR_URL.exec(link.url)

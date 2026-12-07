@@ -32,6 +32,7 @@ export const workIntro = (item: WorkItem, filesDir: string, worktree: string) =>
     `Your git worktree for this work is ${worktree}. Make every change there, never in another checkout.`,
     `Links Matan gave:\n${linksText(item)}`,
     item.notes.trim() ? `Matan's notes:\n${item.notes.trim()}` : 'Matan wrote no notes yet.',
+    item.design.length > 0 ? designText(item.design, filesDir.replace(/files$/, 'design')) : '',
     item.files.length > 0 ? `Files from Matan, saved in ${filesDir}: ${item.files.map((file) => file.name).join(', ')}` : '',
   ]
     .filter(Boolean)
@@ -40,7 +41,7 @@ export const workIntro = (item: WorkItem, filesDir: string, worktree: string) =>
 export const designPrompt = (canvasLinks: readonly string[], saveDir: string) =>
   [
     'Read only. Change nothing anywhere.',
-    `Read these Claude design canvases with your claude-artifacts tools (list_files, then read_file for each board): ${canvasLinks.join(', ')}.`,
+    `Read these claude.ai links with your claude-artifacts tools: ${canvasLinks.join(', ')}. For a design project use list_files, then read_file for each board; for a plain artifact page use read_artifact.`,
     `For each board (each project/*.dc.html file, or the page itself when it has no boards), save its HTML unchanged as a file in ${saveDir} (create the folder), named after the board, ending in .html.`,
     'Then describe each board in two or three sentences: what the screen shows and what the user can do there.',
     ANSWER_LAST,
