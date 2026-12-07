@@ -424,7 +424,7 @@ export const monitorDue = (ticketDone: boolean, firstRunAt: string | null, lastR
 
 export const DAILY: { kind: JobKind; hours: number[]; needsChannel: boolean }[] = [
   { kind: 'spec-sync', hours: [10, 18], needsChannel: true },
-  { kind: 'improvements', hours: [11], needsChannel: true },
+  { kind: 'improvements', hours: Array.from({ length: 12 }, (_, slot) => slot * 2), needsChannel: true },
 ]
 
 const BUG_KINDS: JobKind[] = ['investigate', 'fix', 'handover', 'verify', 'chat', 'research', 'build']

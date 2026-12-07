@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BUG_TALK, dueAtHours, failureLine, followUps, type Job, jobPrompt, jobSummary, laterSteps, needsYou, parseJobResult, chatOf, chatSize, keepsSession, readableAnswer, laneOf, monitorDue, nextToStart } from './jobs'
+import { BUG_TALK, DAILY, dueAtHours, failureLine, followUps, type Job, jobPrompt, jobSummary, laterSteps, needsYou, parseJobResult, chatOf, chatSize, keepsSession, readableAnswer, laneOf, monitorDue, nextToStart } from './jobs'
 
 const settings = { fullstack: 'Dana Levi', slackChannel: '#shop-checkout', auto: true }
 
@@ -347,5 +347,14 @@ describe('one conversation for every bug question', () => {
     const prompt = jobPrompt({ ticket: 'SHOP-1', kind: 'chat', input: { bug: 'Negative bill accepted', message: 'why?', context: 'Backend. Steps: 1. click' } }, settings)
     expect(prompt).toContain('do not change code')
     expect(prompt).toContain('Steps: 1. click')
+  })
+})
+
+describe('the improvements Slack scan', () => {
+  it('runs every 2 hours', () => {
+    const scan = DAILY.find((entry) => entry.kind === 'improvements')
+    expect(scan?.hours).toEqual([0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22])
+    expect(dueAtHours(scan?.hours ?? [], new Date(2026, 11, 7, 10, 5).toISOString(), new Date(2026, 11, 7, 12, 1))).toBe(true)
+    expect(dueAtHours(scan?.hours ?? [], new Date(2026, 11, 7, 12, 1).toISOString(), new Date(2026, 11, 7, 13, 30))).toBe(false)
   })
 })

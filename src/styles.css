@@ -8034,9 +8034,16 @@ body.focus-mode .wk-door:hover {
 
 .dt-context {
   display: flex;
+  width: 100%;
   min-width: min(460px, 100%);
+  box-sizing: border-box;
   flex-direction: column;
   gap: 8px;
+  cursor: default;
+}
+
+.dt-row > .dt-context {
+  grid-column: 1 / -1;
 }
 
 .dt-context textarea {
