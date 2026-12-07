@@ -12,7 +12,7 @@ import { devtestBadges, mediaDirOf } from '../src/hub/devtest.ts'
 import { copyMedia } from './media.ts'
 import type { ServerNotice } from '../src/hub/automation.ts'
 import { reachedFromResult, reachedSteps, stepsView } from '../src/hub/agentSteps.ts'
-import { DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, keepsSession, laneOf, monitorDue, nextToStart, usesDemo, needsYou, parseJobResult, failureLine, retryPrompt, rewritePrompt } from '../src/hub/jobs.ts'
+import { DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, keepsSession, laneOf, monitorDue, nextToStart, usesDemo, needsYou, parseJobResult, failureLine, retryPrompt, rewritePrompt, rolloutRetries } from '../src/hub/jobs.ts'
 
 const FILE = path.join(DATA_DIR, 'jobs.json')
 const TICK_MS = 60_000
@@ -175,8 +175,9 @@ const holdOf = (bugs: string[], holds: Record<string, string>): { hold?: string 
 
 const scheduleFor = async (ticket: string, stored: Stored): Promise<void> => {
   const { settings, bugs, rollouts, done, holds } = await automationState(ticket)
-  if (!settings.auto) return
   const mine = stored.jobs.filter((job) => job.ticket === ticket)
+  for (const request of rolloutRetries(mine, Date.now())) await addJob(ticket, request, 'app')
+  if (!settings.auto) return
   const has = (kind: JobKind, subject: string) => mine.some((job) => job.kind === kind && job.subject === subject)
   for (const bug of bugs) {
     const open = bug.stateType !== 'completed' && bug.stateType !== 'canceled'

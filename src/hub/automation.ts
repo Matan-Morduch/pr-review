@@ -189,6 +189,15 @@ export interface BoardJob {
   result: Record<string, unknown> | null
 }
 
+const STILL_ROLLING = /not (yet )?fully rolled out|still rolling out/i
+export const MAX_ROLLOUT_TRIES = 12
+export const ROLLOUT_RETRY_MS = 5 * 60_000
+
+export const waitsForRollout = (job: Pick<BoardJob, 'kind' | 'state' | 'result'>): boolean =>
+  job.kind === 'verify' && job.state === 'done' && job.result?.fixed !== true && job.result?.fixed !== false && (job.result?.rolledOut === false || STILL_ROLLING.test(typeof job.result?.detail === 'string' ? job.result.detail : ''))
+
+export const rolloutTriesOf = (job: Pick<BoardJob, 'input'>): number => Number(job.input.rolloutTry ?? 0) || 0
+
 export type PrStates = Record<number, 'open' | 'closed' | 'merged'>
 
 export interface BugCard<B, J> {
@@ -282,7 +291,10 @@ export const demoProgress = (rollout: Pick<Rollout, 'state' | 'note' | 'mergedAt
         : { title: 'Reaches demo', state: 'problem', note: rollout.note }
   const running = check !== null && (check.state === 'queued' || check.state === 'running')
   const fixed = check?.state === 'done' ? check.result?.fixed : undefined
-  const tested: ProgressStep = running
+  const waiting = check !== null && waitsForRollout(check) && rolloutTriesOf(check) < MAX_ROLLOUT_TRIES
+  const tested: ProgressStep = waiting
+    ? { title: 'Dev test waits for demo to finish rolling out', state: 'now', note: `${VERIFY_NOTE(check.result)} It starts again by itself every 5 minutes, for up to an hour.` }
+    : running
     ? { title: 'Dev test on demo', state: 'now', note: onDemo ? 'Claude is following the steps of the ticket on demo.' : 'Claude is testing, but the app has not seen the fix fully on demo yet, so the result may be about the old code.' }
     : check === null
       ? { title: 'Dev test on demo', state: 'later', note: onDemo ? 'Starts by itself within a minute when automatic actions are on.' : 'Starts once the fix is on demo.' }

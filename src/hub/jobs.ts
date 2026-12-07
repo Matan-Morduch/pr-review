@@ -1,5 +1,7 @@
 import { stepRule } from './agentSteps'
-import type { ProjectSettings } from './automation'
+import { MAX_ROLLOUT_TRIES, ROLLOUT_RETRY_MS, rolloutTriesOf, waitsForRollout, type ProjectSettings } from './automation'
+
+export { waitsForRollout }
 import { parseDevtest, scoreLine, ticketRequest } from './devtest'
 import { parseFound } from './improvements'
 
@@ -138,7 +140,7 @@ const PROMPTS: Record<JobKind, PromptOf> = {
     ].join('\n\n'),
   verify: (ticket, input) =>
     [
-      `The fix for ${input.bugs} (pull request #${input.pr}) of project ${ticket} was merged${input.sha ? ` as commit ${input.sha}` : ''}. First make sure that commit is fully rolled out on demo (notify-deployed skill, status-query mode, check once); when it is not, stop and answer with "fixed": null and what is still rolling out. Then dev test it on demo with the dev-test skill, scoped to this bug: the steps of the ticket, plus one neighbouring case that could have broken.`,
+      `The fix for ${input.bugs} (pull request #${input.pr}) of project ${ticket} was merged${input.sha ? ` as commit ${input.sha}` : ''}. First make sure that commit is fully rolled out on demo (notify-deployed skill, status-query mode, check once); when it is not, stop and answer with "fixed": null, "rolledOut": false and what is still rolling out (the app starts you again a few minutes later). Then dev test it on demo with the dev-test skill, scoped to this bug: the steps of the ticket, plus one neighbouring case that could have broken.`,
       devtestBranchRule((input.bugs ?? '').split(/[\s,]+/).find(Boolean) ?? `pr-${input.pr}`),
       mediaRule(input.mediaDir ?? '~/pr-review-media/run'),
       ...(input.hold
@@ -150,7 +152,7 @@ const PROMPTS: Record<JobKind, PromptOf> = {
             'Then, in Linear, for each of those tickets: when the bug is gone, move it to "Ready for QA" if someone else created it, or to "Done" if Matan created it, and add a comment saying it was checked on demo and how. When the bug is still there, leave the state as it is and add a comment with what you saw.',
           ]),
       'When you could not run the check at all (no access to the feature, demo down, login failed), change nothing in Linear and answer with "fixed": null. Use false only when you saw the bug happen.',
-      ENDING('{"fixed": true | false | null, "detail": "what you did and saw, or what stopped you", "moved": ["ANCR-1 -> Ready for QA"], "branch": "devtest/…", "video": "", "cases": [{"id": "TC-001", "title": "", "passed": true, "note": "", "media": [{"file": "", "caption": ""}]}]}'),
+      ENDING('{"fixed": true | false | null, "rolledOut": true | false, "detail": "what you did and saw, or what stopped you", "moved": ["ANCR-1 -> Ready for QA"], "branch": "devtest/…", "video": "", "cases": [{"id": "TC-001", "title": "", "passed": true, "note": "", "media": [{"file": "", "caption": ""}]}]}'),
     ].join('\n\n'),
   ticket: (ticket, input) =>
     [
@@ -340,6 +342,7 @@ export const jobSummary = (job: Job): string => {
     case 'fix':
       return `${/\/pull\/(\d+)/.test(text(result.prUrl)) ? `pull request #${/\/pull\/(\d+)/.exec(text(result.prUrl))?.[1]} opened` : 'no pull request'} · ${text(result.summary)}`
     case 'verify':
+      if (waitsForRollout(job) && rolloutTriesOf(job) < MAX_ROLLOUT_TRIES) return `waits for demo to finish rolling out, tries again in a few minutes: ${text(result.detail)}`
       return `${result.fixed === true ? 'fixed on demo' : result.fixed === false ? 'NOT fixed on demo' : 'could not check on demo'}: ${text(result.detail)}`
     case 'ticket':
       return `${text(result.id)}${result.existed === true ? ' (existed already)' : ' created'}`
@@ -377,7 +380,7 @@ export const needsYou = (job: Job): boolean => {
   if (job.state === 'failed' || !job.result) return true
   const result = job.result
   if (job.kind === 'devtest' || job.kind === 'fix' || job.kind === 'build' || job.kind === 'implement' || job.kind === 'research' || job.kind === 'done-report') return true
-  if (job.kind === 'verify') return result.fixed !== true
+  if (job.kind === 'verify') return result.fixed !== true && !(waitsForRollout(job) && rolloutTriesOf(job) < MAX_ROLLOUT_TRIES)
   if (job.kind === 'handover') return result.done !== true
   if (job.kind === 'investigate') return result.area === 'unclear' || result.sure !== true
   if (job.kind === 'replies') return list(result.threads).some((thread) => thread.status === 'question')
@@ -512,3 +515,11 @@ export const chatSize = (wanted: Size, smallest: Size, largest: Size): Size => (
   width: Math.round(Math.max(smallest.width, Math.min(Math.max(smallest.width, largest.width), wanted.width))),
   height: Math.round(Math.max(smallest.height, Math.min(Math.max(smallest.height, largest.height), wanted.height))),
 })
+
+export const rolloutRetries = (jobs: readonly Job[], now: number): JobRequest[] => {
+  const latest = new Map<string, Job>()
+  for (const job of jobs) if (job.kind === 'verify') latest.set(job.subject, job)
+  return [...latest.values()]
+    .filter((job) => !job.stopped && waitsForRollout(job) && rolloutTriesOf(job) < MAX_ROLLOUT_TRIES && now - Date.parse(job.finishedAt ?? job.createdAt) >= ROLLOUT_RETRY_MS)
+    .map((job) => ({ kind: 'verify', subject: job.subject, input: { ...job.input, rolloutTry: String(rolloutTriesOf(job) + 1) } }))
+}
