@@ -1,13 +1,13 @@
 import { useLockScroll } from '../lib/useLockScroll'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { fetchOrchestrator, orchestratorEventsUrl, relayOrchestratorAnswer, resetOrchestrator, runOrchestrator, sendOrchestratorHandoff, stopOrchestrator } from '../api'
+import { fetchOrchestrator, orchestratorEventsUrl, relayOrchestratorAnswer, resetOrchestrator, runOrchestratorAction, runOrchestrator, sendOrchestratorHandoff, stopOrchestrator } from '../api'
 import { ClaudeText } from '../components/Markdown'
 import { formatDuration, useElapsed } from '../lib/duration'
 import { keyLabel, keyPressed, keysOf } from '../lib/settings'
 import { timeAgo } from '../lib/time'
 import { useRunStream } from '../review/useClaudeRun'
 import { setUrlParams, useUrlParam } from '../lib/urlParam'
-import { MODEL_LABEL, type OrchestratorView } from './orchestrator'
+import { type ActionStatus, MODEL_LABEL, type OrchestratorAction, type OrchestratorView } from './orchestrator'
 
 const DRAFTS_KEY = 'pr-review.orchestrator-drafts'
 const OPEN_KEY = 'pr-review.orchestrator-open'
@@ -30,6 +30,55 @@ const writeEntry = (key: string, ticket: string, value: string) => {
 }
 
 const label = (model: string) => MODEL_LABEL[model] ?? model
+
+const ACTION_STATUS: Record<ActionStatus, string> = { proposed: 'waiting for your click', running: 'working…', done: 'done', started: 'agent started', failed: 'failed', skipped: 'skipped' }
+
+const actionTitle = (action: OrchestratorAction) => (action.kind === 'state' ? `Move ${action.ticket} to ${action.state}` : `New agent for ${action.ticket}`)
+
+const ActionCards = ({ actions, run }: { actions: OrchestratorAction[]; run: (index: number, skip: boolean) => void }) => {
+  const open = actions.map((action, index) => ({ action, index })).filter(({ action }) => action.status === 'proposed')
+  return (
+    <div className="orch-actions">
+      {open.length > 1 && (
+        <div className="orch-actions-head">
+          <span className="muted">
+            {open.length} actions waiting for you
+          </span>
+          <span className="file-spacer" />
+          <button className="btn btn-primary" onClick={() => open.forEach(({ index }) => run(index, false))}>
+            Do all {open.length}
+          </button>
+        </div>
+      )}
+      {actions.map((action, index) => (
+        <div className={`handoff orch-action orch-action-${action.status}`} key={index}>
+          <div className="handoff-head">
+            <strong>{actionTitle(action)}</strong>
+            <span className={action.status === 'failed' ? 'action-last-problem' : 'muted'}>{ACTION_STATUS[action.status]}</span>
+            <span className="file-spacer" />
+            {action.status === 'started' && action.jobId && (
+              <a className="btn" href={`?agent=${action.jobId}`}>
+                Watch the agent
+              </a>
+            )}
+            {(action.status === 'proposed' || action.status === 'failed') && (
+              <>
+                <button className="btn" onClick={() => run(index, true)}>
+                  Skip
+                </button>
+                <button className="btn btn-primary" onClick={() => run(index, false)} title={action.kind === 'state' ? 'Changes the state in Linear now' : 'Starts a Claude agent on the project machine; it opens draft pull requests'}>
+                  {action.status === 'failed' ? 'Try again' : action.kind === 'state' ? `Move to ${action.state}` : 'Start the agent'}
+                </button>
+              </>
+            )}
+          </div>
+          {action.text && <div className="improve-note-text">{action.text}</div>}
+          {action.detail && <div className={action.status === 'failed' ? 'action-last-problem' : 'muted'}>{action.detail}</div>}
+        </div>
+      ))}
+    </div>
+  )
+}
 
 export const OrchestratorPanel = ({ ticket }: { ticket: string }) => {
   const [view, setView] = useState<OrchestratorView | null>(null)
@@ -77,7 +126,7 @@ export const OrchestratorPanel = ({ ticket }: { ticket: string }) => {
   useEffect(() => {
     void act(() => fetchOrchestrator(ticket))
   }, [ticket, runState, act])
-  const waiting = view?.messages.some((message) => message.handoffs?.some((handoff) => handoff.state === 'sent')) === true
+  const waiting = view?.messages.some((message) => message.handoffs?.some((handoff) => handoff.state === 'sent') || message.actions?.some((action) => action.status === 'running')) === true
   useEffect(() => {
     if (!waiting || !open) return
     const timer = window.setInterval(() => document.visibilityState === 'visible' && void act(() => fetchOrchestrator(ticket)), 8000)
@@ -185,6 +234,7 @@ export const OrchestratorPanel = ({ ticket }: { ticket: string }) => {
                       )}
                     </div>
                   ))}
+                  {message.actions && message.actions.length > 0 && <ActionCards actions={message.actions} run={(index, skip) => void act(() => runOrchestratorAction(ticket, message.at, index, skip))} />}
                 </div>
               ))}
               {sending !== null && (

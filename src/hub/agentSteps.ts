@@ -17,6 +17,7 @@ const WORK_ON_PR = [
 const TEMPLATES: Record<string, readonly (readonly [string, string])[]> = {
   build: [['ticket', 'Ticket in Linear'], ...WORK_ON_PR],
   fix: WORK_ON_PR,
+  implement: WORK_ON_PR,
   research: [
     ['read', 'Read the Slack thread'],
     ['code', 'Read the spec and the code'],

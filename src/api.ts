@@ -382,6 +382,8 @@ export const dismissAutomationNotice = (id: string) => request<{ notices: Server
 
 export const sendOrchestratorHandoff = (ticket: string, at: string, position: number) => request<OrchestratorView>(orchestratorPath('/handoff', ticket), { method: 'POST', ...json({ at, position }) })
 
+export const runOrchestratorAction = (ticket: string, at: string, position: number, skip = false) => request<OrchestratorView>(orchestratorPath('/action', ticket), { method: 'POST', ...json({ at, position, skip }) })
+
 export const relayOrchestratorAnswer = (ticket: string, at: string, position: number) => request<OrchestratorView>(orchestratorPath('/relay', ticket), { method: 'POST', ...json({ at, position }) })
 
 export const fetchBugDetail = (id: string) => request<{ bug: BugDetail | null }>(`/api/automation/bug?id=${encodeURIComponent(id)}`)

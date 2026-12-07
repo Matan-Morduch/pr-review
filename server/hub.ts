@@ -195,6 +195,24 @@ export const linearStates = async (ticket: string): Promise<{ name: string; type
   return issue?.team.states.nodes ?? null
 }
 
+export const setTicketState = async (ticket: string, stateName: string): Promise<string> => {
+  if (!TICKET_ID.test(ticket)) throw new HttpError(400, 'Enter a ticket id like ANCR-1234')
+  const key = (await readConfig()).linearApiKey
+  if (!key) throw new HttpError(409, 'Add a Linear key in Settings first')
+  const { issue } = await linearRequest<{ issue: { id: string; state: { name: string }; team: { states: { nodes: { id: string; name: string }[] } } } | null }>(
+    key,
+    'query($id: String!) { issue(id: $id) { id state { name } team { states { nodes { id name } } } } }',
+    { id: ticket },
+  )
+  if (!issue) throw new HttpError(404, `${ticket} was not found in Linear`)
+  const target = issue.team.states.nodes.find((state) => state.name.toLowerCase() === stateName.trim().toLowerCase())
+  if (!target) throw new HttpError(400, `${ticket} has no state "${stateName}". Its states: ${issue.team.states.nodes.map((state) => state.name).join(', ')}`)
+  if (issue.state.name === target.name) return `${ticket} was already ${target.name}`
+  const { issueUpdate } = await linearRequest<{ issueUpdate: { success: boolean } }>(key, 'mutation($id: String!, $stateId: String!) { issueUpdate(id: $id, input: { stateId: $stateId }) { success } }', { id: issue.id, stateId: target.id })
+  if (!issueUpdate.success) throw new HttpError(502, `Linear did not move ${ticket}`)
+  return `${ticket}: ${issue.state.name} → ${target.name}`
+}
+
 interface LinearBugDetail {
   identifier: string
   title: string

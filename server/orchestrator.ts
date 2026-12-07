@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { currentRun, type OnFinish, startRun, stopRun } from './claude.ts'
-import { loadHub } from './hub.ts'
+import { loadHub, setTicketState } from './hub.ts'
 import { listImprovements } from './improvements.ts'
-import { listJobs } from './jobs.ts'
+import { listJobs, requestJob } from './jobs.ts'
 import { improvementsForOrchestrator } from '../src/hub/improvements.ts'
 import { isAutomatic } from './automation.ts'
 import { hostOfPr, machineOfProject } from './machines.ts'
@@ -15,7 +15,9 @@ import {
   type Handoff,
   handoffPrompt,
   MAX_RELAY_HOPS,
+  parseActions,
   parseHandoffs,
+  type OrchestratorAction,
   relayText,
   ORCHESTRATOR_MODEL,
   type OrchestratorMessage,
@@ -152,16 +154,19 @@ export const afterOrchestrator =
   ({ ticket, text, model, retried, hop = 0 }: OrchestratorFollowUp): OnFinish =>
   (status, result) => {
     const at = new Date().toISOString()
-    const parsed = status === 'done' ? parseHandoffs(result) : { text: result, handoffs: [] }
+    const handed = status === 'done' ? parseHandoffs(result) : { text: result, handoffs: [] }
+    const acted = status === 'done' ? parseActions(handed.text) : { text: handed.text, actions: [] }
+    const parsed = { text: acted.text, handoffs: handed.handoffs, actions: acted.actions }
     void change(ticket, (stored) => ({
       ...stored,
       started: stored.started || status === 'done',
       messages: [
         ...stored.messages,
-        { role: 'claude', text: parsed.text || 'No answer.', at, failed: status === 'error' || undefined, model, handoffs: parsed.handoffs.length > 0 ? parsed.handoffs : undefined },
+        { role: 'claude', text: parsed.text || 'No answer.', at, failed: status === 'error' || undefined, model, handoffs: parsed.handoffs.length > 0 ? parsed.handoffs : undefined, actions: parsed.actions.length > 0 ? parsed.actions : undefined },
       ],
     }))
       .then(async () => {
+        if (parsed.actions.length > 0 && (await isAutomatic(ticket))) for (const position of parsed.actions.keys()) await doAction(ticket, at, position).catch((error: unknown) => console.error(`[pr-review] ${orchestratorKey(ticket)} action failed`, error))
         if (parsed.handoffs.length === 0 || hop >= MAX_RELAY_HOPS || !(await isAutomatic(ticket))) return
         for (const position of parsed.handoffs.keys()) await sendHandoff(ticket, at, position, hop).catch((error: unknown) => console.error(`[pr-review] ${orchestratorKey(ticket)} hand-off failed`, error))
       })
@@ -247,6 +252,49 @@ const sendHandoff = async (ticket: string, at: string, position: number, hop: nu
     afterHandoff(followUp),
     followUp,
   )
+}
+
+const changeAction = (ticket: string, at: string, position: number, apply: (action: OrchestratorAction) => OrchestratorAction) =>
+  change(ticket, (stored) => ({
+    ...stored,
+    messages: stored.messages.map((message) => (message.at === at && message.actions ? { ...message, actions: message.actions.map((action, index) => (index === position ? apply(action) : action)) } : message)),
+  }))
+
+const doAction = async (ticket: string, at: string, position: number): Promise<void> => {
+  const action = (await readAll())[ticket]?.messages.find((message) => message.at === at)?.actions?.[position]
+  if (!action) throw new HttpError(404, 'That action does not exist any more')
+  if (action.status !== 'proposed' && action.status !== 'failed') throw new HttpError(409, 'Already done')
+  const project = (await loadHub(false)).projects.find((candidate) => candidate.ticket === ticket)
+  if (!project?.tickets.some((known) => known.id === action.ticket)) {
+    await changeAction(ticket, at, position, (before) => ({ ...before, status: 'failed', detail: `${action.ticket} is not a ticket of ${ticket}` }))
+    return
+  }
+  await changeAction(ticket, at, position, (before) => ({ ...before, status: 'running', detail: undefined }))
+  try {
+    if (action.kind === 'state') {
+      const detail = await setTicketState(action.ticket, action.state ?? '')
+      await changeAction(ticket, at, position, (before) => ({ ...before, status: 'done', detail }))
+      void refreshHubSoon()
+      return
+    }
+    const { jobs } = await requestJob(ticket, { kind: 'implement', subject: action.ticket, input: { task: action.ticket, instructions: action.text } })
+    const job = jobs.findLast((candidate) => candidate.kind === 'implement' && candidate.subject === action.ticket)
+    await changeAction(ticket, at, position, (before) => ({ ...before, status: 'started', jobId: job?.id, detail: job?.state === 'running' || job?.state === 'queued' ? undefined : 'An agent was already working on it' }))
+  } catch (error) {
+    await changeAction(ticket, at, position, (before) => ({ ...before, status: 'failed', detail: error instanceof Error ? error.message : String(error) }))
+  }
+}
+
+const refreshHubSoon = () => loadHub(true).catch(() => undefined)
+
+export const orchestratorAction = async (ticket: string, body: Record<string, unknown>): Promise<OrchestratorView> => {
+  const { at, position } = handoffInput(body)
+  if (body.skip === true) {
+    await changeAction(ticket, at, position, (before) => (before.status === 'proposed' || before.status === 'failed' ? { ...before, status: 'skipped' } : before))
+    return loadOrchestrator(ticket)
+  }
+  await doAction(ticket, at, position)
+  return loadOrchestrator(ticket)
 }
 
 const handoffInput = (body: Record<string, unknown>) => {

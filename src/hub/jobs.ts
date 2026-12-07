@@ -3,7 +3,7 @@ import type { ProjectSettings } from './automation'
 import { parseDevtest, scoreLine, ticketRequest } from './devtest'
 import { parseFound } from './improvements'
 
-export type JobKind = 'devtest' | 'investigate' | 'handover' | 'fix' | 'verify' | 'ticket' | 'ask' | 'replies' | 'spec-sync' | 'improvements' | 'done-report' | 'monitor' | 'chat' | 'research' | 'build'
+export type JobKind = 'devtest' | 'investigate' | 'handover' | 'fix' | 'verify' | 'ticket' | 'ask' | 'replies' | 'spec-sync' | 'improvements' | 'done-report' | 'monitor' | 'chat' | 'research' | 'build' | 'implement'
 
 export type JobState = 'queued' | 'running' | 'done' | 'failed'
 
@@ -51,6 +51,7 @@ export const JOB_TITLE: Record<JobKind, string> = {
   chat: 'Your question about a bug',
   research: 'Research an improvement',
   build: 'Build an improvement',
+  implement: 'Build a ticket',
 }
 
 
@@ -251,6 +252,17 @@ const PROMPTS: Record<JobKind, PromptOf> = {
       LIMITS,
       ENDING('{"prUrl": "", "branch": "", "worktree": "absolute path of the worktree you worked in", "ticket": "ANCR-1", "summary": "what you built, and what is left if anything", "tested": "what you ran"}'),
     ].join('\n\n'),
+  implement: (ticket, input) =>
+    [
+      `Build ticket ${input.task} of project ${ticket}. The orchestrator of the project started you on Matan's behalf with this task:`,
+      input.instructions ?? '',
+      `Read ${input.task} in Linear with its comments and attachments first, and the parent ticket ${ticket} for context. When the ticket and the task disagree, follow the ticket and say so in your answer.`,
+      'Work in a new git worktree on a new branch from the latest master; do not touch any other checkout or branch. Follow the repository rules: a failing test first, then the code, all tests of the area green, and the feature flag rules when the change is not a bug fix.',
+      `Open the pull request as a draft, with ${input.task} in the title in the repository's commit format, and link it to the Linear ticket. When the work is bigger than one reviewable pull request, split it into a stack of draft pull requests, each with ${input.task} in the title. Then stop: Matan reviews them.`,
+      'When a part of it cannot be built without a decision from product, build the rest, and say clearly in the answer and in the pull request what is left and why.',
+      LIMITS,
+      ENDING('{"prUrl": "the first or only pull request", "prUrls": [""], "branch": "", "worktree": "absolute path of the worktree you worked in", "ticket": "ANCR-1", "summary": "what you built, and what is left if anything", "tested": "what you ran"}'),
+    ].join('\n\n'),
 }
 
 const DEMO_KINDS: JobKind[] = ['devtest', 'investigate', 'verify']
@@ -324,6 +336,7 @@ export const jobSummary = (job: Job): string => {
     case 'research':
       return `${result.worth === 'yes' ? 'worth building' : result.worth === 'no' ? 'not worth building' : 'not sure it is worth it'}, ${text(result.effort) || 'unknown'} effort: ${text(result.summary)}`
     case 'build':
+    case 'implement':
     case 'fix':
       return `${/\/pull\/(\d+)/.test(text(result.prUrl)) ? `pull request #${/\/pull\/(\d+)/.exec(text(result.prUrl))?.[1]} opened` : 'no pull request'} · ${text(result.summary)}`
     case 'verify':
@@ -363,7 +376,7 @@ export const needsYou = (job: Job): boolean => {
   if (job.seen || job.state === 'queued' || job.state === 'running') return false
   if (job.state === 'failed' || !job.result) return true
   const result = job.result
-  if (job.kind === 'devtest' || job.kind === 'fix' || job.kind === 'build' || job.kind === 'research' || job.kind === 'done-report') return true
+  if (job.kind === 'devtest' || job.kind === 'fix' || job.kind === 'build' || job.kind === 'implement' || job.kind === 'research' || job.kind === 'done-report') return true
   if (job.kind === 'verify') return result.fixed !== true
   if (job.kind === 'handover') return result.done !== true
   if (job.kind === 'investigate') return result.area === 'unclear' || result.sure !== true
@@ -427,7 +440,7 @@ export const DAILY: { kind: JobKind; hours: number[]; needsChannel: boolean }[] 
   { kind: 'improvements', hours: Array.from({ length: 12 }, (_, slot) => slot * 2), needsChannel: true },
 ]
 
-const BUG_KINDS: JobKind[] = ['investigate', 'fix', 'handover', 'verify', 'chat', 'research', 'build']
+const BUG_KINDS: JobKind[] = ['investigate', 'fix', 'handover', 'verify', 'chat', 'research', 'build', 'implement']
 
 export const keepsSession = (kind: JobKind): boolean => BUG_KINDS.includes(kind)
 

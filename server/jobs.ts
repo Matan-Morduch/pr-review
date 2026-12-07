@@ -117,7 +117,7 @@ export const afterJob =
         await change((before) => ({ ...before, sessions: { ...before.sessions, [sessionKey(job)]: { sessionId, cwd } } }))
         const prUrl = job.result?.prUrl
         const worktree = job.result?.worktree
-        if ((job.kind === 'fix' || job.kind === 'build') && typeof prUrl === 'string' && prUrl && typeof worktree === 'string' && worktree) {
+        if ((job.kind === 'fix' || job.kind === 'build' || job.kind === 'implement') && typeof prUrl === 'string' && prUrl && typeof worktree === 'string' && worktree) {
           await adoptFix({ ticket: job.ticket, prUrl, worktree, sessionId, cwd }).catch((error: unknown) => console.error(`[pr-review] the session of job ${id} could not be attached to its pull request`, error))
         }
       }

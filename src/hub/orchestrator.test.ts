@@ -119,3 +119,24 @@ describe('a PR session writing to the orchestrator', () => {
     expect(fromPrText(14023, 'Plan a stacked PR.')).toBe('Message from the Claude session of #14023 (carried by the app):\n\nPlan a stacked PR.')
   })
 })
+
+describe('orchestrator actions', () => {
+  it('takes ticket state changes and new agents out of the answer', async () => {
+    const { parseActions } = await import('./orchestrator')
+    const answer = 'Closing the merged ones.\n\n<set-ticket-state ticket="ANCR-8229" state="Done">all PRs merged</set-ticket-state>\n<start-agent ticket="ANCR-8231">Audit the payments interfaces and open a draft PR.</start-agent>\n<start-agent ticket="ANCR-1">   </start-agent>'
+    expect(parseActions(answer)).toEqual({
+      text: 'Closing the merged ones.',
+      actions: [
+        { kind: 'state', ticket: 'ANCR-8229', state: 'Done', text: 'all PRs merged', status: 'proposed' },
+        { kind: 'agent', ticket: 'ANCR-8231', text: 'Audit the payments interfaces and open a draft PR.', status: 'proposed' },
+      ],
+    })
+  })
+
+  it('tells the orchestrator how to ask for them', async () => {
+    const { projectState } = await import('./orchestrator')
+    const state = projectState({ ticket: 'ANCR-1', title: 'x', url: '', tickets: [], prs: [] } as never, 'dev-vm', () => null, 'now')
+    expect(state).toContain('<set-ticket-state ticket=')
+    expect(state).toContain('<start-agent ticket=')
+  })
+})

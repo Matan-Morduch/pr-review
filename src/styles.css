@@ -8311,3 +8311,22 @@ body.drawer-open .orchestrator-full {
 .desk-group .desk-row {
   margin-left: 10px;
 }
+
+.orch-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.orch-actions-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.orch-action-done,
+.orch-action-started,
+.orch-action-skipped {
+  opacity: 0.75;
+}

@@ -25,7 +25,45 @@ export interface OrchestratorMessage {
   model?: string
   fromApp?: boolean
   handoffs?: Handoff[]
+  actions?: OrchestratorAction[]
 }
+
+export type ActionStatus = 'proposed' | 'running' | 'done' | 'started' | 'failed' | 'skipped'
+
+export interface OrchestratorAction {
+  kind: 'state' | 'agent'
+  ticket: string
+  state?: string
+  text: string
+  status: ActionStatus
+  detail?: string
+  jobId?: string
+}
+
+const STATE_BLOCK = /<set-ticket-state ticket="([A-Z][A-Z0-9]*-\d+)" state="([^"<>]{1,60})">([\s\S]*?)<\/set-ticket-state>/g
+const AGENT_BLOCK = /<start-agent ticket="([A-Z][A-Z0-9]*-\d+)">([\s\S]*?)<\/start-agent>/g
+const MAX_AGENT_TASK = 8000
+
+export const parseActions = (answer: string): { text: string; actions: OrchestratorAction[] } => {
+  const found: { at: number; action: OrchestratorAction }[] = []
+  const text = answer
+    .replace(STATE_BLOCK, (_whole, ticket: string, state: string, why: string, at: number) => {
+      found.push({ at, action: { kind: 'state', ticket, state: state.trim(), text: why.trim(), status: 'proposed' } })
+      return ''
+    })
+    .replace(AGENT_BLOCK, (_whole, ticket: string, task: string, at: number) => {
+      if (task.trim()) found.push({ at: at + 1e9, action: { kind: 'agent', ticket, text: task.trim().slice(0, MAX_AGENT_TASK), status: 'proposed' } })
+      return ''
+    })
+  return { text: found.length > 0 ? text.replace(/\n{3,}/g, '\n\n').trim() : answer, actions: found.sort((left, right) => left.at - right.at).map((entry) => entry.action) }
+}
+
+export const ACTION_RULE = [
+  'You can also change a ticket of this project and start new agents. Both go to Matan first as a button (he can turn on automatic actions to skip the click):',
+  '- To move a ticket to another state, add <set-ticket-state ticket="ANCR-123" state="Done">one line why</set-ticket-state>. Use the exact name of a Linear state, such as Done, In Progress or Canceled. Only for tickets listed above.',
+  '- To give a ticket that has no pull request yet to a new Claude agent, add <start-agent ticket="ANCR-123">the full task for that agent</start-agent>. The agent works in its own git worktree on the project machine, builds it test-first and opens draft pull requests with the ticket in the title; its pull requests then show up above. Write the task so it stands alone: the agent sees the ticket, not this conversation. One block per ticket.',
+  'Put these blocks at the end of your answer and say in plain words what they will do. Do not claim you did it: the app does it after the click.',
+].join('\n')
 
 const HANDOFF = /<send-to-pr number="(\d+)">([\s\S]*?)<\/send-to-pr>/g
 export const MAX_RELAY_HOPS = 3
@@ -64,7 +102,7 @@ const ROLE = (project: HubProject) => `You are the orchestrator of project ${pro
 Your job is to keep the whole project in view: its tickets, its pull requests, how they are stacked, what waits on what, and what should happen next. Matan talks to you in the project's console.
 
 Rules:
-- You do not write, change, commit or push code. You do not open, merge or close pull requests. You do not change tickets or send messages to anyone.
+- You do not write, change, commit or push code. You do not open, merge or close pull requests. You change tickets and start agents only with the blocks explained under the project state, never any other way. You do not send messages to anyone.
 - Each pull request has its own Claude session that does the code work. When code work is needed, say which PR's session should do it and write the exact message for that session in a send-to-pr block (explained under the project state). The app hands it over.
 - You may read the repository you are started in, and use read-only commands (git log, git diff, gh pr view) to answer.
 - Every message starts with the current project state, made by the app. Trust it over your memory of earlier messages.
@@ -85,6 +123,7 @@ export const projectState = (project: HubProject, machine: string, sessionOf: (n
     ...project.prs.map((pr) => prLine(pr, sessionOf)),
     '</project-state>',
     HANDOFF_RULE,
+    ACTION_RULE,
   ].join('\n')
 
 export const orchestratorPrompt = (input: { first: boolean; project: HubProject; machine: string; sessionOf: (number: number) => string | null; at: string; message: string; improvements?: string }): string =>
