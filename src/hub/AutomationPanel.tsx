@@ -163,7 +163,8 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
   }, [loadJobs, busy])
   const [pending, setPending] = useState<string[]>([])
   const [holdDraft, setHoldDraft] = useState<string | null>(null)
-  const [enlarged, setEnlarged] = useState<string | null>(null)
+  const enlarged = useUrlParam('ticket')
+  const setEnlarged = (bug: string | null) => setUrlParams({ ticket: bug, bug: null, improvement: null, orchestrator: null })
   const [allRuns, setAllRuns] = useState(false)
   const [board, setBoard] = useState<Board>(() => readBoard(ticket))
   const chooseBoard = (next: Board) => {
@@ -220,6 +221,11 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
   }, [ticket, act])
   const bugParam = useUrlParam('bug')
   const improvementParam = useUrlParam('improvement')
+  useEffect(() => {
+    if (enlarged === null) return
+    setOpenState(true)
+    setBoard('bugs')
+  }, [enlarged])
   useEffect(() => {
     if (improvementParam === null) return
     setOpenState(true)

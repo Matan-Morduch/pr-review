@@ -30,7 +30,7 @@ export const setUrlParams = (changes: Record<string, string | null>) => {
   window.dispatchEvent(new Event(EVENT))
 }
 
-export const IN_PAGE_PARAMS = ['bug', 'improvement', 'orchestrator'] as const
+export const IN_PAGE_PARAMS = ['bug', 'improvement', 'orchestrator', 'ticket'] as const
 
 export const inPageChange = (from: string, to: string): Record<string, string | null> | null => {
   const before = new URLSearchParams(from)

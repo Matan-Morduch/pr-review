@@ -9,8 +9,10 @@ import {
   improvementCandidates,
   orchestratorCandidate,
   prCandidates,
+  ticketBugCandidates,
   workCandidates,
 } from '../src/hub/desk.ts'
+import { jobSummary, needsYou } from '../src/hub/jobs.ts'
 import { isFinished } from '../src/hub/hubFold.ts'
 import { investigationState } from '../src/work/work.ts'
 import { loadHub } from './hub.ts'
@@ -21,7 +23,7 @@ import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { listWork } from './work.ts'
 
 const FILE = path.join(DATA_DIR, 'desk.json')
-const KEY = /^(pr|bug|imp|orch|work|devtest):[\w.:#/-]{1,200}$/
+const KEY = /^(pr|bug|tbug|imp|orch|work|devtest):[\w.:#/-]{1,200}$/
 const KEEP_MARKS_MS = 30 * 24 * 60 * 60 * 1000
 
 const read = async (): Promise<DeskMarks> => {
@@ -73,6 +75,11 @@ const gather = async (): Promise<{ candidates: DeskCandidate[]; order: string[] 
   const candidates = [
     ...perProject.flatMap((entry) => (entry.orchestrator ? [orchestratorCandidate(entry.orchestrator)].filter((row): row is DeskCandidate => row !== null) : [])),
     ...bugCandidates(jobs, finished),
+    ...ticketBugCandidates(
+      jobs.map((job) => ({ ...job, needsYou: needsYou(job), summary: jobSummary(job) })),
+      finished,
+      Object.fromEntries(hub.projects.flatMap((project) => project.tickets.map((entry) => [entry.id, entry.title]))),
+    ),
     ...prCandidates(hub.projects),
     ...perProject.flatMap((entry) =>
       improvementCandidates(

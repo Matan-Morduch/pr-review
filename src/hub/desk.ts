@@ -4,7 +4,8 @@ import type { HubProject } from './hub'
 import { prLink } from './hub'
 import { isFinished } from './hubFold'
 import { type Improvement, stageOf } from './improvements'
-import { isChatAbout, type JobKind } from './jobs'
+import { WORKING_TEXT } from './automation'
+import { isChatAbout, JOB_TITLE, type JobKind } from './jobs'
 
 export type DeskKind = 'pr' | 'bug' | 'improvement' | 'orchestrator' | 'investigation' | 'work' | 'devtest'
 
@@ -146,6 +147,32 @@ interface DeskJob {
 }
 
 export const bugHref = (ticket: string, jobId: string, index: number): string => `?project=${encodeURIComponent(ticket)}&bug=${jobId}.${index}`
+
+export const ticketBugHref = (project: string, bug: string): string => `?project=${encodeURIComponent(project)}&ticket=${encodeURIComponent(bug)}`
+
+const TICKET_BUG_KINDS = new Set(['investigate', 'fix', 'handover', 'verify'])
+
+const laneOf = (job: Pick<DeskJob, 'kind' | 'subject' | 'input'>): string => (job.kind === 'verify' ? ((job.input.bugs ?? '').split(/[\s,]+/).find(Boolean) ?? job.subject) : job.subject)
+
+export const ticketBugCandidates = (jobs: (DeskJob & { needsYou: boolean; summary: string })[], finished: ReadonlySet<string>, titles: Readonly<Record<string, string>>): DeskCandidate[] => {
+  const latest = new Map<string, (typeof jobs)[number]>()
+  for (const job of jobs) if (TICKET_BUG_KINDS.has(job.kind) && !finished.has(job.ticket)) latest.set(`${job.ticket}:${laneOf(job)}`, job)
+  return [...latest.values()].map((job): DeskCandidate => {
+    const bug = laneOf(job)
+    const running = job.state === 'queued' || job.state === 'running'
+    return {
+      key: `tbug:${bug}`,
+      kind: 'bug',
+      project: job.ticket,
+      code: bug,
+      title: titles[bug] ?? bug,
+      href: ticketBugHref(job.ticket, bug),
+      state: running ? 'working' : job.needsYou ? 'you' : 'idle',
+      note: running ? (job.state === 'queued' ? 'waiting to start' : (WORKING_TEXT[job.kind] ?? 'Claude is working')) : `${JOB_TITLE[job.kind as JobKind] ?? job.kind}: ${job.summary}`,
+      at: running ? job.createdAt : (job.finishedAt ?? job.createdAt),
+    }
+  })
+}
 
 export const bugCandidates = (jobs: DeskJob[], finished: ReadonlySet<string>): DeskCandidate[] => {
   const latest = new Map<string, DeskJob>()
@@ -374,6 +401,8 @@ export const deskKeyOf = (search: string): string | null => {
   if (!project) return null
   const bug = params.get('bug')
   if (bug) return `bug:${bug}`
+  const ticket = params.get('ticket')
+  if (ticket) return `tbug:${ticket.toUpperCase()}`
   const improvement = params.get('improvement')
   if (improvement) return `imp:${project}:${improvement}`
   if (params.get('orchestrator')) return `orch:${project}`
