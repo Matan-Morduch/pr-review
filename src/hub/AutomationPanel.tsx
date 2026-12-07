@@ -11,7 +11,7 @@ import '../work/work.css'
 import { ImprovementsList } from './ImprovementsList'
 import { JOB_TITLE, type JobRequest, readableAnswer } from './jobs'
 import { timeAgo } from '../lib/time'
-import { type AutomationView, attentionOf, BUG_STEPS, demoProgress, type BugCard, bugCard, jobsOfBug, openBugs, type ProjectSettings, type PrStates, type Rollout, WORKING_TEXT } from './automation'
+import { type AutomationView, attentionOf, MAX_ROLLOUT_TRIES, rolloutTriesOf, waitsForRollout, BUG_STEPS, demoProgress, type BugCard, bugCard, jobsOfBug, openBugs, type ProjectSettings, type PrStates, type Rollout, WORKING_TEXT } from './automation'
 import type { HubPr, TeamPr } from './hub'
 import type { SlackChannelsView } from './slackChannels'
 
@@ -122,6 +122,7 @@ const stepsOf = (card: Card, fullstack: string | null, hold: string | null = nul
   }
   if (card.step === 'demo' || card.step === 'devtest') {
     const pr = card.mergedPrs.at(-1)
+    const waiting = card.last?.kind === 'verify' && waitsForRollout(card.last) && rolloutTriesOf(card.last) < MAX_ROLLOUT_TRIES
     return pr === undefined || (card.last?.kind === 'verify' && card.last.result?.fixed === true && Array.isArray(card.last.result.moved) && card.last.result.moved.length > 0)
       ? []
       : [
@@ -131,8 +132,10 @@ const stepsOf = (card: Card, fullstack: string | null, hold: string | null = nul
               subject: `#${pr}`,
               input: hold ? { bugs: bug, pr: String(pr), hold } : { bugs: bug, pr: String(pr) },
             },
-            label: card.step === 'devtest' ? 'Dev test this' : 'Dev test now',
-            hint: card.step === 'devtest' ? 'Claude dev tests this bug on demo with Playwright, then moves the ticket in Linear when the bug is gone.' : 'The app has not seen the fix fully on demo yet. Claude checks that first and stops when it is not there.',
+            label: waiting ? 'Try now, skip the wait' : card.step === 'devtest' ? 'Dev test this' : 'Dev test now',
+            hint: waiting
+              ? 'Starts the dev test right away instead of in a few minutes. If demo is still rolling out, it waits and tries again by itself.'
+              : card.step === 'devtest' ? 'Claude dev tests this bug on demo with Playwright, then moves the ticket in Linear when the bug is gone.' : 'The app has not seen the fix fully on demo yet. Claude checks that first and stops when it is not there.',
             primary: card.step === 'devtest',
           },
         ]
