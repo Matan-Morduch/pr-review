@@ -407,13 +407,17 @@ export const followUps = (job: Job, settings: ProjectSettings): JobRequest[] => 
   if (job.kind === 'devtest') {
     const dismissed = job.dismissed ?? []
     const tickets = (parseDevtest(result)?.bugs ?? []).filter((bug) => bug.sure && !dismissed.includes(bug.title)).map((bug): JobRequest => ticketRequest(bug))
-    const questions = Array.isArray(result.questions) ? result.questions.filter((question): question is string => typeof question === 'string' && question.trim() !== '') : []
-    const ask: JobRequest[] = questions.length > 0 && settings.slackChannel ? [{ kind: 'ask', subject: `${questions.length} questions`, input: { questions: questions.map((question, position) => `${position + 1}. ${question}`).join('\n') } }] : []
-    return [...tickets, ...ask]
+    return tickets
   }
   if (job.kind === 'ticket' && job.input.then === undefined && job.input.area === 'backend' && text(result.id)) return [{ kind: 'fix', subject: text(result.id), input: { bug: text(result.id), context: job.input.detail ?? '' } }]
   if (job.kind === 'verify' && result.fixed === false) return [{ kind: 'fix', subject: laneOf(job), input: { bug: job.input.bugs ?? job.subject, context: `The fix in pull request #${job.input.pr} did not solve it on demo: ${text(result.detail)}` } }]
   return []
+}
+
+export const askSteps = (job: Job, settings: ProjectSettings): JobRequest[] => {
+  if (job.kind !== 'devtest' || job.state !== 'done' || !job.result || !settings.slackChannel) return []
+  const questions = Array.isArray(job.result.questions) ? job.result.questions.filter((question): question is string => typeof question === 'string' && question.trim() !== '') : []
+  return questions.length > 0 ? [{ kind: 'ask', subject: `${questions.length} questions`, input: { questions: questions.map((question, position) => `${position + 1}. ${question}`).join('\n') } }] : []
 }
 
 export const laterSteps = (job: Job): JobRequest[] => {

@@ -12,7 +12,7 @@ import { devtestBadges, mediaDirOf } from '../src/hub/devtest.ts'
 import { copyMedia } from './media.ts'
 import type { ServerNotice } from '../src/hub/automation.ts'
 import { reachedFromResult, reachedSteps, stepsView } from '../src/hub/agentSteps.ts'
-import { DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, keepsSession, laneOf, monitorDue, nextToStart, usesDemo, needsYou, parseJobResult, failureLine, retryPrompt, rewritePrompt, rolloutRetries } from '../src/hub/jobs.ts'
+import { askSteps, DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, keepsSession, laneOf, monitorDue, nextToStart, usesDemo, needsYou, parseJobResult, failureLine, retryPrompt, rewritePrompt, rolloutRetries } from '../src/hub/jobs.ts'
 
 const FILE = path.join(DATA_DIR, 'jobs.json')
 const TICK_MS = 60_000
@@ -231,7 +231,7 @@ export const listJobs = async (ticket: string) => {
   const { settings } = await automationState(ticket)
   const jobs = (await read()).jobs.filter((job) => job.ticket === ticket).slice(-200)
   return {
-    jobs: jobs.map((job) => ({ ...withProgress(job), title: JOB_TITLE[job.kind], summary: jobSummary(job), needsYou: needsYou(job), next: [...(settings.auto ? [] : followUps(job, { ...settings, auto: true })), ...laterSteps(job)] })),
+    jobs: jobs.map((job) => ({ ...withProgress(job), title: JOB_TITLE[job.kind], summary: jobSummary(job), needsYou: needsYou(job), next: [...(settings.auto ? [] : followUps(job, { ...settings, auto: true })), ...askSteps(job, settings), ...laterSteps(job)] })),
   }
 }
 

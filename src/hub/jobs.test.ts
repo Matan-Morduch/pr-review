@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BUG_TALK, DAILY, dueAtHours, failureLine, followUps, type Job, jobPrompt, jobSummary, laterSteps, needsYou, parseJobResult, chatOf, chatSize, keepsSession, readableAnswer, laneOf, monitorDue, nextToStart } from './jobs'
+import { askSteps, BUG_TALK, DAILY, dueAtHours, failureLine, followUps, type Job, jobPrompt, jobSummary, laterSteps, needsYou, parseJobResult, chatOf, chatSize, keepsSession, readableAnswer, laneOf, monitorDue, nextToStart } from './jobs'
 
 const settings = { fullstack: 'Dana Levi', slackChannel: '#shop-checkout', auto: true }
 
@@ -48,12 +48,17 @@ describe('followUps', () => {
     expect(followUps(job({ result: { area: 'backend', sure: false, summary: 'maybe' } }), settings)).toEqual([])
   })
 
-  it('turns sure dev test bugs into tickets and sends the questions to the channel', () => {
+  it('turns sure dev test bugs into tickets but never sends the questions to Slack by itself', () => {
     const done = job({ kind: 'devtest', subject: 'SHOP-1', result: { bugs: [{ title: 'Totals wrong', area: 'backend', sure: true, detail: 'steps' }, { title: 'Maybe', area: 'frontend', sure: false, detail: '' }], questions: ['Is zero allowed?'] } })
     expect(followUps(done, settings)).toEqual([
       { kind: 'ticket', subject: 'Totals wrong', input: { title: 'Totals wrong', detail: '**Steps to reproduce:**\n\nsteps\n\n**Actual result:**\n(see the steps)', area: 'backend' } },
-      { kind: 'ask', subject: '1 questions', input: { questions: '1. Is zero allowed?' } },
     ])
+  })
+
+  it('offers the dev test questions as a button Matan presses, even with automatic actions on', () => {
+    const done = job({ kind: 'devtest', subject: 'SHOP-1', result: { questions: ['Is zero allowed?'] } })
+    expect(askSteps(done, settings)).toEqual([{ kind: 'ask', subject: '1 questions', input: { questions: '1. Is zero allowed?' } }])
+    expect(askSteps(done, { ...settings, slackChannel: null })).toEqual([])
   })
 
   it('fixes the backend bug a new ticket was made for', () => {
