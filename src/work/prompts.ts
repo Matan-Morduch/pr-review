@@ -41,7 +41,7 @@ export const workIntro = (item: WorkItem, filesDir: string, worktree: string) =>
 export const designPrompt = (canvasLinks: readonly string[], saveDir: string) =>
   [
     'Read only. Change nothing anywhere.',
-    `Read these claude.ai links with your claude-artifacts tools: ${canvasLinks.join(', ')}. For a design project use list_files, then read_file for each board; for a plain artifact page use read_artifact.`,
+    `Read these claude.ai links with your artifact tools (the Artifact tool, or the claude-artifacts tools): ${canvasLinks.join(', ')}. For a design project list its files, then read each board; for a plain artifact page read the page itself.`,
     `For each board (each project/*.dc.html file, or the page itself when it has no boards), save its HTML unchanged as a file in ${saveDir} (create the folder), named after the board, ending in .html.`,
     'Then describe each board in two or three sentences: what the screen shows and what the user can do there.',
     ANSWER_LAST,

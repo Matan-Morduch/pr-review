@@ -666,3 +666,6 @@ export const fixTicketOf = (item: Pick<WorkItem, 'ticket' | 'title' | 'links' | 
 
 export const alertToReuse = <T extends { kind: string; archived: boolean; links: readonly { url: string }[] }>(items: readonly T[], link: string): T | null =>
   items.find((item) => item.kind === 'alert' && !item.archived && item.links.some((entry) => entry.url === link)) ?? null
+
+export const readsLinkFirst = (item: Pick<WorkItem, 'kind' | 'links' | 'designReadAt'>, step: StepName, hasTeam: boolean): boolean =>
+  (item.kind === 'idea' || item.kind === 'task') && step !== 'design' && hasTeam && item.designReadAt === null && item.links.some((link) => link.kind === 'canvas')

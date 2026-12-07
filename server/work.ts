@@ -16,6 +16,7 @@ import {
   branchFor,
   cleanLink,
   emptyWork,
+  readsLinkFirst,
   linkKind,
   markContextSent,
   parseAlert,
@@ -491,6 +492,7 @@ export const runStep = async (id: string, body: Record<string, unknown>): Promis
   const step = body.step as StepName
   const item = await requireItem(id)
   if (!ALLOWED_STEPS[item.kind].includes(step)) throw new HttpError(400, `${STEP_LABEL[step] ?? 'That step'} is not a step of this ${item.kind}`)
+  if (readsLinkFirst(item, step, (await allMachines()).some((machine) => machine.account === 'team'))) return runStep(id, { step: 'design', then: body })
   const team = TEAM_STEPS.has(step) && item.kind !== 'alert'
   const key = runKey(id, team)
   if (currentRun(key)?.status === 'running') throw new HttpError(409, 'Claude is already working on this. Wait for the answer or press Stop.')
