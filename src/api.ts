@@ -384,6 +384,8 @@ export const sendOrchestratorHandoff = (ticket: string, at: string, position: nu
 
 export const runOrchestratorAction = (ticket: string, at: string, position: number, skip = false) => request<OrchestratorView>(orchestratorPath('/action', ticket), { method: 'POST', ...json({ at, position, skip }) })
 
+export const moveTicket = (project: string, ticket: string, state: string) => request<{ moved: string }>(`/api/ticket/move?ticket=${encodeURIComponent(project)}`, { method: 'POST', ...json({ ticket, state }) })
+
 export const relayOrchestratorAnswer = (ticket: string, at: string, position: number) => request<OrchestratorView>(orchestratorPath('/relay', ticket), { method: 'POST', ...json({ at, position }) })
 
 export const fetchBugDetail = (id: string) => request<{ bug: BugDetail | null }>(`/api/automation/bug?id=${encodeURIComponent(id)}`)

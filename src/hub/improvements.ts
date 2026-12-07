@@ -199,3 +199,8 @@ export const improvementColumn = (item: Pick<Improvement, 'id' | 'research' | 'p
   if (item.status === 'built') return 'done'
   return 'todo'
 }
+
+const PAST_DEV_TEST = /ready for qa|in qa|done|cancel/i
+
+export const moveOffer = (report: { failed: number; bugs: readonly unknown[] } | null, ticketState: string | null): string[] =>
+  report && report.failed === 0 && report.bugs.length === 0 && ticketState && !PAST_DEV_TEST.test(ticketState) ? ['Ready for QA', 'Done'] : []

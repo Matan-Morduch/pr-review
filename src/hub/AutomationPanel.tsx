@@ -143,7 +143,7 @@ const stepsOf = (card: Card, fullstack: string | null, hold: string | null = nul
   return []
 }
 
-export const AutomationPanel = ({ ticket, prs, teamPrs }: { ticket: string; prs: HubPr[]; teamPrs: TeamPr[] }) => {
+export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { ticket: string; prs: HubPr[]; teamPrs: TeamPr[]; ticketStates?: Record<string, string> }) => {
   const [view, setView] = useState<AutomationView | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [open, setOpenState] = useState(() => readOpen(ticket))
@@ -317,6 +317,7 @@ export const AutomationPanel = ({ ticket, prs, teamPrs }: { ticket: string; prs:
           {board === 'improvements' && (
             <ImprovementsList
               ticket={ticket}
+              ticketStates={ticketStates}
               jobs={jobs}
               channel={view?.settings.slackChannel ?? null}
               ask={ask}

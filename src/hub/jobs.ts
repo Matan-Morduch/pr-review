@@ -149,7 +149,7 @@ const PROMPTS: Record<JobKind, PromptOf> = {
             'Do not move the ticket and do not change its state, whatever you find. Add one comment in Linear saying that this part was checked on demo, how, and what is still open.',
           ]
         : [
-            'Then, in Linear, for each of those tickets: when the bug is gone, move it to "Ready for QA" if someone else created it, or to "Done" if Matan created it, and add a comment saying it was checked on demo and how. When the bug is still there, leave the state as it is and add a comment with what you saw.',
+            'Then, in Linear, for each of those tickets: when the bug is gone, move it to "Ready for QA" (always, whoever created it; never to "Done"), and add a comment saying it was checked on demo and how. When the bug is still there, leave the state as it is and add a comment with what you saw.',
           ]),
       'When you could not run the check at all (no access to the feature, demo down, login failed), change nothing in Linear and answer with "fixed": null. Use false only when you saw the bug happen.',
       ENDING('{"fixed": true | false | null, "rolledOut": true | false, "detail": "what you did and saw, or what stopped you", "moved": ["ANCR-1 -> Ready for QA"], "branch": "devtest/…", "video": "", "cases": [{"id": "TC-001", "title": "", "passed": true, "note": "", "media": [{"file": "", "caption": ""}]}]}'),

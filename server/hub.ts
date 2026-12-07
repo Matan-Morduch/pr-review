@@ -213,6 +213,19 @@ export const setTicketState = async (ticket: string, stateName: string): Promise
   return `${ticket}: ${issue.state.name} → ${target.name}`
 }
 
+const MOVES_AFTER_DEV_TEST = ['Ready for QA', 'Done']
+
+export const moveProjectTicket = async (project: string, body: Record<string, unknown>): Promise<{ moved: string }> => {
+  const ticket = typeof body.ticket === 'string' ? body.ticket.trim().toUpperCase() : ''
+  const state = MOVES_AFTER_DEV_TEST.find((name) => name === body.state)
+  if (!state) throw new HttpError(400, `Move only to ${MOVES_AFTER_DEV_TEST.join(' or ')}`)
+  const owner = (await loadHub(false)).projects.find((candidate) => candidate.ticket === project)
+  if (!owner?.tickets.some((candidate) => candidate.id === ticket)) throw new HttpError(400, `${ticket} is not a ticket of ${project}`)
+  const moved = await setTicketState(ticket, state)
+  await loadHub(true).catch(() => undefined)
+  return { moved }
+}
+
 interface LinearBugDetail {
   identifier: string
   title: string

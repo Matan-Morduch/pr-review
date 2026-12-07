@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { changeImprovement, fetchImprovements, type JobView } from '../api'
+import { changeImprovement, fetchImprovements, type JobView, moveTicket } from '../api'
 import { ClaudeText } from '../components/Markdown'
 import { timeAgo } from '../lib/time'
-import { combinedPrState, type Improvement, IMPROVEMENT_COLUMNS, improvementColumn, prNumbersOf, jobsOfImprovement, lastDevtestOf, sections, STAGE_TEXT, STATUS_LABEL, stageOf } from './improvements'
+import { combinedPrState, type Improvement, moveOffer, IMPROVEMENT_COLUMNS, improvementColumn, prNumbersOf, jobsOfImprovement, lastDevtestOf, sections, STAGE_TEXT, STATUS_LABEL, stageOf } from './improvements'
 import { type PrStates, prNumberOf } from './automation'
 import { DevtestReport } from './DevtestReport'
 import { parseDevtest, scoreLine } from './devtest'
@@ -14,6 +14,7 @@ import { setUrlParams, useUrlParam } from '../lib/urlParam'
 
 interface Props {
   ticket: string
+  ticketStates: Record<string, string>
   jobs: JobView[]
   channel: string | null
   ask: (job: JobRequest) => void
@@ -32,6 +33,36 @@ const ticketOf = (item: Improvement, jobs: JobView[]): string => {
   return typeof built?.result?.ticket === 'string' ? built.result.ticket : ''
 }
 
+const MoveAfterDevTest = ({ project, ticket, state, report }: { project: string; ticket: string; state: string | null; report: ReturnType<typeof parseDevtest> }) => {
+  const [moving, setMoving] = useState<string | null>(null)
+  const [done, setDone] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const offer = moveOffer(report, state)
+  if (done) return <p className="dt-move muted">{done}</p>
+  if (!ticket || offer.length === 0) return null
+  const move = (target: string) => {
+    setMoving(target)
+    setError(null)
+    moveTicket(project, ticket, target)
+      .then((answer) => setDone(answer.moved))
+      .catch((failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)))
+      .finally(() => setMoving(null))
+  }
+  return (
+    <div className="dt-move">
+      <span>
+        Dev test passed. {ticket} is {state}. Move it to:
+      </span>
+      {offer.map((target) => (
+        <button key={target} className={target === offer[0] ? 'btn btn-primary' : 'btn'} disabled={moving !== null} onClick={() => move(target)}>
+          {moving === target ? 'Moving…' : target}
+        </button>
+      ))}
+      {error && <span className="hub-text-changed">{error}</span>}
+    </div>
+  )
+}
+
 const appLinkOf = (prUrl: string): string | null => {
   const found = /github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(prUrl)
   return found ? `?pr=${encodeURIComponent(`${found[1]}#${found[2]}`)}` : null
@@ -48,7 +79,7 @@ const download = (item: Improvement) => {
   URL.revokeObjectURL(link.href)
 }
 
-export const ImprovementsList = ({ ticket, jobs, channel, ask, asked, onStop, prStates, onDemoPrs, fullstack, onDismissBug, onSync, onOpenBug }: Props) => {
+export const ImprovementsList = ({ ticket, ticketStates, jobs, channel, ask, asked, onStop, prStates, onDemoPrs, fullstack, onDismissBug, onSync, onOpenBug }: Props) => {
   const selected = useUrlParam('improvement')
   const setSelected = (id: string | null) => setUrlParams({ improvement: id, bug: null, orchestrator: null })
   const [items, setItems] = useState<Improvement[] | null>(null)
@@ -339,6 +370,7 @@ export const ImprovementsList = ({ ticket, jobs, channel, ask, asked, onStop, pr
           {chosenTest && chosenTest.state === 'done' && (
             <section className="dt-section">
               <h4 className="dt-heading">Dev test on demo</h4>
+              <MoveAfterDevTest key={`${chosen.id}:${chosenTest.id}`} project={ticket} ticket={ticketOf(chosen, jobs)} state={ticketStates[ticketOf(chosen, jobs)] ?? null} report={parseDevtest(chosenTest.result)} />
               <DevtestReport job={chosenTest} jobs={jobs} fullstack={fullstack} ask={ask} asked={asked} onDismiss={(title) => onDismissBug(chosenTest.id, title)} onOpenBug={(index) => onOpenBug(chosenTest.id, index)} />
             </section>
           )}

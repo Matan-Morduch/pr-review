@@ -22,7 +22,7 @@ import { addMachine, hostOfPr, listMachines, machineLoads, machineOfProject, mac
 import { afterHandoff, afterOrchestrator, isHandoffFollowUp, isOrchestratorFollowUp, listFromPr, relayOrchestratorAnswer, sendFromPr, orchestratorAction,
   sendOrchestratorHandoff, loadOrchestrator, orchestratorKey, requireTicket, resetOrchestrator, runOrchestrator, stopOrchestrator } from './orchestrator.ts'
 import { afterRollout, automationNotices, dismissNotice, hideRollouts, isRolloutFollowUp, loadAutomation, pollNow, recheckRollouts, saveAutomationSettings, saveHold } from './automation.ts'
-import { linearPeople, linearStates, loadBugDetail, loadBugFile } from './hub.ts'
+import { linearPeople, linearStates, loadBugDetail, loadBugFile, moveProjectTicket } from './hub.ts'
 import { withOrchestratorRule } from '../src/hub/orchestrator.ts'
 import { loadSlackChannels, slackChannels } from './slackChannels.ts'
 import { changeFutureIdeas, loadFutureIdeas } from './futureIdeas.ts'
@@ -528,6 +528,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/orchestrator/from-pr' && req.method === 'GET') return listFromPr(requireTicket(url.searchParams.get('ticket')))
   if (url.pathname === '/orchestrator/from-pr' && req.method === 'POST') return remote(sendFromPr(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))
   if (url.pathname === '/orchestrator/handoff' && req.method === 'POST') return remote(sendOrchestratorHandoff(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))
+  if (url.pathname === '/ticket/move' && req.method === 'POST') return remote(moveProjectTicket(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))
   if (url.pathname === '/orchestrator/action' && req.method === 'POST') return remote(orchestratorAction(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))
   if (url.pathname === '/orchestrator/relay' && req.method === 'POST') return remote(relayOrchestratorAnswer(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))
   if (url.pathname === '/orchestrator/stop' && req.method === 'POST') {

@@ -8330,3 +8330,11 @@ body.drawer-open .orchestrator-full {
 .orch-action-skipped {
   opacity: 0.75;
 }
+
+.dt-move {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 12px;
+}
