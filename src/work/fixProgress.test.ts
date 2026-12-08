@@ -8,6 +8,7 @@ const facts = (change: Partial<FixFacts> = {}): FixFacts => ({
   devTests: [],
   ticketState: { name: 'In Progress', type: 'started' },
   watched: true,
+  fixing: false,
   ...change,
 })
 
@@ -37,15 +38,33 @@ describe('where an alert fix is', () => {
   })
 
   it('is dev testing on demo while a dev test runs', () => {
-    const progress = fixProgress(facts({ rollout: { state: 'on-demo', note: '', checks: 4 }, devTests: [{ state: 'running', fixed: null, detail: '' }] }))
+    const progress = fixProgress(facts({ rollout: { state: 'on-demo', note: '', checks: 4 }, devTests: [{ state: 'running', fixed: null, detail: '', cases: [] }] }))
     expect(progress.steps.map((step) => step.status)).toEqual(['done', 'done', 'now', 'todo'])
     expect(progress.now).toBe('On demo; Claude is dev testing it now')
   })
 
-  it('reports the latest dev test result', () => {
+  it('reports the latest dev test result in short, with its cases and the full report apart', () => {
     const rollout = { state: 'on-demo' as const, note: '', checks: 1 }
-    expect(fixProgress(facts({ rollout, devTests: [{ state: 'done', fixed: false, detail: 'still $0' }] })).now).toBe('Dev test on demo failed: still $0')
-    expect(statuses({ rollout, devTests: [{ state: 'done', fixed: false, detail: '' }, { state: 'done', fixed: true, detail: 'ok' }] })).toEqual(['pr:done', 'demo:done', 'devtest:done', 'ticket:now'])
+    const cases = [
+      { title: 'After the price increase', passed: true, note: '$1,100 = $1,100' },
+      { title: 'After the discount ends', passed: false, note: 'modal $800, hub $1,000' },
+      { title: 'Before both', passed: true, note: '' },
+    ]
+    const failed = fixProgress(facts({ rollout, devTests: [{ state: 'done', fixed: false, detail: 'a very long report', cases }] }))
+    expect(failed.now).toBe('The dev test on demo found the bug still there: 1 of 3 cases failed')
+    expect(failed.steps.find((step) => step.id === 'devtest')?.note).toBe('1 of 3 cases failed')
+    expect(failed.cases).toEqual(cases)
+    expect(failed.report).toBe('a very long report')
+    expect(failed.next).toBe('Nothing runs by itself now. Open the failed case, then start a new fix.')
+    expect(fixProgress(facts({ rollout, fixing: true, devTests: [{ state: 'done', fixed: false, detail: '', cases }] })).next).toBe('Claude is writing a new fix for the failed case now. When it is merged, the app dev tests it on demo again.')
+    expect(statuses({ rollout, devTests: [{ state: 'done', fixed: false, detail: '', cases: [] }, { state: 'done', fixed: true, detail: 'ok', cases: [] }] })).toEqual(['pr:done', 'demo:done', 'devtest:done', 'ticket:now'])
+  })
+
+  it('says what happens next at each step', () => {
+    expect(fixProgress(facts({ pr: { number: 1, state: 'open', draft: false } })).next).toBe('Review and merge the pull request. After the merge, the app watches it until it is on demo.')
+    expect(fixProgress(facts({ rollout: { state: 'waiting', note: '', checks: 1 } })).next).toBe('When it is on demo, Claude dev tests it there.')
+    expect(fixProgress(facts({ watched: false })).next).toBe('Click the button to have the app watch it to demo and dev test it.')
+    expect(fixProgress(facts({ rollout: { state: 'on-demo', note: '', checks: 1 }, devTests: [{ state: 'done', fixed: true, detail: '', cases: [] }], ticketState: { name: 'Ready for QA', type: 'started' } })).next).toBe('QA tests it next.')
   })
 
   it('is done when the ticket is closed, and with QA in a QA state', () => {

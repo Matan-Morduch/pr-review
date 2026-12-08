@@ -35,24 +35,47 @@ export const FixTracker = ({ id }: { id: string }) => {
   if (!progress) return <p className="muted">Checking where the fix is…</p>
   return (
     <div className="wk-fix-track" aria-label="Where the fix is">
-      <div className="wk-fix-current">
-        <span className="wk-fix-current-label">Now</span>
-        <span>{progress.now}</span>
-        {progress.canWatch && (
-          <button className="btn btn-primary" disabled={watching} onClick={watch} title={`Turns on automatic for ${progress.ticket}: the app checks when the fix is on demo, dev tests it there, then asks you before moving the ticket`}>
-            {watching ? 'Turning on…' : 'Watch it to demo and dev test'}
-          </button>
-        )}
-      </div>
       <ol className="wk-fix-steps">
         {progress.steps.map((step) => (
-          <li key={step.id} className={`wk-fix-step wk-fix-${step.status}`} title={step.note}>
-            <span className="wk-fix-dot" aria-hidden="true" />
+          <li key={step.id} className={`wk-fix-step wk-fix-${step.status}`}>
             <span className="wk-fix-label">{step.label}</span>
-            {step.note && step.status !== 'todo' && <span className="wk-fix-note">{step.note}</span>}
+            {step.status !== 'todo' && <span className="wk-fix-note">{step.note}</span>}
           </li>
         ))}
       </ol>
+      <p className="wk-fix-current">{progress.now}</p>
+      {progress.cases.length > 0 && (
+        <ul className="wk-fix-cases">
+          {progress.cases.map((entry) => (
+            <li key={entry.title} className={entry.passed ? 'wk-fix-case-pass' : 'wk-fix-case-fail'}>
+              <span className="wk-fix-case-mark" aria-label={entry.passed ? 'passed' : 'failed'}>
+                {entry.passed ? '✓' : '✗'}
+              </span>
+              <span>
+                <span className="wk-fix-case-title">{entry.title}</span>
+                {entry.note && <span className="wk-fix-case-note">{entry.note}</span>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {progress.next && (
+        <p className="wk-fix-next">
+          <span className="wk-fix-next-label">Next</span>
+          {progress.next}
+        </p>
+      )}
+      {progress.canWatch && (
+        <button className="btn btn-primary" disabled={watching} onClick={watch} title={`Turns on automatic for ${progress.ticket}: the app checks when the fix is on demo, dev tests it there, then moves the ticket to Ready for QA when it passes`}>
+          {watching ? 'Turning on…' : 'Watch it to demo and dev test'}
+        </button>
+      )}
+      {progress.report && (
+        <details className="wk-fix-report">
+          <summary>Full dev test report</summary>
+          <p>{progress.report}</p>
+        </details>
+      )}
     </div>
   )
 }

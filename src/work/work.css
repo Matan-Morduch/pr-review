@@ -2298,30 +2298,14 @@ a.step-link:hover {
 }
 
 .wk-fix-track {
-  margin: 4px 0 14px;
-}
-
-.wk-fix-current {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  flex-wrap: wrap;
-  margin-bottom: 12px;
-  font-weight: 600;
-}
-
-.wk-fix-current-label {
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--accent);
+  margin: 4px 0 16px;
 }
 
 .wk-fix-steps {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
-  margin: 0;
+  margin: 0 0 14px;
   padding: 0;
   list-style: none;
 }
@@ -2329,25 +2313,71 @@ a.step-link:hover {
 .wk-fix-step {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding-top: 10px;
+  gap: 2px;
+  padding-top: 8px;
   border-top: 3px solid var(--border);
+  min-width: 0;
 }
 
-.wk-fix-done { border-top-color: var(--green); }
+.wk-fix-step.wk-fix-done { border-top-color: var(--green); }
 .wk-fix-step.wk-fix-now { border-top-color: var(--accent); }
-.wk-fix-problem { border-top-color: var(--orange); }
-.wk-fix-todo .wk-fix-label { opacity: 0.55; }
+.wk-fix-step.wk-fix-problem { border-top-color: var(--orange); }
+.wk-fix-step.wk-fix-todo .wk-fix-label { opacity: 0.5; }
 
-.wk-fix-dot { display: none; }
-
-.wk-fix-label {
-  font-weight: 600;
-}
+.wk-fix-label { font-weight: 600; font-size: 14px; }
 
 .wk-fix-note {
   font-size: 13px;
   color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .wk-fix-problem .wk-fix-note { color: var(--orange); }
+
+.wk-fix-current {
+  margin: 0 0 10px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.wk-fix-cases {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wk-fix-cases li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.wk-fix-case-mark { font-weight: 700; }
+.wk-fix-case-pass .wk-fix-case-mark { color: var(--green); }
+.wk-fix-case-fail .wk-fix-case-mark { color: var(--orange); }
+.wk-fix-case-title { display: block; }
+.wk-fix-case-fail .wk-fix-case-title { font-weight: 600; }
+.wk-fix-case-note { display: block; font-size: 13px; color: var(--muted); }
+
+.wk-fix-next {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  margin: 0 0 10px;
+}
+
+.wk-fix-next-label {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.wk-fix-report summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.wk-fix-report p { font-size: 13px; color: var(--muted); margin: 8px 0 0; }
