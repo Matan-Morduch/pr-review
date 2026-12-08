@@ -19,6 +19,7 @@ import { keyHint, keyPressed, useSettings } from '../lib/settings'
 import { inPageChange, setUrlParams, useSearch } from '../lib/urlParam'
 import { type DeskGroup, type DeskItem, type DeskKind, deskAreas, deskKeyOf, nextYourTurn, stepDesk } from './desk'
 import { deskItems, markDesk, setAwakeOnly, shownOnDesk, useAwakeOnly, useDesk } from './useDesk'
+import { AreaTag } from './AreaTag'
 import { type HubProject, projectLink } from './hub'
 import { type ProjectDrag, sideOf } from './projectDrag'
 import { useDrawer } from './useHub'
@@ -258,6 +259,7 @@ const ProjectHead = ({ block, drag, open, onToggle }: { block: ProjectBlock; dra
       <a className="desk-project-title" href={projectLink(block.ticket)} draggable={false}>
         <span className="hub-code">{block.ticket}</span> {block.title}
       </a>
+      <AreaTag project={block.ticket} />
       {working > 0 && (
         <span className="count-badge count-working" title={`${working} with Claude`}>
           <span className="mini-spinner" aria-hidden="true" />
@@ -274,7 +276,7 @@ const ProjectHead = ({ block, drag, open, onToggle }: { block: ProjectBlock; dra
 }
 
 export const DeskList = ({ projects, drag }: { projects: HubProject[]; drag: ProjectDrag }) => {
-  const { items: all, error } = useDesk()
+  const { items: all, areas: tags, error } = useDesk()
   const onlyAwake = useAwakeOnly()
   const key = useCurrentKey()
   const { isClosed, toggleRow } = useDrawer()
@@ -299,7 +301,7 @@ export const DeskList = ({ projects, drag }: { projects: HubProject[]; drag: Pro
       </div>
       {error && <div className="muted drawer-empty">Could not refresh: {error}</div>}
       {items.length === 0 && <div className="muted drawer-empty">{all.length > 0 ? 'Nothing awake needs you right now.' : 'Nothing needs you right now.'}</div>}
-      {deskAreas(items).map((area) => {
+      {deskAreas(items, tags).map((area) => {
         const closed = isClosed(`desk-area:${area.area}`)
         const yours = area.items.filter((item) => item.group === 'you').length
         return (

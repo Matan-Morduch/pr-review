@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildDesk, type DeskCandidate, deskAreas, inAreaOrder, workCandidates } from './desk'
+import { buildDesk, cleanAreas, type DeskCandidate, deskAreas, inAreaOrder, projectArea, workCandidates } from './desk'
 
 const NOW = new Date('2026-12-08T12:00:00Z')
 const candidate = (key: string, extra: Partial<DeskCandidate> = {}): DeskCandidate => ({
@@ -53,5 +53,27 @@ describe('desk areas', () => {
   it('orders the keyboard walk the way the areas show', () => {
     const items = desk([candidate('pr:a'), candidate('work:prod', { project: 'ANCR-2', area: 'production' })])
     expect(inAreaOrder(items).map((item) => item.key)).toEqual(['work:prod', 'pr:a'])
+  })
+})
+
+describe('tagging a project with an area', () => {
+  const items = desk([candidate('pr:a'), candidate('work:esc', { project: 'ANCR-2', area: 'escalation' })])
+
+  it('puts a tagged project in its tag, ahead of what its items suggest', () => {
+    expect(deskAreas(items, { 'ANCR-1': 'escalation', 'ANCR-2': 'other' }).map((area) => [area.area, area.items.map((item) => item.key)])).toEqual([
+      ['escalation', ['pr:a']],
+      ['other', ['work:esc']],
+    ])
+  })
+
+  it('tells the area a project shows in and whether it was tagged', () => {
+    expect(projectArea(items, {}, 'ANCR-2')).toEqual({ area: 'escalation', tagged: false })
+    expect(projectArea(items, { 'ANCR-2': 'production' }, 'ANCR-2')).toEqual({ area: 'production', tagged: true })
+    expect(projectArea(items, {}, 'ANCR-9')).toEqual({ area: 'other', tagged: false })
+  })
+
+  it('accepts only known areas and ticket codes', () => {
+    expect(cleanAreas({ 'ANCR-1': 'production', 'ANCR-2': 'weird', bad: 'other' })).toEqual({ 'ANCR-1': 'production' })
+    expect(cleanAreas(null)).toEqual({})
   })
 })

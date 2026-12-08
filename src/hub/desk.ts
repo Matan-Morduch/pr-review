@@ -54,6 +54,7 @@ export interface DeskMark {
 export interface DeskMarks {
   since: string
   marks: Record<string, DeskMark>
+  areas?: Record<string, DeskArea>
 }
 
 export const sigOf = (candidate: Pick<DeskCandidate, 'state' | 'note' | 'at'>): string => `${candidate.state}|${candidate.note}|${candidate.at}`
@@ -450,22 +451,43 @@ const AREAS: { area: DeskArea; label: string }[] = [
 
 const areaRank = (area: DeskArea) => AREAS.findIndex((entry) => entry.area === area)
 
-const shownAreaOf = (items: DeskItem[]) => {
+export type ProjectAreas = Record<string, DeskArea>
+
+export const AREA_LABEL: Record<DeskArea, string> = { escalation: 'R&D escalation', production: 'Production issue', other: 'Other' }
+
+const autoAreas = (items: DeskItem[]) => {
   const ofProject = new Map<string, DeskArea>()
   for (const item of items) {
     if (item.project === '') continue
     const before = ofProject.get(item.project) ?? 'other'
     ofProject.set(item.project, areaRank(item.area) < areaRank(before) ? item.area : before)
   }
-  return (item: DeskItem): DeskArea => (item.project === '' ? item.area : (ofProject.get(item.project) ?? item.area))
+  return ofProject
 }
 
-export const deskAreas = (items: DeskItem[]): { area: DeskArea; label: string; items: DeskItem[] }[] => {
-  const areaOf = shownAreaOf(items)
+export const projectArea = (items: DeskItem[], tags: ProjectAreas, project: string): { area: DeskArea; tagged: boolean } => {
+  const tag = tags[project]
+  return tag ? { area: tag, tagged: true } : { area: autoAreas(items).get(project) ?? 'other', tagged: false }
+}
+
+const shownAreaOf = (items: DeskItem[], tags: ProjectAreas) => {
+  const ofProject = autoAreas(items)
+  return (item: DeskItem): DeskArea => (item.project === '' ? item.area : (tags[item.project] ?? ofProject.get(item.project) ?? item.area))
+}
+
+export const isDeskArea = (value: unknown): value is DeskArea => value === 'escalation' || value === 'production' || value === 'other'
+
+export const PROJECT_CODE = /^[A-Z][A-Z0-9]{0,9}-\d{1,7}$/
+
+export const cleanAreas = (value: unknown): ProjectAreas =>
+  value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).filter((entry): entry is [string, DeskArea] => PROJECT_CODE.test(entry[0]) && isDeskArea(entry[1]))) : {}
+
+export const deskAreas = (items: DeskItem[], tags: ProjectAreas = {}): { area: DeskArea; label: string; items: DeskItem[] }[] => {
+  const areaOf = shownAreaOf(items, tags)
   return AREAS.map((entry) => ({
     ...entry,
     items: items.filter((item) => areaOf(item) === entry.area),
   })).filter((entry) => entry.items.length > 0)
 }
 
-export const inAreaOrder = (items: DeskItem[]): DeskItem[] => deskAreas(items).flatMap((entry) => entry.items)
+export const inAreaOrder = (items: DeskItem[], tags: ProjectAreas = {}): DeskItem[] => deskAreas(items, tags).flatMap((entry) => entry.items)

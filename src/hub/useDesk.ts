@@ -1,13 +1,14 @@
 import { useSyncExternalStore } from 'react'
-import { fetchDesk, markDeskItem } from '../api'
-import { awake, type DeskItem, inAreaOrder } from './desk'
+import { fetchDesk, markDeskItem, tagProjectArea } from '../api'
+import { awake, type DeskArea, type DeskItem, inAreaOrder, type ProjectAreas } from './desk'
 
 interface DeskState {
   items: DeskItem[] | null
+  areas: ProjectAreas
   error: string | null
 }
 
-let state: DeskState = { items: null, error: null }
+let state: DeskState = { items: null, areas: {}, error: null }
 const listeners = new Set<() => void>()
 const set = (next: DeskState) => {
   state = next
@@ -18,15 +19,18 @@ const POLL_MS = 8000
 let timer: number | null = null
 let loading: Promise<void> | null = null
 
+const showAnswer = (answer: { items: DeskItem[]; areas?: ProjectAreas }) => set({ items: answer.items, areas: answer.areas ?? {}, error: null })
+
+const showFailure = (failure: unknown) =>
+  set({
+    ...state,
+    error: failure instanceof Error ? failure.message : String(failure),
+  })
+
 export const refreshDesk = (): Promise<void> => {
   loading ??= fetchDesk()
-    .then((answer) => set({ items: answer.items, error: null }))
-    .catch((failure: unknown) =>
-      set({
-        ...state,
-        error: failure instanceof Error ? failure.message : String(failure),
-      }),
-    )
+    .then(showAnswer)
+    .catch(showFailure)
     .finally(() => {
       loading = null
     })
@@ -73,14 +77,8 @@ export const useAwakeOnly = (): boolean =>
 
 export const shownOnDesk = (items: DeskItem[], onlyAwake: boolean): DeskItem[] => (onlyAwake ? awake(items) : items)
 
-export const deskItems = (): DeskItem[] => inAreaOrder(shownOnDesk(state.items ?? [], awakeOnly))
+export const deskItems = (): DeskItem[] => inAreaOrder(shownOnDesk(state.items ?? [], awakeOnly), state.areas)
 
-export const markDesk = (mark: Parameters<typeof markDeskItem>[0]): Promise<void> =>
-  markDeskItem(mark)
-    .then((answer) => set({ items: answer.items, error: null }))
-    .catch((failure: unknown) =>
-      set({
-        ...state,
-        error: failure instanceof Error ? failure.message : String(failure),
-      }),
-    )
+export const markDesk = (mark: Parameters<typeof markDeskItem>[0]): Promise<void> => markDeskItem(mark).then(showAnswer).catch(showFailure)
+
+export const setProjectArea = (project: string, area: DeskArea | null): Promise<void> => tagProjectArea(project, area).then(showAnswer).catch(showFailure)

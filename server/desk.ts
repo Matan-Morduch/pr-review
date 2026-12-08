@@ -2,6 +2,11 @@ import path from 'node:path'
 import {
   bugCandidates,
   buildDesk,
+  cleanAreas,
+  type DeskArea,
+  isDeskArea,
+  PROJECT_CODE,
+  type ProjectAreas,
   type DeskCandidate,
   type DeskItem,
   type DeskMark,
@@ -28,7 +33,7 @@ const KEEP_MARKS_MS = 30 * 24 * 60 * 60 * 1000
 
 const read = async (): Promise<DeskMarks> => {
   const stored = (await readJson(FILE)) as Partial<DeskMarks> | null
-  if (stored?.since) return { since: stored.since, marks: stored.marks ?? {} }
+  if (stored?.since) return { since: stored.since, marks: stored.marks ?? {}, areas: cleanAreas(stored.areas) }
   const fresh = { since: new Date().toISOString(), marks: {} }
   await writeJson(FILE, fresh)
   return fresh
@@ -93,9 +98,21 @@ const gather = async (): Promise<{ candidates: DeskCandidate[]; order: string[] 
   return { candidates, order: hub.projects.map((project) => project.ticket) }
 }
 
-export const loadDesk = async (): Promise<{ items: DeskItem[] }> => {
+export const loadDesk = async (): Promise<{ items: DeskItem[]; areas: ProjectAreas }> => {
   const [{ candidates, order }, marks] = await Promise.all([gather(), read()])
-  return { items: buildDesk(candidates, marks, new Date(), order) }
+  return { items: buildDesk(candidates, marks, new Date(), order), areas: marks.areas ?? {} }
+}
+
+export const tagProjectArea = async (body: Record<string, unknown>): Promise<{ items: DeskItem[]; areas: ProjectAreas }> => {
+  const project = typeof body.project === 'string' ? body.project.toUpperCase() : ''
+  if (!PROJECT_CODE.test(project)) throw new HttpError(400, 'Unknown project')
+  if (body.area !== null && !isDeskArea(body.area)) throw new HttpError(400, 'Unknown area')
+  const area: DeskArea | null = body.area
+  await change((stored) => {
+    const { [project]: _dropped, ...rest } = stored.areas ?? {}
+    return { ...stored, areas: area ? { ...rest, [project]: area } : rest }
+  })
+  return loadDesk()
 }
 
 const requireKey = (value: unknown): string => {
@@ -111,7 +128,7 @@ const prune = (marks: Record<string, DeskMark>, now: number): Record<string, Des
     }),
   )
 
-export const markDesk = async (body: Record<string, unknown>): Promise<{ items: DeskItem[] }> => {
+export const markDesk = async (body: Record<string, unknown>): Promise<{ items: DeskItem[]; areas: ProjectAreas }> => {
   const key = requireKey(body.key)
   const sig = typeof body.sig === 'string' ? body.sig.slice(0, 600) : undefined
   const now = new Date()

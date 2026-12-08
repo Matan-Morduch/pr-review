@@ -1,3 +1,4 @@
+import { AreaTag } from './AreaTag'
 import { AutomationPanel } from './AutomationPanel'
 import { OrchestratorPanel } from './OrchestratorPanel'
 import { useMachines } from '../lib/machines'
@@ -324,6 +325,7 @@ export const ProjectPage = ({ ticket }: { ticket: string }) => {
                   Open in Linear
                 </a>
               )}
+              <AreaTag project={project.ticket} />
             </div>
             <StatusBar prs={project.prs} />
             <StatusFilter prs={project.prs} />

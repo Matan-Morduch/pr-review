@@ -8463,3 +8463,44 @@ body.pane-resizing iframe {
 .desk-area-count {
   font-size: calc(11px * var(--fs));
 }
+
+.area-tag {
+  flex: none;
+  max-width: 120px;
+  padding: 1px 4px;
+  font-size: calc(11px * var(--fs));
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.area-tag-set.area-tag-escalation {
+  color: var(--orange);
+  border-color: var(--orange);
+}
+
+.area-tag-set.area-tag-production {
+  color: #f47067;
+  border-color: #f47067;
+}
+
+.area-tag-set.area-tag-other {
+  color: var(--text);
+}
+
+.desk-project .area-tag {
+  margin-left: auto;
+  opacity: 0;
+}
+
+.desk-project:hover .area-tag,
+.desk-project .area-tag:focus,
+.desk-project .area-tag-set {
+  opacity: 1;
+}
+
+.hub-head .area-tag {
+  align-self: center;
+}
