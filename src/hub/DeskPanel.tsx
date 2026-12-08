@@ -17,7 +17,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { openPage, pageVisit, subscribeToPages } from '../lib/pageHistory'
 import { keyHint, keyPressed, useSettings } from '../lib/settings'
 import { inPageChange, setUrlParams, useSearch } from '../lib/urlParam'
-import { type DeskGroup, type DeskItem, type DeskKind, deskKeyOf, nextYourTurn, stepDesk } from './desk'
+import { type DeskGroup, type DeskItem, type DeskKind, deskAreas, deskKeyOf, nextYourTurn, stepDesk } from './desk'
 import { deskItems, markDesk, setAwakeOnly, shownOnDesk, useAwakeOnly, useDesk } from './useDesk'
 import { type HubProject, projectLink } from './hub'
 import { type ProjectDrag, sideOf } from './projectDrag'
@@ -292,22 +292,47 @@ export const DeskList = ({ projects, drag }: { projects: HubProject[]; drag: Pro
         </button>
         {sleeping > 0 && (
           <span className="muted desk-filter-count">
-            <MoonIcon size={11} /> {sleeping} snoozed{onlyAwake ? ', hidden' : ''}
+            <MoonIcon size={11} /> {sleeping} snoozed
+            {onlyAwake ? ', hidden' : ''}
           </span>
         )}
       </div>
       {error && <div className="muted drawer-empty">Could not refresh: {error}</div>}
       {items.length === 0 && <div className="muted drawer-empty">{all.length > 0 ? 'Nothing awake needs you right now.' : 'Nothing needs you right now.'}</div>}
-      {blocksOf(items, projects).map((block) => (
-        <section key={block.ticket || 'none'} className={`desk-group${drag.dragging === block.ticket && block.ticket ? ' drawer-dragging' : ''}`}>
-          <ProjectHead block={block} drag={drag} open={!isClosed(`desk:${block.ticket || 'none'}`)} onToggle={() => toggleRow(`desk:${block.ticket || 'none'}`)} />
-          {block.rows
-            .filter((item) => !isClosed(`desk:${block.ticket || 'none'}`) || item.key === key)
-            .map((item) => (
-              <DeskRow key={item.key} item={item} current={item.key === key} />
-            ))}
-        </section>
-      ))}
+      {deskAreas(items).map((area) => {
+        const closed = isClosed(`desk-area:${area.area}`)
+        const yours = area.items.filter((item) => item.group === 'you').length
+        return (
+          <div key={area.area} className={`desk-area desk-area-${area.area}`}>
+            <div className="desk-area-head">
+              <Caret open={!closed} onToggle={() => toggleRow(`desk-area:${area.area}`)} label={area.label} />
+              <button className="desk-area-title" onClick={() => toggleRow(`desk-area:${area.area}`)} aria-expanded={!closed}>
+                {area.label}
+              </button>
+              <span className="muted desk-area-count">{area.items.length}</span>
+              {yours > 0 && (
+                <span className="count-badge count-you" title={`${yours} need you`}>
+                  {yours}
+                </span>
+              )}
+            </div>
+            {!closed && (
+              <>
+                {blocksOf(area.items, projects).map((block) => (
+                  <section key={block.ticket || 'none'} className={`desk-group${drag.dragging === block.ticket && block.ticket ? ' drawer-dragging' : ''}`}>
+                    <ProjectHead block={block} drag={drag} open={!isClosed(`desk:${block.ticket || 'none'}`)} onToggle={() => toggleRow(`desk:${block.ticket || 'none'}`)} />
+                    {block.rows
+                      .filter((item) => !isClosed(`desk:${block.ticket || 'none'}`) || item.key === key)
+                      .map((item) => (
+                        <DeskRow key={item.key} item={item} current={item.key === key} />
+                      ))}
+                  </section>
+                ))}
+              </>
+            )}
+          </div>
+        )
+      })}
       <div className="muted drawer-legend">
         Projects in your priority order: drag a project to move it. {keyText('deskNext')} next thing that needs you · {keyText('deskDown', 'deskUp')} move · {keyText('deskDone')} done ·{' '}
         {keyText('deskSnooze')} snooze an hour. An item you opened stays here until you mark it done.

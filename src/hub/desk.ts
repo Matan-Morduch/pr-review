@@ -21,7 +21,10 @@ export interface DeskCandidate {
   state: SourceState
   note: string
   at: string
+  area?: DeskArea
 }
+
+export type DeskArea = 'escalation' | 'production' | 'other'
 
 export type DeskGroup = 'you' | 'working' | 'parked'
 
@@ -38,6 +41,7 @@ export interface DeskItem {
   sig: string
   at: string
   snoozed: boolean
+  area: DeskArea
 }
 
 export interface DeskMark {
@@ -92,11 +96,18 @@ export const buildDesk = (candidates: DeskCandidate[], stored: DeskMarks, now: D
       sig,
       at: candidate.at,
       snoozed,
+      area: candidate.area ?? 'other',
     })
   }
   return items
     .map((item, position) => ({ item, position }))
-    .sort((left, right) => rank(left.item.project) - rank(right.item.project) || GROUP_ORDER[left.item.group] - GROUP_ORDER[right.item.group] || Number(right.item.fresh) - Number(left.item.fresh) || left.position - right.position)
+    .sort(
+      (left, right) =>
+        rank(left.item.project) - rank(right.item.project) ||
+        GROUP_ORDER[left.item.group] - GROUP_ORDER[right.item.group] ||
+        Number(right.item.fresh) - Number(left.item.fresh) ||
+        left.position - right.position,
+    )
     .map(({ item }) => item)
 }
 
@@ -362,7 +373,12 @@ interface WorkLike {
   alert: { next: string } | null
   fix: { verdict: string } | null
   step?: { name: string } | null
+  links?: readonly { url: string }[]
 }
+
+const ESCALATION_CHANNEL = '/archives/C0601301CJV/'
+
+const workArea = (item: WorkLike): DeskArea => (item.kind !== 'alert' ? 'other' : (item.links ?? []).some((link) => link.url.includes(ESCALATION_CHANNEL)) ? 'escalation' : 'production')
 
 export const workCandidates = <W extends WorkLike>(items: W[], stateOf: (item: W) => { label: string; tone: string }): DeskCandidate[] =>
   items.map((item): DeskCandidate => {
@@ -373,6 +389,7 @@ export const workCandidates = <W extends WorkLike>(items: W[], stateOf: (item: W
       code: item.kind === 'alert' ? 'Investigation' : 'Work',
       title: item.title,
       href: `?work=${item.id}`,
+      area: workArea(item),
     }
     if (item.archived) return { ...base, state: 'handled', note: '', at: '' }
     if (item.kind !== 'alert')
@@ -424,3 +441,31 @@ export const stepDesk = (items: DeskItem[], current: string | null, by: 1 | -1):
 }
 
 export const awake = (items: readonly DeskItem[]): DeskItem[] => items.filter((item) => !item.snoozed)
+
+const AREAS: { area: DeskArea; label: string }[] = [
+  { area: 'escalation', label: 'R&D escalations' },
+  { area: 'production', label: 'Production issues' },
+  { area: 'other', label: 'Other' },
+]
+
+const areaRank = (area: DeskArea) => AREAS.findIndex((entry) => entry.area === area)
+
+const shownAreaOf = (items: DeskItem[]) => {
+  const ofProject = new Map<string, DeskArea>()
+  for (const item of items) {
+    if (item.project === '') continue
+    const before = ofProject.get(item.project) ?? 'other'
+    ofProject.set(item.project, areaRank(item.area) < areaRank(before) ? item.area : before)
+  }
+  return (item: DeskItem): DeskArea => (item.project === '' ? item.area : (ofProject.get(item.project) ?? item.area))
+}
+
+export const deskAreas = (items: DeskItem[]): { area: DeskArea; label: string; items: DeskItem[] }[] => {
+  const areaOf = shownAreaOf(items)
+  return AREAS.map((entry) => ({
+    ...entry,
+    items: items.filter((item) => areaOf(item) === entry.area),
+  })).filter((entry) => entry.items.length > 0)
+}
+
+export const inAreaOrder = (items: DeskItem[]): DeskItem[] => deskAreas(items).flatMap((entry) => entry.items)

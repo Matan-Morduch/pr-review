@@ -8426,3 +8426,40 @@ body.pane-resizing {
 body.pane-resizing iframe {
   pointer-events: none;
 }
+
+.desk-area + .desk-area {
+  margin-top: 10px;
+}
+
+.desk-area-head {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 8px 4px 0;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 4px;
+}
+
+.desk-area-title {
+  padding: 0;
+  font-size: calc(11px * var(--fs));
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.desk-area-escalation .desk-area-title {
+  color: var(--orange);
+}
+
+.desk-area-production .desk-area-title {
+  color: #f47067;
+}
+
+.desk-area-count {
+  font-size: calc(11px * var(--fs));
+}

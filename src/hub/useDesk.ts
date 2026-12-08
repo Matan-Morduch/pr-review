@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { fetchDesk, markDeskItem } from '../api'
-import { awake, type DeskItem } from './desk'
+import { awake, type DeskItem, inAreaOrder } from './desk'
 
 interface DeskState {
   items: DeskItem[] | null
@@ -73,7 +73,7 @@ export const useAwakeOnly = (): boolean =>
 
 export const shownOnDesk = (items: DeskItem[], onlyAwake: boolean): DeskItem[] => (onlyAwake ? awake(items) : items)
 
-export const deskItems = (): DeskItem[] => shownOnDesk(state.items ?? [], awakeOnly)
+export const deskItems = (): DeskItem[] => inAreaOrder(shownOnDesk(state.items ?? [], awakeOnly))
 
 export const markDesk = (mark: Parameters<typeof markDeskItem>[0]): Promise<void> =>
   markDeskItem(mark)
