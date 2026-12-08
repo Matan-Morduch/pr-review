@@ -32,7 +32,7 @@ import { timeAgo } from '../lib/time'
 import { useRunStream } from '../review/useClaudeRun'
 import { Drawer, HubTopBar } from '../hub/Chrome'
 import { readNewWork, readText, saveNewWork, saveText, WORK_ANSWERS, WORK_DRAFTS } from './localText'
-import { cleanLink, firstStep, startLinks, investigationState, ticketsOfWork, type DesignBoard, linkKind, type Question, readySlices, type Slice, STAGES, type StepName, type WorkKind } from './work'
+import { cleanLink, firstStep, startLinks, investigationState, ticketsOfWork, type DesignBoard, type EvidenceSource, linkKind, type Question, readySlices, type Slice, STAGES, type StepName, type WorkKind } from './work'
 import { type TicketNode, ticketTree } from './ticketTree'
 import { taskSteps } from './task'
 import { slackHref } from '../lib/slackLink'
@@ -901,6 +901,8 @@ const Inspector = ({ item, act, onStop, onClose, run, label }: { item: WorkView;
   )
 }
 
+const EVIDENCE_LABEL: Record<EvidenceSource, string> = { db: 'database', logs: 'logs', code: 'code', sentry: 'Sentry', slack: 'Slack', linear: 'Linear', bot: 'unchecked report', other: 'other' }
+
 const BoardFrame = ({ id, board, onOpen }: { id: string; board: DesignBoard; onOpen: () => void }) => (
   <button className="wk-board" onClick={onOpen} title={`Open ${board.title || board.name}`}>
     {board.file ? <iframe src={workRawUrl(id, board.file, 'design')} title={board.name} sandbox="" loading="lazy" tabIndex={-1} /> : <div className="wk-board-empty">{board.name}</div>}
@@ -1440,6 +1442,29 @@ const AlertView = ({ item, act, step, onClose }: { item: WorkView; act: (work: (
         <p>{alert.summary}</p>
       </section>
 
+      {alert.why && (
+        <section className="wk-group" aria-label="Why">
+          <h2 className="wk-section-label">Why</h2>
+          <div className="wk-box">
+            <ClaudeText text={alert.why} />
+          </div>
+        </section>
+      )}
+
+      {(alert.actions ?? []).length > 0 && (
+        <section className="wk-group" aria-label="What to do">
+          <h2 className="wk-section-label">What to do</h2>
+          <ol className="wk-box wk-todo">
+            {(alert.actions ?? []).map((action, index) => (
+              <li key={index}>
+                {action.who && <span className="wk-who">{action.who}</span>}
+                <ClaudeText text={action.text} />
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
       <section className="wk-group" aria-label="Next step">
         <h2 className="wk-section-label">Next step</h2>
         <div className="wk-list">
@@ -1534,6 +1559,23 @@ const AlertView = ({ item, act, step, onClose }: { item: WorkView; act: (work: (
         </section>
       )}
 
+      {(alert.evidence ?? []).length > 0 && (
+        <section className="wk-group" aria-label="Evidence">
+          <div className="wk-section-head">
+            <h2 className="wk-section-label">Evidence</h2>
+            <span className="muted">{(alert.evidence ?? []).filter((entry) => entry.source === 'bot').length > 0 ? `${(alert.evidence ?? []).filter((entry) => entry.source === 'bot').length} taken from a report without checking` : 'all checked by Claude'}</span>
+          </div>
+          <ul className="wk-box wk-evidence">
+            {(alert.evidence ?? []).map((entry, index) => (
+              <li key={index}>
+                <span className={`wk-source wk-source-${entry.source}`}>{EVIDENCE_LABEL[entry.source]}</span>
+                <ClaudeText text={entry.fact} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {alert.timeline.length > 0 && (
         <section className="wk-group" aria-label="What happened">
           <h2 className="wk-section-label">What happened</h2>
@@ -1559,6 +1601,11 @@ const AlertView = ({ item, act, step, onClose }: { item: WorkView; act: (work: (
         <h2 className="wk-section-label">How Claude checked</h2>
         <div className="wk-box wk-box-quiet">
           <ClaudeText text={alert.checked || '—'} />
+          {alert.notChecked && (
+            <p className="wk-not-checked">
+              <b>Not checked:</b> {alert.notChecked}
+            </p>
+          )}
         </div>
       </section>
 

@@ -189,6 +189,39 @@ describe('reading answers', () => {
     expect(parseAlert('{"alert":{}}')).toBeNull()
   })
 
+  it('alert findings carry why, what to do, evidence by source, and what was not checked', () => {
+    const alert = parseAlert(
+      JSON.stringify({
+        alert: {
+          summary: 'S',
+          why: 'Because QuickBooks applied payments.',
+          actions: [{ who: 'CS', text: 'Ask the client to unapply Payment 633.' }, { who: '', text: '' }, { text: 'Add the payment id to the error.' }],
+          evidence: [{ fact: '7 invoices paid in Anchor', source: 'db' }, { fact: 'Invoice 661 balance 0', source: 'logs' }, { fact: 'x', source: 'rumour' }],
+          notChecked: 'Sentry',
+        },
+      }),
+    )
+    expect(alert).toMatchObject({
+      why: 'Because QuickBooks applied payments.',
+      actions: [
+        { who: 'CS', text: 'Ask the client to unapply Payment 633.' },
+        { who: '', text: 'Add the payment id to the error.' },
+      ],
+      evidence: [
+        { fact: '7 invoices paid in Anchor', source: 'db' },
+        { fact: 'Invoice 661 balance 0', source: 'logs' },
+        { fact: 'x', source: 'other' },
+      ],
+      notChecked: 'Sentry',
+    })
+  })
+
+  it('a chat answer on an investigation may update its findings', async () => {
+    const { askPrompt } = await import('./prompts')
+    expect(askPrompt('check the db', '', false, true)).toContain('"alert"')
+    expect(askPrompt('check the db', '', false, false)).not.toContain('"alert"')
+  })
+
   it('fix result accepts only a GitHub PR link', () => {
     expect(parseFix('{"fix":{"verdict":"verified","pr":"https://github.com/anchor-g/mono/pull/1","summary":"ok"}}')?.pr).toBe('https://github.com/anchor-g/mono/pull/1')
     expect(parseFix('{"fix":{"verdict":"verified","pr":"https://evil.example/pull/1"}}')?.pr).toBeNull()

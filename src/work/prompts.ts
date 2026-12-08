@@ -60,13 +60,15 @@ export const understandPrompt = (item: WorkItem, designDir: string | null) =>
     '{"understand": {"summary": "One sentence.", "parts": [{"title": "", "text": "", "board": null}], "edgeCases": [{"when": "", "then": "", "source": ""}], "unclear": [""]}}',
   ].join('\n')
 
-export const askPrompt = (text: string, context: string, idea: boolean) =>
+export const askPrompt = (text: string, context: string, idea: boolean, alert = false) =>
   [
     context,
     `Matan writes: ${text}`,
     idea
       ? `Answer Matan. Then keep the idea page up to date. ${ANSWER_LAST}\n{"idea": {"title": "", "problem": "", "keep": [""], "change": [""], "open": [""]}}`
-      : 'Answer Matan. If Matan tells you to change the spec or the plan, change it in your worktree and say what you changed.',
+      : alert
+        ? `Answer Matan. Then keep the investigation page up to date: if anything you found changes, confirms or adds to the findings, end with the whole updated findings (not only what changed).\n${ALERT_FIELDS}\n${ANSWER_LAST}\n${ALERT_JSON}`
+        : 'Answer Matan. If Matan tells you to change the spec or the plan, change it in your worktree and say what you changed.',
   ]
     .filter(Boolean)
     .join('\n\n')
@@ -135,6 +137,21 @@ export const createTicketPrompt = (title: string, description: string) =>
     '{"created": "ANCR-1234"}',
   ].join('\n')
 
+const ALERT_FIELDS = [
+  'Write the findings for Matan, who reads the page, not your terminal. Plain words, short sentences, ids and numbers kept.',
+  '- summary: two sentences: what is broken and for whom.',
+  '- why: the cause in plain words, as a short chain: what happened first, what that led to, why Anchor reacts the way it does. Name the code (file:line) once.',
+  '- actions: what should happen now, one entry each, with who does it (Matan, CS, the client, the service provider, an engineer): concrete steps with the ids involved, the order, and what to say. Include the one that unblocks the customer today first.',
+  '- evidence: each fact you rely on, with where you saw it: db, logs, code, sentry, slack, linear, bot (taken from a bot or a person without checking it yourself), or other. Prefer facts you checked yourself; check bot claims in the database or logs when you can.',
+  '- timeline: the events with UTC times, each saying where it comes from.',
+  '- cause: the technical detail behind why, for an engineer.',
+  '- checked: what you looked at. notChecked: what you could not check and why.',
+  '- confidence: sure only when the database or logs confirm the cause.',
+].join('\n')
+
+const ALERT_JSON =
+  '{"alert": {"summary": "", "why": "", "actions": [{"who": "", "text": ""}], "evidence": [{"fact": "", "source": "db"}], "confidence": "sure", "timeline": [{"at": "", "text": ""}], "cause": "", "checked": "", "notChecked": "", "next": "fix", "reply": "", "slug": "short-slug"}}'
+
 export interface Access {
   logs: string
   db: string
@@ -166,7 +183,8 @@ export const investigatePrompt = (access = '') =>
     'Use the investigate skill on the alert in the links (Sentry, logs, the read-only database, recent changes, demo). Then run the speckit-bug-assess skill (Spec Kit’s bug flow, non-interactive: pick the slug yourself) so the assessment lands in .specify/bugs/<slug>/assessment.md in your worktree.',
     'Say plainly how sure you are. Suggest the next step: fix (small and clear), ticket (someone else should take it), idea (it needs a real change), or nothing (not a bug). Draft a short reply for the alert thread; it is only sent if Matan clicks Send.',
     ANSWER_LAST,
-    '{"alert": {"summary": "", "confidence": "sure", "timeline": [{"at": "", "text": ""}], "cause": "", "checked": "", "next": "fix", "reply": "", "slug": "short-slug"}}',
+    ALERT_FIELDS,
+    ALERT_JSON,
   ].join('\n')
 
 export const fixPrompt = (slug: string) =>

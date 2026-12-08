@@ -131,7 +131,14 @@ export interface AlertFindings {
   next: 'fix' | 'ticket' | 'idea' | 'nothing'
   reply: string
   slug: string
+  why?: string
+  actions?: { who: string; text: string }[]
+  evidence?: { fact: string; source: EvidenceSource }[]
+  notChecked?: string
 }
+
+export const EVIDENCE_SOURCES = ['db', 'logs', 'code', 'sentry', 'slack', 'linear', 'bot', 'other'] as const
+export type EvidenceSource = (typeof EVIDENCE_SOURCES)[number]
 
 export interface FixResult {
   pr: string | null
@@ -492,6 +499,16 @@ export const parseAlert = (answer: string): AlertFindings | null => {
     next,
     reply: str(alert.reply, 2000),
     slug: /^[a-z0-9][a-z0-9-]{1,59}$/.test(slug) ? slug : 'alert',
+    why: str(alert.why, 3000),
+    actions: list(alert.actions)
+      .map((entry) => ({ who: str(entry.who, 60), text: str(entry.text, 800) }))
+      .filter((entry) => entry.text)
+      .slice(0, 12),
+    evidence: list(alert.evidence)
+      .map((entry) => ({ fact: str(entry.fact, 600), source: (EVIDENCE_SOURCES as readonly string[]).includes(String(entry.source)) ? (entry.source as EvidenceSource) : ('other' as const) }))
+      .filter((entry) => entry.fact)
+      .slice(0, 40),
+    notChecked: str(alert.notChecked, 1500),
   }
 }
 

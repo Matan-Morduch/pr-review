@@ -430,7 +430,7 @@ export const applyResult = (item: WorkItem, step: StepName, status: 'done' | 'er
     const ticket = parseCreatedTicket(result)
     if (ticket) next = { ...next, kind: 'ticket', ticket, stage: 'understand', links: [...next.links, { url: `https://linear.app/sayanchor/issue/${ticket}`, kind: 'linear', addedAt: at, sentAt: at }] }
   }
-  if (step === 'investigate') next = { ...next, alert: parseAlert(result) ?? next.alert }
+  if (step === 'investigate' || (step === 'ask' && (next.kind === 'alert' || next.alert !== null))) next = { ...next, alert: parseAlert(result) ?? next.alert }
   if (step === 'fix') next = { ...next, fix: parseFix(result) ?? next.fix }
   if (step === 'reply') next = { ...next, replySentAt: at }
   if (step === 'close') {
@@ -539,7 +539,7 @@ finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host
       const text = typeof body.text === 'string' ? body.text.trim().slice(0, 20_000) : ''
       if (!text) throw new HttpError(400, 'Write a message first')
       shown = text
-      prompt = askPrompt(text, intro, fresh.kind === 'idea')
+      prompt = askPrompt(text, intro, fresh.kind === 'idea', fresh.kind === 'alert' || fresh.alert !== null)
     } else {
       const access = step === 'investigate' ? accessText(await checkAccess(machine)) : ''
       const stepped = withStepContext(await promptFor(fresh, step, body, payload, access), shown, body.context)
