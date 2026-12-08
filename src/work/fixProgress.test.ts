@@ -142,3 +142,19 @@ describe('a fix with more than one pull request', () => {
     expect(overview.main?.progress.turn).toBe('app')
   })
 })
+
+describe('a fix in the merge queue', () => {
+  const open = { pr: { number: 14322, state: 'open' as const, draft: false, url: '' } }
+  it('is on the app while the queue waits for checks', () => {
+    const progress = fixProgress(facts({ ...open, queue: { stopped: false, note: 'GitHub is still working out whether it can merge' } }))
+    expect(progress.turn).toBe('app')
+    expect(progress.now).toBe('#14322 is in the merge queue: GitHub is still working out whether it can merge')
+    expect(progress.steps[0]).toMatchObject({ status: 'now', note: '#14322 in the merge queue' })
+    expect(progress.next).toBe('The app merges it when the checks pass, then watches it until it is on demo, and Claude dev tests it there.')
+  })
+  it('is on you when the queue stopped', () => {
+    const progress = fixProgress(facts({ ...open, queue: { stopped: true, note: 'a check failed' } }))
+    expect(progress.turn).toBe('you')
+    expect(progress.steps[0].status).toBe('problem')
+  })
+})

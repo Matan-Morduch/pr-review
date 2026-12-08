@@ -2,10 +2,11 @@ import { prNumberOf } from '../src/hub/automation.ts'
 import { type Job, refixRequest } from '../src/hub/jobs.ts'
 import type { HubPr } from '../src/hub/hub.ts'
 import { samePerson } from '../src/hub/hubFold.ts'
-import { type DevTestCase, fixAttempts, type FixFacts, fixOverview, type FixPrInput, type FixPrRow, prNumberOfUrl, retryOf } from '../src/work/fixProgress.ts'
+import { type DevTestCase, fixAttempts, type FixFacts, fixOverview, type FixPrInput, type FixPrRow, type FixQueue, prNumberOfUrl, retryOf } from '../src/work/fixProgress.ts'
 import { fixTicketOf } from '../src/work/work.ts'
 import { automationState, livePr, type LivePr, pollProject, trackMergedFix, watchNewProject } from './automation.ts'
 import { loadHub } from './hub.ts'
+import { listMergeQueue, type MergeEntry } from './mergeQueue.ts'
 import { allJobs, requestJob } from './jobs.ts'
 import { HttpError } from './store.ts'
 import { loadWork } from './work.ts'
@@ -39,6 +40,8 @@ const fixOf = async (id: string) => {
   return { ticket, repo, jobs, chain, first, summary: item.fix.summary }
 }
 
+const queueOf = (entry: MergeEntry | undefined): FixQueue | null => (entry && entry.state !== 'merged' ? { stopped: entry.state === 'stopped' || entry.needsYou, note: entry.note } : null)
+
 type FixView = { ticket: string; main: FixPrRow | null; rows: FixPrRow[] }
 
 const stateOf = (live: LivePr | null, hubPr: HubPr | undefined): { state: 'open' | 'closed' | 'merged'; draft: boolean } | null => {
@@ -57,6 +60,7 @@ export const loadFixProgress = async (id: string): Promise<FixView> => {
   const before = await automationState(ticket)
   for (const live of lives.values()) if (live?.merged_at && !before.rollouts.some((rollout) => rollout.number === live.number)) await trackMergedFix(ticket, repo, live)
   const automation = await automationState(ticket)
+  const queue = (await listMergeQueue()).entries.filter((candidate) => `${candidate.owner}/${candidate.repo}` === repo)
   const entry = project?.tickets.find((candidate) => candidate.id === ticket) ?? null
   const inputs = numbers.flatMap((number): FixPrInput[] => {
     const live = lives.get(number) ?? null
@@ -83,6 +87,7 @@ export const loadFixProgress = async (id: string): Promise<FixView> => {
           devTests: testsOf(number, jobs).map(devTestOf),
           ticketState: entry ? { name: entry.state, type: entry.stateType ?? '' } : null,
           watched: automation.settings.auto,
+          queue: queueOf(queue.findLast((candidate) => candidate.number === number)),
           retry: retryOf(number, jobs),
           earlier: earlierNumber !== null && earlierTest ? { number: earlierNumber, cases: devTestOf(earlierTest).cases, report: devTestOf(earlierTest).detail } : null,
         },

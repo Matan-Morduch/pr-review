@@ -8,8 +8,14 @@ export interface FixFacts {
   devTests: { state: 'queued' | 'running' | 'done' | 'failed'; fixed: boolean | null; detail: string; cases: DevTestCase[] }[]
   ticketState: { name: string; type: string } | null
   watched: boolean
+  queue?: FixQueue | null
   retry: FixRetry
   earlier: EarlierFix | null
+}
+
+export interface FixQueue {
+  stopped: boolean
+  note: string
 }
 
 export type FixRetry = 'none' | 'running' | 'stopped'
@@ -92,8 +98,9 @@ const LABEL: Record<FixStepId, string> = { pr: 'Pull request', demo: 'On demo', 
 
 const withQa = (state: string) => /qa/i.test(state) && !/fail/i.test(state)
 
-const prStep = (pr: FixFacts['pr']): Omit<FixStep, 'id' | 'label'> => {
+const prStep = (pr: FixFacts['pr'], queue: FixQueue | null = null): Omit<FixStep, 'id' | 'label'> => {
   if (!pr) return { status: 'now', note: 'No pull request yet' }
+  if (pr.state === 'open' && queue) return queue.stopped ? { status: 'problem', note: `Merge queue stopped: ${queue.note}` } : { status: 'now', note: `#${pr.number} in the merge queue` }
   if (pr.state === 'merged') return { status: 'done', note: `#${pr.number} merged` }
   if (pr.state === 'closed') return { status: 'problem', note: `#${pr.number} closed, not merged` }
   return { status: 'now', note: `#${pr.number} ${pr.draft ? 'draft' : 'open'}, not merged` }
@@ -141,6 +148,7 @@ const turnOf = (facts: FixFacts, steps: Record<FixStepId, FixStepStatus>): FixTu
   if (facts.ticketState?.type === 'completed') return 'done'
   if (facts.ticketState && withQa(facts.ticketState.name)) return 'qa'
   if (!facts.pr) return 'app'
+  if (facts.pr.state === 'open' && facts.queue && !facts.queue.stopped) return 'app'
   if (facts.pr.state !== 'merged' || !facts.watched || steps.demo === 'problem') return 'you'
   if (steps.demo === 'now' || latest?.state === 'queued' || latest?.state === 'running') return 'app'
   if (latest?.fixed === false) return facts.retry === 'running' ? 'app' : 'you'
@@ -148,6 +156,7 @@ const turnOf = (facts: FixFacts, steps: Record<FixStepId, FixStepStatus>): FixTu
 }
 
 const headlineOf = (facts: FixFacts, now: string): string => {
+  if (facts.pr?.state === 'open' && facts.queue) return facts.queue.stopped ? `The merge queue stopped #${facts.pr.number}` : `#${facts.pr.number} is in the merge queue: ${facts.queue.note || 'waiting for the checks'}`
   if (facts.pr?.state === 'open') return `Review and merge #${facts.pr.number}`
   const latest = facts.devTests.at(-1)
   if (facts.pr?.state === 'merged' && latest?.state === 'done' && latest.fixed === false && facts.retry === 'running') return 'Claude is writing a new fix'
@@ -159,6 +168,7 @@ const nextOf = (facts: FixFacts, steps: Record<FixStepId, FixStepStatus>): strin
   if (facts.ticketState?.type === 'completed') return ''
   if (facts.ticketState && withQa(facts.ticketState.name)) return 'QA tests it next.'
   if (!facts.pr) return 'Claude writes the fix and opens a draft pull request.'
+  if (facts.pr.state === 'open' && facts.queue) return facts.queue.stopped ? `${facts.queue.note}. Open the pull request to fix it or queue it again.` : 'The app merges it when the checks pass, then watches it until it is on demo, and Claude dev tests it there.'
   if (facts.pr.state === 'open') return 'After you merge it, the app watches it until it is on demo, then Claude dev tests it there.'
   if (facts.pr.state === 'closed') return 'The pull request was closed without merging. Start a new fix if it is still needed.'
   if (!facts.watched && steps.devtest !== 'done') return 'Click the button to have the app watch it to demo and dev test it.'
@@ -173,7 +183,7 @@ const nextOf = (facts: FixFacts, steps: Record<FixStepId, FixStepStatus>): strin
 export const fixProgress = (facts: FixFacts): FixProgress => {
   const state = facts.ticketState
   const closed = state?.type === 'completed'
-  const pr = prStep(facts.pr)
+  const pr = prStep(facts.pr, facts.queue ?? null)
   const demo = pr.status === 'done' ? demoStep(facts) : { status: 'todo' as const, note: '' }
   const devtest = demo.status === 'done' ? devTestStep(facts) : { status: 'todo' as const, note: '' }
   const ticketNote = state ? `${facts.ticket} is ${state.name}` : ''

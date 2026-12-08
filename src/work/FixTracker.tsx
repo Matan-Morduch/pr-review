@@ -110,7 +110,8 @@ export const FixTracker = ({ id, fix }: { id: string; fix: FixResult }) => {
 
   const progress = main.progress
   const reviewLink = appLinkOfPr(main.url)
-  const prOpen = progress.steps[0]?.status === 'now'
+  const prOpen = progress.steps[0]?.status !== 'done'
+  const yours = progress.turn === 'you'
 
   return (
     <div className="wk-fix-track" aria-label="Where the fix is">
@@ -121,14 +122,14 @@ export const FixTracker = ({ id, fix }: { id: string; fix: FixResult }) => {
           <div className="wk-fix-buttons">
             {prOpen && reviewLink && (
               <a
-                className="btn btn-primary"
+                className={yours ? 'btn btn-primary' : 'btn'}
                 href={reviewLink}
                 onClick={(event) => {
                   event.preventDefault()
                   openPage(reviewLink)
                 }}
               >
-                Review #{main.number}
+                {yours ? 'Review' : 'Open'} #{main.number}
               </a>
             )}
             {prOpen && (
