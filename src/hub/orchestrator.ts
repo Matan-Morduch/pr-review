@@ -49,7 +49,11 @@ const SLACK_BLOCK = /<slack-reply thread="([^"<>\s]{1,300})">([\s\S]*?)<\/slack-
 const SLACK_THREAD = /^https:\/\/[a-z0-9-]+\.slack\.com\/archives\/[A-Z0-9]+\/p\d+/
 const MAX_POST = 4000
 
-export const runsByItself = (action: OrchestratorAction): boolean => action.kind === 'state' || action.kind === 'agent'
+const CLOSING_STATES = new Set(['done', 'canceled', 'cancelled', 'duplicate'])
+
+const closesTicket = (state: string | undefined): boolean => CLOSING_STATES.has((state ?? '').trim().toLowerCase())
+
+export const runsByItself = (action: OrchestratorAction): boolean => (action.kind === 'state' && !closesTicket(action.state)) || action.kind === 'agent'
 
 export const parseActions = (answer: string): { text: string; actions: OrchestratorAction[] } => {
   const found: { at: number; action: OrchestratorAction }[] = []
@@ -79,7 +83,8 @@ export const ACTION_RULE = [
   '- To give a ticket that has no pull request yet to a new Claude agent, add <start-agent ticket="ANCR-123">the full task for that agent</start-agent>. The agent works in its own git worktree on the project machine, builds it test-first and opens draft pull requests with the ticket in the title; its pull requests then show up above. Write the task so it stands alone: the agent sees the ticket, not this conversation. One block per ticket.',
   '- To comment on a ticket of this project (or the project ticket itself), add <linear-comment ticket="ANCR-123">the exact comment</linear-comment>. The app posts it as Matan after his click.',
   '- To reply in a Slack thread, add <slack-reply thread="https://….slack.com/archives/C…/p…">the exact reply</slack-reply>. After Matan clicks Send, the app hands it back to you to post once with your Slack tool.',
-  'Comments and Slack replies always wait for Matan\'s click, even with automatic actions on. Write them final: Matan sees and sends exactly that text.',
+  'Comments, Slack replies and moves to Done or Canceled always wait for Matan\'s click, even with automatic actions on. Write comments and replies final: Matan sees and sends exactly that text.',
+  'Closing a ticket never closes its open sub-tickets: the app moves any that Linear closes back to their state. To close a sub-ticket, propose its own move.',
   'Put these blocks at the end of your answer and say in plain words what they will do. Do not claim you did it: the app does it after the click.',
 ].join('\n')
 

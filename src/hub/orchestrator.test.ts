@@ -144,7 +144,14 @@ describe('orchestrator actions', () => {
       { kind: 'slack', ticket: '', thread: 'https://anchor-billing.slack.com/archives/C0601301CJV/p1796595143116609', text: 'ANCR-8876 is done', status: 'proposed' },
     ])
     expect(actions.map(runsByItself)).toEqual([false, false])
-    expect(runsByItself({ kind: 'state', ticket: 'ANCR-1', state: 'Done', text: '', status: 'proposed' })).toBe(true)
+    expect(runsByItself({ kind: 'state', ticket: 'ANCR-1', state: 'In Progress', text: '', status: 'proposed' })).toBe(true)
+  })
+
+  it('waits for a click before closing a ticket, whatever the case of the state', async () => {
+    const { runsByItself } = await import('./orchestrator')
+    const move = (state: string) => runsByItself({ kind: 'state', ticket: 'ANCR-1', state, text: '', status: 'proposed' })
+    expect(['Done', 'canceled', 'Cancelled', 'Duplicate', ' done '].map(move)).toEqual([false, false, false, false, false])
+    expect(['Ready for QA', 'In Review'].map(move)).toEqual([true, true])
   })
 
   it('hands an approved Slack reply back word for word', async () => {

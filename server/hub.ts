@@ -1,6 +1,7 @@
 import type { OpenPr } from '../src/hub/openPrs.ts'
 import { createHash } from 'node:crypto'
 import { isTestRepo } from '../src/hub/devtest.ts'
+import { childrenToReopen, closesState, type LinearChild, openChildren } from '../src/hub/keepChildrenOpen.ts'
 import path from 'node:path'
 import {
   type Approval,
@@ -200,18 +201,49 @@ export const setTicketState = async (ticket: string, stateName: string): Promise
   if (!TICKET_ID.test(ticket)) throw new HttpError(400, 'Enter a ticket id like ANCR-1234')
   const key = (await readConfig()).linearApiKey
   if (!key) throw new HttpError(409, 'Add a Linear key in Settings first')
-  const { issue } = await linearRequest<{ issue: { id: string; state: { name: string }; team: { states: { nodes: { id: string; name: string }[] } } } | null }>(
+  const { issue } = await linearRequest<{ issue: { id: string; state: { name: string }; team: { states: { nodes: { id: string; name: string; type: string }[] } } } | null }>(
     key,
-    'query($id: String!) { issue(id: $id) { id state { name } team { states { nodes { id name } } } } }',
+    'query($id: String!) { issue(id: $id) { id state { name } team { states { nodes { id name type } } } } }',
     { id: ticket },
   )
   if (!issue) throw new HttpError(404, `${ticket} was not found in Linear`)
   const target = issue.team.states.nodes.find((state) => state.name.toLowerCase() === stateName.trim().toLowerCase())
   if (!target) throw new HttpError(400, `${ticket} has no state "${stateName}". Its states: ${issue.team.states.nodes.map((state) => state.name).join(', ')}`)
   if (issue.state.name === target.name) return `${ticket} was already ${target.name}`
-  const { issueUpdate } = await linearRequest<{ issueUpdate: { success: boolean } }>(key, 'mutation($id: String!, $stateId: String!) { issueUpdate(id: $id, input: { stateId: $stateId }) { success } }', { id: issue.id, stateId: target.id })
-  if (!issueUpdate.success) throw new HttpError(502, `Linear did not move ${ticket}`)
-  return `${ticket}: ${issue.state.name} → ${target.name}`
+  const openBefore = closesState(target.type) ? openChildren(await subTickets(key, ticket)) : []
+  if (!(await moveIssue(key, issue.id, target.id))) throw new HttpError(502, `Linear did not move ${ticket}`)
+  const moved = `${ticket}: ${issue.state.name} → ${target.name}`
+  if (openBefore.length === 0) return moved
+  const kept = await keepChildrenOpen(key, ticket, openBefore)
+  return kept.length > 0 ? `${moved} · Linear closed ${kept.join(', ')} with it; moved back` : moved
+}
+
+const moveIssue = async (key: string, id: string, stateId: string): Promise<boolean> =>
+  (await linearRequest<{ issueUpdate: { success: boolean } }>(key, 'mutation($id: String!, $stateId: String!) { issueUpdate(id: $id, input: { stateId: $stateId }) { success } }', { id, stateId })).issueUpdate.success
+
+interface ChildNode extends LinearChild {
+  children?: { nodes: LinearChild[] }
+}
+
+const subTickets = async (key: string, ticket: string): Promise<LinearChild[]> => {
+  const child = 'id identifier state { id name type }'
+  const { issue } = await linearRequest<{ issue: { children: { nodes: ChildNode[] } } | null }>(key, `query($id: String!) { issue(id: $id) { children(first: 100) { nodes { ${child} children(first: 100) { nodes { ${child} } } } } } }`, { id: ticket })
+  return (issue?.children.nodes ?? []).flatMap(({ children, ...node }) => [node, ...(children?.nodes ?? [])])
+}
+
+const REOPEN_CHECKS_MS = [1000, 1000, 2000, 4000]
+
+const keepChildrenOpen = async (key: string, ticket: string, openBefore: LinearChild[]): Promise<string[]> => {
+  const kept = new Map<string, string>()
+  for (const wait of REOPEN_CHECKS_MS) {
+    await new Promise((resolve) => setTimeout(resolve, wait))
+    const reopen = childrenToReopen(openBefore, await subTickets(key, ticket))
+    for (const child of reopen) {
+      if (await moveIssue(key, child.id, child.stateId)) kept.set(child.identifier, `${child.identifier} (back to ${child.stateName})`)
+      else console.error(`[pr-review] could not move ${child.identifier} back to ${child.stateName}`)
+    }
+  }
+  return [...kept.values()]
 }
 
 export const postTicketComment = async (ticket: string, body: string): Promise<string> => {
