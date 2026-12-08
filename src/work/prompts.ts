@@ -146,7 +146,7 @@ export const accessText = (access: Access) =>
   [
     'Access checked just before this run:',
     `- Logs: ${status(access.logs)}. Run every gcloud command with --configuration=investigate (production-275007, read only, no login needed).`,
-    `- Database: ${status(access.db)}. Use the prod-db tool: the production anchor database, read only, no password.`,
+    `- Database: ${status(access.db)}. Use the prod-db tool for the production anchor database, and prod-db-scout, prod-db-cato, prod-db-kyb for those; all read only, no password.`,
     'If something is not available, do not guess around it: say so in "checked" and in your answer.',
   ].join('\n')
 
