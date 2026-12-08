@@ -6,6 +6,7 @@ import { assignTicketToMe, ensureProjectFor, myOpenTickets, type OpenTicket } fr
 import { allMachines, investigationMachine, type Machine, machineById, machineOfProject } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { COMMON, runRemoteNode } from './vm.ts'
+import { ACCESS_SCRIPT } from './accessScript.ts'
 import { parseJobResult } from '../src/hub/jobs.ts'
 import { reachedSteps } from '../src/hub/agentSteps.ts'
 import { parseTaskPlan, parseTaskReport } from '../src/work/task.ts'
@@ -66,6 +67,7 @@ import {
   ideaTicketPrompt,
   investigatePrompt,
   accessText,
+  databaseAccess,
   type Access,
   closePrompt,
   taskPlanPrompt,
@@ -570,35 +572,11 @@ finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host
   return viewOf(await requireItem(id))
 }
 
-const ACCESS_SCRIPT = String.raw`${COMMON}
-const net = require('net')
-const logs = (() => {
-  try {
-    execFileSync('gcloud', ['logging', 'read', 'severity>=ERROR', '--configuration=investigate', '--limit=1', '--freshness=10m', '--format=value(timestamp)'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 40000 })
-    return 'ok'
-  } catch (error) {
-    const text = String((error && error.stderr) || (error && error.message) || error)
-    return /configuration.*investigate.*(not|does)/i.test(text) ? 'no investigate gcloud profile on this machine'
-      : /getAccessToken|serviceAccountTokenCreator/i.test(text) ? 'this machine may not act as the dev-vm identity yet'
-      : /PERMISSION_DENIED|logging\.logEntries\.list/i.test(text) ? 'the dev-vm identity has no logs permission on production yet'
-      : /ENOENT/.test(text) ? 'gcloud is not installed here'
-      : 'gcloud failed: ' + text.split('
-').filter(Boolean).slice(-1)[0].slice(0, 160)
-  }
-})()
-const socket = net.connect({ host: '127.0.0.1', port: 6543 })
-let answered = false
-const done = (db) => { if (answered) return; answered = true; socket.destroy(); finish({ logs, db }) }
-socket.setTimeout(4000, () => done('the database proxy does not answer on 127.0.0.1:6543'))
-const notRunning = 'the database proxy on dev-vm is not running: it waits for the database roles on production'
-socket.on('connect', () => socket.write(Buffer.from([0, 0, 0, 8, 4, 210, 22, 47])))
-socket.on('data', () => done('ok'))
-socket.on('close', () => done(notRunning))
-socket.on('error', () => done(notRunning))
-`
 
 const checkAccess = (machine: Machine): Promise<Access> =>
-  runRemoteNode<Access>(ACCESS_SCRIPT, {}, machine.host, 60_000).catch((error: unknown) => ({ logs: `could not check (${error instanceof Error ? error.message.slice(0, 120) : 'ssh failed'})`, db: 'could not check' }))
+  runRemoteNode<Access & { tool?: string }>(ACCESS_SCRIPT, {}, machine.host, 120_000)
+    .then((found) => ({ logs: found.logs, db: databaseAccess(found.db, found.tool ?? '') }))
+    .catch((error: unknown) => ({ logs: `could not check (${error instanceof Error ? error.message.slice(0, 120) : 'ssh failed'})`, db: 'could not check' }))
 
 const promptFor = async (item: WorkItem, step: StepName, body: Record<string, unknown>, payload: Record<string, unknown>, access = ''): Promise<string> => {
   if (step === 'understand') return understandPrompt(item, item.design.length > 0 ? remoteDir(item.id, 'design') : null)

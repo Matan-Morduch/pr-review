@@ -312,6 +312,14 @@ describe('investigating an alert', () => {
     expect(investigatePrompt()).toContain('the only thing you write in Slack')
   })
 
+  it('calls the database ready only when it answers and the prod-db tool starts', async () => {
+    const { databaseAccess } = await import('./prompts')
+    expect(databaseAccess('ok', '  Status: ✔ Connected')).toBe('ok')
+    expect(databaseAccess('ok', '  Status: ✘ Failed to connect')).toBe('the database answers, but the prod-db tool does not start on this machine')
+    expect(databaseAccess('ok', 'No MCP server found with name: prod-db')).toBe('the database answers, but the prod-db tool is not set up on this machine')
+    expect(databaseAccess('the proxy is down', '  Status: ✔ Connected')).toBe('the proxy is down')
+  })
+
   it('tells Claude what access it has, checked just before the run', async () => {
     const { investigatePrompt, accessText } = await import('./prompts')
     const text = accessText({ logs: 'ok', db: 'the proxy on dev-vm does not answer' })

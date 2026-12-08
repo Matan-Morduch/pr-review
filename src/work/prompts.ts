@@ -142,6 +142,15 @@ export interface Access {
 
 const status = (value: string) => (value === 'ok' ? 'ready' : `not available (${value})`)
 
+export const databaseAccess = (answer: string, tool: string): string =>
+  answer !== 'ok'
+    ? answer
+    : /✔|connected/i.test(tool) && !/fail/i.test(tool)
+      ? 'ok'
+      : /no mcp server found|not found/i.test(tool)
+        ? 'the database answers, but the prod-db tool is not set up on this machine'
+        : 'the database answers, but the prod-db tool does not start on this machine'
+
 export const accessText = (access: Access) =>
   [
     'Access checked just before this run:',
