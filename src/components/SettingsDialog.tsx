@@ -130,7 +130,8 @@ const Machines = () => {
                 <span className="setting-text muted">
                   ssh {machine.host}
                   {machine.builtIn ? ' · default' : ''}
-                  {machine.account === 'team' ? ' · team account: reads team designs, investigates alerts' : ''}
+                  {machine.account === 'team' ? ` · team account: reads team designs${machines.investigations ? '' : ', investigates alerts'}` : ''}
+                  {machines.investigations === machine.id ? ' · investigates alerts and escalations' : ''}
                 </span>
                 {load && <span className="setting-text muted">{loadSummary(load)}</span>}
                 {load?.reachable &&
@@ -148,6 +149,18 @@ const Machines = () => {
             </div>
           )
         })}
+        <label className="setting-text">
+          Alerts and escalations are investigated on{' '}
+          <select value={machines.investigations ?? ''} onChange={(event) => void machines.chooseInvestigations(event.target.value || null).catch(failed)} aria-label="Machine for investigations">
+            <option value="">the team-account machine</option>
+            {machines.machines.map((machine) => (
+              <option key={machine.id} value={machine.id}>
+                {machine.name}
+              </option>
+            ))}
+          </select>
+          . Investigations already started stay on their machine.
+        </label>
       </div>
       <div className="settings-card">
         <span className="setting-title">Add a machine</span>

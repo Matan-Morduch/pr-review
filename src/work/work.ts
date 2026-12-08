@@ -295,9 +295,10 @@ export interface MachineChoice {
 
 export type MachinePick = { machine: MachineChoice; warning: string | null }
 
-export const pickMachine = (kind: WorkKind | 'design' | 'check', machines: readonly MachineChoice[], projectMachine: MachineChoice): MachinePick => {
+export const pickMachine = (kind: WorkKind | 'design' | 'check', machines: readonly MachineChoice[], projectMachine: MachineChoice, investigationMachine: MachineChoice | null = null): MachinePick => {
   const team = machines.find((machine) => machine.account === 'team') ?? null
   if (kind === 'ticket' || kind === 'idea' || kind === 'task') return { machine: projectMachine, warning: null }
+  if (kind === 'alert' && investigationMachine) return { machine: investigationMachine, warning: null }
   if (team) return { machine: team, warning: null }
   const what = kind === 'alert' ? 'Alerts are investigated' : 'Team designs are read'
   return { machine: projectMachine, warning: `${what} on the team-account machine, and none is set up. Add one in Settings → Machines and tick "team account". Using ${projectMachine.name} (personal account) for now.` }

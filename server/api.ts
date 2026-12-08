@@ -18,7 +18,7 @@ import { createWorktree, listTargets, readTranscript, syncSkill, vmStatus, workt
 import { formatPrRef, parsePrRef, type PrRef } from '../src/lib/prRef.ts'
 import { autoViewed, withKeysViewed } from '../src/lib/imports.ts'
 import { builderFindings } from '../src/lib/builderCheck.ts'
-import { addMachine, hostOfPr, listMachines, machineLoads, machineOfProject, machineStatuses, removeMachine, setPrMachine, setProjectMachine } from './machines.ts'
+import { addMachine, hostOfPr, listMachines, machineLoads, machineOfProject, machineStatuses, removeMachine, setInvestigationMachine, setPrMachine, setProjectMachine } from './machines.ts'
 import { afterHandoff, afterOrchestrator, isHandoffFollowUp, isOrchestratorFollowUp, listFromPr, relayOrchestratorAnswer, sendFromPr, orchestratorAction,
   sendOrchestratorHandoff, loadOrchestrator, orchestratorKey, requireTicket, resetOrchestrator, runOrchestrator, stopOrchestrator } from './orchestrator.ts'
 import { afterRollout, automationNotices, dismissNotice, hideRollouts, isRolloutFollowUp, loadAutomation, pollNow, recheckRollouts, saveAutomationSettings, saveHold } from './automation.ts'
@@ -546,6 +546,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/machines/status' && req.method === 'GET') return machineStatuses(url.searchParams.get('fresh') === '1')
   if (url.pathname === '/machines/pr' && req.method === 'PUT') return setPrMachine(requireRef(url), await requireJson(req))
   if (url.pathname === '/machines/project' && req.method === 'PUT') return setProjectMachine(await requireJson(req))
+  if (url.pathname === '/machines/investigations' && req.method === 'PUT') return setInvestigationMachine(await requireJson(req))
   if (url.pathname === '/hub' && req.method === 'GET') return remote(loadHub(url.searchParams.get('fresh') === '1'))
   if (url.pathname === '/hub/projects' && req.method === 'POST') return addProject((await requireJson(req)).ticket)
   if (url.pathname === '/hub/projects/order' && req.method === 'PUT') return orderProjects((await requireJson(req)).order)

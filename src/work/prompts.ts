@@ -135,9 +135,25 @@ export const createTicketPrompt = (title: string, description: string) =>
     '{"created": "ANCR-1234"}',
   ].join('\n')
 
-export const investigatePrompt = () =>
+export interface Access {
+  logs: string
+  db: string
+}
+
+const status = (value: string) => (value === 'ok' ? 'ready' : `not available (${value})`)
+
+export const accessText = (access: Access) =>
+  [
+    'Access checked just before this run:',
+    `- Logs: ${status(access.logs)}. Run every gcloud command with --configuration=investigate (production-275007, read only, no login needed).`,
+    `- Database: ${status(access.db)}. Use the prod-db tool: the production anchor database, read only, no password.`,
+    'If something is not available, do not guess around it: say so in "checked" and in your answer.',
+  ].join('\n')
+
+export const investigatePrompt = (access = '') =>
   [
     'Step: investigate and assess. First add the :eyes: reaction (eyes) to the top message of the alert thread in the links, so the team sees someone is on it; that is the only thing you write in Slack. Apart from it this step is read only: change no code, no data, no settings, post nothing.',
+    ...(access ? [access] : []),
     'Use the investigate skill on the alert in the links (Sentry, logs, the read-only database, recent changes, demo). Then run the speckit-bug-assess skill (Spec Kit’s bug flow, non-interactive: pick the slug yourself) so the assessment lands in .specify/bugs/<slug>/assessment.md in your worktree.',
     'Say plainly how sure you are. Suggest the next step: fix (small and clear), ticket (someone else should take it), idea (it needs a real change), or nothing (not a bug). Draft a short reply for the alert thread; it is only sent if Matan clicks Send.',
     ANSWER_LAST,

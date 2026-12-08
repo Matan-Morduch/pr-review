@@ -87,6 +87,12 @@ describe('which machine runs what', () => {
     expect(pickMachine('check', [devVm, anchorMac], devVm).machine).toBe(anchorMac)
   })
 
+  it('alerts run on the machine chosen for investigations, design reads stay on the team machine', () => {
+    const homebox = { id: 'homebox', name: 'homebox', host: 'matan@homebox' }
+    expect(pickMachine('alert', [devVm, anchorMac, homebox], devVm, homebox)).toEqual({ machine: homebox, warning: null })
+    expect(pickMachine('design', [devVm, anchorMac, homebox], devVm, homebox).machine).toBe(anchorMac)
+  })
+
   it('without a team machine it says so and uses the project machine, never silently', () => {
     const pick = pickMachine('alert', [devVm], devVm)
     expect(pick.machine).toBe(devVm)
@@ -304,6 +310,17 @@ describe('investigating an alert', () => {
     const { investigatePrompt } = await import('./prompts')
     expect(investigatePrompt()).toContain(':eyes:')
     expect(investigatePrompt()).toContain('the only thing you write in Slack')
+  })
+
+  it('tells Claude what access it has, checked just before the run', async () => {
+    const { investigatePrompt, accessText } = await import('./prompts')
+    const text = accessText({ logs: 'ok', db: 'the proxy on dev-vm does not answer' })
+    expect(text).toContain('Logs: ready')
+    expect(text).toContain('--configuration=investigate')
+    expect(text).toContain('Database: not available (the proxy on dev-vm does not answer)')
+    expect(text).toContain('say so in "checked"')
+    expect(investigatePrompt(text)).toContain(text)
+    expect(investigatePrompt()).not.toContain('Access checked')
   })
 })
 

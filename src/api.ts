@@ -325,6 +325,7 @@ export interface MachinesView {
   defaultMachine: string
   projects: Record<string, string>
   prMachine: string | null
+  investigations?: string | null
 }
 
 export interface MachineStatus extends VmStatus {
@@ -344,6 +345,7 @@ export const fetchMachineStatuses = (fresh: boolean) => request<{ statuses: Mach
 
 export const savePrMachine = (ref: string, machine: string) => request<MachinesView>(withRef('/machines/pr', ref), { method: 'PUT', ...json({ machine }) })
 
+export const saveInvestigationMachine = (machine: string | null) => request<MachinesView>('/api/machines/investigations', { method: 'PUT', ...json({ machine }) })
 export const saveProjectMachine = (ticket: string, machine: string) => request<MachinesView>('/api/machines/project', { method: 'PUT', ...json({ ticket, machine }) })
 
 export const orchestratorEventsUrl = (ticket: string) => `/api/orchestrator/events?ticket=${encodeURIComponent(ticket)}`

@@ -22,6 +22,7 @@ interface Stored {
   machines: Machine[]
   projects: Record<string, string>
   prs: Record<string, string>
+  investigations?: string
 }
 
 const builtIn = (): Machine => ({ id: DEFAULT_MACHINE, name: SSH_HOST, host: SSH_HOST })
@@ -39,7 +40,9 @@ const idMap = (value: unknown): Record<string, string> =>
 const shaped = (raw: unknown): Stored => {
   const stored = (raw ?? {}) as Partial<Stored>
   const added = Array.isArray(stored.machines) ? stored.machines.filter(isMachine).filter((machine) => machine.id !== DEFAULT_MACHINE).map(withAccount) : []
-  return { machines: [builtIn(), ...added], projects: idMap(stored.projects), prs: idMap(stored.prs) }
+  const machines = [builtIn(), ...added]
+  const investigations = machines.some((machine) => machine.id === stored.investigations) ? stored.investigations : undefined
+  return { machines, projects: idMap(stored.projects), prs: idMap(stored.prs), ...(investigations ? { investigations } : {}) }
 }
 
 const read = async (): Promise<Stored> => shaped(await readJson(FILE))
@@ -80,7 +83,24 @@ const view = (stored: Stored, ref: PrRef | null) => ({
   defaultMachine: DEFAULT_MACHINE,
   projects: stored.projects,
   prMachine: ref ? (stored.prs[prKey(ref)] ?? null) : null,
+  investigations: stored.investigations ?? null,
 })
+
+export const investigationMachine = async (): Promise<Machine | null> => {
+  const stored = await read()
+  return stored.machines.find((machine) => machine.id === stored.investigations) ?? null
+}
+
+export const setInvestigationMachine = async (body: Record<string, unknown>) => {
+  const stored = await change((before) => {
+    if (body.machine === null) {
+      const { investigations: _cleared, ...rest } = before
+      return rest
+    }
+    return { ...before, investigations: requireMachine(before, body.machine) }
+  })
+  return view(stored, null)
+}
 
 export const teamMachine = async (): Promise<Machine | null> => (await read()).machines.find((machine) => machine.account === 'team') ?? null
 

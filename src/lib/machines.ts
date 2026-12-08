@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
-import { addMachine, fetchMachineLoads, fetchMachines, type MachineInfo, type MachinesView, removeMachine, savePrMachine, saveProjectMachine } from '../api'
+import { addMachine, fetchMachineLoads, fetchMachines, type MachineInfo, type MachinesView, removeMachine, saveInvestigationMachine, savePrMachine, saveProjectMachine } from '../api'
 import type { MachineLoad } from '../hub/machinePick'
 
 interface Store {
@@ -7,12 +7,13 @@ interface Store {
   defaultMachine: string
   projects: Record<string, string>
   prMachines: Record<string, string | null>
+  investigations: string | null
   loaded: boolean
   loads: MachineLoad[] | null
   loadsLoading: boolean
 }
 
-let store: Store = { machines: [], defaultMachine: 'dev-vm', projects: {}, prMachines: {}, loaded: false, loads: null, loadsLoading: false }
+let store: Store = { machines: [], defaultMachine: 'dev-vm', projects: {}, prMachines: {}, investigations: null, loaded: false, loads: null, loadsLoading: false }
 const listeners = new Set<() => void>()
 
 const publish = (change: Partial<Store>) => {
@@ -25,6 +26,7 @@ const take = (view: MachinesView, ref: string | null) =>
     machines: view.machines,
     defaultMachine: view.defaultMachine,
     projects: view.projects,
+    investigations: view.investigations ?? null,
     loaded: true,
     prMachines: ref ? { ...store.prMachines, [ref]: view.prMachine } : store.prMachines,
   })
@@ -77,6 +79,7 @@ export const useMachines = (ref: string | null = null) => {
     choosePr,
     chooseProject: (ticket: string, machine: string) => saveProjectMachine(ticket, machine).then((view) => take(view, null)),
     add: (name: string, host: string, team = false) => addMachine(name, host, team).then((view) => take(view, null)),
+    chooseInvestigations: (machine: string | null) => saveInvestigationMachine(machine).then((view) => take(view, null)),
     remove: (id: string) => removeMachine(id).then((view) => take(view, null)),
   }
 }
