@@ -15,7 +15,7 @@ export const drawerProjects = <T extends Finishable>(projects: readonly T[], vie
 
 type Waitable = Pick<HubProject, 'ticket' | 'tickets' | 'prs'>
 
-const samePerson = (left: string, right: string) =>
+export const samePerson = (left: string, right: string) =>
   left
     .toLowerCase()
     .replace(/@.*$/, '')

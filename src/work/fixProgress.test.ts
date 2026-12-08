@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fixAttempts, type FixAttemptJob, fixProgress, type FixFacts, retryOf } from './fixProgress'
+import { fixAttempts, type FixAttemptJob, fixOverview, fixProgress, type FixFacts, retryOf } from './fixProgress'
 
 const facts = (change: Partial<FixFacts> = {}): FixFacts => ({
   ticket: 'ANCR-8419',
@@ -123,5 +123,22 @@ describe('which pull request a fix is on now', () => {
     expect(retryOf(14235, [failedTest])).toBe('none')
     expect(retryOf(14235, [failedTest, job({ kind: 'fix', state: 'running', createdAt: '2026-12-08T18:30:00Z' })])).toBe('running')
     expect(retryOf(14235, [failedTest, job({ kind: 'fix', state: 'failed', createdAt: '2026-12-08T18:30:00Z' })])).toBe('stopped')
+  })
+})
+
+describe('a fix with more than one pull request', () => {
+  const row = (number: number, change: Partial<FixFacts>, replacedBy: number | null = null) => ({ number, url: '', title: '', summary: '', replacedBy, facts: facts({ pr: { number, state: 'merged', draft: false, url: '' }, ...change }) })
+  const onDemoFailed = { rollout: { state: 'on-demo' as const, note: '', checks: 1 }, devTests: [{ state: 'done' as const, fixed: false, detail: '', cases: [] }] }
+
+  it('lists them newest first and leads with the one waiting on you', () => {
+    const overview = fixOverview([row(14235, onDemoFailed, 14322), row(14322, { pr: { number: 14322, state: 'open', draft: false, url: '' } }), row(14400, { rollout: { state: 'waiting', note: '', checks: 0 } })])
+    expect(overview.rows.map((entry) => entry.number)).toEqual([14400, 14322, 14235])
+    expect(overview.main?.number).toBe(14322)
+  })
+
+  it('never leads with a replaced or closed pull request', () => {
+    const overview = fixOverview([row(14235, onDemoFailed, 14322), row(14322, { rollout: { state: 'waiting', note: '', checks: 0 } }), row(14300, { pr: { number: 14300, state: 'closed', draft: false, url: '' } })])
+    expect(overview.main?.number).toBe(14322)
+    expect(overview.main?.progress.turn).toBe('app')
   })
 })

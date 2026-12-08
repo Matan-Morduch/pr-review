@@ -3,7 +3,7 @@ import type { AgentCounts } from './hub/agentsView'
 import type { DevtestBadge } from './hub/devtest'
 import type { DeskArea, DeskItem, ProjectAreas } from './hub/desk'
 import type { OpenPr } from './hub/openPrs'
-import type { FixProgress } from './work/fixProgress'
+import type { FixPrRow } from './work/fixProgress'
 import type { Favorite } from './hub/favorites'
 import type { Improvement } from './hub/improvements'
 import type { FutureIdea } from './work/futureIdeas'
@@ -515,7 +515,11 @@ export const changeFutureIdea = (change: Record<string, unknown>) => request<{ i
 
 export const fetchActiveRuns = () => request<{ runs: { key: string; kind: string; startedAt: string; survivesRestart: boolean }[] }>('/api/runs/active')
 
-export type FixProgressView = FixProgress & { ticket: string; prSummary: string }
+export interface FixProgressView {
+  ticket: string
+  main: FixPrRow | null
+  rows: FixPrRow[]
+}
 
 export const fetchFixProgress = (id: string) => request<FixProgressView>(`/api/work/fix-progress?id=${encodeURIComponent(id)}`)
 

@@ -201,3 +201,30 @@ export const fixProgress = (facts: FixFacts): FixProgress => {
     canRefix: latest?.state === 'done' && latest.fixed === false && facts.retry !== 'running' && !closed,
   }
 }
+
+export interface FixPrInput {
+  number: number
+  url: string
+  title: string
+  summary: string
+  replacedBy: number | null
+  facts: FixFacts
+}
+
+export interface FixPrRow {
+  number: number
+  url: string
+  title: string
+  summary: string
+  replacedBy: number | null
+  progress: FixProgress
+}
+
+const stillCounts = (row: FixPrRow) => row.replacedBy === null && row.progress.steps[0]?.status !== 'problem'
+
+export const fixOverview = (inputs: FixPrInput[]): { main: FixPrRow | null; rows: FixPrRow[] } => {
+  const rows = inputs.map(({ facts, ...rest }) => ({ ...rest, progress: fixProgress(facts) })).sort((left, right) => right.number - left.number)
+  const counted = rows.filter(stillCounts)
+  const main = counted.find((row) => row.progress.turn === 'you') ?? counted.find((row) => row.progress.turn === 'app') ?? counted[0] ?? rows[0] ?? null
+  return { main, rows }
+}

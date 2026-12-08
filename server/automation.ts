@@ -80,6 +80,51 @@ const github = async <T>(apiPath: string): Promise<T> => {
   return (await response.json()) as T
 }
 
+export interface LivePr {
+  number: number
+  title: string
+  html_url: string
+  state: 'open' | 'closed'
+  draft: boolean
+  merged_at: string | null
+  merge_commit_sha: string | null
+}
+
+const LIVE_PR_MS = 20_000
+const livePrs = new Map<string, { at: number; pr: Promise<LivePr> }>()
+
+export const livePr = (repo: string, number: number): Promise<LivePr> => {
+  const key = `${repo}#${number}`
+  const known = livePrs.get(key)
+  if (known && Date.now() - known.at < LIVE_PR_MS) return known.pr
+  const pr = github<LivePr>(`/repos/${repo}/pulls/${number}`)
+  livePrs.set(key, { at: Date.now(), pr })
+  pr.catch(() => livePrs.delete(key))
+  return pr
+}
+
+export const trackMergedFix = async (ticket: string, repo: string, pr: LivePr): Promise<void> => {
+  if (!pr.merged_at || !pr.merge_commit_sha || !projectOf(await read(), ticket).settings.auto) return
+  const rollout: Rollout = {
+    id: `${repo}#${pr.number}`,
+    ticket,
+    repo,
+    number: pr.number,
+    title: pr.title,
+    bugTickets: [ticket],
+    mergeSha: pr.merge_commit_sha,
+    mergedAt: pr.merged_at,
+    state: 'waiting',
+    note: 'merged, waiting for the rollout to demo',
+    checks: 0,
+    blockedChecks: 0,
+    lastCheckAt: null,
+    nextCheckAt: firstCheckAt(pr.merged_at, Date.now()),
+    dismissed: false,
+  }
+  await change((stored) => (stored.rollouts.some((known) => known.id === rollout.id) ? stored : logged({ ...stored, rollouts: [...stored.rollouts, rollout] }, ticket, `Fix #${pr.number} merged; watching for it on demo`, pr.html_url)))
+}
+
 const trackMerges = async (ticket: string): Promise<void> => {
   const project = (await loadHub(false)).projects.find((candidate) => candidate.ticket === ticket)
   if (!project) return
