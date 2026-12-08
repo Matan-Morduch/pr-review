@@ -31,9 +31,10 @@ export interface OrchestratorMessage {
 export type ActionStatus = 'proposed' | 'running' | 'done' | 'started' | 'failed' | 'skipped'
 
 export interface OrchestratorAction {
-  kind: 'state' | 'agent'
+  kind: 'state' | 'agent' | 'comment' | 'slack'
   ticket: string
   state?: string
+  thread?: string
   text: string
   status: ActionStatus
   detail?: string
@@ -43,6 +44,12 @@ export interface OrchestratorAction {
 const STATE_BLOCK = /<set-ticket-state ticket="([A-Z][A-Z0-9]*-\d+)" state="([^"<>]{1,60})">([\s\S]*?)<\/set-ticket-state>/g
 const AGENT_BLOCK = /<start-agent ticket="([A-Z][A-Z0-9]*-\d+)">([\s\S]*?)<\/start-agent>/g
 const MAX_AGENT_TASK = 8000
+const COMMENT_BLOCK = /<linear-comment ticket="([A-Z][A-Z0-9]*-\d+)">([\s\S]*?)<\/linear-comment>/g
+const SLACK_BLOCK = /<slack-reply thread="([^"<>\s]{1,300})">([\s\S]*?)<\/slack-reply>/g
+const SLACK_THREAD = /^https:\/\/[a-z0-9-]+\.slack\.com\/archives\/[A-Z0-9]+\/p\d+/
+const MAX_POST = 4000
+
+export const runsByItself = (action: OrchestratorAction): boolean => action.kind === 'state' || action.kind === 'agent'
 
 export const parseActions = (answer: string): { text: string; actions: OrchestratorAction[] } => {
   const found: { at: number; action: OrchestratorAction }[] = []
@@ -55,13 +62,24 @@ export const parseActions = (answer: string): { text: string; actions: Orchestra
       if (task.trim()) found.push({ at: at + 1e9, action: { kind: 'agent', ticket, text: task.trim().slice(0, MAX_AGENT_TASK), status: 'proposed' } })
       return ''
     })
+    .replace(COMMENT_BLOCK, (_whole, ticket: string, body: string, at: number) => {
+      if (body.trim()) found.push({ at: at + 2e9, action: { kind: 'comment', ticket, text: body.trim().slice(0, MAX_POST), status: 'proposed' } })
+      return ''
+    })
+    .replace(SLACK_BLOCK, (_whole, thread: string, body: string, at: number) => {
+      if (body.trim() && SLACK_THREAD.test(thread)) found.push({ at: at + 3e9, action: { kind: 'slack', ticket: '', thread, text: body.trim().slice(0, MAX_POST), status: 'proposed' } })
+      return ''
+    })
   return { text: found.length > 0 ? text.replace(/\n{3,}/g, '\n\n').trim() : answer, actions: found.sort((left, right) => left.at - right.at).map((entry) => entry.action) }
 }
 
 export const ACTION_RULE = [
-  'You can also change a ticket of this project and start new agents. Both go to Matan first as a button (he can turn on automatic actions to skip the click):',
+  'You can also change a ticket of this project, start new agents, comment on tickets and reply in Slack. Each goes to Matan first as a button (for ticket moves and agents he can turn on automatic actions to skip the click):',
   '- To move a ticket to another state, add <set-ticket-state ticket="ANCR-123" state="Done">one line why</set-ticket-state>. Use the exact name of a Linear state, such as Done, In Progress or Canceled. Only for tickets listed above.',
   '- To give a ticket that has no pull request yet to a new Claude agent, add <start-agent ticket="ANCR-123">the full task for that agent</start-agent>. The agent works in its own git worktree on the project machine, builds it test-first and opens draft pull requests with the ticket in the title; its pull requests then show up above. Write the task so it stands alone: the agent sees the ticket, not this conversation. One block per ticket.',
+  '- To comment on a ticket of this project (or the project ticket itself), add <linear-comment ticket="ANCR-123">the exact comment</linear-comment>. The app posts it as Matan after his click.',
+  '- To reply in a Slack thread, add <slack-reply thread="https://….slack.com/archives/C…/p…">the exact reply</slack-reply>. After Matan clicks Send, the app hands it back to you to post once with your Slack tool.',
+  'Comments and Slack replies always wait for Matan\'s click, even with automatic actions on. Write them final: Matan sees and sends exactly that text.',
   'Put these blocks at the end of your answer and say in plain words what they will do. Do not claim you did it: the app does it after the click.',
 ].join('\n')
 
@@ -102,7 +120,7 @@ const ROLE = (project: HubProject) => `You are the orchestrator of project ${pro
 Your job is to keep the whole project in view: its tickets, its pull requests, how they are stacked, what waits on what, and what should happen next. Matan talks to you in the project's console.
 
 Rules:
-- You do not write, change, commit or push code. You do not open, merge or close pull requests. You change tickets and start agents only with the blocks explained under the project state, never any other way. You do not send messages to anyone.
+- You do not write, change, commit or push code. You do not open, merge or close pull requests. You change tickets, start agents, comment on tickets and reply in Slack only with the blocks explained under the project state, never any other way. You never post to Slack or Linear on your own; only when the app hands you a reply Matan approved, and then exactly that text, once.
 - Each pull request has its own Claude session that does the code work. When code work is needed, say which PR's session should do it and write the exact message for that session in a send-to-pr block (explained under the project state). The app hands it over.
 - You may read the repository you are started in, and use read-only commands (git log, git diff, gh pr view) to answer.
 - Every message starts with the current project state, made by the app. Trust it over your memory of earlier messages.
@@ -149,3 +167,11 @@ export const splitToOrchestrator = (answer: string): { text: string; messages: s
 export const fromPrKey = (pr: number, text: string) => `${pr}:${text.trim().slice(0, 300)}`
 
 export const fromPrText = (number: number, text: string): string => `Message from the Claude session of #${number} (carried by the app):\n\n${text}`
+
+export const slackPostText = (thread: string, text: string): string =>
+  [
+    'Matan clicked Send on this Slack reply (handed to you by the app). Post it once, word for word, as a reply in this thread with your Slack tool, and post nothing else. Then answer with one line: posted, and the link to the reply.',
+    `Thread: ${thread}`,
+    'Text:',
+    text,
+  ].join('\n')

@@ -213,6 +213,22 @@ export const setTicketState = async (ticket: string, stateName: string): Promise
   return `${ticket}: ${issue.state.name} → ${target.name}`
 }
 
+export const postTicketComment = async (ticket: string, body: string): Promise<string> => {
+  if (!TICKET_ID.test(ticket)) throw new HttpError(400, 'Enter a ticket id like ANCR-1234')
+  if (!body.trim()) throw new HttpError(400, 'The comment is empty')
+  const key = (await readConfig()).linearApiKey
+  if (!key) throw new HttpError(409, 'Add a Linear key in Settings first')
+  const { issue } = await linearRequest<{ issue: { id: string } | null }>(key, 'query($id: String!) { issue(id: $id) { id } }', { id: ticket })
+  if (!issue) throw new HttpError(404, `${ticket} was not found in Linear`)
+  const { commentCreate } = await linearRequest<{ commentCreate: { success: boolean; comment: { url: string } | null } }>(
+    key,
+    'mutation($issueId: String!, $body: String!) { commentCreate(input: { issueId: $issueId, body: $body }) { success comment { url } } }',
+    { issueId: issue.id, body },
+  )
+  if (!commentCreate.success) throw new HttpError(502, `Linear did not add the comment to ${ticket}`)
+  return commentCreate.comment?.url ? `Commented on ${ticket}: ${commentCreate.comment.url}` : `Commented on ${ticket}`
+}
+
 const MOVES_AFTER_DEV_TEST = ['Ready for QA', 'Done']
 
 export const moveProjectTicket = async (project: string, body: Record<string, unknown>): Promise<{ moved: string }> => {

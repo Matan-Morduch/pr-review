@@ -133,10 +133,35 @@ describe('orchestrator actions', () => {
     })
   })
 
+  it('reads a Linear comment and a Slack reply as actions that wait for Matan', async () => {
+    const { parseActions, runsByItself } = await import('./orchestrator')
+    const answer =
+      'Here they are.\n\n<linear-comment ticket="ANCR-8876">Done. Negative bills are refused now.</linear-comment>\n<slack-reply thread="https://anchor-billing.slack.com/archives/C0601301CJV/p1796595143116609">ANCR-8876 is done</slack-reply>\n<slack-reply thread="https://evil.example.com/x">no</slack-reply>'
+    const { text, actions } = parseActions(answer)
+    expect(text).toBe('Here they are.')
+    expect(actions).toEqual([
+      { kind: 'comment', ticket: 'ANCR-8876', text: 'Done. Negative bills are refused now.', status: 'proposed' },
+      { kind: 'slack', ticket: '', thread: 'https://anchor-billing.slack.com/archives/C0601301CJV/p1796595143116609', text: 'ANCR-8876 is done', status: 'proposed' },
+    ])
+    expect(actions.map(runsByItself)).toEqual([false, false])
+    expect(runsByItself({ kind: 'state', ticket: 'ANCR-1', state: 'Done', text: '', status: 'proposed' })).toBe(true)
+  })
+
+  it('hands an approved Slack reply back word for word', async () => {
+    const { slackPostText } = await import('./orchestrator')
+    const text = slackPostText('https://anchor-billing.slack.com/archives/C1/p1', 'Exact words')
+    expect(text).toContain('Matan clicked Send')
+    expect(text).toContain('https://anchor-billing.slack.com/archives/C1/p1')
+    expect(text).toContain('Exact words')
+    expect(text).toContain('once')
+  })
+
   it('tells the orchestrator how to ask for them', async () => {
     const { projectState } = await import('./orchestrator')
     const state = projectState({ ticket: 'ANCR-1', title: 'x', url: '', tickets: [], prs: [] } as never, 'dev-vm', () => null, 'now')
     expect(state).toContain('<set-ticket-state ticket=')
+    expect(state).toContain('<linear-comment ticket=')
+    expect(state).toContain('<slack-reply thread=')
     expect(state).toContain('<start-agent ticket=')
   })
 })

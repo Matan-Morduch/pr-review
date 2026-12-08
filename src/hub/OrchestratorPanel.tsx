@@ -33,7 +33,15 @@ const label = (model: string) => MODEL_LABEL[model] ?? model
 
 const ACTION_STATUS: Record<ActionStatus, string> = { proposed: 'waiting for your click', running: 'working…', done: 'done', started: 'agent started', failed: 'failed', skipped: 'skipped' }
 
-const actionTitle = (action: OrchestratorAction) => (action.kind === 'state' ? `Move ${action.ticket} to ${action.state}` : `New agent for ${action.ticket}`)
+const actionTitle = (action: OrchestratorAction) =>
+  action.kind === 'state' ? `Move ${action.ticket} to ${action.state}` : action.kind === 'comment' ? `Comment on ${action.ticket} in Linear` : action.kind === 'slack' ? 'Reply in the Slack thread' : `New agent for ${action.ticket}`
+
+const ACTION_BUTTON: Record<OrchestratorAction['kind'], { label: string; hint: string }> = {
+  state: { label: 'Move', hint: 'Changes the state in Linear now' },
+  agent: { label: 'Start the agent', hint: 'Starts a Claude agent on the project machine; it opens draft pull requests' },
+  comment: { label: 'Post the comment', hint: 'Posts exactly this text as you on the Linear ticket' },
+  slack: { label: 'Send the reply', hint: 'The orchestrator posts exactly this text as you in the Slack thread' },
+}
 
 const ActionCards = ({ actions, run }: { actions: OrchestratorAction[]; run: (index: number, skip: boolean) => void }) => {
   const open = actions.map((action, index) => ({ action, index })).filter(({ action }) => action.status === 'proposed')
@@ -66,12 +74,17 @@ const ActionCards = ({ actions, run }: { actions: OrchestratorAction[]; run: (in
                 <button className="btn" onClick={() => run(index, true)}>
                   Skip
                 </button>
-                <button className="btn btn-primary" onClick={() => run(index, false)} title={action.kind === 'state' ? 'Changes the state in Linear now' : 'Starts a Claude agent on the project machine; it opens draft pull requests'}>
-                  {action.status === 'failed' ? 'Try again' : action.kind === 'state' ? `Move to ${action.state}` : 'Start the agent'}
+                <button className="btn btn-primary" onClick={() => run(index, false)} title={ACTION_BUTTON[action.kind].hint}>
+                  {action.status === 'failed' ? 'Try again' : action.kind === 'state' ? `Move to ${action.state}` : ACTION_BUTTON[action.kind].label}
                 </button>
               </>
             )}
           </div>
+          {action.thread && (
+            <a className="muted" href={action.thread} target="_blank" rel="noreferrer">
+              The thread
+            </a>
+          )}
           {action.text && <div className="improve-note-text">{action.text}</div>}
           {action.detail && <div className={action.status === 'failed' ? 'action-last-problem' : 'muted'}>{action.detail}</div>}
         </div>

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { currentRun, type OnFinish, startRun, stopRun } from './claude.ts'
-import { loadHub, setTicketState } from './hub.ts'
+import { loadHub, postTicketComment, setTicketState } from './hub.ts'
 import { listImprovements } from './improvements.ts'
 import { listJobs, requestJob } from './jobs.ts'
 import { improvementsForOrchestrator } from '../src/hub/improvements.ts'
@@ -16,6 +16,8 @@ import {
   handoffPrompt,
   MAX_RELAY_HOPS,
   parseActions,
+  runsByItself,
+  slackPostText,
   parseHandoffs,
   type OrchestratorAction,
   relayText,
@@ -166,7 +168,7 @@ export const afterOrchestrator =
       ],
     }))
       .then(async () => {
-        if (parsed.actions.length > 0 && (await isAutomatic(ticket))) for (const position of parsed.actions.keys()) await doAction(ticket, at, position).catch((error: unknown) => console.error(`[pr-review] ${orchestratorKey(ticket)} action failed`, error))
+        if (parsed.actions.length > 0 && (await isAutomatic(ticket))) for (const [position, action] of parsed.actions.entries()) if (runsByItself(action)) await doAction(ticket, at, position).catch((error: unknown) => console.error(`[pr-review] ${orchestratorKey(ticket)} action failed`, error))
         if (parsed.handoffs.length === 0 || hop >= MAX_RELAY_HOPS || !(await isAutomatic(ticket))) return
         for (const position of parsed.handoffs.keys()) await sendHandoff(ticket, at, position, hop).catch((error: unknown) => console.error(`[pr-review] ${orchestratorKey(ticket)} hand-off failed`, error))
       })
@@ -265,12 +267,25 @@ const doAction = async (ticket: string, at: string, position: number): Promise<v
   if (!action) throw new HttpError(404, 'That action does not exist any more')
   if (action.status !== 'proposed' && action.status !== 'failed') throw new HttpError(409, 'Already done')
   const project = (await loadHub(false)).projects.find((candidate) => candidate.ticket === ticket)
-  if (!project?.tickets.some((known) => known.id === action.ticket)) {
+  const knownTicket = action.ticket === ticket || project?.tickets.some((known) => known.id === action.ticket) === true
+  if (action.kind !== 'slack' && !(project && knownTicket)) {
     await changeAction(ticket, at, position, (before) => ({ ...before, status: 'failed', detail: `${action.ticket} is not a ticket of ${ticket}` }))
     return
   }
   await changeAction(ticket, at, position, (before) => ({ ...before, status: 'running', detail: undefined }))
   try {
+    if (action.kind === 'comment') {
+      const detail = await postTicketComment(action.ticket, action.text)
+      await changeAction(ticket, at, position, (before) => ({ ...before, status: 'done', detail }))
+      return
+    }
+    if (action.kind === 'slack') {
+      if (!action.thread) throw new HttpError(400, 'The reply has no Slack thread')
+      if (currentRun(orchestratorKey(ticket))?.status === 'running' || starting.has(ticket)) throw new HttpError(409, 'The orchestrator is working. Click again when it is done.')
+      await changeAction(ticket, at, position, (before) => ({ ...before, status: 'done', detail: 'Handed to the orchestrator to post; its answer below has the link' }))
+      await send(ticket, slackPostText(action.thread, action.text), ORCHESTRATOR_MODEL, false, 0, true)
+      return
+    }
     if (action.kind === 'state') {
       const detail = await setTicketState(action.ticket, action.state ?? '')
       await changeAction(ticket, at, position, (before) => ({ ...before, status: 'done', detail }))
