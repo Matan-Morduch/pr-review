@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { fixProgress, type FixFacts } from './fixProgress'
+import { fixAttempts, type FixAttemptJob, fixProgress, type FixFacts, retryOf } from './fixProgress'
 
 const facts = (change: Partial<FixFacts> = {}): FixFacts => ({
   ticket: 'ANCR-8419',
-  pr: { number: 14235, state: 'merged', draft: false },
+  pr: { number: 14235, state: 'merged', draft: false, url: 'https://github.com/o/r/pull/14235' },
   rollout: null,
   devTests: [],
   ticketState: { name: 'In Progress', type: 'started' },
   watched: true,
-  fixing: false,
+  retry: 'none',
+  earlier: null,
   ...change,
 })
 
@@ -16,8 +17,8 @@ const statuses = (change: Partial<FixFacts>) => fixProgress(facts(change)).steps
 
 describe('where an alert fix is', () => {
   it('is in review while the pull request is open', () => {
-    expect(statuses({ pr: { number: 1, state: 'open', draft: true } })).toEqual(['pr:now', 'demo:todo', 'devtest:todo', 'ticket:todo'])
-    expect(fixProgress(facts({ pr: { number: 1, state: 'open', draft: true } })).now).toBe('Draft pull request #1, not merged yet')
+    expect(statuses({ pr: { number: 1, state: 'open', draft: true, url: '' } })).toEqual(['pr:now', 'demo:todo', 'devtest:todo', 'ticket:todo'])
+    expect(fixProgress(facts({ pr: { number: 1, state: 'open', draft: true, url: '' } })).now).toBe('Draft pull request #1, not merged yet')
   })
 
   it('says nobody watches it when automatic is off for the project', () => {
@@ -55,13 +56,17 @@ describe('where an alert fix is', () => {
     expect(failed.steps.find((step) => step.id === 'devtest')?.note).toBe('1 of 3 cases failed')
     expect(failed.cases).toEqual(cases)
     expect(failed.report).toBe('a very long report')
-    expect(failed.next).toBe('Nothing runs by itself now. Open the failed case, then start a new fix.')
-    expect(fixProgress(facts({ rollout, fixing: true, devTests: [{ state: 'done', fixed: false, detail: '', cases }] })).next).toBe('Claude is writing a new fix for the failed case now. When it is merged, the app dev tests it on demo again.')
+    expect(failed.next).toBe('Nothing runs by itself now. Start a new fix: Claude gets the failed case and opens a new pull request.')
+    expect(failed.canRefix).toBe(true)
+    const running = fixProgress(facts({ rollout, retry: 'running', devTests: [{ state: 'done', fixed: false, detail: '', cases }] }))
+    expect(running.next).toBe('Claude is writing a new fix for the failed case now. When it opens the pull request, it shows here; after you merge it, the app dev tests it on demo again.')
+    expect(running.canRefix).toBe(false)
+    expect(fixProgress(facts({ rollout, retry: 'stopped', devTests: [{ state: 'done', fixed: false, detail: '', cases }] })).canRefix).toBe(true)
     expect(statuses({ rollout, devTests: [{ state: 'done', fixed: false, detail: '', cases: [] }, { state: 'done', fixed: true, detail: 'ok', cases: [] }] })).toEqual(['pr:done', 'demo:done', 'devtest:done', 'ticket:now'])
   })
 
   it('says what happens next at each step', () => {
-    expect(fixProgress(facts({ pr: { number: 1, state: 'open', draft: false } })).next).toBe('Review and merge the pull request. After the merge, the app watches it until it is on demo.')
+    expect(fixProgress(facts({ pr: { number: 1, state: 'open', draft: false, url: '' } })).next).toBe('Review and merge the pull request. After the merge, the app watches it until it is on demo.')
     expect(fixProgress(facts({ rollout: { state: 'waiting', note: '', checks: 1 } })).next).toBe('When it is on demo, Claude dev tests it there.')
     expect(fixProgress(facts({ watched: false })).next).toBe('Click the button to have the app watch it to demo and dev test it.')
     expect(fixProgress(facts({ rollout: { state: 'on-demo', note: '', checks: 1 }, devTests: [{ state: 'done', fixed: true, detail: '', cases: [] }], ticketState: { name: 'Ready for QA', type: 'started' } })).next).toBe('QA tests it next.')
@@ -76,5 +81,40 @@ describe('where an alert fix is', () => {
 
   it('has nothing to track before there is a pull request', () => {
     expect(fixProgress(facts({ pr: null })).now).toBe('No pull request yet')
+  })
+
+  it('follows the new fix when the first one failed its dev test, and keeps the failed cases in view', () => {
+    const cases = [
+      { title: 'After the discount ends', passed: false, note: '' },
+      { title: 'Before both', passed: true, note: '' },
+    ]
+    const progress = fixProgress(facts({ pr: { number: 14322, state: 'open', draft: true, url: 'u' }, earlier: { number: 14235, cases, report: 'long' } }))
+    expect(progress.earlier).toBe('#14235 did not fix it on demo: 1 of 2 cases failed. #14322 is the new fix.')
+    expect(progress.now).toBe('Draft pull request #14322, not merged yet')
+    expect(progress.cases).toEqual(cases)
+    expect(progress.casesOf).toBe(14235)
+    expect(progress.report).toBe('long')
+    expect(progress.canRefix).toBe(false)
+  })
+})
+
+describe('which pull request a fix is on now', () => {
+  const job = (change: Partial<FixAttemptJob>): FixAttemptJob => ({ kind: 'verify', state: 'done', createdAt: '2026-12-08T18:00:00Z', input: {}, result: null, ...change })
+  const failedTest = job({ input: { pr: '14235' }, result: { fixed: false } })
+
+  it('moves to the pull request the fix job opened after a failed dev test', () => {
+    const refix = job({ kind: 'fix', createdAt: '2026-12-08T18:30:00Z', result: { prUrl: 'https://github.com/o/r/pull/14322' } })
+    expect(fixAttempts(14235, [failedTest, refix])).toEqual([14235, 14322])
+    expect(fixAttempts(14235, [job({ input: { pr: '14235' }, result: { fixed: true } }), refix])).toEqual([14235])
+  })
+
+  it('ignores fix jobs from before the failed dev test', () => {
+    expect(fixAttempts(14235, [job({ kind: 'fix', createdAt: '2026-12-08T17:00:00Z', result: { prUrl: 'https://github.com/o/r/pull/1' } }), failedTest])).toEqual([14235])
+  })
+
+  it('tells whether a new fix runs or stopped without a pull request', () => {
+    expect(retryOf(14235, [failedTest])).toBe('none')
+    expect(retryOf(14235, [failedTest, job({ kind: 'fix', state: 'running', createdAt: '2026-12-08T18:30:00Z' })])).toBe('running')
+    expect(retryOf(14235, [failedTest, job({ kind: 'fix', state: 'failed', createdAt: '2026-12-08T18:30:00Z' })])).toBe('stopped')
   })
 })

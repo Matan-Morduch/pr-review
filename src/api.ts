@@ -520,3 +520,5 @@ export type FixProgressView = FixProgress & { ticket: string }
 export const fetchFixProgress = (id: string) => request<FixProgressView>(`/api/work/fix-progress?id=${encodeURIComponent(id)}`)
 
 export const watchFix = (id: string) => request<FixProgressView>(`/api/work/fix-watch?id=${encodeURIComponent(id)}`, { method: 'POST', ...json({}) })
+
+export const fixAgain = (id: string) => request<FixProgressView>(`/api/work/fix-again?id=${encodeURIComponent(id)}`, { method: 'POST', ...json({}) })

@@ -3,12 +3,29 @@ export type FixStepStatus = 'done' | 'now' | 'problem' | 'todo'
 
 export interface FixFacts {
   ticket: string
-  pr: { number: number; state: 'open' | 'closed' | 'merged'; draft: boolean } | null
+  pr: { number: number; state: 'open' | 'closed' | 'merged'; draft: boolean; url: string } | null
   rollout: { state: 'waiting' | 'on-demo' | 'blocked' | 'gave-up'; note: string; checks: number } | null
   devTests: { state: 'queued' | 'running' | 'done' | 'failed'; fixed: boolean | null; detail: string; cases: DevTestCase[] }[]
   ticketState: { name: string; type: string } | null
   watched: boolean
-  fixing: boolean
+  retry: FixRetry
+  earlier: EarlierFix | null
+}
+
+export type FixRetry = 'none' | 'running' | 'stopped'
+
+export interface EarlierFix {
+  number: number
+  cases: DevTestCase[]
+  report: string
+}
+
+export interface FixAttemptJob {
+  kind: string
+  state: string
+  createdAt: string
+  input: Record<string, string>
+  result: Record<string, unknown> | null
 }
 
 export interface DevTestCase {
@@ -26,11 +43,45 @@ export interface FixStep {
 
 export interface FixProgress {
   steps: FixStep[]
+  pr: { number: number; url: string } | null
+  earlier: string
   now: string
   next: string
   cases: DevTestCase[]
+  casesOf: number | null
   report: string
   canWatch: boolean
+  canRefix: boolean
+}
+
+export const prNumberOfUrl = (value: unknown): number | null => {
+  const match = typeof value === 'string' ? /\/pull\/(\d+)/.exec(value) : null
+  return match ? Number(match[1]) : null
+}
+
+const lastTestOf = (number: number, jobs: FixAttemptJob[]) => jobs.filter((job) => job.kind === 'verify' && job.input.pr === String(number)).at(-1)
+
+const fixesAfter = (test: FixAttemptJob, jobs: FixAttemptJob[]) => jobs.filter((job) => job.kind === 'fix' && job.createdAt > test.createdAt)
+
+export const fixAttempts = (first: number, jobs: FixAttemptJob[]): number[] => {
+  const attempts = [first]
+  for (;;) {
+    const test = lastTestOf(attempts.at(-1) ?? first, jobs)
+    if (test?.result?.fixed !== false) return attempts
+    const next = fixesAfter(test, jobs)
+      .filter((job) => job.state === 'done')
+      .map((job) => prNumberOfUrl(job.result?.prUrl))
+      .find((number): number is number => number !== null && !attempts.includes(number))
+    if (next === undefined) return attempts
+    attempts.push(next)
+  }
+}
+
+export const retryOf = (number: number, jobs: FixAttemptJob[]): FixRetry => {
+  const test = lastTestOf(number, jobs)
+  const latest = test?.result?.fixed === false ? fixesAfter(test, jobs).at(-1) : undefined
+  if (!latest) return 'none'
+  return latest.state === 'queued' || latest.state === 'running' ? 'running' : 'stopped'
 }
 
 const LABEL: Record<FixStepId, string> = { pr: 'Pull request', demo: 'On demo', devtest: 'Dev test on demo', ticket: 'QA / done' }
@@ -69,6 +120,18 @@ const devTestStep = (facts: FixFacts): Omit<FixStep, 'id' | 'label'> & { now?: s
   return { status: 'problem', note: 'Could not tell', now: 'The dev test could not tell whether the fix works' }
 }
 
+const RETRY_NEXT: Record<FixRetry, string> = {
+  running: 'Claude is writing a new fix for the failed case now. When it opens the pull request, it shows here; after you merge it, the app dev tests it on demo again.',
+  stopped: 'The new fix stopped without a pull request. Start a new fix to try again.',
+  none: 'Nothing runs by itself now. Start a new fix: Claude gets the failed case and opens a new pull request.',
+}
+
+const earlierLine = (earlier: EarlierFix | null, pr: FixFacts['pr']): string => {
+  if (!earlier || !pr) return ''
+  const failed = earlier.cases.length > 0 ? `: ${caseCount(earlier.cases)}` : ''
+  return `#${earlier.number} did not fix it on demo${failed}. #${pr.number} is the new fix.`
+}
+
 const nextOf = (facts: FixFacts, steps: Record<FixStepId, FixStepStatus>): string => {
   const latest = facts.devTests.at(-1)
   if (facts.ticketState?.type === 'completed') return ''
@@ -80,7 +143,7 @@ const nextOf = (facts: FixFacts, steps: Record<FixStepId, FixStepStatus>): strin
   if (steps.demo === 'problem') return 'Open the project page to see why, or have the app check demo again there.'
   if (steps.demo === 'now') return 'When it is on demo, Claude dev tests it there.'
   if (latest?.state === 'queued' || latest?.state === 'running') return `When the dev test passes, it moves ${facts.ticket} to Ready for QA.`
-  if (latest?.fixed === false) return facts.fixing ? 'Claude is writing a new fix for the failed case now. When it is merged, the app dev tests it on demo again.' : 'Nothing runs by itself now. Open the failed case, then start a new fix.'
+  if (latest?.fixed === false) return RETRY_NEXT[facts.retry]
   if (steps.devtest === 'problem') return 'Read the report, then run the dev test again from the project page.'
   return `Move ${facts.ticket} to Ready for QA if the dev test did not.`
 }
@@ -100,5 +163,17 @@ export const fixProgress = (facts: FixFacts): FixProgress => {
   const now = closed ? `Done: ${ticketNote}` : state && withQa(state.name) ? `With QA: ${ticketNote}` : current?.id === 'devtest' || current?.id === 'ticket' ? devTestNow : (current?.note ?? ticketNote)
   const latest = demo.status === 'done' ? facts.devTests.at(-1) : undefined
   const statuses = Object.fromEntries(steps.map((step) => [step.id, step.status])) as Record<FixStepId, FixStepStatus>
-  return { steps, now, next: nextOf(facts, statuses), cases: latest?.cases ?? [], report: latest?.detail ?? '', canWatch: !facts.watched && facts.pr?.state === 'merged' && !closed }
+  const shown = latest ? { cases: latest.cases, report: latest.detail, of: facts.pr?.number ?? null } : facts.earlier ? { cases: facts.earlier.cases, report: facts.earlier.report, of: facts.earlier.number } : { cases: [], report: '', of: null }
+  return {
+    steps,
+    pr: facts.pr && { number: facts.pr.number, url: facts.pr.url },
+    earlier: earlierLine(facts.earlier, facts.pr),
+    now,
+    next: nextOf(facts, statuses),
+    cases: shown.cases,
+    casesOf: shown.cases.length > 0 ? shown.of : null,
+    report: shown.report,
+    canWatch: !facts.watched && facts.pr?.state === 'merged' && !closed,
+    canRefix: latest?.state === 'done' && latest.fixed === false && facts.retry !== 'running' && !closed,
+  }
 }

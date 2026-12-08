@@ -2381,3 +2381,7 @@ a.step-link:hover {
 
 .wk-fix-report summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .wk-fix-report p { font-size: 13px; color: var(--muted); margin: 8px 0 0; }
+
+.wk-fix-earlier { margin: 0 0 10px; font-size: 13px; color: var(--orange); }
+.wk-fix-cases-of { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+a.wk-fix-note { color: var(--accent); }

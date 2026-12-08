@@ -395,6 +395,12 @@ const fixOrHandover = (bug: string, area: string, context: string, settings: Pro
   return [{ kind: 'fix', subject: bug, input: { bug, context } }]
 }
 
+export const refixRequest = (verify: Job): JobRequest => ({
+  kind: 'fix',
+  subject: laneOf(verify),
+  input: { bug: verify.input.bugs ?? verify.subject, context: `The fix in pull request #${verify.input.pr} did not solve it on demo: ${text(verify.result?.detail)}` },
+})
+
 export const followUps = (job: Job, settings: ProjectSettings): JobRequest[] => {
   if (job.state !== 'done' || !job.result) return []
   const result = job.result
@@ -410,7 +416,7 @@ export const followUps = (job: Job, settings: ProjectSettings): JobRequest[] => 
     return tickets
   }
   if (job.kind === 'ticket' && job.input.then === undefined && job.input.area === 'backend' && text(result.id)) return [{ kind: 'fix', subject: text(result.id), input: { bug: text(result.id), context: job.input.detail ?? '' } }]
-  if (job.kind === 'verify' && result.fixed === false) return [{ kind: 'fix', subject: laneOf(job), input: { bug: job.input.bugs ?? job.subject, context: `The fix in pull request #${job.input.pr} did not solve it on demo: ${text(result.detail)}` } }]
+  if (job.kind === 'verify' && result.fixed === false) return [refixRequest(job)]
   return []
 }
 
