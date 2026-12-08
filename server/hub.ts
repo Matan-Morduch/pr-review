@@ -1,3 +1,4 @@
+import type { OpenPr } from '../src/hub/openPrs.ts'
 import { createHash } from 'node:crypto'
 import { isTestRepo } from '../src/hub/devtest.ts'
 import path from 'node:path'
@@ -227,6 +228,15 @@ export const postTicketComment = async (ticket: string, body: string): Promise<s
   )
   if (!commentCreate.success) throw new HttpError(502, `Linear did not add the comment to ${ticket}`)
   return commentCreate.comment?.url ? `Commented on ${ticket}: ${commentCreate.comment.url}` : `Commented on ${ticket}`
+}
+
+export const loadOpenPrs = async (): Promise<{ prs: OpenPr[] }> => {
+  const data = await githubGraphql<{ search: { nodes: ({ number: number; title: string; url: string; isDraft: boolean; updatedAt: string; repository: { nameWithOwner: string } } | Record<string, never>)[] } }>(
+    'query { search(query: "is:pr is:open author:@me archived:false sort:updated-desc", type: ISSUE, first: 100) { nodes { ... on PullRequest { number title url isDraft updatedAt repository { nameWithOwner } } } } }',
+  )
+  return {
+    prs: data.search.nodes.filter((node): node is Exclude<typeof node, Record<string, never>> => 'number' in node).map((node) => ({ repo: node.repository.nameWithOwner, number: node.number, title: node.title, url: node.url, draft: node.isDraft, updatedAt: node.updatedAt })),
+  }
 }
 
 const MOVES_AFTER_DEV_TEST = ['Ready for QA', 'Done']

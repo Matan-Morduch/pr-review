@@ -2,6 +2,7 @@ import type { StepView } from './hub/agentSteps'
 import type { AgentCounts } from './hub/agentsView'
 import type { DevtestBadge } from './hub/devtest'
 import type { DeskArea, DeskItem, ProjectAreas } from './hub/desk'
+import type { OpenPr } from './hub/openPrs'
 import type { Favorite } from './hub/favorites'
 import type { Improvement } from './hub/improvements'
 import type { FutureIdea } from './work/futureIdeas'
@@ -170,6 +171,7 @@ export const fetchOrderingKeys = () => request<{ keys: string[] }>('/api/runs/or
 export const fetchHub = (fresh: boolean) => request<Hub>(`/api/hub${fresh ? '?fresh=1' : ''}`)
 
 export const orderHubProjects = (order: string[]) => request<{ order: string[] }>('/api/hub/projects/order', { method: 'PUT', ...json({ order }) })
+export const fetchOpenPrs = () => request<{ prs: OpenPr[] }>('/api/open-prs')
 export const fetchDesk = () => request<{ items: DeskItem[]; areas?: ProjectAreas }>('/api/desk')
 export const markDeskItem = (mark: { key: string; action: 'open' | 'done' | 'snooze' | 'unsnooze'; sig?: string; until?: string }) => request<{ items: DeskItem[]; areas?: ProjectAreas }>('/api/desk/mark', { method: 'POST', ...json(mark) })
 export const tagProjectArea = (project: string, area: DeskArea | null) => request<{ items: DeskItem[]; areas?: ProjectAreas }>('/api/desk/area', { method: 'POST', ...json({ project, area }) })

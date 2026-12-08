@@ -463,6 +463,7 @@ const NAV = [
   { label: 'Start work', href: '?start=1', current: () => (pageParam('start') && !onInvestigations()) || pageParam('new') || (pageParam('work') && !onInvestigations()) },
   { label: 'Investigations', href: '?start=1&tab=investigations', current: onInvestigations },
   { label: 'Today', href: '?today=1', current: () => pageParam('today') },
+  { label: 'Pull requests', href: '?prs=1', current: () => pageParam('prs') },
   { label: 'Merge queue', href: '?merge=1', current: () => pageParam('merge') },
   { label: 'Agents at work', href: '?agents=1', current: () => pageParam('agents') || pageParam('agent') },
   { label: 'Projects', href: '?', current: () => window.location.search === '' || window.location.search === '?' },

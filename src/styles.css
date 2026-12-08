@@ -8504,3 +8504,39 @@ body.pane-resizing iframe {
 .hub-head .area-tag {
   align-self: center;
 }
+
+.open-prs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.open-prs li {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 8px 0;
+  border-top: 1px solid var(--border-muted);
+}
+
+.open-prs li:first-child {
+  border-top: 0;
+}
+
+.open-pr {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text);
+}
+
+.open-pr-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.open-pr-when {
+  white-space: nowrap;
+}

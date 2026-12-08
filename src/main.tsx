@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { ImprovePage } from './hub/ImprovePage'
+import { OpenPrsPage } from './hub/OpenPrsPage'
 import { HubPage, ProjectPage } from './hub/Pages'
 import { NewWorkPage, StartPage, WorkPage } from './work/WorkPages'
 import { TodayPage } from './work/TodayPage'
@@ -49,6 +50,8 @@ const Root = () => {
     <WorkPage key={visit} id={workId} />
   ) : newKind === 'ticket' || newKind === 'idea' || newKind === 'alert' || newKind === 'task' ? (
     <NewWorkPage key={visit} kind={newKind} />
+  ) : params.get('prs') ? (
+    <OpenPrsPage key={visit} />
   ) : params.get('merge') ? (
     <MergeQueuePage key={visit} />
   ) : /^[0-9a-f-]{36}$/.test(params.get('agent') ?? '') ? (
