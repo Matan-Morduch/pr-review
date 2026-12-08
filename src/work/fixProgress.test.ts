@@ -18,7 +18,10 @@ const statuses = (change: Partial<FixFacts>) => fixProgress(facts(change)).steps
 describe('where an alert fix is', () => {
   it('is in review while the pull request is open', () => {
     expect(statuses({ pr: { number: 1, state: 'open', draft: true, url: '' } })).toEqual(['pr:now', 'demo:todo', 'devtest:todo', 'ticket:todo'])
-    expect(fixProgress(facts({ pr: { number: 1, state: 'open', draft: true, url: '' } })).now).toBe('Draft pull request #1, not merged yet')
+    const progress = fixProgress(facts({ pr: { number: 1, state: 'open', draft: true, url: '' } }))
+    expect(progress.now).toBe('Review and merge #1')
+    expect(progress.turn).toBe('you')
+    expect(progress.steps[0].note).toBe('#1 draft, not merged')
   })
 
   it('says nobody watches it when automatic is off for the project', () => {
@@ -42,6 +45,7 @@ describe('where an alert fix is', () => {
     const progress = fixProgress(facts({ rollout: { state: 'on-demo', note: '', checks: 4 }, devTests: [{ state: 'running', fixed: null, detail: '', cases: [] }] }))
     expect(progress.steps.map((step) => step.status)).toEqual(['done', 'done', 'now', 'todo'])
     expect(progress.now).toBe('On demo; Claude is dev testing it now')
+    expect(progress.turn).toBe('app')
   })
 
   it('reports the latest dev test result in short, with its cases and the full report apart', () => {
@@ -61,12 +65,15 @@ describe('where an alert fix is', () => {
     const running = fixProgress(facts({ rollout, retry: 'running', devTests: [{ state: 'done', fixed: false, detail: '', cases }] }))
     expect(running.next).toBe('Claude is writing a new fix for the failed case now. When it opens the pull request, it shows here; after you merge it, the app dev tests it on demo again.')
     expect(running.canRefix).toBe(false)
+    expect(running.turn).toBe('app')
+    expect(running.now).toBe('Claude is writing a new fix')
+    expect(failed.turn).toBe('you')
     expect(fixProgress(facts({ rollout, retry: 'stopped', devTests: [{ state: 'done', fixed: false, detail: '', cases }] })).canRefix).toBe(true)
     expect(statuses({ rollout, devTests: [{ state: 'done', fixed: false, detail: '', cases: [] }, { state: 'done', fixed: true, detail: 'ok', cases: [] }] })).toEqual(['pr:done', 'demo:done', 'devtest:done', 'ticket:now'])
   })
 
   it('says what happens next at each step', () => {
-    expect(fixProgress(facts({ pr: { number: 1, state: 'open', draft: false, url: '' } })).next).toBe('Review and merge the pull request. After the merge, the app watches it until it is on demo.')
+    expect(fixProgress(facts({ pr: { number: 1, state: 'open', draft: false, url: '' } })).next).toBe('After you merge it, the app watches it until it is on demo, then Claude dev tests it there.')
     expect(fixProgress(facts({ rollout: { state: 'waiting', note: '', checks: 1 } })).next).toBe('When it is on demo, Claude dev tests it there.')
     expect(fixProgress(facts({ watched: false })).next).toBe('Click the button to have the app watch it to demo and dev test it.')
     expect(fixProgress(facts({ rollout: { state: 'on-demo', note: '', checks: 1 }, devTests: [{ state: 'done', fixed: true, detail: '', cases: [] }], ticketState: { name: 'Ready for QA', type: 'started' } })).next).toBe('QA tests it next.')
@@ -77,6 +84,7 @@ describe('where an alert fix is', () => {
     const done = fixProgress(facts({ ticketState: { name: 'Done', type: 'completed' } }))
     expect(done.steps.map((step) => step.status)).toEqual(['done', 'done', 'done', 'done'])
     expect(done.now).toBe('Done: ANCR-8419 is Done')
+    expect(done.turn).toBe('done')
   })
 
   it('has nothing to track before there is a pull request', () => {
@@ -89,11 +97,10 @@ describe('where an alert fix is', () => {
       { title: 'Before both', passed: true, note: '' },
     ]
     const progress = fixProgress(facts({ pr: { number: 14322, state: 'open', draft: true, url: 'u' }, earlier: { number: 14235, cases, report: 'long' } }))
-    expect(progress.earlier).toBe('#14235 did not fix it on demo: 1 of 2 cases failed. #14322 is the new fix.')
-    expect(progress.now).toBe('Draft pull request #14322, not merged yet')
-    expect(progress.cases).toEqual(cases)
-    expect(progress.casesOf).toBe(14235)
-    expect(progress.report).toBe('long')
+    expect(progress.earlier).toBe('Why a new fix: #14235 did not fix it on demo: 1 of 2 cases failed')
+    expect(progress.now).toBe('Review and merge #14322')
+    expect(progress.cases).toEqual([])
+    expect(progress.history).toEqual({ number: 14235, cases, report: 'long' })
     expect(progress.canRefix).toBe(false)
   })
 })

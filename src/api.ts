@@ -515,7 +515,7 @@ export const changeFutureIdea = (change: Record<string, unknown>) => request<{ i
 
 export const fetchActiveRuns = () => request<{ runs: { key: string; kind: string; startedAt: string; survivesRestart: boolean }[] }>('/api/runs/active')
 
-export type FixProgressView = FixProgress & { ticket: string }
+export type FixProgressView = FixProgress & { ticket: string; prSummary: string }
 
 export const fetchFixProgress = (id: string) => request<FixProgressView>(`/api/work/fix-progress?id=${encodeURIComponent(id)}`)
 

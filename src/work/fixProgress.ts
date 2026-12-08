@@ -41,10 +41,14 @@ export interface FixStep {
   note: string
 }
 
+export type FixTurn = 'you' | 'app' | 'qa' | 'done'
+
 export interface FixProgress {
+  turn: FixTurn
   steps: FixStep[]
   pr: { number: number; url: string } | null
   earlier: string
+  history: EarlierFix | null
   now: string
   next: string
   cases: DevTestCase[]
@@ -91,8 +95,8 @@ const withQa = (state: string) => /qa/i.test(state) && !/fail/i.test(state)
 const prStep = (pr: FixFacts['pr']): Omit<FixStep, 'id' | 'label'> => {
   if (!pr) return { status: 'now', note: 'No pull request yet' }
   if (pr.state === 'merged') return { status: 'done', note: `#${pr.number} merged` }
-  if (pr.state === 'closed') return { status: 'problem', note: `#${pr.number} was closed without merging` }
-  return { status: 'now', note: `${pr.draft ? 'Draft pull request' : 'Pull request'} #${pr.number}, not merged yet` }
+  if (pr.state === 'closed') return { status: 'problem', note: `#${pr.number} closed, not merged` }
+  return { status: 'now', note: `#${pr.number} ${pr.draft ? 'draft' : 'open'}, not merged` }
 }
 
 const demoStep = (facts: FixFacts): Omit<FixStep, 'id' | 'label'> => {
@@ -129,7 +133,25 @@ const RETRY_NEXT: Record<FixRetry, string> = {
 const earlierLine = (earlier: EarlierFix | null, pr: FixFacts['pr']): string => {
   if (!earlier || !pr) return ''
   const failed = earlier.cases.length > 0 ? `: ${caseCount(earlier.cases)}` : ''
-  return `#${earlier.number} did not fix it on demo${failed}. #${pr.number} is the new fix.`
+  return `Why a new fix: #${earlier.number} did not fix it on demo${failed}`
+}
+
+const turnOf = (facts: FixFacts, steps: Record<FixStepId, FixStepStatus>): FixTurn => {
+  const latest = facts.devTests.at(-1)
+  if (facts.ticketState?.type === 'completed') return 'done'
+  if (facts.ticketState && withQa(facts.ticketState.name)) return 'qa'
+  if (!facts.pr) return 'app'
+  if (facts.pr.state !== 'merged' || !facts.watched || steps.demo === 'problem') return 'you'
+  if (steps.demo === 'now' || latest?.state === 'queued' || latest?.state === 'running') return 'app'
+  if (latest?.fixed === false) return facts.retry === 'running' ? 'app' : 'you'
+  return 'you'
+}
+
+const headlineOf = (facts: FixFacts, now: string): string => {
+  if (facts.pr?.state === 'open') return `Review and merge #${facts.pr.number}`
+  const latest = facts.devTests.at(-1)
+  if (facts.pr?.state === 'merged' && latest?.state === 'done' && latest.fixed === false && facts.retry === 'running') return 'Claude is writing a new fix'
+  return now
 }
 
 const nextOf = (facts: FixFacts, steps: Record<FixStepId, FixStepStatus>): string => {
@@ -137,7 +159,7 @@ const nextOf = (facts: FixFacts, steps: Record<FixStepId, FixStepStatus>): strin
   if (facts.ticketState?.type === 'completed') return ''
   if (facts.ticketState && withQa(facts.ticketState.name)) return 'QA tests it next.'
   if (!facts.pr) return 'Claude writes the fix and opens a draft pull request.'
-  if (facts.pr.state === 'open') return 'Review and merge the pull request. After the merge, the app watches it until it is on demo.'
+  if (facts.pr.state === 'open') return 'After you merge it, the app watches it until it is on demo, then Claude dev tests it there.'
   if (facts.pr.state === 'closed') return 'The pull request was closed without merging. Start a new fix if it is still needed.'
   if (!facts.watched && steps.devtest !== 'done') return 'Click the button to have the app watch it to demo and dev test it.'
   if (steps.demo === 'problem') return 'Open the project page to see why, or have the app check demo again there.'
@@ -163,12 +185,14 @@ export const fixProgress = (facts: FixFacts): FixProgress => {
   const now = closed ? `Done: ${ticketNote}` : state && withQa(state.name) ? `With QA: ${ticketNote}` : current?.id === 'devtest' || current?.id === 'ticket' ? devTestNow : (current?.note ?? ticketNote)
   const latest = demo.status === 'done' ? facts.devTests.at(-1) : undefined
   const statuses = Object.fromEntries(steps.map((step) => [step.id, step.status])) as Record<FixStepId, FixStepStatus>
-  const shown = latest ? { cases: latest.cases, report: latest.detail, of: facts.pr?.number ?? null } : facts.earlier ? { cases: facts.earlier.cases, report: facts.earlier.report, of: facts.earlier.number } : { cases: [], report: '', of: null }
+  const shown = latest ? { cases: latest.cases, report: latest.detail, of: facts.pr?.number ?? null } : { cases: [], report: '', of: null }
   return {
+    turn: turnOf(facts, statuses),
     steps,
     pr: facts.pr && { number: facts.pr.number, url: facts.pr.url },
     earlier: earlierLine(facts.earlier, facts.pr),
-    now,
+    history: facts.earlier,
+    now: headlineOf(facts, now),
     next: nextOf(facts, statuses),
     cases: shown.cases,
     casesOf: shown.cases.length > 0 ? shown.of : null,

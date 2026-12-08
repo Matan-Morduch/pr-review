@@ -39,12 +39,14 @@ const attemptsOf = async (id: string) => {
   return { ticket, jobs, current: attempts.at(-1) ?? null, earlier: attempts.at(-2) ?? null }
 }
 
-export const loadFixProgress = async (id: string): Promise<FixProgress & { ticket: string }> => {
+export const loadFixProgress = async (id: string): Promise<FixProgress & { ticket: string; prSummary: string }> => {
   const { ticket, jobs, current, earlier } = await attemptsOf(id)
   const [hub, automation] = await Promise.all([loadHub(false), automationState(ticket)])
   const project = hub.projects.find((candidate) => candidate.ticket === ticket)
   const pr = project?.prs.find((candidate) => candidate.number === current)
-  const openedBy = jobs.map((job) => job.result?.prUrl).find((url) => prNumberOfUrl(url) === current)
+  const opener = jobs.find((job) => prNumberOfUrl(job.result?.prUrl) === current)
+  const openedBy = opener?.result?.prUrl
+  const prSummary = earlier !== null && typeof opener?.result?.summary === 'string' ? opener.result.summary : ''
   const entry = project?.tickets.find((candidate) => candidate.id === ticket) ?? null
   const rollout = automation.rollouts.findLast((candidate) => candidate.number === current) ?? null
   const earlierTest = earlier === null ? undefined : testsOf(earlier, jobs).at(-1)
@@ -58,10 +60,10 @@ export const loadFixProgress = async (id: string): Promise<FixProgress & { ticke
     retry: current === null ? 'none' : retryOf(current, jobs),
     earlier: earlier !== null && earlierTest ? { number: earlier, cases: devTestOf(earlierTest).cases, report: devTestOf(earlierTest).detail } : null,
   }
-  return { ...fixProgress(facts), ticket }
+  return { ...fixProgress(facts), ticket, prSummary }
 }
 
-export const refix = async (id: string): Promise<FixProgress & { ticket: string }> => {
+export const refix = async (id: string): Promise<FixProgress & { ticket: string; prSummary: string }> => {
   const { ticket, jobs, current } = await attemptsOf(id)
   const test = current === null ? undefined : testsOf(current, jobs).at(-1)
   if (!test || test.state !== 'done' || test.result?.fixed !== false) throw new HttpError(409, 'Only a fix whose dev test on demo failed can be fixed again')
@@ -71,7 +73,7 @@ export const refix = async (id: string): Promise<FixProgress & { ticket: string 
   return loadFixProgress(id)
 }
 
-export const watchFix = async (id: string): Promise<FixProgress & { ticket: string }> => {
+export const watchFix = async (id: string): Promise<FixProgress & { ticket: string; prSummary: string }> => {
   const { ticket } = await fixOf(id)
   await watchNewProject(ticket)
   await pollProject(ticket)

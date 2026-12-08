@@ -2385,3 +2385,22 @@ a.step-link:hover {
 .wk-fix-earlier { margin: 0 0 10px; font-size: 13px; color: var(--orange); }
 .wk-fix-cases-of { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 a.wk-fix-note { color: var(--accent); }
+
+.wk-fix-action {
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--muted);
+  border-radius: 8px;
+  padding: 14px 16px;
+  margin: 0 0 16px;
+}
+.wk-fix-turn-you { border-left-color: var(--accent); }
+.wk-fix-turn-qa, .wk-fix-turn-done { border-left-color: var(--green); }
+.wk-fix-turn { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; color: var(--muted); }
+.wk-fix-turn-you .wk-fix-turn { color: var(--accent); }
+.wk-fix-headline { margin: 4px 0 10px; font-size: 18px; font-weight: 600; }
+.wk-fix-buttons { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
+.wk-fix-then { margin: 0; color: var(--muted); font-size: 13px; }
+.wk-fix-sub { margin: 14px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.wk-fix-what { margin: 0 0 8px; }
+.wk-fix-history { margin-top: 14px; }
+.wk-fix-history > summary { cursor: pointer; color: var(--orange); font-size: 13px; }

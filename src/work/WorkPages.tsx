@@ -1542,21 +1542,7 @@ const AlertView = ({ item, act, step, onClose }: { item: WorkView; act: (work: (
                 </span>
               </div>
             )}
-            <FixTracker id={item.id} />
-            <div className="wk-box-row">
-              <span className={item.fix.verdict === 'verified' ? 'hub-text-approved' : 'hub-text-changed'}>{item.fix.verdict}</span>
-              {item.fix.pr && appLinkOfPr(item.fix.pr) && (
-                <a href={appLinkOfPr(item.fix.pr) ?? ''} onClick={go(appLinkOfPr(item.fix.pr) ?? '')} title="Open the pull request here">
-                  #{item.fix.pr.split('/').pop()}
-                </a>
-              )}
-              {item.fix.pr && (
-                <a className="muted" href={item.fix.pr} target="_blank" rel="noreferrer">
-                  {appLinkOfPr(item.fix.pr) ? 'GitHub' : item.fix.pr}
-                </a>
-              )}
-            </div>
-            <ClaudeText text={item.fix.summary} />
+            <FixTracker id={item.id} fix={item.fix} />
           </div>
         </section>
       )}
