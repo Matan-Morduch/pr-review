@@ -2296,3 +2296,58 @@ a.step-link:hover {
   margin: 8px 0 0;
   color: var(--amber, #ffb340);
 }
+
+.wk-fix-track {
+  margin: 4px 0 14px;
+}
+
+.wk-fix-current {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  font-weight: 600;
+}
+
+.wk-fix-current-label {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+}
+
+.wk-fix-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wk-fix-step {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 10px;
+  border-top: 3px solid var(--border);
+}
+
+.wk-fix-done { border-top-color: var(--green); }
+.wk-fix-step.wk-fix-now { border-top-color: var(--accent); }
+.wk-fix-problem { border-top-color: var(--orange); }
+.wk-fix-todo .wk-fix-label { opacity: 0.55; }
+
+.wk-fix-dot { display: none; }
+
+.wk-fix-label {
+  font-weight: 600;
+}
+
+.wk-fix-note {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.wk-fix-problem .wk-fix-note { color: var(--orange); }

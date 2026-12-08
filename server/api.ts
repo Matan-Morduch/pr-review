@@ -26,6 +26,7 @@ import { linearPeople, linearStates, loadBugDetail, loadBugFile, loadOpenPrs, mo
 import { withOrchestratorRule } from '../src/hub/orchestrator.ts'
 import { loadSlackChannels, slackChannels } from './slackChannels.ts'
 import { changeFutureIdeas, loadFutureIdeas } from './futureIdeas.ts'
+import { loadFixProgress, watchFix } from './fixProgress.ts'
 import { addWorkFile, adoptFixTicket, afterAlerts, afterWork, closeInvestigation, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, removeAlert, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
 import { listAgents } from './agents.ts'
 import { serveMedia } from './media.ts'
@@ -567,6 +568,8 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/work/adopt-fix' && req.method === 'POST') return remote(adoptFixTicket(url.searchParams.get('id') ?? ''))
   if (url.pathname === '/work/close' && req.method === 'POST') return remote(closeInvestigation(url.searchParams.get('id') ?? ''))
   if (url.pathname === '/work' && req.method === 'POST') return remote(createWork(await requireJson(req)))
+  if (url.pathname === '/work/fix-progress' && req.method === 'GET') return loadFixProgress(url.searchParams.get('id') ?? '')
+  if (url.pathname === '/work/fix-watch' && req.method === 'POST') return watchFix(url.searchParams.get('id') ?? '')
   if (url.pathname === '/work/item' && req.method === 'GET') return loadWork(url.searchParams.get('id') ?? '')
   if (url.pathname === '/work/item' && req.method === 'PUT') return updateWork(url.searchParams.get('id') ?? '', await requireJson(req))
   if (url.pathname === '/work/file' && req.method === 'POST') return addWorkFile(url.searchParams.get('id') ?? '', await requireJson(req))

@@ -316,3 +316,10 @@ export const dismissNotice = async (body: Record<string, unknown>): Promise<{ no
   })
   return automationNotices()
 }
+
+export const watchNewProject = async (ticket: string): Promise<void> => {
+  await change((stored) => {
+    const before = projectOf(stored, ticket)
+    return { ...stored, projects: { ...stored.projects, [ticket]: { ...before, settings: { ...before.settings, auto: true } } } }
+  })
+}

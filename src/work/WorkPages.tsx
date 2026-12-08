@@ -1,4 +1,5 @@
 import { appLinkOfPr } from '../hub/openPrs'
+import { FixTracker } from './FixTracker'
 import { PaneResizer } from '../lib/PaneResizer'
 import { SidebarCollapseIcon, SidebarExpandIcon } from '@primer/octicons-react'
 import { TicketDialog } from '../hub/TicketDialog'
@@ -1541,6 +1542,7 @@ const AlertView = ({ item, act, step, onClose }: { item: WorkView; act: (work: (
                 </span>
               </div>
             )}
+            <FixTracker id={item.id} />
             <div className="wk-box-row">
               <span className={item.fix.verdict === 'verified' ? 'hub-text-approved' : 'hub-text-changed'}>{item.fix.verdict}</span>
               {item.fix.pr && appLinkOfPr(item.fix.pr) && (
