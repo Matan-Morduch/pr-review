@@ -8,7 +8,7 @@ import { timeAgo } from '../lib/time'
 import { BAR_ORDER, filterLabel, type HubProject, keepingPrs, railsOf, treeRows, type PrStatus, prLink, projectLink, showingStatuses, STATUS_LABEL, STATUS_SHORT } from './hub'
 import { attentionOf, projectNeedsYou, waitsOnYou } from './attention'
 import { DRAWER_TAB, DRAWER_TICKETS, projectPrNote } from './drawerView'
-import { drawerProjects } from './hubFold'
+import { drawerGroups } from './hubFold'
 import { DeskList } from './DeskPanel'
 import { refreshDesk, useDesk } from './useDesk'
 import { type DropSide, type ProjectDrag, sideOf } from './projectDrag'
@@ -291,6 +291,37 @@ const WorkingOnNow = ({ projects, current }: { projects: HubProject[]; current: 
   )
 }
 
+const WAITING_OPEN = 'pr-review.drawer-waiting-open'
+
+const WaitingProjects = ({ waiting }: { waiting: { project: HubProject; on: string[] }[] }) => {
+  const [open, setOpen] = useState(() => window.localStorage.getItem(WAITING_OPEN) === '1')
+  const toggle = () => {
+    window.localStorage.setItem(WAITING_OPEN, open ? '0' : '1')
+    setOpen(!open)
+  }
+  return (
+    <div className="drawer-waiting">
+      <button className="drawer-waiting-head" onClick={toggle} aria-expanded={open} title="Projects with nothing for you right now: every open ticket is with someone else or with QA, and you have no open pull request there. A project comes back up when something in it is yours again.">
+        <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+        Waiting on others
+        <span className="muted">{waiting.length}</span>
+      </button>
+      {open &&
+        waiting.map(({ project, on }) => (
+          <a key={project.ticket} className="drawer-waiting-row" href={`?project=${project.ticket}`} onClick={(event) => {
+            event.preventDefault()
+            openPage(`?project=${project.ticket}`)
+          }} title={on.join(', ')}>
+            <FileDirectoryIcon size={12} aria-hidden />
+            <span className="drawer-waiting-ticket">{project.ticket}</span>
+            <span className="drawer-waiting-title">{project.title}</span>
+            <span className="drawer-waiting-on muted">{on.join(' · ')}</span>
+          </a>
+        ))}
+    </div>
+  )
+}
+
 const DrawerProject = ({ project, current, showTickets, drag, devtest }: { project: HubProject; current: Current; showTickets: boolean; drag: ProjectDrag; devtest: DevtestBadge | null }) => {
   const { isClosed, toggleRow } = useDrawer()
   const { hidden } = useStatusFilter()
@@ -514,7 +545,7 @@ export const Drawer = ({ current }: { current: Current }) => {
     setShowTickets(!showTickets)
   }
   const viewing = hub?.projects.find((project) => current.project === project.ticket || project.prs.some((pr) => pr.repo === current.pr?.repo && pr.number === current.pr?.number))?.ticket ?? null
-  const shownProjects = drawerProjects(hub?.projects ?? [], viewing)
+  const { yours: shownProjects, waiting } = drawerGroups(hub?.projects ?? [], viewing, hub?.viewer ?? '')
   if (!open) return null
   return (
     <>
@@ -574,6 +605,7 @@ export const Drawer = ({ current }: { current: Current }) => {
         )}
         {tab === 'projects' && hub && <WorkingOnNow projects={hub.projects} current={current} />}
         {tab === 'projects' && shownProjects.map((project) => <DrawerProject key={project.ticket} project={project} current={current} showTickets={showTickets} drag={projectDrag} devtest={devtests[project.ticket] ?? null} />)}
+        {tab === 'projects' && waiting.length > 0 && <WaitingProjects waiting={waiting} />}
         {tab === 'projects' && (
           <div className="muted drawer-legend">
             <FileDirectoryIcon size={12} aria-hidden /> a project (its parent ticket). <span className="hub-square hub-square-idle" aria-hidden /> a Linear ticket, coloured by its status. <span className="hub-dot hub-dot-ready" aria-hidden /> a PR of yours, coloured by your review. A PR sits under the PR it is built on.
