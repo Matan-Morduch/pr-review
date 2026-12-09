@@ -5,7 +5,7 @@ import type { ServerResponse } from 'node:http'
 import path from 'node:path'
 import { DATA_DIR } from './store.ts'
 import { shellQuote, SSH_HOST, SSH_TARGET, sshArgs } from './vm.ts'
-import { pickAnswer } from '../src/lib/runAnswer.ts'
+import { pickAnswer, quietAfterAnswerMs, startsBackgroundWork } from '../src/lib/runAnswer.ts'
 import { continueCommand, CUT_OFF_BY_RESTART, detachedStartCommand, KEEP_ALIVE_OPTIONS, reattachCommand, SSH_CONNECTION_FAILED } from './remoteRun.ts'
 
 export interface RunEvent {
@@ -53,7 +53,6 @@ const MAX_EVENTS = 2000
 const KEEP_ALIVE_MS = 20_000
 
 const KEPT_POLL_MS = 3000
-const QUIET_AFTER_ANSWER_MS = 180_000
 const RUNS_DIR = path.join(DATA_DIR, 'runs')
 const SSH_RETRY_WINDOW_MS = 15_000
 const RECONNECT_EVERY_MS = 10_000
@@ -273,7 +272,10 @@ const follow = ({ key, started, where, host, local, runId, open, firstMode, prom
     if (message.type === 'assistant') {
       for (const part of message.message?.content ?? []) {
         if (part.type === 'text' && part.text) emit('text', part.text)
-        if (part.type === 'tool_use') emit('tool', toolSummary(part.name, part.input ?? {}))
+        if (part.type === 'tool_use') {
+          if (startsBackgroundWork(part.name, part.input ?? {})) usedBackground = true
+          emit('tool', toolSummary(part.name, part.input ?? {}))
+        }
       }
     }
     if (message.type === 'result') {
@@ -285,11 +287,12 @@ const follow = ({ key, started, where, host, local, runId, open, firstMode, prom
   }
 
   const turns: string[] = []
+  let usedBackground = false
   let quiet: ReturnType<typeof setTimeout> | undefined
   const settle = () => finish('done', pickAnswer(turns))
   const watchQuiet = () => {
     clearTimeout(quiet)
-    if (turns.some((turn) => turn.trim())) quiet = setTimeout(settle, QUIET_AFTER_ANSWER_MS)
+    if (turns.some((turn) => turn.trim())) quiet = setTimeout(settle, quietAfterAnswerMs(usedBackground))
   }
 
   let linesReceived = 0
