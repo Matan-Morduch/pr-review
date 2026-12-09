@@ -1112,7 +1112,9 @@ main {
 
 .markdown-body th,
 .markdown-body td {
+  min-width: 7em;
   padding: 6px 13px;
+  overflow-wrap: break-word;
   border: 1px solid var(--border);
 }
 
