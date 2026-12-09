@@ -1761,7 +1761,7 @@ const TaskView = ({ item, step, run }: { item: WorkView; step: (body: { step: St
   return (
     <div className="wk-flow">
       {report?.status === 'waiting' && !running && (
-        <NeedsYou title="Claude waits for your yes" note={report.waitingFor || 'The next step writes outside the machine.'}>
+        <NeedsYou title={(report.options ?? []).length > 0 ? 'Claude waits for your choice' : 'Claude waits for your yes'} note={report.waitingFor || 'The next step writes outside the machine.'}>
           <ActionChoices options={taskChoices(report, step)} />
         </NeedsYou>
       )}
