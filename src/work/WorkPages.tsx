@@ -45,6 +45,7 @@ import { slackHref } from '../lib/slackLink'
 import { withTimeout } from '../lib/timeout'
 import { reachedSteps } from '../hub/agentSteps'
 import './work.css'
+import { TicketDraftPanel } from './TicketDraftPanel'
 
 const KIND_LABEL: Record<WorkKind, string> = { ticket: 'Ticket', idea: 'Idea', alert: 'Alert', task: 'Task' }
 const LINK_LABEL: Record<string, string> = { linear: 'Linear', slack: 'Slack', sentry: 'Sentry', canvas: 'Design canvas', pr: 'Pull request', other: 'Link' }
@@ -1428,63 +1429,6 @@ const legacyIdeaDoc = (idea: NonNullable<WorkView['idea']>): string =>
     idea.problem,
     ...([['Keep', idea.keep], ['Change', idea.change], ['Still open', idea.open]] as const).filter(([, entries]) => entries.length > 0).map(([title, entries]) => `### ${title}\n${entries.map((entry) => `- ${entry}`).join('\n')}`),
   ].join('\n\n')
-
-const TicketDraftPanel = ({ item, act, step }: { item: WorkView; act: (work: () => Promise<WorkView>) => Promise<boolean>; step: (body: { step: StepName } & Record<string, unknown>) => void }) => {
-  const [title, setTitle] = useState(item.ticketDraft?.title ?? '')
-  const [description, setDescription] = useState(item.ticketDraft?.description ?? '')
-  const [sure, setSure] = useState(false)
-  useEffect(() => {
-    setTitle(item.ticketDraft?.title ?? '')
-    setDescription(item.ticketDraft?.description ?? '')
-  }, [item.ticketDraft?.title, item.ticketDraft?.description])
-  const changed = title !== (item.ticketDraft?.title ?? '') || description !== (item.ticketDraft?.description ?? '')
-  return (
-    <section className="wk-panel">
-      <div className="wk-panel-head">
-        <h2>Linear ticket</h2>
-        <span className="file-spacer" />
-        <button className="btn" disabled={item.running} onClick={() => step({ step: 'idea-ticket' })}>
-          {item.ticketDraft ? 'Draft again' : 'Draft the ticket'}
-        </button>
-      </div>
-      {!item.ticketDraft && <p className="muted">When the idea is settled, Claude drafts the ticket. Nothing is created until you press Create.</p>}
-      {item.ticketDraft && (
-        <>
-          <input className="wk-input" value={title} onChange={(event) => setTitle(event.target.value)} aria-label="Ticket title" />
-          <textarea className="wk-editor wk-editor-small" value={description} onChange={(event) => setDescription(event.target.value)} aria-label="Ticket description" />
-          <div className="wk-actions">
-            {changed && (
-              <button className="btn" onClick={() => void act(() => updateWork(item.id, { ticketDraft: { title, description } }))}>
-                Save my edits
-              </button>
-            )}
-            {!sure ? (
-              <button className="btn btn-primary" disabled={changed || item.running} onClick={() => setSure(true)}>
-                Create in Linear
-              </button>
-            ) : (
-              <>
-                <span>Create “{title}” in Linear now?</span>
-                <button
-                  className="btn btn-primary"
-                  onClick={() => {
-                    setSure(false)
-                    step({ step: 'create-ticket' })
-                  }}
-                >
-                  Yes, create it
-                </button>
-                <button className="btn" onClick={() => setSure(false)}>
-                  Not yet
-                </button>
-              </>
-            )}
-          </div>
-        </>
-      )}
-    </section>
-  )
-}
 
 const AlertView = ({ item, act, step, onClose }: { item: WorkView; act: (work: () => Promise<WorkView>) => Promise<boolean>; step: (body: { step: StepName } & Record<string, unknown>) => void; onClose: () => void }) => {
   const alert = item.alert
