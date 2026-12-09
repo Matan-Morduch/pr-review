@@ -4,6 +4,23 @@
 set -eu
 TARGET="${PR_REVIEW_DEPLOY_TO:-matan@homebox}"
 cd "$(dirname "$0")/.."
+COMMON="$(cd "$(git rev-parse --git-common-dir)" && pwd)"
+if [ "$(git rev-parse --show-toplevel)" != "$(dirname "$COMMON")" ] || [ "$(git branch --show-current)" != "main" ]; then
+  echo "Not deploying: deploy only from the main checkout ($(dirname "$COMMON")) on branch main."
+  echo "Merge your branch into main there first; a deploy ships exactly what main holds."
+  exit 1
+fi
+if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+  echo "Not deploying: the main checkout has uncommitted changes. A deploy ships exactly main; commit first."
+  git status --short --untracked-files=no
+  exit 1
+fi
+LOCK="$COMMON/pr-review-deploy.lock"
+if ! mkdir "$LOCK" 2>/dev/null; then
+  echo "Not deploying: another deploy is running (or one crashed: remove $LOCK if no deploy runs)."
+  exit 1
+fi
+trap 'rmdir "$LOCK"' EXIT
 STATE="$(python3 scripts/pending-runs.py || true)"
 if [ "$STATE" != "CLEAR" ] && [ "${FORCE:-}" != "1" ]; then
   echo "Not deploying, a Claude run is in progress (FORCE=1 deploys anyway):"

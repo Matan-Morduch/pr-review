@@ -22,6 +22,21 @@ Since 2 Dec 2026 also shared with the server: `src/hub/automation.ts`, `src/hub/
 
 Server files are `vite.config.ts`, everything under `server/`, and every `src/` file a server file imports (find them with `grep -rhno "from '\.\./src/[^']*'" server | sort -u` and follow their imports). They only matter for what a change can break; all files deploy the same way.
 
+## Several Claude sessions work on this app at once
+
+**Applies to:** every session, since 9 Dec 2026. Two to four sessions may be changing this app at the same time.
+
+**The rules:**
+
+1. **Never edit in the main checkout** (`~/Desktop/Projects/pr-review`). It only merges and deploys. Make your own worktree and branch first:
+   `git -C ~/Desktop/Projects/pr-review worktree add ~/Desktop/Projects/pr-review-wt/<topic> -b <topic> main`, then `npm ci` in it.
+2. **Keep each change small and self-contained**: one topic per branch, committed in working steps. Before you start, run `git -C ~/Desktop/Projects/pr-review log --oneline -15` and `git worktree list` to see what others changed and are working on.
+3. **Shared hot files** change often and conflict easily: `src/work/WorkPages.tsx`, `server/api.ts`, `src/api.ts`, `server/work.ts`, `src/hub/jobs.ts`, `src/styles.css`, `src/work/work.css`, `src/components/SettingsDialog.tsx`. Make the smallest edit there; put new UI in its own component file and new server logic in its own module.
+4. **To ship:** rebase your branch on main, run `npx tsc -b` (then `git checkout tsconfig.tsbuildinfo`) and `npx vitest run`, then in the main checkout `git merge --ff-only <topic>` and `./scripts/deploy.sh`. `deploy.sh` refuses to run outside the main checkout, off `main`, with uncommitted changes, or while another deploy runs. If main moved under you, rebase again; never force anything onto main.
+5. **Never undo another session's change** to make yours pass. If their change breaks yours, or yours needs theirs changed, stop and tell the user.
+6. **Data on homebox is shared by everyone.** Never hand-edit `~/pr-review/data` while the app runs unless the user asked for that exact repair, and back the file up first.
+7. Tell the user at the start which topic you took, and in your last message which branch you merged and whether you deployed.
+
 ## A reload must not cost the user anything they built up
 
 **Applies to:** every change, because almost every change ends with the user pressing ⌘R, and edits to `src/App.tsx` can remount the page on their own.
