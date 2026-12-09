@@ -28,14 +28,17 @@ Server files are `vite.config.ts`, everything under `server/`, and every `src/` 
 
 **The rules:**
 
-1. **Never edit in the main checkout** (`~/Desktop/Projects/pr-review`). It only merges and deploys. Make your own worktree and branch first:
-   `git -C ~/Desktop/Projects/pr-review worktree add ~/Desktop/Projects/pr-review-wt/<topic> -b <topic> main`, then `npm ci` in it.
-2. **Keep each change small and self-contained**: one topic per branch, committed in working steps. Before you start, run `git -C ~/Desktop/Projects/pr-review log --oneline -15` and `git worktree list` to see what others changed and are working on.
+The code is on GitHub, private: `Matan-Morduch/pr-review`. Every change goes through a pull request that Matan merges.
+
+1. **Never edit in the main checkout** (`~/Desktop/Projects/pr-review`). It only pulls and deploys. Make your own worktree and branch from the latest main first:
+   `git -C ~/Desktop/Projects/pr-review fetch origin && git -C ~/Desktop/Projects/pr-review worktree add ~/Desktop/Projects/pr-review-wt/<topic> -b <topic> origin/main`, then `npm ci` in it.
+2. **Keep each change small and self-contained**: one topic per branch and per pull request. Before you start, look at what others are doing: `gh pr list -R Matan-Morduch/pr-review` and `git -C ~/Desktop/Projects/pr-review worktree list`.
 3. **Shared hot files** change often and conflict easily: `src/work/WorkPages.tsx`, `server/api.ts`, `src/api.ts`, `server/work.ts`, `src/hub/jobs.ts`, `src/styles.css`, `src/work/work.css`, `src/components/SettingsDialog.tsx`. Make the smallest edit there; put new UI in its own component file and new server logic in its own module.
-4. **To ship:** rebase your branch on main, run `npx tsc -b` (then `git checkout tsconfig.tsbuildinfo`) and `npx vitest run`, then in the main checkout `git merge --ff-only <topic>` and `./scripts/deploy.sh`. `deploy.sh` refuses to run outside the main checkout, off `main`, with uncommitted changes, or while another deploy runs. If main moved under you, rebase again; never force anything onto main.
-5. **Never undo another session's change** to make yours pass. If their change breaks yours, or yours needs theirs changed, stop and tell the user.
-6. **Data on homebox is shared by everyone.** Never hand-edit `~/pr-review/data` while the app runs unless the user asked for that exact repair, and back the file up first.
-7. Tell the user at the start which topic you took, and in your last message which branch you merged and whether you deployed.
+4. **To ship:** rebase on `origin/main`, run `npx tsc -b` (then `git checkout tsconfig.tsbuildinfo`) and `npx vitest run`, push your branch and open a pull request (`gh pr create -R Matan-Morduch/pr-review`). The description: what changes for Matan in plain words, how you checked it (tests, headless screenshots), and anything risky (data shape changes, server restarts). Then send Matan the link and stop. **Never merge your own pull request and never push to main.** When main moved and your PR conflicts, rebase and push your branch again (force-push only your own branch).
+5. **Deploy only after Matan merged**, and only when he asks: in the main checkout `git pull --ff-only && ./scripts/deploy.sh`. `deploy.sh` refuses to run outside the main checkout, off `main`, when main is not exactly `origin/main`, with uncommitted changes, or while another deploy runs. One deploy ships everything merged so far; say which PRs it includes.
+6. **Never undo another session's change** to make yours pass. If their change breaks yours, or yours needs theirs changed, stop and tell the user.
+7. **Data on homebox is shared by everyone.** Never hand-edit `~/pr-review/data` while the app runs unless the user asked for that exact repair, and back the file up first.
+8. Tell Matan at the start which topic you took, and at the end the pull request link.
 
 ## A reload must not cost the user anything they built up
 
