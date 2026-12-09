@@ -1,3 +1,4 @@
+import { ClaudeAnswer } from '../components/ClaudeAnswer'
 import { useEffect, useRef, useState } from 'react'
 import type { JobView } from '../api'
 import { ClaudeText } from '../components/Markdown'
@@ -27,7 +28,7 @@ export const AskAboutBug = ({ bug, context, jobs, ask }: Props) => {
     ask({ kind: 'chat', subject: BUG_TALK, input: { bug, message, context } })
   }
   return (
-    <div className="ap-chat">
+    <div className="ap-chat claude-chat">
       {turns.length === 0 && !waiting && <p className="ap-chat-empty">Ask anything about this bug. One Claude conversation holds every bug question of this project; it answers only and changes nothing.</p>}
       {turns.map((turn) => (
         <div key={turn.id} className="ap-turn">
@@ -38,7 +39,7 @@ export const AskAboutBug = ({ bug, context, jobs, ask }: Props) => {
             </div>
           ) : (
             <div className={turn.state === 'failed' ? 'ap-bubble ap-bubble-claude ap-bubble-failed' : 'ap-bubble ap-bubble-claude'}>
-              {turn.stopped ? 'Stopped.' : <ClaudeText text={turn.answer || 'No answer.'} />}
+              {turn.stopped ? 'Stopped.' : <ClaudeAnswer text={turn.answer || 'No answer.'} />}
             </div>
           )}
         </div>

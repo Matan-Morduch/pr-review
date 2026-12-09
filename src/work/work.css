@@ -1280,7 +1280,7 @@ a.wk-row:hover {
 
 .agent-msg-who {
   margin-bottom: 6px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs));
 }
 
 .agent-tools {
@@ -1681,7 +1681,7 @@ a.wk-row:hover {
 
 .insp-empty {
   margin: 0;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   line-height: 1.5;
 }
 
@@ -1689,7 +1689,7 @@ a.wk-row:hover {
   max-width: 100%;
   padding: 10px 14px;
   border-radius: 14px;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -1715,7 +1715,7 @@ a.wk-row:hover {
   gap: 8px;
   margin-bottom: 4px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--fs));
   font-weight: 600;
 }
 
@@ -1739,7 +1739,7 @@ a.wk-row:hover {
   background: var(--bg-inset);
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   resize: vertical;
 }
 
@@ -1753,7 +1753,7 @@ a.wk-row:hover {
   display: flex;
   align-items: center;
   margin-top: 8px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs));
 }
 
 .insp-context {

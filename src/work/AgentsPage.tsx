@@ -1,3 +1,4 @@
+import { ClaudeAnswer } from '../components/ClaudeAnswer'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { type AgentView, fetchAgents, fetchAgentTranscript, markAgentSeen, messageAgent, retryAgent, type Transcript } from '../api'
 import { ClaudeText } from '../components/Markdown'
@@ -249,7 +250,7 @@ export const AgentConsolePage = ({ id }: { id: string }) => {
             </button>
           </div>
         )}
-        <section className="agent-transcript" aria-label="Claude session">
+        <section className="agent-transcript claude-chat" aria-label="Claude session">
           {transcript?.missing && <div className="muted">The session file is not on the machine yet.</div>}
           {items.map((item, index) =>
             item.type === 'tools' ? (
@@ -267,7 +268,7 @@ export const AgentConsolePage = ({ id }: { id: string }) => {
             ) : (
               <div className="agent-msg" key={index}>
                 <div className="muted agent-msg-who">{item.type === 'note' ? item.label : 'Claude'} · {timeAgo(item.at)}</div>
-                <ClaudeText text={item.text} />
+                <ClaudeAnswer text={item.text} />
               </div>
             ),
           )}

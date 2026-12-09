@@ -1,3 +1,4 @@
+import { ClaudeAnswer } from '../components/ClaudeAnswer'
 import { appLinkOfPr } from '../hub/openPrs'
 import { FixTracker } from './FixTracker'
 import { PaneResizer } from '../lib/PaneResizer'
@@ -827,7 +828,7 @@ const ChatPane = ({ item, act, onStop, run, label }: { item: WorkView; act: (wor
   }
   const who = item.kind === 'alert' ? 'this alert' : item.kind === 'idea' ? 'this idea' : item.kind === 'task' ? 'this task' : (item.ticket ?? 'this ticket')
   return (
-    <div className="insp-chat">
+    <div className="insp-chat claude-chat">
       <div className="insp-thread">
         {item.messages.length === 0 && !running && <p className="muted insp-empty">Ask Claude about {who}, or tell it what you know. It is the same Claude that runs every step, on {item.machineName}.</p>}
         {item.messages.map((message, index) => (
@@ -835,7 +836,7 @@ const ChatPane = ({ item, act, onStop, run, label }: { item: WorkView; act: (wor
             <div className="insp-msg-who">
               {message.role === 'me' ? 'You' : 'Claude'} · {timeAgo(message.at)}
             </div>
-            {message.role === 'claude' ? <ClaudeText text={message.text} /> : <div className="wk-pre">{message.text}</div>}
+            {message.role === 'claude' ? <ClaudeAnswer text={message.text} /> : <div className="wk-pre">{message.text}</div>}
           </div>
         ))}
         {running && (

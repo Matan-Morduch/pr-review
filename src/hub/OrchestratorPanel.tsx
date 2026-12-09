@@ -1,3 +1,4 @@
+import { ClaudeAnswer } from '../components/ClaudeAnswer'
 import { useLockScroll } from '../lib/useLockScroll'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchOrchestrator, orchestratorEventsUrl, relayOrchestratorAnswer, resetOrchestrator, runOrchestratorAction, runOrchestrator, sendOrchestratorHandoff, stopOrchestrator } from '../api'
@@ -212,13 +213,13 @@ export const OrchestratorPanel = ({ ticket }: { ticket: string }) => {
                 One Claude session for the whole project. It sees every ticket and PR of {ticket} with each message, and plans and answers; it does not change code. Ask it what is next, what blocks what, or what to tell a PR&apos;s session.
               </p>
             )}
-            <div className="orchestrator-messages">
+            <div className="orchestrator-messages claude-chat">
               {view?.messages.map((message, position) => (
                 <div className={`improve-message improve-message-${message.role}${message.failed ? ' improve-message-failed' : ''}`} key={position}>
                   <div className="improve-message-who muted">
                     {message.role === 'me' ? (message.fromApp ? 'The app' : 'You') : `${message.failed ? 'Orchestrator · failed' : 'Orchestrator'}${message.model ? ` · ${label(message.model)}` : ''}`} · {timeAgo(message.at)}
                   </div>
-                  {message.role === 'claude' ? <ClaudeText text={message.text} /> : <div className="improve-note-text">{message.text}</div>}
+                  {message.role === 'claude' ? <ClaudeAnswer text={message.text} /> : <div className="improve-note-text">{message.text}</div>}
                   {message.handoffs?.map((handoff, index) => (
                     <div className="handoff" key={index}>
                       <div className="handoff-head">
@@ -242,7 +243,7 @@ export const OrchestratorPanel = ({ ticket }: { ticket: string }) => {
                       {handoff.answer && (
                         <details>
                           <summary className="muted">Answer from #{handoff.number}</summary>
-                          <ClaudeText text={handoff.answer} />
+                          <ClaudeAnswer text={handoff.answer} />
                         </details>
                       )}
                     </div>

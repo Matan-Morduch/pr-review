@@ -8,6 +8,7 @@ import { formatDuration, useElapsed } from '../lib/duration'
 import { timeAgo } from '../lib/time'
 import { type ConsoleItem, labelPrompt, pendingQuestion, toConsoleItems } from '../lib/transcript'
 import type { Review } from '../review/useReview'
+import { ClaudeAnswer } from './ClaudeAnswer'
 import { ClaudeText } from './Markdown'
 
 interface Props {
@@ -95,19 +96,13 @@ const OrchestratorCard = ({ text, to }: { text: string; to: ToOrchestrator }) =>
   )
 }
 
-const Item = ({ item, onExpand, to }: { item: ConsoleItem; onExpand: () => void; to: ToOrchestrator }) => {
+const Item = ({ item, to }: { item: ConsoleItem; to: ToOrchestrator }) => {
   if (item.type === 'assistant') {
     const { text, messages } = splitToOrchestrator(item.text)
     return (
       <div className="console-item console-claude">
-        <div className="chat-who">
-          Claude
-          <span className="file-spacer" />
-          <button className="icon-button console-expand" onClick={onExpand} title="Full screen: only this response" aria-label="Show this response in full screen">
-            <ScreenFullIcon size={14} />
-          </button>
-        </div>
-        <ClaudeText text={text} />
+        <div className="chat-who">Claude</div>
+        <ClaudeAnswer text={text} />
         {messages.map((message, position) => (
           <OrchestratorCard key={position} text={message} to={to} />
         ))}
@@ -184,7 +179,6 @@ export const ConsoleTab = ({ review, pr, draft, onDraft, onBack, focus, onToggle
   const [loading, setLoading] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const [loadedAt, setLoadedAt] = useState<string | null>(remembered?.loadedAt ?? null)
-  const [expanded, setExpanded] = useState<number | null>(null)
   const stickToBottom = useRef(true)
   const scroller = useRef<HTMLDivElement>(null)
   const requestSeq = useRef(0)
@@ -219,7 +213,6 @@ export const ConsoleTab = ({ review, pr, draft, onDraft, onBack, focus, onToggle
     setTranscript(known?.transcript ?? null)
     setLimit(known?.limit ?? PAGE)
     setLoadedAt(known?.loadedAt ?? null)
-    setExpanded(null)
     stickToBottom.current = true
     void load(known?.limit ?? PAGE)
   }, [load, keptKey])
@@ -257,22 +250,20 @@ export const ConsoleTab = ({ review, pr, draft, onDraft, onBack, focus, onToggle
     const onKey = (event: KeyboardEvent) => {
       if (document.querySelector('.menu-backdrop, .dialog-backdrop')) return
       const toggles = keyPressed('fullScreen', event) || keyPressed('fullScreenAlt', event)
-      const leaves = (focus || expanded !== null) && keyPressed('leaveFullScreen', event, 'always')
+      const leaves = focus && keyPressed('leaveFullScreen', event, 'always')
       if (toggles || leaves) {
         event.preventDefault()
-        if (expanded !== null) setExpanded(null)
-        else onToggleFocus()
+        onToggleFocus()
         return
       }
       if (event.key === 'Escape' && !(event.target instanceof HTMLTextAreaElement)) onBack()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onBack, focus, expanded, onToggleFocus])
+  }, [onBack, focus, onToggleFocus])
 
   const items = useMemo(() => toConsoleItems(transcript?.entries ?? []), [transcript])
   const hidden = transcript ? transcript.total - transcript.entries.length : 0
-  const expandedItem = expanded !== null ? items[expanded] : undefined
   const question = run?.status === 'running' ? pendingQuestion(run.kind, review.state.chat, items) : null
 
   const send = async () => {
@@ -345,7 +336,7 @@ export const ConsoleTab = ({ review, pr, draft, onDraft, onBack, focus, onToggle
 
       <div className="console-items">
         {items.map((item, position) => (
-          <Item item={item} key={position} onExpand={() => setExpanded(position)} to={to} />
+          <Item item={item} key={position} to={to} />
         ))}
 
         {run?.status === 'running' && (
@@ -395,26 +386,6 @@ export const ConsoleTab = ({ review, pr, draft, onDraft, onBack, focus, onToggle
       </div>
 
       </div>
-
-      {expandedItem?.type === 'assistant' && (
-        <div className="console-full" role="dialog" aria-label="Claude response in full screen">
-          <header className="console-full-head">
-            <strong>Claude</strong>
-            <span className="file-spacer" />
-            <button
-              className="icon-button"
-              onClick={() => setExpanded(null)}
-              title={`Leave full screen${keyHint('leaveFullScreen', 'fullScreen', 'fullScreenAlt')}`}
-              aria-label="Leave full screen"
-            >
-              <ScreenNormalIcon size={16} />
-            </button>
-          </header>
-          <div className="console-full-body">
-            <ClaudeText text={expandedItem.text} />
-          </div>
-        </div>
-      )}
 
       <div className="console-input">
         <textarea

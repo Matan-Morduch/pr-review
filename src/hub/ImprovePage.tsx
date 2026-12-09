@@ -4,6 +4,7 @@ import { CollapseProvider, useCollapse, useCollapsed } from '../components/Colla
 import { keyHint, keyLabel, keyPressed, keysOf } from '../lib/settings'
 import { fetchImprove, IMPROVE_EVENTS_URL, markImproveNotes, resetImprove, runImprove, stopImprove } from '../api'
 import { FindBar } from '../components/FindBar'
+import { ClaudeFull } from '../components/ClaudeAnswer'
 import { ClaudeText } from '../components/Markdown'
 import { formatDuration, useElapsed } from '../lib/duration'
 import { timeAgo } from '../lib/time'
@@ -129,19 +130,9 @@ const MessageCard = ({ message, onFull }: { message: ImproveMessage; onFull: () 
 }
 
 const FullAnswer = ({ text, onClose, children }: { text: string; onClose: () => void; children?: ReactNode }) => (
-  <div className="console-full improve-full" role="dialog" aria-label="Claude answer in full screen">
-    <header className="console-full-head">
-      <strong>Claude</strong>
-      {children}
-      <span className="file-spacer" />
-      <button className="icon-button" onClick={onClose} title={`Leave full screen${keyHint('leaveFullScreen', 'fullScreen', 'fullScreenAlt')}`} aria-label="Leave full screen">
-        <ScreenNormalIcon size={16} />
-      </button>
-    </header>
-    <div className="console-full-body">
-      <ClaudeText text={text} />
-    </div>
-  </div>
+  <ClaudeFull text={text} onClose={onClose}>
+    {children}
+  </ClaudeFull>
 )
 
 const prOf = (ref: string) => {
@@ -281,7 +272,7 @@ export const ImprovePage = () => {
             </section>
             </CollapseProvider>
             <CollapseProvider scope="improve-chat">
-            <section className="improve-chat" aria-label="Feedback review">
+            <section className="improve-chat claude-chat" aria-label="Feedback review">
               <div className="improve-chat-head">
                 <h2>Feedback review</h2>
                 <span className="file-spacer" />

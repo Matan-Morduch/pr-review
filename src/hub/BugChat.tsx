@@ -1,3 +1,4 @@
+import { ClaudeAnswer } from '../components/ClaudeAnswer'
 import type React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { dismissAutomationNotice, fetchJobs, type JobView, requestJob, stopJob } from '../api'
@@ -127,7 +128,7 @@ export const BugChat = ({ project, bugId }: { project: string; bugId: string }) 
       </button>
     )
   return (
-    <aside className="bug-chat" aria-label={`Chat about ${bugId}`} ref={panel} style={size ? { width: size.width, height: size.height } : undefined}>
+    <aside className="bug-chat claude-chat" aria-label={`Chat about ${bugId}`} ref={panel} style={size ? { width: size.width, height: size.height } : undefined}>
       <div className="bug-chat-grip" onPointerDown={startResize} title="Drag to make the chat larger" />
       <header className="bug-chat-head">
         <strong>Chat about {bugId}</strong>
@@ -149,7 +150,7 @@ export const BugChat = ({ project, bugId }: { project: string; bugId: string }) 
             ) : turn.stopped ? (
               <div className="bug-chat-claude muted">You stopped this one before Claude finished. Anything it had already changed stays as it is; ask it what it did if you are not sure.</div>
             ) : (
-              <div className={turn.state === 'failed' ? 'bug-chat-claude hub-text-changed' : 'bug-chat-claude'}>{turn.answer ? <ClaudeText text={turn.answer} /> : 'No answer.'}</div>
+              <div className={turn.state === 'failed' ? 'bug-chat-claude hub-text-changed' : 'bug-chat-claude'}>{turn.answer ? <ClaudeAnswer text={turn.answer} /> : 'No answer.'}</div>
             )}
           </div>
         ))}
