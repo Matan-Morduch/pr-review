@@ -370,11 +370,17 @@ export const FileDiff = memo(function FileDiff({
         >
           {collapsed ? <ChevronRightIcon size={16} /> : <ChevronDownIcon size={16} />}
         </button>
-        <span className="file-path" title={file.path}>
-          <bdi>
+        <span className="file-path-wrap">
+          <span className="file-path">
+            <bdi>
+              {file.previousPath && `${file.previousPath} → `}
+              {file.path}
+            </bdi>
+          </span>
+          <span className="file-path-full" role="tooltip">
             {file.previousPath && `${file.previousPath} → `}
             {file.path}
-          </bdi>
+          </span>
         </span>
         <button className="icon-button" onClick={copyPath} aria-label="Copy file path" title="Copy file path">
           {copied ? <CheckIcon size={16} /> : <CopyIcon size={16} />}

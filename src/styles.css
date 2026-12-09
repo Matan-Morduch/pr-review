@@ -471,6 +471,33 @@ main {
   border-radius: 6px;
 }
 
+.file-path-wrap {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+.file-path-full {
+  display: none;
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  font: calc(12px * var(--fs)) var(--mono);
+  color: var(--text);
+  white-space: nowrap;
+  user-select: all;
+}
+
+.file-path-wrap:hover .file-path-full {
+  display: block;
+}
+
 .file-path {
   min-width: 0;
   overflow: hidden;

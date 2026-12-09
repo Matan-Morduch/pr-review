@@ -23,7 +23,12 @@ export const LazyFile = ({ index, path, height, children }: Props) => {
   return (
     <section ref={holder} className="file file-placeholder" id={`file-${index}`} data-path={path} style={{ height }} aria-busy="true">
       <header className="file-header">
-        <span className="file-path">{path}</span>
+        <span className="file-path-wrap">
+          <span className="file-path">{path}</span>
+          <span className="file-path-full" role="tooltip">
+            {path}
+          </span>
+        </span>
       </header>
     </section>
   )
