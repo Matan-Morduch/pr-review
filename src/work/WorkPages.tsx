@@ -1224,6 +1224,39 @@ const SpecButton = ({ item }: { item: WorkView }) => {
   )
 }
 
+const WorkTitle = ({ title, onRename }: { title: string; onRename: (title: string) => void }) => {
+  const [draft, setDraft] = useState<string | null>(null)
+  const save = () => {
+    const next = draft?.trim() ?? ''
+    if (next && next !== title) onRename(next)
+    setDraft(null)
+  }
+  if (draft !== null)
+    return (
+      <input
+        className="wk-title-input"
+        value={draft}
+        autoFocus
+        maxLength={200}
+        aria-label="Name of this work"
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={save}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') save()
+          if (event.key === 'Escape') setDraft(null)
+        }}
+      />
+    )
+  return (
+    <h1 className="wk-title">
+      <button className="wk-title-edit" onClick={() => setDraft(title)} title="Rename">
+        {title}
+        <span className="wk-title-pencil" aria-hidden="true">✎</span>
+      </button>
+    </h1>
+  )
+}
+
 const LET_CLAUDE_DECIDE = 'Decide each open point of the audit yourself: pick the simplest choice that is safe for money and data, and say in one line per point what you chose and why.'
 
 const PlanView = ({ item, step }: { item: WorkView; step: (body: { step: StepName } & Record<string, unknown>) => void }) => {
@@ -2006,7 +2039,7 @@ export const WorkPage = ({ id }: { id: string }) => {
               </button>
             )}
           </div>
-          <h1>{item.title}</h1>
+          <WorkTitle title={item.title} onRename={(title) => void act(() => updateWork(item.id, { title }))} />
           <StagesBar item={item} />
         </header>
         {closable && <CloseInvestigation item={item} asking={closing} onAsk={setClosing} act={act} />}

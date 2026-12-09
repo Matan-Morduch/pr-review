@@ -27,7 +27,9 @@ import {
   ticketOfText,
   titleOf,
   unsentContext,
+  titleFromAnswer,
 } from './work'
+import { workIntro } from './prompts'
 
 const AT = '2026-12-05T10:00:00.000Z'
 const devVm = { id: 'dev-vm', name: 'dev-vm', host: 'dev-vm' }
@@ -461,5 +463,19 @@ describe('the ticket a fix belongs to', () => {
     expect(fixTicketOf(item({ title: 'ANCR-8985 "Add to bill" does nothing' }))).toBe('ANCR-8985')
     expect(fixTicketOf(item({ links: [{ kind: 'linear', url: 'https://linear.app/sayanchor/issue/ANCR-77/x' }] }))).toBe('ANCR-77')
     expect(fixTicketOf(item({}))).toBeNull()
+  })
+})
+
+describe('the name of new work', () => {
+  it('asks Claude for a name only while the work has none', () => {
+    const fresh = emptyWork('w-1', 'task', 'dev-vm', '2026-12-09T00:00:00Z')
+    expect(workIntro({ ...fresh, notes: 'look at this' }, '/f', '/w')).toContain('[title]')
+    expect(workIntro({ ...fresh, title: 'Named' }, '/f', '/w')).not.toContain('[title]')
+  })
+
+  it('reads the [title] line and caps it', () => {
+    expect(titleFromAnswer('[title]  Clear the card when the bank is replaced \nrest')).toBe('Clear the card when the bank is replaced')
+    expect(titleFromAnswer('no name here')).toBeNull()
+    expect(titleFromAnswer(`[title] ${'x'.repeat(200)}`)?.length).toBe(80)
   })
 })

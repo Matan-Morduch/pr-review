@@ -17,6 +17,9 @@ const designText = (boards: readonly DesignBoard[], dir: string | null) =>
         ...boards.map((board) => `- ${board.name}: ${board.title}. ${board.summary}`),
       ].join('\n')
 
+const TITLE_RULE = (item: WorkItem) =>
+  `This work has no name yet. Start your first answer with one line: [title] followed by 3 to 8 words that say what the work is about, the way a ticket title would${item.kind === 'ticket' && item.ticket ? `, starting with ${item.ticket} and then the ticket's subject` : ''}. Name the goal, not the first words of Matan's notes and not a link.`
+
 export const workIntro = (item: WorkItem, filesDir: string, worktree: string) =>
   [
     SAFETY,
@@ -34,6 +37,7 @@ export const workIntro = (item: WorkItem, filesDir: string, worktree: string) =>
     item.notes.trim() ? `Matan's notes:\n${item.notes.trim()}` : 'Matan wrote no notes yet.',
     item.design.length > 0 ? designText(item.design, filesDir.replace(/files$/, 'design')) : '',
     item.files.length > 0 ? `Files from Matan, saved in ${filesDir}: ${item.files.map((file) => file.name).join(', ')}` : '',
+    item.title.trim() ? '' : TITLE_RULE(item),
   ]
     .filter(Boolean)
     .join('\n')

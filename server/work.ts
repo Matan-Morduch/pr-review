@@ -15,6 +15,8 @@ import {
   ALERT_CHANNELS,
   type AlertEntry,
   answerText,
+  titleFromAnswer,
+  withoutTitleLine,
   branchFor,
   cleanLink,
   emptyWork,
@@ -397,9 +399,11 @@ const NEXT_STAGE: Partial<Record<StepName, string>> = {
 
 export const applyResult = (item: WorkItem, step: StepName, status: 'done' | 'error', result: string, payload: Record<string, unknown> | undefined, at: string): WorkItem => {
   const failed = status === 'error'
-  const shown = failed ? result || 'Claude stopped without an answer.' : answerText(result) || 'Done.'
+  const shown = failed ? result || 'Claude stopped without an answer.' : withoutTitleLine(answerText(result)) || 'Done.'
+  const named = item.title.trim() ? null : titleFromAnswer(result)
   let next: WorkItem = {
     ...item,
+    ...(named ? { title: named } : {}),
     step: item.step ? { ...item.step, status, finishedAt: at, error: failed ? shown.slice(0, 600) : null } : null,
     messages: [...item.messages, { role: 'claude', text: shown, at, step, failed: failed || undefined }],
   }

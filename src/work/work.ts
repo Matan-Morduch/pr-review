@@ -534,6 +534,15 @@ export const parseCheck = (answer: string, at: string): CheckResult => {
   }
 }
 
+const TITLE_LINE = /^\[title\][ \t]*(.*)$/m
+
+export const titleFromAnswer = (answer: string): string | null => {
+  const name = TITLE_LINE.exec(answer)?.[1]?.trim()
+  return name ? name.slice(0, 80) : null
+}
+
+export const withoutTitleLine = (answer: string): string => answer.replace(/^\[title\][^\n]*\n?/gm, '').trim()
+
 export const titleOf = (item: Pick<WorkItem, 'title' | 'ticket' | 'kind' | 'notes' | 'links'>): string => {
   if (item.title) return item.title
   if (item.ticket) return item.ticket

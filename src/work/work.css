@@ -2431,3 +2431,31 @@ a.wk-fix-note { color: var(--accent); }
 .wk-fold > summary .wk-section-label { margin: 0; }
 .wk-sub-label { margin: 14px 0 6px; font-size: calc(12px * var(--fs)); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
 .wk-other-steps { align-self: flex-start; font-size: calc(13px * var(--fs)); }
+
+.wk-title-edit {
+  all: unset;
+  cursor: text;
+  display: inline;
+}
+.wk-title-pencil {
+  margin-left: 10px;
+  font-size: 0.6em;
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity 0.1s;
+}
+.wk-title-edit:hover .wk-title-pencil,
+.wk-title-edit:focus-visible .wk-title-pencil {
+  opacity: 1;
+}
+.wk-title-input {
+  width: 100%;
+  font-size: 2em;
+  font-weight: 700;
+  margin: 0.67em 0;
+  padding: 2px 6px;
+  background: var(--bg-input, transparent);
+  color: inherit;
+  border: 1px solid var(--accent, #4a8cff);
+  border-radius: 6px;
+}

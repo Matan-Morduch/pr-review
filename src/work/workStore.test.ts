@@ -154,3 +154,19 @@ describe('daily check timing (Israel time)', () => {
     expect(server.dailyCheckDue(new Date('2026-12-06T06:30:00Z'), '2026-12-05')).toBe(true)
   })
 })
+
+describe('Claude names the work', () => {
+  const task = (title = ''): WorkItem => ({ ...emptyWork('w-abc123', 'task', 'dev-vm', AT), title, notes: 'we have the entire go architecture project i am working on', task: null })
+
+  it('takes the [title] line of an answer as the name and hides it', () => {
+    const next = server.applyResult(task(), 'ask', 'done', '[title] Finish the Go architecture tickets outside Epic E\n\nHere is what I found.', undefined, AT)
+    expect(next.title).toBe('Finish the Go architecture tickets outside Epic E')
+    expect(next.messages.at(-1)?.text).toBe('Here is what I found.')
+  })
+
+  it('never renames work that already has a name', () => {
+    const next = server.applyResult(task('My own name'), 'ask', 'done', '[title] Another name\n\nAnswer.', undefined, AT)
+    expect(next.title).toBe('My own name')
+    expect(next.messages.at(-1)?.text).toBe('Answer.')
+  })
+})
