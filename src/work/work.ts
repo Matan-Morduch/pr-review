@@ -1,3 +1,4 @@
+import type { DecisionSet } from './decisions'
 import type { TaskState } from './task'
 import { parseJobResult } from '../hub/jobs'
 
@@ -27,7 +28,7 @@ export interface WorkMessage {
   failed?: boolean
 }
 
-export type StepName = 'design' | 'understand' | 'ask' | 'specify' | 'clarify' | 'answer' | 'plan' | 'split' | 'launch' | 'idea-ticket' | 'create-ticket' | 'investigate' | 'fix' | 'reply' | 'check' | 'close' | 'task-plan' | 'task-run'
+export type StepName = 'design' | 'understand' | 'ask' | 'specify' | 'clarify' | 'answer' | 'plan' | 'split' | 'launch' | 'idea-ticket' | 'idea-decide' | 'create-ticket' | 'investigate' | 'fix' | 'reply' | 'check' | 'close' | 'task-plan' | 'task-run'
 
 export interface StepState {
   name: StepName
@@ -77,6 +78,7 @@ export interface Question {
   recommended: string | null
   evidence: string
   board: string | null
+  risky?: boolean
 }
 
 export interface Answer {
@@ -185,6 +187,9 @@ export interface WorkItem {
   slices: Slice[]
   launch: LaunchState | null
   idea: IdeaDoc | null
+  ideaDoc: string | null
+  planDecisions: DecisionSet
+  ideaDecisions: DecisionSet
   ticketDraft: TicketDraft | null
   alert: AlertFindings | null
   fix: FixResult | null
@@ -343,6 +348,9 @@ export const emptyWork = (id: string, kind: WorkKind, machine: string, at: strin
   slices: [],
   launch: null,
   idea: null,
+  ideaDoc: null,
+  planDecisions: { questions: [], answers: [] },
+  ideaDecisions: { questions: [], answers: [] },
   ticketDraft: null,
   alert: null,
   fix: null,
@@ -410,10 +418,10 @@ export const parseUnderstand = (answer: string): Understand | null => {
   }
 }
 
-export const parseQuestions = (answer: string): Question[] | null => {
+export const parseQuestions = (answer: string, key: 'questions' | 'decisions' = 'questions'): Question[] | null => {
   const parsed = parseJobResult(answer)
-  if (!parsed || !Array.isArray(parsed.questions)) return null
-  return list(parsed.questions)
+  if (!parsed || !Array.isArray(parsed[key])) return null
+  return list(parsed[key])
     .map((question, index) => {
       const options = list(question.options)
         .map((option, position) => ({ key: str(option.key, 4) || String(position + 1), label: str(option.label, 300), detail: str(option.detail, 1000) }))
@@ -427,6 +435,7 @@ export const parseQuestions = (answer: string): Question[] | null => {
         recommended: strOrNull(question.recommended, 4),
         evidence: str(question.evidence, 2000),
         board: strOrNull(question.board, 80),
+        risky: question.risky === true,
       }
     })
     .filter((question) => question.question)
@@ -654,6 +663,7 @@ export const STEP_LABEL: Record<StepName, string> = {
   ask: 'Message',
   specify: 'Write the spec and find the questions',
   clarify: 'Find the questions',
+  'idea-decide': 'My decisions on the idea',
   answer: 'Write your answers into the spec',
   plan: 'Write the plan, with its audits',
   split: 'Write the tasks and split them into slices',

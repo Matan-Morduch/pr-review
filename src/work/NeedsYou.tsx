@@ -1,0 +1,229 @@
+import { type ReactNode, useEffect, useState } from 'react'
+import { openDecisions, type DecisionSet, unsentDecisions } from './decisions'
+import { readText, saveText, WORK_ANSWERS } from './localText'
+import type { Question } from './work'
+
+export const NeedsYou = ({ title, note, children, label = 'Claude needs you' }: { title: string; note?: ReactNode; children: ReactNode; label?: string }) => (
+  <section className="needs-you" aria-label={title}>
+    <div className="needs-you-head">
+      <span className="needs-you-label">{label}</span>
+      <h2>{title}</h2>
+    </div>
+    {note && <p className="needs-you-note">{note}</p>}
+    {children}
+  </section>
+)
+
+export type DecisionReply = { choice: string } | { own: string }
+
+const DecisionCard = ({ question, set, draftKey, sentLabel, onAnswer, extras }: { question: Question; set: DecisionSet; draftKey: string; sentLabel: string; onAnswer: (reply: DecisionReply) => void; extras?: ReactNode }) => {
+  const answer = set.answers.filter((candidate) => candidate.id === question.id).slice(-1)[0] ?? null
+  const key = `${draftKey}:${question.id}`
+  const [own, setOwn] = useState(() => readText(window.localStorage, WORK_ANSWERS, key) || answer?.own || '')
+  const [writing, setWriting] = useState(Boolean(own) && !answer?.choice)
+  const [open, setOpen] = useState(false)
+  useEffect(() => saveText(window.localStorage, WORK_ANSWERS, key, answer?.own === own ? '' : own), [key, own, answer?.own])
+  const choose = (choice: string) => {
+    setWriting(false)
+    onAnswer({ choice })
+  }
+  const sent = answer !== null && answer.sentAt !== null
+  return (
+    <div
+      className={`wk-qcard${sent ? ' wk-qcard-sent' : ''}${answer ? '' : ' wk-qcard-open'}`}
+      tabIndex={0}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return
+        const option = question.options.find((candidate) => candidate.key === event.key)
+        if (option) choose(option.key)
+        if (event.key === String(question.options.length + 1)) setWriting(true)
+      }}
+    >
+      <div className="wk-panel-head">
+        <span className="hub-code">{question.id}</span>
+        <h3 className="wk-q">{question.question}</h3>
+        {question.risky && (
+          <span className="needs-you-risky" title="Touches money, customer data or messages to customers">
+            check this one
+          </span>
+        )}
+      </div>
+      {question.why && <p className="muted">{question.why}</p>}
+      {question.options.map((option) => (
+        <button key={option.key} className={`wk-choice${answer?.choice === option.key ? ' wk-choice-on' : ''}`} onClick={() => choose(option.key)}>
+          <span className="wk-key">{option.key}</span>
+          <span>
+            <b>{option.label}</b>
+            {question.recommended === option.key && <span className="wk-rec"> recommended</span>}
+            {option.detail && <span className="muted"> {option.detail}</span>}
+          </span>
+        </button>
+      ))}
+      <div className={`wk-choice${writing || answer?.own ? ' wk-choice-on' : ''}`} onClick={() => setWriting(true)}>
+        <span className="wk-key">{question.options.length + 1}</span>
+        <span className="wk-grow">
+          <b>My own answer</b>
+          {(writing || answer?.own) && (
+            <>
+              <textarea className="wk-own" value={own} onChange={(event) => setOwn(event.target.value)} placeholder="In your own words. Claude uses it as you wrote it." aria-label="Your own answer" />
+              <button className="btn btn-sm" disabled={!own.trim() || own.trim() === answer?.own} onClick={() => onAnswer({ own })}>
+                {own.trim() === answer?.own ? 'Saved' : 'Use this answer'}
+              </button>
+            </>
+          )}
+        </span>
+      </div>
+      <div className="wk-q-foot">
+        {question.evidence && (
+          <button className="link-button" onClick={() => setOpen((value) => !value)}>
+            {open ? 'Hide evidence' : 'Evidence'}
+          </button>
+        )}
+        {extras}
+        {sent && <span className="muted">{sentLabel}</span>}
+      </div>
+      {open && <div className="wk-evidence">{question.evidence}</div>}
+    </div>
+  )
+}
+
+export interface DecisionAction {
+  label: string
+  run: () => void
+  disabled?: boolean
+  title?: string
+}
+
+export const DecisionCards = ({
+  set,
+  draftKey,
+  sentLabel = 'sent',
+  running,
+  onAnswer,
+  onAcceptAll,
+  action,
+  extras,
+  more,
+}: {
+  set: DecisionSet
+  draftKey: string
+  sentLabel?: string
+  running: boolean
+  onAnswer: (id: string, reply: DecisionReply) => void
+  onAcceptAll: () => void
+  action: DecisionAction
+  extras?: (question: Question) => ReactNode
+  more?: ReactNode
+}) => {
+  const open = openDecisions(set)
+  const canAccept = open.some((question) => question.recommended !== null)
+  const unsent = unsentDecisions(set)
+  return (
+    <>
+      <div className="needs-you-bar">
+        <span className="muted">
+          {open.length} open · {unsent} answered, not sent yet
+        </span>
+        <span className="file-spacer" />
+        {canAccept && (
+          <button className="btn" disabled={running} onClick={onAcceptAll} title="Picks Claude's recommended option on every card you have not answered. You still send them yourself.">
+            Accept the recommendations
+          </button>
+        )}
+      </div>
+      <p className="muted needs-you-keys">Keys 1 to {Math.max(1, ...set.questions.map((question) => question.options.length)) + 1} pick an answer when a card is focused. The last one is always your own answer.</p>
+      {set.questions.map((question) => (
+        <DecisionCard key={question.id} question={question} set={set} draftKey={draftKey} sentLabel={sentLabel} onAnswer={(reply) => onAnswer(question.id, reply)} extras={extras?.(question)} />
+      ))}
+      <div className="wk-actions">
+        <button className="btn btn-primary" disabled={running || action.disabled} onClick={action.run} title={action.title}>
+          {action.label}
+        </button>
+        {more}
+        <span className="muted">Or ask Claude in the chat on the right first.</span>
+      </div>
+    </>
+  )
+}
+
+export interface ChoiceOption {
+  key: string
+  title: string
+  text: string
+  suggested: boolean
+  disabled: boolean
+  start: string | null
+  needsText?: boolean
+  placeholder?: string
+  run: (context: string) => void
+}
+
+export const ActionChoices = ({ options }: { options: ChoiceOption[] }) => {
+  const [asking, setAsking] = useState<string | null>(null)
+  const [extra, setExtra] = useState('')
+  const choose = (option: ChoiceOption) => {
+    if (option.start === null) return option.run('')
+    setExtra('')
+    setAsking(asking === option.key ? null : option.key)
+  }
+  const submit = (option: ChoiceOption) => {
+    if (option.needsText && !extra.trim()) return
+    setAsking(null)
+    option.run(extra)
+  }
+  return (
+    <div className="wk-list">
+      {options.map((option, index) => (
+        <div key={option.key} className={asking === option.key ? 'wk-option-group wk-option-open' : 'wk-option-group'}>
+          <button className={`wk-option${option.suggested ? ' wk-option-on' : ''}`} disabled={option.disabled} onClick={() => choose(option)} aria-expanded={option.start ? asking === option.key : undefined}>
+            <span className="wk-key">{index + 1}</span>
+            <span className="wk-option-text">
+              <span className="wk-option-title">
+                {option.title}
+                {option.suggested && <span className="wk-suggested">Claude suggests</span>}
+              </span>
+              <span className="muted">{option.text}</span>
+            </span>
+            <span className="wk-chevron" aria-hidden="true">
+              {asking === option.key ? '⌄' : '›'}
+            </span>
+          </button>
+          {asking === option.key && option.start && (
+            <form
+              className="wk-option-context"
+              onSubmit={(event) => {
+                event.preventDefault()
+                submit(option)
+              }}
+            >
+              <textarea
+                autoFocus
+                value={extra}
+                onChange={(event) => setExtra(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                    event.preventDefault()
+                    submit(option)
+                  }
+                  if (event.key === 'Escape') setAsking(null)
+                }}
+                rows={3}
+                placeholder={option.placeholder ?? 'Anything Claude should know for this step? Optional.'}
+                aria-label={`Your context for ${option.title}`}
+              />
+              <div className="wk-actions">
+                <button className="btn btn-primary" type="submit" disabled={option.needsText === true && !extra.trim()}>
+                  {option.start}
+                </button>
+                <button className="btn" type="button" onClick={() => setAsking(null)}>
+                  Cancel
+                </button>
+                <span className="muted">⌘↩ to start</span>
+              </div>
+            </form>
+          )}
+        </div>
+      ))}
+    </div>
+  )
+}

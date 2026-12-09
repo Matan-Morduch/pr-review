@@ -1,8 +1,10 @@
-import { ClaudeAnswer } from '../components/ClaudeAnswer'
+import { ClaudeAnswer, ClaudeFull } from '../components/ClaudeAnswer'
+import { ActionChoices, type ChoiceOption, DecisionCards, type DecisionReply, NeedsYou } from './NeedsYou'
+import { decisionsOf, type DecisionScope, openDecisions, unsentDecisions } from './decisions'
 import { appLinkOfPr } from '../hub/openPrs'
 import { FixTracker } from './FixTracker'
 import { PaneResizer } from '../lib/PaneResizer'
-import { SidebarCollapseIcon, SidebarExpandIcon } from '@primer/octicons-react'
+import { ScreenFullIcon, SidebarCollapseIcon, SidebarExpandIcon } from '@primer/octicons-react'
 import { TicketDialog } from '../hub/TicketDialog'
 import { type ClipboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import {
@@ -33,8 +35,8 @@ import { openPage } from '../lib/pageHistory'
 import { timeAgo } from '../lib/time'
 import { useRunStream } from '../review/useClaudeRun'
 import { Drawer, HubTopBar } from '../hub/Chrome'
-import { readNewWork, readText, saveNewWork, saveText, WORK_ANSWERS, WORK_DRAFTS } from './localText'
-import { cleanLink, firstStep, startLinks, investigationState, ticketsOfWork, type DesignBoard, type EvidenceSource, linkKind, type Question, readySlices, type Slice, STAGES, type StepName, type WorkKind } from './work'
+import { readNewWork, readText, saveNewWork, saveText, WORK_DRAFTS } from './localText'
+import { cleanLink, firstStep, startLinks, investigationState, ticketsOfWork, type DesignBoard, type EvidenceSource, linkKind, readySlices, type Slice, STAGES, type StepName, type WorkKind } from './work'
 import { type TicketNode, ticketTree } from './ticketTree'
 import { taskSteps } from './task'
 import { slackHref } from '../lib/slackLink'
@@ -1074,90 +1076,19 @@ const UnderstandView = ({ item, step }: { item: WorkView; step: (body: { step: S
   )
 }
 
-const QuestionCard = ({ item, question, act }: { item: WorkView; question: Question; act: (work: () => Promise<WorkView>) => Promise<boolean> }) => {
-  const answer = item.answers.filter((candidate) => candidate.id === question.id).slice(-1)[0] ?? null
-  const draftKey = `${item.id}:${question.id}`
-  const [own, setOwn] = useState(() => readText(window.localStorage, WORK_ANSWERS, draftKey) || answer?.own || '')
-  const [writing, setWriting] = useState(Boolean(own) && !answer?.choice)
-  const [open, setOpen] = useState(false)
-  useEffect(() => saveText(window.localStorage, WORK_ANSWERS, draftKey, answer?.own === own ? '' : own), [draftKey, own, answer?.own])
-  const board = item.design.find((candidate) => candidate.name === question.board) ?? null
-  const choose = (choice: string) => {
-    setWriting(false)
-    void act(() => updateWork(item.id, { answer: { id: question.id, choice } }))
-  }
-  const sent = answer?.sentAt !== null && answer !== null
-  return (
-    <div
-      className={`wk-qcard${sent ? ' wk-qcard-sent' : ''}`}
-      tabIndex={0}
-      onKeyDown={(event) => {
-        if (event.target !== event.currentTarget) return
-        const option = question.options.find((candidate) => candidate.key === event.key)
-        if (option) choose(option.key)
-        if (event.key === String(question.options.length + 1)) setWriting(true)
-      }}
-    >
-      <div className="wk-panel-head">
-        <span className="hub-code">{question.id}</span>
-        <h3 className="wk-q">{question.question}</h3>
-      </div>
-      {question.why && <p className="muted">{question.why}</p>}
-      {question.options.map((option) => (
-        <button key={option.key} className={`wk-choice${answer?.choice === option.key ? ' wk-choice-on' : ''}`} onClick={() => choose(option.key)}>
-          <span className="wk-key">{option.key}</span>
-          <span>
-            <b>{option.label}</b>
-            {question.recommended === option.key && <span className="wk-rec"> recommended</span>}
-            {option.detail && <span className="muted"> {option.detail}</span>}
-          </span>
-        </button>
-      ))}
-      <div className={`wk-choice${writing || answer?.own ? ' wk-choice-on' : ''}`} onClick={() => setWriting(true)}>
-        <span className="wk-key">{question.options.length + 1}</span>
-        <span className="wk-grow">
-          <b>My own answer</b>
-          {(writing || answer?.own) && (
-            <>
-              <textarea className="wk-own" value={own} onChange={(event) => setOwn(event.target.value)} placeholder="Write the rule in your own words. Claude writes it into the spec as you wrote it." aria-label="Your own answer" />
-              <button className="btn btn-sm" disabled={!own.trim() || own.trim() === answer?.own} onClick={() => void act(() => updateWork(item.id, { answer: { id: question.id, own } }))}>
-                {own.trim() === answer?.own ? 'Saved' : 'Use this answer'}
-              </button>
-            </>
-          )}
-        </span>
-      </div>
-      <div className="wk-q-foot">
-        {question.evidence && (
-          <button className="link-button" onClick={() => setOpen((value) => !value)}>
-            {open ? 'Hide evidence' : 'Evidence'}
-          </button>
-        )}
-        <button
-          className="link-button"
-          title="Copies the question for a Linear comment; nothing is posted"
-          onClick={() => void navigator.clipboard?.writeText(`${question.question}\n\n${question.options.map((option) => `${option.key}. ${option.label}`).join('\n')}`)}
-        >
-          Copy to ask in Linear
-        </button>
-        {sent && <span className="muted">in the spec</span>}
-      </div>
-      {open && <div className="wk-evidence">{question.evidence}</div>}
-      {board && <BoardFrame id={item.id} board={board} onOpen={() => window.open(workRawUrl(item.id, board.file ?? '', 'design'), '_blank')} />}
-    </div>
-  )
-}
+const decide = (item: WorkView, act: (work: () => Promise<WorkView>) => Promise<boolean>, scope: DecisionScope) => ({
+  onAnswer: (id: string, reply: DecisionReply) => void act(() => updateWork(item.id, { scope, answer: { id, ...reply } })),
+  onAcceptAll: () => void act(() => updateWork(item.id, { scope, acceptRecommended: true })),
+})
 
 const ClarifyView = ({ item, act, step }: { item: WorkView; act: (work: () => Promise<WorkView>) => Promise<boolean>; step: (body: { step: StepName } & Record<string, unknown>) => void }) => {
-  const unsent = item.answers.filter((answer) => answer.sentAt === null).length
-  const open = item.questions.filter((question) => !item.answers.some((answer) => answer.id === question.id))
+  const set = decisionsOf(item, 'clarify')
+  const unsent = unsentDecisions(set)
+  const open = openDecisions(set)
   return (
     <>
       <div className="wk-panel-head">
         <h2>Questions</h2>
-        <span className="muted">
-          {open.length} open · {unsent} answered, not in the spec yet
-        </span>
         <span className="file-spacer" />
         <SpecButton item={item} />
         <button
@@ -1168,15 +1099,32 @@ const ClarifyView = ({ item, act, step }: { item: WorkView; act: (work: () => Pr
         >
           Find the questions again
         </button>
-        <button className="btn btn-primary" disabled={unsent === 0 || item.running} onClick={() => step({ step: 'answer' })}>
-          Write my answers into the spec
-        </button>
       </div>
-      <p className="muted">Keys 1 to {Math.max(1, ...item.questions.map((question) => question.options.length)) + 1} pick an answer when a card is focused. The last one is always your own answer.</p>
-      {item.questions.map((question) => (
-        <QuestionCard key={question.id} item={item} question={question} act={act} />
-      ))}
       {item.questions.length === 0 && <div className="muted">No questions.</div>}
+      {item.questions.length > 0 && (
+        <NeedsYou title="Questions about the spec" note="Each card changes what gets built. Your answers go into the spec's Clarifications section.">
+          <DecisionCards
+            set={set}
+            draftKey={item.id}
+            sentLabel="in the spec"
+            running={item.running}
+            {...decide(item, act, 'clarify')}
+            action={{ label: 'Write my answers into the spec', run: () => step({ step: 'answer' }), disabled: unsent === 0 }}
+            extras={(question) => (
+              <>
+                <button
+                  className="link-button"
+                  title="Copies the question for a Linear comment; nothing is posted"
+                  onClick={() => void navigator.clipboard?.writeText(`${question.question}\n\n${question.options.map((option) => `${option.key}. ${option.label}`).join('\n')}`)}
+                >
+                  Copy to ask in Linear
+                </button>
+                <QuestionBoard item={item} board={question.board} />
+              </>
+            )}
+          />
+        </NeedsYou>
+      )}
       {open.length === 0 && unsent === 0 && (
         <div className="wk-actions">
           <button className="btn btn-primary" disabled={item.running} onClick={() => step({ step: 'plan' })}>
@@ -1186,6 +1134,11 @@ const ClarifyView = ({ item, act, step }: { item: WorkView; act: (work: () => Pr
       )}
     </>
   )
+}
+
+const QuestionBoard = ({ item, board: name }: { item: WorkView; board: string | null }) => {
+  const board = item.design.find((candidate) => candidate.name === name) ?? null
+  return board ? <BoardFrame id={item.id} board={board} onOpen={() => window.open(workRawUrl(item.id, board.file ?? '', 'design'), '_blank')} /> : null
 }
 
 const SpecButton = ({ item }: { item: WorkView }) => {
@@ -1257,15 +1210,10 @@ const WorkTitle = ({ title, onRename }: { title: string; onRename: (title: strin
   )
 }
 
-const LET_CLAUDE_DECIDE = 'Decide each open point of the audit yourself: pick the simplest choice that is safe for money and data, and say in one line per point what you chose and why.'
-
-const PlanView = ({ item, step }: { item: WorkView; step: (body: { step: StepName } & Record<string, unknown>) => void }) => {
-  const [decisions, setDecisions] = useState('')
-  const open = item.audits.filter((audit) => audit.status !== 'pass')
-  const replan = (context: string) => {
-    step({ step: 'plan', context })
-    setDecisions('')
-  }
+const PlanView = ({ item, act, step }: { item: WorkView; act: (work: () => Promise<WorkView>) => Promise<boolean>; step: (body: { step: StepName } & Record<string, unknown>) => void }) => {
+  const failing = item.audits.filter((audit) => audit.status !== 'pass')
+  const set = decisionsOf(item, 'plan')
+  const open = openDecisions(set)
   return (
     <>
       <div className="wk-panel-head">
@@ -1274,40 +1222,50 @@ const PlanView = ({ item, step }: { item: WorkView; step: (body: { step: StepNam
         <SpecButton item={item} />
       </div>
       {item.audits.length > 0 && (
-        <section className="wk-panel">
-          <h2>Audits</h2>
+        <ul className="wk-audits">
           {item.audits.map((audit, index) => (
-            <div key={index} className="wk-audit">
-              <span className={audit.status === 'pass' ? 'hub-text-approved' : 'hub-text-changed'}>{audit.status === 'pass' ? 'Pass' : 'Needs you'}</span> <b>{audit.name}</b>{' '}
+            <li key={index} className={audit.status === 'pass' ? 'wk-audit-pass' : 'wk-audit-open'}>
+              <span className="wk-audit-mark" aria-hidden="true">
+                {audit.status === 'pass' ? '✓' : '!'}
+              </span>
+              <b>{audit.name}</b>
               <span className="muted">{audit.note}</span>
-            </div>
+            </li>
           ))}
-        </section>
+        </ul>
       )}
-      {open.length > 0 && !item.running && (
-        <section className="wk-confirm" aria-label="Your decisions for the audit">
-          <h2>Your decisions</h2>
-          <p className="wk-waiting-for">Answer the open points above. Claude writes them into plan.md and runs the audits again, in the same session.</p>
-          <textarea className="wk-editor wk-reply" value={decisions} onChange={(event) => setDecisions(event.target.value)} rows={4} placeholder="For example: a lost race on the invoice save retries once; no shutdown handling needed because…" aria-label="Your decisions" />
+      {failing.length > 0 && set.questions.length > 0 && (
+        <NeedsYou title="Decide the open points of the audit" note="Claude wrote each point as a decision with its recommendation. Your picks go into plan.md, then the audits run again in the same session.">
+          <DecisionCards
+            set={set}
+            draftKey={`${item.id}:plan`}
+            running={item.running}
+            {...decide(item, act, 'plan')}
+            action={{ label: 'Write the plan again with these', run: () => step({ step: 'plan' }), disabled: open.length > 0, title: open.length > 0 ? 'Answer every card first, or accept the recommendations' : undefined }}
+          />
+        </NeedsYou>
+      )}
+      {failing.length > 0 && set.questions.length === 0 && (
+        <NeedsYou title="An audit needs you" note="This plan was written before Claude listed audit points as decisions. Run it again to get one card per point, each with Claude's recommendation.">
           <div className="wk-actions">
-            <button className="btn btn-primary" disabled={!decisions.trim()} onClick={() => replan(decisions)}>
-              Write the plan again with these
+            <button className="btn btn-primary" disabled={item.running} onClick={() => step({ step: 'plan' })}>
+              Get the decisions with recommendations
             </button>
-            <button className="btn" onClick={() => replan(LET_CLAUDE_DECIDE)} title="Claude picks the simplest safe choice for each point and tells you what it chose">
-              Let Claude decide
-            </button>
-            <span className="muted">Or talk it through in the chat on the right first.</span>
           </div>
-        </section>
+        </NeedsYou>
       )}
-      <div className="wk-actions">
-        <button className="btn" disabled={item.running} onClick={() => step({ step: 'plan' })}>
-          {item.audits.length > 0 ? 'Write the plan again' : 'Write the plan'}
-        </button>
-        <button className={open.length > 0 ? 'btn' : 'btn btn-primary'} disabled={item.running || item.audits.length === 0} onClick={() => step({ step: 'split' })} title={open.length > 0 ? 'An audit still needs you: the tasks would be written from a plan with open points' : undefined}>
-          Write the tasks and split them
-        </button>
-      </div>
+      {failing.length === 0 && (
+        <div className="wk-actions">
+          <button className="btn" disabled={item.running} onClick={() => step({ step: 'plan' })}>
+            {item.audits.length > 0 ? 'Write the plan again' : 'Write the plan'}
+          </button>
+          {item.audits.length > 0 && (
+            <button className="btn btn-primary" disabled={item.running} onClick={() => step({ step: 'split' })}>
+              Write the tasks and split them
+            </button>
+          )}
+        </div>
+      )}
     </>
   )
 }
@@ -1395,42 +1353,58 @@ const SplitView = ({ item, step }: { item: WorkView; step: (body: { step: StepNa
 }
 
 const IdeaView = ({ item, act, step }: { item: WorkView; act: (work: () => Promise<WorkView>) => Promise<boolean>; step: (body: { step: StepName } & Record<string, unknown>) => void }) => {
-  const idea = item.idea
+  const [full, setFull] = useState(false)
+  const doc = item.ideaDoc ?? (item.idea ? legacyIdeaDoc(item.idea) : null)
+  const set = decisionsOf(item, 'idea')
   return (
     <>
-      <section className="wk-panel">
+      <section className="wk-panel wk-idea">
         <div className="wk-panel-head">
-          <h2>The idea so far</h2>
+          <h2>The idea</h2>
           <span className="file-spacer" />
-          <span className="muted">Claude keeps this page up to date while you talk.</span>
+          <span className="muted">Claude keeps this document up to date while you talk.</span>
+          {doc && (
+            <button className="icon-button" onClick={() => setFull(true)} title="Full screen: only the idea" aria-label="Show the idea in full screen">
+              <ScreenFullIcon size={16} />
+            </button>
+          )}
         </div>
-        {!idea && <p className="muted">Not written yet. Talk it through below.</p>}
-        {idea && (
-          <>
-            <h3>{idea.title}</h3>
-            <p>{idea.problem}</p>
-            <IdeaList title="Keep" items={idea.keep} />
-            <IdeaList title="Change" items={idea.change} />
-            <IdeaList title="Still open" items={idea.open} />
-          </>
+        {!doc && <p className="muted">Not written yet. Talk it through in the chat on the right.</p>}
+        {doc && (
+          <div className="md-doc">
+            <MarkdownDoc text={doc} />
+          </div>
         )}
       </section>
+      {full && doc && (
+        <ClaudeFull text={doc} title={item.title} onClose={() => setFull(false)}>
+          <div className="md-doc">
+            <MarkdownDoc text={doc} />
+          </div>
+        </ClaudeFull>
+      )}
+      {set.questions.length > 0 && (
+        <NeedsYou title="Still open" note="Your picks go into the idea document under Decided. Claude then lists what is still open.">
+          <DecisionCards
+            set={set}
+            draftKey={`${item.id}:idea`}
+            running={item.running}
+            {...decide(item, act, 'idea')}
+            action={{ label: 'Update the idea with these', run: () => step({ step: 'idea-decide' }), disabled: unsentDecisions(set) === 0 }}
+          />
+        </NeedsYou>
+      )}
       <TicketDraftPanel item={item} act={act} step={step} />
     </>
   )
 }
 
-const IdeaList = ({ title, items }: { title: string; items: string[] }) =>
-  items.length === 0 ? null : (
-    <>
-      <h4>{title}</h4>
-      <ul>
-        {items.map((entry, index) => (
-          <li key={index}>{entry}</li>
-        ))}
-      </ul>
-    </>
-  )
+const legacyIdeaDoc = (idea: NonNullable<WorkView['idea']>): string =>
+  [
+    `## ${idea.title}`,
+    idea.problem,
+    ...([['Keep', idea.keep], ['Change', idea.change], ['Still open', idea.open]] as const).filter(([, entries]) => entries.length > 0).map(([title, entries]) => `### ${title}\n${entries.map((entry) => `- ${entry}`).join('\n')}`),
+  ].join('\n\n')
 
 const TicketDraftPanel = ({ item, act, step }: { item: WorkView; act: (work: () => Promise<WorkView>) => Promise<boolean>; step: (body: { step: StepName } & Record<string, unknown>) => void }) => {
   const [title, setTitle] = useState(item.ticketDraft?.title ?? '')
@@ -1495,9 +1469,7 @@ const AlertView = ({ item, act, step, onClose }: { item: WorkView; act: (work: (
   const [sure, setSure] = useState(false)
   const [busy, setBusy] = useState(false)
   useEffect(() => setReply(alert?.reply ?? ''), [alert?.reply])
-  const [asking, setAsking] = useState<string | null>(null)
   const [showSteps, setShowSteps] = useState(false)
-  const [extra, setExtra] = useState('')
   const asIdea = async (context: string) => {
     setBusy(true)
     try {
@@ -1519,17 +1491,12 @@ const AlertView = ({ item, act, step, onClose }: { item: WorkView; act: (work: (
   )
   const suggested = alert.next
   const picked = item.fix !== null || Boolean(item.ticketDraft) || item.messages.some((message) => message.role === 'me' && (message.step === 'fix' || message.step === 'idea-ticket'))
-  const options: { key: string; title: string; text: string; on: boolean; disabled: boolean; start: string | null; run: (context: string) => void }[] = [
-    { key: 'fix', title: 'Fix it', text: 'Spec Kit’s bug flow: a failing test first, the fix, a draft PR.', on: suggested === 'fix', disabled: item.running || item.fix !== null, start: 'Start fixing', run: (context) => step({ step: 'fix', context }) },
-    { key: 'ticket', title: 'Make it a ticket', text: 'Drafts a Linear ticket for someone else. You create it.', on: suggested === 'ticket', disabled: item.running, start: 'Draft the ticket', run: (context) => step({ step: 'idea-ticket', context }) },
-    { key: 'idea', title: 'It needs a real change', text: 'Starts an idea with these findings.', on: suggested === 'idea', disabled: busy, start: 'Start the idea', run: (context) => void asIdea(context) },
-    { key: 'nothing', title: 'Not a bug', text: 'Close the investigation: red X in Slack, its ticket canceled, off your list.', on: suggested === 'nothing', disabled: item.archived, start: null, run: () => onClose() },
+  const options: ChoiceOption[] = [
+    { key: 'fix', title: 'Fix it', text: 'Spec Kit’s bug flow: a failing test first, the fix, a draft PR.', suggested: suggested === 'fix', disabled: item.running || item.fix !== null, start: 'Start fixing', run: (context) => step({ step: 'fix', context }) },
+    { key: 'ticket', title: 'Make it a ticket', text: 'Drafts a Linear ticket for someone else. You create it.', suggested: suggested === 'ticket', disabled: item.running, start: 'Draft the ticket', run: (context) => step({ step: 'idea-ticket', context }) },
+    { key: 'idea', title: 'It needs a real change', text: 'Starts an idea with these findings.', suggested: suggested === 'idea', disabled: busy, start: 'Start the idea', run: (context) => void asIdea(context) },
+    { key: 'nothing', title: 'Not a bug', text: 'Close the investigation: red X in Slack, its ticket canceled, off your list.', suggested: suggested === 'nothing', disabled: item.archived, start: null, run: () => onClose() },
   ]
-  const choose = (key: string, start: string | null, run: (context: string) => void) => {
-    if (start === null) return run('')
-    setExtra('')
-    setAsking(asking === key ? null : key)
-  }
   return (
     <div className="wk-flow">
       <section className="wk-answer" aria-label="Short answer">
@@ -1571,64 +1538,9 @@ const AlertView = ({ item, act, step, onClose }: { item: WorkView; act: (work: (
           Pick another next step
         </button>
       ) : (
-      <section className="wk-group" aria-label="Next step">
-        <h2 className="wk-section-label">Next step</h2>
-        <div className="wk-list">
-          {options.map((option, index) => (
-            <div key={option.key} className={asking === option.key ? 'wk-option-group wk-option-open' : 'wk-option-group'}>
-              <button className={`wk-option${option.on ? ' wk-option-on' : ''}`} disabled={option.disabled} onClick={() => choose(option.key, option.start, option.run)} aria-expanded={option.start ? asking === option.key : undefined}>
-                <span className="wk-key">{index + 1}</span>
-                <span className="wk-option-text">
-                  <span className="wk-option-title">
-                    {option.title}
-                    {option.on && <span className="wk-suggested">Claude suggests</span>}
-                  </span>
-                  <span className="muted">{option.text}</span>
-                </span>
-                <span className="wk-chevron" aria-hidden="true">
-                  {asking === option.key ? '⌄' : '›'}
-                </span>
-              </button>
-              {asking === option.key && option.start && (
-                <form
-                  className="wk-option-context"
-                  onSubmit={(event) => {
-                    event.preventDefault()
-                    setAsking(null)
-                    option.run(extra)
-                  }}
-                >
-                  <textarea
-                    autoFocus
-                    value={extra}
-                    onChange={(event) => setExtra(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-                        event.preventDefault()
-                        setAsking(null)
-                        option.run(extra)
-                      }
-                      if (event.key === 'Escape') setAsking(null)
-                    }}
-                    rows={3}
-                    placeholder="Anything Claude should know for this step? Optional."
-                    aria-label={`Your context for ${option.title}`}
-                  />
-                  <div className="wk-actions">
-                    <button className="btn btn-primary" type="submit">
-                      {option.start}
-                    </button>
-                    <button className="btn" type="button" onClick={() => setAsking(null)}>
-                      Cancel
-                    </button>
-                    <span className="muted">⌘↩ to start</span>
-                  </div>
-                </form>
-              )}
-            </div>
-          ))}
-        </div>
-      </section>
+        <NeedsYou title="Next step" note="Claude's pick is marked. Each step asks for optional context before it starts.">
+          <ActionChoices options={options} />
+        </NeedsYou>
       )}
 
       {item.ticketDraft && <TicketDraftPanel item={item} act={act} step={step} />}
@@ -1800,7 +1712,6 @@ const appPrLink = (prUrl: string) => {
 const TaskView = ({ item, step, run }: { item: WorkView; step: (body: { step: StepName } & Record<string, unknown>) => void; run: ReturnType<typeof useRunStream> }) => {
   const task = item.task
   const [edits, setEdits] = useState('')
-  const [reply, setReply] = useState('')
   const running = item.running
   const live = run?.status === 'running' ? reachedSteps(run.events.filter((event) => event.t === 'text').map((event) => event.text)) : {}
   if (!task) {
@@ -1829,23 +1740,14 @@ const TaskView = ({ item, step, run }: { item: WorkView; step: (body: { step: St
   return (
     <div className="wk-flow">
       {report?.status === 'waiting' && !running && (
-        <section className="wk-confirm" aria-label="Claude waits for you">
-          <h2>Claude waits for your yes</h2>
-          <p className="wk-waiting-for">{report.waitingFor || 'The next step writes outside the machine.'}</p>
-          <textarea className="wk-editor wk-reply" value={reply} onChange={(event) => setReply(event.target.value)} rows={2} placeholder="Anything to add? Optional." aria-label="Your answer" />
-          <div className="wk-actions">
-            <button
-              className="btn btn-primary"
-              onClick={() => {
-                step({ step: 'task-run', approve: report.waitingFor || 'the next step', context: reply })
-                setReply('')
-              }}
-            >
-              Yes, go ahead
-            </button>
-            <span className="muted">Or tell Claude something else in the chat on the right.</span>
-          </div>
-        </section>
+        <NeedsYou title="Claude waits for your yes" note={report.waitingFor || 'The next step writes outside the machine.'}>
+          <ActionChoices
+            options={[
+              { key: 'go', title: 'Yes, go ahead', text: 'Claude does this step, then goes on with the plan.', suggested: true, disabled: false, start: 'Go ahead', placeholder: 'Anything to add? Optional.', run: (context) => step({ step: 'task-run', approve: report.waitingFor || 'the next step', context }) },
+              { key: 'other', title: 'Not like this', text: 'Tell Claude what to do instead. Nothing is written until you say yes.', suggested: false, disabled: false, start: 'Send to Claude', needsText: true, placeholder: 'What should Claude do instead?', run: (text) => step({ step: 'ask', text }) },
+            ]}
+          />
+        </NeedsYou>
       )}
 
       {report && (
@@ -1960,6 +1862,7 @@ const TaskView = ({ item, step, run }: { item: WorkView; step: (body: { step: St
 }
 
 const STEP_RUNNING: Partial<Record<StepName, string>> = {
+  'idea-decide': 'Writing your decisions into the idea',
   design: 'Reading the design canvas on the team machine',
   understand: 'Reading the ticket, design and threads',
   specify: 'Writing the spec and finding questions',
@@ -2051,7 +1954,7 @@ export const WorkPage = ({ id }: { id: string }) => {
         <div className="wk-main">
           {item.kind === 'ticket' && item.stage === 'understand' && <UnderstandView item={item} step={step} />}
           {item.kind === 'ticket' && (item.stage === 'specify' || item.stage === 'clarify') && <ClarifyView item={item} act={act} step={step} />}
-          {item.kind === 'ticket' && item.stage === 'plan' && <PlanView item={item} step={step} />}
+          {item.kind === 'ticket' && item.stage === 'plan' && <PlanView item={item} act={act} step={step} />}
           {item.kind === 'ticket' && (item.stage === 'split' || item.stage === 'build') && <SplitView item={item} step={step} />}
           {item.kind === 'ticket' && item.stage !== 'understand' && (
             <details className="wk-panel">

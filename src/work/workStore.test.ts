@@ -170,3 +170,35 @@ describe('Claude names the work', () => {
     expect(next.messages.at(-1)?.text).toBe('Answer.')
   })
 })
+
+describe('decisions for the plan and the idea', () => {
+  const card = (id: string, question: string) => `{"id": "${id}", "question": "${question}", "why": "", "options": [{"key": "1", "label": "Retry once"}, {"key": "2", "label": "Fail"}], "recommended": "1", "evidence": "", "risky": true}`
+
+  it('turns a failing audit into decision cards and clears them once the plan passes', () => {
+    const planned = server.applyResult(emptyWork('w-abc123', 'ticket', 'dev-vm', AT), 'plan', 'done', `Done.\n{"audits": [{"name": "architecture-readiness audit", "status": "needs-you", "note": "2 points"}], "decisions": [${card('a1', 'Lost race?')}]}`, undefined, AT)
+    expect(planned.planDecisions.questions.map((question) => [question.id, question.risky])).toEqual([['a1', true]])
+    const passed = server.applyResult({ ...planned, planDecisions: { ...planned.planDecisions, answers: [{ id: 'a1', choice: '1', own: null, at: AT, sentAt: null }] } }, 'plan', 'done', '{"audits": [{"name": "architecture-readiness audit", "status": "pass", "note": ""}], "decisions": []}', undefined, AT)
+    expect(passed.planDecisions).toEqual({ questions: [], answers: [] })
+  })
+
+  it('keeps idea questions from a chat answer and replaces them after decisions are sent', () => {
+    const idea = emptyWork('w-abc123', 'idea', 'dev-vm', AT)
+    const asked = server.applyResult(idea, 'ask', 'done', `Here.\n{"questions": [${card('i1', 'Which router?')}]}`, undefined, AT)
+    expect(asked.ideaDecisions.questions.map((question) => question.id)).toEqual(['i1'])
+    expect(asked.stage).toBe('decide')
+    const decided = server.applyResult({ ...asked, ideaDecisions: { ...asked.ideaDecisions, answers: [{ id: 'i1', choice: '1', own: null, at: AT, sentAt: null }] } }, 'idea-decide', 'done', `Written.\n{"questions": [${card('i2', 'Keep integration tests?')}]}`, undefined, AT)
+    expect(decided.ideaDecisions.questions.map((question) => question.id)).toEqual(['i2'])
+    expect(decided.ideaDecisions.answers).toEqual([])
+  })
+
+  it('saves answers and accepts recommendations per scope', async () => {
+    const created = await server.createWork({ kind: 'idea', notes: 'n' })
+    const file = path.join(dataDir, 'work', `${created.id}.json`)
+    writeFileSync(file, JSON.stringify({ ...created, ideaDecisions: { questions: [JSON.parse(card('i1', 'Which router?')), JSON.parse(card('i2', 'Keep?'))], answers: [] } }))
+    const picked = await server.updateWork(created.id, { scope: 'idea', answer: { id: 'i2', choice: '2' } })
+    expect(picked.ideaDecisions.answers.map((answer) => `${answer.id}:${answer.choice}`)).toEqual(['i2:2'])
+    const accepted = await server.updateWork(created.id, { scope: 'idea', acceptRecommended: true })
+    expect(accepted.ideaDecisions.answers.map((answer) => `${answer.id}:${answer.choice}`)).toEqual(['i2:2', 'i1:1'])
+    await expect(server.updateWork(created.id, { scope: 'plan', answer: { id: 'i1', choice: '1' } })).rejects.toThrow('Unknown question')
+  })
+})

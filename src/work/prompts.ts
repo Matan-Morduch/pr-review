@@ -64,12 +64,33 @@ export const understandPrompt = (item: WorkItem, designDir: string | null) =>
     '{"understand": {"summary": "One sentence.", "parts": [{"title": "", "text": "", "board": null}], "edgeCases": [{"when": "", "then": "", "source": ""}], "unclear": [""]}}',
   ].join('\n')
 
-export const askPrompt = (text: string, context: string, idea: boolean, alert = false) =>
+const QJSON = '{"key": "1", "label": "", "detail": ""}'
+
+const IDEA_SECTIONS = ['Goal: one line', 'Why: the problem, with the numbers that show it', 'Today: how it works now (a table is fine where it helps)', 'Proposal', 'Keep / Change / Drop', 'Decided: each settled question with the answer and why', 'Next step'].map((section) => `## ${section}`).join(', ')
+
+const IDEA_QUESTIONS = 'List every question that is still open, at most 5, as cards for Matan: for each give 2 or 3 options with what each one leads to, your recommended option and why, the evidence, and risky: true when it touches money, customer data or messages to customers. Keep the id and exact wording of an open question that did not change, so its answer stays; leave out every settled one.'
+
+export const ideaDocRule = (ideaPath: string) =>
+  `Keep the idea document at ${ideaPath} up to date (create it the first time, then edit it; it is outside the repo on purpose). It is the page Matan reads, so write it for him: markdown, short sentences, ids, numbers and file:line kept, with exactly these sections in this order: ${IDEA_SECTIONS}. Open questions do not go in the document: they go in the JSON below.`
+
+const IDEA_JSON = `{"questions": [{"id": "i1", "question": "", "why": "", "options": [${QJSON}], "recommended": "1", "evidence": "", "risky": false}]}`
+
+export const ideaDecidePrompt = (decisions: string, ideaPath: string) =>
+  [
+    'Step: Matan decided open questions of the idea.',
+    decisions,
+    `Write each decision into the idea document, under Decided and wherever it changes the proposal. ${ideaDocRule(ideaPath)}`,
+    IDEA_QUESTIONS,
+    ANSWER_LAST,
+    IDEA_JSON,
+  ].join('\n')
+
+export const askPrompt = (text: string, context: string, ideaPath: string | null, alert = false) =>
   [
     context,
     `Matan writes: ${text}`,
-    idea
-      ? `Answer Matan. Then keep the idea page up to date. ${ANSWER_LAST}\n{"idea": {"title": "", "problem": "", "keep": [""], "change": [""], "open": [""]}}`
+    ideaPath
+      ? `Answer Matan. Then ${ideaDocRule(ideaPath).replace(/^K/, 'k')}\n${IDEA_QUESTIONS}\n${ANSWER_LAST}\n${IDEA_JSON}`
       : alert
         ? `Answer Matan. Then keep the investigation page up to date: if anything you found changes, confirms or adds to the findings, end with the whole updated findings (not only what changed).\n${ALERT_FIELDS}\n${ANSWER_LAST}\n${ALERT_JSON}`
         : 'Answer Matan. If Matan tells you to change the spec or the plan, change it in your worktree and say what you changed.',
@@ -77,9 +98,12 @@ export const askPrompt = (text: string, context: string, idea: boolean, alert = 
     .filter(Boolean)
     .join('\n\n')
 
-export const specifyPrompt = (item: WorkItem) =>
+export const specifyPrompt = (item: WorkItem, ideaPath: string | null = null) =>
   [
     'Step: specify, then clarify.',
+    ...(ideaPath
+      ? [`This ticket came from an idea Matan already thought through with you. Its document is ${ideaPath}: start the spec from it. Every point under its Decided section is settled: write those into the spec's Clarifications section as answered, and do not ask them again.`]
+      : []),
     `Run the Spec Kit specify step for ${item.ticket ?? 'this work'} in your worktree. Pick the right spec root by the repo's rules: go/, packages/frontend, a node-services/* package, or features/<name>/ when it spans packages. Follow that root's .specify setup and its hooks.`,
     'Then run the clarify step, but do not answer the questions yourself and do not ask them interactively: Matan answers them in the app. Find at most 5 questions that change what gets built. For each give up to 3 options, your recommended option, why it matters, and the evidence (ticket, design board, Slack, code).',
     ANSWER_LAST,
@@ -105,13 +129,16 @@ export const clarifyAgainPrompt = (questions: readonly Question[], answers: read
     '{"questions": [{"id": "q6", "question": "", "why": "", "options": [{"key": "1", "label": "", "detail": ""}], "recommended": "1", "evidence": "", "board": null}]}',
   ].join('\n')
 
-export const planPrompt = () =>
+export const planPrompt = (decisions = '') =>
   [
     'Step: plan.',
+    ...(decisions
+      ? [`Matan decided the open points of the last audit:\n${decisions}`, 'Write each decision into plan.md (and research.md or quickstart.md when it belongs there): keep the plan you already have and change only what the decisions touch. Then run the audits again.']
+      : []),
     'Run the Spec Kit plan step in your worktree, with its mandatory hooks (the cross-spec audit before, the architecture-readiness audit after). Do not continue past a hook that fails: report it.',
-    'When Matan adds decisions for this step, write each into plan.md where it belongs (keep the plan you already have, change only what the decisions touch), then run the audits again.',
+    'Give each audit a note of one short line. For every point a failing audit raises, add one decision for Matan instead of a long note: a short question, why it matters, 2 or 3 options with what each leads to, your recommended option and why, the evidence, and risky: true when it touches money, customer data or messages to customers. Keep the id and exact wording of a decision that did not change. When every audit passes, decisions is empty.',
     ANSWER_LAST,
-    '{"audits": [{"name": "cross-spec audit", "status": "pass", "note": ""}]}',
+    `{"audits": [{"name": "cross-spec audit", "status": "pass", "note": ""}], "decisions": [{"id": "a1", "question": "", "why": "", "options": [${QJSON}], "recommended": "1", "evidence": "", "risky": false}]}`,
   ].join('\n')
 
 export const splitPrompt = () =>
@@ -135,9 +162,10 @@ export const launchPrompt = (slices: readonly Slice[], mode: 'herdr' | 'subagent
     '{"started": ["S1"]}',
   ].join('\n')
 
-export const ideaTicketPrompt = () =>
+export const ideaTicketPrompt = (ideaPath: string | null = null) =>
   [
     'Step: draft the Linear ticket for this idea. Do not create it: Matan reads the draft first.',
+    ...(ideaPath ? [`Write it from the idea document ${ideaPath} when it exists: the goal, why and the proposal for people, and the whole document under the "Agent notes" section, so whoever starts the ticket has every decision.`] : []),
     'Use the default-linear-tickets skill for team, project and labels; write the description for people (short sentences), with an "Agent notes" section at the end for the details.',
     ANSWER_LAST,
     '{"ticket": {"title": "", "description": ""}}',

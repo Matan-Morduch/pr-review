@@ -29,7 +29,7 @@ import {
   unsentContext,
   titleFromAnswer,
 } from './work'
-import { workIntro } from './prompts'
+import { askPrompt, ideaDecidePrompt, ideaTicketPrompt, planPrompt, specifyPrompt, workIntro } from './prompts'
 
 const AT = '2026-12-05T10:00:00.000Z'
 const devVm = { id: 'dev-vm', name: 'dev-vm', host: 'dev-vm' }
@@ -220,8 +220,8 @@ describe('reading answers', () => {
 
   it('a chat answer on an investigation may update its findings', async () => {
     const { askPrompt } = await import('./prompts')
-    expect(askPrompt('check the db', '', false, true)).toContain('"alert"')
-    expect(askPrompt('check the db', '', false, false)).not.toContain('"alert"')
+    expect(askPrompt('check the db', '', null, true)).toContain('"alert"')
+    expect(askPrompt('check the db', '', null, false)).not.toContain('"alert"')
   })
 
   it('fix result accepts only a GitHub PR link', () => {
@@ -477,5 +477,30 @@ describe('the name of new work', () => {
     expect(titleFromAnswer('[title]  Clear the card when the bank is replaced \nrest')).toBe('Clear the card when the bank is replaced')
     expect(titleFromAnswer('no name here')).toBeNull()
     expect(titleFromAnswer(`[title] ${'x'.repeat(200)}`)?.length).toBe(80)
+  })
+})
+
+describe('prompts for decisions and the idea document', () => {
+  it('asks the plan for decision cards and passes on what Matan decided', () => {
+    expect(planPrompt()).toContain('"decisions"')
+    expect(planPrompt()).not.toContain('Matan decided')
+    expect(planPrompt('- a1: Lost race?\n  Option 1: Retry once')).toContain('Matan decided the open points of the last audit:\n- a1: Lost race?')
+  })
+
+  it('keeps the idea in a document with fixed sections and its questions as cards', () => {
+    const prompt = askPrompt('what do you think?', '', '~/.pr-review/work/w-1/files/idea.md', false)
+    expect(prompt).toContain('~/.pr-review/work/w-1/files/idea.md')
+    expect(prompt).toContain('## Goal')
+    expect(prompt).toContain('## Decided')
+    expect(prompt).toContain('"questions"')
+    expect(ideaDecidePrompt('- i1: Router?\n  Option 1: fiber', '/p/idea.md')).toContain('under Decided')
+  })
+
+  it('hands the idea document to the ticket draft and to Specify', () => {
+    expect(ideaTicketPrompt('/p/idea.md')).toContain('Agent notes')
+    expect(ideaTicketPrompt()).not.toContain('idea document')
+    const item = { ...emptyWork('w-1', 'ticket', 'dev-vm', '2026-12-09T00:00:00Z'), ticket: 'ANCR-1' }
+    expect(specifyPrompt(item, '/p/idea.md')).toContain('do not ask them again')
+    expect(specifyPrompt(item)).not.toContain('came from an idea')
   })
 })

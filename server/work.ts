@@ -1,3 +1,4 @@
+import { acceptRecommended, answerDecision, DECISION_SCOPES, DecisionError, type DecisionScope, decisionsOf, decisionsText, replaceDecisions, unsentDecisions, withDecisions } from '../src/work/decisions.ts'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -68,6 +69,7 @@ import {
   createTicketPrompt,
   designPrompt,
   fixPrompt,
+  ideaDecidePrompt,
   ideaTicketPrompt,
   investigatePrompt,
   accessText,
@@ -214,7 +216,9 @@ export const updateWork = async (id: string, body: Record<string, unknown>): Pro
       next = { ...next, ticket }
     }
     if (body.archived === true || body.archived === false) next = { ...next, archived: body.archived }
-    if (body.answer && typeof body.answer === 'object') next = withAnswer(next, body.answer as Record<string, unknown>, at)
+    const scope = DECISION_SCOPES.find((candidate) => candidate === body.scope) ?? 'clarify'
+    if (body.answer && typeof body.answer === 'object') next = withAnswer(next, scope, body.answer as Record<string, unknown>, at)
+    if (body.acceptRecommended === true) next = withDecisions(next, scope, acceptRecommended(decisionsOf(next, scope), at))
     if (body.ticketDraft && typeof body.ticketDraft === 'object') {
       const draft = body.ticketDraft as Record<string, unknown>
       if (typeof draft.title === 'string' && typeof draft.description === 'string') next = { ...next, ticketDraft: { title: draft.title.slice(0, 200), description: draft.description.slice(0, 20_000) } }
@@ -225,14 +229,13 @@ export const updateWork = async (id: string, body: Record<string, unknown>): Pro
   return viewOf(item)
 }
 
-const withAnswer = (item: WorkItem, raw: Record<string, unknown>, at: string): WorkItem => {
-  const id = typeof raw.id === 'string' ? raw.id : ''
-  const question = item.questions.find((candidate) => candidate.id === id)
-  if (!question) throw new HttpError(400, 'Unknown question')
-  const own = typeof raw.own === 'string' && raw.own.trim() ? raw.own.trim().slice(0, 4000) : null
-  const choice = !own && typeof raw.choice === 'string' && question.options.some((option) => option.key === raw.choice) ? raw.choice : null
-  if (!own && !choice) throw new HttpError(400, 'Pick an option or write your own answer')
-  return { ...item, answers: [...item.answers.filter((answer) => answer.id !== id || answer.sentAt !== null), { id, choice, own, at, sentAt: null }] }
+const withAnswer = (item: WorkItem, scope: DecisionScope, raw: Record<string, unknown>, at: string): WorkItem => {
+  try {
+    return withDecisions(item, scope, answerDecision(decisionsOf(item, scope), raw, at))
+  } catch (error) {
+    if (error instanceof DecisionError) throw new HttpError(400, error.message)
+    throw error
+  }
 }
 
 export const addWorkFile = async (id: string, body: Record<string, unknown>): Promise<WorkView> => {
@@ -329,6 +332,16 @@ export const REMOTE_SCRIPTS = { worktree: () => WORKTREE_SCRIPT, putFiles: () =>
 
 const remoteDir = (id: string, folder: 'files' | 'design') => `~/${REMOTE_WORK}/${id}/${folder}`
 
+const ideaPath = (id: string) => `${remoteDir(id, 'files')}/idea.md`
+
+const pullIdeaDoc = async (id: string): Promise<string | null> => {
+  const machine = await machineById((await requireItem(id)).machine)
+  if (!machine) return null
+  const { files } = await runRemoteNode<{ files: { name: string; data: string }[] }>(GET_FILES_SCRIPT, { id, folder: 'files', names: ['idea.md'] }, machine.host)
+  const doc = files[0] ? Buffer.from(files[0].data, 'base64').toString('utf8').slice(0, 100_000) : ''
+  return doc.trim() ? doc : null
+}
+
 const ensureWorktree = async (item: WorkItem, machine: Machine): Promise<string> => {
   if (item.worktree) return item.worktree
   const branch = branchFor(item)
@@ -418,11 +431,7 @@ export const applyResult = (item: WorkItem, step: StepName, status: 'done' | 'er
   if (step === 'clarify') {
     const found = parseQuestions(result)
     if (found) {
-      const unchanged = (id: string) => {
-        const old = next.questions.find((question) => question.id === id)
-        return found.some((question) => question.id === id && question.question === old?.question)
-      }
-      next = { ...next, questions: found, answers: next.answers.filter((answer) => answer.sentAt !== null || unchanged(answer.id)), stage: found.length === 0 ? 'plan' : 'clarify' }
+      next = { ...withDecisions(next, 'clarify', replaceDecisions(decisionsOf(next, 'clarify'), found)), stage: found.length === 0 ? 'plan' : 'clarify' }
     }
   }
   if (step === 'answer') {
@@ -431,7 +440,7 @@ export const applyResult = (item: WorkItem, step: StepName, status: 'done' | 'er
     const open = next.questions.filter((question) => !next.answers.some((answer) => answer.id === question.id))
     if (open.length === 0) next = { ...next, stage: 'plan' }
   }
-  if (step === 'plan') next = { ...next, audits: parseAudits(result) }
+  if (step === 'plan') next = { ...next, audits: parseAudits(result), planDecisions: { questions: parseQuestions(result, 'decisions') ?? [], answers: [] } }
   if (step === 'split') next = { ...next, audits: [...next.audits, ...parseAudits(result)], slices: parseSlices(result) ?? next.slices }
   if (step === 'launch') {
     const started = (payload?.slices as string[] | undefined) ?? []
@@ -439,8 +448,12 @@ export const applyResult = (item: WorkItem, step: StepName, status: 'done' | 'er
   }
   if (step === 'ask' && next.kind === 'idea') {
     const idea = parseIdea(result)
-    if (idea) next = { ...next, idea, stage: next.stage === 'explore' ? 'decide' : next.stage }
+    const found = parseQuestions(result)
+    if (idea) next = { ...next, idea }
+    if (found) next = { ...next, ideaDecisions: replaceDecisions(next.ideaDecisions, found) }
+    if (idea || found) next = { ...next, stage: next.stage === 'explore' ? 'decide' : next.stage }
   }
+  if (step === 'idea-decide') next = { ...next, ideaDecisions: { questions: parseQuestions(result) ?? [], answers: [] } }
   if (step === 'idea-ticket') next = { ...next, ticketDraft: parseTicketDraft(result) ?? next.ticketDraft }
   if (step === 'create-ticket') {
     const ticket = parseCreatedTicket(result)
@@ -481,6 +494,10 @@ export const afterWork =
         if (team) await pullDesign(work.id, team, boards.map((board) => board.file ?? '').filter(Boolean)).catch((error: unknown) => console.error('[pr-review] design boards could not be copied', error))
       }
       const saved = await change(work.id, (item) => applyResult(item, work.step, status, result, work.payload, at))
+      if (status === 'done' && (work.step === 'idea-decide' || (work.step === 'ask' && saved.kind === 'idea'))) {
+        const doc = await pullIdeaDoc(work.id).catch((error: unknown) => (console.error('[pr-review] the idea document could not be read', error), null))
+        if (doc) await change(work.id, (item) => ({ ...item, ideaDoc: doc, stage: item.stage === 'explore' ? 'decide' : item.stage }))
+      }
       if (work.step === 'fix' && status === 'done' && saved.fix?.pr) await adoptFixTicket(saved.id).catch((error: unknown) => console.error('[pr-review] the fix ticket could not be added as a project', error))
       if (work.step === 'design' && work.payload?.thenUnderstand === true) await runStep(saved.id, { step: 'understand' }).catch((error: unknown) => console.error('[pr-review] could not start reading', error))
       if (work.step === 'design' && work.payload?.then && typeof work.payload.then === 'object') await runStep(saved.id, work.payload.then as Record<string, unknown>).catch((error: unknown) => console.error('[pr-review] could not go on after reading the link', error))
@@ -500,7 +517,7 @@ const slackLinks = (item: WorkItem) => item.links.filter((link) => link.kind ===
 
 const ALLOWED_STEPS: Record<WorkKind, StepName[]> = {
   ticket: ['design', 'understand', 'ask', 'specify', 'clarify', 'answer', 'plan', 'split', 'launch', 'check'],
-  idea: ['design', 'ask', 'idea-ticket', 'create-ticket'],
+  idea: ['design', 'ask', 'idea-decide', 'idea-ticket', 'create-ticket'],
   alert: ['investigate', 'ask', 'fix', 'reply', 'idea-ticket', 'create-ticket', 'close'],
   task: ['design', 'ask', 'task-plan', 'task-run'],
 }
@@ -555,7 +572,7 @@ finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host
       const text = typeof body.text === 'string' ? body.text.trim().slice(0, 20_000) : ''
       if (!text) throw new HttpError(400, 'Write a message first')
       shown = text
-      prompt = askPrompt(text, intro, fresh.kind === 'idea', fresh.kind === 'alert' || fresh.alert !== null)
+      prompt = askPrompt(text, intro, fresh.kind === 'idea' ? ideaPath(id) : null, fresh.kind === 'alert' || fresh.alert !== null)
     } else {
       const access = step === 'investigate' ? accessText(await checkAccess(machine)) : ''
       const stepped = withStepContext(await promptFor(fresh, step, body, payload, access), shown, body.context)
@@ -596,13 +613,13 @@ const checkAccess = (machine: Machine): Promise<Access> =>
 
 const promptFor = async (item: WorkItem, step: StepName, body: Record<string, unknown>, payload: Record<string, unknown>, access = ''): Promise<string> => {
   if (step === 'understand') return understandPrompt(item, item.design.length > 0 ? remoteDir(item.id, 'design') : null)
-  if (step === 'specify') return specifyPrompt(item)
+  if (step === 'specify') return specifyPrompt(item, item.ideaDoc ? ideaPath(item.id) : null)
   if (step === 'answer') {
     if (!item.answers.some((answer) => answer.sentAt === null)) throw new HttpError(400, 'Answer at least one question first')
     return answerPrompt(item.questions, item.answers)
   }
   if (step === 'clarify') return clarifyAgainPrompt(item.questions, item.answers)
-  if (step === 'plan') return planPrompt()
+  if (step === 'plan') return planPrompt(decisionsText(item.planDecisions))
   if (step === 'split') return splitPrompt()
   if (step === 'launch') {
     const mode = body.mode === 'subagents' ? 'subagents' : 'herdr'
@@ -614,7 +631,11 @@ const promptFor = async (item: WorkItem, step: StepName, body: Record<string, un
     Object.assign(payload, { mode, parallel, slices: slices.map((slice) => slice.id) })
     return launchPrompt(slices, mode, parallel, item.ticket)
   }
-  if (step === 'idea-ticket') return ideaTicketPrompt()
+  if (step === 'idea-ticket') return ideaTicketPrompt(item.kind === 'idea' ? ideaPath(item.id) : null)
+  if (step === 'idea-decide') {
+    if (unsentDecisions(item.ideaDecisions) === 0) throw new HttpError(400, 'Answer at least one question first')
+    return ideaDecidePrompt(decisionsText(item.ideaDecisions), ideaPath(item.id))
+  }
   if (step === 'create-ticket') {
     if (!item.ticketDraft) throw new HttpError(400, 'Draft the ticket first')
     return createTicketPrompt(item.ticketDraft.title, item.ticketDraft.description)
