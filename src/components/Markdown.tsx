@@ -17,3 +17,8 @@ export const ClaudeText = memo(function ClaudeText({ text }: { text: string }) {
   const html = useMemo(() => marked.parse(text, { async: false, gfm: true, breaks: true }), [text])
   return <Markdown html={html} />
 })
+
+export const MarkdownDoc = memo(function MarkdownDoc({ text }: { text: string }) {
+  const html = useMemo(() => marked.parse(text, { async: false, gfm: true, breaks: false }), [text])
+  return <Markdown html={html} />
+})

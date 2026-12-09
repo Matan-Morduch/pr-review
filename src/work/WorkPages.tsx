@@ -27,7 +27,7 @@ import {
   type WorkView,
   workRawUrl,
 } from '../api'
-import { ClaudeText } from '../components/Markdown'
+import { ClaudeText, MarkdownDoc } from '../components/Markdown'
 import { formatDuration, useElapsed } from '../lib/duration'
 import { openPage } from '../lib/pageHistory'
 import { timeAgo } from '../lib/time'
@@ -1215,7 +1215,7 @@ const SpecButton = ({ item }: { item: WorkView }) => {
               </button>
             </div>
             <div className="wk-spec">
-              <ClaudeText text={spec[tab] || 'Not written yet.'} />
+              <MarkdownDoc text={spec[tab] || 'Not written yet.'} />
             </div>
           </div>
         </div>

@@ -19,7 +19,7 @@ import { draftId, openDraft, useOpenDrafts } from '../lib/drafts'
 import { CommentComposer, CommentThreadCard, ExplainBox, QuestionThreadCard } from './Comments'
 import { type SourceRef, useFileSource } from './useFileSource'
 import { useHighlighted } from './useHighlighted'
-import { ClaudeText } from './Markdown'
+import { MarkdownDoc } from './Markdown'
 import { isMarkdownPath, newTextOf, setMarkdownView, useMarkdownView } from '../lib/markdownView'
 
 export type DragMode = 'view' | 'unview'
@@ -443,9 +443,9 @@ export const FileDiff = memo(function FileDiff({
       {!collapsed && reading && (
         <div className="md-doc">
           {file.status === 'added' ? (
-            <ClaudeText text={newTextOf(parsed.lines)} />
+            <MarkdownDoc text={newTextOf(parsed.lines)} />
           ) : fileSource ? (
-            <ClaudeText text={fileSource.lines.join('\n')} />
+            <MarkdownDoc text={fileSource.lines.join('\n')} />
           ) : sourceError ? (
             <p className="muted">Could not read the whole file: {sourceError}. Switch to Changes to see the diff.</p>
           ) : (
