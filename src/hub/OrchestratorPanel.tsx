@@ -35,17 +35,19 @@ const label = (model: string) => MODEL_LABEL[model] ?? model
 const ACTION_STATUS: Record<ActionStatus, string> = { proposed: 'waiting for your click', running: 'working…', done: 'done', started: 'agent started', failed: 'failed', skipped: 'skipped' }
 
 const actionTitle = (action: OrchestratorAction) =>
-  action.kind === 'state' ? `Move ${action.ticket} to ${action.state}` : action.kind === 'comment' ? `Comment on ${action.ticket} in Linear` : action.kind === 'slack' ? 'Reply in the Slack thread' : `New agent for ${action.ticket}`
+  action.kind === 'state' ? `Move ${action.ticket} to ${action.state}` : action.kind === 'comment' ? `Comment on ${action.ticket} in Linear` : action.kind === 'slack' ? 'Reply in the Slack thread' : action.kind === 'command' ? `Run as you: ${action.why ?? 'a command'}` : `New agent for ${action.ticket}`
 
 const ACTION_BUTTON: Record<OrchestratorAction['kind'], { label: string; hint: string }> = {
   state: { label: 'Move', hint: 'Changes the state in Linear now' },
   agent: { label: 'Start the agent', hint: 'Starts a Claude agent on the project machine; it opens draft pull requests' },
   comment: { label: 'Post the comment', hint: 'Posts exactly this text as you on the Linear ticket' },
   slack: { label: 'Send the reply', hint: 'The orchestrator posts exactly this text as you in the Slack thread' },
+  command: { label: 'Run as me…', hint: 'Runs exactly this command, as you, in that folder on the project machine. You confirm first.' },
 }
 
 const ActionCards = ({ actions, run }: { actions: OrchestratorAction[]; run: (index: number, skip: boolean) => void }) => {
-  const open = actions.map((action, index) => ({ action, index })).filter(({ action }) => action.status === 'proposed')
+  const open = actions.map((action, index) => ({ action, index })).filter(({ action }) => action.status === 'proposed' && action.kind !== 'command')
+  const [confirming, setConfirming] = useState<number | null>(null)
   return (
     <div className="orch-actions">
       {open.length > 1 && (
@@ -70,13 +72,30 @@ const ActionCards = ({ actions, run }: { actions: OrchestratorAction[]; run: (in
                 Watch the agent
               </a>
             )}
-            {(action.status === 'proposed' || action.status === 'failed') && (
+            {action.kind === 'command' && confirming === index && (action.status === 'proposed' || action.status === 'failed') && (
+              <>
+                <span>Run it as you now?</span>
+                <button className="btn" onClick={() => setConfirming(null)}>
+                  Not yet
+                </button>
+                <button
+                  className="btn btn-primary"
+                  onClick={() => {
+                    setConfirming(null)
+                    run(index, false)
+                  }}
+                >
+                  Yes, run it
+                </button>
+              </>
+            )}
+            {(action.status === 'proposed' || action.status === 'failed') && !(action.kind === 'command' && confirming === index) && (
               <>
                 <button className="btn" onClick={() => run(index, true)}>
                   Skip
                 </button>
-                <button className="btn btn-primary" onClick={() => run(index, false)} title={ACTION_BUTTON[action.kind].hint}>
-                  {action.status === 'failed' ? 'Try again' : action.kind === 'state' ? `Move to ${action.state}` : ACTION_BUTTON[action.kind].label}
+                <button className="btn btn-primary" onClick={() => (action.kind === 'command' ? setConfirming(index) : run(index, false))} title={ACTION_BUTTON[action.kind].hint}>
+                  {action.status === 'failed' ? (action.kind === 'command' ? 'Run again…' : 'Try again') : action.kind === 'state' ? `Move to ${action.state}` : ACTION_BUTTON[action.kind].label}
                 </button>
               </>
             )}
@@ -86,7 +105,25 @@ const ActionCards = ({ actions, run }: { actions: OrchestratorAction[]; run: (in
               The thread
             </a>
           )}
-          {action.text && <div className="improve-note-text">{action.text}</div>}
+          {action.kind === 'command' ? (
+            <>
+              <div className="muted">
+                in <code>{action.cwd}</code>
+              </div>
+              <pre className="orch-command">{action.text}</pre>
+              {action.status === 'running' && <div className="muted">Running on the project machine… The output goes back to the orchestrator when it ends.</div>}
+              {action.output !== undefined && (
+                <details className="orch-command-output" open={action.status === 'failed'}>
+                  <summary>
+                    Output · {action.exitCode === null || action.exitCode === undefined ? 'stopped' : `exit ${action.exitCode}`}
+                  </summary>
+                  <pre>{action.output || '(nothing printed)'}</pre>
+                </details>
+              )}
+            </>
+          ) : (
+            action.text && <div className="improve-note-text">{action.text}</div>
+          )}
           {action.detail && <div className={action.status === 'failed' ? 'action-last-problem' : 'muted'}>{action.detail}</div>}
         </div>
       ))}

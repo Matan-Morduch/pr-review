@@ -31,10 +31,14 @@ export interface OrchestratorMessage {
 export type ActionStatus = 'proposed' | 'running' | 'done' | 'started' | 'failed' | 'skipped'
 
 export interface OrchestratorAction {
-  kind: 'state' | 'agent' | 'comment' | 'slack'
+  kind: 'state' | 'agent' | 'comment' | 'slack' | 'command'
   ticket: string
   state?: string
   thread?: string
+  cwd?: string
+  why?: string
+  exitCode?: number | null
+  output?: string
   text: string
   status: ActionStatus
   detail?: string
@@ -48,6 +52,9 @@ const COMMENT_BLOCK = /<linear-comment ticket="([A-Z][A-Z0-9]*-\d+)">([\s\S]*?)<
 const SLACK_BLOCK = /<slack-reply thread="([^"<>\s]{1,300})">([\s\S]*?)<\/slack-reply>/g
 const SLACK_THREAD = /^https:\/\/[a-z0-9-]+\.slack\.com\/archives\/[A-Z0-9]+\/p\d+/
 const MAX_POST = 4000
+const RUN_BLOCK = /<run-as-you cwd="(\/[^"<>\n]{0,400})" why="([^"<>\n]{1,300})">([\s\S]*?)<\/run-as-you>/g
+const MAX_COMMAND = 4000
+const MAX_OUTPUT = 6000
 
 const CLOSING_STATES = new Set(['done', 'canceled', 'cancelled', 'duplicate'])
 
@@ -74,6 +81,10 @@ export const parseActions = (answer: string): { text: string; actions: Orchestra
       if (body.trim() && SLACK_THREAD.test(thread)) found.push({ at: at + 3e9, action: { kind: 'slack', ticket: '', thread, text: body.trim().slice(0, MAX_POST), status: 'proposed' } })
       return ''
     })
+    .replace(RUN_BLOCK, (_whole, cwd: string, why: string, command: string, at: number) => {
+      if (command.trim()) found.push({ at: at + 4e9, action: { kind: 'command', ticket: '', cwd, why: why.trim(), text: command.trim().slice(0, MAX_COMMAND), status: 'proposed' } })
+      return ''
+    })
   return { text: found.length > 0 ? text.replace(/\n{3,}/g, '\n\n').trim() : answer, actions: found.sort((left, right) => left.at - right.at).map((entry) => entry.action) }
 }
 
@@ -85,8 +96,12 @@ export const ACTION_RULE = [
   '- To reply in a Slack thread, add <slack-reply thread="https://….slack.com/archives/C…/p…">the exact reply</slack-reply>. After Matan clicks Send, the app hands it back to you to post once with your Slack tool.',
   'Comments, Slack replies and moves to Done or Canceled always wait for Matan\'s click, even with automatic actions on. Write comments and replies final: Matan sees and sends exactly that text.',
   'Closing a ticket never closes its open sub-tickets: the app moves any that Linear closes back to their state. To close a sub-ticket, propose its own move.',
+  '- When a command has to be run by Matan himself (a step the repo or its hooks leave to a human, such as re-keying a lint baseline), add <run-as-you cwd="/absolute/folder/on/your/machine" why="one line: what it changes">the exact shell command</run-as-you>. The app shows it with a button; after his click it runs in that folder on your machine as him, and brings you the exit code and the output. Matan works only in the app: never ask him to use a terminal or the ! shortcut, which does not exist here. Use it only for what you may not do yourself, keep it to the smallest command, and never put secrets in it.',
   'Put these blocks at the end of your answer and say in plain words what they will do. Do not claim you did it: the app does it after the click.',
 ].join('\n')
+
+export const commandResultText = (cwd: string, command: string, exitCode: number | null, output: string): string =>
+  `Matan ran this in ${cwd} from the app:\n\n\`\`\`\n${command}\n\`\`\`\n\n${exitCode === null ? 'It did not finish (stopped after the time limit).' : `It exited with ${exitCode}.`} Output (the last part when long):\n\n\`\`\`\n${output.slice(-MAX_OUTPUT).trimEnd()}\n\`\`\``
 
 const HANDOFF = /<send-to-pr number="(\d+)">([\s\S]*?)<\/send-to-pr>/g
 export const MAX_RELAY_HOPS = 3

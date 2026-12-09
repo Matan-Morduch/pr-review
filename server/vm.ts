@@ -423,3 +423,31 @@ export interface RemoteLoad {
 const LOAD_TIMEOUT_MS = 45_000
 
 export const readLoad = (repo: string, host: string) => runRemoteNode<RemoteLoad>(LOAD_SCRIPT, { repo }, host, LOAD_TIMEOUT_MS)
+
+const MAX_COMMAND_OUTPUT = 40_000
+
+export const runAsUser = async (host: string, cwd: string, command: string, timeoutMs: number): Promise<{ exitCode: number | null; output: string }> => {
+  await openSharedConnection(host)
+  return new Promise((resolve) => {
+    const child = spawn('ssh', ['-o', SHARED_PATH, '-o', 'ControlMaster=no', ...sshArgs(`cd ${shellQuote(cwd)} && ${command}`, host)], { stdio: ['ignore', 'pipe', 'pipe'] })
+    let output = ''
+    const keep = (chunk: Buffer) => {
+      output = (output + chunk.toString('utf8')).slice(-MAX_COMMAND_OUTPUT)
+    }
+    let timedOut = false
+    const timer = setTimeout(() => {
+      timedOut = true
+      child.kill()
+    }, timeoutMs)
+    child.stdout.on('data', keep)
+    child.stderr.on('data', keep)
+    child.on('error', (error) => {
+      clearTimeout(timer)
+      resolve({ exitCode: null, output: `${output}\nCould not start ssh: ${error.message}` })
+    })
+    child.on('close', (code) => {
+      clearTimeout(timer)
+      resolve({ exitCode: timedOut ? null : code, output })
+    })
+  })
+}

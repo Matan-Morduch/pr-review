@@ -8,7 +8,7 @@ import { improvementsForOrchestrator } from '../src/hub/improvements.ts'
 import { isAutomatic } from './automation.ts'
 import { hostOfPr, machineOfProject } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
-import { repoRoot } from './vm.ts'
+import { repoRoot, runAsUser } from './vm.ts'
 import {
   fromPrKey,
   fromPrText,
@@ -18,6 +18,7 @@ import {
   parseActions,
   runsByItself,
   slackPostText,
+  commandResultText,
   parseHandoffs,
   type OrchestratorAction,
   relayText,
@@ -268,7 +269,7 @@ const doAction = async (ticket: string, at: string, position: number): Promise<v
   if (action.status !== 'proposed' && action.status !== 'failed') throw new HttpError(409, 'Already done')
   const project = (await loadHub(false)).projects.find((candidate) => candidate.ticket === ticket)
   const knownTicket = action.ticket === ticket || project?.tickets.some((known) => known.id === action.ticket) === true
-  if (action.kind !== 'slack' && !(project && knownTicket)) {
+  if (action.kind !== 'slack' && action.kind !== 'command' && !(project && knownTicket)) {
     await changeAction(ticket, at, position, (before) => ({ ...before, status: 'failed', detail: `${action.ticket} is not a ticket of ${ticket}` }))
     return
   }
@@ -286,6 +287,10 @@ const doAction = async (ticket: string, at: string, position: number): Promise<v
       await send(ticket, slackPostText(action.thread, action.text), ORCHESTRATOR_MODEL, false, 0, true)
       return
     }
+    if (action.kind === 'command') {
+      void runCommand(ticket, at, position, action)
+      return
+    }
     if (action.kind === 'state') {
       const detail = await setTicketState(action.ticket, action.state ?? '')
       await changeAction(ticket, at, position, (before) => ({ ...before, status: 'done', detail }))
@@ -298,6 +303,32 @@ const doAction = async (ticket: string, at: string, position: number): Promise<v
   } catch (error) {
     await changeAction(ticket, at, position, (before) => ({ ...before, status: 'failed', detail: error instanceof Error ? error.message : String(error) }))
   }
+}
+
+const COMMAND_TIMEOUT_MS = 10 * 60_000
+const RELAY_WAIT_MS = 30_000
+const COMMAND_RELAY_TRIES = 40
+
+const runCommand = async (ticket: string, at: string, position: number, action: OrchestratorAction): Promise<void> => {
+  const cwd = action.cwd ?? ''
+  try {
+    const machine = await machineOfProject(ticket)
+    const { exitCode, output } = await runAsUser(machine.host, cwd, action.text, COMMAND_TIMEOUT_MS)
+    await changeAction(ticket, at, position, (before) => ({ ...before, status: exitCode === 0 ? 'done' : 'failed', exitCode, output, detail: exitCode === null ? 'Stopped after 10 minutes' : `Exit code ${exitCode}` }))
+    await relayCommand(ticket, commandResultText(cwd, action.text, exitCode, output))
+  } catch (error) {
+    await changeAction(ticket, at, position, (before) => ({ ...before, status: 'failed', detail: error instanceof Error ? error.message : String(error) }))
+  }
+}
+
+const relayCommand = async (ticket: string, text: string, tries = 0): Promise<void> => {
+  const busy = currentRun(orchestratorKey(ticket))?.status === 'running' || starting.has(ticket)
+  if (busy && tries < COMMAND_RELAY_TRIES) {
+    setTimeout(() => void relayCommand(ticket, text, tries + 1), RELAY_WAIT_MS)
+    return
+  }
+  if (busy) return
+  await send(ticket, text, ORCHESTRATOR_MODEL, false, 0, true).catch((error: unknown) => console.error(`[pr-review] ${orchestratorKey(ticket)} could not get the command output`, error))
 }
 
 const refreshHubSoon = () => loadHub(true).catch(() => undefined)

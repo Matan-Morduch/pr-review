@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { HubPr, HubProject } from './hub'
-import { orchestratorPrompt, parseHandoffs, relayText } from './orchestrator'
+import { ACTION_RULE, commandResultText, orchestratorPrompt, parseActions, parseHandoffs, relayText, runsByItself } from './orchestrator'
 
 const pr = (number: number, change: Partial<HubPr> = {}): HubPr => ({
   repo: 'acme/shop',
@@ -170,5 +170,32 @@ describe('orchestrator actions', () => {
     expect(state).toContain('<linear-comment ticket=')
     expect(state).toContain('<slack-reply thread=')
     expect(state).toContain('<start-agent ticket=')
+  })
+})
+
+describe('commands Matan runs from the app', () => {
+  const answer = 'Only you may re-key the baseline.\n<run-as-you cwd="/home/m/mono-wt/ancr-7518" why="Re-keys the 59 moved entries in go/lint-ratchet.json">.reviews/ancr-7518/rekey-remaining.sh; echo "exit=$?"\ngit diff --stat go/lint-ratchet.json</run-as-you>'
+
+  it('reads a run-as-you block as a command that waits for a click', () => {
+    const { text, actions } = parseActions(answer)
+    expect(text).toBe('Only you may re-key the baseline.')
+    expect(actions).toEqual([
+      { kind: 'command', ticket: '', cwd: '/home/m/mono-wt/ancr-7518', why: 'Re-keys the 59 moved entries in go/lint-ratchet.json', text: '.reviews/ancr-7518/rekey-remaining.sh; echo "exit=$?"\ngit diff --stat go/lint-ratchet.json', status: 'proposed' },
+    ])
+    expect(runsByItself(actions[0])).toBe(false)
+  })
+
+  it('ignores a block without an absolute folder or a command', () => {
+    expect(parseActions('<run-as-you cwd="mono" why="x">ls</run-as-you>').actions).toEqual([])
+    expect(parseActions('<run-as-you cwd="/a" why="x">  </run-as-you>').actions).toEqual([])
+  })
+
+  it('tells the orchestrator what came out', () => {
+    expect(commandResultText('/a', 'ls', 0, 'x.go\n')).toBe('Matan ran this in /a from the app:\n\n```\nls\n```\n\nIt exited with 0. Output (the last part when long):\n\n```\nx.go\n```')
+  })
+
+  it('teaches the block and that the app has no ! shortcut', () => {
+    expect(ACTION_RULE).toContain('<run-as-you cwd=')
+    expect(ACTION_RULE).toContain('never ask him to use a terminal')
   })
 })
