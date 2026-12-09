@@ -14,7 +14,7 @@ Since 2 Dec 2026 the app the user reviews in does **not** run from this folder.
 
 1. Before a deploy, `python3 scripts/pending-runs.py` must print exactly `CLEAR`. `deploy.sh` checks this itself and refuses otherwise. It prints `CLEAR` while runs on a machine (dev-vm) are in progress: those are detached from the app, keep working through a restart and are followed again afterwards, so a deploy may go out at any time (the user asked for this on 3 Dec 2026). Only a run marked "(lost by a restart)" (the feedback review, which runs on homebox itself) blocks a deploy.
 2. Never stop, kill or restart the service or the user's runs for any other reason.
-3. Batch changes: one deploy is one restart. Tell the user in one line before each deploy.
+3. One pull request, one deploy: finish your topic before you merge, so the app restarts once for it. Deploy right after your merge (see "Several Claude sessions work on this app at once") and say in one line that you did.
 4. To try something locally, start a server here on another port with its own data folder: `PR_REVIEW_PORT=5298 PR_REVIEW_DATA_DIR=/some/scratch/folder npm run dev`. Never point a second server at real review data: the merge queue timer would run twice.
 5. homebox reaches dev-vm with a service account (`pr-review-tunnel`, key in `~/.config/pr-review/` on homebox, never in this folder) and its own ssh key (`~/.ssh/id_ed25519_pr_review`). Do not copy, print or move either.
 
@@ -28,17 +28,18 @@ Server files are `vite.config.ts`, everything under `server/`, and every `src/` 
 
 **The rules:**
 
-The code is on GitHub, private: `Matan-Morduch/pr-review`. Every change goes through a pull request that Matan merges.
+The code is on GitHub, private: `Matan-Morduch/pr-review`. Pull requests exist only so several sessions can work at once without stepping on each other. Matan does not review them and there is no CI: you open your pull request as a normal one (not a draft), merge it yourself and deploy right after.
 
 1. **Never edit in the main checkout** (`~/Desktop/Projects/pr-review`). It only pulls and deploys. Make your own worktree and branch from the latest main first:
    `git -C ~/Desktop/Projects/pr-review fetch origin && git -C ~/Desktop/Projects/pr-review worktree add ~/Desktop/Projects/pr-review-wt/<topic> -b <topic> origin/main`, then `npm ci` in it.
 2. **Keep each change small and self-contained**: one topic per branch and per pull request. Before you start, look at what others are doing: `gh pr list -R Matan-Morduch/pr-review` and `git -C ~/Desktop/Projects/pr-review worktree list`.
 3. **Shared hot files** change often and conflict easily: `src/work/WorkPages.tsx`, `server/api.ts`, `src/api.ts`, `server/work.ts`, `src/hub/jobs.ts`, `src/styles.css`, `src/work/work.css`, `src/components/SettingsDialog.tsx`. Make the smallest edit there; put new UI in its own component file and new server logic in its own module.
-4. **To ship:** rebase on `origin/main`, run `npx tsc -b` (then `git checkout tsconfig.tsbuildinfo`) and `npx vitest run`, push your branch and open a pull request (`gh pr create -R Matan-Morduch/pr-review`). The description: what changes for Matan in plain words, how you checked it (tests, headless screenshots), and anything risky (data shape changes, server restarts). Then send Matan the link and stop. **Never merge your own pull request and never push to main.** When main moved and your PR conflicts, rebase and push your branch again (force-push only your own branch).
-5. **Deploy only after Matan merged**, and only when he asks: in the main checkout `git pull --ff-only && ./scripts/deploy.sh`. `deploy.sh` refuses to run outside the main checkout, off `main`, when main is not exactly `origin/main`, with uncommitted changes, or while another deploy runs. One deploy ships everything merged so far; say which PRs it includes.
+4. **To ship, all in one go:** rebase on `origin/main`, run `npx tsc -b` (then `git checkout tsconfig.tsbuildinfo`) and `npx vitest run`, push your branch, open a normal pull request (`gh pr create -R Matan-Morduch/pr-review`), and merge it yourself straight away (`gh pr merge <n> -R Matan-Morduch/pr-review --squash --delete-branch`). The description says in plain words what changed, how you checked it, and anything risky (data shape changes); it is the record of the change. Never push to main directly: always through your pull request. If the merge fails because main moved, rebase, push your branch again (force-push only your own branch) and merge.
+   A session started inside the Anchor mono folder gets mono's hook that forces `--draft` on `gh pr create`. That rule is mono's, not this app's: create it as asked, then `gh pr ready <n>` and merge.
+5. **Deploy right after every merge**, without asking: in the main checkout `git pull --ff-only && ./scripts/deploy.sh`. `deploy.sh` refuses to run outside the main checkout, off `main`, when main is not exactly `origin/main`, with uncommitted changes, or while another deploy runs; if it refuses because another deploy runs or main moved, pull and run it again. Tell Matan in one line which pull requests the deploy shipped.
 6. **Never undo another session's change** to make yours pass. If their change breaks yours, or yours needs theirs changed, stop and tell the user.
 7. **Data on homebox is shared by everyone.** Never hand-edit `~/pr-review/data` while the app runs unless the user asked for that exact repair, and back the file up first.
-8. Tell Matan at the start which topic you took, and at the end the pull request link.
+8. Tell Matan at the start which topic you took, and at the end the pull request link and that it is merged and deployed.
 
 ## A reload must not cost the user anything they built up
 
