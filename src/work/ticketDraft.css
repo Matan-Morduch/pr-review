@@ -1,0 +1,39 @@
+.tkd-card {
+  display: grid;
+  gap: 8px;
+  padding: 16px 18px;
+  cursor: pointer;
+  border: 1px solid var(--border-muted);
+  border-radius: 12px;
+  background: var(--bg-muted);
+}
+
+.tkd-card:hover,
+.tkd-card:focus-visible {
+  border-color: var(--border);
+}
+
+.tkd-title {
+  margin: 0;
+  font-size: calc(18px * var(--fs));
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.tkd-preview {
+  position: relative;
+  max-height: 11em;
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, #000 70%, transparent);
+}
+
+.tkd-pill {
+  color: var(--muted);
+}
+
+.tkd-confirm {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}

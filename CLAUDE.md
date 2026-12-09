@@ -65,6 +65,7 @@ The code is on GitHub, private: `Matan-Morduch/pr-review`. Every change goes thr
    - PRs where the builder-files notice was dismissed (`pr-review.skip-dismissed`); the skip rules themselves and the PRs they were applied to (server, `data/skip-review.json`)
    - work items: the ask bar draft per item (`pr-review.work-drafts`), half-written own answers per question (`pr-review.work-answers`), the New work page per kind (`pr-review.new-work`); notes, links, files, answers and the conversation (server, `data/work/`)
    - whether the finished projects on the hub are shown (`pr-review.hub-finished-open`)
+   - a half-edited Linear ticket draft per work item (`pr-review.ticket-edits`), dropped when Claude drafts again; the open ticket draft view (`pr-review.ticket-draft-open` in `sessionStorage`)
    - collapsed header, collapsed side panel, settings, shortcuts, text sizes
 3. New navigation or working state (a new kind of history, a selection, a filter, an open panel, a half-written text) gets the same treatment in the change that adds it.
 4. Known gaps, fix when touching them: the edit box of an existing comment, undo stack of viewed marks, scroll position per tab, the transcript cache of the console.
