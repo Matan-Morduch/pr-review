@@ -138,6 +138,15 @@ describe('applying a step result', () => {
     expect(ticket).toMatchObject({ kind: 'ticket', ticket: 'ANCR-9100', stage: 'understand' })
   })
 
+  it('a ticket made from an alert stays an investigation and only records the ticket', () => {
+    const alert = { ...emptyWork('w-def456', 'alert', 'dev-vm', AT), stage: 'assess' }
+    const drafted = server.applyResult(alert, 'idea-ticket', 'done', '{"ticket": {"title": "Explain the stuck payouts", "description": "d"}}', undefined, AT)
+    expect(drafted.stage).toBe('assess')
+    const created = server.applyResult(drafted, 'create-ticket', 'done', '{"created":"ANCR-9246"}', undefined, AT)
+    expect(created).toMatchObject({ kind: 'alert', stage: 'assess', ticket: 'ANCR-9246' })
+    expect(created.links.map((link) => link.url)).toContain('https://linear.app/sayanchor/issue/ANCR-9246')
+  })
+
   it('an idea answer updates the idea page', () => {
     const idea = emptyWork('w-def456', 'idea', 'dev-vm', AT)
     const next = server.applyResult(idea, 'ask', 'done', 'Good point.\n{"idea":{"title":"Acceptance tests","problem":"slow","keep":["db"],"change":[],"open":[]}}', undefined, AT)

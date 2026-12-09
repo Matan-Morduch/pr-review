@@ -429,7 +429,7 @@ export const applyResult = (item: WorkItem, step: StepName, status: 'done' | 'er
     messages: [...item.messages, { role: 'claude', text: shown, at, step, failed: failed || undefined }],
   }
   if (failed) return next
-  if (NEXT_STAGE[step]) next = { ...next, stage: NEXT_STAGE[step] }
+  if (NEXT_STAGE[step] && !(step === 'idea-ticket' && next.kind !== 'idea')) next = { ...next, stage: NEXT_STAGE[step] }
   if (step === 'design') next = { ...next, design: parseDesign(result) ?? next.design, designReadAt: at }
   if (step === 'understand') next = { ...next, understand: parseUnderstand(result) ?? next.understand }
   if (step === 'specify') {
@@ -465,7 +465,9 @@ export const applyResult = (item: WorkItem, step: StepName, status: 'done' | 'er
   if (step === 'idea-ticket') next = { ...next, ticketDraft: parseTicketDraft(result) ?? next.ticketDraft }
   if (step === 'create-ticket') {
     const ticket = parseCreatedTicket(result)
-    if (ticket) next = { ...next, kind: 'ticket', ticket, stage: 'understand', links: [...next.links, { url: `https://linear.app/sayanchor/issue/${ticket}`, kind: 'linear', addedAt: at, sentAt: at }] }
+    const link = { url: `https://linear.app/sayanchor/issue/${ticket}`, kind: 'linear' as const, addedAt: at, sentAt: at }
+    if (ticket && next.kind === 'idea') next = { ...next, kind: 'ticket', ticket, stage: 'understand', links: [...next.links, link] }
+    else if (ticket) next = { ...next, ticket, links: [...next.links, link] }
   }
   if (step === 'investigate' || (step === 'ask' && (next.kind === 'alert' || next.alert !== null))) next = { ...next, alert: parseAlert(result) ?? next.alert }
   if (step === 'fix') next = { ...next, fix: parseFix(result) ?? next.fix }
