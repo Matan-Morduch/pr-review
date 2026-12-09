@@ -37,6 +37,7 @@ import { cleanLink, firstStep, startLinks, investigationState, ticketsOfWork, ty
 import { type TicketNode, ticketTree } from './ticketTree'
 import { taskSteps } from './task'
 import { slackHref } from '../lib/slackLink'
+import { withTimeout } from '../lib/timeout'
 import { reachedSteps } from '../hub/agentSteps'
 import './work.css'
 
@@ -77,6 +78,9 @@ export const StartWorkButton = () => (
   </a>
 )
 
+const ALERTS_WAIT_MS = 20_000
+const NO_ANSWER = 'The app on homebox did not answer in 20 seconds. Check that this computer can reach homebox (a VPN can block it), then try again.'
+
 const go = (search: string) => (event: { preventDefault: () => void }) => {
   event.preventDefault()
   openPage(search)
@@ -109,13 +113,26 @@ export const StartPage = () => {
   const investigations = allItems?.filter((item) => item.kind === 'alert' || item.alert !== null) ?? null
   const [tickets, setTickets] = useState<{ tickets: OpenTicket[] | null; error: string | null } | null>(null)
   const [alerts, setAlerts] = useState<AlertsView | null>(null)
+  const [alertsError, setAlertsError] = useState<string | null>(null)
+  const [readingAlerts, setReadingAlerts] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
+  const loadAlerts = useCallback(() => {
+    setAlertsError(null)
+    withTimeout(fetchAlerts(), ALERTS_WAIT_MS, NO_ANSWER).then(setAlerts, (failure) => setAlertsError(errorText(failure)))
+  }, [])
+  const readChannels = () => {
+    setReadingAlerts(true)
+    setAlertsError(null)
+    withTimeout(refreshAlerts(), ALERTS_WAIT_MS, NO_ANSWER)
+      .then(setAlerts, (failure) => setAlertsError(errorText(failure)))
+      .finally(() => setReadingAlerts(false))
+  }
   const load = useCallback(() => {
     fetchWorkList(true).then((view) => setAllItems(view.items), (failure) => setError(errorText(failure)))
     fetchTicketsForMe(false).then(setTickets, (failure) => setTickets({ tickets: null, error: errorText(failure) }))
-    fetchAlerts().then(setAlerts, (failure) => setError(errorText(failure)))
-  }, [])
+    loadAlerts()
+  }, [loadAlerts])
   useEffect(load, [load])
   useEffect(() => {
     if (!alerts?.loading) return
@@ -303,11 +320,21 @@ export const StartPage = () => {
               {alerts?.loadedAt ? ` · ${timeAgo(alerts.loadedAt)}` : ''}. Nothing is investigated until you press Investigate.
             </span>
             <span className="file-spacer" />
-            <button className="btn" disabled={alerts?.loading} onClick={() => refreshAlerts().then(setAlerts, (failure) => setError(errorText(failure)))}>
-              {alerts?.loading ? 'Reading the channels…' : 'Read the channels'}
+            <button className="btn" disabled={readingAlerts || alerts?.loading} onClick={readChannels}>
+              {(readingAlerts || alerts?.loading) && <span className="mini-spinner" aria-hidden="true" />}
+              {readingAlerts ? 'Starting…' : alerts?.loading ? 'Reading the channels…' : 'Read the channels'}
             </button>
           </div>
           <div className="wk-table-body">
+            {alertsError && (
+              <div className="hub-text-changed wk-table-empty">
+                {alertsError}{' '}
+                <button className="btn" onClick={loadAlerts}>
+                  Try again
+                </button>
+              </div>
+            )}
+            {!alerts && !alertsError && <div className="muted wk-table-empty">Loading the alerts…</div>}
             {alerts?.warning && <div className="hub-text-changed wk-table-empty">{alerts.warning}</div>}
             {alerts?.error && <div className="hub-text-changed wk-table-empty">{alerts.error}</div>}
             {alerts && alerts.alerts.length === 0 && !alerts.loading && <div className="muted wk-table-empty">No open alerts.</div>}
