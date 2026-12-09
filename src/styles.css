@@ -8652,7 +8652,6 @@ body.pane-resizing iframe {
   --fs: calc(var(--fs-all) * var(--fs-comments));
   font-size: calc(15px * var(--fs));
   line-height: 1.6;
-  max-width: 900px;
   padding: 16px 28px 28px;
   overflow-x: auto;
 }
