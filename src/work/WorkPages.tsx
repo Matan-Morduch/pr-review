@@ -1224,34 +1224,60 @@ const SpecButton = ({ item }: { item: WorkView }) => {
   )
 }
 
-const PlanView = ({ item, step }: { item: WorkView; step: (body: { step: StepName } & Record<string, unknown>) => void }) => (
-  <>
-    <div className="wk-panel-head">
-      <h2>Plan</h2>
-      <span className="file-spacer" />
-      <SpecButton item={item} />
-    </div>
-    {item.audits.length > 0 && (
-      <section className="wk-panel">
-        <h2>Audits</h2>
-        {item.audits.map((audit, index) => (
-          <div key={index} className="wk-audit">
-            <span className={audit.status === 'pass' ? 'hub-text-approved' : 'hub-text-changed'}>{audit.status === 'pass' ? 'Pass' : 'Needs you'}</span> <b>{audit.name}</b>{' '}
-            <span className="muted">{audit.note}</span>
+const LET_CLAUDE_DECIDE = 'Decide each open point of the audit yourself: pick the simplest choice that is safe for money and data, and say in one line per point what you chose and why.'
+
+const PlanView = ({ item, step }: { item: WorkView; step: (body: { step: StepName } & Record<string, unknown>) => void }) => {
+  const [decisions, setDecisions] = useState('')
+  const open = item.audits.filter((audit) => audit.status !== 'pass')
+  const replan = (context: string) => {
+    step({ step: 'plan', context })
+    setDecisions('')
+  }
+  return (
+    <>
+      <div className="wk-panel-head">
+        <h2>Plan</h2>
+        <span className="file-spacer" />
+        <SpecButton item={item} />
+      </div>
+      {item.audits.length > 0 && (
+        <section className="wk-panel">
+          <h2>Audits</h2>
+          {item.audits.map((audit, index) => (
+            <div key={index} className="wk-audit">
+              <span className={audit.status === 'pass' ? 'hub-text-approved' : 'hub-text-changed'}>{audit.status === 'pass' ? 'Pass' : 'Needs you'}</span> <b>{audit.name}</b>{' '}
+              <span className="muted">{audit.note}</span>
+            </div>
+          ))}
+        </section>
+      )}
+      {open.length > 0 && !item.running && (
+        <section className="wk-confirm" aria-label="Your decisions for the audit">
+          <h2>Your decisions</h2>
+          <p className="wk-waiting-for">Answer the open points above. Claude writes them into plan.md and runs the audits again, in the same session.</p>
+          <textarea className="wk-editor wk-reply" value={decisions} onChange={(event) => setDecisions(event.target.value)} rows={4} placeholder="For example: a lost race on the invoice save retries once; no shutdown handling needed because…" aria-label="Your decisions" />
+          <div className="wk-actions">
+            <button className="btn btn-primary" disabled={!decisions.trim()} onClick={() => replan(decisions)}>
+              Write the plan again with these
+            </button>
+            <button className="btn" onClick={() => replan(LET_CLAUDE_DECIDE)} title="Claude picks the simplest safe choice for each point and tells you what it chose">
+              Let Claude decide
+            </button>
+            <span className="muted">Or talk it through in the chat on the right first.</span>
           </div>
-        ))}
-      </section>
-    )}
-    <div className="wk-actions">
-      <button className="btn" disabled={item.running} onClick={() => step({ step: 'plan' })}>
-        {item.audits.length > 0 ? 'Write the plan again' : 'Write the plan'}
-      </button>
-      <button className="btn btn-primary" disabled={item.running || item.audits.length === 0} onClick={() => step({ step: 'split' })}>
-        Write the tasks and split them
-      </button>
-    </div>
-  </>
-)
+        </section>
+      )}
+      <div className="wk-actions">
+        <button className="btn" disabled={item.running} onClick={() => step({ step: 'plan' })}>
+          {item.audits.length > 0 ? 'Write the plan again' : 'Write the plan'}
+        </button>
+        <button className={open.length > 0 ? 'btn' : 'btn btn-primary'} disabled={item.running || item.audits.length === 0} onClick={() => step({ step: 'split' })} title={open.length > 0 ? 'An audit still needs you: the tasks would be written from a plan with open points' : undefined}>
+          Write the tasks and split them
+        </button>
+      </div>
+    </>
+  )
+}
 
 const SliceCard = ({ slice, state }: { slice: Slice; state: string }) => (
   <div className={`wk-slice wk-slice-${state}`}>

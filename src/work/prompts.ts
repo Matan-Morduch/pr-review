@@ -105,6 +105,7 @@ export const planPrompt = () =>
   [
     'Step: plan.',
     'Run the Spec Kit plan step in your worktree, with its mandatory hooks (the cross-spec audit before, the architecture-readiness audit after). Do not continue past a hook that fails: report it.',
+    'When Matan adds decisions for this step, write each into plan.md where it belongs (keep the plan you already have, change only what the decisions touch), then run the audits again.',
     ANSWER_LAST,
     '{"audits": [{"name": "cross-spec audit", "status": "pass", "note": ""}]}',
   ].join('\n')
