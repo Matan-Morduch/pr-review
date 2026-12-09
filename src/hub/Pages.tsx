@@ -330,12 +330,12 @@ export const ProjectPage = ({ ticket }: { ticket: string }) => {
             </div>
             <WaitPanel ticket={project.ticket} />
             <StatusBar prs={project.prs} />
-            <StatusFilter prs={project.prs} />
             {project.error && <div className="banner">{project.error}</div>}
             <LinearNotice linear={hub?.linear ?? true} />
             {runRef && <RestackRun runRef={runRef} onDone={() => void refresh(true)} />}
             <OrchestratorPanel ticket={project.ticket} />
             <AutomationPanel ticket={project.ticket} prs={project.prs} teamPrs={project.teamPrs ?? []} ticketStates={Object.fromEntries(project.tickets.map((entry) => [entry.id, entry.state]))} />
+            <StatusFilter prs={project.prs} />
             <div className="project-layout">
               <section className="pr-tree" aria-label="PR tree">
                 <div className="pr-tree-head muted">
