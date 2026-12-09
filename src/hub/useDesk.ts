@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { fetchDesk, markDeskItem, tagProjectArea } from '../api'
-import { awake, type DeskArea, type DeskItem, inAreaOrder, type ProjectAreas } from './desk'
+import { type DeskArea, type DeskItem, type ProjectAreas } from './desk'
+import { type DeskFilter, deskOrder, deskSections } from './deskSections'
 
 interface DeskState {
   items: DeskItem[] | null
@@ -56,28 +57,34 @@ const current = () => state
 
 export const useDesk = (): DeskState => useSyncExternalStore(subscribe, current)
 
-const AWAKE_KEY = 'pr-review.desk-awake-only'
-let awakeOnly = window.localStorage.getItem(AWAKE_KEY) === '1'
-const awakeListeners = new Set<() => void>()
+const FILTER_KEY = 'pr-review.desk-filter'
+const LATER_KEY = 'pr-review.desk-later-open'
+let filter: DeskFilter = window.localStorage.getItem(FILTER_KEY) === 'you' ? 'you' : 'all'
+let laterOpen = window.localStorage.getItem(LATER_KEY) === '1'
+const viewListeners = new Set<() => void>()
+const subscribeView = (listener: () => void) => {
+  viewListeners.add(listener)
+  return () => viewListeners.delete(listener)
+}
+const emitView = () => viewListeners.forEach((listener) => listener())
 
-export const setAwakeOnly = (next: boolean) => {
-  awakeOnly = next
-  window.localStorage.setItem(AWAKE_KEY, next ? '1' : '0')
-  awakeListeners.forEach((listener) => listener())
+export const setDeskFilter = (next: DeskFilter) => {
+  filter = next
+  window.localStorage.setItem(FILTER_KEY, next)
+  emitView()
 }
 
-export const useAwakeOnly = (): boolean =>
-  useSyncExternalStore(
-    (listener) => {
-      awakeListeners.add(listener)
-      return () => awakeListeners.delete(listener)
-    },
-    () => awakeOnly,
-  )
+export const toggleLater = () => {
+  laterOpen = !laterOpen
+  window.localStorage.setItem(LATER_KEY, laterOpen ? '1' : '0')
+  emitView()
+}
 
-export const shownOnDesk = (items: DeskItem[], onlyAwake: boolean): DeskItem[] => (onlyAwake ? awake(items) : items)
+export const useDeskFilter = (): DeskFilter => useSyncExternalStore(subscribeView, () => filter)
 
-export const deskItems = (): DeskItem[] => inAreaOrder(shownOnDesk(state.items ?? [], awakeOnly), state.areas)
+export const useLaterOpen = (): boolean => useSyncExternalStore(subscribeView, () => laterOpen)
+
+export const deskItems = (): DeskItem[] => deskOrder(deskSections(state.items ?? [], state.areas, filter), laterOpen)
 
 export const markDesk = (mark: Parameters<typeof markDeskItem>[0]): Promise<void> => markDeskItem(mark).then(showAnswer).catch(showFailure)
 

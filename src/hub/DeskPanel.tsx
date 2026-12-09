@@ -2,29 +2,24 @@ import { useWaits } from './useWaits'
 import {
   BeakerIcon,
   BugIcon,
-  CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   CommentDiscussionIcon,
-  FileDirectoryIcon,
   FlameIcon,
   GitPullRequestIcon,
   HourglassIcon,
   LightBulbIcon,
-  MoonIcon,
-  SunIcon,
   TasklistIcon,
 } from '@primer/octicons-react'
 import { useEffect, useSyncExternalStore } from 'react'
 import { openPage, pageVisit, subscribeToPages } from '../lib/pageHistory'
 import { keyHint, keyPressed, useSettings } from '../lib/settings'
 import { inPageChange, setUrlParams, useSearch } from '../lib/urlParam'
-import { type DeskGroup, type DeskItem, type DeskKind, deskAreas, deskKeyOf, nextYourTurn, stepDesk } from './desk'
-import { deskItems, markDesk, setAwakeOnly, shownOnDesk, useAwakeOnly, useDesk } from './useDesk'
-import { AreaTag } from './AreaTag'
+import { type DeskArea, type DeskItem, type DeskKind, deskKeyOf, nextYourTurn, stepDesk } from './desk'
+import { type DeskSection, type DeskSectionId, deskSections, laterSummary } from './deskSections'
+import { deskItems, markDesk, setDeskFilter, toggleLater, useDesk, useDeskFilter, useLaterOpen } from './useDesk'
 import { type HubProject, projectLink } from './hub'
-import { type ProjectDrag, sideOf } from './projectDrag'
-import { useDrawer } from './useHub'
+import './desk.css'
 
 const ICON: Record<DeskKind, typeof BugIcon> = {
   pr: GitPullRequestIcon,
@@ -133,15 +128,18 @@ export const DeskWatch = () => {
   return null
 }
 
-const DeskRow = ({ item, current }: { item: DeskItem; current: boolean }) => {
+const AREA_PILL: Partial<Record<DeskArea, string>> = { production: 'Production', escalation: 'R&D escalation' }
+
+const DeskRow = ({ item, current, area }: { item: DeskItem; current: boolean; area: DeskArea }) => {
   const Icon = ICON[item.kind]
-  const snoozed = item.snoozed
+  const pill = AREA_PILL[area]
   return (
     <div className={`desk-row desk-${item.group}${current ? ' desk-current' : ''}${item.fresh ? ' desk-fresh' : ''}`}>
       <a
         className="desk-main"
         href={item.href}
         aria-current={current ? 'page' : undefined}
+        title={item.title}
         onClick={(event) => {
           if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
           event.preventDefault()
@@ -155,30 +153,28 @@ const DeskRow = ({ item, current }: { item: DeskItem; current: boolean }) => {
         <span className="desk-text">
           <span className="desk-title">{item.title}</span>
           <span className="desk-meta">
+            {pill && <span className={`desk-area-pill desk-area-pill-${area}`}>{pill}</span>}
             <span className="hub-code">{item.code === item.project ? CODE_OF_KIND[item.kind] : item.code}</span>
             {item.note && <span className="desk-note">{item.note}</span>}
           </span>
         </span>
       </a>
       <span className="desk-tools">
-        {snoozed ? (
-          <button className="desk-tool" title="Wake it now" aria-label="Wake it now" onClick={() => void markDesk({ key: item.key, action: 'unsnooze' })}>
-            <SunIcon size={12} />
+        {item.snoozed ? (
+          <button className="desk-word" title="Wake it now" onClick={() => void markDesk({ key: item.key, action: 'unsnooze' })}>
+            Wake
           </button>
         ) : (
-          <>
-            <button
-              className="desk-tool"
-              title={`Snooze an hour${keyHint('deskSnooze')}. Shift-click: till tomorrow 9:00`}
-              aria-label="Snooze"
-              onClick={(event) => void snooze(item, event.shiftKey ? tomorrowMorning(new Date()) : new Date(Date.now() + HOUR_MS).toISOString())}
-            >
-              <MoonIcon size={12} />
-            </button>
-          </>
+          <button
+            className="desk-word"
+            title={`Snooze an hour${keyHint('deskSnooze')}. Shift-click: till tomorrow 9:00`}
+            onClick={(event) => void snooze(item, event.shiftKey ? tomorrowMorning(new Date()) : new Date(Date.now() + HOUR_MS).toISOString())}
+          >
+            Snooze
+          </button>
         )}
-        <button className="desk-tool" title={`Done: off the desk until something about it changes${keyHint('deskDone')}`} aria-label="Done" onClick={() => void done(item)}>
-          <CheckIcon size={12} />
+        <button className="desk-word" title={`Done: off the desk until something about it changes${keyHint('deskDone')}`} onClick={() => void done(item)}>
+          Done
         </button>
       </span>
     </div>
@@ -190,172 +186,91 @@ const keyText = (...ids: Parameters<typeof keyHint>) =>
     .replace(/[()]/g, '')
     .trim()
 
-interface ProjectBlock {
-  ticket: string
-  title: string
-  rows: DeskItem[]
-}
+const SECTION_HEAD: Record<DeskSectionId, string> = { you: 'Needs you', working: 'Claude is working', later: 'Later' }
 
-const blocksOf = (items: DeskItem[], projects: HubProject[]): ProjectBlock[] => {
-  const known = projects.map((project) => project.ticket)
-  const blocks: ProjectBlock[] = projects.map((project) => ({
-    ticket: project.ticket,
-    title: project.title === project.ticket ? '' : project.title,
-    rows: items.filter((item) => item.project === project.ticket),
-  }))
-  const others = items.filter((item) => !known.includes(item.project))
-  return [...blocks, { ticket: '', title: 'Not in a project', rows: others }].filter((block) => block.rows.length > 0)
-}
-
-const Caret = ({ open, onToggle, label }: { open: boolean; onToggle: () => void; label: string }) => (
-  <button
-    className="drawer-caret"
-    onClick={(event) => {
-      event.preventDefault()
-      onToggle()
-    }}
-    aria-expanded={open}
-    aria-label={open ? `Collapse ${label}` : `Expand ${label}`}
-  >
-    {open ? <ChevronDownIcon size={12} /> : <ChevronRightIcon size={12} />}
-  </button>
-)
-
-const ProjectHead = ({ block, drag, open, onToggle }: { block: ProjectBlock; drag: ProjectDrag; open: boolean; onToggle: () => void }) => {
-  const yours = block.rows.filter((item) => item.group === 'you').length
-  const working = block.rows.filter((item) => item.group === 'working').length
-  if (block.ticket === '')
-    return (
-      <div className="desk-project">
-        <Caret open={open} onToggle={onToggle} label={block.title} />
-        <span className="desk-project-title muted">{block.title}</span>
-      </div>
-    )
-  return (
-    <div
-      className={`desk-project${drag.over?.ticket === block.ticket ? ` drawer-drop-${drag.over.side}` : ''}`}
-      draggable
-      tabIndex={0}
-      onDragStart={(event) => {
-        event.dataTransfer.effectAllowed = 'move'
-        event.dataTransfer.setData('text/plain', block.ticket)
-        drag.start(block.ticket)
-      }}
-      onDragOver={(event) => {
-        if (!drag.dragging || drag.dragging === block.ticket) return
-        event.preventDefault()
-        drag.hover(block.ticket, sideOf(event))
-      }}
-      onDrop={(event) => {
-        event.preventDefault()
-        drag.drop(block.ticket, sideOf(event))
-      }}
-      onDragEnd={drag.end}
-      onKeyDown={(event) => {
-        if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
-        event.preventDefault()
-        drag.nudge(block.ticket, event.key === 'ArrowUp' ? -1 : 1)
-      }}
-      title="Your priority: drag to move it, or focus it and press ⌥↑ / ⌥↓. The same order as the Projects tab"
-    >
-      <Caret open={open} onToggle={onToggle} label={block.ticket} />
-      <FileDirectoryIcon size={13} className="desk-project-icon" />
-      <a className="desk-project-title" href={projectLink(block.ticket)} draggable={false}>
-        <span className="hub-code">{block.ticket}</span> {block.title}
-      </a>
-      <AreaTag project={block.ticket} />
-      {working > 0 && (
-        <span className="count-badge count-working" title={`${working} with Claude`}>
-          <span className="mini-spinner" aria-hidden="true" />
-          {working}
-        </span>
-      )}
-      {yours > 0 && (
-        <span className="count-badge count-you" title={`${yours} need you`}>
-          {yours}
-        </span>
-      )}
-    </div>
+const BlockHead = ({ project, title }: { project: string; title: string }) =>
+  project === '' ? (
+    <div className="desk-block-head">No project</div>
+  ) : (
+    <a className="desk-block-head" href={projectLink(project)} title={title ? `${project} ${title}` : project}>
+      <span className="hub-code">{project}</span>
+      {title && <span className="desk-block-title">{title}</span>}
+    </a>
   )
-}
 
-export const DeskList = ({ projects, drag }: { projects: HubProject[]; drag: ProjectDrag }) => {
+const Blocks = ({ section, titles, current }: { section: DeskSection; titles: Map<string, string>; current: string | null }) =>
+  section.blocks.map((block) => (
+    <div key={block.project || 'none'} className="desk-block">
+      <BlockHead project={block.project} title={titles.get(block.project) ?? ''} />
+      {block.rows.map((item) => (
+        <DeskRow key={item.key} item={item} current={item.key === current} area={section.areaOf(item)} />
+      ))}
+    </div>
+  ))
+
+export const DeskList = ({ projects }: { projects: HubProject[] }) => {
   const { items: all, areas: tags, error } = useDesk()
   const waits = useWaits()
-  const onlyAwake = useAwakeOnly()
+  const filter = useDeskFilter()
+  const laterOpen = useLaterOpen()
   const key = useCurrentKey()
-  const { isClosed, toggleRow } = useDrawer()
   if (!all) return <div className="muted drawer-empty">{error ? `Could not load the desk: ${error}` : 'Loading the desk…'}</div>
-  const items = shownOnDesk(all, onlyAwake)
-  const sleeping = all.length - all.filter((item) => !item.snoozed).length
+  const sections = deskSections(all, tags, filter)
   const waiting = waits.filter((wait) => wait.state === 'waiting')
+  const titles = new Map(projects.map((project) => [project.ticket, project.title === project.ticket ? '' : project.title]))
+  const yours = all.filter((item) => item.group === 'you').length
+  const shown = all.filter((item) => item.group !== 'parked').length
+  const later = sections.find((section) => section.id === 'later') ?? null
+  const summary = laterSummary(all, waiting.length)
+  const currentInLater = later?.items.find((item) => item.key === key) ?? null
   return (
     <div className="desk" aria-label="Desk">
-      <div className="desk-filter" role="radiogroup" aria-label="Which items to show">
-        <button role="radio" aria-checked={!onlyAwake} className={onlyAwake ? '' : 'desk-filter-on'} onClick={() => setAwakeOnly(false)} title="Show everything, snoozed items too">
-          All
+      <div className="desk-seg" role="radiogroup" aria-label="Which items to show">
+        <button role="radio" aria-checked={filter === 'you'} className={filter === 'you' ? 'desk-seg-on' : ''} onClick={() => setDeskFilter('you')} title="Only what waits for you">
+          Needs you · {yours}
         </button>
-        <button role="radio" aria-checked={onlyAwake} className={onlyAwake ? 'desk-filter-on' : ''} onClick={() => setAwakeOnly(true)} title="Hide snoozed items">
-          <SunIcon size={12} /> Awake
+        <button role="radio" aria-checked={filter === 'all'} className={filter === 'all' ? 'desk-seg-on' : ''} onClick={() => setDeskFilter('all')} title="Also what Claude is working on">
+          All · {shown}
         </button>
-        {waiting.length > 0 && (
-          <span className="muted desk-filter-count" title={waiting.map((wait) => `${wait.ticket}: ${wait.reason}`).join('\n')}>
-            <HourglassIcon size={11} />{' '}
-            {waiting.map((wait, index) => (
-              <span key={wait.ticket}>
-                {index > 0 ? ', ' : ''}
-                <a href={projectLink(wait.ticket)}>{wait.ticket}</a>
-              </span>
-            ))}{' '}
-            waiting, hidden
-          </span>
-        )}
-        {sleeping > 0 && (
-          <span className="muted desk-filter-count">
-            <MoonIcon size={11} /> {sleeping} snoozed
-            {onlyAwake ? ', hidden' : ''}
-          </span>
-        )}
       </div>
       {error && <div className="muted drawer-empty">Could not refresh: {error}</div>}
-      {items.length === 0 && <div className="muted drawer-empty">{all.length > 0 ? 'Nothing awake needs you right now.' : 'Nothing needs you right now.'}</div>}
-      {deskAreas(items, tags).map((area) => {
-        const closed = isClosed(`desk-area:${area.area}`)
-        const yours = area.items.filter((item) => item.group === 'you').length
-        return (
-          <div key={area.area} className={`desk-area desk-area-${area.area}`}>
-            <div className="desk-area-head">
-              <Caret open={!closed} onToggle={() => toggleRow(`desk-area:${area.area}`)} label={area.label} />
-              <button className="desk-area-title" onClick={() => toggleRow(`desk-area:${area.area}`)} aria-expanded={!closed}>
-                {area.label}
-              </button>
-              <span className="muted desk-area-count">{area.items.length}</span>
-              {yours > 0 && (
-                <span className="count-badge count-you" title={`${yours} need you`}>
-                  {yours}
-                </span>
-              )}
+      {!sections.some((section) => section.id === 'you') && <div className="muted drawer-empty">Nothing needs you right now.</div>}
+      {sections
+        .filter((section) => section.id !== 'later')
+        .map((section) => (
+          <section key={section.id} className={`desk-section desk-section-${section.id}`} aria-label={SECTION_HEAD[section.id]}>
+            <div className="desk-section-head">
+              <span className="desk-section-dot" aria-hidden="true" />
+              {SECTION_HEAD[section.id]}
+              <span className="muted">{section.items.length}</span>
             </div>
-            {!closed && (
-              <>
-                {blocksOf(area.items, projects).map((block) => (
-                  <section key={block.ticket || 'none'} className={`desk-group${drag.dragging === block.ticket && block.ticket ? ' drawer-dragging' : ''}`}>
-                    <ProjectHead block={block} drag={drag} open={!isClosed(`desk:${block.ticket || 'none'}`)} onToggle={() => toggleRow(`desk:${block.ticket || 'none'}`)} />
-                    {block.rows
-                      .filter((item) => !isClosed(`desk:${block.ticket || 'none'}`) || item.key === key)
-                      .map((item) => (
-                        <DeskRow key={item.key} item={item} current={item.key === key} />
-                      ))}
-                  </section>
-                ))}
-              </>
-            )}
-          </div>
-        )
-      })}
+            <Blocks section={section} titles={titles} current={key} />
+          </section>
+        ))}
+      {summary && (
+        <section className="desk-section desk-section-later" aria-label="Later">
+          <button className="desk-later-head" onClick={toggleLater} aria-expanded={laterOpen}>
+            {laterOpen ? <ChevronDownIcon size={12} /> : <ChevronRightIcon size={12} />}
+            <span className="desk-later-label">Later</span>
+            <span className="muted">{summary}</span>
+          </button>
+          {later && laterOpen && <Blocks section={later} titles={titles} current={key} />}
+          {later && !laterOpen && currentInLater && <DeskRow item={currentInLater} current area={later.areaOf(currentInLater)} />}
+          {laterOpen &&
+            waiting.map((wait) => (
+              <div key={wait.ticket} className="desk-waiting" title={wait.reason}>
+                <HourglassIcon size={12} />
+                <a className="hub-code" href={projectLink(wait.ticket)}>
+                  {wait.ticket}
+                </a>
+                <span className="muted">waits for an answer; its items are hidden until then</span>
+              </div>
+            ))}
+        </section>
+      )}
       <div className="muted drawer-legend">
-        Projects in your priority order: drag a project to move it. {keyText('deskNext')} next thing that needs you · {keyText('deskDown', 'deskUp')} move · {keyText('deskDone')} done ·{' '}
-        {keyText('deskSnooze')} snooze an hour. An item you opened stays here until you mark it done.
+        {keyText('deskNext')} next that needs you · {keyText('deskDown', 'deskUp')} move · {keyText('deskDone')} done · {keyText('deskSnooze')} snooze an hour. An item you opened stays
+        here until you mark it done. Set project order on the Projects tab.
       </div>
     </div>
   )

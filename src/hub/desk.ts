@@ -441,8 +441,6 @@ export const stepDesk = (items: DeskItem[], current: string | null, by: 1 | -1):
   return items[at + by] ?? null
 }
 
-export const awake = (items: readonly DeskItem[]): DeskItem[] => items.filter((item) => !item.snoozed)
-
 const AREAS: { area: DeskArea; label: string }[] = [
   { area: 'escalation', label: 'R&D escalations' },
   { area: 'production', label: 'Production issues' },
@@ -470,7 +468,7 @@ export const projectArea = (items: DeskItem[], tags: ProjectAreas, project: stri
   return tag ? { area: tag, tagged: true } : { area: autoAreas(items).get(project) ?? 'other', tagged: false }
 }
 
-const shownAreaOf = (items: DeskItem[], tags: ProjectAreas) => {
+export const shownAreaOf = (items: DeskItem[], tags: ProjectAreas) => {
   const ofProject = autoAreas(items)
   return (item: DeskItem): DeskArea => (item.project === '' ? item.area : (tags[item.project] ?? ofProject.get(item.project) ?? item.area))
 }

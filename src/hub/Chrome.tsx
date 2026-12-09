@@ -598,7 +598,7 @@ export const Drawer = ({ current }: { current: Current }) => {
           <span className="file-spacer" />
           <a href="?">Hub</a>
         </div>
-        {tab === 'desk' && <DeskList projects={hub?.projects ?? []} drag={projectDrag} />}
+        {tab === 'desk' && <DeskList projects={hub?.projects ?? []} />}
         {tab === 'projects' && hub && (
           <div className="drawer-tools">
             <StatusFilter prs={hub.projects.flatMap((project) => project.prs)} compact />
