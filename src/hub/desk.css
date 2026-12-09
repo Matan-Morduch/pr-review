@@ -1,0 +1,177 @@
+.desk-seg {
+  display: flex;
+  gap: 2px;
+  margin: 2px 8px 10px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--bg-inset);
+}
+
+.desk-seg button {
+  flex: 1;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: 600 calc(12px * var(--fs)) var(--sans);
+  cursor: pointer;
+}
+
+.desk-seg button:hover {
+  background: var(--hover);
+}
+
+.desk-seg button.desk-seg-on {
+  background: var(--control);
+  color: var(--text);
+}
+
+.desk-section + .desk-section {
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-muted);
+}
+
+.desk-section-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 2px 8px 4px;
+  font-size: calc(13px * var(--fs));
+  font-weight: 600;
+}
+
+.desk-section-head .muted {
+  font-weight: 400;
+  font-size: calc(12px * var(--fs));
+}
+
+.desk-section-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--you);
+}
+
+.desk-section-working .desk-section-dot {
+  background: var(--machine);
+}
+
+.desk-block {
+  margin-bottom: 4px;
+}
+
+.desk-block-head {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  overflow: hidden;
+  padding: 6px 8px 2px;
+  font-size: calc(12px * var(--fs));
+  color: var(--muted);
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+a.desk-block-head:hover .desk-block-title {
+  color: var(--text);
+}
+
+.desk-block-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.desk .desk-title {
+  display: -webkit-box;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: normal;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.desk .desk-parked .desk-title {
+  font-weight: 400;
+}
+
+.desk .desk-meta {
+  flex-wrap: wrap;
+  align-items: center;
+  font-size: calc(12px * var(--fs));
+}
+
+.desk-area-pill {
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: calc(11px * var(--fs));
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.desk-area-pill-production {
+  background: color-mix(in srgb, var(--red) 20%, transparent);
+  color: var(--red);
+}
+
+.desk-area-pill-escalation {
+  background: var(--you-tint);
+  color: var(--you);
+}
+
+.desk .desk-tools {
+  gap: 4px;
+  padding-right: 6px;
+}
+
+.desk-current .desk-tools {
+  display: flex;
+}
+
+.desk-word {
+  padding: 4px 7px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--control);
+  color: var(--text);
+  font: 500 calc(11px * var(--fs)) var(--sans);
+  cursor: pointer;
+}
+
+.desk-word:hover {
+  background: var(--control-hover);
+}
+
+.desk-later-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: calc(12px * var(--fs)) var(--sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.desk-later-head:hover {
+  background: var(--hover);
+}
+
+.desk-later-label {
+  font-size: calc(13px * var(--fs));
+  font-weight: 600;
+}
+
+.desk-waiting {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 8px 6px 28px;
+  font-size: calc(12px * var(--fs));
+  color: var(--muted);
+}
