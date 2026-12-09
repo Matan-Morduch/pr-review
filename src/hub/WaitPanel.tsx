@@ -9,8 +9,9 @@ import '../work/work.css'
 
 const POLL_MS = 60_000
 
-const WaitForm = ({ ticket, wait, onSaved, onCancel }: { ticket: string; wait: Wait | null; onSaved: (view: WaitsView) => void; onCancel: () => void }) => {
-  const [reason, setReason] = useState(wait?.reason ?? 'Support OK to run the migration')
+const WaitForm = ({ ticket, wait, onSaved, onCancel, reasonHint, ticketFirst }: { ticket: string; wait: Wait | null; onSaved: (view: WaitsView) => void; onCancel: () => void; reasonHint: string; ticketFirst: boolean }) => {
+  const [reason, setReason] = useState(wait?.reason ?? reasonHint)
+  const [onTicket, setOnTicket] = useState(wait?.onTicket ?? ticketFirst)
   const [thread, setThread] = useState(wait?.thread ?? '')
   const [days, setDays] = useState(DEFAULT_WAIT_DAYS)
   const [error, setError] = useState<string | null>(null)
@@ -22,7 +23,7 @@ const WaitForm = ({ ticket, wait, onSaved, onCancel }: { ticket: string; wait: W
         event.preventDefault()
         setSaving(true)
         setError(null)
-        startWait({ ticket, reason, thread, days })
+        startWait({ ticket, reason, thread, days, onTicket })
           .then(onSaved)
           .catch((failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)))
           .finally(() => setSaving(false))
@@ -31,6 +32,10 @@ const WaitForm = ({ ticket, wait, onSaved, onCancel }: { ticket: string; wait: W
       <label>
         <span className="muted">Waiting for</span>
         <input className="wk-input" value={reason} onChange={(event) => setReason(event.target.value)} aria-label="What you wait for" />
+      </label>
+      <label className="wait-check">
+        <input type="checkbox" checked={onTicket} onChange={(event) => setOnTicket(event.target.checked)} />
+        <span>Wake on a new comment on {ticket} in Linear, from anyone but you</span>
       </label>
       <label>
         <span className="muted">Wake on a reply in this Slack thread (optional)</span>
@@ -48,7 +53,7 @@ const WaitForm = ({ ticket, wait, onSaved, onCancel }: { ticket: string; wait: W
         <button className="btn" type="button" onClick={onCancel}>
           Cancel
         </button>
-        <span className="muted">Everything of {ticket} leaves the Desk until then.{thread.trim() ? ' The thread is checked every 30 minutes.' : ''}</span>
+        <span className="muted">Everything of {ticket} leaves the Desk until then.{thread.trim() || onTicket ? ' Checked every 30 minutes.' : ''}</span>
       </div>
       {error && <div className="banner banner-error">{error}</div>}
     </form>
@@ -98,7 +103,7 @@ const PingCard = ({ wait, act }: { wait: Wait; act: (work: () => Promise<WaitsVi
   )
 }
 
-export const WaitPanel = ({ ticket }: { ticket: string }) => {
+export const WaitPanel = ({ ticket, reasonHint = 'Support OK to run the migration', ticketFirst = false }: { ticket: string; reasonHint?: string; ticketFirst?: boolean }) => {
   const [view, setView] = useState<WaitsView | null>(null)
   const [editing, setEditing] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -131,6 +136,8 @@ export const WaitPanel = ({ ticket }: { ticket: string }) => {
         <WaitForm
           ticket={ticket}
           wait={wait}
+          reasonHint={reasonHint}
+          ticketFirst={ticketFirst}
           onSaved={(saved) => {
             setView(saved)
             setWaits(saved.waits)
@@ -163,8 +170,9 @@ export const WaitPanel = ({ ticket }: { ticket: string }) => {
             <span className="muted">{view.checking ? 'checking now…' : wait.checkedAt ? `checked ${timeAgo(wait.checkedAt)}` : 'not checked yet'}</span>
           </>
         )}
+        {wait.onTicket && !wait.thread && <span className="muted">{wait.checkedAt ? `checked ${timeAgo(wait.checkedAt)}` : 'not checked yet'}</span>}
         <span className="file-spacer" />
-        {wait.thread && (
+        {(wait.thread || wait.onTicket) && (
           <button className="btn btn-small" disabled={view.checking} onClick={() => act(checkWaitsNow)}>
             Check now
           </button>
@@ -180,7 +188,7 @@ export const WaitPanel = ({ ticket }: { ticket: string }) => {
     )
   if (wait.state === 'answered' && wait.reply)
     return (
-      <NeedsYou title="Support answered" label="Your wait is over" note={`${wait.reason} · ${wait.reply.who}, ${timeAgo(wait.reply.at)} · ${wait.reply.label}`}>
+      <NeedsYou title={`${wait.reply.who} ${wait.reply.label === 'comment' ? `commented on ${wait.ticket}` : 'answered'}`} label="Your wait is over" note={`${wait.reason} · ${wait.reply.who}, ${timeAgo(wait.reply.at)} · ${wait.reply.label}`}>
         <blockquote className="wait-reply">{wait.reply.text}</blockquote>
         <div className="wk-actions">
           {wait.thread && (

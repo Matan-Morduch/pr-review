@@ -21,6 +21,7 @@ export interface Wait {
   reply: WaitReply | null
   ping: string | null
   pingSentAt: string | null
+  onTicket?: boolean
 }
 
 export interface ThreadCheck {
@@ -36,7 +37,7 @@ export const WAIT_CHECK_MS = 30 * 60_000
 
 export class WaitError extends Error {}
 
-export const newWait = (ticket: string, reason: string, thread: string, days: number, now: Date): Wait => {
+export const newWait = (ticket: string, reason: string, thread: string, days: number, now: Date, onTicket = false): Wait => {
   const id = ticket.trim().toUpperCase()
   if (!TICKET.test(id)) throw new WaitError('Which ticket?')
   const link = thread.trim()
@@ -53,6 +54,7 @@ export const newWait = (ticket: string, reason: string, thread: string, days: nu
     reply: null,
     ping: null,
     pingSentAt: null,
+    onTicket,
   }
 }
 
@@ -99,13 +101,16 @@ export const parseCheck = (answer: string): ThreadCheck[] => {
     }))
 }
 
+const wakeOn = (wait: Wait, replies: readonly WaitReply[], now: Date): Wait => {
+  const fresh = replies.filter((reply) => Date.parse(reply.at) > Date.parse(wait.since)).sort((left, right) => Date.parse(right.at) - Date.parse(left.at))
+  return fresh.length > 0 ? { ...wait, state: 'answered', reply: fresh[0], checkedAt: now.toISOString() } : { ...wait, checkedAt: now.toISOString() }
+}
+
 export const applyCheck = (waits: readonly Wait[], checks: readonly ThreadCheck[], now: Date): Wait[] =>
-  waits.map((wait) => {
-    if (wait.state !== 'waiting') return wait
-    const replies = checks.find((check) => check.thread === wait.thread)?.replies ?? []
-    const fresh = replies.filter((reply) => Date.parse(reply.at) > Date.parse(wait.since)).sort((left, right) => Date.parse(right.at) - Date.parse(left.at))
-    return fresh.length > 0 ? { ...wait, state: 'answered', reply: fresh[0], checkedAt: now.toISOString() } : { ...wait, checkedAt: now.toISOString() }
-  })
+  waits.map((wait) => (wait.state === 'waiting' && wait.thread ? wakeOn(wait, checks.find((check) => check.thread === wait.thread)?.replies ?? [], now) : wait))
+
+export const applyComments = (waits: readonly Wait[], ticket: string, comments: readonly { who: string; at: string; text: string }[], now: Date): Wait[] =>
+  waits.map((wait) => (wait.state === 'waiting' && wait.onTicket && wait.ticket === ticket ? wakeOn(wait, comments.map((comment) => ({ ...comment, text: comment.text.slice(0, 500), label: 'comment' })), now) : wait))
 
 export const pingPrompt = (thread: string, text: string): string =>
   [
@@ -124,10 +129,10 @@ const daysSince = (iso: string, now: Date) => {
 
 export const waitNote = (wait: Wait, now: Date): string =>
   wait.state === 'answered' && wait.reply
-    ? `Support answered (${wait.reply.label}): ${wait.reply.text}`
+    ? `${wait.reply.who} ${wait.reply.label === 'comment' ? 'commented' : `answered${wait.reply.label !== 'other' ? ` (${wait.reply.label})` : ''}`}: ${wait.reply.text}`
     : wait.state === 'timeout'
       ? `${Math.round((Date.parse(wait.until) - Date.parse(wait.since)) / DAY_MS)} days, no answer: ping support`
-      : `${wait.reason} · ${daysSince(wait.since, now)}, wakes on ${wait.thread ? 'a reply or ' : ''}${shortDate(wait.until)}`
+      : `${wait.reason} · ${daysSince(wait.since, now)}, wakes on ${[wait.thread ? 'a reply' : '', wait.onTicket ? `a comment on ${wait.ticket}` : ''].filter(Boolean).join(', ')}${wait.thread || wait.onTicket ? ' or ' : ''}${shortDate(wait.until)}`
 
 export const waitCandidates = (waits: readonly Wait[], now: Date): DeskCandidate[] =>
   waits.filter((wait) => wait.state !== 'waiting').map((wait) => ({

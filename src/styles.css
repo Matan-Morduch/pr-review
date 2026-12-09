@@ -8763,3 +8763,8 @@ body.pane-resizing iframe {
 .drawer-row-waiting .drawer-code {
   opacity: 0.6;
 }
+.wait-form .wait-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

@@ -88,6 +88,17 @@ export const saveDevtestMailbox = async (body: Record<string, unknown>) => {
   return devtestMailboxView()
 }
 
+export const commentsByOthers = async (ticket: string): Promise<{ who: string; at: string; text: string }[]> => {
+  const key = (await readConfig()).linearApiKey
+  if (!key) throw new Error('Linear is not connected')
+  const data = await linearRequest<{ viewer: { id: string }; issue: { comments: { nodes: { body: string; createdAt: string; user: { id: string; name: string } | null }[] } } | null }>(
+    key,
+    'query($id: String!) { viewer { id } issue(id: $id) { comments(first: 100) { nodes { body createdAt user { id name } } } } }',
+    { id: ticket },
+  )
+  return (data.issue?.comments.nodes ?? []).filter((comment) => comment.user && comment.user.id !== data.viewer.id).map((comment) => ({ who: comment.user?.name ?? 'Someone', at: comment.createdAt, text: comment.body }))
+}
+
 export const qaCreatorIds = async (): Promise<string[]> => ((await readConfig()).qaCreators ?? []).map((user) => user.id)
 
 export const qaSettings = async (): Promise<{ chosen: { id: string; name: string }[]; users: { id: string; name: string }[] }> => {

@@ -3,7 +3,8 @@ import path from 'node:path'
 import { currentRun, type OnFinish, startRun } from './claude.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { slackRunPlace } from './work.ts'
-import { applyCheck, checkPrompt, DEFAULT_WAIT_DAYS, dueWaits, newWait, parseCheck, pingPrompt, stopWaiting, type Wait, WAIT_CHECK_MS, waitAgain, WaitError } from '../src/hub/waits.ts'
+import { commentsByOthers } from './hub.ts'
+import { applyCheck, applyComments, checkPrompt, DEFAULT_WAIT_DAYS, dueWaits, newWait, parseCheck, pingPrompt, stopWaiting, type Wait, WAIT_CHECK_MS, waitAgain, WaitError } from '../src/hub/waits.ts'
 import { parseJobResult } from '../src/hub/jobs.ts'
 
 const FILE = path.join(DATA_DIR, 'waits.json')
@@ -45,7 +46,7 @@ export const listWaits = async () => {
 
 export const startWaiting = async (body: Record<string, unknown>) => {
   try {
-    const wait = newWait(requireTicket(body.ticket), typeof body.reason === 'string' ? body.reason : '', typeof body.thread === 'string' ? body.thread : '', days(body.days), new Date())
+    const wait = newWait(requireTicket(body.ticket), typeof body.reason === 'string' ? body.reason : '', typeof body.thread === 'string' ? body.thread : '', days(body.days), new Date(), body.onTicket === true)
     await change((before) => ({ ...before, waits: [...stopWaiting(before.waits, wait.ticket), wait] }))
   } catch (error) {
     if (error instanceof WaitError) throw new HttpError(400, error.message)
@@ -116,6 +117,13 @@ export const checkWaits = async (): Promise<void> => {
   const now = new Date()
   const due = dueWaits((await read()).waits, now)
   if (due.length > 0) await change((before) => ({ ...before, waits: before.waits.map((wait) => due.find((late) => late.ticket === wait.ticket) ?? wait) }))
+  for (const wait of (await read()).waits.filter((candidate) => candidate.state === 'waiting' && candidate.onTicket)) {
+    const comments = await commentsByOthers(wait.ticket).catch((error: unknown) => {
+      console.error(`[pr-review] the comments of ${wait.ticket} could not be read`, error)
+      return null
+    })
+    if (comments) await change((before) => ({ ...before, waits: applyComments(before.waits, wait.ticket, comments, new Date()) }))
+  }
   const prompt = checkPrompt((await read()).waits)
   if (!prompt || currentRun(CHECK_KEY)?.status === 'running') return
   const place = await slackRunPlace()

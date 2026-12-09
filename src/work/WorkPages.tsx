@@ -4,6 +4,7 @@ import { decisionsOf, type DecisionScope, openDecisions, unsentDecisions } from 
 import { appLinkOfPr } from '../hub/openPrs'
 import { FixTracker } from './FixTracker'
 import { CloseStage } from './CloseStage'
+import { WaitPanel } from '../hub/WaitPanel'
 import { PaneResizer } from '../lib/PaneResizer'
 import { ScreenFullIcon, SidebarCollapseIcon, SidebarExpandIcon } from '@primer/octicons-react'
 import { TicketDialog } from '../hub/TicketDialog'
@@ -37,7 +38,7 @@ import { timeAgo } from '../lib/time'
 import { useRunStream } from '../review/useClaudeRun'
 import { Drawer, HubTopBar } from '../hub/Chrome'
 import { readNewWork, readText, saveNewWork, saveText, WORK_DRAFTS } from './localText'
-import { cleanLink, firstStep, startLinks, investigationState, ticketsOfWork, type DesignBoard, type EvidenceSource, linkKind, readySlices, type Slice, STAGES, type StepName, type WorkKind } from './work'
+import { cleanLink, firstStep, fixTicketOf, startLinks, investigationState, ticketsOfWork, type DesignBoard, type EvidenceSource, linkKind, readySlices, type Slice, STAGES, type StepName, type WorkKind } from './work'
 import { type TicketNode, ticketTree } from './ticketTree'
 import { type TaskReport, taskSteps } from './task'
 import { slackHref } from '../lib/slackLink'
@@ -1519,8 +1520,10 @@ const AlertView = ({ item, act, step, onClose }: { item: WorkView; act: (work: (
     { key: 'idea', title: 'It needs a real change', text: 'Starts an idea with these findings.', suggested: suggested === 'idea', disabled: busy, start: 'Start the idea', run: (context) => void asIdea(context) },
     { key: 'nothing', title: 'Not a bug', text: 'Close the investigation: red X in Slack, its ticket canceled, off your list.', suggested: suggested === 'nothing', disabled: item.archived, start: null, run: () => onClose() },
   ]
+  const waitTicket = fixTicketOf(item)
   return (
     <div className="wk-flow">
+      {waitTicket && !item.archived && <WaitPanel ticket={waitTicket} reasonHint="An answer on the ticket" ticketFirst />}
       <section className="wk-answer" aria-label="Short answer">
         <div className="wk-answer-head">
           <span className="wk-section-label">Short answer</span>

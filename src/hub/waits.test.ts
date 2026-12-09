@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyCheck, checkPrompt, dueWaits, hiddenByWait, newWait, parseCheck, pingDraft, pingPrompt, stopWaiting, waitCandidates, waitAgain, waitNote, type Wait } from './waits'
+import { applyCheck, applyComments, checkPrompt, dueWaits, hiddenByWait, newWait, parseCheck, pingDraft, pingPrompt, stopWaiting, waitCandidates, waitAgain, waitNote, type Wait } from './waits'
 
 const AT = '2026-12-09T12:00:00.000Z'
 const THREAD = 'https://anchor-billing.slack.com/archives/C0601301CJV/p1796799962074019'
@@ -18,6 +18,7 @@ describe('a wait on a ticket', () => {
       reply: null,
       ping: null,
       pingSentAt: null,
+      onTicket: false,
     })
   })
 
@@ -81,8 +82,29 @@ describe('a wait on a ticket', () => {
     expect(waitCandidates([wait()], new Date('2026-12-11T12:00:00.000Z'))).toEqual([])
     expect(waitNote(wait(), new Date('2026-12-11T12:00:00.000Z'))).toBe('Support OK to run the migration · 2 days, wakes on a reply or Dec 16')
     const [answered] = waitCandidates([wait({ state: 'answered', reply: { who: 'Dana', at: '2026-12-10T09:00:00Z', text: 'Approved, go ahead', label: 'approved' } })], new Date('2026-12-11T12:00:00.000Z'))
-    expect(answered).toMatchObject({ state: 'you', note: 'Support answered (approved): Approved, go ahead' })
+    expect(answered).toMatchObject({ state: 'you', note: 'Dana answered (approved): Approved, go ahead' })
     const [late] = waitCandidates([wait({ state: 'timeout' })], new Date('2026-12-16T13:00:00.000Z'))
     expect(late).toMatchObject({ state: 'you', note: '7 days, no answer: ping support' })
+  })
+})
+
+describe('waiting for a comment on the Linear ticket', () => {
+  const onTicket = (): Wait => ({ ...newWait('ANCR-9078', 'Nir confirms the client cleaned QuickBooks', '', 7, new Date(AT), true) })
+
+  it('watches the ticket without a Slack thread and says so', () => {
+    expect(onTicket()).toMatchObject({ thread: null, onTicket: true })
+    expect(waitNote(onTicket(), new Date('2026-12-10T12:00:00.000Z'))).toBe('Nir confirms the client cleaned QuickBooks · 1 day, wakes on a comment on ANCR-9078 or Dec 16')
+    expect(checkPrompt([onTicket()])).toBe('')
+  })
+
+  it('wakes on a comment from someone else after the wait started', () => {
+    const [woken] = applyComments([onTicket()], 'ANCR-9078', [{ who: 'Nir Hakim', at: '2026-12-10T08:00:00.000Z', text: 'Client cleaned it up' }, { who: 'Nir Hakim', at: '2026-12-08T08:00:00.000Z', text: 'old' }], new Date('2026-12-10T09:00:00.000Z'))
+    expect(woken).toMatchObject({ state: 'answered', reply: { who: 'Nir Hakim', text: 'Client cleaned it up', label: 'comment' } })
+    expect(waitNote(woken, new Date('2026-12-10T09:00:00.000Z'))).toBe('Nir Hakim commented: Client cleaned it up')
+  })
+
+  it('leaves other tickets and waits without the ticket watch alone', () => {
+    const slackOnly = { ...wait(), ticket: 'ANCR-9078' }
+    expect(applyComments([slackOnly], 'ANCR-9078', [{ who: 'Nir', at: '2026-12-10T08:00:00.000Z', text: 'x' }], new Date('2026-12-10T09:00:00.000Z'))[0].state).toBe('waiting')
   })
 })
