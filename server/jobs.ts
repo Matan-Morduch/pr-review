@@ -150,7 +150,8 @@ const start = async (job: Job): Promise<void> => {
     const kept = own ?? known
     const session = kept && kept.cwd === cwd ? { sessionId: kept.sessionId, resume: true } : { sessionId: randomUUID(), resume: false }
     await changeJob(job.id, (before) => ({ ...before, sessionId: session.sessionId, cwd }))
-    const input = { ...job.input, mediaDir: mediaDirOf(job.id), ...(job.kind === 'improvements' ? { known: await knownImprovements(job.ticket) } : {}) }
+    const keep = job.kind === 'verify' ? await keepOf(job.ticket, (job.input.bugs ?? '').split(/[\s,]+/).filter(Boolean), Number(job.input.pr)) : null
+    const input = { ...job.input, mediaDir: mediaDirOf(job.id), ...(job.kind === 'improvements' ? { known: await knownImprovements(job.ticket) } : {}), ...(keep ? { keep } : {}) }
     const task = jobPrompt({ ...job, input }, settings, demoTool)
     const prompt = job.retryReason !== undefined ? retryPrompt(task, job.retryReason) : task
     startRun(jobKey(job.id), { kind: `job:${job.kind}`, prompt, path: cwd, ...session, host: machine.host }, afterJob(followUp), followUp)
@@ -191,10 +192,7 @@ const scheduleFor = async (ticket: string, stored: Stored): Promise<void> => {
   }
   for (const rollout of rollouts) {
     const subject = `#${rollout.number}`
-    if (rollout.state === 'on-demo' && rollout.bugTickets.length > 0 && !has('verify', subject)) {
-      const keep = await keepOf(ticket, rollout.bugTickets, rollout.number)
-      await addJob(ticket, { kind: 'verify', subject, input: { bugs: rollout.bugTickets.join(', '), pr: String(rollout.number), sha: rollout.mergeSha, ...holdOf(rollout.bugTickets, holds), ...(keep ? { keep } : {}) } }, 'app')
-    }
+    if (rollout.state === 'on-demo' && rollout.bugTickets.length > 0 && !has('verify', subject)) await addJob(ticket, { kind: 'verify', subject, input: { bugs: rollout.bugTickets.join(', '), pr: String(rollout.number), sha: rollout.mergeSha, ...holdOf(rollout.bugTickets, holds) } }, 'app')
   }
   const monitored = stored.daily[ticket] ?? {}
   if (monitorDue(done, monitored['monitor:first'] ?? null, monitored.monitor ?? null, new Date())) {
