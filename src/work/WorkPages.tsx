@@ -1160,6 +1160,14 @@ const ClarifyView = ({ item, act, step }: { item: WorkView; act: (work: () => Pr
         </span>
         <span className="file-spacer" />
         <SpecButton item={item} />
+        <button
+          className="btn"
+          disabled={item.running}
+          onClick={() => step({ step: 'clarify' })}
+          title="Claude runs clarify again with what changed since: your decisions in the chat, your answers and the spec. It drops settled questions, rewrites changed ones and adds new ones. An answer stays while its question reads the same."
+        >
+          Find the questions again
+        </button>
         <button className="btn btn-primary" disabled={unsent === 0 || item.running} onClick={() => step({ step: 'answer' })}>
           Write my answers into the spec
         </button>

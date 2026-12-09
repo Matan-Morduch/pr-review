@@ -60,6 +60,7 @@ import {
 import {
   alertsPrompt,
   answerPrompt,
+  clarifyAgainPrompt,
   askPrompt,
   checkPrompt,
   createTicketPrompt,
@@ -410,6 +411,16 @@ export const applyResult = (item: WorkItem, step: StepName, status: 'done' | 'er
     const questions = parseQuestions(result)
     next = { ...next, specDir: parseSpecDir(result) ?? next.specDir, questions: questions ?? next.questions, stage: questions && questions.length === 0 ? 'plan' : 'clarify' }
   }
+  if (step === 'clarify') {
+    const found = parseQuestions(result)
+    if (found) {
+      const unchanged = (id: string) => {
+        const old = next.questions.find((question) => question.id === id)
+        return found.some((question) => question.id === id && question.question === old?.question)
+      }
+      next = { ...next, questions: found, answers: next.answers.filter((answer) => answer.sentAt !== null || unchanged(answer.id)), stage: found.length === 0 ? 'plan' : 'clarify' }
+    }
+  }
   if (step === 'answer') {
     const remaining = parseQuestions(result) ?? []
     next = { ...next, answers: next.answers.map((answer) => (answer.sentAt === null ? { ...answer, sentAt: at } : answer)), questions: [...next.questions, ...remaining.filter((question) => !next.questions.some((known) => known.id === question.id))] }
@@ -484,7 +495,7 @@ const canvasLinks = (item: WorkItem) => item.links.filter((link) => link.kind ==
 const slackLinks = (item: WorkItem) => item.links.filter((link) => link.kind === 'slack').map((link) => link.url)
 
 const ALLOWED_STEPS: Record<WorkKind, StepName[]> = {
-  ticket: ['design', 'understand', 'ask', 'specify', 'answer', 'plan', 'split', 'launch', 'check'],
+  ticket: ['design', 'understand', 'ask', 'specify', 'clarify', 'answer', 'plan', 'split', 'launch', 'check'],
   idea: ['design', 'ask', 'idea-ticket', 'create-ticket'],
   alert: ['investigate', 'ask', 'fix', 'reply', 'idea-ticket', 'create-ticket', 'close'],
   task: ['design', 'ask', 'task-plan', 'task-run'],
@@ -586,6 +597,7 @@ const promptFor = async (item: WorkItem, step: StepName, body: Record<string, un
     if (!item.answers.some((answer) => answer.sentAt === null)) throw new HttpError(400, 'Answer at least one question first')
     return answerPrompt(item.questions, item.answers)
   }
+  if (step === 'clarify') return clarifyAgainPrompt(item.questions, item.answers)
   if (step === 'plan') return planPrompt()
   if (step === 'split') return splitPrompt()
   if (step === 'launch') {

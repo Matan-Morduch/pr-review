@@ -91,6 +91,16 @@ export const answerPrompt = (questions: readonly Question[], answers: readonly A
     '{"questions": [{"id": "q6", "question": "", "why": "", "options": [{"key": "1", "label": "", "detail": ""}], "recommended": "1", "evidence": "", "board": null}]}',
   ].join('\n')
 
+export const clarifyAgainPrompt = (questions: readonly Question[], answers: readonly Answer[]) =>
+  [
+    'Step: clarify again. Things changed since you found the questions: decisions Matan made in this conversation, his answers, and the spec as it is now.',
+    `The questions as they stand:\n${answersText(questions, answers)}`,
+    'Run the Spec Kit clarify step again, without answering for Matan and without asking interactively. Treat every decision Matan made in this conversation as settled. Do not change the spec: Matan writes the answers into it from the app.',
+    'Return every question that is still open, at most 5. Keep the id and the exact wording of a question that is unchanged, so its answer stays. Give a question whose meaning changed a new wording under the same id. Give a new question a new id (the next unused qN). Leave out every question that is settled. For each give up to 3 options, your recommended option, why it matters and the evidence. In the text before the JSON, say in a few lines which questions you dropped and why, and what is new.',
+    ANSWER_LAST,
+    '{"questions": [{"id": "q6", "question": "", "why": "", "options": [{"key": "1", "label": "", "detail": ""}], "recommended": "1", "evidence": "", "board": null}]}',
+  ].join('\n')
+
 export const planPrompt = () =>
   [
     'Step: plan.',

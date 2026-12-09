@@ -65,6 +65,37 @@ describe('work store, with a scratch data folder', () => {
   })
 })
 
+describe('finding the questions again', () => {
+  const question = (id: string, text: string) => ({ id, question: text, why: '', options: [], recommended: null, evidence: '', board: null })
+  const before = (): WorkItem => ({
+    ...emptyWork('w-abc123', 'ticket', 'dev-vm', AT),
+    stage: 'plan',
+    questions: [question('q1', 'Round?'), question('q2', 'Cap?'), question('q3', 'Email?')],
+    answers: [
+      { id: 'q1', choice: null, own: 'Up', at: AT, sentAt: null },
+      { id: 'q2', choice: '1', own: null, at: AT, sentAt: null },
+      { id: 'q3', choice: '2', own: null, at: AT, sentAt: AT },
+    ],
+  })
+
+  it('replaces the questions, keeps an answer only while its question reads the same', () => {
+    const next = server.applyResult(before(), 'clarify', 'done', 'Two settled.\n{"questions":[{"id":"q1","question":"Round?"},{"id":"q2","question":"Cap per invoice?"},{"id":"q4","question":"Which flag?"}]}', undefined, AT)
+    expect(next.questions.map((entry) => entry.id)).toEqual(['q1', 'q2', 'q4'])
+    expect(next.answers.map((entry) => entry.id)).toEqual(['q1', 'q3'])
+    expect(next.stage).toBe('clarify')
+  })
+
+  it('goes on to the plan when nothing is left to ask', () => {
+    const next = server.applyResult(before(), 'clarify', 'done', '{"questions":[]}', undefined, AT)
+    expect(next.questions).toEqual([])
+    expect(next.stage).toBe('plan')
+  })
+
+  it('keeps the old questions when Claude returns none in the right shape', () => {
+    expect(server.applyResult(before(), 'clarify', 'done', 'Sorry.', undefined, AT).questions).toHaveLength(3)
+  })
+})
+
 describe('applying a step result', () => {
   const base = (): WorkItem => ({ ...emptyWork('w-abc123', 'ticket', 'dev-vm', AT), step: { name: 'specify', status: 'running', startedAt: AT, finishedAt: null, error: null } })
 
