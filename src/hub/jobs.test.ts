@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askSteps, BUG_TALK, DAILY, dueAtHours, failureLine, followUps, type Job, jobPrompt, jobSummary, laterSteps, needsYou, parseJobResult, chatOf, chatSize, keepsSession, readableAnswer, laneOf, monitorDue, nextToStart, keepStateOf } from './jobs'
+import { askSteps, BUG_TALK, DAILY, dueAtHours, failureLine, followUps, type Job, jobPrompt, jobSummary, laterSteps, needsYou, parseJobResult, chatOf, chatSize, keepsSession, readableAnswer, laneOf, monitorDue, nextToStart, keepStateOf, devtestBranchRule } from './jobs'
 
 const settings = { fullstack: 'Dana Levi', slackChannel: '#shop-checkout', auto: true }
 
@@ -392,5 +392,14 @@ describe('keepStateOf: when a passed dev test must not move the ticket', () => {
     const prompt = jobPrompt({ kind: 'verify', ticket: 'ANCR-9150', input: { bugs: 'ANCR-9150', pr: '14381', keep: 'ANCR-9150 is a CS escalation.' } }, { fullstack: null, slackChannel: null, auto: true })
     expect(prompt).toContain('Do not move the ticket and do not change its state, whatever you find: ANCR-9150 is a CS escalation.')
     expect(prompt).not.toContain('move it to "Ready for QA"')
+  })
+})
+
+describe('accounts a dev test uses in CI', () => {
+  it('signs in with the standing secrets and never adds repo secrets', () => {
+    const rule = devtestBranchRule('ANCR-8725')
+    expect(rule).toContain('DEVTEST_VENDOR_EMAIL')
+    expect(rule).toContain('Never create, change or ask for repo secrets')
+    expect(rule).not.toContain('(setup, secrets, a flaky runner)')
   })
 })
