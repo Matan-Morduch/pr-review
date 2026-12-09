@@ -150,9 +150,11 @@ const PROMPTS: Record<JobKind, PromptOf> = {
             `Only one part of this bug is in that pull request. Still open, and not yours to judge: ${input.hold}. Check only what this pull request changed; when the screen cannot show it without the missing part, check it through the API or the database instead.`,
             'Do not move the ticket and do not change its state, whatever you find. Add one comment in Linear saying that this part was checked on demo, how, and what is still open.',
           ]
-        : [
-            'Then, in Linear, for each of those tickets: when the bug is gone, move it to "Ready for QA" (always, whoever created it; never to "Done"), and add a comment saying it was checked on demo and how. When the bug is still there, leave the state as it is and add a comment with what you saw.',
-          ]),
+        : input.moves
+        ? [
+            `Then, in Linear, for each of those tickets: when the bug is gone, move it to the state named here, and to no other: ${input.moves}. Add a comment saying it was checked on demo and how. When the bug is still there, leave the state as it is and add a comment with what you saw.`,
+          ]
+        : ['Do not move the ticket and do not change its state, whatever you find: the app could not tell which state it goes to. Add one comment in Linear saying it was checked on demo, how, and what you saw.']),
       'When you could not run the check at all (no access to the feature, demo down, login failed), change nothing in Linear and answer with "fixed": null. Use false only when you saw the bug happen.',
       ENDING('{"fixed": true | false | null, "rolledOut": true | false, "detail": "what you did and saw, or what stopped you", "moved": ["ANCR-1 -> Ready for QA"], "branch": "devtest/…", "video": "", "cases": [{"id": "TC-001", "title": "", "passed": true, "note": "", "media": [{"file": "", "caption": ""}]}]}'),
     ].join('\n\n'),
@@ -554,3 +556,17 @@ export const keepStateOf = (
   })
   return reasons.length > 0 ? reasons.join(' ') : null
 }
+
+export type MoveTarget = 'Ready for QA' | 'Done'
+
+export const moveTargetOf = (creatorId: string | null | undefined, qaCreators: readonly string[]): MoveTarget => (creatorId && qaCreators.includes(creatorId) ? 'Ready for QA' : 'Done')
+
+export const movesOf = (bugs: string[], tickets: { id: string; creatorId?: string | null; creator?: string | null }[], qaCreators: readonly string[]): string =>
+  bugs
+    .map((bug) => {
+      const ticket = tickets.find((candidate) => candidate.id === bug)
+      const target = moveTargetOf(ticket?.creatorId, qaCreators)
+      const by = ticket?.creator ? ` (opened by ${ticket.creator}${target === 'Ready for QA' ? ', who QAs it' : ''})` : ''
+      return `${bug} to "${target}"${by}`
+    })
+    .join('; ')

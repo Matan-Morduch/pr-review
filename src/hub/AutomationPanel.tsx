@@ -374,7 +374,7 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
                         </div>
                         {card.mergedPrs.length > 0 && card.openPrs.length === 0 && (
                           <ol className="progress">
-                            {demoProgress(rolloutOf(card), jobsOfBug(bug.id, jobs).findLast((job) => job.kind === 'verify') ?? null, bug.state, view.holds[bug.id] ?? null, isEscalation(bug.labels)).map((step) => (
+                            {demoProgress(rolloutOf(card), jobsOfBug(bug.id, jobs).findLast((job) => job.kind === 'verify') ?? null, bug.state, view.holds[bug.id] ?? null, isEscalation(bug.labels) ? 'escalation' : bug.moveTo).map((step) => (
                               <li className={`progress-step progress-${step.state}`} key={step.title}>
                                 <span className="progress-mark" aria-hidden="true">
                                   {step.state === 'now' ? <span className="spinner" /> : step.state === 'done' ? '✓' : step.state === 'problem' ? '!' : ''}

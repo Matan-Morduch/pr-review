@@ -12,6 +12,7 @@ export interface FixFacts {
   retry: FixRetry
   earlier: EarlierFix | null
   escalation?: boolean
+  moveTo?: 'Ready for QA' | 'Done'
 }
 
 export interface FixQueue {
@@ -64,6 +65,7 @@ export interface FixProgress {
   canWatch: boolean
   canRefix: boolean
   escalation: boolean
+  moveTo: 'Ready for QA' | 'Done'
 }
 
 export const prNumberOfUrl = (value: unknown): number | null => {
@@ -177,11 +179,11 @@ const nextOf = (facts: FixFacts, steps: Record<FixStepId, FixStepStatus>): strin
   if (steps.demo === 'problem') return 'Open the project page to see why, or have the app check demo again there.'
   if (steps.demo === 'now') return 'When it is on demo, Claude dev tests it there.'
   if ((latest?.state === 'queued' || latest?.state === 'running') && facts.escalation) return 'The dev test only adds a comment: a CS escalation stays In Progress until you move it to Done.'
-  if (latest?.state === 'queued' || latest?.state === 'running') return `When the dev test passes, it moves ${facts.ticket} to Ready for QA.`
+  if (latest?.state === 'queued' || latest?.state === 'running') return `When the dev test passes, it moves ${facts.ticket} to ${facts.moveTo ?? 'Ready for QA'}.`
   if (latest?.fixed === false) return RETRY_NEXT[facts.retry]
   if (steps.devtest === 'problem') return 'Read the report, then run the dev test again from the project page.'
   if (facts.escalation) return `Move ${facts.ticket} to Done when all its work is done. A CS escalation never goes to Ready for QA.`
-  return `Move ${facts.ticket} to Ready for QA if the dev test did not.`
+  return `Move ${facts.ticket} to ${facts.moveTo ?? 'Ready for QA'} if the dev test did not.`
 }
 
 export const fixProgress = (facts: FixFacts): FixProgress => {
@@ -214,6 +216,7 @@ export const fixProgress = (facts: FixFacts): FixProgress => {
     canWatch: !facts.watched && facts.pr?.state === 'merged' && !closed,
     canRefix: latest?.state === 'done' && latest.fixed === false && facts.retry !== 'running' && !closed,
     escalation: facts.escalation === true,
+    moveTo: facts.moveTo ?? 'Ready for QA',
   }
 }
 

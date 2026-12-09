@@ -305,14 +305,22 @@ describe('CS escalations in the demo progress', () => {
   })
 
   it('says an escalation stays In Progress instead of moving to Ready for QA', () => {
-    expect(demoProgress(onDemo, null, 'In Progress', null, true)[3]).toEqual({
+    expect(demoProgress(onDemo, null, 'In Progress', null, 'escalation')[3]).toEqual({
       title: 'Ticket stays In Progress',
       state: 'later',
       note: 'A CS escalation never goes to Ready for QA. Move it to Done yourself when all its work is done.',
     })
   })
 
+  it('says Done when the creator does not QA', () => {
+    expect(demoProgress(onDemo, null, 'In Progress', null, 'Done')[3]).toEqual({
+      title: 'Ticket moves to Done',
+      state: 'later',
+      note: 'Now: In Progress. It moves after a dev test that passed: its creator is not on your Automatic to QA list in Settings.',
+    })
+  })
+
   it('still shows Done when the escalation was closed', () => {
-    expect(demoProgress(onDemo, null, 'Done', null, true)[3]).toEqual({ title: 'Ticket moved to Done', state: 'done', note: '' })
+    expect(demoProgress(onDemo, null, 'Done', null, 'escalation')[3]).toEqual({ title: 'Ticket moved to Done', state: 'done', note: '' })
   })
 })

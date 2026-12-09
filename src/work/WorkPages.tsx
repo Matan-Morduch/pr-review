@@ -38,7 +38,7 @@ import { Drawer, HubTopBar } from '../hub/Chrome'
 import { readNewWork, readText, saveNewWork, saveText, WORK_DRAFTS } from './localText'
 import { cleanLink, firstStep, startLinks, investigationState, ticketsOfWork, type DesignBoard, type EvidenceSource, linkKind, readySlices, type Slice, STAGES, type StepName, type WorkKind } from './work'
 import { type TicketNode, ticketTree } from './ticketTree'
-import { taskSteps } from './task'
+import { type TaskReport, taskSteps } from './task'
 import { slackHref } from '../lib/slackLink'
 import { withTimeout } from '../lib/timeout'
 import { reachedSteps } from '../hub/agentSteps'
@@ -1177,6 +1177,27 @@ const SpecButton = ({ item }: { item: WorkView }) => {
   )
 }
 
+const taskChoices = (report: TaskReport, step: (body: { step: StepName } & Record<string, unknown>) => void): ChoiceOption[] => {
+  const asked = report.waitingFor || 'the next step'
+  const other: ChoiceOption = { key: 'other', title: 'Something else', text: 'Tell Claude what to do instead. Nothing is written until you say yes.', suggested: false, disabled: false, start: 'Send to Claude', needsText: true, placeholder: 'What should Claude do instead?', run: (text) => step({ step: 'ask', text }) }
+  const options = report.options ?? []
+  if (options.length === 0)
+    return [{ key: 'go', title: 'Yes, go ahead', text: 'Claude does this step, then goes on with the plan.', suggested: true, disabled: false, start: 'Go ahead', placeholder: 'Anything to add? Optional.', run: (context) => step({ step: 'task-run', approve: asked, context }) }, other]
+  return [
+    ...options.map((option): ChoiceOption => ({
+      key: option.key,
+      title: option.label,
+      text: option.detail,
+      suggested: report.recommended === option.key,
+      disabled: false,
+      start: 'Go with this',
+      placeholder: 'Anything to add? Optional.',
+      run: (context) => step({ step: 'task-run', approve: `${asked} Matan chose: ${option.label}`, context }),
+    })),
+    other,
+  ]
+}
+
 const WorkTitle = ({ title, onRename }: { title: string; onRename: (title: string) => void }) => {
   const [draft, setDraft] = useState<string | null>(null)
   const save = () => {
@@ -1741,12 +1762,7 @@ const TaskView = ({ item, step, run }: { item: WorkView; step: (body: { step: St
     <div className="wk-flow">
       {report?.status === 'waiting' && !running && (
         <NeedsYou title="Claude waits for your yes" note={report.waitingFor || 'The next step writes outside the machine.'}>
-          <ActionChoices
-            options={[
-              { key: 'go', title: 'Yes, go ahead', text: 'Claude does this step, then goes on with the plan.', suggested: true, disabled: false, start: 'Go ahead', placeholder: 'Anything to add? Optional.', run: (context) => step({ step: 'task-run', approve: report.waitingFor || 'the next step', context }) },
-              { key: 'other', title: 'Not like this', text: 'Tell Claude what to do instead. Nothing is written until you say yes.', suggested: false, disabled: false, start: 'Send to Claude', needsText: true, placeholder: 'What should Claude do instead?', run: (text) => step({ step: 'ask', text }) },
-            ]}
-          />
+          <ActionChoices options={taskChoices(report, step)} />
         </NeedsYou>
       )}
 

@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { automationState, fixSeenOnDemo, pollProject } from './automation.ts'
 import { currentRun, type OnFinish, startRun, stopRun } from './claude.ts'
-import { loadHub, readProjects } from './hub.ts'
+import { loadHub, qaCreatorIds, readProjects } from './hub.ts'
 import { afterImprovementJob, knownImprovements } from './improvements.ts'
 import { machineOfProject } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
@@ -12,7 +12,7 @@ import { devtestBadges, mediaDirOf } from '../src/hub/devtest.ts'
 import { copyMedia } from './media.ts'
 import type { ServerNotice } from '../src/hub/automation.ts'
 import { reachedFromResult, reachedSteps, stepsView } from '../src/hub/agentSteps.ts'
-import { askSteps, DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, keepsSession, laneOf, monitorDue, nextToStart, usesDemo, needsYou, parseJobResult, failureLine, retryPrompt, rewritePrompt, rolloutRetries, keepStateOf } from '../src/hub/jobs.ts'
+import { askSteps, DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, keepsSession, laneOf, monitorDue, nextToStart, usesDemo, needsYou, parseJobResult, failureLine, retryPrompt, rewritePrompt, rolloutRetries, keepStateOf, movesOf } from '../src/hub/jobs.ts'
 
 const FILE = path.join(DATA_DIR, 'jobs.json')
 const TICK_MS = 60_000
@@ -150,8 +150,8 @@ const start = async (job: Job): Promise<void> => {
     const kept = own ?? known
     const session = kept && kept.cwd === cwd ? { sessionId: kept.sessionId, resume: true } : { sessionId: randomUUID(), resume: false }
     await changeJob(job.id, (before) => ({ ...before, sessionId: session.sessionId, cwd }))
-    const keep = job.kind === 'verify' ? await keepOf(job.ticket, (job.input.bugs ?? '').split(/[\s,]+/).filter(Boolean), Number(job.input.pr)) : null
-    const input = { ...job.input, mediaDir: mediaDirOf(job.id), ...(job.kind === 'improvements' ? { known: await knownImprovements(job.ticket) } : {}), ...(keep ? { keep } : {}) }
+    const rules = job.kind === 'verify' ? await stateRulesOf(job.ticket, (job.input.bugs ?? '').split(/[\s,]+/).filter(Boolean), Number(job.input.pr)) : {}
+    const input = { ...job.input, mediaDir: mediaDirOf(job.id), ...(job.kind === 'improvements' ? { known: await knownImprovements(job.ticket) } : {}), ...rules }
     const task = jobPrompt({ ...job, input }, settings, demoTool)
     const prompt = job.retryReason !== undefined ? retryPrompt(task, job.retryReason) : task
     startRun(jobKey(job.id), { kind: `job:${job.kind}`, prompt, path: cwd, ...session, host: machine.host }, afterJob(followUp), followUp)
@@ -174,10 +174,11 @@ const holdOf = (bugs: string[], holds: Record<string, string>): { hold?: string 
   return notes.length > 0 ? { hold: notes.join('; ') } : {}
 }
 
-const keepOf = async (ticket: string, bugs: string[], pr: number): Promise<string | null> => {
+const stateRulesOf = async (ticket: string, bugs: string[], pr: number): Promise<{ keep?: string; moves?: string }> => {
   const project = (await loadHub(true)).projects.find((candidate) => candidate.ticket === ticket)
-  if (!project || project.error) return 'the app could not read the ticket from Linear, so it cannot tell whether the ticket may move.'
-  return keepStateOf(bugs, pr, project.tickets, project.prs)
+  if (!project || project.error) return { keep: 'the app could not read the ticket from Linear, so it cannot tell whether the ticket may move.' }
+  const keep = keepStateOf(bugs, pr, project.tickets, project.prs)
+  return keep ? { keep } : { moves: movesOf(bugs, project.tickets, await qaCreatorIds()) }
 }
 
 const scheduleFor = async (ticket: string, stored: Stored): Promise<void> => {

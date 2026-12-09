@@ -16,6 +16,14 @@ export interface TaskReport {
   logs: string
   prUrl: string | null
   ticket: string | null
+  options?: ReportOption[]
+  recommended?: string | null
+}
+
+export interface ReportOption {
+  key: string
+  label: string
+  detail: string
 }
 
 export interface TaskState {
@@ -51,7 +59,13 @@ export const parseTaskReport = (answer: string): TaskReport | null => {
   const status = parsed.status === 'done' || parsed.status === 'waiting' ? parsed.status : 'blocked'
   const prUrl = text(parsed.prUrl, 300)
   const ticket = text(parsed.ticket, 40)
-  return { status, summary: text(parsed.summary, 3000), waitingFor: text(parsed.waitingFor, 600), tested: text(parsed.tested, 2000), logs: text(parsed.logs, 2000), prUrl: /\/pull\/\d+/.test(prUrl) ? prUrl : null, ticket: /^[A-Z][A-Z0-9]+-\d+$/.test(ticket) ? ticket : null }
+  const options = (Array.isArray(parsed.options) ? parsed.options : [])
+    .filter((option): option is Record<string, unknown> => typeof option === 'object' && option !== null)
+    .map((option, index) => ({ key: text(option.key, 4) || String(index + 1), label: text(option.label, 300), detail: text(option.detail, 600) }))
+    .filter((option) => option.label)
+    .slice(0, 4)
+  const recommended = options.some((option) => option.key === parsed.recommended) ? (parsed.recommended as string) : null
+  return { status, summary: text(parsed.summary, 3000), waitingFor: text(parsed.waitingFor, 600), tested: text(parsed.tested, 2000), logs: text(parsed.logs, 2000), prUrl: /\/pull\/\d+/.test(prUrl) ? prUrl : null, ticket: /^[A-Z][A-Z0-9]+-\d+$/.test(ticket) ? ticket : null, options, recommended }
 }
 
 export type TaskStepState = StepView['state'] | 'waiting'

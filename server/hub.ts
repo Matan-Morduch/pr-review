@@ -35,6 +35,7 @@ const OWNER_ONLY = 0o600
 
 interface Config {
   linearApiKey?: string
+  qaCreators?: { id: string; name: string }[]
 }
 
 interface StoredProjects {
@@ -59,6 +60,26 @@ const linearRequest = async <T>(key: string, query: string, variables: Record<st
   if (response.status === 401 || response.status === 403) throw new Error('Linear rejected the API key')
   if (!response.ok || !payload?.data) throw new Error(payload?.errors?.[0]?.message ?? `Linear answered ${response.status}`)
   return payload.data
+}
+
+export const qaCreatorIds = async (): Promise<string[]> => ((await readConfig()).qaCreators ?? []).map((user) => user.id)
+
+export const qaSettings = async (): Promise<{ chosen: { id: string; name: string }[]; users: { id: string; name: string }[] }> => {
+  const config = await readConfig()
+  const chosen = config.qaCreators ?? []
+  if (!config.linearApiKey) return { chosen, users: [] }
+  const { users } = await linearRequest<{ users: { nodes: { id: string; name: string; active: boolean }[] } }>(config.linearApiKey, 'query { users(first: 250) { nodes { id name active } } }', {})
+  return { chosen, users: users.nodes.filter((user) => user.active).map(({ id, name }) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)) }
+}
+
+export const saveQaCreators = async (body: Record<string, unknown>) => {
+  const ids = Array.isArray(body.ids) ? body.ids.filter((id): id is string => typeof id === 'string') : null
+  if (!ids) throw new HttpError(400, 'ids must be a list of Linear user ids')
+  const { users } = await qaSettings()
+  const chosen = users.filter((user) => ids.includes(user.id))
+  if (chosen.length !== new Set(ids).size) throw new HttpError(400, 'Some of those people are not active Linear users')
+  await writeJson(CONFIG_FILE, { ...(await readConfig()), qaCreators: chosen }, OWNER_ONLY)
+  return qaSettings()
 }
 
 export const publicConfig = async () => ({ linear: Boolean((await readConfig()).linearApiKey) })
@@ -144,12 +165,12 @@ interface LinearIssue {
   attachments: { nodes: { url: string }[] }
   labels?: { nodes: { name: string }[] }
   assignee?: { name: string } | null
-  creator?: { name: string } | null
+  creator?: { id?: string; name: string } | null
   createdAt?: string
   children?: { nodes: LinearIssue[] }
 }
 
-const ISSUE_FIELDS = 'identifier title url createdAt state { name type } labels { nodes { name } } assignee { name } creator { name } attachments(first: 100) { nodes { url } }'
+const ISSUE_FIELDS = 'identifier title url createdAt state { name type } labels { nodes { name } } assignee { name } creator { id name } attachments(first: 100) { nodes { url } }'
 const ISSUE_QUERY = `query($id: String!) { issue(id: $id) { ${ISSUE_FIELDS} children(first: 100) { nodes { ${ISSUE_FIELDS} children(first: 50) { nodes { ${ISSUE_FIELDS} } } } } } }`
 
 interface TicketSource extends Omit<HubTicket, 'prs'> {
@@ -174,6 +195,7 @@ export const ticketsFromLinear = (issue: LinearIssue): TicketSource[] =>
       bug: labels.some(isBugLabel),
       assignee: entry.assignee?.name ?? null,
       creator: entry.creator?.name ?? null,
+      creatorId: entry.creator?.id ?? null,
       createdAt: entry.createdAt ?? null,
       parent,
       links: entry.attachments.nodes.flatMap((attachment) => {

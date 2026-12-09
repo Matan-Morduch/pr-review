@@ -1,6 +1,6 @@
 import { BeakerIcon, KeyIcon, PlugIcon, ServerIcon, SkipIcon, TypographyIcon, XIcon } from '@primer/octicons-react'
 import { useEffect, useState } from 'react'
-import { fetchConfig, fetchSkipReview, saveLinearKey, saveSkipReview, type SkipReviewSettings } from '../api'
+import { fetchConfig, fetchQaCreators, fetchSkipReview, type QaSettings, saveLinearKey, saveQaCreators, saveSkipReview, type SkipReviewSettings } from '../api'
 import {
   type ClickAction,
   type ClickKey,
@@ -239,6 +239,69 @@ const LinearAccess = () => {
   )
 }
 
+const AutomaticToQa = () => {
+  const [qa, setQa] = useState<QaSettings | null>(null)
+  const [search, setSearch] = useState('')
+  const [message, setMessage] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  useEffect(() => {
+    fetchQaCreators()
+      .then(setQa)
+      .catch((error: unknown) => setMessage(error instanceof Error ? error.message : String(error)))
+  }, [])
+  const save = (ids: string[]) => {
+    setSaving(true)
+    setMessage(null)
+    saveQaCreators(ids)
+      .then((saved) => {
+        setQa(saved)
+        setSearch('')
+      })
+      .catch((error: unknown) => setMessage(error instanceof Error ? error.message : String(error)))
+      .finally(() => setSaving(false))
+  }
+  const chosenIds = (qa?.chosen ?? []).map((user) => user.id)
+  const term = search.trim().toLowerCase()
+  const matches = term ? (qa?.users ?? []).filter((user) => !chosenIds.includes(user.id) && user.name.toLowerCase().includes(term)).slice(0, 8) : []
+  return (
+    <div className="settings-card">
+      <div className="settings-card-head">
+        <span className="setting-title">Automatic to QA</span>
+        <span className="pill">{chosenIds.length} {chosenIds.length === 1 ? 'person' : 'people'}</span>
+      </div>
+      <div className="setting-text">
+        When a dev test on demo passes, the app moves a bug to Ready for QA only when one of these people opened the ticket. Every other bug moves to Done. CS escalations and tickets with a pull request still open never move by themselves.
+      </div>
+      <div className="qa-chips">
+        {(qa?.chosen ?? []).map((user) => (
+          <span key={user.id} className="qa-chip">
+            {user.name}
+            <button className="btn-link" disabled={saving} onClick={() => save(chosenIds.filter((id) => id !== user.id))} aria-label={`Remove ${user.name}`} title="Remove">
+              ×
+            </button>
+          </span>
+        ))}
+        {qa && chosenIds.length === 0 && <span className="muted">Nobody yet: every dev-tested bug moves to Done.</span>}
+      </div>
+      <div className="qa-add">
+        <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={qa?.users.length ? 'Add a Linear user: type a name' : 'Connect Linear above to pick people'} disabled={!qa?.users.length || saving} aria-label="Find a Linear user" spellCheck={false} />
+        {matches.length > 0 && (
+          <ul className="qa-matches" role="listbox">
+            {matches.map((user) => (
+              <li key={user.id}>
+                <button className="btn-link" onClick={() => save([...chosenIds, user.id])}>
+                  {user.name}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      {message && <div className="setting-text hub-text-changed">{message}</div>}
+    </div>
+  )
+}
+
 const FIXED_KEYS: [string, string][] = [
   ['Esc', 'Close a dialog, a menu, the find bar or a comment box'],
   ['↵ / ⇧↵', 'Next / previous match, inside the find box'],
@@ -367,7 +430,12 @@ export const SettingsDialog = ({ settings, onToggle, onClickKey, onClose, onSkip
             </button>
           </header>
           <div className="settings-body">
-            {section === 'integrations' && <LinearAccess />}
+            {section === 'integrations' && (
+              <>
+                <LinearAccess />
+                <AutomaticToQa />
+              </>
+            )}
             {section === 'machines' && <Machines />}
             {section === 'skip' && <SkipReview onChanged={onSkipChanged} />}
             {section === 'flags' &&

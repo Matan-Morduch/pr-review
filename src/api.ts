@@ -185,6 +185,15 @@ export const removeHubProject = (ticket: string) =>
 
 export const fetchConfig = () => request<{ linear: boolean }>('/api/config')
 
+export interface QaSettings {
+  chosen: { id: string; name: string }[]
+  users: { id: string; name: string }[]
+}
+
+export const fetchQaCreators = () => request<QaSettings>('/api/qa-creators')
+
+export const saveQaCreators = (ids: string[]) => request<QaSettings>('/api/qa-creators', { method: 'PUT', ...json({ ids }) })
+
 export const saveLinearKey = (linearApiKey: string) =>
   request<{ linear: boolean; name: string | null }>('/api/config', { method: 'PUT', ...json({ linearApiKey }) })
 

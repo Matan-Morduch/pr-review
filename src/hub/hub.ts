@@ -74,6 +74,7 @@ export interface HubTicket {
   bug?: boolean
   assignee?: string | null
   creator?: string | null
+  creatorId?: string | null
   createdAt?: string | null
   parent?: string | null
 }

@@ -35,6 +35,8 @@ describe('the report of a task run', () => {
       logs: '12 users, no errors',
       prUrl: 'https://github.com/anchor-g/mono/pull/13001',
       ticket: 'ANCR-7001',
+      options: [],
+      recommended: null,
     })
     expect(parseTaskReport(JSON.stringify({ status: 'weird', summary: 'x' }))?.status).toBe('blocked')
   })
@@ -90,5 +92,22 @@ describe('every task has a Linear ticket', () => {
   it('running may create the ticket without asking, and nothing else without asking', () => {
     const prompt = taskRunPrompt([{ id: 's1', title: 'Find or create the ticket', detail: '', asksFirst: false }], '')
     expect(prompt).toContain('Creating the Linear ticket for this task does not ask first')
+  })
+})
+
+describe('a task that waits on a choice', () => {
+  it('reads the options and the recommended one', () => {
+    const report = parseTaskReport('{"status": "waiting", "summary": "s", "waitingFor": "Which way for the two race doubles?", "options": [{"key": "1", "label": "Add the hook", "detail": "changes shared test code"}, {"key": "2", "label": "Leave them out"}, {"label": ""}], "recommended": "1"}')
+    expect(report?.options).toEqual([
+      { key: '1', label: 'Add the hook', detail: 'changes shared test code' },
+      { key: '2', label: 'Leave them out', detail: '' },
+    ])
+    expect(report?.recommended).toBe('1')
+  })
+
+  it('has no options for a plain yes', () => {
+    const report = parseTaskReport('{"status": "waiting", "summary": "s", "waitingFor": "Push the branch"}')
+    expect(report?.options).toEqual([])
+    expect(report?.recommended).toBeNull()
   })
 })

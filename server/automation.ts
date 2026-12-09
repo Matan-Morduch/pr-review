@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { currentRun, type OnFinish, startRun } from './claude.ts'
-import { loadHub, loadTickets, readProjects } from './hub.ts'
+import { loadHub, loadTickets, qaCreatorIds, readProjects } from './hub.ts'
+import { moveTargetOf } from '../src/hub/jobs.ts'
 import { listImprovements } from './improvements.ts'
 import { machineOfProject } from './machines.ts'
 import { DATA_DIR, githubToken, HttpError, readJson, writeJson } from './store.ts'
@@ -177,6 +178,7 @@ export const pollProject = async (ticket: string): Promise<void> => {
         parent: entry.parent ?? null,
         prs: entry.links.map((link) => link.number),
         labels: entry.labels ?? [],
+        creatorId: entry.creatorId ?? null,
       }))
     await change((stored) => {
       const before = projectOf(stored, ticket)
@@ -289,10 +291,11 @@ export const loadAutomation = async (ticket: string): Promise<AutomationView> =>
   const stored = await read()
   const project = projectOf(stored, ticket)
   const fresh = new Set(newBugs(project.known, project.bugs).map((bug) => bug.id))
+  const qa = await qaCreatorIds()
   return {
     ticket,
     settings: project.settings,
-    bugs: project.bugs.map((bug) => ({ ...bug, firstSeenAt: project.known[bug.id]?.firstSeenAt ?? null, isNew: fresh.has(bug.id) })),
+    bugs: project.bugs.map((bug) => ({ ...bug, firstSeenAt: project.known[bug.id]?.firstSeenAt ?? null, isNew: fresh.has(bug.id), moveTo: moveTargetOf(bug.creatorId, qa) })),
     rollouts: stored.rollouts.filter((rollout) => rollout.ticket === ticket && rollout.hidden !== true).slice(-20),
     holds: project.holds,
     log: stored.log.filter((entry) => entry.ticket === ticket && worthShowing(entry)).slice(-40),

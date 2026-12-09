@@ -312,7 +312,7 @@ export const taskPlanPrompt = () =>
   ].join('\n')
 
 const REPORT_SHAPE =
-  '{"status": "done" | "waiting" | "blocked", "summary": "what you did and found, in a few sentences", "waitingFor": "the exact thing you ask Matan to approve, when waiting", "tested": "what you tested and the result", "logs": "what the production logs showed", "prUrl": "", "ticket": ""}'
+  '{"status": "done" | "waiting" | "blocked", "summary": "what you did and found, in a few sentences", "waitingFor": "the exact thing you ask Matan to approve, or the question, when waiting", "options": [{"key": "1", "label": "", "detail": "what this leads to"}], "recommended": "1", "tested": "what you tested and the result", "logs": "what the production logs showed", "prUrl": "", "ticket": ""}\nWhen you wait on a choice between ways to go, give 2 to 4 options and the one you recommend; when you only need a yes, leave options empty.'
 
 export const taskRunPrompt = (plan: readonly { id: string; title: string; detail: string; asksFirst: boolean }[], edits: string) =>
   [
