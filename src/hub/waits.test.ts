@@ -77,9 +77,9 @@ describe('a wait on a ticket', () => {
     expect(stopWaiting([wait()], 'ANCR-9150')).toEqual([])
   })
 
-  it('puts a waiting ticket in the Waiting group and a woken one on top', () => {
-    const [waiting] = waitCandidates([wait()], new Date('2026-12-11T12:00:00.000Z'))
-    expect(waiting).toMatchObject({ key: 'wait:ANCR-9150', kind: 'wait', project: 'ANCR-9150', state: 'waiting', note: 'Support OK to run the migration · 2 days, wakes on a reply or Dec 16', href: '?project=ANCR-9150' })
+  it('leaves a waiting ticket off the desk and puts a woken one on top', () => {
+    expect(waitCandidates([wait()], new Date('2026-12-11T12:00:00.000Z'))).toEqual([])
+    expect(waitNote(wait(), new Date('2026-12-11T12:00:00.000Z'))).toBe('Support OK to run the migration · 2 days, wakes on a reply or Dec 16')
     const [answered] = waitCandidates([wait({ state: 'answered', reply: { who: 'Dana', at: '2026-12-10T09:00:00Z', text: 'Approved, go ahead', label: 'approved' } })], new Date('2026-12-11T12:00:00.000Z'))
     expect(answered).toMatchObject({ state: 'you', note: 'Support answered (approved): Approved, go ahead' })
     const [late] = waitCandidates([wait({ state: 'timeout' })], new Date('2026-12-16T13:00:00.000Z'))

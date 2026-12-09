@@ -8759,10 +8759,6 @@ body.pane-resizing iframe {
   border-radius: 0 8px 8px 0;
   white-space: pre-wrap;
 }
-.desk-waiting .desk-title,
-.desk-waiting .desk-note {
-  opacity: 0.6;
-}
 .drawer-row-waiting .drawer-title,
 .drawer-row-waiting .drawer-code {
   opacity: 0.6;

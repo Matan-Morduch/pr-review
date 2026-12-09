@@ -9,7 +9,7 @@ import { isChatAbout, JOB_TITLE, type JobKind } from './jobs'
 
 export type DeskKind = 'pr' | 'bug' | 'improvement' | 'orchestrator' | 'investigation' | 'work' | 'devtest' | 'wait'
 
-export type SourceState = 'you' | 'working' | 'waiting' | 'news' | 'idle' | 'handled'
+export type SourceState = 'you' | 'working' | 'news' | 'idle' | 'handled'
 
 export interface DeskCandidate {
   key: string
@@ -26,7 +26,7 @@ export interface DeskCandidate {
 
 export type DeskArea = 'escalation' | 'production' | 'other'
 
-export type DeskGroup = 'you' | 'working' | 'waiting' | 'parked'
+export type DeskGroup = 'you' | 'working' | 'parked'
 
 export interface DeskItem {
   key: string
@@ -62,8 +62,7 @@ export const sigOf = (candidate: Pick<DeskCandidate, 'state' | 'note' | 'at'>): 
 const GROUP_ORDER: Record<DeskGroup, number> = {
   you: 0,
   working: 1,
-  waiting: 2,
-  parked: 3,
+  parked: 2,
 }
 
 const snoozeNote = (until: string): string => {
@@ -81,10 +80,10 @@ export const buildDesk = (candidates: DeskCandidate[], stored: DeskMarks, now: D
     if (mark.done === sig) continue
     const unseen = mark.seen !== sig
     const isNews = candidate.state === 'news' && unseen && candidate.at > stored.since
-    const active = candidate.state === 'you' || candidate.state === 'working' || candidate.state === 'waiting' || isNews
+    const active = candidate.state === 'you' || candidate.state === 'working' || isNews
     const snoozed = mark.snoozed !== undefined && Date.parse(mark.snoozed) > now.getTime()
     if (!active && !mark.touched && !snoozed) continue
-    const group: DeskGroup = snoozed ? 'parked' : candidate.state === 'working' ? 'working' : candidate.state === 'waiting' ? 'waiting' : active ? 'you' : 'parked'
+    const group: DeskGroup = snoozed ? 'parked' : candidate.state === 'working' ? 'working' : active ? 'you' : 'parked'
     items.push({
       key: candidate.key,
       kind: candidate.kind,

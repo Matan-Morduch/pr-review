@@ -130,14 +130,14 @@ export const waitNote = (wait: Wait, now: Date): string =>
       : `${wait.reason} · ${daysSince(wait.since, now)}, wakes on ${wait.thread ? 'a reply or ' : ''}${shortDate(wait.until)}`
 
 export const waitCandidates = (waits: readonly Wait[], now: Date): DeskCandidate[] =>
-  waits.map((wait) => ({
+  waits.filter((wait) => wait.state !== 'waiting').map((wait) => ({
     key: `wait:${wait.ticket}`,
     kind: 'wait',
     project: wait.ticket,
     code: 'Waiting',
     title: wait.reason,
     href: `?project=${wait.ticket}`,
-    state: wait.state === 'waiting' ? 'waiting' : 'you',
+    state: 'you',
     note: waitNote(wait, now),
     at: wait.state === 'answered' ? (wait.reply?.at ?? wait.until) : wait.state === 'timeout' ? wait.until : wait.since,
   }))

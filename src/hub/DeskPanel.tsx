@@ -1,3 +1,4 @@
+import { useWaits } from './useWaits'
 import {
   BeakerIcon,
   BugIcon,
@@ -280,12 +281,14 @@ const ProjectHead = ({ block, drag, open, onToggle }: { block: ProjectBlock; dra
 
 export const DeskList = ({ projects, drag }: { projects: HubProject[]; drag: ProjectDrag }) => {
   const { items: all, areas: tags, error } = useDesk()
+  const waits = useWaits()
   const onlyAwake = useAwakeOnly()
   const key = useCurrentKey()
   const { isClosed, toggleRow } = useDrawer()
   if (!all) return <div className="muted drawer-empty">{error ? `Could not load the desk: ${error}` : 'Loading the desk…'}</div>
   const items = shownOnDesk(all, onlyAwake)
   const sleeping = all.length - all.filter((item) => !item.snoozed).length
+  const waiting = waits.filter((wait) => wait.state === 'waiting')
   return (
     <div className="desk" aria-label="Desk">
       <div className="desk-filter" role="radiogroup" aria-label="Which items to show">
@@ -295,6 +298,18 @@ export const DeskList = ({ projects, drag }: { projects: HubProject[]; drag: Pro
         <button role="radio" aria-checked={onlyAwake} className={onlyAwake ? 'desk-filter-on' : ''} onClick={() => setAwakeOnly(true)} title="Hide snoozed items">
           <SunIcon size={12} /> Awake
         </button>
+        {waiting.length > 0 && (
+          <span className="muted desk-filter-count" title={waiting.map((wait) => `${wait.ticket}: ${wait.reason}`).join('\n')}>
+            <HourglassIcon size={11} />{' '}
+            {waiting.map((wait, index) => (
+              <span key={wait.ticket}>
+                {index > 0 ? ', ' : ''}
+                <a href={projectLink(wait.ticket)}>{wait.ticket}</a>
+              </span>
+            ))}{' '}
+            waiting, hidden
+          </span>
+        )}
         {sleeping > 0 && (
           <span className="muted desk-filter-count">
             <MoonIcon size={11} /> {sleeping} snoozed
