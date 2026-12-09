@@ -55,6 +55,15 @@ sign-up or first-login flow, or data that must start empty).
       opens a flag for everybody and never closes one. Same Backoffice token as grant-feature.
       Prints {key, openForVendor, changed}.
 
+  anchor-demo.mjs login-otp --email E [--after ISO-TIME] [--wait 60]
+      The sign-in code demo emailed to E (any user: vendor, member or client). Pass --after with the time just
+      before your test asked for the code, so an older code is never returned. Waits up to --wait seconds.
+      Pass the address as it is (with + and @). Prints {email, otpCode, issuedAt}.
+
+  anchor-demo.mjs notification --email E --type PaymentResumed [--after ISO-TIME] [--wait 60]
+      The newest email of that type sent to E, with its content (what the email says), newer than --after.
+      Prints {email, type, issuedAt, notification}.
+
 Every command prints one line of JSON on success and exits with 1 and a message on stderr on failure.`
 
 const fail = (message) => {
@@ -335,7 +344,51 @@ const list = async () => ({
   })),
 })
 
-const COMMANDS = { list, 'grant-feature': grantFeature, 'flag-status': flagStatus, 'create-flag': createFlag, 'open-flag': openFlag, 'create-vendor': createVendor, 'invite-member': inviteMember, 'create-contact': createContact }
+const NOT_ON_DEMO = 'This route is not on demo yet (ANCR-9244, anchor-g/mono#14469). Until it is, read the code from the test mailbox.'
+
+const issuedMs = (value) => (typeof value === 'number' ? (value < 1e12 ? value * 1000 : value) : Date.parse(String(value)))
+
+const newestOf = async (email, type) => {
+  const answer = await call(BACKOFFICE_API, `/testing-notification/ng-notification/all/${email}/${type}`)
+  if (!answer.ok) fail(`Could not list the ${type} emails of ${email}: ${answer.status} ${answer.text.slice(0, 200)}`)
+  const items = Array.isArray(answer.json) ? answer.json : []
+  return items.map((item) => ({ ...item, at: issuedMs(item.issuedAt) })).sort((left, right) => right.at - left.at)[0] ?? null
+}
+
+const waitForNewest = async (email, type, args) => {
+  const after = args.after ? Date.parse(args.after) : 0
+  if (args.after && !Number.isFinite(after)) fail('--after must be an ISO time, like 2026-12-09T15:04:05Z')
+  const seconds = Number(args.wait ?? 60)
+  for (let waited = 0; ; waited += 2) {
+    const newest = await newestOf(email, type)
+    if (newest && newest.at > after) return newest
+    if (waited >= seconds) return fail(`No ${type} email to ${email}${args.after ? ` after ${args.after}` : ''} within ${seconds} seconds`)
+    await wait(2000)
+  }
+}
+
+const requireEmail = (args) => (typeof args.email === 'string' && args.email.includes('@') ? args.email.trim() : fail('Pass --email with the address as it is'))
+
+const loginOtp = async (args) => {
+  const email = requireEmail(args)
+  const newest = await waitForNewest(email, 'Otp', args)
+  const answer = await call(BACKOFFICE_API, `/testing-notification/login-otp/${email}`)
+  if (answer.status === 401 || (answer.status === 404 && /cannot get/i.test(answer.text))) fail(NOT_ON_DEMO)
+  if (!answer.ok || typeof answer.json?.otpCode !== 'string') fail(`Could not read the sign-in code of ${email}: ${answer.status} ${answer.text.slice(0, 200)}`)
+  return { email, otpCode: answer.json.otpCode, issuedAt: new Date(newest.at).toISOString() }
+}
+
+const notification = async (args) => {
+  const email = requireEmail(args)
+  const type = typeof args.type === 'string' && /^[A-Za-z][A-Za-z0-9]{1,80}$/.test(args.type) ? args.type : fail('Pass --type with the notification type, like PaymentResumed')
+  const newest = await waitForNewest(email, type, args)
+  const answer = await call(BACKOFFICE_API, `/testing-notification/ng-notification/latest/${email}/${type}`)
+  if (answer.status === 401 || (answer.status === 404 && /cannot get/i.test(answer.text))) fail(NOT_ON_DEMO)
+  if (!answer.ok) fail(`Could not read the newest ${type} email of ${email}: ${answer.status} ${answer.text.slice(0, 200)}`)
+  return { email, type, issuedAt: new Date(newest.at).toISOString(), notification: answer.json }
+}
+
+const COMMANDS = { list, 'login-otp': loginOtp, notification, 'grant-feature': grantFeature, 'flag-status': flagStatus, 'create-flag': createFlag, 'open-flag': openFlag, 'create-vendor': createVendor, 'invite-member': inviteMember, 'create-contact': createContact }
 
 const [command, ...rest] = process.argv.slice(2)
 if (!command || command === '--help' || command === 'help') {
