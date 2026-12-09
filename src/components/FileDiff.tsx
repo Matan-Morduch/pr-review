@@ -19,6 +19,8 @@ import { draftId, openDraft, useOpenDrafts } from '../lib/drafts'
 import { CommentComposer, CommentThreadCard, ExplainBox, QuestionThreadCard } from './Comments'
 import { type SourceRef, useFileSource } from './useFileSource'
 import { useHighlighted } from './useHighlighted'
+import { ClaudeText } from './Markdown'
+import { isMarkdownPath, newTextOf, setMarkdownView, useMarkdownView } from '../lib/markdownView'
 
 export type DragMode = 'view' | 'unview'
 
@@ -193,6 +195,9 @@ export const FileDiff = memo(function FileDiff({
   const askDraft = (lineKey: string) => draftId('line', file.path, lineKey, 'ask')
   const [expandedHunks, setExpandedHunks] = useState<ReadonlySet<number>>(new Set())
   const [copied, setCopied] = useState(false)
+  const markdownView = useMarkdownView()
+  const readable = isMarkdownPath(file.path) && file.status !== 'removed'
+  const reading = readable && markdownView === 'read'
   const { ref, near } = useNearViewport()
   const toView = useMemo(() => (again.size === 0 ? parsed.lines : parsed.lines.filter((line) => !again.has(line.key))), [parsed, again])
   const viewedToView = useMemo(
@@ -289,7 +294,7 @@ export const FileDiff = memo(function FileDiff({
     setGapChoice((current) => ({ ...current, [hunkIdx]: !(current[hunkIdx] ?? size <= SMALL_GAP) }))
   const collapse = (hunkIdx: number, side: 'above' | 'below') =>
     setExtra((current) => ({ ...current, [hunkIdx]: { ...(current[hunkIdx] ?? { above: 0, below: 0 }), [side]: 0 } }))
-  const wantsSource = Object.values(extra).some((counts) => counts.above > 0 || counts.below > 0)
+  const wantsSource = Object.values(extra).some((counts) => counts.above > 0 || counts.below > 0) || (reading && file.status !== 'added')
   const { source: fileSource, error: sourceError } = useFileSource(source, file.path, wantsSource)
   const bounds = useMemo(() => parsed.hunks.map(boundsOf), [parsed])
   const canExpand = source !== undefined && file.status !== 'removed'
@@ -391,6 +396,16 @@ export const FileDiff = memo(function FileDiff({
           <span className="add">+{file.additions}</span> <span className="del">-{file.deletions}</span>
         </span>
         <DiffStat additions={file.additions} deletions={file.deletions} />
+        {readable && (
+          <span className="md-switch" role="group" aria-label="How to show this markdown file">
+            <button className={reading ? 'md-switch-on' : ''} aria-pressed={reading} onClick={() => setMarkdownView('read')} title="Show the file as a formatted document">
+              Read
+            </button>
+            <button className={reading ? '' : 'md-switch-on'} aria-pressed={!reading} onClick={() => setMarkdownView('changes')} title="Show the line-by-line changes">
+              Changes
+            </button>
+          </span>
+        )}
         {explain && (
           <button
             className="btn explain-button"
@@ -425,14 +440,27 @@ export const FileDiff = memo(function FileDiff({
           {orphans.map((thread) => threadCard(thread, true))}
         </div>
       )}
-      {!collapsed && parsed.lines.length === 0 && (
+      {!collapsed && reading && (
+        <div className="md-doc">
+          {file.status === 'added' ? (
+            <ClaudeText text={newTextOf(parsed.lines)} />
+          ) : fileSource ? (
+            <ClaudeText text={fileSource.lines.join('\n')} />
+          ) : sourceError ? (
+            <p className="muted">Could not read the whole file: {sourceError}. Switch to Changes to see the diff.</p>
+          ) : (
+            <p className="muted">Reading the file…</p>
+          )}
+        </div>
+      )}
+      {!collapsed && !reading && parsed.lines.length === 0 && (
         <div className="no-patch">
           {file.additions + file.deletions > 0 && file.patch
             ? 'The lines this step points to are no longer in the diff: the code changed after the review order was made. Regenerate the order.'
             : 'No text diff from GitHub (binary, rename only, or too large).'}
         </div>
       )}
-      {!collapsed && parsed.lines.length > 0 && (
+      {!collapsed && !reading && parsed.lines.length > 0 && (
         <div
           className="file-body"
           onClick={(event) => {

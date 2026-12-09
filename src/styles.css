@@ -8626,3 +8626,47 @@ body.pane-resizing iframe {
 .claude-answer-expand:focus-visible {
   opacity: 1;
 }
+
+.md-switch {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.md-switch button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 3px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.md-switch button.md-switch-on {
+  background: var(--border);
+  color: var(--text);
+}
+
+.md-doc {
+  --fs: calc(var(--fs-all) * var(--fs-comments));
+  font-size: calc(15px * var(--fs));
+  line-height: 1.6;
+  max-width: 900px;
+  padding: 16px 28px 28px;
+  overflow-x: auto;
+}
+
+.md-doc table {
+  border-collapse: collapse;
+  margin: 12px 0;
+  font-size: 0.92em;
+}
+
+.md-doc th,
+.md-doc td {
+  border: 1px solid var(--border);
+  padding: 4px 10px;
+  text-align: left;
+  vertical-align: top;
+}
