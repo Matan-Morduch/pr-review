@@ -102,11 +102,13 @@ export const sendPing = async (body: Record<string, unknown>) => {
   if (!text) throw new HttpError(400, 'Write the ping first')
   const wait = (await read()).waits.find((candidate) => candidate.ticket === ticket)
   if (!wait) throw new HttpError(404, `${ticket} is not waiting`)
+  if (!wait.thread) throw new HttpError(400, 'This wait has no Slack thread to post in. Copy the ping, or edit the wait and add the thread.')
   if (currentRun(pingKey(ticket))?.status === 'running') throw new HttpError(409, 'The ping is being posted')
   const place = await slackRunPlace()
   await change((before) => ({ ...before, waits: before.waits.map((entry) => (entry.ticket === ticket ? { ...entry, ping: text } : entry)) }))
   const followUp: WaitFollowUp = { type: 'waits', ping: ticket }
-  startRun(pingKey(ticket), { kind: 'waits-ping', prompt: pingPrompt(wait.thread, text), path: place.root, sessionId: randomUUID(), resume: false, host: place.host }, afterWaits(followUp), followUp)
+  const thread = wait.thread
+  startRun(pingKey(ticket), { kind: 'waits-ping', prompt: pingPrompt(thread, text), path: place.root, sessionId: randomUUID(), resume: false, host: place.host }, afterWaits(followUp), followUp)
   return listWaits()
 }
 
@@ -114,11 +116,11 @@ export const checkWaits = async (): Promise<void> => {
   const now = new Date()
   const due = dueWaits((await read()).waits, now)
   if (due.length > 0) await change((before) => ({ ...before, waits: before.waits.map((wait) => due.find((late) => late.ticket === wait.ticket) ?? wait) }))
-  const waiting = (await read()).waits.filter((wait) => wait.state === 'waiting')
-  if (waiting.length === 0 || currentRun(CHECK_KEY)?.status === 'running') return
+  const prompt = checkPrompt((await read()).waits)
+  if (!prompt || currentRun(CHECK_KEY)?.status === 'running') return
   const place = await slackRunPlace()
   const followUp: WaitFollowUp = { type: 'waits' }
-  startRun(CHECK_KEY, { kind: 'waits-check', prompt: checkPrompt(waiting), path: place.root, sessionId: randomUUID(), resume: false, host: place.host }, afterWaits(followUp), followUp)
+  startRun(CHECK_KEY, { kind: 'waits-check', prompt, path: place.root, sessionId: randomUUID(), resume: false, host: place.host }, afterWaits(followUp), followUp)
 }
 
 export const activeWaits = async (): Promise<Wait[]> => (await read()).waits

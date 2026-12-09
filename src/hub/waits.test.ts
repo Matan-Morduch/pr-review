@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyCheck, checkPrompt, dueWaits, hiddenByWait, newWait, parseCheck, pingDraft, pingPrompt, stopWaiting, waitCandidates, waitAgain, type Wait } from './waits'
+import { applyCheck, checkPrompt, dueWaits, hiddenByWait, newWait, parseCheck, pingDraft, pingPrompt, stopWaiting, waitCandidates, waitAgain, waitNote, type Wait } from './waits'
 
 const AT = '2026-12-09T12:00:00.000Z'
 const THREAD = 'https://anchor-billing.slack.com/archives/C0601301CJV/p1796799962074019'
@@ -23,6 +23,14 @@ describe('a wait on a ticket', () => {
 
   it('refuses a link that is not a Slack thread', () => {
     expect(() => newWait('ANCR-1', 'x', 'https://example.com', 7, new Date(AT))).toThrow('Paste the Slack thread link')
+  })
+
+  it('waits without a thread: only the days wake it, and no Claude check runs for it', () => {
+    const quiet = newWait('ANCR-1', 'Support OK', '  ', 7, new Date(AT))
+    expect(quiet.thread).toBeNull()
+    expect(checkPrompt([quiet])).toBe('')
+    expect(waitNote(quiet, new Date('2026-12-11T12:00:00.000Z'))).toBe('Support OK · 2 days, wakes on Dec 16')
+    expect(dueWaits([quiet], new Date('2026-12-16T12:00:01.000Z'))[0]).toMatchObject({ state: 'timeout', ping: pingDraft(quiet) })
   })
 
   it('hides every desk item of that ticket while it waits', () => {

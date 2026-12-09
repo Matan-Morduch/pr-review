@@ -33,8 +33,8 @@ const WaitForm = ({ ticket, wait, onSaved, onCancel }: { ticket: string; wait: W
         <input className="wk-input" value={reason} onChange={(event) => setReason(event.target.value)} aria-label="What you wait for" />
       </label>
       <label>
-        <span className="muted">Wake on a reply in this Slack thread</span>
-        <input className="wk-input" value={thread} onChange={(event) => setThread(event.target.value)} placeholder="https://….slack.com/archives/C…/p…" aria-label="Slack thread" spellCheck={false} />
+        <span className="muted">Wake on a reply in this Slack thread (optional)</span>
+        <input className="wk-input" value={thread} onChange={(event) => setThread(event.target.value)} placeholder="https://….slack.com/archives/C…/p…, or leave empty to wake only on the date" aria-label="Slack thread" spellCheck={false} />
       </label>
       <label className="wait-days">
         <span className="muted">or after</span>
@@ -42,13 +42,13 @@ const WaitForm = ({ ticket, wait, onSaved, onCancel }: { ticket: string; wait: W
         <span className="muted">days with no answer</span>
       </label>
       <div className="wk-actions">
-        <button className="btn btn-primary" type="submit" disabled={saving || !thread.trim()}>
+        <button className="btn btn-primary" type="submit" disabled={saving}>
           {saving ? 'Saving…' : 'Start waiting'}
         </button>
         <button className="btn" type="button" onClick={onCancel}>
           Cancel
         </button>
-        <span className="muted">Everything of {ticket} leaves the Desk until then. The thread is checked every 30 minutes.</span>
+        <span className="muted">Everything of {ticket} leaves the Desk until then.{thread.trim() ? ' The thread is checked every 30 minutes.' : ''}</span>
       </div>
       {error && <div className="banner banner-error">{error}</div>}
     </form>
@@ -62,7 +62,11 @@ const PingCard = ({ wait, act }: { wait: Wait; act: (work: () => Promise<WaitsVi
     <>
       <textarea className="wk-editor wk-reply" value={text} onChange={(event) => setText(event.target.value)} rows={3} aria-label="Ping for support" />
       <div className="wk-actions">
-        {!sure ? (
+        {!wait.thread ? (
+          <button className="btn btn-primary" disabled={!text.trim()} onClick={() => void navigator.clipboard?.writeText(text)} title="No thread is set, so the app cannot post it: paste it where you asked support">
+            Copy the ping
+          </button>
+        ) : !sure ? (
           <button className="btn btn-primary" disabled={!text.trim()} onClick={() => setSure(true)}>
             Send the ping
           </button>
@@ -151,14 +155,20 @@ export const WaitPanel = ({ ticket }: { ticket: string }) => {
         <span>
           <b>Waiting:</b> {waitNote(wait, now)}
         </span>
-        <a href={wait.thread} target="_blank" rel="noreferrer">
-          The thread
-        </a>
-        <span className="muted">{view.checking ? 'checking now…' : wait.checkedAt ? `checked ${timeAgo(wait.checkedAt)}` : 'not checked yet'}</span>
+        {wait.thread && (
+          <>
+            <a href={wait.thread} target="_blank" rel="noreferrer">
+              The thread
+            </a>
+            <span className="muted">{view.checking ? 'checking now…' : wait.checkedAt ? `checked ${timeAgo(wait.checkedAt)}` : 'not checked yet'}</span>
+          </>
+        )}
         <span className="file-spacer" />
-        <button className="btn btn-small" disabled={view.checking} onClick={() => act(checkWaitsNow)}>
-          Check now
-        </button>
+        {wait.thread && (
+          <button className="btn btn-small" disabled={view.checking} onClick={() => act(checkWaitsNow)}>
+            Check now
+          </button>
+        )}
         <button className="btn btn-small" onClick={() => setEditing(true)}>
           Edit
         </button>
@@ -173,9 +183,11 @@ export const WaitPanel = ({ ticket }: { ticket: string }) => {
       <NeedsYou title="Support answered" label="Your wait is over" note={`${wait.reason} · ${wait.reply.who}, ${timeAgo(wait.reply.at)} · ${wait.reply.label}`}>
         <blockquote className="wait-reply">{wait.reply.text}</blockquote>
         <div className="wk-actions">
-          <a className="btn" href={wait.thread} target="_blank" rel="noreferrer">
-            Open the thread
-          </a>
+          {wait.thread && (
+            <a className="btn" href={wait.thread} target="_blank" rel="noreferrer">
+              Open the thread
+            </a>
+          )}
           <button className="btn btn-primary" onClick={() => act(() => stopWait(ticket))}>
             Done waiting
           </button>
@@ -187,7 +199,7 @@ export const WaitPanel = ({ ticket }: { ticket: string }) => {
       </NeedsYou>
     )
   return (
-    <NeedsYou title={waitNote(wait, now)} label="No answer yet" note={`${wait.reason} · asked ${timeAgo(wait.since)}${wait.pingSentAt ? ` · last ping ${timeAgo(wait.pingSentAt)}` : ''}. A ping is drafted below; it is posted only after you confirm.`}>
+    <NeedsYou title={waitNote(wait, now)} label="No answer yet" note={`${wait.reason} · asked ${timeAgo(wait.since)}${wait.pingSentAt ? ` · last ping ${timeAgo(wait.pingSentAt)}` : ''}. ${wait.thread ? 'A ping is drafted below; it is posted only after you confirm.' : 'A ping is drafted below to copy where you asked support.'}`}>
       <PingCard wait={wait} act={act} />
       {problem && <div className="action-last-problem">{problem}</div>}
     </NeedsYou>

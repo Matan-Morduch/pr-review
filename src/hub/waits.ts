@@ -13,7 +13,7 @@ export interface WaitReply {
 export interface Wait {
   ticket: string
   reason: string
-  thread: string
+  thread: string | null
   since: string
   until: string
   state: WaitState
@@ -39,12 +39,13 @@ export class WaitError extends Error {}
 export const newWait = (ticket: string, reason: string, thread: string, days: number, now: Date): Wait => {
   const id = ticket.trim().toUpperCase()
   if (!TICKET.test(id)) throw new WaitError('Which ticket?')
-  if (!SLACK_THREAD.test(thread.trim())) throw new WaitError('Paste the Slack thread link where support will answer')
+  const link = thread.trim()
+  if (link && !SLACK_THREAD.test(link)) throw new WaitError('Paste the Slack thread link where support will answer, or leave it empty')
   const span = Number.isInteger(days) && days > 0 && days <= 60 ? days : DEFAULT_WAIT_DAYS
   return {
     ticket: id,
     reason: reason.trim().slice(0, 200) || 'An answer from support',
-    thread: thread.trim(),
+    thread: link || null,
     since: now.toISOString(),
     until: new Date(now.getTime() + span * DAY_MS).toISOString(),
     state: 'waiting',
@@ -70,14 +71,17 @@ export const pingDraft = (wait: Pick<Wait, 'reason'>): string =>
 export const dueWaits = (waits: readonly Wait[], now: Date): Wait[] =>
   waits.filter((wait) => wait.state === 'waiting' && Date.parse(wait.until) <= now.getTime()).map((wait) => ({ ...wait, state: 'timeout' as const, ping: pingDraft(wait) }))
 
-export const checkPrompt = (waits: readonly Wait[]): string =>
-  [
+export const checkPrompt = (waits: readonly Wait[]): string => {
+  const watched = waits.filter((wait) => wait.state === 'waiting' && wait.thread)
+  if (watched.length === 0) return ''
+  return [
     'Read only: change nothing, post nothing, add no reaction.',
     'With your Slack tools, read each thread below and list the replies posted after the given time that were not written by Matan (Matan Morduch). For each reply give who wrote it, when (ISO time), its text (up to 500 characters) and a label: approved (they say yes or go ahead), question (they ask something back), declined (they say no or not yet), or other.',
-    ...waits.filter((wait) => wait.state === 'waiting').map((wait) => `- ${wait.thread} (replies after ${wait.since})`),
+    ...watched.map((wait) => `- ${wait.thread} (replies after ${wait.since})`),
     'End your answer with one line of JSON and nothing after it, in exactly this shape:',
     '{"threads": [{"thread": "the link as given", "replies": [{"who": "", "at": "", "text": "", "label": "approved"}]}]}',
   ].join('\n')
+}
 
 const str = (value: unknown, max: number) => (typeof value === 'string' ? value.trim().slice(0, max) : '')
 
@@ -123,7 +127,7 @@ export const waitNote = (wait: Wait, now: Date): string =>
     ? `Support answered (${wait.reply.label}): ${wait.reply.text}`
     : wait.state === 'timeout'
       ? `${Math.round((Date.parse(wait.until) - Date.parse(wait.since)) / DAY_MS)} days, no answer: ping support`
-      : `${wait.reason} · ${daysSince(wait.since, now)}, wakes on a reply or ${shortDate(wait.until)}`
+      : `${wait.reason} · ${daysSince(wait.since, now)}, wakes on ${wait.thread ? 'a reply or ' : ''}${shortDate(wait.until)}`
 
 export const waitCandidates = (waits: readonly Wait[], now: Date): DeskCandidate[] =>
   waits.map((wait) => ({
