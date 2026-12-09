@@ -28,7 +28,7 @@ export interface WorkMessage {
   failed?: boolean
 }
 
-export type StepName = 'design' | 'understand' | 'ask' | 'specify' | 'clarify' | 'answer' | 'plan' | 'split' | 'launch' | 'idea-ticket' | 'idea-decide' | 'create-ticket' | 'investigate' | 'fix' | 'reply' | 'check' | 'close' | 'task-plan' | 'task-run'
+export type StepName = 'design' | 'understand' | 'ask' | 'specify' | 'clarify' | 'answer' | 'plan' | 'split' | 'launch' | 'idea-ticket' | 'idea-decide' | 'create-ticket' | 'resolve-reply' | 'investigate' | 'fix' | 'reply' | 'check' | 'close' | 'task-plan' | 'task-run'
 
 export interface StepState {
   name: StepName
@@ -199,6 +199,8 @@ export interface WorkItem {
   closed?: { at: string; x: string; canceled: string[]; note: string } | null
   task: TaskState | null
   fixTicket?: { ticket: string; project: 'added' | 'already'; assigned: boolean } | null
+  closeTicks?: string[]
+  resolvedAt?: string | null
 }
 
 export const STAGES: Record<WorkKind, { id: string; label: string; detail: string }[]> = {
@@ -220,6 +222,7 @@ export const STAGES: Record<WorkKind, { id: string; label: string; detail: strin
     { id: 'assess', label: 'Assess', detail: 'cause, next step' },
     { id: 'fix', label: 'Fix', detail: 'fix + draft PR' },
     { id: 'test', label: 'Test', detail: 'reproduce, verify' },
+    { id: 'close', label: 'Close', detail: 'done checklist' },
   ],
   task: [
     { id: 'plan', label: 'Plan', detail: 'Claude reads, you approve' },
@@ -663,6 +666,7 @@ export const STEP_LABEL: Record<StepName, string> = {
   ask: 'Message',
   specify: 'Write the spec and find the questions',
   clarify: 'Find the questions',
+  'resolve-reply': 'Draft the reply that it is fixed',
   'idea-decide': 'My decisions on the idea',
   answer: 'Write your answers into the spec',
   plan: 'Write the plan, with its audits',

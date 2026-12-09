@@ -167,6 +167,13 @@ export const launchPrompt = (slices: readonly Slice[], mode: 'herdr' | 'subagent
     '{"started": ["S1"]}',
   ].join('\n')
 
+export const resolveReplyPrompt = () =>
+  [
+    'Step: the fix is done. Draft the reply for the alert thread, for CS: in one sentence what was wrong, what changed and from when it works, and anything CS or the customer must do now. Plain and short; name the ticket, no other internal ids. Do not post it: Matan reads it and sends it from the app.',
+    ANSWER_LAST,
+    '{"reply": ""}',
+  ].join('\n')
+
 export const ideaTicketPrompt = (ideaPath: string | null = null) =>
   [
     'Step: draft the Linear ticket for this idea. Do not create it: Matan reads the draft first.',

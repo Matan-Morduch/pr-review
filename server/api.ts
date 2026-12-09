@@ -27,6 +27,7 @@ import { withOrchestratorRule } from '../src/hub/orchestrator.ts'
 import { loadSlackChannels, slackChannels } from './slackChannels.ts'
 import { changeFutureIdeas, loadFutureIdeas } from './futureIdeas.ts'
 import { loadFixProgress, refix, watchFix } from './fixProgress.ts'
+import { loadClosing, resolveInvestigation } from './closing.ts'
 import { afterWaits, checkWaits, endWait, isWaitFollowUp, keepWaiting, listWaits, sendPing, startWaiting } from './waits.ts'
 import { addWorkFile, adoptFixTicket, afterAlerts, afterWork, closeInvestigation, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, removeAlert, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
 import { listAgents } from './agents.ts'
@@ -608,6 +609,8 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     const ref = parsePrRef(String(body.ref ?? ''), DEFAULT_REPO)
     return remote(loadTypeIndex(body, ref ? hostOfPr(ref) : undefined))
   }
+  if (url.pathname === '/work/closing' && req.method === 'GET') return loadClosing(url.searchParams.get('id') ?? '')
+  if (url.pathname === '/work/resolve' && req.method === 'POST') return resolveInvestigation(url.searchParams.get('id') ?? '')
   if (url.pathname === '/waits' && req.method === 'GET') return listWaits()
   if (url.pathname === '/waits' && req.method === 'PUT') return startWaiting(await requireJson(req))
   if (url.pathname === '/waits/stop' && req.method === 'POST') return endWait(await requireJson(req))

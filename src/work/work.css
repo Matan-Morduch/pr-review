@@ -2543,3 +2543,37 @@ a.wk-fix-note { color: var(--accent); }
 .wk-idea .md-doc {
   padding: 4px 0 0;
 }
+
+.close-list {
+  list-style: none;
+  margin: 4px 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.close-item {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.close-text {
+  flex: 1;
+  line-height: 1.45;
+}
+.close-done .close-mark {
+  color: var(--green);
+}
+.close-you .close-mark {
+  color: var(--yellow);
+}
+.close-todo .close-mark {
+  color: var(--muted);
+}
+.close-tick {
+  white-space: nowrap;
+  color: var(--muted);
+}
+.close-actions {
+  display: flex;
+  gap: 6px;
+}

@@ -1,3 +1,4 @@
+import type { ClosingView } from './work/closing'
 import type { Wait } from './hub/waits'
 import type { StepView } from './hub/agentSteps'
 import type { AgentCounts } from './hub/agentsView'
@@ -197,6 +198,9 @@ export interface WaitsView {
   error: string | null
   checking: boolean
 }
+
+export const fetchClosing = (id: string) => request<ClosingView>(`/api/work/closing?id=${encodeURIComponent(id)}`)
+export const resolveWork = (id: string) => request<ClosingView>(`/api/work/resolve?id=${encodeURIComponent(id)}`, { method: 'POST' })
 
 export const fetchWaits = () => request<WaitsView>('/api/waits')
 export const startWait = (body: { ticket: string; reason: string; thread: string; days: number }) => request<WaitsView>('/api/waits', { method: 'PUT', ...json(body) })

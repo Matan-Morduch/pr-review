@@ -231,7 +231,8 @@ export const prNumberOf = (url: unknown): number | null => {
   return found ? Number(found[1]) : null
 }
 
-const WITH_QA = (state: string) => /qa/i.test(state) && !/fail/i.test(state)
+export const WITH_QA_STATE = (state: string) => /qa/i.test(state) && !/fail/i.test(state)
+const WITH_QA = WITH_QA_STATE
 
 export const jobsOfBug = <J extends BoardJob>(bugId: string, jobs: J[]): J[] =>
   jobs.filter((job) => job.subject === bugId || (job.kind === 'verify' && (job.input.bugs ?? '').split(/[\s,]+/).includes(bugId)))

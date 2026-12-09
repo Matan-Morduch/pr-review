@@ -70,6 +70,7 @@ import {
   designPrompt,
   fixPrompt,
   ideaDecidePrompt,
+  resolveReplyPrompt,
   ideaTicketPrompt,
   investigatePrompt,
   accessText,
@@ -216,6 +217,13 @@ export const updateWork = async (id: string, body: Record<string, unknown>): Pro
       next = { ...next, ticket }
     }
     if (body.archived === true || body.archived === false) next = { ...next, archived: body.archived }
+    if (body.closeTick && typeof body.closeTick === 'object') {
+      const tick = body.closeTick as Record<string, unknown>
+      if (typeof tick.id === 'string' && /^(flag|repair):[A-Za-z0-9_-]{1,80}$/.test(tick.id)) {
+        const others = (next.closeTicks ?? []).filter((id) => id !== tick.id)
+        next = { ...next, closeTicks: tick.on === true ? [...others, tick.id] : others }
+      }
+    }
     const scope = DECISION_SCOPES.find((candidate) => candidate === body.scope) ?? 'clarify'
     if (body.answer && typeof body.answer === 'object') next = withAnswer(next, scope, body.answer as Record<string, unknown>, at)
     if (body.acceptRecommended === true) next = withDecisions(next, scope, acceptRecommended(decisionsOf(next, scope), at))
@@ -462,6 +470,10 @@ export const applyResult = (item: WorkItem, step: StepName, status: 'done' | 'er
   if (step === 'investigate' || (step === 'ask' && (next.kind === 'alert' || next.alert !== null))) next = { ...next, alert: parseAlert(result) ?? next.alert }
   if (step === 'fix') next = { ...next, fix: parseFix(result) ?? next.fix }
   if (step === 'reply') next = { ...next, replySentAt: at }
+  if (step === 'resolve-reply') {
+    const reply = parseJobResult(result)?.reply
+    if (typeof reply === 'string' && reply.trim() && next.alert) next = { ...next, alert: { ...next.alert, reply: reply.trim().slice(0, 2000) }, replySentAt: null, stage: 'close' }
+  }
   if (step === 'close') {
     const parsed = parseJobResult(result)
     const canceled = Array.isArray(parsed?.canceled) ? parsed.canceled.filter((ticket): ticket is string => typeof ticket === 'string') : []
@@ -522,7 +534,7 @@ const slackLinks = (item: WorkItem) => item.links.filter((link) => link.kind ===
 const ALLOWED_STEPS: Record<WorkKind, StepName[]> = {
   ticket: ['design', 'understand', 'ask', 'specify', 'clarify', 'answer', 'plan', 'split', 'launch', 'check'],
   idea: ['design', 'ask', 'idea-decide', 'idea-ticket', 'create-ticket'],
-  alert: ['investigate', 'ask', 'fix', 'reply', 'idea-ticket', 'create-ticket', 'close'],
+  alert: ['investigate', 'ask', 'fix', 'reply', 'resolve-reply', 'idea-ticket', 'create-ticket', 'close'],
   task: ['design', 'ask', 'task-plan', 'task-run'],
 }
 
@@ -635,6 +647,7 @@ const promptFor = async (item: WorkItem, step: StepName, body: Record<string, un
     Object.assign(payload, { mode, parallel, slices: slices.map((slice) => slice.id) })
     return launchPrompt(slices, mode, parallel, item.ticket)
   }
+  if (step === 'resolve-reply') return resolveReplyPrompt()
   if (step === 'idea-ticket') return ideaTicketPrompt(item.kind === 'idea' ? ideaPath(item.id) : null)
   if (step === 'idea-decide') {
     if (unsentDecisions(item.ideaDecisions) === 0) throw new HttpError(400, 'Answer at least one question first')
@@ -705,6 +718,11 @@ finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host
   const followUp: AlertsFollowUp = { type: 'work-alerts' }
   startRun(ALERTS_KEY, { kind: 'work-alerts', prompt: alertsPrompt(ALERT_CHANNELS, ALERT_WINDOW_HOURS, older), path: root.root, sessionId: randomUUID(), resume: false, host: machine.host }, afterAlerts(followUp), followUp)
   return loadAlerts()
+}
+
+export const markResolved = async (id: string): Promise<WorkView> => {
+  const at = new Date().toISOString()
+  return viewOf(await change(requireId(id), (item) => ({ ...item, resolvedAt: at, archived: true, stage: 'close' })))
 }
 
 export const slackRunPlace = async (): Promise<{ host: string; root: string }> => {

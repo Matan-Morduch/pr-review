@@ -3,6 +3,7 @@ import { ActionChoices, type ChoiceOption, DecisionCards, type DecisionReply, Ne
 import { decisionsOf, type DecisionScope, openDecisions, unsentDecisions } from './decisions'
 import { appLinkOfPr } from '../hub/openPrs'
 import { FixTracker } from './FixTracker'
+import { CloseStage } from './CloseStage'
 import { PaneResizer } from '../lib/PaneResizer'
 import { ScreenFullIcon, SidebarCollapseIcon, SidebarExpandIcon } from '@primer/octicons-react'
 import { TicketDialog } from '../hub/TicketDialog'
@@ -1586,6 +1587,8 @@ const AlertView = ({ item, act, step, onClose }: { item: WorkView; act: (work: (
         </section>
       )}
 
+      {item.fix && <CloseStage id={item.id} running={item.running} replyDraft={alert.reply ?? ''} onChanged={() => void act(() => fetchWork(item.id))} step={step} />}
+
       <details className="wk-group wk-fold" aria-label="How we know">
         <summary>
           <h2 className="wk-section-label">How we know</h2>
@@ -1626,7 +1629,7 @@ const AlertView = ({ item, act, step, onClose }: { item: WorkView; act: (work: (
         )}
       </details>
 
-      <section className="wk-group" aria-label="Reply in the thread">
+      <section className="wk-group" aria-label="Reply in the thread" id="wk-reply">
         <div className="wk-section-head">
           <h2 className="wk-section-label">Reply in the thread</h2>
           <span className="muted">{item.replySentAt ? `sent ${timeAgo(item.replySentAt)}` : 'draft, not sent'}</span>
@@ -1949,7 +1952,7 @@ export const WorkPage = ({ id }: { id: string }) => {
             )}
             {closable && !item.archived && !closing && (
               <button className="btn" onClick={() => setClosing(true)} title="Adds a red X in Slack if missing, cancels its Linear ticket, closes it and takes the alert off your list">
-                Close investigation
+                Not a bug: close
               </button>
             )}
             {!inspector.open && (

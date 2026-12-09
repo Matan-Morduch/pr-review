@@ -221,3 +221,23 @@ describe('a task driven from the chat', () => {
     expect(server.applyResult(before, 'ask', 'done', 'It is in cron/ports.', undefined, AT).task?.report?.waitingFor).toBe('y')
   })
 })
+
+describe('ticks on the Done checklist', () => {
+  it('saves a tick for a flag or a repair, removes it, and ignores anything else', async () => {
+    const created = await server.createWork({ kind: 'alert', notes: 'n' })
+    const ticked = await server.updateWork(created.id, { closeTick: { id: 'repair:14371', on: true } })
+    expect(ticked.closeTicks).toEqual(['repair:14371'])
+    const both = await server.updateWork(created.id, { closeTick: { id: 'flag:SOME_FLAG', on: true } })
+    expect(both.closeTicks).toEqual(['repair:14371', 'flag:SOME_FLAG'])
+    const off = await server.updateWork(created.id, { closeTick: { id: 'repair:14371', on: false } })
+    expect(off.closeTicks).toEqual(['flag:SOME_FLAG'])
+    expect((await server.updateWork(created.id, { closeTick: { id: 'merged', on: true } })).closeTicks).toEqual(['flag:SOME_FLAG'])
+  })
+
+  it('takes the drafted reply and opens it for sending again', () => {
+    const item = { ...emptyWork('w-abc123', 'alert', 'dev-vm', AT), replySentAt: AT, alert: { summary: 's', confidence: 'likely', why: '', cause: '', evidence: [], actions: [], next: 'fix', reply: 'old', slug: 'x' } } as unknown as WorkItem
+    const next = server.applyResult(item, 'resolve-reply', 'done', 'Drafted.\n{"reply": "Fixed: ANCR-8419 previews the price on the bill date."}', undefined, AT)
+    expect(next.alert?.reply).toBe('Fixed: ANCR-8419 previews the price on the bill date.')
+    expect(next.replySentAt).toBeNull()
+  })
+})
