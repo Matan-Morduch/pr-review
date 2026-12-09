@@ -1,3 +1,4 @@
+import { WaitPanel } from './WaitPanel'
 import { AreaTag } from './AreaTag'
 import { AutomationPanel } from './AutomationPanel'
 import { OrchestratorPanel } from './OrchestratorPanel'
@@ -327,6 +328,7 @@ export const ProjectPage = ({ ticket }: { ticket: string }) => {
               )}
               <AreaTag project={project.ticket} />
             </div>
+            <WaitPanel ticket={project.ticket} />
             <StatusBar prs={project.prs} />
             <StatusFilter prs={project.prs} />
             {project.error && <div className="banner">{project.error}</div>}

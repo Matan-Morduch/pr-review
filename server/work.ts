@@ -707,6 +707,14 @@ finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host
   return loadAlerts()
 }
 
+export const slackRunPlace = async (): Promise<{ host: string; root: string }> => {
+  const { machine } = await machineFor('alert', null)
+  const root = await runRemoteNode<{ root: string | null }>(String.raw`${COMMON}
+finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host)
+  if (!root.root) throw new HttpError(409, `No clone of ${REPO} on ${machine.name}, so Claude cannot run there`)
+  return { host: machine.host, root: root.root }
+}
+
 interface AlertsFollowUp {
   type: 'work-alerts'
 }

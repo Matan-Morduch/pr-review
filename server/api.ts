@@ -27,6 +27,7 @@ import { withOrchestratorRule } from '../src/hub/orchestrator.ts'
 import { loadSlackChannels, slackChannels } from './slackChannels.ts'
 import { changeFutureIdeas, loadFutureIdeas } from './futureIdeas.ts'
 import { loadFixProgress, refix, watchFix } from './fixProgress.ts'
+import { afterWaits, checkWaits, endWait, isWaitFollowUp, keepWaiting, listWaits, sendPing, startWaiting } from './waits.ts'
 import { addWorkFile, adoptFixTicket, afterAlerts, afterWork, closeInvestigation, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, removeAlert, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
 import { listAgents } from './agents.ts'
 import { serveMedia } from './media.ts'
@@ -438,7 +439,7 @@ const startOrderRun = (ref: PrRef, request: RunRequest, mode: OrderMode) => {
 }
 
 const resumedRuns = resumeKeptRuns((_key, _run, followUp) =>
-  isReviewFollowUp(followUp) ? afterReview(followUp) : isOrderFollowUp(followUp) ? afterOrder(followUp) : isMergeFixFollowUp(followUp) ? afterMergeFix(followUp) : isExplainFollowUp(followUp) ? afterExplain(followUp) : isOrchestratorFollowUp(followUp) ? afterOrchestrator(followUp) : isRolloutFollowUp(followUp) ? afterRollout(followUp) : isHandoffFollowUp(followUp) ? afterHandoff(followUp) : isJobFollowUp(followUp) ? afterJob(followUp) : isWorkFollowUp(followUp) ? afterWork(followUp) : isAlertsFollowUp(followUp) ? afterAlerts(followUp) : undefined,
+  isReviewFollowUp(followUp) ? afterReview(followUp) : isOrderFollowUp(followUp) ? afterOrder(followUp) : isMergeFixFollowUp(followUp) ? afterMergeFix(followUp) : isExplainFollowUp(followUp) ? afterExplain(followUp) : isOrchestratorFollowUp(followUp) ? afterOrchestrator(followUp) : isRolloutFollowUp(followUp) ? afterRollout(followUp) : isHandoffFollowUp(followUp) ? afterHandoff(followUp) : isJobFollowUp(followUp) ? afterJob(followUp) : isWorkFollowUp(followUp) ? afterWork(followUp) : isAlertsFollowUp(followUp) ? afterAlerts(followUp) : isWaitFollowUp(followUp) ? afterWaits(followUp) : undefined,
 )
 if (resumedRuns.length > 0) console.log(`[pr-review] following again after a restart: ${resumedRuns.join(', ')}`)
 
@@ -607,6 +608,12 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     const ref = parsePrRef(String(body.ref ?? ''), DEFAULT_REPO)
     return remote(loadTypeIndex(body, ref ? hostOfPr(ref) : undefined))
   }
+  if (url.pathname === '/waits' && req.method === 'GET') return listWaits()
+  if (url.pathname === '/waits' && req.method === 'PUT') return startWaiting(await requireJson(req))
+  if (url.pathname === '/waits/stop' && req.method === 'POST') return endWait(await requireJson(req))
+  if (url.pathname === '/waits/again' && req.method === 'POST') return keepWaiting(await requireJson(req))
+  if (url.pathname === '/waits/ping' && req.method === 'POST') return sendPing(await requireJson(req))
+  if (url.pathname === '/waits/check' && req.method === 'POST') return checkWaits().then(() => listWaits())
   if (url.pathname === '/devtest-mailbox' && req.method === 'GET') return devtestMailboxView()
   if (url.pathname === '/devtest-mailbox' && req.method === 'PUT') return saveDevtestMailbox(await requireJson(req))
   if (url.pathname === '/qa-creators' && req.method === 'GET') return qaSettings()

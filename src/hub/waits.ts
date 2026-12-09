@@ -1,0 +1,139 @@
+import type { DeskCandidate } from './desk'
+import { parseJobResult } from './jobs'
+
+export type WaitState = 'waiting' | 'answered' | 'timeout'
+
+export interface WaitReply {
+  who: string
+  at: string
+  text: string
+  label: string
+}
+
+export interface Wait {
+  ticket: string
+  reason: string
+  thread: string
+  since: string
+  until: string
+  state: WaitState
+  checkedAt: string | null
+  reply: WaitReply | null
+  ping: string | null
+  pingSentAt: string | null
+}
+
+export interface ThreadCheck {
+  thread: string
+  replies: WaitReply[]
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000
+const TICKET = /^[A-Z][A-Z0-9]*-\d+$/
+const SLACK_THREAD = /^https:\/\/[a-z0-9-]+\.slack\.com\/archives\/[A-Z0-9]+\/p\d+/
+export const DEFAULT_WAIT_DAYS = 7
+export const WAIT_CHECK_MS = 30 * 60_000
+
+export class WaitError extends Error {}
+
+export const newWait = (ticket: string, reason: string, thread: string, days: number, now: Date): Wait => {
+  const id = ticket.trim().toUpperCase()
+  if (!TICKET.test(id)) throw new WaitError('Which ticket?')
+  if (!SLACK_THREAD.test(thread.trim())) throw new WaitError('Paste the Slack thread link where support will answer')
+  const span = Number.isInteger(days) && days > 0 && days <= 60 ? days : DEFAULT_WAIT_DAYS
+  return {
+    ticket: id,
+    reason: reason.trim().slice(0, 200) || 'An answer from support',
+    thread: thread.trim(),
+    since: now.toISOString(),
+    until: new Date(now.getTime() + span * DAY_MS).toISOString(),
+    state: 'waiting',
+    checkedAt: null,
+    reply: null,
+    ping: null,
+    pingSentAt: null,
+  }
+}
+
+export const waitAgain = (wait: Wait, days: number, now: Date): Wait => ({ ...wait, state: 'waiting', until: new Date(now.getTime() + (days > 0 ? days : DEFAULT_WAIT_DAYS) * DAY_MS).toISOString(), reply: null, ping: null })
+
+export const stopWaiting = (waits: Wait[], ticket: string): Wait[] => waits.filter((wait) => wait.ticket !== ticket)
+
+const mentions = (text: string, ticket: string) => new RegExp(`(^|[^A-Z0-9-])${ticket}(?![0-9])`).test(text)
+
+export const hiddenByWait = (waits: readonly Wait[], candidate: Pick<DeskCandidate, 'project' | 'code' | 'title'>): boolean =>
+  waits.some((wait) => wait.state === 'waiting' && (candidate.project === wait.ticket || candidate.code === wait.ticket || mentions(candidate.title, wait.ticket)))
+
+export const pingDraft = (wait: Pick<Wait, 'reason'>): string =>
+  `Hi, a friendly ping on this one: we are waiting for your OK to go on (${wait.reason}). Could you take a look when you have a moment? Thanks!`
+
+export const dueWaits = (waits: readonly Wait[], now: Date): Wait[] =>
+  waits.filter((wait) => wait.state === 'waiting' && Date.parse(wait.until) <= now.getTime()).map((wait) => ({ ...wait, state: 'timeout' as const, ping: pingDraft(wait) }))
+
+export const checkPrompt = (waits: readonly Wait[]): string =>
+  [
+    'Read only: change nothing, post nothing, add no reaction.',
+    'With your Slack tools, read each thread below and list the replies posted after the given time that were not written by Matan (Matan Morduch). For each reply give who wrote it, when (ISO time), its text (up to 500 characters) and a label: approved (they say yes or go ahead), question (they ask something back), declined (they say no or not yet), or other.',
+    ...waits.filter((wait) => wait.state === 'waiting').map((wait) => `- ${wait.thread} (replies after ${wait.since})`),
+    'End your answer with one line of JSON and nothing after it, in exactly this shape:',
+    '{"threads": [{"thread": "the link as given", "replies": [{"who": "", "at": "", "text": "", "label": "approved"}]}]}',
+  ].join('\n')
+
+const str = (value: unknown, max: number) => (typeof value === 'string' ? value.trim().slice(0, max) : '')
+
+export const parseCheck = (answer: string): ThreadCheck[] => {
+  const threads = parseJobResult(answer)?.threads
+  if (!Array.isArray(threads)) return []
+  return threads
+    .filter((entry): entry is Record<string, unknown> => typeof entry === 'object' && entry !== null)
+    .map((entry) => ({
+      thread: str(entry.thread, 400),
+      replies: (Array.isArray(entry.replies) ? entry.replies : [])
+        .filter((reply): reply is Record<string, unknown> => typeof reply === 'object' && reply !== null)
+        .map((reply) => ({ who: str(reply.who, 120), at: str(reply.at, 40), text: str(reply.text, 500), label: str(reply.label, 20) || 'other' }))
+        .filter((reply) => reply.text && Number.isFinite(Date.parse(reply.at))),
+    }))
+}
+
+export const applyCheck = (waits: readonly Wait[], checks: readonly ThreadCheck[], now: Date): Wait[] =>
+  waits.map((wait) => {
+    if (wait.state !== 'waiting') return wait
+    const replies = checks.find((check) => check.thread === wait.thread)?.replies ?? []
+    const fresh = replies.filter((reply) => Date.parse(reply.at) > Date.parse(wait.since)).sort((left, right) => Date.parse(right.at) - Date.parse(left.at))
+    return fresh.length > 0 ? { ...wait, state: 'answered', reply: fresh[0], checkedAt: now.toISOString() } : { ...wait, checkedAt: now.toISOString() }
+  })
+
+export const pingPrompt = (thread: string, text: string): string =>
+  [
+    'Matan approved this reply in the app. Post exactly this text, once, as a reply in the Slack thread below, with your Slack tool, as Matan. Change nothing else.',
+    `Thread: ${thread}`,
+    `Text:\n${text}`,
+    'End your answer with one line of JSON and nothing after it: {"posted": "the link of the reply"}',
+  ].join('\n')
+
+const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+
+const daysSince = (iso: string, now: Date) => {
+  const days = Math.floor((now.getTime() - Date.parse(iso)) / DAY_MS)
+  return days <= 0 ? 'today' : days === 1 ? '1 day' : `${days} days`
+}
+
+export const waitNote = (wait: Wait, now: Date): string =>
+  wait.state === 'answered' && wait.reply
+    ? `Support answered (${wait.reply.label}): ${wait.reply.text}`
+    : wait.state === 'timeout'
+      ? `${Math.round((Date.parse(wait.until) - Date.parse(wait.since)) / DAY_MS)} days, no answer: ping support`
+      : `${wait.reason} · ${daysSince(wait.since, now)}, wakes on a reply or ${shortDate(wait.until)}`
+
+export const waitCandidates = (waits: readonly Wait[], now: Date): DeskCandidate[] =>
+  waits.map((wait) => ({
+    key: `wait:${wait.ticket}`,
+    kind: 'wait',
+    project: wait.ticket,
+    code: 'Waiting',
+    title: wait.reason,
+    href: `?project=${wait.ticket}`,
+    state: wait.state === 'waiting' ? 'waiting' : 'you',
+    note: waitNote(wait, now),
+    at: wait.state === 'answered' ? (wait.reply?.at ?? wait.until) : wait.state === 'timeout' ? wait.until : wait.since,
+  }))

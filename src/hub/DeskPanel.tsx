@@ -8,6 +8,7 @@ import {
   FileDirectoryIcon,
   FlameIcon,
   GitPullRequestIcon,
+  HourglassIcon,
   LightBulbIcon,
   MoonIcon,
   SunIcon,
@@ -32,6 +33,7 @@ const ICON: Record<DeskKind, typeof BugIcon> = {
   orchestrator: CommentDiscussionIcon,
   investigation: FlameIcon,
   work: TasklistIcon,
+  wait: HourglassIcon,
 }
 
 const CODE_OF_KIND: Record<DeskKind, string> = {
@@ -42,6 +44,7 @@ const CODE_OF_KIND: Record<DeskKind, string> = {
   orchestrator: 'Orchestrator',
   investigation: 'Investigation',
   work: 'Work',
+  wait: 'Waiting',
 }
 
 const HOUR_MS = 60 * 60 * 1000

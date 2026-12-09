@@ -309,3 +309,10 @@ describe('the desk follows your project priority', () => {
     expect(buildDesk(rows, empty, NOW, ['ANCR-2', 'ANCR-1']).map((item) => item.key)).toEqual(['b', 'd', 'a', 'e', 'c'])
   })
 })
+
+describe('a ticket waiting for an answer', () => {
+  it('sits in the Waiting group, never in your turn', () => {
+    const items = buildDesk([{ key: 'wait:ANCR-9150', kind: 'wait', project: 'ANCR-9150', code: 'Waiting', title: 'Support OK', href: '?project=ANCR-9150', state: 'waiting', note: 'n', at: '2026-12-09T12:00:00.000Z' }], { since: '2026-12-01T00:00:00.000Z', marks: {} }, new Date('2026-12-10T00:00:00.000Z'))
+    expect(items.map((item) => [item.key, item.group, item.fresh])).toEqual([['wait:ANCR-9150', 'waiting', false]])
+  })
+})

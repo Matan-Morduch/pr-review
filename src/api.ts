@@ -1,3 +1,4 @@
+import type { Wait } from './hub/waits'
 import type { StepView } from './hub/agentSteps'
 import type { AgentCounts } from './hub/agentsView'
 import type { DevtestBadge } from './hub/devtest'
@@ -189,6 +190,20 @@ export interface QaSettings {
   chosen: { id: string; name: string }[]
   users: { id: string; name: string }[]
 }
+
+export interface WaitsView {
+  waits: Wait[]
+  checkedAt: string | null
+  error: string | null
+  checking: boolean
+}
+
+export const fetchWaits = () => request<WaitsView>('/api/waits')
+export const startWait = (body: { ticket: string; reason: string; thread: string; days: number }) => request<WaitsView>('/api/waits', { method: 'PUT', ...json(body) })
+export const stopWait = (ticket: string) => request<WaitsView>('/api/waits/stop', { method: 'POST', ...json({ ticket }) })
+export const waitAgainFor = (ticket: string, days: number) => request<WaitsView>('/api/waits/again', { method: 'POST', ...json({ ticket, days }) })
+export const pingSupport = (ticket: string, text: string) => request<WaitsView>('/api/waits/ping', { method: 'POST', ...json({ ticket, text }) })
+export const checkWaitsNow = () => request<WaitsView>('/api/waits/check', { method: 'POST' })
 
 export const fetchDevtestMailbox = () => request<{ user: string; saved: boolean }>('/api/devtest-mailbox')
 

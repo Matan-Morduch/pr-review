@@ -1,5 +1,6 @@
+import { useWaits } from './useWaits'
 import { PaneResizer } from '../lib/PaneResizer'
-import { ArrowLeftIcon, ArrowRightIcon, ChevronDownIcon, ChevronRightIcon, FileDirectoryIcon, FilterIcon, GearIcon, SidebarCollapseIcon, SidebarExpandIcon, SyncIcon } from '@primer/octicons-react'
+import { ArrowLeftIcon, ArrowRightIcon, ChevronDownIcon, ChevronRightIcon, FileDirectoryIcon, FilterIcon, GearIcon, HourglassIcon, SidebarCollapseIcon, SidebarExpandIcon, SyncIcon } from '@primer/octicons-react'
 import { type CSSProperties, type DragEvent, Fragment, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { SettingsDialog } from '../components/SettingsDialog'
 import { canGoBack, canGoForward, openPage, pageVisit, subscribeToPages } from '../lib/pageHistory'
@@ -324,6 +325,7 @@ const WaitingProjects = ({ waiting }: { waiting: { project: HubProject; on: stri
 
 const DrawerProject = ({ project, current, showTickets, drag, devtest }: { project: HubProject; current: Current; showTickets: boolean; drag: ProjectDrag; devtest: DevtestBadge | null }) => {
   const { isClosed, toggleRow } = useDrawer()
+  const waits = useWaits()
   const { hidden } = useStatusFilter()
   const currentNumber = current.pr && project.prs.some((pr) => pr.repo === current.pr?.repo && pr.number === current.pr?.number) ? current.pr.number : null
   const shownPrs = showingStatuses(project.prs, hidden, currentNumber)
@@ -331,6 +333,7 @@ const DrawerProject = ({ project, current, showTickets, drag, devtest }: { proje
   const holdsCurrent =
     current.project === project.ticket ||
     (current.pr !== undefined && project.prs.some((pr) => pr.repo === current.pr?.repo && pr.number === current.pr?.number))
+  const wait = waits.find((candidate) => candidate.ticket === project.ticket) ?? null
   const projectKey = `p:${project.ticket}`
   const canOpen = shownPrs.length > 0
   const projectOpen = canOpen && (holdsCurrent ? !isClosed(projectKey) : isClosed(`open:${projectKey}`))
@@ -338,7 +341,7 @@ const DrawerProject = ({ project, current, showTickets, drag, devtest }: { proje
   return (
     <div className={`drawer-project${drag.dragging === project.ticket ? ' drawer-dragging' : ''}`}>
       <div
-        className={`drawer-row drawer-row-project${projectNeedsYou(project) ? ' attn-you' : ''}${current.project === project.ticket ? ' drawer-row-on' : ''}${drag.over?.ticket === project.ticket ? ` drawer-drop-${drag.over.side}` : ''}`}
+        className={`drawer-row drawer-row-project${projectNeedsYou(project) && wait?.state !== 'waiting' ? ' attn-you' : ''}${wait?.state === 'waiting' ? ' drawer-row-waiting' : ''}${current.project === project.ticket ? ' drawer-row-on' : ''}${drag.over?.ticket === project.ticket ? ` drawer-drop-${drag.over.side}` : ''}`}
         draggable
         onDragStart={(event) => {
           event.dataTransfer.effectAllowed = 'move'
@@ -369,7 +372,15 @@ const DrawerProject = ({ project, current, showTickets, drag, devtest }: { proje
           <FileDirectoryIcon size={14} className="drawer-kind-project" aria-hidden />
           <span className="drawer-code">{project.ticket}</span>
           <span className="drawer-title">{project.title === project.ticket ? '' : project.title}</span>
-          {devtest ? <DevtestChip badge={devtest} /> : <span className="drawer-note">{projectPrNote(shownPrs.length, project.prs.length)}</span>}
+          {wait ? (
+            <span className={`drawer-note${wait.state === 'waiting' ? '' : ' hub-text-changed'}`} title={wait.reason}>
+              <HourglassIcon size={11} /> {wait.state === 'waiting' ? 'waiting for support' : wait.state === 'answered' ? 'support answered' : 'no answer: ping'}
+            </span>
+          ) : devtest ? (
+            <DevtestChip badge={devtest} />
+          ) : (
+            <span className="drawer-note">{projectPrNote(shownPrs.length, project.prs.length)}</span>
+          )}
         </a>
       </div>
       {projectOpen &&

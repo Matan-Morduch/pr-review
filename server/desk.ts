@@ -20,6 +20,8 @@ import {
 import { jobSummary, needsYou } from '../src/hub/jobs.ts'
 import { isFinished } from '../src/hub/hubFold.ts'
 import { investigationState } from '../src/work/work.ts'
+import { hiddenByWait, waitCandidates } from '../src/hub/waits.ts'
+import { activeWaits } from './waits.ts'
 import { loadHub } from './hub.ts'
 import { listImprovements } from './improvements.ts'
 import { allJobs } from './jobs.ts'
@@ -95,7 +97,9 @@ const gather = async (): Promise<{ candidates: DeskCandidate[]; order: string[] 
     ),
     ...workCandidates(work.items, investigationState),
   ]
-  return { candidates, order: hub.projects.map((project) => project.ticket) }
+  const waits = await activeWaits()
+  const shown = [...candidates.filter((candidate) => !hiddenByWait(waits, candidate)), ...waitCandidates(waits, new Date())]
+  return { candidates: shown, order: hub.projects.map((project) => project.ticket) }
 }
 
 export const loadDesk = async (): Promise<{ items: DeskItem[]; areas: ProjectAreas }> => {
