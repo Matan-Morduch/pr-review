@@ -12,7 +12,7 @@ import { devtestBadges, mediaDirOf } from '../src/hub/devtest.ts'
 import { copyMedia } from './media.ts'
 import type { ServerNotice } from '../src/hub/automation.ts'
 import { reachedFromResult, reachedSteps, stepsView } from '../src/hub/agentSteps.ts'
-import { askSteps, DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, keepsSession, laneOf, monitorDue, nextToStart, usesDemo, needsYou, parseJobResult, failureLine, retryPrompt, rewritePrompt, rolloutRetries } from '../src/hub/jobs.ts'
+import { askSteps, DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, keepsSession, laneOf, monitorDue, nextToStart, usesDemo, needsYou, parseJobResult, failureLine, retryPrompt, rewritePrompt, rolloutRetries, keepStateOf } from '../src/hub/jobs.ts'
 
 const FILE = path.join(DATA_DIR, 'jobs.json')
 const TICK_MS = 60_000
@@ -173,6 +173,12 @@ const holdOf = (bugs: string[], holds: Record<string, string>): { hold?: string 
   return notes.length > 0 ? { hold: notes.join('; ') } : {}
 }
 
+const keepOf = async (ticket: string, bugs: string[], pr: number): Promise<string | null> => {
+  const project = (await loadHub(true)).projects.find((candidate) => candidate.ticket === ticket)
+  if (!project || project.error) return 'the app could not read the ticket from Linear, so it cannot tell whether the ticket may move.'
+  return keepStateOf(bugs, pr, project.tickets, project.prs)
+}
+
 const scheduleFor = async (ticket: string, stored: Stored): Promise<void> => {
   const { settings, bugs, rollouts, done, holds } = await automationState(ticket)
   const mine = stored.jobs.filter((job) => job.ticket === ticket)
@@ -185,7 +191,10 @@ const scheduleFor = async (ticket: string, stored: Stored): Promise<void> => {
   }
   for (const rollout of rollouts) {
     const subject = `#${rollout.number}`
-    if (rollout.state === 'on-demo' && rollout.bugTickets.length > 0 && !has('verify', subject)) await addJob(ticket, { kind: 'verify', subject, input: { bugs: rollout.bugTickets.join(', '), pr: String(rollout.number), sha: rollout.mergeSha, ...holdOf(rollout.bugTickets, holds) } }, 'app')
+    if (rollout.state === 'on-demo' && rollout.bugTickets.length > 0 && !has('verify', subject)) {
+      const keep = await keepOf(ticket, rollout.bugTickets, rollout.number)
+      await addJob(ticket, { kind: 'verify', subject, input: { bugs: rollout.bugTickets.join(', '), pr: String(rollout.number), sha: rollout.mergeSha, ...holdOf(rollout.bugTickets, holds), ...(keep ? { keep } : {}) } }, 'app')
+    }
   }
   const monitored = stored.daily[ticket] ?? {}
   if (monitorDue(done, monitored['monitor:first'] ?? null, monitored.monitor ?? null, new Date())) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askSteps, BUG_TALK, DAILY, dueAtHours, failureLine, followUps, type Job, jobPrompt, jobSummary, laterSteps, needsYou, parseJobResult, chatOf, chatSize, keepsSession, readableAnswer, laneOf, monitorDue, nextToStart } from './jobs'
+import { askSteps, BUG_TALK, DAILY, dueAtHours, failureLine, followUps, type Job, jobPrompt, jobSummary, laterSteps, needsYou, parseJobResult, chatOf, chatSize, keepsSession, readableAnswer, laneOf, monitorDue, nextToStart, keepStateOf } from './jobs'
 
 const settings = { fullstack: 'Dana Levi', slackChannel: '#shop-checkout', auto: true }
 
@@ -361,5 +361,36 @@ describe('the improvements Slack scan', () => {
     expect(scan?.hours).toEqual([0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22])
     expect(dueAtHours(scan?.hours ?? [], new Date(2026, 11, 7, 10, 5).toISOString(), new Date(2026, 11, 7, 12, 1))).toBe(true)
     expect(dueAtHours(scan?.hours ?? [], new Date(2026, 11, 7, 12, 1).toISOString(), new Date(2026, 11, 7, 13, 30))).toBe(false)
+  })
+})
+
+describe('keepStateOf: when a passed dev test must not move the ticket', () => {
+  const ticket = (id: string, labels: string[], prs: number[]) => ({ id, labels, prs })
+  const pr = (number: number, state: 'open' | 'closed' | 'merged') => ({ number, state })
+
+  it('keeps a CS escalation where it is', () => {
+    expect(keepStateOf(['ANCR-9150'], 14381, [ticket('ANCR-9150', ['Bug', 'CS Escalation'], [14381])], [pr(14381, 'merged')])).toBe(
+      'ANCR-9150 is a CS escalation: escalations never go to Ready for QA. They stay In Progress until Matan moves them to Done.',
+    )
+  })
+
+  it('keeps a ticket whose other pull requests are still open', () => {
+    expect(keepStateOf(['ANCR-1'], 2, [ticket('ANCR-1', ['Bug'], [1, 2, 3])], [pr(1, 'open'), pr(2, 'merged'), pr(3, 'closed')])).toBe('ANCR-1 has pull requests still open: #1.')
+  })
+
+  it('says both reasons', () => {
+    expect(keepStateOf(['ANCR-9150'], 14381, [ticket('ANCR-9150', ['CS Escalation'], [14371, 14381])], [pr(14371, 'open'), pr(14381, 'merged')])).toBe(
+      'ANCR-9150 is a CS escalation: escalations never go to Ready for QA. They stay In Progress until Matan moves them to Done. ANCR-9150 has pull requests still open: #14371.',
+    )
+  })
+
+  it('lets a plain bug with nothing else open move', () => {
+    expect(keepStateOf(['ANCR-1'], 2, [ticket('ANCR-1', ['Bug'], [2])], [pr(2, 'merged')])).toBeNull()
+  })
+
+  it('tells the verify prompt to leave the state alone', () => {
+    const prompt = jobPrompt({ kind: 'verify', ticket: 'ANCR-9150', input: { bugs: 'ANCR-9150', pr: '14381', keep: 'ANCR-9150 is a CS escalation.' } }, { fullstack: null, slackChannel: null, auto: true })
+    expect(prompt).toContain('Do not move the ticket and do not change its state, whatever you find: ANCR-9150 is a CS escalation.')
+    expect(prompt).not.toContain('move it to "Ready for QA"')
   })
 })

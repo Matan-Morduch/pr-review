@@ -143,7 +143,9 @@ const PROMPTS: Record<JobKind, PromptOf> = {
       `The fix for ${input.bugs} (pull request #${input.pr}) of project ${ticket} was merged${input.sha ? ` as commit ${input.sha}` : ''}. First make sure that commit is fully rolled out on demo (notify-deployed skill, status-query mode, check once); when it is not, stop and answer with "fixed": null, "rolledOut": false and what is still rolling out (the app starts you again a few minutes later). Then dev test it on demo with the dev-test skill, scoped to this bug: the steps of the ticket, plus one neighbouring case that could have broken.`,
       devtestBranchRule((input.bugs ?? '').split(/[\s,]+/).find(Boolean) ?? `pr-${input.pr}`),
       mediaRule(input.mediaDir ?? '~/pr-review-media/run'),
-      ...(input.hold
+      ...(input.keep && !input.hold
+        ? [`Do not move the ticket and do not change its state, whatever you find: ${input.keep} Add one comment in Linear saying it was checked on demo, how, and what you saw.`]
+        : input.hold
         ? [
             `Only one part of this bug is in that pull request. Still open, and not yours to judge: ${input.hold}. Check only what this pull request changed; when the screen cannot show it without the missing part, check it through the API or the database instead.`,
             'Do not move the ticket and do not change its state, whatever you find. Add one comment in Linear saying that this part was checked on demo, how, and what is still open.',
@@ -532,4 +534,24 @@ export const rolloutRetries = (jobs: readonly Job[], now: number): JobRequest[] 
   return [...latest.values()]
     .filter((job) => !job.stopped && waitsForRollout(job) && rolloutTriesOf(job) < MAX_ROLLOUT_TRIES && now - Date.parse(job.finishedAt ?? job.createdAt) >= ROLLOUT_RETRY_MS)
     .map((job) => ({ kind: 'verify', subject: job.subject, input: { ...job.input, rolloutTry: String(rolloutTriesOf(job) + 1) } }))
+}
+
+const ESCALATION = /escalation/i
+
+export const keepStateOf = (
+  bugs: string[],
+  pr: number,
+  tickets: { id: string; labels?: string[]; prs: number[] }[],
+  prs: { number: number; state: 'open' | 'closed' | 'merged' }[],
+): string | null => {
+  const reasons = bugs.flatMap((bug) => {
+    const ticket = tickets.find((candidate) => candidate.id === bug)
+    if (!ticket) return []
+    const escalation = (ticket.labels ?? []).some((label) => ESCALATION.test(label))
+      ? [`${bug} is a CS escalation: escalations never go to Ready for QA. They stay In Progress until Matan moves them to Done.`]
+      : []
+    const open = ticket.prs.filter((number) => number !== pr && prs.find((candidate) => candidate.number === number)?.state === 'open')
+    return [...escalation, ...(open.length > 0 ? [`${bug} has pull requests still open: ${open.map((number) => `#${number}`).join(', ')}.`] : [])]
+  })
+  return reasons.length > 0 ? reasons.join(' ') : null
 }
