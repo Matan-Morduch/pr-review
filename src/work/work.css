@@ -2414,3 +2414,12 @@ a.wk-fix-note { color: var(--accent); }
 .wk-fix-tone-problem { color: var(--orange); }
 .wk-fix-tone-done { color: var(--green); }
 .wk-fix-tone-now { color: var(--accent); }
+
+.wk-fix-asked { margin: 0 0 14px; padding: 10px 14px; border-left: 3px solid var(--accent); background: var(--bg); border-radius: 6px; }
+.wk-fix-asked .wk-fix-sub { margin-top: 0; }
+.wk-fix-row-action { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; padding: 8px 10px; border-radius: 6px; background: var(--bg); border-left: 3px solid var(--muted); }
+.wk-fix-row-action.wk-fix-turn-you { border-left-color: var(--accent); }
+.wk-fix-row-action.wk-fix-turn-qa, .wk-fix-row-action.wk-fix-turn-done { border-left-color: var(--green); }
+.wk-fix-row-headline { font-weight: 600; flex: 1 1 auto; }
+.wk-fix-row-action .wk-fix-then { flex-basis: 100%; margin: 0; }
+.wk-fix-row-action .btn-small { padding: 2px 10px; font-size: 13px; min-height: 0; }

@@ -1570,7 +1570,7 @@ const AlertView = ({ item, act, step, onClose }: { item: WorkView; act: (work: (
                 </span>
               </div>
             )}
-            <FixTracker id={item.id} fix={item.fix} />
+            <FixTracker id={item.id} fix={item.fix} instructions={item.messages.filter((message) => message.role === 'me' && message.step === 'fix').map((message) => message.text)} />
           </div>
         </section>
       )}
