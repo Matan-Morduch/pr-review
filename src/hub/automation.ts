@@ -70,7 +70,7 @@ export interface ServerNotice {
   link: string
 }
 
-export const DEFAULT_SETTINGS: ProjectSettings = { fullstack: null, slackChannel: null, auto: false }
+export const DEFAULT_SETTINGS: ProjectSettings = { fullstack: null, slackChannel: null, auto: true }
 
 const OPEN_STATE = (stateType: string) => stateType !== 'completed' && stateType !== 'canceled'
 

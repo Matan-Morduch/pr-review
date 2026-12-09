@@ -41,7 +41,7 @@ export const TEXT_SIZES = [
   { id: 'all', title: 'Everything', text: 'Scales all text in the app. The sizes below multiply on top of it.' },
   { id: 'code', title: 'Code', text: 'Diff lines, line numbers and hunk headers.' },
   { id: 'comments', title: 'Comments and answers on the code', text: 'Your comments, questions, Claude answers, explanations and the field table.' },
-  { id: 'console', title: 'Console', text: 'The Claude console, including a response in full screen.' },
+  { id: 'console', title: 'Console', text: 'Every Claude chat: the PR console, the side-panel chat on work pages, agents, the orchestrator, Improve and bug chats, and any answer in full screen.' },
   { id: 'side', title: 'Side panels', text: 'File tree, review steps and the projects drawer.' },
   { id: 'popup', title: 'Bug pop-up', text: 'The full-size view of a bug on the project board, with the answers Claude wrote.' },
   { id: 'explain', title: 'Explain diff page', text: 'The generated explanation page. Zooms the whole page, pictures included.' },
