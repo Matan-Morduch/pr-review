@@ -440,8 +440,14 @@ describe('dev tests that do not loop in CI', () => {
   })
 
   it('runs the specs on the machine first and pushes to CI once they pass there', () => {
-    expect(prompt).toContain('~/.pr-review/devtest.env')
     expect(prompt).toContain('green on this machine first')
+  })
+
+  it('reads sign-in codes and email content from the demo testing routes, the mailbox only as a fallback', () => {
+    expect(prompt).toContain('login-otp')
+    expect(prompt).toContain('/testing-notification/login-otp/')
+    expect(prompt).toContain('/testing-notification/ng-notification/latest/')
+    expect(prompt).toContain('~/.pr-review/devtest.env')
   })
 
   it('sets up through the API and reuses the helpers already in the repo', () => {
