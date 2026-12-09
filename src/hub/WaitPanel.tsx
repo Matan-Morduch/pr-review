@@ -5,6 +5,7 @@ import { timeAgo } from '../lib/time'
 import { NeedsYou } from '../work/NeedsYou'
 import { DEFAULT_WAIT_DAYS, type Wait, waitNote } from './waits'
 import { setWaits } from './useWaits'
+import '../work/work.css'
 
 const POLL_MS = 60_000
 
@@ -29,11 +30,11 @@ const WaitForm = ({ ticket, wait, onSaved, onCancel }: { ticket: string; wait: W
     >
       <label>
         <span className="muted">Waiting for</span>
-        <input value={reason} onChange={(event) => setReason(event.target.value)} aria-label="What you wait for" />
+        <input className="wk-input" value={reason} onChange={(event) => setReason(event.target.value)} aria-label="What you wait for" />
       </label>
       <label>
         <span className="muted">Wake on a reply in this Slack thread</span>
-        <input value={thread} onChange={(event) => setThread(event.target.value)} placeholder="https://….slack.com/archives/C…/p…" aria-label="Slack thread" spellCheck={false} />
+        <input className="wk-input" value={thread} onChange={(event) => setThread(event.target.value)} placeholder="https://….slack.com/archives/C…/p…" aria-label="Slack thread" spellCheck={false} />
       </label>
       <label className="wait-days">
         <span className="muted">or after</span>
