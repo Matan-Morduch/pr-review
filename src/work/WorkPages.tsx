@@ -1429,6 +1429,7 @@ const AlertView = ({ item, act, step, onClose }: { item: WorkView; act: (work: (
   const [busy, setBusy] = useState(false)
   useEffect(() => setReply(alert?.reply ?? ''), [alert?.reply])
   const [asking, setAsking] = useState<string | null>(null)
+  const [showSteps, setShowSteps] = useState(false)
   const [extra, setExtra] = useState('')
   const asIdea = async (context: string) => {
     setBusy(true)
@@ -1450,6 +1451,7 @@ const AlertView = ({ item, act, step, onClose }: { item: WorkView; act: (work: (
     </div>
   )
   const suggested = alert.next
+  const picked = item.fix !== null || Boolean(item.ticketDraft) || item.messages.some((message) => message.role === 'me' && (message.step === 'fix' || message.step === 'idea-ticket'))
   const options: { key: string; title: string; text: string; on: boolean; disabled: boolean; start: string | null; run: (context: string) => void }[] = [
     { key: 'fix', title: 'Fix it', text: 'Spec Kit’s bug flow: a failing test first, the fix, a draft PR.', on: suggested === 'fix', disabled: item.running || item.fix !== null, start: 'Start fixing', run: (context) => step({ step: 'fix', context }) },
     { key: 'ticket', title: 'Make it a ticket', text: 'Drafts a Linear ticket for someone else. You create it.', on: suggested === 'ticket', disabled: item.running, start: 'Draft the ticket', run: (context) => step({ step: 'idea-ticket', context }) },
@@ -1481,8 +1483,11 @@ const AlertView = ({ item, act, step, onClose }: { item: WorkView; act: (work: (
       )}
 
       {(alert.actions ?? []).length > 0 && (
-        <section className="wk-group" aria-label="What to do">
-          <h2 className="wk-section-label">What to do</h2>
+        <details className="wk-group wk-fold" aria-label="What to do" open>
+          <summary>
+            <h2 className="wk-section-label">What to do</h2>
+            <span className="muted">{(alert.actions ?? []).length} {(alert.actions ?? []).length === 1 ? 'step' : 'steps'}</span>
+          </summary>
           <ol className="wk-box wk-todo">
             {(alert.actions ?? []).map((action, index) => (
               <li key={index}>
@@ -1491,9 +1496,14 @@ const AlertView = ({ item, act, step, onClose }: { item: WorkView; act: (work: (
               </li>
             ))}
           </ol>
-        </section>
+        </details>
       )}
 
+      {picked && !showSteps ? (
+        <button className="link-button wk-other-steps" onClick={() => setShowSteps(true)}>
+          Pick another next step
+        </button>
+      ) : (
       <section className="wk-group" aria-label="Next step">
         <h2 className="wk-section-label">Next step</h2>
         <div className="wk-list">
@@ -1552,6 +1562,7 @@ const AlertView = ({ item, act, step, onClose }: { item: WorkView; act: (work: (
           ))}
         </div>
       </section>
+      )}
 
       {item.ticketDraft && <TicketDraftPanel item={item} act={act} step={step} />}
 
@@ -1575,55 +1586,45 @@ const AlertView = ({ item, act, step, onClose }: { item: WorkView; act: (work: (
         </section>
       )}
 
-      {(alert.evidence ?? []).length > 0 && (
-        <section className="wk-group" aria-label="Evidence">
-          <div className="wk-section-head">
-            <h2 className="wk-section-label">Evidence</h2>
-            <span className="muted">{(alert.evidence ?? []).filter((entry) => entry.source === 'bot').length > 0 ? `${(alert.evidence ?? []).filter((entry) => entry.source === 'bot').length} taken from a report without checking` : 'all checked by Claude'}</span>
-          </div>
-          <ul className="wk-box wk-evidence">
-            {(alert.evidence ?? []).map((entry, index) => (
-              <li key={index}>
-                <span className={`wk-source wk-source-${entry.source}`}>{EVIDENCE_LABEL[entry.source]}</span>
-                <ClaudeText text={entry.fact} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {alert.timeline.length > 0 && (
-        <section className="wk-group" aria-label="What happened">
-          <h2 className="wk-section-label">What happened</h2>
-          <ol className="wk-box wk-timeline">
-            {alert.timeline.map((entry, index) => (
-              <li key={index}>
-                <time>{entry.at}</time>
-                <span>{entry.text}</span>
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
-
-      <section className="wk-group" aria-label="Cause">
-        <h2 className="wk-section-label">Cause</h2>
+      <details className="wk-group wk-fold" aria-label="How we know">
+        <summary>
+          <h2 className="wk-section-label">How we know</h2>
+          <span className="muted">what happened, the cause and the evidence</span>
+        </summary>
+        {alert.timeline.length > 0 && (
+          <>
+            <h3 className="wk-sub-label">What happened</h3>
+            <ol className="wk-box wk-timeline">
+              {alert.timeline.map((entry, index) => (
+                <li key={index}>
+                  <time>{entry.at}</time>
+                  <span>{entry.text}</span>
+                </li>
+              ))}
+            </ol>
+          </>
+        )}
+        <h3 className="wk-sub-label">Cause</h3>
         <div className="wk-box">
           <ClaudeText text={alert.cause || 'Not found.'} />
         </div>
-      </section>
-
-      <section className="wk-group" aria-label="How Claude checked">
-        <h2 className="wk-section-label">How Claude checked</h2>
-        <div className="wk-box wk-box-quiet">
-          <ClaudeText text={alert.checked || '—'} />
-          {alert.notChecked && (
-            <p className="wk-not-checked">
-              <b>Not checked:</b> {alert.notChecked}
-            </p>
-          )}
-        </div>
-      </section>
+        {(alert.evidence ?? []).length > 0 && (
+          <>
+            <h3 className="wk-sub-label">
+              Evidence{' '}
+              <span className="muted">{(alert.evidence ?? []).filter((entry) => entry.source === 'bot').length > 0 ? `· ${(alert.evidence ?? []).filter((entry) => entry.source === 'bot').length} taken from a report without checking` : '· all checked by Claude'}</span>
+            </h3>
+            <ul className="wk-box wk-evidence">
+              {(alert.evidence ?? []).map((entry, index) => (
+                <li key={index}>
+                  <span className={`wk-source wk-source-${entry.source}`}>{EVIDENCE_LABEL[entry.source]}</span>
+                  <ClaudeText text={entry.fact} />
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </details>
 
       <section className="wk-group" aria-label="Reply in the thread">
         <div className="wk-section-head">

@@ -2423,3 +2423,11 @@ a.wk-fix-note { color: var(--accent); }
 .wk-fix-row-headline { font-weight: 600; flex: 1 1 auto; }
 .wk-fix-row-action .wk-fix-then { flex-basis: 100%; margin: 0; }
 .wk-fix-row-action .btn-small { padding: 2px 10px; font-size: 13px; min-height: 0; }
+
+.wk-fold > summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+.wk-fold > summary::-webkit-details-marker { display: none; }
+.wk-fold > summary::before { content: '›'; color: var(--muted); display: inline-block; width: 12px; transition: transform 0.15s; }
+.wk-fold[open] > summary::before { transform: rotate(90deg); }
+.wk-fold > summary .wk-section-label { margin: 0; }
+.wk-sub-label { margin: 14px 0 6px; font-size: calc(12px * var(--fs)); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
+.wk-other-steps { align-self: flex-start; font-size: calc(13px * var(--fs)); }
