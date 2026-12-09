@@ -101,3 +101,9 @@ describe('stages read from the final answer', () => {
     expect(reachedFromResult(null)).toEqual({})
   })
 })
+
+describe('step lines of a task plan', () => {
+  it('reads plan step ids with digits', () => {
+    expect(reachedSteps(['[step:s2] Done: assigned\n[step:s10] last'])).toEqual({ s2: 'Done: assigned', s10: 'last' })
+  })
+})

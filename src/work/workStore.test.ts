@@ -202,3 +202,22 @@ describe('decisions for the plan and the idea', () => {
     await expect(server.updateWork(created.id, { scope: 'plan', answer: { id: 'i1', choice: '1' } })).rejects.toThrow('Unknown question')
   })
 })
+
+describe('a task driven from the chat', () => {
+  const task = (): WorkItem => ({
+    ...emptyWork('w-abc123', 'task', 'dev-vm', AT),
+    stage: 'work',
+    task: { plan: [{ id: 's1', title: 'Push', detail: '', asksFirst: true }], found: {}, questions: [], approvedAt: AT, reached: {}, report: null },
+  })
+
+  it('takes the task report from a chat answer', () => {
+    const next = server.applyResult(task(), 'ask', 'done', 'Pushed #14420.\n[step:s1] pushed\n{"status": "waiting", "summary": "Cron done locally.", "waitingFor": "Add the hook to the shared fake, or leave the two doubles out", "tested": "", "logs": "", "prUrl": "https://github.com/o/r/pull/14420", "ticket": "ANCR-7100"}', undefined, AT)
+    expect(next.task?.report).toMatchObject({ status: 'waiting', waitingFor: 'Add the hook to the shared fake, or leave the two doubles out' })
+    expect(next.stage).toBe('work')
+  })
+
+  it('keeps the report when the chat answer is only an answer', () => {
+    const before = { ...task(), task: { ...task().task!, report: { status: 'waiting' as const, summary: 'x', waitingFor: 'y', tested: '', logs: '', prUrl: null, ticket: null } } }
+    expect(server.applyResult(before, 'ask', 'done', 'It is in cron/ports.', undefined, AT).task?.report?.waitingFor).toBe('y')
+  })
+})

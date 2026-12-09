@@ -28,7 +28,7 @@ const TEMPLATES: Record<string, readonly (readonly [string, string])[]> = {
 const OPTIONAL = new Set(['polish'])
 const OLD_WORK_KEYS = ['worktree', 'test', 'code', 'green']
 
-const STEP_LINE = /^\[step:([a-z]+)\][ \t]*(.*)$/gm
+const STEP_LINE = /^\[step:([a-z0-9-]+)\][ \t]*(.*)$/gm
 
 export const reachedSteps = (texts: readonly string[]): Record<string, string> => {
   const reached: Record<string, string> = {}

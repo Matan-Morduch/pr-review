@@ -472,6 +472,10 @@ export const applyResult = (item: WorkItem, step: StepName, status: 'done' | 'er
     const planned = parseTaskPlan(result)
     if (planned) next = { ...next, stage: 'plan', task: { ...planned, approvedAt: null, reached: {}, report: null } }
   }
+  if (step === 'ask' && next.kind === 'task' && next.task) {
+    const report = parseTaskReport(result)
+    if (report) next = { ...next, stage: report.status === 'done' ? 'review' : 'work', task: { ...next.task, report } }
+  }
   if (step === 'task-run' && next.task) {
     const report = parseTaskReport(result)
     next = { ...next, stage: report?.status === 'done' ? 'review' : 'work', task: { ...next.task, report: report ?? (status === 'done' ? null : { status: 'blocked', summary: result.slice(0, 600), waitingFor: '', tested: '', logs: '', prUrl: null, ticket: null }) } }
@@ -484,8 +488,8 @@ export const afterWork =
   (status, result, run) => {
     void (async () => {
       const at = new Date().toISOString()
-      if (work.step === 'task-run') {
-        const reached = reachedSteps((run?.events ?? []).filter((event) => event.t === 'text').map((event) => event.text))
+      if (work.step === 'task-run' || work.step === 'ask') {
+        const reached = reachedSteps([...(run?.events ?? []).filter((event) => event.t === 'text').map((event) => event.text), result])
         await change(work.id, (item) => (item.task ? { ...item, task: { ...item.task, reached: { ...item.task.reached, ...reached } } } : item))
       }
       if (work.step === 'design' && status === 'done') {
@@ -572,7 +576,7 @@ finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host
       const text = typeof body.text === 'string' ? body.text.trim().slice(0, 20_000) : ''
       if (!text) throw new HttpError(400, 'Write a message first')
       shown = text
-      prompt = askPrompt(text, intro, fresh.kind === 'idea' ? ideaPath(id) : null, fresh.kind === 'alert' || fresh.alert !== null)
+      prompt = askPrompt(text, intro, fresh.kind === 'idea' ? ideaPath(id) : null, fresh.kind === 'alert' || fresh.alert !== null, fresh.kind === 'task' && fresh.task?.approvedAt != null)
     } else {
       const access = step === 'investigate' ? accessText(await checkAccess(machine)) : ''
       const stepped = withStepContext(await promptFor(fresh, step, body, payload, access), shown, body.context)
