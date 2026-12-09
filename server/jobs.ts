@@ -3,16 +3,16 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { automationState, fixSeenOnDemo, pollProject } from './automation.ts'
 import { currentRun, type OnFinish, startRun, stopRun } from './claude.ts'
-import { loadHub, qaCreatorIds, readProjects } from './hub.ts'
+import { devtestMailbox, loadHub, qaCreatorIds, readProjects } from './hub.ts'
 import { afterImprovementJob, knownImprovements } from './improvements.ts'
 import { machineOfProject } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
-import { readTranscript, repoRoot, syncTool } from './vm.ts'
+import { readTranscript, repoRoot, runRemoteNode, syncTool } from './vm.ts'
 import { devtestBadges, mediaDirOf } from '../src/hub/devtest.ts'
 import { copyMedia } from './media.ts'
 import type { ServerNotice } from '../src/hub/automation.ts'
 import { reachedFromResult, reachedSteps, stepsView } from '../src/hub/agentSteps.ts'
-import { askSteps, DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, keepsSession, laneOf, monitorDue, nextToStart, usesDemo, needsYou, parseJobResult, failureLine, retryPrompt, rewritePrompt, rolloutRetries, keepStateOf, movesOf } from '../src/hub/jobs.ts'
+import { askSteps, DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, keepsSession, laneOf, monitorDue, nextToStart, usesDemo, needsYou, parseJobResult, failureLine, retryPrompt, rewritePrompt, rolloutRetries, keepStateOf, movesOf, devtestEnvFile } from '../src/hub/jobs.ts'
 
 const FILE = path.join(DATA_DIR, 'jobs.json')
 const TICK_MS = 60_000
@@ -145,6 +145,7 @@ const start = async (job: Job): Promise<void> => {
     const cwd = (await repoRoot(repo, machine.host)).root
     if (!cwd) throw new Error(`no clone of ${repo} on ${machine.name}`)
     const demoTool = usesDemo(job.kind) ? (await syncTool('anchor-demo.mjs', await readFile(DEMO_TOOL, 'utf8'), machine.host)).path : null
+    if (usesDemo(job.kind)) await syncDevtestEnv(machine.host).catch((error: unknown) => console.error(`[pr-review] the dev test mailbox could not be copied to ${machine.name}`, error))
     const known = keepsSession(job.kind) ? marked.sessions[sessionKey(job)] : undefined
     const own = job.retryReason !== undefined && job.sessionId && job.cwd === cwd ? { sessionId: job.sessionId, cwd } : undefined
     const kept = own ?? known
@@ -172,6 +173,21 @@ const pump = async (ticket: string): Promise<void> => {
 const holdOf = (bugs: string[], holds: Record<string, string>): { hold?: string } => {
   const notes = bugs.map((bug) => holds[bug]).filter(Boolean)
   return notes.length > 0 ? { hold: notes.join('; ') } : {}
+}
+
+const DEVTEST_ENV_SCRIPT = String.raw`
+const fs = require('fs'), path = require('path'), os = require('os')
+const file = path.join(os.homedir(), '.pr-review', 'devtest.env')
+fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 })
+fs.writeFileSync(file, Buffer.from(INPUT.content, 'base64'), { mode: 0o600 })
+fs.chmodSync(file, 0o600)
+process.stdout.write('\n@@RESULT@@' + JSON.stringify({ ok: true }))
+`
+
+const syncDevtestEnv = async (host: string): Promise<void> => {
+  const mailbox = await devtestMailbox()
+  if (!mailbox) return
+  await runRemoteNode(DEVTEST_ENV_SCRIPT, { content: Buffer.from(devtestEnvFile(mailbox)).toString('base64') }, host)
 }
 
 const stateRulesOf = async (ticket: string, bugs: string[], pr: number): Promise<{ keep?: string; moves?: string }> => {

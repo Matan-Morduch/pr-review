@@ -36,6 +36,7 @@ const OWNER_ONLY = 0o600
 interface Config {
   linearApiKey?: string
   qaCreators?: { id: string; name: string }[]
+  devtestMailbox?: { user: string; appPassword: string }
 }
 
 interface StoredProjects {
@@ -60,6 +61,31 @@ const linearRequest = async <T>(key: string, query: string, variables: Record<st
   if (response.status === 401 || response.status === 403) throw new Error('Linear rejected the API key')
   if (!response.ok || !payload?.data) throw new Error(payload?.errors?.[0]?.message ?? `Linear answered ${response.status}`)
   return payload.data
+}
+
+const MAILBOX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+export const devtestMailbox = async (): Promise<{ user: string; appPassword: string } | null> => (await readConfig()).devtestMailbox ?? null
+
+export const devtestMailboxView = async () => {
+  const saved = await devtestMailbox()
+  return { user: saved?.user ?? '', saved: saved !== null }
+}
+
+export const saveDevtestMailbox = async (body: Record<string, unknown>) => {
+  const config = await readConfig()
+  if (body.clear === true) {
+    const { devtestMailbox: _removed, ...rest } = config
+    await writeJson(CONFIG_FILE, rest, OWNER_ONLY)
+    return devtestMailboxView()
+  }
+  const user = typeof body.user === 'string' ? body.user.trim() : ''
+  if (!MAILBOX.test(user)) throw new HttpError(400, 'Enter the mailbox address, like agent@company.com')
+  const typed = typeof body.appPassword === 'string' ? body.appPassword.replace(/\s+/g, '') : ''
+  const appPassword = typed || config.devtestMailbox?.appPassword || ''
+  if (!appPassword) throw new HttpError(400, 'Enter the app password of that mailbox')
+  await writeJson(CONFIG_FILE, { ...config, devtestMailbox: { user, appPassword } }, OWNER_ONLY)
+  return devtestMailboxView()
 }
 
 export const qaCreatorIds = async (): Promise<string[]> => ((await readConfig()).qaCreators ?? []).map((user) => user.id)

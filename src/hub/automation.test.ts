@@ -324,3 +324,23 @@ describe('CS escalations in the demo progress', () => {
     expect(demoProgress(onDemo, null, 'Done', null, 'escalation')[3]).toEqual({ title: 'Ticket moved to Done', state: 'done', note: '' })
   })
 })
+
+describe('a dev test that is running', () => {
+  const rollout = { state: 'on-demo' as const, note: 'on demo', mergedAt: '2026-12-09T10:00:00Z', lastCheckAt: null, nextCheckAt: '2026-12-09T10:05:00Z' }
+  const running = (steps: BoardJob['steps']): BoardJob => ({ id: 'v', kind: 'verify', subject: '#7', state: 'running', input: {}, result: null, steps })
+
+  it('shows the step it is on, with its last note', () => {
+    const steps = [
+      { label: 'Fix on demo', state: 'done', note: 'on abf9ff5' },
+      { label: 'Test plan', state: 'done', note: '2 cases' },
+      { label: 'Green on this machine', state: 'done', note: 'TC-001 and TC-002 pass' },
+      { label: 'CI runs', state: 'done', note: 'run 2 of 3: failed at resume' },
+      { label: 'Ticket updated', state: 'now', note: '' },
+    ]
+    expect(demoProgress(rollout, running(steps), 'In Progress')[2].note).toBe('CI runs: run 2 of 3: failed at resume')
+  })
+
+  it('falls back to the plain line without steps', () => {
+    expect(demoProgress(rollout, running(null), 'In Progress')[2].note).toBe('Claude is following the steps of the ticket on demo.')
+  })
+})

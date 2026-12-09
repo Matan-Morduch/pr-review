@@ -192,6 +192,14 @@ export interface BoardJob {
   state: 'queued' | 'running' | 'done' | 'failed'
   input: Record<string, string>
   result: Record<string, unknown> | null
+  steps?: { label: string; state: string; note: string }[] | null
+}
+
+const liveStep = (job: BoardJob): string => {
+  const now = job.steps?.find((step) => step.state === 'now')
+  const last = [...(job.steps ?? [])].reverse().find((step) => step.state === 'done' && step.note)
+  const shown = now?.note ? now : last ?? now
+  return shown ? `${shown.label}${shown.note ? `: ${shown.note}` : ''}` : ''
 }
 
 const STILL_ROLLING = /not (yet )?fully rolled out|still rolling out/i
@@ -301,7 +309,7 @@ export const demoProgress = (rollout: Pick<Rollout, 'state' | 'note' | 'mergedAt
   const tested: ProgressStep = waiting
     ? { title: 'Dev test waits for demo to finish rolling out', state: 'now', note: `${VERIFY_NOTE(check.result)} It starts again by itself every 5 minutes, for up to an hour.` }
     : running
-    ? { title: 'Dev test on demo', state: 'now', note: onDemo ? 'Claude is following the steps of the ticket on demo.' : 'Claude is testing, but the app has not seen the fix fully on demo yet, so the result may be about the old code.' }
+    ? { title: 'Dev test on demo', state: 'now', note: [liveStep(check), onDemo ? '' : 'The app has not seen the fix fully on demo yet, so the result may be about the old code.'].filter(Boolean).join(' · ') || 'Claude is following the steps of the ticket on demo.' }
     : check === null
       ? { title: 'Dev test on demo', state: 'later', note: onDemo ? 'Starts by itself within a minute when automatic actions are on.' : 'Starts once the fix is on demo.' }
       : check.state === 'failed'

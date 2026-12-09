@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askSteps, BUG_TALK, DAILY, dueAtHours, failureLine, followUps, type Job, jobPrompt, jobSummary, laterSteps, needsYou, parseJobResult, chatOf, chatSize, keepsSession, readableAnswer, laneOf, monitorDue, nextToStart, keepStateOf, devtestBranchRule, moveTargetOf, movesOf } from './jobs'
+import { askSteps, BUG_TALK, DAILY, dueAtHours, failureLine, followUps, type Job, jobPrompt, jobSummary, laterSteps, needsYou, parseJobResult, chatOf, chatSize, keepsSession, readableAnswer, laneOf, monitorDue, nextToStart, keepStateOf, devtestBranchRule, moveTargetOf, movesOf, devtestEnvFile } from './jobs'
 
 const settings = { fullstack: 'Dana Levi', slackChannel: '#shop-checkout', auto: true }
 
@@ -428,5 +428,37 @@ describe('where a dev-tested bug moves', () => {
   it('moves nothing when the app could not tell where', () => {
     const prompt = jobPrompt({ kind: 'verify', ticket: 'ANCR-8723', input: { bugs: 'ANCR-1', pr: '7' } }, { fullstack: null, slackChannel: null, auto: true })
     expect(prompt).toContain('Do not move the ticket')
+  })
+})
+
+describe('dev tests that do not loop in CI', () => {
+  const prompt = jobPrompt({ kind: 'verify', ticket: 'ANCR-8723', input: { bugs: 'ANCR-8725', pr: '14171', moves: 'ANCR-8725 to "Done"' } }, { fullstack: null, slackChannel: null, auto: true }, '/t/anchor-demo.mjs')
+
+  it('starts a fresh session for every dev test, while a fix keeps the bug session', () => {
+    expect(keepsSession('verify')).toBe(false)
+    expect(keepsSession('fix')).toBe(true)
+  })
+
+  it('runs the specs on the machine first and pushes to CI once they pass there', () => {
+    expect(prompt).toContain('~/.pr-review/devtest.env')
+    expect(prompt).toContain('green on this machine first')
+  })
+
+  it('sets up through the API and reuses the helpers already in the repo', () => {
+    expect(prompt).toContain('through the API')
+    expect(prompt).toContain('helpers')
+  })
+
+  it('stops after three CI runs that fail because of the test itself', () => {
+    expect(prompt).toContain('3 CI runs')
+    expect(prompt).toContain('[step:ci]')
+  })
+
+  it('cleans up what it created on demo', () => {
+    expect(prompt).toContain('Cancel the invoices')
+  })
+
+  it('writes the mailbox file the specs read, quoting each value', () => {
+    expect(devtestEnvFile({ user: 'agent@x.com', appPassword: "ab'c d" })).toBe("GMAIL_USER='agent@x.com'\nGMAIL_APP_PASSWORD='ab'\\''c d'\n")
   })
 })

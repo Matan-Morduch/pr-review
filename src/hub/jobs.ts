@@ -86,8 +86,21 @@ export const rewritePrompt = (dir: string) =>
     ENDING(DEVTEST_SHAPE),
   ].join('\n\n')
 
+export const DEVTEST_ENV = '~/.pr-review/devtest.env'
+
+const DEVTEST_LOOP = [
+  `Get the specs green on this machine first, against demo, and push to CI only once they pass here: a local run takes seconds, a CI round many minutes. Load the mailbox the specs read the emailed sign-in codes from with \`set -a; . ${DEVTEST_ENV}; set +a\` (GMAIL_USER and GMAIL_APP_PASSWORD), and the vendor login from the demo script. Never print, copy or commit the values. When that file is missing, say so and test in CI.`,
+  'Set up the data through the API (the calls the page itself makes) and drive the page only for the screen or the email the bug is about; Stripe card frames and long click paths are where these tests break. Before writing a step, look in the playwright-e2e repo for helpers that already do it (tests/**/helpers.ts and lib folders, for example approveProposalWithCard and addStripeTestCard) and use them.',
+  'At most 3 CI runs that fail because of the test itself (a locator, a timing, the setup), not the product. After each CI run write a line "[step:ci] run N of 3: passed" or "[step:ci] run N of 3: failed at <step>". After the third such failure stop: answer "fixed": null and say in the detail at which step the test script fails, so Matan can test it by hand or let you go on.',
+  'Clean up when you are done. Cancel the invoices you created on demo that are not needed any more, and list in the detail what you left there.',
+].join(' ')
+
+export const devtestEnvFile = (mailbox: { user: string; appPassword: string }): string => `GMAIL_USER=${shellQuoteValue(mailbox.user)}\nGMAIL_APP_PASSWORD=${shellQuoteValue(mailbox.appPassword)}\n`
+
+const shellQuoteValue = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`
+
 export const devtestBranchRule = (name: string) =>
-  `Put the plan, as one Markdown file listing the test cases, and the Playwright specs on a new branch named devtest/${name} in the playwright-e2e repo (add a short suffix when that branch exists already), push it, and run the specs on demo from that branch. Do not open a pull request: Matan does not want to see one. When CI can only run from a pull request, open it as a draft and close it, without merging, as soon as the run has finished. Never delete the branch. In CI, sign in with the standing repo secrets: DEVTEST_VENDOR_EMAIL and DEVTEST_VENDOR_PASSWORD (the owner of the first saved demo vendor, the one the demo script's list shows first) and DEVTEST_MEMBER_EMAIL and DEVTEST_MEMBER_PASSWORD (its first saved member); clients sign in with their emailed code as the existing specs do. Never create, change or ask for repo secrets. A test that needs any other account (a --new vendor, for example) runs locally against demo only; say so. When the CI run fails for a reason that is not the product (setup, a flaky runner), fix that and run it again; when it still cannot run in CI, run the specs locally against demo and say so.`
+  `Put the plan, as one Markdown file listing the test cases, and the Playwright specs on a new branch named devtest/${name} in the playwright-e2e repo (add a short suffix when that branch exists already), push it, and run the specs on demo from that branch. Do not open a pull request: Matan does not want to see one. When CI can only run from a pull request, open it as a draft and close it, without merging, as soon as the run has finished. Never delete the branch. In CI, sign in with the standing repo secrets: DEVTEST_VENDOR_EMAIL and DEVTEST_VENDOR_PASSWORD (the owner of the first saved demo vendor, the one the demo script's list shows first) and DEVTEST_MEMBER_EMAIL and DEVTEST_MEMBER_PASSWORD (its first saved member); clients sign in with their emailed code as the existing specs do. Never create, change or ask for repo secrets. A test that needs any other account (a --new vendor, for example) runs locally against demo only; say so. When the CI run fails for a reason that is not the product (setup, a flaky runner), fix that and run it again; when it still cannot run in CI, run the specs locally against demo and say so.\n\n${DEVTEST_LOOP}`
 const LIMITS = 'Never merge a pull request, never push to a main or master branch, never mark a pull request ready for review, never force-push a branch you did not create, and never change anything in production.'
 
 type PromptOf = (ticket: string, input: Record<string, string>, settings: ProjectSettings) => string
@@ -459,7 +472,7 @@ export const DAILY: { kind: JobKind; hours: number[]; needsChannel: boolean }[] 
 
 const BUG_KINDS: JobKind[] = ['investigate', 'fix', 'handover', 'verify', 'chat', 'research', 'build', 'implement']
 
-export const keepsSession = (kind: JobKind): boolean => BUG_KINDS.includes(kind)
+export const keepsSession = (kind: JobKind): boolean => BUG_KINDS.includes(kind) && kind !== 'verify'
 
 export const laneOf = (job: Pick<Job, 'kind' | 'subject' | 'input'>): string => (job.kind === 'verify' ? ((job.input.bugs ?? '').split(/[\s,]+/).find(Boolean) ?? job.subject) : job.subject)
 

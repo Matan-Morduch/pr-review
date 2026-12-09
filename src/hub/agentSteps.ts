@@ -18,6 +18,13 @@ const TEMPLATES: Record<string, readonly (readonly [string, string])[]> = {
   build: [['ticket', 'Ticket in Linear'], ...WORK_ON_PR],
   fix: WORK_ON_PR,
   implement: WORK_ON_PR,
+  verify: [
+    ['demo', 'Fix on demo'],
+    ['plan', 'Test plan'],
+    ['local', 'Green on this machine'],
+    ['ci', 'CI runs'],
+    ['ticket', 'Ticket updated'],
+  ],
   research: [
     ['read', 'Read the Slack thread'],
     ['code', 'Read the spec and the code'],

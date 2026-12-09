@@ -190,6 +190,10 @@ export interface QaSettings {
   users: { id: string; name: string }[]
 }
 
+export const fetchDevtestMailbox = () => request<{ user: string; saved: boolean }>('/api/devtest-mailbox')
+
+export const saveDevtestMailbox = (change: { user?: string; appPassword?: string; clear?: boolean }) => request<{ user: string; saved: boolean }>('/api/devtest-mailbox', { method: 'PUT', ...json(change) })
+
 export const fetchQaCreators = () => request<QaSettings>('/api/qa-creators')
 
 export const saveQaCreators = (ids: string[]) => request<QaSettings>('/api/qa-creators', { method: 'PUT', ...json({ ids }) })

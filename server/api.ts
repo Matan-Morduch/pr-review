@@ -7,7 +7,7 @@ import { afterMergeFix, cancelMerge, retryMerge, closePr, isMergeFixFollowUp, li
 import { afterReviewRun } from './afterReview.ts'
 import { changeImprovement, listImprovements } from './improvements.ts'
 import { activeRuns, currentRun, isValidRunRequest, type OnFinish, REMOTE_PATH, resumeKeptRuns, runningKeys, type RunRequest, startRun, stopRun, subscribe, UUID } from './claude.ts'
-import { addProject, currentFingerprint, loadHub, orderProjects, publicConfig, qaSettings, removeProject, saveLinearKey, saveQaCreators } from './hub.ts'
+import { addProject, currentFingerprint, loadHub, orderProjects, devtestMailboxView, publicConfig, qaSettings, removeProject, saveDevtestMailbox, saveLinearKey, saveQaCreators } from './hub.ts'
 import { loadDesk, markDesk, tagProjectArea } from './desk.ts'
 import { loadFavorites, saveFavorites } from './favorites.ts'
 import { loadTypeIndex } from './typeindex.ts'
@@ -607,6 +607,8 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     const ref = parsePrRef(String(body.ref ?? ''), DEFAULT_REPO)
     return remote(loadTypeIndex(body, ref ? hostOfPr(ref) : undefined))
   }
+  if (url.pathname === '/devtest-mailbox' && req.method === 'GET') return devtestMailboxView()
+  if (url.pathname === '/devtest-mailbox' && req.method === 'PUT') return saveDevtestMailbox(await requireJson(req))
   if (url.pathname === '/qa-creators' && req.method === 'GET') return qaSettings()
   if (url.pathname === '/qa-creators' && req.method === 'PUT') return saveQaCreators(await requireJson(req))
   if (url.pathname === '/config' && req.method === 'GET') return publicConfig()
