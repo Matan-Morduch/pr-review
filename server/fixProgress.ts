@@ -1,4 +1,4 @@
-import { prNumberOf } from '../src/hub/automation.ts'
+import { isEscalation, prNumberOf } from '../src/hub/automation.ts'
 import { type Job, refixRequest } from '../src/hub/jobs.ts'
 import type { HubPr } from '../src/hub/hub.ts'
 import { samePerson } from '../src/hub/hubFold.ts'
@@ -86,6 +86,7 @@ export const loadFixProgress = async (id: string): Promise<FixView> => {
           rollout: rollout && { state: rollout.state, note: rollout.note, checks: rollout.checks },
           devTests: testsOf(number, jobs).map(devTestOf),
           ticketState: entry ? { name: entry.state, type: entry.stateType ?? '' } : null,
+          escalation: isEscalation(entry?.labels),
           watched: automation.settings.auto,
           queue: queueOf(queue.findLast((candidate) => candidate.number === number)),
           retry: retryOf(number, jobs),

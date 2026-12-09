@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { afterRolloutCheck, attentionOf, DEFAULT_SETTINGS, demoProgress, type BoardJob, bugCard, firstCheckAt, newBugs, noticesOf, parseRolloutAnswer, recheckedRollout, type Rollout, withBugsSeen, worthShowing } from './automation'
+import { afterRolloutCheck, attentionOf, DEFAULT_SETTINGS, demoProgress, type BoardJob, bugCard, firstCheckAt, newBugs, noticesOf, parseRolloutAnswer, recheckedRollout, type Rollout, withBugsSeen, worthShowing, isEscalation } from './automation'
 
 const bug = (id: string, stateType = 'started') => ({ id, title: `Bug ${id}`, stateType })
 
@@ -294,5 +294,25 @@ describe('recheckedRollout', () => {
 describe('project settings', () => {
   it('runs the automatic actions unless you turn them off', () => {
     expect(DEFAULT_SETTINGS.auto).toBe(true)
+  })
+})
+
+describe('CS escalations in the demo progress', () => {
+  const onDemo: Rollout = { id: 'o/r#1', ticket: 'ANCR-1', repo: 'o/r', number: 1, title: '', bugTickets: ['ANCR-2'], mergeSha: 'abc', mergedAt: '2026-12-09T10:00:00Z', state: 'on-demo', note: 'on demo', checks: 1, blockedChecks: 0, lastCheckAt: null, nextCheckAt: '2026-12-09T10:05:00Z', dismissed: false }
+
+  it('knows an escalation by its label', () => {
+    expect([isEscalation(['Bug', 'CS Escalation']), isEscalation(['Bug']), isEscalation(undefined)]).toEqual([true, false, false])
+  })
+
+  it('says an escalation stays In Progress instead of moving to Ready for QA', () => {
+    expect(demoProgress(onDemo, null, 'In Progress', null, true)[3]).toEqual({
+      title: 'Ticket stays In Progress',
+      state: 'later',
+      note: 'A CS escalation never goes to Ready for QA. Move it to Done yourself when all its work is done.',
+    })
+  })
+
+  it('still shows Done when the escalation was closed', () => {
+    expect(demoProgress(onDemo, null, 'Done', null, true)[3]).toEqual({ title: 'Ticket moved to Done', state: 'done', note: '' })
   })
 })

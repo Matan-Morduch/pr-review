@@ -11,6 +11,7 @@ export interface FixFacts {
   queue?: FixQueue | null
   retry: FixRetry
   earlier: EarlierFix | null
+  escalation?: boolean
 }
 
 export interface FixQueue {
@@ -62,6 +63,7 @@ export interface FixProgress {
   report: string
   canWatch: boolean
   canRefix: boolean
+  escalation: boolean
 }
 
 export const prNumberOfUrl = (value: unknown): number | null => {
@@ -174,9 +176,11 @@ const nextOf = (facts: FixFacts, steps: Record<FixStepId, FixStepStatus>): strin
   if (!facts.watched && steps.devtest !== 'done') return 'Click the button to have the app watch it to demo and dev test it.'
   if (steps.demo === 'problem') return 'Open the project page to see why, or have the app check demo again there.'
   if (steps.demo === 'now') return 'When it is on demo, Claude dev tests it there.'
+  if ((latest?.state === 'queued' || latest?.state === 'running') && facts.escalation) return 'The dev test only adds a comment: a CS escalation stays In Progress until you move it to Done.'
   if (latest?.state === 'queued' || latest?.state === 'running') return `When the dev test passes, it moves ${facts.ticket} to Ready for QA.`
   if (latest?.fixed === false) return RETRY_NEXT[facts.retry]
   if (steps.devtest === 'problem') return 'Read the report, then run the dev test again from the project page.'
+  if (facts.escalation) return `Move ${facts.ticket} to Done when all its work is done. A CS escalation never goes to Ready for QA.`
   return `Move ${facts.ticket} to Ready for QA if the dev test did not.`
 }
 
@@ -189,7 +193,7 @@ export const fixProgress = (facts: FixFacts): FixProgress => {
   const ticketNote = state ? `${facts.ticket} is ${state.name}` : ''
   const ticket = closed ? { status: 'done' as const, note: ticketNote } : devtest.status === 'done' || (state && withQa(state.name)) ? { status: 'now' as const, note: ticketNote } : { status: 'todo' as const, note: ticketNote }
   const raw = { pr, demo, devtest, ticket }
-  const steps = (Object.keys(LABEL) as FixStepId[]).map((id) => ({ id, label: LABEL[id], status: closed ? ('done' as const) : raw[id].status, note: raw[id].note }))
+  const steps = (Object.keys(LABEL) as FixStepId[]).map((id) => ({ id, label: id === 'ticket' && facts.escalation ? 'Done' : LABEL[id], status: closed ? ('done' as const) : raw[id].status, note: raw[id].note }))
   const current = steps.find((step) => step.status !== 'done' && step.status !== 'todo')
   const devTestNow = 'now' in devtest && devtest.now ? devtest.now : devtest.note
   const now = closed ? `Done: ${ticketNote}` : state && withQa(state.name) ? `With QA: ${ticketNote}` : current?.id === 'devtest' || current?.id === 'ticket' ? devTestNow : (current?.note ?? ticketNote)
@@ -209,6 +213,7 @@ export const fixProgress = (facts: FixFacts): FixProgress => {
     report: shown.report,
     canWatch: !facts.watched && facts.pr?.state === 'merged' && !closed,
     canRefix: latest?.state === 'done' && latest.fixed === false && facts.retry !== 'running' && !closed,
+    escalation: facts.escalation === true,
   }
 }
 

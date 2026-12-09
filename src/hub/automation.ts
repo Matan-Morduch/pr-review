@@ -9,7 +9,10 @@ export interface BugTicket {
   createdAt: string | null
   parent: string | null
   prs: number[]
+  labels?: string[]
 }
+
+export const isEscalation = (labels: string[] | undefined): boolean => (labels ?? []).some((label) => /escalation/i.test(label))
 
 export interface KnownBug {
   firstSeenAt: string
@@ -278,7 +281,7 @@ export interface ProgressStep {
 
 const VERIFY_NOTE = (result: Record<string, unknown> | null): string => (typeof result?.detail === 'string' ? result.detail : '')
 
-export const demoProgress = (rollout: Pick<Rollout, 'state' | 'note' | 'mergedAt' | 'lastCheckAt' | 'nextCheckAt'> | null, check: BoardJob | null, bugState: string, hold: string | null = null): ProgressStep[] => {
+export const demoProgress = (rollout: Pick<Rollout, 'state' | 'note' | 'mergedAt' | 'lastCheckAt' | 'nextCheckAt'> | null, check: BoardJob | null, bugState: string, hold: string | null = null, escalation = false): ProgressStep[] => {
   const passed = check?.state === 'done' && check.result?.fixed === true
   const onDemo = rollout?.state === 'on-demo' || passed
   const reaches: ProgressStep = !rollout && passed
@@ -310,6 +313,6 @@ export const demoProgress = (rollout: Pick<Rollout, 'state' | 'note' | 'mergedAt
   if (hold && !movedTo) return [{ title: 'Merged', state: 'done', note: '' }, reaches, tested, { title: `Ticket stays where it is: waits for ${hold}`, state: 'later', note: 'When that part has landed, press "The other part is done" and check on demo again; the ticket moves then.' }]
   const moved: ProgressStep = movedTo
     ? { title: `Ticket moved to ${movedTo}`, state: 'done', note: '' }
-    : WITH_QA(bugState) || /done/i.test(bugState) ? { title: `Ticket moved to ${bugState}`, state: 'done', note: '' } : { title: 'Ticket moves to Ready for QA', state: 'later', note: `Now: ${bugState}. It moves after a dev test that passed.` }
+    : WITH_QA(bugState) || /done/i.test(bugState) ? { title: `Ticket moved to ${bugState}`, state: 'done', note: '' } : escalation ? { title: 'Ticket stays In Progress', state: 'later', note: 'A CS escalation never goes to Ready for QA. Move it to Done yourself when all its work is done.' } : { title: 'Ticket moves to Ready for QA', state: 'later', note: `Now: ${bugState}. It moves after a dev test that passed.` }
   return [{ title: 'Merged', state: 'done', note: '' }, reaches, tested, moved]
 }

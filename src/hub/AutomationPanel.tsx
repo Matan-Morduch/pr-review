@@ -11,7 +11,7 @@ import '../work/work.css'
 import { ImprovementsList } from './ImprovementsList'
 import { JOB_TITLE, type JobRequest, readableAnswer } from './jobs'
 import { timeAgo } from '../lib/time'
-import { type AutomationView, attentionOf, MAX_ROLLOUT_TRIES, rolloutTriesOf, waitsForRollout, BUG_STEPS, demoProgress, type BugCard, bugCard, jobsOfBug, openBugs, type ProjectSettings, type PrStates, type Rollout, WORKING_TEXT } from './automation'
+import { type AutomationView, attentionOf, MAX_ROLLOUT_TRIES, rolloutTriesOf, waitsForRollout, BUG_STEPS, demoProgress, isEscalation, type BugCard, bugCard, jobsOfBug, openBugs, type ProjectSettings, type PrStates, type Rollout, WORKING_TEXT } from './automation'
 import type { HubPr, TeamPr } from './hub'
 import type { SlackChannelsView } from './slackChannels'
 
@@ -374,7 +374,7 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
                         </div>
                         {card.mergedPrs.length > 0 && card.openPrs.length === 0 && (
                           <ol className="progress">
-                            {demoProgress(rolloutOf(card), jobsOfBug(bug.id, jobs).findLast((job) => job.kind === 'verify') ?? null, bug.state, view.holds[bug.id] ?? null).map((step) => (
+                            {demoProgress(rolloutOf(card), jobsOfBug(bug.id, jobs).findLast((job) => job.kind === 'verify') ?? null, bug.state, view.holds[bug.id] ?? null, isEscalation(bug.labels)).map((step) => (
                               <li className={`progress-step progress-${step.state}`} key={step.title}>
                                 <span className="progress-mark" aria-hidden="true">
                                   {step.state === 'now' ? <span className="spinner" /> : step.state === 'done' ? '✓' : step.state === 'problem' ? '!' : ''}

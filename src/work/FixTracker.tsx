@@ -71,7 +71,7 @@ const RowAction = ({ row, actions }: { row: FixPrRow; actions: RowActions }) => 
         </button>
       )}
       {progress.canWatch && (
-        <button className="btn btn-small btn-primary" disabled={actions.busy !== null} onClick={() => actions.act('watch')} title={`Turns on automatic for ${actions.ticket}: the app checks when the fix is on demo, dev tests it there, then moves the ticket to Ready for QA when it passes`}>
+        <button className="btn btn-small btn-primary" disabled={actions.busy !== null} onClick={() => actions.act('watch')} title={`Turns on automatic for ${actions.ticket}: the app checks when the fix is on demo, dev tests it there, then ${progress.escalation ? 'comments on the ticket (a CS escalation stays In Progress)' : 'moves the ticket to Ready for QA when it passes'}`}>
           {actions.busy === 'watch' ? 'Turning on…' : 'Watch it to demo'}
         </button>
       )}

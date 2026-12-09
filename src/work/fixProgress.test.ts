@@ -158,3 +158,21 @@ describe('a fix in the merge queue', () => {
     expect(progress.steps[0].status).toBe('problem')
   })
 })
+
+describe('a fix for a CS escalation', () => {
+  const escalation = (change: Partial<FixFacts>) => fixProgress(facts({ escalation: true, rollout: { state: 'on-demo', note: 'on demo', checks: 1 }, ...change }))
+  const passed = { state: 'done' as const, fixed: true, detail: 'works', cases: [] }
+
+  it('never promises Ready for QA while the dev test runs', () => {
+    expect(escalation({ devTests: [{ ...passed, state: 'running', fixed: null }] }).next).toBe('The dev test only adds a comment: a CS escalation stays In Progress until you move it to Done.')
+  })
+
+  it('tells you to move it to Done yourself after the dev test', () => {
+    expect(escalation({ devTests: [passed] }).next).toBe('Move ANCR-8419 to Done when all its work is done. A CS escalation never goes to Ready for QA.')
+  })
+
+  it('names the last step Done, not QA', () => {
+    expect(escalation({}).steps.at(-1)?.label).toBe('Done')
+    expect(fixProgress(facts({})).steps.at(-1)?.label).toBe('QA / done')
+  })
+})

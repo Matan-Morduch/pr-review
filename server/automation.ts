@@ -176,6 +176,7 @@ export const pollProject = async (ticket: string): Promise<void> => {
         createdAt: entry.createdAt ?? null,
         parent: entry.parent ?? null,
         prs: entry.links.map((link) => link.number),
+        labels: entry.labels ?? [],
       }))
     await change((stored) => {
       const before = projectOf(stored, ticket)

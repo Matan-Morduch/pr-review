@@ -1,5 +1,5 @@
 import { stepRule } from './agentSteps'
-import { MAX_ROLLOUT_TRIES, ROLLOUT_RETRY_MS, rolloutTriesOf, waitsForRollout, type ProjectSettings } from './automation'
+import { isEscalation, MAX_ROLLOUT_TRIES, ROLLOUT_RETRY_MS, rolloutTriesOf, waitsForRollout, type ProjectSettings } from './automation'
 
 export { waitsForRollout }
 import { parseDevtest, scoreLine, ticketRequest } from './devtest'
@@ -536,7 +536,6 @@ export const rolloutRetries = (jobs: readonly Job[], now: number): JobRequest[] 
     .map((job) => ({ kind: 'verify', subject: job.subject, input: { ...job.input, rolloutTry: String(rolloutTriesOf(job) + 1) } }))
 }
 
-const ESCALATION = /escalation/i
 
 export const keepStateOf = (
   bugs: string[],
@@ -547,7 +546,7 @@ export const keepStateOf = (
   const reasons = bugs.flatMap((bug) => {
     const ticket = tickets.find((candidate) => candidate.id === bug)
     if (!ticket) return []
-    const escalation = (ticket.labels ?? []).some((label) => ESCALATION.test(label))
+    const escalation = isEscalation(ticket.labels)
       ? [`${bug} is a CS escalation: escalations never go to Ready for QA. They stay In Progress until Matan moves them to Done.`]
       : []
     const open = ticket.prs.filter((number) => number !== pr && prs.find((candidate) => candidate.number === number)?.state === 'open')
