@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import { spawnSsh } from './sshGate.ts'
+import { sshFailureState } from '../src/lib/machineHealth.ts'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
@@ -348,16 +349,17 @@ export interface WorktreeState {
 export const worktreeState = (worktree: string, host?: string) => runRemoteNode<WorktreeState>(STATE_SCRIPT, { path: worktree }, host)
 
 export interface VmStatus {
-  state: 'ok' | 'login' | 'unreachable'
+  state: 'ok' | 'login' | 'rebooting' | 'unreachable'
   detail: string
   checkedAt: string
+  since?: string
 }
 
 const STATUS_FRESH_MS = 8000
 const STATUS_TIMEOUT_SECONDS = 12
-const LOGIN_EXPIRED = /gcloud login expired|reauthentication|gcloud auth login|invalid_grant/i
 
 const lastStatus = new Map<string, VmStatus>()
+const rebootingSince = new Map<string, string>()
 const checkingStatus = new Map<string, Promise<VmStatus>>()
 
 const checkVm = (host: string): Promise<VmStatus> =>
@@ -377,7 +379,7 @@ const checkVm = (host: string): Promise<VmStatus> =>
     child.on('close', (code) => {
       clearTimeout(timer)
       if (code === 0) return answer('ok', '')
-      answer(LOGIN_EXPIRED.test(stderr) ? 'login' : 'unreachable', stderr.trim().split('\n').slice(-2).join(' ') || `ssh exited with code ${code}`)
+      answer(sshFailureState(stderr), stderr.trim().split('\n').slice(-2).join(' ') || `ssh exited with code ${code}`)
     })
   })
 
@@ -386,7 +388,10 @@ export const vmStatus = (fresh: boolean, host: string = SSH_HOST): Promise<VmSta
   if (!fresh && last && Date.now() - Date.parse(last.checkedAt) < STATUS_FRESH_MS) return Promise.resolve(last)
   const running = checkingStatus.get(host)
   if (running) return running
-  const check = checkVm(host).then((status) => {
+  const check = checkVm(host).then((checked) => {
+    if (checked.state !== 'rebooting') rebootingSince.delete(host)
+    else if (!rebootingSince.has(host)) rebootingSince.set(host, checked.checkedAt)
+    const status = checked.state === 'rebooting' ? { ...checked, since: rebootingSince.get(host) } : checked
     lastStatus.set(host, status)
     checkingStatus.delete(host)
     return status

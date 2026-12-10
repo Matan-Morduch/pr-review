@@ -1,0 +1,17 @@
+export type FailureState = 'login' | 'rebooting' | 'unreachable'
+
+const LOGIN_EXPIRED = /gcloud login expired|reauthentication|gcloud auth login|invalid_grant/i
+const GOING_DOWN = /System is going down|not permitted to log in anymore|by PAM account configuration/i
+
+export const sshFailureState = (stderr: string): FailureState => (GOING_DOWN.test(stderr) ? 'rebooting' : LOGIN_EXPIRED.test(stderr) ? 'login' : 'unreachable')
+
+export const stuckRebootText = (name: string, since: Date): string =>
+  `${name} started a reboot and has not finished it since ${since.toISOString().slice(11, 16)} UTC, so it refuses every login. Power-cycle it.`
+
+export const rebootNotice = (required: boolean, packages: readonly string[]): string | null => {
+  if (!required) return null
+  const shown = packages.slice(0, 3)
+  const rest = packages.length - shown.length
+  const list = shown.length === 0 ? '' : ` (${shown.join(', ')}${rest > 0 ? ` and ${rest} more` : ''})`
+  return `homebox needs a reboot to finish installing updates${list}. The nightly reboot at 04:30 UTC does it, or reboot it yourself.`
+}

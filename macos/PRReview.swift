@@ -16,6 +16,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
   var attempts = 0
   var askedToStartServer = false
   var showingApp = false
+  var healthTimer: Timer?
+  var misses = 0
+  var banner: NSTextField?
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
@@ -56,11 +59,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     if isUp {
       showingApp = true
       webView.load(URLRequest(url: startURL))
+      watchHealth()
       return
     }
     let isLocal = ["127.0.0.1", "localhost"].contains(serverURL.host ?? "")
     if !isLocal {
-      showStatus("Waiting for \(serverURL.host ?? "the server")…", detail: "The app runs on \(serverURL.absoluteString). It needs Tailscale to be connected. Trying again every few seconds.")
+      showStatus("Waiting for \(serverURL.host ?? "the server")…", detail: "\(unreachableReason()) Trying again every few seconds.")
       DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.connect() }
       return
     }
@@ -81,6 +85,80 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
       return
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.connect() }
+  }
+
+  func watchHealth() {
+    healthTimer?.invalidate()
+    healthTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in self?.checkHealth() }
+  }
+
+  func checkHealth() {
+    var request = URLRequest(url: serverURL)
+    request.timeoutInterval = 5
+    request.cachePolicy = .reloadIgnoringLocalCacheData
+    URLSession.shared.dataTask(with: request) { _, response, _ in
+      let isUp = (response as? HTTPURLResponse) != nil
+      let reason = isUp ? "" : self.unreachableReason()
+      DispatchQueue.main.async {
+        if isUp {
+          self.misses = 0
+          self.hideBanner()
+        } else {
+          self.misses += 1
+          if self.misses >= 2 { self.showBanner("\(serverURL.host ?? "The server") is unavailable. \(reason)") }
+        }
+      }
+    }.resume()
+  }
+
+  func showBanner(_ text: String) {
+    let label = banner ?? {
+      let field = NSTextField(labelWithString: "")
+      field.drawsBackground = true
+      field.backgroundColor = NSColor(red: 0.62, green: 0.13, blue: 0.11, alpha: 0.96)
+      field.textColor = .white
+      field.font = .systemFont(ofSize: 13, weight: .medium)
+      field.alignment = .center
+      field.lineBreakMode = .byWordWrapping
+      field.maximumNumberOfLines = 2
+      field.autoresizingMask = [.width, .minYMargin]
+      webView.addSubview(field)
+      banner = field
+      return field
+    }()
+    label.stringValue = text
+    label.frame = NSRect(x: 0, y: webView.bounds.height - 40, width: webView.bounds.width, height: 40)
+    label.isHidden = false
+  }
+
+  func hideBanner() {
+    banner?.isHidden = true
+  }
+
+  func run(_ path: String, _ arguments: [String]) -> String {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: path)
+    process.arguments = arguments
+    let pipe = Pipe()
+    process.standardOutput = pipe
+    process.standardError = Pipe()
+    do { try process.run() } catch { return "" }
+    process.waitUntilExit()
+    return String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+  }
+
+  func interface(of output: String) -> String? {
+    output.split(separator: "\n").first { $0.contains("interface:") }.map { $0.replacingOccurrences(of: "interface:", with: "").trimmingCharacters(in: .whitespaces) }
+  }
+
+  func unreachableReason() -> String {
+    let tailscale = interface(of: run("/sbin/route", ["-n", "get", "controlplane.tailscale.com"]))
+    let normal = interface(of: run("/sbin/route", ["-n", "get", "default"]))
+    if let tailscale, let normal, tailscale != normal, tailscale.hasPrefix("utun"), !run("/sbin/ifconfig", [tailscale]).contains("inet 100.") {
+      let openvpn = NSWorkspace.shared.runningApplications.contains { ($0.bundleIdentifier ?? "").lowercased().contains("openvpn") }
+      return "The \(openvpn ? "OpenVPN " : "")VPN on this Mac is on and takes Tailscale's traffic, so \(serverURL.host ?? "the server") cannot be reached. Turn the VPN off."
+    }
+    return "Check that \(serverURL.host ?? "the server") is on and that Tailscale is connected on this Mac."
   }
 
   func startServer() -> String? {
