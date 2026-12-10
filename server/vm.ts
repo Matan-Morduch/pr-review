@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { spawnSsh } from './sshGate.ts'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
@@ -28,6 +29,13 @@ const sshExit = (args: string[]): Promise<number | null> =>
     child.on('close', resolve)
   })
 
+const gatedExit = (args: string[], host: string): Promise<number | null> =>
+  new Promise((resolve) => {
+    const child = spawnSsh(args, host, { stdio: 'ignore' })
+    child.on('error', () => resolve(null))
+    child.on('close', resolve)
+  })
+
 const opening = new Map<string, Promise<void>>()
 
 const openSharedConnection = (host: string): Promise<void> => {
@@ -37,7 +45,7 @@ const openSharedConnection = (host: string): Promise<void> => {
     .then((code) =>
       code === 0
         ? 0
-        : sshExit(['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=20', '-o', SHARED_PATH, '-o', `ControlPersist=${SHARED_SECONDS}`, '-MNf', host]),
+        : gatedExit(['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=20', '-o', SHARED_PATH, '-o', `ControlPersist=${SHARED_SECONDS}`, '-MNf', host], host),
     )
     .then(() => {
       opening.delete(host)
@@ -51,7 +59,7 @@ const dropSharedConnection = (host: string) => void sshExit(['-o', SHARED_PATH, 
 export const runRemoteNode = async <T>(script: string, input: unknown, host: string = SSH_HOST, timeoutMs: number = REMOTE_TIMEOUT_MS): Promise<T> => {
   await openSharedConnection(host)
   return new Promise((resolve, reject) => {
-    const child = spawn('ssh', ['-o', SHARED_PATH, '-o', 'ControlMaster=no', ...sshArgs('node -', host)], { stdio: ['pipe', 'pipe', 'pipe'] })
+    const child = spawnSsh(['-o', SHARED_PATH, '-o', 'ControlMaster=no', ...sshArgs('node -', host)], host, { stdio: ['pipe', 'pipe', 'pipe'] })
     let stdout = ''
     let stderr = ''
     const timer = setTimeout(() => {
@@ -354,7 +362,7 @@ const checkingStatus = new Map<string, Promise<VmStatus>>()
 
 const checkVm = (host: string): Promise<VmStatus> =>
   new Promise((resolve) => {
-    const child = spawn('ssh', ['-o', 'BatchMode=yes', '-o', `ConnectTimeout=${STATUS_TIMEOUT_SECONDS}`, host, 'true'], { stdio: ['ignore', 'ignore', 'pipe'] })
+    const child = spawnSsh(['-o', 'BatchMode=yes', '-o', `ConnectTimeout=${STATUS_TIMEOUT_SECONDS}`, host, 'true'], host, { stdio: ['ignore', 'ignore', 'pipe'] })
     let stderr = ''
     const answer = (state: VmStatus['state'], detail: string) => resolve({ state, detail, checkedAt: new Date().toISOString() })
     const timer = setTimeout(() => {
@@ -429,7 +437,7 @@ const MAX_COMMAND_OUTPUT = 40_000
 export const runAsUser = async (host: string, cwd: string, command: string, timeoutMs: number): Promise<{ exitCode: number | null; output: string }> => {
   await openSharedConnection(host)
   return new Promise((resolve) => {
-    const child = spawn('ssh', ['-o', SHARED_PATH, '-o', 'ControlMaster=no', ...sshArgs(`cd ${shellQuote(cwd)} && ${command}`, host)], { stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawnSsh(['-o', SHARED_PATH, '-o', 'ControlMaster=no', ...sshArgs(`cd ${shellQuote(cwd)} && ${command}`, host)], host, { stdio: ['ignore', 'pipe', 'pipe'] })
     let output = ''
     const keep = (chunk: Buffer) => {
       output = (output + chunk.toString('utf8')).slice(-MAX_COMMAND_OUTPUT)

@@ -1,3 +1,4 @@
+import { sshGateState } from './sshGate.ts'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
@@ -220,5 +221,14 @@ export const machineStatuses = async (fresh: boolean): Promise<{ statuses: Machi
   const stored = await read()
   const used = new Set([DEFAULT_MACHINE, ...Object.values(stored.projects), ...Object.values(stored.prs)])
   const watched = stored.machines.filter((machine) => used.has(machine.id))
-  return { statuses: await Promise.all(watched.map(async (machine) => ({ id: machine.id, name: machine.name, ...(await vmStatus(fresh, machine.host)) }))) }
+  return {
+    statuses: await Promise.all(
+      watched.map(async (machine) => {
+        const status = await vmStatus(fresh, machine.host)
+        const gate = sshGateState(machine.host)
+        const paused = gate.open && gate.retryAt !== null ? ` The app paused ssh to ${machine.name} after ${gate.failures} failed logins; next try at ${new Date(gate.retryAt).toISOString().slice(11, 16)} UTC.` : ''
+        return { id: machine.id, name: machine.name, ...status, detail: `${status.detail}${paused}` }
+      }),
+    ),
+  }
 }

@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { spawnSsh } from './sshGate.ts'
 import { mkdir, readdir, rm, stat } from 'node:fs/promises'
 import { createReadStream } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -22,7 +23,7 @@ export const copyMedia = async (id: string, host: string): Promise<void> => {
   const target = path.join(MEDIA_DIR, id)
   await mkdir(target, { recursive: true })
   await new Promise<void>((resolve, reject) => {
-    const remote = spawn('ssh', sshArgs(PACK(id), host), { stdio: ['ignore', 'pipe', 'pipe'] })
+    const remote = spawnSsh(sshArgs(PACK(id), host), host, { stdio: ['ignore', 'pipe', 'pipe'] })
     const local = spawn('tar', ['-xf', '-', '-C', target, '--no-same-owner'], { stdio: ['pipe', 'ignore', 'pipe'] })
     remote.stdout.pipe(local.stdin)
     const timer = setTimeout(() => {
