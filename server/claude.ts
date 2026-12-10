@@ -5,6 +5,8 @@ import type { ServerResponse } from 'node:http'
 import path from 'node:path'
 import { DATA_DIR } from './store.ts'
 import { shellQuote, SSH_HOST, SSH_TARGET, sshArgs } from './vm.ts'
+import { spawnSsh } from './sshGate.ts'
+import { reconnectDelayMs } from '../src/lib/sshGate.ts'
 import { pickAnswer, quietAfterAnswerMs, startsBackgroundWork } from '../src/lib/runAnswer.ts'
 import { continueCommand, CUT_OFF_BY_RESTART, detachedStartCommand, KEEP_ALIVE_OPTIONS, reattachCommand, SSH_CONNECTION_FAILED } from './remoteRun.ts'
 
@@ -55,10 +57,9 @@ const KEEP_ALIVE_MS = 20_000
 const KEPT_POLL_MS = 3000
 const RUNS_DIR = path.join(DATA_DIR, 'runs')
 const SSH_RETRY_WINDOW_MS = 15_000
-const RECONNECT_EVERY_MS = 10_000
-const RECONNECT_FOR_MS = 12 * 60 * 60 * 1000
+const RECONNECT_FOR_MS = 2 * 60 * 60 * 1000
 const START_WAIT_MS = 15 * 60 * 1000
-const SSH_NEVER_CONNECTED = /Connection closed by UNKNOWN port|kex_exchange_identification|Connection refused|Connection timed out|Connection reset by peer|Could not resolve hostname/
+const SSH_NEVER_CONNECTED = /Connection closed by UNKNOWN port|kex_exchange_identification|Connection refused|Connection timed out|Connection reset by peer|Could not resolve hostname|failed its last ssh logins/
 const SERVER_STOPPED = 'The app server stopped while Claude was working, so the answer was not received. Run it again: the session keeps what Claude already did.'
 
 const runs = new Map<string, Run>()
@@ -154,7 +155,7 @@ export const currentRun = (key: string): RunView | null => {
   return run ? view(run) : keptRun(key)
 }
 
-const overSsh = (remoteCommand: string, host: string) => spawn('ssh', [...KEEP_ALIVE_OPTIONS, ...sshArgs(remoteCommand, host)], { stdio: ['pipe', 'pipe', 'pipe'] })
+const overSsh = (remoteCommand: string, host: string) => spawnSsh([...KEEP_ALIVE_OPTIONS, ...sshArgs(remoteCommand, host)], host, { stdio: ['pipe', 'pipe', 'pipe'] })
 
 const isAlive = (pid: number) => {
   try {
@@ -297,6 +298,7 @@ const follow = ({ key, started, where, host, local, runId, open, firstMode, prom
 
   let linesReceived = 0
   let lostAt: number | null = null
+  let tries = 0
   let waitingToStart = false
   const reconnect = () => {
     if (run.status !== 'running') return
@@ -318,6 +320,7 @@ const follow = ({ key, started, where, host, local, runId, open, firstMode, prom
     }
     if (lostAt !== null && lines.length > 0) {
       lostAt = null
+      tries = 0
       emit('text', `Connected to ${where} again.`)
     }
     lines.filter((line) => line.trim()).forEach(handleLine)
@@ -336,14 +339,14 @@ const follow = ({ key, started, where, host, local, runId, open, firstMode, prom
     if (neverConnected && Date.now() - openedAt < START_WAIT_MS) {
       if (!waitingToStart) {
         waitingToStart = true
-        emit('text', `No connection to ${where}, so Claude has not started yet. Trying again every ${RECONNECT_EVERY_MS / 1000} seconds for ${START_WAIT_MS / 60_000} minutes; it starts by itself once the connection is back.`)
+        emit('text', `No connection to ${where}, so Claude has not started yet. Trying again, less often each time, for ${START_WAIT_MS / 60_000} minutes; it starts by itself once the connection is back.`)
       }
       setTimeout(() => {
         if (run.status !== 'running') return
         if (run.stopped) return finish('error', 'Stopped before Claude could start.')
         run.child = open()
         attach(run.child, 'retry')
-      }, RECONNECT_EVERY_MS)
+      }, reconnectDelayMs(tries++))
       return
     }
     if (!local && !run.stopped && run.status === 'running' && code === CUT_OFF_BY_RESTART) {
@@ -358,9 +361,10 @@ const follow = ({ key, started, where, host, local, runId, open, firstMode, prom
         lostAt = Date.now()
         emit('text', `Lost the connection to ${where}. Claude keeps working there; the answer is picked up when the connection is back.`)
       }
-      setTimeout(reconnect, RECONNECT_EVERY_MS)
+      setTimeout(reconnect, reconnectDelayMs(tries++))
       return
     }
+    if (connectionLost) return finish('error', `Lost the connection to ${where} for ${RECONNECT_FOR_MS / 3_600_000} hours, so the app stopped following this run. Claude may still have finished there; run the step again to pick it up from the same session.`)
     if (turns.some((turn) => turn.trim()) || (turns.length > 0 && code === 0)) settle()
     finish('error', stderr.trim() || `Claude on ${where} exited with code ${code} before finishing.`)
   })
@@ -378,7 +382,10 @@ export const stopRun = (key: string, options: { local?: boolean } = {}) => {
   if (run) run.stopped = true
   run?.child.kill()
   if (options.local ?? run?.local) spawn('pkill', ['-f', sessionId], { stdio: 'ignore' })
-  else spawn('ssh', sshArgs(`pkill -f ${shellQuote(sessionId)} || true`, run?.host ?? keptHost(key)), { stdio: 'ignore' })
+  else {
+    const host = run?.host ?? keptHost(key)
+    spawnSsh(sshArgs(`pkill -f ${shellQuote(sessionId)} || true`, host), host, { stdio: 'ignore' })
+  }
 }
 
 export const subscribe = (key: string, response: ServerResponse) => {
