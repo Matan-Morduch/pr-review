@@ -123,7 +123,7 @@ export const fetchFileSource = (ref: string, path: string, sha: string) =>
   request<{ lines: string[] }>(`${withRef('/file', ref)}&path=${encodeURIComponent(path)}&sha=${encodeURIComponent(sha)}`)
 
 export interface VmStatus {
-  state: 'ok' | 'login' | 'unreachable'
+  state: 'ok' | 'login' | 'rebooting' | 'unreachable'
   detail: string
   checkedAt: string
 }
@@ -376,7 +376,7 @@ export const removeMachine = (id: string) => request<MachinesView>(`/api/machine
 
 export const fetchMachineLoads = (fresh: boolean) => request<{ loads: MachineLoad[] }>(`/api/machines/load${fresh ? '?fresh=1' : ''}`)
 
-export const fetchMachineStatuses = (fresh: boolean) => request<{ statuses: MachineStatus[] }>(`/api/machines/status${fresh ? '?fresh=1' : ''}`)
+export const fetchMachineStatuses = (fresh: boolean) => request<{ statuses: MachineStatus[]; notices?: string[] }>(`/api/machines/status${fresh ? '?fresh=1' : ''}`)
 
 export const savePrMachine = (ref: string, machine: string) => request<MachinesView>(withRef('/machines/pr', ref), { method: 'PUT', ...json({ machine }) })
 

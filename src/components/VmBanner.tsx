@@ -8,9 +8,11 @@ const LOGIN_COMMAND = '~/.local/bin/vm-login'
 const WHAT_WAITS = 'Reviewing goes on as usual: marks and comments are saved by the app. Claude runs, sessions and drill-in on this machine wait. Work already running there continues and is picked up after.'
 
 const noticeId = (id: string) => `machine:${id}`
+const UPDATES_NOTICE = 'machine:updates'
 
 export const VmWatch = () => {
   const [statuses, setStatuses] = useState<MachineStatus[]>([])
+  const [notices, setNotices] = useState<string[]>([])
   const [checking, setChecking] = useState(false)
   const [copied, setCopied] = useState(false)
   const running = useRef(false)
@@ -20,7 +22,10 @@ export const VmWatch = () => {
     running.current = true
     setChecking(true)
     fetchMachineStatuses(fresh)
-      .then((answer) => setStatuses(answer.statuses))
+      .then((answer) => {
+        setStatuses(answer.statuses)
+        setNotices(answer.notices ?? [])
+      })
       .catch(() => undefined)
       .finally(() => {
         running.current = false
@@ -53,6 +58,10 @@ export const VmWatch = () => {
       })
     const again = { label: checking ? 'Checking…' : 'Check again', run: () => check(true), disabled: checking }
     for (const status of failing) {
+      if (status.state === 'rebooting') {
+        setNotice({ id: noticeId(status.id), level: 'error', title: `${status.name} is stuck in a reboot`, text: status.detail.slice(0, 240), detail: WHAT_WAITS, actions: [again] })
+        continue
+      }
       setNotice(
         status.state === 'login'
           ? {
@@ -67,5 +76,9 @@ export const VmWatch = () => {
       )
     }
   }, [statuses, checking, copied, check])
+  useEffect(() => {
+    if (notices.length === 0) clearNotice(UPDATES_NOTICE)
+    else setNotice({ id: UPDATES_NOTICE, level: 'info', title: 'homebox needs a reboot for updates', text: notices[0] ?? '' })
+  }, [notices])
   return null
 }

@@ -1,3 +1,5 @@
+import { readFile, stat } from 'node:fs/promises'
+import { rebootNotice, stuckRebootText } from '../src/lib/machineHealth.ts'
 import { sshGateState } from './sshGate.ts'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -217,17 +219,28 @@ export interface MachineStatus extends VmStatus {
   name: string
 }
 
-export const machineStatuses = async (fresh: boolean): Promise<{ statuses: MachineStatus[] }> => {
+const REBOOT_REQUIRED = '/var/run/reboot-required'
+
+const updatesNotice = async (): Promise<string | null> => {
+  const required = await stat(REBOOT_REQUIRED).then(() => true, () => false)
+  const packages = required ? (await readFile(`${REBOOT_REQUIRED}.pkgs`, 'utf8').catch(() => '')).split('\n').map((line) => line.trim()).filter(Boolean) : []
+  return rebootNotice(required, [...new Set(packages)])
+}
+
+export const machineStatuses = async (fresh: boolean): Promise<{ statuses: MachineStatus[]; notices: string[] }> => {
   const stored = await read()
   const used = new Set([DEFAULT_MACHINE, ...Object.values(stored.projects), ...Object.values(stored.prs)])
   const watched = stored.machines.filter((machine) => used.has(machine.id))
+  const notice = await updatesNotice()
   return {
+    notices: notice ? [notice] : [],
     statuses: await Promise.all(
       watched.map(async (machine) => {
         const status = await vmStatus(fresh, machine.host)
         const gate = sshGateState(machine.host)
         const paused = gate.open && gate.retryAt !== null ? ` The app paused ssh to ${machine.name} after ${gate.failures} failed logins; next try at ${new Date(gate.retryAt).toISOString().slice(11, 16)} UTC.` : ''
-        return { id: machine.id, name: machine.name, ...status, detail: `${status.detail}${paused}` }
+        const detail = status.state === 'rebooting' ? stuckRebootText(machine.name, new Date(status.since ?? status.checkedAt)) : status.detail
+        return { id: machine.id, name: machine.name, ...status, detail: `${detail}${paused}` }
       }),
     ),
   }
