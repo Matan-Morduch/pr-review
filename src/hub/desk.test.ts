@@ -45,6 +45,18 @@ describe('the desk list', () => {
     expect(keys([candidate('d', 'idle')], marks)).toEqual(['parked:d'])
   })
 
+  it('an ignored item leaves Needs you until something about it changes', () => {
+    const item = candidate('b', 'you')
+    expect(keys([item], { ...empty, marks: { b: { ignored: sigOf(item) } } })).toEqual(['ignored:b'])
+    expect(keys([{ ...item, note: 'new' }], { ...empty, marks: { b: { ignored: sigOf(item) } } })).toEqual(['you:b*'])
+  })
+
+  it('drops a row whose pull request is on the desk, keeps it when the pull request is not', () => {
+    const covered = candidate('imp:a', 'you', { coveredBy: 'pr:x#1' })
+    expect(keys([candidate('pr:x#1', 'you'), covered])).toEqual(['you:pr:x#1*'])
+    expect(keys([candidate('pr:x#1', 'handled'), covered])).toEqual(['you:imp:a*'])
+  })
+
   it('an item marked done stays away until something about it changes', () => {
     const item = candidate('b', 'you')
     expect(keys([item], { ...empty, marks: { b: { done: sigOf(item) } } })).toEqual([])
@@ -212,6 +224,7 @@ describe('desk sources', () => {
       improvement({ prUrl: 'https://github.com/anchor-g/mono/pull/1' }),
     ].map((item) => improvementCandidates('ANCR-1', [item], [])[0].state)
     expect(states).toEqual(['you', 'you', 'handled', 'handled', 'idle', 'you'])
+    expect(improvementCandidates('ANCR-1', [improvement({ prUrl: 'https://github.com/anchor-g/mono/pull/14140' })], [])[0].coveredBy).toBe('pr:anchor-g/mono#14140')
     expect(
       improvementCandidates(
         'ANCR-1',

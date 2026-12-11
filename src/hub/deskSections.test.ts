@@ -15,7 +15,7 @@ const candidate = (key: string, extra: Partial<DeskCandidate> = {}): DeskCandida
   at: '2026-12-08T10:00:00Z',
   ...extra,
 })
-const desk = (candidates: DeskCandidate[], marks: Record<string, { touched?: string; snoozed?: string }> = {}, order: string[] = []) =>
+const desk = (candidates: DeskCandidate[], marks: Record<string, { touched?: string; snoozed?: string; ignored?: string }> = {}, order: string[] = []) =>
   buildDesk(candidates, { since: '2026-12-01T00:00:00Z', marks }, NOW, order)
 const keys = (items: DeskItem[]) => items.map((item) => item.key)
 
@@ -62,6 +62,17 @@ describe('desk sections', () => {
       ['work:prod', 'production'],
       ['pr:mine', 'other'],
     ])
+  })
+
+  it('shows ignored items only under All, after what Claude is working on', () => {
+    const ignoredItem = candidate('pr:quiet')
+    const withIgnored = desk([candidate('pr:mine'), candidate('pr:busy', { state: 'working' }), ignoredItem], { 'pr:quiet': { ignored: `you||${ignoredItem.at}` } })
+    expect(deskSections(withIgnored, {}, 'all').map((section) => [section.id, keys(section.items)])).toEqual([
+      ['you', ['pr:mine']],
+      ['working', ['pr:busy']],
+      ['ignored', ['pr:quiet']],
+    ])
+    expect(deskSections(withIgnored, {}, 'you').map((section) => section.id)).toEqual(['you'])
   })
 
   it('leaves out an empty section', () => {

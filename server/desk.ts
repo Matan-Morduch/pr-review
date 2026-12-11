@@ -149,13 +149,17 @@ export const markDesk = async (body: Record<string, unknown>): Promise<{ items: 
           }
         : body.action === 'done'
           ? { ...(sig ? { done: sig, seen: sig } : {}) }
-          : body.action === 'snooze' && until
-            ? { ...before, snoozed: until }
-            : body.action === 'unsnooze'
-              ? { ...before, snoozed: undefined }
-              : (() => {
-                  throw new HttpError(400, 'Unknown desk action')
-                })()
+          : body.action === 'ignore' && sig
+            ? { ...before, ignored: sig, seen: sig }
+            : body.action === 'unignore'
+              ? { ...before, ignored: undefined }
+              : body.action === 'snooze' && until
+                ? { ...before, snoozed: until }
+                : body.action === 'unsnooze'
+                  ? { ...before, snoozed: undefined }
+                  : (() => {
+                      throw new HttpError(400, 'Unknown desk action')
+                    })()
     return {
       ...stored,
       marks: prune({ ...stored.marks, [key]: after }, now.getTime()),
