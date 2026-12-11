@@ -138,6 +138,13 @@ describe('applying a step result', () => {
     expect(server.applyResult(item, 'ask', 'done', 'Just an answer.', undefined, AT).slices).toEqual([slice])
   })
 
+  it('a stacked or subagent launch records only the slices Claude says it started', () => {
+    const payload = { mode: 'stacked', parallel: 2, slices: ['S1', 'S2', 'S3'] }
+    const answer = 'Started.\n{"started": ["S1"]}\nS1 is still being built.\n{"started": ["S1", "S2"]}\n{"slices": []}'
+    expect(server.applyResult({ ...base(), slices: [] }, 'launch', 'done', answer, payload, AT).launch?.started).toEqual(['S1', 'S2'])
+    expect(server.applyResult({ ...base(), slices: [] }, 'launch', 'done', 'No line.', payload, AT).launch?.started).toEqual([])
+  })
+
   it('launch records the started slices; create-ticket turns an idea into a ticket', () => {
     const launched = server.applyResult({ ...base(), slices: [] }, 'launch', 'done', '{"started":["S1"]}', { mode: 'herdr', parallel: 3, slices: ['S1', 'F1'] }, AT)
     expect(launched.launch).toMatchObject({ mode: 'herdr', parallel: 3, started: ['S1', 'F1'] })

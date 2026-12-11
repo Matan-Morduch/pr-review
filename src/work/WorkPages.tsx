@@ -1366,8 +1366,8 @@ const SplitView = ({ item, step, run }: { item: WorkView; step: (body: { step: S
         ))}
       </div>
       {item.audits.some((audit) => audit.status !== 'pass') && <div className="banner banner-error">An audit needs you before the agents start. Ask Claude below.</div>}
-      {showBuild && <BuildPanel item={item} rows={rows} building={building} run={run} />}
-      {!building && (
+      {showBuild && <BuildPanel item={item} rows={rows} building={building} run={run} step={step} />}
+      {!building && (!item.launch || item.launch.mode === 'herdr') && (
       <section className="wk-panel wk-launch">
         <h2>Start agents</h2>
         <div className="wk-radio">

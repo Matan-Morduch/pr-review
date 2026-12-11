@@ -13,6 +13,15 @@ describe('launchPrompt', () => {
     expect(text).toContain('Never merge')
     expect(text).not.toContain('At most')
     expect(text).toContain('[slice:ID] pr #NUMBER')
+    expect(text).toContain('in the foreground')
+    expect(text).toContain('Do not end your answer while a slice is still being built')
+    expect(text).not.toContain('already started')
+  })
+
+  it('a continued stack checks what was already done first', () => {
+    const text = launchPrompt([slice('S1'), slice('S2', ['S1'])], 'stacked', 2, 'ANCR-5737', ['S1'])
+    expect(text).toContain('S1 was already started')
+    expect(text).toContain('keep the work already there')
   })
 
   it('herdr and subagents keep the parallel limit', () => {

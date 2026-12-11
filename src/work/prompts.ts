@@ -161,29 +161,41 @@ export const splitPrompt = () =>
 const SLICE_PROGRESS =
   'So that Matan can follow the build in the app, write one line on its own each time a slice moves on, exactly "[slice:ID] started", "[slice:ID] pr #NUMBER" when its draft pull request is open, "[slice:ID] done" when it is finished and reviewed, or "[slice:ID] blocked: why" when it cannot go on (for example "[slice:S1] pr #14800").'
 
-export const launchPrompt = (slices: readonly Slice[], mode: LaunchMode, parallel: number, ticket: string | null) =>
+const STAY = 'Run each slice\'s subagent in the foreground and wait for it: this run ends when your answer ends, and a subagent still working in the background is stopped with it. Do not end your answer while a slice is still being built. End it only when every slice is done, or when you are blocked and need Matan; then say which slices are done, which one stopped where, and what is left.'
+
+const resumeText = (already: readonly string[]) =>
+  already.length > 0 ? `${already.join(', ')} ${already.length === 1 ? 'was' : 'were'} already started by an earlier run that stopped. First look at the worktree, the branches and the pull requests to see how far each got, keep the work already there, and go on from that point.` : ''
+
+export const launchPrompt = (slices: readonly Slice[], mode: LaunchMode, parallel: number, ticket: string | null, already: readonly string[] = []) =>
   mode === 'stacked'
     ? [
         'Step: build, as a stack of draft pull requests.',
+        resumeText(already),
         `Build these slices one after another, in this order: ${slices.map((slice) => `${slice.id} (${slice.title})`).join(' → ')}.`,
         'Follow the orchestrating-speckit-subagents skill: one fresh subagent per slice, review each result before the next starts.',
         `Each slice gets its own branch and its own draft pull request. The first is based on master; every other one is based on the branch of the slice before it, and its pull request targets that branch. Put ${ticket ?? 'the ticket'} and the slice id in each title, and in each description the whole stack in order with this one marked.`,
         'When an earlier slice changes after a later one is built, rebase the later branches onto it so the stack stays straight.',
         'Never merge and never mark a pull request ready.',
         SLICE_PROGRESS,
+        STAY,
         ANSWER_LAST,
         '{"started": ["S1", "S2"]}',
-      ].join('\n')
+      ]
+        .filter(Boolean)
+        .join('\n')
     : [
         'Step: build.',
+        resumeText(already),
         `Start these slices now: ${slices.map((slice) => `${slice.id} (${slice.title})`).join(', ')}. At most ${parallel} at a time; start the next when one finishes.`,
         mode === 'herdr'
           ? `Use herdr (run \`herdr --skill\` first if you do not know it): for each slice create a worktree with \`herdr worktree create\` from your branch, start a claude agent in it with \`herdr agent start\`, named ${ticket ? ticket.toLowerCase() : 'work'}-<slice id in lower case>, and prompt it with the slice's tasks and the spec folder. Then stop: the agents keep working on their own.`
-          : `Use subagents, following the orchestrating-speckit-subagents skill: one worktree per slice, one subagent per slice, review each result before the next. ${SLICE_PROGRESS}`,
+          : `Use subagents, following the orchestrating-speckit-subagents skill: one worktree per slice, one subagent per slice, review each result before the next. ${SLICE_PROGRESS} ${STAY}`,
         'Each slice ends as a draft pull request. Never merge and never mark a pull request ready.',
         ANSWER_LAST,
         '{"started": ["S1"]}',
-      ].join('\n')
+      ]
+        .filter(Boolean)
+        .join('\n')
 
 export const resolveReplyPrompt = () =>
   [
