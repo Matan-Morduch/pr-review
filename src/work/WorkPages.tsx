@@ -38,7 +38,7 @@ import { timeAgo } from '../lib/time'
 import { useRunStream } from '../review/useClaudeRun'
 import { Drawer, HubTopBar } from '../hub/Chrome'
 import { readNewWork, readText, saveNewWork, saveText, WORK_DRAFTS } from './localText'
-import { cleanLink, firstStep, fixTicketOf, startLinks, investigationState, ticketsOfWork, type DesignBoard, type EvidenceSource, linkKind, readySlices, type Slice, STAGES, type StepName, type WorkKind } from './work'
+import { cleanLink, firstStep, fixTicketOf, startLinks, investigationState, ticketsOfWork, type DesignBoard, type EvidenceSource, linkKind, type LaunchMode, readySlices, type Slice, stackOrder, STAGES, type StepName, type WorkKind } from './work'
 import { type TicketNode, ticketTree } from './ticketTree'
 import { type TaskReport, taskSteps } from './task'
 import { slackHref } from '../lib/slackLink'
@@ -1308,11 +1308,12 @@ const SliceCard = ({ slice, state }: { slice: Slice; state: string }) => (
 )
 
 const SplitView = ({ item, step }: { item: WorkView; step: (body: { step: StepName } & Record<string, unknown>) => void }) => {
-  const [mode, setMode] = useState<'herdr' | 'subagents'>(item.launch?.mode ?? 'herdr')
+  const [mode, setMode] = useState<LaunchMode>(item.launch?.mode ?? 'herdr')
   const [parallel, setParallel] = useState(item.launch?.parallel ?? 2)
   const [agents, setAgents] = useState<{ name: string; state: string }[] | null>(null)
   const started = item.launch?.started ?? []
   const ready = readySlices(item.slices, started)
+  const stack = stackOrder(item.slices, started)
   useEffect(() => {
     if (!item.launch || item.launch.mode !== 'herdr') return
     const load = () => fetchWorkAgents(item.id).then((view) => setAgents(view.agents), () => undefined)
@@ -1339,11 +1340,13 @@ const SplitView = ({ item, step }: { item: WorkView; step: (body: { step: StepNa
         {lanes.map((lane) => (
           <div className="wk-lane" key={lane}>
             <h3>{lane}</h3>
-            {item.slices
-              .filter((slice) => slice.lane === lane)
-              .map((slice) => (
-                <SliceCard key={slice.id} slice={slice} state={stateOf(slice)} />
-              ))}
+            <div className="wk-lane-cards">
+              {item.slices
+                .filter((slice) => slice.lane === lane)
+                .map((slice) => (
+                  <SliceCard key={slice.id} slice={slice} state={stateOf(slice)} />
+                ))}
+            </div>
           </div>
         ))}
       </div>
@@ -1357,19 +1360,34 @@ const SplitView = ({ item, step }: { item: WorkView; step: (body: { step: StepNa
           <label>
             <input type="radio" checked={mode === 'subagents'} onChange={() => setMode('subagents')} /> subagents inside this Claude
           </label>
+          <label>
+            <input type="radio" checked={mode === 'stacked'} onChange={() => setMode('stacked')} /> the whole feature as stacked PRs: one after another, each PR on top of the one before
+          </label>
         </div>
-        <div className="wk-radio">
-          At most
-          {[2, 3, 5].map((count) => (
-            <label key={count}>
-              <input type="radio" checked={parallel === count} onChange={() => setParallel(count)} /> {count}
-            </label>
-          ))}
-          at a time
-        </div>
-        <p className="muted">Each slice ends as a draft PR. Nothing is merged or marked ready.</p>
-        <button className="btn btn-primary" disabled={item.running || ready.length === 0} onClick={() => step({ step: 'launch', mode, parallel })}>
-          {ready.length === 0 ? 'No slice is ready' : `Start ${ready.slice(0, parallel).map((slice) => slice.id).join(' and ')}`}
+        {mode !== 'stacked' && (
+          <div className="wk-radio">
+            At most
+            {[2, 3, 5].map((count) => (
+              <label key={count}>
+                <input type="radio" checked={parallel === count} onChange={() => setParallel(count)} /> {count}
+              </label>
+            ))}
+            at a time
+          </div>
+        )}
+        <p className="muted">
+          {mode === 'stacked'
+            ? `Order: ${stack.map((slice) => slice.id).join(' → ')}. Each slice ends as a draft PR based on the one before. Nothing is merged or marked ready.`
+            : 'Each slice ends as a draft PR. Nothing is merged or marked ready.'}
+        </p>
+        <button className="btn btn-primary" disabled={item.running || (mode === 'stacked' ? stack.length === 0 : ready.length === 0)} onClick={() => step({ step: 'launch', mode, parallel })}>
+          {mode === 'stacked'
+            ? stack.length === 0
+              ? 'Every slice is started'
+              : `Build ${stack.length} slice${stack.length === 1 ? '' : 's'} as a stack`
+            : ready.length === 0
+              ? 'No slice is ready'
+              : `Start ${ready.slice(0, parallel).map((slice) => slice.id).join(' and ')}`}
         </button>
       </section>
     </>
