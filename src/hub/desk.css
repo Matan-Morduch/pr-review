@@ -64,17 +64,55 @@
 
 .desk-block-head {
   display: flex;
-  gap: 6px;
-  align-items: baseline;
+  gap: 4px;
+  align-items: center;
   overflow: hidden;
-  padding: 6px 8px 2px;
+  padding: 6px 8px 2px 2px;
   font-size: calc(12px * var(--fs));
   color: var(--muted);
   white-space: nowrap;
   text-decoration: none;
 }
 
-a.desk-block-head:hover .desk-block-title {
+.desk-block-fold {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.desk-block-fold:hover {
+  background: var(--control-hover);
+  color: var(--text);
+}
+
+.desk-block-link {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  min-width: 0;
+  overflow: hidden;
+  color: inherit;
+  text-decoration: none;
+}
+
+.desk-block-count {
+  flex: none;
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--control);
+  font-size: calc(11px * var(--fs));
+}
+
+a.desk-block-link:hover .desk-block-title {
   color: var(--text);
 }
 

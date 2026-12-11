@@ -40,8 +40,12 @@ export const deskSections = (items: DeskItem[], tags: ProjectAreas, filter: Desk
     .filter((section) => section.items.length > 0)
 }
 
-export const deskOrder = (sections: DeskSection[], laterOpen: boolean): DeskItem[] =>
-  sections.filter((section) => section.id !== 'later' || laterOpen).flatMap((section) => section.items)
+export const blockId = (section: DeskSectionId, project: string): string => `${section}:${project}`
+
+export const deskOrder = (sections: DeskSection[], laterOpen: boolean, folded: ReadonlySet<string> = new Set()): DeskItem[] =>
+  sections
+    .filter((section) => section.id !== 'later' || laterOpen)
+    .flatMap((section) => section.blocks.filter((block) => !folded.has(blockId(section.id, block.project))).flatMap((block) => block.rows))
 
 const counted = (count: number, one: string, many = one) => (count > 0 ? `${count} ${count === 1 ? one : many}` : '')
 
