@@ -167,6 +167,16 @@ const DeskRow = ({ item, current, area }: { item: DeskItem; current: boolean; ar
         ) : (
           <SnoozeMenu item={item} />
         )}
+        {item.group === 'you' && (
+          <button className="desk-word" title="Ignore: off Needs you, still under All, until something about it changes" onClick={() => void markDesk({ key: item.key, action: 'ignore', sig: item.sig })}>
+            Ignore
+          </button>
+        )}
+        {item.group === 'ignored' && (
+          <button className="desk-word" title="Back to Needs you" onClick={() => void markDesk({ key: item.key, action: 'unignore' })}>
+            Back
+          </button>
+        )}
         <button className="desk-word" title={`Done: off the desk until something about it changes${keyHint('deskDone')}`} onClick={() => void done(item)}>
           Done
         </button>
@@ -241,7 +251,7 @@ const keyText = (...ids: Parameters<typeof keyHint>) =>
     .replace(/[()]/g, '')
     .trim()
 
-const SECTION_HEAD: Record<DeskSectionId, string> = { you: 'Needs you', working: 'Claude is working', later: 'Later' }
+const SECTION_HEAD: Record<DeskSectionId, string> = { you: 'Needs you', working: 'Claude is working', ignored: 'Ignored', later: 'Later' }
 
 const BlockHead = ({ project, title }: { project: string; title: string }) =>
   project === '' ? (

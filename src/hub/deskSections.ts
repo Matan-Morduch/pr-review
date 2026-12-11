@@ -2,7 +2,7 @@ import { type DeskArea, type DeskItem, inAreaOrder, type ProjectAreas, shownArea
 
 export type DeskFilter = 'you' | 'all'
 
-export type DeskSectionId = 'you' | 'working' | 'later'
+export type DeskSectionId = 'you' | 'working' | 'ignored' | 'later'
 
 export interface DeskBlock {
   project: string
@@ -16,7 +16,7 @@ export interface DeskSection {
   areaOf: (item: DeskItem) => DeskArea
 }
 
-const SECTION_OF: Record<DeskItem['group'], DeskSectionId> = { you: 'you', working: 'working', parked: 'later' }
+const SECTION_OF: Record<DeskItem['group'], DeskSectionId> = { you: 'you', working: 'working', ignored: 'ignored', parked: 'later' }
 
 const blocksOf = (items: DeskItem[]): DeskBlock[] => {
   const blocks: DeskBlock[] = []
@@ -31,7 +31,7 @@ const blocksOf = (items: DeskItem[]): DeskBlock[] => {
 export const deskSections = (items: DeskItem[], tags: ProjectAreas, filter: DeskFilter): DeskSection[] => {
   const ordered = inAreaOrder(items, tags)
   const areaOf = shownAreaOf(items, tags)
-  const ids: DeskSectionId[] = filter === 'you' ? ['you', 'later'] : ['you', 'working', 'later']
+  const ids: DeskSectionId[] = filter === 'you' ? ['you', 'later'] : ['you', 'working', 'ignored', 'later']
   return ids
     .map((id) => {
       const inSection = ordered.filter((item) => SECTION_OF[item.group] === id)

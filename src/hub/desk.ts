@@ -23,11 +23,12 @@ export interface DeskCandidate {
   note: string
   at: string
   area?: DeskArea
+  coveredBy?: string
 }
 
 export type DeskArea = 'escalation' | 'production' | 'other'
 
-export type DeskGroup = 'you' | 'working' | 'parked'
+export type DeskGroup = 'you' | 'working' | 'ignored' | 'parked'
 
 export interface DeskItem {
   key: string
@@ -50,6 +51,7 @@ export interface DeskMark {
   touched?: string
   seen?: string
   done?: string
+  ignored?: string
   snoozed?: string
 }
 
@@ -64,14 +66,17 @@ export const sigOf = (candidate: Pick<DeskCandidate, 'state' | 'note' | 'at'>): 
 const GROUP_ORDER: Record<DeskGroup, number> = {
   you: 0,
   working: 1,
-  parked: 2,
+  ignored: 2,
+  parked: 3,
 }
 
 export const buildDesk = (candidates: DeskCandidate[], stored: DeskMarks, now: Date, projectOrder: string[] = []): DeskItem[] => {
   const rank = (project: string) => (project === '' ? projectOrder.length + 1 : projectOrder.includes(project) ? projectOrder.indexOf(project) : projectOrder.length)
   const items: DeskItem[] = []
+  const onDesk = new Set(candidates.filter((candidate) => candidate.state !== 'handled').map((candidate) => candidate.key))
   for (const candidate of candidates) {
     if (candidate.state === 'handled') continue
+    if (candidate.coveredBy && onDesk.has(candidate.coveredBy)) continue
     const mark = stored.marks[candidate.key] ?? {}
     const sig = sigOf(candidate)
     if (mark.done === sig) continue
@@ -79,8 +84,9 @@ export const buildDesk = (candidates: DeskCandidate[], stored: DeskMarks, now: D
     const isNews = candidate.state === 'news' && unseen && candidate.at > stored.since
     const active = candidate.state === 'you' || candidate.state === 'working' || isNews
     const snoozed = mark.snoozed !== undefined && Date.parse(mark.snoozed) > now.getTime()
-    if (!active && !mark.touched && !snoozed) continue
-    const group: DeskGroup = snoozed ? 'parked' : candidate.state === 'working' ? 'working' : active ? 'you' : 'parked'
+    const ignored = mark.ignored === sig
+    if (!active && !mark.touched && !snoozed && !ignored) continue
+    const group: DeskGroup = snoozed ? 'parked' : ignored ? 'ignored' : candidate.state === 'working' ? 'working' : active ? 'you' : 'parked'
     items.push({
       key: candidate.key,
       kind: candidate.kind,
@@ -256,6 +262,13 @@ export const bugCandidates = (jobs: DeskJob[], finished: ReadonlySet<string>): D
 
 export const improvementHref = (ticket: string, id: string): string => `?project=${encodeURIComponent(ticket)}&improvement=${encodeURIComponent(id)}`
 
+const GITHUB_PR = /github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/
+
+const prKeyOf = (url: string | null | undefined): Pick<DeskCandidate, 'coveredBy'> => {
+  const match = url ? GITHUB_PR.exec(url) : null
+  return match ? { coveredBy: `pr:${match[1]}#${match[2]}` } : {}
+}
+
 export const improvementCandidates = (ticket: string, items: Improvement[], jobs: DeskJob[]): DeskCandidate[] =>
   items.map((item): DeskCandidate => {
     const base = {
@@ -304,7 +317,7 @@ export const improvementCandidates = (ticket: string, items: Improvement[], jobs
         note: 'research ready, decide',
         at: item.researchedAt ?? '',
       }
-    if (stage === 'pr') return { ...base, state: 'you', note: 'pull request open', at: item.prUrl ?? '' }
+    if (stage === 'pr') return { ...base, state: 'you', note: 'pull request open', at: item.prUrl ?? '', ...prKeyOf(item.prUrl) }
     return {
       ...base,
       state: 'idle',

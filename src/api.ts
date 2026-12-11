@@ -176,7 +176,7 @@ export const fetchHub = (fresh: boolean) => request<Hub>(`/api/hub${fresh ? '?fr
 export const orderHubProjects = (order: string[]) => request<{ order: string[] }>('/api/hub/projects/order', { method: 'PUT', ...json({ order }) })
 export const fetchOpenPrs = () => request<{ prs: OpenPr[] }>('/api/open-prs')
 export const fetchDesk = () => request<{ items: DeskItem[]; areas?: ProjectAreas }>('/api/desk')
-export const markDeskItem = (mark: { key: string; action: 'open' | 'done' | 'snooze' | 'unsnooze'; sig?: string; until?: string }) => request<{ items: DeskItem[]; areas?: ProjectAreas }>('/api/desk/mark', { method: 'POST', ...json(mark) })
+export const markDeskItem = (mark: { key: string; action: 'open' | 'done' | 'ignore' | 'unignore' | 'snooze' | 'unsnooze'; sig?: string; until?: string }) => request<{ items: DeskItem[]; areas?: ProjectAreas }>('/api/desk/mark', { method: 'POST', ...json(mark) })
 export const tagProjectArea = (project: string, area: DeskArea | null) => request<{ items: DeskItem[]; areas?: ProjectAreas }>('/api/desk/area', { method: 'POST', ...json({ project, area }) })
 export const fetchFavorites = () => request<{ items: Favorite[] }>('/api/favorites')
 export const saveFavorites = (items: Favorite[]) => request<{ items: Favorite[] }>('/api/favorites', { method: 'PUT', ...json({ items }) })
