@@ -652,27 +652,25 @@
 .wk-lanes {
   display: flex;
   gap: 12px;
-  overflow-x: auto;
-  margin-bottom: 12px;
-}
-
-.wk-lane {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 240px;
+  align-items: flex-start;
+  overflow: auto;
   max-height: max(260px, calc(100vh - 460px));
-}
-
-.wk-lane-cards {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding-right: 4px;
+  margin-bottom: 12px;
   overscroll-behavior: contain;
 }
 
+.wk-lane {
+  flex: 1;
+  min-width: 240px;
+}
+
 .wk-lane h3 {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin-top: 0;
+  padding: 4px 0 8px;
+  background: var(--bg);
   font-size: 13px;
   color: var(--muted);
   text-transform: uppercase;

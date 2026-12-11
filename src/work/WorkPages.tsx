@@ -1340,13 +1340,11 @@ const SplitView = ({ item, step }: { item: WorkView; step: (body: { step: StepNa
         {lanes.map((lane) => (
           <div className="wk-lane" key={lane}>
             <h3>{lane}</h3>
-            <div className="wk-lane-cards">
-              {item.slices
-                .filter((slice) => slice.lane === lane)
-                .map((slice) => (
-                  <SliceCard key={slice.id} slice={slice} state={stateOf(slice)} />
-                ))}
-            </div>
+            {item.slices
+              .filter((slice) => slice.lane === lane)
+              .map((slice) => (
+                <SliceCard key={slice.id} slice={slice} state={stateOf(slice)} />
+              ))}
           </div>
         ))}
       </div>
