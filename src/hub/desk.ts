@@ -42,6 +42,7 @@ export interface DeskItem {
   sig: string
   at: string
   snoozed: boolean
+  snoozedUntil?: string
   area: DeskArea
 }
 
@@ -93,6 +94,7 @@ export const buildDesk = (candidates: DeskCandidate[], stored: DeskMarks, now: D
       sig,
       at: candidate.at,
       snoozed,
+      ...(snoozed && mark.snoozed ? { snoozedUntil: mark.snoozed } : {}),
       area: candidate.area ?? 'other',
     })
   }

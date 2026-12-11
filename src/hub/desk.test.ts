@@ -81,9 +81,9 @@ describe('the desk list', () => {
 
   it('marks snoozed items', () => {
     const items = buildDesk([candidate('a', 'you'), candidate('b', 'you')], { ...empty, marks: { b: { snoozed: '2026-12-07T15:00:00Z' } } }, NOW)
-    expect(items.map((entry) => [entry.key, entry.snoozed])).toEqual([
-      ['a', false],
-      ['b', true],
+    expect(items.map((entry) => [entry.key, entry.snoozed, entry.snoozedUntil])).toEqual([
+      ['a', false, undefined],
+      ['b', true, '2026-12-07T15:00:00Z'],
     ])
   })
 
