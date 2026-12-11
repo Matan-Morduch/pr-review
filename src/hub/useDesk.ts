@@ -61,6 +61,16 @@ const FILTER_KEY = 'pr-review.desk-filter'
 const LATER_KEY = 'pr-review.desk-later-open'
 let filter: DeskFilter = window.localStorage.getItem(FILTER_KEY) === 'you' ? 'you' : 'all'
 let laterOpen = window.localStorage.getItem(LATER_KEY) === '1'
+const FOLDED_KEY = 'pr-review.desk-folded'
+const readFolded = (): ReadonlySet<string> => {
+  try {
+    const raw: unknown = JSON.parse(window.localStorage.getItem(FOLDED_KEY) ?? '[]')
+    return new Set(Array.isArray(raw) ? raw.filter((entry): entry is string => typeof entry === 'string') : [])
+  } catch {
+    return new Set()
+  }
+}
+let folded = readFolded()
 const viewListeners = new Set<() => void>()
 const subscribeView = (listener: () => void) => {
   viewListeners.add(listener)
@@ -80,11 +90,22 @@ export const toggleLater = () => {
   emitView()
 }
 
+export const toggleFolded = (id: string) => {
+  const next = new Set(folded)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  folded = next
+  window.localStorage.setItem(FOLDED_KEY, JSON.stringify([...next]))
+  emitView()
+}
+
+export const useFolded = (): ReadonlySet<string> => useSyncExternalStore(subscribeView, () => folded)
+
 export const useDeskFilter = (): DeskFilter => useSyncExternalStore(subscribeView, () => filter)
 
 export const useLaterOpen = (): boolean => useSyncExternalStore(subscribeView, () => laterOpen)
 
-export const deskItems = (): DeskItem[] => deskOrder(deskSections(state.items ?? [], state.areas, filter), laterOpen)
+export const deskItems = (): DeskItem[] => deskOrder(deskSections(state.items ?? [], state.areas, filter), laterOpen, folded)
 
 export const markDesk = (mark: Parameters<typeof markDeskItem>[0]): Promise<void> => markDeskItem(mark).then(showAnswer).catch(showFailure)
 

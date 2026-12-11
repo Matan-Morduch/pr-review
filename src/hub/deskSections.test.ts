@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildDesk, type DeskCandidate, type DeskItem } from './desk'
-import { deskOrder, deskSections, laterSummary } from './deskSections'
+import { blockId, deskOrder, deskSections, laterSummary } from './deskSections'
 
 const NOW = new Date('2026-12-08T12:00:00Z')
 const candidate = (key: string, extra: Partial<DeskCandidate> = {}): DeskCandidate => ({
@@ -83,6 +83,7 @@ describe('desk sections', () => {
     const sections = deskSections(items, {}, 'all')
     expect(keys(deskOrder(sections, false))).toEqual(['work:prod', 'pr:mine', 'pr:other', 'pr:busy'])
     expect(keys(deskOrder(sections, true))).toEqual(['work:prod', 'pr:mine', 'pr:other', 'pr:busy', 'pr:sleepy', 'pr:opened'])
+    expect(keys(deskOrder(sections, false, new Set([blockId('you', 'ANCR-1')])))).toEqual(['work:prod', 'pr:other', 'pr:busy'])
   })
 })
 

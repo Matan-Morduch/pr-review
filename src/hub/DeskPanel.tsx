@@ -16,8 +16,8 @@ import { openPage, pageVisit, subscribeToPages } from '../lib/pageHistory'
 import { keyHint, keyPressed, useSettings } from '../lib/settings'
 import { inPageChange, setUrlParams, useSearch } from '../lib/urlParam'
 import { type DeskArea, type DeskItem, type DeskKind, deskKeyOf, nextYourTurn, stepDesk } from './desk'
-import { type DeskSection, type DeskSectionId, deskSections, laterSummary } from './deskSections'
-import { deskItems, markDesk, setDeskFilter, toggleLater, useDesk, useDeskFilter, useLaterOpen } from './useDesk'
+import { blockId, type DeskSection, type DeskSectionId, deskSections, laterSummary } from './deskSections'
+import { deskItems, markDesk, setDeskFilter, toggleFolded, toggleLater, useDesk, useDeskFilter, useFolded, useLaterOpen } from './useDesk'
 import { type HubProject, projectLink } from './hub'
 import { clampSnooze, latestSnooze, snoozeChoices, snoozeNote, toLocalInput } from './snooze'
 import './desk.css'
@@ -253,25 +253,39 @@ const keyText = (...ids: Parameters<typeof keyHint>) =>
 
 const SECTION_HEAD: Record<DeskSectionId, string> = { you: 'Needs you', working: 'Claude is working', ignored: 'Ignored', later: 'Later' }
 
-const BlockHead = ({ project, title }: { project: string; title: string }) =>
-  project === '' ? (
-    <div className="desk-block-head">No project</div>
-  ) : (
-    <a className="desk-block-head" href={projectLink(project)} title={title ? `${project} ${title}` : project}>
-      <span className="hub-code">{project}</span>
-      {title && <span className="desk-block-title">{title}</span>}
-    </a>
-  )
+const BlockHead = ({ project, title, count, open, onToggle }: { project: string; title: string; count: number; open: boolean; onToggle: () => void }) => (
+  <div className="desk-block-head">
+    <button className="desk-block-fold" onClick={onToggle} aria-expanded={open} title={open ? 'Collapse' : `Expand (${count})`}>
+      {open ? <ChevronDownIcon size={12} /> : <ChevronRightIcon size={12} />}
+    </button>
+    {project === '' ? (
+      <span className="desk-block-link">No project</span>
+    ) : (
+      <a className="desk-block-link" href={projectLink(project)} title={title ? `${project} ${title}` : project}>
+        <span className="hub-code">{project}</span>
+        {title && <span className="desk-block-title">{title}</span>}
+      </a>
+    )}
+    {!open && <span className="desk-block-count">{count}</span>}
+  </div>
+)
 
-const Blocks = ({ section, titles, current }: { section: DeskSection; titles: Map<string, string>; current: string | null }) =>
-  section.blocks.map((block) => (
-    <div key={block.project || 'none'} className="desk-block">
-      <BlockHead project={block.project} title={titles.get(block.project) ?? ''} />
-      {block.rows.map((item) => (
-        <DeskRow key={item.key} item={item} current={item.key === current} area={section.areaOf(item)} />
-      ))}
-    </div>
-  ))
+const Blocks = ({ section, titles, current }: { section: DeskSection; titles: Map<string, string>; current: string | null }) => {
+  const folded = useFolded()
+  return section.blocks.map((block) => {
+    const id = blockId(section.id, block.project)
+    const open = !folded.has(id)
+    const rows = open ? block.rows : block.rows.filter((item) => item.key === current)
+    return (
+      <div key={block.project || 'none'} className="desk-block">
+        <BlockHead project={block.project} title={titles.get(block.project) ?? ''} count={block.rows.length} open={open} onToggle={() => toggleFolded(id)} />
+        {rows.map((item) => (
+          <DeskRow key={item.key} item={item} current={item.key === current} area={section.areaOf(item)} />
+        ))}
+      </div>
+    )
+  })
+}
 
 export const DeskList = ({ projects }: { projects: HubProject[] }) => {
   const { items: all, areas: tags, error } = useDesk()
