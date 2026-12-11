@@ -174,8 +174,11 @@ const DeskRow = ({ item, current, area }: { item: DeskItem; current: boolean; ar
   )
 }
 
+const SNOOZE_MENU_HEIGHT = 300
+
 const SnoozeMenu = ({ item }: { item: DeskItem }) => {
   const [open, setOpen] = useState(false)
+  const [up, setUp] = useState(false)
   const [custom, setCustom] = useState('')
   const box = useRef<HTMLSpanElement>(null)
   useEffect(() => {
@@ -198,11 +201,16 @@ const SnoozeMenu = ({ item }: { item: DeskItem }) => {
   const customUntil = custom ? clampSnooze(new Date(custom), new Date()) : null
   return (
     <span className="desk-snooze" ref={box}>
-      <button className="desk-word" title={`Snooze for up to 7 days${keyHint('deskSnooze')} snoozes an hour`} aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button className="desk-word" title={`Snooze for up to 7 days${keyHint('deskSnooze')} snoozes an hour`} aria-expanded={open}
+        onClick={(event) => {
+          setUp(event.currentTarget.getBoundingClientRect().bottom + SNOOZE_MENU_HEIGHT > window.innerHeight)
+          setOpen(!open)
+        }}
+      >
         Snooze
       </button>
       {open && (
-        <span className="desk-snooze-menu" role="menu">
+        <span className={up ? 'desk-snooze-menu desk-snooze-up' : 'desk-snooze-menu'} role="menu">
           {snoozeChoices(now).map((choice) => (
             <button key={choice.label} role="menuitem" className="desk-snooze-choice" onClick={() => pick(choice.until)}>
               {choice.label}
