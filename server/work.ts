@@ -452,6 +452,7 @@ export const applyResult = (item: WorkItem, step: StepName, status: 'done' | 'er
   }
   if (step === 'plan') next = { ...next, audits: parseAudits(result), planDecisions: { questions: parseQuestions(result, 'decisions') ?? [], answers: [] } }
   if (step === 'split') next = { ...next, audits: [...next.audits, ...parseAudits(result)], slices: parseSlices(result) ?? next.slices }
+  if (step === 'ask' && next.kind === 'ticket') next = { ...next, slices: parseSlices(result) ?? next.slices }
   if (step === 'launch') {
     const started = (payload?.slices as string[] | undefined) ?? []
     next = { ...next, launch: { mode: launchModeOf(payload?.mode), parallel: Number(payload?.parallel) || 2, started: [...new Set([...(next.launch?.started ?? []), ...started])], at } }
@@ -592,7 +593,7 @@ finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host
       const text = typeof body.text === 'string' ? body.text.trim().slice(0, 20_000) : ''
       if (!text) throw new HttpError(400, 'Write a message first')
       shown = text
-      prompt = askPrompt(text, intro, fresh.kind === 'idea' ? ideaPath(id) : null, fresh.kind === 'alert' || fresh.alert !== null, fresh.kind === 'task' && fresh.task?.approvedAt != null)
+      prompt = askPrompt(text, intro, fresh.kind === 'idea' ? ideaPath(id) : null, fresh.kind === 'alert' || fresh.alert !== null, fresh.kind === 'task' && fresh.task?.approvedAt != null, fresh.kind === 'ticket' && fresh.slices.length > 0)
     } else {
       const access = step === 'investigate' ? accessText(await checkAccess(machine)) : ''
       const stepped = withStepContext(await promptFor(fresh, step, body, payload, access), shown, body.context)

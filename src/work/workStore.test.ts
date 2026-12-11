@@ -129,6 +129,15 @@ describe('applying a step result', () => {
     expect(more.questions.map((question) => question.id)).toEqual(['q1', 'q2'])
   })
 
+  it('a chat answer with a new split replaces the slices; one without keeps them', () => {
+    const slice = { id: 'S1', title: 'Old', lane: 'go', dependsOn: [], tasks: 3, summary: '' }
+    const item: WorkItem = { ...base(), stage: 'split', slices: [slice] }
+    const resplit = server.applyResult(item, 'ask', 'done', 'Moved the return first.\n{"slices":[{"id":"S1","title":"The return","lane":"go","dependsOn":[],"tasks":4,"summary":""},{"id":"S2","title":"Readers","lane":"go","dependsOn":["S1"],"tasks":2,"summary":""}]}', undefined, AT)
+    expect(resplit.slices.map((one) => one.title)).toEqual(['The return', 'Readers'])
+    expect(resplit.messages.at(-1)?.text).toBe('Moved the return first.')
+    expect(server.applyResult(item, 'ask', 'done', 'Just an answer.', undefined, AT).slices).toEqual([slice])
+  })
+
   it('launch records the started slices; create-ticket turns an idea into a ticket', () => {
     const launched = server.applyResult({ ...base(), slices: [] }, 'launch', 'done', '{"started":["S1"]}', { mode: 'herdr', parallel: 3, slices: ['S1', 'F1'] }, AT)
     expect(launched.launch).toMatchObject({ mode: 'herdr', parallel: 3, started: ['S1', 'F1'] })
