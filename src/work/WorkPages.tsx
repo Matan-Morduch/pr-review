@@ -12,6 +12,7 @@ import { type ClipboardEvent, type ReactNode, useCallback, useEffect, useRef, us
 import {
   addWorkFile,
   type AlertsView,
+  type ClaudeRun,
   createWork,
   fetchAlerts,
   fetchTicketsForMe,
@@ -44,6 +45,7 @@ import { type TaskReport, taskSteps } from './task'
 import { slackHref } from '../lib/slackLink'
 import { withTimeout } from '../lib/timeout'
 import { reachedSteps } from '../hub/agentSteps'
+import { BuildPanel, useBuildRows } from './BuildPanel'
 import './work.css'
 import { TicketDraftPanel } from './TicketDraftPanel'
 
@@ -1307,13 +1309,26 @@ const SliceCard = ({ slice, state }: { slice: Slice; state: string }) => (
   </div>
 )
 
-const SplitView = ({ item, step }: { item: WorkView; step: (body: { step: StepName } & Record<string, unknown>) => void }) => {
+const SplitView = ({ item, step, run }: { item: WorkView; step: (body: { step: StepName } & Record<string, unknown>) => void; run: ClaudeRun | null }) => {
+  const [launching, setLaunching] = useState(false)
   const [mode, setMode] = useState<LaunchMode>(item.launch?.mode ?? 'herdr')
   const [parallel, setParallel] = useState(item.launch?.parallel ?? 2)
   const [agents, setAgents] = useState<{ name: string; state: string }[] | null>(null)
   const started = item.launch?.started ?? []
   const ready = readySlices(item.slices, started)
   const stack = stackOrder(item.slices, started)
+  const order = (item.launch?.mode ?? mode) === 'stacked' ? stackOrder(item.slices, []) : item.slices
+  const { rows, building } = useBuildRows(item, order, run)
+  const showBuild = building || item.launch !== null || Object.keys(item.buildMarks ?? {}).length > 0
+  useEffect(() => {
+    if (!launching) return
+    if (item.running) {
+      setLaunching(false)
+      return
+    }
+    const timer = window.setTimeout(() => setLaunching(false), 20_000)
+    return () => window.clearTimeout(timer)
+  }, [launching, item.running])
   useEffect(() => {
     if (!item.launch || item.launch.mode !== 'herdr') return
     const load = () => fetchWorkAgents(item.id).then((view) => setAgents(view.agents), () => undefined)
@@ -1322,6 +1337,8 @@ const SplitView = ({ item, step }: { item: WorkView; step: (body: { step: StepNa
     return () => window.clearInterval(timer)
   }, [item.id, item.launch])
   const stateOf = (slice: Slice) => {
+    const row = showBuild ? rows.find((candidate) => candidate.slice.id === slice.id) : undefined
+    if (row && row.state !== 'waiting') return row.state === 'review' ? 'ready for review' : row.state === 'pr' ? `PR #${row.pr?.number}` : row.state
     const agent = agents?.find((candidate) => candidate.name.endsWith(`-${slice.id.toLowerCase()}`))
     if (agent) return agent.state
     if (started.includes(slice.id)) return 'started'
@@ -1349,6 +1366,8 @@ const SplitView = ({ item, step }: { item: WorkView; step: (body: { step: StepNa
         ))}
       </div>
       {item.audits.some((audit) => audit.status !== 'pass') && <div className="banner banner-error">An audit needs you before the agents start. Ask Claude below.</div>}
+      {showBuild && <BuildPanel item={item} rows={rows} building={building} run={run} />}
+      {!building && (
       <section className="wk-panel wk-launch">
         <h2>Start agents</h2>
         <div className="wk-radio">
@@ -1378,8 +1397,17 @@ const SplitView = ({ item, step }: { item: WorkView; step: (body: { step: StepNa
             ? `Order: ${stack.map((slice) => slice.id).join(' → ')}. Each slice ends as a draft PR based on the one before. Nothing is merged or marked ready.`
             : 'Each slice ends as a draft PR. Nothing is merged or marked ready.'}
         </p>
-        <button className="btn btn-primary" disabled={item.running || (mode === 'stacked' ? stack.length === 0 : ready.length === 0)} onClick={() => step({ step: 'launch', mode, parallel })}>
-          {mode === 'stacked'
+        <button
+          className="btn btn-primary"
+          disabled={launching || item.running || (mode === 'stacked' ? stack.length === 0 : ready.length === 0)}
+          onClick={() => {
+            setLaunching(true)
+            step({ step: 'launch', mode, parallel })
+          }}
+        >
+          {launching
+            ? 'Starting…'
+            : mode === 'stacked'
             ? stack.length === 0
               ? 'Every slice is started'
               : `Build ${stack.length} slice${stack.length === 1 ? '' : 's'} as a stack`
@@ -1388,6 +1416,7 @@ const SplitView = ({ item, step }: { item: WorkView; step: (body: { step: StepNa
               : `Start ${ready.slice(0, parallel).map((slice) => slice.id).join(' and ')}`}
         </button>
       </section>
+      )}
     </>
   )
 }
@@ -1937,7 +1966,7 @@ export const WorkPage = ({ id }: { id: string }) => {
           {item.kind === 'ticket' && item.stage === 'understand' && <UnderstandView item={item} step={step} />}
           {item.kind === 'ticket' && (item.stage === 'specify' || item.stage === 'clarify') && <ClarifyView item={item} act={act} step={step} />}
           {item.kind === 'ticket' && item.stage === 'plan' && <PlanView item={item} act={act} step={step} />}
-          {item.kind === 'ticket' && (item.stage === 'split' || item.stage === 'build') && <SplitView item={item} step={step} />}
+          {item.kind === 'ticket' && (item.stage === 'split' || item.stage === 'build') && <SplitView item={item} step={step} run={run} />}
           {item.kind === 'ticket' && item.stage !== 'understand' && (
             <details className="wk-panel">
               <summary>What Claude understood</summary>

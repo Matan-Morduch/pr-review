@@ -11,6 +11,7 @@ import { COMMON, runRemoteNode } from './vm.ts'
 import { ACCESS_SCRIPT } from './accessScript.ts'
 import { parseJobResult } from '../src/hub/jobs.ts'
 import { reachedSteps } from '../src/hub/agentSteps.ts'
+import { mergeMarks, sliceMarks } from '../src/work/buildProgress.ts'
 import { parseTaskPlan, parseTaskReport } from '../src/work/task.ts'
 import {
   ALERT_CHANNELS,
@@ -505,6 +506,10 @@ export const afterWork =
   (status, result, run) => {
     void (async () => {
       const at = new Date().toISOString()
+      if (work.step === 'launch' || work.step === 'ask') {
+        const marks = sliceMarks([...(run?.events ?? []).filter((event) => event.t === 'text').map((event) => event.text), result])
+        if (Object.keys(marks).length > 0) await change(work.id, (item) => ({ ...item, buildMarks: mergeMarks(item.buildMarks ?? {}, marks) }))
+      }
       if (work.step === 'task-run' || work.step === 'ask') {
         const reached = reachedSteps([...(run?.events ?? []).filter((event) => event.t === 'text').map((event) => event.text), result])
         await change(work.id, (item) => (item.task ? { ...item, task: { ...item.task, reached: { ...item.task.reached, ...reached } } } : item))
@@ -655,6 +660,7 @@ const promptFor = async (item: WorkItem, step: StepName, body: Record<string, un
           : ready.slice(0, parallel)
     if (slices.length === 0) throw new HttpError(400, 'No slice is ready to start')
     Object.assign(payload, { mode, parallel, slices: slices.map((slice) => slice.id) })
+    if (item.ticket) void trackBuildPrs(item.ticket)
     return launchPrompt(slices, mode, parallel, item.ticket)
   }
   if (step === 'resolve-reply') return resolveReplyPrompt()
@@ -778,6 +784,14 @@ export const removeAlert = async (body: Record<string, unknown>) => {
   const stored = await readAlerts()
   await writeJson(ALERTS_FILE, { ...stored, removed: [...(stored.removed ?? []).filter((known) => known !== link), link].slice(-MAX_REMOVED) })
   return loadAlerts()
+}
+
+const trackBuildPrs = async (ticket: string) => {
+  try {
+    if ((await ensureProjectFor(ticket)) === 'added') await watchNewProject(ticket)
+  } catch (error) {
+    console.error(`[pr-review] ${ticket} could not be added as a project to follow its pull requests`, error)
+  }
 }
 
 export const adoptFixTicket = async (id: string): Promise<WorkView> => {

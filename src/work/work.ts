@@ -1,3 +1,4 @@
+import type { SliceMark } from './buildProgress'
 import type { DecisionSet } from './decisions'
 import type { TaskState } from './task'
 import { parseJobResult } from '../hub/jobs'
@@ -191,6 +192,7 @@ export interface WorkItem {
   answers: Answer[]
   audits: Audit[]
   slices: Slice[]
+  buildMarks?: Record<string, SliceMark>
   launch: LaunchState | null
   idea: IdeaDoc | null
   ideaDoc: string | null

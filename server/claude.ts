@@ -52,6 +52,7 @@ const READS_DESIGNS = new Set(['work:design', 'work:check'])
 
 export const claudeEnvPrefix = (kind: string) => (SENDS_SLACK.has(kind) ? 'env CLAUDE_SLACK_SKILL_GATE=off ' : READS_DESIGNS.has(kind) ? 'env CLAUDE_CODE_ARTIFACT=1 ' : '')
 const MAX_EVENTS = 2000
+const PROGRESS_LINE = /^\[(step|slice):/m
 const KEEP_ALIVE_MS = 20_000
 
 const KEPT_POLL_MS = 3000
@@ -251,7 +252,7 @@ const follow = ({ key, started, where, host, local, runId, open, firstMode, prom
 
   const emit = (t: RunEvent['t'], text: string) => {
     const event: RunEvent = { seq: run.events.length, t, text }
-    if (run.events.length < MAX_EVENTS || t === 'done' || t === 'error') run.events.push(event)
+    if (run.events.length < MAX_EVENTS || t === 'done' || t === 'error' || (t === 'text' && PROGRESS_LINE.test(text))) run.events.push(event)
     broadcast(key, { type: 'event', runId: run.id, status: run.status, result: run.result, finishedAt: run.finishedAt, event })
   }
   const finish = (status: 'done' | 'error', text: string) => {

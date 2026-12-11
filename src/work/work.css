@@ -2586,3 +2586,17 @@ a.wk-fix-note { color: var(--accent); }
   display: flex;
   gap: 6px;
 }
+.wk-build { margin-bottom:12px; }
+.wk-build-head { display:flex; align-items:baseline; gap:12px; }
+.wk-build-head h2 { margin:0; }
+.wk-build-rows { list-style:none; margin:10px 0 0; padding:0; display:flex; flex-direction:column; gap:6px; }
+.wk-build-row { display:grid; grid-template-columns:auto 1fr auto auto; align-items:center; gap:10px; padding:6px 10px; border:1px solid var(--border); border-radius:6px; }
+.wk-build-title { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.wk-build-note { grid-column:2 / -1; font-size:12px; }
+.wk-build-chip { font-size:12px; padding:1px 8px; border-radius:10px; border:1px solid var(--border); color:var(--muted); white-space:nowrap; }
+.wk-build-chip-building { color:var(--accent, #4493f8); border-color:currentColor; }
+.wk-build-chip-pr { color:#d29922; border-color:currentColor; }
+.wk-build-chip-review { color:#3fb950; border-color:currentColor; font-weight:600; }
+.wk-build-chip-done, .wk-build-chip-merged { color:#3fb950; border-color:currentColor; }
+.wk-build-chip-blocked, .wk-build-chip-stopped { color:#f85149; border-color:currentColor; }
+.wk-build-building { border-color:var(--accent, #4493f8); }
