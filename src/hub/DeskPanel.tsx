@@ -19,7 +19,7 @@ import { type DeskArea, type DeskItem, type DeskKind, deskKeyOf, nextYourTurn, s
 import { type DeskSection, type DeskSectionId, deskSections, laterSummary } from './deskSections'
 import { deskItems, markDesk, setDeskFilter, toggleLater, useDesk, useDeskFilter, useLaterOpen } from './useDesk'
 import { type HubProject, projectLink } from './hub'
-import { clampSnooze, latestSnooze, snoozeChoices, toLocalInput } from './snooze'
+import { clampSnooze, latestSnooze, snoozeChoices, snoozeNote, toLocalInput } from './snooze'
 import './desk.css'
 
 const ICON: Record<DeskKind, typeof BugIcon> = {
@@ -132,6 +132,7 @@ const AREA_PILL: Partial<Record<DeskArea, string>> = { production: 'Production',
 const DeskRow = ({ item, current, area }: { item: DeskItem; current: boolean; area: DeskArea }) => {
   const Icon = ICON[item.kind]
   const pill = AREA_PILL[area]
+  const note = item.snoozedUntil ? snoozeNote(item.snoozedUntil, new Date()) : item.note
   return (
     <div className={`desk-row desk-${item.group}${current ? ' desk-current' : ''}${item.fresh ? ' desk-fresh' : ''}`}>
       <a
@@ -154,7 +155,7 @@ const DeskRow = ({ item, current, area }: { item: DeskItem; current: boolean; ar
           <span className="desk-meta">
             {pill && <span className={`desk-area-pill desk-area-pill-${area}`}>{pill}</span>}
             <span className="hub-code">{item.code === item.project ? CODE_OF_KIND[item.kind] : item.code}</span>
-            {item.note && <span className="desk-note">{item.note}</span>}
+            {note && <span className="desk-note">{note}</span>}
           </span>
         </span>
       </a>

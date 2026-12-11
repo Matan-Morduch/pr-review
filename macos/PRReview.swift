@@ -24,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
     webView.navigationDelegate = self
     webView.uiDelegate = self
+    webView.allowsMagnification = true
     if #available(macOS 13.3, *) { webView.isInspectable = true }
 
     window = NSWindow(
@@ -249,7 +250,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
   @objc func openInBrowser() { NSWorkspace.shared.open(webView.url.flatMap { isOwnPage($0) && $0.scheme != "about" ? $0 : nil } ?? serverURL) }
   @objc func zoomIn() { webView.pageZoom = min(webView.pageZoom + 0.1, 3) }
   @objc func zoomOut() { webView.pageZoom = max(webView.pageZoom - 0.1, 0.5) }
-  @objc func zoomReset() { webView.pageZoom = 1 }
+  @objc func zoomReset() {
+    webView.pageZoom = 1
+    webView.magnification = 1
+  }
 
   func retryConnection() {
     attempts = 0
