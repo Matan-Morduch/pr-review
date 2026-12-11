@@ -104,8 +104,14 @@ export interface Slice {
   summary: string
 }
 
+export type LaunchMode = 'herdr' | 'subagents' | 'stacked'
+
+export const LAUNCH_MODES: readonly LaunchMode[] = ['herdr', 'subagents', 'stacked']
+
+export const launchModeOf = (raw: unknown): LaunchMode => LAUNCH_MODES.find((mode) => mode === raw) ?? 'herdr'
+
 export interface LaunchState {
-  mode: 'herdr' | 'subagents'
+  mode: LaunchMode
   parallel: number
   started: string[]
   at: string
@@ -472,6 +478,18 @@ export const parseSlices = (answer: string): Slice[] | null => {
 
 export const readySlices = (slices: readonly Slice[], started: readonly string[]): Slice[] =>
   slices.filter((slice) => !started.includes(slice.id) && slice.dependsOn.every((dependency) => started.includes(dependency) || !slices.some((other) => other.id === dependency)))
+
+export const stackOrder = (slices: readonly Slice[], started: readonly string[]): Slice[] => {
+  const order: Slice[] = []
+  const placed = [...started]
+  for (;;) {
+    const next = readySlices(slices, placed)[0]
+    if (!next) break
+    order.push(next)
+    placed.push(next.id)
+  }
+  return [...order, ...slices.filter((slice) => !placed.includes(slice.id))]
+}
 
 export const parseIdea = (answer: string): IdeaDoc | null => {
   const idea = record(parseJobResult(answer)?.idea)

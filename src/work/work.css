@@ -657,8 +657,19 @@
 }
 
 .wk-lane {
-  min-width: 240px;
+  display: flex;
   flex: 1;
+  flex-direction: column;
+  min-width: 240px;
+  max-height: max(260px, calc(100vh - 460px));
+}
+
+.wk-lane-cards {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+  overscroll-behavior: contain;
 }
 
 .wk-lane h3 {

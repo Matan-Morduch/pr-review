@@ -21,6 +21,7 @@ import {
   parseUnderstand,
   pickMachine,
   readySlices,
+  stackOrder,
   safeFileName,
   shapeWork,
   ticketOfLinks,
@@ -173,6 +174,14 @@ describe('reading answers', () => {
     expect(slices?.map((slice) => slice.id)).toEqual(['S1', 'S2', 'F1'])
     expect(readySlices(slices ?? [], []).map((slice) => slice.id)).toEqual(['S1', 'F1'])
     expect(readySlices(slices ?? [], ['S1']).map((slice) => slice.id)).toEqual(['S2', 'F1'])
+    expect(stackOrder(slices ?? [], []).map((slice) => slice.id)).toEqual(['S1', 'S2', 'F1'])
+    expect(stackOrder(slices ?? [], ['S1']).map((slice) => slice.id)).toEqual(['S2', 'F1'])
+    const tangled = [
+      { id: 'F1', title: 'Screen', lane: 'frontend', dependsOn: ['S2'], tasks: 1, summary: '' },
+      { id: 'S2', title: 'API', lane: 'go', dependsOn: ['S1'], tasks: 1, summary: '' },
+      { id: 'S1', title: 'Store', lane: 'go', dependsOn: [], tasks: 1, summary: '' },
+    ]
+    expect(stackOrder(tangled, []).map((slice) => slice.id)).toEqual(['S1', 'S2', 'F1'])
     expect(parseSlices('{"slices": []}')).toBeNull()
   })
 

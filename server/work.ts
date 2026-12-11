@@ -44,7 +44,9 @@ import {
   parseTicketDraft,
   parseUnderstand,
   pickMachine,
+  launchModeOf,
   readySlices,
+  stackOrder,
   safeFileName,
   shapeWork,
   type StepName,
@@ -452,7 +454,7 @@ export const applyResult = (item: WorkItem, step: StepName, status: 'done' | 'er
   if (step === 'split') next = { ...next, audits: [...next.audits, ...parseAudits(result)], slices: parseSlices(result) ?? next.slices }
   if (step === 'launch') {
     const started = (payload?.slices as string[] | undefined) ?? []
-    next = { ...next, launch: { mode: payload?.mode === 'subagents' ? 'subagents' : 'herdr', parallel: Number(payload?.parallel) || 2, started: [...new Set([...(next.launch?.started ?? []), ...started])], at } }
+    next = { ...next, launch: { mode: launchModeOf(payload?.mode), parallel: Number(payload?.parallel) || 2, started: [...new Set([...(next.launch?.started ?? []), ...started])], at } }
   }
   if (step === 'ask' && next.kind === 'idea') {
     const idea = parseIdea(result)
@@ -640,11 +642,16 @@ const promptFor = async (item: WorkItem, step: StepName, body: Record<string, un
   if (step === 'plan') return planPrompt(decisionsText(item.planDecisions))
   if (step === 'split') return splitPrompt()
   if (step === 'launch') {
-    const mode = body.mode === 'subagents' ? 'subagents' : 'herdr'
+    const mode = launchModeOf(body.mode)
     const parallel = [2, 3, 5].includes(Number(body.parallel)) ? Number(body.parallel) : 2
     const wanted = Array.isArray(body.slices) ? body.slices.filter((slice): slice is string => typeof slice === 'string') : []
     const ready = readySlices(item.slices, item.launch?.started ?? [])
-    const slices = wanted.length > 0 ? ready.filter((slice) => wanted.includes(slice.id)) : ready.slice(0, parallel)
+    const slices =
+      mode === 'stacked'
+        ? stackOrder(item.slices, item.launch?.started ?? [])
+        : wanted.length > 0
+          ? ready.filter((slice) => wanted.includes(slice.id))
+          : ready.slice(0, parallel)
     if (slices.length === 0) throw new HttpError(400, 'No slice is ready to start')
     Object.assign(payload, { mode, parallel, slices: slices.map((slice) => slice.id) })
     return launchPrompt(slices, mode, parallel, item.ticket)
