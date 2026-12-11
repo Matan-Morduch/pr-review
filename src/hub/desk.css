@@ -231,3 +231,8 @@ a.desk-block-head:hover .desk-block-title {
   font: calc(11px * var(--fs)) var(--sans);
   color-scheme: dark light;
 }
+
+.desk-snooze-up {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
