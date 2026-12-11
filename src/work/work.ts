@@ -481,6 +481,12 @@ export const parseSlices = (answer: string): Slice[] | null => {
 export const readySlices = (slices: readonly Slice[], started: readonly string[]): Slice[] =>
   slices.filter((slice) => !started.includes(slice.id) && slice.dependsOn.every((dependency) => started.includes(dependency) || !slices.some((other) => other.id === dependency)))
 
+export const startedIn = (answer: string): string[] | null => {
+  const found = [...answer.matchAll(/"started"\s*:\s*\[([^\]]*)\]/g)]
+  if (found.length === 0) return null
+  return [...new Set(found.flatMap((match) => [...match[1].matchAll(/"([A-Za-z0-9._-]{1,20})"/g)].map((id) => id[1])))]
+}
+
 export const stackOrder = (slices: readonly Slice[], started: readonly string[]): Slice[] => {
   const order: Slice[] = []
   const placed = [...started]

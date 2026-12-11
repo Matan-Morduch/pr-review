@@ -2600,3 +2600,4 @@ a.wk-fix-note { color: var(--accent); }
 .wk-build-chip-done, .wk-build-chip-merged { color:#3fb950; border-color:currentColor; }
 .wk-build-chip-blocked, .wk-build-chip-stopped { color:#f85149; border-color:currentColor; }
 .wk-build-building { border-color:var(--accent, #4493f8); }
+.wk-build-stopped { display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:8px 10px; border:1px solid #d29922; border-radius:6px; color:var(--text, inherit); }
