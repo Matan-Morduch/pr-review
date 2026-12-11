@@ -12,9 +12,12 @@ describe('launchPrompt', () => {
     expect(text).toContain('orchestrating-speckit-subagents')
     expect(text).toContain('Never merge')
     expect(text).not.toContain('At most')
+    expect(text).toContain('[slice:ID] pr #NUMBER')
   })
 
   it('herdr and subagents keep the parallel limit', () => {
     expect(launchPrompt([slice('S1')], 'herdr', 3, 'ANCR-1')).toContain('At most 3 at a time')
+    expect(launchPrompt([slice('S1')], 'subagents', 3, 'ANCR-1')).toContain('[slice:ID] started')
+    expect(launchPrompt([slice('S1')], 'herdr', 3, 'ANCR-1')).not.toContain('[slice:ID]')
   })
 })
