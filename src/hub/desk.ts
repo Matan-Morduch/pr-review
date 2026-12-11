@@ -302,10 +302,11 @@ export const improvementCandidates = (ticket: string, items: Improvement[], jobs
         note: 'research ready, decide',
         at: item.researchedAt ?? '',
       }
+    if (stage === 'pr') return { ...base, state: 'you', note: 'pull request open', at: item.prUrl ?? '' }
     return {
       ...base,
       state: 'idle',
-      note: stage === 'pr' ? 'pull request open' : 'to do',
+      note: 'to do',
       at: '',
     }
   })
@@ -346,7 +347,7 @@ export const orchestratorCandidate = (view: OrchestratorLike): DeskCandidate | n
     return {
       ...base,
       href: orchestratorHref(view.ticket),
-      state: 'news',
+      state: 'you',
       note: last.failed ? 'the answer failed' : 'answer ready',
       at: last.at,
     }
@@ -369,8 +370,26 @@ interface WorkLike {
   ticket?: string | null
   alert: { next: string } | null
   fix: { verdict: string } | null
-  step?: { name: string } | null
+  step?: { name: string; status?: string } | null
   links?: readonly { url: string }[]
+}
+
+const STEP_DONE_NOTE: Partial<Record<string, string>> = {
+  'task-run': 'Claude finished the task, check it',
+  'task-plan': 'plan ready, check it',
+  plan: 'plan ready, check it',
+  split: 'slices ready to start',
+  specify: 'spec ready, check it',
+  clarify: 'questions for you',
+  'idea-ticket': 'ticket draft ready',
+  'resolve-reply': 'reply drafted, send it',
+}
+
+const workTurn = (item: WorkLike): Pick<DeskCandidate, 'state' | 'note' | 'at'> => {
+  if (item.running) return { state: 'working', note: 'Claude is working', at: item.updatedAt }
+  if (item.step?.status === 'error') return { state: 'you', note: 'the last step stopped', at: item.updatedAt }
+  if (item.step?.status === 'done') return { state: 'you', note: STEP_DONE_NOTE[item.step.name] ?? 'Claude answered', at: item.updatedAt }
+  return { state: 'idle', note: '', at: item.updatedAt }
 }
 
 const ESCALATION_CHANNEL = '/archives/C0601301CJV/'
@@ -389,13 +408,7 @@ export const workCandidates = <W extends WorkLike>(items: W[], stateOf: (item: W
       area: workArea(item),
     }
     if (item.archived) return { ...base, state: 'handled', note: '', at: '' }
-    if (item.kind !== 'alert')
-      return {
-        ...base,
-        state: item.running ? 'working' : 'idle',
-        note: item.running ? 'Claude is working' : '',
-        at: item.updatedAt,
-      }
+    if (item.kind !== 'alert') return { ...base, ...workTurn(item) }
     const { label, tone } = stateOf(item)
     return {
       ...base,

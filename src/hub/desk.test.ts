@@ -209,8 +209,9 @@ describe('desk sources', () => {
       improvement({ ignored: true }),
       improvement({ status: 'built' }),
       improvement({}),
+      improvement({ prUrl: 'https://github.com/anchor-g/mono/pull/1' }),
     ].map((item) => improvementCandidates('ANCR-1', [item], [])[0].state)
-    expect(states).toEqual(['you', 'you', 'handled', 'handled', 'idle'])
+    expect(states).toEqual(['you', 'you', 'handled', 'handled', 'idle', 'you'])
     expect(
       improvementCandidates(
         'ANCR-1',
@@ -232,7 +233,7 @@ describe('desk sources', () => {
     ).toBe('working')
   })
 
-  it('orchestrator: answering is working, a new answer is news', () => {
+  it('orchestrator: answering is working, an answer needs you', () => {
     const messages = [
       {
         role: 'me' as const,
@@ -247,11 +248,11 @@ describe('desk sources', () => {
         running: false,
         messages: [...messages, { role: 'claude', text: 'yes', at: '2026-12-07T10:02:00Z' }],
       }),
-    ).toMatchObject({ state: 'news', title: '“should 9032 wait?”' })
+    ).toMatchObject({ state: 'you', note: 'answer ready', title: '“should 9032 wait?”' })
     expect(orchestratorCandidate({ ticket: 'ANCR-1', running: false, messages: [] })).toBeNull()
   })
 
-  it('investigations follow their state; other work only while Claude works on it', () => {
+  it('investigations follow their state; other work needs you once Claude finished a step', () => {
     const work = (extra: Record<string, unknown>) => ({
       id: 'w-abcdef',
       kind: 'alert',
@@ -269,6 +270,22 @@ describe('desk sources', () => {
       'idle',
       'handled',
       'working',
+    ])
+    expect(
+      workCandidates(
+        [
+          work({ kind: 'task', step: { name: 'task-run', status: 'done' } }),
+          work({ kind: 'idea', step: { name: 'ask', status: 'done' } }),
+          work({ kind: 'ticket', step: { name: 'split', status: 'error' } }),
+          work({ kind: 'task', step: null }),
+        ],
+        stateOf,
+      ).map((row) => [row.state, row.note]),
+    ).toEqual([
+      ['you', 'Claude finished the task, check it'],
+      ['you', 'Claude answered'],
+      ['you', 'the last step stopped'],
+      ['idle', ''],
     ])
   })
 })
