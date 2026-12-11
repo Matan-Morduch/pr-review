@@ -231,6 +231,9 @@ describe('reading answers', () => {
     const { askPrompt } = await import('./prompts')
     expect(askPrompt('check the db', '', null, true)).toContain('"alert"')
     expect(askPrompt('check the db', '', null, false)).not.toContain('"alert"')
+    expect(askPrompt('re-split it', '', null, false, false, true)).toContain('work-split.md')
+    expect(askPrompt('re-split it', '', null, false, false, true)).toContain('"slices"')
+    expect(askPrompt('re-split it', '', null, false, false, false)).not.toContain('"slices"')
   })
 
   it('fix result accepts only a GitHub PR link', () => {

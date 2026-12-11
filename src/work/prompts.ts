@@ -88,7 +88,10 @@ export const ideaDecidePrompt = (decisions: string, ideaPath: string) =>
 const TASK_CHAT = () =>
   `The plan of this task is approved. When Matan's message lets you do work on it, work as in the run step: a line "[step:ID] a few words" each time you finish a step, stop before the next step that asks Matan first, and end with the task report below (status waiting, done or blocked). When the message is only a question, just answer it.\n${ANSWER_LAST}\n${REPORT_SHAPE}`
 
-export const askPrompt = (text: string, context: string, ideaPath: string | null, alert = false, task = false) =>
+const SPLIT_CHAT =
+  'If you change the tasks or the split, update tasks.md and work-split.md in your worktree, then end your answer with one line of JSON and nothing after it: the whole updated split, every slice and not only the ones that changed, in exactly the shape below. When the split did not change, leave the JSON line out.\n{"slices": [{"id": "S1", "title": "", "lane": "go", "dependsOn": [], "tasks": 0, "summary": ""}]}'
+
+export const askPrompt = (text: string, context: string, ideaPath: string | null, alert = false, task = false, split = false) =>
   [
     context,
     `Matan writes: ${text}`,
@@ -98,7 +101,7 @@ export const askPrompt = (text: string, context: string, ideaPath: string | null
         ? `Answer Matan. Then keep the investigation page up to date: if anything you found changes, confirms or adds to the findings, end with the whole updated findings (not only what changed).\n${ALERT_FIELDS}\n${ANSWER_LAST}\n${ALERT_JSON}`
         : task
           ? `Answer Matan. ${TASK_CHAT()}`
-          : 'Answer Matan. If Matan tells you to change the spec or the plan, change it in your worktree and say what you changed.',
+          : ['Answer Matan. If Matan tells you to change the spec or the plan, change it in your worktree and say what you changed.', ...(split ? [SPLIT_CHAT] : [])].join('\n'),
   ]
     .filter(Boolean)
     .join('\n\n')
