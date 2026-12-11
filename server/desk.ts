@@ -28,6 +28,7 @@ import { allJobs } from './jobs.ts'
 import { loadOrchestrator } from './orchestrator.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { listWork } from './work.ts'
+import { clampSnooze } from '../src/hub/snooze.ts'
 
 const FILE = path.join(DATA_DIR, 'desk.json')
 const KEY = /^(pr|bug|tbug|imp|orch|work|devtest):[\w.:#/-]{1,200}$/
@@ -136,7 +137,7 @@ export const markDesk = async (body: Record<string, unknown>): Promise<{ items: 
   const key = requireKey(body.key)
   const sig = typeof body.sig === 'string' ? body.sig.slice(0, 600) : undefined
   const now = new Date()
-  const until = typeof body.until === 'string' && Number.isFinite(Date.parse(body.until)) ? new Date(body.until).toISOString() : null
+  const until = typeof body.until === 'string' ? (clampSnooze(new Date(body.until), now)?.toISOString() ?? null) : null
   await change((stored) => {
     const before = stored.marks[key] ?? {}
     const after: DeskMark =

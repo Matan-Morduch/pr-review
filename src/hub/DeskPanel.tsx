@@ -11,7 +11,7 @@ import {
   LightBulbIcon,
   TasklistIcon,
 } from '@primer/octicons-react'
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { openPage, pageVisit, subscribeToPages } from '../lib/pageHistory'
 import { keyHint, keyPressed, useSettings } from '../lib/settings'
 import { inPageChange, setUrlParams, useSearch } from '../lib/urlParam'
@@ -19,6 +19,7 @@ import { type DeskArea, type DeskItem, type DeskKind, deskKeyOf, nextYourTurn, s
 import { type DeskSection, type DeskSectionId, deskSections, laterSummary } from './deskSections'
 import { deskItems, markDesk, setDeskFilter, toggleLater, useDesk, useDeskFilter, useLaterOpen } from './useDesk'
 import { type HubProject, projectLink } from './hub'
+import { clampSnooze, latestSnooze, snoozeChoices, toLocalInput } from './snooze'
 import './desk.css'
 
 const ICON: Record<DeskKind, typeof BugIcon> = {
@@ -44,8 +45,6 @@ const CODE_OF_KIND: Record<DeskKind, string> = {
 }
 
 const HOUR_MS = 60 * 60 * 1000
-
-const tomorrowMorning = (now: Date): string => new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 9).toISOString()
 
 export const goToDesk = (item: DeskItem) => {
   const change = inPageChange(window.location.search, item.href)
@@ -165,19 +164,66 @@ const DeskRow = ({ item, current, area }: { item: DeskItem; current: boolean; ar
             Wake
           </button>
         ) : (
-          <button
-            className="desk-word"
-            title={`Snooze an hour${keyHint('deskSnooze')}. Shift-click: till tomorrow 9:00`}
-            onClick={(event) => void snooze(item, event.shiftKey ? tomorrowMorning(new Date()) : new Date(Date.now() + HOUR_MS).toISOString())}
-          >
-            Snooze
-          </button>
+          <SnoozeMenu item={item} />
         )}
         <button className="desk-word" title={`Done: off the desk until something about it changes${keyHint('deskDone')}`} onClick={() => void done(item)}>
           Done
         </button>
       </span>
     </div>
+  )
+}
+
+const SnoozeMenu = ({ item }: { item: DeskItem }) => {
+  const [open, setOpen] = useState(false)
+  const [custom, setCustom] = useState('')
+  const box = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const close = (event: MouseEvent | KeyboardEvent) => {
+      if (event instanceof KeyboardEvent ? event.key === 'Escape' : !box.current?.contains(event.target as Node)) setOpen(false)
+    }
+    document.addEventListener('mousedown', close)
+    document.addEventListener('keydown', close)
+    return () => {
+      document.removeEventListener('mousedown', close)
+      document.removeEventListener('keydown', close)
+    }
+  }, [open])
+  const now = new Date()
+  const pick = (until: string) => {
+    setOpen(false)
+    void snooze(item, until)
+  }
+  const customUntil = custom ? clampSnooze(new Date(custom), new Date()) : null
+  return (
+    <span className="desk-snooze" ref={box}>
+      <button className="desk-word" title={`Snooze for up to 7 days${keyHint('deskSnooze')} snoozes an hour`} aria-expanded={open} onClick={() => setOpen(!open)}>
+        Snooze
+      </button>
+      {open && (
+        <span className="desk-snooze-menu" role="menu">
+          {snoozeChoices(now).map((choice) => (
+            <button key={choice.label} role="menuitem" className="desk-snooze-choice" onClick={() => pick(choice.until)}>
+              {choice.label}
+            </button>
+          ))}
+          <span className="desk-snooze-custom">
+            <input
+              type="datetime-local"
+              aria-label="Snooze until"
+              value={custom}
+              min={toLocalInput(now)}
+              max={toLocalInput(latestSnooze(now))}
+              onChange={(event) => setCustom(event.target.value)}
+            />
+            <button className="desk-word" disabled={!customUntil} onClick={() => customUntil && pick(customUntil.toISOString())}>
+              Set
+            </button>
+          </span>
+        </span>
+      )}
+    </span>
   )
 }
 

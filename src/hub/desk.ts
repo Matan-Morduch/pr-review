@@ -6,6 +6,7 @@ import { isFinished } from './hubFold'
 import { type Improvement, stageOf } from './improvements'
 import { WORKING_TEXT } from './automation'
 import { isChatAbout, JOB_TITLE, type JobKind } from './jobs'
+import { snoozeNote } from './snooze'
 
 export type DeskKind = 'pr' | 'bug' | 'improvement' | 'orchestrator' | 'investigation' | 'work' | 'devtest' | 'wait'
 
@@ -65,11 +66,6 @@ const GROUP_ORDER: Record<DeskGroup, number> = {
   parked: 2,
 }
 
-const snoozeNote = (until: string): string => {
-  const date = new Date(until)
-  return `snoozed till ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
-}
-
 export const buildDesk = (candidates: DeskCandidate[], stored: DeskMarks, now: Date, projectOrder: string[] = []): DeskItem[] => {
   const rank = (project: string) => (project === '' ? projectOrder.length + 1 : projectOrder.includes(project) ? projectOrder.indexOf(project) : projectOrder.length)
   const items: DeskItem[] = []
@@ -92,7 +88,7 @@ export const buildDesk = (candidates: DeskCandidate[], stored: DeskMarks, now: D
       title: candidate.title,
       href: candidate.href,
       group,
-      note: snoozed && mark.snoozed ? snoozeNote(mark.snoozed) : candidate.note,
+      note: snoozed && mark.snoozed ? snoozeNote(mark.snoozed, now) : candidate.note,
       fresh: group === 'you' && unseen,
       sig,
       at: candidate.at,

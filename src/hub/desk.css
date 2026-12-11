@@ -175,3 +175,59 @@ a.desk-block-head:hover .desk-block-title {
   font-size: calc(12px * var(--fs));
   color: var(--muted);
 }
+
+.desk-snooze {
+  position: relative;
+  display: inline-flex;
+}
+
+.desk-snooze-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-muted);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+}
+
+.desk-snooze-choice {
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text);
+  font: 500 calc(12px * var(--fs)) var(--sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.desk-snooze-choice:hover {
+  background: var(--control-hover);
+}
+
+.desk-snooze-custom {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  margin-top: 4px;
+  padding: 6px 4px 2px;
+  border-top: 1px solid var(--border);
+}
+
+.desk-snooze-custom input {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 5px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--control);
+  color: var(--text);
+  font: calc(11px * var(--fs)) var(--sans);
+  color-scheme: dark light;
+}
