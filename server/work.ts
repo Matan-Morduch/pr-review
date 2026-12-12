@@ -12,6 +12,7 @@ import { ACCESS_SCRIPT } from './accessScript.ts'
 import { parseJobResult } from '../src/hub/jobs.ts'
 import { reachedSteps } from '../src/hub/agentSteps.ts'
 import { mergeMarks, sliceMarks } from '../src/work/buildProgress.ts'
+import { blockedIn, type BuildGoal, doneIn, nextGoal, PROGRESS_TOOL_CALLS, startGoal } from '../src/work/buildGoal.ts'
 import { parseTaskPlan, parseTaskReport } from '../src/work/task.ts'
 import {
   ALERT_CHANNELS,
@@ -459,7 +460,7 @@ export const applyResult = (item: WorkItem, step: StepName, status: 'done' | 'er
     const mode = launchModeOf(payload?.mode)
     const told = (payload?.slices as string[] | undefined) ?? []
     const started = mode === 'herdr' ? told : (startedIn(result) ?? []).filter((id) => told.includes(id))
-    next = { ...next, launch: { mode, parallel: Number(payload?.parallel) || 2, started: [...new Set([...(next.launch?.started ?? []), ...started])], at } }
+    next = { ...next, launch: { goal: next.launch?.goal, mode, parallel: Number(payload?.parallel) || 2, started: [...new Set([...(next.launch?.started ?? []), ...started])], at } }
   }
   if (step === 'ask' && next.kind === 'idea') {
     const idea = parseIdea(result)
@@ -504,14 +505,44 @@ export const applyResult = (item: WorkItem, step: StepName, status: 'done' | 'er
   return next
 }
 
+const buildOrder = (item: WorkItem): string[] => (item.launch?.mode === 'stacked' ? stackOrder(item.slices, []) : item.slices).map((slice) => slice.id)
+
+const keepBuilding = async (item: WorkItem, result: string, progressed: boolean) => {
+  const goal = item.launch?.goal
+  if (!goal?.active || !item.launch) return
+  const marks = item.buildMarks ?? {}
+  const order = buildOrder(item)
+  const done = order.filter((id) => marks[id]?.state === 'done')
+  const blocked = blockedIn(result) || order.map((id) => (marks[id]?.state === 'blocked' ? `${id}: ${marks[id].note || 'blocked'}` : '')).find(Boolean) || ''
+  const next = nextGoal(goal, { order, done, blocked, progressed })
+  await change(item.id, (current) => (current.launch ? { ...current, launch: { ...current.launch, goal: next.goal } } : current))
+  if (!next.continueWith) {
+    console.log(`[pr-review] build goal of ${item.id} ended: ${next.goal.stopped ?? 'every slice is done'}`)
+    return
+  }
+  console.log(`[pr-review] build goal of ${item.id}: run ${next.goal.runs}, continuing with ${next.continueWith.join(', ')}`)
+  await runStep(item.id, { step: 'launch', mode: item.launch.mode, parallel: item.launch.parallel, slices: next.continueWith, auto: true }).catch(async (error: unknown) => {
+    console.error('[pr-review] the build could not go on', error)
+    const why = `Stopped: the next run could not start (${error instanceof Error ? error.message : String(error)}).`
+    await change(item.id, (current) => (current.launch?.goal ? { ...current, launch: { ...current.launch, goal: { ...current.launch.goal, active: false, stopped: why } } } : current))
+  })
+}
+
 export const afterWork =
   ({ work }: WorkFollowUp): OnFinish =>
   (status, result, run) => {
     void (async () => {
       const at = new Date().toISOString()
+      let progressed = (run?.events ?? []).filter((event) => event.t === 'tool').length >= PROGRESS_TOOL_CALLS
       if (work.step === 'launch' || work.step === 'ask') {
-        const marks = sliceMarks([...(run?.events ?? []).filter((event) => event.t === 'text').map((event) => event.text), result])
-        if (Object.keys(marks).length > 0) await change(work.id, (item) => ({ ...item, buildMarks: mergeMarks(item.buildMarks ?? {}, marks) }))
+        const doneMarks = Object.fromEntries(doneIn(result).map((id) => [id, { state: 'done' as const, pr: null, note: '' }]))
+        const marks = mergeMarks(sliceMarks([...(run?.events ?? []).filter((event) => event.t === 'text').map((event) => event.text), result]), doneMarks)
+        if (Object.keys(marks).length > 0)
+          await change(work.id, (item) => {
+            const buildMarks = mergeMarks(item.buildMarks ?? {}, marks)
+            progressed ||= JSON.stringify(buildMarks) !== JSON.stringify(item.buildMarks ?? {})
+            return { ...item, buildMarks }
+          })
       }
       if (work.step === 'task-run' || work.step === 'ask') {
         const reached = reachedSteps([...(run?.events ?? []).filter((event) => event.t === 'text').map((event) => event.text), result])
@@ -523,6 +554,7 @@ export const afterWork =
         if (team) await pullDesign(work.id, team, boards.map((board) => board.file ?? '').filter(Boolean)).catch((error: unknown) => console.error('[pr-review] design boards could not be copied', error))
       }
       const saved = await change(work.id, (item) => applyResult(item, work.step, status, result, work.payload, at))
+      if (work.step === 'launch') await keepBuilding(saved, result, progressed)
       if (status === 'done' && (work.step === 'idea-decide' || (work.step === 'ask' && saved.kind === 'idea'))) {
         const doc = await pullIdeaDoc(work.id).catch((error: unknown) => (console.error('[pr-review] the idea document could not be read', error), null))
         if (doc) await change(work.id, (item) => ({ ...item, ideaDoc: doc, stage: item.stage === 'explore' ? 'decide' : item.stage }))
@@ -552,6 +584,14 @@ const ALLOWED_STEPS: Record<WorkKind, StepName[]> = {
 }
 
 const TEAM_STEPS = new Set<StepName>(['design', 'check'])
+
+const launchWithGoal = (item: WorkItem, payload: Record<string, unknown>, auto: boolean, at: string): WorkItem['launch'] => {
+  const mode = launchModeOf(payload.mode)
+  const base = item.launch ?? { mode, parallel: Number(payload.parallel) || 2, started: [], at }
+  if (mode === 'herdr') return base
+  const goal: BuildGoal = auto && base.goal ? base.goal : startGoal()
+  return { ...base, mode, goal }
+}
 
 export const runStep = async (id: string, body: Record<string, unknown>): Promise<WorkView> => {
   requireId(id)
@@ -605,7 +645,7 @@ finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host
     } else {
       const access = step === 'investigate' ? accessText(await checkAccess(machine)) : ''
       const stepped = withStepContext(await promptFor(fresh, step, body, payload, access), shown, body.context)
-      shown = stepped.shown
+      shown = step === 'launch' && body.auto === true ? `The last run ended before every slice was built. Go on: ${((payload.slices as string[] | undefined) ?? []).join(' → ')}` : stepped.shown
       prompt = [intro, stepped.prompt].filter(Boolean).join('\n\n')
     }
   }
@@ -616,6 +656,7 @@ finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host
       ...sent,
       task,
       stage: step === 'task-run' ? 'work' : sent.stage,
+      ...(step === 'launch' && !team ? { launch: launchWithGoal(sent, payload, body.auto === true, at) } : {}),
       ...(team ? { teamSessionId: sessionId } : { sessionId }),
       step: { name: step, status: 'running', startedAt: at, finishedAt: null, error: null },
       messages: [...sent.messages, { role: 'me', text: shown, at, step }],
@@ -660,7 +701,9 @@ const promptFor = async (item: WorkItem, step: StepName, body: Record<string, un
         ? wanted.length > 0
           ? stackOrder(item.slices, []).filter((slice) => wanted.includes(slice.id))
           : stackOrder(item.slices, item.launch?.started ?? [])
-        : wanted.length > 0
+        : mode === 'subagents' && wanted.length > 0
+          ? item.slices.filter((slice) => wanted.includes(slice.id))
+          : wanted.length > 0
           ? ready.filter((slice) => wanted.includes(slice.id))
           : ready.slice(0, parallel)
     if (slices.length === 0) throw new HttpError(400, 'No slice is ready to start')
@@ -705,6 +748,7 @@ const promptFor = async (item: WorkItem, step: StepName, body: Record<string, un
 
 export const stopWork = async (id: string, team: boolean): Promise<WorkView> => {
   requireId(id)
+  if (!team) await change(id, (current) => (current.launch?.goal?.active ? { ...current, launch: { ...current.launch, goal: { ...current.launch.goal, active: false, stopped: 'You stopped the build.' } } } : current))
   stopRun(runKey(id, team))
   return viewOf(await requireItem(id))
 }

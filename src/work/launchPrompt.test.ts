@@ -16,6 +16,7 @@ describe('launchPrompt', () => {
     expect(text).toContain('in the foreground')
     expect(text).toContain('Do not end your answer while a slice is still being built')
     expect(text).not.toContain('already started')
+    expect(text).toContain('"blocked": ""')
   })
 
   it('a continued stack checks what was already done first', () => {
