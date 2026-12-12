@@ -42,6 +42,7 @@ export interface RunRequest {
   resume: boolean
   local?: boolean
   host?: string
+  forkFrom?: string
 }
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -143,7 +144,8 @@ export const isValidRunRequest = (value: unknown): value is RunRequest => {
     !request.path.includes('..') &&
     typeof request.sessionId === 'string' &&
     UUID.test(request.sessionId) &&
-    typeof request.resume === 'boolean'
+    typeof request.resume === 'boolean' &&
+    (request.forkFrom === undefined || (typeof request.forkFrom === 'string' && UUID.test(request.forkFrom)))
   )
 }
 
@@ -200,7 +202,8 @@ export const startRun = (key: string, request: RunRequest, onFinish?: OnFinish, 
 
 export const claudeLine = (request: RunRequest): string => {
   const sessionFile = `"$HOME"/.claude/projects/*/${request.sessionId}.jsonl`
-  const sessionFlag = `$(if ls ${sessionFile} >/dev/null 2>&1; then echo --resume; else echo --session-id; fi)`
+  const fork = typeof request.forkFrom === 'string' && UUID.test(request.forkFrom) ? `--resume ${request.forkFrom} --fork-session --session-id` : '--session-id'
+  const sessionFlag = `$(if ls ${sessionFile} >/dev/null 2>&1; then echo --resume; else echo ${fork}; fi)`
   return `${claudeEnvPrefix(request.kind)}claude -p --permission-mode auto --output-format stream-json --verbose --model ${CLAUDE_MODEL} ${sessionFlag} ${request.sessionId}`
 }
 

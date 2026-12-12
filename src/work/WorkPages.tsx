@@ -12,6 +12,7 @@ import { type ClipboardEvent, type ReactNode, useCallback, useEffect, useRef, us
 import {
   addWorkFile,
   type AlertsView,
+  askWorkSide,
   type ClaudeRun,
   createWork,
   fetchAlerts,
@@ -884,11 +885,13 @@ const ChatPane = ({ item, act, onStop, run, label }: { item: WorkView; act: (wor
   const liveText = running ? (run.events.filter((event) => event.t === 'text').slice(-1)[0]?.text ?? '') : ''
   const liveTool = running ? run.events.filter((event) => event.t === 'tool').slice(-1)[0]?.text : undefined
   useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [thread.length, liveText.length])
-  const send = async () => {
+  const send = async (how: 'now' | 'queue' | 'side' = item.running ? 'queue' : 'now') => {
     const text = draft.trim()
-    if (!text || item.running) return
-    if (await act(() => runWorkStep(item.id, { step: 'ask', text }))) setDraft('')
+    if (!text) return
+    const sent = how === 'side' ? await act(() => askWorkSide(item.id, text)) : await act(() => runWorkStep(item.id, { step: 'ask', text, queue: how === 'queue' }))
+    if (sent) setDraft('')
   }
+  const queued = item.queued ?? []
   const who = item.kind === 'alert' ? 'this alert' : item.kind === 'idea' ? 'this idea' : item.kind === 'task' ? 'this task' : (item.ticket ?? 'this ticket')
   return (
     <div className="insp-chat claude-chat">
@@ -897,7 +900,7 @@ const ChatPane = ({ item, act, onStop, run, label }: { item: WorkView; act: (wor
         {thread.map((message, index) => (
           <div key={index} className={`insp-msg insp-msg-${message.role}${message.failed ? ' insp-msg-failed' : ''}`}>
             <div className="insp-msg-who">
-              {message.role === 'me' ? 'You' : 'Claude'}
+              {message.side ? (message.role === 'me' ? 'You · side question' : 'Side answer · a copy of Claude') : message.role === 'me' ? 'You' : 'Claude'}
               {message.fromProject && (
                 <>
                   {' · '}
@@ -914,6 +917,19 @@ const ChatPane = ({ item, act, onStop, run, label }: { item: WorkView; act: (wor
             )}
           </div>
         ))}
+        {queued.map((message) => (
+          <div key={message.at} className="insp-msg insp-msg-me insp-msg-queued">
+            <div className="insp-msg-who">You · waits until Claude is free{message.to === 'lead' ? ' · from the project chat' : ''}</div>
+            <div className="wk-pre">{message.text}</div>
+          </div>
+        ))}
+        {item.sideRunning && (
+          <div className="insp-msg insp-msg-claude">
+            <div className="insp-msg-who">
+              <span className="spinner" /> Side answer · a copy of Claude is answering
+            </div>
+          </div>
+        )}
         {running && (
           <div className="insp-msg insp-msg-claude insp-msg-live">
             <div className="insp-msg-who">
@@ -950,9 +966,23 @@ const ChatPane = ({ item, act, onStop, run, label }: { item: WorkView; act: (wor
           <span className="muted">⌘↩ to send</span>
           <span className="file-spacer" />
           {item.running ? (
-            <button type="button" className="btn" onClick={onStop}>
-              Stop
-            </button>
+            <>
+              <button type="button" className="btn" onClick={onStop}>
+                Stop
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={!draft.trim() || item.sideRunning || !item.started}
+                onClick={() => void send('side')}
+                title="A copy of this Claude session answers now, from what it knows and read-only checks. It changes nothing, and the main session never sees it."
+              >
+                Ask on the side
+              </button>
+              <button type="button" className="btn btn-primary" disabled={!draft.trim()} onClick={() => void send('queue')} title="Claude gets it as soon as the current run ends">
+                Send when free
+              </button>
+            </>
           ) : (
             <button type="submit" className="btn btn-primary" disabled={!draft.trim()}>
               Send
@@ -1976,10 +2006,10 @@ export const WorkPage = ({ id }: { id: string }) => {
     void act(() => fetchWork(id))
   }, [runState, id, act])
   useEffect(() => {
-    if (!item?.running && !item?.teamRunning) return
-    const timer = window.setInterval(() => void act(() => fetchWork(id)), 15_000)
+    if (!item?.running && !item?.teamRunning && !item?.sideRunning) return
+    const timer = window.setInterval(() => void act(() => fetchWork(id)), item.sideRunning ? 5000 : 15_000)
     return () => window.clearInterval(timer)
-  }, [item?.running, item?.teamRunning, id, act])
+  }, [item?.running, item?.teamRunning, item?.sideRunning, id, act])
   const step = (body: { step: StepName } & Record<string, unknown>) => void act(() => runWorkStep(id, body))
   const inspector = useInspector()
   const [closing, setClosing] = useState(false)

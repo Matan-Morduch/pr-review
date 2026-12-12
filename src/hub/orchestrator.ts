@@ -24,6 +24,7 @@ export interface OrchestratorMessage {
   failed?: boolean
   model?: string
   fromApp?: boolean
+  side?: boolean
   handoffs?: Handoff[]
   actions?: OrchestratorAction[]
 }
@@ -134,6 +135,8 @@ export interface LeadView {
 export interface OrchestratorView {
   ticket: string
   lead: LeadView | null
+  queued: string[]
+  sideRunning: boolean
   machine: string
   cwd: string | null
   started: boolean

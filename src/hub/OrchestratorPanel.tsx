@@ -1,7 +1,7 @@
 import { ClaudeAnswer } from '../components/ClaudeAnswer'
 import { useLockScroll } from '../lib/useLockScroll'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { fetchOrchestrator, orchestratorEventsUrl, relayOrchestratorAnswer, resetOrchestrator, runOrchestratorAction, runOrchestrator, sendOrchestratorHandoff, stopOrchestrator } from '../api'
+import { askLeadSide, fetchOrchestrator, orchestratorEventsUrl, relayOrchestratorAnswer, resetOrchestrator, runOrchestratorAction, runOrchestrator, sendOrchestratorHandoff, stopOrchestrator } from '../api'
 import { ClaudeText } from '../components/Markdown'
 import { formatDuration, useElapsed } from '../lib/duration'
 import { keyLabel, keyPressed, keysOf } from '../lib/settings'
@@ -179,7 +179,7 @@ export const OrchestratorPanel = ({ ticket, embedded = false }: { ticket: string
   useEffect(() => {
     void act(() => fetchOrchestrator(ticket))
   }, [ticket, runState, act])
-  const waiting = view?.messages.some((message) => message.handoffs?.some((handoff) => handoff.state === 'sent') || message.actions?.some((action) => action.status === 'running')) === true
+  const waiting = view?.sideRunning === true || (view?.queued.length ?? 0) > 0 || view?.messages.some((message) => message.handoffs?.some((handoff) => handoff.state === 'sent') || message.actions?.some((action) => action.status === 'running')) === true
   useEffect(() => {
     if (!waiting || !open) return
     const timer = window.setInterval(() => document.visibilityState === 'visible' && void act(() => fetchOrchestrator(ticket)), 8000)
@@ -205,13 +205,16 @@ export const OrchestratorPanel = ({ ticket, embedded = false }: { ticket: string
   useEffect(() => {
     if (open && (messageCount > 0 || running || sending !== null)) end.current?.scrollIntoView({ block: 'nearest' })
   }, [open, messageCount, running, liveText.length, sending, full])
-  const send = async () => {
+  const lead = view?.lead ?? null
+  const send = async (how: 'now' | 'queue' | 'side' = running ? 'queue' : 'now') => {
     const text = draft.trim()
-    if (!text || running || busySending.current) return
+    if (!text || busySending.current) return
+    if (how !== 'now' && !lead) return
+    if (how === 'now' && running) return
     busySending.current = true
-    setSending(text)
+    if (how === 'now') setSending(text)
     setDraft('')
-    const sent = await act(() => runOrchestrator(ticket, text))
+    const sent = await act(() => (how === 'side' ? askLeadSide(ticket, text) : runOrchestrator(ticket, text, how === 'queue')))
     if (!sent) setDraft(text)
     setSending(null)
     busySending.current = false
@@ -266,7 +269,7 @@ export const OrchestratorPanel = ({ ticket, embedded = false }: { ticket: string
               {view?.messages.map((message, position) => (
                 <div className={`improve-message improve-message-${message.role}${message.failed ? ' improve-message-failed' : ''}`} key={position}>
                   <div className="improve-message-who muted">
-                    {message.role === 'me' ? (message.fromApp ? 'The app' : 'You') : `${view?.lead ? 'Lead' : 'Orchestrator'}${message.failed ? ' · failed' : ''}${message.model ? ` · ${label(message.model)}` : ''}`} · {timeAgo(message.at)}
+                    {message.side ? (message.role === 'me' ? 'You · side question' : `Side answer · a copy of the lead${message.failed ? ' · failed' : ''}`) : message.role === 'me' ? (message.fromApp ? 'The app' : 'You') : `${view?.lead ? 'Lead' : 'Orchestrator'}${message.failed ? ' · failed' : ''}${message.model ? ` · ${label(message.model)}` : ''}`} · {timeAgo(message.at)}
                   </div>
                   {message.role === 'claude' ? <ClaudeAnswer text={message.text} /> : <div className="improve-note-text">{message.text}</div>}
                   {message.handoffs?.map((handoff, index) => (
@@ -300,6 +303,20 @@ export const OrchestratorPanel = ({ ticket, embedded = false }: { ticket: string
                   {message.actions && message.actions.length > 0 && <ActionCards actions={message.actions} run={(index, skip) => void act(() => runOrchestratorAction(ticket, message.at, index, skip))} />}
                 </div>
               ))}
+              {view?.queued.map((text, index) => (
+                <div className="improve-message improve-message-me" key={`queued-${index}`}>
+                  <div className="improve-message-who muted">You · waits until the lead is free</div>
+                  <div className="improve-note-text">{text}</div>
+                </div>
+              ))}
+              {view?.sideRunning && (
+                <div className="improve-message improve-message-claude">
+                  <div className="improve-message-who muted">
+                    <span className="spinner" />
+                    Side answer · a copy of the lead is answering
+                  </div>
+                </div>
+              )}
               {sending !== null && (
                 <>
                   <div className="improve-message improve-message-me">
@@ -342,10 +359,27 @@ export const OrchestratorPanel = ({ ticket, embedded = false }: { ticket: string
                 placeholder={`Message the ${view?.lead ? 'lead' : 'orchestrator'} of ${ticket}${keysOf('send') ? ` (${keyLabel('send')} to send)` : ''}`}
                 rows={3}
               />
-              <button className="btn btn-primary" type="submit" disabled={running || sending !== null || !draft.trim()}>
-                {sending !== null && <span className="spinner" />}
-                Send
-              </button>
+              {running && lead ? (
+                <div className="orchestrator-send-busy">
+                  <button
+                    className="btn"
+                    type="button"
+                    disabled={!draft.trim() || view?.sideRunning === true}
+                    onClick={() => void send('side')}
+                    title="A copy of the lead answers now, from what it knows and read-only checks. It changes nothing, and the lead never sees it."
+                  >
+                    Ask on the side
+                  </button>
+                  <button className="btn btn-primary" type="button" disabled={!draft.trim()} onClick={() => void send('queue')} title="The lead gets it as soon as its current run ends">
+                    Send when free
+                  </button>
+                </div>
+              ) : (
+                <button className="btn btn-primary" type="submit" disabled={running || sending !== null || !draft.trim()}>
+                  {sending !== null && <span className="spinner" />}
+                  Send
+                </button>
+              )}
             </form>
           </>
         )}

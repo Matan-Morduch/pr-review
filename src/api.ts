@@ -245,6 +245,8 @@ export const startClaudeRun = (
   run: { kind: string; prompt: string; path: string; sessionId: string; resume: boolean; after?: { headSha: string; typesFirst: boolean; stackedBranches: string[] }; orderMode?: 'place' | 'repair' },
 ) => request<{ run: ClaudeRun }>(withRef('/claude/run', ref), { method: 'POST', ...json(run) })
 
+export const forkPrFromLead = (ref: string) => request<{ target: { cwd: string; worktree: string; sessionId: string; started: boolean } }>(withRef('/pr/fork-lead', ref), { method: 'POST', ...json({}) })
+
 export const stopClaudeRun = (ref: string) =>
   request<{ ok: true }>(withRef('/claude/stop', ref), { method: 'POST', ...json({}) })
 
@@ -392,7 +394,8 @@ export const fetchOrchestrator = (ticket: string) => request<OrchestratorView>(o
 export const fetchSentFromPr = (ticket: string) => request<{ sent: string[] }>(orchestratorPath('/from-pr', ticket))
 export const sendFromPr = (ticket: string, pr: number, text: string) => request<{ sent: string[] }>(orchestratorPath('/from-pr', ticket), { method: 'POST', ...json({ pr, text }) })
 
-export const runOrchestrator = (ticket: string, text: string) => request<OrchestratorView>(orchestratorPath('/run', ticket), { method: 'POST', ...json({ text }) })
+export const runOrchestrator = (ticket: string, text: string, queue = false) => request<OrchestratorView>(orchestratorPath('/run', ticket), { method: 'POST', ...json({ text, queue }) })
+export const askLeadSide = (ticket: string, text: string) => request<OrchestratorView>(orchestratorPath('/side', ticket), { method: 'POST', ...json({ text }) })
 
 export const stopOrchestrator = (ticket: string) => request<OrchestratorView>(orchestratorPath('/stop', ticket), { method: 'POST', ...json({}) })
 
@@ -483,6 +486,7 @@ export const stopJob = (ticket: string, id: string) => request<{ jobs: JobView[]
 
 export interface WorkView extends WorkItem {
   running: boolean
+  sideRunning: boolean
   teamRunning: boolean
   machineName: string
   teamMachineName: string | null
@@ -525,6 +529,7 @@ export const updateWork = (id: string, change: Record<string, unknown>) => reque
 export const addWorkFile = (id: string, file: { name: string; type: string; data: string }) => request<WorkView>(workPath('/file', id), { method: 'POST', ...json(file) })
 
 export const runWorkStep = (id: string, body: { step: StepName } & Record<string, unknown>) => request<WorkView>(workPath('/step', id), { method: 'POST', ...json(body) })
+export const askWorkSide = (id: string, text: string) => request<WorkView>(workPath('/side', id), { method: 'POST', ...json({ text }) })
 
 export const stopWork = (id: string, team: boolean) => request<WorkView>(workPath('/stop', id), { method: 'POST', ...json({ team }) })
 

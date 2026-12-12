@@ -1,4 +1,4 @@
-import type { WorkItem } from './work'
+import type { QueuedMessage, WorkItem } from './work'
 
 type LeadCandidate = Pick<WorkItem, 'id' | 'kind' | 'ticket' | 'archived' | 'started' | 'sessionId' | 'slices' | 'createdAt'>
 
@@ -15,6 +15,7 @@ export interface ThreadEntry {
   failed?: boolean
   fromProject: boolean
   waiting: number
+  side?: boolean
 }
 
 interface ProjectMessage {
@@ -22,14 +23,23 @@ interface ProjectMessage {
   text: string
   at: string
   failed?: boolean
+  side?: boolean
   handoffs?: { state: string }[]
   actions?: { status: string }[]
 }
 
 const waitingIn = (message: ProjectMessage) => (message.handoffs ?? []).filter((handoff) => handoff.state === 'proposed').length + (message.actions ?? []).filter((action) => action.status === 'proposed').length
 
-export const sharedThread = (work: { role: 'me' | 'claude'; text: string; at: string; failed?: boolean }[], project: ProjectMessage[]): ThreadEntry[] =>
+export const sharedThread = (work: { role: 'me' | 'claude'; text: string; at: string; failed?: boolean; side?: boolean }[], project: ProjectMessage[]): ThreadEntry[] =>
   [
-    ...work.map((message) => ({ role: message.role, text: message.text, at: message.at, failed: message.failed, fromProject: false, waiting: 0 })),
-    ...project.map((message) => ({ role: message.role, text: message.text, at: message.at, failed: message.failed, fromProject: true, waiting: waitingIn(message) })),
+    ...work.map((message) => ({ role: message.role, text: message.text, at: message.at, failed: message.failed, side: message.side, fromProject: false, waiting: 0 })),
+    ...project.map((message) => ({ role: message.role, text: message.text, at: message.at, failed: message.failed, side: message.side, fromProject: true, waiting: waitingIn(message) })),
   ].sort((left, right) => left.at.localeCompare(right.at))
+
+export const takeQueue = (queued: readonly QueuedMessage[]): { send: { to: QueuedMessage['to']; text: string } | null; rest: QueuedMessage[] } => {
+  const first = queued[0]
+  if (!first) return { send: null, rest: [] }
+  const taken = queued.filter((message) => message.to === first.to)
+  const text = taken.length === 1 ? taken[0].text : ['Matan sent these while you were working:', ...taken.map((message, index) => `${index + 1}. ${message.text}`)].join('\n\n')
+  return { send: { to: first.to, text }, rest: queued.filter((message) => message.to !== first.to) }
+}
