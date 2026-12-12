@@ -220,11 +220,12 @@ export const OrchestratorPanel = ({ ticket }: { ticket: string }) => {
       <section className={full ? 'orchestrator orchestrator-full' : 'orchestrator'} aria-label="Orchestrator">
         <div className="orchestrator-head">
           <button className="link-button orchestrator-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
-            {open ? '▾' : '▸'} Orchestrator
+            {open ? '▾' : '▸'} {view?.lead ? 'Lead' : 'Orchestrator'}
           </button>
           <span className="muted">
-            {view ? `on ${view.machine} · ${label(view.model)}` : ''}
+            {view ? `${view.lead ? 'the Spec Kit session of this ticket · ' : ''}on ${view.machine} · ${label(view.model)}` : ''}
           </span>
+          {view?.lead && <a href={`?work=${view.lead.id}`}>Open the work page</a>}
           <span className="file-spacer" />
           {open && (
             <button className="btn" onClick={() => changeFull(!full)} title={full ? 'Back to the project page (Esc)' : 'Show this conversation over the whole window'}>
@@ -236,7 +237,7 @@ export const OrchestratorPanel = ({ ticket }: { ticket: string }) => {
               Stop
             </button>
           )}
-          {open && !running && messageCount > 0 && (
+          {open && !running && messageCount > 0 && !view?.lead && (
             <button className="btn" onClick={() => void act(() => resetOrchestrator(ticket))} title="Forget this conversation. The next message starts a new session.">
               New conversation
             </button>
@@ -245,7 +246,12 @@ export const OrchestratorPanel = ({ ticket }: { ticket: string }) => {
         {open && (
           <>
             {error && <div className="banner banner-error">{error}</div>}
-            {messageCount === 0 && !running && sending === null && (
+            {view?.lead && view.lead.workMessages > 0 && (
+              <p className="muted orchestrator-empty">
+                The same Claude that wrote the spec and built the stack ({view.lead.workMessages} earlier messages on <a href={`?work=${view.lead.id}`}>the work page</a>). It sees every ticket and PR of {ticket} with each message, and changes code through workers in its build worktree.
+              </p>
+            )}
+            {messageCount === 0 && !running && sending === null && !view?.lead && (
               <p className="muted orchestrator-empty">
                 One Claude session for the whole project. It sees every ticket and PR of {ticket} with each message, and plans and answers; it does not change code. Ask it what is next, what blocks what, or what to tell a PR&apos;s session.
               </p>
@@ -254,7 +260,7 @@ export const OrchestratorPanel = ({ ticket }: { ticket: string }) => {
               {view?.messages.map((message, position) => (
                 <div className={`improve-message improve-message-${message.role}${message.failed ? ' improve-message-failed' : ''}`} key={position}>
                   <div className="improve-message-who muted">
-                    {message.role === 'me' ? (message.fromApp ? 'The app' : 'You') : `${message.failed ? 'Orchestrator · failed' : 'Orchestrator'}${message.model ? ` · ${label(message.model)}` : ''}`} · {timeAgo(message.at)}
+                    {message.role === 'me' ? (message.fromApp ? 'The app' : 'You') : `${view?.lead ? 'Lead' : 'Orchestrator'}${message.failed ? ' · failed' : ''}${message.model ? ` · ${label(message.model)}` : ''}`} · {timeAgo(message.at)}
                   </div>
                   {message.role === 'claude' ? <ClaudeAnswer text={message.text} /> : <div className="improve-note-text">{message.text}</div>}
                   {message.handoffs?.map((handoff, index) => (
@@ -327,7 +333,7 @@ export const OrchestratorPanel = ({ ticket }: { ticket: string }) => {
                 onKeyDown={(event) => {
                   if (keyPressed('send', event.nativeEvent, 'always')) void send()
                 }}
-                placeholder={`Message the orchestrator of ${ticket}${keysOf('send') ? ` (${keyLabel('send')} to send)` : ''}`}
+                placeholder={`Message the ${view?.lead ? 'lead' : 'orchestrator'} of ${ticket}${keysOf('send') ? ` (${keyLabel('send')} to send)` : ''}`}
                 rows={3}
               />
               <button className="btn btn-primary" type="submit" disabled={running || sending !== null || !draft.trim()}>

@@ -51,6 +51,14 @@ describe('orchestratorPrompt', () => {
     expect(promptWith(false)).not.toContain('improvement-requests')
   })
 
+  it('gives the lead its own role: it changes code through workers and never merges', () => {
+    const prompt = orchestratorPrompt({ first: true, lead: true, project, machine: 'dev-vm', sessionOf: () => null, at: '2026-12-02T10:00:00.000Z', message: 'Review is next.' })
+    expect(prompt).toContain('From now on you are also the lead of project SHOP-1 ("Checkout rewrite")')
+    expect(prompt).toContain('Code changes to your stack go to workers (subagents) in your build worktree')
+    expect(prompt).toContain('You never merge pull requests, never mark them ready for review')
+    expect(prompt).not.toContain('You do not write, change, commit or push code.')
+  })
+
   it('does not repeat the role on later messages', () => {
     expect(promptWith(false)).not.toContain('You are the orchestrator')
   })
