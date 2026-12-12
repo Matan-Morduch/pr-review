@@ -13,6 +13,7 @@ import {
   addWorkFile,
   type AlertsView,
   askWorkSide,
+  startFreshLead,
   type ClaudeRun,
   createWork,
   fetchAlerts,
@@ -2013,6 +2014,7 @@ export const WorkPage = ({ id }: { id: string }) => {
   const step = (body: { step: StepName } & Record<string, unknown>) => void act(() => runWorkStep(id, body))
   const inspector = useInspector()
   const [closing, setClosing] = useState(false)
+  const [replacing, setReplacing] = useState(false)
   if (!item)
     return (
       <Page title="Work" crumbs={[{ label: 'Start work', href: '?start=1' }]}>
@@ -2050,6 +2052,11 @@ export const WorkPage = ({ id }: { id: string }) => {
                 Not a bug: close
               </button>
             )}
+            {item.kind === 'ticket' && item.slices.length > 0 && item.sessionId && !replacing && (
+              <button className="btn" onClick={() => setReplacing(true)} disabled={item.running} title="A new Claude session takes over as lead from feature-notes.md, the spec and the stack. Use it when this conversation got so long that Claude forgets rulings.">
+                {item.freshLead ? 'Fresh lead: waits for your first message' : 'Start a fresh lead'}
+              </button>
+            )}
             {item.kind === 'ticket' && item.ticket && item.slices.length > 0 && (
               <a className="btn" href={`?project=${item.ticket}&classic=1`} title="The old project page of this ticket. Everything on it is also here under Review, Ship and Verify.">
                 Old project page
@@ -2066,6 +2073,26 @@ export const WorkPage = ({ id }: { id: string }) => {
           {isFeatureView(item) && item.ticket && <WaitPanel ticket={item.ticket} />}
         </header>
         {closable && <CloseInvestigation item={item} asking={closing} onAsk={setClosing} act={act} />}
+        {replacing && (
+          <div className="banner wk-fresh-lead">
+            <span>
+              Start a fresh lead? A new Claude session takes over with your next message: it reads feature-notes.md, the spec, tasks and the stack first. The current conversation stays here to read, but gets no more messages.
+            </span>
+            <button className="btn" onClick={() => setReplacing(false)}>
+              Cancel
+            </button>
+            <button
+              className="btn btn-primary"
+              onClick={() =>
+                void act(() => startFreshLead(item.id)).then((done) => {
+                  if (done) setReplacing(false)
+                })
+              }
+            >
+              Start a fresh lead
+            </button>
+          </div>
+        )}
         {item.warning && <div className="banner banner-error">{item.warning}</div>}
         {error && <div className="banner banner-error">{error}</div>}
         {item.step?.status === 'error' && <div className="banner banner-error">The last step stopped: {item.step.error}</div>}

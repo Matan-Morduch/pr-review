@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { launchPrompt } from './prompts'
+import { FEATURE_NOTES, launchPrompt, takeoverPrompt, withFeatureNotes } from './prompts'
 
 const slice = (id: string, dependsOn: string[] = []) => ({ id, title: `Title ${id}`, lane: 'go', dependsOn, tasks: 1, summary: '' })
 
@@ -29,5 +29,19 @@ describe('launchPrompt', () => {
     expect(launchPrompt([slice('S1')], 'herdr', 3, 'ANCR-1')).toContain('At most 3 at a time')
     expect(launchPrompt([slice('S1')], 'subagents', 3, 'ANCR-1')).toContain('[slice:ID] started')
     expect(launchPrompt([slice('S1')], 'herdr', 3, 'ANCR-1')).not.toContain('[slice:ID]')
+  })
+})
+
+describe('feature notes', () => {
+  it('the plan, split and build steps ask the lead to keep feature-notes.md', () => {
+    expect(withFeatureNotes('plan', 'Step: plan.')).toBe(`Step: plan.\n\n${FEATURE_NOTES}`)
+    expect(withFeatureNotes('launch', 'Step: build.')).toContain('feature-notes.md')
+    expect(withFeatureNotes('understand', 'Step: understand.')).toBe('Step: understand.')
+  })
+
+  it('a fresh lead reads the notes first, and the notes win over the spec', () => {
+    const text = takeoverPrompt('ANCR-5737', 'go/specs/042-adhoc-return')
+    expect(text).toContain('read go/specs/042-adhoc-return/feature-notes.md, then spec.md')
+    expect(text).toContain('where it and the spec differ, the notes win')
   })
 })
