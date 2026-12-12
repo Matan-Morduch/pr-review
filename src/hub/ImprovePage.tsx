@@ -1,4 +1,5 @@
 import { BtwPanel } from '../components/BtwPanel'
+import { BtwHint } from '../components/BtwHint'
 import { btwQuestion, isBtw } from '../lib/btw'
 import { useBtw } from '../lib/useBtw'
 import { ChevronDownIcon, ChevronRightIcon, ScreenFullIcon, ScreenNormalIcon } from '@primer/octicons-react'
@@ -324,6 +325,7 @@ export const ImprovePage = () => {
                 <div ref={end} />
               </div>
               {started && <BtwPanel btw={btw} />}
+              {started && <BtwHint draft={draft} />}
               {started && (
                 <form
                   className="improve-input"
@@ -333,6 +335,7 @@ export const ImprovePage = () => {
                   }}
                 >
                   <textarea
+                    className={isBtw(draft) ? 'btw-mode' : undefined}
                     value={draft}
                     onChange={(event) => setDraft(event.target.value)}
                     onKeyDown={(event) => {
@@ -342,7 +345,7 @@ export const ImprovePage = () => {
                     rows={3}
                   />
                   <button className="btn btn-primary" type="submit" disabled={(running && !isBtw(draft)) || !draft.trim()}>
-                    Send
+                    {isBtw(draft) ? (btw.running ? 'A /btw is answering…' : 'Ask /btw') : 'Send'}
                   </button>
                 </form>
               )}

@@ -1,9 +1,10 @@
 import { ClaudeAnswer } from '../components/ClaudeAnswer'
 import { useLockScroll } from '../lib/useLockScroll'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { fetchOrchestrator, orchestratorEventsUrl, relayOrchestratorAnswer, resetOrchestrator, runOrchestratorAction, runOrchestrator, sendOrchestratorHandoff, stopOrchestrator } from '../api'
+import { unqueueWork, fetchOrchestrator, orchestratorEventsUrl, relayOrchestratorAnswer, resetOrchestrator, runOrchestratorAction, runOrchestrator, sendOrchestratorHandoff, stopOrchestrator } from '../api'
 import { ClaudeText } from '../components/Markdown'
 import { BtwPanel } from '../components/BtwPanel'
+import { BtwHint } from '../components/BtwHint'
 import { btwQuestion, isBtw } from '../lib/btw'
 import { useBtw } from '../lib/useBtw'
 import { formatDuration, useElapsed } from '../lib/duration'
@@ -312,10 +313,24 @@ export const OrchestratorPanel = ({ ticket, embedded = false }: { ticket: string
                   {message.actions && message.actions.length > 0 && <ActionCards actions={message.actions} run={(index, skip) => void act(() => runOrchestratorAction(ticket, message.at, index, skip))} />}
                 </div>
               ))}
-              {view?.queued.map((text, index) => (
-                <div className="improve-message improve-message-me" key={`queued-${index}`}>
-                  <div className="improve-message-who muted">You · waits until the lead is free</div>
-                  <div className="improve-note-text">{text}</div>
+              {view?.queued.map((message) => (
+                <div className="improve-message improve-message-me" key={message.at}>
+                  <div className="improve-message-who muted">
+                    You · waits until the lead is free
+                    {view.lead && (
+                      <button
+                        className="link-button queued-remove"
+                        title="Take this message back: the lead never gets it"
+                        onClick={() => {
+                          const lead = view.lead
+                          if (lead) void act(() => unqueueWork(lead.id, message.at).then(() => fetchOrchestrator(ticket)))
+                        }}
+                      >
+                        Delete
+                      </button>
+                    )}
+                  </div>
+                  <div className="improve-note-text">{message.text}</div>
                 </div>
               ))}
               {sending !== null && (
@@ -345,6 +360,7 @@ export const OrchestratorPanel = ({ ticket, embedded = false }: { ticket: string
               <div ref={end} />
             </div>
             <BtwPanel btw={btw} />
+            <BtwHint draft={draft} who={lead ? 'the lead' : 'the orchestrator'} />
             <form
               className="improve-input"
               onSubmit={(event) => {
@@ -353,6 +369,7 @@ export const OrchestratorPanel = ({ ticket, embedded = false }: { ticket: string
               }}
             >
               <textarea
+                className={isBtw(draft) ? 'btw-mode' : undefined}
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
                 onKeyDown={(event) => {
@@ -361,7 +378,11 @@ export const OrchestratorPanel = ({ ticket, embedded = false }: { ticket: string
                 placeholder={`Message the ${view?.lead ? 'lead' : 'orchestrator'} of ${ticket}${keysOf('send') ? ` (${keyLabel('send')} to send)` : ''}. /btw asks a copy on the side.`}
                 rows={3}
               />
-              {running && lead ? (
+              {isBtw(draft) ? (
+                <button className="btn btn-primary" type="submit" disabled={!btwQuestion(draft) || btw.running}>
+                  {btw.running ? 'A /btw is answering…' : 'Ask /btw'}
+                </button>
+              ) : running && lead ? (
                 <div className="orchestrator-send-busy">
                   <button
                     className="btn"

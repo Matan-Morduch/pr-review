@@ -1,5 +1,6 @@
 import { BtwPanel } from './BtwPanel'
-import { btwQuestion } from '../lib/btw'
+import { btwQuestion, isBtw } from '../lib/btw'
+import { BtwHint } from './BtwHint'
 import { useBtw } from '../lib/useBtw'
 import { ScreenFullIcon, ScreenNormalIcon, SyncIcon } from '@primer/octicons-react'
 import { keyHint, keyLabel, keyPressed, keysOf } from '../lib/settings'
@@ -397,8 +398,10 @@ export const ConsoleTab = ({ review, pr, draft, onDraft, onBack, focus, onToggle
       </div>
 
       <BtwPanel btw={btw} />
+      <BtwHint draft={draft} />
       <div className="console-input">
         <textarea
+          className={isBtw(draft) ? 'btw-mode' : undefined}
           value={draft}
           placeholder={busy ? 'Claude is busy — your message is queued and sent when it is free' : `Message the session…${keysOf('send') ? `  (${keyLabel('send')} to send)` : ''} · /btw asks a copy on the side`}
           onChange={(event) => onDraft(event.target.value)}
@@ -407,7 +410,7 @@ export const ConsoleTab = ({ review, pr, draft, onDraft, onBack, focus, onToggle
           }}
         />
         <button className="btn btn-primary" onClick={() => void send()} disabled={!draft.trim()}>
-          {busy || queue.length > 0 ? 'Queue' : 'Send'}
+          {isBtw(draft) ? (btw.running ? 'A /btw is answering…' : 'Ask /btw') : busy || queue.length > 0 ? 'Queue' : 'Send'}
         </button>
       </div>
     </div>
