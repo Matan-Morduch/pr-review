@@ -1,4 +1,5 @@
 import { BtwPanel } from '../components/BtwPanel'
+import { BtwHint } from '../components/BtwHint'
 import { btwQuestion, isBtw } from '../lib/btw'
 import { useBtw } from '../lib/useBtw'
 import { ClaudeAnswer } from '../components/ClaudeAnswer'
@@ -284,6 +285,7 @@ export const AgentConsolePage = ({ id }: { id: string }) => {
           <div ref={end} />
         </section>
         <BtwPanel btw={btw} />
+        <BtwHint draft={draft} />
         <form
           className="agent-compose"
           onSubmit={(event) => {
@@ -292,7 +294,7 @@ export const AgentConsolePage = ({ id }: { id: string }) => {
           }}
         >
           <textarea
-            className="wk-editor"
+            className={isBtw(draft) ? 'wk-editor btw-mode' : 'wk-editor'}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
@@ -306,7 +308,7 @@ export const AgentConsolePage = ({ id }: { id: string }) => {
             aria-label="Message the Claude session"
           />
           <button className="btn btn-primary" type="submit" disabled={(working && !isBtw(draft)) || sending || !draft.trim() || !agent?.hasSession}>
-            {sending ? 'Sending…' : 'Send'}
+            {sending ? 'Sending…' : isBtw(draft) ? (btw.running ? 'A /btw is answering…' : 'Ask /btw') : 'Send'}
           </button>
         </form>
       </main>

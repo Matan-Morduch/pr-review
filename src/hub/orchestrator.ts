@@ -135,7 +135,7 @@ export interface LeadView {
 export interface OrchestratorView {
   ticket: string
   lead: LeadView | null
-  queued: string[]
+  queued: { text: string; at: string }[]
   machine: string
   cwd: string | null
   started: boolean

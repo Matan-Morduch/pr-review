@@ -189,7 +189,7 @@ export interface Lead {
   key: string
   machine: Machine
   workMessages: number
-  queued: string[]
+  queued: { text: string; at: string }[]
   started: boolean
 }
 
@@ -199,7 +199,7 @@ export const findLead = async (ticket: string): Promise<Lead | null> => {
   const item = leadItem(items, ticket)
   const machine = item ? await machineById(item.machine) : null
   if (!item?.sessionId || !machine) return null
-  return { id: item.id, title: titleOf(item), sessionId: item.sessionId, key: runKey(item.id, false), machine, started: item.started, workMessages: item.messages.length, queued: (item.queued ?? []).filter((message) => message.to === 'lead').map((message) => message.text) }
+  return { id: item.id, title: titleOf(item), sessionId: item.sessionId, key: runKey(item.id, false), machine, started: item.started, workMessages: item.messages.length, queued: (item.queued ?? []).filter((message) => message.to === 'lead').map((message) => ({ text: message.text, at: message.at })) }
 }
 
 export const listLeads = async (): Promise<{ leads: Record<string, string> }> => {
@@ -233,6 +233,12 @@ const MAX_QUEUED = 20
 
 export const queueMessage = (id: string, text: string, to: QueuedMessage['to']) =>
   change(id, (item) => ({ ...item, queued: [...(item.queued ?? []), { text, at: new Date().toISOString(), to }].slice(-MAX_QUEUED) }))
+
+export const unqueueMessage = async (id: string, body: Record<string, unknown>): Promise<WorkView> => {
+  requireId(id)
+  if (typeof body.at !== 'string') throw new HttpError(400, 'Which waiting message?')
+  return viewOf(await change(id, (item) => ({ ...item, queued: (item.queued ?? []).filter((message) => message.at !== body.at) })))
+}
 
 type LeadSender = (ticket: string, text: string, thenBuild: string | null) => Promise<void>
 let leadSender: LeadSender | null = null

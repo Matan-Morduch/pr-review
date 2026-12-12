@@ -29,6 +29,7 @@ import {
   closeInvestigation,
   runWorkStep,
   stopWork,
+  unqueueWork,
   updateWork,
   workEventsUrl,
   type WorkView,
@@ -52,6 +53,7 @@ import { FeatureStages } from './FeatureStages'
 import { OrchestratorPanel } from '../hub/OrchestratorPanel'
 import { sharedThread } from './lead'
 import { BtwPanel } from '../components/BtwPanel'
+import { BtwHint } from '../components/BtwHint'
 import { BTW_HINT, btwQuestion, isBtw } from '../lib/btw'
 import { useBtw } from '../lib/useBtw'
 import type { OrchestratorMessage } from '../hub/orchestrator'
@@ -927,7 +929,12 @@ const ChatPane = ({ item, act, onStop, run, label }: { item: WorkView; act: (wor
         ))}
         {queued.map((message) => (
           <div key={message.at} className="insp-msg insp-msg-me insp-msg-queued">
-            <div className="insp-msg-who">You · waits until Claude is free{message.to === 'lead' ? ' · from the project chat' : ''}</div>
+            <div className="insp-msg-who">
+              You · waits until Claude is free{message.to === 'lead' ? ' · from the lead chat' : ''}
+              <button className="link-button queued-remove" title="Take this message back: Claude never gets it" onClick={() => void act(() => unqueueWork(item.id, message.at))}>
+                Delete
+              </button>
+            </div>
             <div className="wk-pre">{message.text}</div>
           </div>
         ))}
@@ -947,6 +954,7 @@ const ChatPane = ({ item, act, onStop, run, label }: { item: WorkView; act: (wor
         <div ref={end} />
       </div>
       <BtwPanel btw={btw} />
+      <BtwHint draft={draft} />
       <form
         className="insp-compose"
         onSubmit={(event) => {
@@ -955,6 +963,7 @@ const ChatPane = ({ item, act, onStop, run, label }: { item: WorkView; act: (wor
         }}
       >
         <textarea
+          className={isBtw(draft) ? 'btw-mode' : undefined}
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
@@ -967,7 +976,18 @@ const ChatPane = ({ item, act, onStop, run, label }: { item: WorkView; act: (wor
         <div className="insp-compose-bar">
           <span className="muted">⌘↩ to send</span>
           <span className="file-spacer" />
-          {item.running ? (
+          {isBtw(draft) ? (
+            <>
+              {item.running && (
+                <button type="button" className="btn" onClick={onStop}>
+                  Stop
+                </button>
+              )}
+              <button type="submit" className="btn btn-primary" disabled={!btwQuestion(draft) || btw.running || !item.started}>
+                {btw.running ? 'A /btw is answering…' : 'Ask /btw'}
+              </button>
+            </>
+          ) : item.running ? (
             <>
               <button type="button" className="btn" onClick={onStop}>
                 Stop

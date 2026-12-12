@@ -29,7 +29,7 @@ import { changeFutureIdeas, loadFutureIdeas } from './futureIdeas.ts'
 import { loadFixProgress, refix, watchFix } from './fixProgress.ts'
 import { loadClosing, resolveInvestigation } from './closing.ts'
 import { afterWaits, checkWaits, endWait, isWaitFollowUp, keepWaiting, listWaits, sendPing, startWaiting } from './waits.ts'
-import { addWorkFile, adoptFixTicket, afterAlerts, afterWork, listLeads, startFreshLead, closeInvestigation, findLead, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, removeAlert, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
+import { addWorkFile, adoptFixTicket, afterAlerts, afterWork, listLeads, unqueueMessage, startFreshLead, closeInvestigation, findLead, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, removeAlert, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
 import { prForkPrompt } from '../src/work/prompts.ts'
 import { afterBtw, askBtw, isBtwFollowUp, listBtw } from './btw.ts'
 import { listAgents } from './agents.ts'
@@ -600,6 +600,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/work/item' && req.method === 'PUT') return updateWork(url.searchParams.get('id') ?? '', await requireJson(req))
   if (url.pathname === '/work/file' && req.method === 'POST') return addWorkFile(url.searchParams.get('id') ?? '', await requireJson(req))
   if (url.pathname === '/work/leads' && req.method === 'GET') return listLeads()
+  if (url.pathname === '/work/unqueue' && req.method === 'POST') return unqueueMessage(url.searchParams.get('id') ?? '', await requireJson(req))
   if (url.pathname === '/btw' && req.method === 'GET') return listBtw(Object.fromEntries(url.searchParams))
   if (url.pathname === '/btw' && req.method === 'POST') return remote(askBtw(await requireJson(req)))
   if (url.pathname === '/work/fresh-lead' && req.method === 'POST') {

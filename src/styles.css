@@ -8822,3 +8822,31 @@ body.pane-resizing iframe {
 .btw-failed {
   opacity: 0.8;
 }
+
+.btw-hint {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 4px 10px;
+  font-size: 12px;
+  color: var(--accent);
+}
+
+.btw-chip {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 600;
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+}
+
+textarea.btw-mode {
+  border-color: var(--accent) !important;
+  border-style: dashed !important;
+}
+
+.queued-remove {
+  float: right;
+  margin-left: 8px;
+}

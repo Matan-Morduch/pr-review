@@ -1,4 +1,5 @@
 import { BtwPanel } from '../components/BtwPanel'
+import { BtwHint } from '../components/BtwHint'
 import { btwQuestion, isBtw } from '../lib/btw'
 import { useBtw } from '../lib/useBtw'
 import { ClaudeAnswer } from '../components/ClaudeAnswer'
@@ -169,8 +170,10 @@ export const BugChat = ({ project, bugId }: { project: string; bugId: string }) 
       </div>
       {error && <div className="banner banner-error">{error}</div>}
       <BtwPanel btw={btw} />
+      <BtwHint draft={draft} />
       <div className="bug-chat-write">
         <textarea
+          className={isBtw(draft) ? 'btw-mode' : undefined}
           value={draft}
           placeholder={waiting ? 'Claude is working. Stop puts your message back here to edit; /btw asks a copy now.' : 'Write to Claude. Enter sends, Shift+Enter starts a new line. /btw asks a copy on the side.'}
           onChange={(event) => setDraft(event.target.value)}
@@ -186,7 +189,7 @@ export const BugChat = ({ project, bugId }: { project: string; bugId: string }) 
           </button>
         ) : (
           <button className="btn btn-primary" disabled={(waiting && !isBtw(draft)) || draft.trim() === ''} onClick={send}>
-            Send
+            {isBtw(draft) ? (btw.running ? 'A /btw is answering…' : 'Ask /btw') : 'Send'}
           </button>
         )}
       </div>
