@@ -2624,3 +2624,5 @@ a.wk-fix-note { color: var(--accent); }
 .insp-earlier { padding: 8px 14px 0; }
 .insp-earlier > summary { cursor: pointer; }
 .insp-earlier .insp-thread { max-height: 40vh; padding: 10px 0; }
+
+.insp-msg-queued { opacity: 0.75; border-style: dashed; }

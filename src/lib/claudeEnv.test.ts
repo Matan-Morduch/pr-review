@@ -23,3 +23,20 @@ describe('model of a Claude run', () => {
     expect(claudeLine(request)).not.toMatch(/fable|sonnet|--fallback-model/)
   })
 })
+
+describe('session of a Claude run', () => {
+  const request = { kind: 'work:side', prompt: 'x', path: '/home/x', sessionId: '00000000-0000-4000-8000-000000000001', resume: false }
+
+  it('starts or resumes its own session', () => {
+    expect(claudeLine(request)).toContain('then echo --resume; else echo --session-id; fi) 00000000-0000-4000-8000-000000000001')
+  })
+
+  it('a fork starts as a copy of the session it forks, under its own id, and resumes itself after that', () => {
+    const line = claudeLine({ ...request, forkFrom: '00000000-0000-4000-8000-000000000002' })
+    expect(line).toContain('then echo --resume; else echo --resume 00000000-0000-4000-8000-000000000002 --fork-session --session-id; fi) 00000000-0000-4000-8000-000000000001')
+  })
+
+  it('ignores a fork source that is not a session id', () => {
+    expect(claudeLine({ ...request, forkFrom: '$(rm -rf ~)' })).not.toContain('rm -rf')
+  })
+})

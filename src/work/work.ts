@@ -22,12 +22,19 @@ export interface WorkFile {
   sentAt: string | null
 }
 
+export interface QueuedMessage {
+  text: string
+  at: string
+  to: 'work' | 'lead'
+}
+
 export interface WorkMessage {
   role: 'me' | 'claude'
   text: string
   at: string
   step?: StepName
   failed?: boolean
+  side?: boolean
 }
 
 export type StepName = 'design' | 'understand' | 'ask' | 'specify' | 'clarify' | 'answer' | 'plan' | 'split' | 'launch' | 'idea-ticket' | 'idea-decide' | 'create-ticket' | 'resolve-reply' | 'investigate' | 'fix' | 'reply' | 'check' | 'close' | 'task-plan' | 'task-run'
@@ -195,6 +202,7 @@ export interface WorkItem {
   audits: Audit[]
   slices: Slice[]
   buildMarks?: Record<string, SliceMark>
+  queued?: QueuedMessage[]
   launch: LaunchState | null
   idea: IdeaDoc | null
   ideaDoc: string | null

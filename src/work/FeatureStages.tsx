@@ -22,7 +22,7 @@ const Fold = ({ title, summary, open, children }: { title: string; summary: stri
 const PrCells = ({ pr }: { pr: HubPr }) => (
   <>
     <a className="wk-stack-pr" href={prLink(pr)} title={pr.title}>
-      <span className="hub-code">#{pr.number}</span>
+      <span className="hub-code">#{pr.number}</span>{' '}
       <span className={`hub-text-${pr.status}`}>{STATUS_LABEL[pr.status]}</span>
       {pr.detail && <span className="muted"> · {pr.detail}</span>}
       {pr.behindParent && <span className="hub-text-changed"> · behind its parent</span>}

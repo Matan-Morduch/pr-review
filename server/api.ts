@@ -19,7 +19,7 @@ import { formatPrRef, parsePrRef, type PrRef } from '../src/lib/prRef.ts'
 import { autoViewed, withKeysViewed } from '../src/lib/imports.ts'
 import { builderFindings } from '../src/lib/builderCheck.ts'
 import { addMachine, hostOfPr, listMachines, machineLoads, machineOfProject, machineStatuses, removeMachine, setInvestigationMachine, setPrMachine, setProjectMachine } from './machines.ts'
-import { afterHandoff, afterOrchestrator, isHandoffFollowUp, isOrchestratorFollowUp, listFromPr, relayOrchestratorAnswer, sendFromPr, orchestratorAction,
+import { afterHandoff, afterOrchestrator, askLeadSide, isHandoffFollowUp, isOrchestratorFollowUp, listFromPr, relayOrchestratorAnswer, sendFromPr, orchestratorAction,
   sendOrchestratorHandoff, loadOrchestrator, orchestratorKey, requireTicket, runKeyOf, resetOrchestrator, runOrchestrator, stopOrchestrator } from './orchestrator.ts'
 import { afterRollout, automationNotices, dismissNotice, hideRollouts, isRolloutFollowUp, loadAutomation, pollNow, recheckRollouts, saveAutomationSettings, saveHold } from './automation.ts'
 import { linearPeople, linearStates, loadBugDetail, loadBugFile, loadOpenPrs, moveProjectTicket } from './hub.ts'
@@ -29,7 +29,8 @@ import { changeFutureIdeas, loadFutureIdeas } from './futureIdeas.ts'
 import { loadFixProgress, refix, watchFix } from './fixProgress.ts'
 import { loadClosing, resolveInvestigation } from './closing.ts'
 import { afterWaits, checkWaits, endWait, isWaitFollowUp, keepWaiting, listWaits, sendPing, startWaiting } from './waits.ts'
-import { addWorkFile, adoptFixTicket, afterAlerts, afterWork, closeInvestigation, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, removeAlert, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
+import { addWorkFile, adoptFixTicket, afterAlerts, afterWork, askSide, closeInvestigation, findLead, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, removeAlert, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
+import { prForkPrompt } from '../src/work/prompts.ts'
 import { listAgents } from './agents.ts'
 import { serveMedia } from './media.ts'
 import { afterJob, agentTranscript, devtestStates, dismissBug, rewriteReport, isJobFollowUp, jobNotices, messageAgent, retryAgent, listJobs, markJobSeen, onFixOpenedPr, requestJob, stopJob } from './jobs.ts'
@@ -238,6 +239,26 @@ onQueueNeedsSession(async (ref, headRef) => {
 })
 
 const keyOf = (ref: PrRef) => `${ref.owner}/${ref.repo}#${ref.number}`.toLowerCase()
+
+const forkPrFromLead = async (ref: PrRef) => {
+  const ticket = await projectOfPr(ref)
+  const lead = ticket ? await findLead(ticket) : null
+  if (!ticket || !lead) throw new HttpError(409, 'This pull request belongs to no feature with a lead session')
+  const repo = `${ref.owner}/${ref.repo}`
+  const pr = (await loadHub(false)).projects.find((project) => project.ticket === ticket)?.prs.find((candidate) => candidate.repo === repo && candidate.number === ref.number)
+  if (!pr) throw new HttpError(404, `#${ref.number} is not a pull request of ${ticket}`)
+  const key = keyOf(ref)
+  if (currentRun(key)?.status === 'running') throw new HttpError(409, 'Claude is already working on this PR')
+  const host = lead.machine.host
+  const known = (await listTargets(repo, pr.headRef, host)).worktrees[0]?.path
+  const created = known ? null : await createWorktree(repo, pr.headRef, ref.number, host)
+  const tree = known ?? created?.path
+  if (!tree || !REMOTE_PATH.test(tree) || tree.includes('..')) throw new HttpError(502, created?.error ?? `No checkout of ${pr.headRef} could be made on ${lead.machine.name}`)
+  await setPrMachine(ref, { machine: lead.machine.id })
+  const target = { cwd: tree, worktree: tree, sessionId: randomUUID(), started: true }
+  startRun(key, { kind: 'chat', prompt: withOrchestratorRule(prForkPrompt(pr, ticket), ticket), path: tree, sessionId: target.sessionId, forkFrom: lead.sessionId, resume: false, host })
+  return { target }
+}
 
 const requireJson = async (req: IncomingMessage): Promise<Record<string, unknown>> => {
   if (!req.headers['content-type']?.startsWith('application/json')) {
@@ -527,6 +548,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/jobs/stop' && req.method === 'POST') return stopJob(requireTicket(url.searchParams.get('ticket')), await requireJson(req))
   if (url.pathname === '/automation/linear-states' && req.method === 'GET') return remote(linearStates(requireTicket(url.searchParams.get('ticket'))).then((states) => ({ states })))
   if (url.pathname === '/orchestrator' && req.method === 'GET') return loadOrchestrator(requireTicket(url.searchParams.get('ticket')))
+  if (url.pathname === '/orchestrator/side' && req.method === 'POST') return remote(askLeadSide(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))
   if (url.pathname === '/orchestrator/run' && req.method === 'POST') return remote(runOrchestrator(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))
   if (url.pathname === '/orchestrator/from-pr' && req.method === 'GET') return listFromPr(requireTicket(url.searchParams.get('ticket')))
   if (url.pathname === '/orchestrator/from-pr' && req.method === 'POST') return remote(sendFromPr(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))
@@ -576,6 +598,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/work/item' && req.method === 'GET') return loadWork(url.searchParams.get('id') ?? '')
   if (url.pathname === '/work/item' && req.method === 'PUT') return updateWork(url.searchParams.get('id') ?? '', await requireJson(req))
   if (url.pathname === '/work/file' && req.method === 'POST') return addWorkFile(url.searchParams.get('id') ?? '', await requireJson(req))
+  if (url.pathname === '/work/side' && req.method === 'POST') return remote(askSide(url.searchParams.get('id') ?? '', await requireJson(req)))
   if (url.pathname === '/work/step' && req.method === 'POST') return remote(runStep(url.searchParams.get('id') ?? '', await requireJson(req)))
   if (url.pathname === '/work/stop' && req.method === 'POST') {
     const body = await requireJson(req)
@@ -658,6 +681,10 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     const ref = requireRef(url)
     const body = await requireJson(req)
     return remote(createWorktree(`${ref.owner}/${ref.repo}`, String(body.branch ?? ''), ref.number, hostOfPr(ref)))
+  }
+  if (url.pathname === '/pr/fork-lead' && req.method === 'POST') {
+    await requireJson(req)
+    return remote(forkPrFromLead(requireRef(url)))
   }
   if (url.pathname === '/claude/run' && req.method === 'POST') {
     const ref = requireRef(url)

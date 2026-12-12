@@ -9,7 +9,7 @@ import { isAutomatic } from './automation.ts'
 import { hostOfPr, machineOfProject } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { repoRoot, runAsUser } from './vm.ts'
-import { findLead, type Lead, leadWorktree, stopWork } from './work.ts'
+import { continueBuild, drainQueue, findLead, type Lead, leadWorktree, queueMessage, setLeadSender, sideKey, startSideRun, stopWork } from './work.ts'
 import type { HubProject } from '../src/hub/hub.ts'
 import {
   fromPrKey,
@@ -81,6 +81,8 @@ export const loadOrchestrator = async (ticket: string): Promise<OrchestratorView
   return {
     ticket,
     lead: lead ? { id: lead.id, title: lead.title, workMessages: lead.workMessages } : null,
+    queued: lead?.queued ?? [],
+    sideRunning: lead ? currentRun(sideKey(lead.id))?.status === 'running' : false,
     machine: machine.name,
     cwd: stored.cwd,
     started: stored.started,
@@ -112,12 +114,12 @@ const improvementsText = async (ticket: string): Promise<string> => {
   }
 }
 
-const send = async (ticket: string, text: string, model: string, retried: boolean, hop = 0, fromApp = false): Promise<void> => {
+const send = async (ticket: string, text: string, model: string, retried: boolean, hop = 0, fromApp = false, thenBuild: string | null = null): Promise<void> => {
   const project = (await loadHub(false)).projects.find((candidate) => candidate.ticket === ticket)
   if (!project) throw new HttpError(404, `${ticket} is not one of your projects`)
   const before = { ...EMPTY, ...(await readAll())[ticket] }
   const lead = await findLead(ticket)
-  if (lead) return sendToLead(ticket, project, lead, before, text, model, retried, hop, fromApp)
+  if (lead) return sendToLead(ticket, project, lead, before, text, model, retried, hop, fromApp, thenBuild)
   const key = orchestratorKey(ticket)
   const machine = await machineOfProject(ticket)
   const moved = before.machine !== null && before.machine !== machine.id
@@ -141,7 +143,7 @@ const send = async (ticket: string, text: string, model: string, retried: boolea
   startRun(key, { kind: 'orchestrator', prompt, path: cwd, sessionId, resume: !first, host: machine.host }, afterOrchestrator(followUp), followUp)
 }
 
-const sendToLead = async (ticket: string, project: HubProject, lead: Lead, before: Stored, text: string, model: string, retried: boolean, hop: number, fromApp: boolean): Promise<void> => {
+const sendToLead = async (ticket: string, project: HubProject, lead: Lead, before: Stored, text: string, model: string, retried: boolean, hop: number, fromApp: boolean, thenBuild: string | null): Promise<void> => {
   const cwd = await leadWorktree(lead)
   const repo = project.prs[0]?.repo ?? process.env.PR_REVIEW_DEFAULT_REPO ?? 'anchor-g/mono'
   const sessions = await sessionsOf(repo, project.prs.map((pr) => pr.number))
@@ -152,7 +154,7 @@ const sendToLead = async (ticket: string, project: HubProject, lead: Lead, befor
     ...stored,
     messages: retried ? stored.messages : [...stored.messages, { role: 'me', text, at: new Date().toISOString(), fromApp: fromApp || undefined }],
   }))
-  const followUp: OrchestratorFollowUp = { type: 'orchestrator', ticket, text, model, retried, hop, lead: lead.id }
+  const followUp: OrchestratorFollowUp = { type: 'orchestrator', ticket, text, model, retried, hop, lead: lead.id, thenBuild: thenBuild ?? undefined }
   startRun(lead.key, { kind: 'orchestrator', prompt, path: cwd, sessionId: lead.sessionId, resume: true, host: lead.machine.host }, afterOrchestrator(followUp), followUp)
 }
 
@@ -164,6 +166,7 @@ interface OrchestratorFollowUp {
   retried: boolean
   hop?: number
   lead?: string
+  thenBuild?: string
 }
 
 export const isOrchestratorFollowUp = (value: unknown): value is OrchestratorFollowUp => {
@@ -181,7 +184,7 @@ export const isOrchestratorFollowUp = (value: unknown): value is OrchestratorFol
 }
 
 export const afterOrchestrator =
-  ({ ticket, text, model, retried, hop = 0, lead }: OrchestratorFollowUp): OnFinish =>
+  ({ ticket, text, model, retried, hop = 0, lead, thenBuild }: OrchestratorFollowUp): OnFinish =>
   (status, result) => {
     const at = new Date().toISOString()
     const handed = status === 'done' ? parseHandoffs(result) : { text: result, handoffs: [] }
@@ -197,6 +200,9 @@ export const afterOrchestrator =
       ],
     }))
       .then(async () => {
+        if (thenBuild) await continueBuild(thenBuild).catch((error: unknown) => console.error(`[pr-review] ${ticket} the build could not go on`, error))
+        const leadId = (await findLead(ticket))?.id
+        if (leadId) await drainQueue(leadId).catch((error: unknown) => console.error(`[pr-review] ${ticket} waiting messages could not be sent`, error))
         if (parsed.actions.length > 0 && (await isAutomatic(ticket))) for (const [position, action] of parsed.actions.entries()) if (runsByItself(action)) await doAction(ticket, at, position).catch((error: unknown) => console.error(`[pr-review] ${orchestratorKey(ticket)} action failed`, error))
         if (parsed.handoffs.length === 0 || hop >= MAX_RELAY_HOPS || !(await isAutomatic(ticket))) return
         for (const position of parsed.handoffs.keys()) await sendHandoff(ticket, at, position, hop).catch((error: unknown) => console.error(`[pr-review] ${orchestratorKey(ticket)} hand-off failed`, error))
@@ -392,9 +398,14 @@ export const relayOrchestratorAnswer = async (ticket: string, body: Record<strin
 const starting = new Set<string>()
 
 export const runOrchestrator = async (ticket: string, body: Record<string, unknown>): Promise<OrchestratorView> => {
-  if (await isBusy(ticket)) throw new HttpError(409, 'The orchestrator is already working')
   const text = typeof body.text === 'string' ? body.text.trim().slice(0, MAX_TEXT) : ''
   if (!text) throw new HttpError(400, 'Write a message first')
+  const lead = body.queue === true ? await findLead(ticket) : null
+  if (lead && (await isBusy(ticket))) {
+    await queueMessage(lead.id, text, 'lead')
+    return loadOrchestrator(ticket)
+  }
+  if (await isBusy(ticket)) throw new HttpError(409, 'The orchestrator is already working')
   starting.add(ticket)
   try {
     const stored = { ...EMPTY, ...(await readAll())[ticket] }
@@ -426,6 +437,26 @@ export const sendFromPr = async (ticket: string, body: Record<string, unknown>) 
   }
   return listFromPr(ticket)
 }
+
+export const askLeadSide = async (ticket: string, body: Record<string, unknown>): Promise<OrchestratorView> => {
+  const text = typeof body.text === 'string' ? body.text.trim().slice(0, MAX_TEXT) : ''
+  if (!text) throw new HttpError(400, 'Write a question first')
+  const lead = await findLead(ticket)
+  if (!lead) throw new HttpError(409, `${ticket} has no lead session to copy`)
+  const at = new Date().toISOString()
+  await change(ticket, (stored) => ({ ...stored, messages: [...stored.messages, { role: 'me', text, at, side: true }] }))
+  try {
+    await startSideRun(lead.id, text, (status, answer) =>
+      change(ticket, (stored) => ({ ...stored, messages: [...stored.messages, { role: 'claude', text: answer, at: new Date().toISOString(), side: true, failed: status === 'error' || undefined, model: ORCHESTRATOR_MODEL }] })),
+    )
+  } catch (error) {
+    await change(ticket, (stored) => ({ ...stored, messages: stored.messages.filter((message) => !(message.side && message.role === 'me' && message.at === at)) }))
+    throw error
+  }
+  return loadOrchestrator(ticket)
+}
+
+setLeadSender((ticket, text, thenBuild) => send(ticket, text, ORCHESTRATOR_MODEL, false, 0, false, thenBuild))
 
 export const stopOrchestrator = async (ticket: string): Promise<OrchestratorView> => {
   const lead = await findLead(ticket)

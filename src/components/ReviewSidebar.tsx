@@ -9,6 +9,7 @@ import { OrderProgress } from './OrderProgress'
 import { useEffect, useState } from 'react'
 import { useMachines } from '../lib/machines'
 import { MachinePicker, notReady } from './MachinePicker'
+import { fetchOrchestrator, forkPrFromLead } from '../api'
 
 interface Props {
   review: Review
@@ -62,6 +63,28 @@ export const ReviewSidebar = ({
     })
     return () => window.clearTimeout(retry)
   }, [inherits, projectMachine, choosePr, inheritTry])
+  const [lead, setLead] = useState<string | null>(null)
+  const [forking, setForking] = useState(false)
+  const [forkError, setForkError] = useState<string | null>(null)
+  useEffect(() => {
+    if (!project || target) return
+    let live = true
+    fetchOrchestrator(project).then(
+      (view) => live && setLead(view.lead?.title ?? null),
+      () => undefined,
+    )
+    return () => {
+      live = false
+    }
+  }, [project, target])
+  const forkLead = () => {
+    setForking(true)
+    setForkError(null)
+    forkPrFromLead(prRef)
+      .then(({ target: forked }) => review.chooseTarget(forked))
+      .catch((failure: unknown) => setForkError(failure instanceof Error ? failure.message : String(failure)))
+      .finally(() => setForking(false))
+  }
   const askMachine = machines.loaded && prKnown && target === null && ((prMachine === null && project === null) || changing)
   const machineName = machines.nameOf(prMachine)
   const chosenMachine = picked ?? prMachine ?? machines.defaultMachine
@@ -110,6 +133,21 @@ export const ReviewSidebar = ({
               {target.sessionId.slice(0, 8)} · {baseName(target.worktree)}
               {!target.started && ' · new'}
             </div>
+          </>
+        ) : lead && project ? (
+          <>
+            <div className="target-line">
+              <strong>Claude session</strong>
+            </div>
+            <div className="target-actions">
+              <button className="btn btn-primary" onClick={forkLead} disabled={forking} title={`A copy of the lead of ${project} (${lead}) becomes this PR's session, in this PR's own checkout on the lead's machine. It knows the whole feature; the lead does not see this chat.`}>
+                {forking ? 'Copying the lead…' : 'Fork from the feature lead'}
+              </button>
+              <button className="btn" onClick={() => setLead(null)} disabled={forking}>
+                Other session
+              </button>
+            </div>
+            {forkError && <div className="hub-text-changed target-detail">{forkError}</div>}
           </>
         ) : !machines.loaded || !prKnown || (!machineSettled && !askMachine) ? (
           <div className="target-line">

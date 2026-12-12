@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { leadItem, sharedThread } from './lead'
+import { leadItem, sharedThread, takeQueue } from './lead'
 import type { Slice } from './work'
 
 const slice: Slice = { id: 'S1', title: 'First', lane: 'main', dependsOn: [], tasks: 2, summary: '' }
@@ -56,5 +56,25 @@ describe('sharedThread', () => {
       ['What is next?', true, 0],
       ['Review S1.', true, 2],
     ])
+  })
+})
+
+describe('takeQueue', () => {
+  it('sends one waiting message as it is', () => {
+    expect(takeQueue([{ text: 'Rename the marker', at: '1', to: 'work' }])).toEqual({ send: { to: 'work', text: 'Rename the marker' }, rest: [] })
+  })
+
+  it('sends every message for the same chat together, numbered, and keeps the others for the next turn', () => {
+    const { send, rest } = takeQueue([
+      { text: 'First', at: '1', to: 'lead' },
+      { text: 'From the work chat', at: '2', to: 'work' },
+      { text: 'Second', at: '3', to: 'lead' },
+    ])
+    expect(send).toEqual({ to: 'lead', text: 'Matan sent these while you were working:\n\n1. First\n\n2. Second' })
+    expect(rest).toEqual([{ text: 'From the work chat', at: '2', to: 'work' }])
+  })
+
+  it('has nothing to send from an empty queue', () => {
+    expect(takeQueue([]).send).toBeNull()
   })
 })

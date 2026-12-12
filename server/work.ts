@@ -14,7 +14,7 @@ import { reachedSteps } from '../src/hub/agentSteps.ts'
 import { mergeMarks, sliceMarks } from '../src/work/buildProgress.ts'
 import { blockedIn, type BuildGoal, doneIn, nextGoal, PROGRESS_TOOL_CALLS, startGoal } from '../src/work/buildGoal.ts'
 import { parseTaskPlan, parseTaskReport } from '../src/work/task.ts'
-import { leadItem } from '../src/work/lead.ts'
+import { leadItem, takeQueue } from '../src/work/lead.ts'
 import {
   ALERT_CHANNELS,
   type AlertEntry,
@@ -60,6 +60,7 @@ import {
   titleOf,
   unsentContext,
   WORK_ID,
+  type QueuedMessage,
   type WorkItem,
   type WorkKind,
   STEP_LABEL,
@@ -72,6 +73,7 @@ import {
   answerPrompt,
   clarifyAgainPrompt,
   askPrompt,
+  sidePrompt,
   checkPrompt,
   createTicketPrompt,
   designPrompt,
@@ -141,8 +143,11 @@ const change = (id: string, apply: (item: WorkItem) => WorkItem): Promise<WorkIt
 
 export const runKey = (id: string, team: boolean) => `${team ? 'work-team' : 'work'}:${id}`
 
+export const sideKey = (id: string) => `work-side:${id}`
+
 export interface WorkView extends WorkItem {
   running: boolean
+  sideRunning: boolean
   teamRunning: boolean
   machineName: string
   teamMachineName: string | null
@@ -158,6 +163,7 @@ const viewOf = async (item: WorkItem): Promise<WorkView> => {
     ...item,
     title: titleOf(item),
     running: currentRun(runKey(item.id, false))?.status === 'running',
+    sideRunning: currentRun(sideKey(item.id))?.status === 'running',
     teamRunning: currentRun(runKey(item.id, true))?.status === 'running',
     machineName: main?.name ?? item.machine,
     teamMachineName: team?.name ?? null,
@@ -185,6 +191,7 @@ export interface Lead {
   key: string
   machine: Machine
   workMessages: number
+  queued: string[]
 }
 
 export const findLead = async (ticket: string): Promise<Lead | null> => {
@@ -193,10 +200,75 @@ export const findLead = async (ticket: string): Promise<Lead | null> => {
   const item = leadItem(items, ticket)
   const machine = item ? await machineById(item.machine) : null
   if (!item?.sessionId || !machine) return null
-  return { id: item.id, title: titleOf(item), sessionId: item.sessionId, key: runKey(item.id, false), machine, workMessages: item.messages.length }
+  return { id: item.id, title: titleOf(item), sessionId: item.sessionId, key: runKey(item.id, false), machine, workMessages: item.messages.length, queued: (item.queued ?? []).filter((message) => message.to === 'lead').map((message) => message.text) }
 }
 
 export const leadWorktree = async (lead: Lead): Promise<string> => ensureWorktree(await requireItem(lead.id), lead.machine)
+
+const MAX_QUEUED = 20
+
+export const queueMessage = (id: string, text: string, to: QueuedMessage['to']) =>
+  change(id, (item) => ({ ...item, queued: [...(item.queued ?? []), { text, at: new Date().toISOString(), to }].slice(-MAX_QUEUED) }))
+
+type LeadSender = (ticket: string, text: string, thenBuild: string | null) => Promise<void>
+let leadSender: LeadSender | null = null
+export const setLeadSender = (sender: LeadSender) => {
+  leadSender = sender
+}
+
+export const drainQueue = async (id: string, thenBuild = false): Promise<boolean> => {
+  if (currentRun(runKey(id, false))?.status === 'running') return false
+  const took: { send: ReturnType<typeof takeQueue>['send']; taken: QueuedMessage[] } = { send: null, taken: [] }
+  const item = await change(id, (current) => {
+    const next = takeQueue(current.queued ?? [])
+    took.send = next.send
+    took.taken = (current.queued ?? []).filter((message) => !next.rest.includes(message))
+    return next.send ? { ...current, queued: next.rest } : current
+  })
+  const { send: sending, taken } = took
+  if (!sending) return false
+  try {
+    if (sending.to === 'lead' && item.ticket && leadSender) await leadSender(item.ticket, sending.text, thenBuild ? id : null)
+    else await runStep(id, { step: 'ask', text: sending.text, thenBuild })
+    return true
+  } catch (error) {
+    console.error(`[pr-review] the waiting messages of ${id} could not be sent`, error)
+    await change(id, (current) => ({ ...current, queued: [...taken, ...(current.queued ?? [])] }))
+    return false
+  }
+}
+
+export const continueBuild = async (id: string) => {
+  const item = await readItem(id)
+  if (item) await keepBuilding(item, '', true)
+}
+
+export const startSideRun = async (id: string, text: string, onDone: (status: 'done' | 'error', answer: string) => Promise<unknown>): Promise<void> => {
+  const item = await requireItem(id)
+  if (!item.sessionId || !item.started) throw new HttpError(409, 'Claude has no session yet to copy. Send a normal message first.')
+  if (currentRun(sideKey(id))?.status === 'running') throw new HttpError(409, 'A side question is already being answered. Wait for it.')
+  const machine = await machineById(item.machine)
+  if (!machine) throw new HttpError(409, `The machine ${item.machine} is no longer in Settings → Machines`)
+  const cwd = await ensureWorktree(item, machine)
+  startRun(sideKey(id), { kind: 'work:side', prompt: sidePrompt(text), path: cwd, sessionId: randomUUID(), forkFrom: item.sessionId, resume: false, host: machine.host }, (status, result) => {
+    void onDone(status, status === 'done' ? answerText(result) || 'No answer.' : result || 'The side question failed.').catch((error: unknown) => console.error(`[pr-review] the side answer of ${id} could not be saved`, error))
+  })
+}
+
+export const askSide = async (id: string, body: Record<string, unknown>): Promise<WorkView> => {
+  requireId(id)
+  const text = typeof body.text === 'string' ? body.text.trim().slice(0, 20_000) : ''
+  if (!text) throw new HttpError(400, 'Write a question first')
+  const at = new Date().toISOString()
+  await change(id, (item) => ({ ...item, messages: [...item.messages, { role: 'me', text, at, side: true }] }))
+  try {
+    await startSideRun(id, text, (status, answer) => change(id, (item) => ({ ...item, messages: [...item.messages, { role: 'claude', text: answer, at: new Date().toISOString(), side: true, failed: status === 'error' || undefined }] })))
+  } catch (error) {
+    await change(id, (item) => ({ ...item, messages: item.messages.filter((message) => !(message.side && message.at === at && message.role === 'me')) }))
+    throw error
+  }
+  return viewOf(await requireItem(id))
+}
 
 const machineFor = async (kind: WorkKind | 'design' | 'check', ticket: string | null): Promise<{ machine: Machine; warning: string | null }> => {
   const project = await machineOfProject(ticket ?? '')
@@ -581,7 +653,8 @@ export const afterWork =
         if (team) await pullDesign(work.id, team, boards.map((board) => board.file ?? '').filter(Boolean)).catch((error: unknown) => console.error('[pr-review] design boards could not be copied', error))
       }
       const saved = await change(work.id, (item) => applyResult(item, work.step, status, result, work.payload, at))
-      if (work.step === 'launch') await keepBuilding(saved, result, progressed)
+      if (work.step === 'launch' && !(saved.launch?.goal?.active && (await drainQueue(work.id, true)))) await keepBuilding(saved, result, progressed)
+      if (work.step === 'ask' && work.payload?.thenBuild === true) await keepBuilding(saved, result, true)
       if (status === 'done' && (work.step === 'idea-decide' || (work.step === 'ask' && saved.kind === 'idea'))) {
         const doc = await pullIdeaDoc(work.id).catch((error: unknown) => (console.error('[pr-review] the idea document could not be read', error), null))
         if (doc) await change(work.id, (item) => ({ ...item, ideaDoc: doc, stage: item.stage === 'explore' ? 'decide' : item.stage }))
@@ -590,6 +663,7 @@ export const afterWork =
       if (work.step === 'design' && work.payload?.thenUnderstand === true) await runStep(saved.id, { step: 'understand' }).catch((error: unknown) => console.error('[pr-review] could not start reading', error))
       if (work.step === 'design' && work.payload?.then && typeof work.payload.then === 'object') await runStep(saved.id, work.payload.then as Record<string, unknown>).catch((error: unknown) => console.error('[pr-review] could not go on after reading the link', error))
       if (work.step === 'task-plan' && work.payload?.thenRun === true && status === 'done' && saved.task && saved.task.plan.length > 0) await runStep(saved.id, { step: 'task-run' }).catch((error: unknown) => console.error('[pr-review] could not start the task', error))
+      await drainQueue(work.id)
     })().catch((error: unknown) => console.error('[pr-review] a work step result could not be saved', error))
   }
 
@@ -628,11 +702,17 @@ export const runStep = async (id: string, body: Record<string, unknown>): Promis
   if (readsLinkFirst(item, step, (await allMachines()).some((machine) => machine.account === 'team'))) return runStep(id, { step: 'design', then: body })
   const team = TEAM_STEPS.has(step) && item.kind !== 'alert'
   const key = runKey(id, team)
+  if (currentRun(key)?.status === 'running' && step === 'ask' && body.queue === true && !team) {
+    const text = typeof body.text === 'string' ? body.text.trim().slice(0, 20_000) : ''
+    if (!text) throw new HttpError(400, 'Write a message first')
+    await queueMessage(id, text, 'work')
+    return viewOf(await requireItem(id))
+  }
   if (currentRun(key)?.status === 'running') throw new HttpError(409, 'Claude is already working on this. Wait for the answer or press Stop.')
   const machine = team ? (await machineFor(step === 'check' ? 'check' : 'design', item.ticket)).machine : await machineById(item.machine)
   if (!machine) throw new HttpError(409, `The machine ${item.machine} is no longer in Settings → Machines`)
   const at = new Date().toISOString()
-  const payload: Record<string, unknown> = step === 'task-plan' && body.thenRun === true ? { thenRun: true } : {}
+  const payload: Record<string, unknown> = step === 'task-plan' && body.thenRun === true ? { thenRun: true } : step === 'ask' && body.thenBuild === true ? { thenBuild: true } : {}
   let prompt: string
   let shown: string = step === 'task-run' && typeof body.approve === 'string' && body.approve.trim() ? `Yes: ${body.approve.trim().slice(0, 600)}` : STEP_LABEL[step]
   let cwd: string

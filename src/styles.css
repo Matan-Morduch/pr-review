@@ -5330,6 +5330,12 @@ body.drawer-open .layout-wide > .sidebar-expand {
   margin: 0;
 }
 
+.orchestrator-send-busy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .orchestrator-embedded {
   margin: 0;
   border: 0;

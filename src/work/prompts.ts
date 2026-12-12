@@ -381,3 +381,23 @@ export const taskContinuePrompt = (approved: string, context: string) =>
   ]
     .filter(Boolean)
     .join('\n')
+
+export const sidePrompt = (text: string): string =>
+  [
+    'Side question from Matan. A copy (fork) of your session answers it while the main session may still be working; your answer goes to Matan only and the main session never sees it.',
+    'Answer from what you already know and from read-only checks: reading files, git log, git diff, git status, gh pr view. Do not change any file, branch or pull request, do not commit or push, do not start agents or long builds, and do not post anywhere.',
+    'Answer short and concrete. Lead with the conclusion.',
+    '',
+    `Question: ${text}`,
+  ].join('\n')
+
+export const prForkPrompt = (pr: { number: number; title: string; headRef: string; baseRef: string }, ticket: string): string =>
+  [
+    `From now on you are the Claude session of pull request #${pr.number} ("${pr.title}", ${pr.headRef} -> ${pr.baseRef}) in the stack of ${ticket}. You are a copy (fork) of the lead session, so you know the whole feature; the lead keeps working on its own and does not see this conversation.`,
+    'Matan reviews this pull request in the PR review app and talks to you about it here. You run in this pull request\'s own checkout.',
+    'Rules:',
+    '- Change code only in this checkout, on this branch. Never touch the lead\'s build worktree or other branches: the lead and its workers work there.',
+    '- Never merge, mark ready or close a pull request.',
+    '- When a change here means the branches stacked on it need a rebase, say so; the lead restacks them.',
+    'Reply now in two or three lines: which slice this is, what it changes, and what you would look at first in review.',
+  ].join('\n')
