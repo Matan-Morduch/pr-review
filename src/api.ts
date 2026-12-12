@@ -530,6 +530,7 @@ export const addWorkFile = (id: string, file: { name: string; type: string; data
 
 export const runWorkStep = (id: string, body: { step: StepName } & Record<string, unknown>) => request<WorkView>(workPath('/step', id), { method: 'POST', ...json(body) })
 export const startFreshLead = (id: string) => request<WorkView>(workPath('/fresh-lead', id), { method: 'POST', ...json({}) })
+export const fetchLeads = () => request<{ leads: Record<string, string> }>('/api/work/leads')
 export const askWorkSide = (id: string, text: string) => request<WorkView>(workPath('/side', id), { method: 'POST', ...json({ text }) })
 
 export const stopWork = (id: string, team: boolean) => request<WorkView>(workPath('/stop', id), { method: 'POST', ...json({ team }) })

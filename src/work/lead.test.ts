@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { leadItem, sharedThread, takeQueue } from './lead'
+import { leadItem, leadsByTicket, sharedThread, takeQueue } from './lead'
 import type { Slice } from './work'
 
 const slice: Slice = { id: 'S1', title: 'First', lane: 'main', dependsOn: [], tasks: 2, summary: '' }
@@ -39,6 +39,12 @@ describe('leadItem', () => {
 
   it('takes the newest when a ticket has more than one', () => {
     expect(leadItem([item({ id: 'w-old' }), item({ id: 'w-new', createdAt: '2026-12-05T10:00:00.000Z' })], 'ANCR-1')?.id).toBe('w-new')
+  })
+})
+
+describe('leadsByTicket', () => {
+  it('maps each ticket that has a lead to its work item', () => {
+    expect(leadsByTicket([item(), item({ id: 'w-two', ticket: 'ANCR-2', slices: [] })])).toEqual({ 'ANCR-1': 'w-one' })
   })
 })
 

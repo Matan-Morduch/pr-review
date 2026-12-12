@@ -163,7 +163,17 @@ export const ProjectPage = ({ ticket }: { ticket: string }) => {
   useEffect(() => {
     document.title = `${ticket} — PR Review`
   }, [ticket])
-  useLeadRedirect(ticket)
+  const checkingLead = useLeadRedirect(ticket)
+  if (checkingLead)
+    return (
+      <div className="app">
+        <HubTopBar crumbs={[{ label: 'Hub', href: '?' }, { label: ticket }]} />
+        <Drawer current={{ project: ticket }} />
+        <main className="hub-page">
+          <div className="empty">Opening {ticket}…</div>
+        </main>
+      </div>
+    )
   return (
     <div className="app">
       <HubTopBar crumbs={[{ label: 'Hub', href: '?' }, { label: ticket }]} />

@@ -334,7 +334,17 @@ export const prFromUrl = (url: string): { repo: string; number: number } | null 
 }
 
 export const prLink = (pr: { repo: string; number: number }) => `?pr=${encodeURIComponent(`${pr.repo}#${pr.number}`)}&view=review`
-export const projectLink = (ticket: string) => `?project=${encodeURIComponent(ticket)}`
+const leadWork = new Map<string, string>()
+
+export const setLeadLinks = (leads: Record<string, string>) => {
+  leadWork.clear()
+  for (const [ticket, id] of Object.entries(leads)) leadWork.set(ticket.toUpperCase(), id)
+}
+
+export const projectLink = (ticket: string) => {
+  const lead = leadWork.get(ticket.toUpperCase())
+  return lead ? `?work=${encodeURIComponent(lead)}` : `?project=${encodeURIComponent(ticket)}`
+}
 
 export interface BugComment {
   id: string
