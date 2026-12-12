@@ -125,8 +125,15 @@ export const relayText = (number: number, failed: boolean, answer: string): stri
 export const HANDOFF_RULE =
   'To hand work to the Claude session of a PR, end your answer with one block per PR: <send-to-pr number="123">the exact message for that session</send-to-pr>. Only for a PR listed with a session. The app delivers it (after Matan\'s click, unless automatic actions are on) and brings the answer back to you.'
 
+export interface LeadView {
+  id: string
+  title: string
+  workMessages: number
+}
+
 export interface OrchestratorView {
   ticket: string
+  lead: LeadView | null
   machine: string
   cwd: string | null
   started: boolean
@@ -144,6 +151,16 @@ Rules:
 - Each pull request has its own Claude session that does the code work. When code work is needed, say which PR's session should do it and write the exact message for that session in a send-to-pr block (explained under the project state). The app hands it over.
 - You may read the repository you are started in, and use read-only commands (git log, git diff, gh pr view) to answer.
 - Every message starts with the current project state, made by the app. Trust it over your memory of earlier messages.
+- Answer short and concrete. Lead with the conclusion. When something is unknown, say so.`
+
+const LEAD_ROLE = (project: HubProject) => `From now on you are also the lead of project ${project.ticket}${project.title && project.title !== project.ticket ? ` ("${project.title}")` : ''} in Matan's PR review app. You wrote its spec, plan and tasks and built its stack, so you keep the whole feature in view: its tickets, the pull requests of your stack, how they are stacked, what waits on what, and what should happen next. Matan talks to you from the project's console as well as from the work page; it is one conversation.
+
+Rules:
+- You never merge pull requests, never mark them ready for review and never close them. Matan does that.
+- Code changes to your stack go to workers (subagents) in your build worktree, the way the build ran: one worker per change, test-first, then you push and rebase the branches that sit on it. Keep each slice's pull request to its slice.
+- A pull request listed with its own session can also get work with a send-to-pr block (explained under the project state). Pull requests of your stack usually have none: do their work yourself through workers.
+- You change tickets, start agents, comment on tickets and reply in Slack only with the blocks explained under the project state, never any other way. You never post to Slack or Linear on your own; only when the app hands you a reply Matan approved, and then exactly that text, once.
+- Every message from the project console starts with the current project state, made by the app. Trust it over your memory of earlier messages.
 - Answer short and concrete. Lead with the conclusion. When something is unknown, say so.`
 
 const prLine = (pr: HubProject['prs'][number], sessionOf: (number: number) => string | null) => {
@@ -164,8 +181,8 @@ export const projectState = (project: HubProject, machine: string, sessionOf: (n
     ACTION_RULE,
   ].join('\n')
 
-export const orchestratorPrompt = (input: { first: boolean; project: HubProject; machine: string; sessionOf: (number: number) => string | null; at: string; message: string; improvements?: string }): string =>
-  [input.first ? ROLE(input.project) : null, projectState(input.project, input.machine, input.sessionOf, input.at), input.improvements || null, `Message from Matan:\n${input.message}`]
+export const orchestratorPrompt = (input: { first: boolean; lead?: boolean; project: HubProject; machine: string; sessionOf: (number: number) => string | null; at: string; message: string; improvements?: string }): string =>
+  [input.first ? (input.lead ? LEAD_ROLE(input.project) : ROLE(input.project)) : null, projectState(input.project, input.machine, input.sessionOf, input.at), input.improvements || null, `Message from Matan:\n${input.message}`]
     .filter((part) => part !== null)
     .join('\n\n')
 

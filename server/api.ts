@@ -20,7 +20,7 @@ import { autoViewed, withKeysViewed } from '../src/lib/imports.ts'
 import { builderFindings } from '../src/lib/builderCheck.ts'
 import { addMachine, hostOfPr, listMachines, machineLoads, machineOfProject, machineStatuses, removeMachine, setInvestigationMachine, setPrMachine, setProjectMachine } from './machines.ts'
 import { afterHandoff, afterOrchestrator, isHandoffFollowUp, isOrchestratorFollowUp, listFromPr, relayOrchestratorAnswer, sendFromPr, orchestratorAction,
-  sendOrchestratorHandoff, loadOrchestrator, orchestratorKey, requireTicket, resetOrchestrator, runOrchestrator, stopOrchestrator } from './orchestrator.ts'
+  sendOrchestratorHandoff, loadOrchestrator, orchestratorKey, requireTicket, runKeyOf, resetOrchestrator, runOrchestrator, stopOrchestrator } from './orchestrator.ts'
 import { afterRollout, automationNotices, dismissNotice, hideRollouts, isRolloutFollowUp, loadAutomation, pollNow, recheckRollouts, saveAutomationSettings, saveHold } from './automation.ts'
 import { linearPeople, linearStates, loadBugDetail, loadBugFile, loadOpenPrs, moveProjectTicket } from './hub.ts'
 import { withOrchestratorRule } from '../src/hub/orchestrator.ts'
@@ -749,7 +749,9 @@ export const apiMiddleware = (req: IncomingMessage, res: ServerResponse) => {
   if (url.pathname === '/orchestrator/events' && req.method === 'GET') {
     const ticket = String(url.searchParams.get('ticket') ?? '').toUpperCase()
     if (/^[A-Z][A-Z0-9]*-\d+$/.test(ticket)) {
-      subscribe(orchestratorKey(ticket), res)
+      void runKeyOf(ticket)
+        .catch(() => orchestratorKey(ticket))
+        .then((key) => subscribe(key, res))
       return
     }
   }

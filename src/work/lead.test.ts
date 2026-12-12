@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest'
+import { leadItem, sharedThread } from './lead'
+import type { Slice } from './work'
+
+const slice: Slice = { id: 'S1', title: 'First', lane: 'main', dependsOn: [], tasks: 2, summary: '' }
+
+const item = (change: Record<string, unknown> = {}) => ({
+  id: 'w-one',
+  kind: 'ticket' as const,
+  ticket: 'ANCR-1',
+  archived: false,
+  started: true,
+  sessionId: '11111111-1111-1111-1111-111111111111',
+  slices: [slice],
+  createdAt: '2026-12-01T10:00:00.000Z',
+  ...change,
+})
+
+describe('leadItem', () => {
+  it('picks the ticket work item whose session wrote the spec and split it', () => {
+    expect(leadItem([item()], 'ancr-1')?.id).toBe('w-one')
+  })
+
+  it('skips items that are not a split spec of this ticket', () => {
+    const others = [
+      item({ id: 'w-other', ticket: 'ANCR-2' }),
+      item({ id: 'w-alert', kind: 'alert' }),
+      item({ id: 'w-closed', archived: true }),
+      item({ id: 'w-fresh', started: false }),
+      item({ id: 'w-nosession', sessionId: null }),
+      item({ id: 'w-unsplit', slices: [] }),
+    ]
+    expect(leadItem(others, 'ANCR-1')).toBeNull()
+  })
+
+  it('takes the newest when a ticket has more than one', () => {
+    expect(leadItem([item({ id: 'w-old' }), item({ id: 'w-new', createdAt: '2026-12-05T10:00:00.000Z' })], 'ANCR-1')?.id).toBe('w-new')
+  })
+})
+
+describe('sharedThread', () => {
+  it('shows the work chat and the project console of the lead as one conversation, in time order', () => {
+    const thread = sharedThread(
+      [
+        { role: 'me', text: 'Build all slices', at: '2026-12-01T10:00:00.000Z' },
+        { role: 'claude', text: 'Built.', at: '2026-12-01T12:00:00.000Z' },
+      ],
+      [
+        { role: 'me', text: 'What is next?', at: '2026-12-02T09:00:00.000Z' },
+        { role: 'claude', text: 'Review S1.', at: '2026-12-02T09:05:00.000Z', actions: [{ status: 'proposed' }, { status: 'done' }], handoffs: [{ state: 'proposed' }] },
+      ],
+    )
+    expect(thread.map((entry) => [entry.text, entry.fromProject, entry.waiting])).toEqual([
+      ['Build all slices', false, 0],
+      ['Built.', false, 0],
+      ['What is next?', true, 0],
+      ['Review S1.', true, 2],
+    ])
+  })
+})

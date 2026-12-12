@@ -15,6 +15,7 @@ import {
   type ClaudeRun,
   createWork,
   fetchAlerts,
+  fetchOrchestrator,
   fetchTicketsForMe,
   fetchWork,
   fetchWorkAgents,
@@ -46,6 +47,8 @@ import { slackHref } from '../lib/slackLink'
 import { withTimeout } from '../lib/timeout'
 import { reachedSteps } from '../hub/agentSteps'
 import { BuildPanel, useBuildRows } from './BuildPanel'
+import { sharedThread } from './lead'
+import type { OrchestratorMessage } from '../hub/orchestrator'
 import './work.css'
 import { TicketDraftPanel } from './TicketDraftPanel'
 
@@ -819,7 +822,26 @@ const useInspector = () => {
   return { open, toggle }
 }
 
+const useLeadMessages = (item: WorkView, runState: string): OrchestratorMessage[] => {
+  const [messages, setMessages] = useState<OrchestratorMessage[]>([])
+  const ticket = item.kind === 'ticket' && item.slices.length > 0 ? item.ticket : null
+  useEffect(() => {
+    if (!ticket) return
+    let live = true
+    fetchOrchestrator(ticket).then(
+      (view) => live && setMessages(view.lead?.id === item.id ? view.messages : []),
+      () => undefined,
+    )
+    return () => {
+      live = false
+    }
+  }, [ticket, item.id, runState])
+  return messages
+}
+
 const ChatPane = ({ item, act, onStop, run, label }: { item: WorkView; act: (work: () => Promise<WorkView>) => Promise<boolean>; onStop: () => void; run: ReturnType<typeof useRunStream>; label: string }) => {
+  const leadMessages = useLeadMessages(item, `${run?.id}:${run?.status}`)
+  const thread = sharedThread(item.messages, leadMessages)
   const [draft, setDraft] = useState(() => readText(window.localStorage, WORK_DRAFTS, item.id))
   const end = useRef<HTMLDivElement>(null)
   useEffect(() => saveText(window.localStorage, WORK_DRAFTS, item.id, draft), [item.id, draft])
@@ -827,7 +849,7 @@ const ChatPane = ({ item, act, onStop, run, label }: { item: WorkView; act: (wor
   const elapsed = useElapsed(running ? (run?.startedAt ?? null) : null)
   const liveText = running ? (run.events.filter((event) => event.t === 'text').slice(-1)[0]?.text ?? '') : ''
   const liveTool = running ? run.events.filter((event) => event.t === 'tool').slice(-1)[0]?.text : undefined
-  useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [item.messages.length, liveText.length])
+  useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [thread.length, liveText.length])
   const send = async () => {
     const text = draft.trim()
     if (!text || item.running) return
@@ -837,13 +859,25 @@ const ChatPane = ({ item, act, onStop, run, label }: { item: WorkView; act: (wor
   return (
     <div className="insp-chat claude-chat">
       <div className="insp-thread">
-        {item.messages.length === 0 && !running && <p className="muted insp-empty">Ask Claude about {who}, or tell it what you know. It is the same Claude that runs every step, on {item.machineName}.</p>}
-        {item.messages.map((message, index) => (
+        {thread.length === 0 && !running && <p className="muted insp-empty">Ask Claude about {who}, or tell it what you know. It is the same Claude that runs every step, on {item.machineName}.</p>}
+        {thread.map((message, index) => (
           <div key={index} className={`insp-msg insp-msg-${message.role}${message.failed ? ' insp-msg-failed' : ''}`}>
             <div className="insp-msg-who">
-              {message.role === 'me' ? 'You' : 'Claude'} · {timeAgo(message.at)}
+              {message.role === 'me' ? 'You' : 'Claude'}
+              {message.fromProject && (
+                <>
+                  {' · '}
+                  <a href={`?project=${item.ticket}`}>project page</a>
+                </>
+              )}{' '}
+              · {timeAgo(message.at)}
             </div>
             {message.role === 'claude' ? <ClaudeAnswer text={message.text} /> : <div className="wk-pre">{message.text}</div>}
+            {message.waiting > 0 && (
+              <a className="muted" href={`?project=${item.ticket}`}>
+                {message.waiting} button{message.waiting === 1 ? '' : 's'} waiting for you on the project page
+              </a>
+            )}
           </div>
         ))}
         {running && (
@@ -1946,6 +1980,11 @@ export const WorkPage = ({ id }: { id: string }) => {
               <button className="btn" onClick={() => setClosing(true)} title="Adds a red X in Slack if missing, cancels its Linear ticket, closes it and takes the alert off your list">
                 Not a bug: close
               </button>
+            )}
+            {item.kind === 'ticket' && item.ticket && item.slices.length > 0 && (
+              <a className="btn" href={`?project=${item.ticket}`} title="The project page: pull requests, review, automation. Its Lead chat is this same Claude session.">
+                Project page
+              </a>
             )}
             {!inspector.open && (
               <button className="btn" onClick={inspector.toggle} title="Show Claude and your context">
