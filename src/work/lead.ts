@@ -1,9 +1,9 @@
 import type { QueuedMessage, WorkItem } from './work'
 
-type LeadCandidate = Pick<WorkItem, 'id' | 'kind' | 'ticket' | 'archived' | 'started' | 'sessionId' | 'slices' | 'createdAt'>
+type LeadCandidate = Pick<WorkItem, 'id' | 'kind' | 'ticket' | 'archived' | 'started' | 'sessionId' | 'slices' | 'createdAt' | 'freshLead'>
 
 export const isLeadOf = (item: LeadCandidate, ticket: string): boolean =>
-  item.kind === 'ticket' && (item.ticket ?? '').toUpperCase() === ticket.toUpperCase() && !item.archived && item.started && item.sessionId !== null && item.slices.length > 0
+  item.kind === 'ticket' && (item.ticket ?? '').toUpperCase() === ticket.toUpperCase() && !item.archived && (item.started || item.freshLead === true) && item.sessionId !== null && item.slices.length > 0
 
 export const leadItem = <T extends LeadCandidate>(items: T[], ticket: string): T | null =>
   items.filter((item) => isLeadOf(item, ticket)).sort((left, right) => right.createdAt.localeCompare(left.createdAt))[0] ?? null

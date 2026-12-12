@@ -74,6 +74,8 @@ import {
   clarifyAgainPrompt,
   askPrompt,
   sidePrompt,
+  takeoverPrompt,
+  withFeatureNotes,
   checkPrompt,
   createTicketPrompt,
   designPrompt,
@@ -192,6 +194,7 @@ export interface Lead {
   machine: Machine
   workMessages: number
   queued: string[]
+  started: boolean
 }
 
 export const findLead = async (ticket: string): Promise<Lead | null> => {
@@ -200,10 +203,29 @@ export const findLead = async (ticket: string): Promise<Lead | null> => {
   const item = leadItem(items, ticket)
   const machine = item ? await machineById(item.machine) : null
   if (!item?.sessionId || !machine) return null
-  return { id: item.id, title: titleOf(item), sessionId: item.sessionId, key: runKey(item.id, false), machine, workMessages: item.messages.length, queued: (item.queued ?? []).filter((message) => message.to === 'lead').map((message) => message.text) }
+  return { id: item.id, title: titleOf(item), sessionId: item.sessionId, key: runKey(item.id, false), machine, started: item.started, workMessages: item.messages.length, queued: (item.queued ?? []).filter((message) => message.to === 'lead').map((message) => message.text) }
 }
 
 export const leadWorktree = async (lead: Lead): Promise<string> => ensureWorktree(await requireItem(lead.id), lead.machine)
+
+export const leadIntro = async (lead: Lead, cwd: string): Promise<string | null> => {
+  const item = await requireItem(lead.id)
+  if (item.started) return null
+  await pushFiles(item, lead.machine)
+  return [workIntro(item, remoteDir(item.id, 'files'), cwd), takeoverPrompt(item.ticket, item.specDir)].join('\n\n')
+}
+
+export const markLeadStarted = (id: string) => change(id, (item) => ({ ...item, started: true, freshLead: undefined }))
+
+export const startFreshLead = async (id: string): Promise<WorkView> => {
+  requireId(id)
+  if (currentRun(runKey(id, false))?.status === 'running') throw new HttpError(409, 'Claude is working. Stop it or wait, then start a fresh lead.')
+  const item = await change(id, (current) => {
+    if (current.kind !== 'ticket' || current.slices.length === 0 || !current.sessionId) throw new HttpError(400, 'Only a split ticket has a lead to replace')
+    return { ...current, previousSessions: [...(current.previousSessions ?? []), current.sessionId], sessionId: randomUUID(), started: false, freshLead: true }
+  })
+  return viewOf(item)
+}
 
 const MAX_QUEUED = 20
 
@@ -741,7 +763,7 @@ finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host
     await pushFiles(item, machine)
     const fresh = await requireItem(id)
     const context = unsentContext(fresh, remoteDir(id, 'files'))
-    const intro = fresh.started ? context : workIntro(fresh, remoteDir(id, 'files'), cwd)
+    const intro = fresh.started ? context : [workIntro(fresh, remoteDir(id, 'files'), cwd), fresh.freshLead ? takeoverPrompt(fresh.ticket, fresh.specDir) : ''].filter(Boolean).join('\n\n')
     sessionId = fresh.sessionId ?? randomUUID()
     resume = fresh.started
     if (step === 'ask') {
@@ -753,7 +775,7 @@ finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host
       const access = step === 'investigate' ? accessText(await checkAccess(machine)) : ''
       const stepped = withStepContext(await promptFor(fresh, step, body, payload, access), shown, body.context)
       shown = step === 'launch' && body.auto === true ? `The last run ended before every slice was built. Go on: ${((payload.slices as string[] | undefined) ?? []).join(' → ')}` : stepped.shown
-      prompt = [intro, stepped.prompt].filter(Boolean).join('\n\n')
+      prompt = [intro, fresh.kind === 'ticket' ? withFeatureNotes(step, stepped.prompt) : stepped.prompt].filter(Boolean).join('\n\n')
     }
   }
   await change(id, (current) => {
@@ -775,7 +797,7 @@ finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host
     key,
     { kind: step === 'reply' ? 'job:handover' : `work:${step}`, prompt, path: cwd, sessionId, resume, host: machine.host },
     (status, result, run) => {
-      void change(id, (current) => (team ? { ...current, teamStarted: current.teamStarted || status === 'done' } : { ...current, started: current.started || status === 'done' })).then(() => onFinish(status, result, run))
+      void change(id, (current) => (team ? { ...current, teamStarted: current.teamStarted || status === 'done' } : { ...current, started: current.started || status === 'done', freshLead: status === 'done' ? undefined : current.freshLead })).then(() => onFinish(status, result, run))
     },
     followUp,
   )

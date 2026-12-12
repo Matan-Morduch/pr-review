@@ -9,7 +9,7 @@ import { isAutomatic } from './automation.ts'
 import { hostOfPr, machineOfProject } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { repoRoot, runAsUser } from './vm.ts'
-import { continueBuild, drainQueue, findLead, type Lead, leadWorktree, queueMessage, setLeadSender, sideKey, startSideRun, stopWork } from './work.ts'
+import { continueBuild, drainQueue, findLead, type Lead, leadIntro, leadWorktree, markLeadStarted, queueMessage, setLeadSender, sideKey, startSideRun, stopWork } from './work.ts'
 import type { HubProject } from '../src/hub/hub.ts'
 import {
   fromPrKey,
@@ -148,13 +148,14 @@ const sendToLead = async (ticket: string, project: HubProject, lead: Lead, befor
   const repo = project.prs[0]?.repo ?? process.env.PR_REVIEW_DEFAULT_REPO ?? 'anchor-g/mono'
   const sessions = await sessionsOf(repo, project.prs.map((pr) => pr.number))
   const improvements = await improvementsText(ticket)
-  const first = before.leadOf !== lead.id
-  const prompt = orchestratorPrompt({ first, lead: true, project, machine: lead.machine.name, sessionOf: (number) => sessions.get(number) ?? null, at: new Date().toISOString(), message: text, improvements })
+  const first = before.leadOf !== lead.sessionId
+  const intro = await leadIntro(lead, cwd)
+  const prompt = [intro, orchestratorPrompt({ first, lead: true, project, machine: lead.machine.name, sessionOf: (number) => sessions.get(number) ?? null, at: new Date().toISOString(), message: text, improvements })].filter(Boolean).join('\n\n')
   await change(ticket, (stored) => ({
     ...stored,
     messages: retried ? stored.messages : [...stored.messages, { role: 'me', text, at: new Date().toISOString(), fromApp: fromApp || undefined }],
   }))
-  const followUp: OrchestratorFollowUp = { type: 'orchestrator', ticket, text, model, retried, hop, lead: lead.id, thenBuild: thenBuild ?? undefined }
+  const followUp: OrchestratorFollowUp = { type: 'orchestrator', ticket, text, model, retried, hop, lead: lead.id, leadSession: lead.sessionId, thenBuild: thenBuild ?? undefined }
   startRun(lead.key, { kind: 'orchestrator', prompt, path: cwd, sessionId: lead.sessionId, resume: true, host: lead.machine.host }, afterOrchestrator(followUp), followUp)
 }
 
@@ -166,6 +167,7 @@ interface OrchestratorFollowUp {
   retried: boolean
   hop?: number
   lead?: string
+  leadSession?: string
   thenBuild?: string
 }
 
@@ -184,7 +186,7 @@ export const isOrchestratorFollowUp = (value: unknown): value is OrchestratorFol
 }
 
 export const afterOrchestrator =
-  ({ ticket, text, model, retried, hop = 0, lead, thenBuild }: OrchestratorFollowUp): OnFinish =>
+  ({ ticket, text, model, retried, hop = 0, lead, leadSession, thenBuild }: OrchestratorFollowUp): OnFinish =>
   (status, result) => {
     const at = new Date().toISOString()
     const handed = status === 'done' ? parseHandoffs(result) : { text: result, handoffs: [] }
@@ -193,13 +195,14 @@ export const afterOrchestrator =
     void change(ticket, (stored) => ({
       ...stored,
       started: stored.started || (status === 'done' && !lead),
-      leadOf: lead && status === 'done' ? lead : stored.leadOf,
+      leadOf: lead && status === 'done' ? (leadSession ?? lead) : stored.leadOf,
       messages: [
         ...stored.messages,
         { role: 'claude', text: parsed.text || 'No answer.', at, failed: status === 'error' || undefined, model, handoffs: parsed.handoffs.length > 0 ? parsed.handoffs : undefined, actions: parsed.actions.length > 0 ? parsed.actions : undefined },
       ],
     }))
       .then(async () => {
+        if (lead && status === 'done') await markLeadStarted(lead)
         if (thenBuild) await continueBuild(thenBuild).catch((error: unknown) => console.error(`[pr-review] ${ticket} the build could not go on`, error))
         const leadId = (await findLead(ticket))?.id
         if (leadId) await drainQueue(leadId).catch((error: unknown) => console.error(`[pr-review] ${ticket} waiting messages could not be sent`, error))

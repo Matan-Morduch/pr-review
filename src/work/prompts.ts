@@ -401,3 +401,16 @@ export const prForkPrompt = (pr: { number: number; title: string; headRef: strin
     '- When a change here means the branches stacked on it need a rebase, say so; the lead restacks them.',
     'Reply now in two or three lines: which slice this is, what it changes, and what you would look at first in review.',
   ].join('\n')
+
+export const FEATURE_NOTES =
+  'Keep feature-notes.md next to spec.md up to date: the decisions and rulings, where the code differs from spec.md, plan.md or tasks.md and why, the stack (slice, branch, pull request), and what is still open. Update it at the end of this step and whenever a ruling changes, and commit it with the spec. It is what a fresh lead reads to take over from you.'
+
+export const withFeatureNotes = (step: string, prompt: string): string => (['plan', 'split', 'launch'].includes(step) ? `${prompt}\n\n${FEATURE_NOTES}` : prompt)
+
+export const takeoverPrompt = (ticket: string | null, specDir: string | null): string =>
+  [
+    `You are taking over as the lead of ${ticket ?? 'this ticket'} from an earlier Claude session whose conversation grew too long. That session wrote the spec and built the stack; you start fresh in the same worktree.`,
+    `Before anything else, read ${specDir ? `${specDir}/` : 'the spec folder\'s '}feature-notes.md, then spec.md, plan.md, tasks.md and work-split.md next to it. Then look at the stack: git log --oneline of each slice branch, and the open pull requests of ${ticket ?? 'the ticket'} (gh pr list --search).`,
+    'feature-notes.md holds the rulings made along the way: where it and the spec differ, the notes win. If the notes are missing or thin, say so in your answer and rebuild them from the pull requests, tasks.md and git log before you change anything.',
+    'Then answer the message below.',
+  ].join('\n')

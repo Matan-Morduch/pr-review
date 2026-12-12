@@ -29,7 +29,7 @@ import { changeFutureIdeas, loadFutureIdeas } from './futureIdeas.ts'
 import { loadFixProgress, refix, watchFix } from './fixProgress.ts'
 import { loadClosing, resolveInvestigation } from './closing.ts'
 import { afterWaits, checkWaits, endWait, isWaitFollowUp, keepWaiting, listWaits, sendPing, startWaiting } from './waits.ts'
-import { addWorkFile, adoptFixTicket, afterAlerts, afterWork, askSide, closeInvestigation, findLead, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, removeAlert, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
+import { addWorkFile, adoptFixTicket, afterAlerts, afterWork, askSide, startFreshLead, closeInvestigation, findLead, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, removeAlert, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
 import { prForkPrompt } from '../src/work/prompts.ts'
 import { listAgents } from './agents.ts'
 import { serveMedia } from './media.ts'
@@ -244,6 +244,7 @@ const forkPrFromLead = async (ref: PrRef) => {
   const ticket = await projectOfPr(ref)
   const lead = ticket ? await findLead(ticket) : null
   if (!ticket || !lead) throw new HttpError(409, 'This pull request belongs to no feature with a lead session')
+  if (!lead.started) throw new HttpError(409, 'The fresh lead has not answered yet. Send it a message first, then fork it.')
   const repo = `${ref.owner}/${ref.repo}`
   const pr = (await loadHub(false)).projects.find((project) => project.ticket === ticket)?.prs.find((candidate) => candidate.repo === repo && candidate.number === ref.number)
   if (!pr) throw new HttpError(404, `#${ref.number} is not a pull request of ${ticket}`)
@@ -598,6 +599,10 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/work/item' && req.method === 'GET') return loadWork(url.searchParams.get('id') ?? '')
   if (url.pathname === '/work/item' && req.method === 'PUT') return updateWork(url.searchParams.get('id') ?? '', await requireJson(req))
   if (url.pathname === '/work/file' && req.method === 'POST') return addWorkFile(url.searchParams.get('id') ?? '', await requireJson(req))
+  if (url.pathname === '/work/fresh-lead' && req.method === 'POST') {
+    await requireJson(req)
+    return remote(startFreshLead(url.searchParams.get('id') ?? ''))
+  }
   if (url.pathname === '/work/side' && req.method === 'POST') return remote(askSide(url.searchParams.get('id') ?? '', await requireJson(req)))
   if (url.pathname === '/work/step' && req.method === 'POST') return remote(runStep(url.searchParams.get('id') ?? '', await requireJson(req)))
   if (url.pathname === '/work/stop' && req.method === 'POST') {

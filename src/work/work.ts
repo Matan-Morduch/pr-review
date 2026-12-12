@@ -203,6 +203,8 @@ export interface WorkItem {
   slices: Slice[]
   buildMarks?: Record<string, SliceMark>
   queued?: QueuedMessage[]
+  freshLead?: boolean
+  previousSessions?: string[]
   launch: LaunchState | null
   idea: IdeaDoc | null
   ideaDoc: string | null

@@ -33,6 +33,10 @@ describe('leadItem', () => {
     expect(leadItem(others, 'ANCR-1')).toBeNull()
   })
 
+  it('keeps a fresh lead that has not answered yet', () => {
+    expect(leadItem([item({ started: false, freshLead: true })], 'ANCR-1')?.id).toBe('w-one')
+  })
+
   it('takes the newest when a ticket has more than one', () => {
     expect(leadItem([item({ id: 'w-old' }), item({ id: 'w-new', createdAt: '2026-12-05T10:00:00.000Z' })], 'ANCR-1')?.id).toBe('w-new')
   })
