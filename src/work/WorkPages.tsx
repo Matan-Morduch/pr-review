@@ -40,13 +40,15 @@ import { timeAgo } from '../lib/time'
 import { useRunStream } from '../review/useClaudeRun'
 import { Drawer, HubTopBar } from '../hub/Chrome'
 import { readNewWork, readText, saveNewWork, saveText, WORK_DRAFTS } from './localText'
-import { cleanLink, firstStep, fixTicketOf, startLinks, investigationState, ticketsOfWork, type DesignBoard, type EvidenceSource, linkKind, type LaunchMode, readySlices, type Slice, stackOrder, STAGES, type StepName, type WorkKind } from './work'
+import { canOpenStage, cleanLink, firstStep, fixTicketOf, startLinks, investigationState, ticketsOfWork, type DesignBoard, type EvidenceSource, linkKind, type LaunchMode, readySlices, type Slice, stackOrder, STAGES, type StepName, type WorkKind } from './work'
 import { type TicketNode, ticketTree } from './ticketTree'
 import { type TaskReport, taskSteps } from './task'
 import { slackHref } from '../lib/slackLink'
 import { withTimeout } from '../lib/timeout'
 import { reachedSteps } from '../hub/agentSteps'
 import { BuildPanel, useBuildRows } from './BuildPanel'
+import { FeatureStages } from './FeatureStages'
+import { OrchestratorPanel } from '../hub/OrchestratorPanel'
 import { sharedThread } from './lead'
 import type { OrchestratorMessage } from '../hub/orchestrator'
 import './work.css'
@@ -713,20 +715,52 @@ const useWork = (id: string) => {
   return { item, error, act, setError }
 }
 
-const StagesBar = ({ item }: { item: WorkView }) => {
+const StagesBar = ({ item, onOpen }: { item: WorkView; onOpen: (stage: string) => void }) => {
   const stages = STAGES[item.kind]
   const current = stages.findIndex((stage) => stage.id === item.stage)
   return (
     <ol className="wk-stages" aria-label="Stages">
       {stages.map((stage, index) => (
         <li key={stage.id} className={index < current ? 'wk-stage-done' : index === current ? 'wk-stage-on' : ''}>
-          <b>{stage.label}</b>
-          <span>{stage.detail}</span>
+          {canOpenStage(item, stage.id) && stage.id !== item.stage ? (
+            <button className="wk-stage-open" onClick={() => onOpen(stage.id)} title={`Open ${stage.label}`}>
+              <b>{stage.label}</b>
+              <span>{stage.detail}</span>
+            </button>
+          ) : (
+            <>
+              <b>{stage.label}</b>
+              <span>{stage.detail}</span>
+            </>
+          )}
         </li>
       ))}
     </ol>
   )
 }
+
+const FEATURE_VIEW = new Set(['review', 'ship', 'verify'])
+
+const isFeatureView = (item: WorkView) => item.kind === 'ticket' && item.ticket !== null && FEATURE_VIEW.has(item.stage)
+
+const EarlierMessages = ({ item }: { item: WorkView }) =>
+  item.messages.length === 0 ? null : (
+    <details className="insp-earlier">
+      <summary className="muted">
+        Earlier: {item.messages.length} messages from the spec and the build
+      </summary>
+      <div className="insp-thread">
+        {item.messages.map((message, index) => (
+          <div key={index} className={`insp-msg insp-msg-${message.role}${message.failed ? ' insp-msg-failed' : ''}`}>
+            <div className="insp-msg-who">
+              {message.role === 'me' ? 'You' : 'Claude'} · {timeAgo(message.at)}
+            </div>
+            {message.role === 'claude' ? <ClaudeAnswer text={message.text} /> : <div className="wk-pre">{message.text}</div>}
+          </div>
+        ))}
+      </div>
+    </details>
+  )
 
 const ContextPanel = ({ item, act }: { item: WorkView; act: (work: () => Promise<WorkView>) => Promise<boolean> }) => {
   const [notes, setNotes] = useState(item.notes)
@@ -955,7 +989,12 @@ const Inspector = ({ item, act, onStop, onClose, run, label }: { item: WorkView;
           <SidebarCollapseIcon size={16} />
         </button>
       </div>
-      {tab === 'chat' ? (
+      {tab === 'chat' && isFeatureView(item) ? (
+        <div className="insp-chat insp-lead">
+          <EarlierMessages item={item} />
+          <OrchestratorPanel ticket={item.ticket ?? ''} embedded />
+        </div>
+      ) : tab === 'chat' ? (
         <ChatPane item={item} act={act} onStop={onStop} run={run} label={label} />
       ) : (
         <div className="insp-context">
@@ -1343,7 +1382,7 @@ const SliceCard = ({ slice, state }: { slice: Slice; state: string }) => (
   </div>
 )
 
-const SplitView = ({ item, step, run }: { item: WorkView; step: (body: { step: StepName } & Record<string, unknown>) => void; run: ClaudeRun | null }) => {
+const SplitView = ({ item, step, run, onReview }: { item: WorkView; step: (body: { step: StepName } & Record<string, unknown>) => void; run: ClaudeRun | null; onReview?: () => void }) => {
   const [launching, setLaunching] = useState(false)
   const [mode, setMode] = useState<LaunchMode>(item.launch?.mode ?? 'herdr')
   const [parallel, setParallel] = useState(item.launch?.parallel ?? 2)
@@ -1400,7 +1439,7 @@ const SplitView = ({ item, step, run }: { item: WorkView; step: (body: { step: S
         ))}
       </div>
       {item.audits.some((audit) => audit.status !== 'pass') && <div className="banner banner-error">An audit needs you before the agents start. Ask Claude below.</div>}
-      {showBuild && <BuildPanel item={item} rows={rows} building={building} run={run} step={step} />}
+      {showBuild && <BuildPanel item={item} rows={rows} building={building} run={run} step={step} onReview={onReview} />}
       {!building && (!item.launch || item.launch.mode === 'herdr') && (
       <section className="wk-panel wk-launch">
         <h2>Start agents</h2>
@@ -1982,8 +2021,8 @@ export const WorkPage = ({ id }: { id: string }) => {
               </button>
             )}
             {item.kind === 'ticket' && item.ticket && item.slices.length > 0 && (
-              <a className="btn" href={`?project=${item.ticket}`} title="The project page: pull requests, review, automation. Its Lead chat is this same Claude session.">
-                Project page
+              <a className="btn" href={`?project=${item.ticket}&classic=1`} title="The old project page of this ticket. Everything on it is also here under Review, Ship and Verify.">
+                Old project page
               </a>
             )}
             {!inspector.open && (
@@ -1993,7 +2032,8 @@ export const WorkPage = ({ id }: { id: string }) => {
             )}
           </div>
           <WorkTitle title={item.title} onRename={(title) => void act(() => updateWork(item.id, { title }))} />
-          <StagesBar item={item} />
+          <StagesBar item={item} onOpen={(stage) => void act(() => updateWork(item.id, { stage }))} />
+          {isFeatureView(item) && item.ticket && <WaitPanel ticket={item.ticket} />}
         </header>
         {closable && <CloseInvestigation item={item} asking={closing} onAsk={setClosing} act={act} />}
         {item.warning && <div className="banner banner-error">{item.warning}</div>}
@@ -2005,7 +2045,8 @@ export const WorkPage = ({ id }: { id: string }) => {
           {item.kind === 'ticket' && item.stage === 'understand' && <UnderstandView item={item} step={step} />}
           {item.kind === 'ticket' && (item.stage === 'specify' || item.stage === 'clarify') && <ClarifyView item={item} act={act} step={step} />}
           {item.kind === 'ticket' && item.stage === 'plan' && <PlanView item={item} act={act} step={step} />}
-          {item.kind === 'ticket' && (item.stage === 'split' || item.stage === 'build') && <SplitView item={item} step={step} run={run} />}
+          {item.kind === 'ticket' && (item.stage === 'split' || item.stage === 'build') && <SplitView item={item} step={step} run={run} onReview={() => void act(() => updateWork(item.id, { stage: 'review' }))} />}
+          {isFeatureView(item) && <FeatureStages item={item} run={run} buildView={<SplitView item={item} step={step} run={run} />} />}
           {item.kind === 'ticket' && item.stage !== 'understand' && (
             <details className="wk-panel">
               <summary>What Claude understood</summary>

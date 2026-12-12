@@ -2601,3 +2601,26 @@ a.wk-fix-note { color: var(--accent); }
 .wk-build-chip-blocked, .wk-build-chip-stopped { color:#f85149; border-color:currentColor; }
 .wk-build-building { border-color:var(--accent, #4493f8); }
 .wk-build-stopped { display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:8px 10px; border:1px solid #d29922; border-radius:6px; color:var(--text, inherit); }
+
+.wk-stage-open {
+  all: unset;
+  display: flex;
+  flex-direction: column;
+  cursor: pointer;
+}
+.wk-stage-open:hover b { color: var(--accent); }
+.wk-stage-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wk-fold > summary { cursor: pointer; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.wk-fold > summary b { font-size: 15px; }
+.wk-fold-body { margin-top: 12px; }
+.wk-stack .hub-bar { margin: 10px 0 0; }
+.wk-stack-rows { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.wk-stack-row { display: grid; grid-template-columns: auto auto minmax(0, 1fr) minmax(0, auto) auto; align-items: center; gap: 10px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; }
+.wk-stack-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wk-stack-pr { color: inherit; text-decoration: none; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wk-stack-pr:hover { text-decoration: underline; }
+.wk-ship { display: grid; gap: 12px; }
+.insp-lead { overflow-y: auto; }
+.insp-earlier { padding: 8px 14px 0; }
+.insp-earlier > summary { cursor: pointer; }
+.insp-earlier .insp-thread { max-height: 40vh; padding: 10px 0; }

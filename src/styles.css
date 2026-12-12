@@ -5330,6 +5330,18 @@ body.drawer-open .layout-wide > .sidebar-expand {
   margin: 0;
 }
 
+.orchestrator-embedded {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  min-height: 0;
+}
+
+.orchestrator-embedded .orchestrator-messages {
+  max-height: none;
+}
+
 .orchestrator-messages {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

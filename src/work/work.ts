@@ -213,6 +213,10 @@ export interface WorkItem {
   resolvedAt?: string | null
 }
 
+export const FEATURE_STAGES = ['build', 'review', 'ship', 'verify'] as const
+
+export const canOpenStage = (item: Pick<WorkItem, 'kind' | 'slices'>, stage: string): boolean => item.kind === 'ticket' && item.slices.length > 0 && (FEATURE_STAGES as readonly string[]).includes(stage)
+
 export const STAGES: Record<WorkKind, { id: string; label: string; detail: string }[]> = {
   ticket: [
     { id: 'understand', label: 'Understand', detail: 'ticket, design, threads' },
@@ -221,6 +225,9 @@ export const STAGES: Record<WorkKind, { id: string; label: string; detail: strin
     { id: 'plan', label: 'Plan', detail: 'plan.md, audits' },
     { id: 'split', label: 'Split', detail: 'tasks, slices' },
     { id: 'build', label: 'Build', detail: 'agents' },
+    { id: 'review', label: 'Review', detail: 'the stack, your review' },
+    { id: 'ship', label: 'Ship', detail: 'restack, merge order' },
+    { id: 'verify', label: 'Verify', detail: 'dev test, production, bugs' },
   ],
   idea: [
     { id: 'explore', label: 'Explore', detail: 'talk it through' },
