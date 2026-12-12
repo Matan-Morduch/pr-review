@@ -6,7 +6,7 @@ export const BtwHint = ({ draft, who = 'Claude' }: { draft: string; who?: string
   return (
     <div className="btw-hint" role="status">
       <span className="btw-chip">/btw</span>
-      {question ? `A copy of ${who} answers this now, read-only, even while it works. ${who} never sees it.` : 'Write your question after /btw.'}
+      {question ? `A copy of ${who} answers this now, read-only, even while it works. ${who.charAt(0).toUpperCase()}${who.slice(1)} never sees it.` : 'Write your question after /btw.'}
     </div>
   )
 }
