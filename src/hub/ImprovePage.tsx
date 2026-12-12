@@ -1,3 +1,6 @@
+import { BtwPanel } from '../components/BtwPanel'
+import { btwQuestion, isBtw } from '../lib/btw'
+import { useBtw } from '../lib/useBtw'
 import { ChevronDownIcon, ChevronRightIcon, ScreenFullIcon, ScreenNormalIcon } from '@primer/octicons-react'
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { CollapseProvider, useCollapse, useCollapsed } from '../components/Collapse'
@@ -212,8 +215,14 @@ export const ImprovePage = () => {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [fullAt, lastClaudeAt])
+  const btw = useBtw({ kind: 'improve' })
   const send = async () => {
     const text = draft.trim()
+    const question = btwQuestion(text)
+    if (question !== null) {
+      if (question && (await btw.ask(question))) setDraft('')
+      return
+    }
     if (!text || running) return
     if (await act(() => runImprove(text))) setDraft('')
   }
@@ -314,6 +323,7 @@ export const ImprovePage = () => {
                 )}
                 <div ref={end} />
               </div>
+              {started && <BtwPanel btw={btw} />}
               {started && (
                 <form
                   className="improve-input"
@@ -328,10 +338,10 @@ export const ImprovePage = () => {
                     onKeyDown={(event) => {
                       if (keyPressed('send', event.nativeEvent, 'always')) void send()
                     }}
-                    placeholder={`Ask a follow-up, or push back on an idea${keysOf('send') ? ` (${keyLabel('send')} to send)` : ''}`}
+                    placeholder={`Ask a follow-up, or push back on an idea${keysOf('send') ? ` (${keyLabel('send')} to send)` : ''}. /btw asks a copy on the side.`}
                     rows={3}
                   />
-                  <button className="btn btn-primary" type="submit" disabled={running || !draft.trim()}>
+                  <button className="btn btn-primary" type="submit" disabled={(running && !isBtw(draft)) || !draft.trim()}>
                     Send
                   </button>
                 </form>

@@ -9,7 +9,7 @@ import { isAutomatic } from './automation.ts'
 import { hostOfPr, machineOfProject } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { repoRoot, runAsUser } from './vm.ts'
-import { continueBuild, drainQueue, findLead, type Lead, leadIntro, leadWorktree, markLeadStarted, queueMessage, setLeadSender, sideKey, startSideRun, stopWork } from './work.ts'
+import { workSession, continueBuild, drainQueue, findLead, type Lead, leadIntro, leadWorktree, markLeadStarted, queueMessage, setLeadSender, stopWork } from './work.ts'
 import type { HubProject } from '../src/hub/hub.ts'
 import {
   fromPrKey,
@@ -82,7 +82,6 @@ export const loadOrchestrator = async (ticket: string): Promise<OrchestratorView
     ticket,
     lead: lead ? { id: lead.id, title: lead.title, workMessages: lead.workMessages } : null,
     queued: lead?.queued ?? [],
-    sideRunning: lead ? currentRun(sideKey(lead.id))?.status === 'running' : false,
     machine: machine.name,
     cwd: stored.cwd,
     started: stored.started,
@@ -441,24 +440,6 @@ export const sendFromPr = async (ticket: string, body: Record<string, unknown>) 
   return listFromPr(ticket)
 }
 
-export const askLeadSide = async (ticket: string, body: Record<string, unknown>): Promise<OrchestratorView> => {
-  const text = typeof body.text === 'string' ? body.text.trim().slice(0, MAX_TEXT) : ''
-  if (!text) throw new HttpError(400, 'Write a question first')
-  const lead = await findLead(ticket)
-  if (!lead) throw new HttpError(409, `${ticket} has no lead session to copy`)
-  const at = new Date().toISOString()
-  await change(ticket, (stored) => ({ ...stored, messages: [...stored.messages, { role: 'me', text, at, side: true }] }))
-  try {
-    await startSideRun(lead.id, text, (status, answer) =>
-      change(ticket, (stored) => ({ ...stored, messages: [...stored.messages, { role: 'claude', text: answer, at: new Date().toISOString(), side: true, failed: status === 'error' || undefined, model: ORCHESTRATOR_MODEL }] })),
-    )
-  } catch (error) {
-    await change(ticket, (stored) => ({ ...stored, messages: stored.messages.filter((message) => !(message.side && message.role === 'me' && message.at === at)) }))
-    throw error
-  }
-  return loadOrchestrator(ticket)
-}
-
 setLeadSender((ticket, text, thenBuild) => send(ticket, text, ORCHESTRATOR_MODEL, false, 0, false, thenBuild))
 
 export const stopOrchestrator = async (ticket: string): Promise<OrchestratorView> => {
@@ -472,4 +453,12 @@ export const resetOrchestrator = async (ticket: string): Promise<OrchestratorVie
   if (await isBusy(ticket)) throw new HttpError(409, 'Stop the orchestrator first')
   await change(ticket, (stored) => ({ ...EMPTY, fallbackUntil: stored.fallbackUntil }))
   return loadOrchestrator(ticket)
+}
+
+export const orchestratorSession = async (ticket: string): Promise<{ sessionId: string; cwd: string; host: string } | null> => {
+  const lead = await findLead(ticket)
+  if (lead) return workSession(lead.id)
+  const stored = { ...EMPTY, ...(await readAll())[ticket] }
+  if (!stored.sessionId || !stored.cwd || !stored.started) return null
+  return { sessionId: stored.sessionId, cwd: stored.cwd, host: (await machineOfProject(ticket)).host }
 }

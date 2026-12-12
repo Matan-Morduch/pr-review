@@ -19,7 +19,7 @@ import { formatPrRef, parsePrRef, type PrRef } from '../src/lib/prRef.ts'
 import { autoViewed, withKeysViewed } from '../src/lib/imports.ts'
 import { builderFindings } from '../src/lib/builderCheck.ts'
 import { addMachine, hostOfPr, listMachines, machineLoads, machineOfProject, machineStatuses, removeMachine, setInvestigationMachine, setPrMachine, setProjectMachine } from './machines.ts'
-import { afterHandoff, afterOrchestrator, askLeadSide, isHandoffFollowUp, isOrchestratorFollowUp, listFromPr, relayOrchestratorAnswer, sendFromPr, orchestratorAction,
+import { afterHandoff, afterOrchestrator, isHandoffFollowUp, isOrchestratorFollowUp, listFromPr, relayOrchestratorAnswer, sendFromPr, orchestratorAction,
   sendOrchestratorHandoff, loadOrchestrator, orchestratorKey, requireTicket, runKeyOf, resetOrchestrator, runOrchestrator, stopOrchestrator } from './orchestrator.ts'
 import { afterRollout, automationNotices, dismissNotice, hideRollouts, isRolloutFollowUp, loadAutomation, pollNow, recheckRollouts, saveAutomationSettings, saveHold } from './automation.ts'
 import { linearPeople, linearStates, loadBugDetail, loadBugFile, loadOpenPrs, moveProjectTicket } from './hub.ts'
@@ -29,8 +29,9 @@ import { changeFutureIdeas, loadFutureIdeas } from './futureIdeas.ts'
 import { loadFixProgress, refix, watchFix } from './fixProgress.ts'
 import { loadClosing, resolveInvestigation } from './closing.ts'
 import { afterWaits, checkWaits, endWait, isWaitFollowUp, keepWaiting, listWaits, sendPing, startWaiting } from './waits.ts'
-import { addWorkFile, adoptFixTicket, afterAlerts, afterWork, askSide, listLeads, startFreshLead, closeInvestigation, findLead, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, removeAlert, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
+import { addWorkFile, adoptFixTicket, afterAlerts, afterWork, listLeads, startFreshLead, closeInvestigation, findLead, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, removeAlert, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
 import { prForkPrompt } from '../src/work/prompts.ts'
+import { afterBtw, askBtw, isBtwFollowUp, listBtw } from './btw.ts'
 import { listAgents } from './agents.ts'
 import { serveMedia } from './media.ts'
 import { afterJob, agentTranscript, devtestStates, dismissBug, rewriteReport, isJobFollowUp, jobNotices, messageAgent, retryAgent, listJobs, markJobSeen, onFixOpenedPr, requestJob, stopJob } from './jobs.ts'
@@ -462,7 +463,7 @@ const startOrderRun = (ref: PrRef, request: RunRequest, mode: OrderMode) => {
 }
 
 const resumedRuns = resumeKeptRuns((_key, _run, followUp) =>
-  isReviewFollowUp(followUp) ? afterReview(followUp) : isOrderFollowUp(followUp) ? afterOrder(followUp) : isMergeFixFollowUp(followUp) ? afterMergeFix(followUp) : isExplainFollowUp(followUp) ? afterExplain(followUp) : isOrchestratorFollowUp(followUp) ? afterOrchestrator(followUp) : isRolloutFollowUp(followUp) ? afterRollout(followUp) : isHandoffFollowUp(followUp) ? afterHandoff(followUp) : isJobFollowUp(followUp) ? afterJob(followUp) : isWorkFollowUp(followUp) ? afterWork(followUp) : isAlertsFollowUp(followUp) ? afterAlerts(followUp) : isWaitFollowUp(followUp) ? afterWaits(followUp) : undefined,
+  isReviewFollowUp(followUp) ? afterReview(followUp) : isOrderFollowUp(followUp) ? afterOrder(followUp) : isMergeFixFollowUp(followUp) ? afterMergeFix(followUp) : isExplainFollowUp(followUp) ? afterExplain(followUp) : isOrchestratorFollowUp(followUp) ? afterOrchestrator(followUp) : isRolloutFollowUp(followUp) ? afterRollout(followUp) : isHandoffFollowUp(followUp) ? afterHandoff(followUp) : isJobFollowUp(followUp) ? afterJob(followUp) : isWorkFollowUp(followUp) ? afterWork(followUp) : isAlertsFollowUp(followUp) ? afterAlerts(followUp) : isWaitFollowUp(followUp) ? afterWaits(followUp) : isBtwFollowUp(followUp) ? afterBtw(followUp) : undefined,
 )
 if (resumedRuns.length > 0) console.log(`[pr-review] following again after a restart: ${resumedRuns.join(', ')}`)
 
@@ -549,7 +550,6 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/jobs/stop' && req.method === 'POST') return stopJob(requireTicket(url.searchParams.get('ticket')), await requireJson(req))
   if (url.pathname === '/automation/linear-states' && req.method === 'GET') return remote(linearStates(requireTicket(url.searchParams.get('ticket'))).then((states) => ({ states })))
   if (url.pathname === '/orchestrator' && req.method === 'GET') return loadOrchestrator(requireTicket(url.searchParams.get('ticket')))
-  if (url.pathname === '/orchestrator/side' && req.method === 'POST') return remote(askLeadSide(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))
   if (url.pathname === '/orchestrator/run' && req.method === 'POST') return remote(runOrchestrator(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))
   if (url.pathname === '/orchestrator/from-pr' && req.method === 'GET') return listFromPr(requireTicket(url.searchParams.get('ticket')))
   if (url.pathname === '/orchestrator/from-pr' && req.method === 'POST') return remote(sendFromPr(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))
@@ -600,11 +600,12 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/work/item' && req.method === 'PUT') return updateWork(url.searchParams.get('id') ?? '', await requireJson(req))
   if (url.pathname === '/work/file' && req.method === 'POST') return addWorkFile(url.searchParams.get('id') ?? '', await requireJson(req))
   if (url.pathname === '/work/leads' && req.method === 'GET') return listLeads()
+  if (url.pathname === '/btw' && req.method === 'GET') return listBtw(Object.fromEntries(url.searchParams))
+  if (url.pathname === '/btw' && req.method === 'POST') return remote(askBtw(await requireJson(req)))
   if (url.pathname === '/work/fresh-lead' && req.method === 'POST') {
     await requireJson(req)
     return remote(startFreshLead(url.searchParams.get('id') ?? ''))
   }
-  if (url.pathname === '/work/side' && req.method === 'POST') return remote(askSide(url.searchParams.get('id') ?? '', await requireJson(req)))
   if (url.pathname === '/work/step' && req.method === 'POST') return remote(runStep(url.searchParams.get('id') ?? '', await requireJson(req)))
   if (url.pathname === '/work/stop' && req.method === 'POST') {
     const body = await requireJson(req)

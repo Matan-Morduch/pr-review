@@ -1,3 +1,6 @@
+import { BtwPanel } from './BtwPanel'
+import { btwQuestion } from '../lib/btw'
+import { useBtw } from '../lib/useBtw'
 import { ScreenFullIcon, ScreenNormalIcon, SyncIcon } from '@primer/octicons-react'
 import { keyHint, keyLabel, keyPressed, keysOf } from '../lib/settings'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -172,6 +175,7 @@ export const ConsoleTab = ({ review, pr, draft, onDraft, onBack, focus, onToggle
       setSentToOrchestrator((await sendFromPr(ticket, prNumber, text)).sent)
     },
   }
+  const btw = useBtw({ kind: 'pr', ref: pr })
   const keptKey = target ? `${pr}|${target.cwd}|${target.sessionId}` : null
   const remembered = keptKey ? kept.get(keptKey) : undefined
   const [transcript, setTranscript] = useState<Transcript | null>(remembered?.transcript ?? null)
@@ -269,6 +273,11 @@ export const ConsoleTab = ({ review, pr, draft, onDraft, onBack, focus, onToggle
   const send = async () => {
     const text = draft.trim()
     if (!text || !target) return
+    const question = btwQuestion(text)
+    if (question !== null) {
+      if (question && (await btw.ask(question))) onDraft('')
+      return
+    }
     stickToBottom.current = true
     if (await review.sendChat(text)) onDraft('')
   }
@@ -387,10 +396,11 @@ export const ConsoleTab = ({ review, pr, draft, onDraft, onBack, focus, onToggle
 
       </div>
 
+      <BtwPanel btw={btw} />
       <div className="console-input">
         <textarea
           value={draft}
-          placeholder={busy ? 'Claude is busy — your message is queued and sent when it is free' : `Message the session…${keysOf('send') ? `  (${keyLabel('send')} to send)` : ''}`}
+          placeholder={busy ? 'Claude is busy — your message is queued and sent when it is free' : `Message the session…${keysOf('send') ? `  (${keyLabel('send')} to send)` : ''} · /btw asks a copy on the side`}
           onChange={(event) => onDraft(event.target.value)}
           onKeyDown={(event) => {
             if (keyPressed('send', event.nativeEvent, 'always')) void send()

@@ -1,0 +1,41 @@
+import { useState } from 'react'
+import { timeAgo } from '../lib/time'
+import type { Btw } from '../lib/useBtw'
+import { ClaudeAnswer } from './ClaudeAnswer'
+
+const SHOWN = 3
+
+export const BtwPanel = ({ btw }: { btw: Btw }) => {
+  const [all, setAll] = useState(false)
+  if (btw.entries.length === 0 && !btw.error) return null
+  const shown = all ? btw.entries : btw.entries.slice(-SHOWN)
+  return (
+    <section className="btw" aria-label="By the way">
+      <div className="btw-head">
+        <strong>/btw</strong>
+        <span className="muted">answered by a copy of Claude; the conversation never sees these</span>
+        <span className="file-spacer" />
+        {btw.entries.length > SHOWN && (
+          <button className="link-button" onClick={() => setAll(!all)}>
+            {all ? 'Show the last few' : `Show all ${btw.entries.length}`}
+          </button>
+        )}
+      </div>
+      {shown.map((entry) => (
+        <div key={entry.id} className={`btw-entry${entry.status === 'error' ? ' btw-failed' : ''}`}>
+          <div className="btw-question">
+            <span className="muted">You · {timeAgo(entry.at)}</span> {entry.question}
+          </div>
+          {entry.status === 'running' ? (
+            <div className="muted">
+              <span className="spinner" /> answering…
+            </div>
+          ) : (
+            <ClaudeAnswer text={entry.answer} />
+          )}
+        </div>
+      ))}
+      {btw.error && <div className="banner banner-error">{btw.error}</div>}
+    </section>
+  )
+}

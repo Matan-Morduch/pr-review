@@ -154,3 +154,8 @@ export const markImproveNotes = async (body: Record<string, unknown>): Promise<I
   })
   return loadImprove()
 }
+
+export const improveSession = async (): Promise<{ sessionId: string; cwd: string; local: true } | null> => {
+  const stored = await readStored()
+  return stored.sessionId && stored.cwd && stored.started ? { sessionId: stored.sessionId, cwd: stored.cwd, local: true } : null
+}

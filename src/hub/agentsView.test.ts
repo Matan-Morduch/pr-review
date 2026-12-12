@@ -21,6 +21,8 @@ describe('naming a Claude run that is not a job', () => {
 
   it('the orchestrator and the alert read have their own names', () => {
     expect(describeRun('work:w-abc123', 'orchestrator', works).title).toBe('Lead')
+    expect(describeRun('btw:pr:anchor-g/mono#14023', 'btw', works)).toEqual({ title: '/btw question', subject: '#14023', href: '?pr=anchor-g%2Fmono%2314023&tab=console', ticket: null })
+    expect(describeRun('btw:orchestrator:ANCR-1', 'btw', works).title).toBe('/btw question')
     expect(describeRun('orchestrator:ancr-8052', 'orchestrator', works)).toEqual({ title: 'Orchestrator', subject: 'ANCR-8052', href: '?project=ANCR-8052', ticket: 'ANCR-8052' })
     expect(describeRun('work-alerts', 'work-alerts', works).title).toBe('Read the alert channels')
   })

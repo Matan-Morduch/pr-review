@@ -12,7 +12,6 @@ import { type ClipboardEvent, type ReactNode, useCallback, useEffect, useRef, us
 import {
   addWorkFile,
   type AlertsView,
-  askWorkSide,
   startFreshLead,
   type ClaudeRun,
   createWork,
@@ -52,6 +51,9 @@ import { BuildPanel, useBuildRows } from './BuildPanel'
 import { FeatureStages } from './FeatureStages'
 import { OrchestratorPanel } from '../hub/OrchestratorPanel'
 import { sharedThread } from './lead'
+import { BtwPanel } from '../components/BtwPanel'
+import { BTW_HINT, btwQuestion, isBtw } from '../lib/btw'
+import { useBtw } from '../lib/useBtw'
 import type { OrchestratorMessage } from '../hub/orchestrator'
 import './work.css'
 import { TicketDraftPanel } from './TicketDraftPanel'
@@ -886,11 +888,16 @@ const ChatPane = ({ item, act, onStop, run, label }: { item: WorkView; act: (wor
   const liveText = running ? (run.events.filter((event) => event.t === 'text').slice(-1)[0]?.text ?? '') : ''
   const liveTool = running ? run.events.filter((event) => event.t === 'tool').slice(-1)[0]?.text : undefined
   useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [thread.length, liveText.length])
+  const btw = useBtw({ kind: 'work', id: item.id })
   const send = async (how: 'now' | 'queue' | 'side' = item.running ? 'queue' : 'now') => {
     const text = draft.trim()
     if (!text) return
-    const sent = how === 'side' ? await act(() => askWorkSide(item.id, text)) : await act(() => runWorkStep(item.id, { step: 'ask', text, queue: how === 'queue' }))
-    if (sent) setDraft('')
+    const question = how === 'side' ? text : btwQuestion(text)
+    if (question !== null) {
+      if (question && (await btw.ask(question))) setDraft('')
+      return
+    }
+    if (await act(() => runWorkStep(item.id, { step: 'ask', text, queue: how === 'queue' }))) setDraft('')
   }
   const queued = item.queued ?? []
   const who = item.kind === 'alert' ? 'this alert' : item.kind === 'idea' ? 'this idea' : item.kind === 'task' ? 'this task' : (item.ticket ?? 'this ticket')
@@ -924,13 +931,6 @@ const ChatPane = ({ item, act, onStop, run, label }: { item: WorkView; act: (wor
             <div className="wk-pre">{message.text}</div>
           </div>
         ))}
-        {item.sideRunning && (
-          <div className="insp-msg insp-msg-claude">
-            <div className="insp-msg-who">
-              <span className="spinner" /> Side answer · a copy of Claude is answering
-            </div>
-          </div>
-        )}
         {running && (
           <div className="insp-msg insp-msg-claude insp-msg-live">
             <div className="insp-msg-who">
@@ -946,6 +946,7 @@ const ChatPane = ({ item, act, onStop, run, label }: { item: WorkView; act: (wor
         )}
         <div ref={end} />
       </div>
+      <BtwPanel btw={btw} />
       <form
         className="insp-compose"
         onSubmit={(event) => {
@@ -960,7 +961,7 @@ const ChatPane = ({ item, act, onStop, run, label }: { item: WorkView; act: (wor
             if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) void send()
           }}
           rows={3}
-          placeholder="Ask, or add what you know"
+          placeholder={`Ask, or add what you know. ${BTW_HINT}`}
           aria-label={`Message Claude about ${who}`}
         />
         <div className="insp-compose-bar">
@@ -974,13 +975,13 @@ const ChatPane = ({ item, act, onStop, run, label }: { item: WorkView; act: (wor
               <button
                 type="button"
                 className="btn"
-                disabled={!draft.trim() || item.sideRunning || !item.started}
+                disabled={!draft.trim() || btw.running || !item.started}
                 onClick={() => void send('side')}
                 title="A copy of this Claude session answers now, from what it knows and read-only checks. It changes nothing, and the main session never sees it."
               >
                 Ask on the side
               </button>
-              <button type="button" className="btn btn-primary" disabled={!draft.trim()} onClick={() => void send('queue')} title="Claude gets it as soon as the current run ends">
+              <button type="button" className="btn btn-primary" disabled={!draft.trim()} onClick={() => void send(isBtw(draft) ? 'now' : 'queue')} title="Claude gets it as soon as the current run ends">
                 Send when free
               </button>
             </>
@@ -2007,10 +2008,10 @@ export const WorkPage = ({ id }: { id: string }) => {
     void act(() => fetchWork(id))
   }, [runState, id, act])
   useEffect(() => {
-    if (!item?.running && !item?.teamRunning && !item?.sideRunning) return
-    const timer = window.setInterval(() => void act(() => fetchWork(id)), item.sideRunning ? 5000 : 15_000)
+    if (!item?.running && !item?.teamRunning) return
+    const timer = window.setInterval(() => void act(() => fetchWork(id)), 15_000)
     return () => window.clearInterval(timer)
-  }, [item?.running, item?.teamRunning, item?.sideRunning, id, act])
+  }, [item?.running, item?.teamRunning, id, act])
   const step = (body: { step: StepName } & Record<string, unknown>) => void act(() => runWorkStep(id, body))
   const inspector = useInspector()
   const [closing, setClosing] = useState(false)

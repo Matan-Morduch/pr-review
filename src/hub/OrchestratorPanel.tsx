@@ -1,8 +1,11 @@
 import { ClaudeAnswer } from '../components/ClaudeAnswer'
 import { useLockScroll } from '../lib/useLockScroll'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { askLeadSide, fetchOrchestrator, orchestratorEventsUrl, relayOrchestratorAnswer, resetOrchestrator, runOrchestratorAction, runOrchestrator, sendOrchestratorHandoff, stopOrchestrator } from '../api'
+import { fetchOrchestrator, orchestratorEventsUrl, relayOrchestratorAnswer, resetOrchestrator, runOrchestratorAction, runOrchestrator, sendOrchestratorHandoff, stopOrchestrator } from '../api'
 import { ClaudeText } from '../components/Markdown'
+import { BtwPanel } from '../components/BtwPanel'
+import { btwQuestion, isBtw } from '../lib/btw'
+import { useBtw } from '../lib/useBtw'
 import { formatDuration, useElapsed } from '../lib/duration'
 import { keyLabel, keyPressed, keysOf } from '../lib/settings'
 import { timeAgo } from '../lib/time'
@@ -179,7 +182,7 @@ export const OrchestratorPanel = ({ ticket, embedded = false }: { ticket: string
   useEffect(() => {
     void act(() => fetchOrchestrator(ticket))
   }, [ticket, runState, act])
-  const waiting = view?.sideRunning === true || (view?.queued.length ?? 0) > 0 || view?.messages.some((message) => message.handoffs?.some((handoff) => handoff.state === 'sent') || message.actions?.some((action) => action.status === 'running')) === true
+  const waiting = (view?.queued.length ?? 0) > 0 || view?.messages.some((message) => message.handoffs?.some((handoff) => handoff.state === 'sent') || message.actions?.some((action) => action.status === 'running')) === true
   useEffect(() => {
     if (!waiting || !open) return
     const timer = window.setInterval(() => document.visibilityState === 'visible' && void act(() => fetchOrchestrator(ticket)), 8000)
@@ -206,15 +209,21 @@ export const OrchestratorPanel = ({ ticket, embedded = false }: { ticket: string
     if (open && (messageCount > 0 || running || sending !== null)) end.current?.scrollIntoView({ block: 'nearest' })
   }, [open, messageCount, running, liveText.length, sending, full])
   const lead = view?.lead ?? null
+  const btw = useBtw({ kind: 'orchestrator', ticket })
   const send = async (how: 'now' | 'queue' | 'side' = running ? 'queue' : 'now') => {
     const text = draft.trim()
     if (!text || busySending.current) return
-    if (how !== 'now' && !lead) return
+    const question = how === 'side' ? text : btwQuestion(text)
+    if (question !== null) {
+      if (question && (await btw.ask(question))) setDraft('')
+      return
+    }
+    if (how === 'queue' && !lead) return
     if (how === 'now' && running) return
     busySending.current = true
     if (how === 'now') setSending(text)
     setDraft('')
-    const sent = await act(() => (how === 'side' ? askLeadSide(ticket, text) : runOrchestrator(ticket, text, how === 'queue')))
+    const sent = await act(() => runOrchestrator(ticket, text, how === 'queue'))
     if (!sent) setDraft(text)
     setSending(null)
     busySending.current = false
@@ -309,14 +318,6 @@ export const OrchestratorPanel = ({ ticket, embedded = false }: { ticket: string
                   <div className="improve-note-text">{text}</div>
                 </div>
               ))}
-              {view?.sideRunning && (
-                <div className="improve-message improve-message-claude">
-                  <div className="improve-message-who muted">
-                    <span className="spinner" />
-                    Side answer · a copy of the lead is answering
-                  </div>
-                </div>
-              )}
               {sending !== null && (
                 <>
                   <div className="improve-message improve-message-me">
@@ -343,6 +344,7 @@ export const OrchestratorPanel = ({ ticket, embedded = false }: { ticket: string
               )}
               <div ref={end} />
             </div>
+            <BtwPanel btw={btw} />
             <form
               className="improve-input"
               onSubmit={(event) => {
@@ -356,7 +358,7 @@ export const OrchestratorPanel = ({ ticket, embedded = false }: { ticket: string
                 onKeyDown={(event) => {
                   if (keyPressed('send', event.nativeEvent, 'always')) void send()
                 }}
-                placeholder={`Message the ${view?.lead ? 'lead' : 'orchestrator'} of ${ticket}${keysOf('send') ? ` (${keyLabel('send')} to send)` : ''}`}
+                placeholder={`Message the ${view?.lead ? 'lead' : 'orchestrator'} of ${ticket}${keysOf('send') ? ` (${keyLabel('send')} to send)` : ''}. /btw asks a copy on the side.`}
                 rows={3}
               />
               {running && lead ? (
@@ -364,7 +366,7 @@ export const OrchestratorPanel = ({ ticket, embedded = false }: { ticket: string
                   <button
                     className="btn"
                     type="button"
-                    disabled={!draft.trim() || view?.sideRunning === true}
+                    disabled={!draft.trim() || btw.running}
                     onClick={() => void send('side')}
                     title="A copy of the lead answers now, from what it knows and read-only checks. It changes nothing, and the lead never sees it."
                   >
@@ -375,7 +377,7 @@ export const OrchestratorPanel = ({ ticket, embedded = false }: { ticket: string
                   </button>
                 </div>
               ) : (
-                <button className="btn btn-primary" type="submit" disabled={running || sending !== null || !draft.trim()}>
+                <button className="btn btn-primary" type="submit" disabled={(running && !isBtw(draft)) || sending !== null || !draft.trim()}>
                   {sending !== null && <span className="spinner" />}
                   Send
                 </button>

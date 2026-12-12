@@ -136,7 +136,6 @@ export interface OrchestratorView {
   ticket: string
   lead: LeadView | null
   queued: string[]
-  sideRunning: boolean
   machine: string
   cwd: string | null
   started: boolean

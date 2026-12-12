@@ -393,3 +393,9 @@ export const jobNotices = async (): Promise<ServerNotice[]> =>
     text: jobSummary(job),
     link: `?project=${encodeURIComponent(job.ticket)}`,
   }))
+
+export const jobSession = async (id: string): Promise<{ sessionId: string; cwd: string; host: string } | null> => {
+  const job = await findJob(id)
+  if (!job.sessionId || !job.cwd) return null
+  return { sessionId: job.sessionId, cwd: job.cwd, host: (await machineOfProject(job.ticket)).host }
+}
