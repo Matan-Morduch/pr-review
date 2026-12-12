@@ -145,6 +145,12 @@ describe('applying a step result', () => {
     expect(server.applyResult({ ...base(), slices: [] }, 'launch', 'done', 'No line.', payload, AT).launch?.started).toEqual([])
   })
 
+  it('a launch result keeps the build goal', () => {
+    const goal = { active: true, runs: 2, idle: 0, stopped: null }
+    const item: WorkItem = { ...base(), slices: [], launch: { mode: 'stacked', parallel: 2, started: [], at: AT, goal } }
+    expect(server.applyResult(item, 'launch', 'done', '{"started": ["S1"]}', { mode: 'stacked', parallel: 2, slices: ['S1'] }, AT).launch?.goal).toEqual(goal)
+  })
+
   it('launch records the started slices; create-ticket turns an idea into a ticket', () => {
     const launched = server.applyResult({ ...base(), slices: [] }, 'launch', 'done', '{"started":["S1"]}', { mode: 'herdr', parallel: 3, slices: ['S1', 'F1'] }, AT)
     expect(launched.launch).toMatchObject({ mode: 'herdr', parallel: 3, started: ['S1', 'F1'] })

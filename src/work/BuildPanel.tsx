@@ -5,6 +5,7 @@ import { appLinkOfPr } from '../hub/openPrs'
 import { useHub } from '../hub/useHub'
 import { formatDuration, useElapsed } from '../lib/duration'
 import { timeAgo } from '../lib/time'
+import { MAX_GOAL_RUNS } from './buildGoal'
 import { type BuildPr, type BuildRow, buildRows, buildSummary, mergeMarks, type RowState, sliceMarks, startedMarks, unfinished, waitsFor } from './buildProgress'
 import type { Slice, StepName } from './work'
 
@@ -64,6 +65,7 @@ const StatusLine = ({ item, rows, building, run, step }: { item: WorkView; rows:
     const timer = window.setTimeout(() => setContinuing(false), 20_000)
     return () => window.clearTimeout(timer)
   }, [continuing, item.running])
+  const goal = item.launch?.goal
   const launchRun = run?.kind === 'work:launch' ? run : null
   const elapsed = useElapsed(building ? (launchRun?.startedAt ?? item.step?.startedAt ?? null) : null)
   if (building) {
@@ -71,10 +73,13 @@ const StatusLine = ({ item, rows, building, run, step }: { item: WorkView; rows:
     return (
       <div className="wk-running">
         <span className="spinner" /> Claude is building · {formatDuration(elapsed)}
+        {goal?.active ? ` · run ${goal.runs}` : ''}
         {tool ? <span className="muted"> · {tool.slice(0, 160)}</span> : null}
+        {goal?.active && <div className="muted">Goal: every slice built. If a run ends early, the app starts Claude again (up to {MAX_GOAL_RUNS} runs). It stops when Claude needs you, after two runs in a row without progress, or when you press Stop.</div>}
       </div>
     )
   }
+  if (goal?.active) return <div className="muted">The run ended early. Starting the next run…</div>
   const left = unfinished(rows)
   if (left.length === 0) return <div className="muted">Every slice is done.</div>
   const launch = item.launch
@@ -83,6 +88,7 @@ const StatusLine = ({ item, rows, building, run, step }: { item: WorkView; rows:
   return (
     <div className="wk-build-stopped">
       <span>
+        {goal?.stopped ? <b>{goal.stopped} </b> : null}
         The build run ended{ended} with {left.length} of {rows.length} slices not done. Nothing is building now. Work an agent left unfinished stays in the worktree.
       </span>
       <button

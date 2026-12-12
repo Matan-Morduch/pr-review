@@ -163,6 +163,9 @@ const SLICE_PROGRESS =
 
 const STAY = 'Run each slice\'s subagent in the foreground and wait for it: this run ends when your answer ends, and a subagent still working in the background is stopped with it. Do not end your answer while a slice is still being built. End it only when every slice is done, or when you are blocked and need Matan; then say which slices are done, which one stopped where, and what is left.'
 
+const GOAL_JSON = '{"started": ["S1", "S2"], "done": ["S1"], "blocked": ""}'
+const GOAL_FIELDS = 'In that line, started lists every slice that has begun, done every slice that is finished, and blocked says in one sentence what you need from Matan, or stays empty. When the line shows slices not done and nothing blocked, the app starts you again to go on, so only fill blocked when you truly cannot continue without Matan.'
+
 const resumeText = (already: readonly string[]) =>
   already.length > 0 ? `${already.join(', ')} ${already.length === 1 ? 'was' : 'were'} already started by an earlier run that stopped. First look at the worktree, the branches and the pull requests to see how far each got, keep the work already there, and go on from that point.` : ''
 
@@ -179,7 +182,8 @@ export const launchPrompt = (slices: readonly Slice[], mode: LaunchMode, paralle
         SLICE_PROGRESS,
         STAY,
         ANSWER_LAST,
-        '{"started": ["S1", "S2"]}',
+        GOAL_FIELDS,
+        GOAL_JSON,
       ]
         .filter(Boolean)
         .join('\n')
@@ -192,7 +196,7 @@ export const launchPrompt = (slices: readonly Slice[], mode: LaunchMode, paralle
           : `Use subagents, following the orchestrating-speckit-subagents skill: one worktree per slice, one subagent per slice, review each result before the next. ${SLICE_PROGRESS} ${STAY}`,
         'Each slice ends as a draft pull request. Never merge and never mark a pull request ready.',
         ANSWER_LAST,
-        '{"started": ["S1"]}',
+        ...(mode === 'herdr' ? ['{"started": ["S1"]}'] : [GOAL_FIELDS, GOAL_JSON]),
       ]
         .filter(Boolean)
         .join('\n')

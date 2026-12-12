@@ -1,3 +1,4 @@
+import type { BuildGoal } from './buildGoal'
 import type { SliceMark } from './buildProgress'
 import type { DecisionSet } from './decisions'
 import type { TaskState } from './task'
@@ -116,6 +117,7 @@ export interface LaunchState {
   parallel: number
   started: string[]
   at: string
+  goal?: BuildGoal
 }
 
 export interface IdeaDoc {
