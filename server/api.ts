@@ -29,7 +29,7 @@ import { changeFutureIdeas, loadFutureIdeas } from './futureIdeas.ts'
 import { loadFixProgress, refix, watchFix } from './fixProgress.ts'
 import { loadClosing, resolveInvestigation } from './closing.ts'
 import { afterWaits, checkWaits, endWait, isWaitFollowUp, keepWaiting, listWaits, sendPing, startWaiting } from './waits.ts'
-import { addWorkFile, adoptFixTicket, afterAlerts, afterWork, askSide, startFreshLead, closeInvestigation, findLead, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, removeAlert, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
+import { addWorkFile, adoptFixTicket, afterAlerts, afterWork, askSide, listLeads, startFreshLead, closeInvestigation, findLead, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, removeAlert, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
 import { prForkPrompt } from '../src/work/prompts.ts'
 import { listAgents } from './agents.ts'
 import { serveMedia } from './media.ts'
@@ -599,6 +599,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/work/item' && req.method === 'GET') return loadWork(url.searchParams.get('id') ?? '')
   if (url.pathname === '/work/item' && req.method === 'PUT') return updateWork(url.searchParams.get('id') ?? '', await requireJson(req))
   if (url.pathname === '/work/file' && req.method === 'POST') return addWorkFile(url.searchParams.get('id') ?? '', await requireJson(req))
+  if (url.pathname === '/work/leads' && req.method === 'GET') return listLeads()
   if (url.pathname === '/work/fresh-lead' && req.method === 'POST') {
     await requireJson(req)
     return remote(startFreshLead(url.searchParams.get('id') ?? ''))

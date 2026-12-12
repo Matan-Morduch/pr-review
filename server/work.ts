@@ -14,7 +14,7 @@ import { reachedSteps } from '../src/hub/agentSteps.ts'
 import { mergeMarks, sliceMarks } from '../src/work/buildProgress.ts'
 import { blockedIn, type BuildGoal, doneIn, nextGoal, PROGRESS_TOOL_CALLS, startGoal } from '../src/work/buildGoal.ts'
 import { parseTaskPlan, parseTaskReport } from '../src/work/task.ts'
-import { leadItem, takeQueue } from '../src/work/lead.ts'
+import { leadItem, leadsByTicket, takeQueue } from '../src/work/lead.ts'
 import {
   ALERT_CHANNELS,
   type AlertEntry,
@@ -204,6 +204,12 @@ export const findLead = async (ticket: string): Promise<Lead | null> => {
   const machine = item ? await machineById(item.machine) : null
   if (!item?.sessionId || !machine) return null
   return { id: item.id, title: titleOf(item), sessionId: item.sessionId, key: runKey(item.id, false), machine, started: item.started, workMessages: item.messages.length, queued: (item.queued ?? []).filter((message) => message.to === 'lead').map((message) => message.text) }
+}
+
+export const listLeads = async (): Promise<{ leads: Record<string, string> }> => {
+  const names = await readdir(WORK_DIR).catch(() => [] as string[])
+  const items = (await Promise.all(names.filter((name) => name.endsWith('.json')).map((name) => readItem(name.slice(0, -5))))).filter((item): item is WorkItem => item !== null)
+  return { leads: leadsByTicket(items) }
 }
 
 export const leadWorktree = async (lead: Lead): Promise<string> => ensureWorktree(await requireItem(lead.id), lead.machine)

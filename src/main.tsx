@@ -8,7 +8,8 @@ import { NewWorkPage, StartPage, WorkPage } from './work/WorkPages'
 import { TodayPage } from './work/TodayPage'
 import { MergeQueuePage } from './work/MergeQueuePage'
 import { AgentConsolePage, AgentsPage } from './work/AgentsPage'
-import { TICKET_ID } from './hub/hub'
+import { setLeadLinks, TICKET_ID } from './hub/hub'
+import { fetchLeads } from './api'
 import { restorePaneWidths } from './lib/paneWidth'
 import { refreshHub } from './hub/useHub'
 import { listenForPages, pageVisit, subscribeToPages } from './lib/pageHistory'
@@ -39,6 +40,7 @@ const Root = () => {
   const visit = useSyncExternalStore(subscribeToPages, pageVisit)
   useEffect(() => {
     if (visit > 0) void refreshHub(false)
+    if (visit > 0) void loadLeadLinks()
   }, [visit])
   const params = new URLSearchParams(window.location.search)
   const project = (params.get('project') ?? '').toUpperCase()
@@ -81,9 +83,13 @@ const Root = () => {
   )
 }
 
+const loadLeadLinks = () => fetchLeads().then(({ leads }) => setLeadLinks(leads), () => undefined)
+
 restorePaneWidths()
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <Root />
-  </StrictMode>,
+void Promise.race([loadLeadLinks(), new Promise((resolve) => window.setTimeout(resolve, 1500))]).then(() =>
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <Root />
+    </StrictMode>,
+  ),
 )

@@ -25,20 +25,25 @@ export const LinearNotice = ({ linear }: { linear: boolean }) =>
     </div>
   )
 
-export const useLeadRedirect = (ticket: string) => {
+export const useLeadRedirect = (ticket: string): boolean => {
+  const classic = new URLSearchParams(window.location.search).get('classic') === '1'
+  const [checking, setChecking] = useState(!classic)
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('classic') === '1') return
+    if (classic) return
     let live = true
     fetchOrchestrator(ticket).then(
       (view) => {
-        if (live && view.lead) window.location.replace(`?work=${view.lead.id}`)
+        if (!live) return
+        if (view.lead) window.location.replace(`?work=${view.lead.id}`)
+        else setChecking(false)
       },
-      () => undefined,
+      () => live && setChecking(false),
     )
     return () => {
       live = false
     }
-  }, [ticket])
+  }, [ticket, classic])
+  return checking
 }
 
 export const ProjectTree = ({ project }: { project: HubProject }) => {
