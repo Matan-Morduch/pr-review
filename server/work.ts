@@ -51,6 +51,7 @@ import {
   launchModeOf,
   readySlices,
   stackOrder,
+  canOpenStage,
   safeFileName,
   shapeWork,
   type StepName,
@@ -243,6 +244,10 @@ export const updateWork = async (id: string, body: Record<string, unknown>): Pro
       next = { ...next, ticket }
     }
     if (body.archived === true || body.archived === false) next = { ...next, archived: body.archived }
+    if (typeof body.stage === 'string') {
+      if (!canOpenStage(next, body.stage)) throw new HttpError(400, 'That stage opens once the slices are split')
+      next = { ...next, stage: body.stage }
+    }
     if (body.closeTick && typeof body.closeTick === 'object') {
       const tick = body.closeTick as Record<string, unknown>
       if (typeof tick.id === 'string' && /^(flag|repair):[A-Za-z0-9_-]{1,80}$/.test(tick.id)) {
@@ -536,7 +541,8 @@ const keepBuilding = async (item: WorkItem, result: string, progressed: boolean)
   const done = order.filter((id) => marks[id]?.state === 'done')
   const blocked = blockedIn(result) || order.map((id) => (marks[id]?.state === 'blocked' ? `${id}: ${marks[id].note || 'blocked'}` : '')).find(Boolean) || ''
   const next = nextGoal(goal, { order, done, blocked, progressed })
-  await change(item.id, (current) => (current.launch ? { ...current, launch: { ...current.launch, goal: next.goal } } : current))
+  const finished = !next.continueWith && !next.goal.stopped
+  await change(item.id, (current) => (current.launch ? { ...current, stage: finished && current.stage === 'build' ? 'review' : current.stage, launch: { ...current.launch, goal: next.goal } } : current))
   if (!next.continueWith) {
     console.log(`[pr-review] build goal of ${item.id} ended: ${next.goal.stopped ?? 'every slice is done'}`)
     return

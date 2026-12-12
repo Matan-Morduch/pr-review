@@ -131,16 +131,18 @@ const ActionCards = ({ actions, run }: { actions: OrchestratorAction[]; run: (in
   )
 }
 
-export const OrchestratorPanel = ({ ticket }: { ticket: string }) => {
+export const OrchestratorPanel = ({ ticket, embedded = false }: { ticket: string; embedded?: boolean }) => {
   const [view, setView] = useState<OrchestratorView | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [draft, setDraftText] = useState(() => readMap(DRAFTS_KEY)[ticket] ?? '')
-  const [open, setOpenState] = useState(() => readMap(OPEN_KEY)[ticket] !== 'closed')
+  const [openState, setOpenState] = useState(() => readMap(OPEN_KEY)[ticket] !== 'closed')
+  const open = embedded || openState
   const run = useRunStream(open ? orchestratorEventsUrl(ticket) : null)
   const end = useRef<HTMLDivElement>(null)
   const [sending, setSending] = useState<string | null>(null)
   const busySending = useRef(false)
-  const [full, setFull] = useState(() => new URLSearchParams(window.location.search).get('orchestrator') !== null)
+  const [fullState, setFull] = useState(() => new URLSearchParams(window.location.search).get('orchestrator') !== null)
+  const full = fullState && !embedded
   const focusParam = useUrlParam('orchestrator')
   const hadFocus = useRef(focusParam !== null)
   useEffect(() => {
@@ -217,17 +219,21 @@ export const OrchestratorPanel = ({ ticket }: { ticket: string }) => {
   return (
     <>
       {full && <div className="orchestrator-backdrop" onClick={() => changeFull(false)} />}
-      <section className={full ? 'orchestrator orchestrator-full' : 'orchestrator'} aria-label="Orchestrator">
+      <section className={full ? 'orchestrator orchestrator-full' : embedded ? 'orchestrator orchestrator-embedded' : 'orchestrator'} aria-label="Orchestrator">
         <div className="orchestrator-head">
-          <button className="link-button orchestrator-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
-            {open ? '▾' : '▸'} {view?.lead ? 'Lead' : 'Orchestrator'}
-          </button>
+          {embedded ? (
+            <strong>{view?.lead ? 'Lead' : 'Orchestrator'}</strong>
+          ) : (
+            <button className="link-button orchestrator-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
+              {open ? '▾' : '▸'} {view?.lead ? 'Lead' : 'Orchestrator'}
+            </button>
+          )}
           <span className="muted">
             {view ? `${view.lead ? 'the Spec Kit session of this ticket · ' : ''}on ${view.machine} · ${label(view.model)}` : ''}
           </span>
-          {view?.lead && <a href={`?work=${view.lead.id}`}>Open the work page</a>}
+          {view?.lead && !embedded && <a href={`?work=${view.lead.id}`}>Open the work page</a>}
           <span className="file-spacer" />
-          {open && (
+          {open && !embedded && (
             <button className="btn" onClick={() => changeFull(!full)} title={full ? 'Back to the project page (Esc)' : 'Show this conversation over the whole window'}>
               {full ? 'Exit full screen' : 'Full screen'}
             </button>
@@ -246,7 +252,7 @@ export const OrchestratorPanel = ({ ticket }: { ticket: string }) => {
         {open && (
           <>
             {error && <div className="banner banner-error">{error}</div>}
-            {view?.lead && view.lead.workMessages > 0 && (
+            {view?.lead && view.lead.workMessages > 0 && !embedded && (
               <p className="muted orchestrator-empty">
                 The same Claude that wrote the spec and built the stack ({view.lead.workMessages} earlier messages on <a href={`?work=${view.lead.id}`}>the work page</a>). It sees every ticket and PR of {ticket} with each message, and changes code through workers in its build worktree.
               </p>

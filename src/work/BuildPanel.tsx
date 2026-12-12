@@ -54,7 +54,7 @@ const rowLabel = (rows: readonly BuildRow[], index: number, stacked: boolean): s
   return after ? `not started · after ${after}` : 'not started'
 }
 
-const StatusLine = ({ item, rows, building, run, step }: { item: WorkView; rows: BuildRow[]; building: boolean; run: ClaudeRun | null; step: (body: { step: StepName } & Record<string, unknown>) => void }) => {
+const StatusLine = ({ item, rows, building, run, step, onReview }: { item: WorkView; rows: BuildRow[]; building: boolean; run: ClaudeRun | null; step: (body: { step: StepName } & Record<string, unknown>) => void; onReview?: () => void }) => {
   const [continuing, setContinuing] = useState(false)
   useEffect(() => {
     if (!continuing) return
@@ -81,7 +81,17 @@ const StatusLine = ({ item, rows, building, run, step }: { item: WorkView; rows:
   }
   if (goal?.active) return <div className="muted">The run ended early. Starting the next run…</div>
   const left = unfinished(rows)
-  if (left.length === 0) return <div className="muted">Every slice is done.</div>
+  if (left.length === 0)
+    return (
+      <div className="wk-build-stopped">
+        <span className="muted">Every slice is done.</span>
+        {onReview && item.stage === 'build' && (
+          <button className="btn btn-primary" onClick={onReview}>
+            Review the stack
+          </button>
+        )}
+      </div>
+    )
   const launch = item.launch
   const ended = item.step?.name === 'launch' && item.step.finishedAt ? ` ${timeAgo(item.step.finishedAt)}` : ''
   if (!launch || launch.mode === 'herdr') return <div className="muted">The agents work in their own herdr panes on {item.machineName}.</div>
@@ -105,7 +115,7 @@ const StatusLine = ({ item, rows, building, run, step }: { item: WorkView; rows:
   )
 }
 
-export const BuildPanel = ({ item, rows, building, run, step }: { item: WorkView; rows: BuildRow[]; building: boolean; run: ClaudeRun | null; step: (body: { step: StepName } & Record<string, unknown>) => void }) => {
+export const BuildPanel = ({ item, rows, building, run, step, onReview }: { item: WorkView; rows: BuildRow[]; building: boolean; run: ClaudeRun | null; step: (body: { step: StepName } & Record<string, unknown>) => void; onReview?: () => void }) => {
   const stacked = item.launch?.mode !== 'herdr' && item.launch?.mode !== 'subagents'
   return (
     <section className="wk-panel wk-build">
@@ -113,7 +123,7 @@ export const BuildPanel = ({ item, rows, building, run, step }: { item: WorkView
         <h2>Build</h2>
         <span className="muted">{buildSummary(rows)}</span>
       </div>
-      <StatusLine item={item} rows={rows} building={building} run={run} step={step} />
+      <StatusLine item={item} rows={rows} building={building} run={run} step={step} onReview={onReview} />
       <ol className="wk-build-rows">
         {rows.map((row, index) => (
           <li key={row.slice.id} className={`wk-build-row wk-build-${row.state}`}>
