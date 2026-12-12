@@ -8788,3 +8788,37 @@ body.pane-resizing iframe {
   align-items: center;
   gap: 8px;
 }
+
+.btw {
+  display: grid;
+  gap: 8px;
+  margin: 8px 10px;
+  padding: 10px 12px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  background: var(--bg-muted);
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.btw-head {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+
+.btw-entry {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.btw-question {
+  font-size: 13px;
+}
+
+.btw-failed {
+  opacity: 0.8;
+}

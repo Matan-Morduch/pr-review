@@ -1,3 +1,4 @@
+import type { BtwEntry, BtwTarget } from './lib/btw'
 import type { ClosingView } from './work/closing'
 import type { Wait } from './hub/waits'
 import type { StepView } from './hub/agentSteps'
@@ -395,7 +396,6 @@ export const fetchSentFromPr = (ticket: string) => request<{ sent: string[] }>(o
 export const sendFromPr = (ticket: string, pr: number, text: string) => request<{ sent: string[] }>(orchestratorPath('/from-pr', ticket), { method: 'POST', ...json({ pr, text }) })
 
 export const runOrchestrator = (ticket: string, text: string, queue = false) => request<OrchestratorView>(orchestratorPath('/run', ticket), { method: 'POST', ...json({ text, queue }) })
-export const askLeadSide = (ticket: string, text: string) => request<OrchestratorView>(orchestratorPath('/side', ticket), { method: 'POST', ...json({ text }) })
 
 export const stopOrchestrator = (ticket: string) => request<OrchestratorView>(orchestratorPath('/stop', ticket), { method: 'POST', ...json({}) })
 
@@ -486,7 +486,6 @@ export const stopJob = (ticket: string, id: string) => request<{ jobs: JobView[]
 
 export interface WorkView extends WorkItem {
   running: boolean
-  sideRunning: boolean
   teamRunning: boolean
   machineName: string
   teamMachineName: string | null
@@ -530,8 +529,9 @@ export const addWorkFile = (id: string, file: { name: string; type: string; data
 
 export const runWorkStep = (id: string, body: { step: StepName } & Record<string, unknown>) => request<WorkView>(workPath('/step', id), { method: 'POST', ...json(body) })
 export const startFreshLead = (id: string) => request<WorkView>(workPath('/fresh-lead', id), { method: 'POST', ...json({}) })
+export const fetchBtw = (target: BtwTarget) => request<{ entries: BtwEntry[]; running: boolean }>(`/api/btw?${new URLSearchParams(Object.entries(target).map(([key, value]) => [key, String(value)])).toString()}`)
+export const askBtw = (target: BtwTarget, question: string) => request<{ entries: BtwEntry[]; running: boolean }>('/api/btw', { method: 'POST', ...json({ target, question }) })
 export const fetchLeads = () => request<{ leads: Record<string, string> }>('/api/work/leads')
-export const askWorkSide = (id: string, text: string) => request<WorkView>(workPath('/side', id), { method: 'POST', ...json({ text }) })
 
 export const stopWork = (id: string, team: boolean) => request<WorkView>(workPath('/stop', id), { method: 'POST', ...json({ team }) })
 

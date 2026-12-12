@@ -1,3 +1,6 @@
+import { BtwPanel } from '../components/BtwPanel'
+import { btwQuestion, isBtw } from '../lib/btw'
+import { useBtw } from '../lib/useBtw'
 import { ClaudeAnswer } from '../components/ClaudeAnswer'
 import type React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -96,8 +99,16 @@ export const BugChat = ({ project, bugId }: { project: string; bugId: string }) 
       return
     }
   }
+  const lastTurn = turns.at(-1)
+  const btw = useBtw(lastTurn ? { kind: 'job', id: lastTurn.id } : null)
   const send = () => {
     const message = draft.trim()
+    const question = btwQuestion(message)
+    if (question !== null) {
+      if (!lastTurn) setError('Send a normal message first: /btw copies the session of the last answer.')
+      else if (question) void btw.ask(question).then((asked) => asked && setDraft(''))
+      return
+    }
     if (!message || waiting) return
     setSending(true)
     setError(null)
@@ -157,10 +168,11 @@ export const BugChat = ({ project, bugId }: { project: string; bugId: string }) 
         <div ref={end} />
       </div>
       {error && <div className="banner banner-error">{error}</div>}
+      <BtwPanel btw={btw} />
       <div className="bug-chat-write">
         <textarea
           value={draft}
-          placeholder={waiting ? 'Claude is working. Stop puts your message back here to edit.' : 'Write to Claude. Enter sends, Shift+Enter starts a new line.'}
+          placeholder={waiting ? 'Claude is working. Stop puts your message back here to edit; /btw asks a copy now.' : 'Write to Claude. Enter sends, Shift+Enter starts a new line. /btw asks a copy on the side.'}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
             if (event.key !== 'Enter' || event.shiftKey) return
@@ -168,12 +180,12 @@ export const BugChat = ({ project, bugId }: { project: string; bugId: string }) 
             send()
           }}
         />
-        {waiting && !sending ? (
+        {waiting && !sending && !isBtw(draft) ? (
           <button className="btn" onClick={stop} title="Stops Claude now and puts your message back in the box, so you can change it and send it again">
             Stop
           </button>
         ) : (
-          <button className="btn btn-primary" disabled={waiting || draft.trim() === ''} onClick={send}>
+          <button className="btn btn-primary" disabled={(waiting && !isBtw(draft)) || draft.trim() === ''} onClick={send}>
             Send
           </button>
         )}

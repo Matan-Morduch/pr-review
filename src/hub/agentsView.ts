@@ -31,6 +31,13 @@ export interface RunDescription {
 }
 
 export const describeRun = (key: string, kind: string, workTitles: Record<string, string>): RunDescription => {
+  if (key.startsWith('btw:')) {
+    const inner = key.slice(4)
+    const pr = /^pr:(.+)$/.exec(inner)
+    const job = /^job:(.+)$/.exec(inner)
+    const under = pr ? describeRun(pr[1], 'chat', workTitles) : job ? { title: '', subject: 'an agent', href: `?agent=${job[1]}`, ticket: null } : inner === 'improve' ? { title: '', subject: 'Improving the tool', href: '?improve=1', ticket: null } : describeRun(inner, kind, workTitles)
+    return { ...under, title: '/btw question' }
+  }
   const work = /^work(?:-team)?:(w-[a-z0-9]+)$/.exec(key)
   if (work) return { title: kind === 'job:handover' ? STEP_LABEL.reply : kind === 'orchestrator' ? 'Lead' : (STEP_LABEL[kind.replace(/^work:/, '') as StepName] ?? 'Work step'), subject: workTitles[work[1]] ?? work[1], href: `?work=${work[1]}`, ticket: null }
   const pr = /^(?:[a-z]+:)?([^/:\s]+\/[^#\s]+)#(\d+)$/.exec(key)

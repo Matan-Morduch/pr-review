@@ -1,3 +1,6 @@
+import { BtwPanel } from '../components/BtwPanel'
+import { btwQuestion, isBtw } from '../lib/btw'
+import { useBtw } from '../lib/useBtw'
 import { ClaudeAnswer } from '../components/ClaudeAnswer'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { type AgentView, fetchAgents, fetchAgentTranscript, markAgentSeen, messageAgent, retryAgent, type Transcript } from '../api'
@@ -210,8 +213,14 @@ export const AgentConsolePage = ({ id }: { id: string }) => {
   const items = useMemo(() => toConsoleItems(transcript?.entries ?? []), [transcript])
   useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [items.length])
   const working = agent?.state === 'running' || agent?.state === 'queued'
+  const btw = useBtw({ kind: 'job', id })
   const send = async () => {
     const text = draft.trim()
+    const question = btwQuestion(text)
+    if (question !== null) {
+      if (question && (await btw.ask(question))) setDraft('')
+      return
+    }
     if (!text || working) return
     setSending(true)
     try {
@@ -274,6 +283,7 @@ export const AgentConsolePage = ({ id }: { id: string }) => {
           )}
           <div ref={end} />
         </section>
+        <BtwPanel btw={btw} />
         <form
           className="agent-compose"
           onSubmit={(event) => {
@@ -291,11 +301,11 @@ export const AgentConsolePage = ({ id }: { id: string }) => {
                 void send()
               }
             }}
-            placeholder={working ? 'Claude is working. You can write once it stops.' : 'Message this Claude session (⌘↵ to send). It continues where it stopped, with Opus 5.5.'}
+            placeholder={working ? 'Claude is working. Start with /btw to ask a copy of it on the side now.' : 'Message this Claude session (⌘↵ to send). It continues where it stopped, with Opus 5.5. /btw asks a copy on the side.'}
             disabled={!agent?.hasSession}
             aria-label="Message the Claude session"
           />
-          <button className="btn btn-primary" type="submit" disabled={working || sending || !draft.trim() || !agent?.hasSession}>
+          <button className="btn btn-primary" type="submit" disabled={(working && !isBtw(draft)) || sending || !draft.trim() || !agent?.hasSession}>
             {sending ? 'Sending…' : 'Send'}
           </button>
         </form>

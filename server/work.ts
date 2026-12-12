@@ -145,11 +145,8 @@ const change = (id: string, apply: (item: WorkItem) => WorkItem): Promise<WorkIt
 
 export const runKey = (id: string, team: boolean) => `${team ? 'work-team' : 'work'}:${id}`
 
-export const sideKey = (id: string) => `work-side:${id}`
-
 export interface WorkView extends WorkItem {
   running: boolean
-  sideRunning: boolean
   teamRunning: boolean
   machineName: string
   teamMachineName: string | null
@@ -165,7 +162,6 @@ const viewOf = async (item: WorkItem): Promise<WorkView> => {
     ...item,
     title: titleOf(item),
     running: currentRun(runKey(item.id, false))?.status === 'running',
-    sideRunning: currentRun(sideKey(item.id))?.status === 'running',
     teamRunning: currentRun(runKey(item.id, true))?.status === 'running',
     machineName: main?.name ?? item.machine,
     teamMachineName: team?.name ?? null,
@@ -271,31 +267,11 @@ export const continueBuild = async (id: string) => {
   if (item) await keepBuilding(item, '', true)
 }
 
-export const startSideRun = async (id: string, text: string, onDone: (status: 'done' | 'error', answer: string) => Promise<unknown>): Promise<void> => {
-  const item = await requireItem(id)
-  if (!item.sessionId || !item.started) throw new HttpError(409, 'Claude has no session yet to copy. Send a normal message first.')
-  if (currentRun(sideKey(id))?.status === 'running') throw new HttpError(409, 'A side question is already being answered. Wait for it.')
+export const workSession = async (id: string): Promise<{ sessionId: string; cwd: string; host: string } | null> => {
+  const item = await requireItem(requireId(id))
   const machine = await machineById(item.machine)
-  if (!machine) throw new HttpError(409, `The machine ${item.machine} is no longer in Settings → Machines`)
-  const cwd = await ensureWorktree(item, machine)
-  startRun(sideKey(id), { kind: 'work:side', prompt: sidePrompt(text), path: cwd, sessionId: randomUUID(), forkFrom: item.sessionId, resume: false, host: machine.host }, (status, result) => {
-    void onDone(status, status === 'done' ? answerText(result) || 'No answer.' : result || 'The side question failed.').catch((error: unknown) => console.error(`[pr-review] the side answer of ${id} could not be saved`, error))
-  })
-}
-
-export const askSide = async (id: string, body: Record<string, unknown>): Promise<WorkView> => {
-  requireId(id)
-  const text = typeof body.text === 'string' ? body.text.trim().slice(0, 20_000) : ''
-  if (!text) throw new HttpError(400, 'Write a question first')
-  const at = new Date().toISOString()
-  await change(id, (item) => ({ ...item, messages: [...item.messages, { role: 'me', text, at, side: true }] }))
-  try {
-    await startSideRun(id, text, (status, answer) => change(id, (item) => ({ ...item, messages: [...item.messages, { role: 'claude', text: answer, at: new Date().toISOString(), side: true, failed: status === 'error' || undefined }] })))
-  } catch (error) {
-    await change(id, (item) => ({ ...item, messages: item.messages.filter((message) => !(message.side && message.at === at && message.role === 'me')) }))
-    throw error
-  }
-  return viewOf(await requireItem(id))
+  if (!item.sessionId || !item.started || !machine) return null
+  return { sessionId: item.sessionId, cwd: await ensureWorktree(item, machine), host: machine.host }
 }
 
 const machineFor = async (kind: WorkKind | 'design' | 'check', ticket: string | null): Promise<{ machine: Machine; warning: string | null }> => {
