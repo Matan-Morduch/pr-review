@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FEATURE_NOTES, launchPrompt, takeoverPrompt, withFeatureNotes } from './prompts'
+import { FEATURE_NOTES, launchPrompt, SLICE_STAGES, takeoverPrompt, withFeatureNotes } from './prompts'
 
 const slice = (id: string, dependsOn: string[] = []) => ({ id, title: `Title ${id}`, lane: 'go', dependsOn, tasks: 1, summary: '' })
 
@@ -17,6 +17,19 @@ describe('launchPrompt', () => {
     expect(text).toContain('Do not end your answer while a slice is still being built')
     expect(text).not.toContain('already started')
     expect(text).toContain('"blocked": ""')
+  })
+
+  it('every slice is converged, gap-reviewed and polished by fresh agents before its draft pull request', () => {
+    for (const mode of ['stacked', 'subagents'] as const) {
+      const text = launchPrompt([slice('S1')], mode, 2, 'ANCR-5737')
+      expect(text).toContain(SLICE_STAGES)
+      expect(text).not.toContain('one fresh subagent per slice')
+    }
+    expect(SLICE_STAGES).toContain('invokes the polishing-a-branch skill and runs it in full')
+    expect(SLICE_STAGES).toContain('only the polish agent opens the slice\'s draft pull request')
+    expect(SLICE_STAGES).toContain('never do a review yourself in place of one')
+    expect(launchPrompt([slice('S1')], 'stacked', 2, 'ANCR-5737')).toContain('"[slice:ID] done" when it is polished')
+    expect(launchPrompt([slice('S1')], 'herdr', 2, 'ANCR-5737')).toContain('polishing-a-branch skill in full before it opens its draft pull request')
   })
 
   it('a continued stack checks what was already done first', () => {
