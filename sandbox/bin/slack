@@ -1,0 +1,3 @@
+#!/bin/bash
+echo "slack is blocked in the sandbox" >&2
+exit 1

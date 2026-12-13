@@ -1,0 +1,101 @@
+import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+
+export interface WorldFile {
+  path: string
+  status: 'added' | 'modified' | 'removed' | 'renamed'
+  previous?: string
+  patch: string
+  content?: string
+}
+
+export interface WorldPr {
+  repo: string
+  number: number
+  title: string
+  body?: string
+  state: 'OPEN' | 'CLOSED' | 'MERGED'
+  draft?: boolean
+  author?: string
+  base: string
+  head: string
+  sha: string
+  files?: WorldFile[]
+  additions?: number
+  deletions?: number
+  createdAt?: string
+  updatedAt?: string
+  mergedAt?: string | null
+  mergeSha?: string | null
+  checks?: 'SUCCESS' | 'FAILURE' | 'PENDING' | null
+  mergeable?: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN'
+  mergeState?: string
+  reviewDecision?: string | null
+  behindParent?: boolean
+  movedOffRef?: string
+  reviewers?: string[]
+  comments?: { id: number; author: string; body: string; at: string }[]
+  reviews?: { id: number; author: string; state: string; body: string; at: string }[]
+  reviewComments?: { id: number; author: string; body: string; path: string; line: number; at: string; replyTo?: number }[]
+  commits?: { sha: string; message: string; at: string }[]
+}
+
+export interface WorldTicket {
+  id: string
+  title: string
+  description?: string
+  state: string
+  parent?: string
+  labels?: string[]
+  assignee?: string
+  creator?: string
+  createdAt?: string
+  updatedAt?: string
+  prs?: string[]
+  comments?: { id: string; author: string; body: string; at: string; parent?: string }[]
+}
+
+export interface World {
+  viewer: string
+  viewerName: string
+  people: string[]
+  tickets: WorldTicket[]
+  prs: WorldPr[]
+  herdr?: Record<string, unknown[]>
+  hostsDown?: string[]
+  githubDown?: boolean
+}
+
+export const STATES = [
+  { id: 'st-backlog', name: 'Backlog', type: 'backlog' },
+  { id: 'st-todo', name: 'Todo', type: 'unstarted' },
+  { id: 'st-progress', name: 'In Progress', type: 'started' },
+  { id: 'st-review', name: 'In Review', type: 'started' },
+  { id: 'st-qa', name: 'Ready for QA', type: 'started' },
+  { id: 'st-done', name: 'Done', type: 'completed' },
+  { id: 'st-canceled', name: 'Canceled', type: 'canceled' },
+]
+
+export interface WorldStore {
+  read: () => World
+  change: (apply: (world: World) => void) => void
+  log: (entry: Record<string, unknown>) => void
+}
+
+export const worldStore = (root: string): WorldStore => {
+  const file = path.join(root, 'world.json')
+  const read = (): World => {
+    if (!existsSync(file)) return { viewer: 'you', viewerName: 'You', people: [], tickets: [], prs: [] }
+    return JSON.parse(readFileSync(file, 'utf8')) as World
+  }
+  return {
+    read,
+    change: (apply) => {
+      const world = read()
+      apply(world)
+      writeFileSync(`${file}.tmp`, JSON.stringify(world, null, 1))
+      renameSync(`${file}.tmp`, file)
+    },
+    log: (entry) => appendFileSync(path.join(root, 'outward.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), ...entry })}\n`),
+  }
+}

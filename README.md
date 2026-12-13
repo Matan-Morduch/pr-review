@@ -277,3 +277,15 @@ The header shows the current reason while it waits, with **Cancel merge**. A sto
 An ordering run that never reported back is marked "lost" in Ordering history after 30 minutes.
 
 **What an order request carries besides the lines.** The branches of open PRs built on this one (from the project's stack), so Claude can name the future caller of code nothing calls yet, and the commit of the last sent review, so it can see what was removed since.
+
+## Trying a change safely: the sandbox
+
+`scripts/sandbox.sh` starts the app on port 5298 with made-up data. Nothing it does can leave the machine, so every button may be clicked.
+
+- `server/sandbox/prepare.ts` runs first. It refuses a data folder outside the sandbox, drops every credential from the environment, replaces `fetch` with made-up GitHub and Linear answers (`answers.ts`, from `world.json`) and puts `sandbox/bin` first on the path.
+- `sandbox/bin` holds the fakes: `ssh` runs the remote command on this machine in a made-up home per host, and `gh`, `claude` and `herdr` answer from files. `curl`, `scp` and the like refuse.
+- `answers.json` in the sandbox folder says what Claude answers: a list of `{ "match": "regex on the prompt", "text": "…" }`.
+- `outward.jsonl` lists everything the app tried to send out. Tests read it.
+- Only harmless timers run. `POST /api/sandbox/tick?name=merge-queue` runs one timer now; it exists only in the sandbox.
+- `node sandbox/from-data.mjs <copy of data> <folder>` makes a sandbox from a copy of real data instead.
+- `node e2e/pages.mjs` opens every page headless, takes screenshots and fails on an error.

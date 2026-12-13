@@ -1,0 +1,221 @@
+// Made-up data for the sandbox. Usage: node sandbox/seed.mjs <sandbox folder>
+// Every name, ticket and PR here is fictional. Ages are counted back from now, so "2 h ago" always reads the same.
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { createHash } from 'node:crypto'
+
+const root = path.resolve(process.argv[2] ?? '')
+if (!process.argv[2]) throw new Error('Give the sandbox folder')
+if (existsSync(root) && !existsSync(path.join(root, '.sandbox'))) throw new Error(`${root} exists and is not a sandbox folder`)
+rmSync(root, { recursive: true, force: true })
+mkdirSync(path.join(root, 'data', 'work'), { recursive: true })
+writeFileSync(path.join(root, '.sandbox'), 'made-up data, safe to delete\n')
+
+const REPO = 'anchor-g/mono'
+const now = Date.now()
+const MIN = 60_000
+const HOUR = 60 * MIN
+const DAY = 24 * HOUR
+const ago = (ms) => new Date(now - ms).toISOString()
+const sha = (text) => createHash('sha1').update(text).digest('hex')
+const uuid = (text) => {
+  const hex = sha(text)
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`
+}
+const data = (name, value) => writeFileSync(path.join(root, 'data', name), JSON.stringify(value))
+const save = (name, value) => writeFileSync(path.join(root, name), JSON.stringify(value, null, 1))
+
+/* ---------- files and patches ---------- */
+const RETURN_GO = `package billing
+
+import (
+	"context"
+
+	"anchor/ledger"
+)
+
+func returnInvoice(ctx context.Context, inv Invoice) error {
+	if !inv.CanReturn() {
+		return ErrNotReturnable
+	}
+	if err := ledger.Reverse(ctx, inv.ID); err != nil {
+		return err
+	}
+	return emailReturned(ctx, inv)
+}
+`
+const RETURN_PATCH = `@@ -8,8 +8,11 @@ import (
+ )
+ 
+ func returnInvoice(ctx context.Context, inv Invoice) error {
+-	if inv.Status != Paid {
++	if !inv.CanReturn() {
+ 		return ErrNotReturnable
+ 	}
+-	return nil
++	if err := ledger.Reverse(ctx, inv.ID); err != nil {
++		return err
++	}
++	return emailReturned(ctx, inv)
+ }`
+const addedFile = (file, lines) => ({ path: file, status: 'added', patch: `@@ -0,0 +1,${lines.length} @@\n${lines.map((line) => `+${line}`).join('\n')}`, content: `${lines.join('\n')}\n` })
+const filler = (name, count) => addedFile(`services/billing/${name}.go`, ['package billing', '', ...Array.from({ length: count }, (_, at) => `var ${name.replace(/\W/g, '')}${at + 1} = ${at + 1}`)])
+const rename = (file, from, to, count) => {
+  const before = Array.from({ length: count }, (_, at) => `\tcheck(t, ${from}, ${at + 1})`)
+  const after = before.map((line) => line.replace(from, to))
+  return { path: file, status: 'modified', patch: `@@ -1,${count} +1,${count} @@\n${before.map((line) => `-${line}`).join('\n')}\n${after.map((line) => `+${line}`).join('\n')}`, content: `${after.join('\n')}\n` }
+}
+const returnFiles = [
+  addedFile('services/returns/route.go', ['package returns', '', '// Routes registers the return endpoint.', 'func Routes(mux *Mux) {', '\tmux.Post("/returns", NewReturnHandler().Handle)', '}']),
+  addedFile('services/returns/handler.go', ['package returns', '', 'type ReturnHandler struct{}', '', 'func NewReturnHandler() *ReturnHandler { return &ReturnHandler{} }', '', 'func (h *ReturnHandler) Handle(ctx Context, req Request) error {', '\tinv, err := load(ctx, req.InvoiceID)', '\tif err != nil {', '\t\treturn err', '\t}', '\treturn returnInvoice(ctx, inv)', '}']),
+  { path: 'services/billing/return.go', status: 'modified', patch: RETURN_PATCH, content: RETURN_GO },
+  addedFile('services/ledger/reverse.go', ['package ledger', '', '// Reverse writes the opposite entries of an invoice.', 'func Reverse(ctx Context, id string) error {', '\tentries, err := entriesOf(ctx, id)', '\tif err != nil {', '\t\treturn err', '\t}', '\treturn write(ctx, opposite(entries))', '}']),
+  addedFile('services/email/returned.go', ['package email', '', 'func emailReturned(ctx Context, inv Invoice) error {', '\treturn send(ctx, "returned", inv.Email)', '}']),
+  rename('services/billing/status_test.go', 'InvoicePaid', 'StatusPaid', 45),
+  rename('services/returns/fixtures_test.go', 'oldFixture', 'returnFixture', 12),
+]
+
+/* ---------- tickets and PRs ---------- */
+const tickets = [
+  { id: 'ANCR-5737', title: 'Return an ad-hoc invoice', state: 'In Progress', assignee: 'Alex Reviewer', createdAt: ago(20 * DAY), description: 'A vendor can return an ad-hoc invoice after it was paid.' },
+  { id: 'ANCR-5790', title: 'Return: first story', state: 'In Review', parent: 'ANCR-5737', assignee: 'Alex Reviewer' },
+  { id: 'ANCR-9112', title: 'Late fee rounding', state: 'Todo', parent: 'ANCR-5737', labels: ['Bug'], creator: 'Quinn Tester', createdAt: ago(3 * HOUR), description: 'The late fee of a 3-decimal currency rounds up. Expected 1.234, shown 1.24.' },
+  { id: 'ANCR-8052', title: 'Bulk create: pricing from history', state: 'In Progress', assignee: 'Alex Reviewer', createdAt: ago(60 * DAY) },
+  { id: 'ANCR-8061', title: 'Bulk create: import', state: 'Done', parent: 'ANCR-8052' },
+  { id: 'ANCR-8062', title: 'Bulk create: pricing', state: 'Done', parent: 'ANCR-8052' },
+  { id: 'ANCR-8063', title: 'Bulk create: history', state: 'Done', parent: 'ANCR-8052' },
+  { id: 'ANCR-8064', title: 'Bulk create: rollout', state: 'In Review', parent: 'ANCR-8052' },
+  { id: 'ANCR-8725', title: 'Payment method fallback', state: 'In Progress', assignee: 'Alex Reviewer', createdAt: ago(12 * DAY) },
+  { id: 'ANCR-6668', title: 'Anchorlint: test bodies', state: 'In Progress', assignee: 'Alex Reviewer', createdAt: ago(30 * DAY) },
+  { id: 'ANCR-9078', title: 'Invoices do not sync to QBO', state: 'In Progress', labels: ['Bug'], creator: 'Quinn Tester', createdAt: ago(DAY) },
+  { id: 'ANCR-9301', title: 'Resend all overdue invoices', state: 'Todo', assignee: 'Alex Reviewer', creator: 'Pat Product', createdAt: ago(DAY), description: 'Let a vendor resend every overdue invoice at once.' },
+  { id: 'ANCR-7001', title: 'Client notes', state: 'Done', assignee: 'Alex Reviewer', createdAt: ago(90 * DAY) },
+]
+const prs = []
+const pr = (number, ticket, title, over = {}) => {
+  const head = over.head ?? `${ticket.toLowerCase()}-${number}`
+  const entry = { repo: REPO, number, title: `${title} [${ticket}]`, state: 'OPEN', base: 'master', head, sha: sha(`${REPO}#${number}`), createdAt: ago(3 * DAY), updatedAt: ago(3 * HOUR), files: [filler(`part${number}`, 24)], checks: 'SUCCESS', ...over }
+  prs.push(entry)
+  return entry
+}
+const merged = (age) => ({ state: 'MERGED', mergedAt: ago(age), updatedAt: ago(age) })
+pr(14734, 'ANCR-5790', 'S1 Story 1 test and the return', { ...merged(5 * HOUR), head: 'ret-s1' })
+pr(14736, 'ANCR-5737', 'S2 Event readers', { head: 'ret-s2', movedOffRef: 'ret-s1', checks: 'PENDING', mergeState: 'BLOCKED' })
+pr(14737, 'ANCR-5737', 'S3 Ad-hoc return flow', { base: 'ret-s2', head: 'ret-s3', files: returnFiles })
+pr(14738, 'ANCR-5737', 'S4 Return from the invoice page', { base: 'ret-s3', head: 'ret-s4', behindParent: true })
+pr(14739, 'ANCR-5737', 'S5 Return emails', { base: 'ret-s4', head: 'ret-s5' })
+pr(14740, 'ANCR-5737', 'S6 Return reasons', { base: 'ret-s3', head: 'ret-s6' })
+pr(14741, 'ANCR-5737', 'S7 Activity log entry', { base: 'ret-s6', head: 'ret-s7', draft: true, checks: 'PENDING' })
+pr(14790, 'ANCR-9112', 'Round late fees by the currency', { head: 'fix-late-fee', draft: true, files: [{ path: 'services/billing/fee.go', status: 'modified', patch: '@@ -3,4 +3,4 @@ package billing\n func lateFee(amount Money) Money {\n-\treturn amount.Percent(fee).Round(2)\n+\treturn amount.Percent(fee).Round(amount.Currency.Decimals)\n }', content: 'package billing\n\nfunc lateFee(amount Money) Money {\n\treturn amount.Percent(fee).Round(amount.Currency.Decimals)\n}\n' }] })
+const bulkTickets = ['ANCR-8061', 'ANCR-8062', 'ANCR-8063', 'ANCR-8064']
+for (let at = 0; at < 48; at += 1) {
+  const number = 14093 + at
+  const done = at < 46
+  pr(number, bulkTickets[Math.min(3, Math.floor(at / 13))], `Bulk create part ${at + 1}`, { head: `bulk-${at + 1}`, base: at === 47 ? 'bulk-47' : 'master', ...(done ? merged((50 - at) * 12 * HOUR) : {}) })
+}
+pr(14166, 'ANCR-8725', 'Payment method fallback', { head: 'pay-1', mergeable: 'CONFLICTING', mergeState: 'DIRTY' })
+for (let at = 2; at <= 5; at += 1) pr(14165 + at, 'ANCR-8725', `Payment method fallback, part ${at}`, { head: `pay-${at}`, base: `pay-${at - 1}` })
+pr(13837, 'ANCR-6668', 'testbodyrepo 1/3', { ...merged(4 * DAY), head: 'lint-1' })
+pr(13838, 'ANCR-6668', 'testbodyrepo 2/3', { ...merged(2 * DAY), head: 'lint-2' })
+pr(13839, 'ANCR-6668', 'testbodyrepo 3/3', { head: 'lint-3' })
+pr(13001, 'ANCR-7001', 'Client notes', { ...merged(40 * DAY), head: 'notes' })
+pr(14810, 'ANCR-9200', 'Vendor export columns', { head: 'export-columns', author: 'dana-dev', reviewers: ['alex'], createdAt: ago(2 * DAY), updatedAt: ago(2 * DAY) })
+pr(14700, 'ANCR-9001', 'Small cleanup of the date helper', { head: 'date-helper' })
+for (const entry of prs) {
+  const ticket = tickets.find((candidate) => entry.title.includes(`[${candidate.id}]`))
+  if (ticket) (ticket.prs ??= []).push(`${entry.repo}#${entry.number}`)
+}
+save('world.json', { viewer: 'alex', viewerName: 'Alex Reviewer', people: ['Dana Frontend', 'Pat Product', 'Quinn Tester'], tickets, prs })
+
+/* ---------- the app's own files ---------- */
+data('config.json', { linearApiKey: 'lin_api_sandbox', qaCreators: [{ id: 'user-Quinn Tester', name: 'Quinn Tester' }] })
+data('projects.json', { projects: ['ANCR-5737', 'ANCR-8052', 'ANCR-8725', 'ANCR-6668', 'ANCR-7001'].map((ticket) => ({ ticket, addedAt: ago(20 * DAY) })) })
+data('machines.json', { machines: [{ id: 'anchor-mac', name: 'anchor-mac', host: 'anchor-mac', account: 'mine' }, { id: 'homebox', name: 'homebox', host: 'homebox', account: 'mine' }], projects: {}, prs: {}, investigations: 'anchor-mac' })
+data('favorites.json', { items: [{ kind: 'project', ref: 'ANCR-5737' }, { kind: 'project', ref: 'ANCR-8052' }] })
+data('merge-queue.json', {
+  entries: [
+    { key: `${REPO}#14166`, owner: 'anchor-g', repo: 'mono', number: 14166, title: 'Payment method fallback [ANCR-8725]', queuedAt: ago(3 * HOUR), state: 'stopped', note: 'merging master needs a decision about the payment-method fallback', needsYou: true, checkedAt: ago(2 * HOUR), approvedChange: 'sandbox', fixAttempts: 2, fixing: null, lastFix: "Master now falls back to the default card when a method is missing. This branch throws instead. Keep the throw, or take master's fallback?" },
+    { key: `${REPO}#14736`, owner: 'anchor-g', repo: 'mono', number: 14736, title: 'S2 Event readers [ANCR-5737]', queuedAt: ago(20 * MIN), state: 'queued', note: 'checks are running', needsYou: false, checkedAt: ago(MIN), approvedChange: 'sandbox', fixAttempts: 0, fixing: null },
+    { key: `${REPO}#14734`, owner: 'anchor-g', repo: 'mono', number: 14734, title: 'S1 Story 1 test and the return [ANCR-5790]', queuedAt: ago(6 * HOUR), state: 'merged', note: 'merged', needsYou: false, checkedAt: ago(5 * HOUR), approvedChange: 'sandbox', fixAttempts: 0, fixing: null, mergedAt: ago(5 * HOUR) },
+  ],
+})
+data('automation.json', {
+  projects: Object.fromEntries(
+    ['ANCR-5737', 'ANCR-8052', 'ANCR-8725', 'ANCR-6668', 'ANCR-7001'].map((ticket) => [
+      ticket,
+      { settings: { fullstack: 'Dana Frontend', slackChannel: '#returns', auto: ticket === 'ANCR-5737' }, known: ticket === 'ANCR-5737' ? { 'ANCR-9112': { firstSeenAt: ago(3 * HOUR), seenAt: null } } : {}, bugs: [], lastPollAt: ago(12 * MIN), pollError: null, holds: {} },
+    ]),
+  ),
+  rollouts: [{ id: 'ro-14734', ticket: 'ANCR-5737', repo: REPO, number: 14734, title: 'S1 Story 1 test and the return', bugTickets: ['ANCR-5790'], mergeSha: sha('merge-14734'), mergedAt: ago(5 * HOUR), state: 'on-demo', note: 'on demo', checks: 2, blockedChecks: 0, lastCheckAt: ago(4 * HOUR), nextCheckAt: ago(4 * HOUR), dismissed: false }],
+  log: [
+    { at: ago(5 * HOUR), ticket: 'ANCR-5737', text: 'Merged #14734', url: `https://github.com/${REPO}/pull/14734` },
+    { at: ago(4 * HOUR), ticket: 'ANCR-5737', text: 'Moved ANCR-5790 to Ready for QA', url: 'https://linear.app/sandbox/issue/ANCR-5790' },
+  ],
+})
+const job = (id, kind, subject, input, over = {}) => ({ id, ticket: 'ANCR-5737', kind, subject, input, state: 'done', by: 'app', createdAt: ago(3 * HOUR), startedAt: ago(3 * HOUR), finishedAt: ago(2.8 * HOUR), result: null, answer: '', seen: false, ...over })
+data('jobs.json', {
+  jobs: [
+    job('job-inv-9112', 'investigate', 'ANCR-9112', { bug: 'ANCR-9112', title: 'Late fee rounding' }, { sessionId: uuid('bug-9112'), cwd: '/tmp', result: { area: 'backend', sure: true, summary: 'The late fee always rounds to 2 decimals (services/billing/fee.go), so a 3-decimal currency rounds up.', example: 'Today: a fee of 1.234 KWD shows 1.24. Expected: 1.234.' }, answer: 'Backend, sure.' }),
+    job('job-dt-1', 'devtest', 'the project', {}, { by: 'you', createdAt: ago(26 * HOUR), startedAt: ago(26 * HOUR), finishedAt: ago(25 * HOUR), seen: true, result: { branch: 'devtest/ANCR-5737', runUrl: '', video: '', passed: 21, failed: 3, cases: [{ id: 'TC-001', title: 'Return a paid invoice', passed: true, note: '' }, { id: 'TC-002', title: 'Return twice', passed: false, note: 'The second return shows a blank page' }], bugs: [{ title: 'Second return shows a blank page', summary: 'Returning an invoice twice shows a blank page.', area: 'frontend', sure: true, steps: [{ text: 'Open a returned invoice', media: '' }, { text: 'Press Return again', media: '' }], today: '', expected: 'A message says it is already returned', actual: 'A blank page', why: 'The page does not handle the refusal.', dev: 'returns/page.tsx', media: [] }], questions: ['Should a partly paid invoice be returnable?', 'Who gets the return email?'], setup: 'One vendor with two paid invoices' } }),
+  ],
+  daily: {},
+  sessions: { 'ANCR-5737:ANCR-9112': { sessionId: uuid('bug-9112'), cwd: '/tmp' } },
+})
+data('improvements.json', { projects: { 'ANCR-5737': [{ id: 'I-1', title: 'Show the return reason on the invoice', detail: 'Pat asks to see why an invoice was returned.', link: 'https://sandbox.slack.com/archives/C1/p1700000000000100', status: 'todo', ignored: false, news: 'new', update: '', firstSeenAt: ago(6 * HOUR), updatedAt: ago(6 * HOUR), research: null, researchedAt: null, prUrl: null }] } })
+data('future-ideas.json', { ideas: [{ id: 'f-1', title: 'Show CI minutes per PR', text: 'In Activity.', status: 'open', addedAt: ago(5 * DAY) }] })
+data('waits.json', { waits: [{ ticket: 'ANCR-8052', reason: 'Product confirms the history window', thread: 'https://sandbox.slack.com/archives/C1/p1700000000000200', since: ago(DAY), until: ago(-6 * DAY), state: 'waiting', checkedAt: ago(20 * MIN), reply: null, ping: null, pingSentAt: null }], checkedAt: ago(20 * MIN), error: null })
+data('work-alerts.json', { alerts: [{ channel: '#production', link: 'https://sandbox.slack.com/archives/C2/p1700000000000300', at: ago(2 * HOUR), title: 'Agreement PDF render failed', source: 'sentry', handled: false }], loadedAt: ago(30 * MIN), error: null, removed: [] })
+data('work-check.json', { lastDay: new Date(now).toISOString().slice(0, 10) })
+data('slack-channels.json', { channels: ['#returns', '#production', '#alerts'], loadedAt: ago(HOUR), error: null })
+data('desk.json', { since: ago(30 * DAY), marks: {}, areas: {} })
+data('order-log.json', { entries: [] })
+
+const item = (id, kind, title, over) => ({
+  id, kind, title, ticket: null, links: [], notes: '', notesAt: null, notesSentAt: null, files: [], machine: 'dev-vm', createdAt: ago(6 * DAY), updatedAt: ago(HOUR), stage: 'understand', sessionId: uuid(id), started: true, teamSessionId: null, teamStarted: false,
+  worktree: null, branch: null, messages: [], step: null, design: [], designReadAt: null, understand: null, specDir: null, questions: [], answers: [], audits: [], slices: [], launch: null, idea: null, ideaDoc: null,
+  planDecisions: { questions: [], answers: [] }, ideaDecisions: { questions: [], answers: [] }, ticketDraft: null, alert: null, fix: null, check: null, replySentAt: null, archived: false, task: null, ...over,
+})
+const slices = ['Story 1 test and the return', 'Event readers', 'Ad-hoc return flow', 'Return from the invoice page', 'Return emails', 'Return reasons', 'Activity log entry'].map((title, at) => ({ id: `S${at + 1}`, title, lane: 'backend', dependsOn: at === 0 ? [] : [at === 5 ? 'S3' : at === 6 ? 'S6' : `S${at}`], tasks: 3, summary: title }))
+const work = [
+  item('w-aaaa00005737', 'ticket', 'Return an ad-hoc invoice', { ticket: 'ANCR-5737', stage: 'review', branch: 'ret-s1', slices, launch: { mode: 'herdr', parallel: 3, started: slices.map((slice) => slice.id), at: ago(5 * DAY), spread: true }, messages: [{ role: 'claude', text: 'S1 and S2 are in order. S3 to S6 wait for your review. Shall I ask #14737 why the email test was skipped?', at: ago(HOUR) }] }),
+  item('w-aaaa00000d1e', 'idea', 'Weekly digest of merged fixes', { stage: 'explore', idea: { title: 'Weekly digest of merged fixes', problem: 'Nobody sees what was fixed in a week.', keep: ['The merge log'], change: ['One message each Friday'], open: ['Who gets it?', 'Email or Slack?', 'Only bugs?'] }, messages: [{ role: 'me', text: 'A digest of merged fixes, once a week', at: ago(2 * DAY) }, { role: 'claude', text: 'Three points are still open.', at: ago(2 * DAY) }] }),
+  item('w-aaaa000a1e27', 'alert', 'QuickBooks sync stuck', { ticket: 'ANCR-9078', stage: 'assess', machine: 'anchor-mac', links: [{ url: 'https://sandbox.slack.com/archives/C2/p1700000000000400', kind: 'slack', addedAt: ago(DAY), sentAt: ago(DAY) }], alert: { summary: 'Invoices of one vendor stopped syncing to QuickBooks because the token expired.', confidence: 'sure', timeline: [{ at: ago(DAY), text: 'The token expired' }], cause: 'The refresh job skips vendors with two connections.', checked: 'Logs and the code', next: 'fix', reply: 'Found it: the token refresh skipped this vendor. A fix is on the way.', slug: 'qbo-sync', why: '', actions: [], evidence: [{ fact: 'The refresh job logged "skipped"', source: 'logs' }], notChecked: '' } }),
+  item('w-aaaa00007a5c', 'task', 'Burn down the anchorlint baseline', { stage: 'plan', createdAt: ago(DAY) }),
+]
+for (const entry of work) data(`work/${entry.id}.json`, entry)
+data('orchestrators.json', {})
+
+/* ---------- reviews ---------- */
+const target = (number) => ({ cwd: `${root}/home/dev-vm/wt/${number}`, worktree: `${root}/home/dev-vm/wt/${number}`, sessionId: uuid(`pr-${number}`), started: true })
+const review = (number, over) => data(`anchor-g__mono__${number}.review.json`, { target: target(number), cycles: [], chat: [], questions: [], nextCommentId: 1, handledRuns: [], revision: 1, ...over })
+const cycle = (number, entry, over = {}) => ({ number, headSha: entry.sha, startedAt: ago(5 * HOUR), sections: null, lineKeys: {}, comments: [], sentAt: null, finishedAt: null, summary: null, replies: [], ...over })
+const byNumber = (number) => prs.find((entry) => entry.number === number)
+const comment = (id, text, over = {}) => ({ id, sectionId: null, path: 'services/billing/return.go', lineKey: null, lineLabel: '13', excerpt: 'if err := ledger.Reverse(ctx, inv.ID); err != nil {', text, createdAt: ago(4 * HOUR), ...over })
+review(14736, { approval: { sha: byNumber(14736).sha, at: ago(20 * MIN), fingerprint: 'sandbox' }, cycles: [cycle(1, byNumber(14736))] })
+review(14166, { approval: { sha: byNumber(14166).sha, at: ago(3 * HOUR), fingerprint: 'sandbox' }, cycles: [cycle(1, byNumber(14166))] })
+review(14737, {
+  nextCommentId: 2,
+  cycles: [cycle(1, byNumber(14737), { comments: [comment(1, 'Wrap this error with the invoice id so the log says which one failed.')], sentAt: ago(50 * MIN), finishedAt: ago(40 * MIN), summary: 'Did 1 of 1.', replies: [{ id: 1, status: 'question', text: 'Should the activity log keep the old event name for returned invoices?' }] })],
+})
+
+/* ---------- checkouts on the made-up machines ---------- */
+const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { stdio: 'ignore', env: { PATH: '/usr/bin:/bin', HOME: root, GIT_AUTHOR_NAME: 'Sandbox', GIT_AUTHOR_EMAIL: 'sandbox@example.com', GIT_COMMITTER_NAME: 'Sandbox', GIT_COMMITTER_EMAIL: 'sandbox@example.com' } })
+const origin = path.join(root, 'origin', REPO)
+mkdirSync(origin, { recursive: true })
+execFileSync('git', ['init', '-q', '-b', 'master', origin])
+writeFileSync(path.join(origin, 'README.md'), 'A made-up repository.\n')
+git(origin, 'add', '-A')
+git(origin, 'commit', '-qm', 'First commit')
+for (const entry of prs.filter((candidate) => candidate.state === 'OPEN')) git(origin, 'branch', entry.head)
+for (const host of ['dev-vm', 'anchor-mac', 'homebox']) {
+  const home = path.join(root, 'home', host)
+  mkdirSync(path.join(home, 'wt'), { recursive: true })
+  execFileSync('git', ['clone', '-q', origin, path.join(home, 'mono')], { stdio: 'ignore' })
+}
+const clone = path.join(root, 'home', 'dev-vm', 'mono')
+for (const entry of prs.filter((candidate) => candidate.state === 'OPEN')) git(clone, 'worktree', 'add', '-q', '-B', entry.head, path.join(root, 'home', 'dev-vm', 'wt', String(entry.number)), `origin/${entry.head}`)
+
+save('herdr.json', { 'dev-vm': [{ name: 'ancr-5737-s4', agent: 'claude', agent_status: 'blocked', pane_id: 'p-1', workspace_label: 'ancr-5737-s4' }] })
+save('answers.json', JSON.parse(readFileSync(new URL('./answers.json', import.meta.url), 'utf8')))
+console.log(`Seeded ${prs.length} PRs, ${tickets.length} tickets and ${work.length} work items in ${root}`)
