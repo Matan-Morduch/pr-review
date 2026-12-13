@@ -50,3 +50,5 @@ export const herdrAgentRows = (machine: HerdrMachine, agents: readonly Record<st
       },
     ]
   })
+
+export type HerdrRow = ReturnType<typeof herdrAgentRows>[number]

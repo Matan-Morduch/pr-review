@@ -166,7 +166,7 @@ export const bugHref = (ticket: string, jobId: string, index: number): string =>
 
 export const ticketBugHref = (project: string, bug: string): string => `?project=${encodeURIComponent(project)}&ticket=${encodeURIComponent(bug)}`
 
-const TICKET_BUG_KINDS = new Set(['investigate', 'fix', 'handover', 'verify'])
+export const TICKET_BUG_KINDS = new Set(['investigate', 'fix', 'handover', 'verify'])
 
 const laneOf = (job: Pick<DeskJob, 'kind' | 'subject' | 'input'>): string => (job.kind === 'verify' ? ((job.input.bugs ?? '').split(/[\s,]+/).find(Boolean) ?? job.subject) : job.subject)
 
@@ -389,7 +389,7 @@ interface WorkLike {
   links?: readonly { url: string }[]
 }
 
-const STEP_DONE_NOTE: Partial<Record<string, string>> = {
+export const STEP_DONE_NOTE: Partial<Record<string, string>> = {
   'task-run': 'Claude finished the task, check it',
   'task-plan': 'plan ready, check it',
   plan: 'plan ready, check it',

@@ -2,6 +2,7 @@ import { snoozesEnded } from '../src/hub/snooze.ts'
 import { deskMarks } from './desk.ts'
 import { keepHerdrAgents } from './herdrAgents.ts'
 import { loadHub } from './hub.ts'
+import { inboxSnoozes } from './inbox.ts'
 import { machineStatuses } from './machines.ts'
 import { registerTimer } from './timers.ts'
 import { bump, somebodyLooks } from './topics.ts'
@@ -46,5 +47,6 @@ registerTimer({
     const from = snoozeAt
     snoozeAt = Date.now()
     if (snoozesEnded(await deskMarks(), from, snoozeAt)) bump('desk')
+    if (snoozesEnded(await inboxSnoozes(), from, snoozeAt)) bump('inbox')
   },
 })
