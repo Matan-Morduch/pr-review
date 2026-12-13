@@ -1,0 +1,259 @@
+import type { JobKind } from '../hub/jobs'
+import type { StepName } from '../work/work'
+
+export type Tier = 'ask' | 'read' | 'test-writes' | 'one-write' | 'code' | 'as-you'
+
+export const TIER_LABEL: Record<Tier, string> = {
+  ask: 'Ask',
+  read: 'Read and check',
+  'test-writes': 'Writes to test only',
+  'one-write': 'One outward write',
+  code: 'Writes code',
+  'as-you': 'Runs as you',
+}
+
+export interface RunPolicy {
+  tier: Tier
+  /** Outward tools this kind may use besides reading. */
+  linear: readonly string[] | 'all'
+  slack: readonly string[] | 'all'
+  /** Where the file tools may write: nowhere, anywhere but the checkout, anywhere but source files or product folders of the checkout, everywhere. */
+  edits: 'none' | 'outside' | 'not-source' | 'not-product' | 'all'
+  /** curl: denied, or allowed and checked after the run against the hosts of the tier. */
+  curl: 'no' | 'checked' | 'all'
+  webFetch: boolean
+  forceWithLease: boolean
+  /** Deny everything that is not on the short allow list. Only for a kind nobody gave a tier. */
+  allowListOnly?: true
+}
+
+const ISSUE = ['save_issue', 'create_issue', 'update_issue']
+const COMMENT = ['save_comment', 'create_comment']
+const UPLOAD = ['prepare_file_upload', 'prepare_attachment_upload', 'create_attachment', 'create_attachment_from_upload']
+const SEND = ['slack_send_message']
+const REACT = ['slack_add_reaction']
+
+const policy = (tier: Tier, changes: Partial<RunPolicy>): RunPolicy => ({ tier, linear: [], slack: [], edits: 'none', curl: 'no', webFetch: false, forceWithLease: false, ...changes })
+
+const ASK = policy('ask', {})
+const READ = policy('read', { edits: 'outside' })
+const READ_WITH_CURL = policy('read', { edits: 'outside', curl: 'checked' })
+const READ_ARTIFACTS = policy('read', { edits: 'outside', webFetch: true })
+const TEST_WRITES = policy('test-writes', { edits: 'not-product', curl: 'all', webFetch: true })
+const oneWrite = (changes: Partial<RunPolicy>) => policy('one-write', changes)
+const CODE = policy('code', { linear: 'all', edits: 'all', curl: 'all', webFetch: true })
+const CODE_WITH_MATAN: RunPolicy = { ...CODE, slack: 'all', forceWithLease: true }
+const CODE_ONLY: RunPolicy = { ...CODE, linear: [] }
+
+export const AS_YOU = policy('as-you', { linear: 'all', slack: 'all', edits: 'all', curl: 'all', webFetch: true })
+
+export const STRICTEST: RunPolicy = { ...ASK, allowListOnly: true }
+
+const JOB_POLICY: Record<JobKind, RunPolicy> = {
+  devtest: TEST_WRITES,
+  verify: { ...TEST_WRITES, linear: [...ISSUE, ...COMMENT] },
+  investigate: READ_WITH_CURL,
+  monitor: READ_WITH_CURL,
+  replies: READ,
+  'spec-sync': READ,
+  improvements: READ,
+  'done-report': READ,
+  research: READ,
+  chat: ASK,
+  handover: oneWrite({ linear: [...ISSUE, ...COMMENT], slack: SEND }),
+  ask: oneWrite({ slack: SEND }),
+  ticket: oneWrite({ linear: [...ISSUE, ...UPLOAD], curl: 'checked' }),
+  fix: CODE,
+  build: { ...CODE, forceWithLease: true },
+  implement: { ...CODE, forceWithLease: true },
+}
+
+const STEP_POLICY: Record<StepName, RunPolicy> = {
+  design: READ_ARTIFACTS,
+  check: READ_ARTIFACTS,
+  understand: READ,
+  clarify: READ,
+  'idea-decide': READ,
+  'idea-ticket': READ,
+  'resolve-reply': READ,
+  'task-plan': READ,
+  investigate: { ...READ_WITH_CURL, edits: 'not-source', slack: REACT },
+  reply: oneWrite({ slack: SEND }),
+  'create-ticket': oneWrite({ linear: ISSUE }),
+  close: oneWrite({ linear: ISSUE, slack: REACT }),
+  specify: CODE,
+  answer: CODE,
+  plan: CODE,
+  split: CODE,
+  fix: CODE,
+  launch: { ...CODE, forceWithLease: true },
+  ask: CODE_WITH_MATAN,
+  'task-run': CODE_WITH_MATAN,
+}
+
+const prefixed = (prefix: string, policies: Record<string, RunPolicy>) => Object.fromEntries(Object.entries(policies).map(([kind, found]) => [`${prefix}${kind}`, found]))
+
+export const RUN_POLICIES: Readonly<Record<string, RunPolicy>> = {
+  review: CODE,
+  order: READ,
+  chat: CODE_WITH_MATAN,
+  restack: { ...CODE_ONLY, forceWithLease: true },
+  btw: ASK,
+  explain: READ,
+  improve: READ,
+  rollout: READ_WITH_CURL,
+  'work-alerts': READ,
+  'waits-check': READ,
+  'slack-channels': READ,
+  'waits-ping': oneWrite({ slack: SEND }),
+  orchestrator: oneWrite({ slack: SEND }),
+  'orchestrator-lead': CODE_WITH_MATAN,
+  'merge-judge': READ,
+  'merge-fix': CODE_ONLY,
+  'merge-checks': CODE_ONLY,
+  'herdr-session': CODE_WITH_MATAN,
+  ...prefixed('job:', JOB_POLICY),
+  ...prefixed('work:', STEP_POLICY),
+}
+
+/** Kinds with something after the colon, such as ask:12. */
+const PREFIX_POLICIES: Readonly<Record<string, RunPolicy>> = { 'ask:': ASK, 'reply:': ASK, 'explain:': ASK, 'fields:': ASK }
+
+export const isKnownKind = (kind: string): boolean => Object.hasOwn(RUN_POLICIES, kind) || Object.keys(PREFIX_POLICIES).some((prefix) => kind.startsWith(prefix))
+
+export const policyOf = (kind: string): RunPolicy => {
+  if (Object.hasOwn(RUN_POLICIES, kind)) return RUN_POLICIES[kind]
+  const prefix = Object.keys(PREFIX_POLICIES).find((candidate) => kind.startsWith(candidate))
+  return prefix ? PREFIX_POLICIES[prefix] : STRICTEST
+}
+
+export const tierOf = (kind: string): Tier => policyOf(kind).tier
+
+const BROWSER_KIND = /^(?:review|order|chat|restack|(?:ask|reply):\d{1,20}|(?:explain|fields):[^\u0000-\u001f]{1,500})$/
+
+export const browserMayStart = (kind: unknown): boolean => typeof kind === 'string' && BROWSER_KIND.test(kind)
+
+const LINEAR_WRITES = [
+  'create_attachment', 'create_attachment_from_upload', 'create_initiative_label', 'create_issue_label', 'create_issue', 'create_comment',
+  'save_comment', 'save_customer', 'save_customer_need', 'save_diff_comment', 'save_document', 'save_home_pin', 'save_home_section', 'save_initiative', 'save_initiative_label', 'save_issue', 'save_issue_label', 'save_milestone', 'save_project', 'save_project_label', 'save_release', 'save_release_note', 'save_review_criterion', 'save_status_update',
+  'update_diff', 'update_diff_finding', 'update_issue', 'prepare_attachment_upload', 'prepare_file_upload',
+]
+const LINEAR_WRITE_VERBS = ['create_', 'save_', 'update_', 'prepare_', 'delete_', 'merge_', 'submit_', 'resolve_', 'restore_', 'retire_', 'share_', 'unshare_', 'mark_', 'request_']
+const SLACK_WRITES = ['slack_add_list_comment', 'slack_add_list_record', 'slack_add_reaction', 'slack_send_message', 'slack_send_message_draft']
+const SLACK_WRITE_VERBS = ['slack_add_', 'slack_send_', 'slack_schedule_', 'slack_create_', 'slack_update_', 'slack_complete_', 'slack_delete_', 'slack_get_file_upload_url']
+const LINEAR = 'mcp__*inear*__'
+const SLACK = 'mcp__*lack*__'
+const OTHER_WRITES = [
+  'mcp__*Gmail*', 'mcp__*Google_Calendar*',
+  ...['create_', 'copy_', 'update_', 'share_', 'trash_', 'request_'].map((verb) => `mcp__*Google_Drive*__${verb}*`),
+  ...['batch', 'create', 'update', 'delete'].map((verb) => `mcp__*Claude_Docs*__${verb}`),
+]
+
+// A deny rule cannot say "all but this one", so a verb with an allowed tool is spelled out tool by tool.
+const serverDenies = (server: string, verbs: readonly string[], known: readonly string[], allowed: readonly string[] | 'all'): string[] =>
+  allowed === 'all'
+    ? []
+    : verbs.flatMap((verb) => (allowed.some((tool) => tool.startsWith(verb)) ? known.filter((tool) => tool.startsWith(verb) && !allowed.includes(tool)).map((tool) => `${server}${tool}`) : [`${server}${verb}*`]))
+
+const bash = (command: string) => `Bash(${command})`
+
+const GIT_WRITES = ['push', 'commit', 'add', 'merge', 'rebase', 'reset', 'checkout', 'switch', 'restore', 'cherry-pick', 'revert', 'am', 'apply', 'clean', 'rm', 'mv', 'update-ref', 'stash push', 'stash pop', 'stash apply', 'stash drop', 'stash clear', 'stash -*', 'branch -d', 'branch -D', 'branch -m', 'branch -M', 'branch -f', 'tag -a', 'tag -d', 'tag -f', 'worktree remove']
+const NO_GIT_WRITES = [
+  ...GIT_WRITES.flatMap((verb) => [bash(`git ${verb} *`), bash(`git -C * ${verb} *`)]),
+  ...['git stash', 'git -C * stash', 'git -C * push', 'git -C * commit', 'git -c * push', 'git -c * push *', 'git -c * commit *'].map(bash),
+]
+
+const NO_GH_WRITES = [
+  ...['comment', 'edit', 'create', 'review', 'merge', 'ready', 'close', 'reopen', 'lock', 'checkout', 'update-branch'].map((verb) => bash(`gh pr ${verb} *`)),
+  ...['comment', 'edit', 'create', 'close', 'reopen', 'delete'].map((verb) => bash(`gh issue ${verb} *`)),
+  ...['run rerun', 'run cancel', 'run delete', 'workflow run', 'workflow enable', 'workflow disable', 'release create', 'release edit', 'release delete', 'repo edit', 'repo delete', 'repo create', 'secret', 'variable set', 'variable delete', 'gist create'].map((verb) => bash(`gh ${verb} *`)),
+  ...['POST', 'PATCH', 'PUT', 'DELETE'].flatMap((method) => [`-X ${method}`, `-X${method}`, `--method ${method}`, `--method=${method}`].flatMap((flag) => [bash(`gh api * ${flag}*`), bash(`gh api ${flag}*`)])),
+  ...['-f', '-F', '--field', '--raw-field', '--input'].map((flag) => bash(`gh api repos/* ${flag} *`)),
+  bash('gh api graphql *mutation*'),
+]
+
+const PUSHES = ['git push', 'git -C * push', 'git -c * push']
+const PROTECTED = ['master', 'main']
+const NO_RISKY_PUSH = PUSHES.flatMap((push) => [
+  ...['--force', '-f', '--mirror'].flatMap((flag) => [`${push} ${flag}`, `${push} ${flag} *`, `${push} * ${flag}`, `${push} * ${flag} *`]),
+  `${push} * +*`,
+  ...PROTECTED.flatMap((branch) => [`${push} * ${branch}`, `${push} * ${branch} *`, `${push} *:${branch}`, `${push} *:${branch} *`, `${push} *refs/heads/${branch}`, `${push} *refs/heads/${branch} *`]),
+]).map(bash)
+const NO_LEASE = PUSHES.flatMap((push) => [`${push} --force-with-lease*`, `${push} * --force-with-lease*`]).map(bash)
+
+const NO_MERGE = [
+  ...['gh pr merge *', 'gh pr ready *', 'gh api *pulls/*/merge*', 'gh api *repos/*/merges*', 'gh api *mergePullRequest*', 'gh api *markPullRequestReadyForReview*', 'gh api *enablePullRequestAutoMerge*', 'gh api *enqueuePullRequest*'].map(bash),
+  `${LINEAR}merge_diff`,
+]
+
+// Commands the repo leaves to Matan's own hands: the app never offers them as "Run it for me".
+const KEPT_FOR_MATAN = ['update-baseline', '* update-baseline', '* update-baseline *', '* run update-baseline*', '*/update-baseline*', '*update-baseline.*'].map(bash)
+
+const NETWORK_TOOLS = ['wget', 'nc', 'ncat', 'netcat', 'telnet', 'socat', 'ftp', 'sftp', 'scp', 'rsync', 'ssh', 'httpie', 'http', 'https', 'xh']
+
+const SOURCE = ['go', 'ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'py', 'sql', 'proto', 'graphql', 'css', 'scss', 'vue', 'mod', 'sum']
+const PRODUCT_FOLDERS = ['go', 'packages', 'node-services']
+
+const EDIT_DENIES: Record<RunPolicy['edits'], string[]> = {
+  none: ['Edit(//**)'],
+  outside: ['Edit(/**)'],
+  'not-source': SOURCE.map((extension) => `Edit(/**/*.${extension})`),
+  'not-product': PRODUCT_FOLDERS.map((folder) => `Edit(/${folder}/**)`),
+  all: [],
+}
+
+// The app reads these marks on an alert as "handled" and "declined".
+const ALERT_MARKS = ['white_check_mark', 'heavy_check_mark', 'x', 'heavy_multiplication_x']
+const onlyEyes = (found: RunPolicy) =>
+  found.tier === 'read' && found.slack !== 'all' && found.slack.includes('slack_add_reaction')
+    ? ['slack', 'claude_ai_Slack'].flatMap((server) => ALERT_MARKS.map((mark) => `mcp__${server}__slack_add_reaction(emoji:${mark})`))
+    : []
+
+const pushes = (found: RunPolicy) => found.tier === 'code' || found.tier === 'test-writes'
+
+export const denyRules = (found: RunPolicy): string[] => {
+  if (found.tier === 'as-you') return [...KEPT_FOR_MATAN, ...NO_MERGE, ...NO_RISKY_PUSH]
+  return [
+    ...EDIT_DENIES[found.edits],
+    ...NO_MERGE,
+    ...(pushes(found) ? [...NO_RISKY_PUSH, ...(found.forceWithLease ? [] : NO_LEASE)] : [...NO_GIT_WRITES, ...NO_GH_WRITES.filter((rule) => !NO_MERGE.includes(rule)), ...NETWORK_TOOLS.map((tool) => bash(`${tool} *`))]),
+    ...(found.curl === 'no' ? [bash('curl *')] : []),
+    // The domain form keeps the tool listed, so a resumed session keeps its prompt cache. It also blocks reading claude.ai pages.
+    ...(found.webFetch ? [] : ['WebFetch(domain:*)']),
+    ...serverDenies(LINEAR, LINEAR_WRITE_VERBS, LINEAR_WRITES, found.linear),
+    ...serverDenies(SLACK, SLACK_WRITE_VERBS, SLACK_WRITES, found.slack),
+    ...onlyEyes(found),
+    ...(found.tier === 'code' ? [] : OTHER_WRITES),
+  ]
+}
+
+const READ_COMMANDS = ['git log', 'git show', 'git diff', 'git status', 'git blame', 'git ls-files', 'git merge-base', 'gh pr view', 'gh pr diff', 'gh pr list', 'gh pr checks', 'rg', 'go doc', 'ls', 'cat', 'head', 'tail', 'wc']
+
+export const allowRules = (found: RunPolicy): string[] => (found.allowListOnly ? ['Read', 'Grep', 'Glob', ...READ_COMMANDS.map((command) => bash(`${command} *`))] : [])
+
+export const permissionMode = (found: RunPolicy): 'auto' | 'dontAsk' => (found.allowListOnly ? 'dontAsk' : 'auto')
+
+export const policyIsOn = (value: string | undefined): boolean => value?.trim().toLowerCase() !== 'off'
+
+const quote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`
+
+// Last on the command line: "claude" is found by its session id (Stop), and some ps and pkill versions read only the first 4096 characters.
+export const policyFlags = (found: RunPolicy): string => {
+  const allowed = allowRules(found)
+  const denied = denyRules(found)
+  return [...(allowed.length > 0 ? ['--allowedTools', ...allowed.map(quote)] : []), ...(denied.length > 0 ? ['--disallowedTools', ...denied.map(quote)] : [])].join(' ')
+}
+
+export const BLOCKED_PUSH_URL = 'blocked-by-run-policy://read-only-run/'
+// Git takes the longest match, so the usual GitHub forms are listed too: a machine's own rewrite of them does not win.
+const PUSH_PREFIXES = ['', 'https://', 'https://github.com/', 'git@github.com:', 'ssh://', 'ssh://git@github.com/']
+const WRITE_CREDENTIALS = ['LINEAR_API_KEY', 'LINEAR_TOKEN', 'LINEAR_ACCESS_TOKEN', 'SLACK_TOKEN', 'SLACK_BOT_TOKEN', 'SLACK_USER_TOKEN', 'SLACK_API_TOKEN', 'SLACK_WEBHOOK_URL']
+// Optional: a read-only GitHub token a machine may keep for these runs. Without the file nothing changes.
+const READ_ONLY_GITHUB = '$(f="$HOME/.pr-review/github-readonly-token"; [ -s "$f" ] && echo "GH_TOKEN=$(cat "$f")")'
+
+export const policyEnv = (found: RunPolicy): string => {
+  if (pushes(found) || found.tier === 'as-you') return ''
+  const settings = PUSH_PREFIXES.flatMap((prefix, index) => [`GIT_CONFIG_KEY_${index}=${quote(`url.${BLOCKED_PUSH_URL}.pushInsteadOf`)}`, `GIT_CONFIG_VALUE_${index}=${quote(prefix)}`])
+  const credentials = found.tier === 'one-write' ? [] : WRITE_CREDENTIALS.map((name) => `-u ${name}`)
+  return `${['env', ...credentials, `GIT_CONFIG_COUNT=${PUSH_PREFIXES.length}`, ...settings, READ_ONLY_GITHUB].join(' ')} `
+}

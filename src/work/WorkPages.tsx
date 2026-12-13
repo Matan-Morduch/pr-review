@@ -1,5 +1,6 @@
 import { QUIET_X } from './quietClose'
 import { RunAsYouPanel } from './CommandForYou'
+import { keptForMatan } from './runAsYou'
 import { ActionButton, BusyButton, useAction } from '../components/ActionButton'
 import { ClaudeAnswer, ClaudeFull } from '../components/ClaudeAnswer'
 import { ActionChoices, type ChoiceOption, DecisionCards, type DecisionReply, NeedsYou } from './NeedsYou'
@@ -1902,7 +1903,7 @@ const TaskView = ({ item, step, run, act }: { item: WorkView; step: (body: { ste
     <div className="wk-flow">
       {report?.status === 'waiting' && !running && (
         <NeedsYou title={(report.options ?? []).length > 0 ? 'Claude waits for your choice' : 'Claude waits for your yes'} note={report.waitingFor || 'The next step writes outside the machine.'}>
-          {report.runAsYou && <RunAsYouPanel item={item} asked={report.runAsYou} machineName={item.machineName} act={act} />}
+          {report.runAsYou && !keptForMatan(report.runAsYou.command) && <RunAsYouPanel item={item} asked={report.runAsYou} machineName={item.machineName} act={act} />}
           <ActionChoices options={taskChoices(report, step)} />
         </NeedsYou>
       )}

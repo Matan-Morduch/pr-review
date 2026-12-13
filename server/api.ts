@@ -17,7 +17,8 @@ import { afterReviewRun, closeFailedReview } from './afterReview.ts'
 import { HELD_CHECK_MS, heldReviewRefs, noteHeld, retryHeldReview } from './heldReviews.ts'
 import { loadPrChecks } from './prChecks.ts'
 import { changeImprovement, listImprovements } from './improvements.ts'
-import { activeRuns, broadcastQueued, currentRun, isValidRunRequest, type OnFinish, REMOTE_PATH, resumeKeptRuns, runningKeys, type RunRequest, startRun, stopRun, subscribe, UUID } from './claude.ts'
+import { browserMayStart } from '../src/lib/runPolicy.ts'
+import { activeRuns, broadcastQueued, currentRun, fromBrowser, isValidRunRequest, type OnFinish, REMOTE_PATH, resumeKeptRuns, runningKeys, type RunRequest, startRun, stopRun, subscribe, UUID } from './claude.ts'
 import { addProject, currentFingerprint, loadHub, orderProjects, devtestMailboxView, publicConfig, qaSettings, removeProject, saveDevtestMailbox, saveLinearKey, saveQaCreators } from './hub.ts'
 import { loadDesk, markDesk, tagProjectArea } from './desk.ts'
 import { loadFavorites, saveFavorites } from './favorites.ts'
@@ -791,7 +792,9 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/claude/run' && req.method === 'POST') {
     const ref = requireRef(url)
     const key = keyOf(ref)
-    const { queue: queueIfBusy, ...sent } = (await requireJson(req)) as Record<string, unknown>
+    const { queue: queueIfBusy, after: askedAfter, orderMode: askedMode, ...asked } = (await requireJson(req)) as Record<string, unknown>
+    if (!browserMayStart(asked.kind)) throw new HttpError(403, 'The browser may only start review, order, restack and chat runs')
+    const sent = fromBrowser(asked)
     if (!isValidRunRequest(sent)) throw new HttpError(400, 'Invalid Claude run request')
     const project = sent.kind === 'chat' ? await projectOfPr(ref) : null
     const body: RunRequest = { ...sent, prompt: project ? withOrchestratorRule(sent.prompt, project) : sent.prompt, host: hostOfPr(ref) }
@@ -812,12 +815,10 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
         .catch((error: unknown) => console.error('[pr-review] skill sync failed', error))
     }
     if (body.kind === 'order') {
-      const asked = (body as unknown as { orderMode?: unknown }).orderMode
-      return { run: startOrderRun(ref, body, asked === 'place' || asked === 'repair' ? asked : null) }
+      return { run: startOrderRun(ref, body, askedMode === 'place' || askedMode === 'repair' ? askedMode : null) }
     }
     if (body.kind !== 'review') return { run: startRun(key, body) }
-    const after = (sent as unknown as { after?: unknown }).after
-    return { run: startReviewRun(ref, body, isAfterReview(after) ? after : null) }
+    return { run: startReviewRun(ref, body, isAfterReview(askedAfter) ? askedAfter : null) }
   }
   if (url.pathname === '/claude/transcript' && req.method === 'GET') {
     const cwd = url.searchParams.get('path') ?? ''
