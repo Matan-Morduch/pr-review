@@ -6,6 +6,7 @@ import { useHub } from '../../hub/useHub'
 import { canGoBack, canGoForward, openPage } from '../../lib/pageHistory'
 import { keyLabel, keyPressed, useSettings } from '../../lib/settings'
 import { Toasts } from '../ui/kit'
+import { useAskAgain } from '../activity/parts'
 import { useResource } from './api'
 import { Palette } from './Palette'
 import type { PaletteEntry } from './palette'
@@ -21,6 +22,7 @@ const ICONS: Record<Place, ReactNode> = { inbox: <InboxIcon />, work: <TasklistI
 
 interface TimersAnswer {
   timers: { running: boolean; error: string | null }[]
+  missed: unknown[]
 }
 
 const placeEntries: PaletteEntry[] = [
@@ -40,6 +42,7 @@ export const Shell = ({ route, children, commands = [] }: { route: Route; childr
   const inbox = useResource<{ count: number }>('/inbox')
   const agents = useResource<{ counts: AgentCounts }>('/agents/counts', 15_000)
   const timers = useResource<TimersAnswer>('/timers', 60_000)
+  useAskAgain(timers.reload, 60_000)
   const [palette, setPalette] = useState(false)
   const [side, setSide] = useState(false)
   const asked = useSyncExternalStore(subscribeToNew, askedNew)
@@ -69,7 +72,7 @@ export const Shell = ({ route, children, commands = [] }: { route: Route; childr
     ],
     [hub, commands],
   )
-  const failed = (agents.data?.counts.failed ?? 0) > 0 || (timers.data?.timers ?? []).some((timer) => timer.error !== null)
+  const failed = (agents.data?.counts.failed ?? 0) > 0 || (timers.data?.timers ?? []).some((timer) => timer.error !== null) || (timers.data?.missed.length ?? 0) > 0
   const end: Partial<Record<Place, ReactNode>> = {
     inbox: count > 0 && (
       <span className="sf-count" aria-label={`${count} blocked on you`}>

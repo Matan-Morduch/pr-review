@@ -225,8 +225,18 @@ export const resumeKeptRuns = (onFinishFor: (key: string, run: RunView, followUp
 
 const isDouble = createDoubleCheck()
 
+let whenRunEnds: (key: string, run: RunView) => void = () => undefined
+export const onRunEnd = (listener: (key: string, run: RunView) => void) => {
+  whenRunEnds = listener
+}
+
+// What each key was last asked, so Retry can ask the same again. Only until the app restarts.
+const lastAsked = new Map<string, { request: RunRequest; onFinish?: OnFinish; followUp?: unknown }>()
+export const askedLast = (key: string) => lastAsked.get(key) ?? null
+
 export const startRun = (key: string, request: RunRequest, onFinish?: OnFinish, followUp?: unknown): RunView => {
   events.note({ type: 'run.started', text: `${request.kind} started`, data: { key, kind: request.kind, host: request.host ?? SSH_HOST } })
+  if (!key.startsWith('job:')) lastAsked.set(key, { request, onFinish, followUp })
   if (isDouble(key, request.kind, request.prompt, Date.now())) events.note({ type: 'run.double', text: `${request.kind} started twice`, data: { key, kind: request.kind } })
   return drive(
     key,
@@ -320,6 +330,7 @@ const follow = ({ key, started, where, host, local, runId, open, firstMode, prom
       data: { key, kind: run.kind, status, host, session: run.sessionId, ms: Date.parse(run.finishedAt) - Date.parse(run.startedAt), tools: run.events.filter((event) => event.t === 'tool').length, cost: usage.cost, context: usage.context },
     })
     actingAs('app', () => onFinish?.(status, said, view(run)))
+    actingAs('app', () => whenRunEnds(key, view(run)))
   }
   const handleLine = (line: string) => {
     let message: Record<string, any>

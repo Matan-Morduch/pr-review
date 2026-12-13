@@ -31,6 +31,8 @@ export interface Job {
   reached?: Record<string, string>
   retryReason?: string
   dismissed?: string[]
+  // Written while the job worked: Claude gets it when the turn ends.
+  waitingMessage?: string | null
 }
 
 export interface JobRequest {

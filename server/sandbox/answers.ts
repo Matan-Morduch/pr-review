@@ -272,6 +272,13 @@ export const githubAnswer = (store: WorldStore, method: string, url: URL, body: 
     store.log({ to: 'github', action: `${method} ${url.pathname}`, body })
     return ok({})
   }
+  const actions = /^\/repos\/([^/]+\/[^/]+)\/actions\/runs$/.exec(url.pathname)
+  if (actions) {
+    const now = Date.now()
+    const mine = world.prs.filter((pr) => pr.repo === actions[1] && pr.state === 'OPEN' && (pr.author ?? world.viewer) === url.searchParams.get('actor')).slice(0, 8)
+    const runs = mine.map((pr) => ({ status: pr.checks === 'PENDING' ? 'queued' : 'completed', run_started_at: new Date(now - 10 * 60_000).toISOString(), updated_at: new Date(now - 4 * 60_000).toISOString() }))
+    return ok({ total_count: runs.length, workflow_runs: runs })
+  }
   const list = /^\/repos\/([^/]+\/[^/]+)\/pulls$/.exec(url.pathname)
   if (list) {
     const head = url.searchParams.get('head')?.split(':').pop()

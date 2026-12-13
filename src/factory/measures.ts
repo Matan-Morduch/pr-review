@@ -9,6 +9,8 @@ export interface Measures {
   runs: number
   cost: number
   costPerMergedPr: number | null
+  demoChecks: number
+  demoFailed: number
 }
 
 export const median = (values: number[]): number | null => {
@@ -38,6 +40,7 @@ export const measuresOf = (events: AppEvent[], from: string, to: string): Measur
   }
   const finished = events.filter((event) => event.type === 'run.finished' && inside(event))
   const cost = finished.reduce((sum, event) => sum + numberOf(event.data?.cost), 0)
+  const checks = events.filter((event) => event.type === 'job.done' && inside(event) && typeof event.data?.fixed === 'boolean')
   return {
     since: events[0]?.at ?? null,
     clicksPerPr: median([...clicks.values()]),
@@ -47,5 +50,7 @@ export const measuresOf = (events: AppEvent[], from: string, to: string): Measur
     runs: finished.length,
     cost,
     costPerMergedPr: merged.size > 0 ? cost / merged.size : null,
+    demoChecks: checks.length,
+    demoFailed: checks.filter((event) => event.data?.fixed === false).length,
   }
 }

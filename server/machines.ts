@@ -199,6 +199,7 @@ const loadOf = (machine: Machine, repo: string, fresh: boolean): Promise<Machine
         sessions: 0,
         herdr: false,
         checkedAt: new Date().toISOString(),
+        downSince: known?.downSince ?? new Date().toISOString(),
       }),
     )
     .then((load) => {
@@ -209,6 +210,8 @@ const loadOf = (machine: Machine, repo: string, fresh: boolean): Promise<Machine
   loading.set(machine.id, check)
   return check
 }
+
+export const knownLoads = (): MachineLoad[] => [...loads.values()]
 
 export const machineLoads = async (repo: string, fresh: boolean) => {
   const stored = await read()

@@ -74,7 +74,7 @@
 .sf-stat b { display: block; font-size: 1.4em; }
 .sf-overlay { position: fixed; inset: 0; background: rgb(0 0 0 / 45%); z-index: 60; display: grid; justify-items: center; align-items: start; padding: 70px 16px 16px; overflow: auto; }
 .sf-sheet { width: min(520px, 100%); background: #2c2c2e; border: 1px solid #48484a; border-radius: 14px; box-shadow: 0 20px 60px rgb(0 0 0 / 60%); padding: 18px; display: flex; flex-direction: column; gap: 10px; }
-.sf-sheet.wide { width: min(720px, 100%); }
+.sf-sheet.sf-wide { width: min(720px, 100%); }
 .sf-sheet h2 { font-size: 1.1em; margin: 0; }
 .sf-sheet .sf-group, .sf-sheet .sf-card { background: #363638; }
 .sf-sheet-actions { display: flex; justify-content: flex-end; gap: 8px; }

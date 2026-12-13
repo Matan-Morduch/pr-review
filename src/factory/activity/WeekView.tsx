@@ -1,0 +1,55 @@
+import { useResource } from '../shell/api'
+import { itemLink } from '../shell/routes'
+import { Group, Label, LinkBtn, Pill, Row } from '../ui/kit'
+import { measureLines, type WeekAnswer } from './activityView'
+import { Trouble } from './parts'
+
+export const WeekView = () => {
+  const { data, error } = useResource<WeekAnswer>('/events/measures', 60_000)
+  const read = data?.thisWeek.read
+  const audit = data?.thisWeek.foldAudit
+  return (
+    <>
+      <Trouble error={error} />
+      {read && (
+        <>
+          <Label>This week · how much you read</Label>
+          <div className="sf-card act-week">
+            <b>{read.percent}%</b>
+            <div>
+              <span className="sf-row-title">You read {read.percent}% of changed lines</span>
+              {read.before && (
+                <div className="sf-row-detail">
+                  {read.before.percent}% {read.before.weeks} weeks ago
+                </div>
+              )}
+            </div>
+          </div>
+          <Group label="By tag">
+            {read.tags.map(({ tag, lines, percent }) => (
+              <Row key={tag} tone={tag === 'logic' ? 'moving' : 'waiting'} title={tag} detail={`${lines.toLocaleString('en-US')} lines · you read ${percent}%`} actions={<Pill tone={tag === 'logic' ? 'moving' : undefined}>{percent}%</Pill>} />
+            ))}
+            {read.laterBugs && (
+              <Row
+                tone={read.laterBugs.length > 0 ? 'you' : 'done'}
+                title="Bugs found later in lines you did not read"
+                detail={read.laterBugs.length > 0 ? read.laterBugs.map((bug) => `${bug.ticket}, in a ${bug.tag} step`).join(' · ') : 'none this week'}
+                actions={read.laterBugs[0] && <LinkBtn href={itemLink(`bug:${read.laterBugs[0].ticket}`)}>Open</LinkBtn>}
+              />
+            )}
+          </Group>
+        </>
+      )}
+      <Label>This week · how the factory did</Label>
+      {data && (
+        <Group label="Measures">
+          {audit && <Row tone={audit.hiddenLogic > 0 ? 'you' : 'done'} title="Fold checks" detail="folded steps that hid logic, of the ones you checked" actions={<Pill>{`${audit.hiddenLogic} of ${audit.checked}`}</Pill>} />}
+          {measureLines(data).map((line) => (
+            <Row key={line.name} tone={line.tone} title={line.name} detail={line.detail} actions={<Pill>{line.value}</Pill>} />
+          ))}
+        </Group>
+      )}
+      {data?.thisWeek.since && <div className="sf-muted">Counted since {new Date(data.thisWeek.since).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}.</div>}
+    </>
+  )
+}
