@@ -147,7 +147,7 @@ export const BuildPanel = ({ item, rows, building, run, step, onReview }: { item
         {rows.map((row, index) => (
           <li key={row.slice.id} className={`wk-build-row wk-build-${row.state}`}>
             <span className="hub-code">{row.slice.id}</span>
-            <span className="wk-build-title">{row.slice.title}</span>
+            <span className="wk-build-title" title={row.slice.summary}>{row.slice.title}</span>
             <span className={`wk-build-chip wk-build-chip-${row.state}`}>{rowLabel(rows, index, stacked)}</span>
             {row.pr ? (
               <span className="muted">

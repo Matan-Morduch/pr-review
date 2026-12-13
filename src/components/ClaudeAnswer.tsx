@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { keyHint, keyPressed } from '../lib/settings'
 import { ClaudeText } from './Markdown'
+import { readableSessionLines } from '../work/sessionsView'
 
 export const ClaudeFull = ({ text, onClose, title = 'Claude', children }: { text: string; onClose: () => void; title?: string; children?: ReactNode }) => {
   useEffect(() => {
@@ -41,8 +42,8 @@ export const ClaudeAnswer = ({ text, title }: { text: string; title?: string }) 
       <button className="icon-button claude-answer-expand" onClick={() => setFull(true)} title="Full screen: only this answer" aria-label="Show this answer in full screen">
         <ScreenFullIcon size={14} />
       </button>
-      <ClaudeText text={text} />
-      {full && <ClaudeFull text={text} title={title} onClose={() => setFull(false)} />}
+      <ClaudeText text={readableSessionLines(text)} />
+      {full && <ClaudeFull text={readableSessionLines(text)} title={title} onClose={() => setFull(false)} />}
     </div>
   )
 }
