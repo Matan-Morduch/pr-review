@@ -1,3 +1,4 @@
+import { ActionButton } from './ActionButton'
 import { BtwPanel } from './BtwPanel'
 import { btwQuestion, isBtw } from '../lib/btw'
 import { BtwHint } from './BtwHint'
@@ -66,7 +67,6 @@ interface ToOrchestrator {
 }
 
 const OrchestratorCard = ({ text, to }: { text: string; to: ToOrchestrator }) => {
-  const [sending, setSending] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
   const sent = to.sent.includes(fromPrKey(to.pr, text))
   return (
@@ -78,17 +78,16 @@ const OrchestratorCard = ({ text, to }: { text: string; to: ToOrchestrator }) =>
           sent ? (
             <span className="hub-text-approved">Sent</span>
           ) : (
-            <button
+            <ActionButton
               className="btn btn-primary"
-              disabled={sending}
+              busyText="Sending…"
               onClick={() => {
-                setSending(true)
                 setFailed(null)
-                to.send(text).catch((failure: unknown) => setFailed(failure instanceof Error ? failure.message : String(failure))).finally(() => setSending(false))
+                return to.send(text).catch((failure: unknown) => setFailed(failure instanceof Error ? failure.message : String(failure)))
               }}
             >
-              {sending ? 'Sending…' : 'Send to the orchestrator'}
-            </button>
+              Send to the orchestrator
+            </ActionButton>
           )
         ) : (
           <span className="muted">This PR is not in a project, so there is no orchestrator.</span>
@@ -287,9 +286,9 @@ export const ConsoleTab = ({ review, pr, draft, onDraft, onBack, focus, onToggle
     return (
       <div className="empty console-start">
         <p>No Claude session for this PR yet.</p>
-        <button className="btn btn-primary" onClick={() => void review.startNewSession()} disabled={review.targetsLoading}>
+        <ActionButton className="btn btn-primary" onClick={() => review.startNewSession()} disabled={review.targetsLoading}>
           {review.targetsLoading ? 'Preparing the checkout…' : 'Start a Claude session'}
-        </button>
+        </ActionButton>
         <p className="muted">It opens on this PR’s branch, creating the checkout if there is none. Claude starts with your first message. To continue an older session, pick it in Files changed → Review.</p>
       </div>
     )
@@ -304,10 +303,10 @@ export const ConsoleTab = ({ review, pr, draft, onDraft, onBack, focus, onToggle
         </span>
         <span className="file-spacer" />
         {loadedAt && <span className="muted">read {timeAgo(loadedAt)}</span>}
-        <button className="btn" onClick={() => void load(limit)} disabled={loading}>
+        <ActionButton className="btn" onClick={() => load(limit)} disabled={loading}>
           <SyncIcon size={16} />
           {loading ? 'Reading…' : 'Refresh'}
-        </button>
+        </ActionButton>
         <button
           className="icon-button"
           onClick={onToggleFocus}
@@ -325,17 +324,17 @@ export const ConsoleTab = ({ review, pr, draft, onDraft, onBack, focus, onToggle
         <div className="muted console-empty">This session has no history yet. It starts with your first request.</div>
       )}
       {hidden > 0 && (
-        <button
+        <ActionButton
           className="btn console-earlier"
           disabled={loading}
           onClick={() => {
             stickToBottom.current = false
             setLimit(ALL)
-            void load(ALL)
+            return load(ALL)
           }}
         >
           Show {hidden} earlier entries
-        </button>
+        </ActionButton>
       )}
       {!transcript && loading && (
         <div className="muted console-empty">
@@ -358,9 +357,9 @@ export const ConsoleTab = ({ review, pr, draft, onDraft, onBack, focus, onToggle
               </span>{' '}
               {runLabel(run.kind)}
               <span className="file-spacer" />
-              <button className="btn" onClick={review.stop}>
+              <ActionButton className="btn" onClick={() => review.stop()}>
                 Stop
-              </button>
+              </ActionButton>
             </div>
             {question && (
               <div className="console-asked">
@@ -409,9 +408,9 @@ export const ConsoleTab = ({ review, pr, draft, onDraft, onBack, focus, onToggle
             if (keyPressed('send', event.nativeEvent, 'always')) void send()
           }}
         />
-        <button className="btn btn-primary" onClick={() => void send()} disabled={!draft.trim()}>
+        <ActionButton className="btn btn-primary" onClick={() => send()} disabled={!draft.trim()}>
           {isBtw(draft) ? (btw.running ? 'A /btw is answering…' : 'Ask /btw') : busy || queue.length > 0 ? 'Queue' : 'Send'}
-        </button>
+        </ActionButton>
       </div>
     </div>
   )

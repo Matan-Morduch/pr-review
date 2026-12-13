@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect } from 'react'
 import type { JobView } from '../api'
+import { ActionButton } from '../components/ActionButton'
 import { ClaudeText } from '../components/Markdown'
 import { timeAgo } from '../lib/time'
 import { useLockScroll } from '../lib/useLockScroll'
@@ -24,7 +25,7 @@ interface Props {
   title?: string
   jobs: JobView[]
   status?: ReactNode
-  onSeen?: (job: JobView) => void
+  onSeen?: (job: JobView) => unknown
   onClose: () => void
 }
 
@@ -101,9 +102,9 @@ export const BugSheet = ({ id, project, title, jobs, status, onSeen, onClose }: 
                       </summary>
                       <div className="sheet-run-body sheet-prose">
                         {job.needsYou && onSeen && (
-                          <button className="btn" onClick={() => onSeen(job)}>
+                          <ActionButton className="btn" onClick={() => onSeen(job)}>
                             Mark as seen
-                          </button>
+                          </ActionButton>
                         )}
                         <MediaStrip jobId={job.id} media={jobMedia(job.result)} />
                         {job.answer ? <ClaudeText text={readableAnswer(job.answer)} /> : <span className="muted">No answer.</span>}

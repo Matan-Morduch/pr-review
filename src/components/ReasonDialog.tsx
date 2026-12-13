@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { keyLabel, keyPressed, keysOf } from '../lib/settings'
+import { ActionButton } from './ActionButton'
 
 interface Props {
-  onConfirm: (reason: string) => void
+  onConfirm: (reason: string) => unknown
   onCancel: () => void
 }
 
@@ -17,7 +18,7 @@ const QUICK_REASONS = [
 export const ReasonDialog = ({ onConfirm, onCancel }: Props) => {
   const [reason, setReason] = useState('')
   const confirm = () => {
-    if (reason.trim()) onConfirm(reason.trim())
+    if (reason.trim()) return onConfirm(reason.trim())
   }
   return (
     <div className="dialog-backdrop" onClick={onCancel}>
@@ -51,9 +52,9 @@ export const ReasonDialog = ({ onConfirm, onCancel }: Props) => {
             <button className="btn" onClick={onCancel}>
               Cancel
             </button>
-            <button className="btn btn-primary" onClick={confirm} disabled={!reason.trim()}>
+            <ActionButton className="btn btn-primary" onClick={confirm} disabled={!reason.trim()}>
               Reorder
-            </button>
+            </ActionButton>
           </div>
         </div>
       </div>

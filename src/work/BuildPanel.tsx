@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { ClaudeRun, WorkView } from '../api'
+import { ActionButton } from '../components/ActionButton'
 import { STATUS_SHORT } from '../hub/hub'
 import { appLinkOfPr } from '../hub/openPrs'
 import { useHub } from '../hub/useHub'
@@ -55,7 +56,7 @@ const rowLabel = (rows: readonly BuildRow[], index: number, stacked: boolean): s
   return after ? `not started · after ${after}` : 'not started'
 }
 
-const StatusLine = ({ item, rows, building, run, step, onReview }: { item: WorkView; rows: BuildRow[]; building: boolean; run: ClaudeRun | null; step: (body: { step: StepName } & Record<string, unknown>) => void; onReview?: () => void }) => {
+const StatusLine = ({ item, rows, building, run, step, onReview }: { item: WorkView; rows: BuildRow[]; building: boolean; run: ClaudeRun | null; step: (body: { step: StepName } & Record<string, unknown>) => unknown; onReview?: () => unknown }) => {
   const [continuing, setContinuing] = useState(false)
   useEffect(() => {
     if (!continuing) return
@@ -87,9 +88,9 @@ const StatusLine = ({ item, rows, building, run, step, onReview }: { item: WorkV
       <div className="wk-build-stopped">
         <span className="muted">Every slice is done.</span>
         {onReview && item.stage === 'build' && (
-          <button className="btn btn-primary" onClick={onReview}>
+          <ActionButton className="btn btn-primary" onClick={() => onReview()}>
             Review the stack
-          </button>
+          </ActionButton>
         )}
       </div>
     )
@@ -102,21 +103,21 @@ const StatusLine = ({ item, rows, building, run, step, onReview }: { item: WorkV
         {goal?.stopped ? <b>{goal.stopped} </b> : null}
         The build run ended{ended} with {left.length} of {rows.length} slices not done. Nothing is building now. Work an agent left unfinished stays in the worktree.
       </span>
-      <button
+      <ActionButton
         className="btn btn-primary"
         disabled={continuing || item.running}
         onClick={() => {
           setContinuing(true)
-          step({ step: 'launch', mode: launch.mode, parallel: launch.parallel, slices: left })
+          return step({ step: 'launch', mode: launch.mode, parallel: launch.parallel, slices: left })
         }}
       >
         {continuing ? 'Starting…' : `Continue the build: ${left.join(' → ')}`}
-      </button>
+      </ActionButton>
     </div>
   )
 }
 
-export const BuildPanel = ({ item, rows, building, run, step, onReview }: { item: WorkView; rows: BuildRow[]; building: boolean; run: ClaudeRun | null; step: (body: { step: StepName } & Record<string, unknown>) => void; onReview?: () => void }) => {
+export const BuildPanel = ({ item, rows, building, run, step, onReview }: { item: WorkView; rows: BuildRow[]; building: boolean; run: ClaudeRun | null; step: (body: { step: StepName } & Record<string, unknown>) => unknown; onReview?: () => unknown }) => {
   const stacked = item.launch?.mode !== 'herdr' && item.launch?.mode !== 'subagents'
   return (
     <section className="wk-panel wk-build">

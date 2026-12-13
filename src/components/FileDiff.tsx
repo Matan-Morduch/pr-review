@@ -17,6 +17,7 @@ import type { QuestionThread } from '../review/types'
 import { useCollapse } from './Collapse'
 import { draftId, openDraft, useOpenDrafts } from '../lib/drafts'
 import { CommentComposer, CommentThreadCard, ExplainBox, QuestionThreadCard } from './Comments'
+import { ActionButton } from './ActionButton'
 import { type SourceRef, useFileSource } from './useFileSource'
 import { useHighlighted } from './useHighlighted'
 import { MarkdownDoc } from './Markdown'
@@ -52,13 +53,13 @@ interface Props {
   startingAskId?: number | null
   askFailure?: { draft: string; text: string } | null
   askDisabled?: boolean
-  onAsk?: (path: string, line: DiffLine, text: string) => void
-  onFollowUp?: (id: number, text: string) => void
+  onAsk?: (path: string, line: DiffLine, text: string) => unknown
+  onFollowUp?: (id: number, text: string) => unknown
   onDeleteThread?: (id: number) => void
   commentThreads?: CommentThread[]
   cycleCount?: number
   replyingId?: number | null
-  onAskNow?: (id: number, text: string) => void
+  onAskNow?: (id: number, text: string) => unknown
   onQueue?: (id: number, text: string) => void
   onComment?: (path: string, line: DiffLine, text: string) => void
   onEditComment?: (id: number, text: string) => void
@@ -96,8 +97,8 @@ export interface ExplainControl {
   text: string | null
   busy: boolean
   disabled: boolean
-  onExplain: () => void
-  onCancel: () => void
+  onExplain: () => unknown
+  onCancel: () => unknown
 }
 
 const NO_COMMENTS: CommentThread[] = []
@@ -407,15 +408,15 @@ export const FileDiff = memo(function FileDiff({
           </span>
         )}
         {explain && (
-          <button
+          <ActionButton
             className="btn explain-button"
-            onClick={explain.busy ? explain.onCancel : explain.onExplain}
+            onClick={() => (explain.busy ? explain.onCancel() : explain.onExplain())}
             disabled={explain.disabled && !explain.busy}
             title={explain.busy ? 'Click to stop' : undefined}
           >
             {explain.busy && <span className="spinner" />}
             {explain.busy ? 'Explaining… Stop' : explain.text ? 'Explain again' : 'Explain'}
-          </button>
+          </ActionButton>
         )}
         <label className={`viewed-toggle${allViewed ? ' viewed-on' : ''}`}>
           <input

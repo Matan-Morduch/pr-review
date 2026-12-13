@@ -12,6 +12,7 @@ import {
   TasklistIcon,
 } from '@primer/octicons-react'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { ActionButton } from '../components/ActionButton'
 import { openPage, pageVisit, subscribeToPages } from '../lib/pageHistory'
 import { keyHint, keyPressed, useSettings } from '../lib/settings'
 import { inPageChange, setUrlParams, useSearch } from '../lib/urlParam'
@@ -161,25 +162,25 @@ const DeskRow = ({ item, current, area }: { item: DeskItem; current: boolean; ar
       </a>
       <span className="desk-tools">
         {item.snoozed ? (
-          <button className="desk-word" title="Wake it now" onClick={() => void markDesk({ key: item.key, action: 'unsnooze' })}>
+          <ActionButton className="desk-word" title="Wake it now" onClick={() => markDesk({ key: item.key, action: 'unsnooze' })}>
             Wake
-          </button>
+          </ActionButton>
         ) : (
           <SnoozeMenu item={item} />
         )}
         {item.group === 'you' && (
-          <button className="desk-word" title="Ignore: off Needs you, still under All, until something about it changes" onClick={() => void markDesk({ key: item.key, action: 'ignore', sig: item.sig })}>
+          <ActionButton className="desk-word" title="Ignore: off Needs you, still under All, until something about it changes" onClick={() => markDesk({ key: item.key, action: 'ignore', sig: item.sig })}>
             Ignore
-          </button>
+          </ActionButton>
         )}
         {item.group === 'ignored' && (
-          <button className="desk-word" title="Back to Needs you" onClick={() => void markDesk({ key: item.key, action: 'unignore' })}>
+          <ActionButton className="desk-word" title="Back to Needs you" onClick={() => markDesk({ key: item.key, action: 'unignore' })}>
             Back
-          </button>
+          </ActionButton>
         )}
-        <button className="desk-word" title={`Done: off the desk until something about it changes${keyHint('deskDone')}`} onClick={() => void done(item)}>
+        <ActionButton className="desk-word" title={`Done: off the desk until something about it changes${keyHint('deskDone')}`} onClick={() => done(item)}>
           Done
-        </button>
+        </ActionButton>
       </span>
     </div>
   )
@@ -207,7 +208,7 @@ const SnoozeMenu = ({ item }: { item: DeskItem }) => {
   const now = new Date()
   const pick = (until: string) => {
     setOpen(false)
-    void snooze(item, until)
+    return snooze(item, until)
   }
   const customUntil = custom ? clampSnooze(new Date(custom), new Date()) : null
   return (
@@ -223,9 +224,9 @@ const SnoozeMenu = ({ item }: { item: DeskItem }) => {
       {open && (
         <span className={up ? 'desk-snooze-menu desk-snooze-up' : 'desk-snooze-menu'} role="menu">
           {snoozeChoices(now).map((choice) => (
-            <button key={choice.label} role="menuitem" className="desk-snooze-choice" onClick={() => pick(choice.until)}>
+            <ActionButton key={choice.label} role="menuitem" className="desk-snooze-choice" onClick={() => pick(choice.until)}>
               {choice.label}
-            </button>
+            </ActionButton>
           ))}
           <span className="desk-snooze-custom">
             <input
@@ -236,9 +237,9 @@ const SnoozeMenu = ({ item }: { item: DeskItem }) => {
               max={toLocalInput(latestSnooze(now))}
               onChange={(event) => setCustom(event.target.value)}
             />
-            <button className="desk-word" disabled={!customUntil} onClick={() => customUntil && pick(customUntil.toISOString())}>
+            <ActionButton className="desk-word" disabled={!customUntil} onClick={() => customUntil && pick(customUntil.toISOString())}>
               Set
-            </button>
+            </ActionButton>
           </span>
         </span>
       )}

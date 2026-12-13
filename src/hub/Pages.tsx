@@ -6,6 +6,7 @@ import { useMachines } from '../lib/machines'
 import { MachinePicker, notReady } from '../components/MachinePicker'
 import { XIcon } from '@primer/octicons-react'
 import { type FormEvent, useEffect, useState } from 'react'
+import { ActionButton, BusyButton, useAction } from '../components/ActionButton'
 import { FindBar } from '../components/FindBar'
 import { StartWorkButton } from '../work/WorkPages'
 import { NeedsYouList } from '../work/TodayPage'
@@ -60,15 +61,16 @@ export const HubPage = () => {
   }
   const needsYou = buildToday(hub?.projects ?? [], queue, [], work, new Date()).needsYou
   const { active, finished } = splitProjects(hub?.projects ?? [])
+  const adding = useAction()
   const submit = (event: FormEvent) => {
     event.preventDefault()
     const wanted = ticket.trim().toUpperCase()
     if (!wanted) return
     setMachineError(null)
-    void add(wanted)
+    void adding.run(() => add(wanted)
       .then(() => machines.chooseProject(wanted, chosenMachine))
       .then(() => setTicket(''))
-      .catch((failure: unknown) => setMachineError(failure instanceof Error ? failure.message : String(failure)))
+      .catch((failure: unknown) => setMachineError(failure instanceof Error ? failure.message : String(failure))))
   }
   return (
     <div className="app">
@@ -97,9 +99,9 @@ export const HubPage = () => {
             {ticket.trim() && machines.loaded && (
               <MachinePicker compact id="hub-machine" machines={machines.machines} loads={machines.loads} loadsLoading={machines.loadsLoading} value={chosenMachine} onChange={setMachine} />
             )}
-            <button className="btn" type="submit" disabled={loading || !ticket.trim() || notReady(machines.loads, chosenMachine)} title="Every Claude session of this project will run on the chosen machine">
+            <BusyButton className="btn" type="submit" busy={adding.busy} disabled={loading || !ticket.trim() || notReady(machines.loads, chosenMachine)} title="Every Claude session of this project will run on the chosen machine">
               Add project
-            </button>
+            </BusyButton>
           </form>
         </div>
         <p className="muted hub-lead">
@@ -114,9 +116,9 @@ export const HubPage = () => {
             const next = nextUp(project.prs)
             return (
               <div className={projectNeedsYou(project) ? 'hub-card attn-you' : 'hub-card'} key={project.ticket}>
-                <button className="icon-button hub-card-remove" onClick={() => void remove(project.ticket)} title="Remove this project from the hub" aria-label={`Remove ${project.ticket}`}>
+                <ActionButton className="icon-button hub-card-remove" onClick={() => remove(project.ticket)} title="Remove this project from the hub" aria-label={`Remove ${project.ticket}`}>
                   <XIcon size={16} />
-                </button>
+                </ActionButton>
                 <a href={projectLink(project.ticket)}>
                   <span className="hub-card-title">
                     <span className="hub-code">{project.ticket}</span>
@@ -184,9 +186,9 @@ export const ProjectPage = ({ ticket }: { ticket: string }) => {
         {hub && !project && (
           <div className="empty">
             {ticket} is not one of your projects.{' '}
-            <button className="link-button" onClick={() => void add(ticket)}>
+            <ActionButton className="link-button" onClick={() => add(ticket)}>
               Add it
-            </button>
+            </ActionButton>
           </div>
         )}
         {project && (

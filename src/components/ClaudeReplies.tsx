@@ -6,6 +6,7 @@ import { REPLY_KIND } from '../review/types'
 import { useCollapsed } from './Collapse'
 import { CommentComposer, PendingMessage } from './Comments'
 import { ClaudeText } from './Markdown'
+import { ActionButton } from './ActionButton'
 
 interface Props {
   cycle: number | null
@@ -15,11 +16,11 @@ interface Props {
   canSend: boolean
   onJump: (row: ReplyRow) => void
   onAnswer: (threadId: number, text: string) => void
-  onAskNow: (threadId: number, text: string) => void
+  onAskNow: (threadId: number, text: string) => unknown
   replyingId: number | null
   onEdit: (commentId: number, text: string) => void
   onDelete: (commentId: number) => void
-  onSend: () => void
+  onSend: () => unknown
 }
 
 interface RowProps extends Pick<Props, 'onJump' | 'onAnswer' | 'onAskNow' | 'replyingId' | 'onEdit' | 'onDelete'> {
@@ -115,9 +116,9 @@ export const ClaudeReplies = ({ cycle, asks, leftAsIs, pendingCount, canSend, on
         </span>
         <span className="file-spacer" />
         {pendingCount > 0 && (
-          <button className="btn btn-primary" onClick={onSend} disabled={!canSend}>
+          <ActionButton className="btn btn-primary" onClick={() => onSend()} disabled={!canSend}>
             Send review ({pendingCount})
-          </button>
+          </ActionButton>
         )}
       </div>
       {!collapsed && (

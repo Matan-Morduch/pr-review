@@ -90,6 +90,18 @@ The code is on GitHub, private: `Matan-Morduch/pr-review`. Pull requests exist o
 3. Do not click controls that change a review, even with writes blocked: Send review, Generate or regenerate the order, viewed marks, approve, merge, close PR, anything that starts a Claude run. Opening menus, tabs and panels is fine.
 4. Do not write to any `data/*.review.json` to test something, and do not start a Claude run on a PR to test something. Test logic with Vitest and made-up data (fakes) instead.
 
+## Every button answers the click at once
+
+**Applies to:** every button, link-button or control that does something when clicked, in every change. Added 13 Dec 2026, because a slow button made the user click twice and the work ran twice.
+
+**The rule:**
+
+1. A click must show something at once, before the server answers. Every `<button>` gets a pressed look for free (`src/components/actionButton.css`, loaded in `src/main.tsx`). Do not override it with `:active` styles that remove it.
+2. **A button that starts server work is an `ActionButton`** (`src/components/ActionButton.tsx`), never a bare `<button>`. Its `onClick` must **return the promise** of that work (`onClick={() => act(...)}`, not `onClick={() => void act(...)}`). While the promise runs the button shows a spinner, gets `aria-busy` and ignores more clicks; `busyText` replaces its label if you want words like "Sending…". A callback prop that ends in server work returns `unknown` (or the promise), never `void`, so the promise reaches the button.
+3. A form that sends on submit keeps a `sending` state that is set before the request and disables its submit button until the answer comes.
+4. `installClickGuard` (`src/lib/clickGuard.ts`, installed in `src/main.tsx`) swallows the second click of a double click on every button, and every click on a button that is `aria-busy`. A button meant to be clicked fast again and again (previous / next, back / forward) carries `data-repeat`.
+5. Test the logic in `src/lib/actionGate.test.ts` and `src/lib/clickGuard.test.ts`; check a new button headless with non-GET `/api` calls blocked (see "Checking a change in a browser").
+
 ## Go type index (drill-in)
 
 Drill-in ("go to declaration") asks a real Go type checker first and falls back to text matching.

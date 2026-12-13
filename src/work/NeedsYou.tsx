@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { openDecisions, type DecisionSet, unsentDecisions } from './decisions'
 import { pickedOf } from './decisionPick'
+import { ActionButton } from '../components/ActionButton'
 import { readText, saveText, WORK_ANSWERS } from './localText'
 import type { Question } from './work'
 
@@ -17,7 +18,7 @@ export const NeedsYou = ({ title, note, children, label = 'Claude needs you' }: 
 
 export type DecisionReply = { choice: string } | { own: string }
 
-const DecisionCard = ({ question, set, draftKey, sentLabel, onAnswer, extras }: { question: Question; set: DecisionSet; draftKey: string; sentLabel: string; onAnswer: (reply: DecisionReply) => void; extras?: ReactNode }) => {
+const DecisionCard = ({ question, set, draftKey, sentLabel, onAnswer, extras }: { question: Question; set: DecisionSet; draftKey: string; sentLabel: string; onAnswer: (reply: DecisionReply) => unknown; extras?: ReactNode }) => {
   const answer = set.answers.filter((candidate) => candidate.id === question.id).slice(-1)[0] ?? null
   const key = `${draftKey}:${question.id}`
   const [own, setOwn] = useState(() => readText(window.localStorage, WORK_ANSWERS, key) || answer?.own || '')
@@ -26,7 +27,7 @@ const DecisionCard = ({ question, set, draftKey, sentLabel, onAnswer, extras }: 
   useEffect(() => saveText(window.localStorage, WORK_ANSWERS, key, answer?.own === own ? '' : own), [key, own, answer?.own])
   const choose = (choice: string) => {
     setWriting(false)
-    onAnswer({ choice })
+    return onAnswer({ choice })
   }
   const sent = answer !== null && answer.sentAt !== null
   const picked = pickedOf(answer, writing)
@@ -53,14 +54,14 @@ const DecisionCard = ({ question, set, draftKey, sentLabel, onAnswer, extras }: 
       </div>
       {question.why && <p className="muted">{question.why}</p>}
       {question.options.map((option) => (
-        <button key={option.key} className={`wk-choice${picked === option.key ? ' wk-choice-on' : ''}`} onClick={() => choose(option.key)}>
+        <ActionButton key={option.key} className={`wk-choice${picked === option.key ? ' wk-choice-on' : ''}`} onClick={() => choose(option.key)}>
           <span className="wk-key">{option.key}</span>
           <span>
             <b>{option.label}</b>
             {question.recommended === option.key && <span className="wk-rec"> recommended</span>}
             {option.detail && <span className="muted"> {option.detail}</span>}
           </span>
-        </button>
+        </ActionButton>
       ))}
       <div className={`wk-choice${picked === 'own' ? ' wk-choice-on' : ''}`} onClick={() => setWriting(true)}>
         <span className="wk-key">{question.options.length + 1}</span>
@@ -69,9 +70,9 @@ const DecisionCard = ({ question, set, draftKey, sentLabel, onAnswer, extras }: 
           {(writing || answer?.own) && (
             <>
               <textarea className="wk-own" value={own} onChange={(event) => setOwn(event.target.value)} placeholder="In your own words. Claude uses it as you wrote it." aria-label="Your own answer" />
-              <button className="btn btn-sm" disabled={!own.trim() || own.trim() === answer?.own} onClick={() => onAnswer({ own })}>
+              <ActionButton className="btn btn-sm" disabled={!own.trim() || own.trim() === answer?.own} onClick={() => onAnswer({ own })}>
                 {own.trim() === answer?.own ? 'Saved' : 'Use this answer'}
-              </button>
+              </ActionButton>
               {keptChoice && <span className="muted"> Your answer stays {keptChoice} until you use this one.</span>}
             </>
           )}
@@ -93,7 +94,7 @@ const DecisionCard = ({ question, set, draftKey, sentLabel, onAnswer, extras }: 
 
 export interface DecisionAction {
   label: string
-  run: () => void
+  run: () => unknown
   disabled?: boolean
   title?: string
 }
@@ -113,8 +114,8 @@ export const DecisionCards = ({
   draftKey: string
   sentLabel?: string
   running: boolean
-  onAnswer: (id: string, reply: DecisionReply) => void
-  onAcceptAll: () => void
+  onAnswer: (id: string, reply: DecisionReply) => unknown
+  onAcceptAll: () => unknown
   action: DecisionAction
   extras?: (question: Question) => ReactNode
   more?: ReactNode
@@ -130,9 +131,9 @@ export const DecisionCards = ({
         </span>
         <span className="file-spacer" />
         {canAccept && (
-          <button className="btn" disabled={running} onClick={onAcceptAll} title="Picks Claude's recommended option on every card you have not answered. You still send them yourself.">
+          <ActionButton className="btn" disabled={running} onClick={() => onAcceptAll()} title="Picks Claude's recommended option on every card you have not answered. You still send them yourself.">
             Accept the recommendations
-          </button>
+          </ActionButton>
         )}
       </div>
       <p className="muted needs-you-keys">Keys 1 to {Math.max(1, ...set.questions.map((question) => question.options.length)) + 1} pick an answer when a card is focused. The last one is always your own answer.</p>
@@ -140,9 +141,9 @@ export const DecisionCards = ({
         <DecisionCard key={question.id} question={question} set={set} draftKey={draftKey} sentLabel={sentLabel} onAnswer={(reply) => onAnswer(question.id, reply)} extras={extras?.(question)} />
       ))}
       <div className="wk-actions">
-        <button className="btn btn-primary" disabled={running || action.disabled} onClick={action.run} title={action.title}>
+        <ActionButton className="btn btn-primary" disabled={running || action.disabled} onClick={() => action.run()} title={action.title}>
           {action.label}
-        </button>
+        </ActionButton>
         {more}
         <span className="muted">Or ask Claude in the chat on the right first.</span>
       </div>
@@ -159,7 +160,7 @@ export interface ChoiceOption {
   start: string | null
   needsText?: boolean
   placeholder?: string
-  run: (context: string) => void
+  run: (context: string) => unknown
 }
 
 export const ActionChoices = ({ options }: { options: ChoiceOption[] }) => {
@@ -173,13 +174,13 @@ export const ActionChoices = ({ options }: { options: ChoiceOption[] }) => {
   const submit = (option: ChoiceOption) => {
     if (option.needsText && !extra.trim()) return
     setAsking(null)
-    option.run(extra)
+    return option.run(extra)
   }
   return (
     <div className="wk-list">
       {options.map((option, index) => (
         <div key={option.key} className={asking === option.key ? 'wk-option-group wk-option-open' : 'wk-option-group'}>
-          <button className={`wk-option${option.suggested ? ' wk-option-on' : ''}`} disabled={option.disabled} onClick={() => choose(option)} aria-expanded={option.start ? asking === option.key : undefined}>
+          <ActionButton className={`wk-option${option.suggested ? ' wk-option-on' : ''}`} disabled={option.disabled} onClick={() => choose(option)} aria-expanded={option.start ? asking === option.key : undefined}>
             <span className="wk-key">{index + 1}</span>
             <span className="wk-option-text">
               <span className="wk-option-title">
@@ -191,7 +192,7 @@ export const ActionChoices = ({ options }: { options: ChoiceOption[] }) => {
             <span className="wk-chevron" aria-hidden="true">
               {asking === option.key ? '⌄' : '›'}
             </span>
-          </button>
+          </ActionButton>
           {asking === option.key && option.start && (
             <form
               className="wk-option-context"
@@ -216,9 +217,9 @@ export const ActionChoices = ({ options }: { options: ChoiceOption[] }) => {
                 aria-label={`Your context for ${option.title}`}
               />
               <div className="wk-actions">
-                <button className="btn btn-primary" type="submit" disabled={option.needsText === true && !extra.trim()}>
+                <ActionButton className="btn btn-primary" disabled={option.needsText === true && !extra.trim()} onClick={() => submit(option)}>
                   {option.start}
-                </button>
+                </ActionButton>
                 <button className="btn" type="button" onClick={() => setAsking(null)}>
                   Cancel
                 </button>

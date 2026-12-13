@@ -1,5 +1,6 @@
 import { type ReactNode, useMemo, useState } from 'react'
 import type { ClaudeRun, WorkView } from '../api'
+import { ActionButton } from '../components/ActionButton'
 import { AutomationPanel } from '../hub/AutomationPanel'
 import { shortTitle, StatusDot } from '../hub/Chrome'
 import { type HubPr, prLink, restackPlan, STATUS_ACTION, STATUS_LABEL } from '../hub/hub'
@@ -57,9 +58,9 @@ export const FeatureStages = ({ item, run, buildView }: { item: WorkView; run: C
       {hub && !project && item.ticket && (
         <div className="banner">
           {item.ticket} is not on your Hub yet, so its pull requests are not tracked.{' '}
-          <button className="link-button" onClick={() => void add(item.ticket ?? '')}>
+          <ActionButton className="link-button" onClick={() => add(item.ticket ?? '')}>
             Add it
-          </button>
+          </ActionButton>
         </div>
       )}
       {!hub && <div className="muted">Loading the pull requests…</div>}

@@ -9,6 +9,7 @@ import { OrderProgress } from './OrderProgress'
 import { useEffect, useState } from 'react'
 import { useMachines } from '../lib/machines'
 import { MachinePicker, notReady } from './MachinePicker'
+import { ActionButton } from './ActionButton'
 import { fetchOrchestrator, forkPrFromLead } from '../api'
 
 interface Props {
@@ -17,8 +18,8 @@ interface Props {
   prRef: string
   project: string | null | undefined
   progressOf: (sectionId: string) => { done: number; total: number }
-  onSend: () => void
-  onGenerate: () => void
+  onSend: () => unknown
+  onGenerate: () => unknown
   expectedOrderMs: number
   hasOrderHistory: boolean
   lastOrderMs: number | null
@@ -80,7 +81,7 @@ export const ReviewSidebar = ({
   const forkLead = () => {
     setForking(true)
     setForkError(null)
-    forkPrFromLead(prRef)
+    return forkPrFromLead(prRef)
       .then(({ target: forked }) => review.chooseTarget(forked))
       .catch((failure: unknown) => setForkError(failure instanceof Error ? failure.message : String(failure)))
       .finally(() => setForking(false))
@@ -90,7 +91,7 @@ export const ReviewSidebar = ({
   const chosenMachine = picked ?? prMachine ?? machines.defaultMachine
   const startOn = () => {
     setMachineError(null)
-    choosePr(chosenMachine)
+    return choosePr(chosenMachine)
       .then(() => {
         setChanging(false)
         setPicked(null)
@@ -140,9 +141,9 @@ export const ReviewSidebar = ({
               <strong>Claude session</strong>
             </div>
             <div className="target-actions">
-              <button className="btn btn-primary" onClick={forkLead} disabled={forking} title={`A copy of the lead of ${project} (${lead}) becomes this PR's session, in this PR's own checkout on the lead's machine. It knows the whole feature; the lead does not see this chat.`}>
+              <ActionButton className="btn btn-primary" onClick={forkLead} disabled={forking} title={`A copy of the lead of ${project} (${lead}) becomes this PR's session, in this PR's own checkout on the lead's machine. It knows the whole feature; the lead does not see this chat.`}>
                 {forking ? 'Copying the lead…' : 'Fork from the feature lead'}
-              </button>
+              </ActionButton>
               <button className="btn" onClick={() => setLead(null)} disabled={forking}>
                 Other session
               </button>
@@ -161,9 +162,9 @@ export const ReviewSidebar = ({
             </div>
             <MachinePicker machines={machines.machines} loads={machines.loads} loadsLoading={machines.loadsLoading} value={chosenMachine} onChange={setPicked} />
             <div className="target-actions">
-              <button className="btn btn-primary" onClick={startOn} disabled={notReady(machines.loads, chosenMachine)} title="Sessions and the checkout of this PR will live on this machine">
+              <ActionButton className="btn btn-primary" onClick={startOn} disabled={notReady(machines.loads, chosenMachine)} title="Sessions and the checkout of this PR will live on this machine">
                 Start on {machines.nameOf(chosenMachine)}
-              </button>
+              </ActionButton>
               {changing && (
                 <button className="btn" onClick={() => setChanging(false)}>
                   Cancel
@@ -181,12 +182,12 @@ export const ReviewSidebar = ({
               </button>
             </div>
             <div className="target-actions">
-              <button className="btn btn-primary" onClick={() => void review.startNewSession()} disabled={targetsLoading} title={`Start a new Claude session on ${branch}. Creates the worktree on ${machineName} if there is none.`}>
+              <ActionButton className="btn btn-primary" onClick={() => review.startNewSession()} disabled={targetsLoading} title={`Start a new Claude session on ${branch}. Creates the worktree on ${machineName} if there is none.`}>
                 New session
-              </button>
-              <button className="btn" onClick={() => void review.refreshTargets()} disabled={targetsLoading}>
+              </ActionButton>
+              <ActionButton className="btn" onClick={() => review.refreshTargets()} disabled={targetsLoading}>
                 {targetsLoading ? `Looking on ${machineName}…` : targets ? 'Refresh sessions' : 'Find sessions'}
-              </button>
+              </ActionButton>
             </div>
             {targets?.worktrees.length === 0 && !targetsLoading && (
               <div className="muted target-detail">
@@ -225,21 +226,21 @@ export const ReviewSidebar = ({
         )}
       </div>
 
-      <button className="btn btn-primary wide" onClick={onSend} disabled={!target || busy || review.holdChecking || commentCount === 0}>
+      <ActionButton className="btn btn-primary wide" onClick={onSend} disabled={!target || busy || review.holdChecking || commentCount === 0}>
         {busy && review.run?.kind === 'review' ? 'Claude is working…' : review.holdChecking ? 'Checking the branch…' : review.held ? `Waiting for the branch (${commentCount})` : `Send review (${commentCount})`}
-      </button>
+      </ActionButton>
 
       {busy && review.run?.kind === 'order' ? (
         <OrderProgress run={review.run} expectedMs={expectedOrderMs} hasHistory={hasOrderHistory} />
       ) : (
-        <button className="btn wide" onClick={onGenerate} disabled={!target || busy}>
+        <ActionButton className="btn wide" onClick={onGenerate} disabled={!target || busy}>
           <SyncIcon size={16} />
           {busy && review.run?.kind === 'order'
             ? 'Claude is ordering…'
             : sections
               ? `Regenerate order (cycle ${nextCycle})`
               : `Generate review order (cycle ${nextCycle})`}
-        </button>
+        </ActionButton>
       )}
       {lastOrderMs !== null && !busy && <div className="muted review-hint">Last ordering took {formatDuration(lastOrderMs)}.</div>}
       {orderCheckNote && <div className="muted review-hint">{orderCheckNote}</div>}

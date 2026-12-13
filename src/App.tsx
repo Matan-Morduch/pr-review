@@ -24,6 +24,7 @@ import { applyBuilderSkip, type PrData, saveViewed, type SkipFile } from './api'
 import { SkipBanner } from './components/SkipBanner'
 import { useMergeQueue } from './lib/mergeQueue'
 import { PrActions, type PrAction } from './components/PrActions'
+import { ActionButton } from './components/ActionButton'
 import { TicketDialog } from './hub/TicketDialog'
 import { ticketsOfPr } from './hub/hub'
 import { cachedConversation, cachedPr, loadConversation, loadPr, rememberViewed, sameDiff, sameViewed } from './lib/prCache'
@@ -1135,7 +1136,7 @@ export const App = () => {
         titleOf: (id: string) => sections?.find((candidate) => candidate.id === id)?.title ?? id,
         onCancel: () => review.cancelFields(overview.id),
         onExplain: () =>
-          void review.explainFields(
+          review.explainFields(
             overview.id,
             overview.title,
             Object.entries(overview.keys).flatMap(([path, keys]) => {
@@ -1180,7 +1181,7 @@ export const App = () => {
         at >= 0
           ? shown.slice(Math.max(0, at - ASK_CONTEXT_LINES), at + ASK_CONTEXT_LINES + 1)
           : (parsedRef.current.get(path)?.lines ?? []).filter((candidate) => Math.abs(candidate.idx - line.idx) <= ASK_CONTEXT_LINES)
-      void review.ask(path, line, context, text)
+      return review.ask(path, line, context, text)
     },
     [review.ask],
   )
@@ -1199,7 +1200,7 @@ export const App = () => {
     }
     return byPath
   }, [review.threads])
-  const askOnComment = useCallback((id: number, text: string) => void review.askOnComment(id, text), [review.askOnComment])
+  const askOnComment = useCallback((id: number, text: string) => review.askOnComment(id, text), [review.askOnComment])
   const conversationCount =
     review.threads.length + review.state.questions.length + Object.keys(review.cycle?.explanations ?? {}).length
 
@@ -1224,7 +1225,7 @@ export const App = () => {
       text: review.cycle?.explanations?.[key] ?? null,
       busy: review.explainingKey === key || placeInQueue(review.queue, `${EXPLAIN_KIND}${key}`) !== null,
       disabled: !review.state.target,
-      onExplain: () => void review.explain(section.id, path, diff.lines),
+      onExplain: () => review.explain(section.id, path, diff.lines),
       onCancel: () => review.cancelExplain(section.id, path),
     }
   }
@@ -1232,7 +1233,7 @@ export const App = () => {
 
   const startOrdering = (reason: string) => {
     setAskingReason(false)
-    void review.generateOrder({ typesFirst: settings.typesFirst, reason })
+    return review.generateOrder({ typesFirst: settings.typesFirst, reason })
   }
   const { autoOrder, clearAutoOrder } = review
   useEffect(() => {
@@ -1339,7 +1340,7 @@ export const App = () => {
                 id: 'approve',
                 label: 'Approve the new changes',
                 hint: 'The PR changed after you approved it, so the merge waits. This approves the current commit and lets the merge go on.',
-                run: () => void toggleApproval(),
+                run: () => toggleApproval(),
               },
             ]
           : []),
@@ -1349,7 +1350,7 @@ export const App = () => {
               label: 'Cancel merge',
               hint: 'Takes this PR out of the merge queue and removes your approval',
               run: () =>
-                void merges
+                merges
                   .cancel(formatPrRef(data.ref))
                   .then(() => (isApproved ? review.unapprove() : undefined))
                   .then(() => refreshHub(true))
@@ -1365,7 +1366,7 @@ export const App = () => {
               run: () => {
                 setQueueing(true)
                 setMergeError(null)
-                void (isApproved ? Promise.resolve(true) : review.approve())
+                return (isApproved ? Promise.resolve(true) : review.approve())
                   .then((approved) => (approved ? merges.queue(formatPrRef(data.ref)) : Promise.reject(new Error('The approval could not be saved, so the PR was not queued'))))
                   .then(() => refreshHub(true))
                   .catch(failed)
@@ -1382,7 +1383,7 @@ export const App = () => {
           run: () => {
             setClosing(true)
             setMergeError(null)
-            void merges
+            return merges
               .close(formatPrRef(data.ref))
               .then(() => {
                 setToast({ id: Date.now(), message: `Closed #${data.ref.number}` })
@@ -1501,7 +1502,7 @@ export const App = () => {
       replyingId={review.replyingId}
       onEdit={review.editComment}
       onDelete={review.deleteComment}
-      onSend={() => void review.sendReview()}
+      onSend={() => review.sendReview()}
     />
   )
   const finishedOrders = review.orderLog.filter((entry) => entry.status === 'done' && entry.durationMs !== undefined)
@@ -1847,7 +1848,7 @@ export const App = () => {
                   orderCheckNote={orderCheckNote}
                   overshotRepairId={overshotRepairId}
                   typeIndex={typeIndexState}
-                  onSend={() => void review.sendReview()}
+                  onSend={() => review.sendReview()}
                 />
               )}
             </div>
@@ -1871,17 +1872,17 @@ export const App = () => {
                 <div className="banner banner-error">
                   New commits landed after this review order was made (order at {openCycleNow.headSha.slice(0, 7)}, PR now at {data.pr.headSha.slice(0, 7)}). Steps can show
                   old or empty code.{' '}
-                  <button
+                  <ActionButton
                     className="link-button"
                     title="Keeps the steps, their order and your comments. Claude only places the lines the new commits added or changed."
-                    onClick={() => void review.generateOrder({ typesFirst: settings.typesFirst, reason: 'New commits landed after the order was made: place the new lines', keep: true })}
+                    onClick={() => review.generateOrder({ typesFirst: settings.typesFirst, reason: 'New commits landed after the order was made: place the new lines', keep: true })}
                   >
                     Place new lines
-                  </button>
+                  </ActionButton>
                   {' · '}
-                  <button className="link-button" onClick={() => startOrdering('New commits landed after the order was made')}>
+                  <ActionButton className="link-button" onClick={() => startOrdering('New commits landed after the order was made')}>
                     Reorder everything
-                  </button>
+                  </ActionButton>
                 </div>
               )}
               {filesMode === 'review' && reviewStatus(false)}
@@ -2007,7 +2008,7 @@ const MergeStopped = ({ note, stopped, onRetry }: { note: string; stopped: boole
   const [sending, setSending] = useState(false)
   const retry = () => {
     setSending(true)
-    void onRetry(hint).finally(() => {
+    return onRetry(hint).finally(() => {
       setSending(false)
       setOpen(false)
       setHint('')
@@ -2023,9 +2024,9 @@ const MergeStopped = ({ note, stopped, onRetry }: { note: string; stopped: boole
             <button className="btn" onClick={() => setOpen(true)}>
               Tell Claude how
             </button>
-            <button className="btn btn-primary" disabled={sending} onClick={retry} title="Claude tries again from the start: merges the base in, resolves the conflicts, gets the checks green, then it merges">
+            <ActionButton className="btn btn-primary" disabled={sending} onClick={retry} title="Claude tries again from the start: merges the base in, resolves the conflicts, gets the checks green, then it merges">
               {sending ? 'Starting…' : 'Try again'}
-            </button>
+            </ActionButton>
           </>
         )}
       </div>
@@ -2034,9 +2035,9 @@ const MergeStopped = ({ note, stopped, onRetry }: { note: string; stopped: boole
         <div className="merge-stopped-form">
           <textarea autoFocus rows={2} value={hint} onChange={(event) => setHint(event.target.value)} placeholder="For example: resolve the conflicts, keep master’s version of the generated files, then merge." aria-label="Your note for Claude" />
           <div className="merge-stopped-actions">
-            <button className="btn btn-primary" disabled={sending} onClick={retry}>
+            <ActionButton className="btn btn-primary" disabled={sending} onClick={retry}>
               {sending ? 'Starting…' : 'Try again with this'}
-            </button>
+            </ActionButton>
             <button className="btn" onClick={() => setOpen(false)}>
               Cancel
             </button>

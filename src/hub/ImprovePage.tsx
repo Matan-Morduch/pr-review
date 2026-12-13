@@ -7,6 +7,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { CollapseProvider, useCollapse, useCollapsed } from '../components/Collapse'
 import { keyHint, keyLabel, keyPressed, keysOf } from '../lib/settings'
 import { fetchImprove, IMPROVE_EVENTS_URL, markImproveNotes, resetImprove, runImprove, stopImprove } from '../api'
+import { ActionButton, BusyButton, useAction } from '../components/ActionButton'
 import { FindBar } from '../components/FindBar'
 import { ClaudeFull } from '../components/ClaudeAnswer'
 import { ClaudeText } from '../components/Markdown'
@@ -41,7 +42,7 @@ const groupFoldId = (pr: string) => `improve-pr:${pr}`
 const noteFoldId = (pr: string, id: number | string) => `improve-note:${pr}:${id}`
 const messageFoldId = (message: ImproveMessage) => `improve-message:${message.role}:${message.at}`
 
-type MoveNotes = (keys: string[], toHistory: boolean) => void
+type MoveNotes = (keys: string[], toHistory: boolean) => unknown
 
 const HISTORY_FOLD = 'improve-history'
 
@@ -56,13 +57,13 @@ const NoteRow = ({ pr, note, isNew, inHistory, onMove }: { pr: string; note: Hub
         </span>
         {isNew && <span className="improve-new">new</span>}
         <span className="improve-note-when">{timeAgo(note.createdAt)}</span>
-        <button
+        <ActionButton
           className="link-button improve-move"
           onClick={() => onMove([noteKey(note)], !inHistory)}
           title={inHistory ? 'Back to Notes: the next feedback review reads it again' : 'Handled: move to History, the next feedback review skips it'}
         >
           {inHistory ? 'Back to notes' : 'Done'}
-        </button>
+        </ActionButton>
       </div>
       {collapsed ? <div className="improve-preview muted">{oneLine(note.text)}</div> : <div className="improve-note-text">{note.text}</div>}
     </div>
@@ -196,7 +197,7 @@ export const ImprovePage = () => {
   const fresh = newNotes(open, view?.lastReviewAt ?? null)
   const freshKeys = new Set(fresh.map((note) => `${note.pr}:${note.id}`))
   const reviewed = reviewedNotes(open, view?.lastReviewAt ?? null)
-  const move: MoveNotes = (keys, toHistory) => void act(() => markImproveNotes(keys, toHistory))
+  const move: MoveNotes = (keys, toHistory) => act(() => markImproveNotes(keys, toHistory))
   const started = (view?.messages.length ?? 0) > 0
   const claudeMessages = (view?.messages ?? []).filter((message) => message.role === 'claude')
   const fullMessage = claudeMessages.find((message) => message.at === fullAt) ?? null
@@ -217,7 +218,9 @@ export const ImprovePage = () => {
     return () => window.removeEventListener('keydown', onKey)
   }, [fullAt, lastClaudeAt])
   const btw = useBtw({ kind: 'improve' })
-  const send = async () => {
+  const sending = useAction()
+  const send = () => sending.run(sendNow)
+  const sendNow = async () => {
     const text = draft.trim()
     const question = btwQuestion(text)
     if (question !== null) {
@@ -260,13 +263,13 @@ export const ImprovePage = () => {
                 <h2>Notes ({open.length})</h2>
                 <span className="file-spacer" />
                 {reviewed.length > 0 && !running && (
-                  <button
+                  <ActionButton
                     className="btn"
                     onClick={() => move(reviewed.map(noteKey), true)}
                     title="Every note the last feedback review already read goes to History; the next review skips them"
                   >
                     Move reviewed to history ({reviewed.length})
-                  </button>
+                  </ActionButton>
                 )}
                 <FoldAll ids={notesByPr(open).map(([pr]) => groupFoldId(pr))} />
               </div>
@@ -288,18 +291,18 @@ export const ImprovePage = () => {
                 <span className="file-spacer" />
                 <FoldAll ids={view.messages.map(messageFoldId)} />
                 {started && !running && (
-                  <button className="btn" onClick={() => void act(resetImprove)} title="Forget this conversation and start a new one with the next review">
+                  <ActionButton className="btn" onClick={() => act(resetImprove)} title="Forget this conversation and start a new one with the next review">
                     New conversation
-                  </button>
+                  </ActionButton>
                 )}
                 {running ? (
-                  <button className="btn" onClick={() => void act(stopImprove)}>
+                  <ActionButton className="btn" onClick={() => act(stopImprove)}>
                     Stop
-                  </button>
+                  </ActionButton>
                 ) : (
-                  <button className="btn btn-primary" onClick={() => void act(() => runImprove(null))} disabled={open.length === 0} title={open.length === 0 ? 'No new notes to review' : undefined}>
+                  <ActionButton className="btn btn-primary" onClick={() => act(() => runImprove(null))} disabled={open.length === 0} title={open.length === 0 ? 'No new notes to review' : undefined}>
                     {started ? 'Run feedback review again' : 'Run feedback review'}
-                  </button>
+                  </ActionButton>
                 )}
               </div>
               {!started && !running && (
@@ -344,9 +347,9 @@ export const ImprovePage = () => {
                     placeholder={`Ask a follow-up, or push back on an idea${keysOf('send') ? ` (${keyLabel('send')} to send)` : ''}. /btw asks a copy on the side.`}
                     rows={3}
                   />
-                  <button className="btn btn-primary" type="submit" disabled={(running && !isBtw(draft)) || !draft.trim()}>
+                  <BusyButton className="btn btn-primary" type="submit" busy={sending.busy} disabled={(running && !isBtw(draft)) || !draft.trim()}>
                     {isBtw(draft) ? (btw.running ? 'A /btw is answering…' : 'Ask /btw') : 'Send'}
-                  </button>
+                  </BusyButton>
                 </form>
               )}
             </section>

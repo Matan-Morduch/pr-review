@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { changeFutureIdea, fetchFutureIdeas } from '../api'
+import { ActionButton } from '../components/ActionButton'
 import type { FutureIdea } from './futureIdeas'
 import './work.css'
 
@@ -19,6 +20,13 @@ export const FutureIdeasPanel = () => {
       (failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)),
     )
   useEffect(() => void act(fetchFutureIdeas()), [])
+  const add = () => {
+    if (!title.trim()) return
+    return act(changeFutureIdea({ add: title, text })).then(() => {
+      setTitle('')
+      setText('')
+    })
+  }
   return (
     <section className="wk-panel future-panel" aria-label="Future ideas">
       <h2>Future ideas</h2>
@@ -34,19 +42,19 @@ export const FutureIdeasPanel = () => {
               {(['next', 'later', 'done'] as const)
                 .filter((status) => status !== idea.status)
                 .map((status) => (
-                  <button key={status} className="link-button" onClick={() => void act(changeFutureIdea({ id: idea.id, status }))}>
+                  <ActionButton key={status} className="link-button" onClick={() => act(changeFutureIdea({ id: idea.id, status }))}>
                     Mark {STATUS_LABEL[status].toLowerCase()}
-                  </button>
+                  </ActionButton>
                 ))}
-              <button className="link-button" disabled={index === 0} onClick={() => void act(changeFutureIdea({ id: idea.id, move: 'up' }))}>
+              <ActionButton className="link-button" disabled={index === 0} onClick={() => act(changeFutureIdea({ id: idea.id, move: 'up' }))}>
                 Up
-              </button>
-              <button className="link-button" disabled={index === (ideas?.length ?? 0) - 1} onClick={() => void act(changeFutureIdea({ id: idea.id, move: 'down' }))}>
+              </ActionButton>
+              <ActionButton className="link-button" disabled={index === (ideas?.length ?? 0) - 1} onClick={() => act(changeFutureIdea({ id: idea.id, move: 'down' }))}>
                 Down
-              </button>
-              <button className="link-button" onClick={() => void act(changeFutureIdea({ id: idea.id, remove: true }))}>
+              </ActionButton>
+              <ActionButton className="link-button" onClick={() => act(changeFutureIdea({ id: idea.id, remove: true }))}>
                 Remove
-              </button>
+              </ActionButton>
             </div>
           </li>
         ))}
@@ -55,18 +63,14 @@ export const FutureIdeasPanel = () => {
         className="future-add"
         onSubmit={(event) => {
           event.preventDefault()
-          if (!title.trim()) return
-          void act(changeFutureIdea({ add: title, text })).then(() => {
-            setTitle('')
-            setText('')
-          })
+          void add()
         }}
       >
         <input className="wk-input" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="A new idea" aria-label="New idea" />
         <textarea className="wk-editor future-add-text" value={text} onChange={(event) => setText(event.target.value)} placeholder="Why, and what it would do (optional)" aria-label="New idea details" />
-        <button className="btn btn-primary" type="submit" disabled={!title.trim()}>
+        <ActionButton className="btn btn-primary" disabled={!title.trim()} onClick={add}>
           Add
-        </button>
+        </ActionButton>
       </form>
     </section>
   )

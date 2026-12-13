@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { fetchOrchestrator, fetchReview, startClaudeRun } from '../api'
+import { ActionButton } from '../components/ActionButton'
 import { ClaudeText } from '../components/Markdown'
 import { formatDuration, useElapsed } from '../lib/duration'
 import type { ReviewTarget } from '../review/types'
@@ -216,9 +217,9 @@ export const RestackDialog = ({ project, onClose, onStarted }: RestackProps) => 
             <button className="btn" onClick={onClose}>
               Cancel
             </button>
-            <button className="btn restack-go" onClick={() => void start()} disabled={!target || starting || steps.length === 0}>
+            <ActionButton className="btn restack-go" onClick={() => start()} disabled={!target || starting || steps.length === 0}>
               {starting ? 'Starting…' : `Restack ${steps.length} PR${steps.length === 1 ? '' : 's'}`}
-            </button>
+            </ActionButton>
           </div>
         </div>
       </div>

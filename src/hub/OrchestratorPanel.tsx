@@ -2,6 +2,7 @@ import { ClaudeAnswer } from '../components/ClaudeAnswer'
 import { useLockScroll } from '../lib/useLockScroll'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { unqueueWork, fetchOrchestrator, orchestratorEventsUrl, relayOrchestratorAnswer, resetOrchestrator, runOrchestratorAction, runOrchestrator, sendOrchestratorHandoff, stopOrchestrator } from '../api'
+import { ActionButton } from '../components/ActionButton'
 import { ClaudeText } from '../components/Markdown'
 import { BtwPanel } from '../components/BtwPanel'
 import { BtwHint } from '../components/BtwHint'
@@ -49,7 +50,7 @@ const ACTION_BUTTON: Record<OrchestratorAction['kind'], { label: string; hint: s
   command: { label: 'Run as me…', hint: 'Runs exactly this command, as you, in that folder on the project machine. You confirm first.' },
 }
 
-const ActionCards = ({ actions, run }: { actions: OrchestratorAction[]; run: (index: number, skip: boolean) => void }) => {
+const ActionCards = ({ actions, run }: { actions: OrchestratorAction[]; run: (index: number, skip: boolean) => unknown }) => {
   const open = actions.map((action, index) => ({ action, index })).filter(({ action }) => action.status === 'proposed' && action.kind !== 'command')
   const [confirming, setConfirming] = useState<number | null>(null)
   return (
@@ -60,9 +61,9 @@ const ActionCards = ({ actions, run }: { actions: OrchestratorAction[]; run: (in
             {open.length} actions waiting for you
           </span>
           <span className="file-spacer" />
-          <button className="btn btn-primary" onClick={() => open.forEach(({ index }) => run(index, false))}>
+          <ActionButton className="btn btn-primary" onClick={() => Promise.all(open.map(({ index }) => run(index, false)))}>
             Do all {open.length}
-          </button>
+          </ActionButton>
         </div>
       )}
       {actions.map((action, index) => (
@@ -82,25 +83,25 @@ const ActionCards = ({ actions, run }: { actions: OrchestratorAction[]; run: (in
                 <button className="btn" onClick={() => setConfirming(null)}>
                   Not yet
                 </button>
-                <button
+                <ActionButton
                   className="btn btn-primary"
                   onClick={() => {
                     setConfirming(null)
-                    run(index, false)
+                    return run(index, false)
                   }}
                 >
                   Yes, run it
-                </button>
+                </ActionButton>
               </>
             )}
             {(action.status === 'proposed' || action.status === 'failed') && !(action.kind === 'command' && confirming === index) && (
               <>
-                <button className="btn" onClick={() => run(index, true)}>
+                <ActionButton className="btn" onClick={() => run(index, true)}>
                   Skip
-                </button>
-                <button className="btn btn-primary" onClick={() => (action.kind === 'command' ? setConfirming(index) : run(index, false))} title={ACTION_BUTTON[action.kind].hint}>
+                </ActionButton>
+                <ActionButton className="btn btn-primary" onClick={() => (action.kind === 'command' ? setConfirming(index) : run(index, false))} title={ACTION_BUTTON[action.kind].hint}>
                   {action.status === 'failed' ? (action.kind === 'command' ? 'Run again…' : 'Try again') : action.kind === 'state' ? `Move to ${action.state}` : ACTION_BUTTON[action.kind].label}
-                </button>
+                </ActionButton>
               </>
             )}
           </div>
@@ -252,14 +253,14 @@ export const OrchestratorPanel = ({ ticket, embedded = false }: { ticket: string
             </button>
           )}
           {open && running && (
-            <button className="btn" onClick={() => void act(() => stopOrchestrator(ticket))}>
+            <ActionButton className="btn" onClick={() => act(() => stopOrchestrator(ticket))}>
               Stop
-            </button>
+            </ActionButton>
           )}
           {open && !running && messageCount > 0 && !view?.lead && (
-            <button className="btn" onClick={() => void act(() => resetOrchestrator(ticket))} title="Forget this conversation. The next message starts a new session.">
+            <ActionButton className="btn" onClick={() => act(() => resetOrchestrator(ticket))} title="Forget this conversation. The next message starts a new session.">
               New conversation
-            </button>
+            </ActionButton>
           )}
         </div>
         {open && (
@@ -291,14 +292,14 @@ export const OrchestratorPanel = ({ ticket, embedded = false }: { ticket: string
                         </span>
                         <span className="file-spacer" />
                         {(handoff.state === 'proposed' || handoff.state === 'failed') && (
-                          <button className="btn btn-primary" onClick={() => void act(() => sendOrchestratorHandoff(ticket, message.at, index))} title="Starts a turn in that PR's Claude session with this message">
+                          <ActionButton className="btn btn-primary" onClick={() => act(() => sendOrchestratorHandoff(ticket, message.at, index))} title="Starts a turn in that PR's Claude session with this message">
                             {handoff.state === 'failed' ? 'Send again' : `Send to #${handoff.number}`}
-                          </button>
+                          </ActionButton>
                         )}
                         {(handoff.state === 'answered' || handoff.state === 'failed') && !handoff.relayed && handoff.answer && (
-                          <button className="btn" onClick={() => void act(() => relayOrchestratorAnswer(ticket, message.at, index))} disabled={running}>
+                          <ActionButton className="btn" onClick={() => act(() => relayOrchestratorAnswer(ticket, message.at, index))} disabled={running}>
                             Give the answer to the orchestrator
-                          </button>
+                          </ActionButton>
                         )}
                       </div>
                       <div className="improve-note-text">{handoff.text}</div>
@@ -310,7 +311,7 @@ export const OrchestratorPanel = ({ ticket, embedded = false }: { ticket: string
                       )}
                     </div>
                   ))}
-                  {message.actions && message.actions.length > 0 && <ActionCards actions={message.actions} run={(index, skip) => void act(() => runOrchestratorAction(ticket, message.at, index, skip))} />}
+                  {message.actions && message.actions.length > 0 && <ActionCards actions={message.actions} run={(index, skip) => act(() => runOrchestratorAction(ticket, message.at, index, skip))} />}
                 </div>
               ))}
               {view?.queued.map((message) => (
@@ -318,16 +319,16 @@ export const OrchestratorPanel = ({ ticket, embedded = false }: { ticket: string
                   <div className="improve-message-who muted">
                     You · waits until the lead is free
                     {view.lead && (
-                      <button
+                      <ActionButton
                         className="link-button queued-remove"
                         title="Take this message back: the lead never gets it"
                         onClick={() => {
                           const lead = view.lead
-                          if (lead) void act(() => unqueueWork(lead.id, message.at).then(() => fetchOrchestrator(ticket)))
+                          if (lead) return act(() => unqueueWork(lead.id, message.at).then(() => fetchOrchestrator(ticket)))
                         }}
                       >
                         Delete
-                      </button>
+                      </ActionButton>
                     )}
                   </div>
                   <div className="improve-note-text">{message.text}</div>
@@ -384,18 +385,18 @@ export const OrchestratorPanel = ({ ticket, embedded = false }: { ticket: string
                 </button>
               ) : running && lead ? (
                 <div className="orchestrator-send-busy">
-                  <button
+                  <ActionButton
                     className="btn"
                     type="button"
                     disabled={!draft.trim() || btw.running}
-                    onClick={() => void send('side')}
+                    onClick={() => send('side')}
                     title="A copy of the lead answers now, from what it knows and read-only checks. It changes nothing, and the lead never sees it."
                   >
                     Ask on the side
-                  </button>
-                  <button className="btn btn-primary" type="button" disabled={!draft.trim()} onClick={() => void send('queue')} title="The lead gets it as soon as its current run ends">
+                  </ActionButton>
+                  <ActionButton className="btn btn-primary" type="button" disabled={!draft.trim()} onClick={() => send('queue')} title="The lead gets it as soon as its current run ends">
                     Send when free
-                  </button>
+                  </ActionButton>
                 </div>
               ) : (
                 <button className="btn btn-primary" type="submit" disabled={(running && !isBtw(draft)) || sending !== null || !draft.trim()}>

@@ -104,14 +104,14 @@ export const SectionView = ({
     <div className="section-view">
       <header className={`section-head${detailsOpen ? '' : ' section-compact'}`}>
         <div className="section-nav">
-          <button className="btn" onClick={() => onStep(-1)} disabled={position === 0} title="Previous section (k)">
+          <button className="btn" data-repeat onClick={() => onStep(-1)} disabled={position === 0} title="Previous section (k)">
             <ChevronLeftIcon size={16} />
           </button>
           <span className="muted section-count" title={`Step ${position + 1} of ${count}. ${stepsDone} of ${count} steps are fully viewed.`}>
             {position + 1} / {count}
             <span className={`section-steps-done${stepsDone === count ? ' section-steps-all' : ''}`}>{stepsDone} done</span>
           </span>
-          <button className="btn" onClick={() => onStep(1)} disabled={position === count - 1} title="Next section (j)">
+          <button className="btn" data-repeat onClick={() => onStep(1)} disabled={position === count - 1} title="Next section (j)">
             <ChevronRightIcon size={16} />
           </button>
         </div>

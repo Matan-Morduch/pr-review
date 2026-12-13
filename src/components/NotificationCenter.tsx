@@ -1,6 +1,7 @@
 import { BellIcon } from '@primer/octicons-react'
 import { useEffect, useRef, useState } from 'react'
 import { useNotices } from '../lib/notices'
+import { ActionButton } from './ActionButton'
 
 const formatClock = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 
@@ -50,9 +51,9 @@ export const NotificationCenter = () => {
               {notice.actions && notice.actions.length > 0 && (
                 <div className="notice-actions">
                   {notice.actions.map((action) => (
-                    <button className="btn" key={action.label} onClick={action.run} disabled={action.disabled}>
+                    <ActionButton className="btn" key={action.label} onClick={action.run} disabled={action.disabled}>
                       {action.label}
-                    </button>
+                    </ActionButton>
                   ))}
                 </div>
               )}

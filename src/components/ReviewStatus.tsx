@@ -3,6 +3,7 @@ import { timeAgo } from '../lib/time'
 import { toStatus } from '../review/prompts'
 import { STATUS_LABEL } from '../review/threads'
 import type { Review } from '../review/useReview'
+import { ActionButton } from './ActionButton'
 import { ClaudeText } from './Markdown'
 
 interface Props {
@@ -11,7 +12,7 @@ interface Props {
   compact?: boolean
   onReadReplies: () => void
   onConsole: () => void
-  onGenerate: () => void
+  onGenerate: () => unknown
 }
 
 const countByStatus = (statuses: string[]) => {
@@ -61,12 +62,12 @@ export const ReviewStatus = ({ review, headSha, compact = false, onReadReplies, 
           {review.holdCheckedAt && ` · last checked ${timeAgo(review.holdCheckedAt)}`}
         </div>
         <div className="review-status-actions">
-          <button className="btn btn-primary" onClick={() => void review.sendReview()} disabled={busy || review.holdChecking}>
+          <ActionButton className="btn btn-primary" onClick={() => review.sendReview()} disabled={busy || review.holdChecking}>
             {review.holdChecking ? 'Checking…' : 'Check now'}
-          </button>
-          <button className="btn" onClick={() => void review.sendReview({ skipCheck: true })} disabled={busy || review.holdChecking} title="Send to Claude without the app's own check. Claude still checks and holds back if the checkout is busy.">
+          </ActionButton>
+          <ActionButton className="btn" onClick={() => review.sendReview({ skipCheck: true })} disabled={busy || review.holdChecking} title="Send to Claude without the app's own check. Claude still checks and holds back if the checkout is busy.">
             Send anyway
-          </button>
+          </ActionButton>
           <button className="btn" onClick={review.cancelHold} title="Stop the automatic retries. Your comments stay; Send review works as usual.">
             Stop waiting
           </button>
@@ -93,9 +94,9 @@ export const ReviewStatus = ({ review, headSha, compact = false, onReadReplies, 
           Read the replies
         </button>
         {!ordering && pushed && (
-          <button className="btn" onClick={onGenerate} disabled={busy || !review.state.target}>
+          <ActionButton className="btn" onClick={onGenerate} disabled={busy || !review.state.target}>
             Order the changes for review
-          </button>
+          </ActionButton>
         )}
         {ordering && <span className="muted">Ordering what changed — progress is in the sidebar.</span>}
       </div>

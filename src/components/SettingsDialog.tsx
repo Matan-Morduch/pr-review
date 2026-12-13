@@ -20,6 +20,7 @@ import {
 } from '../lib/settings'
 import { isReady, loadSummary, recommendMachine } from '../hub/machinePick'
 import { checkMachineLoads, useMachines } from '../lib/machines'
+import { ActionButton } from './ActionButton'
 import { clashesOf, comboFromEvent, comboLabel, comboOf, SHORTCUT_GROUPS, SHORTCUT_IDS, type ShortcutId, SHORTCUTS } from '../lib/shortcuts'
 
 interface Props {
@@ -96,7 +97,7 @@ const Machines = () => {
   const failed = (failure: unknown) => setMessage(failure instanceof Error ? failure.message : String(failure))
   const add = () => {
     setMessage(null)
-    machines
+    return machines
       .add(name.trim(), host.trim(), team)
       .then(() => {
         setName('')
@@ -142,9 +143,9 @@ const Machines = () => {
                   ))}
               </span>
               {!machine.builtIn && (
-                <button className="btn-link" onClick={() => void machines.remove(machine.id).catch(failed)} title="Only possible while no project or PR uses it">
+                <ActionButton className="btn-link" onClick={() => machines.remove(machine.id).catch(failed)} title="Only possible while no project or PR uses it">
                   Remove
-                </button>
+                </ActionButton>
               )}
             </div>
           )
@@ -168,9 +169,9 @@ const Machines = () => {
         <div className="machine-add">
           <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Name, for example homebox" spellCheck={false} aria-label="Machine name" />
           <input value={host} onChange={(event) => setHost(event.target.value)} placeholder="user@host" spellCheck={false} aria-label="ssh host" />
-          <button className="btn btn-primary" onClick={add} disabled={!name.trim() || !host.trim()}>
+          <ActionButton className="btn btn-primary" onClick={add} disabled={!name.trim() || !host.trim()}>
             Add
-          </button>
+          </ActionButton>
         </div>
         <label className="setting-text">
           <input type="checkbox" checked={team} onChange={(event) => setTeam(event.target.checked)} /> Logged in to the team Claude account: it reads team design canvases and investigates alerts
@@ -193,7 +194,7 @@ const LinearAccess = () => {
   }, [])
   const save = (value: string) => {
     setSaving(true)
-    saveLinearKey(value)
+    return saveLinearKey(value)
       .then((saved) => {
         setConnected(saved.linear)
         setKey('')
@@ -225,13 +226,13 @@ const LinearAccess = () => {
           spellCheck={false}
           aria-label="Linear API key"
         />
-        <button className="btn btn-primary" onClick={() => save(key)} disabled={saving || !key.trim()}>
+        <ActionButton className="btn btn-primary" onClick={() => save(key)} disabled={saving || !key.trim()}>
           {saving ? 'Checking…' : 'Save key'}
-        </button>
+        </ActionButton>
         {connected && (
-          <button className="btn" onClick={() => save('')} disabled={saving}>
+          <ActionButton className="btn" onClick={() => save('')} disabled={saving}>
             Remove
-          </button>
+          </ActionButton>
         )}
       </div>
       {message && <div className="setting-text">{message}</div>}
@@ -256,7 +257,7 @@ const DevtestMailbox = () => {
   const save = (change: { user?: string; appPassword?: string; clear?: boolean }) => {
     setSaving(true)
     setMessage(null)
-    saveDevtestMailbox(change)
+    return saveDevtestMailbox(change)
       .then((view) => {
         setSaved(view)
         setUser(view.user)
@@ -279,13 +280,13 @@ const DevtestMailbox = () => {
       <div className="linear-row">
         <input value={user} onChange={(event) => setUser(event.target.value)} placeholder="Mailbox address" autoComplete="off" spellCheck={false} aria-label="Mailbox address" />
         <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder={saved?.saved ? 'New app password, or leave empty to keep it' : 'App password'} autoComplete="off" spellCheck={false} aria-label="Mailbox app password" />
-        <button className="btn btn-primary" disabled={saving || !user.trim() || (!saved?.saved && !password.trim())} onClick={() => save({ user, appPassword: password })}>
+        <ActionButton className="btn btn-primary" disabled={saving || !user.trim() || (!saved?.saved && !password.trim())} onClick={() => save({ user, appPassword: password })}>
           {saving ? 'Saving…' : 'Save'}
-        </button>
+        </ActionButton>
         {saved?.saved && (
-          <button className="btn" disabled={saving} onClick={() => save({ clear: true })}>
+          <ActionButton className="btn" disabled={saving} onClick={() => save({ clear: true })}>
             Remove
-          </button>
+          </ActionButton>
         )}
       </div>
       {message && <div className="setting-text">{message}</div>}
@@ -306,7 +307,7 @@ const AutomaticToQa = () => {
   const save = (ids: string[]) => {
     setSaving(true)
     setMessage(null)
-    saveQaCreators(ids)
+    return saveQaCreators(ids)
       .then((saved) => {
         setQa(saved)
         setSearch('')
@@ -330,9 +331,9 @@ const AutomaticToQa = () => {
         {(qa?.chosen ?? []).map((user) => (
           <span key={user.id} className="qa-chip">
             {user.name}
-            <button className="btn-link" disabled={saving} onClick={() => save(chosenIds.filter((id) => id !== user.id))} aria-label={`Remove ${user.name}`} title="Remove">
+            <ActionButton className="btn-link" disabled={saving} onClick={() => save(chosenIds.filter((id) => id !== user.id))} aria-label={`Remove ${user.name}`} title="Remove">
               ×
-            </button>
+            </ActionButton>
           </span>
         ))}
         {qa && chosenIds.length === 0 && <span className="muted">Nobody yet: every dev-tested bug moves to Done.</span>}
@@ -343,9 +344,9 @@ const AutomaticToQa = () => {
           <ul className="qa-matches" role="listbox">
             {matches.map((user) => (
               <li key={user.id}>
-                <button className="btn-link" onClick={() => save([...chosenIds, user.id])}>
+                <ActionButton className="btn-link" onClick={() => save([...chosenIds, user.id])}>
                   {user.name}
-                </button>
+                </ActionButton>
               </li>
             ))}
           </ul>

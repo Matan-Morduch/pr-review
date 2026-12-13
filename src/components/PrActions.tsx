@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { ActionButton } from './ActionButton'
 
 export interface PrAction {
   id: string
@@ -7,7 +8,7 @@ export interface PrAction {
   disabled?: boolean
   danger?: boolean
   confirm?: string
-  run: () => void
+  run: () => unknown
 }
 
 export function PrActions({ actions, busy }: { actions: PrAction[]; busy: string | null }) {
@@ -44,7 +45,7 @@ export function PrActions({ actions, busy }: { actions: PrAction[]; busy: string
     }
     setOpen(false)
     setConfirming(null)
-    action.run()
+    return action.run()
   }
 
   return (
@@ -55,7 +56,7 @@ export function PrActions({ actions, busy }: { actions: PrAction[]; busy: string
       {open && (
         <div className="pr-actions-menu" role="menu">
           {actions.map((action) => (
-            <button
+            <ActionButton
               key={action.id}
               role="menuitem"
               className={action.danger ? 'pr-action pr-action-danger' : 'pr-action'}
@@ -65,7 +66,7 @@ export function PrActions({ actions, busy }: { actions: PrAction[]; busy: string
             >
               <span>{confirming === action.id ? action.confirm : action.label}</span>
               {action.hint && <span className="pr-action-hint">{action.hint}</span>}
-            </button>
+            </ActionButton>
           ))}
         </div>
       )}

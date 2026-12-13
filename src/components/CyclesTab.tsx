@@ -5,6 +5,7 @@ import type { ReviewCycle } from '../review/types'
 import type { Review } from '../review/useReview'
 import { toStatus } from '../review/prompts'
 import { STATUS_LABEL, STATUS_TONE } from '../review/threads'
+import { ActionButton } from './ActionButton'
 import { ClaudeText } from './Markdown'
 import { OrderHistory } from './OrderHistory'
 
@@ -26,7 +27,7 @@ const FeedbackCard = ({ review, pr }: { review: Review; pr: string }) => {
     ? `Read ${report.path}. It holds my notes about the PR review tool from one review, with the order Claude produced and how the review went. Propose concrete changes to the skill files it names (and to the app where a note is about the app), show them to me, and apply them after I agree.`
     : ''
   const write = () =>
-    void writeFeedbackReport(pr)
+    writeFeedbackReport(pr)
       .then((written) => {
         setReport(written)
         setFailure(null)
@@ -54,9 +55,9 @@ const FeedbackCard = ({ review, pr }: { review: Review; pr: string }) => {
         </div>
       ))}
       <div className="feedback-actions">
-        <button className="btn" onClick={write}>
+        <ActionButton className="btn" onClick={write}>
           Write feedback report
-        </button>
+        </ActionButton>
         <span className="muted">One file with your notes, every order and its steps, comments, replies and questions — for an agent to improve the skills from.</span>
       </div>
       {failure && <div className="banner banner-error">{failure}</div>}
