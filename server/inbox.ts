@@ -2,6 +2,8 @@ import path from 'node:path'
 import { carryDeskMarks, type InboxMarkError as MarkError, InboxMarkError, type MarkAction, type MarkRequest, readMarks, withMark } from '../src/factory/inboxMarks.ts'
 import { type InboxFacts, inboxOf, inboxRows, type InboxView, noFacts, type SourceFact } from '../src/factory/inbox.ts'
 import type { MutedSubject } from '../src/factory/inboxTypes.ts'
+import { workOnMachines } from '../src/factory/placements.ts'
+import { plainSshReason } from '../src/lib/machineHealth.ts'
 import { prId } from '../src/factory/ids.ts'
 import { type ReviewFact, reviewFact } from '../src/factory/reviewFact.ts'
 import { reviewRequests, type SearchedPr, teamQuery, teamWords } from '../src/factory/teamWords.ts'
@@ -22,7 +24,7 @@ import { loadImprove } from './improve.ts'
 import { listImprovements } from './improvements.ts'
 import { createSource, type Reading } from './inboxSources.ts'
 import { allJobs } from './jobs.ts'
-import { allMachines, DEFAULT_MACHINE, listMachines, machineStatuses } from './machines.ts'
+import { allMachines, DEFAULT_MACHINE, machineStatuses, placements } from './machines.ts'
 import { listMergeQueue } from './mergeQueue.ts'
 import { loadOrchestrator } from './orchestrator.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
@@ -123,13 +125,9 @@ const loosePrs = async (mine: readonly SearchedPr[], projects: readonly HubProje
 const PR_RUN = /^([^:\s]+\/[^#\s]+#\d+)$/
 
 const machineFacts = async (statuses: Awaited<ReturnType<typeof machineStatuses>>['statuses'], projects: readonly HubProject[], work: InboxFacts['work']): Promise<InboxFacts['machines']> => {
-  const { projects: placed } = await listMachines(null)
+  const on = workOnMachines(projects, work, { ...(await placements()), usual: DEFAULT_MACHINE })
   return statuses.map((status) => {
-    const items = new Set([
-      ...projects.filter((project) => !isFinished(project) && (placed[project.ticket] ?? DEFAULT_MACHINE) === status.id).map((project) => project.ticket),
-      ...work.filter((item) => !item.archived && item.machine === status.id).map((item) => item.ticket ?? item.id),
-    ])
-    return { id: status.id, name: status.name, state: status.state, detail: status.detail, since: status.since ?? (status.state === 'ok' ? null : firstDown(status.id, status.checkedAt)), waiting: items.size }
+    return { id: status.id, name: status.name, state: status.state, detail: plainSshReason(status.detail), since: status.since ?? (status.state === 'ok' ? null : firstDown(status.id, status.checkedAt)), waiting: on.get(status.id)?.length ?? 0 }
   })
 }
 

@@ -2,7 +2,7 @@ import type { HubProject } from './hub'
 
 export const FINISHED_OPEN = 'pr-review.hub-finished-open'
 
-type Finishable = Pick<HubProject, 'ticket' | 'tickets'>
+type Finishable = { ticket: string; tickets: readonly { id: string; stateType?: string }[] }
 
 export const isFinished = (project: Finishable) => project.tickets.find((ticket) => ticket.id === project.ticket)?.stateType === 'completed'
 

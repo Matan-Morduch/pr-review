@@ -9,7 +9,7 @@ import { giveTable, isPaused, mayStart, noteRun, policyOfProject, readAutopilot 
 import { currentRun, type OnFinish, startRun, stopRun } from './claude.ts'
 import { devtestMailbox, loadHub, qaCreatorIds, readProjects } from './hub.ts'
 import { afterImprovementJob, knownImprovements } from './improvements.ts'
-import { machineOfProject } from './machines.ts'
+import { isDown, machineOfProject } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { readTranscript, repoRoot, runRemoteNode, syncTool } from './vm.ts'
 import { jobWrite } from '../src/factory/activity/jobWrites.ts'
@@ -218,7 +218,8 @@ export const pump = async (ticket: string): Promise<void> => {
     const paused = await isPaused()
     const alive = (await read()).jobs.filter((job) => job.ticket === ticket && !skipped.has(job.id) && !(paused && job.by === 'app' && job.state === 'queued'))
     const [next] = nextToStart(alive)
-    if (!next) return
+    // It waits for its machine instead of failing there; a move to another machine starts it.
+    if (!next || (await isDown(await machineOfProject(ticket)))) return
     skipped.add(next.id)
     await start(next)
   }
@@ -388,6 +389,21 @@ const continueJob = async (job: Job, prompt: string) => {
   if (!taken) throw new HttpError(409, 'It is still working; wait until it stops')
   startRun(jobKey(job.id), { kind: `job:${job.kind}`, prompt, path: job.cwd, sessionId: job.sessionId, resume: true, host: machine.host }, afterJob(followUp), followUp)
   return { ok: true }
+}
+
+const STOP_WAIT_MS = 10_000
+
+// The machine of the project changed: what runs on the old one starts again on the new one, told that it was cut off.
+export const restartJobs = async (ticket: string, why: string): Promise<string[]> => {
+  const running = (await read()).jobs.filter((job) => job.ticket === ticket && job.state === 'running')
+  for (const job of running) {
+    stopRun(jobKey(job.id))
+    for (let waited = 0; waited < STOP_WAIT_MS && (await findJob(job.id)).state === 'running'; waited += 200) await new Promise((resolve) => setTimeout(resolve, 200))
+    await changeJob(job.id, (before) => ({ ...before, state: 'queued', retryReason: why, startedAt: null, finishedAt: null, result: null, answer: null, seen: false, stopped: false, reached: {}, sessionId: undefined, cwd: undefined }))
+  }
+  await change((before) => ({ ...before, sessions: Object.fromEntries(Object.entries(before.sessions).filter(([key]) => !key.startsWith(`${ticket}:`))) }))
+  void pump(ticket).catch((error: unknown) => console.error(`[pr-review] jobs of ${ticket} could not be started`, error))
+  return running.flatMap((job) => (job.sessionId ? [job.sessionId] : []))
 }
 
 export const rewriteReport = async (body: Record<string, unknown>) => {

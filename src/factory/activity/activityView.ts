@@ -353,6 +353,23 @@ export interface MachineRow {
   freeDiskGb: number | null
   sessions: number
   forInvestigations: boolean
+  // Open features and items whose files are there.
+  waits: string[]
+  // New work goes here while another machine is down.
+  takesNew: boolean
+  // When unfinished work was last backed up from there, and why that is off, if it is.
+  backedUpAt: string | null
+  backupsOff: string | null
+}
+
+const firstOf = (names: readonly string[], shown = 2) => (names.length <= shown ? names.join(' and ') : `${names.slice(0, shown).join(', ')} and ${names.length - shown} more`)
+
+export const downText = (machine: MachineRow, runs: readonly RunRow[], now: number): { title: string; sub: string } => {
+  const cut = runs.filter((run) => run.machine === machine.name && run.state === 'running').length
+  return {
+    title: `${machine.name} is not answering`,
+    sub: joined([machine.downSince && `since ${clockText(machine.downSince, now)}`, machine.problem, cut > 0 && `${cut} run${s(cut)} cut off`, machine.backedUpAt ? `unfinished work was last backed up at ${clockText(machine.backedUpAt, now)}` : 'no backups from it yet']),
+  }
 }
 
 export const machineLine = (machine: MachineRow, runs: readonly RunRow[], now: number): Line & { pill: string } => {
@@ -360,8 +377,8 @@ export const machineLine = (machine: MachineRow, runs: readonly RunRow[], now: n
   const [running, queued] = [here('running'), here('queued')]
   const waiting = queued > 0 && `${queued} queued run${s(queued)} wait${queued === 1 ? 's' : ''} for it`
   if (!machine.reachable) {
-    const since = machine.downSince ? `Unreachable since ${clockText(machine.downSince, now)}` : 'Unreachable'
-    return { tone: 'stopped', title: machine.name, pill: 'Unreachable', detail: joined([since, machine.problem, running > 0 && `${running} run${s(running)} there ${running === 1 ? 'is' : 'are'} picked up again when it answers`, waiting]) }
+    const waits = machine.waits.length > 0 ? `not answering · ${firstOf(machine.waits)} wait${machine.waits.length === 1 ? 's' : ''} for it` : 'not answering'
+    return { tone: 'stopped', title: machine.name, pill: 'Unreachable', detail: joined([waits, running > 0 && `${running} run${s(running)} there ${running === 1 ? 'is' : 'are'} picked up again when it answers`, waiting]) }
   }
   const detail = joined([
     `${running} run${s(running)}`,
@@ -371,6 +388,8 @@ export const machineLine = (machine: MachineRow, runs: readonly RunRow[], now: n
     machine.sessions > 0 && `${machine.sessions} Claude session${s(machine.sessions)}`,
     waiting,
     machine.forInvestigations && 'investigations run here',
+    machine.takesNew && 'new work goes here for now',
+    machine.backupsOff && `backups are off: ${machine.backupsOff}`,
     machine.problem,
   ])
   return { tone: machine.problem ? 'you' : 'done', title: machine.name, pill: machine.problem ? 'Needs a look' : 'Up', detail }

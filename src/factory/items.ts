@@ -231,7 +231,11 @@ export const readItems = (world: World): Items => {
     const archived = isArchived && !reopened
     const moves = nextOf(parts.candidates, parts.feature.extra)
     const shared = world.marks.holds[known.id] ? { ...moves, who: 'nobody' as const, tone: 'waiting' as const, text: `On hold: ${hold}`, action: { label: 'End the hold', do: 'end-hold' as const }, more: [] } : moves
-    const next = archived || parts.finished ? { ...CLOSED, sub: place ? `${place.ticket.id} is ${place.ticket.state}` : '' } : reopened ? { ...shared, sub: ['reopened by a new bug', shared.sub].filter(Boolean).join(' · ') } : shared
+    const open = archived || parts.finished ? { ...CLOSED, sub: place ? `${place.ticket.id} is ${place.ticket.state}` : '' } : reopened ? { ...shared, sub: ['reopened by a new bug', shared.sub].filter(Boolean).join(' · ') } : shared
+    const home = item?.machine ?? (owner ? (world.places?.features[owner] ?? world.places?.usual) : undefined)
+    const down = world.down?.find((machine) => machine.id === home)
+    // The app cannot go on there, so the next move is yours: wait, or move it.
+    const next: NextMove = down && !archived && !parts.finished && parts.stage !== 'close' && (open.who === 'app' || open.who === 'you') ? { who: 'you', tone: 'stopped', text: `Next: you, wait or move it · ${down.name} does not answer`, sub: `Then ${open.text.replace(/^Next: /, '').replace(/^Next by itself/, 'by itself')}`, action: { label: 'Move to another machine…', do: 'open', href: `?item=${encodeURIComponent(known.id)}&move=${encodeURIComponent(`item:${known.id}`)}` }, more: open.action ? [open.action] : [] } : open
     const group: ItemGroup = archived ? 'archived' : parts.finished ? 'finished' : next.who === 'others' ? 'waiting' : 'active'
     const tones = parts.tones.length > 0 ? parts.tones : [parts.finished ? ('done' as const) : next.tone]
     return {

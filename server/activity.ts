@@ -6,7 +6,7 @@ import { askedLast, currentRun, onRunEnd, type RunView, startRun, stopRun } from
 import { events } from './events.ts'
 import { loadHub, readProjects } from './hub.ts'
 import { agentTranscript, allJobs, dailyRuns, markJobSeen, messageAgent, retryAgent, stopJob, takeWaitingMessage, waitingMessageOf } from './jobs.ts'
-import { allMachines, hostOfPr, investigationMachine, knownLoads, machineLoads, machineOfProject } from './machines.ts'
+import { allMachines, DEFAULT_MACHINE, hostOfPr, investigationMachine, knownLoads, machineLoads, machineOfProject, placements } from './machines.ts'
 import { runOrchestrator, stopOrchestrator } from './orchestrator.ts'
 import { queuedKeys, queuedRun } from './runQueue.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
@@ -20,7 +20,11 @@ import { tierOf } from '../src/lib/runPolicy.ts'
 import { machineOfHost } from '../src/hub/agentMachines.ts'
 import { describeRun } from '../src/hub/agentsView.ts'
 import { DAILY, type Job, jobSummary, laneOf, MAX_PARALLEL } from '../src/hub/jobs.ts'
-import { cpuBusy } from '../src/hub/machinePick.ts'
+import { isOff } from '../src/factory/backup.ts'
+import { workOnMachines } from '../src/factory/placements.ts'
+import { plainSshReason } from '../src/lib/machineHealth.ts'
+import { cpuBusy, recommendMachine } from '../src/hub/machinePick.ts'
+import { readBackups } from './backups.ts'
 import { parsePrRef } from '../src/lib/prRef.ts'
 import { hostname } from 'node:os'
 
@@ -290,14 +294,21 @@ const loadWatching = async () => {
   return { rollouts: states.flatMap((state) => state.rollouts).filter((rollout) => rollout.hidden !== true && !(rollout.state === 'on-demo' && rollout.dismissed)), waits: waits.waits, waitsError: waits.error, daily: checks }
 }
 
+const workByMachine = async (): Promise<Map<string, string[]>> => {
+  const [stored, hub, { items }] = await Promise.all([placements(), loadHub(false).catch(() => null), listWork()])
+  return workOnMachines(hub?.projects ?? [], items, { ...stored, usual: DEFAULT_MACHINE })
+}
+
 const loadMachines = async (fresh: boolean): Promise<{ machines: MachineRow[] }> => {
-  const [machines, { loads }, investigations] = await Promise.all([allMachines(), machineLoads(REPO, fresh), investigationMachine()])
+  const [machines, { loads }, investigations, work, backups] = await Promise.all([allMachines(), machineLoads(REPO, fresh), investigationMachine(), workByMachine(), readBackups()])
+  const isSomeDown = loads.some((load) => !load.reachable)
+  const best = isSomeDown ? recommendMachine(loads) : null
   return {
     machines: machines.flatMap((machine): MachineRow[] => {
       const load = loads.find((candidate) => candidate.id === machine.id)
       if (!load) return []
       const gb = (bytes: number | null) => (load.reachable && bytes !== null ? Math.round(bytes / GB) : null)
-      return [{ id: machine.id, name: machine.name, reachable: load.reachable, problem: load.problems.join('; '), downSince: load.downSince ?? null, cpu: load.reachable ? cpuBusy(load) : null, freeMemGb: gb(load.freeMemBytes), freeDiskGb: gb(load.freeDiskBytes), sessions: load.sessions, forInvestigations: investigations?.id === machine.id }]
+      return [{ id: machine.id, name: machine.name, reachable: load.reachable, problem: load.reachable ? load.problems.join('; ') : plainSshReason(load.problems.join('; ')), downSince: load.downSince ?? null, cpu: load.reachable ? cpuBusy(load) : null, freeMemGb: gb(load.freeMemBytes), freeDiskGb: gb(load.freeDiskBytes), sessions: load.sessions, forInvestigations: investigations?.id === machine.id, waits: work.get(machine.id) ?? [], takesNew: machine.id === best, backedUpAt: Object.values(backups.backups).filter((backup) => backup.machine === machine.id).map((backup) => backup.at).sort().at(-1) ?? null, backupsOff: isOff(backups, machine.id, REPO, Date.now()) ? (backups.off[`${machine.id} ${REPO.toLowerCase()}`]?.why ?? null) : null }]
     }),
   }
 }

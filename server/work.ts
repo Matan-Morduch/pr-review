@@ -8,7 +8,7 @@ import { isPaused, unlessPaused } from './autopilot.ts'
 import { noteMovesOf, rememberStates } from './ticketMoves.ts'
 import { currentRun, type OnFinish, startRun, stopRun } from './claude.ts'
 import { assignTicketToMe, ensureProjectFor, myOpenTickets, type OpenTicket } from './hub.ts'
-import { allMachines, investigationMachine, type Machine, machineById, machineOfProject } from './machines.ts'
+import { allMachines, investigationMachine, type Machine, machineById, machineOfProject, usableMachine } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { COMMON, runRemoteNode } from './vm.ts'
 import { branchPr, machinesPrompt, openingSessions, openSessions } from './sessions.ts'
@@ -276,6 +276,25 @@ export const drainQueue = async (id: string, thenBuild = false): Promise<boolean
   }
 }
 
+const designFiles = async (id: string) => {
+  const names = await readdir(designDir(id)).catch(() => [] as string[])
+  return Promise.all(names.map(async (name) => ({ name, data: (await readFile(path.join(designDir(id), name))).toString('base64') })))
+}
+
+// After its worktree was restored on another machine. The conversation stayed on the old one, so Claude reads the item again.
+export const moveWork = async (id: string, to: Machine, worktree: string | null, from: string): Promise<void> => {
+  const item = await change(id, (current) => ({
+    ...current,
+    machine: to.id,
+    worktree,
+    files: current.files.map((file) => ({ ...file, sentAt: null })),
+    sessions: (current.sessions ?? []).map((session) => (session.machine === from && !session.error ? { ...session, machine: to.id, moved: 'its machine did not answer' } : session)),
+    ...(current.started && current.sessionId ? { previousSessions: [...(current.previousSessions ?? []), current.sessionId], sessionId: randomUUID(), started: false, ...(current.slices.length > 0 ? { freshLead: true } : {}) } : {}),
+  }))
+  const files = await designFiles(id)
+  if (files.length > 0) await runRemoteNode(PUT_FILES_SCRIPT, { id: item.id, folder: 'design', files }, to.host)
+}
+
 export const continueBuild = async (id: string) => {
   const item = await readItem(id)
   if (item) await keepBuilding(item, '', true)
@@ -290,7 +309,9 @@ export const workSession = async (id: string): Promise<{ sessionId: string; cwd:
 
 const machineFor = async (kind: WorkKind | 'design' | 'check', ticket: string | null): Promise<{ machine: Machine; warning: string | null }> => {
   const project = await machineOfProject(ticket ?? '')
-  return pickMachine(kind, await allMachines(), project, kind === 'alert' ? await investigationMachine() : null)
+  const picked = pickMachine(kind, await allMachines(), project, kind === 'alert' ? await investigationMachine() : null)
+  const { machine, instead } = await usableMachine(picked.machine)
+  return instead ? { machine, warning: `${picked.machine.name} does not answer, so this starts on ${machine.name}.` } : picked
 }
 
 const addToWork = async (id: string, links: WorkItem['links'], notes: string, at: string): Promise<WorkView> => {

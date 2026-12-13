@@ -619,7 +619,7 @@ const appRows = (context: Context): InboxRow[] => {
     ...facts.machines.flatMap((machine): InboxRow[] =>
       machine.state === 'ok'
         ? []
-        : [rowOf({ key: `machine:${machine.id}`, item: `machine:${machine.id}`, rule: 'machine', bucket: 'blocked', what: `${machine.name} ${WORDS[machine.state]}`, subject: '', name: machine.name, detail: machine.detail || 'Work on it waits', since: machine.since, blocks: machine.waiting, blocksText: machine.waiting > 0 ? `blocks ${plural(machine.waiting, 'item')}` : null, tone: 'stopped', signature: machine.state, primary: ask('Check again', 'POST', '/api/inbox/refresh', {}), secondary: [open('Open', '?agents=1')] })],
+        : [rowOf({ key: `machine:${machine.id}`, item: `machine:${machine.id}`, rule: 'machine', bucket: 'blocked', what: `${machine.name} ${WORDS[machine.state]}`, subject: '', name: machine.name, detail: machine.detail || 'Work on it waits', since: machine.since, blocks: machine.waiting, blocksText: machine.waiting > 0 ? `blocks ${plural(machine.waiting, 'item')}` : null, tone: 'stopped', signature: machine.state, primary: ask('Check again', 'POST', '/api/inbox/refresh', {}), secondary: [...(machine.waiting > 0 ? [open('Move to another machine…', `?at=activity&view=machines&move=machine:${machine.id}`)] : []), open('Open', '?at=activity&view=machines')] })],
     ),
     ...missedTimers(facts.timers, now).map((timer) => rowOf({ key: `timer:${timer.name}`, item: `timer:${timer.name}`, rule: 'timer', bucket: 'blocked', what: missedText(timer), subject: '', name: timer.label, detail: 'It stopped ticking on the server', since: timer.since, tone: 'stopped', signature: timer.since, primary: open('Details', '?agents=1') })),
     ...facts.unreachable.map((source) =>

@@ -149,6 +149,8 @@ if (!root) stop('No clone of ' + INPUT.repo + ' on this machine')
 if (INPUT.ref && !WIP.test(INPUT.ref)) stop('Not a backup name')
 const isIn = (older, newer) => { try { run(root, ['merge-base', '--is-ancestor', older, newer]); return true } catch { return false } }
 try {
+  // A worktree whose folder is gone still holds its branch.
+  git(root, 'worktree', 'prune')
   let pushed = null, backup = null
   try { run(root, ['fetch', '--quiet', 'origin', '+refs/heads/' + INPUT.branch + ':refs/remotes/origin/' + INPUT.branch]); pushed = run(root, ['rev-parse', 'refs/remotes/origin/' + INPUT.branch]).trim() } catch (error) { if (!INPUT.ref) throw error }
   if (INPUT.ref) {
@@ -159,7 +161,7 @@ try {
   const useBackup = backup !== null && (pushed === null || base === pushed || isIn(pushed, base))
   const head = useBackup ? base : pushed
   const existing = worktrees().find((tree) => tree.branch === INPUT.branch)
-  let target = existing ? existing.path : path.join(home, 'pr-review-worktrees', INPUT.folder)
+  let target = existing ? existing.path : path.resolve(home, INPUT.folder)
   if (existing) {
     if ((run(target, ['status', '--porcelain']).trim())) stop('There is already unfinished work for ' + INPUT.branch + ' in ' + target + ' on this machine')
     if (!isIn(existing.headSha, head)) stop('The worktree ' + target + ' on this machine has commits that are not pushed')
@@ -167,7 +169,7 @@ try {
   } else {
     const local = git(root, 'rev-parse', '--verify', '--quiet', 'refs/heads/' + INPUT.branch)
     if (local && !isIn(local, head)) stop('The branch ' + INPUT.branch + ' on this machine has commits that are not pushed')
-    if (fs.existsSync(target)) target = target + '-' + Date.now().toString(36)
+    if (fs.existsSync(target) && fs.readdirSync(target).length > 0) target = target + '-' + Date.now().toString(36)
     fs.mkdirSync(path.dirname(target), { recursive: true })
     run(root, ['worktree', 'add', '--quiet', '-B', INPUT.branch, target, head])
   }
@@ -179,4 +181,24 @@ try {
   }
   finish({ path: target, head, from: useBackup ? 'backup' : 'branch', files, newer: backup !== null && !useBackup })
 } catch (error) { finish({ error: why(error) }) }
+`
+
+export const PUSHED_SCRIPT = String.raw`${COMMON}${PUSH_SAFELY}
+const root = roots.find(matchesRepo)
+if (!root) { finish({ error: 'No clone of ' + INPUT.repo + ' on this machine' }); process.exit(0) }
+try {
+  const names = run(root, ['ls-remote', '--heads', 'origin', ...INPUT.branches.map((branch) => 'refs/heads/' + branch)])
+  finish({ pushed: names.split('\n').filter(Boolean).map((line) => line.split('\trefs/heads/')[1]) })
+} catch (error) { finish({ error: why(error) }) }
+`
+
+export const IS_THERE_SCRIPT = String.raw`${COMMON}
+finish({ there: fs.existsSync(path.join(INPUT.path, '.git')) })
+`
+
+// Sessions that went on alone on a machine that was away, after their work moved to another one.
+export const END_SESSIONS_SCRIPT = String.raw`
+const { spawnSync } = require('child_process')
+for (const id of INPUT.sessions) if (/^[0-9a-f-]{36}$/.test(id)) spawnSync('pkill', ['-f', id])
+process.stdout.write('\n@@RESULT@@' + JSON.stringify({ ok: true }))
 `

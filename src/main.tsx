@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { factoryPage } from './factory/Factory'
+import { MoveHost } from './factory/move/MoveSheet'
 import { routeOf } from './factory/shell/routes'
 import { ImprovePage } from './hub/ImprovePage'
 import { OpenPrsPage } from './hub/OpenPrsPage'
@@ -91,6 +92,7 @@ const Root = () => {
       <DeskWatch />
       {!routeOf(window.location.search) && <NotificationCenter />}
       {page}
+      <MoveHost />
     </>
   )
 }

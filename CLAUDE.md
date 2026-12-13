@@ -134,6 +134,8 @@ Every job prompt forbids merging, marking a PR ready and touching production. Ke
 
 A PR's Claude sessions and checkout live on one machine, kept in `data/machines.json` (`server/machines.ts`). Server code that talks to a machine for a PR must take the host from `hostOfPr(ref)`, never from `SSH_HOST` directly and never from the browser: a run request's `host` is set by the server. A host must match `SSH_TARGET` in `server/vm.ts` before it reaches `ssh` (it must not be able to start with `-`).
 
+When a machine does not answer, its work waits and new work starts elsewhere (`usableMachine`). "Move to another machine" (`server/moves.ts`) restores each branch from its backup or from GitHub, gives it a fresh session and only then changes where it belongs; it works only while the old machine is down. Old sessions that went on there are stopped when it answers again.
+
 ## Backups of unfinished work
 
 `server/backups.ts` copies what a code-writing session has not pushed yet to a name on GitHub that is no branch: `refs/pr-review-wip/<pr or item>/<session>`, after each run and every 10 minutes while one works. The scripts in `server/backupScripts.ts` run next to a working session: they use an index file of their own and must never change the files, the index, the branch or any other ref. Files that look like secrets never leave the machine (`SECRET_FILES` in `src/factory/backup.ts`). A backup that fails is logged and never stops a run; after three failures in a row it is off for that repository on that machine for a day. `src/factory/backupScripts.test.ts` runs the scripts against real git folders.
