@@ -63,6 +63,7 @@ import { useBtw } from '../lib/useBtw'
 import type { OrchestratorMessage } from '../hub/orchestrator'
 import './work.css'
 import { TicketDraftPanel } from './TicketDraftPanel'
+import { kindWord } from './sessionsView'
 
 const KIND_LABEL: Record<WorkKind, string> = { ticket: 'Ticket', idea: 'Idea', alert: 'Alert', task: 'Task' }
 const LINK_LABEL: Record<string, string> = { linear: 'Linear', slack: 'Slack', sentry: 'Sentry', canvas: 'Design canvas', pr: 'Pull request', other: 'Link' }
@@ -247,7 +248,7 @@ export const StartPage = () => {
             {items?.length === 0 && <div className="muted wk-table-empty">Nothing yet. Pick a ticket from Tickets for you, or start from one of the cards above.</div>}
             {items?.map((item) => (
               <a key={item.id} className="wk-row wk-row-link" href={`?work=${item.id}`} onClick={go(`?work=${item.id}`)}>
-                <span className={`wk-kind wk-kind-${item.kind}`}>{KIND_LABEL[item.kind]}</span>
+                <span className={`wk-kind wk-kind-${item.kind}`}>{kindWord(item.kind, item.slices.length)}</span>
                 <span className="wk-row-title">{item.title}</span>
                 <span className="muted">{item.running || item.teamRunning ? 'Claude is working' : (STAGES[item.kind].find((stage) => stage.id === item.stage)?.label ?? item.stage)}</span>
                 <span className="muted wk-row-when">{timeAgo(item.updatedAt)}</span>
@@ -1485,6 +1486,7 @@ const SplitView = ({ item, step, run, onReview }: { item: WorkView; step: (body:
         <span className="file-spacer" />
         <SpecButton item={item} />
       </div>
+      {!showBuild && (
       <div className="wk-lanes">
         {lanes.map((lane) => (
           <div className="wk-lane" key={lane}>
@@ -1497,6 +1499,7 @@ const SplitView = ({ item, step, run, onReview }: { item: WorkView; step: (body:
           </div>
         ))}
       </div>
+      )}
       {item.audits.some((audit) => audit.status !== 'pass') && <div className="banner banner-error">An audit needs you before the agents start. Ask Claude below.</div>}
       {showBuild && <BuildPanel item={item} rows={rows} building={building} run={run} step={step} onReview={onReview} />}
       {!building && (!item.launch || item.launch.mode === 'herdr') && (
@@ -2070,7 +2073,7 @@ export const WorkPage = ({ id }: { id: string }) => {
         {shownTicket && <TicketDialog id={shownTicket} project={null} onClose={() => setShownTicket(null)} />}
         <header className="wk-header">
           <div className="wk-meta">
-            <span className={`wk-kind wk-kind-${item.kind}`}>{KIND_LABEL[item.kind]}</span>
+            <span className={`wk-kind wk-kind-${item.kind}`}>{kindWord(item.kind, item.slices.length)}</span>
             {item.ticket && (
               <button className="hub-code wk-ticket-link" onClick={() => setShownTicket(item.ticket)} title="Show the ticket from Linear">
                 {item.ticket}
