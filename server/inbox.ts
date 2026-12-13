@@ -15,7 +15,9 @@ import { newNotes, noteKey } from '../src/hub/improve.ts'
 import type { ReviewState } from '../src/review/types.ts'
 import { loadAutomation } from './automation.ts'
 import { autopilotFacts } from './autopilotRun.ts'
-import { activeRuns } from './claude.ts'
+import { activeRuns, currentRun } from './claude.ts'
+import { answersInPlace, runEnd, runName } from '../src/factory/runText.ts'
+import { SESSION_IN_USE } from '../src/review/sendReview.ts'
 import { gatherDesk, readDeskMarks } from './desk.ts'
 import { events } from './events.ts'
 import { herdrAgents } from './herdrAgents.ts'
@@ -127,6 +129,17 @@ const loosePrs = async (mine: readonly SearchedPr[], projects: readonly HubProje
   return repos.flatMap((repo) => withParentsAndStatus(base.filter((pr) => pr.repo === repo), (pr) => pr.own)).map(({ own: _own, ...pr }) => pr)
 }
 
+const FAILED_RUN_FOR_MS = 3 * 24 * 60 * MINUTE
+
+// The last run of each open PR, when it ended badly and nobody stopped it.
+const failedRuns = (prs: readonly HubPr[], now: number): NonNullable<InboxFacts['failedRuns']> =>
+  prs.flatMap((pr) => {
+    const run = pr.state === 'open' && pr.status !== 'queued' ? currentRun(`${pr.repo}#${pr.number}`.toLowerCase()) : null
+    const end = run ? runEnd(run.status, run.result) : 'ok'
+    if (!run || (end !== 'failed' && end !== 'stopped-by-restart') || answersInPlace(run.kind) || SESSION_IN_USE.test(run.result ?? '') || now - Date.parse(run.finishedAt ?? run.startedAt) > FAILED_RUN_FOR_MS) return []
+    return [{ repo: pr.repo, number: pr.number, what: runName(run.kind), error: (run.result ?? '').split('\n')[0].slice(0, 200), byRestart: end === 'stopped-by-restart', at: run.finishedAt }]
+  })
+
 const PR_RUN = /^([^:\s]+\/[^#\s]+#\d+)$/
 
 const machineFacts = async (statuses: Awaited<ReturnType<typeof machineStatuses>>['statuses'], projects: readonly HubProject[], work: InboxFacts['work']): Promise<InboxFacts['machines']> => {
@@ -193,6 +206,7 @@ const gatherFacts = async (): Promise<{ facts: InboxFacts; loading: string[] }> 
     ...teamWords(mine, team.value?.viewer ?? '', at.getTime()),
     toolNotes: notes.value ? newNotes(notes.value.notes, notes.value.lastReviewAt).filter((note) => notes.value?.handled[noteKey(note)] === undefined) : [],
     reopened: (await openReopened()).map((entry) => ({ ticket: entry.ticket, title: entry.title, by: entry.by, isBug: entry.bug !== null && entry.bug.stateType !== 'completed' && entry.bug.stateType !== 'canceled', detail: reopenText(entry, Date.now()), at: entry.at })),
+    failedRuns: failedRuns([...projects.flatMap((project) => project.prs), ...loose], at.getTime()),
     updatesStopped: (await stoppedUpdates()).map((stopped) => ({ repo: stopped.repo, number: stopped.number, reason: stopped.reason, at: stopped.at, resolve: { label: 'Let Claude resolve it', kind: 'request', href: prLink(stopped), request: { method: 'POST', path: `/api/updates/resolve?ref=${encodeURIComponent(`${stopped.repo}#${stopped.number}`)}`, body: {} } } })),
     machines: await machineFacts(machines.value?.statuses ?? [], projects, work.items),
     timers: timerStates(),
