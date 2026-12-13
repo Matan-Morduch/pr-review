@@ -2,9 +2,9 @@ import type { HubProject } from './hub'
 
 export const FINISHED_OPEN = 'pr-review.hub-finished-open'
 
-type Finishable = { ticket: string; tickets: readonly { id: string; stateType?: string }[] }
+type Finishable = { ticket: string; tickets: readonly { id: string; stateType?: string }[]; reopened?: boolean }
 
-export const isFinished = (project: Finishable) => project.tickets.find((ticket) => ticket.id === project.ticket)?.stateType === 'completed'
+export const isFinished = (project: Finishable) => project.reopened !== true && project.tickets.find((ticket) => ticket.id === project.ticket)?.stateType === 'completed'
 
 export const splitProjects = <T extends Finishable>(projects: readonly T[]) => ({
   active: projects.filter((project) => !isFinished(project)),

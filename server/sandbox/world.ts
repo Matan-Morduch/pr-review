@@ -45,6 +45,7 @@ export interface WorldTicket {
   title: string
   description?: string
   state: string
+  completedAt?: string
   parent?: string
   labels?: string[]
   assignee?: string

@@ -7,7 +7,7 @@ export const prTopic = (pr: { repo: string; number: number }) => `pr:${pr.repo}#
 export const workTopic = (id: string) => `work:${id}`
 
 // What the list of things that need you is made of.
-export const DESK_TOPICS = ['desk', 'inbox', 'hub', 'jobs', 'work', 'runs', 'improvements', 'orchestrators', 'waits', 'merge-queue', 'alerts', 'automation', 'machines', 'herdr', 'reviews', 'improve', 'pre-review', 'proposals', 'autopilot', 'fold-audit', 'rule-proposals', 'updates-stopped']
+export const DESK_TOPICS = ['desk', 'inbox', 'hub', 'jobs', 'work', 'runs', 'improvements', 'orchestrators', 'waits', 'merge-queue', 'alerts', 'automation', 'machines', 'herdr', 'reviews', 'improve', 'pre-review', 'proposals', 'autopilot', 'fold-audit', 'rule-proposals', 'updates-stopped', 'reopened']
 export const AGENT_TOPICS = ['jobs', 'runs', 'work', 'herdr']
 
 const ITEM_TOPICS = [...DESK_TOPICS, 'events', 'items']

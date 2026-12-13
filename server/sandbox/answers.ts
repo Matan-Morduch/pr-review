@@ -66,6 +66,7 @@ const issueNode = (world: World, ticket: WorldTicket): Node => ({
   createdAt: ticket.createdAt ?? EPOCH,
   updatedAt: ticket.updatedAt ?? EPOCH,
   state: stateOf(ticket.state),
+  completedAt: ticket.completedAt ?? null,
   labels: { nodes: (ticket.labels ?? []).map((name) => ({ name })) },
   assignee: ticket.assignee ? { id: `user-${ticket.assignee}`, name: ticket.assignee } : null,
   creator: { id: `user-${ticket.creator ?? world.viewerName}`, name: ticket.creator ?? world.viewerName },
@@ -118,6 +119,11 @@ export const linearAnswer = (store: WorldStore, body: { query: string; variables
     issue: ({ id }) => {
       const found = findIssue(world, id)
       return found ? issueNode(world, found) : null
+    },
+    // The only list this app asks for: the bugs made since a moment.
+    issues: ({ first, filter }) => {
+      const since = (filter as { createdAt?: { gt?: string } } | undefined)?.createdAt?.gt ?? EPOCH
+      return limited(world.tickets.filter((ticket) => (ticket.createdAt ?? EPOCH) > since && (ticket.labels ?? []).some((label) => /bug/i.test(label))).map((ticket) => issueNode(world, ticket)), first)
     },
     issueUpdate: ({ id, input }) => {
       const change = input as { stateId?: string; assigneeId?: string }

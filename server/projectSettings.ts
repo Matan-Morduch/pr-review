@@ -12,12 +12,17 @@ const FILE = path.join(DATA_DIR, 'archived-projects.json')
 interface Archived extends ArchivedProject {
   addedAt: string
   position: number
+  // What it was made of, so that a later bug can still find it.
+  tickets?: string[]
+  prs?: { repo: string; number: number }[]
 }
 
 const readArchived = async (): Promise<Archived[]> => {
   const stored = ((await readJson(FILE)) as { projects?: unknown } | null)?.projects
   return Array.isArray(stored) ? stored.filter((entry): entry is Archived => typeof entry?.ticket === 'string' && typeof entry?.archivedAt === 'string') : []
 }
+
+export const archivedProjects = readArchived
 
 let writing: Promise<unknown> = Promise.resolve()
 const oneAtATime = <T>(work: () => Promise<T>): Promise<T> => {
@@ -68,8 +73,8 @@ export const archiveProject = (value: unknown): Promise<ProjectsView> =>
     const ticket = await requireKnown(value)
     const { projects } = await readProjects()
     const position = projects.findIndex((project) => project.ticket === ticket)
-    const title = (await loadHub(false)).projects.find((project) => project.ticket === ticket)?.title ?? ''
-    const entry: Archived = { ticket, title, archivedAt: new Date().toISOString(), addedAt: projects[position].addedAt, position }
+    const known = (await loadHub(false)).projects.find((project) => project.ticket === ticket)
+    const entry: Archived = { ticket, title: known?.title ?? '', archivedAt: new Date().toISOString(), addedAt: projects[position].addedAt, position, tickets: (known?.tickets ?? []).map((entry) => entry.id), prs: (known?.prs ?? []).map(({ repo, number }) => ({ repo, number })) }
     await writeJson(FILE, { projects: [entry, ...(await readArchived()).filter((one) => one.ticket !== ticket)] })
     await removeProject(ticket)
     return projectSettings()

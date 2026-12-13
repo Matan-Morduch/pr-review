@@ -17,6 +17,8 @@ import { allMachines, DEFAULT_MACHINE, knownDown, machineOfProject, placements }
 import { listMergeQueue } from './mergeQueue.ts'
 import { orchestratorSession } from './orchestrator.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
+import { openReopened } from './reopenStore.ts'
+import { reopenText } from '../src/factory/reopen.ts'
 import { stoppedUpdates } from './updates.ts'
 import { activeWaits } from './waits.ts'
 import { knownAlerts, listWork } from './work.ts'
@@ -24,6 +26,8 @@ import { knownAlerts, listWork } from './work.ts'
 const MARKS_FILE = path.join(DATA_DIR, 'items.json')
 
 const readMarks = async (): Promise<ItemMarks> => ({ ...NO_MARKS, ...((await readJson(MARKS_FILE)) as Partial<ItemMarks> | null) })
+
+export const itemMarks = readMarks
 
 let writing: Promise<unknown> = Promise.resolve()
 export const changeMarks = (apply: (marks: ItemMarks) => ItemMarks): Promise<ItemMarks> => {
@@ -55,7 +59,7 @@ export const loadWorld = async (): Promise<World> => {
     allMachines(),
     readMarks(),
   ])
-  const [stored, down, stopped] = await Promise.all([placements(), knownDown(), settled('the stopped updates', stoppedUpdates(), [])])
+  const [reopened, stored, down, stopped] = await Promise.all([settled('the reopened features', openReopened(), []), placements(), knownDown(), settled('the stopped updates', stoppedUpdates(), [])])
   const improvements = Object.fromEntries(await Promise.all(hub.projects.map(async ({ ticket }) => [ticket, (await settled('the requests', listImprovements(ticket), { items: [] })).items] as const)))
   return {
     ...EMPTY_WORLD,
@@ -73,6 +77,7 @@ export const loadWorld = async (): Promise<World> => {
     machines: Object.fromEntries(machines.map((machine) => [machine.id, machine.name])),
     marks,
     down,
+    reopened: Object.fromEntries(reopened.map((entry) => [entry.ticket, { by: entry.by, isBug: entry.bug !== null, text: reopenText(entry, Date.now()), at: entry.at }])),
     updatesStopped: Object.fromEntries(stopped.map((update) => [prId(update.repo, update.number), update.reason])),
     places: { features: stored.projects, usual: DEFAULT_MACHINE },
   }
