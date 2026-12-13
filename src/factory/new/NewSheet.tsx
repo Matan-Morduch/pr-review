@@ -9,6 +9,7 @@ import { call } from '../shell/api'
 import { itemLink } from '../shell/routes'
 import { Btn, Group, Label, Row, Sheet } from '../ui/kit'
 import { NEW_KINDS, type NewDraft, type NewKind, EMPTY_DRAFT, readDraft, requestOf, startLabel, ticketIn } from './newWork'
+import type { AskedNew } from './openNew'
 import './new.css'
 
 const DRAFT_KEY = 'pr-review.new-sheet'
@@ -103,10 +104,10 @@ const MachineLine = ({ machine, onPick }: { machine: string | null; onPick: (id:
   )
 }
 
-export const NewSheet = ({ kind, onClose }: { kind: NewKind | true; onClose: () => void }) => {
+export const NewSheet = ({ kind, with: values, onClose }: AskedNew & { onClose: () => void }) => {
   const [draft, setDraft] = useState<NewDraft>(() => {
     const stored = readDraft(window.localStorage.getItem(DRAFT_KEY))
-    return kind === true ? stored : { ...stored, kind }
+    return { ...stored, ...(kind === true ? {} : { kind }), ...values }
   })
   const [files, setFiles] = useState<File[]>([])
   const [error, setError] = useState<string | null>(null)

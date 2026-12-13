@@ -1,0 +1,11 @@
+.sf-kind { display: inline-flex; align-items: center; gap: 8px; min-width: 88px; }
+.sf-prbar { display: inline-flex; gap: 1px; width: 110px; height: 5px; border-radius: 3px; overflow: hidden; background: #636366; }
+.sf-prbar i { min-width: 2px; background: #636366; }
+.sf-prbar i.done { background: var(--sf-green); }
+.sf-prbar i.moving { background: var(--sf-blue); }
+.sf-prbar i.you { background: var(--sf-orange); }
+.sf-prbar i.stopped { background: var(--sf-red); }
+.sf-work-error { color: var(--sf-red); }
+.sf-work-group { display: flex; flex-direction: column; gap: 12px; }
+.sf-this-app .hub-page { max-width: none; margin: 0; padding: 0; }
+@media (max-width: 640px) { .sf-prbar { width: 80px; } .sf-kind { min-width: 0; flex-direction: column; } }

@@ -1,6 +1,11 @@
-import type { NewKind } from './newWork'
+import type { NewDraft, NewKind } from './newWork'
 
-let asked: NewKind | true | null = null
+export interface AskedNew {
+  kind: NewKind | true
+  with?: Partial<NewDraft>
+}
+
+let asked: AskedNew | null = null
 const listeners = new Set<() => void>()
 
 const set = (next: typeof asked) => {
@@ -8,7 +13,7 @@ const set = (next: typeof asked) => {
   listeners.forEach((listener) => listener())
 }
 
-export const openNew = (kind: NewKind | true = true) => set(kind)
+export const openNew = (kind: NewKind | true = true, values?: Partial<NewDraft>) => set({ kind, with: values })
 export const closeNew = () => set(null)
 export const askedNew = () => asked
 export const subscribeToNew = (listener: () => void) => {

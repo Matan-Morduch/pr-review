@@ -10,6 +10,7 @@ export const workTopic = (id: string) => `work:${id}`
 export const DESK_TOPICS = ['desk', 'inbox', 'hub', 'jobs', 'work', 'runs', 'improvements', 'orchestrators', 'waits']
 export const AGENT_TOPICS = ['jobs', 'runs', 'work', 'herdr']
 
+const ITEM_TOPICS = [...DESK_TOPICS, 'events', 'merge-queue']
 const PATHS: Record<string, readonly string[]> = {
   '/agents': [...AGENT_TOPICS, 'activity'],
   '/agents/counts': AGENT_TOPICS,
@@ -25,6 +26,8 @@ const PATHS: Record<string, readonly string[]> = {
   '/hub': ['hub'],
   '/improve': ['improve', 'runs'],
   '/inbox': DESK_TOPICS,
+  '/item': ITEM_TOPICS,
+  '/items': ITEM_TOPICS,
   '/jobs': ['jobs', 'runs'],
   '/machines': ['machines'],
   '/merge-queue': ['merge-queue'],
@@ -44,7 +47,7 @@ export const topicsOfPath = (path: string): readonly string[] => {
 }
 
 const SILENT = new Set(['local-state', 'https-address'])
-const NAMED: Record<string, string[]> = { projects: ['hub'], config: ['hub'], 'run-queue': ['runs'], 'work-alerts': ['alerts'], 'work-check': ['work'] }
+const NAMED: Record<string, string[]> = { projects: ['hub'], 'attached-prs': ['hub'], config: ['hub'], 'run-queue': ['runs'], 'work-alerts': ['alerts'], 'work-check': ['work'] }
 const PR_FILE = /^(.+?)__(.+)__(\d+)(\.review)?\.json$/
 const WORK_FILE = /^(w-[a-z0-9]+)\.json$/
 

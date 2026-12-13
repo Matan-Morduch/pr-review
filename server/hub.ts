@@ -4,6 +4,7 @@ import { isTestRepo } from '../src/hub/devtest.ts'
 import { childrenToReopen, closesState, type LinearChild, openChildren } from '../src/hub/keepChildrenOpen.ts'
 import path from 'node:path'
 import { events } from './events.ts'
+import { attachedTo } from './attachedPrs.ts'
 import {
   type Approval,
   type Hub,
@@ -659,6 +660,8 @@ const loadProject = async (ticket: string, linearKey: string | undefined, defaul
       error = `Linear: ${failure instanceof Error ? failure.message : String(failure)}. Showing PRs matched by title only.`
     }
   }
+  const attached = await attachedTo(ticket)
+  if (attached.length > 0) sources = sources.map((source, position) => (position === 0 ? { ...source, links: [...source.links, ...attached] } : source))
   const { viewer, prs: nodes } = await fetchPrs(defaultRepo, sources, ticket)
   const mine = nodes.filter((node) => node.author?.login === viewer)
   const ticketsOf = (node: GithubPrNode) =>

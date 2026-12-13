@@ -1,4 +1,5 @@
 import { registerTimer, timerStates } from './timers.ts'
+import { attachPr } from './attachedPrs.ts'
 import { eventsRoute } from './events.ts'
 import { itemsRoute } from './items.ts'
 import { openStream } from './stream.ts'
@@ -570,6 +571,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/stream/connections' && req.method === 'GET') return { open: connections() }
   if (url.pathname === '/items' || url.pathname === '/item') return itemsRoute(req.method ?? 'GET', url)
   if (url.pathname.startsWith('/inbox')) return inboxRoute(req.method ?? 'GET', url, () => requireJson(req))
+  if (url.pathname === '/attached-prs' && req.method === 'POST') return attachPr(await requireJson(req))
   if (url.pathname.startsWith('/events')) return eventsRoute(req.method ?? 'GET', url, () => requireJson(req))
   if (url.pathname.startsWith('/settings')) return settingsRoute(req.method ?? 'GET', url, () => requireJson(req))
   if (url.pathname.startsWith('/sandbox')) return sandboxRoute(req.method ?? 'GET', url)
