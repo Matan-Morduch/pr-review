@@ -144,6 +144,13 @@ When a machine does not answer, its work waits and new work starts elsewhere (`u
 
 Every Claude run has a tier (`src/lib/runPolicy.ts`): what it may write is enforced with deny rules on the command line, not only asked for in the prompt. A new run kind, job or work step needs an entry there and in the table of `src/lib/runPolicy.test.ts`; a kind without one gets the strictest tier and will not be able to do its job. When a prompt starts to need a new tool, change its policy in the same change. The tier and the host are decided on the server, never taken from the browser. Text other people wrote goes into a prompt only through `untrusted` (`src/lib/untrusted.ts`).
 
+## Review less: tags, folds, the pre-review
+
+- A step folds only when Claude tagged it `mechanical` **and** `src/factory/mechanical.ts` proves it. The proof is conservative: any doubt is "not proven" with a reason, never a guess. When you widen it, first add the tricky case that must stay open to `src/factory/mechanical.test.ts`. Paths from Settings › Review › Never fold are open whatever the proof says.
+- `server/reviewSteps.ts` judges the steps and keeps the proofs per order and commit (`data/step-proofs/`). If GitHub, the machine or the `git grep` does not answer, every step stays open.
+- `server/preReview.ts` starts real Claude runs on PRs of projects with Autopilot on, and a fix turn that pushes to your branch. Never start one to test it (`POST /api/pre-review/run`); test the rules in `src/factory/review/preReview.test.ts`. It must never hold a PR back for ever: each new reason to wait needs its way out there.
+- `POST /api/rule-proposals` with `yes` starts a run that opens a pull request. The requests that count as the same are decided in `src/factory/review/repeatRequests.ts`.
+
 ## Keyboard shortcuts
 
 Every shortcut must be changeable in Settings. See "Keyboard shortcuts" in `README.md`.

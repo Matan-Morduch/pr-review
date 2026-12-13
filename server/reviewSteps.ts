@@ -19,6 +19,7 @@ import type { ReviewState, Section } from '../src/review/types.ts'
 export interface LoadedPr {
   pr: { headSha: string; baseRef: string }
   files: { path: string; previousPath: string | null; status: string; patch: string | null }[]
+  viewed?: Record<string, string[]>
 }
 
 export interface StepDeps {
@@ -189,6 +190,8 @@ export const sayLogic = async (ref: PrRef, body: Record<string, unknown>): Promi
   return judgeSteps(ref)
 }
 
+export const loadPrForSteps = (ref: PrRef): Promise<LoadedPr> => needed().loadPr(ref)
+export const correctionsOf = async (ref: PrRef): Promise<Record<string, Correction>> => (await read()).corrections[prKeyOf(ref)] ?? {}
 export const correctionsForSkill = async (): Promise<Correction[]> => Object.values((await read()).corrections).flatMap((entries) => Object.values(entries))
 
 export const stopFold = (kind: FoldKind, because: { pr: string; step: string }): Promise<StepTagStore> => change((store) => ({ ...store, stopped: { ...store.stopped, [kind]: { at: new Date().toISOString(), ...because } } }))

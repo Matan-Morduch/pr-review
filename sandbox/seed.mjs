@@ -205,7 +205,17 @@ const history = [
   event('fix-2', 6 * HOUR, 'job.done', { ticket: 'ANCR-8725', text: 'Fix a backend bug · ANCR-9120: pull request #14791 opened', data: { kind: 'fix', job: 'job-fix-9120' } }),
   event('merge', 5 * HOUR, 'merge.merged', { pr: `${REPO}#14734`, ticket: 'ANCR-5737', where: 'github', text: 'Merged #14734 into master', url: `https://github.com/${REPO}/pull/14734`, data: { title: 'S1 Story 1 test and the return' } }),
   event('move', 4 * HOUR, 'ticket.moved', { ticket: 'ANCR-5790', where: 'linear', text: 'Moved ANCR-5790 to Ready for QA', data: { from: 'In Review', to: 'Ready for QA' }, undo: { kind: 'ticket-state', data: { ticket: 'ANCR-5790', from: 'In Review', to: 'Ready for QA' } } }),
-]
+ ...Array.from({ length: 6 }, (_, at) => event(`fold-${at}`, (at + 0.5) * DAY, 'fold.audit', { by: 'you', pr: `${REPO}#14734`, text: `You checked the folded step "Renamed names ${at + 1}": it was mechanical`, data: { kind: 'rename', hidLogic: false, step: `Renamed names ${at + 1}` } })),
+].sort((left, right) => left.at.localeCompare(right.at))
+// How much of the merged PRs was read: 34% this week, 61% four weeks ago, and one bug in a plumbing line nobody read.
+const readOf = (pr, age, tags, over = {}) => ({ pr: `${REPO}#${pr}`, mergedAt: ago(age), tags, unread: [], bug: null, removed: [], ...over })
+data('review-weeks.json', {
+  merged: [
+    readOf(14734, 5 * HOUR, { logic: { lines: 1400, read: 1288 }, plumbing: { lines: 900, read: 360 }, mechanical: { lines: 2800, read: 84 } }),
+    readOf(14093, 30 * DAY, { logic: { lines: 1300, read: 1090 }, plumbing: { lines: 700, read: 130 } }, { unread: [{ path: 'services/billing/export.go', tag: 'plumbing', lines: ['seed1'] }] }),
+    readOf(14137, DAY, {}, { bug: 'ANCR-9140', removed: [{ path: 'services/billing/export.go', lines: ['seed1'] }] }),
+  ],
+})
 appendFileSync(path.join(root, 'data', 'events.jsonl'), history.map((entry) => `${JSON.stringify(entry)}\n`).join(''))
 data('desk.json', { since: ago(30 * DAY), marks: {}, areas: {} })
 data('order-log.json', {
