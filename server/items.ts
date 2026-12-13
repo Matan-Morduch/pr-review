@@ -13,7 +13,7 @@ import { events } from './events.ts'
 import { loadHub } from './hub.ts'
 import { listImprovements } from './improvements.ts'
 import { allJobs, jobLaneSession } from './jobs.ts'
-import { allMachines, machineOfProject } from './machines.ts'
+import { allMachines, DEFAULT_MACHINE, knownDown, machineOfProject, placements } from './machines.ts'
 import { listMergeQueue } from './mergeQueue.ts'
 import { orchestratorSession } from './orchestrator.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
@@ -54,6 +54,7 @@ export const loadWorld = async (): Promise<World> => {
     allMachines(),
     readMarks(),
   ])
+  const [stored, down] = await Promise.all([placements(), knownDown()])
   const improvements = Object.fromEntries(await Promise.all(hub.projects.map(async ({ ticket }) => [ticket, (await settled('the requests', listImprovements(ticket), { items: [] })).items] as const)))
   return {
     ...EMPTY_WORLD,
@@ -70,6 +71,8 @@ export const loadWorld = async (): Promise<World> => {
     alerts,
     machines: Object.fromEntries(machines.map((machine) => [machine.id, machine.name])),
     marks,
+    down,
+    places: { features: stored.projects, usual: DEFAULT_MACHINE },
   }
 }
 

@@ -15,3 +15,12 @@ export const rebootNotice = (required: boolean, packages: readonly string[]): st
   const list = shown.length === 0 ? '' : ` (${shown.join(', ')}${rest > 0 ? ` and ${rest} more` : ''})`
   return `homebox needs a reboot to finish installing updates${list}. The nightly reboot at 04:30 UTC does it, or reboot it yourself.`
 }
+
+const PLAIN: [RegExp, string][] = [
+  [/timed out|did not answer within/i, 'ssh timed out'],
+  [/connection refused/i, 'it refuses ssh'],
+  [/could not resolve/i, 'its name is not found on the network'],
+  [/no route to host|network is unreachable/i, 'the network does not reach it'],
+  [/failed its last ssh logins/i, 'the last ssh logins failed, the app waits before it tries again'],
+]
+export const plainSshReason = (reason: string): string => PLAIN.find(([pattern]) => pattern.test(reason))?.[1] ?? reason

@@ -7,6 +7,8 @@ import { openStream } from './stream.ts'
 import { connections, wrote } from './topics.ts'
 import './watchers.ts'
 import './backups.ts'
+import { movesRoute, readyToResume } from './moves.ts'
+import { serialized } from './serialized.ts'
 import { inboxRoute } from './inbox.ts'
 import { actingAs } from './actor.ts'
 import { notifications } from './notifications.ts'
@@ -231,17 +233,6 @@ const upsertOrderEntry = (entry: Record<string, unknown>) =>
     await writeJson(ORDER_LOG, { entries: merged })
     return { entries: merged }
   })
-
-const locks = new Map<string, Promise<unknown>>()
-
-const serialized = <T>(key: string, work: () => Promise<T>): Promise<T> => {
-  const result = (locks.get(key) ?? Promise.resolve()).then(work, work)
-  locks.set(
-    key,
-    result.catch(() => undefined),
-  )
-  return result
-}
 
 onFixOpenedPr(async ({ ticket, prUrl, worktree, sessionId, cwd }) => {
   const ref = parsePrRef(prUrl, DEFAULT_REPO)
@@ -696,6 +687,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     await requireJson(req)
     return resetOrchestrator(requireTicket(url.searchParams.get('ticket')))
   }
+  if (url.pathname === '/machines/move') return movesRoute(req.method ?? 'GET', url, () => requireJson(req))
   if (url.pathname === '/machines' && req.method === 'GET') return listMachines(parsePrRef(url.searchParams.get('ref') ?? '', DEFAULT_REPO))
   if (url.pathname === '/machines' && req.method === 'POST') return addMachine(await requireJson(req))
   if (url.pathname === '/machines' && req.method === 'DELETE') return removeMachine(url.searchParams.get('id'))
@@ -876,6 +868,10 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     dropQueued(key)
     broadcastQueued(key)
     return { ok: true }
+  }
+  if (url.pathname === '/claude/resume' && req.method === 'POST') {
+    await requireJson(req)
+    return remote(readyToResume(requireRef(url)))
   }
   if (url.pathname === '/claude/stop' && req.method === 'POST') {
     await requireJson(req)

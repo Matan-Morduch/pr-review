@@ -400,6 +400,19 @@ export const vmStatus = (fresh: boolean, host: string = SSH_HOST): Promise<VmSta
   return check
 }
 
+// What is known about the machine, asked again only when that is older than `withinMs`.
+export const recentStatus = (host: string, withinMs: number): Promise<VmStatus> => {
+  const last = lastStatus.get(host)
+  return last && Date.now() - Date.parse(last.checkedAt) < withinMs ? Promise.resolve(last) : vmStatus(false, host)
+}
+
+// For pages that must not wait for a machine: what was known last. `changed` runs when a new look says something else.
+export const knownStatus = (host: string, withinMs: number, changed: () => void): VmStatus | null => {
+  const last = lastStatus.get(host) ?? null
+  if (!last || Date.now() - Date.parse(last.checkedAt) > withinMs) void vmStatus(false, host).then((now) => now.state !== (last?.state ?? 'ok') && changed())
+  return last
+}
+
 const LOAD_SCRIPT = String.raw`${COMMON}
 const sh = (command) => {
   try { return execFileSync('bash', ['-lc', command], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 20000 }).trim() }

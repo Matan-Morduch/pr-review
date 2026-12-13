@@ -4,8 +4,9 @@ import { sshGateState } from './sshGate.ts'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
-import { readLoad, SSH_HOST, SSH_TARGET, vmStatus, type VmStatus } from './vm.ts'
-import type { MachineLoad } from '../src/hub/machinePick.ts'
+import { bump } from './topics.ts'
+import { knownStatus, readLoad, recentStatus, SSH_HOST, SSH_TARGET, vmStatus, type VmStatus } from './vm.ts'
+import { type MachineLoad, recommendMachine } from '../src/hub/machinePick.ts'
 import type { PrRef } from '../src/lib/prRef.ts'
 
 const FILE = path.join(DATA_DIR, 'machines.json')
@@ -217,6 +218,35 @@ export const machineLoads = async (repo: string, fresh: boolean) => {
   const stored = await read()
   return { loads: await Promise.all(stored.machines.map((machine) => loadOf(machine, repo, fresh))) }
 }
+
+const REPO = process.env.PR_REVIEW_DEFAULT_REPO ?? 'anchor-g/mono'
+
+const KNOWN_FOR_MS = 60_000
+export const isDown = async (machine: Machine): Promise<boolean> => (await recentStatus(machine.host, KNOWN_FOR_MS)).state !== 'ok'
+
+export const knownDown = async (): Promise<{ id: string; name: string }[]> =>
+  (await read()).machines.filter((machine) => (knownStatus(machine.host, KNOWN_FOR_MS, () => bump('machines'))?.state ?? 'ok') !== 'ok').map(({ id, name }) => ({ id, name }))
+
+// New work does not start on a machine that does not answer: the least busy one that does takes it.
+export const usableMachine = async (wanted: Machine): Promise<{ machine: Machine; instead: boolean }> => {
+  if ((await vmStatus(false, wanted.host)).state === 'ok') return { machine: wanted, instead: false }
+  const { machines } = await read()
+  const others = machines.filter((machine) => machine.id !== wanted.id)
+  const loads = await Promise.all(others.map((machine) => loadOf(machine, REPO, false)))
+  const best = recommendMachine(loads) ?? loads.find((load) => load.reachable)?.id
+  const machine = others.find((candidate) => candidate.id === best)
+  return machine ? { machine, instead: true } : { machine: wanted, instead: false }
+}
+
+export const machineIdOfPr = (stored: Pick<Stored, 'prs'>, ref: PrRef): string => stored.prs[prKey(ref)] ?? DEFAULT_MACHINE
+export const placements = (): Promise<Stored> => read()
+
+// Only for a move off a machine that is down: what was there is restored first, so the old place no longer counts.
+export const placeOn = (to: string, moved: { prs?: readonly PrRef[]; ticket?: string }): Promise<Stored> =>
+  change((before) => {
+    const id = requireMachine(before, to)
+    return { ...before, prs: { ...before.prs, ...Object.fromEntries((moved.prs ?? []).map((ref) => [prKey(ref), id])) }, projects: moved.ticket ? { ...before.projects, [moved.ticket]: id } : before.projects }
+  })
 
 export interface MachineStatus extends VmStatus {
   id: string

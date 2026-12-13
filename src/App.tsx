@@ -80,6 +80,7 @@ import { formatDuration, median, useElapsed } from './lib/duration'
 import { ReasonDialog } from './components/ReasonDialog'
 import { EXPLAIN_KIND, explainKey, FIELDS_KIND } from './review/types'
 import { useReview } from './review/useReview'
+import { openMove, resumeRun } from './factory/move/openMove'
 import { type DiffLine, type ParsedDiff, parsePatch } from './lib/diff'
 import { formatPrRef } from './lib/prRef'
 import type { TimelineItem } from './lib/timeline'
@@ -1476,8 +1477,12 @@ export const App = () => {
   }
   const BAR_ACTIONS: Record<PrActionId, () => unknown> = {
     'check-machine': recheckMachines,
-    'move-machine': () => setSessionOpen(true),
-    'resume-run': retryRun,
+    'move-machine': () => data && openMove(`pr:${formatPrRef(data.ref)}`),
+    'resume-run': async () => {
+      const { text } = await resumeRun(prKey)
+      if (text) setToast({ id: Date.now(), message: text })
+      return retryRun()
+    },
     'retry-run': retryRun,
     'open-log': openLog,
     'retry-checks': () => data && review.sendChat(CHECKS_PROMPT(data.ref.number, data.pr.headRef)),

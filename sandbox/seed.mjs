@@ -159,7 +159,7 @@ save('world.json', { viewer: 'alex', viewerName: 'Alex Reviewer', people: ['Dana
 /* ---------- the app's own files ---------- */
 data('config.json', { linearApiKey: 'lin_api_sandbox', qaCreators: [{ id: 'user-Quinn Tester', name: 'Quinn Tester' }] })
 data('projects.json', { projects: ['ANCR-5737', 'ANCR-8052', 'ANCR-8725', 'ANCR-6668', 'ANCR-7001'].map((ticket) => ({ ticket, addedAt: ago(20 * DAY) })) })
-data('machines.json', { machines: [{ id: 'anchor-mac', name: 'anchor-mac', host: 'anchor-mac', account: 'mine' }, { id: 'homebox', name: 'homebox', host: 'homebox', account: 'mine' }], projects: {}, prs: { [`${REPO}#14740`]: 'homebox' }, investigations: 'anchor-mac' })
+data('machines.json', { machines: [{ id: 'anchor-mac', name: 'anchor-mac', host: 'anchor-mac', account: 'mine' }, { id: 'homebox', name: 'homebox', host: 'homebox', account: 'mine' }], projects: { 'ANCR-8052': 'homebox' }, prs: { [`${REPO}#14740`]: 'homebox', [`${REPO}#14140`]: 'homebox' }, investigations: 'anchor-mac' })
 data('favorites.json', { items: [{ kind: 'ticket', id: 'ANCR-5737' }, { kind: 'ticket', id: 'ANCR-8052' }] })
 data('merge-queue.json', {
   entries: [
@@ -244,6 +244,7 @@ const cycle = (number, entry, over = {}) => ({ number, headSha: entry.sha, start
 const byNumber = (number) => prs.find((entry) => entry.number === number)
 const comment = (id, text, over = {}) => ({ id, sectionId: null, path: 'services/billing/return.go', lineKey: null, lineLabel: '13', excerpt: 'if err := ledger.Reverse(ctx, inv.ID); err != nil {', text, createdAt: ago(4 * HOUR), ...over })
 review(14740, { target: { ...target(14740), cwd: `${root}/home/homebox/wt/14740`, worktree: `${root}/home/homebox/wt/14740` } })
+review(14140, { target: { ...target(14140), cwd: `${root}/home/homebox/wt/14140`, worktree: `${root}/home/homebox/wt/14140` } })
 review(14736, { approval: { sha: byNumber(14736).sha, at: ago(20 * MIN), fingerprint: 'sandbox' }, cycles: [cycle(1, byNumber(14736))] })
 review(14166, { approval: { sha: byNumber(14166).sha, at: ago(3 * HOUR), fingerprint: 'sandbox' }, cycles: [cycle(1, byNumber(14166))] })
 const keysOf = (number) => Object.fromEntries(byNumber(number).files.map((file) => [file.path, parsePatch(file.patch).lines.map((line) => line.key)]))
@@ -283,6 +284,21 @@ for (const host of ['dev-vm', 'anchor-mac', 'homebox']) {
 const clone = path.join(root, 'home', 'dev-vm', 'mono')
 for (const entry of branches) git(clone, 'worktree', 'add', '-q', '-B', entry.head, path.join(root, 'home', 'dev-vm', 'wt', String(entry.number)), `origin/${entry.head}`)
 git(path.join(root, 'home', 'homebox', 'mono'), 'worktree', 'add', '-q', '-B', 'ret-s6', path.join(root, 'home', 'homebox', 'wt', '14740'), 'origin/ret-s6')
+
+// Unfinished work on homebox, with the backup the app made of it 8 minutes ago.
+const bulk = path.join(root, 'home', 'homebox', 'wt', '14140')
+git(path.join(root, 'home', 'homebox', 'mono'), 'worktree', 'add', '-q', '-B', 'bulk-48', bulk, 'origin/bulk-48')
+const bulkRef = `refs/pr-review-wip/pr-14140/${uuid('pr-14140')}`
+const shaOf = (cwd, name) => execFileSync('git', ['-C', cwd, 'rev-parse', name], { encoding: 'utf8' }).trim()
+const base = shaOf(bulk, 'HEAD')
+writeFileSync(path.join(bulk, 'history_price.go'), 'package billing\n\n// Not finished yet.\nfunc priceFromHistory() {}\n')
+writeFileSync(path.join(bulk, 'history_price_test.go'), 'package billing\n')
+git(bulk, 'add', '-A')
+git(bulk, 'stash', 'push', '-q')
+git(bulk, 'push', '-q', 'origin', `stash@{0}:${bulkRef}`)
+const [bulkSha, bulkTree] = [shaOf(bulk, 'stash@{0}'), shaOf(bulk, 'stash@{0}^{tree}')]
+git(bulk, 'stash', 'pop', '-q')
+data('backups.json', { backups: { [`homebox:${bulk}`]: { ref: bulkRef, repo: REPO, machine: 'homebox', worktree: bulk, branch: 'bulk-48', base, sha: bulkSha, tree: bulkTree, files: 2, skipped: ['.env'], session: uuid('pr-14140'), at: ago(8 * MIN), changedAt: ago(8 * MIN) } }, off: {}, old: [] })
 
 const transcript = (host, cwd, sessionId, entries) => {
   const folder = path.join(root, 'home', host, '.claude', 'projects', cwd.replace(/[^A-Za-z0-9]/g, '-'))

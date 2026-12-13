@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useResource } from '../shell/api'
-import { Btn, Group, Label, Pill, Row } from '../ui/kit'
-import { type MachineRow, machineLine, type RunRow } from './activityView'
+import { openMove } from '../move/openMove'
+import { Btn, Group, Label, NextLine, Pill, Row } from '../ui/kit'
+import { downText, type MachineRow, machineLine, type RunRow } from './activityView'
 import { call } from '../shell/api'
 import { tried, Trouble, useNow } from './parts'
 
@@ -13,6 +14,24 @@ export const MachinesView = ({ runs }: { runs: RunRow[] }) => {
   const checkAgain = () => tried(async () => setChecked({ at: data, machines: (await call<{ machines: MachineRow[] }>('/activity/machines?fresh=1')).machines }))
   return (
     <>
+      {machines
+        .filter((machine) => !machine.reachable)
+        .map((machine) => {
+          const { title, sub } = downText(machine, runs, now)
+          return (
+            <NextLine
+              key={machine.id}
+              tone="stopped"
+              text={title}
+              sub={sub}
+              action={
+                <Btn look="primary" busyText="Checking…" onClick={checkAgain}>
+                  Check again
+                </Btn>
+              }
+            />
+          )
+        })}
       <Label>Machines</Label>
       <Trouble error={error} />
       {!data && !error && <div className="sf-card sf-muted">Asking every machine…</div>}
@@ -29,7 +48,8 @@ export const MachinesView = ({ runs }: { runs: RunRow[] }) => {
               actions={
                 <>
                   <Pill tone={line.tone}>{line.pill}</Pill>
-                  {line.tone !== 'done' && (
+                  {!machine.reachable && machine.waits.length > 0 && <Btn onClick={() => openMove(`machine:${machine.id}`)}>Move to another machine…</Btn>}
+                  {machine.reachable && line.tone !== 'done' && (
                     <Btn busyText="Checking…" onClick={checkAgain}>
                       Check again
                     </Btn>
@@ -40,7 +60,7 @@ export const MachinesView = ({ runs }: { runs: RunRow[] }) => {
           )
         })}
       </Group>
-      <div className="sf-card sf-muted">An unreachable machine is its own state. Its work waits; nothing is shown as an empty list.</div>
+      <div className="sf-card sf-muted">When a machine does not answer, its work waits and new work goes to the others. Work that is not pushed yet is backed up to GitHub every 10 minutes, so it can move.</div>
     </>
   )
 }

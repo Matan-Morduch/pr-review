@@ -42,6 +42,9 @@ export interface World {
   alerts: AlertEntry[]
   machines: Record<string, string>
   marks: ItemMarks
+  // Machines that do not answer, and the machine of each feature.
+  down?: readonly { id: string; name: string }[]
+  places?: { features: Record<string, string>; usual: string }
 }
 
 export const EMPTY_WORLD: World = { now: 0, viewer: '', projects: [], work: [], jobs: [], queue: [], rollouts: [], automation: {}, waits: [], improvements: {}, alerts: [], machines: {}, marks: NO_MARKS }

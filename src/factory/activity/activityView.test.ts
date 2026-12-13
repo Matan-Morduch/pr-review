@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { EventRow } from '../events'
 import type { Measures } from '../measures'
-import { agoText, bareTitle, canOf, ciText, ciToday, clockText, dailyLine, everyText, filterLog, groupRuns, lastedFor, logLine, type MachineRow, machineLine, measureLines, mergeLines, moneyText, nextHour, pauseText, placeOfRun, type QueueRow, rolloutLine, type RunRow, runDetail, runTitle, runTone, runWhat, sortTimers, tierTag, timerLine, type TimerRow, waitLine, waitsForText } from './activityView'
+import { agoText, bareTitle, canOf, ciText, ciToday, clockText, dailyLine, downText, everyText, filterLog, groupRuns, lastedFor, logLine, type MachineRow, machineLine, measureLines, mergeLines, moneyText, nextHour, pauseText, placeOfRun, type QueueRow, rolloutLine, type RunRow, runDetail, runTitle, runTone, runWhat, sortTimers, tierTag, timerLine, type TimerRow, waitLine, waitsForText } from './activityView'
 import { jobWrite } from './jobWrites'
 
 const at = (text: string) => new Date(`2026-12-14T${text}`)
@@ -134,10 +134,11 @@ describe('watching', () => {
 })
 
 describe('machines', () => {
-  const machine: MachineRow = { id: 'homebox', name: 'homebox', reachable: true, problem: '', downSince: null, cpu: 0.62, freeMemGb: 12, freeDiskGb: null, sessions: 0, forInvestigations: false }
+  const machine: MachineRow = { id: 'homebox', name: 'homebox', reachable: true, problem: '', downSince: null, cpu: 0.62, freeMemGb: 12, freeDiskGb: null, sessions: 0, forInvestigations: false, waits: [], takesNew: false, backedUpAt: null, backupsOff: null }
   it('an unreachable machine is its own state and says what waits for it', () => {
-    const line = machineLine({ ...machine, reachable: false, problem: 'ssh timed out', downSince: iso('09:52:00') }, [run({ machine: 'homebox', state: 'queued' }), run({ machine: 'homebox', state: 'queued' })], now)
-    expect(line).toMatchObject({ tone: 'stopped', pill: 'Unreachable', detail: 'Unreachable since 09:52 · ssh timed out · 2 queued runs wait for it' })
+    const line = machineLine({ ...machine, reachable: false, waits: ['ANCR-8052'] }, [run({ machine: 'homebox', state: 'queued' }), run({ machine: 'homebox', state: 'queued' })], now)
+    expect(line).toMatchObject({ tone: 'stopped', pill: 'Unreachable', detail: 'not answering · ANCR-8052 waits for it · 2 queued runs wait for it' })
+    expect(downText({ ...machine, problem: 'ssh timed out', downSince: iso('09:52:00'), backedUpAt: iso('09:50:00') }, [run({ machine: 'homebox' })], now)).toEqual({ title: 'homebox is not answering', sub: 'since 09:52 · ssh timed out · 1 run cut off · unfinished work was last backed up at 09:50' })
   })
   it('a machine that answers says its load', () => {
     expect(machineLine({ ...machine, forInvestigations: true }, [run({ machine: 'homebox' })], now)).toMatchObject({ pill: 'Up', detail: '1 run · CPU 62% · 12 GB memory free · investigations run here' })

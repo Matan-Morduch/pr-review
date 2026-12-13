@@ -22,7 +22,7 @@ const put = (file: string, text: string, at = work()) => {
   writeFileSync(path.join(at, file), text)
 }
 const snapshot = (over: Record<string, unknown> = {}, last: Record<string, unknown> = {}) => on<SnapshotAnswer>('one', SNAPSHOT_SCRIPT, { secret: SECRET_FILES, prefix: BACKUP_PREFIX, last, targets: [{ repo: 'acme/app', ref: REF, session: SESSION, path: work(), ...over }] })
-const restore = (over: Record<string, unknown> = {}) => on<{ path?: string; from?: string; files?: number; head?: string; newer?: boolean; error?: string }>('two', RESTORE_SCRIPT, { repo: 'acme/app', branch: 'feat', ref: REF, folder: 'app-7', ...over })
+const restore = (over: Record<string, unknown> = {}) => on<{ path?: string; from?: string; files?: number; head?: string; newer?: boolean; error?: string }>('two', RESTORE_SCRIPT, { repo: 'acme/app', branch: 'feat', ref: REF, folder: 'wt/app-7', ...over })
 
 beforeEach(() => {
   root = mkdtempSync(path.join(tmpdir(), 'backup-'))
@@ -129,6 +129,14 @@ describe('restoring on another machine', () => {
     git(work(), 'push', '-q', 'origin', 'feat')
     const found = restore()
     expect(found).toMatchObject({ from: 'branch', newer: true, head: git(work(), 'rev-parse', 'HEAD') })
+  })
+  it('puts a worktree back in its place when only its folder is gone', () => {
+    put('a.txt', 'two\n')
+    snapshot()
+    rmSync(work(), { recursive: true })
+    const found = on<{ path?: string; from?: string }>('one', RESTORE_SCRIPT, { repo: 'acme/app', branch: 'feat', ref: REF, folder: work() })
+    expect(found).toMatchObject({ path: work(), from: 'backup' })
+    expect(readFileSync(path.join(work(), 'a.txt'), 'utf8')).toBe('two\n')
   })
   it('never overwrites unfinished work that is already on that machine', () => {
     const there = path.join(root, 'two', 'other')

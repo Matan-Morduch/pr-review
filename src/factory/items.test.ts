@@ -264,3 +264,15 @@ test('an alert is an item before it has a ticket', () => {
   const alert = { channel: '#production', link, at: ago(1), title: 'Save crashes', source: 'sentry' as const, handled: false }
   expect(item({ alerts: [alert] }, 'bug:alert:C2:1700000000.000300')).toMatchObject({ kind: 'bug', title: 'Save crashes', source: 'from Slack #production', stage: 'understand', next: { action: { label: 'Investigate' } } })
 })
+
+describe('a machine that does not answer', () => {
+  const down = { down: [{ id: 'homebox', name: 'homebox' }], places: { features: { 'AB-1': 'homebox' }, usual: 'dev-vm' } }
+  test('the next move is yours: wait, or move the work', () => {
+    const { next } = item({ projects: [project(seven)], ...down })
+    expect(next).toMatchObject({ who: 'you', tone: 'stopped', text: 'Next: you, wait or move it · homebox does not answer', sub: 'Then you, answer Claude on S3 #3 · blocks 4', action: { label: 'Move to another machine…', do: 'open', href: '?item=feature%3AAB-1&move=item%3Afeature%3AAB-1' } })
+    expect(next.more[0]).toMatchObject({ label: 'Answer' })
+  })
+  test('work on another machine is not touched by it', () => {
+    expect(item({ projects: [project(seven)], ...down, places: { features: {}, usual: 'dev-vm' } }).next.text).toContain('answer Claude')
+  })
+})

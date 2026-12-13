@@ -5,7 +5,7 @@ const quiet: PrFacts = { state: 'open', mine: true, questions: 0, approval: 'non
 const ready: PrFacts = { ...quiet, allViewed: true }
 
 const rows: [PrStateId, Partial<PrFacts>, string, string | null, string[]][] = [
-  ['machine-down', { machineDown: { name: 'dev-vm', backup: true } }, 'Machine down', 'Check again', ['Move to another machine']],
+  ['machine-down', { machineDown: { name: 'dev-vm' } }, 'Machine down', 'Check again', ['Move to another machine…']],
   ['run-stopped', { stoppedRun: { what: 'Your review' } }, 'Run stopped by a restart', 'Resume', ['Open log']],
   ['run-failed', { failedRun: { what: 'Your review', error: 'boom', canRetry: true } }, 'Run failed', 'Try again', ['Open log']],
   ['checks-failed', { checks: { state: 'failed' } }, 'Checks failed', 'Try again', []],

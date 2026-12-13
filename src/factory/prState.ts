@@ -75,8 +75,8 @@ export interface PrStateAction {
 export interface PrFacts {
   state: 'open' | 'draft' | 'merged' | 'closed'
   mine: boolean
-  machineDown?: { name: string; backup?: boolean } | null
-  stoppedRun?: { what: string; backupRef?: string | null } | null
+  machineDown?: { name: string } | null
+  stoppedRun?: { what: string } | null
   failedRun?: { what: string; error: string; canRetry: boolean } | null
   checks?: { state: 'failed' | 'running' | 'passed'; beingFixed?: boolean; passedOnRetry?: boolean } | null
   preReview?: 'running' | 'done' | null
@@ -148,12 +148,12 @@ const open = (facts: PrFacts): Candidate[] => {
     sub: `${machineDown?.name} does not answer · new items go to other machines · this work waits`,
     shape: 'stopped',
     primary: { id: 'check-machine', label: 'Check again' },
-    side: machineDown?.backup ? [{ id: 'move-machine', label: 'Move to another machine', hint: 'Restores the work from its backup' }] : [],
+    side: [{ id: 'move-machine', label: 'Move to another machine…', hint: 'Restores the work from its backup or its branch' }],
   }))
   add(stoppedRun, () => ({
     id: 'run-stopped',
     label: 'Run stopped by a restart',
-    sub: `${stoppedRun?.what} · ${stoppedRun?.backupRef ? 'resumes from its backup' : 'resumes from where it stopped'}`,
+    sub: `${stoppedRun?.what} · goes on from where it stopped`,
     shape: 'stopped',
     primary: { id: 'resume-run', label: 'Resume' },
     side: [{ id: 'open-log', label: 'Open log' }],

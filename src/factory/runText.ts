@@ -1,5 +1,6 @@
 export const STOPPED_BY_YOU = 'Stopped by you.'
-const STOPPED_BY_RESTART = /^The app server stopped while Claude was working/
+// The app restarted, or the machine did and the run could not go on by itself. The session is still there in both.
+const STOPPED_BY_RESTART = /^The app server stopped while Claude was working|The machine restarted (?:while|\d+ times while) Claude was working|^Claude did not start on the machine: the app was probably restarted/
 
 const RUN_NAME: Record<string, string> = {
   order: 'Ordering the review',

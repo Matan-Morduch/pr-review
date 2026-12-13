@@ -1,0 +1,4 @@
+.move-targets { display: grid; gap: 10px; }
+.move-targets label { display: flex; gap: 10px; align-items: baseline; cursor: pointer; }
+.move-targets .sf-row-detail { display: block; }
+.move-left { margin: 0; padding-left: 30px; list-style: disc; display: grid; gap: 6px; }
