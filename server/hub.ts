@@ -597,6 +597,27 @@ export const currentFingerprint = async (repo: string, number: number) => {
 
 const behind = new Map<string, boolean>()
 
+const carries = new Map<string, boolean>()
+
+const carriesMergedParent = async (repo: string, parent: { headSha: string; baseRef: string }, childSha: string): Promise<boolean> => {
+  const key = `${repo}:${parent.headSha}:${childSha}`
+  const known = carries.get(key)
+  if (known !== undefined) return known
+  try {
+    const child = await githubRest<{ behind_by: number }>(`/repos/${repo}/compare/${parent.headSha}...${childSha}`)
+    if (child.behind_by > 0) return remember(carries, key, false)
+    const base = await githubRest<{ ahead_by: number }>(`/repos/${repo}/compare/${encodeURIComponent(parent.baseRef)}...${parent.headSha}`)
+    return remember(carries, key, base.ahead_by > 0)
+  } catch {
+    return false
+  }
+}
+
+const remember = (cache: Map<string, boolean>, key: string, value: boolean) => {
+  cache.set(key, value)
+  return value
+}
+
 const isBehind = async (repo: string, parentSha: string, childSha: string): Promise<boolean> => {
   const key = `${repo}:${parentSha}...${childSha}`
   const known = behind.get(key)
@@ -671,7 +692,9 @@ const loadProject = async (ticket: string, linearKey: string | undefined, defaul
   const prs: HubPr[] = await Promise.all(
     linked.map(async ({ own: _own, movedOffRef: _movedOffRef, ...pr }) => {
       const baseSha = pr.basePr === null ? undefined : openSha.get(pr.basePr)
-      return { ...pr, behindParent: pr.state === 'open' && baseSha !== undefined ? await isBehind(pr.repo, baseSha, pr.headSha) : false }
+      const mergedParent = linked.find((other) => other.number === pr.parent && other.state === 'merged')
+      const onMergedParent = pr.state === 'open' && mergedParent !== undefined && (pr.basePr === null || pr.basePr === mergedParent.number) ? await carriesMergedParent(pr.repo, mergedParent, pr.headSha) : false
+      return { ...pr, behindParent: pr.state === 'open' && baseSha !== undefined ? await isBehind(pr.repo, baseSha, pr.headSha) : false, ...(onMergedParent ? { onMergedParent } : {}) }
     }),
   )
   prs.sort((a, b) => a.number - b.number)

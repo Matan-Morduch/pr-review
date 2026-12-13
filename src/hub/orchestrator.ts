@@ -169,7 +169,7 @@ Rules:
 const prLine = (pr: HubProject['prs'][number], sessionOf: (number: number) => string | null) => {
   const state = pr.state === 'open' && pr.draft ? 'draft' : pr.state
   const session = sessionOf(pr.number)
-  return `- #${pr.number} [${state}, review: ${pr.status}] ${pr.title} | ${pr.headRef} -> ${pr.baseRef}${pr.tickets.length > 0 ? ` | ${pr.tickets.join(', ')}` : ''}${pr.behindParent ? ' | behind its parent' : ''}${session ? ` | session ${session}` : ' | no session'}`
+  return `- #${pr.number} [${state}, review: ${pr.status}] ${pr.title} | ${pr.headRef} -> ${pr.baseRef}${pr.tickets.length > 0 ? ` | ${pr.tickets.join(', ')}` : ''}${pr.behindParent ? ' | behind its parent' : ''}${pr.onMergedParent ? ' | still carries the commits of its merged parent' : ''}${session ? ` | session ${session}` : ' | no session'}`
 }
 
 export const projectState = (project: HubProject, machine: string, sessionOf: (number: number) => string | null, at: string): string =>
