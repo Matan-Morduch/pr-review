@@ -20,7 +20,7 @@ import { type ActionId, decide } from '../src/factory/autopilot.ts'
 import type { ServerNotice } from '../src/hub/automation.ts'
 import { keptJobs } from '../src/hub/keptJobs.ts'
 import { reachedFromResult, reachedSteps, stepsView } from '../src/hub/agentSteps.ts'
-import { askSteps, DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, keepsSession, laneOf, monitorDue, nextToStart, usesDemo, needsYou, parseJobResult, failureLine, retryPrompt, rewritePrompt, keepStateOf, moveTargetOf, devtestEnvFile } from '../src/hub/jobs.ts'
+import { askSteps, DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, keepsSession, laneOf, monitorDue, nextToStart, usesDemo, needsYou, parseJobResult, postedQuestions, failureLine, retryPrompt, rewritePrompt, keepStateOf, moveTargetOf, devtestEnvFile } from '../src/hub/jobs.ts'
 
 const FILE = path.join(DATA_DIR, 'jobs.json')
 const TICK_MS = 60_000
@@ -130,6 +130,10 @@ export const isJobFollowUp = (value: unknown): value is JobFollowUp => {
 }
 
 let afterOne: (id: string) => Promise<void> = async () => undefined
+let afterAsked: (ticket: string, asked: { question: string; thread: string }[]) => Promise<unknown> = async () => undefined
+export const onQuestionsPosted = (hook: typeof afterAsked) => {
+  afterAsked = hook
+}
 let eachMinute: (ticket: string) => Promise<void> = async () => undefined
 export const onAutopilot = (hooks: { finished: typeof afterOne; tick: typeof eachMinute }) => {
   afterOne = hooks.finished
@@ -171,6 +175,7 @@ export const afterJob =
         await copyMedia(job.id, machine.host).catch((error: unknown) => console.error(`[pr-review] the pictures of job ${id} could not be copied`, error))
       }
       await afterImprovementJob(job).catch((error: unknown) => console.error(`[pr-review] job ${id} could not update the improvement requests`, error))
+      if (job.kind === 'ask' && job.state === 'done') await afterAsked(job.ticket, postedQuestions(job)).catch((error: unknown) => console.error(`[pr-review] the questions of ${job.ticket} could not be waited for`, error))
       if (job.kind === 'verify' && job.state === 'done') {
         if (job.result?.fixed === true && /^\d+$/.test(job.input.pr ?? '')) await fixSeenOnDemo(job.ticket, Number(job.input.pr))
         await pollProject(job.ticket)

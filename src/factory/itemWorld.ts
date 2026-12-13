@@ -20,13 +20,25 @@ export interface ProjectFacts {
 }
 
 // What the app itself remembers about an item: only what no older file can hold.
+export interface Handed {
+  to: string
+  at: string
+  // Read from Linear and GitHub every half hour.
+  ticket?: { id: string; state: string; stateType: string }
+  pr?: { repo: string; number: number; state: 'open' | 'closed' | 'merged' }
+}
+
 export interface ItemMarks {
   archived: Record<string, string>
   holds: Record<string, { why: string; at: string }>
   // A bug handed to a teammate before any project knew it.
-  handed: Record<string, { to: string; at: string }>
+  handed: Record<string, Handed>
+  // What you ticked on a Close sheet of an item without its own file.
+  ticks: Record<string, string[]>
+  // How it ended, as you picked on the Close sheet.
+  outcomes: Record<string, string>
 }
-export const NO_MARKS: ItemMarks = { archived: {}, holds: {}, handed: {} }
+export const NO_MARKS: ItemMarks = { archived: {}, holds: {}, handed: {}, ticks: {}, outcomes: {} }
 
 export interface World {
   now: number

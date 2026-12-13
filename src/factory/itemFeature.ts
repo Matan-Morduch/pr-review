@@ -53,7 +53,7 @@ const prRow = (world: World, project: HubProject, pr: HubPr, slice: string | nul
     filter: view.filter,
     detail: view.detail,
     behind: view.filter !== 'merging' && pr.state === 'open' && (pr.behindParent || pr.onMergedParent === true),
-    draft: pr.draft,
+    draft: pr.draft && pr.state === 'open',
     additions: pr.additions,
     deletions: pr.deletions,
     blocks: place.blocks,

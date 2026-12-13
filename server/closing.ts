@@ -22,7 +22,7 @@ for (const name of INPUT.names) {
 process.stdout.write('\n@@RESULT@@' + JSON.stringify({ found }))
 `
 
-const flagsInCode = async (ticket: string, repo: string, names: string[]): Promise<Record<string, boolean>> => {
+export const flagsInCode = async (ticket: string, repo: string, names: string[]): Promise<Record<string, boolean>> => {
   const fresh = names.filter((name) => (flagCache.get(name)?.at ?? 0) > Date.now() - FLAG_CACHE_MS)
   const missing = names.filter((name) => !fresh.includes(name))
   if (missing.length > 0) {

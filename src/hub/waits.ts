@@ -22,6 +22,8 @@ export interface Wait {
   ping: string | null
   pingSentAt: string | null
   onTicket?: boolean
+  // Questions posted together: the wait ends when each has a reply, or when somebody asks something back.
+  questions?: { question: string; thread: string; reply: WaitReply | null }[]
 }
 
 export interface ThreadCheck {
@@ -62,6 +64,18 @@ export const waitAgain = (wait: Wait, days: number, now: Date): Wait => ({ ...wa
 
 export const stopWaiting = (waits: Wait[], ticket: string): Wait[] => waits.filter((wait) => wait.ticket !== ticket)
 
+const MAX_QUESTIONS = 20
+export const questionsWait = (before: Wait | null, ticket: string, asked: readonly { question: string; thread: string }[], now: Date): Wait => {
+  const fresh = asked.filter(({ thread }) => SLACK_THREAD.test(thread)).map((entry) => ({ ...entry, reply: null }))
+  const open = before?.state === 'waiting' ? before : null
+  const questions = [...(open?.questions ?? []), ...fresh].slice(-MAX_QUESTIONS)
+  const reason = `Product answers ${questions.length} question${questions.length === 1 ? '' : 's'}`
+  // What you waited for already stays the reason and keeps its own thread.
+  return { ...(open ?? newWait(ticket, reason, fresh[0]?.thread ?? '', DEFAULT_WAIT_DAYS, now)), ...(open && !open.questions ? {} : { reason }), questions }
+}
+
+const threadsOf = (wait: Wait): string[] => [...new Set([...(wait.thread && !wait.questions?.some((entry) => entry.thread === wait.thread) ? [wait.thread] : []), ...(wait.questions ?? []).filter((entry) => !entry.reply).map((entry) => entry.thread)])]
+
 const mentions = (text: string, ticket: string) => new RegExp(`(^|[^A-Z0-9-])${ticket}(?![0-9])`).test(text)
 
 export const hiddenByWait = (waits: readonly Wait[], candidate: Pick<DeskCandidate, 'project' | 'code' | 'title'>): boolean =>
@@ -74,7 +88,7 @@ export const dueWaits = (waits: readonly Wait[], now: Date): Wait[] =>
   waits.filter((wait) => wait.state === 'waiting' && Date.parse(wait.until) <= now.getTime()).map((wait) => ({ ...wait, state: 'timeout' as const, ping: pingDraft(wait) }))
 
 export const checkPrompt = (waits: readonly Wait[]): string => {
-  const watched = waits.filter((wait) => wait.state === 'waiting' && wait.thread)
+  const watched = waits.filter((wait) => wait.state === 'waiting').flatMap((wait) => threadsOf(wait).map((thread) => ({ thread, since: wait.since })))
   if (watched.length === 0) return ''
   return [
     'Read only: change nothing, post nothing, add no reaction.',
@@ -106,8 +120,17 @@ const wakeOn = (wait: Wait, replies: readonly WaitReply[], now: Date): Wait => {
   return fresh.length > 0 ? { ...wait, state: 'answered', reply: fresh[0], checkedAt: now.toISOString() } : { ...wait, checkedAt: now.toISOString() }
 }
 
+const answerQuestions = (wait: Wait, checks: readonly ThreadCheck[], now: Date): Wait => {
+  const newest = (thread: string) => wakeOn({ ...wait, reply: null }, checks.find((check) => check.thread === thread)?.replies ?? [], now).reply
+  const questions = (wait.questions ?? []).map((entry) => ({ ...entry, reply: newest(entry.thread) ?? entry.reply }))
+  const replies = questions.flatMap((entry) => (entry.reply ? [entry.reply] : [])).sort((left, right) => Date.parse(right.at) - Date.parse(left.at))
+  const own = wait.thread && !questions.some((entry) => entry.thread === wait.thread) ? newest(wait.thread) : null
+  const over = own !== null || questions.every((entry) => entry.reply !== null) || replies.some((reply) => reply.label === 'question')
+  return { ...wait, questions, checkedAt: now.toISOString(), ...(over ? { state: 'answered' as const, reply: own ?? replies[0] ?? null } : {}) }
+}
+
 export const applyCheck = (waits: readonly Wait[], checks: readonly ThreadCheck[], now: Date): Wait[] =>
-  waits.map((wait) => (wait.state === 'waiting' && wait.thread ? wakeOn(wait, checks.find((check) => check.thread === wait.thread)?.replies ?? [], now) : wait))
+  waits.map((wait) => (wait.state === 'waiting' && wait.questions ? answerQuestions(wait, checks, now) : wait.state === 'waiting' && wait.thread ? wakeOn(wait, checks.find((check) => check.thread === wait.thread)?.replies ?? [], now) : wait))
 
 export const applyComments = (waits: readonly Wait[], ticket: string, comments: readonly { who: string; at: string; text: string }[], now: Date): Wait[] =>
   waits.map((wait) => (wait.state === 'waiting' && wait.onTicket && wait.ticket === ticket ? wakeOn(wait, comments.map((comment) => ({ ...comment, text: comment.text.slice(0, 500), label: 'comment' })), now) : wait))

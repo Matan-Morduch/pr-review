@@ -14,7 +14,7 @@ import { deniedBy, watchDenied } from './runPolicyCheck'
 const TIERS: Record<string, Tier> = {
   review: 'code', chat: 'code', restack: 'code', order: 'read', 'pre-review': 'read', 'pre-review-fix': 'code', 'rule-pr': 'code', btw: 'ask', explain: 'read', improve: 'read', rollout: 'read',
   'ask:12': 'ask', 'reply:12': 'ask', 'explain:s1:a/b.go': 'ask', 'fields:s1': 'ask',
-  'work-alerts': 'read', 'waits-check': 'read', 'slack-channels': 'read', 'waits-ping': 'one-write',
+  'work-alerts': 'read', 'waits-check': 'read', 'slack-channels': 'read', 'waits-ping': 'one-write', 'hand-over-dm': 'one-write',
   orchestrator: 'one-write', 'orchestrator-lead': 'code', 'merge-judge': 'read', 'merge-fix': 'code', 'merge-checks': 'code', 'herdr-session': 'code',
   'job:devtest': 'test-writes', 'job:verify': 'test-writes', 'job:investigate': 'read', 'job:monitor': 'read', 'job:replies': 'read', 'job:spec-sync': 'read', 'job:improvements': 'read', 'job:done-report': 'read', 'job:research': 'read',
   'job:chat': 'ask', 'job:handover': 'one-write', 'job:ask': 'one-write', 'job:ticket': 'one-write', 'job:fix': 'code', 'job:revert': 'code', 'job:build': 'code', 'job:implement': 'code',

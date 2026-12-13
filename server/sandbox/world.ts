@@ -65,6 +65,8 @@ export interface World {
   herdr?: Record<string, unknown[]>
   hostsDown?: string[]
   githubDown?: boolean
+  // Tickets whose next moves Linear refuses.
+  failMoves?: string[]
 }
 
 export const STATES = [

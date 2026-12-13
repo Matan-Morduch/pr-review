@@ -26,7 +26,7 @@ import { knownAlerts, listWork } from './work.ts'
 
 const MARKS_FILE = path.join(DATA_DIR, 'items.json')
 
-const readMarks = async (): Promise<ItemMarks> => ({ ...NO_MARKS, ...((await readJson(MARKS_FILE)) as Partial<ItemMarks> | null) })
+export const readMarks = async (): Promise<ItemMarks> => ({ ...NO_MARKS, ...((await readJson(MARKS_FILE)) as Partial<ItemMarks> | null) })
 
 export const itemMarks = readMarks
 

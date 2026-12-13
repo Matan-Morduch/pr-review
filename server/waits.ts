@@ -4,9 +4,10 @@ import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { currentRun, type OnFinish, startRun } from './claude.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
+import { onQuestionsPosted } from './jobs.ts'
 import { slackRunPlace } from './work.ts'
 import { commentsByOthers } from './hub.ts'
-import { applyCheck, applyComments, checkPrompt, DEFAULT_WAIT_DAYS, dueWaits, newWait, parseCheck, pingPrompt, stopWaiting, type Wait, WAIT_CHECK_MS, waitAgain, WaitError } from '../src/hub/waits.ts'
+import { applyCheck, applyComments, checkPrompt, DEFAULT_WAIT_DAYS, dueWaits, newWait, parseCheck, pingPrompt, questionsWait, stopWaiting, type Wait, WAIT_CHECK_MS, waitAgain, WaitError } from '../src/hub/waits.ts'
 import { parseJobResult } from '../src/hub/jobs.ts'
 
 const FILE = path.join(DATA_DIR, 'waits.json')
@@ -56,6 +57,15 @@ export const startWaiting = async (body: Record<string, unknown>) => {
   }
   return listWaits()
 }
+
+onQuestionsPosted(async (ticket, asked) => {
+  if (asked.length === 0) return
+  await change((before) => {
+    const known = before.waits.find((wait) => wait.ticket === ticket) ?? null
+    const wait = questionsWait(known, ticket, asked, new Date())
+    return wait.thread || wait.questions?.length ? { ...before, waits: [...stopWaiting(before.waits, ticket), wait] } : before
+  })
+})
 
 export const endWait = async (body: Record<string, unknown>) => {
   const ticket = requireTicket(body.ticket)

@@ -33,6 +33,13 @@ describe('timeline', () => {
     expect(read([], [line]).map((row) => row.text)).toContain('Merged #1')
   })
 
+  test('the same thing told twice shows once, with its button', () => {
+    const link = { ticket: 'AB-1', text: 'Created AB-5' }
+    const rows = read([event(link), event({ ...link, id: 'e2', url: 'https://l/AB-5' })]).filter((row) => row.text === 'Created AB-5')
+    expect(rows).toHaveLength(1)
+    expect(rows[0].action).toBeDefined()
+  })
+
   test('other projects stay out', () => {
     expect(read([event({ ticket: 'AB-7' }), event({ id: 'e2', pr: `${REPO}#99` })]).map((row) => row.text)).toEqual(['#1 merged', 'Tracked from 1 PR'])
   })

@@ -243,3 +243,22 @@ export const TaskPlan = ({ work, saved, act }: { work: WorkView; saved: () => Pr
     </>
   )
 }
+
+export const AlertCard = ({ work, source }: { work: WorkView; source: string | null }) => {
+  const thread = work.links.find((link) => link.kind === 'slack')
+  if (!thread || work.archived) return null
+  return (
+    <section className="sf-card" aria-label="The alert">
+      <div className="sf-section-head">
+        <span className="sf-muted">{source ?? 'from Slack'}</span>
+        <div className="sf-right">
+          <a className="sf-btn ghost" href={thread.url} target="_blank" rel="noreferrer">
+            Open the alert
+          </a>
+        </div>
+      </div>
+      <div>{work.title}</div>
+      {!work.alert && work.running && <div className="sf-row-detail">Claude adds 👀 to it first, so the channel sees that someone is on it. That is all it writes.</div>}
+    </section>
+  )
+}

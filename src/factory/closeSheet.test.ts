@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
-import { closeRowsOf, failedRows, nextRow, retried, type CloseRun } from './closeSheet'
+import { closeRowsOf, type CloseRun } from './closeSheet'
+import { failedRows, LOST, nextRow, retried, withoutLost } from './rowRun'
 import { emptyWork } from '../work/work'
 
 const item = { ticket: 'AB-1', kind: 'feature' as const, tickets: [{ id: 'AB-1', title: 'One', state: 'In Review', stateType: 'started', url: '', bug: false }, { id: 'AB-2', title: 'Copy', state: 'Todo', stateType: 'unstarted', url: '', bug: false }, { id: 'AB-3', title: 'Old', state: 'Done', stateType: 'completed', url: '', bug: false }] }
@@ -36,4 +37,23 @@ test('a retry runs only what failed', () => {
   expect(failedRows(again)).toEqual([])
   expect(nextRow(again)).toBe('move')
   expect(nextRow({ ...again, results: { ...again.results, move: done } })).toBe('archive')
+})
+
+test('flags and data repairs are yours to tick, and keep what you ticked', () => {
+  const prs = [{ number: 7, title: 'Backfill the routing numbers', merged: true, open: false, devTested: false }, { number: 8, title: 'Round fees', merged: true, open: false, devTested: true }]
+  const rows = closeRowsOf(item, null, null, 'fixed', { flags: ['NEW_PAYOUT_FORM'], prs, ticks: ['repair:7'] })
+  expect(rows.filter((row) => /flag|repair/.test(row.id)).map((row) => [row.id, row.on])).toEqual([['flag:NEW_PAYOUT_FORM', false], ['repair:7', true]])
+  expect(closeRowsOf(item, null, null, 'wont-do', { flags: ['NEW_PAYOUT_FORM'], prs, ticks: [] }).some((row) => /flag|repair/.test(row.id))).toBe(false)
+})
+
+test('rows that need each other stop at the first failure', () => {
+  const hand = { rows: ['ticket', 'assign', 'dm'], inOrder: true }
+  expect(nextRow({ ...hand, results: { ticket: failed } })).toBeNull()
+  expect(nextRow({ ...hand, results: { ticket: done } })).toBe('assign')
+})
+
+test('a row that was running when the app stopped is not repeated by itself', () => {
+  const lost = withoutLost(run({ move: { state: 'running', note: '' } }), false)
+  expect(lost.results.move).toEqual({ state: 'failed', note: LOST })
+  expect(withoutLost(run({ move: { state: 'running', note: '' } }), true).running).toBe(true)
 })

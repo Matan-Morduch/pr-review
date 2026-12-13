@@ -95,8 +95,8 @@ const jobRow = (job: Job): TimelineRow => {
 
 const workRows = (item: WorkItem): TimelineRow[] => {
   const steps = item.messages.flatMap((message, at): TimelineRow[] => {
-    if (message.role !== 'claude' || !message.step || message.step === 'ask') return []
-    return [{ id: `step:${item.id}:${at}`, at: message.at, tone: message.failed ? 'stopped' : 'done', text: `${STEP_LABEL[message.step]}${message.failed ? ' stopped' : ''}`, detail: message.failed ? message.text.split('\n')[0].slice(0, 200) : undefined, by: 'app' }]
+    if (message.role !== 'claude' || !message.step || message.step === 'ask' || (message.step === 'reply' && !message.failed)) return []
+    return [{ id: `step:${item.id}:${at}`, at: message.at, tone: message.failed ? 'stopped' : 'done', text: message.step === 'create-ticket' && !message.failed && item.ticket ? `Created ${item.ticket}` : `${STEP_LABEL[message.step]}${message.failed ? ' stopped' : ''}`, detail: message.failed ? message.text.split('\n')[0].slice(0, 200) : undefined, by: 'app' }]
   })
   const running: TimelineRow[] = item.step?.status === 'running' ? [{ id: `now:${item.id}`, at: item.step.startedAt, tone: 'moving', text: STEP_LABEL[item.step.name], by: 'app', action: { label: 'Watch', do: 'watch' } }] : []
   const answered = new Map<string, number>()
@@ -134,6 +134,10 @@ export const concerns = (view: Pick<ItemDetail, 'id' | 'aliases' | 'kind' | 'tic
   return view.kind === 'bug' && event.ticket === view.project && about(event.text, view.ticket)
 }
 
+// The item's own file and the event log can both tell one thing; the row that can do something stays.
+const withoutTwins = (rows: TimelineRow[]): TimelineRow[] =>
+  rows.filter((row, at) => !rows.some((other, index) => index !== at && other.text === row.text && Math.abs(minute(other.at) - minute(row.at)) <= 2 && row.tone === 'done' && other.tone === 'done' && (Number(Boolean(other.action ?? other.undo)) > Number(Boolean(row.action ?? row.undo)) || (Boolean(other.action ?? other.undo) === Boolean(row.action ?? row.undo) && index < at && other.id.split(':')[0] !== row.id.split(':')[0]))))
+
 const tellsMerge = (text: string, merge: string) => /merged/i.test(text) && text.includes(merge.split(' ')[0]) && !/not merged/i.test(text)
 
 export const timelineOf = (world: World, view: ItemDetail, events: readonly EventRow[], log: readonly LogEntry[], bugPrs: readonly { repo: string; number: number }[] = []): TimelineRow[] => {
@@ -167,5 +171,5 @@ export const timelineOf = (world: World, view: ItemDetail, events: readonly Even
   const loggedRows = logged.map((entry, index): TimelineRow => ({ id: `log:${entry.at}:${index}`, at: entry.at, tone: 'done', text: entry.text, by: 'app', ...(entry.url ? { action: openLink(entry.url) } : {}) }))
   const outside: TimelineRow[] = view.source === 'started outside the app' ? [{ id: 'outside', at: prs.map((pr) => pr.mergedAt ?? '').filter(Boolean).sort()[0] ?? new Date(0).toISOString(), tone: 'done', text: `Tracked from ${rows.length} PR${rows.length === 1 ? '' : 's'}`, detail: 'started outside the app, so there was no Understand run', by: 'you' }] : []
   const all = [...(item ? workRows(item) : []), ...jobs.map(jobRow), ...merges.filter((row) => ![...said, ...loggedRows].some((other) => tellsMerge(other.text, row.text))), ...rollouts, ...waits, ...said, ...loggedRows, ...outside]
-  return all.sort((left, right) => right.at.localeCompare(left.at))
+  return withoutTwins(all.sort((left, right) => right.at.localeCompare(left.at)))
 }

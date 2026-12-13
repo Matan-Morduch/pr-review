@@ -174,6 +174,21 @@ export const assignTicketToMe = async (ticket: string): Promise<boolean> => {
   return issueUpdate.success
 }
 
+export const assignTicket = async (ticket: string, person: string): Promise<string> => {
+  if (!TICKET_ID.test(ticket)) throw new HttpError(400, 'Enter a ticket id like ANCR-1234')
+  const key = (await readConfig()).linearApiKey
+  if (!key) throw new HttpError(409, 'Add a Linear key in Settings first')
+  const { users } = await linearRequest<{ users: { nodes: { id: string; name: string }[] } }>(key, 'query { users(first: 250, filter: { active: { eq: true } }) { nodes { id name } } }', {})
+  const found = users.nodes.filter((user) => user.name.trim().toLowerCase() === person.trim().toLowerCase())
+  if (found.length !== 1) throw new HttpError(409, `Linear has ${found.length === 0 ? 'nobody' : 'more than one person'} called ${person}`)
+  const { issue } = await linearRequest<{ issue: { id: string } | null }>(key, 'query($id: String!) { issue(id: $id) { id } }', { id: ticket })
+  if (!issue) throw new HttpError(404, `${ticket} was not found in Linear`)
+  const { issueUpdate } = await linearRequest<{ issueUpdate: { success: boolean } }>(key, 'mutation($id: String!, $assignee: String!) { issueUpdate(id: $id, input: { assigneeId: $assignee }) { success } }', { id: issue.id, assignee: found[0].id })
+  if (!issueUpdate.success) throw new HttpError(502, `Linear did not assign ${ticket}`)
+  events.note({ type: 'ticket.assigned', ticket, where: 'linear', text: `Assigned ${ticket} to ${found[0].name}` })
+  return `assigned to ${found[0].name}`
+}
+
 export const ensureProjectFor = async (ticket: string): Promise<'added' | 'already'> => {
   const hub = await loadHub(false)
   if (hub.projects.some((project) => project.ticket === ticket || project.tickets.some((entry) => entry.id === ticket))) return 'already'

@@ -152,14 +152,14 @@ describe('verify and close', () => {
     const done = { ...project([merged(1, 500)]), tickets: [ticket('AB-1', { stateType: 'completed', state: 'Done' })] }
     expect(item({ projects: [done] })).toMatchObject({ stage: 'done', group: 'finished', next: { text: 'Closed', sub: 'AB-1 is Done' } })
     const reopened = { ...done, tickets: [...done.tickets, ticket('AB-9', { bug: true, state: 'Todo', stateType: 'unstarted' })] }
-    const found = item({ projects: [reopened], marks: { archived: { 'feature:AB-1': ago(70) }, holds: {}, handed: {} }, automation: { 'AB-1': facts() } })
+    const found = item({ projects: [reopened], marks: { archived: { 'feature:AB-1': ago(70) }, holds: {}, handed: {}, ticks: {}, outcomes: {} }, automation: { 'AB-1': facts() } })
     expect(found).toMatchObject({ stage: 'verify', group: 'active' })
     expect(found.next.sub).toContain('reopened by a new bug')
   })
 
   test('archived is one group, and a hold quiets the item', () => {
-    expect(item({ projects: [project(seven)], marks: { archived: { 'feature:AB-1': ago(1) }, holds: {}, handed: {} } }).group).toBe('archived')
-    expect(item({ projects: [project(seven)], marks: { archived: {}, holds: { 'feature:AB-1': { why: 'after the release', at: ago(1) } }, handed: {} } }).next).toMatchObject({ who: 'nobody', text: 'On hold: after the release', action: { do: 'end-hold' } })
+    expect(item({ projects: [project(seven)], marks: { archived: { 'feature:AB-1': ago(1) }, holds: {}, handed: {}, ticks: {}, outcomes: {} } }).group).toBe('archived')
+    expect(item({ projects: [project(seven)], marks: { archived: {}, holds: { 'feature:AB-1': { why: 'after the release', at: ago(1) } }, handed: {}, ticks: {}, outcomes: {} } }).next).toMatchObject({ who: 'nobody', text: 'On hold: after the release', action: { do: 'end-hold' } })
   })
 
   test('everything with QA waits on others', () => {
