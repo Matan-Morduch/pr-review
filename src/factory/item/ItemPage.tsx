@@ -19,6 +19,7 @@ import { itemLink } from '../shell/routes'
 import { Btn, Empty, Label, LinkBtn, Mark, Menu, NextLine, Pill, Row, Sheet, showToast } from '../ui/kit'
 import { useFavorites } from '../../hub/useFavorites'
 import { favoriteKey } from '../../hub/favorites'
+import { AutopilotHead } from '../AutopilotHead'
 import { Audits, Cards } from './Cards'
 import { Chat, type ItemChat } from './Chat'
 import { CloseSheet } from './CloseSheet'
@@ -329,7 +330,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
           <h1>{item.title}</h1>
         </div>
         <div className="sf-right">
-          {item.auto !== null && <span className="sf-muted">Autopilot {item.auto ? 'on' : 'off'}</span>}
+          {isProject && owner && <AutopilotHead project={owner} />}
           {menu}
         </div>
       </header>
