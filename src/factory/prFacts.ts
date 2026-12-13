@@ -79,7 +79,7 @@ export const prFactsOf = (input: PrFactsInput): PrFacts => {
     checks: checks ? { state: checks, beingFixed: checks === 'failed' && busy !== null && !ordering && !answersInPlace(busy.kind) } : null,
     preReview: input.preReview ?? null,
     merge: merge && merge.state !== 'merged' ? { state: merge.state, note: merge.note } : null,
-    updateStopped: input.updateStopped ?? null,
+    updateStopped: busy ? null : (input.updateStopped ?? null),
     orderFailed: !busy && !inUse && !sections && orderEnd ? { error: orderEnd } : null,
     questions: openAsks(review),
     replies: unreadReplies(review),

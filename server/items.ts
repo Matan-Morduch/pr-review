@@ -3,7 +3,7 @@ import { type Items, readItems } from '../src/factory/items.ts'
 import { EMPTY_WORLD, type ItemMarks, NO_MARKS, type World } from '../src/factory/itemWorld.ts'
 import type { ItemDetail, WorkItemView } from '../src/factory/itemTypes.ts'
 import { healthOf, type SessionHealth, type TimelineRow, timelineOf } from '../src/factory/itemTimeline.ts'
-import { idOfSearch } from '../src/factory/ids.ts'
+import { idOfSearch, prId } from '../src/factory/ids.ts'
 import { cardOfBug, bugTicketsOf } from '../src/factory/itemWorld.ts'
 import { type Finding, findingOfAlert, findingOfJob } from '../src/factory/itemBug.ts'
 import { withMergeQueue, withRunningClaude } from '../src/hub/hub.ts'
@@ -17,6 +17,7 @@ import { allMachines, DEFAULT_MACHINE, knownDown, machineOfProject, placements }
 import { listMergeQueue } from './mergeQueue.ts'
 import { orchestratorSession } from './orchestrator.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
+import { stoppedUpdates } from './updates.ts'
 import { activeWaits } from './waits.ts'
 import { knownAlerts, listWork } from './work.ts'
 
@@ -54,7 +55,7 @@ export const loadWorld = async (): Promise<World> => {
     allMachines(),
     readMarks(),
   ])
-  const [stored, down] = await Promise.all([placements(), knownDown()])
+  const [stored, down, stopped] = await Promise.all([placements(), knownDown(), settled('the stopped updates', stoppedUpdates(), [])])
   const improvements = Object.fromEntries(await Promise.all(hub.projects.map(async ({ ticket }) => [ticket, (await settled('the requests', listImprovements(ticket), { items: [] })).items] as const)))
   return {
     ...EMPTY_WORLD,
@@ -72,6 +73,7 @@ export const loadWorld = async (): Promise<World> => {
     machines: Object.fromEntries(machines.map((machine) => [machine.id, machine.name])),
     marks,
     down,
+    updatesStopped: Object.fromEntries(stopped.map((update) => [prId(update.repo, update.number), update.reason])),
     places: { features: stored.projects, usual: DEFAULT_MACHINE },
   }
 }

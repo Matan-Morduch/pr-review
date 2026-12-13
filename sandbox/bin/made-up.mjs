@@ -46,7 +46,7 @@ export const answerTo = (entry, prompt) => {
   return typeof entry.text === 'string' ? entry.text : fenced(entry.text)
 }
 
-// "push" changes the made-up PR as a real push would: new files, a new head commit, and checks that start again.
+// "push" changes the made-up PR as a real push would: new files, a new head commit, and checks that start again. "set" changes other facts of it.
 export const push = (change) => {
   const file = path.join(root, 'world.json')
   if (!change || !existsSync(file)) return
@@ -54,6 +54,7 @@ export const push = (change) => {
   const pr = world.prs.find((candidate) => candidate.number === change.number)
   if (!pr || pr.pushed?.includes(change.name)) return
   pr.pushed = [...(pr.pushed ?? []), change.name]
+  Object.assign(pr, change.set ?? {})
   pr.files = [...pr.files.filter((known) => !change.files.some((next) => next.path === known.path)), ...change.files]
   pr.sha = createHash('sha1').update(`${pr.sha}${change.name}`).digest('hex')
   pr.updatedAt = new Date().toISOString()

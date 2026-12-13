@@ -356,8 +356,10 @@ const teamRows = (context: Context): InboxRow[] => {
       const { id } = place(asked)
       return rowOf({ key: `team:${id}`, item: id, rule: 'teammate-review', bucket: 'new', what: `Review requested by ${asked.author}`, pr: pr(asked), name: asked.title, detail: plainTitle(asked.title), since: asked.at, effort: reviewMinutes(asked.lines), primary: open('Start review', prLink(asked)) })
     }),
-    ...(facts.updatesStopped ?? []).map((stopped) => {
+    ...(facts.updatesStopped ?? []).flatMap((stopped) => {
       const { id, known } = place(stopped)
+      // Claude is on it: the row comes back when it could not resolve it.
+      if (facts.busyPrs.has(id)) return []
       return rowOf({ key: `update:${id}`, item: id, rule: 'update-stopped', bucket: 'blocked', what: 'Update stopped', pr: pr(stopped), name: known?.pr.title, project: known?.project, detail: stopped.reason, since: stopped.at, tone: 'stopped', primary: stopped.resolve, secondary: [open('Open', prLink(stopped))], ...blocksOfPr(context, id) })
     }),
   ]

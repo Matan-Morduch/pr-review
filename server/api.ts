@@ -11,6 +11,7 @@ import { connections, wrote } from './topics.ts'
 import './watchers.ts'
 import './backups.ts'
 import { movesRoute, readyToResume } from './moves.ts'
+import { afterUpdate, isUpdateFollowUp, readPrWith, updateFollowUp, updatesRoute } from './updates.ts'
 import { serialized } from './serialized.ts'
 import './nextSlices.ts'
 import { inboxRoute } from './inbox.ts'
@@ -578,8 +579,13 @@ const placeLandedCommits = async () => {
 }
 registerTimer({ name: 'place-new-lines', label: 'New commits on PRs you are reading', everyMs: 3 * 60_000, safety: 'outward', run: placeLandedCommits })
 
+readPrWith(async (ref) => {
+  const { pr, files, viewed } = await loadPr(ref)
+  return { headSha: pr.headSha, files, viewed }
+})
+
 const resumedRuns = resumeKeptRuns((_key, _run, followUp) =>
-  isReviewFollowUp(followUp) ? afterReview(followUp) : isOrderFollowUp(followUp) ? afterOrder(followUp) : isMergeFixFollowUp(followUp) ? afterMergeFix(followUp) : isExplainFollowUp(followUp) ? afterExplain(followUp) : isOrchestratorFollowUp(followUp) ? afterOrchestrator(followUp) : isRolloutFollowUp(followUp) ? afterRollout(followUp) : isHandoffFollowUp(followUp) ? afterHandoff(followUp) : isJobFollowUp(followUp) ? afterJob(followUp) : isWorkFollowUp(followUp) ? afterWork(followUp) : isAlertsFollowUp(followUp) ? afterAlerts(followUp) : isWaitFollowUp(followUp) ? afterWaits(followUp) : isBtwFollowUp(followUp) ? afterBtw(followUp) : isPreReviewFollowUp(followUp) ? afterPreReviewRun(followUp) : isRuleFollowUp(followUp) ? afterRule(followUp) : undefined,
+  isReviewFollowUp(followUp) ? afterReview(followUp) : isOrderFollowUp(followUp) ? afterOrder(followUp) : isUpdateFollowUp(followUp) ? afterUpdate(followUp) : isMergeFixFollowUp(followUp) ? afterMergeFix(followUp) : isExplainFollowUp(followUp) ? afterExplain(followUp) : isOrchestratorFollowUp(followUp) ? afterOrchestrator(followUp) : isRolloutFollowUp(followUp) ? afterRollout(followUp) : isHandoffFollowUp(followUp) ? afterHandoff(followUp) : isJobFollowUp(followUp) ? afterJob(followUp) : isWorkFollowUp(followUp) ? afterWork(followUp) : isAlertsFollowUp(followUp) ? afterAlerts(followUp) : isWaitFollowUp(followUp) ? afterWaits(followUp) : isBtwFollowUp(followUp) ? afterBtw(followUp) : isPreReviewFollowUp(followUp) ? afterPreReviewRun(followUp) : isRuleFollowUp(followUp) ? afterRule(followUp) : undefined,
 )
 if (resumedRuns.length > 0) console.log(`[pr-review] following again after a restart: ${resumedRuns.join(', ')}`)
 
@@ -606,7 +612,8 @@ const startQueued = async (key: string) => {
   if ('skipped' in outcome) putQueued(key, { ...entry, skipped: outcome.skipped })
   else {
     dropQueued(key)
-    startRun(key, { ...entry.request, prompt: outcome.prompt, host: ref ? hostOfPr(ref) : entry.request.host })
+    const followUp = ref ? updateFollowUp(ref) : undefined
+    startRun(key, { ...entry.request, prompt: outcome.prompt, host: ref ? hostOfPr(ref) : entry.request.host }, followUp && afterUpdate(followUp), followUp)
     console.log(`[pr-review] started the queued ${entry.request.kind} of ${entry.ref}`)
   }
   broadcastQueued(key)
@@ -742,6 +749,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     await requireJson(req)
     return resetOrchestrator(requireTicket(url.searchParams.get('ticket')))
   }
+  if (url.pathname === '/updates' || url.pathname === '/updates/resolve') return updatesRoute(req.method ?? 'GET', url)
   if (url.pathname === '/machines/move') return movesRoute(req.method ?? 'GET', url, () => requireJson(req))
   if (url.pathname === '/machines' && req.method === 'GET') return listMachines(parsePrRef(url.searchParams.get('ref') ?? '', DEFAULT_REPO))
   if (url.pathname === '/machines' && req.method === 'POST') return addMachine(await requireJson(req))
@@ -907,6 +915,10 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     }
     if (body.kind === 'order') {
       return { run: startOrderRun(ref, body, askedMode === 'place' || askedMode === 'repair' ? askedMode : null) }
+    }
+    if (body.kind === 'restack') {
+      const followUp = updateFollowUp(ref)
+      return { run: startRun(key, body, afterUpdate(followUp), followUp) }
     }
     if (body.kind !== 'review') return { run: startRun(key, body) }
     return { run: startReviewRun(ref, body, isAfterReview(askedAfter) ? askedAfter : null) }

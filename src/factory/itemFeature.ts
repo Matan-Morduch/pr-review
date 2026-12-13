@@ -31,7 +31,9 @@ const slicesOf = (item: WorkFacts | null, project: HubProject | null): BuildRow[
 const prRow = (world: World, project: HubProject, pr: HubPr, slice: string | null, place: { depth: number; blocks: number }): StackRow & { who: Candidate['who']; urgency: Candidate['urgency']; verb: string } => {
   const facts = prFactsOf(world, project.ticket, pr)
   const stage = stageOfPr(pr, facts, world.now)
-  const view = viewOfPr(pr, facts, stage)
+  const reason = pr.state === 'open' ? world.updatesStopped?.[pullId(pr)] : undefined
+  const seen = viewOfPr(pr, facts, stage)
+  const view = reason !== undefined && seen.who !== 'app' ? { ...seen, who: 'you' as const, urgency: 0 as const, tone: 'stopped' as const, statusText: 'Update stopped', detail: reason, filter: 'you' as const, verb: 'resolve the stopped update of', action: { label: 'Resolve', do: 'open' as const, href: prHref(pr) } } : seen
   const title = plain(pr.title)
   const named = SLICE_NAME.exec(title)
   const label = slice ?? named?.[1] ?? ''

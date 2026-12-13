@@ -7,7 +7,7 @@ import { plainSshReason } from '../src/lib/machineHealth.ts'
 import { prId } from '../src/factory/ids.ts'
 import { type ReviewFact, reviewFact } from '../src/factory/reviewFact.ts'
 import { reviewRequests, type SearchedPr, teamQuery, teamWords } from '../src/factory/teamWords.ts'
-import { type HubPr, type HubProject, type Hub, ownStatus, withParentsAndStatus } from '../src/hub/hub.ts'
+import { type HubPr, type HubProject, type Hub, ownStatus, prLink, withParentsAndStatus } from '../src/hub/hub.ts'
 import { isFinished } from '../src/hub/hubFold.ts'
 import { DESK_TOPICS } from '../src/lib/topics.ts'
 import { keepLoadedProjects } from '../src/hub/keepLoaded.ts'
@@ -32,6 +32,7 @@ import { foldAuditFact } from './foldAudit.ts'
 import { preReviewFacts } from './preReview.ts'
 import { ruleProposalFacts } from './ruleProposals.ts'
 import { timerStates } from './timers.ts'
+import { stoppedUpdates } from './updates.ts'
 import { stampOf } from './topics.ts'
 import { activeWaits } from './waits.ts'
 import { listWork, loadAlerts } from './work.ts'
@@ -189,6 +190,7 @@ const gatherFacts = async (): Promise<{ facts: InboxFacts; loading: string[] }> 
     reviewRequests: reviewRequests(team.value?.asked ?? []),
     ...teamWords(mine, team.value?.viewer ?? '', at.getTime()),
     toolNotes: notes.value ? newNotes(notes.value.notes, notes.value.lastReviewAt).filter((note) => notes.value?.handled[noteKey(note)] === undefined) : [],
+    updatesStopped: (await stoppedUpdates()).map((stopped) => ({ repo: stopped.repo, number: stopped.number, reason: stopped.reason, at: stopped.at, resolve: { label: 'Let Claude resolve it', kind: 'request', href: prLink(stopped), request: { method: 'POST', path: `/api/updates/resolve?ref=${encodeURIComponent(`${stopped.repo}#${stopped.number}`)}`, body: {} } } })),
     machines: await machineFacts(machines.value?.statuses ?? [], projects, work.items),
     timers: timerStates(),
     preReview: await preReviewFacts(projects, hub.value?.viewer ?? ''),
