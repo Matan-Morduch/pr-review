@@ -38,7 +38,7 @@ const WHY: Record<InboxRule, [here: string, leaves: string]> = {
   'update-stopped': ['updating the stack stopped on a conflict', 'the conflict is resolved'],
   'changes-requested': ['a teammate asked for changes, which blocks the merge', 'they approve or dismiss their review'],
   'wait-over': ['something you waited for happened, or took too long', 'you stop waiting or wait again'],
-  reopened: ['a bug was linked to a closed feature, so it went back to Verify', 'the feature is closed again'],
+  reopened: ['a bug was linked to a closed feature, so it went back to Verify', 'you start on the bug, or close the feature again'],
   machine: ['the app cannot work on this machine', 'the machine answers again'],
   timer: ['a watchdog counts missed ticks', 'the timer ticks again'],
   unreachable: ['the app could not read this, so the Inbox may miss things', 'it can be read again'],
@@ -517,13 +517,16 @@ const jobRows = (context: Context): InboxRow[] => {
     .flatMap((job) => (isBugJob(job) ? bugJobRow(context, job) : otherJobRow(context, job)))
 }
 
+// Once the bug has runs of its own, its own rows speak for it.
+const reopenedNow = (facts: InboxFacts) => (facts.reopened ?? []).filter((item) => item.isBug && !facts.jobs.some((job) => isBugJob(job) && laneOf(job) === item.by))
+
 const newBugRows = (context: Context, taken: ReadonlySet<string>): InboxRow[] => {
   const { facts, ids } = context
   const first = new Map<string, InboxFacts['bugs'][number]>()
   for (const bug of facts.bugs) if (bug.isNew && (!first.has(bug.ticket) || ids.items.get(ids.ofTicket(bug.ticket))?.project === bug.project)) first.set(bug.ticket, bug)
   return [...first.values()].flatMap((bug): InboxRow[] => {
     const item = ids.ofTicket(bug.ticket)
-    if (taken.has(item)) return []
+    if (taken.has(item) || reopenedNow(facts).some((feature) => feature.by === bug.ticket)) return []
     const mine = facts.jobs.filter((job) => isBugJob(job) && laneOf(job) === bug.ticket)
     const working = mine.findLast((job) => job.state === 'queued' || job.state === 'running')
     const finding = mine.findLast((job) => job.kind === 'investigate' && job.state === 'done' && job.result !== null)
@@ -646,9 +649,7 @@ const laterSteps = (context: Context): InboxRow[] => {
     ...(facts.ruleProposals ?? []).map((rule) =>
       rowOf({ key: `rule:${rule.id}`, item: `rule:${rule.id}`, rule: 'make-a-rule', bucket: 'new', what: 'Make it a rule?', subject: '', name: rule.wish, detail: `You asked ${rule.times} times for "${rule.wish}" · ${rule.prs.map((number) => `#${number}`).join(', ')}`, since: rule.at, primary: rule.yes, secondary: [rule.no], signature: rule.id }),
     ),
-    ...(facts.reopened ?? []).map((item) =>
-      rowOf({ key: `reopened:${item.ticket}:${item.by}`, item: context.ids.ofTicket(item.ticket), project: item.ticket, rule: 'reopened', bucket: 'blocked', what: 'Reopened', subject: `${item.ticket} ${item.title}`, name: item.title, detail: `${item.by} · ${item.detail}`, since: item.at, primary: open('Open', projectHref(item.ticket)) }),
-    ),
+    ...reopenedNow(facts).map((item) => rowOf({ key: `reopened:${item.ticket}:${item.by}`, item: context.ids.ofTicket(item.ticket), project: item.ticket, rule: 'reopened', bucket: 'blocked', what: 'Reopened', subject: `${item.ticket} ${item.title}`, name: item.title, detail: item.detail, since: item.at, tone: 'stopped', primary: open('Open', `?item=${encodeURIComponent(featureId(item.ticket))}`), signature: item.by })),
   ]
 }
 

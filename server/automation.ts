@@ -9,6 +9,7 @@ import { moveTargetOf } from '../src/hub/jobs.ts'
 import { listImprovements } from './improvements.ts'
 import { machineOfProject } from './machines.ts'
 import { DATA_DIR, githubToken, HttpError, readJson, writeJson } from './store.ts'
+import { openReopened } from './reopenStore.ts'
 import { repoRoot } from './vm.ts'
 import {
   afterRolloutCheck,
@@ -175,7 +176,8 @@ export const pollProject = async (ticket: string): Promise<void> => {
       await change((stored) => ({ ...stored, projects: { ...stored.projects, [ticket]: { ...projectOf(stored, ticket), lastPollAt: now, pollError: 'Linear is not connected or has no such ticket' } } }))
       return
     }
-    const bugs: BugTicket[] = tickets
+    const reopened = (await openReopened()).filter((entry) => entry.ticket === ticket)
+    const own: BugTicket[] = tickets
       .filter((entry) => entry.bug === true && entry.id !== ticket)
       .map((entry) => ({
         id: entry.id,
@@ -191,12 +193,14 @@ export const pollProject = async (ticket: string): Promise<void> => {
         labels: entry.labels ?? [],
         creatorId: entry.creatorId ?? null,
       }))
+    // A bug that brought the feature back belongs to it, also when Linear does not say so.
+    const bugs = [...own, ...reopened.flatMap((entry) => (entry.bug && !own.some((bug) => bug.id === entry.bug?.id) ? [entry.bug] : []))]
     const seen = projectOf(await read(), ticket).bugs
     await change((stored) => {
       const before = projectOf(stored, ticket)
       const known = withBugsSeen(before.known, bugs, now, before.lastPollAt === null)
       const fresh = bugs.filter((bug) => before.lastPollAt !== null && !before.known[bug.id])
-      const done = tickets.find((entry) => entry.id === ticket)?.stateType === 'completed'
+      const done = reopened.length === 0 && tickets.find((entry) => entry.id === ticket)?.stateType === 'completed'
       const next = { ...stored, projects: { ...stored.projects, [ticket]: { ...before, known, bugs, lastPollAt: now, pollError: null, done } } }
       return fresh.reduce((state, bug) => logged(state, ticket, `New bug ticket ${bug.id}: ${bug.title}${bug.creator ? ` (from ${bug.creator})` : ''}`, bug.url), next)
     })

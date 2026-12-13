@@ -98,6 +98,8 @@ export interface HubProject {
   prs: HubPr[]
   teamPrs: TeamPr[]
   error: string | null
+  // Its ticket is done, but a later bug brought it back.
+  reopened?: boolean
 }
 
 export interface Hub {

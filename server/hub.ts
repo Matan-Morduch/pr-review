@@ -29,6 +29,8 @@ import { emptyReview, type ReviewState } from '../src/review/types'
 import { currentRun } from './claude.ts'
 import { DATA_DIR, githubToken, HttpError, readJson, writeJson } from './store.ts'
 import { bump } from './topics.ts'
+import { openReopened } from './reopenStore.ts'
+import type { SeenBug } from '../src/factory/reopen.ts'
 
 const CONFIG_FILE = path.join(DATA_DIR, 'config.json')
 const PROJECTS_FILE = path.join(DATA_DIR, 'projects.json')
@@ -255,6 +257,50 @@ export const ticketsFromLinear = (issue: LinearIssue): TicketSource[] =>
       }),
     }
   })
+
+const BUG_FIELDS = 'identifier title description url createdAt state { name type } assignee { name } creator { id name } labels { nodes { name } } parent { identifier } attachments { nodes { url } }'
+
+interface LinearBug {
+  identifier: string
+  title: string
+  description: string | null
+  url: string
+  createdAt: string
+  state: { name: string; type: string }
+  assignee: { name: string } | null
+  creator: { id: string; name: string } | null
+  labels: { nodes: { name: string }[] }
+  parent: { identifier: string } | null
+  attachments: { nodes: { url: string }[] }
+}
+
+// Every bug ticket of the workspace made since then, whoever made it. Null without a Linear key.
+export const bugsSince = async (since: string): Promise<SeenBug[] | null> => {
+  const key = (await readConfig()).linearApiKey
+  if (!key) return null
+  const { issues } = await linearRequest<{ issues: { nodes: LinearBug[] } }>(key, `query($since: DateTimeOrDuration!) { issues(first: 100, filter: { createdAt: { gt: $since }, labels: { some: { name: { containsIgnoreCase: "bug" } } } }) { nodes { ${BUG_FIELDS} } } }`, { since })
+  return issues.nodes
+    .filter((bug) => bug.labels.nodes.some((label) => isBugLabel(label.name)))
+    .map((bug) => ({
+      id: bug.identifier, title: bug.title, description: bug.description ?? '', url: bug.url, createdAt: bug.createdAt, state: bug.state.name, stateType: bug.state.type, assignee: bug.assignee?.name ?? null, creator: bug.creator?.name ?? null, creatorId: bug.creator?.id ?? null,
+      labels: bug.labels.nodes.map((label) => label.name), parent: bug.parent?.identifier ?? null, prs: [], links: bug.attachments.nodes.flatMap((attachment) => prFromUrl(attachment.url) ?? []),
+    }))
+}
+
+const TICKET_CODE = /^[A-Z][A-Z0-9]*-\d+$/
+const eachTicket = async <T>(tickets: readonly string[], fields: string): Promise<Record<string, T>> => {
+  const key = (await readConfig()).linearApiKey
+  const asked = [...new Set(tickets)].filter((ticket) => TICKET_CODE.test(ticket)).slice(0, 50)
+  if (!key || asked.length === 0) return {}
+  const data = await linearRequest<Record<string, T | null>>(key, `query { ${asked.map((ticket, at) => `t${at}: issue(id: "${ticket}") { ${fields} }`).join(' ')} }`, {})
+  return Object.fromEntries(asked.flatMap((ticket, at) => (data[`t${at}`] ? [[ticket, data[`t${at}`] as T]] : [])))
+}
+
+export const closedTimes = async (tickets: readonly string[]): Promise<Record<string, string | null>> =>
+  Object.fromEntries(Object.entries(await eachTicket<{ completedAt: string | null }>(tickets, 'completedAt')).map(([ticket, { completedAt }]) => [ticket, completedAt]))
+
+export const ticketsNow = async (tickets: readonly string[]): Promise<Record<string, { state: string; stateType: string }>> =>
+  Object.fromEntries(Object.entries(await eachTicket<{ state: { name: string; type: string } }>(tickets, 'state { name type }')).map(([ticket, { state }]) => [ticket, { state: state.name, stateType: state.type }]))
 
 export const loadTickets = async (ticket: string): Promise<TicketSource[] | null> => {
   const key = (await readConfig()).linearApiKey
@@ -779,8 +825,9 @@ const readHub = async (defaultRepo = process.env.PR_REVIEW_DEFAULT_REPO ?? 'anch
       })),
     ),
   )
+  const reopened = new Set((await openReopened()).map((entry) => entry.ticket))
   const hub: Hub = {
-    projects: loaded.map((entry) => entry.project),
+    projects: loaded.map((entry) => (reopened.has(entry.project.ticket) ? { ...entry.project, reopened: true } : entry.project)),
     linear: Boolean(config.linearApiKey),
     viewer: loaded.find((entry) => entry.viewer)?.viewer ?? '',
     syncedAt: new Date().toISOString(),

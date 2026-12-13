@@ -147,7 +147,7 @@ describe('blocked on you', () => {
     const found = rows({
       projects: [project([pr(10, 'waiting')])],
       budget: { text: '60 of 60 runs', at: before(1), waiting: 3, raise: go },
-      reopened: [{ ticket: 'ANCR-1', title: 'A feature', by: 'ANCR-9140', detail: 'New bug on returned invoices', at: before(2) }],
+      reopened: [{ isBug: true, ticket: 'ANCR-1', title: 'A feature', by: 'ANCR-9140', detail: 'New bug on returned invoices', at: before(2) }],
       updatesStopped: [{ repo: REPO, number: 10, reason: 'conflict in fee.go', at: before(3), resolve: go }],
     })
     expect(found.map((row) => [row.title, row.bucket])).toEqual([['Budget reached · Autopilot paused · blocks 3 runs', 'blocked'], ['Update stopped · #10', 'blocked'], ['Reopened · ANCR-1 A feature', 'blocked']])

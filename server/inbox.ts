@@ -32,6 +32,8 @@ import { foldAuditFact } from './foldAudit.ts'
 import { preReviewFacts } from './preReview.ts'
 import { ruleProposalFacts } from './ruleProposals.ts'
 import { timerStates } from './timers.ts'
+import { openReopened } from './reopenStore.ts'
+import { reopenText } from '../src/factory/reopen.ts'
 import { stoppedUpdates } from './updates.ts'
 import { stampOf } from './topics.ts'
 import { activeWaits } from './waits.ts'
@@ -190,6 +192,7 @@ const gatherFacts = async (): Promise<{ facts: InboxFacts; loading: string[] }> 
     reviewRequests: reviewRequests(team.value?.asked ?? []),
     ...teamWords(mine, team.value?.viewer ?? '', at.getTime()),
     toolNotes: notes.value ? newNotes(notes.value.notes, notes.value.lastReviewAt).filter((note) => notes.value?.handled[noteKey(note)] === undefined) : [],
+    reopened: (await openReopened()).map((entry) => ({ ticket: entry.ticket, title: entry.title, by: entry.by, isBug: entry.bug !== null && entry.bug.stateType !== 'completed' && entry.bug.stateType !== 'canceled', detail: reopenText(entry, Date.now()), at: entry.at })),
     updatesStopped: (await stoppedUpdates()).map((stopped) => ({ repo: stopped.repo, number: stopped.number, reason: stopped.reason, at: stopped.at, resolve: { label: 'Let Claude resolve it', kind: 'request', href: prLink(stopped), request: { method: 'POST', path: `/api/updates/resolve?ref=${encodeURIComponent(`${stopped.repo}#${stopped.number}`)}`, body: {} } } })),
     machines: await machineFacts(machines.value?.statuses ?? [], projects, work.items),
     timers: timerStates(),

@@ -317,3 +317,12 @@ test('an update of the stack that stopped on a conflict comes first', () => {
   expect(found.rows.find((row) => row.number === 4)).toMatchObject({ statusText: 'Update stopped', tone: 'stopped', detail: 'Conflict in a.go', filter: 'you' })
   expect(found.next.sub).toContain('more for you')
 })
+
+test('a closed feature that a later bug points at is back in Verify', () => {
+  const done = { ...project([merged(1, 100)]), tickets: [ticket('AB-1', { state: 'Done', stateType: 'completed' })] }
+  const bug = { id: 'XY-9', title: 'Wrong total', state: 'Todo', stateType: 'unstarted', url: '', assignee: null, creator: null, createdAt: null, parent: null, prs: [] }
+  expect(item({ projects: [done] }).group).toBe('finished')
+  const found = item({ projects: [{ ...done, reopened: true }], automation: { 'AB-1': facts({ bugs: [bug] }) }, reopened: { 'AB-1': { by: 'XY-9', isBug: true, text: 'XY-9 points at #1', at: ago(1) } } })
+  expect(found).toMatchObject({ stage: 'verify', group: 'active', next: { text: 'Next: you, look at XY-9, which reopened this', tone: 'stopped', action: { href: '?item=bug%3AXY-9' } } })
+  expect(found.children.map((child) => child.ticket)).toEqual(['XY-9'])
+})

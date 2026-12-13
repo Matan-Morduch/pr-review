@@ -146,6 +146,8 @@ export const readItems = (world: World): Items => {
     // A person is asked something: the rest of the item is quiet until they answer, as on the Desk today.
     const quiet = wait?.who === 'others'
     const all = [...feature.candidates, ...under.candidates, ...(wait ? [wait] : [])]
+    const back = known.ticket ? world.reopened?.[known.ticket] : undefined
+    if (back && !world.jobs.some((job) => job.subject === back.by)) all.unshift({ who: 'you', stage: 'verify', urgency: 0, tone: 'stopped', what: back.isBug ? `look at ${back.by}, which reopened this` : 'look at what the check in production found', sub: back.text, at: back.at, action: { label: back.isBug ? 'Open the bug' : 'Open', do: 'open', href: back.isBug ? `?item=${encodeURIComponent(`bug:${back.by}`)}` : `?agent=${encodeURIComponent(back.by)}` } })
     const candidates = quiet && wait ? [wait, ...all.filter((candidate) => candidate.who === 'you' && candidate.urgency === 0).map((candidate) => candidate)] : all
     const unfinished = earliestStage(feature.stages)
     const own = item && !feature.stages.some((stage) => stage !== 'build') && !(item.launch && feature.hasStack) ? stageOfWork(item) : null

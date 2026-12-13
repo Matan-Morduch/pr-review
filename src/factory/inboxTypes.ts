@@ -234,6 +234,8 @@ export interface ReopenedFact {
   ticket: string
   title: string
   by: string
+  // False for a finding of the check in production, or when the bug itself is closed.
+  isBug: boolean
   detail: string
   at: string
 }
