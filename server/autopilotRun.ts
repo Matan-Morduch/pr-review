@@ -89,7 +89,7 @@ const doIt = async (candidate: Pick<Candidate, 'doing' | 'project' | 'action' | 
   const { doing, project, action, key, title, subject } = candidate
   const ran = (run: string) => (by === 'app' ? noteRun({ project, action, key, run, text: `Autopilot started: ${title}`, subject, counts: candidate.countsAsRun }) : undefined)
   if (doing.type === 'job') {
-    const job = await addJob(project, doing.request, by)
+    const job = await addJob(project, doing.request, by, by === 'app' ? action : undefined)
     if (job) await ran(`job:${job.id}`)
     return
   }

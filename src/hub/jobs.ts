@@ -4,6 +4,7 @@ import { isEscalation, MAX_ROLLOUT_TRIES, ROLLOUT_RETRY_MS, rolloutTriesOf, wait
 export { waitsForRollout }
 import { parseDevtest, scoreLine, ticketRequest } from './devtest'
 import { isHeld } from './holds'
+import type { ActionId } from '../factory/autopilot'
 import { parseFound } from './improvements'
 import { untrusted, UNTRUSTED_RULE } from '../lib/untrusted'
 
@@ -33,6 +34,8 @@ export interface Job {
   dismissed?: string[]
   // Written while the job worked: Claude gets it when the turn ends.
   waitingMessage?: string | null
+  // The row of the Autopilot table that started it; not set on what you started.
+  action?: ActionId
 }
 
 export interface JobRequest {

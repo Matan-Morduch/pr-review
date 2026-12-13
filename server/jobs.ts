@@ -17,7 +17,9 @@ import { jobWrite } from '../src/factory/activity/jobWrites.ts'
 import { devtestBadges, mediaDirOf } from '../src/hub/devtest.ts'
 import { copyMedia } from './media.ts'
 import { actionOfJob } from '../src/factory/autopilotWork.ts'
+import { type ActionId, decide } from '../src/factory/autopilot.ts'
 import type { ServerNotice } from '../src/hub/automation.ts'
+import { keptJobs } from '../src/hub/keptJobs.ts'
 import { reachedFromResult, reachedSteps, stepsView } from '../src/hub/agentSteps.ts'
 import { askSteps, DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, keepsSession, laneOf, monitorDue, nextToStart, usesDemo, needsYou, parseJobResult, failureLine, retryPrompt, rewritePrompt, keepStateOf, moveTargetOf, devtestEnvFile } from '../src/hub/jobs.ts'
 
@@ -63,7 +65,7 @@ let writing: Promise<unknown> = Promise.resolve()
 const change = (apply: (stored: Stored) => Stored): Promise<Stored> => {
   const next = writing.then(async () => {
     const stored = apply(await read())
-    const kept = { ...stored, jobs: stored.jobs.slice(-MAX_JOBS) }
+    const kept = { ...stored, jobs: keptJobs(stored.jobs, MAX_JOBS) }
     await writeJson(FILE, kept)
     return kept
   })
@@ -72,6 +74,16 @@ const change = (apply: (stored: Stored) => Stored): Promise<Stored> => {
 }
 
 const changeJob = (id: string, apply: (job: Job) => Job) => change((stored) => ({ ...stored, jobs: stored.jobs.map((job) => (job.id === id ? apply(job) : job)) }))
+
+// Only one of two callers that saw the same job gets it.
+const takeJob = async (id: string, isFree: (job: Job) => boolean, apply: (job: Job) => Job): Promise<Stored | null> => {
+  let taken = false
+  const stored = await changeJob(id, (job) => {
+    taken = isFree(job)
+    return taken ? apply(job) : job
+  })
+  return taken ? stored : null
+}
 
 const jobKey = (id: string) => `job:${id}`
 
@@ -91,12 +103,17 @@ const withProgress = (job: Job) => ({ ...job, steps: stepsView(job.kind, reached
 
 const KINDS = new Set<string>(Object.keys(JOB_TITLE))
 
-export const addJob = async (ticket: string, request: JobRequest, by: Job['by']): Promise<Job | null> => {
+export const addJob = async (ticket: string, request: JobRequest, by: Job['by'], action?: ActionId): Promise<Job | null> => {
   let added: Job | null = null
   await change((stored) => {
-    const waiting = request.kind !== 'chat' && stored.jobs.some((job) => job.ticket === ticket && job.kind === request.kind && job.subject === request.subject && (job.state === 'queued' || job.state === 'running'))
-    if (waiting) return stored
-    const job: Job = { id: randomUUID(), ticket, kind: request.kind, subject: request.subject, input: request.input, state: 'queued', by, createdAt: new Date().toISOString(), startedAt: null, finishedAt: null, result: null, answer: null, seen: false }
+    const waiting = request.kind !== 'chat' && stored.jobs.find((job) => job.ticket === ticket && job.kind === request.kind && job.subject === request.subject && (job.state === 'queued' || job.state === 'running'))
+    if (waiting) {
+      if (by !== 'you' || waiting.by === 'you' || waiting.state !== 'queued') return stored
+      const yours: Job = { ...waiting, by, input: { ...waiting.input, ...request.input } }
+      added = yours
+      return { ...stored, jobs: stored.jobs.map((job) => (job === waiting ? yours : job)) }
+    }
+    const job: Job = { id: randomUUID(), ticket, kind: request.kind, subject: request.subject, input: request.input, state: 'queued', by, createdAt: new Date().toISOString(), startedAt: null, finishedAt: null, result: null, answer: null, seen: false, ...(action ? { action } : {}) }
     added = job
     return { ...stored, jobs: [...stored.jobs, job] }
   })
@@ -167,7 +184,8 @@ export const afterJob =
 
 const start = async (job: Job): Promise<void> => {
   const followUp: JobFollowUp = { type: 'job', id: job.id }
-  const marked = await changeJob(job.id, (before) => ({ ...before, state: 'running', startedAt: new Date().toISOString() }))
+  const marked = await takeJob(job.id, (before) => before.state === 'queued', (before) => ({ ...before, state: 'running', startedAt: new Date().toISOString() }))
+  if (!marked) return
   try {
     const [machine, { settings }] = await Promise.all([machineOfProject(job.ticket), automationState(job.ticket)])
     const repo = (await loadHub(false)).projects.find((project) => project.ticket === job.ticket)?.prs[0]?.repo ?? DEFAULT_REPO
@@ -184,6 +202,7 @@ const start = async (job: Job): Promise<void> => {
     const input = { ...job.input, mediaDir: mediaDirOf(job.id), ...(job.kind === 'improvements' ? { known: await knownImprovements(job.ticket) } : {}) }
     const task = jobPrompt({ ...job, input }, settings, demoTool)
     const prompt = job.retryReason !== undefined ? retryPrompt(task, job.retryReason) : task
+    if ((await findJob(job.id)).stopped) throw new Error('Stopped before Claude could start.')
     startRun(jobKey(job.id), { kind: `job:${job.kind}`, prompt, path: cwd, ...session, host: machine.host }, afterJob(followUp), followUp)
   } catch (failure) {
     afterJob(followUp)('error', failure instanceof Error ? failure.message : String(failure), { id: '', kind: '', status: 'error', startedAt: '', finishedAt: null, sessionId: '', result: null, events: [] })
@@ -195,9 +214,30 @@ export const pump = async (ticket: string): Promise<void> => {
   const mine = jobs.filter((job) => job.ticket === ticket)
   const lost = mine.filter((job) => job.state === 'running' && currentRun(jobKey(job.id))?.status !== 'running' && Date.now() - Date.parse(job.startedAt ?? job.createdAt) > 2 * TICK_MS)
   for (const job of lost) await changeJob(job.id, (before) => (before.state === 'running' ? { ...before, state: 'failed', finishedAt: new Date().toISOString(), answer: before.answer ?? 'The run was lost (the app restarted before it started, or its answer never arrived).' } : before))
-  const paused = await isPaused()
-  const alive = mine.filter((job) => !lost.includes(job) && !(paused && job.by === 'app' && job.state === 'queued'))
-  for (const next of nextToStart(alive)) await start(next)
+  const skipped = new Set(lost.map((job) => job.id))
+  // Read again before each one: preparing a run takes seconds, and meanwhile you can pause, or another caller can start the next.
+  for (;;) {
+    await dropUnwanted(ticket)
+    const paused = await isPaused()
+    const alive = (await read()).jobs.filter((job) => job.ticket === ticket && !skipped.has(job.id) && !(paused && job.by === 'app' && job.state === 'queued'))
+    const [next] = nextToStart(alive)
+    if (!next) return
+    skipped.add(next.id)
+    await start(next)
+  }
+}
+
+// What Autopilot queued before you switched it off, or before you changed the row, must not start after that. Set to Ask me, it comes back as a question.
+const dropUnwanted = async (ticket: string): Promise<void> => {
+  const isQueued = (job: Job) => job.ticket === ticket && job.state === 'queued' && job.by === 'app' && job.action !== undefined
+  const queued = (await read()).jobs.filter(isQueued)
+  if (queued.length === 0) return
+  const [store, { settings }] = await Promise.all([readAutopilot(), automationState(ticket)])
+  const context = { policy: { on: settings.auto, levels: policyOfProject(store, ticket).levels }, paused: false, today: { runs: 0, cost: 0 }, limits: { runsPerDay: 1, budgetPerDay: 1 } }
+  const unwanted = new Set(queued.filter((job) => job.action && decide(job.action, context).do !== 'run').map((job) => job.id))
+  if (unwanted.size === 0) return
+  await change((stored) => ({ ...stored, jobs: stored.jobs.filter((job) => !(unwanted.has(job.id) && isQueued(job))) }))
+  for (const job of queued.filter((one) => unwanted.has(one.id))) events.note({ type: 'job.dropped', by: 'app', ticket, text: `Not started any more: ${JOB_TITLE[job.kind]} · ${job.subject}`, data: { job: job.id, kind: job.kind } })
 }
 
 const DEVTEST_ENV_SCRIPT = String.raw`
@@ -229,7 +269,7 @@ const scheduleFor = async (ticket: string, stored: Stored): Promise<void> => {
   const { settings, done } = await automationState(ticket)
   if (!settings.auto || (await mayStart(ticket, true, 'scan')).do !== 'run') return
   const scan = async (kind: JobKind) => {
-    const job = await addJob(ticket, { kind, subject: ticket, input: {} }, 'app')
+    const job = await addJob(ticket, { kind, subject: ticket, input: {} }, 'app', 'scan')
     if (job) await noteRun({ project: ticket, action: 'scan', key: `scan:${job.id}`, run: jobKey(job.id), text: `Autopilot started: ${JOB_TITLE[kind]}` })
   }
   const monitored = stored.daily[ticket] ?? {}
@@ -347,7 +387,8 @@ const continueJob = async (job: Job, prompt: string) => {
   if (!job.sessionId || !job.cwd) throw new HttpError(409, 'This job has no Claude session to continue')
   const machine = await machineOfProject(job.ticket)
   const followUp: JobFollowUp = { type: 'job', id: job.id }
-  await changeJob(job.id, (before) => ({ ...before, state: 'running', by: 'you', startedAt: new Date().toISOString(), finishedAt: null, stopped: false, seen: false }))
+  const taken = await takeJob(job.id, (before) => before.state !== 'running' && before.state !== 'queued', (before) => ({ ...before, state: 'running', by: 'you', startedAt: new Date().toISOString(), finishedAt: null, stopped: false, seen: false }))
+  if (!taken) throw new HttpError(409, 'It is still working; wait until it stops')
   startRun(jobKey(job.id), { kind: `job:${job.kind}`, prompt, path: job.cwd, sessionId: job.sessionId, resume: true, host: machine.host }, afterJob(followUp), followUp)
   return { ok: true }
 }
