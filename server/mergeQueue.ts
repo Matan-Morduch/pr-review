@@ -1,7 +1,7 @@
 import { recentEntries } from '../src/work/mergeView.ts'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
-import { currentRun, type OnFinish, startRun } from './claude.ts'
+import { currentRun, mergeQueueRun, type OnFinish, startRun } from './claude.ts'
 import { hostOfPr } from './machines.ts'
 import { DATA_DIR, githubToken, HttpError, readJson, writeJson } from './store.ts'
 import { afterCheckFix, changeFingerprintInput, checkFixPrompt, fixPrompt, judgePrompt, MAX_CHECK_FIXES, type MergeFacts, nextMergeStep, parseFixAnswer, parseJudgeAnswer } from '../src/hub/mergeDecision.ts'
@@ -234,7 +234,7 @@ const checkOne = async (key: string): Promise<void> => {
     const followUp: FixFollowUp = { type: 'merge-fix', ref, what: 'judge', sha: pr.headRefOid }
     const started = startRun(
       key,
-      { kind: 'chat', prompt: judgePrompt({ number: ref.number, headRef: pr.headRefName, baseRef: pr.baseRefName }, approvedSha, pr.headRefOid), path: target.cwd, sessionId: target.sessionId, resume: true, host: hostOfPr(ref) },
+      mergeQueueRun(judgePrompt({ number: ref.number, headRef: pr.headRefName, baseRef: pr.baseRefName }, approvedSha, pr.headRefOid), target, hostOfPr(ref)),
       afterMergeFix(followUp),
       followUp,
     )
@@ -247,7 +247,7 @@ const checkOne = async (key: string): Promise<void> => {
     const followUp: FixFollowUp = { type: 'merge-fix', ref, what: 'checks' }
     const started = startRun(
       key,
-      { kind: 'chat', prompt: checkFixPrompt({ number: ref.number, headRef: pr.headRefName, baseRef: pr.baseRefName }, attempt, entry.hint ?? ''), path: target.cwd, sessionId: target.sessionId, resume: true, host: hostOfPr(ref) },
+      mergeQueueRun(checkFixPrompt({ number: ref.number, headRef: pr.headRefName, baseRef: pr.baseRefName }, attempt, entry.hint ?? ''), target, hostOfPr(ref)),
       afterMergeFix(followUp),
       followUp,
     )
@@ -259,7 +259,7 @@ const checkOne = async (key: string): Promise<void> => {
     const followUp: FixFollowUp = { type: 'merge-fix', ref }
     const started = startRun(
       key,
-      { kind: 'chat', prompt: fixPrompt({ number: ref.number, headRef: pr.headRefName, baseRef: pr.baseRefName }, step.why, entry.hint ?? ''), path: target.cwd, sessionId: target.sessionId, resume: true, host: hostOfPr(ref) },
+      mergeQueueRun(fixPrompt({ number: ref.number, headRef: pr.headRefName, baseRef: pr.baseRefName }, step.why, entry.hint ?? ''), target, hostOfPr(ref)),
       afterMergeFix(followUp),
       followUp,
     )
