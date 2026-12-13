@@ -1,3 +1,4 @@
+import { QUIET_X } from './quietClose'
 import { RunAsYouPanel } from './CommandForYou'
 import { ActionButton, BusyButton, useAction } from '../components/ActionButton'
 import { ClaudeAnswer, ClaudeFull } from '../components/ClaudeAnswer'
@@ -29,6 +30,7 @@ import {
   refreshAlerts,
   removeAlert,
   closeInvestigation,
+  closeQuietly,
   runWorkStep,
   stopWork,
   unqueueWork,
@@ -1806,7 +1808,7 @@ const AlertView = ({ item, act, step, onClose }: { item: WorkView; act: (work: (
   )
 }
 
-const X_WORDS: Record<string, string> = { added: 'red X added in Slack', already: 'it already had a red X', failed: 'the red X could not be added' }
+const X_WORDS: Record<string, string> = { added: 'red X added in Slack', already: 'it already had a red X', failed: 'the red X could not be added', [QUIET_X]: 'nothing posted in Slack, no ticket changed' }
 
 const CloseInvestigation = ({ item, asking, onAsk, act }: { item: WorkView; asking: boolean; onAsk: (open: boolean) => void; act: (work: () => Promise<WorkView>) => Promise<boolean> }) => {
   const tickets = ticketsOfWork(item)
@@ -2083,6 +2085,11 @@ export const WorkPage = ({ id }: { id: string }) => {
               <a className="btn" href={slackHref(slackThread)} title="Opens the alert's thread in the Slack app">
                 View in Slack
               </a>
+            )}
+            {closable && !item.archived && !closing && (
+              <ActionButton className="btn" disabled={item.running} onClick={() => act(() => closeQuietly(item.id))} title="Closes it and takes the alert off your list. Posts nothing in Slack and leaves its Linear ticket as it is. Reopen brings it back.">
+                Just close
+              </ActionButton>
             )}
             {closable && !item.archived && !closing && (
               <button className="btn" onClick={() => setClosing(true)} title="Adds a red X in Slack if missing, cancels its Linear ticket, closes it and takes the alert off your list">

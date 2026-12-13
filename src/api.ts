@@ -518,6 +518,7 @@ export const workRawUrl = (id: string, name: string, folder: 'files' | 'design')
 
 export const fetchWorkList = (all = false) => request<{ items: WorkView[] }>(all ? '/api/work?all=1' : '/api/work')
 export const closeInvestigation = (id: string) => request<WorkView>(`/api/work/close?id=${encodeURIComponent(id)}`, { method: 'POST', ...json({}) })
+export const closeQuietly = (id: string) => request<WorkView>(`/api/work/close-quietly?id=${encodeURIComponent(id)}`, { method: 'POST', ...json({}) })
 
 export const createWork = (body: { kind: WorkKind; links: string[]; notes: string; title?: string; ticket?: string }) => request<WorkView>('/api/work', { method: 'POST', ...json(body) })
 
