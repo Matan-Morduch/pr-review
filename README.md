@@ -41,7 +41,7 @@ ssh -t matan@homebox 'cd ~/pr-review && scripts/https.sh'         # status: look
 - The Mac app: `PR_REVIEW_SERVER_URL=https://homebox.<tailnet>.ts.net ./macos/install-app.sh`.
 - `node e2e/https.mjs` checks the app behind a local HTTPS and HTTP/2 proxy.
 
-Text sizes and shortcuts are saved on the server (`data/settings.json`) and shared by every browser. Drafts, step history and open panels stay in the browser and belong to the address the app is opened at. They were carried over once from the old `127.0.0.1:5199` to `homebox:5199` (`data/local-state.json`, the script in `index.html`).
+Shortcuts, the clicks of the key map and the feature flag are saved on the server (`data/settings.json`) and shared by every browser. Text sizes, drafts, step history and open panels stay in the browser and belong to the address the app is opened at. They were carried over once from the old `127.0.0.1:5199` to `homebox:5199` (`data/local-state.json`, the script in `index.html`).
 
 Enter a PR as `123` (default repo), `owner/repo#123`, or a GitHub PR URL.
 
