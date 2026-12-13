@@ -3,7 +3,7 @@ import { type StreamMessage, topicsOfFile, type Versions } from '../src/lib/topi
 
 const TOGETHER_MS = 200
 // A working Claude says something every second; a page does not need each line.
-const SLOW: Record<string, number> = { activity: 3000 }
+const SLOW: Record<string, number> = { activity: 5000 }
 
 type Listener = (message: StreamMessage) => void
 

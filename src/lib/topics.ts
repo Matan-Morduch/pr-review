@@ -6,7 +6,44 @@ export type StreamMessage = { type: 'hello'; now: number; base: number; versions
 export const prTopic = (pr: { repo: string; number: number }) => `pr:${pr.repo}#${pr.number}`.toLowerCase()
 export const workTopic = (id: string) => `work:${id}`
 
-const SILENT = new Set(['local-state', 'https-address', 'favorites'])
+// What the list of things that need you is made of.
+export const DESK_TOPICS = ['desk', 'inbox', 'hub', 'jobs', 'work', 'runs', 'improvements', 'orchestrators', 'waits']
+export const AGENT_TOPICS = ['jobs', 'runs', 'work', 'herdr']
+
+const PATHS: Record<string, readonly string[]> = {
+  '/agents': [...AGENT_TOPICS, 'activity'],
+  '/agents/counts': AGENT_TOPICS,
+  '/automation': ['automation', 'jobs'],
+  '/automation/improvements': ['improvements', 'jobs'],
+  '/automation/notices': ['automation', 'jobs'],
+  '/btw': ['btw'],
+  '/desk': DESK_TOPICS,
+  '/events': ['events'],
+  '/events/measures': ['events'],
+  '/favorites': ['favorites'],
+  '/future-ideas': ['future-ideas'],
+  '/hub': ['hub'],
+  '/improve': ['improve', 'runs'],
+  '/inbox': DESK_TOPICS,
+  '/jobs': ['jobs', 'runs'],
+  '/machines': ['machines'],
+  '/merge-queue': ['merge-queue'],
+  '/orchestrator': ['orchestrators', 'runs', 'work'],
+  '/runs/active': ['runs'],
+  '/timers': ['timers'],
+  '/waits': ['waits', 'runs'],
+  '/work': ['work', 'runs'],
+  '/work/alerts': ['alerts', 'runs'],
+}
+
+// The topics behind an address, for a page that only knows what it fetches. None: the page keeps asking on its own clock.
+export const topicsOfPath = (path: string): readonly string[] => {
+  const [name, query = ''] = path.split('?')
+  const id = new URLSearchParams(query).get('id')
+  return name === '/work/item' && id ? [workTopic(id), 'runs'] : (PATHS[name] ?? [])
+}
+
+const SILENT = new Set(['local-state', 'https-address'])
 const NAMED: Record<string, string[]> = { projects: ['hub'], config: ['hub'], 'run-queue': ['runs'], 'work-alerts': ['alerts'], 'work-check': ['work'] }
 const PR_FILE = /^(.+?)__(.+)__(\d+)(\.review)?\.json$/
 const WORK_FILE = /^(w-[a-z0-9]+)\.json$/

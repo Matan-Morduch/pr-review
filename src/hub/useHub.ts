@@ -5,6 +5,7 @@ import { addHubProject, fetchActiveRuns, orderHubProjects, fetchHub, fetchOrderi
 import { hiddenStatuses, type Hub, PR_STATUSES, type PrStatus } from './hub'
 import { clearNotice, setNotice } from '../lib/notices'
 import { keepLoadedProjects } from './keepLoaded'
+import { watchTopics } from '../lib/stream/useTopic'
 
 interface Store {
   hub: Hub | null
@@ -60,8 +61,8 @@ const hubNotice = (reason: string) => {
   })
 }
 
-const run = async (work: () => Promise<Hub>) => {
-  emit({ loading: true })
+const run = async (work: () => Promise<Hub>, quietly = false) => {
+  if (!quietly) emit({ loading: true })
   try {
     const loaded = await work()
     const hub = keepLoadedProjects(store.hub, loaded)
@@ -87,7 +88,7 @@ const KEEP_FRESH_MS = 120_000
 const refreshIfStale = () => {
   if (document.visibilityState !== 'visible' || store.loading) return
   const age = store.hub ? Date.now() - new Date(store.hub.syncedAt).getTime() : Infinity
-  if (hubFailing || !(age < STALE_MS)) void refreshHub(true)
+  if (hubFailing || !(age < STALE_MS)) void refreshHub(hubFailing)
 }
 
 const ORDERING_CHECK_MS = 10_000
@@ -100,7 +101,7 @@ const refreshWhenOrderingChanged = () => {
   const keyOf = (pr: { repo: string; number: number }) => `${pr.repo}#${pr.number}`.toLowerCase()
   const tracked = new Set(prs.map(keyOf))
   const shown = prs.filter((pr) => pr.status === 'ordering').map(keyOf).sort().join(' ')
-  fetchOrderingKeys()
+  return fetchOrderingKeys()
     .then(({ keys }) => {
       const now = [...new Set(keys.filter((key) => tracked.has(key)))].sort().join(' ')
       if (now === lastOrdering) return
@@ -118,7 +119,7 @@ const subscribeRuns = (listener: () => void) => {
 }
 const loadActiveRuns = () => {
   if (document.visibilityState !== 'visible') return
-  fetchActiveRuns()
+  return fetchActiveRuns()
     .then(({ runs }) => {
       const next = runs.map((run) => ({ key: run.key, kind: run.kind }))
       if (JSON.stringify(next) === JSON.stringify(activeRuns)) return
@@ -129,14 +130,12 @@ const loadActiveRuns = () => {
 }
 
 const keepFresh = () => {
-  loadActiveRuns()
-  window.setInterval(loadActiveRuns, ORDERING_CHECK_MS)
+  watchTopics(['runs'], () => Promise.all([loadActiveRuns(), refreshWhenOrderingChanged()]), { downMs: ORDERING_CHECK_MS })
+  watchTopics(['hub'], () => run(() => fetchHub(false), true), { downMs: KEEP_FRESH_MS, first: false })
   document.addEventListener('visibilitychange', refreshIfStale)
   window.addEventListener('focus', refreshIfStale)
   window.addEventListener('online', refreshIfStale)
-  window.setInterval(refreshIfStale, KEEP_FRESH_MS)
   window.setInterval(() => hubFailing && refreshIfStale(), RETRY_FAILED_MS)
-  window.setInterval(refreshWhenOrderingChanged, ORDERING_CHECK_MS)
 }
 
 const disagreed = new Set<string>()

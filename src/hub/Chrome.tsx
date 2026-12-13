@@ -23,6 +23,8 @@ import { investigationState } from '../work/work'
 import type { AgentCounts } from './agentsView'
 import type { DevtestBadge } from './devtest'
 import { useDrawer, useHub, useStatusFilter } from './useHub'
+import { watchTopics } from '../lib/stream/useTopic'
+import { AGENT_TOPICS } from '../lib/topics'
 
 export const StatusDot = ({ status }: { status: PrStatus }) => <span className={`hub-dot hub-dot-${status}`} aria-hidden />
 
@@ -443,9 +445,7 @@ const useAgentCounts = (): { counts: AgentCounts | null; devtests: Record<string
         },
         () => undefined,
       )
-    void load()
-    const timer = window.setInterval(() => document.visibilityState === 'visible' && void load(), AGENT_COUNTS_EVERY_MS)
-    return () => window.clearInterval(timer)
+    return watchTopics(AGENT_TOPICS, load, { downMs: AGENT_COUNTS_EVERY_MS })
   }, [])
   return { counts, devtests }
 }
@@ -493,9 +493,7 @@ const useInvestigationCounts = () => {
         },
         () => undefined,
       )
-    void load()
-    const timer = window.setInterval(() => document.visibilityState === 'visible' && void load(), INVESTIGATIONS_EVERY_MS)
-    return () => window.clearInterval(timer)
+    return watchTopics(['work', 'runs'], load, { downMs: INVESTIGATIONS_EVERY_MS })
   }, [])
   return counts
 }

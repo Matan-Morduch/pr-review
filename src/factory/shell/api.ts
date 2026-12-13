@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useTopic } from '../../lib/stream/useTopic'
+import { topicsOfPath } from '../../lib/topics'
 
 export const call = async <T>(path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST'): Promise<T> => {
   const response = await fetch(`/api${path}`, body === undefined ? { method } : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -13,6 +15,7 @@ export interface Resource<T> {
   reload: () => Promise<void>
 }
 
+// It loads again when the server says one of its topics changed; `everyMs` counts only without the event stream.
 // The last good answer stays on screen while a newer one loads or fails.
 export const useResource = <T>(path: string | null, everyMs = 30_000): Resource<T> => {
   const [state, setState] = useState<{ path: string | null; data: T | null; error: string | null }>({ path, data: null, error: null })
@@ -27,16 +30,7 @@ export const useResource = <T>(path: string | null, everyMs = 30_000): Resource<
       if (mine === asked.current) setState((before) => ({ path, data: before.path === path ? before.data : null, error: failure instanceof Error ? failure.message : String(failure) }))
     }
   }, [path])
-  useEffect(() => {
-    void reload()
-    const refresh = () => document.visibilityState === 'visible' && void reload()
-    const timer = window.setInterval(refresh, everyMs)
-    document.addEventListener('visibilitychange', refresh)
-    return () => {
-      asked.current += 1
-      window.clearInterval(timer)
-      document.removeEventListener('visibilitychange', refresh)
-    }
-  }, [reload, everyMs])
+  useEffect(() => () => void (asked.current += 1), [reload])
+  useTopic(path === null ? null : topicsOfPath(path), reload, { downMs: everyMs })
   return { data: state.path === path ? state.data : null, error: state.path === path ? state.error : null, reload }
 }

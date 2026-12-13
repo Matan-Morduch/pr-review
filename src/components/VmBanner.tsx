@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchMachineStatuses, type MachineStatus } from '../api'
 import { clearNotice, setNotice } from '../lib/notices'
+import { useTopic } from '../lib/stream/useTopic'
 
 const CHECK_EVERY_MS = 60_000
 const CHECK_WHEN_DOWN_MS = 10_000
@@ -21,7 +22,7 @@ export const VmWatch = () => {
     if (running.current) return
     running.current = true
     setChecking(true)
-    fetchMachineStatuses(fresh)
+    return fetchMachineStatuses(fresh)
       .then((answer) => {
         setStatuses(answer.statuses)
         setNotices(answer.notices ?? [])
@@ -34,7 +35,6 @@ export const VmWatch = () => {
   }, [])
   const down = statuses.some((status) => status.state !== 'ok')
   useEffect(() => {
-    check(false)
     const onFocus = () => check(true)
     window.addEventListener('focus', onFocus)
     window.addEventListener('online', onFocus)
@@ -43,10 +43,8 @@ export const VmWatch = () => {
       window.removeEventListener('online', onFocus)
     }
   }, [check])
-  useEffect(() => {
-    const timer = window.setInterval(() => check(down), down ? CHECK_WHEN_DOWN_MS : CHECK_EVERY_MS)
-    return () => window.clearInterval(timer)
-  }, [check, down])
+  const recheck = useCallback(() => check(false), [check])
+  useTopic(['machines'], recheck, { downMs: down ? CHECK_WHEN_DOWN_MS : CHECK_EVERY_MS })
   useEffect(() => {
     const failing = statuses.filter((status) => status.state !== 'ok')
     for (const id of noticed.current.filter((known) => !failing.some((status) => noticeId(status.id) === known))) clearNotice(id)

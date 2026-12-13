@@ -10,6 +10,7 @@ import { dismissAutomationNotice, fetchJobs, type JobView, requestJob, stopJob }
 import { ClaudeText } from '../components/Markdown'
 import { bugSessionOf, sideJobOf } from './bugSession'
 import { chatOf, chatSize, isChatAbout, type Size } from './jobs'
+import { useTopic } from '../lib/stream/useTopic'
 
 const OPEN_KEY = 'pr-review.bug-chat-open'
 const SIZE_KEY = 'pr-review.bug-chat-size'
@@ -78,15 +79,11 @@ export const BugChat = ({ project, bugId }: { project: string; bugId: string }) 
   const waiting = sending || turns.some((turn) => turn.answer === null)
   const unread = jobs.filter((job) => isChatAbout(bugId, job) && job.needsYou)
   const load = useCallback(() => {
-    fetchJobs(project)
+    return fetchJobs(project)
       .then((answer) => setJobs(answer.jobs))
       .catch(() => undefined)
   }, [project])
-  useEffect(() => {
-    load()
-    const timer = window.setInterval(() => document.visibilityState === 'visible' && load(), waiting ? 3000 : 30_000)
-    return () => window.clearInterval(timer)
-  }, [load, waiting])
+  useTopic(['jobs', 'runs'], load, { downMs: waiting ? 3000 : 30_000 })
   useEffect(() => {
     if (open) end.current?.scrollIntoView({ block: 'end' })
   }, [open, turns.length, waiting])

@@ -67,6 +67,8 @@ import type { OrchestratorMessage } from '../hub/orchestrator'
 import './work.css'
 import { TicketDraftPanel } from './TicketDraftPanel'
 import { kindWord } from './sessionsView'
+import { useTopic, watchTopics } from '../lib/stream/useTopic'
+import { workTopic } from '../lib/topics'
 
 const KIND_LABEL: Record<WorkKind, string> = { ticket: 'Ticket', idea: 'Idea', alert: 'Alert', task: 'Task' }
 const LINK_LABEL: Record<string, string> = { linear: 'Linear', slack: 'Slack', sentry: 'Sentry', canvas: 'Design canvas', pr: 'Pull request', other: 'Link' }
@@ -161,11 +163,8 @@ export const StartPage = () => {
     loadAlerts()
   }, [loadAlerts])
   useEffect(load, [load])
-  useEffect(() => {
-    if (!alerts?.loading) return
-    const timer = window.setInterval(() => fetchAlerts().then(setAlerts, () => undefined), 5000)
-    return () => window.clearInterval(timer)
-  }, [alerts?.loading])
+  const loadAlertsQuietly = useCallback(() => fetchAlerts().then(setAlerts, () => undefined), [])
+  useTopic(['alerts', 'runs'], loadAlertsQuietly, { downMs: alerts?.loading ? 5000 : 60_000, first: false })
   const startTicket = async (ticket: OpenTicket) => {
     setBusy(ticket.id)
     try {
@@ -1469,9 +1468,7 @@ const SplitView = ({ item, act, step, run, onReview }: { item: WorkView; act: (w
   useEffect(() => {
     if (!item.launch || (item.launch.mode !== 'herdr' && !item.launch.spread)) return
     const load = () => fetchWorkAgents(item.id).then((view) => setAgents(view.agents), () => undefined)
-    load()
-    const timer = window.setInterval(load, 30_000)
-    return () => window.clearInterval(timer)
+    return watchTopics(['herdr'], load, { downMs: 30_000 })
   }, [item.id, item.launch])
   const stateOf = (slice: Slice) => {
     const row = showBuild ? rows.find((candidate) => candidate.slice.id === slice.id) : undefined
@@ -2053,11 +2050,8 @@ export const WorkPage = ({ id }: { id: string }) => {
   useEffect(() => {
     void act(() => fetchWork(id))
   }, [runState, id, act])
-  useEffect(() => {
-    if (!item?.running && !item?.teamRunning) return
-    const timer = window.setInterval(() => void act(() => fetchWork(id)), 15_000)
-    return () => window.clearInterval(timer)
-  }, [item?.running, item?.teamRunning, id, act])
+  const reload = useCallback(() => act(() => fetchWork(id)), [id, act])
+  useTopic([workTopic(id), 'runs'], reload, { downMs: item?.running || item?.teamRunning ? 15_000 : 60_000, first: false })
   const step = (body: { step: StepName } & Record<string, unknown>) => act(() => runWorkStep(id, body))
   const inspector = useInspector()
   const [closing, setClosing] = useState(false)

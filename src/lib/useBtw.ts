@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { askBtw, fetchBtw } from '../api'
 import { type BtwEntry, type BtwTarget, btwKey } from './btw'
+import { useTopic } from './stream/useTopic'
 
 export interface Btw {
   entries: BtwEntry[]
@@ -32,11 +33,7 @@ export const useBtw = (target: BtwTarget | null): Btw => {
     setError(null)
     void load()
   }, [load])
-  useEffect(() => {
-    if (!running) return
-    const timer = window.setInterval(() => void load(), POLL_MS)
-    return () => window.clearInterval(timer)
-  }, [running, load])
+  useTopic(key === null ? null : ['btw'], load, { downMs: running ? POLL_MS : 5 * 60_000, first: false })
   const ask = useCallback(
     async (question: string) => {
       if (!target) return false

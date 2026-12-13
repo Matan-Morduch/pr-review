@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { fetchDesk, markDeskItem, tagProjectArea } from '../api'
+import { watchTopics } from '../lib/stream/useTopic'
+import { DESK_TOPICS } from '../lib/topics'
 import { type DeskArea, type DeskItem, type ProjectAreas } from './desk'
 import { type DeskFilter, deskOrder, deskSections } from './deskSections'
 
@@ -17,7 +19,7 @@ const set = (next: DeskState) => {
 }
 
 const POLL_MS = 8000
-let timer: number | null = null
+let unwatch: (() => void) | null = null
 let loading: Promise<void> | null = null
 
 const showAnswer = (answer: { items: DeskItem[]; areas?: ProjectAreas }) => set({ items: answer.items, areas: answer.areas ?? {}, error: null })
@@ -40,16 +42,12 @@ export const refreshDesk = (): Promise<void> => {
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
-  if (listeners.size === 1) {
-    void refreshDesk()
-    timer = window.setInterval(() => document.visibilityState === 'visible' && void refreshDesk(), POLL_MS)
-  }
+  unwatch ??= watchTopics(DESK_TOPICS, refreshDesk, { downMs: POLL_MS })
   return () => {
     listeners.delete(listener)
-    if (listeners.size === 0 && timer !== null) {
-      window.clearInterval(timer)
-      timer = null
-    }
+    if (listeners.size > 0) return
+    unwatch?.()
+    unwatch = null
   }
 }
 

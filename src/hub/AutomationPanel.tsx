@@ -15,6 +15,7 @@ import { timeAgo } from '../lib/time'
 import { type AutomationView, attentionOf, MAX_ROLLOUT_TRIES, rolloutTriesOf, waitsForRollout, BUG_STEPS, demoProgress, isEscalation, type BugCard, bugCard, jobsOfBug, openBugs, type ProjectSettings, type PrStates, type Rollout, WORKING_TEXT } from './automation'
 import type { HubPr, TeamPr } from './hub'
 import type { SlackChannelsView } from './slackChannels'
+import { useTopic } from '../lib/stream/useTopic'
 
 const OPEN_KEY = 'pr-review.automation-open'
 
@@ -151,16 +152,12 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
   const [draft, setDraft] = useState<ProjectSettings | null>(null)
   const [jobs, setJobs] = useState<JobView[]>([])
   const loadJobs = useCallback(() => {
-    fetchJobs(ticket)
+    return fetchJobs(ticket)
       .then((answer) => setJobs(answer.jobs))
       .catch(() => undefined)
   }, [ticket])
   const busy = jobs.some((job) => job.state === 'queued' || job.state === 'running')
-  useEffect(() => {
-    loadJobs()
-    const timer = window.setInterval(() => document.visibilityState === 'visible' && loadJobs(), busy ? 4000 : REFRESH_MS)
-    return () => window.clearInterval(timer)
-  }, [loadJobs, busy])
+  useTopic(busy ? ['jobs', 'runs', 'activity'] : ['jobs', 'runs'], loadJobs, { downMs: busy ? 4000 : REFRESH_MS })
   const [pending, setPending] = useState<string[]>([])
   const [holdDraft, setHoldDraft] = useState<string | null>(null)
   const enlarged = useUrlParam('ticket')
@@ -214,11 +211,8 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
       setError(failure instanceof Error ? failure.message : String(failure))
     }
   }, [])
-  useEffect(() => {
-    void act(() => fetchAutomation(ticket))
-    const timer = window.setInterval(() => document.visibilityState === 'visible' && void act(() => fetchAutomation(ticket)), REFRESH_MS)
-    return () => window.clearInterval(timer)
-  }, [ticket, act])
+  const loadView = useCallback(() => act(() => fetchAutomation(ticket)), [ticket, act])
+  useTopic(['automation'], loadView, { downMs: REFRESH_MS })
   const bugParam = useUrlParam('bug')
   const improvementParam = useUrlParam('improvement')
   useEffect(() => {

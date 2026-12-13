@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTopics } from '../../server/topics.ts'
 import { snoozesEnded } from '../hub/snooze.ts'
-import { type StreamMessage, topicsOfFile } from './topics.ts'
+import { DESK_TOPICS, type StreamMessage, topicsOfFile, topicsOfPath } from './topics.ts'
 
 const START = Date.parse('2026-12-13T10:00:00Z')
 
@@ -24,6 +24,13 @@ describe('what a data file is about', () => {
     expect(topicsOfFile('proposals.json')).toEqual(['proposals'])
     for (const file of ['typeindex/ab.json', 'local-state.json', 'media/x.json', 'work/w-a1/files/w-b2.json', 'desk.json.tmp', '../outside.json']) expect(topicsOfFile(file)).toEqual([])
   })
+})
+
+it('an address names its topics, with or without a query', () => {
+  expect(topicsOfPath('/inbox')).toEqual(DESK_TOPICS)
+  expect(topicsOfPath('/jobs?ticket=ANCR-1')).toEqual(['jobs', 'runs'])
+  expect(topicsOfPath('/work/item?id=w-a1')).toEqual(['work:w-a1', 'runs'])
+  expect(topicsOfPath('/something-new')).toEqual([])
 })
 
 describe('topic versions', () => {
@@ -60,7 +67,7 @@ describe('topic versions', () => {
 
   it('holds back the chatter of working agents without holding back the rest', () => {
     const { topics, messages } = heard()
-    for (let step = 0; step < 29; step += 1) {
+    for (let step = 0; step < 49; step += 1) {
       topics.bump('activity')
       vi.advanceTimersByTime(100)
     }
