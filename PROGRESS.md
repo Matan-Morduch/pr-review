@@ -57,3 +57,5 @@
 - Pause all does not stop what Matan clicked himself: a build, a queued merge, a sent review.
 - Mac app: type-checked only, never built or run. `./macos/install-app.sh` replaces "PR Review.app" by "Software Factory.app".
 - Never-fold words for external API routes are a guess (external api, public api, webhooks): check in Settings > Review.
+- Workers FINISHED since: `review-less` (#82 #91 #92 #97 #105), `pr-page` (#60 #74 #87 #100 #107). Known: flow `activity` scene 10 fails since #96 (wording on Machines): `recovery` fixes it.
+- READY notes: a pre-review fix turn pushes to the branch of Matan's own PR without a click, for projects with Autopilot on. Watch the first order (tags), pre-review, fix turn, rule run. `git grep` on the monorepo may take seconds per order. The Claude tab has no free "do this now" message any more (Add to review is the way). Mac path of the free-session check (`lsof`) never run on a Mac.
