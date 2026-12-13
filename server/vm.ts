@@ -424,11 +424,16 @@ if (os.platform() === 'darwin') {
   const reclaimable = (pages('free') + pages('inactive') + pages('speculative') + pages('purgeable')) * pageSize
   if (reclaimable > freeMem) freeMem = reclaimable
 }
+const cpuTimes = () => os.cpus().reduce((sum, cpu) => { const t = cpu.times; return { busy: sum.busy + t.user + t.nice + t.sys + t.irq, all: sum.all + t.user + t.nice + t.sys + t.irq + t.idle } }, { busy: 0, all: 0 })
+const before = cpuTimes()
+execFileSync('sleep', ['1'])
+const after = cpuTimes()
+const cpuUsed = after.all > before.all ? Math.min(1, Math.max(0, (after.busy - before.busy) / (after.all - before.all))) : undefined
 const herdr = /status: running/.test(sh('herdr status server 2>/dev/null') || '')
 let freeDisk = null
 try { const stat = fs.statfsSync(home); freeDisk = stat.bavail * stat.bsize } catch {}
 const sessions = (sh('ps -eo args') || '').split('\n').filter((line) => path.basename(line.trim().split(' ')[0]) === 'claude').length
-finish({ problems, cpus: os.cpus().length, load1: os.loadavg()[0], freeMemBytes: freeMem, totalMemBytes: os.totalmem(), freeDiskBytes: freeDisk, sessions, herdr })
+finish({ problems, cpus: os.cpus().length, load1: os.loadavg()[0], freeMemBytes: freeMem, totalMemBytes: os.totalmem(), freeDiskBytes: freeDisk, sessions, cpuUsed, herdr })
 `
 
 export interface RemoteLoad {
@@ -439,6 +444,7 @@ export interface RemoteLoad {
   totalMemBytes: number
   freeDiskBytes: number | null
   sessions: number
+  cpuUsed?: number
   herdr: boolean
 }
 

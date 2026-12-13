@@ -8,6 +8,7 @@ export interface MachineLoad {
   totalMemBytes: number
   freeDiskBytes: number | null
   sessions: number
+  cpuUsed?: number
   herdr?: boolean
   checkedAt: string
 }
@@ -18,7 +19,7 @@ const MIN_FREE_DISK = 20 * GB
 
 export const isReady = (load: MachineLoad) => load.reachable && load.problems.length === 0
 
-export const cpuBusy = (load: MachineLoad) => (load.cpus > 0 ? Math.min(1, load.load1 / load.cpus) : 1)
+export const cpuBusy = (load: MachineLoad) => load.cpuUsed ?? (load.cpus > 0 ? Math.min(1, load.load1 / load.cpus) : 1)
 
 const hasRoom = (load: MachineLoad) => load.freeMemBytes >= MIN_FREE_MEM && (load.freeDiskBytes === null || load.freeDiskBytes >= MIN_FREE_DISK)
 
