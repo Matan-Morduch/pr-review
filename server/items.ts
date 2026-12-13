@@ -76,18 +76,10 @@ export const loadWorld = async (): Promise<World> => {
   }
 }
 
-// Two pages asking at the same moment share one reading.
-let reading: { at: number; world: Promise<World> } | null = null
-const SHARED_MS = 500
-const sharedWorld = (): Promise<World> => {
-  if (!reading || Date.now() - reading.at > SHARED_MS) reading = { at: Date.now(), world: loadWorld() }
-  return reading.world
-}
-
-export const currentItems = async (): Promise<Items> => readItems(await sharedWorld())
+export const currentItems = async (): Promise<Items> => readItems(await loadWorld())
 
 export const listItems = async (): Promise<{ items: WorkItemView[] }> => {
-  const world = await sharedWorld()
+  const world = await loadWorld()
   const items = readItems(world).list()
   const named = await Promise.all(items.map(async (item) => (item.machine || (!item.ticket && !item.project) ? item : { ...item, machine: (await machineOfProject(item.project ?? item.ticket ?? '')).name })))
   return { items: named }
@@ -128,7 +120,7 @@ const chatOf = async (world: World, item: ItemDetail): Promise<ItemChat | null> 
 }
 
 export const loadItem = async (wanted: string): Promise<ItemAnswer> => {
-  const world = await sharedWorld()
+  const world = await loadWorld()
   const items = readItems(world)
   const item = items.detail(wanted.startsWith('?') ? (idOfSearch(wanted) ?? '') : wanted)
   if (!item) throw new HttpError(404, 'This item does not exist any more')

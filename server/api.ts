@@ -5,12 +5,14 @@ import { placeNewLines } from './placeOrder.ts'
 import { mayPlace, withOrderUndone } from '../src/review/orderUndo.ts'
 import { itemsRoute } from './items.ts'
 import { autopilotRoute } from './autopilotRun.ts'
+import { closeItem, loadClose, markItem } from './itemActions.ts'
 import { openStream } from './stream.ts'
 import { connections, wrote } from './topics.ts'
 import './watchers.ts'
 import './backups.ts'
 import { movesRoute, readyToResume } from './moves.ts'
 import { serialized } from './serialized.ts'
+import './nextSlices.ts'
 import { inboxRoute } from './inbox.ts'
 import { actingAs } from './actor.ts'
 import { notifications } from './notifications.ts'
@@ -635,6 +637,9 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/notifications' && req.method === 'GET') return notifications(url.searchParams)
   if (url.pathname.startsWith('/inbox')) return inboxRoute(req.method ?? 'GET', url, () => requireJson(req))
   if (url.pathname === '/attached-prs' && req.method === 'POST') return attachPr(await requireJson(req))
+  if (url.pathname === '/item/close' && req.method === 'GET') return remote(loadClose(url))
+  if (url.pathname === '/item/close' && req.method === 'POST') return remote(closeItem(await requireJson(req)))
+  if (url.pathname === '/item/mark' && req.method === 'POST') return markItem(await requireJson(req))
   if (url.pathname.startsWith('/events')) return eventsRoute(req.method ?? 'GET', url, () => requireJson(req))
   if (url.pathname.startsWith('/settings')) return settingsRoute(req.method ?? 'GET', url, () => requireJson(req))
   if (/^\/(autopilot|proposals|send-queue)\b/.test(url.pathname)) return autopilotRoute(req.method ?? 'GET', url, () => requireJson(req))

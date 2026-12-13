@@ -1,0 +1,543 @@
+import { type ReactNode, useState } from 'react'
+import { changeImprovement, investigateAlert, requestJob, changeRollouts, runWorkStep, saveBugHold, startFreshLead, startWait, stopWait, waitAgainFor, pingSupport, dismissDevtestBug } from '../../api'
+import type { JobView, WaitsView, WorkView } from '../../api'
+import type { AutomationView } from '../../hub/automation'
+import { ticketRequest } from '../../hub/devtest'
+import type { Improvement } from '../../hub/improvements'
+import type { JobRequest } from '../../hub/jobs'
+import { openPage } from '../../lib/pageHistory'
+import { timeAgo } from '../../lib/time'
+import type { DecisionScope } from '../../work/decisions'
+import type { StepName } from '../../work/work'
+import type { Finding } from '../itemBug'
+import { findingsOf } from '../itemWorld'
+import { EMPTY_WORLD } from '../itemWorld'
+import type { TimelineRow } from '../itemTimeline'
+import type { ItemAction, ItemDetail, NextMove, TrackStep } from '../itemTypes'
+import { call, useResource } from '../shell/api'
+import { itemLink } from '../shell/routes'
+import { Btn, Empty, Label, LinkBtn, Mark, Menu, NextLine, Pill, Row, Sheet, showToast } from '../ui/kit'
+import { useFavorites } from '../../hub/useFavorites'
+import { favoriteKey } from '../../hub/favorites'
+import { AutopilotHead } from '../AutopilotHead'
+import { Audits, Cards } from './Cards'
+import { Chat, type ItemChat } from './Chat'
+import { CloseSheet } from './CloseSheet'
+import { Context } from './Context'
+import { DraftSheet, FindingCard, IdeaSoFar, TaskPlan } from './Kinds'
+import { Report } from './Report'
+import { Stack } from './Stack'
+import './item.css'
+
+interface Answer {
+  item: ItemDetail
+  finding: Finding | null
+  timeline: TimelineRow[]
+  chat: ItemChat | null
+  earlierAttempts: string[]
+}
+
+const KIND = { feature: 'Feature', bug: 'Bug', task: 'Task', idea: 'Idea' } as const
+
+const Track = ({ steps }: { steps: TrackStep[] }) => (
+  <ol className="sf-track" aria-label="Stages">
+    {steps.map((step) => (
+      <li key={step.stage} className={step.state} aria-current={step.state === 'current' ? 'step' : undefined}>
+        {step.label} {step.count > 0 && <b>{step.count}</b>}
+      </li>
+    ))}
+  </ol>
+)
+
+type Open = 'close' | 'run' | 'wait' | 'hold' | 'hand-over' | 'not-a-bug' | 'draft' | 'revert' | 'move-on' | null
+
+const FOLDED = 8
+
+const Timeline = ({ rows, act, undo }: { rows: TimelineRow[]; act: (action: ItemAction) => unknown; undo: (id: string) => Promise<void> }) => {
+  const [all, setAll] = useState(false)
+  if (rows.length === 0) return null
+  const shown = all ? rows : rows.slice(0, FOLDED)
+  return (
+    <>
+      <Label>Timeline</Label>
+      <ul className="sf-group" aria-label="Timeline">
+        {shown.map((row) => (
+          <Row
+            key={row.id}
+            id={row.id}
+            tone={row.tone}
+            title={row.text}
+            detail={[row.detail, row.undoneAt ? 'undone' : '', row.at.startsWith('1970') ? '' : timeAgo(row.at)].filter(Boolean).join(' · ')}
+            actions={
+              <>
+                {row.undo && !row.undoneAt && <Btn onClick={() => undo(row.undo ?? '')}>Undo</Btn>}
+                {row.action && (row.action.do === 'open' && row.action.href ? <LinkBtn look="ghost" href={row.action.href} external={row.action.href.startsWith('http')}>{row.action.label}</LinkBtn> : <Btn look="ghost" onClick={() => act(row.action as ItemAction)}>{row.action.label}</Btn>)}
+              </>
+            }
+          />
+        ))}
+        {rows.length > FOLDED && (
+          <li className="sf-row">
+            <span />
+            <button type="button" className="sf-btn ghost" onClick={() => setAll(!all)}>
+              {all ? 'Show less' : `${rows.length - FOLDED} earlier events`}
+            </button>
+          </li>
+        )}
+      </ul>
+    </>
+  )
+}
+
+const Ask = ({ title, note, label, placeholder, initial = '', go, onClose, optional = false }: { title: string; note: ReactNode; label?: string; placeholder?: string; initial?: string; go: { label: string; run: (text: string) => Promise<unknown> }; onClose: () => void; optional?: boolean }) => {
+  const [text, setText] = useState(initial)
+  const [failure, setFailure] = useState<string | null>(null)
+  const run = async () => {
+    try {
+      await go.run(text.trim())
+      onClose()
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : String(error))
+    }
+  }
+  return (
+    <Sheet
+      title={title}
+      onClose={onClose}
+      actions={
+        <>
+          <Btn onClick={onClose}>Cancel</Btn>
+          <Btn look="primary" disabled={label !== undefined && !optional && !text.trim()} onClick={run}>
+            {go.label}
+          </Btn>
+        </>
+      }
+    >
+      <span className="sf-muted">{note}</span>
+      {label && (
+        <label className="sf-field">
+          <span className="sf-muted">{label}</span>
+          <textarea rows={3} value={text} placeholder={placeholder} onChange={(event) => setText(event.target.value)} />
+        </label>
+      )}
+      {failure && <span role="alert">{failure}</span>}
+    </Sheet>
+  )
+}
+
+const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) => {
+  const { item, finding, timeline, chat } = data
+  const owner = item.kind === 'feature' ? item.ticket : item.project
+  const isProject = owner !== null && (item.kind !== 'feature' || item.tickets.length > 0)
+  const work = useResource<WorkView>(item.workId ? `/work/item?id=${encodeURIComponent(item.workId)}` : null, 4000)
+  const jobs = useResource<{ jobs: JobView[] }>(isProject && owner ? `/jobs?ticket=${encodeURIComponent(owner)}` : null, 5000)
+  const automation = useResource<AutomationView>(isProject && owner ? `/automation?ticket=${encodeURIComponent(owner)}` : null)
+  const waits = useResource<WaitsView>('/waits')
+  const favorites = useFavorites()
+  const [open, setOpen] = useState<Open>(null)
+  const [updating, setUpdating] = useState(false)
+  const [wide, setWide] = useState(false)
+  const [focus, setFocus] = useState(0)
+  const [revertPr, setRevertPr] = useState('')
+  const [failure, setFailure] = useState<string | null>(null)
+  const refresh = async () => void (await Promise.all([reload(), work.reload(), jobs.reload(), automation.reload(), waits.reload()]))
+  const run = async (what: () => Promise<unknown>) => {
+    setFailure(null)
+    try {
+      await what()
+      await refresh()
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : String(error))
+    }
+  }
+  const view = work.data
+  const allJobs = jobs.data?.jobs ?? []
+  const job = (request: JobRequest) => run(() => requestJob(owner ?? '', request))
+  const step = (name: StepName, extra: Record<string, unknown> = {}) => run(() => runWorkStep(item.workId ?? '', { step: name, ...extra }))
+  const report = item.kind === 'feature' ? allJobs.findLast((candidate) => candidate.kind === 'devtest' && !candidate.input.scope && candidate.state === 'done') : undefined
+  const wait = waits.data?.waits.find((candidate) => candidate.ticket === item.ticket)
+  const improvement = item.id.startsWith('task:imp:') ? { project: item.id.split(':')[2], id: item.id.split(':')[3] } : null
+  const requests = useResource<{ items: Improvement[] }>(improvement ? `/automation/improvements?ticket=${encodeURIComponent(improvement.project)}` : null)
+  const request = requests.data?.items.find((candidate) => candidate.id === improvement?.id)
+  const found = item.id.startsWith('bug:dt:') ? findingsOf({ ...EMPTY_WORLD, jobs: allJobs }, allJobs.find((candidate) => candidate.id === item.id.split(':')[2]) ?? ({ result: null, ticket: '' } as unknown as JobView))[Number(item.id.split(':')[3])] : undefined
+  const bug = item.ticket ?? ''
+  const alertOf = async () => {
+    const stored = await call<{ alerts: { link: string; title: string }[] }>('/work/alerts')
+    const made = stored.alerts.find((alert) => alert.title === item.title)
+    if (!made) throw new Error('This alert is gone from the list')
+    return made
+  }
+
+  const perform = (action: ItemAction): unknown => {
+    const info = action.data ?? {}
+    switch (action.do) {
+      case 'open':
+        return action.href?.startsWith('http') ? window.open(action.href, '_blank', 'noreferrer') : openPage(action.href ?? '')
+      case 'answer':
+        return document.querySelector(`#cards-${info.scope} .sf-card, [aria-label^='Audit:']`)?.scrollIntoView({ block: 'center' })
+      case 'send-answers':
+        return step(info.scope === 'plan' ? 'plan' : info.scope === 'idea' ? 'idea-decide' : 'answer', item.kind === 'feature' ? { guided: true } : {})
+      case 'continue':
+        return step(info.step as StepName, { guided: true })
+      case 'start':
+        return item.workId ? step('investigate') : item.ticket ? job({ kind: 'investigate', subject: bug, input: { bug } }) : run(async () => investigateAlert(await alertOf()))
+      case 'build':
+        if (improvement && request) return job({ kind: 'build', subject: improvement.id, input: { id: improvement.id, title: request.title, detail: request.detail, link: request.link } })
+        // Every slice in its own herdr session, on the machine with the most room.
+        return step('launch', { mode: 'herdr', guided: true, slices: info.slice ? [info.slice] : (view?.slices ?? []).filter((slice) => !(view?.launch?.started ?? []).includes(slice.id)).map((slice) => slice.id) })
+      case 'update-stack':
+        return setUpdating(true)
+      case 'run-menu':
+        return setOpen('run')
+      case 'report':
+        return document.getElementById('report')?.scrollIntoView({ block: 'start' })
+      case 'fix':
+        return item.workId ? step('fix') : job({ kind: 'fix', subject: bug, input: { bug, context: finding?.summary ?? '' } })
+      case 'fix-again': {
+        const check = allJobs.findLast((candidate) => candidate.kind === 'verify' && candidate.input.pr === info.pr)
+        return job({ kind: 'fix', subject: bug, input: { bug, context: `The fix in pull request #${info.pr} did not solve it on demo: ${String(check?.result?.detail ?? '')}` } })
+      }
+      case 'revert':
+        setRevertPr(info.pr ?? '')
+        return setOpen('revert')
+      case 'hand-over':
+        return setOpen('hand-over')
+      case 'not-a-bug':
+        return setOpen('not-a-bug')
+      case 'look-into':
+        if (improvement && request) return job({ kind: 'research', subject: improvement.id, input: { id: improvement.id, title: request.title, detail: request.detail, link: request.link } })
+        return item.workId ? step('investigate') : job({ kind: 'investigate', subject: bug, input: { bug, note: 'Look deeper: the first look was not sure.' } })
+      case 'check': {
+        if (info.rollout) return run(() => changeRollouts(owner ?? '', 'recheck', [info.rollout]))
+        const rollout = automation.data?.rollouts.find((candidate) => String(candidate.number) === info.pr)
+        return job({ kind: 'verify', subject: `#${info.pr}`, input: { bugs: bug, pr: info.pr ?? '', ...(rollout ? { sha: rollout.mergeSha } : {}) } })
+      }
+      case 'end-hold':
+        return run(() => (item.kind === 'bug' && owner ? saveBugHold(owner, bug, null) : call('/item/mark', { id: item.id, hold: null })))
+      case 'close':
+        return setOpen('close')
+      case 'approve-plan':
+        return step('task-run')
+      case 'go-on':
+        return step('task-run', { approve: view?.task?.report?.waitingFor || 'Go ahead with this step' })
+      case 'run-as-you':
+        return document.getElementById('run-as-you')?.scrollIntoView({ block: 'center' })
+      case 'cards':
+        return step('ask', { text: 'Turn every open point into a decision card for me, each with options and the one you recommend.' })
+      case 'draft-ticket':
+        return run(async () => {
+          if (view?.ideaDecisions.answers.some((answer) => answer.sentAt === null)) throw new Error('Press Write answers first, so the ticket has them')
+          await runWorkStep(item.workId ?? '', { step: 'idea-ticket' })
+        })
+      case 'review-draft':
+        return setOpen('draft')
+      case 'ticket':
+        return found && owner ? run(() => requestJob(owner, ticketRequest(found.bug, undefined, found.job.id))) : undefined
+      case 'retry':
+        return info.job ? run(() => call('/agents/retry', { id: info.job })) : view?.step ? step(view.step.name) : undefined
+      case 'reply':
+        if (info.wait) return setOpen('wait')
+        return setFocus((times) => times + 1)
+      case 'watch':
+        if (info.job) return openPage(`?agent=${encodeURIComponent(info.job)}`)
+        return setFocus((times) => times + 1)
+      default:
+        return undefined
+    }
+  }
+
+  const scope: DecisionScope | null = !view ? null : item.kind === 'idea' ? 'idea' : view.planDecisions.questions.length > 0 ? 'plan' : view.questions.length > 0 ? 'clarify' : null
+  const unsentIdea = view && item.kind === 'idea' ? view.ideaDecisions.answers.filter((answer) => answer.sentAt === null).length : 0
+  const next: NextMove = unsentIdea > 0 && item.next.who === 'you' ? { ...item.next, action: { label: `Write answers (${unsentIdea})`, do: 'send-answers', data: { scope: 'idea' } }, more: [] } : item.next
+  const pin = item.ticket ? { kind: 'ticket' as const, id: item.ticket } : null
+  const isPinned = pin !== null && favorites.items.some((entry) => favoriteKey(entry) === favoriteKey(pin))
+  const button = (action: ItemAction, look?: 'primary') =>
+    action.do === 'open' && action.href ? (
+      <LinkBtn key={action.label} look={look} href={action.href} external={action.href.startsWith('http')}>
+        {action.label}
+      </LinkBtn>
+    ) : (
+      <Btn key={action.label} look={look} onClick={() => perform(action)}>
+        {action.label}
+      </Btn>
+    )
+  const archived = item.group === 'archived'
+  const menu = (
+    <Menu label="More for this item">
+      {isProject && item.kind === 'feature' && (
+        <button type="button" onClick={() => setOpen('run')}>
+          Run…
+        </button>
+      )}
+      {item.ticket && (
+        <button type="button" onClick={() => setOpen('wait')}>
+          Wait for an answer…
+        </button>
+      )}
+      <button type="button" onClick={() => (item.hold ? void perform({ label: '', do: 'end-hold' }) : setOpen('hold'))}>
+        {item.hold ? 'End the hold' : 'Hold…'}
+      </button>
+      {chat?.via === 'lead' && (
+        <button type="button" onClick={() => void run(() => startFreshLead(item.workId ?? ''))}>
+          Start a fresh lead
+        </button>
+      )}
+      {(item.ticket || item.title) && (
+        <button type="button" onClick={() => void navigator.clipboard.writeText(`${item.ticket ? `[${item.ticket}](${item.ticketUrl}) ` : ''}${item.title}`).then(() => showToast('Copied for Linear'))}>
+          Copy for Linear
+        </button>
+      )}
+      {pin && (
+        <button type="button" onClick={() => favorites.toggle(pin)}>
+          {isPinned ? 'Unpin' : 'Pin'}
+        </button>
+      )}
+      {item.workId && <a href={`?work=${encodeURIComponent(item.workId)}`}>Open the old page</a>}
+      <hr />
+      <button type="button" onClick={() => setOpen('close')}>
+        Close…
+      </button>
+      <button type="button" onClick={() => void run(() => call('/item/mark', { id: item.id, archived: !archived }))}>
+        {archived ? 'Bring it back' : 'Archive'}
+      </button>
+    </Menu>
+  )
+  const runNow = (request: JobRequest) => async () => {
+    setOpen(null)
+    await job(request)
+  }
+  const main = (
+    <div className="sf-item-main">
+      <header className="sf-item-head">
+        <div>
+          <Pill tone={item.kind === 'bug' ? 'stopped' : item.kind === 'idea' ? 'done' : undefined}>{KIND[item.kind]}</Pill>{' '}
+          <span className="sf-muted">
+            {item.ticketUrl ? (
+              <a href={item.ticketUrl} target="_blank" rel="noreferrer">
+                {item.ticket}
+              </a>
+            ) : (
+              (item.ticket ?? (item.kind === 'task' ? '' : 'no ticket yet'))
+            )}
+            {item.project && item.project !== item.ticket && (
+              <>
+                {' · under '}
+                <a href={itemLink(`feature:${item.project}`)}>{item.project}</a>
+              </>
+            )}
+            {[item.alsoUnder.length > 0 ? `also under ${item.alsoUnder.join(', ')}` : '', item.ticketState, item.source, item.machine, view?.branch].filter(Boolean).map((part) => ` · ${part}`)}
+          </span>
+          <h1>{item.title}</h1>
+        </div>
+        <div className="sf-right">
+          {isProject && owner && <AutopilotHead project={owner} />}
+          {menu}
+        </div>
+      </header>
+      <Track steps={item.track} />
+      <NextLine
+        tone={next.tone}
+        text={next.text}
+        sub={next.sub}
+        action={
+          <>
+            {next.more.map((action) => button(action))}
+            {next.action && button(next.action, 'primary')}
+          </>
+        }
+      />
+      {failure && (
+        <div className="sf-card" role="alert">
+          {failure}
+        </div>
+      )}
+      {item.error && <div className="sf-card">{item.error}</div>}
+      {finding && <FindingCard finding={finding} />}
+      {wait && wait.state === 'answered' && wait.reply && (
+        <section className="sf-card" aria-label="The answer">
+          <h3>{wait.reply.who} answered</h3>
+          <p>{wait.reply.text}</p>
+          <div className="sf-card-actions">
+            <Btn onClick={() => run(() => waitAgainFor(item.ticket ?? '', 7))}>Keep waiting</Btn>
+            {chat && (
+              <Btn
+                onClick={() =>
+                  run(async () => {
+                    const text = `The answer to "${wait.reason}" from ${wait.reply?.who}: ${wait.reply?.text}\n\nAdd it to the plan.`
+                    if (chat.via === 'work') await runWorkStep(chat.work ?? '', { step: 'ask', text, queue: true })
+                    else await call(`/orchestrator/run?ticket=${encodeURIComponent(chat.project ?? '')}`, { text, queue: true })
+                    await stopWait(item.ticket ?? '')
+                  })
+                }
+              >
+                Add to the plan
+              </Btn>
+            )}
+          </div>
+        </section>
+      )}
+      {view && item.kind === 'idea' && <IdeaSoFar work={view} />}
+      {view && item.kind === 'feature' && view.understand && item.rows.length === 0 && (
+        <section className="sf-card" aria-label="What Claude understood">
+          <h3>What Claude understood</h3>
+          <p>{view.understand.summary}</p>
+        </section>
+      )}
+      {view && scope && <Cards work={view} scope={scope} saved={refresh} />}
+      {view && item.kind === 'feature' && !view.launch && <Audits work={view} saved={refresh} />}
+      {view && item.kind === 'task' && <TaskPlan work={view} saved={refresh} act={run} />}
+      {request && (
+        <section className="sf-card" aria-label="The request">
+          <h3>What is asked</h3>
+          <p>{request.detail}</p>
+          {request.link && (
+            <a href={request.link} target="_blank" rel="noreferrer">
+              Open the thread
+            </a>
+          )}
+          {request.research && (
+            <details open>
+              <summary>Research</summary>
+              <pre className="sf-code">{request.research}</pre>
+            </details>
+          )}
+        </section>
+      )}
+      <Stack item={item} act={perform} updating={updating} setUpdating={setUpdating} />
+      {report && owner && <Report job={report} jobs={allJobs} project={owner} channel={automation.data?.settings.slackChannel ?? null} saved={refresh} />}
+      {item.children.some((child) => !child.id.startsWith('bug:dt:')) && (
+        <>
+          <Label>Bugs and requests</Label>
+          <ul className="sf-group" aria-label="Bugs and requests">
+            {item.children
+              .filter((child) => !child.id.startsWith('bug:dt:'))
+              .map((child) => (
+                <Row key={child.id} tone={child.tone} title={[child.ticket, child.title].filter(Boolean).join(' ')} href={itemLink(child.id)} pill={<Pill>{child.kind === 'bug' ? 'Bug' : 'Request'}</Pill>} detail={child.next} />
+              ))}
+          </ul>
+        </>
+      )}
+      {view && <Context key={view.id} work={view} act={run} />}
+      <Timeline
+        rows={timeline}
+        act={perform}
+        undo={(id) =>
+          run(async () => {
+            const { text } = await call<{ text: string }>('/events/undo', { id })
+            showToast(text)
+          })
+        }
+      />
+    </div>
+  )
+  return (
+    <div className={['sf-item', chat ? '' : 'alone', wide ? 'wide-chat' : ''].filter(Boolean).join(' ')}>
+      {main}
+      {chat && <Chat key={`${chat.via}:${chat.work}:${chat.bug}:${chat.project}`} chat={chat} ticket={item.ticket} work={view} jobs={allJobs} wide={wide} setWide={setWide} reload={refresh} focus={focus} />}
+      {open === 'close' && <CloseSheet item={item} onClose={() => setOpen(null)} onDone={refresh} openReport={isProject && item.kind === 'feature' ? runNow({ kind: 'done-report', subject: item.ticket ?? '', input: {} }) : null} />}
+      {open === 'draft' && view && <DraftSheet work={view} onClose={() => setOpen(null)} saved={refresh} />}
+      {open === 'run' && (
+        <Sheet title="Run…" onClose={() => setOpen(null)} actions={<Btn onClick={() => setOpen(null)}>Cancel</Btn>}>
+          <ul className="sf-group">
+            <Row title="Dev test the feature" detail="plan, Playwright on demo, report · up to 3 CI runs" actions={<Btn onClick={runNow({ kind: 'devtest', subject: item.ticket ?? '', input: {} })}>Run</Btn>} />
+            {view?.specDir && <Row title="Compare spec now" detail="spec, design and Slack · read-only" actions={<Btn onClick={() => (setOpen(null), step('check'))}>Run</Btn>} />}
+            <Row title="What is still open" detail="bugs and requests · read-only" actions={<Btn onClick={runNow({ kind: 'done-report', subject: item.ticket ?? '', input: {} })}>Run</Btn>} />
+            <Row title="Check production" detail="is it used, is it healthy · read-only" actions={<Btn onClick={runNow({ kind: 'monitor', subject: item.ticket ?? '', input: {} })}>Run</Btn>} />
+          </ul>
+        </Sheet>
+      )}
+      {open === 'wait' &&
+        (wait?.state === 'timeout' ? (
+          <Ask title="Send a ping" note="Posted as you, in the thread." label="The ping" initial={wait.ping ?? ''} go={{ label: 'Send the ping', run: (text) => run(() => pingSupport(item.ticket ?? '', text)) }} onClose={() => setOpen(null)} />
+        ) : wait ? (
+          <Ask title="Waiting for an answer" note={wait.reply ? `${wait.reply.who}: ${wait.reply.text}` : wait.reason} go={{ label: 'Stop waiting', run: () => run(() => stopWait(item.ticket ?? '')) }} onClose={() => setOpen(null)} />
+        ) : (
+          <WaitSheet ticket={item.ticket ?? ''} onClose={() => setOpen(null)} start={(body) => run(() => startWait(body))} />
+        ))}
+      {open === 'hold' && (
+        <Ask
+          title="Hold"
+          note={item.kind === 'bug' && owner ? 'Another part of this bug is still open. The check on demo tests only this part, and the ticket stays where it is.' : 'The item stays quiet until you end the hold.'}
+          label="What it waits for"
+          go={{ label: 'Hold', run: (text) => run(() => (item.kind === 'bug' && owner ? saveBugHold(owner, bug, text) : call('/item/mark', { id: item.id, hold: text }))) }}
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {open === 'revert' && <Ask title={`Revert #${revertPr}?`} note="Claude opens a revert as a draft PR. It merges only through the queue, after you approve it." go={{ label: 'Open the revert PR', run: () => job({ kind: 'revert', subject: bug, input: { bug, pr: revertPr, why: 'the bug is still on demo' } }) }} onClose={() => setOpen(null)} />}
+      {open === 'hand-over' &&
+        (item.ticket && owner && !item.workId ? (
+          <Ask
+            title={`Hand over to ${automation.data?.settings.fullstack ?? 'a teammate'}`}
+            note={automation.data?.settings.fullstack ? `Writes outside the app: ${bug} is assigned to them in Linear with this finding, and they get one Slack DM from you.` : 'No teammate is set for this project. Set one in Settings first.'}
+            label="What they should know"
+            initial={finding?.summary ?? ''}
+            go={{ label: 'Send and assign', run: (text) => (automation.data?.settings.fullstack ? job({ kind: 'handover', subject: bug, input: { bug, summary: text, to: automation.data.settings.fullstack } }) : Promise.reject(new Error('Set a teammate in Settings first'))) }}
+            onClose={() => setOpen(null)}
+          />
+        ) : (
+          <Ask title="Hand over" note="This bug is under no project, so the app has no teammate to assign it to. Claude can draft a ticket you give to somebody." go={{ label: 'Draft the ticket', run: () => step('idea-ticket') }} onClose={() => setOpen(null)} />
+        ))}
+      {open === 'not-a-bug' && (
+        <Ask
+          title={improvement ? 'Not now' : 'Not a bug'}
+          note={found ? 'It leaves the report. Nothing is written outside the app.' : improvement ? 'The request leaves your lists. Nothing is written in Slack.' : 'It is archived here. To move the ticket or reply in the thread, use Close… instead.'}
+          go={{
+            label: improvement ? 'Not now' : 'Not a bug',
+            run: () => run(() => (found && owner ? dismissDevtestBug(owner, found.job.id, found.bug.title) : improvement ? changeImprovement(improvement.project, { id: improvement.id, ignored: true }) : call('/item/mark', { id: item.id, archived: true }))),
+          }}
+          onClose={() => setOpen(null)}
+        />
+      )}
+    </div>
+  )
+}
+
+const WaitSheet = ({ ticket, onClose, start }: { ticket: string; onClose: () => void; start: (body: { ticket: string; reason: string; thread: string; days: number; onTicket: boolean }) => Promise<void> }) => {
+  const [reason, setReason] = useState('')
+  const [thread, setThread] = useState('')
+  const [onTicket, setOnTicket] = useState(true)
+  return (
+    <Sheet
+      title="Wait for an answer"
+      onClose={onClose}
+      actions={
+        <>
+          <Btn onClick={onClose}>Cancel</Btn>
+          <Btn look="primary" disabled={!reason.trim()} onClick={() => start({ ticket, reason: reason.trim(), thread: thread.trim(), days: 7, onTicket }).then(onClose)}>
+            Wait
+          </Btn>
+        </>
+      }
+    >
+      <span className="sf-muted">The item stays quiet until somebody answers, for up to 7 days. The app reads the thread every 30 minutes.</span>
+      <label className="sf-field">
+        <span className="sf-muted">What you wait for</span>
+        <input value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Product confirms the copy" />
+      </label>
+      <label className="sf-field">
+        <span className="sf-muted">Slack thread (optional)</span>
+        <input value={thread} onChange={(event) => setThread(event.target.value)} />
+      </label>
+      <label className="sf-check">
+        <input type="checkbox" checked={onTicket} onChange={(event) => setOnTicket(event.target.checked)} /> Also wake on a comment on {ticket}
+      </label>
+    </Sheet>
+  )
+}
+
+export const ItemPage = ({ id }: { id: string }) => {
+  const answer = useResource<Answer>(`/item?id=${encodeURIComponent(id)}`, 4000)
+  if (answer.data) return <Page key={answer.data.item.id} data={answer.data} reload={answer.reload} />
+  return (
+    <div className="sf-page">
+      {answer.error ? (
+        <Empty title="This item could not be opened">{answer.error}</Empty>
+      ) : (
+        <span className="sf-muted" role="status">
+          <Mark tone="moving" /> Loading…
+        </span>
+      )}
+    </div>
+  )
+}
+

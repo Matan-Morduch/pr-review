@@ -1,0 +1,154 @@
+import { useEffect, useRef, useState } from 'react'
+import { askBtw, orchestratorEventsUrl, requestJob, runOrchestrator, runWorkStep, startFreshLead, stopOrchestrator, stopWork, workEventsUrl } from '../../api'
+import { MarkdownDoc } from '../../components/Markdown'
+import { chatOf } from '../../hub/jobs'
+import type { JobView, WorkView } from '../../api'
+import type { OrchestratorView } from '../../hub/orchestrator'
+import type { BtwEntry, BtwTarget } from '../../lib/btw'
+import { timeAgo } from '../../lib/time'
+import { useRunStream } from '../../review/useClaudeRun'
+import { sharedThread } from '../../work/lead'
+import type { SessionHealth } from '../itemTimeline'
+import { useResource } from '../shell/api'
+import { Btn } from '../ui/kit'
+import { chatDraft, useKeptText } from './store'
+
+export interface ItemChat {
+  via: 'work' | 'lead' | 'bug' | 'project'
+  work: string | null
+  project: string | null
+  bug: string | null
+  machine: string | null
+  health: SessionHealth | null
+}
+
+interface Line {
+  id: string
+  me: boolean
+  text: string
+  at: string
+  failed?: boolean
+  side?: boolean
+}
+
+const linesOf = (chat: ItemChat, work: WorkView | null, project: OrchestratorView | null, jobs: JobView[]): Line[] => {
+  if (chat.via === 'bug') return chatOf(chat.bug ?? '', jobs).flatMap((turn): Line[] => [{ id: `${turn.id}:q`, me: true, text: turn.question, at: turn.at }, ...(turn.answer === null ? [] : [{ id: `${turn.id}:a`, me: false, text: turn.answer, at: turn.at, failed: turn.state === 'failed' }])])
+  return sharedThread(work?.messages ?? [], chat.via === 'work' ? [] : (project?.messages ?? [])).map((line, at) => ({ id: `${line.at}:${at}`, me: line.role === 'me', text: line.text, at: line.at, failed: line.failed, side: line.side }))
+}
+
+const titleOf = (chat: ItemChat, ticket: string | null) => (chat.via === 'bug' ? `Claude · session of ${chat.bug}` : chat.via === 'work' ? 'Claude' : `Claude · lead of ${ticket ?? chat.project}`)
+
+const ageOf = (since: string) => timeAgo(since).replace(/ ago$/, '')
+
+export const Chat = ({ chat, ticket, work, jobs, wide, setWide, reload, focus }: { chat: ItemChat; ticket: string | null; work: WorkView | null; jobs: JobView[]; wide: boolean; setWide: (wide: boolean) => void; reload: () => Promise<void>; focus: number }) => {
+  const onProject = chat.via === 'lead' || chat.via === 'project'
+  const project = useResource<OrchestratorView>(onProject && chat.project ? `/orchestrator?ticket=${encodeURIComponent(chat.project)}` : null, 5000)
+  const [draftKey, draftId] = chatDraft(chat)
+  const [draft, setDraft] = useKeptText(draftKey, draftId)
+  const [failure, setFailure] = useState<string | null>(null)
+  const [asking, setAsking] = useState<string | null>(null)
+  const end = useRef<HTMLLIElement>(null)
+  const box = useRef<HTMLTextAreaElement>(null)
+  const lines = linesOf(chat, work, project.data, jobs)
+  const bugJob = chat.via === 'bug' ? jobs.findLast((job) => (job.state === 'running' || job.state === 'queued') && (job.subject === chat.bug || job.input.bug === chat.bug)) : undefined
+  const running = chat.via === 'bug' ? bugJob !== undefined : (work?.running ?? false) || (onProject && project.data?.running === true)
+  const run = useRunStream(running && chat.via !== 'bug' ? (work?.running && chat.work ? workEventsUrl(chat.work, false) : chat.project ? orchestratorEventsUrl(chat.project) : null) : null)
+  const doing = run?.events.findLast((event) => event.t === 'tool' || event.t === 'text')?.text ?? ''
+  const target: BtwTarget | null = chat.via === 'bug' ? (jobs.findLast((job) => job.subject === chat.bug && job.sessionId)?.id ? { kind: 'job', id: jobs.findLast((job) => job.subject === chat.bug && job.sessionId)?.id ?? '' } : null) : onProject && chat.project ? { kind: 'orchestrator', ticket: chat.project } : chat.work ? { kind: 'work', id: chat.work } : null
+  const side = useResource<{ entries: BtwEntry[] }>(target ? `/btw?${new URLSearchParams(Object.entries(target) as [string, string][])}` : null, 5000)
+  const all = [...lines, ...(side.data?.entries ?? []).flatMap((entry): Line[] => [{ id: `${entry.id}:q`, me: true, text: entry.question, at: entry.at, side: true }, ...(entry.status === 'running' ? [] : [{ id: `${entry.id}:a`, me: false, text: entry.answer, at: entry.at, side: true, failed: entry.status === 'error' }])])].sort((left, right) => left.at.localeCompare(right.at))
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: 'nearest' })
+  }, [all.length, running])
+  useEffect(() => {
+    if (focus > 0) box.current?.focus()
+  }, [focus])
+  const guarded = async (work: () => Promise<unknown>) => {
+    setFailure(null)
+    try {
+      await work()
+      setDraft('')
+      await Promise.all([reload(), project.reload(), side.reload()])
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : String(error))
+    }
+  }
+  const send = () =>
+    guarded(() => {
+      if (chat.via === 'bug' && chat.project && chat.bug) return requestJob(chat.project, { kind: 'chat', subject: chat.bug, input: { bug: chat.bug, message: draft.trim() } })
+      if (onProject && chat.project) return runOrchestrator(chat.project, draft.trim(), running)
+      return runWorkStep(chat.work ?? '', { step: 'ask', text: draft.trim(), queue: true })
+    })
+  const ask = async () => {
+    if (!target) return
+    setAsking(draft)
+    await guarded(() => askBtw(target, draft.trim()))
+    setAsking(null)
+  }
+  const waiting = [...(work?.queued ?? []), ...(project.data?.queued ?? [])]
+  const health = chat.health
+  const canRefresh = chat.via === 'lead' && chat.work !== null
+  return (
+    <aside className="sf-chat" aria-label="Chat with Claude">
+      <header>
+        <span>
+          {[titleOf(chat, ticket), chat.machine, health?.percent != null ? `context ${health.percent}%` : '', health ? ageOf(health.since) : ''].filter(Boolean).join(' · ')}
+        </span>
+        <button type="button" className="sf-btn ghost sf-right" aria-pressed={wide} onClick={() => setWide(!wide)}>
+          {wide ? 'Shrink' : 'Expand'}
+        </button>
+      </header>
+      {health?.full && canRefresh && (
+        <div className="sf-chat-note">
+          <span>This session is {health.percent}% full.</span>
+          <Btn onClick={() => guarded(() => startFreshLead(chat.work ?? ''))}>Start a fresh lead</Btn>
+        </div>
+      )}
+      <ol aria-label="Conversation">
+        {all.length === 0 && !running && <li className="sf-muted">Nothing said yet. Claude knows this item: ask, or say what to do.</li>}
+        {all.map((line) => (
+          <li key={line.id} className={[line.me ? 'me' : '', line.failed ? 'failed' : ''].filter(Boolean).join(' ')} title={timeAgo(line.at)}>
+            {line.side && <small>side question · </small>}
+            {line.me ? line.text : <MarkdownDoc text={line.text} />}
+          </li>
+        ))}
+        {waiting.map((message) => (
+          <li key={message.at} className="me">
+            {message.text} <small>· waits for its turn</small>
+          </li>
+        ))}
+        {asking && <li className="me">{asking}</li>}
+        {running && (
+          <li>
+            <span className="sf-spin" aria-hidden /> <span className="sf-muted">{bugJob ? bugJob.summary : doing.slice(0, 160) || 'Working…'}</span>{' '}
+            {!bugJob && <Btn look="ghost" onClick={() => guarded(() => (work?.running && chat.work ? stopWork(chat.work, false) : stopOrchestrator(chat.project ?? '')))}>Stop</Btn>}
+          </li>
+        )}
+        <li ref={end} style={{ background: 'none', padding: 0 }} />
+      </ol>
+      {failure && (
+        <div className="sf-chat-note" role="alert">
+          {failure}
+        </div>
+      )}
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+        }}
+      >
+        <textarea ref={box} value={draft} onChange={(event) => setDraft(event.target.value)} aria-label="Message" placeholder={chat.via === 'lead' || chat.via === 'project' ? 'Message the lead…' : 'Message Claude…'} onKeyDown={(event) => event.key === 'Enter' && (event.metaKey || event.ctrlKey) && draft.trim() && (event.preventDefault(), void send())} />
+        <div className="sf-card-actions" style={{ marginTop: 0 }}>
+          {target && (
+            <Btn disabled={!draft.trim()} title="Claude answers on the side and changes nothing" onClick={ask}>
+              Ask
+            </Btn>
+          )}
+          <Btn disabled={!draft.trim()} onClick={send}>
+            Send
+          </Btn>
+        </div>
+      </form>
+    </aside>
+  )
+}
+

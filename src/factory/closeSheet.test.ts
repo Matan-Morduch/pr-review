@@ -1,0 +1,39 @@
+import { expect, test } from 'vitest'
+import { closeRowsOf, failedRows, nextRow, retried, type CloseRun } from './closeSheet'
+import { emptyWork } from '../work/work'
+
+const item = { ticket: 'AB-1', kind: 'feature' as const, tickets: [{ id: 'AB-1', title: 'One', state: 'In Review', stateType: 'started', url: '', bug: false }, { id: 'AB-2', title: 'Copy', state: 'Todo', stateType: 'unstarted', url: '', bug: false }, { id: 'AB-3', title: 'Old', state: 'Done', stateType: 'completed', url: '', bug: false }] }
+const run = (results: CloseRun['results']): CloseRun => ({ key: 'k', item: 'feature:AB-1', outcome: 'fixed', rows: ['move', 'cancel:AB-2', 'archive'], results, running: false, at: '' })
+const done = { state: 'done' as const, note: '' }
+const failed = { state: 'failed' as const, note: 'Linear timed out' }
+
+test('one row per write, and canceling a sub-ticket is never picked for you', () => {
+  expect(closeRowsOf(item, null, { name: 'In Review', type: 'started' }, 'fixed').map((row) => [row.label, row.on])).toEqual([
+    ['Move AB-1 to Done', true],
+    ['Cancel AB-2', false],
+    ['Archive the item', true],
+  ])
+  expect(closeRowsOf(item, null, { name: 'In Review', type: 'started' }, 'not-a-bug')[0].label).toBe('Move AB-1 to Canceled')
+  expect(closeRowsOf(item, null, { name: 'Done', type: 'completed' }, 'fixed').map((row) => row.id)).toEqual(['cancel:AB-2', 'archive'])
+})
+
+test('an alert has its reply, until it was sent', () => {
+  const alert = { ...emptyWork('w-aaaaaaaa', 'alert', 'vm', ''), links: [{ url: 'https://x.slack.com/archives/C1/p1', kind: 'slack' as const, addedAt: '', sentAt: null }] }
+  const bug = { ...item, kind: 'bug' as const, ticket: null }
+  expect(closeRowsOf(bug, alert, null, 'fixed')[0]).toMatchObject({ id: 'reply', on: false })
+  expect(closeRowsOf(bug, { ...alert, replySentAt: 'x' }, null, 'fixed').map((row) => row.id)).toEqual(['archive'])
+})
+
+test('a failed row does not stop the others, but the archive waits for it', () => {
+  expect(nextRow(run({}))).toBe('move')
+  expect(nextRow(run({ move: failed }))).toBe('cancel:AB-2')
+  expect(nextRow(run({ move: failed, 'cancel:AB-2': done }))).toBeNull()
+  expect(nextRow(run({ move: done, 'cancel:AB-2': done }))).toBe('archive')
+})
+
+test('a retry runs only what failed', () => {
+  const again = retried(run({ move: failed, 'cancel:AB-2': done }))
+  expect(failedRows(again)).toEqual([])
+  expect(nextRow(again)).toBe('move')
+  expect(nextRow({ ...again, results: { ...again.results, move: done } })).toBe('archive')
+})

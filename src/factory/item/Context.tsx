@@ -1,0 +1,64 @@
+import { useState } from 'react'
+import { addWorkFile, updateWork, workRawUrl, type WorkView } from '../../api'
+import { Btn } from '../ui/kit'
+import { useKept } from './store'
+
+const asBase64 = (file: File): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '')
+    reader.onerror = () => reject(new Error('The file could not be read'))
+    reader.readAsDataURL(file)
+  })
+
+export const Context = ({ work, act }: { work: WorkView; act: (run: () => Promise<unknown>) => Promise<void> }) => {
+  const [notes, setNotes] = useKept(`work:${work.id}`, 'notes', work.notes)
+  const [link, setLink] = useState('')
+  const count = work.links.length + work.files.length + (work.notes ? 1 : 0)
+  return (
+    <details className="sf-card">
+      <summary>
+        Context <span className="sf-muted">· {count === 0 ? 'notes, links and files for Claude' : `${work.links.length} links · ${work.files.length} files${work.notes ? ' · notes' : ''}`}</span>
+      </summary>
+      <label className="sf-field">
+        <span className="sf-muted">Notes</span>
+        <textarea rows={4} value={notes} onChange={(event) => setNotes(event.target.value)} />
+      </label>
+      <div className="sf-card-actions">
+        <Btn disabled={notes === work.notes} onClick={() => act(() => updateWork(work.id, { notes }))}>
+          {notes === work.notes ? 'Saved' : 'Save the notes'}
+        </Btn>
+      </div>
+      <ul>
+        {work.links.map((entry) => (
+          <li key={entry.url}>
+            <a href={entry.url} target="_blank" rel="noreferrer">
+              {entry.url}
+            </a>{' '}
+            <Btn look="ghost" aria-label={`Remove ${entry.url}`} onClick={() => act(() => updateWork(work.id, { removeLink: entry.url }))}>
+              Remove
+            </Btn>
+          </li>
+        ))}
+        {work.files.map((file) => (
+          <li key={file.name}>
+            <a href={workRawUrl(work.id, file.name, 'files')} target="_blank" rel="noreferrer">
+              {file.name}
+            </a>
+          </li>
+        ))}
+      </ul>
+      <div className="sf-section-head">
+        <input value={link} onChange={(event) => setLink(event.target.value)} placeholder="Paste a link" aria-label="Add a link" style={{ flex: 1, width: 'auto' }} />
+        <Btn disabled={!link.trim()} onClick={() => act(() => updateWork(work.id, { addLink: link.trim() }).then(() => setLink('')))}>
+          Add link
+        </Btn>
+        <input type="file" aria-label="Add a file" style={{ width: 'auto' }} onChange={(event) => {
+          const file = event.target.files?.[0]
+          if (file) void act(async () => addWorkFile(work.id, { name: file.name, type: file.type, data: await asBase64(file) }))
+          event.target.value = ''
+        }} />
+      </div>
+    </details>
+  )
+}
