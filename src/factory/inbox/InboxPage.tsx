@@ -257,7 +257,12 @@ export const InboxPage = () => {
       tone={row.tone}
       title={row.title}
       pill={row.project && <Pill>{row.project}</Pill>}
-      detail={[row.detail, row.since && timeAgo(row.since), row.effort].filter(Boolean).join(' · ')}
+      detail={
+        <>
+          <span className={why.has(row.key) ? undefined : 'sf-clamp'}>{row.detail}</span>
+          {[row.since && timeAgo(row.since), row.effort].filter(Boolean).join(' · ')}
+        </>
+      }
       why={
         <>
           {why.has(row.key) && row.why}

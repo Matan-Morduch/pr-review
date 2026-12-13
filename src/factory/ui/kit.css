@@ -45,6 +45,7 @@
 .sf-row.selected { background: rgb(10 132 255 / 20%); }
 .sf-row-title { font-weight: 600; color: inherit; overflow-wrap: anywhere; }
 .sf-row-detail { color: var(--sf-muted); font-size: 0.93em; overflow-wrap: anywhere; }
+.sf-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .sf-row-why { color: var(--sf-muted); font-size: 0.86em; margin-top: 2px; }
 .sf-row-actions { display: flex; gap: 6px; align-items: center; }
 .sf-chips { display: flex; gap: 6px; flex-wrap: wrap; }

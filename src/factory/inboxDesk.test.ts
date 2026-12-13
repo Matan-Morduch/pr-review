@@ -53,7 +53,7 @@ describe('counts of one page', () => {
 
   it('every row of the old list leads somewhere', () => {
     const rows = needsYouOf(inbox.blocked)
-    expect(rows.map((row) => row.action)).toEqual(['Resolve', 'Open', 'Answer', 'Read'])
+    expect(rows.map((row) => row.action)).toEqual(['Resolve', 'Answer', 'Read', 'Open'])
     expect(rows.every((row) => row.href.startsWith('?'))).toBe(true)
   })
 
