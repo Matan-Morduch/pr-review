@@ -11,6 +11,7 @@ export interface MachineLoad {
   cpuUsed?: number
   herdr?: boolean
   checkedAt: string
+  downSince?: string
 }
 
 const GB = 1024 ** 3

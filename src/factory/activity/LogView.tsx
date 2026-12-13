@@ -1,0 +1,80 @@
+import { useState } from 'react'
+import { call, useResource } from '../shell/api'
+import type { EventRow } from '../events'
+import { Btn, Empty, Group, Label, LinkBtn, Row, Segmented } from '../ui/kit'
+import { filterLog, logLine } from './activityView'
+import { searchWith, tried, Trouble, useNow } from './parts'
+
+const SHOWN = 200
+
+export const LogView = () => {
+  const now = useNow(30_000)
+  const { data, error, reload } = useResource<{ events: EventRow[] }>('/events?limit=1000', 10_000)
+  const params = new URLSearchParams(window.location.search)
+  const [words, setWords] = useState(params.get('of') ?? '')
+  const [all, setAll] = useState(params.get('all') === '1')
+  const keep = (changes: Record<string, string | null>) => window.history.replaceState(window.history.state, '', searchWith(changes))
+  const found = filterLog(data?.events ?? [], words, !all)
+  return (
+    <>
+      <div className="act-filter">
+        <Label>Log · every automatic write and where it wrote</Label>
+        <div className="sf-right">
+          <input
+            type="search"
+            value={words}
+            placeholder="Ticket, #PR or words"
+            aria-label="Filter the log"
+            onChange={(event) => {
+              setWords(event.target.value)
+              keep({ of: event.target.value.trim() })
+            }}
+          />
+          <Segmented
+            label="What to show"
+            value={all ? 'all' : 'writes'}
+            choices={[
+              { value: 'writes', label: 'Writes' },
+              { value: 'all', label: 'Everything' },
+            ]}
+            onChange={(value) => {
+              setAll(value === 'all')
+              keep({ all: value === 'all' ? '1' : null })
+            }}
+          />
+        </div>
+      </div>
+      <Trouble error={error} />
+      {data && found.length === 0 && (
+        <Empty title={words ? `Nothing about "${words}"` : 'Nothing was written yet'}>Every write to Linear, GitHub and Slack that goes through the app shows here, with Undo for ticket moves.</Empty>
+      )}
+      {found.length > 0 && (
+        <Group label="Log">
+          {found.slice(0, SHOWN).map((event) => {
+            const line = logLine(event, now)
+            return (
+              <Row
+                key={event.id}
+                id={`event:${event.id}`}
+                tone={line.tone}
+                title={line.title}
+                detail={line.detail}
+                actions={
+                  <>
+                    {line.url && (
+                      <LinkBtn href={line.url} external look="ghost">
+                        Open
+                      </LinkBtn>
+                    )}
+                    {line.undo && <Btn busyText="Undoing…" onClick={() => tried(() => call('/events/undo', { id: event.id }), 'Undone').then(reload)}>Undo</Btn>}
+                  </>
+                }
+              />
+            )
+          })}
+        </Group>
+      )}
+      {found.length > SHOWN && <div className="sf-muted">{found.length - SHOWN} older ones. Filter to find them.</div>}
+    </>
+  )
+}

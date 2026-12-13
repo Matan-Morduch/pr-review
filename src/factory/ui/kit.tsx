@@ -176,6 +176,12 @@ export const Sheet = ({ title, children, actions, onClose, wide }: { title: stri
       if (before instanceof HTMLElement) before.focus()
     }
   }, [])
+  // A button that goes away after its click leaves the focus on the page itself, outside the sheet.
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => event.key === 'Escape' && document.activeElement === document.body && onClose()
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onClose])
   return createPortal(
     <div
       className="sf sf-overlay"
@@ -186,7 +192,7 @@ export const Sheet = ({ title, children, actions, onClose, wide }: { title: stri
         onClose()
       }}
     >
-      <div ref={box} className={wide ? 'sf-sheet wide' : 'sf-sheet'} role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1} onKeyDown={keepFocusInside}>
+      <div ref={box} className={wide ? 'sf-sheet sf-wide' : 'sf-sheet'} role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1} onKeyDown={keepFocusInside}>
         <h2 id={id}>{title}</h2>
         {children}
         {actions && <div className="sf-sheet-actions">{actions}</div>}

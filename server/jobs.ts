@@ -12,6 +12,7 @@ import { machineOfProject } from './machines.ts'
 import { noteMovesOf, rememberStates } from './ticketMoves.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { readTranscript, repoRoot, runRemoteNode, syncTool } from './vm.ts'
+import { jobWrite } from '../src/factory/activity/jobWrites.ts'
 import { devtestBadges, mediaDirOf } from '../src/hub/devtest.ts'
 import { copyMedia } from './media.ts'
 import { actionOfJob } from '../src/factory/autopilotWork.ts'
@@ -137,7 +138,8 @@ export const afterJob =
       await changeJob(id, (job) => ({ ...job, reached, state: status === 'done' ? 'done' : 'failed', finishedAt: new Date().toISOString(), answer: job.stopped ? 'Stopped by you before it finished.' : result.slice(0, MAX_ANSWER), result: status === 'done' && !job.stopped ? parseJobResult(result) : null }))
       const job = await withPlannedMoves(id)
       if (!job) return
-      events.note({ type: `job.${job.state}`, by: job.by, ticket: job.ticket, text: `${JOB_TITLE[job.kind]} · ${job.subject}: ${jobSummary(job)}`.slice(0, 400), data: { job: job.id, kind: job.kind } })
+      const write = jobWrite(job)
+      events.note({ type: `job.${job.state}`, by: job.by, ticket: job.ticket, text: `${JOB_TITLE[job.kind]} · ${job.subject}: ${jobSummary(job)}`.slice(0, 400), where: write.where, url: write.url, data: { job: job.id, kind: job.kind, ...(write.wrote ? { wrote: write.wrote } : {}), ...(write.fixed === undefined ? {} : { fixed: write.fixed }) } })
       const { sessionId, cwd } = job
       if (job.state === 'done' && keepsSession(job.kind) && sessionId && cwd) {
         await change((before) => ({ ...before, sessions: { ...before.sessions, [sessionKey(job)]: { sessionId, cwd } } }))
@@ -147,6 +149,7 @@ export const afterJob =
           await adoptFix({ ticket: job.ticket, prUrl, worktree, sessionId, cwd }).catch((error: unknown) => console.error(`[pr-review] the session of job ${id} could not be attached to its pull request`, error))
         }
       }
+      if (await sendWaitingMessage(job)) return
       if (job.state === 'done' && MEDIA_KINDS.has(job.kind)) {
         const machine = await machineOfProject(job.ticket)
         await copyMedia(job.id, machine.host).catch((error: unknown) => console.error(`[pr-review] the pictures of job ${id} could not be copied`, error))
@@ -263,6 +266,8 @@ const tick = async () => {
 
 registerTimer({ name: 'jobs', label: 'Jobs', everyMs: TICK_MS, safety: 'outward', run: tick })
 
+export const dailyRuns = async () => (await read()).daily
+
 export const allJobs = async (): Promise<Job[]> => (await read()).jobs
 
 export const listJobs = async (ticket: string) => {
@@ -352,11 +357,39 @@ export const rewriteReport = async (body: Record<string, unknown>) => {
   return continueJob(job, rewritePrompt(mediaDirOf(job.id)))
 }
 
+const messagePrompt = (text: string) => `Message from Matan:\n${text}\n\n${AFTER_MESSAGE}`
+
+const sendWaitingMessage = async (job: Job): Promise<boolean> => {
+  if (!job.waitingMessage || job.stopped || !job.sessionId || !job.cwd) return false
+  const text = job.waitingMessage
+  await changeJob(job.id, (before) => ({ ...before, waitingMessage: null }))
+  try {
+    await continueJob(job, messagePrompt(text))
+    return true
+  } catch (error) {
+    await changeJob(job.id, (before) => ({ ...before, waitingMessage: text }))
+    console.error(`[pr-review] the waiting message of job ${job.id} could not be sent`, error)
+    return false
+  }
+}
+
+export const waitingMessageOf = async (id: string): Promise<string | null> => (await findJob(id)).waitingMessage ?? null
+
+export const takeWaitingMessage = async (id: string): Promise<string | null> => {
+  const { waitingMessage = null } = await findJob(id)
+  await changeJob(id, (before) => ({ ...before, waitingMessage: null }))
+  return waitingMessage
+}
+
 export const messageAgent = async (body: Record<string, unknown>) => {
   const job = await findJob(typeof body.id === 'string' ? body.id : '')
   const text = typeof body.text === 'string' ? body.text.trim().slice(0, MAX_MESSAGE) : ''
   if (!text) throw new HttpError(400, 'Write a message first')
-  return continueJob(job, `Message from Matan:\n${text}\n\n${AFTER_MESSAGE}`)
+  if (body.queue === true && job.state === 'running') {
+    await changeJob(job.id, (before) => ({ ...before, waitingMessage: [before.waitingMessage, text].filter(Boolean).join('\n\n') }))
+    return { ok: true, waits: true }
+  }
+  return continueJob(job, messagePrompt(text))
 }
 
 const AGENT_TRANSCRIPT = 400

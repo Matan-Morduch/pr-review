@@ -9,6 +9,8 @@ import './watchers.ts'
 import { inboxRoute } from './inbox.ts'
 import { actingAs } from './actor.ts'
 import { settingsRoute } from './settings.ts'
+import { missedTimers } from '../src/factory/watchdog.ts'
+import { activityRoute } from './activity.ts'
 import { sandboxRoute } from './sandbox/route.ts'
 import { saveSecureAddress, secureAddress } from './secureAddress.ts'
 import { randomUUID } from 'node:crypto'
@@ -568,7 +570,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/file' && req.method === 'GET') {
     return loadFileSource(requireRef(url), url.searchParams.get('path') ?? '', url.searchParams.get('sha') ?? '')
   }
-  if (url.pathname === '/timers' && req.method === 'GET') return { timers: timerStates() }
+  if (url.pathname === '/timers' && req.method === 'GET') return { timers: timerStates(), missed: missedTimers(timerStates(), Date.now()) }
   if (url.pathname === '/stream/connections' && req.method === 'GET') return { open: connections() }
   if (url.pathname === '/items' || url.pathname === '/item') return itemsRoute(req.method ?? 'GET', url)
   if (url.pathname.startsWith('/inbox')) return inboxRoute(req.method ?? 'GET', url, () => requireJson(req))
@@ -576,6 +578,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname.startsWith('/events')) return eventsRoute(req.method ?? 'GET', url, () => requireJson(req))
   if (url.pathname.startsWith('/settings')) return settingsRoute(req.method ?? 'GET', url, () => requireJson(req))
   if (/^\/(autopilot|proposals|send-queue)\b/.test(url.pathname)) return autopilotRoute(req.method ?? 'GET', url, () => requireJson(req))
+  if (url.pathname.startsWith('/activity')) return activityRoute(req.method ?? 'GET', url, () => requireJson(req))
   if (url.pathname.startsWith('/sandbox')) return sandboxRoute(req.method ?? 'GET', url)
   if (url.pathname === '/order-log' && req.method === 'GET') return { entries: await readOrderLog() }
   if (url.pathname === '/order-log' && req.method === 'PUT') return upsertOrderEntry(await requireJson(req))

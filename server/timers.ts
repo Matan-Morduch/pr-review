@@ -95,6 +95,16 @@ export const createTimers = (env: Env, clock: () => number = Date.now) => {
       await tick(entry)
       return true
     },
+    // For the sandbox: the timer looks as if it stopped ticking, so the pages that warn about it can be tried.
+    stall: (name: string, ticks: number): boolean => {
+      const entry = entries.get(name)
+      if (!entry) return false
+      stop(entry)
+      entry.startedAt = entry.lastAt = clock() - Math.ceil((ticks + 0.2) * entry.spec.everyMs)
+      entry.handle = setInterval(() => undefined, 24 * 60 * 60_000)
+      entry.handle.unref()
+      return true
+    },
     states: (): TimerState[] =>
       [...entries.values()].map(({ spec, handle, startedAt, lastAt, error, open }) => {
         const from = Math.max(startedAt ?? 0, lastAt ?? 0)
@@ -128,4 +138,5 @@ export const registerTimer = timers.register
 export const startTimers = timers.startAll
 export const stopTimers = timers.stopAll
 export const runTimerOnce = timers.runOnce
+export const stallTimer = timers.stall
 export const timerStates = timers.states

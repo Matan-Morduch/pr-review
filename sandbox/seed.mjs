@@ -20,8 +20,9 @@ const HOUR = 60 * MIN
 const DAY = 24 * HOUR
 const ago = (ms) => new Date(now - ms).toISOString()
 const sha = (text) => createHash('sha1').update(text).digest('hex')
+// Two sandboxes side by side must not share session ids: Stop finds a run by its id.
 const uuid = (text) => {
-  const hex = sha(text)
+  const hex = sha(`${root} ${text}`)
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`
 }
 const data = (name, value) => writeFileSync(path.join(root, 'data', name), JSON.stringify(value))

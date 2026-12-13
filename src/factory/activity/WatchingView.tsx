@@ -1,0 +1,82 @@
+import { type ReactNode } from 'react'
+import { call, useResource } from '../shell/api'
+import { Btn, Group, Label, LinkBtn, Row } from '../ui/kit'
+import { dailyLine, type DailyRow, type Line, mergeLines, type QueueRow, rolloutLine, type RolloutRow, sortTimers, timerLine, type TimerRow, waitLine, type WaitRow } from './activityView'
+import { tried, Trouble, useAskAgain, useNow } from './parts'
+
+interface Watching {
+  rollouts: RolloutRow[]
+  waits: WaitRow[]
+  waitsError: string | null
+  daily: DailyRow[]
+}
+
+const LineRow = ({ id, line, href, children }: { id: string; line: Line; href?: string; children?: ReactNode }) => <Row id={id} tone={line.tone} title={line.title} detail={line.detail} href={href} actions={children} />
+
+export const WatchingView = () => {
+  const now = useNow()
+  const timers = useResource<{ timers: TimerRow[] }>('/timers', 10_000)
+  useAskAgain(timers.reload, 10_000)
+  const queue = useResource<{ entries: QueueRow[] }>('/merge-queue', 15_000)
+  const watching = useResource<Watching>('/activity/watching', 30_000)
+  const { rollouts = [], waits = [], daily = [] } = watching.data ?? {}
+  const merging = mergeLines(queue.data?.entries ?? [], now).lines.find((line) => line.tone === 'moving')
+  const act = (path: string, body: unknown, said?: string) => tried(() => call(path, body), said).then(watching.reload)
+  const more: Record<string, string> = { 'merge-queue': merging ? `#${merging.entry.number} ${merging.entry.note}` : '', waits: waits.length > 0 ? `${waits.length} waiting` : '' }
+  const byHand: Record<string, ReactNode> = {
+    waits: <Btn onClick={() => act('/waits/check', {}, 'Claude reads the wait threads')}>Check now</Btn>,
+    alerts: <Btn onClick={() => act('/work/alerts', {}, 'Claude reads the alert channels')}>Read now</Btn>,
+  }
+  const rolloutAct = (rollout: RolloutRow, action: 'recheck' | 'hide') => act(`/automation/rollouts?ticket=${rollout.ticket}`, { ids: [rollout.id], action })
+  return (
+    <>
+      <Label>Watching · every timer, last and next tick</Label>
+      <Trouble error={timers.error ?? watching.error} />
+      <Group label="Timers">
+        {sortTimers(timers.data?.timers ?? [], now).map((timer) => (
+          <LineRow key={timer.name} id={`timer:${timer.name}`} line={timerLine(timer, now, more[timer.name])}>
+            {byHand[timer.name]}
+          </LineRow>
+        ))}
+      </Group>
+      <Label>Rollouts · {rollouts.length} watched</Label>
+      <Group label="Rollouts">
+        {rollouts.length === 0 && <Row title="No merged fix is on its way to demo" />}
+        {rollouts.map((rollout) => (
+          <LineRow key={rollout.id} id={`rollout:${rollout.id}`} line={rolloutLine(rollout, now)} href={`?pr=${encodeURIComponent(`${rollout.repo}#${rollout.number}`)}`}>
+            {rollout.state !== 'on-demo' && <Btn onClick={() => rolloutAct(rollout, 'recheck')}>Check again</Btn>}
+            <Btn onClick={() => rolloutAct(rollout, 'hide')}>{rollout.state === 'on-demo' ? 'Clear' : 'Stop watching'}</Btn>
+          </LineRow>
+        ))}
+      </Group>
+      <Label>Waits · {waits.length}</Label>
+      <Trouble error={watching.data?.waitsError ?? null} />
+      <Group label="Waits">
+        {waits.length === 0 && <Row title="You are not waiting for anybody" />}
+        {waits.map((wait) => (
+          <LineRow key={wait.ticket} id={`wait:${wait.ticket}`} line={waitLine(wait, now)}>
+            {wait.thread && (
+              <LinkBtn href={wait.thread} external look="ghost">
+                Thread
+              </LinkBtn>
+            )}
+            {wait.state !== 'waiting' && <Btn onClick={() => act('/waits/again', { ticket: wait.ticket })}>Wait a week more</Btn>}
+            <Btn onClick={() => act('/waits/stop', { ticket: wait.ticket })}>Stop waiting</Btn>
+          </LineRow>
+        ))}
+      </Group>
+      {daily.length > 0 && (
+        <>
+          <Label>Scheduled reads</Label>
+          <Group label="Scheduled reads">
+            {daily.map((row) => (
+              <LineRow key={`${row.kind}-${row.ticket}`} id={`daily:${row.kind}:${row.ticket}`} line={dailyLine(row, now)}>
+                <Btn onClick={() => act(`/jobs?ticket=${row.ticket}`, { kind: row.kind, subject: row.ticket, input: {} }, 'Started. It shows under Now.')}>{row.kind === 'spec-sync' ? 'Compare now' : 'Scan now'}</Btn>
+              </LineRow>
+            ))}
+          </Group>
+        </>
+      )}
+    </>
+  )
+}

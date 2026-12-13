@@ -19,7 +19,7 @@ const lastActivity = (key: string): string => {
   return last ? last.text.replace(/\s+/g, ' ').trim().slice(0, ACTIVITY) : ''
 }
 
-export const listAgents = async () => {
+export const listAgents = async (all = false) => {
   const [jobs, { items }, hub, sessions, machines] = await Promise.all([jobAgents(), listWork(), loadHub(false), herdrAgents(), allMachines()])
   const machineOfRun = (key: string | undefined) => {
     const run = key ? activeRuns().find((active) => active.key === key) : undefined
@@ -75,6 +75,7 @@ export const listAgents = async () => {
         machine: machineOfHost(run.host, machines, hostname()),
       }
     })
-  const all = shownAgents([...others, ...sessions, ...linked])
-  return { jobs: all, counts: agentCounts(all) }
+  const found = [...others, ...sessions, ...linked]
+  const shown = all ? found : shownAgents(found)
+  return { jobs: shown, counts: agentCounts(shown) }
 }

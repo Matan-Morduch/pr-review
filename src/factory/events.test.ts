@@ -90,7 +90,7 @@ describe('the measures', () => {
       event('run.double', '08T12:01'),
       event('merge.merged', '09T10:00', { pr: 'a/b#1' }),
     ]
-    expect(measuresOf(events, '2026-12-07', '2026-12-14')).toEqual({ since: '2026-12-01T10:00:00Z', clicksPerPr: 15, mergedPrs: 1, blockedWaitMs: 3_600_000, doubleRuns: 1, runs: 1, cost: 2, costPerMergedPr: 2 })
+    expect(measuresOf(events, '2026-12-07', '2026-12-14')).toEqual({ since: '2026-12-01T10:00:00Z', clicksPerPr: 15, mergedPrs: 1, blockedWaitMs: 3_600_000, doubleRuns: 1, runs: 1, cost: 2, costPerMergedPr: 2, demoChecks: 0, demoFailed: 0 })
   })
 
   it('has a median of nothing, odd and even lists', () => {

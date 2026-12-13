@@ -1,3 +1,4 @@
+import { ActivityPage } from './activity/ActivityPage'
 import { WorkPage } from './work/WorkPage'
 import { Empty, Title } from './ui/kit'
 import { type Route, routeOf } from './shell/routes'
@@ -12,7 +13,11 @@ const Soon = ({ route }: { route: Route }) => (
   </div>
 )
 
-const pageOf = (route: Route) => (route.at === 'work' ? <WorkPage view={route.view} /> : <Soon route={route} />)
+const pageOf = (route: Route) => {
+  if (route.at === 'work') return <WorkPage view={route.view} />
+  if (route.at === 'activity') return <ActivityPage key={route.view} view={route.view} />
+  return <Soon route={route} />
+}
 
 export const factoryPage = (search: string) => {
   const route = routeOf(search)
