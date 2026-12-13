@@ -4,6 +4,7 @@ import { openStream } from './stream.ts'
 import { connections, wrote } from './topics.ts'
 import './watchers.ts'
 import { actingAs } from './actor.ts'
+import { settingsRoute } from './settings.ts'
 import { sandboxRoute } from './sandbox/route.ts'
 import { saveSecureAddress, secureAddress } from './secureAddress.ts'
 import { randomUUID } from 'node:crypto'
@@ -565,6 +566,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/timers' && req.method === 'GET') return { timers: timerStates() }
   if (url.pathname === '/stream/connections' && req.method === 'GET') return { open: connections() }
   if (url.pathname.startsWith('/events')) return eventsRoute(req.method ?? 'GET', url, () => requireJson(req))
+  if (url.pathname.startsWith('/settings')) return settingsRoute(req.method ?? 'GET', url, () => requireJson(req))
   if (url.pathname.startsWith('/sandbox')) return sandboxRoute(req.method ?? 'GET', url)
   if (url.pathname === '/order-log' && req.method === 'GET') return { entries: await readOrderLog() }
   if (url.pathname === '/order-log' && req.method === 'PUT') return upsertOrderEntry(await requireJson(req))
