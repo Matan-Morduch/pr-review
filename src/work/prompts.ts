@@ -173,15 +173,47 @@ const GOAL_FIELDS = 'In that line, started lists every slice that has begun, don
 const resumeText = (already: readonly string[]) =>
   already.length > 0 ? `${already.join(', ')} ${already.length === 1 ? 'was' : 'were'} already started by an earlier run that stopped. First look at the worktree, the branches and the pull requests to see how far each got, keep the work already there, and go on from that point.` : ''
 
-export const launchPrompt = (slices: readonly Slice[], mode: LaunchMode, parallel: number, ticket: string | null, already: readonly string[] = []) =>
-  mode === 'stacked'
+const STACK_SHAPE = (ticket: string | null) =>
+  `Each slice gets its own branch and its own draft pull request. The first is based on master; every other one is based on the branch of the slice before it, and its pull request targets that branch. Put ${ticket ?? 'the ticket'} and the slice id in each title, and in each description the whole stack in order with this one marked.`
+
+const dependsText = (slices: readonly Slice[]) => {
+  const lines = slices.filter((slice) => slice.dependsOn.length > 0).map((slice) => `${slice.id} on ${slice.dependsOn.join(', ')}`)
+  return lines.length > 0 ? `What each slice needs: ${lines.join('; ')}. The others need nothing before them.` : 'No slice needs another one before it.'
+}
+
+const spreadStackPrompt = (slices: readonly Slice[], parallel: number, ticket: string | null, already: readonly string[]) =>
+  [
+    'Step: build, as a stack of draft pull requests, spread over the machines below where that makes it faster.',
+    resumeText(already),
+    `The stack, in this order: ${slices.map((slice) => `${slice.id} (${slice.title})`).join(' → ')}.`,
+    dependsText(slices),
+    SLICE_STAGES,
+    STACK_SHAPE(ticket),
+    `You lead. Build each slice here with a subagent, or hand it to a Claude session in herdr on another machine from the list below when that makes the stack faster: when a slice can be built at the same time as another one because it does not need that one's code. A slice can start once every slice it needs has its branch pushed. Base it on the branch of the slice before it in the stack when that is pushed, otherwise on the last slice it needs, and rebase it onto the slice before it once that one is ready. At most ${parallel} slices in progress at a time, here and in sessions together. When the slices can only be built one after another anyway, build them here.`,
+    `Name each session ${ticket ? ticket.toLowerCase() : 'work'}-<slice id in lower case>. Its prompt holds the slice's tasks and the spec folder, its branch and the branch its pull request targets, the full stint chain above, the title and description rule, that it never merges or marks a pull request ready, and that it opens its draft pull request only once polishing is done.`,
+    'Sessions open only when your answer ends. So in a run where you hand slices off: push the branches they start from, write the [session] line and the "[slice:ID] started" line for each, and end your answer right away; the app opens them and starts you again at once to build your own slices. When only slices that sessions build are left, end your answer: the app watches GitHub and starts you again as soon as a session opens its draft pull request, so you can restack, point each pull request at the right branch and start what it unblocks.',
+    'When an earlier slice changes after a later one is built, rebase the later branches onto it so the stack stays straight; rebase a session\'s branch only after its draft pull request is open.',
+    'Never merge and never mark a pull request ready.',
+    SLICE_PROGRESS,
+    'Run each subagent of your own in the foreground and wait for it: a subagent still working in the background is stopped when your answer ends. Do not end your answer while a slice of your own is still being built. When you are blocked and need Matan, say which slices are done, which one stopped where, and what is left.',
+    ANSWER_LAST,
+    `${GOAL_FIELDS} done also lists the slices built in sessions whose draft pull request is open.`,
+    GOAL_JSON,
+  ]
+    .filter(Boolean)
+    .join('\n')
+
+export const launchPrompt = (slices: readonly Slice[], mode: LaunchMode, parallel: number, ticket: string | null, already: readonly string[] = [], spread = false) =>
+  mode === 'stacked' && spread
+    ? spreadStackPrompt(slices, parallel, ticket, already)
+    : mode === 'stacked'
     ? [
         'Step: build, as a stack of draft pull requests.',
         resumeText(already),
         `Build these slices one after another, in this order: ${slices.map((slice) => `${slice.id} (${slice.title})`).join(' → ')}.`,
         SLICE_STAGES,
         'Start the next slice only when the one before it is polished.',
-        `Each slice gets its own branch and its own draft pull request. The first is based on master; every other one is based on the branch of the slice before it, and its pull request targets that branch. Put ${ticket ?? 'the ticket'} and the slice id in each title, and in each description the whole stack in order with this one marked.`,
+        STACK_SHAPE(ticket),
         'When an earlier slice changes after a later one is built, rebase the later branches onto it so the stack stays straight.',
         'Never merge and never mark a pull request ready.',
         SLICE_PROGRESS,

@@ -1,4 +1,5 @@
 import { allMachines, machineLoads } from './machines.ts'
+import { githubToken } from './store.ts'
 import { COMMON, runRemoteNode } from './vm.ts'
 import type { MachineLoad } from '../src/hub/machinePick.ts'
 import { machinesText, type OpenedSession, placeSession, type SessionRequest } from '../src/work/sessions.ts'
@@ -67,4 +68,14 @@ export const openSessions = async (requests: readonly SessionRequest[]): Promise
     if (load && !result.error) Object.assign(load, { sessions: load.sessions + 1, freeMemBytes: Math.max(0, load.freeMemBytes - SESSION_MEMORY) })
   }
   return opened
+}
+
+export const branchPr = async (branch: string): Promise<number | null> => {
+  const [owner] = REPO.split('/')
+  const response = await fetch(`https://api.github.com/repos/${REPO}/pulls?state=open&head=${encodeURIComponent(`${owner}:${branch}`)}`, {
+    headers: { Authorization: `Bearer ${await githubToken()}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'pr-review-local' },
+  })
+  if (!response.ok) throw new Error(`GitHub answered ${response.status} for the pull requests of ${branch}`)
+  const pulls = (await response.json()) as { number?: unknown }[]
+  return typeof pulls[0]?.number === 'number' ? pulls[0].number : null
 }

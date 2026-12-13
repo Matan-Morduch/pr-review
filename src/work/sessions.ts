@@ -106,3 +106,13 @@ export const sessionsNotice = (opened: readonly OpenedSession[], names: readonly
     )
     .join('\n')
 }
+
+export const sessionPrefix = (ticket: string | null) => `${(ticket ?? 'work').toLowerCase()}-`
+
+export const sliceSessions = (order: readonly string[], sessions: readonly OpenedSession[], ticket: string | null): Record<string, OpenedSession> =>
+  Object.fromEntries(
+    order.flatMap((id) => {
+      const session = sessions.findLast((candidate) => !candidate.error && candidate.name === `${sessionPrefix(ticket)}${id.toLowerCase()}`)
+      return session ? [[id, session]] : []
+    }),
+  )

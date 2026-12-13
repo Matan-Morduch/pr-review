@@ -126,6 +126,7 @@ export interface LaunchState {
   started: string[]
   at: string
   goal?: BuildGoal
+  spread?: boolean
 }
 
 export interface IdeaDoc {

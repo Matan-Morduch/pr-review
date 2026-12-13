@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MachineLoad } from '../hub/machinePick'
-import { machinesText, MAX_SESSIONS_PER_RUN, placeSession, sessionRequests, sessionsNotice } from './sessions'
+import { machinesText, MAX_SESSIONS_PER_RUN, placeSession, sessionRequests, sessionsNotice, sliceSessions } from './sessions'
 
 const GB = 1024 ** 3
 const load = (id: string, over: Partial<MachineLoad> = {}): MachineLoad => ({ id, reachable: true, problems: [], cpus: 8, load1: 1, freeMemBytes: 30 * GB, totalMemBytes: 64 * GB, freeDiskBytes: 200 * GB, sessions: 1, herdr: true, checkedAt: '2026-12-13T00:00:00Z', ...over })
@@ -71,5 +71,17 @@ describe('sessionsNotice', () => {
     expect(sessionsNotice([{ name: 'a', machine: 'homebox', branch: 'b', at: 'x', moved: 'dev-vm has no herdr' }, { name: 'c', machine: 'dev-vm', branch: 'd', at: 'x', error: 'no room' }], names)).toBe(
       'Opened a on homebox in herdr, on branch b. Moved there because dev-vm has no herdr.\nCould not open c: no room',
     )
+  })
+})
+
+describe('sliceSessions', () => {
+  const at = '2026-12-13T00:00:00.000Z'
+  it('maps each slice to the latest session that opened under its name, skipping sessions that failed', () => {
+    const sessions = [
+      { name: 'ancr-1-s2', machine: 'dev-vm', branch: 'old', at },
+      { name: 'ancr-1-s2', machine: 'anchor-mac', branch: 's2', at },
+      { name: 'ancr-1-s3', machine: 'homebox', branch: 's3', at, error: 'herdr is not installed' },
+    ]
+    expect(sliceSessions(['S1', 'S2', 'S3'], sessions, 'ANCR-1')).toEqual({ S2: sessions[1] })
   })
 })
