@@ -3,6 +3,7 @@ import type { ViewedState } from '../lib/viewed'
 import { keptOrder, mergePlacement, placeUnsorted } from './orderCheck'
 import { parseReviewResult } from './prompts'
 import { SESSION_IN_USE } from './sendReview'
+import { orderBefore } from './orderUndo'
 import { assignSections, parsePlan, snapshotKeys } from './sections'
 import { openCycle, type ReviewCycle, type ReviewState, type Section, type SectionPlan } from './types'
 
@@ -60,6 +61,14 @@ const newCycle = (state: ReviewState, headSha: string): ReviewCycle => ({
 
 export const withOpenCycle = (state: ReviewState, headSha: string): ReviewState =>
   openCycle(state) ? state : { ...state, cycles: [...state.cycles, newCycle(state, headSha)] }
+
+// After a push the steps stay, with what you have not read in them, so only the new lines need a place.
+export const withStepsKept = (state: ReviewState): ReviewState => {
+  const open = openCycle(state)
+  const last = state.cycles[state.cycles.length - 2]
+  if (!open || open.sections || !last?.sections) return state
+  return mapOpenCycle(state, (cycle) => ({ ...cycle, sections: last.sections, lineKeys: last.lineKeys, headSha: last.headSha }))
+}
 
 export const mapOpenCycle = (state: ReviewState, change: (cycle: ReviewCycle) => ReviewCycle): ReviewState => ({
   ...state,
@@ -138,7 +147,6 @@ export const orderAfterReview = (state: ReviewState, headNow: string, headAtSend
   if (pendingFiles === 0) return { start: false, why: 'every changed line is viewed' }
   const open = openCycle(state)
   if (open?.sections && open.headSha === headNow) return { start: false, why: 'this commit already has an order' }
-  if (open && open.comments.length > 0 && open.sections) return { start: false, why: 'the open cycle already holds comments on its order' }
   return { start: true }
 }
 
@@ -179,6 +187,8 @@ export const applyOrderAnswer = (
   diffs: ReadonlyMap<string, ParsedDiff>,
   viewed: ViewedState,
   headSha: string,
+  // 'auto': keep what it replaces, for Undo. 'repair': the second pass of an order, so what was kept stays.
+  by: 'auto' | 'repair' | 'you' = 'you',
 ): AppliedOrder | null => {
   const open = state.cycles[state.cycles.length - 1]
   if (!open || open.sentAt) return null
@@ -192,7 +202,7 @@ export const applyOrderAnswer = (
   const moved = withStepIds(handled, open, renamed)
   return {
     state: {
-      ...mapOpenCycle(handled, () => ({ ...moved.cycle, sections, carried: false, lineKeys: snapshotKeys(diffs), headSha })),
+      ...mapOpenCycle(handled, () => ({ ...moved.cycle, sections, carried: false, lineKeys: snapshotKeys(diffs), headSha, before: by === 'auto' ? orderBefore(state) : by === 'repair' ? moved.cycle.before : undefined })),
       ...(moved.toolNotes ? { toolNotes: moved.toolNotes } : {}),
     },
     sections,

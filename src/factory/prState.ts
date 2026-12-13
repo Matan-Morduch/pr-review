@@ -92,6 +92,8 @@ export interface PrFacts {
   working?: { what: string; forMs: number; tools: number } | null
   ordering?: { progress: string } | null
   hasSession: boolean
+  // An action needed a session and the app could not pick one by itself: why.
+  sessionWanted?: string | null
   order?: { step: number; steps: number; viewed: number; cycle: number; newLines?: number | null } | null
   allViewed: boolean
   started: boolean
@@ -270,16 +272,16 @@ const open = (facts: PrFacts): Candidate[] => {
     noteOnly: true,
   }))
   const reviewing = !settled && !working && !ordering
-  add(!facts.hasSession && !settled && !(facts.allViewed && facts.requests === 0), () => ({
+  add(!facts.hasSession && facts.sessionWanted, () => ({
     id: 'needs-session',
     label: 'Needs a session',
-    sub: 'The app found no free session in this PR’s own worktree',
+    sub: facts.sessionWanted ?? '',
     shape: 'needs-you',
     primary: { id: 'pick-session', label: 'Choose where Claude works' },
     side: [],
   }))
   // With requests waiting, the next move is sending them: an order made now would be out of date after Claude's turn.
-  add(facts.hasSession && reviewing && facts.requests === 0 && !order && !facts.allViewed && !orderFailed, () => ({
+  add(facts.mine && reviewing && facts.requests === 0 && !order && !facts.allViewed && !orderFailed, () => ({
     id: 'no-order',
     label: 'No order',
     sub: 'Claude has not ordered this PR yet',
@@ -295,24 +297,24 @@ const open = (facts: PrFacts): Candidate[] => {
     primary: { id: 'send', label: `Send review (${facts.requests})` },
     side: [order ? REORDER : { id: 'order', label: 'Order the review' }],
   }))
-  add((order || facts.allViewed) && !settled, () => {
+  add((order || facts.allViewed || !facts.mine) && !settled, () => {
     const cycle = order && order.cycle > 1 ? `Cycle ${order.cycle} · ` : ''
     const where = facts.allViewed
       ? order ? `All ${order.steps} steps viewed` : 'Every changed line viewed'
-      : `Step ${order?.step} of ${order?.steps}`
+      : order ? `Step ${order.step} of ${order.steps}` : 'A teammate’s PR'
     return {
       id: 'in-review',
       label: 'In review',
       sub: `${cycle}${where} · ${requests}${facts.state === 'draft' ? ' · draft until the queue marks it ready' : ''}`,
       shape: 'needs-you',
-      primary: facts.allViewed ? approve : { id: 'next-step', label: 'Viewed, next step' },
-      side: order ? [REORDER] : [],
+      primary: facts.allViewed ? approve : order ? { id: 'next-step', label: 'Viewed, next step' } : null,
+      side: order ? [REORDER] : facts.mine || facts.allViewed ? [] : [{ id: 'order', label: 'Order the review' }],
     }
   })
   add(facts.openParent && !queued, () => ({
     id: 'waiting-parent',
     label: 'Waiting on parent',
-    sub: 'You can still review',
+    sub: facts.approval === 'current' ? 'It merges after its parent' : 'You can still review',
     shape: 'waiting',
     primary: { id: 'open-parent', label: `Open #${facts.openParent}` },
     side: facts.approval === 'current' && facts.mine ? [{ id: 'merge', label: 'Merge when ready' }] : [],

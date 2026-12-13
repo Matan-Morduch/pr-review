@@ -96,6 +96,7 @@ export interface VmWorktree {
 }
 
 export interface VmTargets {
+  live?: string[] | null
   worktrees: VmWorktree[]
   canCreate: boolean
 }
@@ -274,6 +275,15 @@ export const cancelQueuedRun = (ref: string) => request<{ ok: true }>(withRef('/
 export const forkPrFromLead = (ref: string) => request<{ target: { cwd: string; worktree: string; sessionId: string; started: boolean } }>(withRef('/pr/fork-lead', ref), { method: 'POST', ...json({}) })
 
 export const fetchSessionContext = (session: string) => request<{ context: number | null; window: number }>(`/api/claude/context?session=${encodeURIComponent(session)}`)
+
+export const placeNewLines = (ref: string) => request<{ outcome: string }>(withRef('/review/place', ref), { method: 'POST', ...json({}) })
+export interface OrderEvent {
+  id: string
+  text: string
+  undoneAt: string | null
+}
+export const lastOrderEvent = (ref: string) => request<{ events: OrderEvent[] }>(`/api/events?types=order.applied&limit=1&pr=${encodeURIComponent(ref.toLowerCase())}`).then(({ events }) => events[0] ?? null)
+export const undoEvent = (id: string) => request<{ text: string }>('/api/events/undo', { method: 'POST', ...json({ id }) })
 
 export const stopClaudeRun = (ref: string) =>
   request<{ ok: true }>(withRef('/claude/stop', ref), { method: 'POST', ...json({}) })

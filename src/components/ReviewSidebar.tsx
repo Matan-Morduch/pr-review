@@ -78,7 +78,7 @@ export const ReviewSidebar = ({
         </div>
       )}
 
-      {!sections && <div className="muted review-hint">No steps yet. Claude splits what you have not read into small steps, callers first. Comments work in Files too.</div>}
+      {!sections && <div className="muted review-hint">No steps yet. Order the review splits what you have not read into small steps, callers first.</div>}
 
       <ul className="tree">
         {(sections ?? []).filter((item) => !steps.isFolded(item.id)).map((item) => {

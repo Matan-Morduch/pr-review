@@ -1,6 +1,8 @@
 import { registerTimer, timerStates } from './timers.ts'
 import { attachPr } from './attachedPrs.ts'
-import { eventsRoute } from './events.ts'
+import { events, eventsRoute } from './events.ts'
+import { placeNewLines } from './placeOrder.ts'
+import { mayPlace, withOrderUndone } from '../src/review/orderUndo.ts'
 import { itemsRoute } from './items.ts'
 import { autopilotRoute } from './autopilotRun.ts'
 import { openStream } from './stream.ts'
@@ -442,7 +444,7 @@ const afterReview =
       number: ref.number,
       serialized,
       isBusy: () => currentRun(key)?.status === 'running',
-      startRun: (request) => startOrderRun(ref, request, null),
+      startRun: (request, mode) => startOrderRun(ref, request, mode),
       loadPr: async () => {
         const loaded = await loadPr(ref)
         return { title: loaded.pr.title, baseRef: loaded.pr.baseRef, headRef: loaded.pr.headRef, headSha: loaded.pr.headSha, files: loaded.files, viewed: loaded.viewed }
@@ -518,6 +520,7 @@ const afterOrder =
       },
       orderEntry: async (id) => (await readOrderLog()).find((entry) => entry.id === id) ?? null,
       recordOrder: upsertOrderEntry,
+      note: (text, cycle) => events.note({ type: 'order.applied', by: 'app', pr: key, where: 'app', text: `${text} of #${ref.number}`, undo: { kind: 'order', data: { ref: formatPrRef(ref), cycle: String(cycle) } } }),
     })
       .then((outcome) => {
         console.log(`[pr-review] ${key} after order: ${outcome}`)
@@ -530,6 +533,48 @@ const startOrderRun = (ref: PrRef, request: RunRequest, mode: OrderMode) => {
   const followUp: OrderFollowUp = { type: 'order', ref, mode }
   return startRun(keyOf(ref), { ...request, host: hostOfPr(ref) }, afterOrder(followUp), followUp)
 }
+
+events.onUndo('order', async ({ ref: name, cycle }) => {
+  const ref = parsePrRef(name, DEFAULT_REPO)
+  if (!ref) throw new HttpError(400, 'That order names no PR')
+  if (currentRun(keyOf(ref))?.status === 'running') throw new HttpError(409, 'Claude is working on this PR. Undo it when the run is done.')
+  return serialized(reviewFile(ref), async () => {
+    const before = { ...emptyReview(), ...((await readJson(reviewFile(ref))) as Partial<ReviewState> | null) }
+    const next = withOrderUndone(before, Number(cycle))
+    if (typeof next === 'string') throw new HttpError(409, next)
+    await writeJson(reviewFile(ref), { ...next, revision: (before.revision ?? 0) + 1 })
+    return `Put back the order of #${ref.number} from before`
+  })
+})
+
+const placeFor = (ref: PrRef) =>
+  placeNewLines({
+    reviewFile: reviewFile(ref),
+    label: formatPrRef(ref),
+    isBusy: () => currentRun(keyOf(ref))?.status === 'running',
+    serialized,
+    loadPr: async () => {
+      const loaded = await loadPr(ref)
+      return { ...loaded.pr, files: loaded.files, viewed: loaded.viewed }
+    },
+    readSkill: async (typesFirst) => ({ text: await readSkill(), typesFirst: typesFirst ? await readSkillFile('types-first.md') : null }),
+    lastTypesFirst: async () => (await readOrderLog()).findLast((entry) => entry.pr === formatPrRef(ref))?.typesFirst === true,
+    startRun: (request) => startOrderRun(ref, request, 'place'),
+    recordOrder: upsertOrderEntry,
+  })
+
+// Commits that land while the page is closed. The hub already knows every head, so this asks GitHub nothing by itself.
+const placeLandedCommits = async () => {
+  for (const pr of (await loadHub(false)).projects.flatMap((project) => project.prs)) {
+    const ref = parsePrRef(`${pr.repo}#${pr.number}`, DEFAULT_REPO)
+    if (!ref || pr.state !== 'open') continue
+    const state = { ...emptyReview(), ...((await readJson(reviewFile(ref))) as Partial<ReviewState> | null) }
+    if (!mayPlace(state, pr.headSha).place) continue
+    const outcome = await placeFor(ref).catch((error: unknown) => `failed: ${error instanceof Error ? error.message : String(error)}`)
+    console.log(`[pr-review] ${keyOf(ref)} new commits: ${outcome}`)
+  }
+}
+registerTimer({ name: 'place-new-lines', label: 'New commits on PRs you are reading', everyMs: 3 * 60_000, safety: 'outward', run: placeLandedCommits })
 
 const resumedRuns = resumeKeptRuns((_key, _run, followUp) =>
   isReviewFollowUp(followUp) ? afterReview(followUp) : isOrderFollowUp(followUp) ? afterOrder(followUp) : isMergeFixFollowUp(followUp) ? afterMergeFix(followUp) : isExplainFollowUp(followUp) ? afterExplain(followUp) : isOrchestratorFollowUp(followUp) ? afterOrchestrator(followUp) : isRolloutFollowUp(followUp) ? afterRollout(followUp) : isHandoffFollowUp(followUp) ? afterHandoff(followUp) : isJobFollowUp(followUp) ? afterJob(followUp) : isWorkFollowUp(followUp) ? afterWork(followUp) : isAlertsFollowUp(followUp) ? afterAlerts(followUp) : isWaitFollowUp(followUp) ? afterWaits(followUp) : isBtwFollowUp(followUp) ? afterBtw(followUp) : isPreReviewFollowUp(followUp) ? afterPreReviewRun(followUp) : isRuleFollowUp(followUp) ? afterRule(followUp) : undefined,
@@ -793,6 +838,10 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     return writeFeedbackReport(requireRef(url))
   }
   if (url.pathname === '/review' && req.method === 'GET') return { review: await readJson(reviewFile(requireRef(url))) }
+  if (url.pathname === '/review/place' && req.method === 'POST') {
+    await requireJson(req)
+    return placeFor(requireRef(url)).then((outcome) => ({ outcome }))
+  }
   if (url.pathname === '/review' && req.method === 'PUT') {
     const file = reviewFile(requireRef(url))
     const body = await requireJson(req)

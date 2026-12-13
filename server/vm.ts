@@ -154,7 +154,22 @@ const ancestorsOf = (dir) => {
 const recentSessions = (dir) => ancestorsOf(dir).flatMap(sessionsOf)
   .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 15)
   .map(({ id, file, updatedAt, cwd }) => ({ id, updatedAt, cwd, title: firstPrompt(file) }))
+// Folders where a Claude process runs now. Null when this machine cannot tell.
+const liveFolders = () => {
+  try {
+    if (process.platform === 'darwin') return execFileSync('lsof', ['-a', '-d', 'cwd', '-c', 'claude', '-Fn'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').filter((line) => line.startsWith('n')).map((line) => line.slice(1))
+  } catch (error) { return error.status === 1 ? [] : null }
+  try {
+    return fs.readdirSync('/proc').filter((name) => /^\d+$/.test(name)).flatMap((pid) => {
+      try {
+        const words = fs.readFileSync('/proc/' + pid + '/cmdline', 'utf8').split('\0').slice(0, 2)
+        return words.some((word) => path.basename(word) === 'claude') ? [fs.readlinkSync('/proc/' + pid + '/cwd')] : []
+      } catch { return [] }
+    })
+  } catch { return null }
+}
 finish({
+  live: liveFolders(),
   worktrees: worktrees().filter((tree) => tree.branch === INPUT.branch).map((tree) => ({ ...tree, sessions: recentSessions(tree.path) })),
   canCreate: roots.some(matchesRepo),
 })
@@ -219,6 +234,7 @@ export interface VmWorktree {
 }
 
 export interface VmTargets {
+  live?: string[] | null
   worktrees: VmWorktree[]
   canCreate: boolean
 }

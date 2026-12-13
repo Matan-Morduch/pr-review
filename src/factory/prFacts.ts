@@ -29,6 +29,7 @@ export interface PrFactsInput {
   step: { at: number; of: number; viewed: number } | null
   allViewed: boolean
   openParent: number | null
+  sessionWanted?: string | null
   next: number | null
   machineDown?: PrFacts['machineDown']
   updateStopped?: PrFacts['updateStopped']
@@ -89,6 +90,7 @@ export const prFactsOf = (input: PrFactsInput): PrFacts => {
     working: busy && !ordering && !answersInPlace(busy.kind) ? { what: busy.kind === 'review' ? '' : runName(busy.kind), forMs: input.now - Date.parse(busy.startedAt), tools: busy.events.filter((event) => event.t === 'tool').length } : null,
     ordering: ordering ? { progress: input.orderProgress ?? '' } : null,
     hasSession: review.target !== null,
+    sessionWanted: input.sessionWanted ?? null,
     order: sections && sections.length > 0 && input.step ? { step: input.step.at, steps: input.step.of, viewed: input.step.viewed, cycle: cycle?.number ?? 1 } : null,
     allViewed: input.allViewed,
     started: review.cycles.length > 0,

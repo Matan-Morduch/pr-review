@@ -21,7 +21,7 @@ const rows: [PrStateId, Partial<PrFacts>, string, string | null, string[]][] = [
   ['working', { working: { what: '', forMs: 4 * 60_000, tools: 23 } }, 'Claude is working', null, ['Watch']],
   ['ordering', { order: null, ordering: { progress: 'about 2 min left' } }, 'Ordering', null, ['Stop']],
   ['checks-running', { order: null, started: false, checks: { state: 'running' }, preReview: 'running' }, 'Checks and pre-review running', 'Order the review', []],
-  ['needs-session', { order: null, hasSession: false }, 'Needs a session', 'Choose where Claude works', []],
+  ['needs-session', { order: null, hasSession: false, sessionWanted: 'This PR’s folder has 2 sessions' }, 'Needs a session', 'Choose where Claude works', []],
   ['no-order', { order: null }, 'No order', 'Order the review', []],
   ['ready-to-send', { requests: 4 }, 'Ready to send', 'Send review (4)', ['Reorder…']],
   ['in-review', {}, 'In review', 'Viewed, next step', ['Reorder…']],
@@ -57,6 +57,16 @@ describe('the state of a PR', () => {
     expect(state.sub).toBe('All 5 steps viewed · 0 requests')
     expect(state.primary).toMatchObject({ label: 'Approve and merge when ready', menu: [{ label: 'Approve only' }] })
     expect(prState({ ...ready, mine: false }).primary).toMatchObject({ id: 'approve', label: 'Approve' })
+  })
+
+  it('asks for a session only when something needs one', () => {
+    expect(prState({ ...quiet, order: null, hasSession: false })).toMatchObject({ id: 'no-order', notes: [] })
+  })
+
+  it('a teammate’s PR is for plain reading, with ordering on the side', () => {
+    const theirs = { ...quiet, mine: false, hasSession: false, order: null, started: false }
+    expect(prState(theirs)).toMatchObject({ id: 'in-review', primary: null, side: [{ id: 'order' }] })
+    expect(prState({ ...theirs, allViewed: true })).toMatchObject({ primary: { id: 'approve', label: 'Approve' }, side: [] })
   })
 
   it('a draft says so but does not hide the review', () => {

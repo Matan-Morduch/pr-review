@@ -88,7 +88,11 @@ export interface ReviewCycle {
   held?: ReviewHold | null
   carried?: boolean
   repliesRead?: boolean
+  before?: OrderBefore
+  orderUndoneAt?: string
 }
+
+export type OrderBefore = { sections: Section[]; lineKeys: Record<string, string[]>; headSha: string }
 
 export interface ReviewHold {
   reason: string
@@ -180,6 +184,7 @@ export interface ReviewState {
   nextCommentId: number
   handledRuns: string[]
   revision?: number
+  asksForSession?: boolean
 }
 
 export const emptyReview = (): ReviewState => ({

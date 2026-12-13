@@ -22,6 +22,7 @@ import { formatPrRef } from '../lib/prRef'
 import type { ViewedState } from '../lib/viewed'
 import type { DiffLine } from '../lib/diff'
 import { ASK_SESSION, withAnswer, withSuggestionAdded } from './answers'
+import { pickSession } from './sessionPick'
 import { useBtw } from '../lib/useBtw'
 import { useTopic } from '../lib/stream/useTopic'
 import { prTopic } from '../lib/topics'
@@ -224,6 +225,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
   useEffect(() => {
     setLoadedFor(null)
     setOrderBlocked(null)
+    setSessionWanted(null)
     setTargets(refKey ? (targetLookups.get(refKey)?.value ?? null) : null)
     queueRef.current = refKey ? readQueue(refKey) : []
     setQueueState(queueRef.current)
@@ -305,7 +307,6 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
     const found = await lookUpWithWorktree(formatPrRef(pr.ref), pr.pr.headRef)
     const tree = found.worktrees[0]
     if (!tree) throw new Error(`No checkout of ${pr.pr.headRef} on this PR's machine.`)
-    if (!stateRef.current.target) update((current) => (current.target ? current : { ...current, target: { cwd: tree.path, worktree: tree.path, sessionId: randomId(), started: false } }))
     return tree.path
   }, [update])
 
@@ -318,29 +319,36 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
     setNewSessionAsks((count) => count + 1)
   }, [followLookup])
 
+  const [sessionWanted, setSessionWanted] = useState<string | null>(null)
+  // Taking the session away is your choice too: the app does not pick it again by itself.
   const chooseTarget = useCallback(
-    (target: ReviewTarget | null) => update((current) => ({ ...current, target })),
+    (target: ReviewTarget | null) => {
+      setSessionWanted(null)
+      update((current) => ({ ...current, target, asksForSession: target === null }))
+    },
     [update],
   )
 
+  const pickByItself = useCallback(async (): Promise<string | null> => {
+    const pr = dataRef.current
+    if (!pr) return 'The pull request is not loaded yet. Try again in a moment.'
+    if (stateRef.current.asksForSession) return 'You took the session away from this PR'
+    const ref = formatPrRef(pr.ref)
+    const pick = pickSession(await lookUpTargets(ref, pr.pr.headRef, true))
+    if ('ask' in pick) return pick.ask
+    if (refKeyRef.current === ref && !stateRef.current.target) chooseTarget(pick.use)
+    return null
+  }, [chooseTarget])
+
   const ensureTarget = useCallback(async (): Promise<boolean> => {
     if (stateRef.current.target) return true
-    const pr = dataRef.current
-    if (!pr) {
-      setError('The pull request is not loaded yet. Try again in a moment.')
-      return false
-    }
-    try {
-      const found = await lookUpWithWorktree(formatPrRef(pr.ref), pr.pr.headRef)
-      const tree = found.worktrees[0]
-      if (!tree) throw new Error(`No checkout of ${pr.pr.headRef} on this PR's machine.`)
-      if (!stateRef.current.target) chooseTarget({ cwd: tree.path, worktree: tree.path, sessionId: randomId(), started: false })
-      return true
-    } catch (failure) {
-      setError(`No new Claude session could be started: ${message(failure)}`)
-      return false
-    }
-  }, [chooseTarget])
+    const why = await pickByItself().catch((failure: unknown) => `The machine could not be asked for sessions: ${message(failure)}`)
+    if (why === null) return true
+    setSessionWanted(why)
+    setError(null)
+    errorRef.current = 'Choose where Claude works first, then press it again.'
+    return false
+  }, [pickByItself])
 
   useEffect(() => {
     if (!refKey || loadedFor !== refKey || !wantsNewSession.has(refKey) || !targets) return
@@ -415,6 +423,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
             ...moved.cycle,
             sections,
             carried: false,
+            before: undefined,
             lineKeys: snapshotKeys(parsedRef.current),
             headSha: dataRef.current?.pr.headSha ?? open.headSha,
           })),
@@ -430,7 +439,9 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
     [update],
   )
 
-  const generateOrder = useCallback(async (options: { typesFirst: boolean; reason: string; keep?: boolean }) => {
+  const generateOrder = useCallback(async (options: { typesFirst: boolean; reason: string; keep?: boolean; fresh?: boolean }) => {
+    if (!(await ensureTarget())) return
+    if (options.fresh) update((current) => (current.target ? { ...current, target: { ...current.target, sessionId: randomId(), started: false } } : current))
     const pr = context()
     if (!pr) return setError('Pick a Claude session first.')
     const pending = pendingFiles(parsedRef.current, viewedRef.current)
@@ -477,7 +488,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
       startedAt: started.startedAt,
       status: 'running',
     })
-  }, [launch, update, viewedRef, recordOrder, refKey, applyOrder])
+  }, [launch, update, viewedRef, recordOrder, refKey, applyOrder, ensureTarget])
 
   const activeRunId = run?.status === 'running' ? run.id : null
   useEffect(() => {
@@ -530,6 +541,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
   const sendingReview = useRef(false)
   const sendReview = useCallback(
     async (options: { skipCheck?: boolean } = {}) => {
+      if (!(await ensureTarget())) return
       const pr = context()
       const cycle = openCycle(stateRef.current)
       if (!pr || !refKey || !cycle || cycle.comments.length === 0 || sendingReview.current) return
@@ -566,7 +578,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
         sendingReview.current = false
       }
     },
-    [launch, update, refKey, holdReview],
+    [launch, update, refKey, holdReview, ensureTarget],
   )
 
   const cancelHold = useCallback(() => update((current) => mapOpenCycle(current, (open) => ({ ...open, held: null }))), [update])
@@ -679,17 +691,14 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
 
   const askOnComment = useCallback(
     async (id: number, text: string) => {
-      const pr = context()
+      const pr = (await ensureTarget()) ? context() : null
       const thread = buildThreads(stateRef.current).find((candidate) => candidate.id === id)
-      if (!pr || !thread) {
-        setError('This PR has no Claude session yet. Choose one first.')
-        return false
-      }
+      if (!pr || !thread) return false
       const sent = await askNow(`${REPLY_KIND}${id}`, commentFollowUpPrompt(pr, thread, transcriptOf(thread), text), text)
       if (sent) appendToCommentChat(id, 'me', text)
       return sent
     },
-    [askNow, appendToCommentChat],
+    [askNow, appendToCommentChat, ensureTarget],
   )
 
   const explain = useCallback(
@@ -847,15 +856,6 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
     },
     [update],
   )
-
-  const adoptHead = useCallback((): boolean => {
-    const standing = openCycle(stateRef.current)
-    if (!standing?.sections || standing.sentAt) return false
-    const kept = keptOrder(standing.sections, parsedRef.current, viewedRef.current, standing.lineKeys)
-    if (kept.unplaced.length > 0) return false
-    applyOrder(kept.plans, new Set(kept.plans.map((plan) => plan.id)), (current) => current)
-    return true
-  }, [applyOrder, viewedRef])
 
   const carryOrder = useCallback(() => {
     const pr = dataRef.current
@@ -1197,7 +1197,6 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
     worktreePath,
     chooseTarget,
     generateOrder,
-    adoptHead,
     sendReview,
     held,
     holdChecking,
@@ -1220,6 +1219,8 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
     askOnComment,
     askAboutStep,
     askSession,
+    sessionWanted,
+    adoptNow,
     addSuggestion,
     side,
     queueOnComment,

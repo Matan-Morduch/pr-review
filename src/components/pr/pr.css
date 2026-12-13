@@ -44,3 +44,8 @@ body:has(.pr-bar) { --tabs: 104px; }
 .skip-line { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
 .pr-meta-github { padding: 4px 24px 12px; }
 .claude-replies { scroll-margin-top: calc(var(--bar) + var(--tabs) + 12px); }
+.pr-choices { display: grid; gap: 4px; }
+.pr-choices label { display: flex; gap: 10px; align-items: baseline; padding: 7px 10px; border-radius: 8px; cursor: pointer; }
+.pr-choices label:hover { background: rgb(120 120 128 / 22%); }
+.pr-choices label > span { display: grid; }
+.pr-unordered { color: var(--muted); padding: 2px 2px 10px; }
