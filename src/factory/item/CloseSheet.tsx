@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
-import { type CloseRow, type CloseRun, failedRows, OUTCOMES, type Outcome } from '../closeSheet'
+import { type CloseRow, type CloseRun, OUTCOMES, type Outcome } from '../closeSheet'
+import { failedRows } from '../rowRun'
 import type { ItemDetail } from '../itemTypes'
 import { call, useResource } from '../shell/api'
 import { Btn, Pill, Segmented, Sheet } from '../ui/kit'
+import { RESULT_TONE, resultText, useSheetKey } from './sheets'
 
 interface Answer {
   run: CloseRun | null
@@ -11,13 +13,8 @@ interface Answer {
   rows?: CloseRow[]
 }
 
-const SAID = { waiting: undefined, running: 'moving', done: 'done', failed: 'stopped' } as const
-
-// One sheet is one key: a click sent twice never writes twice.
-const newKey = () => `close-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
-
 export const CloseSheet = ({ item, onClose, onDone, openReport }: { item: ItemDetail; onClose: () => void; onDone: () => Promise<void>; openReport: (() => Promise<unknown>) | null }) => {
-  const [key] = useState(newKey)
+  const key = useSheetKey('close')
   const [outcome, setOutcome] = useState<Outcome>('fixed')
   const [picked, setPicked] = useState<Record<string, boolean>>({})
   const [reply, setReply] = useState<string | null>(null)
@@ -78,7 +75,7 @@ export const CloseSheet = ({ item, onClose, onDone, openReport }: { item: ItemDe
                 <input type="checkbox" id={`close-${row.id}`} checked={isOn(row)} disabled={run !== null} onChange={(event) => setPicked({ ...picked, [row.id]: event.target.checked })} />
                 <label htmlFor={`close-${row.id}`}>{row.label}</label>
                 <span className="sf-right">
-                  {result ? <Pill tone={SAID[result.state]}>{result.state === 'failed' ? `Failed · ${result.note}` : result.state === 'running' ? 'Working…' : row.id === 'reply' ? 'Posted' : 'Finished'}</Pill> : <span className="sf-muted">{run ? (row.id === 'archive' ? 'after the rest' : 'waiting') : row.note}</span>}
+                  {result ? <Pill tone={RESULT_TONE[result.state]}>{resultText(result, row.id === 'reply' ? 'Posted' : /^(flag|repair):/.test(row.id) ? 'Ticked' : row.id.startsWith('cancel:') ? 'Canceled' : 'Finished')}</Pill> : <span className="sf-muted">{run ? (row.id === 'archive' ? 'after the rest' : 'waiting') : row.note}</span>}
                 </span>
               </div>
             )

@@ -110,6 +110,7 @@ export const RUN_POLICIES: Readonly<Record<string, RunPolicy>> = {
   'waits-check': READ,
   'slack-channels': READ,
   'waits-ping': oneWrite({ slack: SEND }),
+  'hand-over-dm': oneWrite({ slack: SEND }),
   orchestrator: oneWrite({ slack: SEND }),
   'orchestrator-lead': CODE_WITH_MATAN,
   'merge-judge': READ,

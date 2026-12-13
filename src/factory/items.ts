@@ -233,7 +233,7 @@ export const readItems = (world: World): Items => {
     const archived = isArchived && !reopened
     const moves = nextOf(parts.candidates, parts.feature.extra)
     const shared = world.marks.holds[known.id] ? { ...moves, who: 'nobody' as const, tone: 'waiting' as const, text: `On hold: ${hold}`, action: { label: 'End the hold', do: 'end-hold' as const }, more: [] } : moves
-    const open = archived || parts.finished ? { ...CLOSED, sub: place ? `${place.ticket.id} is ${place.ticket.state}` : '' } : reopened ? { ...shared, sub: ['reopened by a new bug', shared.sub].filter(Boolean).join(' · ') } : shared
+    const open = archived || parts.finished ? { ...CLOSED, text: archived && world.marks.outcomes[known.id] ? `Closed · ${world.marks.outcomes[known.id]}` : CLOSED.text, sub: place ? `${place.ticket.id} is ${place.ticket.state}` : '' } : reopened ? { ...shared, sub: ['reopened by a new bug', shared.sub].filter(Boolean).join(' · ') } : shared
     const home = item?.machine ?? (owner ? (world.places?.features[owner] ?? world.places?.usual) : undefined)
     const down = world.down?.find((machine) => machine.id === home)
     // The app cannot go on there, so the next move is yours: wait, or move it.

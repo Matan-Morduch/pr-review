@@ -164,9 +164,12 @@ export const alertParts = (world: World, item: WorkFacts, ticket: { state: strin
   }
   if (pr !== null) return out({ who: 'you', stage: 'review', urgency: 1, what: `review #${pr}`, sub: item.fix?.summary ?? '', action: { label: `Open #${pr}`, do: 'open', href: `?pr=${encodeURIComponent((item.fix?.pr ?? '').replace(/^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+).*$/, '$1#$2'))}` } })
   if (handed) {
+    const fix = handed.pr?.state === 'merged' ? handed.pr : null
+    const closed = handed.ticket && closedTicket(handed.ticket) ? handed.ticket : null
+    if (fix || closed) return out({ who: 'you', stage: 'close', urgency: 1, what: 'close it', sub: fix ? `${handed.to}'s fix #${fix.number} is merged` : `${closed?.id} is ${closed?.state}`, action: act('Close…', 'close') })
     const merged = world.projects.flatMap((project) => project.teamPrs).filter((candidate) => candidate.state === 'merged' && item.ticket !== null && candidate.tickets.includes(item.ticket))
     if (merged.length > 0) return out({ who: 'you', stage: 'close', urgency: 1, what: 'close it', sub: `${handed.to}'s fix ${merged.map((candidate) => `#${candidate.number}`).join(', ')} is merged`, action: act('Close…', 'close') })
-    return out({ who: 'others', person: handed.to.split(' ')[0], stage: 'close', urgency: 2, what: `fixing ${item.ticket ?? 'it'}`, sub: 'handed over · the app watches the ticket and its PR', at: handed.at, action: act('Close…', 'close') })
+    return out({ who: 'others', person: handed.to.split(' ')[0], stage: 'close', urgency: 2, what: `fixing ${item.ticket ?? 'it'}`, sub: handed.pr?.state === 'open' ? `#${handed.pr.number} is open · the app watches it` : 'handed over · the app watches the ticket and its PR', at: handed.at, action: act('Close…', 'close') })
   }
   if (!finding) return out({ who: 'you', stage: 'understand', urgency: 1, what: 'start the investigation', action: act('Investigate', 'start') })
   if (item.alert?.next === 'nothing' && finding.sure) return out({ who: 'you', stage: 'decide', urgency: 0, what: 'close it: Claude says it is not a bug', sub: item.alert.summary, at: finding.at, action: act('Not a bug', 'not-a-bug'), more: [act('Fix it here', 'fix'), act('Hand over', 'hand-over')] })

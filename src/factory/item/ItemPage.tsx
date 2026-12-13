@@ -25,11 +25,13 @@ import { Chat, type ItemChat } from './Chat'
 import { AskNextTime, undoEvent } from '../AskNextTime'
 import { CloseSheet } from './CloseSheet'
 import { Context } from './Context'
-import { DraftSheet, FindingCard, IdeaSoFar, TaskPlan } from './Kinds'
+import { HandOver } from './HandOver'
+import { AlertCard, DraftSheet, FindingCard, IdeaSoFar, TaskPlan } from './Kinds'
 import { AlertFacts } from './AlertFacts'
 import { Machines } from './Machines'
 import { PlanAgain, Reading } from './Reading'
 import { Report } from './Report'
+import { Sessions } from './Sessions'
 import { Stack } from './Stack'
 import { readKept, saveKept } from './store'
 import './item.css'
@@ -54,7 +56,7 @@ const Track = ({ steps }: { steps: TrackStep[] }) => (
   </ol>
 )
 
-type Open = 'close' | 'run' | 'wait' | 'hold' | 'rename' | 'hand-over' | 'not-a-bug' | 'draft' | 'revert' | 'move-on' | null
+type Open = 'close' | 'run' | 'wait' | 'hold' | 'rename' | 'hand-over' | 'not-a-bug' | 'draft' | 'revert' | 'sessions' | null
 
 const FOLDED = 8
 
@@ -290,6 +292,9 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
           Start a fresh lead
         </button>
       )}
+      <button type="button" onClick={() => setOpen('sessions')}>
+        Sessions
+      </button>
       {(item.ticket || item.title) && (
         <button type="button" onClick={() => void navigator.clipboard.writeText(`${item.ticket ? `[${item.ticket}](${item.ticketUrl}) ` : ''}${item.title}`).then(() => showToast('Copied for Linear'))}>
           Copy for Linear
@@ -306,6 +311,19 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
         </button>
       )}
       {item.workId && <a href={`?work=${encodeURIComponent(item.workId)}`}>Open the old page</a>}
+      {(item.kind === 'bug' || item.kind === 'task') && !archived && (
+        <button
+          type="button"
+          onClick={() =>
+            void run(async () => {
+              const { id } = await call<{ id: string }>('/item/to-idea', { id: item.id, about: finding?.summary ?? request?.detail ?? '' })
+              openPage(itemLink(id))
+            })
+          }
+        >
+          Turn into an idea
+        </button>
+      )}
       <hr />
       <button type="button" onClick={() => setOpen('close')}>
         Close…
@@ -365,19 +383,32 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
         </div>
       )}
       {item.error && <div className="sf-card">{item.error}</div>}
+      {item.kind === 'bug' && view && <AlertCard work={view} source={item.source} />}
       {finding && <FindingCard finding={finding} act={item.stage === 'decide' && item.next.who === 'you' ? perform : undefined} />}
       {view && item.kind === 'bug' && <AlertFacts work={view} act={run} />}
       {wait && wait.state === 'answered' && wait.reply && (
         <section className="sf-card" aria-label="The answer">
-          <h3>{wait.reply.who} answered</h3>
-          <p>{wait.reply.text}</p>
+          <h3>{wait.questions ? 'Product replied' : `${wait.reply.who} answered`}</h3>
+          {wait.questions ? (
+            wait.questions.map((entry) => (
+              <p key={entry.thread}>
+                <span className="sf-muted">{entry.question}</span>
+                <br />
+                {entry.reply ? `${entry.reply.text} · ${entry.reply.who}` : 'No reply yet'}
+              </p>
+            ))
+          ) : (
+            <p>{wait.reply.text}</p>
+          )}
           <div className="sf-card-actions">
             <Btn onClick={() => run(() => waitAgainFor(item.ticket ?? '', 7))}>Keep waiting</Btn>
             {chat && (
               <Btn
                 onClick={() =>
                   run(async () => {
-                    const text = `The answer to "${wait.reason}" from ${wait.reply?.who}: ${wait.reply?.text}\n\nAdd it to the plan.`
+                    const text = wait.questions
+                      ? `Product answered these questions. Add the answers to the plan and the spec:\n\n${wait.questions.filter((entry) => entry.reply).map((entry) => `- ${entry.question}\n  ${entry.reply?.who}: ${entry.reply?.text}`).join('\n')}`
+                      : `The answer to "${wait.reason}" from ${wait.reply?.who}: ${wait.reply?.text}\n\nAdd it to the plan.`
                     if (chat.via === 'work') await runWorkStep(chat.work ?? '', { step: 'ask', text, queue: true })
                     else await call(`/orchestrator/run?ticket=${encodeURIComponent(chat.project ?? '')}`, { text, queue: true })
                     await stopWait(item.ticket ?? '')
@@ -446,6 +477,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
       {main}
       {chat && <Chat key={`${chat.via}:${chat.work}:${chat.bug}:${chat.project}`} chat={chat} ticket={item.ticket} work={view} jobs={allJobs} wide={wide} setWide={setWide} reload={refresh} focus={focus} />}
       {open === 'close' && <CloseSheet item={item} onClose={() => setOpen(null)} onDone={refresh} openReport={isProject && item.kind === 'feature' ? runNow({ kind: 'done-report', subject: item.ticket ?? '', input: {} }) : null} />}
+      {open === 'sessions' && <Sessions item={item} work={view} jobs={allJobs} onClose={() => setOpen(null)} />}
       {open === 'draft' && view && <DraftSheet work={view} onClose={() => setOpen(null)} saved={refresh} />}
       {open === 'run' && (
         <Sheet title="Run…" onClose={() => setOpen(null)} actions={<Btn onClick={() => setOpen(null)}>Cancel</Btn>}>
@@ -491,7 +523,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
             onClose={() => setOpen(null)}
           />
         ) : (
-          <Ask title="Hand over" note="This bug is under no project, so the app has no teammate to assign it to. Claude can draft a ticket you give to somebody." go={{ label: 'Draft the ticket', run: () => step('idea-ticket') }} onClose={() => setOpen(null)} />
+          <HandOver item={item} onClose={() => setOpen(null)} onDone={refresh} />
         ))}
       {open === 'not-a-bug' && (
         <Ask
@@ -543,7 +575,7 @@ const WaitSheet = ({ ticket, onClose, start }: { ticket: string; onClose: () => 
 
 export const ItemPage = ({ id }: { id: string }) => {
   const answer = useResource<Answer>(`/item?id=${encodeURIComponent(id)}`, 4000)
-  if (answer.data) return <Page key={answer.data.item.id} data={answer.data} reload={answer.reload} />
+  if (answer.data) return <Page key={answer.data.item.workId ?? answer.data.item.id} data={answer.data} reload={answer.reload} />
   return (
     <div className="sf-page">
       {answer.error ? (

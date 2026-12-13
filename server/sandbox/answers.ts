@@ -128,6 +128,7 @@ export const linearAnswer = (store: WorldStore, body: { query: string; variables
     issueUpdate: ({ id, input }) => {
       const change = input as { stateId?: string; assigneeId?: string }
       store.log({ to: 'linear', action: 'issueUpdate', id, input })
+      if (change.stateId && world.failMoves?.includes(String(id).replace(/^issue-/, ''))) return { success: false }
       const success = changeIssue(id, (ticket) => {
         const state = STATES.find((candidate) => candidate.id === change.stateId)
         if (state) ticket.state = state.name

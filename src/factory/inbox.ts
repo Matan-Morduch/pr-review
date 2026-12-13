@@ -563,7 +563,7 @@ const slackAlertRows = (context: Context): InboxRow[] => {
     .filter((alert) => !alert.handled && !links.has(alertId(alert.link) ?? alert.link))
     .map((alert) => {
       const id = alertId(alert.link)
-      return rowOf({ key: `slack:${id ?? alert.link}`, item: id ? context.ids.resolve(id) : `bug:alert:${alert.link}`, rule: 'new-bug', bucket: 'new', what: 'New bug from Slack', subject: alert.title, name: alert.title, detail: `${alert.channel} · no ticket yet · not investigated yet`, since: alert.at, why: `it was posted in ${alert.channel}`, primary: open('Open', '?start=1&tab=alerts'), secondary: [ask('Investigate', 'POST', '/api/work/investigate', { link: alert.link, title: alert.title })] })
+      return rowOf({ key: `slack:${id ?? alert.link}`, item: id ? context.ids.resolve(id) : `bug:alert:${alert.link}`, rule: 'new-bug', bucket: 'new', what: 'New bug from Slack', subject: alert.title, name: alert.title, detail: `${alert.channel} · no ticket yet · not investigated yet`, since: alert.at, why: `it was posted in ${alert.channel}`, primary: open('Open', id ? `?item=${encodeURIComponent(context.ids.resolve(id))}` : '?start=1&tab=alerts'), secondary: [ask('Investigate', 'POST', '/api/work/investigate', { link: alert.link, title: alert.title })] })
     })
 }
 

@@ -464,6 +464,8 @@ export const askSteps = (job: Job, settings: ProjectSettings): JobRequest[] => {
   return questions.length > 0 ? [{ kind: 'ask', subject: `${questions.length} questions`, input: { questions: questions.map((question, position) => `${position + 1}. ${question}`).join('\n') } }] : []
 }
 
+export const postedQuestions = (job: Pick<Job, 'result'>): { question: string; thread: string }[] => list(job.result?.sent).filter((sent) => text(sent.link)).map((sent) => ({ question: text(sent.question), thread: text(sent.link) }))
+
 export const laterSteps = (job: Job): JobRequest[] => {
   if (job.kind !== 'ask' || job.state !== 'done' || !job.result) return []
   const threads = list(job.result.sent).filter((sent) => text(sent.link))

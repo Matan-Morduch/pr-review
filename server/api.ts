@@ -8,6 +8,8 @@ import { mayPlace, withOrderUndone } from '../src/review/orderUndo.ts'
 import { itemsRoute } from './items.ts'
 import { autopilotRoute } from './autopilotRun.ts'
 import { closeItem, loadClose, markItem } from './itemActions.ts'
+import { handOver, loadHandOver } from './handOver.ts'
+import { turnIntoIdea } from './turnIntoIdea.ts'
 import { openStream } from './stream.ts'
 import { connections, wrote } from './topics.ts'
 import './watchers.ts'
@@ -658,6 +660,9 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/attached-prs' && req.method === 'POST') return attachPr(await requireJson(req))
   if (url.pathname === '/item/close' && req.method === 'GET') return remote(loadClose(url))
   if (url.pathname === '/item/close' && req.method === 'POST') return remote(closeItem(await requireJson(req)))
+  if (url.pathname === '/item/hand-over' && req.method === 'GET') return remote(loadHandOver(url))
+  if (url.pathname === '/item/hand-over' && req.method === 'POST') return remote(handOver(await requireJson(req)))
+  if (url.pathname === '/item/to-idea' && req.method === 'POST') return remote(turnIntoIdea(await requireJson(req)))
   if (url.pathname === '/item/build' && req.method === 'POST') return remote(buildSlices(await requireJson(req)))
   if (url.pathname === '/item/mark' && req.method === 'POST') return markItem(await requireJson(req))
   if (url.pathname === '/events/measures') return withReviewNumbers(await eventsRoute(req.method ?? 'GET', url, () => requireJson(req)))

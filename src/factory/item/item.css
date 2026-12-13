@@ -44,3 +44,5 @@
 .sf-ask-text { white-space: pre-wrap; }
 .sf-ask .sf-card-actions { margin-top: 0; flex-wrap: wrap; align-items: center; }
 .sf-ask .sf-code { max-height: 220px; overflow: auto; margin: 0; }
+.sf-group > .sf-check { padding-inline: 14px; border-top: 1px solid var(--sf-line); }
+.sf-group > .sf-check:first-child { border-top: 0; }

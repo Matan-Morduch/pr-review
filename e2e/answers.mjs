@@ -28,3 +28,11 @@ export const machinesFull = (full, hosts = ['dev-vm', 'anchor-mac', 'homebox']) 
 }
 // What went out of the app so far: to Slack, Linear, GitHub, herdr and Claude.
 export const outward = () => (existsSync(sandboxFile('outward.jsonl')) ? readFileSync(sandboxFile('outward.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line)) : [])
+
+// Changes one of the app's own files before the flow starts, such as jobs.json.
+export const changeData = (name, apply) => {
+  const file = sandboxFile(path.join('data', name))
+  const data = JSON.parse(readFileSync(file, 'utf8'))
+  apply(data)
+  writeFileSync(file, JSON.stringify(data))
+}
