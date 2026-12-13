@@ -1,3 +1,4 @@
+import { RunAsYouPanel } from './CommandForYou'
 import { ClaudeAnswer, ClaudeFull } from '../components/ClaudeAnswer'
 import { ActionChoices, type ChoiceOption, DecisionCards, type DecisionReply, NeedsYou } from './NeedsYou'
 import { decisionsOf, type DecisionScope, openDecisions, unsentDecisions } from './decisions'
@@ -1850,7 +1851,7 @@ const appPrLink = (prUrl: string) => {
   return found ? `?pr=${encodeURIComponent(`${found[1]}#${found[2]}`)}` : prUrl
 }
 
-const TaskView = ({ item, step, run }: { item: WorkView; step: (body: { step: StepName } & Record<string, unknown>) => void; run: ReturnType<typeof useRunStream> }) => {
+const TaskView = ({ item, step, run, act }: { item: WorkView; step: (body: { step: StepName } & Record<string, unknown>) => void; run: ReturnType<typeof useRunStream>; act: (work: () => Promise<WorkView>) => Promise<boolean> }) => {
   const task = item.task
   const [edits, setEdits] = useState('')
   const running = item.running
@@ -1882,6 +1883,7 @@ const TaskView = ({ item, step, run }: { item: WorkView; step: (body: { step: St
     <div className="wk-flow">
       {report?.status === 'waiting' && !running && (
         <NeedsYou title={(report.options ?? []).length > 0 ? 'Claude waits for your choice' : 'Claude waits for your yes'} note={report.waitingFor || 'The next step writes outside the machine.'}>
+          {report.runAsYou && <RunAsYouPanel item={item} asked={report.runAsYou} machineName={item.machineName} act={act} />}
           <ActionChoices options={taskChoices(report, step)} />
         </NeedsYou>
       )}
@@ -2133,7 +2135,7 @@ export const WorkPage = ({ id }: { id: string }) => {
           )}
           {item.kind === 'idea' && <IdeaView item={item} act={act} step={step} />}
           {item.kind === 'alert' && <AlertView item={item} act={act} step={step} onClose={() => setClosing(true)} />}
-          {item.kind === 'task' && <TaskView item={item} step={step} run={run} />}
+          {item.kind === 'task' && <TaskView item={item} step={step} run={run} act={act} />}
         </div>
       </div>
       {inspector.open && <Inspector item={item} act={act} run={run} label={label} onStop={() => void act(() => stopWork(item.id, false))} onClose={inspector.toggle} />}
