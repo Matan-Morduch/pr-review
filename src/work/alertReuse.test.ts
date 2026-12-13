@@ -41,3 +41,15 @@ describe('two Slack links', () => {
     expect(alertToReuse([item], 'https://anchor.slack.com/archives/C2/p1700000000000100')).toBeNull()
   })
 })
+
+const open = (id: string, extra: Record<string, unknown> = {}) => ({ id, kind: 'alert', archived: false, started: false, step: null, links: [{ url: 'https://slack.com/archives/C1/p1' }], ...extra })
+
+describe('pressing Investigate again on the same alert', () => {
+  it('reuses an open investigation of that alert instead of making a second one', () => {
+    expect(alertToReuse([open('w-other', { links: [{ url: 'https://slack.com/archives/C1/p2' }] }), open('w-stranded')], 'https://slack.com/archives/C1/p1')?.id).toBe('w-stranded')
+  })
+
+  it('starts fresh when the only one is closed', () => {
+    expect(alertToReuse([open('w-closed', { archived: true })], 'https://slack.com/archives/C1/p1')).toBeNull()
+  })
+})

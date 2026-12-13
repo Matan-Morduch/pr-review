@@ -70,6 +70,7 @@ export const SHORTCUTS = define({
     keys: combo('KeyD', { meta: true }),
   },
   palette: { group: 'Pages and drawer', title: 'Open anything', text: 'Open any PR, ticket or item, paste a link, or run a command.', keys: combo('KeyK', { meta: true }) },
+  newWork: { group: 'Pages and drawer', title: 'New…', text: 'Start a feature, bug, task or idea. In a browser ⌘N belongs to the browser: use ⌘K, then n.', keys: combo('KeyN', { meta: true }) },
   focusMode: { group: 'Pages and drawer', title: 'Focus mode', text: 'Dim everything that does not need you, on every screen, and bring it back.', keys: combo('KeyF', { shift: true, meta: true }) },
   pageBack: { group: 'Pages and drawer', title: 'Page back', text: 'Back to the previous page: PR, project or hub.', keys: combo('BracketLeft', { meta: true }) },
   pageForward: { group: 'Pages and drawer', title: 'Page forward', text: 'Forward to the next page.', keys: combo('BracketRight', { meta: true }) },

@@ -91,7 +91,7 @@ export const listItems = async (): Promise<{ items: WorkItemView[] }> => {
 }
 
 export interface ItemChat {
-  kind: 'work' | 'lead' | 'bug' | 'project'
+  via: 'work' | 'lead' | 'bug' | 'project'
   // What the chat routes need: the work item's id, the project's ticket, the bug's ticket.
   work: string | null
   project: string | null
@@ -114,13 +114,13 @@ const chatOf = async (world: World, item: ItemDetail): Promise<ItemChat | null> 
   const work = item.workId ? world.work.find((candidate) => candidate.id === item.workId) : undefined
   if (work) {
     const lead = work.kind === 'ticket' && work.slices.length > 0 && item.ticket !== null && world.projects.some((project) => project.ticket === item.ticket)
-    return { kind: lead ? 'lead' : 'work', work: work.id, project: item.ticket, bug: null, machine: work.machineName, health: health(work.sessionId, work.createdAt) }
+    return { via: lead ? 'lead' : 'work', work: work.id, project: item.ticket, bug: null, machine: work.machineName, health: health(work.sessionId, work.createdAt) }
   }
   if (item.kind === 'bug' && item.ticket && item.project) {
     const session = await jobLaneSession(item.project, item.ticket)
-    return { kind: 'bug', work: null, project: item.project, bug: item.ticket, machine: (await machineOfProject(item.project)).name, health: health(session, null) }
+    return { via: 'bug', work: null, project: item.project, bug: item.ticket, machine: (await machineOfProject(item.project)).name, health: health(session, null) }
   }
-  if (item.kind === 'feature' && item.ticket) return { kind: 'project', work: null, project: item.ticket, bug: null, machine: (await machineOfProject(item.ticket)).name, health: health((await orchestratorSession(item.ticket).catch(() => null))?.sessionId ?? null, null) }
+  if (item.kind === 'feature' && item.ticket) return { via: 'project', work: null, project: item.ticket, bug: null, machine: (await machineOfProject(item.ticket)).name, health: health((await orchestratorSession(item.ticket).catch(() => null))?.sessionId ?? null, null) }
   return null
 }
 

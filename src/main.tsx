@@ -23,6 +23,7 @@ import { MergeWatch } from './lib/mergeQueue'
 import { AutomationWatch } from './hub/AutomationWatch'
 import { DeskWatch } from './hub/DeskPanel'
 import { installClickGuard } from './lib/clickGuard'
+import { startSettingsSync } from './lib/settings'
 import { installClickCount } from './lib/countClicks'
 import './components/actionButton.css'
 import './styles.css'
@@ -31,6 +32,7 @@ import './components/pageFit.css'
 listenForPages(prefetchPr)
 installClickGuard(document)
 installClickCount(document)
+startSettingsSync()
 
 const isEditable = (target: EventTarget | null) =>
   target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement || (target instanceof HTMLElement && target.isContentEditable)

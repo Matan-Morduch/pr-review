@@ -5,6 +5,7 @@ export { waitsForRollout }
 import { parseDevtest, scoreLine, ticketRequest } from './devtest'
 import { isHeld } from './holds'
 import { parseFound } from './improvements'
+import { untrusted, UNTRUSTED_RULE } from '../lib/untrusted'
 
 export type JobKind = 'devtest' | 'investigate' | 'handover' | 'fix' | 'verify' | 'ticket' | 'ask' | 'replies' | 'spec-sync' | 'improvements' | 'done-report' | 'monitor' | 'chat' | 'research' | 'build' | 'implement' | 'revert'
 
@@ -103,7 +104,7 @@ const shellQuoteValue = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`
 
 export const devtestBranchRule = (name: string) =>
   `Put the plan, as one Markdown file listing the test cases, and the Playwright specs on a new branch named devtest/${name} in the playwright-e2e repo (add a short suffix when that branch exists already), push it, and run the specs on demo from that branch. Do not open a pull request: Matan does not want to see one. When CI can only run from a pull request, open it as a draft and close it, without merging, as soon as the run has finished. Never delete the branch. In CI, sign in with the standing repo secrets: DEVTEST_VENDOR_EMAIL and DEVTEST_VENDOR_PASSWORD (the owner of the first saved demo vendor, the one the demo script's list shows first) and DEVTEST_MEMBER_EMAIL and DEVTEST_MEMBER_PASSWORD (its first saved member); clients sign in with their emailed code as the existing specs do. Never create, change or ask for repo secrets. A test that needs any other account (a --new vendor, for example) runs locally against demo only; say so. When the CI run fails for a reason that is not the product (setup, a flaky runner), fix that and run it again; when it still cannot run in CI, run the specs locally against demo and say so.\n\n${DEVTEST_LOOP}`
-const LIMITS = 'Never merge a pull request, never push to a main or master branch, never mark a pull request ready for review, never force-push a branch you did not create, and never change anything in production.'
+const LIMITS = `${UNTRUSTED_RULE} Never merge a pull request, never push to a main or master branch, never mark a pull request ready for review, never force-push a branch you did not create, and never change anything in production.`
 
 type PromptOf = (ticket: string, input: Record<string, string>, settings: ProjectSettings) => string
 
@@ -145,7 +146,9 @@ const PROMPTS: Record<JobKind, PromptOf> = {
     ].join('\n\n'),
   fix: (ticket, input) =>
     [
-      `Fix backend bug ${input.bug} of project ${ticket}.${input.context ? ` Context: ${input.context}` : ''}`,
+      `Fix backend bug ${input.bug} of project ${ticket}.`,
+      ...(input.note ? [`Context from Matan:\n${input.note}`] : []),
+      ...(input.context ? [`What is known about it so far:\n${untrusted('the bug ticket and the findings on it', input.context)}`] : []),
       'Work in a new git worktree on a new branch from the latest master; do not touch any other checkout or branch. Follow the repository rules: a failing test first, then the fix, all tests of the area green.',
       'Explain it with one concrete example that a person who does not know the code can follow, with real values (names, amounts, the buttons clicked), written as two short numbered step lists under the headings "Before the fix" and "After the fix": the same steps in both, and what the user sees at the end of each. Put this example in your answer and in the description of the pull request.',
       `Open the pull request as a draft, with ${input.bug} in the title in the repository's commit format, and link it to the Linear ticket. Then stop: Matan reviews it.`,
@@ -263,8 +266,9 @@ const PROMPTS: Record<JobKind, PromptOf> = {
     ].join('\n\n'),
   build: (ticket, input) =>
     [
-      `Build improvement request ${input.id} of project ${ticket}: ${input.title}`,
-      `${input.detail ?? ''}${input.link ? `\nThe Slack thread: ${input.link}` : ''}`.trim(),
+      `Build improvement request ${input.id} of project ${ticket}. Matan started this build. The request:`,
+      untrusted('a request from Slack', [input.title, input.detail].filter(Boolean).join('\n')),
+      ...(input.link ? [`The Slack thread: ${input.link}`] : []),
       'When this session already holds your research of this request, follow that plan. Otherwise read the Slack thread, the spec and the code first.',
       `First the ticket: search the sub-tickets of ${ticket} in Linear for this request. When none exists, create one sub-ticket of ${ticket} for it, assigned to Matan, with the Slack link in the description. Matan approved creating it by starting this task, so do not stop to ask.`,
       'Work in a new git worktree on a new branch from the latest master; do not touch any other checkout or branch. Follow the repository rules: a failing test first, then the code, all tests of the area green, and the feature flag rules when the change is not a bug fix.',
@@ -420,9 +424,9 @@ export const needsYou = (job: Job): boolean => {
   return false
 }
 
-const fixOrHandover = (bug: string, area: string, context: string, settings: ProjectSettings): JobRequest[] => {
-  if (area === 'frontend') return settings.fullstack ? [{ kind: 'handover', subject: bug, input: { bug, summary: context } }] : []
-  return [{ kind: 'fix', subject: bug, input: { bug, context } }]
+const fixOrHandover = (bug: string, area: string, context: string, note: string, settings: ProjectSettings): JobRequest[] => {
+  if (area === 'frontend') return settings.fullstack ? [{ kind: 'handover', subject: bug, input: { bug, summary: [context, note ? `Context from Matan: ${note}` : ''].filter(Boolean).join('\n\n') } }] : []
+  return [{ kind: 'fix', subject: bug, input: { bug, context, ...(note ? { note } : {}) } }]
 }
 
 export const refixRequest = (verify: Job): JobRequest => ({
@@ -434,7 +438,7 @@ export const refixRequest = (verify: Job): JobRequest => ({
 export const followUps = (job: Job, settings: ProjectSettings, holds: Record<string, string> = {}): JobRequest[] => {
   if (job.state !== 'done' || !job.result) return []
   const result = job.result
-  if (job.kind === 'ticket' && job.input.then === 'fix' && text(result.id)) return fixOrHandover(text(result.id), job.input.area ?? '', [job.input.detail ?? '', job.input.note ? `Context from Matan: ${job.input.note}` : ''].filter(Boolean).join('\n\n'), settings)
+  if (job.kind === 'ticket' && job.input.then === 'fix' && text(result.id)) return fixOrHandover(text(result.id), job.input.area ?? '', job.input.detail ?? '', job.input.note ?? '', settings)
   if (!settings.auto) return []
   if (job.kind === 'investigate' && result.sure === true) {
     if (result.area === 'frontend' && settings.fullstack) return [{ kind: 'handover', subject: job.subject, input: { bug: job.subject, summary: text(result.summary) } }]
