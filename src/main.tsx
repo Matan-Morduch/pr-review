@@ -1,6 +1,8 @@
 import { StrictMode, useEffect, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
+import { factoryPage } from './factory/Factory'
+import { routeOf } from './factory/shell/routes'
 import { ImprovePage } from './hub/ImprovePage'
 import { OpenPrsPage } from './hub/OpenPrsPage'
 import { HubPage, ProjectPage } from './hub/Pages'
@@ -51,7 +53,7 @@ const Root = () => {
   const project = (params.get('project') ?? '').toUpperCase()
   const newKind = params.get('new')
   const workId = params.get('work') ?? ''
-  const page = params.get('pr') ? (
+  const page = factoryPage(window.location.search) ?? (params.get('pr') ? (
     <App key={visit} />
   ) : /^w-[a-z0-9]{6,20}$/.test(workId) ? (
     <WorkPage key={visit} id={workId} />
@@ -75,14 +77,14 @@ const Root = () => {
     <ProjectPage key={visit} ticket={project} />
   ) : (
     <HubPage key={visit} />
-  )
+  ))
   return (
     <>
       <VmWatch />
       <MergeWatch />
       <AutomationWatch />
       <DeskWatch />
-      <NotificationCenter />
+      {!routeOf(window.location.search) && <NotificationCenter />}
       {page}
     </>
   )
