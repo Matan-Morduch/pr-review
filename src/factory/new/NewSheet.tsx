@@ -145,10 +145,10 @@ export const NewSheet = ({ kind, with: values, onClose }: AskedNew & { onClose: 
         for (const file of files) await addWorkFile(created.id, { name: file.name, type: file.type, data: await base64Of(file) })
       }
       if (!made.current.started) {
-        await runWorkStep(made.current.id, firstStep(body.kind, { canvas: made.current.canvas, team: made.current.team, now }))
+        await runWorkStep(made.current.id, { ...firstStep(body.kind, { canvas: made.current.canvas, team: made.current.team, now }), guided: true })
         made.current.started = true
       }
-      done(`?work=${made.current.id}`)
+      done(itemLink(`work:${made.current.id}`))
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure))
     }

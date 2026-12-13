@@ -4,6 +4,7 @@ import type { Job } from '../hub/jobs'
 import { emptyWork, type Slice } from '../work/work'
 import { EMPTY_WORLD, type WorkFacts, type World } from './itemWorld'
 import { readItems } from './items'
+import { nextStepOf, startableSlices } from './itemWork'
 
 const NOW = Date.parse('2026-12-13T12:00:00.000Z')
 const HOUR = 60 * 60 * 1000
@@ -83,6 +84,13 @@ describe('a stack of 7', () => {
       ['S4 #4', 'S3 #3'],
       ['S5 #5', 'S4 #4'],
     ])
+  })
+
+  test('a PR in the merge queue is brought up to date by the queue', () => {
+    const queued = seven.map((entry) => (entry.number === 2 ? { ...entry, onMergedParent: true } : entry))
+    const plan = item({ projects: [project(queued)] })
+    expect(plan.behind?.plan.map((step) => step.number)).toEqual([4, 5])
+    expect(plan.rows[1]).toMatchObject({ statusText: 'Merging', behind: false })
   })
 
   test('once nothing is asked, updating the stack comes before a plain review', () => {
@@ -209,11 +217,38 @@ describe('a feature before it has PRs', () => {
   })
 })
 
+test('planning goes on by itself until something waits for you', () => {
+  const understand = { summary: 'x', parts: [], edgeCases: [], unclear: [] }
+  const audits = [{ name: 'a', status: 'pass' as const, note: '' }]
+  expect(nextStepOf(work({}))).toBe('understand')
+  expect(nextStepOf(work({ understand }))).toBe('specify')
+  expect(nextStepOf(work({ understand, specDir: 's', questions: [question] }))).toBeNull()
+  expect(nextStepOf(work({ understand, specDir: 's', questions: [question], answers: [{ id: 'q1', choice: '1', own: null, at: '', sentAt: ago(1) }] }))).toBe('plan')
+  expect(nextStepOf(work({ specDir: 's', audits }))).toBe('split')
+  expect(nextStepOf(work({ specDir: 's', audits, slices }))).toBeNull()
+})
+
+test('a slice starts by itself once its parent is pushed, and again when a machine has room', () => {
+  const launch = { mode: 'herdr' as const, parallel: 2, started: ['S1'], at: ago(1) }
+  const built = { S1: { state: 'done' as const, pr: 1, note: '' } }
+  const session = { name: 'ab-1-s1', machine: 'vm', branch: 'b', at: ago(1), error: 'no machine has herdr running and room for a new session' }
+  expect(startableSlices(work({ slices, launch, guided: true }))).toEqual([])
+  expect(startableSlices(work({ slices, launch, guided: true, buildMarks: built }))).toEqual(['S2'])
+  expect(startableSlices(work({ slices, launch, buildMarks: built }))).toEqual([])
+  expect(startableSlices(work({ slices, launch, guided: true, sessions: [session] }))).toEqual(['S1'])
+  expect(startableSlices(work({ slices, launch, guided: true, sessions: [{ ...session, error: 'herdr is not installed' }] }))).toEqual([])
+})
+
 describe('an idea and a task', () => {
   test('an idea stops at Decide until it has a ticket', () => {
     const idea = { kind: 'idea' as const, ticket: null }
     expect(item({ work: [work(idea)] }, 'work:w-aaaaaaaa')).toMatchObject({ kind: 'idea', stage: 'understand', next: { action: { do: 'cards' } } })
     expect(item({ work: [work({ ...idea, ideaDecisions: { questions: [question], answers: [] } })] }, 'work:w-aaaaaaaa')).toMatchObject({ stage: 'decide', next: { action: { do: 'answer' } } })
+  })
+
+  test('once the answers are worked in, the next step is the ticket', () => {
+    const messages = [{ role: 'claude' as const, text: 'Worked in', at: ago(1), step: 'idea-decide' as const }]
+    expect(item({ work: [work({ kind: 'idea', ticket: null, messages })] }, 'work:w-aaaaaaaa')).toMatchObject({ stage: 'decide', next: { action: { do: 'draft-ticket' } } })
   })
 
   test('a task waits for the plan, then for the step that asks, then for the review', () => {

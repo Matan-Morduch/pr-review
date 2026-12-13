@@ -16,6 +16,7 @@ import { sessionRequests, sessionsNotice, sliceSessions } from '../src/work/sess
 import { ACCESS_SCRIPT } from './accessScript.ts'
 import { parseJobResult } from '../src/hub/jobs.ts'
 import { reachedSteps } from '../src/hub/agentSteps.ts'
+import { nextStepOf } from '../src/factory/itemWork.ts'
 import { answerAudit, auditAnswersText, buildBlock, withSplitAudits } from '../src/work/buildGate.ts'
 import { mergeMarks, sliceMarks } from '../src/work/buildProgress.ts'
 import { blockedIn, type BuildGoal, doneIn, nextGoal, PROGRESS_TOOL_CALLS, startGoal } from '../src/work/buildGoal.ts'
@@ -733,6 +734,15 @@ export const openRequestedSessions = async (id: string, texts: readonly string[]
   return opened.filter((session) => !session.error).length
 }
 
+// An item started on the new page goes from reading to its slices by itself, and stops wherever it needs an answer.
+const goOn = async (id: string): Promise<void> => {
+  const item = await readItem(id)
+  const step = item?.guided && !item.archived && currentRun(runKey(id, false))?.status !== 'running' ? nextStepOf(item) : null
+  // The same step twice means it did not bring what the next one needs.
+  if (!item || !step || item.step?.name === step) return
+  await runStep(id, { step }).catch((error: unknown) => console.error(`[pr-review] ${id} could not go on with ${step}`, error))
+}
+
 export const afterWork =
   ({ work }: WorkFollowUp): OnFinish =>
   (status, result, run) => {
@@ -773,7 +783,7 @@ export const afterWork =
       if (work.step === 'design' && work.payload?.thenUnderstand === true) await runStep(saved.id, { step: 'understand' }).catch((error: unknown) => console.error('[pr-review] could not start reading', error))
       if (work.step === 'design' && work.payload?.then && typeof work.payload.then === 'object') await runStep(saved.id, work.payload.then as Record<string, unknown>).catch((error: unknown) => console.error('[pr-review] could not go on after reading the link', error))
       if (work.step === 'task-plan' && work.payload?.thenRun === true && status === 'done' && saved.task && saved.task.plan.length > 0) await runStep(saved.id, { step: 'task-run' }).catch((error: unknown) => console.error('[pr-review] could not start the task', error))
-      await drainQueue(work.id)
+      if (!(await drainQueue(work.id)) && status === 'done' && !work.team) await goOn(work.id)
     })().catch((error: unknown) => console.error('[pr-review] a work step result could not be saved', error))
   }
 
@@ -878,6 +888,7 @@ finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host
       stage: step === 'task-run' ? 'work' : sent.stage,
       ...(step === 'launch' && !team ? { launch: launchWithGoal(sent, payload, body.auto === true, at) } : {}),
       ...(team ? { teamSessionId: sessionId } : { sessionId }),
+      ...(body.guided === true ? { guided: true } : {}),
       step: { name: step, status: 'running', startedAt: at, finishedAt: null, error: null },
       messages: [...sent.messages, { role: 'me', text: shown, at, step }],
     }

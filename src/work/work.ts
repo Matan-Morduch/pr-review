@@ -227,6 +227,7 @@ export interface WorkItem {
   fixTicket?: { ticket: string; project: 'added' | 'already'; assigned: boolean } | null
   closeTicks?: string[]
   resolvedAt?: string | null
+  guided?: boolean
 }
 
 export const FEATURE_STAGES = ['build', 'review', 'ship', 'verify'] as const

@@ -1,0 +1,205 @@
+import { useState } from 'react'
+import { runAsYou, runWorkStep, updateWork, type WorkView } from '../../api'
+import { MarkdownDoc } from '../../components/Markdown'
+import { commandRunOf } from '../../work/runAsYou'
+import { taskSteps } from '../../work/task'
+import { readTicketEdit, saveTicketEdit } from '../../work/ticketDraftEdit'
+import type { Finding } from '../itemBug'
+import type { ItemTone } from '../itemTypes'
+import { Btn, Label, Pill, Row, Sheet } from '../ui/kit'
+import { useKept } from './store'
+
+export const FindingCard = ({ finding }: { finding: Finding }) => (
+  <section className="sf-card" aria-label="Cause">
+    <div className="sf-section-head">
+      <h3>{finding.sure ? 'Cause' : 'Claude is not sure'}</h3>
+      <Pill tone="moving">{finding.area}</Pill>
+      <Pill tone={finding.sure ? 'done' : 'you'}>{finding.sure ? 'confident' : 'not sure'}</Pill>
+    </div>
+    <MarkdownDoc text={finding.summary} />
+    {finding.example && (
+      <details>
+        <summary className="sf-muted">Example</summary>
+        <MarkdownDoc text={finding.example} />
+      </details>
+    )}
+  </section>
+)
+
+export const IdeaSoFar = ({ work }: { work: WorkView }) => {
+  const idea = work.idea
+  if (!idea && !work.ideaDoc) return null
+  const line = (label: string, parts: string[]) =>
+    parts.length > 0 && (
+      <div>
+        <b>{label}</b> <span className="sf-muted">{parts.join(' · ')}</span>
+      </div>
+    )
+  return (
+    <section className="sf-card" aria-label="Idea so far">
+      <div className="sf-section-head">
+        <h3>Idea so far</h3>
+        <span className="sf-right sf-muted">kept by Claude</span>
+      </div>
+      {idea && (
+        <>
+          {line('Problem', [idea.problem].filter(Boolean))}
+          {line('Keep', idea.keep)}
+          {line('Shape', idea.change)}
+          {line('Open', idea.open.length > 0 ? idea.open : ['Nothing open'])}
+        </>
+      )}
+      {work.ideaDoc && (
+        <details open={!idea}>
+          <summary className="sf-muted">The whole page</summary>
+          <MarkdownDoc text={work.ideaDoc} />
+        </details>
+      )}
+    </section>
+  )
+}
+
+export const DraftSheet = ({ work, onClose, saved }: { work: WorkView; onClose: () => void; saved: () => Promise<void> }) => {
+  const draft = work.ticketDraft
+  const [edit, setEdit] = useState(() => (draft ? (readTicketEdit(window.localStorage, work.id, draft) ?? draft) : null))
+  const [sure, setSure] = useState(false)
+  if (!draft || !edit) return null
+  const change = (next: typeof edit) => {
+    setEdit(next)
+    saveTicketEdit(window.localStorage, work.id, draft, next)
+  }
+  const create = async () => {
+    await updateWork(work.id, { ticketDraft: edit })
+    await runWorkStep(work.id, { step: 'create-ticket', guided: true })
+    saveTicketEdit(window.localStorage, work.id, draft, null)
+    onClose()
+    await saved()
+  }
+  if (sure)
+    return (
+      <Sheet
+        title="Create a ticket in Linear?"
+        onClose={() => setSure(false)}
+        actions={
+          <>
+            <Btn onClick={() => setSure(false)}>Cancel</Btn>
+            <Btn look="primary" onClick={create}>
+              Yes, create it
+            </Btn>
+          </>
+        }
+      >
+        <span className="sf-muted">This writes outside the app: one new ticket, assigned to you.</span>
+        <div className="sf-card">
+          <b>{edit.title}</b>
+        </div>
+      </Sheet>
+    )
+  return (
+    <Sheet
+      wide
+      title="Draft ticket"
+      onClose={onClose}
+      actions={
+        <>
+          <Btn onClick={onClose}>Keep it for later</Btn>
+          <Btn look="primary" disabled={!edit.title.trim() || !edit.description.trim()} onClick={() => setSure(true)}>
+            Create in Linear…
+          </Btn>
+        </>
+      }
+    >
+      <label className="sf-field">
+        <span className="sf-muted">Title</span>
+        <input value={edit.title} onChange={(event) => change({ ...edit, title: event.target.value })} />
+      </label>
+      <label className="sf-field">
+        <span className="sf-muted">Description</span>
+        <textarea rows={10} value={edit.description} onChange={(event) => change({ ...edit, description: event.target.value })} />
+      </label>
+      <span className="sf-muted">Nothing is sent yet.</span>
+    </Sheet>
+  )
+}
+
+const STEP_TONE: Record<string, ItemTone> = { done: 'done', now: 'moving', failed: 'stopped', waiting: 'you', next: 'waiting' }
+
+export const TaskPlan = ({ work, saved, act }: { work: WorkView; saved: () => Promise<void>; act: (run: () => Promise<unknown>) => Promise<void> }) => {
+  const [edits, setEdits] = useKept(`work:${work.id}`, 'plan-edits', '')
+  const task = work.task
+  if (!task) return null
+  const state = work.running && work.step?.name === 'task-run' ? 'running' : work.step?.status === 'error' ? 'failed' : task.report ? 'done' : 'idle'
+  const steps = taskSteps(task.plan, task.reached, state, task.report)
+  const asked = task.report?.status === 'waiting' ? task.report.runAsYou : undefined
+  const run = commandRunOf(task)
+  return (
+    <>
+      <Label>Plan</Label>
+      <ol className="sf-group" aria-label="Plan">
+        {steps.map((step, at) => (
+          <Row key={step.key} tone={STEP_TONE[step.state]} title={`${at + 1}. ${step.label}`} detail={step.note || task.plan[at]?.detail} actions={task.plan[at]?.asksFirst && <Pill tone="you">asks you first</Pill>} />
+        ))}
+      </ol>
+      {task.questions.length > 0 && !task.approvedAt && (
+        <section className="sf-card">
+          <h3>Claude asks</h3>
+          <ul>
+            {task.questions.map((question) => (
+              <li key={question}>{question}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {!task.approvedAt && !work.running && (
+        <section className="sf-card">
+          <label className="sf-field">
+            <span className="sf-muted">Change the plan, or add something Claude should know</span>
+            <textarea value={edits} onChange={(event) => setEdits(event.target.value)} aria-label="Changes to the plan" />
+          </label>
+          <div className="sf-card-actions">
+            <Btn disabled={!edits.trim()} onClick={() => act(() => runWorkStep(work.id, { step: 'task-plan', context: edits }).then(() => setEdits('')))}>
+              Ask for a new plan
+            </Btn>
+          </div>
+        </section>
+      )}
+      {asked && (
+        <section className="sf-card" id="run-as-you" aria-label="Run as you">
+          <div className="sf-section-head">
+            <h3>Run as you</h3>
+            <span className="sf-muted">logged in Activity</span>
+          </div>
+          {asked.why && <div className="sf-row-detail">{asked.why}</div>}
+          <pre className="sf-code">
+            cd {asked.cwd}
+            {'\n'}
+            {asked.command}
+          </pre>
+          <div className="sf-card-actions">
+            <Btn onClick={() => navigator.clipboard.writeText(`cd ${asked.cwd} && ${asked.command}`)}>Copy</Btn>
+            <Btn disabled={run?.status === 'running'} onClick={() => runAsYou(work.id).then(saved)}>
+              {run?.status === 'running' ? 'Running…' : `Run it for me on ${work.machineName}`}
+            </Btn>
+          </div>
+        </section>
+      )}
+      {run && run.status !== 'running' && (
+        <details open={run.status === 'failed'}>
+          <summary>{run.status === 'done' ? 'The command ran' : 'The command failed'}</summary>
+          <pre className="sf-code">{run.output.slice(-4000) || '(no output)'}</pre>
+        </details>
+      )}
+      {task.report && task.report.status !== 'waiting' && (
+        <section className="sf-card" aria-label="Report">
+          <h3>Report</h3>
+          <MarkdownDoc text={task.report.summary} />
+          {task.report.tested && (
+            <div className="sf-row-detail">
+              Tested: {task.report.tested}
+            </div>
+          )}
+        </section>
+      )}
+    </>
+  )
+}

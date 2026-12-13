@@ -3,6 +3,7 @@ import { WorkPage } from './work/WorkPage'
 import { FoldCheckPage } from './review/FoldCheckPage'
 import { InboxPage } from './inbox/InboxPage'
 import { Empty, Title } from './ui/kit'
+import { ItemPage } from './item/ItemPage'
 import { type Route, routeOf } from './shell/routes'
 import { SettingsPage } from './settings/SettingsPage'
 import { Shell } from './shell/Shell'
@@ -18,6 +19,7 @@ const Soon = ({ route }: { route: Route }) => (
 
 const pageOf = (route: Route) => {
   if (route.at === 'inbox') return route.check === 'fold' ? <FoldCheckPage /> : <InboxPage />
+  if (route.at === 'item') return <ItemPage id={route.id} />
   if (route.at === 'work') return <WorkPage view={route.view} />
   if (route.at === 'activity') return <ActivityPage key={route.view} view={route.view} />
   if (route.at === 'settings') return <SettingsPage section={route.section} />

@@ -1,4 +1,5 @@
 import { decisionsOf, type DecisionScope, openDecisions, unsentDecisions } from '../work/decisions'
+import { openAudits } from '../work/buildGate'
 import { commandRunOf } from '../work/runAsYou'
 import { STEP_LABEL, type WorkItem } from '../work/work'
 import type { WorkFacts } from './itemWorld'
@@ -8,12 +9,13 @@ import { CHECK_WITHIN_MS } from './stage'
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
 const act = (label: string, name: ItemAction['do'], data?: Record<string, string>): ItemAction => ({ label, do: name, ...(data ? { data } : {}) })
 
-export const openAudits = (item: Pick<WorkItem, 'audits'>) => item.audits.filter((audit) => audit.status === 'needs-you')
-
 const isBuilt = (item: WorkItem) => item.launch !== null
 
+// Working the answers in empties the cards, so the conversation is what still knows they were answered.
+const isDecided = (item: WorkItem) => item.ideaDecisions.questions.length === 0 && item.messages.some((message) => message.role === 'claude' && message.step === 'idea-decide' && !message.failed)
+
 export const stageOfWork = (item: WorkItem): ChildStage => {
-  if (item.kind === 'idea') return item.ideaDecisions.questions.length > 0 || item.ticketDraft ? 'decide' : 'understand'
+  if (item.kind === 'idea') return item.ideaDecisions.questions.length > 0 || item.ticketDraft || isDecided(item) ? 'decide' : 'understand'
   if (item.kind === 'task') {
     const report = item.task?.report
     if (report?.status === 'done') return report.prUrl ? 'review' : 'done'
@@ -80,7 +82,7 @@ const featureWork = (item: WorkFacts, waitingReviews: number): Candidate | null 
   if (item.slices.length > 0) {
     if (isBuilt(item)) return null
     const open = openAudits(item).length
-    if (open > 0) return { who: 'you', stage: 'build', urgency: 0, what: `settle ${plural(open, 'audit')}`, sub: 'the build waits on it', at: item.updatedAt, action: act('Plan again', 'continue', { step: 'plan' }) }
+    if (open > 0) return { who: 'you', stage: 'build', urgency: 0, what: `settle ${plural(open, 'audit')}`, sub: 'the build waits on it', at: item.updatedAt, action: act('Answer', 'answer', { scope: 'plan' }) }
     const waiting = waitingReviews > 0 ? ` · ${plural(waitingReviews, 'PR')} already wait${waitingReviews === 1 ? 's' : ''} for your review` : ''
     return { who: 'you', stage: 'build', urgency: 1, what: 'start the build', sub: `${plural(item.slices.length, 'slice')} planned${waiting}`, at: item.updatedAt, action: act(`Build ${plural(item.slices.length, 'slice')}`, 'build') }
   }
@@ -108,7 +110,7 @@ const ideaWork = (item: WorkFacts): Candidate => {
     const unsent = unsentDecisions(set)
     if (open > 0 || unsent > 0) return { ...base, stage: 'decide', urgency: 1, what: `answer ${plural(set.questions.length, 'card')}, then draft a ticket`, sub: unsent > 0 ? `${unsent} answered${open > 0 ? ` · ${open} open` : ''}` : `${open} open`, action: open > 0 ? act('Answer', 'answer', { scope: 'idea' }) : act('Draft ticket', 'draft-ticket') }
   }
-  if (item.ideaDecisions.questions.length > 0 || item.ideaDecisions.answers.length > 0 || item.ideaDoc) return { ...base, stage: 'decide', what: 'draft a ticket', sub: 'the idea page is ready', action: act('Draft ticket', 'draft-ticket'), more: [act('Ask for decision cards', 'cards')] }
+  if (set.questions.length > 0 || isDecided(item)) return { ...base, stage: 'decide', what: 'draft a ticket', sub: 'the idea page is ready', action: act('Draft ticket', 'draft-ticket'), more: [act('Ask for decision cards', 'cards')] }
   const open = item.idea?.open.length ?? 0
   return { ...base, stage: 'understand', what: 'keep talking or ask for cards', sub: open > 0 ? `${plural(open, 'open question')} · nobody is building yet` : 'nobody is building yet', action: act('Ask for decision cards', 'cards') }
 }
@@ -139,6 +141,19 @@ export const workCandidate = (item: WorkFacts, waitingReviews = 0): Candidate | 
   if (item.kind === 'idea') return ideaWork(item)
   if (item.kind === 'task') return taskWork(item)
   return null
+}
+
+const NO_ROOM = /room for a new session/i
+
+// What the app may start by itself: slices whose parents are pushed, and those that found no machine with room.
+export const startableSlices = (item: WorkItem): string[] => {
+  if (!item.guided || item.archived || item.launch?.mode !== 'herdr') return []
+  const started = item.launch.started
+  const hasPr = (id: string) => item.buildMarks?.[id]?.pr != null
+  const lastSession = (id: string) => item.sessions?.findLast((session) => session.name.endsWith(`-${id.toLowerCase()}`))
+  return item.slices
+    .filter((slice) => !hasPr(slice.id) && (started.includes(slice.id) ? NO_ROOM.test(lastSession(slice.id)?.error ?? '') : slice.dependsOn.every(hasPr)))
+    .map((slice) => slice.id)
 }
 
 export const recently = (at: string | null | undefined, now: number, within = CHECK_WITHIN_MS) => at !== null && at !== undefined && now - Date.parse(at) < within

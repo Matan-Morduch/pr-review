@@ -1,0 +1,140 @@
+import { useState } from 'react'
+import { updateWork, type WorkView } from '../../api'
+import { decisionsOf, type DecisionScope } from '../../work/decisions'
+import { WORK_ANSWERS } from '../../work/localText'
+import type { Audit, Question } from '../../work/work'
+import { Btn, Label, Pill } from '../ui/kit'
+import { useKeptText } from './store'
+
+// The same key as the old page, per scope.
+const draftKeyOf = (id: string, scope: DecisionScope) => (scope === 'clarify' ? id : `${id}:${scope}`)
+
+const Card = ({ work, scope, question, place, saved }: { work: WorkView; scope: DecisionScope; question: Question; place: string; saved: () => Promise<void> }) => {
+  const answer = decisionsOf(work, scope).answers.findLast((candidate) => candidate.id === question.id) ?? null
+  const [own, setOwn] = useKeptText(WORK_ANSWERS, `${draftKeyOf(work.id, scope)}:${question.id}`, answer?.own ?? '')
+  const [writing, setWriting] = useState(Boolean(own) && !answer?.choice)
+  const sent = answer !== null && answer.sentAt !== null
+  const give = async (reply: { choice: string } | { own: string }) => {
+    await updateWork(work.id, { scope, answer: { id: question.id, ...reply } })
+    await saved()
+  }
+  return (
+    <section className="sf-card" aria-label={question.question} data-card={question.id}>
+      <div className="sf-section-head">
+        {question.risky && <Pill tone="you">check this one</Pill>}
+        <h3>{question.question}</h3>
+        <span className="sf-right sf-muted">{sent ? 'answered' : place}</span>
+      </div>
+      {question.why && <div className="sf-row-detail">{question.why}</div>}
+      <div className="sf-options" role="radiogroup" aria-label={question.question}>
+        {question.options.map((option) => (
+          <button
+            key={option.key}
+            type="button"
+            role="radio"
+            className="sf-option"
+            disabled={sent}
+            aria-checked={!writing && answer?.choice === option.key}
+            onClick={() => {
+              setWriting(false)
+              void give({ choice: option.key })
+            }}
+          >
+            <i aria-hidden />
+            <span>
+              {option.label} {question.recommended === option.key && <Pill tone="moving">Recommended</Pill>}
+              {option.detail && <span className="sf-row-detail"> {option.detail}</span>}
+            </span>
+          </button>
+        ))}
+        <button type="button" role="radio" className="sf-option" disabled={sent} aria-checked={writing || Boolean(answer?.own)} onClick={() => setWriting(true)}>
+          <i aria-hidden />
+          <span>My own answer…</span>
+        </button>
+      </div>
+      {(writing || answer?.own) && !sent && (
+        <>
+          <textarea value={own} onChange={(event) => setOwn(event.target.value)} autoFocus={writing} aria-label="Your own answer" placeholder="In your own words" />
+          <div className="sf-card-actions">
+            <Btn disabled={!own.trim() || own.trim() === answer?.own} onClick={() => give({ own })}>
+              {answer?.own && own.trim() === answer.own ? 'Saved' : 'Use this answer'}
+            </Btn>
+          </div>
+        </>
+      )}
+      {question.evidence && (
+        <details>
+          <summary className="sf-muted">Evidence</summary>
+          {question.evidence}
+        </details>
+      )}
+    </section>
+  )
+}
+
+export const Cards = ({ work, scope, saved }: { work: WorkView; scope: DecisionScope; saved: () => Promise<void> }) => {
+  const set = decisionsOf(work, scope)
+  const isSent = (question: Question) => set.answers.some((answer) => answer.id === question.id && answer.sentAt !== null)
+  const open = set.questions.filter((question) => !isSent(question))
+  const answered = set.questions.filter(isSent)
+  if (set.questions.length === 0) return null
+  return (
+    <div id={`cards-${scope}`} className="sf-cards" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      {open.map((question, index) => (
+        <Card key={question.id} work={work} scope={scope} question={question} place={`${index + 1} of ${open.length}`} saved={saved} />
+      ))}
+      {open.some((question) => question.recommended && !set.answers.some((answer) => answer.id === question.id)) && (
+        <div className="sf-card-actions">
+          <Btn onClick={() => updateWork(work.id, { scope, acceptRecommended: true }).then(saved)}>Take the recommended answers</Btn>
+        </div>
+      )}
+      {answered.length > 0 && (
+        <details>
+          <summary className="sf-muted">{answered.length} answered</summary>
+          {answered.map((question) => {
+            const answer = set.answers.findLast((candidate) => candidate.id === question.id)
+            return (
+              <p key={question.id}>
+                <b>{question.question}</b> <span className="sf-muted">{answer?.own ?? question.options.find((option) => option.key === answer?.choice)?.label}</span>
+              </p>
+            )
+          })}
+        </details>
+      )}
+    </div>
+  )
+}
+
+const AuditCard = ({ work, audit, saved }: { work: WorkView; audit: Audit; saved: () => Promise<void> }) => {
+  const [text, setText] = useKeptText(WORK_ANSWERS, `${work.id}:audit:${audit.name}`, audit.answer ?? '')
+  return (
+    <section className="sf-card" aria-label={`Audit: ${audit.name}`}>
+      <div className="sf-section-head">
+        <Pill tone={audit.answer ? 'done' : 'you'}>Audit</Pill>
+        <h3>{audit.name}</h3>
+        <span className="sf-right sf-muted">{audit.answer ? 'answered' : 'blocks the build'}</span>
+      </div>
+      {audit.note && <div className="sf-row-detail">{audit.note}</div>}
+      <textarea value={text} onChange={(event) => setText(event.target.value)} aria-label={`Your answer to ${audit.name}`} placeholder="Your answer. Claude follows it in the build." />
+      <div className="sf-card-actions">
+        <Btn look={audit.answer ? 'plain' : 'primary'} disabled={!text.trim() || text.trim() === audit.answer} onClick={() => updateWork(work.id, { auditAnswer: { name: audit.name, text } }).then(saved)}>
+          {audit.answer && text.trim() === audit.answer ? 'Saved' : 'Answer'}
+        </Btn>
+      </div>
+    </section>
+  )
+}
+
+export const Audits = ({ work, saved }: { work: WorkView; saved: () => Promise<void> }) => {
+  const open = work.audits.filter((audit) => audit.status !== 'pass')
+  const passed = work.audits.length - open.length
+  if (work.audits.length === 0) return null
+  return (
+    <>
+      <Label>Audits{passed > 0 ? ` · ${passed} passed` : ''}</Label>
+      {open.map((audit) => (
+        <AuditCard key={audit.name} work={work} audit={audit} saved={saved} />
+      ))}
+    </>
+  )
+}

@@ -10,7 +10,7 @@ export const workTopic = (id: string) => `work:${id}`
 export const DESK_TOPICS = ['desk', 'inbox', 'hub', 'jobs', 'work', 'runs', 'improvements', 'orchestrators', 'waits', 'merge-queue', 'alerts', 'automation', 'machines', 'herdr', 'reviews', 'improve', 'pre-review', 'proposals', 'autopilot', 'fold-audit', 'rule-proposals']
 export const AGENT_TOPICS = ['jobs', 'runs', 'work', 'herdr']
 
-const ITEM_TOPICS = [...DESK_TOPICS, 'events', 'merge-queue']
+const ITEM_TOPICS = [...DESK_TOPICS, 'events', 'items']
 const PATHS: Record<string, readonly string[]> = {
   '/activity': [...AGENT_TOPICS, 'activity', 'machines'],
   '/activity/machines': ['machines', 'hub', 'work', 'moves', 'backups'],

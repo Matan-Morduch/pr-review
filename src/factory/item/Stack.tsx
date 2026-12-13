@@ -1,0 +1,226 @@
+import { useEffect, useState } from 'react'
+import { startOrQueueClaudeRun } from '../../api'
+import { restackPrompt } from '../../hub/prompts'
+import { useHub } from '../../hub/useHub'
+import { keepingPrs } from '../../hub/hub'
+import { call } from '../shell/api'
+import type { ItemAction, ItemDetail, RowFilter, StackRow } from '../itemTypes'
+import { ROW_FILTERS, STAGE_LABEL, STAGES } from '../itemTypes'
+import { Btn, Chips, Label, LinkBtn, Mark, Pill, Segmented, Sheet, showToast, Strip, Switch } from '../ui/kit'
+import { stackPrs, updatePlan } from '../itemFeature'
+import { useKept } from './store'
+
+const nameOf = (row: StackRow) => [row.label, row.number === null ? '' : `#${row.number}`].filter(Boolean).join(' ')
+
+const Row = ({ row, depth, act }: { row: StackRow; depth: number; act: (action: ItemAction) => unknown }) => (
+  <li className="sf-row sf-stack-row" style={{ '--depth': depth } as React.CSSProperties} data-row={row.id}>
+    <Mark tone={row.tone} />
+    <div>
+      {row.href ? (
+        <a className="sf-row-title" href={row.href}>
+          {[row.label, row.title].filter(Boolean).join(' ')}
+        </a>
+      ) : (
+        <span className="sf-row-title">{[row.label, row.title].filter(Boolean).join(' ')}</span>
+      )}{' '}
+      <span className="sf-row-detail">{[row.number === null ? '' : `#${row.number}`, row.additions + row.deletions > 0 ? `+${row.additions} −${row.deletions}` : '', row.draft ? 'draft' : '', row.detail].filter(Boolean).join(' · ')}</span>
+    </div>
+    <div className="sf-row-actions">
+      <Pill tone={row.behind ? 'stopped' : row.tone === 'waiting' ? undefined : row.tone}>{row.behind ? 'Behind' : row.statusText}</Pill>
+      {row.action && (row.action.do === 'open' && row.action.href ? <LinkBtn href={row.action.href}>{row.action.label}</LinkBtn> : <Btn onClick={() => act(row.action as ItemAction)}>{row.action.label}</Btn>)}
+    </div>
+  </li>
+)
+
+// A filtered tree hangs each PR under the nearest one that is still shown.
+const depthsOf = (rows: StackRow[]): Map<string, number> => {
+  const byNumber = new Map(rows.map((row) => [`${row.repo}#${row.number}`, row]))
+  const depth = (row: StackRow, seen: ReadonlySet<string>): number => {
+    const parent = row.parent === null ? undefined : byNumber.get(`${row.repo}#${row.parent}`)
+    return !parent || seen.has(parent.id) ? 0 : 1 + depth(parent, new Set([...seen, row.id]))
+  }
+  return new Map(rows.map((row) => [row.id, depth(row, new Set())]))
+}
+
+export const shownRows = (rows: StackRow[], on: ReadonlySet<RowFilter>): StackRow[] => {
+  if (on.size === 0) return rows
+  const numbered = rows.map((row) => ({ ...row, number: row.number ?? -1 }))
+  const repos = [...new Set(numbered.map((row) => row.repo))]
+  const kept = new Map(repos.flatMap((repo) => keepingPrs(numbered.filter((row) => row.repo === repo), (row) => on.has(row.filter))).map((row) => [row.id, row.parent]))
+  return rows.filter((row) => kept.has(row.id)).map((row) => ({ ...row, parent: kept.get(row.id) ?? null }))
+}
+
+const TicketGroup = ({ ticket, rows, item, act }: { ticket: string | null; rows: StackRow[]; item: ItemDetail; act: (action: ItemAction) => unknown }) => {
+  const found = item.tickets.find((candidate) => candidate.id === ticket)
+  const done = found?.stateType === 'completed' || found?.stateType === 'canceled' || rows.every((row) => row.status === 'merged')
+  const [open, setOpen] = useState(!done)
+  const depths = depthsOf(rows)
+  const merged = rows.filter((row) => row.status === 'merged').length
+  return (
+    <>
+      <li className="sf-row sf-ticket-head">
+        <Mark tone={done ? 'done' : 'waiting'} />
+        <div>
+          <span className="sf-row-title">{found ? `${found.id} ${found.title}` : `On ${item.ticket ?? 'the item'} itself`}</span>{' '}
+          <span className="sf-row-detail">{[found?.state, `${rows.length} PR${rows.length === 1 ? '' : 's'}`, merged > 0 ? `${merged} merged` : ''].filter(Boolean).join(' · ')}</span>
+        </div>
+        <button type="button" className="sf-btn ghost" aria-expanded={open} onClick={() => setOpen(!open)} data-repeat>
+          {open ? 'Hide' : 'Show'}
+        </button>
+      </li>
+      {open && rows.map((row) => <Row key={row.id} row={row} depth={1 + (depths.get(row.id) ?? 0)} act={act} />)}
+    </>
+  )
+}
+
+const PlanSheet = ({ item, onClose }: { item: ItemDetail; onClose: () => void }) => {
+  const { hub, refresh } = useHub()
+  const project = hub?.projects.find((candidate) => candidate.ticket === item.ticket)
+  const steps = project ? updatePlan(stackPrs(project)) : []
+  const root = steps[0]?.onto
+  const ref = root ? `${root.repo}#${root.number}` : null
+  const [target, setTarget] = useState<{ cwd: string; sessionId: string; started: boolean } | null | undefined>(undefined)
+  const [failure, setFailure] = useState<string | null>(null)
+  useEffect(() => {
+    if (!ref) return
+    void call<{ review: { target?: typeof target } | null }>(`/review?ref=${encodeURIComponent(ref)}`).then(({ review }) => setTarget(review?.target ?? null), () => setTarget(null))
+  }, [ref])
+  const start = async () => {
+    if (!root || !ref || !target) return
+    try {
+      await startOrQueueClaudeRun(ref, { kind: 'restack', prompt: restackPrompt(root.repo, steps), path: target.cwd, sessionId: target.sessionId, resume: target.started })
+      showToast('The stack is being updated. Activity shows it.')
+      onClose()
+      void refresh(true)
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : String(error))
+    }
+  }
+  return (
+    <Sheet
+      title="Update the stack"
+      onClose={onClose}
+      actions={
+        <>
+          <Btn onClick={onClose}>Cancel</Btn>
+          <Btn look="primary" disabled={!target || steps.length === 0} onClick={start}>
+            Update {steps.length} PR{steps.length === 1 ? '' : 's'}
+          </Btn>
+        </>
+      }
+    >
+      <span className="sf-muted">Rebases in this order and pushes each PR. Nothing is merged.</span>
+      <ol className="sf-group" aria-label="Plan">
+        {item.behind?.plan.map((step, index) => (
+          <li key={step.number} className="sf-row">
+            <span className="sf-muted">{index + 1}</span>
+            <span>
+              <b>{step.label}</b> onto {step.onto}
+            </span>
+          </li>
+        ))}
+      </ol>
+      <span>
+        Starts {steps.length} CI run{steps.length === 1 ? '' : 's'}.
+      </span>
+      <span className="sf-muted">Runs in the session of #{root?.number}. If it is busy, the update waits its turn and starts by itself. A conflict it cannot resolve safely stops it there, and a branch somebody else pushed to is skipped.</span>
+      {target === null && ref && (
+        <span role="alert">
+          #{root?.number} has no Claude session yet. <a href={`?pr=${encodeURIComponent(ref)}`}>Open it</a> and choose one first.
+        </span>
+      )}
+      {failure && <span role="alert">{failure}</span>}
+    </Sheet>
+  )
+}
+
+export const Stack = ({ item, act, updating, setUpdating }: { item: ItemDetail; act: (action: ItemAction) => unknown; updating: boolean; setUpdating: (on: boolean) => void }) => {
+  const [view, setView] = useKept(item.id, 'stack', 'tree')
+  const [tickets, setTickets] = useKept(item.id, 'tickets', item.tickets.length > 2 && item.rows.length > 12 ? 'on' : 'off')
+  const [filters, setFilters] = useKept(item.id, 'filters', '')
+  const on = new Set(filters.split(',').filter((name): name is RowFilter => name in ROW_FILTERS))
+  const counts = (Object.keys(ROW_FILTERS) as RowFilter[]).map((name) => ({ name, count: item.rows.filter((row) => row.filter === name).length })).filter(({ count }) => count > 0)
+  if (item.rows.length === 0) return null
+  const rows = shownRows(item.rows, on)
+  const depths = depthsOf(rows)
+  const prs = item.rows.filter((row) => row.kind === 'pr').length
+  const names = (ids: string[]) => ids.map((id) => item.rows.find((row) => row.id === id)).filter((row): row is StackRow => row !== undefined)
+  const ticketOf = (row: StackRow) => row.tickets.find((id) => id !== item.ticket && item.tickets.some((ticket) => ticket.id === id)) ?? null
+  const groups = [...new Set(rows.map(ticketOf))].sort((left, right) => Number(left === null) - Number(right === null))
+  const stages = [...STAGES, 'done' as const].map((stage) => ({ stage, rows: rows.filter((row) => row.stage === stage) })).filter((group) => group.rows.length > 0)
+  const list = (group: StackRow[], flat: boolean) => (
+    <ul className="sf-group">
+      {group.map((row) => (
+        <Row key={row.id} row={row} depth={flat ? 0 : (depths.get(row.id) ?? 0)} act={act} />
+      ))}
+    </ul>
+  )
+  return (
+    <section aria-label="Stack" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div className="sf-section-head">
+        <Label>
+          {prs > 0 ? 'Stack' : 'Plan'} · {prs > 0 ? `${prs} PR${prs === 1 ? '' : 's'}${item.rows.length > prs ? ` · ${item.rows.length - prs} to build` : ''}` : `${item.rows.length} slices`}
+        </Label>
+        {prs > 0 && (
+          <div className="sf-right">
+            {item.tickets.length > 1 && (
+              <>
+                <span className="sf-muted">Tickets</span>
+                <Switch on={tickets === 'on'} label="Show the tickets" onChange={(next) => setTickets(next ? 'on' : 'off')} />
+              </>
+            )}
+            <Segmented choices={[{ value: 'tree', label: 'Tree' }, { value: 'stage', label: 'By stage' }]} value={view === 'stage' ? 'stage' : 'tree'} onChange={setView} label="Stack view" />
+          </div>
+        )}
+      </div>
+      {counts.length > 1 && (
+        <Chips
+          label="Filter by status"
+          choices={[{ value: 'all' as const, label: `All ${item.rows.length}` }, ...counts.map(({ name, count }) => ({ value: name, label: `${ROW_FILTERS[name]} ${count}` }))]}
+          on={on.size === 0 ? new Set(['all' as const]) : on}
+          onToggle={(name) => setFilters(name === 'all' ? '' : [...(on.has(name) ? [...on].filter((other) => other !== name) : [...on, name])].join(','))}
+        />
+      )}
+      {view === 'stage' ? (
+        stages.map((group) => (
+          <div key={group.stage}>
+            <Label>
+              {group.stage === 'done' ? 'Finished' : STAGE_LABEL[group.stage]} · {group.rows.length}
+            </Label>
+            {list(group.rows, true)}
+          </div>
+        ))
+      ) : tickets === 'on' && prs > 0 ? (
+        <ul className="sf-group">
+          {groups.map((ticket) => (
+            <TicketGroup key={ticket ?? 'own'} ticket={ticket} rows={rows.filter((row) => ticketOf(row) === ticket)} item={item} act={act} />
+          ))}
+        </ul>
+      ) : (
+        list(rows, false)
+      )}
+      {item.independent.map((group) => {
+        const found = names(group)
+        return (
+          <Strip
+            key={group.join()}
+            title="Review side by side:"
+            action={
+              <button type="button" className="sf-btn" onClick={() => found.forEach((row) => row.href && window.open(row.href, '_blank', 'noreferrer'))}>
+                Open {found.length === 2 ? 'both' : `all ${found.length}`}
+              </button>
+            }
+          >
+            {found.map(nameOf).join(found.length === 2 ? ' and ' : ', ')} do not depend on each other.
+          </Strip>
+        )
+      })}
+      {item.behind && (
+        <Strip title={`${item.behind.plan[0].label} sits on an old ${item.behind.plan[0].onto}.`} action={<Btn onClick={() => setUpdating(true)}>Update the stack…</Btn>}>
+          {item.behind.plan.length > 1 ? `${item.behind.plan.length} PRs move with it.` : ''}
+        </Strip>
+      )}
+      {updating && item.behind && <PlanSheet item={item} onClose={() => setUpdating(false)} />}
+    </section>
+  )
+}

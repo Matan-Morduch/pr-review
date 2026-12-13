@@ -50,7 +50,7 @@ const prRow = (world: World, project: HubProject, pr: HubPr, slice: string | nul
     tone: view.tone,
     filter: view.filter,
     detail: view.detail,
-    behind: pr.behindParent || pr.onMergedParent === true,
+    behind: view.filter !== 'merging' && pr.state === 'open' && (pr.behindParent || pr.onMergedParent === true),
     draft: pr.draft,
     additions: pr.additions,
     deletions: pr.deletions,
@@ -101,7 +101,7 @@ const sliceRow = (row: BuildRow, all: readonly BuildRow[], item: WorkFacts, mach
     statusText: view.text,
     tone: view.tone,
     filter: view.who === 'you' ? 'you' : view.tone === 'moving' ? 'claude' : 'waiting',
-    detail: row.state === 'waiting' ? waits : [machine, row.note].filter(Boolean).join(' · ') || 'building',
+    detail: row.state === 'waiting' ? waits : [machine, row.note].filter(Boolean).join(' · ') || (row.state === 'stopped' ? 'no session was opened for it' : 'building'),
     behind: false,
     draft: false,
     additions: 0,
@@ -113,7 +113,7 @@ const sliceRow = (row: BuildRow, all: readonly BuildRow[], item: WorkFacts, mach
     ...(machine ? { machine } : {}),
     who: view.who,
     urgency: 0,
-    verb: row.state === 'blocked' ? 'answer Claude on' : 'start again',
+    verb: row.state === 'blocked' ? 'answer Claude on' : 'restart',
   }
 }
 
@@ -135,6 +135,9 @@ export interface FeatureParts {
   finished: boolean
   hasStack: boolean
 }
+
+// The merge queue brings its own PRs up to date, so a hand-made update starts above them.
+export const updatePlan = (prs: HubPr[]) => restackPlan(prs.map((pr) => (pr.status === 'queued' ? { ...pr, behindParent: false, onMergedParent: false } : pr)))
 
 const devtestCandidate = (world: World, project: HubProject, rows: readonly StackRow[]): Candidate | null => {
   const job = lastDevtest(world, project.ticket)
@@ -180,7 +183,7 @@ export const featureParts = (world: World, project: HubProject | null, item: Wor
   const full = [...prRows, ...pending]
   const labelOf = (pr: { number: number }) => nameOf(full.find((row) => row.number === pr.number) ?? { label: '', number: pr.number, title: '' })
   const byRepo = [...new Set(prs.map((pr) => pr.repo))].map((repo) => prs.filter((pr) => pr.repo === repo))
-  const plan = byRepo.flatMap((stack) => restackPlan(stack)).map((step) => ({ label: labelOf(step.pr), number: step.pr.number, onto: step.ontoMerged ? step.onto.baseRef : labelOf(step.onto) }))
+  const plan = byRepo.flatMap(updatePlan).map((step) => ({ label: labelOf(step.pr), number: step.pr.number, onto: step.ontoMerged ? step.onto.baseRef : labelOf(step.onto) }))
 
   const candidates = full.flatMap((row, position): Candidate[] =>
     row.who === 'nobody' || row.verb === '' ? [] : [{ who: row.who, stage: row.stage, urgency: row.urgency, what: `${row.verb} ${nameOf(row)}`, blocks: row.who === 'you' ? row.blocks : 0, position, action: row.action, tone: row.who === 'you' && row.tone === 'stopped' && !row.behind ? 'stopped' : undefined, sub: row.status === 'asks' ? '' : row.status === 'slice' ? row.detail : '' }],
