@@ -1,0 +1,253 @@
+import { describe, expect, it } from 'vitest'
+import type { HubPr, HubProject } from '../hub/hub'
+import { type MergeFacts, nextMergeStep } from '../hub/mergeDecision'
+import type { Job } from '../hub/jobs'
+import type { Wait } from '../hub/waits'
+import { type InboxFacts, type InboxRow, inboxOf, inboxRows, noFacts, queueNeedOf, reviewMinutes, type WorkFact } from './inbox'
+import { withText } from './inboxTypes'
+import type { ReviewFact } from './reviewFact'
+
+const NOW = '2026-12-13T12:00:00.000Z'
+const before = (minutes: number) => new Date(Date.parse(NOW) - minutes * 60_000).toISOString()
+const REPO = 'anchor-g/mono'
+const id = (number: number) => `pr:${REPO}#${number}`
+
+const pr = (number: number, status: HubPr['status'], extra: Partial<HubPr> = {}): HubPr => ({
+  repo: REPO, number, title: `PR ${number} [ANCR-1]`, url: '', author: 'me', state: status === 'merged' ? 'merged' : 'open', draft: false, baseRef: 'master', headRef: `b${number}`, headSha: `sha${number}`,
+  additions: 300, deletions: 112, mergedAt: null, tickets: [], parent: null, status, detail: `detail ${number}`, behindParent: false, hasSession: false, ...extra,
+})
+const project = (prs: HubPr[], extra: Partial<HubProject> = {}): HubProject => ({ ticket: 'ANCR-1', title: 'A feature', url: '', tickets: [{ id: 'ANCR-1', title: 'A feature', state: 'In Progress', stateType: 'started', url: '', prs: [] }], prs, teamPrs: [], error: null, ...extra })
+const facts = (extra: Partial<InboxFacts>): InboxFacts => ({ ...noFacts(NOW), ...extra })
+const rows = (extra: Partial<InboxFacts>) => inboxRows(facts(extra))
+const only = (extra: Partial<InboxFacts>): InboxRow => {
+  const found = rows(extra)
+  expect(found.map((row) => row.title)).toHaveLength(1)
+  return found[0]
+}
+const review = (extra: Partial<ReviewFact>): ReviewFact => ({ cycle: 1, sentAt: before(60), finishedAt: before(40), repliedAt: before(40), approved: false, unread: true, questions: [], done: 0, leftAsIs: 0, answered: 0, ...extra })
+const queued = (number: number, extra: Partial<InboxFacts['queue'][number]> = {}) => ({ owner: 'anchor-g', repo: 'mono', number, title: `PR ${number}`, state: 'queued' as const, note: 'checks are running', needsYou: false, queuedAt: before(180), checkedAt: before(120), ...extra })
+const work = (extra: Partial<WorkFact>): WorkFact => ({
+  id: 'w-abc123', kind: 'ticket', title: 'Late fees', ticket: 'ANCR-1', notes: '', links: [], stage: 'understand', step: null, questions: [], answers: [], planDecisions: { questions: [], answers: [] }, ideaDecisions: { questions: [], answers: [] }, audits: [], slices: [], launch: null,
+  alert: null, fix: null, task: null, archived: false, createdAt: before(500), updatedAt: before(30), replySentAt: null, machine: 'dev-vm', running: false, teamRunning: false, ...extra,
+})
+const job = (extra: Partial<Job>): Job => ({ id: 'j1', ticket: 'ANCR-1', kind: 'investigate', subject: 'ANCR-9', input: { bug: 'ANCR-9' }, state: 'done', by: 'app', createdAt: before(90), startedAt: before(90), finishedAt: before(80), result: null, answer: null, seen: false, ...extra })
+const card = (key: string, question: string) => ({ id: key, question, why: '', options: [], recommended: null, evidence: '', board: null })
+const slice = (key: string, dependsOn: string[]) => ({ id: key, title: key, lane: 'backend', dependsOn, tasks: 1, summary: '' })
+const step = (name: NonNullable<WorkFact['step']>['name'], status: 'running' | 'done' | 'error', error: string | null = null) => ({ name, status, startedAt: before(60), finishedAt: before(30), error })
+const child = (number: number, parent: number, status: HubPr['status'] = 'waiting') => pr(number, status, { parent })
+
+describe('blocked on you', () => {
+  it('a stopped merge, with what it blocks, in the words of the design', () => {
+    const row = only({ projects: [project([pr(10, 'approved'), child(11, 10), child(12, 11), child(13, 12), child(14, 13)])], queue: [queued(10, { state: 'stopped', note: 'merging master needs a decision\nmore', needsYou: true })] })
+    expect(row).toMatchObject({
+      key: `merge:${id(10)}`, item: id(10), project: 'ANCR-1', rule: 'merge-stopped', bucket: 'blocked', title: 'Merge stopped · #10 · blocks 4 PRs', detail: 'Merging master needs a decision', since: before(120), blocks: 4, tone: 'stopped', shape: '■', mutable: false,
+      why: 'Here because the merge queue stopped. Leaves when the merge resumes or you stop merging.',
+    })
+    expect(row.primary).toEqual({ label: 'Resolve', kind: 'open', href: `?pr=${encodeURIComponent(`${REPO}#10`)}&view=review` })
+    expect(row.secondary.map((action) => action.label)).toEqual(['Try again', 'Stop merging'])
+  })
+
+  it('reads the queue’s reasons from the words the queue really writes', () => {
+    const base: MergeFacts = { state: 'open', draft: false, approved: 'yes', openParent: null, mergeable: 'MERGEABLE', mergeState: 'BLOCKED', checks: 'SUCCESS', review: null, busy: false, fixAttempts: 0, checkFixAttempts: 0, sinceCheckFixMs: null, logicChange: null }
+    const need = (extra: Partial<MergeFacts>) => {
+      const next = nextMergeStep({ ...base, ...extra })
+      return next.do === 'wait' && next.needsYou ? queueNeedOf(next.note) : null
+    }
+    expect(need({ approved: 'changed', logicChange: 'It now rounds up.' })).toBe('changed')
+    expect(need({ approved: 'no' })).toBe('approve')
+    expect(need({ review: 'REVIEW_REQUIRED' })).toBe('teammate')
+    expect(need({})).toBe('other')
+  })
+
+  it('changed since approval while queued; a teammate’s approval is not yours to give', () => {
+    const changed = only({ projects: [project([pr(10, 'queued')])], queue: [queued(10, { needsYou: true, note: 'its logic changed since you approved: review and approve again. It rounds up' })] })
+    expect(changed).toMatchObject({ rule: 'changed', bucket: 'blocked', title: 'Changed since approval · #10' })
+    expect(rows({ projects: [project([pr(10, 'queued')])], queue: [queued(10, { needsYou: true, note: 'GitHub needs a review approval from someone' })] })).toEqual([])
+    expect(rows({ projects: [project([pr(10, 'queued')])], queue: [queued(10)] })).toEqual([])
+  })
+
+  it('a question from Claude and replies to read', () => {
+    const both = rows({ projects: [project([pr(10, 'asks'), child(11, 10)])], reviews: { [id(10)]: review({ questions: ['Keep the old name?'], done: 5, leftAsIs: 1 }) } })
+    expect(both.map((row) => [row.title, row.detail, row.effort, row.primary.label])).toEqual([
+      ['Question from Claude · #10 · blocks 1 PR', 'Keep the old name?', '~2 min answer', 'Answer'],
+      ['Replies to read · #10 · blocks 1 PR', 'Claude did 5 of 6 requests, left 1 as is', '~6 min read', 'Read'],
+    ])
+  })
+
+  it('once you read the replies the PR is yours to review again', () => {
+    expect(only({ projects: [project([pr(10, 'claude')])], reviews: { [id(10)]: review({ unread: false, done: 5 }) } })).toMatchObject({ rule: 'review', bucket: 'new', title: 'In review · #10', detail: 'PR 10 · you read the replies, the next review is yours · nothing waits on it' })
+  })
+
+  it('replies that only did what you asked wait while a question is open', () => {
+    expect(rows({ projects: [project([pr(10, 'asks')])], reviews: { [id(10)]: review({ questions: ['A?', 'B?'], done: 5 }) } }).map((row) => row.title)).toEqual(['2 questions from Claude · #10'])
+  })
+
+  it('nothing about a PR while Claude works on it', () => {
+    const projects = [project([pr(10, 'asks')])]
+    expect(rows({ projects, busyPrs: new Set([id(10)]), reviews: { [id(10)]: review({ questions: ['A?'] }) } })).toEqual([])
+    expect(rows({ projects, reviews: { [id(10)]: review({ finishedAt: null, questions: ['A?'] }) } })).toEqual([])
+  })
+
+  it('a PR ready for your review only when a child PR or a build slice waits on it', () => {
+    expect(only({ projects: [project([pr(10, 'ready'), child(11, 10)])] })).toMatchObject({ rule: 'review', bucket: 'blocked', title: 'Ready to review · #10 · blocks 1 PR' })
+    expect(only({ projects: [project([pr(10, 'ready')])] })).toMatchObject({ bucket: 'new', title: 'Ready to review · #10', detail: 'PR 10 · nothing waits on it', effort: '~30 min review' })
+    const build = work({ stage: 'build', slices: [slice('S1', []), slice('S2', ['S1']), slice('S3', ['S2'])], launch: { mode: 'herdr', parallel: 3, started: ['S1'], at: before(60) }, buildMarks: { S1: { state: 'pr', pr: 10, note: '' } } })
+    expect(only({ projects: [project([pr(10, 'ready')])], work: [build] })).toMatchObject({ bucket: 'blocked', title: 'Ready to review · #10 · blocks 2 slices' })
+  })
+
+  it('the pre-review gate holds a PR back only once there is one', () => {
+    const projects = [project([pr(10, 'ready')])]
+    expect(rows({ projects, preReview: { [id(10)]: { checks: 'green', review: 'running' } } })).toEqual([])
+    expect(only({ projects, preReview: { [id(10)]: { checks: 'green', review: 'passed', unreadLines: 32 } } })).toMatchObject({ detail: 'PR 10 · checks green, pre-review passed · nothing waits on it', effort: '~2 min review' })
+  })
+
+  it('a failed step, open decision cards, unsent answers, an audit and a plan to approve', () => {
+    expect(only({ work: [work({ step: step('plan', 'error', 'ran out of time') })] })).toMatchObject({ rule: 'failed-step', title: 'A step failed · ANCR-1', detail: 'Write the plan, with its audits: ran out of time', item: 'feature:ANCR-1' })
+    const asks = work({ stage: 'clarify', questions: [card('q1', 'Who can waive a fee?'), card('q2', 'And when?')] })
+    const cards = only({ work: [asks] })
+    expect(cards).toMatchObject({ rule: 'decision', title: 'Questions from Claude · ANCR-1 · blocks the build', detail: 'Who can waive a fee? and 1 more', why: 'Here because the spec waits on your answers. Leaves when you choose.' })
+    expect(withText(cards.primary.request!, 'Admins')).toEqual({ method: 'PUT', path: '/api/work/item?id=w-abc123', body: { scope: 'clarify', answer: { id: 'q1', own: 'Admins' } } })
+    const answer = (key: string) => ({ id: key, choice: null, own: 'x', at: NOW, sentAt: null })
+    expect(only({ work: [{ ...asks, answers: [answer('q1'), answer('q2')] }] })).toMatchObject({ title: 'Answers not sent · ANCR-1 · blocks the build' })
+    expect(only({ work: [work({ stage: 'plan', audits: [{ name: 'Security', status: 'needs-you', note: 'a token is logged' }] })] })).toMatchObject({ title: 'An audit needs you · ANCR-1 · blocks the build' })
+    expect(only({ work: [work({ kind: 'task', ticket: null, step: step('task-plan', 'done'), task: { plan: [{ id: 's1', title: 'a', detail: '', asksFirst: true }], found: {}, questions: [], approvedAt: null, reached: {}, report: null } })] })).toMatchObject({ title: 'Plan to approve · Late fees', item: 'work:w-abc123' })
+    expect(only({ work: [work({ step: step('specify', 'done') })] })).toMatchObject({ title: 'Your go · ANCR-1 · blocks the build', detail: 'Spec ready, check it' })
+  })
+
+  it('a task that asks before a step can be answered from the row', () => {
+    const row = only({ work: [work({ kind: 'task', ticket: null, task: { plan: [], found: {}, questions: [], approvedAt: NOW, reached: {}, report: { status: 'waiting', summary: '', waitingFor: 'Push to the shared branch?', tested: '', logs: '', prUrl: null, ticket: null } } })] })
+    expect(row).toMatchObject({ rule: 'question', title: 'Question from Claude · Late fees', detail: 'Push to the shared branch?' })
+    expect(withText(row.primary.request!, 'yes').body).toEqual({ step: 'task-run', context: '', approve: 'yes' })
+  })
+
+  it('nothing while an item runs or is archived', () => {
+    expect(rows({ work: [work({ running: true, step: step('plan', 'running') }), work({ id: 'w-old000', archived: true, step: step('plan', 'error') })] })).toEqual([])
+  })
+
+  it('an investigated alert, under its ticket when it has one', () => {
+    const alert = { summary: 'The token expired.', confidence: 'sure' as const, timeline: [], cause: '', checked: '', next: 'fix' as const, reply: '', slug: '' }
+    expect(only({ work: [work({ kind: 'alert', title: 'Sync stuck', ticket: 'ANCR-9078', stage: 'assess', alert })] })).toMatchObject({ rule: 'alert', item: 'bug:ANCR-9078', title: 'Investigated · Sync stuck', detail: 'The token expired. · confident' })
+  })
+
+  it('an Ask me proposal, and the actions Claude proposes in a conversation', () => {
+    const yes = { label: 'Yes', kind: 'request' as const, request: { method: 'POST' as const, path: '/api/x' } }
+    expect(only({ proposals: [{ id: 'p1', item: 'bug:ANCR-9', project: 'ANCR-1', title: 'open a draft fix PR?', detail: 'Late fee rounding', policy: 'Open a draft fix PR', at: before(4), yes }] })).toMatchObject({ rule: 'proposal', bucket: 'blocked', title: 'Autopilot asks · open a draft fix PR?', primary: yes, why: 'Here because "Open a draft fix PR" is set to Ask me. Leaves when you say yes or not now.' })
+    const message = { role: 'claude' as const, text: 'Two things', at: before(5), actions: [{ kind: 'state' as const, ticket: 'ANCR-2', text: 'Move ANCR-2 to QA', status: 'proposed' as const }] }
+    expect(only({ conversations: [{ ticket: 'ANCR-1', running: false, messages: [message] }] })).toMatchObject({ rule: 'proposal', title: 'Claude proposes · ANCR-1', detail: 'Move ANCR-2 to QA' })
+  })
+
+  it('the budget, a reopened feature and a stopped stack update, once something fills them', () => {
+    const go = { label: 'Go', kind: 'open' as const, href: '?' }
+    const found = rows({
+      projects: [project([pr(10, 'waiting')])],
+      budget: { text: '60 of 60 runs', at: before(1), waiting: 3, raise: go },
+      reopened: [{ ticket: 'ANCR-1', title: 'A feature', by: 'ANCR-9140', detail: 'New bug on returned invoices', at: before(2) }],
+      updatesStopped: [{ repo: REPO, number: 10, reason: 'conflict in fee.go', at: before(3), resolve: go }],
+    })
+    expect(found.map((row) => [row.title, row.bucket])).toEqual([['Budget reached · Autopilot paused · blocks 3 runs', 'blocked'], ['Update stopped · #10', 'blocked'], ['Reopened · ANCR-1 A feature', 'blocked']])
+  })
+
+  it('a failed check on demo offers the next try, until the third', () => {
+    const check = job({ id: 'v1', kind: 'verify', input: { bugs: 'ANCR-9', pr: '14790' }, result: { fixed: false, detail: 'KWD still rounds up' } })
+    const fix = (key: string) => job({ id: key, kind: 'fix', seen: true, result: { prUrl: 'https://github.com/anchor-g/mono/pull/14790' } })
+    const row = only({ jobs: [fix('f1'), check] })
+    expect(row).toMatchObject({ rule: 'failed-check', title: 'Check on demo failed · ANCR-9', item: 'feature:ANCR-9' })
+    expect(row.primary).toMatchObject({ label: 'Fix again (try 2 of 3)', kind: 'request', request: { path: '/api/jobs?ticket=ANCR-1', body: { kind: 'fix' } } })
+    expect(only({ jobs: [fix('f1'), fix('f2'), fix('f3'), check] })).toMatchObject({ detail: 'KWD still rounds up · 3 tries failed', primary: { label: 'Open' } })
+  })
+
+  it('a run that failed is yours until a later run of the same bug', () => {
+    const failed = job({ state: 'failed', answer: 'no login' })
+    expect(only({ jobs: [failed] })).toMatchObject({ rule: 'failed-step', title: 'A run failed · ANCR-9', detail: 'Investigate a bug: no login' })
+    expect(rows({ jobs: [failed, job({ id: 'j2', state: 'running' })] })).toEqual([])
+    expect(only({ jobs: [job({ result: { area: 'unclear', sure: false, summary: 'two causes' } })] })).toMatchObject({ rule: 'decision', title: 'Claude is not sure · ANCR-9' })
+  })
+
+  it('changes requested by a teammate', () => {
+    expect(only({ projects: [project([pr(10, 'approved'), child(11, 10)])], changesRequested: [{ repo: REPO, number: 10, by: 'dana', text: 'Keep the number', at: before(20) }] })).toMatchObject({ rule: 'changes-requested', title: 'Changes requested by dana · #10 · blocks 1 PR', detail: '"Keep the number"' })
+  })
+
+  it('a wait that got an answer or took too long, not one that still waits', () => {
+    const wait: Wait = { ticket: 'ANCR-5', reason: 'the history window', thread: null, since: before(3000), until: before(-3000), state: 'waiting', checkedAt: null, reply: null, ping: null, pingSentAt: null }
+    expect(rows({ waits: [wait] })).toEqual([])
+    expect(only({ waits: [{ ...wait, state: 'answered', reply: { who: 'Noa', at: before(5), text: 'Use 12 months', label: 'other' } }] })).toMatchObject({ rule: 'wait-over', bucket: 'blocked', title: 'Noa replied · ANCR-5', detail: 'the history window · "Use 12 months"' })
+    expect(only({ waits: [{ ...wait, state: 'timeout' }] }).title).toBe('No answer yet · ANCR-5')
+  })
+
+  it('a herdr session that stopped to ask, with the slices that wait on it', () => {
+    const session = { id: 'herdr:dev-vm:ancr-1-s2', ticket: 'ANCR-1', kind: 'herdr', title: '', subject: 'Keep the audit table?', state: 'running' as const, createdAt: '', startedAt: before(6), finishedAt: null, steps: null, activity: '', summary: '', prUrl: null, hasSession: false, sessionId: null, failure: '', seen: true, needsYou: true, href: '?work=w-abc123', continuedIn: null, machine: 'dev-vm', machineName: 'dev-vm' }
+    const owner = work({ slices: [slice('S1', []), slice('S2', ['S1']), slice('S3', ['S2'])], launch: { mode: 'herdr', parallel: 1, started: [], at: before(60) } })
+    expect(only({ sessions: [session], work: [owner] })).toMatchObject({ rule: 'session', title: 'Waiting in herdr · S2 of ANCR-1 on dev-vm · blocks 1 slice', detail: '"Keep the audit table?"' })
+    expect(rows({ sessions: [{ ...session, needsYou: false }] })).toEqual([])
+  })
+
+  it('a machine down, a timer that missed 3 ticks and a source that cannot be read are rows of their own', () => {
+    const timer = { name: 'jobs', label: 'Jobs', everyMs: 60_000, running: true, startedAt: before(90), lastAt: before(4) }
+    const inbox = inboxOf(facts({ machines: [{ id: 'homebox', name: 'homebox', state: 'unreachable', detail: 'timed out', since: before(9), waiting: 2 }, { id: 'ok', name: 'ok', state: 'ok', detail: '', since: null, waiting: 5 }], timers: [timer], unreachable: [{ source: 'GitHub', detail: 'answered 503', since: before(1) }] }))
+    expect(inbox.blocked.map((row) => row.title)).toEqual(['homebox does not answer · blocks 2 items', 'Jobs timer missed 4 ticks', 'GitHub could not be read'])
+    expect(inbox.count).toBe(3)
+    expect(rows({ timers: [{ ...timer, lastAt: before(2) }] })).toEqual([])
+  })
+})
+
+describe('new for you', () => {
+  it('teammates’ requests and comments, rules, the fold audit, notes', () => {
+    const go = { label: 'Go', kind: 'open' as const, href: '?' }
+    const found = rows({
+      reviewRequests: [{ repo: REPO, number: 14810, title: 'Vendor export [ANCR-9200]', author: 'dana-dev', at: before(100), lines: 24 }],
+      comments: [{ repo: REPO, number: 10, by: 'omer', text: 'nice', at: before(90) }],
+      ruleProposals: [{ id: 'r1', wish: 'wrap errors', times: 3, prs: [1, 2], at: before(80), yes: go, no: go }],
+      foldAudit: { repo: REPO, number: 11, step: 'moved types', at: before(70), check: go },
+      toolNotes: [{ text: 'too slow', createdAt: before(60) }],
+    })
+    expect(found.map((row) => row.title)).toEqual(['Review requested by dana-dev · #14810', 'omer commented · #10', 'Make it a rule?', 'Check one folded step · #11', '1 new note · about this app'])
+    expect(found.every((row) => row.bucket === 'new')).toBe(true)
+  })
+
+  it('new bugs: from Linear once, from Slack until they are investigated, from a dev test until they have a ticket', () => {
+    const bug = { ticket: 'ANCR-9', project: 'ANCR-1', title: 'Late fee rounding', firstSeenAt: before(30), isNew: true, auto: false, held: false, prs: [] }
+    expect(only({ bugs: [bug, { ...bug, project: 'ANCR-2', firstSeenAt: before(10) }] })).toMatchObject({ rule: 'new-bug', item: 'bug:ANCR-9', project: 'ANCR-1', title: 'New bug · ANCR-9 Late fee rounding', detail: 'Not investigated yet' })
+    expect(only({ bugs: [bug], jobs: [job({ seen: true, result: { area: 'backend', sure: true, summary: 's' } })] }).detail).toBe('Investigated by itself: backend, confident · a fix is proposed')
+    expect(rows({ bugs: [bug], jobs: [job({ result: { area: 'backend', sure: false, summary: 's' } })] }).map((row) => row.what)).toEqual(['Claude is not sure'])
+    const link = 'https://sandbox.slack.com/archives/C2/p1700000000000300'
+    const alert = { channel: '#production', link, at: before(20), title: 'PDF render failed', source: 'sentry' as const, handled: false }
+    expect(only({ alerts: [alert] })).toMatchObject({ title: 'New bug from Slack · PDF render failed', item: 'bug:alert:C2:1700000000.000300' })
+    expect(only({ alerts: [alert], work: [work({ kind: 'alert', ticket: null, title: 'PDF', links: [{ url: link, kind: 'slack', addedAt: NOW, sentAt: null }], running: true })] })).toMatchObject({ detail: 'no ticket yet · investigating on dev-vm', tone: 'moving' })
+    const report = job({ id: 'dt', kind: 'devtest', subject: 'the project', seen: true, result: { passed: 1, failed: 1, cases: [], bugs: [{ title: 'Blank page', area: 'frontend', sure: true }], questions: [] } })
+    expect(only({ jobs: [report] })).toMatchObject({ rule: 'new-bug', item: 'bug:dt:dt:0', title: 'New bug from the dev test · Blank page' })
+  })
+
+  it('an improvement request and an answer in a conversation', () => {
+    const request = { id: 'I-1', title: 'Show the reason', detail: '', link: '', status: 'todo' as const, ignored: false, news: 'new' as const, update: '', firstSeenAt: NOW, updatedAt: NOW, research: null, researchedAt: null, prUrl: null }
+    expect(only({ projects: [project([])], improvements: { 'ANCR-1': [request] } })).toMatchObject({ rule: 'improvement', bucket: 'new', item: 'task:imp:ANCR-1:I-1' })
+    expect(only({ conversations: [{ ticket: 'ANCR-1', running: false, messages: [{ role: 'claude', text: 'Done.', at: before(3) }] }] })).toMatchObject({ rule: 'answer', bucket: 'new' })
+  })
+})
+
+describe('the whole Inbox', () => {
+  it('sorts by what each row blocks, then by age', () => {
+    const projects = [project([pr(10, 'ready'), child(11, 10), pr(20, 'ready'), child(21, 20), child(22, 21), pr(30, 'ready'), child(31, 30)])]
+    const found = inboxOf(facts({ projects, prSince: { [id(10)]: before(10), [id(30)]: before(99) } }))
+    expect(found.blocked.map((row) => row.pr?.number)).toEqual([20, 30, 10])
+    expect(found.count).toBe(3)
+  })
+
+  it('work that waits for somebody is quiet, and counted', () => {
+    const wait: Wait = { ticket: 'ANCR-1', reason: 'r', thread: null, since: before(10), until: before(-999), state: 'waiting', checkedAt: null, reply: null, ping: null, pingSentAt: null }
+    const inbox = inboxOf(facts({ projects: [project([pr(10, 'ready'), pr(11, 'approved')])], waits: [wait], queue: [queued(11, { state: 'stopped' })] }))
+    expect(inbox.blocked.map((row) => row.rule)).toEqual(['merge-stopped'])
+    expect(inbox.later.waiting.map((row) => row.pr?.number)).toEqual([10])
+  })
+
+  it('leaves out finished projects', () => {
+    const finished = project([pr(10, 'ready')], { tickets: [{ id: 'ANCR-1', title: '', state: 'Done', stateType: 'completed', url: '', prs: [] }] })
+    expect(rows({ projects: [finished] })).toEqual([])
+  })
+
+  it('reads a 48-PR stack: one row per PR you can act on', () => {
+    const prs = Array.from({ length: 48 }, (_, at) => pr(100 + at, at === 0 ? 'ready' : 'waiting', { parent: at === 0 ? null : 99 + at }))
+    expect(only({ projects: [project(prs)] }).title).toBe('Ready to review · #100 · blocks 47 PRs')
+  })
+
+  it('says how long a review takes in round numbers', () => expect([10, 100, 412, 600, 2000].map(reviewMinutes)).toEqual(['~2 min review', '~10 min review', '~30 min review', '~40 min review', '~2 h review']))
+})

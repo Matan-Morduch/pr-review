@@ -433,7 +433,7 @@ const PR_FRAGMENT =
 
 const RETRYABLE = new Set([502, 503, 504])
 
-const githubGraphql = async <T>(query: string, attempt = 1): Promise<T> => {
+export const githubGraphql = async <T>(query: string, attempt = 1): Promise<T> => {
   const response = await fetch('https://api.github.com/graphql', {
     method: 'POST',
     headers: { Authorization: `Bearer ${await githubToken()}`, 'Content-Type': 'application/json', 'User-Agent': 'pr-review-local' },
@@ -564,7 +564,7 @@ interface StoredReview {
   cycles?: { number: number; sentAt: string | null; finishedAt: string | null; comments?: unknown[] }[]
 }
 
-const readLocal = async (repo: string, number: number): Promise<LocalReview> => {
+export const readLocal = async (repo: string, number: number): Promise<LocalReview> => {
   const [review, viewed] = await Promise.all([
     readJson(`${fileStem(repo, number)}.review.json`) as Promise<StoredReview | null>,
     readJson(`${fileStem(repo, number)}.json`) as Promise<Record<string, string[]> | null>,

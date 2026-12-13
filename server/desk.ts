@@ -1,5 +1,4 @@
 import path from 'node:path'
-import { events } from './events.ts'
 import {
   bugCandidates,
   buildDesk,
@@ -35,7 +34,7 @@ const FILE = path.join(DATA_DIR, 'desk.json')
 const KEY = /^(pr|bug|tbug|imp|orch|work|devtest):[\w.:#/-]{1,200}$/
 const KEEP_MARKS_MS = 30 * 24 * 60 * 60 * 1000
 
-const read = async (): Promise<DeskMarks> => {
+export const readDeskMarks = async (): Promise<DeskMarks> => {
   const stored = (await readJson(FILE)) as Partial<DeskMarks> | null
   if (stored?.since) return { since: stored.since, marks: stored.marks ?? {}, areas: cleanAreas(stored.areas) }
   const fresh = { since: new Date().toISOString(), marks: {} }
@@ -43,12 +42,12 @@ const read = async (): Promise<DeskMarks> => {
   return fresh
 }
 
-export const deskMarks = async () => (await read()).marks
+export const deskMarks = async () => (await readDeskMarks()).marks
 
 let writing: Promise<unknown> = Promise.resolve()
 const change = (apply: (stored: DeskMarks) => DeskMarks): Promise<DeskMarks> => {
   const next = writing.then(async () => {
-    const stored = apply(await read())
+    const stored = apply(await readDeskMarks())
     await writeJson(FILE, stored)
     return stored
   })
@@ -62,7 +61,7 @@ const settled = async <T>(work: Promise<T>, fallback: T, what: string): Promise<
     return fallback
   })
 
-const gather = async (): Promise<{ candidates: DeskCandidate[]; order: string[] }> => {
+export const gatherDesk = async (): Promise<{ candidates: DeskCandidate[]; order: string[] }> => {
   const hub = await loadHub(false)
   const live = hub.projects.filter((project) => !isFinished(project))
   const finished = new Set(hub.projects.filter(isFinished).map((project) => project.ticket))
@@ -107,9 +106,8 @@ const gather = async (): Promise<{ candidates: DeskCandidate[]; order: string[] 
 }
 
 export const loadDesk = async (): Promise<{ items: DeskItem[]; areas: ProjectAreas }> => {
-  const [{ candidates, order }, marks] = await Promise.all([gather(), read()])
+  const [{ candidates, order }, marks] = await Promise.all([gatherDesk(), readDeskMarks()])
   const items = buildDesk(candidates, marks, new Date(), order)
-  void events.trackBlocked(items.filter((item) => item.group === 'you').map(({ key, title }) => ({ key, title }))).catch((error: unknown) => console.error('[pr-review] could not count what is blocked', error))
   return { items, areas: marks.areas ?? {} }
 }
 

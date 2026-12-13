@@ -214,9 +214,11 @@ const returnSteps = [
   step('return', 'handler', 'returnInvoice', 'Checks that the invoice can be returned, writes the opposite entries to the ledger and sends the email. The ledger comes first: an email without a ledger entry would promise money that did not move.', ['services/billing/return.go', 'services/ledger/reverse.go', 'services/email/returned.go'], { calledBy: ['ReturnHandler.Handle', 'the nightly job that returns invoices of closed vendors (services/jobs/closed_vendors.go)', 'tools/backfill-returns, run by hand after an incident'] }),
   step('tests', null, 'Renamed test names', 'Only names change in the tests.', ['services/billing/status_test.go', 'services/returns/fixtures_test.go'], { kind: 'orientation' }),
 ]
+const asked = ['Wrap this error with the invoice id so the log says which one failed.', 'Name the handler after what it returns.', 'Add a test for a returned invoice.', 'Use the ledger helper here.', 'Drop the unused argument.', 'Say why it is refused.', 'Move this into the billing package.']
+const replies = ['question', 'done', 'done', 'done', 'done', 'done', 'not-done'].map((status, at) => ({ id: at + 1, status, text: status === 'question' ? 'Should the activity log keep the old event name for returned invoices?' : status === 'done' ? 'Done.' : 'Left as is: the billing package cannot import returns.' }))
 review(14737, {
-  nextCommentId: 2,
-  cycles: [cycle(1, byNumber(14737), { sections: returnSteps, lineKeys: keysOf(14737), comments: [comment(1, 'Wrap this error with the invoice id so the log says which one failed.')], sentAt: ago(50 * MIN), finishedAt: ago(40 * MIN), summary: 'Did 1 of 1.', replies: [{ id: 1, status: 'question', text: 'Should the activity log keep the old event name for returned invoices?' }] })],
+  nextCommentId: 8,
+  cycles: [cycle(1, byNumber(14737), { sections: returnSteps, lineKeys: keysOf(14737), comments: asked.map((text, at) => comment(at + 1, text)), sentAt: ago(50 * MIN), finishedAt: ago(40 * MIN), summary: 'Did 5 of 6, asked 1 question.', replies })],
 })
 
 /* ---------- checkouts on the made-up machines ---------- */
@@ -237,6 +239,6 @@ const clone = path.join(root, 'home', 'dev-vm', 'mono')
 for (const entry of prs.filter((candidate) => candidate.state === 'OPEN')) git(clone, 'worktree', 'add', '-q', '-B', entry.head, path.join(root, 'home', 'dev-vm', 'wt', String(entry.number)), `origin/${entry.head}`)
 git(path.join(root, 'home', 'homebox', 'mono'), 'worktree', 'add', '-q', '-B', 'ret-s6', path.join(root, 'home', 'homebox', 'wt', '14740'), 'origin/ret-s6')
 
-save('herdr.json', { 'dev-vm': [{ name: 'ancr-5737-s4', agent: 'claude', agent_status: 'blocked', pane_id: 'p-1', workspace_label: 'ancr-5737-s4' }] })
+save('herdr.json', { 'dev-vm': [{ name: 'ancr-5737-s4', agent: 'claude', agent_status: 'blocked', pane_id: 'p-1', workspace_label: 'ancr-5737-s4', terminal_title_stripped: 'Keep the return button on cancelled invoices?' }] })
 save('answers.json', JSON.parse(readFileSync(new URL('./answers.json', import.meta.url), 'utf8')))
 console.log(`Seeded ${prs.length} PRs, ${tickets.length} tickets and ${work.length} work items in ${root}`)
