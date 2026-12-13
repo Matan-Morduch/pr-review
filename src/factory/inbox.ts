@@ -8,6 +8,7 @@ import { openAudits } from '../work/buildGate'
 import { buildRows } from '../work/buildProgress'
 import { type DecisionScope, decisionsOf, openDecisions, unsentDecisions } from '../work/decisions'
 import { fixTicketOf, investigationState, STEP_LABEL, titleOf } from '../work/work'
+import { failedChecksOf } from './autopilotWork'
 import { alertId, featureId, type ItemIds, itemIds, prId, taskId, workItemId } from './ids'
 import { type Inbox, type InboxAction, type InboxBucket, type InboxFacts, type InboxRow, type InboxRule, type InboxTone, SHAPE, type WorkFact } from './inboxTypes'
 import { splitRows } from './inboxMarks'
@@ -458,10 +459,11 @@ const bugJobRow = (context: Context, job: Job): InboxRow[] => {
   const seen = ask('Seen', 'POST', '/api/agents/seen', { id: job.id })
   if (job.state === 'failed') return [rowOf({ ...base, key: `job:${job.id}`, rule: 'failed-step', what: 'A run failed', detail: `${JOB_TITLE[job.kind]}: ${failureLine(job.answer)}`, tone: 'stopped', secondary: [ask('Try again', 'POST', '/api/agents/retry', { id: job.id }), seen] })]
   if (job.kind === 'verify') {
-    const tries = facts.jobs.filter((other) => other.kind === 'fix' && other.ticket === job.ticket && laneOf(other) === ticket).length
+    const tries = failedChecksOf(ticket, facts.jobs.filter((other) => other.ticket === job.ticket))
     const failed = job.result?.fixed === false
     const again = refixRequest(job)
     const canFix = failed && !known?.held && tries < FIX_TRIES
+    const [way, ...otherWays] = failed ? (facts.proposals?.find((proposal) => proposal.project === job.ticket && proposal.afterCheck?.subject === ticket)?.afterCheck?.ways ?? []) : []
     return [
       rowOf({
         ...base,
@@ -470,7 +472,7 @@ const bugJobRow = (context: Context, job: Job): InboxRow[] => {
         what: failed ? 'Check on demo failed' : 'Check on demo could not run',
         detail: [title, text(job.result?.detail), failed && tries >= FIX_TRIES ? `${tries} tries failed` : ''].filter(Boolean).join(' · '),
         tone: 'stopped',
-        ...(canFix ? { primary: ask(`Fix again (try ${tries + 1} of ${FIX_TRIES})`, 'POST', jobsPath(job.ticket), { kind: again.kind, subject: again.subject, input: again.input }, base.primary.href), secondary: [base.primary, seen] } : { secondary: [seen] }),
+        ...(way ? { primary: way, secondary: [...otherWays, base.primary, seen] } : canFix ? { primary: ask(`Fix again (try ${tries + 1} of ${FIX_TRIES})`, 'POST', jobsPath(job.ticket), { kind: again.kind, subject: again.subject, input: again.input }, base.primary.href), secondary: [base.primary, seen] } : { secondary: [seen] }),
       }),
     ]
   }
@@ -632,7 +634,7 @@ const appRows = (context: Context): InboxRow[] => {
 const laterSteps = (context: Context): InboxRow[] => {
   const { facts } = context
   return [
-    ...(facts.proposals ?? []).map((proposal) =>
+    ...(facts.proposals ?? []).filter((proposal) => !proposal.afterCheck).map((proposal) =>
       rowOf({ key: `ask:${proposal.id}`, item: proposal.item, project: proposal.project, rule: 'proposal', bucket: 'blocked', what: 'Autopilot asks', subject: proposal.title, name: proposal.title, detail: proposal.detail, since: proposal.at, blocks: proposal.blocks, why: `"${proposal.policy}" is set to Ask me`, effort: '~1 min', primary: proposal.yes, secondary: proposal.no ? [proposal.no] : [], signature: proposal.id }),
     ),
     ...(facts.budget ? [rowOf({ key: 'budget', item: 'budget', rule: 'budget', bucket: 'blocked', what: 'Budget reached', subject: 'Autopilot paused', name: 'Daily limit', detail: facts.budget.text, since: facts.budget.at, blocks: facts.budget.waiting, blocksText: facts.budget.waiting > 0 ? `blocks ${plural(facts.budget.waiting, 'run')}` : null, tone: 'stopped', primary: facts.budget.raise })] : []),

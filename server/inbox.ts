@@ -11,6 +11,7 @@ import { keepLoadedProjects } from '../src/hub/keepLoaded.ts'
 import { newNotes, noteKey } from '../src/hub/improve.ts'
 import type { ReviewState } from '../src/review/types.ts'
 import { loadAutomation } from './automation.ts'
+import { autopilotFacts } from './autopilotRun.ts'
 import { activeRuns } from './claude.ts'
 import { gatherDesk, readDeskMarks } from './desk.ts'
 import { events } from './events.ts'
@@ -152,6 +153,7 @@ const gatherFacts = async (): Promise<{ facts: InboxFacts; loading: string[] }> 
     loadAlerts(),
     allMachines(),
   ])
+  const autopilot = await autopilotFacts()
   const projects = hub.value?.projects ?? []
   const live = projects.filter((project) => !isFinished(project))
   const perProject = await Promise.all(
@@ -188,6 +190,7 @@ const gatherFacts = async (): Promise<{ facts: InboxFacts; loading: string[] }> 
     machines: await machineFacts(machines.value?.statuses ?? [], projects, work.items),
     timers: timerStates(),
     preReview: await preReviewFacts(projects, hub.value?.viewer ?? ''),
+    ...autopilot,
     unreachable: [...readingsDown(readings), ...projectsDown(projects)],
   }
   return { facts, loading: readings.filter((reading) => reading.loading).map((reading) => reading.name) }

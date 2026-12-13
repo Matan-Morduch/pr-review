@@ -86,6 +86,8 @@ const isRevert = (proposal: Proposal) => kindOf(proposal) === 'revert'
 const FAILED = 'check-failed:'
 const isAfterFailedCheck = (proposal: Proposal) => isRevert(proposal) || /^Fix again\b/.test(proposal.title)
 
+export const isFailedCheck = (card: { id: string }): boolean => card.id.startsWith(FAILED)
+
 // What one click can answer: the same action in one project is one card, and a failed check is a card of its own with both ways out.
 export const proposalCards = (proposals: readonly Proposal[], now: string): ProposalCard[] => {
   const groups = new Map<string, Proposal[]>()

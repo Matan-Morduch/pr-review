@@ -159,7 +159,11 @@ describe('blocked on you', () => {
     const row = only({ jobs: [fix('f1'), check] })
     expect(row).toMatchObject({ rule: 'failed-check', title: 'Check on demo failed · ANCR-9', item: 'feature:ANCR-9' })
     expect(row.primary).toMatchObject({ label: 'Fix again (try 2 of 3)', kind: 'request', request: { path: '/api/jobs?ticket=ANCR-1', body: { kind: 'fix' } } })
-    expect(only({ jobs: [fix('f1'), fix('f2'), fix('f3'), check] })).toMatchObject({ detail: 'KWD still rounds up · 3 tries failed', primary: { label: 'Open' } })
+    const failed = (pr: string) => job({ id: `v${pr}`, kind: 'verify', seen: true, input: { bugs: 'ANCR-9', pr }, result: { fixed: false, detail: '' } })
+    expect(only({ jobs: [failed('1'), failed('2'), check] })).toMatchObject({ detail: 'KWD still rounds up · 3 tries failed', primary: { label: 'Open' } })
+    const ways = ['Fix again, try 2 of 3', 'Revert #14790'].map((label) => ({ label, kind: 'request' as const, request: { method: 'POST' as const, path: '/api/proposals/act' } }))
+    const asked = { id: 'p1', item: 'bug:ANCR-9', project: 'ANCR-1', title: '', detail: '', policy: '', at: before(1), yes: ways[0], afterCheck: { subject: 'ANCR-9', ways } }
+    expect(only({ jobs: [fix('f1'), check], proposals: [asked] })).toMatchObject({ rule: 'failed-check', primary: ways[0], secondary: [ways[1], { label: 'Open' }, { label: 'Seen' }] })
   })
 
   it('a run that failed is yours until a later run of the same bug', () => {

@@ -7,7 +7,7 @@ export const prTopic = (pr: { repo: string; number: number }) => `pr:${pr.repo}#
 export const workTopic = (id: string) => `work:${id}`
 
 // What the list of things that need you is made of.
-export const DESK_TOPICS = ['desk', 'inbox', 'hub', 'jobs', 'work', 'runs', 'improvements', 'orchestrators', 'waits', 'merge-queue', 'alerts', 'automation', 'machines', 'herdr', 'reviews', 'improve', 'pre-review']
+export const DESK_TOPICS = ['desk', 'inbox', 'hub', 'jobs', 'work', 'runs', 'improvements', 'orchestrators', 'waits', 'merge-queue', 'alerts', 'automation', 'machines', 'herdr', 'reviews', 'improve', 'pre-review', 'proposals', 'autopilot']
 export const AGENT_TOPICS = ['jobs', 'runs', 'work', 'herdr']
 
 const ITEM_TOPICS = [...DESK_TOPICS, 'events', 'merge-queue']
@@ -19,7 +19,7 @@ const PATHS: Record<string, readonly string[]> = {
   '/settings/projects': ['hub', 'machines', 'automation', 'desk', 'archived-projects'],
   '/agents': [...AGENT_TOPICS, 'activity'],
   '/agents/counts': AGENT_TOPICS,
-  '/autopilot': ['autopilot', 'send-queue', 'proposals', 'runs', 'jobs'],
+  '/autopilot': ['autopilot', 'automation', 'send-queue', 'proposals', 'runs', 'jobs', 'events'],
   '/automation': ['automation', 'jobs'],
   '/automation/improvements': ['improvements', 'jobs'],
   '/automation/notices': ['automation', 'jobs'],
@@ -38,6 +38,7 @@ const PATHS: Record<string, readonly string[]> = {
   '/machines': ['machines'],
   '/merge-queue': ['merge-queue'],
   '/orchestrator': ['orchestrators', 'runs', 'work'],
+  '/proposals': ['proposals'],
   '/runs/active': ['runs'],
   '/send-queue': ['send-queue', 'autopilot'],
   '/timers': ['timers'],
