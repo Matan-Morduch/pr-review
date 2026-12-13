@@ -5,11 +5,12 @@ import { ciNow } from './ciToday.ts'
 import { askedLast, currentRun, onRunEnd, type RunView, startRun, stopRun } from './claude.ts'
 import { events } from './events.ts'
 import { loadHub, readProjects } from './hub.ts'
-import { allJobs, dailyRuns, markJobSeen, messageAgent, retryAgent, stopJob, takeWaitingMessage, waitingMessageOf } from './jobs.ts'
+import { agentTranscript, allJobs, dailyRuns, markJobSeen, messageAgent, retryAgent, stopJob, takeWaitingMessage, waitingMessageOf } from './jobs.ts'
 import { allMachines, hostOfPr, investigationMachine, knownLoads, machineLoads, machineOfProject } from './machines.ts'
 import { runOrchestrator, stopOrchestrator } from './orchestrator.ts'
 import { queuedKeys, queuedRun } from './runQueue.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
+import { readTranscript } from './vm.ts'
 import { listWaits } from './waits.ts'
 import { listWork, loadWork, runStep, stopWork, unqueueMessage } from './work.ts'
 import { bareTitle, type DailyRow, canOf, type MachineRow, placeOfRun, type RunRow, runWhat, waitsForText } from '../src/factory/activity/activityView.ts'
@@ -59,12 +60,17 @@ const refOf = (key: string) => {
   return ref
 }
 
-const sendToPr = async (key: string, text: string): Promise<void> => {
+const prSession = async (key: string) => {
   const ref = refOf(key)
   const review = (await readJson(path.join(DATA_DIR, `${ref.owner}__${ref.repo}__${ref.number}.review.json`))) as { target?: { cwd: string; sessionId: string } | null } | null
   if (!review?.target) throw new HttpError(409, 'This pull request has no Claude session to continue')
+  return { ref, target: review.target }
+}
+
+const sendToPr = async (key: string, text: string): Promise<void> => {
+  const { ref, target } = await prSession(key)
   if (currentRun(key)?.status === 'running') throw new HttpError(409, 'Claude is already working on this PR')
-  startRun(key, { kind: 'chat', prompt: text, path: review.target.cwd, sessionId: review.target.sessionId, resume: true, host: hostOfPr(ref) })
+  startRun(key, { kind: 'chat', prompt: text, path: target.cwd, sessionId: target.sessionId, resume: true, host: hostOfPr(ref) })
 }
 
 const deliver = async (key: string, run: RunView): Promise<void> => {
@@ -210,6 +216,16 @@ const loadRun = async (id: string) => {
   return { run, lines: lines.slice(-MAX_LINES), earlier: Math.max(0, lines.length - MAX_LINES), result: kept?.status === 'error' ? kept.result : null, waiting }
 }
 
+// Every turn of the session, read from the machine. The run itself keeps only its last turn.
+const MAX_SESSION = 400
+const loadSession = async (id: string) => {
+  const place = placeOfRun(id)
+  if (place.type === 'job') return agentTranscript(place.id)
+  if (place.type !== 'pr') throw new HttpError(409, 'The whole session is on its own page')
+  const { target, ref } = await prSession(id)
+  return readTranscript(target.cwd, target.sessionId, MAX_SESSION, hostOfPr(ref))
+}
+
 const requireId = (body: Record<string, unknown>): string => {
   if (typeof body.id !== 'string' || body.id.length > 300) throw new HttpError(400, 'Which run?')
   return body.id
@@ -290,6 +306,7 @@ const answer = async (method: string, url: URL, body: () => Promise<Record<strin
   const what = `${method} ${url.pathname}`
   if (what === 'GET /activity') return loadActivity()
   if (what === 'GET /activity/run') return loadRun(url.searchParams.get('id') ?? '')
+  if (what === 'GET /activity/session') return loadSession(url.searchParams.get('id') ?? '')
   if (what === 'GET /activity/watching') return loadWatching()
   if (what === 'GET /activity/machines') return loadMachines(url.searchParams.get('fresh') === '1')
   if (method !== 'POST') throw new HttpError(404, 'Unknown activity route')

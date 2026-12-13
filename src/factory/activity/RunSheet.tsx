@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { Transcript } from '../../api'
 import { draftText, writeDraft } from '../../lib/drafts'
 import { openPage } from '../../lib/pageHistory'
 import { call, useResource } from '../shell/api'
@@ -25,7 +26,10 @@ export const RunSheet = ({ id, onChange }: { id: string; onChange: () => unknown
   }
   const box = useRef<HTMLDivElement>(null)
   const atEnd = useRef(true)
-  const count = data?.lines.length ?? 0
+  const [session, setSession] = useState<Transcript | null>(null)
+  const showSession = () => tried(async () => setSession(await call<Transcript>(`/activity/session?${new URLSearchParams({ id })}`)))
+  const hasSession = ['job', 'pr'].includes(placeOfRun(id).type)
+  const count = session ? session.entries.length : (data?.lines.length ?? 0)
   useEffect(() => {
     if (atEnd.current) box.current?.scrollTo(0, box.current.scrollHeight)
   }, [count])
@@ -70,8 +74,16 @@ export const RunSheet = ({ id, onChange }: { id: string; onChange: () => unknown
         tabIndex={0}
         onScroll={({ currentTarget }) => (atEnd.current = currentTarget.scrollTop + currentTarget.clientHeight > currentTarget.scrollHeight - 30)}
       >
-        {data && data.earlier > 0 && <div className="sf-muted">{data.earlier} earlier lines</div>}
-        {data?.lines.map((line) => (
+        {session?.missing && <div className="sf-muted">The session file is not on the machine.</div>}
+        {session?.entries.map((entry, at) => (
+          <div key={at} className={entry.role === 'tool' ? 'tool' : 'text'}>
+            {entry.role === 'user' && <b>You: </b>}
+            {entry.text}
+          </div>
+        ))}
+        {!session && data && data.earlier > 0 && <div className="sf-muted">{data.earlier} earlier lines</div>}
+        {!session &&
+          data?.lines.map((line) => (
           <div key={line.seq} className={line.t}>
             {line.text}
           </div>
@@ -110,7 +122,12 @@ export const RunSheet = ({ id, onChange }: { id: string; onChange: () => unknown
       )}
       {run && (
         <div className="act-foot">
-          <span className="sf-muted">{busy ? 'Stop keeps the transcript.' : ''}</span>
+          {busy && <span className="sf-muted">Stop keeps the transcript.</span>}
+          {hasSession && (
+            <Btn look="ghost" busyText="Reading…" onClick={() => (session ? setSession(null) : showSession())}>
+              {session ? 'Only this turn' : 'The whole session'}
+            </Btn>
+          )}
           <div className="sf-right">
             <LinkBtn href={run.href}>{placeOfRun(id).type === 'pr' ? 'Open the pull request' : 'Open its page'}</LinkBtn>
             {(run.can.retry || busy) && (

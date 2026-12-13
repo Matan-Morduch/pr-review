@@ -7,6 +7,7 @@ import { canGoBack, canGoForward, openPage } from '../../lib/pageHistory'
 import { keyLabel, keyPressed, useSettings } from '../../lib/settings'
 import { Toasts } from '../ui/kit'
 import { useAskAgain } from '../activity/parts'
+import { PauseFooter } from '../activity/PauseFooter'
 import { useResource } from './api'
 import { Palette } from './Palette'
 import type { PaletteEntry } from './palette'
@@ -111,6 +112,7 @@ export const Shell = ({ route, children, commands = [] }: { route: Route; childr
         ))}
         <h2>Pinned</h2>
         <Pinned projects={hub?.projects ?? []} />
+        <PauseFooter />
       </nav>
       <main className="sf-main" key={`${route.at}-${route.at === 'item' ? route.id : ''}`}>
         {children}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { EventRow } from '../events'
 import type { Measures } from '../measures'
-import { agoText, bareTitle, canOf, ciText, ciToday, clockText, dailyLine, everyText, filterLog, groupRuns, lastedFor, logLine, type MachineRow, machineLine, measureLines, mergeLines, moneyText, nextHour, placeOfRun, type QueueRow, rolloutLine, type RunRow, runDetail, runTitle, runTone, runWhat, sortTimers, tierTag, timerLine, type TimerRow, waitLine, waitsForText } from './activityView'
+import { agoText, bareTitle, canOf, ciText, ciToday, clockText, dailyLine, everyText, filterLog, groupRuns, lastedFor, logLine, type MachineRow, machineLine, measureLines, mergeLines, moneyText, nextHour, pauseText, placeOfRun, type QueueRow, rolloutLine, type RunRow, runDetail, runTitle, runTone, runWhat, sortTimers, tierTag, timerLine, type TimerRow, waitLine, waitsForText } from './activityView'
 import { jobWrite } from './jobWrites'
 
 const at = (text: string) => new Date(`2026-12-14T${text}`)
@@ -183,6 +183,9 @@ describe('this week', () => {
     expect(lines.map(({ name, value }) => `${name}: ${value}`)).toEqual(['Clicks per PR: 23', 'Wait in the Inbox: 40 min', 'Check on demo fail rate: 11%', 'Cost per merged PR: $4.10', 'Double runs: 0'])
     expect(lines[0].detail).toContain('last week: 41')
     expect(lines[2].detail).toBe('1 of 9 checks found the bug still there · last week: nothing yet')
+  })
+  it('says why Autopilot stands still', () => {
+    expect([pauseText(null), pauseText({ paused: null, limit: null }), pauseText({ paused: 'x', limit: null }), pauseText({ paused: null, limit: { reached: 'budget' } })]).toEqual(['', 'Autopilot on', 'Autopilot paused', 'Autopilot paused: budget reached'])
   })
   it('CI of today', () => {
     const ci = ciToday([{ status: 'queued', updated_at: iso('10:00:00') }, { status: 'completed', run_started_at: iso('09:00:00'), updated_at: iso('09:30:00') }, { status: 'in_progress', run_started_at: iso('10:22:00'), updated_at: iso('10:22:00') }], 3, now)
