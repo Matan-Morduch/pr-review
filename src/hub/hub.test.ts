@@ -481,6 +481,8 @@ describe('shortcuts', () => {
     const { clashesOf, comboOf } = await import('../lib/shortcuts')
     expect(clashesOf({}, 'commentLine')).toEqual([])
     expect(clashesOf({ askLine: comboOf({}, 'nextStep') }, 'askLine')).toEqual(['nextStep'])
+    expect(clashesOf({}, 'inboxDown')).toEqual([])
+    expect(clashesOf({ inboxDown: comboOf({}, 'deskDone') }, 'inboxDown')).toEqual(['deskDone'])
   })
 
   it('keeps old drawer and history choices, and drops broken stored values', async () => {

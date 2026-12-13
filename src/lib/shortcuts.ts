@@ -151,16 +151,19 @@ export const worksWhileTyping = (keys: Combo | null): boolean => keys !== null &
 
 const SHARED_ON_PURPOSE: [ShortcutId, ShortcutId][] = [
   ['commentLine', 'toggleConversations'],
-  ['inboxDown', 'nextStep'],
-  ['inboxUp', 'prevStep'],
-  ['inboxDown', 'prevStep'],
-  ['inboxUp', 'nextStep'],
   ['fullScreen', 'fullScreenAlt'],
   ['fullScreen', 'leaveFullScreen'],
   ['fullScreenAlt', 'leaveFullScreen'],
 ]
 
+// The Inbox and a pull request are never on screen together, so their keys cannot get in each other's way.
+const PR_GROUPS: ReadonlySet<ShortcutGroup> = new Set(['Review steps', 'Lines and conversations'])
+const onInboxOnly = (id: ShortcutId) => id === 'inboxDown' || id === 'inboxUp'
+const onOtherPages = (one: ShortcutId, other: ShortcutId) => onInboxOnly(one) && PR_GROUPS.has(SHORTCUTS[other].group)
+
 const sharedOnPurpose = (one: ShortcutId, other: ShortcutId) =>
+  onOtherPages(one, other) ||
+  onOtherPages(other, one) ||
   SHARED_ON_PURPOSE.some(([first, second]) => (first === one && second === other) || (first === other && second === one))
 
 export const clashesOf = (choices: ShortcutChoices, id: ShortcutId): ShortcutId[] =>
