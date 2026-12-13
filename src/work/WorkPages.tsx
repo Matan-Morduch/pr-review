@@ -1,3 +1,4 @@
+import { plainAnswer, plainTool } from '../lib/plainRun'
 import { QUIET_X } from './quietClose'
 import { RunAsYouPanel } from './CommandForYou'
 import { keptForMatan } from './runAsYou'
@@ -851,8 +852,8 @@ const RunStatus = ({ run, label }: { run: ReturnType<typeof useRunStream>; label
   return (
     <div className="wk-running">
       <span className="spinner" /> {label} · {formatDuration(elapsed)}
-      {tool ? <span className="muted"> · {tool}</span> : null}
-      {text && <div className="wk-running-text">{text.slice(0, 600)}</div>}
+      {tool ? <span className="muted"> · {plainTool(tool)}</span> : null}
+      {text && <div className="wk-running-text">{plainAnswer(text).slice(0, 600)}</div>}
     </div>
   )
 }
@@ -957,7 +958,7 @@ const ChatPane = ({ item, act, onStop, run, label }: { item: WorkView; act: (wor
               </span>
               {label} · {formatDuration(elapsed)}
             </div>
-            {liveText ? <ClaudeText text={liveText.slice(-1200)} /> : <span className="muted">{liveTool ?? 'Starting…'}</span>}
+            {liveText ? <ClaudeText text={plainAnswer(liveText).slice(-1200)} /> : <span className="muted">{liveTool ? plainTool(liveTool) : 'Starting…'}</span>}
           </div>
         )}
         <div ref={end} />

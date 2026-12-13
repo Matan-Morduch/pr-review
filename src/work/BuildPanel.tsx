@@ -1,3 +1,4 @@
+import { plainTool } from '../lib/plainRun'
 import { useEffect, useMemo, useState } from 'react'
 import { type ClaudeRun, stopWork, type WorkView } from '../api'
 import { ActionButton } from '../components/ActionButton'
@@ -82,7 +83,7 @@ const StatusLine = ({ item, rows, building, run, step, onReview }: { item: WorkV
       <div className="wk-running">
         <span className="spinner" /> Claude is building · {formatDuration(elapsed)}
         {goal?.active ? ` · run ${goal.runs}` : ''}
-        {tool ? <span className="muted"> · {tool.slice(0, 160)}</span> : null}
+        {tool ? <span className="muted"> · {plainTool(tool)}</span> : null}
         {goal?.active && <div className="muted">Goal: every slice built. If a run ends early, the app starts Claude again (up to {MAX_GOAL_RUNS} runs). It stops when Claude needs you, after two runs in a row without progress, or when you press Stop.</div>}
       </div>
     )

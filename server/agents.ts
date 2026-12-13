@@ -1,3 +1,4 @@
+import { activityWords } from '../src/lib/plainRun.ts'
 import { activeRuns, currentRun } from './claude.ts'
 import { jobAgents } from './jobs.ts'
 import { listWork } from './work.ts'
@@ -16,7 +17,7 @@ const ACTIVITY = 140
 
 const lastActivity = (key: string): string => {
   const last = (currentRun(key)?.events ?? []).filter((event) => event.t === 'tool' || event.t === 'text').at(-1)
-  return last ? last.text.replace(/\s+/g, ' ').trim().slice(0, ACTIVITY) : ''
+  return last ? activityWords(last).replace(/\s+/g, ' ').trim().slice(0, ACTIVITY) : ''
 }
 
 export const listAgents = async () => {

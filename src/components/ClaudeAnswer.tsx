@@ -1,3 +1,4 @@
+import { jsonWords, splitHanded, withoutMarks } from '../lib/plainRun'
 import { ScreenFullIcon, ScreenNormalIcon } from '@primer/octicons-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -35,15 +36,24 @@ export const ClaudeFull = ({ text, onClose, title = 'Claude', children }: { text
   )
 }
 
-export const ClaudeAnswer = ({ text, title }: { text: string; title?: string }) => {
+export const ClaudeAnswer = ({ text: answer, title }: { text: string; title?: string }) => {
+  const { text: said, handed } = splitHanded(withoutMarks(readableSessionLines(answer)))
+  const words = handed === null ? '' : jsonWords(handed) || 'Nothing to report.'
+  const text = said || words
   const [full, setFull] = useState(false)
   return (
     <div className="claude-answer">
       <button className="icon-button claude-answer-expand" onClick={() => setFull(true)} title="Full screen: only this answer" aria-label="Show this answer in full screen">
         <ScreenFullIcon size={14} />
       </button>
-      <ClaudeText text={readableSessionLines(text)} />
-      {full && <ClaudeFull text={readableSessionLines(text)} title={title} onClose={() => setFull(false)} />}
+      <ClaudeText text={text} />
+      {said && words && (
+        <details className="claude-handed">
+          <summary className="muted">What Claude handed to the app</summary>
+          <ClaudeText text={words} />
+        </details>
+      )}
+      {full && <ClaudeFull text={text} title={title} onClose={() => setFull(false)} />}
     </div>
   )
 }

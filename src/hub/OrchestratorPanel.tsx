@@ -1,3 +1,4 @@
+import { plainTool } from '../lib/plainRun'
 import { keptForMatan } from '../work/runAsYou'
 import { ClaudeAnswer } from '../components/ClaudeAnswer'
 import { useLockScroll } from '../lib/useLockScroll'
@@ -356,7 +357,7 @@ export const OrchestratorPanel = ({ ticket, embedded = false }: { ticket: string
                   <div className="improve-message-who muted">
                     <span className="spinner" />
                     Working · {formatDuration(elapsed)}
-                    {liveTool ? ` · ${liveTool}` : ''}
+                    {liveTool ? ` · ${plainTool(liveTool)}` : ''}
                   </div>
                   {liveText && <ClaudeText text={liveText} />}
                 </div>

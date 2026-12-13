@@ -18,11 +18,14 @@ for (const [width, height] of [[1440, 900], [1280, 800]]) {
     const what = await page.locator('.section-what').evaluate((element) => Math.round(element.getBoundingClientRect().width))
     check(`review step text, ${name}`, what > 300, `${what}px wide`)
     await shot(`layout-step-${width}${drawer ? '-drawer' : ''}`)
-    await page.goto(`${BASE}/?pr=14737&tab=cycles`)
-    await page.locator('.history-table').waitFor()
-    const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
-    check(`review cycles, ${name}`, over <= 0, `${over}px past the right edge`)
-    await shot(`layout-cycles-${width}${drawer ? '-drawer' : ''}`)
+    await page.goto(`${BASE}/?pr=14737&tab=claude`)
+    for (const [label, content] of [['Review cycles', '.cycle'], ['Ordering history', '.history-table']]) {
+      await page.locator('button', { hasText: label }).first().click()
+      await page.locator(content).first().waitFor()
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+      check(`${label.toLowerCase()}, ${name}`, over <= 0, `${over}px past the right edge`)
+      await shot(`layout-${label.split(' ')[0].toLowerCase()}-${width}${drawer ? '-drawer' : ''}`)
+    }
     if (drawer) {
       const [bell, side] = await Promise.all(['.notice-bell', '.drawer'].map((selector) => page.locator(selector).boundingBox()))
       check(`bell beside the drawer, ${name}`, Boolean(bell && side && bell.x >= side.x + side.width), JSON.stringify({ bell, side }))

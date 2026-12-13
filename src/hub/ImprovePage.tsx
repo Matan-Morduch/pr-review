@@ -1,3 +1,4 @@
+import { plainTool } from '../lib/plainRun'
 import { BtwPanel } from '../components/BtwPanel'
 import { BtwHint } from '../components/BtwHint'
 import { btwQuestion, isBtw } from '../lib/btw'
@@ -318,7 +319,7 @@ export const ImproveContent = () => {
                     <div className="improve-message-who muted">
                       <span className="spinner" />
                       Claude is working · {formatDuration(elapsed)}
-                      {liveTool ? ` · ${liveTool}` : ''}
+                      {liveTool ? ` · ${plainTool(liveTool)}` : ''}
                     </div>
                     {liveText && <ClaudeText text={liveText} />}
                   </div>
