@@ -3,6 +3,7 @@ import { BtwPanel } from './BtwPanel'
 import { btwQuestion, isBtw } from '../lib/btw'
 import { BtwHint } from './BtwHint'
 import { useBtw } from '../lib/useBtw'
+import { useMachines } from '../lib/machines'
 import { ScreenFullIcon, ScreenNormalIcon, SyncIcon } from '@primer/octicons-react'
 import { keyHint, keyLabel, keyPressed, keysOf } from '../lib/settings'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -176,6 +177,7 @@ export const ConsoleTab = ({ review, pr, draft, onDraft, onBack, focus, onToggle
     },
   }
   const btw = useBtw({ kind: 'pr', ref: pr })
+  const machines = useMachines(pr)
   const keptKey = target ? `${pr}|${target.cwd}|${target.sessionId}` : null
   const remembered = keptKey ? kept.get(keptKey) : undefined
   const [transcript, setTranscript] = useState<Transcript | null>(remembered?.transcript ?? null)
@@ -299,7 +301,7 @@ export const ConsoleTab = ({ review, pr, draft, onDraft, onBack, focus, onToggle
       <header className="console-head">
         <strong>Session {target.sessionId.slice(0, 8)}</strong>
         <span className="muted" title={target.cwd}>
-          on dev-vm · {target.cwd}
+          {machines.prKnown ? `on ${machines.nameOf(machines.prMachine)} · ` : ''}{target.cwd}
         </span>
         <span className="file-spacer" />
         {loadedAt && <span className="muted">read {timeAgo(loadedAt)}</span>}

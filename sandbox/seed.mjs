@@ -131,7 +131,7 @@ save('world.json', { viewer: 'alex', viewerName: 'Alex Reviewer', people: ['Dana
 /* ---------- the app's own files ---------- */
 data('config.json', { linearApiKey: 'lin_api_sandbox', qaCreators: [{ id: 'user-Quinn Tester', name: 'Quinn Tester' }] })
 data('projects.json', { projects: ['ANCR-5737', 'ANCR-8052', 'ANCR-8725', 'ANCR-6668', 'ANCR-7001'].map((ticket) => ({ ticket, addedAt: ago(20 * DAY) })) })
-data('machines.json', { machines: [{ id: 'anchor-mac', name: 'anchor-mac', host: 'anchor-mac', account: 'mine' }, { id: 'homebox', name: 'homebox', host: 'homebox', account: 'mine' }], projects: {}, prs: {}, investigations: 'anchor-mac' })
+data('machines.json', { machines: [{ id: 'anchor-mac', name: 'anchor-mac', host: 'anchor-mac', account: 'mine' }, { id: 'homebox', name: 'homebox', host: 'homebox', account: 'mine' }], projects: {}, prs: { [`${REPO}#14740`]: 'homebox' }, investigations: 'anchor-mac' })
 data('favorites.json', { items: [{ kind: 'ticket', id: 'ANCR-5737' }, { kind: 'ticket', id: 'ANCR-8052' }] })
 data('merge-queue.json', {
   entries: [
@@ -144,7 +144,7 @@ data('automation.json', {
   projects: Object.fromEntries(
     ['ANCR-5737', 'ANCR-8052', 'ANCR-8725', 'ANCR-6668', 'ANCR-7001'].map((ticket) => [
       ticket,
-      { settings: { fullstack: 'Dana Frontend', slackChannel: '#returns', auto: ticket === 'ANCR-5737' }, known: ticket === 'ANCR-5737' ? { 'ANCR-9112': { firstSeenAt: ago(3 * HOUR), seenAt: null } } : {}, bugs: [], lastPollAt: ago(12 * MIN), pollError: null, holds: {} },
+      { settings: { fullstack: 'Dana Frontend', slackChannel: '#returns', auto: ticket === 'ANCR-5737' }, known: ticket === 'ANCR-5737' ? { 'ANCR-9112': { firstSeenAt: ago(3 * HOUR), seenAt: null } } : {}, bugs: ticket === 'ANCR-5737' ? [{ id: 'ANCR-9112', title: 'Late fee rounding', state: 'Todo', stateType: 'unstarted', url: 'https://linear.app/sandbox/issue/ANCR-9112', assignee: null, creator: 'Quinn Tester', createdAt: ago(3 * HOUR), parent: 'ANCR-5737', prs: [14790], labels: ['Bug'], creatorId: 'user-Quinn Tester' }] : [], lastPollAt: ago(12 * MIN), pollError: null, holds: {} },
     ]),
   ),
   rollouts: [{ id: 'ro-14734', ticket: 'ANCR-5737', repo: REPO, number: 14734, title: 'S1 Story 1 test and the return', bugTickets: ['ANCR-5790'], mergeSha: sha('merge-14734'), mergedAt: ago(5 * HOUR), state: 'on-demo', note: 'on demo', checks: 2, blockedChecks: 0, lastCheckAt: ago(4 * HOUR), nextCheckAt: ago(4 * HOUR), dismissed: false }],
@@ -156,11 +156,11 @@ data('automation.json', {
 const job = (id, kind, subject, input, over = {}) => ({ id, ticket: 'ANCR-5737', kind, subject, input, state: 'done', by: 'app', createdAt: ago(3 * HOUR), startedAt: ago(3 * HOUR), finishedAt: ago(2.8 * HOUR), result: null, answer: '', seen: false, ...over })
 data('jobs.json', {
   jobs: [
-    job('job-inv-9112', 'investigate', 'ANCR-9112', { bug: 'ANCR-9112', title: 'Late fee rounding' }, { sessionId: uuid('bug-9112'), cwd: '/tmp', result: { area: 'backend', sure: true, summary: 'The late fee always rounds to 2 decimals (services/billing/fee.go), so a 3-decimal currency rounds up.', example: 'Today: a fee of 1.234 KWD shows 1.24. Expected: 1.234.' }, answer: 'Backend, sure.' }),
-    job('job-dt-1', 'devtest', 'the project', {}, { by: 'you', createdAt: ago(26 * HOUR), startedAt: ago(26 * HOUR), finishedAt: ago(25 * HOUR), seen: true, result: { branch: 'devtest/ANCR-5737', runUrl: '', video: '', passed: 21, failed: 3, cases: [{ id: 'TC-001', title: 'Return a paid invoice', passed: true, note: '' }, { id: 'TC-002', title: 'Return twice', passed: false, note: 'The second return shows a blank page' }], bugs: [{ title: 'Second return shows a blank page', summary: 'Returning an invoice twice shows a blank page.', area: 'frontend', sure: true, steps: [{ text: 'Open a returned invoice', media: '' }, { text: 'Press Return again', media: '' }], today: '', expected: 'A message says it is already returned', actual: 'A blank page', why: 'The page does not handle the refusal.', dev: 'returns/page.tsx', media: [] }], questions: ['Should a partly paid invoice be returnable?', 'Who gets the return email?'], setup: 'One vendor with two paid invoices' } }),
+    job(uuid('job-inv-9112'), 'investigate', 'ANCR-9112', { bug: 'ANCR-9112', title: 'Late fee rounding' }, { sessionId: uuid('bug-9112'), cwd: `${root}/home/dev-vm/mono`, result: { area: 'backend', sure: true, summary: 'The late fee always rounds to 2 decimals (services/billing/fee.go), so a 3-decimal currency rounds up.', example: 'Today: a fee of 1.234 KWD shows 1.24. Expected: 1.234.' }, answer: 'Backend, sure.' }),
+    job(uuid('job-dt-1'), 'devtest', 'the project', {}, { by: 'you', createdAt: ago(26 * HOUR), startedAt: ago(26 * HOUR), finishedAt: ago(25 * HOUR), seen: true, result: { branch: 'devtest/ANCR-5737', runUrl: '', video: '', passed: 21, failed: 3, cases: [{ id: 'TC-001', title: 'Return a paid invoice', passed: true, note: '' }, { id: 'TC-002', title: 'Return twice', passed: false, note: 'The second return shows a blank page' }], bugs: [{ title: 'Second return shows a blank page', summary: 'Returning an invoice twice shows a blank page.', area: 'frontend', sure: true, steps: [{ text: 'Open a returned invoice', media: '' }, { text: 'Press Return again', media: '' }], today: '', expected: 'A message says it is already returned', actual: 'A blank page', why: 'The page does not handle the refusal.', dev: 'returns/page.tsx', media: [] }], questions: ['Should a partly paid invoice be returnable?', 'Who gets the return email?'], setup: 'One vendor with two paid invoices' } }),
   ],
   daily: {},
-  sessions: { 'ANCR-5737:ANCR-9112': { sessionId: uuid('bug-9112'), cwd: '/tmp' } },
+  sessions: { 'ANCR-5737:ANCR-9112': { sessionId: uuid('bug-9112'), cwd: `${root}/home/dev-vm/mono` } },
 })
 data('improvements.json', { projects: { 'ANCR-5737': [{ id: 'I-1', title: 'Show the return reason on the invoice', detail: 'Pat asks to see why an invoice was returned.', link: 'https://sandbox.slack.com/archives/C1/p1700000000000100', status: 'todo', ignored: false, news: 'new', update: '', firstSeenAt: ago(6 * HOUR), updatedAt: ago(6 * HOUR), research: null, researchedAt: null, prUrl: null }] } })
 data('future-ideas.json', { ideas: [{ id: 'f-1', title: 'Show CI minutes per PR', text: 'In Activity.', status: 'open', addedAt: ago(5 * DAY) }] })
@@ -192,6 +192,7 @@ const review = (number, over) => data(`anchor-g__mono__${number}.review.json`, {
 const cycle = (number, entry, over = {}) => ({ number, headSha: entry.sha, startedAt: ago(5 * HOUR), sections: null, lineKeys: {}, comments: [], sentAt: null, finishedAt: null, summary: null, replies: [], ...over })
 const byNumber = (number) => prs.find((entry) => entry.number === number)
 const comment = (id, text, over = {}) => ({ id, sectionId: null, path: 'services/billing/return.go', lineKey: null, lineLabel: '13', excerpt: 'if err := ledger.Reverse(ctx, inv.ID); err != nil {', text, createdAt: ago(4 * HOUR), ...over })
+review(14740, { target: { ...target(14740), cwd: `${root}/home/homebox/wt/14740`, worktree: `${root}/home/homebox/wt/14740` } })
 review(14736, { approval: { sha: byNumber(14736).sha, at: ago(20 * MIN), fingerprint: 'sandbox' }, cycles: [cycle(1, byNumber(14736))] })
 review(14166, { approval: { sha: byNumber(14166).sha, at: ago(3 * HOUR), fingerprint: 'sandbox' }, cycles: [cycle(1, byNumber(14166))] })
 review(14737, {
@@ -215,6 +216,7 @@ for (const host of ['dev-vm', 'anchor-mac', 'homebox']) {
 }
 const clone = path.join(root, 'home', 'dev-vm', 'mono')
 for (const entry of prs.filter((candidate) => candidate.state === 'OPEN')) git(clone, 'worktree', 'add', '-q', '-B', entry.head, path.join(root, 'home', 'dev-vm', 'wt', String(entry.number)), `origin/${entry.head}`)
+git(path.join(root, 'home', 'homebox', 'mono'), 'worktree', 'add', '-q', '-B', 'ret-s6', path.join(root, 'home', 'homebox', 'wt', '14740'), 'origin/ret-s6')
 
 save('herdr.json', { 'dev-vm': [{ name: 'ancr-5737-s4', agent: 'claude', agent_status: 'blocked', pane_id: 'p-1', workspace_label: 'ancr-5737-s4' }] })
 save('answers.json', JSON.parse(readFileSync(new URL('./answers.json', import.meta.url), 'utf8')))

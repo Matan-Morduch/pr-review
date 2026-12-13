@@ -753,8 +753,17 @@ const TICKET_IN_TEXT = /\b([A-Z][A-Z0-9]+-\d+)\b/
 export const fixTicketOf = (item: Pick<WorkItem, 'ticket' | 'title' | 'links' | 'fix'>): string | null =>
   item.fix?.ticket ?? item.ticket ?? TICKET_IN_TEXT.exec(item.title)?.[1] ?? ticketsOfWork(item)[0] ?? null
 
+const slackThreadOf = (url: string): string | null => {
+  const found = /^https:\/\/[^/]*slack\.com\/archives\/([A-Z0-9]+)\/p(\d+)(?:\?(.*))?$/i.exec(url)
+  if (!found) return null
+  const root = new URLSearchParams(found[3] ?? '').get('thread_ts')
+  return `${found[1].toUpperCase()}/${root ? root.replace('.', '') : found[2]}`
+}
+
+const isSameLink = (one: string, other: string): boolean => one === other || (slackThreadOf(one) !== null && slackThreadOf(one) === slackThreadOf(other))
+
 export const alertToReuse = <T extends { kind: string; archived: boolean; links: readonly { url: string }[] }>(items: readonly T[], link: string): T | null =>
-  items.find((item) => item.kind === 'alert' && !item.archived && item.links.some((entry) => entry.url === link)) ?? null
+  items.find((item) => item.kind === 'alert' && !item.archived && item.links.some((entry) => isSameLink(entry.url, link))) ?? null
 
 export const readsLinkFirst = (item: Pick<WorkItem, 'kind' | 'links' | 'designReadAt'>, step: StepName, hasTeam: boolean): boolean =>
   (item.kind === 'idea' || item.kind === 'task') && step !== 'design' && hasTeam && item.designReadAt === null && item.links.some((link) => link.kind === 'canvas')

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
-import { type BtwEntry, type BtwTarget, btwKey, parseBtwTarget } from '../src/lib/btw.ts'
+import { type BtwEntry, type BtwTarget, btwKey, earlierSideTurns, parseBtwTarget } from '../src/lib/btw.ts'
 import { sidePrompt } from '../src/work/prompts.ts'
 import { answerText } from '../src/work/work.ts'
 import { currentRun, type OnFinish, startRun } from './claude.ts'
@@ -93,8 +93,9 @@ export const askBtw = async (body: Record<string, unknown>) => {
   const session = await sessionOf(target)
   if (!session) throw new HttpError(409, 'This conversation has no Claude session yet. Send a normal message first.')
   const id = randomUUID()
+  const earlier = earlierSideTurns((await readAll())[key] ?? [])
   await change(key, (entries) => [...entries, { id, question, answer: '', status: 'running', at: new Date().toISOString() }])
   const followUp: BtwFollowUp = { type: 'btw', key, id }
-  startRun(runKey(key), { kind: 'btw', prompt: sidePrompt(question), path: session.cwd, sessionId: randomUUID(), forkFrom: session.sessionId, resume: false, host: session.host, local: session.local }, afterBtw(followUp), followUp)
+  startRun(runKey(key), { kind: 'btw', prompt: sidePrompt(question, earlier), path: session.cwd, sessionId: randomUUID(), forkFrom: session.sessionId, resume: false, host: session.host, local: session.local }, afterBtw(followUp), followUp)
   return listBtw(target as unknown as Record<string, unknown>)
 }
