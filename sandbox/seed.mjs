@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
+import { parsePatch } from '../src/lib/diff.ts'
 
 const root = path.resolve(process.argv[2] ?? '')
 if (!process.argv[2]) throw new Error('Give the sandbox folder')
@@ -169,7 +170,12 @@ data('work-alerts.json', { alerts: [{ channel: '#production', link: 'https://san
 data('work-check.json', { lastDay: new Date(now).toISOString().slice(0, 10) })
 data('slack-channels.json', { channels: ['#returns', '#production', '#alerts'], loadedAt: ago(HOUR), error: null })
 data('desk.json', { since: ago(30 * DAY), marks: {}, areas: {} })
-data('order-log.json', { entries: [] })
+data('order-log.json', {
+  entries: [
+    { id: 'order-2', pr: `${REPO}#14737`, cycle: 1, reason: 'the order missed the new test files, so the steps were placed again after the repair', typesFirst: true, headSha: sha(`${REPO}#14737`), sessionId: uuid('pr-14737'), pendingFiles: 7, pendingLines: 131, startedAt: ago(4.6 * HOUR), status: 'done', finishedAt: ago(4.5 * HOUR), durationMs: 6 * MIN, sections: 4, unsortedLines: 12, toolCalls: 31, mode: 'repair', stepsBefore: 6, placedByApp: 12, findings: ['Step 3 comes before its caller'] },
+    { id: 'order-1', pr: `${REPO}#14737`, cycle: 1, reason: 'first order', typesFirst: false, headSha: sha(`${REPO}#14737`), sessionId: uuid('pr-14737'), pendingFiles: 7, pendingLines: 131, startedAt: ago(5 * HOUR), status: 'error', finishedAt: ago(4.9 * HOUR), durationMs: 5 * MIN, error: 'Claude on dev-vm exited with code 255 before finishing: client_loop: send disconnect: Broken pipe' },
+  ],
+})
 
 const item = (id, kind, title, over) => ({
   id, kind, title, ticket: null, links: [], notes: '', notesAt: null, notesSentAt: null, files: [], machine: 'dev-vm', createdAt: ago(6 * DAY), updatedAt: ago(HOUR), stage: 'understand', sessionId: uuid(id), started: true, teamSessionId: null, teamStarted: false,
@@ -195,9 +201,17 @@ const comment = (id, text, over = {}) => ({ id, sectionId: null, path: 'services
 review(14740, { target: { ...target(14740), cwd: `${root}/home/homebox/wt/14740`, worktree: `${root}/home/homebox/wt/14740` } })
 review(14736, { approval: { sha: byNumber(14736).sha, at: ago(20 * MIN), fingerprint: 'sandbox' }, cycles: [cycle(1, byNumber(14736))] })
 review(14166, { approval: { sha: byNumber(14166).sha, at: ago(3 * HOUR), fingerprint: 'sandbox' }, cycles: [cycle(1, byNumber(14166))] })
+const keysOf = (number) => Object.fromEntries(byNumber(number).files.map((file) => [file.path, parsePatch(file.patch).lines.map((line) => line.key)]))
+const step = (id, parentId, title, why, paths, over = {}) => ({ id, parentId, title, calledBy: [], kind: 'code', defines: [], why, changedSinceLastCycle: false, keys: Object.fromEntries(Object.entries(keysOf(14737)).filter(([file]) => paths.includes(file))), ...over })
+const returnSteps = [
+  step('route', null, 'returns.Routes', 'A new endpoint `POST /returns` that a vendor calls to return a paid ad-hoc invoice. It only registers the route.', ['services/returns/route.go'], { calledBy: ['server.Start at boot, next to the other billing routes'] }),
+  step('handler', 'route', 'ReturnHandler.Handle', 'Loads the invoice of the request and returns it. An invoice that does not exist gives the same error as one of another vendor, so nobody can find out which ids exist.', ['services/returns/handler.go']),
+  step('return', 'handler', 'returnInvoice', 'Checks that the invoice can be returned, writes the opposite entries to the ledger and sends the email. The ledger comes first: an email without a ledger entry would promise money that did not move.', ['services/billing/return.go', 'services/ledger/reverse.go', 'services/email/returned.go'], { calledBy: ['ReturnHandler.Handle', 'the nightly job that returns invoices of closed vendors (services/jobs/closed_vendors.go)', 'tools/backfill-returns, run by hand after an incident'] }),
+  step('tests', null, 'Renamed test names', 'Only names change in the tests.', ['services/billing/status_test.go', 'services/returns/fixtures_test.go'], { kind: 'orientation' }),
+]
 review(14737, {
   nextCommentId: 2,
-  cycles: [cycle(1, byNumber(14737), { comments: [comment(1, 'Wrap this error with the invoice id so the log says which one failed.')], sentAt: ago(50 * MIN), finishedAt: ago(40 * MIN), summary: 'Did 1 of 1.', replies: [{ id: 1, status: 'question', text: 'Should the activity log keep the old event name for returned invoices?' }] })],
+  cycles: [cycle(1, byNumber(14737), { sections: returnSteps, lineKeys: keysOf(14737), comments: [comment(1, 'Wrap this error with the invoice id so the log says which one failed.')], sentAt: ago(50 * MIN), finishedAt: ago(40 * MIN), summary: 'Did 1 of 1.', replies: [{ id: 1, status: 'question', text: 'Should the activity log keep the old event name for returned invoices?' }] })],
 })
 
 /* ---------- checkouts on the made-up machines ---------- */
