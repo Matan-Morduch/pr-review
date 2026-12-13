@@ -1438,7 +1438,7 @@ const SplitView = ({ item, step, run, onReview }: { item: WorkView; step: (body:
   const [launching, setLaunching] = useState(false)
   const [mode, setMode] = useState<LaunchMode>(item.launch?.mode ?? 'herdr')
   const [parallel, setParallel] = useState(item.launch?.parallel ?? 2)
-  const [agents, setAgents] = useState<{ name: string; state: string }[] | null>(null)
+  const [agents, setAgents] = useState<{ name: string; state: string; machine: string }[] | null>(null)
   const started = item.launch?.started ?? []
   const ready = readySlices(item.slices, started)
   const stack = stackOrder(item.slices, started)
@@ -1465,7 +1465,7 @@ const SplitView = ({ item, step, run, onReview }: { item: WorkView; step: (body:
     const row = showBuild ? rows.find((candidate) => candidate.slice.id === slice.id) : undefined
     if (row && row.state !== 'waiting') return row.state === 'review' ? 'ready for review' : row.state === 'pr' ? `PR #${row.pr?.number}` : row.state
     const agent = agents?.find((candidate) => candidate.name.endsWith(`-${slice.id.toLowerCase()}`))
-    if (agent) return agent.state
+    if (agent) return `${agent.state} on ${agent.machine}`
     if (started.includes(slice.id)) return 'started'
     return ready.some((candidate) => candidate.id === slice.id) ? 'ready' : 'waiting'
   }
@@ -1497,7 +1497,7 @@ const SplitView = ({ item, step, run, onReview }: { item: WorkView; step: (body:
         <h2>Start agents</h2>
         <div className="wk-radio">
           <label>
-            <input type="radio" checked={mode === 'herdr'} onChange={() => setMode('herdr')} /> herdr panes on {item.machineName}: real agents you can open and talk to
+            <input type="radio" checked={mode === 'herdr'} onChange={() => setMode('herdr')} /> herdr sessions on the machines Claude picks by load: real agents you can open and talk to
           </label>
           <label>
             <input type="radio" checked={mode === 'subagents'} onChange={() => setMode('subagents')} /> subagents inside this Claude

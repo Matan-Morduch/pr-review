@@ -8,6 +8,7 @@ export interface MachineLoad {
   totalMemBytes: number
   freeDiskBytes: number | null
   sessions: number
+  herdr?: boolean
   checkedAt: string
 }
 

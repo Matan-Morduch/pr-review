@@ -417,10 +417,18 @@ try {
   const available = (fs.readFileSync('/proc/meminfo', 'utf8').match(/^MemAvailable:\s+(\d+) kB/m) || [])[1]
   if (available) freeMem = Number(available) * 1024
 } catch {}
+if (os.platform() === 'darwin') {
+  const stats = sh('vm_stat') || ''
+  const pageSize = Number((stats.match(/page size of (\d+) bytes/) || [])[1]) || 0
+  const pages = (name) => Number((stats.match(new RegExp('^Pages ' + name + ':\\s+(\\d+)', 'm')) || [])[1]) || 0
+  const reclaimable = (pages('free') + pages('inactive') + pages('speculative') + pages('purgeable')) * pageSize
+  if (reclaimable > freeMem) freeMem = reclaimable
+}
+const herdr = /status: running/.test(sh('herdr status server 2>/dev/null') || '')
 let freeDisk = null
 try { const stat = fs.statfsSync(home); freeDisk = stat.bavail * stat.bsize } catch {}
 const sessions = (sh('ps -eo args') || '').split('\n').filter((line) => path.basename(line.trim().split(' ')[0]) === 'claude').length
-finish({ problems, cpus: os.cpus().length, load1: os.loadavg()[0], freeMemBytes: freeMem, totalMemBytes: os.totalmem(), freeDiskBytes: freeDisk, sessions })
+finish({ problems, cpus: os.cpus().length, load1: os.loadavg()[0], freeMemBytes: freeMem, totalMemBytes: os.totalmem(), freeDiskBytes: freeDisk, sessions, herdr })
 `
 
 export interface RemoteLoad {
@@ -431,6 +439,7 @@ export interface RemoteLoad {
   totalMemBytes: number
   freeDiskBytes: number | null
   sessions: number
+  herdr: boolean
 }
 
 const LOAD_TIMEOUT_MS = 45_000

@@ -2628,3 +2628,15 @@ a.wk-fix-note { color: var(--accent); }
 .insp-msg-queued { opacity: 0.75; border-style: dashed; }
 .wk-fresh-lead { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .wk-fresh-lead span { flex: 1 1 320px; }
+
+.wk-sessions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.wk-session-failed {
+  color: var(--red);
+}

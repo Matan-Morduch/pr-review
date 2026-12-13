@@ -9,7 +9,7 @@ import { isAutomatic } from './automation.ts'
 import { hostOfPr, machineOfProject } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { repoRoot, runAsUser } from './vm.ts'
-import { workSession, continueBuild, drainQueue, findLead, type Lead, leadIntro, leadWorktree, markLeadStarted, queueMessage, setLeadSender, stopWork } from './work.ts'
+import { workSession, continueBuild, drainQueue, findLead, type Lead, leadIntro, leadWorktree, markLeadStarted, openRequestedSessions, queueMessage, sessionsPromptFor, setLeadSender, stopWork } from './work.ts'
 import type { HubProject } from '../src/hub/hub.ts'
 import {
   fromPrKey,
@@ -149,7 +149,8 @@ const sendToLead = async (ticket: string, project: HubProject, lead: Lead, befor
   const improvements = await improvementsText(ticket)
   const first = before.leadOf !== lead.sessionId
   const intro = await leadIntro(lead, cwd)
-  const prompt = [intro, orchestratorPrompt({ first, lead: true, project, machine: lead.machine.name, sessionOf: (number) => sessions.get(number) ?? null, at: new Date().toISOString(), message: text, improvements })].filter(Boolean).join('\n\n')
+  const machines = await sessionsPromptFor(lead.id, lead.machine.name)
+  const prompt = [intro, machines, orchestratorPrompt({ first, lead: true, project, machine: lead.machine.name, sessionOf: (number) => sessions.get(number) ?? null, at: new Date().toISOString(), message: text, improvements })].filter(Boolean).join('\n\n')
   await change(ticket, (stored) => ({
     ...stored,
     messages: retried ? stored.messages : [...stored.messages, { role: 'me', text, at: new Date().toISOString(), fromApp: fromApp || undefined }],
@@ -202,6 +203,7 @@ export const afterOrchestrator =
     }))
       .then(async () => {
         if (lead && status === 'done') await markLeadStarted(lead)
+        if (lead && status === 'done') await openRequestedSessions(lead, [result]).catch((error: unknown) => console.error(`[pr-review] ${ticket} sessions could not be opened`, error))
         if (thenBuild) await continueBuild(thenBuild).catch((error: unknown) => console.error(`[pr-review] ${ticket} the build could not go on`, error))
         const leadId = (await findLead(ticket))?.id
         if (leadId) await drainQueue(leadId).catch((error: unknown) => console.error(`[pr-review] ${ticket} waiting messages could not be sent`, error))
