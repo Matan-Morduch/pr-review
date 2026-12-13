@@ -64,6 +64,7 @@ const JOB_POLICY: Record<JobKind, RunPolicy> = {
   ask: oneWrite({ slack: SEND }),
   ticket: oneWrite({ linear: [...ISSUE, ...UPLOAD], curl: 'checked' }),
   fix: CODE,
+  revert: CODE,
   build: { ...CODE, forceWithLease: true },
   implement: { ...CODE, forceWithLease: true },
 }

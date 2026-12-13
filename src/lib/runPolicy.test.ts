@@ -17,7 +17,7 @@ const TIERS: Record<string, Tier> = {
   'work-alerts': 'read', 'waits-check': 'read', 'slack-channels': 'read', 'waits-ping': 'one-write',
   orchestrator: 'one-write', 'orchestrator-lead': 'code', 'merge-judge': 'read', 'merge-fix': 'code', 'merge-checks': 'code', 'herdr-session': 'code',
   'job:devtest': 'test-writes', 'job:verify': 'test-writes', 'job:investigate': 'read', 'job:monitor': 'read', 'job:replies': 'read', 'job:spec-sync': 'read', 'job:improvements': 'read', 'job:done-report': 'read', 'job:research': 'read',
-  'job:chat': 'ask', 'job:handover': 'one-write', 'job:ask': 'one-write', 'job:ticket': 'one-write', 'job:fix': 'code', 'job:build': 'code', 'job:implement': 'code',
+  'job:chat': 'ask', 'job:handover': 'one-write', 'job:ask': 'one-write', 'job:ticket': 'one-write', 'job:fix': 'code', 'job:revert': 'code', 'job:build': 'code', 'job:implement': 'code',
   'work:design': 'read', 'work:check': 'read', 'work:understand': 'read', 'work:clarify': 'read', 'work:idea-decide': 'read', 'work:idea-ticket': 'read', 'work:resolve-reply': 'read', 'work:task-plan': 'read', 'work:investigate': 'read',
   'work:reply': 'one-write', 'work:create-ticket': 'one-write', 'work:close': 'one-write',
   'work:specify': 'code', 'work:answer': 'code', 'work:plan': 'code', 'work:split': 'code', 'work:fix': 'code', 'work:launch': 'code', 'work:ask': 'code', 'work:task-run': 'code',
@@ -137,7 +137,7 @@ describe('runs that push', () => {
   })
   it('force-with-lease stays where branches are rebased', () => {
     for (const kind of ['restack', 'chat', 'work:launch', 'orchestrator-lead', 'job:implement']) expect([kind, bash(kind, 'git push --force-with-lease')]).toEqual([kind, false])
-    for (const kind of ['review', 'job:fix', 'merge-fix', 'merge-checks', 'job:verify']) expect([kind, bash(kind, 'git push --force-with-lease origin x')]).toEqual([kind, true])
+    for (const kind of ['review', 'job:fix', 'job:revert', 'merge-fix', 'merge-checks', 'job:verify']) expect([kind, bash(kind, 'git push --force-with-lease origin x')]).toEqual([kind, true])
   })
   it('a check on demo does not touch the product code', () => {
     expect(denies('job:verify', 'Edit', { file_path: `${cwd}/go/a.go` })).toBe(true)
