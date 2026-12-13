@@ -59,6 +59,7 @@ export interface HubPr {
   status: PrStatus
   detail: string
   behindParent: boolean
+  onMergedParent?: boolean
   hasSession: boolean
   bug?: boolean
 }
@@ -271,9 +272,10 @@ export const parallelGroups = <T extends { number: number; parent: number | null
 export interface RestackStep<T> {
   pr: T
   onto: T
+  ontoMerged?: boolean
 }
 
-export const restackPlan = <T extends { number: number; parent: number | null; basePr?: number | null; behindParent: boolean; state: string }>(
+export const restackPlan = <T extends { number: number; parent: number | null; basePr?: number | null; behindParent: boolean; onMergedParent?: boolean; state: string }>(
   prs: T[],
 ): RestackStep<T>[] => {
   const byNumber = new Map(prs.map((pr) => [pr.number, pr]))
@@ -281,6 +283,12 @@ export const restackPlan = <T extends { number: number; parent: number | null; b
   const steps: RestackStep<T>[] = []
   for (const { pr } of treeRows(prs)) {
     const onto = byNumber.get(pr.basePr ?? pr.parent ?? Number.NaN)
+    const mergedParent = byNumber.get(pr.parent ?? Number.NaN)
+    if (pr.state === 'open' && pr.onMergedParent && mergedParent?.state === 'merged' && (!onto || onto === mergedParent)) {
+      stale.add(pr.number)
+      steps.push({ pr, onto: mergedParent, ontoMerged: true })
+      continue
+    }
     if (!onto || onto.state !== 'open' || pr.state !== 'open') continue
     if (pr.behindParent || stale.has(onto.number) || stale.has(pr.parent ?? Number.NaN)) {
       stale.add(pr.number)

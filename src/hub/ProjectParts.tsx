@@ -106,6 +106,8 @@ export const ProjectSide = ({ project, onRestack }: { project: HubProject; onRes
   const groups = useMemo(() => parallelGroups(project.prs), [project])
   const plan = useMemo(() => restackPlan(project.prs), [project])
   const open = project.prs.filter((pr) => pr.state === 'open')
+  const merged = plan.filter((step) => step.ontoMerged)
+  const stacked = open.some((pr) => pr.parent !== null)
   return (
     <>
       <section className="hub-panel">
@@ -126,19 +128,28 @@ export const ProjectSide = ({ project, onRestack }: { project: HubProject; onRes
           </div>
         ))}
       </section>
-      {plan.length > 0 && (
+      {plan.length > 0 ? (
         <section className="hub-panel hub-panel-warn">
-          <h2>
-            {plan.length} PR{plan.length === 1 ? ' is' : 's are'} behind {plan.length === 1 ? 'its' : 'their'} parent
-          </h2>
+          <h2>Update the stack: {plan.length} PR{plan.length === 1 ? '' : 's'}</h2>
           <p className="muted">
-            A parent got new commits. {plan.map((step) => `#${step.pr.number}`).join(', ')} still sit on the old ones, so their diffs can show lines
-            that are no longer true.
+            {merged.length > 0 ? `#${merged.map((step) => step.onto.number).filter((number, position, all) => all.indexOf(number) === position).join(', #')} is merged, so the PRs on it move onto ${merged[0].onto.baseRef} without its commits. ` : ''}
+            {plan.length > merged.length ? 'A parent got new commits. ' : ''}
+            {plan.map((step) => `#${step.pr.number}`).join(', ')} get rebased one by one, bottom first, so their diffs show only their own changes.
           </p>
           <button className="btn restack-go" onClick={onRestack}>
-            Restack {plan.length} PR{plan.length === 1 ? '' : 's'}…
+            Update the stack ({plan.length} PR{plan.length === 1 ? '' : 's'})…
           </button>
         </section>
+      ) : (
+        stacked && (
+          <section className="hub-panel">
+            <h2>Update the stack</h2>
+            <p className="muted">Every PR sits on top of its parent. When a parent gets new commits or is merged, this offers to rebase the PRs on it one by one.</p>
+            <button className="btn" disabled>
+              Stack is up to date
+            </button>
+          </section>
+        )
       )}
       <section className="hub-panel">
         <h2>GitHub</h2>
@@ -187,17 +198,17 @@ export const RestackDialog = ({ project, onClose, onStarted }: RestackProps) => 
         <header className="dialog-head">
           <strong>
             Restack {steps.length} PR{steps.length === 1 ? '' : 's'}
-            {root ? ` onto the new #${root.number}` : ''}?
+            {root ? (steps[0]?.ontoMerged ? ` now that #${root.number} is merged` : ` onto the new #${root.number}`) : ''}?
           </strong>
         </header>
         <div className="restack-body">
-          <p className="muted">Claude on dev-vm rebases each branch onto its updated parent, bottom first, runs the tests of the touched packages, and pushes.</p>
+          <p className="muted">Claude, in the session of #{root?.number}, rebases each branch onto its updated parent, bottom first, runs the tests of the touched packages, and pushes. A PR whose parent is merged moves onto the parent's base without the parent's commits, and its PR is pointed there.</p>
           <ol className="restack-list">
             {steps.map((step) => (
               <li key={step.pr.number}>
                 <span className="hub-code">#{step.pr.number}</span>
                 <span className="restack-title">{shortTitle(step.pr.title)}</span>
-                <span className="muted">onto #{step.onto.number}</span>
+                <span className="muted">{step.ontoMerged ? `onto ${step.onto.baseRef} (#${step.onto.number} merged)` : `onto #${step.onto.number}`}</span>
               </li>
             ))}
           </ol>

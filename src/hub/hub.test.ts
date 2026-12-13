@@ -151,6 +151,30 @@ describe('stack shape and unlocking', () => {
     ])
   })
 
+  it('moves the PRs on a merged root onto its base, without the root\'s commits, and restacks everything above them', () => {
+    const plan = restackPlan([
+      { number: 1, parent: null, basePr: null, behindParent: false, state: 'merged' },
+      { number: 2, parent: 1, basePr: null, behindParent: false, onMergedParent: true, state: 'open' },
+      { number: 3, parent: 2, basePr: 2, behindParent: false, state: 'open' },
+      { number: 4, parent: 3, basePr: 3, behindParent: false, state: 'open' },
+    ])
+    expect(plan.map((step) => [step.pr.number, step.onto.number, step.ontoMerged === true])).toEqual([
+      [2, 1, true],
+      [3, 2, false],
+      [4, 3, false],
+    ])
+  })
+
+  it('leaves a PR on a merged root alone once it no longer carries the root\'s commits', () => {
+    expect(
+      restackPlan([
+        { number: 1, parent: null, basePr: null, behindParent: false, state: 'merged' },
+        { number: 2, parent: 1, basePr: null, behindParent: false, onMergedParent: false, state: 'open' },
+        { number: 3, parent: 2, basePr: 2, behindParent: false, state: 'open' },
+      ]),
+    ).toEqual([])
+  })
+
   it('restacks a PR under a merged parent onto the open PR its base branch belongs to', () => {
     const plan = restackPlan([
       { number: 1, parent: null, basePr: null, behindParent: false, state: 'open' },
@@ -234,6 +258,16 @@ describe('linear and restack', () => {
     expect(prompt).toContain('--force-with-lease')
     expect(prompt).toContain('stop the whole run there')
     expect(prompt).toContain('no depth flags')
+  })
+
+  it('moves a PR off its merged parent: onto the parent\'s base, without the parent\'s commits, then retargets the PR', async () => {
+    const { restackPrompt } = await import('./prompts')
+    const prompt = restackPrompt('o/r', [{ pr: { number: 2, headRef: 'b' }, onto: { number: 1, headRef: 'a', baseRef: 'master', headSha: 'abc123' }, ontoMerged: true }])
+    expect(prompt).toContain('its parent PR #1 is merged')
+    expect(prompt).toContain('`git rebase --onto origin/master abc123`')
+    expect(prompt).toContain('gh pr view 1 --json commits')
+    expect(prompt).toContain('`gh pr edit 2 --base master`')
+    expect(prompt).toContain('except where a step says so')
   })
 })
 
