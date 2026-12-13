@@ -52,10 +52,10 @@ The code is on GitHub, private: `Matan-Morduch/pr-review`. Pull requests exist o
    - viewed lines (server), comments, questions and review cycles (server)
    - step history of the drill-in and step navigation (`pr-review.step-history`)
    - jump history of the drill-in inside the Files view, per PR (`pr-review.files-history`)
-   - console message draft per PR (`pr-review.console-drafts`)
-   - open comment, question, answer and reply boxes with their half-written text (`pr-review.drafts`, see `src/lib/drafts.ts`); a box closes only on Esc, Cancel or after it was sent
+   - every box with Ask and Add to review, the note for a stopped merge and the reason for a reorder, with their half-written text (`pr-review.drafts`, see `src/lib/drafts.ts`; `pr-review.console-drafts` is read once and moved here); a box closes only on Esc, Cancel or after it was sent
    - what kind of ordering run is in progress, per run id: a repair or "place new lines" (`pr-review.order-modes`, see `src/review/orderCheck.ts`)
-   - last tab per PR (`pr-review.last-tab`), current step and Files/Review mode (URL)
+   - last tab per PR (`pr-review.last-tab`), current step, Steps or Files, and the view of the Claude tab (URL); old tab names still open, see `src/factory/prPlace.ts`
+   - failed runs whose log you opened (`pr-review.seen-runs`): they are no longer the state of the PR
    - full screen on or off, per browser tab (`pr-review.full-screen` in `sessionStorage`)
    - width of the comment and question boxes in full screen (`pr-review.comment-width`)
    - context lines hidden by hand, per PR and file (`pr-review.hidden-context`)
@@ -66,7 +66,7 @@ The code is on GitHub, private: `Matan-Morduch/pr-review`. Pull requests exist o
    - whether the finished projects on the hub are shown (`pr-review.hub-finished-open`)
    - a half-edited Linear ticket draft per work item (`pr-review.ticket-edits`), dropped when Claude drafts again; the open ticket draft view (`pr-review.ticket-draft-open` in `sessionStorage`)
    - Activity: the open run, the view and the filter of the log (URL); a half-written message to a run (`pr-review.drafts`); messages that wait for a run to end (server, `waitingMessage` of a job in `data/jobs.json`, `data/run-messages.json` for a PR)
-   - collapsed header, collapsed side panel, text sizes (this browser); shortcuts, click keys, quiet hours and what folds in a review (server, `data/settings.json`, with a copy of the shortcuts in `pr-review.settings`); archived projects (server, `data/archived-projects.json`)
+   - collapsed side panel, text sizes (this browser); shortcuts, click keys, quiet hours and what folds in a review (server, `data/settings.json`, with a copy of the shortcuts in `pr-review.settings`); archived projects (server, `data/archived-projects.json`)
 3. New navigation or working state (a new kind of history, a selection, a filter, an open panel, a half-written text) gets the same treatment in the change that adds it.
 4. Known gaps, fix when touching them: the edit box of an existing comment, undo stack of viewed marks, scroll position per tab, the transcript cache of the console.
 5. When a change alters the shape of something saved, read the old shape too. Do not drop the user's saved state because the format moved.

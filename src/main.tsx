@@ -90,7 +90,7 @@ const Root = () => {
       <MergeWatch />
       <AutomationWatch />
       <DeskWatch />
-      {!routeOf(window.location.search) && <NotificationCenter />}
+      {!routeOf(window.location.search) && !params.get('pr') && <NotificationCenter />}
       {page}
       <MoveHost />
     </>

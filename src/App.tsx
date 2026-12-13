@@ -1,7 +1,6 @@
-import { clearNotice, setNotice } from './lib/notices'
 import { findingLine, mergeFindings, productionUsesOf } from './lib/builderCheck'
-import { GearIcon, ScreenFullIcon, ScreenNormalIcon, SidebarCollapseIcon, SidebarExpandIcon } from '@primer/octicons-react'
-import { type FormEvent, Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ScreenFullIcon, ScreenNormalIcon, SidebarCollapseIcon, SidebarExpandIcon } from '@primer/octicons-react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { applyBuilderSkip, lastOrderEvent, placeNewLines, type PrData, undoEvent, saveViewed, type SkipFile } from './api'
 import { SkipBanner } from './components/SkipBanner'
 import { useMergeQueue } from './lib/mergeQueue'
@@ -39,8 +38,9 @@ import { ExplainTab } from './components/ExplainTab'
 import { useExplain } from './review/useExplain'
 import { placeInQueue, QueueProvider, SideProvider } from './review/queue'
 import { type Verbs, VerbsProvider } from './review/verbs'
-import { Crumbs, Drawer, DrawerToggle, PageArrows } from './hub/Chrome'
-import { prLink, projectLink } from './hub/hub'
+import { prLink } from './hub/hub'
+import { SoloBar } from './factory/shell/SoloBar'
+import { itemLink, placeLink } from './factory/shell/routes'
 import { refreshHub, refreshHubWhenBehind, useHub } from './hub/useHub'
 import { ReviewSidebar } from './components/ReviewSidebar'
 import { ClaudeReplies } from './components/ClaudeReplies'
@@ -75,7 +75,6 @@ import { goReturnTypes, narrowByReceiver, receiverTypeOf } from './review/receiv
 import { describeElsewhere, drillableNames, fieldNamesDeclaredIn, implementationsOf, implementsNotes, namesDeclaredOutside, interfacesOf, targetsOfUse, useAt, usesOfDeclaration, useTypeIndex } from './review/typeIndex'
 import { LazyFile } from './components/LazyFile'
 import { estimateFileHeight, shouldLazyLoad } from './lib/lazyFiles'
-import { SettingsDialog } from './components/SettingsDialog'
 import { clickMatches, keyHint, keyPressed, useSettings } from './lib/settings'
 import { formatDuration, median, useElapsed } from './lib/duration'
 import { type ReorderChoice, ReorderSheet } from './components/pr/ReorderSheet'
@@ -331,7 +330,6 @@ const scrollToStepTop = () => {
 }
 
 export const App = () => {
-  const [input, setInput] = useState(initialInput)
   const [tab, setTab] = useState<Tab>(() => initialPlace().tab)
   const [claudeView, setClaudeView] = useState<ClaudeView>(() => initialPlace().claude)
   const [data, setData] = useState<PrData | null>(() => cachedPr(initialInput()))
@@ -354,7 +352,6 @@ export const App = () => {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(readSidebarCollapsed)
   const pendingStep = useRef<number | null>(initialStep())
   const positionedFor = useRef<string | null>(null)
-  const [settingsOpen, setSettingsOpen] = useState(false)
   const [focusWanted, setFocusWanted] = useState(storedFullScreen)
   useEffect(() => rememberFullScreen(focusWanted), [focusWanted])
   const [sessionOpen, setSessionOpen] = useState(false)
@@ -367,7 +364,7 @@ export const App = () => {
   const drillOrigin = useRef<StepLine | null>(null)
   const skipHistoryOnce = useRef(false)
   const [, setHistoryVersion] = useState(0)
-  const { settings, toggle: toggleSetting, setClickKey } = useSettings()
+  const { settings } = useSettings()
 
   const viewedRef = useRef<ViewedState>({})
   const dataRef = useRef<PrData | null>(null)
@@ -413,7 +410,6 @@ export const App = () => {
       setToast(null)
       if (!samePr) setTimeline(cachedConversation(canonical))
       setTimelineError(null)
-      setInput(canonical)
       document.title = `${loaded.pr.title} #${loaded.ref.number}`
     }
     const cached = cachedPr(ref)
@@ -580,11 +576,6 @@ export const App = () => {
     tabRef.current = next
     setTab(next)
     window.requestAnimationFrame(() => window.scrollTo(0, scrollByTab.current[next]))
-  }
-
-  const onSubmit = (event: FormEvent) => {
-    event.preventDefault()
-    void load(input)
   }
 
   const progress = useMemo(
@@ -779,26 +770,12 @@ export const App = () => {
     return files.length > 0 ? { ref: formatPrRef(data.ref), worktree: indexWorktree, headSha: data.pr.headSha, files } : null
   }, [data, indexWorktree, parsed])
   const typeIndexState = useTypeIndex(indexWanted)
-  const builderNoticeFor = data?.builderChecks ? formatPrRef(data.ref) : null
   const builderProblems = useMemo(() => {
     if (!data?.builderChecks) return []
     const addedLines = (path: string) => new Set((parsed.get(path)?.lines ?? []).filter((line) => line.kind === 'add' && line.newNo !== null).map((line) => line.newNo as number))
     const typed = typeIndexState.index ? productionUsesOf([...typeIndexState.index.byLine.values()].flat(), addedLines) : []
     return mergeFindings(data.builderFindings ?? [], typed)
   }, [data, parsed, typeIndexState.index])
-  useEffect(() => {
-    if (!builderNoticeFor) return
-    const id = `builders:${builderNoticeFor}`
-    if (builderProblems.length === 0) return clearNotice(id)
-    setNotice({
-      id,
-      level: 'warning',
-      title: `A builder is used in production code in ${builderNoticeFor.slice(builderNoticeFor.indexOf('#'))}: ${builderProblems.length} place${builderProblems.length === 1 ? '' : 's'}`,
-      text: findingLine(builderProblems[0]),
-      detail: [...builderProblems.slice(1, 8).map(findingLine), builderProblems.length > 8 ? `and ${builderProblems.length - 8} more` : ''].filter(Boolean).join('\n'),
-    })
-    return () => clearNotice(id)
-  }, [builderNoticeFor, builderProblems])
   const typeIndex = typeIndexState.index
   const fieldNames = useMemo(
     () => (typeIndex ? fieldNamesDeclaredIn(typeIndex, () => true) : []),
@@ -1431,7 +1408,6 @@ export const App = () => {
     void applyBuilderSkip(skipPending.pr).catch(() => undefined)
   }
   const openAsks = review.replies.asks.filter((row) => row.pending.length === 0).length
-  const pendingComments = review.cycle?.comments.length ?? 0
   const showOpenAsks = () => {
     setFocusWanted(false)
     switchTab('changes')
@@ -1614,6 +1590,7 @@ export const App = () => {
     [data, review.carryingTo, review.carryToPr],
   )
 
+  const commands = [...moreItems.flat().filter((entry) => !entry.confirm), ...(data && review.loaded ? [item('reorder', 'Order or reorder the steps', () => setAskingReason(true)), item('full-screen', 'Full screen', toggleFocus)] : [])].map((entry) => ({ id: `this-${entry.id}`, title: String(entry.label), words: 'this pull request pr', detail: 'This pull request', run: () => void entry.run(), rank: 0 }))
   const onTheSide = useMemo(() => new Set(review.side.entries.flatMap((entry) => (entry.about && (entry.status === 'queued' || entry.status === 'running') ? [entry.about] : []))), [review.side.entries])
   const verbs = useMemo<Verbs>(
     () => ({
@@ -1630,31 +1607,7 @@ export const App = () => {
     <VerbsProvider value={verbs}>
     <CarryProvider value={carryControl}>
     <div className={`app${drag ? ' dragging' : ''}${loading ? ' loading' : ''}${focus ? ' app-focus' : ''}${filesFocus ? ' app-focus-files' : ''}`}>
-      <header className="topbar">
-        <DrawerToggle />
-        <PageArrows />
-        <Crumbs
-          crumbs={[
-            { label: 'Hub', href: '?' },
-            ...(hubProject ? [{ label: hubProject.ticket, href: projectLink(hubProject.ticket) }] : []),
-          ]}
-        />
-        <form onSubmit={onSubmit}>
-          <input
-            value={input}
-            onChange={(event) => setInput(event.target.value)}
-            placeholder="PR number, owner/repo#123, or GitHub PR URL"
-            autoFocus={initialInput() === ''}
-            spellCheck={false}
-          />
-          <button type="submit" className="btn" disabled={loading}>
-            {loading ? 'Loading…' : refreshing ? 'Checking…' : data ? 'Reload' : 'Load'}
-          </button>
-        </form>
-        <button className="btn settings-toggle" onClick={() => setSettingsOpen(true)} title="Settings" aria-label="Settings">
-          <GearIcon size={16} />
-        </button>
-      </header>
+      <SoloBar crumbs={[{ label: 'Inbox', href: placeLink('inbox') }, { label: 'Work', href: placeLink('work') }, ...(hubProject ? [{ label: hubProject.ticket, href: itemLink(`feature:${hubProject.ticket}`) }] : [])]} commands={commands} />
 
       {error && <div className="banner banner-error">{error}</div>}
       {saveError && <div className="banner banner-error">Viewed state not saved: {saveError}</div>}
@@ -1828,6 +1781,16 @@ export const App = () => {
                   GitHub returned {data.files.length} of {data.pr.changedFiles} files (API limit).
                 </div>
               )}
+              {builderProblems.length > 0 && (
+                <details className="banner pr-notice">
+                  <summary>
+                    A builder is used in production code in {builderProblems.length} place{builderProblems.length === 1 ? '' : 's'}: {findingLine(builderProblems[0])}
+                  </summary>
+                  {builderProblems.slice(1).map((problem) => (
+                    <div key={findingLine(problem)}>{findingLine(problem)}</div>
+                  ))}
+                </details>
+              )}
               {skipFiles.length > 0 && (
                 <SkipBanner
                   files={skipFiles}
@@ -1951,17 +1914,6 @@ export const App = () => {
         />
       )}
 
-      {settingsOpen && (
-        <SettingsDialog
-          settings={settings}
-          onToggle={toggleSetting}
-          onClickKey={setClickKey}
-          onClose={() => setSettingsOpen(false)}
-          onSkipChanged={reloadCurrent}
-        />
-      )}
-
-      <Drawer current={data ? { pr: { repo: hubRepo, number: data.ref.number } } : {}} />
       <FindBar />
 
       {toast && (
