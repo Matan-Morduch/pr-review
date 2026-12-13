@@ -7,6 +7,7 @@
 
 - Step 3 event log + baseline measures: #54 (`server/events.ts`, `data/events.jsonl`, `/api/events`, `/api/events/measures`).
 - #55 holds + rollout start at the merge (fix-now). #56 stable ids + stack graph (inbox-rule). #57 new shell frame: `?at=…`, `?item=…`, kit in `src/factory/ui/kit.tsx` (orchestrator).
+- #58 HTTPS script (not run), #59 bug chat/side questions/console machine/alert duplicates, #60 held reviews retried + prState, #61 flow-test helpers (`e2e/factory/scene.mjs`, `run.mjs`), #62 event stream server, #63 Autopilot pure rules, #64 audit blocks Build, #65 run policy (worker finished), #66 settings on the server, #67 New… sheet + fix: work pages blank in Chrome 160 (an effect returned the promise of scrollIntoView).
 
 ## Helpers
 - `~/factory/ship.sh "<title>" <body>`: rebase, tsc, vitest, push, PR, merge. `~/factory/sbx.sh start|stop <port>`: sandbox server from a worktree. `~/factory/BRIEF.md`: brief for workers.
@@ -23,7 +24,7 @@
 - See "Workers" below.
 
 ## Workers (subagents; each has its worktree in wt/<name>; if a restart killed them, look at the worktree's commits and `gh pr list`, then start a new worker with the same task)
-- `run-policy` (5301): run tiers enforced on the server.
+- orchestrator: `inbox-page` worktree (Inbox page + e2e/factory/morning.mjs), waits for /api/inbox from `inbox-rule`.
 - `fix-now` (5302): the other "Fix now" items, README/CLAUDE.md refresh last.
 - `inbox-rule` (5303): `src/factory/ids.ts`, `stackGraph.ts`, `inbox.ts`, `server/inbox.ts`, `/api/inbox`; one count everywhere.
 - `pr-page` (5305): state bar, three tabs, split approve, two verbs, session pick, e2e/factory/review.mjs. Owns App.tsx.
@@ -41,3 +42,6 @@
 
 ## Needs Matan
 - HTTPS on the tailnet: needs a one-time `tailscale serve` (or cert) on homebox for the live port. The code and the exact command will be in READY.md; it is not run from here because it changes the live app's address.
+
+## Notes for READY.md
+- #65 run policy: `PR_REVIEW_RUN_POLICY=off` + restart = old flags. Never tested against the real Claude CLI: after the deploy run one order, one investigation, one review, then search the log for `used a tool its tier denies`. Check CLI versions and MCP server names (rules match names with Linear/Slack) per machine. Optional read-only GitHub token at `~/.pr-review/github-readonly-token` on each machine. No hard network block: needs a proxy/firewall on the machines (Needs Matan).
