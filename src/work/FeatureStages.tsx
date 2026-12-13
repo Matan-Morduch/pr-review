@@ -72,6 +72,9 @@ export const FeatureStages = ({ item, run, buildView }: { item: WorkView; run: C
               <h2>Stack</h2>
               <span className="muted">{stackSummary(stack)}</span>
               <span className="file-spacer" />
+              <button className={behind > 0 ? 'btn restack-go' : 'btn'} disabled={behind === 0 || runRef !== null} onClick={() => setRestacking(true)} title={behind > 0 ? 'Rebase the PRs one by one, bottom first, onto their updated or merged parent' : 'Every PR sits on top of its parent'}>
+                {behind > 0 ? `Update the stack (${behind} PR${behind === 1 ? '' : 's'})…` : 'Stack is up to date'}
+              </button>
               {next?.pr && (
                 <a className="btn btn-primary" href={prLink(next.pr)}>
                   Review next: {next.id}
