@@ -18,8 +18,6 @@ Since 2 Dec 2026 the app the user reviews in does **not** run from this folder.
 4. To try something, run `scripts/sandbox.sh`: made-up data on port 5298 with GitHub, Linear, ssh, gh, claude and herdr all faked, so every button may be clicked (see "the sandbox" in `README.md`). Never point a second server at real review data: the merge queue timer would run twice.
 5. homebox reaches dev-vm with a service account (`pr-review-tunnel`, key in `~/.config/pr-review/` on homebox, never in this folder) and its own ssh key (`~/.ssh/id_ed25519_pr_review`). Do not copy, print or move either.
 
-Since 2 Dec 2026 also shared with the server: `src/hub/automation.ts`, `src/hub/jobs.ts` (`server/automation.ts`, `server/jobs.ts`) and `src/lib/builderCheck.ts` (`server/api.ts`, `src/lib/imports.ts`).
-
 Server files are `vite.config.ts`, everything under `server/`, and every `src/` file a server file imports (find them with `grep -rhno "from '\.\./src/[^']*'" server | sort -u` and follow their imports). They only matter for what a change can break; all files deploy the same way.
 
 ## Several Claude sessions work on this app at once
@@ -75,9 +73,9 @@ The code is on GitHub, private: `Matan-Morduch/pr-review`. Pull requests exist o
 
 ## Checking a change in a browser
 
-**Applies to:** every time an agent opens the running app (`http://localhost:5199`) to check its own work.
+**Applies to:** every time an agent opens the running app (`http://homebox:5199`). To check your own work use the sandbox instead (`scripts/sandbox.sh`): there every button may be clicked, and the rules below do not apply.
 
-**Why:** the app has no test PR. Every PR it shows is one the user is really reviewing, and the review data under `data/` is their real work. A test browser that can write, or a window that pops up over their screen, disturbs that work.
+**Why:** every PR the running app shows is one the user is really reviewing, and the review data under `data/` is their real work. A test browser that can write, or a window that pops up over their screen, disturbs that work.
 
 **The rule:**
 
@@ -120,9 +118,9 @@ A browser allows about 6 connections to the app at once, shared by every open ta
 
 Data written with `writeJson` announces itself: the file name is the topic (`topicsOfFile` in `src/lib/topics.ts`). Data written any other way needs `bump('topic')`. What the app must ask for elsewhere (GitHub, a machine) is asked by a timer on the server (`server/watchers.ts`), which bumps when the answer changed. A `GET` must never change the data it reads, or the page wakes itself for ever. Check with `node e2e/stream.mjs`.
 
-## Jobs and automatic actions
+## Jobs and Autopilot
 
-`server/jobs.ts`, `server/automation.ts` and the hand-off in `server/orchestrator.ts` start Claude runs that write for real: Linear tickets and states, Slack messages, branches and draft pull requests, a merge of the dev test plan PR in `playwright-e2e`. Never start a job, turn on a project's Automatic actions, or send a hand-off to test something (`POST /api/jobs`, `PUT /api/automation/settings` with `auto: true`, `POST /api/orchestrator/handoff`). The decisions are pure functions in `src/hub/jobs.ts`, `src/hub/automation.ts` and `src/hub/orchestrator.ts`; test those with made-up data. Read-only jobs (`done-report`, `investigate`, `spec-sync`, `improvements`, `replies`) may be run when the user asks. Every timer goes through `registerTimer` in `server/timers.ts` (see "Timers").
+`server/jobs.ts`, `server/automation.ts` and the hand-off in `server/orchestrator.ts` start Claude runs that write for real: Linear tickets and states, Slack messages, branches and draft pull requests, a merge of the dev test plan PR in `playwright-e2e`. Outside the sandbox never start a job, turn on a project's Autopilot, or send a hand-off to test something (`POST /api/jobs`, `PUT /api/automation/settings` with `auto: true`, `POST /api/orchestrator/handoff`). The decisions are pure functions in `src/hub/jobs.ts`, `src/hub/automation.ts` and `src/hub/orchestrator.ts`; test those with made-up data. Read-only jobs (`done-report`, `investigate`, `spec-sync`, `improvements`, `replies`) may be run when the user asks. Every timer goes through `registerTimer` in `server/timers.ts` (see "Timers").
 
 Every job prompt forbids merging, marking a PR ready and touching production. Keep that sentence when changing a prompt.
 
@@ -130,7 +128,7 @@ Every job prompt forbids merging, marking a PR ready and touching production. Ke
 
 ## Work items (Start work)
 
-`server/work.ts` starts Claude runs that can write for real: worktrees and branches on a machine, Spec Kit files, herdr agents, draft PRs, a Linear ticket (`create-ticket`) and a Slack reply (`reply`). Never run a step to test it (`POST /api/work/step`, `POST /api/work/investigate`, `POST /api/work/alerts`); test the parsers and `applyResult` with made-up answers, as `src/work/*.test.ts` do. `create-ticket` and `reply` run only after the user confirmed in the page; keep the second confirmation.
+`server/work.ts` starts Claude runs that can write for real: worktrees and branches on a machine, Spec Kit files, herdr agents, draft PRs, a Linear ticket (`create-ticket`) and a Slack reply (`reply`). Outside the sandbox never run a step to test it (`POST /api/work/step`, `POST /api/work/investigate`, `POST /api/work/alerts`); test the parsers and `applyResult` with made-up answers, as `src/work/*.test.ts` do. `create-ticket` and `reply` run only after the user confirmed in the page; keep the second confirmation.
 
 ## Machines
 
@@ -146,7 +144,7 @@ Every shortcut must be changeable in Settings. See "Keyboard shortcuts" in `READ
 
 ## Merge queue
 
-`server/mergeQueue.ts` merges real PRs and marks drafts ready by itself. Never queue, cancel or trigger a merge to test it (`POST` / `DELETE /api/merge-queue`), and never call `POST /api/pr/close` (it closes a real PR); test the rules in `src/hub/mergeDecision.test.ts` with made-up facts.
+`server/mergeQueue.ts` merges real PRs and marks drafts ready by itself. Outside the sandbox never queue, cancel or trigger a merge to test it (`POST` / `DELETE /api/merge-queue`), and never call `POST /api/pr/close` (it closes a real PR); test the rules in `src/hub/mergeDecision.test.ts` with made-up facts.
 
 ## Timers
 
