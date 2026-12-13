@@ -398,7 +398,7 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
                             <span>
                               <strong>Another part is still open:</strong> {view.holds[bug.id]}
                             </span>
-                            <ActionButton className="btn" onClick={() => act(() => saveBugHold(ticket, bug.id, null))} title="Ends the hold. Check on demo again afterwards; the ticket moves when that check passes.">
+                            <ActionButton className="btn" onClick={() => act(() => saveBugHold(ticket, bug.id, null))} title={`Ends the hold. ${view.settings.auto ? 'The app checks on demo again within a minute' : 'Check on demo again afterwards'}; the ticket moves when that check passes.`}>
                               The other part is done
                             </ActionButton>
                           </div>

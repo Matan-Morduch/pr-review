@@ -3,6 +3,7 @@ import { isEscalation, MAX_ROLLOUT_TRIES, ROLLOUT_RETRY_MS, rolloutTriesOf, wait
 
 export { waitsForRollout }
 import { parseDevtest, scoreLine, ticketRequest } from './devtest'
+import { isHeld } from './holds'
 import { parseFound } from './improvements'
 
 export type JobKind = 'devtest' | 'investigate' | 'handover' | 'fix' | 'verify' | 'ticket' | 'ask' | 'replies' | 'spec-sync' | 'improvements' | 'done-report' | 'monitor' | 'chat' | 'research' | 'build' | 'implement'
@@ -418,7 +419,7 @@ export const refixRequest = (verify: Job): JobRequest => ({
   input: { bug: verify.input.bugs ?? verify.subject, context: `The fix in pull request #${verify.input.pr} did not solve it on demo: ${text(verify.result?.detail)}` },
 })
 
-export const followUps = (job: Job, settings: ProjectSettings): JobRequest[] => {
+export const followUps = (job: Job, settings: ProjectSettings, holds: Record<string, string> = {}): JobRequest[] => {
   if (job.state !== 'done' || !job.result) return []
   const result = job.result
   if (job.kind === 'ticket' && job.input.then === 'fix' && text(result.id)) return fixOrHandover(text(result.id), job.input.area ?? '', [job.input.detail ?? '', job.input.note ? `Context from Matan: ${job.input.note}` : ''].filter(Boolean).join('\n\n'), settings)
@@ -433,7 +434,7 @@ export const followUps = (job: Job, settings: ProjectSettings): JobRequest[] => 
     return tickets
   }
   if (job.kind === 'ticket' && job.input.then === undefined && job.input.area === 'backend' && text(result.id)) return [{ kind: 'fix', subject: text(result.id), input: { bug: text(result.id), context: job.input.detail ?? '' } }]
-  if (job.kind === 'verify' && result.fixed === false) return [refixRequest(job)]
+  if (job.kind === 'verify' && result.fixed === false && !job.input.hold && !isHeld(job, holds)) return [refixRequest(job)]
   return []
 }
 

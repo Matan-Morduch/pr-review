@@ -14,10 +14,13 @@ import {
   type AutomationView,
   type BugTicket,
   DEFAULT_SETTINGS,
-  firstCheckAt,
+  isSamePr,
+  isWatched,
   type KnownBug,
   type LogEntry,
+  type MergedPr,
   newBugs,
+  newRollout,
   noticesOf,
   parseRolloutAnswer,
   POLL_EVERY_MS,
@@ -27,6 +30,7 @@ import {
   rolloutPrompt,
   type ServerNotice,
   TRACK_MERGES_FOR_MS,
+  watchReasonOf,
   withBugsSeen,
   worthShowing,
 } from '../src/hub/automation.ts'
@@ -44,6 +48,7 @@ interface ProjectState {
   pollError: string | null
   done: boolean
   holds: Record<string, string>
+  holdsEnded: Record<string, string>
 }
 
 interface Stored {
@@ -52,7 +57,7 @@ interface Stored {
   log: LogEntry[]
 }
 
-const EMPTY_PROJECT: ProjectState = { settings: DEFAULT_SETTINGS, known: {}, bugs: [], lastPollAt: null, pollError: null, done: false, holds: {} }
+const EMPTY_PROJECT: ProjectState = { settings: DEFAULT_SETTINGS, known: {}, bugs: [], lastPollAt: null, pollError: null, done: false, holds: {}, holdsEnded: {} }
 
 const read = async (): Promise<Stored> => {
   const stored = (await readJson(FILE)) as Partial<Stored> | null
@@ -109,55 +114,55 @@ export const livePr = (repo: string, number: number): Promise<LivePr> => {
   return pr
 }
 
+const watchRollout = async (ticket: string, pr: MergedPr, bugTickets: string[], what: string): Promise<void> => {
+  await change((stored) =>
+    isWatched(stored.rollouts, pr) ? stored : logged({ ...stored, rollouts: [...stored.rollouts, newRollout(ticket, pr, bugTickets, Date.now())] }, ticket, `${what} #${pr.number} merged; watching for it on demo`, pr.url),
+  )
+}
+
+const mergedPrOf = (repo: string, pr: LivePr): MergedPr | null =>
+  pr.merged_at && pr.merge_commit_sha ? { repo, number: pr.number, title: pr.title, url: pr.html_url, mergeSha: pr.merge_commit_sha, mergedAt: pr.merged_at } : null
+
 export const trackMergedFix = async (ticket: string, repo: string, pr: LivePr): Promise<void> => {
-  if (!pr.merged_at || !pr.merge_commit_sha || !projectOf(await read(), ticket).settings.auto) return
-  const rollout: Rollout = {
-    id: `${repo}#${pr.number}`,
-    ticket,
-    repo,
-    number: pr.number,
-    title: pr.title,
-    bugTickets: [ticket],
-    mergeSha: pr.merge_commit_sha,
-    mergedAt: pr.merged_at,
-    state: 'waiting',
-    note: 'merged, waiting for the rollout to demo',
-    checks: 0,
-    blockedChecks: 0,
-    lastCheckAt: null,
-    nextCheckAt: firstCheckAt(pr.merged_at, Date.now()),
-    dismissed: false,
+  const merged = mergedPrOf(repo, pr)
+  if (!merged || !projectOf(await read(), ticket).settings.auto) return
+  await watchRollout(ticket, merged, [ticket], 'Fix')
+}
+
+const mergedNow = (pr: LivePr, mergeSha: string | null, now: string): LivePr => (mergeSha ? { ...pr, merged_at: pr.merged_at ?? now, merge_commit_sha: mergeSha } : pr)
+
+const improvementPrsOf = async (ticket: string) => new Set((await listImprovements(ticket)).items.map((item) => item.prUrl).filter((url): url is string => url !== null))
+
+export const trackQueueMerge = async (repo: string, number: number, mergeSha: string | null, fixTicket: string | null): Promise<void> => {
+  const pr = { repo, number }
+  const stored = await read()
+  if (isWatched(stored.rollouts, pr)) return
+  const known = await loadHub(false)
+  const { projects } = known.projects.some((project) => project.prs.some((candidate) => isSamePr(candidate, pr))) ? known : await loadHub(true)
+  const wanted = projects.filter((project) => projectOf(stored, project.ticket).settings.auto)
+  const live = async () => mergedNow(await github<LivePr>(`/repos/${repo}/pulls/${number}`), mergeSha, new Date().toISOString())
+  if (fixTicket && wanted.some((project) => project.ticket === fixTicket)) return trackMergedFix(fixTicket, repo, await live())
+  for (const project of wanted) {
+    const reason = watchReasonOf(project, pr, await improvementPrsOf(project.ticket))
+    if (!reason) continue
+    const merged = mergedPrOf(repo, await live())
+    if (merged) await watchRollout(project.ticket, merged, reason.bugTickets, reason.what)
+    return
   }
-  await change((stored) => (stored.rollouts.some((known) => known.id === rollout.id) ? stored : logged({ ...stored, rollouts: [...stored.rollouts, rollout] }, ticket, `Fix #${pr.number} merged; watching for it on demo`, pr.html_url)))
+  if (fixTicket) await trackMergedFix(fixTicket, repo, await live())
 }
 
 const trackMerges = async (ticket: string): Promise<void> => {
   const project = (await loadHub(false)).projects.find((candidate) => candidate.ticket === ticket)
   if (!project) return
-  const tracked = new Set((await read()).rollouts.map((rollout) => rollout.id))
-  const improvementPrs = new Set((await listImprovements(ticket)).items.map((item) => item.prUrl).filter((url): url is string => url !== null))
-  const recent = project.prs.filter((pr) => (pr.bug === true || improvementPrs.has(pr.url)) && pr.state === 'merged' && pr.mergedAt !== null && Date.now() - Date.parse(pr.mergedAt) < TRACK_MERGES_FOR_MS && !tracked.has(`${pr.repo}#${pr.number}`))
-  for (const pr of recent) {
+  const { rollouts } = await read()
+  const improvementPrs = await improvementPrsOf(ticket)
+  for (const pr of project.prs) {
+    if (pr.state !== 'merged' || pr.mergedAt === null || Date.now() - Date.parse(pr.mergedAt) >= TRACK_MERGES_FOR_MS || isWatched(rollouts, pr)) continue
+    const reason = watchReasonOf(project, pr, improvementPrs)
+    if (!reason) continue
     const merged = await github<{ merge_commit_sha: string | null }>(`/repos/${pr.repo}/pulls/${pr.number}`)
-    if (!merged.merge_commit_sha || !pr.mergedAt) continue
-    const rollout: Rollout = {
-      id: `${pr.repo}#${pr.number}`,
-      ticket,
-      repo: pr.repo,
-      number: pr.number,
-      title: pr.title,
-      bugTickets: project.tickets.filter((entry) => entry.bug === true && pr.tickets.includes(entry.id)).map((entry) => entry.id),
-      mergeSha: merged.merge_commit_sha,
-      mergedAt: pr.mergedAt,
-      state: 'waiting',
-      note: 'merged, waiting for the rollout to demo',
-      checks: 0,
-      blockedChecks: 0,
-      lastCheckAt: null,
-      nextCheckAt: firstCheckAt(pr.mergedAt, Date.now()),
-      dismissed: false,
-    }
-    await change((stored) => (stored.rollouts.some((known) => known.id === rollout.id) ? stored : logged({ ...stored, rollouts: [...stored.rollouts, rollout] }, ticket, `${pr.bug === true ? 'Bug fix' : 'Improvement'} #${pr.number} merged; watching for it on demo`, pr.url)))
+    if (merged.merge_commit_sha) await watchRollout(ticket, { repo: pr.repo, number: pr.number, title: pr.title, url: pr.url, mergeSha: merged.merge_commit_sha, mergedAt: pr.mergedAt }, reason.bugTickets, reason.what)
   }
 }
 
@@ -282,7 +287,7 @@ export const fixSeenOnDemo = async (ticket: string, prNumber: number): Promise<v
 export const automationState = async (ticket: string) => {
   const stored = await read()
   const project = projectOf(stored, ticket)
-  return { settings: project.settings, bugs: project.bugs, done: project.done, holds: project.holds, rollouts: stored.rollouts.filter((rollout) => rollout.ticket === ticket) }
+  return { settings: project.settings, bugs: project.bugs, done: project.done, holds: project.holds, holdsEnded: project.holdsEnded, rollouts: stored.rollouts.filter((rollout) => rollout.ticket === ticket) }
 }
 
 export const isAutomatic = async (ticket: string): Promise<boolean> => projectOf(await read(), ticket).settings.auto
@@ -329,8 +334,10 @@ export const saveHold = async (ticket: string, body: Record<string, unknown>): P
   const note = cleanText(body.note)
   await change((stored) => {
     const before = projectOf(stored, ticket)
-    const { [bug]: _dropped, ...others } = before.holds
-    const next = { ...stored, projects: { ...stored.projects, [ticket]: { ...before, holds: note ? { ...others, [bug]: note } : others } } }
+    const { [bug]: held, ...others } = before.holds
+    const { [bug]: _ended, ...endedBefore } = before.holdsEnded
+    const holdsEnded = note ? endedBefore : held ? { ...endedBefore, [bug]: new Date().toISOString() } : before.holdsEnded
+    const next = { ...stored, projects: { ...stored.projects, [ticket]: { ...before, holds: note ? { ...others, [bug]: note } : others, holdsEnded } } }
     return logged(next, ticket, note ? `${bug} waits for another part: ${note}` : `${bug}: the other part is done`)
   })
   return loadAutomation(ticket)

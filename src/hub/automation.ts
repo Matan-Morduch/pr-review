@@ -136,6 +136,51 @@ export const afterRolloutCheck = (rollout: Rollout, answer: RolloutAnswer | null
   return { ...checked, blockedChecks, state: 'blocked', note: `could not check: ${reason}`, nextCheckAt: new Date(now + SLOW_CHECK_MS).toISOString(), dismissed: rollout.state === 'blocked' ? rollout.dismissed : false }
 }
 
+export interface MergedPr {
+  repo: string
+  number: number
+  title: string
+  url: string
+  mergeSha: string
+  mergedAt: string
+}
+
+export const rolloutIdOf = (pr: Pick<MergedPr, 'repo' | 'number'>): string => `${pr.repo}#${pr.number}`
+
+export const isSamePr = (one: Pick<MergedPr, 'repo' | 'number'>, other: Pick<MergedPr, 'repo' | 'number'>): boolean => rolloutIdOf(one).toLowerCase() === rolloutIdOf(other).toLowerCase()
+
+export const isWatched = (rollouts: readonly Pick<Rollout, 'repo' | 'number'>[], pr: Pick<MergedPr, 'repo' | 'number'>): boolean => rollouts.some((rollout) => isSamePr(rollout, pr))
+
+export const newRollout = (ticket: string, pr: MergedPr, bugTickets: string[], now: number): Rollout => ({
+  id: rolloutIdOf(pr),
+  ticket,
+  repo: pr.repo,
+  number: pr.number,
+  title: pr.title,
+  bugTickets,
+  mergeSha: pr.mergeSha,
+  mergedAt: pr.mergedAt,
+  state: 'waiting',
+  note: 'merged, waiting for the rollout to demo',
+  checks: 0,
+  blockedChecks: 0,
+  lastCheckAt: null,
+  nextCheckAt: firstCheckAt(pr.mergedAt, now),
+  dismissed: false,
+})
+
+export interface WatchableProject {
+  ticket: string
+  tickets: { id: string; bug?: boolean }[]
+  prs: { repo: string; number: number; url: string; bug?: boolean; tickets: string[] }[]
+}
+
+export const watchReasonOf = (project: WatchableProject, pr: Pick<MergedPr, 'repo' | 'number'>, improvementPrs: ReadonlySet<string>): { what: 'Bug fix' | 'Improvement'; bugTickets: string[] } | null => {
+  const known = project.prs.find((candidate) => isSamePr(candidate, pr))
+  if (!known || (known.bug !== true && !improvementPrs.has(known.url))) return null
+  return { what: known.bug === true ? 'Bug fix' : 'Improvement', bugTickets: project.tickets.filter((ticket) => ticket.bug === true && known.tickets.includes(ticket.id)).map((ticket) => ticket.id) }
+}
+
 export const recheckedRollout = (rollout: Rollout, now: number): Rollout => ({ ...rollout, state: 'waiting', note: 'checking again, asked by you', blockedChecks: 0, nextCheckAt: new Date(now).toISOString(), dismissed: true })
 
 export const rolloutPrompt = (sha: string): string =>
@@ -321,7 +366,7 @@ export const demoProgress = (rollout: Pick<Rollout, 'state' | 'note' | 'mergedAt
             ? { title: 'Dev tested on demo: the bug is still there', state: 'problem', note: VERIFY_NOTE(check.result) }
             : { title: 'Dev test on demo could not run', state: 'problem', note: VERIFY_NOTE(check.result) }
   const movedTo = (Array.isArray(check?.result?.moved) ? check.result.moved : []).map((entry) => (typeof entry === 'string' ? /->\s*(.+)$/.exec(entry)?.[1]?.trim() : undefined)).find(Boolean)
-  if (hold && !movedTo) return [{ title: 'Merged', state: 'done', note: '' }, reaches, tested, { title: `Ticket stays where it is: waits for ${hold}`, state: 'later', note: 'When that part has landed, press "The other part is done" and check on demo again; the ticket moves then.' }]
+  if (hold && !movedTo) return [{ title: 'Merged', state: 'done', note: '' }, reaches, tested, { title: `Ticket stays where it is: waits for ${hold}`, state: 'later', note: 'When that part has landed, press "The other part is done". The app checks on demo again; the ticket moves when that check passes.' }]
   const moved: ProgressStep = movedTo
     ? { title: `Ticket moved to ${movedTo}`, state: 'done', note: '' }
     : WITH_QA(bugState) || /done/i.test(bugState) ? { title: `Ticket moved to ${bugState}`, state: 'done', note: '' } : after === 'escalation' ? { title: 'Ticket stays In Progress', state: 'later', note: 'A CS escalation never goes to Ready for QA. Move it to Done yourself when all its work is done.' } : { title: `Ticket moves to ${after}`, state: 'later', note: `Now: ${bugState}. It moves after a dev test that passed${after === 'Done' ? ': its creator is not on your Automatic to QA list in Settings' : ''}.` }
