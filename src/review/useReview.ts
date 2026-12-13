@@ -23,11 +23,13 @@ import { formatPrRef } from '../lib/prRef'
 import type { ViewedState } from '../lib/viewed'
 import type { DiffLine } from '../lib/diff'
 import { splitRequests } from './requests'
-import { askPrompt, commentFollowUpPrompt, explainPrompt, fieldsPrompt, followUpPrompt, orderPrompt, parseFields, parseReviewResult, type PrContext, reviewPrompt } from './prompts'
+import { askPrompt, commentFollowUpPrompt, explainPrompt, fieldsPrompt, followUpPrompt, orderPrompt, parseFields, type PrContext } from './prompts'
+import { runName, STOPPED_BY_YOU } from '../factory/runText'
+import { reviewRequestPrompt, SESSION_IN_USE } from './sendReview'
 import { buildThreads, type CommentThread, repliesToRead, transcriptOf } from './threads'
 import { assignSections, parsePlan, pendingFiles, snapshotKeys, UNSORTED_ID } from './sections'
 import { carriedText, carryNote, withCarriedComment } from './carry'
-import { type AfterReview, finishReview, mapOpenCycle, withOpenCycle, withRunHandled, withStepIds } from './afterReview'
+import { type AfterReview, failReview, finishReview, mapOpenCycle, withOpenCycle, withRunHandled, withStepIds } from './afterReview'
 import { type CheckedOrderEntry, checkOrder, keptOrder, mergePlacement, orderModeOf, placePrompt, placeUnsorted, rememberLoggedModes, rememberOrderMode, repairPrompt } from './orderCheck'
 import {
   ASK_KIND,
@@ -82,7 +84,7 @@ interface TargetLookup {
   value: VmTargets | null
 }
 
-const HOLD_RETRY_MS = 120_000
+const HELD_REFRESH_MS = 30_000
 
 const targetLookups = new Map<string, TargetLookup>()
 const wantsNewSession = new Set<string>()
@@ -167,9 +169,9 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, onReviewAn
   const queueRef = useRef<QueuedJob[]>([])
   const [queuePaused, setQueuePaused] = useState<string | null>(null)
   const [holdChecking, setHoldChecking] = useState(false)
-  const [holdCheckedAt, setHoldCheckedAt] = useState<string | null>(null)
   const [autoOrder, setAutoOrder] = useState<{ from: PrData | null; cycle: number } | null>(null)
   const awaitingStart = useRef<string | null>(null)
+  const adoptLatestRef = useRef<() => void>(() => undefined)
 
   const stateRef = useRef(state)
   stateRef.current = state
@@ -261,6 +263,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, onReviewAn
         })
         .catch(() => undefined)
     }
+    adoptLatestRef.current = adoptLatest
     window.addEventListener('focus', adoptLatest)
     return () => window.removeEventListener('focus', adoptLatest)
   }, [refKey])
@@ -505,12 +508,21 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, onReviewAn
     [applyOrder, recordOrder],
   )
 
+  const runRef = useRef(run)
+  runRef.current = run
+  const afterSend = useCallback(
+    (headSha: string): AfterReview => ({ headSha, typesFirst: typesFirstRef?.current ?? false, stackedBranches: stackedBranchesRef?.current ?? [] }),
+    [],
+  )
   const holdReview = useCallback(
-    (reason: string, by: 'check' | 'claude') =>
+    (reason: string, waitsFor: 'branch' | 'session', forRun?: string) =>
       update((current) =>
-        mapOpenCycle(current, (open) => ({ ...open, sentAt: null, held: { ...open.held, reason, since: open.held?.since ?? new Date().toISOString(), by } })),
+        mapOpenCycle(current, (open) => {
+          const at = new Date().toISOString()
+          return { ...open, sentAt: null, held: { ...open.held, reason, since: open.held?.since ?? at, by: 'check', waitsFor, forRun, checkedAt: at, after: afterSend(open.headSha) } }
+        }),
       ),
-    [update],
+    [update, afterSend],
   )
 
   const sendingReview = useRef(false)
@@ -519,14 +531,14 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, onReviewAn
       const pr = context()
       const cycle = openCycle(stateRef.current)
       if (!pr || !refKey || !cycle || cycle.comments.length === 0 || sendingReview.current) return
+      if (runRef.current?.status === 'running') return holdReview(`Claude is busy: ${runName(runRef.current.kind).toLowerCase()}`, 'session', runRef.current.id)
       sendingReview.current = true
       try {
         if (!options.skipCheck) {
           setHoldChecking(true)
           try {
             const found = await fetchWorktreeState(refKey, pr.worktree)
-            setHoldCheckedAt(new Date().toISOString())
-            if (found.busy) return holdReview(found.reason ?? 'the checkout is busy', 'check')
+            if (found.busy) return holdReview(found.reason ?? 'the checkout is busy', 'branch')
           } catch (failure) {
             return setError(`Could not check the checkout, so the review was not sent: ${message(failure)}`)
           } finally {
@@ -539,18 +551,9 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, onReviewAn
         } catch (failure) {
           return setError(`Could not read the review-reply rules: ${message(failure)}`)
         }
-        const threads = buildThreads(stateRef.current)
-        const earlier = Object.fromEntries(
-          cycle.comments.flatMap((comment) => {
-            const thread = comment.replyTo === undefined ? undefined : threads.find((candidate) => candidate.id === comment.replyTo)
-            return thread ? [[comment.id, transcriptOf(thread)] as const] : []
-          }),
-        )
-        const started = await launch('review', reviewPrompt(pr, cycle.comments, cycle.number, rules, earlier, cycle.held ? { reason: cycle.held.reason, writtenAt: cycle.held.writtenAt ?? cycle.headSha } : null), {
-          headSha: pr.headSha,
-          typesFirst: typesFirstRef?.current ?? false,
-          stackedBranches: stackedBranchesRef?.current ?? [],
-        })
+        const prompt = reviewRequestPrompt(stateRef.current, pr, rules)
+        if (!prompt) return
+        const started = await launch('review', prompt, afterSend(pr.headSha))
         const keysAtSend = snapshotKeys(parsedRef.current)
         if (started) {
           update((current) =>
@@ -566,18 +569,20 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, onReviewAn
 
   const cancelHold = useCallback(() => update((current) => mapOpenCycle(current, (open) => ({ ...open, held: null }))), [update])
 
-  const heldSince = openCycle(state)?.held?.since ?? null
+  const held = openCycle(state)?.held ?? null
+  const isHeld = held !== null
+  useEffect(() => {
+    if (!isHeld) return
+    const timer = window.setInterval(() => document.visibilityState === 'visible' && adoptLatestRef.current(), HELD_REFRESH_MS)
+    return () => window.clearInterval(timer)
+  }, [isHeld])
+
+  const waitedRunEnded = held?.forRun !== undefined && run !== null && run.id === held.forRun && run.status !== 'running' && state.handledRuns.includes(run.id)
   const sendReviewRef = useRef(sendReview)
   sendReviewRef.current = sendReview
   useEffect(() => {
-    if (heldSince === null || loadedFor !== refKey) return
-    const retry = () => {
-      if (runRef.current?.status === 'running' || awaitingStart.current !== null || queueRef.current.length > 0) return
-      void sendReviewRef.current()
-    }
-    const timer = window.setInterval(retry, HOLD_RETRY_MS)
-    return () => window.clearInterval(timer)
-  }, [heldSince, loadedFor, refKey])
+    if (waitedRunEnded) void sendReviewRef.current()
+  }, [waitedRunEnded])
 
   const setQueue = useCallback(
     (next: QueuedJob[]) => {
@@ -588,8 +593,11 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, onReviewAn
     [refKey],
   )
 
-  const runRef = useRef(run)
-  runRef.current = run
+  const startedElsewhere = run?.status === 'running' && run.id !== awaitingStart.current ? run.id : null
+  useEffect(() => {
+    if (startedElsewhere) adoptLatestRef.current()
+  }, [startedElsewhere])
+
   const isFree = () => runRef.current?.status !== 'running' && awaitingStart.current === null && queueRef.current.length === 0
 
   const submit = useCallback(
@@ -1051,24 +1059,20 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, onReviewAn
     }
     if (run.status === 'error') {
       if (run.kind === 'order') recordOrder({ ...orderOutcome, status: 'error', error: result.slice(0, 300) })
-      const sessionInUse = /Session ID \S+ is already in use/.test(result)
+      const sessionInUse = SESSION_IN_USE.test(result)
+      const stoppedByYou = result === STOPPED_BY_YOU
       if (sessionInUse && run.kind === 'order' && !userStopped) {
         const asked = orderLogRef.current.find((entry) => entry.id === run.id)
         setOrderBlocked({ reason: asked?.reason || 'Order again', typesFirst: asked?.typesFirst ?? false, keep: orderModeOf(run.id)?.kind === 'place' })
       }
-      if (!userStopped) {
+      if (!userStopped && !stoppedByYou && !(sessionInUse && run.kind === 'review')) {
         setError(
           sessionInUse
             ? 'This Claude session is still busy on its machine: an earlier run of it has not ended (often one whose answer was lost). Wait for it and try again, or use a new session.'
             : `Claude run failed: ${result.slice(0, 400)}`,
         )
       }
-      applyOnce((current) => {
-        const next = handled(current)
-        const last = next.cycles[next.cycles.length - 1]
-        const reopen = run.kind === 'review' && last && last.sentAt !== null && last.finishedAt === null
-        return reopen ? mapOpenCycle(next, (cycle) => ({ ...cycle, sentAt: null })) : next
-      })
+      applyOnce((current) => (run.kind === 'review' ? failReview(current, run.id, result, finishedAt) : handled(current)))
       return
     }
     if (run.kind.startsWith(FIELDS_KIND) && run.status === 'done') {
@@ -1212,9 +1216,9 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, onReviewAn
     generateOrder,
     adoptHead,
     sendReview,
-    held: openCycle(state)?.held ?? null,
+    held,
     holdChecking,
-    holdCheckedAt,
+    holdCheckedAt: held?.checkedAt ?? null,
     cancelHold,
     sendChat,
     queue,

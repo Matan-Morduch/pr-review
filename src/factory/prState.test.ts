@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest'
+import { PR_STATE_ORDER, type PrFacts, prState, type PrStateId, SHAPE_MARK } from './prState'
+
+const quiet: PrFacts = { state: 'open', mine: true, questions: 0, approval: 'none', hasSession: true, allViewed: false, started: true, requests: 0, order: { step: 3, steps: 5, viewed: 2, cycle: 1 } }
+const ready: PrFacts = { ...quiet, allViewed: true }
+
+const rows: [PrStateId, Partial<PrFacts>, string, string | null, string[]][] = [
+  ['machine-down', { machineDown: { name: 'dev-vm', backup: true } }, 'Machine down', 'Check again', ['Move to another machine']],
+  ['run-stopped', { stoppedRun: { what: 'Your review' } }, 'Run stopped by a restart', 'Resume', ['Open log']],
+  ['run-failed', { failedRun: { what: 'Your review', error: 'boom', canRetry: true } }, 'Run failed', 'Try again', ['Open log']],
+  ['checks-failed', { checks: { state: 'failed' } }, 'Checks failed', 'Try again', []],
+  ['merge-stopped', { merge: { state: 'stopped', note: 'needs a decision' }, approval: 'current' }, 'Merge stopped', 'Resolve', ['Stop merging']],
+  ['update-stopped', { updateStopped: { note: 'conflict in return.go' } }, 'Update stopped · conflict', 'Let Claude resolve it', []],
+  ['order-failed', { order: null, orderFailed: { error: 'no json' } }, 'Order failed', 'Reorder…', ['Open log']],
+  ['question', { questions: 2 }, 'Question from Claude', 'Answer (2)', []],
+  ['replies', { replies: { done: 5, total: 6 } }, 'Replies to read', 'Read replies', []],
+  ['teammate-changes', { teammateChanges: ['dana'] }, 'Changes requested by a teammate', 'Open the requests', []],
+  ['changed', { approval: 'changed' }, 'Changed since approval', 'Review changes', ['Approve again']],
+  ['held', { held: { reason: 'a rebase is in progress', waitsFor: 'branch' }, requests: 2 }, 'Waiting for the branch', 'Check now', ['Send anyway', 'Stop waiting']],
+  ['session-busy', { sessionBusy: { what: 'used from a terminal' } }, 'Session busy', null, ['Watch']],
+  ['working', { working: { what: '', forMs: 4 * 60_000, tools: 23 } }, 'Claude is working', null, ['Watch']],
+  ['ordering', { order: null, ordering: { progress: 'about 2 min left' } }, 'Ordering', null, ['Stop']],
+  ['checks-running', { order: null, started: false, checks: { state: 'running' }, preReview: 'running' }, 'Checks and pre-review running', 'Order the review', []],
+  ['needs-session', { order: null, hasSession: false }, 'Needs a session', 'Choose where Claude works', []],
+  ['no-order', { order: null }, 'No order', 'Order the review', []],
+  ['ready-to-send', { requests: 4 }, 'Ready to send', 'Send review (4)', ['Reorder…']],
+  ['in-review', {}, 'In review', 'Viewed, next step', ['Reorder…']],
+  ['waiting-parent', { approval: 'current', openParent: 14736 }, 'Waiting on parent', 'Open #14736', ['Merge when ready']],
+  ['waiting-approval', { approval: 'current', needsApproval: true, merge: { state: 'queued', note: 'x' } }, 'Waiting on a teammate’s approval', null, ['Stop merging']],
+  ['draft', { state: 'draft', approval: 'current' }, 'Draft', 'Merge when ready', []],
+  ['approved', { approval: 'current' }, 'Approved', 'Merge when ready', []],
+  ['merging', { approval: 'current', merge: { state: 'queued', note: 'waits for #14736 to merge first' } }, 'Merging', null, ['Stop merging']],
+  ['merged', { state: 'merged', next: 14738 }, 'Merged', 'Next: #14738', []],
+  ['closed', { state: 'closed', next: 14738 }, 'Closed', null, []],
+]
+
+describe('the state of a PR', () => {
+  it.each(rows)('%s', (id, facts, label, primary, side) => {
+    const state = prState({ ...quiet, ...facts })
+    expect([state.id, state.label, state.primary?.label ?? null, state.side.map((action) => action.label)]).toEqual([id, label, primary, side])
+    expect(SHAPE_MARK[state.shape]).toBeTruthy()
+  })
+
+  it('has a row for every state, in the order of the design', () => {
+    expect(rows.map(([id]) => id)).toEqual([...PR_STATE_ORDER])
+  })
+
+  const blocking = rows.slice(0, 13)
+  it.each(blocking.slice(0, -1).map((row, at) => [row, blocking[at + 1]] as const))('the earlier one wins and the other is a note', ([first, firstFacts], [, secondFacts, secondLabel]) => {
+    const both = prState({ ...quiet, ...secondFacts, ...firstFacts })
+    expect(both.id).toBe(first)
+    expect(both.notes.join()).toContain(secondLabel)
+  })
+
+  it('offers the split approve once every step is viewed', () => {
+    const state = prState(ready)
+    expect(state.sub).toBe('All 5 steps viewed · 0 requests')
+    expect(state.primary).toMatchObject({ label: 'Approve and merge when ready', menu: [{ label: 'Approve only' }] })
+    expect(prState({ ...ready, mine: false }).primary).toMatchObject({ id: 'approve', label: 'Approve' })
+  })
+
+  it('a draft says so but does not hide the review', () => {
+    expect(prState({ ...ready, state: 'draft' })).toMatchObject({ id: 'in-review', notes: ['Draft'], sub: 'All 5 steps viewed · 0 requests · draft until the queue marks it ready' })
+  })
+
+  it('replies are read before the next order is followed', () => {
+    const state = prState({ ...quiet, order: null, replies: { done: 1, total: 1 }, ordering: { progress: '' } })
+    expect([state.id, state.notes]).toEqual(['replies', ['Ordering']])
+  })
+
+  it('a merged PR has nothing else to say', () => {
+    expect(prState({ ...quiet, state: 'merged', questions: 3, requests: 2, checks: { state: 'failed' } })).toMatchObject({ id: 'merged', notes: [], primary: null })
+  })
+
+  it('leaves failed checks to the merge queue and to a running turn', () => {
+    expect(prState({ ...quiet, approval: 'current', merge: { state: 'queued', note: '' }, checks: { state: 'failed' } })).toMatchObject({ id: 'merging', notes: ['Checks failed'] })
+    expect(prState({ ...quiet, checks: { state: 'failed', beingFixed: true }, working: { what: '', forMs: 0, tools: 0 } })).toMatchObject({ id: 'working', notes: ['In review', 'Checks failed'] })
+  })
+
+  it('a review waiting for a busy session says it goes out by itself', () => {
+    const state = prState({ ...quiet, requests: 1, held: { reason: 'the session is in use', waitsFor: 'session' } })
+    expect([state.id, state.side.map((action) => action.id)]).toEqual(['session-busy', ['watch', 'stop-waiting']])
+    expect(state.sub).toContain('1 request sent by itself when it is free')
+  })
+
+  it('a PR read line by line without an order can be approved', () => {
+    expect(prState({ ...quiet, order: null, allViewed: true, hasSession: false })).toMatchObject({ id: 'in-review', sub: 'Every changed line viewed · 0 requests', primary: { id: 'approve-merge' } })
+  })
+})

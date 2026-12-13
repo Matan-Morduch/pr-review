@@ -53,7 +53,7 @@ export const ReviewStatus = ({ review, headSha, compact = false, onReadReplies, 
           {held.by === 'claude' ? 'Claude found the checkout busy' : 'The checkout is busy'}: {held.reason}. Nothing was changed.
         </div>
         <div className="muted">
-          Your {waiting} comment{waiting === 1 ? ' is' : 's are'} kept as written. The app checks every 2 minutes while this PR is open and sends the review by
+          Your {waiting} comment{waiting === 1 ? ' is' : 's are'} kept as written. The app server checks every 2 minutes, also with this page closed, and sends the review by
           itself once the checkout is free. Claude then first looks at what changed in the meantime: requests that still fit are done, and for one that no
           longer fits it asks you instead of guessing.
         </div>
