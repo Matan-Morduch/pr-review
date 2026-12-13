@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { addWorkFile, updateWork, workRawUrl, type WorkView } from '../../api'
+import { addWorkFile, runWorkStep, updateWork, workRawUrl, type WorkView } from '../../api'
 import { Btn } from '../ui/kit'
 import { useKept } from './store'
 
@@ -48,6 +48,17 @@ export const Context = ({ work, act }: { work: WorkView; act: (run: () => Promis
           </li>
         ))}
       </ul>
+      {['idea', 'task'].includes(work.kind) && work.teamMachineName && work.design.length === 0 && work.links.some((entry) => entry.kind === 'canvas') && (
+        <div>
+          <Btn
+            disabled={work.running}
+            title="Claude on this machine cannot open claude.ai links. Claude on the team machine reads it and saves a copy here."
+            onClick={() => act(() => runWorkStep(work.id, { step: 'design', then: { step: 'ask', text: `I had the claude.ai link read for you on ${work.teamMachineName}; its copy is saved on this machine in ~/.pr-review/work/${work.id}/design. Read it and go on with what I asked.` } }))}
+          >
+            Read the claude.ai link on {work.teamMachineName}
+          </Btn>
+        </div>
+      )}
       <div className="sf-section-head">
         <input value={link} onChange={(event) => setLink(event.target.value)} placeholder="Paste a link" aria-label="Add a link" style={{ flex: 1, width: 'auto' }} />
         <Btn disabled={!link.trim()} onClick={() => act(() => updateWork(work.id, { addLink: link.trim() }).then(() => setLink('')))}>

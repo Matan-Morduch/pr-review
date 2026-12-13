@@ -3,7 +3,8 @@ import { updateWork, type WorkView } from '../../api'
 import { decisionsOf, type DecisionScope } from '../../work/decisions'
 import { WORK_ANSWERS } from '../../work/localText'
 import type { Audit, Question } from '../../work/work'
-import { Btn, Label, Pill } from '../ui/kit'
+import { Btn, Label, Pill, showToast } from '../ui/kit'
+import { Board } from './Reading'
 import { useKeptText } from './store'
 
 // The same key as the old page, per scope.
@@ -13,6 +14,8 @@ const Card = ({ work, scope, question, place, saved }: { work: WorkView; scope: 
   const answer = decisionsOf(work, scope).answers.findLast((candidate) => candidate.id === question.id) ?? null
   const [own, setOwn] = useKeptText(WORK_ANSWERS, `${draftKeyOf(work.id, scope)}:${question.id}`, answer?.own ?? '')
   const [writing, setWriting] = useState(Boolean(own) && !answer?.choice)
+  const board = work.design.find((candidate) => candidate.name === question.board)
+  const copy = () => navigator.clipboard.writeText(`${question.question}\n\n${question.options.map((option) => `${option.key}. ${option.label}`).join('\n')}`).then(() => showToast('Copied for Linear. Nothing was posted.'))
   const sent = answer !== null && answer.sentAt !== null
   const give = async (reply: { choice: string } | { own: string }) => {
     await updateWork(work.id, { scope, answer: { id: question.id, ...reply } })
@@ -62,6 +65,12 @@ const Card = ({ work, scope, question, place, saved }: { work: WorkView; scope: 
           </div>
         </>
       )}
+      {board && <Board work={work} board={board} />}
+      <div>
+        <Btn look="ghost" title="The question and its options, to ask somebody in Linear or Slack" onClick={copy}>
+          Copy for Linear
+        </Btn>
+      </div>
       {question.evidence && (
         <details>
           <summary className="sf-muted">Evidence</summary>

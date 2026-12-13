@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from 'react'
-import { changeImprovement, investigateAlert, requestJob, changeRollouts, runWorkStep, saveBugHold, startFreshLead, startWait, stopWait, waitAgainFor, pingSupport, dismissDevtestBug } from '../../api'
+import { changeImprovement, investigateAlert, requestJob, changeRollouts, runWorkStep, saveBugHold, startFreshLead, startWait, stopWait, updateWork, waitAgainFor, pingSupport, pollAutomation, dismissDevtestBug } from '../../api'
 import type { JobView, WaitsView, WorkView } from '../../api'
 import type { AutomationView } from '../../hub/automation'
 import { ticketRequest } from '../../hub/devtest'
@@ -26,9 +26,12 @@ import { AskNextTime, undoEvent } from '../AskNextTime'
 import { CloseSheet } from './CloseSheet'
 import { Context } from './Context'
 import { DraftSheet, FindingCard, IdeaSoFar, TaskPlan } from './Kinds'
+import { AlertFacts } from './AlertFacts'
 import { Machines } from './Machines'
+import { PlanAgain, Reading } from './Reading'
 import { Report } from './Report'
 import { Stack } from './Stack'
+import { readKept, saveKept } from './store'
 import './item.css'
 
 interface Answer {
@@ -51,7 +54,7 @@ const Track = ({ steps }: { steps: TrackStep[] }) => (
   </ol>
 )
 
-type Open = 'close' | 'run' | 'wait' | 'hold' | 'hand-over' | 'not-a-bug' | 'draft' | 'revert' | 'move-on' | null
+type Open = 'close' | 'run' | 'wait' | 'hold' | 'rename' | 'hand-over' | 'not-a-bug' | 'draft' | 'revert' | 'move-on' | null
 
 const FOLDED = 8
 
@@ -220,11 +223,12 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
       case 'close':
         return setOpen('close')
       case 'approve-plan':
-        return step('task-run')
+        // What you wrote under the plan goes along, also when you approve without a new plan.
+        return step('task-run', { context: readKept(`work:${item.workId}`, 'plan-edits') }).then(() => saveKept(`work:${item.workId}`, 'plan-edits', ''))
       case 'go-on':
         return step('task-run', { approve: view?.task?.report?.waitingFor || 'Go ahead with this step' })
       case 'run-as-you':
-        return document.getElementById('run-as-you')?.scrollIntoView({ block: 'center' })
+        return (document.getElementById('run-as-you') ?? document.getElementById('task-options'))?.scrollIntoView({ block: 'center' })
       case 'cards':
         return step('ask', { text: 'Turn every open point into a decision card for me, each with options and the one you recommend.' })
       case 'draft-ticket':
@@ -265,9 +269,10 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
       </Btn>
     )
   const archived = item.group === 'archived'
+  const channel = automation.data?.settings.slackChannel ?? null
   const menu = (
     <Menu label="More for this item">
-      {isProject && item.kind === 'feature' && (
+      {item.kind === 'feature' && (isProject || item.workId) && (
         <button type="button" onClick={() => setOpen('run')}>
           Run…
         </button>
@@ -288,6 +293,11 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
       {(item.ticket || item.title) && (
         <button type="button" onClick={() => void navigator.clipboard.writeText(`${item.ticket ? `[${item.ticket}](${item.ticketUrl}) ` : ''}${item.title}`).then(() => showToast('Copied for Linear'))}>
           Copy for Linear
+        </button>
+      )}
+      {view && view.title === item.title && (
+        <button type="button" onClick={() => setOpen('rename')}>
+          Rename…
         </button>
       )}
       {pin && (
@@ -356,6 +366,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
       )}
       {item.error && <div className="sf-card">{item.error}</div>}
       {finding && <FindingCard finding={finding} act={item.stage === 'decide' && item.next.who === 'you' ? perform : undefined} />}
+      {view && item.kind === 'bug' && <AlertFacts work={view} act={run} />}
       {wait && wait.state === 'answered' && wait.reply && (
         <section className="sf-card" aria-label="The answer">
           <h3>{wait.reply.who} answered</h3>
@@ -421,6 +432,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
           </ul>
         </>
       )}
+      <Reading ticket={item.ticket} work={view} />
       {view && <Context key={view.id} work={view} act={run} />}
       <Timeline
         rows={timeline}
@@ -438,10 +450,14 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
       {open === 'run' && (
         <Sheet title="Run…" onClose={() => setOpen(null)} actions={<Btn onClick={() => setOpen(null)}>Cancel</Btn>}>
           <ul className="sf-group">
-            <Row title="Dev test the feature" detail="plan, Playwright on demo, report · up to 3 CI runs" actions={<Btn onClick={runNow({ kind: 'devtest', subject: item.ticket ?? '', input: {} })}>Run</Btn>} />
+            {isProject && <Row title="Dev test the feature" detail="plan, Playwright on demo, report · up to 3 CI runs" actions={<Btn onClick={runNow({ kind: 'devtest', subject: item.ticket ?? '', input: {} })}>Run</Btn>} />}
             {view?.specDir && <Row title="Compare spec now" detail="spec, design and Slack · read-only" actions={<Btn onClick={() => (setOpen(null), step('check'))}>Run</Btn>} />}
-            <Row title="What is still open" detail="bugs and requests · read-only" actions={<Btn onClick={runNow({ kind: 'done-report', subject: item.ticket ?? '', input: {} })}>Run</Btn>} />
-            <Row title="Check production" detail="is it used, is it healthy · read-only" actions={<Btn onClick={runNow({ kind: 'monitor', subject: item.ticket ?? '', input: {} })}>Run</Btn>} />
+            {isProject && channel && !view?.specDir && <Row title="Compare the spec with Slack" detail={`where the spec and ${channel} disagree · read-only`} actions={<Btn onClick={runNow({ kind: 'spec-sync', subject: item.ticket ?? '', input: {} })}>Run</Btn>} />}
+            {isProject && channel && <Row title="Look for requests in Slack" detail={`reads ${channel} again · read-only`} actions={<Btn onClick={runNow({ kind: 'improvements', subject: item.ticket ?? '', input: {} })}>Run</Btn>} />}
+            {isProject && <Row title="Look for new bugs in Linear" detail="the app also does this every few minutes" actions={<Btn onClick={() => run(() => pollAutomation(item.ticket ?? ''))}>Run</Btn>} />}
+            {isProject && <Row title="What is still open" detail="bugs and requests · read-only" actions={<Btn onClick={runNow({ kind: 'done-report', subject: item.ticket ?? '', input: {} })}>Run</Btn>} />}
+            {isProject && <Row title="Check production" detail="is it used, is it healthy · read-only" actions={<Btn onClick={runNow({ kind: 'monitor', subject: item.ticket ?? '', input: {} })}>Run</Btn>} />}
+            {view && <PlanAgain work={view} run={(name, extra) => (setOpen(null), step(name, extra))} />}
           </ul>
         </Sheet>
       )}
@@ -453,6 +469,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
         ) : (
           <WaitSheet ticket={item.ticket ?? ''} onClose={() => setOpen(null)} start={(body) => run(() => startWait(body))} />
         ))}
+      {open === 'rename' && <Ask title="Rename" note="Only its name in this app." label="Name" initial={item.title} go={{ label: 'Rename', run: (title) => run(() => updateWork(item.workId ?? '', { title })) }} onClose={() => setOpen(null)} />}
       {open === 'hold' && (
         <Ask
           title="Hold"

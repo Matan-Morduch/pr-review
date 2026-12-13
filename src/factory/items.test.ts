@@ -266,6 +266,7 @@ describe('an idea and a task', () => {
     expect(task({})).toMatchObject({ stage: 'decide', next: { text: 'Next: you, approve the plan', sub: '2 steps · 1 asks you first' } })
     const report = { status: 'waiting', summary: '', waitingFor: 'a login', tested: '', logs: '', prUrl: null, ticket: null }
     expect(task({ approvedAt: ago(1), reached: { s1: '' }, report })).toMatchObject({ stage: 'build', next: { text: 'Next: you, step 2 needs your yes' } })
+    expect(task({ approvedAt: ago(1), reached: { s1: '' }, report: { ...report, runAsYou: undefined, options: [{ key: '1', label: 'Keep both', detail: '' }] } }).next.action).toMatchObject({ label: 'Choose' })
     expect(task({ approvedAt: ago(1), report: { ...report, status: 'done', prUrl: `https://github.com/${REPO}/pull/12` } })).toMatchObject({ stage: 'review', next: { text: 'Next: you, review #12' } })
   })
 })

@@ -1,0 +1,5 @@
+.sf-reading { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.sf-reading-page { display: flex; flex-direction: column; gap: 10px; max-height: 62vh; overflow: auto; overflow-wrap: anywhere; }
+.sf-board { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.sf-board iframe { width: 100%; height: 320px; border: 1px solid var(--sf-line); border-radius: 8px; background: #fff; }
+.sf-alert ol, .sf-alert ul { margin: 4px 0; padding-left: 20px; }
