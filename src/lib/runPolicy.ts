@@ -51,7 +51,7 @@ export const STRICTEST: RunPolicy = { ...ASK, allowListOnly: true }
 
 const JOB_POLICY: Record<JobKind, RunPolicy> = {
   devtest: TEST_WRITES,
-  verify: { ...TEST_WRITES, linear: [...ISSUE, ...COMMENT] },
+  verify: TEST_WRITES,
   investigate: READ_WITH_CURL,
   monitor: READ_WITH_CURL,
   replies: READ,
@@ -64,7 +64,7 @@ const JOB_POLICY: Record<JobKind, RunPolicy> = {
   ask: oneWrite({ slack: SEND }),
   ticket: oneWrite({ linear: [...ISSUE, ...UPLOAD], curl: 'checked' }),
   fix: CODE,
-  revert: CODE,
+  revert: CODE_ONLY,
   build: { ...CODE, forceWithLease: true },
   implement: { ...CODE, forceWithLease: true },
 }

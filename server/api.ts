@@ -2,6 +2,7 @@ import { registerTimer, timerStates } from './timers.ts'
 import { attachPr } from './attachedPrs.ts'
 import { eventsRoute } from './events.ts'
 import { itemsRoute } from './items.ts'
+import { autopilotRoute } from './autopilotRun.ts'
 import { openStream } from './stream.ts'
 import { connections, wrote } from './topics.ts'
 import './watchers.ts'
@@ -574,6 +575,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/attached-prs' && req.method === 'POST') return attachPr(await requireJson(req))
   if (url.pathname.startsWith('/events')) return eventsRoute(req.method ?? 'GET', url, () => requireJson(req))
   if (url.pathname.startsWith('/settings')) return settingsRoute(req.method ?? 'GET', url, () => requireJson(req))
+  if (/^\/(autopilot|proposals|send-queue)\b/.test(url.pathname)) return autopilotRoute(req.method ?? 'GET', url, () => requireJson(req))
   if (url.pathname.startsWith('/sandbox')) return sandboxRoute(req.method ?? 'GET', url)
   if (url.pathname === '/order-log' && req.method === 'GET') return { entries: await readOrderLog() }
   if (url.pathname === '/order-log' && req.method === 'PUT') return upsertOrderEntry(await requireJson(req))

@@ -97,5 +97,12 @@
   "match": "Question: [^\\n]*(clearer name|rename)",
   "text": "Yes, a clearer name helps the reader.\n\nREVIEW-REQUEST: Rename `Reverse` to `ReverseEntries` in services/ledger/reverse.go and update its callers.",
   "delayMs": 800
- }
+ },
+  {"match": "^Investigate bug ticket (ANCR-\\d+)", "tools": [{"name": "Read", "input": {"file_path": "services/billing/fee.go"}}], "cost": 0.31, "text": {"area": "backend", "sure": true, "summary": "The late fee always rounds to 2 decimals (services/billing/fee.go), so a 3-decimal currency rounds up.", "example": "Today: a fee of 1.234 KWD shows 1.24. Expected: 1.234."}},
+  {"match": "^Fix backend bug ANCR-9112", "opens": 14790, "cost": 0.84, "text": {"prUrl": "https://github.com/anchor-g/mono/pull/14790", "branch": "fix-late-fee", "worktree": "$root/home/dev-vm/wt/14790", "summary": "The late fee now rounds by the decimals of the currency.", "example": "Before the fix: 1.234 KWD shows 1.24. After the fix: 1.234.", "tested": "go test ./services/billing/..."}},
+  {"match": "has commit \\S+ reached the demo environment", "cost": 0.05, "text": {"deployed": true, "detail": "every billing pod runs an image with the commit"}},
+  {"match": "^The fix for (ANCR-\\d+) \\(pull request #(\\d+)\\) of project .* was merged", "cost": 0.52, "text": {"fixed": true, "rolledOut": true, "detail": "Made an invoice of 1.234 KWD with a late fee: it shows 1.234.", "branch": "devtest/$1", "video": "", "cases": [{"id": "TC-001", "title": "Late fee of a 3-decimal currency", "passed": true, "note": "", "media": []}, {"id": "TC-002", "title": "Late fee in US dollars", "passed": true, "note": "", "media": []}]}},
+  {"match": "^The fix for (ANCR-\\d+) of project \\S+, pull request #(\\d+)", "cost": 0.2, "text": {"prUrl": "https://github.com/anchor-g/mono/pull/14791", "branch": "revert-$2", "worktree": "", "summary": "Took out #$2.", "tested": "go test ./services/billing/..."}},
+  {"match": "^Create one Linear bug ticket as a sub-ticket of (ANCR-\\d+).*?\\nTitle: ([^\\n]+)", "cost": 0.1, "files": {"title": "$2", "state": "Todo", "parent": "$1", "labels": ["Bug"], "creator": "Alex Reviewer", "assignee": "Alex Reviewer"}, "text": {"id": "$new", "url": "https://linear.app/sandbox/issue/$new", "existed": false}},
+  {"match": "^Bug ticket (ANCR-\\d+) of project \\S+ is a frontend bug. Hand it to ([^\\n.]+)", "cost": 0.1, "text": {"done": true, "detail": "Assigned $1 to $2 and sent a direct message."}}
 ]

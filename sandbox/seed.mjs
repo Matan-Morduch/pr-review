@@ -108,7 +108,8 @@ pr(14738, 'ANCR-5737', 'S4 Return from the invoice page', { base: 'ret-s3', head
 pr(14739, 'ANCR-5737', 'S5 Return emails', { base: 'ret-s4', head: 'ret-s5' })
 pr(14740, 'ANCR-5737', 'S6 Return reasons', { base: 'ret-s3', head: 'ret-s6' })
 pr(14741, 'ANCR-5737', 'S7 Activity log entry', { base: 'ret-s6', head: 'ret-s7', draft: true, checks: 'PENDING' })
-pr(14790, 'ANCR-9112', 'Round late fees by the currency', { head: 'fix-late-fee', draft: true, files: [{ path: 'services/billing/fee.go', status: 'modified', patch: '@@ -3,4 +3,4 @@ package billing\n func lateFee(amount Money) Money {\n-\treturn amount.Percent(fee).Round(2)\n+\treturn amount.Percent(fee).Round(amount.Currency.Decimals)\n }', content: 'package billing\n\nfunc lateFee(amount Money) Money {\n\treturn amount.Percent(fee).Round(amount.Currency.Decimals)\n}\n' }] })
+const lateFeeFix = pr(14790, 'ANCR-9112', 'Round late fees by the currency', { head: 'fix-late-fee', draft: true, files: [{ path: 'services/billing/fee.go', status: 'modified', patch: '@@ -3,4 +3,4 @@ package billing\n func lateFee(amount Money) Money {\n-\treturn amount.Percent(fee).Round(2)\n+\treturn amount.Percent(fee).Round(amount.Currency.Decimals)\n }', content: 'package billing\n\nfunc lateFee(amount Money) Money {\n\treturn amount.Percent(fee).Round(amount.Currency.Decimals)\n}\n' }] })
+prs.splice(prs.indexOf(lateFeeFix), 1)
 const bulkTickets = ['ANCR-8061', 'ANCR-8062', 'ANCR-8063', 'ANCR-8064']
 for (let at = 0; at < 48; at += 1) {
   const number = 14093 + at
@@ -141,11 +142,14 @@ data('merge-queue.json', {
     { key: `${REPO}#14734`, owner: 'anchor-g', repo: 'mono', number: 14734, title: 'S1 Story 1 test and the return [ANCR-5790]', queuedAt: ago(6 * HOUR), state: 'merged', note: 'merged', needsYou: false, checkedAt: ago(5 * HOUR), approvedChange: 'sandbox', fixAttempts: 0, fixing: null, mergedAt: ago(5 * HOUR) },
   ],
 })
+data('autopilot.json', { projects: Object.fromEntries(['ANCR-5737', 'ANCR-8052', 'ANCR-8725', 'ANCR-6668', 'ANCR-7001'].map((ticket) => [ticket, { levels: {}, since: null }])) })
+const yes = (position) => ({ id: uuid(`yes-${position}`), at: ago((30 - position) * DAY), by: 'you', type: 'proposal.accepted', ticket: 'ANCR-5737', text: 'You said yes: Open a draft fix PR', data: { project: 'ANCR-5737', action: 'fix', count: 1 } })
+writeFileSync(path.join(root, 'data', 'events.jsonl'), Array.from({ length: 24 }, (_, position) => `${JSON.stringify(yes(position))}\n`).join(''))
 data('automation.json', {
   projects: Object.fromEntries(
     ['ANCR-5737', 'ANCR-8052', 'ANCR-8725', 'ANCR-6668', 'ANCR-7001'].map((ticket) => [
       ticket,
-      { settings: { fullstack: 'Dana Frontend', slackChannel: '#returns', auto: ticket === 'ANCR-5737' }, known: ticket === 'ANCR-5737' ? { 'ANCR-9112': { firstSeenAt: ago(3 * HOUR), seenAt: null } } : {}, bugs: ticket === 'ANCR-5737' ? [{ id: 'ANCR-9112', title: 'Late fee rounding', state: 'Todo', stateType: 'unstarted', url: 'https://linear.app/sandbox/issue/ANCR-9112', assignee: null, creator: 'Quinn Tester', createdAt: ago(3 * HOUR), parent: 'ANCR-5737', prs: [14790], labels: ['Bug'], creatorId: 'user-Quinn Tester' }] : [], lastPollAt: ago(12 * MIN), pollError: null, holds: {} },
+      { settings: { fullstack: 'Dana Frontend', slackChannel: '#returns', auto: ticket === 'ANCR-5737' }, known: ticket === 'ANCR-5737' ? { 'ANCR-9112': { firstSeenAt: ago(3 * HOUR), seenAt: null } } : {}, bugs: ticket === 'ANCR-5737' ? [{ id: 'ANCR-9112', title: 'Late fee rounding', state: 'Todo', stateType: 'unstarted', url: 'https://linear.app/sandbox/issue/ANCR-9112', assignee: null, creator: 'Quinn Tester', createdAt: ago(3 * HOUR), parent: 'ANCR-5737', prs: [], labels: ['Bug'], creatorId: 'user-Quinn Tester' }] : [], lastPollAt: ago(12 * MIN), pollError: null, holds: {} },
     ]),
   ),
   rollouts: [{ id: 'ro-14734', ticket: 'ANCR-5737', repo: REPO, number: 14734, title: 'S1 Story 1 test and the return', bugTickets: ['ANCR-5790'], mergeSha: sha('merge-14734'), mergedAt: ago(5 * HOUR), state: 'on-demo', note: 'on demo', checks: 2, blockedChecks: 0, lastCheckAt: ago(4 * HOUR), nextCheckAt: ago(4 * HOUR), dismissed: false }],
@@ -157,11 +161,11 @@ data('automation.json', {
 const job = (id, kind, subject, input, over = {}) => ({ id, ticket: 'ANCR-5737', kind, subject, input, state: 'done', by: 'app', createdAt: ago(3 * HOUR), startedAt: ago(3 * HOUR), finishedAt: ago(2.8 * HOUR), result: null, answer: '', seen: false, ...over })
 data('jobs.json', {
   jobs: [
-    job(uuid('job-inv-9112'), 'investigate', 'ANCR-9112', { bug: 'ANCR-9112', title: 'Late fee rounding' }, { sessionId: uuid('bug-9112'), cwd: `${root}/home/dev-vm/mono`, result: { area: 'backend', sure: true, summary: 'The late fee always rounds to 2 decimals (services/billing/fee.go), so a 3-decimal currency rounds up.', example: 'Today: a fee of 1.234 KWD shows 1.24. Expected: 1.234.' }, answer: 'Backend, sure.' }),
-    job(uuid('job-dt-1'), 'devtest', 'the project', {}, { by: 'you', createdAt: ago(26 * HOUR), startedAt: ago(26 * HOUR), finishedAt: ago(25 * HOUR), seen: true, result: { branch: 'devtest/ANCR-5737', runUrl: '', video: '', passed: 21, failed: 3, cases: [{ id: 'TC-001', title: 'Return a paid invoice', passed: true, note: '' }, { id: 'TC-002', title: 'Return twice', passed: false, note: 'The second return shows a blank page' }], bugs: [{ title: 'Second return shows a blank page', summary: 'Returning an invoice twice shows a blank page.', area: 'frontend', sure: true, steps: [{ text: 'Open a returned invoice', media: '' }, { text: 'Press Return again', media: '' }], today: '', expected: 'A message says it is already returned', actual: 'A blank page', why: 'The page does not handle the refusal.', dev: 'returns/page.tsx', media: [] }], questions: ['Should a partly paid invoice be returnable?', 'Who gets the return email?'], setup: 'One vendor with two paid invoices' } }),
+    job(uuid('job-check-14734'), 'verify', '#14734', { bugs: 'ANCR-5790', pr: '14734', sha: sha('merge-14734') }, { seen: true, result: { fixed: true, rolledOut: true, detail: 'Returned a paid ad-hoc invoice: it shows as returned.', moved: ['ANCR-5790 -> Ready for QA'], cases: [] }, answer: '' }),
+    job(uuid('job-dt-1'), 'devtest', 'the project', {}, { by: 'you', createdAt: ago(26 * HOUR), startedAt: ago(26 * HOUR), finishedAt: ago(25 * HOUR), seen: true, result: { branch: 'devtest/ANCR-5737', runUrl: '', video: '', passed: 21, failed: 3, cases: [{ id: 'TC-001', title: 'Return a paid invoice', passed: true, note: '' }, { id: 'TC-002', title: 'Return twice', passed: false, note: 'The second return shows a blank page' }], bugs: [{ title: 'Second return shows a blank page', summary: 'Returning an invoice twice shows a blank page.', area: 'frontend', sure: true, steps: [{ text: 'Open a returned invoice', media: '' }, { text: 'Press Return again', media: '' }], today: '', expected: 'A message says it is already returned', actual: 'A blank page', why: 'The page does not handle the refusal.', dev: 'returns/page.tsx', media: [] }, ...[['Return email has an empty memo', 'The email after a return shows no memo.'], ['Returned invoice keeps its old due date', 'The due date stays after the return.']].map(([title, summary]) => ({ title, summary, area: 'backend', sure: true, steps: [{ text: 'Return a paid invoice', media: '' }], today: '', expected: '', actual: summary, why: '', dev: 'services/returns', media: [] }))], questions: ['Should a partly paid invoice be returnable?', 'Who gets the return email?'], setup: 'One vendor with two paid invoices' } }),
   ],
   daily: {},
-  sessions: { 'ANCR-5737:ANCR-9112': { sessionId: uuid('bug-9112'), cwd: `${root}/home/dev-vm/mono` } },
+  sessions: {},
 })
 data('improvements.json', { projects: { 'ANCR-5737': [{ id: 'I-1', title: 'Show the return reason on the invoice', detail: 'Pat asks to see why an invoice was returned.', link: 'https://sandbox.slack.com/archives/C1/p1700000000000100', status: 'todo', ignored: false, news: 'new', update: '', firstSeenAt: ago(6 * HOUR), updatedAt: ago(6 * HOUR), research: null, researchedAt: null, prUrl: null }] } })
 data('future-ideas.json', { ideas: [{ id: 'f-1', title: 'Show CI minutes per PR', text: 'In Activity.', status: 'open', addedAt: ago(5 * DAY) }] })
@@ -229,16 +233,18 @@ execFileSync('git', ['init', '-q', '-b', 'master', origin])
 writeFileSync(path.join(origin, 'README.md'), 'A made-up repository.\n')
 git(origin, 'add', '-A')
 git(origin, 'commit', '-qm', 'First commit')
-for (const entry of prs.filter((candidate) => candidate.state === 'OPEN')) git(origin, 'branch', entry.head)
+const branches = [...prs.filter((candidate) => candidate.state === 'OPEN'), lateFeeFix]
+for (const entry of branches) git(origin, 'branch', entry.head)
 for (const host of ['dev-vm', 'anchor-mac', 'homebox']) {
   const home = path.join(root, 'home', host)
   mkdirSync(path.join(home, 'wt'), { recursive: true })
   execFileSync('git', ['clone', '-q', origin, path.join(home, 'mono')], { stdio: 'ignore' })
 }
 const clone = path.join(root, 'home', 'dev-vm', 'mono')
-for (const entry of prs.filter((candidate) => candidate.state === 'OPEN')) git(clone, 'worktree', 'add', '-q', '-B', entry.head, path.join(root, 'home', 'dev-vm', 'wt', String(entry.number)), `origin/${entry.head}`)
+for (const entry of branches) git(clone, 'worktree', 'add', '-q', '-B', entry.head, path.join(root, 'home', 'dev-vm', 'wt', String(entry.number)), `origin/${entry.head}`)
 git(path.join(root, 'home', 'homebox', 'mono'), 'worktree', 'add', '-q', '-B', 'ret-s6', path.join(root, 'home', 'homebox', 'wt', '14740'), 'origin/ret-s6')
 
 save('herdr.json', { 'dev-vm': [{ name: 'ancr-5737-s4', agent: 'claude', agent_status: 'blocked', pane_id: 'p-1', workspace_label: 'ancr-5737-s4', terminal_title_stripped: 'Keep the return button on cancelled invoices?' }] })
+save('later.json', { 14790: lateFeeFix })
 save('answers.json', JSON.parse(readFileSync(new URL('./answers.json', import.meta.url), 'utf8')))
 console.log(`Seeded ${prs.length} PRs, ${tickets.length} tickets and ${work.length} work items in ${root}`)

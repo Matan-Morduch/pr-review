@@ -3,19 +3,21 @@ import { events } from './events.ts'
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { automationState, fixSeenOnDemo, pollProject } from './automation.ts'
+import { automationState, fixSeenOnDemo, pollProject, setSwitch } from './automation.ts'
+import { giveTable, isPaused, mayStart, noteRun, policyOfProject, readAutopilot } from './autopilot.ts'
 import { currentRun, type OnFinish, startRun, stopRun } from './claude.ts'
 import { devtestMailbox, loadHub, qaCreatorIds, readProjects } from './hub.ts'
 import { afterImprovementJob, knownImprovements } from './improvements.ts'
 import { machineOfProject } from './machines.ts'
+import { noteMovesOf, rememberStates } from './ticketMoves.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { readTranscript, repoRoot, runRemoteNode, syncTool } from './vm.ts'
 import { devtestBadges, mediaDirOf } from '../src/hub/devtest.ts'
 import { copyMedia } from './media.ts'
-import { holdRechecks, withCurrentHold } from '../src/hub/holds.ts'
+import { actionOfJob } from '../src/factory/autopilotWork.ts'
 import type { ServerNotice } from '../src/hub/automation.ts'
 import { reachedFromResult, reachedSteps, stepsView } from '../src/hub/agentSteps.ts'
-import { askSteps, DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, keepsSession, laneOf, monitorDue, nextToStart, usesDemo, needsYou, parseJobResult, failureLine, retryPrompt, rewritePrompt, rolloutRetries, keepStateOf, movesOf, devtestEnvFile } from '../src/hub/jobs.ts'
+import { askSteps, DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, keepsSession, laneOf, monitorDue, nextToStart, usesDemo, needsYou, parseJobResult, failureLine, retryPrompt, rewritePrompt, keepStateOf, moveTargetOf, devtestEnvFile } from '../src/hub/jobs.ts'
 
 const FILE = path.join(DATA_DIR, 'jobs.json')
 const TICK_MS = 60_000
@@ -23,7 +25,6 @@ const MAX_JOBS = 400
 const MAX_ANSWER = 60_000
 const DEFAULT_REPO = process.env.PR_REVIEW_DEFAULT_REPO ?? 'anchor-g/mono'
 const DEMO_TOOL = path.resolve('demo-tools', 'anchor-demo.mjs')
-const NEEDS_FIRST_LOOK = /failed qa|triage|to do|backlog/i
 
 interface BugSession {
   sessionId: string
@@ -88,13 +89,16 @@ const withProgress = (job: Job) => ({ ...job, steps: stepsView(job.kind, reached
 
 const KINDS = new Set<string>(Object.keys(JOB_TITLE))
 
-const addJob = async (ticket: string, request: JobRequest, by: Job['by']): Promise<void> => {
+export const addJob = async (ticket: string, request: JobRequest, by: Job['by']): Promise<Job | null> => {
+  let added: Job | null = null
   await change((stored) => {
     const waiting = request.kind !== 'chat' && stored.jobs.some((job) => job.ticket === ticket && job.kind === request.kind && job.subject === request.subject && (job.state === 'queued' || job.state === 'running'))
     if (waiting) return stored
     const job: Job = { id: randomUUID(), ticket, kind: request.kind, subject: request.subject, input: request.input, state: 'queued', by, createdAt: new Date().toISOString(), startedAt: null, finishedAt: null, result: null, answer: null, seen: false }
+    added = job
     return { ...stored, jobs: [...stored.jobs, job] }
   })
+  return added
 }
 
 interface JobFollowUp {
@@ -107,13 +111,31 @@ export const isJobFollowUp = (value: unknown): value is JobFollowUp => {
   return typeof followUp === 'object' && followUp !== null && followUp.type === 'job' && typeof followUp.id === 'string'
 }
 
+let afterOne: (id: string) => Promise<void> = async () => undefined
+let eachMinute: (ticket: string) => Promise<void> = async () => undefined
+export const onAutopilot = (hooks: { finished: typeof afterOne; tick: typeof eachMinute }) => {
+  afterOne = hooks.finished
+  eachMinute = hooks.tick
+}
+
+export const changeResult = (id: string, apply: (result: Record<string, unknown>) => Record<string, unknown>) => changeJob(id, (job) => ({ ...job, result: apply(job.result ?? {}) }))
+
+const withPlannedMoves = async (id: string): Promise<Job | undefined> => {
+  const job = (await read()).jobs.find((candidate) => candidate.id === id)
+  if (job?.kind !== 'verify' || job.state !== 'done' || typeof job.result?.fixed !== 'boolean') return job
+  const moved = await noteMovesOf(jobKey(id), { project: job.ticket, action: 'move', job: id }).catch(() => [])
+  const planned = await plannedMovesOf(job).catch(() => ({ canMove: [] }))
+  const stored = await changeResult(id, (result) => ({ ...result, ...planned, ...(moved.length > 0 ? { moved: moved.map(({ ticket, to }) => `${ticket} -> ${to}`) } : {}) }))
+  return stored.jobs.find((candidate) => candidate.id === id)
+}
+
 export const afterJob =
   ({ id }: JobFollowUp): OnFinish =>
   (status, result) => {
     void (async () => {
       const reached = reachedSteps(runTexts(id))
-      const stored = await changeJob(id, (job) => ({ ...job, reached, state: status === 'done' ? 'done' : 'failed', finishedAt: new Date().toISOString(), answer: job.stopped ? 'Stopped by you before it finished.' : result.slice(0, MAX_ANSWER), result: status === 'done' && !job.stopped ? parseJobResult(result) : null }))
-      const job = stored.jobs.find((candidate) => candidate.id === id)
+      await changeJob(id, (job) => ({ ...job, reached, state: status === 'done' ? 'done' : 'failed', finishedAt: new Date().toISOString(), answer: job.stopped ? 'Stopped by you before it finished.' : result.slice(0, MAX_ANSWER), result: status === 'done' && !job.stopped ? parseJobResult(result) : null }))
+      const job = await withPlannedMoves(id)
       if (!job) return
       events.note({ type: `job.${job.state}`, by: job.by, ticket: job.ticket, text: `${JOB_TITLE[job.kind]} · ${job.subject}: ${jobSummary(job)}`.slice(0, 400), data: { job: job.id, kind: job.kind } })
       const { sessionId, cwd } = job
@@ -121,7 +143,7 @@ export const afterJob =
         await change((before) => ({ ...before, sessions: { ...before.sessions, [sessionKey(job)]: { sessionId, cwd } } }))
         const prUrl = job.result?.prUrl
         const worktree = job.result?.worktree
-        if ((job.kind === 'fix' || job.kind === 'build' || job.kind === 'implement') && typeof prUrl === 'string' && prUrl && typeof worktree === 'string' && worktree) {
+        if ((job.kind === 'fix' || job.kind === 'build' || job.kind === 'implement' || job.kind === 'revert') && typeof prUrl === 'string' && prUrl && typeof worktree === 'string' && worktree) {
           await adoptFix({ ticket: job.ticket, prUrl, worktree, sessionId, cwd }).catch((error: unknown) => console.error(`[pr-review] the session of job ${id} could not be attached to its pull request`, error))
         }
       }
@@ -134,8 +156,7 @@ export const afterJob =
         if (job.result?.fixed === true && /^\d+$/.test(job.input.pr ?? '')) await fixSeenOnDemo(job.ticket, Number(job.input.pr))
         await pollProject(job.ticket)
       }
-      const { settings, holds } = await automationState(job.ticket)
-      for (const request of followUps(job, settings, holds)) await addJob(job.ticket, request, 'app')
+      await afterOne(job.id)
       await pump(job.ticket)
     })().catch((error: unknown) => console.error(`[pr-review] job ${id} could not be finished`, error))
   }
@@ -155,8 +176,8 @@ const start = async (job: Job): Promise<void> => {
     const kept = own ?? known
     const session = kept && kept.cwd === cwd ? { sessionId: kept.sessionId, resume: true } : { sessionId: randomUUID(), resume: false }
     await changeJob(job.id, (before) => ({ ...before, sessionId: session.sessionId, cwd }))
-    const rules = job.kind === 'verify' ? await stateRulesOf(job.ticket, (job.input.bugs ?? '').split(/[\s,]+/).filter(Boolean), Number(job.input.pr)) : {}
-    const input = { ...job.input, mediaDir: mediaDirOf(job.id), ...(job.kind === 'improvements' ? { known: await knownImprovements(job.ticket) } : {}), ...rules }
+    if (job.kind === 'verify') await rememberStates(jobKey(job.id), (job.input.bugs ?? '').split(/[\s,]+/).filter(Boolean)).catch((error: unknown) => console.error(`[pr-review] the states before job ${job.id} could not be read`, error))
+    const input = { ...job.input, mediaDir: mediaDirOf(job.id), ...(job.kind === 'improvements' ? { known: await knownImprovements(job.ticket) } : {}) }
     const task = jobPrompt({ ...job, input }, settings, demoTool)
     const prompt = job.retryReason !== undefined ? retryPrompt(task, job.retryReason) : task
     startRun(jobKey(job.id), { kind: `job:${job.kind}`, prompt, path: cwd, ...session, host: machine.host }, afterJob(followUp), followUp)
@@ -165,12 +186,13 @@ const start = async (job: Job): Promise<void> => {
   }
 }
 
-const pump = async (ticket: string): Promise<void> => {
+export const pump = async (ticket: string): Promise<void> => {
   const { jobs } = await read()
   const mine = jobs.filter((job) => job.ticket === ticket)
   const lost = mine.filter((job) => job.state === 'running' && currentRun(jobKey(job.id))?.status !== 'running' && Date.now() - Date.parse(job.startedAt ?? job.createdAt) > 2 * TICK_MS)
   for (const job of lost) await changeJob(job.id, (before) => (before.state === 'running' ? { ...before, state: 'failed', finishedAt: new Date().toISOString(), answer: before.answer ?? 'The run was lost (the app restarted before it started, or its answer never arrived).' } : before))
-  const alive = mine.filter((job) => !lost.includes(job))
+  const paused = await isPaused()
+  const alive = mine.filter((job) => !lost.includes(job) && !(paused && job.by === 'app' && job.state === 'queued'))
   for (const next of nextToStart(alive)) await start(next)
 }
 
@@ -189,40 +211,34 @@ const syncDevtestEnv = async (host: string): Promise<void> => {
   await runRemoteNode(DEVTEST_ENV_SCRIPT, { content: Buffer.from(devtestEnvFile(mailbox)).toString('base64') }, host)
 }
 
-const stateRulesOf = async (ticket: string, bugs: string[], pr: number): Promise<{ keep?: string; moves?: string }> => {
-  const project = (await loadHub(true)).projects.find((candidate) => candidate.ticket === ticket)
-  if (!project || project.error) return { keep: 'the app could not read the ticket from Linear, so it cannot tell whether the ticket may move.' }
-  const keep = keepStateOf(bugs, pr, project.tickets, project.prs)
-  return keep ? { keep } : { moves: movesOf(bugs, project.tickets, await qaCreatorIds()) }
+const plannedMovesOf = async (job: Job): Promise<Record<string, unknown>> => {
+  const bugs = (job.input.bugs ?? '').split(/[\s,]+/).filter(Boolean)
+  const project = (await loadHub(true)).projects.find((candidate) => candidate.ticket === job.ticket)
+  if (!project || project.error) return { canMove: [], keep: 'The app could not read the ticket from Linear, so it does not know where it may move.' }
+  const keep = job.input.hold ? `Another part is still open: ${job.input.hold}` : keepStateOf(bugs, Number(job.input.pr), project.tickets, project.prs)
+  if (keep) return { canMove: [], keep }
+  const qa = await qaCreatorIds()
+  return { canMove: bugs.map((ticket) => ({ ticket, to: moveTargetOf(project.tickets.find((candidate) => candidate.id === ticket)?.creatorId, qa) })) }
 }
 
 const scheduleFor = async (ticket: string, stored: Stored): Promise<void> => {
-  const { settings, bugs, rollouts, done, holds, holdsEnded } = await automationState(ticket)
-  const mine = stored.jobs.filter((job) => job.ticket === ticket)
-  for (const request of rolloutRetries(mine, Date.now())) await addJob(ticket, withCurrentHold(request, holds), 'app')
-  if (!settings.auto) return
-  const openBugs = new Set(bugs.filter((bug) => bug.stateType !== 'completed' && bug.stateType !== 'canceled').map((bug) => bug.id))
-  for (const request of holdRechecks(mine, holds, holdsEnded, openBugs)) await addJob(ticket, request, 'app')
-  const has = (kind: JobKind, subject: string) => mine.some((job) => job.kind === kind && job.subject === subject)
-  for (const bug of bugs) {
-    const open = bug.stateType !== 'completed' && bug.stateType !== 'canceled'
-    if (open && bug.prs.length === 0 && NEEDS_FIRST_LOOK.test(bug.state) && !has('investigate', bug.id)) await addJob(ticket, { kind: 'investigate', subject: bug.id, input: { bug: bug.id } }, 'app')
-  }
-  for (const rollout of rollouts) {
-    const subject = `#${rollout.number}`
-    if (rollout.state === 'on-demo' && rollout.bugTickets.length > 0 && !has('verify', subject)) await addJob(ticket, withCurrentHold({ kind: 'verify', subject, input: { bugs: rollout.bugTickets.join(', '), pr: String(rollout.number), sha: rollout.mergeSha } }, holds), 'app')
+  const { settings, done } = await automationState(ticket)
+  if (!settings.auto || (await mayStart(ticket, true, 'scan')).do !== 'run') return
+  const scan = async (kind: JobKind) => {
+    const job = await addJob(ticket, { kind, subject: ticket, input: {} }, 'app')
+    if (job) await noteRun({ project: ticket, action: 'scan', key: `scan:${job.id}`, run: jobKey(job.id), text: `Autopilot started: ${JOB_TITLE[kind]}` })
   }
   const monitored = stored.daily[ticket] ?? {}
   if (monitorDue(done, monitored['monitor:first'] ?? null, monitored.monitor ?? null, new Date())) {
     const now = new Date().toISOString()
     await change((before) => ({ ...before, daily: { ...before.daily, [ticket]: { ...before.daily[ticket], monitor: now, 'monitor:first': before.daily[ticket]?.['monitor:first'] ?? now } } }))
-    await addJob(ticket, { kind: 'monitor', subject: ticket, input: {} }, 'app')
+    await scan('monitor')
   }
   for (const daily of DAILY) {
     if (daily.needsChannel && !settings.slackChannel) continue
     if (!dueAtHours(daily.hours, stored.daily[ticket]?.[daily.kind] ?? null, new Date())) continue
     await change((before) => ({ ...before, daily: { ...before.daily, [ticket]: { ...before.daily[ticket], [daily.kind]: new Date().toISOString() } } }))
-    await addJob(ticket, { kind: daily.kind, subject: ticket, input: {} }, 'app')
+    await scan(daily.kind)
   }
 }
 
@@ -233,7 +249,9 @@ const tick = async () => {
   try {
     const { projects } = await readProjects()
     for (const { ticket } of projects) {
+      if ((await giveTable(ticket)).added && !(await readAutopilot()).onForNew) await setSwitch(ticket, false)
       await scheduleFor(ticket, await read())
+      await eachMinute(ticket)
       await pump(ticket)
     }
   } catch (error) {
@@ -249,9 +267,14 @@ export const allJobs = async (): Promise<Job[]> => (await read()).jobs
 
 export const listJobs = async (ticket: string) => {
   const { settings, holds } = await automationState(ticket)
+  const { levels } = policyOfProject(await readAutopilot(), ticket)
+  const byItself = (request: JobRequest) => {
+    const action = settings.auto ? actionOfJob(request.kind) : null
+    return action !== null && levels[action] === 'self'
+  }
   const jobs = (await read()).jobs.filter((job) => job.ticket === ticket).slice(-200)
   return {
-    jobs: jobs.map((job) => ({ ...withProgress(job), title: JOB_TITLE[job.kind], summary: jobSummary(job), needsYou: needsYou(job), next: [...(settings.auto ? [] : followUps(job, { ...settings, auto: true }, holds)), ...askSteps(job, settings), ...laterSteps(job)] })),
+    jobs: jobs.map((job) => ({ ...withProgress(job), title: JOB_TITLE[job.kind], summary: jobSummary(job), needsYou: needsYou(job), next: [...followUps(job, { ...settings, auto: true }, holds).filter((request) => !byItself(request)), ...askSteps(job, settings), ...laterSteps(job)] })),
   }
 }
 
@@ -348,7 +371,7 @@ export const agentTranscript = async (id: string) => {
 export const requestJob = async (ticket: string, body: Record<string, unknown>) => {
   if (typeof body.kind !== 'string' || !KINDS.has(body.kind)) throw new HttpError(400, 'Unknown kind of job')
   const subject = typeof body.subject === 'string' && body.subject.trim() ? body.subject.trim().slice(0, 120) : ticket
-  await addJob(ticket, { kind: body.kind as JobKind, subject, input: cleanInput(body.input) }, 'you')
+  await addJob(ticket, { kind: body.kind as JobKind, subject, input: { ...cleanInput(body.input), ...(body.kind === 'verify' ? { asked: 'you' } : {}) } }, 'you')
   void pump(ticket).catch((error: unknown) => console.error(`[pr-review] jobs of ${ticket} could not be started`, error))
   return listJobs(ticket)
 }

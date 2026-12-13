@@ -61,7 +61,7 @@ describe('candidatesOf', () => {
     expect(keys({ jobs: [passed({})] })).toEqual(['move Move ANCR-9 to Ready for QA'])
     expect(keys({ jobs: [passed({ canMove: undefined })] })).toEqual([])
     expect(keys({ jobs: [passed({ moved: ['ANCR-9 -> Ready for QA'] })] })).toEqual(['move Comment on ANCR-9: checked on demo'])
-    expect(keys({ jobs: [passed({ moved: ['ANCR-9 -> Ready for QA'], commented: true })] })).toEqual([])
+    expect(keys({ jobs: [passed({ moved: ['ANCR-9 -> Ready for QA'], commentedOn: ['ANCR-9'] })] })).toEqual([])
   })
 })
 

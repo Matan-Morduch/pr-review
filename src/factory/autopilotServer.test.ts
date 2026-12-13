@@ -1,0 +1,206 @@
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { sandboxEnv, sandboxFetch } from '../../server/sandbox/prepare.ts'
+import type { World } from '../../server/sandbox/world.ts'
+import type { Job } from '../hub/jobs'
+import type { AppEvent } from './events'
+import type { Proposal, ProposalCard } from './proposals'
+import type { SendRow } from './sendQueue'
+
+// The seeded sandbox with the real server modules: ssh, Claude, GitHub and Linear are fakes.
+const root = path.join(mkdtempSync(path.join(tmpdir(), 'autopilot-')), 'box')
+const PROJECT = 'ANCR-5737'
+const data = <T>(name: string): T => JSON.parse(readFileSync(path.join(root, 'data', name), 'utf8')) as T
+const write = (name: string, value: unknown) => writeFileSync(path.join(root, 'data', name), JSON.stringify(value))
+const jobs = () => data<{ jobs: Job[] }>('jobs.json').jobs
+const world = () => JSON.parse(readFileSync(path.join(root, 'world.json'), 'utf8')) as World
+const stateOf = (ticket: string) => world().tickets.find((candidate) => candidate.id === ticket)?.state
+const events = () => readFileSync(path.join(root, 'data', 'events.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line) as AppEvent)
+const outward = () => readFileSync(path.join(root, 'outward.jsonl'), 'utf8')
+
+let run: typeof import('../../server/autopilotRun.ts')
+let automation: typeof import('../../server/automation.ts')
+let log: typeof import('../../server/events.ts')
+
+const call = async <T>(method: string, address: string, body: Record<string, unknown> = {}): Promise<T> => (await run.autopilotRoute(method, new URL(address, 'http://x'), async () => body)) as T
+const cards = async () => (await call<{ cards: ProposalCard[] }>('GET', `/proposals?project=${PROJECT}`)).cards
+const cardLike = (fits: (card: ProposalCard) => boolean): Promise<ProposalCard> =>
+  vi.waitFor(
+    async () => {
+      await run.passNow(PROJECT)
+      const found = (await cards()).find(fits)
+      if (!found) throw new Error('Autopilot does not ask for it')
+      return found
+    },
+    { timeout: 10_000, interval: 50 },
+  )
+const queue = async () => (await call<{ items: SendRow[] }>('GET', '/send-queue')).items
+let seeded = new Set<string>()
+let clicks = 0
+const answer = (ids: string[], act = 'accept', key = `click-number-${(clicks += 1)}`) => call<{ text: string }>('POST', '/proposals/act', { ids, act, key })
+const settled = async (kind: string, count = 1) => {
+  await vi.waitFor(() => expect(jobs().filter((job) => job.kind === kind && job.state === 'done' && !seeded.has(job.id))).toHaveLength(count), { timeout: 15_000, interval: 50 })
+  await run.passNow(PROJECT)
+}
+const setLevels = (levels: Record<string, string>) => {
+  const store = data<{ projects: Record<string, unknown> }>('autopilot.json')
+  write('autopilot.json', { ...store, projects: { ...store.projects, [PROJECT]: { levels, since: null } } })
+}
+
+beforeAll(async () => {
+  execFileSync(process.execPath, ['sandbox/seed.mjs', root], { stdio: 'ignore' })
+  seeded = new Set(jobs().map((job) => job.id))
+  vi.stubEnv('PR_REVIEW_DATA_DIR', path.join(root, 'data'))
+  vi.stubEnv('PR_REVIEW_SANDBOX', root)
+  for (const [name, value] of Object.entries(sandboxEnv({ LANG: 'C' }, root, path.resolve('sandbox/bin'), path.dirname(process.execPath)))) vi.stubEnv(name, value)
+  vi.stubGlobal('fetch', sandboxFetch(root))
+  run = await import('../../server/autopilotRun.ts')
+  automation = await import('../../server/automation.ts')
+  log = await import('../../server/events.ts')
+}, 60_000)
+
+describe('Autopilot on the server', { timeout: 30_000 }, () => {
+  it('starts nothing while paused, and still says what it would do', async () => {
+    const status = await call<{ paused: string | null; project: { header: string } }>('POST', '/autopilot/pause', { paused: true })
+    expect(status.paused).toMatch(/^20/)
+    await run.passNow(PROJECT)
+    expect(jobs().filter((job) => job.kind === 'investigate')).toHaveLength(0)
+    await call('POST', '/autopilot/pause', { paused: false })
+    expect(await call('POST', '/autopilot/preview', { project: PROJECT })).toEqual({ text: 'starts 1 investigation and proposes 3 tickets now' })
+  })
+
+  it('investigates a new bug by itself, then asks before the fix', async () => {
+    await run.passNow(PROJECT)
+    const { pump } = await import('../../server/jobs.ts')
+    await pump(PROJECT)
+    await settled('investigate')
+    expect((await cards()).map((card) => card.title)).toEqual(['Create 3 tickets', 'Open a draft fix PR for ANCR-9112'])
+    expect(jobs().filter((job) => job.kind === 'fix')).toHaveLength(0)
+    expect((await call<{ today: { runs: number } }>('GET', '/autopilot')).today.runs).toBe(1)
+  })
+
+  it('runs an accepted proposal once, whatever is clicked twice', async () => {
+    const card = await cardLike((candidate) => candidate.action === 'fix')
+    const ids = card.options[0].ids
+    const [first, second] = await Promise.all([answer(ids, 'accept', 'same-click-1'), answer(ids, 'accept', 'same-click-1')])
+    expect(second.text).toBe(first.text)
+    expect((await answer(ids)).text).toBe('It was answered already')
+    await settled('fix')
+    expect(jobs().filter((job) => job.kind === 'fix')).toHaveLength(1)
+    expect(jobs().find((job) => job.kind === 'fix')?.by).toBe('you')
+    expect((await cards()).map((candidate) => candidate.action)).toEqual(['ticket'])
+  })
+
+  it('makes a batch of tickets with one click', async () => {
+    const [card] = await cards()
+    await answer(card.options[0].ids)
+    await settled('ticket', 3)
+    expect(world().tickets.filter((ticket) => ticket.parent === PROJECT && ticket.id > 'ANCR-9400').length).toBe(3)
+  })
+
+  it('moves a fixed ticket only after a yes, comments on it, and can undo the move', async () => {
+    const merged = world()
+    for (const pr of merged.prs) if (pr.number === 14790) Object.assign(pr, { state: 'MERGED', mergedAt: new Date().toISOString() })
+    writeFileSync(path.join(root, 'world.json'), JSON.stringify(merged))
+    const server = await import('../../server/jobs.ts')
+    // As Autopilot starts it: a check you click yourself needs no second yes.
+    await server.addJob(PROJECT, { kind: 'verify', subject: '#14790', input: { bugs: 'ANCR-9112', pr: '14790' } }, 'app')
+    await server.pump(PROJECT)
+    await settled('verify')
+    const before = stateOf('ANCR-9112')
+    const card = await cardLike((candidate) => candidate.action === 'move')
+    expect(card.title).toBe('Move ANCR-9112 to Ready for QA')
+    await answer(card.options[0].ids)
+    expect(stateOf('ANCR-9112')).toBe('Ready for QA')
+    expect(world().tickets.find((ticket) => ticket.id === 'ANCR-9112')?.comments?.at(-1)?.body).toContain('Checked on demo: the bug is gone.')
+    await vi.waitFor(() => expect(events().some((event) => event.type === 'ticket.moved')).toBe(true))
+    const moved = events().findLast((event) => event.type === 'ticket.moved')!
+    expect(moved).toMatchObject({ by: 'you', where: 'linear', data: { from: before, to: 'Ready for QA' } })
+    await log.events.undo(moved.id)
+    expect(stateOf('ANCR-9112')).toBe(before)
+  })
+
+  it('waits with a message, lets you cancel it, and sends it only when its time came', async () => {
+    const state = data<{ jobs: Job[] }>('jobs.json')
+    const found = (bug: string): Job => ({ id: `found-${bug}`, ticket: PROJECT, kind: 'investigate', subject: bug, input: { bug }, state: 'done', by: 'app', createdAt: new Date().toISOString(), startedAt: null, finishedAt: new Date().toISOString(), result: { area: 'frontend', sure: true, summary: 'The button is hidden' }, answer: '', seen: true })
+    write('jobs.json', { ...state, jobs: [...state.jobs, found('ANCR-9301'), found('ANCR-9302')] })
+    setLevels({ handover: 'self', investigate: 'never', fix: 'never' })
+    await run.passNow(PROJECT)
+    const waiting = await queue()
+    expect(waiting.map((item) => item.title)).toEqual(['Hand ANCR-9301 over to Dana Frontend', 'Hand ANCR-9302 over to Dana Frontend'])
+    expect(Date.parse(waiting[0].sendAt) - Date.parse(waiting[0].queuedAt)).toBeGreaterThanOrEqual(10 * 60_000)
+    await call('POST', '/send-queue/cancel', { id: waiting[0].id })
+    const { runTimerOnce } = await import('../../server/timers.ts')
+    await runTimerOnce('send-queue')
+    expect(jobs().filter((job) => job.kind === 'handover')).toHaveLength(0)
+    const stored = data<{ items: SendRow[] }>('send-queue.json')
+    write('send-queue.json', { items: stored.items.map((item) => ({ ...item, queuedAt: '2026-12-01T08:00:00.000Z' })) })
+    write('autopilot.json', { ...data<object>('autopilot.json'), workHours: { days: [0, 1, 2, 3, 4, 5, 6], from: '00:00', to: '23:59', zone: 'Asia/Jerusalem' } })
+    await runTimerOnce('send-queue')
+    await settled('handover')
+    expect(jobs().filter((job) => job.kind === 'handover').map((job) => job.subject)).toEqual(['ANCR-9302'])
+    await run.passNow(PROJECT)
+    expect(await queue()).toEqual([])
+  })
+
+  it('drops the fix row to Ask me after a failed check, with both ways out on one card', async () => {
+    setLevels({ fix: 'self', investigate: 'never', ticket: 'never', handover: 'never' })
+    const answers = JSON.parse(readFileSync(path.join(root, 'answers.json'), 'utf8')) as { match: string; text: unknown }[]
+    writeFileSync(path.join(root, 'answers.json'), JSON.stringify([{ match: 'pull request #14795', text: { fixed: false, rolledOut: true, detail: 'It still shows 1.24' } }, ...answers]))
+    await (await import('../../server/jobs.ts')).requestJob(PROJECT, { kind: 'verify', subject: '#14795', input: { bugs: 'ANCR-9078', pr: '14795' } })
+    await settled('verify', 2)
+    const status = () => call<{ project: { levels: Record<string, string>; dropped: Record<string, { why: string }> } }>('GET', `/autopilot?project=${PROJECT}`)
+    await vi.waitFor(async () => expect((await status()).project).toMatchObject({ levels: { fix: 'ask' }, dropped: { fix: { why: 'The check of #14795 on demo failed' } } }), 5000)
+    const card = await cardLike((candidate) => candidate.id.startsWith('check-failed'))
+    expect(card.options.map((option) => option.label)).toEqual(['Fix again, try 2 of 3', 'Revert #14795'])
+    await answer(card.options[1].ids)
+    await settled('revert')
+    expect((await cards()).some((candidate) => candidate.id.startsWith('check-failed'))).toBe(false)
+  })
+
+  it('pauses for the day at the cap and says so once', async () => {
+    await call('PUT', '/autopilot', { limits: { runsPerDay: 0 } })
+    expect(await call('GET', '/autopilot')).toMatchObject({ limit: { reached: 'cap' } })
+    await call('GET', '/autopilot')
+    expect(events().filter((event) => event.type === 'autopilot.limit')).toHaveLength(1)
+    await expect(call('PUT', '/autopilot', { limits: { runsPerDay: -1 } })).rejects.toThrow('from 0 to 1000')
+    await expect(call('PUT', '/autopilot', { workHours: { days: [], from: '09:00', to: '18:00' } })).rejects.toThrow('at least one day')
+  })
+
+  it('counts a bug that came back against the fix', async () => {
+    setLevels({})
+    const change = (state: string) => {
+      const next = world()
+      for (const ticket of next.tickets) if (ticket.id === 'ANCR-9112') ticket.state = state
+      writeFileSync(path.join(root, 'world.json'), JSON.stringify(next))
+      return automation.pollProject(PROJECT)
+    }
+    await change('Done')
+    const { events: list } = await import('../../server/events.ts')
+    expect((await list.all()).some((event) => event.data?.why === 'reopened')).toBe(false)
+    const undone = (await list.all()).filter((event) => event.type === 'undone')
+    for (const event of undone) event.at = '2026-12-01T08:00:00.000Z'
+    await change('Todo')
+    await vi.waitFor(async () => expect((await list.all()).filter((event) => event.data?.why === 'reopened').map((event) => event.data?.action)).toEqual(['fix', 'move']))
+  })
+
+  it('never wrote to a real service', () => {
+    expect(existsSync(path.join(root, 'outward.jsonl'))).toBe(true)
+    expect(outward()).not.toContain('"action":"blocked"')
+    expect((data<{ proposals: Proposal[] }>('proposals.json').proposals ?? []).every((proposal) => proposal.project === PROJECT)).toBe(true)
+  })
+})
+
+describe('the first start on a data folder from before the table', () => {
+  it('keeps what each project did', async () => {
+    const { firstStore } = await import('../../server/autopilot.ts')
+    const store = firstStore({ A: { settings: { auto: true } }, B: { settings: { auto: false } } }, ['A', 'C'], '2026-12-13T00:00:00.000Z')
+    expect([store.projects.A.levels.fix, store.projects.B.levels.fix, store.projects.C.levels.fix]).toEqual(['self', 'ask', 'self'])
+    expect(store.projects.A.since).toBe('2026-12-13T00:00:00.000Z')
+    expect(store.standalone.on).toBe(false)
+    expect(firstStore(null, [], '').standalone.on).toBe(true)
+  })
+})

@@ -4,6 +4,8 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { watchNewProject } from './automation.ts'
+import { isPaused } from './autopilot.ts'
+import { noteMovesOf, rememberStates } from './ticketMoves.ts'
 import { currentRun, type OnFinish, startRun, stopRun } from './claude.ts'
 import { assignTicketToMe, ensureProjectFor, myOpenTickets, type OpenTicket } from './hub.ts'
 import { allMachines, investigationMachine, type Machine, machineById, machineOfProject } from './machines.ts'
@@ -736,6 +738,7 @@ export const afterWork =
         if (team) await pullDesign(work.id, team, boards.map((board) => board.file ?? '').filter(Boolean)).catch((error: unknown) => console.error('[pr-review] design boards could not be copied', error))
       }
       const saved = await change(work.id, (item) => applyResult(item, work.step, status, result, work.payload, at))
+      if (work.step === 'close') await noteMovesOf(runKey(work.id, false)).catch((error: unknown) => console.error('[pr-review] the moved tickets could not be noted', error))
       const opened = work.team ? 0 : await openRequestedSessions(work.id, [...(run?.events ?? []).filter((event) => event.t === 'text').map((event) => event.text), result]).catch((error: unknown) => (console.error('[pr-review] sessions could not be opened', error), 0))
       progressed ||= opened > 0
       const latest = (await readItem(work.id)) ?? saved
@@ -860,6 +863,7 @@ finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host
   })
   const followUp: WorkFollowUp = { work: { id, step, team, payload } }
   const onFinish = afterWork(followUp)
+  if (step === 'close') await rememberStates(key, ticketsOfWork(await requireItem(id))).catch((error: unknown) => console.error('[pr-review] the ticket states before closing could not be read', error))
   startRun(
     key,
     { kind: `work:${step}`, prompt, path: cwd, sessionId, resume, host: machine.host },
@@ -1025,6 +1029,7 @@ export const afterAlerts =
 const ALERTS_EVERY_MS = 60 * 60 * 1000
 
 const readAlertsHourly = async () => {
+  if (await isPaused()) return
   const { loadedAt } = await readAlerts()
   if (loadedAt && Date.now() - Date.parse(loadedAt) < ALERTS_EVERY_MS - 5 * 60 * 1000) return
   await refreshAlerts()

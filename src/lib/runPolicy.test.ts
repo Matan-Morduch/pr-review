@@ -116,7 +116,7 @@ describe('runs with one outward write', () => {
     expect(uses('job:ticket')).toEqual(['save_issue', 'prepare_file_upload'])
     expect(uses('work:create-ticket')).toEqual(['save_issue'])
     expect(uses('work:close')).toEqual(['save_issue', 'slack_add_reaction'])
-    expect(uses('job:verify')).toEqual(['save_issue', 'save_comment'])
+    expect(uses('job:verify')).toEqual([])
     expect(uses('job:devtest')).toEqual([])
   })
   it('a ticket may upload its pictures', () => {

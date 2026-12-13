@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askSteps, BUG_TALK, DAILY, dueAtHours, failureLine, followUps, type Job, jobPrompt, jobSummary, laterSteps, needsYou, parseJobResult, chatOf, chatSize, keepsSession, readableAnswer, laneOf, monitorDue, nextToStart, keepStateOf, devtestBranchRule, moveTargetOf, movesOf, devtestEnvFile } from './jobs'
+import { askSteps, BUG_TALK, DAILY, dueAtHours, failureLine, followUps, type Job, jobPrompt, jobSummary, laterSteps, needsYou, parseJobResult, chatOf, chatSize, keepsSession, readableAnswer, laneOf, monitorDue, nextToStart, keepStateOf, devtestBranchRule, moveTargetOf, devtestEnvFile } from './jobs'
 
 const settings = { fullstack: 'Dana Levi', slackChannel: '#shop-checkout', auto: true }
 
@@ -282,12 +282,12 @@ describe('a check on demo while another part of the bug is still open', () => {
   it('checks only this part and never moves the ticket', () => {
     const prompt = jobPrompt({ ticket: 'SHOP-1', kind: 'verify', input: { bugs: 'SHOP-2', pr: '7', hold: 'the frontend part by Dana' } }, settings)
     expect(prompt).toContain('Still open, and not yours to judge: the frontend part by Dana')
-    expect(prompt).toContain('Do not move the ticket')
-    expect(prompt).not.toContain('move it to "Ready for QA"')
   })
 
-  it('moves the ticket as usual without a hold', () => {
-    expect(jobPrompt({ ticket: 'SHOP-1', kind: 'verify', input: { bugs: 'SHOP-2', pr: '7', moves: 'SHOP-2 to "Ready for QA"' } }, settings)).toContain('move it to the state named here, and to no other: SHOP-2 to "Ready for QA"')
+  it('writes nothing in Linear: the app moves and comments from the answer', () => {
+    const prompt = jobPrompt({ ticket: 'SHOP-1', kind: 'verify', input: { bugs: 'SHOP-2', pr: '7' } }, settings)
+    expect(prompt).toContain('Change nothing in Linear: do not move the ticket and do not comment on it')
+    expect(prompt).not.toContain('"moved"')
   })
 })
 
@@ -356,11 +356,11 @@ describe('one conversation for every bug question', () => {
 })
 
 describe('the improvements Slack scan', () => {
-  it('runs every 2 hours', () => {
+  it('runs once a day', () => {
     const scan = DAILY.find((entry) => entry.kind === 'improvements')
-    expect(scan?.hours).toEqual([0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22])
-    expect(dueAtHours(scan?.hours ?? [], new Date(2026, 11, 7, 10, 5).toISOString(), new Date(2026, 11, 7, 12, 1))).toBe(true)
-    expect(dueAtHours(scan?.hours ?? [], new Date(2026, 11, 7, 12, 1).toISOString(), new Date(2026, 11, 7, 13, 30))).toBe(false)
+    expect(scan?.hours).toEqual([9])
+    expect(dueAtHours(scan?.hours ?? [], new Date(2026, 11, 6, 9, 5).toISOString(), new Date(2026, 11, 7, 9, 1))).toBe(true)
+    expect(dueAtHours(scan?.hours ?? [], new Date(2026, 11, 7, 9, 1).toISOString(), new Date(2026, 11, 7, 13, 30))).toBe(false)
   })
 })
 
@@ -387,12 +387,6 @@ describe('keepStateOf: when a passed dev test must not move the ticket', () => {
   it('lets a plain bug with nothing else open move', () => {
     expect(keepStateOf(['ANCR-1'], 2, [ticket('ANCR-1', ['Bug'], [2])], [pr(2, 'merged')])).toBeNull()
   })
-
-  it('tells the verify prompt to leave the state alone', () => {
-    const prompt = jobPrompt({ kind: 'verify', ticket: 'ANCR-9150', input: { bugs: 'ANCR-9150', pr: '14381', keep: 'ANCR-9150 is a CS escalation.' } }, { fullstack: null, slackChannel: null, auto: true })
-    expect(prompt).toContain('Do not move the ticket and do not change its state, whatever you find: ANCR-9150 is a CS escalation.')
-    expect(prompt).not.toContain('move it to "Ready for QA"')
-  })
 })
 
 describe('accounts a dev test uses in CI', () => {
@@ -414,21 +408,6 @@ describe('where a dev-tested bug moves', () => {
     expect(moveTargetOf('u-guy', [])).toBe('Done')
   })
 
-  it('names the target of each bug of the dev test', () => {
-    const tickets = [{ id: 'ANCR-1', creatorId: 'u-guy', creator: 'Guy' }, { id: 'ANCR-2', creatorId: 'u-dev', creator: 'Dana' }]
-    expect(movesOf(['ANCR-1', 'ANCR-2', 'ANCR-3'], tickets, qa)).toBe('ANCR-1 to "Ready for QA" (opened by Guy, who QAs it); ANCR-2 to "Done" (opened by Dana); ANCR-3 to "Done"')
-  })
-
-  it('tells the verify prompt the exact state per ticket', () => {
-    const prompt = jobPrompt({ kind: 'verify', ticket: 'ANCR-8723', input: { bugs: 'ANCR-1', pr: '7', moves: 'ANCR-1 to "Done" (opened by Dana)' } }, { fullstack: null, slackChannel: null, auto: true })
-    expect(prompt).toContain('move it to the state named here, and to no other: ANCR-1 to "Done" (opened by Dana)')
-    expect(prompt).not.toContain('never to "Done"')
-  })
-
-  it('moves nothing when the app could not tell where', () => {
-    const prompt = jobPrompt({ kind: 'verify', ticket: 'ANCR-8723', input: { bugs: 'ANCR-1', pr: '7' } }, { fullstack: null, slackChannel: null, auto: true })
-    expect(prompt).toContain('Do not move the ticket')
-  })
 })
 
 describe('dev tests that do not loop in CI', () => {

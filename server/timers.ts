@@ -22,6 +22,8 @@ export interface TimerState {
   startedAt: string | null
   lastAt: string | null
   nextAt: string | null
+  // When the oldest tick that has not finished yet began.
+  busySince: string | null
   error: string | null
 }
 
@@ -31,6 +33,7 @@ interface Entry {
   startedAt: number | null
   lastAt: number | null
   error: string | null
+  open: Set<{ at: number }>
 }
 
 type Env = Record<string, string | undefined>
@@ -51,12 +54,16 @@ export const createTimers = (env: Env, clock: () => number = Date.now) => {
   const tick = async (entry: Entry): Promise<void> => {
     entry.lastAt = clock()
     const before = entry.error
+    const going = { at: entry.lastAt }
+    entry.open.add(going)
     try {
       await actingAs('app', () => entry.spec.run())
       entry.error = null
     } catch (error) {
       entry.error = (error instanceof Error ? error.message : String(error)).slice(0, 240)
       console.error(`[pr-review] timer ${entry.spec.name} failed`, error)
+    } finally {
+      entry.open.delete(going)
     }
     if (entry.error !== before || entry.spec.everyMs >= WORTH_TELLING_MS) bump('timers')
   }
@@ -72,7 +79,7 @@ export const createTimers = (env: Env, clock: () => number = Date.now) => {
       const before = entries.get(spec.name)
       const wasRunning = before?.handle != null
       if (before) stop(before)
-      const entry: Entry = { spec, handle: null, startedAt: null, lastAt: before?.lastAt ?? null, error: null }
+      const entry: Entry = { spec, handle: null, startedAt: null, lastAt: before?.lastAt ?? null, error: null, open: new Set() }
       entries.set(spec.name, entry)
       if (wasRunning) start(entry)
     },
@@ -89,7 +96,7 @@ export const createTimers = (env: Env, clock: () => number = Date.now) => {
       return true
     },
     states: (): TimerState[] =>
-      [...entries.values()].map(({ spec, handle, startedAt, lastAt, error }) => {
+      [...entries.values()].map(({ spec, handle, startedAt, lastAt, error, open }) => {
         const from = Math.max(startedAt ?? 0, lastAt ?? 0)
         return {
           name: spec.name,
@@ -99,6 +106,7 @@ export const createTimers = (env: Env, clock: () => number = Date.now) => {
           startedAt: startedAt === null ? null : new Date(startedAt).toISOString(),
           lastAt: lastAt === null ? null : new Date(lastAt).toISOString(),
           nextAt: handle === null ? null : new Date(from + spec.everyMs).toISOString(),
+          busySince: open.size === 0 ? null : new Date(Math.min(...[...open].map((going) => going.at))).toISOString(),
           error,
         }
       }),
