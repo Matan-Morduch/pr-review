@@ -117,13 +117,13 @@ A browser allows about 6 connections to the app at once, shared by every open ta
 
 ## Jobs and automatic actions
 
-`server/jobs.ts`, `server/automation.ts` and the hand-off in `server/orchestrator.ts` start Claude runs that write for real: Linear tickets and states, Slack messages, branches and draft pull requests, a merge of the dev test plan PR in `playwright-e2e`. Never start a job, turn on a project's Automatic actions, or send a hand-off to test something (`POST /api/jobs`, `PUT /api/automation/settings` with `auto: true`, `POST /api/orchestrator/handoff`). The decisions are pure functions in `src/hub/jobs.ts`, `src/hub/automation.ts` and `src/hub/orchestrator.ts`; test those with made-up data. Read-only jobs (`done-report`, `investigate`, `spec-sync`, `improvements`, `replies`) may be run when the user asks. The three timers do not run under Vitest; keep the guards.
+`server/jobs.ts`, `server/automation.ts` and the hand-off in `server/orchestrator.ts` start Claude runs that write for real: Linear tickets and states, Slack messages, branches and draft pull requests, a merge of the dev test plan PR in `playwright-e2e`. Never start a job, turn on a project's Automatic actions, or send a hand-off to test something (`POST /api/jobs`, `PUT /api/automation/settings` with `auto: true`, `POST /api/orchestrator/handoff`). The decisions are pure functions in `src/hub/jobs.ts`, `src/hub/automation.ts` and `src/hub/orchestrator.ts`; test those with made-up data. Read-only jobs (`done-report`, `investigate`, `spec-sync`, `improvements`, `replies`) may be run when the user asks. Every timer goes through `registerTimer` in `server/timers.ts` (see "Timers").
 
 Every job prompt forbids merging, marking a PR ready and touching production. Keep that sentence when changing a prompt, and keep every new automatic step behind the project's `auto` switch with a manual button beside it.
 
 ## Work items (Start work)
 
-`server/work.ts` starts Claude runs that can write for real: worktrees and branches on a machine, Spec Kit files, herdr agents, draft PRs, a Linear ticket (`create-ticket`) and a Slack reply (`reply`). Never run a step to test it (`POST /api/work/step`, `POST /api/work/investigate`, `POST /api/work/alerts`); test the parsers and `applyResult` with made-up answers, as `src/work/*.test.ts` do. `create-ticket` and `reply` run only after the user confirmed in the page; keep the second confirmation. The daily check timer does not run under Vitest or when `PR_REVIEW_DATA_DIR` is set (a local test server), and it is `unref()`ed so a build can exit.
+`server/work.ts` starts Claude runs that can write for real: worktrees and branches on a machine, Spec Kit files, herdr agents, draft PRs, a Linear ticket (`create-ticket`) and a Slack reply (`reply`). Never run a step to test it (`POST /api/work/step`, `POST /api/work/investigate`, `POST /api/work/alerts`); test the parsers and `applyResult` with made-up answers, as `src/work/*.test.ts` do. `create-ticket` and `reply` run only after the user confirmed in the page; keep the second confirmation.
 
 ## Machines
 
@@ -135,7 +135,11 @@ Every shortcut must be changeable in Settings. See "Keyboard shortcuts" in `READ
 
 ## Merge queue
 
-`server/mergeQueue.ts` merges real PRs and marks drafts ready by itself. Never queue, cancel or trigger a merge to test it (`POST` / `DELETE /api/merge-queue`), and never call `POST /api/pr/close` (it closes a real PR); test the rules in `src/hub/mergeDecision.test.ts` with made-up facts. Its timer does not run under Vitest; keep that guard.
+`server/mergeQueue.ts` merges real PRs and marks drafts ready by itself. Never queue, cancel or trigger a merge to test it (`POST` / `DELETE /api/merge-queue`), and never call `POST /api/pr/close` (it closes a real PR); test the rules in `src/hub/mergeDecision.test.ts` with made-up facts.
+
+## Timers
+
+Every repeating server task is registered with `registerTimer` in `server/timers.ts`, never with its own `setInterval`. Timers start only when the app serves: never in a build or under Vitest. With `PR_REVIEW_SANDBOX` or `PR_REVIEW_DATA_DIR` set only timers marked `harmless` run; mark a timer `harmless` only when it never reaches GitHub, Linear, Claude or a machine. `PR_REVIEW_TIMERS=off` stops all of them. `GET /api/timers` lists them with the last and next tick.
 
 ## Demo test data (`demo-tools/anchor-demo.mjs`)
 

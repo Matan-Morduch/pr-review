@@ -1,3 +1,4 @@
+import { registerTimer } from './timers.ts'
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { currentRun, type OnFinish, startRun } from './claude.ts'
@@ -256,12 +257,7 @@ const tick = async () => {
   }
 }
 
-const holder = globalThis as { prReviewAutomationTimer?: ReturnType<typeof setInterval> }
-if (!process.env.VITEST) {
-  if (holder.prReviewAutomationTimer) clearInterval(holder.prReviewAutomationTimer)
-  holder.prReviewAutomationTimer = setInterval(() => void tick(), TICK_MS)
-  holder.prReviewAutomationTimer.unref()
-}
+registerTimer({ name: 'automation', label: 'Autopilot', everyMs: TICK_MS, safety: 'outward', run: tick })
 
 export const recheckRollouts = async (ticket: string, ids: string[]): Promise<void> => {
   const stored = await change((before) => ({ ...before, rollouts: before.rollouts.map((rollout) => (rollout.ticket === ticket && ids.includes(rollout.id) && rollout.state !== 'on-demo' ? recheckedRollout(rollout, Date.now()) : rollout)) }))

@@ -1,3 +1,4 @@
+import { registerTimer } from './timers.ts'
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { currentRun, type OnFinish, startRun } from './claude.ts'
@@ -133,9 +134,4 @@ export const checkWaits = async (): Promise<void> => {
 
 export const activeWaits = async (): Promise<Wait[]> => (await read()).waits
 
-const holder = globalThis as { prReviewWaitsTimer?: ReturnType<typeof setInterval> }
-if (!process.env.VITEST) {
-  if (holder.prReviewWaitsTimer) clearInterval(holder.prReviewWaitsTimer)
-  holder.prReviewWaitsTimer = setInterval(() => void checkWaits().catch((error: unknown) => console.error('[pr-review] the waits check failed', error)), WAIT_CHECK_MS)
-  holder.prReviewWaitsTimer.unref()
-}
+registerTimer({ name: 'waits', label: 'Waits', everyMs: WAIT_CHECK_MS, safety: 'outward', run: () => checkWaits() })

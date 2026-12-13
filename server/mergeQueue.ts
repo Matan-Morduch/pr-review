@@ -1,3 +1,4 @@
+import { registerTimer } from './timers.ts'
 import { recentEntries } from '../src/work/mergeView.ts'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
@@ -289,12 +290,7 @@ const checkAll = async () => {
   }
 }
 
-const holder = globalThis as { prReviewMergeTimer?: ReturnType<typeof setInterval> }
-if (holder.prReviewMergeTimer) clearInterval(holder.prReviewMergeTimer)
-if (!process.env.VITEST) {
-  holder.prReviewMergeTimer = setInterval(() => void checkAll().catch(() => undefined), CHECK_EVERY_MS)
-  holder.prReviewMergeTimer.unref()
-}
+registerTimer({ name: 'merge-queue', label: 'Merge queue', everyMs: CHECK_EVERY_MS, safety: 'outward', run: checkAll })
 
 export const listMergeQueue = async () => ({ entries: recentEntries(await readQueue(), Date.now()) })
 

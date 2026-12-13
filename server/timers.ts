@@ -1,0 +1,116 @@
+export type TimerSafety = 'harmless' | 'outward'
+export type AppMode = 'test' | 'sandbox' | 'live'
+
+export interface TimerSpec {
+  name: string
+  label: string
+  everyMs: number
+  safety: TimerSafety
+  run: () => unknown
+}
+
+export interface TimerState {
+  name: string
+  label: string
+  everyMs: number
+  running: boolean
+  startedAt: string | null
+  lastAt: string | null
+  nextAt: string | null
+  error: string | null
+}
+
+interface Entry {
+  spec: TimerSpec
+  handle: ReturnType<typeof setInterval> | null
+  startedAt: number | null
+  lastAt: number | null
+  error: string | null
+}
+
+type Env = Record<string, string | undefined>
+
+export const appMode = (env: Env): AppMode => {
+  if (env.VITEST) return 'test'
+  return env.PR_REVIEW_SANDBOX || env.PR_REVIEW_DATA_DIR ? 'sandbox' : 'live'
+}
+
+export const mayRun = (safety: TimerSafety, mode: AppMode, env: Env): boolean => {
+  if (mode === 'test' || env.PR_REVIEW_TIMERS === 'off') return false
+  return mode === 'live' || safety === 'harmless'
+}
+
+export const createTimers = (env: Env, clock: () => number = Date.now) => {
+  const entries = new Map<string, Entry>()
+
+  const tick = async (entry: Entry): Promise<void> => {
+    entry.lastAt = clock()
+    try {
+      await entry.spec.run()
+      entry.error = null
+    } catch (error) {
+      entry.error = (error instanceof Error ? error.message : String(error)).slice(0, 240)
+      console.error(`[pr-review] timer ${entry.spec.name} failed`, error)
+    }
+  }
+
+  const stop = (entry: Entry) => {
+    if (entry.handle) clearInterval(entry.handle)
+    entry.handle = null
+    entry.startedAt = null
+  }
+
+  return {
+    register: (spec: TimerSpec): void => {
+      const before = entries.get(spec.name)
+      const wasRunning = before?.handle != null
+      if (before) stop(before)
+      const entry: Entry = { spec, handle: null, startedAt: null, lastAt: before?.lastAt ?? null, error: null }
+      entries.set(spec.name, entry)
+      if (wasRunning) start(entry)
+    },
+    startAll: (): void => {
+      for (const entry of entries.values()) start(entry)
+    },
+    stopAll: (): void => {
+      for (const entry of entries.values()) stop(entry)
+    },
+    runOnce: async (name: string): Promise<boolean> => {
+      const entry = entries.get(name)
+      if (!entry) return false
+      await tick(entry)
+      return true
+    },
+    states: (): TimerState[] =>
+      [...entries.values()].map(({ spec, handle, startedAt, lastAt, error }) => {
+        const from = Math.max(startedAt ?? 0, lastAt ?? 0)
+        return {
+          name: spec.name,
+          label: spec.label,
+          everyMs: spec.everyMs,
+          running: handle !== null,
+          startedAt: startedAt === null ? null : new Date(startedAt).toISOString(),
+          lastAt: lastAt === null ? null : new Date(lastAt).toISOString(),
+          nextAt: handle === null ? null : new Date(from + spec.everyMs).toISOString(),
+          error,
+        }
+      }),
+  }
+
+  function start(entry: Entry) {
+    stop(entry)
+    if (!mayRun(entry.spec.safety, appMode(env), env)) return
+    entry.startedAt = clock()
+    entry.handle = setInterval(() => void tick(entry), entry.spec.everyMs)
+    entry.handle.unref()
+  }
+}
+
+const holder = globalThis as { prReviewTimers?: ReturnType<typeof createTimers> }
+const timers = (holder.prReviewTimers ??= createTimers(process.env))
+
+export const registerTimer = timers.register
+export const startTimers = timers.startAll
+export const stopTimers = timers.stopAll
+export const runTimerOnce = timers.runOnce
+export const timerStates = timers.states

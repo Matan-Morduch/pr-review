@@ -1,3 +1,4 @@
+import { registerTimer } from './timers.ts'
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -242,12 +243,7 @@ const tick = async () => {
   }
 }
 
-const holder = globalThis as { prReviewJobsTimer?: ReturnType<typeof setInterval> }
-if (!process.env.VITEST) {
-  if (holder.prReviewJobsTimer) clearInterval(holder.prReviewJobsTimer)
-  holder.prReviewJobsTimer = setInterval(() => void tick(), TICK_MS)
-  holder.prReviewJobsTimer.unref()
-}
+registerTimer({ name: 'jobs', label: 'Jobs', everyMs: TICK_MS, safety: 'outward', run: tick })
 
 export const allJobs = async (): Promise<Job[]> => (await read()).jobs
 

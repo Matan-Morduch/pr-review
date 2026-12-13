@@ -1,3 +1,4 @@
+import { registerTimer } from './timers.ts'
 import { spawn } from 'node:child_process'
 import { spawnSsh } from './sshGate.ts'
 import { mkdir, readdir, rm, stat } from 'node:fs/promises'
@@ -86,9 +87,4 @@ export const dropOldMedia = async (now: number = Date.now()): Promise<void> => {
   }
 }
 
-const holder = globalThis as { prReviewMediaTimer?: ReturnType<typeof setInterval> }
-if (!process.env.VITEST) {
-  if (holder.prReviewMediaTimer) clearInterval(holder.prReviewMediaTimer)
-  holder.prReviewMediaTimer = setInterval(() => void dropOldMedia().catch(() => undefined), 6 * 60 * 60 * 1000)
-  holder.prReviewMediaTimer.unref()
-}
+registerTimer({ name: 'media', label: 'Old pictures', everyMs: 6 * 60 * 60 * 1000, safety: 'harmless', run: () => dropOldMedia() })

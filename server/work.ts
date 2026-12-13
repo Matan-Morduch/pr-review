@@ -1,3 +1,4 @@
+import { registerTimer } from './timers.ts'
 import { acceptRecommended, answerDecision, DECISION_SCOPES, DecisionError, type DecisionScope, decisionsOf, decisionsText, replaceDecisions, unsentDecisions, withDecisions } from '../src/work/decisions.ts'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
@@ -1087,22 +1088,9 @@ const runDailyChecks = async () => {
 }
 
 const CHECK_EVERY_MS = 10 * 60 * 1000
-const holder = globalThis as { prReviewWorkCheckTimer?: ReturnType<typeof setInterval> }
-if (!process.env.VITEST && !process.env.PR_REVIEW_DATA_DIR) {
-  if (holder.prReviewWorkCheckTimer) clearInterval(holder.prReviewWorkCheckTimer)
-  holder.prReviewWorkCheckTimer = setInterval(() => void runDailyChecks().catch((error: unknown) => console.error('[pr-review] daily spec check failed', error)), CHECK_EVERY_MS)
-  holder.prReviewWorkCheckTimer.unref()
-  const alertsHolder = globalThis as { prReviewAlertsTimer?: ReturnType<typeof setInterval> }
-  if (alertsHolder.prReviewAlertsTimer) clearInterval(alertsHolder.prReviewAlertsTimer)
-  alertsHolder.prReviewAlertsTimer = setInterval(() => void readAlertsHourly().catch((error: unknown) => console.error('[pr-review] the hourly alert read failed', error)), CHECK_EVERY_MS)
-  alertsHolder.prReviewAlertsTimer.unref()
-}
+registerTimer({ name: 'spec-check', label: 'Daily spec check', everyMs: CHECK_EVERY_MS, safety: 'outward', run: runDailyChecks })
+registerTimer({ name: 'alerts', label: 'Alert channels', everyMs: CHECK_EVERY_MS, safety: 'outward', run: readAlertsHourly })
 
 
 const WAKE_EVERY_MS = 2 * 60 * 1000
-const wakeHolder = globalThis as { prReviewWakeTimer?: ReturnType<typeof setInterval> }
-if (!process.env.VITEST) {
-  if (wakeHolder.prReviewWakeTimer) clearInterval(wakeHolder.prReviewWakeTimer)
-  wakeHolder.prReviewWakeTimer = setInterval(() => void wakeWaitingBuilds().catch((error: unknown) => console.error('[pr-review] waiting builds could not be checked', error)), WAKE_EVERY_MS)
-  wakeHolder.prReviewWakeTimer.unref()
-}
+registerTimer({ name: 'waiting-builds', label: 'Waiting builds', everyMs: WAKE_EVERY_MS, safety: 'outward', run: wakeWaitingBuilds })
