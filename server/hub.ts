@@ -27,6 +27,7 @@ import { openAsks } from '../src/review/threads'
 import { emptyReview, type ReviewState } from '../src/review/types'
 import { currentRun } from './claude.ts'
 import { DATA_DIR, githubToken, HttpError, readJson, writeJson } from './store.ts'
+import { bump } from './topics.ts'
 
 const CONFIG_FILE = path.join(DATA_DIR, 'config.json')
 const PROJECTS_FILE = path.join(DATA_DIR, 'projects.json')
@@ -754,6 +755,7 @@ export const loadHub = async (fresh: boolean, defaultRepo = process.env.PR_REVIE
     syncedAt: new Date().toISOString(),
   }
   cached = { at: Date.now(), hub }
+  bump('hub')
   return hub
 }
 

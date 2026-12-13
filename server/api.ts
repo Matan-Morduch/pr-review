@@ -1,5 +1,8 @@
 import { registerTimer, timerStates } from './timers.ts'
 import { eventsRoute } from './events.ts'
+import { openStream } from './stream.ts'
+import { connections, wrote } from './topics.ts'
+import './watchers.ts'
 import { actingAs } from './actor.ts'
 import { sandboxRoute } from './sandbox/route.ts'
 import { saveSecureAddress, secureAddress } from './secureAddress.ts'
@@ -304,6 +307,7 @@ const writeViewed = async (ref: PrRef, viewed: Record<string, string[]>) => {
   const temp = `${target}.tmp`
   await writeFile(temp, JSON.stringify(viewed))
   await rename(temp, target)
+  wrote(path.relative(DATA_DIR, target), JSON.stringify(viewed))
 }
 
 const readBody = async (req: IncomingMessage): Promise<unknown> => {
@@ -557,6 +561,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     return loadFileSource(requireRef(url), url.searchParams.get('path') ?? '', url.searchParams.get('sha') ?? '')
   }
   if (url.pathname === '/timers' && req.method === 'GET') return { timers: timerStates() }
+  if (url.pathname === '/stream/connections' && req.method === 'GET') return { open: connections() }
   if (url.pathname.startsWith('/events')) return eventsRoute(req.method ?? 'GET', url, () => requireJson(req))
   if (url.pathname.startsWith('/sandbox')) return sandboxRoute(req.method ?? 'GET', url)
   if (url.pathname === '/order-log' && req.method === 'GET') return { entries: await readOrderLog() }
@@ -849,6 +854,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
 
 export const apiMiddleware = (req: IncomingMessage, res: ServerResponse) => {
   const url = new URL(req.url ?? '/', 'http://localhost')
+  if (url.pathname === '/stream' && req.method === 'GET') return openStream(res)
   if (url.pathname === '/claude/events' && req.method === 'GET') {
     const ref = parsePrRef(url.searchParams.get('ref') ?? '', DEFAULT_REPO)
     if (ref) {

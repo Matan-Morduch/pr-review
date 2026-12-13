@@ -313,3 +313,11 @@ An ordering run that never reported back is marked "lost" in Ordering history af
 - An event with `undo` can be undone once with `POST /api/events/undo`. The undo checks first that nobody changed the ticket since.
 - `GET /api/events` reads it, with `ticket`, `pr`, `types`, `by`, `since` and `limit`. Counting events (clicks, waits, runs) are left out unless asked for.
 - `GET /api/events/measures` gives clicks per merged PR, the wait of things that need you, double runs and cost, for this week and last week.
+
+## The event stream
+
+The server tells the browser what changed, and the page fetches it. `GET /api/stream` sends the version of every topic on connect, then only "this topic is now at version n", at most every 200 ms.
+
+- A topic is bumped where the data is written: `writeJson` maps the file to its topic (`topicsOfFile` in `src/lib/topics.ts`), so a new data file is a topic of its own without any work. Runs, events, timers and the list of PRs bump theirs with `bump('runs')` (`server/topics.ts`).
+- What lives elsewhere (GitHub, Linear, the machines) is asked by timers in `server/watchers.ts`, only while a browser is connected.
+- `GET /api/stream/connections` says how many are open.

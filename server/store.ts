@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
+import { wrote } from './topics.ts'
 
 const run = promisify(execFile)
 
@@ -46,6 +47,8 @@ export const readJson = async (file: string): Promise<unknown> => {
 export const writeJson = async (file: string, value: unknown, mode?: number) => {
   await mkdir(path.dirname(file), { recursive: true })
   const temp = `${file}.tmp`
-  await writeFile(temp, JSON.stringify(value), mode === undefined ? undefined : { mode })
+  const text = JSON.stringify(value)
+  await writeFile(temp, text, mode === undefined ? undefined : { mode })
   await rename(temp, file)
+  wrote(path.relative(DATA_DIR, file), text)
 }

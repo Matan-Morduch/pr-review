@@ -43,6 +43,8 @@ const read = async (): Promise<DeskMarks> => {
   return fresh
 }
 
+export const deskMarks = async () => (await read()).marks
+
 let writing: Promise<unknown> = Promise.resolve()
 const change = (apply: (stored: DeskMarks) => DeskMarks): Promise<DeskMarks> => {
   const next = writing.then(async () => {

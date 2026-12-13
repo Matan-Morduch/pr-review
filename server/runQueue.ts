@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import type { RunRequest } from './claude.ts'
 import { DATA_DIR } from './store.ts'
+import { bump } from './topics.ts'
 
 export interface QueuedRun {
   ref: string
@@ -34,6 +35,7 @@ const save = () => {
   mkdirSync(DATA_DIR, { recursive: true })
   writeFileSync(`${QUEUE_FILE}.tmp`, JSON.stringify(load()))
   renameSync(`${QUEUE_FILE}.tmp`, QUEUE_FILE)
+  bump('runs')
 }
 
 export const queuedRun = (key: string): QueuedRun | null => load()[key] ?? null
