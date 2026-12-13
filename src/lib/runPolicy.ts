@@ -189,6 +189,8 @@ const NO_MERGE = [
 // Commands the repo leaves to Matan's own hands: the app never offers them as "Run it for me".
 const KEPT_FOR_MATAN = ['update-baseline', '* update-baseline', '* update-baseline *', '* run update-baseline*', '*/update-baseline*', '*update-baseline.*'].map(bash)
 
+const NO_BASELINE = ['yarn update-baseline*', 'yarn * update-baseline*', 'npm run update-baseline*', 'pnpm *update-baseline*'].map(bash)
+
 const NETWORK_TOOLS = ['wget', 'nc', 'ncat', 'netcat', 'telnet', 'socat', 'ftp', 'sftp', 'scp', 'rsync', 'ssh', 'httpie', 'http', 'https', 'xh']
 
 const SOURCE = ['go', 'ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'py', 'sql', 'proto', 'graphql', 'css', 'scss', 'vue', 'mod', 'sum']
@@ -215,6 +217,7 @@ export const denyRules = (found: RunPolicy): string[] => {
   if (found.tier === 'as-you') return [...KEPT_FOR_MATAN, ...NO_MERGE, ...NO_RISKY_PUSH]
   return [
     ...EDIT_DENIES[found.edits],
+    ...NO_BASELINE,
     ...NO_MERGE,
     ...(pushes(found) ? [...NO_RISKY_PUSH, ...(found.forceWithLease ? [] : NO_LEASE)] : [...NO_GIT_WRITES, ...NO_GH_WRITES.filter((rule) => !NO_MERGE.includes(rule)), ...NETWORK_TOOLS.map((tool) => bash(`${tool} *`))]),
     ...(found.curl === 'no' ? [bash('curl *')] : []),

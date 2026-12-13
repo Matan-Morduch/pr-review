@@ -132,6 +132,9 @@ describe('runs that push', () => {
     for (const command of ['gh pr merge 1 --squash', 'gh pr ready 1', 'gh api -X PUT repos/a/b/pulls/1/merge', 'git push --force', 'git push -f origin x', 'git push origin x --force', 'git push origin +x', 'git push origin master', 'git push origin HEAD:main', 'git push origin HEAD:refs/heads/master', 'git -C /a push origin main']) expect([command, bash(kind, command)]).toEqual([command, true])
     expect(denies(kind, 'mcp__linear__merge_diff')).toBe(true)
   })
+  it('no run updates the baseline the repo keeps for Matan', () => {
+    for (const kind of Object.keys(TIERS)) expect([kind, bash(kind, 'cd packages && yarn update-baseline')]).toEqual([kind, true])
+  })
   it('force-with-lease stays where branches are rebased', () => {
     for (const kind of ['restack', 'chat', 'work:launch', 'orchestrator-lead', 'job:implement']) expect([kind, bash(kind, 'git push --force-with-lease')]).toEqual([kind, false])
     for (const kind of ['review', 'job:fix', 'merge-fix', 'merge-checks', 'job:verify']) expect([kind, bash(kind, 'git push --force-with-lease origin x')]).toEqual([kind, true])
