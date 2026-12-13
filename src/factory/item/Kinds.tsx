@@ -147,6 +147,7 @@ export const TaskPlan = ({ work, saved, act }: { work: WorkView; saved: () => Pr
   const state = work.running && work.step?.name === 'task-run' ? 'running' : work.step?.status === 'error' ? 'failed' : task.report ? 'done' : 'idle'
   const steps = taskSteps(task.plan, task.reached, state, task.report)
   const asked = task.report?.status === 'waiting' ? task.report.runAsYou : undefined
+  const options = task.report?.status === 'waiting' ? (task.report.options ?? []) : []
   const run = commandRunOf(task)
   return (
     <>
@@ -156,6 +157,7 @@ export const TaskPlan = ({ work, saved, act }: { work: WorkView; saved: () => Pr
           <Row key={step.key} tone={STEP_TONE[step.state]} title={`${at + 1}. ${step.label}`} detail={step.note || task.plan[at]?.detail} actions={task.plan[at]?.asksFirst && <Pill tone="you">asks you first</Pill>} />
         ))}
       </ol>
+      {Object.keys(task.found).length > 0 && !task.approvedAt && <div className="sf-muted">Claude found: {Object.entries(task.found).map(([key, value]) => `${key} ${value}`).join(' · ')}</div>}
       {task.questions.length > 0 && !task.approvedAt && (
         <section className="sf-card">
           <h3>Claude asks</h3>
@@ -199,6 +201,22 @@ export const TaskPlan = ({ work, saved, act }: { work: WorkView; saved: () => Pr
           </div>
         </section>
       )}
+      {options.length > 0 && !work.running && (
+        <section className="sf-card" id="task-options" aria-label="Claude waits for your choice">
+          <h3>{task.report?.waitingFor || 'Claude waits for your choice'}</h3>
+          <ul className="sf-group">
+            {options.map((option) => (
+              <Row
+                key={option.key}
+                title={option.label}
+                pill={task.report?.recommended === option.key && <Pill tone="moving">Recommended</Pill>}
+                detail={option.detail}
+                actions={<Btn onClick={() => act(() => runWorkStep(work.id, { step: 'task-run', approve: `${task.report?.waitingFor || 'the next step'} Matan chose: ${option.label}` }))}>Choose</Btn>}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
       {run && run.status !== 'running' && (
         <details open={run.status === 'failed'}>
           <summary>{run.status === 'done' ? 'The command ran' : 'The command failed'}</summary>
@@ -213,6 +231,12 @@ export const TaskPlan = ({ work, saved, act }: { work: WorkView; saved: () => Pr
             <div className="sf-row-detail">
               Tested: {task.report.tested}
             </div>
+          )}
+          {task.report.logs && <div className="sf-row-detail">Production logs: {task.report.logs}</div>}
+          {task.report.ticket && (
+            <a href={`https://linear.app/sayanchor/issue/${task.report.ticket}`} target="_blank" rel="noreferrer">
+              {task.report.ticket}
+            </a>
           )}
         </section>
       )}

@@ -20,5 +20,8 @@ export const useKeptText = (key: string, id: string, initial = ''): [string, (te
   ]
 }
 
+export const readKept = (item: string, what: string): string => readText(window.localStorage, VIEW_KEY, `${item}:${what}`)
+export const saveKept = (item: string, what: string, text: string) => saveText(window.localStorage, VIEW_KEY, `${item}:${what}`, text)
+
 // Filters and switches of one item: `<item>:<what>`.
 export const useKept = (item: string, what: string, initial: string) => useKeptText(VIEW_KEY, `${item}:${what}`, initial)
