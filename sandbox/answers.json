@@ -1,4 +1,5 @@
 [
+  {"match": "^Make a rule of a review request", "opens": 14830, "delayMs": 800, "text": {"prUrl": "https://github.com/anchor-g/mono/pull/14830", "summary": "Wrap an error with the id of what it is about, so the log says which one failed."}},
   {"match": "^Pre-review of anchor-g/mono#14167", "delayMs": 1500, "tools": [{"name": "Bash", "input": {"command": "git diff origin/master...HEAD"}}], "text": {"findings": [{"path": "services/billing/part14167.go", "line": 3, "text": "With no default card the fallback charges the oldest card, also when it is expired."}, {"path": null, "line": null, "text": "The fallback has no test for a vendor without any card."}]}},
   {"match": "^Pre-review of ", "delayMs": 800, "text": {"findings": []}},
   {"match": "^A fresh Claude session read ", "delayMs": 1500, "text": "1. Fixed, with a test.\n2. Added the test."},

@@ -247,6 +247,10 @@ review(14740, { target: { ...target(14740), cwd: `${root}/home/homebox/wt/14740`
 review(14140, { target: { ...target(14140), cwd: `${root}/home/homebox/wt/14140`, worktree: `${root}/home/homebox/wt/14140` } })
 review(14736, { approval: { sha: byNumber(14736).sha, at: ago(20 * MIN), fingerprint: 'sandbox' }, cycles: [cycle(1, byNumber(14736))] })
 review(14166, { approval: { sha: byNumber(14166).sha, at: ago(3 * HOUR), fingerprint: 'sandbox' }, cycles: [cycle(1, byNumber(14166))] })
+// The same request as in #14737, in two reviews that are over.
+const askedBefore = (number, text) => review(number, { nextCommentId: 2, approval: { sha: byNumber(number).sha, at: ago(5 * HOUR), fingerprint: 'sandbox' }, cycles: [cycle(1, byNumber(number), { startedAt: ago(3 * DAY), comments: [comment(1, text, { createdAt: ago(3 * DAY) })], sentAt: ago(3 * DAY), finishedAt: ago(2.9 * DAY), repliesRead: true, summary: 'Done.', replies: [{ id: 1, status: 'done', text: 'Done.' }] })] })
+askedBefore(14734, 'Wrap errors with the invoice id')
+askedBefore(13838, 'Please wrap the error with the invoice id.')
 const keysOf = (number) => Object.fromEntries(byNumber(number).files.map((file) => [file.path, parsePatch(file.patch).lines.map((line) => line.key)]))
 const step = (id, parentId, title, why, paths, over = {}) => ({ id, parentId, title, calledBy: [], kind: 'code', defines: [], why, changedSinceLastCycle: false, keys: Object.fromEntries(Object.entries(keysOf(14737)).filter(([file]) => paths.includes(file))), ...over })
 const returnSteps = [
@@ -321,6 +325,8 @@ transcript('dev-vm', target(14737).cwd, uuid('pr-14737'), [
 ])
 
 save('herdr.json', { 'dev-vm': [{ name: 'ancr-5737-s4', agent: 'claude', agent_status: 'blocked', pane_id: 'p-1', workspace_label: 'ancr-5737-s4', terminal_title_stripped: 'Keep the return button on cancelled invoices?' }] })
-save('later.json', { 14790: lateFeeFix })
+const RULE = 'Wrap an error with the id of what it is about, so the log says which one failed.'
+const rulePr = { repo: REPO, number: 14830, title: 'docs: review skill, errors name what they are about', state: 'OPEN', draft: true, base: 'master', head: 'rule-wrap-errors', sha: sha('rule-14830'), files: [{ path: '.claude/skills/code-review/SKILL.md', status: 'modified', patch: `@@ -3,2 +3,3 @@\n - Say why, not what.\n - One topic per function.\n+- ${RULE}`, content: `# Review\n\n- Say why, not what.\n- One topic per function.\n- ${RULE}\n` }], checks: 'PENDING' }
+save('later.json', { 14790: lateFeeFix, 14830: rulePr })
 save('answers.json', JSON.parse(readFileSync(new URL('./answers.json', import.meta.url), 'utf8')))
 console.log(`Seeded ${prs.length} PRs, ${tickets.length} tickets and ${work.length} work items in ${root}`)

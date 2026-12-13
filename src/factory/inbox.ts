@@ -642,7 +642,7 @@ const laterSteps = (context: Context): InboxRow[] => {
       ? [rowOf({ key: `fold:${prId(facts.foldAudit.repo, facts.foldAudit.number)}`, item: prId(facts.foldAudit.repo, facts.foldAudit.number), pr: facts.foldAudit, rule: 'fold-audit', bucket: 'new', what: 'Check one folded step', detail: `Picked at random from today's folded steps · "${facts.foldAudit.step}"`, since: facts.foldAudit.at, effort: '~1 min', primary: facts.foldAudit.check })]
       : []),
     ...(facts.ruleProposals ?? []).map((rule) =>
-      rowOf({ key: `rule:${rule.id}`, item: `rule:${rule.id}`, rule: 'make-a-rule', bucket: 'new', what: 'Make it a rule?', subject: '', name: rule.wish, detail: `You asked ${rule.times} times this week to "${rule.wish}" · ${rule.prs.map((number) => `#${number}`).join(', ')}`, since: rule.at, primary: rule.yes, secondary: [rule.no], signature: rule.id }),
+      rowOf({ key: `rule:${rule.id}`, item: `rule:${rule.id}`, rule: 'make-a-rule', bucket: 'new', what: 'Make it a rule?', subject: '', name: rule.wish, detail: `You asked ${rule.times} times for "${rule.wish}" · ${rule.prs.map((number) => `#${number}`).join(', ')}`, since: rule.at, primary: rule.yes, secondary: [rule.no], signature: rule.id }),
     ),
     ...(facts.reopened ?? []).map((item) =>
       rowOf({ key: `reopened:${item.ticket}:${item.by}`, item: context.ids.ofTicket(item.ticket), project: item.ticket, rule: 'reopened', bucket: 'blocked', what: 'Reopened', subject: `${item.ticket} ${item.title}`, name: item.title, detail: `${item.by} · ${item.detail}`, since: item.at, primary: open('Open', projectHref(item.ticket)) }),

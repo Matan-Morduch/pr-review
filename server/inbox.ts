@@ -28,7 +28,9 @@ import { allMachines, DEFAULT_MACHINE, machineStatuses, placements } from './mac
 import { listMergeQueue } from './mergeQueue.ts'
 import { loadOrchestrator } from './orchestrator.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
+import { foldAuditFact } from './foldAudit.ts'
 import { preReviewFacts } from './preReview.ts'
+import { ruleProposalFacts } from './ruleProposals.ts'
 import { timerStates } from './timers.ts'
 import { stampOf } from './topics.ts'
 import { activeWaits } from './waits.ts'
@@ -191,6 +193,8 @@ const gatherFacts = async (): Promise<{ facts: InboxFacts; loading: string[] }> 
     timers: timerStates(),
     preReview: await preReviewFacts(projects, hub.value?.viewer ?? ''),
     ...autopilot,
+    foldAudit: await foldAuditFact(),
+    ruleProposals: await ruleProposalFacts(),
     unreachable: [...readingsDown(readings), ...projectsDown(projects)],
   }
   return { facts, loading: readings.filter((reading) => reading.loading).map((reading) => reading.name) }

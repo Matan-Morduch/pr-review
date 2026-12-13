@@ -1,3 +1,4 @@
+import { StoppedFolds } from '../review/StoppedFolds'
 import { useState } from 'react'
 import { fetchSkipReview, saveSkipReview, type SkipReviewSettings } from '../../api'
 import { changeShared, setFlag } from '../../lib/settings'
@@ -62,6 +63,7 @@ export const Review = ({ values }: { values: SharedSettings }) => {
           detail="Renames identical apart from names, moved code, generated code that regenerates the same"
           actions={<Switch on={values.review.foldProven} label="Fold proven mechanical steps" onChange={(foldProven) => changeShared((before) => ({ ...before, review: { ...before.review, foldProven } }))} />}
         />
+        <StoppedFolds />
         <Row
           title="Never fold"
           detail={values.review.neverFold.map((rule) => rule.name).join(', ') || 'Nothing: every proven mechanical step folds'}
