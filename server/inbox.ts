@@ -7,10 +7,12 @@ import { type ReviewFact, reviewFact } from '../src/factory/reviewFact.ts'
 import { reviewRequests, type SearchedPr, teamQuery, teamWords } from '../src/factory/teamWords.ts'
 import { type HubPr, type HubProject, type Hub, ownStatus, withParentsAndStatus } from '../src/hub/hub.ts'
 import { isFinished } from '../src/hub/hubFold.ts'
+import { DESK_TOPICS } from '../src/lib/topics.ts'
 import { keepLoadedProjects } from '../src/hub/keepLoaded.ts'
 import { newNotes, noteKey } from '../src/hub/improve.ts'
 import type { ReviewState } from '../src/review/types.ts'
 import { loadAutomation } from './automation.ts'
+import { autopilotFacts } from './autopilotRun.ts'
 import { activeRuns } from './claude.ts'
 import { gatherDesk, readDeskMarks } from './desk.ts'
 import { events } from './events.ts'
@@ -26,6 +28,7 @@ import { loadOrchestrator } from './orchestrator.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { preReviewFacts } from './preReview.ts'
 import { timerStates } from './timers.ts'
+import { stampOf } from './topics.ts'
 import { activeWaits } from './waits.ts'
 import { listWork, loadAlerts } from './work.ts'
 
@@ -152,6 +155,7 @@ const gatherFacts = async (): Promise<{ facts: InboxFacts; loading: string[] }> 
     loadAlerts(),
     allMachines(),
   ])
+  const autopilot = await autopilotFacts()
   const projects = hub.value?.projects ?? []
   const live = projects.filter((project) => !isFinished(project))
   const perProject = await Promise.all(
@@ -188,18 +192,20 @@ const gatherFacts = async (): Promise<{ facts: InboxFacts; loading: string[] }> 
     machines: await machineFacts(machines.value?.statuses ?? [], projects, work.items),
     timers: timerStates(),
     preReview: await preReviewFacts(projects, hub.value?.viewer ?? ''),
+    ...autopilot,
     unreachable: [...readingsDown(readings), ...projectsDown(projects)],
   }
   return { facts, loading: readings.filter((reading) => reading.loading).map((reading) => reading.name) }
 }
 
 type Gathered = Awaited<ReturnType<typeof gatherFacts>>
-let gathered: { at: number; facts: Promise<Gathered> } | null = null
+let gathered: { at: number; stamp: number; facts: Promise<Gathered> } | null = null
 
 // Several pages ask at the same moment; they share one reading.
 const factsNow = (): Promise<Gathered> => {
-  if (!gathered || Date.now() - gathered.at > REUSE_FACTS_MS) {
-    const reading = { at: Date.now(), facts: gatherFacts() }
+  const stamp = stampOf(DESK_TOPICS)
+  if (!gathered || gathered.stamp !== stamp || Date.now() - gathered.at > REUSE_FACTS_MS) {
+    const reading = { at: Date.now(), stamp, facts: gatherFacts() }
     reading.facts.then(
       () => (reading.at = Date.now()),
       () => (gathered = null),

@@ -3,7 +3,7 @@ import { acceptRecommended, answerDecision, DECISION_SCOPES, DecisionError, type
 import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { watchNewProject } from './automation.ts'
+import { watchNewProject, watchStandaloneFix } from './automation.ts'
 import { isPaused, unlessPaused } from './autopilot.ts'
 import { noteMovesOf, rememberStates } from './ticketMoves.ts'
 import { currentRun, type OnFinish, startRun, stopRun } from './claude.ts'
@@ -1056,7 +1056,7 @@ export const adoptFixTicket = async (id: string): Promise<WorkView> => {
   const ticket = fixTicketOf(item)
   if (!ticket) throw new HttpError(409, 'No Linear ticket found for this fix')
   const [project, assigned] = await Promise.all([ensureProjectFor(ticket), assignTicketToMe(ticket).catch(() => false)])
-  if (project === 'added') await watchNewProject(ticket)
+  if (project === 'added') await watchStandaloneFix(ticket)
   console.log(`[pr-review] fix of ${id}: ${ticket} ${project === 'added' ? 'added as a project' : 'already in a project'}${assigned ? ', assigned to you' : ''}`)
   return viewOf(await change(id, (current) => ({ ...current, fixTicket: { ticket, project, assigned } })))
 }

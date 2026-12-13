@@ -69,7 +69,7 @@ describe('Autopilot on the server', { timeout: 30_000 }, () => {
     await run.passNow(PROJECT)
     expect(jobs().filter((job) => job.kind === 'investigate')).toHaveLength(0)
     await call('POST', '/autopilot/pause', { paused: false })
-    expect(await call('POST', '/autopilot/preview', { project: PROJECT })).toEqual({ text: 'starts 1 investigation and proposes 3 tickets now' })
+    expect(await call('POST', '/autopilot/preview', { project: PROJECT })).toEqual({ text: 'starts 1 investigation now' })
   })
 
   it('investigates a new bug by itself, then asks before the fix', async () => {

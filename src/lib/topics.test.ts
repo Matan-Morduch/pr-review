@@ -115,3 +115,20 @@ it('a snooze that ended in between counts once', () => {
   expect(snoozesEnded(marks, START - 1, START)).toBe(true)
   expect(snoozesEnded(marks, START, START + 1000)).toBe(false)
 })
+
+describe('stampOf', () => {
+  it('changes with the topics it is asked about, even twice in the same moment, and with no others', async () => {
+    const { createTopics } = await import('../../server/topics.ts')
+    const topics = createTopics(() => 1000)
+    const seen = [topics.stampOf(['jobs', 'hub'])]
+    topics.bump('activity')
+    expect(topics.stampOf(['jobs', 'hub'])).toBe(seen[0])
+    topics.bump('jobs')
+    seen.push(topics.stampOf(['jobs', 'hub']))
+    topics.bump('hub')
+    seen.push(topics.stampOf(['jobs', 'hub']))
+    topics.bump('hub')
+    seen.push(topics.stampOf(['jobs', 'hub']))
+    expect(new Set(seen).size).toBe(4)
+  })
+})

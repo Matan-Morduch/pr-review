@@ -16,6 +16,8 @@ import { alertToReuse } from '../src/work/work.ts'
 import { type ActionId, ACTIONS, cleanLevels, headerText, type Levels, type Policy, rowOf } from '../src/factory/autopilot.ts'
 import { AUTOPILOT_BAD, type BadNews, PROPOSAL_ACCEPTED, PROPOSAL_DISMISSED, recordOf } from '../src/factory/autopilotRecord.ts'
 import { type Candidate, candidatesOf, checkComment, planOf, previewText, STANDALONE } from '../src/factory/autopilotWork.ts'
+import { budgetFact, proposalFacts } from '../src/factory/inboxAutopilot.ts'
+import type { InboxFacts } from '../src/factory/inboxTypes.ts'
 import { type ActsDone, isWaiting, type Proposal, proposalCards, reconcileProposals, withAct } from '../src/factory/proposals.ts'
 import { isDue, keptItems, sendAtOf, type SendItem, sendItemOf, waitsToSend } from '../src/factory/sendQueue.ts'
 
@@ -113,6 +115,8 @@ const enqueue = async (candidate: Candidate): Promise<void> => {
   events.note({ type: 'send.queued', by: 'app', ticket: candidate.project, text: `Waiting to send: ${candidate.title}`, data: { project: candidate.project, action: candidate.action, key: candidate.key } })
 }
 
+const stoppedByLimit = new Map<string, number>()
+
 // The next pass tries again, so the same failure is told once a day and not every minute.
 const noteFailure = async ({ title, project, action, key }: Candidate, error: unknown): Promise<void> => {
   console.error(`[pr-review] Autopilot could not do "${title}"`, error)
@@ -138,6 +142,7 @@ const pass = async (project: string): Promise<void> => {
     const waits = !candidate.clicked && candidate.action !== 'ticket-fix' && waitsToSend(candidate) !== null
     await (waits ? enqueue(candidate) : doIt(candidate, 'app')).catch((error: unknown) => noteFailure(candidate, error))
   }
+  stoppedByLimit.set(project, plan.skip.filter(({ why }) => why === 'cap' || why === 'budget').length)
   await limitNews()
 }
 
@@ -221,9 +226,13 @@ const recordsOf = async (project: string, levels: Levels) => {
 
 const previewFor = async (project: string, policy: Policy): Promise<string> => {
   const store = await readAutopilot()
-  const done = answered(project, (await readProposals()).proposals, await readQueue())
+  const { proposals } = await readProposals()
+  const done = answered(project, proposals, await readQueue())
   const candidates = (await candidatesFor(project, policy)).filter((candidate) => !done.has(candidate.key))
-  return previewText(planOf(candidates, await contextOf(store, policy, null)))
+  const plan = planOf(candidates, await contextOf(store, policy, null))
+  // What you are asked already is not news.
+  const asked = new Set(proposals.filter((proposal) => proposal.state === 'open').map((proposal) => proposal.key))
+  return previewText({ ...plan, propose: plan.propose.filter((candidate) => !asked.has(candidate.key)) })
 }
 
 export const autopilotStatus = async (project: string | null) => {
@@ -343,6 +352,11 @@ const actOnProposals = async (body: Record<string, unknown>) => {
     return finish(started > 0 ? `Started ${started === 1 ? chosen[0].title : `${started} of ${chosen.length}`}` : 'Not needed any more')
   })
 }
+
+export const autopilotFacts = async (): Promise<Pick<InboxFacts, 'proposals' | 'budget'>> => ({
+  proposals: proposalFacts((await listProposals(null)).cards),
+  budget: budgetFact(await limitNews(), [...stoppedByLimit.values()].reduce((sum, count) => sum + count, 0)),
+})
 
 export const listSendQueue = async () => {
   const [items, { workHours }] = await Promise.all([readQueue(), readAutopilot()])

@@ -41,7 +41,8 @@ export const firstStore = (automation: OldProjects | null, tracked: string[], no
     limits: START_LIMITS,
     workHours: START_WORK_HOURS,
     onForNew: true,
-    standalone: { on: tickets.length === 0, levels: newLevels(), since: now },
+    // A fix of an alert did everything by itself until now; only looking into new alerts is new, and that waits for your switch.
+    standalone: { on: tickets.length === 0, levels: tickets.length === 0 ? newLevels() : levelsOfToday(true), since: now },
     projects: Object.fromEntries(tickets.map((ticket) => [ticket, { levels: levelsOfToday(old[ticket]?.settings?.auto ?? true), since: now }])),
   }
 }
@@ -81,12 +82,12 @@ export const policyOfProject = (store: AutopilotStore, ticket: string): ProjectP
 }
 
 // A project gets its table the first time the app meets it, so a later change of the defaults never changes it behind your back.
-export const giveTable = async (ticket: string): Promise<{ added: boolean; on: boolean }> => {
+export const giveTable = async (ticket: string, standalone = false): Promise<{ added: boolean; on: boolean }> => {
   let added = false
   const store = await changeAutopilot((before) => {
     if (before.projects[ticket]) return before
     added = true
-    return { ...before, projects: { ...before.projects, [ticket]: { levels: newLevels(), since: null } } }
+    return { ...before, projects: { ...before.projects, [ticket]: { levels: standalone ? before.standalone.levels : newLevels(), since: null } } }
   })
   return { added, on: store.onForNew }
 }

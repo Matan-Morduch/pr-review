@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { changeRollouts, dismissAutomationNotice, dismissDevtestBug, saveBugHold, fetchAutomation, fetchJobs, fetchPeople, fetchSlackChannels, type JobView, loadSlackChannels, pollAutomation, requestJob, saveAutomationSettings, stopJob } from '../api'
 import { ActionButton } from '../components/ActionButton'
 import { ClaudeText } from '../components/Markdown'
+import { AutopilotTable } from '../factory/AutopilotTable'
 import { prefetchBug } from './bugDetail'
 import { BugSheet } from './BugSheet'
 import { BugPopup, DevtestReport } from './DevtestReport'
@@ -235,7 +236,7 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
   }
   const settings = draft ?? view?.settings ?? null
   const changed = draft !== null && view !== null && JSON.stringify(draft) !== JSON.stringify(view.settings)
-  const save = (next: ProjectSettings) => act(() => saveAutomationSettings(ticket, next)).then(() => setDraft(null))
+  const save = (next: ProjectSettings) => act(async () => saveAutomationSettings(ticket, { ...next, auto: (await fetchAutomation(ticket)).settings.auto })).then(() => setDraft(null))
   const stillOpen = view ? openBugs(view.bugs) : []
   const fresh = stillOpen.filter((bug) => bug.isNew).length
   const prStates: PrStates = Object.fromEntries([...teamPrs, ...prs].map((pr) => [pr.number, pr.state]))
@@ -765,14 +766,8 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
                   </ActionButton>
                 )}
               </div>
+              <AutopilotTable project={ticket} onChanged={() => act(() => fetchAutomation(ticket)).then(loadJobs)} />
               <div className="inset-list">
-                <label className="opt-row">
-                  <span className="opt-text">
-                    <span className="opt-name">Automatic actions</span>
-                    <span className="opt-note">The app acts by itself: investigates new bugs, starts fixes, watches merged fixes until they are on demo, then dev tests them. It never merges.</span>
-                  </span>
-                  <input className="switch" type="checkbox" role="switch" checked={settings.auto} onChange={() => save({ ...settings, auto: !settings.auto })} />
-                </label>
                 <label className="opt-row">
                   <span className="opt-text">
                     <span className="opt-name">Fullstack developer</span>

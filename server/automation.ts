@@ -398,7 +398,13 @@ export const setSwitch = async (ticket: string, auto: boolean): Promise<void> =>
   })
 }
 
-export const watchNewProject = async (ticket: string, wanted?: boolean): Promise<void> => setSwitch(ticket, wanted ?? (await giveTable(ticket)).on)
+export const watchNewProject = async (ticket: string): Promise<void> => setSwitch(ticket, (await giveTable(ticket)).on)
+
+// You asked to follow this fix, so it is on; what it may do by itself is the policy for bugs without a feature.
+export const watchStandaloneFix = async (ticket: string): Promise<void> => {
+  await giveTable(ticket, true)
+  await setSwitch(ticket, true)
+}
 
 let afterPoll: (ticket: string, before: BugTicket[], after: BugTicket[]) => void = () => undefined
 export const onBugsPolled = (follow: typeof afterPoll) => {
