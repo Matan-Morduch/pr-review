@@ -28,10 +28,11 @@ export interface DeskCandidate {
 
 export type DeskArea = 'escalation' | 'production' | 'other'
 
-export type DeskGroup = 'you' | 'working' | 'ignored' | 'parked'
+export type DeskGroup = 'you' | 'new' | 'working' | 'ignored' | 'parked'
 
 export interface DeskItem {
   key: string
+  page?: string
   kind: DeskKind
   project: string
   code: string
@@ -65,9 +66,10 @@ export const sigOf = (candidate: Pick<DeskCandidate, 'state' | 'note' | 'at'>): 
 
 const GROUP_ORDER: Record<DeskGroup, number> = {
   you: 0,
-  working: 1,
-  ignored: 2,
-  parked: 3,
+  new: 1,
+  working: 2,
+  ignored: 3,
+  parked: 4,
 }
 
 export const buildDesk = (candidates: DeskCandidate[], stored: DeskMarks, now: Date, projectOrder: string[] = []): DeskItem[] => {

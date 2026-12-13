@@ -50,7 +50,8 @@ export const withMark = (stored: InboxMarks, row: InboxRow, request: MarkRequest
   const put = (mark: InboxMark): InboxMarks => ({ ...stored, marks: prune({ ...stored.marks, [row.key]: { ...mark, at: now.toISOString() } }, now.getTime()) })
   switch (request.action) {
     case 'clear':
-      return put({ at: '', cleared: signature })
+      // A stopped merge never leaves quietly: it waits under Later, where it is counted.
+      return put(row.mutable ? { at: '', cleared: signature } : { ...before, snoozed: { change: signature } })
     case 'unclear':
       return put({ ...before, cleared: undefined })
     case 'unsnooze':

@@ -1,4 +1,4 @@
-import type { HubProject, PrStatus } from './hub'
+import type { PrStatus } from './hub'
 
 export type Attention = 'you-now' | 'you' | 'machine' | 'settled' | 'idle'
 
@@ -17,7 +17,3 @@ const ATTENTION: Record<PrStatus, Attention> = {
 }
 
 export const attentionOf = (status: PrStatus): Attention => ATTENTION[status]
-
-export const waitsOnYou = (status: PrStatus) => attentionOf(status).startsWith('you')
-
-export const projectNeedsYou = (project: Pick<HubProject, 'prs'>) => project.prs.some((pr) => waitsOnYou(pr.status))

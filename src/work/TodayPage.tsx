@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
-import { fetchActiveRuns, fetchWorkList, type WorkView } from '../api'
+import { fetchActiveRuns } from '../api'
 import { useHub } from '../hub/useHub'
 import { Drawer, HubTopBar } from '../hub/Chrome'
 import { useMergeQueue } from '../lib/mergeQueue'
 import { openPage } from '../lib/pageHistory'
 import { timeAgo } from '../lib/time'
+import { needsYouOf } from '../factory/inboxDesk'
+import type { InboxView } from '../factory/inboxTypes'
+import { useDesk } from '../hub/useDesk'
 import { type ActiveRun, buildToday, type NeedsYou } from './today'
 import { watchTopics } from '../lib/stream/useTopic'
 import './work.css'
@@ -16,14 +19,17 @@ const follow = (href: string) => (event: { preventDefault: () => void }) => {
 
 const prLink = (owner: string, repo: string, number: number) => `?pr=${encodeURIComponent(`${owner}/${repo}#${number}`)}`
 
-export const NeedsYouList = ({ entries, loading }: { entries: NeedsYou[]; loading: boolean }) => (
+export const needsYouText = (inbox: InboxView | null) => (!inbox ? '' : inbox.count === 0 ? 'Nothing needs you.' : `${inbox.count} thing${inbox.count === 1 ? '' : 's'} need${inbox.count === 1 ? 's' : ''} you.`)
+
+export const NeedsYouList = ({ entries, loading, error }: { entries: NeedsYou[]; loading: boolean; error: string | null }) => (
   <section className="wk-panel attn-you" aria-label="Needs you">
     <div className="wk-panel-head">
       <h2>Needs you</h2>
       {entries.length > 0 && <span className="count-badge count-you">{entries.length}</span>}
     </div>
-    {loading && <div className="muted">Loading…</div>}
-    {!loading && entries.length === 0 && <div className="muted">Nothing needs you.</div>}
+    {error && <div className="muted">Could not refresh, so this may be out of date: {error}</div>}
+    {loading && !error && <div className="muted">Loading…</div>}
+    {!loading && !error && entries.length === 0 && <div className="muted">Nothing needs you.</div>}
     {entries.map((entry) => (
       <a key={entry.key} className="wk-row wk-need" href={entry.href} onClick={follow(entry.href)}>
         <span className="wk-need-what">{entry.what}</span>
@@ -41,16 +47,13 @@ export const TodayPage = () => {
   const { hub, error } = useHub()
   const { entries } = useMergeQueue()
   const [runs, setRuns] = useState<ActiveRun[]>([])
-  const [work, setWork] = useState<WorkView[]>([])
+  const { inbox, error: inboxError } = useDesk()
   useEffect(() => {
     document.title = 'Today — PR Review'
-    const load = () => {
-      const runsNow = fetchActiveRuns().then((answer) => setRuns(answer.runs), () => undefined)
-      return Promise.all([runsNow, fetchWorkList().then((answer) => setWork(answer.items), () => undefined)])
-    }
-    return watchTopics(['work', 'runs'], load, { downMs: 20_000 })
+    const load = () => fetchActiveRuns().then((answer) => setRuns(answer.runs), () => undefined)
+    return watchTopics(['runs'], load, { downMs: 20_000 })
   }, [])
-  const today = buildToday(hub?.projects ?? [], entries, runs, work, new Date())
+  const today = buildToday(hub?.projects ?? [], entries, runs, new Date())
   const date = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date())
   return (
     <div className="app">
@@ -60,12 +63,12 @@ export const TodayPage = () => {
         <div className="hub-head">
           <h1>Today</h1>
           <span className="muted">
-            {date}. {today.needsYou.length === 0 ? 'Nothing needs you.' : `${today.needsYou.length} thing${today.needsYou.length === 1 ? '' : 's'} need${today.needsYou.length === 1 ? 's' : ''} you.`}{' '}
+            {date}. {needsYouText(inbox)}{' '}
             {today.onTheirWay.length > 0 ? `${today.onTheirWay.length} pull request${today.onTheirWay.length === 1 ? ' is' : 's are'} on ${today.onTheirWay.length === 1 ? 'its' : 'their'} way to master.` : ''}
           </span>
         </div>
         {error && <div className="banner banner-error">Could not load the projects: {error}</div>}
-        <NeedsYouList entries={today.needsYou} loading={!hub} />
+        <NeedsYouList entries={needsYouOf(inbox?.blocked ?? [])} loading={!inbox} error={inboxError} />
         <div className="wk-columns wk-columns-2">
           <section className="wk-panel" aria-label="On their way to master">
             <div className="wk-panel-head">

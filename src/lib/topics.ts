@@ -7,7 +7,7 @@ export const prTopic = (pr: { repo: string; number: number }) => `pr:${pr.repo}#
 export const workTopic = (id: string) => `work:${id}`
 
 // What the list of things that need you is made of.
-export const DESK_TOPICS = ['desk', 'inbox', 'hub', 'jobs', 'work', 'runs', 'improvements', 'orchestrators', 'waits']
+export const DESK_TOPICS = ['desk', 'inbox', 'hub', 'jobs', 'work', 'runs', 'improvements', 'orchestrators', 'waits', 'merge-queue', 'alerts', 'automation', 'machines', 'herdr', 'reviews', 'improve']
 export const AGENT_TOPICS = ['jobs', 'runs', 'work', 'herdr']
 
 const ITEM_TOPICS = [...DESK_TOPICS, 'events', 'merge-queue']
@@ -62,7 +62,7 @@ export const topicsOfFile = (relative: string): string[] => {
     return id && parts.length === 2 ? ['work', workTopic(id)] : []
   }
   const pr = PR_FILE.exec(name)
-  if (pr && (folder === '' || folder === 'explain')) return [prTopic({ repo: `${pr[1]}/${pr[2]}`, number: Number(pr[3]) })]
+  if (pr && (folder === '' || folder === 'explain')) return [prTopic({ repo: `${pr[1]}/${pr[2]}`, number: Number(pr[3]) }), ...(pr[4] && folder === '' ? ['reviews'] : [])]
   if (folder !== '') return []
   const stem = name.replace(/\.jsonl?$/, '')
   if (stem === name || SILENT.has(stem)) return []

@@ -23,11 +23,14 @@ import { investigationState } from '../src/work/work.ts'
 import { hiddenByWait, waitCandidates } from '../src/hub/waits.ts'
 import { activeWaits } from './waits.ts'
 import { loadHub } from './hub.ts'
+import { loadInbox, markInbox } from './inbox.ts'
 import { listImprovements } from './improvements.ts'
 import { allJobs } from './jobs.ts'
 import { loadOrchestrator } from './orchestrator.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { listWork } from './work.ts'
+import { deskFromInbox, inboxKeyOf } from '../src/factory/inboxDesk.ts'
+import type { InboxView } from '../src/factory/inboxTypes.ts'
 import { clampSnooze } from '../src/hub/snooze.ts'
 
 const FILE = path.join(DATA_DIR, 'desk.json')
@@ -105,13 +108,29 @@ export const gatherDesk = async (): Promise<{ candidates: DeskCandidate[]; order
   return { candidates: shown, order: hub.projects.map((project) => project.ticket) }
 }
 
-export const loadDesk = async (): Promise<{ items: DeskItem[]; areas: ProjectAreas }> => {
-  const [{ candidates, order }, marks] = await Promise.all([gatherDesk(), readDeskMarks()])
-  const items = buildDesk(candidates, marks, new Date(), order)
-  return { items, areas: marks.areas ?? {} }
+export interface DeskView {
+  items: DeskItem[]
+  areas: ProjectAreas
+  inbox: InboxView
 }
 
-export const tagProjectArea = async (body: Record<string, unknown>): Promise<{ items: DeskItem[]; areas: ProjectAreas }> => {
+// The Inbox decides what needs you; the Desk only adds what is running and what you opened earlier.
+export const loadDesk = async (): Promise<DeskView> => {
+  const [{ candidates, order }, marks, inbox] = await Promise.all([gatherDesk(), readDeskMarks(), loadInbox()])
+  const now = new Date()
+  return { items: deskFromInbox(inbox, buildDesk(candidates, marks, now, order), marks, order, now), areas: marks.areas ?? {}, inbox }
+}
+
+const INBOX_ACTION: Record<string, Record<string, unknown>[]> = { done: [{ action: 'clear' }], ignore: [{ action: 'snooze', untilWhat: 'change' }], unignore: [{ action: 'unsnooze' }, { action: 'unmute' }], snooze: [{ action: 'snooze' }], unsnooze: [{ action: 'unsnooze' }] }
+
+const markRow = async (key: string, body: Record<string, unknown>): Promise<DeskView> => {
+  const steps = INBOX_ACTION[String(body.action)]
+  if (!steps) throw new HttpError(400, 'Unknown desk action')
+  for (const step of steps) await markInbox({ ...step, key, ...(body.action === 'snooze' ? { until: body.until } : {}) })
+  return loadDesk()
+}
+
+export const tagProjectArea = async (body: Record<string, unknown>): Promise<DeskView> => {
   const project = typeof body.project === 'string' ? body.project.toUpperCase() : ''
   if (!PROJECT_CODE.test(project)) throw new HttpError(400, 'Unknown project')
   if (body.area !== null && !isDeskArea(body.area)) throw new HttpError(400, 'Unknown area')
@@ -136,7 +155,9 @@ const prune = (marks: Record<string, DeskMark>, now: number): Record<string, Des
     }),
   )
 
-export const markDesk = async (body: Record<string, unknown>): Promise<{ items: DeskItem[]; areas: ProjectAreas }> => {
+export const markDesk = async (body: Record<string, unknown>): Promise<DeskView> => {
+  const row = typeof body.key === 'string' ? inboxKeyOf(body.key) : null
+  if (row !== null) return markRow(row, body)
   const key = requireKey(body.key)
   const sig = typeof body.sig === 'string' ? body.sig.slice(0, 600) : undefined
   const now = new Date()

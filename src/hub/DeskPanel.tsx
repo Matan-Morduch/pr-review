@@ -21,6 +21,7 @@ import { blockId, type DeskSection, type DeskSectionId, deskSections, laterSumma
 import { deskItems, markDesk, setDeskFilter, toggleFolded, toggleLater, useDesk, useDeskFilter, useFolded, useLaterOpen } from './useDesk'
 import { type HubProject, projectLink } from './hub'
 import { clampSnooze, latestSnooze, snoozeChoices, snoozeNote, toLocalInput } from './snooze'
+import { onePerPage, onPage } from '../factory/inboxDesk'
 import './desk.css'
 
 const ICON: Record<DeskKind, typeof BugIcon> = {
@@ -69,12 +70,15 @@ const showCount = (count: number) => {
   if (next !== document.title) document.title = next
 }
 
+// A row can lead to a page that does not say which row it was (a machine, a timer); the next one is then counted from here.
+let lastGone: string | null = null
+
 export const DeskWatch = () => {
   useSettings()
-  const { items } = useDesk()
+  const { items, inbox } = useDesk()
   const key = useCurrentKey()
-  const here = items?.find((item) => item.key === key) ?? null
-  const yourTurn = (items ?? []).filter((item) => item.group === 'you').length
+  const here = items?.find((item) => onPage(item, key)) ?? null
+  const yourTurn = inbox?.count ?? 0
   const sig = here?.sig
   const fresh = here?.fresh === true
   useEffect(() => {
@@ -82,7 +86,7 @@ export const DeskWatch = () => {
       void markDesk({
         key,
         action: 'open',
-        sig: deskItems().find((item) => item.key === key)?.sig,
+        sig: deskItems().find((item) => onPage(item, key))?.sig,
       })
   }, [key])
   useEffect(() => {
@@ -99,14 +103,16 @@ export const DeskWatch = () => {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return
-      const list = deskItems()
-      const at = deskKeyOf(window.location.search)
-      const current = list.find((item) => item.key === at) ?? null
+      const list = onePerPage(deskItems())
+      const current = list.find((item) => onPage(item, deskKeyOf(window.location.search))) ?? null
+      const at = current?.key ?? null
       const go = (item: DeskItem | null) => {
         event.preventDefault()
-        if (item) goToDesk(item)
+        if (!item) return
+        lastGone = item.key
+        goToDesk(item)
       }
-      if (keyPressed('deskNext', event, 'always')) return go(nextYourTurn(list, at))
+      if (keyPressed('deskNext', event, 'always')) return go(nextYourTurn(list, current?.group === 'you' ? at : lastGone))
       if (keyPressed('deskDown', event, 'never')) return go(stepDesk(list, at, 1))
       if (keyPressed('deskUp', event, 'never')) return go(stepDesk(list, at, -1))
       if (!current) return
@@ -168,7 +174,7 @@ const DeskRow = ({ item, current, area }: { item: DeskItem; current: boolean; ar
         ) : (
           <SnoozeMenu item={item} />
         )}
-        {item.group === 'you' && (
+        {(item.group === 'you' || item.group === 'new') && (
           <ActionButton className="desk-word" title="Ignore: off Needs you, still under All, until something about it changes" onClick={() => markDesk({ key: item.key, action: 'ignore', sig: item.sig })}>
             Ignore
           </ActionButton>
@@ -252,7 +258,7 @@ const keyText = (...ids: Parameters<typeof keyHint>) =>
     .replace(/[()]/g, '')
     .trim()
 
-const SECTION_HEAD: Record<DeskSectionId, string> = { you: 'Needs you', working: 'Claude is working', ignored: 'Ignored', later: 'Later' }
+const SECTION_HEAD: Record<DeskSectionId, string> = { you: 'Needs you', new: 'New for you', working: 'Claude is working', ignored: 'Ignored', later: 'Later' }
 
 const BlockHead = ({ project, title, count, open, onToggle }: { project: string; title: string; count: number; open: boolean; onToggle: () => void }) => (
   <div className="desk-block-head">
@@ -276,12 +282,12 @@ const Blocks = ({ section, titles, current }: { section: DeskSection; titles: Ma
   return section.blocks.map((block) => {
     const id = blockId(section.id, block.project)
     const open = !folded.has(id)
-    const rows = open ? block.rows : block.rows.filter((item) => item.key === current)
+    const rows = open ? block.rows : block.rows.filter((item) => onPage(item, current))
     return (
       <div key={block.project || 'none'} className="desk-block">
         <BlockHead project={block.project} title={titles.get(block.project) ?? ''} count={block.rows.length} open={open} onToggle={() => toggleFolded(id)} />
         {rows.map((item) => (
-          <DeskRow key={item.key} item={item} current={item.key === current} area={section.areaOf(item)} />
+          <DeskRow key={item.key} item={item} current={onPage(item, current)} area={section.areaOf(item)} />
         ))}
       </div>
     )
@@ -289,7 +295,7 @@ const Blocks = ({ section, titles, current }: { section: DeskSection; titles: Ma
 }
 
 export const DeskList = ({ projects }: { projects: HubProject[] }) => {
-  const { items: all, areas: tags, error } = useDesk()
+  const { items: all, areas: tags, error, inbox } = useDesk()
   const waits = useWaits()
   const filter = useDeskFilter()
   const laterOpen = useLaterOpen()
@@ -298,11 +304,11 @@ export const DeskList = ({ projects }: { projects: HubProject[] }) => {
   const sections = deskSections(all, tags, filter)
   const waiting = waits.filter((wait) => wait.state === 'waiting')
   const titles = new Map(projects.map((project) => [project.ticket, project.title === project.ticket ? '' : project.title]))
-  const yours = all.filter((item) => item.group === 'you').length
+  const yours = inbox?.count ?? 0
   const shown = all.filter((item) => item.group !== 'parked').length
   const later = sections.find((section) => section.id === 'later') ?? null
   const summary = laterSummary(all, waiting.length)
-  const currentInLater = later?.items.find((item) => item.key === key) ?? null
+  const currentInLater = later?.items.find((item) => onPage(item, key)) ?? null
   return (
     <div className="desk" aria-label="Desk">
       <div className="desk-seg" role="radiogroup" aria-label="Which items to show">

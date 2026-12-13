@@ -4,6 +4,8 @@ import { Drawer, HubTopBar } from '../hub/Chrome'
 import { ActionButton } from '../components/ActionButton'
 import { useMergeQueue } from '../lib/mergeQueue'
 import { openPage } from '../lib/pageHistory'
+import { blockedMerges } from '../factory/inboxDesk'
+import { useInbox } from '../hub/useDesk'
 import { groupQueue } from './mergeView'
 import './work.css'
 
@@ -17,7 +19,7 @@ export const MergeQueuePage = () => {
   }, [])
   const groups = groupQueue(entries, hub?.projects ?? [])
   const waiting = entries.filter((entry) => entry.state === 'queued').length
-  const needsYou = entries.filter((entry) => entry.state === 'stopped' || entry.needsYou).length
+  const needsYou = blockedMerges(useInbox())
   return (
     <div className="app">
       <HubTopBar crumbs={[{ label: 'Merge queue' }]} />

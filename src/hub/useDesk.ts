@@ -2,16 +2,18 @@ import { useSyncExternalStore } from 'react'
 import { fetchDesk, markDeskItem, tagProjectArea } from '../api'
 import { watchTopics } from '../lib/stream/useTopic'
 import { DESK_TOPICS } from '../lib/topics'
+import type { InboxView } from '../factory/inboxTypes'
 import { type DeskArea, type DeskItem, type ProjectAreas } from './desk'
 import { type DeskFilter, deskOrder, deskSections } from './deskSections'
 
 interface DeskState {
+  inbox: InboxView | null
   items: DeskItem[] | null
   areas: ProjectAreas
   error: string | null
 }
 
-let state: DeskState = { items: null, areas: {}, error: null }
+let state: DeskState = { inbox: null, items: null, areas: {}, error: null }
 const listeners = new Set<() => void>()
 const set = (next: DeskState) => {
   state = next
@@ -22,7 +24,7 @@ const POLL_MS = 8000
 let unwatch: (() => void) | null = null
 let loading: Promise<void> | null = null
 
-const showAnswer = (answer: { items: DeskItem[]; areas?: ProjectAreas }) => set({ items: answer.items, areas: answer.areas ?? {}, error: null })
+const showAnswer = (answer: { items: DeskItem[]; areas?: ProjectAreas; inbox: InboxView }) => set({ inbox: answer.inbox, items: answer.items, areas: answer.areas ?? {}, error: null })
 
 const showFailure = (failure: unknown) =>
   set({
@@ -108,3 +110,5 @@ export const deskItems = (): DeskItem[] => deskOrder(deskSections(state.items ??
 export const markDesk = (mark: Parameters<typeof markDeskItem>[0]): Promise<void> => markDeskItem(mark).then(showAnswer).catch(showFailure)
 
 export const setProjectArea = (project: string, area: DeskArea | null): Promise<void> => tagProjectArea(project, area).then(showAnswer).catch(showFailure)
+
+export const useInbox = (): InboxView | null => useDesk().inbox

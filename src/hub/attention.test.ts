@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { attentionOf, projectNeedsYou } from './attention'
+import { attentionOf } from './attention'
 
 describe('who a PR status waits on', () => {
   it('statuses that wait on you are yours; act-now ones are strong', () => {
@@ -16,10 +16,5 @@ describe('who a PR status waits on', () => {
     expect(attentionOf('merged')).toBe('settled')
     expect(attentionOf('closed')).toBe('idle')
     expect(attentionOf('waiting')).toBe('idle')
-  })
-
-  it('a project needs you when any open PR of it waits on you', () => {
-    expect(projectNeedsYou({ prs: [{ status: 'merged' }, { status: 'asks' }] } as never)).toBe(true)
-    expect(projectNeedsYou({ prs: [{ status: 'claude' }, { status: 'approved' }] } as never)).toBe(false)
   })
 })

@@ -150,7 +150,7 @@ A small native app (`macos/PRReview.swift`, WebKit window) with its own icon and
 Colours, fonts and buttons follow the design system from the redesign canvas (dark, Apple-style: background `#1c1c1e`, accent `#0071e3`), set once as CSS variables at the top of `src/styles.css`. The drawer (top-left button) lists Start work, Today, Merge queue, Projects (the hub), Improve the tool and Future ideas above the project tree.
 
 - **Hub** (the home page, `?`): opens with **Needs you** (the same list as Today), then the projects with **Add project**. Projects whose PRs are all merged or closed fold into one line ("1 finished project … Show"); whether they are shown is kept in this browser. **Start work** is the one primary button.
-- **Today** (`?today=1`): what needs you (changed PRs, Claude waiting for an answer, a stopped merge, work items with open questions or an investigated alert), what is on its way to master, what Claude is running, what is ready to review, and how many PRs merged today.
+- **Today** (`?today=1`): what needs you (see "The Inbox rule" below), what is on its way to master, what Claude is running, what is ready to review, and how many PRs merged today.
 - **Merge queue** (`?merge=1`): the queue grouped by project, with each PR's state, **Open pull request** and **Take out of the queue** (asks once more).
 
 ## Start work: tickets, ideas and alerts
@@ -211,7 +211,9 @@ What this is not: a hard network or system block. Deny rules match the command C
 
 **Link colour tells where a name is declared.** A drill-in link has a blue underline when its declaration is part of the current review: in a step of this cycle's order, or, in the Files view, on a line the PR adds. It has a grey underline when the declaration is outside it: already reviewed in an earlier cycle, or code the PR does not change.
 
-**Notification center.** Problems that do not stop the review are not drawn over the page. A small bell sits in the bottom-left corner of every page, only while there is something to tell, with the number of notices and the colour of the worst one. Clicking it opens the list; Esc or a click outside closes it. A notice disappears by itself when its cause is gone. New kinds of notices are added with `setNotice` / `clearNotice` from `src/lib/notices.ts`. Today there are two:
+**The Inbox rule.** One function, `inboxOf` in `src/factory/inbox.ts`, decides what is blocked on you and what is new for you. `server/inbox.ts` collects the facts and answers `GET /api/inbox`. Every count (tab title, Desk, Today, hub, bell) is the number of its blocked rows, and the badges of single pages are parts of that list, so never count again elsewhere. Clear, snooze and mute live in `data/inbox.json`; a source that cannot be read is a row of its own.
+
+**Notification center.** Problems that do not stop the review are not drawn over the page. A small bell sits in the bottom-left corner of every page, only while there is something to tell, with the number of things blocked on you (the same number as everywhere else) and the colour of the worst one. It lists those first, then the other notices. Clicking it opens the list; Esc or a click outside closes it. A notice disappears by itself when its cause is gone. New kinds of notices are added with `setNotice` / `clearNotice` from `src/lib/notices.ts`. Today there are two:
 
 - **Not connected to dev-vm.** Every page checks the connection (`GET /api/vm/status`, one `ssh dev-vm true`) when it opens, when the window gets focus, every minute, and every 10 seconds while it is down. For an expired gcloud login the notice names the command to run (`~/.local/bin/vm-login`) and can copy it; otherwise it shows what ssh said.
 - **The list of PRs could not be refreshed.** The hub keeps the PRs as last loaded and tries again every 15 seconds.

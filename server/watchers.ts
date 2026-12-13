@@ -2,7 +2,7 @@ import { snoozesEnded } from '../src/hub/snooze.ts'
 import { deskMarks } from './desk.ts'
 import { keepHerdrAgents } from './herdrAgents.ts'
 import { loadHub } from './hub.ts'
-import { inboxSnoozes } from './inbox.ts'
+import { inboxSnoozes, loadInbox } from './inbox.ts'
 import { machineStatuses } from './machines.ts'
 import { registerTimer } from './timers.ts'
 import { bump, somebodyLooks } from './topics.ts'
@@ -13,6 +13,7 @@ const MACHINES_MS = 10_000
 const MACHINES_WELL_MS = 60_000
 const HERDR_MS = 20_000
 const SNOOZE_MS = 30_000
+const INBOX_MS = 30_000
 
 registerTimer({ name: 'hub-watch', label: 'Pull requests and tickets', everyMs: HUB_MS, safety: 'outward', run: () => (somebodyLooks() ? loadHub(false) : undefined) })
 
@@ -48,5 +49,21 @@ registerTimer({
     snoozeAt = Date.now()
     if (snoozesEnded(await deskMarks(), from, snoozeAt)) bump('desk')
     if (snoozesEnded(await inboxSnoozes(), from, snoozeAt)) bump('inbox')
+  },
+})
+
+// What teammates write and what only time changes (a missed tick, a wait that ran out) has no file of its own.
+let lastInbox = ''
+registerTimer({
+  name: 'inbox-watch',
+  label: 'Inbox',
+  everyMs: INBOX_MS,
+  safety: 'outward',
+  run: async () => {
+    if (!somebodyLooks()) return
+    const { blocked, fresh, later } = await loadInbox()
+    const now = JSON.stringify([blocked, fresh, later.snoozed, later.muted, later.waiting].map((rows) => rows.map(({ key, signature, title }) => [key, signature, title])))
+    if (lastInbox !== '' && now !== lastInbox) bump('inbox')
+    lastInbox = now
   },
 })
