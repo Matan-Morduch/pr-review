@@ -1,4 +1,5 @@
 import type { Approval } from '../hub/hub'
+import type { AfterReview } from './afterReview'
 
 export interface SectionRange {
   path: string
@@ -80,6 +81,7 @@ export interface ReviewCycle {
   fieldNotes?: Record<string, FieldNote[]>
   held?: ReviewHold | null
   carried?: boolean
+  repliesRead?: boolean
 }
 
 export interface ReviewHold {
@@ -87,6 +89,10 @@ export interface ReviewHold {
   since: string
   by: 'check' | 'claude'
   writtenAt?: string
+  waitsFor?: 'branch' | 'session'
+  checkedAt?: string
+  forRun?: string
+  after?: AfterReview
 }
 
 export const EXPLAIN_KIND = 'explain:'

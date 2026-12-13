@@ -10,7 +10,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import path from 'node:path'
 import { afterOrderRun, type OrderMode } from './afterOrder.ts'
 import { afterMergeFix, cancelMerge, retryMerge, closePr, isMergeFixFollowUp, listMergeQueue, onQueueNeedsSession, queueMerge } from './mergeQueue.ts'
-import { afterReviewRun } from './afterReview.ts'
+import { afterReviewRun, closeFailedReview } from './afterReview.ts'
+import { HELD_CHECK_MS, heldReviewRefs, noteHeld, retryHeldReview } from './heldReviews.ts'
+import { loadPrChecks } from './prChecks.ts'
 import { changeImprovement, listImprovements } from './improvements.ts'
 import { activeRuns, broadcastQueued, currentRun, isValidRunRequest, type OnFinish, REMOTE_PATH, resumeKeptRuns, runningKeys, type RunRequest, startRun, stopRun, subscribe, UUID } from './claude.ts'
 import { addProject, currentFingerprint, loadHub, orderProjects, devtestMailboxView, publicConfig, qaSettings, removeProject, saveDevtestMailbox, saveLinearKey, saveQaCreators } from './hub.ts'
@@ -327,7 +329,7 @@ const requireRef = (url: URL): PrRef => {
 
 const loadPr = async (ref: PrRef) => {
   const base = `/repos/${ref.owner}/${ref.repo}/pulls/${ref.number}`
-  const [pr, files, viewed, skip] = await Promise.all([github<GithubPr>(base), fetchAll<GithubFile>(`${base}/files`), readViewed(ref), readSkipReview()])
+  const [pr, files, viewed, skip, seen] = await Promise.all([github<GithubPr>(base), fetchAll<GithubFile>(`${base}/files`), readViewed(ref), readSkipReview(), loadPrChecks(ref)])
   const patches = files.map((file) => ({ path: file.filename, patch: file.patch ?? null }))
   const importKeys = skip.imports ? autoViewed(patches, viewed, { imports: true, builders: false }) : {}
   const builderKeys = skip.builders ? autoViewed(patches, viewed, { imports: false, builders: true }) : {}
@@ -354,6 +356,9 @@ const loadPr = async (ref: PrRef) => {
       additions: pr.additions,
       deletions: pr.deletions,
       changedFiles: pr.changed_files,
+      checks: seen.checks,
+      reviewDecision: seen.reviewDecision,
+      mine: seen.viewer === null || seen.viewer === pr.user?.login,
     },
     files: files.map((file) => ({
       path: file.filename,
@@ -403,7 +408,8 @@ const afterReview =
   (status, result, finished) => {
     const key = keyOf(ref)
     const ended = currentRun(key)
-    if (status !== 'done' || ended?.id !== finished.id) return
+    if (status !== 'done') return void closeFailedReview(reviewFile(ref), finished, result, serialized).catch((error: unknown) => console.error(`[pr-review] ${key} a failed review could not be reopened`, error))
+    if (ended?.id !== finished.id) return
     afterReviewRun(ended, result, after, {
       reviewFile: reviewFile(ref),
       label: formatPrRef(ref),
@@ -423,6 +429,30 @@ const afterReview =
       .then((outcome) => console.log(`[pr-review] ${key} after review: ${outcome}`))
       .catch((error: unknown) => console.error(`[pr-review] ${key} after review failed`, error))
   }
+
+const startReviewRun = (ref: PrRef, request: RunRequest, after: AfterReview | null) => {
+  const followUp: ReviewFollowUp = { type: 'review', ref, after }
+  return startRun(keyOf(ref), { ...request, host: hostOfPr(ref) }, afterReview(followUp), followUp)
+}
+
+const retryHeldReviews = async () => {
+  for (const ref of await heldReviewRefs()) {
+    const outcome = await retryHeldReview({
+      reviewFile: reviewFile(ref),
+      label: formatPrRef(ref),
+      isBusy: () => currentRun(keyOf(ref))?.status === 'running',
+      serialized,
+      worktreeState: (worktree) => worktreeState(worktree, hostOfPr(ref)),
+      loadPr: async () => (await loadPr(ref)).pr,
+      readRules: readReplyRules,
+      startReview: (request, after) => startReviewRun(ref, request, after),
+      note: noteHeld(ref),
+      now: () => new Date().toISOString(),
+    }).catch((error: unknown) => `failed: ${error instanceof Error ? error.message : String(error)}`)
+    console.log(`[pr-review] ${keyOf(ref)} held review: ${outcome}`)
+  }
+}
+registerTimer({ name: 'held-reviews', label: 'Reviews waiting for a branch or a session', everyMs: HELD_CHECK_MS, safety: 'outward', run: retryHeldReviews })
 
 interface OrderFollowUp {
   type: 'order'
@@ -782,8 +812,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     }
     if (body.kind !== 'review') return { run: startRun(key, body) }
     const after = (sent as unknown as { after?: unknown }).after
-    const followUp: ReviewFollowUp = { type: 'review', ref, after: isAfterReview(after) ? after : null }
-    return { run: startRun(key, body, afterReview(followUp), followUp) }
+    return { run: startReviewRun(ref, body, isAfterReview(after) ? after : null) }
   }
   if (url.pathname === '/claude/transcript' && req.method === 'GET') {
     const cwd = url.searchParams.get('path') ?? ''

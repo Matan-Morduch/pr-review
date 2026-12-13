@@ -1,0 +1,368 @@
+export type StateShape = 'needs-you' | 'moving' | 'stopped' | 'done' | 'waiting'
+
+export const SHAPE_MARK: Record<StateShape, string> = { 'needs-you': '●', moving: '◐', stopped: '■', done: '◆', waiting: '○' }
+
+export const PR_STATE_ORDER = [
+  'machine-down',
+  'run-stopped',
+  'run-failed',
+  'checks-failed',
+  'merge-stopped',
+  'update-stopped',
+  'order-failed',
+  'question',
+  'replies',
+  'teammate-changes',
+  'changed',
+  'held',
+  'session-busy',
+  'working',
+  'ordering',
+  'checks-running',
+  'needs-session',
+  'no-order',
+  'ready-to-send',
+  'in-review',
+  'waiting-parent',
+  'waiting-approval',
+  'draft',
+  'approved',
+  'merging',
+  'merged',
+  'closed',
+] as const
+export type PrStateId = (typeof PR_STATE_ORDER)[number]
+
+export type PrActionId =
+  | 'check-machine'
+  | 'move-machine'
+  | 'resume-run'
+  | 'retry-run'
+  | 'open-log'
+  | 'retry-checks'
+  | 'resolve-merge'
+  | 'stop-merging'
+  | 'resolve-update'
+  | 'reorder'
+  | 'answer'
+  | 'read-replies'
+  | 'open-requests'
+  | 'review-changes'
+  | 'approve-again'
+  | 'check-hold'
+  | 'send-anyway'
+  | 'stop-waiting'
+  | 'watch'
+  | 'stop-run'
+  | 'pick-session'
+  | 'order'
+  | 'send'
+  | 'next-step'
+  | 'approve-merge'
+  | 'approve'
+  | 'open-parent'
+  | 'merge'
+  | 'open-next'
+
+export interface PrStateAction {
+  id: PrActionId
+  label: string
+  hint?: string
+  menu?: PrStateAction[]
+}
+
+export interface PrFacts {
+  state: 'open' | 'draft' | 'merged' | 'closed'
+  mine: boolean
+  machineDown?: { name: string; backup?: boolean } | null
+  stoppedRun?: { what: string; backupRef?: string | null } | null
+  failedRun?: { what: string; error: string; canRetry: boolean } | null
+  checks?: { state: 'failed' | 'running' | 'passed'; beingFixed?: boolean; passedOnRetry?: boolean } | null
+  preReview?: 'running' | 'done' | null
+  merge?: { state: 'queued' | 'stopped'; note: string } | null
+  updateStopped?: { note: string } | null
+  orderFailed?: { error: string } | null
+  questions: number
+  replies?: { done: number; total: number } | null
+  teammateChanges?: string[]
+  approval: 'none' | 'current' | 'changed'
+  held?: { reason: string; waitsFor: 'branch' | 'session' } | null
+  sessionBusy?: { what: string } | null
+  working?: { what: string; forMs: number; tools: number } | null
+  ordering?: { progress: string } | null
+  hasSession: boolean
+  order?: { step: number; steps: number; viewed: number; cycle: number; newLines?: number | null } | null
+  allViewed: boolean
+  started: boolean
+  requests: number
+  openParent?: number | null
+  needsApproval?: boolean
+  next?: number | null
+}
+
+export interface PrState {
+  id: PrStateId
+  label: string
+  sub: string
+  shape: StateShape
+  primary: PrStateAction | null
+  side: PrStateAction[]
+  notes: string[]
+}
+
+type Candidate = Omit<PrState, 'notes'> & { noteOnly?: true }
+
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
+const minutes = (ms: number) => (ms < 60_000 ? `${Math.max(0, Math.floor(ms / 1000))} s` : `${Math.floor(ms / 60_000)} min`)
+const firstLine = (text: string) => text.split('\n')[0].trim()
+
+const APPROVE_ONLY: PrStateAction = { id: 'approve', label: 'Approve only', hint: 'merge later' }
+export const APPROVE_AND_MERGE: PrStateAction = { id: 'approve-merge', label: 'Approve and merge when ready', menu: [APPROVE_ONLY] }
+const REORDER: PrStateAction = { id: 'reorder', label: 'Reorder…' }
+const WATCH: PrStateAction = { id: 'watch', label: 'Watch' }
+const STOP_MERGING: PrStateAction = { id: 'stop-merging', label: 'Stop merging', hint: 'Takes it out of the merge queue and keeps your approval' }
+
+const finished = (facts: PrFacts): Candidate[] =>
+  facts.state === 'merged'
+    ? [{ id: 'merged', label: 'Merged', sub: '', shape: 'done', primary: facts.next ? { id: 'open-next', label: `Next: #${facts.next}` } : null, side: [] }]
+    : [{ id: 'closed', label: 'Closed', sub: 'closed without merging', shape: 'done', primary: null, side: [] }]
+
+const open = (facts: PrFacts): Candidate[] => {
+  const found: Candidate[] = []
+  const add = (when: unknown, candidate: () => Candidate) => {
+    if (when) found.push(candidate())
+  }
+  const { machineDown, stoppedRun, failedRun, checks, merge, updateStopped, orderFailed, replies, held, sessionBusy, working, ordering, order } = facts
+  const reviewers = facts.teammateChanges ?? []
+  const queued = merge?.state === 'queued'
+  const settled = facts.approval === 'current' || queued
+  const requests = plural(facts.requests, 'request')
+  const approve = facts.mine ? APPROVE_AND_MERGE : { ...APPROVE_ONLY, label: 'Approve', hint: undefined }
+
+  add(machineDown, () => ({
+    id: 'machine-down',
+    label: 'Machine down',
+    sub: `${machineDown?.name} does not answer · new items go to other machines · this work waits`,
+    shape: 'stopped',
+    primary: { id: 'check-machine', label: 'Check again' },
+    side: machineDown?.backup ? [{ id: 'move-machine', label: 'Move to another machine', hint: 'Restores the work from its backup' }] : [],
+  }))
+  add(stoppedRun, () => ({
+    id: 'run-stopped',
+    label: 'Run stopped by a restart',
+    sub: `${stoppedRun?.what} · ${stoppedRun?.backupRef ? 'resumes from its backup' : 'resumes from where it stopped'}`,
+    shape: 'stopped',
+    primary: { id: 'resume-run', label: 'Resume' },
+    side: [{ id: 'open-log', label: 'Open log' }],
+  }))
+  add(failedRun, () => ({
+    id: 'run-failed',
+    label: 'Run failed',
+    sub: `${failedRun?.what} · ${firstLine(failedRun?.error ?? '').slice(0, 200)}`,
+    shape: 'stopped',
+    primary: failedRun?.canRetry ? { id: 'retry-run', label: 'Try again' } : { id: 'open-log', label: 'Open log' },
+    side: failedRun?.canRetry ? [{ id: 'open-log', label: 'Open log' }] : [],
+  }))
+  add(checks?.state === 'failed' && !checks.beingFixed && !queued, () => ({
+    id: 'checks-failed',
+    label: 'Checks failed',
+    sub: 'Claude reruns flaky ones and fixes what this PR broke',
+    shape: 'stopped',
+    primary: { id: 'retry-checks', label: 'Try again' },
+    side: [],
+  }))
+  add(merge?.state === 'stopped', () => ({
+    id: 'merge-stopped',
+    label: 'Merge stopped',
+    sub: merge?.note ?? '',
+    shape: 'stopped',
+    primary: { id: 'resolve-merge', label: 'Resolve' },
+    side: [STOP_MERGING],
+  }))
+  add(updateStopped, () => ({
+    id: 'update-stopped',
+    label: 'Update stopped · conflict',
+    sub: updateStopped?.note ?? '',
+    shape: 'stopped',
+    primary: { id: 'resolve-update', label: 'Let Claude resolve it' },
+    side: [],
+  }))
+  add(orderFailed, () => ({
+    id: 'order-failed',
+    label: 'Order failed',
+    sub: firstLine(orderFailed?.error ?? '').slice(0, 200),
+    shape: 'stopped',
+    primary: REORDER,
+    side: [{ id: 'open-log', label: 'Open log' }],
+  }))
+  add(facts.questions > 0, () => ({
+    id: 'question',
+    label: 'Question from Claude',
+    sub: facts.questions === 1 ? 'Claude changed nothing for it and waits' : `${facts.questions} questions · Claude changed nothing for them and waits`,
+    shape: 'needs-you',
+    primary: { id: 'answer', label: `Answer (${facts.questions})` },
+    side: [],
+  }))
+  add(replies, () => ({
+    id: 'replies',
+    label: 'Replies to read',
+    sub: `Claude did ${replies?.done} of ${replies?.total}`,
+    shape: 'needs-you',
+    primary: { id: 'read-replies', label: 'Read replies' },
+    side: [],
+  }))
+  add(reviewers.length > 0, () => ({
+    id: 'teammate-changes',
+    label: 'Changes requested by a teammate',
+    sub: `${reviewers.join(', ')} · blocks the merge`,
+    shape: 'needs-you',
+    primary: { id: 'open-requests', label: 'Open the requests' },
+    side: [],
+  }))
+  add(facts.approval === 'changed', () => ({
+    id: 'changed',
+    label: 'Changed since approval',
+    sub: queued ? (merge?.note ?? '') : 'New commits landed after you approved',
+    shape: 'needs-you',
+    primary: { id: 'review-changes', label: 'Review changes' },
+    side: [{ id: 'approve-again', label: 'Approve again' }, ...(queued ? [STOP_MERGING] : [])],
+  }))
+  add(held?.waitsFor === 'branch', () => ({
+    id: 'held',
+    label: 'Waiting for the branch',
+    sub: `${held?.reason} · ${requests} kept · sent by itself when it is free`,
+    shape: 'waiting',
+    primary: { id: 'check-hold', label: 'Check now' },
+    side: [
+      { id: 'send-anyway', label: 'Send anyway', hint: 'Claude still holds back when the checkout is busy' },
+      { id: 'stop-waiting', label: 'Stop waiting', hint: 'Your requests stay; Send review works as usual' },
+    ],
+  }))
+  add(sessionBusy || held?.waitsFor === 'session', () => ({
+    id: 'session-busy',
+    label: 'Session busy',
+    sub: `${sessionBusy?.what ?? held?.reason} · ${held?.waitsFor === 'session' ? `${requests} sent by itself when it is free · ` : ''}Ask still works on the side`,
+    shape: 'waiting',
+    primary: null,
+    side: [WATCH, ...(held?.waitsFor === 'session' ? [{ id: 'stop-waiting' as const, label: 'Stop waiting' }] : [])],
+  }))
+  add(working, () => ({
+    id: 'working',
+    label: 'Claude is working',
+    sub: [working?.what, minutes(working?.forMs ?? 0), plural(working?.tools ?? 0, 'tool call')].filter(Boolean).join(' · '),
+    shape: 'moving',
+    primary: null,
+    side: [WATCH],
+  }))
+  add(ordering, () => ({ id: 'ordering', label: 'Ordering', sub: ordering?.progress ?? '', shape: 'moving', primary: null, side: [{ id: 'stop-run', label: 'Stop' }] }))
+  const checksRun = checks?.state === 'running'
+  const preReviewRuns = facts.preReview === 'running'
+  add((checksRun || preReviewRuns) && !facts.started && !settled, () => ({
+    id: 'checks-running',
+    label: checksRun && preReviewRuns ? 'Checks and pre-review running' : checksRun ? 'Checks running' : 'Pre-review running',
+    sub: 'Ready to review when they are done',
+    shape: 'moving',
+    primary: null,
+    side: [],
+    noteOnly: true,
+  }))
+  const reviewing = !settled && !working && !ordering
+  add(!facts.hasSession && !settled && !(facts.allViewed && facts.requests === 0), () => ({
+    id: 'needs-session',
+    label: 'Needs a session',
+    sub: 'The app found no free session in this PR’s own worktree',
+    shape: 'needs-you',
+    primary: { id: 'pick-session', label: 'Choose where Claude works' },
+    side: [],
+  }))
+  // With requests waiting, the next move is sending them: an order made now would be out of date after Claude's turn.
+  add(facts.hasSession && reviewing && facts.requests === 0 && !order && !facts.allViewed && !orderFailed, () => ({
+    id: 'no-order',
+    label: 'No order',
+    sub: 'Claude has not ordered this PR yet',
+    shape: 'waiting',
+    primary: { id: 'order', label: 'Order the review' },
+    side: [],
+  }))
+  add(facts.requests > 0 && !held && !working, () => ({
+    id: 'ready-to-send',
+    label: 'Ready to send',
+    sub: requests,
+    shape: 'needs-you',
+    primary: { id: 'send', label: `Send review (${facts.requests})` },
+    side: [order ? REORDER : { id: 'order', label: 'Order the review' }],
+  }))
+  add((order || facts.allViewed) && !settled, () => {
+    const cycle = order && order.cycle > 1 ? `Cycle ${order.cycle} · ` : ''
+    const where = facts.allViewed
+      ? order ? `All ${order.steps} steps viewed` : 'Every changed line viewed'
+      : `Step ${order?.step} of ${order?.steps}`
+    return {
+      id: 'in-review',
+      label: 'In review',
+      sub: `${cycle}${where} · ${requests}${facts.state === 'draft' ? ' · draft until the queue marks it ready' : ''}`,
+      shape: 'needs-you',
+      primary: facts.allViewed ? approve : { id: 'next-step', label: 'Viewed, next step' },
+      side: order ? [REORDER] : [],
+    }
+  })
+  add(facts.openParent && !queued, () => ({
+    id: 'waiting-parent',
+    label: 'Waiting on parent',
+    sub: 'You can still review',
+    shape: 'waiting',
+    primary: { id: 'open-parent', label: `Open #${facts.openParent}` },
+    side: facts.approval === 'current' && facts.mine ? [{ id: 'merge', label: 'Merge when ready' }] : [],
+  }))
+  add(facts.needsApproval && facts.approval === 'current' && reviewers.length === 0, () => ({
+    id: 'waiting-approval',
+    label: 'Waiting on a teammate’s approval',
+    sub: 'Nothing for you to do',
+    shape: 'waiting',
+    primary: null,
+    side: queued ? [STOP_MERGING] : [],
+    noteOnly: true,
+  }))
+  add(facts.state === 'draft', () => ({
+    id: 'draft',
+    label: 'Draft',
+    sub: 'The queue marks it ready',
+    shape: 'waiting',
+    primary: null,
+    side: [],
+    noteOnly: true,
+  }))
+  add(facts.approval === 'current' && !merge, () => ({
+    id: 'approved',
+    label: 'Approved',
+    sub: facts.mine ? 'Not in the merge queue' : '',
+    shape: 'done',
+    primary: facts.mine ? { id: 'merge', label: 'Merge when ready' } : null,
+    side: [],
+  }))
+  add(queued, () => ({ id: 'merging', label: 'Merging', sub: merge?.note ?? '', shape: 'moving', primary: null, side: [STOP_MERGING] }))
+  return found
+}
+
+const EMPTY: Candidate = { id: 'in-review', label: 'In review', sub: '', shape: 'waiting', primary: null, side: [] }
+
+export const prState = (facts: PrFacts): PrState => {
+  const found = (facts.state === 'merged' || facts.state === 'closed' ? finished(facts) : open(facts)).sort((a, b) => PR_STATE_ORDER.indexOf(a.id) - PR_STATE_ORDER.indexOf(b.id))
+  const [winner = EMPTY, ...others] = found
+  // A state that is only a note has no button of its own, so the next true state keeps its button reachable.
+  const lends = winner.noteOnly ? others.find((other) => !other.noteOnly) : undefined
+  const { noteOnly: _noteOnly, ...shown } = winner
+  const side = [...shown.side, ...(lends?.side ?? [])]
+  const passedOnRetry = facts.checks?.state === 'passed' && facts.checks.passedOnRetry
+  return {
+    ...shown,
+    primary: shown.primary ?? lends?.primary ?? null,
+    side: side.filter((action, at) => side.findIndex((other) => other.id === action.id) === at),
+    notes: [
+      ...others.map((other) => (other.id === 'waiting-parent' ? `Waiting on parent #${facts.openParent}` : other.id === 'ready-to-send' ? `${plural(facts.requests, 'request')} ready to send` : other.label)),
+      ...(facts.state !== 'merged' && facts.state !== 'closed' && facts.checks?.state === 'failed' && !found.some((other) => other.id === 'checks-failed') ? ['Checks failed'] : []),
+      ...(facts.state !== 'merged' && facts.state !== 'closed' && facts.checks?.state === 'running' && !found.some((other) => other.id === 'checks-running') && winner.id !== 'merging' ? ['Checks running'] : []),
+      ...(passedOnRetry ? ['Checks passed on retry'] : []),
+    ],
+  }
+}

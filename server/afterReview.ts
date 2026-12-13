@@ -1,7 +1,7 @@
 import type { RunRequest, RunView } from './claude.ts'
 import { readJson, writeJson } from './store.ts'
 import { parsePatch } from '../src/lib/diff.ts'
-import { type AfterReview, finishReview, orderAfterReview, withOpenCycle } from '../src/review/afterReview.ts'
+import { type AfterReview, failReview, finishReview, orderAfterReview, withOpenCycle } from '../src/review/afterReview.ts'
 import { orderPrompt } from '../src/review/prompts.ts'
 import { pendingFiles } from '../src/review/sections.ts'
 import { openAsks } from '../src/review/threads.ts'
@@ -48,6 +48,13 @@ const closeCycle = (deps: AfterReviewDeps, run: RunView, result: string) =>
     const finished = finishReview(before, run.id, result, run.finishedAt ?? new Date().toISOString(), () => ({}))
     await save(deps.reviewFile, before, finished.state)
     return finished
+  })
+
+export const closeFailedReview = (file: string, run: RunView, result: string, serialized: AfterReviewDeps['serialized']) =>
+  serialized(file, async () => {
+    const before = await stored(file)
+    if (before.handledRuns.includes(run.id)) return
+    await save(file, before, failReview(before, run.id, result, run.finishedAt ?? new Date().toISOString()))
   })
 
 const startOrder = async (deps: AfterReviewDeps, after: AfterReview, cycleDone: number): Promise<string> => {

@@ -2,6 +2,7 @@ import type { ParsedDiff } from '../lib/diff'
 import type { ViewedState } from '../lib/viewed'
 import { keptOrder, mergePlacement, placeUnsorted } from './orderCheck'
 import { parseReviewResult } from './prompts'
+import { SESSION_IN_USE } from './sendReview'
 import { assignSections, parsePlan, snapshotKeys } from './sections'
 import { openCycle, type ReviewCycle, type ReviewState, type Section, type SectionPlan } from './types'
 
@@ -89,7 +90,7 @@ export const finishReview = (
       state: mapOpenCycle(handled, (cycle) => ({
         ...cycle,
         sentAt: null,
-        held: { ...cycle.held, reason, since: cycle.held?.since ?? finishedAt, by: 'claude' as const },
+        held: { ...cycle.held, reason, since: cycle.held?.since ?? finishedAt, by: 'claude' as const, waitsFor: 'branch' as const },
       })),
     }
   }
@@ -101,9 +102,22 @@ export const finishReview = (
       finishedAt,
       summary: parsed.summary,
       replies: parsed.replies,
+      repliesRead: false,
       lineKeys: Object.keys(cycle.lineKeys).length > 0 ? cycle.lineKeys : lineKeysNow(),
     })),
   }
+}
+
+export const failReview = (state: ReviewState, runId: string, result: string, at: string): ReviewState => {
+  const handled = withRunHandled(state, runId, false)
+  const last = handled.cycles[handled.cycles.length - 1]
+  if (!last || last.sentAt === null || last.finishedAt !== null) return handled
+  const inUse = SESSION_IN_USE.test(result)
+  return mapOpenCycle(handled, (cycle) => ({
+    ...cycle,
+    sentAt: null,
+    ...(inUse ? { held: { ...cycle.held, reason: 'this Claude session is in use on its machine', since: cycle.held?.since ?? at, by: 'check' as const, waitsFor: 'session' as const } } : {}),
+  }))
 }
 
 export type OrderDecision = { start: true } | { start: false; why: string }

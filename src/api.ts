@@ -60,6 +60,9 @@ export interface PrData {
     additions: number
     deletions: number
     changedFiles: number
+    checks?: string | null
+    reviewDecision?: string | null
+    mine?: boolean
   }
   files: PrFile[]
   viewed: ViewedWire

@@ -11,6 +11,7 @@ import { DATA_DIR } from './store.ts'
 import { shellQuote, SSH_HOST, SSH_TARGET, sshArgs } from './vm.ts'
 import { spawnSsh } from './sshGate.ts'
 import { reconnectDelayMs } from '../src/lib/sshGate.ts'
+import { STOPPED_BY_YOU } from '../src/factory/runText.ts'
 import { pickAnswer, quietAfterAnswerMs, startsBackgroundWork } from '../src/lib/runAnswer.ts'
 import { continueCommand, CUT_OFF_BY_RESTART, detachedStartCommand, KEEP_ALIVE_OPTIONS, reattachCommand, SSH_CONNECTION_FAILED } from './remoteRun.ts'
 
@@ -283,17 +284,18 @@ const follow = ({ key, started, where, host, local, runId, open, firstMode, prom
   }
   const finish = (status: 'done' | 'error', text: string) => {
     if (run.status !== 'running') return
+    const said = status === 'error' && run.stopped ? STOPPED_BY_YOU : text
     run.status = status
     run.finishedAt = new Date().toISOString()
-    run.result = text
-    emit(status, text)
+    run.result = said
+    emit(status, said)
     keep()
     events.note({
       type: 'run.finished',
       text: `${run.kind} ${status === 'done' ? 'finished' : 'failed'}`,
       data: { key, kind: run.kind, status, host, session: run.sessionId, ms: Date.parse(run.finishedAt) - Date.parse(run.startedAt), tools: run.events.filter((event) => event.t === 'tool').length, cost: usage.cost, context: usage.context },
     })
-    actingAs('app', () => onFinish?.(status, text, view(run)))
+    actingAs('app', () => onFinish?.(status, said, view(run)))
   }
   const handleLine = (line: string) => {
     let message: Record<string, any>
