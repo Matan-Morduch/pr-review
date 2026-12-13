@@ -234,6 +234,8 @@ const work = [
 ]
 for (const entry of work) data(`work/${entry.id}.json`, entry)
 data('orchestrators.json', {})
+const readFirst = (number, over = {}) => [`${REPO}#${number}`, { sha: prs.find((entry) => entry.number === number).sha, project: 'ANCR-6668', checks: 'green', state: 'passed', note: 'A fresh Claude session found nothing', findings: [], tries: 0, fixes: 0, runs: [ago(50 * MIN)], startedAt: ago(50 * MIN), finishedAt: ago(46 * MIN), seenAt: ago(55 * MIN), model: 'claude-sonnet-5-5', ...over }]
+data('pre-review.json', { at: ago(MIN), prs: Object.fromEntries([readFirst(13839)]) })
 
 /* ---------- reviews ---------- */
 const target = (number) => ({ cwd: `${root}/home/dev-vm/wt/${number}`, worktree: `${root}/home/dev-vm/wt/${number}`, sessionId: uuid(`pr-${number}`), started: true })

@@ -39,6 +39,8 @@ const joined = (parts: (string | false | null | undefined)[]) => parts.filter(Bo
 const RUN_WHAT: Record<string, string> = {
   review: 'Review run',
   order: 'Order the review',
+  'pre-review': 'Pre-review',
+  'pre-review-fix': 'Fix what the pre-review found',
   chat: 'Your message',
   restack: 'Update the stack',
   'merge-fix': 'Bring master in',

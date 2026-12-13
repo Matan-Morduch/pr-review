@@ -60,11 +60,14 @@ export interface RunRequest {
   withoutPrivacyPlugin?: true
   /** A stricter or wider policy than the kind alone gives. Only the server sets it. */
   policy?: string
+  /** Another model than the usual one. Only the server sets it. */
+  model?: string
 }
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export const REMOTE_PATH = /^\/[A-Za-z0-9._/-]+$/
 export const CLAUDE_MODEL = 'claude-opus-5-5'
+const MODEL = /^claude-[a-z0-9.-]{1,60}$/
 const SENDS_SLACK = new Set(['job:handover', 'job:ask', 'work:investigate', 'work:close', 'work:reply'])
 const READS_DESIGNS = new Set(['work:design', 'work:check'])
 const PRIVACY_PLUGIN_OFF = `--settings '{"enabledPlugins":{"cc-plugin-privacy@builtin":false}}' `
@@ -176,7 +179,8 @@ export const isValidRunRequest = (value: unknown): value is RunRequest => {
     typeof request.resume === 'boolean' &&
     (request.forkFrom === undefined || (typeof request.forkFrom === 'string' && UUID.test(request.forkFrom))) &&
     request.withoutPrivacyPlugin === undefined &&
-    request.policy === undefined
+    request.policy === undefined &&
+    request.model === undefined
   )
 }
 
@@ -256,7 +260,7 @@ export const claudeLine = (request: RunRequest): string => {
   const sessionFlag = `$(if ls ${sessionFile} >/dev/null 2>&1; then echo --resume; else echo ${fork}; fi)`
   const policy = policyIsOn(process.env.PR_REVIEW_RUN_POLICY) ? policyOf(request.policy ?? request.kind) : null
   const flags = policy ? policyFlags(policy) : ''
-  return `${claudeEnvPrefix(request.kind)}${policy ? policyEnv(policy) : ''}claude -p --permission-mode ${policy ? permissionMode(policy) : 'auto'} --output-format stream-json --verbose --model ${CLAUDE_MODEL} ${request.withoutPrivacyPlugin ? PRIVACY_PLUGIN_OFF : ''}${sessionFlag} ${request.sessionId}${flags ? ` ${flags}` : ''}`
+  return `${claudeEnvPrefix(request.kind)}${policy ? policyEnv(policy) : ''}claude -p --permission-mode ${policy ? permissionMode(policy) : 'auto'} --output-format stream-json --verbose --model ${request.model && MODEL.test(request.model) ? request.model : CLAUDE_MODEL} ${request.withoutPrivacyPlugin ? PRIVACY_PLUGIN_OFF : ''}${sessionFlag} ${request.sessionId}${flags ? ` ${flags}` : ''}`
 }
 
 const drive = (key: string, started: RunView, request: RunRequest | null, followUp: unknown, onFinish?: OnFinish, keptOn: string = SSH_HOST): RunView => {

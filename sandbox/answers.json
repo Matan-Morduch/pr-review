@@ -1,4 +1,7 @@
 [
+  {"match": "^Pre-review of anchor-g/mono#14167", "delayMs": 1500, "tools": [{"name": "Bash", "input": {"command": "git diff origin/master...HEAD"}}], "text": {"findings": [{"path": "services/billing/part14167.go", "line": 3, "text": "With no default card the fallback charges the oldest card, also when it is expired."}, {"path": null, "line": null, "text": "The fallback has no test for a vendor without any card."}]}},
+  {"match": "^Pre-review of ", "delayMs": 800, "text": {"findings": []}},
+  {"match": "^A fresh Claude session read ", "delayMs": 1500, "text": "1. Fixed, with a test.\n2. Added the test."},
  {
   "match": "New commits landed after you made the review order",
   "make": "place",
