@@ -69,6 +69,8 @@ export const spawnSsh = (args: string[], host: string, options: SpawnOptions = {
     real.stdout?.on('data', markHeard)
     real.stdout?.pipe(wrapper.stdout)
     real.stderr?.pipe(wrapper.stderr)
+    // An ssh that ends before it read everything breaks this pipe. Its exit code says what happened; unhandled, the error stops the whole app.
+    real.stdin?.on('error', () => undefined)
     if (real.stdin) wrapper.stdin.pipe(real.stdin)
     real.on('error', (error) => {
       clearTimeout(timer)
