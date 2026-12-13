@@ -1,4 +1,3 @@
-import { keptForMatan } from '../work/runAsYou'
 import { ClaudeAnswer } from '../components/ClaudeAnswer'
 import { useLockScroll } from '../lib/useLockScroll'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -100,13 +99,9 @@ const ActionCards = ({ actions, run }: { actions: OrchestratorAction[]; run: (in
                 <ActionButton className="btn" onClick={() => run(index, true)}>
                   Skip
                 </ActionButton>
-                {action.kind === 'command' && keptForMatan(action.text) ? (
-                  <span className="muted">The repo keeps this command for you</span>
-                ) : (
-                  <ActionButton className="btn btn-primary" onClick={() => (action.kind === 'command' ? setConfirming(index) : run(index, false))} title={ACTION_BUTTON[action.kind].hint}>
-                    {action.status === 'failed' ? (action.kind === 'command' ? 'Run again…' : 'Try again') : action.kind === 'state' ? `Move to ${action.state}` : ACTION_BUTTON[action.kind].label}
-                  </ActionButton>
-                )}
+                <ActionButton className="btn btn-primary" onClick={() => (action.kind === 'command' ? setConfirming(index) : run(index, false))} title={ACTION_BUTTON[action.kind].hint}>
+                  {action.status === 'failed' ? (action.kind === 'command' ? 'Run again…' : 'Try again') : action.kind === 'state' ? `Move to ${action.state}` : ACTION_BUTTON[action.kind].label}
+                </ActionButton>
               </>
             )}
           </div>

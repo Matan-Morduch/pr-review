@@ -395,3 +395,5 @@ export const jobSession = async (id: string): Promise<{ sessionId: string; cwd: 
   if (!job.sessionId || !job.cwd) return null
   return { sessionId: job.sessionId, cwd: job.cwd, host: (await machineOfProject(job.ticket)).host }
 }
+
+export const jobLaneSession = async (ticket: string, bug: string): Promise<string | null> => (await read()).sessions[`${ticket}:${bug}`]?.sessionId ?? null

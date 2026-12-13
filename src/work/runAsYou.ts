@@ -1,6 +1,3 @@
-import { AS_YOU } from '../lib/runPolicy'
-import { deniedBy } from '../lib/runPolicyCheck'
-
 export interface RunAsYou {
   cwd: string
   command: string
@@ -28,10 +25,6 @@ export const parseRunAsYou = (value: unknown): RunAsYou | null => {
   return { cwd, command, why: typeof raw.why === 'string' ? raw.why.trim().slice(0, 300) : '' }
 }
 
-/** Why the app may not run this command for Matan, or null when it may. */
-export const keptForMatan = (command: string): string | null =>
-  deniedBy(AS_YOU, 'Bash', { command }, '/') ? 'This command is one the repo keeps for you (a baseline update, a merge, marking a pull request ready, a push to master or a force push), so the app does not run it.' : null
-
 export const commandRunOf = (task: { report: { runAsYou?: RunAsYou } | null; commandRun?: CommandRun | null }): CommandRun | null => {
   const asked = task.report?.runAsYou
   const run = task.commandRun ?? null
@@ -39,4 +32,4 @@ export const commandRunOf = (task: { report: { runAsYou?: RunAsYou } | null; com
 }
 
 export const RUN_AS_YOU_RULE =
-  'When a command has to be run by Matan himself (a step the repo or its hooks leave to a human, such as accepting a lint rule), put it in "runAsYou" with the absolute folder, the exact shell command and one line on what it changes, and end with status "waiting". The app shows it with a "Run it for me" button; after his click it runs in that folder on your machine as him and sends you the exit code and the output. Matan works only in the app: never ask him to use a terminal. Use it only for what you may not do yourself, keep it to the smallest command, never put secrets in it, never use it for `yarn update-baseline`, a merge, marking a pull request ready, a push to master or a force push (the app refuses those: say in "waitingFor" what is needed and why instead), and leave "runAsYou" out otherwise.'
+  'When a command has to be run by Matan himself (a step the repo or its hooks leave to a human, such as accepting a lint rule or re-keying a baseline), put it in "runAsYou" with the absolute folder, the exact shell command and one line on what it changes, and end with status "waiting". The app shows it with a "Run it for me" button; after his click it runs in that folder on your machine as him and sends you the exit code and the output. Matan works only in the app: never ask him to use a terminal. Use it only for what you may not do yourself, keep it to the smallest command, never put secrets in it, and leave "runAsYou" out otherwise.'

@@ -1,0 +1,142 @@
+import type { LogEntry } from '../hub/automation'
+import { worthShowing } from '../hub/automation'
+import { JOB_TITLE, type Job, jobSummary } from '../hub/jobs'
+import { STEP_LABEL, type WorkItem } from '../work/work'
+import type { EventRow } from './events'
+import type { ItemAction, ItemDetail, ItemTone } from './itemTypes'
+import { jobsOfItem } from './items'
+import { prFactsOf, type World } from './itemWorld'
+import { CHECK_WITHIN_MS, prHref } from './stage'
+
+export interface TimelineRow {
+  id: string
+  at: string
+  tone: ItemTone
+  text: string
+  detail?: string
+  by: 'you' | 'app'
+  action?: ItemAction
+  // Set when the row can be undone; the id goes to /api/events/undo.
+  undo?: string
+  undoneAt?: string | null
+}
+
+export interface SessionHealth {
+  percent: number | null
+  since: string
+  // From 70% on the app offers a fresh lead, which takes a summary along.
+  full: boolean
+}
+
+export const CONTEXT_TOKENS = 200_000
+export const FULL_PERCENT = 70
+
+// A context over the smaller window can only come from the larger one.
+export const healthOf = (runs: readonly Pick<EventRow, 'type' | 'at' | 'data'>[], session: string | null, startedAt: string | null): SessionHealth | null => {
+  if (!session) return null
+  const mine = runs.filter((event) => event.type === 'run.finished' && event.data?.session === session)
+  const context = mine.map((event) => Number(event.data?.context)).filter((tokens) => Number.isFinite(tokens) && tokens > 0).at(-1) ?? null
+  const since = mine[0]?.at ?? startedAt
+  if (since === null) return null
+  const percent = context === null ? null : Math.min(100, Math.round((context / (context > CONTEXT_TOKENS ? 1_000_000 : CONTEXT_TOKENS)) * 100))
+  return { percent, since, full: percent !== null && percent >= FULL_PERCENT }
+}
+
+const openLink = (href: string, label = 'Open'): ItemAction => ({ label, do: 'open', href })
+const prOfEvent = (key: string): ItemAction | undefined => {
+  const found = /^([^#]+)#(\d+)$/.exec(key)
+  return found ? openLink(prHref({ repo: found[1], number: Number(found[2]) })) : undefined
+}
+
+const ROLLOUT = { waiting: 'moving', 'on-demo': 'done', blocked: 'stopped', 'gave-up': 'stopped' } as const
+
+const jobRow = (job: Job): TimelineRow => {
+  const running = job.state === 'queued' || job.state === 'running'
+  const failed = job.state === 'failed' || (job.kind === 'verify' && job.result?.fixed === false)
+  const url = typeof job.result?.prUrl === 'string' ? /github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(job.result.prUrl) : null
+  const action: ItemAction | undefined = running
+    ? { label: 'Watch', do: 'watch', data: { job: job.id } }
+    : job.kind === 'devtest' && job.state === 'done'
+      ? { label: 'Open the report', do: 'report', data: { job: job.id } }
+      : url
+        ? openLink(prHref({ repo: url[1], number: Number(url[2]) }))
+        : job.kind === 'verify' && job.state === 'done' && job.result?.fixed !== true
+          ? { label: 'Check again', do: 'check', data: { pr: job.input.pr ?? '' } }
+          : undefined
+  return { id: `job:${job.id}`, at: job.finishedAt ?? job.startedAt ?? job.createdAt, tone: running ? 'moving' : failed && !job.stopped ? 'stopped' : 'done', text: JOB_TITLE[job.kind], detail: jobSummary(job), by: job.by, ...(action ? { action } : {}) }
+}
+
+const workRows = (item: WorkItem): TimelineRow[] => {
+  const steps = item.messages.flatMap((message, at): TimelineRow[] => {
+    if (message.role !== 'claude' || !message.step || message.step === 'ask') return []
+    return [{ id: `step:${item.id}:${at}`, at: message.at, tone: message.failed ? 'stopped' : 'done', text: `${STEP_LABEL[message.step]}${message.failed ? ' stopped' : ''}`, detail: message.failed ? message.text.split('\n')[0].slice(0, 200) : undefined, by: 'app' }]
+  })
+  const running: TimelineRow[] = item.step?.status === 'running' ? [{ id: `now:${item.id}`, at: item.step.startedAt, tone: 'moving', text: STEP_LABEL[item.step.name], by: 'app', action: { label: 'Watch', do: 'watch' } }] : []
+  const answered = new Map<string, number>()
+  for (const answer of [...item.answers, ...item.planDecisions.answers, ...item.ideaDecisions.answers]) if (answer.sentAt) answered.set(answer.sentAt, (answered.get(answer.sentAt) ?? 0) + 1)
+  return [
+    { id: `made:${item.id}`, at: item.createdAt, tone: 'done', text: item.kind === 'idea' ? 'Idea started' : item.kind === 'alert' ? 'Investigation opened from the alert' : item.kind === 'task' ? 'Task started' : 'Started', by: 'you' },
+    ...steps,
+    ...running,
+    ...[...answered].map(([at, count]): TimelineRow => ({ id: `answers:${at}`, at, tone: 'done', text: `${count} decision card${count === 1 ? '' : 's'} answered`, by: 'you' })),
+    ...(item.check ? [{ id: `check:${item.check.at}`, at: item.check.at, tone: item.check.status === 'agree' ? ('done' as const) : ('you' as const), text: item.check.status === 'agree' ? 'Spec check · no differences' : item.check.status === 'differs' ? `Spec check · ${item.check.differences.length} differences` : 'Spec check could not be read', by: 'app' as const }] : []),
+    ...(item.replySentAt ? [{ id: `reply:${item.replySentAt}`, at: item.replySentAt, tone: 'done' as const, text: 'Replied in the alert thread', by: 'you' as const }] : []),
+    ...(item.closed ? [{ id: `closed:${item.closed.at}`, at: item.closed.at, tone: 'done' as const, text: 'Closed', detail: item.closed.canceled.length > 0 ? `canceled ${item.closed.canceled.join(', ')}` : undefined, by: 'you' as const }] : []),
+  ]
+}
+
+const eventRow = (event: EventRow): TimelineRow => ({
+  id: `event:${event.id}`,
+  at: event.at,
+  tone: 'done',
+  text: event.text,
+  by: event.by,
+  ...(event.undo ? { undo: event.id, undoneAt: event.undoneAt } : {}),
+  ...(event.pr ? { action: prOfEvent(event.pr) } : event.url ? { action: openLink(event.url) } : {}),
+})
+
+const about = (text: string, ticket: string) => new RegExp(`(^|[^A-Za-z0-9])${ticket}(?![0-9])`, 'i').test(text)
+const minute = (at: string) => Math.round(Date.parse(at) / 60_000)
+
+// The log of one project also tells about its bugs; a bug shows only the lines that name it or its PRs.
+export const concerns = (view: Pick<ItemDetail, 'id' | 'aliases' | 'kind' | 'ticket' | 'project' | 'workId'>, prs: ReadonlySet<string>) => (event: Pick<EventRow, 'item' | 'ticket' | 'pr' | 'text'>): boolean => {
+  if (event.item) return event.item === view.id || view.aliases.includes(event.item)
+  if (event.pr) return prs.has(event.pr.toLowerCase())
+  if (view.ticket === null) return false
+  if (event.ticket === view.ticket) return true
+  return view.kind === 'bug' && event.ticket === view.project && about(event.text, view.ticket)
+}
+
+const tellsMerge = (text: string, merge: string) => /merged/i.test(text) && text.includes(merge.split(' ')[0]) && !/not merged/i.test(text)
+
+export const timelineOf = (world: World, view: ItemDetail, events: readonly EventRow[], log: readonly LogEntry[], bugPrs: readonly { repo: string; number: number }[] = []): TimelineRow[] => {
+  const item = view.workId ? world.work.find((candidate) => candidate.id === view.workId) : undefined
+  const rows = view.rows.filter((row) => row.kind === 'pr')
+  const mine = [...rows.map((row) => ({ repo: row.repo ?? '', number: row.number ?? 0 })), ...bugPrs]
+  const keys = new Set(mine.map((pr) => `${pr.repo}#${pr.number}`.toLowerCase()))
+  const isMine = concerns(view, keys)
+  const jobs = jobsOfItem(world, view).filter((job) => job.kind !== 'chat' && job.kind !== 'replies' && !(view.kind === 'feature' && ['investigate', 'fix', 'handover', 'verify', 'research', 'build'].includes(job.kind)))
+  const prs = world.projects.flatMap((project) => project.prs).filter((pr, index, all) => keys.has(`${pr.repo}#${pr.number}`.toLowerCase()) && all.findIndex((other) => other.repo === pr.repo && other.number === pr.number) === index)
+  const merges = prs.flatMap((pr): TimelineRow[] => (pr.state === 'merged' && pr.mergedAt ? [{ id: `merge:${pr.repo}#${pr.number}`, at: pr.mergedAt, tone: 'done', text: `#${pr.number} merged`, detail: pr.title, by: 'app', action: openLink(prHref(pr)) }] : []))
+  const rollouts = prs.flatMap((pr): TimelineRow[] => {
+    const rollout = prFactsOf(world, null, pr).rollout
+    const at = world.rollouts.findLast((candidate) => candidate.number === pr.number && candidate.repo === pr.repo)?.lastCheckAt
+    if (!rollout || !at || world.now - Date.parse(at) > 30 * CHECK_WITHIN_MS) return []
+    return [{ id: `rollout:${pr.repo}#${pr.number}`, at, tone: ROLLOUT[rollout.state], text: rollout.state === 'on-demo' ? `#${pr.number} is on demo` : `#${pr.number} is not on demo yet`, detail: rollout.note, by: 'app' }]
+  })
+  const wait = world.waits.find((candidate) => candidate.ticket === view.ticket)
+  const waits: TimelineRow[] = wait
+    ? [
+        { id: `wait:${wait.since}`, at: wait.since, tone: wait.state === 'waiting' ? 'waiting' : 'done', text: `Waiting: ${wait.reason}`, by: 'you', ...(wait.thread ? { action: openLink(wait.thread, 'Open the thread') } : {}) },
+        ...(wait.reply ? [{ id: `answer:${wait.reply.at}`, at: wait.reply.at, tone: 'you' as const, text: `${wait.reply.who} answered`, detail: wait.reply.text, by: 'app' as const, ...(wait.thread ? { action: openLink(wait.thread, 'Open the thread') } : {}) }] : []),
+      ]
+    : []
+  const said = events.filter(isMine).map(eventRow)
+  // Newer log lines are events too, word for word; older ones exist only in the log.
+  const known = new Set(said.map((row) => `${minute(row.at)} ${row.text}`))
+  const logged = log.filter((entry) => worthShowing(entry) && isMine({ ticket: entry.ticket, text: entry.text })).filter((entry) => ![-1, 0, 1].some((off) => known.has(`${minute(entry.at) + off} ${entry.text}`)))
+  const loggedRows = logged.map((entry, index): TimelineRow => ({ id: `log:${entry.at}:${index}`, at: entry.at, tone: 'done', text: entry.text, by: 'app', ...(entry.url ? { action: openLink(entry.url) } : {}) }))
+  const outside: TimelineRow[] = view.source === 'started outside the app' ? [{ id: 'outside', at: prs.map((pr) => pr.mergedAt ?? '').filter(Boolean).sort()[0] ?? new Date(0).toISOString(), tone: 'done', text: `Tracked from ${rows.length} PR${rows.length === 1 ? '' : 's'}`, detail: 'started outside the app, so there was no Understand run', by: 'you' }] : []
+  const all = [...(item ? workRows(item) : []), ...jobs.map(jobRow), ...merges.filter((row) => ![...said, ...loggedRows].some((other) => tellsMerge(other.text, row.text))), ...rollouts, ...waits, ...said, ...loggedRows, ...outside]
+  return all.sort((left, right) => right.at.localeCompare(left.at))
+}

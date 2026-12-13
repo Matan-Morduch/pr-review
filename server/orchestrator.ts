@@ -11,7 +11,6 @@ import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { repoRoot, runAsUser } from './vm.ts'
 import { workSession, continueBuild, drainQueue, findLead, type Lead, leadIntro, leadWorktree, markLeadStarted, openRequestedSessions, queueMessage, sessionsPromptFor, setLeadSender, stopWork } from './work.ts'
 import type { HubProject } from '../src/hub/hub.ts'
-import { keptForMatan } from '../src/work/runAsYou.ts'
 import {
   fromPrKey,
   fromPrText,
@@ -157,7 +156,7 @@ const sendToLead = async (ticket: string, project: HubProject, lead: Lead, befor
     messages: retried ? stored.messages : [...stored.messages, { role: 'me', text, at: new Date().toISOString(), fromApp: fromApp || undefined }],
   }))
   const followUp: OrchestratorFollowUp = { type: 'orchestrator', ticket, text, model, retried, hop, lead: lead.id, leadSession: lead.sessionId, thenBuild: thenBuild ?? undefined }
-  startRun(lead.key, { kind: 'orchestrator', prompt, path: cwd, sessionId: lead.sessionId, resume: true, host: lead.machine.host, policy: 'orchestrator-lead' }, afterOrchestrator(followUp), followUp)
+  startRun(lead.key, { kind: 'orchestrator', prompt, path: cwd, sessionId: lead.sessionId, resume: true, host: lead.machine.host }, afterOrchestrator(followUp), followUp)
 }
 
 interface OrchestratorFollowUp {
@@ -327,8 +326,6 @@ const doAction = async (ticket: string, at: string, position: number): Promise<v
       return
     }
     if (action.kind === 'command') {
-      const kept = keptForMatan(action.text)
-      if (kept) throw new HttpError(403, kept)
       void runCommand(ticket, at, position, action)
       return
     }

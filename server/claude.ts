@@ -14,8 +14,6 @@ import { spawnSsh } from './sshGate.ts'
 import { reconnectDelayMs } from '../src/lib/sshGate.ts'
 import { STOPPED_BY_YOU } from '../src/factory/runText.ts'
 import { pickAnswer, quietAfterAnswerMs, startsBackgroundWork } from '../src/lib/runAnswer.ts'
-import { permissionMode, policyEnv, policyFlags, policyIsOn, policyOf, type Tier } from '../src/lib/runPolicy.ts'
-import { type DeniedUse, watchDenied } from '../src/lib/runPolicyCheck.ts'
 import { continueCommand, CUT_OFF_BY_RESTART, detachedStartCommand, KEEP_ALIVE_OPTIONS, reattachCommand, SSH_CONNECTION_FAILED } from './remoteRun.ts'
 
 export interface RunEvent {
@@ -33,10 +31,6 @@ export interface RunView {
   sessionId: string
   result: string | null
   events: RunEvent[]
-  tier?: Tier
-  policy?: string
-  cwd?: string
-  denied?: DeniedUse[]
 }
 
 interface Run extends RunView {
@@ -56,25 +50,22 @@ export interface RunRequest {
   host?: string
   forkFrom?: string
   withoutPrivacyPlugin?: true
-  /** A stricter or wider policy than the kind alone gives. Only the server sets it. */
-  policy?: string
 }
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export const REMOTE_PATH = /^\/[A-Za-z0-9._/-]+$/
 export const CLAUDE_MODEL = 'claude-opus-5-5'
-const SENDS_SLACK = new Set(['job:handover', 'job:ask', 'work:investigate', 'work:close', 'work:reply'])
+const SENDS_SLACK = new Set(['job:handover', 'job:ask', 'work:investigate', 'work:close'])
 const READS_DESIGNS = new Set(['work:design', 'work:check'])
 const PRIVACY_PLUGIN_OFF = `--settings '{"enabledPlugins":{"cc-plugin-privacy@builtin":false}}' `
 
-export const mergeQueueRun = (prompt: string, target: { cwd: string; sessionId: string }, host: string, policy: 'merge-judge' | 'merge-fix' | 'merge-checks'): RunRequest => ({
+export const mergeQueueRun = (prompt: string, target: { cwd: string; sessionId: string }, host: string): RunRequest => ({
   kind: 'chat',
   prompt,
   path: target.cwd,
   sessionId: target.sessionId,
   resume: true,
   host,
-  policy,
   withoutPrivacyPlugin: true,
 })
 
@@ -173,13 +164,9 @@ export const isValidRunRequest = (value: unknown): value is RunRequest => {
     UUID.test(request.sessionId) &&
     typeof request.resume === 'boolean' &&
     (request.forkFrom === undefined || (typeof request.forkFrom === 'string' && UUID.test(request.forkFrom))) &&
-    request.withoutPrivacyPlugin === undefined &&
-    request.policy === undefined
+    request.withoutPrivacyPlugin === undefined
   )
 }
-
-/** Only what the page decides. Host, machine, fork and policy are the server's. */
-export const fromBrowser = ({ kind, prompt, path, sessionId, resume }: Record<string, unknown>) => ({ kind, prompt, path, sessionId, resume })
 
 export const runningKeys = (kind: string): string[] => [...runs].filter(([, run]) => run.status === 'running' && run.kind === kind).map(([key]) => key)
 
@@ -214,7 +201,7 @@ export const resumeKeptRuns = (onFinishFor: (key: string, run: RunView, followUp
       const kept: unknown = JSON.parse(readFileSync(path.join(RUNS_DIR, name), 'utf8'))
       if (!isKeptRun(kept) || kept.detached !== true || kept.run.status !== 'running') continue
       if (kept.pid === process.pid || isAlive(kept.pid) || runs.has(kept.key)) continue
-      drive(kept.key, { ...kept.run, events: [], result: null, finishedAt: null, denied: undefined }, null, kept.followUp, onFinishFor(kept.key, kept.run, kept.followUp), hostOf(kept))
+      drive(kept.key, { ...kept.run, events: [], result: null, finishedAt: null }, null, kept.followUp, onFinishFor(kept.key, kept.run, kept.followUp), hostOf(kept))
       resumed.push(kept.key)
     } catch (error) {
       console.error('[pr-review] could not resume a kept run', name, error)
@@ -230,23 +217,18 @@ export const startRun = (key: string, request: RunRequest, onFinish?: OnFinish, 
   if (isDouble(key, request.kind, request.prompt, Date.now())) events.note({ type: 'run.double', text: `${request.kind} started twice`, data: { key, kind: request.kind } })
   return drive(
     key,
-    { ...policyView(request), id: randomUUID(), kind: request.kind, status: 'running', startedAt: new Date().toISOString(), finishedAt: null, sessionId: request.sessionId, result: null, events: [] },
+    { id: randomUUID(), kind: request.kind, status: 'running', startedAt: new Date().toISOString(), finishedAt: null, sessionId: request.sessionId, result: null, events: [] },
     request,
     followUp,
     onFinish,
   )
 }
 
-const policyView = (request: RunRequest): Pick<RunView, 'tier' | 'policy' | 'cwd'> =>
-  policyIsOn(process.env.PR_REVIEW_RUN_POLICY) ? { tier: policyOf(request.policy ?? request.kind).tier, policy: request.policy ?? request.kind, cwd: request.path } : {}
-
 export const claudeLine = (request: RunRequest): string => {
   const sessionFile = `"$HOME"/.claude/projects/*/${request.sessionId}.jsonl`
   const fork = typeof request.forkFrom === 'string' && UUID.test(request.forkFrom) ? `--resume ${request.forkFrom} --fork-session --session-id` : '--session-id'
   const sessionFlag = `$(if ls ${sessionFile} >/dev/null 2>&1; then echo --resume; else echo ${fork}; fi)`
-  const policy = policyIsOn(process.env.PR_REVIEW_RUN_POLICY) ? policyOf(request.policy ?? request.kind) : null
-  const flags = policy ? policyFlags(policy) : ''
-  return `${claudeEnvPrefix(request.kind)}${policy ? policyEnv(policy) : ''}claude -p --permission-mode ${policy ? permissionMode(policy) : 'auto'} --output-format stream-json --verbose --model ${CLAUDE_MODEL} ${request.withoutPrivacyPlugin ? PRIVACY_PLUGIN_OFF : ''}${sessionFlag} ${request.sessionId}${flags ? ` ${flags}` : ''}`
+  return `${claudeEnvPrefix(request.kind)}claude -p --permission-mode auto --output-format stream-json --verbose --model ${CLAUDE_MODEL} ${request.withoutPrivacyPlugin ? PRIVACY_PLUGIN_OFF : ''}${sessionFlag} ${request.sessionId}`
 }
 
 const drive = (key: string, started: RunView, request: RunRequest | null, followUp: unknown, onFinish?: OnFinish, keptOn: string = SSH_HOST): RunView => {
@@ -290,7 +272,6 @@ const follow = ({ key, started, where, host, local, runId, open, firstMode, prom
   const child = open()
   const openedAt = Date.now()
   const run: Run = { ...started, child, local, host, stopped: false }
-  const watch = run.policy && run.cwd ? watchDenied(policyOf(run.policy), run.cwd) : null
   const keep = () => {
     keepRun(key, view(run), !local, followUp, host)
     bump('runs')
@@ -329,11 +310,6 @@ const follow = ({ key, started, where, host, local, runId, open, firstMode, prom
       return
     }
     usage = usageOf(usage, message)
-    const denied = watch?.see(message)
-    if (watch && denied) {
-      run.denied = watch.uses
-      if (message.type === 'assistant') console.warn(`[pr-review] ${key} (${run.kind}, ${run.tier}) used a tool its tier denies: ${denied.tool} ${denied.detail} (${denied.rule})`)
-    }
     if (message.type === 'assistant') {
       for (const part of message.message?.content ?? []) {
         if (part.type === 'text' && part.text) emit('text', part.text)

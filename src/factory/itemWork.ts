@@ -1,0 +1,144 @@
+import { decisionsOf, type DecisionScope, openDecisions, unsentDecisions } from '../work/decisions'
+import { commandRunOf } from '../work/runAsYou'
+import { STEP_LABEL, type WorkItem } from '../work/work'
+import type { WorkFacts } from './itemWorld'
+import type { Candidate, ChildStage, ItemAction } from './itemTypes'
+import { CHECK_WITHIN_MS } from './stage'
+
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
+const act = (label: string, name: ItemAction['do'], data?: Record<string, string>): ItemAction => ({ label, do: name, ...(data ? { data } : {}) })
+
+export const openAudits = (item: Pick<WorkItem, 'audits'>) => item.audits.filter((audit) => audit.status === 'needs-you')
+
+const isBuilt = (item: WorkItem) => item.launch !== null
+
+export const stageOfWork = (item: WorkItem): ChildStage => {
+  if (item.kind === 'idea') return item.ideaDecisions.questions.length > 0 || item.ticketDraft ? 'decide' : 'understand'
+  if (item.kind === 'task') {
+    const report = item.task?.report
+    if (report?.status === 'done') return report.prUrl ? 'review' : 'done'
+    return item.task?.approvedAt || item.stage === 'work' ? 'build' : item.task ? 'decide' : 'understand'
+  }
+  if (item.slices.length > 0 || item.audits.length > 0) return 'build'
+  if (item.step?.name === 'plan' || item.step?.name === 'split') return 'build'
+  return item.questions.length > 0 || item.specDir ? 'decide' : 'understand'
+}
+
+const DOING: Partial<Record<string, string>> = {
+  design: 'read the design',
+  understand: 'understand it',
+  specify: 'write the spec',
+  clarify: 'find the open points',
+  answer: 'write your answers into the spec',
+  plan: 'write the plan and audit it',
+  split: 'split the plan into slices',
+  launch: 'build',
+  ask: 'answer you',
+  'idea-decide': 'work your answers into the idea',
+  'idea-ticket': 'draft the ticket',
+  'create-ticket': 'create the ticket in Linear',
+  'task-plan': 'write the plan',
+  'task-run': 'do the task',
+  investigate: 'investigate, read-only',
+  fix: 'fix it, test first',
+  reply: 'send the reply',
+  'resolve-reply': 'draft the reply',
+  check: 'compare spec, design and Slack',
+  close: 'close the alert',
+}
+
+export const runningOf = (item: WorkFacts): Candidate | null =>
+  item.running && item.step
+    ? { who: 'app', stage: stageOfWork(item), urgency: 0, what: DOING[item.step.name] ?? STEP_LABEL[item.step.name], sub: `on ${item.machineName}`, at: item.step.startedAt, action: act('Watch', 'watch') }
+    : null
+
+const failedOf = (item: WorkFacts): Candidate | null =>
+  !item.running && item.step?.status === 'error'
+    ? { who: 'you', stage: stageOfWork(item), urgency: 0, tone: 'stopped', what: `try again: ${STEP_LABEL[item.step.name].toLowerCase()} stopped`, sub: item.step.error?.split('\n')[0] ?? '', at: item.step.finishedAt, action: act('Try again', 'retry') }
+    : null
+
+const cardsOf = (item: WorkFacts, scope: DecisionScope, waits: string): Candidate | null => {
+  const set = decisionsOf(item, scope)
+  const open = openDecisions(set).length
+  const unsent = unsentDecisions(set)
+  if (open === 0 && unsent === 0) return null
+  const total = set.questions.filter((question) => !set.answers.some((answer) => answer.id === question.id && answer.sentAt !== null)).length
+  return {
+    who: 'you',
+    stage: scope === 'plan' ? 'build' : 'decide',
+    urgency: 0,
+    what: scope === 'plan' ? `answer ${plural(total, 'audit')}` : `answer ${plural(total, 'decision card')}`,
+    sub: unsent > 0 ? `${unsent} answered · ${open === 0 ? 'ready to send' : `${open} open`}` : waits,
+    at: item.step?.finishedAt ?? item.updatedAt,
+    action: unsent > 0 ? act(`Write answers (${unsent})`, 'send-answers', { scope }) : act('Answer', 'answer', { scope }),
+  }
+}
+
+const featureWork = (item: WorkFacts, waitingReviews: number): Candidate | null => {
+  const cards = cardsOf(item, 'clarify', 'the build waits on them') ?? cardsOf(item, 'plan', 'the build waits on it')
+  if (cards) return cards
+  if (item.slices.length > 0) {
+    if (isBuilt(item)) return null
+    const open = openAudits(item).length
+    if (open > 0) return { who: 'you', stage: 'build', urgency: 0, what: `settle ${plural(open, 'audit')}`, sub: 'the build waits on it', at: item.updatedAt, action: act('Plan again', 'continue', { step: 'plan' }) }
+    const waiting = waitingReviews > 0 ? ` · ${plural(waitingReviews, 'PR')} already wait${waitingReviews === 1 ? 's' : ''} for your review` : ''
+    return { who: 'you', stage: 'build', urgency: 1, what: 'start the build', sub: `${plural(item.slices.length, 'slice')} planned${waiting}`, at: item.updatedAt, action: act(`Build ${plural(item.slices.length, 'slice')}`, 'build') }
+  }
+  const step = nextStepOf(item)
+  if (!step) return null
+  const started = item.started || item.step !== null
+  return { who: 'you', stage: stageOfWork(item), urgency: 1, what: started ? `go on: ${DOING[step] ?? step}` : 'start it', at: item.updatedAt, action: act(started ? 'Go on' : 'Start', 'continue', { step }) }
+}
+
+// The planning steps of a feature in order. Null when it waits for you or has its slices.
+export const nextStepOf = (item: WorkItem): 'understand' | 'specify' | 'plan' | 'split' | null => {
+  if (item.kind !== 'ticket' || item.slices.length > 0) return null
+  if (['clarify', 'plan'].some((scope) => openDecisions(decisionsOf(item, scope as DecisionScope)).length > 0 || unsentDecisions(decisionsOf(item, scope as DecisionScope)) > 0)) return null
+  if (item.audits.length > 0) return 'split'
+  if (item.specDir || item.questions.length > 0) return 'plan'
+  return item.understand ? 'specify' : 'understand'
+}
+
+const ideaWork = (item: WorkFacts): Candidate => {
+  const base = { who: 'you' as const, urgency: 2 as const, at: item.updatedAt }
+  if (item.ticketDraft) return { ...base, stage: 'decide', urgency: 1, what: 'read the ticket draft', sub: 'nothing is sent yet', action: act('Open the draft', 'review-draft') }
+  const set = item.ideaDecisions
+  if (set.questions.length > 0) {
+    const open = openDecisions(set).length
+    const unsent = unsentDecisions(set)
+    if (open > 0 || unsent > 0) return { ...base, stage: 'decide', urgency: 1, what: `answer ${plural(set.questions.length, 'card')}, then draft a ticket`, sub: unsent > 0 ? `${unsent} answered${open > 0 ? ` · ${open} open` : ''}` : `${open} open`, action: open > 0 ? act('Answer', 'answer', { scope: 'idea' }) : act('Draft ticket', 'draft-ticket') }
+  }
+  if (item.ideaDecisions.questions.length > 0 || item.ideaDecisions.answers.length > 0 || item.ideaDoc) return { ...base, stage: 'decide', what: 'draft a ticket', sub: 'the idea page is ready', action: act('Draft ticket', 'draft-ticket'), more: [act('Ask for decision cards', 'cards')] }
+  const open = item.idea?.open.length ?? 0
+  return { ...base, stage: 'understand', what: 'keep talking or ask for cards', sub: open > 0 ? `${plural(open, 'open question')} · nobody is building yet` : 'nobody is building yet', action: act('Ask for decision cards', 'cards') }
+}
+
+const taskWork = (item: WorkFacts): Candidate | null => {
+  const task = item.task
+  const base = { at: item.step?.finishedAt ?? item.updatedAt }
+  if (!task) return { ...base, who: 'you', stage: 'understand', urgency: 1, what: 'ask for a plan', action: act('Plan it', 'continue', { step: 'task-plan' }) }
+  const asks = task.plan.filter((step) => step.asksFirst).length
+  if (!task.approvedAt) return { ...base, who: 'you', stage: 'decide', urgency: 1, what: 'approve the plan', sub: [plural(task.plan.length, 'step'), asks > 0 ? `${asks} ask${asks === 1 ? 's' : ''} you first` : ''].filter(Boolean).join(' · '), action: act('Approve and start', 'approve-plan') }
+  const report = task.report
+  if (report?.status === 'waiting') {
+    const command = commandRunOf(task)
+    if (command?.status === 'running') return { ...base, who: 'app', stage: 'build', urgency: 0, what: 'run the command you allowed', action: act('Watch', 'watch') }
+    const at = task.plan.findIndex((step) => !(step.id in task.reached))
+    const step = at < 0 ? 'it' : `step ${at + 1}`
+    return { ...base, who: 'you', stage: 'build', urgency: 0, what: `${step} needs your yes`, sub: report.runAsYou ? 'It runs a command as you' : report.waitingFor, action: report.runAsYou ? act('See the command', 'run-as-you') : act('Yes, go on', 'go-on') }
+  }
+  if (report?.status === 'blocked') return { ...base, who: 'you', stage: 'build', urgency: 0, tone: 'stopped', what: 'it is stuck', sub: report.summary.split('\n')[0], action: act('Tell Claude how', 'reply') }
+  if (report?.status === 'done') return null
+  return { ...base, who: 'you', stage: 'build', urgency: 1, what: 'go on with the task', sub: 'the last run ended before the end', action: act('Go on', 'continue', { step: 'task-run' }) }
+}
+
+export const workCandidate = (item: WorkFacts, waitingReviews = 0): Candidate | null => {
+  const active = runningOf(item) ?? failedOf(item)
+  if (active) return active
+  if (item.kind === 'ticket') return featureWork(item, waitingReviews)
+  if (item.kind === 'idea') return ideaWork(item)
+  if (item.kind === 'task') return taskWork(item)
+  return null
+}
+
+export const recently = (at: string | null | undefined, now: number, within = CHECK_WITHIN_MS) => at !== null && at !== undefined && now - Date.parse(at) < within

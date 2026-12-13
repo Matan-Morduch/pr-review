@@ -10,7 +10,6 @@ describe('environment of a Claude run', () => {
   it('a Slack reply keeps its gate switch, and other runs get nothing', () => {
     expect(claudeEnvPrefix('job:handover')).toBe('env CLAUDE_SLACK_SKILL_GATE=off ')
     expect(claudeEnvPrefix('work:investigate')).toBe('env CLAUDE_SLACK_SKILL_GATE=off ')
-    expect(claudeEnvPrefix('work:reply')).toBe('env CLAUDE_SLACK_SKILL_GATE=off ')
     expect(claudeEnvPrefix('review')).toBe('')
     expect(claudeEnvPrefix('work:understand')).toBe('')
   })
@@ -47,8 +46,8 @@ describe('privacy plugin of a merge queue run', () => {
   const off = `--settings '{"enabledPlugins":{"cc-plugin-privacy@builtin":false}}'`
 
   it('a merge queue run is a chat in the PR session with the privacy plugin off', () => {
-    const request = mergeQueueRun('merge master in', target, 'dev-vm', 'merge-fix')
-    expect(request).toEqual({ kind: 'chat', prompt: 'merge master in', path: target.cwd, sessionId: target.sessionId, resume: true, host: 'dev-vm', policy: 'merge-fix', withoutPrivacyPlugin: true })
+    const request = mergeQueueRun('merge master in', target, 'dev-vm')
+    expect(request).toEqual({ kind: 'chat', prompt: 'merge master in', path: target.cwd, sessionId: target.sessionId, resume: true, host: 'dev-vm', withoutPrivacyPlugin: true })
     expect(claudeLine(request)).toContain(` ${off} `)
   })
 
@@ -60,6 +59,5 @@ describe('privacy plugin of a merge queue run', () => {
     const sent = { kind: 'chat', prompt: 'x', path: target.cwd, sessionId: target.sessionId, resume: true }
     expect(isValidRunRequest(sent)).toBe(true)
     expect(isValidRunRequest({ ...sent, withoutPrivacyPlugin: true })).toBe(false)
-    expect(isValidRunRequest({ ...sent, policy: 'herdr-session' })).toBe(false)
   })
 })

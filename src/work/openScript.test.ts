@@ -15,10 +15,6 @@ describe('the script that opens a herdr session on a machine', () => {
     expect(prompt).toBeGreaterThan(wait)
     expect(OPEN_SCRIPT).toContain("'worktree', 'remove', '--force', target")
   })
-  it('starts Claude with the rules of its tier in a settings file outside the worktree', () => {
-    expect(OPEN_SCRIPT).toContain("path.join(home, 'pr-review-work', 'policies', INPUT.name + '.json')")
-    expect(OPEN_SCRIPT.indexOf('writeFileSync(settings')).toBeLessThan(OPEN_SCRIPT.indexOf("'agent', 'start'"))
-  })
   it('fetches the base into origin/<base> even in a clone that tracks only master', () => {
     expect(OPEN_SCRIPT).toContain("'+refs/heads/' + INPUT.base + ':refs/remotes/origin/' + INPUT.base")
   })

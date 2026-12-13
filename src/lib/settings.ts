@@ -1,11 +1,16 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import { prefsOf, type Prefs, readPrefs, type SharedSettings, type StoredSettings } from '../factory/settings/model'
-import { type ClickAction, type ClickKey, withClickKey } from './clickKeys'
-import { clearNotice, setNotice } from './notices'
-import { createSettingsSync, StaleSettings } from './settingsSync'
-import { type Combo, comboLabel, comboMatches, comboOf, type KeyPress, type ShortcutChoices, type ShortcutId, worksWhileTyping } from './shortcuts'
+import { type Combo, comboLabel, comboMatches, comboOf, type KeyPress, readChoices, type ShortcutChoices, type ShortcutId, worksWhileTyping } from './shortcuts'
 
-export { type ClickAction, type ClickKey, CLICK_KEYS, withClickKey } from './clickKeys'
+export const CLICK_KEYS = {
+  meta: '⌘ click',
+  alt: '⌥ click',
+  shift: '⇧ click',
+  metaAlt: '⌥⌘ click',
+  metaShift: '⇧⌘ click',
+} as const
+
+export type ClickKey = keyof typeof CLICK_KEYS
+export type ClickAction = 'drillKey' | 'usesKey'
 
 const CLICK_MODIFIERS: Record<ClickKey, { meta: boolean; alt: boolean; shift: boolean }> = {
   meta: { meta: true, alt: false, shift: false },
@@ -25,6 +30,11 @@ interface Modifiers {
 export const clickMatches = (key: ClickKey, event: Modifiers): boolean => {
   const wanted = CLICK_MODIFIERS[key]
   return (event.metaKey || event.ctrlKey) === wanted.meta && event.altKey === wanted.alt && event.shiftKey === wanted.shift
+}
+
+export const withClickKey = (settings: Settings, action: ClickAction, key: ClickKey): Settings => {
+  const other: ClickAction = action === 'drillKey' ? 'usesKey' : 'drillKey'
+  return { ...settings, [action]: key, [other]: settings[other] === key ? settings[action] : settings[other] } as Settings
 }
 
 export const TEXT_SIZES = [
@@ -59,8 +69,12 @@ const applyTextSizes = (sizes: TextSizes) => {
   for (const { id } of TEXT_SIZES) document.documentElement.style.setProperty(`--fs-${id}`, String(sizes[id] / 100))
 }
 
-export interface Settings extends Prefs {
+export interface Settings {
   textSizes: TextSizes
+  typesFirst: boolean
+  drillKey: ClickKey
+  usesKey: ClickKey
+  shortcuts: ShortcutChoices
 }
 
 export type FlagKey = 'typesFirst'
@@ -83,13 +97,23 @@ export const SETTINGS: SettingInfo[] = [
 ]
 
 const STORAGE_KEY = 'pr-review.settings'
+const DEFAULTS: Settings = { textSizes: DEFAULT_TEXT_SIZES, typesFirst: false, drillKey: 'meta', usesKey: 'alt', shortcuts: {} }
+
+const clickKeyOr = (value: unknown, fallback: ClickKey): ClickKey =>
+  typeof value === 'string' && value in CLICK_KEYS ? (value as ClickKey) : fallback
 
 const read = (): Settings => {
   try {
-    const stored = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? '{}') as Record<string, unknown>
-    return { textSizes: readTextSizes(stored.textSizes), ...readPrefs(stored) }
+    const stored = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? '{}') as Partial<Settings> & { historyKeys?: unknown; drawerKey?: unknown }
+    return {
+      textSizes: readTextSizes(stored.textSizes),
+      typesFirst: stored.typesFirst === true,
+      drillKey: clickKeyOr(stored.drillKey, DEFAULTS.drillKey),
+      shortcuts: readChoices(stored),
+      usesKey: clickKeyOr(stored.usesKey === stored.drillKey ? undefined : stored.usesKey, clickKeyOr(stored.drillKey, 'meta') === 'alt' ? 'meta' : 'alt'),
+    }
   } catch {
-    return { textSizes: DEFAULT_TEXT_SIZES, ...readPrefs({}) }
+    return DEFAULTS
   }
 }
 
@@ -126,52 +150,12 @@ export const setTextSize = (id: TextSizeId, percent: number) =>
 
 export const resetTextSizes = () => change((settings) => ({ ...settings, textSizes: DEFAULT_TEXT_SIZES }))
 
-const LINKED_KEY = 'pr-review.settings-shared'
-const FAILED_NOTICE = 'settings-not-saved'
+export const setShortcut = (id: ShortcutId, keys: Combo | null) => change((settings) => ({ ...settings, shortcuts: { ...settings.shortcuts, [id]: keys } }))
 
-const settingsApi = async (body?: unknown): Promise<StoredSettings> => {
-  const response = await fetch('/api/settings', body === undefined ? undefined : { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-  const answer = (await response.json().catch(() => ({}))) as StoredSettings & { error?: string }
-  if (response.status === 409) throw new StaleSettings(answer.error)
-  if (!response.ok) throw new Error(answer.error ?? `The server answered ${response.status}`)
-  return answer
-}
+export const resetShortcut = (id: ShortcutId) =>
+  change((settings) => ({ ...settings, shortcuts: Object.fromEntries(Object.entries(settings.shortcuts).filter(([key]) => key !== id)) }))
 
-const sync = createSettingsSync({
-  load: () => settingsApi(),
-  save: (revision, values) => settingsApi({ revision, values }),
-  linkedBefore: () => window.localStorage.getItem(LINKED_KEY) !== null,
-  rememberLinked: () => window.localStorage.setItem(LINKED_KEY, '1'),
-  mine: () => prefsOf(current()),
-  adopt: (prefs) => change((settings) => ({ ...settings, ...prefs })),
-  failed: (message) => (message ? setNotice({ id: FAILED_NOTICE, level: 'warning', title: 'Your settings were not saved on the server', text: message }) : clearNotice(FAILED_NOTICE)),
-})
-
-export const startSettingsSync = () => {
-  const pull = () => document.visibilityState === 'visible' && void sync.pull()
-  pull()
-  document.addEventListener('visibilitychange', pull)
-}
-
-export const useSharedSettings = () => ({ ...useSyncExternalStore(sync.subscribe, sync.state), pull: sync.pull, useMine: sync.useMine, importMine: sync.importMine, keepServer: sync.keepServer })
-export const changeShared = (edit: (values: SharedSettings) => SharedSettings): Promise<boolean> => sync.change(edit)
-
-const changePrefs = (edit: (prefs: Prefs) => Prefs): Promise<boolean> => {
-  change((settings) => ({ ...settings, ...edit(prefsOf(settings)) }))
-  return sync.changePrefs(edit)
-}
-
-const changeShortcuts = (edit: (shortcuts: ShortcutChoices) => ShortcutChoices) => changePrefs((prefs) => ({ ...prefs, shortcuts: edit(prefs.shortcuts) }))
-
-export const setShortcut = (id: ShortcutId, keys: Combo | null) => changeShortcuts((shortcuts) => ({ ...shortcuts, [id]: keys }))
-
-export const resetShortcut = (id: ShortcutId) => changeShortcuts((shortcuts) => Object.fromEntries(Object.entries(shortcuts).filter(([key]) => key !== id)))
-
-export const resetShortcuts = () => changeShortcuts(() => ({}))
-
-export const setFlag = (key: FlagKey, on: boolean) => changePrefs((prefs) => ({ ...prefs, [key]: on }))
-
-export const setClickKey = (action: ClickAction, key: ClickKey) => changePrefs((prefs) => withClickKey(prefs, action, key))
+export const resetShortcuts = () => change((settings) => ({ ...settings, shortcuts: {} }))
 
 const isTextField = (target: EventTarget | null) =>
   (typeof HTMLInputElement !== 'undefined' && target instanceof HTMLInputElement) ||
@@ -195,6 +179,7 @@ export const keyHint = (...ids: ShortcutId[]): string => {
 
 export const useSettings = () => {
   const settings = useSyncExternalStore(subscribe, current)
-  const toggle = useCallback((key: FlagKey) => void setFlag(key, !current()[key]), [])
+  const toggle = useCallback((key: FlagKey) => change((settings) => ({ ...settings, [key]: !settings[key] })), [])
+  const setClickKey = useCallback((action: ClickAction, key: ClickKey) => change((settings) => withClickKey(settings, action, key)), [])
   return { settings, toggle, setClickKey }
 }
