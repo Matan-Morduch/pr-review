@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest'
+import type { Job } from '../hub/jobs'
+import { type ActionId, type Level, levelsOfToday, newLevels, START_LIMITS } from './autopilot'
+import { candidatesOf, failedChecksOf, planOf, previewText, type ProjectFacts } from './autopilotWork'
+
+const NOW = Date.parse('2026-12-13T12:00:00.000Z')
+const at = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOString()
+let made = 0
+const job = (kind: Job['kind'], subject: string, over: Partial<Job> = {}): Job => ({ id: `j${(made += 1)}`, ticket: 'ANCR-1', kind, subject, input: {}, state: 'done', by: 'app', createdAt: at(60), startedAt: at(60), finishedAt: at(50), result: null, answer: '', seen: false, ...over })
+const bug = (id: string, over: Partial<ProjectFacts['bugs'][number]> = {}) => ({ id, title: `Title of ${id}`, state: 'Todo', stateType: 'unstarted', prs: [], ...over })
+const facts = (over: Partial<ProjectFacts> = {}): ProjectFacts => ({ project: 'ANCR-1', bugs: [], rollouts: [], holds: {}, holdsEnded: {}, fullstack: 'Dana', jobs: [], watching: true, now: NOW, ...over })
+const keys = (over: Partial<ProjectFacts>) => candidatesOf(facts(over)).map((candidate) => `${candidate.action} ${candidate.title}`)
+const sure = (area: string) => ({ result: { area, sure: true, summary: 'It rounds' } })
+const context = (levels: Partial<Record<ActionId, Level>> = {}, over = {}) => ({ policy: { on: true, levels: { ...newLevels(), ...levels } }, paused: false, today: { runs: 0, cost: 0 }, limits: START_LIMITS, ...over })
+const check = (pr: string, fixed: boolean | null, over: Partial<Job> = {}) => job('verify', `#${pr}`, { input: { bugs: 'ANCR-9', pr }, result: { fixed, detail: 'It still rounds up' }, ...over })
+
+describe('candidatesOf', () => {
+  it('investigates an open bug nobody looked at yet', () => {
+    expect(keys({ bugs: [bug('ANCR-9'), bug('ANCR-8', { prs: [5] }), bug('ANCR-7', { stateType: 'completed', state: 'Done' }), bug('ANCR-6', { state: 'In Progress' })] })).toEqual(['investigate Investigate ANCR-9'])
+    expect(keys({ bugs: [bug('ANCR-9')], jobs: [job('investigate', 'ANCR-9', { state: 'running' })] })).toEqual([])
+  })
+
+  it('offers the fix or the hand-over after a confident finding, and drops it when someone else did it', () => {
+    const found = job('investigate', 'ANCR-9', sure('backend'))
+    expect(keys({ bugs: [bug('ANCR-9')], jobs: [found] })).toEqual(['fix Open a draft fix PR for ANCR-9'])
+    expect(keys({ bugs: [bug('ANCR-9')], jobs: [job('investigate', 'ANCR-9', sure('frontend'))] })).toEqual(['handover Hand ANCR-9 over to Dana'])
+    expect(keys({ bugs: [bug('ANCR-9', { prs: [3] })], jobs: [found] })).toEqual([])
+    expect(keys({ bugs: [bug('ANCR-9', { state: 'Ready for QA', stateType: 'started' })], jobs: [found] })).toEqual([])
+    expect(keys({ bugs: [bug('ANCR-9')], jobs: [found, job('fix', 'ANCR-9', { state: 'queued', createdAt: at(1) })] })).toEqual([])
+    expect(keys({ bugs: [bug('ANCR-9')], jobs: [job('investigate', 'ANCR-9', { result: { area: 'backend', sure: false } })] })).toEqual([])
+  })
+
+  it('offers one ticket per sure bug of the newest dev test', () => {
+    const bugs = [{ title: 'Blank page', area: 'frontend', sure: true }, { title: 'Wrong sum', area: 'backend', sure: true }, { title: 'Maybe', area: 'backend', sure: false }, { title: 'Not a bug', area: 'backend', sure: true }]
+    const report = job('devtest', 'the project', { result: { passed: 1, failed: 3, cases: [], bugs, questions: [] }, dismissed: ['Not a bug'] })
+    expect(keys({ jobs: [report] })).toEqual(['ticket Create a ticket: Blank page', 'ticket Create a ticket: Wrong sum'])
+  })
+
+  it('goes on after Ticket + fix as a chain, and after a plain backend ticket as a fix', () => {
+    const chain = job('ticket', 'Wrong sum', { by: 'you', input: { then: 'fix', area: 'backend' }, result: { id: 'ANCR-9' } })
+    expect(keys({ jobs: [chain] })).toEqual(['ticket-fix Open a draft fix PR for ANCR-9'])
+    expect(keys({ jobs: [job('ticket', 'Wrong sum', { input: { area: 'backend' }, result: { id: 'ANCR-9' } })] })).toEqual(['fix Open a draft fix PR for ANCR-9'])
+  })
+
+  it('checks a fix once it is on demo, or offers the check when the app may not watch', () => {
+    const rollout = { number: 14790, state: 'on-demo' as const, bugTickets: ['ANCR-9'], mergeSha: 'abc', nextCheckAt: at(1) }
+    expect(keys({ rollouts: [rollout] })).toEqual(['check-demo Check #14790 on demo'])
+    expect(keys({ rollouts: [{ ...rollout, state: 'waiting' }] })).toEqual([])
+    expect(keys({ rollouts: [{ ...rollout, state: 'waiting' }], watching: false })).toEqual(['check-demo Check #14790 on demo'])
+    expect(candidatesOf(facts({ rollouts: [rollout], holds: { 'ANCR-9': 'the frontend' } }))[0].doing).toMatchObject({ request: { input: { hold: 'the frontend' } } })
+  })
+
+  it('offers fix again and revert after a failed check', () => {
+    expect(keys({ jobs: [check('14790', false)] })).toEqual(['fix Fix again, try 2 of 3', 'fix Revert #14790'])
+    expect(keys({ jobs: [check('14790', false), job('fix', 'ANCR-9', { state: 'running', createdAt: at(1) })] })).toEqual([])
+    expect(keys({ jobs: [check('14790', null)] })).toEqual([])
+  })
+
+  it('moves only what the app may move, then comments', () => {
+    const passed = (over: Record<string, unknown>) => check('14790', true, { result: { fixed: true, detail: 'Shows 1.234', canMove: [{ ticket: 'ANCR-9', to: 'Ready for QA' }], ...over } })
+    expect(keys({ jobs: [passed({})] })).toEqual(['move Move ANCR-9 to Ready for QA'])
+    expect(keys({ jobs: [passed({ canMove: undefined })] })).toEqual([])
+    expect(keys({ jobs: [passed({ moved: ['ANCR-9 -> Ready for QA'] })] })).toEqual(['move Comment on ANCR-9: checked on demo'])
+    expect(keys({ jobs: [passed({ moved: ['ANCR-9 -> Ready for QA'], commented: true })] })).toEqual([])
+  })
+})
+
+describe('failedChecksOf', () => {
+  it('counts pull requests, and starts again after a pass', () => {
+    expect(failedChecksOf('ANCR-9', [check('1', false), check('1', false), check('2', false)])).toBe(2)
+    expect(failedChecksOf('ANCR-9', [check('1', false), check('2', true), check('3', false)])).toBe(1)
+  })
+})
+
+describe('planOf', () => {
+  const three = [bug('ANCR-9'), bug('ANCR-8'), bug('ANCR-7')]
+  const found = job('investigate', 'ANCR-6', sure('backend'))
+  const all = candidatesOf(facts({ bugs: three, jobs: [found] }))
+
+  it('previews what a table would do now', () => {
+    expect(previewText(planOf(all, context()))).toBe('starts 3 investigations and proposes 1 fix now')
+    expect(previewText(planOf(all, context({ fix: 'self' })))).toBe('starts 3 investigations and 1 fix now')
+    expect(previewText(planOf([], context()))).toBe('starts nothing now')
+  })
+
+  it('stops at the cap inside one pass', () => {
+    const plan = planOf(all, context({}, { today: { runs: 58, cost: 0 } }))
+    expect(plan.run).toHaveLength(2)
+    expect(plan.skip.map((entry) => entry.why)).toEqual(['cap'])
+  })
+
+  it('leaves the follow-ups of old work alone for a project that just got its table', () => {
+    const today = { policy: { on: true, levels: levelsOfToday(true) } }
+    expect(planOf(all, context({}, { ...today, since: at(10) })).run).toHaveLength(3)
+    expect(planOf(all, context({}, { ...today, since: at(55) })).run).toHaveLength(4)
+  })
+
+  it('never reverts or tries again by itself, and stops after three tries', () => {
+    const self = { policy: { on: true, levels: levelsOfToday(true) } }
+    const failed = (count: number) => candidatesOf(facts({ jobs: Array.from({ length: count }, (_, position) => check(String(position + 1), false, { createdAt: at(60 - position), finishedAt: at(59.5 - position) })) })).filter((candidate) => candidate.title.includes(`#${count}`) || candidate.failedChecks !== undefined)
+    const again = planOf(failed(1), context({}, self))
+    expect(again.run).toEqual([])
+    expect(again.propose.map((candidate) => candidate.title)).toEqual(['Fix again, try 2 of 3', 'Revert #1'])
+    const stopped = planOf(failed(3), context({}, self))
+    expect(stopped.propose.map((candidate) => candidate.title)).toEqual(['Revert #3'])
+    expect(stopped.skip.every((entry) => entry.why === 'tries')).toBe(true)
+  })
+})

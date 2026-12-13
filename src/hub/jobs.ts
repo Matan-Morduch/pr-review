@@ -6,7 +6,7 @@ import { parseDevtest, scoreLine, ticketRequest } from './devtest'
 import { isHeld } from './holds'
 import { parseFound } from './improvements'
 
-export type JobKind = 'devtest' | 'investigate' | 'handover' | 'fix' | 'verify' | 'ticket' | 'ask' | 'replies' | 'spec-sync' | 'improvements' | 'done-report' | 'monitor' | 'chat' | 'research' | 'build' | 'implement'
+export type JobKind = 'devtest' | 'investigate' | 'handover' | 'fix' | 'verify' | 'ticket' | 'ask' | 'replies' | 'spec-sync' | 'improvements' | 'done-report' | 'monitor' | 'chat' | 'research' | 'build' | 'implement' | 'revert'
 
 export type JobState = 'queued' | 'running' | 'done' | 'failed'
 
@@ -55,6 +55,7 @@ export const JOB_TITLE: Record<JobKind, string> = {
   research: 'Research an improvement',
   build: 'Build an improvement',
   implement: 'Build a ticket',
+  revert: 'Revert a fix',
 }
 
 
@@ -283,6 +284,15 @@ const PROMPTS: Record<JobKind, PromptOf> = {
       LIMITS,
       ENDING('{"prUrl": "the first or only pull request", "prUrls": [""], "branch": "", "worktree": "absolute path of the worktree you worked in", "ticket": "ANCR-1", "summary": "what you built, and what is left if anything", "tested": "what you ran"}'),
     ].join('\n\n'),
+  revert: (ticket, input) =>
+    [
+      `The fix for ${input.bug} of project ${ticket}, pull request #${input.pr}${input.sha ? ` (commit ${input.sha} on master)` : ''}, was merged but did not work on demo: ${input.why || 'the bug is still there'}. Matan asked to revert it.`,
+      'Work in a new git worktree on a new branch from the latest master; do not touch any other checkout or branch. Revert exactly that merged commit with git revert, and nothing else. When it conflicts because master moved on, keep what came later and take out only what this pull request added.',
+      `Run the tests of the area. Then open a draft pull request titled "Revert" plus the title of #${input.pr}, with ${input.bug} in it and a link to #${input.pr}, and say in two sentences why it is reverted. Then stop: Matan approves it and the merge queue merges it.`,
+      'Change nothing in Linear and write nothing in Slack.',
+      LIMITS,
+      ENDING('{"prUrl": "", "branch": "", "worktree": "absolute path of the worktree you worked in", "summary": "what was taken out, and what stayed because something else needs it", "tested": "what you ran"}'),
+    ].join('\n\n'),
 }
 
 const DEMO_KINDS: JobKind[] = ['devtest', 'investigate', 'verify']
@@ -358,6 +368,7 @@ export const jobSummary = (job: Job): string => {
       return `${result.worth === 'yes' ? 'worth building' : result.worth === 'no' ? 'not worth building' : 'not sure it is worth it'}, ${text(result.effort) || 'unknown'} effort: ${text(result.summary)}`
     case 'build':
     case 'implement':
+    case 'revert':
     case 'fix':
       return `${/\/pull\/(\d+)/.test(text(result.prUrl)) ? `pull request #${/\/pull\/(\d+)/.exec(text(result.prUrl))?.[1]} opened` : 'no pull request'} · ${text(result.summary)}`
     case 'verify':
@@ -398,7 +409,7 @@ export const needsYou = (job: Job): boolean => {
   if (job.seen || job.state === 'queued' || job.state === 'running') return false
   if (job.state === 'failed' || !job.result) return true
   const result = job.result
-  if (job.kind === 'devtest' || job.kind === 'fix' || job.kind === 'build' || job.kind === 'implement' || job.kind === 'research' || job.kind === 'done-report') return true
+  if (job.kind === 'devtest' || job.kind === 'fix' || job.kind === 'build' || job.kind === 'implement' || job.kind === 'revert' || job.kind === 'research' || job.kind === 'done-report') return true
   if (job.kind === 'verify') return result.fixed !== true && !(waitsForRollout(job) && rolloutTriesOf(job) < MAX_ROLLOUT_TRIES)
   if (job.kind === 'handover') return result.done !== true
   if (job.kind === 'investigate') return result.area === 'unclear' || result.sure !== true
@@ -472,7 +483,7 @@ export const DAILY: { kind: JobKind; hours: number[]; needsChannel: boolean }[] 
   { kind: 'improvements', hours: Array.from({ length: 12 }, (_, slot) => slot * 2), needsChannel: true },
 ]
 
-const BUG_KINDS: JobKind[] = ['investigate', 'fix', 'handover', 'verify', 'chat', 'research', 'build', 'implement']
+const BUG_KINDS: JobKind[] = ['investigate', 'fix', 'handover', 'verify', 'chat', 'research', 'build', 'implement', 'revert']
 
 export const keepsSession = (kind: JobKind): boolean => BUG_KINDS.includes(kind) && kind !== 'verify'
 
