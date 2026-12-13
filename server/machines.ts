@@ -197,6 +197,7 @@ const loadOf = (machine: Machine, repo: string, fresh: boolean): Promise<Machine
         totalMemBytes: 0,
         freeDiskBytes: null,
         sessions: 0,
+        herdr: false,
         checkedAt: new Date().toISOString(),
       }),
     )

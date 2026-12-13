@@ -538,7 +538,7 @@ export const stopWork = (id: string, team: boolean) => request<WorkView>(workPat
 
 export const fetchWorkSpec = (id: string) => request<{ spec: string; tasks: string; split: string }>(workPath('/spec', id))
 
-export const fetchWorkAgents = (id: string) => request<{ agents: { name: string; state: string }[] }>(workPath('/agents', id))
+export const fetchWorkAgents = (id: string) => request<{ agents: { name: string; state: string; machine: string }[] }>(workPath('/agents', id))
 
 export const fetchAlerts = () => request<AlertsView>('/api/work/alerts')
 

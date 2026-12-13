@@ -8,6 +8,7 @@ import { timeAgo } from '../lib/time'
 import { MAX_GOAL_RUNS } from './buildGoal'
 import { type BuildPr, type BuildRow, buildRows, buildSummary, mergeMarks, type RowState, sliceMarks, startedMarks, unfinished, waitsFor } from './buildProgress'
 import type { Slice, StepName } from './work'
+import { SessionList } from './SessionList'
 
 const ROW_LABEL: Record<RowState, string> = {
   waiting: 'waiting',
@@ -94,7 +95,7 @@ const StatusLine = ({ item, rows, building, run, step, onReview }: { item: WorkV
     )
   const launch = item.launch
   const ended = item.step?.name === 'launch' && item.step.finishedAt ? ` ${timeAgo(item.step.finishedAt)}` : ''
-  if (!launch || launch.mode === 'herdr') return <div className="muted">The agents work in their own herdr panes on {item.machineName}.</div>
+  if (!launch || launch.mode === 'herdr') return <SessionList item={item} />
   return (
     <div className="wk-build-stopped">
       <span>

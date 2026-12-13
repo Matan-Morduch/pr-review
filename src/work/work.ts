@@ -2,6 +2,7 @@ import type { BuildGoal } from './buildGoal'
 import type { SliceMark } from './buildProgress'
 import type { DecisionSet } from './decisions'
 import type { TaskState } from './task'
+import type { OpenedSession } from './sessions'
 import { parseJobResult } from '../hub/jobs'
 
 export type WorkKind = 'ticket' | 'idea' | 'alert' | 'task'
@@ -206,6 +207,7 @@ export interface WorkItem {
   freshLead?: boolean
   previousSessions?: string[]
   launch: LaunchState | null
+  sessions?: OpenedSession[]
   idea: IdeaDoc | null
   ideaDoc: string | null
   planDecisions: DecisionSet

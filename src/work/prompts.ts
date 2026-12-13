@@ -196,7 +196,7 @@ export const launchPrompt = (slices: readonly Slice[], mode: LaunchMode, paralle
         resumeText(already),
         `Start these slices now: ${slices.map((slice) => `${slice.id} (${slice.title})`).join(', ')}. At most ${parallel} at a time; start the next when one finishes.`,
         mode === 'herdr'
-          ? `Use herdr (run \`herdr --skill\` first if you do not know it): for each slice create a worktree with \`herdr worktree create\` from your branch, start a claude agent in it with \`herdr agent start\`, named ${ticket ? ticket.toLowerCase() : 'work'}-<slice id in lower case>, and prompt it with the slice's tasks and the spec folder, and tell it to run speckit-converge until converged and then the polishing-a-branch skill in full before it opens its draft pull request. Then stop: the agents keep working on their own.`
+          ? `Give each slice its own Claude session in herdr, on the machine you choose from the machines list below. Push your branch first; then write one [session] line per slice, named ${ticket ? ticket.toLowerCase() : 'work'}-<slice id in lower case>, with base your branch and a prompt holding the slice's tasks and the spec folder and telling it to run speckit-converge until converged and then the polishing-a-branch skill in full before it opens its draft pull request. Then stop: the app opens the sessions and they keep working on their own.`
           : `Use subagents, one worktree per slice. ${SLICE_STAGES} ${SLICE_PROGRESS} ${STAY}`,
         'Each slice ends as a draft pull request. Never merge and never mark a pull request ready.',
         ANSWER_LAST,

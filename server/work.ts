@@ -8,6 +8,8 @@ import { assignTicketToMe, ensureProjectFor, myOpenTickets, type OpenTicket } fr
 import { allMachines, investigationMachine, type Machine, machineById, machineOfProject } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { COMMON, runRemoteNode } from './vm.ts'
+import { machinesPrompt, openSessions } from './sessions.ts'
+import { sessionRequests, sessionsNotice } from '../src/work/sessions.ts'
 import { ACCESS_SCRIPT } from './accessScript.ts'
 import { parseJobResult } from '../src/hub/jobs.ts'
 import { reachedSteps } from '../src/hub/agentSteps.ts'
@@ -498,17 +500,24 @@ export const readSpecFiles = async (item: WorkItem): Promise<{ spec: string; tas
 
 export const loadWorkSpec = async (id: string) => readSpecFiles(await requireItem(requireId(id)))
 
-export const loadAgents = async (id: string): Promise<{ agents: { name: string; state: string }[] }> => {
+export const loadAgents = async (id: string): Promise<{ agents: { name: string; state: string; machine: string }[] }> => {
   const item = await requireItem(requireId(id))
-  const machine = await machineById(item.machine)
-  if (!machine || !item.launch) return { agents: [] }
-  const { agents } = await runRemoteNode<{ agents: Record<string, unknown>[] }>(HERDR_SCRIPT, {}, machine.host, 30_000)
+  const sessions = item.sessions ?? []
+  if (!item.launch && sessions.length === 0) return { agents: [] }
+  const machineIds = [...new Set([item.machine, ...sessions.filter((session) => !session.error).map((session) => session.machine)])]
+  const names = new Set(sessions.map((session) => session.name))
   const prefix = `${(item.ticket ?? 'work').toLowerCase()}-`
-  return {
-    agents: agents
-      .map((agent) => ({ name: String(agent.name ?? agent.label ?? ''), state: String(agent.state ?? agent.status ?? 'unknown') }))
-      .filter((agent) => agent.name.startsWith(prefix)),
-  }
+  const lists = await Promise.all(
+    machineIds.map(async (machineId) => {
+      const machine = await machineById(machineId)
+      if (!machine) return []
+      const { agents } = await runRemoteNode<{ agents: Record<string, unknown>[] }>(HERDR_SCRIPT, {}, machine.host, 30_000).catch(() => ({ agents: [] as Record<string, unknown>[] }))
+      return agents
+        .map((agent) => ({ name: String(agent.name ?? agent.label ?? ''), state: String(agent.agent_status ?? agent.state ?? agent.status ?? 'unknown'), machine: machine.name }))
+        .filter((agent) => agent.name.startsWith(prefix) || names.has(agent.name))
+    }),
+  )
+  return { agents: lists.flat() }
 }
 
 interface WorkFollowUp {
@@ -637,6 +646,17 @@ const keepBuilding = async (item: WorkItem, result: string, progressed: boolean)
   })
 }
 
+export const sessionsPromptFor = async (id: string, here: string): Promise<string> => machinesPrompt((await readItem(id))?.sessions ?? [], here)
+
+export const openRequestedSessions = async (id: string, texts: readonly string[]): Promise<void> => {
+  const requests = sessionRequests(texts)
+  if (requests.length === 0) return
+  const opened = await openSessions(requests).catch((error: unknown) => requests.map((request) => ({ name: request.name, machine: request.machine, branch: request.branch, at: new Date().toISOString(), error: error instanceof Error ? error.message.slice(0, 200) : 'could not open' })))
+  const notice = sessionsNotice(opened, await allMachines())
+  console.log(`[pr-review] sessions for ${id}: ${notice.replace(/\n/g, ' | ')}`)
+  await change(id, (item) => ({ ...item, sessions: [...(item.sessions ?? []), ...opened].slice(-40), messages: [...item.messages, { role: 'claude', text: `The app: ${notice}`, at: new Date().toISOString() }] }))
+}
+
 export const afterWork =
   ({ work }: WorkFollowUp): OnFinish =>
   (status, result, run) => {
@@ -663,6 +683,7 @@ export const afterWork =
         if (team) await pullDesign(work.id, team, boards.map((board) => board.file ?? '').filter(Boolean)).catch((error: unknown) => console.error('[pr-review] design boards could not be copied', error))
       }
       const saved = await change(work.id, (item) => applyResult(item, work.step, status, result, work.payload, at))
+      if (!work.team) await openRequestedSessions(work.id, [...(run?.events ?? []).filter((event) => event.t === 'text').map((event) => event.text), result]).catch((error: unknown) => console.error('[pr-review] sessions could not be opened', error))
       if (work.step === 'launch' && !(saved.launch?.goal?.active && (await drainQueue(work.id, true)))) await keepBuilding(saved, result, progressed)
       if (work.step === 'ask' && work.payload?.thenBuild === true) await keepBuilding(saved, result, true)
       if (status === 'done' && (work.step === 'idea-decide' || (work.step === 'ask' && saved.kind === 'idea'))) {
@@ -765,6 +786,7 @@ finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host
       shown = step === 'launch' && body.auto === true ? `The last run ended before every slice was built. Go on: ${((payload.slices as string[] | undefined) ?? []).join(' → ')}` : stepped.shown
       prompt = [intro, fresh.kind === 'ticket' ? withFeatureNotes(step, stepped.prompt) : stepped.prompt].filter(Boolean).join('\n\n')
     }
+    if (fresh.kind === 'ticket' || fresh.kind === 'task') prompt = [prompt, await machinesPrompt(fresh.sessions ?? [], machine.name)].join('\n\n')
   }
   await change(id, (current) => {
     const sent = team ? current : markContextSent(current, at)
