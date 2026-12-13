@@ -9,7 +9,7 @@ const rows: [PrStateId, Partial<PrFacts>, string, string | null, string[]][] = [
   ['run-stopped', { stoppedRun: { what: 'Your review' } }, 'Run stopped by a restart', 'Resume', ['Open log']],
   ['run-failed', { failedRun: { what: 'Your review', error: 'boom', canRetry: true } }, 'Run failed', 'Try again', ['Open log']],
   ['checks-failed', { checks: { state: 'failed' } }, 'Checks failed', 'Try again', []],
-  ['merge-stopped', { merge: { state: 'stopped', note: 'needs a decision' }, approval: 'current' }, 'Merge stopped', 'Resolve', ['Stop merging']],
+  ['merge-stopped', { merge: { state: 'stopped', note: 'needs a decision' }, approval: 'current' }, 'Merge stopped', 'Try again', ['Tell Claude how', 'Stop merging']],
   ['update-stopped', { updateStopped: { note: 'conflict in return.go' } }, 'Update stopped · conflict', 'Let Claude resolve it', []],
   ['order-failed', { order: null, orderFailed: { error: 'no json' } }, 'Order failed', 'Reorder…', ['Open log']],
   ['question', { questions: 2 }, 'Question from Claude', 'Answer (2)', []],

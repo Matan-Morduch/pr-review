@@ -27,7 +27,7 @@ const publish = (next: MergeEntry[]) => {
       detail: entry.title,
       actions: [
         { label: 'Open the PR', run: () => window.location.assign(prUrl(entry)) },
-        { label: 'Remove from the merge queue', run: () => void change(cancelMerge(ref)) },
+        { label: 'Stop merging', run: () => void change(cancelMerge(ref)) },
       ],
     })
   }

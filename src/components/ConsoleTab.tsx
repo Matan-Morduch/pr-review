@@ -4,8 +4,8 @@ import { btwQuestion, isBtw } from '../lib/btw'
 import { BtwHint } from './BtwHint'
 import { useBtw } from '../lib/useBtw'
 import { useMachines } from '../lib/machines'
-import { ScreenFullIcon, ScreenNormalIcon, SyncIcon } from '@primer/octicons-react'
-import { keyHint, keyLabel, keyPressed, keysOf } from '../lib/settings'
+import { SyncIcon } from '@primer/octicons-react'
+import { keyLabel, keyPressed, keysOf } from '../lib/settings'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fetchSentFromPr, fetchTranscript, sendFromPr, type Transcript } from '../api'
 import { fromPrKey, splitToOrchestrator } from '../hub/orchestrator'
@@ -291,7 +291,7 @@ export const ConsoleTab = ({ review, pr, draft, onDraft, onBack, focus, onToggle
         <ActionButton className="btn btn-primary" onClick={() => review.startNewSession()} disabled={review.targetsLoading}>
           {review.targetsLoading ? 'Preparing the checkout…' : 'Start a Claude session'}
         </ActionButton>
-        <p className="muted">It opens on this PR’s branch, creating the checkout if there is none. Claude starts with your first message. To continue an older session, pick it in Files changed → Review.</p>
+        <p className="muted">It opens on this PR’s branch, creating the checkout if there is none. Claude starts with your first message. To continue an older session, pick it from the session chip above.</p>
       </div>
     )
   }
@@ -309,15 +309,6 @@ export const ConsoleTab = ({ review, pr, draft, onDraft, onBack, focus, onToggle
           <SyncIcon size={16} />
           {loading ? 'Reading…' : 'Refresh'}
         </ActionButton>
-        <button
-          className="icon-button"
-          onClick={onToggleFocus}
-          title={focus ? `Leave full screen${keyHint('leaveFullScreen', 'fullScreen', 'fullScreenAlt')}` : `Full screen: only the console${keyHint('fullScreen', 'fullScreenAlt')}`}
-          aria-label={focus ? 'Leave full screen' : 'Full screen'}
-          aria-pressed={focus}
-        >
-          {focus ? <ScreenNormalIcon size={16} /> : <ScreenFullIcon size={16} />}
-        </button>
       </header>
 
       <div className="console-scroll" ref={scroller}>

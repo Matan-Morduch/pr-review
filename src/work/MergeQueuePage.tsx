@@ -64,7 +64,7 @@ export const MergeQueuePage = () => {
                             return cancel(ref).catch((failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)))
                           }}
                         >
-                          Yes, take it out
+                          Yes, stop merging
                         </ActionButton>
                         <button className="link-button" onClick={() => setSure(null)}>
                           Keep it
@@ -72,7 +72,7 @@ export const MergeQueuePage = () => {
                       </>
                     ) : (
                       <button className="link-button" onClick={() => setSure(entry.number)}>
-                        Take out of the queue
+                        Stop merging
                       </button>
                     ))}
                 </div>

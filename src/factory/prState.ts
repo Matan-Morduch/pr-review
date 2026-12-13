@@ -40,7 +40,8 @@ export type PrActionId =
   | 'retry-run'
   | 'open-log'
   | 'retry-checks'
-  | 'resolve-merge'
+  | 'retry-merge'
+  | 'tell-claude'
   | 'stop-merging'
   | 'resolve-update'
   | 'reorder'
@@ -174,10 +175,10 @@ const open = (facts: PrFacts): Candidate[] => {
   add(merge?.state === 'stopped', () => ({
     id: 'merge-stopped',
     label: 'Merge stopped',
-    sub: merge?.note ?? '',
+    sub: firstLine(merge?.note ?? ''),
     shape: 'stopped',
-    primary: { id: 'resolve-merge', label: 'Resolve' },
-    side: [STOP_MERGING],
+    primary: { id: 'retry-merge', label: 'Try again' },
+    side: [{ id: 'tell-claude', label: 'Tell Claude how' }, STOP_MERGING],
   }))
   add(updateStopped, () => ({
     id: 'update-stopped',

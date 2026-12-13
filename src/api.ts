@@ -171,6 +171,7 @@ export interface MergeEntry {
   note: string
   needsYou: boolean
   checkedAt: string | null
+  lastFix?: string
 }
 
 export const fetchMergeQueue = () => request<{ entries: MergeEntry[] }>('/api/merge-queue')
@@ -264,6 +265,8 @@ export const startOrQueueClaudeRun = (ref: string, run: { kind: string; prompt: 
 export const cancelQueuedRun = (ref: string) => request<{ ok: true }>(withRef('/claude/unqueue', ref), { method: 'POST', ...json({}) })
 
 export const forkPrFromLead = (ref: string) => request<{ target: { cwd: string; worktree: string; sessionId: string; started: boolean } }>(withRef('/pr/fork-lead', ref), { method: 'POST', ...json({}) })
+
+export const fetchSessionContext = (session: string) => request<{ context: number | null; window: number }>(`/api/claude/context?session=${encodeURIComponent(session)}`)
 
 export const stopClaudeRun = (ref: string) =>
   request<{ ok: true }>(withRef('/claude/stop', ref), { method: 'POST', ...json({}) })
