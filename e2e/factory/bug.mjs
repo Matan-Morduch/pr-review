@@ -39,6 +39,7 @@ await scene('The draft PR is short and has the session that wrote it', async () 
 
 await scene('The merge queue merges it after your approve, and watches the rollout', async () => {
   await page.getByRole('button', { name: 'Order the review' }).click()
+  await page.getByRole('button', { name: 'Viewed, next step' }).first().click()
   await page.getByRole('button', { name: /^approve and merge/i }).first().click({ timeout: 20_000 })
   await until('the merge', async () => {
     await tick('merge-queue')
@@ -64,7 +65,9 @@ await scene('The move is in the log, and Undo puts the ticket back', async () =>
   const { events } = await api('/events?types=ticket.moved')
   const move = events.findLast((event) => event.ticket === BUG)
   if (move.where !== 'linear' || move.data.to !== 'Ready for QA' || !move.undo) throw new Error(`Not a move with Undo: ${JSON.stringify(move)}`)
-  await api('/events/undo', { id: move.id })
+  await go('/?at=activity&view=log')
+  await page.locator('.sf-row').filter({ hasText: `Moved ${BUG} to Ready for QA` }).first().getByRole('button', { name: 'Undo' }).click()
+  await until('the undo', async () => (await api('/events?types=ticket.moved')).events.findLast((event) => event.ticket === BUG).id !== move.id)
   const { events: after } = await api('/events?types=ticket.moved')
   if (after.findLast((event) => event.ticket === BUG).data.to !== move.data.from) throw new Error('The ticket did not go back')
 })
