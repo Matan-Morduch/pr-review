@@ -36,10 +36,12 @@ export interface RunView {
   tier?: Tier
   policy?: string
   cwd?: string
+  // Where it runs. Missing for a run of an older version, and for one on the app server itself.
+  host?: string
   denied?: DeniedUse[]
 }
 
-interface Run extends RunView {
+interface Run extends Omit<RunView, 'host'> {
   child: ChildProcess
   local: boolean
   host: string
@@ -148,7 +150,7 @@ const keptHost = (key: string): string => {
 
 const listeners = new Map<string, Set<ServerResponse>>()
 
-const view = ({ child: _child, local: _local, stopped: _stopped, host: _host, ...rest }: Run): RunView => rest
+const view = ({ child: _child, local, stopped: _stopped, host, ...rest }: Run): RunView => (local ? rest : { ...rest, host })
 
 const broadcast = (key: string, payload: unknown) => {
   for (const response of listeners.get(key) ?? []) response.write(`data: ${JSON.stringify(payload)}\n\n`)
@@ -225,10 +227,8 @@ export const resumeKeptRuns = (onFinishFor: (key: string, run: RunView, followUp
 
 const isDouble = createDoubleCheck()
 
-let whenRunEnds: (key: string, run: RunView) => void = () => undefined
-export const onRunEnd = (listener: (key: string, run: RunView) => void) => {
-  whenRunEnds = listener
-}
+const whenRunEnds: ((key: string, run: RunView) => void)[] = []
+export const onRunEnd = (listener: (key: string, run: RunView) => void) => void whenRunEnds.push(listener)
 
 // What each key was last asked, so Retry can ask the same again. Only until the app restarts.
 const lastAsked = new Map<string, { request: RunRequest; onFinish?: OnFinish; followUp?: unknown }>()
@@ -248,7 +248,7 @@ export const startRun = (key: string, request: RunRequest, onFinish?: OnFinish, 
 }
 
 const policyView = (request: RunRequest): Pick<RunView, 'tier' | 'policy' | 'cwd'> =>
-  policyIsOn(process.env.PR_REVIEW_RUN_POLICY) ? { tier: policyOf(request.policy ?? request.kind).tier, policy: request.policy ?? request.kind, cwd: request.path } : {}
+  policyIsOn(process.env.PR_REVIEW_RUN_POLICY) ? { tier: policyOf(request.policy ?? request.kind).tier, policy: request.policy ?? request.kind, cwd: request.path } : { cwd: request.path }
 
 export const claudeLine = (request: RunRequest): string => {
   const sessionFile = `"$HOME"/.claude/projects/*/${request.sessionId}.jsonl`
@@ -330,7 +330,7 @@ const follow = ({ key, started, where, host, local, runId, open, firstMode, prom
       data: { key, kind: run.kind, status, host, session: run.sessionId, ms: Date.parse(run.finishedAt) - Date.parse(run.startedAt), tools: run.events.filter((event) => event.t === 'tool').length, cost: usage.cost, context: usage.context },
     })
     actingAs('app', () => onFinish?.(status, said, view(run)))
-    actingAs('app', () => whenRunEnds(key, view(run)))
+    actingAs('app', () => whenRunEnds.forEach((listener) => listener(key, view(run))))
   }
   const handleLine = (line: string) => {
     let message: Record<string, any>
