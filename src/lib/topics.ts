@@ -15,6 +15,7 @@ const PATHS: Record<string, readonly string[]> = {
   '/activity': [...AGENT_TOPICS, 'activity', 'machines'],
   '/activity/run': ['jobs', 'runs', 'work', 'activity', 'run-messages'],
   '/activity/watching': ['automation', 'waits', 'jobs', 'hub'],
+  '/settings/muted': ['inbox'],
   '/settings/projects': ['hub', 'machines', 'automation', 'desk', 'archived-projects'],
   '/agents': [...AGENT_TOPICS, 'activity'],
   '/agents/counts': AGENT_TOPICS,

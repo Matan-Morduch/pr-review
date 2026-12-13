@@ -1,10 +1,12 @@
 import { changeShared } from '../../lib/settings'
 import { Group, Label, Row, Switch } from '../ui/kit'
+import { AutopilotSettings } from './AutopilotSettings'
 import type { SharedSettings } from './model'
 import { QuietRow } from './parts'
 
 export const General = ({ values }: { values: SharedSettings }) => (
   <>
+    <AutopilotSettings />
     <Label>Notifications</Label>
     <Group>
       <Row
