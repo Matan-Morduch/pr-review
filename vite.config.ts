@@ -1,6 +1,6 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
-import { apiMiddleware } from './server/api.ts'
+import { apiMiddleware, startQueueTimer } from './server/api.ts'
 
 const host = process.env.PR_REVIEW_HOST ?? '127.0.0.1'
 const port = Number(process.env.PR_REVIEW_PORT ?? 5199)
@@ -13,9 +13,11 @@ export default defineConfig({
       name: 'pr-review-api',
       configureServer(server) {
         server.middlewares.use('/api', apiMiddleware)
+        if (!process.env.VITEST) startQueueTimer()
       },
       configurePreviewServer(server) {
         server.middlewares.use('/api', apiMiddleware)
+        startQueueTimer()
       },
     },
   ],

@@ -513,8 +513,10 @@ const startQueuedRuns = async () => {
   }
 }
 const queueTimer = globalThis as { prReviewQueueTimer?: ReturnType<typeof setInterval> }
-if (queueTimer.prReviewQueueTimer) clearInterval(queueTimer.prReviewQueueTimer)
-queueTimer.prReviewQueueTimer = setInterval(() => void startQueuedRuns(), QUEUE_CHECK_MS)
+export const startQueueTimer = () => {
+  if (queueTimer.prReviewQueueTimer) clearInterval(queueTimer.prReviewQueueTimer)
+  queueTimer.prReviewQueueTimer = setInterval(() => void startQueuedRuns(), QUEUE_CHECK_MS)
+}
 
 const route = async (req: IncomingMessage): Promise<unknown> => {
   const url = new URL(req.url ?? '/', 'http://localhost')
