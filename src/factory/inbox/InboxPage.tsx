@@ -11,6 +11,8 @@ import { placeLink } from '../shell/routes'
 import { Btn, Chips, Empty, Group, Label, LinkBtn, Menu, Pill, Row, Sheet, showToast, Strip, Title } from '../ui/kit'
 import { undoEvent } from '../AskNextTime'
 import { policyOfEvent } from '../events'
+import { Notices } from './Notices'
+import { SnoozeSheet } from './SnoozeSheet'
 import { awayNews, awayText, readVisit, visitNow } from './away'
 import './inbox.css'
 
@@ -171,6 +173,7 @@ export const InboxPage = () => {
   const [answering, setAnswering] = useState<string | null>(null)
   const [later, setLater] = useState(false)
   const [allFresh, setAllFresh] = useState(false)
+  const [picking, setPicking] = useState<InboxRow | null>(null)
 
   const rows = [...(view?.blocked ?? []), ...(view?.fresh ?? [])]
   const projects = useMemo(() => [...new Set(rows.flatMap((row) => (row.project ? [row.project] : [])))].sort(), [view])
@@ -304,6 +307,9 @@ export const InboxPage = () => {
             <button type="button" onClick={() => void markWithUndo(row, 'snooze', { untilWhat: 'change' }, 'Snoozed until something changes.')}>
               Snooze until something changes
             </button>
+            <button type="button" onClick={() => setPicking(row)}>
+              Snooze until…
+            </button>
             {row.replies !== null && (
               <button type="button" onClick={() => void markWithUndo(row, 'snooze', { untilWhat: 'replies' }, 'Snoozed until new replies.')}>
                 Snooze until new replies
@@ -345,6 +351,7 @@ export const InboxPage = () => {
           <b>The server does not answer.</b> {view ? 'This is the last list it sent.' : 'So this is not an empty Inbox.'} <span className="sf-muted">{error}</span>
         </div>
       )}
+      <Notices />
       <Away />
       {!view && !error && <p className="sf-muted">Loading…</p>}
       {view && (
@@ -386,6 +393,7 @@ export const InboxPage = () => {
           )}
         </>
       )}
+      {picking && <SnoozeSheet title={picking.title} snooze={(until, label) => snooze(picking, until, label)} onClose={() => setPicking(null)} />}
       {later && (
         <Sheet title="Later" wide onClose={() => setLater(false)}>
           <Group>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { STAGE_LABEL, STAGES, type WorkItemView } from '../itemTypes'
-import { groupItems, readFilters, stageLine, toggleFilter } from './workList'
+import { areaWord, groupItems, readFilters, stageLine, toggleFilter } from './workList'
 
 const item = (id: string, over: Partial<WorkItemView> = {}, who: WorkItemView['next']['who'] = 'you', tone: WorkItemView['next']['tone'] = 'you'): WorkItemView => ({
   id,
@@ -53,5 +53,13 @@ describe('the Work list', () => {
     const track = item('x').track.map((step) => (step.stage === 'review' ? { ...step, count: 4 } : step.stage === 'ship' ? { ...step, count: 1 } : step))
     expect(stageLine(item('x', { track }))).toBe('Review 4 · Ship 1')
     expect(stageLine(item('x'))).toBe('Review')
+  })
+})
+
+describe('the area tag', () => {
+  it('is your tag, and is not said for most projects', () => {
+    expect(areaWord({ kind: 'feature', ticket: 'AB-1', project: null }, [], { 'AB-1': 'production' })).toBe('Production issue')
+    expect(areaWord({ kind: 'bug', ticket: 'AB-9', project: 'AB-1' }, [], { 'AB-1': 'escalation' })).toBe('R&D escalation')
+    expect(areaWord({ kind: 'feature', ticket: 'AB-2', project: null }, [], { 'AB-1': 'production' })).toBeNull()
   })
 })

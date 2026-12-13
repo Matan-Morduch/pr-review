@@ -1,3 +1,4 @@
+import { AREA_LABEL, type DeskItem, type ProjectAreas, projectArea } from '../../hub/desk'
 import type { ItemGroup, ItemTone, WorkItemView } from '../itemTypes'
 
 export const WORK_VIEWS = { items: 'Items', projects: 'Projects', pulls: 'Pull requests', tickets: 'Tickets for you' } as const
@@ -52,6 +53,14 @@ export const stageLine = (item: WorkItemView): string => {
   const counts = item.track.filter((step) => step.count > 0).map((step) => `${step.label} ${step.count}`)
   const current = item.track.find((step) => step.state === 'current')
   return counts.length > 0 ? counts.join(' · ') : (current?.label ?? 'Finished')
+}
+
+// "Other" is most of them, so only the two that matter are said.
+export const areaWord = (item: Pick<WorkItemView, 'kind' | 'ticket' | 'project'>, items: DeskItem[], tags: ProjectAreas): string | null => {
+  const project = item.kind === 'feature' ? item.ticket : item.project
+  if (project === null) return null
+  const { area } = projectArea(items, tags, project)
+  return area === 'other' ? null : AREA_LABEL[area]
 }
 
 export const WHO_WORD = { you: 'You', app: 'App', others: 'Others', nobody: 'Idle' } as const

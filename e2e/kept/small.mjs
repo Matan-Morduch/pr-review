@@ -1,0 +1,94 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { answers } from '../answers.mjs'
+import { startFlow } from '../factory/scene.mjs'
+
+answers([{ match: 'What did you check', text: 'The logs and the code.' }, { match: 'still open', text: 'Two bugs are open.\n{"summary": "Two bugs are open"}' }])
+const file = path.join(process.env.E2E_SANDBOX, 'data', 'waits.json')
+const wait = (over) => {
+  const stored = JSON.parse(readFileSync(file, 'utf8'))
+  writeFileSync(file, JSON.stringify({ ...stored, waits: stored.waits.map((entry) => ({ ...entry, ...over })) }))
+}
+const { page, scene, see, go, finish } = await startFlow('kept-small')
+const dialog = page.getByRole('dialog')
+const command = async (typed, title) => {
+  await page.keyboard.press('Meta+KeyK')
+  await page.getByRole('combobox').fill(typed)
+  await page.getByRole('option', { name: title }).click()
+}
+const more = async (name) => {
+  await page.getByRole('button', { name: 'More for this item' }).click()
+  await page.getByRole('button', { name }).click()
+}
+
+await scene('⌘K reads the alert channels, and GitHub and Linear, now', async () => {
+  await go('/?at=inbox')
+  await page.getByRole('heading', { name: 'Inbox' }).waitFor()
+  await command('alert channels', /Read the alert channels now/)
+  await see(/Claude reads the alert channels/)
+  await command('sync', /Read GitHub and Linear again now/)
+  await see('The list is up to date.')
+})
+await scene('⌘K looks for requests in the channel of a project', async () => {
+  await command('requests 5737', /Look for requests in Slack · ANCR-5737/)
+  await see(/Claude reads the channel/)
+})
+await scene('A row is snoozed until any time in the next 7 days', async () => {
+  await page.getByRole('button', { name: /^More for Ready to review · #13839/ }).click()
+  await page.getByRole('button', { name: 'Snooze until…' }).click()
+  await dialog.locator('li', { hasText: '7 days' }).getByRole('button', { name: 'Snooze' }).click()
+  await see('Snoozed: 7 days.')
+})
+await scene('A wait has its own number of days, and can be changed', async () => {
+  await go('/?item=feature:ANCR-8725')
+  await more('Wait for an answer…')
+  await dialog.getByLabel('What you wait for').fill('Legal confirms the text')
+  await dialog.getByLabel('Days without an answer').fill('3')
+  await dialog.getByRole('button', { name: 'Wait', exact: true }).click()
+  await dialog.waitFor({ state: 'hidden' })
+  await more('Wait for an answer…')
+  await dialog.getByRole('button', { name: 'Change…' }).click()
+  if ((await dialog.getByLabel('What you wait for').inputValue()) !== 'Legal confirms the text') throw new Error('the reason is gone')
+})
+await scene('Without a thread the ping is yours to copy', async () => {
+  wait({ state: 'timeout', thread: null, ping: 'Any news on this?', until: new Date(Date.now() - 60_000).toISOString() })
+  await go('/?item=feature:ANCR-8052')
+  await more('Wait for an answer…')
+  await dialog.getByText(/There is no thread/).waitFor()
+  await dialog.getByRole('button', { name: 'Copy the ping' }).waitFor()
+  if (await dialog.getByRole('button', { name: 'Send the ping' }).count()) throw new Error('it offers to send without a thread')
+})
+await scene('A pull request is pinned from its own page', async () => {
+  await go('/?pr=13839')
+  await page.getByRole('button', { name: 'Pin', exact: true }).click()
+  await go('/?at=inbox')
+  await page.locator('.sf-pins').getByText(/#13839/).waitFor()
+})
+await scene('The sidebar hides and comes back, also after a reload', async () => {
+  const places = page.getByRole('navigation', { name: 'Places' })
+  await page.keyboard.press('Meta+KeyB')
+  await places.waitFor({ state: 'hidden' })
+  await page.reload()
+  await page.getByRole('button', { name: 'Places' }).click()
+  await places.waitFor()
+})
+await scene('A project says in Work that it is a production issue', async () => {
+  await go('/?at=settings&section=projects')
+  await page.getByRole('button', { name: 'Edit ANCR-6668' }).click()
+  await dialog.getByLabel(/Area tag/).selectOption({ label: 'Production issue' })
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await dialog.waitFor({ state: 'hidden' })
+  await go('/?at=work')
+  await page.locator('li', { hasText: 'Anchorlint: test bodies' }).getByText('Production issue').waitFor()
+})
+await scene('A finished run answers a question on the side', async () => {
+  await go('/?item=feature:ANCR-5737')
+  await more('Run…')
+  await dialog.locator('li', { hasText: 'What is still open' }).getByRole('button', { name: 'Run' }).click()
+  await go('/?at=activity')
+  await page.locator('li', { hasText: /still open/ }).getByRole('button', { name: 'Open' }).first().click()
+  await page.getByLabel('Message this run').fill('What did you check?')
+  await dialog.getByRole('button', { name: 'Ask', exact: true }).click()
+  await see('The logs and the code.')
+})
+await finish()
