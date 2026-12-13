@@ -2,6 +2,7 @@ import './server/sandbox/prepare.ts'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 import { apiMiddleware } from './server/api.ts'
+import { alsoOnLoopback } from './server/loopback.ts'
 import { startTimers } from './server/timers.ts'
 
 const host = process.env.PR_REVIEW_HOST ?? '127.0.0.1'
@@ -16,10 +17,12 @@ export default defineConfig({
       configureServer(server) {
         server.middlewares.use('/api', apiMiddleware)
         startTimers()
+        alsoOnLoopback(host, port, server.middlewares)
       },
       configurePreviewServer(server) {
         server.middlewares.use('/api', apiMiddleware)
         startTimers()
+        alsoOnLoopback(host, port, server.middlewares)
       },
     },
   ],

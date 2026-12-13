@@ -2,6 +2,7 @@ import { registerTimer, timerStates } from './timers.ts'
 import { eventsRoute } from './events.ts'
 import { actingAs } from './actor.ts'
 import { sandboxRoute } from './sandbox/route.ts'
+import { saveSecureAddress, secureAddress } from './secureAddress.ts'
 import { randomUUID } from 'node:crypto'
 import { closeQuietly } from './workQuietClose.ts'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
@@ -551,6 +552,8 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/runs/active' && req.method === 'GET') return { runs: activeRuns() }
   if (url.pathname === '/runs/ordering' && req.method === 'GET') return { keys: runningKeys('order') }
   if (url.pathname === '/vm/status' && req.method === 'GET') return vmStatus(url.searchParams.get('fresh') === '1')
+  if (url.pathname === '/https-address' && req.method === 'GET') return secureAddress()
+  if (url.pathname === '/https-address' && req.method === 'PUT') return saveSecureAddress(await requireJson(req))
   if (url.pathname === '/local-state' && req.method === 'GET') return (await readJson(LOCAL_STATE)) ?? { entries: {} }
   if (url.pathname === '/local-state' && req.method === 'PUT') {
     const entries = (await requireJson(req)).entries
