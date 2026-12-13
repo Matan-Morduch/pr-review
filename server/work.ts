@@ -14,6 +14,7 @@ import { sessionRequests, sessionsNotice, sliceSessions } from '../src/work/sess
 import { ACCESS_SCRIPT } from './accessScript.ts'
 import { parseJobResult } from '../src/hub/jobs.ts'
 import { reachedSteps } from '../src/hub/agentSteps.ts'
+import { answerAudit, auditAnswersText, buildBlock, withSplitAudits } from '../src/work/buildGate.ts'
 import { mergeMarks, sliceMarks } from '../src/work/buildProgress.ts'
 import { blockedIn, type BuildGoal, doneIn, nextGoal, PROGRESS_TOOL_CALLS, startGoal } from '../src/work/buildGoal.ts'
 import { parseTaskPlan, parseTaskReport } from '../src/work/task.ts'
@@ -349,6 +350,7 @@ export const updateWork = async (id: string, body: Record<string, unknown>): Pro
       if (!canOpenStage(next, body.stage)) throw new HttpError(400, 'That stage opens once the slices are split')
       next = { ...next, stage: body.stage }
     }
+    if (body.auditAnswer !== undefined) next = answerAudit(next, body.auditAnswer)
     if (body.closeTick && typeof body.closeTick === 'object') {
       const tick = body.closeTick as Record<string, unknown>
       if (typeof tick.id === 'string' && /^(flag|repair):[A-Za-z0-9_-]{1,80}$/.test(tick.id)) {
@@ -588,7 +590,7 @@ export const applyResult = (item: WorkItem, step: StepName, status: 'done' | 'er
     if (open.length === 0) next = { ...next, stage: 'plan' }
   }
   if (step === 'plan') next = { ...next, audits: parseAudits(result), planDecisions: { questions: parseQuestions(result, 'decisions') ?? [], answers: [] } }
-  if (step === 'split') next = { ...next, audits: [...next.audits, ...parseAudits(result)], slices: parseSlices(result) ?? next.slices }
+  if (step === 'split') next = { ...next, audits: withSplitAudits(next.audits, parseAudits(result)), slices: parseSlices(result) ?? next.slices }
   if (step === 'ask' && next.kind === 'ticket') next = { ...next, slices: parseSlices(result) ?? next.slices }
   if (step === 'launch') {
     const mode = launchModeOf(payload?.mode)
@@ -783,6 +785,8 @@ export const runStep = async (id: string, body: Record<string, unknown>): Promis
   const step = body.step as StepName
   const item = await requireItem(id)
   if (!ALLOWED_STEPS[item.kind].includes(step)) throw new HttpError(400, `${STEP_LABEL[step] ?? 'That step'} is not a step of this ${item.kind}`)
+  const blocked = step === 'launch' && body.auto !== true ? buildBlock(item) : null
+  if (blocked) throw new HttpError(409, blocked)
   if (readsLinkFirst(item, step, (await allMachines()).some((machine) => machine.account === 'team'))) return runStep(id, { step: 'design', then: body })
   const team = TEAM_STEPS.has(step) && item.kind !== 'alert'
   const key = runKey(id, team)
@@ -902,7 +906,8 @@ const promptFor = async (item: WorkItem, step: StepName, body: Record<string, un
     const spread = mode === 'stacked' && body.spread === true
     Object.assign(payload, { mode, parallel, slices: slices.map((slice) => slice.id), ...(spread ? { spread } : {}) })
     if (item.ticket) void trackBuildPrs(item.ticket)
-    return launchPrompt(slices, mode, parallel, item.ticket, (item.launch?.started ?? []).filter((id) => slices.some((slice) => slice.id === id)), spread)
+    const prompt = launchPrompt(slices, mode, parallel, item.ticket, (item.launch?.started ?? []).filter((id) => slices.some((slice) => slice.id === id)), spread)
+    return [auditAnswersText(item), prompt].filter(Boolean).join('\n\n')
   }
   if (step === 'resolve-reply') return resolveReplyPrompt()
   if (step === 'idea-ticket') return ideaTicketPrompt(item.kind === 'idea' ? ideaPath(item.id) : null)

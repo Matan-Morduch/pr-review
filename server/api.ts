@@ -42,6 +42,7 @@ import { nextQueueStep } from '../src/lib/queueStep.ts'
 import { loadSlackChannels, slackChannels } from './slackChannels.ts'
 import { changeFutureIdeas, loadFutureIdeas } from './futureIdeas.ts'
 import { loadFixProgress, refix, watchFix } from './fixProgress.ts'
+import './buildReview.ts'
 import { loadClosing, resolveInvestigation } from './closing.ts'
 import { afterWaits, checkWaits, endWait, isWaitFollowUp, keepWaiting, listWaits, sendPing, startWaiting } from './waits.ts'
 import { addWorkFile, adoptFixTicket, afterAlerts, afterWork, listLeads, unqueueMessage, startFreshLead, closeInvestigation, findLead, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, removeAlert, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
@@ -700,7 +701,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     await requireJson(req)
     return remote(startFreshLead(url.searchParams.get('id') ?? ''))
   }
-  if (url.pathname === '/work/step' && req.method === 'POST') return remote(runStep(url.searchParams.get('id') ?? '', await requireJson(req)))
+  if (url.pathname === '/work/step' && req.method === 'POST') return remote(runStep(url.searchParams.get('id') ?? '', { ...(await requireJson(req)), auto: false }))
   if (url.pathname === '/work/run-as-you' && req.method === 'POST') return remote(runTaskCommand(url.searchParams.get('id') ?? ''))
   if (url.pathname === '/work/stop' && req.method === 'POST') {
     const body = await requireJson(req)
