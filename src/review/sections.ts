@@ -1,6 +1,6 @@
 import type { DiffLine, Hunk, ParsedDiff } from '../lib/diff'
 import { type ViewedState, viewedOf, WHOLE_FILE_KEY } from '../lib/viewed'
-import { SECTION_KINDS, type Section, type SectionPlan, type SectionRange } from './types'
+import { SECTION_KINDS, type Section, type SectionPlan, type SectionRange, toStepTag } from './types'
 
 export const UNSORTED_ID = 'unsorted'
 
@@ -140,6 +140,7 @@ export const assignSections = (
             kind: plan.kind,
             defines: plan.defines,
             ...(plan.context && plan.context.length > 0 ? { context: plan.context } : {}),
+            ...('tag' in plan && plan.tag ? { tag: plan.tag } : {}),
             changedSinceLastCycle: fresh[position],
             keys: Object.fromEntries(buckets[position]),
           },
@@ -238,6 +239,7 @@ export const parsePlan = (text: string): SectionPlan[] => {
       why: typeof value.what === 'string' ? value.what : typeof value.why === 'string' ? value.why : '',
       ranges: value.ranges.map(toRange),
       context: Array.isArray(value.context) ? value.context.flatMap(toContextRange) : [],
+      ...(toStepTag(value.tag) ? { tag: toStepTag(value.tag) } : {}),
     }
   })
 }

@@ -10,6 +10,10 @@ export interface SectionRange {
 export const SECTION_KINDS = ['code', 'orientation', 'approval'] as const
 export type SectionKind = (typeof SECTION_KINDS)[number]
 
+export const STEP_TAGS = ['logic', 'plumbing', 'mechanical'] as const
+export type StepTag = (typeof STEP_TAGS)[number]
+export const toStepTag = (value: unknown): StepTag | undefined => STEP_TAGS.find((tag) => tag === value)
+
 export interface FieldNote {
   name: string
   purpose: string
@@ -29,6 +33,7 @@ export interface SectionPlan {
   why: string
   ranges: SectionRange[]
   context?: SectionRange[]
+  tag?: StepTag
 }
 
 export interface Section {
@@ -40,6 +45,7 @@ export interface Section {
   defines?: string[]
   previewKeys?: Record<string, string[]>
   context?: SectionRange[]
+  tag?: StepTag
   why: string
   changedSinceLastCycle: boolean
   keys: Record<string, string[]>

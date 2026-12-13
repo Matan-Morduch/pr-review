@@ -2,7 +2,7 @@ import type { ParsedDiff } from '../lib/diff'
 import { type ViewedState, viewedOf, WHOLE_FILE_KEY } from '../lib/viewed'
 import type { PrContext } from './prompts'
 import { anchorsOf, extractJson, isTestPath, type PendingFile, UNSORTED_ID } from './sections'
-import { type OrderEntry, SECTION_KINDS, type Section, type SectionPlan, type SectionRange } from './types'
+import { type OrderEntry, SECTION_KINDS, type Section, type SectionPlan, type SectionRange, toStepTag } from './types'
 
 export type OrderMode = { kind: 'repair'; findings: string[]; first?: SectionPlan[] } | { kind: 'place' }
 export type CheckedOrderEntry = OrderEntry & {
@@ -157,7 +157,7 @@ export const repairPrompt = (findings: string[], withKinds: boolean): string =>
     'Fix exactly these. Keep every other section, its title and its place as they are. The rules and the lines to cover are those of my order request above.',
     'Do NOT modify, commit or push anything for this request.',
     '',
-    `End your reply with exactly one fenced json block holding the whole corrected order, every section, in the same shape as before: {"sections":[{"id":"a","parent":null,${withKinds ? '"kind":"code",' : ''}"title":"...","what":"...","calledBy":["..."],${withKinds ? '"defines":["..."],' : ''}"context":[...],"ranges":[...]}]}`,
+    `End your reply with exactly one fenced json block holding the whole corrected order, every section, in the same shape as before: {"sections":[{"id":"a","parent":null,${withKinds ? '"kind":"code",' : ''}"tag":"logic","title":"...","what":"...","calledBy":["..."],${withKinds ? '"defines":["..."],' : ''}"context":[...],"ranges":[...]}]}`,
   ].join('\n')
 
 const mergeRanges = (numbers: number[]): [number, number][] =>
@@ -234,6 +234,7 @@ export const keptOrder = (
       ...[...kept[position]].flatMap(([path, numbers]) => mergeRanges(numbers).map(([start, end]) => ({ path, start, end }))),
     ],
     context: (step.context ?? []).filter((range) => !fileMoved(range.path)),
+    ...(step.tag ? { tag: step.tag } : {}),
   }))
   return { plans, unplaced }
 }
@@ -274,7 +275,7 @@ export const placePrompt = (pr: PrContext, order: KeptOrder, cycleNumber: number
     '',
     'End your reply with exactly one fenced json block of this shape — only the steps that get lines, and the new steps:',
     '```json',
-    '{"sections":[{"id":"s3","context":[{"path":"path/in/repo","start":1,"end":9}],"ranges":[{"path":"path/in/repo","start":10,"end":12}]},{"id":"n1","after":"s3","parent":"s1","title":"...","what":"...","calledBy":["..."],"context":[],"ranges":[{"path":"path/in/repo","start":40,"end":60}]}]}',
+    '{"sections":[{"id":"s3","tag":"logic","context":[{"path":"path/in/repo","start":1,"end":9}],"ranges":[{"path":"path/in/repo","start":10,"end":12}]},{"id":"n1","after":"s3","parent":"s1","tag":"plumbing","title":"...","what":"...","calledBy":["..."],"context":[],"ranges":[{"path":"path/in/repo","start":40,"end":60}]}]}',
     '```',
   ].join('\n')
 
@@ -304,6 +305,7 @@ export const mergePlacement = (kept: SectionPlan[], answer: string): SectionPlan
     if (existing) {
       existing.ranges.push(...ranges)
       if (Array.isArray(value.context)) existing.context = context
+      if (ranges.length > 0 && toStepTag(value.tag)) existing.tag = toStepTag(value.tag)
       return
     }
     const created: SectionPlan = {
@@ -316,6 +318,7 @@ export const mergePlacement = (kept: SectionPlan[], answer: string): SectionPlan
       why: typeof value.what === 'string' ? value.what : '',
       ranges,
       context,
+      ...(toStepTag(value.tag) ? { tag: toStepTag(value.tag) } : {}),
     }
     const after = textOf(value.after)
     const at = after === null ? -1 : plans.findIndex((plan) => plan.id === after)
