@@ -4,7 +4,7 @@ import type { AgentCounts } from '../../hub/agentsView'
 import { useInbox } from '../../hub/useDesk'
 import { useHub } from '../../hub/useHub'
 import { openPage } from '../../lib/pageHistory'
-import { keyLabel, useSettings } from '../../lib/settings'
+import { keyHint, keyLabel, keyPressed, useSettings } from '../../lib/settings'
 import { useAskAgain } from '../activity/parts'
 import { PauseFooter } from '../activity/PauseFooter'
 import { useResource } from './api'
@@ -16,6 +16,10 @@ import './shell.css'
 
 const NAMES: Record<Place, string> = { inbox: 'Inbox', work: 'Work', activity: 'Activity', settings: 'Settings' }
 const ICONS: Record<Place, ReactNode> = { inbox: <InboxIcon />, work: <TasklistIcon />, activity: <PulseIcon />, settings: <GearIcon /> }
+
+// The same width as in shell.css.
+const NARROW = '(max-width: 760px)'
+const HIDDEN_KEY = 'pr-review.side-hidden'
 
 interface TimersAnswer {
   timers: { running: boolean; error: string | null }[]
@@ -30,6 +34,21 @@ export const Shell = ({ route, children, commands = [] }: { route: Route; childr
   const timers = useResource<TimersAnswer>('/timers', 60_000)
   useAskAgain(timers.reload, 60_000)
   const [side, setSide] = useState(false)
+  const [hidden, setHidden] = useState(() => window.localStorage.getItem(HIDDEN_KEY) === '1')
+  const toggleSide = () => {
+    if (window.matchMedia(NARROW).matches) return setSide((open) => !open)
+    window.localStorage.setItem(HIDDEN_KEY, hidden ? '0' : '1')
+    setHidden(!hidden)
+  }
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!keyPressed('drawer', event, 'always')) return
+      event.preventDefault()
+      toggleSide()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
   const place = placeOf(route)
   const count = inbox?.count ?? 0
   useEffect(() => {
@@ -56,9 +75,9 @@ export const Shell = ({ route, children, commands = [] }: { route: Route; childr
     ),
   }
   return (
-    <div className={side ? 'sf sf-app side-open' : 'sf sf-app'}>
+    <div className={['sf sf-app', side ? 'side-open' : '', hidden ? 'side-hidden' : ''].filter(Boolean).join(' ')}>
       <div className="sf-bar">
-        <button type="button" className="sf-btn sf-side-toggle" aria-label="Places" aria-expanded={side} onClick={() => setSide(!side)}>
+        <button type="button" className="sf-btn sf-side-toggle" aria-label="Places" title={`Show or hide the places${keyHint('drawer')}`} aria-expanded={side || !hidden} onClick={toggleSide}>
           <ThreeBarsIcon />
         </button>
         <b>Software Factory</b>

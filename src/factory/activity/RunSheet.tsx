@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Transcript } from '../../api'
 import { draftText, writeDraft } from '../../lib/drafts'
 import { openPage } from '../../lib/pageHistory'
-import { keyPressed } from '../../lib/settings'
+import { useBtw } from '../../lib/useBtw'
+import { BtwPanel } from '../../components/BtwPanel'
+import { keyHint, keyPressed } from '../../lib/settings'
 import { call, useResource } from '../shell/api'
 import { Btn, LinkBtn, Pill, Sheet } from '../ui/kit'
 import { placeOfRun, type RunRow, runDetail, runTitle, tierTag } from './activityView'
@@ -50,6 +52,10 @@ export const RunSheet = ({ id, onChange }: { id: string; onChange: () => unknown
   const run = data?.run ?? null
   const busy = run?.state === 'running'
   const tag = run && tierTag(run.tier)
+  const place = placeOfRun(id)
+  const job = place.type === 'job' ? place.id : null
+  const side = useBtw(job ? { kind: 'job', id: job } : null)
+  const ask = () => tried(async () => void ((await side.ask(draft.trim())) && write('')))
   const send = async () => {
     const text = draft.trim()
     if (!text) return
@@ -102,6 +108,7 @@ export const RunSheet = ({ id, onChange }: { id: string; onChange: () => unknown
           </Btn>
         </div>
       )}
+      {job && <BtwPanel btw={side} title="Asked on the side" about="answered by a copy of the session; nothing was changed" />}
       {run?.can.message && (
         <div className="act-message">
           <textarea
@@ -111,11 +118,17 @@ export const RunSheet = ({ id, onChange }: { id: string; onChange: () => unknown
             placeholder="Message this run…"
             onChange={(event) => write(event.target.value)}
             onKeyDown={(event) => {
-              if (!keyPressed('send', event.nativeEvent, 'always')) return
+              const go = job && keyPressed('askNow', event.nativeEvent, 'always') ? ask : keyPressed('send', event.nativeEvent, 'always') ? send : null
+              if (!go) return
               event.preventDefault()
-              void send()
+              if (draft.trim()) void go()
             }}
           />
+          {job && (
+            <Btn disabled={!draft.trim() || side.running} title={`A copy of this session answers now and changes nothing${keyHint('askNow')}`} onClick={ask}>
+              Ask
+            </Btn>
+          )}
           <Btn look="primary" disabled={!draft.trim()} onClick={send}>
             Message
           </Btn>

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { fetchOpenPrs, fetchTicketsForMe, type OpenTicket } from '../../api'
 import { groupOpenPrs, type OpenPr } from '../../hub/openPrs'
 import { ImproveContent } from '../../hub/ImprovePage'
+import { useDesk } from '../../hub/useDesk'
 import { refreshHub, useHub } from '../../hub/useHub'
 import { openPage } from '../../lib/pageHistory'
 import { timeAgo } from '../../lib/time'
@@ -12,7 +13,7 @@ import { call, useResource } from '../shell/api'
 import { toneOfPr } from '../shell/Pinned'
 import { itemLink, placeLink, prLink } from '../shell/routes'
 import { Btn, Chips, Empty, Group, Label, LinkBtn, Mark, Menu, Pill, Row, Segmented, showToast, Title } from '../ui/kit'
-import { type Filter, FILTER_IDS, FILTERS, groupItems, readFilters, stageLine, toggleFilter, viewOf, WHO_WORD, WORK_VIEWS, type WorkView } from './workList'
+import { areaWord, type Filter, FILTER_IDS, FILTERS, groupItems, readFilters, stageLine, toggleFilter, viewOf, WHO_WORD, WORK_VIEWS, type WorkView } from './workList'
 import './work.css'
 
 const FILTERS_KEY = 'pr-review.work-filters'
@@ -32,7 +33,7 @@ const PrBar = ({ segments }: { segments: BarSegment[] }) => {
 
 const WhoPill = ({ item }: { item: WorkItemView }) => <Pill tone={item.next.who === 'you' ? 'you' : item.next.who === 'app' ? 'moving' : undefined}>{WHO_WORD[item.next.who]}</Pill>
 
-const ItemRow = ({ item, project }: { item: WorkItemView; project: boolean }) => (
+const ItemRow = ({ item, project, area }: { item: WorkItemView; project: boolean; area: string | null }) => (
   <Row
     key={item.id}
     id={item.id}
@@ -47,7 +48,7 @@ const ItemRow = ({ item, project }: { item: WorkItemView; project: boolean }) =>
     tone={item.next.tone}
     title={item.ticket && !item.title.startsWith(item.ticket) ? `${item.ticket} ${item.title}` : item.title}
     href={itemLink(item.id)}
-    pill={project && <span className="sf-muted">{[item.prCount > 0 && `${item.prCount} PRs`, item.machine].filter(Boolean).join(' · ')}</span>}
+    pill={(project || area) && <span className="sf-muted">{area && <Pill tone="stopped">{area}</Pill>} {(project ? [item.prCount > 0 && `${item.prCount} PRs`, item.machine] : []).filter(Boolean).join(' · ')}</span>}
     detail={
       <>
         {[project ? null : stageLine(item), item.next.text, item.next.sub].filter(Boolean).join(' · ')}
@@ -66,6 +67,7 @@ const ItemRow = ({ item, project }: { item: WorkItemView; project: boolean }) =>
 const Items = ({ view }: { view: 'items' | 'projects' }) => {
   const { data, error } = useResource<{ items: WorkItemView[] }>('/items')
   const [filters, setFilters] = useState<Filter[]>(() => readFilters(window.localStorage.getItem(FILTERS_KEY)))
+  const desk = useDesk()
   const [finished, setFinished] = useState(false)
   const toggle = (filter: Filter) => {
     const next = toggleFilter(filters, filter)
@@ -76,7 +78,7 @@ const Items = ({ view }: { view: 'items' | 'projects' }) => {
   const offered = view === 'projects' ? FILTER_IDS.filter((id) => !['feature', 'bug', 'task', 'idea'].includes(id)) : FILTER_IDS
   const used = useMemo(() => filters.filter((filter) => offered.includes(filter)), [filters, view])
   const groups = useMemo(() => groupItems(data?.items ?? [], view, used), [data, view, used])
-  const list = (items: WorkItemView[], label: string) => <Group label={label}>{items.map((item) => <ItemRow key={item.id} item={item} project={view === 'projects'} />)}</Group>
+  const list = (items: WorkItemView[], label: string) => <Group label={label}>{items.map((item) => <ItemRow key={item.id} item={item} project={view === 'projects'} area={areaWord(item, desk.items ?? [], desk.areas)} />)}</Group>
   const archived = used.includes('archived')
   const thisApp = used.includes('this-app')
   const nothing = groups.active.length + groups.waiting.length + groups.finished.length === 0

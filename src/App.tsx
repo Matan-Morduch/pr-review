@@ -1607,7 +1607,7 @@ export const App = () => {
     <VerbsProvider value={verbs}>
     <CarryProvider value={carryControl}>
     <div className={`app${drag ? ' dragging' : ''}${loading ? ' loading' : ''}${focus ? ' app-focus' : ''}${filesFocus ? ' app-focus-files' : ''}`}>
-      <SoloBar crumbs={[{ label: 'Inbox', href: placeLink('inbox') }, { label: 'Work', href: placeLink('work') }, ...(hubProject ? [{ label: hubProject.ticket, href: itemLink(`feature:${hubProject.ticket}`) }] : [])]} commands={commands} />
+      <SoloBar crumbs={[{ label: 'Inbox', href: placeLink('inbox') }, { label: 'Work', href: placeLink('work') }, ...(hubProject ? [{ label: hubProject.ticket, href: itemLink(`feature:${hubProject.ticket}`) }] : [])]} commands={commands} pin={hubProject ? prKey : null} />
 
       {error && <div className="banner banner-error">{error}</div>}
       {saveError && <div className="banner banner-error">Viewed state not saved: {saveError}</div>}

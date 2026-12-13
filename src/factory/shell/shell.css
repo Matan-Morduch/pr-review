@@ -37,6 +37,11 @@
 .sf-palette li[aria-selected='true'] { background: var(--sf-blue-fill); }
 .sf-palette li[aria-selected='true'] :is(.sf-row-detail, .sf-muted, .sf-mark) { color: #fff; }
 .sf-side-toggle { display: none; }
+@media (min-width: 761px) {
+  .sf-app.side-hidden { grid-template-columns: minmax(0, 1fr); }
+  .sf-app.side-hidden .sf-side { display: none; }
+  .sf-app.side-hidden .sf-side-toggle { display: inline-flex; }
+}
 @media (max-width: 760px) {
   .sf-app { grid-template-columns: minmax(0, 1fr); grid-template-rows: 48px minmax(0, 1fr); }
   .sf-side-toggle { display: inline-flex; }

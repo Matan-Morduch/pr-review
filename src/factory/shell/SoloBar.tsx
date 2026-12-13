@@ -2,6 +2,7 @@ import { ChevronLeftIcon, ChevronRightIcon } from '@primer/octicons-react'
 import { Fragment } from 'react'
 import { canGoBack, canGoForward } from '../../lib/pageHistory'
 import { keyHint, keyLabel } from '../../lib/settings'
+import { useFavorites } from '../../hub/useFavorites'
 import type { PaletteEntry } from './palette'
 import { useShellTools } from './tools'
 import './shell.css'
@@ -12,7 +13,17 @@ export interface SoloCrumb {
 }
 
 // The bar of a page that needs the whole width, such as a pull request: no sidebar, but the way back and ⌘K.
-export const SoloBar = ({ crumbs, commands }: { crumbs: SoloCrumb[]; commands: PaletteEntry[] }) => {
+const Pin = ({ pr }: { pr: string }) => {
+  const favorites = useFavorites()
+  const on = favorites.has({ kind: 'pr', ref: pr })
+  return (
+    <button type="button" className="sf-btn ghost" aria-pressed={on} title={on ? 'Take it off Pinned' : 'Keep it under Pinned on the left of every place'} onClick={() => favorites.toggle({ kind: 'pr', ref: pr })}>
+      {on ? 'Unpin' : 'Pin'}
+    </button>
+  )
+}
+
+export const SoloBar = ({ crumbs, commands, pin = null }: { crumbs: SoloCrumb[]; commands: PaletteEntry[]; pin?: string | null }) => {
   const { openPalette, overlays } = useShellTools(commands)
   return (
     <div className="sf">
@@ -32,6 +43,7 @@ export const SoloBar = ({ crumbs, commands }: { crumbs: SoloCrumb[]; commands: P
             </Fragment>
           ))}
         </nav>
+        {pin && <Pin pr={pin} />}
         <button type="button" className="sf-open" onClick={openPalette}>
           {keyLabel('palette')} Open anything or run a command…
         </button>

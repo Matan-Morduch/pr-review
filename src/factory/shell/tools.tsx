@@ -7,6 +7,7 @@ import { NEW_KINDS } from '../new/newWork'
 import { NewSheet } from '../new/NewSheet'
 import { askedNew, closeNew, openNew, subscribeToNew } from '../new/openNew'
 import { Toasts } from '../ui/kit'
+import { commandsOf } from './commands'
 import { listenToMacApp } from './macApp'
 import { Palette } from './Palette'
 import type { PaletteEntry } from './palette'
@@ -45,6 +46,7 @@ export const useShellTools = (commands: PaletteEntry[]): { openPalette: () => vo
     () => !palette ? [] : [
       ...commands,
       ...placeEntries,
+      ...commandsOf(hub?.projects ?? []),
       ...(hub?.projects ?? []).map((project) => ({ id: `feature-${project.ticket}`, title: `${project.ticket} ${project.title}`, kind: 'Feature', words: '', detail: `${project.prs.length} PRs`, href: itemLink(`feature:${project.ticket}`), rank: 2 })),
       ...(hub?.projects ?? []).flatMap((project) =>
         project.prs.map((pr) => ({ id: `pr-${pr.repo}-${pr.number}`, title: `#${pr.number} ${pr.title}`, kind: 'PR', words: project.ticket, detail: STATUS_LABEL[pr.status], tone: toneOfPr(pr), href: prLink(pr.repo, pr.number), rank: 3 })),

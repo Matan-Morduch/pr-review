@@ -66,6 +66,7 @@ The code is on GitHub, private: `Matan-Morduch/pr-review`. Pull requests exist o
    - whether the finished projects on the hub are shown (`pr-review.hub-finished-open`)
    - a half-edited Linear ticket draft per work item (`pr-review.ticket-edits`), dropped when Claude drafts again; the open ticket draft view (`pr-review.ticket-draft-open` in `sessionStorage`)
    - Activity: the open run, the view and the filter of the log (URL); a half-written message to a run (`pr-review.drafts`); messages that wait for a run to end (server, `waitingMessage` of a job in `data/jobs.json`, `data/run-messages.json` for a PR)
+   - the sidebar of the places hidden or shown (`pr-review.side-hidden`); filters, notes and half-written texts of an item page (`pr-review.item-view`)
    - collapsed side panel, text sizes (this browser); shortcuts, click keys, quiet hours and what folds in a review (server, `data/settings.json`, with a copy of the shortcuts in `pr-review.settings`); archived projects (server, `data/archived-projects.json`)
 3. New navigation or working state (a new kind of history, a selection, a filter, an open panel, a half-written text) gets the same treatment in the change that adds it.
 4. Known gaps, fix when touching them: the edit box of an existing comment, undo stack of viewed marks, scroll position per tab, the transcript cache of the console.

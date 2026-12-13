@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from 'react'
-import { changeImprovement, investigateAlert, requestJob, changeRollouts, runWorkStep, saveBugHold, startFreshLead, startWait, stopWait, updateWork, waitAgainFor, pingSupport, pollAutomation, dismissDevtestBug } from '../../api'
+import { changeImprovement, investigateAlert, requestJob, changeRollouts, runWorkStep, saveBugHold, startFreshLead, stopWait, updateWork, waitAgainFor, pollAutomation, dismissDevtestBug } from '../../api'
 import type { JobView, WaitsView, WorkView } from '../../api'
 import type { AutomationView } from '../../hub/automation'
 import { bugContext } from '../../hub/devtest'
@@ -36,6 +36,7 @@ import { Report } from './Report'
 import { Request } from './Request'
 import { Sessions } from './Sessions'
 import { Stack } from './Stack'
+import { Waits } from './Waits'
 import { readKept, saveKept } from './store'
 import './item.css'
 
@@ -492,14 +493,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
           </ul>
         </Sheet>
       )}
-      {open === 'wait' &&
-        (wait?.state === 'timeout' ? (
-          <Ask title="Send a ping" note="Posted as you, in the thread." label="The ping" initial={wait.ping ?? ''} go={{ label: 'Send the ping', run: (text) => run(() => pingSupport(item.ticket ?? '', text)) }} onClose={() => setOpen(null)} />
-        ) : wait ? (
-          <Ask title="Waiting for an answer" note={wait.reply ? `${wait.reply.who}: ${wait.reply.text}` : wait.reason} go={{ label: 'Stop waiting', run: () => run(() => stopWait(item.ticket ?? '')) }} onClose={() => setOpen(null)} />
-        ) : (
-          <WaitSheet ticket={item.ticket ?? ''} onClose={() => setOpen(null)} start={(body) => run(() => startWait(body))} />
-        ))}
+      {open === 'wait' && <Waits ticket={item.ticket ?? ''} wait={wait ?? null} run={run} onClose={() => setOpen(null)} />}
       {open === 'rename' && <Ask title="Rename" note="Only its name in this app." label="Name" initial={item.title} go={{ label: 'Rename', run: (title) => run(() => updateWork(item.workId ?? '', { title })) }} onClose={() => setOpen(null)} />}
       {open === 'ticket' && found && <TicketSheet bug={found.bug} job={found.job} fullstack={automation.data?.settings.fullstack ?? null} ask={job} onClose={() => setOpen(null)} />}
       {open === 'hold' && (
@@ -537,39 +531,6 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
         />
       )}
     </div>
-  )
-}
-
-const WaitSheet = ({ ticket, onClose, start }: { ticket: string; onClose: () => void; start: (body: { ticket: string; reason: string; thread: string; days: number; onTicket: boolean }) => Promise<void> }) => {
-  const [reason, setReason] = useState('')
-  const [thread, setThread] = useState('')
-  const [onTicket, setOnTicket] = useState(true)
-  return (
-    <Sheet
-      title="Wait for an answer"
-      onClose={onClose}
-      actions={
-        <>
-          <Btn onClick={onClose}>Cancel</Btn>
-          <Btn look="primary" disabled={!reason.trim()} onClick={() => start({ ticket, reason: reason.trim(), thread: thread.trim(), days: 7, onTicket }).then(onClose)}>
-            Wait
-          </Btn>
-        </>
-      }
-    >
-      <span className="sf-muted">The item stays quiet until somebody answers, for up to 7 days. The app reads the thread every 30 minutes.</span>
-      <label className="sf-field">
-        <span className="sf-muted">What you wait for</span>
-        <input value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Product confirms the copy" />
-      </label>
-      <label className="sf-field">
-        <span className="sf-muted">Slack thread (optional)</span>
-        <input value={thread} onChange={(event) => setThread(event.target.value)} />
-      </label>
-      <label className="sf-check">
-        <input type="checkbox" checked={onTicket} onChange={(event) => setOnTicket(event.target.checked)} /> Also wake on a comment on {ticket}
-      </label>
-    </Sheet>
   )
 }
 
