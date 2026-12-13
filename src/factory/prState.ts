@@ -44,6 +44,7 @@ export type PrActionId =
   | 'tell-claude'
   | 'stop-merging'
   | 'resolve-update'
+  | 'show-conflict'
   | 'reorder'
   | 'answer'
   | 'read-replies'
@@ -81,7 +82,7 @@ export interface PrFacts {
   checks?: { state: 'failed' | 'running' | 'passed'; beingFixed?: boolean; passedOnRetry?: boolean } | null
   preReview?: 'running' | 'done' | null
   merge?: { state: 'queued' | 'stopped'; note: string } | null
-  updateStopped?: { note: string } | null
+  updateStopped?: { note: string; canShow?: boolean } | null
   orderFailed?: { error: string } | null
   questions: number
   replies?: { done: number; total: number } | null
@@ -190,7 +191,7 @@ const open = (facts: PrFacts): Candidate[] => {
     sub: updateStopped?.note ?? '',
     shape: 'stopped',
     primary: { id: 'resolve-update', label: 'Let Claude resolve it' },
-    side: [],
+    side: updateStopped?.canShow ? [{ id: 'show-conflict', label: 'Show the conflict' }] : [],
   }))
   add(orderFailed, () => ({
     id: 'order-failed',

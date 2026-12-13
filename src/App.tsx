@@ -6,6 +6,7 @@ import { applyBuilderSkip, lastOrderEvent, placeNewLines, type PrData, undoEvent
 import { SkipBanner } from './components/SkipBanner'
 import { useMergeQueue } from './lib/mergeQueue'
 import { StateBar } from './components/pr/StateBar'
+import { startUpdateResolve, useReloadAfterUpdate, useStoppedUpdate, WhatHappened } from './components/pr/UpdateStopped'
 import { MergeAnswer } from './components/pr/MergeAnswer'
 import { SessionChip } from './components/pr/SessionChip'
 import { ConversationKeys, type MoreItem, MoreMenu, PrTop } from './components/pr/PrTop'
@@ -1470,6 +1471,9 @@ export const App = () => {
   const runElapsed = useElapsed(review.busy ? (review.run?.startedAt ?? null) : null)
   const machines = useMachines(prKey || null)
   const down = useMachineDown(machines.prMachine)
+  const stoppedUpdate = useStoppedUpdate(prKey)
+  const [conflictShown, setConflictShown] = useState(false)
+  useReloadAfterUpdate(review.run, reloadCurrent)
   const openParent = hubProject?.prs.find((pr) => pr.repo === hubRepo && pr.number === hubPr?.basePr && pr.state === 'open')?.number ?? null
   const orderRunning = review.busy && review.run?.kind === 'order'
   const ownOrderNow = review.orderLog.filter((entry) => entry.pr === prKey).slice(-1)[0]
@@ -1495,6 +1499,7 @@ export const App = () => {
           next: crumbs?.next?.number ?? null,
           preReview: preReview.view ? (preReview.running ? 'running' : 'done') : null,
           machineDown: down ? { name: down.name } : null,
+          updateStopped: stoppedUpdate ? { note: stoppedUpdate.reason, canShow: stoppedUpdate.excerpt !== '' && !conflictShown } : null,
         }),
       )
     : null
@@ -1528,7 +1533,8 @@ export const App = () => {
     'retry-merge': () => retryMerge(''),
     'tell-claude': () => setAnsweringMerge(true),
     'stop-merging': stopMerging,
-    'resolve-update': () => review.sendChat('Updating this branch onto its parent stopped on a conflict. Rebase it onto its parent branch again and resolve the conflict, keeping what both sides do. Run the tests of what you touched, push with --force-with-lease, and tell me what you resolved and how.'),
+    'resolve-update': () => startUpdateResolve(prKey).catch((error: unknown) => setToast({ id: Date.now(), message: error instanceof Error ? error.message : String(error) })),
+    'show-conflict': () => setConflictShown(true),
     reorder: () => setAskingReason(true),
     answer: showOpenAsks,
     'read-replies': () => {
@@ -1722,6 +1728,7 @@ export const App = () => {
             </div>
             {barState && review.loaded ? <StateBar state={mergeFormOpen ? { ...barState, primary: null, side: barState.side.filter((action) => action.id !== 'tell-claude') } : barState} onAction={(id) => BAR_ACTIONS[id]()} /> : <div className="sf pr-state sf-muted">Loading the review…</div>}
           </div>
+          {stoppedUpdate && !review.busy && <WhatHappened stopped={stoppedUpdate} isShown={conflictShown} />}
           {focus && (
             <button className="pr-focus-float" onClick={toggleFocus} title={`Leave full screen${keyHint('leaveFullScreen', 'fullScreen', 'fullScreenAlt')}`} aria-label="Leave full screen" aria-pressed>
               <ScreenNormalIcon size={16} />

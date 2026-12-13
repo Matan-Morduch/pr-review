@@ -44,6 +44,8 @@ export interface World {
   marks: ItemMarks
   // Machines that do not answer, and the machine of each feature.
   down?: readonly { id: string; name: string }[]
+  // Updates of a stack that stopped on a conflict, by pr:owner/repo#n.
+  updatesStopped?: Readonly<Record<string, string>>
   places?: { features: Record<string, string>; usual: string }
 }
 

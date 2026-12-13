@@ -311,3 +311,9 @@ describe('a machine that does not answer', () => {
     expect(item({ projects: [project(seven)], ...down, places: { features: {}, usual: 'dev-vm' } }).next.text).toContain('answer Claude')
   })
 })
+
+test('an update of the stack that stopped on a conflict comes first', () => {
+  const found = item({ projects: [project(seven)], updatesStopped: { 'pr:acme/app#4': 'Conflict in a.go' } })
+  expect(found.rows.find((row) => row.number === 4)).toMatchObject({ statusText: 'Update stopped', tone: 'stopped', detail: 'Conflict in a.go', filter: 'you' })
+  expect(found.next.sub).toContain('more for you')
+})
