@@ -112,7 +112,7 @@ const work = async (key: string, item: ItemDetail) => {
     await patchRun(key, (current) => ({ ...current, results: { ...current.results, [row]: result } }))
   }
   const run = (await readRuns()).find((candidate) => candidate.key === key)
-  if (item.ticket && run && Object.values(run.results).every((result) => result.state !== 'failed')) await closedAgain(item.ticket)
+  if (item.ticket && run && Object.values(run.results).every((result) => result.state !== 'failed')) await closedAgain(item.ticket, run.at)
   if (run?.results.archive?.state === 'done') events.note({ type: 'item.closed', by: 'you', item: item.id, ticket: item.ticket ?? undefined, text: `Closed ${item.ticket ?? item.title}` })
   await loadHub(true).catch(() => undefined)
 }
@@ -151,9 +151,10 @@ export const markItem = async (body: Record<string, unknown>) => {
   const item = await requireItem(body.id)
   const name = item.ticket ?? item.title
   if (typeof body.archived === 'boolean') {
+    const at = new Date().toISOString()
     await archive(item, body.archived)
     if (body.archived && item.ticket) {
-      await closedAgain(item.ticket)
+      await closedAgain(item.ticket, at)
       await loadHub(true).catch(() => undefined)
     }
     events.note({ type: 'item.archived', by: currentActor(), item: item.id, text: body.archived ? `Archived ${name}` : `Brought ${name} back` })

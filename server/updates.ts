@@ -69,6 +69,8 @@ const updated = async (ref: PrRef, answer: string, run: RunView): Promise<void> 
 const resolved = async (ref: PrRef, answer: string): Promise<void> => {
   const resolution = parseResolution(answer)
   if (!resolution?.resolved) return
+  // First, so the page does not say "stopped" while the pushed branch is still being read.
+  await change((before) => withoutUpdate(before, repoOf(ref), ref.number))
   const pr = await loadPr(ref)
   const diffs = new Map(pr.files.map((file) => [file.path, parsePatch(file.patch ?? '')]))
   const viewed = Object.fromEntries(Object.entries(pr.viewed).map(([file, keys]) => [file, new Set(keys)]))
@@ -77,7 +79,6 @@ const resolved = async (ref: PrRef, answer: string): Promise<void> => {
     const next = withResolutionStep(before, resolution, diffs, viewed, pr.headSha)
     if (next) await writeJson(reviewFile(ref), { ...next, revision: (before.revision ?? 0) + 1 })
   })
-  await change((before) => withoutUpdate(before, repoOf(ref), ref.number))
   events.note({ type: 'update.resolved', by: 'app', pr: keyOf(ref), where: 'github', text: `Claude resolved the conflict of #${ref.number} and pushed it. One step to review` })
   await loadHub(true).catch(() => undefined)
 }

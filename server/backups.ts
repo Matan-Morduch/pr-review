@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { type Backup, BACKUP_EVERY_MS, BACKUP_PREFIX, backupKey, backupOfBranch, backupRef, type BackupStore, type BackupTarget, isBackupRef, isOff, NO_BACKUPS, SECRET_FILES, type SnapshotAnswer, targetOfRun, withFailure, withoutFinished, withSnapshot, writesCode } from '../src/factory/backup.ts'
+import { BACKUP_EVERY_MS, BACKUP_PREFIX, backupKey, backupRef, type BackupStore, type BackupTarget, isBackupRef, isOff, NO_BACKUPS, SECRET_FILES, type SnapshotAnswer, targetOfRun, withFailure, withoutFinished, withSnapshot, writesCode } from '../src/factory/backup.ts'
 import { laneOf } from '../src/hub/jobs.ts'
 import { DELETE_SCRIPT, SNAPSHOT_SCRIPT } from './backupScripts.ts'
 import { activeRuns, currentRun, onRunEnd, type RunView } from './claude.ts'
@@ -124,7 +124,6 @@ registerTimer({
   },
 })
 
-export const backupFor = async (repo: string, branch: string): Promise<Backup | null> => backupOfBranch(await readBackups(), repo, branch)
 export const dropBackup = (machine: string, worktree: string): Promise<BackupStore> =>
   change((store) => {
     const { [backupKey(machine, worktree)]: _gone, ...backups } = store.backups

@@ -157,7 +157,8 @@ export const targetOfRun = (run: RunToBack, repo: string, itemOf: (key: string) 
   return { repo: pr?.[1] ?? repo, owner: pr ? `pr-${pr[2]}` : (itemOf(run.key) ?? run.key), session: run.sessionId, path: run.cwd, since: run.startedAt }
 }
 
-export const backupOfBranch = (store: BackupStore, repo: string, branch: string): Backup | null =>
+// A branch can be checked out on two machines. Only the one that had the work says what was in it.
+export const backupOfBranch = (store: BackupStore, machine: string, repo: string, branch: string): Backup | null =>
   Object.values(store.backups)
-    .filter((backup) => backup.repo.toLowerCase() === repo.toLowerCase() && backup.branch === branch)
+    .filter((backup) => backup.machine === machine && backup.repo.toLowerCase() === repo.toLowerCase() && backup.branch === branch)
     .sort((left, right) => right.at.localeCompare(left.at))[0] ?? null

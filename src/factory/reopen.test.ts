@@ -31,6 +31,7 @@ describe('a closed feature comes back', () => {
     const [entry] = reopenedBy([feature()], [bug({ description: '#14737' })], [], at(13))
     const closed = ended([entry], 'AB-1', at(14))
     expect(openEntries(closed)).toEqual([])
+    expect(openEntries(ended([entry], 'AB-1', at(12)))).toEqual([entry])
     expect(reopenedBy([feature()], [bug({ description: '#14737' })], closed, at(15))).toEqual([])
   })
   it('says why and when it was closed', () => {

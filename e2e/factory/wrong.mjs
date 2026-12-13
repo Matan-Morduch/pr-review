@@ -162,6 +162,7 @@ await scene('A new bug brings a closed and archived feature back', async () => {
   await go('/?item=feature:ANCR-7001')
   await page.getByRole('button', { name: 'More' }).first().click()
   await page.getByRole('button', { name: 'Archive', exact: true }).click()
+  await until('it is archived', async () => (await api('/item?id=feature:ANCR-7001')).item.group === 'archived')
   outside((world) => {
     world.tickets.find((ticket) => ticket.id === 'ANCR-7001').completedAt = ago(73)
     world.tickets.push({ id: 'ANCR-9140', title: 'A note is gone after the client is renamed', state: 'Todo', labels: ['Bug'], creator: 'Quinn Tester', createdAt: ago(0.1), description: 'Started with #13001.' })
@@ -182,7 +183,7 @@ await scene('A machine stops answering: new work goes elsewhere, its work waits 
   await go('/?at=activity&view=machines')
   await see('homebox is not answering')
   await page.getByRole('button', { name: 'Check again' }).click()
-  await see(/Unreachable since .* · ANCR-8052.* for it/)
+  await see(/Unreachable since .* · ANCR-8052.* for it/, page.locator('[data-row="machine:homebox"]'))
   await see(/new work goes here for now/)
   await page.getByRole('button', { name: 'Move to another machine…' }).click()
   await see(/The branch and 2 unfinished files, as of/, dialog)
@@ -191,7 +192,7 @@ await scene('A machine stops answering: new work goes elsewhere, its work waits 
   await dialog.getByRole('button', { name: /^Move to (dev-vm|anchor-mac)/ }).click()
   await see('Restored with 2 unfinished files', dialog)
   await dialog.getByRole('button', { name: 'Close' }).click()
-  await gone(/ANCR-8052.* for it/)
+  await gone(/ANCR-8052/, page.locator('[data-row="machine:homebox"]'))
   rmSync(path.join(root, 'down', 'homebox'))
 })
 

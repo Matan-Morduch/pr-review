@@ -97,4 +97,5 @@ const closedText = (closedAt: string | null, now: number) => {
 
 export const reopenText = (entry: Reopened, now: number): string => (entry.bug ? `${entry.by} points at ${entry.pointsAt}: ${entry.text}` : `The check in production found something: ${entry.text}`) + closedText(entry.closedAt, now)
 
-export const ended = (entries: readonly Reopened[], ticket: string, at: string): Reopened[] => entries.map((entry) => (entry.ticket === ticket && entry.endedAt === undefined ? { ...entry, endedAt: at } : entry))
+// A bug that arrives while you are closing is news: it stays.
+export const ended = (entries: readonly Reopened[], ticket: string, at: string): Reopened[] => entries.map((entry) => (entry.ticket === ticket && entry.endedAt === undefined && entry.at <= at ? { ...entry, endedAt: at } : entry))
