@@ -1,0 +1,13 @@
+[Unit]
+Description=Software Factory orchestrator (Claude Opus 5.5)
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=%h/factory/run.sh
+Restart=on-failure
+RestartSec=60
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+
+[Install]
+WantedBy=default.target

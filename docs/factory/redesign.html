@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Software Factory redesign</title>
+<meta name="claude:search" content="A redesign proposal for a personal PR review and work-automation app: a simpler flow model, four destinations instead of fourteen pages, and dark Apple-style screen mockups of the inbox, work list, work item, PR review page, activity, settings, command palette and close sheet. Reads like a product design spec with live HTML mockups.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#111,#ececea);--mute:light-dark(#5b5b58,#a3a39e);--plane:light-dark(#d8d8d4,#2b2b29);--soft:light-dark(#efefec,#232322);--line:light-dark(#c4c4bf,#3a3a37);--y:#ffe600}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.55 "Hanken Grotesk",system-ui,-apple-system,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-weight:500;font-size:clamp(34px,5vw,52px);line-height:1.05;margin:0 0 14px;letter-spacing:-.01em}
+h2{font-weight:500;font-size:clamp(26px,3.2vw,36px);line-height:1.1;margin:0 0 10px}
+h3{font-weight:600;font-size:18px;margin:22px 0 8px}
+p{margin:0 0 12px;max-width:72ch}
+.lede{font-size:clamp(18px,2vw,21px);max-width:64ch}
+.mute{color:var(--mute)}.small{font-size:14px}
+code{font:13.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--soft);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+nav.scroll{display:flex;gap:6px;overflow-x:auto;padding:10px max(5vw,16px);border-block:1px solid var(--line);background:var(--bg)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+nav.scroll a{flex:none;color:var(--ink);text-decoration:none;font-size:14px;padding:8px 12px;border-radius:999px;background:var(--soft);min-height:36px;display:inline-flex;align-items:center}
+nav.scroll a:hover,nav.scroll a:focus-visible{background:var(--plane);outline:none}
+.soft{background:var(--soft)}.plane{background:var(--plane)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:20px 40px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:16px 28px}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.card h3{margin-top:0}
+ul.dots{padding-left:20px;margin:6px 0 12px}ul.dots li{margin:4px 0}
+ol.steps{list-style:none;padding:0;margin:8px 0 0;counter-reset:s}
+ol.steps>li{counter-increment:s;position:relative;padding:9px 0 9px 42px;border-top:1px solid var(--line)}
+ol.steps>li::before{content:counter(s);position:absolute;left:0;top:9px;width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:13px;font-weight:600;display:grid;place-items:center}
+.rows{border-top:1px solid var(--line)}
+.row{display:grid;grid-template-columns:minmax(0,14em) minmax(0,1fr);gap:4px 20px;padding:10px 0;border-bottom:1px solid var(--line)}
+.row>:first-child{font-weight:600}
+@media(max-width:600px){.row{grid-template-columns:minmax(0,1fr)}}
+.ba{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px 14px;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--line)}
+.ba>:nth-child(2){color:var(--mute)}
+.ba>:nth-child(3){font-weight:600}
+.flag{background:var(--y);color:#111;border-radius:10px;padding:12px 14px;margin:14px 0}
+.flag b{display:block}
+figure{margin:18px 0 0}figure svg{width:100%;height:auto;display:block}
+figcaption{font-size:14px;color:var(--mute);margin-top:10px;max-width:80ch}
+.mockwrap{overflow-x:auto;margin-top:16px;border-radius:14px}
+.cap{font-size:14px;color:var(--mute);margin:10px 0 0;max-width:80ch}
+
+/* ---------- app mockups: the app's own dark system ---------- */
+.app{--a-bg:#1c1c1e;--a-side:#232325;--a-card:#2c2c2e;--a-row:#262628;--a-line:#3a3a3c;--a-ink:#f5f5f7;--a-mute:#98989d;--a-blue:#0a84ff;--a-green:#30d158;--a-orange:#ff9f0a;--a-red:#ff453a;--a-purple:#bf5af2;
+background:var(--a-bg);color:var(--a-ink);font:13.5px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Hanken Grotesk",system-ui,sans-serif;border-radius:14px;border:1px solid #000;box-shadow:0 18px 50px rgba(0,0,0,.28);min-width:900px;display:grid;grid-template-columns:200px minmax(0,1fr);overflow:hidden}
+.app.solo{grid-template-columns:minmax(0,1fr)}
+.app .bar{grid-column:1/-1;height:38px;display:flex;align-items:center;gap:8px;padding:0 12px;background:#2a2a2c;border-bottom:1px solid #000}
+.app .tl{display:flex;gap:7px}.app .tl i{width:11px;height:11px;border-radius:50%;background:#ff5f57}.app .tl i+i{background:#febc2e}.app .tl i+i+i{background:#28c840}
+.app .k{margin-left:auto;background:#3a3a3c;border-radius:7px;padding:3px 10px;color:var(--a-mute);font-size:12.5px;width:300px;max-width:40%}
+.app .sb{background:var(--a-side);border-right:1px solid #000;padding:12px 8px;display:flex;flex-direction:column;gap:2px}
+.app .sb a{display:flex;align-items:center;gap:9px;padding:6px 10px;border-radius:7px;color:var(--a-ink);text-decoration:none}
+.app .sb a.on{background:#3a3a3c}
+.app .sb .n{margin-left:auto;font-size:12px;color:var(--a-mute)}
+.app .sb .n.b{background:var(--a-blue);color:#fff;border-radius:999px;padding:0 7px}
+.app .sb h6{font-size:11px;color:var(--a-mute);font-weight:600;margin:14px 10px 4px}
+.app .ico{width:16px;height:16px;flex:none;border-radius:4px;background:#48484a;display:inline-block}
+.app .ico.i1{background:var(--a-blue)}.app .ico.i2{background:#64d2ff}.app .ico.i3{background:var(--a-green)}.app .ico.i4{background:#8e8e93}
+.app .main{padding:22px 26px;display:flex;flex-direction:column;gap:14px}
+.app h4{font-size:22px;font-weight:700;margin:0;letter-spacing:-.01em}
+.app h5{font-size:12px;font-weight:600;color:var(--a-mute);margin:6px 2px 0}
+.app .sub{color:var(--a-mute)}
+.app .grp{background:var(--a-card);border-radius:10px;overflow:hidden}
+.app .it{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 14px;border-top:1px solid var(--a-line)}
+.app .it:first-child{border-top:0}
+.app .it b{font-weight:600}
+.app .it .d{color:var(--a-mute);font-size:12.5px}
+.app .dot{width:9px;height:9px;border-radius:50%;background:var(--a-orange)}
+.app .dot.g{background:var(--a-green)}.app .dot.bl{background:var(--a-blue)}.app .dot.r{background:var(--a-red)}.app .dot.m{background:#636366}
+.app .btn{background:#3a3a3c;color:var(--a-ink);border-radius:7px;padding:5px 12px;font-weight:500;white-space:nowrap;font-size:13px;display:inline-block}
+.app .btn.p{background:var(--a-blue);color:#fff}
+.app .btn.ghost{background:transparent;color:var(--a-blue);padding-inline:4px}
+.app .chips{display:flex;gap:6px;flex-wrap:wrap}
+.app .chip{background:#2c2c2e;border-radius:999px;padding:3px 11px;color:var(--a-ink);font-size:12.5px}
+.app .chip.on{background:var(--a-ink);color:#1c1c1e}
+.app .pill{font-size:11.5px;border-radius:999px;padding:1px 8px;background:#3a3a3c;color:var(--a-ink);white-space:nowrap}
+.app .pill.o{background:rgba(255,159,10,.18);color:var(--a-orange)}.app .pill.g{background:rgba(48,209,88,.16);color:var(--a-green)}.app .pill.b{background:rgba(10,132,255,.2);color:#64d2ff}.app .pill.r{background:rgba(255,69,58,.18);color:var(--a-red)}
+.app .head{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.app .head .sp{margin-left:auto;display:flex;gap:8px;align-items:center}
+.app .track{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.app .track div{font-size:11.5px;color:var(--a-mute);padding-top:7px;border-top:3px solid #3a3a3c}
+.app .track div.d{border-color:var(--a-green);color:var(--a-ink)}
+.app .track div.n{border-color:var(--a-blue);color:var(--a-ink);font-weight:600}
+.app .next{display:flex;gap:12px;align-items:center;background:var(--a-card);border-radius:10px;padding:12px 14px}
+.app .next .w{font-weight:600}
+.app .sw{width:34px;height:20px;border-radius:999px;background:#48484a;position:relative;flex:none;display:inline-block;vertical-align:middle}
+.app .sw::after{content:"";position:absolute;width:16px;height:16px;border-radius:50%;background:#fff;top:2px;left:2px}
+.app .sw.on{background:var(--a-green)}.app .sw.on::after{left:16px}
+.app .split{display:grid;grid-template-columns:minmax(0,1fr) 300px;min-height:0}
+.app .chat{background:var(--a-side);border-left:1px solid #000;padding:16px;display:flex;flex-direction:column;gap:10px}
+.app .msg{background:var(--a-card);border-radius:10px;padding:9px 11px;font-size:12.5px}
+.app .msg.me{background:#0a84ff26;align-self:flex-end;max-width:85%}
+.app .comp{margin-top:auto;background:var(--a-card);border-radius:10px;padding:8px 10px;color:var(--a-mute);display:flex;gap:8px;align-items:center}
+.app .comp .btn{margin-left:auto}
+.app .tabs{display:flex;gap:2px;background:#2c2c2e;border-radius:8px;padding:2px;width:max-content}
+.app .tabs span{padding:4px 14px;border-radius:6px;color:var(--a-mute);font-size:12.5px}
+.app .tabs span.on{background:#48484a;color:var(--a-ink)}
+.app .state{display:flex;align-items:center;gap:12px;background:var(--a-card);border-radius:10px;padding:10px 14px}
+.app .state .l{font-weight:600}
+.app .state .sp{margin-left:auto;display:flex;gap:10px;align-items:center}
+.app .pr{display:grid;grid-template-columns:230px minmax(0,1fr);gap:16px}
+.app .steps{background:var(--a-card);border-radius:10px;padding:6px}
+.app .steps div{padding:6px 8px;border-radius:6px;display:flex;gap:8px;align-items:center;font-size:12.5px}
+.app .steps div.on{background:#0a84ff33}
+.app .steps div.v{color:var(--a-mute);text-decoration:line-through}
+.app .code{background:#161618;border-radius:10px;font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;overflow:hidden}
+.app .code .fh{background:#232325;padding:6px 12px;color:var(--a-mute);font-family:-apple-system,system-ui,sans-serif;font-size:12px;display:flex}
+.app .code .fh span:last-child{margin-left:auto}
+.app .code div.l{padding:0 12px;white-space:pre}
+.app .code .a{background:rgba(48,209,88,.12)}.app .code .r{background:rgba(255,69,58,.12)}
+.app .code .th{margin:6px 12px 10px;background:var(--a-card);border-radius:8px;padding:8px 10px;font-family:-apple-system,system-ui,sans-serif;white-space:normal}
+.app .code .th .comp{margin-top:8px;background:#1c1c1e}
+.app .sec{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.app .stat{background:var(--a-card);border-radius:10px;padding:10px 12px}
+.app .stat b{display:block;font-size:22px;font-weight:600}
+.app.overlay{position:relative}
+.app .pal{position:absolute;left:50%;top:40px;transform:translateX(-50%);width:520px;background:#2c2c2ef2;border:1px solid #48484a;border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.6);overflow:hidden}
+.app .pal .q{padding:12px 14px;font-size:16px;border-bottom:1px solid var(--a-line)}
+.app .pal .it.on{background:#0a84ff}
+.app .dim{opacity:.35;pointer-events:none}
+.app .sheet{position:absolute;left:50%;top:30px;transform:translateX(-50%);width:440px;background:#2c2c2e;border:1px solid #48484a;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.6);padding:18px}
+.app .opt{display:flex;gap:10px;align-items:center;padding:6px 0}
+.app .box{width:16px;height:16px;border-radius:4px;background:var(--a-blue);flex:none}
+.app .box.off{background:transparent;border:1.5px solid #636366}
+.app .radio{width:16px;height:16px;border-radius:50%;border:5px solid var(--a-blue);flex:none}
+.app .radio.off{border:1.5px solid #636366}
+.app .tline{display:flex;flex-direction:column;gap:0}
+.app .tline div{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:10px;padding:7px 0;align-items:start}
+.app .tline .dot{margin-top:5px}
+.scroll{overflow-x:auto}
+.app .tags{display:flex;gap:4px}
+.app .t{font-size:10.5px;border-radius:4px;padding:0 5px;background:#3a3a3c;color:var(--a-mute)}
+.app .t.lg{background:rgba(191,90,242,.22);color:#da8fff}
+.app .strip{background:#0a84ff1f;border-radius:10px;padding:9px 14px;display:flex;gap:10px;align-items:center;font-size:12.5px}
+.app .strip .btn{margin-left:auto}
+.app .why{font-size:11.5px;color:#7c7c80;margin-top:2px}
+.app .track.c div{display:flex;justify-content:space-between}
+.app .track div.al{border-color:#0a84ff66;color:var(--a-ink)}
+.app .pol{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 14px;border-top:1px solid var(--a-line)}
+.app .pol:first-child{border-top:0}
+.app .seg{display:flex;background:#1c1c1e;border-radius:7px;padding:2px;font-size:11.5px}
+.app .seg span{padding:2px 9px;border-radius:5px;color:var(--a-mute);white-space:nowrap}
+.app .seg span.on{background:#48484a;color:var(--a-ink)}
+.phone{width:320px;flex:none;background:#1c1c1e;color:#f5f5f7;border-radius:34px;border:8px solid #000;padding:18px 12px;font:13px/1.4 -apple-system,system-ui,sans-serif;box-shadow:0 18px 50px rgba(0,0,0,.28)}
+.phone .grp{background:#2c2c2e;border-radius:10px;overflow:hidden;margin-top:8px}
+.phone .it{padding:10px 12px;border-top:1px solid #3a3a3c}.phone .it:first-child{border-top:0}
+.phone .it b{display:block}.phone .d{color:#98989d;font-size:12px}
+.phone .row2{display:flex;gap:6px;margin-top:8px}
+.phone .btn{background:#3a3a3c;border-radius:7px;padding:5px 10px;font-weight:500}.phone .btn.p{background:#0a84ff;color:#fff}
+.side2{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start;margin-top:16px}
+.side2>div:last-child{flex:1 1 320px}
+details{border-top:1px solid var(--line);padding:10px 0}
+details summary{cursor:pointer;font-weight:600;min-height:32px}
+details ul{columns:2 320px;column-gap:36px;margin:8px 0 0;padding-left:18px;font-size:14.5px}
+details li{break-inside:avoid;margin:3px 0}
+.v2{display:inline-block;font-size:12px;font-weight:600;background:var(--ink);color:var(--bg);border-radius:999px;padding:1px 9px;vertical-align:3px}
+table.t2{border-collapse:collapse;width:100%;font-size:15px}
+table.t2 th,table.t2 td{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}
+table.t2 th{font-weight:600;font-size:13.5px;color:var(--mute)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band">
+<div class="wrap">
+<h1>Software Factory redesign</h1>
+<p class="lede">Four places instead of fourteen pages. One kind of item for all work. One list that shows what is blocked on you. Autopilot keeps building while you sleep, under rules you set per action. Claude reads the mechanical code so you review less.</p>
+<p class="mute small"><span class="v2">v2</span> Reworked after a review of v1: automation keeps the factory goal, reviewing less gets its own features, the data model, a safe place to build, enforced read-only runs and a full coverage list are added. Built on the <a href="https://claude.ai/artifact/YJRzAKpKLDVU83U8DRbjVF">flows map</a>. Play every flow in the <a href="https://claude.ai/artifact/6z5hhGd5eaPR7BYdidtCB8">flow player</a>. Mockups use the app's own dark look with sample content.</p>
+
+<div class="mockwrap">
+<div class="app">
+<div class="bar"><span class="tl"><i></i><i></i><i></i></span><span class="k">⌘K  Open a PR, ticket or command…</span></div>
+<div class="sb">
+<a class="on"><span class="ico i1"></span>Inbox<span class="n b">3</span></a>
+<a><span class="ico i2"></span>Work</a>
+<a><span class="ico i3"></span>Activity<span class="n">◌</span></a>
+<a><span class="ico i4"></span>Settings</a>
+<h6>Pinned</h6>
+<a>ANCR-5737 Ad-hoc invoice</a><a>ANCR-8052 Bulk create</a><a>ANCR-6668 Anchorlint</a>
+</div>
+<div class="main">
+<div class="head"><h4>Inbox</h4><span class="sub">3 blocked on you · 4 new</span><span class="sp"><span class="chips"><span class="chip on">All</span><span class="chip">ANCR-5737</span><span class="chip">ANCR-8052</span></span></span></div>
+<div class="strip"><b>While you were away</b> Autopilot opened 2 draft fixes, moved ANCR-5790 to Ready for QA, merged #14734.<span class="btn ghost">See all 7 · Undo a move</span></div>
+<h5>Blocked on you · most blocking first</h5>
+<div class="grp">
+<div class="it"><span class="dot r"></span><div><b>Merge stopped · #14166 · blocks 4 PRs</b> <span class="pill">ANCR-8725</span><div class="d">Merging master needs a decision about the payment-method fallback · 2 h</div><div class="why">Here because the merge queue stopped. Leaves when the merge resumes or you stop merging.</div></div><span class="btn p">Resolve</span></div>
+<div class="it"><span class="dot"></span><div><b>Question from Claude · #14736 · blocks 1 PR</b> <span class="pill">ANCR-5737</span><div class="d">Should the activity log keep the old event name for returned invoices? · 40 min</div></div><span class="btn">Answer</span></div>
+<div class="it"><span class="dot"></span><div><b>Replies to read · #14737</b><div class="d">Claude did 5 of 6 requests, left 1 as is · 15 min</div></div><span class="btn">Read</span></div>
+</div>
+<h5>New for you</h5>
+<div class="grp">
+<div class="it"><span class="dot bl"></span><div><b>Ready to review · #13839</b><div class="d">testbodyrepo 2/3 · 412 lines, 180 proven mechanical · CI green, pre-review done · parent approved · 3 h</div></div><span class="btn">Start review</span></div>
+<div class="it"><span class="dot bl"></span><div><b>New bug · ANCR-9112 Late fee rounding</b><div class="d">Investigated by itself: backend, confident · a fix is proposed</div></div><span class="btn">Open</span></div>
+<div class="it"><span class="dot m"></span><div class="d">2 more · Later: 1 snoozed · 1 muted</div><span class="btn ghost">Show</span></div>
+</div>
+</div>
+</div>
+</div>
+<p class="cap">One rule decides what is here. "Blocked on you" is the only count in the app, shown in the sidebar, tab title and Dock. Each row can say why it is here and what removes it.</p>
+</div>
+</header>
+
+<nav class="scroll" aria-label="Sections">
+<a href="#principles">Principles</a><a href="#model">Model</a><a href="#places">Places</a><a href="#item">Work item</a><a href="#pr">PR page</a><a href="#less">Review less</a><a href="#auto">Autopilot</a><a href="#attention">Inbox rule</a><a href="#screens">More screens</a><a href="#data">Data model</a><a href="#safe">Safe build</a><a href="#coverage">Coverage</a><a href="#words">Words</a><a href="#fixes">Fix now</a><a href="#plan">Order</a><a href="#measure">Measures</a><a href="#ask">Your calls</a>
+</nav>
+
+<section class="band soft" id="principles">
+<div class="wrap">
+<h2>Seven rules every screen follows</h2>
+<div class="grid3">
+<div class="card"><h3>One primary per screen</h3><p class="small">One blue button: the state bar's action, or the top Inbox row's. Row buttons and composer buttons are plain; Add to review is plain with ⌘↵.</p></div>
+<div class="card"><h3>Say who moves next</h3><p class="small">Every item has a Next line: "Next: you, review #412 · blocks 4" or "Next by itself: check on demo after merge".</p></div>
+<div class="card"><h3>One word per thing</h3><p class="small">A glossary below fixes every word that meant two things: Done, Review, Decide, Idle, Ask, dev test.</p></div>
+<div class="card"><h3>Content first</h3><p class="small">One count in the whole app. Activity shows a spinner while work runs and a red dot when something failed, never a number. Colour is never alone: every status also has a shape and words.</p></div>
+<div class="card"><h3>Nothing changes unseen</h3><p class="small">Anything the app does without a click is written to the item's timeline and the Activity log, and shows in "While you were away". No toast-only changes.</p></div>
+<div class="card"><h3>Autopilot by policy</h3><p class="small">Each automatic action is set to By itself, Ask me or Never. Defaults are safe; promote actions as trust grows. One switch pauses all.</p></div>
+<div class="card"><h3>Safe by construction</h3><p class="small">Read-only runs get real tool limits, not prompt text. Merges only through the queue after approve. Every outward write is logged with Undo where Linear allows it.</p></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="model">
+<div class="wrap">
+<h2>One item, four kinds, seven stages</h2>
+<p>A ticket, project, idea, alert, Linear bug, dev-test bug, improvement request and task become one <b>work item</b>. Old files stay readable and nothing old is rewritten. A read model assembles items from today's files and one new event log (see <a href="#data">Data model</a>).</p>
+<figure>
+<svg viewBox="0 0 1200 430" role="img" aria-label="Eight kinds of work today fold into four kinds of one work item, which all move along the same seven stages: understand, decide, build, review, ship, verify, close.">
+<defs><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g font-size="14" fill="currentColor">
+<text x="20" y="28" font-weight="600">Today</text><text x="330" y="28" font-weight="600">Kind</text><text x="600" y="28" font-weight="600">One stage list for all</text>
+<g fill="var(--mute)"><text x="20" y="70">ticket · project · orchestrator</text><text x="20" y="150">alert · Linear bug · dev-test bug</text><text x="20" y="230">task · improvement request</text><text x="20" y="310">idea</text></g>
+</g>
+<g stroke="currentColor" stroke-width="1.3" marker-end="url(#m)" fill="none"><line x1="250" y1="65" x2="320" y2="65"/><line x1="270" y1="145" x2="320" y2="145"/><line x1="230" y1="225" x2="320" y2="225"/><line x1="70" y1="305" x2="320" y2="305"/></g>
+<g font-size="16" font-weight="600">
+<rect x="330" y="42" width="170" height="44" rx="10" fill="var(--plane)"/><text x="348" y="70" fill="currentColor">Feature</text>
+<rect x="330" y="122" width="170" height="44" rx="10" fill="var(--plane)"/><text x="348" y="150" fill="currentColor">Bug</text>
+<rect x="330" y="202" width="170" height="44" rx="10" fill="var(--plane)"/><text x="348" y="230" fill="currentColor">Task</text>
+<rect x="330" y="282" width="170" height="44" rx="10" fill="var(--plane)"/><text x="348" y="310" fill="currentColor">Idea</text>
+</g>
+<g font-size="13" fill="currentColor"><g transform="translate(600,42)">
+<rect width="74" height="44" rx="8" fill="var(--soft)" stroke="var(--line)"/><text x="37" y="27" text-anchor="middle" font-size="11.5">Understand</text>
+<rect x="82" width="74" height="44" rx="8" fill="var(--soft)" stroke="var(--line)"/><text x="98" y="27">Decide</text>
+<rect x="164" width="74" height="44" rx="8" fill="var(--soft)" stroke="var(--line)"/><text x="184" y="27">Build</text>
+<rect x="246" width="74" height="44" rx="8" fill="var(--y)"/><text x="262" y="27" fill="#111">Review</text>
+<rect x="328" width="74" height="44" rx="8" fill="var(--soft)" stroke="var(--line)"/><text x="350" y="27">Ship</text>
+<rect x="410" width="74" height="44" rx="8" fill="var(--soft)" stroke="var(--line)"/><text x="428" y="27">Verify</text>
+<rect x="492" width="74" height="44" rx="8" fill="var(--soft)" stroke="var(--line)"/><text x="511" y="27">Close</text>
+</g>
+<g font-size="12.5" fill="var(--mute)">
+<text x="600" y="150">Bug: Decide skipped when Claude is confident · hand-over goes to Close</text>
+<text x="600" y="230">Task: Verify only when demo is involved</text>
+<text x="600" y="310">Idea: Understand, Decide · then it becomes a Feature: same item, chat, branch</text>
+</g></g>
+<g stroke="var(--line)" stroke-width="1" stroke-dasharray="4 4"><line x1="510" y1="145" x2="590" y2="80"/><line x1="510" y1="225" x2="590" y2="86"/><line x1="510" y1="305" x2="590" y2="86"/></g>
+<g font-size="13" fill="var(--mute)"><text x="600" y="380">Review, Ship and Verify come from PR, queue and rollout facts, never stored.</text><text x="600" y="402">A feature with many PRs sits in several stages at once: the track shows counts.</text></g>
+</svg>
+<figcaption>Eight kinds of work fold into four kinds of one item, all on the same seven stages. An idea that turns into a feature stays the same item, with the same conversation and branch; the change of kind is recorded in its history.</figcaption>
+</figure>
+<div class="grid2" style="margin-top:22px">
+<div>
+<h3>What each item has</h3>
+<ul class="dots">
+<li>One conversation for its life, in one chat column that never swaps. A feature's is the lead. A bug's is the session that investigated it and wrote the fix.</li>
+<li>Session health on the chat header: context used and age. At 70% the app offers Start a fresh lead, which carries a summary forward.</li>
+<li>One timeline, one Next line, one primary button, children (PRs, bugs, tasks), one Autopilot policy.</li>
+</ul>
+</div>
+<div>
+<h3>Edges, decided</h3>
+<ul class="dots">
+<li><b>A bug after Close</b> reopens the feature into Verify ("reopened by ANCR-x"). A removed project's later alert becomes a standalone bug linked to it.</li>
+<li><b>Production check finds something after Close</b>: the same reopen, with an Inbox entry, even if archived.</li>
+<li><b>Standalone bugs</b> (alerts with no feature) follow the "Bugs without a feature" policy in Settings.</li>
+<li><b>Several PRs per item</b> each keep their own review session and run lane.</li>
+</ul>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band soft" id="places">
+<div class="wrap">
+<h2>Four places, plus ⌘K</h2>
+<div class="grid2">
+<div class="rows">
+<div class="row"><div>Inbox</div><div>What is blocked on you, then what is new for you. Home.</div></div>
+<div class="row"><div>Work</div><div>Browse and start everything. Filters replace six pages.</div></div>
+<div class="row"><div>Activity</div><div>What Claude, the timers and the merge queue are doing, queued, watching and did, with cost against the daily budget, and CI runs and minutes.</div></div>
+<div class="row"><div>Settings</div><div>One page on the server, project and Autopilot policy included.</div></div>
+<div class="row"><div>⌘K</div><div>Open any PR, ticket or item, paste a link, run any command. In a browser "New…" is ⌘K → n, since ⌘N belongs to the browser.</div></div>
+</div>
+<div>
+<h3>Where today's pages go</h3>
+<div class="ba"><span>Hub, Today, Desk, bell</span><span>→</span><span>Inbox</span></div>
+<div class="ba"><span>Hub project cards, Projects tab, Pull requests, Start work, Investigations, New…</span><span>→</span><span>Work (Projects and Pull requests are views in it)</span></div>
+<div class="ba"><span>Project page + work page</span><span>→</span><span>one item page</span></div>
+<div class="ba"><span>Merge queue, Agents at work, Runs, rollout list</span><span>→</span><span>Activity</span></div>
+<div class="ba"><span>Settings dialog, project panel settings</span><span>→</span><span>Settings</span></div>
+<div class="ba"><span>Improve the tool, Future ideas</span><span>→</span><span>Work → This app</span></div>
+<div class="ba"><span>Favourites, drawer PR tree</span><span>→</span><span>Pinned; each opens ▸ into its PR tree</span></div>
+<p class="small mute" style="margin-top:10px">Old links redirect. Each old page gets a parity date. By that date the new page reaches parity and the old one redirects, so there are never two UIs for long.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="item">
+<div class="wrap">
+<h2>The work item page</h2>
+<p>One page per ticket. The track shows how many children sit in each stage, so a stack of 7 or 48 PRs reads at a glance.</p>
+<div class="mockwrap">
+<div class="app">
+<div class="bar"><span class="tl"><i></i><i></i><i></i></span><span class="k">⌘K  Open a PR, ticket or command…</span></div>
+<div class="sb">
+<a><span class="ico i1"></span>Inbox<span class="n b">3</span></a><a class="on"><span class="ico i2"></span>Work</a><a><span class="ico i3"></span>Activity<span class="n">◌</span></a><a><span class="ico i4"></span>Settings</a>
+<h6>Pinned</h6><a class="on">ANCR-5737 Ad-hoc invoice</a><a>ANCR-8052 Bulk create</a>
+</div>
+<div class="split">
+<div class="main">
+<div class="head"><div><span class="pill">Feature</span> <span class="sub">ANCR-5737 · dev-vm</span><h4 style="margin-top:6px">Return an ad-hoc invoice</h4></div><span class="sp"><span class="sub">Autopilot · 4 by itself, 3 ask</span><span class="sw on"></span><span class="btn">⋯</span></span></div>
+<div class="track c"><div class="d">Understand</div><div class="d">Decide</div><div class="d">Build <span>0</span></div><div class="n">Review <span>4</span></div><div class="al">Ship <span>1</span></div><div class="d">Verify <span>0</span></div><div>Close</div></div>
+<div class="next"><span class="dot"></span><div><span class="w">Next: you, read replies on #14737 · blocks 4</span><div class="sub">+2 more for you · 1 merged · 1 merging</div></div><span class="btn p" style="margin-left:auto">Read replies</span></div>
+<h5>Stack</h5>
+<div class="grp">
+<div class="it"><span class="dot g"></span><div><b>S1 Story 1 test and the return</b><div class="d">#14734 · merged · on demo</div></div><span class="pill g">Merged</span></div>
+<div class="it"><span class="dot bl"></span><div><b>S2 Event readers</b><div class="d">#14736 · checks running</div></div><span class="pill b">Merging</span></div>
+<div class="it"><span class="dot"></span><div><b>S3 Ad-hoc return flow</b><div class="d">#14737 · cycle 1 · behind its parent</div></div><span class="pill o">Replies to read</span></div>
+<div class="it"><span class="dot m"></span><div><b>S4, S5, S6 and the activity-log entry</b><div class="d">In review</div></div><span class="btn ghost">Show</span></div>
+<div class="it"><span></span><div class="d">1 PR is behind its parent</div><span class="btn">Update the stack</span></div>
+</div>
+<h5>Timeline</h5>
+<div class="grp"><div class="tline" style="padding:4px 14px">
+<div><span class="dot g"></span><span><b>Check on demo passed</b> · ANCR-5790 moved to Ready for QA by Autopilot</span><span class="btn ghost">Undo move</span></div>
+<div><span class="dot g"></span><span><b>New lines placed</b> in the #14737 order after 2 commits</span><span class="btn ghost">Undo</span></div>
+<div><span class="dot m"></span><span class="sub">Spec check 10:00 · no differences · Wait on Product for copy, 1 day</span><span></span></div>
+</div></div>
+</div>
+<div class="chat">
+<div class="sub" style="font-size:12px">Claude · lead of ANCR-5737 · context 41% · 6 days</div>
+<div class="msg">S1 and S2 are in order. S3 to S6 wait for your review. Shall I ask #14737 why the email test was skipped?</div>
+<div class="msg me">Yes</div>
+<div class="msg"><b>Sent to #14737</b> · answered: the test needs the demo mailbox. Added to the plan.</div>
+<div class="comp">Message the lead…<span class="btn">Ask</span></div>
+</div>
+</div>
+</div>
+</div>
+<p class="cap">Track with counts, the most blocking Next line, Stack, then the timeline, where every automatic step and side job lands with its action (Undo, Open, Check again). ⋯ holds Run… (dev test the feature, compare spec, what is still open, check production), Wait for an answer…, Hold, Start a fresh lead, Close…, Archive.</p>
+
+<div class="grid3" style="margin-top:22px">
+<div class="card"><h3>Feature</h3><ol class="steps small"><li>Start (New or Tickets for you; both run Understand)</li><li>Answer cards, Write answers</li><li>Build N slices: one button, no modes, no cap. The button shows how many PRs already wait for your review. Every ready slice starts in its own herdr session on the machine with the most free CPU, memory and disk; dependent slices start when what they need is pushed; when every machine is full a slice waits for room. An open audit blocks it</li><li>Every slice has a PR, herdr too. It reaches Ready to review only after green CI and a pre-review pass in a fresh session</li><li>Approve and merge when ready</li><li>Verify, then Close…</li></ol></div>
+<div class="card"><h3>Bug</h3><ol class="steps small"><li>Linear poll, alert read or dev test creates it</li><li>Investigate (read-only except one 👀 reaction, by itself by default)</li><li>Fix, Hand over or Not a bug, per policy</li><li>Fix PR in the same session; review, merge</li><li>Rollout starts at the queue's merge, then check on demo; fail → Fix again (try 2 of 3) or Revert #N, from the Inbox</li><li>Close…: reply and ticket move, results per write</li></ol></div>
+<div class="card"><h3>Task and idea</h3><ol class="steps small"><li>Task: Start → plan → Approve and start → PR</li><li>Improvement request: Look into it → research → becomes a task</li><li>Idea: Start thinking → cards → Draft ticket → Create in Linear</li><li>The idea becomes a Feature in place, same chat and branch</li></ol></div>
+</div>
+</div>
+</section>
+
+<section class="band soft" id="pr">
+<div class="wrap">
+<h2>The PR page: three tabs, a state bar, two verbs</h2>
+<p>Tabs are <b>Changes</b> (Steps or Files), <b>Claude</b> (transcript, cycles, ordering history) and <b>GitHub</b>. Explain diff becomes <b>Walkthrough page</b> in ⋯. One full-screen toggle, one session chip.</p>
+<div class="mockwrap">
+<div class="app solo">
+<div class="bar"><span class="tl"><i></i><i></i><i></i></span><span class="k">⌘K  Open a PR, ticket or command…</span></div>
+<div class="main">
+<div class="head"><div><span class="sub">ANCR-5737 · S3 of 7 · Next: #14738</span><h4 style="margin-top:4px">Ad-hoc return flow <span class="sub">#14737</span></h4></div><span class="sp"><span class="chip">Claude · dev-vm · free · 23% ▾</span><span class="btn">⋯</span></span></div>
+<div class="head"><div class="tabs"><span class="on">Changes</span><span>Claude</span><span>GitHub</span></div><span class="sp sub">You read 140 of 412 lines · 180 proven mechanical folded · 80 claimed mechanical open</span></div>
+<div class="state"><span class="dot"></span><span class="l">In review</span><span class="sub">4 requests ready to send</span><span class="sp"><span class="btn ghost">Reorder…</span><span class="btn p">Send review (4)</span></span></div>
+<div class="pr">
+<div class="steps">
+<div class="v">✓ POST /returns route</div><div class="v">✓ ReturnHandler.Handle</div><div class="on">● returnInvoice <span class="t lg">logic</span></div><div>○ ledger.Reverse <span class="t lg">logic</span></div><div>○ emailReturned <span class="t">plumbing</span></div><div>○ test fixtures <span class="t">claimed mechanical</span></div><div class="sub">▸ proven mechanical · 180 lines</div>
+</div>
+<div class="code">
+<div class="fh"><span>billing/return.go</span><span>Viewed, next step  ⏎</span></div>
+<div class="l">func returnInvoice(ctx context.Context, inv Invoice) error {</div>
+<div class="l r">-   if inv.Status != Paid {</div>
+<div class="l a">+   if !inv.CanReturn() {</div>
+<div class="l">        return ErrNotReturnable</div>
+<div class="l">    }</div>
+<div class="l a">+   if err := ledger.Reverse(ctx, inv.ID); err != nil {</div>
+<div class="th"><b>You</b> · change request<div class="sub">Wrap this error with the invoice id so the log says which one failed.</div>
+<div class="comp">Reply…<span class="btn">Ask</span><span class="btn">Add to review ⌘↵</span></div></div>
+<div class="l a">+       return err</div>
+<div class="l">    }</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<p class="cap">The only blue button is the state bar's. Steps carry tags. Only proven mechanical steps fold, into one row you can open; claimed mechanical steps stay open. The session chip shows the machine, whether the session is free or busy, and how full its context is.</p>
+
+<div class="grid2" style="margin-top:24px">
+<div>
+<h3>State bar: every state, in priority order</h3>
+<p class="small mute">When several are true, the first one wins; the others show as small notes beside it.</p>
+<div class="rows small">
+<div class="row"><div>Machine down</div><div>Check again · new items go to other machines · this work waits, or Move to another machine (restored from its backup ref)</div></div>
+<div class="row"><div>Run stopped by a restart</div><div>Resume (from where it stopped or from the backup ref)</div></div>
+<div class="row"><div>Run failed</div><div>Try again · Open log</div></div>
+<div class="row"><div>Checks failed</div><div>Try again · flaky ones say "passed on retry"</div></div>
+<div class="row"><div>Merge stopped</div><div>Resolve: Try again · Tell Claude how</div></div>
+<div class="row"><div>Update stopped · conflict</div><div>Let Claude resolve it</div></div>
+<div class="row"><div>Order failed</div><div>Reorder…</div></div>
+<div class="row"><div>Question from Claude</div><div>Answer (N)</div></div>
+<div class="row"><div>Replies to read</div><div>Read replies</div></div>
+<div class="row"><div>Changes requested by a teammate</div><div>Open the requests · Blocked on you</div></div>
+<div class="row"><div>Changed since approval</div><div>Review changes</div></div>
+<div class="row"><div>Waiting for the branch</div><div>Check now · Send anyway · Stop waiting</div></div>
+<div class="row"><div>Session busy</div><div>Ask still works on the side · Watch</div></div>
+<div class="row"><div>Claude is working</div><div>Watch</div></div>
+<div class="row"><div>Ordering</div><div>progress · Stop</div></div>
+<div class="row"><div>Checks and pre-review running</div><div>note only; Ready to review comes when CI is green and the pre-review pass is done</div></div>
+<div class="row"><div>Needs a session</div><div>Choose where Claude works</div></div>
+<div class="row"><div>No order</div><div>Order the review</div></div>
+<div class="row"><div>Ready to send</div><div>Send review (N)</div></div>
+<div class="row"><div>In review</div><div>Viewed, next step</div></div>
+<div class="row"><div>Waiting on parent</div><div>Open #parent · you can still review</div></div>
+<div class="row"><div>Waiting on a teammate's approval</div><div>note only; nothing for you to do</div></div>
+<div class="row"><div>Draft</div><div>note only; the queue marks it ready</div></div>
+<div class="row"><div>Approved</div><div>Merge when ready</div></div>
+<div class="row"><div>Merging</div><div>queue note · Stop merging</div></div>
+<div class="row"><div>Merged · Closed</div><div>Next: #N · nothing</div></div>
+</div>
+</div>
+<div>
+<h3>Two verbs</h3>
+<ul class="dots">
+<li><b>Ask</b>: Claude answers now and changes nothing, enforced by tool limits. If the session is busy, a side copy answers. Side copies chain, so a follow-up sees the earlier side answer, and their Q&amp;A is handed to the main session when it is free.</li>
+<li><b>Add to review</b>: the only way to request a change, sent with the next Send review. Answering a question from Claude is the same button.</li>
+<li>An Ask answer that suggests a change shows "Claude suggests … Add to review". Nothing is added by itself.</li>
+<li>A side copy is only ever for Ask. A review, an order or a merge fix never runs in a copy: two writers in one checkout are not allowed.</li>
+</ul>
+<h3>Session, picked for you, carefully</h3>
+<p class="small">Only a free session in the PR's own worktree is reused: the PR's own, the fix job's, or a fork of the feature lead. Anything else (a session you drive from a terminal, another worktree, two candidates) means the app asks.</p>
+<h3>Ordering</h3>
+<p class="small">By itself after a send that pushed and asked nothing, and when commits land (new lines placed). Both are timeline events with Undo, seen in "While you were away". By hand: Order the review, then Reorder… (new lines only, everything, fresh session, Keep the first order).</p>
+<h3>Approve and merge</h3>
+<p class="small">One split button: <b>Approve and merge when ready</b>, with ▾ Approve only. Leaving the queue is <b>Stop merging</b> everywhere and keeps the approval; <b>Unapprove</b> is separate.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="less">
+<div class="wrap">
+<h2>Review less: Claude sorts the lines, you read the logic</h2>
+<div class="grid2">
+<div>
+<ul class="dots">
+<li><b>Step tags.</b> The order run tags every step <b>logic</b>, <b>plumbing</b> or <b>mechanical</b>. Order and tags come from the build session's model.</li>
+<li><b>Pre-review in a fresh session.</b> A PR reaches Ready to review only after CI is green and a pre-review pass is done in a fresh session, with a different model where available, so blind spots are less correlated. You read clean PRs only.</li>
+<li><b>Only proven mechanical steps fold</b>: a rename identical apart from identifiers, a move with the same content hash, or generated code that regenerates to the same diff. They fold into one row: "proven mechanical · 180 lines · Show". One click opens them; Claude lists what each one does in a line.</li>
+<li><b>Claimed mechanical stays open.</b> Other steps Claude calls mechanical show open, marked "claimed mechanical". Plumbing never folds. A wrong tag is one click, "This is logic", and feeds the review-order skill.</li>
+<li><b>Never-fold paths</b> are always open, whatever their tag: ledger, billing, migrations, auth and external API routes. They are listed in Settings › Review.</li>
+<li><b>Fold audit.</b> Once a day one folded step is picked at random for you to check.</li>
+<li><b>Repeat request → rule.</b> When you make the same review request 3 times, an Inbox proposal says "Make it a rule". It adds the request to the review skill or CLAUDE.md as a PR you approve. A comment never needs saying twice.</li>
+<li><b>Skip rules stay</b> (imports, builder files), now named in Settings › Review.</li>
+</ul>
+</div>
+<div class="card">
+<h3>The weekly number</h3>
+<p style="font-size:clamp(30px,4vw,44px);line-height:1;margin:6px 0 4px;font-weight:500">34%</p>
+<p class="small">of changed lines you read this week (sample), down from 61% four weeks ago. Shown in Activity, split by tag, next to bugs found later in code you did not read, so folding never hides its cost. Beside it, the fold audit hit rate: a leading metric that warns before bugs do.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band soft" id="auto">
+<div class="wrap">
+<h2>Autopilot: a policy per action, built for the factory</h2>
+<p>The goal is a development factory: confident bugs get tickets and fix PRs, frontend bugs get handed over, your own fixed tickets move on, without waiting for you. So Autopilot is not one blunt switch. It is one switch per feature plus a table: each action is <b>By itself</b>, <b>Ask me</b> or <b>Never</b>. Start with the defaults and promote actions as they earn trust.</p>
+<div class="side2">
+<div class="mockwrap" style="margin-top:0">
+<div class="app solo" style="min-width:560px;width:560px">
+<div class="main">
+<div class="head"><h4 style="font-size:18px">Autopilot · ANCR-5737</h4><span class="sp"><span class="sw on"></span></span></div>
+<div class="grp">
+<div class="pol"><div><b>Investigate new bugs</b><div class="sub" style="font-size:12px">read-only · one 👀 reaction</div></div><span class="seg"><span class="on">By itself</span><span>Ask me</span><span>Never</span></span></div>
+<div class="pol"><div><b>Watch rollouts, check fixes on demo</b><div class="sub" style="font-size:12px">writes to test only · demo data, up to 3 CI runs</div></div><span class="seg"><span class="on">By itself</span><span>Ask me</span><span>Never</span></span></div>
+<div class="pol"><div><b>Open a draft fix PR when confident</b><div class="sub" style="font-size:12px">a failed check on demo drops it to Ask me</div></div><span class="seg"><span>By itself</span><span class="on">Ask me</span><span>Never</span></span></div>
+<div class="pol"><div><b>Create Linear tickets for dev-test bugs</b><div class="sub" style="font-size:12px">batched: "Create 3 tickets"</div></div><span class="seg"><span>By itself</span><span class="on">Ask me</span><span>Never</span></span></div>
+<div class="pol"><div><b>Hand frontend bugs over (Slack DM)</b></div><span class="seg"><span>By itself</span><span class="on">Ask me</span><span>Never</span></span></div>
+<div class="pol"><div><b>Move my fixed tickets to Ready for QA / Done</b><div class="sub" style="font-size:12px">Undo from the log</div></div><span class="seg"><span>By itself</span><span class="on">Ask me</span><span>Never</span></span></div>
+<div class="pol"><div><b>Run commands for me</b><div class="sub" style="font-size:12px">runs as you · exact command shown first</div></div><span class="seg"><span class="on">Ask me</span><span>Never</span></span></div>
+<div class="pol"><div><b>Merge</b><div class="sub" style="font-size:12px">only through the queue, after you approve</div></div><span class="seg"><span class="on">Never</span></span></div>
+</div>
+<div class="sub" style="font-size:12px">Turning on: "starts 3 investigations and proposes 1 fix now" · global cap 60 runs a day · budget $40 a day · Pause all automation in Settings</div>
+</div>
+</div>
+</div>
+<div>
+<h3>How it behaves</h3>
+<ul class="dots">
+<li><b>Ask me</b> becomes a proposal in the Inbox with one click to run, batchable ("Create 3 tickets").</li>
+<li><b>Defaults</b> (decided): the switch is on for new projects. Read-only and writes-to-test-only actions run By itself once tool limits ship (step 2); every other write starts as Ask me. Run commands for me is never By itself. Nothing ever flips the switch for you.</li>
+<li>Existing projects keep their switch; their table starts from today's behaviour, so nothing you rely on stops.</li>
+<li><b>Bugs without a feature</b> follow a policy in Settings › General.</li>
+<li>Chains made by your click (Ticket + fix) and rollout retries are listed as rows too, so nothing runs outside the table.</li>
+<li><b>Pause all</b>: one global switch in the sidebar menu and Settings. Improvement scan once a day, as you asked (today every 2 hours).</li>
+<li><b>Cap and budget</b>: one global daily cap on runs Autopilot starts by itself, default 60. Runs you start and build slices do not count. A daily budget, default $40. Reaching either pauses Autopilot and puts one item in the Inbox: "Budget reached · Autopilot paused". Both show in Activity.</li>
+<li><b>Promotion</b>: each row shows its record, such as "24 of 24 accepted, none reopened or reverted". Autopilot offers to promote a row only after at least 20 runs. Reopens, reverts and failed checks count against it; accepted unchanged alone is not enough.</li>
+<li><b>A failed check on demo</b> drops "Open a draft fix PR" back to Ask me. The next try, "Fix again, try 2 of 3", comes to the Inbox as one click. The same card offers "Revert #N", a revert PR through the merge queue, since the fix is already in master. After 3 failed tries the item stops and stays in Blocked on you.</li>
+<li><b>Messages to people</b> (Slack DMs, thread replies, Linear comments) and new tickets made by itself wait 10 minutes in Activity › Waiting to send, with Cancel. Messages then send only inside your work hours, set in Settings. At 3 am they wait until morning.</li>
+<li>Every automatic write lands in the log with where it wrote, and Linear moves get Undo.</li>
+</ul>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="attention">
+<div class="wrap">
+<h2>One rule for the Inbox, one channel for news</h2>
+<p><b>Blocked on you</b>: work that cannot move until you act. <b>New for you</b>: work you can start whenever you like. One server function decides both; every count reads its result.</p>
+<div class="grid2">
+<div>
+<h3>Blocked on you, most blocking first</h3>
+<ul class="dots small">
+<li>a question from Claude; replies to read</li>
+<li>a stopped merge; changed since approval while queued</li>
+<li>a failed step; open decision cards; an investigated alert</li>
+<li>an Ask me proposal from Autopilot; "Budget reached · Autopilot paused"</li>
+<li>a PR ready for your review when anything waits on it: a child PR, a build slice or the queue</li>
+<li>a failed check on demo: Fix again (try 2 of 3) or Revert #N</li>
+<li>changes requested by a teammate on your PR</li>
+<li>a Wait that got an answer</li>
+<li>a machine down, a timer that missed 3 ticks, homebox unreachable (shown as its own state, never as an empty Inbox)</li>
+</ul>
+<p class="small">Sorted by how many PRs or items each blocks ("blocks 4"), then by age.</p>
+<p class="small"><b>Colour is never alone.</b> Each status has a shape as well as a colour: needs you ● filled, moving ◐ half, stopped ■ square, done ◆, waiting ○ hollow. Rows also say it in words.</p>
+<h3>New for you</h3>
+<p class="small">PRs ready to review with nothing waiting on them (CI green, pre-review done), teammates' PRs that ask for your review (with their age), a plain teammate comment, "Make it a rule" proposals, new bugs (with Autopilot off they appear here un-investigated), new tool notes, improvement requests.</p>
+</div>
+<div>
+<h3>How items leave</h3>
+<ul class="dots small">
+<li><b>By themselves</b> when the reason goes away.</li>
+<li><b>Clear</b>: hidden until its signature changes (state, note or time, as the Desk does today; existing Desk marks carry over).</li>
+<li><b>Snooze</b> until a time, until something changes, or until new replies.</li>
+<li><b>Mute</b> a subject. The Inbox always shows the muted count, and a stopped merge cannot be muted, only snoozed.</li>
+<li>Every row has "Why is this here?": the rule clause and what removes it.</li>
+</ul>
+<h3>Notifications</h3>
+<p class="small">Only when something enters Blocked on you, you are not looking at it, outside quiet hours, once per subject in 10 minutes, bundled. One channel: the Mac app, kept running in the menu bar, so it works with no window open. Everything else goes to the Activity log.</p>
+<h3>Triage</h3>
+<ul class="dots small">
+<li>Each row has an effort hint: "~2 min answer", "~40 min review".</li>
+<li>Questions can be answered inline on desktop.</li>
+<li>Keys: j and k to move, e to clear, s to snooze.</li>
+</ul>
+<h3>First run and empty states</h3>
+<ul class="dots small">
+<li>A setup checklist: connect Linear, add a machine, add your first project (or track a ticket).</li>
+<li>Each place has a clear empty state that says what will show there and how to start.</li>
+</ul>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band soft" id="screens">
+<div class="wrap">
+<h2>More screens</h2>
+
+<h3>Work</h3>
+<div class="mockwrap">
+<div class="app">
+<div class="bar"><span class="tl"><i></i><i></i><i></i></span><span class="k">⌘K  Open a PR, ticket or command…</span></div>
+<div class="sb"><a><span class="ico i1"></span>Inbox<span class="n b">3</span></a><a class="on"><span class="ico i2"></span>Work</a><a><span class="ico i3"></span>Activity<span class="n">◌</span></a><a><span class="ico i4"></span>Settings</a></div>
+<div class="main">
+<div class="head"><h4>Work</h4><span class="sp"><span class="btn p">New…</span></span></div>
+<div class="chips"><span class="chip on">In progress</span><span class="chip">Features</span><span class="chip">Bugs</span><span class="chip">Tasks</span><span class="chip">Ideas</span><span class="chip">Pull requests</span><span class="chip">Tickets for you</span><span class="chip">This app</span><span class="chip">Archived</span></div>
+<div class="grp">
+<div class="it"><span class="pill">Feature</span><div><b>ANCR-5737 Return an ad-hoc invoice</b><div class="d">Review 4 · Ship 1 · Next: you</div></div><span class="pill o">You</span></div>
+<div class="it"><span class="pill">Feature</span><div><b>ANCR-8052 Bulk create: pricing from history</b><div class="d">Ship 1 · Done 46 · Next by itself: merge #14140</div></div><span class="pill b">App</span></div>
+<div class="it"><span class="pill">Bug</span><div><b>ANCR-9078 Invoices won't sync to QBO</b><div class="d">Decide · backend, confident · fix proposed</div></div><span class="pill o">You</span></div>
+<div class="it"><span class="pill">Bug</span><div><b>SCOUT-4X Agreement PDF render failed</b><div class="d">Understand · investigating on anchor-mac · 4 min</div></div><span class="pill b">App</span></div>
+<div class="it"><span class="pill">Task</span><div><b>Burn down the anchorlint baseline</b><div class="d">Build · 2 slices building</div></div><span class="pill b">App</span></div>
+<div class="it"><span class="pill">Idea</span><div><b>Weekly digest of merged fixes</b><div class="d">Decide · 3 open questions · nobody moving</div></div><span class="pill">Idle</span></div>
+</div>
+</div>
+</div>
+</div>
+
+<p class="cap">Views: Items, Projects, Pull requests, Tickets for you; filters narrow each view. Pull requests has a group "Asked to review you". Teammates' PRs open in the same PR page, without Claude's order unless you ask for one.</p>
+
+<h3>Activity</h3>
+<div class="mockwrap">
+<div class="app">
+<div class="bar"><span class="tl"><i></i><i></i><i></i></span><span class="k">⌘K  Open a PR, ticket or command…</span></div>
+<div class="sb"><a><span class="ico i1"></span>Inbox<span class="n b">3</span></a><a><span class="ico i2"></span>Work</a><a class="on"><span class="ico i3"></span>Activity<span class="n">◌</span></a><a><span class="ico i4"></span>Settings</a></div>
+<div class="main">
+<div class="head"><h4>Activity</h4><span class="sp"><span class="sub">Autopilot</span><span class="btn">Pause all</span></span></div>
+<div class="sec"><div class="stat"><span class="sub">Running</span><b>2</b></div><div class="stat"><span class="sub">Queued</span><b>3</b></div><div class="stat"><span class="sub">Autopilot runs · global cap 60</span><b>23</b></div><div class="stat"><span class="sub">Cost today · budget $40</span><b>$14</b></div></div>
+<h5>Now</h5>
+<div class="grp">
+<div class="it"><span class="dot bl"></span><div><b>Review run · #14737</b><div class="d">dev-vm · 6 min · 41 tool calls · writes code</div></div><span class="btn">Stop</span></div>
+<div class="it"><span class="dot bl"></span><div><b>Investigate · SCOUT-4X</b><div class="d">anchor-mac · 4 min · read-only</div></div><span class="btn">Open</span></div>
+</div>
+<h5>Watching</h5>
+<div class="grp">
+<div class="it"><span class="dot g"></span><div><b>Merge queue</b><div class="d">last tick 20 s ago · next in 40 s</div></div><span></span></div>
+<div class="it"><span class="dot r"></span><div><b>Jobs timer missed 3 ticks</b><div class="d">last tick 4 min ago · also in the Inbox</div></div><span class="btn">Details</span></div>
+</div>
+<h5>Log</h5>
+<div class="grp">
+<div class="it"><span class="dot g"></span><div><b>Moved ANCR-5790 to Ready for QA</b><div class="d">Autopilot · check on demo passed · 10:05</div></div><span class="btn ghost">Undo</span></div>
+</div>
+</div>
+</div>
+</div>
+<p class="cap">Now, Queued, Merging, Waiting to send, Watching (every timer with last and next tick; a watchdog raises an Inbox item after 3 missed ticks), Machines, CI (runs queued and CI minutes today), Log, and the weekly review number with the fold audit hit rate. A stack update that pushes N PRs says "starts N CI runs" first. A run row opens its transcript with Message and Retry.</p>
+
+<div class="grid2" style="margin-top:18px">
+<div>
+<h3>Close…</h3>
+<div class="mockwrap">
+<div class="app solo overlay" style="min-width:600px;height:360px">
+<div class="bar"><span class="tl"><i></i><i></i><i></i></span></div>
+<div class="main dim"><h4>QuickBooks sync stuck</h4></div>
+<div class="sheet">
+<b style="font-size:15px">Close ANCR-9078</b>
+<div class="opt" style="margin-top:8px"><span class="radio"></span>Fixed<span class="radio off" style="margin-left:14px"></span>Not a bug<span class="radio off" style="margin-left:14px"></span>Won't do</div>
+<div class="opt"><span class="box"></span>Reply in the alert thread <span class="pill g" style="margin-left:auto">Posted</span></div>
+<div class="opt"><span class="box"></span>Move ANCR-9078 to Done <span class="pill r" style="margin-left:auto">Failed · Retry</span></div>
+<div class="opt"><span class="box"></span>Flag opened in production</div>
+<div class="opt"><span class="box off"></span>Cancel 1 open sub-ticket</div>
+<div class="opt"><span class="box"></span>Archive the item</div>
+<div class="sub" style="font-size:12px;margin-top:4px">Ticket state checked just now: In Review</div>
+<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><span class="btn">Not yet</span><span class="btn p">Retry 1 failed</span></div>
+</div>
+</div>
+</div>
+</div>
+<div>
+<h3>Inbox on a phone</h3>
+<div class="phone">
+<b style="font-size:20px">Inbox</b><div class="d" style="color:#98989d">3 blocked on you</div>
+<div class="grp">
+<div class="it"><b>Merge stopped · #14166</b><div class="d">Needs a decision about the fallback</div><div class="row2"><span class="btn p">Try again</span><span class="btn">Tell Claude how</span></div></div>
+<div class="it"><b>Question from Claude · #14736</b><div class="d">Keep the old event name?</div><div class="row2"><span class="btn">Answer</span></div></div>
+<div class="it"><b>Autopilot asks · ANCR-9112</b><div class="d">Open a draft fix PR?</div><div class="row2"><span class="btn">Yes</span><span class="btn">Not now</span></div></div>
+</div>
+</div>
+</div>
+</div>
+<p class="cap">The Close sheet rechecks the ticket before writing, shows each write's result and retries only what failed; every click carries a server-side key so a double click never writes twice. The Inbox works at phone width for the things that block: answering Claude, resolving a stopped merge, accepting a proposal.</p>
+</div>
+</section>
+
+<section class="band" id="data">
+<div class="wrap">
+<h2>Data model: a read model with stable ids, plus one event log</h2>
+<p>A new server module assembles items from today's files on every read. Old files stay readable; nothing old is rewritten. Every alias resolves to one canonical id; old <code>?work=</code> and <code>?project=</code> links redirect.</p>
+<h3>New state on the server</h3>
+<ul class="dots small">
+<li><b>One append-only event log</b> is the first new state. The timeline, While you were away, Undo, the accept rate and the measures all read it.</li>
+<li><b>Small server files</b> hold Inbox clear, snooze and mute, the send queue and idempotency keys.</li>
+<li><b>WIP backup refs.</b> Sessions push work in progress to a backup ref, and remote runs survive a restart. A run stopped by a restart resumes from where it stopped or from the backup ref. When a machine dies, new items go to other machines, and Move to another machine restores its work from the backup ref.</li>
+</ul>
+<div class="table-wrap scroll"><table class="t2 stack">
+<thead><tr><th>Id</th><th>Comes from</th></tr></thead>
+<tbody>
+<tr><td><code>feature:ANCR-x</code></td><td>projects.json, a ticket work item, orchestrators.json, automation.json, project jobs, improvements.json</td></tr>
+<tr><td><code>bug:ANCR-x</code></td><td>automation.json bugs and known, jobs per bug lane and session, rollouts, holds, an alert whose fix has that ticket</td></tr>
+<tr><td><code>bug:alert:channel:ts</code></td><td>work-alerts.json or an alert work item, from the Slack link</td></tr>
+<tr><td><code>bug:dt:job:n</code></td><td>the n-th bug of a dev-test report before its ticket exists</td></tr>
+<tr><td><code>task:imp:ANCR-x:I-n</code></td><td>improvements.json (ids are only unique per project)</td></tr>
+<tr><td><code>work:w-x</code></td><td>a work item with no ticket yet</td></tr>
+<tr><td><code>pr:owner/repo#n</code></td><td>any PR; the same string as today's PR key</td></tr>
+</tbody></table></div>
+<div class="grid2" style="margin-top:20px">
+<div>
+<h3>Merge rules</h3>
+<ol class="steps small">
+<li>A ticket wins: any source with a Linear ticket makes the canonical id <code>feature:</code> or <code>bug:</code> plus the ticket; the others become aliases.</li>
+<li>Two work items with one ticket: the newest unarchived is primary, the rest are "earlier attempts" with readable chats.</li>
+<li>A bug under two projects belongs to where it was seen first; the other shows "also under".</li>
+<li>Chat: a feature's lead once slices exist, else the work item's; a bug's jobs session.</li>
+</ol>
+<h3>Cases</h3>
+<ul class="dots small">
+<li>Project without a work item: still a feature; Understand and Decide show "started outside the app".</li>
+<li>PR outside any project: a PR item in Work and the Inbox; attaches itself when its title gains a project's ticket.</li>
+<li>Dev-test bug gets its ticket: id becomes <code>bug:ANCR-x</code>, the old id stays as an alias. Same for an alert.</li>
+</ul>
+</div>
+<div>
+<h3>Stage for many PRs</h3>
+<ul class="dots small">
+<li>Each child's stage comes from facts: a slice without a PR is Build; waiting to merge statuses are Review; approved or queued is Ship; merged with a rollout or check pending is Verify; merged and checked is Done.</li>
+<li>The feature's stage is its earliest unfinished child stage. The track shows the count per stage.</li>
+<li>Next is the most blocking child: you before the app before others; your urgent states first; earliest stage; most PRs stacked on it; then position and age.</li>
+</ul>
+<h3>Browser state</h3>
+<p class="small">About 50 saved keys. Those keyed by PR, run or global stay as they are. Those keyed by project, work id, bug id or alert link go through one adapter that writes the same keys the old pages read, so both UIs stay in step until the old pages go.</p>
+<h3>Settings to the server</h3>
+<p class="small">The first device to open the new Settings imports its local settings; any other device with different values is asked once "Use this device's settings or keep the server's?". Text sizes stay per device.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band soft" id="safe">
+<div class="wrap">
+<h2>A safe place to build: step 0, before any redesign work</h2>
+<p>There is no CI, no reviewer, live data, and two to four sessions editing at once. Today a scratch server with its own data folder still runs the jobs, automation, merge-queue, waits, wake and queued-restack timers against real GitHub, Linear and Claude. So:</p>
+<div class="grid2">
+<ol class="steps">
+<li><b>One timer guard.</b> One helper runs every timer; nothing runs under tests, only harmless timers run in sandbox mode, everything runs live. One switch stops all. It also records last and next tick for Activity and the watchdog.</li>
+<li><b>Fakes in sandbox mode.</b> Two seams cover it: a wrapped <code>fetch</code> for GitHub and Linear, and a folder of fake <code>ssh</code>, <code>gh</code>, <code>claude</code> and <code>herdr</code> commands first on the path (Slack only goes through Claude). Two places bypass the path and must honour the sandbox.</li>
+<li><b>Seeded made-up data.</b> Fictional tickets, a 7-PR and a 48-PR stack, one item of each kind, a rollout and a hold, a dev-test report, fixed timestamps. One script starts it on another port.</li>
+<li><b>Screenshot tests</b> of Inbox, Work, the item page at 7 and 48 PRs, the PR state bar, Activity, ⌘K and the Close sheet against the mockups, with a fixed clock and non-GET calls blocked.</li>
+<li><b>New shell beside the old pages.</b> New folders for the shell and the item model; the hot files get one-line edits (a few routes, one API prefix, one store hook, the run-policy flag, one line per timer). Old pages stay until their parity date.</li>
+<li><b>Baseline measures.</b> Clicks per PR and the other counts start being recorded now, before any redesign, so "half of today" can be measured.</li>
+</ol>
+<div>
+<h3>Run tiers, enforced</h3>
+<p class="small">Every run today is <code>--permission-mode auto</code> with no tool limits, and the server accepts any run kind the browser names. A run policy decided on the server fixes both:</p>
+<ul class="dots small">
+<li><b>Ask</b>: no edits anywhere, no git writes, no Linear or Slack writes.</li>
+<li><b>Read and check</b> (investigate, monitor, spec check, rollout watch, alerts, order, walkthrough, improve): no edits in the checkout, no git or PR writes, no outward writes. Investigate's one allowed outward write is the 👀 reaction on the alert.</li>
+<li><b>Writes to test only</b> (check on demo): Playwright data on demo and up to 3 CI runs. Nothing else.</li>
+<li><b>One outward write</b> (hand-over, ask in Slack, ticket, reply, close): only the one tool its kind names.</li>
+<li><b>Writes code</b> (review, fix, build, restack, merge fixes): no merge, no mark ready, no force push, no push to master.</li>
+<li><b>Runs as you</b> (Run it for me): you see the exact command first, and it is logged in Activity. A denylist means commands the repo keeps for you, such as <code>yarn update-baseline</code>, are never offered.</li>
+<li>A git setting that makes every push fail backs up the read-only tiers, and a check after each run flags any denied tool used.</li>
+<li><b>Network egress allowlist per tier.</b> Read-only runs get a read-only GitHub token and no Linear or Slack write credential. They can reach only GitHub, Linear and Slack read APIs and Anchor demo, so they cannot leak through a GET to anywhere else.</li>
+<li><b>Untrusted input.</b> Teammate GitHub comments, Slack alerts and ticket text are untrusted. Runs that push never take raw untrusted text as instructions without your click.</li>
+<li>The browser may only start review, order and chat runs; an unknown kind gets the strictest policy.</li>
+</ul>
+<h3>One event stream</h3>
+<p class="small">Changes on the server bump a topic version; one stream per browser carries only "this changed", and pages refetch. The app is served over HTTPS on the tailnet first. With that secure context, tabs share one connection through the browser's own lock (<code>navigator.locks</code>). A hidden tab gives up the lock, as the long-lived connection rule requires. HTTPS also brings HTTP/2, which lifts the six-connection limit.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="coverage">
+<div class="wrap">
+<h2>Coverage: every feature has a place</h2>
+<p>About 195 features, buttons, jobs and settings were walked from the code. Most map one to one. These are the ones v1 left without a home, and where they go now.</p>
+<details open><summary>Review page (14)</summary><ul>
+<li>Machine list with load → session chip ▾</li>
+<li>Keep the first order → Reorder… and the ordering history</li>
+<li>Viewed marks undo → toast and Undo viewed key</li>
+<li>Step history back and forward → ‹ › in the step header</li>
+<li>Full screen (5 buttons) → one Focus toggle and key</li>
+<li>Reload the PR → ⌘K and R</li>
+<li>Drill-in, peek, find → stay inline; keys in Settings</li>
+<li>Comment width → Settings › This device</li>
+<li>Skip banner → one-line notice above the steps</li>
+<li>Skip rules, Types: approve last → Settings › Review</li>
+<li>Carry a request to another PR → thread ⋯ Move to another PR</li>
+<li>Tool note → composer ⋯ Note for the tool</li>
+<li>Feedback report → Claude tab › cycles, filed under This app</li>
+<li>Collapse all threads → view menu and key</li>
+</ul></details>
+<details><summary>Work items, bugs and jobs (19)</summary><ul>
+<li>Dev test the project → item ⋯ Run… and a Dev test report event</li>
+<li>Dev-test report: bugs, questions, test cases, watch the run, rewrite short → report sections in Verify</li>
+<li>Ask in Slack → report › Questions, confirmed; the thread becomes a Wait</li>
+<li>Read the replies → "Product replied" event and Inbox</li>
+<li>Spec check → timeline event, ⋯ Compare now, schedule in Watching</li>
+<li>Improvement scan, Check Slack now → ⌘K and Watching</li>
+<li>What is still open → ⋯ Run… and on the Close sheet</li>
+<li>Production check → Verify event, ⋯ Check now</li>
+<li>Research → Task Understand, ⋯ Download .md</li>
+<li>Run all project jobs list → item ⋯ Run…</li>
+<li>Hold for a multi-part bug → Verify chip, ⋯ Hold / End the hold</li>
+<li>Merged-fix rollout list → Activity › Watching › Rollouts</li>
+<li>Area tag → Settings › Projects, a tag in Work</li>
+<li>Build mode, at most N → removed: always herdr, no cap, placed by machine load</li>
+<li>Run it for me → chat action card in the Runs as you tier: exact command first, logged in Activity, never a denylisted command; Copy as secondary</li>
+<li>Alert → idea → Bug ⋯ Turn into an idea</li>
+<li>Close checklist ticks (flag opened, data repair ran) → Close sheet rows</li>
+<li>Your context (notes, links, files) → item section "Context"</li>
+<li>Sessions list, Copy for Linear → item ⋯ Sessions, card ⋯ Copy for Linear</li>
+</ul></details>
+<details open><summary>Projects and the stack tree (11, added after a second walk of the code)</summary><ul>
+<li>Hub project cards → Work › Projects: one row per project with its PR colour bar, machine and Next line; needs-you on top</li>
+<li>Waiting on others group, finished projects folded → same groups in Work › Projects</li>
+<li>Add a project by ticket id with a machine → New… › Feature › "I already work on it": finds sub-tickets and all your PRs, no planning run; machine picked by load</li>
+<li>Drawer project rows and PR tree with rails → Pinned rows open ▸ into the PR tree; drag or ⌥↑↓ to reorder</li>
+<li>Project PR tree (each PR under its parent, size, one action per row) → item page Stack, Tree view (By stage is the other view)</li>
+<li>Tickets switch (Linear tickets between project and PRs) → Tickets switch on the Stack; done tickets start folded, so 48 PRs stay short</li>
+<li>Status filter with counts → status chips on the Stack; a hidden parent's child hangs under the nearest shown one</li>
+<li>Reviewable in parallel now → a hint under the tree: "S4 and S6 do not depend on each other", Open both</li>
+<li>Restack dialog (order, safety notes, root PR's session, queues if busy) → Update the stack… sheet with the same plan; it says "starts N CI runs"</li>
+<li>Pull requests page (all open PRs by project, other repos) → Work › Pull requests; a loose PR gets Add to a project…; teammates' PRs sit under "Asked to review you"</li>
+<li>herdr session blocked on your answer → Blocked on you in the Inbox, with what waits on it</li>
+</ul></details>
+<details><summary>Projects, navigation and settings (17)</summary><ul>
+<li>Group the stack by ticket → Stack toggle</li>
+<li>Wait for an answer → item ⋯ Wait…, a timeline event, Watching › Waits</li>
+<li>Send or copy the ping → in the Wait event, confirmed</li>
+<li>Lead full screen → chat column expand</li>
+<li>Favourites order → drag in Pinned</li>
+<li>Agent console retry and message → Activity run sheet</li>
+<li>Read alert channels now → ⌘K</li>
+<li>Linear key, Automatic to QA, dev-test mailbox → Settings › Integrations rows</li>
+<li>Investigations machine → Settings › Machines</li>
+<li>Text sizes → Settings › This device</li>
+<li>Tool notes → This app › Tool notes; new ones in New for you</li>
+<li>Feedback review chat → a "Feedback review" task under This app</li>
+<li>Future ideas order → drag in Ideas</li>
+<li>Improvement "back when new replies" → Snooze until new replies</li>
+<li>Muted subjects → Settings › Inbox</li>
+<li>Machine down banner → Inbox and Activity › Machines</li>
+<li>Old URLs → redirects</li>
+</ul></details>
+<p class="small mute" style="margin-top:10px">Cut on purpose: Focus mode, the bell, the classic project page (its tree now lives on the item page), "Not on your hub yet" (one item model tracks it), FixTracker as a panel.</p>
+</div>
+</section>
+
+<section class="band" id="review2">
+<div class="wrap">
+<h2>Changelog</h2>
+<p class="small mute">What each review changed. The body now says the same; each line points to where. The flow player has three flows from the second review: When it goes wrong, A task, and Projects and the stack tree.</p>
+<details open><summary>Second review</summary><ul>
+<li>A PR ready for review is Blocked on you when anything waits on it → Inbox rule</li>
+<li>Check on demo moves to a "Writes to test only" tier → Safe build, Autopilot</li>
+<li>A project is a Feature item with its sub-tickets and PRs → Words</li>
+<li>Inbox clear, snooze and mute live on the server → Data model</li>
+<li>Failure flows and a Task flow → flow player</li>
+<li>Only proven mechanical steps fold → Review less</li>
+<li>No cap on build sessions; the Build button shows how many PRs wait for review → Work item</li>
+<li>Read-only runs get a read-only GitHub token and no write credentials → Safe build</li>
+<li>Autopilot rows show their record → Autopilot</li>
+<li>A thin id layer moves into the Inbox rule step → Order</li>
+<li>Messages and new tickets wait 10 minutes with Cancel → Autopilot</li>
+<li>Work splits views from filters → More screens</li>
+<li>Factory measures → Measures</li>
+<li>HTTPS on the tailnet first; the localStorage lease is dropped → Safe build, Order</li>
+<li>The phone is pull-only; notifications go to the Mac menu bar → Inbox rule</li>
+<li>A teammate's change request blocks the merge; a plain comment is New for you → PR page, Inbox rule</li>
+</ul></details>
+<details open><summary>Third review</summary><ul>
+<li>Check on demo is "Writes to test only"; Investigate is read-only except the 👀 reaction → Autopilot, Safe build</li>
+<li>Only proven mechanical steps fold; claimed mechanical shows open; never-fold paths; daily fold audit; fresh-session pre-review → Review less, PR page</li>
+<li>Ready to review only after green CI and the pre-review pass → Review less, PR page, Inbox rule</li>
+<li>HTTPS on the tailnet; tabs share one stream with navigator.locks → Safe build, Order</li>
+<li>One append-only event log is the first new state; small server files; old files stay readable → Model, Data model, Order</li>
+<li>Idle is only for items; sessions are free; Start review; Resolve → Words, Inbox, PR page</li>
+<li>WIP backup refs; Run stopped by a restart: Resume; Move to another machine → PR page, Data model</li>
+<li>One global daily cap of 60 Autopilot runs and a $40 budget; either pauses Autopilot → Autopilot, Activity</li>
+<li>Failed check: back to Ask me, Fix again (try 2 of 3) or Revert #N, stops after 3 → Autopilot, Work item</li>
+<li>Promotion only after 20 runs, counting reopens, reverts and failed checks → Autopilot, Measures</li>
+<li>Run it for me has its own "Runs as you" tier with a denylist → Safe build, Autopilot, Coverage</li>
+<li>Messages to people send only inside your work hours → Autopilot</li>
+<li>Untrusted input; an egress allowlist per tier → Safe build</li>
+<li>New PR states: Checks failed, Update stopped · conflict, Changes requested by a teammate, Waiting on a teammate's approval → PR page</li>
+<li>Teammates' PRs: "Asked to review you", New for you with age, same PR page → More screens, Inbox rule</li>
+<li>CI runs and minutes in Activity; "starts N CI runs" → More screens, Coverage</li>
+<li>Same request 3 times → "Make it a rule" → Review less</li>
+<li>Triage: effort hints, inline answers, j/k/e/s → Inbox rule</li>
+<li>Setup checklist and empty states → Inbox rule</li>
+<li>Colour is never alone: shapes and words → Inbox rule</li>
+<li>Measures get a baseline in step 0 → Safe build, Measures, Order</li>
+<li>Each old page gets a parity date → Places, Order</li>
+</ul></details>
+</div>
+</section>
+<section class="band soft" id="words">
+<div class="wrap">
+<h2>One word per thing</h2>
+<div class="grid2">
+<div>
+<div class="ba"><span>Done (Inbox dismiss)</span><span>→</span><span>Clear</span></div>
+<div class="ba"><span>Done (stage finished)</span><span>→</span><span>finished</span></div>
+<div class="ba"><span>Done (Linear state)</span><span>→</span><span>Done, always as a Linear state</span></div>
+<div class="ba"><span>Files changed tab</span><span>→</span><span>Changes</span></div>
+<div class="ba"><span>Claude's review run</span><span>→</span><span>Claude's turn</span></div>
+<div class="ba"><span>Claude asks, Claude waits for answers</span><span>→</span><span>Question from Claude</span></div>
+<div class="ba"><span>Ask in Slack (job)</span><span>→</span><span>Post questions to Slack</span></div>
+<div class="ba"><span>Ask now, /btw, console chat</span><span>→</span><span>Ask</span></div>
+<div class="ba"><span>Review (row button)</span><span>→</span><span>Start review</span></div>
+<div class="ba"><span>Decide (merge-stopped button)</span><span>→</span><span>Resolve</span></div>
+</div>
+<div>
+<div class="ba"><span>Add to next review, Final answer</span><span>→</span><span>Add to review</span></div>
+<div class="ba"><span>Dev test now, this, try now, dev test passed</span><span>→</span><span>Check on demo (passed)</span></div>
+<div class="ba"><span>Dev test the project</span><span>→</span><span>Dev test the feature</span></div>
+<div class="ba"><span>Cancel merge, Take out, Remove from queue</span><span>→</span><span>Stop merging</span></div>
+<div class="ba"><span>Restack, Update the stack</span><span>→</span><span>Update the stack</span></div>
+<div class="ba"><span>Automatic actions</span><span>→</span><span>Autopilot</span></div>
+<div class="ba"><span>sure</span><span>→</span><span>confident</span></div>
+<div class="ba"><span>Paused</span><span>→</span><span>Idle: nobody is moving it</span></div>
+<div class="ba"><span>idle (session chip)</span><span>→</span><span>free</span></div>
+<div class="ba"><span>Project, feature</span><span>→</span><span>A project is a Feature item with its sub-tickets and PRs</span></div>
+</div>
+</div>
+<p class="small mute" style="margin-top:12px">Stage names (Understand … Close) are only ever stages. "Review" alone means the stage: the tab is Changes, a row button that opens a PR says Start review, and the PR page button is Send review. "Decide" alone means the stage; the merge-stopped button says Resolve. "Idle" is only for an item nobody is moving; a session is free or busy.</p>
+</div>
+</section>
+
+<section class="band plane" id="fixes">
+<div class="wrap">
+<h2>Fix now, whatever happens to the redesign</h2>
+<div class="grid2">
+<ul class="dots">
+<li><b>Safety:</b> the run policy above (tool limits per kind, decided on the server); refuse run kinds the browser should not start.</li>
+<li><b>Safety:</b> one timer guard; the queued-restack timer has none, and five more run on a scratch server.</li>
+<li>A hold must stop the new fix after a failed check, and the check should run again when the hold ends.</li>
+<li>Start the rollout watch from the merge queue's own merge, not the 30-minute Linear poll.</li>
+<li>Bug chat claims to be the investigating session; route it there or fix the text.</li>
+<li>Side questions (/btw) start fresh each time; chain them.</li>
+</ul>
+<ul class="dots">
+<li>Console header always says "on dev-vm".</li>
+<li>New alert → Investigate skips the duplicate check.</li>
+<li>The audit warning should block Build; herdr builds should reach Review.</li>
+<li>Review step text squeezed to one word per line; Review cycles run off the right edge; the bell's pill covers the drawer.</li>
+<li>Raw JSON and shell commands shown as page text in four places.</li>
+<li>README and CLAUDE.md out of date in about a dozen places.</li>
+</ul>
+</div>
+</div>
+</section>
+
+<section class="band" id="plan">
+<div class="wrap">
+<h2>Order of work: small PRs, each shippable alone</h2>
+<ol class="steps">
+<li><b>Step 0, safe build</b>: timer guard, sandbox fakes, seeded data, screenshot tests, and baseline counts (clicks per PR and the other measures) recorded before any redesign.</li>
+<li><b>Fix now</b>, run policy first: tiers, egress allowlists, the Runs as you denylist.</li>
+<li><b>HTTPS on the tailnet</b>, so the event stream can share one connection across tabs.</li>
+<li><b>The event log</b>: one append-only log on the server, the first new state. The timeline, Undo and the measures read it.</li>
+<li><b>Inbox rule</b> as one pure function, shown under today's pages, with a thin id layer (stable ids and the stack graph) pulled forward: it ends the five disagreeing counts before any redesign.</li>
+<li><b>PR state bar and words</b>: one primary, every state, split Approve button, Stop merging, held reviews retried on the server.</li>
+<li><b>Two verbs and sessions</b>: one composer, chained side Asks, careful session pick with the chip.</li>
+<li><b>Review less</b>: step tags, the pre-review pass and gate, proven mechanical folds, never-fold paths, the fold audit, the weekly number.</li>
+<li><b>Read model and timeline</b>: stable ids, stage per child, Next line, tested on 7- and 48-PR stacks.</li>
+<li><b>Autopilot policy</b>: table, defaults, pause all, preview, global cap and budget, work hours, Undo for moves, watchdog.</li>
+<li><b>Event stream</b> replacing polling, shared across tabs through <code>navigator.locks</code>.</li>
+<li><b>New shell beside the old</b>: sidebar, Inbox, Work, Activity, ⌘K, item page, Close sheet.</li>
+<li><b>Settings page and Mac menu bar notifications.</b></li>
+<li><b>Retire old pages</b>: each has a parity date; on it the old page redirects.</li>
+</ol>
+<p class="small mute" style="margin-top:14px">Hot files only get small edits; the new UI lives in new files, so parallel sessions rarely collide. Every step keeps old data shapes readable, per-reload state, changeable shortcuts and timer guards.</p>
+</div>
+</section>
+
+<section class="band soft" id="measure">
+<div class="wrap">
+<h2>How we know it worked</h2>
+<div class="grid3">
+<div class="card"><h3>Factory output</h3><p class="small">Ticket to merged lead time, proposals accepted and how many were later reopened or reverted, check-on-demo fail rate, cost per merged PR.</p></div>
+<div class="card"><h3>Clicks per PR</h3><p class="small">From opening to merged, counted by the app. Target: half of today.</p></div>
+<div class="card"><h3>Wait in the Inbox</h3><p class="small">How long a Blocked on you item waits before you act. Target: under an hour on workdays.</p></div>
+<div class="card"><h3>Double runs</h3><p class="small">The same work started twice (double clicks, two paths, retries). Target: zero.</p></div>
+</div>
+<p class="small mute" style="margin-top:12px">Plus the weekly share of lines you read, watched against bugs found later, with the fold audit hit rate beside it as a leading metric. Every count starts being recorded in step 0, before any redesign, so "half of today" has a baseline.</p>
+</div>
+</section>
+
+<section class="band" id="ask">
+<div class="wrap">
+<h2>Decided</h2>
+<p class="mute small">Matan's answers, 13 Dec 2026. The app is now called Software Factory.</p>
+<ol class="steps">
+<li><b>Autopilot</b>: switch on by default for new projects; read-only actions By itself; writes Ask me by default, promotable per action. Existing projects keep today's behaviour.</li>
+<li><b>DMs, dev-test tickets, Done moves</b>: rows in the policy table, Ask me by default, batchable; you promote them.</li>
+<li><b>Approve and merge</b>: split button, primary "Approve and merge when ready" as today, ▾ Approve only.</li>
+<li><b>One item page</b>: shown in the flow player; built after the read model (step 9), with the coverage list as its checklist.</li>
+<li><b>Notifications</b>: Mac menu bar only, no Slack DM to yourself.</li>
+<li><b>Improvement scan</b>: once a day instead of every 2 hours.</li>
+</ol>
+</div>
+</section>
+
+</body>
+</html>
