@@ -82,7 +82,7 @@ const READABLE =
 const SIGN = { add: '+', del: '-', ctx: ' ' } as const
 
 const CHANGE_LATER =
-  'You cannot change code in this answer, and nothing you say here is remembered as a task. So when I ask for a change, or say yes to one you proposed, do not write that you noted it or will do it later. Instead end your answer with one line per change, exactly in this form: `REVIEW-REQUEST: <the change as one self-contained instruction, naming the identifiers>`. The app turns each such line into a comment of my next review, and that is the only way the change will happen. Write no such line when I only asked a question.'
+  'You cannot change code in this answer, and nothing you say here is remembered as a task. So when I ask for a change, or say yes to one you proposed, do not write that you noted it or will do it later. Instead end your answer with one line per change, exactly in this form: `REVIEW-REQUEST: <the change as one self-contained instruction, naming the identifiers>`. The app shows me each such line as a suggestion with a button that adds it to my next review; unless I press it, nothing happens. Write no such line when I only asked a question.'
 
 export const explainPrompt = (pr: PrContext, section: { title: string; why: string }, path: string, lines: DiffLine[]): string =>
   [
@@ -155,7 +155,20 @@ export const askPrompt = (pr: PrContext, path: string, lineLabel: string, contex
   ].join('\n')
 
 export const followUpPrompt = (path: string, lineLabel: string, question: string): string =>
-  `Follow-up on \`${path}\` ${lineLabel} (same rules: short readable markdown; if I ask for or agree to a change, do not say you noted it, end with one line \`REVIEW-REQUEST: <the change as one self-contained instruction>\` per change and the app adds it to my next review, which is the only way it happens; change nothing): ${question}`
+  `Follow-up on \`${path}\` ${lineLabel} (same rules: short readable markdown; if I ask for or agree to a change, do not say you noted it, end with one line \`REVIEW-REQUEST: <the change as one self-contained instruction>\` per change and the app offers it to me as a suggestion for my next review; change nothing): ${question}`
+
+export const stepAskPrompt = (pr: PrContext, step: { title: string; why: string; paths: string[] }, question: string): string =>
+  [
+    `I am reviewing ${describePr(pr)}`,
+    `I have a question about the review step "${step.title}" as a whole${step.why ? ` (${step.why})` : ''}. Its code is in ${step.paths.map((path) => `\`${path}\``).join(', ')}. ${READABLE} Read whatever code you need to be sure. Do NOT modify, commit or push anything.`,
+    '',
+    CHANGE_LATER,
+    '',
+    `Question: ${question}`,
+  ].join('\n')
+
+export const sessionAskPrompt = (question: string): string =>
+  [question, '', '(This is a question from the review app: answer only. Do not change, commit, push or post anything.', CHANGE_LATER + ')'].join('\n')
 
 const describeComment = (comment: ReviewComment, earlier: string | undefined) =>
   [
@@ -217,7 +230,8 @@ export const commentFollowUpPrompt = (
   [
     `I am reviewing ${describePr(pr)}`,
     `This continues my review comment ${where.id} on ${where.path ? `\`${where.path}\` ${where.lineLabel}` : where.lineLabel}.${where.excerpt ? ` Code: \`${where.excerpt.trim().slice(0, 200)}\`` : ''}`,
-    `Answer only what I ask now. ${READABLE} Read whatever code you need to be sure. Do NOT modify, commit or push anything — if a change is needed, say so and I will send it with the next review.`,
+    `Answer only what I ask now. ${READABLE} Read whatever code you need to be sure. Do NOT modify, commit or push anything.`,
+    CHANGE_LATER,
     '',
     'The thread so far:',
     earlier,

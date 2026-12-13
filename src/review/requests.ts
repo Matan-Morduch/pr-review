@@ -12,9 +12,5 @@ export const splitRequests = (answer: string): AnswerWithRequests => {
     .replace(REQUEST_LINE, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
-  const added = requests.length === 1 ? `**Added to your next review:** ${requests[0]}` : ['**Added to your next review:**', ...requests.map((request) => `- ${request}`)].join('\n')
-  return { text: text ? `${text}\n\n${added}` : added, requests }
+  return { text, requests }
 }
-
-export const requestFromThread = (lastAnswer: string): string =>
-  `Do what we agreed in my question on this line:\n${lastAnswer.trim().slice(0, 1200)}`

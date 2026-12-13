@@ -33,7 +33,8 @@ import { FileTree } from './components/FileTree'
 import { FindBar } from './components/FindBar'
 import { ExplainTab } from './components/ExplainTab'
 import { useExplain } from './review/useExplain'
-import { placeInQueue, QueueProvider } from './review/queue'
+import { placeInQueue, QueueProvider, SideProvider } from './review/queue'
+import { type Verbs, VerbsProvider } from './review/verbs'
 import { Crumbs, Drawer, DrawerToggle, PageArrows } from './hub/Chrome'
 import { prLink, projectLink } from './hub/hub'
 import { refreshHub, refreshHubWhenBehind, useHub } from './hub/useHub'
@@ -61,6 +62,7 @@ import {
 } from './review/sections'
 import { stepFile } from './review/stepDiff'
 import { repairOvershot } from './review/orderCheck'
+import { draftId, writeDraft } from './lib/drafts'
 import { openPage } from './lib/pageHistory'
 import { CarryProvider } from './review/carry'
 import type { CommentThread } from './review/threads'
@@ -198,7 +200,6 @@ const rememberTab = (pr: string, tab: string) => {
   }
 }
 
-const DRAFTS_KEY = 'pr-review.console-drafts'
 const STEP_HISTORY_KEY = 'pr-review.step-history'
 const STEP_HISTORY_REVIEWS = 20
 
@@ -291,20 +292,6 @@ const rememberStepHistory = (reviewKey: string, history: StepHistory) => {
   }
 }
 
-const readDrafts = (): Record<string, string> => {
-  try {
-    const stored: unknown = JSON.parse(window.localStorage.getItem(DRAFTS_KEY) ?? '{}')
-    return typeof stored === 'object' && stored !== null ? (stored as Record<string, string>) : {}
-  } catch {
-    return {}
-  }
-}
-
-const withDraft = (drafts: Record<string, string>, pr: string, text: string): Record<string, string> => {
-  const { [pr]: _previous, ...others } = drafts
-  return text === '' ? others : { ...others, [pr]: text }
-}
-
 const initialPlace = () => placeOf(query(), readLastTabs()[initialInput()] ?? null)
 const initialStep = (): number | null => {
   const step = Number(query().get('step'))
@@ -360,7 +347,6 @@ export const App = () => {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(readSidebarCollapsed)
   const pendingStep = useRef<number | null>(initialStep())
   const positionedFor = useRef<string | null>(null)
-  const [drafts, setDrafts] = useState(readDrafts)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [focusWanted, setFocusWanted] = useState(storedFullScreen)
   useEffect(() => rememberFullScreen(focusWanted), [focusWanted])
@@ -1153,14 +1139,14 @@ export const App = () => {
   )
 
   const askAboutLine = useCallback(
-    (path: string, line: DiffLine, text: string) => {
+    (path: string, line: DiffLine, text: string, draft: string) => {
       const shown = scopedRef.current?.get(path)?.lines ?? []
       const at = shown.findIndex((candidate) => candidate.key === line.key)
       const context =
         at >= 0
           ? shown.slice(Math.max(0, at - ASK_CONTEXT_LINES), at + ASK_CONTEXT_LINES + 1)
           : (parsedRef.current.get(path)?.lines ?? []).filter((candidate) => Math.abs(candidate.idx - line.idx) <= ASK_CONTEXT_LINES)
-      return review.ask(path, line, context, text)
+      return review.ask(path, line, context, text, draft)
     },
     [review.ask],
   )
@@ -1336,19 +1322,6 @@ export const App = () => {
   const prTickets = data ? ticketsOfPr(data.pr.title, hubProject?.prs.find((pr) => pr.number === data.ref.number)?.tickets ?? [], hubProject?.ticket ?? null) : []
   const crumbs = data && hubProject ? crumbsOf(hubProject, hubRepo, data.ref.number) : null
   const prKey = data ? formatPrRef(data.ref) : ''
-  const chatDraft = typeof drafts[prKey] === 'string' ? drafts[prKey] : ''
-  const setChatDraft = (text: string) => {
-    if (!prKey) return
-    setDrafts(() => {
-      const next = withDraft(readDrafts(), prKey, text)
-      try {
-        window.localStorage.setItem(DRAFTS_KEY, JSON.stringify(next))
-      } catch {
-        return next
-      }
-      return next
-    })
-  }
   const { carryOrder } = review
   const lastCycleNow = review.lastCycle
   const canCarry =
@@ -1462,7 +1435,7 @@ export const App = () => {
           now: Date.parse(review.run?.startedAt ?? '') + runElapsed,
           seenRuns,
           orderProgress: orderRunning ? (runElapsed > expectedOrderMs ? 'Taking longer than usual' : `About ${formatDuration(expectedOrderMs - runElapsed)} left`) : '',
-          orderError: ownOrderNow?.status === 'error' && ownOrderNow.error !== STOPPED_BY_YOU && !ownOrderNow.error?.startsWith('stopped') && !seenRuns.includes(ownOrderNow.id) ? (ownOrderNow.error ?? 'It gave no reason') : null,
+          orderError: ownOrderNow?.status === 'error' && ownOrderNow.cycle === review.cycle?.number && ownOrderNow.error !== STOPPED_BY_YOU && !ownOrderNow.error?.startsWith('stopped') && !seenRuns.includes(ownOrderNow.id) ? (ownOrderNow.error ?? 'It gave no reason') : null,
           sessionInUse: review.orderBlocked !== null,
           merge: mergeEntry,
           timeline,
@@ -1570,7 +1543,6 @@ export const App = () => {
       askingId={review.askingId}
       startingAskId={review.startingAskId}
       askFailure={review.askFailure}
-      askDisabled={!review.state.target}
       onAsk={askAboutLine}
       onFollowUp={review.followUp}
       onDeleteThread={review.deleteThread}
@@ -1582,9 +1554,20 @@ export const App = () => {
     [data, review.carryingTo, review.carryToPr],
   )
 
+  const onTheSide = useMemo(() => new Set(review.side.entries.flatMap((entry) => (entry.about && (entry.status === 'queued' || entry.status === 'running') ? [entry.about] : []))), [review.side.entries])
+  const verbs = useMemo<Verbs>(
+    () => ({
+      addSuggestion: review.addSuggestion,
+      addFromQuestion: (thread, text) => addComment({ sectionId: thread.sectionId ?? null, path: thread.path || null, lineKey: thread.lineKey || null, lineLabel: thread.lineLabel, excerpt: thread.excerpt, text }),
+    }),
+    [review.addSuggestion, addComment],
+  )
+
   return (
     <CollapseProvider scope={prKey}>
     <QueueProvider value={review.queue}>
+    <SideProvider value={onTheSide}>
+    <VerbsProvider value={verbs}>
     <CarryProvider value={carryControl}>
     <div className={`app${drag ? ' dragging' : ''}${loading ? ' loading' : ''}${focus ? ' app-focus' : ''}${filesFocus ? ' app-focus-files' : ''}`}>
       <header className="topbar">
@@ -1717,7 +1700,7 @@ export const App = () => {
               review={review}
               pr={prKey}
               onReply={(text) => {
-                setChatDraft(text)
+                writeDraft(draftId('console'), text)
                 switchTab('claude', 'chat')
               }}
             />
@@ -1730,7 +1713,7 @@ export const App = () => {
           {tab === 'walkthrough' && <ExplainTab data={data} explain={explain} worktreePath={review.worktreePath} focus={explainFocus} onToggleFocus={toggleExplainFocus} />}
 
           {tab === 'claude' && claudeView === 'chat' && (
-            <ConsoleTab review={review} pr={prKey} draft={chatDraft} onDraft={setChatDraft} onBack={() => switchTab(beforeClaude.current)} focus={consoleFocus} onToggleFocus={toggleExplainFocus} />
+            <ConsoleTab review={review} pr={prKey} onBack={() => switchTab(beforeClaude.current)} focus={consoleFocus} onToggleFocus={toggleExplainFocus} />
           )}
 
           <div className={`layout${sideHidden ? ' layout-wide' : ''}`} hidden={tab !== 'changes'}>
@@ -1920,6 +1903,8 @@ export const App = () => {
       )}
     </div>
     </CarryProvider>
+    </VerbsProvider>
+    </SideProvider>
     </QueueProvider>
     </CollapseProvider>
   )
@@ -1937,13 +1922,13 @@ const PrMeta = ({ data }: { data: PrData }) => (
 
 const hoveredChangedRow = () => document.querySelector<HTMLElement>('.diff-row.diff-add:hover, .diff-row.diff-del:hover')
 
-const overCommentLine = () => Boolean(hoveredChangedRow()?.querySelector('.add-comment:not(.ask-button)'))
+const overCommentLine = () => Boolean(hoveredChangedRow()?.querySelector('.add-comment'))
 
 const useLineKeys = (active: boolean) => {
   useEffect(() => {
     if (!active) return
     const onKey = (event: KeyboardEvent) => {
-      const selector = keyPressed('commentLine', event) ? '.add-comment:not(.ask-button)' : keyPressed('askLine', event) ? '.add-comment.ask-button' : null
+      const selector = keyPressed('commentLine', event) || keyPressed('askLine', event) ? '.add-comment' : null
       if (!selector || document.querySelector('.menu-backdrop, .dialog-backdrop')) return
       const button = hoveredChangedRow()?.querySelector<HTMLElement>(selector)
       if (!button) return

@@ -1,5 +1,5 @@
 import { toStatus } from './prompts'
-import type { ReplyStatus, ReviewState } from './types'
+import type { ReplyStatus, ReviewState, Suggestion } from './types'
 
 export type ThreadStatus = 'pending' | 'working' | 'no-reply' | ReplyStatus
 
@@ -10,6 +10,8 @@ export interface ThreadMessage {
   status?: ReplyStatus
   cycle?: number
   pendingCommentId?: number
+  side?: boolean
+  suggests?: Suggestion[]
 }
 
 export interface CommentThread {

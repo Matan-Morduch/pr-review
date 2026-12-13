@@ -1,11 +1,12 @@
 import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from '@primer/octicons-react'
-import { draftId } from '../lib/drafts'
+import { closeDraft, draftId, draftText, useOpenDrafts } from '../lib/drafts'
 import { keyHint } from '../lib/settings'
 import { Fragment, type ReactNode, useState } from 'react'
 import { describeSection } from '../review/sections'
 import type { FieldNote, Section } from '../review/types'
 import type { Review } from '../review/useReview'
-import { CommentComposer, CommentThreadCard } from './Comments'
+import { CommentThreadCard, EditBox, QuestionThreadCard } from './Comments'
+import { Composer } from './Composer'
 
 interface Props {
   review: Review
@@ -90,6 +91,10 @@ export const SectionView = ({
     (thread) => thread.cycle === cycleNumber && thread.sectionId === section.id && thread.path === null,
   )
   const notes = (review.state.toolNotes ?? []).filter((note) => note.cycle === cycleNumber && note.sectionId === section.id)
+  const questions = review.state.questions.filter((thread) => thread.sectionId === section.id)
+  const draft = draftId('section', section.id, 'comment')
+  const noteDraft = draftId('section', section.id, 'tool-note')
+  const halfNote = useOpenDrafts().has(noteDraft) ? draftText(noteDraft) : null
   const done = progress.done === progress.total
   const { what, calledBy } = describeSection(section)
   const [detailsOpen, setDetailsOpen] = useState(readDetailsOpen)
@@ -242,18 +247,42 @@ export const SectionView = ({
             thread={thread}
             collapsedByDefault={false}
             busy={review.replyingId === thread.id}
-            disabled={!review.state.target}
-            onAskNow={(id, text) => void review.askOnComment(id, text)}
+            onAskNow={review.askOnComment}
             onQueue={review.queueOnComment}
             onEdit={review.editComment}
             onDelete={review.deleteComment}
           />
         ))}
-        <CommentComposer
+        {questions.map((thread) => (
+          <QuestionThreadCard
+            key={thread.id}
+            thread={thread}
+            busy={review.askingId === thread.id || review.startingAskId === thread.id}
+            starting={review.startingAskId === thread.id}
+            onFollowUp={review.followUp}
+            onDelete={review.deleteThread}
+          />
+        ))}
+        {notes.map((note) => (
+          <ToolNoteCard key={note.id} text={note.text} onEdit={(text) => review.editToolNote(note.id, text)} onDelete={() => review.deleteToolNote(note.id)} />
+        ))}
+        {halfNote && (
+          <EditBox
+            initial={halfNote}
+            onCancel={() => closeDraft(noteDraft)}
+            onSave={(text) => {
+              review.addToolNote(section, position + 1, count, text)
+              closeDraft(noteDraft)
+            }}
+          />
+        )}
+        <Composer
           key={`comment-${section.id}`}
-          draft={draftId('section', section.id, 'comment')}
-          placeholder="Comment on this step as a whole"
-          onSave={(text) =>
+          draft={draft}
+          placeholder="Ask about this step, or write what should change in it"
+          problem={review.askFailure?.draft === draft ? `Not sent: ${review.askFailure.text}` : undefined}
+          onAsk={(text) => review.askAboutStep(section, text, draft)}
+          onAdd={(text) =>
             review.addComment({
               sectionId: section.id,
               path: null,
@@ -263,24 +292,7 @@ export const SectionView = ({
               text,
             })
           }
-        />
-      </div>
-
-      <div className="section-comments tool-notes">
-        <h3>Notes for improving the tool</h3>
-        <div className="muted tool-notes-hint">
-          About the review itself, not the code: wrong order, step too big or too small, a confusing description, a missing
-          feature. Never sent to Claude with the review — collected into a feedback report under Review cycles.
-        </div>
-        {notes.map((note) => (
-          <ToolNoteCard key={note.id} text={note.text} onEdit={(text) => review.editToolNote(note.id, text)} onDelete={() => review.deleteToolNote(note.id)} />
-        ))}
-        <CommentComposer
-          key={`note-${section.id}`}
-          draft={draftId('section', section.id, 'tool-note')}
-          placeholder="What should the tool have done differently on this step?"
-          submitLabel="Add note"
-          onSave={(text) => review.addToolNote(section, position + 1, count, text)}
+          more={[{ label: 'Note for the tool', run: (text) => review.addToolNote(section, position + 1, count, text) }]}
         />
       </div>
     </div>
@@ -291,9 +303,8 @@ const ToolNoteCard = ({ text, onEdit, onDelete }: { text: string; onEdit: (text:
   const [editing, setEditing] = useState(false)
   if (editing) {
     return (
-      <CommentComposer
+      <EditBox
         initial={text}
-        submitLabel="Save"
         onCancel={() => setEditing(false)}
         onSave={(next) => {
           onEdit(next)

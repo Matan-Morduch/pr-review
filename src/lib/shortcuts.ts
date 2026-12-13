@@ -87,10 +87,11 @@ export const SHORTCUTS = define({
   findPrev: { group: 'Find', title: 'Previous match', text: 'While the find bar is open.', keys: combo('KeyG', { meta: true, shift: true }) },
   send: {
     group: 'Writing',
-    title: 'Save or send what you are writing',
-    text: 'In a comment, a question, a message to Claude or a reason box.',
+    title: 'Add to review, save or send',
+    text: 'In a box with Ask and Add to review it adds to the review. In other boxes it saves or sends.',
     keys: combo('Enter', { meta: true }),
   },
+  askNow: { group: 'Writing', title: 'Ask', text: 'In a box with Ask and Add to review: Claude answers now and changes nothing.', keys: combo('Enter', { meta: true, shift: true }) },
 })
 
 export type ShortcutId = keyof typeof SHORTCUTS

@@ -5,15 +5,15 @@ import { ClaudeAnswer } from './ClaudeAnswer'
 
 const SHOWN = 3
 
-export const BtwPanel = ({ btw }: { btw: Btw }) => {
+export const BtwPanel = ({ btw, title = '/btw', about = 'answered by a copy of Claude that remembers the earlier ones here and changes nothing; the conversation never sees these' }: { btw: Btw; title?: string; about?: string }) => {
   const [all, setAll] = useState(false)
   if (btw.entries.length === 0 && !btw.error) return null
   const shown = all ? btw.entries : btw.entries.slice(-SHOWN)
   return (
     <section className="btw" aria-label="By the way">
       <div className="btw-head">
-        <strong>/btw</strong>
-        <span className="muted">answered by a copy of Claude that remembers the earlier ones here and changes nothing; the conversation never sees these</span>
+        <strong>{title}</strong>
+        <span className="muted">{about}</span>
         <span className="file-spacer" />
         {btw.entries.length > SHOWN && (
           <button className="link-button" onClick={() => setAll(!all)}>
@@ -26,9 +26,9 @@ export const BtwPanel = ({ btw }: { btw: Btw }) => {
           <div className="btw-question">
             <span className="muted">You · {timeAgo(entry.at)}</span> {entry.question}
           </div>
-          {entry.status === 'running' ? (
+          {entry.status === 'running' || entry.status === 'queued' ? (
             <div className="muted">
-              <span className="spinner" /> answering…
+              <span className="spinner" /> {entry.status === 'queued' ? 'waits for the one before it…' : 'answering…'}
             </div>
           ) : (
             <ClaudeAnswer text={entry.answer} />

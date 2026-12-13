@@ -44,3 +44,10 @@ export const QueuedNote = ({ place }: { place: number }) => (
     Queued · {place === 1 ? 'next for Claude' : `${place - 1} request${place === 2 ? '' : 's'} ahead of it`}
   </div>
 )
+
+const SideContext = createContext<ReadonlySet<string>>(new Set())
+
+// Questions a copy of Claude answers while the session is busy, by what they are about (ask:12, reply:3).
+export const SideProvider = SideContext.Provider
+
+export const useOnTheSide = (about: string): boolean => useContext(SideContext).has(about)
