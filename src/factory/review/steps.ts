@@ -1,0 +1,102 @@
+import { WHOLE_FILE_KEY } from '../../lib/viewed'
+import type { ParsedDiff } from '../../lib/diff'
+import { UNSORTED_ID } from '../../review/sections'
+import type { Section, StepTag } from '../../review/types'
+import { FOLD_LABEL, type FoldKind, type Proof } from '../mechanical'
+import { neverFoldRule, type ReviewSettings } from '../reviewSettings'
+
+export type TagLabel = StepTag | 'claimed mechanical'
+
+export interface Correction {
+  title: string
+  path: string
+  was: StepTag
+  at: string
+}
+export interface StoppedFold {
+  at: string
+  pr: string
+  step: string
+}
+export type StoppedFolds = Partial<Record<FoldKind, StoppedFold>>
+
+export interface StepJudgement {
+  id: string
+  tag: StepTag | null
+  label: TagLabel | null
+  folded: boolean
+  fold: FoldKind | null
+  /** What the proof found, or why the step stays open. */
+  note: string | null
+  /** You said "This is logic". */
+  yours: boolean
+}
+
+// The id of a step changes with every order, its title and first file rarely do.
+export const stepKey = (step: Pick<Section, 'title' | 'keys'>): string => `${step.title}|${Object.keys(step.keys).sort()[0] ?? ''}`
+
+export const isFoldCandidate = (step: Section, settings: ReviewSettings, corrections: Readonly<Record<string, Correction>>): boolean =>
+  step.tag === 'mechanical' && step.id !== UNSORTED_ID && settings.foldProven && !corrections[stepKey(step)] && !Object.keys(step.keys).some((path) => neverFoldRule(settings, path))
+
+export interface JudgeInput {
+  step: Section
+  proof: Proof | null
+  settings: ReviewSettings
+  corrections: Readonly<Record<string, Correction>>
+  stopped: StoppedFolds
+  previousPaths?: Readonly<Record<string, string | null>>
+}
+
+export const judgeStep = ({ step, proof, settings, corrections, stopped, previousPaths = {} }: JudgeInput): StepJudgement => {
+  const open = (over: Partial<StepJudgement>): StepJudgement => ({ id: step.id, tag: step.tag ?? null, label: step.tag ?? null, folded: false, fold: null, note: null, yours: false, ...over })
+  if (corrections[stepKey(step)]) return open({ tag: 'logic', label: 'logic', yours: true, note: `Claude called it ${corrections[stepKey(step)].was}. You said it is logic.` })
+  if (step.tag !== 'mechanical') return open({})
+  const claimed = (note: string, fold: FoldKind | null = null) => open({ label: 'claimed mechanical', note, fold })
+  const paths = Object.keys(step.keys).flatMap((path) => [path, ...(previousPaths[path] ? [previousPaths[path] as string] : [])])
+  const kept = paths.map((path) => neverFoldRule(settings, path)).find((rule) => rule !== null)
+  if (kept) return open({ note: `Code for ${kept.name} never folds.`, label: proof?.proven ? 'mechanical' : 'claimed mechanical', fold: proof?.proven ? proof.kind : null })
+  if (!settings.foldProven) return claimed('Folding is off in Settings.')
+  if (!proof) return claimed('The app has not checked it yet.')
+  if (!proof.proven) return claimed(proof.why)
+  if (stopped[proof.kind]) return claimed(`Folding a ${FOLD_LABEL[proof.kind]} is stopped, because one hid logic.`, proof.kind)
+  return open({ label: 'mechanical', folded: true, fold: proof.kind, note: proof.note })
+}
+
+export interface LineCount {
+  total: number
+  read: number
+  folded: number
+  claimed: number
+}
+
+// What you read is what you marked. Folded lines you did open and mark count as read and not as folded.
+export const countLines = (diffs: ReadonlyMap<string, ParsedDiff>, steps: readonly Section[], judgements: readonly StepJudgement[], isViewed: (path: string, key: string) => boolean): LineCount => {
+  const count: LineCount = { total: 0, read: 0, folded: 0, claimed: 0 }
+  const judgementOf = new Map(judgements.map((judgement) => [judgement.id, judgement]))
+  const labelOf = new Map<string, StepJudgement>()
+  for (const step of steps) for (const [path, keys] of Object.entries(step.keys)) for (const key of keys) if (judgementOf.has(step.id)) labelOf.set(`${path}|${key}`, judgementOf.get(step.id) as StepJudgement)
+  for (const [path, diff] of diffs) {
+    const keys = diff.lines.length === 0 ? [WHOLE_FILE_KEY] : diff.lines.filter((line) => line.kind !== 'ctx').map((line) => line.key)
+    for (const key of keys) {
+      count.total++
+      const judgement = labelOf.get(`${path}|${key}`)
+      if (isViewed(path, key)) count.read++
+      else if (judgement?.folded) count.folded++
+      else if (judgement?.label === 'claimed mechanical') count.claimed++
+    }
+  }
+  return count
+}
+
+export const readText = ({ total, read, folded, claimed }: LineCount): string =>
+  [`You read ${read} of ${total} lines`, folded > 0 && `${folded} proven mechanical folded`, claimed > 0 && `${claimed} claimed mechanical open`].filter(Boolean).join(' · ')
+
+const MAX_NOTES = 10
+
+/** What the next order learns from your corrections. */
+export const withCorrections = (skill: string, corrections: readonly Correction[]): string => {
+  const latest = [...corrections].sort((left, right) => right.at.localeCompare(left.at)).slice(0, MAX_NOTES)
+  if (latest.length === 0) return skill
+  const oneLine = (text: string) => text.replace(/\s+/g, ' ').slice(0, 160)
+  return [skill.trimEnd(), '', '## Tags the reviewer corrected', '', 'These steps were tagged too lightly before. Tag a step like them `logic`.', '', ...latest.map((correction) => `- "${oneLine(correction.title)}" in ${oneLine(correction.path)} was tagged ${correction.was}; the reviewer said it is logic.`), ''].join('\n')
+}

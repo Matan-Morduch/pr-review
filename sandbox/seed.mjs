@@ -68,6 +68,30 @@ const rename = (file, from, to, count) => {
   const after = before.map((line) => line.replace(from, to))
   return { path: file, status: 'modified', patch: `@@ -1,${count} +1,${count} @@\n${before.map((line) => `-${line}`).join('\n')}\n${after.map((line) => `+${line}`).join('\n')}`, content: `${after.join('\n')}\n` }
 }
+// One hunk with the whole file around it: what both texts share at the start and the end is context.
+const edited = (file, before, after) => {
+  let start = 0
+  while (start < Math.min(before.length, after.length) && before[start] === after[start]) start += 1
+  let end = 0
+  while (end < Math.min(before.length, after.length) - start && before.at(-1 - end) === after.at(-1 - end)) end += 1
+  const lines = [...before.slice(0, start).map((line) => ` ${line}`), ...before.slice(start, before.length - end).map((line) => `-${line}`), ...after.slice(start, after.length - end).map((line) => `+${line}`), ...after.slice(after.length - end).map((line) => ` ${line}`)]
+  return { path: file, status: 'modified', patch: `@@ -1,${before.length} +1,${after.length} @@\n${lines.join('\n')}`, content: `${after.join('\n')}\n` }
+}
+// Four steps the app can prove: two blocks that moved to another file of their package, and two names changed everywhere in their function.
+const RETURN_TYPES = ['type ReturnReason string', '', 'const (', '\tReasonDuplicate ReturnReason = "duplicate"', '\tReasonMistake   ReturnReason = "mistake"', ')', '', 'type ReturnRequest struct {', '\tInvoiceID string', '\tReason    ReturnReason', '}']
+const COPY_LINES = ['func returnedSubject(name string) string {', '\treturn "Your invoice was returned: " + name', '}', '', 'func returnedIntro(name string) string {', '\treturn "Hi " + name + ","', '}']
+const renamedIn = (pkg, name, from, to, count) => {
+  const body = (word) => [`package ${pkg}`, '', `func ${name}(list []Line) Money {`, `\t${word} := Money{}`, ...Array.from({ length: count }, (_, at) => `\t${word} = ${word}.Add(list[${at}].Amount)`), `\treturn ${word}`, '}']
+  return [body(from), body(to)]
+}
+const mechanicalFiles = [
+  edited('services/returns/flow.go', ['package returns', '', 'func flowName() string { return "ad-hoc return" }', '', ...RETURN_TYPES], ['package returns', '', 'func flowName() string { return "ad-hoc return" }']),
+  addedFile('services/returns/types.go', ['package returns', '', ...RETURN_TYPES]),
+  edited('services/email/returned_copy.go', ['package email', '', 'const from = "billing@example.com"', '', ...COPY_LINES], ['package email', '', 'const from = "billing@example.com"']),
+  addedFile('services/email/subjects.go', ['package email', '', ...COPY_LINES]),
+  edited('services/returns/total.go', ...renamedIn('returns', 'totalOf', 'sum', 'total', 39)),
+  edited('services/returns/tax.go', ...renamedIn('returns', 'taxOf', 'acc', 'tax', 26)),
+]
 const returnFiles = [
   addedFile('services/returns/route.go', ['package returns', '', '// Routes registers the return endpoint.', 'func Routes(mux *Mux) {', '\tmux.Post("/returns", NewReturnHandler().Handle)', '}']),
   addedFile('services/returns/handler.go', ['package returns', '', 'type ReturnHandler struct{}', '', 'func NewReturnHandler() *ReturnHandler { return &ReturnHandler{} }', '', 'func (h *ReturnHandler) Handle(ctx Context, req Request) error {', '\tinv, err := load(ctx, req.InvoiceID)', '\tif err != nil {', '\t\treturn err', '\t}', '\treturn returnInvoice(ctx, inv)', '}']),
@@ -76,6 +100,7 @@ const returnFiles = [
   addedFile('services/email/returned.go', ['package email', '', 'func emailReturned(ctx Context, inv Invoice) error {', '\treturn send(ctx, "returned", inv.Email)', '}']),
   rename('services/billing/status_test.go', 'InvoicePaid', 'StatusPaid', 45),
   rename('services/returns/fixtures_test.go', 'oldFixture', 'returnFixture', 12),
+  ...mechanicalFiles,
 ]
 
 /* ---------- tickets and PRs ---------- */
@@ -222,10 +247,14 @@ review(14166, { approval: { sha: byNumber(14166).sha, at: ago(3 * HOUR), fingerp
 const keysOf = (number) => Object.fromEntries(byNumber(number).files.map((file) => [file.path, parsePatch(file.patch).lines.map((line) => line.key)]))
 const step = (id, parentId, title, why, paths, over = {}) => ({ id, parentId, title, calledBy: [], kind: 'code', defines: [], why, changedSinceLastCycle: false, keys: Object.fromEntries(Object.entries(keysOf(14737)).filter(([file]) => paths.includes(file))), ...over })
 const returnSteps = [
-  step('route', null, 'returns.Routes', 'A new endpoint `POST /returns` that a vendor calls to return a paid ad-hoc invoice. It only registers the route.', ['services/returns/route.go'], { calledBy: ['server.Start at boot, next to the other billing routes'] }),
-  step('handler', 'route', 'ReturnHandler.Handle', 'Loads the invoice of the request and returns it. An invoice that does not exist gives the same error as one of another vendor, so nobody can find out which ids exist.', ['services/returns/handler.go']),
-  step('return', 'handler', 'returnInvoice', 'Checks that the invoice can be returned, writes the opposite entries to the ledger and sends the email. The ledger comes first: an email without a ledger entry would promise money that did not move.', ['services/billing/return.go', 'services/ledger/reverse.go', 'services/email/returned.go'], { calledBy: ['ReturnHandler.Handle', 'the nightly job that returns invoices of closed vendors (services/jobs/closed_vendors.go)', 'tools/backfill-returns, run by hand after an incident'] }),
-  step('tests', null, 'Renamed test names', 'Only names change in the tests.', ['services/billing/status_test.go', 'services/returns/fixtures_test.go'], { kind: 'orientation' }),
+  step('route', null, 'returns.Routes', 'A new endpoint `POST /returns` that a vendor calls to return a paid ad-hoc invoice. It only registers the route.', ['services/returns/route.go'], { tag: 'plumbing', calledBy: ['server.Start at boot, next to the other billing routes'] }),
+  step('handler', 'route', 'ReturnHandler.Handle', 'Loads the invoice of the request and returns it. An invoice that does not exist gives the same error as one of another vendor, so nobody can find out which ids exist.', ['services/returns/handler.go'], { tag: 'logic' }),
+  step('return', 'handler', 'returnInvoice', 'Checks that the invoice can be returned, writes the opposite entries to the ledger and sends the email. The ledger comes first: an email without a ledger entry would promise money that did not move.', ['services/billing/return.go', 'services/ledger/reverse.go', 'services/email/returned.go'], { tag: 'logic', calledBy: ['ReturnHandler.Handle', 'the nightly job that returns invoices of closed vendors (services/jobs/closed_vendors.go)', 'tools/backfill-returns, run by hand after an incident'] }),
+  step('tests', null, 'Renamed test names', 'Only names change in the tests.', ['services/billing/status_test.go', 'services/returns/fixtures_test.go'], { kind: 'orientation', tag: 'mechanical' }),
+  step('types', null, 'returnTypes', 'Moves the return types to their own file.', ['services/returns/types.go', 'services/returns/flow.go'], { tag: 'mechanical' }),
+  step('subjects', null, 'returnedSubject, returnedIntro', 'Moves the words of the email to their own file.', ['services/email/subjects.go', 'services/email/returned_copy.go'], { tag: 'mechanical' }),
+  step('total', null, 'totalOf', 'Renames the running sum.', ['services/returns/total.go'], { tag: 'mechanical' }),
+  step('tax', null, 'taxOf', 'Renames the running tax.', ['services/returns/tax.go'], { tag: 'mechanical' }),
 ]
 const asked = ['Wrap this error with the invoice id so the log says which one failed.', 'Name the handler after what it returns.', 'Add a test for a returned invoice.', 'Use the ledger helper here.', 'Drop the unused argument.', 'Say why it is refused.', 'Move this into the billing package.']
 const replies = ['question', 'done', 'done', 'done', 'done', 'done', 'not-done'].map((status, at) => ({ id: at + 1, status, text: status === 'question' ? 'Should the activity log keep the old event name for returned invoices?' : status === 'done' ? 'Done.' : 'Left as is: the billing package cannot import returns.' }))
