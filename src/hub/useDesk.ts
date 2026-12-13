@@ -111,4 +111,7 @@ export const markDesk = (mark: Parameters<typeof markDeskItem>[0]): Promise<void
 
 export const setProjectArea = (project: string, area: DeskArea | null): Promise<void> => tagProjectArea(project, area).then(showAnswer).catch(showFailure)
 
+// A mark answers with the whole Inbox, so every count moves with the row you marked.
+export const showInbox = (inbox: InboxView) => set({ ...state, inbox, error: null })
+
 export const useInbox = (): InboxView | null => useDesk().inbox

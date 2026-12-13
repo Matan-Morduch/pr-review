@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { timeAgo } from '../../lib/time'
 import { openPage } from '../../lib/pageHistory'
 import { keyPressed } from '../../lib/settings'
+import { refreshDesk, showInbox, useDesk } from '../../hub/useDesk'
 import { snoozeChoices, snoozeNote } from '../../hub/snooze'
 import type { EventRow } from '../events'
 import { type InboxAction, type InboxRow, type InboxView, type SnoozedRow, withText } from '../inboxTypes'
@@ -161,9 +162,8 @@ const AnswerBox = ({ row, onSent }: { row: InboxRow; onSent: () => Promise<void>
 }
 
 export const InboxPage = () => {
-  const { data, error, reload } = useResource<InboxView>('/inbox')
-  const [marked, setMarked] = useState<{ from: InboxView | null; view: InboxView } | null>(null)
-  const view = marked && marked.from === data ? marked.view : data
+  const { inbox: view, error } = useDesk()
+  const reload = refreshDesk
   const [project, setProject] = useState<string | null>(null)
   const [at, setAt] = useState<string | null>(null)
   const [why, setWhy] = useState<ReadonlySet<string>>(new Set())
@@ -185,7 +185,7 @@ export const InboxPage = () => {
 
   const mark = async (row: InboxRow, action: MarkAction, extra: MarkExtra = {}) => {
     const next = await call<InboxView>('/inbox/mark', { key: row.key, signature: row.signature, action, ...extra })
-    setMarked({ from: data, view: next })
+    showInbox(next)
     return next
   }
   const markWithUndo = async (row: InboxRow, action: 'clear' | 'snooze' | 'mute', extra: MarkExtra, said: string) => {
