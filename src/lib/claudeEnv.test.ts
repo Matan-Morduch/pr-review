@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { claudeEnvPrefix, claudeLine } from '../../server/claude.ts'
+import { claudeEnvPrefix, claudeLine, isValidRunRequest, mergeQueueRun } from '../../server/claude.ts'
 
 describe('environment of a Claude run', () => {
   it('design reads and spec checks turn on the canvas tools', () => {
@@ -38,5 +38,26 @@ describe('session of a Claude run', () => {
 
   it('ignores a fork source that is not a session id', () => {
     expect(claudeLine({ ...request, forkFrom: '$(rm -rf ~)' })).not.toContain('rm -rf')
+  })
+})
+
+describe('privacy plugin of a merge queue run', () => {
+  const target = { cwd: '/home/x/pr-review-worktrees/mono-1', sessionId: '00000000-0000-4000-8000-000000000003' }
+  const off = `--settings '{"enabledPlugins":{"cc-plugin-privacy@builtin":false}}'`
+
+  it('a merge queue run is a chat in the PR session with the privacy plugin off', () => {
+    const request = mergeQueueRun('merge master in', target, 'dev-vm')
+    expect(request).toEqual({ kind: 'chat', prompt: 'merge master in', path: target.cwd, sessionId: target.sessionId, resume: true, host: 'dev-vm', withoutPrivacyPlugin: true })
+    expect(claudeLine(request)).toContain(` ${off} `)
+  })
+
+  it('every other run keeps the privacy plugin', () => {
+    expect(claudeLine({ kind: 'chat', prompt: 'x', path: target.cwd, sessionId: target.sessionId, resume: true })).not.toContain('--settings')
+  })
+
+  it('a request from the browser cannot turn the privacy plugin off', () => {
+    const sent = { kind: 'chat', prompt: 'x', path: target.cwd, sessionId: target.sessionId, resume: true }
+    expect(isValidRunRequest(sent)).toBe(true)
+    expect(isValidRunRequest({ ...sent, withoutPrivacyPlugin: true })).toBe(false)
   })
 })

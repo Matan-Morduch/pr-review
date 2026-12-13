@@ -43,6 +43,7 @@ export interface RunRequest {
   local?: boolean
   host?: string
   forkFrom?: string
+  withoutPrivacyPlugin?: true
 }
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -50,6 +51,17 @@ export const REMOTE_PATH = /^\/[A-Za-z0-9._/-]+$/
 export const CLAUDE_MODEL = 'claude-opus-5-5'
 const SENDS_SLACK = new Set(['job:handover', 'job:ask', 'work:investigate', 'work:close'])
 const READS_DESIGNS = new Set(['work:design', 'work:check'])
+const PRIVACY_PLUGIN_OFF = `--settings '{"enabledPlugins":{"cc-plugin-privacy@builtin":false}}' `
+
+export const mergeQueueRun = (prompt: string, target: { cwd: string; sessionId: string }, host: string): RunRequest => ({
+  kind: 'chat',
+  prompt,
+  path: target.cwd,
+  sessionId: target.sessionId,
+  resume: true,
+  host,
+  withoutPrivacyPlugin: true,
+})
 
 export const claudeEnvPrefix = (kind: string) => (SENDS_SLACK.has(kind) ? 'env CLAUDE_SLACK_SKILL_GATE=off ' : READS_DESIGNS.has(kind) ? 'env CLAUDE_CODE_ARTIFACT=1 ' : '')
 const MAX_EVENTS = 2000
@@ -145,7 +157,8 @@ export const isValidRunRequest = (value: unknown): value is RunRequest => {
     typeof request.sessionId === 'string' &&
     UUID.test(request.sessionId) &&
     typeof request.resume === 'boolean' &&
-    (request.forkFrom === undefined || (typeof request.forkFrom === 'string' && UUID.test(request.forkFrom)))
+    (request.forkFrom === undefined || (typeof request.forkFrom === 'string' && UUID.test(request.forkFrom))) &&
+    request.withoutPrivacyPlugin === undefined
   )
 }
 
@@ -204,7 +217,7 @@ export const claudeLine = (request: RunRequest): string => {
   const sessionFile = `"$HOME"/.claude/projects/*/${request.sessionId}.jsonl`
   const fork = typeof request.forkFrom === 'string' && UUID.test(request.forkFrom) ? `--resume ${request.forkFrom} --fork-session --session-id` : '--session-id'
   const sessionFlag = `$(if ls ${sessionFile} >/dev/null 2>&1; then echo --resume; else echo ${fork}; fi)`
-  return `${claudeEnvPrefix(request.kind)}claude -p --permission-mode auto --output-format stream-json --verbose --model ${CLAUDE_MODEL} ${sessionFlag} ${request.sessionId}`
+  return `${claudeEnvPrefix(request.kind)}claude -p --permission-mode auto --output-format stream-json --verbose --model ${CLAUDE_MODEL} ${request.withoutPrivacyPlugin ? PRIVACY_PLUGIN_OFF : ''}${sessionFlag} ${request.sessionId}`
 }
 
 const drive = (key: string, started: RunView, request: RunRequest | null, followUp: unknown, onFinish?: OnFinish, keptOn: string = SSH_HOST): RunView => {
