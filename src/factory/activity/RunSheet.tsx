@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Transcript } from '../../api'
 import { draftText, writeDraft } from '../../lib/drafts'
 import { openPage } from '../../lib/pageHistory'
+import { keyPressed } from '../../lib/settings'
 import { call, useResource } from '../shell/api'
 import { Btn, LinkBtn, Pill, Sheet } from '../ui/kit'
 import { placeOfRun, type RunRow, runDetail, runTitle, tierTag } from './activityView'
@@ -110,7 +111,7 @@ export const RunSheet = ({ id, onChange }: { id: string; onChange: () => unknown
             placeholder="Message this run…"
             onChange={(event) => write(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return
+              if (!keyPressed('send', event.nativeEvent, 'always')) return
               event.preventDefault()
               void send()
             }}

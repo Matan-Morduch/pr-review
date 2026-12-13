@@ -6,10 +6,12 @@ import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
-const here = path.dirname(new URL(import.meta.url).pathname)
+// The scripts in e2e/kept check what is not in the flow player but must stay usable: node e2e/factory/run.mjs --kept [name...]
+const kept = process.argv.includes('--kept')
+const here = path.join(path.dirname(new URL(import.meta.url).pathname), kept ? '../kept' : '')
 const root = path.resolve(here, '..', '..')
 const all = readdirSync(here).filter((name) => name.endsWith('.mjs') && !['run.mjs', 'scene.mjs'].includes(name)).map((name) => name.replace('.mjs', ''))
-const wanted = process.argv.slice(2)
+const wanted = process.argv.slice(2).filter((word) => word !== '--kept')
 const unknown = wanted.filter((name) => !all.includes(name))
 if (unknown.length > 0) throw new Error(`No flow named ${unknown.join(', ')}. There are: ${all.join(', ')}`)
 const port = Number(process.env.E2E_PORT ?? 5390)
