@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sandboxEnv, sandboxFetch } from '../../server/sandbox/prepare.ts'
+import type { World } from '../../server/sandbox/world.ts'
 import { candidatesOf } from '../factory/autopilotWork'
 import { newLevels } from '../factory/autopilot'
 import type { AppEvent } from '../factory/events'
@@ -66,8 +67,8 @@ describe('starting the jobs that wait', { timeout: 30_000 }, () => {
   })
 
   it('leaves what Autopilot queued out once you switch it off or set the action to Never', async () => {
-    setJobs([job({ id: 'off', action: 'investigate' }), job({ id: 'mine', subject: 'ANCR-2', by: 'you' })])
     await automation.setSwitch(PROJECT, false)
+    setJobs([job({ id: 'off', action: 'investigate' }), job({ id: 'mine', subject: 'ANCR-2', by: 'you' })])
     await server.pump(PROJECT)
     await ended('mine')
     expect(jobs().map((one) => one.id)).toEqual(['mine'])
@@ -80,8 +81,8 @@ describe('starting the jobs that wait', { timeout: 30_000 }, () => {
   })
 
   it('your click starts the job that Autopilot has waiting, also while it is paused', async () => {
-    setJobs([job({ id: 'waits' })])
     await autopilot.changeAutopilot((store) => ({ ...store, paused: new Date().toISOString() }))
+    setJobs([job({ id: 'waits' })])
     await server.pump(PROJECT)
     expect(jobs()[0].state).toBe('queued')
     await server.requestJob(PROJECT, { kind: 'investigate', subject: 'ANCR-1', input: { bug: 'ANCR-1' } })
@@ -95,6 +96,27 @@ describe('starting the jobs that wait', { timeout: 30_000 }, () => {
     expect(sent.map((one) => one.status).sort()).toEqual(['fulfilled', 'rejected'])
     await vi.waitFor(() => expect(jobs()[0].state).not.toBe('running'), { timeout: 15_000 })
     expect(started('talk')).toBe(1)
+  })
+})
+
+describe('a check on demo', { timeout: 30_000 }, () => {
+  it('still leads to the move when somebody else changed the ticket meanwhile', async () => {
+    const worldFile = path.join(root, 'world.json')
+    const change = (apply: (world: World) => void) => {
+      const world = JSON.parse(readFileSync(worldFile, 'utf8')) as World
+      apply(world)
+      writeFileSync(worldFile, JSON.stringify(world))
+    }
+    const bug = (world: World) => world.tickets.find((ticket) => ticket.id === 'ANCR-9112') as World['tickets'][number]
+    change((world) => {
+      for (const pr of world.prs) if (pr.number === 14790) Object.assign(pr, { state: 'MERGED', mergedAt: new Date().toISOString() })
+      bug(world).state = 'Todo'
+    })
+    setJobs([job({ id: 'check', kind: 'verify', subject: '#14790', input: { bugs: 'ANCR-9112', pr: '14790' } })])
+    await server.pump(PROJECT)
+    change((world) => void (bug(world).state = 'In Progress'))
+    await vi.waitFor(() => expect(jobs()[0].result?.canMove).toEqual([{ ticket: 'ANCR-9112', to: 'Ready for QA' }]), { timeout: 15_000 })
+    expect(jobs()[0].result?.moved).toBeUndefined()
   })
 })
 

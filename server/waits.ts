@@ -1,3 +1,4 @@
+import { unlessPaused } from './autopilot.ts'
 import { registerTimer } from './timers.ts'
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
@@ -134,4 +135,4 @@ export const checkWaits = async (): Promise<void> => {
 
 export const activeWaits = async (): Promise<Wait[]> => (await read()).waits
 
-registerTimer({ name: 'waits', label: 'Waits', everyMs: WAIT_CHECK_MS, safety: 'outward', run: () => checkWaits() })
+registerTimer({ name: 'waits', label: 'Waits', everyMs: WAIT_CHECK_MS, safety: 'outward', run: unlessPaused(checkWaits) })

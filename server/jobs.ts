@@ -10,7 +10,6 @@ import { currentRun, type OnFinish, startRun, stopRun } from './claude.ts'
 import { devtestMailbox, loadHub, qaCreatorIds, readProjects } from './hub.ts'
 import { afterImprovementJob, knownImprovements } from './improvements.ts'
 import { machineOfProject } from './machines.ts'
-import { noteMovesOf, rememberStates } from './ticketMoves.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { readTranscript, repoRoot, runRemoteNode, syncTool } from './vm.ts'
 import { jobWrite } from '../src/factory/activity/jobWrites.ts'
@@ -142,9 +141,8 @@ export const changeResult = (id: string, apply: (result: Record<string, unknown>
 const withPlannedMoves = async (id: string): Promise<Job | undefined> => {
   const job = (await read()).jobs.find((candidate) => candidate.id === id)
   if (job?.kind !== 'verify' || job.state !== 'done' || typeof job.result?.fixed !== 'boolean') return job
-  const moved = await noteMovesOf(jobKey(id), { project: job.ticket, action: 'move', job: id }).catch(() => [])
   const planned = await plannedMovesOf(job).catch(() => ({ canMove: [] }))
-  const stored = await changeResult(id, (result) => ({ ...result, ...planned, ...(moved.length > 0 ? { moved: moved.map(({ ticket, to }) => `${ticket} -> ${to}`) } : {}) }))
+  const stored = await changeResult(id, (result) => ({ ...result, ...planned }))
   return stored.jobs.find((candidate) => candidate.id === id)
 }
 
@@ -198,7 +196,6 @@ const start = async (job: Job): Promise<void> => {
     const kept = own ?? known
     const session = kept && kept.cwd === cwd ? { sessionId: kept.sessionId, resume: true } : { sessionId: randomUUID(), resume: false }
     await changeJob(job.id, (before) => ({ ...before, sessionId: session.sessionId, cwd }))
-    if (job.kind === 'verify') await rememberStates(jobKey(job.id), (job.input.bugs ?? '').split(/[\s,]+/).filter(Boolean)).catch((error: unknown) => console.error(`[pr-review] the states before job ${job.id} could not be read`, error))
     const input = { ...job.input, mediaDir: mediaDirOf(job.id), ...(job.kind === 'improvements' ? { known: await knownImprovements(job.ticket) } : {}) }
     const task = jobPrompt({ ...job, input }, settings, demoTool)
     const prompt = job.retryReason !== undefined ? retryPrompt(task, job.retryReason) : task

@@ -10,6 +10,8 @@ import { events } from './events.ts'
 import { DATA_DIR, readJson, writeJson } from './store.ts'
 
 export const HELD_CHECK_MS = 2 * 60_000
+// Claude can see a busy checkout that the quick look does not. Each try is a whole run, so the next one waits longer.
+const AFTER_CLAUDE_MS = 30 * 60_000
 
 export interface HeldDeps {
   reviewFile: string
@@ -31,6 +33,7 @@ export const retryHeldReview = async (deps: HeldDeps): Promise<string> => {
   const waiting = waitingReview(before)
   if (!waiting || !before.target) return 'nothing waits'
   if (deps.isBusy()) return 'Claude is busy on this PR'
+  if (waiting.hold.by === 'claude' && Date.parse(deps.now()) - Date.parse(waiting.hold.since) < AFTER_CLAUDE_MS) return 'Claude found the checkout busy a moment ago'
   const { target } = before
   const pr = await deps.loadPr()
   const change = (apply: (state: ReviewState) => ReviewState | null) =>

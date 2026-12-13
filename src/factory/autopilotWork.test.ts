@@ -56,6 +56,12 @@ describe('candidatesOf', () => {
     expect(keys({ jobs: [check('14790', null)] })).toEqual([])
   })
 
+  it('still has the comment of a Thursday evening check when work starts again on Sunday', () => {
+    const thursday = check('14790', true, { finishedAt: '2026-12-10T16:30:00.000Z', result: { fixed: true, detail: 'Shows 1.234', canMove: [] } })
+    expect(keys({ jobs: [thursday], now: Date.parse('2026-12-13T07:01:00.000Z') })).toEqual(['move Comment on ANCR-9: checked on demo'])
+    expect(keys({ jobs: [thursday], now: Date.parse('2026-12-16T07:01:00.000Z') })).toEqual([])
+  })
+
   it('moves only what the app may move, then comments', () => {
     const passed = (over: Record<string, unknown>) => check('14790', true, { result: { fixed: true, detail: 'Shows 1.234', canMove: [{ ticket: 'ANCR-9', to: 'Ready for QA' }], ...over } })
     expect(keys({ jobs: [passed({})] })).toEqual(['move Move ANCR-9 to Ready for QA'])
