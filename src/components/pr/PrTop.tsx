@@ -2,7 +2,8 @@ import { type ReactNode, useEffect, useState } from 'react'
 import type { PrData } from '../../api'
 import { Menu } from '../../factory/ui/kit'
 import { type PrCrumbs, shortTitle } from '../../factory/prPlace'
-import { prLink, projectLink } from '../../hub/hub'
+import { itemLink } from '../../factory/shell/routes'
+import { prLink } from '../../hub/hub'
 import { keyPressed } from '../../lib/settings'
 import { ActionButton } from '../ActionButton'
 import { useCollapse } from '../Collapse'
@@ -18,13 +19,13 @@ interface TopProps {
 export const PrTop = ({ data, crumbs, tickets, onTicket, children }: TopProps) => {
   const own = crumbs && tickets.includes(crumbs.ticket) ? crumbs.ticket : null
   const parts = [
-    ...(crumbs && !own ? [<a key="project" href={projectLink(crumbs.project)}>{crumbs.ticket}</a>] : []),
+    ...(crumbs && !own ? [<a key="project" href={itemLink(`feature:${crumbs.project}`)}>{crumbs.ticket}</a>] : []),
     ...tickets.map((id) => (
       <button key={id} type="button" onClick={() => onTicket(id)} title="Read the ticket here: description, comments, and what Claude found and did">
         {id}
       </button>
     )),
-    ...(crumbs?.text ? [<a key="stack" href={projectLink(crumbs.project)}>{crumbs.text}</a>] : []),
+    ...(crumbs?.text ? [<a key="stack" href={itemLink(`feature:${crumbs.project}`)}>{crumbs.text}</a>] : []),
     ...(crumbs?.next ? [<a key="next" href={prLink(crumbs.next)}>Next: #{crumbs.next.number}</a>] : []),
   ]
   return (

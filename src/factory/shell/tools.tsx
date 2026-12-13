@@ -1,0 +1,65 @@
+import { type ReactNode, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { STATUS_LABEL } from '../../hub/hub'
+import { useHub } from '../../hub/useHub'
+import { canGoBack, canGoForward } from '../../lib/pageHistory'
+import { keyPressed, useSettings } from '../../lib/settings'
+import { NEW_KINDS } from '../new/newWork'
+import { NewSheet } from '../new/NewSheet'
+import { askedNew, closeNew, openNew, subscribeToNew } from '../new/openNew'
+import { Toasts } from '../ui/kit'
+import { listenToMacApp } from './macApp'
+import { Palette } from './Palette'
+import type { PaletteEntry } from './palette'
+import { toneOfPr } from './Pinned'
+import { itemLink, placeLink, prLink } from './routes'
+
+const placeEntries: PaletteEntry[] = [
+  { id: 'new', title: 'New…', words: 'n create start', detail: 'Feature, bug, task or idea', run: () => openNew(), rank: 0 },
+  ...NEW_KINDS.map((kind) => ({ id: `new-${kind}`, title: `New ${kind}`, words: 'n create start new', run: () => openNew(kind), rank: 1 })),
+  { id: 'go-inbox', title: 'Inbox', words: 'home today desk', href: placeLink('inbox'), rank: 1 },
+  { id: 'go-work', title: 'Work', words: 'items projects features bugs tasks ideas', href: placeLink('work'), rank: 1 },
+  { id: 'go-prs', title: 'Pull requests', words: 'open prs', href: placeLink('work', { view: 'pulls' }), rank: 1 },
+  { id: 'go-activity', title: 'Activity', words: 'agents runs log machines timers', href: placeLink('activity'), rank: 1 },
+  { id: 'go-merging', title: 'Merge queue', words: 'merging activity', href: placeLink('activity', { view: 'merging' }), rank: 1 },
+  { id: 'go-settings', title: 'Settings', words: 'preferences keyboard machines linear', href: placeLink('settings'), rank: 1 },
+]
+
+// What every page has, with the sidebar or without: ⌘K, New…, back and forward, and the toasts.
+export const useShellTools = (commands: PaletteEntry[]): { openPalette: () => void; overlays: ReactNode } => {
+  useSettings()
+  const { hub } = useHub()
+  const [palette, setPalette] = useState(false)
+  const asked = useSyncExternalStore(subscribeToNew, askedNew)
+  useEffect(listenToMacApp, [])
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const step = keyPressed('newWork', event) ? () => openNew() : keyPressed('palette', event) ? () => setPalette((open) => !open) : keyPressed('pageBack', event) && canGoBack() ? () => window.history.back() : keyPressed('pageForward', event) && canGoForward() ? () => window.history.forward() : null
+      if (!step) return
+      event.preventDefault()
+      step()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  const entries = useMemo<PaletteEntry[]>(
+    () => !palette ? [] : [
+      ...commands,
+      ...placeEntries,
+      ...(hub?.projects ?? []).map((project) => ({ id: `feature-${project.ticket}`, title: `${project.ticket} ${project.title}`, kind: 'Feature', words: '', detail: `${project.prs.length} PRs`, href: itemLink(`feature:${project.ticket}`), rank: 2 })),
+      ...(hub?.projects ?? []).flatMap((project) =>
+        project.prs.map((pr) => ({ id: `pr-${pr.repo}-${pr.number}`, title: `#${pr.number} ${pr.title}`, kind: 'PR', words: project.ticket, detail: STATUS_LABEL[pr.status], tone: toneOfPr(pr), href: prLink(pr.repo, pr.number), rank: 3 })),
+      ),
+    ],
+    [palette, hub, commands],
+  )
+  return {
+    openPalette: useCallback(() => setPalette(true), []),
+    overlays: (
+      <>
+        {palette && <Palette entries={entries} onClose={() => setPalette(false)} />}
+        {asked && <NewSheet {...asked} onClose={closeNew} />}
+        <Toasts />
+      </>
+    ),
+  }
+}
