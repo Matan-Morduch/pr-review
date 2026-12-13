@@ -2,6 +2,7 @@ import { GearIcon, InboxIcon, PulseIcon, TasklistIcon, ThreeBarsIcon } from '@pr
 import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { AgentCounts } from '../../hub/agentsView'
 import { STATUS_LABEL } from '../../hub/hub'
+import { useInbox } from '../../hub/useDesk'
 import { useHub } from '../../hub/useHub'
 import { canGoBack, canGoForward, openPage } from '../../lib/pageHistory'
 import { keyLabel, keyPressed, useSettings } from '../../lib/settings'
@@ -40,7 +41,7 @@ const placeEntries: PaletteEntry[] = [
 export const Shell = ({ route, children, commands = [] }: { route: Route; children: ReactNode; commands?: PaletteEntry[] }) => {
   useSettings()
   const { hub } = useHub()
-  const inbox = useResource<{ count: number }>('/inbox')
+  const inbox = useInbox()
   const agents = useResource<{ counts: AgentCounts }>('/agents/counts', 15_000)
   const timers = useResource<TimersAnswer>('/timers', 60_000)
   useAskAgain(timers.reload, 60_000)
@@ -48,10 +49,11 @@ export const Shell = ({ route, children, commands = [] }: { route: Route; childr
   const [side, setSide] = useState(false)
   const asked = useSyncExternalStore(subscribeToNew, askedNew)
   const place = placeOf(route)
-  const count = inbox.data?.count ?? 0
+  const count = inbox?.count ?? 0
   useEffect(() => {
-    document.title = count > 0 ? `(${count}) Software Factory` : 'Software Factory'
-  }, [count])
+    // The count in front of it is added by DeskWatch, on every page.
+    document.title = 'Software Factory'
+  }, [])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const step = keyPressed('newWork', event) ? () => openNew() : keyPressed('palette', event) ? () => setPalette((open) => !open) : keyPressed('pageBack', event) && canGoBack() ? () => window.history.back() : keyPressed('pageForward', event) && canGoForward() ? () => window.history.forward() : null

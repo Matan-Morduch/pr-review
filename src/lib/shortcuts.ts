@@ -75,6 +75,8 @@ export const SHORTCUTS = define({
   focusMode: { group: 'Pages and drawer', title: 'Focus mode', text: 'Dim everything that does not need you, on every screen, and bring it back.', keys: combo('KeyF', { shift: true, meta: true }) },
   pageBack: { group: 'Pages and drawer', title: 'Page back', text: 'Back to the previous page: PR, project or hub.', keys: combo('BracketLeft', { meta: true }) },
   pageForward: { group: 'Pages and drawer', title: 'Page forward', text: 'Forward to the next page.', keys: combo('BracketRight', { meta: true }) },
+  inboxDown: { group: 'Desk', title: 'Inbox: next row', text: 'Go down one row in the Inbox.', keys: combo('KeyJ') },
+  inboxUp: { group: 'Desk', title: 'Inbox: previous row', text: 'Go up one row in the Inbox.', keys: combo('KeyK') },
   deskNext: { group: 'Desk', title: 'Next thing that needs you', text: 'Open the next item in "Your turn" on the desk, from any screen. Wraps around.', keys: combo('KeyJ', { meta: true }) },
   deskDown: { group: 'Desk', title: 'Next desk item', text: 'Open the item below the current one on the desk.', keys: combo('ArrowDown', { alt: true }) },
   deskUp: { group: 'Desk', title: 'Previous desk item', text: 'Open the item above the current one on the desk.', keys: combo('ArrowUp', { alt: true }) },
@@ -154,7 +156,14 @@ const SHARED_ON_PURPOSE: [ShortcutId, ShortcutId][] = [
   ['fullScreenAlt', 'leaveFullScreen'],
 ]
 
+// The Inbox and a pull request are never on screen together, so their keys cannot get in each other's way.
+const PR_GROUPS: ReadonlySet<ShortcutGroup> = new Set(['Review steps', 'Lines and conversations'])
+const onInboxOnly = (id: ShortcutId) => id === 'inboxDown' || id === 'inboxUp'
+const onOtherPages = (one: ShortcutId, other: ShortcutId) => onInboxOnly(one) && PR_GROUPS.has(SHORTCUTS[other].group)
+
 const sharedOnPurpose = (one: ShortcutId, other: ShortcutId) =>
+  onOtherPages(one, other) ||
+  onOtherPages(other, one) ||
   SHARED_ON_PURPOSE.some(([first, second]) => (first === one && second === other) || (first === other && second === one))
 
 export const clashesOf = (choices: ShortcutChoices, id: ShortcutId): ShortcutId[] =>
