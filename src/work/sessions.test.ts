@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MachineLoad } from '../hub/machinePick'
-import { machinesText, MAX_SESSIONS_PER_RUN, placeSession, sessionRequests, sessionsNotice, sliceSessions } from './sessions'
+import { machinesText, MAX_SESSIONS_PER_RUN, placeSession, sessionRequests, sessionsNotice, sliceSessionStates, sliceSessions } from './sessions'
 
 const GB = 1024 ** 3
 const load = (id: string, over: Partial<MachineLoad> = {}): MachineLoad => ({ id, reachable: true, problems: [], cpus: 8, load1: 1, freeMemBytes: 30 * GB, totalMemBytes: 64 * GB, freeDiskBytes: 200 * GB, sessions: 1, herdr: true, checkedAt: '2026-12-13T00:00:00Z', ...over })
@@ -83,5 +83,26 @@ describe('sliceSessions', () => {
       { name: 'ancr-1-s3', machine: 'homebox', branch: 's3', at, error: 'herdr is not installed' },
     ]
     expect(sliceSessions(['S1', 'S2', 'S3'], sessions, 'ANCR-1')).toEqual({ S2: sessions[1] })
+  })
+})
+
+describe('sliceSessionStates', () => {
+  const at = '2026-12-13T11:32:00Z'
+  it('reads the latest session of each slice: opening, open on a machine, or why it did not start', () => {
+    const sessions = [
+      { name: 'ancr-9363-s2', machine: 'anchor-mac', branch: 'b2', at, error: 'Claude did not start' },
+      { name: 'ancr-9363-s2', machine: 'dev-vm', branch: 'b2', at },
+      { name: 'ancr-9363-s3', machine: 'anchor-mac', branch: 'b3', at, error: 'herdr ETIMEDOUT' },
+      { name: 'other-s4', machine: 'dev-vm', branch: 'b4', at },
+    ]
+    expect(sliceSessionStates(['S1', 'S2', 'S3', 'S4'], sessions, ['ancr-9363-s1'], 'ANCR-9363', names)).toEqual({
+      S1: { state: 'opening', note: 'opening a Claude session' },
+      S2: { state: 'open', note: 'in a Claude session on dev-vm' },
+      S3: { state: 'failed', note: 'the session on anchor-mac did not start: herdr ETIMEDOUT' },
+    })
+  })
+
+  it('a session being opened again wins over the one that failed', () => {
+    expect(sliceSessionStates(['S1'], [{ name: 'ancr-1-s1', machine: 'anchor-mac', branch: 'b', at, error: 'x' }], ['ancr-1-s1'], 'ANCR-1', names).S1.state).toBe('opening')
   })
 })

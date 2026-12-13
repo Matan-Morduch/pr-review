@@ -8,7 +8,7 @@ import { assignTicketToMe, ensureProjectFor, myOpenTickets, type OpenTicket } fr
 import { allMachines, investigationMachine, type Machine, machineById, machineOfProject } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { COMMON, runRemoteNode } from './vm.ts'
-import { branchPr, machinesPrompt, openSessions } from './sessions.ts'
+import { branchPr, machinesPrompt, openingSessions, openSessions } from './sessions.ts'
 import { sessionRequests, sessionsNotice, sliceSessions } from '../src/work/sessions.ts'
 import { ACCESS_SCRIPT } from './accessScript.ts'
 import { parseJobResult } from '../src/hub/jobs.ts'
@@ -153,6 +153,7 @@ export interface WorkView extends WorkItem {
   machineName: string
   teamMachineName: string | null
   warning: string | null
+  sessionsOpening: string[]
 }
 
 const viewOf = async (item: WorkItem): Promise<WorkView> => {
@@ -167,6 +168,7 @@ const viewOf = async (item: WorkItem): Promise<WorkView> => {
     teamRunning: currentRun(runKey(item.id, true))?.status === 'running',
     machineName: main?.name ?? item.machine,
     teamMachineName: team?.name ?? null,
+    sessionsOpening: openingSessions(item.id),
     warning: !main
       ? `The machine ${item.machine} is no longer in Settings → Machines.`
       : needsTeam && !team
@@ -684,7 +686,7 @@ export const sessionsPromptFor = async (id: string, here: string): Promise<strin
 export const openRequestedSessions = async (id: string, texts: readonly string[]): Promise<number> => {
   const requests = sessionRequests(texts)
   if (requests.length === 0) return 0
-  const opened = await openSessions(requests).catch((error: unknown) => requests.map((request) => ({ name: request.name, machine: request.machine, branch: request.branch, at: new Date().toISOString(), error: error instanceof Error ? error.message.slice(0, 200) : 'could not open' })))
+  const opened = await openSessions(requests, id).catch((error: unknown) => requests.map((request) => ({ name: request.name, machine: request.machine, branch: request.branch, at: new Date().toISOString(), error: error instanceof Error ? error.message.slice(0, 200) : 'could not open' })))
   const notice = sessionsNotice(opened, await allMachines())
   console.log(`[pr-review] sessions for ${id}: ${notice.replace(/\n/g, ' | ')}`)
   await change(id, (item) => ({ ...item, sessions: [...(item.sessions ?? []), ...opened].slice(-40), messages: [...item.messages, { role: 'claude', text: `The app: ${notice}`, at: new Date().toISOString() }] }))

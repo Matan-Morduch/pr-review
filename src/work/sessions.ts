@@ -116,3 +116,23 @@ export const sliceSessions = (order: readonly string[], sessions: readonly Opene
       return session ? [[id, session]] : []
     }),
   )
+
+export type SliceSessionState = 'opening' | 'open' | 'failed'
+
+export interface SliceSession {
+  state: SliceSessionState
+  note: string
+}
+
+export const sliceSessionStates = (order: readonly string[], sessions: readonly OpenedSession[], opening: readonly string[], ticket: string | null, names: readonly NamedMachine[]): Record<string, SliceSession> => {
+  const nameOf = (id: string) => names.find((machine) => machine.id === id)?.name ?? id
+  return Object.fromEntries(
+    order.flatMap((id): [string, SliceSession][] => {
+      const name = `${sessionPrefix(ticket)}${id.toLowerCase()}`
+      if (opening.includes(name)) return [[id, { state: 'opening', note: 'opening a Claude session' }]]
+      const session = sessions.findLast((candidate) => candidate.name === name)
+      if (!session) return []
+      return [[id, session.error ? { state: 'failed', note: `the session on ${nameOf(session.machine)} did not start: ${session.error}` } : { state: 'open', note: `in a Claude session on ${nameOf(session.machine)}` }]]
+    }),
+  )
+}
