@@ -1095,6 +1095,29 @@ a.wk-row:hover {
   font-size: 16px;
 }
 
+.agent-machine {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.agent-machine + .agent-machine {
+  margin-top: 8px;
+}
+
+.agent-machine-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 14px;
+}
+
+.agent-machine-usage {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
 .agent-card {
   display: flex;
   flex-direction: column;
