@@ -259,7 +259,14 @@ export const linearStates = async (ticket: string): Promise<{ name: string; type
   return issue?.team.states.nodes ?? null
 }
 
-export const setTicketState = async (ticket: string, stateName: string): Promise<string> => {
+export const ticketStateOf = async (ticket: string): Promise<string | null> => {
+  const key = (await readConfig()).linearApiKey
+  if (!key || !TICKET_ID.test(ticket)) return null
+  const { issue } = await linearRequest<{ issue: { state: { name: string } } | null }>(key, 'query($id: String!) { issue(id: $id) { state { name } } }', { id: ticket })
+  return issue?.state.name ?? null
+}
+
+export const setTicketState = async (ticket: string, stateName: string, about: Record<string, string> = {}): Promise<string> => {
   if (!TICKET_ID.test(ticket)) throw new HttpError(400, 'Enter a ticket id like ANCR-1234')
   const key = (await readConfig()).linearApiKey
   if (!key) throw new HttpError(409, 'Add a Linear key in Settings first')
@@ -274,7 +281,7 @@ export const setTicketState = async (ticket: string, stateName: string): Promise
   if (issue.state.name === target.name) return `${ticket} was already ${target.name}`
   const openBefore = closesState(target.type) ? openChildren(await subTickets(key, ticket)) : []
   if (!(await moveIssue(key, issue.id, target.id))) throw new HttpError(502, `Linear did not move ${ticket}`)
-  events.note({ type: 'ticket.moved', ticket, where: 'linear', text: `Moved ${ticket} to ${target.name}`, data: { from: issue.state.name, to: target.name }, undo: { kind: 'ticket-state', data: { ticket, from: issue.state.name, to: target.name } } })
+  events.note({ type: 'ticket.moved', ticket, where: 'linear', text: `Moved ${ticket} to ${target.name}`, data: { ...about, from: issue.state.name, to: target.name }, undo: { kind: 'ticket-state', data: { ticket, from: issue.state.name, to: target.name } } })
   const moved = `${ticket}: ${issue.state.name} → ${target.name}`
   if (openBefore.length === 0) return moved
   const kept = await keepChildrenOpen(key, ticket, openBefore)

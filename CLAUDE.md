@@ -123,7 +123,9 @@ Data written with `writeJson` announces itself: the file name is the topic (`top
 
 `server/jobs.ts`, `server/automation.ts` and the hand-off in `server/orchestrator.ts` start Claude runs that write for real: Linear tickets and states, Slack messages, branches and draft pull requests, a merge of the dev test plan PR in `playwright-e2e`. Never start a job, turn on a project's Automatic actions, or send a hand-off to test something (`POST /api/jobs`, `PUT /api/automation/settings` with `auto: true`, `POST /api/orchestrator/handoff`). The decisions are pure functions in `src/hub/jobs.ts`, `src/hub/automation.ts` and `src/hub/orchestrator.ts`; test those with made-up data. Read-only jobs (`done-report`, `investigate`, `spec-sync`, `improvements`, `replies`) may be run when the user asks. Every timer goes through `registerTimer` in `server/timers.ts` (see "Timers").
 
-Every job prompt forbids merging, marking a PR ready and touching production. Keep that sentence when changing a prompt, and keep every new automatic step behind the project's `auto` switch with a manual button beside it.
+Every job prompt forbids merging, marking a PR ready and touching production. Keep that sentence when changing a prompt.
+
+**Autopilot decides what starts by itself.** Each project has a switch and a table of actions, each By itself, Ask me or Never (`data/autopilot.json`). One pure function says run, ask or skip: `decide` in `src/factory/autopilot.ts`. What it could do now is read from the state by `candidatesOf` in `src/factory/autopilotWork.ts`, and `server/autopilotRun.ts` does it. So a new automatic step is a new candidate with a row in the table and a manual button beside it, never an extra `if (settings.auto)`. A click is answered once: `POST /api/proposals/act` carries a key. Messages and new tickets made by itself go through the send queue (10 minutes, work hours). A check on demo writes nothing in Linear: the app moves the ticket and comments from its answer, so the move has an Undo.
 
 ## Work items (Start work)
 
@@ -164,4 +166,4 @@ Every repeating server task is registered with `registerTimer` in `server/timers
 
 ## A bug with more than one part
 
-- A bug can carry a hold ("another part is still open", `holds` in `data/automation.json`). While it is set, the check on demo tests only the merged part, never moves the ticket, and the card waits with the teammates once that check passed. Releasing the hold and checking on demo again moves the ticket.
+- A bug can carry a hold ("another part is still open", `holds` in `data/automation.json`). While it is set, the check on demo tests only the merged part, never moves the ticket, and the card waits with the teammates once that check passed. Once the hold is released the app checks on demo again, and then the ticket may move.

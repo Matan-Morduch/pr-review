@@ -75,6 +75,8 @@ const plannedMoves = (job: Job): PlannedMove[] =>
   Array.isArray(job.result?.canMove) ? (job.result.canMove as Partial<PlannedMove>[]).filter((move): move is PlannedMove => typeof move?.ticket === 'string' && typeof move?.to === 'string') : []
 const movedTickets = (job: Job): string[] => (Array.isArray(job.result?.moved) ? job.result.moved : []).flatMap((entry: unknown) => (typeof entry === 'string' ? [entry.split('->')[0].trim()] : []))
 
+const commentedOn = (job: Job): unknown[] => (Array.isArray(job.result?.commentedOn) ? job.result.commentedOn : [])
+
 export const checkComment = (job: Pick<Job, 'result' | 'input'>): string => {
   const said = text(job.result?.detail).trim()
   const head = job.result?.fixed !== true ? 'Checked on demo: the bug is still there.' : job.input.hold ? `Checked on demo: this part works. Still open: ${job.input.hold}.` : 'Checked on demo: the bug is gone.'
@@ -145,7 +147,7 @@ export const candidatesOf = (facts: ProjectFacts): Candidate[] => {
     const causeAt = ended(cause)
     const ids = bugsOfCheck(cause)
     const lane = laneOf(cause)
-    const clicked = cause.by === 'you' || cause.input.asked === 'you'
+    const clicked = cause.input.asked === 'you'
     const pr = cause.input.pr ?? ''
     const { fixed, detail } = cause.result ?? {}
     const closed = ids.some((id) => known.has(id) && !open.has(id))
@@ -161,10 +163,10 @@ export const candidatesOf = (facts: ProjectFacts): Candidate[] => {
       if (moved.includes(ticket) || known.get(ticket)?.state === to || (known.has(ticket) && !open.has(ticket))) continue
       add(`move:${ticket}:${cause.id}`, 'move', ticket, `Move ${ticket} to ${to}`, `checked on demo: ${text(detail)}`, { type: 'move', ticket, to, job: cause.id }, { causeAt, held: held([ticket]), clicked, countsAsRun: false })
     }
-    const isNews = cause.result?.canMove !== undefined && cause.result.commented !== true && now - Date.parse(causeAt) < COMMENT_FOR_MS
+    const isNews = cause.result?.canMove !== undefined && now - Date.parse(causeAt) < COMMENT_FOR_MS
     const isSettled = fixed === false || (fixed === true && moves.every((move) => moved.includes(move.ticket)))
     if (isNews && isSettled)
-      for (const ticket of ids) add(`comment:${ticket}:${cause.id}`, 'move', ticket, `Comment on ${ticket}: ${fixed ? 'checked on demo' : 'still broken on demo'}`, text(detail), { type: 'comment', ticket, body: checkComment(cause), job: cause.id }, { causeAt, clicked, quiet: true, countsAsRun: false })
+      for (const ticket of ids.filter((id) => !commentedOn(cause).includes(id))) add(`comment:${ticket}:${cause.id}`, 'move', ticket, `Comment on ${ticket}: ${fixed ? 'checked on demo' : 'still broken on demo'}`, text(detail), { type: 'comment', ticket, body: checkComment(cause), job: cause.id }, { causeAt, clicked, quiet: true, countsAsRun: false })
   }
 
   newBugs()

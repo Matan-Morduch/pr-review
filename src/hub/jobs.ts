@@ -161,20 +161,14 @@ const PROMPTS: Record<JobKind, PromptOf> = {
       `The fix for ${input.bugs} (pull request #${input.pr}) of project ${ticket} was merged${input.sha ? ` as commit ${input.sha}` : ''}. First make sure that commit is fully rolled out on demo (notify-deployed skill, status-query mode, check once); when it is not, stop and answer with "fixed": null, "rolledOut": false and what is still rolling out (the app starts you again a few minutes later). Then dev test it on demo with the dev-test skill, scoped to this bug: the steps of the ticket, plus one neighbouring case that could have broken.`,
       devtestBranchRule((input.bugs ?? '').split(/[\s,]+/).find(Boolean) ?? `pr-${input.pr}`),
       mediaRule(input.mediaDir ?? '~/pr-review-media/run'),
-      ...(input.keep && !input.hold
-        ? [`Do not move the ticket and do not change its state, whatever you find: ${input.keep} Add one comment in Linear saying it was checked on demo, how, and what you saw.`]
-        : input.hold
+      ...(input.hold
         ? [
             `Only one part of this bug is in that pull request. Still open, and not yours to judge: ${input.hold}. Check only what this pull request changed; when the screen cannot show it without the missing part, check it through the API or the database instead.`,
-            'Do not move the ticket and do not change its state, whatever you find. Add one comment in Linear saying that this part was checked on demo, how, and what is still open.',
           ]
-        : input.moves
-        ? [
-            `Then, in Linear, for each of those tickets: when the bug is gone, move it to the state named here, and to no other: ${input.moves}. Add a comment saying it was checked on demo and how. When the bug is still there, leave the state as it is and add a comment with what you saw.`,
-          ]
-        : ['Do not move the ticket and do not change its state, whatever you find: the app could not tell which state it goes to. Add one comment in Linear saying it was checked on demo, how, and what you saw.']),
-      'When you could not run the check at all (no access to the feature, demo down, login failed), change nothing in Linear and answer with "fixed": null. Use false only when you saw the bug happen.',
-      ENDING('{"fixed": true | false | null, "rolledOut": true | false, "detail": "what you did and saw, or what stopped you", "moved": ["ANCR-1 -> Ready for QA"], "branch": "devtest/…", "video": "", "cases": [{"id": "TC-001", "title": "", "passed": true, "note": "", "media": [{"file": "", "caption": ""}]}]}'),
+        : []),
+      'Change nothing in Linear: do not move the ticket and do not comment on it, whatever you find. The app does both from your answer, so write "detail" as the comment: how you checked it and what you saw.',
+      'When you could not run the check at all (no access to the feature, demo down, login failed), answer with "fixed": null. Use false only when you saw the bug happen.',
+      ENDING('{"fixed": true | false | null, "rolledOut": true | false, "detail": "what you did and saw, or what stopped you", "branch": "devtest/…", "video": "", "cases": [{"id": "TC-001", "title": "", "passed": true, "note": "", "media": [{"file": "", "caption": ""}]}]}'),
     ].join('\n\n'),
   ticket: (ticket, input) =>
     [
@@ -290,7 +284,8 @@ const PROMPTS: Record<JobKind, PromptOf> = {
     ].join('\n\n'),
   revert: (ticket, input) =>
     [
-      `The fix for ${input.bug} of project ${ticket}, pull request #${input.pr}${input.sha ? ` (commit ${input.sha} on master)` : ''}, was merged but did not work on demo: ${input.why || 'the bug is still there'}. Matan asked to revert it.`,
+      `The fix for ${input.bug} of project ${ticket}, pull request #${input.pr}${input.sha ? ` (commit ${input.sha} on master)` : ''}, was merged but did not work on demo. Matan asked to revert it.`,
+      ...(input.why ? [`What the check on demo saw:\n${untrusted('the check on demo', input.why)}`] : []),
       'Work in a new git worktree on a new branch from the latest master; do not touch any other checkout or branch. Revert exactly that merged commit with git revert, and nothing else. When it conflicts because master moved on, keep what came later and take out only what this pull request added.',
       `Run the tests of the area. Then open a draft pull request titled "Revert" plus the title of #${input.pr}, with ${input.bug} in it and a link to #${input.pr}, and say in two sentences why it is reverted. Then stop: Matan approves it and the merge queue merges it.`,
       'Change nothing in Linear and write nothing in Slack.',
@@ -484,7 +479,7 @@ export const monitorDue = (ticketDone: boolean, firstRunAt: string | null, lastR
 
 export const DAILY: { kind: JobKind; hours: number[]; needsChannel: boolean }[] = [
   { kind: 'spec-sync', hours: [10, 18], needsChannel: true },
-  { kind: 'improvements', hours: Array.from({ length: 12 }, (_, slot) => slot * 2), needsChannel: true },
+  { kind: 'improvements', hours: [9], needsChannel: true },
 ]
 
 const BUG_KINDS: JobKind[] = ['investigate', 'fix', 'handover', 'verify', 'chat', 'research', 'build', 'implement', 'revert']
@@ -590,13 +585,3 @@ export const keepStateOf = (
 export type MoveTarget = 'Ready for QA' | 'Done'
 
 export const moveTargetOf = (creatorId: string | null | undefined, qaCreators: readonly string[]): MoveTarget => (creatorId && qaCreators.includes(creatorId) ? 'Ready for QA' : 'Done')
-
-export const movesOf = (bugs: string[], tickets: { id: string; creatorId?: string | null; creator?: string | null }[], qaCreators: readonly string[]): string =>
-  bugs
-    .map((bug) => {
-      const ticket = tickets.find((candidate) => candidate.id === bug)
-      const target = moveTargetOf(ticket?.creatorId, qaCreators)
-      const by = ticket?.creator ? ` (opened by ${ticket.creator}${target === 'Ready for QA' ? ', who QAs it' : ''})` : ''
-      return `${bug} to "${target}"${by}`
-    })
-    .join('; ')

@@ -1,3 +1,4 @@
+import { giveTable, isPaused, mayStart, noteRun } from './autopilot.ts'
 import { registerTimer } from './timers.ts'
 import { events } from './events.ts'
 import { randomUUID } from 'node:crypto'
@@ -190,6 +191,7 @@ export const pollProject = async (ticket: string): Promise<void> => {
         labels: entry.labels ?? [],
         creatorId: entry.creatorId ?? null,
       }))
+    const seen = projectOf(await read(), ticket).bugs
     await change((stored) => {
       const before = projectOf(stored, ticket)
       const known = withBugsSeen(before.known, bugs, now, before.lastPollAt === null)
@@ -198,6 +200,7 @@ export const pollProject = async (ticket: string): Promise<void> => {
       const next = { ...stored, projects: { ...stored.projects, [ticket]: { ...before, known, bugs, lastPollAt: now, pollError: null, done } } }
       return fresh.reduce((state, bug) => logged(state, ticket, `New bug ticket ${bug.id}: ${bug.title}${bug.creator ? ` (from ${bug.creator})` : ''}`, bug.url), next)
     })
+    afterPoll(ticket, seen, bugs)
     if (projectOf(await read(), ticket).settings.auto) await trackMerges(ticket)
   } catch (failure) {
     const reason = (failure instanceof Error ? failure.message : String(failure)).slice(0, 240)
@@ -257,7 +260,9 @@ const tick = async () => {
     }
     for (const rollout of (await read()).rollouts) {
       const due = (rollout.state === 'waiting' || rollout.state === 'blocked') && Date.parse(rollout.nextCheckAt) <= Date.now()
-      if (due && projectOf(stored, rollout.ticket).settings.auto) await checkRollout(rollout)
+      if (!due || (await mayStart(rollout.ticket, projectOf(stored, rollout.ticket).settings.auto, 'check-demo')).do !== 'run') continue
+      await checkRollout(rollout)
+      if (rollout.checks === 0) await noteRun({ project: rollout.ticket, action: 'watch', key: `watch:${rollout.id}`, run: rolloutKey(rollout.id), text: `Autopilot watches #${rollout.number} until it is on demo` })
     }
   } catch (error) {
     console.error('[pr-review] automation tick failed', error)
@@ -301,7 +306,9 @@ export const automationFacts = async () => {
   return { projects, rollouts: stored.rollouts, log: stored.log }
 }
 
-export const isAutomatic = async (ticket: string): Promise<boolean> => projectOf(await read(), ticket).settings.auto
+export const isAutomatic = async (ticket: string): Promise<boolean> => projectOf(await read(), ticket).settings.auto && !(await isPaused())
+
+export const projectSwitch = async (ticket: string): Promise<boolean> => projectOf(await read(), ticket).settings.auto
 
 export const loadAutomation = async (ticket: string): Promise<AutomationView> => {
   const stored = await read()
@@ -384,9 +391,16 @@ export const dismissNotice = async (body: Record<string, unknown>): Promise<{ no
   return automationNotices()
 }
 
-export const watchNewProject = async (ticket: string): Promise<void> => {
+export const setSwitch = async (ticket: string, auto: boolean): Promise<void> => {
   await change((stored) => {
     const before = projectOf(stored, ticket)
-    return { ...stored, projects: { ...stored.projects, [ticket]: { ...before, settings: { ...before.settings, auto: true } } } }
+    return before.settings.auto === auto && stored.projects[ticket] ? stored : { ...stored, projects: { ...stored.projects, [ticket]: { ...before, settings: { ...before.settings, auto } } } }
   })
+}
+
+export const watchNewProject = async (ticket: string, wanted?: boolean): Promise<void> => setSwitch(ticket, wanted ?? (await giveTable(ticket)).on)
+
+let afterPoll: (ticket: string, before: BugTicket[], after: BugTicket[]) => void = () => undefined
+export const onBugsPolled = (follow: typeof afterPoll) => {
+  afterPoll = follow
 }
