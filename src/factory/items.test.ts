@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { bugSubject } from '../hub/devtest'
 import type { HubPr, HubProject, HubTicket } from '../hub/hub'
 import type { Job } from '../hub/jobs'
 import { emptyWork, type Slice } from '../work/work'
@@ -146,6 +147,22 @@ describe('verify and close', () => {
     const found = item({ projects: [project([merged(1, 5)])], jobs: [job({ kind: 'devtest', subject: 'AB-1', startedAt: ago(2), result: report })] })
     expect(found.next).toMatchObject({ text: 'Next: you, go through 1 bug of the dev test', sub: expect.stringContaining('1 of 2 passed') })
     expect(found.children).toMatchObject([{ id: 'bug:dt:j1:0', title: 'Blank page', stage: 'decide' }])
+    const bug = item({ projects: [project([merged(1, 5)])], jobs: [job({ kind: 'devtest', subject: 'AB-1', startedAt: ago(2), result: report })] }, 'bug:dt:j1:0')
+    expect(bug).toMatchObject({ project: 'AB-1', next: { action: { do: 'ticket' } } })
+  })
+
+  test('its new ticket has a page before Linear is read again', () => {
+    const report = { passed: 1, failed: 1, cases: [], bugs: [{ title: 'Blank page', summary: 'x', area: 'frontend', sure: true }], questions: [] }
+    const made = job({ id: 'j2', kind: 'ticket', subject: bugSubject('Blank page'), result: { id: 'AB-77', url: '' } })
+    const over = { projects: [project([merged(1, 5)])], jobs: [job({ kind: 'devtest', subject: 'AB-1', startedAt: ago(2), result: report }), made] }
+    expect(item(over, 'bug:dt:j1:0')).toMatchObject({ id: 'bug:AB-77', ticket: 'AB-77', project: 'AB-1', title: 'Blank page', next: { text: 'Next by itself: read AB-77 from Linear' } })
+  })
+
+  test('a request you are not interested in is archived, so it can be put back', () => {
+    const request = { id: 'I-1', title: 'Show the reason', detail: '', link: '', status: 'todo' as const, ignored: true, news: null, update: '', firstSeenAt: ago(9), updatedAt: ago(9), research: null, researchedAt: null, prUrl: null }
+    const over = { projects: [project([merged(1, 5)])], improvements: { 'AB-1': [request] } }
+    expect(item(over, 'task:imp:AB-1:I-1').group).toBe('archived')
+    expect(item(over).children).toEqual([])
   })
 
   test('a finished parent ticket is finished, and an open bug brings it back to Verify', () => {

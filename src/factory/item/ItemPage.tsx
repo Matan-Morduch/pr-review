@@ -2,7 +2,8 @@ import { type ReactNode, useState } from 'react'
 import { changeImprovement, investigateAlert, requestJob, changeRollouts, runWorkStep, saveBugHold, startFreshLead, startWait, stopWait, updateWork, waitAgainFor, pingSupport, pollAutomation, dismissDevtestBug } from '../../api'
 import type { JobView, WaitsView, WorkView } from '../../api'
 import type { AutomationView } from '../../hub/automation'
-import { ticketRequest } from '../../hub/devtest'
+import { bugContext } from '../../hub/devtest'
+import { lastDevtestOf } from '../../hub/improvements'
 import type { Improvement } from '../../hub/improvements'
 import type { JobRequest } from '../../hub/jobs'
 import { openPage } from '../../lib/pageHistory'
@@ -30,7 +31,9 @@ import { AlertCard, DraftSheet, FindingCard, IdeaSoFar, TaskPlan } from './Kinds
 import { AlertFacts } from './AlertFacts'
 import { Machines } from './Machines'
 import { PlanAgain, Reading } from './Reading'
+import { BugStory, TicketSheet } from './BugStory'
 import { Report } from './Report'
+import { Request } from './Request'
 import { Sessions } from './Sessions'
 import { Stack } from './Stack'
 import { readKept, saveKept } from './store'
@@ -56,7 +59,7 @@ const Track = ({ steps }: { steps: TrackStep[] }) => (
   </ol>
 )
 
-type Open = 'close' | 'run' | 'wait' | 'hold' | 'rename' | 'hand-over' | 'not-a-bug' | 'draft' | 'revert' | 'sessions' | null
+type Open = 'close' | 'run' | 'wait' | 'hold' | 'ticket' | 'rename' | 'hand-over' | 'not-a-bug' | 'draft' | 'revert' | 'sessions' | null
 
 const FOLDED = 8
 
@@ -134,7 +137,7 @@ const Ask = ({ title, note, label, placeholder, initial = '', go, onClose, optio
 }
 
 const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) => {
-  const { item, finding, timeline, chat } = data
+  const { item, finding, timeline } = data
   const owner = item.kind === 'feature' ? item.ticket : item.project
   const isProject = owner !== null && (item.kind !== 'feature' || item.tickets.length > 0)
   const work = useResource<WorkView>(item.workId ? `/work/item?id=${encodeURIComponent(item.workId)}` : null, 4000)
@@ -167,7 +170,17 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
   const improvement = item.id.startsWith('task:imp:') ? { project: item.id.split(':')[2], id: item.id.split(':')[3] } : null
   const requests = useResource<{ items: Improvement[] }>(improvement ? `/automation/improvements?ticket=${encodeURIComponent(improvement.project)}` : null)
   const request = requests.data?.items.find((candidate) => candidate.id === improvement?.id)
-  const found = item.id.startsWith('bug:dt:') ? findingsOf({ ...EMPTY_WORLD, jobs: allJobs }, allJobs.find((candidate) => candidate.id === item.id.split(':')[2]) ?? ({ result: null, ticket: '' } as unknown as JobView))[Number(item.id.split(':')[3])] : undefined
+  const findingOf = (id: string | undefined) => {
+    const [, kind, jobId, at] = (id ?? '').split(':')
+    const job = kind === 'dt' ? allJobs.find((candidate) => candidate.id === jobId) : undefined
+    const entry = job && findingsOf({ ...EMPTY_WORLD, jobs: allJobs }, job)[Number(at)]
+    return entry && { job, bug: entry.bug }
+  }
+  const found = findingOf(item.id)
+  const story = found ?? findingOf(item.aliases.find((alias) => alias.startsWith('bug:dt:')))
+  const tested = request ? (lastDevtestOf(request.id, allJobs) as JobView | undefined) : undefined
+  // A bug without a ticket has no session of its own yet: one conversation answers about all of them.
+  const chat: ItemChat | null = data.chat ?? (found && owner ? { via: 'bug', work: null, project: owner, bug: found.bug.title, machine: item.machine, health: null } : null)
   const bug = item.ticket ?? ''
   const alertOf = async () => {
     const stored = await call<{ alerts: { link: string; title: string }[] }>('/work/alerts')
@@ -241,7 +254,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
       case 'review-draft':
         return setOpen('draft')
       case 'ticket':
-        return found && owner ? run(() => requestJob(owner, ticketRequest(found.bug, undefined, found.job.id))) : undefined
+        return setOpen('ticket')
       case 'retry':
         return info.job ? run(() => call('/agents/retry', { id: info.job })) : view?.step ? step(view.step.name) : undefined
       case 'reply':
@@ -328,7 +341,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
       <button type="button" onClick={() => setOpen('close')}>
         Close…
       </button>
-      <button type="button" onClick={() => void run(() => call('/item/mark', { id: item.id, archived: !archived }))}>
+      <button type="button" onClick={() => void run(() => (improvement ? changeImprovement(improvement.project, { id: improvement.id, ignored: !archived }) : call('/item/mark', { id: item.id, archived: !archived })))}>
         {archived ? 'Bring it back' : 'Archive'}
       </button>
     </Menu>
@@ -431,26 +444,12 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
       {view && scope && <Cards work={view} scope={scope} saved={refresh} />}
       {view && item.kind === 'feature' && !view.launch && <Audits work={view} saved={refresh} />}
       {view && item.kind === 'task' && <TaskPlan work={view} saved={refresh} act={run} />}
-      {request && (
-        <section className="sf-card" aria-label="The request">
-          <h3>What is asked</h3>
-          <p>{request.detail}</p>
-          {request.link && (
-            <a href={request.link} target="_blank" rel="noreferrer">
-              Open the thread
-            </a>
-          )}
-          {request.research && (
-            <details open>
-              <summary>Research</summary>
-              <pre className="sf-code">{request.research}</pre>
-            </details>
-          )}
-        </section>
-      )}
+      {request && improvement && <Request request={request} project={improvement.project} jobs={allJobs} ask={job} act={run} />}
+      {story && <BugStory bug={story.bug} job={story.job} />}
       {view?.launch && item.rows.some((row) => row.kind === 'slice') && <Machines />}
       <Stack item={item} act={perform} updating={updating} setUpdating={setUpdating} />
-      {report && owner && <Report job={report} jobs={allJobs} project={owner} channel={automation.data?.settings.slackChannel ?? null} saved={refresh} />}
+      {report && owner && <Report job={report} jobs={allJobs} project={owner} channel={channel} fullstack={automation.data?.settings.fullstack ?? null} saved={refresh} />}
+      {tested?.state === 'done' && owner && <Report job={tested} jobs={allJobs} project={owner} channel={channel} fullstack={automation.data?.settings.fullstack ?? null} title="Dev test of this request" saved={refresh} />}
       {item.children.some((child) => !child.id.startsWith('bug:dt:')) && (
         <>
           <Label>Bugs and requests</Label>
@@ -475,7 +474,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
   return (
     <div className={['sf-item', chat ? '' : 'alone', wide ? 'wide-chat' : ''].filter(Boolean).join(' ')}>
       {main}
-      {chat && <Chat key={`${chat.via}:${chat.work}:${chat.bug}:${chat.project}`} chat={chat} ticket={item.ticket} work={view} jobs={allJobs} wide={wide} setWide={setWide} reload={refresh} focus={focus} />}
+      {chat && <Chat key={`${chat.via}:${chat.work}:${chat.bug}:${chat.project}`} chat={chat} ticket={item.ticket} work={view} jobs={allJobs} wide={wide} setWide={setWide} reload={refresh} focus={focus} context={found ? bugContext(found.bug, found.job.id) : undefined} />}
       {open === 'close' && <CloseSheet item={item} onClose={() => setOpen(null)} onDone={refresh} openReport={isProject && item.kind === 'feature' ? runNow({ kind: 'done-report', subject: item.ticket ?? '', input: {} }) : null} />}
       {open === 'sessions' && <Sessions item={item} work={view} jobs={allJobs} onClose={() => setOpen(null)} />}
       {open === 'draft' && view && <DraftSheet work={view} onClose={() => setOpen(null)} saved={refresh} />}
@@ -502,6 +501,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
           <WaitSheet ticket={item.ticket ?? ''} onClose={() => setOpen(null)} start={(body) => run(() => startWait(body))} />
         ))}
       {open === 'rename' && <Ask title="Rename" note="Only its name in this app." label="Name" initial={item.title} go={{ label: 'Rename', run: (title) => run(() => updateWork(item.workId ?? '', { title })) }} onClose={() => setOpen(null)} />}
+      {open === 'ticket' && found && <TicketSheet bug={found.bug} job={found.job} fullstack={automation.data?.settings.fullstack ?? null} ask={job} onClose={() => setOpen(null)} />}
       {open === 'hold' && (
         <Ask
           title="Hold"
