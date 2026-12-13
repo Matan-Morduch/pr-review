@@ -275,6 +275,12 @@ export const InboxPage = () => {
       }
       actions={
         <>
+          {row.bucket === 'new' && (
+            <span className="sf-on-hover">
+              <Btn onClick={() => snooze(row, snoozeChoices(new Date())[0].until, '1 hour')}>Snooze</Btn>
+              <Btn onClick={() => clear(row)}>Clear</Btn>
+            </span>
+          )}
           {row.secondary.map((action) => button(row, action, false))}
           {button(row, row.primary, position === 0)}
           <Menu label={`More for ${row.title}`}>

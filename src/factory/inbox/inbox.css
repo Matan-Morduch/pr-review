@@ -1,2 +1,5 @@
 .sf-inbox-answer { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; color: var(--sf-text); font-size: 1rem; }
 .sf-inbox-answer p { color: var(--sf-red); margin: 0; }
+.sf-on-hover { display: none; gap: 6px; }
+.sf-row:is(:hover, :focus-within, .selected) .sf-on-hover { display: inline-flex; }
+@media (hover: none) { .sf-on-hover { display: none !important; } }

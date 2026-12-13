@@ -12,13 +12,22 @@ await page.addInitScript(() => {
 await scene('the Inbox has the one count', async () => {
   await go('/?at=inbox')
   await see('Blocked on you · most blocking first')
-  const blocked = await count()
-  if ((await page.locator('.sf-count').innerText()) !== String(blocked)) throw new Error('the sidebar count differs from the Inbox')
-  if (!(await page.title()).startsWith(`(${blocked})`)) throw new Error(`the tab title is ${await page.title()}`)
+  const same = async () => {
+    const blocked = await count()
+    const said = [await page.locator('.sf-count').innerText(), /^\((\d+)\)/.exec(await page.title())?.[1], /^(\d+) blocked/.exec(await page.locator('.sf-title .sf-muted').innerText())?.[1]]
+    return said.every((text) => text === String(blocked)) ? null : `sidebar ${said[0]}, tab ${said[1]}, page ${said[2]}, server ${blocked}`
+  }
+  // The first answer comes before the slow sources are read, so give the counts a moment to settle.
+  let wrong = await same()
+  for (let tries = 0; wrong && tries < 10; tries += 1) {
+    await page.waitForTimeout(1000)
+    wrong = await same()
+  }
+  if (wrong) throw new Error(wrong)
 })
 await scene('while you were away', async () => {
   await see('While you were away')
-  await see(/merged #14734/)
+  await see(/opened 2 draft fixes.*merged #14734/)
 })
 await scene('most blocking first', async () => {
   const first = await page.locator('[data-row]').first().innerText()
@@ -35,7 +44,12 @@ await scene('Resolve opens the PR on the stopped merge', async () => {
   await see(/Merge stopped/i)
 })
 await scene('you tell Claude how, and the queue takes over', async () => {
-  await api('/merge-queue/retry?ref=14166', { hint: "Keep master's fallback and add a test for the missing method." })
+  await page.getByRole('button', { name: 'Tell Claude how' }).click()
+  await page.locator('textarea').last().fill("Keep master's fallback and add a test for the missing method.")
+  await page.getByRole('button', { name: /^Try again/ }).last().click()
+  await page.waitForTimeout(800)
+  const { entries } = await api('/merge-queue')
+  if (entries.find((entry) => entry.number === 14166)?.state !== 'queued') throw new Error('the queue did not take over again')
 })
 await scene('the row is gone by itself', async () => {
   await go('/?at=inbox')
@@ -43,8 +57,8 @@ await scene('the row is gone by itself', async () => {
   await gone(/Merge stopped · #14166/)
 })
 await scene('snooze a row in New for you', async () => {
-  await row('#13839').getByRole('button', { name: /^More for/ }).click()
-  await page.getByRole('button', { name: 'Snooze: 1 hour' }).click()
+  await row('#13839').hover()
+  await row('#13839').getByRole('button', { name: 'Snooze', exact: true }).click()
   await see(/Snoozed: 1 hour/)
 })
 await scene('snoozed rows wait under Later', async () => {

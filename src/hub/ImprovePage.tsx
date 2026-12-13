@@ -183,9 +183,6 @@ export const ImproveContent = () => {
   const elapsed = useElapsed(running ? (run?.startedAt ?? null) : null)
   const runState = run ? `${run.id}:${run.status}` : null
   useEffect(() => {
-    document.title = 'Improving the tool — PR Review'
-  }, [])
-  useEffect(() => {
     if (runState) void act(fetchImprove)
   }, [runState, act])
   const liveText = running ? run.events.filter((event) => event.t === 'text').map((event) => event.text).join('\n\n') : ''
@@ -365,11 +362,16 @@ export const ImproveContent = () => {
   )
 }
 
-export const ImprovePage = () => (
+export const ImprovePage = () => {
+  useEffect(() => {
+    document.title = 'Improving the tool — PR Review'
+  }, [])
+  return (
   <div className="app">
     <HubTopBar crumbs={[{ label: 'Hub', href: '?' }, { label: 'Improving the tool' }]} />
     <Drawer current={{}} />
     <ImproveContent />
     <FindBar />
   </div>
-)
+  )
+}

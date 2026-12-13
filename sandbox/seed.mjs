@@ -1,7 +1,7 @@
 // Made-up data for the sandbox. Usage: node sandbox/seed.mjs <sandbox folder>
 // Every name, ticket and PR here is fictional. Ages are counted back from now, so "2 h ago" always reads the same.
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { parsePatch } from '../src/lib/diff.ts'
@@ -81,7 +81,7 @@ const returnFiles = [
 /* ---------- tickets and PRs ---------- */
 const tickets = [
   { id: 'ANCR-5737', title: 'Return an ad-hoc invoice', state: 'In Progress', assignee: 'Alex Reviewer', createdAt: ago(20 * DAY), description: 'A vendor can return an ad-hoc invoice after it was paid.' },
-  { id: 'ANCR-5790', title: 'Return: first story', state: 'In Review', parent: 'ANCR-5737', assignee: 'Alex Reviewer' },
+  { id: 'ANCR-5790', title: 'Return: first story', state: 'Ready for QA', parent: 'ANCR-5737', assignee: 'Alex Reviewer' },
   { id: 'ANCR-9112', title: 'Late fee rounding', state: 'Todo', parent: 'ANCR-5737', labels: ['Bug'], creator: 'Quinn Tester', createdAt: ago(3 * HOUR), description: 'The late fee of a 3-decimal currency rounds up. Expected 1.234, shown 1.24.' },
   { id: 'ANCR-8052', title: 'Bulk create: pricing from history', state: 'In Progress', assignee: 'Alex Reviewer', createdAt: ago(60 * DAY) },
   { id: 'ANCR-8061', title: 'Bulk create: import', state: 'Done', parent: 'ANCR-8052' },
@@ -174,6 +174,14 @@ data('waits.json', { waits: [{ ticket: 'ANCR-8052', reason: 'Product confirms th
 data('work-alerts.json', { alerts: [{ channel: '#production', link: 'https://sandbox.slack.com/archives/C2/p1700000000000300', at: ago(2 * HOUR), title: 'Agreement PDF render failed', source: 'sentry', handled: false }], loadedAt: ago(30 * MIN), error: null, removed: [] })
 data('work-check.json', { lastDay: new Date(now).toISOString().slice(0, 10) })
 data('slack-channels.json', { channels: ['#returns', '#production', '#alerts'], loadedAt: ago(HOUR), error: null })
+const event = (id, age, type, over) => ({ id: `seed-${id}`, at: ago(age), type, by: 'app', ...over })
+const history = [
+  event('fix-1', 7 * HOUR, 'job.done', { ticket: 'ANCR-5737', text: 'Fix a backend bug · ANCR-9112: pull request #14790 opened', data: { kind: 'fix', job: 'job-fix-9112' } }),
+  event('fix-2', 6 * HOUR, 'job.done', { ticket: 'ANCR-8725', text: 'Fix a backend bug · ANCR-9120: pull request #14791 opened', data: { kind: 'fix', job: 'job-fix-9120' } }),
+  event('merge', 5 * HOUR, 'merge.merged', { pr: `${REPO}#14734`, ticket: 'ANCR-5737', where: 'github', text: 'Merged #14734 into master', url: `https://github.com/${REPO}/pull/14734`, data: { title: 'S1 Story 1 test and the return' } }),
+  event('move', 4 * HOUR, 'ticket.moved', { ticket: 'ANCR-5790', where: 'linear', text: 'Moved ANCR-5790 to Ready for QA', data: { from: 'In Review', to: 'Ready for QA' }, undo: { kind: 'ticket-state', data: { ticket: 'ANCR-5790', from: 'In Review', to: 'Ready for QA' } } }),
+]
+appendFileSync(path.join(root, 'data', 'events.jsonl'), history.map((entry) => `${JSON.stringify(entry)}\n`).join(''))
 data('desk.json', { since: ago(30 * DAY), marks: {}, areas: {} })
 data('order-log.json', {
   entries: [
