@@ -232,6 +232,13 @@ describe('the whole Inbox', () => {
     expect(found.count).toBe(3)
   })
 
+  it('a healthy production check is news, one that needs you blocks', () => {
+    const check = (id: string, verdict: string) => ({ id, ticket: 'ANCR-1', kind: 'monitor' as const, subject: 'production', input: {}, state: 'done' as const, by: 'app' as const, createdAt: before(5), startedAt: before(5), finishedAt: before(4), result: { released: true, verdict, summary: 'Numbers', needs: ['Open the flag', 'Tell QA'] }, answer: '', seen: false })
+    const healthy = inboxOf(facts({ projects: [project([])], jobs: [check('a', 'healthy')] }))
+    expect([healthy.count, healthy.fresh.map((row) => row.detail)]).toEqual([0, ['Open the flag · and 1 more']])
+    expect(inboxOf(facts({ projects: [project([])], jobs: [check('b', 'needs you')] })).count).toBe(1)
+  })
+
   it('work that waits for somebody is quiet, and counted', () => {
     const wait: Wait = { ticket: 'ANCR-1', reason: 'r', thread: null, since: before(10), until: before(-999), state: 'waiting', checkedAt: null, reply: null, ping: null, pingSentAt: null }
     const inbox = inboxOf(facts({ projects: [project([pr(10, 'ready'), pr(11, 'approved')])], waits: [wait], queue: [queued(11, { state: 'stopped' })] }))

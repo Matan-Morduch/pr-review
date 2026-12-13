@@ -488,7 +488,14 @@ const otherJobRow = (context: Context, job: Job): InboxRow[] => {
     if (job.kind === 'research' || job.kind === 'build') return []
     return [rowOf({ ...base, rule: 'failed-step', bucket: 'blocked', what: 'A run failed', detail: `${JOB_TITLE[job.kind]}: ${job.state === 'failed' ? failureLine(job.answer) : 'its answer could not be read'}`, tone: 'stopped', secondary: [ask('Try again', 'POST', '/api/agents/retry', { id: job.id }), seen] })]
   }
-  if (job.kind === 'monitor') return [rowOf({ ...base, rule: 'failed-check', bucket: 'blocked', what: 'Production check needs you', why: 'the check in production found something' })]
+  if (job.kind === 'monitor') {
+    const needs = Array.isArray(job.result.needs) ? job.result.needs.map(text).filter(Boolean) : []
+    const detail = needs.length > 0 ? `${needs[0]}${needs.length > 1 ? ` · and ${needs.length - 1} more` : ''}` : base.detail
+    // A healthy feature can still have a loose end. That is worth knowing, but nothing waits on it.
+    return text(job.result.verdict) === 'needs you'
+      ? [rowOf({ ...base, rule: 'failed-check', bucket: 'blocked', what: 'Production check needs you', detail, why: 'the check in production found something' })]
+      : [rowOf({ ...base, rule: 'report', bucket: 'new', what: 'Production check · healthy', detail })]
+  }
   if (job.kind === 'replies') return [rowOf({ ...base, rule: 'wait-over', bucket: 'blocked', what: 'A question came back', primary: open('Open', projectHref(project)) })]
   if (job.kind === 'implement') return /\/pull\/\d+/.test(text(job.result.prUrl)) ? [] : [rowOf({ ...base, rule: 'failed-step', bucket: 'blocked', what: 'No pull request came out', tone: 'stopped' })]
   if (job.kind === 'devtest') return [rowOf({ ...base, rule: 'report', bucket: 'new', what: 'Dev test finished' })]
@@ -644,7 +651,10 @@ const laterSteps = (context: Context): InboxRow[] => {
 const SPEAKS_WHILE_WAITING = new Set<InboxRule>(['merge-stopped', 'session', 'wait-over', 'machine', 'timer', 'unreachable', 'budget', 'reopened'])
 
 const age = (row: InboxRow) => (row.since ? Date.parse(row.since) : Number.MAX_SAFE_INTEGER)
-const mostBlockingFirst = (left: InboxRow, right: InboxRow) => right.blocks - left.blocks || age(left) - age(right) || left.key.localeCompare(right.key)
+// Rows that hold up as much as each other go in the order the rule lists them, so a week-old failed run never sits above a question from today.
+const RULE_ORDER: readonly InboxRule[] = ['machine', 'timer', 'unreachable', 'merge-stopped', 'merge-waits', 'changed', 'question', 'replies', 'update-stopped', 'decision', 'session', 'proposal', 'budget', 'alert', 'review', 'changes-requested', 'wait-over', 'failed-check', 'reopened', 'failed-step']
+const rank = (row: InboxRow) => (RULE_ORDER.includes(row.rule) ? RULE_ORDER.indexOf(row.rule) : RULE_ORDER.length)
+const mostBlockingFirst = (left: InboxRow, right: InboxRow) => right.blocks - left.blocks || rank(left) - rank(right) || age(left) - age(right) || left.key.localeCompare(right.key)
 
 export const inboxRows = (facts: InboxFacts): InboxRow[] => {
   const prs = placesOf(facts)
