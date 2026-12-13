@@ -2,6 +2,8 @@ import { registerTimer, timerStates } from './timers.ts'
 import { attachPr } from './attachedPrs.ts'
 import { events, eventsRoute } from './events.ts'
 import { placeNewLines } from './placeOrder.ts'
+import { placeLandedCommits } from './landedCommits.ts'
+import { isPaused, limitToday, noteRun } from './autopilot.ts'
 import { mayPlace, withOrderUndone } from '../src/review/orderUndo.ts'
 import { itemsRoute } from './items.ts'
 import { autopilotRoute } from './autopilotRun.ts'
@@ -566,17 +568,25 @@ const placeFor = (ref: PrRef) =>
   })
 
 // Commits that land while the page is closed. The hub already knows every head, so this asks GitHub nothing by itself.
-const placeLandedCommits = async () => {
-  for (const pr of (await loadHub(false)).projects.flatMap((project) => project.prs)) {
-    const ref = parsePrRef(`${pr.repo}#${pr.number}`, DEFAULT_REPO)
-    if (!ref || pr.state !== 'open') continue
-    const state = { ...emptyReview(), ...((await readJson(reviewFile(ref))) as Partial<ReviewState> | null) }
-    if (!mayPlace(state, pr.headSha).place) continue
-    const outcome = await placeFor(ref).catch((error: unknown) => `failed: ${error instanceof Error ? error.message : String(error)}`)
-    console.log(`[pr-review] ${keyOf(ref)} new commits: ${outcome}`)
-  }
-}
-registerTimer({ name: 'place-new-lines', label: 'New commits on PRs you are reading', everyMs: 3 * 60_000, safety: 'outward', run: placeLandedCommits })
+const FIRST_WAIT_S = 30 * 60
+const landed = () =>
+  placeLandedCommits({
+    file: path.join(DATA_DIR, 'placed-heads.json'),
+    isStopped: async () => (await isPaused()) || (await limitToday()) !== null,
+    openPrs: async () => {
+      const { projects } = await loadHub(false)
+      if (projects.some((project) => project.error) && process.uptime() < FIRST_WAIT_S) return null
+      return projects.flatMap((project) => project.prs.filter((pr) => pr.state === 'open').map((pr) => ({ key: `${pr.repo}#${pr.number}`, project: project.ticket, headSha: pr.headSha, status: pr.status })))
+    },
+    hasNewLines: async ({ key, headSha }) => {
+      const ref = parsePrRef(key, DEFAULT_REPO)
+      return ref !== null && mayPlace({ ...emptyReview(), ...((await readJson(reviewFile(ref))) as Partial<ReviewState> | null) }, headSha).place
+    },
+    running: () => runningKeys('order').length,
+    place: ({ key }) => placeFor(parsePrRef(key, DEFAULT_REPO) as PrRef),
+    started: ({ key, project }) => noteRun({ project, action: 'watch', key: `place:${key}`, run: `place:${key}`, text: `Claude places the new lines of ${key.slice(key.indexOf('#'))}` }),
+  })
+registerTimer({ name: 'place-new-lines', label: 'New commits on PRs you are reading', everyMs: 3 * 60_000, safety: 'outward', run: landed })
 
 const resumedRuns = resumeKeptRuns((_key, _run, followUp) =>
   isReviewFollowUp(followUp) ? afterReview(followUp) : isOrderFollowUp(followUp) ? afterOrder(followUp) : isMergeFixFollowUp(followUp) ? afterMergeFix(followUp) : isExplainFollowUp(followUp) ? afterExplain(followUp) : isOrchestratorFollowUp(followUp) ? afterOrchestrator(followUp) : isRolloutFollowUp(followUp) ? afterRollout(followUp) : isHandoffFollowUp(followUp) ? afterHandoff(followUp) : isJobFollowUp(followUp) ? afterJob(followUp) : isWorkFollowUp(followUp) ? afterWork(followUp) : isAlertsFollowUp(followUp) ? afterAlerts(followUp) : isWaitFollowUp(followUp) ? afterWaits(followUp) : isBtwFollowUp(followUp) ? afterBtw(followUp) : isPreReviewFollowUp(followUp) ? afterPreReviewRun(followUp) : isRuleFollowUp(followUp) ? afterRule(followUp) : undefined,
