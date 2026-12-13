@@ -13,6 +13,8 @@ writeFileSync(
   path.join(folder, 'answers.json'),
   JSON.stringify([
     { match: 'Flow review run', tools: [tool('Read', { file_path: 'services/billing/return.go' }), tool('Edit', { file_path: 'services/billing/return.go' }), tool('Bash', { command: 'go test ./billing/...' })], delayMs: 300_000, text: 'Done.' },
+    { match: 'Short run', delayMs: 5000, text: 'Done.' },
+    { match: 'And keep the test', text: 'The test stays.' },
     { match: 'Investigate bug', tools: [tool('Grep', { pattern: 'lateFee' })], delayMs: 300_000, text: 'Done.' },
   ]),
 )
@@ -55,6 +57,9 @@ await scene('Open the review run', async () => {
 await scene('The run opens as its transcript, with Message and Retry', async () => {
   await see('Read services/billing/return.go', sheet)
   await see('Bash go test ./billing/...', sheet)
+  await sheet.getByRole('button', { name: 'The whole session' }).click()
+  await see('Flow review run', sheet)
+  await sheet.getByRole('button', { name: 'Only this turn' }).click()
   await sheet.getByLabel('Message this run').fill('Keep the old name')
   await page.reload()
   assert.equal(await sheet.getByLabel('Message this run').inputValue(), 'Keep the old name', 'a half-written message survives a reload')
@@ -76,6 +81,20 @@ await scene('Stop keeps the transcript, Retry starts it again', async () => {
   await sheet.getByRole('button', { name: 'Stop', exact: true }).waitFor()
   await page.keyboard.press('Escape')
   await section('Now').locator('.sf-row').filter({ hasText: 'Review run · #14737' }).waitFor()
+})
+await scene('A message to a working run is sent when its turn ends', async () => {
+  const other = 'anchor-g/mono#14738'
+  const { target } = (await api(`/review?ref=${encodeURIComponent(PR)}`)).review
+  await api(`/review?ref=${encodeURIComponent(other)}`, { target: { ...target, sessionId: crypto.randomUUID() }, cycles: [], chat: [], questions: [], nextCommentId: 1, handledRuns: [], revision: 1 }, 'PUT')
+  const { review } = await api(`/review?ref=${encodeURIComponent(other)}`)
+  await api(`/claude/run?ref=${encodeURIComponent(other)}`, { kind: 'review', prompt: 'Short run', path: review.target.cwd, sessionId: review.target.sessionId, resume: true })
+  await go(`/?at=activity&run=${encodeURIComponent(other)}`)
+  await sheet.getByLabel('Message this run').fill('And keep the test')
+  await sheet.getByRole('button', { name: 'Message', exact: true }).click()
+  await see(/Your message waits for this turn to end/, sheet)
+  await see('The test stays.', sheet)
+  await gone(/Your message waits for this turn to end/, sheet)
+  await page.keyboard.press('Escape')
 })
 await scene('Merging: one PR at a time with its steps, and Stop merging', async () => {
   await chip('Merging')
@@ -139,12 +158,24 @@ await scene('The Log has every write and where it wrote; Undo moves the ticket b
   await see(/undone \d\d:\d\d/, move)
   assert.equal(state(), 'In Review')
 })
+await scene('Waiting to send: a message can still be stopped', async () => {
+  const item = { id: 'send-1', key: 'handover:ANCR-9112', action: 'handover', project: 'ANCR-5737', subject: 'ANCR-9112', title: 'Hand ANCR-9112 over to Dana Frontend', why: 'a frontend bug, confident', doing: { type: 'job', request: { kind: 'handover', subject: 'ANCR-9112', input: {} } }, message: true, queuedAt: new Date().toISOString(), state: 'waiting' }
+  writeFileSync(path.join(folder, 'data', 'send-queue.json'), JSON.stringify({ items: [item] }))
+  await chip('Waiting to send')
+  await page.reload()
+  const line = row('Hand ANCR-9112 over to Dana Frontend')
+  await see(/written \d\d:\d\d by Autopilot · goes out/, line)
+  await line.getByRole('button', { name: 'Cancel' }).click()
+  await see('Nothing waits to go out')
+})
 await scene('Pause all stops what starts by itself, and starts it again', async () => {
-  await page.getByRole('button', { name: 'Pause all' }).click()
-  await see('Autopilot paused')
+  const main = page.getByRole('main')
+  await main.getByRole('button', { name: 'Pause all' }).click()
+  await see('Autopilot paused', main)
+  await see('Autopilot paused', page.getByRole('navigation', { name: 'Places' }))
   assert.ok((await api('/autopilot')).paused)
-  await page.getByRole('button', { name: 'Start again' }).click()
-  await see('Autopilot on')
+  await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Start again' }).click()
+  await see('Autopilot on', main)
   assert.equal((await api('/autopilot')).paused, null)
 })
 await scene('This week: the factory measures beside last week', async () => {

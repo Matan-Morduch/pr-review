@@ -1,5 +1,5 @@
 import { openPage } from '../../lib/pageHistory'
-import { call, useResource } from '../shell/api'
+import { useResource } from '../shell/api'
 import { placeLink } from '../shell/routes'
 import { Btn, Chips, Stats, Title } from '../ui/kit'
 import { type CiToday, ciText, groupRuns, moneyText, type RunRow } from './activityView'
@@ -7,7 +7,8 @@ import { LogView } from './LogView'
 import { MachinesView } from './MachinesView'
 import { MergingView } from './MergingView'
 import { NowView } from './NowView'
-import { tried, Trouble } from './parts'
+import { Trouble } from './parts'
+import { useAutopilot } from './PauseFooter'
 import { RunSheet } from './RunSheet'
 import { type SendEntry, SendView } from './SendView'
 import { WatchingView } from './WatchingView'
@@ -24,30 +25,23 @@ interface ActivityAnswer {
   ci: CiToday | null
 }
 
-interface AutopilotAnswer {
-  paused: string | null
-  limits: { runsPerDay: number; budgetPerDay: number }
-  today: { runs: number; cost: number }
-}
-
 export const ActivityPage = ({ view: asked }: { view: string }) => {
   const view = VIEWS.find((name) => name === asked) ?? 'now'
   const { data, error, reload } = useResource<ActivityAnswer>('/activity', 5000)
-  const autopilot = useResource<AutopilotAnswer>('/autopilot', 30_000)
+  const autopilot = useAutopilot()
   const sends = useResource<{ items: SendEntry[] }>('/send-queue', 30_000)
   const open = new URLSearchParams(window.location.search).get('run')
   const runs = data?.runs ?? []
   const groups = groupRuns(runs)
-  const { paused = null, limits, today } = autopilot.data ?? {}
+  const { limits, today } = autopilot.data ?? {}
   const ci = ciText(data?.ci ?? null)
   const views = VIEWS.filter((name) => name !== 'waiting' || sends.data || view === 'waiting')
-  const pause = () => tried(() => call('/autopilot/pause', { paused: paused === null }), paused === null ? 'Autopilot is paused. Nothing new starts by itself.' : 'Autopilot works again.').then(autopilot.reload)
   return (
     <div className="sf-page">
-      <Title title="Activity" sub={autopilot.data && (paused === null ? 'Autopilot on' : 'Autopilot paused')}>
+      <Title title="Activity" sub={autopilot.text}>
         {autopilot.data && (
-          <Btn look="primary" onClick={pause}>
-            {paused === null ? 'Pause all' : 'Start again'}
+          <Btn look="primary" onClick={autopilot.toggle}>
+            {autopilot.paused ? 'Start again' : 'Pause all'}
           </Btn>
         )}
       </Title>

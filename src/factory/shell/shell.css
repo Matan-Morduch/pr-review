@@ -17,7 +17,7 @@
 .sf-failed { color: var(--sf-red); font-size: 10px; }
 .sf-side h2 { font-size: 0.82em; color: var(--sf-muted); font-weight: 600; margin: 14px 10px 4px; }
 .sf-side-note { font-size: 0.86em; color: var(--sf-muted); margin: 0 10px; }
-.sf-side footer { margin-top: auto; padding: 10px 4px 0; }
+.sf-side footer { margin-top: auto; padding: 10px 0 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
 .sf-side footer .sf-btn { background: transparent; color: var(--sf-muted); font-weight: 400; }
 .sf-pins, .sf-pin-tree { list-style: none; margin: 0; padding: 0; }
 .sf-pin { display: flex; align-items: center; gap: 4px; border-radius: 7px; padding: 4px 6px; }
