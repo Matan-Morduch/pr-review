@@ -140,3 +140,15 @@ describe('trying a stopped merge again', () => {
     expect(fixPrompt(pr, 'conflicts')).not.toContain('The reviewer adds')
   })
 })
+
+describe('resolving merge conflicts', () => {
+  it('lets Claude resolve every conflict that leaves what the PR does unchanged, and stop only for a behaviour decision', async () => {
+    const { fixPrompt } = await import('./mergeDecision')
+    const prompt = fixPrompt({ number: 14734, headRef: 'me/x', baseRef: 'master' }, 'conflicts')
+    expect(prompt).toContain('Resolve every conflict whose resolution leaves what this PR does unchanged')
+    expect(prompt).toContain('both sides added entries to the same list, enum, registry or map')
+    expect(prompt).toContain('the base renamed, moved or changed the signature of something this PR uses')
+    expect(prompt).toContain('regenerate it')
+    expect(prompt).toContain('Stop only when')
+  })
+})
