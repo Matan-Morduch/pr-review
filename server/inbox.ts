@@ -24,6 +24,7 @@ import { allMachines, DEFAULT_MACHINE, listMachines, machineStatuses } from './m
 import { listMergeQueue } from './mergeQueue.ts'
 import { loadOrchestrator } from './orchestrator.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
+import { preReviewFacts } from './preReview.ts'
 import { timerStates } from './timers.ts'
 import { activeWaits } from './waits.ts'
 import { listWork, loadAlerts } from './work.ts'
@@ -186,6 +187,7 @@ const gatherFacts = async (): Promise<{ facts: InboxFacts; loading: string[] }> 
     toolNotes: notes.value ? newNotes(notes.value.notes, notes.value.lastReviewAt).filter((note) => notes.value?.handled[noteKey(note)] === undefined) : [],
     machines: await machineFacts(machines.value?.statuses ?? [], projects, work.items),
     timers: timerStates(),
+    preReview: await preReviewFacts(projects, hub.value?.viewer ?? ''),
     unreachable: [...readingsDown(readings), ...projectsDown(projects)],
   }
   return { facts, loading: readings.filter((reading) => reading.loading).map((reading) => reading.name) }

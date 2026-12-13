@@ -10,6 +10,7 @@ const RUN_NAME: Record<string, string> = {
   reply: 'Answering a question',
   fields: 'Listing the fields of a type',
   restack: 'Updating the stack',
+  'pre-review-fix': 'Fixing what the pre-review found',
 }
 
 const kindOf = (kind: string) => kind.split(':')[0]

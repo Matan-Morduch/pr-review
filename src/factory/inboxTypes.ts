@@ -246,7 +246,8 @@ export interface UpdateStoppedFact {
 
 export interface PreReviewFact {
   checks: 'green' | 'running' | 'failed'
-  review: 'passed' | 'running' | 'failed'
+  review: 'passed' | 'running' | 'failed' | 'skipped'
+  note?: string
   unreadLines?: number
 }
 

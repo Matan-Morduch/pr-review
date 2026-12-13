@@ -11,6 +11,7 @@ import { SessionChip } from './components/pr/SessionChip'
 import { ConversationKeys, type MoreItem, MoreMenu, PrTop } from './components/pr/PrTop'
 import { OrderHistory } from './components/OrderHistory'
 import { prFactsOf } from './factory/prFacts'
+import { PreReviewNote, usePreReview } from './factory/review/PreReview'
 import { StepTagLine } from './factory/review/StepTags'
 import { useSteps } from './factory/review/useSteps'
 import { type ClaudeView, crumbsOf, placeOf, placeParams, type PrTab, savedTab } from './factory/prPlace'
@@ -600,6 +601,7 @@ export const App = () => {
   const explain = useExplain(data, tab === 'walkthrough')
   const { sections, addComment } = review
   const section = filesMode === 'review' ? review.section : null
+  const preReview = usePreReview(data ? formatPrRef(data.ref) : null)
   const steps = useSteps({ refKey: data ? formatPrRef(data.ref) : null, cycle: review.cycle, sections, parsed, viewed })
   const sectionPosition = section && sections ? sections.findIndex((candidate) => candidate.id === section.id) : -1
   // Folded steps are not walked, unless you are inside one.
@@ -1313,6 +1315,7 @@ export const App = () => {
   const moreItems: MoreItem[][] = [
     [
       item('walkthrough', explain.news === 'ready' ? 'Walkthrough page · ready' : 'Walkthrough page', () => switchTab('walkthrough'), { hint: 'Claude explains the whole PR on one page' }),
+      ...(prIsOpen && !preReview.running ? [item('pre-review', 'Run a pre-review', preReview.start, { hint: 'A fresh Claude session reads this PR and shows you what it finds. It changes nothing.' })] : []),
       item('reload', `Reload${keyHint('reloadPr')}`, reloadCurrent),
     ],
     prIsOpen
@@ -1450,6 +1453,7 @@ export const App = () => {
           allViewed: doneLines + steps.count.folded === totalLines,
           openParent,
           next: crumbs?.next?.number ?? null,
+          preReview: preReview.view ? (preReview.running ? 'running' : 'done') : null,
           machineDown: down ? { name: down.name } : null,
         }),
       )
@@ -1681,6 +1685,16 @@ export const App = () => {
           )}
           {mergeError && <div className="banner banner-error">{mergeError}</div>}
           {mergeFormOpen && mergeEntry && <MergeAnswer note={mergeEntry.lastFix ?? mergeEntry.note} onRetry={retryMerge} onClose={() => setAnsweringMerge(false)} />}
+
+          {tab === 'changes' && !focus && (
+            <PreReviewNote
+              control={preReview}
+              headSha={data.pr.headSha}
+              started={review.state.cycles.length > 0}
+              asked={(review.cycle?.comments ?? []).map((comment) => comment.text)}
+              onAsk={(finding, text) => addComment({ sectionId: null, path: null, lineKey: null, lineLabel: 'From the pre-review', excerpt: '', text })}
+            />
+          )}
 
           <div hidden={tab !== 'github'}>
             <PrMeta data={data} />

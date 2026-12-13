@@ -12,7 +12,7 @@ import { browserMayStart, denyRules, isKnownKind, permissionMode, policyOf, RUN_
 import { deniedBy, watchDenied } from './runPolicyCheck'
 
 const TIERS: Record<string, Tier> = {
-  review: 'code', chat: 'code', restack: 'code', order: 'read', btw: 'ask', explain: 'read', improve: 'read', rollout: 'read',
+  review: 'code', chat: 'code', restack: 'code', order: 'read', 'pre-review': 'read', 'pre-review-fix': 'code', btw: 'ask', explain: 'read', improve: 'read', rollout: 'read',
   'ask:12': 'ask', 'reply:12': 'ask', 'explain:s1:a/b.go': 'ask', 'fields:s1': 'ask',
   'work-alerts': 'read', 'waits-check': 'read', 'slack-channels': 'read', 'waits-ping': 'one-write',
   orchestrator: 'one-write', 'orchestrator-lead': 'code', 'merge-judge': 'read', 'merge-fix': 'code', 'merge-checks': 'code', 'herdr-session': 'code',

@@ -97,6 +97,8 @@ const prefixed = (prefix: string, policies: Record<string, RunPolicy>) => Object
 export const RUN_POLICIES: Readonly<Record<string, RunPolicy>> = {
   review: CODE,
   order: READ,
+  'pre-review': READ,
+  'pre-review-fix': CODE_ONLY,
   chat: CODE_WITH_MATAN,
   restack: { ...CODE_ONLY, forceWithLease: true },
   btw: ASK,

@@ -101,6 +101,12 @@ describe('blocked on you', () => {
     expect(only({ projects, preReview: { [id(10)]: { checks: 'green', review: 'passed', unreadLines: 32 } } })).toMatchObject({ detail: 'PR 10 · checks green, pre-review passed · nothing waits on it', effort: '~2 min review' })
   })
 
+  it('the gate lets a PR through without a pre-review, and tells you about red checks', () => {
+    const projects = [project([pr(10, 'ready')])]
+    expect(only({ projects, preReview: { [id(10)]: { checks: 'running', review: 'skipped', note: 'No pre-review: it failed 2 times.' } } })).toMatchObject({ title: expect.stringContaining('Ready to review'), detail: expect.stringContaining('no pre-review: it failed 2 times.') })
+    expect(only({ projects, preReview: { [id(10)]: { checks: 'failed', review: 'running' } } })).toMatchObject({ title: expect.stringContaining('Checks failed'), tone: 'stopped' })
+  })
+
   it('a failed step, open decision cards, unsent answers, an audit and a plan to approve', () => {
     expect(only({ work: [work({ step: step('plan', 'error', 'ran out of time') })] })).toMatchObject({ rule: 'failed-step', title: 'A step failed · ANCR-1', detail: 'Write the plan, with its audits: ran out of time', item: 'feature:ANCR-1' })
     const asks = work({ stage: 'clarify', questions: [card('q1', 'Who can waive a fee?'), card('q2', 'And when?')] })

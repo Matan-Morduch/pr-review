@@ -78,6 +78,7 @@ interface Draft {
 
 const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`
 const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1)
 const oneLine = (text: string, max = 240) => {
   const line = text.replace(/\s+/g, ' ').trim()
   return line.length > max ? `${line.slice(0, max - 1)}…` : line
@@ -312,7 +313,8 @@ const prRows = (context: Context, taken: ReadonlySet<string>): InboxRow[] =>
     const reviewing = pr.status === 'review' || repliesRead
     if (pr.status !== 'ready' && !reviewing && pr.status !== 'changed') return []
     const gate = facts.preReview?.[id]
-    if (gate && pr.status === 'ready' && (gate.checks !== 'green' || gate.review !== 'passed')) return []
+    const redChecks = gate?.checks === 'failed' && pr.status === 'ready'
+    if (gate && pr.status === 'ready' && !redChecks && gate.review !== 'skipped' && (gate.checks !== 'green' || gate.review !== 'passed')) return []
     const changed = pr.status === 'changed'
     const waits = base.blocks ?? 0
     return [
@@ -321,13 +323,14 @@ const prRows = (context: Context, taken: ReadonlySet<string>): InboxRow[] =>
         key: `${changed ? 'changed' : 'review'}:${id}`,
         rule: changed ? 'changed' : 'review',
         bucket: waits > 0 ? 'blocked' : 'new',
-        what: changed ? 'Changed since approval' : reviewing ? 'In review' : 'Ready to review',
-        detail: [changed ? upperFirst(pr.detail) : plainTitle(pr.title), repliesRead ? 'you read the replies, the next review is yours' : reviewing ? pr.detail : '', gate ? 'checks green, pre-review passed' : '', waits === 0 ? 'nothing waits on it' : ''].filter(Boolean).join(' · '),
+        what: changed ? 'Changed since approval' : redChecks ? 'Checks failed' : reviewing ? 'In review' : 'Ready to review',
+        detail: [changed ? upperFirst(pr.detail) : plainTitle(pr.title), repliesRead ? 'you read the replies, the next review is yours' : reviewing ? pr.detail : '', gate && pr.status === 'ready' ? (redChecks ? 'not ready to review until its checks are green' : lowerFirst(gate.note ?? 'checks green, pre-review passed')) : '', waits === 0 ? 'nothing waits on it' : ''].filter(Boolean).join(' · '),
         since: facts.prSince[id],
         effort: reviewMinutes(gate?.unreadLines ?? pr.additions + pr.deletions),
         why: changed ? undefined : waits > 0 ? 'it is ready for your review and other work waits on it' : undefined,
-        primary: open(changed ? 'Review changes' : reviewing ? 'Continue' : 'Start review', prLink(pr)),
-        signature: `${pr.status}|${pr.headSha}`,
+        primary: open(redChecks ? 'Open' : changed ? 'Review changes' : reviewing ? 'Continue' : 'Start review', prLink(pr)),
+        ...(redChecks ? { tone: 'stopped' as const } : {}),
+        signature: `${pr.status}|${pr.headSha}${redChecks ? '|red' : ''}`,
       }),
     ]
   })
