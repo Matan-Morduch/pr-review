@@ -8,6 +8,7 @@
 - Step 3 event log + baseline measures: #54 (`server/events.ts`, `data/events.jsonl`, `/api/events`, `/api/events/measures`).
 - #55 holds + rollout start at the merge (fix-now). #56 stable ids + stack graph (inbox-rule). #57 new shell frame: `?at=…`, `?item=…`, kit in `src/factory/ui/kit.tsx` (orchestrator).
 - #58 HTTPS script (not run), #59 bug chat/side questions/console machine/alert duplicates, #60 held reviews retried + prState, #61 flow-test helpers (`e2e/factory/scene.mjs`, `run.mjs`), #62 event stream server, #63 Autopilot pure rules, #64 audit blocks Build, #65 run policy (worker finished), #66 settings on the server, #67 New… sheet + fix: work pages blank in Chrome 160 (an effect returned the promise of scrollIntoView).
+- #69 + #77 Inbox rule and one count everywhere, #70 layout fixes, #71 repair of main, #72 pages use the event stream, #73 ssh end no longer stops the app, #74 PR page (state bar, tabs, split approve), #75 Work page (`e2e projects`), #76 Autopilot server, #79 Activity page, Inbox page (`e2e morning`, all scenes green).
 
 ## Helpers
 - `~/factory/ship.sh "<title>" <body>`: rebase, tsc, vitest, push, PR, merge. `~/factory/sbx.sh start|stop <port>`: sandbox server from a worktree. `~/factory/BRIEF.md`: brief for workers.
@@ -24,7 +25,6 @@
 - See "Workers" below.
 
 ## Workers (subagents; each has its worktree in wt/<name>; if a restart killed them, look at the worktree's commits and `gh pr list`, then start a new worker with the same task)
-- orchestrator: `inbox-page` worktree (Inbox page + e2e/factory/morning.mjs), waits for /api/inbox from `inbox-rule`.
 - `fix-now` (5302): the other "Fix now" items, README/CLAUDE.md refresh last.
 - `inbox-rule` (5303): `src/factory/ids.ts`, `stackGraph.ts`, `inbox.ts`, `server/inbox.ts`, `/api/inbox`; one count everywhere.
 - `pr-page` (5305): state bar, three tabs, split approve, two verbs, session pick, e2e/factory/review.mjs. Owns App.tsx.
@@ -32,6 +32,7 @@
 - `autopilot` (5307): policy table, proposals, send queue, cap/budget, watchdog, AutopilotTable.tsx.
 - `read-model` (5309): items.ts, /api/items, /api/item, ItemPage, Close sheet, e2e feature/idea/task/stack/alert/devtest.
 - `activity` (5310): Activity place + e2e/factory/activity.mjs.
+- `review-less` (5313): tags, mechanical proof, pre-review gate, fold audit, make-a-rule, weekly number, e2e learn.
 - `settings` (5311): server settings, Settings place, Mac menu bar, e2e/factory/navigate.mjs.
 
 ## Next
@@ -45,3 +46,6 @@
 
 ## Notes for READY.md
 - #65 run policy: `PR_REVIEW_RUN_POLICY=off` + restart = old flags. Never tested against the real Claude CLI: after the deploy run one order, one investigation, one review, then search the log for `used a tool its tier denies`. Check CLI versions and MCP server names (rules match names with Linear/Slack) per machine. Optional read-only GitHub token at `~/.pr-review/github-readonly-token` on each machine. No hard network block: needs a proxy/firewall on the machines (Needs Matan).
+- #58 HTTPS: needs Matan after the deploy: (1) MagicDNS + HTTPS Certificates on in the Tailscale admin (names become public in certificate logs); (2) `ssh -t matan@homebox 'cd ~/pr-review && scripts/https.sh'`; (3) on the Mac `PR_REVIEW_SERVER_URL=https://homebox.<tailnet>.ts.net ./macos/install-app.sh`. Script tested only against a fake `tailscale`. The live app will also listen on 127.0.0.1:5199.
+- #68 reverted #64-#67 for a short time, #71 put them back (verified). `ship.sh` now refuses a branch that deletes files.
+- Worker `event-stream` finished (#58, #62, #72).
