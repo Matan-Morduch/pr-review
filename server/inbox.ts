@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { carryDeskMarks, type InboxMarkError as MarkError, InboxMarkError, type MarkAction, type MarkRequest, readMarks, withMark } from '../src/factory/inboxMarks.ts'
 import { type InboxFacts, inboxOf, inboxRows, type InboxView, noFacts, type SourceFact } from '../src/factory/inbox.ts'
+import type { MutedSubject } from '../src/factory/inboxTypes.ts'
 import { prId } from '../src/factory/ids.ts'
 import { type ReviewFact, reviewFact } from '../src/factory/reviewFact.ts'
 import { reviewRequests, type SearchedPr, teamQuery, teamWords } from '../src/factory/teamWords.ts'
@@ -263,6 +264,19 @@ export const markInbox = async (body: Record<string, unknown>): Promise<InboxVie
     throw isMarkError(error) ? new HttpError(400, error.message) : error
   })
   return loadInbox()
+}
+
+// Also the ones with nothing to show right now, which no row can bring back.
+export const mutedSubjects = async (): Promise<MutedSubject[]> => {
+  const [{ muted }, { later }] = await Promise.all([readJson(FILE).then(readMarks), loadInbox()])
+  return Object.entries(muted)
+    .map(([item, since]) => ({ item, since, name: later.muted.find((row) => row.item === item)?.name ?? null }))
+    .sort((left, right) => (left.since < right.since ? 1 : -1))
+}
+
+export const unmuteSubject = async (item: unknown): Promise<MutedSubject[]> => {
+  await changeMarks((stored) => ({ ...stored, muted: Object.fromEntries(Object.entries(stored.muted).filter(([known]) => known !== item)) }))
+  return mutedSubjects()
 }
 
 export const refreshInbox = async (): Promise<InboxView> => {
