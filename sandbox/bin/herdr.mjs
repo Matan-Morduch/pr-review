@@ -11,7 +11,8 @@ const agents = (state[host] ??= [])
 const save = () => writeFileSync(path.join(root, 'herdr.json'), JSON.stringify(state, null, 1))
 const [area, action, name] = args
 
-if (area === 'agent' && action === 'list') answer({ agents })
+if (area === 'status') console.log('status: running')
+else if (area === 'agent' && action === 'list') answer({ agents })
 else if (area === 'pane' && action === 'list') answer({ panes: [{ pane_id: `p-${option('--workspace') ?? '1'}`, workspace_id: option('--workspace') ?? '1' }] })
 else if (area === 'pane' && action === 'read') console.log(agents.find((agent) => agent.pane_id === name)?.screen ?? 'auto mode on')
 else if (area === 'pane' && action === 'process-info') answer({ process_info: { shell_pid: 1, foreground_processes: [] } })

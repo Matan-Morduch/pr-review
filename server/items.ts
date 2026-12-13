@@ -7,6 +7,7 @@ import { idOfSearch, prId } from '../src/factory/ids.ts'
 import { cardOfBug, bugTicketsOf } from '../src/factory/itemWorld.ts'
 import { type Finding, findingOfAlert, findingOfJob } from '../src/factory/itemBug.ts'
 import { withMergeQueue, withRunningClaude } from '../src/hub/hub.ts'
+import { isPaused, limitToday } from './autopilot.ts'
 import { automationFacts } from './automation.ts'
 import { activeRuns } from './claude.ts'
 import { events } from './events.ts'
@@ -47,6 +48,8 @@ const settled = async <T>(what: string, work: Promise<T>, fallback: T): Promise<
     return fallback
   })
 
+const haltedNow = async (): Promise<World['halted']> => ((await isPaused()) ? 'paused' : limitToday())
+
 export const loadWorld = async (): Promise<World> => {
   const [hub, work, jobs, queue, automation, waits, alerts, machines, marks] = await Promise.all([
     settled('the pull requests', loadHub(false), { projects: [], linear: false, viewer: '', syncedAt: '' }),
@@ -59,7 +62,7 @@ export const loadWorld = async (): Promise<World> => {
     allMachines(),
     readMarks(),
   ])
-  const [reopened, stored, down, stopped] = await Promise.all([settled('the reopened features', openReopened(), []), placements(), knownDown(), settled('the stopped updates', stoppedUpdates(), [])])
+  const [reopened, stored, down, stopped, halted] = await Promise.all([settled('the reopened features', openReopened(), []), placements(), knownDown(), settled('the stopped updates', stoppedUpdates(), []), settled('Autopilot', haltedNow(), null)])
   const improvements = Object.fromEntries(await Promise.all(hub.projects.map(async ({ ticket }) => [ticket, (await settled('the requests', listImprovements(ticket), { items: [] })).items] as const)))
   return {
     ...EMPTY_WORLD,
@@ -76,6 +79,7 @@ export const loadWorld = async (): Promise<World> => {
     alerts,
     machines: Object.fromEntries(machines.map((machine) => [machine.id, machine.name])),
     marks,
+    halted,
     down,
     reopened: Object.fromEntries(reopened.map((entry) => [entry.ticket, { by: entry.by, isBug: entry.bug !== null, text: reopenText(entry, Date.now()), at: entry.at }])),
     updatesStopped: Object.fromEntries(stopped.map((update) => [prId(update.repo, update.number), update.reason])),

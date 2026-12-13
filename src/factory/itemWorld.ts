@@ -42,6 +42,8 @@ export interface World {
   alerts: AlertEntry[]
   machines: Record<string, string>
   marks: ItemMarks
+  // Why nothing starts by itself now.
+  halted: 'paused' | 'cap' | 'budget' | null
   // Machines that do not answer, and the machine of each feature.
   down?: readonly { id: string; name: string }[]
   // Closed features that a later bug brought back, by ticket.
@@ -51,7 +53,7 @@ export interface World {
   places?: { features: Record<string, string>; usual: string }
 }
 
-export const EMPTY_WORLD: World = { now: 0, viewer: '', projects: [], work: [], jobs: [], queue: [], rollouts: [], automation: {}, waits: [], improvements: {}, alerts: [], machines: {}, marks: NO_MARKS }
+export const EMPTY_WORLD: World = { now: 0, viewer: '', projects: [], work: [], jobs: [], queue: [], rollouts: [], automation: {}, waits: [], improvements: {}, alerts: [], machines: {}, marks: NO_MARKS, halted: null }
 
 export interface DevtestFinding {
   job: Job

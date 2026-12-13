@@ -1,69 +1,138 @@
-import { answers, json } from '../answers.mjs'
+// Flow "Start a feature from a ticket": one scene here for each scene of the flow player.
+import { addPr, answers, json, machinesFull } from '../answers.mjs'
 import { startFlow } from './scene.mjs'
 
 const option = (key, label) => ({ key, label, detail: '' })
-const slices = [
-  { id: 'S1', title: 'Waiver model and migration', lane: 'go', dependsOn: [], tasks: 3, summary: '' },
-  { id: 'S2', title: 'Waive API', lane: 'go', dependsOn: ['S1'], tasks: 3, summary: '' },
-  { id: 'S3', title: 'Bulk waive job', lane: 'go', dependsOn: ['S1'], tasks: 3, summary: '' },
-]
+const question = (id, text, options, recommended) => ({ id, question: text, why: '', options: options.map((label, at) => option(String(at + 1), label)), recommended, evidence: '', board: null })
+const slice = (id, title, dependsOn = []) => ({ id, title, lane: 'go', dependsOn, tasks: 3, summary: '' })
+const SLICES = [slice('S1', 'Waiver model and migration'), slice('S2', 'Waive API', ['S1']), slice('S3', 'Bulk waive job', ['S1']), slice('S4', 'Invoice page waive button', ['S1']), slice('S5', 'Activity-log entry', ['S4'])]
+const session = (id, machine, base) => `[session] ${JSON.stringify({ machine, name: `ancr-9301-${id.toLowerCase()}`, branch: `waive-${id.toLowerCase()}`, base, prompt: `Build ${id}` })}`
+
 answers([
-  { match: 'Step: (read|understand)', delayMs: 2500, text: json('Read the ticket.', { understand: { summary: 'A vendor can resend every overdue invoice at once.', parts: [], edgeCases: [], unclear: [] } }) },
-  { match: 'Matan.s own answer, word for word', text: json('Wrote the answers into the spec.', { questions: [] }) },
-  { match: 'failing audit raises', text: json('The plan is written.', { audits: [{ name: 'S3 resends every invoice in one transaction', status: 'needs-you', note: 'It would lock the table for seconds.' }], decisions: [] }) },
-  { match: '"dependsOn": \\[\\]', text: json('Three slices.', { audits: [], slices }) },
-  { match: '"specDir"', text: json('The spec is written.', { specDir: 'specs/9301', questions: [
-    { id: 'q1', question: 'Who can resend?', why: 'The ticket does not say.', options: [option('1', 'Admins only'), option('2', 'Any seller')], recommended: '1', evidence: '', board: null },
-    { id: 'q2', question: 'Resend in bulk from the list?', why: '', options: [option('1', 'Yes, up to 100'), option('2', 'One at a time')], recommended: '1', evidence: '', board: null },
-  ] }) },
-  { match: 'Step: build', text: json('S1 starts.\n[session] {"machine": "dev-vm", "name": "ancr-9301-s1", "branch": "waive-s1", "base": "master", "prompt": "Build S1"}', { started: ['S1'] }) },
+  { match: 'Start these slices now: S1 ', text: json(`S1 is building on dev-vm.\n${session('S1', 'dev-vm', 'master')}`, { started: ['S1'] }) },
+  { match: 'Start these slices now: S2 ', text: json(['S2 on dev-vm, S3 on anchor-mac, S4 on homebox.', session('S2', 'dev-vm', 'master'), session('S3', 'anchor-mac', 'master'), session('S4', 'homebox', 'master')].join('\n'), { started: ['S2', 'S3', 'S4'] }) },
+  { match: 'Start these slices now: S5 ', text: json(`S5 starts now.\n${session('S5', 'homebox', 'master')}`, { started: ['S5'] }) },
+  { match: 'Step: (read|understand)', delayMs: 2500, text: json('Reading the ticket. I will write a spec next.', { understand: { summary: 'A vendor can resend every overdue invoice at once.', parts: [], edgeCases: [], unclear: [] } }) },
+  { match: "Matan's own answer, word for word", text: json('Wrote the answers into the spec.', { questions: [] }) },
+  { match: 'failing audit raises', text: json('The plan is written. The audit found one risk in S3.', { audits: [{ name: 'S3 writes every invoice in one transaction', status: 'needs-you', note: 'A bulk waive of 100 invoices would lock the table for seconds.' }], decisions: [] }) },
+  { match: '"dependsOn": \\[\\]', text: json('Plan: 5 slices, stacked.', { audits: [], slices: SLICES }) },
+  { match: '"specDir"', text: json('Spec is written. 3 points are open.', { specDir: 'specs/9301', questions: [question('q1', 'Who can waive a late fee?', ['Admins only', 'Any seller on the account'], '1'), question('q2', 'Waive in bulk from the invoice list?', ['Yes, up to 100 at once', 'No, one at a time'], '1'), question('q3', 'Email the client when a fee is waived?', ['Yes, a short notice', 'No email'], '2')] }) },
 ])
 
-const { page, scene, see, go, api, finish } = await startFlow('feature')
+const { page, scene, see, go, api, tick, finish } = await startFlow('feature')
 const next = page.locator('.sf-next')
+const dialog = page.getByRole('dialog')
+const sliceRow = (title) => page.locator('[data-row]', { hasText: title }).first()
+let item = ''
 
-await scene('New… asks what kind of work, and the ticket waits there', async () => {
+// A session pushed its slice: the PR is on GitHub, and the app looks for it.
+const pushed = async (slices) => {
+  for (const [number, id, title] of slices) addPr(number, `${id} ${title} [ANCR-9301]`, { head: `waive-${id.toLowerCase()}`, ...(id === 'S1' ? {} : { base: id === 'S5' ? 'waive-s4' : 'waive-s1' }) })
+  await api('/hub?fresh=1')
+  await tick('herdr-builds')
+}
+
+await scene('Work is one list with filters, and New… starts everything', async () => {
   await go('/?at=work')
+  await see('ANCR-5737')
   await page.getByRole('button', { name: 'New…' }).first().click()
-  const dialog = page.getByRole('dialog')
+})
+await scene('New… asks what kind of work; the ticket waits in Tickets for you', async () => {
+  for (const kind of ['Feature', 'Bug', 'Task', 'Idea']) await dialog.getByRole('radio', { name: new RegExp(kind) }).waitFor()
+  await see('Tickets for you', dialog)
   await dialog.locator('li', { hasText: 'ANCR-9301' }).getByRole('button', { name: 'Use' }).click()
 })
-await scene('Start makes one item page, and Understand runs by itself', async () => {
-  await page.getByRole('dialog').getByRole('button', { name: /^Start/ }).first().click()
+await scene('Start makes one item page for the ticket', async () => {
+  await dialog.getByRole('button', { name: 'Start', exact: true }).click()
   await page.waitForURL(/item=/)
+  item = new URL(page.url()).searchParams.get('item')
+})
+await scene('Understand runs by itself, read-only', async () => {
   await see('Next by itself: understand it', next)
+  await next.getByRole('button', { name: 'Watch' }).waitFor()
+  await page.getByLabel('Timeline').getByText(/Read the ticket/).waitFor()
 })
-await scene('Open points become decision cards with a recommended answer', async () => {
-  await next.getByText('answer 2 decision cards').waitFor({ timeout: 30_000 })
-  await see('Who can resend?')
-  await see('Recommended')
+await scene('Every open point becomes a decision card with a recommended answer', async () => {
+  await next.getByText('answer 3 decision cards').waitFor({ timeout: 30_000 })
+  await see('the build waits on them', next)
+  const card = page.locator('[data-card="q1"]')
+  await see('Who can waive a late fee?', card)
+  await see('Recommended', card)
+  await card.getByRole('radio', { name: /My own answer/ }).waitFor()
 })
-await scene('The recommended answer on one, your own on the other', async () => {
-  await page.getByRole('radio', { name: /Admins only/ }).click()
-  await see('1 answered · 1 open', next)
+await scene('The cards wait in the Inbox, blocked on you', async () => {
+  await go('/?at=inbox')
+  const row = page.locator('[data-row]', { hasText: 'Questions from Claude · ANCR-9301' })
+  await see('Who can waive a late fee? and 2 more', row)
+  await see(/blocks the build/, row)
+  await row.getByText('Answer', { exact: true }).click()
+  await row.getByText('Open it instead').click()
+  await see('answer 3 decision cards', next)
+})
+await scene('The recommended answer on one card, your own on the next', async () => {
+  await page.locator('[data-card="q1"]').getByRole('radio', { name: /Admins only/ }).click()
+  await see('1 answered · 2 open', next)
   const card = page.locator('[data-card="q2"]')
   await card.getByRole('radio', { name: /My own answer/ }).click()
   await card.getByLabel('Your own answer').fill('Yes, but only from the Overdue filter')
   await page.reload()
   await page.waitForFunction(() => document.querySelector('[data-card="q2"] textarea')?.value.includes('Overdue'))
   await card.getByRole('button', { name: 'Use this answer' }).click()
+  await page.locator('[data-card="q3"]').getByRole('radio', { name: /No email/ }).click()
 })
-await scene('Write answers sends them, and Claude plans by itself', async () => {
-  await next.getByRole('button', { name: 'Write answers (2)' }).click()
+await scene('Write answers sends them all in one go', async () => {
+  await see('3 answered · ready to send', next)
+  await next.getByRole('button', { name: 'Write answers (3)' }).click()
+})
+await scene('Claude plans 5 slices and audits them; an open audit blocks Build', async () => {
   await next.getByText('settle 1 audit').waitFor({ timeout: 40_000 })
-  await see('3 slices')
-})
-await scene('An open audit blocks the build; its answer opens it', async () => {
-  if (await page.getByRole('button', { name: 'Build 3 slices' }).count()) throw new Error('Build is offered while an audit is open')
+  await see('Plan · 5 slices')
+  await see('A bulk waive of 100 invoices would lock the table for seconds.')
+  if (await page.getByRole('button', { name: /^Build \d/ }).count()) throw new Error('Build is offered while an audit is open')
   await page.getByLabel(/Your answer to S3/).fill('Batch by 20, one transaction each')
-  await page.getByRole('button', { name: 'Answer', exact: true }).last().click()
-  await next.getByRole('button', { name: 'Build 3 slices' }).waitFor()
-  await see(/already wait/, next)
+  await page.getByRole('region', { name: /^Audit/ }).getByRole('button', { name: 'Answer', exact: true }).click()
 })
-await scene('One Build button, no mode and no cap', async () => {
-  await next.getByRole('button', { name: 'Build 3 slices' }).click()
+await scene('Build is open: one button, no mode, no limit', async () => {
+  await next.getByRole('button', { name: 'Build 5 slices' }).waitFor()
+  await see(/5 slices planned · \d+ PRs already wait for your review/, next)
+  await see('needs S1', sliceRow('Waive API'))
+  await see('no dependencies', sliceRow('Waiver model'))
+  if (await page.locator('.sf-item select').count()) throw new Error('there is something to choose beside Build')
+  await next.getByRole('button', { name: 'Build 5 slices' }).click()
+})
+await scene('S1 builds in its own session; the others wait for the slice they need', async () => {
   await see(/Next by itself: build/, next)
-  const { item } = await api(`/item?id=${new URL(page.url()).searchParams.get('item')}`)
-  if (item.stage !== 'build') throw new Error(`stage is ${item.stage}`)
+  await see(/dev-vm/, sliceRow('Waiver model'))
+  await see('waits for S1', sliceRow('Waive API'))
+  await see('waits for S4', sliceRow('Activity-log entry'))
+  await page.getByLabel('Machines', { exact: true }).getByText('anchor-mac').waitFor()
+})
+await scene('S1 is pushed, so S2, S3 and S4 start together on three machines', async () => {
+  await page.waitForFunction(() => !document.querySelector('.sf-chat .sf-spin'), null, { timeout: 30_000 })
+  await pushed([[15021, 'S1', 'Waiver model and migration']])
+  await tick('next-slices')
+  for (const [title, machine] of [['Waive API', 'dev-vm'], ['Bulk waive job', 'anchor-mac'], ['Invoice page waive button', 'homebox']]) await sliceRow(title).getByText(new RegExp(machine)).waitFor({ timeout: 40_000 })
+  await see('#15021', sliceRow('Waiver model'))
+  const { agents } = await api(`/work/agents?id=${(await api(`/item?id=${item}`)).item.workId}`)
+  if (agents.length !== 4) throw new Error(`${agents.length} sessions are open, not 4`)
+})
+await scene('Every machine is full, so S5 waits for room and starts nothing', async () => {
+  machinesFull(true)
+  await pushed([[15022, 'S2', 'Waive API'], [15023, 'S3', 'Bulk waive job'], [15024, 'S4', 'Invoice page waive button']])
+  await tick('next-slices')
+  await see('waiting for room on a machine', sliceRow('Activity-log entry'))
+  await see(/1 waiting for room|review S1/, next)
+  await api('/machines/load?fresh=1')
+  await page.reload()
+  await page.getByLabel('Machines', { exact: true }).getByText(/full/).first().waitFor()
+})
+await scene('There is room again: S5 starts by itself, and with every PR the stage is Review', async () => {
+  machinesFull(false)
+  await tick('next-slices')
+  await sliceRow('Activity-log entry').getByText(/homebox/).waitFor({ timeout: 40_000 })
+  await pushed([[15025, 'S5', 'Activity-log entry']])
+  await next.getByText(/Next: you, review S1 #15021 · blocks 4/).waitFor({ timeout: 20_000 })
+  await page.locator('.sf-track li[aria-current]').getByText('Review').waitFor()
+  await see('Stack · 5 PRs')
 })
 await finish()

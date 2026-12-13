@@ -16,6 +16,9 @@ it('asks the lead again only every half hour while no machine has room or its ru
       started.push(slices.join())
       throw new Error('the machine does not answer')
     },
+    mayStart: async () => true,
+    hasRoom: async () => true,
+    noRoom: async () => undefined,
     clock: () => now,
   })
   for (; now < 60 * 60_000; now += 2 * 60_000) await tick()
@@ -29,4 +32,32 @@ it('asks the lead again only every half hour while no machine has room or its ru
   now += 60 * 60_000
   await tick()
   expect(started).toHaveLength(3)
+})
+
+const deps = (over: Partial<Parameters<typeof createNextSlices>[0]> = {}) => {
+  const started: string[] = []
+  return { started, tick: createNextSlices({ items: async () => [item()], start: async (id, slices) => void started.push(`${id}:${slices.join()}`), mayStart: async () => true, hasRoom: async () => true, noRoom: async () => undefined, clock: () => 0, ...over }) }
+}
+
+it('starts nothing over the daily cap or budget, or while no machine has room', async () => {
+  const capped = deps({ mayStart: async () => false })
+  await capped.tick()
+  const full = deps({ hasRoom: async () => false })
+  await full.tick()
+  expect([...capped.started, ...full.started]).toEqual([])
+})
+
+it('a first start with many waiting builds starts two, not all', async () => {
+  const many = Array.from({ length: 6 }, (_, at) => ({ ...item(), id: `w-aaaaaaa${at}` }))
+  const { started, tick } = deps({ items: async () => many })
+  await tick()
+  expect(started).toHaveLength(2)
+  await tick()
+  expect(new Set(started).size).toBe(4)
+})
+
+it('does not retry a slice for ever: after five tries it waits for you', async () => {
+  const { started, tick } = deps({ items: async () => [item({ launch: { mode: 'herdr', parallel: 2, started: ['S1', 'S2'], at: '', autoStarts: { S1: 5 } } })] })
+  await tick()
+  expect(started).toEqual([])
 })

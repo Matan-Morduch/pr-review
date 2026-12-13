@@ -6,7 +6,7 @@ import { type BuildRow, buildRows, mergeMarks, startedMarks } from '../work/buil
 import { sliceSessionStates } from '../work/sessions'
 import type { BarSegment, Candidate, ChildStage, ItemTone, StackRow } from './itemTypes'
 import { findingsOf, lastDevtest, prFactsOf, type WorkFacts, type World } from './itemWorld'
-import { workCandidate } from './itemWork'
+import { waitsForRoom, workCandidate } from './itemWork'
 import { stackGraph } from './stackGraph'
 import { CHECK_WITHIN_MS, prHref, pullId, stageOfPr, viewOfPr } from './stage'
 
@@ -82,13 +82,16 @@ const SLICE_VIEW: Record<BuildRow['state'], { tone: ItemTone; text: string; who:
   blocked: { tone: 'stopped', text: 'Blocked', who: 'you' },
 }
 
-const sliceRow = (row: BuildRow, all: readonly BuildRow[], item: WorkFacts, machineOf: (id: string) => string): FullRow => {
+const minutes = (ms: number) => (ms < 60 * 60_000 ? `${Math.max(1, Math.round(ms / 60_000))} min` : `${Math.round(ms / (60 * 60_000))} h`)
+
+const sliceRow = (row: BuildRow, all: readonly BuildRow[], item: WorkFacts, machineOf: (id: string) => string, now: number): FullRow => {
   const launched = item.launch !== null
-  const view = launched ? SLICE_VIEW[row.state] : { tone: 'waiting' as const, text: 'Planned', who: 'nobody' as const }
+  const noRoom = row.state === 'failed' && waitsForRoom(item, row.slice.id)
+  const view = launched ? SLICE_VIEW[noRoom ? 'waiting' : row.state] : { tone: 'waiting' as const, text: 'Planned', who: 'nobody' as const }
   const needs = row.slice.dependsOn.filter((id) => !all.some((other) => other.slice.id === id && other.pr !== null))
   const session = item.sessions?.findLast((candidate) => !candidate.error && candidate.name.endsWith(`-${row.slice.id.toLowerCase()}`))
   const machine = session ? machineOf(session.machine) : null
-  const waits = launched ? (needs.length > 0 ? `waits for ${needs.join(', ')}` : 'ready · waiting for room on a machine') : row.slice.dependsOn.length > 0 ? `needs ${row.slice.dependsOn.join(', ')}` : 'no dependencies'
+  const waits = launched ? (needs.length > 0 ? `waits for ${needs.join(', ')}` : item.launch?.noRoom ? 'ready · waiting for room on a machine' : 'ready · starts in a few minutes') : row.slice.dependsOn.length > 0 ? `needs ${row.slice.dependsOn.join(', ')}` : 'no dependencies'
   return {
     id: `slice:${item.id}:${row.slice.id}`,
     kind: 'slice',
@@ -103,7 +106,7 @@ const sliceRow = (row: BuildRow, all: readonly BuildRow[], item: WorkFacts, mach
     statusText: view.text,
     tone: view.tone,
     filter: view.who === 'you' ? 'you' : view.tone === 'moving' ? 'claude' : 'waiting',
-    detail: row.state === 'waiting' ? waits : [machine, row.note].filter(Boolean).join(' · ') || (row.state === 'stopped' ? 'no session was opened for it' : 'building'),
+    detail: noRoom ? 'ready · waiting for room on a machine' : row.state === 'waiting' ? waits : (session && machine && row.state === 'session' ? `${machine} · building ${minutes(now - Date.parse(session.at))}` : [machine, row.note].filter(Boolean).join(' · ')) || (row.state === 'stopped' ? 'no session was opened for it' : 'building'),
     behind: false,
     draft: false,
     additions: 0,
@@ -181,7 +184,7 @@ export const featureParts = (world: World, project: HubProject | null, item: Wor
     const pr = byId.get(id)
     return pr ? [prRow(world, project, pr, sliceOf.get(pr.number) ?? null, { depth: graph.nodes.get(id)?.depth ?? 0, blocks: graph.blocks(id) })] : []
   }) : []
-  const pending = item ? slices.filter((row) => row.pr === null || !prs.some((pr) => pr.number === row.pr?.number)).map((row) => sliceRow(row, slices, item, (id) => world.machines[id] ?? id)) : []
+  const pending = item ? slices.filter((row) => row.pr === null || !prs.some((pr) => pr.number === row.pr?.number)).map((row) => sliceRow(row, slices, item, (id) => world.machines[id] ?? id, world.now)) : []
   const full = [...prRows, ...pending]
   const labelOf = (pr: { number: number }) => nameOf(full.find((row) => row.number === pr.number) ?? { label: '', number: pr.number, title: '' })
   const byRepo = [...new Set(prs.map((pr) => pr.repo))].map((repo) => prs.filter((pr) => pr.repo === repo))
@@ -193,7 +196,8 @@ export const featureParts = (world: World, project: HubProject | null, item: Wor
   const launched = item?.launch !== null && item?.launch !== undefined
   // Slices that only wait are one line for the build, not one each.
   const build = candidates.filter((candidate) => candidate.who === 'app' && candidate.stage === 'build')
-  const buildLine: Candidate[] = launched && build.length > 0 && pending.length > 0 ? [{ who: 'app', stage: 'build', urgency: 0, what: `build ${pending.length === 1 ? pending[0].label : `${pending.length} slices`}`, sub: buildNote(pending), action: { label: 'Watch', do: 'watch' } }] : []
+  const halted = world.halted !== null && !item?.running && !pending.some((row) => row.tone === 'moving')
+  const buildLine: Candidate[] = launched && build.length > 0 && pending.length > 0 ? halted ? [{ who: 'you', stage: 'build', urgency: 1, what: 'let the build go on', sub: `${HALTED[world.halted ?? 'paused']}, so no new slice starts`, action: { label: 'Open Activity', do: 'open', href: '?at=activity' } }] : [{ who: 'app', stage: 'build', urgency: 0, what: `build ${pending.length === 1 ? pending[0].label : `${pending.length} slices`}`, sub: buildNote(pending), action: { label: 'Watch', do: 'watch' } }] : []
   const own = item ? workCandidate(item, waitingReviewsOf(world)) : null
   const move = project ? behindCandidate(project, plan, full) : null
   const devtest = project ? devtestCandidate(world, project, full) : null
@@ -206,7 +210,7 @@ export const featureParts = (world: World, project: HubProject | null, item: Wor
     rows,
     stages: rows.map((row) => row.stage),
     candidates: [...candidates.filter((candidate) => !build.includes(candidate)), ...buildLine, ...(own ? [own] : []), ...(move ? [move] : []), ...(devtest ? [devtest] : [])],
-    extra: [merged > 0 ? `${merged} merged` : '', merging > 0 ? `${merging} merging` : ''].filter(Boolean),
+    extra: [merged > 0 ? `${merged} merged` : '', merging > 0 ? `${merging} merging` : '', candidates.some((candidate) => candidate.who === 'you') && pending.length > 0 && launched ? buildNote(pending) : ''].filter(Boolean),
     independent: sideBySide(rows),
     plan,
     waitingOn,
@@ -226,11 +230,14 @@ const sideBySide = (rows: readonly StackRow[]): string[][] => {
   return [...groups.values()].filter((group) => group.length > 1)
 }
 
+const HALTED = { paused: 'Autopilot is paused', cap: 'The daily cap of runs is reached', budget: "Today's budget is reached" }
+
 const buildNote = (rows: readonly StackRow[]) => {
   const building = rows.filter((row) => row.tone === 'moving').length
-  const room = rows.filter((row) => row.detail.startsWith('ready')).length
-  const waiting = rows.length - building - room
-  return [building > 0 ? `${building} building` : '', room > 0 ? `${room} waiting for room on a machine` : '', waiting > 0 ? `${waiting} waiting on the slice they need` : ''].filter(Boolean).join(' · ')
+  const room = rows.filter((row) => row.detail.endsWith('room on a machine')).length
+  const ready = rows.filter((row) => row.detail.startsWith('ready')).length - room
+  const waiting = rows.length - building - room - ready
+  return [building > 0 ? `${building} building` : '', ready > 0 ? `${ready} ready to start` : '', room > 0 ? `${room} waiting for room on a machine` : '', waiting > 0 ? `${waiting} waiting on the slice they need` : ''].filter(Boolean).join(' · ')
 }
 
 export const waitCandidate = (world: World, ticket: string | null): Candidate | null => {

@@ -25,6 +25,7 @@ import { Chat, type ItemChat } from './Chat'
 import { CloseSheet } from './CloseSheet'
 import { Context } from './Context'
 import { DraftSheet, FindingCard, IdeaSoFar, TaskPlan } from './Kinds'
+import { Machines } from './Machines'
 import { Report } from './Report'
 import { Stack } from './Stack'
 import './item.css'
@@ -184,7 +185,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
       case 'build':
         if (improvement && request) return job({ kind: 'build', subject: improvement.id, input: { id: improvement.id, title: request.title, detail: request.detail, link: request.link } })
         // Every slice in its own herdr session, on the machine with the most room.
-        return step('launch', { mode: 'herdr', guided: true, slices: info.slice ? [info.slice] : (view?.slices ?? []).filter((slice) => !(view?.launch?.started ?? []).includes(slice.id)).map((slice) => slice.id) })
+        return run(() => call('/item/build', { id: item.workId, slices: info.slice ? [info.slice] : [] }))
       case 'update-stack':
         return setUpdating(true)
       case 'run-menu':
@@ -403,6 +404,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
           )}
         </section>
       )}
+      {view?.launch && item.rows.some((row) => row.kind === 'slice') && <Machines />}
       <Stack item={item} act={perform} updating={updating} setUpdating={setUpdating} />
       {report && owner && <Report job={report} jobs={allJobs} project={owner} channel={automation.data?.settings.slackChannel ?? null} saved={refresh} />}
       {item.children.some((child) => !child.id.startsWith('bug:dt:')) && (

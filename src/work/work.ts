@@ -130,6 +130,10 @@ export interface LaunchState {
   goal?: BuildGoal
   spread?: boolean
   reviewReached?: true
+  // How often the app started a slice by itself since you last did.
+  autoStarts?: Record<string, number>
+  // No machine had room the last time a ready slice was looked at.
+  noRoom?: boolean
 }
 
 export interface IdeaDoc {

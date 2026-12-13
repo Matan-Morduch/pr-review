@@ -1,36 +1,85 @@
 import { startableSlices } from '../src/factory/itemWork.ts'
+import { recommendMachine } from '../src/hub/machinePick.ts'
+import { canHostSessions } from '../src/work/sessions.ts'
 import type { WorkItem } from '../src/work/work.ts'
-import { unlessPaused } from './autopilot.ts'
+import { limitToday, unlessPaused } from './autopilot.ts'
+import { machineLoads } from './machines.ts'
+import { HttpError } from './store.ts'
 import { registerTimer } from './timers.ts'
 import { change, listWork, runStep } from './work.ts'
 
 const AGAIN_MS = 30 * 60_000
+const BUILDS_PER_TICK = 2
+const REPO = process.env.PR_REVIEW_DEFAULT_REPO ?? 'anchor-g/mono'
 
 export interface NextSlicesDeps {
   items: () => Promise<(WorkItem & { running: boolean })[]>
   start: (id: string, slices: string[]) => Promise<unknown>
+  mayStart: () => Promise<boolean>
+  hasRoom: () => Promise<boolean>
+  noRoom: (id: string) => Promise<unknown>
   clock: () => number
 }
 
-export const createNextSlices = ({ items, start, clock }: NextSlicesDeps) => {
-  // Each try is a whole run of the lead. While the machines are full, or the run fails, the same slices are asked for again only now and then.
+export const createNextSlices = ({ items, start, mayStart, hasRoom, noRoom, clock }: NextSlicesDeps) => {
+  // Each try is a whole run of the lead, so a failed one is not asked for again right away.
   const tried = new Map<string, { slices: string; at: number }>()
   return async (): Promise<void> => {
-    for (const item of await items()) {
+    const ready = (await items()).flatMap((item) => {
       const slices = item.running ? [] : startableSlices(item)
-      if (slices.length === 0) continue
       const last = tried.get(item.id)
-      if (last?.slices === slices.join() && clock() - last.at < AGAIN_MS) continue
-      tried.set(item.id, { slices: slices.join(), at: clock() })
-      await start(item.id, slices).catch((error: unknown) => console.error(`[pr-review] ${item.id}: the next slices could not start`, error))
+      return slices.length === 0 || (last?.slices === slices.join() && clock() - last.at < AGAIN_MS) ? [] : [{ id: item.id, slices }]
+    })
+    if (ready.length === 0 || !(await mayStart())) return
+    if (!(await hasRoom())) {
+      for (const { id } of ready) await noRoom(id)
+      return
+    }
+    for (const { id, slices } of ready.slice(0, BUILDS_PER_TICK)) {
+      tried.set(id, { slices: slices.join(), at: clock() })
+      await start(id, slices).catch((error: unknown) => console.error(`[pr-review] ${id}: the next slices could not start`, error))
     }
   }
 }
 
+// A slice that did not get a session counts as started, so it is taken back before it is asked for again.
+const takeBack = (id: string, slices: readonly string[], by: 'you' | 'app') =>
+  change(id, (current) => {
+    if (!current.launch) return current
+    const autoStarts = { ...current.launch.autoStarts }
+    for (const slice of slices) autoStarts[slice] = by === 'you' ? 0 : (autoStarts[slice] ?? 0) + 1
+    return { ...current, launch: { ...current.launch, autoStarts, noRoom: false, started: current.launch.started.filter((slice) => !slices.includes(slice)) } }
+  })
+
 const startSlices = async (id: string, slices: string[]): Promise<void> => {
-  // A slice that found no room counts as started, so it is taken back before it is asked for again.
-  await change(id, (current) => (current.launch ? { ...current, launch: { ...current.launch, started: current.launch.started.filter((slice) => !slices.includes(slice)) } } : current))
+  await takeBack(id, slices, 'app')
   await runStep(id, { step: 'launch', mode: 'herdr', slices })
 }
 
-registerTimer({ name: 'next-slices', label: 'Next slices of a build', everyMs: 2 * 60_000, safety: 'outward', run: unlessPaused(createNextSlices({ items: async () => (await listWork()).items, start: startSlices, clock: Date.now })) })
+export const buildSlices = async (body: Record<string, unknown>) => {
+  const id = typeof body.id === 'string' ? body.id : ''
+  const item = (await listWork()).items.find((candidate) => candidate.id === id)
+  if (!item) throw new HttpError(404, 'This work item does not exist')
+  const wanted = Array.isArray(body.slices) ? body.slices.filter((slice): slice is string => typeof slice === 'string') : []
+  const left = item.slices.map((slice) => slice.id).filter((slice) => item.buildMarks?.[slice]?.pr == null && (wanted.length > 0 ? wanted.includes(slice) : !item.launch?.started.includes(slice)))
+  if (left.length === 0) throw new HttpError(409, 'Every slice is started already')
+  if (wanted.length > 0) await takeBack(id, left, 'you')
+  return runStep(id, { step: 'launch', mode: 'herdr', guided: true, slices: left })
+}
+
+registerTimer({
+  name: 'next-slices',
+  label: 'Next slices of a build',
+  everyMs: 2 * 60_000,
+  safety: 'outward',
+  run: unlessPaused(
+    createNextSlices({
+      items: async () => (await listWork()).items,
+      start: startSlices,
+      mayStart: async () => (await limitToday()) === null,
+      hasRoom: async () => recommendMachine((await machineLoads(REPO, true)).loads.filter(canHostSessions)) !== null,
+      noRoom: (id) => change(id, (current) => (current.launch && !current.launch.noRoom ? { ...current, launch: { ...current.launch, noRoom: true } } : current)),
+      clock: Date.now,
+    }),
+  ),
+})

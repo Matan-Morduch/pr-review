@@ -131,7 +131,7 @@ export const reviewMinutes = (lines: number): string => {
 const open = (label: string, href: string): InboxAction => ({ label, kind: 'open', href })
 const ask = (label: string, method: 'POST' | 'DELETE', path: string, body?: Record<string, unknown>, href?: string): InboxAction => ({ label, kind: 'request', href, request: { method, path, body } })
 const refPath = (path: string, pr: { repo: string; number: number }) => `${path}?ref=${encodeURIComponent(`${pr.repo}#${pr.number}`)}`
-const projectHref = (ticket: string) => `?project=${encodeURIComponent(ticket)}`
+const projectHref = (ticket: string) => `?item=${encodeURIComponent(`feature:${ticket}`)}`
 const jobsPath = (ticket: string) => `/api/jobs?ticket=${encodeURIComponent(ticket)}`
 const deskPrKey = (pr: { repo: string; number: number }) => `pr:${pr.repo}#${pr.number}`
 
@@ -382,7 +382,7 @@ const workRows = (context: Context): InboxRow[] =>
   context.facts.work.flatMap((item): InboxRow[] => {
     if (item.archived || item.teamRunning) return []
     const { id, ticket, name } = workItemOf(context, item)
-    const href = `?work=${item.id}`
+    const href = `?item=${encodeURIComponent(`work:${item.id}`)}`
     const base = { item: id, name, project: ticket, since: item.step?.finishedAt ?? item.updatedAt, deskKey: `work:${item.id}`, subject: ticket ?? name }
     if (item.running) {
       const investigating = item.kind === 'alert' && !item.alert
