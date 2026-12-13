@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { ClaudeRun, WorkView } from '../api'
+import { type ClaudeRun, stopWork, type WorkView } from '../api'
 import { ActionButton } from '../components/ActionButton'
 import { STATUS_SHORT } from '../hub/hub'
 import { appLinkOfPr } from '../hub/openPrs'
@@ -81,6 +81,18 @@ const StatusLine = ({ item, rows, building, run, step, onReview }: { item: WorkV
       </div>
     )
   }
+  if (goal?.active && goal.waiting)
+    return (
+      <>
+        <div className="wk-build-stopped">
+          <span className="muted">Claude is waiting for the sessions building {goal.waiting.join(', ')} on other machines. It starts again when one of them opens its draft PR.</span>
+          <ActionButton className="btn" onClick={() => stopWork(item.id, false)}>
+            Stop waiting
+          </ActionButton>
+        </div>
+        <SessionList item={item} />
+      </>
+    )
   if (goal?.active) return <div className="muted">The run ended early. Starting the next run…</div>
   const left = unfinished(rows)
   if (left.length === 0)
@@ -108,7 +120,7 @@ const StatusLine = ({ item, rows, building, run, step, onReview }: { item: WorkV
         disabled={continuing || item.running}
         onClick={() => {
           setContinuing(true)
-          return step({ step: 'launch', mode: launch.mode, parallel: launch.parallel, slices: left })
+          return step({ step: 'launch', mode: launch.mode, parallel: launch.parallel, spread: launch.spread === true, slices: left })
         }}
       >
         {continuing ? 'Starting…' : `Continue the build: ${left.join(' → ')}`}

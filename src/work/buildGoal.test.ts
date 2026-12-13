@@ -5,6 +5,17 @@ const order = ['S1', 'S2', 'S3']
 const after = (overrides: Partial<Parameters<typeof nextGoal>[1]> = {}) => ({ order, done: [], blocked: '', progressed: true, ...overrides })
 
 describe('nextGoal', () => {
+  it('waits without starting Claude while every slice left is built in a session on another machine', () => {
+    const next = nextGoal(startGoal(), after({ done: [order[0]], inSessions: order.slice(1), progressed: false }))
+    expect(next).toEqual({ goal: { ...startGoal(), waiting: order.slice(1) }, continueWith: null })
+  })
+
+  it('starts Claude again for the slices that are not in a session, and stops waiting', () => {
+    const next = nextGoal({ ...startGoal(), waiting: [order[1]] }, after({ inSessions: [order[1]] }))
+    expect(next.continueWith).toEqual(order)
+    expect(next.goal.waiting).toBeUndefined()
+  })
+
   it('continues with the slices left while there is progress', () => {
     const next = nextGoal(startGoal(), after({ done: ['S1'] }))
     expect(next.continueWith).toEqual(['S2', 'S3'])

@@ -32,6 +32,22 @@ describe('launchPrompt', () => {
     expect(launchPrompt([slice('S1')], 'herdr', 2, 'ANCR-5737')).toContain('polishing-a-branch skill in full before it opens its draft pull request')
   })
 
+  it('stacked over machines: the lead may hand slices to herdr sessions, keeps one straight stack and ends its answer to open them', () => {
+    const text = launchPrompt([slice('S1'), slice('S2', ['S1']), slice('F1', ['S1'])], 'stacked', 3, 'ANCR-5737', [], true)
+    expect(text).toContain('spread over the machines')
+    expect(text).toContain('S1 (Title S1) → S2 (Title S2) → F1 (Title F1)')
+    expect(text).toContain('What each slice needs: S2 on S1; F1 on S1.')
+    expect(text).toContain('based on the branch of the slice before it')
+    expect(text).toContain('At most 3 slices in progress at a time')
+    expect(text).toContain('ancr-5737-<slice id in lower case>')
+    expect(text).toContain(SLICE_STAGES)
+    expect(text).toContain('Sessions open only when your answer ends')
+    expect(text).toContain('rebase a session\'s branch only after its draft pull request is open')
+    expect(text).toContain('Never merge')
+    expect(text).not.toContain('End it only when every slice is done')
+    expect(text).toContain('"blocked": ""')
+  })
+
   it('a continued stack checks what was already done first', () => {
     const text = launchPrompt([slice('S1'), slice('S2', ['S1'])], 'stacked', 2, 'ANCR-5737', ['S1'])
     expect(text).toContain('S1 was already started')

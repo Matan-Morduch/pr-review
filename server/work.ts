@@ -8,8 +8,8 @@ import { assignTicketToMe, ensureProjectFor, myOpenTickets, type OpenTicket } fr
 import { allMachines, investigationMachine, type Machine, machineById, machineOfProject } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { COMMON, runRemoteNode } from './vm.ts'
-import { machinesPrompt, openSessions } from './sessions.ts'
-import { sessionRequests, sessionsNotice } from '../src/work/sessions.ts'
+import { branchPr, machinesPrompt, openSessions } from './sessions.ts'
+import { sessionRequests, sessionsNotice, sliceSessions } from '../src/work/sessions.ts'
 import { ACCESS_SCRIPT } from './accessScript.ts'
 import { parseJobResult } from '../src/hub/jobs.ts'
 import { reachedSteps } from '../src/hub/agentSteps.ts'
@@ -577,7 +577,7 @@ export const applyResult = (item: WorkItem, step: StepName, status: 'done' | 'er
     const mode = launchModeOf(payload?.mode)
     const told = (payload?.slices as string[] | undefined) ?? []
     const started = mode === 'herdr' ? told : (startedIn(result) ?? []).filter((id) => told.includes(id))
-    next = { ...next, launch: { goal: next.launch?.goal, mode, parallel: Number(payload?.parallel) || 2, started: [...new Set([...(next.launch?.started ?? []), ...started])], at } }
+    next = { ...next, launch: { goal: next.launch?.goal, mode, parallel: Number(payload?.parallel) || 2, started: [...new Set([...(next.launch?.started ?? []), ...started])], at, ...(mode === 'stacked' && payload?.spread === true ? { spread: true } : {}) } }
   }
   if (step === 'ask' && next.kind === 'idea') {
     const idea = parseIdea(result)
@@ -631,30 +631,64 @@ const keepBuilding = async (item: WorkItem, result: string, progressed: boolean)
   const order = buildOrder(item)
   const done = order.filter((id) => marks[id]?.state === 'done')
   const blocked = blockedIn(result) || order.map((id) => (marks[id]?.state === 'blocked' ? `${id}: ${marks[id].note || 'blocked'}` : '')).find(Boolean) || ''
-  const next = nextGoal(goal, { order, done, blocked, progressed })
-  const finished = !next.continueWith && !next.goal.stopped
+  const inSessions = item.launch.spread ? Object.keys(sliceSessions(order, item.sessions ?? [], item.ticket)) : []
+  const next = nextGoal(goal, { order, done, blocked, progressed, inSessions })
+  const finished = !next.continueWith && !next.goal.stopped && !next.goal.waiting
   await change(item.id, (current) => (current.launch ? { ...current, stage: finished && current.stage === 'build' ? 'review' : current.stage, launch: { ...current.launch, goal: next.goal } } : current))
+  if (next.goal.waiting) {
+    console.log(`[pr-review] build goal of ${item.id}: waiting for the sessions building ${next.goal.waiting.join(', ')}`)
+    return
+  }
   if (!next.continueWith) {
     console.log(`[pr-review] build goal of ${item.id} ended: ${next.goal.stopped ?? 'every slice is done'}`)
     return
   }
   console.log(`[pr-review] build goal of ${item.id}: run ${next.goal.runs}, continuing with ${next.continueWith.join(', ')}`)
-  await runStep(item.id, { step: 'launch', mode: item.launch.mode, parallel: item.launch.parallel, slices: next.continueWith, auto: true }).catch(async (error: unknown) => {
+  await runStep(item.id, { step: 'launch', mode: item.launch.mode, parallel: item.launch.parallel, spread: item.launch.spread === true, slices: next.continueWith, auto: true }).catch(async (error: unknown) => {
     console.error('[pr-review] the build could not go on', error)
     const why = `Stopped: the next run could not start (${error instanceof Error ? error.message : String(error)}).`
     await change(item.id, (current) => (current.launch?.goal ? { ...current, launch: { ...current.launch, goal: { ...current.launch.goal, active: false, stopped: why } } } : current))
   })
 }
 
+let waking = false
+
+export const wakeWaitingBuilds = async (): Promise<void> => {
+  if (waking) return
+  waking = true
+  try {
+    await wakeEach()
+  } finally {
+    waking = false
+  }
+}
+
+const wakeEach = async (): Promise<void> => {
+  const names = await readdir(WORK_DIR).catch(() => [] as string[])
+  for (const name of names.filter((file) => file.endsWith('.json'))) {
+    const item = await readItem(name.slice(0, -5))
+    const waiting = item?.launch?.goal?.active ? (item.launch.goal.waiting ?? []) : []
+    if (!item || waiting.length === 0 || currentRun(runKey(item.id, false))?.status === 'running') continue
+    const sessions = sliceSessions(waiting, item.sessions ?? [], item.ticket)
+    const found = await Promise.all(Object.entries(sessions).map(async ([slice, session]) => [slice, await branchPr(session.branch).catch(() => null)] as const))
+    const opened = Object.fromEntries(found.flatMap(([slice, pr]) => (pr ? [[slice, { state: 'done' as const, pr, note: 'draft pull request opened by its session' }]] : [])))
+    if (Object.keys(opened).length === 0) continue
+    console.log(`[pr-review] build of ${item.id}: sessions opened pull requests for ${Object.keys(opened).join(', ')}; starting the lead again`)
+    const saved = await change(item.id, (current) => ({ ...current, buildMarks: mergeMarks(current.buildMarks ?? {}, opened) }))
+    await keepBuilding(saved, '', true)
+  }
+}
+
 export const sessionsPromptFor = async (id: string, here: string): Promise<string> => machinesPrompt((await readItem(id))?.sessions ?? [], here)
 
-export const openRequestedSessions = async (id: string, texts: readonly string[]): Promise<void> => {
+export const openRequestedSessions = async (id: string, texts: readonly string[]): Promise<number> => {
   const requests = sessionRequests(texts)
-  if (requests.length === 0) return
+  if (requests.length === 0) return 0
   const opened = await openSessions(requests).catch((error: unknown) => requests.map((request) => ({ name: request.name, machine: request.machine, branch: request.branch, at: new Date().toISOString(), error: error instanceof Error ? error.message.slice(0, 200) : 'could not open' })))
   const notice = sessionsNotice(opened, await allMachines())
   console.log(`[pr-review] sessions for ${id}: ${notice.replace(/\n/g, ' | ')}`)
   await change(id, (item) => ({ ...item, sessions: [...(item.sessions ?? []), ...opened].slice(-40), messages: [...item.messages, { role: 'claude', text: `The app: ${notice}`, at: new Date().toISOString() }] }))
+  return opened.filter((session) => !session.error).length
 }
 
 export const afterWork =
@@ -683,8 +717,10 @@ export const afterWork =
         if (team) await pullDesign(work.id, team, boards.map((board) => board.file ?? '').filter(Boolean)).catch((error: unknown) => console.error('[pr-review] design boards could not be copied', error))
       }
       const saved = await change(work.id, (item) => applyResult(item, work.step, status, result, work.payload, at))
-      if (!work.team) await openRequestedSessions(work.id, [...(run?.events ?? []).filter((event) => event.t === 'text').map((event) => event.text), result]).catch((error: unknown) => console.error('[pr-review] sessions could not be opened', error))
-      if (work.step === 'launch' && !(saved.launch?.goal?.active && (await drainQueue(work.id, true)))) await keepBuilding(saved, result, progressed)
+      const opened = work.team ? 0 : await openRequestedSessions(work.id, [...(run?.events ?? []).filter((event) => event.t === 'text').map((event) => event.text), result]).catch((error: unknown) => (console.error('[pr-review] sessions could not be opened', error), 0))
+      progressed ||= opened > 0
+      const latest = (await readItem(work.id)) ?? saved
+      if (work.step === 'launch' && !(saved.launch?.goal?.active && (await drainQueue(work.id, true)))) await keepBuilding(latest, result, progressed)
       if (work.step === 'ask' && work.payload?.thenBuild === true) await keepBuilding(saved, result, true)
       if (status === 'done' && (work.step === 'idea-decide' || (work.step === 'ask' && saved.kind === 'idea'))) {
         const doc = await pullIdeaDoc(work.id).catch((error: unknown) => (console.error('[pr-review] the idea document could not be read', error), null))
@@ -846,9 +882,10 @@ const promptFor = async (item: WorkItem, step: StepName, body: Record<string, un
           ? ready.filter((slice) => wanted.includes(slice.id))
           : ready.slice(0, parallel)
     if (slices.length === 0) throw new HttpError(400, 'No slice is ready to start')
-    Object.assign(payload, { mode, parallel, slices: slices.map((slice) => slice.id) })
+    const spread = mode === 'stacked' && body.spread === true
+    Object.assign(payload, { mode, parallel, slices: slices.map((slice) => slice.id), ...(spread ? { spread } : {}) })
     if (item.ticket) void trackBuildPrs(item.ticket)
-    return launchPrompt(slices, mode, parallel, item.ticket, (item.launch?.started ?? []).filter((id) => slices.some((slice) => slice.id === id)))
+    return launchPrompt(slices, mode, parallel, item.ticket, (item.launch?.started ?? []).filter((id) => slices.some((slice) => slice.id === id)), spread)
   }
   if (step === 'resolve-reply') return resolveReplyPrompt()
   if (step === 'idea-ticket') return ideaTicketPrompt(item.kind === 'idea' ? ideaPath(item.id) : null)
@@ -1059,3 +1096,11 @@ if (!process.env.VITEST && !process.env.PR_REVIEW_DATA_DIR) {
   alertsHolder.prReviewAlertsTimer.unref()
 }
 
+
+const WAKE_EVERY_MS = 2 * 60 * 1000
+const wakeHolder = globalThis as { prReviewWakeTimer?: ReturnType<typeof setInterval> }
+if (!process.env.VITEST) {
+  if (wakeHolder.prReviewWakeTimer) clearInterval(wakeHolder.prReviewWakeTimer)
+  wakeHolder.prReviewWakeTimer = setInterval(() => void wakeWaitingBuilds().catch((error: unknown) => console.error('[pr-review] waiting builds could not be checked', error)), WAKE_EVERY_MS)
+  wakeHolder.prReviewWakeTimer.unref()
+}

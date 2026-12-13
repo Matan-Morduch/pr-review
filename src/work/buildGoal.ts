@@ -3,6 +3,7 @@ export interface BuildGoal {
   runs: number
   idle: number
   stopped: string | null
+  waiting?: string[]
 }
 
 export interface RunOutcome {
@@ -10,6 +11,7 @@ export interface RunOutcome {
   done: readonly string[]
   blocked: string
   progressed: boolean
+  inSessions?: readonly string[]
 }
 
 export const MAX_GOAL_RUNS = 12
@@ -18,17 +20,18 @@ export const PROGRESS_TOOL_CALLS = 20
 
 export const startGoal = (): BuildGoal => ({ active: true, runs: 1, idle: 0, stopped: null })
 
-const stop = (goal: BuildGoal, stopped: string | null) => ({ goal: { ...goal, active: false, stopped }, continueWith: null })
+const stop = (goal: BuildGoal, stopped: string | null) => ({ goal: { ...goal, active: false, stopped, waiting: undefined }, continueWith: null })
 
 export const nextGoal = (goal: BuildGoal, outcome: RunOutcome): { goal: BuildGoal; continueWith: string[] | null } => {
   if (!goal.active) return { goal, continueWith: null }
   const left = outcome.order.filter((id) => !outcome.done.includes(id))
   if (left.length === 0) return stop(goal, null)
   if (outcome.blocked) return stop(goal, `Claude needs you: ${outcome.blocked}`)
+  if (left.every((id) => outcome.inSessions?.includes(id))) return { goal: { ...goal, idle: 0, waiting: left }, continueWith: null }
   const idle = outcome.progressed ? 0 : goal.idle + 1
   if (idle >= MAX_IDLE_RUNS) return stop({ ...goal, idle }, `Stopped: ${MAX_IDLE_RUNS} runs in a row made no progress. Ask Claude what is wrong.`)
   if (goal.runs >= MAX_GOAL_RUNS) return stop(goal, `Stopped after ${MAX_GOAL_RUNS} runs without finishing. Ask Claude what is left.`)
-  return { goal: { ...goal, runs: goal.runs + 1, idle }, continueWith: left }
+  return { goal: { ...goal, runs: goal.runs + 1, idle, waiting: undefined }, continueWith: left }
 }
 
 export const doneIn = (answer: string): string[] =>

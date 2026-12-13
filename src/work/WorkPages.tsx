@@ -1442,6 +1442,7 @@ const SplitView = ({ item, step, run, onReview }: { item: WorkView; step: (body:
   const [launching, setLaunching] = useState(false)
   const [mode, setMode] = useState<LaunchMode>(item.launch?.mode ?? 'herdr')
   const [parallel, setParallel] = useState(item.launch?.parallel ?? 2)
+  const [spread, setSpread] = useState(item.launch?.spread ?? false)
   const [agents, setAgents] = useState<{ name: string; state: string; machine: string }[] | null>(null)
   const started = item.launch?.started ?? []
   const ready = readySlices(item.slices, started)
@@ -1459,7 +1460,7 @@ const SplitView = ({ item, step, run, onReview }: { item: WorkView; step: (body:
     return () => window.clearTimeout(timer)
   }, [launching, item.running])
   useEffect(() => {
-    if (!item.launch || item.launch.mode !== 'herdr') return
+    if (!item.launch || (item.launch.mode !== 'herdr' && !item.launch.spread)) return
     const load = () => fetchWorkAgents(item.id).then((view) => setAgents(view.agents), () => undefined)
     load()
     const timer = window.setInterval(load, 30_000)
@@ -1510,7 +1511,17 @@ const SplitView = ({ item, step, run, onReview }: { item: WorkView; step: (body:
             <input type="radio" checked={mode === 'stacked'} onChange={() => setMode('stacked')} /> the whole feature as stacked PRs: one after another, each PR on top of the one before
           </label>
         </div>
-        {mode !== 'stacked' && (
+        {mode === 'stacked' && (
+          <div className="wk-radio">
+            <label>
+              <input type="radio" checked={!spread} onChange={() => setSpread(false)} /> all here, one slice after another
+            </label>
+            <label>
+              <input type="radio" checked={spread} onChange={() => setSpread(true)} /> spread over the machines where it is faster: Claude hands slices that can be built at the same time to herdr sessions on the freest machines
+            </label>
+          </div>
+        )}
+        {(mode !== 'stacked' || spread) && (
           <div className="wk-radio">
             At most
             {[2, 3, 5].map((count) => (
@@ -1523,7 +1534,7 @@ const SplitView = ({ item, step, run, onReview }: { item: WorkView; step: (body:
         )}
         <p className="muted">
           {mode === 'stacked'
-            ? `Order: ${stack.map((slice) => slice.id).join(' → ')}. Each slice ends as a draft PR based on the one before. Nothing is merged or marked ready.`
+            ? `Order: ${stack.map((slice) => slice.id).join(' → ')}. Each slice ends as a draft PR based on the one before.${spread ? ' Claude leads and restacks; when a session opens its draft PR, the app starts Claude again.' : ''} Nothing is merged or marked ready.`
             : 'Each slice ends as a draft PR. Nothing is merged or marked ready.'}
         </p>
         <ActionButton
@@ -1531,7 +1542,7 @@ const SplitView = ({ item, step, run, onReview }: { item: WorkView; step: (body:
           disabled={launching || item.running || (mode === 'stacked' ? stack.length === 0 : ready.length === 0)}
           onClick={() => {
             setLaunching(true)
-            return step({ step: 'launch', mode, parallel })
+            return step({ step: 'launch', mode, parallel, spread: mode === 'stacked' && spread })
           }}
         >
           {launching
