@@ -1,12 +1,13 @@
 import { plainAnswer, plainTool } from '../lib/plainRun'
 import { ActionButton } from './ActionButton'
 import { BtwPanel } from './BtwPanel'
-import { btwQuestion, isBtw } from '../lib/btw'
-import { BtwHint } from './BtwHint'
-import { useBtw } from '../lib/useBtw'
+import { btwQuestion } from '../lib/btw'
+import { draftId, takeOldConsoleDraft } from '../lib/drafts'
+import { splitRequests } from '../review/requests'
+import { Composer, Suggestions } from './Composer'
 import { useMachines } from '../lib/machines'
 import { SyncIcon } from '@primer/octicons-react'
-import { keyLabel, keyPressed, keysOf } from '../lib/settings'
+import { keyPressed } from '../lib/settings'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fetchSentFromPr, fetchTranscript, sendFromPr, type Transcript } from '../api'
 import { fromPrKey, splitToOrchestrator } from '../hub/orchestrator'
@@ -21,8 +22,6 @@ import { ClaudeText } from './Markdown'
 interface Props {
   review: Review
   pr: string
-  draft: string
-  onDraft: (text: string) => void
   onBack: () => void
   focus: boolean
   onToggleFocus: () => void
@@ -101,13 +100,18 @@ const OrchestratorCard = ({ text, to }: { text: string; to: ToOrchestrator }) =>
   )
 }
 
-const Item = ({ item, to }: { item: ConsoleItem; to: ToOrchestrator }) => {
+const fromConversation = (text: string) => ({ sectionId: null, path: null, lineKey: null, lineLabel: 'From the conversation', excerpt: '', text })
+
+const Item = ({ item, to, review }: { item: ConsoleItem; to: ToOrchestrator; review: Review }) => {
   if (item.type === 'assistant') {
-    const { text, messages } = splitToOrchestrator(item.text)
+    const { text: said, messages } = splitToOrchestrator(item.text)
+    const { text, requests } = splitRequests(said)
+    const asked = new Set(review.state.cycles.flatMap((cycle) => cycle.comments.map((comment) => comment.text.trim())))
     return (
       <div className="console-item console-claude">
         <div className="chat-who">Claude</div>
         <ClaudeAnswer text={text} />
+        <Suggestions suggests={requests.map((request) => ({ text: request, added: asked.has(request) }))} onAdd={(request) => review.addComment(fromConversation(request))} />
         {messages.map((message, position) => (
           <OrchestratorCard key={position} text={message} to={to} />
         ))}
@@ -157,7 +161,7 @@ const Item = ({ item, to }: { item: ConsoleItem; to: ToOrchestrator }) => {
   )
 }
 
-export const ConsoleTab = ({ review, pr, draft, onDraft, onBack, focus, onToggleFocus }: Props) => {
+export const ConsoleTab = ({ review, pr, onBack, focus, onToggleFocus }: Props) => {
   const { state, run, busy, queue } = review
   const target = state.target
   const { hub } = useHub()
@@ -177,7 +181,9 @@ export const ConsoleTab = ({ review, pr, draft, onDraft, onBack, focus, onToggle
       setSentToOrchestrator((await sendFromPr(ticket, prNumber, text)).sent)
     },
   }
-  const btw = useBtw({ kind: 'pr', ref: pr })
+  const composerDraft = draftId('console')
+  useState(() => takeOldConsoleDraft(pr, composerDraft))
+  const onTheSide = review.side.entries.filter((entry) => !entry.about)
   const machines = useMachines(pr)
   const keptKey = target ? `${pr}|${target.cwd}|${target.sessionId}` : null
   const remembered = keptKey ? kept.get(keptKey) : undefined
@@ -273,16 +279,10 @@ export const ConsoleTab = ({ review, pr, draft, onDraft, onBack, focus, onToggle
   const hidden = transcript ? transcript.total - transcript.entries.length : 0
   const question = run?.status === 'running' ? pendingQuestion(run.kind, review.state.chat, items) : null
 
-  const send = async () => {
-    const text = draft.trim()
-    if (!text || !target) return
-    const question = btwQuestion(text)
-    if (question !== null) {
-      if (question && (await btw.ask(question))) onDraft('')
-      return
-    }
+  const ask = (text: string) => {
     stickToBottom.current = true
-    if (await review.sendChat(text)) onDraft('')
+    const aside = btwQuestion(text)
+    return aside === null ? review.askSession(text) : aside ? review.side.ask(aside) : false
   }
 
   if (!target) {
@@ -339,7 +339,7 @@ export const ConsoleTab = ({ review, pr, draft, onDraft, onBack, focus, onToggle
 
       <div className="console-items">
         {items.map((item, position) => (
-          <Item item={item} key={position} to={to} />
+          <Item item={item} key={position} to={to} review={review} />
         ))}
 
         {run?.status === 'running' && (
@@ -390,21 +390,14 @@ export const ConsoleTab = ({ review, pr, draft, onDraft, onBack, focus, onToggle
 
       </div>
 
-      <BtwPanel btw={btw} />
-      <BtwHint draft={draft} />
+      <BtwPanel btw={{ ...review.side, entries: onTheSide }} title="Answered on the side" about="by a copy of Claude while the session was busy; the session learns them with your next message" />
       <div className="console-input">
-        <textarea
-          className={isBtw(draft) ? 'btw-mode' : undefined}
-          value={draft}
-          placeholder={busy ? 'Claude is busy — your message is queued and sent when it is free' : `Message the session…${keysOf('send') ? `  (${keyLabel('send')} to send)` : ''} · /btw asks a copy on the side`}
-          onChange={(event) => onDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (keyPressed('send', event.nativeEvent, 'always')) void send()
-          }}
+        <Composer
+          draft={composerDraft}
+          placeholder={busy ? 'Claude is busy: Ask is answered by a copy of it now' : 'Ask about this PR, or write what should change'}
+          onAsk={ask}
+          onAdd={(text) => review.addComment(fromConversation(text))}
         />
-        <ActionButton className="btn btn-primary" onClick={() => send()} disabled={!draft.trim()}>
-          {isBtw(draft) ? (btw.running ? 'A /btw is answering…' : 'Ask /btw') : busy || queue.length > 0 ? 'Queue' : 'Send'}
-        </ActionButton>
       </div>
     </div>
   )

@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
-import { type BtwEntry, type BtwTarget, btwKey, earlierSideTurns, parseBtwTarget } from '../src/lib/btw.ts'
+import { type BtwEntry, type BtwTarget, btwKey, earlierSideTurns, parseBtwTarget, turnsToHand, withHandedTurns } from '../src/lib/btw.ts'
 import { sidePrompt } from '../src/work/prompts.ts'
 import { answerText } from '../src/work/work.ts'
+import { ABOUT } from '../src/review/answers.ts'
 import { currentRun, type OnFinish, startRun } from './claude.ts'
 import { improveSession } from './improve.ts'
 import { jobSession } from './jobs.ts'
@@ -14,6 +15,7 @@ import { workSession } from './work.ts'
 const FILE = path.join(DATA_DIR, 'btw.json')
 const MAX_PER_CONVERSATION = 40
 const MAX_QUESTION = 8000
+const MAX_PROMPT = 60_000
 
 type Stored = Record<string, BtwEntry[]>
 
@@ -37,6 +39,13 @@ interface BtwFollowUp {
   type: 'btw'
   key: string
   id: string
+  target?: BtwTarget
+}
+
+type SideAnswer = { ref: string; about: string; text: string; failed: boolean }
+let keepAnswer: (answer: SideAnswer) => Promise<unknown> = async () => undefined
+export const onSideAnswer = (keep: typeof keepAnswer) => {
+  keepAnswer = keep
 }
 
 export const isBtwFollowUp = (value: unknown): value is BtwFollowUp => {
@@ -45,10 +54,18 @@ export const isBtwFollowUp = (value: unknown): value is BtwFollowUp => {
 }
 
 export const afterBtw =
-  ({ key, id }: BtwFollowUp): OnFinish =>
+  ({ key, id, target }: BtwFollowUp): OnFinish =>
   (status, result) => {
-    const answer = status === 'done' ? answerText(result) || 'No answer.' : result || 'The /btw question failed.'
-    void change(key, (entries) => entries.map((entry) => (entry.id === id ? { ...entry, answer, status: status === 'done' ? 'done' : 'error' } : entry))).catch((error: unknown) => console.error('[pr-review] a /btw answer could not be saved', error))
+    const failed = status !== 'done'
+    const answer = failed ? result || 'The question failed.' : answerText(result) || 'No answer.'
+    void change(key, (entries) => entries.map((entry) => (entry.id === id ? { ...entry, answer, prompt: undefined, status: failed ? 'error' : 'done' } : entry)))
+      .then((entries) => {
+        const about = entries.find((entry) => entry.id === id)?.about
+        return about && target?.kind === 'pr' ? keepAnswer({ ref: target.ref, about, text: answer, failed }) : undefined
+      })
+      .catch((error: unknown) => console.error('[pr-review] a side answer could not be saved', error))
+      .then(() => target && startNext(target))
+      .catch((error: unknown) => console.error('[pr-review] the next side question could not start', error))
   }
 
 interface Session {
@@ -78,24 +95,60 @@ const requireTarget = (value: unknown): BtwTarget => {
 }
 
 export const listBtw = async (body: Record<string, unknown>) => {
-  const key = btwKey(requireTarget(body))
+  const target = requireTarget(body)
+  const key = btwKey(target)
   const running = currentRun(runKey(key))?.status === 'running'
-  const entries = ((await readAll())[key] ?? []).map((entry) => (entry.status === 'running' && !running ? { ...entry, status: 'error' as const, answer: 'The answer never came back (the app restarted or the run stopped). Ask again.' } : entry))
-  return { entries, running }
+  const stored = (await readAll())[key] ?? []
+  if (!running && stored.some((entry) => entry.status === 'queued')) void startNext(target).catch((error: unknown) => console.error('[pr-review] the next side question could not start', error))
+  const entries = stored.map(({ prompt: _prompt, ...entry }) => (entry.status === 'running' && !running ? { ...entry, status: 'error' as const, answer: 'The answer never came back (the app restarted or the run stopped). Ask again.' } : entry))
+  return { entries, running: running || entries.some((entry) => entry.status === 'queued') }
+}
+
+// One copy at a time per conversation: the next one gets the earlier answers, so a follow-up knows them.
+const starting = new Map<string, Promise<unknown>>()
+const startNext = (target: BtwTarget): Promise<unknown> => {
+  const key = btwKey(target)
+  const next = (starting.get(key) ?? Promise.resolve()).then(async () => {
+    if (currentRun(runKey(key))?.status === 'running') return
+    const entries = (await readAll())[key] ?? []
+    const entry = entries.find((candidate) => candidate.status === 'queued')
+    if (!entry) return
+    const session = await sessionOf(target)
+    if (!session) return change(key, (all) => all.map((candidate) => (candidate.id === entry.id ? { ...candidate, status: 'error', answer: 'This conversation has no Claude session any more.' } : candidate)))
+    await change(key, (all) => all.map((candidate) => (candidate.id === entry.id ? { ...candidate, status: 'running' } : candidate)))
+    const followUp: BtwFollowUp = { type: 'btw', key, id: entry.id, target }
+    startRun(
+      runKey(key),
+      { kind: 'btw', prompt: sidePrompt(entry.prompt ?? entry.question, earlierSideTurns(entries)), path: session.cwd, sessionId: randomUUID(), forkFrom: session.sessionId, resume: false, host: session.host, local: session.local },
+      afterBtw(followUp),
+      followUp,
+    )
+  })
+  starting.set(
+    key,
+    next.catch(() => undefined),
+  )
+  return next
 }
 
 export const askBtw = async (body: Record<string, unknown>) => {
   const target = requireTarget(body.target)
   const question = typeof body.question === 'string' ? body.question.trim().slice(0, MAX_QUESTION) : ''
-  if (!question) throw new HttpError(400, 'Write the question after /btw')
-  const key = btwKey(target)
-  if (currentRun(runKey(key))?.status === 'running') throw new HttpError(409, 'A /btw question is already being answered here. Wait for it.')
-  const session = await sessionOf(target)
-  if (!session) throw new HttpError(409, 'This conversation has no Claude session yet. Send a normal message first.')
-  const id = randomUUID()
-  const earlier = earlierSideTurns((await readAll())[key] ?? [])
-  await change(key, (entries) => [...entries, { id, question, answer: '', status: 'running', at: new Date().toISOString() }])
-  const followUp: BtwFollowUp = { type: 'btw', key, id }
-  startRun(runKey(key), { kind: 'btw', prompt: sidePrompt(question, earlier), path: session.cwd, sessionId: randomUUID(), forkFrom: session.sessionId, resume: false, host: session.host, local: session.local }, afterBtw(followUp), followUp)
+  if (!question) throw new HttpError(400, 'Write a question first')
+  const about = target.kind === 'pr' && typeof body.about === 'string' && ABOUT.test(body.about) ? body.about : undefined
+  const prompt = typeof body.prompt === 'string' && body.prompt.trim() ? body.prompt.slice(0, MAX_PROMPT) : undefined
+  if (!(await sessionOf(target))) throw new HttpError(409, 'This conversation has no Claude session yet. Send a normal message first.')
+  await change(btwKey(target), (entries) => [...entries, { id: randomUUID(), question, answer: '', status: 'queued', at: new Date().toISOString(), ...(about ? { about } : {}), ...(prompt ? { prompt } : {}), ...(target.kind === 'pr' ? { handed: false } : {}) }])
+  await startNext(target)
   return listBtw(target as unknown as Record<string, unknown>)
+}
+
+// The main session learns what its copies answered with your next message to it.
+export const handSideTurns = async (ref: string, prompt: string): Promise<string> => {
+  const key = btwKey({ kind: 'pr', ref })
+  const turns = turnsToHand((await readAll())[key] ?? [])
+  if (turns.length === 0) return prompt
+  const ids = new Set(turns.map((turn) => turn.id))
+  await change(key, (entries) => entries.map((entry) => (ids.has(entry.id) ? { ...entry, handed: true } : entry)))
+  return withHandedTurns(prompt, turns)
 }

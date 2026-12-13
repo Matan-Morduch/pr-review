@@ -125,10 +125,17 @@ export interface OrderEntry {
   error?: string
 }
 
+export interface Suggestion {
+  text: string
+  added?: boolean
+}
+
 export interface ChatMessage {
   role: 'me' | 'claude'
   text: string
   at: string
+  side?: boolean
+  suggests?: Suggestion[]
 }
 
 export interface QuestionThread {
@@ -137,6 +144,7 @@ export interface QuestionThread {
   lineKey: string
   lineLabel: string
   excerpt: string
+  sectionId?: string
   messages: ChatMessage[]
 }
 

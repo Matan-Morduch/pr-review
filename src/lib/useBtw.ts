@@ -7,7 +7,7 @@ export interface Btw {
   entries: BtwEntry[]
   running: boolean
   error: string | null
-  ask: (question: string) => Promise<boolean>
+  ask: (question: string, over?: { about?: string; prompt?: string }) => Promise<boolean>
 }
 
 const POLL_MS = 4000
@@ -35,10 +35,10 @@ export const useBtw = (target: BtwTarget | null): Btw => {
   }, [load])
   useTopic(key === null ? null : ['btw'], load, { downMs: running ? POLL_MS : 5 * 60_000, first: false })
   const ask = useCallback(
-    async (question: string) => {
+    async (question: string, over?: { about?: string; prompt?: string }) => {
       if (!target) return false
       try {
-        const view = await askBtw(target, question)
+        const view = await askBtw(target, question, over)
         setEntries(view.entries)
         setRunning(view.running)
         setError(null)

@@ -138,6 +138,8 @@ const open = (facts: PrFacts): Candidate[] => {
   const queued = merge?.state === 'queued'
   const settled = facts.approval === 'current' || queued
   const requests = plural(facts.requests, 'request')
+  // Requests may go out before you answered or read everything; the button is just not the first choice then.
+  const sendToo: PrStateAction[] = facts.requests > 0 && !working && !ordering ? [{ id: 'send', label: `Send review (${facts.requests})` }] : []
   const approve = facts.mine ? APPROVE_AND_MERGE : { ...APPROVE_ONLY, label: 'Approve', hint: undefined }
 
   add(machineDown, () => ({
@@ -202,7 +204,7 @@ const open = (facts: PrFacts): Candidate[] => {
     sub: facts.questions === 1 ? 'Claude changed nothing for it and waits' : `${facts.questions} questions · Claude changed nothing for them and waits`,
     shape: 'needs-you',
     primary: { id: 'answer', label: `Answer (${facts.questions})` },
-    side: [],
+    side: sendToo,
   }))
   add(replies, () => ({
     id: 'replies',
@@ -210,7 +212,7 @@ const open = (facts: PrFacts): Candidate[] => {
     sub: `Claude did ${replies?.done} of ${replies?.total}`,
     shape: 'needs-you',
     primary: { id: 'read-replies', label: 'Read replies' },
-    side: [],
+    side: sendToo,
   }))
   add(reviewers.length > 0, () => ({
     id: 'teammate-changes',

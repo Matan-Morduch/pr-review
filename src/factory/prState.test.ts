@@ -67,6 +67,11 @@ describe('the state of a PR', () => {
     expect(prState({ ...ready, state: 'draft', approval: 'current', merge: { state: 'queued', note: 'checks are running' } })).toMatchObject({ id: 'merging' })
   })
 
+  it('requests can go out before every question is answered', () => {
+    expect(prState({ ...quiet, questions: 1, requests: 2 }).side.map((action) => action.label)).toEqual(['Send review (2)'])
+    expect(prState({ ...quiet, questions: 1, requests: 2, working: { what: '', forMs: 0, tools: 0 } }).side).toEqual([])
+  })
+
   it('replies are read before the next order is followed', () => {
     const state = prState({ ...quiet, order: null, replies: { done: 1, total: 1 }, ordering: { progress: '' } })
     expect([state.id, state.notes]).toEqual(['replies', ['Ordering']])

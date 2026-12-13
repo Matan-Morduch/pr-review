@@ -1,10 +1,11 @@
 import { draftId } from '../lib/drafts'
 import { ChevronDownIcon, ChevronRightIcon } from '@primer/octicons-react'
 import { previewOf, type ReplyRow, STATUS_LABEL, STATUS_TONE } from '../review/threads'
-import { QueuedNote, useQueuePlace } from '../review/queue'
+import { QueuedNote, useOnTheSide, useQueuePlace } from '../review/queue'
 import { REPLY_KIND } from '../review/types'
 import { useCollapsed } from './Collapse'
-import { CommentComposer, PendingMessage } from './Comments'
+import { Answering, ChatLine, PendingMessage } from './Comments'
+import { Composer } from './Composer'
 import { ClaudeText } from './Markdown'
 
 interface Props {
@@ -22,12 +23,12 @@ interface Props {
 interface RowProps extends Pick<Props, 'onJump' | 'onAnswer' | 'onAskNow' | 'replyingId' | 'onEdit' | 'onDelete'> {
   row: ReplyRow
   placeholder: string
-  submitLabel: string
 }
 
-const Row = ({ row, placeholder, submitLabel, onJump, onAnswer, onAskNow, replyingId, onEdit, onDelete }: RowProps) => {
+const Row = ({ row, placeholder, onJump, onAnswer, onAskNow, replyingId, onEdit, onDelete }: RowProps) => {
   const { thread, reply } = row
   const place = useQueuePlace(`${REPLY_KIND}${thread.id}`)
+  const side = useOnTheSide(`${REPLY_KIND}${thread.id}`)
   const busy = replyingId === thread.id
   const talk = thread.messages.slice(thread.messages.indexOf(reply) + 1).filter((message) => message.pendingCommentId === undefined)
   const where = thread.path ? `${thread.path.slice(thread.path.lastIndexOf('/') + 1)} ${thread.lineLabel}` : thread.lineLabel
@@ -49,17 +50,9 @@ const Row = ({ row, placeholder, submitLabel, onJump, onAnswer, onAskNow, replyi
         <ClaudeText text={reply.text} />
       </div>
       {talk.map((message, position) => (
-        <div className={`chat chat-${message.role}`} key={position}>
-          <div className="chat-who">{message.role === 'me' ? 'You' : 'Claude'}</div>
-          {message.role === 'me' ? <div className="chat-text">{message.text}</div> : <ClaudeText text={message.text} />}
-        </div>
+        <ChatLine key={position} entry={message} about={`${REPLY_KIND}${thread.id}`} />
       ))}
-      {busy && (
-        <div className="muted">
-          <span className="spinner" />
-          Claude is answering…
-        </div>
-      )}
+      <Answering busy={busy} side={side} />
       {!busy && place !== null && <QueuedNote place={place} />}
       {row.pending.map((message) => (
         <PendingMessage
@@ -70,19 +63,7 @@ const Row = ({ row, placeholder, submitLabel, onJump, onAnswer, onAskNow, replyi
           onDelete={() => onDelete(message.pendingCommentId as number)}
         />
       ))}
-      {row.pending.length === 0 && !busy && place === null && (
-        <CommentComposer
-          draft={draftId('thread', thread.id, 'panel')}
-          placeholder={placeholder}
-          submitLabel={submitLabel}
-          secondary={{
-            label: 'Ask',
-            title: 'Talk it over with Claude right away. It answers only and changes nothing. Nothing is sent with the review.',
-            onSave: (text) => onAskNow(thread.id, text),
-          }}
-          onSave={(text) => onAnswer(thread.id, text)}
-        />
-      )}
+      {row.pending.length === 0 && <Composer draft={draftId('thread', thread.id, 'panel')} placeholder={placeholder} onAsk={(text) => onAskNow(thread.id, text)} onAdd={(text) => onAnswer(thread.id, text)} />}
     </li>
   )
 }
@@ -116,7 +97,7 @@ export const ClaudeReplies = ({ cycle, asks, leftAsIs, onJump, onAnswer, onAskNo
           {asks.length > 0 && (
             <ul className="reply-rows">
               {asks.map((row) => (
-                <Row key={row.thread.id} row={row} placeholder="Final answer goes with the next Send review — or Ask to talk it over first" submitLabel="Final answer" {...actions} />
+                <Row key={row.thread.id} row={row} placeholder="Answer Claude, or ask something back first" {...actions} />
               ))}
             </ul>
           )}
@@ -133,7 +114,7 @@ export const ClaudeReplies = ({ cycle, asks, leftAsIs, onJump, onAnswer, onAskNo
                   <div className="muted">No answer needed. Writing nothing means you agree; a reply reopens the comment in the next review.</div>
                   <ul className="reply-rows">
                     {leftAsIs.map((row) => (
-                      <Row key={row.thread.id} row={row} placeholder="Push back — reopens this comment in the next review" submitLabel="Add to next review" {...actions} />
+                      <Row key={row.thread.id} row={row} placeholder="Push back: reopens this comment in the next review" {...actions} />
                     ))}
                   </ul>
                 </>

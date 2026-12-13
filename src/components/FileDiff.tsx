@@ -16,7 +16,8 @@ import { collapsesByDefault, type CommentThread, previewOf, STATUS_LABEL, STATUS
 import type { QuestionThread } from '../review/types'
 import { useCollapse } from './Collapse'
 import { draftId, openDraft, useOpenDrafts } from '../lib/drafts'
-import { CommentComposer, CommentThreadCard, ExplainBox, QuestionThreadCard } from './Comments'
+import { Composer } from './Composer'
+import { CommentThreadCard, ExplainBox, QuestionThreadCard } from './Comments'
 import { ActionButton } from './ActionButton'
 import { type SourceRef, useFileSource } from './useFileSource'
 import { useHighlighted } from './useHighlighted'
@@ -52,8 +53,7 @@ interface Props {
   askingId?: number | null
   startingAskId?: number | null
   askFailure?: { draft: string; text: string } | null
-  askDisabled?: boolean
-  onAsk?: (path: string, line: DiffLine, text: string) => unknown
+  onAsk?: (path: string, line: DiffLine, text: string, draft: string) => unknown
   onFollowUp?: (id: number, text: string) => unknown
   onDeleteThread?: (id: number) => void
   commentThreads?: CommentThread[]
@@ -178,7 +178,6 @@ export const FileDiff = memo(function FileDiff({
   askingId = null,
   startingAskId = null,
   askFailure = null,
-  askDisabled = false,
   onAsk,
   onFollowUp,
   onDeleteThread,
@@ -256,7 +255,6 @@ export const FileDiff = memo(function FileDiff({
       thread={thread}
       collapsedByDefault={collapsesByDefault(thread, cycleCount) || (orphan && thread.status !== 'pending')}
       busy={replyingId === thread.id}
-      disabled={askDisabled}
       onAskNow={onAskNow ?? ignore}
       onQueue={onQueue ?? ignore}
       onEdit={onEditComment ?? ignore}
@@ -696,21 +694,11 @@ export const FileDiff = memo(function FileDiff({
                 {onComment && (
                   <button
                     className="add-comment"
-                    title={`Comment on this line${keyHint('commentLine')}`}
-                    aria-label="Comment on this line"
+                    title={`Ask or request a change on this line${keyHint('commentLine', 'askLine')}`}
+                    aria-label="Write about this line"
                     onClick={() => openDraft(commentDraft(line.key))}
                   >
                     +
-                  </button>
-                )}
-                {onAsk && (
-                  <button
-                    className="add-comment ask-button"
-                    title={`Ask Claude about this line${keyHint('askLine')}`}
-                    aria-label="Ask Claude about this line"
-                    onClick={() => openDraft(askDraft(line.key))}
-                  >
-                    ?
                   </button>
                 )}
               </div>
@@ -723,30 +711,21 @@ export const FileDiff = memo(function FileDiff({
                       thread={thread}
                       busy={askingId === thread.id || startingAskId === thread.id}
                       starting={startingAskId === thread.id}
-                      disabled={askDisabled}
                       onFollowUp={onFollowUp ?? (() => undefined)}
                       onDelete={onDeleteThread ?? (() => undefined)}
                     />
                   ))}
-                  {openDrafts.has(askDraft(line.key)) && onAsk && (
-                    <CommentComposer
-                      draft={askDraft(line.key)}
-                      placeholder="Ask Claude about this line — queued if Claude is busy"
-                      submitLabel="Ask"
-                      onCancel={() => undefined}
-                      note={askDisabled ? 'This PR has no Claude session yet. Ask starts a new one for it.' : undefined}
-                      problem={askFailure?.draft === askDraft(line.key) ? `Not sent: ${askFailure.text}` : undefined}
-                      onSave={(text) => onAsk(file.path, line, text)}
-                    />
-                  )}
                   {lineComments.map((thread) => threadCard(thread))}
-                  {openDrafts.has(commentDraft(line.key)) && onComment && (
-                    <CommentComposer
-                      draft={commentDraft(line.key)}
+                  {[askDraft(line.key), commentDraft(line.key)].filter((draft) => openDrafts.has(draft)).map((draft) => (
+                    <Composer
+                      key={draft}
+                      draft={draft}
                       onCancel={() => undefined}
-                      onSave={(text) => onComment(file.path, line, text)}
+                      problem={askFailure?.draft === draft ? `Not sent: ${askFailure.text}` : undefined}
+                      onAsk={onAsk ? (text) => onAsk(file.path, line, text, draft) : undefined}
+                      onAdd={(text) => onComment?.(file.path, line, text)}
                     />
-                  )}
+                  ))}
                 </div>
               )}
               {below.map(extraRow)}

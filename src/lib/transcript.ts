@@ -11,8 +11,13 @@ const PROMPT_LABELS: [RegExp, (match: RegExpExecArray) => string][] = [
   [/^I am reviewing PR [\s\S]*?I am looking at one part of the review section "([^"]+)"/, (match) => `Explain request · ${match[1]}`],
   [/^I am reviewing PR [\s\S]*?List every field or member of the type shown below \("([^"]+)"\)/, (match) => `Fields request · ${match[1]}`],
   [/^I am reviewing PR [\s\S]*?I have a question about `([^`]+)` ([^.]+)\./, (match) => `Question · ${match[1]} ${match[2]}`],
+  [/^I am reviewing PR [\s\S]*?I have a question about the review step "([^"]+)"/, (match) => `Question · ${match[1]}`],
   [/^Follow-up on `([^`]+)` ([^(]+)\(same rules/, (match) => `Follow-up question · ${match[1]} ${match[2].trim()}`],
 ]
+
+// What the app adds under your words for Claude is not part of what you wrote.
+const ADDED_BY_THE_APP = ['\n\n(This is a question from the review app', '\n\nFor your information only, nothing to do for it: while you were busy']
+const yourWords = (text: string): string => ADDED_BY_THE_APP.reduce((left, mark) => (left.includes(mark) ? left.slice(0, left.indexOf(mark)) : left), text)
 
 export const labelPrompt = (text: string): string | null => {
   for (const [pattern, label] of PROMPT_LABELS) {
@@ -53,11 +58,11 @@ export const toConsoleItems = (entries: readonly TranscriptEntry[]): ConsoleItem
       const label = labelPrompt(entry.text)
       items.push({
         type: 'user',
-        text: entry.text,
+        text: yourWords(entry.text),
         at: entry.at,
         label,
         gist: label && /^(Question|Follow-up)/.test(label) ? promptGist(entry.text) : null,
-        folded: label !== null || entry.text.length > LONG_PROMPT,
+        folded: label !== null || yourWords(entry.text).length > LONG_PROMPT,
       })
       continue
     }

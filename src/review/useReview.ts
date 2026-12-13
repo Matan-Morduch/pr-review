@@ -1,4 +1,3 @@
-import { draftId, openDraft, writeDraft } from '../lib/drafts'
 import { randomId } from '../lib/randomId'
 import { type QueuedJob, readQueue, rememberQueue } from './queue'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -22,8 +21,11 @@ import type { ParsedDiff } from '../lib/diff'
 import { formatPrRef } from '../lib/prRef'
 import type { ViewedState } from '../lib/viewed'
 import type { DiffLine } from '../lib/diff'
-import { splitRequests } from './requests'
-import { askPrompt, commentFollowUpPrompt, explainPrompt, fieldsPrompt, followUpPrompt, orderPrompt, parseFields, type PrContext } from './prompts'
+import { ASK_SESSION, withAnswer, withSuggestionAdded } from './answers'
+import { useBtw } from '../lib/useBtw'
+import { useTopic } from '../lib/stream/useTopic'
+import { prTopic } from '../lib/topics'
+import { askPrompt, commentFollowUpPrompt, explainPrompt, fieldsPrompt, followUpPrompt, orderPrompt, parseFields, type PrContext, sessionAskPrompt, stepAskPrompt } from './prompts'
 import { withRepliesRead } from '../factory/prFacts'
 import { answersInPlace, runName, STOPPED_BY_YOU } from '../factory/runText'
 import { reviewRequestPrompt, SESSION_IN_USE } from './sendReview'
@@ -570,12 +572,9 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
   const cancelHold = useCallback(() => update((current) => mapOpenCycle(current, (open) => ({ ...open, held: null }))), [update])
 
   const held = openCycle(state)?.held ?? null
-  const isHeld = held !== null
-  useEffect(() => {
-    if (!isHeld) return
-    const timer = window.setInterval(() => document.visibilityState === 'visible' && adoptLatestRef.current(), HELD_REFRESH_MS)
-    return () => window.clearInterval(timer)
-  }, [isHeld])
+  const adoptNow = useCallback(() => adoptLatestRef.current(), [])
+  const topic = data && refKey ? prTopic({ repo: `${data.ref.owner}/${data.ref.repo}`, number: data.ref.number }) : null
+  useTopic(topic ? [topic] : null, adoptNow, { downMs: HELD_REFRESH_MS, first: false })
 
   const waitedRunEnded = held?.forRun !== undefined && run !== null && run.id === held.forRun && run.status !== 'running' && state.handledRuns.includes(run.id)
   const sendReviewRef = useRef(sendReview)
@@ -611,6 +610,21 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
       return true
     },
     [launch, setQueue],
+  )
+
+  const side = useBtw(data && refKey ? { kind: 'pr', ref: refKey } : null)
+  const askAside = side.ask
+  // Ask never waits: a busy session is answered for by a copy of it.
+  const askNow = useCallback(
+    async (kind: string, prompt: string, text: string): Promise<boolean> => {
+      if (!stateRef.current.target) {
+        setError('This PR has no Claude session yet. Choose one first.')
+        return false
+      }
+      if (isFree()) return (await launch(kind, prompt)) !== null
+      return askAside(text, kind === ASK_SESSION ? {} : { about: kind, prompt })
+    },
+    [launch, askAside],
   )
 
   const addChat = useCallback(
@@ -667,10 +681,15 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
     async (id: number, text: string) => {
       const pr = context()
       const thread = buildThreads(stateRef.current).find((candidate) => candidate.id === id)
-      if (!pr || !thread) return setError('Pick a Claude session first (Review sidebar).')
-      if (await submit(`${REPLY_KIND}${id}`, commentFollowUpPrompt(pr, thread, transcriptOf(thread), text), text)) appendToCommentChat(id, 'me', text)
+      if (!pr || !thread) {
+        setError('This PR has no Claude session yet. Choose one first.')
+        return false
+      }
+      const sent = await askNow(`${REPLY_KIND}${id}`, commentFollowUpPrompt(pr, thread, transcriptOf(thread), text), text)
+      if (sent) appendToCommentChat(id, 'me', text)
+      return sent
     },
-    [submit, appendToCommentChat],
+    [askNow, appendToCommentChat],
   )
 
   const explain = useCallback(
@@ -718,55 +737,52 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
   )
 
   const [startingAskId, setStartingAskId] = useState<number | null>(null)
-  const ask = useCallback(
-    async (path: string, line: DiffLine, contextLines: DiffLine[], text: string) => {
+  const startQuestion = useCallback(
+    async (thread: Omit<QuestionThread, 'id' | 'messages'>, draft: string, text: string, promptFor: (pr: PrContext) => string): Promise<boolean> => {
       const id = stateRef.current.nextCommentId
-      const lineLabel = line.newNo !== null ? `line ${line.newNo}` : `removed line ${line.oldNo}`
-      const thread: QuestionThread = {
-        id,
-        path,
-        lineKey: line.key,
-        lineLabel,
-        excerpt: line.text,
-        messages: [{ role: 'me', text, at: new Date().toISOString() }],
-      }
       update((current) => ({
         ...current,
-        questions: [...current.questions, thread],
+        questions: [...current.questions, { ...thread, id, messages: [{ role: 'me', text, at: new Date().toISOString() }] }],
         nextCommentId: Math.max(current.nextCommentId, id + 1),
       }))
       setStartingAskId(id)
       setAskFailure(null)
       setError(null)
-      const giveBack = () => {
-        update((current) => ({ ...current, questions: current.questions.filter((candidate) => candidate.id !== id) }))
-        const draft = draftId('line', path, line.key, 'ask')
-        writeDraft(draft, text)
-        openDraft(draft)
-        setAskFailure({ draft, text: errorRef.current ?? 'The question could not be sent, and the app got no reason.' })
-      }
       try {
-        const ready = await ensureTarget()
-        const pr = ready ? context() : null
-        if (!pr) {
-          if (ready) setError('Pick a Claude session first (Review sidebar).')
-          return giveBack()
-        }
-        if (!(await submit(`${ASK_KIND}${id}`, askPrompt(pr, path, lineLabel, contextLines, text), text))) giveBack()
+        const pr = (await ensureTarget()) ? context() : null
+        if (pr && (await askNow(`${ASK_KIND}${id}`, promptFor(pr), text))) return true
       } finally {
         setStartingAskId(null)
       }
+      update((current) => ({ ...current, questions: current.questions.filter((candidate) => candidate.id !== id) }))
+      setAskFailure({ draft, text: errorRef.current ?? 'The question could not be sent, and the app got no reason.' })
+      return false
     },
-    [submit, update, ensureTarget],
+    [askNow, update, ensureTarget],
   )
+  const ask = useCallback(
+    (path: string, line: DiffLine, contextLines: DiffLine[], text: string, draft: string) => {
+      const lineLabel = line.newNo !== null ? `line ${line.newNo}` : `removed line ${line.oldNo}`
+      return startQuestion({ path, lineKey: line.key, lineLabel, excerpt: line.text }, draft, text, (pr) => askPrompt(pr, path, lineLabel, contextLines, text))
+    },
+    [startQuestion],
+  )
+  const askAboutStep = useCallback(
+    (step: { id: string; title: string; why: string; keys: Record<string, string[]> }, text: string, draft: string) =>
+      startQuestion({ path: '', lineKey: '', lineLabel: `Step "${step.title}"`, excerpt: '', sectionId: step.id }, draft, text, (pr) => stepAskPrompt(pr, { title: step.title, why: step.why, paths: Object.keys(step.keys) }, text)),
+    [startQuestion],
+  )
+  const askSession = useCallback(async (text: string) => ((await ensureTarget()) ? askNow(ASK_SESSION, sessionAskPrompt(text), text) : false), [askNow, ensureTarget])
 
   const followUp = useCallback(
     async (id: number, text: string) => {
       const thread = stateRef.current.questions.find((candidate) => candidate.id === id)
-      if (!thread) return
-      if (await submit(`${ASK_KIND}${id}`, followUpPrompt(thread.path, thread.lineLabel, text), text)) appendToThread(id, 'me', text)
+      if (!thread) return false
+      const sent = await askNow(`${ASK_KIND}${id}`, followUpPrompt(thread.path || thread.lineLabel, thread.path ? thread.lineLabel : '', text), text)
+      if (sent) appendToThread(id, 'me', text)
+      return sent
     },
-    [submit, appendToThread],
+    [askNow, appendToThread],
   )
 
   const deleteThread = useCallback(
@@ -861,6 +877,20 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
       })
     },
     [addComment],
+  )
+
+  const addSuggestion = useCallback(
+    (about: string, at: string, text: string) => {
+      const id = Number(about.slice(about.indexOf(':') + 1))
+      if (about.startsWith(REPLY_KIND)) queueOnComment(id, text)
+      else {
+        const thread = stateRef.current.questions.find((candidate) => candidate.id === id)
+        if (!thread) return
+        addComment({ sectionId: thread.sectionId ?? null, path: thread.path || null, lineKey: thread.lineKey || null, lineLabel: thread.lineLabel, excerpt: thread.excerpt, text })
+      }
+      update((current) => withSuggestionAdded(current, about, at, text))
+    },
+    [addComment, queueOnComment, update],
   )
 
   const addToolNote = useCallback(
@@ -1004,52 +1034,8 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
     const userStopped = stoppedByUser.current === run.id
     if (run.status === 'error' && !userStopped && queueRef.current.length > 0) setQueuePaused(result.slice(0, 300) || 'The last request failed.')
     const handled = (current: ReviewState): ReviewState => withRunHandled(current, run.id, run.status === 'done')
-    if (run.kind.startsWith(ASK_KIND)) {
-      const id = Number(run.kind.slice(ASK_KIND.length))
-      const answer = run.status === 'error' ? { text: `Could not answer: ${result.slice(0, 300)}`, requests: [] } : splitRequests(result)
-      const headSha = dataRef.current?.pr.headSha
-      applyOnce((current) => {
-        const asked = current.questions.find((thread) => thread.id === id)
-        const answered: ReviewState = {
-          ...handled(current),
-          questions: current.questions.map((thread) =>
-            thread.id === id
-              ? { ...thread, messages: [...thread.messages, { role: 'claude', text: answer.text, at: new Date().toISOString() }] }
-              : thread,
-          ),
-        }
-        if (!asked || !headSha || answer.requests.length === 0) return answered
-        const ready = withOpenCycle(answered, headSha)
-        const alreadyQueued = new Set(openCycle(ready)?.comments.map((comment) => comment.text.trim()) ?? [])
-        const fresh = [...new Set(answer.requests.map((text) => text.trim()))].filter((text) => !alreadyQueued.has(text))
-        if (fresh.length === 0) return answered
-        const created: ReviewComment[] = fresh.map((text, position) => ({
-          sectionId: null,
-          path: asked.path,
-          lineKey: asked.lineKey,
-          lineLabel: asked.lineLabel,
-          excerpt: asked.excerpt,
-          text,
-          id: ready.nextCommentId + position,
-          createdAt: new Date().toISOString(),
-        }))
-        return {
-          ...mapOpenCycle(ready, (cycle) => ({ ...cycle, comments: [...cycle.comments, ...created] })),
-          nextCommentId: ready.nextCommentId + created.length,
-        }
-      })
-      return
-    }
-    if (run.kind.startsWith(REPLY_KIND)) {
-      const id = run.kind.slice(REPLY_KIND.length)
-      const text = run.status === 'error' ? `Could not answer: ${result.slice(0, 300)}` : result
-      applyOnce((current) => ({
-        ...handled(current),
-        commentChats: {
-          ...current.commentChats,
-          [id]: [...(current.commentChats?.[id] ?? []), { role: 'claude', text, at: new Date().toISOString() }],
-        },
-      }))
+    if (run.kind.startsWith(ASK_KIND) || run.kind.startsWith(REPLY_KIND)) {
+      applyOnce((current) => withAnswer(handled(current), run.kind, { text: result, failed: run.status === 'error', at: new Date().toISOString() }))
       return
     }
     const finishedAt = run.finishedAt ?? new Date().toISOString()
@@ -1232,6 +1218,10 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
     lastCycle: state.cycles[state.cycles.length - 1] ?? null,
     threads,
     askOnComment,
+    askAboutStep,
+    askSession,
+    addSuggestion,
+    side,
     queueOnComment,
     carryOrder,
     replies,

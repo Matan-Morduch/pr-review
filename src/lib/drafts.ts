@@ -76,6 +76,21 @@ export const takeJustOpened = (id: string): boolean => {
   return wasJustOpened
 }
 
+const OLD_CONSOLE = 'pr-review.console-drafts'
+
+// Half-written messages from before the conversation had the same box as everything else.
+export const takeOldConsoleDraft = (pr: string, id: string) => {
+  try {
+    const stored = JSON.parse(window.localStorage.getItem(OLD_CONSOLE) ?? '{}') as Record<string, unknown>
+    const { [pr]: text, ...others } = stored
+    if (typeof text !== 'string') return
+    if (text.trim() && !draftText(id)) writeDraft(id, text)
+    window.localStorage.setItem(OLD_CONSOLE, JSON.stringify(others))
+  } catch {
+    return
+  }
+}
+
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
   return () => listeners.delete(listener)

@@ -57,7 +57,8 @@ import { afterWaits, checkWaits, endWait, isWaitFollowUp, keepWaiting, listWaits
 import { addWorkFile, adoptFixTicket, afterAlerts, afterWork, listLeads, unqueueMessage, startFreshLead, closeInvestigation, findLead, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, removeAlert, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
 import { runTaskCommand } from './workCommand.ts'
 import { prForkPrompt } from '../src/work/prompts.ts'
-import { afterBtw, askBtw, isBtwFollowUp, listBtw } from './btw.ts'
+import { afterBtw, askBtw, handSideTurns, isBtwFollowUp, listBtw, onSideAnswer } from './btw.ts'
+import { ASK_SESSION, withAnswer } from '../src/review/answers.ts'
 import { listAgents } from './agents.ts'
 import { serveMedia } from './media.ts'
 import { afterJob, agentTranscript, devtestStates, dismissBug, rewriteReport, isJobFollowUp, jobNotices, messageAgent, retryAgent, listJobs, markJobSeen, onFixOpenedPr, requestJob, stopJob } from './jobs.ts'
@@ -246,6 +247,15 @@ onFixOpenedPr(async ({ ticket, prUrl, worktree, sessionId, cwd }) => {
     if (before?.target) return
     await setPrMachine(ref, { machine: machine.id })
     await writeJson(reviewFile(ref), { ...emptyReview(), ...before, target: { cwd, worktree, sessionId, started: true }, revision: (before?.revision ?? 0) + 1 })
+  })
+})
+
+onSideAnswer(async ({ ref: name, about, text, failed }) => {
+  const ref = parsePrRef(name, DEFAULT_REPO)
+  if (!ref) return
+  await serialized(reviewFile(ref), async () => {
+    const before = (await readJson(reviewFile(ref))) as ReviewState | null
+    if (before) await writeJson(reviewFile(ref), { ...withAnswer({ ...emptyReview(), ...before }, about, { text, failed, at: new Date().toISOString(), side: true }), revision: (before.revision ?? 0) + 1 })
   })
 })
 
@@ -811,8 +821,10 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     if (!browserMayStart(asked.kind)) throw new HttpError(403, 'The browser may only start review, order, restack and chat runs')
     const sent = fromBrowser(asked)
     if (!isValidRunRequest(sent)) throw new HttpError(400, 'Invalid Claude run request')
-    const project = sent.kind === 'chat' ? await projectOfPr(ref) : null
-    const body: RunRequest = { ...sent, prompt: project ? withOrchestratorRule(sent.prompt, project) : sent.prompt, host: hostOfPr(ref) }
+    const project = sent.kind === 'chat' || sent.kind === ASK_SESSION ? await projectOfPr(ref) : null
+    const said = project ? withOrchestratorRule(sent.prompt, project) : sent.prompt
+    const tellsSide = currentRun(key)?.status !== 'running' && /^(review|chat|ask:|reply:)/.test(sent.kind)
+    const body: RunRequest = { ...sent, prompt: tellsSide ? await handSideTurns(formatPrRef(ref), said) : said, host: hostOfPr(ref) }
     const busy = currentRun(key)
     if (busy?.status === 'running' && queueIfBusy === true && body.kind === 'restack') {
       putQueued(key, { ref: formatPrRef(ref), request: body, queuedAt: new Date().toISOString(), waitingOnRunId: busy.id, waitingOnKind: busy.kind })

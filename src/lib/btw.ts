@@ -4,8 +4,12 @@ export interface BtwEntry {
   id: string
   question: string
   answer: string
-  status: 'running' | 'done' | 'error'
+  status: 'queued' | 'running' | 'done' | 'error'
   at: string
+  // What the answer belongs to on a PR (ask:12, reply:3). Without it the answer shows in the side list.
+  about?: string
+  prompt?: string
+  handed?: boolean
 }
 
 const BTW = /^\/btw(?:\s+|$)([\s\S]*)$/i
@@ -54,6 +58,19 @@ export const earlierSideTurns = (entries: readonly BtwEntry[]): SideTurn[] => {
     kept.unshift(turn)
   }
   return kept
+}
+
+export const turnsToHand = (entries: readonly BtwEntry[]): BtwEntry[] => entries.filter((entry) => entry.status === 'done' && entry.handed === false).slice(-MAX_EARLIER)
+
+export const withHandedTurns = (prompt: string, entries: readonly BtwEntry[]): string => {
+  const turns = earlierSideTurns(entries)
+  if (turns.length === 0) return prompt
+  return [
+    prompt,
+    '',
+    'For your information only, nothing to do for it: while you were busy I asked copies of you these questions. You did not see them. Do what I ask above, and answer it in the format it asks for.',
+    ...turns.map((turn) => `\nI asked: ${turn.question}\nA copy answered: ${turn.answer}`),
+  ].join('\n')
 }
 
 export const BTW_HINT = 'Start with /btw to ask a copy of Claude on the side, even while it works'
