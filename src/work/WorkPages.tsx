@@ -58,6 +58,8 @@ import { OrchestratorPanel } from '../hub/OrchestratorPanel'
 import { sharedThread } from './lead'
 import { BtwPanel } from '../components/BtwPanel'
 import { BtwHint } from '../components/BtwHint'
+import { AuditGate, BuildBlocked } from './AuditGate'
+import { buildBlock } from './buildGate'
 import { BTW_HINT, btwQuestion, isBtw } from '../lib/btw'
 import { useBtw } from '../lib/useBtw'
 import type { OrchestratorMessage } from '../hub/orchestrator'
@@ -1441,13 +1443,14 @@ const SliceCard = ({ slice, state }: { slice: Slice; state: string }) => (
   </div>
 )
 
-const SplitView = ({ item, step, run, onReview }: { item: WorkView; step: (body: { step: StepName } & Record<string, unknown>) => unknown; run: ClaudeRun | null; onReview?: () => unknown }) => {
+const SplitView = ({ item, act, step, run, onReview }: { item: WorkView; act: (work: () => Promise<WorkView>) => Promise<boolean>; step: (body: { step: StepName } & Record<string, unknown>) => unknown; run: ClaudeRun | null; onReview?: () => unknown }) => {
   const [launching, setLaunching] = useState(false)
   const [mode, setMode] = useState<LaunchMode>(item.launch?.mode ?? 'herdr')
   const [parallel, setParallel] = useState(item.launch?.parallel ?? 2)
   const [spread, setSpread] = useState(item.launch?.spread ?? false)
   const [agents, setAgents] = useState<{ name: string; state: string; machine: string }[] | null>(null)
   const started = item.launch?.started ?? []
+  const blocked = buildBlock(item)
   const ready = readySlices(item.slices, started)
   const stack = stackOrder(item.slices, started)
   const order = (item.launch?.mode ?? mode) === 'stacked' ? stackOrder(item.slices, []) : item.slices
@@ -1500,7 +1503,7 @@ const SplitView = ({ item, step, run, onReview }: { item: WorkView; step: (body:
         ))}
       </div>
       )}
-      {item.audits.some((audit) => audit.status !== 'pass') && <div className="banner banner-error">An audit needs you before the agents start. Ask Claude below.</div>}
+      <AuditGate item={item} act={act} step={step} />
       {showBuild && <BuildPanel item={item} rows={rows} building={building} run={run} step={step} onReview={onReview} />}
       {!building && (!item.launch || item.launch.mode === 'herdr') && (
       <section className="wk-panel wk-launch">
@@ -1544,7 +1547,7 @@ const SplitView = ({ item, step, run, onReview }: { item: WorkView; step: (body:
         </p>
         <ActionButton
           className="btn btn-primary"
-          disabled={launching || item.running || (mode === 'stacked' ? stack.length === 0 : ready.length === 0)}
+          disabled={blocked !== null || launching || item.running || (mode === 'stacked' ? stack.length === 0 : ready.length === 0)}
           onClick={() => {
             setLaunching(true)
             return step({ step: 'launch', mode, parallel, spread: mode === 'stacked' && spread })
@@ -1560,6 +1563,7 @@ const SplitView = ({ item, step, run, onReview }: { item: WorkView; step: (body:
               ? 'No slice is ready'
               : `Start ${ready.slice(0, parallel).map((slice) => slice.id).join(' and ')}`}
         </ActionButton>
+        {blocked && <BuildBlocked reason={blocked} />}
       </section>
       )}
     </>
@@ -2149,8 +2153,8 @@ export const WorkPage = ({ id }: { id: string }) => {
           {item.kind === 'ticket' && item.stage === 'understand' && <UnderstandView item={item} step={step} />}
           {item.kind === 'ticket' && (item.stage === 'specify' || item.stage === 'clarify') && <ClarifyView item={item} act={act} step={step} />}
           {item.kind === 'ticket' && item.stage === 'plan' && <PlanView item={item} act={act} step={step} />}
-          {item.kind === 'ticket' && (item.stage === 'split' || item.stage === 'build') && <SplitView item={item} step={step} run={run} onReview={() => act(() => updateWork(item.id, { stage: 'review' }))} />}
-          {isFeatureView(item) && <FeatureStages item={item} run={run} buildView={<SplitView item={item} step={step} run={run} />} />}
+          {item.kind === 'ticket' && (item.stage === 'split' || item.stage === 'build') && <SplitView item={item} act={act} step={step} run={run} onReview={() => act(() => updateWork(item.id, { stage: 'review' }))} />}
+          {isFeatureView(item) && <FeatureStages item={item} run={run} buildView={<SplitView item={item} act={act} step={step} run={run} />} />}
           {item.kind === 'ticket' && item.stage !== 'understand' && (
             <details className="wk-panel">
               <summary>What Claude understood</summary>
