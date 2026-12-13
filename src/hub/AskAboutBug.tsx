@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/ActionButton'
 import { ClaudeAnswer } from '../components/ClaudeAnswer'
 import { useEffect, useRef, useState } from 'react'
 import type { JobView } from '../api'
@@ -8,7 +9,7 @@ interface Props {
   bug: string
   context: string
   jobs: JobView[]
-  ask: (request: JobRequest) => void
+  ask: (request: JobRequest) => unknown
 }
 
 export const AskAboutBug = ({ bug, context, jobs, ask }: Props) => {
@@ -25,7 +26,7 @@ export const AskAboutBug = ({ bug, context, jobs, ask }: Props) => {
     if (!message || waiting) return
     setSent(message)
     setDraft('')
-    ask({ kind: 'chat', subject: BUG_TALK, input: { bug, message, context } })
+    return ask({ kind: 'chat', subject: BUG_TALK, input: { bug, message, context } })
   }
   return (
     <div className="ap-chat claude-chat">
@@ -67,9 +68,9 @@ export const AskAboutBug = ({ bug, context, jobs, ask }: Props) => {
           }}
           aria-label="Your question"
         />
-        <button className="ap-send" disabled={waiting || draft.trim() === ''} onClick={send} aria-label="Send" title="Send (Enter)">
+        <ActionButton className="ap-send" disabled={waiting || draft.trim() === ''} onClick={send} aria-label="Send" title="Send (Enter)">
           ↑
-        </button>
+        </ActionButton>
       </div>
     </div>
   )

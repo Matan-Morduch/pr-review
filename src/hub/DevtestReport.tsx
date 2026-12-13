@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { type JobView, rewriteDevtest } from '../api'
+import { ActionButton } from '../components/ActionButton'
 import { ClaudeText } from '../components/Markdown'
 import { Group, Popup } from '../components/Popup'
 import { AskAboutBug } from './AskAboutBug'
@@ -11,9 +12,9 @@ interface Props {
   job: JobView
   jobs: JobView[]
   fullstack: string | null
-  ask: (request: JobRequest) => void
+  ask: (request: JobRequest) => unknown
   asked: (kind: string, subject: string) => boolean
-  onDismiss: (title: string) => void
+  onDismiss: (title: string) => unknown
   onChanged?: () => void
   onOpenBug?: (index: number) => void
 }
@@ -32,9 +33,10 @@ const BugActions = ({ bug, job, jobs, fullstack, ask, asked, onDismiss }: BugPro
   const [note, setNote] = useState('')
   const create = () => {
     if (writing === null) return
-    ask(ticketRequest(bug, writing, job.id, note.trim()))
+    const sent = ask(ticketRequest(bug, writing, job.id, note.trim()))
     setWriting(null)
     setNote('')
+    return sent
   }
   if (outcome.state === 'creating')
     return (
@@ -74,9 +76,9 @@ const BugActions = ({ bug, job, jobs, fullstack, ask, asked, onDismiss }: BugPro
           <button className="btn" onClick={() => setWriting(null)}>
             Cancel
           </button>
-          <button className="btn btn-primary" disabled={busy} onClick={create} title="⌘↩">
+          <ActionButton className="btn btn-primary" disabled={busy} onClick={create} title="⌘↩">
             {writing === 'fix' ? fixLabel : 'Create ticket'}
-          </button>
+          </ActionButton>
         </span>
       </span>
     )
@@ -89,9 +91,9 @@ const BugActions = ({ bug, job, jobs, fullstack, ask, asked, onDismiss }: BugPro
       <button className="btn" disabled={busy} title="Creates the bug ticket with the pictures and stops there. You can add context first" onClick={() => setWriting('none')}>
         Create ticket…
       </button>
-      <button className="btn" onClick={() => onDismiss(bug.title)} title="Hides it. Nothing is created">
+      <ActionButton className="btn" onClick={() => onDismiss(bug.title)} title="Hides it. Nothing is created">
         Not a bug
-      </button>
+      </ActionButton>
     </span>
   )
 }
@@ -240,13 +242,13 @@ export const DevtestReport = (props: Props) => {
           </button>
         )}
         {canRewrite && (
-          <button
+          <ActionButton
             className="btn"
             disabled={rewriting === 'sending'}
             title="Claude rewrites this report short and plain, with pictures when it still has them. It does not test again."
             onClick={() => {
               setRewriting('sending')
-              void rewriteDevtest(job.id)
+              return rewriteDevtest(job.id)
                 .then(() => {
                   setRewriting(null)
                   onChanged?.()
@@ -255,7 +257,7 @@ export const DevtestReport = (props: Props) => {
             }}
           >
             {rewriting === 'sending' ? 'Asking Claude…' : 'Rewrite short'}
-          </button>
+          </ActionButton>
         )}
         {report.runUrl && (
           <a className="btn" href={report.runUrl} target="_blank" rel="noreferrer">
@@ -286,9 +288,9 @@ export const DevtestReport = (props: Props) => {
             ))}
           </ol>
           {askRequest && (
-            <button className="btn" disabled={asked(askRequest.kind, askRequest.subject)} onClick={() => ask(askRequest)} title="Posts each question as its own thread in the project's Slack channel">
+            <ActionButton className="btn" disabled={asked(askRequest.kind, askRequest.subject)} onClick={() => ask(askRequest)} title="Posts each question as its own thread in the project's Slack channel">
               Ask in Slack
-            </button>
+            </ActionButton>
           )}
         </section>
       )}

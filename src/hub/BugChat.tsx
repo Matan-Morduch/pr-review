@@ -2,6 +2,7 @@ import { BtwPanel } from '../components/BtwPanel'
 import { BtwHint } from '../components/BtwHint'
 import { btwQuestion, isBtw } from '../lib/btw'
 import { useBtw } from '../lib/useBtw'
+import { ActionButton } from '../components/ActionButton'
 import { ClaudeAnswer } from '../components/ClaudeAnswer'
 import type React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -107,13 +108,13 @@ export const BugChat = ({ project, bugId }: { project: string; bugId: string }) 
     const question = btwQuestion(message)
     if (question !== null) {
       if (!lastTurn) setError('Send a normal message first: /btw copies the session of the last answer.')
-      else if (question) void btw.ask(question).then((asked) => asked && setDraft(''))
+      else if (question) return btw.ask(question).then((asked) => asked && setDraft(''))
       return
     }
     if (!message || waiting) return
     setSending(true)
     setError(null)
-    requestJob(project, { kind: 'chat', subject: BUG_TALK, input: { bug: bugId, message } })
+    return requestJob(project, { kind: 'chat', subject: BUG_TALK, input: { bug: bugId, message } })
       .then((answer) => {
         setJobs(answer.jobs)
         setDraft('')
@@ -125,7 +126,7 @@ export const BugChat = ({ project, bugId }: { project: string; bugId: string }) 
     const running = turns.findLast((turn) => turn.answer === null)
     if (!running) return
     setError(null)
-    stopJob(project, running.id)
+    return stopJob(project, running.id)
       .then((answer) => {
         setJobs(answer.jobs)
         setDraft((typed) => (typed.trim() ? typed : running.question))
@@ -184,13 +185,13 @@ export const BugChat = ({ project, bugId }: { project: string; bugId: string }) 
           }}
         />
         {waiting && !sending && !isBtw(draft) ? (
-          <button className="btn" onClick={stop} title="Stops Claude now and puts your message back in the box, so you can change it and send it again">
+          <ActionButton className="btn" onClick={stop} title="Stops Claude now and puts your message back in the box, so you can change it and send it again">
             Stop
-          </button>
+          </ActionButton>
         ) : (
-          <button className="btn btn-primary" disabled={(waiting && !isBtw(draft)) || draft.trim() === ''} onClick={send}>
+          <ActionButton className="btn btn-primary" disabled={(waiting && !isBtw(draft)) || draft.trim() === ''} onClick={send}>
             {isBtw(draft) ? (btw.running ? 'A /btw is answering…' : 'Ask /btw') : 'Send'}
-          </button>
+          </ActionButton>
         )}
       </div>
     </aside>

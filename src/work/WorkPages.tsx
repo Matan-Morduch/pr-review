@@ -1,4 +1,5 @@
 import { RunAsYouPanel } from './CommandForYou'
+import { ActionButton, BusyButton, useAction } from '../components/ActionButton'
 import { ClaudeAnswer, ClaudeFull } from '../components/ClaudeAnswer'
 import { ActionChoices, type ChoiceOption, DecisionCards, type DecisionReply, NeedsYou } from './NeedsYou'
 import { decisionsOf, type DecisionScope, openDecisions, unsentDecisions } from './decisions'
@@ -139,12 +140,12 @@ export const StartPage = () => {
   const [busy, setBusy] = useState<string | null>(null)
   const loadAlerts = useCallback(() => {
     setAlertsError(null)
-    withTimeout(fetchAlerts(), ALERTS_WAIT_MS, NO_ANSWER).then(setAlerts, (failure) => setAlertsError(errorText(failure)))
+    return withTimeout(fetchAlerts(), ALERTS_WAIT_MS, NO_ANSWER).then(setAlerts, (failure) => setAlertsError(errorText(failure)))
   }, [])
   const readChannels = () => {
     setReadingAlerts(true)
     setAlertsError(null)
-    withTimeout(refreshAlerts(), ALERTS_WAIT_MS, NO_ANSWER)
+    return withTimeout(refreshAlerts(), ALERTS_WAIT_MS, NO_ANSWER)
       .then(setAlerts, (failure) => setAlertsError(errorText(failure)))
       .finally(() => setReadingAlerts(false))
   }
@@ -258,9 +259,9 @@ export const StartPage = () => {
           <div className="wk-table-head">
             <span className="muted">Assigned to you in Linear and not started. Sub-tickets sit under their parent.</span>
             <span className="file-spacer" />
-            <button className="btn" onClick={() => fetchTicketsForMe(true).then(setTickets, (failure) => setTickets({ tickets: null, error: errorText(failure) }))}>
+            <ActionButton className="btn" onClick={() => fetchTicketsForMe(true).then(setTickets, (failure) => setTickets({ tickets: null, error: errorText(failure) }))}>
               Refresh
-            </button>
+            </ActionButton>
           </div>
           <div className="wk-table-body">
             {!tickets && <div className="muted wk-table-empty">Loading…</div>}
@@ -268,7 +269,7 @@ export const StartPage = () => {
             {tickets && tickets.tickets === null && !tickets.error && <div className="muted wk-table-empty">Add a Linear API key in Settings to see them.</div>}
             {tickets?.tickets?.length === 0 && <div className="muted wk-table-empty">None.</div>}
             {ticketTree(tickets?.tickets ?? []).map((node) => (
-              <TicketRow key={node.id} node={node} depth={0} busy={busy} working={working} closed={closedTickets} onToggle={toggleTicket} onStart={(ticket) => void startTicket(ticket)} />
+              <TicketRow key={node.id} node={node} depth={0} busy={busy} working={working} closed={closedTickets} onToggle={toggleTicket} onStart={(ticket) => startTicket(ticket)} />
             ))}
           </div>
         </section>
@@ -340,18 +341,18 @@ export const StartPage = () => {
               {alerts?.loadedAt ? ` · ${timeAgo(alerts.loadedAt)}` : ''}. Nothing is investigated until you press Investigate.
             </span>
             <span className="file-spacer" />
-            <button className="btn" disabled={readingAlerts || alerts?.loading} onClick={readChannels}>
+            <ActionButton className="btn" disabled={readingAlerts || alerts?.loading} onClick={readChannels}>
               {(readingAlerts || alerts?.loading) && <span className="mini-spinner" aria-hidden="true" />}
               {readingAlerts ? 'Starting…' : alerts?.loading ? 'Reading the channels…' : 'Read the channels'}
-            </button>
+            </ActionButton>
           </div>
           <div className="wk-table-body">
             {alertsError && (
               <div className="hub-text-changed wk-table-empty">
                 {alertsError}{' '}
-                <button className="btn" onClick={loadAlerts}>
+                <ActionButton className="btn" onClick={loadAlerts}>
                   Try again
-                </button>
+                </ActionButton>
               </div>
             )}
             {!alerts && !alertsError && <div className="muted wk-table-empty">Loading the alerts…</div>}
@@ -382,30 +383,30 @@ export const StartPage = () => {
                         {investigationOf(alert.link)?.running ? (
                           <>
                             <span className="muted">Investigating</span>
-                            <button className="btn" onClick={() => void stopInvestigation(investigationOf(alert.link)?.id ?? '')} title="Stops Claude's investigation of this alert">
+                            <ActionButton className="btn" onClick={() => stopInvestigation(investigationOf(alert.link)?.id ?? '')} title="Stops Claude's investigation of this alert">
                               Stop
-                            </button>
+                            </ActionButton>
                           </>
                         ) : investigationOf(alert.link) ? (
                           <a className="btn" href={`?work=${investigationOf(alert.link)?.id}`} onClick={go(`?work=${investigationOf(alert.link)?.id}`)}>
                             Open
                           </a>
                         ) : (
-                          <button
+                          <ActionButton
                             className="btn"
                             disabled={busy !== null}
-                            onClick={() => void investigate(alert.link, alert.title)}
+                            onClick={() => investigate(alert.link, alert.title)}
                             title="Claude adds 👀 to the alert in Slack so the team sees it is taken, then investigates read-only on the team machine"
                           >
                             {busy === alert.link ? 'Starting…' : 'Investigate'}
-                          </button>
+                          </ActionButton>
                         )}
                         <a className="btn" href={slackHref(alert.link)} title="Opens the thread in the Slack app">
                           View in Slack
                         </a>
-                        <button className="icon-button wk-row-remove" aria-label={`Remove ${alert.title} from the list`} title="Remove from the list" onClick={() => void remove(alert.link)}>
+                        <ActionButton className="icon-button wk-row-remove" aria-label={`Remove ${alert.title} from the list`} title="Remove from the list" onClick={() => remove(alert.link)}>
                           ×
-                        </button>
+                        </ActionButton>
                       </td>
                     </tr>
                   ))}
@@ -454,7 +455,7 @@ interface TicketRowProps {
   working: Set<string>
   closed: string[]
   onToggle: (id: string) => void
-  onStart: (ticket: OpenTicket) => void
+  onStart: (ticket: OpenTicket) => unknown
 }
 
 const TicketRow = ({ node, depth, busy, working, closed, onToggle, onStart }: TicketRowProps) => {
@@ -484,9 +485,9 @@ const TicketRow = ({ node, depth, busy, working, closed, onToggle, onStart }: Ti
             {working.has(ticket.id) || working.has(ticket.url) ? (
               <span className="muted">started</span>
             ) : (
-              <button className="btn" disabled={busy !== null} onClick={() => onStart(ticket)}>
+              <ActionButton className="btn" disabled={busy !== null} onClick={() => onStart(ticket)}>
                 {busy === ticket.id ? 'Starting…' : 'Start'}
-              </button>
+              </ActionButton>
             )}
           </>
         ) : (
@@ -501,7 +502,7 @@ const TicketRow = ({ node, depth, busy, working, closed, onToggle, onStart }: Ti
   )
 }
 
-const LinkList = ({ links, onRemove }: { links: { url: string; sentAt?: string | null }[]; onRemove?: (url: string) => void }) => (
+const LinkList = ({ links, onRemove }: { links: { url: string; sentAt?: string | null }[]; onRemove?: (url: string) => unknown }) => (
   <div className="wk-links">
     {links.map((link) => (
       <div className="wk-link" key={link.url}>
@@ -511,9 +512,9 @@ const LinkList = ({ links, onRemove }: { links: { url: string; sentAt?: string |
         </a>
         {link.sentAt !== undefined && <span className="muted">{link.sentAt ? 'read' : 'not read yet'}</span>}
         {onRemove && (
-          <button className="link-button" onClick={() => onRemove(link.url)}>
+          <ActionButton className="link-button" onClick={() => onRemove(link.url)}>
             Remove
-          </button>
+          </ActionButton>
         )}
       </div>
     ))}
@@ -684,17 +685,17 @@ export const NewWorkPage = ({ kind: initialKind }: { kind: WorkKind }) => {
           <span className="muted nw-where">{where}</span>
           {kind === 'task' ? (
             <>
-              <button className="btn" disabled={!canStart || starting} onClick={() => void start(false)} title="Claude reads the links and answers with a plan; nothing runs until you approve it">
+              <ActionButton className="btn" disabled={!canStart || starting} onClick={() => start(false)} title="Claude reads the links and answers with a plan; nothing runs until you approve it">
                 Plan first
-              </button>
-              <button className="btn btn-primary" disabled={!canStart || starting} onClick={() => void start(true)} title="Claude plans and starts right away. It still asks you before anything that writes outside the machine">
+              </ActionButton>
+              <ActionButton className="btn btn-primary" disabled={!canStart || starting} onClick={() => start(true)} title="Claude plans and starts right away. It still asks you before anything that writes outside the machine">
                 {starting ? 'Starting…' : 'Start now'}
-              </button>
+              </ActionButton>
             </>
           ) : (
-            <button className="btn btn-primary" disabled={!canStart || starting} onClick={() => void start(false)}>
+            <ActionButton className="btn btn-primary" disabled={!canStart || starting} onClick={() => start(false)}>
               {starting ? 'Starting…' : text.start}
-            </button>
+            </ActionButton>
           )}
         </footer>
         <p className="muted nw-keep">Your text and links stay in this browser until you start; files do not. ⌘↩ starts{kind === 'task' ? ' right away' : ''}.</p>
@@ -722,7 +723,7 @@ const useWork = (id: string) => {
   return { item, error, act, setError }
 }
 
-const StagesBar = ({ item, onOpen }: { item: WorkView; onOpen: (stage: string) => void }) => {
+const StagesBar = ({ item, onOpen }: { item: WorkView; onOpen: (stage: string) => unknown }) => {
   const stages = STAGES[item.kind]
   const current = stages.findIndex((stage) => stage.id === item.stage)
   return (
@@ -730,10 +731,10 @@ const StagesBar = ({ item, onOpen }: { item: WorkView; onOpen: (stage: string) =
       {stages.map((stage, index) => (
         <li key={stage.id} className={index < current ? 'wk-stage-done' : index === current ? 'wk-stage-on' : ''}>
           {canOpenStage(item, stage.id) && stage.id !== item.stage ? (
-            <button className="wk-stage-open" onClick={() => onOpen(stage.id)} title={`Open ${stage.label}`}>
+            <ActionButton className="wk-stage-open" onClick={() => onOpen(stage.id)} title={`Open ${stage.label}`}>
               <b>{stage.label}</b>
               <span>{stage.detail}</span>
-            </button>
+            </ActionButton>
           ) : (
             <>
               <b>{stage.label}</b>
@@ -808,17 +809,17 @@ const ContextPanel = ({ item, act }: { item: WorkView; act: (work: () => Promise
         placeholder="Add anything Claude should know. It reads what is new with your next message or step."
         aria-label="Your notes"
       />
-      <LinkList links={item.links} onRemove={(url) => void act(() => updateWork(item.id, { removeLink: url }))} />
+      <LinkList links={item.links} onRemove={(url) => act(() => updateWork(item.id, { removeLink: url }))} />
       <AddLink onAdd={(url) => void act(() => updateWork(item.id, { addLink: url }))} />
       {(item.kind === 'idea' || item.kind === 'task') && item.teamMachineName && item.design.length === 0 && item.links.some((link) => link.kind === 'canvas') && (
-        <button
+        <ActionButton
           className="btn btn-sm"
           disabled={item.running}
           title="This machine's Claude cannot open claude.ai links. Claude on the team machine reads it, saves a copy here, and then Claude goes on with it."
-          onClick={() => void act(() => runWorkStep(item.id, { step: 'design', then: { step: 'ask', text: `I had the claude.ai link read for you on ${item.teamMachineName}; its copy is saved on this machine in ~/.pr-review/work/${item.id}/design. Read it and go on with what I asked.` } }))}
+          onClick={() => act(() => runWorkStep(item.id, { step: 'design', then: { step: 'ask', text: `I had the claude.ai link read for you on ${item.teamMachineName}; its copy is saved on this machine in ~/.pr-review/work/${item.id}/design. Read it and go on with what I asked.` } }))}
         >
           Read the claude.ai link on {item.teamMachineName}
-        </button>
+        </ActionButton>
       )}
       <div className="wk-files">
         <label className="btn btn-sm">
@@ -880,7 +881,7 @@ const useLeadMessages = (item: WorkView, runState: string): OrchestratorMessage[
   return messages
 }
 
-const ChatPane = ({ item, act, onStop, run, label }: { item: WorkView; act: (work: () => Promise<WorkView>) => Promise<boolean>; onStop: () => void; run: ReturnType<typeof useRunStream>; label: string }) => {
+const ChatPane = ({ item, act, onStop, run, label }: { item: WorkView; act: (work: () => Promise<WorkView>) => Promise<boolean>; onStop: () => unknown; run: ReturnType<typeof useRunStream>; label: string }) => {
   const leadMessages = useLeadMessages(item, `${run?.id}:${run?.status}`)
   const thread = sharedThread(item.messages, leadMessages)
   const [draft, setDraft] = useState(() => readText(window.localStorage, WORK_DRAFTS, item.id))
@@ -892,7 +893,9 @@ const ChatPane = ({ item, act, onStop, run, label }: { item: WorkView; act: (wor
   const liveTool = running ? run.events.filter((event) => event.t === 'tool').slice(-1)[0]?.text : undefined
   useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [thread.length, liveText.length])
   const btw = useBtw({ kind: 'work', id: item.id })
-  const send = async (how: 'now' | 'queue' | 'side' = item.running ? 'queue' : 'now') => {
+  const sending = useAction()
+  const send = (how?: 'now' | 'queue' | 'side') => sending.run(() => sendNow(how))
+  const sendNow = async (how: 'now' | 'queue' | 'side' = item.running ? 'queue' : 'now') => {
     const text = draft.trim()
     if (!text) return
     const question = how === 'side' ? text : btwQuestion(text)
@@ -932,9 +935,9 @@ const ChatPane = ({ item, act, onStop, run, label }: { item: WorkView; act: (wor
           <div key={message.at} className="insp-msg insp-msg-me insp-msg-queued">
             <div className="insp-msg-who">
               You · waits until Claude is free{message.to === 'lead' ? ' · from the lead chat' : ''}
-              <button className="link-button queued-remove" title="Take this message back: Claude never gets it" onClick={() => void act(() => unqueueWork(item.id, message.at))}>
+              <ActionButton className="link-button queued-remove" title="Take this message back: Claude never gets it" onClick={() => act(() => unqueueWork(item.id, message.at))}>
                 Delete
-              </button>
+              </ActionButton>
             </div>
             <div className="wk-pre">{message.text}</div>
           </div>
@@ -980,36 +983,36 @@ const ChatPane = ({ item, act, onStop, run, label }: { item: WorkView; act: (wor
           {isBtw(draft) ? (
             <>
               {item.running && (
-                <button type="button" className="btn" onClick={onStop}>
+                <ActionButton type="button" className="btn" onClick={onStop}>
                   Stop
-                </button>
+                </ActionButton>
               )}
-              <button type="submit" className="btn btn-primary" disabled={!btwQuestion(draft) || btw.running || !item.started}>
+              <BusyButton type="submit" busy={sending.busy} className="btn btn-primary" disabled={!btwQuestion(draft) || btw.running || !item.started}>
                 {btw.running ? 'A /btw is answering…' : 'Ask /btw'}
-              </button>
+              </BusyButton>
             </>
           ) : item.running ? (
             <>
-              <button type="button" className="btn" onClick={onStop}>
+              <ActionButton type="button" className="btn" onClick={onStop}>
                 Stop
-              </button>
-              <button
+              </ActionButton>
+              <ActionButton
                 type="button"
                 className="btn"
                 disabled={!draft.trim() || btw.running || !item.started}
-                onClick={() => void send('side')}
+                onClick={() => send('side')}
                 title="A copy of this Claude session answers now, from what it knows and read-only checks. It changes nothing, and the main session never sees it."
               >
                 Ask on the side
-              </button>
-              <button type="button" className="btn btn-primary" disabled={!draft.trim()} onClick={() => void send(isBtw(draft) ? 'now' : 'queue')} title="Claude gets it as soon as the current run ends">
+              </ActionButton>
+              <ActionButton type="button" className="btn btn-primary" disabled={!draft.trim()} onClick={() => send(isBtw(draft) ? 'now' : 'queue')} title="Claude gets it as soon as the current run ends">
                 Send when free
-              </button>
+              </ActionButton>
             </>
           ) : (
-            <button type="submit" className="btn btn-primary" disabled={!draft.trim()}>
+            <BusyButton type="submit" busy={sending.busy} className="btn btn-primary" disabled={!draft.trim()}>
               Send
-            </button>
+            </BusyButton>
           )}
         </div>
       </form>
@@ -1017,7 +1020,7 @@ const ChatPane = ({ item, act, onStop, run, label }: { item: WorkView; act: (wor
   )
 }
 
-const Inspector = ({ item, act, onStop, onClose, run, label }: { item: WorkView; act: (work: () => Promise<WorkView>) => Promise<boolean>; onStop: () => void; onClose: () => void; run: ReturnType<typeof useRunStream>; label: string }) => {
+const Inspector = ({ item, act, onStop, onClose, run, label }: { item: WorkView; act: (work: () => Promise<WorkView>) => Promise<boolean>; onStop: () => unknown; onClose: () => void; run: ReturnType<typeof useRunStream>; label: string }) => {
   const withContext = item.kind !== 'alert' && item.alert === null
   const [chosen, setTab] = useState<'chat' | 'context'>(() => (window.localStorage.getItem(INSPECTOR_TAB) === 'context' ? 'context' : 'chat'))
   const tab = withContext ? chosen : 'chat'
@@ -1053,9 +1056,9 @@ const Inspector = ({ item, act, onStop, onClose, run, label }: { item: WorkView;
         <div className="insp-context">
           <ContextPanel item={item} act={act} />
           {(item.archived || (item.kind !== 'alert' && item.alert === null)) && (
-            <button className="link-button insp-close-item" onClick={() => void act(() => updateWork(item.id, { archived: !item.archived }))}>
+            <ActionButton className="link-button insp-close-item" onClick={() => act(() => updateWork(item.id, { archived: !item.archived }))}>
               {item.archived ? 'Bring this work item back' : 'Close this work item'}
-            </button>
+            </ActionButton>
           )}
         </div>
       )}
@@ -1095,7 +1098,7 @@ const BoardDialog = ({ id, board, onClose }: { id: string; board: DesignBoard; o
   )
 }
 
-const CheckPill = ({ item, step }: { item: WorkView; step: (body: { step: StepName } & Record<string, unknown>) => void }) => {
+const CheckPill = ({ item, step }: { item: WorkView; step: (body: { step: StepName } & Record<string, unknown>) => unknown }) => {
   if (!item.links.some((link) => link.kind === 'canvas')) return null
   const check = item.check
   return (
@@ -1104,9 +1107,9 @@ const CheckPill = ({ item, step }: { item: WorkView; step: (body: { step: StepNa
       <span className="muted">
         {check ? ` Checked ${timeAgo(check.at)} on ${item.teamMachineName ?? 'the team machine'}. ` : ' '}Runs every morning at 08:00 once there is a spec. Writes nothing.
       </span>
-      <button className="btn btn-sm" disabled={item.teamRunning || !item.specDir} title={item.specDir ? undefined : 'Needs a spec first'} onClick={() => step({ step: 'check' })}>
+      <ActionButton className="btn btn-sm" disabled={item.teamRunning || !item.specDir} title={item.specDir ? undefined : 'Needs a spec first'} onClick={() => step({ step: 'check' })}>
         {item.teamRunning ? 'Checking…' : 'Check now'}
-      </button>
+      </ActionButton>
       {check?.status === 'differs' && (
         <ul>
           {check.differences.map((difference, index) => (
@@ -1120,7 +1123,7 @@ const CheckPill = ({ item, step }: { item: WorkView; step: (body: { step: StepNa
   )
 }
 
-const UnderstandView = ({ item, step }: { item: WorkView; step: (body: { step: StepName } & Record<string, unknown>) => void }) => {
+const UnderstandView = ({ item, step }: { item: WorkView; step: (body: { step: StepName } & Record<string, unknown>) => unknown }) => {
   const [open, setOpen] = useState<DesignBoard | null>(null)
   const understand = item.understand
   const boardOf = (name: string | null) => item.design.find((board) => board.name === name) ?? null
@@ -1130,9 +1133,9 @@ const UnderstandView = ({ item, step }: { item: WorkView; step: (body: { step: S
       {!understand && !item.running && !item.teamRunning && (
         <div className="wk-panel">
           <p className="muted">Claude has not read this yet.</p>
-          <button className="btn btn-primary" onClick={() => step(item.links.some((link) => link.kind === 'canvas') && item.teamMachineName ? { step: 'design', thenUnderstand: true } : { step: 'understand' })}>
+          <ActionButton className="btn btn-primary" onClick={() => step(item.links.some((link) => link.kind === 'canvas') && item.teamMachineName ? { step: 'design', thenUnderstand: true } : { step: 'understand' })}>
             Start reading
-          </button>
+          </ActionButton>
         </div>
       )}
       {understand && (
@@ -1194,12 +1197,12 @@ const UnderstandView = ({ item, step }: { item: WorkView; step: (body: { step: S
       )}
       {understand && item.stage === 'understand' && (
         <div className="wk-actions">
-          <button className="btn" disabled={item.running} onClick={() => step({ step: 'understand' })}>
+          <ActionButton className="btn" disabled={item.running} onClick={() => step({ step: 'understand' })}>
             Read again
-          </button>
-          <button className="btn btn-primary" disabled={item.running} onClick={() => step({ step: 'specify' })}>
+          </ActionButton>
+          <ActionButton className="btn btn-primary" disabled={item.running} onClick={() => step({ step: 'specify' })}>
             Write the spec and find the questions
-          </button>
+          </ActionButton>
         </div>
       )}
       {open && <BoardDialog id={item.id} board={open} onClose={() => setOpen(null)} />}
@@ -1208,11 +1211,11 @@ const UnderstandView = ({ item, step }: { item: WorkView; step: (body: { step: S
 }
 
 const decide = (item: WorkView, act: (work: () => Promise<WorkView>) => Promise<boolean>, scope: DecisionScope) => ({
-  onAnswer: (id: string, reply: DecisionReply) => void act(() => updateWork(item.id, { scope, answer: { id, ...reply } })),
-  onAcceptAll: () => void act(() => updateWork(item.id, { scope, acceptRecommended: true })),
+  onAnswer: (id: string, reply: DecisionReply) => act(() => updateWork(item.id, { scope, answer: { id, ...reply } })),
+  onAcceptAll: () => act(() => updateWork(item.id, { scope, acceptRecommended: true })),
 })
 
-const ClarifyView = ({ item, act, step }: { item: WorkView; act: (work: () => Promise<WorkView>) => Promise<boolean>; step: (body: { step: StepName } & Record<string, unknown>) => void }) => {
+const ClarifyView = ({ item, act, step }: { item: WorkView; act: (work: () => Promise<WorkView>) => Promise<boolean>; step: (body: { step: StepName } & Record<string, unknown>) => unknown }) => {
   const set = decisionsOf(item, 'clarify')
   const unsent = unsentDecisions(set)
   const open = openDecisions(set)
@@ -1222,14 +1225,14 @@ const ClarifyView = ({ item, act, step }: { item: WorkView; act: (work: () => Pr
         <h2>Questions</h2>
         <span className="file-spacer" />
         <SpecButton item={item} />
-        <button
+        <ActionButton
           className="btn"
           disabled={item.running}
           onClick={() => step({ step: 'clarify' })}
           title="Claude runs clarify again with what changed since: your decisions in the chat, your answers and the spec. It drops settled questions, rewrites changed ones and adds new ones. An answer stays while its question reads the same."
         >
           Find the questions again
-        </button>
+        </ActionButton>
       </div>
       {item.questions.length === 0 && <div className="muted">No questions.</div>}
       {item.questions.length > 0 && (
@@ -1258,9 +1261,9 @@ const ClarifyView = ({ item, act, step }: { item: WorkView; act: (work: () => Pr
       )}
       {open.length === 0 && unsent === 0 && (
         <div className="wk-actions">
-          <button className="btn btn-primary" disabled={item.running} onClick={() => step({ step: 'plan' })}>
+          <ActionButton className="btn btn-primary" disabled={item.running} onClick={() => step({ step: 'plan' })}>
             Write the plan
-          </button>
+          </ActionButton>
         </div>
       )}
     </>
@@ -1279,9 +1282,9 @@ const SpecButton = ({ item }: { item: WorkView }) => {
   if (!item.specDir) return null
   return (
     <>
-      <button className="btn" onClick={() => fetchWorkSpec(item.id).then(setSpec, (failure) => setError(errorText(failure)))}>
+      <ActionButton className="btn" onClick={() => fetchWorkSpec(item.id).then(setSpec, (failure) => setError(errorText(failure)))}>
         Read the spec
-      </button>
+      </ActionButton>
       {error && <span className="hub-text-changed">{error}</span>}
       {spec && (
         <div className="dialog-backdrop" onClick={() => setSpec(null)}>
@@ -1308,7 +1311,7 @@ const SpecButton = ({ item }: { item: WorkView }) => {
   )
 }
 
-const taskChoices = (report: TaskReport, step: (body: { step: StepName } & Record<string, unknown>) => void): ChoiceOption[] => {
+const taskChoices = (report: TaskReport, step: (body: { step: StepName } & Record<string, unknown>) => unknown): ChoiceOption[] => {
   const asked = report.waitingFor || 'the next step'
   const other: ChoiceOption = { key: 'other', title: 'Something else', text: 'Tell Claude what to do instead. Nothing is written until you say yes.', suggested: false, disabled: false, start: 'Send to Claude', needsText: true, placeholder: 'What should Claude do instead?', run: (text) => step({ step: 'ask', text }) }
   const options = report.options ?? []
@@ -1362,7 +1365,7 @@ const WorkTitle = ({ title, onRename }: { title: string; onRename: (title: strin
   )
 }
 
-const PlanView = ({ item, act, step }: { item: WorkView; act: (work: () => Promise<WorkView>) => Promise<boolean>; step: (body: { step: StepName } & Record<string, unknown>) => void }) => {
+const PlanView = ({ item, act, step }: { item: WorkView; act: (work: () => Promise<WorkView>) => Promise<boolean>; step: (body: { step: StepName } & Record<string, unknown>) => unknown }) => {
   const failing = item.audits.filter((audit) => audit.status !== 'pass')
   const set = decisionsOf(item, 'plan')
   const open = openDecisions(set)
@@ -1400,21 +1403,21 @@ const PlanView = ({ item, act, step }: { item: WorkView; act: (work: () => Promi
       {failing.length > 0 && set.questions.length === 0 && (
         <NeedsYou title="An audit needs you" note="This plan was written before Claude listed audit points as decisions. Run it again to get one card per point, each with Claude's recommendation.">
           <div className="wk-actions">
-            <button className="btn btn-primary" disabled={item.running} onClick={() => step({ step: 'plan' })}>
+            <ActionButton className="btn btn-primary" disabled={item.running} onClick={() => step({ step: 'plan' })}>
               Get the decisions with recommendations
-            </button>
+            </ActionButton>
           </div>
         </NeedsYou>
       )}
       {failing.length === 0 && (
         <div className="wk-actions">
-          <button className="btn" disabled={item.running} onClick={() => step({ step: 'plan' })}>
+          <ActionButton className="btn" disabled={item.running} onClick={() => step({ step: 'plan' })}>
             {item.audits.length > 0 ? 'Write the plan again' : 'Write the plan'}
-          </button>
+          </ActionButton>
           {item.audits.length > 0 && (
-            <button className="btn btn-primary" disabled={item.running} onClick={() => step({ step: 'split' })}>
+            <ActionButton className="btn btn-primary" disabled={item.running} onClick={() => step({ step: 'split' })}>
               Write the tasks and split them
-            </button>
+            </ActionButton>
           )}
         </div>
       )}
@@ -1435,7 +1438,7 @@ const SliceCard = ({ slice, state }: { slice: Slice; state: string }) => (
   </div>
 )
 
-const SplitView = ({ item, step, run, onReview }: { item: WorkView; step: (body: { step: StepName } & Record<string, unknown>) => void; run: ClaudeRun | null; onReview?: () => void }) => {
+const SplitView = ({ item, step, run, onReview }: { item: WorkView; step: (body: { step: StepName } & Record<string, unknown>) => unknown; run: ClaudeRun | null; onReview?: () => unknown }) => {
   const [launching, setLaunching] = useState(false)
   const [mode, setMode] = useState<LaunchMode>(item.launch?.mode ?? 'herdr')
   const [parallel, setParallel] = useState(item.launch?.parallel ?? 2)
@@ -1523,12 +1526,12 @@ const SplitView = ({ item, step, run, onReview }: { item: WorkView; step: (body:
             ? `Order: ${stack.map((slice) => slice.id).join(' → ')}. Each slice ends as a draft PR based on the one before. Nothing is merged or marked ready.`
             : 'Each slice ends as a draft PR. Nothing is merged or marked ready.'}
         </p>
-        <button
+        <ActionButton
           className="btn btn-primary"
           disabled={launching || item.running || (mode === 'stacked' ? stack.length === 0 : ready.length === 0)}
           onClick={() => {
             setLaunching(true)
-            step({ step: 'launch', mode, parallel })
+            return step({ step: 'launch', mode, parallel })
           }}
         >
           {launching
@@ -1540,14 +1543,14 @@ const SplitView = ({ item, step, run, onReview }: { item: WorkView; step: (body:
             : ready.length === 0
               ? 'No slice is ready'
               : `Start ${ready.slice(0, parallel).map((slice) => slice.id).join(' and ')}`}
-        </button>
+        </ActionButton>
       </section>
       )}
     </>
   )
 }
 
-const IdeaView = ({ item, act, step }: { item: WorkView; act: (work: () => Promise<WorkView>) => Promise<boolean>; step: (body: { step: StepName } & Record<string, unknown>) => void }) => {
+const IdeaView = ({ item, act, step }: { item: WorkView; act: (work: () => Promise<WorkView>) => Promise<boolean>; step: (body: { step: StepName } & Record<string, unknown>) => unknown }) => {
   const [full, setFull] = useState(false)
   const doc = item.ideaDoc ?? (item.idea ? legacyIdeaDoc(item.idea) : null)
   const set = decisionsOf(item, 'idea')
@@ -1601,7 +1604,7 @@ const legacyIdeaDoc = (idea: NonNullable<WorkView['idea']>): string =>
     ...([['Keep', idea.keep], ['Change', idea.change], ['Still open', idea.open]] as const).filter(([, entries]) => entries.length > 0).map(([title, entries]) => `### ${title}\n${entries.map((entry) => `- ${entry}`).join('\n')}`),
   ].join('\n\n')
 
-const AlertView = ({ item, act, step, onClose }: { item: WorkView; act: (work: () => Promise<WorkView>) => Promise<boolean>; step: (body: { step: StepName } & Record<string, unknown>) => void; onClose: () => void }) => {
+const AlertView = ({ item, act, step, onClose }: { item: WorkView; act: (work: () => Promise<WorkView>) => Promise<boolean>; step: (body: { step: StepName } & Record<string, unknown>) => unknown; onClose: () => void }) => {
   const alert = item.alert
   const [reply, setReply] = useState(alert?.reply ?? '')
   const [sure, setSure] = useState(false)
@@ -1622,9 +1625,9 @@ const AlertView = ({ item, act, step, onClose }: { item: WorkView; act: (work: (
   if (!alert) return item.running ? null : (
     <div className="wk-panel">
       <p className="muted">Not investigated yet.</p>
-      <button className="btn btn-primary" onClick={() => step({ step: 'investigate' })}>
+      <ActionButton className="btn btn-primary" onClick={() => step({ step: 'investigate' })}>
         Investigate
-      </button>
+      </ActionButton>
     </div>
   )
   const suggested = alert.next
@@ -1632,7 +1635,7 @@ const AlertView = ({ item, act, step, onClose }: { item: WorkView; act: (work: (
   const options: ChoiceOption[] = [
     { key: 'fix', title: 'Fix it', text: 'Spec Kit’s bug flow: a failing test first, the fix, a draft PR.', suggested: suggested === 'fix', disabled: item.running || item.fix !== null, start: 'Start fixing', run: (context) => step({ step: 'fix', context }) },
     { key: 'ticket', title: 'Make it a ticket', text: 'Drafts a Linear ticket for someone else. You create it.', suggested: suggested === 'ticket', disabled: item.running, start: 'Draft the ticket', run: (context) => step({ step: 'idea-ticket', context }) },
-    { key: 'idea', title: 'It needs a real change', text: 'Starts an idea with these findings.', suggested: suggested === 'idea', disabled: busy, start: 'Start the idea', run: (context) => void asIdea(context) },
+    { key: 'idea', title: 'It needs a real change', text: 'Starts an idea with these findings.', suggested: suggested === 'idea', disabled: busy, start: 'Start the idea', run: (context) => asIdea(context) },
     { key: 'nothing', title: 'Not a bug', text: 'Close the investigation: red X in Slack, its ticket canceled, off your list.', suggested: suggested === 'nothing', disabled: item.archived, start: null, run: () => onClose() },
   ]
   const waitTicket = fixTicketOf(item)
@@ -1705,7 +1708,7 @@ const AlertView = ({ item, act, step, onClose }: { item: WorkView; act: (work: (
         </section>
       )}
 
-      {item.fix && <CloseStage id={item.id} running={item.running} replyDraft={alert.reply ?? ''} onChanged={() => void act(() => fetchWork(item.id))} step={step} />}
+      {item.fix && <CloseStage id={item.id} running={item.running} replyDraft={alert.reply ?? ''} onChanged={() => act(() => fetchWork(item.id))} step={step} />}
 
       <details className="wk-group wk-fold" aria-label="How we know">
         <summary>
@@ -1759,9 +1762,9 @@ const AlertView = ({ item, act, step, onClose }: { item: WorkView; act: (work: (
               {!sure ? (
                 <>
                   {reply !== alert.reply && (
-                    <button className="btn" onClick={() => void act(() => updateWork(item.id, { alertReply: reply }))}>
+                    <ActionButton className="btn" onClick={() => act(() => updateWork(item.id, { alertReply: reply }))}>
                       Save
-                    </button>
+                    </ActionButton>
                   )}
                   <button className="btn" disabled={reply !== alert.reply || !reply.trim() || item.running || !item.links.some((link) => link.kind === 'slack')} onClick={() => setSure(true)}>
                     Send in the thread
@@ -1770,15 +1773,15 @@ const AlertView = ({ item, act, step, onClose }: { item: WorkView; act: (work: (
               ) : (
                 <>
                   <span>Post this text in the Slack thread now?</span>
-                  <button
+                  <ActionButton
                     className="btn btn-primary"
                     onClick={() => {
                       setSure(false)
-                      step({ step: 'reply' })
+                      return step({ step: 'reply' })
                     }}
                   >
                     Yes, send it
-                  </button>
+                  </ActionButton>
                   <button className="btn" onClick={() => setSure(false)}>
                     Not yet
                   </button>
@@ -1809,9 +1812,9 @@ const CloseInvestigation = ({ item, asking, onAsk, act }: { item: WorkView; aski
           {running ? ' · Claude is adding the red X and canceling the ticket…' : closed ? ` · ${X_WORDS[closed.x] ?? closed.x}${closed.canceled.length > 0 ? ` · ${closed.canceled.join(', ')} canceled` : ''}${closed.note ? ` · ${closed.note}` : ''}` : ''}
         </span>
         <span className="file-spacer" />
-        <button className="link-button" onClick={() => void act(() => updateWork(item.id, { archived: false }))}>
+        <ActionButton className="link-button" onClick={() => act(() => updateWork(item.id, { archived: false }))}>
           Reopen
-        </button>
+        </ActionButton>
       </div>
     )
   }
@@ -1825,16 +1828,16 @@ const CloseInvestigation = ({ item, asking, onAsk, act }: { item: WorkView; aski
         <li>Takes the alert off your Alerts list. The investigation stays under Investigations.</li>
       </ul>
       <div className="wk-actions">
-        <button
+        <ActionButton
           className="btn btn-primary"
           disabled={item.running}
           onClick={() => {
             onAsk(false)
-            void act(() => closeInvestigation(item.id))
+            return act(() => closeInvestigation(item.id))
           }}
         >
           Close it
-        </button>
+        </ActionButton>
         <button className="btn" onClick={() => onAsk(false)}>
           Keep it open
         </button>
@@ -1851,7 +1854,7 @@ const appPrLink = (prUrl: string) => {
   return found ? `?pr=${encodeURIComponent(`${found[1]}#${found[2]}`)}` : prUrl
 }
 
-const TaskView = ({ item, step, run, act }: { item: WorkView; step: (body: { step: StepName } & Record<string, unknown>) => void; run: ReturnType<typeof useRunStream>; act: (work: () => Promise<WorkView>) => Promise<boolean> }) => {
+const TaskView = ({ item, step, run, act }: { item: WorkView; step: (body: { step: StepName } & Record<string, unknown>) => unknown; run: ReturnType<typeof useRunStream>; act: (work: () => Promise<WorkView>) => Promise<boolean> }) => {
   const task = item.task
   const [edits, setEdits] = useState('')
   const running = item.running
@@ -1867,9 +1870,9 @@ const TaskView = ({ item, step, run, act }: { item: WorkView; step: (body: { ste
         </section>
         {!running && (
           <div className="wk-actions">
-            <button className="btn btn-primary" onClick={() => step({ step: 'task-plan' })}>
+            <ActionButton className="btn btn-primary" onClick={() => step({ step: 'task-plan' })}>
               Plan it
-            </button>
+            </ActionButton>
           </div>
         )}
       </div>
@@ -1958,12 +1961,12 @@ const TaskView = ({ item, step, run, act }: { item: WorkView; step: (body: { ste
             )}
             <textarea className="wk-editor wk-reply" value={edits} onChange={(event) => setEdits(event.target.value)} rows={3} placeholder="Change anything, answer its questions, or add what it should know. Optional." aria-label="Changes to the plan" />
             <div className="wk-actions">
-              <button className="btn btn-primary" onClick={() => step({ step: 'task-run', context: edits })}>
+              <ActionButton className="btn btn-primary" onClick={() => step({ step: 'task-run', context: edits })}>
                 Approve and start
-              </button>
-              <button className="btn" onClick={() => step({ step: 'task-plan', context: edits })} title="Claude plans again, with what you wrote">
+              </ActionButton>
+              <ActionButton className="btn" onClick={() => step({ step: 'task-plan', context: edits })} title="Claude plans again, with what you wrote">
                 Plan again
-              </button>
+              </ActionButton>
             </div>
           </div>
         </section>
@@ -1989,9 +1992,9 @@ const TaskView = ({ item, step, run, act }: { item: WorkView; step: (body: { ste
 
       {approved && !running && report?.status !== 'waiting' && report?.status !== 'done' && (
         <div className="wk-actions">
-          <button className="btn" onClick={() => step({ step: 'task-run', context: '' })}>
+          <ActionButton className="btn" onClick={() => step({ step: 'task-run', context: '' })}>
             Run it again
-          </button>
+          </ActionButton>
           <span className="muted">Claude continues from where it stopped.</span>
         </div>
       )}
@@ -2034,7 +2037,7 @@ export const WorkPage = ({ id }: { id: string }) => {
     const timer = window.setInterval(() => void act(() => fetchWork(id)), 15_000)
     return () => window.clearInterval(timer)
   }, [item?.running, item?.teamRunning, id, act])
-  const step = (body: { step: StepName } & Record<string, unknown>) => void act(() => runWorkStep(id, body))
+  const step = (body: { step: StepName } & Record<string, unknown>) => act(() => runWorkStep(id, body))
   const inspector = useInspector()
   const [closing, setClosing] = useState(false)
   const [replacing, setReplacing] = useState(false)
@@ -2092,7 +2095,7 @@ export const WorkPage = ({ id }: { id: string }) => {
             )}
           </div>
           <WorkTitle title={item.title} onRename={(title) => void act(() => updateWork(item.id, { title }))} />
-          <StagesBar item={item} onOpen={(stage) => void act(() => updateWork(item.id, { stage }))} />
+          <StagesBar item={item} onOpen={(stage) => act(() => updateWork(item.id, { stage }))} />
           {isFeatureView(item) && item.ticket && <WaitPanel ticket={item.ticket} />}
         </header>
         {closable && <CloseInvestigation item={item} asking={closing} onAsk={setClosing} act={act} />}
@@ -2104,16 +2107,16 @@ export const WorkPage = ({ id }: { id: string }) => {
             <button className="btn" onClick={() => setReplacing(false)}>
               Cancel
             </button>
-            <button
+            <ActionButton
               className="btn btn-primary"
               onClick={() =>
-                void act(() => startFreshLead(item.id)).then((done) => {
+                act(() => startFreshLead(item.id)).then((done) => {
                   if (done) setReplacing(false)
                 })
               }
             >
               Start a fresh lead
-            </button>
+            </ActionButton>
           </div>
         )}
         {item.warning && <div className="banner banner-error">{item.warning}</div>}
@@ -2125,7 +2128,7 @@ export const WorkPage = ({ id }: { id: string }) => {
           {item.kind === 'ticket' && item.stage === 'understand' && <UnderstandView item={item} step={step} />}
           {item.kind === 'ticket' && (item.stage === 'specify' || item.stage === 'clarify') && <ClarifyView item={item} act={act} step={step} />}
           {item.kind === 'ticket' && item.stage === 'plan' && <PlanView item={item} act={act} step={step} />}
-          {item.kind === 'ticket' && (item.stage === 'split' || item.stage === 'build') && <SplitView item={item} step={step} run={run} onReview={() => void act(() => updateWork(item.id, { stage: 'review' }))} />}
+          {item.kind === 'ticket' && (item.stage === 'split' || item.stage === 'build') && <SplitView item={item} step={step} run={run} onReview={() => act(() => updateWork(item.id, { stage: 'review' }))} />}
           {isFeatureView(item) && <FeatureStages item={item} run={run} buildView={<SplitView item={item} step={step} run={run} />} />}
           {item.kind === 'ticket' && item.stage !== 'understand' && (
             <details className="wk-panel">
@@ -2138,7 +2141,7 @@ export const WorkPage = ({ id }: { id: string }) => {
           {item.kind === 'task' && <TaskView item={item} step={step} run={run} act={act} />}
         </div>
       </div>
-      {inspector.open && <Inspector item={item} act={act} run={run} label={label} onStop={() => void act(() => stopWork(item.id, false))} onClose={inspector.toggle} />}
+      {inspector.open && <Inspector item={item} act={act} run={run} label={label} onStop={() => act(() => stopWork(item.id, false))} onClose={inspector.toggle} />}
     </Page>
   )
 }

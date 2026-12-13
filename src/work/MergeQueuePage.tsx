@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useHub } from '../hub/useHub'
 import { Drawer, HubTopBar } from '../hub/Chrome'
+import { ActionButton } from '../components/ActionButton'
 import { useMergeQueue } from '../lib/mergeQueue'
 import { openPage } from '../lib/pageHistory'
 import { groupQueue } from './mergeView'
@@ -56,15 +57,15 @@ export const MergeQueuePage = () => {
                   {entry.state !== 'merged' &&
                     (sure === entry.number ? (
                       <>
-                        <button
+                        <ActionButton
                           className="btn btn-sm"
                           onClick={() => {
                             setSure(null)
-                            cancel(ref).catch((failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)))
+                            return cancel(ref).catch((failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)))
                           }}
                         >
                           Yes, take it out
-                        </button>
+                        </ActionButton>
                         <button className="link-button" onClick={() => setSure(null)}>
                           Keep it
                         </button>

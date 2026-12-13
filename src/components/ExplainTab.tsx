@@ -6,6 +6,7 @@ import type { KeyPress } from '../lib/shortcuts'
 import { formatDuration, useElapsed } from '../lib/duration'
 import { timeAgo } from '../lib/time'
 import type { Explain } from '../review/useExplain'
+import { ActionButton } from './ActionButton'
 
 interface Props {
   data: PrData
@@ -73,9 +74,9 @@ export const ExplainTab = ({ data, explain, worktreePath, focus, onToggleFocus }
             Stop
           </button>
         ) : (
-          <button className={page && !stale ? 'btn' : 'btn btn-primary'} onClick={() => void explain.generate(worktreePath)} disabled={starting || view === null}>
+          <ActionButton className={page && !stale ? 'btn' : 'btn btn-primary'} onClick={() => explain.generate(worktreePath)} disabled={starting || view === null}>
             {starting ? 'Starting…' : page ? 'Generate again' : 'Generate'}
-          </button>
+          </ActionButton>
         )}
         {page && (
           <button

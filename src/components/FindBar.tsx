@@ -106,10 +106,10 @@ export const FindBar = () => {
       <span className="find-count">
         {!canHighlight() ? 'not supported here' : query === '' ? '' : count === 0 ? 'no matches' : `${current + 1} of ${count}`}
       </span>
-      <button className="icon-button" onClick={() => show(currentRef.current - 1, true)} disabled={count === 0} title={`Previous (⇧↵${keyHint('findPrev').replace(' (', ' or ').replace(')', '')})`} aria-label="Previous match">
+      <button className="icon-button" data-repeat onClick={() => show(currentRef.current - 1, true)} disabled={count === 0} title={`Previous (⇧↵${keyHint('findPrev').replace(' (', ' or ').replace(')', '')})`} aria-label="Previous match">
         <ChevronUpIcon size={16} />
       </button>
-      <button className="icon-button" onClick={() => show(currentRef.current + 1, true)} disabled={count === 0} title={`Next (↵${keyHint('findNext').replace(' (', ' or ').replace(')', '')})`} aria-label="Next match">
+      <button className="icon-button" data-repeat onClick={() => show(currentRef.current + 1, true)} disabled={count === 0} title={`Next (↵${keyHint('findNext').replace(' (', ' or ').replace(')', '')})`} aria-label="Next match">
         <ChevronDownIcon size={16} />
       </button>
       <button className="icon-button" onClick={close} title="Close (Esc)" aria-label="Close find">

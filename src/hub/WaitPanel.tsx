@@ -1,6 +1,7 @@
 import { HourglassIcon } from '@primer/octicons-react'
 import { useCallback, useEffect, useState } from 'react'
 import { checkWaitsNow, fetchWaits, pingSupport, startWait, stopWait, waitAgainFor, type WaitsView } from '../api'
+import { ActionButton } from '../components/ActionButton'
 import { timeAgo } from '../lib/time'
 import { NeedsYou } from '../work/NeedsYou'
 import { DEFAULT_WAIT_DAYS, type Wait, waitNote } from './waits'
@@ -60,7 +61,7 @@ const WaitForm = ({ ticket, wait, onSaved, onCancel, reasonHint, ticketFirst }: 
   )
 }
 
-const PingCard = ({ wait, act }: { wait: Wait; act: (work: () => Promise<WaitsView>) => void }) => {
+const PingCard = ({ wait, act }: { wait: Wait; act: (work: () => Promise<WaitsView>) => unknown }) => {
   const [text, setText] = useState(wait.ping ?? '')
   const [sure, setSure] = useState(false)
   return (
@@ -78,26 +79,26 @@ const PingCard = ({ wait, act }: { wait: Wait; act: (work: () => Promise<WaitsVi
         ) : (
           <>
             <span>Post this in the support thread now, as you?</span>
-            <button
+            <ActionButton
               className="btn btn-primary"
               onClick={() => {
                 setSure(false)
-                act(() => pingSupport(wait.ticket, text))
+                return act(() => pingSupport(wait.ticket, text))
               }}
             >
               Yes, post it
-            </button>
+            </ActionButton>
             <button className="btn" onClick={() => setSure(false)}>
               Not yet
             </button>
           </>
         )}
-        <button className="btn" onClick={() => act(() => waitAgainFor(wait.ticket, DEFAULT_WAIT_DAYS))}>
+        <ActionButton className="btn" onClick={() => act(() => waitAgainFor(wait.ticket, DEFAULT_WAIT_DAYS))}>
           Wait {DEFAULT_WAIT_DAYS} more days
-        </button>
-        <button className="btn" onClick={() => act(() => stopWait(wait.ticket))}>
+        </ActionButton>
+        <ActionButton className="btn" onClick={() => act(() => stopWait(wait.ticket))}>
           Stop waiting
-        </button>
+        </ActionButton>
       </div>
     </>
   )
@@ -119,7 +120,7 @@ export const WaitPanel = ({ ticket, reasonHint = 'Support OK to run the migratio
   }, [load])
   const act = (work: () => Promise<WaitsView>) => {
     setError(null)
-    work()
+    return work()
       .then((next) => {
         setView(next)
         setWaits(next.waits)
@@ -173,16 +174,16 @@ export const WaitPanel = ({ ticket, reasonHint = 'Support OK to run the migratio
         {wait.onTicket && !wait.thread && <span className="muted">{wait.checkedAt ? `checked ${timeAgo(wait.checkedAt)}` : 'not checked yet'}</span>}
         <span className="file-spacer" />
         {(wait.thread || wait.onTicket) && (
-          <button className="btn btn-small" disabled={view.checking} onClick={() => act(checkWaitsNow)}>
+          <ActionButton className="btn btn-small" disabled={view.checking} onClick={() => act(checkWaitsNow)}>
             Check now
-          </button>
+          </ActionButton>
         )}
         <button className="btn btn-small" onClick={() => setEditing(true)}>
           Edit
         </button>
-        <button className="btn btn-small" onClick={() => act(() => stopWait(ticket))}>
+        <ActionButton className="btn btn-small" onClick={() => act(() => stopWait(ticket))}>
           Stop waiting
-        </button>
+        </ActionButton>
         {problem && <div className="action-last-problem wait-problem">{problem}</div>}
       </section>
     )
@@ -196,12 +197,12 @@ export const WaitPanel = ({ ticket, reasonHint = 'Support OK to run the migratio
               Open the thread
             </a>
           )}
-          <button className="btn btn-primary" onClick={() => act(() => stopWait(ticket))}>
+          <ActionButton className="btn btn-primary" onClick={() => act(() => stopWait(ticket))}>
             Done waiting
-          </button>
-          <button className="btn" onClick={() => act(() => waitAgainFor(ticket, DEFAULT_WAIT_DAYS))}>
+          </ActionButton>
+          <ActionButton className="btn" onClick={() => act(() => waitAgainFor(ticket, DEFAULT_WAIT_DAYS))}>
             Not it: keep waiting
-          </button>
+          </ActionButton>
         </div>
         {problem && <div className="action-last-problem">{problem}</div>}
       </NeedsYou>

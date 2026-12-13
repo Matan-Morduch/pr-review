@@ -1,12 +1,13 @@
 import { CheckCircleFillIcon, DotFillIcon } from '@primer/octicons-react'
 import { useCallback, useEffect, useState } from 'react'
 import { fetchClosing, resolveWork, updateWork } from '../api'
+import { ActionButton } from '../components/ActionButton'
 import { timeAgo } from '../lib/time'
 import type { ClosingView } from './closing'
 import { NeedsYou } from './NeedsYou'
 import type { StepName } from './work'
 
-export const CloseStage = ({ id, running, replyDraft, onChanged, step }: { id: string; running: boolean; replyDraft: string; onChanged: () => void; step: (body: { step: StepName } & Record<string, unknown>) => void }) => {
+export const CloseStage = ({ id, running, replyDraft, onChanged, step }: { id: string; running: boolean; replyDraft: string; onChanged: () => void; step: (body: { step: StepName } & Record<string, unknown>) => unknown }) => {
   const [view, setView] = useState<ClosingView | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [sure, setSure] = useState(false)
@@ -52,9 +53,9 @@ export const CloseStage = ({ id, running, replyDraft, onChanged, step }: { id: s
             )}
             {item.id === 'reply' && item.state !== 'done' && (
               <span className="close-actions">
-                <button className="btn btn-small" disabled={running} onClick={() => step({ step: 'resolve-reply' })} title="Claude drafts the 'it is fixed' reply for CS into the reply box; nothing is posted">
+                <ActionButton className="btn btn-small" disabled={running} onClick={() => step({ step: 'resolve-reply' })} title="Claude drafts the 'it is fixed' reply for CS into the reply box; nothing is posted">
                   {replyDraft ? 'Draft it again' : 'Draft the reply'}
-                </button>
+                </ActionButton>
                 <a className="btn btn-small" href="#wk-reply">
                   Read and send
                 </a>
@@ -71,11 +72,11 @@ export const CloseStage = ({ id, running, replyDraft, onChanged, step }: { id: s
         ) : (
           <>
             <span>{target}, and the investigation closes. Go?</span>
-            <button
+            <ActionButton
               className="btn btn-primary"
               onClick={() => {
                 setSure(false)
-                resolveWork(id)
+                return resolveWork(id)
                   .then((next) => {
                     setView(next)
                     onChanged()
@@ -84,7 +85,7 @@ export const CloseStage = ({ id, running, replyDraft, onChanged, step }: { id: s
               }}
             >
               Yes, close it
-            </button>
+            </ActionButton>
             <button className="btn" onClick={() => setSure(false)}>
               Not yet
             </button>

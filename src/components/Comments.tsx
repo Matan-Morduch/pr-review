@@ -9,6 +9,7 @@ import { requestFromThread } from '../review/requests'
 import { carryTargets, useCarry } from '../review/carry'
 import { useCollapsed } from './Collapse'
 import { ClaudeText } from './Markdown'
+import { ActionButton } from './ActionButton'
 
 interface ComposerProps {
   initial?: string
@@ -19,8 +20,8 @@ interface ComposerProps {
   disabledReason?: string
   note?: string
   problem?: string
-  secondary?: { label: string; title?: string; onSave: (text: string) => void }
-  onSave: (text: string) => void
+  secondary?: { label: string; title?: string; onSave: (text: string) => unknown }
+  onSave: (text: string) => unknown
   onCancel?: () => void
 }
 
@@ -39,19 +40,20 @@ export const CommentComposer = ({
 }: ComposerProps) => {
   const [text, setText] = useState(() => (draft ? draftText(draft) : null) || initial)
   const [focusOnOpen] = useState(() => (draft ? takeJustOpened(draft) : false))
-  const submit = (action: (text: string) => void) => {
+  const submit = (action: (text: string) => unknown) => {
     const trimmed = text.trim()
     if (!trimmed) return
-    action(trimmed)
+    const result = action(trimmed)
     setText('')
     if (draft) closeDraft(draft)
+    return result
   }
   const cancel = () => {
     if (draft) closeDraft(draft)
     onCancel?.()
   }
   const save = () => {
-    if (!submitDisabled) submit(onSave)
+    if (!submitDisabled) return submit(onSave)
   }
   return (
     <div className="composer">
@@ -76,13 +78,13 @@ export const CommentComposer = ({
           </button>
         )}
         {secondary && (
-          <button className="btn" title={secondary.title} onClick={() => submit(secondary.onSave)} disabled={!text.trim()}>
+          <ActionButton className="btn" title={secondary.title} onClick={() => submit(secondary.onSave)} disabled={!text.trim()}>
             {secondary.label}
-          </button>
+          </ActionButton>
         )}
-        <button className="btn btn-primary" onClick={save} disabled={submitDisabled || !text.trim()} title={submitDisabled ? disabledReason : undefined}>
+        <ActionButton className="btn btn-primary" onClick={save} disabled={submitDisabled || !text.trim()} title={submitDisabled ? disabledReason : undefined}>
           {submitLabel ?? 'Add comment'}
-        </button>
+        </ActionButton>
       </div>
     </div>
   )
@@ -167,8 +169,8 @@ interface CommentThreadProps {
   collapsedByDefault: boolean
   busy: boolean
   disabled: boolean
-  onAskNow: (id: number, text: string) => void
-  onQueue: (id: number, text: string) => void
+  onAskNow: (id: number, text: string) => unknown
+  onQueue: (id: number, text: string) => unknown
   onEdit: (id: number, text: string) => void
   onDelete: (id: number) => void
 }
@@ -230,7 +232,7 @@ export const CommentThreadCard = ({
         {carry && carryTo.length > 0 && (
           <div className="carry-row">
             {carryTo.map((number) => (
-              <button
+              <ActionButton
                 key={number}
                 className="btn"
                 disabled={carry.busyFor !== null}
@@ -239,7 +241,7 @@ export const CommentThreadCard = ({
               >
                 {carry.busyFor === `${thread.id}:${number}` && <span className="spinner" />}
                 Add to #{number}'s next review
-              </button>
+              </ActionButton>
             ))}
           </div>
         )}
@@ -281,7 +283,7 @@ interface ThreadProps {
   busy: boolean
   starting?: boolean
   disabled: boolean
-  onFollowUp: (id: number, text: string) => void
+  onFollowUp: (id: number, text: string) => unknown
   onDelete: (id: number) => void
 }
 

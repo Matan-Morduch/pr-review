@@ -5,6 +5,7 @@ import { useBtw } from '../lib/useBtw'
 import { ClaudeAnswer } from '../components/ClaudeAnswer'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { type AgentView, fetchAgents, fetchAgentTranscript, markAgentSeen, messageAgent, retryAgent, type Transcript } from '../api'
+import { ActionButton } from '../components/ActionButton'
 import { ClaudeText } from '../components/Markdown'
 import { toConsoleItems } from '../lib/transcript'
 import { Drawer, HubTopBar } from '../hub/Chrome'
@@ -147,14 +148,14 @@ export const AgentsPage = () => {
                     </a>
                     <span className="muted wk-row-when">{agent.finishedAt ? timeAgo(agent.finishedAt) : ''}</span>
                     {(agent.state === 'failed' || agent.state === 'stopped') && (
-                      <button
+                      <ActionButton
                         className="btn btn-sm"
                         disabled={busy !== null}
-                        onClick={() => void retry(agent.id)}
+                        onClick={() => retry(agent.id)}
                         title={agent.hasSession ? 'Runs it again with Opus 5.5 in the same Claude session, continuing from where it stopped' : 'Runs it again with Opus 5.5'}
                       >
                         {busy === agent.id ? 'Retrying…' : 'Retry'}
-                      </button>
+                      </ActionButton>
                     )}
                     {agent.hasSession && (
                       <a
@@ -255,9 +256,9 @@ export const AgentConsolePage = ({ id }: { id: string }) => {
         {agent?.failure && (
           <div className="banner banner-error agent-failed">
             <span>It failed: {agent.failure}</span>
-            <button className="btn btn-primary" onClick={() => void retry()}>
+            <ActionButton className="btn btn-primary" onClick={() => retry()}>
               Retry
-            </button>
+            </ActionButton>
           </div>
         )}
         <section className="agent-transcript claude-chat" aria-label="Claude session">
@@ -307,9 +308,9 @@ export const AgentConsolePage = ({ id }: { id: string }) => {
             disabled={!agent?.hasSession}
             aria-label="Message the Claude session"
           />
-          <button className="btn btn-primary" type="submit" disabled={(working && !isBtw(draft)) || sending || !draft.trim() || !agent?.hasSession}>
+          <ActionButton className="btn btn-primary" disabled={(working && !isBtw(draft)) || sending || !draft.trim() || !agent?.hasSession} onClick={() => send()}>
             {sending ? 'Sending…' : isBtw(draft) ? (btw.running ? 'A /btw is answering…' : 'Ask /btw') : 'Send'}
-          </button>
+          </ActionButton>
         </form>
       </main>
     </div>

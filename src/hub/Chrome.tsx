@@ -2,6 +2,7 @@ import { useWaits } from './useWaits'
 import { PaneResizer } from '../lib/PaneResizer'
 import { ArrowLeftIcon, ArrowRightIcon, ChevronDownIcon, ChevronRightIcon, FileDirectoryIcon, FilterIcon, GearIcon, HourglassIcon, SidebarCollapseIcon, SidebarExpandIcon, SyncIcon } from '@primer/octicons-react'
 import { type CSSProperties, type DragEvent, Fragment, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { ActionButton } from '../components/ActionButton'
 import { SettingsDialog } from '../components/SettingsDialog'
 import { canGoBack, canGoForward, openPage, pageVisit, subscribeToPages } from '../lib/pageHistory'
 import { keyHint, keyPressed, useSettings } from '../lib/settings'
@@ -125,10 +126,10 @@ export const PageArrows = () => {
   }, [])
   return (
     <span className="page-arrows">
-      <button className="btn" onClick={() => window.history.back()} disabled={!back} title={`Back to the previous page${keyHint('pageBack')}`} aria-label="Back to the previous page">
+      <button className="btn" data-repeat onClick={() => window.history.back()} disabled={!back} title={`Back to the previous page${keyHint('pageBack')}`} aria-label="Back to the previous page">
         <ArrowLeftIcon size={16} />
       </button>
-      <button className="btn" onClick={() => window.history.forward()} disabled={!forward} title={`Forward to the next page${keyHint('pageForward')}`} aria-label="Forward to the next page">
+      <button className="btn" data-repeat onClick={() => window.history.forward()} disabled={!forward} title={`Forward to the next page${keyHint('pageForward')}`} aria-label="Forward to the next page">
         <ArrowRightIcon size={16} />
       </button>
     </span>
@@ -655,10 +656,10 @@ export const HubTopBar = ({ crumbs, children }: { crumbs: Crumb[]; children?: Re
           Focus
         </button>
         <span className="muted hub-synced">{hub ? `Synced ${timeAgo(hub.syncedAt)}` : ''}</span>
-        <button className="btn hub-sync" onClick={() => void refresh(true)} disabled={loading}>
+        <ActionButton className="btn hub-sync" onClick={() => refresh(true)} disabled={loading}>
           <SyncIcon size={16} />
           {loading ? 'Syncing…' : 'Sync now'}
-        </button>
+        </ActionButton>
         <button className="btn settings-toggle" onClick={() => setSettingsOpen(true)} title="Settings" aria-label="Settings">
           <GearIcon size={16} />
         </button>

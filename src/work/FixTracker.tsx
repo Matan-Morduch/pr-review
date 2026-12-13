@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { fetchFixProgress, fixAgain, type FixProgressView, watchFix } from '../api'
+import { ActionButton } from '../components/ActionButton'
 import { ClaudeText } from '../components/Markdown'
 import { appLinkOfPr } from '../hub/openPrs'
 import { openPage } from '../lib/pageHistory'
@@ -34,7 +35,7 @@ const toneOf = (row: FixPrRow) => (row.replacedBy !== null || row.progress.steps
 
 interface RowActions {
   busy: 'watch' | 'refix' | null
-  act: (kind: 'watch' | 'refix') => void
+  act: (kind: 'watch' | 'refix') => unknown
   ticket: string
 }
 
@@ -66,14 +67,14 @@ const RowAction = ({ row, actions }: { row: FixPrRow; actions: RowActions }) => 
         </a>
       )}
       {progress.canRefix && (
-        <button className="btn btn-small btn-primary" disabled={actions.busy !== null} onClick={() => actions.act('refix')} title="Claude gets the dev test report with the failed case, writes a new fix and opens a draft pull request">
+        <ActionButton className="btn btn-small btn-primary" disabled={actions.busy !== null} onClick={() => actions.act('refix')} title="Claude gets the dev test report with the failed case, writes a new fix and opens a draft pull request">
           {actions.busy === 'refix' ? 'Starting…' : 'Start a new fix'}
-        </button>
+        </ActionButton>
       )}
       {progress.canWatch && (
-        <button className="btn btn-small btn-primary" disabled={actions.busy !== null} onClick={() => actions.act('watch')} title={`Turns on automatic for ${actions.ticket}: the app checks when the fix is on demo, dev tests it there, then ${progress.escalation ? 'comments on the ticket (a CS escalation stays In Progress)' : `moves the ticket to ${progress.moveTo} when it passes`}`}>
+        <ActionButton className="btn btn-small btn-primary" disabled={actions.busy !== null} onClick={() => actions.act('watch')} title={`Turns on automatic for ${actions.ticket}: the app checks when the fix is on demo, dev tests it there, then ${progress.escalation ? 'comments on the ticket (a CS escalation stays In Progress)' : `moves the ticket to ${progress.moveTo} when it passes`}`}>
           {actions.busy === 'watch' ? 'Turning on…' : 'Watch it to demo'}
-        </button>
+        </ActionButton>
       )}
       {progress.next && <p className="wk-fix-then">{progress.next}</p>}
     </div>
@@ -148,7 +149,7 @@ export const FixTracker = ({ id, fix, instructions }: { id: string; fix: FixResu
 
   const act = (kind: 'watch' | 'refix') => {
     setBusy(kind)
-    ;(kind === 'watch' ? watchFix(id) : fixAgain(id))
+    return (kind === 'watch' ? watchFix(id) : fixAgain(id))
       .then(setView)
       .catch((failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)))
       .finally(() => setBusy(null))

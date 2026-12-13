@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { updateWork, type WorkView } from '../api'
+import { ActionButton } from '../components/ActionButton'
 import { ClaudeText } from '../components/Markdown'
 import { useLockScroll } from '../lib/useLockScroll'
 import { readTicketEdit, saveTicketEdit } from './ticketDraftEdit'
@@ -9,7 +10,7 @@ import './work.css'
 import './ticketDraft.css'
 
 type Act = (work: () => Promise<WorkView>) => Promise<boolean>
-type Step = (body: { step: StepName } & Record<string, unknown>) => void
+type Step = (body: { step: StepName } & Record<string, unknown>) => unknown
 
 const OPEN_KEY = 'pr-review.ticket-draft-open'
 
@@ -30,7 +31,7 @@ const saveOpen = (id: string, open: boolean) => {
   }
 }
 
-const CreateButton = ({ title, disabled, onCreate }: { title: string; disabled: boolean; onCreate: () => void }) => {
+const CreateButton = ({ title, disabled, onCreate }: { title: string; disabled: boolean; onCreate: () => unknown }) => {
   const [sure, setSure] = useState(false)
   if (!sure)
     return (
@@ -41,15 +42,15 @@ const CreateButton = ({ title, disabled, onCreate }: { title: string; disabled: 
   return (
     <span className="tkd-confirm">
       <span>Create “{title}” in Linear now?</span>
-      <button
+      <ActionButton
         className="btn btn-primary"
         onClick={() => {
           setSure(false)
-          onCreate()
+          return onCreate()
         }}
       >
         Yes, create it
-      </button>
+      </ActionButton>
       <button className="btn" onClick={() => setSure(false)}>
         Not yet
       </button>
@@ -57,7 +58,7 @@ const CreateButton = ({ title, disabled, onCreate }: { title: string; disabled: 
   )
 }
 
-const TicketDraftSheet = ({ draft, running, onEdit, onCreate, onClose }: { draft: TicketDraft; running: boolean; onEdit: () => void; onCreate: () => void; onClose: () => void }) => {
+const TicketDraftSheet = ({ draft, running, onEdit, onCreate, onClose }: { draft: TicketDraft; running: boolean; onEdit: () => void; onCreate: () => unknown; onClose: () => void }) => {
   useLockScroll(true)
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -121,7 +122,7 @@ export const TicketDraftPanel = ({ item, act, step }: { item: WorkView; act: Act
   }
   const create = () => {
     changeOpen(false)
-    step({ step: 'create-ticket' })
+    return step({ step: 'create-ticket' })
   }
   const changed = edit !== null && draft !== null && (edit.title !== draft.title || edit.description !== draft.description)
   return (
@@ -129,9 +130,9 @@ export const TicketDraftPanel = ({ item, act, step }: { item: WorkView; act: Act
       <div className="wk-panel-head">
         <h2>Linear ticket</h2>
         <span className="file-spacer" />
-        <button className="btn" disabled={item.running} onClick={() => step({ step: 'idea-ticket' })}>
+        <ActionButton className="btn" disabled={item.running} onClick={() => step({ step: 'idea-ticket' })}>
           {draft ? 'Draft again' : 'Draft the ticket'}
-        </button>
+        </ActionButton>
       </div>
       {!draft && <p className="muted">When the idea is settled, Claude drafts the ticket. Nothing is created until you press Create.</p>}
       {draft && edit === null && (
@@ -160,17 +161,17 @@ export const TicketDraftPanel = ({ item, act, step }: { item: WorkView; act: Act
           <input className="wk-input" value={edit.title} onChange={(event) => changeEdit({ ...edit, title: event.target.value })} aria-label="Ticket title" />
           <textarea className="wk-editor wk-editor-small" value={edit.description} onChange={(event) => changeEdit({ ...edit, description: event.target.value })} aria-label="Ticket description" />
           <div className="wk-actions">
-            <button
+            <ActionButton
               className="btn btn-primary"
               disabled={!changed}
               onClick={() =>
-                void act(() => updateWork(item.id, { ticketDraft: edit })).then((saved) => {
+                act(() => updateWork(item.id, { ticketDraft: edit })).then((saved) => {
                   if (saved) changeEdit(null)
                 })
               }
             >
               Save my edits
-            </button>
+            </ActionButton>
             <button className="btn" onClick={() => changeEdit(null)}>
               {changed ? 'Drop my edits' : 'Done'}
             </button>

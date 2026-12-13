@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { changeRollouts, dismissAutomationNotice, dismissDevtestBug, saveBugHold, fetchAutomation, fetchJobs, fetchPeople, fetchSlackChannels, type JobView, loadSlackChannels, pollAutomation, requestJob, saveAutomationSettings, stopJob } from '../api'
+import { ActionButton } from '../components/ActionButton'
 import { ClaudeText } from '../components/Markdown'
 import { prefetchBug } from './bugDetail'
 import { BugSheet } from './BugSheet'
@@ -147,7 +148,6 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
   const [view, setView] = useState<AutomationView | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [open, setOpenState] = useState(() => readOpen(ticket))
-  const [checking, setChecking] = useState(false)
   const [draft, setDraft] = useState<ProjectSettings | null>(null)
   const [jobs, setJobs] = useState<JobView[]>([])
   const loadJobs = useCallback(() => {
@@ -174,7 +174,7 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
   const ask = (job: JobRequest) => {
     const mark = `${job.kind}:${job.subject}`
     setPending((before) => [...before, mark])
-    void requestJob(ticket, job)
+    return requestJob(ticket, job)
       .then((answer) => {
         setJobs(answer.jobs)
         setError(null)
@@ -241,7 +241,7 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
   }
   const settings = draft ?? view?.settings ?? null
   const changed = draft !== null && view !== null && JSON.stringify(draft) !== JSON.stringify(view.settings)
-  const save = (next: ProjectSettings) => void act(() => saveAutomationSettings(ticket, next)).then(() => setDraft(null))
+  const save = (next: ProjectSettings) => act(() => saveAutomationSettings(ticket, next)).then(() => setDraft(null))
   const stillOpen = view ? openBugs(view.bugs) : []
   const fresh = stillOpen.filter((bug) => bug.isNew).length
   const prStates: PrStates = Object.fromEntries([...teamPrs, ...prs].map((pr) => [pr.number, pr.state]))
@@ -294,16 +294,9 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
         </span>
         <span className="file-spacer" />
         {open && (
-          <button
-            className="btn"
-            disabled={checking}
-            onClick={() => {
-              setChecking(true)
-              void act(() => pollAutomation(ticket)).finally(() => setChecking(false))
-            }}
-          >
-            {checking ? 'Checking…' : 'Check Linear now'}
-          </button>
+          <ActionButton className="btn" busyText="Checking…" onClick={() => act(() => pollAutomation(ticket))}>
+            Check Linear now
+          </ActionButton>
         )}
       </div>
       {open && (
@@ -328,11 +321,11 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
               channel={view?.settings.slackChannel ?? null}
               ask={ask}
               asked={asked}
-              onStop={(id) => void stopJob(ticket, id).then((answer) => setJobs(answer.jobs))}
+              onStop={(id) => stopJob(ticket, id).then((answer) => setJobs(answer.jobs))}
               prStates={prStates}
               onDemoPrs={onDemoPrs}
               fullstack={view?.settings.fullstack ?? null}
-              onDismissBug={(id, title) => void dismissDevtestBug(ticket, id, title).then((answer) => setJobs(answer.jobs))}
+              onDismissBug={(id, title) => dismissDevtestBug(ticket, id, title).then((answer) => setJobs(answer.jobs))}
               onOpenBug={openBugAt}
               onSync={() => Promise.all([refreshHub(true), act(() => fetchAutomation(ticket)), fetchJobs(ticket).then((answer) => setJobs(answer.jobs))])}
             />
@@ -354,7 +347,7 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
                     title={bug.title}
                     jobs={jobs}
                     onClose={() => setEnlarged(null)}
-                    onSeen={(job) => void dismissAutomationNotice(`job:${job.id}`).then(loadJobs)}
+                    onSeen={(job) => dismissAutomationNotice(`job:${job.id}`).then(loadJobs)}
                     status={
                       <>
                         <div className="sheet-status-line">
@@ -405,9 +398,9 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
                             <span>
                               <strong>Another part is still open:</strong> {view.holds[bug.id]}
                             </span>
-                            <button className="btn" onClick={() => void act(() => saveBugHold(ticket, bug.id, null))} title="Ends the hold. Check on demo again afterwards; the ticket moves when that check passes.">
+                            <ActionButton className="btn" onClick={() => act(() => saveBugHold(ticket, bug.id, null))} title="Ends the hold. Check on demo again afterwards; the ticket moves when that check passes.">
                               The other part is done
-                            </button>
+                            </ActionButton>
                           </div>
                         ) : holdDraft === null ? (
                           <button
@@ -427,9 +420,9 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
                               maxLength={120}
                               spellCheck={false}
                             />
-                            <button className="btn btn-primary" disabled={holdDraft.trim() === ''} onClick={() => void act(() => saveBugHold(ticket, bug.id, holdDraft.trim())).then(() => setHoldDraft(null))}>
+                            <ActionButton className="btn btn-primary" disabled={holdDraft.trim() === ''} onClick={() => act(() => saveBugHold(ticket, bug.id, holdDraft.trim())).then(() => setHoldDraft(null))}>
                               Save
-                            </button>
+                            </ActionButton>
                             <button className="btn" onClick={() => setHoldDraft(null)}>
                               Cancel
                             </button>
@@ -439,9 +432,9 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
                           <div className="bug-card-actions">
                             {openPrButton(card)}
                             {stepsOf(card, view.settings.fullstack, view.holds[card.bug.id] ?? null).map((step) => (
-                              <button className={step.primary ? 'btn btn-primary' : 'btn'} key={step.label} disabled={step.blocked !== undefined} title={step.blocked ?? step.hint} onClick={() => ask(step.request)}>
+                              <ActionButton className={step.primary ? 'btn btn-primary' : 'btn'} key={step.label} disabled={step.blocked !== undefined} title={step.blocked ?? step.hint} onClick={() => ask(step.request)}>
                                 {step.label}
-                              </button>
+                              </ActionButton>
                             ))}
                           </div>
                         )}
@@ -513,9 +506,9 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
                                     {WORKING_TEXT[card.working.kind] ?? JOB_TITLE[card.working.kind]}…{' '}
                                     <span className="muted">{card.working.state === 'queued' ? 'waiting for its turn' : `started ${timeAgo(card.working.startedAt ?? card.working.createdAt)}`}</span>
                                   </span>
-                                  <button className="link-button" onClick={() => card.working && void stopJob(ticket, card.working.id).then((answer) => setJobs(answer.jobs))}>
+                                  <ActionButton className="link-button" onClick={() => card.working && stopJob(ticket, card.working.id).then((answer) => setJobs(answer.jobs))}>
                                     {card.working.state === 'queued' ? 'Remove' : 'Stop'}
-                                  </button>
+                                  </ActionButton>
                                 </div>
                               )}
                               {beginning && (
@@ -536,9 +529,9 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
                                 <div className="bug-card-actions">
                                   {openPrButton(card)}
                                   {stepsOf(card, view.settings.fullstack, view.holds[card.bug.id] ?? null).map((step) => (
-                                    <button className={step.primary ? 'btn btn-primary' : 'btn'} key={step.label} disabled={step.blocked !== undefined} title={step.blocked ?? step.hint} onClick={() => ask(step.request)}>
+                                    <ActionButton className={step.primary ? 'btn btn-primary' : 'btn'} key={step.label} disabled={step.blocked !== undefined} title={step.blocked ?? step.hint} onClick={() => ask(step.request)}>
                                       {step.label}
-                                    </button>
+                                    </ActionButton>
                                   ))}
                                 </div>
                               )}
@@ -589,10 +582,10 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
                     </div>
                     <div className="action-foot">
                       <span className="run-when">{last && !blocked ? `Last run ${timeAgo(last.finishedAt ?? last.createdAt)}` : ''}</span>
-                      <button className={action.primary ? 'btn btn-primary' : 'btn'} disabled={running || blocked !== null} onClick={() => ask({ kind: action.kind, subject: ticket, input: {} })}>
+                      <ActionButton className={action.primary ? 'btn btn-primary' : 'btn'} disabled={running || blocked !== null} onClick={() => ask({ kind: action.kind, subject: ticket, input: {} })}>
                         {running && <span className="spinner" />}
                         Run
-                      </button>
+                      </ActionButton>
                     </div>
                   </div>
                 )
@@ -633,19 +626,19 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
                         {(live || job.next.length > 0 || job.needsYou) && (
                           <div className="automation-buttons">
                             {live && (
-                              <button className="btn" onClick={() => void stopJob(ticket, job.id).then((answer) => setJobs(answer.jobs))}>
+                              <ActionButton className="btn" onClick={() => stopJob(ticket, job.id).then((answer) => setJobs(answer.jobs))}>
                                 {job.state === 'queued' ? 'Remove' : 'Stop'}
-                              </button>
+                              </ActionButton>
                             )}
                             {(job.kind === 'devtest' ? [] : job.next).map((next) => (
-                              <button className="btn btn-primary" key={`${next.kind}:${next.subject}`} disabled={asked(next.kind, next.subject)} onClick={() => ask(next)}>
+                              <ActionButton className="btn btn-primary" key={`${next.kind}:${next.subject}`} disabled={asked(next.kind, next.subject)} onClick={() => ask(next)}>
                                 {JOB_TITLE[next.kind]}: {next.subject}
-                              </button>
+                              </ActionButton>
                             ))}
                             {job.needsYou && (
-                              <button className="btn" onClick={() => void dismissAutomationNotice(`job:${job.id}`).then(loadJobs)}>
+                              <ActionButton className="btn" onClick={() => dismissAutomationNotice(`job:${job.id}`).then(loadJobs)}>
                                 Mark as seen
-                              </button>
+                              </ActionButton>
                             )}
                           </div>
                         )}
@@ -656,7 +649,7 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
                             fullstack={view?.settings.fullstack ?? null}
                             ask={ask}
                             asked={asked}
-                            onDismiss={(title) => void dismissDevtestBug(ticket, job.id, title).then((answer) => setJobs(answer.jobs))}
+                            onDismiss={(title) => dismissDevtestBug(ticket, job.id, title).then((answer) => setJobs(answer.jobs))}
                             onChanged={loadJobs}
                             onOpenBug={(index) => openBugAt(job.id, index)}
                           />
@@ -706,12 +699,12 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
                           <div>{rollout.note || 'No details yet.'}</div>
                           {group.dot === 'failed' && (
                             <div className="automation-buttons">
-                              <button className="btn" onClick={() => void act(() => changeRollouts(ticket, 'recheck', [rollout.id]))} title="One small Claude run looks at demo again now">
+                              <ActionButton className="btn" onClick={() => act(() => changeRollouts(ticket, 'recheck', [rollout.id]))} title="One small Claude run looks at demo again now">
                                 Check again
-                              </button>
-                              <button className="btn" onClick={() => void act(() => changeRollouts(ticket, 'hide', [rollout.id]))} title="Takes it off this list. Changes nothing else">
+                              </ActionButton>
+                              <ActionButton className="btn" onClick={() => act(() => changeRollouts(ticket, 'hide', [rollout.id]))} title="Takes it off this list. Changes nothing else">
                                 Remove from list
-                              </button>
+                              </ActionButton>
                             </div>
                           )}
                         </div>
@@ -727,10 +720,10 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
                     </summary>
                     {group.dot === 'failed' && (
                       <div className="automation-buttons group-fold-actions">
-                        <button
+                        <ActionButton
                           className="btn"
                           onClick={() =>
-                            void act(() =>
+                            act(() =>
                               changeRollouts(
                                 ticket,
                                 'recheck',
@@ -741,11 +734,11 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
                           title="One small Claude run per pull request looks at demo again now"
                         >
                           Check all again
-                        </button>
-                        <button
+                        </ActionButton>
+                        <ActionButton
                           className="btn"
                           onClick={() =>
-                            void act(() =>
+                            act(() =>
                               changeRollouts(
                                 ticket,
                                 'hide',
@@ -756,7 +749,7 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
                           title="Takes them off this list. Changes nothing else"
                         >
                           Remove all from list
-                        </button>
+                        </ActionButton>
                       </div>
                     )}
                     {list}
@@ -773,9 +766,9 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
                 <h3 className="group-title">Project settings</h3>
                 <span className="file-spacer" />
                 {changed && (
-                  <button className="btn btn-primary" onClick={() => draft && save(draft)}>
+                  <ActionButton className="btn btn-primary" onClick={() => draft && save(draft)}>
                     Save changes
-                  </button>
+                  </ActionButton>
                 )}
               </div>
               <div className="inset-list">
@@ -830,20 +823,20 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
                         <option key={name} value={name} />
                       ))}
                     </datalist>
-                    <button
+                    <ActionButton
                       className="btn"
                       type="button"
                       disabled={channels?.loading === true}
                       title={channels?.loadedAt ? `Loaded ${timeAgo(channels.loadedAt)}. Claude reads the list from Slack; it takes about a minute.` : 'Claude reads the list of channels from Slack; it takes about a minute.'}
                       onClick={() =>
-                        void loadSlackChannels(ticket)
+                        loadSlackChannels(ticket)
                           .then(setChannels)
                           .catch((failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)))
                       }
                     >
                       {channels?.loading && <span className="spinner" />}
                       {channels && channels.channels.length > 0 ? 'Reload list' : 'Load list'}
-                    </button>
+                    </ActionButton>
                   </span>
                 </div>
               </div>

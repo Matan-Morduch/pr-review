@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { changeImprovement, fetchImprovements, type JobView, moveTicket } from '../api'
+import { ActionButton } from '../components/ActionButton'
 import { ClaudeText } from '../components/Markdown'
 import { timeAgo } from '../lib/time'
 import { combinedPrState, type Improvement, moveOffer, IMPROVEMENT_COLUMNS, improvementColumn, prNumbersOf, jobsOfImprovement, lastDevtestOf, sections, STAGE_TEXT, STATUS_LABEL, stageOf } from './improvements'
@@ -17,13 +18,13 @@ interface Props {
   ticketStates: Record<string, string>
   jobs: JobView[]
   channel: string | null
-  ask: (job: JobRequest) => void
+  ask: (job: JobRequest) => unknown
   asked: (kind: string, subject: string) => boolean
-  onStop: (jobId: string) => void
+  onStop: (jobId: string) => unknown
   prStates: PrStates
   onDemoPrs: ReadonlySet<number>
   fullstack: string | null
-  onDismissBug: (jobId: string, title: string) => void
+  onDismissBug: (jobId: string, title: string) => unknown
   onSync: () => Promise<unknown>
   onOpenBug: (jobId: string, index: number) => void
 }
@@ -43,7 +44,7 @@ const MoveAfterDevTest = ({ project, ticket, state, report }: { project: string;
   const move = (target: string) => {
     setMoving(target)
     setError(null)
-    moveTicket(project, ticket, target)
+    return moveTicket(project, ticket, target)
       .then((answer) => setDone(answer.moved))
       .catch((failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)))
       .finally(() => setMoving(null))
@@ -54,9 +55,9 @@ const MoveAfterDevTest = ({ project, ticket, state, report }: { project: string;
         Dev test passed. {ticket} is {state}. Move it to:
       </span>
       {offer.map((target) => (
-        <button key={target} className={target === offer[0] ? 'btn btn-primary' : 'btn'} disabled={moving !== null} onClick={() => move(target)}>
+        <ActionButton key={target} className={target === offer[0] ? 'btn btn-primary' : 'btn'} disabled={moving !== null} onClick={() => move(target)}>
           {moving === target ? 'Moving…' : target}
-        </button>
+        </ActionButton>
       ))}
       {error && <span className="hub-text-changed">{error}</span>}
     </div>
@@ -92,7 +93,7 @@ export const ImprovementsList = ({ ticket, ticketStates, jobs, channel, ask, ask
   }, [ticket])
   useEffect(load, [load, finished])
   const change = (id: string, next: { ignored?: boolean; seen?: true; wait?: boolean }) =>
-    void changeImprovement(ticket, { id, ...next })
+    changeImprovement(ticket, { id, ...next })
       .then((answer) => setItems(answer.items))
       .catch((failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)))
   const checking = asked('improvements', ticket)
@@ -106,13 +107,8 @@ export const ImprovementsList = ({ ticket, ticketStates, jobs, channel, ask, ask
     return improvementColumn(item, jobs, combinedPrState(numbers.map((number) => prStates[number] ?? null)), numbers.some((number) => onDemoPrs.has(number)))
   }
   const repoOf = (item: Improvement) => /github\.com\/([^/]+\/[^/]+)\/pull/.exec(item.prUrl ?? '')?.[1] ?? 'anchor-g/mono'
-  const [syncing, setSyncing] = useState(false)
-  const sync = () => {
-    setSyncing(true)
-    void Promise.all([onSync(), fetchImprovements(ticket).then((answer) => setItems(answer.items))])
-      .catch((failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)))
-      .finally(() => setSyncing(false))
-  }
+  const sync = () =>
+    Promise.all([onSync(), fetchImprovements(ticket).then((answer) => setItems(answer.items))]).catch((failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)))
   const open = (item: Improvement) => {
     setSelected(item.id)
     if (item.news !== null) change(item.id, { seen: true })
@@ -158,14 +154,14 @@ export const ImprovementsList = ({ ticket, ticketStates, jobs, channel, ask, ask
         {!testing && report && <div className={report.bugs.length > 0 || report.failed > 0 ? 'bug-card-result hub-text-changed' : 'bug-card-result'}>Dev test: {scoreLine(report)}</div>}
         {!testing && !working && (column === 'devtest' || column === 'demo') && (
           <div className="bug-card-actions">
-            <button
+            <ActionButton
               className={column === 'devtest' ? 'btn btn-primary' : 'btn'}
               disabled={asked('devtest', item.id)}
               title="Claude dev tests only this improvement on demo with Playwright and reports each bug with its own buttons. No pull request."
               onClick={() => ask({ kind: 'devtest', subject: item.id, input: { scope: scope || item.id, what: item.title } })}
             >
               {report ? 'Dev test again' : column === 'devtest' ? 'Dev test this' : 'Dev test now'}
-            </button>
+            </ActionButton>
           </div>
         )}
       </div>
@@ -196,17 +192,17 @@ export const ImprovementsList = ({ ticket, ticketStates, jobs, channel, ask, ask
           {steps && working && <StepTrack steps={steps} />}
           <div className="automation-buttons">
             {working ? (
-              <button className="btn" onClick={() => onStop(working.id)}>
+              <ActionButton className="btn" onClick={() => onStop(working.id)}>
                 {working.state === 'queued' ? 'Remove from the queue' : 'Stop'}
-              </button>
+              </ActionButton>
             ) : item.ignored ? (
-              <button className="btn" onClick={() => change(item.id, { ignored: false })}>
+              <ActionButton className="btn" onClick={() => change(item.id, { ignored: false })}>
                 Put back on the list
-              </button>
+              </ActionButton>
             ) : isWaiting ? (
-              <button className="btn" onClick={() => change(item.id, { wait: false })}>
+              <ActionButton className="btn" onClick={() => change(item.id, { wait: false })}>
                 Bring it back now
-              </button>
+              </ActionButton>
             ) : (
               <>
                 {prLink && (
@@ -214,34 +210,34 @@ export const ImprovementsList = ({ ticket, ticketStates, jobs, channel, ask, ask
                     Open the PR
                   </a>
                 )}
-                <button
+                <ActionButton
                   className={item.research || item.prUrl ? 'btn' : 'btn btn-primary'}
                   disabled={starting}
                   onClick={() => ask({ kind: 'research', subject: item.id, input: inputOf(item) })}
                   title="Claude reads the thread, the spec and the code, and writes its opinion and how to build it. Changes nothing."
                 >
                   {item.research ? 'Research again' : 'Research it'}
-                </button>
-                <button
+                </ActionButton>
+                <ActionButton
                   className={item.research && !item.prUrl ? 'btn btn-primary' : 'btn'}
                   disabled={starting}
                   onClick={() => ask({ kind: 'build', subject: item.id, input: inputOf(item) })}
                   title="A Claude agent creates the Linear ticket if there is none, builds it on a new branch and opens a draft pull request for you to review. It continues from the research when there is one. It never merges."
                 >
                   {item.prUrl ? 'Build again' : 'Make it a task: build it'}
-                </button>
+                </ActionButton>
                 {item.link && (item.status === 'undecided' || item.status === 'todo') && (
-                  <button
+                  <ActionButton
                     className="btn"
                     onClick={() => change(item.id, { wait: true })}
                     title="Takes it off the list until someone writes in its Slack thread again. The next Slack check that finds a newer message brings it back."
                   >
                     Back when there are new replies
-                  </button>
+                  </ActionButton>
                 )}
-                <button className="btn" onClick={() => change(item.id, { ignored: true })} title="Takes it off the list. A later check of Slack does not bring it back.">
+                <ActionButton className="btn" onClick={() => change(item.id, { ignored: true })} title="Takes it off the list. A later check of Slack does not bring it back.">
                   Not interested
-                </button>
+                </ActionButton>
               </>
             )}
           </div>
@@ -308,7 +304,7 @@ export const ImprovementsList = ({ ticket, ticketStates, jobs, channel, ask, ask
         <h3 className="group-title">Improvement requests</h3>
         <span className="group-caption">{lastCheck ? `Slack checked ${timeAgo(lastCheck.finishedAt ?? lastCheck.createdAt)}. ` : ''}The list is kept: a check only adds what is new or changed</span>
         <span className="file-spacer" />
-        <button
+        <ActionButton
           className="btn"
           disabled={checking || !channel}
           title={channel ? 'Claude reads the channel again and updates this list. Writes nothing in Slack.' : 'Set the Slack channel below first'}
@@ -316,7 +312,7 @@ export const ImprovementsList = ({ ticket, ticketStates, jobs, channel, ask, ask
         >
           {checking && <span className="spinner" />}
           {checking ? 'Checking Slack…' : 'Check Slack now'}
-        </button>
+        </ActionButton>
       </div>
       {error && <div className="banner banner-error">{error}</div>}
       {items !== null && items.length === 0 && (
@@ -345,9 +341,9 @@ export const ImprovementsList = ({ ticket, ticketStates, jobs, channel, ask, ask
             <>
               <span className="ap-tag ap-tag-blue">{IMPROVEMENT_COLUMNS.find((column) => column.column === columnOf(chosen))?.title}</span>
               <span className="ap-tag">{STATUS_LABEL[chosen.status]} in Slack</span>
-              <button className="ap-sync" disabled={syncing} onClick={sync} title="Reads the pull requests from GitHub and the rollout to demo again now. The app also does this by itself every few minutes">
-                {syncing ? <span className="spinner" /> : '↻'} {syncing ? 'Syncing…' : 'Sync'}
-              </button>
+              <ActionButton className="ap-sync" busyText="Syncing…" onClick={sync} title="Reads the pull requests from GitHub and the rollout to demo again now. The app also does this by itself every few minutes">
+                ↻ Sync
+              </ActionButton>
             </>
           }
           onClose={() => setSelected(null)}

@@ -65,7 +65,7 @@ export const Lightbox = ({ jobId, media, start, onClose }: { jobId: string; medi
           {isVideo(current.file) ? <video key={current.file} src={mediaUrl(jobId, current.file)} controls autoPlay /> : <img src={mediaUrl(jobId, current.file)} alt={current.caption || current.file} />}
         </div>
         <div className="lightbox-foot">
-          <button className="btn" disabled={at === 0} onClick={() => setAt(at - 1)} aria-label="Previous">
+          <button className="btn" disabled={at === 0} data-repeat onClick={() => setAt(at - 1)} aria-label="Previous">
             ‹
           </button>
           <span className="lightbox-caption">
@@ -75,7 +75,7 @@ export const Lightbox = ({ jobId, media, start, onClose }: { jobId: string; medi
               · {at + 1} of {media.length}
             </span>
           </span>
-          <button className="btn" disabled={at >= media.length - 1} onClick={() => setAt(at + 1)} aria-label="Next">
+          <button className="btn" disabled={at >= media.length - 1} data-repeat onClick={() => setAt(at + 1)} aria-label="Next">
             ›
           </button>
           <button className="btn" onClick={onClose}>

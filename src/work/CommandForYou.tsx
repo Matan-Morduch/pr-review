@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { fetchWork, runAsYou, type WorkView } from '../api'
+import { ActionButton } from '../components/ActionButton'
 import { commandRunOf, type CommandRun, type RunAsYou as Asked } from './runAsYou'
 import './runAsYou.css'
 
@@ -35,9 +36,9 @@ export const RunAsYouPanel = ({ item, asked, machineName, act }: { item: WorkVie
         {'\n'}$ {asked.command}
       </pre>
       <div className="run-as-you-actions">
-        <button className="btn btn-primary" disabled={running} onClick={() => void act(() => runAsYou(item.id))}>
+        <ActionButton className="btn btn-primary" disabled={running} onClick={() => act(() => runAsYou(item.id))}>
           {running ? `Running${where}…` : run ? 'Run it again' : `Run it for me${where}`}
-        </button>
+        </ActionButton>
         <button className="btn" onClick={copy}>
           {copied ? 'Copied' : 'Copy'}
         </button>
