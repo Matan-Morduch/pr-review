@@ -13,6 +13,7 @@ import { notifications } from './notifications.ts'
 import { settingsRoute } from './settings.ts'
 import { missedTimers } from '../src/factory/watchdog.ts'
 import { activityRoute } from './activity.ts'
+import { isFromAnotherSite } from './sameSite.ts'
 import { sandboxRoute } from './sandbox/route.ts'
 import { saveSecureAddress, secureAddress } from './secureAddress.ts'
 import { randomUUID } from 'node:crypto'
@@ -896,6 +897,11 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
 
 export const apiMiddleware = (req: IncomingMessage, res: ServerResponse) => {
   const url = new URL(req.url ?? '/', 'http://localhost')
+  if (isFromAnotherSite(req.method, req.headers)) {
+    res.writeHead(403, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ error: 'Another web page may not change anything here' }))
+    return
+  }
   if (url.pathname === '/stream' && req.method === 'GET') return openStream(res)
   if (url.pathname === '/claude/events' && req.method === 'GET') {
     const ref = parsePrRef(url.searchParams.get('ref') ?? '', DEFAULT_REPO)

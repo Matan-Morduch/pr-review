@@ -50,8 +50,10 @@ const readConfig = async (): Promise<Config> => ((await readJson(CONFIG_FILE)) a
 export const readProjects = async (): Promise<StoredProjects> => ((await readJson(PROJECTS_FILE)) as StoredProjects | null) ?? { projects: [] }
 
 let cached: { at: number; hub: Hub } | null = null
+let loading: Promise<Hub> | null = null
 const forgetHub = () => {
   cached = null
+  loading = null
 }
 
 const linearRequest = async <T>(key: string, query: string, variables: Record<string, unknown>, extraHeaders: Record<string, string> = {}): Promise<T> => {
@@ -748,8 +750,18 @@ const loadProject = async (ticket: string, linearKey: string | undefined, defaul
   return { project: { ticket, title, url, tickets, prs, teamPrs, error }, viewer }
 }
 
-export const loadHub = async (fresh: boolean, defaultRepo = process.env.PR_REVIEW_DEFAULT_REPO ?? 'anchor-g/mono'): Promise<Hub> => {
+// Pages and timers ask at the same moment; they share one reading. "Sync now" always starts its own.
+export const loadHub = async (fresh: boolean): Promise<Hub> => {
   if (!fresh && cached && Date.now() - cached.at < HUB_TTL_MS) return cached.hub
+  if (!fresh && loading) return loading
+  const mine = readHub().finally(() => {
+    if (loading === mine) loading = null
+  })
+  loading = mine
+  return mine
+}
+
+const readHub = async (defaultRepo = process.env.PR_REVIEW_DEFAULT_REPO ?? 'anchor-g/mono'): Promise<Hub> => {
   const [config, stored] = await Promise.all([readConfig(), readProjects()])
   const loaded = await Promise.all(
     stored.projects.map((entry) =>
