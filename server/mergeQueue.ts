@@ -1,4 +1,5 @@
 import { registerTimer } from './timers.ts'
+import { events } from './events.ts'
 import { recentEntries } from '../src/work/mergeView.ts'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
@@ -221,6 +222,7 @@ const checkOne = async (key: string): Promise<void> => {
   }
   const step = nextMergeStep(facts)
   if (step.do === 'done') return void (await changeEntry(key, { state: 'merged', note: step.note, needsYou: false }))
+  if (step.do === 'stop') events.note({ type: 'merge.stopped', pr: key, text: `Merge of #${ref.number} stopped: ${step.note}`, data: { title: pr.title } })
   if (step.do === 'stop') return void (await changeEntry(key, { state: 'stopped', note: entry.lastFix ? `${step.note}.\nClaude’s last try: ${entry.lastFix}` : step.note, needsYou: true }))
   if (step.do === 'wait') return void (await changeEntry(key, { note: step.note, needsYou: step.needsYou }))
   if (step.do === 'ready') {
@@ -270,6 +272,7 @@ const checkOne = async (key: string): Promise<void> => {
   await github(`/repos/${ref.owner}/${ref.repo}/pulls/${ref.number}/merge`, { method: 'PUT', body: { merge_method: 'squash', sha: pr.headRefOid } })
   console.log(`[pr-review] ${key} merge queue: merged into ${pr.baseRefName}`)
   await changeEntry(key, { state: 'merged', note: `merged into ${pr.baseRefName}`, needsYou: false })
+  events.note({ type: 'merge.merged', pr: key, where: 'github', text: `Merged #${ref.number} into ${pr.baseRefName}`, url: `https://github.com/${ref.owner}/${ref.repo}/pull/${ref.number}`, data: { title: pr.title } })
 }
 
 let checking = false
@@ -317,6 +320,7 @@ export const queueMerge = async (ref: PrRef) => {
     fixing: null,
   }
   await changeQueue((entries) => [...entries.filter((candidate) => candidate.key !== key), entry])
+  events.note({ type: 'merge.queued', pr: key, text: `#${ref.number} waits to merge`, data: { title: pr.title } })
   void checkOne(key).catch((error: unknown) => changeEntry(key, { note: `could not check: ${error instanceof Error ? error.message : String(error)}`.slice(0, 240) }))
   return listMergeQueue()
 }

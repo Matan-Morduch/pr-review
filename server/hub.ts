@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { isTestRepo } from '../src/hub/devtest.ts'
 import { childrenToReopen, closesState, type LinearChild, openChildren } from '../src/hub/keepChildrenOpen.ts'
 import path from 'node:path'
+import { events } from './events.ts'
 import {
   type Approval,
   type Hub,
@@ -271,11 +272,20 @@ export const setTicketState = async (ticket: string, stateName: string): Promise
   if (issue.state.name === target.name) return `${ticket} was already ${target.name}`
   const openBefore = closesState(target.type) ? openChildren(await subTickets(key, ticket)) : []
   if (!(await moveIssue(key, issue.id, target.id))) throw new HttpError(502, `Linear did not move ${ticket}`)
+  events.note({ type: 'ticket.moved', ticket, where: 'linear', text: `Moved ${ticket} to ${target.name}`, data: { from: issue.state.name, to: target.name }, undo: { kind: 'ticket-state', data: { ticket, from: issue.state.name, to: target.name } } })
   const moved = `${ticket}: ${issue.state.name} → ${target.name}`
   if (openBefore.length === 0) return moved
   const kept = await keepChildrenOpen(key, ticket, openBefore)
   return kept.length > 0 ? `${moved} · Linear closed ${kept.join(', ')} with it; moved back` : moved
 }
+
+events.onUndo('ticket-state', async ({ ticket, from, to }) => {
+  const key = (await readConfig()).linearApiKey
+  if (!key) throw new HttpError(409, 'Add a Linear key in Settings first')
+  const { issue } = await linearRequest<{ issue: { state: { name: string } } | null }>(key, 'query($id: String!) { issue(id: $id) { state { name } } }', { id: ticket })
+  if (issue && issue.state.name !== to) throw new HttpError(409, `${ticket} is ${issue.state.name} now, not ${to}, so the move was not undone`)
+  return setTicketState(ticket, from)
+})
 
 const moveIssue = async (key: string, id: string, stateId: string): Promise<boolean> =>
   (await linearRequest<{ issueUpdate: { success: boolean } }>(key, 'mutation($id: String!, $stateId: String!) { issueUpdate(id: $id, input: { stateId: $stateId }) { success } }', { id, stateId })).issueUpdate.success
@@ -318,6 +328,7 @@ export const postTicketComment = async (ticket: string, body: string): Promise<s
     { issueId: issue.id, body },
   )
   if (!commentCreate.success) throw new HttpError(502, `Linear did not add the comment to ${ticket}`)
+  events.note({ type: 'ticket.commented', ticket, where: 'linear', text: `Commented on ${ticket}`, url: commentCreate.comment?.url })
   return commentCreate.comment?.url ? `Commented on ${ticket}: ${commentCreate.comment.url}` : `Commented on ${ticket}`
 }
 

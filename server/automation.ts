@@ -1,4 +1,5 @@
 import { registerTimer } from './timers.ts'
+import { events } from './events.ts'
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { currentRun, type OnFinish, startRun } from './claude.ts'
@@ -63,7 +64,10 @@ const projectOf = (stored: Stored, ticket: string): ProjectState => ({ ...EMPTY_
 let writing: Promise<unknown> = Promise.resolve()
 const change = (apply: (stored: Stored) => Stored): Promise<Stored> => {
   const next = writing.then(async () => {
-    const stored = apply(await read())
+    const before = await read()
+    const stored = apply(before)
+    const known = new Set(before.log)
+    for (const entry of stored.log) if (!known.has(entry)) events.note({ type: 'autopilot', by: 'app', ticket: entry.ticket, text: entry.text, url: entry.url })
     const trimmed = { ...stored, log: stored.log.slice(-MAX_LOG) }
     await writeJson(FILE, trimmed)
     return trimmed

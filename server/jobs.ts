@@ -1,4 +1,5 @@
 import { registerTimer } from './timers.ts'
+import { events } from './events.ts'
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -113,6 +114,7 @@ export const afterJob =
       const stored = await changeJob(id, (job) => ({ ...job, reached, state: status === 'done' ? 'done' : 'failed', finishedAt: new Date().toISOString(), answer: job.stopped ? 'Stopped by you before it finished.' : result.slice(0, MAX_ANSWER), result: status === 'done' && !job.stopped ? parseJobResult(result) : null }))
       const job = stored.jobs.find((candidate) => candidate.id === id)
       if (!job) return
+      events.note({ type: `job.${job.state}`, by: job.by, ticket: job.ticket, text: `${JOB_TITLE[job.kind]} · ${job.subject}: ${jobSummary(job)}`.slice(0, 400), data: { job: job.id, kind: job.kind } })
       const { sessionId, cwd } = job
       if (job.state === 'done' && keepsSession(job.kind) && sessionId && cwd) {
         await change((before) => ({ ...before, sessions: { ...before.sessions, [sessionKey(job)]: { sessionId, cwd } } }))
