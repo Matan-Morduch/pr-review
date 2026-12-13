@@ -25,6 +25,8 @@ import { afterMergeFix, cancelMerge, retryMerge, closePr, isMergeFixFollowUp, li
 import { afterReviewRun, closeFailedReview } from './afterReview.ts'
 import { HELD_CHECK_MS, heldReviewRefs, noteHeld, retryHeldReview } from './heldReviews.ts'
 import { loadPrChecks } from './prChecks.ts'
+import { correctionsForSkill, giveStepDeps, judgeSteps, reviewStepsRoute } from './reviewSteps.ts'
+import { withCorrections } from '../src/factory/review/steps.ts'
 import { sessionContext } from './sessionContext.ts'
 import { changeImprovement, listImprovements } from './improvements.ts'
 import { browserMayStart } from '../src/lib/runPolicy.ts'
@@ -190,7 +192,7 @@ const readViewed = async (ref: PrRef): Promise<Record<string, string[]>> => {
 
 const SKILL_NAME = 'review-order'
 const readSkillFile = (file: string) => readFile(path.resolve(process.cwd(), 'skills', SKILL_NAME, file), 'utf8')
-const readSkill = () => readSkillFile('SKILL.md')
+const readSkill = async () => withCorrections(await readSkillFile('SKILL.md'), await correctionsForSkill())
 const readReplyRules = () => readFile(path.resolve(process.cwd(), 'skills', 'review-reply', 'SKILL.md'), 'utf8')
 
 const DEFAULT_TRANSCRIPT_ENTRIES = 300
@@ -402,6 +404,8 @@ const loadPr = async (ref: PrRef) => {
   }
 }
 
+giveStepDeps({ loadPr, loadSource: async (ref, file, sha) => (await loadFileSource(ref, file, sha)).lines.join('\n') })
+
 const hasReviewOrder = async (ref: PrRef) => {
   const stored = (await readJson(reviewFile(ref))) as { cycles?: { sections?: unknown }[] } | null
   return (stored?.cycles ?? []).some((cycle) => Array.isArray(cycle.sections))
@@ -520,7 +524,10 @@ const afterOrder =
       orderEntry: async (id) => (await readOrderLog()).find((entry) => entry.id === id) ?? null,
       recordOrder: upsertOrderEntry,
     })
-      .then((outcome) => console.log(`[pr-review] ${key} after order: ${outcome}`))
+      .then((outcome) => {
+        console.log(`[pr-review] ${key} after order: ${outcome}`)
+        return judgeSteps(ref)
+      })
       .catch((error: unknown) => console.error(`[pr-review] ${key} after order failed, the page applies it when the PR is opened`, error))
   }
 
@@ -593,6 +600,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (/^\/(autopilot|proposals|send-queue)\b/.test(url.pathname)) return autopilotRoute(req.method ?? 'GET', url, () => requireJson(req))
   if (url.pathname.startsWith('/activity')) return activityRoute(req.method ?? 'GET', url, () => requireJson(req))
   if (url.pathname.startsWith('/sandbox')) return sandboxRoute(req.method ?? 'GET', url)
+  if (url.pathname.startsWith('/review-steps')) return reviewStepsRoute(req.method ?? 'GET', url, () => requireJson(req), requireRef)
   if (url.pathname === '/order-log' && req.method === 'GET') return { entries: await readOrderLog() }
   if (url.pathname === '/order-log' && req.method === 'PUT') return upsertOrderEntry(await requireJson(req))
   if (url.pathname === '/skill' && req.method === 'GET') return { text: await readSkill(), typesFirst: await readSkillFile('types-first.md'), reply: await readReplyRules() }

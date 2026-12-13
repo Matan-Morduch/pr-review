@@ -11,6 +11,8 @@ import { SessionChip } from './components/pr/SessionChip'
 import { ConversationKeys, type MoreItem, MoreMenu, PrTop } from './components/pr/PrTop'
 import { OrderHistory } from './components/OrderHistory'
 import { prFactsOf } from './factory/prFacts'
+import { StepTagLine } from './factory/review/StepTags'
+import { useSteps } from './factory/review/useSteps'
 import { type ClaudeView, crumbsOf, placeOf, placeParams, type PrTab, savedTab } from './factory/prPlace'
 import { type PrActionId, prState } from './factory/prState'
 import { STOPPED_BY_YOU } from './factory/runText'
@@ -598,15 +600,19 @@ export const App = () => {
   const explain = useExplain(data, tab === 'walkthrough')
   const { sections, addComment } = review
   const section = filesMode === 'review' ? review.section : null
+  const steps = useSteps({ refKey: data ? formatPrRef(data.ref) : null, cycle: review.cycle, sections, parsed, viewed })
+  const sectionPosition = section && sections ? sections.findIndex((candidate) => candidate.id === section.id) : -1
+  // Folded steps are not walked, unless you are inside one.
+  const walked = useMemo(() => (section && steps.isFolded(section.id) ? (sections ?? []) : (sections ?? []).filter((candidate) => !steps.isFolded(candidate.id))), [sections, section, steps.isFolded])
+  const walkPosition = section ? walked.findIndex((candidate) => candidate.id === section.id) : -1
   const stepsDone = useMemo(
     () =>
-      (sections ?? []).filter((candidate) => {
+      walked.filter((candidate) => {
         const progress = sectionProgress(candidate, parsed, viewed)
         return progress.done === progress.total
       }).length,
-    [sections, parsed, viewed],
+    [walked, parsed, viewed],
   )
-  const sectionPosition = section && sections ? sections.findIndex((candidate) => candidate.id === section.id) : -1
 
   const fileSourceRef = useMemo(
     () => (data ? { ref: formatPrRef(data.ref), sha: data.pr.headSha } : undefined),
@@ -655,9 +661,9 @@ export const App = () => {
     () =>
       sections?.find((candidate) => {
         const { done, total } = sectionProgress(candidate, parsedRef.current, viewedRef.current)
-        return done < total
+        return done < total && !steps.isFolded(candidate.id)
       }) ?? null,
-    [sections],
+    [sections, steps.isFolded],
   )
 
   const enterReview = () => {
@@ -710,12 +716,12 @@ export const App = () => {
 
   const stepSection = useCallback(
     (delta: number) => {
-      const target = sections?.[sectionPosition + delta]
+      const target = walked[walkPosition + delta]
       if (!target) return
       review.selectSection(target.id)
       scrollToStepTop()
     },
-    [sections, sectionPosition, review.selectSection],
+    [walked, walkPosition, review.selectSection],
   )
 
   const scrollToLayout = scrollToStepTop
@@ -1117,7 +1123,7 @@ export const App = () => {
       const next = entries.reduce((state, [path, keys]) => setViewed(state, path, keys, true), viewedRef.current)
       commit(next, `Marked step "${section.title}" as viewed`, true)
     }
-    if (sectionPosition < (sections?.length ?? 0) - 1) return stepSection(1)
+    if (walkPosition < walked.length - 1) return stepSection(1)
     const left = firstUnviewedSection()
     if (left) review.selectSection(left.id)
     scrollToStepTop()
@@ -1425,7 +1431,7 @@ export const App = () => {
   const openParent = hubProject?.prs.find((pr) => pr.repo === hubRepo && pr.number === hubPr?.basePr && pr.state === 'open')?.number ?? null
   const orderRunning = review.busy && review.run?.kind === 'order'
   const ownOrderNow = review.orderLog.filter((entry) => entry.pr === prKey).slice(-1)[0]
-  const stepNow = sections && sections.length > 0 ? { at: Math.max(0, sections.findIndex((candidate) => candidate.id === review.section?.id)) + 1, of: sections.length, viewed: stepsDone } : null
+  const stepNow = walked.length > 0 ? { at: Math.max(0, walked.findIndex((candidate) => candidate.id === review.section?.id)) + 1, of: walked.length, viewed: stepsDone } : null
   const barState = data
     ? prState(
         prFactsOf({
@@ -1441,7 +1447,7 @@ export const App = () => {
           timeline,
           hubApproved: hubPr?.status === 'approved',
           step: stepNow,
-          allViewed: doneLines === totalLines,
+          allViewed: doneLines + steps.count.folded === totalLines,
           openParent,
           next: crumbs?.next?.number ?? null,
           machineDown: down ? { name: down.name } : null,
@@ -1658,7 +1664,7 @@ export const App = () => {
               />
               {explain.running && <span className="sf-muted">Writing the walkthrough page…</span>}
               <span className="pr-read">
-                You read {doneLines} of {totalLines} lines
+                {steps.text}
               </span>
               {canFocus && (
                 <button className="icon-button" onClick={toggleFocus} title={`Full screen${keyHint('fullScreen', 'fullScreenAlt')}`} aria-label="Full screen">
@@ -1747,6 +1753,7 @@ export const App = () => {
                   orderCheckNote={orderCheckNote}
                   overshotRepairId={overshotRepairId}
                   typeIndex={typeIndexState}
+                  steps={steps}
                 />
               )}
             </div>
@@ -1797,9 +1804,9 @@ export const App = () => {
                   review={review}
                   section={section}
                   ancestors={ancestorsOf(sections, section.id)}
-                  position={sectionPosition}
+                  position={walkPosition}
                   stepsDone={stepsDone}
-                  count={sections.length}
+                  count={walked.length}
                   progress={sectionProgressOf(section.id)}
                   onStep={stepSection}
                   onMarkViewed={markSectionViewed}
@@ -1807,6 +1814,7 @@ export const App = () => {
                   fields={fieldsControl}
                   travel={{ back: historyNow.cursor > 0, forward: historyNow.cursor < historyNow.entries.length - 1, go: travel }}
                 >
+                  <StepTagLine steps={steps} id={section.id} />
                   {data.files.map((file, index) => {
                     const diff = scoped.get(file.path)
                     return diff ? renderFile(file, index, diff, parsed.get(file.path)?.lines) : null

@@ -3,6 +3,8 @@ import { depthsOf } from '../review/sections'
 import type { Review } from '../review/useReview'
 import type { TypeIndexState } from '../review/typeIndex'
 import { OrderProgress } from './OrderProgress'
+import { FoldedSteps, StepTag } from '../factory/review/StepTags'
+import type { StepsView } from '../factory/review/useSteps'
 
 interface Props {
   review: Review
@@ -12,6 +14,7 @@ interface Props {
   orderCheckNote?: string | null
   overshotRepairId?: string | null
   typeIndex: TypeIndexState
+  steps: StepsView
 }
 
 export const ReviewSidebar = ({
@@ -22,6 +25,7 @@ export const ReviewSidebar = ({
   orderCheckNote = null,
   overshotRepairId = null,
   typeIndex,
+  steps,
 }: Props) => {
   const { cycle, sections, section, busy } = review
   const stepIds = new Set((sections ?? []).map((candidate) => candidate.id))
@@ -77,7 +81,7 @@ export const ReviewSidebar = ({
       {!sections && <div className="muted review-hint">No steps yet. Claude splits what you have not read into small steps, callers first. Comments work in Files too.</div>}
 
       <ul className="tree">
-        {(sections ?? []).map((item) => {
+        {(sections ?? []).filter((item) => !steps.isFolded(item.id)).map((item) => {
           const { done, total } = progressOf(item.id)
           const comments = commentsIn(item.id)
           return (
@@ -92,6 +96,7 @@ export const ReviewSidebar = ({
                   {done === total ? '✓' : section?.id === item.id ? '●' : '○'}
                 </span>
                 <span className="tree-name">{item.title}</span>
+                <StepTag judgement={steps.of(item.id)} />
                 {item.changedSinceLastCycle && (
                   <span className="pending" title="Changed since the previous cycle">
                     <DotFillIcon size={12} />
@@ -108,7 +113,7 @@ export const ReviewSidebar = ({
           )
         })}
       </ul>
-
+      <FoldedSteps steps={steps} current={section?.id ?? null} onPick={review.selectSection} />
     </div>
   )
 }
