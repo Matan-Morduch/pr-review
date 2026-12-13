@@ -61,6 +61,9 @@ export interface Step {
   start: boolean
 }
 
+// The first time the app looks, it must not read every PR you already have, and change their branches. The next commit on one is read as usual.
+export const oldPr = (sha: string, project: string, now: string): PreReview => skipped(startEntry(sha, project, now, null), 'No pre-review: it was ready before the app started to do them', now).entry
+
 const skipped = (entry: PreReview, note: string, now: string): Step => ({ entry: { ...entry, state: 'skipped', note, finishedAt: now }, start: false })
 
 // What the timer does with one PR that is ready but for its checks and its pre-review.
