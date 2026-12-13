@@ -1,0 +1,51 @@
+// Runs every flow script (or the named ones), each on a freshly seeded sandbox server of its own.
+// Usage: node e2e/factory/run.mjs [flow...]   Build first with: npx vite build
+// With E2E_URL set, the flows run one after another against that server instead, without seeding.
+import { spawn, spawnSync } from 'node:child_process'
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+
+const here = path.dirname(new URL(import.meta.url).pathname)
+const root = path.resolve(here, '..', '..')
+const all = readdirSync(here).filter((name) => name.endsWith('.mjs') && !['run.mjs', 'scene.mjs'].includes(name)).map((name) => name.replace('.mjs', ''))
+const wanted = process.argv.slice(2)
+const unknown = wanted.filter((name) => !all.includes(name))
+if (unknown.length > 0) throw new Error(`No flow named ${unknown.join(', ')}. There are: ${all.join(', ')}`)
+const port = Number(process.env.E2E_PORT ?? 5390)
+if (port === 5199) throw new Error('5199 is the live app')
+
+const up = async (url) => {
+  for (let tries = 0; tries < 60; tries += 1) {
+    const ready = await fetch(`${url}/api/sandbox`).then((response) => response.json(), () => null)
+    if (ready?.sandbox === true) return
+    await new Promise((resolve) => setTimeout(resolve, 250))
+  }
+  throw new Error(`${url} did not start`)
+}
+const failed = []
+for (const name of wanted.length > 0 ? wanted : all) {
+  let server = null
+  let folder = null
+  const env = { ...process.env }
+  if (!process.env.E2E_URL) {
+    folder = mkdtempSync(path.join(tmpdir(), `flow-${name}-`))
+    rmSync(folder, { recursive: true })
+    spawnSync(process.execPath, ['sandbox/seed.mjs', folder], { cwd: root, stdio: 'ignore' })
+    server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview'], { cwd: root, stdio: 'ignore', env: { ...process.env, PR_REVIEW_SANDBOX: folder, PR_REVIEW_DATA_DIR: path.join(folder, 'data'), PR_REVIEW_PORT: String(port) } })
+    env.E2E_URL = `http://127.0.0.1:${port}`
+    env.E2E_SANDBOX = folder
+    await up(env.E2E_URL)
+  }
+  console.log(`\n== ${name}`)
+  const code = spawnSync(process.execPath, [path.join(here, `${name}.mjs`)], { cwd: root, stdio: 'inherit', env }).status
+  if (code !== 0) failed.push(name)
+  if (server) {
+    const stopped = new Promise((resolve) => server.once('exit', resolve))
+    server.kill()
+    await stopped
+    rmSync(folder, { recursive: true, force: true })
+  }
+}
+console.log(failed.length > 0 ? `\nFailed: ${failed.join(', ')}` : '\nAll flows passed.')
+process.exit(failed.length > 0 ? 1 : 0)
