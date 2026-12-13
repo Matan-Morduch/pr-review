@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import type { ServerResponse } from 'node:http'
 import path from 'node:path'
+import { queuedView } from './runQueue.ts'
 import { DATA_DIR } from './store.ts'
 import { shellQuote, SSH_HOST, SSH_TARGET, sshArgs } from './vm.ts'
 import { spawnSsh } from './sshGate.ts'
@@ -405,13 +406,15 @@ export const stopRun = (key: string, options: { local?: boolean } = {}) => {
   }
 }
 
+export const broadcastQueued = (key: string) => broadcast(key, { type: 'queued', queued: queuedView(key) })
+
 export const subscribe = (key: string, response: ServerResponse) => {
   response.writeHead(200, {
     'Content-Type': 'text/event-stream',
     'Cache-Control': 'no-cache',
     Connection: 'keep-alive',
   })
-  response.write(`data: ${JSON.stringify({ type: 'snapshot', run: currentRun(key) })}\n\n`)
+  response.write(`data: ${JSON.stringify({ type: 'snapshot', run: currentRun(key), queued: queuedView(key) })}\n\n`)
   const group = listeners.get(key) ?? new Set<ServerResponse>()
   group.add(response)
   listeners.set(key, group)
@@ -422,7 +425,7 @@ export const subscribe = (key: string, response: ServerResponse) => {
     const kept = keptRun(key)
     if (!kept || kept.status === lastKept) return
     lastKept = kept.status
-    response.write(`data: ${JSON.stringify({ type: 'snapshot', run: kept })}\n\n`)
+    response.write(`data: ${JSON.stringify({ type: 'snapshot', run: kept, queued: queuedView(key) })}\n\n`)
   }, KEPT_POLL_MS)
   response.on('close', () => {
     clearInterval(keepAlive)

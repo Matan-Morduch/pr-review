@@ -102,6 +102,13 @@ export interface RunEvent {
   text: string
 }
 
+export interface QueuedClaudeRun {
+  kind: string
+  queuedAt: string
+  waitingOnKind: string | null
+  skipped?: string
+}
+
 export interface ClaudeRun {
   id: string
   kind: string
@@ -245,6 +252,11 @@ export const startClaudeRun = (
   ref: string,
   run: { kind: string; prompt: string; path: string; sessionId: string; resume: boolean; after?: { headSha: string; typesFirst: boolean; stackedBranches: string[] }; orderMode?: 'place' | 'repair' },
 ) => request<{ run: ClaudeRun }>(withRef('/claude/run', ref), { method: 'POST', ...json(run) })
+
+export const startOrQueueClaudeRun = (ref: string, run: { kind: string; prompt: string; path: string; sessionId: string; resume: boolean }) =>
+  request<{ run: ClaudeRun } | { queued: true }>(withRef('/claude/run', ref), { method: 'POST', ...json({ ...run, queue: true }) })
+
+export const cancelQueuedRun = (ref: string) => request<{ ok: true }>(withRef('/claude/unqueue', ref), { method: 'POST', ...json({}) })
 
 export const forkPrFromLead = (ref: string) => request<{ target: { cwd: string; worktree: string; sessionId: string; started: boolean } }>(withRef('/pr/fork-lead', ref), { method: 'POST', ...json({}) })
 

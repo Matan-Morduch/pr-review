@@ -7,7 +7,7 @@ import { afterOrderRun, type OrderMode } from './afterOrder.ts'
 import { afterMergeFix, cancelMerge, retryMerge, closePr, isMergeFixFollowUp, listMergeQueue, onQueueNeedsSession, queueMerge } from './mergeQueue.ts'
 import { afterReviewRun } from './afterReview.ts'
 import { changeImprovement, listImprovements } from './improvements.ts'
-import { activeRuns, currentRun, isValidRunRequest, type OnFinish, REMOTE_PATH, resumeKeptRuns, runningKeys, type RunRequest, startRun, stopRun, subscribe, UUID } from './claude.ts'
+import { activeRuns, broadcastQueued, currentRun, isValidRunRequest, type OnFinish, REMOTE_PATH, resumeKeptRuns, runningKeys, type RunRequest, startRun, stopRun, subscribe, UUID } from './claude.ts'
 import { addProject, currentFingerprint, loadHub, orderProjects, devtestMailboxView, publicConfig, qaSettings, removeProject, saveDevtestMailbox, saveLinearKey, saveQaCreators } from './hub.ts'
 import { loadDesk, markDesk, tagProjectArea } from './desk.ts'
 import { loadFavorites, saveFavorites } from './favorites.ts'
@@ -25,6 +25,10 @@ import { afterHandoff, afterOrchestrator, isHandoffFollowUp, isOrchestratorFollo
 import { afterRollout, automationNotices, dismissNotice, hideRollouts, isRolloutFollowUp, loadAutomation, pollNow, recheckRollouts, saveAutomationSettings, saveHold } from './automation.ts'
 import { linearPeople, linearStates, loadBugDetail, loadBugFile, loadOpenPrs, moveProjectTicket } from './hub.ts'
 import { withOrchestratorRule } from '../src/hub/orchestrator.ts'
+import { restackPlan } from '../src/hub/hub.ts'
+import { restackPrompt } from '../src/hub/prompts.ts'
+import { dropQueued, putQueued, queuedKeys, queuedRun } from './runQueue.ts'
+import { nextQueueStep } from '../src/lib/queueStep.ts'
 import { loadSlackChannels, slackChannels } from './slackChannels.ts'
 import { changeFutureIdeas, loadFutureIdeas } from './futureIdeas.ts'
 import { loadFixProgress, refix, watchFix } from './fixProgress.ts'
@@ -469,6 +473,49 @@ const resumedRuns = resumeKeptRuns((_key, _run, followUp) =>
 )
 if (resumedRuns.length > 0) console.log(`[pr-review] following again after a restart: ${resumedRuns.join(', ')}`)
 
+const QUEUE_CHECK_MS = 20_000
+
+const freshRestackPrompt = async (ref: PrRef): Promise<{ prompt: string } | { skipped: string }> => {
+  const repo = `${ref.owner}/${ref.repo}`
+  const project = (await loadHub(true)).projects.find((candidate) => candidate.prs.some((pr) => pr.repo === repo && pr.number === ref.number))
+  const steps = project ? restackPlan(project.prs) : []
+  const root = steps[0]?.onto
+  if (!root) return { skipped: 'Nothing was left to restack when Claude finished: every PR already sits on top of its parent.' }
+  if (root.repo !== repo || root.number !== ref.number) return { skipped: `The bottom of the stack is now #${root.number}, not #${ref.number}. Press Update the stack again.` }
+  return { prompt: restackPrompt(repo, steps) }
+}
+
+const startQueued = async (key: string) => {
+  const entry = queuedRun(key)
+  if (!entry || entry.skipped) return
+  const step = nextQueueStep(entry, currentRun(key))
+  if (step.action === 'wait') return
+  const ref = parsePrRef(entry.ref, DEFAULT_REPO)
+  const outcome = step.action === 'skip' || !ref ? { skipped: step.action === 'skip' ? step.reason : 'The queued restack names no PR.' } : await freshRestackPrompt(ref)
+  if (currentRun(key)?.status === 'running' || queuedRun(key) !== entry) return
+  if ('skipped' in outcome) putQueued(key, { ...entry, skipped: outcome.skipped })
+  else {
+    dropQueued(key)
+    startRun(key, { ...entry.request, prompt: outcome.prompt, host: ref ? hostOfPr(ref) : entry.request.host })
+    console.log(`[pr-review] started the queued ${entry.request.kind} of ${entry.ref}`)
+  }
+  broadcastQueued(key)
+}
+
+let checkingQueue = false
+const startQueuedRuns = async () => {
+  if (checkingQueue) return
+  checkingQueue = true
+  try {
+    for (const key of queuedKeys()) await startQueued(key).catch((error: unknown) => console.error('[pr-review] queued run', key, error))
+  } finally {
+    checkingQueue = false
+  }
+}
+const queueTimer = globalThis as { prReviewQueueTimer?: ReturnType<typeof setInterval> }
+if (queueTimer.prReviewQueueTimer) clearInterval(queueTimer.prReviewQueueTimer)
+queueTimer.prReviewQueueTimer = setInterval(() => void startQueuedRuns(), QUEUE_CHECK_MS)
+
 const route = async (req: IncomingMessage): Promise<unknown> => {
   const url = new URL(req.url ?? '/', 'http://localhost')
   if (url.pathname === '/pr' && req.method === 'GET') return loadPr(requireRef(url))
@@ -701,11 +748,21 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/claude/run' && req.method === 'POST') {
     const ref = requireRef(url)
     const key = keyOf(ref)
-    const sent = await requireJson(req)
+    const { queue: queueIfBusy, ...sent } = (await requireJson(req)) as Record<string, unknown>
     if (!isValidRunRequest(sent)) throw new HttpError(400, 'Invalid Claude run request')
     const project = sent.kind === 'chat' ? await projectOfPr(ref) : null
     const body: RunRequest = { ...sent, prompt: project ? withOrchestratorRule(sent.prompt, project) : sent.prompt, host: hostOfPr(ref) }
-    if (currentRun(key)?.status === 'running') throw new HttpError(409, 'Claude is already working on this PR')
+    const busy = currentRun(key)
+    if (busy?.status === 'running' && queueIfBusy === true && body.kind === 'restack') {
+      putQueued(key, { ref: formatPrRef(ref), request: body, queuedAt: new Date().toISOString(), waitingOnRunId: busy.id, waitingOnKind: busy.kind })
+      broadcastQueued(key)
+      return { queued: true }
+    }
+    if (busy?.status === 'running') throw new HttpError(409, 'Claude is already working on this PR')
+    if (body.kind === 'restack' && queuedRun(key)) {
+      dropQueued(key)
+      broadcastQueued(key)
+    }
     if (body.kind === 'order') {
       void readSkill()
         .then((text) => syncSkill(SKILL_NAME, text, body.host))
@@ -728,6 +785,13 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     const limit = Number.isInteger(asked) && asked > 0 ? Math.min(asked, MAX_TRANSCRIPT_ENTRIES) : DEFAULT_TRANSCRIPT_ENTRIES
     const ref = parsePrRef(url.searchParams.get('ref') ?? '', DEFAULT_REPO)
     return remote(readTranscript(cwd, sessionId, limit, ref ? hostOfPr(ref) : undefined))
+  }
+  if (url.pathname === '/claude/unqueue' && req.method === 'POST') {
+    await requireJson(req)
+    const key = keyOf(requireRef(url))
+    dropQueued(key)
+    broadcastQueued(key)
+    return { ok: true }
   }
   if (url.pathname === '/claude/stop' && req.method === 'POST') {
     await requireJson(req)
