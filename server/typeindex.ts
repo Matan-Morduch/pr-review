@@ -54,9 +54,15 @@ const catchUp = () => {
   if (branch) git('fetch', '--quiet', 'origin', branch)
   if (git('cat-file', '-e', INPUT.headSha + '^{commit}') === null) git('fetch', '--quiet', 'origin', INPUT.headSha)
   if (git('cat-file', '-e', INPUT.headSha + '^{commit}') === null) return { head: before, why: 'the PR head is not on this machine and could not be fetched' }
-  if (git('merge-base', '--is-ancestor', before, INPUT.headSha) === null) return { head: before, why: 'it has commits the PR does not have, so it was left alone' }
   if ((git('status', '--porcelain', '--untracked-files=no') || '') !== '') return { head: before, why: 'it has uncommitted changes, so it was left alone' }
-  if (git('merge', '--ff-only', '--quiet', INPUT.headSha) === null) return { head: before, why: 'moving it forward failed' }
+  if (git('merge-base', '--is-ancestor', before, INPUT.headSha) !== null) {
+    if (git('merge', '--ff-only', '--quiet', INPUT.headSha) === null) return { head: before, why: 'moving it forward failed' }
+    return { head: git('rev-parse', 'HEAD'), why: null }
+  }
+  const pushedTips = branch ? (git('reflog', '--format=%H', 'refs/remotes/origin/' + branch) || '').split('\n').filter(Boolean) : []
+  const wasPushed = pushedTips.some((tip) => tip === before || git('merge-base', '--is-ancestor', before, tip) !== null)
+  if (!wasPushed) return { head: before, why: 'it has commits that were never pushed, so it was left alone' }
+  if (git('reset', '--keep', '--quiet', INPUT.headSha) === null) return { head: before, why: 'moving it to the rebased PR failed' }
   return { head: git('rev-parse', 'HEAD'), why: null }
 }
 const { head, why } = catchUp()
