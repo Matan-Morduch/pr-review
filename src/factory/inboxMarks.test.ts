@@ -44,6 +44,7 @@ describe('marks', () => {
   it('a stopped merge cannot be muted, only snoozed', () => {
     const stopped = rowFor(1, 'conflicts', 'stopped')
     expect(() => withMark(NO_MARKS, stopped, { key: stopped.key, action: 'mute' }, NOW)).toThrow('cannot be muted')
+    expect(splitRows([stopped], withMark(NO_MARKS, stopped, { key: stopped.key, action: 'clear' }, NOW), at).snoozed).toHaveLength(1)
     expect(splitRows([stopped], withMark(NO_MARKS, row, { key: row.key, action: 'mute' }, NOW), at).shown).toEqual([stopped])
     expect(splitRows([stopped], withMark(NO_MARKS, stopped, { key: stopped.key, action: 'snooze', untilWhat: 'change' }, NOW), at).snoozed).toHaveLength(1)
   })

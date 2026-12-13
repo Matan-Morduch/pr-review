@@ -9,11 +9,9 @@ import { type FormEvent, useEffect, useState } from 'react'
 import { ActionButton, BusyButton, useAction } from '../components/ActionButton'
 import { FindBar } from '../components/FindBar'
 import { StartWorkButton } from '../work/WorkPages'
-import { NeedsYouList } from '../work/TodayPage'
-import { buildToday } from '../work/today'
-import { fetchWorkList, type WorkView } from '../api'
-import { useMergeQueue } from '../lib/mergeQueue'
-import { projectNeedsYou } from './attention'
+import { NeedsYouList, needsYouText } from '../work/TodayPage'
+import { blockedProjects, needsYouOf } from '../factory/inboxDesk'
+import { useDesk } from './useDesk'
 import { FINISHED_OPEN, splitProjects } from './hubFold'
 import { Drawer, HubTopBar, StatusDot, StatusFilter } from './Chrome'
 import {
@@ -47,19 +45,17 @@ export const HubPage = () => {
   const [machine, setMachine] = useState<string | null>(null)
   const [machineError, setMachineError] = useState<string | null>(null)
   const chosenMachine = machine ?? machines.defaultMachine
-  const { entries: queue } = useMergeQueue()
-  const [work, setWork] = useState<WorkView[]>([])
+  const { inbox, error: inboxError } = useDesk()
   const [finishedOpen, setFinishedOpen] = useState(() => window.localStorage.getItem(FINISHED_OPEN) === 'true')
   useEffect(() => {
     document.title = 'PR Review — Hub'
-    fetchWorkList().then((answer) => setWork(answer.items), () => undefined)
   }, [])
   const toggleFinished = () => {
     const next = !finishedOpen
     setFinishedOpen(next)
     window.localStorage.setItem(FINISHED_OPEN, String(next))
   }
-  const needsYou = buildToday(hub?.projects ?? [], queue, [], work, new Date()).needsYou
+  const blockedHere = blockedProjects(inbox)
   const { active, finished } = splitProjects(hub?.projects ?? [])
   const adding = useAction()
   const submit = (event: FormEvent) => {
@@ -80,7 +76,7 @@ export const HubPage = () => {
         <div className="hub-head hub-home-head">
           <h1>Projects</h1>
           <span className="muted hub-summary">
-            {hub ? `${active.length} active${finished.length > 0 ? `, ${finished.length} finished` : ''}. ${needsYou.length === 0 ? 'Nothing needs you.' : `${needsYou.length} thing${needsYou.length === 1 ? '' : 's'} need${needsYou.length === 1 ? 's' : ''} you.`}` : ''}
+            {hub ? `${active.length} active${finished.length > 0 ? `, ${finished.length} finished` : ''}. ${needsYouText(inbox)}` : ''}
           </span>
           <span className="file-spacer" />
           <StartWorkButton />
@@ -88,7 +84,7 @@ export const HubPage = () => {
         {error && <div className="banner banner-error">{error}</div>}
         {machineError && <div className="banner banner-error">The project was added, but its machine was not saved: {machineError}</div>}
         {hub && <LinearNotice linear={hub.linear} />}
-        <NeedsYouList entries={needsYou} loading={!hub} />
+        <NeedsYouList entries={needsYouOf(inbox?.blocked ?? [])} loading={!inbox} error={inboxError} />
         <div className="hub-group-head">
           <h2>Projects</h2>
           <form className="hub-add" onSubmit={submit}>
@@ -115,7 +111,7 @@ export const HubPage = () => {
           {[...active, ...(finishedOpen ? finished : [])].map((project) => {
             const next = nextUp(project.prs)
             return (
-              <div className={projectNeedsYou(project) ? 'hub-card attn-you' : 'hub-card'} key={project.ticket}>
+              <div className={blockedHere.has(project.ticket) ? 'hub-card attn-you' : 'hub-card'} key={project.ticket}>
                 <ActionButton className="icon-button hub-card-remove" onClick={() => remove(project.ticket)} title="Remove this project from the hub" aria-label={`Remove ${project.ticket}`}>
                   <XIcon size={16} />
                 </ActionButton>

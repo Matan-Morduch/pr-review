@@ -8,11 +8,12 @@ import { canGoBack, canGoForward, openPage, pageVisit, subscribeToPages } from '
 import { keyHint, keyPressed, useSettings } from '../lib/settings'
 import { timeAgo } from '../lib/time'
 import { BAR_ORDER, filterLabel, type HubProject, keepingPrs, railsOf, treeRows, type PrStatus, prLink, projectLink, showingStatuses, STATUS_LABEL, STATUS_SHORT } from './hub'
-import { attentionOf, projectNeedsYou, waitsOnYou } from './attention'
+import { blockedAlerts, blockedJobs, blockedMerges, blockedProjects } from '../factory/inboxDesk'
+import { attentionOf } from './attention'
 import { DRAWER_TAB, DRAWER_TICKETS, projectPrNote } from './drawerView'
 import { drawerGroups } from './hubFold'
 import { DeskList } from './DeskPanel'
-import { refreshDesk, useDesk } from './useDesk'
+import { refreshDesk, useInbox } from './useDesk'
 import { type DropSide, type ProjectDrag, sideOf } from './projectDrag'
 import { type Favorite, favoriteKey, moveNextTo, resolveFavorites } from './favorites'
 import { useFavorites } from './useFavorites'
@@ -330,6 +331,7 @@ const DrawerProject = ({ project, current, showTickets, drag, devtest }: { proje
   const { isClosed, toggleRow } = useDrawer()
   const waits = useWaits()
   const { hidden } = useStatusFilter()
+  const inbox = useInbox()
   const currentNumber = current.pr && project.prs.some((pr) => pr.repo === current.pr?.repo && pr.number === current.pr?.number) ? current.pr.number : null
   const shownPrs = showingStatuses(project.prs, hidden, currentNumber)
   const shownNumbers = new Set(shownPrs.map((pr) => pr.number))
@@ -344,7 +346,7 @@ const DrawerProject = ({ project, current, showTickets, drag, devtest }: { proje
   return (
     <div className={`drawer-project${drag.dragging === project.ticket ? ' drawer-dragging' : ''}`}>
       <div
-        className={`drawer-row drawer-row-project${projectNeedsYou(project) && wait?.state !== 'waiting' ? ' attn-you' : ''}${wait?.state === 'waiting' ? ' drawer-row-waiting' : ''}${current.project === project.ticket ? ' drawer-row-on' : ''}${drag.over?.ticket === project.ticket ? ` drawer-drop-${drag.over.side}` : ''}`}
+        className={`drawer-row drawer-row-project${blockedProjects(inbox).has(project.ticket) && wait?.state !== 'waiting' ? ' attn-you' : ''}${wait?.state === 'waiting' ? ' drawer-row-waiting' : ''}${current.project === project.ticket ? ' drawer-row-on' : ''}${drag.over?.ticket === project.ticket ? ` drawer-drop-${drag.over.side}` : ''}`}
         draggable
         onDragStart={(event) => {
           event.dataTransfer.effectAllowed = 'move'
@@ -457,7 +459,7 @@ const DevtestChip = ({ badge }: { badge: DevtestBadge }) => (
   </span>
 )
 
-const AgentBadges = ({ counts }: { counts: AgentCounts }) => (
+const AgentBadges = ({ counts, you }: { counts: AgentCounts; you: number }) => (
   <span className="agent-badges">
     {counts.working > 0 && (
       <span className="count-badge count-working" title={`${counts.working} working`}>
@@ -465,9 +467,9 @@ const AgentBadges = ({ counts }: { counts: AgentCounts }) => (
         {counts.working}
       </span>
     )}
-    {counts.needsYou > 0 && (
-      <span className="count-badge count-you" title={`${counts.needsYou} finished and waiting for you`}>
-        {counts.needsYou}
+    {you > 0 && (
+      <span className="count-badge count-you" title={`${you} finished and blocked on you`}>
+        {you}
       </span>
     )}
     {counts.failed > 0 && (
@@ -483,13 +485,13 @@ const onInvestigations = () => new URLSearchParams(window.location.search).get('
 const INVESTIGATIONS_EVERY_MS = 30_000
 
 const useInvestigationCounts = () => {
-  const [counts, setCounts] = useState<{ working: number; you: number } | null>(null)
+  const [counts, setCounts] = useState<{ working: number } | null>(null)
   useEffect(() => {
     const load = () =>
       fetchWorkList(true).then(
         ({ items }) => {
           const states = items.filter((item) => item.kind === 'alert' || item.alert !== null).map(investigationState)
-          setCounts({ working: states.filter((state) => state.tone === 'machine').length, you: states.filter((state) => state.tone === 'you').length })
+          setCounts({ working: states.filter((state) => state.tone === 'machine').length })
         },
         () => undefined,
       )
@@ -542,14 +544,13 @@ export const Drawer = ({ current }: { current: Current }) => {
   const { counts: agentCounts, devtests } = useAgentCounts()
   const investigationCounts = useInvestigationCounts()
   useFocusMode()
-  const queueNeedsYou = queue.some((entry) => entry.state === 'stopped' || entry.needsYou)
-  const youCount = (hub?.projects ?? []).flatMap((project) => project.prs).filter((pr) => waitsOnYou(pr.status)).length
+  const inbox = useInbox()
+  const youCount = inbox?.count ?? 0
   const [tab, setTab] = useState<'desk' | 'projects'>(() => (window.localStorage.getItem(DRAWER_TAB) === 'projects' ? 'projects' : 'desk'))
   const chooseTab = (next: 'desk' | 'projects') => {
     window.localStorage.setItem(DRAWER_TAB, next)
     setTab(next)
   }
-  const deskCount = (useDesk().items ?? []).filter((item) => item.group === 'you').length
   const toggleTickets = () => {
     window.localStorage.setItem(DRAWER_TICKETS, String(!showTickets))
     setShowTickets(!showTickets)
@@ -566,8 +567,8 @@ export const Drawer = ({ current }: { current: Current }) => {
             <a key={item.href} href={item.href} aria-current={item.current() ? 'page' : undefined}>
               {item.label}
               {item.href === '?today=1' && youCount > 0 && <span className="count-badge count-you">{youCount}</span>}
-              {item.href === '?merge=1' && queue.length > 0 && <span className={`count-badge${queueNeedsYou ? ' count-you' : ''}`}>{queue.length}</span>}
-              {item.href === '?agents=1' && agentCounts && <AgentBadges counts={agentCounts} />}
+              {item.href === '?merge=1' && queue.length > 0 && <span className={`count-badge${blockedMerges(inbox) > 0 ? ' count-you' : ''}`}>{queue.length}</span>}
+              {item.href === '?agents=1' && agentCounts && <AgentBadges counts={agentCounts} you={blockedJobs(inbox)} />}
               {item.label === 'Investigations' && investigationCounts && (
                 <span className="agent-badges">
                   {investigationCounts.working > 0 && (
@@ -576,9 +577,9 @@ export const Drawer = ({ current }: { current: Current }) => {
                       {investigationCounts.working}
                     </span>
                   )}
-                  {investigationCounts.you > 0 && (
-                    <span className="count-badge count-you" title={`${investigationCounts.you} assessed and waiting for you`}>
-                      {investigationCounts.you}
+                  {blockedAlerts(inbox) > 0 && (
+                    <span className="count-badge count-you" title={`${blockedAlerts(inbox)} assessed and blocked on you`}>
+                      {blockedAlerts(inbox)}
                     </span>
                   )}
                 </span>
@@ -589,7 +590,7 @@ export const Drawer = ({ current }: { current: Current }) => {
         <div className="drawer-head drawer-tabs" role="tablist" aria-label="Drawer view">
           <button role="tab" aria-selected={tab === 'desk'} className={tab === 'desk' ? 'drawer-tab drawer-tab-on' : 'drawer-tab'} onClick={() => chooseTab('desk')}>
             Desk
-            {deskCount > 0 && <span className="count-badge count-you">{deskCount}</span>}
+            {youCount > 0 && <span className="count-badge count-you">{youCount}</span>}
           </button>
           <button role="tab" aria-selected={tab === 'projects'} className={tab === 'projects' ? 'drawer-tab drawer-tab-on' : 'drawer-tab'} onClick={() => chooseTab('projects')}>
             Projects

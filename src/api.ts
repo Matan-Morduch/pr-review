@@ -4,6 +4,7 @@ import type { Wait } from './hub/waits'
 import type { StepView } from './hub/agentSteps'
 import type { AgentCounts } from './hub/agentsView'
 import type { DevtestBadge } from './hub/devtest'
+import type { InboxView } from './factory/inboxTypes'
 import type { DeskArea, DeskItem, ProjectAreas } from './hub/desk'
 import type { OpenPr } from './hub/openPrs'
 import type { FixPrRow } from './work/fixProgress'
@@ -187,9 +188,15 @@ export const fetchHub = (fresh: boolean) => request<Hub>(`/api/hub${fresh ? '?fr
 
 export const orderHubProjects = (order: string[]) => request<{ order: string[] }>('/api/hub/projects/order', { method: 'PUT', ...json({ order }) })
 export const fetchOpenPrs = () => request<{ prs: OpenPr[] }>('/api/open-prs')
-export const fetchDesk = () => request<{ items: DeskItem[]; areas?: ProjectAreas }>('/api/desk')
-export const markDeskItem = (mark: { key: string; action: 'open' | 'done' | 'ignore' | 'unignore' | 'snooze' | 'unsnooze'; sig?: string; until?: string }) => request<{ items: DeskItem[]; areas?: ProjectAreas }>('/api/desk/mark', { method: 'POST', ...json(mark) })
-export const tagProjectArea = (project: string, area: DeskArea | null) => request<{ items: DeskItem[]; areas?: ProjectAreas }>('/api/desk/area', { method: 'POST', ...json({ project, area }) })
+interface DeskAnswer {
+  items: DeskItem[]
+  areas?: ProjectAreas
+  inbox: InboxView
+}
+
+export const fetchDesk = () => request<DeskAnswer>('/api/desk')
+export const markDeskItem = (mark: { key: string; action: 'open' | 'done' | 'ignore' | 'unignore' | 'snooze' | 'unsnooze'; sig?: string; until?: string }) => request<DeskAnswer>('/api/desk/mark', { method: 'POST', ...json(mark) })
+export const tagProjectArea = (project: string, area: DeskArea | null) => request<DeskAnswer>('/api/desk/area', { method: 'POST', ...json({ project, area }) })
 export const fetchSecureAddress = () => request<{ url: string | null }>('/api/https-address')
 export const saveLocalState = (entries: Record<string, string>) => request<{ saved: number }>('/api/local-state', { method: 'PUT', ...json({ entries }) })
 export const fetchFavorites = () => request<{ items: Favorite[] }>('/api/favorites')

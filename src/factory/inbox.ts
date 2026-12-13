@@ -44,7 +44,7 @@ const WHY: Record<InboxRule, [here: string, leaves: string]> = {
   'teammate-review': ['a teammate asked for your review', 'you review it on GitHub or they take the request back'],
   'teammate-comment': ['a teammate wrote on your PR', 'you answer on GitHub, or clear it'],
   'make-a-rule': ['you asked for the same change several times', 'you make it a rule or say not now'],
-  'new-bug': ['a bug was found', 'you open it or it gets a fix'],
+  'new-bug': ['a bug was found', 'you clear it or its ticket is closed'],
   'tool-notes': ['you left notes about the app', 'they are handed to Claude or marked as handled'],
   improvement: ['someone asked for an improvement', 'you build it, ignore it, or wait'],
   'fold-audit': ['one folded step a day is picked for you to check', 'you check it'],
@@ -595,7 +595,7 @@ const sessionRows = (context: Context): InboxRow[] =>
       const waiting = owner && slice ? dependentsOf(owner.slices, slice.id).length : 0
       const where = [slice && ticket ? `${slice.id} of ${ticket}` : name, 'on', session.machineName].join(' ')
       const said = session.subject && session.subject !== name ? session.subject : ''
-      return rowOf({ key: session.id, item: ticket ? context.ids.ofTicket(ticket) : session.id, project: ticket, rule: 'session', bucket: 'blocked', what: 'Waiting in herdr', subject: where, name: slice?.title ?? name, detail: said ? `"${said}"` : 'It stopped to ask you something', since: session.startedAt, blocks: waiting, blocksText: waiting > 0 ? `blocks ${plural(waiting, 'slice')}` : null, effort: '~2 min answer', primary: open('Answer', session.href) })
+      return rowOf({ key: session.id, item: ticket ? context.ids.ofTicket(ticket) : session.id, project: ticket, rule: 'session', bucket: 'blocked', what: 'Waiting in herdr', subject: where, name: slice?.title ?? name, detail: said ? `"${said}"` : 'It stopped to ask you something', since: session.startedAt, blocks: waiting, blocksText: waiting > 0 ? `blocks ${plural(waiting, 'slice')}` : null, effort: '~2 min answer', primary: open('Answer', owner ? `?work=${owner.id}` : session.href) })
     })
 
 /* ---------- the app itself ---------- */
