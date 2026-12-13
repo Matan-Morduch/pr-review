@@ -10,10 +10,10 @@ import { loadPrChecks } from './prChecks.ts'
 import { prKeyOf } from './reviewSteps.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { registerTimer } from './timers.ts'
-import { bump } from './topics.ts'
+import { bump, somebodyLooks } from './topics.ts'
 import { createWorktree, listTargets, worktreeState } from './vm.ts'
 import type { PreReviewFact } from '../src/factory/inboxTypes.ts'
-import { afterPreReview, checksOf, failed, fixFindingsPrompt, gateFacts, nextPreReview, otherModel, parsePreReview, type PreReview, type PreReviewPr, preReviewPrompt, startEntry } from '../src/factory/review/preReview.ts'
+import { afterPreReview, checksOf, failed, fixFindingsPrompt, gateFacts, nextPreReview, oldPr, otherModel, parsePreReview, type PreReview, type PreReviewPr, preReviewPrompt, startEntry } from '../src/factory/review/preReview.ts'
 import type { HubPr, HubProject } from '../src/hub/hub.ts'
 import type { PrRef } from '../src/lib/prRef.ts'
 import { prTopic } from '../src/lib/topics.ts'
@@ -21,6 +21,8 @@ import type { ReviewState } from '../src/review/types.ts'
 
 const FILE = path.join(DATA_DIR, 'pre-review.json')
 const EVERY_MS = 60_000
+const EVERY_MS_ALONE = 5 * 60_000
+const FIRST_WAIT_S = 30 * 60
 // Without a fresh look nobody knows whether a PR still has to wait, so none is held back.
 const HOLDS_FOR_MS = 15 * 60_000
 const KEEP_MS = 14 * 24 * 60 * 60_000
@@ -150,15 +152,23 @@ const pass = async (): Promise<void> => {
   const ready = new Set(hub.projects.flatMap((project) => project.prs.filter((pr) => pr.status === 'ready').map((pr) => prKeyOf(refOfPr(pr)))))
   for (const [project, on] of switches) if (on) for (const pr of project.prs) if (pr.status === 'ready' && pr.state === 'open' && pr.author === hub.viewer) found.set(prKeyOf(refOfPr(pr)), { pr, project: project.ticket })
   const stopped = found.size > 0 ? await stoppedBy() : null
-  const before = (await read()).prs
+  const { at: lastAt, prs: before } = await read()
   const unknown = hub.projects.some((project) => project.error)
+  if (lastAt === null) {
+    // A project that could not be read now would look new the next time.
+    if (unknown && process.uptime() < FIRST_WAIT_S) return
+    await change((store) => ({ ...store, prs: { ...Object.fromEntries([...found].map(([key, { pr, project }]) => [key, oldPr(pr.headSha, project, now())])), ...store.prs } }))
+  }
   const isBusy = (entry: PreReview) => entry.state === 'fixing' || entry.state === 'running'
   const isRecent = (entry: PreReview) => Date.now() - Date.parse(entry.finishedAt ?? entry.seenAt) < KEEP_MS
   const kept = new Set(Object.entries(before).flatMap(([key, entry]) => (found.has(key) || isBusy(entry) || unknown || (isRecent(entry) && entry.finishedAt !== null && (ready.has(key) || entry.findings.length > 0)) ? [key] : [])))
   for (const [key, { pr, project }] of found) {
     const ref = refOfPr(pr)
-    const { checks } = await loadPrChecks(ref)
     const { prs } = await read()
+    const settled = prs[key]?.sha === pr.headSha && (prs[key].state === 'passed' || prs[key].state === 'skipped')
+    // Nothing waits for these checks any more: they are only shown.
+    if (settled && !somebodyLooks()) continue
+    const { checks } = await loadPrChecks(ref)
     const running = Object.keys(prs).filter((other) => currentRun(runKey(other))?.status === 'running').length
     const isRunning = currentRun(prs[key]?.state === 'fixing' ? key : runKey(key))?.status === 'running'
     const step = nextPreReview(prs[key] ?? null, { headSha: pr.headSha, project, checks: checksOf(checks), now: now(), stopped, running, isRunning })
@@ -173,7 +183,13 @@ const pass = async (): Promise<void> => {
 
 let ticking: Promise<void> | null = null
 const tick = (): Promise<void> => (ticking ??= pass().finally(() => (ticking = null)))
-registerTimer({ name: 'pre-review', label: 'Pre-reviews', everyMs: EVERY_MS, safety: 'outward', run: tick })
+let lookedAt = 0
+const look = (): Promise<void> | undefined => {
+  if (!somebodyLooks() && Date.now() - lookedAt < EVERY_MS_ALONE - 1000) return undefined
+  lookedAt = Date.now()
+  return tick()
+}
+registerTimer({ name: 'pre-review', label: 'Pre-reviews', everyMs: EVERY_MS, safety: 'outward', run: look })
 
 export const preReviewFacts = async (projects: readonly HubProject[], viewer: string): Promise<Record<string, PreReviewFact>> => {
   const { at, prs, projects: waiting } = await read()

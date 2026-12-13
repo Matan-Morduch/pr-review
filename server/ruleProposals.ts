@@ -100,7 +100,12 @@ const answerRule = async (body: Record<string, unknown>) => {
     return { state: 'dismissed' }
   }
   // Marked first, so a second click never starts a second run.
-  await changeRule(rule.id, { state: 'working' })
+  let taken = false
+  await change((rules) => {
+    taken = rules.some((candidate) => candidate.id === rule.id && candidate.state === 'open')
+    return taken ? rules.map((candidate) => (candidate.id === rule.id ? { ...candidate, state: 'working' as const } : candidate)) : rules
+  })
+  if (!taken) return { state: 'working' }
   try {
     const repo = ruleRepo(rule)
     const ref = parsePrRef(rule.prs.find((pr) => pr.startsWith(`${repo}#`)) ?? '', '')
