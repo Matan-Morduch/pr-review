@@ -5,9 +5,11 @@ import { ImproveContent } from '../../hub/ImprovePage'
 import { refreshHub, useHub } from '../../hub/useHub'
 import { openPage } from '../../lib/pageHistory'
 import { timeAgo } from '../../lib/time'
+import { STATUS_LABEL } from '../../hub/hub'
 import type { BarSegment, WorkItemView } from '../itemTypes'
 import { openNew } from '../new/openNew'
 import { call, useResource } from '../shell/api'
+import { toneOfPr } from '../shell/Pinned'
 import { itemLink, placeLink, prLink } from '../shell/routes'
 import { Btn, Chips, Empty, Group, Label, LinkBtn, Mark, Menu, Pill, Row, Segmented, showToast, Title } from '../ui/kit'
 import { type Filter, FILTER_IDS, FILTERS, groupItems, readFilters, stageLine, toggleFilter, viewOf, WHO_WORD, WORK_VIEWS, type WorkView } from './workList'
@@ -70,14 +72,17 @@ const Items = ({ view }: { view: 'items' | 'projects' }) => {
     setFilters(next)
     window.localStorage.setItem(FILTERS_KEY, JSON.stringify(next))
   }
-  const groups = useMemo(() => groupItems(data?.items ?? [], view, filters), [data, view, filters])
+  // Every project is a feature, so there the kinds would only hide everything.
+  const offered = view === 'projects' ? FILTER_IDS.filter((id) => !['feature', 'bug', 'task', 'idea'].includes(id)) : FILTER_IDS
+  const used = useMemo(() => filters.filter((filter) => offered.includes(filter)), [filters, view])
+  const groups = useMemo(() => groupItems(data?.items ?? [], view, used), [data, view, used])
   const list = (items: WorkItemView[], label: string) => <Group label={label}>{items.map((item) => <ItemRow key={item.id} item={item} project={view === 'projects'} />)}</Group>
-  const archived = filters.includes('archived')
-  const thisApp = filters.includes('this-app')
+  const archived = used.includes('archived')
+  const thisApp = used.includes('this-app')
   const nothing = groups.active.length + groups.waiting.length + groups.finished.length === 0
   return (
     <>
-      <Chips label="Filters" choices={FILTER_IDS.map((value) => ({ value, label: FILTERS[value] }))} on={new Set(filters)} onToggle={toggle} />
+      <Chips label="Filters" choices={offered.map((value) => ({ value, label: FILTERS[value] }))} on={new Set(used)} onToggle={toggle} />
       {error && (
         <div className="sf-card" role="alert">
           <b>The list could not be read.</b> <span className="sf-muted">{error}</span>
@@ -117,7 +122,7 @@ const Items = ({ view }: { view: 'items' | 'projects' }) => {
             </>
           )}
           {nothing &&
-            (filters.length > 0 ? (
+            (used.length > 0 ? (
               <Empty title="Nothing matches">Turn a filter off to see more.</Empty>
             ) : (
               <Empty title="No work yet">
@@ -131,20 +136,25 @@ const Items = ({ view }: { view: 'items' | 'projects' }) => {
   )
 }
 
-interface ReviewRequest {
-  repo: string
-  number: number
+// The Inbox already asks GitHub which teammates wait for your review, so this reads its answer.
+interface InboxAnswer {
+  blocked: AskedRow[]
+  fresh: AskedRow[]
+}
+interface AskedRow {
+  key: string
+  rule: string
   title: string
-  author: string
-  at: string
-  lines: number
+  detail: string
+  since: string | null
+  pr: { repo: string; number: number } | null
 }
 
 const Pulls = () => {
   const { hub } = useHub()
   const [prs, setPrs] = useState<OpenPr[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const asked = useResource<{ requests: ReviewRequest[] }>('/review-requests', 120_000)
+  const asked = useResource<InboxAnswer>('/inbox')
   useEffect(() => {
     fetchOpenPrs().then(
       (answer) => setPrs(answer.prs),
@@ -153,7 +163,8 @@ const Pulls = () => {
   }, [])
   const projects = hub?.projects ?? []
   const groups = prs ? groupOpenPrs(prs, projects) : []
-  const requests = asked.data?.requests ?? []
+  const requests = [...(asked.data?.blocked ?? []), ...(asked.data?.fresh ?? [])].filter((row) => row.rule === 'teammate-review')
+  const statusOf = (pr: OpenPr) => projects.flatMap((project) => project.prs).find((known) => known.repo === pr.repo && known.number === pr.number)
   const attach = async (pr: OpenPr, ticket: string) => {
     const key = `${pr.repo}#${pr.number}`
     try {
@@ -182,8 +193,8 @@ const Pulls = () => {
         <>
           <Label>Asked to review you · {requests.length}</Label>
           <Group label="Asked to review you">
-            {requests.map((pr) => (
-              <Row key={`${pr.repo}#${pr.number}`} tone="you" title={`#${pr.number} ${pr.title}`} href={prLink(pr.repo, pr.number)} detail={`${pr.author} · asked ${timeAgo(pr.at)} · ${pr.lines} lines`} />
+            {requests.map((row) => (
+              <Row key={row.key} tone="you" title={row.title} href={row.pr ? prLink(row.pr.repo, row.pr.number) : undefined} detail={[row.detail, row.since && timeAgo(row.since)].filter(Boolean).join(' · ')} />
             ))}
           </Group>
         </>
@@ -193,13 +204,15 @@ const Pulls = () => {
         <section key={group.ticket || 'none'} className="sf-work-group">
           <Label>{[[group.ticket, group.title].filter(Boolean).join(' '), `${group.prs.length} open`].join(' · ')}</Label>
           <Group label={group.ticket || 'Not in a project'}>
-            {group.prs.map((pr) => (
+            {group.prs.map((pr) => {
+              const known = statusOf(pr)
+              return (
               <Row
                 key={`${pr.repo}#${pr.number}`}
-                tone={pr.draft ? 'waiting' : 'moving'}
+                tone={known ? toneOfPr(known) : 'waiting'}
                 title={`#${pr.number} ${pr.title}`}
                 href={prLink(pr.repo, pr.number)}
-                detail={[pr.repo !== 'anchor-g/mono' && pr.repo, pr.draft && 'draft', `changed ${timeAgo(pr.updatedAt)}`].filter(Boolean).join(' · ')}
+                detail={[known && STATUS_LABEL[known.status], pr.repo !== 'anchor-g/mono' && pr.repo, pr.draft && 'draft', `changed ${timeAgo(pr.updatedAt)}`].filter(Boolean).join(' · ')}
                 actions={
                   <>
                     {!group.ticket && projects.length > 0 && (
@@ -217,7 +230,8 @@ const Pulls = () => {
                   </>
                 }
               />
-            ))}
+              )
+            })}
           </Group>
         </section>
       ))}
