@@ -75,6 +75,8 @@ export const SHORTCUTS = define({
   focusMode: { group: 'Pages and drawer', title: 'Focus mode', text: 'Dim everything that does not need you, on every screen, and bring it back.', keys: combo('KeyF', { shift: true, meta: true }) },
   pageBack: { group: 'Pages and drawer', title: 'Page back', text: 'Back to the previous page: PR, project or hub.', keys: combo('BracketLeft', { meta: true }) },
   pageForward: { group: 'Pages and drawer', title: 'Page forward', text: 'Forward to the next page.', keys: combo('BracketRight', { meta: true }) },
+  inboxDown: { group: 'Desk', title: 'Inbox: next row', text: 'Go down one row in the Inbox.', keys: combo('KeyJ') },
+  inboxUp: { group: 'Desk', title: 'Inbox: previous row', text: 'Go up one row in the Inbox.', keys: combo('KeyK') },
   deskNext: { group: 'Desk', title: 'Next thing that needs you', text: 'Open the next item in "Your turn" on the desk, from any screen. Wraps around.', keys: combo('KeyJ', { meta: true }) },
   deskDown: { group: 'Desk', title: 'Next desk item', text: 'Open the item below the current one on the desk.', keys: combo('ArrowDown', { alt: true }) },
   deskUp: { group: 'Desk', title: 'Previous desk item', text: 'Open the item above the current one on the desk.', keys: combo('ArrowUp', { alt: true }) },
@@ -149,6 +151,10 @@ export const worksWhileTyping = (keys: Combo | null): boolean => keys !== null &
 
 const SHARED_ON_PURPOSE: [ShortcutId, ShortcutId][] = [
   ['commentLine', 'toggleConversations'],
+  ['inboxDown', 'nextStep'],
+  ['inboxUp', 'prevStep'],
+  ['inboxDown', 'prevStep'],
+  ['inboxUp', 'nextStep'],
   ['fullScreen', 'fullScreenAlt'],
   ['fullScreen', 'leaveFullScreen'],
   ['fullScreenAlt', 'leaveFullScreen'],
