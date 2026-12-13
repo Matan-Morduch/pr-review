@@ -1,0 +1,48 @@
+.sf-app { display: grid; grid-template-columns: 220px minmax(0, 1fr); grid-template-rows: 44px minmax(0, 1fr); height: 100dvh; background: var(--sf-bg); }
+.sf-bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 0 14px; background: #2a2a2c; border-bottom: 1px solid #000; }
+.sf-bar b { color: var(--sf-muted); font-size: 0.93em; }
+.sf-bar .sf-open { margin-left: auto; width: min(340px, 50vw); background: var(--sf-control); border-radius: 7px; padding: 4px 12px; color: #c7c7cc; text-align: left; min-height: 30px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sf-bar .sf-btn { background: transparent; padding-inline: 8px; }
+.sf-side { background: var(--sf-side); border-right: 1px solid #000; padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
+.sf-side > a { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border-radius: 7px; color: var(--sf-text); text-decoration: none; }
+.sf-side > a:hover, .sf-pin:hover { background: rgb(120 120 128 / 22%); }
+.sf-side > a[aria-current='page'] { background: var(--sf-control); }
+.sf-side svg { width: 16px; height: 16px; flex: none; }
+.sf-side .sf-place-inbox svg { color: #4aa3ff; }
+.sf-side .sf-place-work svg { color: #64d2ff; }
+.sf-side .sf-place-activity svg { color: var(--sf-green); }
+.sf-side .sf-place-settings svg { color: #a1a1a6; }
+.sf-side .sf-end { margin-left: auto; display: inline-flex; gap: 6px; align-items: center; }
+.sf-count { background: var(--sf-blue-fill); color: #fff; border-radius: 999px; padding: 0 7px; font-size: 0.86em; }
+.sf-failed { color: var(--sf-red); font-size: 10px; }
+.sf-side h2 { font-size: 0.82em; color: var(--sf-muted); font-weight: 600; margin: 14px 10px 4px; }
+.sf-side-note { font-size: 0.86em; color: var(--sf-muted); margin: 0 10px; }
+.sf-side footer { margin-top: auto; padding: 10px 4px 0; }
+.sf-side footer .sf-btn { background: transparent; color: var(--sf-muted); font-weight: 400; }
+.sf-pins, .sf-pin-tree { list-style: none; margin: 0; padding: 0; }
+.sf-pin { display: flex; align-items: center; gap: 4px; border-radius: 7px; padding: 4px 6px; }
+.sf-pin button { width: 20px; min-height: 24px; color: var(--sf-muted); }
+.sf-pin a, .sf-pin-tree a { color: var(--sf-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.sf-pin-tree li { display: flex; align-items: center; gap: 5px; padding-block: 3px; font-size: 0.88em; }
+.sf-pin-tree a { color: #c7c7cc; }
+.sf-main { overflow: auto; min-width: 0; }
+.sf-page { max-width: 1080px; margin: 0 auto; padding: 20px 24px 60px; display: flex; flex-direction: column; gap: 12px; }
+.sf-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); height: 100%; }
+.sf-split > * { overflow: auto; min-width: 0; }
+.sf-palette { width: min(600px, 100%); background: #2c2c2e; border: 1px solid #48484a; border-radius: 12px; box-shadow: 0 20px 60px rgb(0 0 0 / 60%); overflow: hidden; }
+.sf .sf-palette input { border: 0; border-bottom: 1px solid var(--sf-line); border-radius: 0; background: transparent; padding: 13px 15px; font-size: 1.2em; outline: none; }
+.sf-palette ul { list-style: none; margin: 0; padding: 0; max-height: 60vh; overflow: auto; }
+.sf-palette li { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 14px; cursor: pointer; }
+.sf-palette li.sf-muted { display: block; cursor: default; }
+.sf-palette li[aria-selected='true'] { background: var(--sf-blue-fill); }
+.sf-palette li[aria-selected='true'] :is(.sf-row-detail, .sf-muted, .sf-mark) { color: #fff; }
+.sf-side-toggle { display: none; }
+@media (max-width: 760px) {
+  .sf-app { grid-template-columns: minmax(0, 1fr); grid-template-rows: 48px minmax(0, 1fr); }
+  .sf-side-toggle { display: inline-flex; }
+  .sf-side { display: none; }
+  .sf-app.side-open .sf-side { display: flex; position: fixed; inset: 48px 20vw 0 0; z-index: 30; }
+  .sf-bar b { display: none; }
+  .sf-page { padding: 14px 12px 60px; }
+  .sf-split { grid-template-columns: minmax(0, 1fr); height: auto; }
+}

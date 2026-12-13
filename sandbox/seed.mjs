@@ -132,7 +132,7 @@ save('world.json', { viewer: 'alex', viewerName: 'Alex Reviewer', people: ['Dana
 data('config.json', { linearApiKey: 'lin_api_sandbox', qaCreators: [{ id: 'user-Quinn Tester', name: 'Quinn Tester' }] })
 data('projects.json', { projects: ['ANCR-5737', 'ANCR-8052', 'ANCR-8725', 'ANCR-6668', 'ANCR-7001'].map((ticket) => ({ ticket, addedAt: ago(20 * DAY) })) })
 data('machines.json', { machines: [{ id: 'anchor-mac', name: 'anchor-mac', host: 'anchor-mac', account: 'mine' }, { id: 'homebox', name: 'homebox', host: 'homebox', account: 'mine' }], projects: {}, prs: {}, investigations: 'anchor-mac' })
-data('favorites.json', { items: [{ kind: 'project', ref: 'ANCR-5737' }, { kind: 'project', ref: 'ANCR-8052' }] })
+data('favorites.json', { items: [{ kind: 'ticket', id: 'ANCR-5737' }, { kind: 'ticket', id: 'ANCR-8052' }] })
 data('merge-queue.json', {
   entries: [
     { key: `${REPO}#14166`, owner: 'anchor-g', repo: 'mono', number: 14166, title: 'Payment method fallback [ANCR-8725]', queuedAt: ago(3 * HOUR), state: 'stopped', note: 'merging master needs a decision about the payment-method fallback', needsYou: true, checkedAt: ago(2 * HOUR), approvedChange: 'sandbox', fixAttempts: 2, fixing: null, lastFix: "Master now falls back to the default card when a method is missing. This branch throws instead. Keep the throw, or take master's fallback?" },

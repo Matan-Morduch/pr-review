@@ -1,0 +1,31 @@
+export const PLACES = ['inbox', 'work', 'activity', 'settings'] as const
+export type Place = (typeof PLACES)[number]
+
+export type Route = { at: 'inbox' } | { at: 'work'; view: string } | { at: 'activity'; view: string } | { at: 'settings'; section: string } | { at: 'item'; id: string; show: string | null }
+
+const ITEM_ID = /^(feature|bug|task|work|pr):[\w.:#/-]{1,200}$/
+const WORD = /^[a-z-]{1,30}$/
+const word = (value: string | null, fallback: string) => (value && WORD.test(value) ? value : fallback)
+
+export const routeOf = (search: string): Route | null => {
+  const params = new URLSearchParams(search)
+  const item = params.get('item')
+  if (item && ITEM_ID.test(item)) return { at: 'item', id: item, show: params.get('show') }
+  switch (params.get('at')) {
+    case 'inbox':
+      return { at: 'inbox' }
+    case 'work':
+      return { at: 'work', view: word(params.get('view'), 'items') }
+    case 'activity':
+      return { at: 'activity', view: word(params.get('view'), 'now') }
+    case 'settings':
+      return { at: 'settings', section: word(params.get('section'), 'general') }
+    default:
+      return null
+  }
+}
+
+export const placeLink = (place: Place, extra: Record<string, string> = {}) => `?${new URLSearchParams({ at: place, ...extra })}`
+export const itemLink = (id: string, show?: string) => `?${new URLSearchParams({ item: id, ...(show ? { show } : {}) })}`
+export const prLink = (repo: string, number: number) => `?pr=${encodeURIComponent(`${repo}#${number}`)}`
+export const placeOf = (route: Route): Place => (route.at === 'item' ? 'work' : route.at)

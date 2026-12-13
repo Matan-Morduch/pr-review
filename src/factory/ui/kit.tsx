@@ -1,0 +1,268 @@
+import { type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
+import { ActionButton } from '../../components/ActionButton'
+import './kit.css'
+
+export type Tone = 'you' | 'moving' | 'stopped' | 'done' | 'waiting'
+
+const SHAPE: Record<Tone, [string, string]> = {
+  you: ['●', 'needs you'],
+  moving: ['◐', 'moving'],
+  stopped: ['■', 'stopped'],
+  done: ['◆', 'done'],
+  waiting: ['○', 'waiting'],
+}
+
+export const Mark = ({ tone }: { tone: Tone }) => (
+  <span className={`sf-mark ${tone}`} role="img" aria-label={SHAPE[tone][1]} title={SHAPE[tone][1]}>
+    {SHAPE[tone][0]}
+  </span>
+)
+
+type Look = 'primary' | 'ghost' | 'danger' | 'plain'
+const look = (kind: Look = 'plain', extra = '') => `sf-btn ${kind === 'plain' ? '' : kind} ${extra}`.trim().replace(/\s+/g, ' ')
+
+type BtnProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'> & { look?: Look; busyText?: ReactNode; onClick: () => unknown }
+// Returns the promise of the work, so the button shows that it is busy and ignores a second click.
+export const Btn = ({ look: kind, className, ...rest }: BtnProps) => <ActionButton {...rest} className={look(kind, className)} />
+
+export const LinkBtn = ({ href, look: kind, children, external = false }: { href: string; look?: Look; children: ReactNode; external?: boolean }) => (
+  <a className={look(kind)} href={href} {...(external ? { target: '_blank', rel: 'noreferrer' } : {})}>
+    {children}
+  </a>
+)
+
+export const Pill = ({ tone, children }: { tone?: Tone; children: ReactNode }) => <span className={`sf-pill ${tone ?? ''}`.trim()}>{children}</span>
+export const Tag = ({ children }: { children: string }) => <span className={`sf-tag ${children === 'logic' ? 'logic' : ''}`.trim()}>{children}</span>
+export const Label = ({ children }: { children: ReactNode }) => <h2 className="sf-label">{children}</h2>
+export const Group = ({ children, label }: { children: ReactNode; label?: string }) => (
+  <ul className="sf-group" aria-label={label}>
+    {children}
+  </ul>
+)
+
+export const Title = ({ title, sub, children }: { title: ReactNode; sub?: ReactNode; children?: ReactNode }) => (
+  <header className="sf-title">
+    <h1>{title}</h1>
+    {sub && <span className="sf-muted">{sub}</span>}
+    {children && <div className="sf-right">{children}</div>}
+  </header>
+)
+
+export interface RowProps {
+  tone?: Tone
+  lead?: ReactNode
+  title: ReactNode
+  href?: string
+  pill?: ReactNode
+  detail?: ReactNode
+  why?: ReactNode
+  actions?: ReactNode
+  selected?: boolean
+  id?: string
+}
+
+export const Row = ({ tone, lead, title, href, pill, detail, why, actions, selected, id }: RowProps) => (
+  <li className={selected ? 'sf-row selected' : 'sf-row'} data-row={id}>
+    {lead ?? (tone ? <Mark tone={tone} /> : <span />)}
+    <div>
+      {href ? (
+        <a className="sf-row-title" href={href}>
+          {title}
+        </a>
+      ) : (
+        <span className="sf-row-title">{title}</span>
+      )}
+      {pill && <> {pill}</>}
+      {detail && <div className="sf-row-detail">{detail}</div>}
+      {why && <div className="sf-row-why">{why}</div>}
+    </div>
+    <div className="sf-row-actions">{actions}</div>
+  </li>
+)
+
+export interface Choice<Value extends string> {
+  value: Value
+  label: string
+  disabled?: boolean
+}
+
+export const Segmented = <Value extends string>({ choices, value, onChange, label }: { choices: Choice<Value>[]; value: Value; onChange: (value: Value) => void; label: string }) => (
+  <div className="sf-seg" role="group" aria-label={label}>
+    {choices.map((choice) => (
+      <button key={choice.value} type="button" aria-pressed={choice.value === value} disabled={choice.disabled} onClick={() => onChange(choice.value)}>
+        {choice.label}
+      </button>
+    ))}
+  </div>
+)
+
+export const Chips = <Value extends string>({ choices, on, onToggle, label }: { choices: Choice<Value>[]; on: ReadonlySet<Value>; onToggle: (value: Value) => void; label: string }) => (
+  <div className="sf-chips" role="group" aria-label={label}>
+    {choices.map((choice) => (
+      <button key={choice.value} type="button" className="sf-chip" aria-pressed={on.has(choice.value)} disabled={choice.disabled} onClick={() => onToggle(choice.value)}>
+        {choice.label}
+      </button>
+    ))}
+  </div>
+)
+
+export const Switch = ({ on, label, onChange, disabled }: { on: boolean; label: string; onChange: (on: boolean) => unknown; disabled?: boolean }) => (
+  <button type="button" role="switch" aria-checked={on} aria-label={label} className="sf-switch" disabled={disabled} onClick={() => void onChange(!on)} />
+)
+
+export const Strip = ({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) => (
+  <div className="sf-strip">
+    <span>
+      <b>{title}</b> {children}
+    </span>
+    <div className="sf-right">{action}</div>
+  </div>
+)
+
+export const NextLine = ({ tone, text, sub, action }: { tone: Tone; text: string; sub?: ReactNode; action?: ReactNode }) => (
+  <div className="sf-next">
+    <Mark tone={tone} />
+    <div>
+      <b>{text}</b>
+      {sub && <div className="sf-row-detail">{sub}</div>}
+    </div>
+    <div className="sf-right">{action}</div>
+  </div>
+)
+
+export const Empty = ({ title, children }: { title: string; children: ReactNode }) => (
+  <div className="sf-empty">
+    <b>{title}</b>
+    {children}
+  </div>
+)
+
+export const Stats = ({ items }: { items: { label: string; value: string }[] }) => (
+  <div className="sf-stats">
+    {items.map((item) => (
+      <div key={item.label} className="sf-stat">
+        <span className="sf-muted">{item.label}</span>
+        <b>{item.value}</b>
+      </div>
+    ))}
+  </div>
+)
+
+const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])'
+
+const keepFocusInside = (event: KeyboardEvent<HTMLDivElement>) => {
+  if (event.key !== 'Tab') return
+  const all = [...event.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE)]
+  const [first, last] = [all[0], all[all.length - 1]]
+  if (!first || !last) return
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault()
+    last.focus()
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault()
+    first.focus()
+  }
+}
+
+export const Sheet = ({ title, children, actions, onClose, wide }: { title: string; children: ReactNode; actions?: ReactNode; onClose: () => void; wide?: boolean }) => {
+  const id = useId()
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const before = document.activeElement
+    const inside = box.current
+    if (inside && !inside.contains(document.activeElement)) (inside.querySelector<HTMLElement>('[autofocus], input, textarea') ?? inside).focus()
+    return () => {
+      if (before instanceof HTMLElement) before.focus()
+    }
+  }, [])
+  return createPortal(
+    <div
+      className="sf sf-overlay"
+      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return
+        event.stopPropagation()
+        onClose()
+      }}
+    >
+      <div ref={box} className={wide ? 'sf-sheet wide' : 'sf-sheet'} role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1} onKeyDown={keepFocusInside}>
+        <h2 id={id}>{title}</h2>
+        {children}
+        {actions && <div className="sf-sheet-actions">{actions}</div>}
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+export const Menu = ({ label = 'More', trigger = '⋯', children }: { label?: string; trigger?: ReactNode; children: ReactNode }) => {
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const close = (event: MouseEvent) => !box.current?.contains(event.target as Node) && setOpen(false)
+    document.addEventListener('mousedown', close)
+    return () => document.removeEventListener('mousedown', close)
+  }, [open])
+  return (
+    <div ref={box} className="sf-menu" onKeyDown={(event) => event.key === 'Escape' && open && (event.stopPropagation(), setOpen(false))}>
+      <button type="button" className="sf-btn" aria-label={label} aria-expanded={open} onClick={() => setOpen(!open)}>
+        {trigger}
+      </button>
+      {open && (
+        <div className="sf-menu-list" onClick={() => setOpen(false)}>
+          {children}
+        </div>
+      )}
+    </div>
+  )
+}
+
+interface ToastState {
+  id: number
+  text: string
+  action?: { label: string; run: () => unknown }
+}
+let toast: ToastState | null = null
+let toastTimer = 0
+const toastListeners = new Set<() => void>()
+const setToast = (next: ToastState | null) => {
+  toast = next
+  toastListeners.forEach((listener) => listener())
+}
+const TOAST_MS = 8000
+export const showToast = (text: string, action?: ToastState['action']) => {
+  window.clearTimeout(toastTimer)
+  setToast({ id: Date.now(), text, action })
+  toastTimer = window.setTimeout(() => setToast(null), TOAST_MS)
+}
+export const Toasts = () => {
+  const current = useSyncExternalStore(
+    (listener) => {
+      toastListeners.add(listener)
+      return () => toastListeners.delete(listener)
+    },
+    () => toast,
+  )
+  return (
+    <div role="status" aria-live="polite" className="sf">
+      {current && (
+        <div className="sf-toast" key={current.id}>
+          {current.text}
+          {current.action && (
+            <Btn
+              look="ghost"
+              onClick={async () => {
+                await current.action?.run()
+                setToast(null)
+              }}
+            >
+              {current.action.label}
+            </Btn>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
