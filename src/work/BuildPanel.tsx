@@ -10,11 +10,15 @@ import { MAX_GOAL_RUNS } from './buildGoal'
 import { type BuildPr, type BuildRow, buildRows, buildSummary, mergeMarks, type RowState, sliceMarks, startedMarks, unfinished, waitsFor } from './buildProgress'
 import type { Slice, StepName } from './work'
 import { SessionList } from './SessionList'
+import { sliceSessionStates } from './sessions'
 
 const ROW_LABEL: Record<RowState, string> = {
   waiting: 'waiting',
   building: 'building now',
   stopped: 'stopped part-way',
+  opening: 'opening a session',
+  session: 'building in a session',
+  failed: 'session did not start',
   pr: 'PR open, still working',
   review: 'ready for your review',
   done: 'done',
@@ -40,7 +44,8 @@ export const useBuildRows = (item: WorkView, order: readonly Slice[], run: Claud
   const building = item.running && item.step?.name === 'launch'
   const live = run && (run.kind === 'work:launch' || run.kind === 'work:ask') ? sliceMarks(run.events.filter((event) => event.t === 'text').map((event) => event.text)) : {}
   const marks = mergeMarks(mergeMarks(startedMarks(item.launch?.started ?? []), item.buildMarks ?? {}), live)
-  return { rows: buildRows(order, marks, prs, building), building }
+  const sessions = sliceSessionStates(order.map((slice) => slice.id), item.sessions ?? [], item.sessionsOpening ?? [], item.ticket, [])
+  return { rows: buildRows(order, marks, prs, building, sessions), building }
 }
 
 const PrLink = ({ pr }: { pr: BuildPr }) => (

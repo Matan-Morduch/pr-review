@@ -490,6 +490,7 @@ export interface WorkView extends WorkItem {
   machineName: string
   teamMachineName: string | null
   warning: string | null
+  sessionsOpening?: string[]
 }
 
 export interface OpenTicket {

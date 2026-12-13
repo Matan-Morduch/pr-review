@@ -81,3 +81,26 @@ describe('started slices and what a waiting slice waits for', () => {
     expect(unfinished(rows)).toEqual(['S2', 'S3'])
   })
 })
+
+describe('a started slice handed to a session on another machine', () => {
+  const started = { S1: { state: 'started' as const, pr: null, note: '' }, S2: { state: 'started' as const, pr: null, note: '' }, S3: { state: 'started' as const, pr: null, note: '' } }
+  const slices = [slice('S1'), slice('S2'), slice('S3')]
+
+  it('shows the session opening, building there, or not started, instead of stopped part-way', () => {
+    const rows = buildRows(slices, started, [], false, {
+      S1: { state: 'opening', note: 'on anchor-mac' },
+      S2: { state: 'open', note: 'on anchor-mac' },
+      S3: { state: 'failed', note: 'Claude did not start' },
+    })
+    expect(rows.map((row) => [row.state, row.note])).toEqual([
+      ['opening', 'on anchor-mac'],
+      ['session', 'on anchor-mac'],
+      ['failed', 'Claude did not start'],
+    ])
+  })
+
+  it('a PR or a done mark still wins over the session', () => {
+    const rows = buildRows(slices, { ...started, S2: { state: 'done', pr: null, note: '' } }, [pr(10, 'S1')], false, { S1: { state: 'failed', note: 'x' }, S2: { state: 'failed', note: 'x' } })
+    expect(rows.map((row) => row.state)).toEqual(['pr', 'done', 'stopped'])
+  })
+})

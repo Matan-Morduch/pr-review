@@ -9,9 +9,10 @@ const LOADS_WAIT_MS = 8_000
 const OPEN_TIMEOUT_MS = 240_000
 const SESSION_MEMORY = 4 * 1024 ** 3
 
-const OPEN_SCRIPT = String.raw`${COMMON}
+export const OPEN_SCRIPT = String.raw`${COMMON}
 const herdrPath = (() => { try { return execFileSync('bash', ['-lc', 'command -v herdr'], { encoding: 'utf8' }).trim() } catch { return '' } })()
 if (!herdrPath) { finish({ error: 'herdr is not installed' }); process.exit(0) }
+const READY_MS = 60000
 const herdr = (...args) => {
   try { return JSON.parse(execFileSync(herdrPath, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 180000 })).result }
   catch (error) { throw new Error(String(error.stderr || error.message).trim().slice(0, 300)) }
@@ -29,7 +30,28 @@ try {
   const workspace = created.workspace.workspace_id
   const pane = (herdr('pane', 'list', '--workspace', workspace).panes || [])[0]
   if (!pane) { finish({ error: 'herdr opened no pane for the worktree' }); process.exit(0) }
-  herdr('agent', 'start', INPUT.name, '--kind', 'claude', '--pane', pane.pane_id, '--timeout', '90000', '--', '--permission-mode', 'auto')
+  const giveUp = (why) => {
+    try {
+      const info = herdr('pane', 'process-info', '--pane', pane.pane_id).process_info
+      for (const proc of info.foreground_processes || []) if (proc.pid !== info.shell_pid) try { process.kill(proc.pid, 'SIGKILL') } catch {}
+    } catch {}
+    try { herdr('workspace', 'close', workspace) } catch {}
+    git(root, 'worktree', 'remove', '--force', target)
+    git(root, 'branch', '-D', INPUT.branch)
+    finish({ error: why })
+  }
+  try { herdr('agent', 'start', INPUT.name, '--kind', 'claude', '--pane', pane.pane_id, '--timeout', '90000', '--', '--permission-mode', 'auto') }
+  catch (error) { giveUp('Claude did not start in herdr: ' + String(error.message || error).slice(0, 150)); process.exit(0) }
+  let ready = false
+  try { herdr('pane', 'wait-output', pane.pane_id, '--match', 'auto mode on', '--timeout', String(READY_MS)); ready = true } catch {}
+  if (!ready) {
+    let screen = ''
+    try { screen = execFileSync(herdrPath, ['pane', 'read', pane.pane_id], { encoding: 'utf8', timeout: 20000 }) } catch {}
+    giveUp(/trust this folder/i.test(screen)
+      ? 'Claude asks whether to trust the new folder, so nothing was sent to it. Trust ' + root + ' once in Claude on that machine.'
+      : 'Claude did not finish starting within ' + READY_MS / 1000 + ' s, so nothing was sent to it and the session was removed. On a Mac this usually means macOS keeps herdr out of a protected folder such as Desktop: give herdr Full Disk Access in System Settings, Privacy & Security.')
+    process.exit(0)
+  }
   herdr('agent', 'prompt', INPUT.name, INPUT.prompt)
   finish({ path: target })
 } catch (error) { finish({ error: String(error.message || error).slice(0, 300) }) }
@@ -49,8 +71,21 @@ export const machinesPrompt = async (opened: readonly OpenedSession[], here: str
   return machinesText(loads, machines, opened, here)
 }
 
-export const openSessions = async (requests: readonly SessionRequest[]): Promise<OpenedSession[]> => {
+const opening = new Map<string, string[]>()
+
+export const openingSessions = (id: string): string[] => opening.get(id) ?? []
+
+export const openSessions = async (requests: readonly SessionRequest[], id?: string): Promise<OpenedSession[]> => {
   if (requests.length === 0) return []
+  if (id) opening.set(id, requests.map((request) => request.name))
+  try {
+    return await openEach(requests)
+  } finally {
+    if (id) opening.delete(id)
+  }
+}
+
+const openEach = async (requests: readonly SessionRequest[]): Promise<OpenedSession[]> => {
   const machines = await allMachines()
   const loads = await machineLoads(REPO, true).then((found) => found.loads)
   const opened: OpenedSession[] = []

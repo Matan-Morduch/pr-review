@@ -1,3 +1,4 @@
+import type { SliceSession } from './sessions'
 import type { Slice } from './work'
 
 export type MarkState = 'started' | 'pr' | 'done' | 'blocked'
@@ -18,7 +19,7 @@ export interface BuildPr {
   status: string
 }
 
-export type RowState = 'waiting' | 'building' | 'stopped' | 'pr' | 'review' | 'done' | 'merged' | 'blocked'
+export type RowState = 'waiting' | 'building' | 'stopped' | 'opening' | 'session' | 'failed' | 'pr' | 'review' | 'done' | 'merged' | 'blocked'
 
 export interface BuildRow {
   slice: Slice
@@ -51,7 +52,9 @@ const namesSlice = (text: string, id: string) => new RegExp(`(^|[^a-z0-9])${id.t
 const prOf = (slice: Slice, mark: SliceMark | undefined, prs: readonly BuildPr[]): BuildPr | null =>
   (mark?.pr != null ? prs.find((pr) => pr.number === mark.pr) : undefined) ?? prs.find((pr) => namesSlice(pr.title, slice.id) || namesSlice(pr.headRef, slice.id)) ?? null
 
-export const buildRows = (slices: readonly Slice[], marks: Record<string, SliceMark>, prs: readonly BuildPr[], running: boolean): BuildRow[] => {
+const SESSION_ROW = { opening: 'opening', open: 'session', failed: 'failed' } as const
+
+export const buildRows = (slices: readonly Slice[], marks: Record<string, SliceMark>, prs: readonly BuildPr[], running: boolean, sessions: Record<string, SliceSession> = {}): BuildRow[] => {
   const anyStarted = Object.values(marks).some((mark) => mark.state === 'started')
   let guessed = anyStarted
   return slices.map((slice) => {
@@ -62,6 +65,8 @@ export const buildRows = (slices: readonly Slice[], marks: Record<string, SliceM
     if (mark?.state === 'blocked') return { slice, state: 'blocked', pr, note }
     if (mark?.state === 'done') return { slice, state: pr ? 'review' : 'done', pr, note }
     if (pr) return { slice, state: 'pr', pr, note }
+    const session = sessions[slice.id]
+    if (mark?.state === 'started' && !running && session) return { slice, state: SESSION_ROW[session.state], pr, note: session.note }
     if (mark?.state === 'started') return { slice, state: running ? 'building' : 'stopped', pr, note }
     if (running && !guessed) {
       guessed = true
