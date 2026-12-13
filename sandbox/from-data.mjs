@@ -1,0 +1,67 @@
+// Makes a sandbox from a COPY of real review data: node sandbox/from-data.mjs <copied data folder> <sandbox folder>
+// GitHub and Linear stay fakes: their answers are guessed from what the data says (titles, states, parents); diffs are filler.
+import { createHash } from 'node:crypto'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+
+const [from, to] = process.argv.slice(2).map((value) => path.resolve(value))
+if (!from || !to) throw new Error('Give the copied data folder and the sandbox folder')
+if (from.includes(`${path.sep}pr-review${path.sep}data`)) throw new Error('That is the live data. Work on a copy.')
+if (existsSync(to) && !existsSync(path.join(to, '.sandbox'))) throw new Error(`${to} exists and is not a sandbox folder`)
+rmSync(to, { recursive: true, force: true })
+mkdirSync(to, { recursive: true, mode: 0o700 })
+cpSync(from, path.join(to, 'data'), { recursive: true })
+writeFileSync(path.join(to, '.sandbox'), 'a copy of real data, safe to delete\n')
+
+const dataFile = (name) => path.join(to, 'data', name)
+const read = (name, fallback) => (existsSync(dataFile(name)) ? JSON.parse(readFileSync(dataFile(name), 'utf8')) : fallback)
+const config = read('config.json', {})
+writeFileSync(dataFile('config.json'), JSON.stringify({ ...config, linearApiKey: 'lin_api_sandbox', devtestMailbox: config.devtestMailbox ? { user: 'agent@example.com', appPassword: 'sandbox' } : undefined }))
+// A run that was going on when the copy was made is not going on here.
+for (const name of existsSync(dataFile('runs')) ? readdirSync(dataFile('runs')) : []) {
+  const kept = read(`runs/${name}`, null)
+  if (kept?.run?.status === 'running') writeFileSync(dataFile(`runs/${name}`), JSON.stringify({ ...kept, run: { ...kept.run, status: 'done', finishedAt: kept.run.startedAt, result: '' } }))
+}
+
+const names = readdirSync(path.join(to, 'data'))
+const work = existsSync(dataFile('work')) ? readdirSync(dataFile('work')).filter((name) => name.endsWith('.json')).map((name) => read(`work/${name}`, {})) : []
+const automation = read('automation.json', { projects: {}, rollouts: [] })
+const queue = read('merge-queue.json', { entries: [] }).entries
+const jobs = read('jobs.json', { jobs: [] }).jobs
+const projects = read('projects.json', { projects: [] }).projects.map((project) => project.ticket)
+const titles = new Map()
+const prs = new Map()
+const note = (repo, number, over) => {
+  const key = `${repo}#${number}`
+  prs.set(key, { repo, number, title: `Pull request ${number}`, state: 'OPEN', base: 'master', head: `pr-${number}`, sha: createHash('sha1').update(key).digest('hex'), checks: 'SUCCESS', files: [], ...prs.get(key), ...over })
+}
+for (const name of names) {
+  const match = /^(.+?)__(.+)__(\d+)\.review\.json$/.exec(name)
+  if (!match) continue
+  const review = read(name, {})
+  const cycle = review.cycles?.at(-1)
+  const paths = [...new Set((cycle?.sections ?? []).flatMap((section) => Object.keys(section.keys ?? {})).concat(Object.keys(cycle?.lineKeys ?? {})))].slice(0, 40)
+  const files = (paths.length > 0 ? paths : ['README.md']).map((file) => ({ path: file, status: 'added', patch: `@@ -0,0 +1,6 @@\n${Array.from({ length: 6 }, (_, at) => `+filler line ${at + 1} of ${path.basename(file)}`).join('\n')}` }))
+  note(`${match[1]}/${match[2]}`, Number(match[3]), { files, sha: review.approval?.sha ?? cycle?.headSha ?? undefined, state: 'MERGED', mergedAt: cycle?.startedAt ?? null })
+}
+for (const entry of queue) note(`${entry.owner}/${entry.repo}`, entry.number, { title: entry.title, state: entry.state === 'merged' ? 'MERGED' : 'OPEN', mergedAt: entry.mergedAt ?? null })
+for (const rollout of automation.rollouts) note(rollout.repo, rollout.number, { title: rollout.title, state: 'MERGED', mergedAt: rollout.mergedAt, mergeSha: rollout.mergeSha })
+for (const item of work) if (item.ticket) titles.set(item.ticket, item.title)
+for (const job of jobs) if (job.input?.bug && job.input?.title) titles.set(job.input.bug, job.input.title)
+const tickets = new Map()
+const ticket = (id, over) => tickets.set(id, { id, title: titles.get(id) ?? id, state: 'In Progress', assignee: 'You', ...tickets.get(id), ...over })
+for (const id of projects) ticket(id, {})
+for (const item of work) if (item.ticket) ticket(item.ticket, { state: item.archived ? 'Done' : 'In Progress' })
+for (const job of jobs) if (job.input?.bug && job.input.bug !== job.ticket) ticket(job.input.bug, { parent: job.ticket, labels: ['Bug'], state: 'In Review' })
+for (const rollout of automation.rollouts) for (const id of rollout.bugTickets) if (id !== rollout.ticket) ticket(id, { parent: rollout.ticket, state: 'Ready for QA' })
+for (const pr of prs.values()) {
+  pr.sha ??= createHash('sha1').update(`${pr.repo}#${pr.number}`).digest('hex')
+  const owner = /[A-Z]+-\d+/.exec(pr.title)?.[0]
+  const held = owner ? tickets.get(owner) : undefined
+  if (held) (held.prs ??= []).push(`${pr.repo}#${pr.number}`)
+}
+writeFileSync(path.join(to, 'world.json'), JSON.stringify({ viewer: 'you', viewerName: 'You', people: ['Teammate'], tickets: [...tickets.values()], prs: [...prs.values()] }))
+writeFileSync(path.join(to, 'herdr.json'), '{}')
+writeFileSync(path.join(to, 'answers.json'), '[]')
+for (const host of ['dev-vm', 'anchor-mac', 'homebox']) mkdirSync(path.join(to, 'home', host), { recursive: true })
+console.log(`Sandbox from data: ${prs.size} PRs, ${tickets.size} tickets, ${work.length} work items in ${to}`)

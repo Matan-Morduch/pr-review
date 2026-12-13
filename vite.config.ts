@@ -1,3 +1,4 @@
+import './server/sandbox/prepare.ts'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 import { apiMiddleware } from './server/api.ts'

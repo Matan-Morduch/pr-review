@@ -1,0 +1,38 @@
+import { appendFileSync, mkdirSync } from 'node:fs'
+import path from 'node:path'
+import { log, readJson, stdin } from './lib.mjs'
+
+// answers.json: [{ match: "regex on the prompt", text: "final answer", tools: [{name, input}], delayMs, fail, once }]
+const args = process.argv.slice(2)
+const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined)
+if (!args.includes('-p')) {
+  console.log(args[0] === '--version' ? '0.0.0 (sandbox)' : '')
+  process.exit(0)
+}
+const prompt = stdin()
+const sessionId = option('--session-id') ?? option('--resume') ?? 'sandbox'
+const found = readJson('answers.json', []).find((entry) => new RegExp(entry.match, 's').test(prompt))
+const reply = found ?? { text: 'Sandbox Claude: nothing is set up for this question, so this is a made-up answer.' }
+log({ to: 'claude', cwd: process.cwd(), sessionId, args: args.filter((arg) => arg !== '-p'), prompt: prompt.slice(0, 20000), matched: found?.match ?? null })
+
+const folder = path.join(process.env.HOME, '.claude', 'projects', process.cwd().replace(/[^A-Za-z0-9]/g, '-'))
+mkdirSync(folder, { recursive: true })
+const keep = (entry) => appendFileSync(path.join(folder, `${sessionId}.jsonl`), `${JSON.stringify({ sessionId, cwd: process.cwd(), timestamp: new Date().toISOString(), ...entry })}\n`)
+const say = (message) => console.log(JSON.stringify(message))
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+keep({ type: 'user', message: { role: 'user', content: prompt } })
+say({ type: 'system', subtype: 'init', session_id: sessionId })
+for (const tool of reply.tools ?? []) {
+  await wait(reply.stepMs ?? 50)
+  const message = { role: 'assistant', content: [{ type: 'tool_use', id: `t-${Math.random().toString(36).slice(2)}`, name: tool.name, input: tool.input ?? {} }] }
+  say({ type: 'assistant', message })
+  keep({ type: 'assistant', message })
+}
+await wait(reply.delayMs ?? 200)
+const text = typeof reply.text === 'string' ? reply.text : JSON.stringify(reply.text)
+const usage = { input_tokens: 40_000, cache_read_input_tokens: 6_000, cache_creation_input_tokens: 0, output_tokens: 800 }
+say({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text }] } })
+keep({ type: 'assistant', message: { role: 'assistant', model: option('--model'), content: [{ type: 'text', text }], usage } })
+say({ type: 'result', subtype: reply.fail ? 'error' : 'success', is_error: Boolean(reply.fail), result: text, session_id: sessionId, total_cost_usd: reply.cost ?? 0.12, usage, duration_ms: reply.delayMs ?? 200 })
+process.exit(reply.fail ? 1 : 0)

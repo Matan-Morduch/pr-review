@@ -1,4 +1,5 @@
 import { registerTimer, timerStates } from './timers.ts'
+import { sandboxRoute } from './sandbox/route.ts'
 import { randomUUID } from 'node:crypto'
 import { closeQuietly } from './workQuietClose.ts'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
@@ -523,6 +524,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     return loadFileSource(requireRef(url), url.searchParams.get('path') ?? '', url.searchParams.get('sha') ?? '')
   }
   if (url.pathname === '/timers' && req.method === 'GET') return { timers: timerStates() }
+  if (url.pathname.startsWith('/sandbox')) return sandboxRoute(req.method ?? 'GET', url)
   if (url.pathname === '/order-log' && req.method === 'GET') return { entries: await readOrderLog() }
   if (url.pathname === '/order-log' && req.method === 'PUT') return upsertOrderEntry(await requireJson(req))
   if (url.pathname === '/skill' && req.method === 'GET') return { text: await readSkill(), typesFirst: await readSkillFile('types-first.md'), reply: await readReplyRules() }
