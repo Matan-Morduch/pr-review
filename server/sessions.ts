@@ -24,7 +24,7 @@ try {
   if (live.some((agent) => agent.name === INPUT.name)) { finish({ error: 'an agent named ' + INPUT.name + ' already runs there' }); process.exit(0) }
   const target = path.join(home, 'pr-review-work', 'sessions', INPUT.name)
   if (fs.existsSync(target)) { finish({ error: 'the folder for ' + INPUT.name + ' already exists there; use another name' }); process.exit(0) }
-  if (git(root, 'fetch', 'origin', INPUT.base) === null) { finish({ error: 'the branch ' + INPUT.base + ' is not on GitHub; push it first' }); process.exit(0) }
+  if (git(root, 'fetch', 'origin', '+refs/heads/' + INPUT.base + ':refs/remotes/origin/' + INPUT.base) === null) { finish({ error: 'the branch ' + INPUT.base + ' is not on GitHub; push it first' }); process.exit(0) }
   fs.mkdirSync(path.dirname(target), { recursive: true })
   const created = herdr('worktree', 'create', '--cwd', root, '--branch', INPUT.branch, '--base', 'origin/' + INPUT.base, '--path', target, '--label', INPUT.name, '--no-focus')
   const workspace = created.workspace.workspace_id

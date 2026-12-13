@@ -15,4 +15,7 @@ describe('the script that opens a herdr session on a machine', () => {
     expect(prompt).toBeGreaterThan(wait)
     expect(OPEN_SCRIPT).toContain("'worktree', 'remove', '--force', target")
   })
+  it('fetches the base into origin/<base> even in a clone that tracks only master', () => {
+    expect(OPEN_SCRIPT).toContain("'+refs/heads/' + INPUT.base + ':refs/remotes/origin/' + INPUT.base")
+  })
 })
