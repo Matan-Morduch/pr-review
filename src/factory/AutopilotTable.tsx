@@ -30,9 +30,12 @@ const daysText = (days: number[]): string => {
 
 const reasonOf = (failure: unknown) => (failure instanceof Error ? failure.message : String(failure))
 
-const Problem = ({ text }: { text: string | null }) => (text ? <div role="alert" className="ap-problem">{text}</div> : null)
+const Problem = ({ text }: { text: string | null }) => (text ? <div role="alert" className="apt-problem">{text}</div> : null)
 
-const LimitsSheet = ({ status, onSaved, onClose }: { status: AutopilotStatus; onSaved: (next: AutopilotStatus) => void; onClose: () => void }) => {
+export const limitsText = ({ limits }: Pick<AutopilotStatus, 'limits'>): string => `Daily limits · ${limits.runsPerDay} runs, $${limits.budgetPerDay}`
+export const hoursText = (hours: WorkHours): string => `Messages leave ${daysText(hours.days)}, ${hours.from} to ${hours.to}`
+
+export const LimitsSheet = ({ status, onSaved, onClose }: { status: AutopilotStatus; onSaved: (next: AutopilotStatus) => void; onClose: () => void }) => {
   const [runs, setRuns] = useState(String(status.limits.runsPerDay))
   const [budget, setBudget] = useState(String(status.limits.budgetPerDay))
   const [hours, setHours] = useState(status.workHours)
@@ -63,7 +66,7 @@ const LimitsSheet = ({ status, onSaved, onClose }: { status: AutopilotStatus; on
       }
     >
       <div className="sf-muted">For runs Autopilot starts by itself. Build slices and runs you start do not count. Reaching either one pauses Autopilot until midnight and puts one item in your Inbox.</div>
-      <div className="ap-fields">
+      <div className="apt-fields">
         <label className="sf-field" htmlFor={`${id}-runs`}>
           Runs per day
           <input id={`${id}-runs`} type="number" min={0} max={1000} value={runs} onChange={(event) => setRuns(event.target.value)} />
@@ -81,7 +84,7 @@ const LimitsSheet = ({ status, onSaved, onClose }: { status: AutopilotStatus; on
           </button>
         ))}
       </div>
-      <div className="ap-fields">
+      <div className="apt-fields">
         <label className="sf-field" htmlFor={`${id}-from`}>
           From
           <input id={`${id}-from`} type="time" value={hours.from} onChange={(event) => setHours({ ...hours, from: event.target.value })} />
@@ -107,7 +110,7 @@ export const AutopilotAsks = ({ project, onAnswered }: { project: string; onAnsw
   const cards = data?.cards ?? []
   if (cards.length === 0 && !said) return null
   return (
-    <section className="ap-asks" aria-label="Autopilot asks">
+    <section className="apt-asks" aria-label="Autopilot asks">
       <Label>Autopilot asks</Label>
       {cards.length > 0 && (
         <Group label="Autopilot asks">
@@ -149,7 +152,7 @@ export const AutopilotAsks = ({ project, onAnswered }: { project: string; onAnsw
   )
 }
 
-export const AutopilotTable = ({ project, onChanged }: { project: string | null; onChanged?: () => unknown }) => {
+export const AutopilotTable = ({ project, titled = true, onChanged }: { project: string | null; titled?: boolean; onChanged?: () => unknown }) => {
   const place = project ?? STANDALONE
   const { data, error, reload } = useResource<AutopilotStatus>(project ? `/autopilot?project=${encodeURIComponent(project)}` : '/autopilot')
   const [draft, setDraftState] = useState<PolicyDraft>(() => readDraft(window.localStorage, place))
@@ -175,7 +178,7 @@ export const AutopilotTable = ({ project, onChanged }: { project: string | null;
       current = false
     }
   }, [asked, project])
-  if (!data || !saved) return <div className="sf ap">{error ? <Problem text={error} /> : <div className="sf-muted">Loading Autopilot…</div>}</div>
+  if (!data || !saved) return <div className="sf apt">{error ? <Problem text={error} /> : <div className="sf-muted">Loading Autopilot…</div>}</div>
 
   const policy = { on: draft.on ?? saved.on, levels: { ...saved.levels, ...draft.levels } }
   const save = () =>
@@ -190,9 +193,9 @@ export const AutopilotTable = ({ project, onChanged }: { project: string | null;
       .then(() => onChanged?.())
       .catch((failure: unknown) => setProblem(reasonOf(failure)))
   return (
-    <section className="sf ap" aria-label={`Autopilot of ${project ?? 'bugs without a feature'}`}>
-      <header className="ap-head">
-        <h3>Autopilot · {project ?? 'bugs without a feature'}</h3>
+    <section className="sf apt" aria-label={`Autopilot of ${project ?? 'bugs without a feature'}`}>
+      <header className="apt-head">
+        {titled && <h3>Autopilot · {project ?? 'bugs without a feature'}</h3>}
         <span className="sf-muted">{headerText(policy)}</span>
         <div className="sf-right">
           <Btn onClick={pause} title={data.paused ? 'Autopilot goes on in every project' : 'In every project: what runs finishes, nothing new starts'}>
@@ -210,7 +213,7 @@ export const AutopilotTable = ({ project, onChanged }: { project: string | null;
           const dropped = data.project?.dropped[row.id]
           const level = policy.levels[row.id]
           return (
-            <li className={draft.levels?.[row.id] && draft.levels[row.id] !== saved.levels[row.id] ? 'ap-row ap-changed' : 'ap-row'} key={row.id} data-action={row.id}>
+            <li className={draft.levels?.[row.id] && draft.levels[row.id] !== saved.levels[row.id] ? 'apt-row apt-changed' : 'apt-row'} key={row.id} data-action={row.id}>
               <div>
                 <b>{row.name}</b>
                 <div className="sf-row-detail">{row.note}</div>
@@ -221,7 +224,7 @@ export const AutopilotTable = ({ project, onChanged }: { project: string | null;
                   </div>
                 )}
                 {record?.canPromote && level === 'ask' && (
-                  <button type="button" className="ap-promote" onClick={() => setDraft(withLevel(draft, row.id, 'self'))}>
+                  <button type="button" className="apt-promote" onClick={() => setDraft(withLevel(draft, row.id, 'self'))}>
                     It earned it: let it run by itself
                   </button>
                 )}
@@ -232,7 +235,7 @@ export const AutopilotTable = ({ project, onChanged }: { project: string | null;
         })}
       </ul>
       {changes && (
-        <div className="ap-save" role="status">
+        <div className="apt-save" role="status">
           <Strip
             title="Preview"
             action={
@@ -251,17 +254,13 @@ export const AutopilotTable = ({ project, onChanged }: { project: string | null;
         </div>
       )}
       <Problem text={problem} />
-      <div className="sf-next ap-limits">
+      <div className="sf-next">
         <div>
-          <b>
-            Daily limits · {data.limits.runsPerDay} runs, ${data.limits.budgetPerDay}
-          </b>
+          <b>{limitsText(data)}</b>
           <div className="sf-row-detail">
             all projects · {data.today.runs} {data.today.runs === 1 ? 'run' : 'runs'}, ${data.today.cost.toFixed(2)} today · build slices and your own runs do not count
           </div>
-          <div className="sf-row-detail">
-            Messages leave {daysText(data.workHours.days)}, {data.workHours.from} to {data.workHours.to}
-          </div>
+          <div className="sf-row-detail">{hoursText(data.workHours)}</div>
         </div>
         <div className="sf-right">
           <Btn onClick={() => setLimits(true)}>Change</Btn>

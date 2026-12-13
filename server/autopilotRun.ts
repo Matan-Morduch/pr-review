@@ -226,9 +226,13 @@ const recordsOf = async (project: string, levels: Levels) => {
 
 const previewFor = async (project: string, policy: Policy): Promise<string> => {
   const store = await readAutopilot()
-  const done = answered(project, (await readProposals()).proposals, await readQueue())
+  const { proposals } = await readProposals()
+  const done = answered(project, proposals, await readQueue())
   const candidates = (await candidatesFor(project, policy)).filter((candidate) => !done.has(candidate.key))
-  return previewText(planOf(candidates, await contextOf(store, policy, null)))
+  const plan = planOf(candidates, await contextOf(store, policy, null))
+  // What you are asked already is not news.
+  const asked = new Set(proposals.filter((proposal) => proposal.state === 'open').map((proposal) => proposal.key))
+  return previewText({ ...plan, propose: plan.propose.filter((candidate) => !asked.has(candidate.key)) })
 }
 
 export const autopilotStatus = async (project: string | null) => {

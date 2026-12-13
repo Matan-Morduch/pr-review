@@ -1,3 +1,4 @@
+import { AutopilotHead } from '../AutopilotHead'
 import { useEffect, useState } from 'react'
 import { fetchPeople, fetchSlackChannels, loadSlackChannels } from '../../api'
 import { AREA_LABEL, type DeskArea, isDeskArea } from '../../hub/desk'
@@ -157,6 +158,7 @@ export const Projects = () => {
               detail={detail(project)}
               actions={
                 <>
+                  <AutopilotHead project={project.ticket} withSwitch={false} />
                   <Btn look="ghost" onClick={() => setEditing(project.ticket)} aria-label={`Edit ${project.ticket}`}>
                     Edit
                   </Btn>

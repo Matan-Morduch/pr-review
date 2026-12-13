@@ -27,6 +27,8 @@ const badText = (bad: Record<BadNews, number>): string => {
 }
 
 // What a row did in this project, read from the event log. Only good runs earn a promotion: at most one in twenty may have gone wrong.
+const READS: ReadonlySet<ActionId> = new Set(['investigate', 'check-demo', 'scan', 'run-command', 'rollout-retry'])
+
 export const recordOf = (events: readonly AppEvent[], project: string, action: ActionId, level: Level): RowRecord | null => {
   const undone = undoneTimes([...events])
   let accepted = 0
@@ -47,7 +49,7 @@ export const recordOf = (events: readonly AppEvent[], project: string, action: A
   const wrong = dismissed + Object.values(bad).reduce((sum, count) => sum + count, 0)
   const canPromote = level === 'ask' && rowOf(action).levels.includes('self') && runs >= PROMOTE_AFTER && wrong * PROMOTE_AFTER <= runs
   const head = [offered > 0 && `${accepted} of ${offered} accepted`, byItself > 0 && `${byItself} by itself`].filter(Boolean).join(', ')
-  return { accepted, dismissed, byItself, bad, canPromote, text: `${head}, ${badText(bad)}` }
+  return { accepted, dismissed, byItself, bad, canPromote, text: READS.has(action) ? head : `${head}, ${badText(bad)}` }
 }
 
 const dayOf = (at: number): string => {

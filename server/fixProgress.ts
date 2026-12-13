@@ -4,7 +4,7 @@ import type { HubPr } from '../src/hub/hub.ts'
 import { samePerson } from '../src/hub/hubFold.ts'
 import { type DevTestCase, fixAttempts, type FixFacts, fixOverview, type FixPrInput, type FixPrRow, type FixQueue, prNumberOfUrl, retryOf } from '../src/work/fixProgress.ts'
 import { fixTicketOf } from '../src/work/work.ts'
-import { automationState, livePr, type LivePr, pollProject, trackMergedFix, trackQueueMerge, watchNewProject } from './automation.ts'
+import { automationState, livePr, type LivePr, pollProject, trackMergedFix, trackQueueMerge, watchStandaloneFix } from './automation.ts'
 import { loadHub, qaCreatorIds } from './hub.ts'
 import { listMergeQueue, type MergeEntry, onQueueMerged } from './mergeQueue.ts'
 import { allJobs, requestJob } from './jobs.ts'
@@ -113,7 +113,7 @@ export const refix = async (id: string): Promise<FixView> => {
 
 export const watchFix = async (id: string): Promise<FixView> => {
   const { ticket } = await fixOf(id)
-  await watchNewProject(ticket, true)
+  await watchStandaloneFix(ticket)
   await pollProject(ticket)
   return loadFixProgress(id)
 }

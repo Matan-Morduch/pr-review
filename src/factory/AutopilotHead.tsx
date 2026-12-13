@@ -1,0 +1,31 @@
+import { useState } from 'react'
+import { headerText } from './autopilot'
+import { changesOf, readDraft, writeDraft } from './autopilotDraft'
+import { type AutopilotStatus, AutopilotTable } from './AutopilotTable'
+import { useResource } from './shell/api'
+import { Btn, Sheet, Switch } from './ui/kit'
+
+// The one line about Autopilot on a project: what it may do, and its switch. Both open the table, where a preview comes before the save.
+export const AutopilotHead = ({ project, withSwitch = true }: { project: string; withSwitch?: boolean }) => {
+  const { data, reload } = useResource<AutopilotStatus>(`/autopilot?project=${encodeURIComponent(project)}`)
+  const [open, setOpen] = useState(false)
+  const policy = data?.project
+  if (!policy) return null
+  const flip = () => {
+    writeDraft(window.localStorage, project, changesOf({ ...readDraft(window.localStorage, project), on: !policy.on }, policy))
+    setOpen(true)
+  }
+  return (
+    <span className="apt-chip">
+      <Btn look="ghost" aria-label={`Autopilot of ${project}: ${headerText(policy)}`} onClick={() => setOpen(true)}>
+        Autopilot · {data.paused ? 'paused' : headerText(policy)}
+      </Btn>
+      {withSwitch && <Switch on={policy.on} label={`Autopilot of ${project}`} onChange={flip} />}
+      {open && (
+        <Sheet title={`Autopilot of ${project}`} wide onClose={() => setOpen(false)} actions={<Btn onClick={() => setOpen(false)}>Done</Btn>}>
+          <AutopilotTable project={project} titled={false} onChanged={reload} />
+        </Sheet>
+      )}
+    </span>
+  )
+}
