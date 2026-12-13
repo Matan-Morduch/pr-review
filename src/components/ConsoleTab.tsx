@@ -1,3 +1,4 @@
+import { plainAnswer, plainTool } from '../lib/plainRun'
 import { ActionButton } from './ActionButton'
 import { BtwPanel } from './BtwPanel'
 import { btwQuestion, isBtw } from '../lib/btw'
@@ -118,7 +119,7 @@ const Item = ({ item, to }: { item: ConsoleItem; to: ToOrchestrator }) => {
       <details className="console-item console-tools">
         <summary>
           {item.lines.length} tool call{item.lines.length === 1 ? '' : 's'}
-          <span className="muted"> · {item.lines[item.lines.length - 1]}</span>
+          <span className="muted"> · {plainTool(item.lines[item.lines.length - 1])}</span>
         </summary>
         {item.lines.map((line, position) => (
           <div className="run-event run-tool" key={position}>
@@ -362,7 +363,7 @@ export const ConsoleTab = ({ review, pr, draft, onDraft, onBack, focus, onToggle
             )}
             {liveEvents.map((event) => (
               <div className={`run-event run-${event.t}`} key={event.seq}>
-                {event.t === 'text' ? <ClaudeText text={event.text} /> : event.text}
+                {event.t === 'text' ? <ClaudeText text={plainAnswer(event.text)} /> : event.t === 'tool' ? <span title={event.text}>{plainTool(event.text)}</span> : event.text}
               </div>
             ))}
           </div>

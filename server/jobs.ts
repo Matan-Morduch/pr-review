@@ -1,3 +1,4 @@
+import { activityWords } from '../src/lib/plainRun.ts'
 import { registerTimer } from './timers.ts'
 import { events } from './events.ts'
 import { randomUUID } from 'node:crypto'
@@ -83,7 +84,7 @@ const RUN_ACTIVITY = 140
 const lastActivity = (id: string): string => {
   const events = currentRun(jobKey(id))?.events ?? []
   const last = events.filter((event) => event.t === 'tool' || event.t === 'text').at(-1)
-  return last ? last.text.replace(/\s+/g, ' ').trim().slice(0, RUN_ACTIVITY) : ''
+  return last ? activityWords(last).replace(/\s+/g, ' ').trim().slice(0, RUN_ACTIVITY) : ''
 }
 
 const withProgress = (job: Job) => ({ ...job, steps: stepsView(job.kind, reachedOf(job), job.stopped ? 'failed' : job.state) })

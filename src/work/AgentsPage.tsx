@@ -1,3 +1,4 @@
+import { plainTool } from '../lib/plainRun'
 import { BtwPanel } from '../components/BtwPanel'
 import { BtwHint } from '../components/BtwHint'
 import { btwQuestion, isBtw } from '../lib/btw'
@@ -289,7 +290,9 @@ export const AgentConsolePage = ({ id }: { id: string }) => {
             item.type === 'tools' ? (
               <div className="agent-tools" key={index}>
                 {item.lines.slice(-6).map((line, position) => (
-                  <div key={position}>{line}</div>
+                  <div key={position} title={line}>
+                    {plainTool(line)}
+                  </div>
                 ))}
                 {item.lines.length > 6 && <div className="muted">and {item.lines.length - 6} earlier tool calls</div>}
               </div>

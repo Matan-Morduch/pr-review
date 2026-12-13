@@ -245,6 +245,26 @@ const clone = path.join(root, 'home', 'dev-vm', 'mono')
 for (const entry of branches) git(clone, 'worktree', 'add', '-q', '-B', entry.head, path.join(root, 'home', 'dev-vm', 'wt', String(entry.number)), `origin/${entry.head}`)
 git(path.join(root, 'home', 'homebox', 'mono'), 'worktree', 'add', '-q', '-B', 'ret-s6', path.join(root, 'home', 'homebox', 'wt', '14740'), 'origin/ret-s6')
 
+const transcript = (host, cwd, sessionId, entries) => {
+  const folder = path.join(root, 'home', host, '.claude', 'projects', cwd.replace(/[^A-Za-z0-9]/g, '-'))
+  mkdirSync(folder, { recursive: true })
+  const lines = entries.map(([role, content], at) => ({ sessionId, cwd, timestamp: ago(3 * HOUR - at * MIN), type: role, message: { role, content } }))
+  writeFileSync(path.join(folder, `${sessionId}.jsonl`), `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`)
+}
+const said = (text) => ['assistant', [{ type: 'text', text }]]
+const used = (name, input) => ['assistant', [{ type: 'tool_use', id: `t-${name}`, name, input }]]
+transcript('dev-vm', clone, uuid('bug-9112'), [
+  ['user', 'Investigate bug ANCR-9112.'],
+  used('Read', { file_path: `${clone}/services/billing/fee.go` }),
+  used('Bash', { command: `cd ${clone} && git log -5 --format='%h %s' -- services/billing/fee.go` }),
+  said('[step:cause] The late fee always rounds to 2 decimals.\n\n{"area": "backend", "sure": true, "summary": "The late fee always rounds to 2 decimals, so a 3-decimal currency rounds up.", "example": "A fee of 1.234 KWD shows 1.24."}'),
+])
+transcript('dev-vm', target(14737).cwd, uuid('pr-14737'), [
+  ['user', 'Handle the review comments of #14737.'],
+  used('Bash', { command: 'cd services && CI=1 go test ./billing/... ./returns/... 2>&1 | tail -20' }),
+  said('{"replies": [{"id": 1, "status": "question", "text": "Should the activity log keep the old event name for returned invoices?"}], "summary": "Did 1 of 1."}'),
+])
+
 save('herdr.json', { 'dev-vm': [{ name: 'ancr-5737-s4', agent: 'claude', agent_status: 'blocked', pane_id: 'p-1', workspace_label: 'ancr-5737-s4', terminal_title_stripped: 'Keep the return button on cancelled invoices?' }] })
 save('later.json', { 14790: lateFeeFix })
 save('answers.json', JSON.parse(readFileSync(new URL('./answers.json', import.meta.url), 'utf8')))

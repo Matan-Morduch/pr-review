@@ -1,3 +1,4 @@
+import { plainTool } from '../lib/plainRun'
 import { useEffect, useMemo, useState } from 'react'
 import { cancelQueuedRun, fetchOrchestrator, fetchReview, startOrQueueClaudeRun } from '../api'
 import { ActionButton } from '../components/ActionButton'
@@ -271,7 +272,7 @@ export const RestackRun = ({ runRef, onDone }: { runRef: string; onDone: () => v
         {running && <span className="spinner" />}
         {running ? `Claude is restacking · ${formatDuration(elapsed)}` : run.status === 'done' ? 'Restack finished' : 'Restack failed'}
       </div>
-      {running && latest && <div className="muted review-status-tool">{latest}</div>}
+      {running && latest && <div className="muted review-status-tool" title={latest}>{plainTool(latest)}</div>}
       {!running && run.result && <ClaudeText text={run.result} />}
       <a href={`?pr=${encodeURIComponent(runRef)}&tab=console`}>Open the console of that session</a>
     </div>

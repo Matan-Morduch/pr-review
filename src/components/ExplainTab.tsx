@@ -1,3 +1,4 @@
+import { plainTool } from '../lib/plainRun'
 import { useEffect, useRef } from 'react'
 import { explainPageUrl, type PrData } from '../api'
 import { keyPressed } from '../lib/settings'
@@ -86,7 +87,7 @@ export const ExplainTab = ({ data, explain, worktreePath, focus, onToggleFocus }
             <span className="spinner" />
             Claude is writing the walkthrough page · {formatDuration(elapsed)}
           </div>
-          <div className="muted review-status-tool">{latestTool ?? 'This usually takes several minutes. You can leave this page; it keeps going.'}</div>
+          <div className="muted review-status-tool" title={latestTool}>{latestTool ? plainTool(latestTool) : 'This usually takes several minutes. You can leave this page; it keeps going.'}</div>
         </div>
       )}
       {view && !page && !running && (
