@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { type ClaudeRun, claudeEventsUrl, type RunEvent } from '../api'
+import { type ClaudeRun, claudeEventsUrl, type QueuedClaudeRun, type RunEvent } from '../api'
 
 type StreamMessage =
-  | { type: 'snapshot'; run: ClaudeRun | null }
+  | { type: 'snapshot'; run: ClaudeRun | null; queued?: QueuedClaudeRun | null }
+  | { type: 'queued'; queued: QueuedClaudeRun | null }
   | { type: 'start'; run: ClaudeRun }
   | {
       type: 'event'
@@ -13,7 +14,21 @@ type StreamMessage =
       event: RunEvent
     }
 
+interface StreamState {
+  run: ClaudeRun | null
+  queued: QueuedClaudeRun | null
+}
+
+const EMPTY: StreamState = { run: null, queued: null }
+
+const reduceStream = (state: StreamState, message: StreamMessage): StreamState => {
+  if (message.type === 'queued') return { ...state, queued: message.queued }
+  if (message.type === 'snapshot') return { run: message.run, queued: 'queued' in message ? (message.queued ?? null) : state.queued }
+  return { ...state, run: reduce(state.run, message) }
+}
+
 const reduce = (run: ClaudeRun | null, message: StreamMessage): ClaudeRun | null => {
+  if (message.type === 'queued') return run
   if (message.type !== 'event') return message.run
   if (!run || run.id !== message.runId || run.events.some((event) => event.seq === message.event.seq)) return run
   return {
@@ -25,10 +40,10 @@ const reduce = (run: ClaudeRun | null, message: StreamMessage): ClaudeRun | null
   }
 }
 
-export const useRunStream = (url: string | null): ClaudeRun | null => {
-  const [run, setRun] = useState<ClaudeRun | null>(null)
+const useStream = (url: string | null): StreamState => {
+  const [state, setState] = useState<StreamState>(EMPTY)
   useEffect(() => {
-    setRun(null)
+    setState(EMPTY)
     if (!url) return
     let source: EventSource | null = null
     const open = () => {
@@ -36,7 +51,7 @@ export const useRunStream = (url: string | null): ClaudeRun | null => {
       source = new EventSource(url)
       source.onmessage = (event) => {
         const message = JSON.parse(event.data) as StreamMessage
-        setRun((current) => reduce(current, message))
+        setState((current) => reduceStream(current, message))
       }
     }
     const close = () => {
@@ -51,7 +66,11 @@ export const useRunStream = (url: string | null): ClaudeRun | null => {
       close()
     }
   }, [url])
-  return run
+  return state
 }
 
+export const useRunStream = (url: string | null): ClaudeRun | null => useStream(url).run
+
 export const useClaudeRun = (ref: string | null): ClaudeRun | null => useRunStream(ref ? claudeEventsUrl(ref) : null)
+
+export const useClaudeRunAndQueue = (ref: string | null): StreamState => useStream(ref ? claudeEventsUrl(ref) : null)

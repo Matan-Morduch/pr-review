@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { fetchOrchestrator, fetchReview, startClaudeRun } from '../api'
+import { cancelQueuedRun, fetchOrchestrator, fetchReview, startOrQueueClaudeRun } from '../api'
 import { ActionButton } from '../components/ActionButton'
 import { ClaudeText } from '../components/Markdown'
 import { formatDuration, useElapsed } from '../lib/duration'
 import type { ReviewTarget } from '../review/types'
-import { useClaudeRun } from '../review/useClaudeRun'
+import { useClaudeRunAndQueue } from '../review/useClaudeRun'
 import { shortTitle, StatusDot } from './Chrome'
 import { type HubPr, type HubProject, parallelGroups, prLink, railsOf, restackPlan, showingStatuses, STATUS_ACTION, STATUS_LABEL, STATUS_SHORT, statusCounts, summaryOf, treeRows } from './hub'
 import { restackPrompt } from './prompts'
@@ -185,7 +185,7 @@ export const RestackDialog = ({ project, onClose, onStarted }: RestackProps) => 
     if (!root || !rootRef || !target) return
     setStarting(true)
     try {
-      await startClaudeRun(rootRef, { kind: 'restack', prompt: restackPrompt(root.repo, steps), path: target.cwd, sessionId: target.sessionId, resume: target.started })
+      await startOrQueueClaudeRun(rootRef, { kind: 'restack', prompt: restackPrompt(root.repo, steps), path: target.cwd, sessionId: target.sessionId, resume: target.started })
       onStarted(rootRef)
     } catch (error) {
       setFailure(error instanceof Error ? error.message : String(error))
@@ -216,6 +216,7 @@ export const RestackDialog = ({ project, onClose, onStarted }: RestackProps) => 
             <li>Each branch is force-pushed with lease: if someone else pushed to it meanwhile, that branch is skipped and reported.</li>
             <li>A conflict Claude cannot resolve safely stops the run there. Branches already done stay done; the rest stay as they are.</li>
             <li>An approved PR flips to “Changed since approval” only if its own diff changed.</li>
+            <li>If Claude is already working in #{root?.number}, the restack waits and starts on its own when that run finishes, with the plan as it stands then.</li>
           </ul>
           {target === null && root && (
             <div className="banner">
@@ -239,13 +240,29 @@ export const RestackDialog = ({ project, onClose, onStarted }: RestackProps) => 
 }
 
 export const RestackRun = ({ runRef, onDone }: { runRef: string; onDone: () => void }) => {
-  const run = useClaudeRun(runRef)
+  const { run, queued } = useClaudeRunAndQueue(runRef)
+  const waiting = queued?.kind === 'restack' ? queued : null
   const running = run?.kind === 'restack' && run.status === 'running'
   const elapsed = useElapsed(running ? (run?.startedAt ?? null) : null)
-  const finished = run?.kind === 'restack' && run.status !== 'running'
+  const finished = !waiting && run?.kind === 'restack' && run.status !== 'running'
   useEffect(() => {
     if (finished) onDone()
   }, [finished, onDone])
+  const number = runRef.split('#')[1]
+  if (waiting) {
+    return (
+      <div className={`review-status ${waiting.skipped ? 'review-status-done' : 'review-status-working'}`}>
+        <div className="review-status-title">
+          {!waiting.skipped && <span className="spinner" />}
+          {waiting.skipped ? 'Queued restack did not start' : `Restack queued · waits for Claude's ${waiting.waitingOnKind ?? 'current'} run in #${number}`}
+        </div>
+        {waiting.skipped ? <div className="muted">{waiting.skipped}</div> : <div className="muted">It starts on its own when that run finishes.</div>}
+        <ActionButton className="btn" onClick={() => cancelQueuedRun(runRef).then(() => (waiting.skipped ? onDone() : undefined))}>
+          {waiting.skipped ? 'Dismiss' : 'Cancel the queued restack'}
+        </ActionButton>
+      </div>
+    )
+  }
   if (!run || run.kind !== 'restack') return null
   const latest = run.events.filter((event) => event.t === 'tool').slice(-1)[0]?.text
   return (
