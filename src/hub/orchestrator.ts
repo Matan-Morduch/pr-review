@@ -1,4 +1,6 @@
 import type { HubProject } from './hub'
+import { UNTRUSTED_RULE } from '../lib/untrusted'
+import { keptForMatan } from '../work/runAsYou'
 
 export const ORCHESTRATOR_MODEL = 'claude-opus-5-5'
 
@@ -83,10 +85,11 @@ export const parseActions = (answer: string): { text: string; actions: Orchestra
       return ''
     })
     .replace(RUN_BLOCK, (_whole, cwd: string, why: string, command: string, at: number) => {
+      if (command.trim() && keptForMatan(command)) return `(Claude asked for this command, which the repo keeps for you, so the app does not offer it: ${command.trim().slice(0, 300)})`
       if (command.trim()) found.push({ at: at + 4e9, action: { kind: 'command', ticket: '', cwd, why: why.trim(), text: command.trim().slice(0, MAX_COMMAND), status: 'proposed' } })
       return ''
     })
-  return { text: found.length > 0 ? text.replace(/\n{3,}/g, '\n\n').trim() : answer, actions: found.sort((left, right) => left.at - right.at).map((entry) => entry.action) }
+  return { text: text !== answer ? text.replace(/\n{3,}/g, '\n\n').trim() : answer, actions: found.sort((left, right) => left.at - right.at).map((entry) => entry.action) }
 }
 
 export const ACTION_RULE = [
@@ -97,7 +100,7 @@ export const ACTION_RULE = [
   '- To reply in a Slack thread, add <slack-reply thread="https://….slack.com/archives/C…/p…">the exact reply</slack-reply>. After Matan clicks Send, the app hands it back to you to post once with your Slack tool.',
   'Comments, Slack replies and moves to Done or Canceled always wait for Matan\'s click, even with automatic actions on. Write comments and replies final: Matan sees and sends exactly that text.',
   'Closing a ticket never closes its open sub-tickets: the app moves any that Linear closes back to their state. To close a sub-ticket, propose its own move.',
-  '- When a command has to be run by Matan himself (a step the repo or its hooks leave to a human, such as re-keying a lint baseline), add <run-as-you cwd="/absolute/folder/on/your/machine" why="one line: what it changes">the exact shell command</run-as-you>. The app shows it with a button; after his click it runs in that folder on your machine as him, and brings you the exit code and the output. Matan works only in the app: never ask him to use a terminal or the ! shortcut, which does not exist here. Use it only for what you may not do yourself, keep it to the smallest command, and never put secrets in it.',
+  '- When a command has to be run by Matan himself (a step the repo or its hooks leave to a human, such as accepting a lint rule), add <run-as-you cwd="/absolute/folder/on/your/machine" why="one line: what it changes">the exact shell command</run-as-you>. The app shows it with a button; after his click it runs in that folder on your machine as him, and brings you the exit code and the output. Matan works only in the app: never ask him to use a terminal or the ! shortcut, which does not exist here. Use it only for what you may not do yourself, keep it to the smallest command, and never put secrets in it. Never ask this way for `yarn update-baseline`, a merge, marking a pull request ready, a push to master or a force push: the app refuses those, so say in plain words what is needed.',
   'Put these blocks at the end of your answer and say in plain words what they will do. Do not claim you did it: the app does it after the click.',
 ].join('\n')
 
@@ -153,7 +156,8 @@ Rules:
 - Each pull request has its own Claude session that does the code work. When code work is needed, say which PR's session should do it and write the exact message for that session in a send-to-pr block (explained under the project state). The app hands it over.
 - You may read the repository you are started in, and use read-only commands (git log, git diff, gh pr view) to answer.
 - Every message starts with the current project state, made by the app. Trust it over your memory of earlier messages.
-- Answer short and concrete. Lead with the conclusion. When something is unknown, say so.`
+- Answer short and concrete. Lead with the conclusion. When something is unknown, say so.
+- ${UNTRUSTED_RULE}`
 
 const LEAD_ROLE = (project: HubProject) => `From now on you are also the lead of project ${project.ticket}${project.title && project.title !== project.ticket ? ` ("${project.title}")` : ''} in Matan's PR review app. You wrote its spec, plan and tasks and built its stack, so you keep the whole feature in view: its tickets, the pull requests of your stack, how they are stacked, what waits on what, and what should happen next. Matan talks to you from the project's console as well as from the work page; it is one conversation.
 
@@ -164,7 +168,8 @@ Rules:
 - You change tickets, start agents, comment on tickets and reply in Slack only with the blocks explained under the project state, never any other way. You never post to Slack or Linear on your own; only when the app hands you a reply Matan approved, and then exactly that text, once.
 - Keep feature-notes.md next to spec.md up to date: every ruling, every change to the stack and what is still open. A fresh lead takes over from it when this conversation grows too long.
 - Every message from the project console starts with the current project state, made by the app. Trust it over your memory of earlier messages.
-- Answer short and concrete. Lead with the conclusion. When something is unknown, say so.`
+- Answer short and concrete. Lead with the conclusion. When something is unknown, say so.
+- ${UNTRUSTED_RULE}`
 
 const prLine = (pr: HubProject['prs'][number], sessionOf: (number: number) => string | null) => {
   const state = pr.state === 'open' && pr.draft ? 'draft' : pr.state

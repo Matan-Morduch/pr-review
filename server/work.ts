@@ -862,7 +862,7 @@ finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host
   const onFinish = afterWork(followUp)
   startRun(
     key,
-    { kind: step === 'reply' ? 'job:handover' : `work:${step}`, prompt, path: cwd, sessionId, resume, host: machine.host },
+    { kind: `work:${step}`, prompt, path: cwd, sessionId, resume, host: machine.host },
     (status, result, run) => {
       void change(id, (current) => (team ? { ...current, teamStarted: current.teamStarted || status === 'done' } : { ...current, started: current.started || status === 'done', freshLead: status === 'done' ? undefined : current.freshLead })).then(() => onFinish(status, result, run))
     },

@@ -1,3 +1,4 @@
+import { untrusted, UNTRUSTED_RULE } from '../lib/untrusted'
 import { RUN_AS_YOU_RULE } from './runAsYou'
 import { BUG_TICKET_FORMAT } from '../hub/jobs'
 import type { SideTurn } from '../lib/btw'
@@ -5,7 +6,7 @@ import type { Answer, DesignBoard, LaunchMode, Question, Slice, WorkItem } from 
 import { answersText } from './work'
 
 export const SAFETY =
-  'Rules for this whole conversation: never merge a pull request, never mark one ready for review, never touch production (no writes to production databases, services or settings), and never post to Slack or write to Linear unless the step you are given says so in plain words. Pull requests you open are drafts. Matan reads your answers in the PR Review app.'
+  `Rules for this whole conversation: never merge a pull request, never mark one ready for review, never touch production (no writes to production databases, services or settings), and never post to Slack or write to Linear unless the step you are given says so in plain words. Pull requests you open are drafts. Matan reads your answers in the PR Review app. ${UNTRUSTED_RULE}`
 
 export const ANSWER_LAST = 'End your answer with one line of JSON and nothing after it, in exactly the shape below.'
 
@@ -22,6 +23,16 @@ const designText = (boards: readonly DesignBoard[], dir: string | null) =>
 const TITLE_RULE = (item: WorkItem) =>
   `This work has no name yet. Start your first answer with one line: [title] followed by 3 to 8 words that say what the work is about, the way a ticket title would${item.kind === 'ticket' && item.ticket ? `, starting with ${item.ticket} and then the ticket's subject` : ''}. Name the goal, not the first words of Matan's notes and not a link.`
 
+export const ALERT_NOTES = 'From the alert “'
+const MATAN_ADDS = '\n\nMatan adds: '
+
+// "Turn into an idea" fills the notes with the findings of an alert; only what stands after "Matan adds" is his.
+const notesText = (notes: string): string => {
+  if (!notes.startsWith(ALERT_NOTES)) return `Matan's notes:\n${notes}`
+  const added = notes.lastIndexOf(MATAN_ADDS)
+  return [untrusted('the findings on an alert', added < 0 ? notes : notes.slice(0, added)), added < 0 ? '' : `Matan's notes:\n${notes.slice(added + MATAN_ADDS.length)}`].filter(Boolean).join('\n')
+}
+
 export const workIntro = (item: WorkItem, filesDir: string, worktree: string) =>
   [
     SAFETY,
@@ -36,7 +47,7 @@ export const workIntro = (item: WorkItem, filesDir: string, worktree: string) =>
     '',
     `Your git worktree for this work is ${worktree}. Make every change there, never in another checkout.`,
     `Links Matan gave:\n${linksText(item)}`,
-    item.notes.trim() ? `Matan's notes:\n${item.notes.trim()}` : 'Matan wrote no notes yet.',
+    item.notes.trim() ? notesText(item.notes.trim()) : 'Matan wrote no notes yet.',
     item.design.length > 0 ? designText(item.design, filesDir.replace(/files$/, 'design')) : '',
     item.files.length > 0 ? `Files from Matan, saved in ${filesDir}: ${item.files.map((file) => file.name).join(', ')}` : '',
     item.title.trim() ? '' : TITLE_RULE(item),

@@ -248,7 +248,7 @@ const checkOne = async (key: string): Promise<void> => {
     const followUp: FixFollowUp = { type: 'merge-fix', ref, what: 'judge', sha: pr.headRefOid }
     const started = startRun(
       key,
-      mergeQueueRun(judgePrompt({ number: ref.number, headRef: pr.headRefName, baseRef: pr.baseRefName }, approvedSha, pr.headRefOid), target, hostOfPr(ref)),
+      mergeQueueRun(judgePrompt({ number: ref.number, headRef: pr.headRefName, baseRef: pr.baseRefName }, approvedSha, pr.headRefOid), target, hostOfPr(ref), 'merge-judge'),
       afterMergeFix(followUp),
       followUp,
     )
@@ -261,7 +261,7 @@ const checkOne = async (key: string): Promise<void> => {
     const followUp: FixFollowUp = { type: 'merge-fix', ref, what: 'checks' }
     const started = startRun(
       key,
-      mergeQueueRun(checkFixPrompt({ number: ref.number, headRef: pr.headRefName, baseRef: pr.baseRefName }, attempt, entry.hint ?? ''), target, hostOfPr(ref)),
+      mergeQueueRun(checkFixPrompt({ number: ref.number, headRef: pr.headRefName, baseRef: pr.baseRefName }, attempt, entry.hint ?? ''), target, hostOfPr(ref), 'merge-checks'),
       afterMergeFix(followUp),
       followUp,
     )
@@ -273,7 +273,7 @@ const checkOne = async (key: string): Promise<void> => {
     const followUp: FixFollowUp = { type: 'merge-fix', ref }
     const started = startRun(
       key,
-      mergeQueueRun(fixPrompt({ number: ref.number, headRef: pr.headRefName, baseRef: pr.baseRefName }, step.why, entry.hint ?? ''), target, hostOfPr(ref)),
+      mergeQueueRun(fixPrompt({ number: ref.number, headRef: pr.headRefName, baseRef: pr.baseRefName }, step.why, entry.hint ?? ''), target, hostOfPr(ref), 'merge-fix'),
       afterMergeFix(followUp),
       followUp,
     )

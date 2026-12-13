@@ -1,3 +1,5 @@
+import { untrusted } from '../lib/untrusted'
+
 export type RequestStatus = 'todo' | 'undecided' | 'built' | 'declined'
 
 export interface Improvement {
@@ -148,7 +150,7 @@ export const improvementsForOrchestrator = (items: Improvement[], jobs: StageJob
     : [
         `<improvement-requests count="${items.length}">`,
         'Requests for improvements that people made on this project, kept as a list in the app. Research and builds on them are run by the app with separate Claude agents, not by you; this is their state now.',
-        ...items.map((item) => forOrchestrator(item, jobs)),
+        untrusted('requests from Slack', items.map((item) => forOrchestrator(item, jobs)).join('\n')),
         '</improvement-requests>',
       ].join('\n')
 
