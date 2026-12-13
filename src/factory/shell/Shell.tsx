@@ -10,6 +10,7 @@ import { Toasts } from '../ui/kit'
 import { useAskAgain } from '../activity/parts'
 import { PauseFooter } from '../activity/PauseFooter'
 import { useResource } from './api'
+import { listenToMacApp } from './macApp'
 import { Palette } from './Palette'
 import type { PaletteEntry } from './palette'
 import { Pinned, toneOfPr } from './Pinned'
@@ -54,6 +55,7 @@ export const Shell = ({ route, children, commands = [] }: { route: Route; childr
     // The count in front of it is added by DeskWatch, on every page.
     document.title = 'Software Factory'
   }, [])
+  useEffect(listenToMacApp, [])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const step = keyPressed('newWork', event) ? () => openNew() : keyPressed('palette', event) ? () => setPalette((open) => !open) : keyPressed('pageBack', event) && canGoBack() ? () => window.history.back() : keyPressed('pageForward', event) && canGoForward() ? () => window.history.forward() : null

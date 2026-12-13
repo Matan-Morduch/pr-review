@@ -138,11 +138,14 @@ Gear button, top right: Integrations, Machines, Skip review, Feature flags, Key 
 ### As a Mac app
 
 ```bash
-./macos/install-app.sh   # builds ~/Applications/PR Review.app; run again if the project folder moves or macos/PRReview.swift changes
+./macos/install-app.sh   # builds ~/Applications/Software Factory.app (and removes the older PR Review.app); run again if the project folder moves or macos/PRReview.swift changes
 ```
 
 A small native app (`macos/PRReview.swift`, WebKit window) with its own icon and Dock entry. It is not a browser, so no browser shortcut collides with the tool.
 
+- It stays in the menu bar when its window is closed, with the number of things blocked on you; the Dock badge shows the same number. The menu lists the first five; a click opens one. ⌘Q stops it.
+- It is the only place notifications come from: when something new is blocked on you and you are not looking at it, outside quiet hours, once per subject in 10 minutes, several in one. A click opens the item. It asks `GET /api/notifications` every 30 seconds; what to tell is decided on the server (`src/factory/notify.ts`). Switch and quiet hours: Settings › General.
+- ⌘N opens New….
 - Opens the server on homebox (`PR_REVIEW_SERVER_URL` at install time changes the address). Only with a local address (`http://127.0.0.1:…`) it starts a server on this Mac when none runs; log in `~/Library/Application Support/pr-review/server.log`.
 - Links to GitHub open in your default browser.
 - Menu: Reload (⌘R), Open in Browser (⇧⌘O), zoom (⌘+ / ⌘- / ⌘0). Right-click → Inspect Element for dev tools.

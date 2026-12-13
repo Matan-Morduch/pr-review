@@ -1,3 +1,5 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
 import { startFlow } from './scene.mjs'
 
 const { page, scene, see, gone, go, api, finish } = await startFlow('navigate')
@@ -109,6 +111,38 @@ await scene('Notifications: Mac menu bar and quiet hours', async () => {
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await see(/21:30 to 08:00/)
   expect('the saved quiet hours', (await values()).quietHours.from, '21:30')
+})
+await scene('The menu bar reads the same count as the Inbox, and starts without old news', async () => {
+  const [inbox, bar] = [await api('/inbox'), await api('/notifications')]
+  expect('the count', bar.count, inbox.count)
+  expect('the first answer', bar.notice, null)
+})
+await scene('Something new that blocks you is told once, unless you look at it', async () => {
+  const settings = await api('/settings')
+  await api('/settings', { revision: settings.revision, values: { quietHours: { ...settings.values.quietHours, on: false } } }, 'PUT')
+  const { until } = await api('/notifications')
+  const file = path.join(process.env.E2E_SANDBOX, 'data', 'merge-queue.json')
+  const queue = JSON.parse(readFileSync(file, 'utf8'))
+  const entries = queue.entries.map((entry) => (entry.number === 14736 ? { ...entry, state: 'stopped', needsYou: true, note: 'a check failed twice' } : entry))
+  writeFileSync(file, JSON.stringify({ ...queue, entries }))
+  await page.waitForTimeout(2000)
+  await api('/inbox')
+  await page.waitForTimeout(500)
+  const told = await api(`/notifications?since=${until}`)
+  if (!/14736/.test(told.notice?.title ?? '')) throw new Error(`told ${JSON.stringify(told.notice)}`)
+  expect('where it opens', new URLSearchParams(told.notice.link).get('pr'), 'anchor-g/mono#14736')
+  expect('while looking at the Inbox', (await api(`/notifications?since=${until}&viewing=${encodeURIComponent('at=inbox')}`)).notice, null)
+  expect('the next answer', (await api(`/notifications?since=${told.until}`)).notice, null)
+})
+await scene('New… from the Mac app', async () => {
+  await page.evaluate(() => window.dispatchEvent(new Event('software-factory:new')))
+  await page.getByRole('dialog').waitFor()
+  await page.keyboard.press('Escape')
+  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  await go('/?at=inbox&new=1')
+  await page.getByRole('dialog').waitFor()
+  await page.keyboard.press('Escape')
+  await go('/?at=settings')
 })
 await scene('A muted subject can be brought back', async () => {
   const row = (await api('/inbox')).blocked.find((one) => one.mutable)

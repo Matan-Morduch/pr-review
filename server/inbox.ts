@@ -237,7 +237,7 @@ export const loadInbox = async (): Promise<InboxView> => {
   const now = await factsNow()
   const inbox = inboxOf({ ...now.facts, marks: await marksFor(now) })
   if (now.loading.length === 0 && now.facts.unreachable.length === 0)
-    void events.trackBlocked(inbox.blocked.map(({ key, title }) => ({ key, title }))).catch((error: unknown) => console.error('[pr-review] could not count what is blocked', error))
+    void events.trackBlocked(inbox.blocked.map(({ key, title, item }) => ({ key, title, item }))).catch((error: unknown) => console.error('[pr-review] could not count what is blocked', error))
   return { ...inbox, at: now.facts.now, loading: now.loading }
 }
 

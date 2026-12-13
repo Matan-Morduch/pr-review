@@ -1,4 +1,5 @@
 import Cocoa
+import UserNotifications
 import WebKit
 
 let info = Bundle.main
@@ -9,8 +10,28 @@ let startURL = URL(string: environment["PR_REVIEW_URL"] ?? serverURL.absoluteStr
 let supportFolder = FileManager.default.homeDirectoryForCurrentUser
   .appendingPathComponent("Library/Application Support/pr-review")
 let maxAttempts = 120
+let appName = "Software Factory"
+let pollSeconds: TimeInterval = 30
 
-final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate {
+// What GET /api/notifications answers. The server decides what is worth a notification; this app only shows it.
+struct Notifications: Decodable {
+  struct Notice: Decodable {
+    let id: String
+    let title: String
+    let body: String
+    let link: String
+  }
+  struct Row: Decodable {
+    let title: String
+    let link: String
+  }
+  let count: Int
+  let until: String
+  let notice: Notice?
+  let blocked: [Row]
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, UNUserNotificationCenterDelegate {
   var window: NSWindow!
   var webView: WKWebView!
   var attempts = 0
@@ -19,6 +40,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
   var healthTimer: Timer?
   var misses = 0
   var banner: NSTextField?
+  var statusItem: NSStatusItem!
+  var pollTimer: Timer?
+  var since: String?
+  var linkToOpen: String?
+  var awake: NSObjectProtocol?
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
@@ -33,7 +59,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
       backing: .buffered,
       defer: false
     )
-    window.title = "PR Review"
+    window.title = appName
+    window.isReleasedWhenClosed = false
     window.center()
     window.setFrameAutosaveName("PRReviewMainWindow")
     window.contentView = webView
@@ -41,11 +68,144 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     NSApp.mainMenu = buildMenu()
     NSApp.activate(ignoringOtherApps: true)
-    showStatus("Starting PR Review…", detail: "")
+    showStatus("Starting \(appName)…", detail: "")
     connect()
+    startMenuBar()
   }
 
-  func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+  // Closing the window leaves the menu bar item, the Dock badge and the notifications running.
+  func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+    showWindow()
+    return true
+  }
+
+  @objc func showWindow() {
+    if window.isMiniaturized { window.deminiaturize(nil) }
+    window.makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps: true)
+  }
+
+  func startMenuBar() {
+    statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    statusItem.button?.image = NSImage(systemSymbolName: "tray", accessibilityDescription: appName)
+    statusItem.button?.imagePosition = .imageLeading
+    showBlocked(nil)
+    if environment["PR_REVIEW_SMOKE"] == nil && Bundle.main.bundleIdentifier != nil {
+      let center = UNUserNotificationCenter.current()
+      center.delegate = self
+      center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+    }
+    // Without this macOS slows the timer down while no window is open.
+    awake = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Watching what is blocked on you")
+    let timer = Timer(timeInterval: pollSeconds, repeats: true) { [weak self] _ in self?.poll() }
+    RunLoop.main.add(timer, forMode: .common)
+    pollTimer = timer
+    poll()
+  }
+
+  func viewing() -> String? {
+    guard showingApp, NSApp.isActive, window.isVisible, window.isKeyWindow, let url = webView.url, isOwnPage(url) else { return nil }
+    return url.query ?? ""
+  }
+
+  func poll() {
+    guard var parts = URLComponents(url: serverURL, resolvingAgainstBaseURL: false) else { return }
+    parts.path = "/api/notifications"
+    var items: [URLQueryItem] = []
+    if let since { items.append(URLQueryItem(name: "since", value: since)) }
+    if let viewing = viewing() { items.append(URLQueryItem(name: "viewing", value: viewing)) }
+    if !items.isEmpty { parts.queryItems = items }
+    guard let url = parts.url else { return }
+    var request = URLRequest(url: url)
+    request.timeoutInterval = 20
+    request.cachePolicy = .reloadIgnoringLocalCacheData
+    URLSession.shared.dataTask(with: request) { data, response, _ in
+      let isOk = (response as? HTTPURLResponse)?.statusCode == 200
+      let answer = isOk ? data.flatMap { try? JSONDecoder().decode(Notifications.self, from: $0) } : nil
+      DispatchQueue.main.async {
+        self.showBlocked(answer)
+        guard let answer else { return }
+        self.since = answer.until
+        if let notice = answer.notice { self.tell(notice) }
+      }
+    }.resume()
+  }
+
+  func showBlocked(_ answer: Notifications?) {
+    let count = answer?.count ?? 0
+    statusItem.button?.title = answer == nil ? " ?" : count > 0 ? " \(count)" : ""
+    NSApp.dockTile.badgeLabel = count > 0 ? "\(count)" : nil
+    let menu = NSMenu()
+    let add = { (title: String, action: Selector?, link: String?) in
+      let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+      item.target = action == nil ? nil : self
+      item.representedObject = link
+    }
+    let state = answer == nil ? "\(serverURL.host ?? "The server") does not answer" : count == 0 ? "Nothing is blocked on you" : "\(count) blocked on you"
+    statusItem.button?.toolTip = state
+    add(state, nil, nil)
+    for row in answer?.blocked ?? [] { add(row.title, #selector(openRow(_:)), row.link) }
+    if count > (answer?.blocked.count ?? 0) { add("Show all in the Inbox", #selector(openRow(_:)), "?at=inbox") }
+    menu.addItem(.separator())
+    add("New…", #selector(newWork), nil)
+    add("Open \(appName)", #selector(showWindow), nil)
+    menu.addItem(.separator())
+    let quit = menu.addItem(withTitle: "Quit \(appName)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+    quit.target = NSApp
+    statusItem.menu = menu
+  }
+
+  func tell(_ notice: Notifications.Notice) {
+    guard Bundle.main.bundleIdentifier != nil else { return }
+    let content = UNMutableNotificationContent()
+    content.title = notice.title
+    content.body = notice.body
+    content.sound = .default
+    content.userInfo = ["link": notice.link]
+    UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: notice.id, content: content, trigger: nil))
+  }
+
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    willPresent notification: UNNotification,
+    withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    completionHandler([.banner, .list, .sound])
+  }
+
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    didReceive response: UNNotificationResponse,
+    withCompletionHandler completionHandler: @escaping () -> Void
+  ) {
+    let link = response.notification.request.content.userInfo["link"] as? String
+    DispatchQueue.main.async { self.open(link: link ?? "?at=inbox") }
+    completionHandler()
+  }
+
+  @objc func openRow(_ sender: NSMenuItem) { open(link: sender.representedObject as? String ?? "?at=inbox") }
+
+  // Links are the part of the app's own address after its host. Anything else is not followed.
+  func open(link: String) {
+    showWindow()
+    guard link.hasPrefix("?"), let url = URL(string: "/\(link)", relativeTo: serverURL)?.absoluteURL else { return }
+    if showingApp {
+      webView.load(URLRequest(url: url))
+    } else {
+      linkToOpen = link
+      retryConnection()
+    }
+  }
+
+  @objc func newWork() {
+    showWindow()
+    let ask = "document.querySelector('.sf-app') ? (window.dispatchEvent(new Event('software-factory:new')), true) : false"
+    webView.evaluateJavaScript(ask) { result, _ in
+      if (result as? Bool) != true { self.open(link: "?at=inbox&new=1") }
+    }
+  }
 
   func connect() {
     var request = URLRequest(url: serverURL)
@@ -58,8 +218,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
   func serverAnswered(_ isUp: Bool) {
     if isUp {
+      // Two tries can both get an answer; the second must not load over the page the first one opened.
+      if showingApp { return }
       showingApp = true
-      webView.load(URLRequest(url: startURL))
+      let wanted = linkToOpen.flatMap { URL(string: "/\($0)", relativeTo: serverURL)?.absoluteURL }
+      linkToOpen = nil
+      webView.load(URLRequest(url: wanted ?? startURL))
       watchHealth()
       return
     }
@@ -273,10 +437,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
       return menu
     }
 
-    let app = submenu("PR Review")
-    add(app, "Hide PR Review", #selector(NSApplication.hide(_:)), "h", .command)
+    let app = submenu(appName)
+    add(app, "Hide \(appName)", #selector(NSApplication.hide(_:)), "h", .command)
     app.addItem(.separator())
-    add(app, "Quit PR Review", #selector(NSApplication.terminate(_:)), "q", .command)
+    add(app, "Quit \(appName)", #selector(NSApplication.terminate(_:)), "q", .command)
+
+    let file = submenu("File")
+    add(file, "New…", #selector(newWork), "n", .command)
 
     let edit = submenu("Edit")
     add(edit, "Cut", #selector(NSText.cut(_:)), "x", .command)
