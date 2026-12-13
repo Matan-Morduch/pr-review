@@ -2,6 +2,7 @@ import { ActivityPage } from './activity/ActivityPage'
 import { WorkPage } from './work/WorkPage'
 import { Empty, Title } from './ui/kit'
 import { type Route, routeOf } from './shell/routes'
+import { SettingsPage } from './settings/SettingsPage'
 import { Shell } from './shell/Shell'
 
 const TITLES: Record<Route['at'], string> = { inbox: 'Inbox', work: 'Work', activity: 'Activity', settings: 'Settings', item: 'Work item' }
@@ -16,6 +17,7 @@ const Soon = ({ route }: { route: Route }) => (
 const pageOf = (route: Route) => {
   if (route.at === 'work') return <WorkPage view={route.view} />
   if (route.at === 'activity') return <ActivityPage key={route.view} view={route.view} />
+  if (route.at === 'settings') return <SettingsPage section={route.section} />
   return <Soon route={route} />
 }
 

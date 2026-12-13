@@ -130,6 +130,8 @@ const markRow = async (key: string, body: Record<string, unknown>): Promise<Desk
   return loadDesk()
 }
 
+export const projectAreas = async (): Promise<ProjectAreas> => (await readDeskMarks()).areas ?? {}
+
 export const tagProjectArea = async (body: Record<string, unknown>): Promise<DeskView> => {
   const project = typeof body.project === 'string' ? body.project.toUpperCase() : ''
   if (!PROJECT_CODE.test(project)) throw new HttpError(400, 'Unknown project')

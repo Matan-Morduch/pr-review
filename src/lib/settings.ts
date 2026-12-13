@@ -3,6 +3,7 @@ import { prefsOf, type Prefs, readPrefs, type SharedSettings, type StoredSetting
 import { type ClickAction, type ClickKey, withClickKey } from './clickKeys'
 import { clearNotice, setNotice } from './notices'
 import { createSettingsSync, StaleSettings } from './settingsSync'
+import { watchTopics } from './stream/useTopic'
 import { type Combo, comboLabel, comboMatches, comboOf, type KeyPress, type ShortcutChoices, type ShortcutId, worksWhileTyping } from './shortcuts'
 
 export { type ClickAction, type ClickKey, CLICK_KEYS, withClickKey } from './clickKeys'
@@ -147,11 +148,7 @@ const sync = createSettingsSync({
   failed: (message) => (message ? setNotice({ id: FAILED_NOTICE, level: 'warning', title: 'Your settings were not saved on the server', text: message }) : clearNotice(FAILED_NOTICE)),
 })
 
-export const startSettingsSync = () => {
-  const pull = () => document.visibilityState === 'visible' && void sync.pull()
-  pull()
-  document.addEventListener('visibilitychange', pull)
-}
+export const startSettingsSync = () => watchTopics(['settings'], sync.pull, { downMs: 60_000 })
 
 export const useSharedSettings = () => ({ ...useSyncExternalStore(sync.subscribe, sync.state), pull: sync.pull, useMine: sync.useMine, importMine: sync.importMine, keepServer: sync.keepServer })
 export const changeShared = (edit: (values: SharedSettings) => SharedSettings): Promise<boolean> => sync.change(edit)
