@@ -4,19 +4,22 @@ import { btwQuestion, isBtw } from '../lib/btw'
 import { useBtw } from '../lib/useBtw'
 import { ClaudeAnswer } from '../components/ClaudeAnswer'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { type AgentView, fetchAgents, fetchAgentTranscript, markAgentSeen, messageAgent, retryAgent, type Transcript } from '../api'
+import { type AgentView, fetchAgents, fetchMachineLoads, fetchMachines, fetchAgentTranscript, markAgentSeen, messageAgent, retryAgent, type Transcript } from '../api'
 import { ActionButton } from '../components/ActionButton'
 import { ClaudeText } from '../components/Markdown'
 import { toConsoleItems } from '../lib/transcript'
 import { Drawer, HubTopBar } from '../hub/Chrome'
 import { projectLink } from '../hub/hub'
 import { StepTrack } from '../hub/StepTrack'
+import { groupByMachine, usageText } from '../hub/agentMachines'
+import type { MachineLoad } from '../hub/machinePick'
 import { formatDuration, useElapsed } from '../lib/duration'
 import { openPage } from '../lib/pageHistory'
 import { timeAgo } from '../lib/time'
 import './work.css'
 
 const CHECK_EVERY_MS = 5000
+const LOAD_EVERY_MS = 30000
 
 const prPage = (prUrl: string): string | null => {
   const found = /github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(prUrl)
@@ -52,7 +55,7 @@ const Working = ({ agent }: { agent: AgentView }) => {
               </>
             )}
             {' · '}
-            {agent.state === 'queued' ? `queued ${timeAgo(agent.createdAt)}` : `working for ${formatDuration(elapsed)}`}
+            {agent.state === 'queued' ? `queued ${timeAgo(agent.createdAt)}` : agent.needsYou ? 'waiting for you' : agent.startedAt ? `working for ${formatDuration(elapsed)}` : 'working'}
           </span>
         </div>
         <a className="btn" href={agent.continuedIn?.href ?? agent.href} onClick={follow(agent.continuedIn?.href ?? agent.href)}>
@@ -106,7 +109,17 @@ export const AgentsPage = () => {
     const timer = window.setInterval(() => document.visibilityState === 'visible' && void load(), CHECK_EVERY_MS)
     return () => window.clearInterval(timer)
   }, [])
+  const [machines, setMachines] = useState<{ id: string; name: string }[]>([])
+  const [loads, setLoads] = useState<MachineLoad[]>([])
+  useEffect(() => {
+    void fetchMachines(null).then((answer) => setMachines(answer.machines), () => undefined)
+    const load = () => fetchMachineLoads(false).then((answer) => setLoads(answer.loads), () => undefined)
+    void load()
+    const timer = window.setInterval(() => document.visibilityState === 'visible' && void load(), LOAD_EVERY_MS)
+    return () => window.clearInterval(timer)
+  }, [])
   const working = (agents ?? []).filter((agent) => agent.state === 'running' || agent.state === 'queued')
+  const byMachine = groupByMachine(working.map((agent) => ({ ...agent, machine: agent.machine ?? null })), machines)
   const finished = (agents ?? []).filter((agent) => agent.state !== 'running' && agent.state !== 'queued')
   return (
     <div className="app">
@@ -123,9 +136,20 @@ export const AgentsPage = () => {
         <section className="agent-group" aria-label="Working now">
           <h2>Working now</h2>
           {agents && working.length === 0 && <div className="muted agent-empty">No Claude is working right now. Every run shows up here: research, builds, fixes, investigations, PR sessions and the orchestrator.</div>}
-          {working.map((agent) => (
-            <Working key={agent.id} agent={agent} />
-          ))}
+          {machines.length === 0
+            ? working.map((agent) => <Working key={agent.id} agent={agent} />)
+            : byMachine.map((group) => (
+                <div className="agent-machine" key={group.id ?? 'other'}>
+                  <div className="agent-machine-head">
+                    <strong>{group.name}</strong>
+                    <span className="muted">{group.agents.length === 0 ? 'nothing running' : `${group.agents.length} working`}</span>
+                    <span className="muted agent-machine-usage">{usageText(loads.find((load) => load.id === group.id))}</span>
+                  </div>
+                  {group.agents.map((agent) => (
+                    <Working key={agent.id} agent={agent} />
+                  ))}
+                </div>
+              ))}
         </section>
         {finished.length > 0 && (
           <section className="agent-group" aria-label="Finished in the last day">

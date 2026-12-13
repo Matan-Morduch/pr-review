@@ -479,6 +479,7 @@ export interface AgentView {
   needsYou: boolean
   href: string
   continuedIn: { label: string; href: string } | null
+  machine?: string | null
 }
 
 export const fetchAgents = () => request<{ jobs: AgentView[]; counts: AgentCounts }>('/api/agents')

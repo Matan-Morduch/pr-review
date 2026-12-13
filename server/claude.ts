@@ -165,7 +165,7 @@ export const isValidRunRequest = (value: unknown): value is RunRequest => {
 
 export const runningKeys = (kind: string): string[] => [...runs].filter(([, run]) => run.status === 'running' && run.kind === kind).map(([key]) => key)
 
-export const activeRuns = () => [...runs].filter(([, run]) => run.status === 'running').map(([key, run]) => ({ key, kind: run.kind, startedAt: run.startedAt, survivesRestart: !run.local }))
+export const activeRuns = () => [...runs].filter(([, run]) => run.status === 'running').map(([key, run]) => ({ key, kind: run.kind, startedAt: run.startedAt, survivesRestart: !run.local, host: run.local ? null : run.host }))
 
 export const currentRun = (key: string): RunView | null => {
   const run = runs.get(key)

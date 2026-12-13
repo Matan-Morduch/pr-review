@@ -5,6 +5,10 @@ import { agentCounts, describeRun, shownAgents } from '../src/hub/agentsView.ts'
 import { reachedSteps, stepsView, withStepLinks } from '../src/hub/agentSteps.ts'
 import { taskSteps } from '../src/work/task.ts'
 import { loadHub } from './hub.ts'
+import { herdrAgents } from './herdrAgents.ts'
+import { allMachines } from './machines.ts'
+import { machineOfHost } from '../src/hub/agentMachines.ts'
+import { hostname } from 'node:os'
 
 const DEFAULT_REPO = process.env.PR_REVIEW_DEFAULT_REPO ?? 'anchor-g/mono'
 
@@ -16,7 +20,11 @@ const lastActivity = (key: string): string => {
 }
 
 export const listAgents = async () => {
-  const [jobs, { items }, hub] = await Promise.all([jobAgents(), listWork(), loadHub(false)])
+  const [jobs, { items }, hub, sessions, machines] = await Promise.all([jobAgents(), listWork(), loadHub(false), herdrAgents(), allMachines()])
+  const machineOfRun = (key: string | undefined) => {
+    const run = key ? activeRuns().find((active) => active.key === key) : undefined
+    return run ? machineOfHost(run.host, machines, hostname()) : null
+  }
   const workTitles = Object.fromEntries(items.map((item) => [item.id, item.title]))
   const runs = activeRuns()
     .filter((run) => !run.key.startsWith('job:'))
@@ -24,9 +32,9 @@ export const listAgents = async () => {
   const continued = new Map(runs.filter((run) => run.sessionId).map((run) => [run.sessionId, run]))
   const fromJobs = jobs.jobs.map((job) => {
     const run = job.sessionId ? continued.get(job.sessionId) : undefined
-    if (!run || job.state === 'running' || job.state === 'queued') return { ...job, continuedIn: null }
+    if (!run || job.state === 'running' || job.state === 'queued') return { ...job, continuedIn: null, machine: machineOfRun(`job:${job.id}`) }
     const where = describeRun(run.key, run.kind, workTitles)
-    return { ...job, state: 'running' as const, steps: stepsView(job.kind, job.reached, 'running', true), activity: lastActivity(run.key), startedAt: run.startedAt, continuedIn: { label: `${where.title} on ${where.subject}`, href: where.href } }
+    return { ...job, state: 'running' as const, steps: stepsView(job.kind, job.reached, 'running', true), activity: lastActivity(run.key), startedAt: run.startedAt, continuedIn: { label: `${where.title} on ${where.subject}`, href: where.href }, machine: machineOfRun(run.key) }
   })
   const linearBase = (hub.projects.map((project) => /^(https:\/\/linear\.app\/[^/]+\/issue\/)/.exec(project.url)?.[1]).find(Boolean) ?? null)
   const repoOf = (ticket: string) => hub.projects.find((project) => project.ticket === ticket)?.prs[0]?.repo ?? DEFAULT_REPO
@@ -64,8 +72,9 @@ export const listAgents = async () => {
         needsYou: false,
         href: where.href,
         continuedIn: null,
+        machine: machineOfHost(run.host, machines, hostname()),
       }
     })
-  const all = shownAgents([...others, ...linked])
+  const all = shownAgents([...others, ...sessions, ...linked])
   return { jobs: all, counts: agentCounts(all) }
 }
