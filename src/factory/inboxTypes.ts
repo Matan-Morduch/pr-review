@@ -240,6 +240,16 @@ export interface ReopenedFact {
   at: string
 }
 
+export interface PrRunFact {
+  repo: string
+  number: number
+  what: string
+  error: string
+  // The machine or the app restarted: the session is still there and can go on.
+  byRestart: boolean
+  at: string | null
+}
+
 export interface UpdateStoppedFact {
   repo: string
   number: number
@@ -285,6 +295,7 @@ export interface InboxFacts {
   ruleProposals?: readonly RuleProposalFact[]
   reopened?: readonly ReopenedFact[]
   updatesStopped?: readonly UpdateStoppedFact[]
+  failedRuns?: readonly PrRunFact[]
   preReview?: Readonly<Record<string, PreReviewFact>>
 }
 

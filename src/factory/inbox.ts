@@ -356,6 +356,11 @@ const teamRows = (context: Context): InboxRow[] => {
       const { id } = place(asked)
       return rowOf({ key: `team:${id}`, item: id, rule: 'teammate-review', bucket: 'new', what: `Review requested by ${asked.author}`, pr: pr(asked), name: asked.title, detail: plainTitle(asked.title), since: asked.at, effort: reviewMinutes(asked.lines), primary: open('Start review', prLink(asked)) })
     }),
+    ...(facts.failedRuns ?? []).flatMap((run) => {
+      const { id, known } = place(run)
+      if (facts.busyPrs.has(id)) return []
+      return [rowOf({ key: `run:${id}`, item: id, rule: 'failed-step', bucket: 'blocked', what: run.byRestart ? 'Run stopped by a restart' : 'A run failed', pr: pr(run), name: known?.pr.title, project: known?.project, detail: run.byRestart ? `${run.what} · it can go on from where it stopped` : `${run.what}: ${run.error}`, since: run.at, effort: '~1 min', tone: 'stopped', primary: open(run.byRestart ? 'Resume' : 'Open', prLink(run)), signature: run.at ?? '', ...blocksOfPr(context, id) })]
+    }),
     ...(facts.updatesStopped ?? []).flatMap((stopped) => {
       const { id, known } = place(stopped)
       // Claude is on it: the row comes back when it could not resolve it.

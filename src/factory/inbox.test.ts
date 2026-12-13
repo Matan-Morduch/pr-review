@@ -153,6 +153,13 @@ describe('blocked on you', () => {
     expect(found.map((row) => [row.title, row.bucket])).toEqual([['Budget reached · Autopilot paused · blocks 3 runs', 'blocked'], ['Update stopped · #10', 'blocked'], ['Reopened · ANCR-1 A feature', 'blocked']])
   })
 
+  it('a run on a PR that a restart cut off can be resumed, and is quiet while Claude works again', () => {
+    const failedRuns = [{ repo: REPO, number: 10, what: 'Your review', error: '', byRestart: true, at: before(3) }]
+    const projects = [project([pr(10, 'waiting')])]
+    expect(rows({ projects, failedRuns })).toMatchObject([{ title: 'Run stopped by a restart · #10', rule: 'failed-step', bucket: 'blocked', primary: { label: 'Resume' } }])
+    expect(rows({ projects, failedRuns, busyPrs: new Set([`pr:${REPO}#10`]) })).toEqual([])
+  })
+
   it('a failed check on demo offers the next try, until the third', () => {
     const check = job({ id: 'v1', kind: 'verify', input: { bugs: 'ANCR-9', pr: '14790' }, result: { fixed: false, detail: 'KWD still rounds up' } })
     const fix = (key: string) => job({ id: key, kind: 'fix', seen: true, result: { prUrl: 'https://github.com/anchor-g/mono/pull/14790' } })
