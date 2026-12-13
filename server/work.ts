@@ -7,7 +7,7 @@ import { watchNewProject, watchStandaloneFix } from './automation.ts'
 import { isPaused, unlessPaused } from './autopilot.ts'
 import { noteMovesOf, rememberStates } from './ticketMoves.ts'
 import { currentRun, type OnFinish, startRun, stopRun } from './claude.ts'
-import { assignTicketToMe, ensureProjectFor, myOpenTickets, type OpenTicket } from './hub.ts'
+import { assignTicketToMe, ensureProjectFor, loadBugDetail, myOpenTickets, type OpenTicket } from './hub.ts'
 import { allMachines, investigationMachine, type Machine, machineById, machineOfProject, usableMachine } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { COMMON, runRemoteNode } from './vm.ts'
@@ -343,7 +343,9 @@ export const createWork = async (body: Record<string, unknown>): Promise<WorkVie
   const ticket = TICKET.test(typedTicket) ? typedTicket : ticketOfLinks(links)
   const { machine } = await machineFor(kind, ticket)
   const id = `w-${randomBytes(6).toString('hex')}`
-  const title = typeof body.title === 'string' ? body.title.trim().slice(0, 200) : ''
+  const typed = typeof body.title === 'string' ? body.title.trim().slice(0, 200) : ''
+  // Without a title the page would only show the ticket id until Claude has read the ticket.
+  const title = typed || (kind === 'ticket' && ticket ? ((await loadBugDetail(ticket).catch(() => null))?.title ?? '') : '')
   const item: WorkItem = { ...emptyWork(id, kind, machine.id, at), title, ticket: kind === 'ticket' ? ticket : null, links, notes, notesAt: notes ? at : null }
   await mkdir(WORK_DIR, { recursive: true })
   await writeJson(itemFile(id), item)

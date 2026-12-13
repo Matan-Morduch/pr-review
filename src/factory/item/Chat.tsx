@@ -8,6 +8,7 @@ import type { BtwEntry, BtwTarget } from '../../lib/btw'
 import { timeAgo } from '../../lib/time'
 import { useRunStream } from '../../review/useClaudeRun'
 import { sharedThread } from '../../work/lead'
+import { STEP_LABEL } from '../../work/work'
 import type { SessionHealth } from '../itemTimeline'
 import { useResource } from '../shell/api'
 import { Btn } from '../ui/kit'
@@ -30,6 +31,13 @@ interface Line {
   failed?: boolean
   side?: boolean
 }
+
+// What the app asked for by itself is not something you said.
+const STEPS = new Set(Object.values(STEP_LABEL))
+
+// Lines Claude writes for the app, not for you.
+const forTheApp = /^\s*\[(session|slice:[^\]]+|step:[^\]]+|title)\].*$\n?/gm
+export const readable = (text: string) => text.replace(forTheApp, '').trim() || text
 
 const linesOf = (chat: ItemChat, work: WorkView | null, project: OrchestratorView | null, jobs: JobView[]): Line[] => {
   if (chat.via === 'bug') return chatOf(chat.bug ?? '', jobs).flatMap((turn): Line[] => [{ id: `${turn.id}:q`, me: true, text: turn.question, at: turn.at }, ...(turn.answer === null ? [] : [{ id: `${turn.id}:a`, me: false, text: turn.answer, at: turn.at, failed: turn.state === 'failed' }])])
@@ -107,9 +115,9 @@ export const Chat = ({ chat, ticket, work, jobs, wide, setWide, reload, focus }:
       <ol aria-label="Conversation">
         {all.length === 0 && !running && <li className="sf-muted">Nothing said yet. Claude knows this item: ask, or say what to do.</li>}
         {all.map((line) => (
-          <li key={line.id} className={[line.me ? 'me' : '', line.failed ? 'failed' : ''].filter(Boolean).join(' ')} title={timeAgo(line.at)}>
+          <li key={line.id} className={[line.me ? (STEPS.has(line.text) ? 'sf-step' : 'me') : '', line.failed ? 'failed' : ''].filter(Boolean).join(' ')} title={timeAgo(line.at)}>
             {line.side && <small>side question · </small>}
-            {line.me ? line.text : <MarkdownDoc text={line.text} />}
+            {line.me ? line.text : <MarkdownDoc text={readable(line.text)} />}
           </li>
         ))}
         {waiting.map((message) => (

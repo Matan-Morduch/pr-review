@@ -16,7 +16,7 @@ import './reopen.ts'
 import { movesRoute, readyToResume } from './moves.ts'
 import { afterUpdate, isUpdateFollowUp, readPrWith, updateFollowUp, updatesRoute } from './updates.ts'
 import { serialized } from './serialized.ts'
-import './nextSlices.ts'
+import { buildSlices } from './nextSlices.ts'
 import { inboxRoute } from './inbox.ts'
 import { actingAs } from './actor.ts'
 import { notifications } from './notifications.ts'
@@ -658,6 +658,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/attached-prs' && req.method === 'POST') return attachPr(await requireJson(req))
   if (url.pathname === '/item/close' && req.method === 'GET') return remote(loadClose(url))
   if (url.pathname === '/item/close' && req.method === 'POST') return remote(closeItem(await requireJson(req)))
+  if (url.pathname === '/item/build' && req.method === 'POST') return remote(buildSlices(await requireJson(req)))
   if (url.pathname === '/item/mark' && req.method === 'POST') return markItem(await requireJson(req))
   if (url.pathname === '/events/measures') return withReviewNumbers(await eventsRoute(req.method ?? 'GET', url, () => requireJson(req)))
   if (url.pathname === '/review-numbers') return reviewNumbersRoute(req.method ?? 'GET')

@@ -144,15 +144,20 @@ export const workCandidate = (item: WorkFacts, waitingReviews = 0): Candidate | 
 }
 
 const NO_ROOM = /room for a new session/i
+export const MAX_AUTO_STARTS = 5
+
+const lastSessionOf = (item: WorkItem, id: string) => item.sessions?.findLast((session) => session.name.endsWith(`-${id.toLowerCase()}`))
+const canTry = (item: WorkItem, id: string) => (item.launch?.autoStarts?.[id] ?? 0) < MAX_AUTO_STARTS
+
+export const waitsForRoom = (item: WorkItem, id: string): boolean => item.guided === true && canTry(item, id) && NO_ROOM.test(lastSessionOf(item, id)?.error ?? '')
 
 // What the app may start by itself: slices whose parents are pushed, and those that found no machine with room.
 export const startableSlices = (item: WorkItem): string[] => {
   if (!item.guided || item.archived || item.launch?.mode !== 'herdr') return []
   const started = item.launch.started
   const hasPr = (id: string) => item.buildMarks?.[id]?.pr != null
-  const lastSession = (id: string) => item.sessions?.findLast((session) => session.name.endsWith(`-${id.toLowerCase()}`))
   return item.slices
-    .filter((slice) => !hasPr(slice.id) && (started.includes(slice.id) ? NO_ROOM.test(lastSession(slice.id)?.error ?? '') : slice.dependsOn.every(hasPr)))
+    .filter((slice) => !hasPr(slice.id) && (canTry(item, slice.id) && (started.includes(slice.id) ? waitsForRoom(item, slice.id) : slice.dependsOn.every(hasPr))))
     .map((slice) => slice.id)
 }
 

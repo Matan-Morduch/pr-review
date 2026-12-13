@@ -239,6 +239,13 @@ test('a slice starts by itself once its parent is pushed, and again when a machi
   expect(startableSlices(work({ slices, launch, guided: true, sessions: [{ ...session, error: 'herdr is not installed' }] }))).toEqual([])
 })
 
+test('a build that may not go on says why', () => {
+  const launch = { mode: 'herdr' as const, parallel: 2, started: ['S1'], at: ago(1) }
+  const over = { work: [work({ slices, launch, buildMarks: { S1: { state: 'done' as const, pr: 1, note: '' } } })], projects: [project([pr(1, { title: 'S1 Model [AB-1]', status: 'waiting' })])] }
+  expect(item(over).next).toMatchObject({ who: 'app', sub: expect.stringContaining('1 ready to start') })
+  expect(item({ ...over, halted: 'budget' }).next).toMatchObject({ who: 'you', sub: "Today's budget is reached, so no new slice starts" })
+})
+
 describe('an idea and a task', () => {
   test('an idea stops at Decide until it has a ticket', () => {
     const idea = { kind: 'idea' as const, ticket: null }
