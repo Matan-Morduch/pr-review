@@ -6,6 +6,7 @@
 - Preview: systemd user unit `factory-preview` on 127.0.0.1:5299, from `wt/preview` (detached origin/main). `~/factory/preview.sh copy|seed` rebuilds and restarts it. `copy` = a scrubbed copy of the real data, `seed` = made-up data for the flow e2e.
 
 - Step 3 event log + baseline measures: #54 (`server/events.ts`, `data/events.jsonl`, `/api/events`, `/api/events/measures`).
+- #55 holds + rollout start at the merge (fix-now). #56 stable ids + stack graph (inbox-rule). #57 new shell frame: `?at=…`, `?item=…`, kit in `src/factory/ui/kit.tsx` (orchestrator).
 
 ## Helpers
 - `~/factory/ship.sh "<title>" <body>`: rebase, tsc, vitest, push, PR, merge. `~/factory/sbx.sh start|stop <port>`: sandbox server from a worktree. `~/factory/BRIEF.md`: brief for workers.
@@ -28,6 +29,9 @@
 - `pr-page` (5305): state bar, three tabs, split approve, two verbs, session pick, e2e/factory/review.mjs. Owns App.tsx.
 - `event-stream` (5306): /api/stream, useTopic, HTTPS script (not run).
 - `autopilot` (5307): policy table, proposals, send queue, cap/budget, watchdog, AutopilotTable.tsx.
+- `read-model` (5309): items.ts, /api/items, /api/item, ItemPage, Close sheet, e2e feature/idea/task/stack/alert/devtest.
+- `activity` (5310): Activity place + e2e/factory/activity.mjs.
+- `settings` (5311): server settings, Settings place, Mac menu bar, e2e/factory/navigate.mjs.
 
 ## Next
 - Review less (after pr-page); read model (after inbox-rule); Autopilot policy; event stream; new shell; settings; retire old pages; 15 flow e2e; READY.md.
