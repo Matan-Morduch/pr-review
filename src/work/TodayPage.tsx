@@ -6,6 +6,7 @@ import { useMergeQueue } from '../lib/mergeQueue'
 import { openPage } from '../lib/pageHistory'
 import { timeAgo } from '../lib/time'
 import { type ActiveRun, buildToday, type NeedsYou } from './today'
+import { watchTopics } from '../lib/stream/useTopic'
 import './work.css'
 
 const follow = (href: string) => (event: { preventDefault: () => void }) => {
@@ -44,12 +45,10 @@ export const TodayPage = () => {
   useEffect(() => {
     document.title = 'Today — PR Review'
     const load = () => {
-      fetchActiveRuns().then((answer) => setRuns(answer.runs), () => undefined)
-      fetchWorkList().then((answer) => setWork(answer.items), () => undefined)
+      const runsNow = fetchActiveRuns().then((answer) => setRuns(answer.runs), () => undefined)
+      return Promise.all([runsNow, fetchWorkList().then((answer) => setWork(answer.items), () => undefined)])
     }
-    load()
-    const timer = window.setInterval(() => document.visibilityState === 'visible' && load(), 20_000)
-    return () => window.clearInterval(timer)
+    return watchTopics(['work', 'runs'], load, { downMs: 20_000 })
   }, [])
   const today = buildToday(hub?.projects ?? [], entries, runs, work, new Date())
   const date = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date())

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { dismissAutomationNotice, fetchAutomationNotices } from '../api'
 import { clearNotice, setNotice } from '../lib/notices'
+import { watchTopics } from '../lib/stream/useTopic'
 import type { ServerNotice } from './automation'
 
 const CHECK_EVERY_MS = 60_000
@@ -30,19 +31,11 @@ export const AutomationWatch = () => {
         })
       }
     }
-    const check = () => {
-      if (document.visibilityState !== 'visible') return
+    const check = () =>
       fetchAutomationNotices()
         .then((answer) => show(answer.notices))
         .catch(() => undefined)
-    }
-    check()
-    const timer = window.setInterval(check, CHECK_EVERY_MS)
-    document.addEventListener('visibilitychange', check)
-    return () => {
-      window.clearInterval(timer)
-      document.removeEventListener('visibilitychange', check)
-    }
+    return watchTopics(['automation', 'jobs'], check, { downMs: CHECK_EVERY_MS })
   }, [])
   return null
 }

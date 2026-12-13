@@ -1,10 +1,11 @@
 import { useSyncExternalStore } from 'react'
 import { fetchWaits } from '../api'
+import { watchTopics } from '../lib/stream/useTopic'
 import type { Wait } from './waits'
 
 const POLL_MS = 60_000
 let waits: Wait[] = []
-let timer: number | null = null
+let unwatch: (() => void) | null = null
 const listeners = new Set<() => void>()
 
 const load = () =>
@@ -22,16 +23,12 @@ export const setWaits = (next: Wait[]) => {
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
-  if (timer === null) {
-    void load()
-    timer = window.setInterval(() => void load(), POLL_MS)
-  }
+  unwatch ??= watchTopics(['waits'], load, { downMs: POLL_MS })
   return () => {
     listeners.delete(listener)
-    if (listeners.size === 0 && timer !== null) {
-      window.clearInterval(timer)
-      timer = null
-    }
+    if (listeners.size > 0) return
+    unwatch?.()
+    unwatch = null
   }
 }
 

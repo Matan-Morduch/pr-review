@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { fetchWork, runAsYou, type WorkView } from '../api'
 import { ActionButton } from '../components/ActionButton'
 import { commandRunOf, type CommandRun, type RunAsYou as Asked } from './runAsYou'
+import { useTopic } from '../lib/stream/useTopic'
+import { workTopic } from '../lib/topics'
 import './runAsYou.css'
 
 const POLL_MS = 4000
@@ -14,11 +16,8 @@ export const RunAsYouPanel = ({ item, asked, machineName, act }: { item: WorkVie
   const [copied, setCopied] = useState(false)
   const running = run?.status === 'running'
   const where = machineName ? ` on ${machineName}` : ''
-  useEffect(() => {
-    if (!running) return
-    const timer = window.setInterval(() => void act(() => fetchWork(item.id)), POLL_MS)
-    return () => window.clearInterval(timer)
-  }, [running, item.id, act])
+  const reload = useCallback(() => act(() => fetchWork(item.id)), [item.id, act])
+  useTopic(running ? [workTopic(item.id)] : null, reload, { downMs: POLL_MS, first: false })
   const copy = () => {
     void navigator.clipboard.writeText(`cd ${asked.cwd} && ${asked.command}`).then(() => {
       setCopied(true)

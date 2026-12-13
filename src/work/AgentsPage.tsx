@@ -16,6 +16,8 @@ import type { MachineLoad } from '../hub/machinePick'
 import { formatDuration, useElapsed } from '../lib/duration'
 import { openPage } from '../lib/pageHistory'
 import { timeAgo } from '../lib/time'
+import { useTopic, watchTopics } from '../lib/stream/useTopic'
+import { AGENT_TOPICS } from '../lib/topics'
 import './work.css'
 
 const CHECK_EVERY_MS = 5000
@@ -105,9 +107,7 @@ export const AgentsPage = () => {
         (answer) => (setAgents(answer.jobs), setError(null)),
         (failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)),
       )
-    void load()
-    const timer = window.setInterval(() => document.visibilityState === 'visible' && void load(), CHECK_EVERY_MS)
-    return () => window.clearInterval(timer)
+    return watchTopics([...AGENT_TOPICS, 'activity'], load, { downMs: CHECK_EVERY_MS })
   }, [])
   const [machines, setMachines] = useState<{ id: string; name: string }[]>([])
   const [loads, setLoads] = useState<MachineLoad[]>([])
@@ -232,10 +232,8 @@ export const AgentConsolePage = ({ id }: { id: string }) => {
   }, [id])
   useEffect(() => {
     document.title = 'Agent console — PR Review'
-    void load()
-    const timer = window.setInterval(() => document.visibilityState === 'visible' && void load(), CHECK_EVERY_MS)
-    return () => window.clearInterval(timer)
-  }, [load])
+  }, [])
+  useTopic([...AGENT_TOPICS, 'activity'], load, { downMs: CHECK_EVERY_MS })
   const items = useMemo(() => toConsoleItems(transcript?.entries ?? []), [transcript])
   useEffect(() => void end.current?.scrollIntoView({ block: 'end' }), [items.length])
   const working = agent?.state === 'running' || agent?.state === 'queued'

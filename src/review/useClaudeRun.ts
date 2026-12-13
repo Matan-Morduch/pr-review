@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { runStreamOpened } from '../lib/stream/openRuns'
 import { type ClaudeRun, claudeEventsUrl, type QueuedClaudeRun, type RunEvent } from '../api'
 
 type StreamMessage =
@@ -46,9 +47,11 @@ const useStream = (url: string | null): StreamState => {
     setState(EMPTY)
     if (!url) return
     let source: EventSource | null = null
+    let closed = () => {}
     const open = () => {
       if (source || document.visibilityState !== 'visible') return
       source = new EventSource(url)
+      closed = runStreamOpened()
       source.onmessage = (event) => {
         const message = JSON.parse(event.data) as StreamMessage
         setState((current) => reduceStream(current, message))
@@ -57,6 +60,7 @@ const useStream = (url: string | null): StreamState => {
     const close = () => {
       source?.close()
       source = null
+      closed()
     }
     const onVisibility = () => (document.visibilityState === 'visible' ? open() : close())
     open()

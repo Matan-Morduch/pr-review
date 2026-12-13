@@ -6,6 +6,7 @@ import { timeAgo } from '../lib/time'
 import { NeedsYou } from '../work/NeedsYou'
 import { DEFAULT_WAIT_DAYS, type Wait, waitNote } from './waits'
 import { setWaits } from './useWaits'
+import { useTopic } from '../lib/stream/useTopic'
 import '../work/work.css'
 
 const POLL_MS = 60_000
@@ -109,15 +110,11 @@ export const WaitPanel = ({ ticket, reasonHint = 'Support OK to run the migratio
   const [editing, setEditing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const load = useCallback(() => {
-    fetchWaits()
+    return fetchWaits()
       .then(setView)
       .catch((failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)))
   }, [])
-  useEffect(() => {
-    load()
-    const timer = window.setInterval(load, POLL_MS)
-    return () => window.clearInterval(timer)
-  }, [load])
+  useTopic(['waits', 'runs'], load, { downMs: POLL_MS })
   const act = (work: () => Promise<WaitsView>) => {
     setError(null)
     return work()

@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { cancelMerge, closePr, fetchMergeQueue, type MergeEntry, queueMerge, retryMerge } from '../api'
 import { clearNotice, setNotice } from './notices'
+import { watchTopics } from './stream/useTopic'
 
 const CHECK_EVERY_MS = 20_000
 
@@ -48,8 +49,7 @@ export const useMergeQueue = () => {
   useEffect(() => {
     if (started) return
     started = true
-    void refreshMergeQueue()
-    window.setInterval(() => document.visibilityState === 'visible' && void refreshMergeQueue(), CHECK_EVERY_MS)
+    watchTopics(['merge-queue'], refreshMergeQueue, { downMs: CHECK_EVERY_MS })
   }, [])
   return {
     entries: list,

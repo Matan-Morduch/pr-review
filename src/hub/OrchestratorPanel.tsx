@@ -15,6 +15,7 @@ import { timeAgo } from '../lib/time'
 import { useRunStream } from '../review/useClaudeRun'
 import { setUrlParams, useUrlParam } from '../lib/urlParam'
 import { type ActionStatus, MODEL_LABEL, type OrchestratorAction, type OrchestratorView } from './orchestrator'
+import { useTopic } from '../lib/stream/useTopic'
 
 const DRAFTS_KEY = 'pr-review.orchestrator-drafts'
 const OPEN_KEY = 'pr-review.orchestrator-open'
@@ -190,11 +191,8 @@ export const OrchestratorPanel = ({ ticket, embedded = false }: { ticket: string
     void act(() => fetchOrchestrator(ticket))
   }, [ticket, runState, act])
   const waiting = (view?.queued.length ?? 0) > 0 || view?.messages.some((message) => message.handoffs?.some((handoff) => handoff.state === 'sent') || message.actions?.some((action) => action.status === 'running')) === true
-  useEffect(() => {
-    if (!waiting || !open) return
-    const timer = window.setInterval(() => document.visibilityState === 'visible' && void act(() => fetchOrchestrator(ticket)), 8000)
-    return () => window.clearInterval(timer)
-  }, [waiting, open, ticket, act])
+  const reload = useCallback(() => act(() => fetchOrchestrator(ticket)), [ticket, act])
+  useTopic(open ? ['orchestrators', 'runs', 'work'] : null, reload, { downMs: waiting ? 8000 : 60_000, first: false })
   const setDraft = (text: string) => {
     setDraftText(text)
     writeEntry(DRAFTS_KEY, ticket, text)

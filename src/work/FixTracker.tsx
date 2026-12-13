@@ -6,6 +6,7 @@ import { appLinkOfPr } from '../hub/openPrs'
 import { openPage } from '../lib/pageHistory'
 import type { DevTestCase, FixPrRow, FixTurn } from './fixProgress'
 import type { FixResult } from './work'
+import { useTopic } from '../lib/stream/useTopic'
 
 const POLL_MS = 15_000
 
@@ -128,7 +129,7 @@ export const FixTracker = ({ id, fix, instructions }: { id: string; fix: FixResu
   const [busy, setBusy] = useState<'watch' | 'refix' | null>(null)
 
   const load = useCallback(() => {
-    fetchFixProgress(id)
+    return fetchFixProgress(id)
       .then((next) => {
         setView(next)
         setError(null)
@@ -137,15 +138,11 @@ export const FixTracker = ({ id, fix, instructions }: { id: string; fix: FixResu
   }, [id])
 
   useEffect(() => {
-    load()
-    const timer = window.setInterval(() => document.visibilityState === 'visible' && load(), POLL_MS)
-    const onFocus = () => load()
+    const onFocus = () => void load()
     window.addEventListener('focus', onFocus)
-    return () => {
-      window.clearInterval(timer)
-      window.removeEventListener('focus', onFocus)
-    }
+    return () => window.removeEventListener('focus', onFocus)
   }, [load])
+  useTopic(['jobs', 'automation', 'merge-queue', 'hub'], load, { downMs: POLL_MS })
 
   const act = (kind: 'watch' | 'refix') => {
     setBusy(kind)

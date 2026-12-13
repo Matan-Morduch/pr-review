@@ -325,3 +325,6 @@ The server tells the browser what changed, and the page fetches it. `GET /api/st
 - A topic is bumped where the data is written: `writeJson` maps the file to its topic (`topicsOfFile` in `src/lib/topics.ts`), so a new data file is a topic of its own without any work. Runs, events, timers and the list of PRs bump theirs with `bump('runs')` (`server/topics.ts`).
 - What lives elsewhere (GitHub, Linear, the machines) is asked by timers in `server/watchers.ts`, only while a browser is connected.
 - `GET /api/stream/connections` says how many are open.
+- In the browser one visible tab holds the connection (`navigator.locks`) and passes the word on to the others (`BroadcastChannel`); hidden tabs hold none. Without HTTPS every visible tab has its own. The rules are in `src/lib/stream/client.ts`; pages use `useTopic`.
+- Without the stream every page asks at its old pace. When it is back, it fetches once what changed meanwhile.
+- `node e2e/stream.mjs` checks two tabs on a sandbox started with `PR_REVIEW_ALLOWED_HOSTS=homebox,.ts.net`.
