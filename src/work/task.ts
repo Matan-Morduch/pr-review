@@ -1,6 +1,6 @@
 import { parseJobResult } from '../hub/jobs'
 import type { StepView } from '../hub/agentSteps'
-import { type CommandRun, keptForMatan, parseRunAsYou, type RunAsYou } from './runAsYou'
+import { type CommandRun, parseRunAsYou, type RunAsYou } from './runAsYou'
 
 export interface TaskStep {
   id: string
@@ -67,8 +67,7 @@ export const parseTaskReport = (answer: string): TaskReport | null => {
     .map((option, index) => ({ key: text(option.key, 4) || String(index + 1), label: text(option.label, 300), detail: text(option.detail, 600) }))
     .filter((option) => option.label)
     .slice(0, 4)
-  const asked = parseRunAsYou(parsed.runAsYou)
-  const runAsYou = asked && !keptForMatan(asked.command) ? asked : null
+  const runAsYou = parseRunAsYou(parsed.runAsYou)
   const recommended = options.some((option) => option.key === parsed.recommended) ? (parsed.recommended as string) : null
   return { status, summary: text(parsed.summary, 3000), waitingFor: text(parsed.waitingFor, 600), tested: text(parsed.tested, 2000), logs: text(parsed.logs, 2000), prUrl: /\/pull\/\d+/.test(prUrl) ? prUrl : null, ticket: /^[A-Z][A-Z0-9]+-\d+$/.test(ticket) ? ticket : null, options, recommended, ...(runAsYou ? { runAsYou } : {}) }
 }

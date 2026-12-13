@@ -1,7 +1,6 @@
 import { allMachines, machineLoads } from './machines.ts'
 import { githubToken } from './store.ts'
 import { COMMON, runRemoteNode } from './vm.ts'
-import { denyRules, policyIsOn, policyOf } from '../src/lib/runPolicy.ts'
 import type { MachineLoad } from '../src/hub/machinePick.ts'
 import { machinesText, type OpenedSession, placeSession, type SessionRequest } from '../src/work/sessions.ts'
 
@@ -31,7 +30,6 @@ try {
   const workspace = created.workspace.workspace_id
   const pane = (herdr('pane', 'list', '--workspace', workspace).panes || [])[0]
   if (!pane) { finish({ error: 'herdr opened no pane for the worktree' }); process.exit(0) }
-  const settings = path.join(home, 'pr-review-work', 'policies', INPUT.name + '.json')
   const giveUp = (why) => {
     try {
       const info = herdr('pane', 'process-info', '--pane', pane.pane_id).process_info
@@ -42,13 +40,7 @@ try {
     git(root, 'branch', '-D', INPUT.branch)
     finish({ error: why })
   }
-  try {
-    if (INPUT.deny.length > 0) {
-      fs.mkdirSync(path.dirname(settings), { recursive: true })
-      fs.writeFileSync(settings, JSON.stringify({ permissions: { deny: INPUT.deny } }, null, 1))
-    }
-    herdr('agent', 'start', INPUT.name, '--kind', 'claude', '--pane', pane.pane_id, '--timeout', '90000', '--', '--permission-mode', 'auto', ...(INPUT.deny.length > 0 ? ['--settings', settings] : []))
-  }
+  try { herdr('agent', 'start', INPUT.name, '--kind', 'claude', '--pane', pane.pane_id, '--timeout', '90000', '--', '--permission-mode', 'auto') }
   catch (error) { giveUp('Claude did not start in herdr: ' + String(error.message || error).slice(0, 150)); process.exit(0) }
   let ready = false
   try { herdr('pane', 'wait-output', pane.pane_id, '--match', 'auto mode on', '--timeout', String(READY_MS)); ready = true } catch {}
@@ -105,7 +97,7 @@ const openEach = async (requests: readonly SessionRequest[]): Promise<OpenedSess
       opened.push({ name: request.name, machine: request.machine, branch: request.branch, at, error: 'no machine has herdr running and room for a new session' })
       continue
     }
-    const result = await runRemoteNode<{ path?: string; error?: string }>(OPEN_SCRIPT, { repo: REPO, ...request, deny: policyIsOn(process.env.PR_REVIEW_RUN_POLICY) ? denyRules(policyOf('herdr-session')) : [] }, machine.host, OPEN_TIMEOUT_MS).catch((error: unknown) => ({ error: error instanceof Error ? error.message.split('\n')[0].slice(0, 200) : 'ssh failed' }))
+    const result = await runRemoteNode<{ path?: string; error?: string }>(OPEN_SCRIPT, { repo: REPO, ...request }, machine.host, OPEN_TIMEOUT_MS).catch((error: unknown) => ({ error: error instanceof Error ? error.message.split('\n')[0].slice(0, 200) : 'ssh failed' }))
     opened.push({ name: request.name, machine: machine.id, branch: request.branch, at, ...(result.error ? { error: result.error } : {}), ...(place.moved ? { moved: place.moved } : {}) })
     const load = loads.find((known) => known.id === machine.id)
     if (load && !result.error) Object.assign(load, { sessions: load.sessions + 1, freeMemBytes: Math.max(0, load.freeMemBytes - SESSION_MEMORY) })

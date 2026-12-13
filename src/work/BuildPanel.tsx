@@ -8,7 +8,6 @@ import { formatDuration, useElapsed } from '../lib/duration'
 import { timeAgo } from '../lib/time'
 import { MAX_GOAL_RUNS } from './buildGoal'
 import { type BuildPr, type BuildRow, buildRows, buildSummary, mergeMarks, type RowState, sliceMarks, startedMarks, unfinished, waitsFor } from './buildProgress'
-import { buildBlock } from './buildGate'
 import type { Slice, StepName } from './work'
 import { SessionList } from './SessionList'
 import { sliceSessionStates } from './sessions'
@@ -123,8 +122,7 @@ const StatusLine = ({ item, rows, building, run, step, onReview }: { item: WorkV
       </span>
       <ActionButton
         className="btn btn-primary"
-        disabled={continuing || item.running || buildBlock(item) !== null}
-        title={buildBlock(item) ?? undefined}
+        disabled={continuing || item.running}
         onClick={() => {
           setContinuing(true)
           return step({ step: 'launch', mode: launch.mode, parallel: launch.parallel, spread: launch.spread === true, slices: left })

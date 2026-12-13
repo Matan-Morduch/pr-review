@@ -103,8 +103,6 @@ export interface Audit {
   name: string
   status: 'pass' | 'needs-you'
   note: string
-  from?: 'split'
-  answer?: string
 }
 
 export interface Slice {
@@ -129,7 +127,6 @@ export interface LaunchState {
   at: string
   goal?: BuildGoal
   spread?: boolean
-  reviewReached?: true
 }
 
 export interface IdeaDoc {

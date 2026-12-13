@@ -1,0 +1,158 @@
+import path from 'node:path'
+import { type Items, readItems } from '../src/factory/items.ts'
+import { EMPTY_WORLD, type ItemMarks, NO_MARKS, type World } from '../src/factory/itemWorld.ts'
+import type { ItemDetail, WorkItemView } from '../src/factory/itemTypes.ts'
+import { healthOf, type SessionHealth, type TimelineRow, timelineOf } from '../src/factory/itemTimeline.ts'
+import { idOfSearch } from '../src/factory/ids.ts'
+import { cardOfBug, bugTicketsOf } from '../src/factory/itemWorld.ts'
+import { type Finding, findingOfAlert, findingOfJob } from '../src/factory/itemBug.ts'
+import { withMergeQueue, withRunningClaude } from '../src/hub/hub.ts'
+import { automationFacts } from './automation.ts'
+import { activeRuns } from './claude.ts'
+import { events } from './events.ts'
+import { loadHub } from './hub.ts'
+import { listImprovements } from './improvements.ts'
+import { allJobs, jobLaneSession } from './jobs.ts'
+import { allMachines, machineOfProject } from './machines.ts'
+import { listMergeQueue } from './mergeQueue.ts'
+import { orchestratorSession } from './orchestrator.ts'
+import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
+import { activeWaits } from './waits.ts'
+import { knownAlerts, listWork } from './work.ts'
+
+const MARKS_FILE = path.join(DATA_DIR, 'items.json')
+
+const readMarks = async (): Promise<ItemMarks> => ({ ...NO_MARKS, ...((await readJson(MARKS_FILE)) as Partial<ItemMarks> | null) })
+
+let writing: Promise<unknown> = Promise.resolve()
+export const changeMarks = (apply: (marks: ItemMarks) => ItemMarks): Promise<ItemMarks> => {
+  const next = writing.then(async () => {
+    const marks = apply(await readMarks())
+    await writeJson(MARKS_FILE, marks)
+    return marks
+  })
+  writing = next.catch(() => undefined)
+  return next
+}
+
+// One store that cannot be read must not hide every item.
+const settled = async <T>(what: string, work: Promise<T>, fallback: T): Promise<T> =>
+  work.catch((error: unknown) => {
+    console.error(`[pr-review] the items could not read ${what}`, error)
+    return fallback
+  })
+
+export const loadWorld = async (): Promise<World> => {
+  const [hub, work, jobs, queue, automation, waits, alerts, machines, marks] = await Promise.all([
+    settled('the pull requests', loadHub(false), { projects: [], linear: false, viewer: '', syncedAt: '' }),
+    settled('the work items', listWork(true), { items: [] }),
+    settled('the jobs', allJobs(), []),
+    settled('the merge queue', listMergeQueue(), { entries: [] }),
+    settled('Autopilot', automationFacts(), { projects: {}, rollouts: [], log: [] }),
+    settled('the waits', activeWaits(), []),
+    settled('the alerts', knownAlerts(), []),
+    allMachines(),
+    readMarks(),
+  ])
+  const improvements = Object.fromEntries(await Promise.all(hub.projects.map(async ({ ticket }) => [ticket, (await settled('the requests', listImprovements(ticket), { items: [] })).items] as const)))
+  return {
+    ...EMPTY_WORLD,
+    now: Date.now(),
+    viewer: hub.viewer,
+    projects: withMergeQueue(withRunningClaude(hub.projects, activeRuns()), queue.entries),
+    work: work.items,
+    jobs,
+    queue: queue.entries,
+    rollouts: automation.rollouts,
+    automation: automation.projects,
+    waits,
+    improvements,
+    alerts,
+    machines: Object.fromEntries(machines.map((machine) => [machine.id, machine.name])),
+    marks,
+  }
+}
+
+// Two pages asking at the same moment share one reading.
+let reading: { at: number; world: Promise<World> } | null = null
+const SHARED_MS = 500
+const sharedWorld = (): Promise<World> => {
+  if (!reading || Date.now() - reading.at > SHARED_MS) reading = { at: Date.now(), world: loadWorld() }
+  return reading.world
+}
+
+export const currentItems = async (): Promise<Items> => readItems(await sharedWorld())
+
+export const listItems = async (): Promise<{ items: WorkItemView[] }> => {
+  const world = await sharedWorld()
+  const items = readItems(world).list()
+  const named = await Promise.all(items.map(async (item) => (item.machine || (!item.ticket && !item.project) ? item : { ...item, machine: (await machineOfProject(item.project ?? item.ticket ?? '')).name })))
+  return { items: named }
+}
+
+export interface ItemChat {
+  kind: 'work' | 'lead' | 'bug' | 'project'
+  // What the chat routes need: the work item's id, the project's ticket, the bug's ticket.
+  work: string | null
+  project: string | null
+  bug: string | null
+  machine: string | null
+  health: SessionHealth | null
+}
+
+export interface ItemAnswer {
+  item: ItemDetail
+  finding: Finding | null
+  timeline: TimelineRow[]
+  chat: ItemChat | null
+  earlierAttempts: string[]
+}
+
+const chatOf = async (world: World, item: ItemDetail): Promise<ItemChat | null> => {
+  const runs = (await events.all()).filter((event) => event.type === 'run.finished')
+  const health = (session: string | null, since: string | null) => healthOf(runs, session, since)
+  const work = item.workId ? world.work.find((candidate) => candidate.id === item.workId) : undefined
+  if (work) {
+    const lead = work.kind === 'ticket' && work.slices.length > 0 && item.ticket !== null && world.projects.some((project) => project.ticket === item.ticket)
+    return { kind: lead ? 'lead' : 'work', work: work.id, project: item.ticket, bug: null, machine: work.machineName, health: health(work.sessionId, work.createdAt) }
+  }
+  if (item.kind === 'bug' && item.ticket && item.project) {
+    const session = await jobLaneSession(item.project, item.ticket)
+    return { kind: 'bug', work: null, project: item.project, bug: item.ticket, machine: (await machineOfProject(item.project)).name, health: health(session, null) }
+  }
+  if (item.kind === 'feature' && item.ticket) return { kind: 'project', work: null, project: item.ticket, bug: null, machine: (await machineOfProject(item.ticket)).name, health: health((await orchestratorSession(item.ticket).catch(() => null))?.sessionId ?? null, null) }
+  return null
+}
+
+export const loadItem = async (wanted: string): Promise<ItemAnswer> => {
+  const world = await sharedWorld()
+  const items = readItems(world)
+  const item = items.detail(wanted.startsWith('?') ? (idOfSearch(wanted) ?? '') : wanted)
+  if (!item) throw new HttpError(404, 'This item does not exist any more')
+  const work = item.workId ? (world.work.find((candidate) => candidate.id === item.workId) ?? null) : null
+  const owner = item.project ? world.projects.find((project) => project.ticket === item.project) : undefined
+  const bug = owner && item.kind === 'bug' ? bugTicketsOf(world, owner).find((candidate) => candidate.id === item.ticket) : undefined
+  const card = bug && owner ? cardOfBug(world, bug, owner.ticket) : null
+  const bugPrs = card ? [...card.openPrs, ...card.mergedPrs].map((number) => ({ repo: owner?.prs.find((pr) => pr.number === number)?.repo ?? owner?.prs[0]?.repo ?? '', number })) : []
+  const { log } = await settled('Autopilot', automationFacts(), { projects: {}, rollouts: [], log: [] })
+  const rows = await events.select({ limit: 5000 })
+  const machine = item.machine ?? (item.ticket || item.project ? (await machineOfProject(item.project ?? item.ticket ?? '')).name : null)
+  const answered = { ...item, machine }
+  return {
+    item: answered,
+    finding: card?.finding ? findingOfJob(card.finding) : work ? findingOfAlert(work) : null,
+    timeline: timelineOf(world, answered, rows, log, bugPrs),
+    chat: await chatOf(world, answered),
+    earlierAttempts: items.ids.items.get(item.id)?.earlierAttempts ?? [],
+  }
+}
+
+export const itemsRoute = async (method: string, url: URL): Promise<unknown> => {
+  if (url.pathname === '/items' && method === 'GET') return listItems()
+  if (url.pathname === '/item' && method === 'GET') {
+    const old = ['work', 'project'].some((key) => url.searchParams.has(key)) ? url.search : null
+    return loadItem(old ?? url.searchParams.get('id') ?? '')
+  }
+  throw new HttpError(404, 'Unknown item route')
+}
+

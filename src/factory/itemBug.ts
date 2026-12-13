@@ -1,0 +1,166 @@
+import { type BugTicket, MAX_ROLLOUT_TRIES, type Rollout, rolloutTriesOf, WITH_QA_STATE } from '../hub/automation'
+import { type Job, jobSummary, waitsForRollout } from '../hub/jobs'
+import { prNumberOfUrl } from '../work/fixProgress'
+import { MAX_TRIES } from './autopilot'
+import { failedChecksOf } from './autopilotWork'
+import { runningOf } from './itemWork'
+import type { Candidate, ChildStage, ItemAction } from './itemTypes'
+import { cardOfBug, type DevtestFinding, prFactsOf, type WorkFacts, type World } from './itemWorld'
+import { prHref, stageOfPr, viewOfPr } from './stage'
+
+export interface Finding {
+  area: 'backend' | 'frontend' | 'unclear'
+  sure: boolean
+  summary: string
+  example: string
+  at: string | null
+}
+
+const text = (value: unknown) => (typeof value === 'string' ? value : '')
+const act = (label: string, name: ItemAction['do'], data?: Record<string, string>): ItemAction => ({ label, do: name, ...(data ? { data } : {}) })
+
+export const findingOfJob = (job: Job | null): Finding | null =>
+  job?.result ? { area: job.result.area === 'backend' || job.result.area === 'frontend' ? job.result.area : 'unclear', sure: job.result.sure === true, summary: text(job.result.summary), example: text(job.result.example), at: job.finishedAt } : null
+
+export const closedTicket = (bug: Pick<BugTicket, 'stateType'>) => bug.stateType === 'completed' || bug.stateType === 'canceled'
+
+const DOING: Partial<Record<Job['kind'], [ChildStage, string]>> = {
+  investigate: ['understand', 'investigate on demo, read-only'],
+  fix: ['build', 'fix it, test first'],
+  revert: ['build', 'open a revert PR'],
+  handover: ['decide', 'hand it over'],
+  verify: ['verify', 'check on demo'],
+  chat: ['decide', 'answer you'],
+}
+
+const choices = (finding: Finding, owner: string | null): Pick<Candidate, 'stage' | 'what' | 'sub' | 'action' | 'more'> => {
+  const fix = act('Fix it here', 'fix')
+  const over = act('Hand over', 'hand-over')
+  const no = act('Not a bug', 'not-a-bug')
+  if (!finding.sure || finding.area === 'unclear') return { stage: 'decide', what: 'pick a way forward · Claude is not sure', sub: 'No fix is drafted', action: act('Look deeper', 'look-into'), more: [fix, over, no] }
+  if (finding.area === 'frontend') return { stage: 'decide', what: 'decide', sub: `Frontend${owner ? ` · ${owner} can take it` : ''}`, action: over, more: [fix, no] }
+  return { stage: 'build', what: 'open a draft fix PR?', sub: 'Backend · confident', action: fix, more: [over, no] }
+}
+
+const failedCheck = (bug: string, jobs: readonly Job[], pr: string): Candidate => {
+  const failed = failedChecksOf(bug, jobs)
+  const revert = act(`Revert #${pr}`, 'revert', { pr })
+  if (failed >= MAX_TRIES) return { who: 'you', stage: 'verify', urgency: 0, tone: 'stopped', what: `${failed} fixes did not hold`, sub: 'the app stops trying by itself', action: revert, more: [act('Fix again', 'fix-again', { pr })] }
+  return { who: 'you', stage: 'verify', urgency: 0, tone: 'stopped', what: `fix again (try ${failed + 1} of ${MAX_TRIES}) or revert #${pr}`, sub: 'The fix is in master and on demo', action: act('Fix again', 'fix-again', { pr }), more: [revert] }
+}
+
+const rolloutCandidate = (rollout: Rollout | null, auto: boolean, pr: number): Candidate => {
+  const base = { stage: 'verify' as const, urgency: 1 as const, at: rollout?.mergedAt }
+  if (!rollout) return { ...base, who: 'you', what: `check #${pr} on demo`, sub: 'the app is not watching this merge', action: act('Check on demo', 'check', { pr: String(pr) }) }
+  if (rollout.state === 'blocked' || rollout.state === 'gave-up') return { ...base, who: 'you', tone: 'stopped', what: `see why #${pr} is not on demo`, sub: rollout.note, action: act('Check again', 'check', { rollout: rollout.id }) }
+  if (!auto) return { ...base, who: 'you', what: `check #${pr} on demo`, sub: rollout.state === 'on-demo' ? 'it is on demo' : rollout.note, action: act('Check on demo', 'check', { pr: String(pr) }) }
+  return rollout.state === 'on-demo' ? { ...base, who: 'app', what: 'check on demo', sub: 'the fix is on demo' } : { ...base, who: 'app', what: 'check on demo after the rollout', sub: rollout.note }
+}
+
+export interface BugParts {
+  stage: ChildStage
+  candidate: Candidate | null
+  finding: Finding | null
+  prs: number[]
+  finished: boolean
+}
+
+export const bugParts = (world: World, bug: BugTicket, project: string): BugParts => {
+  const card = cardOfBug(world, bug, project)
+  const jobs = world.jobs.filter((job) => job.ticket === project)
+  const facts = world.automation[project]
+  const auto = facts?.settings.auto === true
+  const owner = facts?.settings.fullstack ?? null
+  const hold = facts?.holds[bug.id] ?? null
+  const finding = findingOfJob(card.finding)
+  const prs = [...card.openPrs, ...card.mergedPrs]
+  const done = (candidate: Candidate | null): BugParts => ({ stage: candidate?.stage ?? 'close', candidate, finding, prs, finished: false })
+  if (closedTicket(bug)) return { stage: 'done', candidate: null, finding, prs, finished: true }
+
+  const working = card.working
+  if (working) {
+    const [stage, what] = DOING[working.kind] ?? ['decide', 'work on it']
+    return done({ who: 'app', stage, urgency: 0, what, sub: working.state === 'queued' ? 'waiting for its turn' : '', at: working.startedAt ?? working.createdAt, action: act('Watch', 'watch', { job: working.id }) })
+  }
+  const last = card.last
+  if (last?.state === 'failed' && !last.stopped && !last.seen && card.step !== 'review') return done({ who: 'you', stage: DOING[last.kind]?.[0] ?? 'decide', urgency: 0, tone: 'stopped', what: `try again: ${DOING[last.kind]?.[1] ?? 'the last run'} stopped`, sub: jobSummary(last), at: last.finishedAt, action: act('Try again', 'retry', { job: last.id }) })
+
+  const openPr = card.openPrs[0]
+  if (openPr !== undefined) {
+    const pr = world.projects.flatMap((candidate) => candidate.prs).find((candidate) => candidate.number === openPr)
+    const sub = pr ? `${pr.additions + pr.deletions} lines` : ''
+    if (!pr) return done({ who: 'you', stage: 'review', urgency: 1, what: `review #${openPr}`, sub })
+    const prFacts = prFactsOf(world, project, pr)
+    const stage = stageOfPr(pr, prFacts, world.now)
+    const view = viewOfPr(pr, prFacts, stage)
+    return done({ who: view.who === 'nobody' ? 'app' : view.who, stage, urgency: view.urgency === 2 ? 1 : view.urgency, what: view.verb ? `${view.verb} #${openPr}` : view.detail, sub: [view.detail, sub].filter(Boolean).join(' · '), action: view.action ?? { label: `Open #${openPr}`, do: 'open', href: prHref(pr) } })
+  }
+
+  if (card.step === 'demo' || card.step === 'devtest') {
+    const pr = Math.max(...card.mergedPrs)
+    const check = jobs.findLast((job) => job.kind === 'verify' && job.input.pr === String(pr)) ?? null
+    if (check?.state === 'done' && check.result?.fixed === true) return done({ who: 'you', stage: 'verify', urgency: 1, what: `move ${bug.id} on`, sub: 'Check on demo passed', at: check.finishedAt, action: act('Close…', 'close') })
+    if (check?.state === 'done' && check.result?.fixed === false) return done(failedCheck(bug.id, jobs, String(pr)))
+    if (check && waitsForRollout(check) && rolloutTriesOf(check) < MAX_ROLLOUT_TRIES) return done({ who: 'app', stage: 'verify', urgency: 1, what: 'check on demo again', sub: 'demo was still rolling out' })
+    if (check) return done({ who: 'you', stage: 'verify', urgency: 1, tone: 'stopped', what: 'check on demo again', sub: jobSummary(check), action: act('Check on demo', 'check', { pr: String(pr) }) })
+    return done(rolloutCandidate(world.rollouts.findLast((rollout) => rollout.number === pr) ?? null, auto, pr))
+  }
+
+  if (card.step === 'others') {
+    const handed = jobs.findLast((job) => job.kind === 'handover' && job.subject === bug.id && job.state === 'done')
+    const to = text(handed?.input.to) || owner || bug.assignee || 'a teammate'
+    if (card.otherPartMerged) return done({ who: 'you', stage: 'verify', urgency: 1, what: 'end the hold: the other part is merged', action: act('End the hold', 'end-hold') })
+    if (card.teamMerged.length > 0 && card.teamOpen.length === 0 && !WITH_QA_STATE(bug.state)) return done({ who: 'you', stage: 'close', urgency: 1, what: 'close it', sub: `The fix ${card.teamMerged.map((number) => `#${number}`).join(', ')} is merged`, action: act('Close…', 'close') })
+    if (WITH_QA_STATE(bug.state)) return done({ who: 'others', person: 'QA', stage: 'close', urgency: 2, what: `testing ${bug.id}`, sub: `${bug.id} is ${bug.state}`, action: act('Close…', 'close') })
+    if (hold) return done({ who: 'others', stage: 'verify', urgency: 2, what: hold, sub: 'this part works on demo', action: act('End the hold', 'end-hold') })
+    return done({ who: 'others', person: to.split(' ')[0], stage: 'close', urgency: 2, what: `fixing ${bug.id}`, sub: 'handed over · the app watches the ticket and its PR', action: act('Close…', 'close') })
+  }
+
+  if (finding) return done({ who: 'you', urgency: 0, at: finding.at, ...choices(finding, owner) })
+  return done(auto ? { who: 'app', stage: 'understand', urgency: 1, what: 'investigate it', sub: 'starts within a minute' } : { who: 'you', stage: 'understand', urgency: 2, what: 'start the investigation', action: act('Investigate', 'start') })
+}
+
+const AREA: Record<string, Finding['area']> = { fix: 'backend', ticket: 'frontend' }
+
+export const findingOfAlert = (item: WorkFacts): Finding | null =>
+  item.alert ? { area: AREA[item.alert.next] ?? 'unclear', sure: item.alert.confidence === 'sure', summary: item.alert.why || item.alert.cause || item.alert.summary, example: '', at: item.step?.finishedAt ?? null } : null
+
+// An alert has no ticket yet, or its ticket is under no project, so only its own file says where it stands.
+export const alertParts = (world: World, item: WorkFacts, ticket: { state: string; stateType: string } | null): BugParts => {
+  const finding = findingOfAlert(item)
+  const pr = prNumberOfUrl(item.fix?.pr)
+  const prs = pr === null ? [] : [pr]
+  const out = (candidate: Candidate | null): BugParts => ({ stage: candidate?.stage ?? 'close', candidate, finding, prs, finished: false })
+  if (item.archived || item.resolvedAt || (ticket && closedTicket(ticket))) return { stage: 'done', candidate: null, finding, prs, finished: true }
+  const running = runningOf(item)
+  if (running) return out({ ...running, stage: item.step?.name === 'fix' ? 'build' : item.step?.name === 'investigate' ? 'understand' : item.alert ? 'decide' : 'understand' })
+  if (item.step?.status === 'error') return out({ who: 'you', stage: item.alert ? 'decide' : 'understand', urgency: 0, tone: 'stopped', what: 'try again: the last run stopped', sub: item.step.error?.split('\n')[0] ?? '', at: item.step.finishedAt, action: act('Try again', 'retry') })
+  const handed = world.marks.handed[`work:${item.id}`]
+  const known = pr === null ? undefined : world.projects.flatMap((project) => project.prs).find((candidate) => candidate.number === pr)
+  if (known) {
+    const facts = prFactsOf(world, null, known)
+    const stage = stageOfPr(known, facts, world.now)
+    const view = viewOfPr(known, facts, stage)
+    if (known.state !== 'merged') return out({ who: view.who === 'nobody' ? 'app' : view.who, stage, urgency: 1, what: view.verb ? `${view.verb} #${pr}` : view.detail, sub: view.detail, action: view.action ?? { label: `Open #${pr}`, do: 'open', href: prHref(known) } })
+    if (facts.check && facts.check.passed === false) return out(failedCheck(item.fixTicket?.ticket ?? item.ticket ?? '', world.jobs, String(pr)))
+    if (stage !== 'done' && view.who === 'app') return out({ who: 'app', stage: 'verify', urgency: 1, what: view.verb ? `${view.verb} #${pr}` : 'check on demo', sub: view.detail })
+    return out({ who: 'you', stage: 'close', urgency: 1, what: 'close it', sub: `The fix #${pr} is merged`, action: act('Close…', 'close') })
+  }
+  if (pr !== null) return out({ who: 'you', stage: 'review', urgency: 1, what: `review #${pr}`, sub: item.fix?.summary ?? '', action: { label: `Open #${pr}`, do: 'open', href: `?pr=${encodeURIComponent((item.fix?.pr ?? '').replace(/^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+).*$/, '$1#$2'))}` } })
+  if (handed) {
+    const merged = world.projects.flatMap((project) => project.teamPrs).filter((candidate) => candidate.state === 'merged' && item.ticket !== null && candidate.tickets.includes(item.ticket))
+    if (merged.length > 0) return out({ who: 'you', stage: 'close', urgency: 1, what: 'close it', sub: `${handed.to}'s fix ${merged.map((candidate) => `#${candidate.number}`).join(', ')} is merged`, action: act('Close…', 'close') })
+    return out({ who: 'others', person: handed.to.split(' ')[0], stage: 'close', urgency: 2, what: `fixing ${item.ticket ?? 'it'}`, sub: 'handed over · the app watches the ticket and its PR', at: handed.at, action: act('Close…', 'close') })
+  }
+  if (!finding) return out({ who: 'you', stage: 'understand', urgency: 1, what: 'start the investigation', action: act('Investigate', 'start') })
+  if (item.alert?.next === 'nothing' && finding.sure) return out({ who: 'you', stage: 'decide', urgency: 0, what: 'close it: Claude says it is not a bug', sub: item.alert.summary, at: finding.at, action: act('Not a bug', 'not-a-bug'), more: [act('Fix it here', 'fix'), act('Hand over', 'hand-over')] })
+  return out({ who: 'you', urgency: 0, at: finding.at, ...choices(finding, null) })
+}
+
+export const findingParts = (found: DevtestFinding): BugParts => ({
+  stage: 'decide',
+  candidate: { who: 'you', stage: 'decide', urgency: 1, what: 'make a ticket for it', sub: `found by the dev test · ${found.bug.area}${found.bug.sure ? ' · confident' : ' · not sure'}`, at: found.job.finishedAt, action: act('Create ticket', 'ticket'), more: [act('Not a bug', 'not-a-bug')] },
+  finding: { area: found.bug.area, sure: found.bug.sure, summary: found.bug.why || found.bug.summary, example: '', at: found.job.finishedAt },
+  prs: [],
+  finished: false,
+})

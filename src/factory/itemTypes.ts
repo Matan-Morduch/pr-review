@@ -1,0 +1,175 @@
+import type { PrStatus } from '../hub/hub'
+
+export const STAGES = ['understand', 'decide', 'build', 'review', 'ship', 'verify', 'close'] as const
+export type Stage = (typeof STAGES)[number]
+export type ChildStage = Stage | 'done'
+export const STAGE_LABEL: Record<Stage, string> = { understand: 'Understand', decide: 'Decide', build: 'Build', review: 'Review', ship: 'Ship', verify: 'Verify', close: 'Close' }
+
+export type Who = 'you' | 'app' | 'others' | 'nobody'
+export type ItemTone = 'you' | 'moving' | 'stopped' | 'done' | 'waiting'
+export type WorkKindName = 'feature' | 'bug' | 'task' | 'idea'
+
+// What a button does. `open` follows href; the others name a handler of the item page, which any other page reaches by opening the item.
+export type ActionName =
+  | 'open'
+  | 'start'
+  | 'answer'
+  | 'send-answers'
+  | 'build'
+  | 'continue'
+  | 'update-stack'
+  | 'run-menu'
+  | 'report'
+  | 'fix'
+  | 'fix-again'
+  | 'revert'
+  | 'hand-over'
+  | 'not-a-bug'
+  | 'check'
+  | 'end-hold'
+  | 'close'
+  | 'approve-plan'
+  | 'go-on'
+  | 'run-as-you'
+  | 'cards'
+  | 'draft-ticket'
+  | 'review-draft'
+  | 'watch'
+  | 'retry'
+  | 'reply'
+  | 'look-into'
+  | 'ticket'
+
+export interface ItemAction {
+  label: string
+  do: ActionName
+  href?: string
+  data?: Record<string, string>
+}
+
+export interface NextMove {
+  who: Who
+  tone: ItemTone
+  // Complete sentence, the same words on every page: "Next: you, review S3 #412 · blocks 4".
+  text: string
+  sub: string
+  action: ItemAction | null
+  more: ItemAction[]
+}
+
+// 0 blocks other work until you act, 1 should not wait, 2 whenever you like.
+export type Urgency = 0 | 1 | 2
+
+export interface Candidate {
+  who: Who
+  stage: ChildStage
+  urgency: Urgency
+  // The words after "Next: you," or "Next by itself:".
+  what: string
+  person?: string
+  sub?: string
+  blocks?: number
+  position?: number
+  at?: string | null
+  tone?: ItemTone
+  action?: ItemAction | null
+  more?: ItemAction[]
+}
+
+export interface TrackStep {
+  stage: Stage
+  label: string
+  count: number
+  state: 'passed' | 'current' | 'some' | 'todo'
+}
+
+export type RowFilter = 'you' | 'claude' | 'merging' | 'merged' | 'waiting'
+export const ROW_FILTERS: Record<RowFilter, string> = { you: 'Needs you', claude: 'Claude', merging: 'Merging', merged: 'Merged', waiting: 'Waiting' }
+
+export interface StackRow {
+  id: string
+  kind: 'pr' | 'slice'
+  label: string
+  title: string
+  repo: string | null
+  number: number | null
+  parent: number | null
+  depth: number
+  stage: ChildStage
+  status: PrStatus | 'slice'
+  statusText: string
+  tone: ItemTone
+  filter: RowFilter
+  detail: string
+  behind: boolean
+  draft: boolean
+  additions: number
+  deletions: number
+  blocks: number
+  tickets: string[]
+  action: ItemAction | null
+  href: string | null
+  machine?: string
+}
+
+export interface ChildItem {
+  id: string
+  kind: 'bug' | 'task'
+  title: string
+  ticket: string | null
+  stage: ChildStage
+  tone: ItemTone
+  next: string
+  isNew: boolean
+}
+
+export interface TicketRow {
+  id: string
+  title: string
+  state: string
+  stateType: string
+  url: string
+  bug: boolean
+}
+
+export interface BarSegment {
+  tone: ItemTone
+  count: number
+}
+
+export type ItemGroup = 'active' | 'waiting' | 'finished' | 'archived'
+
+export interface WorkItemView {
+  id: string
+  aliases: string[]
+  kind: WorkKindName
+  title: string
+  ticket: string | null
+  ticketState: string | null
+  ticketUrl: string | null
+  project: string | null
+  alsoUnder: string[]
+  workId: string | null
+  machine: string | null
+  source: string | null
+  stage: ChildStage
+  track: TrackStep[]
+  next: NextMove
+  bar: BarSegment[]
+  prCount: number
+  group: ItemGroup
+  waitingOn: string[]
+  auto: boolean | null
+  hold: string | null
+  updatedAt: string | null
+  error: string | null
+}
+
+export interface ItemDetail extends WorkItemView {
+  rows: StackRow[]
+  independent: string[][]
+  behind: { plan: { label: string; number: number; onto: string }[]; repo: string } | null
+  children: ChildItem[]
+  tickets: TicketRow[]
+  waitingReviews: number
+}

@@ -1,0 +1,123 @@
+import type { BugTicket, ProjectSettings, Rollout } from '../hub/automation'
+import { type BugCard, bugCard, type PrStates } from '../hub/automation'
+import { parseDevtest, type DevtestBug, bugOutcome } from '../hub/devtest'
+import type { HubProject, HubTicket } from '../hub/hub'
+import type { Improvement } from '../hub/improvements'
+import type { Job } from '../hub/jobs'
+import type { Wait } from '../hub/waits'
+import type { AlertEntry, WorkItem } from '../work/work'
+import { fixTicketOf } from '../work/work'
+import { type IdSources, type ItemIds, itemIds } from './ids'
+import type { PrFacts, QueueFact } from './stage'
+
+export type WorkFacts = WorkItem & { running: boolean; teamRunning: boolean; machineName: string; sessionsOpening: string[] }
+
+export interface ProjectFacts {
+  settings: ProjectSettings
+  bugs: BugTicket[]
+  known: Record<string, { firstSeenAt: string; seenAt: string | null }>
+  holds: Record<string, string>
+}
+
+// What the app itself remembers about an item: only what no older file can hold.
+export interface ItemMarks {
+  archived: Record<string, string>
+  holds: Record<string, { why: string; at: string }>
+  // A bug handed to a teammate before any project knew it.
+  handed: Record<string, { to: string; at: string }>
+}
+export const NO_MARKS: ItemMarks = { archived: {}, holds: {}, handed: {} }
+
+export interface World {
+  now: number
+  viewer: string
+  projects: HubProject[]
+  work: WorkFacts[]
+  jobs: Job[]
+  queue: (QueueFact & { key: string; number: number })[]
+  rollouts: Rollout[]
+  automation: Record<string, ProjectFacts>
+  waits: Wait[]
+  improvements: Record<string, Improvement[]>
+  alerts: AlertEntry[]
+  machines: Record<string, string>
+  marks: ItemMarks
+}
+
+export const EMPTY_WORLD: World = { now: 0, viewer: '', projects: [], work: [], jobs: [], queue: [], rollouts: [], automation: {}, waits: [], improvements: {}, alerts: [], machines: {}, marks: NO_MARKS }
+
+export interface DevtestFinding {
+  job: Job
+  index: number
+  bug: DevtestBug
+  ticket: string | null
+  dismissed: boolean
+}
+
+export const isFeatureDevtest = (job: Job) => job.kind === 'devtest' && !job.input.scope
+
+export const lastDevtest = (world: World, project: string): Job | null => world.jobs.findLast((job) => job.ticket === project && isFeatureDevtest(job) && !job.stopped) ?? null
+
+export const findingsOf = (world: World, job: Job): DevtestFinding[] => {
+  const jobs = world.jobs.filter((candidate) => candidate.ticket === job.ticket)
+  return (parseDevtest(job.result)?.bugs ?? []).map((bug, index) => {
+    const outcome = bugOutcome(bug.title, job.dismissed ?? [], jobs)
+    return { job, index, bug, ticket: outcome.state === 'created' ? outcome.id : null, dismissed: outcome.state === 'dismissed' }
+  })
+}
+
+export const bugTicketsOf = (world: World, project: HubProject): (BugTicket & { firstSeenAt: string | null })[] => {
+  const facts = world.automation[project.ticket]
+  const fromHub = project.tickets
+    .filter((ticket) => ticket.bug === true && ticket.id !== project.ticket)
+    .map((ticket): BugTicket => ({ id: ticket.id, title: ticket.title, state: ticket.state, stateType: ticket.stateType, url: ticket.url, assignee: ticket.assignee ?? null, creator: ticket.creator ?? null, createdAt: ticket.createdAt ?? null, parent: ticket.parent ?? null, prs: ticket.prs, labels: ticket.labels }))
+  const ids = new Set(fromHub.map((bug) => bug.id))
+  // The hub is the newer reading of Linear; the poll only adds what the hub does not list.
+  return [...fromHub, ...(facts?.bugs ?? []).filter((bug) => !ids.has(bug.id))].map((bug) => ({ ...bug, firstSeenAt: facts?.known[bug.id]?.firstSeenAt ?? null }))
+}
+
+export const idSources = (world: World): IdSources => ({
+  projects: world.projects.map((project) => project.ticket),
+  work: world.work.map((item) => ({ ...item, fixTicket: item.kind === 'alert' ? fixTicketOf(item) : null })),
+  bugs: world.projects.flatMap((project) => bugTicketsOf(world, project).map((bug) => ({ ticket: bug.id, project: project.ticket, firstSeenAt: bug.firstSeenAt }))),
+  alerts: world.alerts,
+  devtestBugs: world.projects.flatMap((project) => {
+    const job = lastDevtest(world, project.ticket)
+    return job ? findingsOf(world, job).filter((finding) => !finding.dismissed).map((finding) => ({ job: job.id, index: finding.index, ticket: finding.ticket })) : []
+  }),
+  improvements: Object.entries(world.improvements).flatMap(([project, items]) => items.filter((item) => !item.ignored).map((item) => ({ project, id: item.id }))),
+})
+
+export const worldIds = (world: World): ItemIds => itemIds(idSources(world))
+
+export const ticketIn = (world: World, id: string): { ticket: HubTicket; project: HubProject } | null => {
+  for (const project of world.projects) {
+    const ticket = project.tickets.find((candidate) => candidate.id.toUpperCase() === id.toUpperCase())
+    if (ticket) return { ticket, project }
+  }
+  return null
+}
+
+const keyOf = (pr: { repo: string; number: number }) => `${pr.repo}#${pr.number}`.toLowerCase()
+
+export const prFactsOf = (world: World, project: string | null, pr: { repo: string; number: number }): PrFacts => {
+  const key = keyOf(pr)
+  const rollout = world.rollouts.findLast((candidate) => keyOf(candidate) === key) ?? null
+  const check = world.jobs.findLast((job) => job.kind === 'verify' && job.input.pr === String(pr.number) && (project === null || job.ticket === project)) ?? null
+  const devtest = project === null ? null : (world.jobs.findLast((job) => job.ticket === project && isFeatureDevtest(job) && job.state === 'done') ?? null)
+  return {
+    queue: world.queue.findLast((entry) => entry.key.toLowerCase() === key) ?? null,
+    rollout,
+    check: check && { state: check.state, passed: typeof check.result?.fixed === 'boolean' ? check.result.fixed : null },
+    checkedAt: devtest?.startedAt ?? null,
+  }
+}
+
+export const cardOfBug = (world: World, bug: BugTicket, project: string): BugCard<BugTicket, Job> => {
+  const owner = world.projects.find((candidate) => candidate.ticket === project)
+  const states: PrStates = Object.fromEntries([...(owner?.prs ?? []), ...(owner?.teamPrs ?? [])].map((pr) => [pr.number, pr.state]))
+  const theirs = new Set((owner?.teamPrs ?? []).map((pr) => pr.number))
+  const team = (owner?.teamPrs ?? []).filter((pr) => pr.tickets.includes(bug.id)).map((pr) => pr.number)
+  const onDemo = world.rollouts.some((rollout) => rollout.state === 'on-demo' && rollout.bugTickets.includes(bug.id))
+  return bugCard({ ...bug, prs: [...new Set([...bug.prs, ...team])] }, world.jobs.filter((job) => job.ticket === project), states, world.automation[project]?.holds[bug.id] ?? null, theirs, onDemo)
+}

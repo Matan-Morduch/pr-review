@@ -290,6 +290,17 @@ export const automationState = async (ticket: string) => {
   return { settings: project.settings, bugs: project.bugs, done: project.done, holds: project.holds, holdsEnded: project.holdsEnded, rollouts: stored.rollouts.filter((rollout) => rollout.ticket === ticket) }
 }
 
+export const automationFacts = async () => {
+  const stored = await read()
+  const projects = Object.fromEntries(
+    Object.keys(stored.projects).map((ticket) => {
+      const { settings, bugs, known, holds } = projectOf(stored, ticket)
+      return [ticket, { settings, bugs, known, holds }]
+    }),
+  )
+  return { projects, rollouts: stored.rollouts, log: stored.log }
+}
+
 export const isAutomatic = async (ticket: string): Promise<boolean> => projectOf(await read(), ticket).settings.auto
 
 export const loadAutomation = async (ticket: string): Promise<AutomationView> => {

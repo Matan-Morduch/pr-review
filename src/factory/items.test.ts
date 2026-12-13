@@ -1,0 +1,266 @@
+import { describe, expect, test } from 'vitest'
+import type { HubPr, HubProject, HubTicket } from '../hub/hub'
+import type { Job } from '../hub/jobs'
+import { emptyWork, type Slice } from '../work/work'
+import { EMPTY_WORLD, type WorkFacts, type World } from './itemWorld'
+import { readItems } from './items'
+
+const NOW = Date.parse('2026-12-13T12:00:00.000Z')
+const HOUR = 60 * 60 * 1000
+const ago = (hours: number) => new Date(NOW - hours * HOUR).toISOString()
+const REPO = 'acme/app'
+
+const pr = (number: number, over: Partial<HubPr> = {}): HubPr => ({ repo: REPO, number, title: `S${number} Part ${number} [AB-1]`, url: `https://github.com/${REPO}/pull/${number}`, author: 'me', state: 'open', draft: false, baseRef: 'master', headRef: `b${number}`, headSha: 'x', additions: 10, deletions: 2, mergedAt: null, tickets: ['AB-1'], parent: null, status: 'ready', detail: '', behindParent: false, hasSession: true, ...over })
+const merged = (number: number, hours: number, over: Partial<HubPr> = {}) => pr(number, { state: 'merged', status: 'merged', mergedAt: ago(hours), ...over })
+const ticket = (id: string, over: Partial<HubTicket> = {}): HubTicket => ({ id, title: `Title of ${id}`, state: 'In Progress', stateType: 'started', url: '', prs: [], assignee: 'me', ...over })
+const project = (prs: HubPr[], tickets: HubTicket[] = [], id = 'AB-1'): HubProject => ({ ticket: id, title: `Title of ${id}`, url: '', tickets: [ticket(id), ...tickets], prs, teamPrs: [], error: null })
+const work = (over: Partial<WorkFacts>): WorkFacts => ({ ...emptyWork('w-aaaaaaaa', 'ticket', 'vm', ago(50)), ticket: 'AB-1', running: false, teamRunning: false, machineName: 'vm', sessionsOpening: [], started: true, updatedAt: ago(1), ...over })
+const job = (over: Partial<Job>): Job => ({ id: 'j1', ticket: 'AB-1', kind: 'investigate', subject: 'AB-9', input: {}, state: 'done', by: 'app', createdAt: ago(3), startedAt: ago(3), finishedAt: ago(2), result: null, answer: '', seen: false, ...over })
+const world = (over: Partial<World>): World => ({ ...EMPTY_WORLD, now: NOW, viewer: 'me', ...over })
+const facts = (over = {}) => ({ settings: { fullstack: 'Dana Front', slackChannel: null, auto: true }, bugs: [], known: {}, holds: {}, ...over })
+const item = (over: Partial<World>, id = 'feature:AB-1') => {
+  const found = readItems(world(over)).detail(id)
+  if (!found) throw new Error(`no ${id}`)
+  return found
+}
+const counts = (found: ReturnType<typeof item>) => Object.fromEntries(found.track.filter((step) => step.count > 0).map((step) => [step.stage, step.count]))
+
+const seven = [
+  merged(1, 5),
+  pr(2, { parent: 1, status: 'queued' }),
+  pr(3, { parent: 2, status: 'asks', detail: 'Claude asked 1 question' }),
+  pr(4, { parent: 3, behindParent: true, status: 'waiting' }),
+  pr(5, { parent: 4, status: 'waiting' }),
+  pr(6, { parent: 3, status: 'review' }),
+  pr(7, { parent: 6, status: 'waiting', draft: true }),
+]
+
+describe('a stack of 7', () => {
+  const found = item({ projects: [project(seven)] })
+
+  test('the track counts where each PR is, and the feature sits at its earliest unfinished stage', () => {
+    expect(counts(found)).toEqual({ review: 5, ship: 1, verify: 1 })
+    expect(found.stage).toBe('review')
+    expect(found.track.map((step) => step.state)).toEqual(['passed', 'passed', 'passed', 'current', 'some', 'some', 'todo'])
+  })
+
+  test('Next is the most blocking child', () => {
+    expect(found.next.text).toBe('Next: you, answer Claude on S3 #3 · blocks 4')
+    expect(found.next.action).toEqual({ label: 'Answer', do: 'open', href: '?pr=acme%2Fapp%233' })
+    expect(found.next.sub).toContain('1 merged · 1 merging')
+  })
+
+  test('rows follow the tree, with one status each', () => {
+    expect(found.rows.map((row) => [row.label, row.depth, row.statusText])).toEqual([
+      ['S1', 0, 'Verify'],
+      ['S2', 1, 'Merging'],
+      ['S3', 2, 'Question'],
+      ['S4', 3, 'Waiting'],
+      ['S5', 4, 'Waiting'],
+      ['S6', 3, 'In review'],
+      ['S7', 4, 'Waiting'],
+    ])
+    expect(found.rows[3]).toMatchObject({ behind: true, tone: 'stopped', detail: 'behind its parent · waits on #3' })
+    expect(found.rows[0].title).toBe('Part 1')
+  })
+
+  test('it says which PRs do not need each other', () => {
+    expect(found.independent).toEqual([[`pr:${REPO}#4`, `pr:${REPO}#6`]])
+  })
+
+  test('the bar is the stack at a glance', () => {
+    expect(found.bar).toEqual([
+      { tone: 'done', count: 1 },
+      { tone: 'moving', count: 1 },
+      { tone: 'you', count: 2 },
+      { tone: 'stopped', count: 1 },
+      { tone: 'waiting', count: 2 },
+    ])
+  })
+
+  test('behind its parent: the plan names each step', () => {
+    expect(found.behind?.plan.map((step) => [step.label, step.onto])).toEqual([
+      ['S4 #4', 'S3 #3'],
+      ['S5 #5', 'S4 #4'],
+    ])
+  })
+
+  test('once nothing is asked, updating the stack comes before a plain review', () => {
+    const calm = seven.map((entry) => (entry.number === 3 ? { ...entry, status: 'review' as const } : entry))
+    expect(item({ projects: [project(calm)] }).next).toMatchObject({ text: 'Next: you, update the stack · S4 #4 is behind S3 #3', action: { do: 'update-stack' } })
+    const fresh = calm.map((entry) => ({ ...entry, behindParent: false }))
+    expect(item({ projects: [project(fresh)] }).next.text).toBe('Next: you, finish the review of S3 #3 · blocks 4')
+  })
+
+  test('a stopped merge beats everything that is later in the stack', () => {
+    const stopped = item({ projects: [project([pr(1, { status: 'approved' }), pr(2, { parent: 1, status: 'review' })])], queue: [{ key: `${REPO}#1`, number: 1, state: 'stopped', needsYou: true, note: 'needs a decision' }] })
+    expect(stopped.next).toMatchObject({ who: 'you', tone: 'stopped', text: 'Next: you, resolve the merge of S1 #1 · blocks 1', action: { label: 'Resolve' } })
+    expect(counts(stopped)).toEqual({ review: 1, ship: 1 })
+  })
+})
+
+describe('a stack of 48', () => {
+  const big = Array.from({ length: 48 }, (_, at) => (at < 46 ? merged(at + 1, 60 + at, { title: `Part ${at + 1}` }) : pr(at + 1, { title: `Part ${at + 1}`, status: at === 46 ? 'queued' : 'waiting', parent: at === 46 ? null : 47 })))
+
+  test('old merges are finished, so the track stays short', () => {
+    const found = item({ projects: [project(big)] })
+    expect(counts(found)).toEqual({ review: 1, ship: 1 })
+    expect(found.next.text).toBe('Next by itself: merge #47')
+    expect(found.next.sub).toBe('46 merged · 1 merging')
+    expect(found.rows).toHaveLength(48)
+  })
+
+  test('reading fifty of them is quick', () => {
+    const many = Array.from({ length: 50 }, (_, at) => project(big.map((entry) => ({ ...entry, number: entry.number + at * 100, parent: entry.parent === null ? null : entry.parent + at * 100 })), [], `AB-${at + 1}`))
+    const start = performance.now()
+    expect(readItems(world({ projects: many })).list()).toHaveLength(50)
+    expect(performance.now() - start).toBeLessThan(1500)
+  })
+})
+
+describe('verify and close', () => {
+  test('all merged: the next move is the check of the whole feature', () => {
+    const found = item({ projects: [project([merged(1, 5), merged(2, 4, { parent: 1 })])] })
+    expect(found.stage).toBe('verify')
+    expect(found.next).toMatchObject({ text: 'Next: you, check the whole feature on demo', action: { do: 'run-menu' } })
+  })
+
+  test('a dev test after the last merge checks every PR', () => {
+    const report = { passed: 3, failed: 0, cases: [], bugs: [], questions: [] }
+    const found = item({ projects: [project([merged(1, 5)])], jobs: [job({ kind: 'devtest', subject: 'AB-1', startedAt: ago(2), result: report })] })
+    expect(found.rows[0].stage).toBe('done')
+    expect(found).toMatchObject({ stage: 'close', next: { text: 'Next: you, close it' } })
+  })
+
+  test('its open findings come first', () => {
+    const report = { passed: 1, failed: 1, cases: [], bugs: [{ title: 'Blank page', summary: 'x', area: 'frontend', sure: true }], questions: ['Who?'] }
+    const found = item({ projects: [project([merged(1, 5)])], jobs: [job({ kind: 'devtest', subject: 'AB-1', startedAt: ago(2), result: report })] })
+    expect(found.next).toMatchObject({ text: 'Next: you, go through 1 bug of the dev test', sub: expect.stringContaining('1 of 2 passed') })
+    expect(found.children).toMatchObject([{ id: 'bug:dt:j1:0', title: 'Blank page', stage: 'decide' }])
+  })
+
+  test('a finished parent ticket is finished, and an open bug brings it back to Verify', () => {
+    const done = { ...project([merged(1, 500)]), tickets: [ticket('AB-1', { stateType: 'completed', state: 'Done' })] }
+    expect(item({ projects: [done] })).toMatchObject({ stage: 'done', group: 'finished', next: { text: 'Closed', sub: 'AB-1 is Done' } })
+    const reopened = { ...done, tickets: [...done.tickets, ticket('AB-9', { bug: true, state: 'Todo', stateType: 'unstarted' })] }
+    const found = item({ projects: [reopened], marks: { archived: { 'feature:AB-1': ago(70) }, holds: {}, handed: {} }, automation: { 'AB-1': facts() } })
+    expect(found).toMatchObject({ stage: 'verify', group: 'active' })
+    expect(found.next.sub).toContain('reopened by a new bug')
+  })
+
+  test('archived is one group, and a hold quiets the item', () => {
+    expect(item({ projects: [project(seven)], marks: { archived: { 'feature:AB-1': ago(1) }, holds: {}, handed: {} } }).group).toBe('archived')
+    expect(item({ projects: [project(seven)], marks: { archived: {}, holds: { 'feature:AB-1': { why: 'after the release', at: ago(1) } }, handed: {} } }).next).toMatchObject({ who: 'nobody', text: 'On hold: after the release', action: { do: 'end-hold' } })
+  })
+
+  test('everything with QA waits on others', () => {
+    const found = item({ projects: [project([merged(1, 500)], [ticket('AB-2', { state: 'In QA' })])] })
+    expect(found).toMatchObject({ group: 'waiting', next: { who: 'others', text: 'Waiting: AB-2 in QA' } })
+  })
+
+  test('a wait quiets a feature until it is answered', () => {
+    const wait = { ticket: 'AB-1', reason: 'Product answers 2 questions', thread: null, since: ago(5), until: ago(-50), state: 'waiting' as const, checkedAt: null, reply: null, ping: null, pingSentAt: null }
+    const calm = [pr(1, { status: 'review' })]
+    expect(item({ projects: [project(calm)], waits: [wait] }).next.text).toBe('Waiting: Product answers 2 questions')
+    expect(item({ projects: [project(calm)], waits: [{ ...wait, state: 'answered', reply: { who: 'Noa', at: ago(1), text: 'No', label: 'other' } }] }).next.text).toBe('Next: you, read the answer from Noa')
+  })
+})
+
+const slices: Slice[] = [
+  { id: 'S1', title: 'Model', lane: 'go', dependsOn: [], tasks: 1, summary: '' },
+  { id: 'S2', title: 'API', lane: 'go', dependsOn: ['S1'], tasks: 1, summary: '' },
+]
+const question = { id: 'q1', question: 'Who?', why: '', options: [{ key: '1', label: 'Admins', detail: '' }], recommended: '1', evidence: '', board: null }
+
+describe('a feature before it has PRs', () => {
+  const only = (over: Partial<WorkFacts>) => item({ work: [work(over)] })
+
+  test('reading is Understand, and moves by itself', () => {
+    expect(only({ running: true, step: { name: 'understand', status: 'running', startedAt: ago(1), finishedAt: null, error: null } })).toMatchObject({ stage: 'understand', next: { who: 'app', text: 'Next by itself: understand it', sub: 'on vm' } })
+  })
+
+  test('open cards are Decide, and wait for you', () => {
+    const asked = only({ specDir: 'specs/1', questions: [question] })
+    expect(asked).toMatchObject({ stage: 'decide', next: { text: 'Next: you, answer 1 decision card', action: { do: 'answer' } } })
+    const answered = only({ specDir: 'specs/1', questions: [question], answers: [{ id: 'q1', choice: '1', own: null, at: ago(1), sentAt: null }] })
+    expect(answered.next).toMatchObject({ sub: '1 answered · ready to send', action: { label: 'Write answers (1)', do: 'send-answers' } })
+  })
+
+  test('an open audit blocks the build', () => {
+    const audits = [{ name: 'risk', status: 'needs-you' as const, note: 'locks the table' }]
+    expect(only({ slices, audits, planDecisions: { questions: [question], answers: [] } }).next.text).toBe('Next: you, answer 1 audit')
+    expect(only({ slices, audits }).next.text).toBe('Next: you, settle 1 audit')
+  })
+
+  test('one Build button, which says how many PRs already wait for a review', () => {
+    const other = project([pr(90, { status: 'ready' }), pr(91, { status: 'review' })], [], 'AB-50')
+    const found = item({ work: [work({ slices })], projects: [other] })
+    expect(found.next).toMatchObject({ text: 'Next: you, start the build', sub: '2 slices planned · 2 PRs already wait for your review', action: { label: 'Build 2 slices', do: 'build' } })
+    expect(found.rows.map((row) => row.detail)).toEqual(['no dependencies', 'needs S1'])
+    expect(counts(found)).toEqual({ build: 2 })
+  })
+
+  test('while it builds, a slice with a PR moves to Review', () => {
+    const launch = { mode: 'herdr' as const, parallel: 9, started: ['S1'], at: ago(1) }
+    const found = item({ work: [work({ slices, launch })], projects: [project([pr(1, { title: 'S1 Model [AB-1]' })])] })
+    expect(counts(found)).toEqual({ build: 1, review: 1 })
+    expect(found.rows.map((row) => row.id)).toEqual([`pr:${REPO}#1`, 'slice:w-aaaaaaaa:S2'])
+    expect(found.next.text).toBe('Next: you, review S1 #1')
+  })
+})
+
+describe('an idea and a task', () => {
+  test('an idea stops at Decide until it has a ticket', () => {
+    const idea = { kind: 'idea' as const, ticket: null }
+    expect(item({ work: [work(idea)] }, 'work:w-aaaaaaaa')).toMatchObject({ kind: 'idea', stage: 'understand', next: { action: { do: 'cards' } } })
+    expect(item({ work: [work({ ...idea, ideaDecisions: { questions: [question], answers: [] } })] }, 'work:w-aaaaaaaa')).toMatchObject({ stage: 'decide', next: { action: { do: 'answer' } } })
+  })
+
+  test('a task waits for the plan, then for the step that asks, then for the review', () => {
+    const plan = [{ id: 's1', title: 'Count', detail: '', asksFirst: false }, { id: 's2', title: 'Run', detail: '', asksFirst: true }]
+    const base = { plan, found: {}, questions: [], approvedAt: null, reached: {}, report: null }
+    const task = (over: object) => item({ work: [work({ kind: 'task', ticket: null, task: { ...base, ...over } })] }, 'work:w-aaaaaaaa')
+    expect(task({})).toMatchObject({ stage: 'decide', next: { text: 'Next: you, approve the plan', sub: '2 steps · 1 asks you first' } })
+    const report = { status: 'waiting', summary: '', waitingFor: 'a login', tested: '', logs: '', prUrl: null, ticket: null }
+    expect(task({ approvedAt: ago(1), reached: { s1: '' }, report })).toMatchObject({ stage: 'build', next: { text: 'Next: you, step 2 needs your yes' } })
+    expect(task({ approvedAt: ago(1), report: { ...report, status: 'done', prUrl: `https://github.com/${REPO}/pull/12` } })).toMatchObject({ stage: 'review', next: { text: 'Next: you, review #12' } })
+  })
+})
+
+describe('a bug', () => {
+  const bug = ticket('AB-9', { bug: true, state: 'Todo', stateType: 'unstarted' })
+  const withBug = (over: Partial<World>, prs: HubPr[] = []) => item({ projects: [project([pr(1, { status: 'waiting' }), ...prs], [{ ...bug, prs: prs.map((entry) => entry.number) }])], automation: { 'AB-1': facts() }, ...over }, 'bug:AB-9')
+  const found = (result: object) => job({ result: { summary: 'rounds', ...result } })
+
+  test('sure and backend skips Decide, sure and frontend asks who takes it, not sure guesses nothing', () => {
+    expect(withBug({ jobs: [found({ area: 'backend', sure: true })] })).toMatchObject({ kind: 'bug', stage: 'build', project: 'AB-1', next: { text: 'Next: you, open a draft fix PR?', action: { do: 'fix' } } })
+    expect(withBug({ jobs: [found({ area: 'frontend', sure: true })] })).toMatchObject({ stage: 'decide', next: { sub: 'Frontend · Dana Front can take it', action: { do: 'hand-over' } } })
+    expect(withBug({ jobs: [found({ area: 'unclear', sure: false })] }).next).toMatchObject({ text: 'Next: you, pick a way forward · Claude is not sure', action: { do: 'look-into' } })
+  })
+
+  test('its PR decides Review and Ship, and stays out of the stack of the feature', () => {
+    const fix = pr(90, { title: 'Round [AB-9]', tickets: ['AB-9'], bug: true, status: 'ready' })
+    expect(withBug({}, [fix])).toMatchObject({ stage: 'review', next: { text: 'Next: you, review #90' } })
+    const feature = item({ projects: [project([pr(1), fix], [{ ...bug, prs: [90] }])], automation: { 'AB-1': facts() } })
+    expect(feature.rows.map((row) => row.number)).toEqual([1])
+    expect(feature.children).toMatchObject([{ id: 'bug:AB-9', stage: 'review' }])
+  })
+
+  test('a failed check on demo asks: fix again or revert', () => {
+    const fix = merged(90, 5, { title: 'Round [AB-9]', tickets: ['AB-9'], bug: true })
+    const failed = withBug({ jobs: [found({ area: 'backend', sure: true }), job({ id: 'j2', kind: 'verify', subject: '#90', input: { bugs: 'AB-9', pr: '90' }, result: { fixed: false } })] }, [fix])
+    expect(failed).toMatchObject({ stage: 'verify', next: { text: 'Next: you, fix again (try 2 of 3) or revert #90', tone: 'stopped', action: { do: 'fix-again' }, more: [{ label: 'Revert #90' }] } })
+  })
+
+  test('an old address finds it', () => {
+    const items = readItems(world({ projects: [project([], [bug])], automation: { 'AB-1': facts() } }))
+    expect(items.detail('feature:AB-9')?.id).toBe('bug:AB-9')
+    expect(items.detail('feature:NO-1')).toBeNull()
+  })
+})
+
+test('an alert is an item before it has a ticket', () => {
+  const link = 'https://x.slack.com/archives/C2/p1700000000000300'
+  const alert = { channel: '#production', link, at: ago(1), title: 'Save crashes', source: 'sentry' as const, handled: false }
+  expect(item({ alerts: [alert] }, 'bug:alert:C2:1700000000.000300')).toMatchObject({ kind: 'bug', title: 'Save crashes', source: 'from Slack #production', stage: 'understand', next: { action: { label: 'Investigate' } } })
+})
