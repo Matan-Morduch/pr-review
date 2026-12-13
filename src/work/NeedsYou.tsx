@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { openDecisions, type DecisionSet, unsentDecisions } from './decisions'
+import { pickedOf } from './decisionPick'
 import { readText, saveText, WORK_ANSWERS } from './localText'
 import type { Question } from './work'
 
@@ -28,6 +29,8 @@ const DecisionCard = ({ question, set, draftKey, sentLabel, onAnswer, extras }: 
     onAnswer({ choice })
   }
   const sent = answer !== null && answer.sentAt !== null
+  const picked = pickedOf(answer, writing)
+  const keptChoice = writing && answer?.choice ? answer.choice : null
   return (
     <div
       className={`wk-qcard${sent ? ' wk-qcard-sent' : ''}${answer ? '' : ' wk-qcard-open'}`}
@@ -50,7 +53,7 @@ const DecisionCard = ({ question, set, draftKey, sentLabel, onAnswer, extras }: 
       </div>
       {question.why && <p className="muted">{question.why}</p>}
       {question.options.map((option) => (
-        <button key={option.key} className={`wk-choice${answer?.choice === option.key ? ' wk-choice-on' : ''}`} onClick={() => choose(option.key)}>
+        <button key={option.key} className={`wk-choice${picked === option.key ? ' wk-choice-on' : ''}`} onClick={() => choose(option.key)}>
           <span className="wk-key">{option.key}</span>
           <span>
             <b>{option.label}</b>
@@ -59,7 +62,7 @@ const DecisionCard = ({ question, set, draftKey, sentLabel, onAnswer, extras }: 
           </span>
         </button>
       ))}
-      <div className={`wk-choice${writing || answer?.own ? ' wk-choice-on' : ''}`} onClick={() => setWriting(true)}>
+      <div className={`wk-choice${picked === 'own' ? ' wk-choice-on' : ''}`} onClick={() => setWriting(true)}>
         <span className="wk-key">{question.options.length + 1}</span>
         <span className="wk-grow">
           <b>My own answer</b>
@@ -69,6 +72,7 @@ const DecisionCard = ({ question, set, draftKey, sentLabel, onAnswer, extras }: 
               <button className="btn btn-sm" disabled={!own.trim() || own.trim() === answer?.own} onClick={() => onAnswer({ own })}>
                 {own.trim() === answer?.own ? 'Saved' : 'Use this answer'}
               </button>
+              {keptChoice && <span className="muted"> Your answer stays {keptChoice} until you use this one.</span>}
             </>
           )}
         </span>
