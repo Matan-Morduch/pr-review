@@ -74,11 +74,13 @@ export const createTopics = (clock: () => number = Date.now) => {
       }
     },
     connections: (): number => listeners.size,
+    // Grows whenever one of these topics changed, so a kept answer knows that it is old.
+    stampOf: (names: readonly string[]): number => names.reduce((sum, topic) => sum + (versions[topic] ?? 0), 0),
   }
 }
 
 const holder = globalThis as { prReviewTopics?: ReturnType<typeof createTopics> }
 const topics = (holder.prReviewTopics ??= createTopics())
 
-export const { bump, wrote, listen, connections } = topics
+export const { bump, wrote, listen, connections, stampOf } = topics
 export const somebodyLooks = (): boolean => connections() > 0
