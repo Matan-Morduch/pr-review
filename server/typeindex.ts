@@ -44,11 +44,24 @@ const fs = require('fs'), path = require('path'), os = require('os')
 const { execFileSync } = require('child_process')
 const done = (value) => process.stdout.write('\n@@RESULT@@' + JSON.stringify(value))
 const started = Date.now()
-const head = (() => {
-  try { return execFileSync('git', ['-C', INPUT.worktree, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim() } catch { return null }
-})()
+const git = (...args) => {
+  try { return execFileSync('git', ['-C', INPUT.worktree, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 120000 }).trim() } catch { return null }
+}
+const catchUp = () => {
+  const before = git('rev-parse', 'HEAD')
+  if (!before || before === INPUT.headSha) return { head: before, why: null }
+  const branch = git('symbolic-ref', '--quiet', '--short', 'HEAD')
+  if (branch) git('fetch', '--quiet', 'origin', branch)
+  if (git('cat-file', '-e', INPUT.headSha + '^{commit}') === null) git('fetch', '--quiet', 'origin', INPUT.headSha)
+  if (git('cat-file', '-e', INPUT.headSha + '^{commit}') === null) return { head: before, why: 'the PR head is not on this machine and could not be fetched' }
+  if (git('merge-base', '--is-ancestor', before, INPUT.headSha) === null) return { head: before, why: 'it has commits the PR does not have, so it was left alone' }
+  if ((git('status', '--porcelain', '--untracked-files=no') || '') !== '') return { head: before, why: 'it has uncommitted changes, so it was left alone' }
+  if (git('merge', '--ff-only', '--quiet', INPUT.headSha) === null) return { head: before, why: 'moving it forward failed' }
+  return { head: git('rev-parse', 'HEAD'), why: null }
+}
+const { head, why } = catchUp()
 if (head !== INPUT.headSha) {
-  done({ skipped: 'The checkout on dev-vm is at ' + (head ? head.slice(0, 7) : 'an unknown commit') + ', not at the PR head ' + INPUT.headSha.slice(0, 7) + '.' })
+  done({ skipped: 'The checkout is at ' + (head ? head.slice(0, 7) : 'an unknown commit') + ', not at the PR head ' + INPUT.headSha.slice(0, 7) + (why ? ': ' + why : '') + '.' })
 } else {
   const toolDir = path.join(os.homedir(), 'pr-review-tools', 'typeindex')
   const binaryFor = (root) => {
