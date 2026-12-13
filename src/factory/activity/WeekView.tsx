@@ -20,7 +20,7 @@ export const WeekView = () => {
               <span className="sf-row-title">You read {read.percent}% of changed lines</span>
               {read.before && (
                 <div className="sf-row-detail">
-                  {read.before.percent}% {read.before.weeks} weeks ago
+                  {read.percent < read.before.percent ? 'Down' : read.percent > read.before.percent ? 'Up' : 'The same, '} from {read.before.percent}% {read.before.weeks === 1 ? 'last week' : `${read.before.weeks} weeks ago`}
                 </div>
               )}
             </div>

@@ -27,7 +27,7 @@ const PATHS: Record<string, readonly string[]> = {
   '/btw': ['btw'],
   '/desk': DESK_TOPICS,
   '/events': ['events'],
-  '/events/measures': ['events'],
+  '/events/measures': ['events', 'review-weeks'],
   '/favorites': ['favorites'],
   '/fold-audit': ['fold-audit'],
   '/future-ideas': ['future-ideas'],

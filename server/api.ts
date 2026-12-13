@@ -39,6 +39,7 @@ import { correctionsForSkill, giveStepDeps, judgeSteps, reviewStepsRoute } from 
 import { afterPreReviewRun, isPreReviewFollowUp, preReviewRoute } from './preReview.ts'
 import { foldAuditRoute } from './foldAudit.ts'
 import { afterRule, isRuleFollowUp, ruleProposalsRoute } from './ruleProposals.ts'
+import { reviewNumbersRoute, withReviewNumbers } from './reviewNumbers.ts'
 import { withCorrections } from '../src/factory/review/steps.ts'
 import { sessionContext } from './sessionContext.ts'
 import { changeImprovement, listImprovements } from './improvements.ts'
@@ -657,6 +658,8 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/item/close' && req.method === 'GET') return remote(loadClose(url))
   if (url.pathname === '/item/close' && req.method === 'POST') return remote(closeItem(await requireJson(req)))
   if (url.pathname === '/item/mark' && req.method === 'POST') return markItem(await requireJson(req))
+  if (url.pathname === '/events/measures') return withReviewNumbers(await eventsRoute(req.method ?? 'GET', url, () => requireJson(req)))
+  if (url.pathname === '/review-numbers') return reviewNumbersRoute(req.method ?? 'GET')
   if (url.pathname.startsWith('/events')) return eventsRoute(req.method ?? 'GET', url, () => requireJson(req))
   if (url.pathname.startsWith('/settings')) return settingsRoute(req.method ?? 'GET', url, () => requireJson(req))
   if (/^\/(autopilot|proposals|send-queue)\b/.test(url.pathname)) return autopilotRoute(req.method ?? 'GET', url, () => requireJson(req))
