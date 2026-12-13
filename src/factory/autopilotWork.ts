@@ -45,7 +45,8 @@ export interface ProjectFacts {
 
 export const STANDALONE = 'standalone'
 const FIRST_LOOK = /failed qa|triage|to ?do|backlog/i
-const COMMENT_FOR_MS = 48 * 60 * 60 * 1000
+// Longer than a weekend: a comment waits for your work hours.
+const COMMENT_FOR_MS = 4 * 24 * 60 * 60 * 1000
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '')
 const listOf = (value: string | undefined): string[] => (value ?? '').split(/[\s,]+/).filter(Boolean)

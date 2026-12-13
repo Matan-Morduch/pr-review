@@ -55,6 +55,14 @@ describe('a review that waits, retried by the server', () => {
     expect((await saved()).cycles[0].held).toMatchObject({ reason: 'a merge is in progress', since: held.since, checkedAt: '2026-01-01T01:00:00Z' })
   })
 
+  it('waits half an hour after Claude itself found the checkout busy, so it does not start every two minutes all night', async () => {
+    const byClaude = (since: string): ReviewState => ({ ...waiting, cycles: [{ ...open, held: { ...held, since, by: 'claude' } }] })
+    const soon = await setUp(byClaude('2026-01-01T00:45:00Z'))
+    expect(await retryHeldReview(soon.deps)).toBe('Claude found the checkout busy a moment ago')
+    expect(soon.started).toEqual([])
+    expect(await retryHeldReview((await setUp(byClaude('2026-01-01T00:30:00Z'))).deps)).toBe('sent')
+  })
+
   it('does nothing when nothing waits, when Claude works, or when you stopped waiting meanwhile', async () => {
     expect(await retryHeldReview((await setUp({ ...waiting, cycles: [open] })).deps)).toBe('nothing waits')
     expect(await retryHeldReview((await setUp(waiting, { isBusy: () => true })).deps)).toBe('Claude is busy on this PR')

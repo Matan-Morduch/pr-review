@@ -4,7 +4,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { watchNewProject } from './automation.ts'
-import { isPaused } from './autopilot.ts'
+import { isPaused, unlessPaused } from './autopilot.ts'
 import { noteMovesOf, rememberStates } from './ticketMoves.ts'
 import { currentRun, type OnFinish, startRun, stopRun } from './claude.ts'
 import { assignTicketToMe, ensureProjectFor, myOpenTickets, type OpenTicket } from './hub.ts'
@@ -1117,7 +1117,7 @@ const runDailyChecks = async () => {
 }
 
 const CHECK_EVERY_MS = 10 * 60 * 1000
-registerTimer({ name: 'spec-check', label: 'Daily spec check', everyMs: CHECK_EVERY_MS, safety: 'outward', run: runDailyChecks })
+registerTimer({ name: 'spec-check', label: 'Daily spec check', everyMs: CHECK_EVERY_MS, safety: 'outward', run: unlessPaused(runDailyChecks) })
 registerTimer({ name: 'alerts', label: 'Alert channels', everyMs: CHECK_EVERY_MS, safety: 'outward', run: readAlertsHourly })
 
 

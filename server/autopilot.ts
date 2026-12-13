@@ -97,6 +97,11 @@ export const limitToday = async (): Promise<LimitReached> => limitReached(await 
 
 export const isPaused = async (): Promise<boolean> => (await readAutopilot()).paused !== null
 
+// For the timers that start Claude without a project of Autopilot.
+export const unlessPaused = (run: () => unknown) => async (): Promise<void> => {
+  if (!(await isPaused())) await run()
+}
+
 export const mayRunCommands = async (ticket: string | null): Promise<boolean> => {
   const store = await readAutopilot()
   return (ticket && store.projects[ticket] ? policyOfProject(store, ticket) : store.standalone).levels['run-command'] !== 'never'
