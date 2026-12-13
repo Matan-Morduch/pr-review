@@ -26,6 +26,21 @@ PR_REVIEW_PORT=5298 PR_REVIEW_DATA_DIR=/path/to/a/scratch/folder npm run dev
 
 The machine that runs the app needs the `gh` CLI logged in (`gh auth login`); the server reads the token with `gh auth token`. homebox reaches dev-vm through Google's tunnel with a service account, so no `gcloud auth login` is needed for the app.
 
+### HTTPS on the tailnet
+
+Plain `http://homebox:5199` works, but a browser gives it at most 6 connections and no shared lock between tabs. `scripts/https.sh` puts the same app on `https://homebox.<tailnet>.ts.net` with `tailscale serve`. Run it once on homebox; it says what it will do and asks first:
+
+```bash
+ssh -t matan@homebox 'cd ~/pr-review && scripts/https.sh'         # status: look only, off: undo
+```
+
+- Once per tailnet: turn on MagicDNS and "HTTPS Certificates" at https://login.tailscale.com/admin/dns. Certificates are public, so the machine's and the tailnet's names appear in a public log. The app stays reachable only from the tailnet.
+- `tailscale serve` hands requests only to 127.0.0.1, so the app also listens there when its own address is another one (`server/loopback.ts`).
+- The service needs `.ts.net` in `PR_REVIEW_ALLOWED_HOSTS` (it has it).
+- The old address keeps working. A page opened there offers "Move this browser there" in the notifications, which carries the settings and drafts of that browser over.
+- The Mac app: `PR_REVIEW_SERVER_URL=https://homebox.<tailnet>.ts.net ./macos/install-app.sh`.
+- `node e2e/https.mjs` checks the app behind a local HTTPS and HTTP/2 proxy.
+
 Settings kept in the browser (text sizes, shortcuts, drafts, step history) belong to the address the app is opened at. They were carried over once from the old `127.0.0.1:5199` to `homebox:5199` (`data/local-state.json`, the script in `index.html`).
 
 Enter a PR as `123` (default repo), `owner/repo#123`, or a GitHub PR URL.
