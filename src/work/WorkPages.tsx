@@ -2086,8 +2086,8 @@ export const WorkPage = ({ id }: { id: string }) => {
                 View in Slack
               </a>
             )}
-            {closable && !item.archived && !closing && (
-              <ActionButton className="btn" disabled={item.running} onClick={() => act(() => closeQuietly(item.id))} title="Closes it and takes the alert off your list. Posts nothing in Slack and leaves its Linear ticket as it is. Reopen brings it back.">
+            {!item.archived && !closing && (
+              <ActionButton className="btn" onClick={() => act(() => closeQuietly(item.id))} title="Closes it, at any stage: stops Claude if it is working and takes it off your lists. Posts nothing in Slack and changes no Linear ticket. Reopen brings it back.">
                 Just close
               </ActionButton>
             )}
@@ -2116,7 +2116,7 @@ export const WorkPage = ({ id }: { id: string }) => {
           <StagesBar item={item} onOpen={(stage) => act(() => updateWork(item.id, { stage }))} />
           {isFeatureView(item) && item.ticket && <WaitPanel ticket={item.ticket} />}
         </header>
-        {closable && <CloseInvestigation item={item} asking={closing} onAsk={setClosing} act={act} />}
+        {(closable || item.archived) && <CloseInvestigation item={item} asking={closing} onAsk={setClosing} act={act} />}
         {replacing && (
           <div className="banner wk-fresh-lead">
             <span>
