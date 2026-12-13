@@ -39,3 +39,6 @@ export const snoozeNote = (until: string, now: Date): string => {
 
 export const toLocalInput = (date: Date): string =>
   `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${clock(date)}`
+
+export const snoozesEnded = (marks: Record<string, { snoozed?: string }>, from: number, to: number): boolean =>
+  Object.values(marks).some(({ snoozed }) => snoozed !== undefined && Date.parse(snoozed) > from && Date.parse(snoozed) <= to)

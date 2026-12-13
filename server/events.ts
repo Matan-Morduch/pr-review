@@ -3,6 +3,7 @@ import { appendFile, mkdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { currentActor } from './actor.ts'
 import { DATA_DIR, HttpError } from './store.ts'
+import { bump } from './topics.ts'
 import { type AppEvent, blockedChanges, type EventFilter, type EventRow, openBlocked, parseEvents, selectEvents, UNDONE, undoneTimes } from '../src/factory/events.ts'
 import { measuresOf } from '../src/factory/measures.ts'
 
@@ -37,6 +38,7 @@ export const createEventLog = (file: string, clock: () => Date = () => new Date(
       await mkdir(path.dirname(file), { recursive: true })
       await appendFile(file, `${JSON.stringify(full)}\n`)
       events.push(full)
+      bump('events')
       return full
     })
     writing = next.catch(() => undefined)

@@ -1,6 +1,7 @@
 import { allMachines } from './machines.ts'
 import { runRemoteNode } from './vm.ts'
 import { listWork, REMOTE_SCRIPTS } from './work.ts'
+import { bump } from './topics.ts'
 import { herdrAgentRows } from '../src/hub/herdrAgents.ts'
 
 const FRESH_MS = 20_000
@@ -22,10 +23,21 @@ const readAll = async () => {
         .catch(() => known?.rows.filter((row) => row.id.startsWith(`herdr:${machine.id}:`)) ?? []),
     ),
   )
-  known = { at: Date.now(), rows: lists.flat() }
+  const rows = lists.flat()
+  if (JSON.stringify(rows) !== JSON.stringify(known?.rows)) bump('herdr')
+  known = { at: Date.now(), rows }
+}
+
+const WANTED_MS = 6 * 60_000
+let askedAt = 0
+
+export const keepHerdrAgents = (): void => {
+  if (reading || Date.now() - askedAt > WANTED_MS) return
+  reading = readAll().finally(() => (reading = null))
 }
 
 export const herdrAgents = async (): Promise<Row[]> => {
+  askedAt = Date.now()
   if (!reading && (!known || Date.now() - known.at > FRESH_MS)) reading = readAll().finally(() => (reading = null))
   if (!known && reading) await Promise.race([reading, new Promise((resolve) => setTimeout(resolve, FIRST_WAIT_MS))])
   return known?.rows ?? []

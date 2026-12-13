@@ -1,7 +1,10 @@
 import { actingAs } from './actor.ts'
+import { bump } from './topics.ts'
 
 export type TimerSafety = 'harmless' | 'outward'
 export type AppMode = 'test' | 'sandbox' | 'live'
+
+const WORTH_TELLING_MS = 60_000
 
 export interface TimerSpec {
   name: string
@@ -47,6 +50,7 @@ export const createTimers = (env: Env, clock: () => number = Date.now) => {
 
   const tick = async (entry: Entry): Promise<void> => {
     entry.lastAt = clock()
+    const before = entry.error
     try {
       await actingAs('app', () => entry.spec.run())
       entry.error = null
@@ -54,6 +58,7 @@ export const createTimers = (env: Env, clock: () => number = Date.now) => {
       entry.error = (error instanceof Error ? error.message : String(error)).slice(0, 240)
       console.error(`[pr-review] timer ${entry.spec.name} failed`, error)
     }
+    if (entry.error !== before || entry.spec.everyMs >= WORTH_TELLING_MS) bump('timers')
   }
 
   const stop = (entry: Entry) => {

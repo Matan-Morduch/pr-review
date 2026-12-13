@@ -8,6 +8,7 @@ import { events } from './events.ts'
 import { createDoubleCheck, usageOf } from '../src/factory/runFacts.ts'
 import { queuedView } from './runQueue.ts'
 import { DATA_DIR } from './store.ts'
+import { bump } from './topics.ts'
 import { shellQuote, SSH_HOST, SSH_TARGET, sshArgs } from './vm.ts'
 import { spawnSsh } from './sshGate.ts'
 import { reconnectDelayMs } from '../src/lib/sshGate.ts'
@@ -271,7 +272,10 @@ const follow = ({ key, started, where, host, local, runId, open, firstMode, prom
   const child = open()
   const openedAt = Date.now()
   const run: Run = { ...started, child, local, host, stopped: false }
-  const keep = () => keepRun(key, view(run), !local, followUp, host)
+  const keep = () => {
+    keepRun(key, view(run), !local, followUp, host)
+    bump('runs')
+  }
   runs.set(key, run)
   keep()
   broadcast(key, { type: 'start', run: view(run) })
@@ -280,6 +284,7 @@ const follow = ({ key, started, where, host, local, runId, open, firstMode, prom
   const emit = (t: RunEvent['t'], text: string) => {
     const event: RunEvent = { seq: run.events.length, t, text }
     if (run.events.length < MAX_EVENTS || t === 'done' || t === 'error' || (t === 'text' && PROGRESS_LINE.test(text))) run.events.push(event)
+    bump('activity')
     broadcast(key, { type: 'event', runId: run.id, status: run.status, result: run.result, finishedAt: run.finishedAt, event })
   }
   const finish = (status: 'done' | 'error', text: string) => {
