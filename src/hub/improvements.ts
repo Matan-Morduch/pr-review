@@ -206,3 +206,9 @@ const PAST_DEV_TEST = /ready for qa|in qa|done|cancel/i
 
 export const moveOffer = (report: { failed: number; bugs: readonly unknown[] } | null, ticketState: string | null): string[] =>
   report && report.failed === 0 && report.bugs.length === 0 && ticketState && !PAST_DEV_TEST.test(ticketState) ? ['Ready for QA', 'Done'] : []
+
+// The ticket its build opened, once there is one.
+export const ticketOf = (item: Pick<Improvement, 'id'>, jobs: readonly { kind: string; subject: string; result?: Record<string, unknown> | null }[]): string => {
+  const built = jobs.findLast((job) => job.kind === 'build' && job.subject === item.id && typeof job.result?.ticket === 'string' && job.result.ticket !== '')
+  return typeof built?.result?.ticket === 'string' ? built.result.ticket : ''
+}

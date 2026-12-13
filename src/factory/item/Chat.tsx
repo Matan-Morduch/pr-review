@@ -1,7 +1,7 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { askBtw, orchestratorEventsUrl, requestJob, resetOrchestrator, runOrchestrator, runWorkStep, startFreshLead, stopJob, stopOrchestrator, stopWork, unqueueWork, workEventsUrl } from '../../api'
 import { MarkdownDoc } from '../../components/Markdown'
-import { chatOf } from '../../hub/jobs'
+import { BUG_TALK, chatOf } from '../../hub/jobs'
 import type { JobView, WorkView } from '../../api'
 import type { OrchestratorMessage, OrchestratorView } from '../../hub/orchestrator'
 import { type BtwEntry, type BtwTarget, btwQuestion } from '../../lib/btw'
@@ -50,11 +50,11 @@ const linesOf = (chat: ItemChat, work: WorkView | null, project: OrchestratorVie
   return sharedThread(work?.messages ?? [], chat.via === 'work' ? [] : (project?.messages ?? [])).map((line, at) => ({ id: `${line.at}:${at}`, me: line.role === 'me', text: line.text, at: line.at, failed: line.failed, side: line.side, app: line.role === 'me' && line.fromProject && fromApp.has(line.at), asks: line.fromProject && line.role === 'claude' ? asks.get(line.at) : undefined }))
 }
 
-const titleOf = (chat: ItemChat, ticket: string | null) => (chat.via === 'bug' ? `Claude · session of ${chat.bug}` : chat.via === 'work' ? 'Claude' : `Claude · lead of ${ticket ?? chat.project}`)
+const titleOf = (chat: ItemChat, ticket: string | null) => (chat.via === 'bug' ? (/^[A-Z][A-Z0-9]*-\d+$/.test(chat.bug ?? '') ? `Claude · session of ${chat.bug}` : 'Claude · answers only, changes nothing') : chat.via === 'work' ? 'Claude' : `Claude · lead of ${ticket ?? chat.project}`)
 
 const ageOf = (since: string) => timeAgo(since).replace(/ ago$/, '')
 
-export const Chat = ({ chat, ticket, work, jobs, wide, setWide, reload, focus }: { chat: ItemChat; ticket: string | null; work: WorkView | null; jobs: JobView[]; wide: boolean; setWide: (wide: boolean) => void; reload: () => Promise<void>; focus: number }) => {
+export const Chat = ({ chat, ticket, work, jobs, wide, setWide, reload, focus, context }: { chat: ItemChat; ticket: string | null; work: WorkView | null; jobs: JobView[]; wide: boolean; setWide: (wide: boolean) => void; reload: () => Promise<void>; focus: number; context?: string }) => {
   const onProject = chat.via === 'lead' || chat.via === 'project'
   const project = useResource<OrchestratorView>(onProject && chat.project ? `/orchestrator?ticket=${encodeURIComponent(chat.project)}` : null, 5000)
   const [draftKey, draftId] = chatDraft(chat)
@@ -91,7 +91,7 @@ export const Chat = ({ chat, ticket, work, jobs, wide, setWide, reload, focus }:
     const aside = btwQuestion(draft.trim())
     if (aside && target) return written(() => askBtw(target, aside))
     return written(() => {
-      if (chat.via === 'bug' && chat.project && chat.bug) return requestJob(chat.project, { kind: 'chat', subject: chat.bug, input: { bug: chat.bug, message: draft.trim() } })
+      if (chat.via === 'bug' && chat.project && chat.bug) return requestJob(chat.project, { kind: 'chat', subject: context ? BUG_TALK : chat.bug, input: { bug: chat.bug, message: draft.trim(), ...(context ? { context } : {}) } })
       if (onProject && chat.project) return runOrchestrator(chat.project, draft.trim(), running)
       return runWorkStep(chat.work ?? '', { step: 'ask', text: draft.trim(), queue: true })
     })

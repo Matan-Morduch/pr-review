@@ -30,11 +30,15 @@ export const readItems = (world: World): Items => {
     const ticket = project === null ? null : (bugTicketsOf(world, world.projects.find((candidate) => candidate.ticket === project) ?? { ticket: project, title: '', url: '', tickets: [], prs: [], teamPrs: [], error: null }).find((bug) => bug.id === known.ticket) ?? null)
     if (ticket && project) return bugParts(world, ticket, project)
     if (item) return alertParts(world, item, place?.ticket ?? null)
-    if (known.id.startsWith('bug:dt:')) {
-      const [, , jobId, index] = known.id.split(':')
+    const findingId = findingIdOf(known)
+    if (findingId) {
+      const [, , jobId, index] = findingId.split(':')
       const job = world.jobs.find((candidate) => candidate.id === jobId)
       const found = job ? findingsOf(world, job)[Number(index)] : undefined
-      return found ? findingParts(found) : null
+      if (!found) return null
+      const parts = findingParts(found)
+      // Its new ticket is in Linear, and the next read of Linear brings it here.
+      return known.ticket ? { ...parts, stage: 'understand', candidate: { who: 'app', stage: 'understand', urgency: 1, what: `read ${known.ticket} from Linear`, sub: 'the ticket was just created' } } : parts
     }
     const alert = world.alerts.find((candidate) => alertMatches(candidate.link, known))
     return alert ? { stage: 'understand', candidate: { who: alert.handled ? 'others' : 'you', stage: 'understand', urgency: 2, what: alert.handled ? 'somebody looks at it in Slack' : 'look into it', at: alert.at, action: { label: 'Investigate', do: 'start' }, more: [{ label: 'Not a bug', do: 'not-a-bug' }] }, finding: null, prs: [], finished: false } : null
@@ -67,13 +71,13 @@ export const readItems = (world: World): Items => {
   }
 
   const childrenOf = (project: string): { children: ChildItem[]; candidates: Candidate[]; openBug: boolean } => {
-    const own = [...ids.items.values()].filter((known) => known.project === project || (known.id.startsWith('bug:dt:') && world.jobs.find((job) => job.id === known.id.split(':')[2])?.ticket === project))
+    const own = [...ids.items.values()].filter((known) => known.project === project || projectOfFinding(known) === project)
     const candidates: Candidate[] = []
     let openBug = false
     const children = own.flatMap((known): ChildItem[] => {
       if (known.kind === 'task') {
         const task = taskPartsOf(known)
-        if (!task) return []
+        if (!task || improvementOf(known)?.item.ignored) return []
         return [{ id: known.id, kind: 'task', title: task.title, ticket: null, stage: task.stage, tone: task.candidates[0] ? nextOf(task.candidates).tone : 'done', next: task.candidates[0] ? nextOf(task.candidates).text : 'Finished', isNew: task.isNew }]
       }
       const parts = bugPartsOf(known)
@@ -86,6 +90,9 @@ export const readItems = (world: World): Items => {
     })
     return { children, candidates, openBug }
   }
+
+  const findingIdOf = (known: KnownItem) => [known.id, ...known.aliases].find((id) => id.startsWith('bug:dt:'))
+  const projectOfFinding = (known: KnownItem): string | null => world.jobs.find((job) => job.id === findingIdOf(known)?.split(':')[2])?.ticket ?? null
 
   const improvementOf = (known: KnownItem) => {
     const [, , project, id] = known.id.split(':')
@@ -128,8 +135,9 @@ export const readItems = (world: World): Items => {
       if (ticket?.title) return ticket.title
     }
     if (item) return titleOf(item)
-    if (known.id.startsWith('bug:dt:')) {
-      const [, , jobId, index] = known.id.split(':')
+    const findingId = findingIdOf(known)
+    if (findingId) {
+      const [, , jobId, index] = findingId.split(':')
       const job = world.jobs.find((candidate) => candidate.id === jobId)
       return (job && findingsOf(world, job)[Number(index)]?.bug.title) || 'A bug from the dev test'
     }
@@ -226,7 +234,7 @@ export const readItems = (world: World): Items => {
     const item = known.workId ? (works.get(known.workId) ?? null) : null
     const place = known.ticket ? ticketIn(world, known.ticket) : null
     const owner = known.kind === 'feature' ? known.ticket : known.project
-    const isArchived = world.marks.archived[known.id] !== undefined || (item?.archived === true && !world.projects.some((project) => project.ticket === known.ticket))
+    const isArchived = world.marks.archived[known.id] !== undefined || (known.id.startsWith('task:imp:') && improvementOf(known)?.item.ignored === true) || (item?.archived === true && !world.projects.some((project) => project.ticket === known.ticket))
     const hold = world.marks.holds[known.id]?.why ?? (known.ticket && known.project ? (world.automation[known.project]?.holds[known.ticket] ?? null) : null)
     // A closed feature comes back by itself when a bug is open under it.
     const reopened = isArchived && parts.children.some((child) => child.kind === 'bug' && child.stage !== 'done' && child.stage !== 'decide')
@@ -250,7 +258,7 @@ export const readItems = (world: World): Items => {
         ticket: known.kind === 'task' ? null : known.ticket,
         ticketState: place?.ticket.state ?? null,
         ticketUrl: place?.ticket.url || null,
-        project: known.kind === 'feature' ? null : known.project,
+        project: known.kind === 'feature' ? null : (known.project ?? projectOfFinding(known)),
         alsoUnder: known.alsoUnder,
         workId: known.workId,
         machine: item?.machineName ?? null,

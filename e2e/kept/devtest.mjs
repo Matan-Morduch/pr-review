@@ -1,0 +1,74 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { answers, json } from '../answers.mjs'
+import { startFlow } from '../factory/scene.mjs'
+
+const file = path.join(process.env.E2E_SANDBOX, 'data', 'improvements.json')
+const improve = (over) => {
+  const stored = JSON.parse(readFileSync(file, 'utf8'))
+  const items = stored.projects['ANCR-5737'].map((item) => (item.id === 'I-1' ? { ...item, ...over } : item))
+  writeFileSync(file, JSON.stringify({ ...stored, projects: { ...stored.projects, 'ANCR-5737': items } }))
+}
+const passed = { branch: '', runUrl: 'https://github.com/anchor-g/playwright-e2e/actions/runs/1', video: '', passed: 4, failed: 0, cases: [{ id: 'TC-1', title: 'The reason shows', passed: true, note: '' }], bugs: [], questions: [], setup: 'One returned invoice' }
+answers([
+  { match: 'Create one Linear bug ticket', text: json('Created.', { id: 'ANCR-9150', url: 'https://linear.app/sandbox/issue/ANCR-9150', existed: false }) },
+  { match: 'Is it on every page', text: 'Only on the invoice page.' },
+  { match: 'Show the return reason on the invoice', text: json('Tested.', passed) },
+])
+const { page, scene, see, go, finish } = await startFlow('kept-devtest')
+const dialog = page.getByRole('dialog')
+const request = page.getByRole('region', { name: 'The request' })
+
+await scene('A bug of the dev test opens with its whole story', async () => {
+  await go('/?item=feature:ANCR-5737')
+  await page.getByRole('region', { name: 'Dev test report' }).getByRole('link', { name: 'Second return shows a blank page' }).click()
+  const story = page.getByRole('region', { name: 'What the dev test found' })
+  await story.getByText('A message says it is already returned').waitFor()
+  await story.getByText('Press Return again').waitFor()
+})
+await scene('Claude answers a question about it, with the report at hand', async () => {
+  await page.getByLabel('Message').fill('Is it on every page?')
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  await see('Only on the invoice page.')
+})
+await scene('The ticket takes a note of yours along, and can go to the teammate at once', async () => {
+  await page.locator('.sf-next').getByRole('button', { name: 'Create ticket' }).click()
+  await dialog.getByLabel(/Anything to add/).fill('Reported by Dana')
+  await dialog.getByRole('button', { name: 'Ticket + hand to Dana Frontend' }).waitFor()
+  await dialog.getByRole('button', { name: 'Create ticket' }).click()
+  await page.locator('.sf-item-head').getByText('ANCR-9150').waitFor({ timeout: 30_000 })
+  await page.getByRole('region', { name: 'What the dev test found' }).waitFor()
+})
+await scene('A request waits for new replies, and comes back when you say so', async () => {
+  improve({ link: 'https://sandbox.slack.com/archives/C1/p1700000000000100', status: 'todo', research: 'Show it under the total.', researchedAt: new Date().toISOString() })
+  await go('/?item=task:imp:ANCR-5737:I-1')
+  await request.getByText('Show it under the total.').waitFor()
+  await request.getByRole('button', { name: 'Wait for new replies' }).click()
+  await page.locator('.sf-next').getByText(/a reply in the Slack thread/).waitFor()
+  await request.getByRole('button', { name: 'Bring it back now' }).click()
+  await request.getByRole('button', { name: 'Wait for new replies' }).waitFor()
+})
+await scene('Its research can be saved as a file', async () => {
+  const [saved] = await Promise.all([page.waitForEvent('download'), request.getByRole('button', { name: 'Download .md' }).click()])
+  if (saved.suggestedFilename() !== 'I-1-show-the-return-reason-on-the-invoice.md') throw new Error(saved.suggestedFilename())
+})
+await scene('A built request is tested alone, and the report has its CI run', async () => {
+  improve({ prUrl: 'https://github.com/anchor-g/mono/pull/14734' })
+  await page.reload()
+  await request.getByRole('button', { name: 'Dev test it' }).click()
+  const report = page.getByRole('region', { name: 'Dev test report' })
+  await report.getByText('4 / 4').waitFor({ timeout: 30_000 })
+  await report.getByRole('link', { name: 'CI run' }).waitFor()
+  await report.getByText("Setup and Claude's full answer").click()
+  await report.getByText('One returned invoice').waitFor()
+})
+await scene('What does not interest you is archived, and can be put back', async () => {
+  await request.getByRole('button', { name: 'Not interested' }).click()
+  await request.getByRole('button', { name: 'Put it back' }).waitFor()
+  await go('/?at=work')
+  await page.getByRole('button', { name: 'Archived', exact: true }).click()
+  await page.getByRole('link', { name: /Show the return reason/ }).click()
+  await request.getByRole('button', { name: 'Put it back' }).click()
+  await request.getByRole('button', { name: 'Not interested' }).waitFor()
+})
+await finish()

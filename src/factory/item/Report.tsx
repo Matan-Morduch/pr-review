@@ -1,12 +1,18 @@
 import { useState } from 'react'
-import { dismissDevtestBug, type JobView, requestJob } from '../../api'
-import { bugOutcome, bugSubject, mediaUrl, parseDevtest, ticketRequest } from '../../hub/devtest'
+import { dismissDevtestBug, type JobView, requestJob, rewriteDevtest } from '../../api'
+import { MarkdownDoc } from '../../components/Markdown'
+import { bugMedia, bugOutcome, bugSubject, type DevtestBug, isShortFormat, mediaUrl, parseDevtest, ticketRequest } from '../../hub/devtest'
+import { readableAnswer } from '../../hub/jobs'
+import { MediaStrip } from '../../hub/MediaViewer'
+import { itemLink } from '../shell/routes'
+import { TicketSheet } from './BugStory'
 import { Btn, Label, Pill, Row, Sheet, Stats } from '../ui/kit'
 import { timeAgo } from '../../lib/time'
 
-export const Report = ({ job, jobs, project, channel, saved }: { job: JobView; jobs: JobView[]; project: string; channel: string | null; saved: () => Promise<void> }) => {
+export const Report = ({ job, jobs, project, channel, fullstack, title = 'Dev test report', saved }: { job: JobView; jobs: JobView[]; project: string; channel: string | null; fullstack: string | null; title?: string; saved: () => Promise<void> }) => {
   const [posting, setPosting] = useState(false)
   const [creating, setCreating] = useState(false)
+  const [ticketFor, setTicketFor] = useState<DevtestBug | null>(null)
   const report = parseDevtest(job.result)
   if (!report) return null
   const dismissed = job.dismissed ?? []
@@ -26,8 +32,18 @@ export const Report = ({ job, jobs, project, channel, saved }: { job: JobView; j
   return (
     <section id="report" aria-label="Dev test report" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div className="sf-section-head">
-        <Label>Dev test report · {timeAgo(job.finishedAt ?? job.createdAt)}</Label>
+        <Label>{title} · {timeAgo(job.finishedAt ?? job.createdAt)}</Label>
         <div className="sf-right">
+          {!isShortFormat(report) && job.sessionId && (
+            <Btn look="ghost" title="Claude writes this report again, short and plain. It does not test again." onClick={() => rewriteDevtest(job.id).then(saved)}>
+              Rewrite short
+            </Btn>
+          )}
+          {report.runUrl && (
+            <a className="sf-btn ghost" href={report.runUrl} target="_blank" rel="noreferrer">
+              CI run
+            </a>
+          )}
           {report.video && (
             <a className="sf-btn" href={mediaUrl(job.id, report.video)} target="_blank" rel="noreferrer">
               Watch the run
@@ -55,14 +71,25 @@ export const Report = ({ job, jobs, project, channel, saved }: { job: JobView; j
             )}
           </div>
           <ul className="sf-group">
-            {bugs.map(({ bug, outcome }) => (
+            {bugs.map(({ bug, outcome }, at) => (
               <Row
                 key={bug.title}
                 tone={outcome.state === 'created' ? 'done' : outcome.state === 'creating' ? 'moving' : outcome.state === 'dismissed' ? 'waiting' : 'you'}
                 title={bug.title}
+                href={outcome.state === 'dismissed' ? undefined : itemLink(`bug:dt:${job.id}:${at}`)}
                 pill={<Pill>{`${bug.area} · ${bug.sure ? 'confident' : 'not sure'}`}</Pill>}
                 detail={outcome.state === 'created' ? `Ticket ${outcome.id}` : outcome.state === 'creating' ? 'Creating the ticket…' : outcome.state === 'dismissed' ? 'Not a bug' : outcome.state === 'failed' ? 'The ticket was not created' : bug.actual || bug.summary}
-                actions={(outcome.state === 'none' || outcome.state === 'failed') && <Btn look="ghost" onClick={() => dismissDevtestBug(project, job.id, bug.title).then(saved)}>Not a bug</Btn>}
+                why={bugMedia(bug).length > 0 && <MediaStrip jobId={job.id} media={bugMedia(bug)} limit={3} />}
+                actions={
+                  (outcome.state === 'none' || outcome.state === 'failed') && (
+                    <>
+                      <Btn look="ghost" onClick={() => dismissDevtestBug(project, job.id, bug.title).then(saved)}>
+                        Not a bug
+                      </Btn>
+                      <Btn onClick={() => setTicketFor(bug)}>Ticket…</Btn>
+                    </>
+                  )
+                }
               />
             ))}
           </ul>
@@ -86,11 +113,19 @@ export const Report = ({ job, jobs, project, channel, saved }: { job: JobView; j
           <summary>Test cases ({report.cases.length})</summary>
           <ul className="sf-group">
             {report.cases.map((entry) => (
-              <Row key={entry.id} tone={entry.passed ? 'done' : 'stopped'} title={entry.title} detail={[entry.id, entry.passed ? 'passed' : 'failed', entry.note].filter(Boolean).join(' · ')} />
+              <Row key={entry.id} tone={entry.passed ? 'done' : 'stopped'} title={entry.title} detail={[entry.id, entry.passed ? 'passed' : 'failed', entry.note].filter(Boolean).join(' · ')} why={entry.media.length > 0 && <MediaStrip jobId={job.id} media={entry.media} limit={4} />} />
             ))}
           </ul>
         </details>
       )}
+      {(report.setup || job.answer) && (
+        <details>
+          <summary className="sf-muted">Setup and Claude's full answer</summary>
+          {report.setup && <MarkdownDoc text={report.setup} />}
+          {job.answer && <MarkdownDoc text={readableAnswer(job.answer)} />}
+        </details>
+      )}
+      {ticketFor && <TicketSheet bug={ticketFor} job={job} fullstack={fullstack} ask={(request) => requestJob(project, request).then(saved)} onClose={() => setTicketFor(null)} />}
       {creating && (
         <Sheet
           title={`Create ${open.length} ticket${open.length === 1 ? '' : 's'} in Linear?`}

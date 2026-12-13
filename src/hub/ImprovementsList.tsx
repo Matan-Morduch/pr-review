@@ -3,7 +3,7 @@ import { changeImprovement, fetchImprovements, type JobView, moveTicket } from '
 import { ActionButton } from '../components/ActionButton'
 import { ClaudeText } from '../components/Markdown'
 import { timeAgo } from '../lib/time'
-import { combinedPrState, type Improvement, moveOffer, IMPROVEMENT_COLUMNS, improvementColumn, prNumbersOf, jobsOfImprovement, lastDevtestOf, sections, STAGE_TEXT, STATUS_LABEL, stageOf } from './improvements'
+import { combinedPrState, type Improvement, IMPROVEMENT_COLUMNS, improvementColumn, jobsOfImprovement, lastDevtestOf, moveOffer, prNumbersOf, sections, STAGE_TEXT, stageOf, STATUS_LABEL, ticketOf } from './improvements'
 import { type PrStates, prNumberOf } from './automation'
 import { DevtestReport } from './DevtestReport'
 import { parseDevtest, scoreLine } from './devtest'
@@ -27,11 +27,6 @@ interface Props {
   onDismissBug: (jobId: string, title: string) => unknown
   onSync: () => Promise<unknown>
   onOpenBug: (jobId: string, index: number) => void
-}
-
-const ticketOf = (item: Improvement, jobs: JobView[]): string => {
-  const built = jobs.findLast((job) => job.kind === 'build' && job.subject === item.id && typeof job.result?.ticket === 'string' && job.result.ticket !== '')
-  return typeof built?.result?.ticket === 'string' ? built.result.ticket : ''
 }
 
 const MoveAfterDevTest = ({ project, ticket, state, report }: { project: string; ticket: string; state: string | null; report: ReturnType<typeof parseDevtest> }) => {

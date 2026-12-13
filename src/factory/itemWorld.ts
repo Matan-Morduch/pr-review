@@ -106,7 +106,7 @@ export const idSources = (world: World): IdSources => ({
     const job = lastDevtest(world, project.ticket)
     return job ? findingsOf(world, job).filter((finding) => !finding.dismissed).map((finding) => ({ job: job.id, index: finding.index, ticket: finding.ticket })) : []
   }),
-  improvements: Object.entries(world.improvements).flatMap(([project, items]) => items.filter((item) => !item.ignored).map((item) => ({ project, id: item.id }))),
+  improvements: Object.entries(world.improvements).flatMap(([project, items]) => items.map((item) => ({ project, id: item.id }))),
 })
 
 export const worldIds = (world: World): ItemIds => itemIds(idSources(world))
