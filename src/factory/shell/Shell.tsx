@@ -113,7 +113,7 @@ export const Shell = ({ route, children, commands = [] }: { route: Route; childr
         {children}
       </main>
       {palette && <Palette entries={entries} onClose={() => setPalette(false)} />}
-      {asked && <NewSheet kind={asked} onClose={closeNew} />}
+      {asked && <NewSheet {...asked} onClose={closeNew} />}
       <Toasts />
     </div>
   )

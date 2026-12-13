@@ -1,0 +1,57 @@
+import type { ItemGroup, ItemTone, WorkItemView } from '../itemTypes'
+
+export const WORK_VIEWS = { items: 'Items', projects: 'Projects', pulls: 'Pull requests', tickets: 'Tickets for you' } as const
+export type WorkView = keyof typeof WORK_VIEWS
+export const viewOf = (text: string): WorkView => (text in WORK_VIEWS ? (text as WorkView) : 'items')
+
+export const FILTERS = { you: 'Next: you', app: 'Next: app', others: 'Next: others', feature: 'Features', bug: 'Bugs', task: 'Tasks', idea: 'Ideas', 'this-app': 'This app', archived: 'Archived' } as const
+export type Filter = keyof typeof FILTERS
+export const FILTER_IDS = Object.keys(FILTERS) as Filter[]
+
+const WHO = new Set<Filter>(['you', 'app', 'others'])
+const KINDS = new Set<Filter>(['feature', 'bug', 'task', 'idea'])
+
+export const readFilters = (stored: string | null): Filter[] => {
+  try {
+    const value: unknown = JSON.parse(stored ?? '[]')
+    return Array.isArray(value) ? FILTER_IDS.filter((id) => value.includes(id)) : []
+  } catch {
+    return []
+  }
+}
+
+// "This app" and "Archived" are lists of their own; who and kind combine.
+export const toggleFilter = (on: readonly Filter[], filter: Filter): Filter[] => {
+  if (on.includes(filter)) return on.filter((entry) => entry !== filter)
+  if (filter === 'this-app' || filter === 'archived') return [filter]
+  return [...on.filter((entry) => entry !== 'this-app' && entry !== 'archived'), filter]
+}
+
+const matches = (item: WorkItemView, filters: readonly Filter[]): boolean => {
+  const who = filters.filter((filter) => WHO.has(filter))
+  const kinds = filters.filter((filter) => KINDS.has(filter))
+  return (who.length === 0 || who.includes(item.next.who as Filter)) && (kinds.length === 0 || kinds.includes(item.kind))
+}
+
+const TONES: ItemTone[] = ['stopped', 'you', 'moving', 'waiting', 'done']
+const WHO_ORDER = ['you', 'app', 'others', 'nobody']
+const order = (left: WorkItemView, right: WorkItemView): number =>
+  WHO_ORDER.indexOf(left.next.who) - WHO_ORDER.indexOf(right.next.who) ||
+  TONES.indexOf(left.next.tone) - TONES.indexOf(right.next.tone) ||
+  (right.updatedAt ?? '').localeCompare(left.updatedAt ?? '')
+
+export type Grouped = Record<ItemGroup, WorkItemView[]>
+
+export const groupItems = (items: readonly WorkItemView[], view: 'items' | 'projects', filters: readonly Filter[]): Grouped => {
+  const shown = items.filter((item) => (view === 'items' || item.kind === 'feature') && matches(item, filters)).sort(order)
+  const of = (group: ItemGroup) => shown.filter((item) => item.group === group)
+  return { active: of('active'), waiting: of('waiting'), finished: of('finished'), archived: of('archived') }
+}
+
+export const stageLine = (item: WorkItemView): string => {
+  const counts = item.track.filter((step) => step.count > 0).map((step) => `${step.label} ${step.count}`)
+  const current = item.track.find((step) => step.state === 'current')
+  return counts.length > 0 ? counts.join(' · ') : (current?.label ?? 'Finished')
+}
+
+export const WHO_WORD = { you: 'You', app: 'App', others: 'Others', nobody: 'Idle' } as const

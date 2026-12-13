@@ -1,0 +1,295 @@
+import { useEffect, useMemo, useState } from 'react'
+import { fetchOpenPrs, fetchTicketsForMe, type OpenTicket } from '../../api'
+import { groupOpenPrs, type OpenPr } from '../../hub/openPrs'
+import { ImproveContent } from '../../hub/ImprovePage'
+import { refreshHub, useHub } from '../../hub/useHub'
+import { openPage } from '../../lib/pageHistory'
+import { timeAgo } from '../../lib/time'
+import type { BarSegment, WorkItemView } from '../itemTypes'
+import { openNew } from '../new/openNew'
+import { call, useResource } from '../shell/api'
+import { itemLink, placeLink, prLink } from '../shell/routes'
+import { Btn, Chips, Empty, Group, Label, LinkBtn, Mark, Menu, Pill, Row, Segmented, showToast, Title } from '../ui/kit'
+import { type Filter, FILTER_IDS, FILTERS, groupItems, readFilters, stageLine, toggleFilter, viewOf, WHO_WORD, WORK_VIEWS, type WorkView } from './workList'
+import './work.css'
+
+const FILTERS_KEY = 'pr-review.work-filters'
+const KIND = { feature: 'Feature', bug: 'Bug', task: 'Task', idea: 'Idea' } as const
+const WORDS = { done: 'merged', moving: 'moving', you: 'need you', stopped: 'stopped', waiting: 'waiting' } as const
+
+const PrBar = ({ segments }: { segments: BarSegment[] }) => {
+  const total = segments.reduce((sum, segment) => sum + segment.count, 0)
+  if (total === 0) return null
+  const words = segments.filter((segment) => segment.count > 0).map((segment) => `${segment.count} ${WORDS[segment.tone]}`)
+  return (
+    <span className="sf-prbar" role="img" aria-label={words.join(', ')} title={words.join(', ')}>
+      {segments.map((segment) => segment.count > 0 && <i key={segment.tone} className={segment.tone} style={{ flexGrow: segment.count }} />)}
+    </span>
+  )
+}
+
+const WhoPill = ({ item }: { item: WorkItemView }) => <Pill tone={item.next.who === 'you' ? 'you' : item.next.who === 'app' ? 'moving' : undefined}>{WHO_WORD[item.next.who]}</Pill>
+
+const ItemRow = ({ item, project }: { item: WorkItemView; project: boolean }) => (
+  <Row
+    key={item.id}
+    id={item.id}
+    lead={
+      project ? undefined : (
+        <span className="sf-kind">
+          <Mark tone={item.next.tone} />
+          <Pill>{KIND[item.kind]}</Pill>
+        </span>
+      )
+    }
+    tone={item.next.tone}
+    title={item.ticket && !item.title.startsWith(item.ticket) ? `${item.ticket} ${item.title}` : item.title}
+    href={itemLink(item.id)}
+    pill={project && <span className="sf-muted">{[item.prCount > 0 && `${item.prCount} PRs`, item.machine].filter(Boolean).join(' · ')}</span>}
+    detail={
+      <>
+        {[project ? null : stageLine(item), item.next.text, item.next.sub].filter(Boolean).join(' · ')}
+        {item.error && <span className="sf-work-error"> · {item.error}</span>}
+      </>
+    }
+    actions={
+      <>
+        {project && <PrBar segments={item.bar} />}
+        <WhoPill item={item} />
+      </>
+    }
+  />
+)
+
+const Items = ({ view }: { view: 'items' | 'projects' }) => {
+  const { data, error } = useResource<{ items: WorkItemView[] }>('/items')
+  const [filters, setFilters] = useState<Filter[]>(() => readFilters(window.localStorage.getItem(FILTERS_KEY)))
+  const [finished, setFinished] = useState(false)
+  const toggle = (filter: Filter) => {
+    const next = toggleFilter(filters, filter)
+    setFilters(next)
+    window.localStorage.setItem(FILTERS_KEY, JSON.stringify(next))
+  }
+  const groups = useMemo(() => groupItems(data?.items ?? [], view, filters), [data, view, filters])
+  const list = (items: WorkItemView[], label: string) => <Group label={label}>{items.map((item) => <ItemRow key={item.id} item={item} project={view === 'projects'} />)}</Group>
+  const archived = filters.includes('archived')
+  const thisApp = filters.includes('this-app')
+  const nothing = groups.active.length + groups.waiting.length + groups.finished.length === 0
+  return (
+    <>
+      <Chips label="Filters" choices={FILTER_IDS.map((value) => ({ value, label: FILTERS[value] }))} on={new Set(filters)} onToggle={toggle} />
+      {error && (
+        <div className="sf-card" role="alert">
+          <b>The list could not be read.</b> <span className="sf-muted">{error}</span>
+        </div>
+      )}
+      {thisApp && (
+        <div className="sf-this-app">
+          <ImproveContent />
+        </div>
+      )}
+      {!thisApp && !data && !error && <p className="sf-muted">Loading…</p>}
+      {!thisApp && data && archived && (groups.archived.length > 0 ? list(groups.archived, 'Archived') : <Empty title="Nothing archived">Items you archive or close show up here.</Empty>)}
+      {!thisApp && data && !archived && (
+        <>
+          {groups.active.length > 0 && list(groups.active, 'In progress')}
+          {groups.waiting.length > 0 && (
+            <>
+              <Label>Waiting on others · {groups.waiting.length}</Label>
+              {list(groups.waiting, 'Waiting on others')}
+            </>
+          )}
+          {groups.finished.length > 0 && (
+            <>
+              <Group label="Finished">
+                <Row
+                  tone="done"
+                  title={`${groups.finished.length} finished`}
+                  detail="parent ticket Done in Linear"
+                  actions={
+                    <Btn look="ghost" aria-expanded={finished} onClick={() => setFinished(!finished)}>
+                      {finished ? 'Hide' : 'Show'}
+                    </Btn>
+                  }
+                />
+              </Group>
+              {finished && list(groups.finished, 'Finished items')}
+            </>
+          )}
+          {nothing &&
+            (filters.length > 0 ? (
+              <Empty title="Nothing matches">Turn a filter off to see more.</Empty>
+            ) : (
+              <Empty title="No work yet">
+                <p>Start a feature from a ticket, a bug, a task or an idea. A ticket you already work on can be tracked too.</p>
+                <Btn onClick={() => openNew()}>New…</Btn>
+              </Empty>
+            ))}
+        </>
+      )}
+    </>
+  )
+}
+
+interface ReviewRequest {
+  repo: string
+  number: number
+  title: string
+  author: string
+  at: string
+  lines: number
+}
+
+const Pulls = () => {
+  const { hub } = useHub()
+  const [prs, setPrs] = useState<OpenPr[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const asked = useResource<{ requests: ReviewRequest[] }>('/review-requests', 120_000)
+  useEffect(() => {
+    fetchOpenPrs().then(
+      (answer) => setPrs(answer.prs),
+      (failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)),
+    )
+  }, [])
+  const projects = hub?.projects ?? []
+  const groups = prs ? groupOpenPrs(prs, projects) : []
+  const requests = asked.data?.requests ?? []
+  const attach = async (pr: OpenPr, ticket: string) => {
+    const key = `${pr.repo}#${pr.number}`
+    try {
+      await call('/attached-prs', { pr: key, ticket })
+      showToast(`#${pr.number} is in ${ticket} now.`, {
+        label: 'Undo',
+        run: async () => {
+          await call('/attached-prs', { pr: key, ticket: null })
+          await refreshHub(true)
+        },
+      })
+      await refreshHub(true)
+    } catch (failure) {
+      showToast(failure instanceof Error ? failure.message : String(failure))
+    }
+  }
+  return (
+    <>
+      {error && (
+        <div className="sf-card" role="alert">
+          <b>GitHub could not be read.</b> <span className="sf-muted">{error}</span>
+        </div>
+      )}
+      {!prs && !error && <p className="sf-muted">Loading from GitHub…</p>}
+      {requests.length > 0 && (
+        <>
+          <Label>Asked to review you · {requests.length}</Label>
+          <Group label="Asked to review you">
+            {requests.map((pr) => (
+              <Row key={`${pr.repo}#${pr.number}`} tone="you" title={`#${pr.number} ${pr.title}`} href={prLink(pr.repo, pr.number)} detail={`${pr.author} · asked ${timeAgo(pr.at)} · ${pr.lines} lines`} />
+            ))}
+          </Group>
+        </>
+      )}
+      {prs && prs.length === 0 && <Empty title="No open pull requests">Every pull request you open shows up here, by project.</Empty>}
+      {groups.map((group) => (
+        <section key={group.ticket || 'none'} className="sf-work-group">
+          <Label>{[[group.ticket, group.title].filter(Boolean).join(' '), `${group.prs.length} open`].join(' · ')}</Label>
+          <Group label={group.ticket || 'Not in a project'}>
+            {group.prs.map((pr) => (
+              <Row
+                key={`${pr.repo}#${pr.number}`}
+                tone={pr.draft ? 'waiting' : 'moving'}
+                title={`#${pr.number} ${pr.title}`}
+                href={prLink(pr.repo, pr.number)}
+                detail={[pr.repo !== 'anchor-g/mono' && pr.repo, pr.draft && 'draft', `changed ${timeAgo(pr.updatedAt)}`].filter(Boolean).join(' · ')}
+                actions={
+                  <>
+                    {!group.ticket && projects.length > 0 && (
+                      <Menu label={`Add #${pr.number} to a project`} trigger="Add to a project…">
+                        {projects.map((project) => (
+                          <button key={project.ticket} type="button" onClick={() => void attach(pr, project.ticket)}>
+                            {project.ticket} {project.title}
+                          </button>
+                        ))}
+                      </Menu>
+                    )}
+                    <LinkBtn look="ghost" href={pr.url} external>
+                      GitHub
+                    </LinkBtn>
+                  </>
+                }
+              />
+            ))}
+          </Group>
+        </section>
+      ))}
+    </>
+  )
+}
+
+const Tickets = () => {
+  const [tickets, setTickets] = useState<OpenTicket[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const load = (fresh: boolean) =>
+    fetchTicketsForMe(fresh).then(
+      (answer) => {
+        setTickets(answer.tickets)
+        setError(answer.error)
+      },
+      (failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)),
+    )
+  useEffect(() => void load(false), [])
+  return (
+    <>
+      {error && (
+        <div className="sf-card" role="alert">
+          <b>Linear could not be read.</b> <span className="sf-muted">{error}</span>
+        </div>
+      )}
+      {!tickets && !error && <p className="sf-muted">Linear is not connected, or still loading. Connect it in Settings › Integrations.</p>}
+      {tickets && tickets.length === 0 && <Empty title="No tickets wait for you">Open tickets assigned to you that nobody started show up here.</Empty>}
+      {tickets && tickets.length > 0 && (
+        <Group label="Tickets for you">
+          {tickets.map((ticket) => (
+            <Row
+              key={ticket.id}
+              tone="waiting"
+              title={`${ticket.id} ${ticket.title}`}
+              detail={[ticket.state, ticket.parent && `part of ${ticket.parent.id} ${ticket.parent.title}`, `changed ${timeAgo(ticket.updatedAt)}`].filter(Boolean).join(' · ')}
+              actions={
+                <>
+                  <LinkBtn look="ghost" href={ticket.url} external>
+                    Linear
+                  </LinkBtn>
+                  <Btn onClick={() => openNew('feature', { ticket: ticket.id })}>Start</Btn>
+                </>
+              }
+            />
+          ))}
+        </Group>
+      )}
+      <div>
+        <Btn look="ghost" onClick={() => load(true)}>
+          Read Linear again
+        </Btn>
+      </div>
+    </>
+  )
+}
+
+export const WorkPage = ({ view: asked }: { view: string }) => {
+  const view = viewOf(asked)
+  return (
+    <div className="sf-page">
+      <Title title="Work">
+        <Btn look="primary" onClick={() => openNew()}>
+          New…
+        </Btn>
+      </Title>
+      <div>
+        <Segmented<WorkView> label="View" value={view} onChange={(next) => openPage(placeLink('work', { view: next }))} choices={(Object.keys(WORK_VIEWS) as WorkView[]).map((value) => ({ value, label: WORK_VIEWS[value] }))} />
+      </div>
+      {(view === 'items' || view === 'projects') && <Items view={view} />}
+      {view === 'pulls' && <Pulls />}
+      {view === 'tickets' && <Tickets />}
+    </div>
+  )
+}

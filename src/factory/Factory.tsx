@@ -1,3 +1,4 @@
+import { WorkPage } from './work/WorkPage'
 import { Empty, Title } from './ui/kit'
 import { type Route, routeOf } from './shell/routes'
 import { Shell } from './shell/Shell'
@@ -11,7 +12,7 @@ const Soon = ({ route }: { route: Route }) => (
   </div>
 )
 
-const pageOf = (route: Route) => <Soon route={route} />
+const pageOf = (route: Route) => (route.at === 'work' ? <WorkPage view={route.view} /> : <Soon route={route} />)
 
 export const factoryPage = (search: string) => {
   const route = routeOf(search)

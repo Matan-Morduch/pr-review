@@ -164,7 +164,7 @@ const useImprove = () => {
   return { view, error, act }
 }
 
-export const ImprovePage = () => {
+export const ImproveContent = () => {
   const { view, error, act } = useImprove()
   const run = useRunStream(IMPROVE_EVENTS_URL)
   const [draft, setDraft] = useState('')
@@ -231,9 +231,7 @@ export const ImprovePage = () => {
     if (await act(() => runImprove(text))) setDraft('')
   }
   return (
-    <div className="app">
-      <HubTopBar crumbs={[{ label: 'Hub', href: '?' }, { label: 'Improving the tool' }]} />
-      <Drawer current={{}} />
+    <>
       <main className="hub-page improve-page">
         <div className="hub-head">
           <h1>Improving the tool</h1>
@@ -362,7 +360,15 @@ export const ImprovePage = () => {
           <span className="muted improve-full-when">· {timeAgo(fullMessage.at)}</span>
         </FullAnswer>
       )}
-      <FindBar />
-    </div>
+    </>
   )
 }
+
+export const ImprovePage = () => (
+  <div className="app">
+    <HubTopBar crumbs={[{ label: 'Hub', href: '?' }, { label: 'Improving the tool' }]} />
+    <Drawer current={{}} />
+    <ImproveContent />
+    <FindBar />
+  </div>
+)
