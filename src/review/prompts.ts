@@ -68,11 +68,11 @@ export const orderPrompt = (
     `To read the change: \`git fetch origin ${pr.headRef} ${pr.baseRef}\`, then \`git diff origin/${pr.baseRef}...${pr.headSha}\`.`,
     'Do NOT modify, commit or push anything for this request.',
     '',
-    'End your reply with exactly one fenced json block of this shape. List sections in reading order; `parent` is the `id` of the section that calls this one, or null for a root; `what`, `calledBy` and `context` are described in the rules; `context` may be an empty list; omit start/end only for a whole file:',
+    'End your reply with exactly one fenced json block of this shape. List sections in reading order; `parent` is the `id` of the section that calls this one, or null for a root; `tag`, `what`, `calledBy` and `context` are described in the rules; `context` may be an empty list; omit start/end only for a whole file:',
     '```json',
     typesFirst
-      ? '{"sections":[{"id":"a","parent":null,"kind":"code","title":"...","what":"...","calledBy":["..."],"defines":["..."],"context":[{"path":"path/in/repo","start":1,"end":9}],"ranges":[{"path":"path/in/repo","start":10,"end":42}]}]}'
-      : '{"sections":[{"id":"a","parent":null,"title":"...","what":"...","calledBy":["..."],"context":[{"path":"path/in/repo","start":1,"end":9}],"ranges":[{"path":"path/in/repo","start":10,"end":42}]}]}',
+      ? '{"sections":[{"id":"a","parent":null,"kind":"code","tag":"logic","title":"...","what":"...","calledBy":["..."],"defines":["..."],"context":[{"path":"path/in/repo","start":1,"end":9}],"ranges":[{"path":"path/in/repo","start":10,"end":42}]}]}'
+      : '{"sections":[{"id":"a","parent":null,"tag":"logic","title":"...","what":"...","calledBy":["..."],"context":[{"path":"path/in/repo","start":1,"end":9}],"ranges":[{"path":"path/in/repo","start":10,"end":42}]}]}',
     '```',
   ].join('\n')
 

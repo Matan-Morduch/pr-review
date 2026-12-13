@@ -105,7 +105,7 @@ directly — also the lines that are unchanged or already viewed. Put the lines 
 - Aim for sections a person reads in a couple of minutes. The aim decides what to merge, never what to
   split: one long function with all its tests is one section. A whole file is one section only when the
   file is one small unit (or a test builder file).
-- Generated files, lock files, snapshots and pure renames: one section each, at the very end.
+- Generated files, lock files, snapshots, pure renames and moved code: one section each, at the very end.
 
 ## 6. Cover everything, once
 
@@ -137,6 +137,13 @@ The reviewer reads these things before the code, so each must be clear on its ow
   none is found: `"nothing yet; spec: <section>"`. Empty list when the parent is the only caller.
   For a root, the first entry is the way in, written `user action → endpoint → caller`:
   `"Seller changes a match on Pricing sources → PUT /bulk/{runId} → Handler.Put (handlers/bulk.go, unchanged)"`.
+- `tag`: what kind of reading the section needs. `logic` when it decides something: a condition, a
+  calculation, an order of steps, a query, what is written or sent. `plumbing` when it only passes things
+  on: wiring, routes, constructors, types without behaviour. `mechanical` only when nothing can behave
+  differently: a pure rename, code moved without a change, or generated code. Put a rename or a move in a
+  section of its own, apart from any line that changed in another way. In doubt between two tags take the
+  first of logic, plumbing, mechanical. The app checks every `mechanical` itself and folds only what it
+  can prove, so a wrong tag hides nothing but does cost the reviewer trust.
 - `context`: the rest of the section's function and of its direct tests: every line of them that is not
   in `ranges` (step 5; step 8 for removed code). Same shape as `ranges`. Empty only when `ranges` already
   hold all of it.
@@ -162,6 +169,7 @@ its `what` says what was removed and why (name the comment that asked); give the
 - Does the change touch several endpoints? Then is each one a root with its route, its controller method
   and its part of the acceptance test, followed by its own call tree?
 - Is any section a whole file holding several functions (other than a test builder file)? Then split it.
+- Does every section have a `tag`, and is every `mechanical` one free of any other change?
 - Did I tick off every requested line? Is it covered exactly once, and is Unsorted empty?
 
-Unless told otherwise, present the result as a nested list in reading order: title, what, called by, context, files and lines.
+Unless told otherwise, present the result as a nested list in reading order: title, tag, what, called by, context, files and lines.
