@@ -5,7 +5,7 @@ import { currentActor } from './actor.ts'
 import { DATA_DIR, HttpError } from './store.ts'
 import { bump } from './topics.ts'
 import { type AppEvent, blockedChanges, type EventFilter, type EventRow, openBlocked, parseEvents, selectEvents, UNDONE, undoneTimes } from '../src/factory/events.ts'
-import { measuresOf } from '../src/factory/measures.ts'
+import { type MergedTicket, measuresOf } from '../src/factory/measures.ts'
 
 export type NewEvent = Omit<AppEvent, 'id' | 'at' | 'by'> & { by?: AppEvent['by'] }
 interface BlockedRow {
@@ -123,6 +123,12 @@ const filterOf = (params: URLSearchParams): EventFilter => {
   }
 }
 
+// Set by the hub, which itself writes to this log.
+let readMerges: () => Promise<MergedTicket[]> = () => Promise.resolve([])
+export const readMergesWith = (read: typeof readMerges): void => {
+  readMerges = read
+}
+
 export const eventsRoute = async (method: string, url: URL, body: () => Promise<Record<string, unknown>>): Promise<unknown> => {
   if (url.pathname === '/events' && method === 'GET') return { events: await events.select(filterOf(url.searchParams)) }
   if (url.pathname === '/events/undo' && method === 'POST') return events.undo(String((await body()).id ?? ''))
@@ -133,8 +139,8 @@ export const eventsRoute = async (method: string, url: URL, body: () => Promise<
   }
   if (url.pathname === '/events/measures' && method === 'GET') {
     const now = Date.now()
-    const all = await events.all()
-    const week = (back: number) => measuresOf(all, new Date(now - (back + 1) * WEEK_MS).toISOString(), new Date(now - back * WEEK_MS + 1).toISOString())
+    const [all, merges] = await Promise.all([events.all(), readMerges().catch(() => [])])
+    const week = (back: number) => measuresOf(all, new Date(now - (back + 1) * WEEK_MS).toISOString(), new Date(now - back * WEEK_MS + 1).toISOString(), merges)
     return { thisWeek: week(0), lastWeek: week(1) }
   }
   throw new HttpError(404, 'Unknown events route')

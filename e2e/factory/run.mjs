@@ -44,7 +44,8 @@ for (const name of wanted.length > 0 ? wanted : all) {
     const stopped = new Promise((resolve) => server.once('exit', resolve))
     server.kill()
     await stopped
-    rmSync(folder, { recursive: true, force: true })
+    // A run that the stopped server left behind can still write there for a moment.
+    rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 })
   }
 }
 console.log(failed.length > 0 ? `\nFailed: ${failed.join(', ')}` : '\nAll flows passed.')

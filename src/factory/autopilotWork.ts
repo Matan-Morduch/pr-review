@@ -2,6 +2,7 @@ import { type BugTicket, type Rollout, WITH_QA_STATE } from '../hub/automation'
 import { bugSubject, parseDevtest, ticketRequest } from '../hub/devtest'
 import { holdRechecks, withCurrentHold } from '../hub/holds'
 import { followUps, type Job, type JobRequest, laneOf, refixRequest, rolloutRetries } from '../hub/jobs'
+import { handoverMessage } from './sendText'
 import { type ActionId, decide, type DecideContext, MAX_TRIES, type SkipReason } from './autopilot'
 
 export type Doing =
@@ -32,7 +33,7 @@ export interface Candidate {
 
 export interface ProjectFacts {
   project: string
-  bugs: Pick<BugTicket, 'id' | 'title' | 'state' | 'stateType' | 'prs'>[]
+  bugs: (Pick<BugTicket, 'id' | 'title' | 'state' | 'stateType' | 'prs'> & { url?: string })[]
   rollouts: Pick<Rollout, 'number' | 'state' | 'bugTickets' | 'mergeSha' | 'nextCheckAt'>[]
   holds: Record<string, string>
   holdsEnded: Record<string, string>
@@ -130,7 +131,7 @@ export const candidatesOf = (facts: ProjectFacts): Candidate[] => {
       const isHandover = request.kind === 'handover'
       const chained = cause.kind === 'ticket' && cause.input.then === 'fix'
       const why = text(request.input.context ?? request.input.summary) || `a ${isHandover ? 'frontend' : 'backend'} bug, and Claude is confident`
-      add(`${request.kind}:${bug}:${cause.id}`, chained ? 'ticket-fix' : isHandover ? 'handover' : 'fix', bug, isHandover ? `Hand ${bug} over to ${fullstack}` : `Open a draft fix PR for ${bug}`, why, start(request), { causeAt: ended(cause), held: held([bug]) })
+      add(`${request.kind}:${bug}:${cause.id}`, chained ? 'ticket-fix' : isHandover ? 'handover' : 'fix', bug, isHandover ? `Hand ${bug} over to ${fullstack}` : `Open a draft fix PR for ${bug}`, why, start(isHandover && fullstack ? { ...request, input: { ...request.input, to: fullstack, message: handoverMessage(bug, text(request.input.summary), fullstack, known.get(bug)?.url ?? '') } } : request), { causeAt: ended(cause), held: held([bug]) })
     }
   }
 

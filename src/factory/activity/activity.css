@@ -13,3 +13,4 @@
 .act-week { display: flex; gap: 14px; align-items: center; }
 .act-week > b { font-size: 2.4em; line-height: 1.1; }
 .act-step { white-space: nowrap; }
+.act-message { white-space: pre-wrap; overflow-wrap: anywhere; }

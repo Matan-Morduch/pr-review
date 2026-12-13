@@ -17,4 +17,4 @@ export const changeReopened = (apply: (store: ReopenStore) => ReopenStore): Prom
 
 export const openReopened = async (): Promise<Reopened[]> => openEntries((await readReopened()).entries)
 
-export const closedAgain = (ticket: string): Promise<void> => changeReopened((store) => (openEntries(store.entries).some((entry) => entry.ticket === ticket) ? { ...store, entries: ended(store.entries, ticket, new Date().toISOString()) } : store))
+export const closedAgain = (ticket: string, at: string): Promise<void> => changeReopened((store) => (openEntries(store.entries).some((entry) => entry.ticket === ticket) ? { ...store, entries: ended(store.entries, ticket, at) } : store))

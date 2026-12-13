@@ -30,12 +30,18 @@ describe('the store', () => {
   it('keeps the newest backup per worktree and forgets a name that is no longer used', () => {
     const one = withSnapshot(NO_BACKUPS, 'dev-vm', REPO, result(), at(1))
     const same = withSnapshot(one, 'dev-vm', REPO, result({ changed: false }), at(2))
-    expect(backupOfBranch(same, REPO, 'feat')).toMatchObject({ at: at(2), changedAt: at(1) })
+    expect(backupOfBranch(same, 'dev-vm', REPO, 'feat')).toMatchObject({ at: at(2), changedAt: at(1) })
     const other = withSnapshot(same, 'dev-vm', REPO, result({ ref: backupRef('pr-7', 's2'), session: 's2' }), at(3))
     expect(other.old).toEqual([{ ref: backupRef('pr-7', 's1'), repo: REPO, machine: 'dev-vm' }])
     const pushed = withSnapshot(other, 'dev-vm', REPO, result({ ref: backupRef('pr-7', 's2'), sha: null, changed: false }), at(4))
     expect(pushed.old).toHaveLength(2)
-    expect(backupOfBranch(pushed, REPO, 'feat')?.sha).toBeNull()
+    expect(backupOfBranch(pushed, 'dev-vm', REPO, 'feat')?.sha).toBeNull()
+  })
+  it('a newer, clean checkout of the branch on another machine does not hide the work', () => {
+    const work = withSnapshot(NO_BACKUPS, 'homebox', REPO, result(), at(1))
+    const both = withSnapshot(work, 'dev-vm', REPO, result({ sha: null, files: 0 }), at(5))
+    expect(backupOfBranch(both, 'homebox', REPO, 'feat')).toMatchObject({ sha: 'c', files: 2 })
+    expect(backupOfBranch(both, 'anchor-mac', REPO, 'feat')).toBeNull()
   })
   it('goes off for a repository after three failures in a row, for a day', () => {
     const failed = (count: number) => Array.from({ length: count }).reduce<typeof NO_BACKUPS>((store) => withFailure(store, 'dev-vm', REPO, 'refused', at(1)), NO_BACKUPS)

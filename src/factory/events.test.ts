@@ -6,7 +6,7 @@ import { actingAs } from '../../server/actor.ts'
 import { createEventLog } from '../../server/events.ts'
 import { createClickCounter, prOfAddress } from '../lib/countClicks'
 import type { AppEvent } from './events'
-import { measuresOf, median } from './measures'
+import { measuresOf, median, mergedTickets } from './measures'
 import { createDoubleCheck, usageOf } from './runFacts'
 
 const logIn = (text = '') => {
@@ -90,7 +90,7 @@ describe('the measures', () => {
       event('run.double', '08T12:01'),
       event('merge.merged', '09T10:00', { pr: 'a/b#1' }),
     ]
-    expect(measuresOf(events, '2026-12-07', '2026-12-14')).toEqual({ since: '2026-12-01T10:00:00Z', clicksPerPr: 15, mergedPrs: 1, blockedWaitMs: 3_600_000, doubleRuns: 1, runs: 1, cost: 2, costPerMergedPr: 2, demoChecks: 0, demoFailed: 0 })
+    expect(measuresOf(events, '2026-12-07', '2026-12-14')).toEqual({ since: '2026-12-01T10:00:00Z', clicksPerPr: 15, mergedPrs: 1, blockedWaitMs: 3_600_000, doubleRuns: 1, runs: 1, cost: 2, costPerMergedPr: 2, demoChecks: 0, demoFailed: 0, leadMs: null, proposals: { accepted: 0, offered: 0, reopened: 0, reverted: 0 } })
   })
 
   it('has a median of nothing, odd and even lists', () => {
@@ -122,5 +122,22 @@ describe('counting clicks', () => {
     counter.flush()
     counter.flush()
     expect(sent).toEqual([['a', 2], ['b', 1]])
+  })
+})
+
+describe('what the factory put out', () => {
+  const at = (day: number, hour = 10) => new Date(Date.UTC(2026, 11, day, hour)).toISOString()
+  const event = (type: string, day: number, data: Record<string, string | number>) => ({ id: `${type}-${day}-${JSON.stringify(data)}`, at: at(day), type, by: 'app' as const, text: '', data })
+  it('counts proposals of the period and what went wrong later', () => {
+    const list = [event('proposal.accepted', 8, { count: 3 }), event('proposal.accepted', 1, { count: 9 }), event('proposal.dismissed', 9, {}), event('autopilot.bad', 9, { why: 'reverted' }), event('autopilot.bad', 9, { why: 'failed-check' })]
+    expect(measuresOf(list, at(7), at(14)).proposals).toEqual({ accepted: 3, offered: 4, reopened: 0, reverted: 1 })
+  })
+  it('takes the time from a ticket to its merge, for every merged PR once', () => {
+    const pr = (number: number, mergedAt: string | null, tickets = ['AB-1']) => ({ repo: 'a/b', number, tickets, mergedAt })
+    const project = { tickets: [{ id: 'AB-1', createdAt: at(1) }, { id: 'AB-2', createdAt: null }], prs: [pr(1, at(8)), pr(2, at(10)), pr(3, at(12)), pr(4, null), pr(5, at(9), ['AB-2'])] }
+    const merges = mergedTickets([project, project])
+    expect(merges).toHaveLength(3)
+    expect(measuresOf([], at(7), at(14), merges).leadMs).toBe(9 * 24 * 60 * 60_000)
+    expect(measuresOf([], at(11), at(14), merges).leadMs).toBe(11 * 24 * 60 * 60_000)
   })
 })

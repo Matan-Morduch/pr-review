@@ -92,7 +92,7 @@ const scopeOf = async (of: string): Promise<Scope> => {
       for (const pr of project.prs.filter((candidate) => candidate.state === 'open')) {
         const ref = refOf(pr)
         if (machineIdOfPr(stored, ref) !== from.id || !(wants.pr?.(ref) || wants.ticket?.(project.ticket))) continue
-        const backup = backupOfBranch(store, pr.repo, pr.headRef)
+        const backup = backupOfBranch(store, from.id, pr.repo, pr.headRef)
         const has = (await readReview(ref))?.target || backup?.machine === from.id
         if (has) scope.prs.push({ ref, group: group(featureId(project.ticket), text), title: pr.title.replace(/\s*\[[A-Z][A-Z0-9]*-\d+\]\s*$/, ''), branch: pr.headRef, backup })
         else if (isOurs || stored.prs[keyOf(ref)]) scope.bare.push({ ref, group: group(featureId(project.ticket), text) })
@@ -104,7 +104,7 @@ const scopeOf = async (of: string): Promise<Scope> => {
     for (const ref of new Map([...loose, ...asked].map((entry) => [keyOf(entry), entry])).values()) {
       if (!wants.pr?.(ref) || projects.some((project) => project.prs.some((pr) => pr.number === ref.number && pr.repo.toLowerCase() === `${ref.owner}/${ref.repo}`.toLowerCase()))) continue
       const pr = (await readReview(ref))?.target ? await branchOnGithub(ref).catch(() => null) : null
-      if (pr) scope.prs.push({ ref, group: group(`pr:${keyOf(ref)}`, `#${ref.number} ${pr.title}`), title: pr.title, branch: pr.branch, backup: backupOfBranch(store, `${ref.owner}/${ref.repo}`, pr.branch) })
+      if (pr) scope.prs.push({ ref, group: group(`pr:${keyOf(ref)}`, `#${ref.number} ${pr.title}`), title: pr.title, branch: pr.branch, backup: backupOfBranch(store, from.id, `${ref.owner}/${ref.repo}`, pr.branch) })
     }
     const taken = new Set(scope.prs.map((pr) => pr.branch))
     for (const item of items) {
@@ -112,11 +112,11 @@ const scopeOf = async (of: string): Promise<Scope> => {
       if (!isOurs) continue
       const id = item.ticket ? featureId(item.ticket) : workItemId(item.id)
       const text = item.ticket ? `${item.ticket} ${titleOf(item)}` : titleOf(item)
-      if (item.machine === from.id) scope.work.push({ item, group: group(id, text), backup: item.branch ? backupOfBranch(store, REPO, item.branch) : null })
+      if (item.machine === from.id) scope.work.push({ item, group: group(id, text), backup: item.branch ? backupOfBranch(store, from.id, REPO, item.branch) : null })
       for (const session of item.sessions ?? []) {
         if (session.error || session.machine !== from.id || taken.has(session.branch) || projects.some((project) => project.prs.some((pr) => pr.headRef === session.branch && pr.state !== 'open'))) continue
         taken.add(session.branch)
-        scope.sessions.push({ name: session.name, branch: session.branch, group: group(id, text), backup: backupOfBranch(store, REPO, session.branch) })
+        scope.sessions.push({ name: session.name, branch: session.branch, group: group(id, text), backup: backupOfBranch(store, from.id, REPO, session.branch) })
       }
     }
     return scope
@@ -173,7 +173,8 @@ const planOf = async (of: string): Promise<MovePlan> => {
   const others = loads.filter((load) => load.id !== scope.from.id)
   const best = recommendMachine(others)
   const up = machines.filter((machine) => others.some((load) => load.id === machine.id && load.reachable)).sort((left, right) => Number(right.id === best) - Number(left.id === best))
-  const down = status.state !== 'ok'
+  // Whichever looked last: the load is read for the list of machines anyway.
+  const down = status.state !== 'ok' || loads.some((load) => load.id === scope.from.id && !load.reachable)
   const hosts = new Set(activeRuns().flatMap((run) => (run.host === scope.from.host ? [run.key] : [])))
   return {
     from: { id: scope.from.id, name: scope.from.name, down, since: loads.find((load) => load.id === scope.from.id)?.downSince ?? status.since ?? null, detail: status.detail },

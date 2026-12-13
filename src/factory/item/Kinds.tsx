@@ -5,11 +5,26 @@ import { commandRunOf } from '../../work/runAsYou'
 import { taskSteps } from '../../work/task'
 import { readTicketEdit, saveTicketEdit } from '../../work/ticketDraftEdit'
 import type { Finding } from '../itemBug'
-import type { ItemTone } from '../itemTypes'
-import { Btn, Label, Pill, Row, Sheet } from '../ui/kit'
+import type { ItemAction, ItemTone } from '../itemTypes'
+import { Btn, Group, Label, Pill, Row, Sheet } from '../ui/kit'
 import { useKept } from './store'
 
-export const FindingCard = ({ finding }: { finding: Finding }) => (
+const WaysForward = ({ finding, act }: { finding: Finding; act: (action: ItemAction) => unknown }) => {
+  const way = (label: string, name: ItemAction['do'], data?: Record<string, string>) => <Btn onClick={() => act({ label, do: name, ...(data ? { data } : {}) })}>{label}</Btn>
+  return (
+    <Group label="Ways forward">
+      <Row tone="moving" title={`Look deeper${finding.next ? `: ${finding.next}` : ''}`} pill={<Pill tone="moving">Claude suggests</Pill>} actions={way('Look deeper', 'look-into', finding.next ? { note: finding.next } : undefined)} />
+      {(finding.causes ?? []).map(({ cause, evidence }, at) => (
+        <Row key={cause} tone="waiting" title={`Cause ${at + 1}: ${cause}`} detail={evidence} actions={way('Fix this cause', 'fix', { cause })} />
+      ))}
+      {!finding.causes?.length && <Row tone="waiting" title="Fix it with what is known" actions={way('Fix it here', 'fix')} />}
+      <Row tone="waiting" title="Hand over to a teammate" actions={way('Hand over', 'hand-over')} />
+      <Row tone="waiting" title="Not a bug" actions={way('Not a bug', 'not-a-bug')} />
+    </Group>
+  )
+}
+
+export const FindingCard = ({ finding, act }: { finding: Finding; act?: (action: ItemAction) => unknown }) => (
   <section className="sf-card" aria-label="Cause">
     <div className="sf-section-head">
       <h3>{finding.sure ? 'Cause' : 'Claude is not sure'}</h3>
@@ -23,6 +38,7 @@ export const FindingCard = ({ finding }: { finding: Finding }) => (
         <MarkdownDoc text={finding.example} />
       </details>
     )}
+    {act && !finding.sure && <WaysForward finding={finding} act={act} />}
   </section>
 )
 

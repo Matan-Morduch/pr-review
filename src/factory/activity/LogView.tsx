@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { call, useResource } from '../shell/api'
-import type { EventRow } from '../events'
+import { AskNextTime, undoEvent } from '../AskNextTime'
+import { useResource } from '../shell/api'
+import { type EventRow, policyOfEvent, type PolicyRow } from '../events'
 import { Btn, Empty, Group, Label, LinkBtn, Row, Segmented } from '../ui/kit'
 import { filterLog, logLine } from './activityView'
 import { searchWith, tried, Trouble, useNow } from './parts'
@@ -66,7 +67,8 @@ export const LogView = () => {
                         Open
                       </LinkBtn>
                     )}
-                    {line.undo && <Btn busyText="Undoing…" onClick={() => tried(() => call('/events/undo', { id: event.id }), 'Undone').then(reload)}>Undo</Btn>}
+                    {line.undo && <Btn busyText="Undoing…" onClick={() => tried(() => undoEvent(event.id, policyOfEvent(event))).then(reload)}>Undo{event.type === 'ticket.moved' ? ' move' : ''}</Btn>}
+                    {event.undoneAt && policyOfEvent(event) && <AskNextTime policy={policyOfEvent(event) as PolicyRow} />}
                   </>
                 }
               />

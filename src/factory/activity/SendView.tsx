@@ -1,7 +1,10 @@
+import { useState } from 'react'
+import type { Doing } from '../autopilotWork'
+import { sendTextOf } from '../sendText'
 import { call } from '../shell/api'
-import { Btn, Empty, Group, Label, Row } from '../ui/kit'
+import { Btn, Empty, Group, Label, Row, Sheet } from '../ui/kit'
 import { clockText, lastedFor } from './activityView'
-import { tried, useNow } from './parts'
+import { searchWith, tried, useNow } from './parts'
 
 export interface SendEntry {
   id: string
@@ -12,11 +15,43 @@ export interface SendEntry {
   queuedAt: string
   state: string
   sendAt: string
+  doing: Doing
+}
+
+const ReadSheet = ({ item, when, onClose, cancel }: { item: SendEntry; when: string; onClose: () => void; cancel: () => unknown }) => {
+  const { where, text, note } = sendTextOf(item.doing)
+  return (
+    <Sheet
+      title={item.title}
+      onClose={onClose}
+      actions={
+        <>
+          <Btn onClick={cancel}>Cancel it</Btn>
+          <Btn look="primary" onClick={onClose}>
+            Let it go out
+          </Btn>
+        </>
+      }
+    >
+      <p className="sf-muted">
+        {where} · {when}
+      </p>
+      <div className="sf-card act-message">{text || 'There is no text in it.'}</div>
+      {note && <p className="sf-muted">{note}</p>}
+    </Sheet>
+  )
 }
 
 export const SendView = ({ items, reload }: { items: SendEntry[]; reload: () => unknown }) => {
   const now = useNow(5000)
   const waiting = items.filter((item) => item.state === 'waiting')
+  const [read, setRead] = useState(() => new URLSearchParams(window.location.search).get('read'))
+  const reading = waiting.find((item) => item.id === read)
+  const keep = (id: string | null) => {
+    setRead(id)
+    window.history.replaceState(window.history.state, '', searchWith({ read: id }))
+  }
+  const cancel = (id: string) => tried(() => call('/send-queue/cancel', { id }), 'Cancelled. Nothing was sent.').then((done) => (reload(), done))
   const when = (item: SendEntry) => {
     const left = Date.parse(item.sendAt) - now
     return left <= 0 ? 'goes out within a minute' : left < 60 * 60_000 ? `goes out in ${lastedFor(left)}` : `goes out ${clockText(item.sendAt, now)}${item.message ? ', your work hours' : ''}`
@@ -36,11 +71,17 @@ export const SendView = ({ items, reload }: { items: SendEntry[]; reload: () => 
               title={`${item.title} · ${item.project}`}
               detail={`written ${clockText(item.queuedAt, now)} by Autopilot · ${when(item)}`}
               why={item.why}
-              actions={<Btn onClick={() => tried(() => call('/send-queue/cancel', { id: item.id }), 'Cancelled. Nothing was sent.').then(reload)}>Cancel</Btn>}
+              actions={
+                <>
+                  <Btn onClick={() => keep(item.id)}>Read</Btn>
+                  <Btn onClick={() => cancel(item.id)}>Cancel</Btn>
+                </>
+              }
             />
           ))}
         </Group>
       )}
+      {reading && <ReadSheet item={reading} when={when(reading)} onClose={() => keep(null)} cancel={() => cancel(reading.id).then((done) => done && keep(null))} />}
     </>
   )
 }
