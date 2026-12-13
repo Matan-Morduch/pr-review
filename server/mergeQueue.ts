@@ -137,6 +137,17 @@ export const onQueueNeedsSession = (find: (ref: PrRef, headRef: string) => Promi
   sessionFor = find
 }
 
+let afterMerge: (ref: PrRef, mergeSha: string | null) => Promise<void> = async () => undefined
+export const onQueueMerged = (follow: (ref: PrRef, mergeSha: string | null) => Promise<void>) => {
+  afterMerge = follow
+}
+
+const merged = async (ref: PrRef, note: string, mergeSha: string | null): Promise<void> => {
+  const key = keyOf(ref)
+  await changeEntry(key, { state: 'merged', note, needsYou: false })
+  await afterMerge(ref, mergeSha).catch((error: unknown) => console.error(`[pr-review] ${key} merged, but its rollout could not be watched yet`, error))
+}
+
 export const isMergeFixFollowUp = (value: unknown): value is FixFollowUp => {
   const followUp = value as Partial<FixFollowUp> | null
   const ref = followUp?.ref
@@ -221,7 +232,7 @@ const checkOne = async (key: string): Promise<void> => {
     logicChange: entry.judged && entry.judged.sha === pr.headRefOid ? entry.judged.logicChange : null,
   }
   const step = nextMergeStep(facts)
-  if (step.do === 'done') return void (await changeEntry(key, { state: 'merged', note: step.note, needsYou: false }))
+  if (step.do === 'done') return merged(ref, step.note, null)
   if (step.do === 'stop') events.note({ type: 'merge.stopped', pr: key, text: `Merge of #${ref.number} stopped: ${step.note}`, data: { title: pr.title } })
   if (step.do === 'stop') return void (await changeEntry(key, { state: 'stopped', note: entry.lastFix ? `${step.note}.\nClaude’s last try: ${entry.lastFix}` : step.note, needsYou: true }))
   if (step.do === 'wait') return void (await changeEntry(key, { note: step.note, needsYou: step.needsYou }))
@@ -269,10 +280,10 @@ const checkOne = async (key: string): Promise<void> => {
     console.log(`[pr-review] ${key} merge queue: asked Claude to merge ${pr.baseRefName} in (${step.why})`)
     return void (await changeEntry(key, { fixing: started.id, fixAttempts: entry.fixAttempts + 1, needsYou: false, note: `Claude is merging ${pr.baseRefName} in (${step.why})` }))
   }
-  await github(`/repos/${ref.owner}/${ref.repo}/pulls/${ref.number}/merge`, { method: 'PUT', body: { merge_method: 'squash', sha: pr.headRefOid } })
+  const answer = await github<{ sha?: string }>(`/repos/${ref.owner}/${ref.repo}/pulls/${ref.number}/merge`, { method: 'PUT', body: { merge_method: 'squash', sha: pr.headRefOid } })
   console.log(`[pr-review] ${key} merge queue: merged into ${pr.baseRefName}`)
-  await changeEntry(key, { state: 'merged', note: `merged into ${pr.baseRefName}`, needsYou: false })
   events.note({ type: 'merge.merged', pr: key, where: 'github', text: `Merged #${ref.number} into ${pr.baseRefName}`, url: `https://github.com/${ref.owner}/${ref.repo}/pull/${ref.number}`, data: { title: pr.title } })
+  await merged(ref, `merged into ${pr.baseRefName}`, answer.sha ?? null)
 }
 
 let checking = false

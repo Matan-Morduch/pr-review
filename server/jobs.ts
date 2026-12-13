@@ -12,6 +12,7 @@ import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { readTranscript, repoRoot, runRemoteNode, syncTool } from './vm.ts'
 import { devtestBadges, mediaDirOf } from '../src/hub/devtest.ts'
 import { copyMedia } from './media.ts'
+import { holdRechecks, withCurrentHold } from '../src/hub/holds.ts'
 import type { ServerNotice } from '../src/hub/automation.ts'
 import { reachedFromResult, reachedSteps, stepsView } from '../src/hub/agentSteps.ts'
 import { askSteps, DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, keepsSession, laneOf, monitorDue, nextToStart, usesDemo, needsYou, parseJobResult, failureLine, retryPrompt, rewritePrompt, rolloutRetries, keepStateOf, movesOf, devtestEnvFile } from '../src/hub/jobs.ts'
@@ -133,8 +134,8 @@ export const afterJob =
         if (job.result?.fixed === true && /^\d+$/.test(job.input.pr ?? '')) await fixSeenOnDemo(job.ticket, Number(job.input.pr))
         await pollProject(job.ticket)
       }
-      const { settings } = await automationState(job.ticket)
-      for (const request of followUps(job, settings)) await addJob(job.ticket, request, 'app')
+      const { settings, holds } = await automationState(job.ticket)
+      for (const request of followUps(job, settings, holds)) await addJob(job.ticket, request, 'app')
       await pump(job.ticket)
     })().catch((error: unknown) => console.error(`[pr-review] job ${id} could not be finished`, error))
   }
@@ -173,11 +174,6 @@ const pump = async (ticket: string): Promise<void> => {
   for (const next of nextToStart(alive)) await start(next)
 }
 
-const holdOf = (bugs: string[], holds: Record<string, string>): { hold?: string } => {
-  const notes = bugs.map((bug) => holds[bug]).filter(Boolean)
-  return notes.length > 0 ? { hold: notes.join('; ') } : {}
-}
-
 const DEVTEST_ENV_SCRIPT = String.raw`
 const fs = require('fs'), path = require('path'), os = require('os')
 const file = path.join(os.homedir(), '.pr-review', 'devtest.env')
@@ -201,10 +197,12 @@ const stateRulesOf = async (ticket: string, bugs: string[], pr: number): Promise
 }
 
 const scheduleFor = async (ticket: string, stored: Stored): Promise<void> => {
-  const { settings, bugs, rollouts, done, holds } = await automationState(ticket)
+  const { settings, bugs, rollouts, done, holds, holdsEnded } = await automationState(ticket)
   const mine = stored.jobs.filter((job) => job.ticket === ticket)
-  for (const request of rolloutRetries(mine, Date.now())) await addJob(ticket, request, 'app')
+  for (const request of rolloutRetries(mine, Date.now())) await addJob(ticket, withCurrentHold(request, holds), 'app')
   if (!settings.auto) return
+  const openBugs = new Set(bugs.filter((bug) => bug.stateType !== 'completed' && bug.stateType !== 'canceled').map((bug) => bug.id))
+  for (const request of holdRechecks(mine, holds, holdsEnded, openBugs)) await addJob(ticket, request, 'app')
   const has = (kind: JobKind, subject: string) => mine.some((job) => job.kind === kind && job.subject === subject)
   for (const bug of bugs) {
     const open = bug.stateType !== 'completed' && bug.stateType !== 'canceled'
@@ -212,7 +210,7 @@ const scheduleFor = async (ticket: string, stored: Stored): Promise<void> => {
   }
   for (const rollout of rollouts) {
     const subject = `#${rollout.number}`
-    if (rollout.state === 'on-demo' && rollout.bugTickets.length > 0 && !has('verify', subject)) await addJob(ticket, { kind: 'verify', subject, input: { bugs: rollout.bugTickets.join(', '), pr: String(rollout.number), sha: rollout.mergeSha, ...holdOf(rollout.bugTickets, holds) } }, 'app')
+    if (rollout.state === 'on-demo' && rollout.bugTickets.length > 0 && !has('verify', subject)) await addJob(ticket, withCurrentHold({ kind: 'verify', subject, input: { bugs: rollout.bugTickets.join(', '), pr: String(rollout.number), sha: rollout.mergeSha } }, holds), 'app')
   }
   const monitored = stored.daily[ticket] ?? {}
   if (monitorDue(done, monitored['monitor:first'] ?? null, monitored.monitor ?? null, new Date())) {
@@ -250,10 +248,10 @@ registerTimer({ name: 'jobs', label: 'Jobs', everyMs: TICK_MS, safety: 'outward'
 export const allJobs = async (): Promise<Job[]> => (await read()).jobs
 
 export const listJobs = async (ticket: string) => {
-  const { settings } = await automationState(ticket)
+  const { settings, holds } = await automationState(ticket)
   const jobs = (await read()).jobs.filter((job) => job.ticket === ticket).slice(-200)
   return {
-    jobs: jobs.map((job) => ({ ...withProgress(job), title: JOB_TITLE[job.kind], summary: jobSummary(job), needsYou: needsYou(job), next: [...(settings.auto ? [] : followUps(job, { ...settings, auto: true })), ...askSteps(job, settings), ...laterSteps(job)] })),
+    jobs: jobs.map((job) => ({ ...withProgress(job), title: JOB_TITLE[job.kind], summary: jobSummary(job), needsYou: needsYou(job), next: [...(settings.auto ? [] : followUps(job, { ...settings, auto: true }, holds)), ...askSteps(job, settings), ...laterSteps(job)] })),
   }
 }
 

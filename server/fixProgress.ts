@@ -4,12 +4,12 @@ import type { HubPr } from '../src/hub/hub.ts'
 import { samePerson } from '../src/hub/hubFold.ts'
 import { type DevTestCase, fixAttempts, type FixFacts, fixOverview, type FixPrInput, type FixPrRow, type FixQueue, prNumberOfUrl, retryOf } from '../src/work/fixProgress.ts'
 import { fixTicketOf } from '../src/work/work.ts'
-import { automationState, livePr, type LivePr, pollProject, trackMergedFix, watchNewProject } from './automation.ts'
+import { automationState, livePr, type LivePr, pollProject, trackMergedFix, trackQueueMerge, watchNewProject } from './automation.ts'
 import { loadHub, qaCreatorIds } from './hub.ts'
-import { listMergeQueue, type MergeEntry } from './mergeQueue.ts'
+import { listMergeQueue, type MergeEntry, onQueueMerged } from './mergeQueue.ts'
 import { allJobs, requestJob } from './jobs.ts'
 import { HttpError } from './store.ts'
-import { loadWork } from './work.ts'
+import { listWork, loadWork } from './work.ts'
 
 const casesOf = (value: unknown): DevTestCase[] =>
   (Array.isArray(value) ? value : []).flatMap((entry: unknown) => {
@@ -117,3 +117,15 @@ export const watchFix = async (id: string): Promise<FixView> => {
   await pollProject(ticket)
   return loadFixProgress(id)
 }
+
+onQueueMerged(async ({ owner, repo, number }, mergeSha) => {
+  const name = `${owner}/${repo}`
+  const [{ items }, jobs] = await Promise.all([listWork(true), allJobs()])
+  const fixed = items.find((item) => {
+    const first = prNumberOf(item.fix?.pr)
+    const ticket = fixTicketOf(item)
+    if (first === null || !ticket || !item.fix?.pr?.toLowerCase().includes(`/${name.toLowerCase()}/pull/`)) return false
+    return fixAttempts(first, jobs.filter((job) => job.ticket === ticket)).includes(number)
+  })
+  await trackQueueMerge(name, number, mergeSha, fixed ? fixTicketOf(fixed) : null)
+})
