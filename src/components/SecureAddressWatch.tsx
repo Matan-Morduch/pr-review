@@ -11,7 +11,7 @@ export const SecureAddressWatch = () => {
     fetchSecureAddress().then(
       ({ url }) => {
         if (!offersMove(url, window.location, window.localStorage.getItem(LATER_KEY) !== null)) return
-        const show = (detail?: string) =>
+        const show = (detail?: string): void =>
           setNotice({
             id: NOTICE,
             level: 'info',
