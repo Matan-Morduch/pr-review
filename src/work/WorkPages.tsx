@@ -897,7 +897,7 @@ const ChatPane = ({ item, act, onStop, run, label }: { item: WorkView; act: (wor
   const elapsed = useElapsed(running ? (run?.startedAt ?? null) : null)
   const liveText = running ? (run.events.filter((event) => event.t === 'text').slice(-1)[0]?.text ?? '') : ''
   const liveTool = running ? run.events.filter((event) => event.t === 'tool').slice(-1)[0]?.text : undefined
-  useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [thread.length, liveText.length])
+  useEffect(() => void end.current?.scrollIntoView({ block: 'end' }), [thread.length, liveText.length])
   const btw = useBtw({ kind: 'work', id: item.id })
   const sending = useAction()
   const send = (how?: 'now' | 'queue' | 'side') => sending.run(() => sendNow(how))

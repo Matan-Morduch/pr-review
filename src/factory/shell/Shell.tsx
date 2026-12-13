@@ -1,5 +1,5 @@
 import { GearIcon, InboxIcon, PulseIcon, TasklistIcon, ThreeBarsIcon } from '@primer/octicons-react'
-import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { AgentCounts } from '../../hub/agentsView'
 import { STATUS_LABEL } from '../../hub/hub'
 import { useHub } from '../../hub/useHub'
@@ -11,6 +11,9 @@ import { Palette } from './Palette'
 import type { PaletteEntry } from './palette'
 import { Pinned, toneOfPr } from './Pinned'
 import { itemLink, type Place, placeLink, placeOf, prLink, type Route } from './routes'
+import { NEW_KINDS } from '../new/newWork'
+import { NewSheet } from '../new/NewSheet'
+import { askedNew, closeNew, openNew, subscribeToNew } from '../new/openNew'
 import './shell.css'
 
 const NAMES: Record<Place, string> = { inbox: 'Inbox', work: 'Work', activity: 'Activity', settings: 'Settings' }
@@ -21,6 +24,8 @@ interface TimersAnswer {
 }
 
 const placeEntries: PaletteEntry[] = [
+  { id: 'new', title: 'New…', words: 'n create start', detail: 'Feature, bug, task or idea', run: () => openNew(), rank: 0 },
+  ...NEW_KINDS.map((kind) => ({ id: `new-${kind}`, title: `New ${kind}`, words: 'n create start new', run: () => openNew(kind), rank: 1 })),
   { id: 'go-inbox', title: 'Inbox', words: 'home today desk', href: placeLink('inbox'), rank: 1 },
   { id: 'go-work', title: 'Work', words: 'items projects features bugs tasks ideas', href: placeLink('work'), rank: 1 },
   { id: 'go-prs', title: 'Pull requests', words: 'open prs', href: placeLink('work', { view: 'pulls' }), rank: 1 },
@@ -37,6 +42,7 @@ export const Shell = ({ route, children, commands = [] }: { route: Route; childr
   const timers = useResource<TimersAnswer>('/timers', 60_000)
   const [palette, setPalette] = useState(false)
   const [side, setSide] = useState(false)
+  const asked = useSyncExternalStore(subscribeToNew, askedNew)
   const place = placeOf(route)
   const count = inbox.data?.count ?? 0
   useEffect(() => {
@@ -44,7 +50,7 @@ export const Shell = ({ route, children, commands = [] }: { route: Route; childr
   }, [count])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const step = keyPressed('palette', event) ? () => setPalette((open) => !open) : keyPressed('pageBack', event) && canGoBack() ? () => window.history.back() : keyPressed('pageForward', event) && canGoForward() ? () => window.history.forward() : null
+      const step = keyPressed('newWork', event) ? () => openNew() : keyPressed('palette', event) ? () => setPalette((open) => !open) : keyPressed('pageBack', event) && canGoBack() ? () => window.history.back() : keyPressed('pageForward', event) && canGoForward() ? () => window.history.forward() : null
       if (!step) return
       event.preventDefault()
       step()
@@ -107,6 +113,7 @@ export const Shell = ({ route, children, commands = [] }: { route: Route; childr
         {children}
       </main>
       {palette && <Palette entries={entries} onClose={() => setPalette(false)} />}
+      {asked && <NewSheet kind={asked} onClose={closeNew} />}
       <Toasts />
     </div>
   )
