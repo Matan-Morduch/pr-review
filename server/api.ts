@@ -30,6 +30,7 @@ import { loadFixProgress, refix, watchFix } from './fixProgress.ts'
 import { loadClosing, resolveInvestigation } from './closing.ts'
 import { afterWaits, checkWaits, endWait, isWaitFollowUp, keepWaiting, listWaits, sendPing, startWaiting } from './waits.ts'
 import { addWorkFile, adoptFixTicket, afterAlerts, afterWork, listLeads, unqueueMessage, startFreshLead, closeInvestigation, findLead, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, removeAlert, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
+import { runTaskCommand } from './workCommand.ts'
 import { prForkPrompt } from '../src/work/prompts.ts'
 import { afterBtw, askBtw, isBtwFollowUp, listBtw } from './btw.ts'
 import { listAgents } from './agents.ts'
@@ -608,6 +609,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     return remote(startFreshLead(url.searchParams.get('id') ?? ''))
   }
   if (url.pathname === '/work/step' && req.method === 'POST') return remote(runStep(url.searchParams.get('id') ?? '', await requireJson(req)))
+  if (url.pathname === '/work/run-as-you' && req.method === 'POST') return remote(runTaskCommand(url.searchParams.get('id') ?? ''))
   if (url.pathname === '/work/stop' && req.method === 'POST') {
     const body = await requireJson(req)
     return stopWork(url.searchParams.get('id') ?? '', body.team === true)

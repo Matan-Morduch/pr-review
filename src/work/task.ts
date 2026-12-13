@@ -1,5 +1,6 @@
 import { parseJobResult } from '../hub/jobs'
 import type { StepView } from '../hub/agentSteps'
+import { type CommandRun, parseRunAsYou, type RunAsYou } from './runAsYou'
 
 export interface TaskStep {
   id: string
@@ -18,6 +19,7 @@ export interface TaskReport {
   ticket: string | null
   options?: ReportOption[]
   recommended?: string | null
+  runAsYou?: RunAsYou
 }
 
 export interface ReportOption {
@@ -33,6 +35,7 @@ export interface TaskState {
   approvedAt: string | null
   reached: Record<string, string>
   report: TaskReport | null
+  commandRun?: CommandRun | null
 }
 
 const text = (value: unknown, max = 2000): string => (typeof value === 'string' ? value.trim().slice(0, max) : '')
@@ -64,8 +67,9 @@ export const parseTaskReport = (answer: string): TaskReport | null => {
     .map((option, index) => ({ key: text(option.key, 4) || String(index + 1), label: text(option.label, 300), detail: text(option.detail, 600) }))
     .filter((option) => option.label)
     .slice(0, 4)
+  const runAsYou = parseRunAsYou(parsed.runAsYou)
   const recommended = options.some((option) => option.key === parsed.recommended) ? (parsed.recommended as string) : null
-  return { status, summary: text(parsed.summary, 3000), waitingFor: text(parsed.waitingFor, 600), tested: text(parsed.tested, 2000), logs: text(parsed.logs, 2000), prUrl: /\/pull\/\d+/.test(prUrl) ? prUrl : null, ticket: /^[A-Z][A-Z0-9]+-\d+$/.test(ticket) ? ticket : null, options, recommended }
+  return { status, summary: text(parsed.summary, 3000), waitingFor: text(parsed.waitingFor, 600), tested: text(parsed.tested, 2000), logs: text(parsed.logs, 2000), prUrl: /\/pull\/\d+/.test(prUrl) ? prUrl : null, ticket: /^[A-Z][A-Z0-9]+-\d+$/.test(ticket) ? ticket : null, options, recommended, ...(runAsYou ? { runAsYou } : {}) }
 }
 
 export type TaskStepState = StepView['state'] | 'waiting'

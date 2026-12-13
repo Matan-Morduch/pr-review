@@ -1,0 +1,47 @@
+.run-as-you {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 4px 0 14px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: var(--bg-muted);
+}
+
+.run-as-you-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.run-as-you-code {
+  margin: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  border-radius: 6px;
+  background: var(--bg-inset);
+  font: calc(12px * var(--fs)) / 1.5 var(--mono);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.run-as-you-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.run-as-you-result summary {
+  cursor: pointer;
+  margin-bottom: 6px;
+}
+
+.run-as-you-done {
+  color: var(--green);
+}
+
+.run-as-you-failed {
+  color: var(--red);
+}

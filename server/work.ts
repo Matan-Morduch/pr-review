@@ -131,7 +131,7 @@ const requireItem = async (id: string): Promise<WorkItem> => {
 }
 
 const queues = new Map<string, Promise<unknown>>()
-const change = (id: string, apply: (item: WorkItem) => WorkItem): Promise<WorkItem> => {
+export const change = (id: string, apply: (item: WorkItem) => WorkItem): Promise<WorkItem> => {
   const next = (queues.get(id) ?? Promise.resolve()).then(async () => {
     const item = apply(await requireItem(id))
     const saved = { ...item, updatedAt: new Date().toISOString(), messages: item.messages.slice(-MAX_MESSAGES) }

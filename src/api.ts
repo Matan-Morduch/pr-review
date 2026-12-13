@@ -522,6 +522,7 @@ export const closeInvestigation = (id: string) => request<WorkView>(`/api/work/c
 export const createWork = (body: { kind: WorkKind; links: string[]; notes: string; title?: string; ticket?: string }) => request<WorkView>('/api/work', { method: 'POST', ...json(body) })
 
 export const fetchWork = (id: string) => request<WorkView>(workPath('/item', id))
+export const runAsYou = (id: string) => request<WorkView>(workPath('/run-as-you', id), { method: 'POST' })
 
 export const updateWork = (id: string, change: Record<string, unknown>) => request<WorkView>(workPath('/item', id), { method: 'PUT', ...json(change) })
 
