@@ -8,6 +8,11 @@ import { type AppEvent, blockedChanges, type EventFilter, type EventRow, openBlo
 import { measuresOf } from '../src/factory/measures.ts'
 
 export type NewEvent = Omit<AppEvent, 'id' | 'at' | 'by'> & { by?: AppEvent['by'] }
+interface BlockedRow {
+  key: string
+  title: string
+  item?: string
+}
 type UndoHandler = (data: Record<string, string>) => Promise<string>
 
 export const createEventLog = (file: string, clock: () => Date = () => new Date()) => {
@@ -73,19 +78,19 @@ export const createEventLog = (file: string, clock: () => Date = () => new Date(
       }
     },
     // One at a time: two pages asking at once must not both note the same row.
-    trackBlocked: (rows: { key: string; title: string }[]): Promise<void> => {
+    trackBlocked: (rows: BlockedRow[]): Promise<void> => {
       const next = tracking.then(() => track(rows))
       tracking = next.catch(() => undefined)
       return next
     },
   }
 
-  async function track(rows: { key: string; title: string }[]): Promise<void> {
+  async function track(rows: BlockedRow[]): Promise<void> {
     const open = openBlocked(await load())
     const { entered, left } = blockedChanges(open, rows.map((row) => row.key))
-    const titles = new Map(rows.map((row) => [row.key, row.title]))
+    const known = new Map(rows.map((row) => [row.key, row]))
     await Promise.all([
-      ...entered.map((key) => append({ type: 'blocked.entered', by: 'app', text: titles.get(key) ?? key, data: { key } })),
+      ...entered.map((key) => append({ type: 'blocked.entered', by: 'app', text: known.get(key)?.title ?? key, item: known.get(key)?.item, data: { key } })),
       ...left.map((key) => append({ type: 'blocked.left', by: 'app', text: key, data: { key } })),
     ])
   }

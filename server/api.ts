@@ -8,6 +8,7 @@ import { connections, wrote } from './topics.ts'
 import './watchers.ts'
 import { inboxRoute } from './inbox.ts'
 import { actingAs } from './actor.ts'
+import { notifications } from './notifications.ts'
 import { settingsRoute } from './settings.ts'
 import { missedTimers } from '../src/factory/watchdog.ts'
 import { activityRoute } from './activity.ts'
@@ -583,6 +584,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/timers' && req.method === 'GET') return { timers: timerStates(), missed: missedTimers(timerStates(), Date.now()) }
   if (url.pathname === '/stream/connections' && req.method === 'GET') return { open: connections() }
   if (url.pathname === '/items' || url.pathname === '/item') return itemsRoute(req.method ?? 'GET', url)
+  if (url.pathname === '/notifications' && req.method === 'GET') return notifications(url.searchParams)
   if (url.pathname.startsWith('/inbox')) return inboxRoute(req.method ?? 'GET', url, () => requireJson(req))
   if (url.pathname === '/attached-prs' && req.method === 'POST') return attachPr(await requireJson(req))
   if (url.pathname.startsWith('/events')) return eventsRoute(req.method ?? 'GET', url, () => requireJson(req))
