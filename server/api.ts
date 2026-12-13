@@ -1,3 +1,4 @@
+import { registerTimer, timerStates } from './timers.ts'
 import { randomUUID } from 'node:crypto'
 import { closeQuietly } from './workQuietClose.ts'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
@@ -512,11 +513,7 @@ const startQueuedRuns = async () => {
     checkingQueue = false
   }
 }
-const queueTimer = globalThis as { prReviewQueueTimer?: ReturnType<typeof setInterval> }
-export const startQueueTimer = () => {
-  if (queueTimer.prReviewQueueTimer) clearInterval(queueTimer.prReviewQueueTimer)
-  queueTimer.prReviewQueueTimer = setInterval(() => void startQueuedRuns(), QUEUE_CHECK_MS)
-}
+registerTimer({ name: 'queued-runs', label: 'Queued runs', everyMs: QUEUE_CHECK_MS, safety: 'outward', run: startQueuedRuns })
 
 const route = async (req: IncomingMessage): Promise<unknown> => {
   const url = new URL(req.url ?? '/', 'http://localhost')
@@ -525,6 +522,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/file' && req.method === 'GET') {
     return loadFileSource(requireRef(url), url.searchParams.get('path') ?? '', url.searchParams.get('sha') ?? '')
   }
+  if (url.pathname === '/timers' && req.method === 'GET') return { timers: timerStates() }
   if (url.pathname === '/order-log' && req.method === 'GET') return { entries: await readOrderLog() }
   if (url.pathname === '/order-log' && req.method === 'PUT') return upsertOrderEntry(await requireJson(req))
   if (url.pathname === '/skill' && req.method === 'GET') return { text: await readSkill(), typesFirst: await readSkillFile('types-first.md'), reply: await readReplyRules() }

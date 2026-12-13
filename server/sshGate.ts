@@ -1,3 +1,4 @@
+import { registerTimer } from './timers.ts'
 import { type ChildProcess, type ChildProcessWithoutNullStreams, spawn, type SpawnOptions } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
@@ -90,15 +91,16 @@ export const sshGateCounts = () => gate.counts()
 
 const WATCH_MS = 60_000
 const TOO_MANY = 15
-const watcher = globalThis as { prReviewSshWatch?: ReturnType<typeof setInterval> }
-if (!process.env.VITEST) {
-  if (watcher.prReviewSshWatch) clearInterval(watcher.prReviewSshWatch)
-  watcher.prReviewSshWatch = setInterval(() => {
+registerTimer({
+  name: 'ssh-watch',
+  label: 'Machine logins',
+  everyMs: WATCH_MS,
+  safety: 'harmless',
+  run: () => {
     const counts = gate.counts()
     const total = Object.values(counts).reduce((sum, entry) => sum + entry.connecting + entry.waiting, 0)
     if (total > TOO_MANY) console.error(`[pr-review] ${total} ssh logins open or waiting: ${JSON.stringify(counts)}`)
-  }, WATCH_MS)
-  watcher.prReviewSshWatch.unref()
-}
+  },
+})
 
 export const sshGateState = (host: string) => gate.state(host, Date.now())
