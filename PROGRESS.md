@@ -8,7 +8,7 @@
 - Step 3 event log + baseline measures: #54 (`server/events.ts`, `data/events.jsonl`, `/api/events`, `/api/events/measures`).
 - #55 holds + rollout start at the merge (fix-now). #56 stable ids + stack graph (inbox-rule). #57 new shell frame: `?at=…`, `?item=…`, kit in `src/factory/ui/kit.tsx` (orchestrator).
 - #58 HTTPS script (not run), #59 bug chat/side questions/console machine/alert duplicates, #60 held reviews retried + prState, #61 flow-test helpers (`e2e/factory/scene.mjs`, `run.mjs`), #62 event stream server, #63 Autopilot pure rules, #64 audit blocks Build, #65 run policy (worker finished), #66 settings on the server, #67 New… sheet + fix: work pages blank in Chrome 160 (an effect returned the promise of scrollIntoView).
-- #69 + #77 Inbox rule and one count everywhere, #70 layout fixes, #71 repair of main, #72 pages use the event stream, #73 ssh end no longer stops the app, #74 PR page (state bar, tabs, split approve), #75 Work page (`e2e projects`), #76 Autopilot server, #79 Activity page, Inbox page (`e2e morning`, all scenes green).
+- #69 + #77 Inbox rule and one count everywhere, #70 layout fixes, #71 repair of main, #72 pages use the event stream, #73 ssh end no longer stops the app, #74 PR page (state bar, tabs, split approve), #75 Work page (`e2e projects`), #76 Autopilot server, #79 Activity page, #78 Settings page, #80 plain words, #81 sidebar Pause all, #82 step tags + mechanical proof, #83 Inbox page (`e2e morning`), #84 README/CLAUDE.md. Flows green on main: activity, morning, navigate, projects.
 
 ## Helpers
 - `~/factory/ship.sh "<title>" <body>`: rebase, tsc, vitest, push, PR, merge. `~/factory/sbx.sh start|stop <port>`: sandbox server from a worktree. `~/factory/BRIEF.md`: brief for workers.
@@ -32,6 +32,8 @@
 - `autopilot` (5307): policy table, proposals, send queue, cap/budget, watchdog, AutopilotTable.tsx.
 - `read-model` (5309): items.ts, /api/items, /api/item, ItemPage, Close sheet, e2e feature/idea/task/stack/alert/devtest.
 - `activity` (5310): Activity place + e2e/factory/activity.mjs.
+- `recovery` (5314): WIP backup refs, machine down/move, stopped updates, reopen, measures, e2e wrong.
+- FINISHED: run-policy, inbox-rule, event-stream, activity.
 - `review-less` (5313): tags, mechanical proof, pre-review gate, fold audit, make-a-rule, weekly number, e2e learn.
 - `settings` (5311): server settings, Settings place, Mac menu bar, e2e/factory/navigate.mjs.
 
@@ -49,3 +51,5 @@
 - #58 HTTPS: needs Matan after the deploy: (1) MagicDNS + HTTPS Certificates on in the Tailscale admin (names become public in certificate logs); (2) `ssh -t matan@homebox 'cd ~/pr-review && scripts/https.sh'`; (3) on the Mac `PR_REVIEW_SERVER_URL=https://homebox.<tailnet>.ts.net ./macos/install-app.sh`. Script tested only against a fake `tailscale`. The live app will also listen on 127.0.0.1:5199.
 - #68 reverted #64-#67 for a short time, #71 put them back (verified). `ship.sh` now refuses a branch that deletes files.
 - Worker `event-stream` finished (#58, #62, #72).
+
+- #73 fixes a crash of the live app: a machine that refuses ssh at once stopped the whole server (not deployed yet).
