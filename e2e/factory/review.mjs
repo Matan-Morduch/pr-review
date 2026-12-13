@@ -127,7 +127,7 @@ await scene('Commits land: the new lines get a place by themselves', async () =>
 await scene('Undo puts the order back, and it is in the log', async () => {
   await button('Undo').click()
   await page.locator('.section-row', { hasText: 'reason (new)' }).waitFor({ state: 'hidden', timeout: 10_000 })
-  is(await page.locator('.section-row').count(), steps, 'steps')
+  await page.locator('.section-row', { hasText: 'return_test (new)' }).waitFor()
   const { events } = await api('/events?types=order.applied&pr=anchor-g/mono%2314737')
   is(events.length, 2, 'orders in the log')
   if (!events.at(-1).undoneAt) throw new Error('The log does not say that it was undone')

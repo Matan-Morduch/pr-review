@@ -4,6 +4,7 @@ import { contextPercent } from '../../factory/context'
 import { formatDuration, useElapsed } from '../../lib/duration'
 import { useMachines } from '../../lib/machines'
 import { randomId } from '../../lib/randomId'
+import { useTopic } from '../../lib/stream/useTopic'
 import { timeAgo } from '../../lib/time'
 import type { Review } from '../../review/useReview'
 import { ActionButton } from '../ActionButton'
@@ -40,23 +41,16 @@ const useSessionMachine = (review: Review, prRef: string, project: string | null
   return { machines, settled }
 }
 
-const useContextShare = (sessionId: string | null, runState: string | null) => {
-  const [share, setShare] = useState<number | null>(null)
-  useEffect(() => {
-    setShare(null)
-  }, [sessionId])
-  useEffect(() => {
+// The log learns how full the session is a moment after the run ends, so this follows the log and not the run.
+const useContextShare = (sessionId: string | null) => {
+  const [known, setKnown] = useState<{ sessionId: string; share: number | null } | null>(null)
+  const load = useCallback(async () => {
     if (!sessionId) return
-    let live = true
-    fetchSessionContext(sessionId).then(
-      (answer) => live && setShare(contextPercent(answer.context, answer.window)),
-      () => undefined,
-    )
-    return () => {
-      live = false
-    }
-  }, [sessionId, runState])
-  return share
+    const answer = await fetchSessionContext(sessionId).catch(() => null)
+    if (answer) setKnown({ sessionId, share: contextPercent(answer.context, answer.window) })
+  }, [sessionId])
+  useTopic(sessionId ? ['events'] : null, load)
+  return known?.sessionId === sessionId ? known.share : null
 }
 
 export const SessionChip = ({ review, branch, prRef, project, open, onOpen }: Props) => {
@@ -64,7 +58,7 @@ export const SessionChip = ({ review, branch, prRef, project, open, onOpen }: Pr
   const target = state.target
   const { machines, settled } = useSessionMachine(review, prRef, project)
   const { prKnown, prMachine } = machines
-  const share = useContextShare(target?.sessionId ?? null, run ? `${run.id}:${run.status}` : null)
+  const share = useContextShare(target?.sessionId ?? null)
   const elapsed = useElapsed(busy ? (run?.startedAt ?? null) : null)
   const [picked, setPicked] = useState<string | null>(null)
   const [changing, setChanging] = useState(false)
