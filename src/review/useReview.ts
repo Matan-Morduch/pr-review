@@ -30,7 +30,7 @@ import { reviewRequestPrompt, SESSION_IN_USE } from './sendReview'
 import { buildThreads, type CommentThread, repliesToRead, transcriptOf } from './threads'
 import { assignSections, parsePlan, pendingFiles, snapshotKeys, UNSORTED_ID } from './sections'
 import { carriedText, carryNote, withCarriedComment } from './carry'
-import { type AfterReview, failReview, finishReview, mapOpenCycle, withOpenCycle, withRunHandled, withStepIds } from './afterReview'
+import { type AfterReview, failReview, finishReview, keysOfCycle, mapOpenCycle, withOpenCycle, withRunHandled, withStepIds } from './afterReview'
 import { type CheckedOrderEntry, checkOrder, keptOrder, mergePlacement, orderModeOf, placePrompt, placeUnsorted, rememberLoggedModes, rememberOrderMode, repairPrompt } from './orderCheck'
 import {
   ASK_KIND,
@@ -399,7 +399,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
 
   const applyOrder = useCallback(
     (plans: Parameters<typeof assignSections>[0], keptIds: ReadonlySet<string> | null, before: (current: ReviewState) => ReviewState | null) => {
-      const previous = stateRef.current.cycles[stateRef.current.cycles.length - 2]?.lineKeys ?? null
+      const previous = keysOfCycle(stateRef.current.cycles[stateRef.current.cycles.length - 2])
       const { sections, placed } = placeUnsorted(assignSections(plans, parsedRef.current, viewedRef.current, previous), parsedRef.current)
       const renamed = new Map(plans.flatMap((plan, position) => (keptIds?.has(plan.id) ? [[plan.id, `s${position + 1}`] as const] : [])))
       update((current) => {
@@ -1178,8 +1178,8 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
     [threads, state.cycles],
   )
   const sections = useMemo(
-    () => cycle?.sections?.filter((candidate) => candidate.kind !== 'orientation') ?? null,
-    [cycle],
+    () => (cycle ?? state.cycles[state.cycles.length - 1])?.sections?.filter((candidate) => candidate.kind !== 'orientation') ?? null,
+    [cycle, state.cycles],
   )
   const section = useMemo(
     () => sections?.find((candidate) => candidate.id === sectionId) ?? sections?.[0] ?? null,

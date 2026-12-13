@@ -65,9 +65,9 @@ export const ReviewSidebar = ({
           </div>
         </div>
       )}
-      {typeIndex.status === 'unavailable' && (
+      {sections && typeIndex.status === 'unavailable' && (
         <div className="muted review-hint">
-          Drill-in: <span className="hub-text-changed">by name only. {typeIndex.reason}</span>{' '}
+          <span title={typeIndex.reason ?? undefined}>Go to declaration finds by name only here.</span>{' '}
           <button className="link-button" onClick={typeIndex.retry}>
             Try again
           </button>

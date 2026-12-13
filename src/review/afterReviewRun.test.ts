@@ -4,7 +4,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { afterReviewRun, type AfterReviewDeps } from '../../server/afterReview'
 import type { RunRequest, RunView } from '../../server/claude'
-import { finishReview, orderAfterReview } from './afterReview'
+import { failReview, finishReview, orderAfterReview, withOpenCycle } from './afterReview'
 import { emptyReview, type ReviewState } from './types'
 
 const comment = { id: 1, sectionId: null, path: 'a.go', lineKey: 'k', lineLabel: 'line 1', excerpt: 'x', text: 'fix this', createdAt: '2026-01-01T00:00:00Z' }
@@ -98,5 +98,22 @@ describe('order decision', () => {
     expect(orderAfterReview(state, 'new', 'old', 0, 0)).toEqual({ start: false, why: 'every changed line is viewed' })
     const ordered = { ...state, cycles: [...state.cycles, { ...sentCycle, number: 2, headSha: 'new', sentAt: null, sections: [], comments: [] }] }
     expect(orderAfterReview(ordered, 'new', 'old', 0, 2)).toEqual({ start: false, why: 'this commit already has an order' })
+  })
+})
+
+describe('requests written while Claude works on the cycle before', () => {
+  const written = (): ReviewState => withOpenCycle(reviewing(), 'old')
+  const withRequest = (): ReviewState => ({ ...written(), cycles: written().cycles.map((cycle) => (cycle.number === 2 ? { ...cycle, comments: [{ ...comment, id: 2, text: 'and this' }] } : cycle)) })
+
+  it('the answer lands in the cycle that was sent', () => {
+    const { state } = finishReview(withRequest(), 'run-1', answer('done', 'ok'), 'later', () => ({}))
+    expect(state.cycles.map((cycle) => [cycle.number, cycle.finishedAt, cycle.replies.length, cycle.comments.length])).toEqual([[1, 'later', 1, 1], [2, null, 0, 1]])
+  })
+
+  it('a failed or blocked turn leaves one open cycle with every request', () => {
+    for (const state of [failReview(withRequest(), 'run-1', 'boom', 'later'), finishReview(withRequest(), 'run-1', '```json\n{"blocked":"a merge is in progress"}\n```', 'later', () => ({})).state]) {
+      expect(state.cycles).toHaveLength(1)
+      expect(state.cycles[0]).toMatchObject({ sentAt: null, comments: [{ id: 1 }, { id: 2 }] })
+    }
   })
 })

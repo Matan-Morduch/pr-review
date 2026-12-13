@@ -10,7 +10,7 @@ import { MergeAnswer } from './components/pr/MergeAnswer'
 import { SessionChip } from './components/pr/SessionChip'
 import { ConversationKeys, type MoreItem, MoreMenu, PrTop } from './components/pr/PrTop'
 import { OrderHistory } from './components/OrderHistory'
-import { changeRequesters, prFactsOf } from './factory/prFacts'
+import { prFactsOf } from './factory/prFacts'
 import { type ClaudeView, crumbsOf, placeOf, placeParams, type PrTab, savedTab } from './factory/prPlace'
 import { type PrActionId, prState } from './factory/prState'
 import { STOPPED_BY_YOU } from './factory/runText'
@@ -77,7 +77,7 @@ import { EXPLAIN_KIND, explainKey, FIELDS_KIND } from './review/types'
 import { useReview } from './review/useReview'
 import { type DiffLine, type ParsedDiff, parsePatch } from './lib/diff'
 import { formatPrRef } from './lib/prRef'
-import { countComments, type TimelineItem } from './lib/timeline'
+import type { TimelineItem } from './lib/timeline'
 import {
   fromWire,
   autoViewedKeys,
@@ -118,6 +118,7 @@ interface PickMenu {
 interface Toast {
   id: number
   message: string
+  undo?: () => unknown
 }
 
 const STICKY_TOP = 152
@@ -470,13 +471,14 @@ export const App = () => {
     void load(initialInput())
   }, [load])
 
+  const undoRef = useRef<() => unknown>(() => undefined)
   const commit = useCallback((next: ViewedState, message: string, recordUndo: boolean) => {
     const current = dataRef.current
     if (!current) return
     if (recordUndo) undoStack.current = [...undoStack.current.slice(-MAX_UNDO + 1), viewedRef.current]
     viewedRef.current = next
     setViewedState(next)
-    setToast({ id: Date.now(), message })
+    setToast({ id: Date.now(), message, ...(undoStack.current.length > 0 ? { undo: () => undoRef.current() } : {}) })
     const ref = formatPrRef(current.ref)
     const wire = toWire(next)
     rememberViewed(ref, wire)
@@ -511,6 +513,7 @@ export const App = () => {
     const previous = undoStack.current.pop()
     if (previous) commit(previous, 'Undone', false)
   }, [commit])
+  undoRef.current = undo
 
   const startDrag = useCallback((path: string, idx: number, mode: DragMode) => {
     if (loadingRef.current) return
@@ -598,7 +601,6 @@ export const App = () => {
   )
   const totalLines = progress.reduce((sum, item) => sum + item.total, 0)
   const doneLines = progress.reduce((sum, item) => sum + item.done, 0)
-  const doneFiles = progress.filter((item) => item.done === item.total).length
 
   const reloadCurrent = useCallback(() => {
     if (dataRef.current) void load(formatPrRef(dataRef.current.ref))
@@ -698,7 +700,7 @@ export const App = () => {
     return () => window.removeEventListener('keydown', onKey)
   }, [tab])
 
-  const reviewKey = data && sections ? `${formatPrRef(data.ref)}#${review.cycle?.number ?? 0}` : null
+  const reviewKey = data && sections ? `${formatPrRef(data.ref)}#${(review.cycle ?? review.lastCycle)?.number ?? 0}` : null
   useEffect(() => {
     if (!reviewKey || !sections || positionedFor.current === reviewKey) return
     const isFirstPositioning = positionedFor.current === null
@@ -1127,7 +1129,7 @@ export const App = () => {
     const hasUnviewed = entries.some(([path, keys]) => keys.some((key) => !viewedOf(viewedRef.current, path).has(key)))
     if (hasUnviewed) {
       const next = entries.reduce((state, [path, keys]) => setViewed(state, path, keys, true), viewedRef.current)
-      commit(next, `Marked section "${section.title}" as viewed`, true)
+      commit(next, `Marked step "${section.title}" as viewed`, true)
     }
     if (sectionPosition < (sections?.length ?? 0) - 1) return stepSection(1)
     const left = firstUnviewedSection()
@@ -1418,22 +1420,18 @@ export const App = () => {
       cycle={review.state.cycles.filter((entry) => entry.finishedAt !== null).slice(-1)[0]?.number ?? null}
       asks={review.replies.asks}
       leftAsIs={review.replies.leftAsIs}
-      pendingCount={pendingComments}
-      canSend={!review.busy && review.state.target !== null && !review.held}
       onJump={jumpToReply}
       onAnswer={review.queueOnComment}
       onAskNow={askOnComment}
       replyingId={review.replyingId}
       onEdit={review.editComment}
       onDelete={review.deleteComment}
-      onSend={() => review.sendReview()}
     />
   )
   const finishedOrders = review.orderLog.filter((entry) => entry.status === 'done' && entry.durationMs !== undefined)
   const ownOrders = finishedOrders.filter((entry) => entry.pr === prKey)
   const orderDurations = (ownOrders.length > 0 ? ownOrders : finishedOrders).map((entry) => entry.durationMs ?? 0)
   const expectedOrderMs = median(orderDurations) ?? DEFAULT_ORDER_MS
-  const lastOrderMs = ownOrders[ownOrders.length - 1]?.durationMs ?? null
   const lastOwnOrder = ownOrders[ownOrders.length - 1]
   const findingsLeft = lastOwnOrder?.findings?.length ?? 0
   const findingsText = `${findingsLeft} finding${findingsLeft === 1 ? '' : 's'}`
@@ -1477,6 +1475,7 @@ export const App = () => {
         }),
       )
     : null
+  const mergeFormOpen = answeringMerge && mergeEntry?.state === 'stopped'
   const nextStep = () => {
     switchTab('changes')
     if (filesMode === 'review') return markSectionViewed()
@@ -1684,7 +1683,7 @@ export const App = () => {
                 </button>
               )}
             </div>
-            {barState && review.loaded ? <StateBar state={barState} onAction={(id) => BAR_ACTIONS[id]()} /> : <div className="sf pr-state sf-muted">Loading the review…</div>}
+            {barState && review.loaded ? <StateBar state={mergeFormOpen ? { ...barState, primary: null, side: barState.side.filter((action) => action.id !== 'tell-claude') } : barState} onAction={(id) => BAR_ACTIONS[id]()} /> : <div className="sf pr-state sf-muted">Loading the review…</div>}
           </div>
           {focus && (
             <button className="pr-focus-float" onClick={toggleFocus} title={`Leave full screen${keyHint('leaveFullScreen', 'fullScreen', 'fullScreenAlt')}`} aria-label="Leave full screen" aria-pressed>
@@ -1692,7 +1691,7 @@ export const App = () => {
             </button>
           )}
           {mergeError && <div className="banner banner-error">{mergeError}</div>}
-          {answeringMerge && mergeEntry?.state === 'stopped' && <MergeAnswer note={mergeEntry.lastFix ?? mergeEntry.note} onRetry={retryMerge} onClose={() => setAnsweringMerge(false)} />}
+          {mergeFormOpen && mergeEntry && <MergeAnswer note={mergeEntry.lastFix ?? mergeEntry.note} onRetry={retryMerge} onClose={() => setAnsweringMerge(false)} />}
 
           <div hidden={tab !== 'github'}>
             <PrMeta data={data} />
@@ -1908,7 +1907,15 @@ export const App = () => {
       {toast && (
         <div className="toast" key={toast.id}>
           {toast.message}
-          {undoStack.current.length > 0 && <button onClick={undo}>Undo</button>}
+          {toast.undo && (
+            <ActionButton
+              onClick={async () => {
+                await toast.undo?.()
+              }}
+            >
+              Undo
+            </ActionButton>
+          )}
         </div>
       )}
     </div>

@@ -12,11 +12,19 @@ export const SkipBanner = ({ files, onApply, onDismiss }: Props) => {
   const lines = files.reduce((sum, file) => sum + file.keys.length, 0)
   return (
     <div className="banner skip-banner">
-      <div>
-        <strong>Setting changed: builder files skip review.</strong> This PR already has a review order, so nothing was marked. Applying marks {lines} line
-        {lines === 1 ? '' : 's'} in {files.length} builder file{files.length === 1 ? '' : 's'} as viewed; steps that hold only those lines show as done.{' '}
+      <div className="skip-line">
+        <span>
+          Builder files can skip review: {lines} line{lines === 1 ? '' : 's'} in {files.length} file{files.length === 1 ? '' : 's'}.
+        </span>
         <button className="link-button" onClick={() => setOpen((shown) => !shown)}>
           {open ? 'Hide the files' : 'Show the files'}
+        </button>
+        <span className="file-spacer" />
+        <button className="btn" onClick={onApply} title="Marks those lines as viewed. You can undo it.">
+          Mark them viewed
+        </button>
+        <button className="btn" onClick={onDismiss}>
+          Not for this PR
         </button>
       </div>
       {open && (
@@ -28,14 +36,6 @@ export const SkipBanner = ({ files, onApply, onDismiss }: Props) => {
           ))}
         </ul>
       )}
-      <div className="skip-actions">
-        <button className="btn btn-primary" onClick={onApply}>
-          Apply to this PR
-        </button>
-        <button className="btn" onClick={onDismiss}>
-          Not for this PR
-        </button>
-      </div>
     </div>
   )
 }
