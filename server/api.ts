@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { closeQuietly } from './workQuietClose.ts'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import path from 'node:path'
@@ -593,6 +594,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/work' && req.method === 'GET') return listWork(url.searchParams.get('all') === '1')
   if (url.pathname === '/work/adopt-fix' && req.method === 'POST') return remote(adoptFixTicket(url.searchParams.get('id') ?? ''))
   if (url.pathname === '/work/close' && req.method === 'POST') return remote(closeInvestigation(url.searchParams.get('id') ?? ''))
+  if (url.pathname === '/work/close-quietly' && req.method === 'POST') return remote(closeQuietly(url.searchParams.get('id') ?? ''))
   if (url.pathname === '/work' && req.method === 'POST') return remote(createWork(await requireJson(req)))
   if (url.pathname === '/work/fix-progress' && req.method === 'GET') return loadFixProgress(url.searchParams.get('id') ?? '')
   if (url.pathname === '/work/fix-watch' && req.method === 'POST') return watchFix(url.searchParams.get('id') ?? '')
