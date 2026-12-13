@@ -7,7 +7,6 @@ import { toStatus } from '../review/prompts'
 import { STATUS_LABEL, STATUS_TONE } from '../review/threads'
 import { ActionButton } from './ActionButton'
 import { ClaudeText } from './Markdown'
-import { OrderHistory } from './OrderHistory'
 
 interface Props {
   review: Review
@@ -90,7 +89,7 @@ export const CyclesTab = ({ review, onReply, pr }: Props) => {
     <div className="cycles">
       <FeedbackCard review={review} pr={pr} />
       {cycles.length === 0 && (
-        <div className="empty">No review cycles yet. Open Files changed → Review, pick a session and generate an order.</div>
+        <div className="empty">No review cycles yet. A cycle starts with Order the review or with your first comment.</div>
       )}
       {cycles.map((cycle) => (
         <section className="cycle" key={cycle.number}>
@@ -167,13 +166,6 @@ export const CyclesTab = ({ review, onReply, pr }: Props) => {
           )}
         </section>
       ))}
-      <OrderHistory
-        entries={review.orderLog}
-        pr={pr}
-        activeRunId={review.busy && review.run?.kind === 'order' ? review.run.id : null}
-        onStop={review.stop}
-        onClose={review.closeOrder}
-      />
     </div>
   )
 }

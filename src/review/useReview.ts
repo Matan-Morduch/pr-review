@@ -24,12 +24,13 @@ import type { ViewedState } from '../lib/viewed'
 import type { DiffLine } from '../lib/diff'
 import { splitRequests } from './requests'
 import { askPrompt, commentFollowUpPrompt, explainPrompt, fieldsPrompt, followUpPrompt, orderPrompt, parseFields, type PrContext } from './prompts'
-import { runName, STOPPED_BY_YOU } from '../factory/runText'
+import { withRepliesRead } from '../factory/prFacts'
+import { answersInPlace, runName, STOPPED_BY_YOU } from '../factory/runText'
 import { reviewRequestPrompt, SESSION_IN_USE } from './sendReview'
 import { buildThreads, type CommentThread, repliesToRead, transcriptOf } from './threads'
 import { assignSections, parsePlan, pendingFiles, snapshotKeys, UNSORTED_ID } from './sections'
 import { carriedText, carryNote, withCarriedComment } from './carry'
-import { type AfterReview, failReview, finishReview, mapOpenCycle, withOpenCycle, withRunHandled, withStepIds } from './afterReview'
+import { type AfterReview, failReview, finishReview, keysOfCycle, mapOpenCycle, withOpenCycle, withRunHandled, withStepIds } from './afterReview'
 import { type CheckedOrderEntry, checkOrder, keptOrder, mergePlacement, orderModeOf, placePrompt, placeUnsorted, rememberLoggedModes, rememberOrderMode, repairPrompt } from './orderCheck'
 import {
   ASK_KIND,
@@ -54,7 +55,6 @@ interface Inputs {
   viewedRef: { current: ViewedState }
   reload: () => void
   prFresh: boolean
-  onReviewAnswered: () => void
   stackedBranchesRef?: { current: string[] }
   typesFirstRef?: { current: boolean }
 }
@@ -128,7 +128,7 @@ const lookUpWithWorktree = (ref: string, branch: string): Promise<VmTargets> => 
   )
 }
 
-export const useReview = ({ data, parsed, viewedRef, reload, prFresh, onReviewAnswered, stackedBranchesRef, typesFirstRef }: Inputs) => {
+export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBranchesRef, typesFirstRef }: Inputs) => {
   const refKey = data ? formatPrRef(data.ref) : null
   const [state, setState] = useState<ReviewState>(emptyReview)
   const [loadedFor, setLoadedFor] = useState<string | null>(null)
@@ -399,7 +399,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, onReviewAn
 
   const applyOrder = useCallback(
     (plans: Parameters<typeof assignSections>[0], keptIds: ReadonlySet<string> | null, before: (current: ReviewState) => ReviewState | null) => {
-      const previous = stateRef.current.cycles[stateRef.current.cycles.length - 2]?.lineKeys ?? null
+      const previous = keysOfCycle(stateRef.current.cycles[stateRef.current.cycles.length - 2])
       const { sections, placed } = placeUnsorted(assignSections(plans, parsedRef.current, viewedRef.current, previous), parsedRef.current)
       const renamed = new Map(plans.flatMap((plan, position) => (keptIds?.has(plan.id) ? [[plan.id, `s${position + 1}`] as const] : [])))
       update((current) => {
@@ -900,6 +900,8 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, onReviewAn
     [update],
   )
 
+  const markRepliesRead = useCallback(() => update(withRepliesRead), [update])
+
   const approve = useCallback(async () => {
     if (!refKey) return false
     try {
@@ -1065,13 +1067,9 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, onReviewAn
         const asked = orderLogRef.current.find((entry) => entry.id === run.id)
         setOrderBlocked({ reason: asked?.reason || 'Order again', typesFirst: asked?.typesFirst ?? false, keep: orderModeOf(run.id)?.kind === 'place' })
       }
-      if (!userStopped && !stoppedByYou && !(sessionInUse && run.kind === 'review')) {
-        setError(
-          sessionInUse
-            ? 'This Claude session is still busy on its machine: an earlier run of it has not ended (often one whose answer was lost). Wait for it and try again, or use a new session.'
-            : `Claude run failed: ${result.slice(0, 400)}`,
-        )
-      }
+      // The state bar says it for a review, a message and the first order; the rest would fail without a word.
+      const saidInBar = !answersInPlace(run.kind) && (run.kind !== 'order' || !stateRef.current.cycles[stateRef.current.cycles.length - 1]?.sections)
+      if (!userStopped && !stoppedByYou && !sessionInUse && !saidInBar) setError(`Claude run failed: ${result.slice(0, 400)}`)
       applyOnce((current) => (run.kind === 'review' ? failReview(current, run.id, result, finishedAt) : handled(current)))
       return
     }
@@ -1167,12 +1165,11 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, onReviewAn
       applyOnce((current) => finishReview(current, run.id, result, finishedNow, () => snapshotKeys(parsedRef.current)).state)
       if (finished.outcome === 'blocked') return
       setAutoOrder({ from: dataRef.current, cycle: stateRef.current.cycles.length })
-      onReviewAnswered()
       reload()
       return
     }
     applyOnce(handled)
-  }, [run, loadedFor, refKey, prFresh, headCheckedFor, update, viewedRef, reload, onReviewAnswered, recordOrder])
+  }, [run, loadedFor, refKey, prFresh, headCheckedFor, update, viewedRef, reload, recordOrder])
 
   const cycle = useMemo(() => openCycle(state), [state])
   const threads = useMemo(() => buildThreads(state), [state])
@@ -1181,8 +1178,8 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, onReviewAn
     [threads, state.cycles],
   )
   const sections = useMemo(
-    () => cycle?.sections?.filter((candidate) => candidate.kind !== 'orientation') ?? null,
-    [cycle],
+    () => (cycle ?? state.cycles[state.cycles.length - 1])?.sections?.filter((candidate) => candidate.kind !== 'orientation') ?? null,
+    [cycle, state.cycles],
   )
   const section = useMemo(
     () => sections?.find((candidate) => candidate.id === sectionId) ?? sections?.[0] ?? null,
@@ -1251,6 +1248,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, onReviewAn
     askFailure,
     askingId: run?.status === 'running' && run.kind.startsWith(ASK_KIND) ? Number(run.kind.slice(ASK_KIND.length)) : null,
     explainingKey: run?.status === 'running' && run.kind.startsWith(EXPLAIN_KIND) ? run.kind.slice(EXPLAIN_KIND.length) : null,
+    markRepliesRead,
     approve,
     unapprove,
     addToolNote,

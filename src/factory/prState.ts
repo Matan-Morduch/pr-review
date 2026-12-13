@@ -40,7 +40,8 @@ export type PrActionId =
   | 'retry-run'
   | 'open-log'
   | 'retry-checks'
-  | 'resolve-merge'
+  | 'retry-merge'
+  | 'tell-claude'
   | 'stop-merging'
   | 'resolve-update'
   | 'reorder'
@@ -174,10 +175,10 @@ const open = (facts: PrFacts): Candidate[] => {
   add(merge?.state === 'stopped', () => ({
     id: 'merge-stopped',
     label: 'Merge stopped',
-    sub: merge?.note ?? '',
+    sub: firstLine(merge?.note ?? ''),
     shape: 'stopped',
-    primary: { id: 'resolve-merge', label: 'Resolve' },
-    side: [STOP_MERGING],
+    primary: { id: 'retry-merge', label: 'Try again' },
+    side: [{ id: 'tell-claude', label: 'Tell Claude how' }, STOP_MERGING],
   }))
   add(updateStopped, () => ({
     id: 'update-stopped',
@@ -323,7 +324,7 @@ const open = (facts: PrFacts): Candidate[] => {
     side: queued ? [STOP_MERGING] : [],
     noteOnly: true,
   }))
-  add(facts.state === 'draft', () => ({
+  add(facts.state === 'draft' && !queued, () => ({
     id: 'draft',
     label: 'Draft',
     sub: 'The queue marks it ready',
@@ -359,7 +360,7 @@ export const prState = (facts: PrFacts): PrState => {
     primary: shown.primary ?? lends?.primary ?? null,
     side: side.filter((action, at) => side.findIndex((other) => other.id === action.id) === at),
     notes: [
-      ...others.map((other) => (other.id === 'waiting-parent' ? `Waiting on parent #${facts.openParent}` : other.id === 'ready-to-send' ? `${plural(facts.requests, 'request')} ready to send` : other.label)),
+      ...others.filter((other) => other.id !== 'in-review' && !(other.id === 'draft' && winner.id === 'in-review')).map((other) => (other.id === 'waiting-parent' ? `Waiting on parent #${facts.openParent}` : other.id === 'ready-to-send' ? `${plural(facts.requests, 'request')} ready to send` : other.label)),
       ...(facts.state !== 'merged' && facts.state !== 'closed' && facts.checks?.state === 'failed' && !found.some((other) => other.id === 'checks-failed') ? ['Checks failed'] : []),
       ...(facts.state !== 'merged' && facts.state !== 'closed' && facts.checks?.state === 'running' && !found.some((other) => other.id === 'checks-running') && winner.id !== 'merging' ? ['Checks running'] : []),
       ...(passedOnRetry ? ['Checks passed on retry'] : []),

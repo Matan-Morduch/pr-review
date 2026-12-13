@@ -1,4 +1,4 @@
-import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon, ScreenFullIcon, ScreenNormalIcon } from '@primer/octicons-react'
+import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from '@primer/octicons-react'
 import { draftId } from '../lib/drafts'
 import { keyHint } from '../lib/settings'
 import { Fragment, type ReactNode, useState } from 'react'
@@ -19,8 +19,7 @@ interface Props {
   onMarkViewed: () => void
   back: { title: string; onBack: () => void } | null
   fields: FieldsControl | null
-  focus: boolean
-  onToggleFocus: () => void
+  travel: { back: boolean; forward: boolean; go: (delta: -1 | 1) => void }
   children: ReactNode
 }
 
@@ -73,8 +72,7 @@ export const SectionView = ({
   onMarkViewed,
   back,
   fields,
-  focus,
-  onToggleFocus,
+  travel,
   children,
 }: Props) => {
   const stepChips = (ids: string[]) =>
@@ -104,14 +102,20 @@ export const SectionView = ({
     <div className="section-view">
       <header className={`section-head${detailsOpen ? '' : ' section-compact'}`}>
         <div className="section-nav">
-          <button className="btn" data-repeat onClick={() => onStep(-1)} disabled={position === 0} title="Previous section (k)">
-            <ChevronLeftIcon size={16} />
+          <button className="btn" data-repeat onClick={() => onStep(-1)} disabled={position === 0} title={`Previous step${keyHint('prevStep')}`} aria-label="Previous step">
+            <ArrowUpIcon size={16} />
           </button>
           <span className="muted section-count" title={`Step ${position + 1} of ${count}. ${stepsDone} of ${count} steps are fully viewed.`}>
             {position + 1} / {count}
             <span className={`section-steps-done${stepsDone === count ? ' section-steps-all' : ''}`}>{stepsDone} done</span>
           </span>
-          <button className="btn" data-repeat onClick={() => onStep(1)} disabled={position === count - 1} title="Next section (j)">
+          <button className="btn" data-repeat onClick={() => onStep(1)} disabled={position === count - 1} title={`Next step${keyHint('nextStep')}`} aria-label="Next step">
+            <ArrowDownIcon size={16} />
+          </button>
+          <button className="icon-button" data-repeat onClick={() => travel.go(-1)} disabled={!travel.back} title={`Back to the step you were on before${keyHint('stepBack')}`} aria-label="Step history: back">
+            <ChevronLeftIcon size={16} />
+          </button>
+          <button className="icon-button" data-repeat onClick={() => travel.go(1)} disabled={!travel.forward} title={`Forward again${keyHint('stepForward')}`} aria-label="Step history: forward">
             <ChevronRightIcon size={16} />
           </button>
         </div>
@@ -170,17 +174,8 @@ export const SectionView = ({
         <span className="muted section-progress">
           {progress.done}/{progress.total} lines
         </span>
-        <button className="btn btn-primary" onClick={onMarkViewed}>
-          {done ? 'Next section' : 'Mark viewed & next'}
-        </button>
-        <button
-          className="icon-button section-toggle"
-          onClick={onToggleFocus}
-          title={focus ? `Leave full screen${keyHint('leaveFullScreen', 'fullScreen', 'fullScreenAlt')}` : `Full screen: only this step${keyHint('fullScreen', 'fullScreenAlt')}`}
-          aria-label={focus ? 'Leave full screen' : 'Full screen'}
-          aria-pressed={focus}
-        >
-          {focus ? <ScreenNormalIcon size={16} /> : <ScreenFullIcon size={16} />}
+        <button className="btn" onClick={onMarkViewed}>
+          {done ? 'Next step' : 'Viewed, next step'}
         </button>
         <button
           className="icon-button section-toggle"
@@ -240,7 +235,7 @@ export const SectionView = ({
       {children}
 
       <div className="section-comments">
-        <h3>Comments on this whole section</h3>
+        <h3>Comments on this whole step</h3>
         {comments.map((thread) => (
           <CommentThreadCard
             key={thread.id}
@@ -257,7 +252,7 @@ export const SectionView = ({
         <CommentComposer
           key={`comment-${section.id}`}
           draft={draftId('section', section.id, 'comment')}
-          placeholder="Comment on this section as a whole"
+          placeholder="Comment on this step as a whole"
           onSave={(text) =>
             review.addComment({
               sectionId: section.id,

@@ -25,7 +25,7 @@ export const isAfterReview = (value: unknown): value is AfterReview => {
 
 const carriedOrder = (state: ReviewState, headSha: string): Pick<ReviewCycle, 'sections' | 'lineKeys' | 'explanations' | 'fieldNotes' | 'carried'> => {
   const last = state.cycles[state.cycles.length - 1]
-  if (!last?.finishedAt || !last.sections || last.headSha !== headSha) return { sections: null, lineKeys: {} }
+  if (!last?.sections || last.headSha !== headSha) return { sections: null, lineKeys: {} }
   return {
     sections: last.sections.map((section) => ({ ...section, changedSinceLastCycle: false })),
     lineKeys: last.lineKeys,
@@ -34,6 +34,17 @@ const carriedOrder = (state: ReviewState, headSha: string): Pick<ReviewCycle, 's
     ...(last.fieldNotes ? { fieldNotes: last.fieldNotes } : {}),
   }
 }
+
+// You can write requests for the next cycle while Claude works on this one, so the cycle in flight is not always the last.
+const inFlight = (state: ReviewState): number => state.cycles.map((cycle) => cycle.sentAt !== null && cycle.finishedAt === null).lastIndexOf(true)
+
+const mapCycleAt = (state: ReviewState, at: number, change: (cycle: ReviewCycle) => ReviewCycle): ReviewState => ({ ...state, cycles: state.cycles.map((cycle, position) => (position === at ? change(cycle) : cycle)) })
+
+// The cycle goes back to unsent; requests written meanwhile join it, so there is one open cycle again.
+const reopened = (state: ReviewState, at: number, change: (cycle: ReviewCycle) => ReviewCycle): ReviewState => ({
+  ...state,
+  cycles: state.cycles.slice(0, at + 1).map((cycle, position) => (position === at ? change({ ...cycle, sentAt: null, comments: [...cycle.comments, ...state.cycles.slice(at + 1).flatMap((later) => later.comments)] }) : cycle)),
+})
 
 const newCycle = (state: ReviewState, headSha: string): ReviewCycle => ({
   number: state.cycles.length + 1,
@@ -82,14 +93,14 @@ export const finishReview = (
     parseError = failure instanceof Error ? failure.message : String(failure)
   }
   const handled = withRunHandled(state, runId, true)
+  const at = inFlight(handled) === -1 ? handled.cycles.length - 1 : inFlight(handled)
   if (parsed.blocked !== null) {
     const reason = parsed.blocked
     return {
       outcome: 'blocked',
       parseError,
-      state: mapOpenCycle(handled, (cycle) => ({
+      state: reopened(handled, at, (cycle) => ({
         ...cycle,
-        sentAt: null,
         held: { ...cycle.held, reason, since: cycle.held?.since ?? finishedAt, by: 'claude' as const, waitsFor: 'branch' as const },
       })),
     }
@@ -97,7 +108,7 @@ export const finishReview = (
   return {
     outcome: 'finished',
     parseError,
-    state: mapOpenCycle(handled, (cycle) => ({
+    state: mapCycleAt(handled, at, (cycle) => ({
       ...cycle,
       finishedAt,
       summary: parsed.summary,
@@ -108,15 +119,14 @@ export const finishReview = (
   }
 }
 
-export const failReview = (state: ReviewState, runId: string, result: string, at: string): ReviewState => {
+export const failReview = (state: ReviewState, runId: string, result: string, failedAt: string): ReviewState => {
   const handled = withRunHandled(state, runId, false)
-  const last = handled.cycles[handled.cycles.length - 1]
-  if (!last || last.sentAt === null || last.finishedAt !== null) return handled
+  const at = inFlight(handled)
+  if (at === -1) return handled
   const inUse = SESSION_IN_USE.test(result)
-  return mapOpenCycle(handled, (cycle) => ({
+  return reopened(handled, at, (cycle) => ({
     ...cycle,
-    sentAt: null,
-    ...(inUse ? { held: { ...cycle.held, reason: 'this Claude session is in use on its machine', since: cycle.held?.since ?? at, by: 'check' as const, waitsFor: 'session' as const } } : {}),
+    ...(inUse ? { held: { ...cycle.held, reason: 'this Claude session is in use on its machine', since: cycle.held?.since ?? failedAt, by: 'check' as const, waitsFor: 'session' as const } } : {}),
   }))
 }
 
@@ -152,6 +162,8 @@ export const withStepIds = (state: ReviewState, cycle: ReviewCycle, renamed: Rea
   }
 }
 
+export const keysOfCycle = (cycle: ReviewCycle | undefined) => (cycle && Object.keys(cycle.lineKeys).length > 0 ? cycle.lineKeys : null)
+
 export interface AppliedOrder {
   state: ReviewState
   sections: Section[]
@@ -170,7 +182,7 @@ export const applyOrderAnswer = (
 ): AppliedOrder | null => {
   const open = state.cycles[state.cycles.length - 1]
   if (!open || open.sentAt) return null
-  const previous = state.cycles[state.cycles.length - 2]?.lineKeys ?? null
+  const previous = keysOfCycle(state.cycles[state.cycles.length - 2])
   const kept = placing && open.sections ? keptOrder(open.sections, diffs, viewed, open.lineKeys).plans : null
   const plans = kept ? mergePlacement(kept, answer) : parsePlan(answer)
   const { sections, placed } = placeUnsorted(assignSections(plans, diffs, viewed, previous), diffs)

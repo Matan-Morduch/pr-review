@@ -41,6 +41,7 @@ export const SHORTCUTS = define({
   leaveFullScreen: { group: 'Review steps', title: 'Leave full screen', text: 'Only does something while in full screen.', keys: combo('Escape') },
   fullScreenNext: { group: 'Review steps', title: 'Next step in full screen', text: 'Only in full screen.', keys: combo('ArrowRight') },
   fullScreenPrev: { group: 'Review steps', title: 'Previous step in full screen', text: 'Only in full screen.', keys: combo('ArrowLeft') },
+  reloadPr: { group: 'Review steps', title: 'Reload the PR', text: 'Reads the PR from GitHub again. Nothing you wrote is lost.', keys: combo('KeyR') },
   stepBack: { group: 'Review steps', title: 'Step history: back', text: 'Back to the step you were on before.', keys: combo('ArrowLeft', { alt: true, meta: true }) },
   stepForward: { group: 'Review steps', title: 'Step history: forward', text: 'Forward again after going back.', keys: combo('ArrowRight', { alt: true, meta: true }) },
   undoViewed: { group: 'Review steps', title: 'Undo viewed', text: 'Undo the last viewed mark.', keys: combo('KeyZ', { meta: true }) },
@@ -66,7 +67,7 @@ export const SHORTCUTS = define({
   sidebar: {
     group: 'Pages and drawer',
     title: 'Files and steps side panel',
-    text: 'Hide and show the panel with the file tree or the review steps, on Files changed.',
+    text: 'Hide and show the panel with the file tree or the review steps, on the Changes tab.',
     keys: combo('KeyD', { meta: true }),
   },
   palette: { group: 'Pages and drawer', title: 'Open anything', text: 'Open any PR, ticket or item, paste a link, or run a command.', keys: combo('KeyK', { meta: true }) },

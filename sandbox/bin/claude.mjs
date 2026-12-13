@@ -1,8 +1,9 @@
 import { appendFileSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
+import { answerTo, push } from './made-up.mjs'
 import { log, readJson, stdin } from './lib.mjs'
 
-// answers.json: [{ match: "regex on the prompt", text: "final answer", tools: [{name, input}], delayMs, fail, once }]
+// answers.json: [{ match: "regex on the prompt", text: "final answer", make: "order" | "place" | "review", push: {number, name, files}, tools: [{name, input}], delayMs, fail, once }]
 const args = process.argv.slice(2)
 const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined)
 if (!args.includes('-p')) {
@@ -30,7 +31,8 @@ for (const tool of reply.tools ?? []) {
   keep({ type: 'assistant', message })
 }
 await wait(reply.delayMs ?? 200)
-const text = typeof reply.text === 'string' ? reply.text : JSON.stringify(reply.text)
+const text = answerTo(reply, prompt)
+push(reply.push)
 const usage = { input_tokens: 40_000, cache_read_input_tokens: 6_000, cache_creation_input_tokens: 0, output_tokens: 800 }
 say({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text }], usage } })
 keep({ type: 'assistant', message: { role: 'assistant', model: option('--model'), content: [{ type: 'text', text }], usage } })

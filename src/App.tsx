@@ -1,34 +1,29 @@
 import { clearNotice, setNotice } from './lib/notices'
 import { findingLine, mergeFindings, productionUsesOf } from './lib/builderCheck'
-import {
-  GearIcon,
-  ChevronDownIcon,
-  ChevronUpIcon,
-  SidebarCollapseIcon,
-  SidebarExpandIcon,
-  ChecklistIcon,
-  CommentIcon,
-  BookIcon,
-  TerminalIcon,
-  CommentDiscussionIcon,
-  FileDiffIcon,
-  GitMergeIcon,
-  GitPullRequestClosedIcon,
-  GitPullRequestDraftIcon,
-  GitPullRequestIcon,
-  ScreenFullIcon,
-  ScreenNormalIcon,
-} from '@primer/octicons-react'
-import { type FormEvent, Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { GearIcon, ScreenFullIcon, ScreenNormalIcon, SidebarCollapseIcon, SidebarExpandIcon } from '@primer/octicons-react'
+import { type FormEvent, Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { applyBuilderSkip, type PrData, saveViewed, type SkipFile } from './api'
 import { SkipBanner } from './components/SkipBanner'
 import { useMergeQueue } from './lib/mergeQueue'
-import { PrActions, type PrAction } from './components/PrActions'
+import { StateBar } from './components/pr/StateBar'
+import { MergeAnswer } from './components/pr/MergeAnswer'
+import { SessionChip } from './components/pr/SessionChip'
+import { ConversationKeys, type MoreItem, MoreMenu, PrTop } from './components/pr/PrTop'
+import { OrderHistory } from './components/OrderHistory'
+import { prFactsOf } from './factory/prFacts'
+import { type ClaudeView, crumbsOf, placeOf, placeParams, type PrTab, savedTab } from './factory/prPlace'
+import { type PrActionId, prState } from './factory/prState'
+import { STOPPED_BY_YOU } from './factory/runText'
+import { Segmented } from './factory/ui/kit'
+import { recheckMachines, useMachineDown } from './lib/machinesDown'
+import { useMachines } from './lib/machines'
+import { readSeenRuns, rememberSeenRun } from './lib/seenRuns'
+import { CHECKS_PROMPT } from './review/checksPrompt'
 import { ActionButton } from './components/ActionButton'
 import { TicketDialog } from './hub/TicketDialog'
 import { ticketsOfPr } from './hub/hub'
 import { cachedConversation, cachedPr, loadConversation, loadPr, rememberViewed, sameDiff, sameViewed } from './lib/prCache'
-import { CollapseProvider, useCollapse } from './components/Collapse'
+import { CollapseProvider } from './components/Collapse'
 import { ConsoleTab } from './components/ConsoleTab'
 import { Conversation } from './components/Conversation'
 import { CyclesTab } from './components/CyclesTab'
@@ -40,12 +35,11 @@ import { ExplainTab } from './components/ExplainTab'
 import { useExplain } from './review/useExplain'
 import { placeInQueue, QueueProvider } from './review/queue'
 import { Crumbs, Drawer, DrawerToggle, PageArrows } from './hub/Chrome'
-import { nextUp, prLink, projectLink } from './hub/hub'
+import { prLink, projectLink } from './hub/hub'
 import { refreshHub, refreshHubWhenBehind, useHub } from './hub/useHub'
 import { ReviewSidebar } from './components/ReviewSidebar'
 import { ClaudeReplies } from './components/ClaudeReplies'
 import type { ReplyRow } from './review/threads'
-import { ReviewStatus } from './components/ReviewStatus'
 import { SectionView } from './components/SectionView'
 import {
   ancestorsOf,
@@ -67,6 +61,7 @@ import {
 } from './review/sections'
 import { stepFile } from './review/stepDiff'
 import { repairOvershot } from './review/orderCheck'
+import { openPage } from './lib/pageHistory'
 import { CarryProvider } from './review/carry'
 import type { CommentThread } from './review/threads'
 import { useFileSources } from './components/useFileSources'
@@ -82,7 +77,7 @@ import { EXPLAIN_KIND, explainKey, FIELDS_KIND } from './review/types'
 import { useReview } from './review/useReview'
 import { type DiffLine, type ParsedDiff, parsePatch } from './lib/diff'
 import { formatPrRef } from './lib/prRef'
-import { countComments, type TimelineItem } from './lib/timeline'
+import type { TimelineItem } from './lib/timeline'
 import {
   fromWire,
   autoViewedKeys,
@@ -94,7 +89,7 @@ import {
   viewedOf,
 } from './lib/viewed'
 
-type Tab = 'conversation' | 'files' | 'cycles' | 'explain' | 'console'
+type Tab = PrTab
 type FilesMode = 'files' | 'review'
 
 interface Drag {
@@ -123,18 +118,11 @@ interface PickMenu {
 interface Toast {
   id: number
   message: string
+  undo?: () => unknown
 }
 
-const STICKY_TOP = 88
-const HEAD_OPEN_KEY = 'pr-review.head-open'
+const STICKY_TOP = 152
 
-const readHeadOpen = () => {
-  try {
-    return window.localStorage.getItem(HEAD_OPEN_KEY) === '1'
-  } catch {
-    return false
-  }
-}
 const DEFAULT_ORDER_MS = 6 * 60 * 1000
 const NO_NAMES: ReadonlySet<string> = new Set()
 const ANY_IDENTIFIER = /\b([A-Za-z_]\w*)\b/g
@@ -142,13 +130,6 @@ const MAX_STEP_HISTORY = 100
 const ASK_CONTEXT_LINES = 10
 const MAX_UNDO = 50
 const TOAST_MS = 6000
-
-const STATE_ICON: Record<string, ReactNode> = {
-  open: <GitPullRequestIcon size={16} />,
-  draft: <GitPullRequestDraftIcon size={16} />,
-  merged: <GitMergeIcon size={16} />,
-  closed: <GitPullRequestClosedIcon size={16} />,
-}
 
 const query = () => new URLSearchParams(window.location.search)
 const SKIP_DISMISSED_KEY = 'pr-review.skip-dismissed'
@@ -193,7 +174,6 @@ const rememberFullScreen = (wanted: boolean) => {
 }
 
 const initialInput = () => query().get('pr') ?? ''
-const TABS: readonly Tab[] = ['conversation', 'files', 'cycles', 'explain', 'console']
 const LAST_TAB_KEY = 'pr-review.last-tab'
 const LAST_TAB_PRS = 200
 
@@ -206,12 +186,9 @@ const readLastTabs = (): Record<string, string> => {
   }
 }
 
-const lastTabOf = (pr: string): Tab | null => {
-  const remembered = readLastTabs()[pr]
-  return TABS.find((tab) => tab === remembered) ?? null
-}
+const lastPlace = (pr: string) => placeOf(new URLSearchParams(), readLastTabs()[pr] ?? null)
 
-const rememberTab = (pr: string, tab: Tab) => {
+const rememberTab = (pr: string, tab: string) => {
   const { [pr]: _previous, ...others } = readLastTabs()
   const kept = Object.entries(others).slice(-(LAST_TAB_PRS - 1))
   try {
@@ -328,9 +305,7 @@ const withDraft = (drafts: Record<string, string>, pr: string, text: string): Re
   return text === '' ? others : { ...others, [pr]: text }
 }
 
-const initialTab = (): Tab => TABS.find((tab) => tab === query().get('tab')) ?? lastTabOf(initialInput()) ?? 'files'
-
-const initialMode = (): FilesMode => (query().get('view') === 'review' ? 'review' : 'files')
+const initialPlace = () => placeOf(query(), readLastTabs()[initialInput()] ?? null)
 const initialStep = (): number | null => {
   const step = Number(query().get('step'))
   return Number.isInteger(step) && step > 0 ? step : null
@@ -352,12 +327,8 @@ const rememberSidebarCollapsed = (collapsed: boolean) => {
   }
 }
 
-const writeUrl = (pr: string, tab: Tab, mode: FilesMode, step: number | null) => {
-  const params = new URLSearchParams({ pr, tab })
-  if (mode === 'review') params.set('view', 'review')
-  if (mode === 'review' && step !== null) params.set('step', String(step))
-  window.history.replaceState(window.history.state, '', `?${params}`)
-}
+const writeUrl = (pr: string, tab: Tab, claude: ClaudeView, changes: FilesMode, step: number | null) =>
+  window.history.replaceState(window.history.state, '', `?${placeParams(pr, { tab, claude, changes }, step)}`)
 
 const scrollToStepTop = () => {
   const main = document.querySelector<HTMLElement>('.layout main')
@@ -367,7 +338,8 @@ const scrollToStepTop = () => {
 
 export const App = () => {
   const [input, setInput] = useState(initialInput)
-  const [tab, setTab] = useState<Tab>(initialTab)
+  const [tab, setTab] = useState<Tab>(() => initialPlace().tab)
+  const [claudeView, setClaudeView] = useState<ClaudeView>(() => initialPlace().claude)
   const [data, setData] = useState<PrData | null>(() => cachedPr(initialInput()))
   const [timeline, setTimeline] = useState<TimelineItem[] | null>(() => cachedConversation(initialInput()))
   const [timelineError, setTimelineError] = useState<string | null>(null)
@@ -384,7 +356,7 @@ export const App = () => {
   const [collapseOverrides, setCollapseOverrides] = useState<Record<string, boolean>>({})
   const [drag, setDrag] = useState<Drag | null>(null)
   const [toast, setToast] = useState<Toast | null>(null)
-  const [filesMode, setFilesMode] = useState<FilesMode>(initialMode)
+  const [filesMode, setFilesMode] = useState<FilesMode>(() => initialPlace().changes)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(readSidebarCollapsed)
   const pendingStep = useRef<number | null>(initialStep())
   const positionedFor = useRef<string | null>(null)
@@ -392,16 +364,9 @@ export const App = () => {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [focusWanted, setFocusWanted] = useState(storedFullScreen)
   useEffect(() => rememberFullScreen(focusWanted), [focusWanted])
-  const [headOpen, setHeadOpen] = useState(readHeadOpen)
-  const toggleHead = () =>
-    setHeadOpen((open) => {
-      try {
-        window.localStorage.setItem(HEAD_OPEN_KEY, open ? '0' : '1')
-      } catch {
-        return !open
-      }
-      return !open
-    })
+  const [sessionOpen, setSessionOpen] = useState(false)
+  const [answeringMerge, setAnsweringMerge] = useState(false)
+  const [seenRuns, setSeenRuns] = useState(readSeenRuns)
   const [askingReason, setAskingReason] = useState(false)
   const stepHistory = useRef<StepHistory>(EMPTY_STEP_HISTORY)
   const arrivingByDrill = useRef(false)
@@ -419,8 +384,8 @@ export const App = () => {
   const loadSeq = useRef(0)
   const loadingRef = useRef(false)
   const tabRef = useRef(tab)
-  const beforeConsole = useRef<Tab>('files')
-  const scrollByTab = useRef<Record<Tab, number>>({ conversation: 0, files: 0, cycles: 0, explain: 0, console: 0 })
+  const beforeClaude = useRef<Tab>('changes')
+  const scrollByTab = useRef<Record<Tab, number>>({ changes: 0, claude: 0, github: 0, walkthrough: 0 })
   const scopedRef = useRef<ReadonlyMap<string, ParsedDiff> | null>(null)
 
   const parsed = useMemo(() => {
@@ -441,8 +406,10 @@ export const App = () => {
       const canonical = formatPrRef(loaded.ref)
       const samePr = dataRef.current !== null && formatPrRef(dataRef.current.ref) === canonical
       if (dataRef.current !== null && !samePr) {
-        tabRef.current = lastTabOf(canonical) ?? 'files'
-        setTab(tabRef.current)
+        const last = lastPlace(canonical)
+        tabRef.current = last.tab
+        setTab(last.tab)
+        setClaudeView(last.claude)
       }
       dataRef.current = loaded
       viewedRef.current = state
@@ -504,13 +471,14 @@ export const App = () => {
     void load(initialInput())
   }, [load])
 
+  const undoRef = useRef<() => unknown>(() => undefined)
   const commit = useCallback((next: ViewedState, message: string, recordUndo: boolean) => {
     const current = dataRef.current
     if (!current) return
     if (recordUndo) undoStack.current = [...undoStack.current.slice(-MAX_UNDO + 1), viewedRef.current]
     viewedRef.current = next
     setViewedState(next)
-    setToast({ id: Date.now(), message })
+    setToast({ id: Date.now(), message, ...(undoStack.current.length > 0 ? { undo: () => undoRef.current() } : {}) })
     const ref = formatPrRef(current.ref)
     const wire = toWire(next)
     rememberViewed(ref, wire)
@@ -545,6 +513,7 @@ export const App = () => {
     const previous = undoStack.current.pop()
     if (previous) commit(previous, 'Undone', false)
   }, [commit])
+  undoRef.current = undo
 
   const startDrag = useCallback((path: string, idx: number, mode: DragMode) => {
     if (loadingRef.current) return
@@ -610,10 +579,11 @@ export const App = () => {
     [],
   )
 
-  const switchTab = (next: Tab) => {
+  const switchTab = (next: Tab, view?: ClaudeView) => {
+    if (view) setClaudeView(view)
     if (next === tabRef.current) return
     scrollByTab.current[tabRef.current] = window.scrollY
-    if (tabRef.current !== 'console') beforeConsole.current = tabRef.current
+    if (tabRef.current !== 'claude') beforeClaude.current = tabRef.current
     tabRef.current = next
     setTab(next)
     window.requestAnimationFrame(() => window.scrollTo(0, scrollByTab.current[next]))
@@ -631,19 +601,15 @@ export const App = () => {
   )
   const totalLines = progress.reduce((sum, item) => sum + item.total, 0)
   const doneLines = progress.reduce((sum, item) => sum + item.done, 0)
-  const doneFiles = progress.filter((item) => item.done === item.total).length
 
-  const switchTabRef = useRef(switchTab)
-  switchTabRef.current = switchTab
   const reloadCurrent = useCallback(() => {
     if (dataRef.current) void load(formatPrRef(dataRef.current.ref))
   }, [load])
-  const showCycles = useCallback(() => switchTabRef.current('cycles'), [])
   const stackedBranchesRef = useRef<string[]>([])
   const typesFirstRef = useRef(settings.typesFirst)
   typesFirstRef.current = settings.typesFirst
-  const review = useReview({ data, parsed, viewedRef, reload: reloadCurrent, prFresh: !loading && !refreshing, onReviewAnswered: showCycles, stackedBranchesRef, typesFirstRef })
-  const explain = useExplain(data, tab === 'explain')
+  const review = useReview({ data, parsed, viewedRef, reload: reloadCurrent, prFresh: !loading && !refreshing, stackedBranchesRef, typesFirstRef })
+  const explain = useExplain(data, tab === 'walkthrough')
   const { sections, addComment } = review
   const section = filesMode === 'review' ? review.section : null
   const stepsDone = useMemo(
@@ -721,7 +687,7 @@ export const App = () => {
     })
 
   useEffect(() => {
-    if (tab !== 'files') return
+    if (tab !== 'changes') return
     const onKey = (event: KeyboardEvent) => {
       if (!keyPressed('sidebar', event) || document.querySelector('.menu-backdrop, .dialog-backdrop, .app-focus:not(.app-focus-files)')) return
       event.preventDefault()
@@ -734,7 +700,7 @@ export const App = () => {
     return () => window.removeEventListener('keydown', onKey)
   }, [tab])
 
-  const reviewKey = data && sections ? `${formatPrRef(data.ref)}#${review.cycle?.number ?? 0}` : null
+  const reviewKey = data && sections ? `${formatPrRef(data.ref)}#${(review.cycle ?? review.lastCycle)?.number ?? 0}` : null
   useEffect(() => {
     if (!reviewKey || !sections || positionedFor.current === reviewKey) return
     const isFirstPositioning = positionedFor.current === null
@@ -752,9 +718,9 @@ export const App = () => {
     if (!data) return
     const stillLoadingStep = pendingStep.current !== null
     const step = stillLoadingStep ? pendingStep.current : sectionPosition >= 0 ? sectionPosition + 1 : null
-    writeUrl(formatPrRef(data.ref), tab, filesMode, step)
-    rememberTab(formatPrRef(data.ref), tab)
-  }, [data, tab, filesMode, sectionPosition])
+    writeUrl(formatPrRef(data.ref), tab, claudeView, filesMode, step)
+    rememberTab(formatPrRef(data.ref), savedTab({ tab, claude: claudeView }))
+  }, [data, tab, claudeView, filesMode, sectionPosition])
 
   const stepSection = useCallback(
     (delta: number) => {
@@ -1108,7 +1074,7 @@ export const App = () => {
   )
 
   useEffect(() => {
-    if (tab !== 'files') return
+    if (tab !== 'changes') return
     const onKey = (event: KeyboardEvent) => {
       const direction = keyPressed('stepBack', event, 'never') ? -1 : keyPressed('stepForward', event, 'never') ? 1 : 0
       if (direction === 0) return
@@ -1119,6 +1085,16 @@ export const App = () => {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [filesMode, tab, travel])
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!keyPressed('reloadPr', event) || document.querySelector('.menu-backdrop, .dialog-backdrop, .sf-overlay')) return
+      event.preventDefault()
+      reloadCurrent()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [reloadCurrent])
 
   const historyNow = stepHistory.current
   const cameByDrill = historyNow.entries[historyNow.cursor]?.drilled === true
@@ -1153,9 +1129,12 @@ export const App = () => {
     const hasUnviewed = entries.some(([path, keys]) => keys.some((key) => !viewedOf(viewedRef.current, path).has(key)))
     if (hasUnviewed) {
       const next = entries.reduce((state, [path, keys]) => setViewed(state, path, keys, true), viewedRef.current)
-      commit(next, `Marked section "${section.title}" as viewed`, true)
+      commit(next, `Marked step "${section.title}" as viewed`, true)
     }
-    stepSection(1)
+    if (sectionPosition < (sections?.length ?? 0) - 1) return stepSection(1)
+    const left = firstUnviewedSection()
+    if (left) review.selectSection(left.id)
+    scrollToStepTop()
   }
 
   const addLineComment = useCallback(
@@ -1205,7 +1184,7 @@ export const App = () => {
     review.threads.length + review.state.questions.length + Object.keys(review.cycle?.explanations ?? {}).length
 
   useEffect(() => {
-    if (filesMode !== 'review' || tab !== 'files') return
+    if (filesMode !== 'review' || tab !== 'changes') return
     const onKey = (event: KeyboardEvent) => {
       if (document.querySelector('.menu-backdrop, .dialog-backdrop')) return
       const direction = keyPressed('nextStep', event) ? 1 : keyPressed('prevStep', event) ? -1 : 0
@@ -1255,22 +1234,20 @@ export const App = () => {
     const base = `${data.pr.title} #${data.ref.number}`
     document.title = review.busy && review.run?.kind === 'review' ? `⏳ ${base}` : base
   }, [data, review.busy, review.run?.kind])
-  const explainFocus = focusWanted && tab === 'explain' && explain.view?.page != null
-  const consoleFocus = focusWanted && tab === 'console'
-  const filesFocus = focusWanted && tab === 'files' && filesMode === 'files'
-  const focus = filesFocus || (focusWanted && section !== null && tab === 'files') || explainFocus || consoleFocus
+  const explainFocus = focusWanted && tab === 'walkthrough' && explain.view?.page != null
+  const consoleFocus = focusWanted && tab === 'claude' && claudeView === 'chat'
+  const filesFocus = focusWanted && tab === 'changes' && filesMode === 'files'
+  const focus = filesFocus || (focusWanted && section !== null && tab === 'changes') || explainFocus || consoleFocus
   const sideHidden = sidebarCollapsed || (focus && !filesFocus)
-  const filesFocusTitle = filesFocus
-    ? `Leave full screen${keyHint('leaveFullScreen', 'fullScreen', 'fullScreenAlt')}`
-    : `Full screen: only the files and the file list${keyHint('fullScreen', 'fullScreenAlt')}`
-  useLineKeys(tab === 'files')
+  const canFocus = tab === 'changes' ? filesMode === 'files' || section !== null : tab === 'walkthrough' ? explain.view?.page != null : tab === 'claude' && claudeView === 'chat'
+  useLineKeys(tab === 'changes')
   const toggleFocus = useCallback(() => {
     setFocusWanted((wanted) => !wanted)
     window.requestAnimationFrame(scrollToStepTop)
   }, [])
   const toggleExplainFocus = useCallback(() => setFocusWanted((wanted) => !wanted), [])
   useEffect(() => {
-    if (tab !== 'files' || (!section && filesMode !== 'files')) return
+    if (tab !== 'changes' || (!section && filesMode !== 'files')) return
     const onKey = (event: KeyboardEvent) => {
       if (document.querySelector('.menu-backdrop, .dialog-backdrop')) return
       if (keyPressed('fullScreen', event) || keyPressed('fullScreenAlt', event) || (focus && keyPressed('leaveFullScreen', event))) {
@@ -1315,89 +1292,49 @@ export const App = () => {
   stackedBranchesRef.current = builtOnThis
   const approval = review.state.approval ?? null
   const merges = useMergeQueue()
-  const [queueing, setQueueing] = useState(false)
   const [mergeError, setMergeError] = useState<string | null>(null)
   const mergeEntry = data ? (merges.entries.find((entry) => entry.owner === data.ref.owner && entry.repo === data.ref.repo && entry.number === data.ref.number) ?? null) : null
+  const hubPr = hubProject?.prs.find((pr) => pr.repo === hubRepo && pr.number === data?.ref.number) ?? null
   const isApproved = approval !== null && data !== null && approval.sha === data.pr.headSha
-  const [approving, setApproving] = useState(false)
-  const toggleApproval = async () => {
-    setApproving(true)
-    if (isApproved) await review.unapprove()
-    else if (await review.approve()) setToast({ id: Date.now(), message: 'Approved at this commit' })
-    await refreshHub(true)
-    setApproving(false)
-  }
-  const [closing, setClosing] = useState(false)
   const [shownTicket, setShownTicket] = useState<string | null>(null)
   const prIsOpen = data !== null && (data.pr.state === 'open' || data.pr.state === 'draft')
+  const isMine = data?.pr.mine !== false
   const mergeQueued = mergeEntry !== null && mergeEntry.state !== 'merged'
-  const failed = (failure: unknown) => setMergeError(failure instanceof Error ? failure.message : String(failure))
-  const prActions: PrAction[] = data
-    ? [
-        ...(mergeQueued && !isApproved
-          ? [
-              {
-                id: 'approve',
-                label: 'Approve the new changes',
-                hint: 'The PR changed after you approved it, so the merge waits. This approves the current commit and lets the merge go on.',
-                run: () => toggleApproval(),
-              },
-            ]
-          : []),
-        mergeQueued
-          ? {
-              id: 'merge',
-              label: 'Cancel merge',
-              hint: 'Takes this PR out of the merge queue and removes your approval',
-              run: () =>
-                merges
-                  .cancel(formatPrRef(data.ref))
-                  .then(() => (isApproved ? review.unapprove() : undefined))
-                  .then(() => refreshHub(true))
-                  .catch(failed),
-            }
-          : {
-              id: 'merge',
-              label: 'Approve and merge',
-              hint: prIsOpen
-                ? 'Approves the PR at this commit and queues it. The app server merges it (squash) into its base branch as soon as it can: parent PRs merged first, no conflicts, marked ready, checks green. It keeps going with this tab closed.'
-                : 'This PR is not open',
-              disabled: !prIsOpen,
-              run: () => {
-                setQueueing(true)
-                setMergeError(null)
-                return (isApproved ? Promise.resolve(true) : review.approve())
-                  .then((approved) => (approved ? merges.queue(formatPrRef(data.ref)) : Promise.reject(new Error('The approval could not be saved, so the PR was not queued'))))
-                  .then(() => refreshHub(true))
-                  .catch(failed)
-                  .finally(() => setQueueing(false))
-              },
-            },
-        {
-          id: 'close',
-          label: 'Close PR',
-          hint: prIsOpen ? 'Closes the PR on GitHub without merging. The branch stays. Also takes it out of the merge queue.' : 'This PR is not open',
-          danger: true,
-          disabled: !prIsOpen,
-          confirm: `Click again to close #${data.ref.number}`,
-          run: () => {
-            setClosing(true)
-            setMergeError(null)
-            return merges
-              .close(formatPrRef(data.ref))
-              .then(() => {
-                setToast({ id: Date.now(), message: `Closed #${data.ref.number}` })
-                reloadCurrent()
-                return refreshHub(true)
-              })
-              .catch(failed)
-              .finally(() => setClosing(false))
-          },
-        },
-      ]
-    : []
+  const ref = data ? formatPrRef(data.ref) : ''
+  const saying = (work: Promise<unknown>) => {
+    setMergeError(null)
+    return work.then(() => refreshHub(true)).catch((failure: unknown) => setMergeError(failure instanceof Error ? failure.message : String(failure)))
+  }
+  const approveOnly = () => saying(review.approve().then((approved) => approved && setToast({ id: Date.now(), message: mergeQueued ? 'Approved: the merge goes on' : 'Approved, not in the merge queue' })))
+  const approveAndMerge = () =>
+    saying((isApproved ? Promise.resolve(true) : review.approve()).then((approved) => (approved ? merges.queue(ref) : Promise.reject(new Error('The approval could not be saved, so the PR was not queued')))))
+  const stopMerging = () => saying(merges.cancel(ref).then(() => setToast({ id: Date.now(), message: 'Out of the merge queue. Your approval stays.' })))
+  const retryMerge = (hint: string) => saying(merges.retry(ref, hint))
+  const closeThisPr = () =>
+    saying(
+      merges.close(ref).then(() => {
+        setToast({ id: Date.now(), message: `Closed ${ref.slice(ref.indexOf('#'))}` })
+        reloadCurrent()
+      }),
+    )
+  const item = (id: string, label: string, run: () => unknown, over: Partial<MoreItem> = {}): MoreItem => ({ id, label, run, ...over })
+  const moreItems: MoreItem[][] = [
+    [
+      item('walkthrough', explain.news === 'ready' ? 'Walkthrough page · ready' : 'Walkthrough page', () => switchTab('walkthrough'), { hint: 'Claude explains the whole PR on one page' }),
+      item('reload', `Reload${keyHint('reloadPr')}`, reloadCurrent),
+    ],
+    prIsOpen
+      ? [
+          ...(isMine && !mergeQueued ? [item('approve-merge', 'Approve and merge when ready', approveAndMerge, { hint: 'Approves this commit and queues the PR. The app merges it as soon as parents, conflicts and checks allow, also with this page closed.' })] : []),
+          ...(isApproved ? [] : [item('approve', mergeQueued ? 'Approve the new changes' : 'Approve only', approveOnly)]),
+          ...(mergeQueued ? [item('stop-merging', 'Stop merging', stopMerging, { hint: 'Takes it out of the merge queue and keeps your approval' })] : []),
+          ...(approval ? [item('unapprove', 'Unapprove', () => saying((mergeQueued ? merges.cancel(ref) : Promise.resolve()).then(() => review.unapprove())), { hint: mergeQueued ? 'Removes your approval, so it also leaves the merge queue' : 'Removes your approval' })] : []),
+        ]
+      : [],
+    prIsOpen && isMine ? [item('close', 'Close PR', closeThisPr, { danger: true, confirm: `Click again to close ${ref.slice(ref.indexOf('#'))}`, hint: 'Closes the PR on GitHub without merging. The branch stays.' })] : [],
+  ]
   const prTickets = data ? ticketsOfPr(data.pr.title, hubProject?.prs.find((pr) => pr.number === data.ref.number)?.tickets ?? [], hubProject?.ticket ?? null) : []
-  const nextPr = isApproved && hubProject ? nextUp(hubProject.prs.filter((pr) => pr.number !== data?.ref.number)) : null
+  const crumbs = data && hubProject ? crumbsOf(hubProject, hubRepo, data.ref.number) : null
   const prKey = data ? formatPrRef(data.ref) : ''
   const chatDraft = typeof drafts[prKey] === 'string' ? drafts[prKey] : ''
   const setChatDraft = (text: string) => {
@@ -1412,17 +1349,6 @@ export const App = () => {
       return next
     })
   }
-  const reviewStatus = (compact: boolean) =>
-    data ? (
-      <ReviewStatus
-        review={review}
-        headSha={data.pr.headSha}
-        compact={compact}
-        onReadReplies={() => switchTab('cycles')}
-        onConsole={() => switchTab('console')}
-        onGenerate={() => startOrdering(`After cycle ${review.lastCycle?.number ?? ''}: Claude pushed fixes`)}
-      />
-    ) : null
   const { carryOrder } = review
   const lastCycleNow = review.lastCycle
   const canCarry =
@@ -1458,7 +1384,7 @@ export const App = () => {
     }
     if (!path || !lineKey || !parsed.get(path)?.lines.some((line) => line.key === lineKey)) {
       setToast({ id: Date.now(), message: path ? 'That line is no longer in the diff — showing the thread instead' : 'This comment is not on a line — showing the thread' })
-      switchTab('cycles')
+      switchTab('claude', 'cycles')
       return
     }
     const step = sections?.find((candidate) => candidate.keys[path]?.includes(lineKey))
@@ -1486,7 +1412,7 @@ export const App = () => {
   const pendingComments = review.cycle?.comments.length ?? 0
   const showOpenAsks = () => {
     setFocusWanted(false)
-    switchTab('files')
+    switchTab('changes')
     window.setTimeout(() => document.querySelector('.claude-replies')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80)
   }
   const claudeReplies = (
@@ -1494,22 +1420,18 @@ export const App = () => {
       cycle={review.state.cycles.filter((entry) => entry.finishedAt !== null).slice(-1)[0]?.number ?? null}
       asks={review.replies.asks}
       leftAsIs={review.replies.leftAsIs}
-      pendingCount={pendingComments}
-      canSend={!review.busy && review.state.target !== null && !review.held}
       onJump={jumpToReply}
       onAnswer={review.queueOnComment}
       onAskNow={askOnComment}
       replyingId={review.replyingId}
       onEdit={review.editComment}
       onDelete={review.deleteComment}
-      onSend={() => review.sendReview()}
     />
   )
   const finishedOrders = review.orderLog.filter((entry) => entry.status === 'done' && entry.durationMs !== undefined)
   const ownOrders = finishedOrders.filter((entry) => entry.pr === prKey)
   const orderDurations = (ownOrders.length > 0 ? ownOrders : finishedOrders).map((entry) => entry.durationMs ?? 0)
   const expectedOrderMs = median(orderDurations) ?? DEFAULT_ORDER_MS
-  const lastOrderMs = ownOrders[ownOrders.length - 1]?.durationMs ?? null
   const lastOwnOrder = ownOrders[ownOrders.length - 1]
   const findingsLeft = lastOwnOrder?.findings?.length ?? 0
   const findingsText = `${findingsLeft} finding${findingsLeft === 1 ? '' : 's'}`
@@ -1525,6 +1447,93 @@ export const App = () => {
             : null
   const overshotRepairId = lastOwnOrder && repairOvershot(lastOwnOrder) ? lastOwnOrder.id : null
   const runElapsed = useElapsed(review.busy ? (review.run?.startedAt ?? null) : null)
+  const machines = useMachines(prKey || null)
+  const down = useMachineDown(machines.prMachine)
+  const openParent = hubProject?.prs.find((pr) => pr.repo === hubRepo && pr.number === hubPr?.basePr && pr.state === 'open')?.number ?? null
+  const orderRunning = review.busy && review.run?.kind === 'order'
+  const ownOrderNow = review.orderLog.filter((entry) => entry.pr === prKey).slice(-1)[0]
+  const stepNow = sections && sections.length > 0 ? { at: Math.max(0, sections.findIndex((candidate) => candidate.id === review.section?.id)) + 1, of: sections.length, viewed: stepsDone } : null
+  const barState = data
+    ? prState(
+        prFactsOf({
+          pr: data.pr,
+          review: review.state,
+          run: review.run,
+          now: Date.parse(review.run?.startedAt ?? '') + runElapsed,
+          seenRuns,
+          orderProgress: orderRunning ? (runElapsed > expectedOrderMs ? 'Taking longer than usual' : `About ${formatDuration(expectedOrderMs - runElapsed)} left`) : '',
+          orderError: ownOrderNow?.status === 'error' && ownOrderNow.error !== STOPPED_BY_YOU && !ownOrderNow.error?.startsWith('stopped') && !seenRuns.includes(ownOrderNow.id) ? (ownOrderNow.error ?? 'It gave no reason') : null,
+          sessionInUse: review.orderBlocked !== null,
+          merge: mergeEntry,
+          timeline,
+          hubApproved: hubPr?.status === 'approved',
+          step: stepNow,
+          allViewed: doneLines === totalLines,
+          openParent,
+          next: crumbs?.next?.number ?? null,
+          machineDown: down ? { name: down.name } : null,
+        }),
+      )
+    : null
+  const mergeFormOpen = answeringMerge && mergeEntry?.state === 'stopped'
+  const nextStep = () => {
+    switchTab('changes')
+    if (filesMode === 'review') return markSectionViewed()
+    enterReview()
+  }
+  const openLog = () => {
+    switchTab('claude', 'chat')
+    if (review.run && review.run.status === 'error') setSeenRuns(rememberSeenRun(review.run.id))
+  }
+  const retryRun = () => {
+    const kind = review.run?.kind
+    if (kind === 'review') return review.sendReview()
+    if (kind === 'order') return startOrdering('The last ordering run stopped before it ended')
+    return review.sendChat('The app server restarted while you were working on my last message, so your answer did not reach me. Look at what you already did, finish it, and tell me the result.')
+  }
+  const BAR_ACTIONS: Record<PrActionId, () => unknown> = {
+    'check-machine': recheckMachines,
+    'move-machine': () => setSessionOpen(true),
+    'resume-run': retryRun,
+    'retry-run': retryRun,
+    'open-log': openLog,
+    'retry-checks': () => data && review.sendChat(CHECKS_PROMPT(data.ref.number, data.pr.headRef)),
+    'retry-merge': () => retryMerge(''),
+    'tell-claude': () => setAnsweringMerge(true),
+    'stop-merging': stopMerging,
+    'resolve-update': () => review.sendChat('Updating this branch onto its parent stopped on a conflict. Rebase it onto its parent branch again and resolve the conflict, keeping what both sides do. Run the tests of what you touched, push with --force-with-lease, and tell me what you resolved and how.'),
+    reorder: () => setAskingReason(true),
+    answer: showOpenAsks,
+    'read-replies': () => {
+      switchTab('claude', 'cycles')
+      review.markRepliesRead()
+    },
+    'open-requests': () => switchTab('github'),
+    'review-changes': () => {
+      switchTab('changes')
+      if (sections) enterReview()
+      else setFilesMode('files')
+    },
+    'approve-again': approveOnly,
+    'check-hold': () => review.sendReview(),
+    'send-anyway': () => review.sendReview({ skipCheck: true }),
+    'stop-waiting': review.cancelHold,
+    watch: () => switchTab('claude', 'chat'),
+    'stop-run': review.stop,
+    'pick-session': () => setSessionOpen(true),
+    order: () => {
+      switchTab('changes')
+      setFilesMode('review')
+      return startOrdering(`First order of cycle ${review.cycle?.number ?? review.state.cycles.length + 1}`)
+    },
+    send: () => review.sendReview(),
+    'next-step': nextStep,
+    'approve-merge': approveAndMerge,
+    approve: approveOnly,
+    'open-parent': () => openPage(prLink({ repo: hubRepo, number: openParent ?? 0 })),
+    merge: approveAndMerge,
+    'open-next': () => crumbs?.next && openPage(prLink(crumbs.next)),
+  }
 
   const renderFile = (file: PrData['files'][number], index: number, diff: ParsedDiff, sourceLines?: DiffLine[]) => (
     <FileDiff
@@ -1599,34 +1608,9 @@ export const App = () => {
             {loading ? 'Loading…' : refreshing ? 'Checking…' : data ? 'Reload' : 'Load'}
           </button>
         </form>
-        {data && (
-          <div className="overall">
-            <span>
-              {doneFiles}/{data.files.length} files viewed
-            </span>
-            <div className="bar">
-              <div style={{ width: `${totalLines ? (doneLines / totalLines) * 100 : 0}%` }} />
-            </div>
-            <span className="overall-lines">
-              {doneLines}/{totalLines} lines viewed
-            </span>
-          </div>
-        )}
         <button className="btn settings-toggle" onClick={() => setSettingsOpen(true)} title="Settings" aria-label="Settings">
           <GearIcon size={16} />
         </button>
-        {data && <ConversationsToggle count={conversationCount} active={tab === 'files'} />}
-        {data && (
-          <button
-            className={`btn claude-toggle${tab === 'console' ? ' claude-toggle-on' : ''}`}
-            onClick={() => switchTab(tab === 'console' ? beforeConsole.current : 'console')}
-            title={tab === 'console' ? 'Back to where you were' : 'Open the Claude console'}
-          >
-            {review.busy && <span className="spinner" />}
-            Claude
-            {review.busy && <span className="claude-timer">{formatDuration(runElapsed)}</span>}
-          </button>
-        )}
       </header>
 
       {error && <div className="banner banner-error">{error}</div>}
@@ -1663,169 +1647,108 @@ export const App = () => {
 
       {shownTicket && <TicketDialog id={shownTicket} project={hubProject?.ticket ?? null} onClose={() => setShownTicket(null)} />}
       {data && (
-        <div className={tab === 'console' ? 'page page-console' : 'page'}>
-          <div className={headOpen ? 'pr-head' : 'pr-head pr-head-collapsed'}>
-            {(prTickets.length > 0 || nextPr || hubProject) && (
-              <div className="pr-kicker">
-                {prTickets.map((id) => (
-                  <button className="pr-ticket" key={id} onClick={() => setShownTicket(id)} title="Read the ticket here: description, comments, and what Claude found and did">
-                    {id}
-                  </button>
-                ))}
-                {hubProject && (
-                  <a className="pr-kicker-link" href={projectLink(hubProject.ticket)}>
-                    {hubProject.title && hubProject.title !== hubProject.ticket ? hubProject.title : hubProject.ticket}
-                  </a>
-                )}
-                {nextPr && (
-                  <a className="pr-kicker-link" href={prLink(nextPr)}>
-                    Next: #{nextPr.number}
-                  </a>
-                )}
-              </div>
-            )}
-            <h1 title={headOpen ? undefined : `${data.pr.title} #${data.ref.number}`}>
-              {data.pr.title}{' '}
-              <a href={data.pr.url} target="_blank" rel="noreferrer">
-                #{data.ref.number}
-              </a>
-            </h1>
-            <div className="approve-row">
-              {approval && !isApproved && <span className="hub-text-changed">Changed since the commit you approved ({approval.sha.slice(0, 7)})</span>}
-              {!isApproved && openAsks > 0 && (
-                <button className="link-button hub-text-asks" onClick={showOpenAsks} title="Show Claude's questions">
-                  Claude waits for {openAsks} answer{openAsks === 1 ? '' : 's'}
+        <div className={tab === 'claude' && claudeView === 'chat' ? 'page page-console' : 'page'}>
+          <ConversationKeys active={tab === 'changes'} overLine={overCommentLine} />
+          <PrTop data={data} crumbs={crumbs} tickets={prTickets} onTicket={setShownTicket}>
+            <SessionChip
+              review={review}
+              branch={data.pr.headRef}
+              prRef={prKey}
+              project={hub ? (hubProject?.ticket ?? null) : hubFailure ? null : undefined}
+              open={sessionOpen}
+              onOpen={setSessionOpen}
+            />
+            <MoreMenu groups={moreItems} conversations={conversationCount} />
+          </PrTop>
+          <div className="pr-bar">
+            <div className="sf pr-tabs">
+              <Segmented
+                label="Tabs"
+                choices={[
+                  { value: 'changes', label: 'Changes' },
+                  { value: 'claude', label: 'Claude' },
+                  { value: 'github', label: 'GitHub' },
+                  ...(tab === 'walkthrough' ? [{ value: 'walkthrough' as const, label: 'Walkthrough page' }] : []),
+                ]}
+                value={tab}
+                onChange={(next) => switchTab(next)}
+              />
+              {explain.running && <span className="sf-muted">Writing the walkthrough page…</span>}
+              <span className="pr-read">
+                You read {doneLines} of {totalLines} lines
+              </span>
+              {canFocus && (
+                <button className="icon-button" onClick={toggleFocus} title={`Full screen${keyHint('fullScreen', 'fullScreenAlt')}`} aria-label="Full screen">
+                  <ScreenFullIcon size={16} />
                 </button>
               )}
-              {!isApproved && openAsks === 0 && review.replies.leftAsIs.length > 0 && (
-                <span className="muted">
-                  Claude left {review.replies.leftAsIs.length} comment{review.replies.leftAsIs.length === 1 ? '' : 's'} as is
-                </span>
-              )}
-              {mergeEntry && mergeEntry.state === 'queued' && !mergeEntry.needsYou && (
-                <span className="muted merge-note" title={mergeEntry.note}>
-                  In the merge queue: {mergeEntry.note}
-                </span>
-              )}
-              <PrActions busy={approving ? 'Saving…' : queueing ? 'Queueing…' : closing ? 'Closing…' : null} actions={prActions} />
-              {mergeError && <span className="hub-text-changed merge-note">{mergeError}</span>}
             </div>
-            <div className="pr-meta">
-              <span className={`state state-${data.pr.state}`}>
-                {STATE_ICON[data.pr.state]}
-                {data.pr.state}
-              </span>
-              <span>
-                <strong>{data.pr.author.login}</strong> {data.pr.state === 'merged' ? 'merged' : 'wants to merge'}{' '}
-                {data.pr.commits} commit{data.pr.commits === 1 ? '' : 's'} into{' '}
-                <span className="branch">{data.pr.baseRef}</span> from <span className="branch">{data.pr.headRef}</span>
-              </span>
-            </div>
-            {mergeEntry && (mergeEntry.state === 'stopped' || mergeEntry.needsYou) && (
-              <MergeStopped
-                note={mergeEntry.note}
-                stopped={mergeEntry.state === 'stopped'}
-                onRetry={(hint) => merges.retry(formatPrRef(data.ref), hint).then(() => undefined, failed)}
-              />
-            )}
-            <button
-              className="icon-button pr-head-toggle"
-              onClick={toggleHead}
-              title={headOpen ? 'Collapse to one row' : 'Show the full title, author and branches'}
-              aria-label={headOpen ? 'Collapse the PR header' : 'Expand the PR header'}
-              aria-expanded={headOpen}
-            >
-              {headOpen ? <ChevronUpIcon size={16} /> : <ChevronDownIcon size={16} />}
-            </button>
+            {barState && review.loaded ? <StateBar state={mergeFormOpen ? { ...barState, primary: null, side: barState.side.filter((action) => action.id !== 'tell-claude') } : barState} onAction={(id) => BAR_ACTIONS[id]()} /> : <div className="sf pr-state sf-muted">Loading the review…</div>}
           </div>
-            <nav className="tabs">
-              <button className={tab === 'conversation' ? 'tab tab-on' : 'tab'} onClick={() => switchTab('conversation')}>
-                <CommentDiscussionIcon size={16} />
-                Conversation
-                <span className="counter">{timeline ? countComments(timeline) : '…'}</span>
-              </button>
-              <button className={tab === 'files' ? 'tab tab-on' : 'tab'} onClick={() => switchTab('files')}>
-                <FileDiffIcon size={16} />
-                Files changed
-                <span className="counter">{data.pr.changedFiles}</span>
-              </button>
-              <button className={tab === 'cycles' ? 'tab tab-on' : 'tab'} onClick={() => switchTab('cycles')}>
-                <ChecklistIcon size={16} />
-                Review cycles
-                <span className="counter">{review.state.cycles.length}</span>
-              </button>
-              <button className={tab === 'explain' ? 'tab tab-on' : 'tab'} onClick={() => switchTab('explain')}>
-                <BookIcon size={16} />
-                Explain diff
-                {explain.running && <span className="spinner" title="Claude is writing the explanation" />}
-                {explain.news === 'ready' && <span className="tab-news tab-news-ready" title="The explanation is ready" aria-label="ready" />}
-                {explain.news === 'failed' && <span className="tab-news tab-news-failed" title="The explanation failed" aria-label="failed" />}
-              </button>
-              <button className={tab === 'console' ? 'tab tab-on' : 'tab'} onClick={() => switchTab('console')}>
-                <TerminalIcon size={16} />
-                Console
-                {review.busy && <span className="spinner" />}
-              </button>
-              <span className="tabs-stat">
-                <span className="add">+{data.pr.additions}</span> <span className="del">-{data.pr.deletions}</span>
-              </span>
-            </nav>
+          {focus && (
+            <button className="pr-focus-float" onClick={toggleFocus} title={`Leave full screen${keyHint('leaveFullScreen', 'fullScreen', 'fullScreenAlt')}`} aria-label="Leave full screen" aria-pressed>
+              <ScreenNormalIcon size={16} />
+            </button>
+          )}
+          {mergeError && <div className="banner banner-error">{mergeError}</div>}
+          {mergeFormOpen && mergeEntry && <MergeAnswer note={mergeEntry.lastFix ?? mergeEntry.note} onRetry={retryMerge} onClose={() => setAnsweringMerge(false)} />}
 
-          <div hidden={tab !== 'conversation'}>
+          <div hidden={tab !== 'github'}>
+            <PrMeta data={data} />
             <Conversation data={data} items={timeline} error={timelineError} />
           </div>
 
-          {tab === 'cycles' && (
+          {tab === 'claude' && (
+            <div className="sf pr-claude-views">
+              <Segmented
+                label="Claude"
+                choices={[
+                  { value: 'chat', label: 'Conversation' },
+                  { value: 'cycles', label: `Review cycles (${review.state.cycles.length})` },
+                  { value: 'ordering', label: 'Ordering history' },
+                ]}
+                value={claudeView}
+                onChange={setClaudeView}
+              />
+            </div>
+          )}
+          {tab === 'claude' && claudeView === 'cycles' && (
             <CyclesTab
               review={review}
               pr={prKey}
               onReply={(text) => {
                 setChatDraft(text)
-                switchTab('console')
+                switchTab('claude', 'chat')
               }}
             />
           )}
+          {tab === 'claude' && claudeView === 'ordering' && (
+            <div className="cycles">
+              <OrderHistory entries={review.orderLog} pr={prKey} activeRunId={orderRunning ? (review.run?.id ?? null) : null} onStop={review.stop} onClose={review.closeOrder} />
+            </div>
+          )}
+          {tab === 'walkthrough' && <ExplainTab data={data} explain={explain} worktreePath={review.worktreePath} focus={explainFocus} onToggleFocus={toggleExplainFocus} />}
 
-          {tab === 'explain' && <ExplainTab data={data} explain={explain} worktreePath={review.worktreePath} focus={explainFocus} onToggleFocus={toggleExplainFocus} />}
-
-          {tab === 'console' && (
-            <ConsoleTab
-              review={review}
-              pr={prKey}
-              draft={chatDraft}
-              onDraft={setChatDraft}
-              onBack={() => switchTab(beforeConsole.current)}
-              focus={consoleFocus}
-              onToggleFocus={toggleExplainFocus}
-            />
+          {tab === 'claude' && claudeView === 'chat' && (
+            <ConsoleTab review={review} pr={prKey} draft={chatDraft} onDraft={setChatDraft} onBack={() => switchTab(beforeClaude.current)} focus={consoleFocus} onToggleFocus={toggleExplainFocus} />
           )}
 
-          <div className={`layout${sideHidden ? ' layout-wide' : ''}`} hidden={tab !== 'files'}>
+          <div className={`layout${sideHidden ? ' layout-wide' : ''}`} hidden={tab !== 'changes'}>
             {sidebarCollapsed && (!focus || filesFocus) && (
               <button className="sidebar-expand" onClick={toggleSidebar} title={`Show sidebar${keyHint('sidebar')}`} aria-label="Show sidebar">
                 <SidebarCollapseIcon size={16} />
               </button>
             )}
-            {sidebarCollapsed && filesMode === 'files' && (
-              <button className="sidebar-expand sidebar-expand-second" onClick={toggleFocus} title={filesFocusTitle} aria-label={filesFocus ? 'Leave full screen' : 'Full screen'} aria-pressed={filesFocus}>
-                {filesFocus ? <ScreenNormalIcon size={16} /> : <ScreenFullIcon size={16} />}
-              </button>
-            )}
             <div className="sidebar" hidden={sideHidden}>
               <div className="sidebar-top">
                 <div className="mode-switch">
+                  <button className={filesMode === 'review' ? 'mode-on' : ''} onClick={enterReview}>
+                    Steps
+                  </button>
                   <button className={filesMode === 'files' ? 'mode-on' : ''} onClick={() => setFilesMode('files')}>
                     Files
                   </button>
-                  <button className={filesMode === 'review' ? 'mode-on' : ''} onClick={enterReview}>
-                    Review
-                  </button>
                 </div>
-                {filesMode === 'files' && (
-                  <button className="icon-button" onClick={toggleFocus} title={filesFocusTitle} aria-label={filesFocus ? 'Leave full screen' : 'Full screen'} aria-pressed={filesFocus}>
-                    {filesFocus ? <ScreenNormalIcon size={16} /> : <ScreenFullIcon size={16} />}
-                  </button>
-                )}
                 <button className="icon-button" onClick={toggleSidebar} title={`Hide sidebar${keyHint('sidebar')}`} aria-label="Hide sidebar">
                   <SidebarExpandIcon size={16} />
                 </button>
@@ -1835,20 +1758,12 @@ export const App = () => {
               ) : (
                 <ReviewSidebar
                   review={review}
-                  branch={data.pr.headRef}
-                  prRef={formatPrRef(data.ref)}
-                  project={hub ? (hubProject?.ticket ?? null) : hubFailure ? null : undefined}
                   progressOf={sectionProgressOf}
-                  onGenerate={() =>
-                    sections ? setAskingReason(true) : startOrdering(`First order of cycle ${(review.cycle?.number ?? review.state.cycles.length + 1)}`)
-                  }
                   expectedOrderMs={expectedOrderMs}
                   hasOrderHistory={orderDurations.length > 0}
-                  lastOrderMs={lastOrderMs}
                   orderCheckNote={orderCheckNote}
                   overshotRepairId={overshotRepairId}
                   typeIndex={typeIndexState}
-                  onSend={() => review.sendReview()}
                 />
               )}
             </div>
@@ -1885,12 +1800,13 @@ export const App = () => {
                   </ActionButton>
                 </div>
               )}
-              {filesMode === 'review' && reviewStatus(false)}
               {!focus && !(review.busy && review.run?.kind === 'review') && (openAsks > 0 || !review.cycle?.sections || review.cycle.carried === true) && claudeReplies}
-              {filesMode === 'files' && ((review.busy && review.run?.kind === 'review') || review.held) && reviewStatus(true)}
-              {filesMode === 'review' && review.loaded && !section && !(review.busy && review.run?.kind === 'review') && !review.lastCycle?.finishedAt && (
+              {filesMode === 'review' && review.loaded && !section && (
                 <div className="empty">
-                  No review order yet. Pick a Claude session on the left and press “Generate review order”.
+                  {totalLines - doneLines} changed line{totalLines - doneLines === 1 ? '' : 's'} to read in {data.files.length} file{data.files.length === 1 ? '' : 's'}.{' '}
+                  <button className="link-button" onClick={() => setFilesMode('files')}>
+                    Show the files
+                  </button>
                 </div>
               )}
               {section && scoped && sections && (
@@ -1906,8 +1822,7 @@ export const App = () => {
                   onMarkViewed={markSectionViewed}
                   back={backTarget ? { title: backTarget.title, onBack: goBack } : null}
                   fields={fieldsControl}
-                  focus={focus}
-                  onToggleFocus={toggleFocus}
+                  travel={{ back: historyNow.cursor > 0, forward: historyNow.cursor < historyNow.entries.length - 1, go: travel }}
                 >
                   {data.files.map((file, index) => {
                     const diff = scoped.get(file.path)
@@ -1992,7 +1907,15 @@ export const App = () => {
       {toast && (
         <div className="toast" key={toast.id}>
           {toast.message}
-          {undoStack.current.length > 0 && <button onClick={undo}>Undo</button>}
+          {toast.undo && (
+            <ActionButton
+              onClick={async () => {
+                await toast.undo?.()
+              }}
+            >
+              Undo
+            </ActionButton>
+          )}
         </div>
       )}
     </div>
@@ -2002,53 +1925,19 @@ export const App = () => {
   )
 }
 
-const MergeStopped = ({ note, stopped, onRetry }: { note: string; stopped: boolean; onRetry: (hint: string) => Promise<void> }) => {
-  const [hint, setHint] = useState('')
-  const [open, setOpen] = useState(false)
-  const [sending, setSending] = useState(false)
-  const retry = () => {
-    setSending(true)
-    return onRetry(hint).finally(() => {
-      setSending(false)
-      setOpen(false)
-      setHint('')
-    })
-  }
-  return (
-    <section className="merge-stopped" aria-label={stopped ? 'Merge stopped' : 'The merge waits for you'}>
-      <div className="merge-stopped-head">
-        <b>{stopped ? 'Merge stopped' : 'The merge waits for you'}</b>
-        <span className="file-spacer" />
-        {!open && (
-          <>
-            <button className="btn" onClick={() => setOpen(true)}>
-              Tell Claude how
-            </button>
-            <ActionButton className="btn btn-primary" disabled={sending} onClick={retry} title="Claude tries again from the start: merges the base in, resolves the conflicts, gets the checks green, then it merges">
-              {sending ? 'Starting…' : 'Try again'}
-            </ActionButton>
-          </>
-        )}
-      </div>
-      <p className="merge-stopped-note">{note}</p>
-      {open && (
-        <div className="merge-stopped-form">
-          <textarea autoFocus rows={2} value={hint} onChange={(event) => setHint(event.target.value)} placeholder="For example: resolve the conflicts, keep master’s version of the generated files, then merge." aria-label="Your note for Claude" />
-          <div className="merge-stopped-actions">
-            <ActionButton className="btn btn-primary" disabled={sending} onClick={retry}>
-              {sending ? 'Starting…' : 'Try again with this'}
-            </ActionButton>
-            <button className="btn" onClick={() => setOpen(false)}>
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
-    </section>
-  )
-}
+const PrMeta = ({ data }: { data: PrData }) => (
+  <div className="pr-meta pr-meta-github">
+    <span className={`state state-${data.pr.state}`}>{data.pr.state}</span>
+    <span>
+      <strong>{data.pr.author.login}</strong> {data.pr.state === 'merged' ? 'merged' : 'wants to merge'} {data.pr.commits} commit{data.pr.commits === 1 ? '' : 's'} into <span className="branch">{data.pr.baseRef}</span> from{' '}
+      <span className="branch">{data.pr.headRef}</span> · <span className="add">+{data.pr.additions}</span> <span className="del">-{data.pr.deletions}</span>
+    </span>
+  </div>
+)
 
 const hoveredChangedRow = () => document.querySelector<HTMLElement>('.diff-row.diff-add:hover, .diff-row.diff-del:hover')
+
+const overCommentLine = () => Boolean(hoveredChangedRow()?.querySelector('.add-comment:not(.ask-button)'))
 
 const useLineKeys = (active: boolean) => {
   useEffect(() => {
@@ -2064,32 +1953,4 @@ const useLineKeys = (active: boolean) => {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [active])
-}
-
-const ConversationsToggle = ({ count, active }: { count: number; active: boolean }) => {
-  const { all, setAll } = useCollapse()
-  const hidden = all === true
-  useEffect(() => {
-    if (!active) return
-    const onKey = (event: KeyboardEvent) => {
-      if (!keyPressed('toggleConversations', event)) return
-      if (document.querySelector('.menu-backdrop, .dialog-backdrop')) return
-      if (keyPressed('commentLine', event) && hoveredChangedRow()?.querySelector('.add-comment:not(.ask-button)')) return
-      event.preventDefault()
-      setAll(!hidden)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [active, hidden, setAll])
-  return (
-    <button
-      className={`btn conversations-toggle${hidden ? ' claude-toggle-on' : ''}`}
-      onClick={() => setAll(!hidden)}
-      disabled={count === 0}
-      title={hidden ? 'Show all conversations (c)' : 'Collapse all conversations to one line (c)'}
-    >
-      <CommentIcon size={16} />
-      {hidden ? 'Show' : 'Hide'} {count}
-    </button>
-  )
 }

@@ -6,21 +6,17 @@ import { REPLY_KIND } from '../review/types'
 import { useCollapsed } from './Collapse'
 import { CommentComposer, PendingMessage } from './Comments'
 import { ClaudeText } from './Markdown'
-import { ActionButton } from './ActionButton'
 
 interface Props {
   cycle: number | null
   asks: ReplyRow[]
   leftAsIs: ReplyRow[]
-  pendingCount: number
-  canSend: boolean
   onJump: (row: ReplyRow) => void
   onAnswer: (threadId: number, text: string) => void
   onAskNow: (threadId: number, text: string) => unknown
   replyingId: number | null
   onEdit: (commentId: number, text: string) => void
   onDelete: (commentId: number) => void
-  onSend: () => unknown
 }
 
 interface RowProps extends Pick<Props, 'onJump' | 'onAnswer' | 'onAskNow' | 'replyingId' | 'onEdit' | 'onDelete'> {
@@ -91,7 +87,7 @@ const Row = ({ row, placeholder, submitLabel, onJump, onAnswer, onAskNow, replyi
   )
 }
 
-export const ClaudeReplies = ({ cycle, asks, leftAsIs, pendingCount, canSend, onJump, onAnswer, onAskNow, replyingId, onEdit, onDelete, onSend }: Props) => {
+export const ClaudeReplies = ({ cycle, asks, leftAsIs, onJump, onAnswer, onAskNow, replyingId, onEdit, onDelete }: Props) => {
   const [collapsed, toggle] = useCollapsed(`claude-replies:${cycle ?? 0}`, false)
   const [leftCollapsed, toggleLeft] = useCollapsed(`claude-left:${cycle ?? 0}`, asks.length > 0)
   if (asks.length === 0 && leftAsIs.length === 0) return null
@@ -114,12 +110,6 @@ export const ClaudeReplies = ({ cycle, asks, leftAsIs, pendingCount, canSend, on
           {asks.length > 0 && open === 0 && 'Send review delivers them.'}
           {open > 0 && 'Claude changed nothing for these and waits. Answers are sent together with Send review.'}
         </span>
-        <span className="file-spacer" />
-        {pendingCount > 0 && (
-          <ActionButton className="btn btn-primary" onClick={() => onSend()} disabled={!canSend}>
-            Send review ({pendingCount})
-          </ActionButton>
-        )}
       </div>
       {!collapsed && (
         <>

@@ -9,7 +9,7 @@ const rows: [PrStateId, Partial<PrFacts>, string, string | null, string[]][] = [
   ['run-stopped', { stoppedRun: { what: 'Your review' } }, 'Run stopped by a restart', 'Resume', ['Open log']],
   ['run-failed', { failedRun: { what: 'Your review', error: 'boom', canRetry: true } }, 'Run failed', 'Try again', ['Open log']],
   ['checks-failed', { checks: { state: 'failed' } }, 'Checks failed', 'Try again', []],
-  ['merge-stopped', { merge: { state: 'stopped', note: 'needs a decision' }, approval: 'current' }, 'Merge stopped', 'Resolve', ['Stop merging']],
+  ['merge-stopped', { merge: { state: 'stopped', note: 'needs a decision' }, approval: 'current' }, 'Merge stopped', 'Try again', ['Tell Claude how', 'Stop merging']],
   ['update-stopped', { updateStopped: { note: 'conflict in return.go' } }, 'Update stopped · conflict', 'Let Claude resolve it', []],
   ['order-failed', { order: null, orderFailed: { error: 'no json' } }, 'Order failed', 'Reorder…', ['Open log']],
   ['question', { questions: 2 }, 'Question from Claude', 'Answer (2)', []],
@@ -60,7 +60,11 @@ describe('the state of a PR', () => {
   })
 
   it('a draft says so but does not hide the review', () => {
-    expect(prState({ ...ready, state: 'draft' })).toMatchObject({ id: 'in-review', notes: ['Draft'], sub: 'All 5 steps viewed · 0 requests · draft until the queue marks it ready' })
+    expect(prState({ ...ready, state: 'draft' })).toMatchObject({ id: 'in-review', notes: [], sub: 'All 5 steps viewed · 0 requests · draft until the queue marks it ready' })
+  })
+
+  it('a queued draft is merging: the queue marks it ready', () => {
+    expect(prState({ ...ready, state: 'draft', approval: 'current', merge: { state: 'queued', note: 'checks are running' } })).toMatchObject({ id: 'merging' })
   })
 
   it('replies are read before the next order is followed', () => {
@@ -74,7 +78,7 @@ describe('the state of a PR', () => {
 
   it('leaves failed checks to the merge queue and to a running turn', () => {
     expect(prState({ ...quiet, approval: 'current', merge: { state: 'queued', note: '' }, checks: { state: 'failed' } })).toMatchObject({ id: 'merging', notes: ['Checks failed'] })
-    expect(prState({ ...quiet, checks: { state: 'failed', beingFixed: true }, working: { what: '', forMs: 0, tools: 0 } })).toMatchObject({ id: 'working', notes: ['In review', 'Checks failed'] })
+    expect(prState({ ...quiet, checks: { state: 'failed', beingFixed: true }, working: { what: '', forMs: 0, tools: 0 } })).toMatchObject({ id: 'working', notes: ['Checks failed'] })
   })
 
   it('a review waiting for a busy session says it goes out by itself', () => {

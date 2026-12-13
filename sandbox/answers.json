@@ -1,1 +1,101 @@
-[]
+[
+ {
+  "match": "New commits landed after you made the review order",
+  "make": "place",
+  "text": "Placed the new lines.",
+  "delayMs": 1200
+ },
+ {
+  "match": "#14737.*Split the code I still have to review into ordered review sections.*return_test\\.go",
+  "text": "Here is the order of the new lines.\n\n```json\n{\"sections\": [{\"id\": \"return\", \"parent\": null, \"title\": \"returnInvoice\", \"what\": \"The error of the ledger now names the invoice.\", \"calledBy\": [\"ReturnHandler.Handle\"], \"context\": [], \"ranges\": [{\"path\": \"services/billing/return.go\", \"start\": 1, \"end\": 18}]}, {\"id\": \"test\", \"parent\": \"return\", \"title\": \"returnInvoice test\", \"what\": \"The error names the invoice.\", \"calledBy\": [\"returnInvoice\"], \"context\": [{\"path\": \"services/billing/return.go\", \"start\": 10, \"end\": 18}], \"ranges\": [{\"path\": \"services/billing/return_test.go\", \"start\": 1, \"end\": 6}]}]}\n```",
+  "delayMs": 1500
+ },
+ {
+  "match": "#14737.*Split the code I still have to review into ordered review sections.*route\\.go",
+  "text": "Here is the order.\n\n```json\n{\"sections\": [{\"id\": \"route\", \"parent\": null, \"title\": \"POST /returns route\", \"what\": \"Registers the endpoint that returns an invoice.\", \"calledBy\": [\"The Return button on the invoice page\"], \"context\": [], \"ranges\": [{\"path\": \"services/returns/route.go\", \"start\": 1, \"end\": 6}]}, {\"id\": \"handle\", \"parent\": \"route\", \"title\": \"ReturnHandler.Handle\", \"what\": \"Loads the invoice and returns it.\", \"calledBy\": [\"POST /returns\"], \"context\": [], \"ranges\": [{\"path\": \"services/returns/handler.go\", \"start\": 1, \"end\": 13}]}, {\"id\": \"return\", \"parent\": \"handle\", \"title\": \"returnInvoice\", \"what\": \"Refuses an invoice that cannot be returned, reverses its ledger entries and sends the email.\", \"calledBy\": [\"ReturnHandler.Handle\"], \"context\": [], \"ranges\": [{\"path\": \"services/billing/return.go\", \"start\": 8, \"end\": 20}]}, {\"id\": \"reverse\", \"parent\": \"return\", \"title\": \"ledger.Reverse\", \"what\": \"Writes the opposite entries of the invoice.\", \"calledBy\": [\"returnInvoice\"], \"context\": [], \"ranges\": [{\"path\": \"services/ledger/reverse.go\", \"start\": 1, \"end\": 10}]}, {\"id\": \"email\", \"parent\": \"return\", \"title\": \"emailReturned\", \"what\": \"Tells the client that the invoice was returned.\", \"calledBy\": [\"returnInvoice\"], \"context\": [], \"ranges\": [{\"path\": \"services/email/returned.go\", \"start\": 1, \"end\": 5}]}, {\"id\": \"fixtures\", \"parent\": \"return\", \"title\": \"returnFixtures\", \"what\": \"Renames the fixtures of the return tests.\", \"calledBy\": [\"the tests of returnInvoice\"], \"context\": [{\"path\": \"services/billing/return.go\", \"start\": 10, \"end\": 18}], \"ranges\": [{\"path\": \"services/returns/fixtures_test.go\", \"start\": 1, \"end\": 12}, {\"path\": \"services/billing/status_test.go\", \"start\": 1, \"end\": 45}]}]}\n```",
+  "tools": [
+   {
+    "name": "Bash",
+    "input": {
+     "command": "git diff origin/ret-s2...HEAD"
+    }
+   }
+  ],
+  "delayMs": 1500
+ },
+ {
+  "match": "Split the code I still have to review into ordered review sections",
+  "make": "order",
+  "text": "Here is the order.",
+  "delayMs": 1200
+ },
+ {
+  "match": "^Review cycle .*#14737.*Wrap this error",
+  "make": "review",
+  "text": "All done.",
+  "reply": "Wrapped with `fmt.Errorf(\"reverse invoice %s: %w\", inv.ID, err)` and added a test.",
+  "summary": "Wrapped the ledger error with the invoice id and added a test.",
+  "tools": [
+   {
+    "name": "Read",
+    "input": {
+     "file_path": "services/billing/return.go"
+    }
+   },
+   {
+    "name": "Edit",
+    "input": {
+     "file_path": "services/billing/return.go"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "go test ./services/billing/..."
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "git push origin ret-s3"
+    }
+   }
+  ],
+  "stepMs": 500,
+  "delayMs": 2000,
+  "push": {
+   "number": 14737,
+   "name": "wrap-error",
+   "files": [
+    {
+     "path": "services/billing/return.go",
+     "status": "modified",
+     "patch": "@@ -2,13 +2,17 @@ package billing\n \n import (\n \t\"context\"\n+\t\"fmt\"\n \n \t\"anchor/ledger\"\n )\n \n func returnInvoice(ctx context.Context, inv Invoice) error {\n-\tif inv.Status != Paid {\n+\tif !inv.CanReturn() {\n \t\treturn ErrNotReturnable\n \t}\n-\treturn nil\n+\tif err := ledger.Reverse(ctx, inv.ID); err != nil {\n+\t\treturn fmt.Errorf(\"reverse invoice %s: %w\", inv.ID, err)\n+\t}\n+\treturn emailReturned(ctx, inv)\n }",
+     "content": "package billing\n\nimport (\n\t\"context\"\n\t\"fmt\"\n\n\t\"anchor/ledger\"\n)\n\nfunc returnInvoice(ctx context.Context, inv Invoice) error {\n\tif !inv.CanReturn() {\n\t\treturn ErrNotReturnable\n\t}\n\tif err := ledger.Reverse(ctx, inv.ID); err != nil {\n\t\treturn fmt.Errorf(\"reverse invoice %s: %w\", inv.ID, err)\n\t}\n\treturn emailReturned(ctx, inv)\n}\n"
+    },
+    {
+     "path": "services/billing/return_test.go",
+     "status": "added",
+     "patch": "@@ -0,0 +1,6 @@\n+package billing\n+\n+func TestReturnInvoiceNamesTheInvoice(t *testing.T) {\n+\terr := returnInvoice(ctx, unreversable(\"inv-7\"))\n+\trequire.ErrorContains(t, err, \"inv-7\")\n+}",
+     "content": "package billing\n\nfunc TestReturnInvoiceNamesTheInvoice(t *testing.T) {\n\terr := returnInvoice(ctx, unreversable(\"inv-7\"))\n\trequire.ErrorContains(t, err, \"inv-7\")\n}\n"
+    }
+   ]
+  }
+ },
+ {
+  "match": "^Review cycle ",
+  "make": "review",
+  "text": "All done.",
+  "delayMs": 1500
+ },
+ {
+  "match": "retry on a timeout",
+  "text": "No. It fails fast; the caller retries through the job queue (`jobs/retry.go:41`).",
+  "delayMs": 800
+ },
+ {
+  "match": "Question: [^\\n]*(clearer name|rename)",
+  "text": "Yes, a clearer name helps the reader.\n\nREVIEW-REQUEST: Rename `Reverse` to `ReverseEntries` in services/ledger/reverse.go and update its callers.",
+  "delayMs": 800
+ }
+]

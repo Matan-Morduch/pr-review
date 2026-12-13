@@ -1,7 +1,6 @@
-import { ScreenFullIcon, ScreenNormalIcon } from '@primer/octicons-react'
 import { useEffect, useRef } from 'react'
 import { explainPageUrl, type PrData } from '../api'
-import { keyHint, keyPressed } from '../lib/settings'
+import { keyPressed } from '../lib/settings'
 import type { KeyPress } from '../lib/shortcuts'
 import { formatDuration, useElapsed } from '../lib/duration'
 import { timeAgo } from '../lib/time'
@@ -61,7 +60,7 @@ export const ExplainTab = ({ data, explain, worktreePath, focus, onToggleFocus }
   return (
     <div className="explain">
       <header className="explain-head">
-        <strong>Explain diff</strong>
+        <strong>Walkthrough page</strong>
         {page && (
           <span className={stale ? 'hub-text-changed' : 'muted'}>
             Generated {timeAgo(page.generatedAt)} at {page.headSha.slice(0, 7)}
@@ -74,20 +73,9 @@ export const ExplainTab = ({ data, explain, worktreePath, focus, onToggleFocus }
             Stop
           </button>
         ) : (
-          <ActionButton className={page && !stale ? 'btn' : 'btn btn-primary'} onClick={() => explain.generate(worktreePath)} disabled={starting || view === null}>
+          <ActionButton className="btn" onClick={() => explain.generate(worktreePath)} disabled={starting || view === null}>
             {starting ? 'Starting…' : page ? 'Generate again' : 'Generate'}
           </ActionButton>
-        )}
-        {page && (
-          <button
-            className="icon-button"
-            onClick={onToggleFocus}
-            title={focus ? `Leave full screen${keyHint('leaveFullScreen', 'fullScreen', 'fullScreenAlt')}` : `Full screen: only the explanation${keyHint('fullScreen', 'fullScreenAlt')}`}
-            aria-label={focus ? 'Leave full screen' : 'Full screen'}
-            aria-pressed={focus}
-          >
-            {focus ? <ScreenNormalIcon size={16} /> : <ScreenFullIcon size={16} />}
-          </button>
         )}
       </header>
       {error && <div className="banner banner-error">{error}</div>}
@@ -96,14 +84,14 @@ export const ExplainTab = ({ data, explain, worktreePath, focus, onToggleFocus }
         <div className="review-status review-status-working">
           <div className="review-status-title">
             <span className="spinner" />
-            Claude is writing the explanation · {formatDuration(elapsed)}
+            Claude is writing the walkthrough page · {formatDuration(elapsed)}
           </div>
-          <div className="muted review-status-tool">{latestTool ?? 'This usually takes several minutes. You can leave this tab; it keeps going.'}</div>
+          <div className="muted review-status-tool">{latestTool ?? 'This usually takes several minutes. You can leave this page; it keeps going.'}</div>
         </div>
       )}
       {view && !page && !running && (
         <div className="empty">
-          No explanation yet. Generate runs the explain-diff skill on this PR's machine and shows the page here: background, intuition with diagrams, a
+          No walkthrough page yet. Generate runs the explain-diff skill on this PR's machine and shows the page here: background, intuition with diagrams, a
           code walkthrough and a five-question quiz.
         </div>
       )}

@@ -19,6 +19,7 @@ import { afterMergeFix, cancelMerge, retryMerge, closePr, isMergeFixFollowUp, li
 import { afterReviewRun, closeFailedReview } from './afterReview.ts'
 import { HELD_CHECK_MS, heldReviewRefs, noteHeld, retryHeldReview } from './heldReviews.ts'
 import { loadPrChecks } from './prChecks.ts'
+import { sessionContext } from './sessionContext.ts'
 import { changeImprovement, listImprovements } from './improvements.ts'
 import { browserMayStart } from '../src/lib/runPolicy.ts'
 import { activeRuns, broadcastQueued, currentRun, fromBrowser, isValidRunRequest, type OnFinish, REMOTE_PATH, resumeKeptRuns, runningKeys, type RunRequest, startRun, stopRun, subscribe, UUID } from './claude.ts'
@@ -827,6 +828,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     if (body.kind !== 'review') return { run: startRun(key, body) }
     return { run: startReviewRun(ref, body, isAfterReview(askedAfter) ? askedAfter : null) }
   }
+  if (url.pathname === '/claude/context' && req.method === 'GET') return sessionContext(url.searchParams.get('session') ?? '')
   if (url.pathname === '/claude/transcript' && req.method === 'GET') {
     const cwd = url.searchParams.get('path') ?? ''
     const sessionId = url.searchParams.get('session') ?? ''

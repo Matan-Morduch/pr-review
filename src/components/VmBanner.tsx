@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchMachineStatuses, type MachineStatus } from '../api'
+import { publishMachineStatuses } from '../lib/machinesDown'
 import { clearNotice, setNotice } from '../lib/notices'
 import { useTopic } from '../lib/stream/useTopic'
 
@@ -25,6 +26,7 @@ export const VmWatch = () => {
     return fetchMachineStatuses(fresh)
       .then((answer) => {
         setStatuses(answer.statuses)
+        publishMachineStatuses(answer.statuses)
         setNotices(answer.notices ?? [])
       })
       .catch(() => undefined)
