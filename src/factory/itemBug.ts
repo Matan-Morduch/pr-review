@@ -14,13 +14,27 @@ export interface Finding {
   summary: string
   example: string
   at: string | null
+  // When Claude is not sure: what fits the evidence, and the check it would do next.
+  causes?: { cause: string; evidence: string }[]
+  next?: string
 }
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
 const act = (label: string, name: ItemAction['do'], data?: Record<string, string>): ItemAction => ({ label, do: name, ...(data ? { data } : {}) })
 
+const causesOf = (value: unknown): NonNullable<Finding['causes']> =>
+  (Array.isArray(value) ? value : []).flatMap((entry) => {
+    const { cause, evidence } = (typeof entry === 'object' && entry !== null ? entry : {}) as Record<string, unknown>
+    return text(cause).trim() ? [{ cause: text(cause).trim(), evidence: text(evidence).trim() }] : []
+  }).slice(0, 5)
+
+// A finding that is sure has one cause, and that is its summary.
+const unsure = (sure: boolean, causes: NonNullable<Finding['causes']>, next: string) => (sure ? {} : { ...(causes.length > 0 ? { causes } : {}), ...(next.trim() ? { next: next.trim() } : {}) })
+
 export const findingOfJob = (job: Job | null): Finding | null =>
-  job?.result ? { area: job.result.area === 'backend' || job.result.area === 'frontend' ? job.result.area : 'unclear', sure: job.result.sure === true, summary: text(job.result.summary), example: text(job.result.example), at: job.finishedAt } : null
+  job?.result
+    ? { area: job.result.area === 'backend' || job.result.area === 'frontend' ? job.result.area : 'unclear', sure: job.result.sure === true, summary: text(job.result.summary), example: text(job.result.example), at: job.finishedAt, ...unsure(job.result.sure === true, causesOf(job.result.causes), text(job.result.next)) }
+    : null
 
 export const closedTicket = (bug: Pick<BugTicket, 'stateType'>) => bug.stateType === 'completed' || bug.stateType === 'canceled'
 
@@ -33,11 +47,13 @@ const DOING: Partial<Record<Job['kind'], [ChildStage, string]>> = {
   chat: ['decide', 'answer you'],
 }
 
+const COUNT: Record<number, string> = { 2: 'Two', 3: 'Three', 4: 'Four', 5: 'Five' }
+
 const choices = (finding: Finding, owner: string | null): Pick<Candidate, 'stage' | 'what' | 'sub' | 'action' | 'more'> => {
   const fix = act('Fix it here', 'fix')
   const over = act('Hand over', 'hand-over')
   const no = act('Not a bug', 'not-a-bug')
-  if (!finding.sure || finding.area === 'unclear') return { stage: 'decide', what: 'pick a way forward · Claude is not sure', sub: 'No fix is drafted', action: act('Look deeper', 'look-into'), more: [fix, over, no] }
+  if (!finding.sure || finding.area === 'unclear') return { stage: 'decide', what: 'pick a way forward · Claude is not sure', sub: `${(finding.causes?.length ?? 0) > 1 ? `${COUNT[finding.causes?.length ?? 0] ?? finding.causes?.length} causes fit the evidence; no` : 'No'} fix is drafted`, action: act('Look deeper', 'look-into', finding.next ? { note: finding.next } : undefined), more: [] }
   if (finding.area === 'frontend') return { stage: 'decide', what: 'decide', sub: `Frontend${owner ? ` · ${owner} can take it` : ''}`, action: over, more: [fix, no] }
   return { stage: 'build', what: 'open a draft fix PR?', sub: 'Backend · confident', action: fix, more: [over, no] }
 }
@@ -46,7 +62,7 @@ const failedCheck = (bug: string, jobs: readonly Job[], pr: string): Candidate =
   const failed = failedChecksOf(bug, jobs)
   const revert = act(`Revert #${pr}`, 'revert', { pr })
   if (failed >= MAX_TRIES) return { who: 'you', stage: 'verify', urgency: 0, tone: 'stopped', what: `${failed} fixes did not hold`, sub: 'the app stops trying by itself', action: revert, more: [act('Fix again', 'fix-again', { pr })] }
-  return { who: 'you', stage: 'verify', urgency: 0, tone: 'stopped', what: `fix again (try ${failed + 1} of ${MAX_TRIES}) or revert #${pr}`, sub: 'The fix is in master and on demo', action: act('Fix again', 'fix-again', { pr }), more: [revert] }
+  return { who: 'you', stage: 'verify', urgency: 0, tone: 'stopped', what: `fix again (try ${failed + 1} of ${MAX_TRIES}) or revert #${pr}`, sub: 'The fix is in master and on demo · the app does not hold back the production deploy', action: act('Fix again', 'fix-again', { pr }), more: [revert] }
 }
 
 const rolloutCandidate = (rollout: Rollout | null, auto: boolean, pr: number): Candidate => {
@@ -123,7 +139,7 @@ export const bugParts = (world: World, bug: BugTicket, project: string): BugPart
 const AREA: Record<string, Finding['area']> = { fix: 'backend', ticket: 'frontend' }
 
 export const findingOfAlert = (item: WorkFacts): Finding | null =>
-  item.alert ? { area: AREA[item.alert.next] ?? 'unclear', sure: item.alert.confidence === 'sure', summary: item.alert.why || item.alert.cause || item.alert.summary, example: '', at: item.step?.finishedAt ?? null } : null
+  item.alert ? { area: AREA[item.alert.next] ?? 'unclear', sure: item.alert.confidence === 'sure', summary: item.alert.why || item.alert.cause || item.alert.summary, example: '', at: item.step?.finishedAt ?? null, ...unsure(item.alert.confidence === 'sure', item.alert.cause ? [{ cause: item.alert.cause, evidence: (item.alert.evidence ?? []).map((entry) => entry.fact).join(' · ') }] : [], item.alert.notChecked ?? '') } : null
 
 // An alert has no ticket yet, or its ticket is under no project, so only its own file says where it stands.
 export const alertParts = (world: World, item: WorkFacts, ticket: { state: string; stateType: string } | null): BugParts => {

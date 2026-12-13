@@ -378,8 +378,9 @@ export const machineLine = (machine: MachineRow, runs: readonly RunRow[], now: n
   const [running, queued] = [here('running'), here('queued')]
   const waiting = queued > 0 && `${queued} queued run${s(queued)} wait${queued === 1 ? 's' : ''} for it`
   if (!machine.reachable) {
-    const waits = machine.waits.length > 0 ? `not answering · ${firstOf(machine.waits)} wait${machine.waits.length === 1 ? 's' : ''} for it` : 'not answering'
-    return { tone: 'stopped', title: machine.name, pill: 'Unreachable', detail: joined([waits, running > 0 && `${running} run${s(running)} there ${running === 1 ? 'is' : 'are'} picked up again when it answers`, waiting]) }
+    const since = machine.downSince ? `Unreachable since ${clockText(machine.downSince, now)}` : 'Unreachable'
+    const waits = machine.waits.length > 0 && `${firstOf(machine.waits)} wait${machine.waits.length === 1 ? 's' : ''} for it`
+    return { tone: 'stopped', title: machine.name, pill: 'Unreachable', detail: joined([since, waits, running > 0 && `${running} run${s(running)} there ${running === 1 ? 'is' : 'are'} picked up again when it answers`, waiting]) }
   }
   const detail = joined([
     `${running} run${s(running)}`,
@@ -460,10 +461,16 @@ const orNone = <T>(value: T | null, say: (value: T) => string) => (value === nul
 const roundText = (value: number) => (Number.isInteger(value) ? String(value) : value.toFixed(1))
 const percentOf = (part: number, all: number) => `${Math.round((part / all) * 100)}%`
 
+const daysFor = (ms: number) => (ms < 48 * HOUR ? lastedFor(ms) : `${Math.round(ms / (24 * HOUR))} days`)
+
 export const measureLines = ({ thisWeek, lastWeek }: WeekAnswer): MeasureLine[] => {
   const line = (name: string, say: (week: Measures) => string, more: string, bad = false): MeasureLine => ({ tone: bad ? 'you' : say(thisWeek) === NOTHING ? 'waiting' : 'done', name, value: say(thisWeek), detail: joined([more, `last week: ${say(lastWeek)}`]) })
   const demo = ({ demoChecks, demoFailed }: Measures) => (demoChecks > 0 ? percentOf(demoFailed, demoChecks) : NOTHING)
+  const { accepted, offered, reopened, reverted } = thisWeek.proposals
+  const wrong = [reopened > 0 && `${reopened} later reopened`, reverted > 0 && `${reverted} later reverted`].filter(Boolean).join(', ')
   return [
+    line('Ticket to merged', (week) => orNone(week.leadMs, daysFor), 'from the new ticket to its merge, the middle PR'),
+    line('Proposals accepted', (week) => (week.proposals.offered > 0 ? `${week.proposals.accepted} of ${week.proposals.offered}` : NOTHING), offered > 0 ? wrong || (accepted > 0 ? 'none later reopened or reverted' : 'you said no to all of them') : 'what Autopilot asked you', reopened + reverted > 0),
     line('Clicks per PR', (week) => orNone(week.clicksPerPr, roundText), 'from opening to merged, the middle PR'),
     line('Wait in the Inbox', (week) => orNone(week.blockedWaitMs, lastedFor), 'how long a Blocked on you item waits, the middle one'),
     line('Check on demo fail rate', demo, thisWeek.demoChecks > 0 ? `${thisWeek.demoFailed} of ${thisWeek.demoChecks} checks found the bug still there` : 'fixes that did not work on demo'),

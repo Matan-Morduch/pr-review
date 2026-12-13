@@ -9,6 +9,8 @@ import { type InboxAction, type InboxRow, type InboxView, type SnoozedRow, withT
 import { call, useResource } from '../shell/api'
 import { placeLink } from '../shell/routes'
 import { Btn, Chips, Empty, Group, Label, LinkBtn, Menu, Pill, Row, Sheet, showToast, Strip, Title } from '../ui/kit'
+import { undoEvent } from '../AskNextTime'
+import { policyOfEvent } from '../events'
 import { awayNews, awayText, readVisit, visitNow } from './away'
 import './inbox.css'
 
@@ -100,8 +102,7 @@ const Away = () => {
                     <Btn
                       look="ghost"
                       onClick={async () => {
-                        const { text: said } = await call<{ text: string }>('/events/undo', { id: event.id })
-                        showToast(said)
+                        await undoEvent(event.id, policyOfEvent(event))
                         await reload()
                       }}
                     >

@@ -173,7 +173,8 @@ const planOf = async (of: string): Promise<MovePlan> => {
   const others = loads.filter((load) => load.id !== scope.from.id)
   const best = recommendMachine(others)
   const up = machines.filter((machine) => others.some((load) => load.id === machine.id && load.reachable)).sort((left, right) => Number(right.id === best) - Number(left.id === best))
-  const down = status.state !== 'ok'
+  // Whichever looked last: the load is read for the list of machines anyway.
+  const down = status.state !== 'ok' || loads.some((load) => load.id === scope.from.id && !load.reachable)
   const hosts = new Set(activeRuns().flatMap((run) => (run.host === scope.from.host ? [run.key] : [])))
   return {
     from: { id: scope.from.id, name: scope.from.name, down, since: loads.find((load) => load.id === scope.from.id)?.downSince ?? status.since ?? null, detail: status.detail },

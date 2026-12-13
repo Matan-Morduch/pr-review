@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto'
 import { isTestRepo } from '../src/hub/devtest.ts'
 import { childrenToReopen, closesState, type LinearChild, openChildren } from '../src/hub/keepChildrenOpen.ts'
 import path from 'node:path'
-import { events } from './events.ts'
+import { events, readMergesWith } from './events.ts'
+import { mergedTickets } from '../src/factory/measures.ts'
 import { attachedTo } from './attachedPrs.ts'
 import {
   type Approval,
@@ -860,3 +861,5 @@ export const myOpenTickets = async (): Promise<OpenTicket[] | null> => {
   const data = await linearRequest<{ viewer: { assignedIssues: { nodes: { identifier: string; title: string; url: string; updatedAt: string; state: { name: string }; parent: { identifier: string; title: string; url: string } | null }[] } } }>(key, OPEN_TICKETS_QUERY, {})
   return data.viewer.assignedIssues.nodes.map((node) => ({ id: node.identifier, title: node.title, url: node.url, state: node.state.name, updatedAt: node.updatedAt, parent: node.parent ? { id: node.parent.identifier, title: node.parent.title, url: node.parent.url } : null }))
 }
+
+readMergesWith(async () => mergedTickets((await loadHub(false)).projects))

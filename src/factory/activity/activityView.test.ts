@@ -136,8 +136,8 @@ describe('watching', () => {
 describe('machines', () => {
   const machine: MachineRow = { id: 'homebox', name: 'homebox', reachable: true, problem: '', downSince: null, cpu: 0.62, freeMemGb: 12, freeDiskGb: null, sessions: 0, forInvestigations: false, waits: [], takesNew: false, backedUpAt: null, backupsOff: null }
   it('an unreachable machine is its own state and says what waits for it', () => {
-    const line = machineLine({ ...machine, reachable: false, waits: ['ANCR-8052'] }, [run({ machine: 'homebox', state: 'queued' }), run({ machine: 'homebox', state: 'queued' })], now)
-    expect(line).toMatchObject({ tone: 'stopped', pill: 'Unreachable', detail: 'not answering · ANCR-8052 waits for it · 2 queued runs wait for it' })
+    const line = machineLine({ ...machine, reachable: false, downSince: iso('09:52:00'), waits: ['ANCR-8052'] }, [run({ machine: 'homebox', state: 'queued' }), run({ machine: 'homebox', state: 'queued' })], now)
+    expect(line).toMatchObject({ tone: 'stopped', pill: 'Unreachable', detail: 'Unreachable since 09:52 · ANCR-8052 waits for it · 2 queued runs wait for it' })
     expect(downText({ ...machine, problem: 'ssh timed out', downSince: iso('09:52:00'), backedUpAt: iso('09:50:00') }, [run({ machine: 'homebox' })], now)).toEqual({ title: 'homebox is not answering', sub: 'since 09:52 · ssh timed out · 1 run cut off · unfinished work was last backed up at 09:50' })
   })
   it('a machine that answers says its load', () => {
@@ -178,12 +178,13 @@ describe('log', () => {
 })
 
 describe('this week', () => {
-  const week: Measures = { since: null, clicksPerPr: 23, mergedPrs: 2, blockedWaitMs: 40 * 60_000, doubleRuns: 0, runs: 9, cost: 8.2, costPerMergedPr: 4.1, demoChecks: 9, demoFailed: 1 }
+  const week: Measures = { since: null, clicksPerPr: 23, mergedPrs: 2, blockedWaitMs: 40 * 60_000, doubleRuns: 0, runs: 9, cost: 8.2, costPerMergedPr: 4.1, demoChecks: 9, demoFailed: 1, leadMs: 9 * 24 * 60 * 60_000, proposals: { accepted: 11, offered: 12, reopened: 1, reverted: 0 } }
   it('puts every measure beside last week', () => {
     const lines = measureLines({ thisWeek: week, lastWeek: { ...week, clicksPerPr: 41, demoChecks: 0, demoFailed: 0, blockedWaitMs: null } })
-    expect(lines.map(({ name, value }) => `${name}: ${value}`)).toEqual(['Clicks per PR: 23', 'Wait in the Inbox: 40 min', 'Check on demo fail rate: 11%', 'Cost per merged PR: $4.10', 'Double runs: 0'])
-    expect(lines[0].detail).toContain('last week: 41')
-    expect(lines[2].detail).toBe('1 of 9 checks found the bug still there · last week: nothing yet')
+    expect(lines.map(({ name, value }) => `${name}: ${value}`)).toEqual(['Ticket to merged: 9 days', 'Proposals accepted: 11 of 12', 'Clicks per PR: 23', 'Wait in the Inbox: 40 min', 'Check on demo fail rate: 11%', 'Cost per merged PR: $4.10', 'Double runs: 0'])
+    expect(lines[1].detail).toContain('1 later reopened')
+    expect(lines[2].detail).toContain('last week: 41')
+    expect(lines[4].detail).toBe('1 of 9 checks found the bug still there · last week: nothing yet')
   })
   it('says why Autopilot stands still', () => {
     expect([pauseText(null), pauseText({ paused: null, limit: null }), pauseText({ paused: 'x', limit: null }), pauseText({ paused: null, limit: { reached: 'budget' } })]).toEqual(['', 'Autopilot on', 'Autopilot paused', 'Autopilot paused: budget reached'])

@@ -3,6 +3,7 @@ import type { HubPr, HubProject, HubTicket } from '../hub/hub'
 import type { Job } from '../hub/jobs'
 import { emptyWork, type Slice } from '../work/work'
 import { EMPTY_WORLD, type WorkFacts, type World } from './itemWorld'
+import { findingOfJob } from './itemBug'
 import { readItems } from './items'
 import { nextStepOf, startableSlices } from './itemWork'
 
@@ -332,4 +333,12 @@ test('a closed feature that a later bug points at is back in Verify', () => {
   const found = item({ projects: [{ ...done, reopened: true }], automation: { 'AB-1': facts({ bugs: [bug] }) }, reopened: { 'AB-1': { by: 'XY-9', isBug: true, text: 'XY-9 points at #1', at: ago(1) } } })
   expect(found).toMatchObject({ stage: 'verify', group: 'active', next: { text: 'Next: you, look at XY-9, which reopened this', tone: 'stopped', action: { href: '?item=bug%3AXY-9' } } })
   expect(found.children.map((child) => child.ticket)).toEqual(['XY-9'])
+})
+
+test('a bug whose cause is not clear stops in Decide with the causes, the evidence and the next check', () => {
+  const result = { area: 'backend', sure: false, summary: 'The payout stays pending.', causes: [{ cause: 'The webhook arrived late', evidence: 'the log of 09:12' }, { cause: 'The retry job skipped it', evidence: 'no run for it' }, { evidence: 'nothing' }], next: 'read the retry job runs of the last 7 days' }
+  expect(findingOfJob(job({ result }))).toMatchObject({ sure: false, causes: [{ cause: 'The webhook arrived late', evidence: 'the log of 09:12' }, { cause: 'The retry job skipped it', evidence: 'no run for it' }], next: 'read the retry job runs of the last 7 days' })
+  expect(findingOfJob(job({ result: { ...result, sure: true } }))).not.toHaveProperty('causes')
+  const bug = item({ projects: [project([], [ticket('AB-9', { bug: true, parent: 'AB-1' })])], automation: { 'AB-1': facts() }, jobs: [job({ result })] }, 'bug:AB-9')
+  expect(bug).toMatchObject({ stage: 'decide', next: { text: 'Next: you, pick a way forward · Claude is not sure', sub: 'Two causes fit the evidence; no fix is drafted', action: { do: 'look-into', data: { note: 'read the retry job runs of the last 7 days' } } } })
 })

@@ -22,6 +22,7 @@ import { favoriteKey } from '../../hub/favorites'
 import { AutopilotHead } from '../AutopilotHead'
 import { Audits, Cards } from './Cards'
 import { Chat, type ItemChat } from './Chat'
+import { AskNextTime, undoEvent } from '../AskNextTime'
 import { CloseSheet } from './CloseSheet'
 import { Context } from './Context'
 import { DraftSheet, FindingCard, IdeaSoFar, TaskPlan } from './Kinds'
@@ -54,7 +55,7 @@ type Open = 'close' | 'run' | 'wait' | 'hold' | 'hand-over' | 'not-a-bug' | 'dra
 
 const FOLDED = 8
 
-const Timeline = ({ rows, act, undo }: { rows: TimelineRow[]; act: (action: ItemAction) => unknown; undo: (id: string) => Promise<void> }) => {
+const Timeline = ({ rows, act, undo }: { rows: TimelineRow[]; act: (action: ItemAction) => unknown; undo: (row: TimelineRow) => Promise<void> }) => {
   const [all, setAll] = useState(false)
   if (rows.length === 0) return null
   const shown = all ? rows : rows.slice(0, FOLDED)
@@ -71,8 +72,9 @@ const Timeline = ({ rows, act, undo }: { rows: TimelineRow[]; act: (action: Item
             detail={[row.detail, row.undoneAt ? 'undone' : '', row.at.startsWith('1970') ? '' : timeAgo(row.at)].filter(Boolean).join(' · ')}
             actions={
               <>
-                {row.undo && !row.undoneAt && <Btn onClick={() => undo(row.undo ?? '')}>Undo</Btn>}
-                {row.action && (row.action.do === 'open' && row.action.href ? <LinkBtn look="ghost" href={row.action.href} external={row.action.href.startsWith('http')}>{row.action.label}</LinkBtn> : <Btn look="ghost" onClick={() => act(row.action as ItemAction)}>{row.action.label}</Btn>)}
+                {row.undo && !row.undoneAt && <Btn onClick={() => undo(row)}>Undo</Btn>}
+                {row.undoneAt && row.policy && <AskNextTime policy={row.policy} />}
+                {row.action && (row.action.do === 'open' && row.action.href ? <LinkBtn look="ghost" href={row.action.href} external={/^(http|\/api\/)/.test(row.action.href)}>{row.action.label}</LinkBtn> : <Btn look="ghost" onClick={() => act(row.action as ItemAction)}>{row.action.label}</Btn>)}
               </>
             }
           />
@@ -193,7 +195,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
       case 'report':
         return document.getElementById('report')?.scrollIntoView({ block: 'start' })
       case 'fix':
-        return item.workId ? step('fix') : job({ kind: 'fix', subject: bug, input: { bug, context: finding?.summary ?? '' } })
+        return item.workId ? step('fix') : job({ kind: 'fix', subject: bug, input: { bug, context: [finding?.summary ?? '', info.cause ? `Matan picked this cause to fix: ${info.cause}` : ''].filter(Boolean).join('\n\n') } })
       case 'fix-again': {
         const check = allJobs.findLast((candidate) => candidate.kind === 'verify' && candidate.input.pr === info.pr)
         return job({ kind: 'fix', subject: bug, input: { bug, context: `The fix in pull request #${info.pr} did not solve it on demo: ${String(check?.result?.detail ?? '')}` } })
@@ -207,7 +209,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
         return setOpen('not-a-bug')
       case 'look-into':
         if (improvement && request) return job({ kind: 'research', subject: improvement.id, input: { id: improvement.id, title: request.title, detail: request.detail, link: request.link } })
-        return item.workId ? step('investigate') : job({ kind: 'investigate', subject: bug, input: { bug, note: 'Look deeper: the first look was not sure.' } })
+        return item.workId ? step('investigate') : job({ kind: 'investigate', subject: bug, input: { bug, note: info.note ? `The first look was not sure. Check this first: ${info.note}` : 'The first look was not sure. Look deeper.' } })
       case 'check': {
         if (info.rollout) return run(() => changeRollouts(owner ?? '', 'recheck', [info.rollout]))
         const rollout = automation.data?.rollouts.find((candidate) => String(candidate.number) === info.pr)
@@ -353,7 +355,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
         </div>
       )}
       {item.error && <div className="sf-card">{item.error}</div>}
-      {finding && <FindingCard finding={finding} />}
+      {finding && <FindingCard finding={finding} act={item.stage === 'decide' && item.next.who === 'you' ? perform : undefined} />}
       {wait && wait.state === 'answered' && wait.reply && (
         <section className="sf-card" aria-label="The answer">
           <h3>{wait.reply.who} answered</h3>
@@ -423,12 +425,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
       <Timeline
         rows={timeline}
         act={perform}
-        undo={(id) =>
-          run(async () => {
-            const { text } = await call<{ text: string }>('/events/undo', { id })
-            showToast(text)
-          })
-        }
+        undo={(row) => run(() => undoEvent(row.undo ?? '', row.policy))}
       />
     </div>
   )

@@ -82,3 +82,10 @@ export const openBlocked = (events: AppEvent[]): Map<string, string> => {
   }
   return open
 }
+
+export interface PolicyRow {
+  project: string
+  action: string
+}
+// Which row of the Autopilot table did it. Only what Autopilot does carries one.
+export const policyOfEvent = (event: Pick<AppEvent, 'data'>): PolicyRow | null => (typeof event.data?.project === 'string' && typeof event.data.action === 'string' ? { project: event.data.project, action: event.data.action } : null)

@@ -139,9 +139,10 @@ await scene('Machines: an unreachable one is its own state', async () => {
   await see(/\d runs? · CPU \d+%/, row('dev-vm'))
   await see('Up', row('dev-vm'))
   await see('investigations run here', row('anchor-mac'))
-  await see(/Unreachable since \d\d:\d\d/, row('homebox'))
+  await see('homebox is not answering')
+  await see(/Unreachable since \d\d:\d\d · .* waits? for it/, page.locator('[data-row="machine:homebox"]'))
   rmSync(path.join(folder, 'down', 'homebox'))
-  await row('homebox').getByRole('button', { name: 'Check again' }).click()
+  await page.getByRole('button', { name: 'Check again' }).click()
   await see('Up', row('homebox'))
 })
 await scene('The Log has every write and where it wrote; Undo moves the ticket back', async () => {

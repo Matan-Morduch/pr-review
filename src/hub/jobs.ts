@@ -132,11 +132,13 @@ const PROMPTS: Record<JobKind, PromptOf> = {
   investigate: (ticket, input) =>
     [
       `Investigate bug ticket ${input.bug} of project ${ticket} with the investigate skill. Read the ticket with its comments and attachments, reproduce on demo when you can, and find the cause in the code.`,
+      ...(input.note ? [`Matan asks for another look: ${input.note}`] : []),
       'Decide where the fix belongs: "backend" (Go services) or "frontend" (frontend packages and TypeScript services). Say "unclear" when you cannot tell.',
       'Explain it with one concrete example that a person who does not know the code can follow, with real values (names, amounts, the buttons clicked), written as two short numbered step lists under the headings "What happens today" and "What should happen": the same steps in both, and what the user sees at the end of each.',
       `When you reproduce it on a screen, save a screenshot of what the user sees, and a short video when the bug needs several steps, in ${input.mediaDir ?? '~/pr-review-media/run'} (create it); keep each video under 20 MB and name the files in the JSON by file name only.`,
       'Change nothing: no code, no ticket, no message.',
-      ENDING('{"area": "backend" | "frontend" | "unclear", "sure": true | false, "summary": "cause and the place in the code, two or three sentences", "example": "Today: … Expected: …, in two or three plain sentences with the real values", "media": [{"file": "", "caption": "one line saying what the picture shows"}]}'),
+      'Say "sure": true only when the evidence leaves one cause. When more than one cause fits, do not pick: list each with the evidence for it in "causes", and say in "next" the one check that would tell them apart.',
+      ENDING('{"area": "backend" | "frontend" | "unclear", "sure": true | false, "summary": "cause and the place in the code, two or three sentences", "causes": [{"cause": "only when not sure: one possible cause, one sentence", "evidence": "what speaks for it"}], "next": "only when not sure: the next check, one short sentence", "example": "Today: … Expected: …, in two or three plain sentences with the real values", "media": [{"file": "", "caption": "one line saying what the picture shows"}]}'),
     ].join('\n\n'),
   handover: (ticket, input, settings) =>
     [
@@ -144,7 +146,9 @@ const PROMPTS: Record<JobKind, PromptOf> = {
       input.only === 'message'
         ? `1. The ticket is already assigned in Linear and the finding is already posted there as a comment: change nothing in Linear. The finding: ${input.summary ?? 'see the ticket'}`
         : `1. In Linear, assign ${input.bug} to ${settings.fullstack ?? 'that person'} and add a comment with this finding: ${input.summary ?? 'see the ticket'}`,
-      `2. Send ${settings.fullstack ?? 'that person'} one short direct message in Slack with the ticket link and the finding. Write it as Matan would, plain and friendly.`,
+      input.message
+        ? `2. Send ${settings.fullstack ?? 'that person'} this direct message in Slack, word for word:\n${input.message}`
+        : `2. Send ${settings.fullstack ?? 'that person'} one short direct message in Slack with the ticket link and the finding. Write it as Matan would, plain and friendly.`,
       'Matan approved this message in advance: send it without showing a draft or waiting for an approval. Do not load the writing-slack-messages skill for it; the approval step of that skill does not apply to messages this app sends.',
       'If you cannot find exactly one matching person in Linear or Slack, do neither and say so.',
       ENDING('{"done": true | false, "detail": "what you did, or why not"}'),

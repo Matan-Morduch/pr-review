@@ -1,8 +1,9 @@
 import type { LogEntry } from '../hub/automation'
 import { worthShowing } from '../hub/automation'
+import { mediaUrl, jobMedia } from '../hub/devtest'
 import { JOB_TITLE, type Job, jobSummary } from '../hub/jobs'
 import { STEP_LABEL, type WorkItem } from '../work/work'
-import type { EventRow } from './events'
+import { type EventRow, policyOfEvent, type PolicyRow } from './events'
 import type { ItemAction, ItemDetail, ItemTone } from './itemTypes'
 import { jobsOfItem } from './items'
 import { prFactsOf, type World } from './itemWorld'
@@ -19,6 +20,8 @@ export interface TimelineRow {
   // Set when the row can be undone; the id goes to /api/events/undo.
   undo?: string
   undoneAt?: string | null
+  // The Autopilot row that did it, so an undone step can be set to Ask me.
+  policy?: PolicyRow
 }
 
 export interface SessionHealth {
@@ -50,20 +53,44 @@ const prOfEvent = (key: string): ItemAction | undefined => {
 
 const ROLLOUT = { waiting: 'moving', 'on-demo': 'done', blocked: 'stopped', 'gave-up': 'stopped' } as const
 
+// What to look at: the video of the case that failed, or of the whole run.
+const videoOf = (job: Job): string | null => {
+  const failed = (Array.isArray(job.result?.cases) ? (job.result.cases as { passed?: unknown; media?: unknown }[]) : []).filter((entry) => entry?.passed === false)
+  const file = [...failed.flatMap((entry) => jobMedia({ media: entry.media })), ...jobMedia(job.result ?? {})].find((entry) => /\.(webm|mp4)$/i.test(entry.file))?.file
+  return file ? mediaUrl(job.id, file) : null
+}
+
+const failedCases = (job: Job): string =>
+  (Array.isArray(job.result?.cases) ? (job.result.cases as { title?: unknown; passed?: unknown }[]) : [])
+    .filter((entry) => entry?.passed === false && typeof entry.title === 'string')
+    .map((entry) => entry.title)
+    .slice(0, 2)
+    .join(', ')
+
+const checkRow = (job: Job): Pick<TimelineRow, 'text' | 'detail'> | null => {
+  if (job.kind !== 'verify' || job.state !== 'done' || typeof job.result?.fixed !== 'boolean') return null
+  const detail = typeof job.result.detail === 'string' ? job.result.detail : ''
+  const failed = failedCases(job)
+  return job.result.fixed ? { text: 'Check on demo passed', detail } : { text: 'Check on demo failed', detail: [detail, failed && `failing case: ${failed}`].filter(Boolean).join(' · ') }
+}
+
 const jobRow = (job: Job): TimelineRow => {
   const running = job.state === 'queued' || job.state === 'running'
   const failed = job.state === 'failed' || (job.kind === 'verify' && job.result?.fixed === false)
   const url = typeof job.result?.prUrl === 'string' ? /github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(job.result.prUrl) : null
+  const video = job.kind === 'verify' && job.state === 'done' ? videoOf(job) : null
   const action: ItemAction | undefined = running
     ? { label: 'Watch', do: 'watch', data: { job: job.id } }
     : job.kind === 'devtest' && job.state === 'done'
       ? { label: 'Open the report', do: 'report', data: { job: job.id } }
+      : video
+        ? openLink(video, 'Watch the video')
       : url
         ? openLink(prHref({ repo: url[1], number: Number(url[2]) }))
         : job.kind === 'verify' && job.state === 'done' && job.result?.fixed !== true
           ? { label: 'Check again', do: 'check', data: { pr: job.input.pr ?? '' } }
           : undefined
-  return { id: `job:${job.id}`, at: job.finishedAt ?? job.startedAt ?? job.createdAt, tone: running ? 'moving' : failed && !job.stopped ? 'stopped' : 'done', text: JOB_TITLE[job.kind], detail: jobSummary(job), by: job.by, ...(action ? { action } : {}) }
+  return { id: `job:${job.id}`, at: job.finishedAt ?? job.startedAt ?? job.createdAt, tone: running ? 'moving' : failed && !job.stopped ? 'stopped' : 'done', text: JOB_TITLE[job.kind], detail: jobSummary(job), ...checkRow(job), by: job.by, ...(action ? { action } : {}) }
 }
 
 const workRows = (item: WorkItem): TimelineRow[] => {
@@ -91,7 +118,7 @@ const eventRow = (event: EventRow): TimelineRow => ({
   tone: 'done',
   text: event.text,
   by: event.by,
-  ...(event.undo ? { undo: event.id, undoneAt: event.undoneAt } : {}),
+  ...(event.undo ? { undo: event.id, undoneAt: event.undoneAt, ...(policyOfEvent(event) ? { policy: policyOfEvent(event) ?? undefined } : {}) } : {}),
   ...(event.pr ? { action: prOfEvent(event.pr) } : event.url ? { action: openLink(event.url) } : {}),
 })
 
@@ -131,7 +158,9 @@ export const timelineOf = (world: World, view: ItemDetail, events: readonly Even
         ...(wait.reply ? [{ id: `answer:${wait.reply.at}`, at: wait.reply.at, tone: 'you' as const, text: `${wait.reply.who} answered`, detail: wait.reply.text, by: 'app' as const, ...(wait.thread ? { action: openLink(wait.thread, 'Open the thread') } : {}) }] : []),
       ]
     : []
-  const said = events.filter(isMine).map(eventRow)
+  // A job has a row of its own, which also knows its video and what to do next.
+  const shown = new Set(jobs.map((job) => job.id))
+  const said = events.filter((event) => isMine(event) && !(event.type.startsWith('job.') && shown.has(String(event.data?.job)))).map(eventRow)
   // Newer log lines are events too, word for word; older ones exist only in the log.
   const known = new Set(said.map((row) => `${minute(row.at)} ${row.text}`))
   const logged = log.filter((entry) => worthShowing(entry) && isMine({ ticket: entry.ticket, text: entry.text })).filter((entry) => ![-1, 0, 1].some((off) => known.has(`${minute(entry.at) + off} ${entry.text}`)))

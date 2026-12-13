@@ -206,6 +206,9 @@ const loadOf = (machine: Machine, repo: string, fresh: boolean): Promise<Machine
     .then((load) => {
       loads.set(machine.id, load)
       loading.delete(machine.id)
+      // The pages that only know the status must hear it too.
+      const status = knownStatus(machine.host, Infinity, () => undefined)
+      if (status && (status.state === 'ok') !== load.reachable) void vmStatus(true, machine.host).then(() => bump('machines'))
       return load
     })
   loading.set(machine.id, check)
