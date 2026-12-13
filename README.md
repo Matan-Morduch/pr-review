@@ -289,3 +289,12 @@ An ordering run that never reported back is marked "lost" in Ordering history af
 - Only harmless timers run. `POST /api/sandbox/tick?name=merge-queue` runs one timer now; it exists only in the sandbox.
 - `node sandbox/from-data.mjs <copy of data> <folder>` makes a sandbox from a copy of real data instead.
 - `node e2e/pages.mjs` opens every page headless, takes screenshots and fails on an error.
+
+## The event log
+
+`data/events.jsonl` is one append-only file. The server adds a line whenever something happens: a run starts or ends (with its cost and how full the session is), a merge, a ticket move, a job, an Autopilot step.
+
+- `events.note({...})` in `server/events.ts` writes an event. Who did it is worked out by itself (`server/actor.ts`): `you` for a click, `app` for a timer or the end of a run.
+- An event with `undo` can be undone once with `POST /api/events/undo`. The undo checks first that nobody changed the ticket since.
+- `GET /api/events` reads it, with `ticket`, `pr`, `types`, `by`, `since` and `limit`. Counting events (clicks, waits, runs) are left out unless asked for.
+- `GET /api/events/measures` gives clicks per merged PR, the wait of things that need you, double runs and cost, for this week and last week.

@@ -3,6 +3,9 @@ import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import type { ServerResponse } from 'node:http'
 import path from 'node:path'
+import { actingAs } from './actor.ts'
+import { events } from './events.ts'
+import { createDoubleCheck, usageOf } from '../src/factory/runFacts.ts'
 import { queuedView } from './runQueue.ts'
 import { DATA_DIR } from './store.ts'
 import { shellQuote, SSH_HOST, SSH_TARGET, sshArgs } from './vm.ts'
@@ -205,14 +208,19 @@ export const resumeKeptRuns = (onFinishFor: (key: string, run: RunView, followUp
   return resumed
 }
 
-export const startRun = (key: string, request: RunRequest, onFinish?: OnFinish, followUp?: unknown): RunView =>
-  drive(
+const isDouble = createDoubleCheck()
+
+export const startRun = (key: string, request: RunRequest, onFinish?: OnFinish, followUp?: unknown): RunView => {
+  events.note({ type: 'run.started', text: `${request.kind} started`, data: { key, kind: request.kind, host: request.host ?? SSH_HOST } })
+  if (isDouble(key, request.kind, request.prompt, Date.now())) events.note({ type: 'run.double', text: `${request.kind} started twice`, data: { key, kind: request.kind } })
+  return drive(
     key,
     { id: randomUUID(), kind: request.kind, status: 'running', startedAt: new Date().toISOString(), finishedAt: null, sessionId: request.sessionId, result: null, events: [] },
     request,
     followUp,
     onFinish,
   )
+}
 
 export const claudeLine = (request: RunRequest): string => {
   const sessionFile = `"$HOME"/.claude/projects/*/${request.sessionId}.jsonl`
@@ -267,6 +275,7 @@ const follow = ({ key, started, where, host, local, runId, open, firstMode, prom
   keep()
   broadcast(key, { type: 'start', run: view(run) })
 
+  let usage: { cost: number; context: number | null } = { cost: 0, context: null }
   const emit = (t: RunEvent['t'], text: string) => {
     const event: RunEvent = { seq: run.events.length, t, text }
     if (run.events.length < MAX_EVENTS || t === 'done' || t === 'error' || (t === 'text' && PROGRESS_LINE.test(text))) run.events.push(event)
@@ -279,7 +288,12 @@ const follow = ({ key, started, where, host, local, runId, open, firstMode, prom
     run.result = text
     emit(status, text)
     keep()
-    onFinish?.(status, text, view(run))
+    events.note({
+      type: 'run.finished',
+      text: `${run.kind} ${status === 'done' ? 'finished' : 'failed'}`,
+      data: { key, kind: run.kind, status, host, session: run.sessionId, ms: Date.parse(run.finishedAt) - Date.parse(run.startedAt), tools: run.events.filter((event) => event.t === 'tool').length, cost: usage.cost, context: usage.context },
+    })
+    actingAs('app', () => onFinish?.(status, text, view(run)))
   }
   const handleLine = (line: string) => {
     let message: Record<string, any>
@@ -288,6 +302,7 @@ const follow = ({ key, started, where, host, local, runId, open, firstMode, prom
     } catch {
       return
     }
+    usage = usageOf(usage, message)
     if (message.type === 'assistant') {
       for (const part of message.message?.content ?? []) {
         if (part.type === 'text' && part.text) emit('text', part.text)

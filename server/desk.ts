@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { events } from './events.ts'
 import {
   bugCandidates,
   buildDesk,
@@ -105,7 +106,9 @@ const gather = async (): Promise<{ candidates: DeskCandidate[]; order: string[] 
 
 export const loadDesk = async (): Promise<{ items: DeskItem[]; areas: ProjectAreas }> => {
   const [{ candidates, order }, marks] = await Promise.all([gather(), read()])
-  return { items: buildDesk(candidates, marks, new Date(), order), areas: marks.areas ?? {} }
+  const items = buildDesk(candidates, marks, new Date(), order)
+  void events.trackBlocked(items.filter((item) => item.group === 'you').map(({ key, title }) => ({ key, title }))).catch((error: unknown) => console.error('[pr-review] could not count what is blocked', error))
+  return { items, areas: marks.areas ?? {} }
 }
 
 export const tagProjectArea = async (body: Record<string, unknown>): Promise<{ items: DeskItem[]; areas: ProjectAreas }> => {

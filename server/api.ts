@@ -1,4 +1,6 @@
 import { registerTimer, timerStates } from './timers.ts'
+import { eventsRoute } from './events.ts'
+import { actingAs } from './actor.ts'
 import { sandboxRoute } from './sandbox/route.ts'
 import { randomUUID } from 'node:crypto'
 import { closeQuietly } from './workQuietClose.ts'
@@ -524,6 +526,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     return loadFileSource(requireRef(url), url.searchParams.get('path') ?? '', url.searchParams.get('sha') ?? '')
   }
   if (url.pathname === '/timers' && req.method === 'GET') return { timers: timerStates() }
+  if (url.pathname.startsWith('/events')) return eventsRoute(req.method ?? 'GET', url, () => requireJson(req))
   if (url.pathname.startsWith('/sandbox')) return sandboxRoute(req.method ?? 'GET', url)
   if (url.pathname === '/order-log' && req.method === 'GET') return { entries: await readOrderLog() }
   if (url.pathname === '/order-log' && req.method === 'PUT') return upsertOrderEntry(await requireJson(req))
@@ -889,7 +892,7 @@ export const apiMiddleware = (req: IncomingMessage, res: ServerResponse) => {
     subscribe(IMPROVE_KEY, res)
     return
   }
-  route(req)
+  actingAs('you', () => route(req))
     .then((payload) => ({ status: 200, payload }))
     .catch((error: unknown) => {
       if (error instanceof HttpError) return { status: error.status, payload: { error: error.message } }

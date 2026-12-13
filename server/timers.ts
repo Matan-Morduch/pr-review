@@ -1,3 +1,5 @@
+import { actingAs } from './actor.ts'
+
 export type TimerSafety = 'harmless' | 'outward'
 export type AppMode = 'test' | 'sandbox' | 'live'
 
@@ -46,7 +48,7 @@ export const createTimers = (env: Env, clock: () => number = Date.now) => {
   const tick = async (entry: Entry): Promise<void> => {
     entry.lastAt = clock()
     try {
-      await entry.spec.run()
+      await actingAs('app', () => entry.spec.run())
       entry.error = null
     } catch (error) {
       entry.error = (error instanceof Error ? error.message : String(error)).slice(0, 240)
