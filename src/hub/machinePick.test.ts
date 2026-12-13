@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { loadSummary, type MachineLoad, recommendMachine } from './machinePick'
+import { cpuBusy, loadSummary, type MachineLoad, recommendMachine } from './machinePick'
 
 const GB = 1024 ** 3
 
@@ -54,5 +54,16 @@ describe('loadSummary', () => {
 
   it('gives the reason for a machine that does not answer', () => {
     expect(loadSummary(machine('off', { reachable: false, problems: ['homebox did not answer within 45s'] }))).toBe('homebox did not answer within 45s')
+  })
+})
+
+describe('how busy the CPU is', () => {
+  it('uses the measured CPU use when the machine reports it, not the load average', () => {
+    expect(cpuBusy(machine('mac', { cpus: 16, load1: 17, cpuUsed: 0.21 }))).toBe(0.21)
+  })
+
+  it('falls back to the load average per core, at most 100%, for a machine that does not report it yet', () => {
+    expect(cpuBusy(machine('old', { cpus: 8, load1: 2 }))).toBe(0.25)
+    expect(cpuBusy(machine('old', { cpus: 8, load1: 20 }))).toBe(1)
   })
 })
