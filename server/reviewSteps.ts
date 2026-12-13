@@ -7,6 +7,7 @@ import { reviewSettings } from './settings.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { bump } from './topics.ts'
 import { type ChangedFile, type FoldKind, type Proof, proveStep, readPr, type Rename, renameKey } from '../src/factory/mechanical.ts'
+import type { FoldedStep } from '../src/factory/review/foldAudit.ts'
 import { languageOf } from '../src/factory/review/tokens.ts'
 import { type Correction, isFoldCandidate, judgeStep, type StepJudgement, stepKey, type StoppedFolds } from '../src/factory/review/steps.ts'
 import type { ReviewSettings } from '../src/factory/reviewSettings.ts'
@@ -73,6 +74,19 @@ interface StoredProofs {
   waits: boolean
   proofs: Record<string, Proof>
   previousPaths?: Record<string, string>
+  shown?: Record<string, FoldedStep['files']>
+}
+
+const MAX_SHOWN = 400
+// What a folded step changed, kept for the daily check: the PR may have moved on or merged by then.
+const shownOf = (step: Section, pr: ReturnType<typeof readPr>): FoldedStep['files'] => {
+  let left = MAX_SHOWN
+  return Object.entries(step.keys).flatMap(([file, keys]) => {
+    const own = new Set(keys)
+    const lines = (pr.get(file)?.diff.lines ?? []).filter((line) => own.has(line.key)).slice(0, left).map((line) => ({ kind: line.kind, no: line.newNo ?? line.oldNo, text: line.text.slice(0, 400) }))
+    left -= lines.length
+    return lines.length > 0 ? [{ path: file, lines }] : []
+  })
 }
 
 const orderHash = (steps: readonly Section[]) => createHash('sha256').update(JSON.stringify(steps.map((step) => [step.id, step.tag ?? null, step.keys]))).digest('hex').slice(0, 24)
@@ -101,7 +115,8 @@ const prove = async (ref: PrRef, steps: readonly Section[], settings: ReviewSett
   const needs = new Map<string, Rename>([...first.values()].flatMap((proof) => (proof.proven ? [] : (proof.needs ?? []))).map((rename) => [renameKey(rename), rename]))
   const names = needs.size === 0 || !worktree ? {} : await searchNames({ path: worktree, base: loaded.pr.baseRef, head: loaded.pr.headSha }, [...needs.values()], hostOfPr(ref)).catch(() => ({}))
   const proofs = Object.fromEntries(candidates.map((step) => [step.id, needs.size === 0 ? (first.get(step.id) as Proof) : proveStep(step.keys, pr, { names })]))
-  return { headSha: loaded.pr.headSha, order, at, waits: Object.values(proofs).some((proof) => !proof.proven && proof.needs !== undefined), proofs, previousPaths: Object.fromEntries(loaded.files.flatMap((file) => (file.previousPath ? [[file.path, file.previousPath]] : []))) }
+  const shown = Object.fromEntries(candidates.flatMap((step) => (proofs[step.id].proven ? [[step.id, shownOf(step, pr)]] : [])))
+  return { headSha: loaded.pr.headSha, order, at, shown, waits: Object.values(proofs).some((proof) => !proof.proven && proof.needs !== undefined), proofs, previousPaths: Object.fromEntries(loaded.files.flatMap((file) => (file.previousPath ? [[file.path, file.previousPath]] : []))) }
 }
 
 const proving = new Map<string, Promise<StoredProofs | null>>()
@@ -132,9 +147,8 @@ export interface StepsAnswer {
   stopped: StoppedFolds
 }
 
-type Listener = (ref: PrRef, answer: StepsAnswer, sections: readonly Section[]) => unknown
-const listeners: Listener[] = []
-export const onStepsJudged = (listener: Listener): void => void listeners.push(listener)
+let tellFolded: (steps: FoldedStep[]) => Promise<unknown> = async () => undefined
+export const onStepsFolded = (tell: (steps: FoldedStep[]) => Promise<unknown>): void => void (tellFolded = tell)
 
 export const judgeSteps = async (ref: PrRef): Promise<StepsAnswer> => {
   const [review, settings, store] = await Promise.all([readReview(ref), reviewSettings(), read()])
@@ -145,27 +159,33 @@ export const judgeSteps = async (ref: PrRef): Promise<StepsAnswer> => {
   // The order is of another commit than the proof when somebody pushed: nothing folds until the new lines are placed.
   const usable = proofs && proofs.headSha === headSha ? proofs.proofs : {}
   const answer: StepsAnswer = { order: orderHash(steps), headSha, stopped: store.stopped, steps: steps.map((step) => judgeStep({ step, proof: usable[step.id] ?? null, settings, corrections, stopped: store.stopped, previousPaths: proofs?.previousPaths })) }
-  for (const listener of listeners) void Promise.resolve(listener(ref, answer, steps)).catch((error: unknown) => console.error('[pr-review] judged steps', error))
+  const folded = answer.steps.flatMap((judgement, at): FoldedStep[] => (judgement.folded && judgement.fold ? [{ pr: prKeyOf(ref), key: stepKey(steps[at]), title: steps[at].title, kind: judgement.fold, note: judgement.note ?? '', files: proofs?.shown?.[judgement.id] ?? [] }] : []))
+  if (folded.length > 0) void tellFolded(folded).catch((error: unknown) => console.error('[pr-review] folded steps could not be kept for the daily check', error))
   return answer
 }
 
 const changed = (ref: PrRef) => bump(prTopic({ repo: `${ref.owner}/${ref.repo}`, number: ref.number }))
+
+export const correctStep = async (ref: PrRef, step: string, correction: Omit<Correction, 'at'> | null): Promise<void> => {
+  const key = prKeyOf(ref)
+  await change((store) => {
+    const { [step]: _before, ...rest } = store.corrections[key] ?? {}
+    const { [key]: _pr, ...others } = store.corrections
+    const mine = correction ? { ...rest, [step]: { ...correction, at: new Date().toISOString() } } : rest
+    const all = [...Object.entries(others), [key, mine] as const].filter(([, entries]) => Object.keys(entries).length > 0)
+    return { ...store, corrections: Object.fromEntries(all.slice(-MAX_CORRECTIONS)) }
+  })
+  changed(ref)
+}
 
 export const sayLogic = async (ref: PrRef, body: Record<string, unknown>): Promise<StepsAnswer> => {
   const step = stepsOf(await readReview(ref)).find((candidate) => candidate.id === body.step)
   if (!step || !step.tag) throw new HttpError(404, 'That step is not in the order any more')
   const { tag } = step
   const key = prKeyOf(ref)
-  const own = stepKey(step)
   const isLogic = body.on !== false
-  await change((store) => {
-    const { [own]: _before, ...rest } = store.corrections[key] ?? {}
-    const mine = isLogic ? { ...rest, [own]: { title: step.title, path: Object.keys(step.keys).sort()[0] ?? '', was: tag, at: new Date().toISOString() } } : rest
-    const all = Object.entries({ ...store.corrections, [key]: mine }).filter(([, entries]) => Object.keys(entries).length > 0)
-    return { ...store, corrections: Object.fromEntries(all.slice(-MAX_CORRECTIONS)) }
-  })
+  await correctStep(ref, stepKey(step), isLogic ? { title: step.title, path: Object.keys(step.keys).sort()[0] ?? '', was: tag } : null)
   events.note({ type: isLogic ? 'step.logic' : 'step.tag-back', pr: key, text: isLogic ? `You said "${step.title}" is logic, Claude called it ${tag}` : `"${step.title}" has Claude's tag again`, data: { step: step.title, was: tag } })
-  changed(ref)
   return judgeSteps(ref)
 }
 

@@ -41,6 +41,7 @@ const RUN_WHAT: Record<string, string> = {
   order: 'Order the review',
   'pre-review': 'Pre-review',
   'pre-review-fix': 'Fix what the pre-review found',
+  'rule-pr': 'Write a review rule',
   chat: 'Your message',
   restack: 'Update the stack',
   'merge-fix': 'Bring master in',

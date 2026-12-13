@@ -7,7 +7,7 @@ export const prTopic = (pr: { repo: string; number: number }) => `pr:${pr.repo}#
 export const workTopic = (id: string) => `work:${id}`
 
 // What the list of things that need you is made of.
-export const DESK_TOPICS = ['desk', 'inbox', 'hub', 'jobs', 'work', 'runs', 'improvements', 'orchestrators', 'waits', 'merge-queue', 'alerts', 'automation', 'machines', 'herdr', 'reviews', 'improve', 'pre-review', 'proposals', 'autopilot']
+export const DESK_TOPICS = ['desk', 'inbox', 'hub', 'jobs', 'work', 'runs', 'improvements', 'orchestrators', 'waits', 'merge-queue', 'alerts', 'automation', 'machines', 'herdr', 'reviews', 'improve', 'pre-review', 'proposals', 'autopilot', 'fold-audit', 'rule-proposals']
 export const AGENT_TOPICS = ['jobs', 'runs', 'work', 'herdr']
 
 const ITEM_TOPICS = [...DESK_TOPICS, 'events', 'merge-queue']
@@ -28,6 +28,7 @@ const PATHS: Record<string, readonly string[]> = {
   '/events': ['events'],
   '/events/measures': ['events'],
   '/favorites': ['favorites'],
+  '/fold-audit': ['fold-audit'],
   '/future-ideas': ['future-ideas'],
   '/hub': ['hub'],
   '/improve': ['improve', 'runs'],
@@ -40,6 +41,7 @@ const PATHS: Record<string, readonly string[]> = {
   '/orchestrator': ['orchestrators', 'runs', 'work'],
   '/proposals': ['proposals'],
   '/runs/active': ['runs'],
+  '/review-steps/folds': ['step-tags'],
   '/send-queue': ['send-queue', 'autopilot'],
   '/timers': ['timers'],
   '/waits': ['waits', 'runs'],

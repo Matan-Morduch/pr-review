@@ -99,6 +99,7 @@ export const RUN_POLICIES: Readonly<Record<string, RunPolicy>> = {
   order: READ,
   'pre-review': READ,
   'pre-review-fix': CODE_ONLY,
+  'rule-pr': CODE_ONLY,
   chat: CODE_WITH_MATAN,
   restack: { ...CODE_ONLY, forceWithLease: true },
   btw: ASK,
