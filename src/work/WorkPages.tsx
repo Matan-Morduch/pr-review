@@ -601,7 +601,7 @@ export const NewWorkPage = ({ kind: initialKind }: { kind: WorkKind }) => {
     try {
       const created = await createWork({ kind, links: startLinks(draft.links, typedLink, draft.notes), notes: draft.notes })
       for (const file of files) await addWorkFile(created.id, { name: file.name, type: file.type, data: await fileToBase64(file) })
-      await runWorkStep(created.id, firstStep(kind, { canvas: created.links.some((link) => link.kind === 'canvas'), team: Boolean(created.teamMachineName), now }))
+      if (!created.step && !created.running && !created.started) await runWorkStep(created.id, firstStep(kind, { canvas: created.links.some((link) => link.kind === 'canvas'), team: Boolean(created.teamMachineName), now }))
       saveNewWork(window.localStorage, kind, { links: [], notes: '' })
       openPage(`?work=${created.id}`)
     } catch (failure) {

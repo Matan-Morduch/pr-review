@@ -239,7 +239,7 @@ const PROMPTS: Record<JobKind, PromptOf> = {
     ].join('\n\n'),
   chat: (ticket, input) =>
     [
-      `Matan asks you about bug ${input.bug} of project ${ticket}. This conversation is the one place where he asks about any bug of this project, so earlier turns may be about other bugs; keep them apart.`,
+      `Matan asks you about bug ${input.bug} of project ${ticket}. ${input.own ? 'This is the session of this bug: what you found and did before in this conversation is about it.' : 'This conversation is the one place where he asks about any bug of this project, so earlier turns may be about other bugs; keep them apart.'}`,
       input.context ? `What the app knows about this bug:\n${input.context}` : 'Read the ticket, its comments and the earlier findings on it when you need them.',
       'Answer him directly, as in a chat: short, in plain words, no closing JSON. Only answer: do not change code, pull requests, Linear or Slack. When he wants a fix or a ticket, tell him to use the buttons in the app.',
       LIMITS,
@@ -310,8 +310,9 @@ export const retryPrompt = (prompt: string, reason: string): string =>
     prompt,
   ].join('\n\n')
 
-export const jobPrompt = (job: Pick<Job, 'ticket' | 'kind' | 'input'>, settings: ProjectSettings, demoTool: string | null = null): string => {
-  const base = PROMPTS[job.kind](job.ticket, job.input, settings)
+export const jobPrompt = (job: Pick<Job, 'ticket' | 'kind' | 'input'> & { subject?: string }, settings: ProjectSettings, demoTool: string | null = null): string => {
+  const own = job.kind === 'chat' && job.subject !== undefined && job.subject !== BUG_TALK
+  const base = PROMPTS[job.kind](job.ticket, own ? { ...job.input, own: 'yes' } : job.input, settings)
   const steps = stepRule(job.kind)
   const ending = base.lastIndexOf('Finish with one line of JSON')
   const prompt = steps && ending >= 0 ? `${base.slice(0, ending)}${steps}\n\n${base.slice(ending)}` : base

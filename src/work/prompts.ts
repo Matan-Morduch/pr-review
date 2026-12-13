@@ -1,5 +1,6 @@
 import { RUN_AS_YOU_RULE } from './runAsYou'
 import { BUG_TICKET_FORMAT } from '../hub/jobs'
+import type { SideTurn } from '../lib/btw'
 import type { Answer, DesignBoard, LaunchMode, Question, Slice, WorkItem } from './work'
 import { answersText } from './work'
 
@@ -419,11 +420,14 @@ export const taskContinuePrompt = (approved: string, context: string) =>
     .filter(Boolean)
     .join('\n')
 
-export const sidePrompt = (text: string): string =>
+export const sidePrompt = (text: string, earlier: readonly SideTurn[] = []): string =>
   [
     'Side question from Matan. A copy (fork) of your session answers it while the main session may still be working; your answer goes to Matan only and the main session never sees it.',
     'Answer from what you already know and from read-only checks: reading files, git log, git diff, git status, gh pr view. Do not change any file, branch or pull request, do not commit or push, do not start agents or long builds, and do not post anywhere.',
     'Answer short and concrete. Lead with the conclusion.',
+    ...(earlier.length > 0
+      ? ['', 'Earlier side questions here, with the answers he got from copies like you. The main session never saw them; his new question may follow up on them:', ...earlier.map((turn) => `\nHe asked: ${turn.question}\nAnswer: ${turn.answer}`)]
+      : []),
     '',
     `Question: ${text}`,
   ].join('\n')

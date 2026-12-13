@@ -8,7 +8,8 @@ import type React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { dismissAutomationNotice, fetchJobs, type JobView, requestJob, stopJob } from '../api'
 import { ClaudeText } from '../components/Markdown'
-import { BUG_TALK, chatOf, chatSize, isChatAbout, type Size } from './jobs'
+import { bugSessionOf, sideJobOf } from './bugSession'
+import { chatOf, chatSize, isChatAbout, type Size } from './jobs'
 
 const OPEN_KEY = 'pr-review.bug-chat-open'
 const SIZE_KEY = 'pr-review.bug-chat-size'
@@ -101,20 +102,21 @@ export const BugChat = ({ project, bugId }: { project: string; bugId: string }) 
       return
     }
   }
-  const lastTurn = turns.at(-1)
-  const btw = useBtw(lastTurn ? { kind: 'job', id: lastTurn.id } : null)
+  const sideJob = sideJobOf(bugId, jobs)
+  const session = bugSessionOf(bugId, jobs)
+  const btw = useBtw(sideJob ? { kind: 'job', id: sideJob } : null)
   const send = () => {
     const message = draft.trim()
     const question = btwQuestion(message)
     if (question !== null) {
-      if (!lastTurn) setError('Send a normal message first: /btw copies the session of the last answer.')
+      if (!sideJob) setError('Send a normal message first: /btw asks a copy of the session of this bug, and it has none yet.')
       else if (question) return btw.ask(question).then((asked) => asked && setDraft(''))
       return
     }
     if (!message || waiting) return
     setSending(true)
     setError(null)
-    return requestJob(project, { kind: 'chat', subject: BUG_TALK, input: { bug: bugId, message } })
+    return requestJob(project, { kind: 'chat', subject: bugId, input: { bug: bugId, message } })
       .then((answer) => {
         setJobs(answer.jobs)
         setDraft('')
@@ -135,7 +137,7 @@ export const BugChat = ({ project, bugId }: { project: string; bugId: string }) 
   }
   if (!open)
     return (
-      <button className="btn btn-primary bug-chat-toggle" onClick={() => setOpen(true)} title="Talk with the Claude session of this bug: the one that investigated it and wrote the fix">
+      <button className="btn btn-primary bug-chat-toggle" onClick={() => setOpen(true)} title={session === 'worked' ? 'Talk with the Claude session that worked on this bug' : 'Ask Claude about this bug'}>
         {waiting && <span className="spinner" />}
         Chat{unread.length > 0 ? ` · ${unread.length} new` : ''}
       </button>
@@ -151,7 +153,7 @@ export const BugChat = ({ project, bugId }: { project: string; bugId: string }) 
         </button>
       </header>
       <div className="bug-chat-turns">
-        {turns.length === 0 && <p className="muted">Ask anything about this bug. It is the same Claude session that investigated it and wrote the fix, so it remembers what it found.</p>}
+        {turns.length === 0 && <p className="muted">{session === 'worked' ? 'Ask anything about this bug. It is the same Claude session that worked on it, so it remembers what it found. It answers only and changes nothing.' : 'Ask anything about this bug. Nobody worked on it yet, so your first message starts its Claude session; an investigation or a fix later goes on in the same one. It answers only and changes nothing.'}</p>}
         {turns.map((turn) => (
           <div key={turn.id}>
             <div className="bug-chat-you">{turn.question}</div>

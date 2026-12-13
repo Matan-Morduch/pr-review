@@ -13,7 +13,7 @@ export const BtwPanel = ({ btw }: { btw: Btw }) => {
     <section className="btw" aria-label="By the way">
       <div className="btw-head">
         <strong>/btw</strong>
-        <span className="muted">answered by a copy of Claude; the conversation never sees these</span>
+        <span className="muted">answered by a copy of Claude that remembers the earlier ones here and changes nothing; the conversation never sees these</span>
         <span className="file-spacer" />
         {btw.entries.length > SHOWN && (
           <button className="link-button" onClick={() => setAll(!all)}>

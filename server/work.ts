@@ -290,6 +290,15 @@ const machineFor = async (kind: WorkKind | 'design' | 'check', ticket: string | 
   return pickMachine(kind, await allMachines(), project, kind === 'alert' ? await investigationMachine() : null)
 }
 
+const addToWork = async (id: string, links: WorkItem['links'], notes: string, at: string): Promise<WorkView> => {
+  const item = await change(id, (before) => {
+    const added = notes.trim() && !before.notes.includes(notes.trim()) ? [before.notes, notes.trim()].filter(Boolean).join('\n\n').slice(0, MAX_NOTES) : before.notes
+    const fresh = links.filter((link) => !before.links.some((known) => known.url === link.url))
+    return { ...before, links: [...before.links, ...fresh].slice(0, 50), ...(added === before.notes ? {} : { notes: added, notesAt: at }) }
+  })
+  return viewOf(item)
+}
+
 export const createWork = async (body: Record<string, unknown>): Promise<WorkView> => {
   const kind = body.kind === 'ticket' || body.kind === 'idea' || body.kind === 'alert' || body.kind === 'task' ? body.kind : null
   if (!kind) throw new HttpError(400, 'Choose ticket, idea, alert or task')
@@ -300,6 +309,11 @@ export const createWork = async (body: Record<string, unknown>): Promise<WorkVie
     .slice(0, 30)
     .map((url) => ({ url, kind: linkKind(url), addedAt: at, sentAt: null }))
   const notes = typeof body.notes === 'string' ? body.notes.slice(0, MAX_NOTES) : ''
+  if (kind === 'alert') {
+    const { items } = await listWork()
+    const existing = links.map((link) => alertToReuse(items, link.url)).find((item) => item !== null)
+    if (existing) return addToWork(existing.id, links, notes, at)
+  }
   const typedTicket = typeof body.ticket === 'string' ? body.ticket.trim().toUpperCase() : ''
   const ticket = TICKET.test(typedTicket) ? typedTicket : ticketOfLinks(links)
   const { machine } = await machineFor(kind, ticket)

@@ -35,4 +35,25 @@ export const parseBtwTarget = (value: unknown): BtwTarget | null => {
   return null
 }
 
+export interface SideTurn {
+  question: string
+  answer: string
+}
+
+const MAX_EARLIER = 6
+const MAX_EARLIER_ANSWER = 4000
+const MAX_EARLIER_TEXT = 12_000
+
+export const earlierSideTurns = (entries: readonly BtwEntry[]): SideTurn[] => {
+  const kept: SideTurn[] = []
+  let room = MAX_EARLIER_TEXT
+  for (const entry of entries.filter((candidate) => candidate.status === 'done').slice(-MAX_EARLIER).reverse()) {
+    const turn = { question: entry.question, answer: entry.answer.length > MAX_EARLIER_ANSWER ? `${entry.answer.slice(0, MAX_EARLIER_ANSWER)} […]` : entry.answer }
+    room -= turn.question.length + turn.answer.length
+    if (room < 0 && kept.length > 0) break
+    kept.unshift(turn)
+  }
+  return kept
+}
+
 export const BTW_HINT = 'Start with /btw to ask a copy of Claude on the side, even while it works'
