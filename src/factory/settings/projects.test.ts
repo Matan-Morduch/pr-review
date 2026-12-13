@@ -1,0 +1,43 @@
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const dataDir = mkdtempSync(path.join(tmpdir(), 'project-settings-'))
+const file = (name: string) => path.join(dataDir, name)
+const stored = () => (JSON.parse(readFileSync(file('projects.json'), 'utf8')) as { projects: { ticket: string; addedAt: string }[] }).projects
+let server: typeof import('../../../server/projectSettings.ts')
+
+beforeAll(async () => {
+  vi.stubEnv('PR_REVIEW_DATA_DIR', dataDir)
+  vi.stubGlobal('fetch', () => Promise.reject(new Error('no network in tests')))
+  server = await import('../../../server/projectSettings.ts')
+})
+beforeEach(() => {
+  writeFileSync(file('projects.json'), JSON.stringify({ projects: ['ANCR-1', 'ANCR-2', 'ANCR-3'].map((ticket) => ({ ticket, addedAt: `${ticket} day` })) }))
+  writeFileSync(file('archived-projects.json'), '{}')
+  writeFileSync(file('machines.json'), JSON.stringify({ machines: [{ id: 'spare', name: 'spare', host: 'spare' }], projects: {}, prs: {} }))
+  writeFileSync(file('automation.json'), JSON.stringify({ projects: { 'ANCR-1': { settings: { auto: false, fullstack: 'Dana', slackChannel: null } } }, rollouts: [], log: [] }))
+})
+
+describe('project settings', () => {
+  it('changes only what was sent', async () => {
+    const { projects } = await server.saveProjectSettings('ANCR-1', { slackChannel: '#returns', machine: 'spare' })
+    expect(projects[0]).toMatchObject({ ticket: 'ANCR-1', slackChannel: '#returns', fullstack: 'Dana', machine: 'spare' })
+    expect(JSON.parse(readFileSync(file('automation.json'), 'utf8')).projects['ANCR-1'].settings.auto).toBe(false)
+  })
+  it('refuses a project it does not have, and a second machine', async () => {
+    await expect(server.saveProjectSettings('ANCR-9', { fullstack: 'Dana' })).rejects.toThrow('not one of your projects')
+    await server.saveProjectSettings('ANCR-1', { machine: 'spare' })
+    await expect(server.saveProjectSettings('ANCR-1', { machine: 'dev-vm' })).rejects.toThrow('already works on')
+  })
+  it('archives a project and puts it back in its place with its first date', async () => {
+    const before = stored()
+    const view = await server.archiveProject('ANCR-2')
+    expect(view.projects.map((project) => project.ticket)).toEqual(['ANCR-1', 'ANCR-3'])
+    expect(view.archived.map((project) => project.ticket)).toEqual(['ANCR-2'])
+    expect((await server.restoreArchived('ANCR-2')).archived).toEqual([])
+    expect(stored()).toEqual(before)
+    await expect(server.restoreArchived('ANCR-2')).rejects.toThrow('not archived')
+  })
+})

@@ -2,12 +2,12 @@ import type { PointerEvent as ReactPointerEvent } from 'react'
 
 const STORAGE_KEY = 'pr-review.comment-width'
 const VARIABLE = '--inline-box-width'
-const START_WIDTH = 780
+export const START_WIDTH = 780
 const SIDE_PADDING = 112
 
 const apply = (width: number) => document.documentElement.style.setProperty(VARIABLE, `${width}px`)
 
-const stored = (): number => {
+export const commentWidth = (): number => {
   try {
     const width = Number(window.localStorage.getItem(STORAGE_KEY))
     return Number.isFinite(width) && width > START_WIDTH ? width : START_WIDTH
@@ -24,12 +24,12 @@ const remember = (width: number) => {
   }
 }
 
-apply(stored())
+apply(commentWidth())
 
 const startDrag = (press: ReactPointerEvent<HTMLDivElement>) => {
   const handle = press.currentTarget
   const room = (handle.parentElement?.clientWidth ?? 0) - SIDE_PADDING
-  const from = Math.min(stored(), Math.max(room, START_WIDTH))
+  const from = Math.min(commentWidth(), Math.max(room, START_WIDTH))
   const startX = press.clientX
   let width = from
   press.preventDefault()
@@ -49,10 +49,12 @@ const startDrag = (press: ReactPointerEvent<HTMLDivElement>) => {
   handle.addEventListener('pointercancel', end, { once: true })
 }
 
-const reset = () => {
-  apply(START_WIDTH)
-  remember(START_WIDTH)
+export const setCommentWidth = (width: number) => {
+  apply(width)
+  remember(width)
 }
+
+const reset = () => setCommentWidth(START_WIDTH)
 
 export const InlineResizeHandle = () => (
   <div

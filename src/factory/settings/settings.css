@@ -1,0 +1,31 @@
+.sf-sections { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 18px; align-items: start; }
+.sf-sections > nav { background: var(--sf-card); border-radius: 10px; padding: 6px; display: flex; flex-direction: column; gap: 2px; position: sticky; top: 20px; }
+.sf-sections > nav a { color: var(--sf-text); text-decoration: none; padding: 6px 10px; border-radius: 7px; white-space: nowrap; }
+.sf-sections > nav a:hover { background: rgb(120 120 128 / 22%); }
+.sf-sections > nav a[aria-current='page'] { background: rgb(10 132 255 / 28%); }
+.sf-section, .sf-block { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.sf-section .sf-label { margin-bottom: -2px; }
+.sf-section p { margin: 0; }
+.sf-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sf-small { font-size: 0.93em; }
+.sf-settings .sf-row-actions select { width: auto; max-width: 260px; }
+.sf-settings .sf-row-title:is(a):hover { text-decoration: underline; }
+.sf-key { min-width: 64px; min-height: 30px; padding: 3px 12px; border-radius: 999px; background: var(--sf-control); color: var(--sf-text); text-align: center; white-space: nowrap; }
+.sf-key:hover { background: #48484a; }
+.sf-key.recording { background: var(--sf-text); color: #1c1c1e; }
+.sf-clash, .sf-problem { color: var(--sf-red); }
+.sf-value { min-width: 56px; text-align: center; font-variant-numeric: tabular-nums; }
+.sf-people { display: flex; flex-direction: column; gap: 10px; }
+.sf-people .sf-chip { background: var(--sf-control); display: inline-flex; align-items: center; }
+.sf-people .sf-x { min-height: 20px; padding: 0 2px 0 6px; }
+.sf-which { display: flex; flex-direction: column; gap: 10px; }
+.sf-form { display: flex; flex-direction: column; gap: 12px; }
+.sf-form p { margin: 0; }
+.sf-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.sf-rule { display: grid; grid-template-columns: 1fr 2fr auto; gap: 6px; }
+@media (max-width: 640px) { .sf-settings .sf-row:has(.sf-switch) { grid-template-columns: auto minmax(0, 1fr) auto; } .sf-settings .sf-row:has(.sf-switch) .sf-row-actions { grid-column: 3; } }
+.sf-form input[type='time'] { color-scheme: dark; }
+@media (max-width: 760px) {
+  .sf-sections { grid-template-columns: minmax(0, 1fr); }
+  .sf-sections > nav { flex-direction: row; overflow-x: auto; position: static; }
+}

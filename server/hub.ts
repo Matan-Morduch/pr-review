@@ -197,6 +197,15 @@ export const removeProject = async (value: unknown) => {
   return loadHub(true)
 }
 
+// Puts an archived project back where it was in the list.
+export const restoreProject = async (project: { ticket: string; addedAt: string }, position: number): Promise<void> => {
+  const stored = await readProjects()
+  if (!stored.projects.some((entry) => entry.ticket === project.ticket)) {
+    await writeJson(PROJECTS_FILE, { ...stored, projects: stored.projects.toSpliced(position, 0, project) })
+  }
+  forgetHub()
+}
+
 interface LinearIssue {
   identifier: string
   title: string
