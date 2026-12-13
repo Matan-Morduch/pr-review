@@ -2,7 +2,7 @@ import { clearNotice, setNotice } from './lib/notices'
 import { findingLine, mergeFindings, productionUsesOf } from './lib/builderCheck'
 import { GearIcon, ScreenFullIcon, ScreenNormalIcon, SidebarCollapseIcon, SidebarExpandIcon } from '@primer/octicons-react'
 import { type FormEvent, Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { applyBuilderSkip, type PrData, saveViewed, type SkipFile } from './api'
+import { applyBuilderSkip, lastOrderEvent, placeNewLines, type PrData, undoEvent, saveViewed, type SkipFile } from './api'
 import { SkipBanner } from './components/SkipBanner'
 import { useMergeQueue } from './lib/mergeQueue'
 import { StateBar } from './components/pr/StateBar'
@@ -77,7 +77,8 @@ import { estimateFileHeight, shouldLazyLoad } from './lib/lazyFiles'
 import { SettingsDialog } from './components/SettingsDialog'
 import { clickMatches, keyHint, keyPressed, useSettings } from './lib/settings'
 import { formatDuration, median, useElapsed } from './lib/duration'
-import { ReasonDialog } from './components/ReasonDialog'
+import { type ReorderChoice, ReorderSheet } from './components/pr/ReorderSheet'
+import { useTopic } from './lib/stream/useTopic'
 import { EXPLAIN_KIND, explainKey, FIELDS_KIND } from './review/types'
 import { useReview } from './review/useReview'
 import { openMove, resumeRun } from './factory/move/openMove'
@@ -125,6 +126,7 @@ interface Toast {
   id: number
   message: string
   undo?: () => unknown
+  stays?: true
 }
 
 const STICKY_TOP = 152
@@ -555,7 +557,7 @@ export const App = () => {
 
   useEffect(() => {
     if (!toast) return
-    const timer = window.setTimeout(() => setToast(null), TOAST_MS)
+    const timer = window.setTimeout(() => setToast(null), toast.stays ? TOAST_MS * 3 : TOAST_MS)
     return () => window.clearTimeout(timer)
   }, [toast])
 
@@ -864,7 +866,8 @@ export const App = () => {
     if (filesKey) rememberFilesHistory(filesKey, filesHistory.current)
     setFlash({ ...entry, nonce: Date.now() })
   }
-  const inFiles = filesMode === 'files'
+  const showsFiles = filesMode === 'files' || (review.loaded && section === null)
+  const inFiles = showsFiles
   const drill = useMemo(() => {
     if (inFiles ? !drillable : !symbols || !sections || sectionIdNow === null) return undefined
     const steps = inFiles ? [] : (sections ?? [])
@@ -1074,12 +1077,12 @@ export const App = () => {
       const direction = keyPressed('stepBack', event, 'never') ? -1 : keyPressed('stepForward', event, 'never') ? 1 : 0
       if (direction === 0) return
       event.preventDefault()
-      if (filesMode === 'review') travel(direction)
+      if (!showsFiles) travel(direction)
       else travelInFiles(direction)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [filesMode, tab, travel])
+  }, [showsFiles, tab, travel])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -1209,6 +1212,15 @@ export const App = () => {
     setAskingReason(false)
     return review.generateOrder({ typesFirst: settings.typesFirst, reason })
   }
+  const reorder = (choice: ReorderChoice, why: string) => {
+    if (choice === 'keep-first') {
+      const repaired = review.orderLog.findLast((entry) => entry.pr === prKey && entry.mode === 'repair')
+      return repaired && review.keepFirstOrder(repaired.id)
+    }
+    switchTab('changes')
+    setFilesMode('review')
+    return review.generateOrder({ typesFirst: settings.typesFirst, reason: why || (choice === 'new-lines' ? 'Place the new lines' : 'Order again'), keep: choice === 'new-lines', fresh: choice === 'fresh' })
+  }
   const { autoOrder, clearAutoOrder } = review
   useEffect(() => {
     if (!autoOrder || !data || data === autoOrder.from || loading || refreshing || review.busy) return
@@ -1218,10 +1230,10 @@ export const App = () => {
     if (pushed && asked > 0) {
       return setToast({
         id: Date.now(),
-        message: `Claude finished cycle ${autoOrder.cycle} and asks ${asked} question${asked === 1 ? '' : 's'} — no new order until you answer. Use Generate order to order now anyway.`,
+        message: `Claude finished cycle ${autoOrder.cycle} and asks ${asked} question${asked === 1 ? '' : 's'} — no new order until you answer. Reorder… orders now anyway.`,
       })
     }
-    setToast({ id: Date.now(), message: `Claude finished cycle ${autoOrder.cycle}${pushed ? ' and pushed — the app server orders the changes' : ' — no new commits'}` })
+    if (!pushed) setToast({ id: Date.now(), message: `Claude finished cycle ${autoOrder.cycle} — no new commits` })
     if (!pushed) review.carryOrder()
   }, [autoOrder, data, loading, refreshing, review.busy, review.replies.asks.length])
   useEffect(() => {
@@ -1231,10 +1243,10 @@ export const App = () => {
   }, [data, review.busy, review.run?.kind])
   const explainFocus = focusWanted && tab === 'walkthrough' && explain.view?.page != null
   const consoleFocus = focusWanted && tab === 'claude' && claudeView === 'chat'
-  const filesFocus = focusWanted && tab === 'changes' && filesMode === 'files'
+  const filesFocus = focusWanted && tab === 'changes' && showsFiles
   const focus = filesFocus || (focusWanted && section !== null && tab === 'changes') || explainFocus || consoleFocus
   const sideHidden = sidebarCollapsed || (focus && !filesFocus)
-  const canFocus = tab === 'changes' ? filesMode === 'files' || section !== null : tab === 'walkthrough' ? explain.view?.page != null : tab === 'claude' && claudeView === 'chat'
+  const canFocus = tab === 'changes' ? true : tab === 'walkthrough' ? explain.view?.page != null : tab === 'claude' && claudeView === 'chat'
   useLineKeys(tab === 'changes')
   const toggleFocus = useCallback(() => {
     setFocusWanted((wanted) => !wanted)
@@ -1242,7 +1254,7 @@ export const App = () => {
   }, [])
   const toggleExplainFocus = useCallback(() => setFocusWanted((wanted) => !wanted), [])
   useEffect(() => {
-    if (tab !== 'changes' || (!section && filesMode !== 'files')) return
+    if (tab !== 'changes' || (!section && !showsFiles)) return
     const onKey = (event: KeyboardEvent) => {
       if (document.querySelector('.menu-backdrop, .dialog-backdrop')) return
       if (keyPressed('fullScreen', event) || keyPressed('fullScreenAlt', event) || (focus && keyPressed('leaveFullScreen', event))) {
@@ -1343,20 +1355,46 @@ export const App = () => {
   const orderIsStale =
     data !== null && !loading && !refreshing && !review.busy && !autoOrder && !!openCycleNow?.sections && openCycleNow.headSha !== data.pr.headSha
   const staleOrderKey = orderIsStale && data && openCycleNow ? `${formatPrRef(data.ref)}#${openCycleNow.number}@${data.pr.headSha}` : null
-  const untouchedCarry = openCycleNow?.carried === true && openCycleNow.comments.length === 0
-  const [adoptTriedFor, setAdoptTriedFor] = useState<string | null>(null)
+  const [placedFor, setPlacedFor] = useState<string | null>(null)
+  const { adoptNow } = review
   useEffect(() => {
-    if (!staleOrderKey || adoptTriedFor === staleOrderKey || untouchedCarry) return
-    if (review.adoptHead()) setToast({ id: Date.now(), message: 'New commits changed nothing that is left to review: the order is kept' })
-    setAdoptTriedFor(staleOrderKey)
-  }, [staleOrderKey, adoptTriedFor, untouchedCarry])
-  const reorderedFor = useRef<string | null>(null)
+    if (!staleOrderKey || placedFor === staleOrderKey) return
+    void saveQueue.current
+      .then(() => placeNewLines(prKey))
+      .then(({ outcome }) => {
+        if (outcome === 'busy') return
+        setPlacedFor(staleOrderKey)
+        if (outcome === 'kept') setToast({ id: Date.now(), message: 'New commits changed nothing that is left to read: the order is kept' })
+        adoptNow()
+      })
+      .catch(() => setPlacedFor(staleOrderKey))
+  }, [staleOrderKey, placedFor, prKey, adoptNow])
+  const knownOrderEvent = useRef<{ pr: string; id: string | null } | null>(null)
+  const checkOrderEvent = useCallback(async () => {
+    if (!prKey) return
+    const latest = await lastOrderEvent(prKey).catch(() => undefined)
+    if (latest === undefined) return
+    const known = knownOrderEvent.current
+    knownOrderEvent.current = { pr: prKey, id: latest?.id ?? null }
+    if (known?.pr !== prKey || !latest || latest.id === known.id || latest.undoneAt) return
+    setToast({
+      id: Date.now(),
+      message: latest.text.replace(/ of #\d+$/, '.'),
+      stays: true,
+      undo: () =>
+        undoEvent(latest.id).then(
+          () => {
+            adoptNow()
+            setToast({ id: Date.now(), message: 'The order from before is back' })
+          },
+          (failure: unknown) => setToast({ id: Date.now(), message: `Not undone: ${failure instanceof Error ? failure.message : String(failure)}` }),
+        ),
+    })
+  }, [prKey, adoptNow])
+  useTopic(prKey ? ['events'] : null, checkOrderEvent)
   useEffect(() => {
-    if (!staleOrderKey || !untouchedCarry || reorderedFor.current === staleOrderKey || review.replies.asks.length > 0) return
-    reorderedFor.current = staleOrderKey
-    setToast({ id: Date.now(), message: 'New commits landed after this order was made — ordering the changes' })
-    void review.generateOrder({ typesFirst: settings.typesFirst, reason: 'New commits landed after the order was carried over' })
-  }, [staleOrderKey, untouchedCarry])
+    if (review.sessionWanted) setSessionOpen(true)
+  }, [review.sessionWanted])
   const jumpToReply = ({ thread }: ReplyRow) => {
     const { path, lineKey } = thread
     const showingStep = path && lineKey && isSourceKey(lineKey) ? sections?.find((candidate) => candidate.id === thread.sectionId && contextNumbersOf(candidate).get(path)?.has(Number(lineKey.slice(lineKey.indexOf(':') + 1)))) : undefined
@@ -1453,6 +1491,7 @@ export const App = () => {
           step: stepNow,
           allViewed: doneLines + steps.count.folded === totalLines,
           openParent,
+          sessionWanted: review.sessionWanted,
           next: crumbs?.next?.number ?? null,
           preReview: preReview.view ? (preReview.running ? 'running' : 'done') : null,
           machineDown: down ? { name: down.name } : null,
@@ -1792,32 +1831,23 @@ export const App = () => {
                   }}
                 />
               )}
-              {orderIsStale && adoptTriedFor === staleOrderKey && data && openCycleNow && (
+              {orderIsStale && placedFor === staleOrderKey && data && openCycleNow && (
                 <div className="banner banner-error">
-                  New commits landed after this review order was made (order at {openCycleNow.headSha.slice(0, 7)}, PR now at {data.pr.headSha.slice(0, 7)}). Steps can show
-                  old or empty code.{' '}
+                  New commits landed after this order was made, so steps can show old or empty code.{' '}
                   <ActionButton
                     className="link-button"
                     title="Keeps the steps, their order and your comments. Claude only places the lines the new commits added or changed."
                     onClick={() => review.generateOrder({ typesFirst: settings.typesFirst, reason: 'New commits landed after the order was made: place the new lines', keep: true })}
                   >
-                    Place new lines
+                    Place the new lines
                   </ActionButton>
                   {' · '}
-                  <ActionButton className="link-button" onClick={() => startOrdering('New commits landed after the order was made')}>
-                    Reorder everything
-                  </ActionButton>
-                </div>
-              )}
-              {!focus && !(review.busy && review.run?.kind === 'review') && (openAsks > 0 || !review.cycle?.sections || review.cycle.carried === true) && claudeReplies}
-              {filesMode === 'review' && review.loaded && !section && (
-                <div className="empty">
-                  {totalLines - doneLines} changed line{totalLines - doneLines === 1 ? '' : 's'} to read in {data.files.length} file{data.files.length === 1 ? '' : 's'}.{' '}
-                  <button className="link-button" onClick={() => setFilesMode('files')}>
-                    Show the files
+                  <button className="link-button" onClick={() => setAskingReason(true)}>
+                    Reorder…
                   </button>
                 </div>
               )}
+              {!focus && !(review.busy && review.run?.kind === 'review') && (openAsks > 0 || !review.cycle?.sections || review.cycle.carried === true) && claudeReplies}
               {section && scoped && sections && (
                 <SectionView
                   review={review}
@@ -1846,7 +1876,12 @@ export const App = () => {
                   {[...(stepFiles ?? [])].some(([, built]) => built.waitsForSource) && <div className="muted step-reading">Reading the rest of the function…</div>}
                 </SectionView>
               )}
-              {filesMode === 'files' &&
+              {filesMode === 'review' && review.loaded && !section && (
+                <div className="pr-unordered">
+                  {data.pr.changedFiles} file{data.pr.changedFiles === 1 ? '' : 's'}, {totalLines - doneLines} changed line{totalLines - doneLines === 1 ? '' : 's'} left to read. No steps: the files in their own order.
+                </div>
+              )}
+              {showsFiles &&
                 (shouldLazyLoad(data.files.length)
                   ? data.files.map((file, index) => {
                       const diff = parsed.get(file.path)!
@@ -1899,7 +1934,15 @@ export const App = () => {
 
       {peek && <PeekSource peek={peek} source={fileSourceRef} onClose={() => setPeek(null)} />}
 
-      {askingReason && <ReasonDialog onConfirm={startOrdering} onCancel={() => setAskingReason(false)} />}
+      {askingReason && (
+        <ReorderSheet
+          hasOrder={Boolean(review.cycle?.sections)}
+          firstOrder={lastOwnOrder?.mode === 'repair' && lastOwnOrder.kept !== 'first'}
+          start={orderIsStale ? 'new-lines' : 'everything'}
+          onReorder={reorder}
+          onClose={() => setAskingReason(false)}
+        />
+      )}
 
       {settingsOpen && (
         <SettingsDialog

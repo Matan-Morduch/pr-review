@@ -29,7 +29,9 @@ const stateOf = (over: Partial<PrFactsInput>) => prState(prFactsOf(input(over)))
 
 describe('what the page knows about a PR', () => {
   it.each([
-    ['needs-session', { review: emptyReview() }],
+    ['needs-session', { review: emptyReview(), sessionWanted: 'two sessions' }],
+    ['no-order', { review: emptyReview() }],
+    ['in-review', { review: emptyReview(), pr: { state: 'open', headSha: 'a', author: { login: 'dana' }, mine: false } }],
     ['no-order', {}],
     ['in-review', { review: review({ cycles: [cycle(1, { sections: [step] })] }), step: { at: 1, of: 1, viewed: 0 } }],
     ['ready-to-send', { review: review({ cycles: [cycle(1, { comments: [comment] })] }) }],

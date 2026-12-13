@@ -46,6 +46,7 @@ export const rememberOrderMode = (runId: string, mode: OrderMode) => {
 }
 
 export const rememberLoggedModes = (entries: CheckedOrderEntry[]) => {
+  for (const entry of entries.filter((candidate) => candidate.mode === 'place' && candidate.status === 'running')) if (!readModes()[entry.id]) rememberOrderMode(entry.id, { kind: 'place' })
   for (const entry of entries.filter((candidate) => candidate.mode === 'repair' && candidate.first).slice(-3)) {
     if (!readModes()[entry.id]) rememberOrderMode(entry.id, { kind: 'repair', findings: entry.repairFindings ?? [], first: entry.first })
   }
@@ -290,6 +291,12 @@ const toRanges = (value: unknown): SectionRange[] =>
         return [{ path: range.path, start: range.start, end: typeof range.end === 'number' ? range.end : range.start }]
       })
     : []
+
+export const extractPlaced = (answer: string): number => {
+  const json = extractJson(answer)
+  if (!isRecord(json) || !Array.isArray(json.sections)) return 0
+  return json.sections.flatMap((value: unknown) => (isRecord(value) ? toRanges(value.ranges) : [])).reduce((sum, range) => sum + (range.start === undefined ? 1 : (range.end ?? range.start) - range.start + 1), 0)
+}
 
 export const mergePlacement = (kept: SectionPlan[], answer: string): SectionPlan[] => {
   const json = extractJson(answer)

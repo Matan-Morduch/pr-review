@@ -92,6 +92,17 @@ describe('what the server does when a review run ends', () => {
 })
 
 describe('order decision', () => {
+  it('places only the new lines into the steps you were reading', async () => {
+    const { deps, started, logged, saved } = await setUp('new')
+    const read = { id: 's1', parentId: null, title: 'One', why: '', changedSinceLastCycle: false, keys: { 'a.go': ['gone'] } }
+    const state = await saved()
+    await writeFile(deps.reviewFile, JSON.stringify({ ...state, cycles: [{ ...state.cycles[0], sections: [read] }] }))
+    expect(await afterReviewRun(run, answer('fixed', 'done it'), after, deps)).toBe('order started for cycle 2')
+    expect(started[0].prompt).toContain('Keep that order and place only the new lines into it')
+    expect(logged[0]).toMatchObject({ mode: 'place', startedBy: 'server' })
+    expect((await saved()).cycles[1]).toMatchObject({ headSha: 'old', sections: [{ title: 'One' }] })
+  })
+
   it('starts only for new commits, no questions, lines left, and no order for that commit yet', () => {
     const state = reviewing()
     expect(orderAfterReview(state, 'new', 'old', 0, 2)).toEqual({ start: true })

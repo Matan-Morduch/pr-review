@@ -3,6 +3,7 @@ import { readJson, writeJson } from './store.ts'
 import { parsePatch } from '../src/lib/diff.ts'
 import { applyOrderAnswer } from '../src/review/afterReview.ts'
 import { checkOrder, repairPrompt } from '../src/review/orderCheck.ts'
+import { placedText } from '../src/review/orderUndo.ts'
 import { UNSORTED_ID } from '../src/review/sections.ts'
 import { emptyReview, type ReviewState } from '../src/review/types.ts'
 
@@ -17,6 +18,7 @@ export interface AfterOrderDeps {
   loadPr: () => Promise<{ headSha: string; files: { path: string; patch: string | null }[]; viewed: Record<string, string[]> }>
   orderEntry: (id: string) => Promise<Record<string, unknown> | null>
   recordOrder: (entry: Record<string, unknown>) => Promise<unknown>
+  note?: (text: string, cycle: number) => void
 }
 
 const stored = async (file: string): Promise<ReviewState> => ({ ...emptyReview(), ...((await readJson(file)) as Partial<ReviewState> | null) })
@@ -25,16 +27,18 @@ export const afterOrderRun = async (run: RunView, answer: string, mode: OrderMod
   const pr = await deps.loadPr()
   const diffs = new Map(pr.files.map((file) => [file.path, parsePatch(file.patch ?? '')]))
   const viewed = Object.fromEntries(Object.entries(pr.viewed).map(([path, keys]) => [path, new Set(keys)]))
+  const asked = await deps.orderEntry(run.id)
+  const auto = asked?.startedBy === 'server' && mode !== 'repair'
   const applied = await deps.serialized(deps.reviewFile, async () => {
     const before = await stored(deps.reviewFile)
     if (before.handledRuns.includes(run.id)) return null
-    const next = applyOrderAnswer(before, run.id, answer, mode === 'place', diffs, viewed, pr.headSha)
+    const next = applyOrderAnswer(before, run.id, answer, mode === 'place', diffs, viewed, pr.headSha, auto ? 'auto' : mode === 'repair' ? 'repair' : 'you')
     if (next) await writeJson(deps.reviewFile, { ...next.state, revision: (before.revision ?? 0) + 1 })
     return next
   })
   if (!applied) return 'not applied: already handled, or no open cycle'
   const findings = checkOrder(applied.sections)
-  const asked = await deps.orderEntry(run.id)
+  if (auto) deps.note?.(mode === 'place' ? placedText(answer) : 'New lines ordered after your review', applied.state.cycles.length)
   const finishedAt = run.finishedAt ?? new Date().toISOString()
   await deps.recordOrder({
     id: run.id,
