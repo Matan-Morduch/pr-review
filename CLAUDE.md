@@ -129,6 +129,10 @@ Every job prompt forbids merging, marking a PR ready and touching production. Ke
 
 A PR's Claude sessions and checkout live on one machine, kept in `data/machines.json` (`server/machines.ts`). Server code that talks to a machine for a PR must take the host from `hostOfPr(ref)`, never from `SSH_HOST` directly and never from the browser: a run request's `host` is set by the server. A host must match `SSH_TARGET` in `server/vm.ts` before it reaches `ssh` (it must not be able to start with `-`).
 
+## Run tiers
+
+Every Claude run has a tier (`src/lib/runPolicy.ts`): what it may write is enforced with deny rules on the command line, not only asked for in the prompt. A new run kind, job or work step needs an entry there and in the table of `src/lib/runPolicy.test.ts`; a kind without one gets the strictest tier and will not be able to do its job. When a prompt starts to need a new tool, change its policy in the same change. The tier and the host are decided on the server, never taken from the browser. Text other people wrote goes into a prompt only through `untrusted` (`src/lib/untrusted.ts`).
+
 ## Keyboard shortcuts
 
 Every shortcut must be changeable in Settings. See "Keyboard shortcuts" in `README.md`.

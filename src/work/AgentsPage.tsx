@@ -237,7 +237,7 @@ export const AgentConsolePage = ({ id }: { id: string }) => {
     return () => window.clearInterval(timer)
   }, [load])
   const items = useMemo(() => toConsoleItems(transcript?.entries ?? []), [transcript])
-  useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [items.length])
+  useEffect(() => void end.current?.scrollIntoView({ block: 'end' }), [items.length])
   const working = agent?.state === 'running' || agent?.state === 'queued'
   const btw = useBtw({ kind: 'job', id })
   const send = async () => {
