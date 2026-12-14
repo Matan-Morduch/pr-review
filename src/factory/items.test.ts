@@ -332,6 +332,11 @@ describe('a bug', () => {
   })
 })
 
+test('a sub-ticket opens the page of its project', () => {
+  const items = readItems(world({ projects: [project([], [ticket('AB-2')])] }))
+  expect(items.detail('feature:AB-2')?.id).toBe('feature:AB-1')
+})
+
 test('an alert is an item before it has a ticket', () => {
   const link = 'https://x.slack.com/archives/C2/p1700000000000300'
   const alert = { channel: '#production', link, at: ago(1), title: 'Save crashes', source: 'sentry' as const, handled: false }
