@@ -24,6 +24,8 @@ interface Props {
   travel: { back: boolean; forward: boolean; go: (delta: -1 | 1) => void }
   // On a merged PR: nothing of this step is in the final diff.
   isLater?: boolean
+  // Off while the state bar says where you are and has the button.
+  walkInHead: boolean
   children: ReactNode
 }
 
@@ -78,6 +80,7 @@ export const SectionView = ({
   fields,
   travel,
   isLater = false,
+  walkInHead,
   children,
 }: Props) => {
   const offer = useOffer()
@@ -115,10 +118,10 @@ export const SectionView = ({
           <button className="btn" data-repeat onClick={() => onStep(-1)} disabled={position === 0} title={`Previous step${keyHint('prevStep')}`} aria-label="Previous step">
             <ArrowUpIcon size={16} />
           </button>
-          <span className="muted section-count" title={`Step ${position + 1} of ${count}. ${stepsDone} of ${count} steps are fully viewed.`}>
+          {walkInHead && <span className="muted section-count" title={`Step ${position + 1} of ${count}. ${stepsDone} of ${count} steps are fully viewed.`}>
             {position + 1} / {count}
-            <span className={`section-steps-done${stepsDone === count ? ' section-steps-all' : ''}`}>{stepsDone} viewed</span>
-          </span>
+            {offer.review && stepsDone < count && <span className="section-steps-done">{stepsDone} viewed</span>}
+          </span>}
           <button className="btn" data-repeat onClick={() => onStep(1)} disabled={position === count - 1} title={`Next step${keyHint('nextStep')}`} aria-label="Next step">
             <ArrowDownIcon size={16} />
           </button>
@@ -182,11 +185,13 @@ export const SectionView = ({
         </div>
 
         <span className="muted section-progress">
-          {isLater ? 'changed later' : `${progress.done}/${progress.total} lines`}
+          {isLater ? 'changed later' : offer.review ? `${progress.done}/${progress.total} lines` : `${progress.total} line${progress.total === 1 ? '' : 's'}`}
         </span>
-        <button className="btn" onClick={onMarkViewed}>
-          {done ? 'Next step' : 'Viewed, next step'}
-        </button>
+        {offer.review && walkInHead && (stepsDone < count || !done) && (
+          <button className="btn" onClick={onMarkViewed}>
+            {done ? 'Next step' : 'Viewed, next step'}
+          </button>
+        )}
         <button
           className="icon-button section-toggle"
           onClick={toggleDetails}

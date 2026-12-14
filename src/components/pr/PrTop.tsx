@@ -81,11 +81,11 @@ const Item = ({ item }: { item: MoreItem }) => {
 export const MoreMenu = ({ groups, conversations }: { groups: MoreItem[][]; conversations: number }) => {
   const { all, setAll } = useCollapse()
   const hidden = all === true
-  const view: MoreItem = { id: 'conversations', label: `${hidden ? 'Show' : 'Hide'} conversations (${conversations})`, hint: 'Every comment and question on one line each', disabled: conversations === 0, run: () => setAll(!hidden) }
+  const view: MoreItem = { id: 'conversations', label: `${hidden ? 'Show' : 'Hide'} conversations (${conversations})`, hint: 'Every comment and question on one line each', run: () => setAll(!hidden) }
   return (
     <Menu label="More about this PR">
       {groups
-        .map((group, at) => (at === 0 ? [...group, view] : group))
+        .map((group, at) => (at === 0 && conversations > 0 ? [...group, view] : group))
         .filter((group) => group.length > 0)
         .flatMap((group, at) => [...(at > 0 ? [<hr key={`line-${at}`} />] : []), ...group.map((item) => <Item key={item.id} item={item} />)])}
     </Menu>

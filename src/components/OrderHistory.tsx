@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { formatDuration, median } from '../lib/duration'
 import { timeAgo } from '../lib/time'
+import { orderErrorText } from '../factory/prState'
 import type { CheckedOrderEntry } from '../review/orderCheck'
 
 interface Props {
@@ -53,14 +54,14 @@ export const OrderHistory = ({ entries, pr, activeRunId, onStop, onClose }: Prop
                 {allPrs && <td>{entry.pr}</td>}
                 <td>{entry.cycle}</td>
                 <td className="history-reason">{entry.reason}</td>
-                <td>{entry.durationMs !== undefined ? formatDuration(entry.durationMs) : '—'}</td>
+                <td className="history-took">{entry.durationMs !== undefined ? formatDuration(entry.durationMs) : '—'}</td>
                 <td>
                   {entry.pendingLines} lines / {entry.pendingFiles} files
                 </td>
                 <td>
                   {entry.status === 'done' && (
                     <>
-                      {entry.sections} steps
+                      {entry.sections} step{entry.sections === 1 ? '' : 's'}
                       {entry.unsortedLines ? `, ${entry.unsortedLines} unsorted lines` : ''}
                       {entry.toolCalls !== undefined && <span className="muted"> · {entry.toolCalls} tool call{entry.toolCalls === 1 ? '' : 's'}</span>}
                       {entry.mode === 'place' && <span className="muted"> · placed new lines only</span>}
@@ -75,7 +76,7 @@ export const OrderHistory = ({ entries, pr, activeRunId, onStop, onClose }: Prop
                       )}
                     </>
                   )}
-                  {entry.status === 'error' && <span className="del">failed: {entry.error}</span>}
+                  {entry.status === 'error' && <span className="del">failed: {orderErrorText(entry.error ?? 'it gave no reason')}</span>}
                   {entry.status === 'running' && entry.id !== activeRunId && (
                     <span className="history-stalled">
                       no end recorded{' '}

@@ -308,7 +308,7 @@ export const ConsoleTab = ({ review, pr, onBack, focus, onToggleFocus }: Props) 
           {machines.prKnown ? `on ${machines.nameOf(machines.prMachine)} · ` : ''}{target.cwd}
         </span>
         <span className="file-spacer" />
-        {loadedAt && <span className="muted">read {timeAgo(loadedAt)}</span>}
+        {loadedAt && <span className="muted console-read">read {timeAgo(loadedAt)}</span>}
         <ActionButton className="btn" onClick={() => load(limit)} disabled={loading}>
           <SyncIcon size={16} />
           {loading ? 'Reading…' : 'Refresh'}
@@ -318,7 +318,7 @@ export const ConsoleTab = ({ review, pr, onBack, focus, onToggleFocus }: Props) 
       <div className="console-scroll" ref={scroller}>
       {failure && <div className="banner banner-error">Could not read the session: {failure}</div>}
       {transcript?.missing && (
-        <div className="muted console-empty">This session has no history yet. It starts with your first request.</div>
+        <div className="muted console-empty">{target.started ? `${machines.nameOf(machines.prMachine)} has no record of this session any more. What you asked and what Claude did is under Review cycles.` : 'This session has no history yet. It starts with your first request.'}</div>
       )}
       {hidden > 0 && (
         <ActionButton

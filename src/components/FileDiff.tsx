@@ -3,6 +3,7 @@ import { CheckIcon, ChevronDownIcon, CommentIcon, ChevronRightIcon, CopyIcon, Fo
 import { keyHint } from '../lib/settings'
 import { Fragment, memo, type MouseEvent, useEffect, useMemo, useRef, useState } from 'react'
 import type { PrFile } from '../api'
+import { stepStat } from '../factory/prWords'
 import type { DiffLine, ParsedDiff } from '../lib/diff'
 import { boundsOf, EXPAND_STEP, extraAbove, extraBelow, type ExtraLine, roomAbove, roomBelow } from '../lib/expand'
 import { escapeHtml } from '../lib/highlight'
@@ -218,6 +219,7 @@ export const FileDiff = memo(function FileDiff({
     return context.size === 0 ? viewedToView : new Set([...viewedToView, ...context])
   }, [parsed, viewedToView, again, hiddenContext])
   const rows = useMemo(() => buildRows(parsed.hunks, folding, expandedHunks), [parsed, folding, expandedHunks])
+  const stat = sourceLines ? stepStat(toView) : { additions: file.additions, deletions: file.deletions }
   const onlyAgain = again.size > 0 && toView.length === 0
   const { total, done } = onlyAgain ? { total: 0, done: 0 } : progressOf(toView, viewed)
   const allViewed = done === total
@@ -392,10 +394,14 @@ export const FileDiff = memo(function FileDiff({
         </button>
         <span className="file-spacer" />
         {file.status !== 'modified' && <span className={`status status-${file.status}`}>{file.status}</span>}
-        <span className="stat">
-          <span className="add">+{file.additions}</span> <span className="del">-{file.deletions}</span>
-        </span>
-        <DiffStat additions={file.additions} deletions={file.deletions} />
+        {stat.additions + stat.deletions > 0 && (
+          <>
+            <span className="stat" title={sourceLines ? `In this step. The whole file: +${file.additions} -${file.deletions}` : undefined}>
+              <span className="add">+{stat.additions}</span> <span className="del">-{stat.deletions}</span>
+            </span>
+            <DiffStat {...stat} />
+          </>
+        )}
         {readable && (
           <span className="md-switch" role="group" aria-label="How to show this markdown file">
             <button className={reading ? 'md-switch-on' : ''} aria-pressed={reading} onClick={() => setMarkdownView('read')} title="Show the file as a formatted document">

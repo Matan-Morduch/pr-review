@@ -48,6 +48,6 @@ describe('a PR that is over', () => {
   it('says how it ended with what is known', () => {
     expect(endingText('merged', { by: null, ago: 'yesterday', into: 'master' }, null)).toBe('yesterday · into master')
     expect(endingText('merged', null, null)).toBe('')
-    expect(endingText('closed', { by: null, ago: 'yesterday', into: 'master' }, null)).toBe('closed without merging · yesterday')
+    expect(endingText('closed', { by: null, ago: 'yesterday', into: 'master' }, null)).toBe('without merging · yesterday')
   })
 })

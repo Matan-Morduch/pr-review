@@ -5,6 +5,7 @@ import type { ReviewCycle } from '../review/types'
 import type { Review } from '../review/useReview'
 import { toStatus } from '../review/prompts'
 import { pillOf } from '../review/threads'
+import { cycleText } from '../factory/prWords'
 import { ActionButton } from './ActionButton'
 import { useOffer } from './pr/useOffer'
 import { ClaudeText } from './Markdown'
@@ -90,7 +91,6 @@ export const CyclesTab = ({ review, onReply, pr }: Props) => {
   const isOver = !useOffer().review
   return (
     <div className="cycles">
-      <FeedbackCard review={review} pr={pr} />
       {cycles.length === 0 && (
         <div className="empty">No review cycles yet. A cycle starts with Order the review or with your first comment.</div>
       )}
@@ -104,6 +104,7 @@ export const CyclesTab = ({ review, onReply, pr }: Props) => {
             <span className="muted">
               at {cycle.headSha.slice(0, 7)} · started {timeAgo(cycle.startedAt)}
               {cycle.sentAt && ` · sent ${timeAgo(cycle.sentAt)}`}
+              {cycle.comments.length === 0 && ` · ${cycleText(0, isOver || cycle.sentAt !== null)}`}
             </span>
           </header>
 
@@ -114,9 +115,9 @@ export const CyclesTab = ({ review, onReply, pr }: Props) => {
             </div>
           )}
 
+          {cycle.comments.length > 0 && (
           <div className="cycle-block">
-            <h3>Comments ({cycle.comments.length})</h3>
-            {cycle.comments.length === 0 && <span className="muted">None.</span>}
+            <h3>{cycleText(cycle.comments.length, false)}</h3>
             {cycle.comments.map((comment) => {
               const reply = cycle.replies.find((candidate) => candidate.id === comment.id)
               const chat = review.state.commentChats?.[String(comment.id)] ?? []
@@ -142,7 +143,7 @@ export const CyclesTab = ({ review, onReply, pr }: Props) => {
                       <ClaudeText text={reply.text} />
                     </div>
                   )}
-                  {!reply && cycle.finishedAt && <div className="muted">No reply for this comment.</div>}
+                  {!reply && cycle.finishedAt && <div className="muted">Claude did not answer this one.</div>}
                   {chat.map((entry, position) => (
                     <div className={`chat chat-${entry.role}`} key={position}>
                       <div className="chat-who">{entry.role === 'me' ? 'You' : 'Claude'}</div>
@@ -153,8 +154,9 @@ export const CyclesTab = ({ review, onReply, pr }: Props) => {
               )
             })}
           </div>
+          )}
 
-          {cycle.sections && (
+          {cycle.sections && cycle.sections.length > 0 && (
             <details className="cycle-block">
               <summary>Review order ({cycle.sections.length} step{cycle.sections.length === 1 ? '' : 's'})</summary>
               <ol className="cycle-order">
@@ -169,6 +171,7 @@ export const CyclesTab = ({ review, onReply, pr }: Props) => {
           )}
         </section>
       ))}
+      <FeedbackCard review={review} pr={pr} />
     </div>
   )
 }

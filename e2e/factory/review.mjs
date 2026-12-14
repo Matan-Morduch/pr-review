@@ -144,7 +144,7 @@ await scene('Reorder… offers the new lines, everything or a fresh session', as
 
 await scene('Every step viewed: approve and merge is one split button', async () => {
   for (let step = 0; step <= steps; step += 1) {
-    await button('Viewed, next step', bar).click()
+    await bar.getByRole('button', { name: /next step$/i }).click()
     await page.waitForTimeout(150)
   }
   await says(bar, `All ${steps + 1} steps viewed`)

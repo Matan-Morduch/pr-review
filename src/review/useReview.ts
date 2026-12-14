@@ -88,6 +88,13 @@ interface TargetLookup {
   value: VmTargets | null
 }
 
+interface OrderOptions {
+  typesFirst: boolean
+  reason: string
+  keep?: boolean
+  fresh?: boolean
+}
+
 const HELD_REFRESH_MS = 30_000
 
 const targetLookups = new Map<string, TargetLookup>()
@@ -321,6 +328,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
   }, [followLookup])
 
   const [sessionWanted, setSessionWanted] = useState<string | null>(null)
+  const waitsForSession = useRef<{ ref: string; go: () => unknown } | null>(null)
   // Taking the session away is your choice too: the app does not pick it again by itself.
   const chooseTarget = useCallback(
     (target: ReviewTarget | null) => {
@@ -341,11 +349,14 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
     return null
   }, [chooseTarget])
 
-  const ensureTarget = useCallback(async (): Promise<boolean> => {
+  // `goOn` is what you pressed: it runs by itself once a session is chosen.
+  const ensureTarget = useCallback(async (goOn?: () => unknown): Promise<boolean> => {
     if (stateRef.current.target) return true
     const why = await pickByItself().catch((failure: unknown) => `The machine could not be asked for sessions: ${message(failure)}`)
     if (why === null) return true
-    setSessionWanted(why)
+    const pr = dataRef.current
+    waitsForSession.current = goOn && pr ? { ref: formatPrRef(pr.ref), go: goOn } : null
+    setSessionWanted(goOn ? `${why} · goes on by itself once you choose` : why)
     setError(null)
     errorRef.current = 'Choose where Claude works first, then press it again.'
     return false
@@ -447,9 +458,11 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
     return end !== null
   }
 
-  const generateOrder = useCallback(async (options: { typesFirst: boolean; reason: string; keep?: boolean; fresh?: boolean }) => {
+  const generateOrderRef = useRef<(options: OrderOptions) => Promise<unknown>>(async () => undefined)
+  const sendReviewRef = useRef<(options?: { skipCheck?: boolean }) => Promise<unknown>>(async () => undefined)
+  const generateOrder = useCallback(async (options: OrderOptions) => {
     if (refusedWhenOver('there is nothing left to order')) return
-    if (!(await ensureTarget())) return
+    if (!(await ensureTarget(() => generateOrderRef.current(options)))) return
     if (options.fresh) update((current) => (current.target ? { ...current, target: { ...current.target, sessionId: randomId(), started: false } } : current))
     const pr = context()
     if (!pr) return setError('Pick a Claude session first.')
@@ -498,6 +511,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
       status: 'running',
     })
   }, [launch, update, viewedRef, recordOrder, refKey, applyOrder, ensureTarget])
+  generateOrderRef.current = generateOrder
 
   const activeRunId = run?.status === 'running' ? run.id : null
   useEffect(() => {
@@ -551,7 +565,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
   const sendReview = useCallback(
     async (options: { skipCheck?: boolean } = {}) => {
       if (refusedWhenOver('a review cannot change it')) return
-      if (!(await ensureTarget())) return
+      if (!(await ensureTarget(() => sendReviewRef.current(options)))) return
       const pr = context()
       const cycle = openCycle(stateRef.current)
       if (!pr || !refKey || !cycle || cycle.comments.length === 0 || sendingReview.current) return
@@ -599,8 +613,14 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
   useTopic(topic ? [topic] : null, adoptNow, { downMs: HELD_REFRESH_MS, first: false })
 
   const waitedRunEnded = held?.forRun !== undefined && run !== null && run.id === held.forRun && run.status !== 'running' && state.handledRuns.includes(run.id)
-  const sendReviewRef = useRef(sendReview)
   sendReviewRef.current = sendReview
+  const chosenSession = state.target?.sessionId ?? null
+  useEffect(() => {
+    const wish = waitsForSession.current
+    if (chosenSession === null || wish === null) return
+    waitsForSession.current = null
+    if (wish.ref === refKey) void wish.go()
+  }, [chosenSession, refKey])
   useEffect(() => {
     if (waitedRunEnded) void sendReviewRef.current()
   }, [waitedRunEnded])
