@@ -114,3 +114,18 @@ it('a slow reading that began before a change does not put the old list back', {
   await slow
   expect((await shownHub()).projects.map((project) => project.ticket)).not.toContain('ANCR-5737')
 })
+
+it('the list of open PRs is the reading of the Inbox, without one the app knows is merged', { timeout: 30_000 }, async () => {
+  const { loadHub } = await import('../../server/hub.ts')
+  const { loadOpenPrs } = await import('../../server/inbox.ts')
+  const { prs } = await loadOpenPrs()
+  const world = JSON.parse(readFileSync(path.join(root, 'world.json'), 'utf8')) as { viewer: string; prs: { number: number; state: string; author?: string }[] }
+  const open = world.prs.filter((pr) => pr.state === 'OPEN' && (pr.author ?? world.viewer) === world.viewer).map((pr) => pr.number)
+  expect(prs.map((pr) => pr.number).sort()).toEqual(open.sort())
+  asked = 0
+  await loadOpenPrs()
+  expect(asked).toBe(0)
+  const merged = (await loadHub(false)).projects.flatMap((project) => project.prs).find((pr) => pr.state === 'open')
+  if (merged) merged.state = 'merged'
+  expect((await loadOpenPrs()).prs.map((pr) => pr.number)).not.toContain(merged?.number)
+})

@@ -1,4 +1,3 @@
-import type { OpenPr } from '../src/hub/openPrs.ts'
 import { createHash } from 'node:crypto'
 import { isTestRepo } from '../src/hub/devtest.ts'
 import { childrenToReopen, closesState, type LinearChild, openChildren } from '../src/hub/keepChildrenOpen.ts'
@@ -28,7 +27,7 @@ import {
 import { openAsks } from '../src/review/threads'
 import { emptyReview, type ReviewState } from '../src/review/types'
 import { currentRun } from './claude.ts'
-import { allResults, olderPages, searchField, type SearchPage } from './searchPages.ts'
+import { olderPages, searchField, type SearchPage } from './searchPages.ts'
 import { DATA_DIR, githubToken, HttpError, readJson, writeJson } from './store.ts'
 import { bump } from './topics.ts'
 import { openReopened } from './reopenStore.ts'
@@ -422,23 +421,6 @@ export const postTicketComment = async (ticket: string, body: string): Promise<s
   events.note({ type: 'ticket.commented', ticket, where: 'linear', text: `Commented on ${ticket}`, url: commentCreate.comment?.url })
   return commentCreate.comment?.url ? `Commented on ${ticket}: ${commentCreate.comment.url}` : `Commented on ${ticket}`
 }
-
-interface OpenPrNode {
-  number: number
-  title: string
-  url: string
-  isDraft: boolean
-  updatedAt: string
-  repository: { nameWithOwner: string }
-}
-
-const askOpenPrs = async (after: string | null) =>
-  (await githubGraphql<{ search: SearchPage<OpenPrNode> }>(`query { ${searchField('is:pr is:open author:@me archived:false sort:updated-desc', '... on PullRequest { number title url isDraft updatedAt repository { nameWithOwner } }', after)} }`)).search
-const allOpenPrs = allResults<OpenPrNode>((pr) => `${pr.repository.nameWithOwner}#${pr.number}`, askOpenPrs)
-
-export const loadOpenPrs = async (): Promise<{ prs: OpenPr[] }> => ({
-  prs: (await allOpenPrs(await askOpenPrs(null))).map((node) => ({ repo: node.repository.nameWithOwner, number: node.number, title: node.title, url: node.url, draft: node.isDraft, updatedAt: node.updatedAt })),
-})
 
 const MOVES_AFTER_DEV_TEST = ['Ready for QA', 'Done']
 

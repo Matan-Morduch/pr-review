@@ -69,12 +69,13 @@ await scene('snoozed rows wait under Later', async () => {
 })
 await scene('clear by keys: the next row is selected, and every count follows', async () => {
   const rows = page.locator('[data-row]')
-  const third = await rows.nth(2).getAttribute('data-row')
-  const before = await count()
   await page.keyboard.press('j')
   await page.keyboard.press('j')
   const second = await rows.nth(1).getAttribute('data-row')
   if ((await page.locator('.sf-row.selected').getAttribute('data-row')) !== second) throw new Error('j j does not select the second row')
+  // Read now: a row can come or go by itself until here.
+  const third = await rows.nth(2).getAttribute('data-row')
+  const before = await count()
   await page.keyboard.press('e')
   await see(/Cleared until something about it changes/)
   await page.locator(`.sf-row.selected[data-row="${third}"]`).waitFor()
