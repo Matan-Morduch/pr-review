@@ -116,3 +116,7 @@
 }
 @media (max-width: 640px) { .sf-lines .sf-row-title .sf-named, .sf-lines .sf-row-title .sf-named > span { display: inline; white-space: normal; } }
 @media (max-width: 640px) { .sf-sheet .sf-row-actions:has(> :only-child) { flex-wrap: nowrap; } }
+/* The sizes of Settings › This device. A part sets --fs for what is sized in px, and its own em for the rest. */
+.sf .sf-chat { --fs: calc(var(--fs-all) * var(--fs-console)); font-size: calc(1em * var(--fs-console)); }
+.sf.sf-side, .sf .sf-side { --fs: calc(var(--fs-all) * var(--fs-side)); font-size: calc(14px * var(--fs)); }
+.sf .sf-item-main, .sf-sheet { --fs: calc(var(--fs-all) * var(--fs-popup)); font-size: calc(14px * var(--fs)); }

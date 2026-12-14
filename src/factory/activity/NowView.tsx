@@ -16,7 +16,7 @@ const RunLine = ({ run, now, place, reload }: { run: RunRow; now: number; place:
       tone={runTone(run)}
       title={titleInPlace(runTitle(run), place)}
       detail={<PlaceLine place={place} title={runTitle(run)}>{runDetail(run, now)}</PlaceLine>}
-      why={run.state === 'failed' ? run.said : run.state === 'running' ? run.activity : undefined}
+      why={(run.state === 'running' ? run.activity : run.state === 'queued' ? '' : run.said) || undefined}
       actions={
         <>
           {tag && <Pill tone={tag.tone}>{tag.text}</Pill>}

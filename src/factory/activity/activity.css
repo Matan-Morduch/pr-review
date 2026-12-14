@@ -1,5 +1,5 @@
 .act-trouble { color: var(--sf-red); overflow-wrap: anywhere; }
-.act-lines { background: #141416; border-radius: 10px; padding: 8px 12px; max-height: 44vh; overflow: auto; font-family: var(--mono); font-size: 0.9em; line-height: 1.6; }
+.act-lines { background: #141416; border-radius: 10px; padding: 8px 12px; max-height: 44vh; overflow: auto; font-family: var(--mono); font-size: calc(0.9em * var(--fs-console)); line-height: 1.6; }
 .act-lines > div { white-space: pre-wrap; overflow-wrap: anywhere; }
 .act-lines .tool { color: #c7c7cc; }
 .act-lines .tool::before { content: '› '; color: var(--sf-muted); }

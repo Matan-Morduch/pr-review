@@ -118,4 +118,14 @@ await scene('Run… says when each job last ran', async () => {
   await page.getByRole('button', { name: 'Run…' }).click()
   await see(/never run|last run /, page.getByRole('dialog'))
 })
+await scene('Text sizes on this device reach the new pages', async () => {
+  const size = (part) => page.locator(part).first().evaluate((element) => parseFloat(getComputedStyle(element).fontSize))
+  await go('/?item=feature:ANCR-5737')
+  const before = { side: await size('.sf-side > a'), chat: await size('.sf-chat'), item: await size('.sf-item-main') }
+  await go('/?at=settings&section=device')
+  for (const name of ['Side panels', 'Conversations with Claude', 'Item pages']) await page.getByRole('button', { name: `Bigger: ${name}` }).click()
+  await go('/?item=feature:ANCR-5737')
+  const after = { side: await size('.sf-side > a'), chat: await size('.sf-chat'), item: await size('.sf-item-main') }
+  for (const part of Object.keys(before)) if (!(after[part] > before[part])) throw new Error(`${part} stayed ${after[part]}px`)
+})
 await finish()
