@@ -13,7 +13,7 @@ import { IDEA_OPENING, STEP_LABEL } from '../../work/work'
 import type { SessionHealth } from '../itemTimeline'
 import { useResource } from '../shell/api'
 import { Btn } from '../ui/kit'
-import { LeadAsks } from './LeadAsks'
+import { LeadAsks } from './LeadAsksPanel'
 import { chatDraft, useKeptText } from './store'
 
 export interface ItemChat {

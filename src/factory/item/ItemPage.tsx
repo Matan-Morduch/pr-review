@@ -33,7 +33,7 @@ import { AlertCard, DraftSheet, FindingCard, IdeaSoFar, TaskPlan } from './Kinds
 import { AlertFacts } from './AlertFacts'
 import { JobAnswer } from './JobAnswer'
 import { Machines } from './Machines'
-import { PlanAgain, Reading } from './Reading'
+import { PlanAgain, Reading } from './ReadingPanel'
 import { BugStory, TicketSheet } from './BugStory'
 import { Report } from './Report'
 import { Request } from './Request'
