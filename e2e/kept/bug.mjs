@@ -37,6 +37,16 @@ await scene('A pasted screenshot goes along with new work, and with what is ther
   await paste('Notes')
   await page.getByRole('link', { name: /^pasted-/ }).nth(1).waitFor()
 })
+await scene('Several links go in at once with Enter, and each says what it is and that Claude has not read it', async () => {
+  await page.getByLabel('Add a link').fill('https://linear.app/sandbox/issue/ANCR-9078 https://sandbox.slack.com/archives/C2/p1700000000000300')
+  await page.getByLabel('Add a link').press('Enter')
+  const links = page.locator('#context li')
+  await see('Linear', links.filter({ hasText: 'ANCR-9078' }))
+  await see('Claude has not read it yet', links.filter({ hasText: 'archives/C2' }))
+  await page.getByLabel('Add a link').fill('not a link')
+  await page.getByLabel('Add a link').press('Enter')
+  await see(/"not" is not a web link/)
+})
 await scene('All rollouts are cleared at once', async () => {
   const file = path.join(process.env.E2E_SANDBOX, 'data', 'automation.json')
   const stored = JSON.parse(readFileSync(file, 'utf8'))

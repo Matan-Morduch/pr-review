@@ -143,7 +143,7 @@ const ProjectRow = memo(({ side, open, unfolded, said, current, on, only = null,
           <>
             {name !== project.ticket && <span>{project.ticket} · </span>}
             <span title={project.untracked ? 'You do not track it. New… › Feature › "I already work on it" does.' : `${side.merged} of ${side.total} pull requests merged`}>{mergedText(side)}</span>
-            {wait && <span title={wait.reason}> · waits for an answer</span>}
+            {wait && <span title={`Waits for an answer: ${wait.reason}`}> · waits</span>}
             {needs.fresh > 0 && (
               <>
                 {' '}

@@ -1,10 +1,11 @@
 import { sayNamed } from '../projectOf'
 import { NamedTicket } from '../ui/ProjectPath'
-import { type ClipboardEvent, useEffect, useRef, useState } from 'react'
+import { type ClipboardEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { addWorkFile, createWork, fetchTicketsForMe, type OpenTicket, runWorkStep, saveProjectMachine } from '../../api'
 import { loadSummary, recommendMachine } from '../../hub/machinePick'
 import { refreshHub } from '../../hub/useHub'
 import { checkMachineLoads, useMachines } from '../../lib/machines'
+import { keyPressed } from '../../lib/settings'
 import { openPage } from '../../lib/pageHistory'
 import { namedFile, pastedFiles } from '../../lib/pastedFiles'
 import { firstStep } from '../../work/work'
@@ -166,6 +167,14 @@ export const NewSheet = ({ kind, with: values, onClose }: AskedNew & { onClose: 
     event.preventDefault()
     setFiles((current) => [...current, ...pasted.map((file, index) => namedFile(file, current.length + index))])
   }
+  const starting = useRef(false)
+  const onKey = (event: KeyboardEvent) => {
+    if (!keyPressed('send', event.nativeEvent, 'always')) return
+    event.preventDefault()
+    if (!request || starting.current) return
+    starting.current = true
+    void start(false).finally(() => (starting.current = false))
+  }
   const asks = draft.kind === 'feature' ? null : ASKS[draft.kind]
   return (
     <Sheet
@@ -203,7 +212,7 @@ export const NewSheet = ({ kind, with: values, onClose }: AskedNew & { onClose: 
         <>
           <label className="sf-field">
             <span className="sf-muted">{asks.label}</span>
-            <textarea autoFocus rows={3} placeholder={asks.hint} value={draft.text} onPaste={paste} onChange={(event) => change({ text: event.target.value })} />
+            <textarea autoFocus rows={3} placeholder={asks.hint} value={draft.text} onPaste={paste} onKeyDown={onKey} onChange={(event) => change({ text: event.target.value })} />
           </label>
           <p className="sf-muted">{asks.note}</p>
         </>
@@ -211,7 +220,7 @@ export const NewSheet = ({ kind, with: values, onClose }: AskedNew & { onClose: 
         <>
           <label className="sf-field">
             <span className="sf-muted">Ticket</span>
-            <input autoFocus placeholder="ANCR-1234 or a Linear link" value={draft.ticket} onChange={(event) => change({ ticket: event.target.value })} />
+            <input autoFocus placeholder="ANCR-1234 or a Linear link" value={draft.ticket} onKeyDown={onKey} onChange={(event) => change({ ticket: event.target.value })} />
           </label>
           <fieldset className="sf-new-kinds">
             <legend className="sf-hidden">How to start</legend>
@@ -226,6 +235,12 @@ export const NewSheet = ({ kind, with: values, onClose }: AskedNew & { onClose: 
               <span className="sf-muted">Finds its sub-tickets and every PR of yours on them. No planning run.</span>
             </label>
           </fieldset>
+          {!draft.track && (
+            <label className="sf-field">
+              <span className="sf-muted">What you already know, and links: the design canvas, Slack threads (optional)</span>
+              <textarea rows={3} aria-label="What you already know" placeholder="Who decided what, what worries you, where you would start" value={draft.text} onPaste={paste} onKeyDown={onKey} onChange={(event) => change({ text: event.target.value })} />
+            </label>
+          )}
           <MachineLine machine={draft.machine} onPick={(machine) => change({ machine })} />
           {!draft.track && <TicketsForYou picked={ticketIn(draft.ticket)} onPick={(ticket) => change({ ticket: ticket.id })} />}
         </>

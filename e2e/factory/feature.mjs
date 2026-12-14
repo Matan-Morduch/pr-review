@@ -43,6 +43,7 @@ await scene('New… asks what kind of work; the ticket waits in Tickets for you'
   await dialog.locator('li', { hasText: 'ANCR-9301' }).getByRole('button', { name: 'Use' }).click()
 })
 await scene('Start makes one item page for the ticket', async () => {
+  await dialog.getByLabel('What you already know').fill('Dana wants it behind a flag')
   await dialog.getByRole('button', { name: 'Start', exact: true }).click()
   await page.waitForURL(/item=/)
   item = new URL(page.url()).searchParams.get('item')
@@ -51,6 +52,8 @@ await scene('Understand runs by itself, read-only', async () => {
   await see('Next by itself: understand it', next)
   await next.getByRole('button', { name: 'Watch' }).waitFor()
   await page.getByLabel('Timeline').getByText(/Read the ticket/).waitFor()
+  const { workId } = (await api(`/item?id=${encodeURIComponent(item)}`)).item
+  if ((await api(`/work/item?id=${workId}`)).notes !== 'Dana wants it behind a flag') throw new Error('what you know did not go along')
 })
 await scene('Every open point becomes a decision card with a recommended answer', async () => {
   await next.getByText('answer 3 decision cards').waitFor({ timeout: 30_000 })
