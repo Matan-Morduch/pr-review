@@ -75,14 +75,14 @@ const menus = [
 ].map((state) => ({ ...state, checks: { touch: { within: '.sf-menu-list, .sf-pick-list, .sf-palette' } } }))
 
 const places = [
-  ['inbox', '/?at=inbox', /^\/api\/inbox$/],
+  ['inbox', '/?at=inbox', /^\/api\/(inbox|desk)$/],
   ['items', '/?at=work', /^\/api\/items$/],
   ['projects', '/?at=work&view=projects', /^\/api\/(items|hub)$/],
   ['pulls', '/?at=work&view=pulls', /^\/api\/(items|hub|my-prs|open-prs|work)/],
   ['tickets', '/?at=work&view=tickets', /^\/api\/.*tickets/],
   ['now', '/?at=activity', /^\/api\/activity$/],
   ['merging', '/?at=activity&view=merging', /^\/api\/merge-queue$/],
-  ['send', '/?at=activity&view=send', /^\/api\/send-queue$/],
+  ['send', '/?at=activity&view=waiting', /^\/api\/send-queue$/],
   ['watching', '/?at=activity&view=watching', /^\/api\/(activity\/watching|timers)$/],
   ['machines', '/?at=activity&view=machines', /^\/api\/activity\/machines$/],
   ['week', '/?at=activity&view=week', /^\/api\/events\/measures$/],
