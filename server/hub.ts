@@ -647,8 +647,8 @@ interface StoredReview {
 
 export const readLocal = async (repo: string, number: number): Promise<LocalReview> => {
   const [review, viewed] = await Promise.all([
-    readJson(`${fileStem(repo, number)}.review.json`) as Promise<StoredReview | null>,
-    readJson(`${fileStem(repo, number)}.json`) as Promise<Record<string, string[]> | null>,
+    readJson(`${fileStem(repo, number)}.review.json`).catch(() => null) as Promise<StoredReview | null>,
+    readJson(`${fileStem(repo, number)}.json`).catch(() => null) as Promise<Record<string, string[]> | null>,
   ])
   if (!review && !viewed) return NO_LOCAL
   return {
@@ -740,7 +740,7 @@ const loadProject = async (ticket: string, linearKey: string | undefined, defaul
       error = `Linear: ${failure instanceof Error ? failure.message : String(failure)}. Showing PRs matched by title only.`
     }
   }
-  const attached = await attachedTo(ticket)
+  const attached = await attachedTo(ticket).catch(() => [])
   if (attached.length > 0) sources = sources.map((source, position) => (position === 0 ? { ...source, links: [...source.links, ...attached] } : source))
   const { viewer, prs: nodes } = await fetchPrs(defaultRepo, sources, ticket)
   const mine = nodes.filter((node) => node.author?.login === viewer)
@@ -841,7 +841,7 @@ const readHub = async (defaultRepo = process.env.PR_REVIEW_DEFAULT_REPO ?? 'anch
       })),
     ),
   )
-  const reopened = new Set((await openReopened()).map((entry) => entry.ticket))
+  const reopened = new Set((await openReopened().catch(() => [])).map((entry) => entry.ticket))
   const hub: Hub = {
     projects: loaded.map((entry) => (reopened.has(entry.project.ticket) ? { ...entry.project, reopened: true } : entry.project)),
     linear: Boolean(config.linearApiKey),

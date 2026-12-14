@@ -184,7 +184,7 @@ const viewOf = async (item: WorkItem): Promise<WorkView> => {
 
 export const listWork = async (all = false): Promise<{ items: WorkView[] }> => {
   const names = await readdir(WORK_DIR).catch(() => [] as string[])
-  const items = (await Promise.all(names.filter((name) => name.endsWith('.json')).map((name) => readItem(name.slice(0, -5))))).filter((item): item is WorkItem => item !== null)
+  const items = (await Promise.all(names.filter((name) => name.endsWith('.json')).map((name) => readItem(name.slice(0, -5)).catch(() => null)))).filter((item): item is WorkItem => item !== null)
   const views = await Promise.all(items.filter((item) => all || !item.archived).map(viewOf))
   return { items: views.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt)) }
 }
@@ -204,7 +204,7 @@ export interface Lead {
 
 export const findLead = async (ticket: string): Promise<Lead | null> => {
   const names = await readdir(WORK_DIR).catch(() => [] as string[])
-  const items = (await Promise.all(names.filter((name) => name.endsWith('.json')).map((name) => readItem(name.slice(0, -5))))).filter((item): item is WorkItem => item !== null)
+  const items = (await Promise.all(names.filter((name) => name.endsWith('.json')).map((name) => readItem(name.slice(0, -5)).catch(() => null)))).filter((item): item is WorkItem => item !== null)
   const item = leadItem(items, ticket)
   const machine = item ? await machineById(item.machine) : null
   if (!item?.sessionId || !machine) return null
@@ -213,7 +213,7 @@ export const findLead = async (ticket: string): Promise<Lead | null> => {
 
 export const listLeads = async (): Promise<{ leads: Record<string, string> }> => {
   const names = await readdir(WORK_DIR).catch(() => [] as string[])
-  const items = (await Promise.all(names.filter((name) => name.endsWith('.json')).map((name) => readItem(name.slice(0, -5))))).filter((item): item is WorkItem => item !== null)
+  const items = (await Promise.all(names.filter((name) => name.endsWith('.json')).map((name) => readItem(name.slice(0, -5)).catch(() => null)))).filter((item): item is WorkItem => item !== null)
   return { leads: leadsByTicket(items) }
 }
 
@@ -711,7 +711,7 @@ export const wakeWaitingBuilds = async (): Promise<void> => {
 const wakeEach = async (): Promise<void> => {
   const names = await readdir(WORK_DIR).catch(() => [] as string[])
   for (const name of names.filter((file) => file.endsWith('.json'))) {
-    const item = await readItem(name.slice(0, -5))
+    const item = await readItem(name.slice(0, -5)).catch(() => null)
     const waiting = item?.launch?.goal?.active ? (item.launch.goal.waiting ?? []) : []
     if (!item || waiting.length === 0 || currentRun(runKey(item.id, false))?.status === 'running') continue
     const sessions = sliceSessions(waiting, item.sessions ?? [], item.ticket)
@@ -993,6 +993,8 @@ interface StoredAlerts {
   alerts: AlertEntry[]
   loadedAt: string | null
   error: string | null
+  // The last start, whatever came of it: a reading that fails must not be paid for again every few minutes.
+  triedAt?: string
   removed?: string[]
 }
 
@@ -1021,6 +1023,7 @@ finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host
   const before = await readAlerts()
   const removed = new Set(before.removed ?? [])
   const older = olderAlerts(before.alerts, Date.now()).filter((alert) => !removed.has(alert.link))
+  await writeJson(ALERTS_FILE, { ...before, triedAt: new Date().toISOString() })
   const followUp: AlertsFollowUp = { type: 'work-alerts' }
   startRun(ALERTS_KEY, { kind: 'work-alerts', prompt: alertsPrompt(ALERT_CHANNELS, ALERT_WINDOW_HOURS, older), path: root.root, sessionId: randomUUID(), resume: false, host: machine.host }, afterAlerts(followUp), followUp)
   return loadAlerts()
@@ -1062,10 +1065,10 @@ export const afterAlerts =
 
 const ALERTS_EVERY_MS = 60 * 60 * 1000
 
-const readAlertsHourly = async () => {
+export const readAlertsHourly = async () => {
   if (await isPaused()) return
-  const { loadedAt } = await readAlerts()
-  if (loadedAt && Date.now() - Date.parse(loadedAt) < ALERTS_EVERY_MS - 5 * 60 * 1000) return
+  const { loadedAt, triedAt } = await readAlerts()
+  if ([loadedAt, triedAt].some((at) => at && Date.now() - Date.parse(at) < ALERTS_EVERY_MS - 5 * 60 * 1000)) return
   await refreshAlerts()
 }
 

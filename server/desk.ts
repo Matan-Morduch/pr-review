@@ -65,7 +65,7 @@ const settled = async <T>(work: Promise<T>, fallback: T, what: string): Promise<
   })
 
 export const gatherDesk = async (): Promise<{ candidates: DeskCandidate[]; order: string[] }> => {
-  const hub = await loadHub(false)
+  const hub = await settled(loadHub(false), { projects: [], linear: false, viewer: '', syncedAt: '' }, 'the projects')
   const live = hub.projects.filter((project) => !isFinished(project))
   const finished = new Set(hub.projects.filter(isFinished).map((project) => project.ticket))
   const [jobs, work, perProject] = await Promise.all([
@@ -103,7 +103,7 @@ export const gatherDesk = async (): Promise<{ candidates: DeskCandidate[]; order
     ),
     ...workCandidates(work.items, investigationState),
   ]
-  const waits = await activeWaits()
+  const waits = await settled(activeWaits(), [], 'the waits')
   const shown = [...candidates.filter((candidate) => !hiddenByWait(waits, candidate)), ...waitCandidates(waits, new Date())]
   return { candidates: shown, order: hub.projects.map((project) => project.ticket) }
 }
@@ -116,7 +116,7 @@ export interface DeskView {
 
 // The Inbox decides what needs you; the Desk only adds what is running and what you opened earlier.
 export const loadDesk = async (): Promise<DeskView> => {
-  const [{ candidates, order }, marks, inbox] = await Promise.all([gatherDesk(), readDeskMarks(), loadInbox()])
+  const [{ candidates, order }, marks, inbox] = await Promise.all([gatherDesk(), readDeskMarks().catch((): DeskMarks => ({ since: new Date().toISOString(), marks: {} })), loadInbox()])
   const now = new Date()
   return { items: deskFromInbox(inbox, buildDesk(candidates, marks, now, order), marks, order, now), areas: marks.areas ?? {}, inbox }
 }

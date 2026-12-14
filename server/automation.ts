@@ -176,7 +176,7 @@ export const pollProject = async (ticket: string): Promise<void> => {
       await change((stored) => ({ ...stored, projects: { ...stored.projects, [ticket]: { ...projectOf(stored, ticket), lastPollAt: now, pollError: 'Linear is not connected or has no such ticket' } } }))
       return
     }
-    const reopened = (await openReopened()).filter((entry) => entry.ticket === ticket)
+    const reopened = (await openReopened().catch(() => [])).filter((entry) => entry.ticket === ticket)
     const own: BugTicket[] = tickets
       .filter((entry) => entry.bug === true && entry.id !== ticket)
       .map((entry) => ({
@@ -268,8 +268,6 @@ const tick = async () => {
       await checkRollout(rollout)
       if (rollout.checks === 0) await noteRun({ project: rollout.ticket, action: 'watch', key: `watch:${rollout.id}`, run: rolloutKey(rollout.id), text: `Autopilot watches #${rollout.number} until it is on demo` })
     }
-  } catch (error) {
-    console.error('[pr-review] automation tick failed', error)
   } finally {
     ticking = false
   }

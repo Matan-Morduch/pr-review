@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import type { RunRequest } from './claude.ts'
 import { DATA_DIR } from './store.ts'
+import { unreadable } from './unreadable.ts'
 import { bump } from './topics.ts'
 
 export interface QueuedRun {
@@ -16,22 +17,29 @@ export interface QueuedRun {
 export type QueuedView = Pick<QueuedRun, 'queuedAt' | 'waitingOnKind' | 'skipped'> & { kind: string }
 
 
-const QUEUE_FILE = path.join(DATA_DIR, 'run-queue.json')
+const NAME = 'run-queue.json'
+const QUEUE_FILE = path.join(DATA_DIR, NAME)
 
 let queue: Record<string, QueuedRun> | null = null
+let isBroken = false
 
 const load = (): Record<string, QueuedRun> => {
-  if (queue) return queue
+  if (queue && !(isBroken && !unreadable.has(NAME))) return queue
   try {
     const stored: unknown = JSON.parse(readFileSync(QUEUE_FILE, 'utf8'))
-    queue = typeof stored === 'object' && stored !== null ? (stored as Record<string, QueuedRun>) : {}
-  } catch {
-    queue = {}
+    queue = { ...(typeof stored === 'object' && stored !== null ? (stored as Record<string, QueuedRun>) : {}), ...queue }
+    isBroken = false
+  } catch (error) {
+    queue ??= {}
+    isBroken = (error as NodeJS.ErrnoException).code !== 'ENOENT'
+    if (isBroken && unreadable.found(NAME, String(error))) console.error(`[pr-review] data/${NAME} could not be read. It is kept as it is`, error)
   }
   return queue
 }
 
 const save = () => {
+  // A broken file is kept for a repair: until then the queue lives in memory only.
+  if (isBroken) return bump('runs')
   mkdirSync(DATA_DIR, { recursive: true })
   writeFileSync(`${QUEUE_FILE}.tmp`, JSON.stringify(load()))
   renameSync(`${QUEUE_FILE}.tmp`, QUEUE_FILE)

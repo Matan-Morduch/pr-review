@@ -54,8 +54,10 @@ const read = async (): Promise<Stored> => shaped(await readJson(FILE))
 const readNow = (): Stored => {
   try {
     return shaped(JSON.parse(readFileSync(FILE, 'utf8')))
-  } catch {
-    return shaped(null)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return shaped(null)
+    // Guessing the usual machine here would start work on the wrong one.
+    throw new HttpError(500, 'data/machines.json could not be read, so the app does not know where this belongs')
   }
 }
 

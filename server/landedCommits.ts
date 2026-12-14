@@ -37,7 +37,7 @@ export const placeLandedCommits = async (deps: LandedDeps): Promise<void> => {
   if (!before) return save(Object.fromEntries(prs.map((pr) => [pr.key, pr.headSha])))
   const heads = Object.fromEntries(Object.entries(before).filter(([key]) => prs.some((pr) => pr.key === key)))
   for (const pr of prs) {
-    if (READ.has(pr.status) || heads[pr.key] === pr.headSha || !(await deps.hasNewLines(pr))) continue
+    if (READ.has(pr.status) || heads[pr.key] === pr.headSha || !(await deps.hasNewLines(pr).catch(() => false))) continue
     if (deps.running() >= MAX_AT_ONCE) break
     const outcome = await deps.place(pr).catch((error: unknown) => `failed: ${error instanceof Error ? error.message : String(error)}`)
     console.log(`[pr-review] ${pr.key} new commits: ${outcome}`)

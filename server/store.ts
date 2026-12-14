@@ -2,7 +2,8 @@ import { execFile } from 'node:child_process'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { wrote } from './topics.ts'
+import { unreadable } from './unreadable.ts'
+import { bump, wrote } from './topics.ts'
 
 const run = promisify(execFile)
 
@@ -35,16 +36,37 @@ export const forgetGithubToken = () => {
   cachedToken = null
 }
 
+const nameOf = (file: string) => path.relative(DATA_DIR, file)
+const explain = (file: string) => `data/${nameOf(file)} could not be read. It is kept as it is`
+
+// A file that is broken stays as it is until somebody repairs it: reading says so, and `writeJson` refuses to write over it.
 export const readJson = async (file: string): Promise<unknown> => {
   try {
-    return JSON.parse(await readFile(file, 'utf8'))
+    const value: unknown = JSON.parse(await readFile(file, 'utf8'))
+    if (unreadable.mended(nameOf(file))) bump('inbox')
+    return value
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
-    throw error
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      unreadable.mended(nameOf(file))
+      return null
+    }
+    const reason = error instanceof Error ? error.message : String(error)
+    if (unreadable.found(nameOf(file), reason)) {
+      console.error(`[pr-review] ${explain(file)}: ${reason}`)
+      bump('inbox')
+    }
+    throw new HttpError(500, explain(file))
   }
 }
 
+// Reads the broken ones again, so a repaired file is noticed without a restart.
+export const unreadableFiles = async () => {
+  await Promise.all(unreadable.list().map(({ file }) => readJson(path.join(DATA_DIR, file)).catch(() => undefined)))
+  return unreadable.list()
+}
+
 export const writeJson = async (file: string, value: unknown, mode?: number) => {
+  if (unreadable.has(nameOf(file))) await readJson(file)
   await mkdir(path.dirname(file), { recursive: true })
   const temp = `${file}.tmp`
   const text = JSON.stringify(value)
