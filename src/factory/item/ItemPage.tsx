@@ -474,7 +474,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
       )}
       {view && scope && <Cards work={view} scope={scope} saved={refresh} />}
       {view && item.kind === 'feature' && !view.launch && <Audits work={view} saved={refresh} />}
-      {view && item.kind === 'task' && <TaskPlan work={view} note={item.id} saved={refresh} act={run} />}
+      {view && item.kind === 'task' && <TaskPlan work={view} note={item.id} saved={refresh} act={run} closed={item.group === 'archived' || item.group === 'finished'} />}
       {request && improvement && <Request request={request} project={improvement.project} jobs={allJobs} ask={job} act={run} />}
       {story && <BugStory bug={story.bug} job={story.job} />}
       {view?.launch && item.rows.some((row) => row.kind === 'slice') && <Machines />}

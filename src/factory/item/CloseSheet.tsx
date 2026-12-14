@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { type CloseRow, type CloseRun, OUTCOMES, type Outcome } from '../closeSheet'
+import { type CloseRow, type CloseRun, type Outcome, outcomesOf } from '../closeSheet'
 import { failedRows } from '../rowRun'
 import type { ItemDetail } from '../itemTypes'
 import { call, useResource } from '../shell/api'
@@ -69,7 +69,7 @@ export const CloseSheet = ({ item, onClose, onDone, openReport }: { item: ItemDe
       }
     >
       {item.ticket && <span className="sf-muted">{item.ticket}</span>}
-      {!run && <Segmented label="How it ended" value={outcome} onChange={setOutcome} choices={(Object.keys(OUTCOMES) as Outcome[]).map((value) => ({ value, label: OUTCOMES[value] }))} />}
+      {!run && <Segmented label="How it ended" value={outcome} onChange={setOutcome} choices={outcomesOf(item.kind)} />}
       {!rows && !answer.error && <span className="sf-muted">Checking the ticket…</span>}
       <div>
         {shown

@@ -1,11 +1,16 @@
 import type { WorkItem } from '../work/work'
 import { type ClosePr, repairPrs } from '../work/closing'
-import type { ItemDetail } from './itemTypes'
+import type { ItemDetail, WorkKindName } from './itemTypes'
 import type { RowRun } from './rowRun'
 
 export const OUTCOMES = { fixed: 'Fixed', 'not-a-bug': 'Not a bug', 'wont-do': "Won't do" } as const
 export type Outcome = keyof typeof OUTCOMES
 export const isOutcome = (value: unknown): value is Outcome => typeof value === 'string' && value in OUTCOMES
+
+// "Not a bug" only means something for a bug; anything else that got done is "Done", not "Fixed".
+export const outcomeLabel = (outcome: Outcome, kind: WorkKindName) => (outcome === 'fixed' && kind !== 'bug' ? 'Done' : OUTCOMES[outcome])
+export const outcomesOf = (kind: WorkKindName): { value: Outcome; label: string }[] =>
+  (Object.keys(OUTCOMES) as Outcome[]).filter((outcome) => kind === 'bug' || outcome !== 'not-a-bug').map((value) => ({ value, label: outcomeLabel(value, kind) }))
 
 export interface CloseRow {
   id: string
