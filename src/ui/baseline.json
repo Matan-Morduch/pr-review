@@ -1,0 +1,52 @@
+{
+  "components/ReviewSidebar.tsx": [
+    "paddingLeft: 8 + (depths.get(item.id) ?? 0) * 14"
+  ],
+  "components/composer.css": [
+    "padding-bottom: 150px"
+  ],
+  "components/pr/phone.css": [
+    "padding-bottom: calc(var(--foot, 0px) + 8px)",
+    "padding: 10px 12px calc(10px + env(safe-area-inset-bottom))",
+    "padding-bottom: 130px",
+    "padding: 0 0 0 76px"
+  ],
+  "components/pr/pr.css": [
+    "padding-right: 52px"
+  ],
+  "factory/item/item.css": [
+    "padding-left: calc(14px + min(var(--depth), 8) * 22px)",
+    "padding-left: calc(10px + min(var(--depth), 5) * 10px)"
+  ],
+  "factory/ui/kit.css": [
+    "padding: 70px var(--sp-16) var(--sp-16)"
+  ],
+  "styles.css": [
+    "padding: 96px var(--sp-16)",
+    "margin-left: 56px",
+    "padding-left: 2em",
+    "margin: 0 0.4em 0 -1.4em",
+    "padding: 0 1em",
+    "padding: var(--sp-8) var(--sp-16) var(--sp-8) 96px",
+    "box-shadow: 0 8px 8px -8px rgb(1 4 9 / 50%)",
+    "padding-top: 96px",
+    "padding-bottom: 150px",
+    "padding-left: 60px",
+    "padding: 0 var(--sp-24) 150px",
+    "padding-bottom: 110px",
+    "padding: 0 var(--sp-24) 110px",
+    "margin-left: calc(var(--drawer) + 24px)",
+    "margin: 0 0 var(--sp-8) 116px",
+    "padding: var(--sp-24) var(--sp-24) 96px",
+    "margin: 1.4em 0 0.5em"
+  ],
+  "work/WorkPages.tsx": [
+    "paddingLeft: `${12 + depth * 22"
+  ],
+  "work/work.css": [
+    "margin-bottom: -720px",
+    "margin-right: -1152px",
+    "padding-right: calc(var(--inspector) + 32px)",
+    "padding: 0 var(--sp-16) var(--sp-16) 54px"
+  ]
+}

@@ -1,17 +1,17 @@
-.act-trouble { color: var(--sf-red); overflow-wrap: anywhere; }
-.act-lines { background: #141416; border-radius: 10px; padding: 8px 12px; max-height: 44vh; overflow: auto; font-family: var(--mono); font-size: calc(0.9em * var(--fs-console)); line-height: 1.6; }
+.act-trouble { color: var(--red); overflow-wrap: anywhere; }
+.act-lines { background: var(--inset); border-radius: var(--r-group); padding: var(--sp-8) var(--sp-12); max-height: 44vh; overflow: auto; font-family: var(--mono); font-size: var(--text-body); line-height: var(--lh-text); }
 .act-lines > div { white-space: pre-wrap; overflow-wrap: anywhere; }
-.act-lines .tool { color: #c7c7cc; }
-.act-lines .tool::before { content: '› '; color: var(--sf-muted); }
-.act-lines .text { color: var(--sf-text); padding-block: 3px; }
+.act-lines .tool { color: var(--text); }
+.act-lines .tool::before { content: '› '; color: var(--muted); }
+.act-lines .text { color: var(--text); padding-block: var(--sp-4); }
 .act-lines .md { font-family: var(--sans); white-space: normal; }
-.act-lines .end { color: var(--sf-red); }
-.act-message { display: flex; gap: 8px; align-items: flex-end; }
+.act-lines .end { color: var(--red); }
+.act-message { display: flex; gap: var(--sp-8); align-items: flex-end; }
 .act-message textarea { resize: vertical; min-height: 34px; }
-.act-foot { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.act-filter { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.act-foot { display: flex; gap: var(--sp-8); align-items: center; flex-wrap: wrap; }
+.act-filter { display: flex; gap: var(--sp-8); align-items: center; flex-wrap: wrap; }
 .sf .act-filter input { width: min(280px, 100%); }
-.act-week { display: flex; gap: 14px; align-items: center; }
-.act-week > b { font-size: 2.4em; line-height: 1.1; }
+.act-week { display: flex; gap: var(--sp-12); align-items: center; }
+.act-week > b { font-size: var(--text-large); line-height: var(--lh-tight); }
 .act-step { white-space: nowrap; }
 .act-message { white-space: pre-wrap; overflow-wrap: anywhere; }

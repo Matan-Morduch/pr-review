@@ -1,18 +1,18 @@
 .audit-gate {
   list-style: none;
-  margin: 10px 0;
+  margin: var(--sp-8) 0;
   padding: 0;
   display: grid;
-  gap: 12px;
+  gap: var(--sp-12);
 }
 .audit-gate-row {
   display: grid;
-  gap: 8px;
-  line-height: 1.45;
+  gap: var(--sp-8);
+  line-height: var(--lh);
 }
 .audit-gate-answer {
   display: flex;
-  gap: 10px;
+  gap: var(--sp-8);
   align-items: flex-end;
 }
 .audit-gate-answer textarea {
@@ -21,6 +21,6 @@
 }
 .audit-gate-reason {
   display: block;
-  margin-top: 8px;
+  margin-top: var(--sp-8);
   color: var(--muted);
 }

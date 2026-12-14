@@ -1,19 +1,19 @@
-.sf-kind { display: inline-flex; align-items: center; gap: 8px; min-width: 88px; }
-.sf-prbar { display: inline-flex; gap: 1px; width: 110px; height: 5px; border-radius: 3px; overflow: hidden; background: #636366; }
-.sf-prbar i { min-width: 2px; background: #636366; }
-.sf-prbar i.done { background: var(--sf-green); }
-.sf-prbar i.moving { background: var(--sf-blue); }
-.sf-prbar i.you { background: var(--sf-orange); }
-.sf-prbar i.stopped { background: var(--sf-red); }
-.sf-work-error { color: var(--sf-red); }
-.sf-work-group { display: flex; flex-direction: column; gap: 12px; }
-.sf-this-app h1 { font-size: 1.2em; }
+.sf-kind { display: inline-flex; align-items: center; gap: var(--sp-8); min-width: 88px; }
+.sf-prbar { display: inline-flex; gap: 0; width: 110px; height: 5px; border-radius: var(--r-glyph); overflow: hidden; background: var(--grey-fill); }
+.sf-prbar i { min-width: 2px; background: var(--grey-fill); }
+.sf-prbar i.done { background: var(--green); }
+.sf-prbar i.moving { background: var(--accent); }
+.sf-prbar i.you { background: var(--orange); }
+.sf-prbar i.stopped { background: var(--red); }
+.sf-work-error { color: var(--red); }
+.sf-work-group { display: flex; flex-direction: column; gap: var(--sp-12); }
+.sf-this-app h1 { font-size: var(--text-strong); }
 .sf-this-app .improve-note-head { flex-wrap: wrap; }
 .sf-this-app .improve-note-where { flex-basis: 70%; }
 .sf-this-app .hub-page { max-width: none; margin: 0; padding: 0; }
 @media (max-width: 640px) {
   .sf-prbar { width: 80px; }
-  .sf-kind { min-width: 62px; flex-direction: column; align-self: start; padding-top: 4px; }
+  .sf-kind { min-width: 62px; flex-direction: column; align-self: start; padding-top: var(--sp-4); }
   /* The line below the title says who is next. */
   .sf-who, .sf-row-actions:not(:has(> :not(.sf-who))) { display: none; }
 }

@@ -1,20 +1,20 @@
 .desk-seg {
   display: flex;
-  gap: 2px;
-  margin: 2px 8px 10px;
-  padding: 2px;
-  border-radius: 8px;
-  background: var(--bg-inset);
+  gap: var(--sp-4);
+  margin: var(--sp-4) var(--sp-8) var(--sp-8);
+  padding: var(--sp-4);
+  border-radius: var(--r-small);
+  background: var(--inset);
 }
 
 .desk-seg button {
   flex: 1;
-  padding: 6px 8px;
+  padding: var(--sp-4) var(--sp-8);
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--r-small);
   background: transparent;
   color: var(--muted);
-  font: 600 calc(12px * var(--fs)) var(--sans);
+  font: 600 var(--text-small) var(--sans);
   cursor: pointer;
 }
 
@@ -28,47 +28,47 @@
 }
 
 .desk-section + .desk-section {
-  margin-top: 6px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border-muted);
+  margin-top: var(--sp-8);
+  padding-top: var(--sp-8);
+  border-top: 1px solid var(--line);
 }
 
 .desk-section-head {
   display: flex;
-  gap: 8px;
+  gap: var(--sp-8);
   align-items: center;
-  padding: 2px 8px 4px;
-  font-size: calc(13px * var(--fs));
+  padding: 0 var(--sp-8) var(--sp-4);
+  font-size: var(--text-body);
   font-weight: 600;
 }
 
 .desk-section-head .muted {
   font-weight: 400;
-  font-size: calc(12px * var(--fs));
+  font-size: var(--text-small);
 }
 
 .desk-section-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--you);
+  background: var(--orange);
 }
 
 .desk-section-working .desk-section-dot {
-  background: var(--machine);
+  background: var(--accent);
 }
 
 .desk-block {
-  margin-bottom: 4px;
+  margin-bottom: var(--sp-4);
 }
 
 .desk-block-head {
   display: flex;
-  gap: 4px;
+  gap: var(--sp-4);
   align-items: center;
   overflow: hidden;
-  padding: 6px 8px 2px 2px;
-  font-size: calc(12px * var(--fs));
+  padding: var(--sp-4) var(--sp-8) var(--sp-4) var(--sp-4);
+  font-size: var(--text-small);
   color: var(--muted);
   white-space: nowrap;
   text-decoration: none;
@@ -82,7 +82,7 @@
   height: 18px;
   padding: 0;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--r-small);
   background: none;
   color: var(--muted);
   cursor: pointer;
@@ -95,7 +95,7 @@
 
 .desk-block-link {
   display: flex;
-  gap: 6px;
+  gap: var(--sp-8);
   align-items: baseline;
   min-width: 0;
   overflow: hidden;
@@ -106,10 +106,10 @@
 .desk-block-count {
   flex: none;
   margin-left: auto;
-  padding: 0 6px;
-  border-radius: 8px;
+  padding: 0 var(--sp-8);
+  border-radius: var(--r-group);
   background: var(--control);
-  font-size: calc(11px * var(--fs));
+  font-size: var(--text-caption);
 }
 
 a.desk-block-link:hover .desk-block-title {
@@ -124,7 +124,7 @@ a.desk-block-link:hover .desk-block-title {
 .desk .desk-title {
   display: -webkit-box;
   font-weight: 600;
-  line-height: 1.35;
+  line-height: var(--lh);
   white-space: normal;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -137,15 +137,15 @@ a.desk-block-link:hover .desk-block-title {
 .desk .desk-meta {
   flex-wrap: wrap;
   align-items: center;
-  font-size: calc(12px * var(--fs));
+  font-size: var(--text-small);
 }
 
 .desk-area-pill {
-  padding: 0 7px;
-  border-radius: 999px;
-  font-size: calc(11px * var(--fs));
+  padding: 0 var(--sp-8);
+  border-radius: var(--r-full);
+  font-size: var(--text-caption);
   font-weight: 600;
-  line-height: 18px;
+  line-height: var(--lh);
 }
 
 .desk-area-pill-production {
@@ -154,13 +154,13 @@ a.desk-block-link:hover .desk-block-title {
 }
 
 .desk-area-pill-escalation {
-  background: var(--you-tint);
-  color: var(--you);
+  background: var(--orange-tint);
+  color: var(--orange);
 }
 
 .desk .desk-tools {
-  gap: 4px;
-  padding-right: 6px;
+  gap: var(--sp-4);
+  padding-right: var(--sp-8);
 }
 
 .desk-current .desk-tools {
@@ -168,12 +168,12 @@ a.desk-block-link:hover .desk-block-title {
 }
 
 .desk-word {
-  padding: 4px 7px;
+  padding: var(--sp-4) var(--sp-8);
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--r-small);
   background: var(--control);
   color: var(--text);
-  font: 500 calc(11px * var(--fs)) var(--sans);
+  font: 600 var(--text-caption) var(--sans);
   cursor: pointer;
 }
 
@@ -183,15 +183,15 @@ a.desk-block-link:hover .desk-block-title {
 
 .desk-later-head {
   display: flex;
-  gap: 8px;
+  gap: var(--sp-8);
   align-items: center;
   width: 100%;
-  padding: 6px 8px;
+  padding: var(--sp-4) var(--sp-8);
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--r-small);
   background: transparent;
   color: var(--text);
-  font: calc(12px * var(--fs)) var(--sans);
+  font: var(--text-small) var(--sans);
   text-align: left;
   cursor: pointer;
 }
@@ -201,16 +201,16 @@ a.desk-block-link:hover .desk-block-title {
 }
 
 .desk-later-label {
-  font-size: calc(13px * var(--fs));
+  font-size: var(--text-body);
   font-weight: 600;
 }
 
 .desk-waiting {
   display: flex;
-  gap: 6px;
+  gap: var(--sp-8);
   align-items: center;
-  padding: 6px 8px 6px 28px;
-  font-size: calc(12px * var(--fs));
+  padding: var(--sp-4) var(--sp-8) var(--sp-4) var(--sp-24);
+  font-size: var(--text-small);
   color: var(--muted);
 }
 
@@ -227,20 +227,20 @@ a.desk-block-link:hover .desk-block-title {
   display: flex;
   flex-direction: column;
   min-width: 200px;
-  padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg-muted);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+  padding: var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-small);
+  background: var(--card);
+  box-shadow: var(--shadow-float);
 }
 
 .desk-snooze-choice {
-  padding: 6px 10px;
+  padding: var(--sp-4) var(--sp-12);
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--r-small);
   background: none;
   color: var(--text);
-  font: 500 calc(12px * var(--fs)) var(--sans);
+  font: 600 var(--text-small) var(--sans);
   text-align: left;
   cursor: pointer;
 }
@@ -251,22 +251,22 @@ a.desk-block-link:hover .desk-block-title {
 
 .desk-snooze-custom {
   display: flex;
-  gap: 4px;
+  gap: var(--sp-4);
   align-items: center;
-  margin-top: 4px;
-  padding: 6px 4px 2px;
-  border-top: 1px solid var(--border);
+  margin-top: var(--sp-4);
+  padding: var(--sp-4) var(--sp-4) var(--sp-4);
+  border-top: 1px solid var(--line);
 }
 
 .desk-snooze-custom input {
   flex: 1;
   min-width: 0;
-  padding: 3px 5px;
-  border: 1px solid var(--border);
-  border-radius: 5px;
+  padding: var(--sp-4) var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-small);
   background: var(--control);
   color: var(--text);
-  font: calc(11px * var(--fs)) var(--sans);
+  font: var(--text-caption) var(--sans);
   color-scheme: dark light;
 }
 

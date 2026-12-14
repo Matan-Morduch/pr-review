@@ -107,7 +107,7 @@ export const Cards = ({ work, scope, send, saved }: { send: { label: string; run
   const answered = set.questions.filter(isSent)
   if (set.questions.length === 0) return null
   return (
-    <div id={`cards-${scope}`} className="sf-cards" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+    <div id={`cards-${scope}`} className="sf-cards" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-8)' }}>
       {open.map((question, index) => (
         <Card key={question.id} work={work} scope={scope} question={question} place={`${index + 1} of ${open.length}`} saved={saved} />
       ))}
