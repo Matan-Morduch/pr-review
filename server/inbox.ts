@@ -7,7 +7,7 @@ import { workOnMachines } from '../src/factory/placements.ts'
 import { plainSshReason } from '../src/lib/machineHealth.ts'
 import { prId } from '../src/factory/ids.ts'
 import { type ReviewFact, reviewFact } from '../src/factory/reviewFact.ts'
-import { reviewRequests, type SearchedPr, teamQuery, teamWords } from '../src/factory/teamWords.ts'
+import { ASKED, MINE, reviewRequests, type SearchedPr, teamWords } from '../src/factory/teamWords.ts'
 import { type HubPr, type HubProject, type Hub, ownStatus, prLink, withParentsAndStatus } from '../src/hub/hub.ts'
 import { isFinished } from '../src/hub/hubFold.ts'
 import { DESK_TOPICS } from '../src/lib/topics.ts'
@@ -30,6 +30,7 @@ import { allJobs } from './jobs.ts'
 import { allMachines, DEFAULT_MACHINE, machineStatuses, placements } from './machines.ts'
 import { listMergeQueue } from './mergeQueue.ts'
 import { loadOrchestrators } from './orchestrator.ts'
+import { allResults, searchField, type SearchPage } from './searchPages.ts'
 import { DATA_DIR, HttpError, readJson, unreadableFiles, writeJson } from './store.ts'
 import { foldAuditFact } from './foldAudit.ts'
 import { preReviewFacts } from './preReview.ts'
@@ -63,14 +64,21 @@ interface Team {
   asked: SearchedPr[]
 }
 
-const isPr = (node: SearchedPr | Record<string, never>): node is SearchedPr => 'number' in node
+const restOf = ({ query, fields }: { query: string; fields: string }) =>
+  allResults<SearchedPr>(
+    (pr) => prId(pr.repository.nameWithOwner, pr.number),
+    async (after) => (await githubGraphql<{ search: SearchPage<SearchedPr> }>(`query { ${searchField(query, fields, after)} }`)).search,
+  )
+const allMine = restOf(MINE)
+const allAsked = restOf(ASKED)
 
 const teamSource = createSource<Team>({
   name: 'GitHub',
   everyMs: MINUTE,
   load: async () => {
-    const data = await githubGraphql<{ viewer: { login: string }; mine: { nodes: (SearchedPr | Record<string, never>)[] }; asked: { nodes: (SearchedPr | Record<string, never>)[] } }>(teamQuery)
-    return { viewer: data.viewer.login, mine: data.mine.nodes.filter(isPr), asked: data.asked.nodes.filter(isPr) }
+    const data = await githubGraphql<{ viewer: { login: string }; mine: SearchPage<SearchedPr>; asked: SearchPage<SearchedPr> }>(`query { viewer { login } mine: ${searchField(MINE.query, MINE.fields)} asked: ${searchField(ASKED.query, ASKED.fields)} }`)
+    const [mine, asked] = await Promise.all([allMine(data.mine), allAsked(data.asked)])
+    return { viewer: data.viewer.login, mine, asked }
   },
 })
 

@@ -28,6 +28,7 @@ import {
 import { openAsks } from '../src/review/threads'
 import { emptyReview, type ReviewState } from '../src/review/types'
 import { currentRun } from './claude.ts'
+import { allResults, olderPages, searchField, type SearchPage } from './searchPages.ts'
 import { DATA_DIR, githubToken, HttpError, readJson, writeJson } from './store.ts'
 import { bump } from './topics.ts'
 import { openReopened } from './reopenStore.ts'
@@ -417,14 +418,22 @@ export const postTicketComment = async (ticket: string, body: string): Promise<s
   return commentCreate.comment?.url ? `Commented on ${ticket}: ${commentCreate.comment.url}` : `Commented on ${ticket}`
 }
 
-export const loadOpenPrs = async (): Promise<{ prs: OpenPr[] }> => {
-  const data = await githubGraphql<{ search: { nodes: ({ number: number; title: string; url: string; isDraft: boolean; updatedAt: string; repository: { nameWithOwner: string } } | Record<string, never>)[] } }>(
-    'query { search(query: "is:pr is:open author:@me archived:false sort:updated-desc", type: ISSUE, first: 100) { nodes { ... on PullRequest { number title url isDraft updatedAt repository { nameWithOwner } } } } }',
-  )
-  return {
-    prs: data.search.nodes.filter((node): node is Exclude<typeof node, Record<string, never>> => 'number' in node).map((node) => ({ repo: node.repository.nameWithOwner, number: node.number, title: node.title, url: node.url, draft: node.isDraft, updatedAt: node.updatedAt })),
-  }
+interface OpenPrNode {
+  number: number
+  title: string
+  url: string
+  isDraft: boolean
+  updatedAt: string
+  repository: { nameWithOwner: string }
 }
+
+const askOpenPrs = async (after: string | null) =>
+  (await githubGraphql<{ search: SearchPage<OpenPrNode> }>(`query { ${searchField('is:pr is:open author:@me archived:false sort:updated-desc', '... on PullRequest { number title url isDraft updatedAt repository { nameWithOwner } }', after)} }`)).search
+const allOpenPrs = allResults<OpenPrNode>((pr) => `${pr.repository.nameWithOwner}#${pr.number}`, askOpenPrs)
+
+export const loadOpenPrs = async (): Promise<{ prs: OpenPr[] }> => ({
+  prs: (await allOpenPrs(await askOpenPrs(null))).map((node) => ({ repo: node.repository.nameWithOwner, number: node.number, title: node.title, url: node.url, draft: node.isDraft, updatedAt: node.updatedAt })),
+})
 
 const MOVES_AFTER_DEV_TEST = ['Ready for QA', 'Done']
 
@@ -548,11 +557,10 @@ const githubRest = async <T>(apiPath: string): Promise<T> => {
 const SEARCHES_PER_QUERY = 8
 const PULLS_PER_QUERY = 40
 
+const titleSearch = (defaultRepo: string, ticket: Pick<TicketSource, 'id'>) => `repo:${defaultRepo} is:pr author:@me in:title ${ticket.id}`
+
 export const prQueries = (defaultRepo: string, tickets: TicketSource[]): string[] => {
-  const searches = tickets.map(
-    (ticket, position) =>
-      `s${position}: search(query: ${JSON.stringify(`repo:${defaultRepo} is:pr author:@me in:title ${ticket.id}`)}, type: ISSUE, first: 100) { nodes { ...F } }`,
-  )
+  const searches = tickets.map((ticket, position) => `s${position}: ${searchField(titleSearch(defaultRepo, ticket), '...F')}`)
   const byRepo = new Map<string, Set<number>>()
   for (const link of tickets.flatMap((ticket) => ticket.links)) byRepo.set(link.repo, (byRepo.get(link.repo) ?? new Set()).add(link.number))
   const lookups = [...byRepo].flatMap(([repo, numbers]) => {
@@ -578,7 +586,13 @@ const fetchAllPrs = async (defaultRepo: string, tickets: TicketSource[]): Promis
   const keep = keepInto(found)
   for (const data of answers) {
     for (const [alias, value] of Object.entries(data)) {
-      if (alias.startsWith('s')) (value as { nodes: unknown[] } | null)?.nodes.forEach(keep)
+      if (alias.startsWith('s') && value) {
+        const page = value as SearchPage<GithubPrNode>
+        page.nodes.forEach(keep)
+        // One ticket can have more than a hundred PRs.
+        const older = await olderPages(page, async (after) => (await githubGraphql<{ search: SearchPage<GithubPrNode> }>(`query { ${searchField(titleSearch(defaultRepo, tickets[Number(alias.slice(1))]), '...F', after)} } ${PR_FRAGMENT}`)).search)
+        older.forEach(keep)
+      }
       if (alias.startsWith('r')) Object.values((value as Record<string, unknown> | null) ?? {}).forEach(keep)
     }
   }
