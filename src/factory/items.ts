@@ -2,8 +2,8 @@ import { titleOf } from '../work/work'
 import { alertId, type ItemIds, type KnownItem } from './ids'
 import { alertParts, bugParts, type BugParts, findingParts } from './itemBug'
 import { barOf, featureParts, type FeatureParts, waitCandidate, waitingReviewsOf } from './itemFeature'
-import { type Candidate, type ChildItem, type ChildStage, type ItemDetail, type ItemGroup, type ItemTone, type NextMove, type WorkItemView, type WorkKindName } from './itemTypes'
-import { bugTicketsOf, findingsOf, prFactsOf, ticketIn, type WorkFacts, type World, worldIds } from './itemWorld'
+import { type BugPr, type Candidate, type ChildItem, type ChildStage, type ItemDetail, type ItemGroup, type ItemTone, type NextMove, type WorkItemView, type WorkKindName } from './itemTypes'
+import { bugTicketsOf, cardOfBug, findingsOf, prFactsOf, ticketIn, type WorkFacts, type World, worldIds } from './itemWorld'
 import { stageOfWork, workCandidate } from './itemWork'
 import { earliestStage, nextOf, prHref, pullId, stageOfPr, trackOf, viewOfPr } from './stage'
 import { stateOfPr } from './outsidePrs'
@@ -57,6 +57,33 @@ export const readItems = (world: World): Items => {
     }
     const alert = world.alerts.find((candidate) => alertMatches(candidate.link, known))
     return alert ? { stage: 'understand', candidate: { who: alert.handled ? 'others' : 'you', stage: 'understand', urgency: 2, what: alert.handled ? 'somebody looks at it in Slack' : 'look into it', at: alert.at, action: { label: 'Investigate', do: 'start' }, more: [{ label: 'Open the alert', do: 'open', href: alert.link }, { label: 'Not a bug', do: 'not-a-bug' }] }, finding: null, prs: [], finished: false } : null
+  }
+
+  const bugTicketOf = (known: KnownItem) => {
+    const owner = known.project ?? (known.ticket ? ticketIn(world, known.ticket)?.project.ticket : null) ?? null
+    const project = world.projects.find((candidate) => candidate.ticket === owner)
+    const ticket = known.kind === 'bug' && project ? bugTicketsOf(world, project).find((bug) => bug.id === known.ticket) : undefined
+    return project && ticket ? { project, ticket } : null
+  }
+
+  const peopleOf = (known: KnownItem) => {
+    const ticket = bugTicketOf(known)?.ticket
+    return ticket ? { assignee: ticket.assignee, creator: ticket.creator } : null
+  }
+
+  const STATE_RANK = { open: 0, closed: 1, merged: 1 }
+  const prsOfBug = (item: KnownItem): BugPr[] => {
+    const found = bugTicketOf(item)
+    if (!found) return []
+    const { project, ticket } = found
+    const card = cardOfBug(world, ticket, project.ticket)
+    const numbers = new Set([...ticket.prs, ...card.openPrs, ...card.mergedPrs])
+    const own = project.prs.filter((pr) => numbers.has(pr.number) || pr.tickets.includes(ticket.id)).map((pr): BugPr => ({ number: pr.number, title: pr.title, href: prHref(pr), state: pr.state, author: null }))
+    const theirs = project.teamPrs.filter((pr) => numbers.has(pr.number) || pr.tickets.includes(ticket.id)).map((pr): BugPr => ({ number: pr.number, title: pr.title, href: prHref(pr), state: pr.state, author: pr.author }))
+    const known = new Set([...own, ...theirs].map((pr) => pr.number))
+    // Claude just opened it, and the next read of GitHub brings its title.
+    const fresh = [...card.openPrs, ...card.mergedPrs].filter((number) => !known.has(number)).map((number): BugPr => ({ number, title: `#${number}`, href: prHref({ repo, number }), state: card.openPrs.includes(number) ? 'open' : 'merged', author: null }))
+    return [...own, ...theirs, ...fresh].sort((a, b) => STATE_RANK[a.state] - STATE_RANK[b.state])
   }
 
   const alertMatches = (link: string, known: KnownItem) => {
@@ -205,7 +232,8 @@ export const readItems = (world: World): Items => {
   const bugOf = (known: KnownItem, item: WorkFacts | null): Parts | null => {
     const parts = bugPartsOf(known)
     if (!parts) return null
-    const channel = world.alerts.find((alert) => alertMatches(alert.link, known))?.channel
+    const alert = world.alerts.find((candidate) => alertMatches(candidate.link, known))
+    const channel = alert?.channel
     const wait = waitCandidate(world, known.ticket)
     return {
       stage: parts.stage,
@@ -215,7 +243,7 @@ export const readItems = (world: World): Items => {
       finished: parts.finished,
       waitingOn: parts.candidate?.who === 'others' ? [parts.candidate.person ?? parts.candidate.what] : [],
       title: titleOfKnown(known),
-      updatedAt: item?.updatedAt ?? parts.finding?.at ?? (known.ticket && known.project ? (world.automation[known.project]?.known[known.ticket]?.firstSeenAt ?? null) : null),
+      updatedAt: item?.updatedAt ?? parts.finding?.at ?? (known.ticket && known.project ? (world.automation[known.project]?.known[known.ticket]?.firstSeenAt ?? null) : (alert?.at ?? null)),
       source: channel ? `from Slack ${channel}` : item?.kind === 'alert' ? 'from Slack' : known.id.startsWith('bug:dt:') ? 'from the dev test' : null,
       error: null,
       prCount: parts.prs.length,
@@ -319,6 +347,8 @@ export const readItems = (world: World): Items => {
         behind: parts.feature.plan.length > 0 ? { plan: parts.feature.plan, repo: project?.prs[0]?.repo ?? repo } : null,
         children: parts.children,
         tickets: (project?.tickets ?? []).map((ticket) => ({ id: ticket.id, title: ticket.title, state: ticket.state, stateType: ticket.stateType, url: ticket.url, bug: ticket.bug === true })),
+        prs: prsOfBug(known),
+        people: peopleOf(known),
         waitingReviews: reviews,
       }
     },

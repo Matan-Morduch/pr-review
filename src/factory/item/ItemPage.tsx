@@ -7,6 +7,7 @@ import { lastDevtestOf } from '../../hub/improvements'
 import type { Improvement } from '../../hub/improvements'
 import type { JobRequest } from '../../hub/jobs'
 import { openPage } from '../../lib/pageHistory'
+import { timeAgo } from '../../lib/time'
 import type { DecisionScope } from '../../work/decisions'
 import type { StepName } from '../../work/work'
 import type { Finding } from '../itemBug'
@@ -28,6 +29,7 @@ import { Chat, type ItemChat } from './Chat'
 import { Children } from './Children'
 import { undoEvent } from '../AskNextTime'
 import { CloseSheet } from './CloseSheet'
+import { BugPrs } from './BugPrs'
 import { Context } from './Context'
 import { HandOver } from './HandOver'
 import { AlertCard, DraftSheet, FindingCard, IdeaSoFar, TaskPlan } from './Kinds'
@@ -37,6 +39,7 @@ import { Machines } from './Machines'
 import { PlanAgain, Reading } from './ReadingPanel'
 import { BugStory, TicketSheet } from './BugStory'
 import { Report } from './Report'
+import { clearNote, Note, noteOf, takesNote, withNote } from './Note'
 import { Request } from './Request'
 import { Sessions } from './Sessions'
 import { Stack } from './Stack'
@@ -164,6 +167,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
   const mustJob = (request: JobRequest) => must(() => requestJob(owner ?? '', request))
   const job = (request: JobRequest) => run(() => requestJob(owner ?? '', request))
   const step = (name: StepName, extra: Record<string, unknown> = {}) => run(() => runWorkStep(item.workId ?? '', { step: name, ...extra }))
+  const stepWithNote = (name: StepName, first = '') => withNote(item.id, (note) => step(name, { context: [first, note].filter(Boolean).join('\n') }))
   const report = item.kind === 'feature' ? allJobs.findLast((candidate) => candidate.kind === 'devtest' && !candidate.input.scope && candidate.state === 'done') : undefined
   const wait = waits.data?.waits.find((candidate) => candidate.ticket === item.ticket)
   const improvement = item.id.startsWith('task:imp:') ? { project: item.id.split(':')[2], id: item.id.split(':')[3] } : null
@@ -188,6 +192,12 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
     return made
   }
 
+  const toIdea = () =>
+    run(async () => {
+      const { id } = await call<{ id: string }>('/item/to-idea', { id: item.id, about: finding?.summary ?? request?.detail ?? '' })
+      openPage(itemLink(id))
+    })
+
   const perform = (action: ItemAction): unknown => {
     const info = action.data ?? {}
     switch (action.do) {
@@ -200,7 +210,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
       case 'continue':
         return step(info.step as StepName, { guided: true })
       case 'start':
-        return item.workId ? step('investigate') : item.ticket ? job({ kind: 'investigate', subject: bug, input: { bug } }) : run(async () => investigateAlert(await alertOf()))
+        return item.workId ? stepWithNote('investigate') : item.ticket ? withNote(item.id, (note) => job({ kind: 'investigate', subject: bug, input: { bug, ...(note ? { note } : {}) } })) : withNote(item.id, (notes) => run(async () => investigateAlert({ ...(await alertOf()), notes })))
       case 'build':
         if (improvement && request) return job({ kind: 'build', subject: improvement.id, input: { id: improvement.id, title: request.title, detail: request.detail, link: request.link } })
         // Every slice in its own herdr session, on the machine with the most room.
@@ -218,10 +228,10 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
       case 'report':
         return document.getElementById('report')?.scrollIntoView({ block: 'start' })
       case 'fix':
-        return item.workId ? step('fix') : job({ kind: 'fix', subject: bug, input: { bug, context: [finding?.summary ?? '', info.cause ? `Matan picked this cause to fix: ${info.cause}` : ''].filter(Boolean).join('\n\n') } })
+        return item.workId ? stepWithNote('fix', info.cause ? `Fix this cause: ${info.cause}` : '') : withNote(item.id, (note) => job({ kind: 'fix', subject: bug, input: { bug, ...(note ? { note } : {}), context: [finding?.summary ?? '', info.cause ? `Matan picked this cause to fix: ${info.cause}` : ''].filter(Boolean).join('\n\n') } }))
       case 'fix-again': {
         const check = allJobs.findLast((candidate) => candidate.kind === 'verify' && candidate.input.pr === info.pr)
-        return job({ kind: 'fix', subject: bug, input: { bug, context: `The fix in pull request #${info.pr} did not solve it on demo: ${String(check?.result?.detail ?? '')}` } })
+        return withNote(item.id, (note) => job({ kind: 'fix', subject: bug, input: { bug, ...(note ? { note } : {}), context: `The fix in pull request #${info.pr} did not solve it on demo: ${String(check?.result?.detail ?? '')}` } }))
       }
       case 'revert':
         setRevertPr(info.pr ?? '')
@@ -232,7 +242,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
         return setOpen('not-a-bug')
       case 'look-into':
         if (improvement && request) return job({ kind: 'research', subject: improvement.id, input: { id: improvement.id, title: request.title, detail: request.detail, link: request.link } })
-        return item.workId ? step('investigate') : job({ kind: 'investigate', subject: bug, input: { bug, note: info.note ? `The first look was not sure. Check this first: ${info.note}` : 'The first look was not sure. Look deeper.' } })
+        return item.workId ? stepWithNote('investigate', info.note ? `Check this first: ${info.note}` : '') : withNote(item.id, (note) => job({ kind: 'investigate', subject: bug, input: { bug, note: [info.note ? `The first look was not sure. Check this first: ${info.note}` : 'The first look was not sure. Look deeper.', note].filter(Boolean).join('\n') } }))
       case 'check': {
         if (info.rollout) return run(() => changeRollouts(owner ?? '', 'recheck', [info.rollout]))
         const rollout = automation.data?.rollouts.find((candidate) => String(candidate.number) === info.pr)
@@ -246,7 +256,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
         // What you wrote under the plan goes along, also when you approve without a new plan.
         return step('task-run', { context: readKept(`work:${item.workId}`, 'plan-edits') }).then((isStarted) => isStarted && saveKept(`work:${item.workId}`, 'plan-edits', ''))
       case 'go-on':
-        return step('task-run', { approve: view?.task?.report?.waitingFor || 'Go ahead with this step' })
+        return withNote(item.id, (context) => step('task-run', { approve: view?.task?.report?.waitingFor || 'Go ahead with this step', context }))
       case 'run-as-you':
         return (document.getElementById('run-as-you') ?? document.getElementById('task-options'))?.scrollIntoView({ block: 'center' })
       case 'cards':
@@ -254,8 +264,11 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
       case 'draft-ticket':
         return run(async () => {
           if (view?.ideaDecisions.answers.some((answer) => answer.sentAt === null)) throw new Error('Press Write answers first, so the ticket has them')
-          await runWorkStep(item.workId ?? '', { step: 'idea-ticket' })
+          await runWorkStep(item.workId ?? '', { step: 'idea-ticket', context: noteOf(item.id) })
+          clearNote(item.id)
         })
+      case 'to-idea':
+        return toIdea()
       case 'review-draft':
         return setOpen('draft')
       case 'ticket':
@@ -346,10 +359,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
         <button
           type="button"
           onClick={() =>
-            void run(async () => {
-              const { id } = await call<{ id: string }>('/item/to-idea', { id: item.id, about: finding?.summary ?? request?.detail ?? '' })
-              openPage(itemLink(id))
-            })
+            void toIdea()
           }
         >
           Turn into an idea
@@ -389,7 +399,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
                 <ProjectPath place={{ project: place.project, sub: null }} href={itemLink(`feature:${place.project.id}`)} />
               </>
             )}
-            {[item.alsoUnder.length > 0 ? `also in ${item.alsoUnder.map((id) => places.nameOf(id) || id).join(', ')}` : '', item.ticketState, item.source, item.machine, view?.branch].filter(Boolean).map((part, at) => (at === 0 && !item.ticket && item.kind === 'task' && !inProject ? part : ` · ${part}`))}
+            {[item.alsoUnder.length > 0 ? `also in ${item.alsoUnder.map((id) => places.nameOf(id) || id).join(', ')}` : '', item.ticketState, item.people?.assignee ?? (item.people ? 'nobody assigned' : ''), item.people?.creator ? `reported by ${item.people.creator}` : '', item.source, item.source && !item.workId && item.updatedAt ? timeAgo(item.updatedAt) : '', item.machine, view?.branch].filter(Boolean).map((part, at) => (at === 0 && !item.ticket && item.kind === 'task' && !inProject ? part : ` · ${part}`))}
           </span>
         </div>
         <div className="sf-right">
@@ -410,6 +420,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
           </>
         }
       />
+      {!improvement && takesNote(next) && <Note item={item.id} />}
       {failure && (
         <div className="sf-card" role="alert">
           {failure}
@@ -417,7 +428,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
       )}
       {item.error && <div className="sf-card">{item.error}</div>}
       {item.kind === 'bug' && view && <AlertCard work={view} source={item.source} />}
-      {finding && <FindingCard finding={finding} act={item.stage === 'decide' && item.next.who === 'you' ? perform : undefined} />}
+      {finding && <FindingCard finding={finding} ticket={item.workId !== null && item.ticket === null} act={item.stage === 'decide' && item.next.who === 'you' ? perform : undefined} />}
       {view && item.kind === 'bug' && <AlertFacts work={view} act={run} />}
       {wait && wait.state === 'answered' && wait.reply && (
         <section className="sf-card" aria-label="The answer">
@@ -463,10 +474,11 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
       )}
       {view && scope && <Cards work={view} scope={scope} saved={refresh} />}
       {view && item.kind === 'feature' && !view.launch && <Audits work={view} saved={refresh} />}
-      {view && item.kind === 'task' && <TaskPlan work={view} saved={refresh} act={run} />}
+      {view && item.kind === 'task' && <TaskPlan work={view} note={item.id} saved={refresh} act={run} />}
       {request && improvement && <Request request={request} project={improvement.project} jobs={allJobs} ask={job} act={run} />}
       {story && <BugStory bug={story.bug} job={story.job} />}
       {view?.launch && item.rows.some((row) => row.kind === 'slice') && <Machines />}
+      <BugPrs prs={item.prs} />
       <Stack item={item} act={perform} updating={updating} setUpdating={setUpdating} />
       {report && owner && <Report job={report} jobs={allJobs} project={owner} channel={channel} fullstack={automation.data?.settings.fullstack ?? null} saved={refresh} />}
       {tested?.state === 'done' && owner && <Report job={tested} jobs={allJobs} project={owner} channel={channel} fullstack={automation.data?.settings.fullstack ?? null} title="Dev test of this request" saved={refresh} />}

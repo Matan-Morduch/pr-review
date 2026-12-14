@@ -588,7 +588,7 @@ export const fetchAlerts = () => request<AlertsView>('/api/work/alerts')
 export const removeAlert = (link: string) => request<AlertsView>('/api/work/alerts/remove', { method: 'POST', ...json({ link }) })
 export const refreshAlerts = () => request<AlertsView>('/api/work/alerts', { method: 'POST', ...json({}) })
 
-export const investigateAlert = (alert: { link: string; title: string }) => request<WorkView>('/api/work/investigate', { method: 'POST', ...json(alert) })
+export const investigateAlert = (alert: { link: string; title: string; notes?: string }) => request<WorkView>('/api/work/investigate', { method: 'POST', ...json(alert) })
 
 export const fetchTicketsForMe = (fresh: boolean) => request<{ tickets: OpenTicket[] | null; error: string | null }>(`/api/work/tickets${fresh ? '?fresh=1' : ''}`)
 

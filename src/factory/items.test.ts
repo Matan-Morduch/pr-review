@@ -414,6 +414,58 @@ test('a cause Claude does not know is not one to fix', () => {
   expect(findingOfJob(job({ result }))?.causes).toEqual([{ cause: 'The retry job skipped it', evidence: 'no run for it' }])
 })
 
+test('an alert nobody looked into yet says when it was posted', () => {
+  const link = 'https://x.slack.com/archives/C2/p1700000000000300'
+  const alert = { channel: '#production', link, at: ago(5), title: 'Save crashes', source: 'sentry' as const, handled: false }
+  expect(item({ alerts: [alert] }, 'bug:alert:C2:1700000000.000300')).toMatchObject({ updatedAt: ago(5) })
+})
+
+describe('an alert Claude is sure about', () => {
+  const found = (next: 'fix' | 'ticket' | 'idea' | 'nothing', over: Partial<WorkFacts> = {}) =>
+    item({ work: [work({ kind: 'alert', ticket: null, alert: { summary: 'A seller cannot open the PDF', timeline: [], cause: 'old rows', confidence: 'sure', checked: '', notChecked: '', next, reply: '', slug: '', why: 'The repair never ran' }, ...over })] }, 'work:w-aaaaaaaa')
+  const buttons = (next: Parameters<typeof found>[0]) => [found(next).next.action, ...found(next).next.more].map((action) => action?.do)
+
+  test('its own pick comes first, and every other way stays on the page', () => {
+    expect(buttons('fix')).toEqual(['fix', 'draft-ticket', 'hand-over', 'not-a-bug'])
+    expect(buttons('ticket')).toEqual(['draft-ticket', 'fix', 'hand-over', 'not-a-bug'])
+    expect(buttons('idea')).toEqual(['to-idea', 'fix', 'draft-ticket', 'hand-over', 'not-a-bug'])
+    expect(buttons('nothing')[0]).toBe('not-a-bug')
+  })
+
+  test('a ticket for somebody else is not called a frontend bug', () => {
+    expect(found('ticket').next.sub).not.toContain('Frontend')
+    expect(found('ticket').next.sub).toContain('Claude suggests a ticket')
+  })
+
+  test('a drafted ticket waits for you until it is in Linear', () => {
+    expect(found('ticket', { ticketDraft: { title: 'Repair the rows', description: 'x' } }).next.action?.do).toBe('review-draft')
+  })
+})
+
+describe('the page of a bug', () => {
+  const bug = { id: 'AB-9', title: 'Pay now is missing', state: 'In Progress', stateType: 'started', url: '', assignee: 'Matan', creator: 'guy@acme.com', createdAt: ago(90), parent: 'AB-1', prs: [8], labels: ['Bug'], creatorId: null }
+  const team = { repo: REPO, number: 9, title: 'the other half', url: 'https://github.com/acme/app/pull/9', author: 'meital', state: 'merged' as const, tickets: ['AB-9'] }
+  const found = item({ projects: [{ ...project([pr(7, { tickets: ['AB-9'] }), pr(8, { tickets: ['AB-9'], state: 'closed', status: 'closed' }), pr(6)], [ticket('AB-9', { bug: true, prs: [8], assignee: 'Matan', creator: 'guy@acme.com' })]), teamPrs: [team] }], automation: { 'AB-1': facts({ bugs: [bug] }) } }, 'bug:AB-9')
+
+  test('it lists every pull request of the bug, also a teammate’s, open ones first', () => {
+    expect(found.prs.map((entry) => [entry.number, entry.state, entry.author])).toEqual([
+      [7, 'open', null],
+      [8, 'closed', null],
+      [9, 'merged', 'meital'],
+    ])
+  })
+
+  test('a pull request Claude just opened is there before GitHub was read again', () => {
+    const fix = job({ kind: 'fix', subject: 'AB-9', result: { prUrl: 'https://github.com/acme/app/pull/12' } })
+    const now = item({ projects: [project([pr(6)], [ticket('AB-9', { bug: true })])], automation: { 'AB-1': facts({ bugs: [bug] }) }, jobs: [fix] }, 'bug:AB-9')
+    expect(now.prs.map((entry) => [entry.number, entry.state])).toEqual([[12, 'open']])
+  })
+
+  test('it says who reported it and who has it', () => {
+    expect(found.people).toEqual({ assignee: 'Matan', creator: 'guy@acme.com' })
+  })
+})
+
 describe('a machine that does not answer', () => {
   const down = { down: [{ id: 'homebox', name: 'homebox' }], places: { features: { 'AB-1': 'homebox' }, usual: 'dev-vm' } }
   test('the next move is yours: wait, or move the work', () => {
