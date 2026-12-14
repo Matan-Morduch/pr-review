@@ -93,8 +93,11 @@
 .sf-sheet:focus { outline: none; }
 .sf-sheet > * { flex-shrink: 0; }
 .sf-sheet.sf-wide { width: min(720px, 100%); }
-.sf-sheet h2 { font-size: var(--text-section); font-weight: 600; line-height: var(--lh-tight); margin: 0; }
+.sf-sheet > h2 { font-size: var(--text-section); font-weight: 600; line-height: var(--lh-tight); margin: 0; }
 .sf-sheet .sf-group, .sf-sheet .sf-card { background: var(--raised); }
+/* On a sheet a chip that is off would have the sheet's own colour, and no shape. */
+.sf-sheet .sf-chip:not([aria-pressed='true']) { background: var(--control); }
+.sf-sheet .sf-chip:hover:not(:disabled, [aria-pressed='true']) { background: var(--control-hover); }
 .sf-sheet-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-8); position: sticky; bottom: -16px; background: inherit; padding: var(--sp-8) 0 var(--sp-16); margin-bottom: calc(-1 * var(--sp-16)); }
 .sf-field { display: flex; flex-direction: column; gap: var(--sp-4); }
 .sf :is(input:not([type='checkbox'], [type='radio']), textarea, select) { background: var(--bg); color: var(--text); border: 1px solid var(--line-strong); border-radius: var(--r-small); padding: var(--sp-4) var(--sp-8); min-height: var(--control-height); font: inherit; width: 100%; transition: border-color var(--fast); }
