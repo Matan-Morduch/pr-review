@@ -90,6 +90,13 @@ export interface BugParts {
   finished: boolean
 }
 
+// Somebody opened the pull request by hand, or merged one after the run: that is the next thing to look at, not the run.
+const hasFixSince = (world: World, card: ReturnType<typeof cardOfBug>, run: Job): boolean => {
+  if (card.openPrs.length + card.teamOpen.length + card.teamMerged.length > 0) return true
+  const merged = world.projects.flatMap((project) => project.prs).filter((pr) => card.mergedPrs.includes(pr.number))
+  return merged.some((pr) => pr.mergedAt !== null && run.finishedAt !== null && Date.parse(pr.mergedAt) > Date.parse(run.finishedAt))
+}
+
 export const bugParts = (world: World, bug: BugTicket, project: string): BugParts => {
   const card = cardOfBug(world, bug, project)
   const jobs = world.jobs.filter((job) => job.ticket === project)
@@ -110,7 +117,7 @@ export const bugParts = (world: World, bug: BugTicket, project: string): BugPart
   const last = card.last
   if (last?.state === 'failed' && !last.stopped && !last.seen && card.step !== 'review') return done({ who: 'you', stage: DOING[last.kind]?.[0] ?? 'decide', urgency: 0, tone: 'stopped', what: `try again: ${DOING[last.kind]?.[1] ?? 'the last run'} stopped`, sub: jobSummary(last), at: last.finishedAt, action: act('Try again', 'retry', { job: last.id }) })
 
-  if (last?.kind === 'fix' && last.state === 'done' && !last.seen && prNumberOf(last.result?.prUrl) === null) return done({ who: 'you', stage: 'build', urgency: 0, tone: 'stopped', what: 'read the fix run: it opened no pull request', sub: jobSummary(last), at: last.finishedAt, action: act('Read', 'watch', { job: last.id }), more: [act('Try again', 'retry', { job: last.id })] })
+  if (last?.kind === 'fix' && last.state === 'done' && !last.seen && prNumberOf(last.result?.prUrl) === null && !hasFixSince(world, card, last)) return done({ who: 'you', stage: 'build', urgency: 0, tone: 'stopped', what: 'read the fix run: it opened no pull request', sub: jobSummary(last), at: last.finishedAt, action: act('Read', 'watch', { job: last.id }), more: [act('Try again', 'retry', { job: last.id })] })
 
   const openPr = card.openPrs[0]
   if (openPr !== undefined) {

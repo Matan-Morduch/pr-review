@@ -1,3 +1,4 @@
+import { WITH_QA_STATE } from '../hub/automation'
 import type { WorkItem } from '../work/work'
 import { type ClosePr, repairPrs } from '../work/closing'
 import type { ItemDetail, WorkKindName } from './itemTypes'
@@ -27,6 +28,8 @@ export interface CloseRun extends RowRun {
   to?: string
 }
 
+// QA took it from Ready for QA: moving it there again would take it out of their hands.
+const isWithQaAlready = (state: string, target: string) => WITH_QA_STATE(state) && WITH_QA_STATE(target)
 const isOpen = (ticket: { stateType: string }) => ticket.stateType !== 'completed' && ticket.stateType !== 'canceled'
 
 // What the sheet learns besides the ticket: flags the code of this item names, its PRs, and what you ticked before.
@@ -64,7 +67,7 @@ export const closeRowsOf = (item: Pick<ItemDetail, 'ticket' | 'tickets' | 'kind'
   return [
     ...(thread && work && !work.replySentAt ? [{ id: 'reply', label: 'Reply in the alert thread', note: work.alert?.reply ? 'Draft ready' : 'Write the reply first', where: 'slack' as const, on: Boolean(work.alert?.reply) }] : []),
     // A CS escalation and a ticket QA still tests are moved by hand, so a moved ticket is only offered when it is open.
-    ...(item.ticket && ticketState && ticketState.type !== 'completed' && ticketState.type !== 'canceled' && ticketState.name !== target ? [{ id: 'move', label: `Move ${item.ticket} to ${target}`, note: `now ${ticketState.name}`, where: 'linear' as const, on: true }] : []),
+    ...(item.ticket && ticketState && ticketState.type !== 'completed' && ticketState.type !== 'canceled' && ticketState.name !== target && !isWithQaAlready(ticketState.name, target) ? [{ id: 'move', label: `Move ${item.ticket} to ${target}`, note: `now ${ticketState.name}`, where: 'linear' as const, on: true }] : []),
     ...(outcome === 'fixed' ? found.flags : []).map((flag) => ({ id: `flag:${flag}`, label: `Flag ${flag} is open in production`, note: ticked(`flag:${flag}`) ? 'you said so' : 'tick it once you opened it', where: 'app' as const, on: ticked(`flag:${flag}`) })),
     ...(outcome === 'fixed' ? repairPrs(found.prs) : []).map((pr) => ({ id: `repair:${pr.number}`, label: `The data repair of #${pr.number} ran in production`, note: ticked(`repair:${pr.number}`) ? 'you said so' : pr.title, where: 'app' as const, on: ticked(`repair:${pr.number}`) })),
     ...open.map((ticket) => ({ id: `cancel:${ticket.id}`, label: `Cancel ${ticket.id}`, note: `${ticket.title} · ${ticket.state}`, where: 'linear' as const, on: false })),

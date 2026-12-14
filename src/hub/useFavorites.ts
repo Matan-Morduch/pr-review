@@ -31,6 +31,21 @@ const save = (next: Favorite[]) => {
   void saveFavorites(next).then((answer) => publish(answer.items), () => undefined)
 }
 
+let reading: Promise<void> | null = null
+const load = () => (reading ??= fetchFavorites().then((answer) => publish(answer.items)).finally(() => (reading = null)))
+
+// The copy on this device can be older than what another one saved, so a change waits for the stored list. Without it nothing is saved.
+const change = (apply: (stored: readonly Favorite[]) => Favorite[]): void | Promise<void> => (loaded ? save(apply(items)) : load().then(() => save(apply(items)), () => undefined))
+
+const holds = (list: readonly Favorite[], favorite: Favorite) => list.some((item) => favoriteKey(item) === favoriteKey(favorite))
+
+export const toggleStored = (favorite: Favorite) => {
+  const wasOn = holds(items, favorite)
+  return change((stored) => (holds(stored, favorite) === wasOn ? toggleFavorite(stored, favorite) : [...stored]))
+}
+// A pin that this device did not show yet stays, after the ones you ordered.
+const orderStored = (keys: string[]) => change((stored) => [...keys.flatMap((key) => stored.find((item) => favoriteKey(item) === key) ?? []), ...stored.filter((item) => !keys.includes(favoriteKey(item)))])
+
 export const useFavorites = () => {
   const list = useSyncExternalStore(
     (listener) => {
@@ -42,14 +57,14 @@ export const useFavorites = () => {
   useEffect(() => {
     if (started) return
     started = true
-    void fetchFavorites().then((answer) => publish(answer.items), () => undefined)
+    void load().catch(() => undefined)
   }, [])
   return {
     items: list,
     // Before the stored list is here, a pin would be saved as the only one.
     loaded,
-    has: (favorite: Favorite) => list.some((item) => favoriteKey(item) === favoriteKey(favorite)),
-    toggle: (favorite: Favorite) => save(toggleFavorite(list, favorite)),
-    order: (keys: string[]) => save(keys.map((key) => list.find((item) => favoriteKey(item) === key)).filter((item): item is Favorite => item !== undefined)),
+    has: (favorite: Favorite) => holds(list, favorite),
+    toggle: (favorite: Favorite) => void toggleStored(favorite),
+    order: (keys: string[]) => void orderStored(keys),
   }
 }

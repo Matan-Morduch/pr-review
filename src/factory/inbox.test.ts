@@ -327,6 +327,13 @@ describe('where a row belongs', () => {
     expect(inboxOf(facts({ projects: [returns], waits: [wait] })).later.waiting.map((row) => row.pr?.number)).toEqual([10])
   })
 
+  it('waiting on a project that is also a sub-ticket of another quiets what is under it', () => {
+    const wait: Wait = { ticket: 'ANCR-2', reason: 'r', thread: null, since: before(10), until: before(-999), state: 'waiting', checkedAt: null, reply: null, ping: null, pingSentAt: null }
+    const inner = project([pr(20, 'ready', { tickets: ['ANCR-3'], title: 'Leaf [ANCR-3]' })], { ticket: 'ANCR-2', title: 'Return emails', tickets: [ticket('ANCR-2', 'Return emails', null), ticket('ANCR-3', 'Leaf')] })
+    const inbox = inboxOf(facts({ projects: [returns, inner], waits: [wait] }))
+    expect(inbox.later.waiting.map((row) => row.pr?.number).sort()).toEqual([10, 20])
+  })
+
   it('45 projects and more than 200 rows: every row has its project, and the choices add up to the counts', () => {
     const projects = Array.from({ length: 45 }, (_, at) => {
       const key = `ANCR-${1000 + at * 20}`

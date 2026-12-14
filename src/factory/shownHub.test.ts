@@ -97,3 +97,20 @@ it('a PR added to a project leaves it again with Undo', { timeout: 30_000 }, asy
   await attachPr({ pr: `anchor-g/mono#${other}`, ticket: null })
   expect(await of('ANCR-5737')).not.toContain(other)
 })
+
+it('a slow reading that began before a change does not put the old list back', { timeout: 30_000 }, async () => {
+  const { loadHub, removeProject, shownHub } = await import('../../server/hub.ts')
+  await loadHub(false)
+  later(61_000)
+  asked = 0
+  networkHangs()
+  const release = answersNow
+  const slow = loadHub(false)
+  await vi.waitFor(() => expect(asked).toBeGreaterThan(0))
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  waiting = null
+  await removeProject('ANCR-5737')
+  release()
+  await slow
+  expect((await shownHub()).projects.map((project) => project.ticket)).not.toContain('ANCR-5737')
+})

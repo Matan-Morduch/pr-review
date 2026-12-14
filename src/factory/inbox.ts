@@ -754,7 +754,12 @@ export const inboxRows = (facts: InboxFacts): InboxRow[] => {
 }
 
 export const inboxOf = (facts: InboxFacts): Inbox => {
-  const isParked = (row: InboxRow) => !SPEAKS_WHILE_WAITING.has(row.rule) && hiddenByWait(facts.waits, { project: row.project ?? '', code: row.place.sub?.id ?? '', title: row.name })
+  // A project you wait on can itself be a sub-ticket: its rows carry the name of the project above it.
+  const parked = facts.projects.filter((project) => facts.waits.some((wait) => wait.state === 'waiting' && wait.ticket === project.ticket))
+  const parkedPrs = new Set(parked.flatMap((project) => project.prs.map((pr) => prId(pr.repo, pr.number))))
+  const parkedTickets = new Set(parked.flatMap((project) => project.tickets.map((ticket) => ticket.id)))
+  const isUnderParked = (row: InboxRow) => (row.pr ? parkedPrs.has(row.pr.id) : row.place.sub !== null && parkedTickets.has(row.place.sub.id))
+  const isParked = (row: InboxRow) => !SPEAKS_WHILE_WAITING.has(row.rule) && (isUnderParked(row) || hiddenByWait(facts.waits, { project: row.project ?? '', code: row.place.sub?.id ?? '', title: row.name }))
   const { shown, snoozed, muted } = splitRows(inboxRows(facts), facts.marks, Date.parse(facts.now))
   const here = shown.filter((row) => !isParked(row))
   const blocked = here.filter((row) => row.bucket === 'blocked')
