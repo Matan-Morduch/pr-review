@@ -91,6 +91,14 @@ ul {
   background: var(--control);
 }
 
+/* A link that looks like a button has its text in the middle too. */
+:where(a).btn {
+  display: inline-flex;
+  gap: var(--sp-8);
+  align-items: center;
+  justify-content: center;
+}
+
 .btn:hover:not(:disabled) {
   background: var(--control-hover);
 }

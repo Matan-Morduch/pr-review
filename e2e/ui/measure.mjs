@@ -52,6 +52,7 @@ export const CHECKS = {
         if (box.right > window.innerWidth + 1 && !scrolls(element.parentElement)) out.push(`${name(element)} ends at ${Math.round(box.right)}`)
         const style = getComputedStyle(element)
         const direct = [...element.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim())
+        if (direct && element.matches('button, a') && style.display !== 'inline' && style.overflowX === 'visible' && element.clientWidth > 1 && element.scrollWidth > element.clientWidth + 1) out.push(`the text of ${name(element)} is wider than it is`)
         if (direct && element.clientHeight > 1 && element.scrollWidth > element.clientWidth + 1 && element.clientWidth > 1 && /hidden|clip/.test(style.overflowX) && style.textOverflow !== 'ellipsis' && style.webkitLineClamp === 'none') out.push(`${name(element)} is cut`)
       }
       return out
@@ -147,12 +148,12 @@ export const CHECKS = {
       return out
     }, { list, row, title, mark, indent }),
   // At least 44 x 44 px answers to a finger. Links inside a sentence are excepted.
-  touch: (page, { skip = '.code, .diff-row', min = 44 } = {}) =>
-    page.evaluate(({ skip, min }) => {
+  touch: (page, { skip = '.code, .diff-row', within = 'body', min = 44 } = {}) =>
+    page.evaluate(({ skip, within, min }) => {
       const { seen, name } = window.__ui
       const out = []
       for (const element of document.querySelectorAll('button, a[href], select, summary, input, textarea, [role="button"], [role="switch"]')) {
-        if (!seen(element) || element.disabled || element.closest(skip)) continue
+        if (!seen(element) || element.disabled || element.closest(skip) || !element.closest(within)) continue
         element.scrollIntoView({ block: 'center', inline: 'center' })
         const box = element.getBoundingClientRect()
         if (getComputedStyle(element).display === 'inline' && (element.parentElement.textContent ?? '').trim().length > (element.textContent ?? '').trim().length) continue
@@ -165,7 +166,7 @@ export const CHECKS = {
         if (high < min - 1 || wide < min - 1) out.push(`${name(element)} answers on ${wide}x${high}`)
       }
       return out
-    }, { skip, min }),
+    }, { skip, within, min }),
   contrast: (page, { skip = '.code, pre' } = {}) =>
     page.evaluate((skip) => {
       const { seen, name, contrast } = window.__ui
