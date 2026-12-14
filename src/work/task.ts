@@ -81,12 +81,19 @@ export const waitingStep = (plan: readonly TaskStep[], reached: Record<string, s
   return plan.findIndex((step, index) => index > last && !(step.id in reached))
 }
 
+export const extraSteps = (plan: readonly TaskStep[], reached: Record<string, string>): { key: string; note: string }[] => {
+  const planned = new Set(plan.map((step) => step.id))
+  return Object.entries(reached).filter(([key]) => !planned.has(key)).map(([key, note]) => ({ key, note }))
+}
+
 export const taskSteps = (plan: readonly TaskStep[], reached: Record<string, string>, run: 'running' | 'done' | 'failed' | 'idle', report: TaskReport | null): (Omit<StepView, 'state'> & { state: TaskStepState })[] => {
   const firstOpen = waitingStep(plan, reached)
   const finished = report?.status === 'done' && run !== 'running'
+  const lastDone = plan.findLastIndex((step) => step.id in reached)
   return plan.map((step, index) => {
     const base = { key: step.id, label: step.title, note: reached[step.id] ?? '' }
     if (finished || step.id in reached) return { ...base, state: 'done' }
+    if (index < lastDone) return { ...base, state: 'done', note: `done before step ${lastDone + 1}` }
     if (index !== firstOpen) return { ...base, state: 'next' }
     if (run === 'running') return { ...base, state: 'now' }
     if (run === 'failed') return { ...base, state: 'failed' }

@@ -4,7 +4,7 @@ import { ClaudeFull } from '../../components/ClaudeAnswer'
 import { MarkdownDoc } from '../../components/Markdown'
 import { firstSentence } from '../../lib/firstSentence'
 import { commandRunOf } from '../../work/runAsYou'
-import { taskSteps } from '../../work/task'
+import { extraSteps, taskSteps } from '../../work/task'
 import { readTicketEdit, saveTicketEdit } from '../../work/ticketDraftEdit'
 import type { Finding } from '../itemBug'
 import type { ItemAction, ItemTone } from '../itemTypes'
@@ -168,6 +168,7 @@ export const TaskPlan = ({ work, note, saved, act, closed = false }: { note: str
   if (!task) return null
   const state = work.running && work.step?.name === 'task-run' ? 'running' : work.step?.status === 'error' ? 'failed' : task.report ? 'done' : 'idle'
   const steps = taskSteps(task.plan, task.reached, state, task.report)
+  const extra = extraSteps(task.plan, task.reached)
   const asked = task.report?.status === 'waiting' ? task.report.runAsYou : undefined
   const options = task.report?.status === 'waiting' ? (task.report.options ?? []) : []
   const run = commandRunOf(task)
@@ -247,6 +248,16 @@ export const TaskPlan = ({ work, note, saved, act, closed = false }: { note: str
           <Row key={step.key} tone={STEP_TONE[step.state]} title={`${at + 1}. ${step.label}`} detail={firstSentence(step.note || task.plan[at]?.detail || '')} more={step.note || task.plan[at]?.detail || ''} actions={task.plan[at]?.asksFirst && <Pill tone="you">asks you first</Pill>} />
         ))}
       </ol>
+      {extra.length > 0 && (
+        <>
+          <Label>Also done · not in the plan</Label>
+          <ol className="sf-group sf-lines" aria-label="Also done, not in the plan">
+            {extra.map((step) => (
+              <Row key={step.key} tone="done" title={firstSentence(step.note) || step.key} more={step.note.trim() !== firstSentence(step.note) ? step.note : ''} />
+            ))}
+          </ol>
+        </>
+      )}
       {Object.keys(task.found).length > 0 && !task.approvedAt && <div className="sf-muted">Claude found: {Object.entries(task.found).map(([key, value]) => `${key} ${value}`).join(' · ')}</div>}
       {task.questions.length > 0 && !task.approvedAt && !closed && (
         <section className="sf-card">
