@@ -10,7 +10,7 @@
   .page .pr-state-words { display: block; }
   .page .pr-state-words > b { margin-right: var(--sp-4); white-space: normal; }
   .page .pr-state-sub { white-space: normal; overflow-wrap: anywhere; }
-  .page .pr-state > .sf-right { grid-column: 1 / -1; min-width: 0; margin: 0; }
+  .page .pr-state > .sf-right { grid-column: 1 / -1; min-width: 0; margin: 0; flex-wrap: wrap; }
   .page .pr-state > .sf-right:empty { display: none; }
   .page .pr-state > .sf-right > .sf-btn { min-height: 44px; }
   .page .pr-state > .sf-right > .ghost:first-child { margin-left: calc(-1 * var(--sp-8)); }
