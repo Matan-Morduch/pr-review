@@ -1,7 +1,7 @@
 .section-head:not(.section-compact) {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 16px;
+  gap: var(--sp-8) var(--sp-16);
   align-items: center;
   align-content: flex-start;
 }
@@ -61,7 +61,7 @@
 
 .history-table th,
 .history-table td {
-  padding-inline: 8px;
+  padding-inline: var(--sp-8);
 }
 
 body.drawer-open:not(:has(.app-focus)) .notice-center {

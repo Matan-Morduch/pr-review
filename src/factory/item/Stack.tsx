@@ -228,7 +228,7 @@ export const Stack = ({ item, act, updating, setUpdating }: { item: ItemDetail; 
   const folds = finished.length > FOLD_FROM
   const finishedPrs = rows.filter((row) => finished.includes(ticketOf(row))).length
   return (
-    <section aria-label="Stack" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+    <section aria-label="Stack" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-8)' }}>
       <div className="sf-section-head">
         <Label>
           {prs > 0 ? 'Stack' : 'Plan'} · {prs > 0 ? `${prs} PR${prs === 1 ? '' : 's'}${item.rows.length > prs ? ` · ${item.rows.length - prs} to build` : ''}${item.fixPrs > 0 ? ` · ${item.fixPrs} more fix${item.fixPrs === 1 ? 'es' : ''} bugs` : ''}` : `${item.rows.length} slices`}

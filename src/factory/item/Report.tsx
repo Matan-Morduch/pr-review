@@ -31,7 +31,7 @@ export const Report = ({ job, jobs, project, channel, fullstack, title = 'Dev te
     await saved()
   }
   return (
-    <section id="report" aria-label="Dev test report" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+    <section id="report" aria-label="Dev test report" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-8)' }}>
       <div className="sf-section-head">
         <Label>{title} · {timeAgo(job.finishedAt ?? job.createdAt)}</Label>
         <div className="sf-right">

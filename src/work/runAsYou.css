@@ -1,27 +1,27 @@
 .run-as-you {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin: 4px 0 14px;
-  padding: 14px 16px;
-  border-radius: 8px;
-  background: var(--bg-muted);
+  gap: var(--sp-8);
+  margin: var(--sp-4) 0 var(--sp-12);
+  padding: var(--sp-12) var(--sp-16);
+  border-radius: var(--r-group);
+  background: var(--card);
 }
 
 .run-as-you-head {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--sp-8);
   align-items: baseline;
 }
 
 .run-as-you-code {
   margin: 0;
-  padding: 10px 12px;
+  padding: var(--sp-8) var(--sp-12);
   overflow-x: auto;
-  border-radius: 6px;
-  background: var(--bg-inset);
-  font: calc(12px * var(--fs)) / 1.5 var(--mono);
+  border-radius: var(--r-small);
+  background: var(--inset);
+  font: var(--text-code)/var(--lh-code) var(--mono);
   white-space: pre-wrap;
   word-break: break-all;
 }
@@ -29,13 +29,13 @@
 .run-as-you-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--sp-8);
   align-items: center;
 }
 
 .run-as-you-result summary {
   cursor: pointer;
-  margin-bottom: 6px;
+  margin-bottom: var(--sp-8);
 }
 
 .run-as-you-done {
