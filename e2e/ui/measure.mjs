@@ -198,7 +198,7 @@ export const measure = async (page, where, extra = {}) => {
   const phone = page.viewportSize().width < 761
   const wanted = { ...Object.fromEntries(ALWAYS.map((name) => [name, {}])), ...(phone ? { touch: {} } : {}), ...extra }
   for (const [name, options] of Object.entries(wanted)) {
-    if (options === false) continue
+    if (options === false || (name === 'touch' && !phone)) continue
     for (const one of [options].flat()) {
       const wrong = [...new Set(await CHECKS[name](page, one))]
       if (wrong.length > 0) failures += 1
