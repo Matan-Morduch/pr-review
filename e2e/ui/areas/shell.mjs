@@ -13,13 +13,14 @@ const openDrawer = async (page, { phone }) => {
 }
 const openTree = async (page, context) => {
   await openDrawer(page, context)
-  await page.click('.sf-side-caret')
+  await page.click('.sf-side-caret[aria-expanded="false"]')
 }
 const openPrDrawer = (page) => page.click('.sf-solo button[aria-label="Projects"]')
-const tree = { of: '.sf-tree > li:first-child .sf-mark, .sf-side-row ~ .sf-tree .sf-tree-merged .sf-mark' }
+// The marks of the first level of a tree, and of its merged ones, sit under the project's name.
+const tree = { of: '.sf-side-row ~ .sf-tree :is(.sf-tree-pr[data-level="0"], .sf-tree-merged) > .sf-mark, .sf-side-row > a:not(.sf-count)' }
 const bar = { of: '.sf-solo > b, .sf-solo-crumbs > a, .sf-solo > .sf-btn.ghost, .sf-solo > .sf-open' }
 export const states = [
-  { name: 'shell-side', page: 'inbox', only: 'desk', act: openDrawer, checks: { edges: [...side('.sf-side'), { of: '.sf-side .sf-end > .sf-count, .sf-side-row > .sf-count', side: 'right' }], gaps: { inside: '.sf-side-list', allowed: [0] } } },
+  { name: 'shell-side', page: 'inbox', only: 'desk', act: openDrawer, checks: { edges: [...side('.sf-side'), { of: '.sf-side .sf-end > .sf-count, .sf-side-row > .sf-count', side: 'right' }], gaps: { inside: '.sf-side-list', allowed: [0] }, focus: { times: 30 } } },
   { name: 'shell-side', page: 'inbox', only: 'phone', act: openDrawer, checks: { edges: side('.sf-side'), gaps: { inside: '.sf-side-list', allowed: [0] }, touch: { skip: '.sf-main' } } },
   { name: 'shell-tree', page: 'inbox', only: 'desk', act: openTree, checks: { edges: tree } },
   { name: 'shell-tree', page: 'inbox', only: 'phone', act: openTree, checks: { edges: tree, touch: { skip: '.sf-main' } } },

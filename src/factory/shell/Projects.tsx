@@ -52,7 +52,7 @@ const TreeView = memo(({ project, said, current, only = null, unfolded, mergedKe
         const on = isCurrentPr(ref, current)
         const { tone, words } = prSaid(pr, said)
         return (
-          <li key={key} className={on ? 'sf-tree-pr on' : 'sf-tree-pr'} style={railStyle(place)}>
+          <li key={key} className={on ? 'sf-tree-pr on' : 'sf-tree-pr'} style={railStyle(place)} data-level={place.level}>
             <Mark tone={tone} words={words} />
             <a href={prLink(pr.repo, pr.number)} aria-current={on ? 'page' : undefined} title={[`#${pr.number} ${pr.title}`, words, pr.parent !== null && `Built on #${pr.parent}`].filter(Boolean).join('\n')}>
               {place.level > DEEPEST && (
