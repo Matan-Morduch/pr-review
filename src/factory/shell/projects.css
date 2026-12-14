@@ -49,7 +49,7 @@
 .sf-drawer-back { position: fixed; inset: var(--bar) 0 0; z-index: 39; background: var(--scrim); }
 .sf-side.sf-drawer { display: flex; position: fixed; inset: var(--bar) auto 0 0; z-index: 40; width: min(88vw, max(300px, var(--side, 264px))); box-shadow: var(--shadow-sheet); }
 .app-focus :is(.sf-drawer, .sf-drawer-back) { top: 0; }
-.pane-resizer-side { position: fixed; top: 48px; left: calc(var(--side, 264px) - 4px); z-index: 19; }
+.sf-app > .pane-resizer-side { position: fixed; top: 48px; left: calc(var(--side, 264px) - 4px); z-index: 19; }
 .sf-app.side-hidden .pane-resizer-side { display: none; }
 @media (hover: none) {
   .sf-side-pin { opacity: 1; }
@@ -61,8 +61,9 @@
   /* Two lines for a name, as nothing shows a tooltip. The caret answers on the lead and the mark, 44 high. */
   .sf-side-row { padding-block: var(--sp-8); }
   .sf-side-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
-  .sf-side-caret { position: relative; font-size: var(--text-strong); }
-  .sf-side-caret::before { content: ''; position: absolute; top: -8px; left: 0; right: -16px; height: 44px; }
+  /* The caret is 44 x 44 under the lead and the mark; its arrow stays in the lead, the mark is drawn over it and lets a touch through. */
+  .sf-side-row > .sf-side-caret { grid-column: 1 / 3; grid-row: 1; height: 44px; margin-block: calc(-1 * var(--sp-8)); padding: var(--sp-8) var(--sp-16) 0 0; align-items: flex-start; }
+  .sf-side-row > .sf-mark { grid-column: 2; grid-row: 1; pointer-events: none; }
   /* The name answers on the whole height of its row, the count on 44 to its left. */
   .sf-side-row > a:not(.sf-count) { padding-block: var(--sp-8); margin-block: calc(-1 * var(--sp-8)); }
   .sf-side-row > .sf-count::before { content: ''; position: absolute; inset: -13px 0 -13px -21px; }
