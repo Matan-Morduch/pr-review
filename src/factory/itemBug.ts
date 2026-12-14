@@ -30,8 +30,14 @@ const causesOf = (value: unknown): NonNullable<Finding['causes']> =>
     return text(cause).trim() ? [{ cause: text(cause).trim(), evidence: text(evidence).trim() }] : []
   }).slice(0, 5)
 
+// "Unknown: …" says Claude found no cause, so there is nothing to fix there.
+const isKnown = ({ cause }: { cause: string }) => !/^(unknown|unclear|not known|not investigated)\b/i.test(cause)
+
 // A finding that is sure has one cause, and that is its summary.
-const unsure = (sure: boolean, causes: NonNullable<Finding['causes']>, next: string) => (sure ? {} : { ...(causes.length > 0 ? { causes } : {}), ...(next.trim() ? { next: next.trim() } : {}) })
+const unsure = (sure: boolean, all: NonNullable<Finding['causes']>, next: string) => {
+  const causes = all.filter(isKnown)
+  return sure ? {} : { ...(causes.length > 0 ? { causes } : {}), ...(next.trim() ? { next: next.trim() } : {}) }
+}
 
 export const findingOfJob = (job: Job | null): Finding | null =>
   job?.result
@@ -176,6 +182,8 @@ export const alertParts = (world: World, item: WorkFacts, ticket: { state: strin
     return out({ who: 'others', person: handed.to.split(' ')[0], stage: 'close', urgency: 2, what: `fixing ${item.ticket ?? 'it'}`, sub: handed.pr?.state === 'open' ? `#${handed.pr.number} is open · the app watches it` : 'handed over · the app watches the ticket and its PR', at: handed.at, action: act('Close…', 'close') })
   }
   if (!finding) return out({ who: 'you', stage: 'understand', urgency: 1, what: 'start the investigation', action: act('Investigate', 'start') })
+  // Claude found no cause and had no link to start from: the link is what it needs.
+  if (!finding.sure && !finding.causes && item.links.length === 0) return out({ who: 'you', stage: 'understand', urgency: 0, what: 'add the link to the alert', sub: 'Claude could not find the alert without it', at: finding.at, action: act('Add the link', 'context'), more: [act('Look deeper', 'look-into'), act('Not a bug', 'not-a-bug')] })
   if (item.alert?.next === 'nothing' && finding.sure) return out({ who: 'you', stage: 'decide', urgency: 0, what: 'close it: Claude says it is not a bug', sub: item.alert.summary, at: finding.at, action: act('Not a bug', 'not-a-bug'), more: [act('Fix it here', 'fix'), act('Hand over', 'hand-over')] })
   return out({ who: 'you', urgency: 0, at: finding.at, ...choices(finding, null) })
 }

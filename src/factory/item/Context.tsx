@@ -32,7 +32,7 @@ export const Context = ({ work, act }: { work: WorkView; act: (run: () => Promis
   }
   const count = work.links.length + work.files.length + (work.notes ? 1 : 0)
   return (
-    <details className="sf-card">
+    <details id="context" className="sf-card">
       <summary>
         Context <span className="sf-muted">· {count === 0 ? 'notes, links and files for Claude' : [plural(work.links.length, 'link'), plural(work.files.length, 'file'), work.notes ? 'notes' : ''].filter(Boolean).join(' · ')}</span>
       </summary>

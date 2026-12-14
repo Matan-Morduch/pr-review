@@ -5,7 +5,7 @@ import type { HubPr, HubProject, HubTicket } from '../hub/hub'
 import type { Job } from '../hub/jobs'
 import { emptyWork, type Slice } from '../work/work'
 import { EMPTY_WORLD, type WorkFacts, type World } from './itemWorld'
-import { findingOfJob } from './itemBug'
+import { findingOfAlert, findingOfJob } from './itemBug'
 import { readItems } from './items'
 import { nextStepOf, startableSlices } from './itemWork'
 
@@ -364,6 +364,43 @@ test('an alert is an item before it has a ticket', () => {
   const link = 'https://x.slack.com/archives/C2/p1700000000000300'
   const alert = { channel: '#production', link, at: ago(1), title: 'Save crashes', source: 'sentry' as const, handled: false }
   expect(item({ alerts: [alert] }, 'bug:alert:C2:1700000000.000300')).toMatchObject({ kind: 'bug', title: 'Save crashes', source: 'from Slack #production', stage: 'understand', next: { action: { label: 'Investigate' } } })
+})
+
+test('an alert not looked into yet opens the alert in Slack', () => {
+  const link = 'https://x.slack.com/archives/C2/p1700000000000300'
+  const alert = { channel: '#production', link, at: ago(1), title: 'Save crashes', source: 'sentry' as const, handled: false }
+  expect(item({ alerts: [alert] }, 'bug:alert:C2:1700000000.000300').next.more).toContainEqual({ label: 'Open the alert', do: 'open', href: link })
+})
+
+describe('an alert Claude could not find', () => {
+  const unknown = { summary: 'Not investigated: no alert link was given.', confidence: 'unsure' as const, timeline: [], cause: 'Unknown: not investigated yet.', checked: 'Nothing yet', next: 'nothing' as const, reply: '', slug: 'no-alert-link' }
+  const alertWork = (over: Partial<WorkFacts>) => work({ kind: 'alert', ticket: null, title: 'Alert a team member found', alert: unknown, step: { name: 'investigate', status: 'done', startedAt: ago(3), finishedAt: ago(2), error: null } as never, ...over })
+  test('without a link it asks for the link first, and offers no fix for an unknown cause', () => {
+    const found = item({ work: [alertWork({})] }, 'work:w-aaaaaaaa')
+    expect(found.next).toMatchObject({ who: 'you', text: 'Next: you, add the link to the alert', sub: 'Claude could not find the alert without it', action: { label: 'Add the link', do: 'context' } })
+    expect(findingOfAlert(alertWork({}))?.causes).toBeUndefined()
+  })
+  test('a bug told in words, where Claude has a guess, is the usual choice', () => {
+    const guessed = alertWork({ notes: 'Save crashes on the payout page', alert: { ...unknown, cause: 'The form sends an empty bank id' } })
+    expect(item({ work: [guessed] }, 'work:w-aaaaaaaa').next).toMatchObject({ text: 'Next: you, pick a way forward · Claude is not sure' })
+  })
+  test('with a link it is the usual choice, still without a cause that is unknown', () => {
+    const linked = alertWork({ links: [{ url: 'https://x.slack.com/archives/C2/p1', kind: 'slack' } as never] })
+    expect(item({ work: [linked] }, 'work:w-aaaaaaaa').next).toMatchObject({ text: 'Next: you, pick a way forward · Claude is not sure', action: { do: 'look-into' } })
+    expect(findingOfAlert(linked)?.causes).toBeUndefined()
+    expect(findingOfAlert({ ...linked, alert: { ...unknown, cause: 'The cache keeps the old role' } })?.causes).toEqual([{ cause: 'The cache keeps the old role', evidence: '' }])
+  })
+})
+
+test('a bug named after its ticket does not say the id twice', () => {
+  const named = work({ kind: 'alert', ticket: 'AB-9', title: 'AB-9 Invoices do not sync', alert: null })
+  expect(item({ work: [named] }, 'work:w-aaaaaaaa').title).toBe('Invoices do not sync')
+  expect(item({ work: [{ ...named, title: 'AB-9' }] }, 'work:w-aaaaaaaa').title).toBe('AB-9')
+})
+
+test('a cause Claude does not know is not one to fix', () => {
+  const result = { area: 'backend', sure: false, summary: 'Not clear.', causes: [{ cause: 'Unknown: the logs are gone', evidence: '' }, { cause: 'The retry job skipped it', evidence: 'no run for it' }] }
+  expect(findingOfJob(job({ result }))?.causes).toEqual([{ cause: 'The retry job skipped it', evidence: 'no run for it' }])
 })
 
 describe('a machine that does not answer', () => {

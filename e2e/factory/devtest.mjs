@@ -51,7 +51,7 @@ await scene('It runs on demo, and Activity shows it', async () => {
 await scene('The report lands in the item: a score, and Watch the run', async () => {
   await report.getByText('9 / 12').waitFor({ timeout: 40_000 })
   await report.getByRole('link', { name: 'Watch the run' }).waitFor()
-  await see('Test cases (2)', report)
+  await see('Test cases (2 of 12 listed)', report)
 })
 await scene('Each bug says where and how sure; a wrong one is one click', async () => {
   await see('backend · confident', report.locator('li', { hasText: 'late fee on the credit note' }))

@@ -209,6 +209,12 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
         return setUpdating(true)
       case 'run-menu':
         return setOpen('run')
+      case 'context': {
+        const box = document.getElementById('context')
+        if (box instanceof HTMLDetailsElement) box.open = true
+        box?.scrollIntoView({ block: 'center' })
+        return box?.querySelector<HTMLInputElement>('input[aria-label="Add a link"]')?.focus()
+      }
       case 'report':
         return document.getElementById('report')?.scrollIntoView({ block: 'start' })
       case 'fix':
