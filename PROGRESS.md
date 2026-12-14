@@ -70,3 +70,8 @@
 - `wt/ready`: READY.md drafted (PR list placeholder @@PRS@@), from-data.mjs fix. No memory leak (flat with a capped heap). `~/factory/soak.sh 30` = final soak on the copy. LEFT: wait for the final reviewer, flows-preview.sh on final main, mac-suite.sh on final main, soak 30 min, fill PRs, merge READY, write DONE.
 - Final reviewer finished (#122 #124 #125 #126): no reason to hold the deploy. All 15 flows green on the preview at f11744c; suite + build green on the Mac at f11744c. READY.md merged (docs + sandbox script only after that). LEFT: `~/factory/soak.sh 31` on final main (copy), then DONE.
 - 14 Dec, DONE: soak on final main c0158d9: 31 min, 50 rounds, 0 errors, empty log, no restart. tsc + vitest green on main, 15 flows green on the preview, no open PRs. See `docs/factory/READY.md`.
+
+## Round 2 (started 2026-12-14T10:20:15+00:00)
+
+- Read everything (goals, code, sandbox). Homebox has room (12 cores, 55 GB free): workers run here.
+- Plan: (A) real reads for `copy` first, because it shows the real problems; in parallel (B) remove WIP backups, (C) project names + sub-tickets + Inbox filter, (D) sidebar Projects tree, (E) `scale` seed, (F) merged PR reads as finished. Then walk every page on copy and scale with screenshots, BUGS.md, fixes, speed, soak, READY, DONE2.
