@@ -29,6 +29,12 @@ await scene('⌘K opens one box from any page', async () => {
   await page.locator('[data-pin]').first().waitFor()
   await page.keyboard.press('Meta+KeyK')
   await palette.waitFor()
+  // Not only projects and PRs: an idea is found by its words, with its kind and what is next.
+  await box.fill('weekly digest')
+  const idea = palette.getByRole('option').first()
+  await idea.getByText('Weekly digest of merged fixes').waitFor()
+  await see(/^Idea$/, idea)
+  await see(/^Next: /, idea)
 })
 await scene('5737 finds the feature first, and Enter opens it', async () => {
   await box.fill('5737')

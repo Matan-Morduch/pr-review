@@ -10,6 +10,8 @@ export interface PaletteEntry {
   tone?: Tone
   words: string
   href?: string
+  // The ticket this entry opens, so a typed ticket id does not get a second "Open …" line.
+  ticket?: string
   run?: () => unknown
   rank: number
 }
@@ -45,7 +47,7 @@ export const matchesOf = (entries: PaletteEntry[], typed: string, defaultRepo = 
     .sort((left, right) => left.score - right.score)
     .map((match) => match.entry)
   const exact = direct(query, defaultRepo)
-  const known = exact && found.some((entry) => entry.href === exact.href)
+  const known = exact && found.some((entry) => entry.href === exact.href || (exact.kind === 'Ticket' && entry.ticket?.toUpperCase() === exact.title.slice('Open '.length)))
   const all = !exact || known ? found : exact.rank === 0 ? [exact, ...found] : [...found, exact]
   return all.slice(0, LIMIT)
 }
