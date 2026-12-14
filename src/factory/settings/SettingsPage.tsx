@@ -1,4 +1,4 @@
-import { type ComponentType, type ReactNode, useEffect } from 'react'
+import { type ComponentType, type ReactNode, useEffect, useRef } from 'react'
 import { canGoBack } from '../../lib/pageHistory'
 import { useSharedSettings } from '../../lib/settings'
 import { START_QUIET_HOURS } from '../quietHours'
@@ -52,6 +52,11 @@ export const SettingsPage = ({ section }: { section: string }) => {
   useEffect(() => {
     if (link === 'import') void importMine({ quietHours: { ...START_QUIET_HOURS, zone: Intl.DateTimeFormat().resolvedOptions().timeZone } })
   }, [link, importMine])
+  const nav = useRef<HTMLElement>(null)
+  // On a phone the sections are one line that scrolls sideways: the open one is in sight.
+  useEffect(() => {
+    nav.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [current])
   const Page = current.page
   const body = (): ReactNode => {
     if (shared.link === 'choose' && !current.own) return <WhichOnes useMine={shared.useMine} keepServer={shared.keepServer} />
@@ -68,9 +73,13 @@ export const SettingsPage = ({ section }: { section: string }) => {
   }
   return (
     <div className="sf-page sf-settings">
-      <Title title="Settings" sub={current.own ? 'Saved on this device only' : 'Saved on the server, for every device'} />
+      <Title title="Settings" sub={current.own ? 'Saved on this device only' : 'Saved on the server, for every device'}>
+        <Btn look="primary" onClick={leave}>
+          Done
+        </Btn>
+      </Title>
       <div className="sf-sections">
-        <nav aria-label="Settings sections">
+        <nav ref={nav} aria-label="Settings sections">
           {SECTIONS.map((one) => (
             <a key={one.id} href={placeLink('settings', { section: one.id })} aria-current={one === current ? 'page' : undefined}>
               {one.name}
@@ -80,11 +89,6 @@ export const SettingsPage = ({ section }: { section: string }) => {
         <div className="sf-section">
           {shared.values && <Problem>{shared.error}</Problem>}
           {body()}
-          <div className="sf-right">
-            <Btn look="primary" onClick={leave}>
-              Done
-            </Btn>
-          </div>
         </div>
       </div>
     </div>

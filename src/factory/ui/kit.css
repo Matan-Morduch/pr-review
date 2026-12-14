@@ -185,7 +185,7 @@
   .sf-btn:not(.sf-pick) { flex-shrink: 0; }
   .sf-btn.primary, .sf-sheet-actions .sf-btn { min-height: 44px; }
   .sf-btn.primary:is(.sf-row-actions > *) { min-height: 36px; }
-  .sf-chip { min-height: 36px; }
+  .sf-chip { min-height: 36px; min-width: 44px; }
   .sf-seg button { min-height: 32px; min-width: 44px; padding-inline: var(--sp-8); }
   /* The scrolling line cuts off what is outside it, so it has room for the touch areas. */
   .sf-seg-line { padding-block: var(--sp-8); margin-block: calc(-1 * var(--sp-8)); }

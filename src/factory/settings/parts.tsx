@@ -27,7 +27,7 @@ export const Field = ({ label, note, children }: { label: string; note?: ReactNo
 
 export const FormSheet = ({ title, saveText = 'Save', canSave = true, onSave, onClose, wide, children }: { title: string; wide?: boolean; saveText?: string; canSave?: boolean; onSave: () => Promise<unknown>; onClose: () => void; children: ReactNode }) => {
   const [problem, setProblem] = useState<string | null>(null)
-  const button = useRef<HTMLDivElement>(null)
+  const form = useRef<HTMLFormElement>(null)
   const save = async () => {
     setProblem(null)
     try {
@@ -43,19 +43,20 @@ export const FormSheet = ({ title, saveText = 'Save', canSave = true, onSave, on
       wide={wide}
       onClose={onClose}
       actions={
-        <div ref={button} className="sf-right">
+        <>
           <Btn onClick={onClose}>Cancel</Btn>
           <Btn look="primary" disabled={!canSave} onClick={save} busyText="Saving…">
             {saveText}
           </Btn>
-        </div>
+        </>
       }
     >
       <form
+        ref={form}
         className="sf-form"
         onSubmit={(event) => {
           event.preventDefault()
-          button.current?.querySelector<HTMLButtonElement>('.primary')?.click()
+          form.current?.closest('.sf-sheet')?.querySelector<HTMLButtonElement>('.sf-sheet-actions .primary')?.click()
         }}
       >
         {children}

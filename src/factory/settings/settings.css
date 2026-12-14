@@ -1,17 +1,29 @@
 .sf-sections { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: var(--sp-16); align-items: start; }
 .sf-sections > nav { background: var(--card); border-radius: var(--r-group); padding: var(--sp-8); display: flex; flex-direction: column; gap: var(--sp-4); position: sticky; top: 20px; }
-.sf-sections > nav a { color: var(--text); text-decoration: none; padding: var(--sp-4) var(--sp-12); border-radius: var(--r-small); white-space: nowrap; }
+.sf-sections > nav a { color: var(--text); text-decoration: none; padding: var(--sp-4) var(--sp-12); border-radius: var(--r-small); white-space: nowrap; transition: background var(--fast); }
 .sf-sections > nav a:hover { background: var(--hover); }
 .sf-sections > nav a[aria-current='page'] { background: var(--accent-tint-strong); }
-.sf-section, .sf-block { display: flex; flex-direction: column; gap: var(--sp-8); min-width: 0; }
-.sf-section .sf-label { margin-bottom: calc(-1 * var(--sp-4)); }
+/* As on a page: 12 between parts, so 24 above a section's name and 8 below it. */
+.sf-section, .sf-block { display: flex; flex-direction: column; gap: var(--sp-12); min-width: 0; }
 .sf-section p { margin: 0; }
 .sf-line { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12); flex-wrap: wrap; }
+/* A section's name with its buttons: the name keeps its place, and its text sits on the line of the buttons' text. */
+.sf-line:has(> .sf-label) { align-items: baseline; margin: var(--sp-12) 0 calc(-1 * var(--sp-4)); }
+.sf-line > .sf-label { margin: 0; }
+/* A text button beside a section's name is only as high as its text, so the name keeps 8 to its card. */
+.sf-line:has(> .sf-label) > .sf-btn.ghost { min-height: 0; }
+.sf-line:has(> p) { align-items: baseline; flex-wrap: nowrap; }
+.sf-line > .sf-btn { flex: none; }
+/* A plain text button at the end of a line ends on the edge of the cards, not 8 px inside it. */
+.sf-line > .sf-btn.ghost:last-child, .sf-line > .sf-right > .sf-btn.ghost:last-child { margin-right: calc(-1 * var(--sp-8)); }
+.sf-form > div > .sf-btn.ghost:only-child, .sf-line > .sf-btn.ghost:first-child { margin-left: calc(-1 * var(--sp-8)); }
 .sf .sf-line input[type="search"] { width: min(260px, 100%); }
 .sf-small { font-size: var(--text-small); }
 .sf-settings .sf-row-actions select { width: auto; max-width: 260px; }
 .sf-settings .sf-row-title:is(a):hover { text-decoration: underline; }
-.sf-key { min-width: 64px; min-height: 30px; padding: var(--sp-4) var(--sp-12); border-radius: var(--r-full); background: var(--control); color: var(--text); text-align: center; white-space: nowrap; }
+/* Levels read as one control in General and in a project's table. */
+:is(.sf-settings, .apt) .sf-row-actions > .sf-seg { font-size: var(--text-small); }
+.sf-key { min-width: 64px; min-height: var(--control-height); padding: 0 var(--sp-12); border-radius: var(--r-full); background: var(--control); color: var(--text); text-align: center; white-space: nowrap; transition: background var(--fast); }
 .sf-key:hover { background: var(--control-hover); }
 .sf-key.recording { background: var(--text); color: var(--on-light); }
 .sf-clash { color: var(--red); }
@@ -24,9 +36,38 @@
 .sf-form p { margin: 0; }
 .sf-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-12); }
 .sf-rule { display: grid; grid-template-columns: 1fr 2fr auto; gap: var(--sp-8); }
-@media (max-width: 760px) { .sf-settings .sf-row:has(.sf-switch) { grid-template-columns: auto minmax(0, 1fr) auto; } .sf-settings .sf-row:has(.sf-switch) .sf-row-actions { grid-column: 3; } }
 .sf-form input[type='time'] { color-scheme: dark; }
 @media (max-width: 760px) {
+  .sf-settings .sf-row:has(.sf-switch) { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .sf-settings .sf-row:has(.sf-switch) .sf-row-actions { grid-column: 3; }
   .sf-sections { grid-template-columns: minmax(0, 1fr); }
-  .sf-sections > nav { flex-flow: row wrap; position: static; }
+  /* The sections are one line of chips that scrolls sideways, from edge to edge of the screen. */
+  .sf-sections > nav { flex-flow: row nowrap; position: static; overflow-x: auto; scrollbar-width: none; background: none; border-radius: 0; gap: var(--sp-8); margin-inline: calc(-1 * var(--sp-16)); padding: var(--sp-4) var(--sp-16); scroll-padding-inline: var(--sp-16); }
+  .sf-sections > nav a { flex: none; position: relative; display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--sp-12); border-radius: var(--r-full); background: var(--card); }
+  .sf-sections > nav a::before { content: ''; position: absolute; inset: -4px 0; }
+  .sf-sections > nav a[aria-current='page'] { background: var(--text); color: var(--on-light); }
+  /* Done waits at the bottom of the screen, under the thumb. */
+  .sf-page.sf-settings { padding-bottom: calc(2 * var(--sp-48) + var(--sp-16)); }
+  .sf-settings > .sf-title > .sf-right { position: fixed; inset: auto 0 0; z-index: 10; padding: var(--sp-8) var(--sp-16) calc(var(--sp-8) + env(safe-area-inset-bottom)); background: var(--bar-glass); border-top: 1px solid var(--line); }
+  .sf-settings > .sf-title > .sf-right > .sf-btn { flex: 1; }
+  .sf-line > .sf-right:has(input) { flex: 1 1 100%; }
+  .sf .sf-line > .sf-right > input[type="search"] { flex: 1; width: auto; }
+  /* A level control under its text takes the whole width, so it ends where the switches end. */
+  :is(.sf-settings, .apt) .sf-row-actions > .sf-seg:only-child { flex: 1; }
+  :is(.sf-settings, .apt) .sf-row-actions > .sf-seg:only-child button { flex: 1; }
+  .sf-settings .sf-row-actions > .apt-chip { flex-basis: 100%; }
+  .sf-settings .sf-row-actions > .apt-chip > .sf-btn.ghost:first-child, .sf-settings .sf-row-actions > .apt-chip + .sf-btn.ghost { margin-left: calc(-1 * var(--sp-8)); justify-content: flex-start; }
+  /* Linear has two buttons, so both services keep theirs under the text. */
+  .sf-settings .sf-group[aria-label='Services'] > .sf-row { grid-template-columns: minmax(0, 1fr) !important; }
+  .sf-line:has(> .sf-label) > .sf-btn.ghost::before { inset: -13px 0; }
+  /* The seven days fit on one line. */
+  .sf-chips:is([aria-label='Days'], [aria-label='Work days']) { flex-wrap: nowrap; }
+  .sf-chips:is([aria-label='Days'], [aria-label='Work days']) > .sf-chip { flex: 1 1 0; padding-inline: var(--sp-4); }
+  .sf-key { position: relative; }
+  .sf-key::before { content: ''; position: absolute; inset: -8px 0; }
+  .sf-people .sf-x { min-height: 36px; }
+  /* A row that opens a page answers on its whole height, its buttons stay on top. */
+  .sf-settings .sf-row:has(a.sf-row-title) { position: relative; }
+  .sf-settings .sf-row a.sf-row-title::after { content: ''; position: absolute; inset: 0; }
+  .sf-settings .sf-row:has(a.sf-row-title) > .sf-row-actions { position: relative; z-index: 1; }
 }
