@@ -17,6 +17,8 @@ export interface TimelineRow {
   detail?: string
   by: 'you' | 'app'
   action?: ItemAction
+  // The job whose whole answer can be read here.
+  read?: string
   // Set when the row can be undone; the id goes to /api/events/undo.
   undo?: string
   undoneAt?: string | null
@@ -90,7 +92,7 @@ const jobRow = (job: Job): TimelineRow => {
         : job.kind === 'verify' && job.state === 'done' && job.result?.fixed !== true
           ? { label: 'Check again', do: 'check', data: { pr: job.input.pr ?? '' } }
           : undefined
-  return { id: `job:${job.id}`, at: job.finishedAt ?? job.startedAt ?? job.createdAt, tone: running ? 'moving' : failed && !job.stopped ? 'stopped' : 'done', text: JOB_TITLE[job.kind], detail: jobSummary(job), ...checkRow(job), by: job.by, ...(action ? { action } : {}) }
+  return { id: `job:${job.id}`, at: job.finishedAt ?? job.startedAt ?? job.createdAt, tone: running ? 'moving' : failed && !job.stopped ? 'stopped' : 'done', text: JOB_TITLE[job.kind], detail: jobSummary(job), ...checkRow(job), by: job.by, ...(!running && job.answer?.trim() ? { read: job.id } : {}), ...(action ? { action } : {}) }
 }
 
 const workRows = (item: WorkItem): TimelineRow[] => {

@@ -29,6 +29,7 @@ import { Context } from './Context'
 import { HandOver } from './HandOver'
 import { AlertCard, DraftSheet, FindingCard, IdeaSoFar, TaskPlan } from './Kinds'
 import { AlertFacts } from './AlertFacts'
+import { JobAnswer } from './JobAnswer'
 import { Machines } from './Machines'
 import { PlanAgain, Reading } from './Reading'
 import { BugStory, TicketSheet } from './BugStory'
@@ -64,7 +65,7 @@ type Open = 'close' | 'run' | 'wait' | 'hold' | 'ticket' | 'rename' | 'hand-over
 
 const FOLDED = 8
 
-const Timeline = ({ rows, act, undo }: { rows: TimelineRow[]; act: (action: ItemAction) => unknown; undo: (row: TimelineRow) => Promise<void> }) => {
+const Timeline = ({ rows, act, undo, read }: { rows: TimelineRow[]; read: (job: string) => void; act: (action: ItemAction) => unknown; undo: (row: TimelineRow) => Promise<void> }) => {
   const [all, setAll] = useState(false)
   if (rows.length === 0) return null
   const shown = all ? rows : rows.slice(0, FOLDED)
@@ -82,6 +83,7 @@ const Timeline = ({ rows, act, undo }: { rows: TimelineRow[]; act: (action: Item
             actions={
               <>
                 {row.undo && !row.undoneAt && <Btn onClick={() => undo(row)}>Undo</Btn>}
+                {row.read && row.action?.do !== 'report' && <Btn look="ghost" aria-label={`Read the answer: ${row.text}`} onClick={() => read(row.read ?? '')}>Read</Btn>}
                 {row.undoneAt && row.policy && <AskNextTime policy={row.policy} />}
                 {row.action && (row.action.do === 'open' && row.action.href ? <LinkBtn look="ghost" href={row.action.href} external={/^(http|\/api\/)/.test(row.action.href)}>{row.action.label}</LinkBtn> : <Btn look="ghost" onClick={() => act(row.action as ItemAction)}>{row.action.label}</Btn>)}
               </>
@@ -150,6 +152,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
   const [updating, setUpdating] = useState(false)
   const [wide, setWide] = useState(false)
   const [focus, setFocus] = useState(0)
+  const [reading, setReading] = useState<string | null>(null)
   const [revertPr, setRevertPr] = useState('')
   const [failure, setFailure] = useState<string | null>(null)
   const refresh = async () => void (await Promise.all([reload(), work.reload(), jobs.reload(), automation.reload(), waits.reload()]))
@@ -467,6 +470,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
       {view && <Context key={view.id} work={view} act={run} />}
       <Timeline
         rows={timeline}
+        read={setReading}
         act={perform}
         undo={(row) => run(() => undoEvent(row.undo ?? '', row.policy))}
       />
@@ -494,6 +498,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
         </Sheet>
       )}
       {open === 'wait' && <Waits ticket={item.ticket ?? ''} wait={wait ?? null} run={run} onClose={() => setOpen(null)} />}
+      {reading && <JobAnswer job={allJobs.find((candidate) => candidate.id === reading) ?? null} onClose={() => setReading(null)} />}
       {open === 'rename' && <Ask title="Rename" note="Only its name in this app." label="Name" initial={item.title} go={{ label: 'Rename', run: (title) => run(() => updateWork(item.workId ?? '', { title })) }} onClose={() => setOpen(null)} />}
       {open === 'ticket' && found && <TicketSheet bug={found.bug} job={found.job} fullstack={automation.data?.settings.fullstack ?? null} ask={job} onClose={() => setOpen(null)} />}
       {open === 'hold' && (
