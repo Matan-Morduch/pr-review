@@ -31,6 +31,7 @@ import { endOf } from '../factory/prOver'
 import { withRepliesRead } from '../factory/prFacts'
 import { answersInPlace, runName, STOPPED_BY_YOU } from '../factory/runText'
 import { reviewRequestPrompt, SESSION_IN_USE } from './sendReview'
+import { createSessionWish } from './sessionWish'
 import { buildThreads, type CommentThread, repliesToRead, transcriptOf } from './threads'
 import { assignSections, parsePlan, pendingFiles, snapshotKeys, UNSORTED_ID } from './sections'
 import { carriedText, carryNote, withCarriedComment } from './carry'
@@ -328,11 +329,12 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
   }, [followLookup])
 
   const [sessionWanted, setSessionWanted] = useState<string | null>(null)
-  const waitsForSession = useRef<{ ref: string; go: () => unknown } | null>(null)
+  const [sessionWish] = useState(createSessionWish)
   // Taking the session away is your choice too: the app does not pick it again by itself.
   const chooseTarget = useCallback(
     (target: ReviewTarget | null) => {
       setSessionWanted(null)
+      if (target) sessionWish.choose()
       update((current) => ({ ...current, target, asksForSession: target === null }))
     },
     [update],
@@ -365,10 +367,12 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
 
   const ensureTarget = useCallback(async (goOn?: () => unknown): Promise<boolean> => {
     if (stateRef.current.target) return true
+    // What you press now replaces what you pressed before, so an old Send review cannot go out with a question.
+    sessionWish.forget()
     const why = await pickByItself().catch((failure: unknown) => `The machine could not be asked for sessions: ${message(failure)}`)
     if (why === null) return true
     const pr = dataRef.current
-    waitsForSession.current = goOn && pr ? { ref: formatPrRef(pr.ref), go: goOn } : null
+    if (goOn && pr) sessionWish.keep(formatPrRef(pr.ref), goOn)
     setSessionWanted(goOn ? `${why} · goes on by itself once you choose` : why)
     setError(null)
     errorRef.current = 'Choose where Claude works first, then press it again.'
@@ -629,10 +633,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
   sendReviewRef.current = sendReview
   const chosenSession = state.target?.sessionId ?? null
   useEffect(() => {
-    const wish = waitsForSession.current
-    if (chosenSession === null || wish === null) return
-    waitsForSession.current = null
-    if (wish.ref === refKey) void wish.go()
+    if (chosenSession !== null) void sessionWish.take(refKey)?.()
   }, [chosenSession, refKey])
   useEffect(() => {
     if (waitedRunEnded) void sendReviewRef.current()
