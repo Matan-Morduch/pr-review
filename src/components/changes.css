@@ -369,14 +369,17 @@
   .page > .layout .file-path-wrap { flex: 1 1 calc(100% - 80px); }
   .page > .layout .file-path { direction: ltr; white-space: normal; overflow-wrap: anywhere; }
   .file-path-wrap:hover .file-path-full, .file-header .file-spacer { display: none; }
-  .stat { grid-template-columns: repeat(2, minmax(28px, auto)); gap: 0; }
+  .stat { grid-template-columns: repeat(2, minmax(34px, auto)); gap: 0; }
   .stat, .diffstat { order: 1; }
   .status { order: 2; }
   .file-header :is(.explain-button, .md-switch) { order: 3; }
   .viewed-toggle { order: 4; }
   .diffstat span { width: 5px; }
   .layout .file-header .explain-button { min-width: 44px; padding: 0; text-align: left; }
-  .viewed-toggle { min-width: 0; margin-left: auto; padding: 0; }
+  .viewed-toggle { min-width: 0; margin-left: auto; padding: 0; gap: var(--sp-4); }
+  .md-switch button { position: relative; }
+  .md-switch button::before { content: ''; position: absolute; inset: -10px 0; }
+  .md-switch button:first-child { min-width: 44px; }
   .page .inline-comments { padding-inline: var(--sp-16); }
   .app-focus .inline-resize { display: none; }
   .file > .md-doc { padding-inline: var(--sp-16); }
