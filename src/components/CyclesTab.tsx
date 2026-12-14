@@ -156,7 +156,7 @@ export const CyclesTab = ({ review, onReply, pr }: Props) => {
 
           {cycle.sections && (
             <details className="cycle-block">
-              <summary>Review order ({cycle.sections.length} sections)</summary>
+              <summary>Review order ({cycle.sections.length} step{cycle.sections.length === 1 ? '' : 's'})</summary>
               <ol className="cycle-order">
                 {cycle.sections.map((section) => (
                   <li key={section.id}>

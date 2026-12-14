@@ -1,0 +1,55 @@
+// The PR page says one thing about where you are, and fits a phone.
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { startFlow } from '../factory/scene.mjs'
+
+const { page, scene, go, api, finish } = await startFlow('kept-pr-page')
+const bar = page.getByRole('region', { name: 'State of this PR' })
+const button = (name, where = page) => where.getByRole('button', { name, exact: true }).first()
+const is = (found, wanted, what) => {
+  if (found !== wanted) throw new Error(`${what}: expected ${wanted}, found ${found}`)
+}
+
+await scene('The bar never marks a step viewed that is not on screen', async () => {
+  await go('/?pr=13839')
+  await button('Order the review', bar).click()
+  await page.waitForTimeout(1500)
+  if (await button('Other session').isVisible()) await button('Other session').click()
+  if (await button('New session').isVisible()) await button('New session').click()
+  await bar.getByText(/No order|Step 1 of/).waitFor({ timeout: 20_000 })
+  if (await button('Order the review', bar).isVisible()) await button('Order the review', bar).click()
+  await button('Viewed, next step', bar).waitFor({ timeout: 30_000 })
+  await button('GitHub').click()
+  const before = await page.locator('.pr-read').innerText()
+  await button('Back to the steps', bar).click()
+  await page.locator('.section-head').waitFor()
+  is(await page.locator('.pr-read').innerText(), before, 'lines read')
+})
+
+await scene('On a phone nothing is wider than the screen, and the steps can be opened', async () => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.evaluate(() => window.localStorage.removeItem('pr-review.sidebar-collapsed'))
+  await page.reload()
+  const title = await page.locator('.pr-top-text').boundingBox()
+  if (!title || title.width < 340) throw new Error(`The title is ${title?.width} px wide`)
+  await button('Show sidebar').click()
+  await page.locator('.section-row').first().waitFor()
+  is(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 0, 'px too wide')
+  await page.locator('.file-path').first().waitFor()
+})
+
+await scene('A session on a machine that is down is not called free', async () => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const down = path.join(process.env.E2E_SANDBOX, 'down')
+  const had = existsSync(down)
+  mkdirSync(down, { recursive: true })
+  writeFileSync(path.join(down, 'homebox'), '')
+  await api('/machines/status?fresh=1')
+  try {
+    await go('/?pr=14140')
+    await page.locator('.pr-chip > button', { hasText: 'Claude · homebox · down' }).waitFor({ timeout: 60_000 })
+  } finally {
+    rmSync(had ? path.join(down, 'homebox') : down, { recursive: true })
+  }
+})
+await finish()

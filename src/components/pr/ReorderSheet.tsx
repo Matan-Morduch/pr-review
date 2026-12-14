@@ -8,6 +8,7 @@ export type ReorderChoice = 'new-lines' | 'everything' | 'fresh' | 'keep-first'
 interface Props {
   hasOrder: boolean
   firstOrder: boolean
+  overshot: boolean
   start: ReorderChoice
   onReorder: (choice: ReorderChoice, reason: string) => unknown
   onClose: () => void
@@ -15,7 +16,7 @@ interface Props {
 
 const QUICK_REASONS = ['The order felt wrong', 'Steps were too big', 'Steps were too small', 'New commits landed']
 
-export const ReorderSheet = ({ hasOrder, firstOrder, start, onReorder, onClose }: Props) => {
+export const ReorderSheet = ({ hasOrder, firstOrder, overshot, start, onReorder, onClose }: Props) => {
   const draft = draftId('reorder')
   const [choice, setChoice] = useState<ReorderChoice>(start)
   const [reason, setReason] = useState(() => draftText(draft) ?? '')
@@ -27,7 +28,7 @@ export const ReorderSheet = ({ hasOrder, firstOrder, start, onReorder, onClose }
     { id: 'new-lines', label: 'New lines only', detail: 'Keeps the steps and your requests. Claude places what changed since.', show: hasOrder },
     { id: 'everything', label: 'Everything', detail: 'A new order of what you have not read yet.', show: true },
     { id: 'fresh', label: 'Everything, in a fresh session', detail: 'For when the session is stuck or too full. It does not remember the conversation.', show: true },
-    { id: 'keep-first', label: 'Keep the first order', detail: 'Puts back the steps from before the app had them repaired.', show: firstOrder },
+    { id: 'keep-first', label: 'Keep the first order', detail: `Puts back the steps from before the app had them repaired.${overshot ? ' That repair changed more steps than it was asked to.' : ''} Your viewed lines and requests stay.`, show: firstOrder },
   ]
   const asksWhy = choice === 'everything' || choice === 'fresh'
   const confirm = async () => {

@@ -397,7 +397,7 @@ describe('parsePlan', () => {
   it('explains what is wrong', () => {
     expect(() => parsePlan('no json here')).toThrow('valid JSON block')
     expect(() => parsePlan('```json\n{"x":1}\n```')).toThrow('"sections"')
-    expect(() => parsePlan('```json\n{"sections":[{"ranges":[{}]}]}\n```')).toThrow('file path')
+    expect(() => parsePlan('```json\n{"sections":[{"ranges":[{}]}]}\n```')).toThrow('names no file')
   })
 })
 

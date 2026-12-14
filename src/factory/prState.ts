@@ -128,9 +128,13 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 const minutes = (ms: number) => (ms < 60_000 ? `${Math.max(0, Math.floor(ms / 1000))} s` : `${Math.floor(ms / 60_000)} min`)
 const firstLine = (text: string) => text.split('\n')[0].trim()
 
+// Older entries of the order log start with "lost: ".
+const orderErrorText = (error: string) => (error.startsWith('lost: ') ? 'The run ended without an answer' : error)
+
 const APPROVE_ONLY: PrStateAction = { id: 'approve', label: 'Approve only', hint: 'merge later' }
 export const APPROVE_AND_MERGE: PrStateAction = { id: 'approve-merge', label: 'Approve and merge when ready', menu: [APPROVE_ONLY] }
 const REORDER: PrStateAction = { id: 'reorder', label: 'Reorder…' }
+const ORDER_AGAIN: PrStateAction = { id: 'reorder', label: 'Order again…' }
 const WATCH: PrStateAction = { id: 'watch', label: 'Watch' }
 const STOP_MERGING: PrStateAction = { id: 'stop-merging', label: 'Stop merging', hint: 'Takes it out of the merge queue and keeps your approval' }
 
@@ -215,9 +219,9 @@ const open = (facts: PrFacts): Candidate[] => {
   add(orderFailed, () => ({
     id: 'order-failed',
     label: 'Order failed',
-    sub: firstLine(orderFailed?.error ?? '').slice(0, 200),
+    sub: orderErrorText(firstLine(orderFailed?.error ?? '')).slice(0, 200),
     shape: 'stopped',
-    primary: REORDER,
+    primary: ORDER_AGAIN,
     side: [{ id: 'open-log', label: 'Open log' }],
   }))
   add(facts.questions > 0, () => ({
@@ -320,12 +324,12 @@ const open = (facts: PrFacts): Candidate[] => {
   add((order || facts.allViewed || !facts.mine) && !settled, () => {
     const cycle = order && order.cycle > 1 ? `Cycle ${order.cycle} · ` : ''
     const where = facts.allViewed
-      ? order ? `All ${order.steps} steps viewed` : 'Every changed line viewed'
-      : order ? `Step ${order.step} of ${order.steps}` : 'A teammate’s PR'
+      ? order ? (order.steps === 1 ? 'The only step is viewed' : `All ${order.steps} steps viewed`) : 'Every changed line viewed'
+      : order ? `Step ${order.step} of ${order.steps}${order.viewed > 0 ? ` · ${order.viewed} viewed` : ''}` : 'A teammate’s PR'
     return {
       id: 'in-review',
       label: 'In review',
-      sub: `${cycle}${where} · ${requests}${facts.state === 'draft' ? ' · draft until the queue marks it ready' : ''}`,
+      sub: `${cycle}${where}${facts.requests > 0 ? ` · ${requests}` : ''}${facts.state === 'draft' ? ' · draft until the queue marks it ready' : ''}`,
       shape: 'needs-you',
       primary: facts.allViewed ? approve : order ? { id: 'next-step', label: 'Viewed, next step' } : null,
       side: order ? [REORDER] : facts.mine || facts.allViewed ? [] : [{ id: 'order', label: 'Order the review' }],
@@ -392,3 +396,7 @@ export const prState = (facts: PrFacts): PrState => {
     ],
   }
 }
+
+/** "Viewed, next step" marks lines as viewed, so it is only offered where those lines are on screen. */
+export const whileAway = (state: PrState, stepsOnScreen: boolean): PrState =>
+  state.primary?.id === 'next-step' && !stepsOnScreen ? { ...state, primary: { id: 'next-step', label: 'Back to the steps', hint: 'Opens the step you were on. Marks nothing as viewed.' } } : state

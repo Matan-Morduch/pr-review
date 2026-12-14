@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchOrchestrator, fetchSessionContext, forkPrFromLead } from '../../api'
 import { contextPercent } from '../../factory/context'
+import { sessionWords } from '../../factory/sessionWords'
 import { formatDuration, useElapsed } from '../../lib/duration'
 import { useMachines } from '../../lib/machines'
+import { useMachineDown } from '../../lib/machinesDown'
 import { randomId } from '../../lib/randomId'
 import { useTopic } from '../../lib/stream/useTopic'
 import { timeAgo } from '../../lib/time'
@@ -115,7 +117,8 @@ export const SessionChip = ({ review, branch, prRef, project, open, onOpen }: Pr
       .catch((failure: unknown) => setMachineError(messageOf(failure)))
   }
   const loading = !review.loaded || !machines.loaded || !prKnown || (!settled && !askMachine && !lead)
-  const words = target ? ['Claude', machineName, busy ? `busy ${formatDuration(elapsed)}` : 'free', share === null ? null : `${share}%`] : ['Claude', loading ? '…' : 'no session']
+  const down = useMachineDown(prMachine) !== null
+  const words = sessionWords({ hasSession: target !== null, loading, machine: machineName, down, busyFor: busy ? formatDuration(elapsed) : null, share })
 
   const body = () => {
     if (loading) return <div className="muted">Loading…</div>
@@ -132,6 +135,7 @@ export const SessionChip = ({ review, branch, prRef, project, open, onOpen }: Pr
             On {machineName}, in {baseName(target.worktree)}
             {!target.started && ' · new'}
           </div>
+          {down && <div className="target-detail">{machineName} does not answer. This session waits until it is back.</div>}
           <div className="muted target-detail">{share === null ? 'How full its context is shows after its next answer.' : `Its context is ${share}% full.`}</div>
         </>
       )
@@ -210,8 +214,8 @@ export const SessionChip = ({ review, branch, prRef, project, open, onOpen }: Pr
   return (
     <div className="pr-chip" ref={box}>
       <button type="button" onClick={() => onOpen(!open)} aria-expanded={open} title="The Claude session of this PR: its machine, whether it is free, and how full its context is">
-        {busy && <span className="sf-spin" />}
-        {words.filter(Boolean).join(' · ')} ▾
+        {busy && !down && <span className="sf-spin" />}
+        {words} ▾
       </button>
       {open && (
         <div className="pr-session" role="dialog" aria-label="Claude session">

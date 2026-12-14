@@ -147,7 +147,7 @@ await scene('Every step viewed: approve and merge is one split button', async ()
     await button('Viewed, next step', bar).click()
     await page.waitForTimeout(150)
   }
-  await says(bar, `All ${steps + 1} steps viewed · 0 requests`)
+  await says(bar, `All ${steps + 1} steps viewed`)
   await page.getByRole('button', { name: 'Other ways to approve' }).click()
   await see('Approve only')
   await page.keyboard.press('Escape')

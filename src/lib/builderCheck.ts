@@ -5,7 +5,7 @@ const BUILDER_NAME = /(^|[-_.])builder$/i
 const BUILDER_FOLDER = /^builders?$/i
 const TEST_SUFFIX = /(_test|[._-](test|spec))$/i
 const TEST_FOLDER = /^(__tests__|tests?|testing|testutils?|testkit|testdata|fakes?|fake-.+|mocks?|drivers?|fixtures?|orchestrators?|e2e)$/i
-const TEST_SUPPORT_NAME = /(^|[-_.])(driver|fake|fixture|mock|testkit|test-?utils?)s?$/i
+const TEST_SUPPORT_NAME = /(^|[-_.])(driver|fake|fixture|mock|testkit|test-?utils?|tester)s?$/i
 
 const stemOf = (path: string) => {
   const file = path.slice(path.lastIndexOf('/') + 1)
@@ -93,8 +93,4 @@ export const mergeFindings = (first: BuilderFinding[], second: BuilderFinding[])
   })
 }
 
-const RULE_TEXT: Record<BuilderRule, string> = {
-  'production-use': 'A builder is used in production code',
-}
-
-export const findingLine = (finding: BuilderFinding): string => `${RULE_TEXT[finding.rule]}: ${finding.path}${finding.line === null ? '' : `:${finding.line}`} (${finding.detail})`
+export const findingPlace = (finding: BuilderFinding): string => `${finding.path}${finding.line === null ? '' : `:${finding.line}`} (${finding.detail})`

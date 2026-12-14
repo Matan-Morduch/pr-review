@@ -505,7 +505,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
     const lost = orderLog.filter(
       (entry) => entry.pr === refKey && entry.status === 'running' && entry.id !== activeRunId && entry.id !== awaitingStart.current && Date.now() - Date.parse(entry.startedAt) > LOST_ORDER_MS,
     )
-    for (const entry of lost) recordOrder({ id: entry.id, status: 'error', error: 'lost: the run ended without its answer reaching the app', finishedAt: new Date().toISOString() })
+    for (const entry of lost) recordOrder({ id: entry.id, status: 'error', error: 'lost: the run ended without an answer', finishedAt: new Date().toISOString() })
   }, [orderLog, activeRunId, loadedFor, refKey, recordOrder])
 
   const [orderBlocked, setOrderBlocked] = useState<{ reason: string; typesFirst: boolean; keep: boolean } | null>(null)

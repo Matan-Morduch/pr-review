@@ -1,4 +1,4 @@
-import { findingLine, mergeFindings, productionUsesOf } from './lib/builderCheck'
+import { findingPlace, mergeFindings, productionUsesOf } from './lib/builderCheck'
 import { ScreenFullIcon, ScreenNormalIcon, SidebarCollapseIcon, SidebarExpandIcon } from '@primer/octicons-react'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { applyBuilderSkip, lastOrderEvent, placeNewLines, type PrData, undoEvent, saveViewed, type SkipFile } from './api'
@@ -15,7 +15,7 @@ import { PreReviewNote, usePreReview } from './factory/review/PreReviewNote'
 import { StepTagLine } from './factory/review/StepTags'
 import { useSteps } from './factory/review/useSteps'
 import { type ClaudeView, crumbsOf, placeOf, placeParams, prPageTitle, type PrTab, savedTab } from './factory/prPlace'
-import { type PrActionId, prState } from './factory/prState'
+import { type PrActionId, prState, whileAway } from './factory/prState'
 import { STOPPED_BY_YOU } from './factory/runText'
 import { Segmented } from './factory/ui/kit'
 import { recheckMachines, useMachineDown } from './lib/machinesDown'
@@ -134,6 +134,10 @@ interface Toast {
 }
 
 const STICKY_TOP = 152
+const NARROW_STICKY_TOP = 48
+// The list of steps is above the code here, not beside it (see pr.css).
+const isNarrow = () => window.innerWidth <= 1000
+const tabsStick = () => window.innerWidth > 800
 
 const DEFAULT_ORDER_MS = 6 * 60 * 1000
 const NO_NAMES: ReadonlySet<string> = new Set()
@@ -311,7 +315,8 @@ const initialStep = (): number | null => {
 const SIDEBAR_KEY = 'pr-review.sidebar-collapsed'
 const readSidebarCollapsed = () => {
   try {
-    return window.localStorage.getItem(SIDEBAR_KEY) === '1'
+    const stored = window.localStorage.getItem(SIDEBAR_KEY)
+    return stored === null ? isNarrow() : stored === '1'
   } catch {
     return false
   }
@@ -329,7 +334,7 @@ const writeUrl = (pr: string, tab: Tab, claude: ClaudeView, changes: FilesMode, 
 
 const scrollToStepTop = () => {
   const main = document.querySelector<HTMLElement>('.layout main')
-  const stickyTop = document.querySelector('.app-focus') ? 0 : STICKY_TOP
+  const stickyTop = document.querySelector('.app-focus') ? 0 : tabsStick() ? STICKY_TOP : NARROW_STICKY_TOP
   if (main) window.scrollTo(0, main.getBoundingClientRect().top + window.scrollY - stickyTop)
 }
 
@@ -347,6 +352,7 @@ export const App = () => {
   const [skipPending, setSkipPending] = useState<{ pr: string; files: SkipFile[] }>({ pr: '', files: [] })
   const [skipHidden, setSkipHidden] = useState(skipDismissed)
   const [refreshing, setRefreshing] = useState(false)
+  const [loads, setLoads] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [collapseOverrides, setCollapseOverrides] = useState<Record<string, boolean>>({})
@@ -426,6 +432,7 @@ export const App = () => {
       await saveQueue.current
       const loaded = await loadPr(ref)
       if (seq !== loadSeq.current) return
+      setLoads((count) => count + 1)
       const untouched = cachedState !== null && viewedRef.current === cachedState
       if (!cached) show(loaded, fromWire(loaded.viewed))
       else if (!sameDiff(cached, loaded)) show(loaded, untouched ? fromWire(loaded.viewed) : withAutoViewed(viewedRef.current, loaded.autoViewed))
@@ -1207,8 +1214,12 @@ export const App = () => {
     return review.generateOrder({ typesFirst: settings.typesFirst, reason: why || (choice === 'new-lines' ? 'Place the new lines' : 'Order again'), keep: choice === 'new-lines', fresh: choice === 'fresh' })
   }
   const { autoOrder, clearAutoOrder } = review
+  // A reload that finds nothing new keeps the same data, so loads are counted, not compared.
+  const cycleEnd = useRef<{ order: typeof autoOrder; loads: number } | null>(null)
   useEffect(() => {
-    if (!autoOrder || !data || data === autoOrder.from || loading || refreshing || review.busy) return
+    if (!autoOrder || !data) return
+    if (cycleEnd.current?.order !== autoOrder) cycleEnd.current = { order: autoOrder, loads }
+    if (cycleEnd.current.loads === loads || loading || refreshing || review.busy) return
     clearAutoOrder()
     const pushed = data.pr.headSha !== autoOrder.from?.pr.headSha
     const asked = review.replies.asks.length
@@ -1220,7 +1231,7 @@ export const App = () => {
     }
     if (!pushed) setToast({ id: Date.now(), message: `Claude finished cycle ${autoOrder.cycle} — no new commits` })
     if (!pushed) review.carryOrder()
-  }, [autoOrder, data, loading, refreshing, review.busy, review.replies.asks.length])
+  }, [autoOrder, data, loads, loading, refreshing, review.busy, review.replies.asks.length])
   const explainFocus = focusWanted && tab === 'walkthrough' && explain.view?.page != null
   const consoleFocus = focusWanted && tab === 'claude' && claudeView === 'chat'
   const filesFocus = focusWanted && tab === 'changes' && showsFiles
@@ -1302,6 +1313,7 @@ export const App = () => {
   const ref = data ? formatPrRef(data.ref) : ''
   const saying = (work: Promise<unknown>) => {
     setMergeError(null)
+    setToast(null)
     return work.then(() => refreshHub(true)).catch((failure: unknown) => setMergeError(failure instanceof Error ? failure.message : String(failure)))
   }
   const approveOnly = () => saying(review.approve().then((approved) => approved && setToast({ id: Date.now(), message: mergeQueued ? 'Approved: the merge goes on' : 'Approved, not in the merge queue' })))
@@ -1445,19 +1457,7 @@ export const App = () => {
   const orderDurations = (ownOrders.length > 0 ? ownOrders : finishedOrders).map((entry) => entry.durationMs ?? 0)
   const expectedOrderMs = median(orderDurations) ?? DEFAULT_ORDER_MS
   const lastOwnOrder = ownOrders[ownOrders.length - 1]
-  const findingsLeft = lastOwnOrder?.findings?.length ?? 0
-  const findingsText = `${findingsLeft} finding${findingsLeft === 1 ? '' : 's'}`
-  const orderCheckNote =
-    review.busy || !lastOwnOrder
-      ? null
-      : lastOwnOrder.kept === 'first'
-        ? 'Order kept as it was before the repair.'
-        : lastOwnOrder.mode === 'repair'
-          ? `Order repaired after its check${lastOwnOrder.stepsBefore !== undefined ? ` (${lastOwnOrder.stepsBefore} → ${lastOwnOrder.sections} steps)` : ''}${findingsLeft > 0 ? `; ${findingsText} left (see Ordering history)` : ': clean now'}.`
-          : findingsLeft > 0
-            ? `Order check: ${findingsText} (see Ordering history).`
-            : null
-  const overshotRepairId = lastOwnOrder && repairOvershot(lastOwnOrder) ? lastOwnOrder.id : null
+  const overshot = Boolean(lastOwnOrder && repairOvershot(lastOwnOrder))
   const runElapsed = useElapsed(review.busy ? (review.run?.startedAt ?? null) : null)
   const machines = useMachines(prKey || null)
   const down = useMachineDown(machines.prMachine)
@@ -1469,8 +1469,9 @@ export const App = () => {
   const orderRunning = review.busy && review.run?.kind === 'order'
   const ownOrderNow = review.orderLog.filter((entry) => entry.pr === prKey).slice(-1)[0]
   const stepNow = walked.length > 0 ? { at: Math.max(0, walked.findIndex((candidate) => candidate.id === review.section?.id)) + 1, of: walked.length, viewed: stepsDone } : null
+  const stepsOnScreen = tab === 'changes' && filesMode === 'review'
   const barState = data
-    ? prState(
+    ? whileAway(prState(
         prFactsOf({
           pr: data.pr,
           review: review.state,
@@ -1495,13 +1496,17 @@ export const App = () => {
           machineDown: down ? { name: down.name } : null,
           updateStopped: stoppedUpdate ? { note: stoppedUpdate.reason, canShow: stoppedUpdate.excerpt !== '' && !conflictShown } : null,
         }),
-      )
+      ), stepsOnScreen)
     : null
   const mergeFormOpen = offer.review && answeringMerge && mergeEntry?.state === 'stopped'
   const nextStep = () => {
+    if (stepsOnScreen) return markSectionViewed()
     switchTab('changes')
-    if (filesMode === 'review') return markSectionViewed()
-    enterReview()
+    setFilesMode('review')
+  }
+  const pickStep = (id: string) => {
+    review.selectSection(id)
+    if (isNarrow()) window.requestAnimationFrame(scrollToStepTop)
   }
   const openLog = () => {
     switchTab('claude', 'chat')
@@ -1765,6 +1770,7 @@ export const App = () => {
             {sidebarCollapsed && (!focus || filesFocus) && (
               <button className="sidebar-expand" onClick={toggleSidebar} title={`Show sidebar${keyHint('sidebar')}`} aria-label="Show sidebar">
                 <SidebarCollapseIcon size={16} />
+                <span className="sidebar-words">{filesMode === 'files' ? `Files (${data.files.length})` : sections ? `Steps (${sections.length})` : 'Steps and files'}</span>
               </button>
             )}
             <div className="sidebar" hidden={sideHidden}>
@@ -1789,8 +1795,7 @@ export const App = () => {
                   progressOf={sectionProgressOf}
                   expectedOrderMs={expectedOrderMs}
                   hasOrderHistory={orderDurations.length > 0}
-                  orderCheckNote={orderCheckNote}
-                  overshotRepairId={overshotRepairId}
+                  onPick={pickStep}
                   typeIndex={typeIndexState}
                   steps={steps}
                   later={later}
@@ -1808,10 +1813,10 @@ export const App = () => {
               {builderProblems.length > 0 && (
                 <details className="banner pr-notice">
                   <summary>
-                    A builder is used in production code in {builderProblems.length} place{builderProblems.length === 1 ? '' : 's'}: {findingLine(builderProblems[0])}
+                    A builder is used in production code in {builderProblems.length} place{builderProblems.length === 1 ? '' : 's'}: {findingPlace(builderProblems[0])}
                   </summary>
                   {builderProblems.slice(1).map((problem) => (
-                    <div key={findingLine(problem)}>{findingLine(problem)}</div>
+                    <div key={findingPlace(problem)}>{findingPlace(problem)}</div>
                   ))}
                 </details>
               )}
@@ -1933,6 +1938,7 @@ export const App = () => {
         <ReorderSheet
           hasOrder={Boolean(review.cycle?.sections)}
           firstOrder={lastOwnOrder?.mode === 'repair' && lastOwnOrder.kept !== 'first'}
+          overshot={overshot}
           start={orderIsStale ? 'new-lines' : 'everything'}
           onReorder={reorder}
           onClose={() => setAskingReason(false)}

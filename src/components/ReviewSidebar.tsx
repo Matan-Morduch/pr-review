@@ -12,8 +12,7 @@ interface Props {
   progressOf: (sectionId: string) => { done: number; total: number }
   expectedOrderMs: number
   hasOrderHistory: boolean
-  orderCheckNote?: string | null
-  overshotRepairId?: string | null
+  onPick: (id: string) => void
   typeIndex: TypeIndexState
   steps: StepsView
   // A merged PR only: steps with no line in the final diff, and unread lines that are in no step.
@@ -27,8 +26,7 @@ export const ReviewSidebar = ({
   progressOf,
   expectedOrderMs,
   hasOrderHistory,
-  orderCheckNote = null,
-  overshotRepairId = null,
+  onPick,
   typeIndex,
   steps,
   later,
@@ -53,15 +51,6 @@ export const ReviewSidebar = ({
   return (
     <div className="review-side">
       {busy && review.run?.kind === 'order' && <OrderProgress run={review.run} expectedMs={expectedOrderMs} hasHistory={hasOrderHistory} />}
-      {offer.review && orderCheckNote && <div className="muted review-hint">{orderCheckNote}</div>}
-      {offer.review && overshotRepairId && !busy && (
-        <div className="review-hint">
-          <span className="hub-text-changed">The repair changed more steps than it was asked to.</span>{' '}
-          <button className="link-button" onClick={() => review.keepFirstOrder(overshotRepairId)} title="Puts back the order as it was before the repair. Your viewed lines and comments stay.">
-            Keep first order
-          </button>
-        </div>
-      )}
       {offer.review && review.orderBlocked && !busy && (
         <div className="review-hint order-blocked">
           <div>This Claude session is in use on its machine, so the order could not start.</div>
@@ -107,7 +96,7 @@ export const ReviewSidebar = ({
               <button
                 className={`tree-row section-row${section?.id === item.id ? ' section-on' : ''}${isLater || done === total ? ' tree-done' : ''}`}
                 style={{ paddingLeft: 8 + (depths.get(item.id) ?? 0) * 14 }}
-                onClick={() => review.selectSection(item.id)}
+                onClick={() => onPick(item.id)}
                 title={item.why}
               >
                 <span className="pr-step-mark" aria-hidden="true">
@@ -132,7 +121,7 @@ export const ReviewSidebar = ({
           )
         })}
       </ul>
-      <FoldedSteps steps={steps} current={section?.id ?? null} onPick={review.selectSection} />
+      <FoldedSteps steps={steps} current={section?.id ?? null} onPick={onPick} />
     </div>
   )
 }
