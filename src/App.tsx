@@ -77,6 +77,7 @@ import { goReturnTypes, narrowByReceiver, receiverTypeOf } from './review/receiv
 import { describeElsewhere, drillableNames, fieldNamesDeclaredIn, implementationsOf, implementsNotes, namesDeclaredOutside, interfacesOf, targetsOfUse, useAt, usesOfDeclaration, useTypeIndex } from './review/typeIndex'
 import { LazyFile } from './components/LazyFile'
 import { treeOrder } from './lib/tree'
+import { reviewProgress } from './factory/review/steps'
 import { estimateFileHeight, shouldLazyLoad } from './lib/lazyFiles'
 import { clickMatches, keyHint, keyPressed, useSettings } from './lib/settings'
 import { formatDuration, median, useElapsed } from './lib/duration'
@@ -614,6 +615,7 @@ export const App = () => {
   const section = filesMode === 'review' ? review.section : null
   const preReview = usePreReview(data ? formatPrRef(data.ref) : null)
   const steps = useSteps({ refKey: data ? formatPrRef(data.ref) : null, cycle: review.cycle, sections, parsed, viewed })
+  const readProgress = reviewProgress(progress, steps.count)
   const sectionPosition = section && sections ? sections.findIndex((candidate) => candidate.id === section.id) : -1
   // Folded steps, and steps that a merged PR has no lines of any more, are not walked, unless you are inside one.
   const isPassedBy = useCallback((id: string) => steps.isFolded(id) || later.has(id), [steps.isFolded, later])
@@ -1703,7 +1705,14 @@ export const App = () => {
                 onChange={(next) => switchTab(next)}
               />
               {explain.running && <span className="sf-muted">Writing the walkthrough page…</span>}
-              <span className="pr-read">{offer.review && steps.text}</span>
+              {offer.review && data.files.length > 0 && (
+                <span className="pr-read" aria-label={`Review progress: ${readProgress.text}`}>
+                  <span className="pr-progress" aria-hidden="true">
+                    <span style={{ width: `${Math.round(readProgress.share * 100)}%` }} />
+                  </span>
+                  {readProgress.text}
+                </span>
+              )}
               {canFocus && (
                 <button className="icon-button" onClick={toggleFocus} title={`Full screen${keyHint('fullScreen', 'fullScreenAlt')}`} aria-label="Full screen">
                   <ScreenFullIcon size={16} />
