@@ -11,6 +11,7 @@ import { timeAgo } from '../../lib/time'
 import type { Review } from '../../review/useReview'
 import { ActionButton } from '../ActionButton'
 import { MachinePicker, notReady } from '../MachinePicker'
+import { Caret } from '../../factory/ui/Caret'
 
 const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 const messageOf = (failure: unknown) => (failure instanceof Error ? failure.message : String(failure))
@@ -227,7 +228,7 @@ export const SessionChip = ({ review, branch, prRef, project, open, onOpen }: Pr
     <div className="pr-chip" ref={box}>
       <button type="button" className="sf-btn" onClick={() => onOpen(!open)} aria-expanded={open} title="The Claude session of this PR: its machine, whether it is free, and how full its context is">
         {busy && !down && <span className="sf-spin" />}
-        {words} ▾
+        {words} <Caret />
       </button>
       {open && (
         <div className="pr-session" role="dialog" aria-label="Claude session">

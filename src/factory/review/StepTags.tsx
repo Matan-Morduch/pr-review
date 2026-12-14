@@ -3,6 +3,7 @@ import { Btn, Tag } from '../ui/kit'
 import type { StepJudgement } from './steps'
 import type { StepsView } from './useSteps'
 import './stepTags.css'
+import { Caret } from '../ui/Caret'
 
 // In the narrow list the name of the step matters more than the whole tag.
 export const StepTag = ({ judgement, isShort = false }: { judgement: StepJudgement | null; isShort?: boolean }) =>
@@ -27,7 +28,7 @@ export const FoldedSteps = ({ steps, current, onPick }: { steps: StepsView; curr
   return (
     <section className="sf folded-steps">
       <button type="button" className="folded-head" aria-expanded={isOpen} onClick={toggle}>
-        <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
+        <Caret open={isOpen} />
         <span>
           {folded.length} proven mechanical · {lineText(folded.reduce((sum, { lines }) => sum + lines, 0))}
         </span>
