@@ -56,7 +56,11 @@ export const readProjects = async (): Promise<StoredProjects> => ((await readJso
 let cached: { at: number; hub: Hub } | null = null
 let loading: Promise<Hub> | null = null
 let keptFrom: Promise<KeptHub | null> | null = null
+// Readings are numbered as they begin. One that began before a newer answer, or before the list of projects changed, is not kept.
+let begun = 0
+let keepFrom = 0
 const forgetHub = () => {
+  keepFrom = begun + 1
   cached = null
   keptFrom = Promise.resolve(null)
   loading = null
@@ -208,6 +212,7 @@ export const orderProjects = async (value: unknown) => {
   }
   const projects = [...stored.projects].sort((left, right) => position(left.ticket) - position(right.ticket))
   await writeJson(PROJECTS_FILE, { ...stored, projects })
+  keepFrom = begun + 1
   if (cached) cached = { ...cached, hub: { ...cached.hub, projects: [...cached.hub.projects].sort((left, right) => position(left.ticket) - position(right.ticket)) } }
   else keptFrom = null
   return { order: projects.map((project) => project.ticket) }
@@ -880,6 +885,7 @@ export const shownHub = async (): Promise<Hub> => {
 }
 
 const readHub = async (defaultRepo = process.env.PR_REVIEW_DEFAULT_REPO ?? 'anchor-g/mono'): Promise<Hub> => {
+  const turn = ++begun
   const [config, stored] = await Promise.all([readConfig(), readProjects()])
   const loaded = await Promise.all(
     stored.projects.map((entry) =>
@@ -904,6 +910,8 @@ const readHub = async (defaultRepo = process.env.PR_REVIEW_DEFAULT_REPO ?? 'anch
     viewer: loaded.find((entry) => entry.viewer)?.viewer ?? '',
     syncedAt: new Date().toISOString(),
   }
+  if (turn < keepFrom) return cached?.hub ?? hub
+  keepFrom = turn
   cached = { at: Date.now(), hub }
   bump('hub')
   void keep(hub).catch((error: unknown) => console.error('[pr-review] the projects could not be kept for the next start', error))

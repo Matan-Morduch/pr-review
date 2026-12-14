@@ -29,6 +29,9 @@ test('a fixed bug moves where its check on demo said, like the move Autopilot of
   expect(closeRowsOf(bug, null, { name: 'In Review', type: 'started' }, 'fixed', { ...NO_FACTS, fixedTo: 'Ready for QA' })[0].label).toBe('Move AB-9 to Ready for QA')
   expect(closeRowsOf(bug, null, { name: 'In Review', type: 'started' }, 'wont-do', { ...NO_FACTS, fixedTo: 'Ready for QA' })[0].label).toBe('Move AB-9 to Canceled')
   expect(closeRowsOf(bug, null, { name: 'Ready for QA', type: 'started' }, 'fixed', { ...NO_FACTS, fixedTo: 'Ready for QA' }).map((row) => row.id)).toEqual(['archive'])
+  // QA is testing it: the sheet does not pull it back to the start of their queue.
+  expect(closeRowsOf(bug, null, { name: 'In QA', type: 'started' }, 'fixed', { ...NO_FACTS, fixedTo: 'Ready for QA' }).map((row) => row.id)).toEqual(['archive'])
+  expect(closeRowsOf(bug, null, { name: 'QA Failed', type: 'started' }, 'fixed', { ...NO_FACTS, fixedTo: 'Ready for QA' }).map((row) => row.id)).toEqual(['move', 'archive'])
   expect(targetState('fixed')).toBe('Done')
 })
 

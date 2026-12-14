@@ -347,6 +347,16 @@ describe('a bug', () => {
     expect(withBug({ jobs: [found({ area: 'backend', sure: true }), { ...fix, result: { prUrl: 'https://github.com/acme/app/pull/8' } }] }, [pr(8, { bug: true, tickets: ['AB-9'] })]).next.text).toContain('#8')
   })
 
+  test('a fix run without a pull request says nothing about a bug that has one to act on', () => {
+    const fix = job({ id: 'j2', kind: 'fix', createdAt: ago(9), startedAt: ago(9), finishedAt: ago(8), result: { prUrl: null, summary: 'Nothing to change here' } })
+    const jobs = [found({ area: 'backend', sure: true }), fix]
+    expect(withBug({ jobs }, [pr(90, { tickets: ['AB-9'], bug: true, status: 'ready' })]).next.text).toBe('Next: you, review #90')
+    expect(withBug({ jobs }, [merged(90, 5, { tickets: ['AB-9'], bug: true })]).next.text).not.toContain('read the fix run')
+    expect(withBug({ jobs }, [merged(90, 10, { tickets: ['AB-9'], bug: true })]).next.text).toContain('read the fix run')
+    const byTeam = project([], [bug])
+    expect(item({ projects: [{ ...byTeam, teamPrs: [pr(91, { tickets: ['AB-9'] })] }], automation: { 'AB-1': facts() }, jobs }, 'bug:AB-9').next.text).not.toContain('read the fix run')
+  })
+
   test('sure and backend skips Decide, sure and frontend asks who takes it, not sure guesses nothing', () => {
     expect(withBug({ jobs: [found({ area: 'backend', sure: true })] })).toMatchObject({ kind: 'bug', stage: 'build', project: 'AB-1', next: { text: 'Next: you, open a draft fix PR?', action: { do: 'fix' } } })
     expect(withBug({ jobs: [found({ area: 'frontend', sure: true })] })).toMatchObject({ stage: 'decide', next: { sub: 'Frontend · Dana Front can take it', action: { do: 'hand-over' } } })
