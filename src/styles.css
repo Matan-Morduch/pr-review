@@ -631,7 +631,7 @@ main {
 .hunk-gutter {
   display: grid;
   place-items: center;
-  width: 88px;
+  width: var(--gutter, 88px);
   flex: none;
   background: var(--hunk-num);
   color: var(--text);
@@ -686,13 +686,13 @@ main {
 
 .diff-row {
   display: grid;
-  grid-template-columns: 88px minmax(0, 1fr);
+  grid-template-columns: var(--gutter, 88px) minmax(0, 1fr);
 }
 
 .gutter {
   position: relative;
   display: grid;
-  grid-template-columns: 44px 44px;
+  grid-template-columns: 1fr 1fr;
   color: var(--muted);
   text-align: right;
   user-select: none;
