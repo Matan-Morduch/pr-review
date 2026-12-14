@@ -12,6 +12,7 @@ import type { PaletteEntry } from './palette'
 import { Projects } from './Projects'
 import { currentOf, type Place, placeLink, placeOf, type Route } from './routes'
 import { useShellTools } from './tools'
+import { countOf } from '../inbox/stillReading'
 import './shell.css'
 
 const NAMES: Record<Place, string> = { inbox: 'Inbox', work: 'Work', activity: 'Activity', settings: 'Settings' }
@@ -59,8 +60,8 @@ export const Shell = ({ route, children, commands = [] }: { route: Route; childr
   const failed = (agents.data?.counts.failed ?? 0) > 0 || (timers.data?.timers ?? []).some((timer) => timer.error !== null) || (timers.data?.missed.length ?? 0) > 0
   const end: Partial<Record<Place, ReactNode>> = {
     inbox: count > 0 && (
-      <span className="sf-count" aria-label={`${count} blocked on you`}>
-        {count}
+      <span className="sf-count" aria-label={`${count} blocked on you${inbox && inbox.loading.length > 0 ? ' so far' : ''}`}>
+        {inbox && countOf(inbox)}
       </span>
     ),
     activity: (

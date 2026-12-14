@@ -22,6 +22,7 @@ import { deskItems, markDesk, setDeskFilter, toggleFolded, toggleLater, useDesk,
 import { type HubProject, projectLink } from './hub'
 import { clampSnooze, latestSnooze, snoozeChoices, snoozeNote, toLocalInput } from './snooze'
 import { onePerPage, onPage } from '../factory/inboxDesk'
+import { countOf } from '../factory/inbox/stillReading'
 import './desk.css'
 
 const ICON: Record<DeskKind, typeof BugIcon> = {
@@ -62,11 +63,11 @@ const useCurrentKey = (): string | null => {
 const done = (item: DeskItem) => markDesk({ key: item.key, action: 'done', sig: item.sig })
 const snooze = (item: DeskItem, until: string) => markDesk({ key: item.key, action: 'snooze', until })
 
-const COUNT_PREFIX = /^\(\d+\) /
+const COUNT_PREFIX = /^\(\d+\+?\) /
 
-const showCount = (count: number) => {
+const showCount = (count: string) => {
   const base = document.title.replace(COUNT_PREFIX, '')
-  const next = count > 0 ? `(${count}) ${base}` : base
+  const next = count ? `(${count}) ${base}` : base
   if (next !== document.title) document.title = next
 }
 
@@ -78,7 +79,7 @@ export const DeskWatch = () => {
   const { items, inbox } = useDesk()
   const key = useCurrentKey()
   const here = items?.find((item) => onPage(item, key)) ?? null
-  const yourTurn = inbox?.count ?? 0
+  const yourTurn = inbox ? countOf(inbox) : ''
   const sig = here?.sig
   const fresh = here?.fresh === true
   useEffect(() => {

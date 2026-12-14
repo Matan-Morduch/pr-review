@@ -3,6 +3,7 @@ import { carryDeskMarks, type InboxMarkError as MarkError, InboxMarkError, type 
 import { type InboxFacts, inboxOf, inboxRows, moreTicketsOf, strangeTickets, type InboxView, noFacts, type SourceFact } from '../src/factory/inbox.ts'
 import { type MoreTickets, type TicketFamily, teamsOf, ticketNamed } from '../src/factory/projectOf.ts'
 import type { MutedSubject } from '../src/factory/inboxTypes.ts'
+import { queueToShow } from '../src/factory/inbox/stillReading.ts'
 import { workOnMachines } from '../src/factory/placements.ts'
 import { plainSshReason } from '../src/lib/machineHealth.ts'
 import { prId } from '../src/factory/ids.ts'
@@ -245,7 +246,7 @@ const gatherFacts = async (): Promise<{ facts: InboxFacts; loading: string[] }> 
     prSince: Object.fromEntries(mine.map((pr) => [prId(pr.repository.nameWithOwner, pr.number), pr.createdAt])),
     reviews: await readReviews([...projects.flatMap((project) => project.prs), ...loose]),
     busyPrs: new Set(activeRuns().flatMap((run) => (PR_RUN.test(run.key) ? [`pr:${run.key}`.toLowerCase()] : []))),
-    queue: queue.entries,
+    queue: queueToShow(queue.entries, hub.loading),
     work: work.items,
     jobs,
     bugs: perProject.flatMap(({ ticket, automation }) =>
