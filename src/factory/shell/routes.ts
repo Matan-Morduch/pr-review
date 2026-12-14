@@ -29,3 +29,9 @@ export const placeLink = (place: Place, extra: Record<string, string> = {}) => `
 export const itemLink = (id: string, show?: string) => `?${new URLSearchParams({ item: id, ...(show ? { show } : {}) })}`
 export const prLink = (repo: string, number: number) => `?pr=${encodeURIComponent(`${repo}#${number}`)}`
 export const placeOf = (route: Route): Place => (route.at === 'item' ? 'work' : route.at)
+
+// The project or the pull request that is open, for the sidebar.
+export const currentOf = (route: Route): { project: string | null; pr: string | null } => {
+  const id = route.at === 'item' ? route.id : ''
+  return { project: id.startsWith('feature:') ? id.slice('feature:'.length) : null, pr: id.startsWith('pr:') ? id.slice('pr:'.length) : null }
+}

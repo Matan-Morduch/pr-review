@@ -1,11 +1,11 @@
-.sf-app { display: grid; grid-template-columns: 220px minmax(0, 1fr); grid-template-rows: 44px minmax(0, 1fr); height: 100dvh; background: var(--sf-bg); }
+.sf-app { display: grid; grid-template-columns: var(--side, 250px) minmax(0, 1fr); grid-template-rows: 44px minmax(0, 1fr); height: 100dvh; background: var(--sf-bg); }
 .sf-bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 0 14px; background: #2a2a2c; border-bottom: 1px solid #000; }
 .sf-bar b { color: var(--sf-muted); font-size: 0.93em; }
 .sf-bar .sf-open { margin-left: auto; width: min(340px, 50vw); background: var(--sf-control); border-radius: 7px; padding: 4px 12px; color: #c7c7cc; text-align: left; min-height: 30px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sf-bar .sf-btn { background: transparent; padding-inline: 8px; }
 .sf-side { background: var(--sf-side); border-right: 1px solid #000; padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
 .sf-side > a { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border-radius: 7px; color: var(--sf-text); text-decoration: none; }
-.sf-side > a:hover, .sf-pin:hover { background: rgb(120 120 128 / 22%); }
+.sf-side > a:hover { background: rgb(120 120 128 / 22%); }
 .sf-side > a[aria-current='page'] { background: var(--sf-control); }
 .sf-side svg { width: 16px; height: 16px; flex: none; }
 .sf-side .sf-place-inbox svg { color: #4aa3ff; }
@@ -19,12 +19,6 @@
 .sf-side-note { font-size: 0.86em; color: var(--sf-muted); margin: 0 10px; }
 .sf-side footer { margin-top: auto; padding: 10px 0 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
 .sf-side footer .sf-btn { background: transparent; color: var(--sf-muted); font-weight: 400; }
-.sf-pins, .sf-pin-tree { list-style: none; margin: 0; padding: 0; }
-.sf-pin { display: flex; align-items: center; gap: 4px; border-radius: 7px; padding: 4px 6px; }
-.sf-pin button { width: 20px; min-height: 24px; color: var(--sf-muted); }
-.sf-pin a, .sf-pin-tree a { color: var(--sf-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.sf-pin-tree li { display: flex; align-items: center; gap: 5px; padding-block: 3px; font-size: 0.88em; }
-.sf-pin-tree a { color: #c7c7cc; }
 .sf-main { overflow: auto; min-width: 0; }
 .sf-page { max-width: 1080px; margin: 0 auto; padding: 20px 24px 60px; display: flex; flex-direction: column; gap: 12px; }
 .sf-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); height: 100%; }

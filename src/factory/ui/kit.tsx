@@ -13,8 +13,8 @@ const SHAPE: Record<Tone, [string, string]> = {
   waiting: ['○', 'waiting'],
 }
 
-export const Mark = ({ tone }: { tone: Tone }) => (
-  <span className={`sf-mark ${tone}`} role="img" aria-label={SHAPE[tone][1]} title={SHAPE[tone][1]}>
+export const Mark = ({ tone, words = SHAPE[tone][1] }: { tone: Tone; words?: string }) => (
+  <span className={`sf-mark ${tone}`} role="img" aria-label={words} title={words}>
     {SHAPE[tone][0]}
   </span>
 )

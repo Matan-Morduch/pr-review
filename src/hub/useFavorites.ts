@@ -4,9 +4,11 @@ import { type Favorite, favoriteKey, toggleFavorite } from './favorites'
 
 let items: readonly Favorite[] = []
 let started = false
+let loaded = false
 const listeners = new Set<() => void>()
 
 const publish = (next: readonly Favorite[]) => {
+  loaded = true
   items = next
   listeners.forEach((listener) => listener())
 }
@@ -31,6 +33,8 @@ export const useFavorites = () => {
   }, [])
   return {
     items: list,
+    // Before the stored list is here, a pin would be saved as the only one.
+    loaded,
     has: (favorite: Favorite) => list.some((item) => favoriteKey(item) === favoriteKey(favorite)),
     toggle: (favorite: Favorite) => save(toggleFavorite(list, favorite)),
     order: (keys: string[]) => save(keys.map((key) => list.find((item) => favoriteKey(item) === key)).filter((item): item is Favorite => item !== undefined)),
