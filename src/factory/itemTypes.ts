@@ -12,6 +12,7 @@ export type WorkKindName = 'feature' | 'bug' | 'task' | 'idea'
 // What a button does. `open` follows href; the others name a handler of the item page, which any other page reaches by opening the item.
 export type ActionName =
   | 'open'
+  | 'context'
   | 'start'
   | 'answer'
   | 'send-answers'

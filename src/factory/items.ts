@@ -25,6 +25,12 @@ const openingOf = (candidate: Candidate, id: string): Pick<Candidate, 'action' |
   return candidate.action?.do === 'open' && candidate.action.href ? { action: candidate.action, more: [bug] } : { action: bug, more: [] }
 }
 
+// The page shows the ticket id beside the title already.
+const withoutId = (title: string, ticket: string | null) => {
+  const rest = ticket && title.startsWith(ticket) ? title.slice(ticket.length).replace(/^[\s:·—–-]+/, '') : ''
+  return rest || title
+}
+
 export const readItems = (world: World): Items => {
   const ids = worldIds(world)
   const works = new Map(world.work.map((item) => [item.id, item]))
@@ -49,7 +55,7 @@ export const readItems = (world: World): Items => {
       return known.ticket ? { ...parts, stage: 'understand', candidate: { who: 'app', stage: 'understand', urgency: 1, what: `read ${known.ticket} from Linear`, sub: 'the ticket was just created' } } : parts
     }
     const alert = world.alerts.find((candidate) => alertMatches(candidate.link, known))
-    return alert ? { stage: 'understand', candidate: { who: alert.handled ? 'others' : 'you', stage: 'understand', urgency: 2, what: alert.handled ? 'somebody looks at it in Slack' : 'look into it', at: alert.at, action: { label: 'Investigate', do: 'start' }, more: [{ label: 'Not a bug', do: 'not-a-bug' }] }, finding: null, prs: [], finished: false } : null
+    return alert ? { stage: 'understand', candidate: { who: alert.handled ? 'others' : 'you', stage: 'understand', urgency: 2, what: alert.handled ? 'somebody looks at it in Slack' : 'look into it', at: alert.at, action: { label: 'Investigate', do: 'start' }, more: [{ label: 'Open the alert', do: 'open', href: alert.link }, { label: 'Not a bug', do: 'not-a-bug' }] }, finding: null, prs: [], finished: false } : null
   }
 
   const alertMatches = (link: string, known: KnownItem) => {
@@ -144,7 +150,7 @@ export const readItems = (world: World): Items => {
       const ticket = ticketIn(world, known.ticket)?.ticket ?? world.automation[known.project ?? '']?.bugs.find((bug) => bug.id === known.ticket)
       if (ticket?.title) return ticket.title
     }
-    if (item) return titleOf(item)
+    if (item) return withoutId(titleOf(item), known.ticket)
     const findingId = findingIdOf(known)
     if (findingId) {
       const [, , jobId, index] = findingId.split(':')

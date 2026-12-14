@@ -111,7 +111,7 @@ export const Report = ({ job, jobs, project, channel, fullstack, title = 'Dev te
       )}
       {report.cases.length > 0 && (
         <details>
-          <summary>Test cases ({report.cases.length})</summary>
+          <summary>Test cases ({report.cases.length === report.passed + report.failed ? report.cases.length : `${report.cases.length} of ${report.passed + report.failed} listed`})</summary>
           <ul className="sf-group">
             {report.cases.map((entry) => (
               <Row key={entry.id} tone={entry.passed ? 'done' : 'stopped'} title={entry.title} detail={[entry.id, entry.passed ? 'passed' : 'failed', entry.note].filter(Boolean).join(' · ')} why={entry.media.length > 0 && <MediaStrip jobId={job.id} media={entry.media} limit={4} />} />
