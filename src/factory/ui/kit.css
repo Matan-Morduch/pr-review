@@ -56,9 +56,11 @@
 .sf-chip:disabled { opacity: 0.45; cursor: default; }
 .sf-chip[aria-pressed='true'] { background: var(--text); color: var(--on-light); }
 /* The edge around the chosen part is a border of the same colour. */
-.sf-seg { display: inline-flex; background: var(--card); border: 2px solid var(--card); border-radius: var(--r-small); min-height: var(--control-height); }
-.sf-sheet .sf-seg { flex-wrap: wrap; align-self: flex-start; }
-.sf-seg button { padding: 0 var(--sp-12); border-radius: var(--r-small); color: var(--muted); transition: background var(--fast); }
+.sf-seg { display: inline-flex; max-width: 100%; background: var(--card); border: 2px solid var(--card); border-radius: var(--r-small); min-height: var(--control-height); }
+.sf-seg-line { display: flex; flex: 1; min-width: 0; position: relative; overflow-x: auto; scrollbar-width: none; }
+.sf-sheet .sf-seg { align-self: flex-start; }
+.sf-seg button { flex: none; white-space: nowrap; padding: 0 var(--sp-12); border-radius: var(--r-small); color: var(--muted); transition: background var(--fast); }
+.sf-seg button:focus-visible { outline-offset: -2px; }
 .sf-seg button:hover:not(:disabled, [aria-pressed='true']) { color: var(--text); }
 /* On a card the control is darker than the card, so its edge shows. */
 :is(.sf-group, .sf-card, .sf-next, .sf-strip, .sf-sheet) .sf-seg { background: var(--bg); border-color: var(--bg); }
@@ -136,7 +138,9 @@
   .sf-btn.primary, .sf-sheet-actions .sf-btn { min-height: 44px; }
   .sf-btn.primary:is(.sf-row-actions > *) { min-height: 36px; }
   .sf-chip { min-height: 36px; }
-  .sf-seg button { min-height: 32px; }
+  .sf-seg button { min-height: 32px; min-width: 44px; padding-inline: var(--sp-8); }
+  /* The scrolling line cuts off what is outside it, so it has room for the touch areas. */
+  .sf-seg-line { padding-block: var(--sp-8); margin-block: calc(-1 * var(--sp-8)); }
   .sf-menu-list > *, .sf :is(input:not([type='checkbox'], [type='radio']), select) { min-height: 44px; }
   .sf-menu-list > hr { min-height: 0; }
   :is(.sf-btn, .sf-chip, .sf-seg button) { position: relative; }
