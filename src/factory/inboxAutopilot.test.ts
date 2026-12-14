@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { budgetFact, proposalFacts } from './inboxAutopilot'
+import { budgetFact, namedTitle, proposalFacts } from './inboxAutopilot'
 import type { ProposalCard } from './proposals'
 
 const card = (over: Partial<ProposalCard> = {}): ProposalCard => ({ id: 'ticket:ticket:ANCR-1', project: 'ANCR-1', action: 'ticket', title: 'Create 2 tickets', why: 'a, b', at: '2026-12-13T12:00:00.000Z', subjects: ['a', 'b'], rows: [{ id: 'p1', title: 'a', why: '' }, { id: 'p2', title: 'b', why: '' }], options: [{ label: 'Create 2 tickets', ids: ['p1', 'p2'] }], ...over })
@@ -23,4 +23,13 @@ it('budgetFact says what is used up', () => {
   expect(budgetFact(null, 2)).toBeNull()
   expect(budgetFact({ reached: 'cap', at: 'x', text: '60 of 60 runs today' }, 2)).toMatchObject({ waiting: 2, text: expect.stringContaining('60 of 60 runs today') })
   expect(budgetFact({ reached: 'budget', at: 'x', text: '$40 of $40' }, 0)?.raise).toMatchObject({ label: 'Change the limits', href: expect.stringContaining('at=settings') })
+})
+
+it('namedTitle says the ticket by its name when it is known', () => {
+  const nameOf = (id: string) => ({ 'ANCR-7415': 'Approver gets no email', 'ANCR-1': 'Late fees' })[id] ?? ''
+  expect(namedTitle('Move ANCR-7415 to Ready for QA', nameOf)).toBe('Move "Approver gets no email" to Ready for QA')
+  expect(namedTitle('Hand ANCR-7415 over to Dana', nameOf)).toBe('Hand "Approver gets no email" over to Dana')
+  expect(namedTitle('Investigate ANCR-9999', nameOf)).toBe('Investigate ANCR-9999')
+  expect(namedTitle('Create 2 tickets', nameOf)).toBe('Create 2 tickets')
+  expect(namedTitle('Move ANCR-7415 and ANCR-1', nameOf)).toBe('Move ANCR-7415 and ANCR-1')
 })
