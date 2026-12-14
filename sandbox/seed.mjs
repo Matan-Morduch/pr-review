@@ -114,8 +114,14 @@ for (let at = 0; at < 48; at += 1) {
 }
 pr(14166, 'ANCR-8725', 'Payment method fallback', { head: 'pay-1', mergeable: 'CONFLICTING', mergeState: 'DIRTY' })
 for (let at = 2; at <= 5; at += 1) pr(14165 + at, 'ANCR-8725', `Payment method fallback, part ${at}`, { head: `pay-${at}`, base: `pay-${at - 1}` })
-pr(13837, 'ANCR-6668', 'testbodyrepo 1/3', { ...merged(4 * DAY), head: 'lint-1' })
+// Merged with leftovers of its review: an order of an older commit in #13837, replies and an open question in #13838.
+const lintFiles = [
+  addedFile('tools/anchorlint/testbody/rule.go', ['package testbody', '', '// Rule finds tests that build their data by hand.', 'func Rule() Analyzer {', '\treturn Analyzer{Name: "testbodyrepo", Run: run}', '}']),
+  addedFile('tools/anchorlint/testbody/run.go', ['package testbody', '', 'func run(pass Pass) error {', '\tfor _, file := range pass.TestFiles() {', '\t\tcheck(pass, file)', '\t}', '\treturn nil', '}']),
+]
+pr(13837, 'ANCR-6668', 'testbodyrepo 1/3', { ...merged(4 * DAY), mergedBy: 'dana-dev', head: 'lint-1', files: lintFiles })
 pr(13838, 'ANCR-6668', 'testbodyrepo 2/3', { ...merged(2 * DAY), head: 'lint-2' })
+pr(13836, 'ANCR-6668', 'testbodyrepo, first try', { state: 'CLOSED', draft: true, updatedAt: ago(6 * DAY), head: 'lint-0' })
 pr(13839, 'ANCR-6668', 'testbodyrepo 3/3', { head: 'lint-3' })
 pr(13001, 'ANCR-7001', 'Client notes', { ...merged(40 * DAY), head: 'notes' })
 pr(14810, 'ANCR-9200', 'Vendor export columns', { head: 'export-columns', author: 'dana-dev', reviewers: ['alex'], createdAt: ago(2 * DAY), updatedAt: ago(2 * DAY) })
@@ -230,8 +236,33 @@ review(14166, { approval: { sha: byNumber(14166).sha, at: ago(3 * HOUR), fingerp
 // The same request as in #14737, in two reviews that are over.
 const askedBefore = (number, text) => review(number, { nextCommentId: 2, approval: { sha: byNumber(number).sha, at: ago(5 * HOUR), fingerprint: 'sandbox' }, cycles: [cycle(1, byNumber(number), { startedAt: ago(3 * DAY), comments: [comment(1, text, { createdAt: ago(3 * DAY) })], sentAt: ago(3 * DAY), finishedAt: ago(2.9 * DAY), repliesRead: true, summary: 'Done.', replies: [{ id: 1, status: 'done', text: 'Done.' }] })] })
 askedBefore(14734, 'Wrap errors with the invoice id')
-askedBefore(13838, 'Please wrap the error with the invoice id.')
 const keysOf = (number) => Object.fromEntries(byNumber(number).files.map((file) => [file.path, parsePatch(file.patch).lines.map((line) => line.key)]))
+const lintLines = keysOf(13837)
+const lintStep = (id, title, why, keys) => ({ id, parentId: null, title, calledBy: [], kind: 'code', defines: [], tag: 'logic', why, changedSinceLastCycle: true, keys })
+const lintComment = (id, text, over = {}) => comment(id, text, { path: 'tools/anchorlint/testbody/rule.go', lineKey: lintLines['tools/anchorlint/testbody/rule.go'][3], lineLabel: 'line 4', excerpt: 'func Rule() Analyzer {', createdAt: ago(5 * DAY), ...over })
+const lintOld = { startedAt: ago(5 * DAY), sentAt: ago(5 * DAY), finishedAt: ago(4.9 * DAY) }
+review(13837, {
+  nextCommentId: 3,
+  cycles: [
+    cycle(1, byNumber(13837), { ...lintOld, headSha: sha('lint-1 before the last push'), comments: [lintComment(1, 'Say in the comment what the rule finds.')], summary: 'Did 1 of 1.', replies: [{ id: 1, status: 'done', text: 'Done: the comment says it now.' }] }),
+    cycle(2, byNumber(13837), {
+      startedAt: ago(4.5 * DAY),
+      headSha: sha('lint-1 before the last push'),
+      lineKeys: lintLines,
+      comments: [lintComment(2, 'Name the rule after what it wants, not after what it finds.')],
+      sections: [
+        lintStep('old', 'reportBody', 'Reports each test body it finds.', { 'tools/anchorlint/testbody/rule.go': ['+:func reportBody(pass Pass) {:0', '+:\tpass.Report("build it with a builder"):0'] }),
+        lintStep('rule', 'testbody.Rule', 'Registers the rule with anchorlint.', { 'tools/anchorlint/testbody/rule.go': lintLines['tools/anchorlint/testbody/rule.go'] }),
+      ],
+    }),
+  ],
+})
+review(13838, {
+  nextCommentId: 4,
+  approval: { sha: byNumber(13838).sha, at: ago(2.1 * DAY), fingerprint: 'sandbox' },
+  questions: [{ id: 3, path: byNumber(13838).files[0].path, lineKey: keysOf(13838)[byNumber(13838).files[0].path][2], lineLabel: 'line 3', excerpt: '', messages: [{ role: 'me', text: 'Why is this checked twice?', at: ago(3 * DAY) }, { role: 'claude', text: 'The first check is for the file, the second for each test in it.', at: ago(3 * DAY) }] }],
+  cycles: [cycle(1, byNumber(13838), { ...lintOld, comments: [comment(1, 'Please wrap the error with the invoice id.', { createdAt: ago(3 * DAY) }), comment(2, 'Skip generated files.', { createdAt: ago(3 * DAY) })], summary: 'Did 1 of 2, asked 1 question.', replies: [{ id: 1, status: 'done', text: 'Done.' }, { id: 2, status: 'question', text: 'Are mocks generated files too?' }] })],
+})
 const step = (id, parentId, title, why, paths, over = {}) => ({ id, parentId, title, calledBy: [], kind: 'code', defines: [], why, changedSinceLastCycle: false, keys: Object.fromEntries(Object.entries(keysOf(14737)).filter(([file]) => paths.includes(file))), ...over })
 const returnSteps = [
   step('route', null, 'returns.Routes', 'A new endpoint `POST /returns` that a vendor calls to return a paid ad-hoc invoice. It only registers the route.', ['services/returns/route.go'], { tag: 'plumbing', calledBy: ['server.Start at boot, next to the other billing routes'] }),
@@ -253,6 +284,8 @@ review(14737, {
 /* ---------- checkouts on the made-up machines ---------- */
 const branches = [...prs.filter((candidate) => candidate.state === 'OPEN'), lateFeeFix]
 const { git } = machineClones(root, branches.map((entry) => entry.head))
+// The branches of merged PRs are deleted, as on GitHub, which keeps their last commit under the number.
+for (const entry of prs.filter((candidate) => candidate.state === 'MERGED')) git(path.join(root, 'origin', REPO), 'update-ref', `refs/pull/${entry.number}/head`, 'master')
 const clone = path.join(root, 'home', 'dev-vm', 'mono')
 for (const entry of branches) git(clone, 'worktree', 'add', '-q', '-B', entry.head, path.join(root, 'home', 'dev-vm', 'wt', String(entry.number)), `origin/${entry.head}`)
 git(path.join(root, 'home', 'homebox', 'mono'), 'worktree', 'add', '-q', '-B', 'ret-s6', path.join(root, 'home', 'homebox', 'wt', '14740'), 'origin/ret-s6')

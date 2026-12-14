@@ -1,6 +1,7 @@
 import type { RunRequest, RunView } from './claude.ts'
 import { readJson, writeJson } from './store.ts'
 import { parsePatch } from '../src/lib/diff.ts'
+import { endOf } from '../src/factory/prOver.ts'
 import { type AfterReview, applyOrderAnswer, failReview, finishReview, orderAfterReview, withOpenCycle, withStepsKept } from '../src/review/afterReview.ts'
 import { keptOrder, placePrompt } from '../src/review/orderCheck.ts'
 import { orderPrompt } from '../src/review/prompts.ts'
@@ -10,6 +11,7 @@ import { emptyReview, type ReviewState } from '../src/review/types.ts'
 
 interface LoadedPr {
   title: string
+  state: string
   baseRef: string
   headRef: string
   headSha: string
@@ -60,6 +62,8 @@ export const closeFailedReview = (file: string, run: RunView, result: string, se
 
 const startOrder = async (deps: AfterReviewDeps, after: AfterReview, cycleDone: number): Promise<string> => {
   const pr = await deps.loadPr()
+  const end = endOf(pr.state)
+  if (end) return `no order: the PR is ${end}`
   const parsed = new Map(pr.files.map((file) => [file.path, parsePatch(file.patch ?? '')]))
   const viewed = Object.fromEntries(Object.entries(pr.viewed).map(([path, keys]) => [path, new Set(keys)]))
   const pending = pendingFiles(parsed, viewed)

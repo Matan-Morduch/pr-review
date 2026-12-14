@@ -27,6 +27,7 @@ import { useBtw } from '../lib/useBtw'
 import { useTopic } from '../lib/stream/useTopic'
 import { prTopic } from '../lib/topics'
 import { askPrompt, commentFollowUpPrompt, explainPrompt, fieldsPrompt, followUpPrompt, orderPrompt, parseFields, type PrContext, sessionAskPrompt, stepAskPrompt } from './prompts'
+import { endOf } from '../factory/prOver'
 import { withRepliesRead } from '../factory/prFacts'
 import { answersInPlace, runName, STOPPED_BY_YOU } from '../factory/runText'
 import { reviewRequestPrompt, SESSION_IN_USE } from './sendReview'
@@ -439,7 +440,15 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
     [update],
   )
 
+  // The last guard, for a page that was open while the PR merged. The buttons are gone already (`offerOf`).
+  const refusedWhenOver = (what: string): boolean => {
+    const end = endOf(dataRef.current?.pr.state)
+    if (end) setError(`This PR is ${end}, so ${what}.`)
+    return end !== null
+  }
+
   const generateOrder = useCallback(async (options: { typesFirst: boolean; reason: string; keep?: boolean; fresh?: boolean }) => {
+    if (refusedWhenOver('there is nothing left to order')) return
     if (!(await ensureTarget())) return
     if (options.fresh) update((current) => (current.target ? { ...current, target: { ...current.target, sessionId: randomId(), started: false } } : current))
     const pr = context()
@@ -541,6 +550,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
   const sendingReview = useRef(false)
   const sendReview = useCallback(
     async (options: { skipCheck?: boolean } = {}) => {
+      if (refusedWhenOver('a review cannot change it')) return
       if (!(await ensureTarget())) return
       const pr = context()
       const cycle = openCycle(stateRef.current)
@@ -837,7 +847,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
   const addComment = useCallback(
     (comment: NewComment) => {
       const pr = dataRef.current
-      if (!pr) return
+      if (!pr || refusedWhenOver('nothing can be added to its review')) return
       update((current) => {
         const ready = withOpenCycle(current, pr.pr.headSha)
         const twin = openCycle(ready)?.comments.some(

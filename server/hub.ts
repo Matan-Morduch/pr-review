@@ -813,6 +813,9 @@ const loadProject = async (ticket: string, linearKey: string | undefined, defaul
 }
 
 // Pages and timers ask at the same moment; they share one reading. "Sync now" always starts its own.
+/** What was read last, without asking anybody. */
+export const hubNow = (): Hub | null => cached?.hub ?? null
+
 export const loadHub = async (fresh: boolean): Promise<Hub> => {
   if (!fresh && cached && Date.now() - cached.at < HUB_TTL_MS) return cached.hub
   if (!fresh && loading) return loading

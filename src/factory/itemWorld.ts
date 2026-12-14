@@ -8,6 +8,7 @@ import type { Wait } from '../hub/waits'
 import type { AlertEntry, WorkItem } from '../work/work'
 import { fixTicketOf } from '../work/work'
 import { type IdSources, type ItemIds, itemIds } from './ids'
+import type { PrStateName } from './outsidePrs'
 import type { PrFacts, QueueFact } from './stage'
 
 export type WorkFacts = WorkItem & { running: boolean; teamRunning: boolean; machineName: string; sessionsOpening: string[] }
@@ -62,6 +63,8 @@ export interface World {
   reopened?: Readonly<Record<string, { by: string; isBug: boolean; text: string; at: string }>>
   // Updates of a stack that stopped on a conflict, by pr:owner/repo#n.
   updatesStopped?: Readonly<Record<string, string>>
+  // Pull requests of no project, by owner/repo#n: see `outsidePrs`.
+  prStates?: Readonly<Record<string, PrStateName>>
   places?: { features: Record<string, string>; usual: string }
 }
 
@@ -136,7 +139,8 @@ export const prFactsOf = (world: World, project: string | null, pr: { repo: stri
 
 export const cardOfBug = (world: World, bug: BugTicket, project: string): BugCard<BugTicket, Job> => {
   const owner = world.projects.find((candidate) => candidate.ticket === project)
-  const states: PrStates = Object.fromEntries([...(owner?.prs ?? []), ...(owner?.teamPrs ?? [])].map((pr) => [pr.number, pr.state]))
+  const outside = Object.entries(world.prStates ?? {}).map(([key, state]) => [key.slice(key.indexOf('#') + 1), state] as const)
+  const states: PrStates = Object.fromEntries([...outside, ...[...(owner?.prs ?? []), ...(owner?.teamPrs ?? [])].map((pr) => [pr.number, pr.state] as const)])
   const theirs = new Set((owner?.teamPrs ?? []).map((pr) => pr.number))
   const team = (owner?.teamPrs ?? []).filter((pr) => pr.tickets.includes(bug.id)).map((pr) => pr.number)
   const onDemo = world.rollouts.some((rollout) => rollout.state === 'on-demo' && rollout.bugTickets.includes(bug.id))

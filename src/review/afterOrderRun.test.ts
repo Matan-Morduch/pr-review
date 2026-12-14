@@ -15,7 +15,7 @@ const plan = (...sections: { id: string; title: string; start: number; end: numb
   JSON.stringify({ sections: sections.map((section) => ({ id: section.id, title: section.title, summary: 'x', ranges: [{ path: 'a.go', start: section.start, end: section.end }] })) }) +
   '\n```'
 
-const setUp = async (state: Partial<ReviewState>, busy = false) => {
+const setUp = async (state: Partial<ReviewState>, busy = false, prState = 'open') => {
   const reviewFile = path.join(await mkdtemp(path.join(tmpdir(), 'after-order-')), 'review.json')
   const target = { cwd: '/home/u/repo', worktree: '/home/u/repo', sessionId: 's', started: true }
   const cycle = { number: 1, headSha: 'old', startedAt: 't', sections: null, lineKeys: {}, comments: [], sentAt: null, finishedAt: null, summary: null, replies: [] }
@@ -31,7 +31,7 @@ const setUp = async (state: Partial<ReviewState>, busy = false) => {
       return { ...run, id: 'repair-1', status: 'running', finishedAt: null }
     },
     serialized: (_key, work) => work(),
-    loadPr: async () => ({ headSha: 'new', files: [{ path: 'a.go', patch }], viewed: {} }),
+    loadPr: async () => ({ state: prState, headSha: 'new', files: [{ path: 'a.go', patch }], viewed: {} }),
     orderEntry: async () => ({ typesFirst: false, cycle: 1, pendingFiles: 1, pendingLines: 4 }),
     recordOrder: async (entry) => logged.push(entry),
   }
@@ -40,6 +40,15 @@ const setUp = async (state: Partial<ReviewState>, busy = false) => {
 }
 
 describe('what the server does when an order run ends', () => {
+  it('repairs nothing on a PR that merged meanwhile', async () => {
+    const messy = plan({ id: 's1', title: 'One', start: 2, end: 2 })
+    const open = await setUp({})
+    await afterOrderRun(run, messy, null, open.deps)
+    const merged = await setUp({}, false, 'merged')
+    expect(await afterOrderRun(run, messy, null, merged.deps)).toContain('no repair: the PR is merged')
+    expect([open.started.length, merged.started.length]).toEqual([1, 0])
+  })
+
   it('writes the steps into the open cycle at the current commit and logs the outcome', async () => {
     const { deps, logged, saved } = await setUp({})
     const outcome = await afterOrderRun(run, plan({ id: 's1', title: 'One', start: 2, end: 3 }, { id: 's2', title: 'Two', start: 4, end: 5 }), 'repair', deps)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { HubProject } from '../hub/hub'
-import { groupQueue, recentEntries } from './mergeView'
+import { groupQueue, recentEntries, withoutOver } from './mergeView'
 
 const entry = (number: number, state: 'queued' | 'merged' | 'stopped', needsYou = false) => ({ owner: 'anchor-g', repo: 'mono', number, title: `PR ${number}`, state, note: '', needsYou })
 
@@ -14,6 +14,14 @@ describe('merge queue page', () => {
       [13557, 'Needs you'],
     ])
     expect(groups[1].entries[0].label).toBe('Stopped')
+  })
+})
+
+describe('a PR that ended on GitHub', () => {
+  it('leaves the queue by itself, and no longer needs you', () => {
+    const prs = [{ repo: 'Anchor-G/mono', number: 1, state: 'closed' }, { repo: 'anchor-g/mono', number: 2, state: 'merged' }, { repo: 'anchor-g/mono', number: 3, state: 'open' }]
+    const left = withoutOver([entry(1, 'stopped', true), entry(2, 'stopped', true), entry(3, 'stopped', true), entry(4, 'queued')], prs)
+    expect(left.map(({ number, state, needsYou }) => [number, state, needsYou])).toEqual([[2, 'merged', false], [3, 'stopped', true], [4, 'queued', false]])
   })
 })
 

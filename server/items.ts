@@ -15,6 +15,8 @@ import { loadHub } from './hub.ts'
 import { listImprovements } from './improvements.ts'
 import { allJobs, jobLaneSession } from './jobs.ts'
 import { allMachines, DEFAULT_MACHINE, knownDown, machineOfProject, placements } from './machines.ts'
+import { prStates } from './prStates.ts'
+import { outsidePrs } from '../src/factory/outsidePrs.ts'
 import { listMergeQueue } from './mergeQueue.ts'
 import { orchestratorSession } from './orchestrator.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
@@ -66,8 +68,10 @@ export const loadWorld = async (): Promise<World> => {
   ])
   const [reopened, stored, down, stopped, halted] = await Promise.all([settled('the reopened features', openReopened(), []), settled('where the work is', placements(), { machines: [], projects: {}, prs: {} }), settled('the machines that are down', knownDown(), []), settled('the stopped updates', stoppedUpdates(), []), settled('Autopilot', haltedNow(), null)])
   const improvements = Object.fromEntries(await Promise.all(hub.projects.map(async ({ ticket }) => [ticket, (await settled('the requests', listImprovements(ticket), { items: [] })).items] as const)))
+  const outside = await settled('pull requests outside your projects', prStates(outsidePrs({ projects: hub.projects, work: work.items, improvements, jobs })), {})
   return {
     ...EMPTY_WORLD,
+    prStates: outside,
     now: Date.now(),
     viewer: hub.viewer,
     projects: withMergeQueue(withRunningClaude(hub.projects, activeRuns()), queue.entries),

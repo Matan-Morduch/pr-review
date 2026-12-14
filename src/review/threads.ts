@@ -39,6 +39,13 @@ export const STATUS_LABEL: Record<ThreadStatus, string> = {
   question: 'Claude asks',
 }
 
+// On a merged or closed PR nobody waits for the answer any more.
+export const pillOf = (status: ThreadStatus, isOver: boolean): { label: string; tone: string } => {
+  if (isOver && status === 'question') return { label: 'Claude asked', tone: 'quiet' }
+  if (isOver && status === 'pending') return { label: 'Never sent', tone: 'quiet' }
+  return { label: STATUS_LABEL[status], tone: isOver && STATUS_TONE[status] === 'pending' ? 'quiet' : STATUS_TONE[status] }
+}
+
 export const STATUS_TONE: Record<ThreadStatus, string> = {
   pending: 'pending',
   working: 'running',

@@ -195,6 +195,8 @@ const restPr = (world: World, pr: WorldPr) => ({
   state: pr.state === 'OPEN' ? 'open' : 'closed',
   draft: pr.draft ?? false,
   merged: pr.state === 'MERGED',
+  merged_by: pr.state === 'MERGED' ? user(pr.mergedBy ?? world.viewer) : null,
+  closed_at: pr.state === 'OPEN' ? null : (pr.mergedAt ?? pr.updatedAt ?? EPOCH),
   merged_at: pr.state === 'MERGED' ? (pr.mergedAt ?? EPOCH) : null,
   merge_commit_sha: pr.mergeSha ?? (pr.state === 'MERGED' ? pr.sha : null),
   html_url: urlOf(pr),

@@ -201,7 +201,8 @@ await scene('A machine stops answering: new work goes elsewhere, its work waits 
   if (!target.worktree.includes(`/home/${to}/`) || existsSync(path.join(target.worktree, 'history_price.go'))) throw new Error(`Wrong worktree after the move: ${target.worktree}`)
   if (!existsSync(path.join(root, 'home', 'homebox', 'wt', '14140', 'history_price.go'))) throw new Error('The unfinished file is gone from homebox')
   const refs = execFileSync('git', ['-C', path.join(root, 'origin', 'anchor-g', 'mono'), 'for-each-ref', '--format=%(refname)'], { encoding: 'utf8' }).trim().split('\n')
-  if (refs.some((ref) => !ref.startsWith('refs/heads/'))) throw new Error(`Something else was pushed: ${refs.join(', ')}`)
+  // refs/pull is what GitHub keeps of each PR; nobody can push there.
+  if (refs.some((ref) => !/^refs\/(heads\/|pull\/\d+\/head$)/.test(ref))) throw new Error(`Something else was pushed: ${refs.join(', ')}`)
   await dialog.getByRole('button', { name: 'Close' }).click()
   await gone(/ANCR-8052/, page.locator('[data-row="machine:homebox"]'))
   rmSync(path.join(root, 'down', 'homebox'))

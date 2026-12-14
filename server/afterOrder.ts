@@ -1,6 +1,7 @@
 import type { RunRequest, RunView } from './claude.ts'
 import { readJson, writeJson } from './store.ts'
 import { parsePatch } from '../src/lib/diff.ts'
+import { endOf } from '../src/factory/prOver.ts'
 import { applyOrderAnswer } from '../src/review/afterReview.ts'
 import { checkOrder, repairPrompt } from '../src/review/orderCheck.ts'
 import { placedText } from '../src/review/orderUndo.ts'
@@ -15,7 +16,7 @@ export interface AfterOrderDeps {
   isBusy: () => boolean
   startRepair: (request: RunRequest) => RunView
   serialized: <T>(key: string, work: () => Promise<T>) => Promise<T>
-  loadPr: () => Promise<{ headSha: string; files: { path: string; patch: string | null }[]; viewed: Record<string, string[]> }>
+  loadPr: () => Promise<{ state: string; headSha: string; files: { path: string; patch: string | null }[]; viewed: Record<string, string[]> }>
   orderEntry: (id: string) => Promise<Record<string, unknown> | null>
   recordOrder: (entry: Record<string, unknown>) => Promise<unknown>
   note?: (text: string, cycle: number) => void
@@ -54,7 +55,9 @@ export const afterOrderRun = async (run: RunView, answer: string, mode: OrderMod
   })
   const outcome = `order applied: ${applied.sections.length} steps, ${findings.length} problem${findings.length === 1 ? '' : 's'}`
   const target = applied.state.target
+  const end = endOf(pr.state)
   if (findings.length === 0 || mode !== null || !target) return outcome
+  if (end) return `${outcome}; no repair: the PR is ${end}`
   if (deps.isBusy()) return `${outcome}; no repair: Claude is busy on this PR`
   const typesFirst = asked?.typesFirst === true
   const started = deps.startRepair({ kind: 'order', prompt: repairPrompt(findings, typesFirst), path: target.cwd, sessionId: target.sessionId, resume: true })

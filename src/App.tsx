@@ -41,6 +41,7 @@ import { type Verbs, VerbsProvider } from './review/verbs'
 import { prLink } from './hub/hub'
 import { SoloBar } from './factory/shell/SoloBar'
 import { itemLink, placeLink } from './factory/shell/routes'
+import { timeAgo } from './lib/time'
 import { refreshHub, refreshHubWhenBehind, useHub } from './hub/useHub'
 import { ReviewSidebar } from './components/ReviewSidebar'
 import { ClaudeReplies } from './components/ClaudeReplies'
@@ -77,6 +78,9 @@ import { LazyFile } from './components/LazyFile'
 import { estimateFileHeight, shouldLazyLoad } from './lib/lazyFiles'
 import { clickMatches, keyHint, keyPressed, useSettings } from './lib/settings'
 import { formatDuration, median, useElapsed } from './lib/duration'
+import { useDemo } from './components/pr/useDemo'
+import { OfferProvider } from './components/pr/useOffer'
+import { changedLater, linesInNoStep, offerOf } from './factory/prOver'
 import { type ReorderChoice, ReorderSheet } from './components/pr/ReorderSheet'
 import { useTopic } from './lib/stream/useTopic'
 import { EXPLAIN_KIND, explainKey, FIELDS_KIND } from './review/types'
@@ -595,12 +599,15 @@ export const App = () => {
   const review = useReview({ data, parsed, viewedRef, reload: reloadCurrent, prFresh: !loading && !refreshing, stackedBranchesRef, typesFirstRef })
   const explain = useExplain(data, tab === 'walkthrough')
   const { sections, addComment } = review
+  const offer = useMemo(() => offerOf(data?.pr.state), [data?.pr.state])
+  const later = useMemo(() => changedLater(offer, sections, parsed), [offer, sections, parsed])
   const section = filesMode === 'review' ? review.section : null
   const preReview = usePreReview(data ? formatPrRef(data.ref) : null)
   const steps = useSteps({ refKey: data ? formatPrRef(data.ref) : null, cycle: review.cycle, sections, parsed, viewed })
   const sectionPosition = section && sections ? sections.findIndex((candidate) => candidate.id === section.id) : -1
-  // Folded steps are not walked, unless you are inside one.
-  const walked = useMemo(() => (section && steps.isFolded(section.id) ? (sections ?? []) : (sections ?? []).filter((candidate) => !steps.isFolded(candidate.id))), [sections, section, steps.isFolded])
+  // Folded steps, and steps that a merged PR has no lines of any more, are not walked, unless you are inside one.
+  const isPassedBy = useCallback((id: string) => steps.isFolded(id) || later.has(id), [steps.isFolded, later])
+  const walked = useMemo(() => (section && isPassedBy(section.id) ? (sections ?? []) : (sections ?? []).filter((candidate) => !isPassedBy(candidate.id))), [sections, section, isPassedBy])
   const walkPosition = section ? walked.findIndex((candidate) => candidate.id === section.id) : -1
   const stepsDone = useMemo(
     () =>
@@ -696,12 +703,12 @@ export const App = () => {
     positionedFor.current = reviewKey
     const fromUrl = isFirstPositioning && pendingStep.current !== null ? sections[pendingStep.current - 1] : undefined
     pendingStep.current = null
-    const target = fromUrl ?? (isFirstPositioning ? firstUnviewedSection() : null)
+    const target = fromUrl ?? (isFirstPositioning ? (firstUnviewedSection() ?? (later.size > 0 ? sections.find((candidate) => !isPassedBy(candidate.id)) : null)) : null)
     if (target && target.id !== review.section?.id) {
       skipHistoryOnce.current = true
       review.selectSection(target.id)
     }
-  }, [reviewKey, sections, firstUnviewedSection, review.selectSection, review.section])
+  }, [reviewKey, sections, firstUnviewedSection, review.selectSection, review.section, later, isPassedBy])
 
   useEffect(() => {
     if (!data) return
@@ -1282,7 +1289,14 @@ export const App = () => {
   const hubPr = hubProject?.prs.find((pr) => pr.repo === hubRepo && pr.number === data?.ref.number) ?? null
   const isApproved = approval !== null && data !== null && approval.sha === data.pr.headSha
   const [shownTicket, setShownTicket] = useState<string | null>(null)
-  const prIsOpen = data !== null && (data.pr.state === 'open' || data.pr.state === 'draft')
+  const prIsOpen = data !== null && offer.review
+  const reloadedForMerge = useRef<string | null>(null)
+  useEffect(() => {
+    // It merged while this page was open: what is on screen still belongs to the open PR.
+    if (hubPr?.state !== 'merged' || !prIsOpen || openNumber === undefined || reloadedForMerge.current === `${hubRepo}#${openNumber}`) return
+    reloadedForMerge.current = `${hubRepo}#${openNumber}`
+    reloadCurrent()
+  }, [hubPr?.state, prIsOpen, hubRepo, openNumber])
   const isMine = data?.pr.mine !== false
   const mergeQueued = mergeEntry !== null && mergeEntry.state !== 'merged'
   const ref = data ? formatPrRef(data.ref) : ''
@@ -1325,13 +1339,13 @@ export const App = () => {
   const { carryOrder } = review
   const lastCycleNow = review.lastCycle
   const canCarry =
-    data !== null && !loading && !refreshing && !review.busy && !autoOrder && !!lastCycleNow?.finishedAt && !!lastCycleNow.sections && lastCycleNow.headSha === data.pr.headSha
+    data !== null && offer.review && !loading && !refreshing && !review.busy && !autoOrder && !!lastCycleNow?.finishedAt && !!lastCycleNow.sections && lastCycleNow.headSha === data.pr.headSha
   useEffect(() => {
     if (canCarry) carryOrder()
   }, [canCarry, carryOrder])
   const openCycleNow = review.cycle && !review.cycle.sentAt ? review.cycle : null
   const orderIsStale =
-    data !== null && !loading && !refreshing && !review.busy && !autoOrder && !!openCycleNow?.sections && openCycleNow.headSha !== data.pr.headSha
+    data !== null && offer.review && !loading && !refreshing && !review.busy && !autoOrder && !!openCycleNow?.sections && openCycleNow.headSha !== data.pr.headSha
   const staleOrderKey = orderIsStale && data && openCycleNow ? `${formatPrRef(data.ref)}#${openCycleNow.number}@${data.pr.headSha}` : null
   const [placedFor, setPlacedFor] = useState<string | null>(null)
   const { adoptNow } = review
@@ -1393,10 +1407,10 @@ export const App = () => {
   }
   const skipFiles = useMemo(
     () =>
-      data && skipPending.pr === formatPrRef(data.ref) && !skipHidden.includes(skipPending.pr)
+      data && offer.review && skipPending.pr === formatPrRef(data.ref) && !skipHidden.includes(skipPending.pr)
         ? skipPending.files.map((file) => ({ ...file, keys: file.keys.filter((key) => !viewedOf(viewed, file.path).has(key)) })).filter((file) => file.keys.length > 0)
         : [],
-    [data, skipPending, skipHidden, viewed],
+    [data, offer, skipPending, skipHidden, viewed],
   )
   const applySkip = () => {
     const lines = skipFiles.reduce((sum, file) => sum + file.keys.length, 0)
@@ -1447,7 +1461,8 @@ export const App = () => {
   const runElapsed = useElapsed(review.busy ? (review.run?.startedAt ?? null) : null)
   const machines = useMachines(prKey || null)
   const down = useMachineDown(machines.prMachine)
-  const stoppedUpdate = useStoppedUpdate(prKey)
+  const stoppedUpdate = useStoppedUpdate(offer.review ? prKey : '')
+  const { demo, checkAgain } = useDemo(offer.end === 'merged' ? (hubProject?.ticket ?? null) : null, { repo: hubRepo, number: openNumber ?? 0 })
   const [conflictShown, setConflictShown] = useState(false)
   useReloadAfterUpdate(review.run, reloadCurrent)
   const openParent = hubProject?.prs.find((pr) => pr.repo === hubRepo && pr.number === hubPr?.basePr && pr.state === 'open')?.number ?? null
@@ -1473,13 +1488,16 @@ export const App = () => {
           openParent,
           sessionWanted: review.sessionWanted,
           next: crumbs?.next?.number ?? null,
+          ending: offer.end ? { by: data.pr.mergedBy ?? null, ago: data.pr.endedAt ? timeAgo(data.pr.endedAt) : null, into: data.pr.baseRef } : null,
+          demo,
+          project: hubProject ? `${hubProject.ticket} ${hubProject.title}` : null,
           preReview: preReview.view ? (preReview.running ? 'running' : 'done') : null,
           machineDown: down ? { name: down.name } : null,
           updateStopped: stoppedUpdate ? { note: stoppedUpdate.reason, canShow: stoppedUpdate.excerpt !== '' && !conflictShown } : null,
         }),
       )
     : null
-  const mergeFormOpen = answeringMerge && mergeEntry?.state === 'stopped'
+  const mergeFormOpen = offer.review && answeringMerge && mergeEntry?.state === 'stopped'
   const nextStep = () => {
     switchTab('changes')
     if (filesMode === 'review') return markSectionViewed()
@@ -1542,6 +1560,8 @@ export const App = () => {
     'open-parent': () => openPage(prLink({ repo: hubRepo, number: openParent ?? 0 })),
     merge: approveAndMerge,
     'open-next': () => crumbs?.next && openPage(prLink(crumbs.next)),
+    'open-project': () => hubProject && openPage(itemLink(`feature:${hubProject.ticket}`)),
+    'check-demo': () => checkAgain().catch((failure: unknown) => setToast({ id: Date.now(), message: failure instanceof Error ? failure.message : String(failure) })),
   }
 
   const renderFile = (file: PrData['files'][number], index: number, diff: ParsedDiff, sourceLines?: DiffLine[]) => (
@@ -1590,7 +1610,7 @@ export const App = () => {
     [data, review.carryingTo, review.carryToPr],
   )
 
-  const commands = [...moreItems.flat().filter((entry) => !entry.confirm), ...(data && review.loaded ? [item('reorder', 'Order or reorder the steps', () => setAskingReason(true)), item('full-screen', 'Full screen', toggleFocus)] : [])].map((entry) => ({ id: `this-${entry.id}`, title: String(entry.label), words: 'this pull request pr', detail: 'This pull request', run: () => void entry.run(), rank: 0 }))
+  const commands = [...moreItems.flat().filter((entry) => !entry.confirm), ...(data && review.loaded ? [...(offer.review ? [item('reorder', 'Order or reorder the steps', () => setAskingReason(true))] : []), item('full-screen', 'Full screen', toggleFocus)] : [])].map((entry) => ({ id: `this-${entry.id}`, title: String(entry.label), words: 'this pull request pr', detail: 'This pull request', run: () => void entry.run(), rank: 0 }))
   const onTheSide = useMemo(() => new Set(review.side.entries.flatMap((entry) => (entry.about && (entry.status === 'queued' || entry.status === 'running') ? [entry.about] : []))), [review.side.entries])
   const verbs = useMemo<Verbs>(
     () => ({
@@ -1601,6 +1621,7 @@ export const App = () => {
   )
 
   return (
+    <OfferProvider value={offer}>
     <CollapseProvider scope={prKey}>
     <QueueProvider value={review.queue}>
     <SideProvider value={onTheSide}>
@@ -1690,7 +1711,7 @@ export const App = () => {
           {mergeError && <div className="banner banner-error">{mergeError}</div>}
           {mergeFormOpen && mergeEntry && <MergeAnswer note={mergeEntry.lastFix ?? mergeEntry.note} onRetry={retryMerge} onClose={() => setAnsweringMerge(false)} />}
 
-          {tab === 'changes' && !focus && (
+          {tab === 'changes' && !focus && offer.review && (
             <PreReviewNote
               control={preReview}
               headSha={data.pr.headSha}
@@ -1772,6 +1793,9 @@ export const App = () => {
                   overshotRepairId={overshotRepairId}
                   typeIndex={typeIndexState}
                   steps={steps}
+                  later={later}
+                  inNoStep={offer.review ? 0 : linesInNoStep(sections ?? [], parsed, viewed)}
+                  onFiles={() => setFilesMode('files')}
                 />
               )}
             </div>
@@ -1817,7 +1841,7 @@ export const App = () => {
                   </button>
                 </div>
               )}
-              {!focus && !(review.busy && review.run?.kind === 'review') && (openAsks > 0 || !review.cycle?.sections || review.cycle.carried === true) && claudeReplies}
+              {offer.review && !focus && !(review.busy && review.run?.kind === 'review') && (openAsks > 0 || !review.cycle?.sections || review.cycle.carried === true) && claudeReplies}
               {section && scoped && sections && (
                 <SectionView
                   review={review}
@@ -1831,12 +1855,13 @@ export const App = () => {
                   onMarkViewed={markSectionViewed}
                   back={backTarget ? { title: backTarget.title, onBack: goBack } : null}
                   fields={fieldsControl}
+                  isLater={later.has(section.id)}
                   travel={{ back: historyNow.cursor > 0, forward: historyNow.cursor < historyNow.entries.length - 1, go: travel }}
                 >
                   <StepTagLine steps={steps} id={section.id} />
                   {data.files.map((file, index) => {
                     const diff = scoped.get(file.path)
-                    return diff ? renderFile(file, index, diff, parsed.get(file.path)?.lines) : null
+                    return diff && (offer.review || diff.lines.length > 0 || !file.patch) ? renderFile(file, index, diff, parsed.get(file.path)?.lines) : null
                   })}
                   {[...scoped]
                     .filter(([path]) => !data.files.some((file) => file.path === path))
@@ -1848,7 +1873,7 @@ export const App = () => {
               )}
               {filesMode === 'review' && review.loaded && !section && (
                 <div className="pr-unordered">
-                  {data.pr.changedFiles} file{data.pr.changedFiles === 1 ? '' : 's'}, {totalLines - doneLines} changed line{totalLines - doneLines === 1 ? '' : 's'} left to read. No steps: the files in their own order.
+                  {data.pr.changedFiles} file{data.pr.changedFiles === 1 ? '' : 's'}, {totalLines - doneLines} changed line{totalLines - doneLines === 1 ? '' : 's'} {offer.review ? 'left to read' : 'you did not mark viewed'}. No steps: the files in their own order.
                 </div>
               )}
               {showsFiles &&
@@ -1904,7 +1929,7 @@ export const App = () => {
 
       {peek && <PeekSource peek={peek} source={fileSourceRef} onClose={() => setPeek(null)} />}
 
-      {askingReason && (
+      {askingReason && offer.review && (
         <ReorderSheet
           hasOrder={Boolean(review.cycle?.sections)}
           firstOrder={lastOwnOrder?.mode === 'repair' && lastOwnOrder.kept !== 'first'}
@@ -1936,6 +1961,7 @@ export const App = () => {
     </SideProvider>
     </QueueProvider>
     </CollapseProvider>
+    </OfferProvider>
   )
 }
 

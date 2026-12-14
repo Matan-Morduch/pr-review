@@ -6,6 +6,7 @@ import { type Candidate, type ChildItem, type ChildStage, type ItemDetail, type 
 import { bugTicketsOf, findingsOf, prFactsOf, ticketIn, type WorkFacts, type World, worldIds } from './itemWorld'
 import { stageOfWork, workCandidate } from './itemWork'
 import { earliestStage, nextOf, prHref, stageOfPr, trackOf, viewOfPr } from './stage'
+import { stateOfPr } from './outsidePrs'
 import type { Job } from '../hub/jobs'
 
 export interface Items {
@@ -111,7 +112,8 @@ export const readItems = (world: World): Items => {
     const end = (stage: ChildStage, candidate: Candidate | null, finished = false) => ({ ...base, stage, finished, candidates: candidate ? [candidate] : [] })
     if (item.status === 'built' || item.status === 'declined' || item.ignored) return end('done', null, true)
     if (last && (last.state === 'queued' || last.state === 'running')) return end(last.kind === 'build' ? 'build' : 'understand', { who: 'app', stage: last.kind === 'build' ? 'build' : 'understand', urgency: 1, what: last.kind === 'build' ? 'build it' : 'look into it', at: last.startedAt ?? last.createdAt, action: { label: 'Watch', do: 'watch', data: { job: last.id } } })
-    if (Number.isFinite(number)) return prTask(end, number)
+    // A closed PR built nothing, so the request is open again.
+    if (Number.isFinite(number) && stateOfPr(world, number) !== 'closed') return prTask(end, number)
     if (last?.state === 'failed' && !last.seen) return end('understand', { who: 'you', stage: 'understand', urgency: 1, tone: 'stopped', what: 'try again: the last run stopped', action: { label: 'Try again', do: 'retry', data: { job: last.id } } })
     if (item.waitingSince) return end('decide', { who: 'others', stage: 'decide', urgency: 2, what: 'a reply in the Slack thread', at: item.waitingSince })
     if (item.research) return end('decide', { who: 'you', stage: 'decide', urgency: 1, what: 'decide: build it or not', sub: 'the research is ready', at: item.researchedAt, action: { label: 'Build it', do: 'build' }, more: [{ label: 'Not now', do: 'not-a-bug' }] })
@@ -120,6 +122,7 @@ export const readItems = (world: World): Items => {
 
   const prTask = <T>(end: (stage: ChildStage, candidate: Candidate | null, finished?: boolean) => T, number: number): T => {
     const pr = world.projects.flatMap((project) => project.prs).find((candidate) => candidate.number === number)
+    if (!pr && stateOfPr(world, number) === 'merged') return end('done', null, true)
     if (!pr) return end('review', { who: 'you', stage: 'review', urgency: 1, what: `review #${number}`, action: { label: `Review #${number}`, do: 'open', href: prHref({ repo, number }) } })
     const facts = prFactsOf(world, null, pr)
     const stage = stageOfPr(pr, facts, world.now)
@@ -217,6 +220,7 @@ export const readItems = (world: World): Items => {
     const report = item.task?.report
     const number = report?.status === 'done' && report.prUrl ? Number(/\/pull\/(\d+)/.exec(report.prUrl)?.[1]) : null
     const base = { stages: [], feature: EMPTY_PARTS, waitingOn: [], title: titleOf(item), updatedAt: item.updatedAt, source: null, error: null, tones: [], children: [] }
+    if (number !== null && stateOfPr(world, number) === 'closed' && !own) return { ...base, stage: 'close', candidates: [{ who: 'you', stage: 'close', urgency: 2, what: 'close it', sub: `#${number} was closed without merging`, action: { label: 'Close…', do: 'close' } }], finished: false, prCount: 1 }
     if (number !== null) {
       const ended = prTask((stage, candidate, finished = false) => ({ stage, candidate, finished }), number)
       const candidate = ended.candidate && { ...ended.candidate, sub: report?.summary.split('\n')[0] ?? '' }

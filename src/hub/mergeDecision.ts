@@ -16,6 +16,7 @@ export interface MergeFacts {
 
 export type MergeStep =
   | { do: 'done'; note: string }
+  | { do: 'drop'; note: string }
   | { do: 'stop'; note: string }
   | { do: 'wait'; note: string; needsYou: boolean }
   | { do: 'fix'; why: 'conflicts' | 'behind' }
@@ -32,7 +33,7 @@ const wait = (note: string, needsYou = false): MergeStep => ({ do: 'wait', note,
 
 export const nextMergeStep = (facts: MergeFacts): MergeStep => {
   if (facts.state === 'merged') return { do: 'done', note: 'merged' }
-  if (facts.state === 'closed') return { do: 'stop', note: 'the PR was closed without merging' }
+  if (facts.state === 'closed') return { do: 'drop', note: 'closed without merging' }
   if (facts.approved === 'no') return wait('waits for your approval', true)
   if (facts.approved === 'changed') {
     if (facts.logicChange !== null) return wait(`its logic changed since you approved: review and approve again. ${facts.logicChange}`.trim(), true)

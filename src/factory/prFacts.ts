@@ -2,6 +2,7 @@ import type { TimelineItem } from '../lib/timeline'
 import { SESSION_IN_USE } from '../review/sendReview'
 import { openAsks } from '../review/threads'
 import { openCycle, type ReviewState } from '../review/types'
+import { endOf } from './prOver'
 import type { PrFacts } from './prState'
 import { answersInPlace, runEnd, runName } from './runText'
 
@@ -31,6 +32,9 @@ export interface PrFactsInput {
   openParent: number | null
   sessionWanted?: string | null
   next: number | null
+  ending?: PrFacts['ending']
+  demo?: PrFacts['demo']
+  project?: string | null
   machineDown?: PrFacts['machineDown']
   updateStopped?: PrFacts['updateStopped']
   preReview?: PrFacts['preReview']
@@ -71,7 +75,7 @@ export const prFactsOf = (input: PrFactsInput): PrFacts => {
   const orderEnd = own?.kind === 'order' && end === 'failed' ? (own.result ?? '') : input.orderError
   const approved = review.approval ? review.approval.sha === pr.headSha || input.hubApproved === true : false
   return {
-    state: pr.state === 'draft' || pr.state === 'merged' || pr.state === 'closed' ? pr.state : 'open',
+    state: endOf(pr.state) ?? (pr.state === 'draft' ? 'draft' : 'open'),
     mine: pr.mine !== false,
     machineDown: input.machineDown ?? null,
     stoppedRun: own && end === 'stopped-by-restart' ? { what: runName(own.kind) } : null,
@@ -98,5 +102,8 @@ export const prFactsOf = (input: PrFactsInput): PrFacts => {
     openParent: input.openParent,
     needsApproval: pr.reviewDecision === 'REVIEW_REQUIRED',
     next: input.next,
+    ending: input.ending ?? null,
+    demo: input.demo ?? null,
+    project: input.project ?? null,
   }
 }

@@ -11,6 +11,7 @@ import { fixTicketOf, investigationState, STEP_LABEL, titleOf } from '../work/wo
 import { failedChecksOf } from './autopilotWork'
 import { alertId, featureId, type ItemIds, itemIds, prId, readId, taskId, workItemId } from './ids'
 import { type Inbox, type InboxAction, type InboxBucket, type InboxFacts, type InboxRow, type InboxRule, type InboxTone, SHAPE, type WorkFact } from './inboxTypes'
+import { mayAsk } from './prOver'
 import { splitRows } from './inboxMarks'
 import { isWorkingOn, repliesText } from './reviewFact'
 import { missedText, missedTimers } from './watchdog'
@@ -745,7 +746,8 @@ export const inboxRows = (facts: InboxFacts): InboxRow[] => {
     ...appRows(context),
     ...laterSteps(context),
   ]
-  return [...new Map(rows.map((row) => [row.key, row])).values()].map(inPlace(context.places, teamsOf(facts.projects))).sort(mostBlockingFirst)
+  const isLive = (row: InboxRow) => row.pr === null || mayAsk(row.rule, prs.get(row.pr.id)?.pr.state)
+  return [...new Map(rows.filter(isLive).map((row) => [row.key, row])).values()].map(inPlace(context.places, teamsOf(facts.projects))).sort(mostBlockingFirst)
 }
 
 export const inboxOf = (facts: InboxFacts): Inbox => {

@@ -1,3 +1,4 @@
+import { outsidePrs } from './outsidePrs'
 import { describe, expect, test } from 'vitest'
 import { bugSubject } from '../hub/devtest'
 import type { HubPr, HubProject, HubTicket } from '../hub/hub'
@@ -298,6 +299,21 @@ describe('an idea and a task', () => {
     expect(task({ approvedAt: ago(1), reached: { s1: '' }, report })).toMatchObject({ stage: 'build', next: { text: 'Next: you, step 2 needs your yes' } })
     expect(task({ approvedAt: ago(1), reached: { s1: '' }, report: { ...report, runAsYou: undefined, options: [{ key: '1', label: 'Keep both', detail: '' }] } }).next.action).toMatchObject({ label: 'Choose' })
     expect(task({ approvedAt: ago(1), report: { ...report, status: 'done', prUrl: `https://github.com/${REPO}/pull/12` } })).toMatchObject({ stage: 'review', next: { text: 'Next: you, review #12' } })
+  })
+
+  test('a task whose PR is merged or closed asks you to close it, also when the PR is in no project', () => {
+    const report = { status: 'done', summary: 'Cleaned up', waitingFor: '', tested: '', logs: '', prUrl: `https://github.com/${REPO}/pull/12`, ticket: null }
+    const task = { plan: [], found: {}, questions: [], approvedAt: ago(1), reached: {}, report } as never
+    const next = (prStates: World['prStates']) => item({ work: [work({ kind: 'task', ticket: null, task })], prStates }, 'work:w-aaaaaaaa').next
+    expect(next({ [`${REPO}#12`]: 'open' }).text).toBe('Next: you, review #12')
+    expect(next({ [`${REPO}#12`]: 'merged' })).toMatchObject({ text: 'Next: you, close it', sub: '#12 is merged' })
+    expect(next({ [`${REPO}#12`]: 'closed' })).toMatchObject({ text: 'Next: you, close it', sub: '#12 was closed without merging' })
+  })
+
+  test('GitHub is asked only about PRs that no project knows', () => {
+    const report = (number: number) => ({ task: { report: { prUrl: `https://github.com/${REPO}/pull/${number}` } } }) as never
+    const found = outsidePrs({ projects: [project([pr(1)])], improvements: {}, jobs: [], work: [work(report(1)), work(report(12)), work(report(12)), { ...work(report(13)), archived: true }] })
+    expect(found).toEqual([{ repo: REPO, number: 12 }])
   })
 })
 

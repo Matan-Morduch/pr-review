@@ -1,3 +1,5 @@
+import { type DemoFact, type Ending, endingText, endOf } from './prOver'
+
 export type StateShape = 'needs-you' | 'moving' | 'stopped' | 'done' | 'waiting'
 
 export const SHAPE_MARK: Record<StateShape, string> = { 'needs-you': '●', moving: '◐', stopped: '■', done: '◆', waiting: '○' }
@@ -65,6 +67,8 @@ export type PrActionId =
   | 'open-parent'
   | 'merge'
   | 'open-next'
+  | 'open-project'
+  | 'check-demo'
 
 export interface PrStateAction {
   id: PrActionId
@@ -102,6 +106,10 @@ export interface PrFacts {
   openParent?: number | null
   needsApproval?: boolean
   next?: number | null
+  // Only for a PR that is merged or closed.
+  ending?: Ending | null
+  demo?: DemoFact | null
+  project?: string | null
 }
 
 export interface PrState {
@@ -126,10 +134,21 @@ const REORDER: PrStateAction = { id: 'reorder', label: 'Reorder…' }
 const WATCH: PrStateAction = { id: 'watch', label: 'Watch' }
 const STOP_MERGING: PrStateAction = { id: 'stop-merging', label: 'Stop merging', hint: 'Takes it out of the merge queue and keeps your approval' }
 
-const finished = (facts: PrFacts): Candidate[] =>
-  facts.state === 'merged'
-    ? [{ id: 'merged', label: 'Merged', sub: '', shape: 'done', primary: facts.next ? { id: 'open-next', label: `Next: #${facts.next}` } : null, side: [] }]
-    : [{ id: 'closed', label: 'Closed', sub: 'closed without merging', shape: 'done', primary: null, side: [] }]
+const finished = (facts: PrFacts): Candidate[] => {
+  const end = facts.state === 'merged' ? 'merged' : 'closed'
+  const project: PrStateAction[] = facts.project ? [{ id: 'open-project', label: 'Open the project', hint: facts.project }] : []
+  const offDemo = end === 'merged' && (facts.demo?.state === 'blocked' || facts.demo?.state === 'gave-up')
+  return [
+    {
+      id: end,
+      label: end === 'merged' ? 'Merged' : 'Closed',
+      sub: endingText(end, facts.ending, facts.demo),
+      shape: 'done',
+      primary: end === 'merged' && facts.next ? { id: 'open-next', label: `Next: #${facts.next}` } : null,
+      side: [...(facts.working ? [WATCH] : []), ...(offDemo ? [{ id: 'check-demo' as const, label: 'Check demo again', hint: 'Looks again whether this merge is on demo' }] : []), ...project],
+    },
+  ]
+}
 
 const open = (facts: PrFacts): Candidate[] => {
   const found: Candidate[] = []
@@ -353,7 +372,7 @@ const open = (facts: PrFacts): Candidate[] => {
 const EMPTY: Candidate = { id: 'in-review', label: 'In review', sub: '', shape: 'waiting', primary: null, side: [] }
 
 export const prState = (facts: PrFacts): PrState => {
-  const found = (facts.state === 'merged' || facts.state === 'closed' ? finished(facts) : open(facts)).sort((a, b) => PR_STATE_ORDER.indexOf(a.id) - PR_STATE_ORDER.indexOf(b.id))
+  const found = (endOf(facts.state) ? finished(facts) : open(facts)).sort((a, b) => PR_STATE_ORDER.indexOf(a.id) - PR_STATE_ORDER.indexOf(b.id))
   const [winner = EMPTY, ...others] = found
   // A state that is only a note has no button of its own, so the next true state keeps its button reachable.
   const lends = winner.noteOnly ? others.find((other) => !other.noteOnly) : undefined
@@ -366,9 +385,10 @@ export const prState = (facts: PrFacts): PrState => {
     side: side.filter((action, at) => side.findIndex((other) => other.id === action.id) === at),
     notes: [
       ...others.filter((other) => other.id !== 'in-review' && !(other.id === 'draft' && winner.id === 'in-review')).map((other) => (other.id === 'waiting-parent' ? `Waiting on parent #${facts.openParent}` : other.id === 'ready-to-send' ? `${plural(facts.requests, 'request')} ready to send` : other.label)),
-      ...(facts.state !== 'merged' && facts.state !== 'closed' && facts.checks?.state === 'failed' && !found.some((other) => other.id === 'checks-failed') ? ['Checks failed'] : []),
-      ...(facts.state !== 'merged' && facts.state !== 'closed' && facts.checks?.state === 'running' && !found.some((other) => other.id === 'checks-running') && winner.id !== 'merging' ? ['Checks running'] : []),
-      ...(passedOnRetry ? ['Checks passed on retry'] : []),
+      ...(endOf(facts.state) && facts.working ? ['Claude is still working'] : []),
+      ...(!endOf(facts.state) && facts.checks?.state === 'failed' && !found.some((other) => other.id === 'checks-failed') ? ['Checks failed'] : []),
+      ...(!endOf(facts.state) && facts.checks?.state === 'running' && !found.some((other) => other.id === 'checks-running') && winner.id !== 'merging' ? ['Checks running'] : []),
+      ...(passedOnRetry && !endOf(facts.state) ? ['Checks passed on retry'] : []),
     ],
   }
 }

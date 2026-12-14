@@ -12,6 +12,7 @@ import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { registerTimer } from './timers.ts'
 import { bump, somebodyLooks } from './topics.ts'
 import { createWorktree, listTargets, worktreeState } from './vm.ts'
+import { endOf } from '../src/factory/prOver.ts'
 import type { PreReviewFact } from '../src/factory/inboxTypes.ts'
 import { afterPreReview, checksOf, failed, fixFindingsPrompt, gateFacts, nextPreReview, oldPr, otherModel, parsePreReview, type PreReview, type PreReviewPr, preReviewPrompt, startEntry } from '../src/factory/review/preReview.ts'
 import type { HubPr, HubProject } from '../src/hub/hub.ts'
@@ -94,6 +95,12 @@ const startFix = (followUp: FollowUp, entry: PreReview, session: { cwd: string; 
   void noteRun({ project: entry.project, action: 'watch', key: prKeyOf(ref), run: prKeyOf(ref), text: `Claude fixes what the pre-review of #${ref.number} found` })
 }
 
+const isOver = async (ref: PrRef): Promise<boolean> => {
+  const key = prKeyOf(ref)
+  const { projects } = await loadHub(false)
+  return projects.some((project) => project.prs.some((pr) => prKeyOf(refOfPr(pr)) === key && endOf(pr.state) !== null))
+}
+
 const finishRead = async (followUp: FollowUp, status: 'done' | 'error', result: string): Promise<void> => {
   const { ref, sha } = followUp
   const key = prKeyOf(ref)
@@ -102,7 +109,7 @@ const finishRead = async (followUp: FollowUp, status: 'done' | 'error', result: 
   if (!entry || entry.sha !== sha || entry.state !== 'running') return
   const outcome = status === 'done' ? parsePreReview(result) : { error: result.split('\n')[0].slice(0, 200) }
   const hasStarted = ((await readReview(ref))?.cycles ?? []).length > 0
-  const session = 'findings' in outcome && outcome.findings.length > 0 && !hasStarted && !entry.asked ? await buildSession(ref) : null
+  const session = 'findings' in outcome && outcome.findings.length > 0 && !hasStarted && !entry.asked && !(await isOver(ref)) ? await buildSession(ref) : null
   const after = afterPreReview(entry, outcome, session !== null, now())
   await changeEntry(key, () => after.entry)
   if (after.fix && session) startFix(followUp, after.entry, session)
@@ -211,6 +218,7 @@ const runNow = async (ref: PrRef) => {
   const project = hub.projects.find((candidate) => candidate.prs.some((pr) => prKeyOf(refOfPr(pr)) === key))
   const pr = project?.prs.find((candidate) => prKeyOf(refOfPr(candidate)) === key)
   if (!pr || !project) throw new HttpError(404, 'This PR is in none of your projects')
+  if (endOf(pr.state)) throw new HttpError(409, `This PR is ${pr.state}, so there is nothing to pre-review`)
   await change((store) => ({ ...store, prs: { ...store.prs, [key]: { ...startEntry(pr.headSha, project.ticket, now(), store.prs[key] ?? null), checks: 'none', state: 'running', startedAt: now(), asked: true } } }))
   await start(pr, project.ticket)
   return viewOf(ref)

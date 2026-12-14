@@ -184,7 +184,10 @@ const target = path.join(home, 'pr-review-worktrees', INPUT.repo.split('/')[1] +
 fs.mkdirSync(path.dirname(target), { recursive: true })
 const run = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
 try {
-  run('fetch', 'origin', INPUT.branch)
+  try { run('fetch', 'origin', INPUT.branch) } catch (error) {
+    // A merged PR's branch is often deleted; GitHub keeps its last commit under the number of the PR.
+    if (!git(root, 'rev-parse', '--verify', '--quiet', 'refs/heads/' + INPUT.branch)) run('fetch', 'origin', 'pull/' + INPUT.number + '/head:refs/heads/' + INPUT.branch)
+  }
   run('worktree', 'add', target, INPUT.branch)
   finish({ path: target })
 } catch (error) {
@@ -251,6 +254,30 @@ export const listTargets = (repo: string, branch: string, host?: string) =>
 
 export const createWorktree = (repo: string, branch: string, number: number, host?: string) =>
   runRemoteNode<{ path?: string; error?: string }>(CREATE_SCRIPT, { repo, branch: assertBranch(branch), number }, host)
+
+// A session answers only from the folder it was started in, and the checkout of a merged PR is often cleaned up.
+const RESTORE_SCRIPT = String.raw`${COMMON}
+if (fs.existsSync(INPUT.path)) { finish({ restored: false }); process.exit(0) }
+const root = roots.find(matchesRepo)
+if (!root || !INPUT.path.startsWith(home + path.sep)) { finish({ error: 'The checkout ' + INPUT.path + ' is gone and could not be made again.' }); process.exit(0) }
+const run = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+try {
+  run('fetch', 'origin', 'pull/' + INPUT.number + '/head')
+  const sha = run('rev-parse', 'FETCH_HEAD').trim()
+  run('worktree', 'prune')
+  fs.mkdirSync(path.dirname(INPUT.path), { recursive: true })
+  run('worktree', 'add', '--detach', INPUT.path, sha)
+  finish({ restored: true })
+} catch (error) {
+  finish({ error: 'The checkout of this PR is gone and could not be made again: ' + String(error.stderr || error.message).trim().slice(-300) })
+}
+`
+
+export const restoreCheckout = async (repo: string, number: number, worktree: string, host?: string): Promise<boolean> => {
+  const { restored, error } = await runRemoteNode<{ restored?: boolean; error?: string }>(RESTORE_SCRIPT, { repo, number, path: worktree }, host)
+  if (error) throw new Error(error)
+  return restored === true
+}
 
 const TRANSCRIPT_SCRIPT = String.raw`
 const fs = require('fs'), path = require('path'), os = require('os'), readline = require('readline')
