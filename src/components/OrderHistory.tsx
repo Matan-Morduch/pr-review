@@ -62,7 +62,7 @@ export const OrderHistory = ({ entries, pr, activeRunId, onStop, onClose }: Prop
                     <>
                       {entry.sections} steps
                       {entry.unsortedLines ? `, ${entry.unsortedLines} unsorted lines` : ''}
-                      {entry.toolCalls !== undefined && <span className="muted"> · {entry.toolCalls} tool calls</span>}
+                      {entry.toolCalls !== undefined && <span className="muted"> · {entry.toolCalls} tool call{entry.toolCalls === 1 ? '' : 's'}</span>}
                       {entry.mode === 'place' && <span className="muted"> · placed new lines only</span>}
                       {entry.stepsBefore !== undefined && <span className="muted"> · was {entry.stepsBefore} steps before the repair</span>}
                       {entry.kept === 'first' && <span className="muted"> · not used: first order kept</span>}

@@ -1,0 +1,21 @@
+import { describe, expect, it } from 'vitest'
+import { sessionWords } from './sessionWords'
+
+const free = { hasSession: true, loading: false, machine: 'homebox', down: false, busyFor: null, share: 23 }
+
+describe('sessionWords', () => {
+  it('says where the session is, whether it is free and how full', () => {
+    expect(sessionWords(free)).toBe('Claude · homebox · free · 23%')
+    expect(sessionWords({ ...free, busyFor: '2:10', share: null })).toBe('Claude · homebox · busy 2:10')
+  })
+
+  it('never calls a session free or busy on a machine that is down', () => {
+    expect(sessionWords({ ...free, down: true })).toBe('Claude · homebox · down')
+    expect(sessionWords({ ...free, down: true, busyFor: '2:10' })).toBe('Claude · homebox · down')
+  })
+
+  it('says when there is no session', () => {
+    expect(sessionWords({ ...free, hasSession: false })).toBe('Claude · no session')
+    expect(sessionWords({ ...free, hasSession: false, loading: true })).toBe('Claude · …')
+  })
+})

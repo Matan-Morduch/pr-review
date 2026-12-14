@@ -75,6 +75,7 @@ describe('file kinds', () => {
     expect(isBuilderFile('go/x/rebuilder.go')).toBe(false)
     expect(isBuilderFile('go/x/invoice-builder_test.go')).toBe(false)
     expect(isTestCode('go/x/invoice_test.go')).toBe(true)
+    expect(isTestCode('go/x/adhoc-invoice-repository-contract-tester.go')).toBe(true)
     expect(isTestCode('go/x/invoice.go')).toBe(false)
   })
 })

@@ -117,7 +117,7 @@ export const SectionView = ({
           </button>
           <span className="muted section-count" title={`Step ${position + 1} of ${count}. ${stepsDone} of ${count} steps are fully viewed.`}>
             {position + 1} / {count}
-            <span className={`section-steps-done${stepsDone === count ? ' section-steps-all' : ''}`}>{stepsDone} done</span>
+            <span className={`section-steps-done${stepsDone === count ? ' section-steps-all' : ''}`}>{stepsDone} viewed</span>
           </span>
           <button className="btn" data-repeat onClick={() => onStep(1)} disabled={position === count - 1} title={`Next step${keyHint('nextStep')}`} aria-label="Next step">
             <ArrowDownIcon size={16} />

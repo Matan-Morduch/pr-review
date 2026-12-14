@@ -211,7 +211,7 @@ export const extractJson = (text: string): unknown => {
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
 const toRange = (value: unknown): SectionRange => {
-  if (!isRecord(value) || typeof value.path !== 'string') throw new Error('A section range has no file path.')
+  if (!isRecord(value) || typeof value.path !== 'string') throw new Error('Claude’s answer is not a usable order: a step names no file.')
   const start = typeof value.start === 'number' ? value.start : undefined
   const end = typeof value.end === 'number' ? value.end : start
   return start === undefined ? { path: value.path } : { path: value.path, start, end }

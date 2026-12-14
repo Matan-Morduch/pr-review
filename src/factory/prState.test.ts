@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PR_STATE_ORDER, type PrFacts, prState, type PrStateId, SHAPE_MARK } from './prState'
+import { PR_STATE_ORDER, type PrFacts, prState, type PrStateId, SHAPE_MARK, whileAway } from './prState'
 
 const quiet: PrFacts = { state: 'open', mine: true, questions: 0, approval: 'none', hasSession: true, allViewed: false, started: true, requests: 0, order: { step: 3, steps: 5, viewed: 2, cycle: 1 } }
 const ready: PrFacts = { ...quiet, allViewed: true }
@@ -11,7 +11,7 @@ const rows: [PrStateId, Partial<PrFacts>, string, string | null, string[]][] = [
   ['checks-failed', { checks: { state: 'failed' } }, 'Checks failed', 'Try again', []],
   ['merge-stopped', { merge: { state: 'stopped', note: 'needs a decision' }, approval: 'current' }, 'Merge stopped', 'Try again', ['Tell Claude how', 'Stop merging']],
   ['update-stopped', { updateStopped: { note: 'conflict in return.go' } }, 'Update stopped · conflict', 'Let Claude resolve it', []],
-  ['order-failed', { order: null, orderFailed: { error: 'no json' } }, 'Order failed', 'Reorder…', ['Open log']],
+  ['order-failed', { order: null, orderFailed: { error: 'no json' } }, 'Order failed', 'Order again…', ['Open log']],
   ['question', { questions: 2 }, 'Question from Claude', 'Answer (2)', []],
   ['replies', { replies: { done: 5, total: 6 } }, 'Replies to read', 'Read replies', []],
   ['teammate-changes', { teammateChanges: ['dana'] }, 'Changes requested by a teammate', 'Open the requests', []],
@@ -54,7 +54,7 @@ describe('the state of a PR', () => {
 
   it('offers the split approve once every step is viewed', () => {
     const state = prState(ready)
-    expect(state.sub).toBe('All 5 steps viewed · 0 requests')
+    expect(state.sub).toBe('All 5 steps viewed')
     expect(state.primary).toMatchObject({ label: 'Approve and merge when ready', menu: [{ label: 'Approve only' }] })
     expect(prState({ ...ready, mine: false }).primary).toMatchObject({ id: 'approve', label: 'Approve' })
   })
@@ -70,7 +70,7 @@ describe('the state of a PR', () => {
   })
 
   it('a draft says so but does not hide the review', () => {
-    expect(prState({ ...ready, state: 'draft' })).toMatchObject({ id: 'in-review', notes: [], sub: 'All 5 steps viewed · 0 requests · draft until the queue marks it ready' })
+    expect(prState({ ...ready, state: 'draft' })).toMatchObject({ id: 'in-review', notes: [], sub: 'All 5 steps viewed · draft until the queue marks it ready' })
   })
 
   it('a queued draft is merging: the queue marks it ready', () => {
@@ -122,7 +122,25 @@ describe('the state of a PR', () => {
     expect(state.sub).toContain('1 request sent by itself when it is free')
   })
 
+  it('says where you are and how many steps you viewed, and no request when there is none', () => {
+    const order = { step: 1, steps: 7, viewed: 2, cycle: 1 }
+    expect(prState({ ...quiet, order }).sub).toBe('Step 1 of 7 · 2 viewed')
+    expect(prState({ ...quiet, order: { ...order, viewed: 0 } }).sub).toBe('Step 1 of 7')
+    expect(prState({ ...quiet, allViewed: true, order: { ...order, steps: 1, viewed: 1 } }).sub).toBe('The only step is viewed')
+  })
+
+  it('never offers to mark a step viewed that is not on screen', () => {
+    const state = prState(quiet)
+    expect(whileAway(state, true)).toBe(state)
+    expect(whileAway(state, false).primary).toMatchObject({ id: 'next-step', label: 'Back to the steps' })
+    expect(whileAway(prState(ready), false).primary).toMatchObject({ label: 'Approve and merge when ready' })
+  })
+
+  it('says in plain words that an ordering run was lost', () => {
+    expect(prState({ ...quiet, order: null, orderFailed: { error: 'lost: the run ended without its answer reaching the app' } }).sub).toBe('The run ended without an answer')
+  })
+
   it('a PR read line by line without an order can be approved', () => {
-    expect(prState({ ...quiet, order: null, allViewed: true, hasSession: false })).toMatchObject({ id: 'in-review', sub: 'Every changed line viewed · 0 requests', primary: { id: 'approve-merge' } })
+    expect(prState({ ...quiet, order: null, allViewed: true, hasSession: false })).toMatchObject({ id: 'in-review', sub: 'Every changed line viewed', primary: { id: 'approve-merge' } })
   })
 })

@@ -62,3 +62,44 @@ body:has(.pr-bar) { --tabs: 104px; }
 .pr-notice div { color: var(--text); margin-top: 6px; }
 
 .step-later { padding: 12px; }
+.app > .toast { width: max-content; max-width: 92vw; }
+.sidebar-words { display: none; }
+.page > .layout main > .banner { margin-inline: 0; }
+.page > .layout main > .banner:first-child { margin-top: 0; }
+.page > .layout .num { padding: 0 5px 0 0; }
+.pr-choices ~ .sf-chips .sf-chip { background: var(--sf-control); }
+.page > .layout .section-inline-what { flex-basis: 160px; min-width: 160px; }
+.page > .layout .section-title h2 { flex-wrap: wrap; max-height: calc(24px * var(--fs)); }
+@media (max-width: 1000px) {
+  .page > .layout > .sidebar:not([hidden]) { display: block; position: static; max-height: 45vh; padding: 0 0 12px; border-bottom: 1px solid var(--border); }
+  .page > .layout.layout-wide { padding-left: 24px; }
+  .page > .layout.layout-wide > * { grid-row: auto; }
+  .page > .layout > .sidebar-expand, .page > .layout.layout-wide > .sidebar-expand { position: static; display: flex; gap: 8px; width: auto; height: 34px; margin: 0; padding: 0 12px; }
+  .sidebar-words { display: inline; }
+}
+@media (max-width: 800px) {
+  .pr-top { flex-wrap: wrap; padding: 10px 16px 4px; gap: 8px; }
+  .pr-top-text { flex: 1 1 100%; }
+  .pr-top h1 { font-size: 1.15em; }
+  .pr-top > .sf-right { margin-left: 0; width: 100%; }
+  .pr-chip { margin-right: auto; }
+  .pr-session { right: auto; left: 0; }
+  .page > .pr-bar, .pr-claude-views { padding-inline: 16px; }
+  .pr-tabs { flex-wrap: wrap; gap: 6px 10px; }
+  .pr-tabs .sf-seg button { padding-inline: 10px; }
+  .page > .layout, .page > .layout.layout-wide { padding-inline: 8px; }
+  .page > .layout .section-head { position: static; display: flex; flex-wrap: wrap; height: auto; min-height: 0; gap: 8px; padding: 10px; overflow: visible; }
+  .page > .layout .section-head > *, .page > .layout .section-nav { margin-top: 0; }
+  .page > .layout .section-head .section-title { order: -1; flex: 1 1 100%; }
+  .page > .layout .section-title h2 { max-height: none; white-space: normal; }
+  .page > .layout .section-compact .section-name { white-space: normal; overflow-wrap: anywhere; }
+  .page > .layout .section-inline-what { flex-basis: 100%; white-space: normal; }
+  .page > .layout .section-head > .btn { flex: 1; width: auto; }
+  .page > .layout .section-view .file-header { top: var(--bar); }
+  .page > .layout .file-header { flex-wrap: wrap; }
+  .page > .layout .file-path-wrap { flex: 1 1 calc(100% - 110px); }
+  .page > .layout .file-path { direction: ltr; white-space: normal; overflow-wrap: anywhere; }
+  .page > .layout .file-header .file-spacer { display: none; }
+  .app-focus .page > .layout .section-head { padding-right: 48px; }
+  .page .cycles { overflow-x: auto; }
+}
