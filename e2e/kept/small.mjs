@@ -36,7 +36,7 @@ await scene('⌘K looks for requests in the channel of a project', async () => {
 await scene('A row is snoozed until any time in the next 7 days', async () => {
   await page.getByRole('button', { name: /^More for Ready to review · #13839/ }).click()
   await page.getByRole('button', { name: 'Snooze until…' }).click()
-  await dialog.locator('li', { hasText: '7 days' }).getByRole('button', { name: 'Snooze' }).click()
+  await dialog.getByRole('group', { name: 'Snooze for' }).getByRole('button', { name: '7 days' }).click()
   await see('Snoozed: 7 days.')
 })
 await scene('A wait has its own number of days, and can be changed', async () => {
