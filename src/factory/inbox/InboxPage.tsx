@@ -24,6 +24,7 @@ import { choiceOf, countText, FILTER_PARAM, headerText, NO_PROJECT, projectChoic
 import { awayNews, awayText, readVisit, visitNow } from './away'
 import { stayAt } from './selection'
 import { saidAfter } from './rowSaid'
+import { stillReading } from './stillReading'
 import './inbox.css'
 
 type MarkAction = 'clear' | 'unclear' | 'snooze' | 'unsnooze' | 'mute' | 'unmute'
@@ -180,6 +181,7 @@ export const InboxPage = () => {
   const reload = refreshDesk
   const asked = useUrlParam(FILTER_PARAM)
   const places = usePlaces()
+  const reading = stillReading(view?.loading ?? [])
   const [at, setAt] = useState<string | null>(null)
   const [why, setWhy] = useState<ReadonlySet<string>>(new Set())
   const [answering, setAnswering] = useState<string | null>(null)
@@ -381,7 +383,7 @@ export const InboxPage = () => {
 
   return (
     <div className="sf-page">
-      <Title title="Inbox" sub={view && headerText({ blocked: blocked.length, fresh: fresh.length }, all, picked !== null)}>
+      <Title title="Inbox" sub={view && headerText({ blocked: blocked.length, fresh: fresh.length }, all, picked !== null) + (reading ? ' so far' : '')}>
         {picked !== null && (
           <Btn look="ghost" onClick={() => pickProject(null)}>
             Show all projects
@@ -402,6 +404,11 @@ export const InboxPage = () => {
           <b>The server does not answer.</b> {view ? 'This is the last list it sent.' : 'So this is not an empty Inbox.'} <span className="sf-muted">{error}</span>
         </div>
       )}
+      {reading && (
+        <p className="sf-muted" role="status">
+          {reading}
+        </p>
+      )}
       <Notices />
       <Away />
       {!view && !error && <p className="sf-muted">Loading…</p>}
@@ -416,7 +423,7 @@ export const InboxPage = () => {
           {blocked.length === 0 && picked !== null && (
             <Empty title={`Nothing in ${pickedName.name || pickedName.id} is blocked on you`}>{all.blocked > 0 ? `${all.blocked} in other projects ${all.blocked === 1 ? 'is' : 'are'}.` : 'Nothing in the other projects either.'}</Empty>
           )}
-          {blocked.length === 0 && picked === null && <Empty title="Nothing waits for you">Questions from Claude, stopped merges and replies to read show up here. {view.loading.length > 0 && `Still reading ${view.loading.join(', ')}.`}</Empty>}
+          {blocked.length === 0 && picked === null && !reading && <Empty title="Nothing waits for you">Questions from Claude, stopped merges and replies to read show up here.</Empty>}
           {(fresh.length > 0 || moreText) && (
             <>
               <Label>New for you</Label>
