@@ -87,7 +87,7 @@ const FeedbackCard = ({ review, pr }: { review: Review; pr: string }) => {
 }
 
 export const CyclesTab = ({ review, onReply, pr }: Props) => {
-  const cycles = [...review.state.cycles].reverse()
+  const cycles = [...review.state.cycles].reverse().map((cycle) => ({ ...cycle, sections: cycle.sections?.filter((step) => step.kind !== 'orientation') ?? null }))
   const isOver = !useOffer().review
   return (
     <div className="cycles">

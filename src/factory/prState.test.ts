@@ -77,6 +77,15 @@ describe('the state of a PR', () => {
     for (const facts of [{ questions: 1 }, { requests: 1 }, { replies: { done: 1, total: 1 } }, { allViewed: true }, { approval: 'current' }, { state: 'merged' }] as const) expect(walksInBar(prState({ ...quiet, ...facts }))).toBe(false)
   })
 
+  it('changed since approval: with the steps on screen the button walks them, it does not open what is open', () => {
+    const changed = { ...quiet, approval: 'changed' as const, stepsOnScreen: true }
+    const walking = prState(changed)
+    expect([walking.id, walking.primary?.label, walking.sub]).toEqual(['changed', 'Viewed, next step', 'New commits landed after you approved · Step 3 of 5 · 2 viewed'])
+    expect(walksInBar(walking)).toBe(true)
+    expect(prState({ ...changed, allViewed: true })).toMatchObject({ primary: { id: 'approve-again' }, side: [] })
+    expect(prState({ ...changed, stepsOnScreen: false }).primary?.id).toBe('review-changes')
+  })
+
   it('a run that just started does not count to zero', () => {
     expect(prState({ ...quiet, working: { what: '', forMs: 3000, tools: 0 } }).sub).toBe('3 s')
   })

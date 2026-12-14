@@ -107,7 +107,7 @@ export const ReviewSidebar = ({
                   {isLater ? '–' : done === total ? '✓' : section?.id === item.id ? '●' : '○'}
                 </span>
                 <span className="tree-name">{item.title}</span>
-                <StepTag judgement={steps.of(item.id)} />
+                <StepTag judgement={steps.of(item.id)} isShort />
                 {offer.review && item.changedSinceLastCycle && (
                   <span className="pending" title="Changed since the previous cycle">
                     <DotFillIcon size={12} />

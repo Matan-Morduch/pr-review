@@ -350,6 +350,19 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
   }, [chooseTarget])
 
   // `goOn` is what you pressed: it runs by itself once a session is chosen.
+  // You said Start: take the free session, or a new one when there is nothing to choose from.
+  const startHere = useCallback(async () => {
+    const pr = dataRef.current
+    if (!pr) return
+    const ref = formatPrRef(pr.ref)
+    const lookup = lookUpTargets(ref, pr.pr.headRef, true)
+    await followLookup(ref, lookup)
+    const pick = pickSession(await lookup)
+    if (refKeyRef.current !== ref || stateRef.current.target) return
+    if ('use' in pick) chooseTarget(pick.use)
+    else if (pick.fresh) await startNewSession()
+  }, [followLookup, chooseTarget, startNewSession])
+
   const ensureTarget = useCallback(async (goOn?: () => unknown): Promise<boolean> => {
     if (stateRef.current.target) return true
     const why = await pickByItself().catch((failure: unknown) => `The machine could not be asked for sessions: ${message(failure)}`)
@@ -1224,6 +1237,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
     clearError: () => setError(null),
     refreshTargets,
     startNewSession,
+    startHere,
     worktreePath,
     chooseTarget,
     generateOrder,

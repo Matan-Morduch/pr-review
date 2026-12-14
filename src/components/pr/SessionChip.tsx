@@ -112,7 +112,7 @@ export const SessionChip = ({ review, branch, prRef, project, open, onOpen }: Pr
       .then(() => {
         setChanging(false)
         setPicked(null)
-        if (targets) void review.refreshTargets()
+        return review.startHere()
       })
       .catch((failure: unknown) => setMachineError(messageOf(failure)))
   }
@@ -160,7 +160,7 @@ export const SessionChip = ({ review, branch, prRef, project, open, onOpen }: Pr
           <strong>Where should Claude work on this PR?</strong>
           <MachinePicker machines={machines.machines} loads={machines.loads} loadsLoading={machines.loadsLoading} value={chosenMachine} onChange={setPicked} />
           <div className="target-actions">
-            <ActionButton className="btn btn-primary" onClick={startOn} disabled={notReady(machines.loads, chosenMachine)} title="Sessions and the checkout of this PR will live on this machine">
+            <ActionButton className="btn btn-primary" busyText="Starting…" onClick={startOn} disabled={notReady(machines.loads, chosenMachine)} title="Sessions and the checkout of this PR will live on this machine">
               Start on {machines.nameOf(chosenMachine)}
             </ActionButton>
             {changing && (

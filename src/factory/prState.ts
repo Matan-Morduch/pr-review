@@ -102,6 +102,8 @@ export interface PrFacts {
   sessionWanted?: string | null
   order?: { step: number; steps: number; viewed: number; stepViewed?: boolean; cycle: number; newLines?: number | null } | null
   allViewed: boolean
+  // The steps, or the files of a PR without steps, are what the page shows now.
+  stepsOnScreen?: boolean
   started: boolean
   requests: number
   openParent?: number | null
@@ -123,6 +125,7 @@ export interface PrState {
   notes: string[]
 }
 
+type Order = NonNullable<PrFacts['order']>
 type Candidate = Omit<PrState, 'notes'> & { noteOnly?: true }
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
@@ -131,6 +134,9 @@ const firstLine = (text: string) => text.split('\n')[0].trim()
 
 // Older entries of the order log start with "lost: ".
 export const orderErrorText = (error: string) => (error.startsWith('lost: ') ? 'The run ended without an answer' : error)
+
+const placeIn = ({ step, steps, viewed }: Order) => `Step ${step} of ${steps}${viewed > 0 ? ` · ${viewed} viewed` : ''}`
+const nextStepOf = ({ stepViewed }: Order): PrStateAction => ({ id: 'next-step', label: stepViewed ? 'Next step' : 'Viewed, next step' })
 
 const APPROVE_ONLY: PrStateAction = { id: 'approve', label: 'Approve only', hint: 'merge later' }
 export const APPROVE_AND_MERGE: PrStateAction = { id: 'approve-merge', label: 'Approve and merge when ready', menu: [APPROVE_ONLY] }
@@ -249,14 +255,19 @@ const open = (facts: PrFacts): Candidate[] => {
     primary: { id: 'open-requests', label: 'Open the requests' },
     side: [],
   }))
-  add(facts.approval === 'changed', () => ({
-    id: 'changed',
-    label: 'Changed since approval',
-    sub: queued ? (merge?.note ?? '') : 'New commits landed after you approved',
-    shape: 'needs-you',
-    primary: { id: 'review-changes', label: 'Review changes' },
-    side: [{ id: 'approve-again', label: 'Approve again' }, ...(queued ? [STOP_MERGING] : [])],
-  }))
+  add(facts.approval === 'changed', () => {
+    const again: PrStateAction = { id: 'approve-again', label: 'Approve again' }
+    const walk = facts.stepsOnScreen && order && !facts.allViewed ? order : null
+    const isRead = facts.stepsOnScreen && facts.allViewed
+    return {
+      id: 'changed',
+      label: 'Changed since approval',
+      sub: [queued ? merge?.note : 'New commits landed after you approved', walk && placeIn(walk)].filter(Boolean).join(' · '),
+      shape: 'needs-you',
+      primary: walk ? nextStepOf(walk) : isRead ? again : { id: 'review-changes', label: 'Review changes' },
+      side: [...(isRead ? [] : [again]), ...(queued ? [STOP_MERGING] : [])],
+    }
+  })
   add(held?.waitsFor === 'branch', () => ({
     id: 'held',
     label: 'Waiting for the branch',
@@ -326,13 +337,13 @@ const open = (facts: PrFacts): Candidate[] => {
     const cycle = order && order.cycle > 1 ? `Cycle ${order.cycle} · ` : ''
     const where = facts.allViewed
       ? order ? (order.steps === 1 ? 'The only step is viewed' : `All ${order.steps} steps viewed`) : 'Every changed line viewed'
-      : order ? `Step ${order.step} of ${order.steps}${order.viewed > 0 ? ` · ${order.viewed} viewed` : ''}` : `${facts.author ?? 'A teammate'}’s PR`
+      : order ? placeIn(order) : `${facts.author ?? 'A teammate'}’s PR`
     return {
       id: 'in-review',
       label: 'In review',
       sub: `${cycle}${where}${facts.requests > 0 ? ` · ${requests}` : ''}${facts.state === 'draft' ? ' · draft until the queue marks it ready' : ''}`,
       shape: 'needs-you',
-      primary: facts.allViewed ? approve : order ? { id: 'next-step', label: order.stepViewed ? 'Next step' : 'Viewed, next step' } : null,
+      primary: facts.allViewed ? approve : order ? nextStepOf(order) : null,
       side: order ? [REORDER] : facts.mine || facts.allViewed ? [] : [{ id: 'order', label: 'Order the review' }],
     }
   })
@@ -398,9 +409,11 @@ export const prState = (facts: PrFacts): PrState => {
   }
 }
 
+const BACK_TO_STEPS = 'Back to the steps'
+
 /** The bar holds the walk through the steps: where you are, and the button that goes on. The head of the step holds it only when the bar does not. */
-export const walksInBar = (state: PrState | null): boolean => state?.id === 'in-review' && state.primary?.id === 'next-step'
+export const walksInBar = (state: PrState | null): boolean => state?.primary?.id === 'next-step' && state.primary.label !== BACK_TO_STEPS
 
 /** "Viewed, next step" marks lines as viewed, so it is only offered where those lines are on screen. */
 export const whileAway = (state: PrState, stepsOnScreen: boolean): PrState =>
-  state.primary?.id === 'next-step' && !stepsOnScreen ? { ...state, primary: { id: 'next-step', label: 'Back to the steps', hint: 'Opens the step you were on. Marks nothing as viewed.' } } : state
+  state.primary?.id === 'next-step' && !stepsOnScreen ? { ...state, primary: { id: 'next-step', label: BACK_TO_STEPS, hint: 'Opens the step you were on. Marks nothing as viewed.' } } : state
