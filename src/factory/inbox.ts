@@ -9,11 +9,12 @@ import { buildRows } from '../work/buildProgress'
 import { type DecisionScope, decisionsOf, openDecisions, unsentDecisions } from '../work/decisions'
 import { fixTicketOf, investigationState, STEP_LABEL, titleOf } from '../work/work'
 import { failedChecksOf } from './autopilotWork'
-import { alertId, featureId, type ItemIds, itemIds, prId, taskId, workItemId } from './ids'
+import { alertId, featureId, type ItemIds, itemIds, prId, readId, taskId, workItemId } from './ids'
 import { type Inbox, type InboxAction, type InboxBucket, type InboxFacts, type InboxRow, type InboxRule, type InboxTone, SHAPE, type WorkFact } from './inboxTypes'
 import { splitRows } from './inboxMarks'
 import { isWorkingOn, repliesText } from './reviewFact'
 import { missedText, missedTimers } from './watchdog'
+import { type MoreTickets, NOWHERE, type Place, type Places, placesOf, sayNamed, teamsOf, ticketNamed } from './projectOf'
 import { type StackGraph, stackGraph } from './stackGraph'
 
 export * from './inboxTypes'
@@ -98,6 +99,7 @@ const rowOf = (draft: Draft): InboxRow => {
     key: draft.key,
     item: draft.item,
     project: draft.project ?? null,
+    place: NOWHERE,
     pr: draft.pr ? { id: prId(draft.pr.repo, draft.pr.number), repo: draft.pr.repo, number: draft.pr.number } : null,
     rule: draft.rule,
     bucket: draft.bucket,
@@ -148,9 +150,10 @@ interface Context {
   graph: StackGraph
   prs: Map<string, PrPlace>
   waitingSlices: Map<string, number>
+  places: Places
 }
 
-const placesOf = (facts: InboxFacts): Map<string, PrPlace> => {
+const prPlacesOf = (facts: InboxFacts): Map<string, PrPlace> => {
   const places = new Map<string, PrPlace>()
   const put = (pr: HubPr, project: string | null, finished: boolean) => {
     const id = prId(pr.repo, pr.number)
@@ -176,6 +179,53 @@ export const idsOfFacts = (facts: Pick<InboxFacts, 'projects' | 'work' | 'bugs' 
     devtestBugs: facts.jobs.flatMap((job) => (job.kind === 'devtest' && job.state === 'done' ? (parseDevtest(job.result)?.bugs ?? []).map((bug, index) => ({ job: job.id, index, ticket: createdTicket(facts.jobs, job, bug.title) })) : [])),
     improvements: Object.entries(facts.improvements).flatMap(([project, items]) => items.map((item) => ({ project, id: item.id }))),
   })
+
+type PlaceFacts = Pick<InboxFacts, 'projects' | 'work' | 'bugs' | 'reopened' | 'families' | 'prTickets'>
+
+export const moreTicketsOf = (facts: PlaceFacts): MoreTickets => ({
+  features: [...facts.work.flatMap((item) => (item.kind === 'ticket' && item.ticket ? [{ ticket: item.ticket, title: titleOf(item) }] : [])), ...(facts.reopened ?? [])],
+  tickets: [
+    ...facts.bugs.map((bug) => ({ ticket: bug.ticket, title: bug.title, project: bug.project })),
+    ...facts.work.flatMap((item) => {
+      const ticket = item.kind === 'ticket' ? null : (fixTicketOf(item) ?? item.ticket)
+      return ticket ? [{ ticket, title: titleOf(item), project: null }] : []
+    }),
+  ],
+  families: facts.families,
+  prTickets: facts.prTickets,
+})
+
+const FIRST_WORD = /^\S+/
+const ownTicket = (text: string, teams: ReadonlySet<string>) => ticketNamed([FIRST_WORD.exec(text.trim())?.[0] ?? ''], teams)
+
+// Tickets the Inbox talks about that no project lists: Linear has to say where they belong.
+export const strangeTickets = (facts: Pick<InboxFacts, 'projects' | 'work' | 'alerts' | 'sessions' | 'waits' | 'prTickets'>): string[] => {
+  const teams = teamsOf(facts.projects)
+  const listed = new Set(facts.projects.flatMap((project) => [project.ticket, ...project.tickets.map((ticket) => ticket.id)]).map((id) => id.toUpperCase()))
+  const named = [
+    ...Object.values(facts.prTickets ?? {}),
+    ...facts.work.filter((item) => !item.archived).flatMap((item) => [fixTicketOf(item) ?? item.ticket, ownTicket(titleOf(item), teams)]),
+    ...facts.alerts.filter((alert) => !alert.handled).map((alert) => ownTicket(alert.title, teams)),
+    ...facts.sessions.map((session) => session.ticket),
+    ...facts.waits.map((wait) => wait.ticket),
+  ]
+  return [...new Set(named.flatMap((id) => (id ? [id.toUpperCase()] : [])))].filter((id) => !listed.has(id) && teams.has(id.split('-')[0]))
+}
+
+// What a row is about says where it belongs: its PR, else its ticket, else the project it was filed under.
+const placeOfRow = (places: Places, teams: ReadonlySet<string>, row: InboxRow): Place => {
+  if (row.pr) {
+    const place = places.ofPr(row.pr)
+    return place.project || !row.project ? place : places.of(row.project)
+  }
+  const ticket = readId(row.item)?.ticket ?? row.project ?? ownTicket(row.name, teams)
+  return ticket ? places.of(ticket, row.project) : NOWHERE
+}
+
+const inPlace = (places: Places, teams: ReadonlySet<string>) => (row: InboxRow): InboxRow => {
+  const place = placeOfRow(places, teams, row)
+  return { ...row, place, project: place.project?.id ?? null }
+}
 
 const dependentsOf = (slices: WorkFact['slices'], id: string): string[] => {
   const found = new Set<string>()
@@ -263,6 +313,7 @@ const queueRows = (context: Context): { rows: InboxRow[]; taken: Set<string> } =
   return { rows, taken }
 }
 
+const nameIn = (context: Context, ticket: string) => context.places.nameOf(ticket) || ticket
 const linesOf = (pr: HubPr | undefined) => (pr ? reviewMinutes(pr.additions + pr.deletions) : null)
 
 /* ---------- your PRs ---------- */
@@ -388,7 +439,7 @@ const workRows = (context: Context): InboxRow[] =>
     if (item.archived || item.teamRunning) return []
     const { id, ticket, name } = workItemOf(context, item)
     const href = `?item=${encodeURIComponent(id)}`
-    const base = { item: id, name, project: ticket, since: item.step?.finishedAt ?? item.updatedAt, deskKey: `work:${item.id}`, subject: ticket ?? name }
+    const base = { item: id, name, project: ticket, since: item.step?.finishedAt ?? item.updatedAt, deskKey: `work:${item.id}`, subject: name }
     if (item.running) {
       const investigating = item.kind === 'alert' && !item.alert
       return investigating ? [rowOf({ ...base, key: `bug:${item.id}`, rule: 'new-bug', bucket: 'new', what: 'New bug from Slack', subject: name, detail: `${ticket ?? 'no ticket yet'} · investigating on ${item.machine}`, since: item.createdAt, tone: 'moving', primary: open('Open', href) })] : []
@@ -452,18 +503,21 @@ const bugJobRow = (context: Context, job: Job): InboxRow[] => {
   const { facts, ids } = context
   const ticket = laneOf(job)
   const known = facts.bugs.find((bug) => bug.ticket === ticket)
-  const title = known?.title ?? facts.projects.flatMap((project) => project.tickets).find((entry) => entry.id === ticket)?.title ?? ''
+  const title = known?.title || context.places.nameOf(ticket)
   const base = {
     item: ids.ofTicket(ticket),
     project: job.ticket,
     name: title,
-    subject: ticket,
+    subject: title || ticket,
     since: job.finishedAt ?? job.createdAt,
     bucket: 'blocked' as const,
     primary: open('Open', ticketBugHref(job.ticket, ticket)),
     deskKey: `tbug:${ticket}`,
   }
   const seen = ask('Seen', 'POST', '/api/agents/seen', { id: job.id })
+  const said = (...parts: string[]) => parts.filter(Boolean).join(' · ')
+  // Marks kept from before the title moved out of the detail still fit.
+  const signed = (...parts: string[]) => `${oneLine(said(title, ...parts))}|${orNull(base.since) ?? ''}`
   if (job.state === 'failed') return [rowOf({ ...base, key: `job:${job.id}`, rule: 'failed-step', what: 'A run failed', detail: `${JOB_TITLE[job.kind]}: ${failureLine(job.answer)}`, tone: 'stopped', secondary: [ask('Try again', 'POST', '/api/agents/retry', { id: job.id }), seen] })]
   if (job.kind === 'verify') {
     const tries = failedChecksOf(ticket, facts.jobs.filter((other) => other.ticket === job.ticket))
@@ -477,7 +531,8 @@ const bugJobRow = (context: Context, job: Job): InboxRow[] => {
         key: `check:${job.id}`,
         rule: 'failed-check',
         what: failed ? 'Check on demo failed' : 'Check on demo could not run',
-        detail: [title, text(job.result?.detail), failed && tries >= FIX_TRIES ? `${tries} tries failed` : ''].filter(Boolean).join(' · '),
+        detail: said(text(job.result?.detail), failed && tries >= FIX_TRIES ? `${tries} tries failed` : ''),
+        signature: signed(text(job.result?.detail), failed && tries >= FIX_TRIES ? `${tries} tries failed` : ''),
         tone: 'stopped',
         ...(way ? { primary: way, secondary: [...otherWays, base.primary, seen] } : canFix ? { primary: ask(`Fix again (try ${tries + 1} of ${FIX_TRIES})`, 'POST', jobsPath(job.ticket), { kind: again.kind, subject: again.subject, input: again.input }, base.primary.href), secondary: [base.primary, seen] } : { secondary: [seen] }),
       }),
@@ -485,7 +540,7 @@ const bugJobRow = (context: Context, job: Job): InboxRow[] => {
   }
   if (job.kind === 'investigate') {
     const area = AREA[text(job.result?.area)] ?? 'area unclear'
-    return [rowOf({ ...base, key: `decide:${job.id}`, rule: 'decision', what: 'Claude is not sure', detail: [title, area, text(job.result?.summary)].filter(Boolean).join(' · '), why: 'Claude is not sure of the cause, so it did not guess a fix', effort: '~5 min', primary: open('Open', base.primary.href ?? ''), secondary: [seen] })]
+    return [rowOf({ ...base, key: `decide:${job.id}`, rule: 'decision', what: 'Claude is not sure', detail: upperFirst(said(area, text(job.result?.summary))), signature: signed(area, text(job.result?.summary)), why: 'Claude is not sure of the cause, so it did not guess a fix', effort: '~5 min', primary: open('Open', base.primary.href ?? ''), secondary: [seen] })]
   }
   if (job.kind === 'handover') return [rowOf({ ...base, key: `job:${job.id}`, rule: 'failed-step', what: 'Not handed over', detail: text(job.result?.detail) || jobSummary(job), tone: 'stopped', secondary: [seen] })]
   return /\/pull\/\d+/.test(text(job.result?.prUrl)) ? [] : [rowOf({ ...base, key: `job:${job.id}`, rule: 'failed-step', what: 'No fix came out', detail: jobSummary(job), tone: 'stopped', secondary: [seen] })]
@@ -494,7 +549,7 @@ const bugJobRow = (context: Context, job: Job): InboxRow[] => {
 const otherJobRow = (context: Context, job: Job): InboxRow[] => {
   const project = job.ticket
   const seen = ask('Seen', 'POST', '/api/agents/seen', { id: job.id })
-  const base = { key: `job:${job.id}`, item: context.ids.ofTicket(project), project, name: JOB_TITLE[job.kind], subject: project, detail: jobSummary(job), since: job.finishedAt ?? job.createdAt, primary: open('Open', `?agent=${encodeURIComponent(job.id)}`), secondary: [seen] }
+  const base = { key: `job:${job.id}`, item: context.ids.ofTicket(project), project, name: JOB_TITLE[job.kind], subject: nameIn(context, project), detail: jobSummary(job), since: job.finishedAt ?? job.createdAt, primary: open('Open', `?agent=${encodeURIComponent(job.id)}`), secondary: [seen] }
   if (job.state === 'failed' || !job.result) {
     // The improvement's own row says so already.
     if (job.kind === 'research' || job.kind === 'build') return []
@@ -538,7 +593,7 @@ const newBugRows = (context: Context, taken: ReadonlySet<string>): InboxRow[] =>
     const openFix = bug.prs.find((number) => [...context.prs.values()].some(({ pr }) => pr.number === number && pr.state === 'open'))
     const found = finding ? `Investigated by itself: ${AREA[text(finding.result?.area)] ?? 'area unclear'}, ${finding.result?.sure === true ? 'confident' : 'not sure'}` : ''
     const next = openFix ? `a fix is open in #${openFix}` : working ? (working.kind === 'fix' ? 'Claude is fixing it' : 'being investigated') : finding ? 'a fix is proposed' : 'not investigated yet'
-    return [rowOf({ key: `bug:${bug.ticket}`, item, rule: 'new-bug', bucket: 'new', what: 'New bug', subject: `${bug.ticket} ${bug.title}`, name: bug.title, project: bug.project, detail: upperFirst([found, next].filter(Boolean).join(' · ')), since: bug.firstSeenAt, tone: working && !finding ? 'moving' : 'you', why: `${bug.ticket} was added under ${bug.project}`, primary: open('Open', ticketBugHref(bug.project, bug.ticket)), signature: `${bug.ticket}|${bug.firstSeenAt ?? ''}`, deskKey: `tbug:${bug.ticket}` })]
+    return [rowOf({ key: `bug:${bug.ticket}`, item, rule: 'new-bug', bucket: 'new', what: 'New bug', subject: bug.title || bug.ticket, name: bug.title, project: bug.project, detail: upperFirst([found, next].filter(Boolean).join(' · ')), since: bug.firstSeenAt, tone: working && !finding ? 'moving' : 'you', why: `${bug.ticket} was added under ${sayNamed({ id: bug.project, name: context.places.nameOf(bug.project) })}`, primary: open('Open', ticketBugHref(bug.project, bug.ticket)), signature: `${bug.ticket}|${bug.firstSeenAt ?? ''}`, deskKey: `tbug:${bug.ticket}` })]
   })
 }
 
@@ -590,7 +645,7 @@ const conversationRows = (context: Context): InboxRow[] =>
     const last = conversation.messages.at(-1)
     if (!candidate || candidate.state !== 'you' || !last) return []
     const proposed = (last.actions ?? []).filter((action) => action.status === 'proposed')
-    const base = { item: context.ids.ofTicket(conversation.ticket), subject: conversation.ticket, detail: last.text, replies: last.at }
+    const base = { item: context.ids.ofTicket(conversation.ticket), subject: nameIn(context, conversation.ticket), detail: last.text, replies: last.at }
     if (proposed.length > 0)
       return [fromCandidate(candidate, { ...base, key: `actions:${conversation.ticket}`, rule: 'proposal', bucket: 'blocked', what: 'Claude proposes', name: plural(proposed.length, 'action'), detail: proposed.map((action) => action.text).join(' · '), why: 'Claude proposed something that writes, and it waits for your click', signature: `${sigOf(candidate)}|${proposed.length}` })]
     if (last.failed) return [fromCandidate(candidate, { ...base, key: `lead:${conversation.ticket}`, rule: 'failed-step', bucket: 'blocked', what: 'The answer failed', tone: 'stopped' })]
@@ -601,7 +656,7 @@ const waitRows = (context: Context): InboxRow[] =>
   waitCandidates(context.facts.waits, new Date(context.now)).map((candidate) => {
     const wait = context.facts.waits.find((entry) => entry.ticket === candidate.project) as Wait
     const what = wait.state === 'answered' ? `${wait.reply?.who ?? 'Someone'} ${wait.reply?.label === 'comment' ? 'commented' : 'replied'}` : 'No answer yet'
-    return rowOf({ key: `wait:${wait.ticket}`, item: context.ids.ofTicket(wait.ticket), project: wait.ticket, rule: 'wait-over', bucket: 'blocked', what, subject: wait.ticket, name: wait.reason, detail: wait.state === 'answered' ? `${wait.reason} · "${wait.reply?.text ?? ''}"` : candidate.note, since: candidate.at, why: wait.state === 'answered' ? 'someone answered what you waited for' : 'nobody answered in time', replies: wait.reply?.at ?? null, primary: open('Open', projectHref(wait.ticket)) })
+    return rowOf({ key: `wait:${wait.ticket}`, item: context.ids.ofTicket(wait.ticket), project: wait.ticket, rule: 'wait-over', bucket: 'blocked', what, subject: nameIn(context, wait.ticket), name: wait.reason, detail: wait.state === 'answered' ? `${wait.reason} · "${wait.reply?.text ?? ''}"` : candidate.note, since: candidate.at, why: wait.state === 'answered' ? 'someone answered what you waited for' : 'nobody answered in time', replies: wait.reply?.at ?? null, primary: open('Open', projectHref(wait.ticket)) })
   })
 
 const SLICE_IN_NAME = /(?:^|[-_])(s\d+[a-z]?)(?:[-_]|$)/i
@@ -615,7 +670,7 @@ const sessionRows = (context: Context): InboxRow[] =>
       const owner = context.facts.work.find((item) => !item.archived && item.ticket === ticket && item.slices.length > 0)
       const slice = owner?.slices.find((entry) => entry.id.toLowerCase() === SLICE_IN_NAME.exec(name)?.[1].toLowerCase())
       const waiting = owner && slice ? dependentsOf(owner.slices, slice.id).length : 0
-      const where = [slice && ticket ? `${slice.id} of ${ticket}` : name, 'on', session.machineName].join(' ')
+      const where = [slice && ticket ? `${slice.id} of ${nameIn(context, ticket)}` : name, 'on', session.machineName].join(' ')
       const said = session.subject && session.subject !== name ? session.subject : ''
       return rowOf({ key: session.id, item: ticket ? context.ids.ofTicket(ticket) : session.id, project: ticket, rule: 'session', bucket: 'blocked', what: 'Waiting in herdr', subject: where, name: slice?.title ?? name, detail: said ? `"${said}"` : 'It stopped to ask you something', since: session.startedAt, blocks: waiting, blocksText: waiting > 0 ? `blocks ${plural(waiting, 'slice')}` : null, effort: '~2 min answer', primary: open('Answer', owner ? `?work=${owner.id}` : session.href) })
     })
@@ -654,7 +709,7 @@ const laterSteps = (context: Context): InboxRow[] => {
     ...(facts.ruleProposals ?? []).map((rule) =>
       rowOf({ key: `rule:${rule.id}`, item: `rule:${rule.id}`, rule: 'make-a-rule', bucket: 'new', what: 'Make it a rule?', subject: '', name: rule.wish, detail: `You asked ${rule.times} times for "${rule.wish}" · ${rule.prs.map((number) => `#${number}`).join(', ')}`, since: rule.at, primary: rule.yes, secondary: [rule.no], signature: rule.id }),
     ),
-    ...reopenedNow(facts).map((item) => rowOf({ key: `reopened:${item.ticket}:${item.by}`, item: context.ids.ofTicket(item.ticket), project: item.ticket, rule: 'reopened', bucket: 'blocked', what: 'Reopened', subject: `${item.ticket} ${item.title}`, name: item.title, detail: item.detail, since: item.at, tone: 'stopped', primary: open('Open', `?item=${encodeURIComponent(featureId(item.ticket))}`), signature: item.by })),
+    ...reopenedNow(facts).map((item) => rowOf({ key: `reopened:${item.ticket}:${item.by}`, item: context.ids.ofTicket(item.ticket), project: item.ticket, rule: 'reopened', bucket: 'blocked', what: 'Reopened', subject: item.title || item.ticket, name: item.title, detail: item.detail, since: item.at, tone: 'stopped', primary: open('Open', `?item=${encodeURIComponent(featureId(item.ticket))}`), signature: item.by })),
   ]
 }
 
@@ -670,8 +725,8 @@ const rank = (row: InboxRow) => (RULE_ORDER.includes(row.rule) ? RULE_ORDER.inde
 const mostBlockingFirst = (left: InboxRow, right: InboxRow) => right.blocks - left.blocks || rank(left) - rank(right) || age(left) - age(right) || left.key.localeCompare(right.key)
 
 export const inboxRows = (facts: InboxFacts): InboxRow[] => {
-  const prs = placesOf(facts)
-  const context: Context = { facts, now: Date.parse(facts.now), ids: idsOfFacts(facts), graph: stackGraph([...prs.values()].map(({ pr }) => pr)), prs, waitingSlices: waitingSlicesOf(facts) }
+  const prs = prPlacesOf(facts)
+  const context: Context = { facts, now: Date.parse(facts.now), ids: idsOfFacts(facts), graph: stackGraph([...prs.values()].map(({ pr }) => pr)), prs, waitingSlices: waitingSlicesOf(facts), places: placesOf(facts.projects, moreTicketsOf(facts)) }
   const queue = queueRows(context)
   const jobs = jobRows(context)
   const rows = [
@@ -690,11 +745,11 @@ export const inboxRows = (facts: InboxFacts): InboxRow[] => {
     ...appRows(context),
     ...laterSteps(context),
   ]
-  return [...new Map(rows.map((row) => [row.key, row])).values()].sort(mostBlockingFirst)
+  return [...new Map(rows.map((row) => [row.key, row])).values()].map(inPlace(context.places, teamsOf(facts.projects))).sort(mostBlockingFirst)
 }
 
 export const inboxOf = (facts: InboxFacts): Inbox => {
-  const isParked = (row: InboxRow) => !SPEAKS_WHILE_WAITING.has(row.rule) && hiddenByWait(facts.waits, { project: row.project ?? '', code: row.pr ? '' : row.item.replace(/^(feature|bug):/, ''), title: row.name })
+  const isParked = (row: InboxRow) => !SPEAKS_WHILE_WAITING.has(row.rule) && hiddenByWait(facts.waits, { project: row.project ?? '', code: row.place.sub?.id ?? '', title: row.name })
   const { shown, snoozed, muted } = splitRows(inboxRows(facts), facts.marks, Date.parse(facts.now))
   const here = shown.filter((row) => !isParked(row))
   const blocked = here.filter((row) => row.bucket === 'blocked')

@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { carryDeskMarks, type InboxMarkError as MarkError, InboxMarkError, type MarkAction, type MarkRequest, readMarks, withMark } from '../src/factory/inboxMarks.ts'
-import { type InboxFacts, inboxOf, inboxRows, type InboxView, noFacts, type SourceFact } from '../src/factory/inbox.ts'
+import { type InboxFacts, inboxOf, inboxRows, moreTicketsOf, strangeTickets, type InboxView, noFacts, type SourceFact } from '../src/factory/inbox.ts'
+import { type MoreTickets, type TicketFamily, teamsOf, ticketNamed } from '../src/factory/projectOf.ts'
 import type { MutedSubject } from '../src/factory/inboxTypes.ts'
 import { workOnMachines } from '../src/factory/placements.ts'
 import { plainSshReason } from '../src/lib/machineHealth.ts'
@@ -36,6 +37,7 @@ import { ruleProposalFacts } from './ruleProposals.ts'
 import { timerStates } from './timers.ts'
 import { openReopened } from './reopenStore.ts'
 import { reopenText } from '../src/factory/reopen.ts'
+import { createFamilies } from './ticketFamilies.ts'
 import { stoppedUpdates } from './updates.ts'
 import { stampOf } from './topics.ts'
 import { activeWaits } from './waits.ts'
@@ -76,6 +78,11 @@ const machineSource = createSource({ name: 'the machines', everyMs: MINUTE, load
 const sessionSource = createSource({ name: 'the herdr sessions', everyMs: 0, load: () => herdrAgents() })
 const noteSource = createSource({ name: 'the notes about the app', everyMs: MINUTE, load: () => loadImprove() })
 
+// Only names hang on it, so it is not among the sources: when Linear does not answer the ids stay, and nothing waits.
+const families = createFamilies()
+let strange: string[] = []
+const familySource = createSource<Record<string, TicketFamily>>({ name: 'the parents of tickets', everyMs: 0, firstWaitMs: 3000, load: () => families(strange) })
+
 const SOURCES = [hubSource, teamSource, machineSource, sessionSource, noteSource]
 
 /* ---------- facts ---------- */
@@ -94,7 +101,7 @@ const projectsDown = (projects: readonly HubProject[]): SourceFact[] => {
   if (failing.length === 0) return []
   const since = downSince.get(source) ?? new Date().toISOString()
   downSince.set(source, since)
-  return [{ source, detail: `${failing.map((project) => project.ticket).join(', ')}: ${failing[0].error}`, since }]
+  return [{ source, detail: `${failing.map((project) => (project.title === project.ticket ? project.ticket : project.title)).join(', ')}: ${failing[0].error}`, since }]
 }
 
 const reviewFileOf = (pr: { repo: string; number: number }) => path.join(DATA_DIR, `${pr.repo.replace('/', '__')}__${pr.number}.review.json`)
@@ -204,6 +211,13 @@ const gatherFacts = async (): Promise<{ facts: InboxFacts; loading: string[] }> 
   const loose = await loosePrs(hub.value ? mine : [], projects, at.getTime())
   for (const status of machines.value?.statuses ?? []) if (status.state === 'ok') machineDownAt.delete(status.id)
   const readings = [hub, team, machines, sessions, notes].map((reading, index) => ({ ...reading, name: SOURCES[index].name }))
+  const teams = teamsOf(projects)
+  const prTickets = Object.fromEntries([...mine, ...(team.value?.asked ?? [])].flatMap((pr) => {
+    const ticket = ticketNamed([pr.title, pr.headRefName], teams)
+    return ticket ? [[prId(pr.repository.nameWithOwner, pr.number), ticket]] : []
+  }))
+  const namedSessions = (sessions.value ?? []).map((session) => ({ ...session, machineName: named.find((machine) => machine.id === session.machine)?.name ?? session.machine ?? '' }))
+  strange = strangeTickets({ projects, work: work.items, alerts: alerts.alerts, sessions: namedSessions, waits, prTickets })
   const facts: InboxFacts = {
     ...noFacts(at.toISOString()),
     projects,
@@ -221,7 +235,9 @@ const gatherFacts = async (): Promise<{ facts: InboxFacts; loading: string[] }> 
     improvements: Object.fromEntries(perProject.map(({ ticket, improvements }) => [ticket, improvements])),
     conversations: perProject.flatMap(({ conversation }) => (conversation ? [{ ticket: conversation.ticket, running: conversation.running, messages: conversation.messages }] : [])),
     waits,
-    sessions: (sessions.value ?? []).map((session) => ({ ...session, machineName: named.find((machine) => machine.id === session.machine)?.name ?? session.machine ?? '' })),
+    sessions: namedSessions,
+    prTickets,
+    families: strange.length > 0 ? ((await familySource.read()).value ?? {}) : {},
     reviewRequests: reviewRequests(team.value?.asked ?? []),
     ...teamWords(mine, team.value?.viewer ?? '', at.getTime()),
     toolNotes: notes.value ? newNotes(notes.value.notes, notes.value.lastReviewAt).filter((note) => notes.value?.handled[noteKey(note)] === undefined) : [],
@@ -336,8 +352,12 @@ export const refreshInbox = async (): Promise<InboxView> => {
   return loadInbox()
 }
 
+// With the projects of the hub this is all `placesOf` needs, so every page names tickets the way the Inbox does.
+const loadMoreTickets = async (): Promise<MoreTickets> => moreTicketsOf((await factsNow()).facts)
+
 export const inboxRoute = async (method: string, url: URL, body: () => Promise<Record<string, unknown>>): Promise<unknown> => {
   if (url.pathname === '/inbox' && method === 'GET') return loadInbox()
+  if (url.pathname === '/inbox/places' && method === 'GET') return loadMoreTickets()
   if (url.pathname === '/inbox/mark' && method === 'POST') return markInbox(await body())
   if (url.pathname === '/inbox/refresh' && method === 'POST') return refreshInbox()
   throw new HttpError(404, 'Unknown Inbox route')

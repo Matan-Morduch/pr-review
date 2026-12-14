@@ -304,7 +304,7 @@ export const bugsSince = async (since: string): Promise<SeenBug[] | null> => {
 }
 
 const TICKET_CODE = /^[A-Z][A-Z0-9]*-\d+$/
-const eachTicket = async <T>(tickets: readonly string[], fields: string): Promise<Record<string, T>> => {
+export const eachTicket = async <T>(tickets: readonly string[], fields: string): Promise<Record<string, T>> => {
   const key = (await readConfig()).linearApiKey
   const asked = [...new Set(tickets)].filter((ticket) => TICKET_CODE.test(ticket)).slice(0, 50)
   if (!key || asked.length === 0) return {}

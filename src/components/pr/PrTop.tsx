@@ -3,6 +3,8 @@ import type { PrData } from '../../api'
 import { Menu } from '../../factory/ui/kit'
 import { type PrCrumbs, shortTitle } from '../../factory/prPlace'
 import { itemLink } from '../../factory/shell/routes'
+import { NamedTicket, ProjectPath } from '../../factory/ui/ProjectPath'
+import { usePlaces } from '../../factory/usePlaces'
 import { prLink } from '../../hub/hub'
 import { keyPressed } from '../../lib/settings'
 import { ActionButton } from '../ActionButton'
@@ -17,12 +19,16 @@ interface TopProps {
 }
 
 export const PrTop = ({ data, crumbs, tickets, onTicket, children }: TopProps) => {
-  const own = crumbs && tickets.includes(crumbs.ticket) ? crumbs.ticket : null
+  const places = usePlaces()
+  const found = places.ofPr({ repo: `${data.ref.owner}/${data.ref.repo}`, number: data.ref.number })
+  const place = found.project || found.sub || tickets.length === 0 ? found : places.of(tickets[0])
+  const also = tickets.filter((id) => id !== place.project?.id && id !== place.sub?.id)
+  const sub = place.sub
   const parts = [
-    ...(crumbs && !own ? [<a key="project" href={itemLink(`feature:${crumbs.project}`)}>{crumbs.ticket}</a>] : []),
-    ...tickets.map((id) => (
+    ...(place.project || sub ? [<ProjectPath key="place" place={place} href={place.project ? itemLink(`feature:${place.project.id}`) : undefined} onSub={sub ? () => onTicket(sub.id) : undefined} />] : []),
+    ...also.map((id) => (
       <button key={id} type="button" onClick={() => onTicket(id)} title="Read the ticket here: description, comments, and what Claude found and did">
-        {id}
+        also <NamedTicket id={id} name={places.nameOf(id)} />
       </button>
     )),
     ...(crumbs?.text ? [<a key="stack" href={itemLink(`feature:${crumbs.project}`)}>{crumbs.text}</a>] : []),

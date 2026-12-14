@@ -9,6 +9,7 @@ import './shell.css'
 
 export interface SoloCrumb {
   label: string
+  title?: string
   href: string
 }
 
@@ -39,7 +40,7 @@ export const SoloBar = ({ crumbs, commands, pin = null }: { crumbs: SoloCrumb[];
           {crumbs.map((crumb, at) => (
             <Fragment key={crumb.href}>
               {at > 0 && <span aria-hidden="true">›</span>}
-              <a href={crumb.href}>{crumb.label}</a>
+              <a href={crumb.href} title={crumb.title}>{crumb.label}</a>
             </Fragment>
           ))}
         </nav>

@@ -65,7 +65,7 @@ export const crumbsOf = (project: Pick<HubProject, 'ticket'> & { prs: StackPr[] 
   const others = project.prs.filter((pr) => pr !== own && pr.state === 'open')
   const child = others.find((pr) => pr.repo === repo && pr.parent === number)
   const next = child ?? nextUp(others)
-  if (own.bug) return { ticket: own.tickets.find((id) => id !== project.ticket) ?? project.ticket, project: project.ticket, text: `bug fix under ${project.ticket}`, next }
+  if (own.bug) return { ticket: own.tickets.find((id) => id !== project.ticket) ?? project.ticket, project: project.ticket, text: 'bug fix', next }
   const stack = project.prs.filter((pr) => !pr.bug && pr.state !== 'closed')
   const slice = SLICE.exec(own.title)?.[1]
   const at = treeRows(stack.filter((pr) => pr.repo === repo)).findIndex((row) => row.pr.number === number)
@@ -79,3 +79,6 @@ export const shortTitle = (title: string): string =>
     .replace(/\s*\[[A-Z][A-Z0-9]*-\d+\]\s*$/, '')
     .replace(/^S\d+[:.\s-]+/, '')
     .trim() || title
+
+// Starts with what tells two tabs apart.
+export const prPageTitle = (title: string, number: number, project?: string): string => [`#${number} ${shortTitle(title)}`, project].filter(Boolean).join(' · ')

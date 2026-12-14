@@ -1,3 +1,4 @@
+import { NOWHERE } from './projectOf'
 import { describe, expect, it } from 'vitest'
 import type { InboxRow } from './inboxTypes'
 import { type Entered, enteredOf, isLookingAt, linkOf, notificationsOf, type NotifyInput } from './notify'
@@ -10,6 +11,7 @@ const row = (number: number, over: Partial<InboxRow> = {}): InboxRow => ({
   key: `merge:${number}`,
   item: `pr:o/r#${number}`,
   project: null,
+  place: NOWHERE,
   pr: { id: `pr:o/r#${number}`, repo: 'o/r', number },
   rule: 'merge-stopped',
   bucket: 'blocked',

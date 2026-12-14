@@ -14,7 +14,7 @@ import { prFactsOf } from './factory/prFacts'
 import { PreReviewNote, usePreReview } from './factory/review/PreReviewNote'
 import { StepTagLine } from './factory/review/StepTags'
 import { useSteps } from './factory/review/useSteps'
-import { type ClaudeView, crumbsOf, placeOf, placeParams, type PrTab, savedTab } from './factory/prPlace'
+import { type ClaudeView, crumbsOf, placeOf, placeParams, prPageTitle, type PrTab, savedTab } from './factory/prPlace'
 import { type PrActionId, prState } from './factory/prState'
 import { STOPPED_BY_YOU } from './factory/runText'
 import { Segmented } from './factory/ui/kit'
@@ -410,7 +410,7 @@ export const App = () => {
       setToast(null)
       if (!samePr) setTimeline(cachedConversation(canonical))
       setTimelineError(null)
-      document.title = `${loaded.pr.title} #${loaded.ref.number}`
+      document.title = prPageTitle(loaded.pr.title, loaded.ref.number)
     }
     const cached = cachedPr(ref)
     const cachedState = cached ? fromWire(cached.viewed) : null
@@ -1214,11 +1214,6 @@ export const App = () => {
     if (!pushed) setToast({ id: Date.now(), message: `Claude finished cycle ${autoOrder.cycle} — no new commits` })
     if (!pushed) review.carryOrder()
   }, [autoOrder, data, loading, refreshing, review.busy, review.replies.asks.length])
-  useEffect(() => {
-    if (!data) return
-    const base = `${data.pr.title} #${data.ref.number}`
-    document.title = review.busy && review.run?.kind === 'review' ? `⏳ ${base}` : base
-  }, [data, review.busy, review.run?.kind])
   const explainFocus = focusWanted && tab === 'walkthrough' && explain.view?.page != null
   const consoleFocus = focusWanted && tab === 'claude' && claudeView === 'chat'
   const filesFocus = focusWanted && tab === 'changes' && showsFiles
@@ -1253,6 +1248,11 @@ export const App = () => {
   const hubRepo = data ? `${data.ref.owner}/${data.ref.repo}` : ''
   const hubProject =
     (data && hub?.projects.find((candidate) => candidate.prs.some((pr) => pr.repo === hubRepo && pr.number === data.ref.number))) || null
+  useEffect(() => {
+    if (!data) return
+    const base = prPageTitle(data.pr.title, data.ref.number, hubProject?.title)
+    document.title = review.busy && review.run?.kind === 'review' ? `⏳ ${base}` : base
+  }, [data, review.busy, review.run?.kind, hubProject?.title])
   const openState = data?.pr.state
   const openSha = data?.pr.headSha
   const openNumber = data?.ref.number
@@ -1607,7 +1607,7 @@ export const App = () => {
     <VerbsProvider value={verbs}>
     <CarryProvider value={carryControl}>
     <div className={`app${drag ? ' dragging' : ''}${loading ? ' loading' : ''}${focus ? ' app-focus' : ''}${filesFocus ? ' app-focus-files' : ''}`}>
-      <SoloBar crumbs={[{ label: 'Inbox', href: placeLink('inbox') }, { label: 'Work', href: placeLink('work') }, ...(hubProject ? [{ label: hubProject.ticket, href: itemLink(`feature:${hubProject.ticket}`) }] : [])]} commands={commands} pin={hubProject ? prKey : null} />
+      <SoloBar crumbs={[{ label: 'Inbox', href: placeLink('inbox') }, { label: 'Work', href: placeLink('work') }, ...(hubProject ? [{ label: hubProject.title, title: `${hubProject.title} (${hubProject.ticket})`, href: itemLink(`feature:${hubProject.ticket}`) }] : [])]} commands={commands} pin={hubProject ? prKey : null} />
 
       {error && <div className="banner banner-error">{error}</div>}
       {saveError && <div className="banner banner-error">Viewed state not saved: {saveError}</div>}

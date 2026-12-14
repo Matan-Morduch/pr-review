@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { setUrlParams, useUrlParam } from '../../lib/urlParam'
 import { timeAgo } from '../../lib/time'
 import { openPage } from '../../lib/pageHistory'
 import { createGate, runGated } from '../../lib/actionGate'
@@ -9,11 +10,17 @@ import type { EventRow } from '../events'
 import { type InboxAction, type InboxRow, type InboxView, type SnoozedRow, withText } from '../inboxTypes'
 import { call, useResource } from '../shell/api'
 import { placeLink } from '../shell/routes'
-import { Btn, Chips, Empty, Group, Label, LinkBtn, Menu, Pill, Row, Sheet, showToast, Strip, Title } from '../ui/kit'
+import { Btn, Empty, Group, Label, LinkBtn, Menu, Row, Sheet, showToast, Strip, Title } from '../ui/kit'
+import { PickList } from '../ui/PickList'
+import { NamedTicket, ProjectPath } from '../ui/ProjectPath'
+import { placeText } from '../projectOf'
+import { usePlaces } from '../usePlaces'
+import { restOfDetail } from '../inboxDesk'
 import { undoEvent } from '../AskNextTime'
 import { policyOfEvent } from '../events'
 import { Notices } from './NoticesList'
 import { SnoozeSheet } from './SnoozeSheet'
+import { choiceOf, countText, FILTER_PARAM, headerText, NO_PROJECT, projectChoices, titleInPlace } from './projectFilter'
 import { awayNews, awayText, readVisit, visitNow } from './away'
 import './inbox.css'
 
@@ -69,6 +76,7 @@ const useAway = () => {
 const Away = () => {
   const { since, close } = useAway()
   const [all, setAll] = useState(false)
+  const places = usePlaces()
   const { data, reload } = useResource<{ events: EventRow[] }>(since ? `/events?by=app&since=${encodeURIComponent(since)}&limit=300` : null, 60_000)
   const events = data?.events ?? []
   const text = awayText(events)
@@ -99,7 +107,7 @@ const Away = () => {
                 key={event.id}
                 tone={/failed|stopped/.test(event.type) ? 'stopped' : 'done'}
                 title={event.text}
-                detail={[event.ticket, event.where, timeAgo(event.at)].filter(Boolean).join(' · ')}
+                detail={[event.ticket && placeText(places.of(event.ticket)), event.where, timeAgo(event.at)].filter(Boolean).join(' · ')}
                 actions={
                   event.undo && (
                     <Btn
@@ -168,7 +176,8 @@ const AnswerBox = ({ row, onSent }: { row: InboxRow; onSent: () => Promise<void>
 export const InboxPage = () => {
   const { inbox: view, error } = useDesk()
   const reload = refreshDesk
-  const [project, setProject] = useState<string | null>(null)
+  const asked = useUrlParam(FILTER_PARAM)
+  const places = usePlaces()
   const [at, setAt] = useState<string | null>(null)
   const [why, setWhy] = useState<ReadonlySet<string>>(new Set())
   const [answering, setAnswering] = useState<string | null>(null)
@@ -178,16 +187,23 @@ export const InboxPage = () => {
 
   const [gate] = useState(() => createGate())
 
-  const rows = [...(view?.blocked ?? []), ...(view?.fresh ?? [])]
-  const projects = useMemo(() => [...new Set(rows.flatMap((row) => (row.project ? [row.project] : [])))].sort(), [view])
-  const picked = project && projects.includes(project) ? project : null
-  const inProject = (row: InboxRow) => picked === null || row.project === picked
+  const choices = useMemo(() => projectChoices(view?.blocked ?? [], view?.fresh ?? []), [view])
+  // In the address, so it survives a reload and the way back from a row, and the Inbox link on the left starts without it.
+  const picked = asked === null || asked === '' ? null : asked === NO_PROJECT ? NO_PROJECT : asked.toUpperCase()
+  const pickedName = picked === null || picked === NO_PROJECT ? { id: '', name: 'No project' } : (choices.find((choice) => choice.value === picked) ?? { id: picked, name: places.nameOf(picked) })
+  const pickProject = (value: string | null) => {
+    setUrlParams({ [FILTER_PARAM]: value })
+    setAllFresh(false)
+    setAt(null)
+  }
+  const all = { blocked: view?.blocked.length ?? 0, fresh: view?.fresh.length ?? 0 }
+  const inProject = (row: InboxRow) => picked === null || choiceOf(row) === picked
   const blocked = (view?.blocked ?? []).filter(inProject)
   const fresh = (view?.fresh ?? []).filter(inProject)
   const shownFresh = allFresh ? fresh : fresh.slice(0, SHOW_FRESH)
   const hidden = fresh.length - shownFresh.length
-  const snoozed = view?.later.snoozed ?? []
-  const muted = view?.later.muted ?? []
+  const snoozed = (view?.later.snoozed ?? []).filter(inProject)
+  const muted = (view?.later.muted ?? []).filter(inProject)
   const walk = [...blocked, ...shownFresh]
 
   const mark = async (row: InboxRow, action: MarkAction, extra: MarkExtra = {}) => {
@@ -264,13 +280,26 @@ export const InboxPage = () => {
       id={row.key}
       selected={row.key === at}
       tone={row.tone}
-      title={row.title}
-      pill={row.project && <Pill>{row.project}</Pill>}
+      title={
+        <span className="sf-inbox-title">
+          <span>{titleInPlace(row.title, row.place)}</span>
+          {row.pr && row.name && (
+            <span className="sf-inbox-name" title={row.name}>
+              {row.name}
+            </span>
+          )}
+        </span>
+      }
       detail={
-        <>
-          <span className={why.has(row.key) ? undefined : 'sf-clamp'}>{row.detail}</span>
-          {[row.since && timeAgo(row.since), row.effort].filter(Boolean).join(' · ')}
-        </>
+        <span className={why.has(row.key) || answering === row.key ? 'sf-inbox-detail whole' : 'sf-inbox-detail'}>
+          <span className="sf-inbox-where">
+            <ProjectPath place={row.place} subTold={row.place.sub !== null && row.place.sub.name !== '' && row.title.includes(row.place.sub.name)} />
+          </span>
+          <span className="sf-inbox-said" title={restOfDetail(row)}>
+            {restOfDetail(row)}
+          </span>
+          <span className="sf-inbox-when">{[row.since && timeAgo(row.since), row.effort].filter(Boolean).join(' · ')}</span>
+        </span>
       }
       why={
         <>
@@ -337,17 +366,24 @@ export const InboxPage = () => {
 
   const laterText = [snoozed.length > 0 && `${snoozed.length} snoozed`, muted.length > 0 && `${muted.length} muted`].filter(Boolean).join(' · ')
   const moreText = [hidden > 0 && `${hidden} more`, laterText && `Later: ${laterText}`].filter(Boolean).join(' · ')
+  const laterDetail = (row: InboxRow, how: string) => [row.pr && row.name, placeText(row.place), how].filter(Boolean).join(' · ')
   const untilText = (row: SnoozedRow) => (row.untilWhat === 'time' && row.until ? snoozeNote(row.until, new Date()) : row.untilWhat === 'replies' ? 'until new replies' : 'until something changes')
 
   return (
     <div className="sf-page">
-      <Title title="Inbox" sub={view && `${blocked.length} blocked on you · ${fresh.length} new`}>
-        {projects.length > 1 && (
-          <Chips
+      <Title title="Inbox" sub={view && headerText({ blocked: blocked.length, fresh: fresh.length }, all, picked !== null)}>
+        {picked !== null && (
+          <Btn look="ghost" onClick={() => pickProject(null)}>
+            Show all projects
+          </Btn>
+        )}
+        {(choices.length > 1 || picked !== null) && (
+          <PickList
             label="Show one project"
-            choices={[{ value: '', label: 'All' }, ...projects.map((ticket) => ({ value: ticket, label: ticket }))]}
-            on={new Set([picked ?? ''])}
-            onToggle={(value) => setProject(value || null)}
+            trigger={picked === null ? <span>All projects</span> : <NamedTicket {...pickedName} />}
+            value={picked ?? ''}
+            choices={[{ value: '', id: '', name: 'All projects', detail: countText(all) }, ...choices.map((choice) => ({ ...choice, detail: countText(choice) }))]}
+            onPick={(value) => pickProject(value || null)}
           />
         )}
       </Title>
@@ -367,7 +403,10 @@ export const InboxPage = () => {
               <Group label="Blocked on you">{blocked.map(line)}</Group>
             </>
           )}
-          {blocked.length === 0 && <Empty title="Nothing waits for you">Questions from Claude, stopped merges and replies to read show up here. {view.loading.length > 0 && `Still reading ${view.loading.join(', ')}.`}</Empty>}
+          {blocked.length === 0 && picked !== null && (
+            <Empty title={`Nothing in ${pickedName.name || pickedName.id} is blocked on you`}>{all.blocked > 0 ? `${all.blocked} in other projects ${all.blocked === 1 ? 'is' : 'are'}.` : 'Nothing in the other projects either.'}</Empty>
+          )}
+          {blocked.length === 0 && picked === null && <Empty title="Nothing waits for you">Questions from Claude, stopped merges and replies to read show up here. {view.loading.length > 0 && `Still reading ${view.loading.join(', ')}.`}</Empty>}
           {(fresh.length > 0 || moreText) && (
             <>
               <Label>New for you</Label>
@@ -403,10 +442,10 @@ export const InboxPage = () => {
         <Sheet title="Later" wide onClose={() => setLater(false)}>
           <Group>
             {snoozed.map((row) => (
-              <Row key={row.key} tone="waiting" title={row.title} detail={untilText(row)} actions={<Btn onClick={() => mark(row, 'unsnooze')}>Bring back</Btn>} />
+              <Row key={row.key} tone="waiting" title={row.title} detail={laterDetail(row, untilText(row))} actions={<Btn onClick={() => mark(row, 'unsnooze')}>Bring back</Btn>} />
             ))}
             {muted.map((row) => (
-              <Row key={row.key} tone="waiting" title={row.title} detail="muted" actions={<Btn onClick={() => mark(row, 'unmute')}>Unmute</Btn>} />
+              <Row key={row.key} tone="waiting" title={row.title} detail={laterDetail(row, 'muted')} actions={<Btn onClick={() => mark(row, 'unmute')}>Unmute</Btn>} />
             ))}
           </Group>
         </Sheet>

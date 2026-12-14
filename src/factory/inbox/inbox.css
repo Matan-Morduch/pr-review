@@ -3,3 +3,23 @@
 .sf-on-hover { display: none; gap: 6px; }
 .sf-row:is(:hover, :focus-within, .selected) .sf-on-hover { display: inline-flex; }
 @media (hover: none) { .sf-on-hover { display: none !important; } }
+/* Two lines on a wide page: what it is, then where it belongs and what was said. "Why is this here?" and an open answer box show all of it. */
+.sf-inbox-title { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+.sf-inbox-title > :first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sf-inbox-name { flex: 1 1 40%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+.sf-inbox-detail { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+.sf-inbox-where { flex: 0 1 auto; min-width: 0; display: inline-flex; color: #d1d1d6; }
+.sf-inbox-where:has(+ .sf-inbox-said:not(:empty)) { max-width: 60%; flex-shrink: 0; }
+.sf-inbox-said { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sf-inbox-when { flex: none; white-space: nowrap; }
+.sf-inbox-when:empty, .sf-inbox-said:empty, .sf-inbox-where:empty { display: none; }
+.sf-inbox-detail.whole { flex-wrap: wrap; row-gap: 2px; }
+.sf-inbox-detail.whole .sf-inbox-where:not(:empty) { max-width: 100%; }
+.sf-inbox-detail.whole .sf-inbox-said { flex-basis: 100%; white-space: normal; order: 3; }
+@media (max-width: 640px) {
+  .sf-inbox-title { flex-wrap: wrap; row-gap: 0; }
+  .sf-inbox-name { flex-basis: 100%; }
+  .sf-inbox-detail { flex-wrap: wrap; row-gap: 0; }
+  .sf-inbox-title > :first-child { white-space: normal; }
+  .sf-inbox-detail .sf-inbox-where:not(:empty) { max-width: 100%; flex-basis: 100%; }
+}
