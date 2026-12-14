@@ -10,12 +10,12 @@
 .sf-side-row:hover { background: rgb(120 120 128 / 22%); }
 .sf-side-row.on, .sf-tree-pr.on { background-color: var(--sf-control); }
 .sf-side-row > .sf-mark { margin-top: 5px; }
-.sf-side-row > a { color: var(--sf-text); min-width: 0; text-decoration: none; }
+.sf-side-row > a:not(.sf-count) { color: var(--sf-text); min-width: 0; text-decoration: none; }
 .sf-side-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.3; }
 .sf-side-row:has(> .sf-count) .sf-side-name { margin-right: 28px; }
 .sf-side-row small { display: block; font-size: 0.82em; color: var(--sf-muted); }
 .sf-side-row small > span { white-space: nowrap; }
-.sf-side-row > .sf-count { position: absolute; right: 6px; top: 4px; background: rgb(255 159 10 / 18%); color: var(--sf-orange); }
+.sf-side-row > .sf-count { text-decoration: none; position: absolute; right: 6px; top: 4px; background: rgb(255 159 10 / 18%); color: var(--sf-orange); }
 .sf-side-caret { height: 22px; color: var(--sf-muted); border-radius: 5px; }
 .sf-side-caret:hover { color: var(--sf-text); background: var(--sf-control); }
 .sf-side-pin { position: absolute; right: 4px; bottom: 2px; width: 22px; height: 20px; display: inline-grid; place-items: center; color: var(--sf-muted); background: #39393c; border-radius: 5px; opacity: 0; }
@@ -40,9 +40,9 @@
 .sf-side-more { align-self: flex-start; margin: 4px 6px; padding: 4px 8px; border-radius: 6px; color: #4aa3ff; }
 .sf-side-more:hover { background: var(--sf-control); }
 .sf-drawer-back { position: fixed; inset: var(--bar) 0 0; z-index: 39; background: rgb(0 0 0 / 45%); }
-.sf-side.sf-drawer { display: flex; position: fixed; inset: var(--bar) auto 0 0; z-index: 40; width: min(88vw, max(300px, var(--side, 250px))); box-shadow: 0 20px 60px rgb(0 0 0 / 60%); }
+.sf-side.sf-drawer { display: flex; position: fixed; inset: var(--bar) auto 0 0; z-index: 40; width: min(88vw, max(300px, var(--side, 264px))); box-shadow: 0 20px 60px rgb(0 0 0 / 60%); }
 .app-focus :is(.sf-drawer, .sf-drawer-back) { top: 0; }
-.pane-resizer-side { position: fixed; top: 44px; left: calc(var(--side, 250px) - 4px); z-index: 19; }
+.pane-resizer-side { position: fixed; top: 44px; left: calc(var(--side, 264px) - 4px); z-index: 19; }
 .sf-app.side-hidden .pane-resizer-side { display: none; }
 @media (hover: none) {
   .sf-side-pin { opacity: 1; }

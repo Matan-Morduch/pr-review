@@ -68,13 +68,16 @@ await scene('the sidebar names every project, and its numbers are the ones of th
   await see('Return an ad-hoc invoice', sideRow('ANCR-5737'))
   await see(/ANCR-5737 · 1\/7 merged/, sideRow('ANCR-5737'))
   await see(/46\/48 merged/, sideRow('ANCR-8052'))
-  await side.getByRole('img', { name: /blocked on you/ }).first().waitFor()
+  await side.getByRole('link', { name: /^\d+ blocked on you$/ }).first().waitFor()
   const [inbox, { projects }] = [await api('/inbox'), await api('/hub')]
+  for (const id of new Set(inbox.blocked.filter((one) => one.item === `feature:${one.project}`).map((one) => one.project))) await sideRow(id).waitFor()
   for (const project of projects) {
     const blocked = inbox.blocked.filter((one) => one.project === project.ticket).length
-    const badge = sideRow(project.ticket).getByRole('img', { name: /blocked on you/ })
+    const badge = sideRow(project.ticket).getByRole('link', { name: /^\d+ blocked on you$/ })
     if (project.ticket !== 'ANCR-7001') same(`${project.ticket} blocked on you`, (await badge.count()) ? await badge.innerText() : '0', String(blocked))
   }
+  await sideRow('ANCR-5737').getByRole('link', { name: /^\d+ blocked on you$/ }).click()
+  await see(/^3 of 7 blocked on you/)
   same('sub-tickets and finished projects as rows', [await sideRow('ANCR-5790').count(), await sideRow('ANCR-7001').count()], [0, 0])
 })
 await scene('a pinned project opens into its PR tree, also after a reload', async () => {

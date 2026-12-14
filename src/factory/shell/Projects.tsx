@@ -8,9 +8,10 @@ import { useFavorites } from '../../hub/useFavorites'
 import { useHub } from '../../hub/useHub'
 import { openPage } from '../../lib/pageHistory'
 import { bugId, featureId } from '../ids'
+import { FILTER_PARAM } from '../inbox/projectFilter'
 import { Mark } from '../ui/kit'
-import { itemLink, prLink } from './routes'
-import { type Current, cutSection, DEEPEST, findProjects, firstFound, isOpen, mergedText, needsOf, needsText, type Pin, projectKey, projectOfCurrent, prSaid, prsText, railStyle, type Said, saidOfPrs, sectionOf, sideProject, type SideProject, sideTitle, topProjects, type TreeAsk, treeOf } from './sideProjects'
+import { itemLink, placeLink, prLink } from './routes'
+import { type Current, cutSection, DEEPEST, findProjects, firstFound, isOpen, mergedText, needsOf, needsText, type Pin, projectKey, projectOfCurrent, prSaid, prsText, railStyle, type Said, saidOfPrs, sectionOf, sideProject, type SideProject, sideTitle, topProjects, type TreeAsk, treeOf, withPlanned } from './sideProjects'
 import { setQuery, toggleAll, toggleMerged, toggleOpen, useSideView } from './useSideView'
 import './projects.css'
 
@@ -147,9 +148,9 @@ const ProjectRow = memo(({ side, open, unfolded, said, current, on, only = null,
         on={on}
         badge={
           needs.blocked > 0 && (
-            <span className="sf-count" role="img" aria-label={`${needs.blocked} blocked on you`} title={`${needs.blocked} blocked on you, as in the Inbox`}>
+            <a className="sf-count" href={placeLink('inbox', { [FILTER_PARAM]: project.ticket })} aria-label={`${needs.blocked} blocked on you`} title={`${needs.blocked} blocked on you: show them in the Inbox`}>
               {needs.blocked}
-            </span>
+            </a>
           )
         }
         open={canOpen ? open : null}
@@ -172,7 +173,7 @@ const Pins = ({ pins, children }: { pins: Pin[]; children: (pin: Pin) => ReactNo
   const move = (key: string, target: string, side: DropSide) => favorites.order(moveNextTo(favorites.items.map(favoriteKey), key, target, side))
   useEffect(() => {
     // Moving the row takes the focus away, and the next ⌥↑ needs it.
-    if (moved.current) list.current?.querySelector<HTMLElement>(`[data-pin="${CSS.escape(moved.current)}"] .sf-side-row > a`)?.focus()
+    if (moved.current) list.current?.querySelector<HTMLElement>(`[data-pin="${CSS.escape(moved.current)}"] .sf-side-row > a:not(.sf-count)`)?.focus()
     moved.current = null
   }, [pins])
   const onKey = (event: KeyboardEvent, key: string) => {
@@ -235,7 +236,7 @@ export const Projects = memo(({ project = null, pr = null, autoFocus = false }: 
   const asked = useDeferredValue(query.trim())
   const [flipped, setFlipped] = useState<{ query: string; keys: string[] }>({ query: '', keys: [] })
   const holder = useRef<HTMLElement>(null)
-  const projects = useMemo(() => topProjects(hub?.projects ?? []), [hub])
+  const projects = useMemo(() => withPlanned(topProjects(hub?.projects ?? []), hub && inbox), [hub, inbox])
   const needs = useMemo(() => needsOf(inbox), [inbox])
   const said = useMemo(() => saidOfPrs(inbox), [inbox])
   const viewing = useMemo(() => projectOfCurrent(projects, { project, pr }), [projects, project, pr])

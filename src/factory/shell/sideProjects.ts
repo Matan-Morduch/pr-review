@@ -1,6 +1,7 @@
 import { type Favorite, favoriteKey, prRef, resolveFavorites, type ShownFavorite } from '../../hub/favorites'
 import { type HubPr, type HubProject, type HubTicket, prFromUrl, STATUS_LABEL } from '../../hub/hub'
 import { isFinished, projectWait } from '../../hub/hubFold'
+import { featureId } from '../ids'
 import type { InboxRow } from '../inboxTypes'
 import { placesOf } from '../projectOf'
 import { toneOfPr } from '../prTone'
@@ -13,6 +14,7 @@ export interface Needs {
   fresh: number
 }
 
+type PlannedRow = Pick<InboxRow, 'project' | 'item' | 'place'>
 type Row = Pick<InboxRow, 'project' | 'pr' | 'tone' | 'what'>
 export interface InboxRows {
   blocked: readonly Row[]
@@ -34,6 +36,15 @@ export const needsOf = (inbox: InboxRows | null): Map<string, Needs> => {
   count(inbox?.blocked ?? [], 'blocked')
   count(inbox?.fresh ?? [], 'fresh')
   return needs
+}
+
+// A feature still being planned is not tracked yet, so only its Inbox rows know it. It needs you like any other project.
+export const withPlanned = (projects: readonly HubProject[], inbox: { blocked: readonly PlannedRow[]; fresh: readonly PlannedRow[] } | null): HubProject[] => {
+  const known = new Set(projects.flatMap((project) => [project.ticket, ...project.tickets.map((ticket) => ticket.id)]))
+  const planned = new Map<string, HubProject>()
+  for (const { project, item, place } of [...(inbox?.blocked ?? []), ...(inbox?.fresh ?? [])])
+    if (project !== null && !known.has(project) && item === featureId(project)) planned.set(project, { ticket: project, title: place.project?.name || project, url: '', tickets: [], prs: [], teamPrs: [], error: null })
+  return [...projects, ...planned.values()]
 }
 
 // A sub-ticket you also track by itself is shown under its project, unless that project is finished and out of sight.

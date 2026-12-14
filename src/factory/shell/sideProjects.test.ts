@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { HubPr, HubProject, HubTicket, PrStatus } from '../../hub/hub'
 import { prRef } from '../../hub/favorites'
-import { cutSection, findProjects, firstFound, isOpen, mergedText, needsOf, prSaid, projectOfCurrent, readView, saidOfPrs, sectionOf, sideProject, sideTitle, topProjects, type Tree, treeOf } from './sideProjects'
+import { cutSection, findProjects, firstFound, isOpen, mergedText, needsOf, prSaid, projectOfCurrent, readView, saidOfPrs, sectionOf, sideProject, sideTitle, topProjects, type Tree, treeOf, withPlanned } from './sideProjects'
 
 const REPO = 'anchor-g/mono'
 const pr = (number: number, over: Partial<HubPr> = {}): HubPr => ({ repo: REPO, number, title: `Part ${number}`, url: '', author: 'alex', state: 'open', draft: false, baseRef: '', headRef: '', headSha: '', additions: 1, deletions: 1, mergedAt: null, tickets: [], parent: null, status: 'ready', detail: '', behindParent: false, hasSession: false, ...over })
@@ -28,6 +28,12 @@ describe('what a project needs', () => {
     expect(topProjects([child, project('A-1', 'Returns', [], [ticket('A-3', 'Import')])]).map((entry) => entry.ticket)).toEqual(['A-1'])
     const over = finished('A-1', 'Returns')
     expect(topProjects([child, { ...over, tickets: [...over.tickets, ticket('A-3', 'Import')] }]).map((entry) => entry.ticket)).toEqual(['A-3', 'A-1'])
+  })
+
+  it('a feature still being planned is a project too; a row about something else adds none', () => {
+    const planned = (id: string, item: string) => ({ project: id, item, place: { project: { id, name: 'Resend invoices' }, sub: null } })
+    const all = withPlanned(projects, { blocked: [planned('A-9', 'feature:A-9'), planned('A-1', 'feature:A-1'), planned('A-8', 'bug:A-80')], fresh: [] })
+    expect(all.map((entry) => `${entry.ticket} ${entry.title}`)).toEqual(['A-1 Returns', 'A-3 Import', 'A-9 Resend invoices'])
   })
 
   it('the mark says why', () => {

@@ -1,4 +1,4 @@
-.sf-app { display: grid; grid-template-columns: var(--side, 250px) minmax(0, 1fr); grid-template-rows: 44px minmax(0, 1fr); height: 100dvh; background: var(--sf-bg); }
+.sf-app { display: grid; grid-template-columns: var(--side, 264px) minmax(0, 1fr); grid-template-rows: 44px minmax(0, 1fr); height: 100dvh; background: var(--sf-bg); }
 .sf-bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 0 14px; background: #2a2a2c; border-bottom: 1px solid #000; }
 .sf-bar b { color: var(--sf-muted); font-size: 0.93em; }
 .sf-bar .sf-open { margin-left: auto; width: min(340px, 50vw); background: var(--sf-control); border-radius: 7px; padding: 4px 12px; color: #c7c7cc; text-align: left; min-height: 30px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
