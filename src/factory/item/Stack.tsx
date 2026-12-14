@@ -4,7 +4,7 @@ import { restackPrompt } from '../../hub/prompts'
 import { useHub } from '../../hub/useHub'
 import { keepingPrs } from '../../hub/hub'
 import { call } from '../shell/api'
-import type { ItemAction, ItemDetail, RowFilter, StackRow } from '../itemTypes'
+import type { ItemAction, ItemDetail, RowFilter, StackRow, TicketRow } from '../itemTypes'
 import { ROW_FILTERS, STAGE_LABEL, STAGES } from '../itemTypes'
 import { Btn, Chips, Label, LinkBtn, Mark, Pill, Segmented, Sheet, showToast, Strip, Switch } from '../ui/kit'
 import { stackPrs, updatePlan } from '../itemFeature'
@@ -13,18 +13,22 @@ import { useKept } from './store'
 
 const nameOf = (row: StackRow) => [row.label, row.number === null ? '' : `#${row.number}`].filter(Boolean).join(' ')
 
-const Row = ({ row, depth, act }: { row: StackRow; depth: number; act: (action: ItemAction) => unknown }) => (
+const Row = ({ row, depth, act, ticket }: { row: StackRow; depth: number; ticket?: TicketRow; act: (action: ItemAction) => unknown }) => (
   <li className="sf-row sf-stack-row" style={{ '--depth': depth } as React.CSSProperties} data-row={row.id}>
     <Mark tone={row.tone} />
     <div>
-      {row.href ? (
-        <a className="sf-row-title" href={row.href}>
-          {[row.label, row.title].filter(Boolean).join(' ')}
-        </a>
-      ) : (
-        <span className="sf-row-title">{[row.label, row.title].filter(Boolean).join(' ')}</span>
-      )}{' '}
-      <span className="sf-row-detail">{[row.number === null ? '' : `#${row.number}`, row.additions + row.deletions > 0 ? `+${row.additions} −${row.deletions}` : '', row.draft ? 'draft' : '', row.detail].filter(Boolean).join(' · ')}</span>
+      <div className="sf-row-head">
+        {row.href ? (
+          <a className="sf-row-title" href={row.href} title={row.fullTitle ?? row.title}>
+            {[row.label, row.title].filter(Boolean).join(' ')}
+          </a>
+        ) : (
+          <span className="sf-row-title" title={row.title}>
+            {[row.label, row.title].filter(Boolean).join(' ')}
+          </span>
+        )}
+      </div>
+      <div className="sf-row-detail">{[row.number === null ? '' : `#${row.number}`, row.additions + row.deletions > 0 ? `+${row.additions} −${row.deletions}` : '', row.draft ? 'draft' : '', row.detail].filter(Boolean).join(' · ')}{ticket && <> · <NamedTicket id={ticket.id} name={ticket.title} /></>}</div>
     </div>
     <div className="sf-row-actions">
       <Pill tone={row.behind ? 'stopped' : row.tone === 'waiting' ? undefined : row.tone}>{row.behind ? 'Behind' : row.statusText}</Pill>
@@ -62,12 +66,16 @@ const TicketGroup = ({ ticket, rows, item, act }: { ticket: string | null; rows:
       <li className="sf-row sf-ticket-head">
         <Mark tone={done ? 'done' : 'waiting'} />
         <div>
-          <span className="sf-row-title">{found ? <NamedTicket id={found.id} name={found.title} /> : 'On the project itself'}</span>{' '}
-          <span className="sf-row-detail">{[found?.state, `${rows.length} PR${rows.length === 1 ? '' : 's'}`, merged > 0 ? `${merged} merged` : ''].filter(Boolean).join(' · ')}</span>
+          <div className="sf-row-head">
+            <span className="sf-row-title">{found ? <NamedTicket id={found.id} name={found.title} /> : 'On the project itself'}</span>
+          </div>
+          <div className="sf-row-detail">{[found?.state, `${rows.length} PR${rows.length === 1 ? '' : 's'}`, merged > 0 ? `${merged} merged` : ''].filter(Boolean).join(' · ')}</div>
         </div>
-        <button type="button" className="sf-btn ghost" aria-expanded={open} onClick={() => setOpen(!open)} data-repeat>
-          {open ? 'Hide' : 'Show'}
-        </button>
+        <div className="sf-row-actions">
+          <button type="button" className="sf-btn ghost" aria-expanded={open} onClick={() => setOpen(!open)} data-repeat>
+            {open ? 'Hide' : 'Show'}
+          </button>
+        </div>
       </li>
       {open && rows.map((row) => <Row key={row.id} row={row} depth={1 + (depths.get(row.id) ?? 0)} act={act} />)}
     </>
@@ -150,9 +158,9 @@ export const Stack = ({ item, act, updating, setUpdating }: { item: ItemDetail; 
   const groups = [...new Set(rows.map(ticketOf))].sort((left, right) => Number(left === null) - Number(right === null))
   const stages = [...STAGES, 'done' as const].map((stage) => ({ stage, rows: rows.filter((row) => row.stage === stage) })).filter((group) => group.rows.length > 0)
   const list = (group: StackRow[], flat: boolean) => (
-    <ul className="sf-group">
+    <ul className="sf-group sf-lines">
       {group.map((row) => (
-        <Row key={row.id} row={row} depth={flat ? 0 : (depths.get(row.id) ?? 0)} act={act} />
+        <Row key={row.id} row={row} depth={flat ? 0 : (depths.get(row.id) ?? 0)} ticket={item.tickets.find((ticket) => ticket.id === ticketOf(row))} act={act} />
       ))}
     </ul>
   )
@@ -184,7 +192,7 @@ export const Stack = ({ item, act, updating, setUpdating }: { item: ItemDetail; 
       )}
       {view === 'stage' ? (
         stages.map((group) => (
-          <div key={group.stage}>
+          <div key={group.stage} className="sf-stage">
             <Label>
               {group.stage === 'done' ? 'Finished' : STAGE_LABEL[group.stage]} · {group.rows.length}
             </Label>
@@ -192,7 +200,7 @@ export const Stack = ({ item, act, updating, setUpdating }: { item: ItemDetail; 
           </div>
         ))
       ) : tickets === 'on' && prs > 0 ? (
-        <ul className="sf-group">
+        <ul className="sf-group sf-lines">
           {groups.map((ticket) => (
             <TicketGroup key={ticket ?? 'own'} ticket={ticket} rows={rows.filter((row) => ticketOf(row) === ticket)} item={item} act={act} />
           ))}

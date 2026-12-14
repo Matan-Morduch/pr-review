@@ -58,6 +58,7 @@ await scene('The hand-over sheet fits', async () => {
   await dialog.getByRole('button', { name: 'Cancel' }).click()
 })
 await scene('The chat is under the page, and can be typed in', async () => {
+  await page.getByRole('button', { name: 'Open the conversation' }).click()
   const box = page.getByLabel('Message')
   await box.scrollIntoViewIfNeeded()
   await box.fill('From my phone')

@@ -15,7 +15,8 @@ import { listWaits } from './waits.ts'
 import { listWork, loadWork, runStep, stopWork, unqueueMessage } from './work.ts'
 import { aboutJob } from '../src/factory/activity/runNames.ts'
 import { placesOf } from '../src/factory/projectOf.ts'
-import { bareTitle, type DailyRow, canOf, type MachineRow, placeOfRun, type RunRow, runWhat, waitsForText } from '../src/factory/activity/activityView.ts'
+import { type DailyRow, canOf, type MachineRow, placeOfRun, type RunRow, runWhat, waitsForText } from '../src/factory/activity/activityView.ts'
+import { shortPrTitle } from '../src/lib/prTitle.ts'
 import type { AppEvent } from '../src/factory/events.ts'
 import { runEnd } from '../src/factory/runText.ts'
 import { tierOf } from '../src/lib/runPolicy.ts'
@@ -115,7 +116,7 @@ const projectsNow = async () => {
   return projects
 }
 const prTitles = (projects: Awaited<ReturnType<typeof projectsNow>>) =>
-  new Map(projects.flatMap((project) => project.prs.map((pr) => [`${pr.repo}#${pr.number}`.toLowerCase(), { title: bareTitle(pr.title), ticket: project.ticket }] as const)))
+  new Map(projects.flatMap((project) => project.prs.map((pr) => [`${pr.repo}#${pr.number}`.toLowerCase(), { title: shortPrTitle(pr.title), ticket: project.ticket }] as const)))
 
 const listRuns = async (): Promise<RunRow[]> => {
   const now = Date.now()

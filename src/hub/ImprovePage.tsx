@@ -237,7 +237,7 @@ export const ImproveContent = () => {
         </div>
         <p className="muted hub-lead">
           Every note you wrote under a step in “Notes for improving the tool”, from all PRs. The feedback review sends the notes that are not in History to
-          Claude on this Mac, inside the tool’s own repo, together with how each review session went and the tool’s current rules. It answers with ideas
+          Claude on the server of this app, inside its own repo, together with how each review session went and the tool’s current rules. It answers with ideas
           and changes nothing until you tell it to implement something. Once a note is dealt with, move it to History.
         </p>
         <div className="tabs improve-tabs" role="tablist" aria-label="Improve the tool">

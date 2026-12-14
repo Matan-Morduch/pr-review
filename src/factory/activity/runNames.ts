@@ -1,7 +1,8 @@
 import { type HubPr, TICKET_ID } from '../../hub/hub'
 import type { Job } from '../../hub/jobs'
 import type { Place, Places } from '../projectOf'
-import { bareTitle, type RunRow } from './activityView'
+import { shortPrTitle } from '../../lib/prTitle'
+import type { RunRow } from './activityView'
 
 export interface RunAbout {
   on: string
@@ -17,7 +18,7 @@ export const aboutJob = (job: Pick<Job, 'subject' | 'input'>, prs: readonly Pick
   if (number) {
     const pr = prs.find((candidate) => candidate.number === Number(number))
     const bugs = (job.input.bugs ?? '').split(/[\s,]+/).filter((id) => TICKET_ID.test(id))
-    return { on: [code, pr ? bareTitle(pr.title) : title].filter(Boolean).join(' '), about: bugs.length === 1 ? bugs[0] : null, pr: pr ? `${pr.repo}#${pr.number}` : null }
+    return { on: [code, pr ? shortPrTitle(pr.title) : title].filter(Boolean).join(' '), about: bugs.length === 1 ? bugs[0] : null, pr: pr ? `${pr.repo}#${pr.number}` : null }
   }
   if (TICKET_ID.test(code)) return { on: title || places.nameOf(code) || code, about: code, pr: null }
   return { on: title || code, about: null, pr: null }

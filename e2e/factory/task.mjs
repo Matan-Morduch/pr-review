@@ -59,7 +59,8 @@ await scene('A command that must run as you: the exact command, and where it run
 })
 await scene('The report: what is done, what is left, and the PR', async () => {
   await next.getByRole('link', { name: 'Review #14700' }).waitFor({ timeout: 30_000 })
-  await see(/71 fewer violations.*Left: 6 rules/, next)
+  await see(/71 fewer violations/, next)
+  await see(/Left: 6 rules/, page.getByLabel('Report'))
   await page.locator('.sf-track li[aria-current]').getByText('Review').waitFor()
   await next.getByRole('link', { name: 'Review #14700' }).click()
   await page.waitForURL(/pr=/)

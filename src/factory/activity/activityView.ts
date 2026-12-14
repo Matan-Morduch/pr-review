@@ -1,6 +1,7 @@
 import type { Tone } from '../ui/kit'
 import type { EventRow } from '../events'
 import type { Measures } from '../measures'
+import { shortPrTitle } from '../../lib/prTitle'
 import { missedText, missedTimers } from '../watchdog'
 
 export type RunState = 'running' | 'queued' | 'done' | 'failed' | 'stopped'
@@ -133,9 +134,6 @@ export const moneyText = (value: number): string => (value === 0 ? '$0' : value 
 
 export const runTone = (run: Pick<RunRow, 'state' | 'needsYou'>): Tone => (run.state === 'running' ? (run.needsYou ? 'you' : 'moving') : run.state === 'queued' ? 'waiting' : run.state === 'done' ? 'done' : 'stopped')
 
-// Our PR titles end with the ticket, which the row says already.
-export const bareTitle = (title: string): string => title.replace(/\s*\[[A-Z][A-Z0-9]*-\d+\]\s*$/, '')
-
 export const runTitle = (run: Pick<RunRow, 'what' | 'on'>): string => joined([run.what, run.on])
 
 const toolText = (tools: number | null) => tools !== null && tools > 0 && `${tools} tool call${s(tools)}`
@@ -218,7 +216,7 @@ export const timerLine = (timer: TimerRow, now: number, more = ''): Line => {
   if (timer.error) return { tone: 'stopped', title: `${timer.label}: the last tick failed`, detail: joined([timer.error, last, more]) }
   if (!timer.running) return { tone: 'waiting', title: timer.label, detail: joined(['off on this server', timer.lastAt && last, more]) }
   const left = timer.nextAt ? Date.parse(timer.nextAt) - now : 0
-  return { tone: 'done', title: timer.label, detail: joined([last, left > 0 ? `next in ${lastedFor(left)}` : 'next now', more]) }
+  return { tone: timer.lastAt ? 'done' : 'waiting', title: timer.label, detail: joined([last, left > 0 ? `next in ${lastedFor(left)}` : 'next now', more]) }
 }
 
 export const sortTimers = <T extends TimerRow>(timers: readonly T[], now: number): T[] => {
@@ -270,6 +268,7 @@ export const mergeLines = (entries: readonly QueueRow[], now: number): { lines: 
   const order = (line: MergeLine) => (line.entry === current ? 0 : 1)
   const merged = entries
     .filter((entry) => entry.state === 'merged')
+    .sort((left, right) => (right.mergedAt ?? '').localeCompare(left.mergedAt ?? ''))
     .map((entry): MergeLine => ({ entry, tone: 'done', pill: 'Merged', detail: entry.mergedAt ? `merged ${clockText(entry.mergedAt, now)}` : entry.note, steps: [] }))
   return { lines: [...lines.sort((left, right) => order(left) - order(right)), ...stopped], merged }
 }
@@ -289,7 +288,7 @@ export interface RolloutRow {
 }
 
 export const rolloutLine = (rollout: RolloutRow, now: number): Line => {
-  const title = joined([`#${rollout.number}`, bareTitle(rollout.title)])
+  const title = joined([`#${rollout.number}`, shortPrTitle(rollout.title)])
   const merged = `merged ${clockText(rollout.mergedAt, now)}`
   if (rollout.state === 'on-demo') return { tone: 'done', title, detail: joined(['on demo', merged]) }
   const next = Date.parse(rollout.nextCheckAt) > now ? `next check ${clockText(rollout.nextCheckAt, now)}` : 'checks again soon'
@@ -473,7 +472,7 @@ export const measureLines = ({ thisWeek, lastWeek }: WeekAnswer): MeasureLine[] 
     line('Clicks per PR', (week) => orNone(week.clicksPerPr, roundText), 'from opening to merged, the middle PR'),
     line('Wait in the Inbox', (week) => orNone(week.blockedWaitMs, lastedFor), 'how long a Blocked on you item waits, the middle one'),
     line('Check on demo fail rate', demo, thisWeek.demoChecks > 0 ? `${thisWeek.demoFailed} of ${thisWeek.demoChecks} checks found the bug still there` : 'fixes that did not work on demo'),
-    line('Cost per merged PR', (week) => orNone(week.costPerMergedPr, moneyText), `${moneyText(thisWeek.cost)} for ${thisWeek.runs} run${s(thisWeek.runs)}, ${thisWeek.mergedPrs} PR${s(thisWeek.mergedPrs)} merged`),
+    line('Cost per merged PR', (week) => orNone(week.costPerMergedPr, moneyText), `${moneyText(thisWeek.cost)} for ${thisWeek.runs} run${s(thisWeek.runs)} and ${thisWeek.mergedPrs} merge${s(thisWeek.mergedPrs)} in the log of this app`),
     line('Double runs', (week) => String(week.doubleRuns), 'the same work started twice', thisWeek.doubleRuns > 0),
   ]
 }
@@ -496,4 +495,4 @@ export const ciToday = (runs: readonly { status: string | null; run_started_at?:
   return { waiting, minutes: Math.round(ms / MINUTE), more: total > runs.length }
 }
 
-export const ciText = (ci: CiToday | null): string => (ci ? `CI ${ci.waiting} run${s(ci.waiting)}, ${ci.more ? 'over ' : ''}${ci.minutes} min` : '')
+export const ciText = (ci: CiToday | null): string => (ci ? joined([`${ci.more ? 'over ' : ''}${ci.minutes} min`, ci.waiting > 0 && `${ci.waiting} wait${ci.waiting === 1 ? 's' : ''}`]) : '')

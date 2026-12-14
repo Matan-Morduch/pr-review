@@ -27,5 +27,5 @@
 .sf-form input[type='time'] { color-scheme: dark; }
 @media (max-width: 760px) {
   .sf-sections { grid-template-columns: minmax(0, 1fr); }
-  .sf-sections > nav { flex-direction: row; overflow-x: auto; position: static; }
+  .sf-sections > nav { flex-flow: row wrap; position: static; }
 }

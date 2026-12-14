@@ -214,7 +214,7 @@ const LinearAccess = () => {
         → Settings → Security &amp; access → Personal API keys.
       </div>
       <div className="setting-text muted">
-        {connected ? 'A key is saved. It is stored only on this Mac, in data/config.json, and is never shown again.' : 'The key is stored only on this Mac, in data/config.json.'}
+        {connected ? 'A key is saved. It is stored only on the server, in data/config.json, and is never shown again.' : 'The key is stored only on the server, in data/config.json.'}
       </div>
       <div className="linear-row">
         <input

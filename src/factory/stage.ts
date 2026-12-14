@@ -1,3 +1,4 @@
+import { firstSentence } from '../lib/firstSentence'
 import type { HubPr, PrStatus } from '../hub/hub'
 import { type Rollout } from '../hub/automation'
 import { prId } from './ids'
@@ -128,7 +129,7 @@ export const nextOf = (candidates: readonly Candidate[], extra: readonly string[
   const [first, ...rest] = [...candidates].sort(mostBlocking)
   if (!first) return { who: 'nobody', tone: 'waiting', text: 'Idle: nobody is moving it', sub: extra.join(' · '), action: null, more: [] }
   const others = rest.filter((candidate) => candidate.who === 'you').length
-  const sub = [first.sub ?? '', others > 0 ? `+${others} more for you` : '', ...extra].filter(Boolean).join(' · ')
+  const sub = [firstSentence(first.sub ?? ''), others > 0 ? `+${others} more for you` : '', ...extra].filter(Boolean).join(' · ')
   const blocks = first.blocks ?? 0
   return { who: first.who, tone: first.tone ?? toneOf(first.who), text: `${leadOf(first)}${blocks > 0 ? ` · blocks ${blocks}` : ''}`, sub, action: first.action ?? null, more: first.more ?? [] }
 }

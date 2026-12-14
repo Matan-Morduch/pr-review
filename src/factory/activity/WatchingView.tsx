@@ -42,7 +42,7 @@ export const WatchingView = () => {
     <>
       <Label>Watching · every timer, last and next tick</Label>
       <Trouble error={timers.error ?? watching.error} />
-      <Group label="Timers">
+      <Group lines label="Timers">
         {sortTimers(timers.data?.timers ?? [], now).map((timer) => (
           <LineRow key={timer.name} id={`timer:${timer.name}`} line={timerLine(timer, now, more[timer.name])}>
             {byHand[timer.name]}
@@ -56,7 +56,7 @@ export const WatchingView = () => {
           {arrived.length > 1 && <Btn look="ghost" onClick={() => rolloutsAct(arrived, 'hide')}>Clear all on demo</Btn>}
         </div>
       </div>
-      <Group label="Rollouts">
+      <Group lines label="Rollouts">
         {rollouts.length === 0 && <Row title="No merged fix is on its way to demo" />}
         {rollouts.map((rollout) => (
           <LineRow key={rollout.id} place={rollout.bugTickets.length === 1 ? places.of(rollout.bugTickets[0], rollout.ticket) : places.of(rollout.ticket)} id={`rollout:${rollout.id}`} line={rolloutLine(rollout, now)} href={`?pr=${encodeURIComponent(`${rollout.repo}#${rollout.number}`)}`}>
@@ -67,7 +67,7 @@ export const WatchingView = () => {
       </Group>
       <Label>Waits · {waits.length}</Label>
       <Trouble error={watching.data?.waitsError ?? null} />
-      <Group label="Waits">
+      <Group lines label="Waits">
         {waits.length === 0 && <Row title="You are not waiting for anybody" />}
         {waits.map((wait) => (
           <LineRow key={wait.ticket} place={places.of(wait.ticket)} id={`wait:${wait.ticket}`} line={waitLine(wait, now)}>
@@ -84,7 +84,7 @@ export const WatchingView = () => {
       {daily.length > 0 && (
         <>
           <Label>Scheduled reads</Label>
-          <Group label="Scheduled reads">
+          <Group lines label="Scheduled reads">
             {daily.map((row) => (
               <LineRow key={`${row.kind}-${row.ticket}`} place={places.of(row.ticket)} id={`daily:${row.kind}:${row.ticket}`} line={dailyLine(row, now)}>
                 <Btn onClick={() => act(`/jobs?ticket=${row.ticket}`, { kind: row.kind, subject: row.ticket, input: {} }, 'Started. It shows under Now.')}>{row.kind === 'spec-sync' ? 'Compare now' : 'Scan now'}</Btn>

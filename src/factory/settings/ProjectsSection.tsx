@@ -10,6 +10,7 @@ import { call, useResource } from '../shell/api'
 import { itemLink } from '../shell/routes'
 import { Btn, Empty, Group, Label, Pill, Row, showToast } from '../ui/kit'
 import { Field, FormSheet, messageOf, saveOr, useLoaded } from './parts'
+import { personName } from '../handOver'
 import type { ProjectRow, ProjectsView } from './projects'
 
 const TICKET = /^[A-Z][A-Z0-9]{0,9}-\d{1,7}$/
@@ -137,7 +138,7 @@ export const Projects = () => {
     await refresh()
   }
   const detail = (project: ProjectRow) =>
-    [`Machine ${machines.nameOf(project.machine)}`, project.slackChannel ? `Slack ${project.slackChannel}` : 'no Slack channel', project.fullstack ? `fullstack developer ${project.fullstack}` : 'no fullstack developer', project.area ? `tag ${AREA_LABEL[project.area]}` : null].filter(Boolean).join(' · ')
+    [`Machine ${machines.nameOf(project.machine)}`, project.slackChannel ? `Slack ${project.slackChannel}` : 'no Slack channel', project.fullstack ? `fullstack developer ${personName(project.fullstack)}` : 'no fullstack developer', project.area ? `tag ${AREA_LABEL[project.area]}` : null].filter(Boolean).join(' · ')
   const edited = data?.projects.find((project) => project.ticket === editing)
   return (
     <>
@@ -148,7 +149,7 @@ export const Projects = () => {
       {view.error && !data && <Empty title="The projects could not be read">{view.error}</Empty>}
       {data && data.projects.length === 0 && <Empty title="No projects yet">Add the Linear ticket you work on. Its PRs and sub-tickets show up by themselves.</Empty>}
       {data && data.projects.length > 0 && (
-        <Group label="Projects">
+        <Group lines label="Projects">
           {data.projects.map((project) => (
             <Row
               key={project.ticket}
@@ -175,7 +176,7 @@ export const Projects = () => {
       {data && data.archived.length > 0 && (
         <>
           <Label>Archived</Label>
-          <Group label="Archived projects">
+          <Group lines label="Archived projects">
             {data.archived.map((project) => (
               <Row
                 key={project.ticket}

@@ -91,6 +91,8 @@ export interface StackRow {
   kind: 'pr' | 'slice'
   label: string
   title: string
+  fullTitle?: string
+  mergedAt?: string | null
   repo: string | null
   number: number | null
   parent: number | null

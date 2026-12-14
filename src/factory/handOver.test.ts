@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { draftOf, handOverRows, messageFor, withTicket } from './handOver'
+import { draftOf, handOverRows, messageFor, withTicket, personName } from './handOver'
 
 const finding = { summary: 'The form drops a leading 0.', example: '' }
 const draft = draftOf({ title: 'Save crashes', ticket: null }, finding, 'https://x.slack.com/archives/C1/p1', 'Dana Front')
@@ -19,4 +19,11 @@ test('the message always names the ticket', () => {
 test('a bug with a ticket gets no second one', () => {
   expect(handOverRows(null)).toEqual(['ticket', 'assign', 'dm'])
   expect(handOverRows('AB-1')).toEqual(['assign', 'dm'])
+})
+
+test('a person whom Linear knows only by address is still called by name', () => {
+  expect(personName('meital@acme.com')).toBe('Meital')
+  expect(personName('noa.j@acme.com')).toBe('Noa')
+  expect(personName('Dana Front')).toBe('Dana Front')
+  expect(draftOf({ title: 'x', ticket: 'AB-1' }, null, null, 'meital@acme.com').message).toMatch(/^Hi Meital, /)
 })

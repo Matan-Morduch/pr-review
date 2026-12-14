@@ -7,5 +7,15 @@
 .sf-prbar i.stopped { background: var(--sf-red); }
 .sf-work-error { color: var(--sf-red); }
 .sf-work-group { display: flex; flex-direction: column; gap: 12px; }
+.sf-this-app h1 { font-size: 1.2em; }
+.sf-this-app .improve-note-head { flex-wrap: wrap; }
+.sf-this-app .improve-note-where { flex-basis: 70%; }
 .sf-this-app .hub-page { max-width: none; margin: 0; padding: 0; }
-@media (max-width: 640px) { .sf-prbar { width: 80px; } .sf-kind { min-width: 0; flex-direction: column; } }
+@media (max-width: 640px) {
+  .sf-prbar { width: 80px; }
+  .sf-kind { min-width: 62px; flex-direction: column; align-self: start; padding-top: 4px; }
+  /* The line below the title says who is next. */
+  .sf-who, .sf-row-actions:not(:has(> :not(.sf-who))) { display: none; }
+}
+@media (max-width: 900px) { .sf-this-app .improve-notes { position: static; max-height: none; } }
+@media (max-width: 640px) { .sf-row-actions .sf-pick-list { left: 0; right: auto; width: min(320px, calc(100vw - 84px)); } }

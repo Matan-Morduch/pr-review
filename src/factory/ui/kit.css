@@ -40,18 +40,26 @@
 .sf-muted { color: var(--sf-muted); }
 .sf-label { font-size: 0.9em; font-weight: 600; color: var(--sf-muted); margin: 6px 2px -4px; }
 .sf-group { background: var(--sf-card); border-radius: 10px; overflow: hidden; margin: 0; padding: 0; list-style: none; }
+/* An open list may hang below the last row. */
+.sf-group:has(.sf-pick-list, .sf-menu-list) { overflow: visible; }
 .sf-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 9px 14px; border-top: 1px solid var(--sf-line); }
 .sf-row:first-child { border-top: 0; }
 .sf-row.selected { background: rgb(10 132 255 / 20%); }
 .sf-row-title { font-weight: 600; color: inherit; overflow-wrap: anywhere; }
 .sf-row-detail { color: var(--sf-muted); font-size: 0.93em; overflow-wrap: anywhere; }
 .sf-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.sf-lines .sf-row-head { display: flex; gap: 0 8px; align-items: baseline; min-width: 0; }
+.sf-lines .sf-row-head > :not(.sf-row-title) { flex: none; }
+.sf-lines :is(.sf-row-title, .sf-row-detail, .sf-row-why) { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sf-lines .sf-clamp { display: -webkit-box; white-space: normal; }
+.sf-lines .sf-open :is(.sf-row-title, .sf-row-detail) { display: block; white-space: pre-wrap; }
 .sf-row-why { color: var(--sf-muted); font-size: 0.86em; margin-top: 2px; }
 .sf-row-actions { display: flex; gap: 6px; align-items: center; }
 .sf-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .sf-chip { background: var(--sf-card); border-radius: 999px; padding: 3px 11px; white-space: nowrap; min-height: 26px; }
 .sf-chip[aria-pressed='true'] { background: var(--sf-text); color: #1c1c1e; }
 .sf-seg { display: inline-flex; gap: 2px; background: var(--sf-card); border-radius: 8px; padding: 2px; }
+.sf-sheet .sf-seg { flex-wrap: wrap; align-self: flex-start; }
 .sf-seg button { padding: 4px 12px; border-radius: 6px; color: var(--sf-muted); }
 .sf-seg button[aria-pressed='true'] { background: #48484a; color: var(--sf-text); }
 .sf-seg button:disabled { opacity: 0.45; cursor: default; }
@@ -73,7 +81,7 @@
 .sf-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
 .sf-stat { background: var(--sf-card); border-radius: 10px; padding: 10px 14px; }
 .sf-stat b { display: block; font-size: 1.4em; }
-.sf-overlay { position: fixed; inset: 0; background: rgb(0 0 0 / 45%); z-index: 60; display: grid; justify-items: center; align-items: start; padding: 70px 16px 16px; overflow: auto; }
+.sf-overlay { position: fixed; inset: 0; background: rgb(0 0 0 / 45%); z-index: 60; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-items: start; padding: 70px 16px 16px; overflow: auto; }
 .sf-sheet { width: min(520px, 100%); background: #2c2c2e; border: 1px solid #48484a; border-radius: 14px; box-shadow: 0 20px 60px rgb(0 0 0 / 60%); padding: 18px; display: flex; flex-direction: column; gap: 10px; }
 .sf-sheet.sf-wide { width: min(720px, 100%); }
 .sf-sheet h2 { font-size: 1.1em; margin: 0; }
@@ -91,8 +99,13 @@
 @keyframes sf-turn { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .sf-spin { animation-duration: 6s; } .sf-switch::after { transition: none; } }
 @media (max-width: 640px) {
-  .sf-row { grid-template-columns: auto minmax(0, 1fr); }
-  .sf-row-actions { grid-column: 2; flex-wrap: wrap; }
+  .sf-row { grid-template-columns: auto minmax(0, 1fr); row-gap: 4px; }
+    .sf-row-actions { grid-column: 2; flex-wrap: wrap; }
+  .sf-row-actions:empty { display: none; }
+  .sf-lines .sf-row-head { flex-wrap: wrap; }
+  .sf-track { grid-template-columns: repeat(7, minmax(max-content, 1fr)); }
+  .sf-track li { white-space: nowrap; }
+  .sf-lines .sf-row:not(.sf-open) :is(.sf-row-title, .sf-row-detail, .sf-row-why) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
   .sf-btn { min-height: 40px; }
   .sf-track li { font-size: 0.7em; }
 }

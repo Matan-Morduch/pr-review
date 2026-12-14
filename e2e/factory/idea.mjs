@@ -83,6 +83,7 @@ await scene('The app asks once more before it writes to Linear', async () => {
 await scene('The same item becomes a feature: same chat, same branch', async () => {
   await head.getByText('Feature', { exact: true }).waitFor({ timeout: 20_000 })
   await see('ANCR-9310', head)
+  await chat.getByRole('button', { name: /earlier messages$/ }).click()
   await see('Friday afternoon, one line per fix.', chat)
   await see('Became a feature, ANCR-9310', page.getByRole('list', { name: 'Timeline' }))
   const now = await work()

@@ -46,8 +46,9 @@ export const LinkBtn = ({ href, look: kind, children, external = false }: { href
 export const Pill = ({ tone, children }: { tone?: Tone; children: ReactNode }) => <span className={`sf-pill ${tone ?? ''}`.trim()}>{children}</span>
 export const Tag = ({ children }: { children: string }) => <span className={`sf-tag ${children === 'logic' ? 'logic' : ''}`.trim()}>{children}</span>
 export const Label = ({ children }: { children: ReactNode }) => <h2 className="sf-label">{children}</h2>
-export const Group = ({ children, label }: { children: ReactNode; label?: string }) => (
-  <ul className="sf-group" aria-label={label}>
+// With `lines` a row is one title line and one detail line, two each on a phone; the whole text is the tooltip.
+export const Group = ({ children, label, lines }: { children: ReactNode; label?: string; lines?: boolean }) => (
+  <ul className={lines ? 'sf-group sf-lines' : 'sf-group'} aria-label={label}>
     {children}
   </ul>
 )
@@ -64,33 +65,58 @@ export interface RowProps {
   tone?: Tone
   lead?: ReactNode
   title: ReactNode
+  // The tooltip, when the title is a shorter form of it.
+  full?: string
   href?: string
   pill?: ReactNode
   detail?: ReactNode
+  // The whole text when `detail` is only its start: the row gets a More button.
+  more?: string
   why?: ReactNode
   actions?: ReactNode
   selected?: boolean
   id?: string
 }
 
-export const Row = ({ tone, lead, title, href, pill, detail, why, actions, selected, id }: RowProps) => (
-  <li className={selected ? 'sf-row selected' : 'sf-row'} data-row={id}>
-    {lead ?? (tone ? <Mark tone={tone} /> : <span />)}
-    <div>
-      {href ? (
-        <a className="sf-row-title" href={href}>
-          {title}
-        </a>
-      ) : (
-        <span className="sf-row-title">{title}</span>
-      )}
-      {pill && <> {pill}</>}
-      {detail && <div className="sf-row-detail">{detail}</div>}
-      {why && <div className="sf-row-why">{why}</div>}
-    </div>
-    <div className="sf-row-actions">{actions}</div>
-  </li>
-)
+const textOf = (node: ReactNode) => (typeof node === 'string' ? node : undefined)
+
+export const Row = ({ tone, lead, title, full = textOf(title), href, pill, detail, more, why, actions, selected, id }: RowProps) => {
+  const [open, setOpen] = useState(false)
+  const hasMore = more !== undefined && (more.trim() !== textOf(detail)?.trim() || full !== textOf(title))
+  return (
+    <li className={['sf-row', selected ? 'selected' : '', open ? 'sf-open' : ''].filter(Boolean).join(' ')} data-row={id}>
+      {lead ?? (tone ? <Mark tone={tone} /> : <span />)}
+      <div>
+        <div className="sf-row-head">
+          {href ? (
+            <a className="sf-row-title" href={href} title={full}>
+              {title}
+            </a>
+          ) : (
+            <span className="sf-row-title" title={full}>
+              {open ? full : title}
+            </span>
+          )}
+          {pill && <> {pill}</>}
+        </div>
+        {detail && (
+          <div className="sf-row-detail" title={textOf(detail)}>
+            {open ? more : detail}
+          </div>
+        )}
+        {why && <div className="sf-row-why">{why}</div>}
+      </div>
+      <div className="sf-row-actions">
+        {hasMore && (
+          <button type="button" className="sf-btn ghost" aria-expanded={open} aria-label={`${open ? 'Less' : 'More'}: ${full ?? ''}`} onClick={() => setOpen(!open)}>
+            {open ? 'Less' : 'More'}
+          </button>
+        )}
+        {actions}
+      </div>
+    </li>
+  )
+}
 
 export interface Choice<Value extends string> {
   value: Value

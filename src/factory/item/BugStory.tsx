@@ -3,6 +3,7 @@ import type { JobView } from '../../api'
 import { MarkdownDoc } from '../../components/Markdown'
 import { bugMedia, type DevtestBug, ticketRequest } from '../../hub/devtest'
 import type { JobRequest } from '../../hub/jobs'
+import { personName } from '../handOver'
 import { MediaStrip } from '../../hub/MediaViewer'
 import { Btn, Label, Pill, Sheet } from '../ui/kit'
 import { useKept } from './store'
@@ -71,7 +72,7 @@ export const TicketSheet = ({ bug, job, fullstack, ask, onClose }: { bug: Devtes
         <>
           <Btn onClick={onClose}>Cancel</Btn>
           <Btn disabled={hands && !fullstack} title={hands && !fullstack ? 'Set the fullstack developer in Settings › Projects first' : undefined} onClick={() => create('fix')}>
-            {hands ? `Ticket + hand to ${fullstack ?? 'a teammate'}` : 'Ticket + fix'}
+            {hands ? `Ticket + hand to ${personName(fullstack ?? 'a teammate')}` : 'Ticket + fix'}
           </Btn>
           <Btn look="primary" onClick={() => create('none')}>
             Create ticket

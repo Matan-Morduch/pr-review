@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { EventRow } from '../events'
 import type { Measures } from '../measures'
-import { agoText, bareTitle, canOf, ciText, ciToday, clockText, dailyLine, downText, everyText, filterLog, groupRuns, lastedFor, logLine, type MachineRow, machineLine, measureLines, mergeLines, moneyText, nextHour, pauseText, placeOfRun, type QueueRow, rolloutLine, type RunRow, runDetail, runTitle, runTone, runWhat, sortTimers, tierTag, timerLine, type TimerRow, waitLine, waitsForText } from './activityView'
+import { agoText, canOf, ciText, ciToday, clockText, dailyLine, downText, everyText, filterLog, groupRuns, lastedFor, logLine, type MachineRow, machineLine, measureLines, mergeLines, moneyText, nextHour, pauseText, placeOfRun, type QueueRow, rolloutLine, type RunRow, runDetail, runTitle, runTone, runWhat, sortTimers, tierTag, timerLine, type TimerRow, waitLine, waitsForText } from './activityView'
 import { jobWrite } from './jobWrites'
 
 const at = (text: string) => new Date(`2026-12-14T${text}`)
@@ -16,7 +16,6 @@ const run = (over: Partial<RunRow> = {}): RunRow => ({
 describe('runs', () => {
   it('says what, on what, where and for how long', () => {
     expect(runTitle(run())).toBe('Review run · #14737 Ad-hoc return flow')
-    expect(bareTitle('S3 Ad-hoc return flow [ANCR-5737]')).toBe('S3 Ad-hoc return flow')
     expect(runDetail(run(), now)).toBe('dev-vm · 6 min · 41 tool calls')
     expect(runDetail(run({ kind: 'job:verify', by: 'app', tools: 1 }), now)).toBe('dev-vm · 6 min · 1 tool call · Autopilot')
     expect(runDetail(run({ state: 'queued', waitsFor: 'waits for a free session on dev-vm, 4 at once' }), now)).toBe('waits for a free session on dev-vm, 4 at once')
@@ -192,7 +191,7 @@ describe('this week', () => {
   it('CI of today', () => {
     const ci = ciToday([{ status: 'queued', updated_at: iso('10:00:00') }, { status: 'completed', run_started_at: iso('09:00:00'), updated_at: iso('09:30:00') }, { status: 'in_progress', run_started_at: iso('10:22:00'), updated_at: iso('10:22:00') }], 3, now)
     expect(ci).toEqual({ waiting: 1, minutes: 38, more: false })
-    expect(ciText(ci)).toBe('CI 1 run, 38 min')
+    expect(ciText(ci)).toBe('38 min · 1 waits')
     expect(ciText(null)).toBe('')
   })
 })

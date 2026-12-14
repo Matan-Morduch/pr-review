@@ -400,3 +400,30 @@ test('a bug whose cause is not clear stops in Decide with the causes, the eviden
   const bug = item({ projects: [project([], [ticket('AB-9', { bug: true, parent: 'AB-1' })])], automation: { 'AB-1': facts() }, jobs: [job({ result })] }, 'bug:AB-9')
   expect(bug).toMatchObject({ stage: 'decide', next: { text: 'Next: you, pick a way forward · Claude is not sure', sub: 'Two causes fit the evidence; no fix is drafted', action: { do: 'look-into', data: { note: 'read the retry job runs of the last 7 days' } } } })
 })
+
+describe('a feature whose next move is a bug', () => {
+  const bug = ticket('AB-9', { bug: true, parent: 'AB-1' })
+  test('"review #8" opens the review of #8, and the bug is one click away', () => {
+    const next = item({ projects: [project([pr(8, { bug: true, tickets: ['AB-9'] })], [{ ...bug, prs: [8] }])] }).next
+    expect(next.text).toContain('review #8')
+    expect(next.action).toEqual({ label: 'Start review', do: 'open', href: '?pr=acme%2Fapp%238' })
+    expect(next.more).toEqual([{ label: 'Open the bug', do: 'open', href: '?item=bug%3AAB-9' }])
+  })
+  test('what only the page of the bug can do opens that page', () => {
+    expect(item({ projects: [project([], [bug])] }).next.action?.label).toBe('Open the bug')
+  })
+  test('a long answer of a run is one sentence in the line', () => {
+    const report = { status: 'done' as const, summary: 'It is done. And then a lot more was said.', prUrl: null }
+    const found = item({ work: [work({ kind: 'task', ticket: null, task: { plan: [], found: {}, questions: [], approvedAt: ago(3), reached: {}, report } as never })] }, 'work:w-aaaaaaaa')
+    expect(found.next.sub).toBe('It is done.')
+  })
+})
+
+test('an item that waits for a person also says that its machine does not answer, and can be moved', () => {
+  const down = { down: [{ id: 'homebox', name: 'homebox' }], places: { features: { 'AB-1': 'homebox' }, usual: 'dev-vm' } }
+  const wait = { ticket: 'AB-1', reason: 'OK from support', thread: null, since: ago(5), until: ago(-48), state: 'waiting', reply: null }
+  const next = item({ projects: [project([merged(1, 90)])], waits: [wait as never], ...down }).next
+  expect(next).toMatchObject({ who: 'others', text: 'Waiting: OK from support' })
+  expect(next.sub).toMatch(/^homebox does not answer · /)
+  expect(next.more.at(-1)).toMatchObject({ label: 'Move to another machine…' })
+})
