@@ -24,7 +24,18 @@ const look = (kind: Look = 'plain', extra = '') => `sf-btn ${kind === 'plain' ? 
 
 type BtnProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'> & { look?: Look; busyText?: ReactNode; onClick: () => unknown }
 // Returns the promise of the work, so the button shows that it is busy and ignores a second click.
-export const Btn = ({ look: kind, className, ...rest }: BtnProps) => <ActionButton {...rest} className={look(kind, className)} />
+export const Btn = ({ look: kind, className, onClick, ...rest }: BtnProps) => <ActionButton {...rest} className={look(kind, className)} onClick={() => told(onClick)} />
+
+const sayFailure = (failure: unknown) => showToast(failure instanceof Error ? failure.message : String(failure))
+// A request that fails is said in a toast, so no click ends in silence.
+export const told = (work: () => unknown): unknown => {
+  try {
+    const result = work()
+    return result instanceof Promise ? result.catch(sayFailure) : result
+  } catch (failure) {
+    return sayFailure(failure)
+  }
+}
 
 export const LinkBtn = ({ href, look: kind, children, external = false }: { href: string; look?: Look; children: ReactNode; external?: boolean }) => (
   <a className={look(kind)} href={href} {...(external ? { target: '_blank', rel: 'noreferrer' } : {})}>

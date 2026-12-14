@@ -7,6 +7,7 @@ import { toStatus } from '../review/prompts'
 import { STATUS_LABEL, STATUS_TONE } from '../review/threads'
 import { ActionButton } from './ActionButton'
 import { ClaudeText } from './Markdown'
+import { copyText } from '../lib/copyText'
 
 interface Props {
   review: Review
@@ -70,7 +71,7 @@ const FeedbackCard = ({ review, pr }: { review: Review; pr: string }) => {
           <button
             className="btn"
             onClick={() =>
-              void navigator.clipboard.writeText(prompt).then(() => {
+              void copyText(prompt).then(() => {
                 setCopied(true)
               })
             }

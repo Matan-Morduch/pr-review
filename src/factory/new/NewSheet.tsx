@@ -114,7 +114,7 @@ export const NewSheet = ({ kind, with: values, onClose }: AskedNew & { onClose: 
   const [error, setError] = useState<string | null>(null)
   const { loads } = useMachines()
   // A second try after a failed first step goes on with the item that was made, instead of making another.
-  const made = useRef<{ key: string; id: string; started: boolean; canvas: boolean; team: boolean } | null>(null)
+  const made = useRef<{ key: string; id: string; started: boolean; canvas: boolean; team: boolean; sent: Set<File> } | null>(null)
   const change = (part: Partial<NewDraft>) => {
     const next = { ...draft, ...part }
     setDraft(next)
@@ -142,8 +142,12 @@ export const NewSheet = ({ kind, with: values, onClose }: AskedNew & { onClose: 
       const key = JSON.stringify(body)
       if (made.current?.key !== key) {
         const created = await createWork(body)
-        made.current = { key, id: created.id, started: Boolean(created.step || created.running || created.started), canvas: created.links.some((link) => link.kind === 'canvas'), team: Boolean(created.teamMachineName) }
-        for (const file of files) await addWorkFile(created.id, { name: file.name, type: file.type, data: await base64Of(file) })
+        made.current = { key, id: created.id, started: Boolean(created.step || created.running || created.started), canvas: created.links.some((link) => link.kind === 'canvas'), team: Boolean(created.teamMachineName), sent: new Set() }
+      }
+      for (const file of files) {
+        if (made.current.sent.has(file)) continue
+        await addWorkFile(made.current.id, { name: file.name, type: file.type, data: await base64Of(file) })
+        made.current.sent.add(file)
       }
       if (!made.current.started) {
         await runWorkStep(made.current.id, { ...firstStep(body.kind, { canvas: made.current.canvas, team: made.current.team, now }), guided: true })

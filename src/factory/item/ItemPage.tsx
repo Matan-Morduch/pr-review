@@ -19,7 +19,7 @@ import { call, useResource } from '../shell/api'
 import { oldPageOf } from '../shell/redirects'
 import { openNew } from '../new/openNew'
 import { itemLink } from '../shell/routes'
-import { Btn, Empty, Label, LinkBtn, Mark, Menu, NextLine, Pill, Row, Sheet, showToast } from '../ui/kit'
+import { Btn, Empty, Label, LinkBtn, Mark, Menu, NextLine, Pill, Row, Sheet, showToast, told } from '../ui/kit'
 import { useFavorites } from '../../hub/useFavorites'
 import { favoriteKey } from '../../hub/favorites'
 import { AutopilotHead } from '../AutopilotHead'
@@ -42,6 +42,7 @@ import { Stack } from './Stack'
 import { Waits } from './Waits'
 import { readKept, saveKept } from './store'
 import './item.css'
+import { copyText } from '../../lib/copyText'
 
 interface Answer {
   item: ItemDetail
@@ -67,7 +68,7 @@ type Open = 'close' | 'run' | 'wait' | 'hold' | 'ticket' | 'rename' | 'hand-over
 
 const FOLDED = 8
 
-const Timeline = ({ rows, act, undo, read }: { rows: TimelineRow[]; read: (job: string) => void; act: (action: ItemAction) => unknown; undo: (row: TimelineRow) => Promise<void> }) => {
+const Timeline = ({ rows, act, undo, read }: { rows: TimelineRow[]; read: (job: string) => void; act: (action: ItemAction) => unknown; undo: (row: TimelineRow) => Promise<unknown> }) => {
   const [all, setAll] = useState(false)
   if (rows.length === 0) return null
   const shown = all ? rows : rows.slice(0, FOLDED)
@@ -105,12 +106,17 @@ const Timeline = ({ rows, act, undo, read }: { rows: TimelineRow[]; read: (job: 
   )
 }
 
-const Ask = ({ title, note, label, placeholder, initial = '', go, onClose, optional = false }: { title: string; note: ReactNode; label?: string; placeholder?: string; initial?: string; go: { label: string; run: (text: string) => Promise<unknown> }; onClose: () => void; optional?: boolean }) => {
-  const [text, setText] = useState(initial)
+const Ask = ({ item, title, note, label, placeholder, initial = '', go, onClose, optional = false }: { item: string; title: string; note: ReactNode; label?: string; placeholder?: string; initial?: string; go: { label: string; run: (text: string) => Promise<unknown> }; onClose: () => void; optional?: boolean }) => {
+  const [text, setText] = useState(() => readKept(item, `ask:${title}`) || initial)
+  const keep = (next: string) => {
+    setText(next)
+    saveKept(item, `ask:${title}`, next)
+  }
   const [failure, setFailure] = useState<string | null>(null)
   const run = async () => {
     try {
       await go.run(text.trim())
+      saveKept(item, `ask:${title}`, '')
       onClose()
     } catch (error) {
       setFailure(error instanceof Error ? error.message : String(error))
@@ -122,7 +128,14 @@ const Ask = ({ title, note, label, placeholder, initial = '', go, onClose, optio
       onClose={onClose}
       actions={
         <>
-          <Btn onClick={onClose}>Cancel</Btn>
+          <Btn
+            onClick={() => {
+              saveKept(item, `ask:${title}`, '')
+              onClose()
+            }}
+          >
+            Cancel
+          </Btn>
           <Btn look="primary" disabled={label !== undefined && !optional && !text.trim()} onClick={run}>
             {go.label}
           </Btn>
@@ -133,7 +146,7 @@ const Ask = ({ title, note, label, placeholder, initial = '', go, onClose, optio
       {label && (
         <label className="sf-field">
           <span className="sf-muted">{label}</span>
-          <textarea rows={3} value={text} placeholder={placeholder} onChange={(event) => setText(event.target.value)} />
+          <textarea rows={3} value={text} placeholder={placeholder} onChange={(event) => keep(event.target.value)} />
         </label>
       )}
       {failure && <span role="alert">{failure}</span>}
@@ -158,17 +171,24 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
   const [revertPr, setRevertPr] = useState('')
   const [failure, setFailure] = useState<string | null>(null)
   const refresh = async () => void (await Promise.all([reload(), work.reload(), jobs.reload(), automation.reload(), waits.reload()]))
-  const run = async (what: () => Promise<unknown>) => {
+  // For a sheet: it rejects, so the sheet stays open with what you wrote.
+  const must = async (what: () => Promise<unknown>): Promise<void> => {
+    await what()
+    await refresh()
+  }
+  const run = async (what: () => Promise<unknown>): Promise<boolean> => {
     setFailure(null)
     try {
-      await what()
-      await refresh()
+      await must(what)
+      return true
     } catch (error) {
       setFailure(error instanceof Error ? error.message : String(error))
+      return false
     }
   }
   const view = work.data
   const allJobs = jobs.data?.jobs ?? []
+  const mustJob = (request: JobRequest) => must(() => requestJob(owner ?? '', request))
   const job = (request: JobRequest) => run(() => requestJob(owner ?? '', request))
   const step = (name: StepName, extra: Record<string, unknown> = {}) => run(() => runWorkStep(item.workId ?? '', { step: name, ...extra }))
   const report = item.kind === 'feature' ? allJobs.findLast((candidate) => candidate.kind === 'devtest' && !candidate.input.scope && candidate.state === 'done') : undefined
@@ -245,7 +265,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
         return setOpen('close')
       case 'approve-plan':
         // What you wrote under the plan goes along, also when you approve without a new plan.
-        return step('task-run', { context: readKept(`work:${item.workId}`, 'plan-edits') }).then(() => saveKept(`work:${item.workId}`, 'plan-edits', ''))
+        return step('task-run', { context: readKept(`work:${item.workId}`, 'plan-edits') }).then((isStarted) => isStarted && saveKept(`work:${item.workId}`, 'plan-edits', ''))
       case 'go-on':
         return step('task-run', { approve: view?.task?.report?.waitingFor || 'Go ahead with this step' })
       case 'run-as-you':
@@ -316,7 +336,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
         Sessions
       </button>
       {(item.ticket || item.title) && (
-        <button type="button" onClick={() => void navigator.clipboard.writeText(`${item.ticket ? `[${item.ticket}](${item.ticketUrl}) ` : ''}${item.title}`).then(() => showToast('Copied for Linear'))}>
+        <button type="button" onClick={() => void told(() => copyText(`${item.ticket ? `[${item.ticket}](${item.ticketUrl}) ` : ''}${item.title}`).then(() => showToast('Copied for Linear')))}>
           Copy for Linear
         </button>
       )}
@@ -512,28 +532,30 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
           </ul>
         </Sheet>
       )}
-      {open === 'wait' && <Waits ticket={item.ticket ?? ''} wait={wait ?? null} run={run} onClose={() => setOpen(null)} />}
+      {open === 'wait' && <Waits ticket={item.ticket ?? ''} wait={wait ?? null} run={must} onClose={() => setOpen(null)} />}
       {reading && <JobAnswer job={allJobs.find((candidate) => candidate.id === reading) ?? null} onClose={() => setReading(null)} />}
-      {open === 'rename' && <Ask title="Rename" note="Only its name in this app." label="Name" initial={item.title} go={{ label: 'Rename', run: (title) => run(() => updateWork(item.workId ?? '', { title })) }} onClose={() => setOpen(null)} />}
-      {open === 'ticket' && found && <TicketSheet bug={found.bug} job={found.job} fullstack={automation.data?.settings.fullstack ?? null} ask={job} onClose={() => setOpen(null)} />}
+      {open === 'rename' && <Ask item={item.id} title="Rename" note="Only its name in this app." label="Name" initial={item.title} go={{ label: 'Rename', run: (title) => must(() => updateWork(item.workId ?? '', { title })) }} onClose={() => setOpen(null)} />}
+      {open === 'ticket' && found && <TicketSheet bug={found.bug} job={found.job} fullstack={automation.data?.settings.fullstack ?? null} ask={mustJob} onClose={() => setOpen(null)} />}
       {open === 'hold' && (
         <Ask
+          item={item.id}
           title="Hold"
           note={item.kind === 'bug' && owner ? 'Another part of this bug is still open. The check on demo tests only this part, and the ticket stays where it is.' : 'The item stays quiet until you end the hold.'}
           label="What it waits for"
-          go={{ label: 'Hold', run: (text) => run(() => (item.kind === 'bug' && owner ? saveBugHold(owner, bug, text) : call('/item/mark', { id: item.id, hold: text }))) }}
+          go={{ label: 'Hold', run: (text) => must(() => (item.kind === 'bug' && owner ? saveBugHold(owner, bug, text) : call('/item/mark', { id: item.id, hold: text }))) }}
           onClose={() => setOpen(null)}
         />
       )}
-      {open === 'revert' && <Ask title={`Revert #${revertPr}?`} note="Claude opens a revert as a draft PR. It merges only through the queue, after you approve it." go={{ label: 'Open the revert PR', run: () => job({ kind: 'revert', subject: bug, input: { bug, pr: revertPr, why: 'the bug is still on demo' } }) }} onClose={() => setOpen(null)} />}
+      {open === 'revert' && <Ask item={item.id} title={`Revert #${revertPr}?`} note="Claude opens a revert as a draft PR. It merges only through the queue, after you approve it." go={{ label: 'Open the revert PR', run: () => mustJob({ kind: 'revert', subject: bug, input: { bug, pr: revertPr, why: 'the bug is still on demo' } }) }} onClose={() => setOpen(null)} />}
       {open === 'hand-over' &&
         (item.ticket && owner && !item.workId ? (
           <Ask
+          item={item.id}
             title={`Hand over to ${automation.data?.settings.fullstack ?? 'a teammate'}`}
             note={automation.data?.settings.fullstack ? `Writes outside the app: ${bug} is assigned to them in Linear with this finding, and they get one Slack DM from you.` : 'No teammate is set for this project. Set one in Settings first.'}
             label="What they should know"
             initial={finding?.summary ?? ''}
-            go={{ label: 'Send and assign', run: (text) => (automation.data?.settings.fullstack ? job({ kind: 'handover', subject: bug, input: { bug, summary: text, to: automation.data.settings.fullstack } }) : Promise.reject(new Error('Set a teammate in Settings first'))) }}
+            go={{ label: 'Send and assign', run: (text) => (automation.data?.settings.fullstack ? mustJob({ kind: 'handover', subject: bug, input: { bug, summary: text, to: automation.data.settings.fullstack } }) : Promise.reject(new Error('Set a teammate in Settings first'))) }}
             onClose={() => setOpen(null)}
           />
         ) : (
@@ -541,11 +563,12 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
         ))}
       {open === 'not-a-bug' && (
         <Ask
+          item={item.id}
           title={improvement ? 'Not now' : 'Not a bug'}
           note={found ? 'It leaves the report. Nothing is written outside the app.' : improvement ? 'The request leaves your lists. Nothing is written in Slack.' : 'It is archived here. To move the ticket or reply in the thread, use Close… instead.'}
           go={{
             label: improvement ? 'Not now' : 'Not a bug',
-            run: () => run(() => (found && owner ? dismissDevtestBug(owner, found.job.id, found.bug.title) : improvement ? changeImprovement(improvement.project, { id: improvement.id, ignored: true }) : call('/item/mark', { id: item.id, archived: true }))),
+            run: () => must(() => (found && owner ? dismissDevtestBug(owner, found.job.id, found.bug.title) : improvement ? changeImprovement(improvement.project, { id: improvement.id, ignored: true }) : call('/item/mark', { id: item.id, archived: true }))),
           }}
           onClose={() => setOpen(null)}
         />

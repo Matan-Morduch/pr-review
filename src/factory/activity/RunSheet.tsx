@@ -55,12 +55,18 @@ export const RunSheet = ({ id, onChange }: { id: string; onChange: () => unknown
   const place = placeOfRun(id)
   const job = place.type === 'job' ? place.id : null
   const side = useBtw(job ? { kind: 'job', id: job } : null)
-  const ask = () => tried(async () => void ((await side.ask(draft.trim())) && write('')))
-  const send = async () => {
-    const text = draft.trim()
-    if (!text) return
-    if (await act(() => call('/activity/message', { id, text }), busy ? 'Claude gets it when this turn ends' : 'Sent')) write('')
+  const latest = useRef(draft)
+  latest.current = draft
+  const sending = useRef(false)
+  // The keys do not go through a button, so this is what keeps a second press from sending twice. What you write meanwhile stays.
+  const once = async (work: (text: string) => Promise<unknown>) => {
+    if (sending.current || !draft.trim()) return
+    sending.current = true
+    if ((await work(draft.trim())) && latest.current === draft) write('')
+    sending.current = false
   }
+  const ask = () => once((text) => side.ask(text))
+  const send = () => once((text) => act(() => call('/activity/message', { id, text }), busy ? 'Claude gets it when this turn ends' : 'Sent'))
   const takeBack = () =>
     act(async () => {
       const { text } = await call<{ text: string | null }>('/activity/take-back', { id })

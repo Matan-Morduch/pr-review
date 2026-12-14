@@ -31,17 +31,23 @@ await scene('Inbox: j and k walk, e clears, s snoozes', async () => {
 await scene('⌘J opens the next thing blocked on you from any place, ⌥↓ and ⌥↑ the ones beside it', async () => {
   await go('/?at=activity')
   await page.getByRole('heading', { name: 'Activity' }).waitFor()
-  await page.waitForTimeout(1500)
+  // The count is there once the list is, and ⌘J opens from that list.
+  await page.getByLabel(/blocked on you$/).waitFor()
   // Opening a row can be what takes it off the Inbox, so the first one is read before.
   const shown = (await (await fetch(`${BASE}/api/inbox`)).json()).blocked[0]
+  const left = async (from) => {
+    await page.waitForURL((url) => url.href !== from)
+    await page.waitForLoadState('networkidle').catch(() => undefined)
+    return page.url()
+  }
+  const start = page.url()
   await press('Meta+KeyJ')
-  await page.waitForTimeout(800)
-  const first = page.url()
+  const first = await left(start)
   ok(decodeURIComponent(first).includes(String(shown.pr?.number ?? /\d+$/.exec(shown.item)?.[0])), `it opened ${decodeURIComponent(first)} and not the first row: ${shown.title}`)
   const move = async (keys) => {
+    const from = page.url()
     await press(keys)
-    await page.waitForTimeout(800)
-    return page.url()
+    return left(from)
   }
   const second = await move('Alt+ArrowDown')
   ok(second !== first, '⌥↓ did nothing')

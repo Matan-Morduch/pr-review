@@ -5,6 +5,7 @@ import { commandRunOf, type CommandRun, type RunAsYou as Asked } from './runAsYo
 import { useTopic } from '../lib/stream/useTopic'
 import { workTopic } from '../lib/topics'
 import './runAsYou.css'
+import { copyText } from '../lib/copyText'
 
 const POLL_MS = 4000
 
@@ -19,7 +20,7 @@ export const RunAsYouPanel = ({ item, asked, machineName, act }: { item: WorkVie
   const reload = useCallback(() => act(() => fetchWork(item.id)), [item.id, act])
   useTopic(running ? [workTopic(item.id)] : null, reload, { downMs: POLL_MS, first: false })
   const copy = () => {
-    void navigator.clipboard.writeText(`cd ${asked.cwd} && ${asked.command}`).then(() => {
+    void copyText(`cd ${asked.cwd} && ${asked.command}`).then(() => {
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1500)
     })

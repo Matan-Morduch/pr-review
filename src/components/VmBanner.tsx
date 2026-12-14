@@ -3,6 +3,7 @@ import { fetchMachineStatuses, type MachineStatus } from '../api'
 import { publishMachineStatuses } from '../lib/machinesDown'
 import { clearNotice, setNotice } from '../lib/notices'
 import { useTopic } from '../lib/stream/useTopic'
+import { copyText } from '../lib/copyText'
 
 const CHECK_EVERY_MS = 60_000
 const CHECK_WHEN_DOWN_MS = 10_000
@@ -52,7 +53,7 @@ export const VmWatch = () => {
     for (const id of noticed.current.filter((known) => !failing.some((status) => noticeId(status.id) === known))) clearNotice(id)
     noticed.current = failing.map((status) => noticeId(status.id))
     const copy = () =>
-      void navigator.clipboard.writeText(LOGIN_COMMAND).then(() => {
+      void copyText(LOGIN_COMMAND).then(() => {
         setCopied(true)
         window.setTimeout(() => setCopied(false), 1500)
       })

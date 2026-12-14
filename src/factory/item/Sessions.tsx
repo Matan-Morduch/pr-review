@@ -4,6 +4,7 @@ import { useMachines } from '../../lib/machines'
 import { timeAgo } from '../../lib/time'
 import type { ItemDetail, ItemTone } from '../itemTypes'
 import { Btn, Empty, LinkBtn, Row, Sheet, showToast } from '../ui/kit'
+import { copyText } from '../../lib/copyText'
 
 interface Line {
   id: string
@@ -45,7 +46,7 @@ export const Sessions = ({ item, work, jobs, onClose }: { item: ItemDetail; work
               tone={line.tone}
               title={line.title}
               detail={line.detail}
-              actions={line.href ? <LinkBtn href={line.href}>Open the PR</LinkBtn> : line.resume && <Btn onClick={() => navigator.clipboard.writeText(line.resume ?? '').then(() => showToast('Copied: run it in a terminal on that machine'))}>Copy the resume command</Btn>}
+              actions={line.href ? <LinkBtn href={line.href}>Open the PR</LinkBtn> : line.resume && <Btn onClick={() => copyText(line.resume ?? '').then(() => showToast('Copied: run it in a terminal on that machine'))}>Copy the resume command</Btn>}
             />
           ))}
         </ul>

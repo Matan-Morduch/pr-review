@@ -25,6 +25,8 @@ import { MergeWatch } from './lib/mergeQueue'
 import { AutomationWatch } from './hub/AutomationWatch'
 import { DeskWatch } from './hub/DeskPanel'
 import { installClickGuard } from './lib/clickGuard'
+import { installMovedRowGuard } from './lib/movedRow'
+import { showToast } from './factory/ui/kit'
 import { startSettingsSync } from './lib/settings'
 import { installClickCount } from './lib/countClicks'
 import './components/actionButton.css'
@@ -33,6 +35,7 @@ import './components/pageFit.css'
 
 listenForPages(prefetchPr)
 installClickGuard(document)
+installMovedRowGuard(document, () => showToast('The list just moved, so nothing was pressed. Look again.'))
 installClickCount(document)
 startSettingsSync()
 

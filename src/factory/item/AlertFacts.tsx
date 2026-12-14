@@ -9,7 +9,7 @@ import './reading.css'
 
 const SOURCE: Record<EvidenceSource, string> = { db: 'database', logs: 'logs', code: 'code', sentry: 'Sentry', slack: 'Slack', linear: 'Linear', bot: 'unchecked report', other: 'other' }
 
-const Reply = ({ work, draft, act }: { work: WorkView; draft: string; act: (run: () => Promise<unknown>) => Promise<void> }) => {
+const Reply = ({ work, draft, act }: { work: WorkView; draft: string; act: (run: () => Promise<unknown>) => Promise<unknown> }) => {
   const [text, setText] = useKept(`work:${work.id}`, 'alert-reply', draft)
   const [sure, setSure] = useState(false)
   const thread = work.links.some((link) => link.kind === 'slack')
@@ -58,7 +58,7 @@ const Reply = ({ work, draft, act }: { work: WorkView; draft: string; act: (run:
 }
 
 // What an investigation found beyond its one-line answer: what to do, what happened and how Claude knows.
-export const AlertFacts = ({ work, act }: { work: WorkView; act: (run: () => Promise<unknown>) => Promise<void> }) => {
+export const AlertFacts = ({ work, act }: { work: WorkView; act: (run: () => Promise<unknown>) => Promise<unknown> }) => {
   const { alert } = work
   if (!alert) return null
   const { actions = [], evidence = [], timeline, cause, checked, notChecked } = alert
