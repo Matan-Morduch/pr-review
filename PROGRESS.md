@@ -113,3 +113,8 @@
 ## Round 3 (started 2026-12-14T13:33:03+00:00)
 
 - 13:35 started. Plan: (1) orchestrator alone in `wt/ui-tokens`: audit + tokens file + ratchet test + mechanical mapping of every old value to the nearest token; meanwhile "before" screenshots (copy + scale) into `ui-shots/before/`. (2) shared components (kit). (3) 8 area workers (homebox + anchor-mac). (4) closing checks: measured e2e/ui, flows, kept, Mac suite, soak 31, READY.md, DONE3.
+- #179 tokens + mapping + ratchet (`src/ui/tokens.css`, `tokens.test.ts`, `baseline.json`). Second PR: kit + `e2e/ui` measuring (`node e2e/ui/run.mjs`). Before pictures: `ui-shots/before/{copy,scale}`; page lists `ui-pages-*.json`; `pair.sh` = before|after. `wt/before` = the code before round 3.
+- Decisions: body text 13 (was 14); one palette instead of three; capitals in headings gone; diff lines keep their height (24 px); `.sf` phone breakpoint 760.
+- Workers' brief: `WALK3.md`. homebox subagents: `uiwork` 5341, `uiitem` 5342, `uiprtop` 5343, `uiprdiff` 5344, `uisheets` 5345. anchor-mac (`mac-worker.sh`, queue `mac-shipper.sh`): `uishell`, `uiinbox`, `uiactivity`, `uisettings`.
+- 14 Dec: #180 kit + e2e/ui merged. All nine workers started. Mac queue and tunnel run (pid /tmp/mac-tunnel.pid). After a restart of this run the homebox subagents are gone: look at their worktrees (`git status`, `git log origin/main..`) and start them again with the prompts' areas (WALK3.md). Mac reports: `logs/ui*.txt`.
+- THEN (orchestrator): look at every page before|after, independent review of all round 3 PRs (behaviour unchanged), baseline tightened, e2e/ui on scale + copy, flows on 5299, kept, speed, mac-suite, soak 31, READY.md "Round 3: look", DONE3.
