@@ -1,7 +1,7 @@
 // Every sheet, menu and list that opens over a page, and what a page shows while it loads, when it is empty and when it fails.
-// Nothing is saved: the server gets only GET.
+// Nothing is saved: the server gets only GET. What the data does not have is said as "none"; the seed (E2E_URL of scripts/sandbox.sh) has most of it.
 const button = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' }).first()
-const has = async (found) => (await found.count()) > 0
+const has = (found) => found.waitFor({ timeout: 2500 }).then(() => true, () => false)
 const press = (name) => async (page) => ((await has(button(page, name))) ? void (await button(page, name).click()) : false)
 const itemMenu = (entry) => async (page) => {
   await button(page, 'More for this item').click()
@@ -16,6 +16,15 @@ const palette = async (page) => void (await page.locator('.sf-open').click())
 const type = (words) => async (page) => void (await page.keyboard.type(words))
 const wait = (ms) => async (page) => void (await page.waitForTimeout(ms))
 
+const openRun = async (page) => {
+  const { runs } = await page.evaluate(() => fetch('/api/activity').then((answer) => answer.json()))
+  const run = runs.find((one) => one.can.open)
+  if (!run) return false
+  await page.goto(`${new URL(page.url()).origin}/?at=activity&run=${encodeURIComponent(run.id)}`)
+  await page.locator('.sf-sheet').waitFor()
+  await page.waitForTimeout(800)
+}
+
 // Inside a sheet: every part starts on one line, and 12 or 24 is between them.
 const inSheet = { edges: { of: '.sf-sheet-body > *, .sf-sheet > h2' }, gaps: [{ inside: '.sf-sheet-body', allowed: [8, 12, 24] }, { inside: '.sf-sheet-actions', allowed: [8] }] }
 const answers = (matches, answer) => {
@@ -26,6 +35,8 @@ const fails = (pattern) => answers((url) => pattern.test(url.pathname), (route) 
 const never = (pattern) => answers((url) => pattern.test(url.pathname), () => undefined)
 const ITEM = /^\/api\/item$/
 
+// A feature with a dev test report, in the seed and on real data.
+const SEEDED = '/?item=feature:ANCR-5737'
 const sheets = [
   { name: 'sheet-new', page: 'inbox', act: pressAll(palette, type('new'), async (page) => void (await page.getByRole('option').first().click())) },
   { name: 'sheet-new-bug', page: 'work-items', act: pressAll(press('New…'), async (page) => void (await page.getByRole('radio').nth(1).check())) },
@@ -38,15 +49,19 @@ const sheets = [
   { name: 'sheet-close-task', page: 'item-task', act: pressAll(itemMenu('Close…'), wait(1200)) },
   { name: 'sheet-rename', page: 'item-task', act: itemMenu('Rename…') },
   { name: 'sheet-restack', page: 'item-feature', act: press(/^Update (the stack|\d+)/) },
-  { name: 'sheet-hand-over', page: 'item-bug', act: pressAll(press(/^Hand over/), wait(800)) },
+  { name: 'sheet-restack-few', address: SEEDED, act: press(/^Update (the stack|\d+)/) },
+  { name: 'sheet-hand-over', address: '/?item=bug:alert:C2:1700000000.000300', act: pressAll(press(/^Hand over/), wait(800)) },
+  { name: 'sheet-tickets', address: SEEDED, act: press(/^Create \d+ tickets?…/) },
+  { name: 'sheet-post', address: SEEDED, act: press(/^Post questions to Slack/) },
+  { name: 'sheet-ticket', address: SEEDED, act: press('Ticket…') },
   { name: 'sheet-autopilot', page: 'item-feature', act: pressAll(press(/Autopilot/), wait(800)) },
   { name: 'sheet-snooze', page: 'inbox', act: pressAll(press(/^More for /), press('Snooze until…')) },
   { name: 'sheet-later', page: 'inbox', act: press('Show later') },
   { name: 'sheet-away', page: 'inbox', act: press(/^See all/) },
-  { name: 'sheet-activity-run', page: 'activity-now', act: pressAll(press(/^Watch|^Open|^Read/), wait(800)) },
-  { name: 'sheet-limits', address: '/?at=settings&section=autopilot', act: press(/^Change/) },
+  { name: 'sheet-run-answer', page: 'activity-now', act: openRun },
+  { name: 'sheet-limits', page: 'settings-general', act: press(/^Change/) },
   { name: 'sheet-quiet', page: 'settings-inbox', act: press('Change') },
-  { name: 'sheet-reorder', page: 'pr-open', act: press(/^Reorder/) },
+  { name: 'sheet-reorder', page: 'pr-open', act: press(/^Reorder…/) },
 ].map((state) => ({ checks: inSheet, ...state }))
 
 const menus = [
@@ -57,7 +72,7 @@ const menus = [
   { name: 'palette', page: 'inbox', act: pressAll(palette, wait(300)) },
   { name: 'palette-found', page: 'inbox', act: pressAll(palette, type('anc'), wait(400)) },
   { name: 'palette-none', page: 'inbox', act: pressAll(palette, type('zzzzqq'), wait(400)) },
-]
+].map((state) => ({ ...state, checks: { touch: { within: '.sf-menu-list, .sf-pick-list, .sf-palette' } } }))
 
 const places = [
   ['inbox', '/?at=inbox', /^\/api\/inbox$/],

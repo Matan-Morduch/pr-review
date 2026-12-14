@@ -38,6 +38,7 @@
 .sf-palette ul:not(:has(.sf-mark:not(:empty))) > li { grid-template-columns: minmax(0, 1fr) 12px; }
 .sf-palette ul:not(:has(.sf-mark:not(:empty))) .sf-mark { display: none; }
 .sf-palette li > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--sp-12); align-items: center; }
+.sf-palette li > div > :is(b, .sf-row-detail) { grid-column: 1; }
 .sf-palette li > div > .sf-pill { grid-area: 1 / 2 / span 2; }
 .sf-palette li.sf-muted { display: block; cursor: default; }
 .sf-palette li[aria-selected='true'] { background: var(--accent-fill); color: var(--on-fill); }

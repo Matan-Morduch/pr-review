@@ -9,6 +9,7 @@
 .sf-btn.primary { background: var(--accent-fill); color: var(--on-fill); font-weight: 600; }
 .sf-btn.primary:hover:not(:disabled) { background: var(--accent-fill-hover); }
 .sf-btn.primary:active:not(:disabled) { background: var(--accent-fill-hover); }
+.sf-btn > .action-spinner { margin-right: 0; }
 .sf-btn.ghost { background: transparent; color: var(--accent); padding-inline: var(--sp-8); }
 .sf-btn.ghost:hover:not(:disabled) { background: var(--hover); }
 .sf-btn.danger { color: var(--red); }
@@ -92,7 +93,7 @@
 .sf-stat > span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sf-overlay { position: fixed; inset: 0; background: var(--scrim); z-index: 60; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-items: start; padding: 72px var(--sp-16) var(--sp-16); overflow: auto; animation: sf-fade var(--fast); }
 .sf-sheet { width: min(520px, 100%); background: var(--card); border: 1px solid var(--line); border-radius: var(--r-sheet); box-shadow: var(--shadow-sheet); padding: var(--sp-16); display: flex; flex-direction: column; gap: var(--sp-8); max-height: calc(100dvh - 88px); overflow: hidden; animation: sf-rise var(--slow); }
-.sf-sheet:focus { outline: none; }
+.sf-sheet[role='dialog']:focus { outline: none; }
 .sf-sheet > * { flex: none; }
 .sf-sheet.sf-wide { width: min(720px, 100%); }
 .sf-sheet > h2 { font-size: var(--text-section); font-weight: 600; line-height: var(--lh-tight); margin: 0; overflow-wrap: anywhere; }
@@ -103,6 +104,7 @@
 .sf-sheet-body > * { flex-shrink: 0; }
 .sf-sheet-body > :is(p, ul, ol) { margin: 0; }
 .sf-sheet-body > :is(ul, ol):not(.sf-group) { padding-left: var(--sp-24); display: flex; flex-direction: column; gap: var(--sp-4); }
+.sf-sheet-body > ul:not(.sf-group) { list-style: disc; }
 .sf-sheet-body > .sf-label:first-child { margin-top: 0; }
 /* On a sheet a chip that is off would have the sheet's own colour, and no shape. */
 .sf-sheet .sf-chip:not([aria-pressed='true']) { background: var(--control); }
@@ -139,7 +141,6 @@
 .sf-menu-list { position: absolute; right: 0; top: calc(100% + 4px); min-width: 230px; width: max-content; max-width: calc(100vw - 32px); background: var(--raised); border: 1px solid var(--line-strong); border-radius: var(--r-group); padding: var(--sp-4); box-shadow: var(--shadow-float); z-index: 20; animation: sf-fade var(--fast); display: flex; flex-direction: column; }
 /* A button of the kit in a menu is a line like the others. */
 .sf-menu-list > .sf-btn.danger { color: var(--red); }
-.sf-menu-list.to-right { right: auto; left: 0; }
 .sf-menu-list > * { text-align: left; padding: var(--sp-4) var(--sp-12); min-height: var(--control-height); align-content: center; border-radius: var(--r-small); color: var(--text); }
 .sf-menu-list > .sf-btn { justify-content: flex-start; background: none; }
 .sf-menu-list > :is(button, a):hover { background: var(--accent-tint-strong); text-decoration: none; }
@@ -151,7 +152,7 @@
 @keyframes sf-fade { from { opacity: 0; } }
 @keyframes sf-rise { from { opacity: 0; transform: translateY(8px); } }
 @keyframes sf-turn { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .sf-spin { animation-duration: 6s; } }
+@media (prefers-reduced-motion: reduce) { .sf-spin { animation-duration: 6s; } :is(.sf-overlay, .sf-sheet, .sf-palette, .sf-menu-list, .sf-toast) { animation: none; } }
 @media (max-width: 760px) {
   .sf-row { grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-8) var(--sp-12); padding-block: var(--sp-12); align-items: start; }
   .sf-group:not(:has(> .sf-row > :first-child:not(.sf-no-lead))) > .sf-row { grid-template-columns: minmax(0, 1fr); }
@@ -181,6 +182,7 @@
   .sf-title > .sf-muted { order: 3; flex-basis: 100%; }
   /* 44 px to touch. What looks smaller has a touch area around it. */
   .sf-btn { min-height: 36px; min-width: 44px; }
+  .sf-btn:not(.sf-pick) { flex-shrink: 0; }
   .sf-btn.primary, .sf-sheet-actions .sf-btn { min-height: 44px; }
   .sf-btn.primary:is(.sf-row-actions > *) { min-height: 36px; }
   .sf-chip { min-height: 36px; }
@@ -195,8 +197,10 @@
   .sf-seg button::before { inset-block: -6px; }
   .sf-switch::before { content: ''; position: absolute; inset: -12px -8px; }
   .sf-overlay { padding: var(--sp-48) 0 0; align-items: end; }
+  /* The buttons of a sheet are at the bottom, so what is said goes to the top. */
+  body:has(.sf-overlay) .sf-toast { bottom: auto; top: 8px; }
   .sf-sheet, .sf-sheet.sf-wide { width: 100%; max-height: calc(100dvh - 48px); border-width: 1px 0 0; border-radius: var(--r-sheet) var(--r-sheet) 0 0; padding-bottom: calc(var(--sp-16) + env(safe-area-inset-bottom)); }
-  .sf-sheet > .sf-sheet-actions .sf-btn { flex: 1 1 40%; }
+  .sf-sheet > .sf-sheet-actions .sf-btn { flex: 1 1 40%; min-width: max-content; }
   .sf-sheet :is(.sf-line, .sf-check) { min-height: 44px; }
   .sf-choices label { min-height: 44px; align-content: center; }
   .sf ::file-selector-button { min-height: 44px; }
