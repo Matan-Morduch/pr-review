@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { type CloseFacts, closeRowsOf, type CloseRun, isOutcome, type Outcome, OUTCOMES, targetState } from '../src/factory/closeSheet.ts'
+import { type CloseFacts, closeRowsOf, type CloseRun, fixedTargetOf, isOutcome, type Outcome, OUTCOMES, targetState } from '../src/factory/closeSheet.ts'
 import { jobsOfItem } from '../src/factory/items.ts'
 import type { ItemDetail } from '../src/factory/itemTypes.ts'
 import { type ClosePr, flagNamesIn } from '../src/work/closing.ts'
@@ -49,13 +49,14 @@ const closeFacts = async (item: ItemDetail, work: Awaited<ReturnType<typeof work
   // When the machine does not answer, a flag too many is better than one that is forgotten.
   const inCode = names.length === 0 ? {} : await Promise.race([flagsInCode(item.ticket ?? '', world.projects[0]?.prs[0]?.repo ?? 'anchor-g/mono', names).catch(() => all(names)), new Promise<Record<string, boolean>>((resolve) => setTimeout(() => resolve(all(names)), FLAGS_WAIT_MS))])
   const subTickets = item.kind !== 'feature' && item.ticket ? ((await loadTickets(item.ticket).catch(() => null)) ?? []).filter((ticket) => ticket.id !== item.ticket) : []
-  return { flags: names.filter((name) => inCode[name]), prs, subTickets, ticks: work?.closeTicks ?? world.marks.ticks[item.id] ?? [] }
+  const fixedTo = item.kind === 'bug' ? fixedTargetOf(jobsOfItem(world, item), item.ticket) : undefined
+  return { flags: names.filter((name) => inCode[name]), prs, subTickets, ticks: work?.closeTicks ?? world.marks.ticks[item.id] ?? [], ...(fixedTo ? { fixedTo } : {}) }
 }
 
 const offer = async (item: ItemDetail, outcome: Outcome) => {
   const work = await workOf(item)
   const [state, facts] = await Promise.all([ticketNow(item.ticket), closeFacts(item, work)])
-  return { state, work, rows: closeRowsOf(item, work, state, outcome, facts) }
+  return { state, work, rows: closeRowsOf(item, work, state, outcome, facts), to: targetState(outcome, facts.fixedTo) }
 }
 
 export const loadClose = async (url: URL) => {
@@ -98,9 +99,9 @@ const tick = async (item: ItemDetail, id: string) => {
   return 'ticked'
 }
 
-const doRow = async (row: string, item: ItemDetail, outcome: Outcome): Promise<string> => {
+const doRow = async (row: string, item: ItemDetail, to: string): Promise<string> => {
   if (row === 'reply' && item.workId) return sendReply(item.workId)
-  if (row === 'move' && item.ticket) return setTicketState(item.ticket, targetState(outcome))
+  if (row === 'move' && item.ticket) return setTicketState(item.ticket, to)
   if (row.startsWith('cancel:')) return setTicketState(row.slice('cancel:'.length), 'Canceled')
   if (row.startsWith('flag:') || row.startsWith('repair:')) return tick(item, row)
   if (row === 'archive') {
@@ -130,13 +131,14 @@ export const closeItem = async (body: Record<string, unknown>) => {
     key,
     item: item.id,
     make: async () => {
-      const offered = new Set((await offer(item, outcome)).rows.map((row) => row.id))
+      const sheet = await offer(item, outcome)
+      const offered = new Set(sheet.rows.map((row) => row.id))
       const rows = (Array.isArray(body.rows) ? body.rows : []).filter((row): row is string => typeof row === 'string' && offered.has(row))
       if (rows.length === 0) throw new HttpError(400, 'Nothing is picked, or the ticket changed. Open the sheet again')
       if (rows.includes('reply') && item.workId && typeof body.reply === 'string') await updateWork(item.workId, { alertReply: body.reply })
-      return { key, item: item.id, outcome, rows, results: {}, running: true, at: new Date().toISOString() }
+      return { key, item: item.id, outcome, to: sheet.to, rows, results: {}, running: true, at: new Date().toISOString() }
     },
-    doRow: (row, run) => doRow(row, item, run.outcome),
+    doRow: (row, run) => doRow(row, item, run.to ?? targetState(run.outcome)),
     after: async (run) => {
       if (run?.results.archive?.state === 'done') await changeMarks((marks) => ({ ...marks, outcomes: { ...marks.outcomes, [item.id]: OUTCOMES[run.outcome] } }))
       if (run?.results.archive?.state === 'done') events.note({ type: 'item.closed', by: 'you', item: item.id, ticket: item.ticket ?? undefined, text: `Closed ${item.ticket ?? item.title}` })

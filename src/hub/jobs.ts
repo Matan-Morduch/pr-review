@@ -1,4 +1,5 @@
 import { stepRule } from './agentSteps'
+import { inPlainWords } from './failureWords'
 import { isEscalation, MAX_ROLLOUT_TRIES, ROLLOUT_RETRY_MS, rolloutTriesOf, waitsForRollout, type ProjectSettings } from './automation'
 
 export { waitsForRollout }
@@ -409,7 +410,7 @@ const TOOL_NOISE = /^(warning:|debug:|info:)/i
 
 export const failureLine = (answer: string | null | undefined): string => {
   const lines = (answer ?? '').split('\n').map((line) => line.trim()).filter((line) => line !== '')
-  return (lines.find((line) => !TOOL_NOISE.test(line)) ?? lines[0] ?? 'no answer').slice(0, 160)
+  return inPlainWords(lines.find((line) => !TOOL_NOISE.test(line)) ?? lines[0] ?? 'no answer').slice(0, 160)
 }
 
 export const needsYou = (job: Job): boolean => {
