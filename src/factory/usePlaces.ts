@@ -4,9 +4,10 @@ import { type MoreTickets, type Places, placesOf } from './projectOf'
 import { useResource } from './shell/api'
 
 // Names and parents for every page, worked out the same way as on the server.
-export const usePlaces = (): Places => {
+// `ready` is false until both answers are here: only then is "No project" true.
+export const usePlaces = (): Places & { ready: boolean } => {
   const { hub } = useHub()
-  const { data } = useResource<MoreTickets>('/inbox/places')
+  const { data, error } = useResource<MoreTickets>('/inbox/places')
   const projects = hub?.projects
-  return useMemo(() => placesOf(projects ?? [], data ?? {}), [projects, data])
+  return useMemo(() => ({ ...placesOf(projects ?? [], data ?? {}), ready: projects !== undefined && (data !== null || error !== null) }), [projects, data, error])
 }

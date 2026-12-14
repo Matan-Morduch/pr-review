@@ -25,8 +25,8 @@ export const PrTop = ({ data, crumbs, tickets, onTicket, children }: TopProps) =
   const also = tickets.filter((id) => id !== place.project?.id && id !== place.sub?.id)
   const sub = place.sub
   const parts = [
-    ...(place.project || sub ? [<ProjectPath key="place" place={place} href={place.project ? itemLink(`feature:${place.project.id}`) : undefined} onSub={sub ? () => onTicket(sub.id) : undefined} />] : []),
-    ...also.map((id) => (
+    ...(place.project || (sub && places.ready) ? [<ProjectPath key="place" place={place} href={place.project ? itemLink(`feature:${place.project.id}`) : undefined} onSub={sub ? () => onTicket(sub.id) : undefined} />] : []),
+    ...(places.ready ? also : []).map((id) => (
       <button key={id} type="button" onClick={() => onTicket(id)} title="Read the ticket here: description, comments, and what Claude found and did">
         also <NamedTicket id={id} name={places.nameOf(id)} />
       </button>

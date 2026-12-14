@@ -4,6 +4,7 @@ body:has(.pr-bar) { --tabs: 104px; }
 .pr-top-text { min-width: 0; }
 .pr-top h1 { margin: 0; font-size: 1.35em; font-weight: 700; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .pr-top h1 a { color: var(--sf-muted); font-weight: 500; }
+@media (max-width: 640px) { .pr-top { flex-wrap: wrap; } .pr-top-text { flex-basis: 100%; } }
 .pr-crumbs { display: flex; flex-wrap: wrap; gap: 0 6px; color: var(--sf-muted); font-size: 0.9em; }
 .pr-crumbs > * { min-width: 0; max-width: 100%; }
 .pr-crumbs .sf-path { max-width: min(720px, 100%); }
