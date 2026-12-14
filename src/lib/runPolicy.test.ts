@@ -186,7 +186,8 @@ describe('the command line', () => {
     expect(started.git.length > 0).toBe(!['review', 'job:verify'].includes(kind))
     expect(received(continueCommand(id, 1), home)).toEqual(started)
     expect(sshArgs(detachedStartCommand(id, home, line), 'dev-vm').at(-1)?.length).toBeLessThan(100_000)
-  })
+    // It starts real local shells, which can take seconds on a busy machine.
+  }, 30_000)
 
   it('the session id stands within what every pkill reads', () => {
     for (const kind of Object.keys(TIERS)) expect(claudeLine(request(kind)).replace(/^.*?claude -p/, '').indexOf('00000000-0000-4000-8000-000000000001')).toBeLessThan(600)
