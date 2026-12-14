@@ -62,6 +62,7 @@ export const SessionChip = ({ review, branch, prRef, project, open, onOpen }: Pr
   const { prKnown, prMachine } = machines
   const share = useContextShare(target?.sessionId ?? null)
   const elapsed = useElapsed(busy ? (run?.startedAt ?? null) : null)
+  const [dropped, setDropped] = useState<typeof target>(null)
   const [picked, setPicked] = useState<string | null>(null)
   const [changing, setChanging] = useState(false)
   const [machineError, setMachineError] = useState<string | null>(null)
@@ -120,6 +121,12 @@ export const SessionChip = ({ review, branch, prRef, project, open, onOpen }: Pr
   const down = useMachineDown(prMachine) !== null
   const words = sessionWords({ hasSession: target !== null, loading, machine: machineName, down, busyFor: busy ? formatDuration(elapsed) : null, share })
 
+  const wayBack = !target && dropped && !loading && (
+    <button className="link-button target-detail" onClick={() => review.chooseTarget(dropped)}>
+      Keep session {dropped.sessionId.slice(0, 8)}
+    </button>
+  )
+
   const body = () => {
     if (loading) return <div className="muted">Loading…</div>
     if (target)
@@ -127,7 +134,12 @@ export const SessionChip = ({ review, branch, prRef, project, open, onOpen }: Pr
         <>
           <div className="target-line">
             <strong>Session {target.sessionId.slice(0, 8)}</strong>
-            <button className="link-button" onClick={() => review.chooseTarget(null)} disabled={busy}>
+            <button className="link-button" onClick={() => {
+                setDropped(target)
+                review.chooseTarget(null)
+              }}
+              disabled={busy}
+            >
               Change
             </button>
           </div>
@@ -220,6 +232,7 @@ export const SessionChip = ({ review, branch, prRef, project, open, onOpen }: Pr
       {open && (
         <div className="pr-session" role="dialog" aria-label="Claude session">
           {body()}
+          {wayBack}
         </div>
       )}
     </div>
