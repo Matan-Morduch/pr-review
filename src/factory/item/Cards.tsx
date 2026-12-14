@@ -4,7 +4,7 @@ import { decisionsOf, type DecisionScope } from '../../work/decisions'
 import { WORK_ANSWERS } from '../../work/localText'
 import type { Audit, Question } from '../../work/work'
 import { Btn, Label, Pill, showToast } from '../ui/kit'
-import { Board } from './Reading'
+import { Board } from './ReadingPanel'
 import { useKeptText } from './store'
 
 // The same key as the old page, per scope.

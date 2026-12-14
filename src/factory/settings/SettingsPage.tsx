@@ -12,7 +12,7 @@ import { Integrations } from './Integrations'
 import { Keyboard } from './Keyboard'
 import { Machines } from './Machines'
 import type { SharedSettings } from './model'
-import { Projects } from './Projects'
+import { Projects } from './ProjectsSection'
 import { Review } from './Review'
 import './settings.css'
 
