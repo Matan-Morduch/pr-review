@@ -29,10 +29,10 @@ const copied = async (wanted) => {
   if (!text.includes(wanted)) throw new Error(`copied: ${text}`)
 }
 
-await scene('⇧⌘↵ asks on the side, and so does /btw', async () => {
+await scene('⌥↵ asks on the side, and so does /btw', async () => {
   await go('/?item=work:w-aaaa00000d1e')
   await box.fill('On the side please, one')
-  await page.keyboard.press('Meta+Shift+Enter')
+  await page.keyboard.press('Alt+Enter')
   await chat.getByText('Answered by a copy.').first().waitFor({ timeout: 20_000 })
   await box.fill('/btw On the side please, two')
   await page.keyboard.press('Meta+Enter')

@@ -1,7 +1,7 @@
 import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from '@primer/octicons-react'
 import { closeDraft, draftId, draftText, useOpenDrafts } from '../lib/drafts'
 import { keyHint } from '../lib/settings'
-import { Fragment, type ReactNode, useState } from 'react'
+import { Fragment, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { describeSection } from '../review/sections'
 import type { FieldNote, Section } from '../review/types'
 import type { Review } from '../review/useReview'
@@ -112,9 +112,22 @@ export const SectionView = ({
       rememberDetailsOpen(!open)
       return !open
     })
+  const view = useRef<HTMLDivElement>(null)
+  const head = useRef<HTMLElement>(null)
+  // What sticks under the head starts where the head really ends: its details can wrap to any height.
+  useLayoutEffect(() => {
+    const box = view.current
+    const top = head.current
+    if (!box || !top || typeof ResizeObserver === 'undefined') return
+    const measure = () => box.style.setProperty('--section-head', `${Math.ceil(top.getBoundingClientRect().height)}px`)
+    measure()
+    const watcher = new ResizeObserver(measure)
+    watcher.observe(top)
+    return () => watcher.disconnect()
+  }, [])
   return (
-    <div className="section-view">
-      <header className={`section-head${detailsOpen ? '' : ' section-compact'}`}>
+    <div className="section-view" ref={view}>
+      <header ref={head} className={`section-head${detailsOpen ? '' : ' section-compact'}`}>
         <div className="section-nav">
           <button className="btn" data-repeat onClick={() => onStep(-1)} disabled={position === 0} title={`Previous step${keyHint('prevStep')}`} aria-label="Previous step">
             <ArrowUpIcon size={16} />

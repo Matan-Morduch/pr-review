@@ -247,6 +247,9 @@
 .question-messages > * { min-width: 0; }
 :is(.comment-card, .reply-row) .chat { padding: 0; border: 0; background: none; }
 :is(.comment-card, .reply-row) .chat-who { margin-bottom: var(--sp-4); color: var(--text); }
+/* Your question sits in its own quiet block, and a line sets each answer apart from what came before it. */
+:is(.comment-card, .reply-row) .chat-me { background: var(--hover); border-radius: var(--r-small); padding: var(--sp-8) var(--sp-12); }
+:is(.comment-card, .reply-row) .chat + .chat:not(.chat-me) { padding-top: var(--sp-12); border-top: 1px solid var(--line); }
 :is(.comment-card, .reply-row) .chat-who .link-button { font-weight: 400; }
 :is(.comment-card, .reply-row, .explain-box) .markdown-body > :last-child { margin-bottom: 0; }
 .chat-note, .side-note { color: var(--muted); font-size: var(--text-small); font-weight: 400; }
