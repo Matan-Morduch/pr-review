@@ -100,3 +100,5 @@
 - After a restart: restart tunnel + shipper, look which workers still run (`ps` on the Mac), continue the rest.
 - Merged in run 3: #137 #140 (PR page), #138 (Work, item pages), #139 (unknown address), #141 (speed on scale), #142 (bug), #143 (idea), #144 #145 (Inbox). Mac queue had a path bug in ship.sh, fixed 11:31.
 - mac-inbox FINISHED. Merged up to #156.
+- prdesk FINISHED (#140 #151 #156). Independent review `review2` running (5335, wt/review2). TODO before the end: repeat the exact steps of bug 24 on seed (Approve only, then Merge when ready); check "Open both".
+- CHECKED: real PR #14738 was marked ready (11:07) and merged (11:22) by the LIVE app's merge queue (journal of pr-review), not by the build: no worker command on either machine addressed port 5199 or merged it.
