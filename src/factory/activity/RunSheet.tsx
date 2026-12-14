@@ -4,6 +4,7 @@ import { draftText, writeDraft } from '../../lib/drafts'
 import { openPage } from '../../lib/pageHistory'
 import { useBtw } from '../../lib/useBtw'
 import { BtwPanel } from '../../components/BtwPanel'
+import { ClaudeText } from '../../components/Markdown'
 import { keyHint, keyPressed } from '../../lib/settings'
 import { spokenAnswer } from '../runText'
 import { call, useResource } from '../shell/api'
@@ -94,16 +95,16 @@ export const RunSheet = ({ id, onChange }: { id: string; onChange: () => unknown
       >
         {session?.missing && <div className="sf-muted">The session file is not on the machine.</div>}
         {session?.entries.map((entry, at) => (
-          <div key={at} className={entry.role === 'tool' ? 'tool' : 'text'}>
+          <div key={at} className={entry.role === 'tool' ? 'tool' : entry.role === 'assistant' ? 'text md' : 'text'}>
             {entry.role === 'user' && <b>You: </b>}
-            {entry.role === 'assistant' ? spokenAnswer(entry.text) : entry.text}
+            {entry.role === 'assistant' ? <ClaudeText text={spokenAnswer(entry.text)} /> : entry.text}
           </div>
         ))}
         {!session && data && data.earlier > 0 && <div className="sf-muted">{data.earlier} earlier lines</div>}
         {!session &&
           data?.lines.map((line) => (
-          <div key={line.seq} className={line.t}>
-            {line.t === 'text' ? spokenAnswer(line.text) : line.text}
+          <div key={line.seq} className={line.t === 'text' ? 'text md' : line.t}>
+            {line.t === 'text' ? <ClaudeText text={spokenAnswer(line.text)} /> : line.text}
           </div>
         ))}
         {data && count === 0 && <div className="sf-muted">{busy ? 'Claude is starting…' : run?.said || 'Nothing was kept of this run.'}</div>}
