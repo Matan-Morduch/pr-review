@@ -22,11 +22,11 @@ import { isFinished } from '../src/hub/hubFold.ts'
 import { investigationState } from '../src/work/work.ts'
 import { hiddenByWait, waitCandidates } from '../src/hub/waits.ts'
 import { activeWaits } from './waits.ts'
-import { loadHub } from './hub.ts'
+import { shownHub } from './hub.ts'
 import { loadInbox, markInbox } from './inbox.ts'
-import { listImprovements } from './improvements.ts'
+import { allImprovements } from './improvements.ts'
 import { allJobs } from './jobs.ts'
-import { loadOrchestrator } from './orchestrator.ts'
+import { loadOrchestrators } from './orchestrator.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { listWork } from './work.ts'
 import { deskFromInbox, inboxKeyOf } from '../src/factory/inboxDesk.ts'
@@ -65,26 +65,17 @@ const settled = async <T>(work: Promise<T>, fallback: T, what: string): Promise<
   })
 
 export const gatherDesk = async (): Promise<{ candidates: DeskCandidate[]; order: string[] }> => {
-  const hub = await settled(loadHub(false), { projects: [], linear: false, viewer: '', syncedAt: '' }, 'the projects')
+  const hub = await settled(shownHub(), { projects: [], linear: false, viewer: '', syncedAt: '' }, 'the projects')
   const live = hub.projects.filter((project) => !isFinished(project))
   const finished = new Set(hub.projects.filter(isFinished).map((project) => project.ticket))
-  const [jobs, work, perProject] = await Promise.all([
+  const tickets = live.map((project) => project.ticket)
+  const [jobs, work, improvements, orchestrators] = await Promise.all([
     settled(allJobs(), [], 'the jobs'),
     settled(listWork(), { items: [] }, 'the work items'),
-    Promise.all(
-      live.map(async (project) => {
-        const [improvements, orchestrator] = await Promise.all([
-          settled(listImprovements(project.ticket), { items: [] }, `${project.ticket} improvements`),
-          settled(loadOrchestrator(project.ticket), null, `${project.ticket} orchestrator`),
-        ])
-        return {
-          ticket: project.ticket,
-          improvements: improvements.items,
-          orchestrator,
-        }
-      }),
-    ),
+    settled(allImprovements(), {}, 'the improvements'),
+    settled(loadOrchestrators(tickets), new Map<string, never>(), 'the orchestrators'),
   ])
+  const perProject = tickets.map((ticket) => ({ ticket, improvements: improvements[ticket] ?? [], orchestrator: orchestrators.get(ticket) }))
   const candidates = [
     ...perProject.flatMap((entry) => (entry.orchestrator ? [orchestratorCandidate(entry.orchestrator)].filter((row): row is DeskCandidate => row !== null) : [])),
     ...bugCandidates(jobs, finished),

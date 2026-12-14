@@ -79,10 +79,8 @@ export const hostOfPr = (ref: PrRef): string => {
   return stored.machines.find((machine) => machine.id === stored.prs[prKey(ref)])?.host ?? SSH_HOST
 }
 
-export const machineOfProject = async (ticket: string): Promise<Machine> => {
-  const stored = await read()
-  return stored.machines.find((machine) => machine.id === stored.projects[ticket]) ?? builtIn()
-}
+export const machineIn = (stored: Stored, ticket: string): Machine => stored.machines.find((machine) => machine.id === stored.projects[ticket]) ?? builtIn()
+export const machineOfProject = async (ticket: string): Promise<Machine> => machineIn(await read(), ticket)
 
 const view = (stored: Stored, ref: PrRef | null) => ({
   machines: stored.machines.map((machine) => ({ ...machine, builtIn: machine.id === DEFAULT_MACHINE })),
@@ -223,6 +221,14 @@ export const machineLoads = async (repo: string, fresh: boolean) => {
   const stored = await read()
   return { loads: await Promise.all(stored.machines.map((machine) => loadOf(machine, repo, fresh))) }
 }
+
+// For a page: what each machine said last, at once. A machine nobody asked yet is missing; `machines` is told when its answer is there.
+export const shownLoads = async (repo: string): Promise<MachineLoad[]> =>
+  (await read()).machines.flatMap((machine) => {
+    const known = loads.get(machine.id)
+    if (!known || Date.now() - Date.parse(known.checkedAt) > LOAD_FRESH_MS) void loadOf(machine, repo, false).then(() => bump('machines'))
+    return known ? [known] : []
+  })
 
 const REPO = process.env.PR_REVIEW_DEFAULT_REPO ?? 'anchor-g/mono'
 

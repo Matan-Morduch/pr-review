@@ -14,7 +14,7 @@ import { DESK_TOPICS } from '../src/lib/topics.ts'
 import { keepLoadedProjects } from '../src/hub/keepLoaded.ts'
 import { newNotes, noteKey } from '../src/hub/improve.ts'
 import type { ReviewState } from '../src/review/types.ts'
-import { loadAutomation } from './automation.ts'
+import { loadAutomations } from './automation.ts'
 import { autopilotFacts } from './autopilotRun.ts'
 import { activeRuns, currentRun } from './claude.ts'
 import { answersInPlace, runEnd, runName } from '../src/factory/runText.ts'
@@ -22,14 +22,14 @@ import { SESSION_IN_USE } from '../src/review/sendReview.ts'
 import { gatherDesk, readDeskMarks } from './desk.ts'
 import { events } from './events.ts'
 import { herdrAgents } from './herdrAgents.ts'
-import { fingerprintOf, githubGraphql, loadHub, readLocal } from './hub.ts'
+import { fingerprintOf, githubGraphql, loadHub, readLocal, shownHub } from './hub.ts'
 import { loadImprove } from './improve.ts'
-import { listImprovements } from './improvements.ts'
+import { allImprovements } from './improvements.ts'
 import { createSource, type Reading } from './inboxSources.ts'
 import { allJobs } from './jobs.ts'
 import { allMachines, DEFAULT_MACHINE, machineStatuses, placements } from './machines.ts'
 import { listMergeQueue } from './mergeQueue.ts'
-import { loadOrchestrator } from './orchestrator.ts'
+import { loadOrchestrators } from './orchestrator.ts'
 import { DATA_DIR, HttpError, readJson, unreadableFiles, writeJson } from './store.ts'
 import { foldAuditFact } from './foldAudit.ts'
 import { preReviewFacts } from './preReview.ts'
@@ -54,7 +54,7 @@ const hubSource = createSource<Hub>({
   name: 'the projects',
   // `loadHub` keeps its own copy for a minute; asking every time picks up a sync somebody pressed.
   everyMs: 0,
-  load: async (before) => keepLoadedProjects(before, await loadHub(false)),
+  load: async (before) => keepLoadedProjects(before, await shownHub()),
 })
 
 interface Team {
@@ -197,16 +197,13 @@ const gatherFacts = async (): Promise<{ facts: InboxFacts; loading: string[] }> 
   const autopilot = await settled('Autopilot', autopilotFacts(), {})
   const projects = hub.value?.projects ?? []
   const live = projects.filter((project) => !isFinished(project))
-  const perProject = await Promise.all(
-    live.map(async ({ ticket }) => {
-      const [improvements, conversation, automation] = await Promise.all([
-        settled('The requests', listImprovements(ticket), { items: [] }),
-        settled('The conversations', loadOrchestrator(ticket), null),
-        settled('The bugs', loadAutomation(ticket), null),
-      ])
-      return { ticket, improvements: improvements.items, conversation, automation }
-    }),
-  )
+  const tickets = live.map((project) => project.ticket)
+  const [improvements, conversations, automations] = await Promise.all([
+    settled('The requests', allImprovements(), {}),
+    settled('The conversations', loadOrchestrators(tickets), new Map<string, never>()),
+    settled('The bugs', loadAutomations(tickets), new Map<string, never>()),
+  ])
+  const perProject = tickets.map((ticket) => ({ ticket, improvements: improvements[ticket] ?? [], conversation: conversations.get(ticket), automation: automations.get(ticket) }))
   const mine = team.value?.mine ?? []
   const loose = await loosePrs(hub.value ? mine : [], projects, at.getTime())
   for (const status of machines.value?.statuses ?? []) if (status.state === 'ok') machineDownAt.delete(status.id)

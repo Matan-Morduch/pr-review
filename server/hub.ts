@@ -54,8 +54,10 @@ export const readProjects = async (): Promise<StoredProjects> => ((await readJso
 
 let cached: { at: number; hub: Hub } | null = null
 let loading: Promise<Hub> | null = null
+let keptFrom: Promise<KeptHub | null> | null = null
 const forgetHub = () => {
   cached = null
+  keptFrom = Promise.resolve(null)
   loading = null
 }
 
@@ -206,6 +208,7 @@ export const orderProjects = async (value: unknown) => {
   const projects = [...stored.projects].sort((left, right) => position(left.ticket) - position(right.ticket))
   await writeJson(PROJECTS_FILE, { ...stored, projects })
   if (cached) cached = { ...cached, hub: { ...cached.hub, projects: [...cached.hub.projects].sort((left, right) => position(left.ticket) - position(right.ticket)) } }
+  else keptFrom = null
   return { order: projects.map((project) => project.ticket) }
 }
 
@@ -826,6 +829,39 @@ export const loadHub = async (fresh: boolean): Promise<Hub> => {
   return mine
 }
 
+interface KeptHub {
+  at: number
+  hub: Hub
+}
+const KEPT_FILE = path.join(DATA_DIR, 'hub-kept.json')
+// Pages may show what was read this long ago while a new reading runs. Older than that they wait.
+const SHOWN_FOR_MS = 10 * 60_000
+const KEEP_EVERY_MS = 4 * 60_000
+let keptAt = 0
+
+// Only once after a start: the last reading before it, when the list of projects is still the same.
+const keptHub = (): Promise<KeptHub | null> =>
+  (keptFrom ??= Promise.all([readJson(KEPT_FILE).catch(() => null), readProjects()]).then(([raw, { projects }]) => {
+    const kept = raw as KeptHub | null
+    const found = new Map((kept?.hub?.projects ?? []).map((project) => [project.ticket, project]))
+    if (!kept || projects.length !== found.size || !projects.every(({ ticket }) => found.has(ticket))) return null
+    return { at: kept.at, hub: { ...kept.hub, projects: projects.flatMap(({ ticket }) => found.get(ticket) ?? []) } }
+  }))
+
+const keep = async (hub: Hub): Promise<void> => {
+  if (Date.now() - keptAt < KEEP_EVERY_MS || hub.projects.some((project) => project.error)) return
+  keptAt = Date.now()
+  await writeJson(KEPT_FILE, { at: keptAt, hub } satisfies KeptHub)
+}
+
+// For pages only: what was read last, at once, and a new reading behind it that tells the page. Whatever decides or writes asks `loadHub`, which waits.
+export const shownHub = async (): Promise<Hub> => {
+  const known = cached ?? (await keptHub().catch(() => null))
+  if (!known || Date.now() - known.at > SHOWN_FOR_MS) return loadHub(false)
+  if (!cached || Date.now() - cached.at >= HUB_TTL_MS) void loadHub(false).catch((error: unknown) => console.error('[pr-review] the projects could not be read', error))
+  return known.hub
+}
+
 const readHub = async (defaultRepo = process.env.PR_REVIEW_DEFAULT_REPO ?? 'anchor-g/mono'): Promise<Hub> => {
   const [config, stored] = await Promise.all([readConfig(), readProjects()])
   const loaded = await Promise.all(
@@ -853,6 +889,7 @@ const readHub = async (defaultRepo = process.env.PR_REVIEW_DEFAULT_REPO ?? 'anch
   }
   cached = { at: Date.now(), hub }
   bump('hub')
+  void keep(hub).catch((error: unknown) => console.error('[pr-review] the projects could not be kept for the next start', error))
   return hub
 }
 
@@ -880,4 +917,4 @@ export const myOpenTickets = async (): Promise<OpenTicket[] | null> => {
   return data.viewer.assignedIssues.nodes.map((node) => ({ id: node.identifier, title: node.title, url: node.url, state: node.state.name, updatedAt: node.updatedAt, parent: node.parent ? { id: node.parent.identifier, title: node.parent.title, url: node.parent.url } : null }))
 }
 
-readMergesWith(async () => mergedTickets((await loadHub(false)).projects))
+readMergesWith(async () => mergedTickets((await shownHub()).projects))

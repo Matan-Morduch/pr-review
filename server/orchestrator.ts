@@ -6,10 +6,10 @@ import { listImprovements } from './improvements.ts'
 import { listJobs, requestJob } from './jobs.ts'
 import { improvementsForOrchestrator } from '../src/hub/improvements.ts'
 import { isAutomatic } from './automation.ts'
-import { hostOfPr, machineOfProject } from './machines.ts'
+import { hostOfPr, type Machine, machineIn, machineOfProject, placements } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { repoRoot, runAsUser } from './vm.ts'
-import { workSession, continueBuild, drainQueue, findLead, type Lead, leadIntro, leadWorktree, markLeadStarted, openRequestedSessions, queueMessage, sessionsPromptFor, setLeadSender, stopWork } from './work.ts'
+import { workSession, continueBuild, drainQueue, findLead, findLeads, type Lead, leadIntro, leadWorktree, markLeadStarted, openRequestedSessions, queueMessage, sessionsPromptFor, setLeadSender, stopWork } from './work.ts'
 import type { HubProject } from '../src/hub/hub.ts'
 import { keptForMatan } from '../src/work/runAsYou.ts'
 import {
@@ -75,10 +75,16 @@ export const runKeyOf = async (ticket: string): Promise<string> => (await findLe
 
 const isBusy = async (ticket: string): Promise<boolean> => currentRun(await runKeyOf(ticket))?.status === 'running' || starting.has(ticket)
 
-export const loadOrchestrator = async (ticket: string): Promise<OrchestratorView> => {
-  const stored = { ...EMPTY, ...(await readAll())[ticket] }
-  const lead = await findLead(ticket)
-  const machine = lead?.machine ?? (await machineOfProject(ticket))
+// Of every project at once: each file is read one time, not once for each project.
+export const loadOrchestrators = async (tickets: readonly string[]): Promise<Map<string, OrchestratorView>> => {
+  const [all, leads, places] = await Promise.all([readAll(), findLeads(tickets), placements()])
+  return new Map(tickets.map((ticket) => [ticket, viewOf(ticket, { ...EMPTY, ...all[ticket] }, leads.get(ticket) ?? null, machineIn(places, ticket))]))
+}
+
+export const loadOrchestrator = async (ticket: string): Promise<OrchestratorView> => (await loadOrchestrators([ticket])).get(ticket) as OrchestratorView
+
+const viewOf = (ticket: string, stored: Stored, lead: Lead | null, usual: Machine): OrchestratorView => {
+  const machine = lead?.machine ?? usual
   return {
     ticket,
     lead: lead ? { id: lead.id, title: lead.title, workMessages: lead.workMessages } : null,

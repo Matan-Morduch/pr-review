@@ -136,6 +136,11 @@ const requireItem = async (id: string): Promise<WorkItem> => {
   return item
 }
 
+const readItems = async (): Promise<WorkItem[]> => {
+  const names = await readdir(WORK_DIR).catch(() => [] as string[])
+  return (await Promise.all(names.filter((name) => name.endsWith('.json')).map((name) => readItem(name.slice(0, -5)).catch(() => null)))).filter((item): item is WorkItem => item !== null)
+}
+
 const queues = new Map<string, Promise<unknown>>()
 export const change = (id: string, apply: (item: WorkItem) => WorkItem): Promise<WorkItem> => {
   const next = (queues.get(id) ?? Promise.resolve()).then(async () => {
@@ -162,8 +167,8 @@ export interface WorkView extends WorkItem {
   sessionsOpening: string[]
 }
 
-const viewOf = async (item: WorkItem): Promise<WorkView> => {
-  const machines = await allMachines()
+const viewOf = async (item: WorkItem, known?: Machine[]): Promise<WorkView> => {
+  const machines = known ?? (await allMachines())
   const main = machines.find((machine) => machine.id === item.machine) ?? null
   const team = machines.find((machine) => machine.account === 'team') ?? null
   const needsTeam = item.kind !== 'alert' && item.links.some((link) => link.kind === 'canvas')
@@ -184,9 +189,8 @@ const viewOf = async (item: WorkItem): Promise<WorkView> => {
 }
 
 export const listWork = async (all = false): Promise<{ items: WorkView[] }> => {
-  const names = await readdir(WORK_DIR).catch(() => [] as string[])
-  const items = (await Promise.all(names.filter((name) => name.endsWith('.json')).map((name) => readItem(name.slice(0, -5)).catch(() => null)))).filter((item): item is WorkItem => item !== null)
-  const views = await Promise.all(items.filter((item) => all || !item.archived).map(viewOf))
+  const [items, machines] = await Promise.all([readItems(), allMachines()])
+  const views = await Promise.all(items.filter((item) => all || !item.archived).map((item) => viewOf(item, machines)))
   return { items: views.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt)) }
 }
 
@@ -203,18 +207,23 @@ export interface Lead {
   started: boolean
 }
 
-export const findLead = async (ticket: string): Promise<Lead | null> => {
-  const names = await readdir(WORK_DIR).catch(() => [] as string[])
-  const items = (await Promise.all(names.filter((name) => name.endsWith('.json')).map((name) => readItem(name.slice(0, -5)).catch(() => null)))).filter((item): item is WorkItem => item !== null)
-  const item = leadItem(items, ticket)
-  const machine = item ? await machineById(item.machine) : null
-  if (!item?.sessionId || !machine) return null
-  return { id: item.id, title: titleOf(item), sessionId: item.sessionId, key: runKey(item.id, false), machine, started: item.started, workMessages: item.messages.length, queued: (item.queued ?? []).filter((message) => message.to === 'lead').map((message) => ({ text: message.text, at: message.at })) }
+// For all projects at once: the work items are read one time, not once for each project.
+export const findLeads = async (tickets: readonly string[]): Promise<Map<string, Lead>> => {
+  const [items, machines] = await Promise.all([readItems(), allMachines()])
+  return new Map(
+    tickets.flatMap((ticket): [string, Lead][] => {
+      const item = leadItem(items, ticket)
+      const machine = item ? machines.find((candidate) => candidate.id === item.machine) : null
+      if (!item?.sessionId || !machine) return []
+      return [[ticket, { id: item.id, title: titleOf(item), sessionId: item.sessionId, key: runKey(item.id, false), machine, started: item.started, workMessages: item.messages.length, queued: (item.queued ?? []).filter((message) => message.to === 'lead').map((message) => ({ text: message.text, at: message.at })) }]]
+    }),
+  )
 }
 
+export const findLead = async (ticket: string): Promise<Lead | null> => (await findLeads([ticket])).get(ticket) ?? null
+
 export const listLeads = async (): Promise<{ leads: Record<string, string> }> => {
-  const names = await readdir(WORK_DIR).catch(() => [] as string[])
-  const items = (await Promise.all(names.filter((name) => name.endsWith('.json')).map((name) => readItem(name.slice(0, -5)).catch(() => null)))).filter((item): item is WorkItem => item !== null)
+  const items = await readItems()
   return { leads: leadsByTicket(items) }
 }
 

@@ -347,6 +347,8 @@ export const dailyLine = (row: DailyRow, now: number): Line => {
 export interface MachineRow {
   id: string
   name: string
+  // It was asked and did not answer yet.
+  checking?: boolean
   reachable: boolean
   problem: string
   downSince: string | null
@@ -375,6 +377,7 @@ export const machineLine = (machine: MachineRow, runs: readonly RunRow[], now: n
   const here = (state: RunState) => runs.filter((run) => run.machine === machine.name && run.state === state).length
   const [running, queued] = [here('running'), here('queued')]
   const waiting = queued > 0 && `${queued} queued run${s(queued)} wait${queued === 1 ? 's' : ''} for it`
+  if (machine.checking) return { tone: 'waiting', title: machine.name, pill: 'Asking…', detail: 'Asking the machine how busy it is' }
   if (!machine.reachable) {
     const since = machine.downSince ? `Unreachable since ${clockText(machine.downSince, now)}` : 'Unreachable'
     const waits = machine.waits.length > 0 && `${firstOf(machine.waits)} wait${machine.waits.length === 1 ? 's' : ''} for it`
