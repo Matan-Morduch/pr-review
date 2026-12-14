@@ -199,6 +199,9 @@ describe('verify and close', () => {
     const found = item({ projects: [reopened], marks: { archived: { 'feature:AB-1': ago(70) }, holds: {}, handed: {}, ticks: {}, outcomes: {} }, automation: { 'AB-1': facts() } })
     expect(found).toMatchObject({ stage: 'verify', group: 'active' })
     expect(found.next.sub).toContain('reopened by a new bug')
+    const since = (createdAt: string) => item({ projects: [{ ...reopened, tickets: reopened.tickets.map((entry) => ({ ...entry, createdAt })) }], marks: { archived: { 'feature:AB-1': ago(70) }, holds: {}, handed: {}, ticks: {}, outcomes: {} }, automation: { 'AB-1': facts() } })
+    expect(since(ago(60)).next.sub).toContain('reopened by a new bug')
+    expect(since(ago(90))).toMatchObject({ group: 'archived', next: { text: 'Closed' } })
   })
 
   test('archived is one group, and a hold quiets the item', () => {

@@ -321,7 +321,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
         {item.hold ? 'End the hold' : 'Hold…'}
       </button>
       {chat?.via === 'lead' && (
-        <button type="button" onClick={() => void run(() => startFreshLead(item.workId ?? ''))}>
+        <button type="button" onClick={() => void run(() => startFreshLead(item.workId ?? '')).then((isDone) => isDone && showToast('A new Claude session takes over with your next message. It reads the notes, the spec and the stack first.'))}>
           Start a fresh lead
         </button>
       )}
@@ -345,7 +345,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
           )}
         </>
       )}
-      {view && view.title === item.title && (
+      {view && !item.ticket && view.title === item.title && (
         <button type="button" onClick={() => setOpen('rename')}>
           Rename…
         </button>

@@ -286,8 +286,13 @@ export const readItems = (world: World): Items => {
     const owner = known.kind === 'feature' ? known.ticket : known.project
     const isArchived = world.marks.archived[known.id] !== undefined || (known.id.startsWith('task:imp:') && improvementOf(known)?.item.ignored === true) || (item?.archived === true && !world.projects.some((project) => project.ticket === known.ticket))
     const hold = world.marks.holds[known.id]?.why ?? (known.ticket && known.project ? (world.automation[known.project]?.holds[known.ticket] ?? null) : null)
-    // A closed feature comes back by itself when a bug is open under it.
-    const reopened = isArchived && parts.children.some((child) => child.kind === 'bug' && child.stage !== 'done' && child.stage !== 'decide')
+    // A closed feature comes back by itself when a bug is found under it after you closed it. What was open then, you knew.
+    const closedAt = world.marks.archived[known.id]
+    const isNewBug = (child: ChildItem) => {
+      const foundAt = child.ticket === null ? null : (ticketIn(world, child.ticket)?.ticket.createdAt ?? world.automation[known.ticket ?? '']?.known[child.ticket]?.firstSeenAt ?? null)
+      return !closedAt || !foundAt || Date.parse(foundAt) > Date.parse(closedAt)
+    }
+    const reopened = isArchived && parts.children.some((child) => child.kind === 'bug' && child.stage !== 'done' && child.stage !== 'decide' && isNewBug(child))
     const archived = isArchived && !reopened
     const moves = nextOf(parts.candidates, parts.feature.extra)
     const shared = world.marks.holds[known.id] ? { ...moves, who: 'nobody' as const, tone: 'waiting' as const, text: `On hold: ${hold}`, action: { label: 'End the hold', do: 'end-hold' as const }, more: [] } : moves
