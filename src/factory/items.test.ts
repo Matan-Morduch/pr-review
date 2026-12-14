@@ -313,6 +313,12 @@ describe('a bug', () => {
     expect(feature.children).toMatchObject([{ id: 'bug:AB-9', stage: 'review' }])
   })
 
+  test('a check that waits for the rollout can be started now', () => {
+    const fix = merged(90, 5, { title: 'Round [AB-9]', tickets: ['AB-9'], bug: true })
+    const waits = withBug({ rollouts: [{ id: `${REPO}#90`, ticket: 'AB-1', repo: REPO, number: 90, title: '', mergeSha: 'abc', mergedAt: ago(1), state: 'waiting', note: 'demo rolls out', checks: 1, lastCheckAt: ago(1), nextCheckAt: null }] as unknown as World['rollouts'], jobs: [found({ area: 'backend', sure: true })] }, [fix])
+    expect(waits.next).toMatchObject({ who: 'app', action: { label: 'Check now', do: 'check', data: { pr: '90' } } })
+  })
+
   test('a failed check on demo asks: fix again or revert', () => {
     const fix = merged(90, 5, { title: 'Round [AB-9]', tickets: ['AB-9'], bug: true })
     const failed = withBug({ jobs: [found({ area: 'backend', sure: true }), job({ id: 'j2', kind: 'verify', subject: '#90', input: { bugs: 'AB-9', pr: '90' }, result: { fixed: false } })] }, [fix])

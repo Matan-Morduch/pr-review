@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { type ClipboardEvent, useEffect, useRef, useState } from 'react'
 import { addWorkFile, createWork, fetchTicketsForMe, type OpenTicket, runWorkStep, saveProjectMachine } from '../../api'
 import { loadSummary, recommendMachine } from '../../hub/machinePick'
 import { refreshHub } from '../../hub/useHub'
 import { checkMachineLoads, useMachines } from '../../lib/machines'
 import { openPage } from '../../lib/pageHistory'
+import { namedFile, pastedFiles } from '../../lib/pastedFiles'
 import { firstStep } from '../../work/work'
 import { call } from '../shell/api'
 import { itemLink } from '../shell/routes'
@@ -153,6 +154,12 @@ export const NewSheet = ({ kind, with: values, onClose }: AskedNew & { onClose: 
       setError(failure instanceof Error ? failure.message : String(failure))
     }
   }
+  const paste = (event: ClipboardEvent) => {
+    const pasted = pastedFiles(event)
+    if (pasted.length === 0) return
+    event.preventDefault()
+    setFiles((current) => [...current, ...pasted.map((file, index) => namedFile(file, current.length + index))])
+  }
   const asks = draft.kind === 'feature' ? null : ASKS[draft.kind]
   return (
     <Sheet
@@ -190,7 +197,7 @@ export const NewSheet = ({ kind, with: values, onClose }: AskedNew & { onClose: 
         <>
           <label className="sf-field">
             <span className="sf-muted">{asks.label}</span>
-            <textarea autoFocus rows={3} placeholder={asks.hint} value={draft.text} onChange={(event) => change({ text: event.target.value })} />
+            <textarea autoFocus rows={3} placeholder={asks.hint} value={draft.text} onPaste={paste} onChange={(event) => change({ text: event.target.value })} />
           </label>
           <p className="sf-muted">{asks.note}</p>
         </>
@@ -219,8 +226,21 @@ export const NewSheet = ({ kind, with: values, onClose }: AskedNew & { onClose: 
       )}
       {(draft.kind !== 'feature' || !draft.track) && (
         <label className="sf-field">
-          <span className="sf-muted">Files (optional)</span>
-          <input type="file" multiple onChange={(event) => setFiles([...(event.target.files ?? [])])} />
+          <span className="sf-muted">Files (optional, or paste a screenshot above)</span>
+          <input type="file" multiple onChange={(event) => {
+            const added = [...(event.target.files ?? [])]
+            setFiles((current) => [...current, ...added])
+            event.target.value = ''
+          }} />
+          {files.length > 0 && (
+            <span className="sf-chips">
+              {files.map((file) => (
+                <button key={file.name} type="button" className="sf-chip" aria-label={`Remove ${file.name}`} onClick={() => setFiles(files.filter((other) => other !== file))}>
+                  {file.name} ×
+                </button>
+              ))}
+            </span>
+          )}
         </label>
       )}
       {error && (

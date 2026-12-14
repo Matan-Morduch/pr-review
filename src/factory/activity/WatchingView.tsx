@@ -27,6 +27,12 @@ export const WatchingView = () => {
     waits: <Btn onClick={() => act('/waits/check', {}, 'Claude reads the wait threads')}>Check now</Btn>,
     alerts: <Btn onClick={() => act('/work/alerts', {}, 'Claude reads the alert channels')}>Read now</Btn>,
   }
+  const onTheirWay = rollouts.filter((rollout) => rollout.state !== 'on-demo')
+  const arrived = rollouts.filter((rollout) => rollout.state === 'on-demo')
+  const rolloutsAct = (some: RolloutRow[], action: 'recheck' | 'hide') =>
+    tried(async () => {
+      for (const ticket of new Set(some.map((rollout) => rollout.ticket))) await call(`/automation/rollouts?ticket=${ticket}`, { ids: some.filter((rollout) => rollout.ticket === ticket).map((rollout) => rollout.id), action })
+    }).then(watching.reload)
   const rolloutAct = (rollout: RolloutRow, action: 'recheck' | 'hide') => act(`/automation/rollouts?ticket=${rollout.ticket}`, { ids: [rollout.id], action })
   return (
     <>
@@ -39,7 +45,13 @@ export const WatchingView = () => {
           </LineRow>
         ))}
       </Group>
-      <Label>Rollouts · {rollouts.length} watched</Label>
+      <div className="act-filter">
+        <Label>Rollouts · {rollouts.length} watched</Label>
+        <div className="sf-right">
+          {onTheirWay.length > 1 && <Btn look="ghost" onClick={() => rolloutsAct(onTheirWay, 'recheck')}>Check all again</Btn>}
+          {arrived.length > 1 && <Btn look="ghost" onClick={() => rolloutsAct(arrived, 'hide')}>Clear all on demo</Btn>}
+        </div>
+      </div>
       <Group label="Rollouts">
         {rollouts.length === 0 && <Row title="No merged fix is on its way to demo" />}
         {rollouts.map((rollout) => (

@@ -70,7 +70,7 @@ const rolloutCandidate = (rollout: Rollout | null, auto: boolean, pr: number): C
   if (!rollout) return { ...base, who: 'you', what: `check #${pr} on demo`, sub: 'the app is not watching this merge', action: act('Check on demo', 'check', { pr: String(pr) }) }
   if (rollout.state === 'blocked' || rollout.state === 'gave-up') return { ...base, who: 'you', tone: 'stopped', what: `see why #${pr} is not on demo`, sub: rollout.note, action: act('Check again', 'check', { rollout: rollout.id }) }
   if (!auto) return { ...base, who: 'you', what: `check #${pr} on demo`, sub: rollout.state === 'on-demo' ? 'it is on demo' : rollout.note, action: act('Check on demo', 'check', { pr: String(pr) }) }
-  return rollout.state === 'on-demo' ? { ...base, who: 'app', what: 'check on demo', sub: 'the fix is on demo' } : { ...base, who: 'app', what: 'check on demo after the rollout', sub: rollout.note }
+  return rollout.state === 'on-demo' ? { ...base, who: 'app', what: 'check on demo', sub: 'the fix is on demo', action: act('Check now', 'check', { pr: String(pr) }) } : { ...base, who: 'app', what: 'check on demo after the rollout', sub: rollout.note, action: act('Check now', 'check', { pr: String(pr) }) }
 }
 
 export interface BugParts {
@@ -117,7 +117,7 @@ export const bugParts = (world: World, bug: BugTicket, project: string): BugPart
     const check = jobs.findLast((job) => job.kind === 'verify' && job.input.pr === String(pr)) ?? null
     if (check?.state === 'done' && check.result?.fixed === true) return done({ who: 'you', stage: 'verify', urgency: 1, what: `move ${bug.id} on`, sub: 'Check on demo passed', at: check.finishedAt, action: act('Close…', 'close') })
     if (check?.state === 'done' && check.result?.fixed === false) return done(failedCheck(bug.id, jobs, String(pr)))
-    if (check && waitsForRollout(check) && rolloutTriesOf(check) < MAX_ROLLOUT_TRIES) return done({ who: 'app', stage: 'verify', urgency: 1, what: 'check on demo again', sub: 'demo was still rolling out' })
+    if (check && waitsForRollout(check) && rolloutTriesOf(check) < MAX_ROLLOUT_TRIES) return done({ who: 'app', stage: 'verify', urgency: 1, what: 'check on demo again', sub: 'demo was still rolling out', action: act('Try now', 'check', { pr: String(pr) }) })
     if (check) return done({ who: 'you', stage: 'verify', urgency: 1, tone: 'stopped', what: 'check on demo again', sub: jobSummary(check), action: act('Check on demo', 'check', { pr: String(pr) }) })
     return done(rolloutCandidate(world.rollouts.findLast((rollout) => rollout.number === pr) ?? null, auto, pr))
   }

@@ -1,0 +1,46 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { answers, json } from '../answers.mjs'
+import { startFlow } from '../factory/scene.mjs'
+
+answers([{ match: 'Investigate (the )?bug|ANCR-9112', delayMs: 700, text: json('Found it.', { area: 'backend', sure: true, summary: 'The rounding happens twice.', example: '' }) }])
+const { page, scene, see, go, tick, finish } = await startFlow('kept-bug')
+const dialog = page.getByRole('dialog')
+
+await scene('A bug that is understood can still be investigated again', async () => {
+  await tick('jobs')
+  await go('/?item=bug:ANCR-9112')
+  await page.getByText('Next: you').first().waitFor({ timeout: 20_000 })
+  await page.getByRole('button', { name: 'More for this item' }).click()
+  await page.getByRole('button', { name: 'Investigate again' }).click()
+  await page.locator('.sf-next').getByText(/Next by itself/).waitFor({ timeout: 10_000 })
+})
+await scene('A pasted screenshot goes along with new work, and with what is there', async () => {
+  const paste = (label) =>
+    page.getByLabel(label, { exact: false }).first().evaluate((box) => {
+      const data = new DataTransfer()
+      data.items.add(new File(['x'], 'image.png', { type: 'image/png' }))
+      box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+    })
+  await go('/?at=work')
+  await page.getByRole('button', { name: 'New…' }).click()
+  await dialog.getByText('Think it through with Claude').click()
+  await dialog.getByRole('textbox').first().fill('A picture of the idea')
+  await paste('The idea in one line')
+  await dialog.getByRole('button', { name: /^Remove pasted-/ }).waitFor()
+  await dialog.getByRole('button', { name: 'Start thinking' }).click()
+  await page.locator('summary', { hasText: 'Context' }).click({ timeout: 20_000 })
+  await page.getByRole('link', { name: /^pasted-/ }).waitFor()
+  await paste('Notes')
+  await page.getByRole('link', { name: /^pasted-/ }).nth(1).waitFor()
+})
+await scene('All rollouts are cleared at once', async () => {
+  const file = path.join(process.env.E2E_SANDBOX, 'data', 'automation.json')
+  const stored = JSON.parse(readFileSync(file, 'utf8'))
+  const [first] = stored.rollouts
+  writeFileSync(file, JSON.stringify({ ...stored, rollouts: [first, { ...first, id: 'anchor-g/mono#14735', number: 14735 }] }))
+  await go('/?at=activity&view=watching')
+  await page.getByRole('button', { name: 'Clear all on demo' }).click()
+  await see('No merged fix is on its way to demo')
+})
+await finish()
