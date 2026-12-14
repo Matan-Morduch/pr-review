@@ -65,3 +65,5 @@
 - READY notes: first code run pushes a backup ref `refs/pr-review-wip/…` to the real mono repo (look for "was not backed up"); Linear query of the timer `reopened` only ran against the fake; "approve S3" wording; herdr sessions do not move between machines, only their files; a fix/hand-over of a project bug: Claude writes the DM text.
 - retire merged. Now: final review round, flows on the preview, soak, READY.md.
 - All 15 flows green against the 5299 preview at b877f18 (185 scenes); screenshots compared with the player by the orchestrator. Final reviewer (`review-final`, 5317) running; READY.md being written in wt/ready.
+- FOUND: the suite fails on macOS (file names that differ only in case; backupScripts tests). Fixing in wt/mac-ok; also scripts/rollback.sh because deploy.sh refuses a tag. Test on the Mac: git archive HEAD | ssh anchor-mac into a temp folder (tsc, vitest, build).
+- mac-ok merged: case clashes fixed (suite + build green on anchor-mac with `~/factory/mac-suite.sh`), `scripts/rollback.sh` (tested on a fake machine). Old version verified on data written by the new one. After the final reviewer's PRs: run mac-suite again on the final main.
