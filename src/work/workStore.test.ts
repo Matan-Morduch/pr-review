@@ -1,15 +1,22 @@
-import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { sandboxEnv, sandboxFetch } from '../../server/sandbox/prepare.ts'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { emptyWork, type WorkItem } from './work'
 
-const dataDir = mkdtempSync(path.join(tmpdir(), 'work-data-'))
+// The sandbox's fakes stand in for ssh and the network: creating an item checks its machine, and that must never reach a real one.
+const root = mkdtempSync(path.join(tmpdir(), 'work-data-'))
+const dataDir = path.join(root, 'data')
+mkdirSync(dataDir)
 type WorkServer = typeof import('../../server/work.ts')
 let server: WorkServer
 
 beforeAll(async () => {
   vi.stubEnv('PR_REVIEW_DATA_DIR', dataDir)
+  vi.stubEnv('PR_REVIEW_SANDBOX', root)
+  for (const [name, value] of Object.entries(sandboxEnv({ LANG: 'C' }, root, path.resolve('sandbox/bin'), path.dirname(process.execPath)))) vi.stubEnv(name, value)
+  vi.stubGlobal('fetch', sandboxFetch(root))
   writeFileSync(path.join(dataDir, 'anchor-g__mono__1.review.json'), '{"keep":"me"}')
   server = await import('../../server/work.ts')
 })
