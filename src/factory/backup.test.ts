@@ -12,8 +12,8 @@ describe('names', () => {
     expect(backupRef('../../heads/master', 's')).toBe('refs/pr-review-wip/heads-master/s')
     expect(isBackupRef('refs/heads/master')).toBe(false)
   })
-  it.each(['.env', 'a/.env.local', 'prod.env', 'x/credentials.json', 'id_ed25519', 'a/server.pem', 'k8s/secrets.yaml', '.aws/credentials', '.npmrc', 'my_api-key.txt', 'infra/prod.tfvars'])('%s looks like a secret', (file) => expect(looksSecret(file)).toBe(true))
-  it.each(['environment.ts', 'services/secrets/handler.go', 'keyboard.ts', 'a/token.go', 'src/credentials.ts', 'monkey.go'])('%s does not', (file) => expect(looksSecret(file)).toBe(false))
+  it.each(['.env', 'a/.env.local', 'prod.env', 'x/credentials.json', 'id_ed25519', 'a/server.pem', 'k8s/secrets.yaml', '.aws/credentials', '.npmrc', 'my_api-key.txt', 'infra/prod.tfvars', '.envrc', 'prod.tfstate.backup', 'ops/kubeconfig'])('%s looks like a secret', (file) => expect(looksSecret(file)).toBe(true))
+  it.each(['environment.ts', 'services/secrets/handler.go', 'keyboard.ts', 'a/token.go', 'src/credentials.ts', 'monkey.go', 'web/.env.example', 'kubeconfig.go'])('%s does not', (file) => expect(looksSecret(file)).toBe(false))
 })
 
 describe('what is backed up', () => {

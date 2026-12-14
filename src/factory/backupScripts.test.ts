@@ -70,6 +70,32 @@ describe('the snapshot of a worktree', () => {
     expect(git(origin(), 'ls-tree', '-r', '--name-only', REF).split('\n')).toEqual(['.gitignore', 'a.txt', 'gone.txt'])
     expect(git(work(), 'diff', '--cached', '--name-only')).toBe('.env')
   })
+  it('never sends a staged file that holds a key or is huge, whatever its name', () => {
+    put('notes.txt', '-----BEGIN RSA PRIVATE KEY-----\nabc\n')
+    put('dump.bin', 'x'.repeat(6 * 1024 * 1024))
+    put('a.txt', '-----BEGIN RSA PRIVATE KEY-----\nabc\n')
+    git(work(), 'add', 'notes.txt', 'dump.bin', 'a.txt')
+    put('b.txt', 'mine\n')
+    const staged = git(work(), 'diff', '--cached', '--name-only')
+    const { saved } = snapshot()
+    expect(saved[0].skipped.sort()).toEqual(['a.txt', 'dump.bin', 'notes.txt'])
+    expect(git(origin(), 'ls-tree', '-r', '--name-only', REF).split('\n')).toEqual(['.gitignore', 'a.txt', 'b.txt', 'gone.txt'])
+    expect(git(origin(), 'show', `${REF}:a.txt`)).toBe('one')
+    expect(git(work(), 'diff', '--cached', '--name-only')).toBe(staged)
+  })
+  it('refuses new files that are too much together', () => {
+    for (let at = 0; at < 12; at += 1) put(`big/${at}.bin`, 'x'.repeat(4.5 * 1024 * 1024))
+    const { saved, failed } = snapshot()
+    expect(saved).toEqual([])
+    expect(failed[0].why).toContain('too much')
+  })
+  it('pushes its own name only, also when git is set to send tags along', () => {
+    git(work(), 'config', 'push.followTags', 'true')
+    git(work(), 'tag', '-a', 'v1', '-m', 'mine')
+    put('a.txt', 'two\n')
+    expect(snapshot().saved[0].changed).toBe(true)
+    expect(git(origin(), 'for-each-ref', '--format=%(refname)').split('\n')).toEqual(['refs/heads/feat', 'refs/heads/master', REF])
+  })
   it('sends nothing when an unpushed commit holds a secret', () => {
     put('.env', 'TOKEN=1\n')
     git(work(), 'add', '-f', '.env')
@@ -91,6 +117,18 @@ describe('the snapshot of a worktree', () => {
     const app = path.join(root, 'one', 'app')
     expect(snapshot({ path: app, since: new Date(Date.now() - 60_000).toISOString() }).saved[0]).toMatchObject({ branch: 'feat', ref: `${BACKUP_PREFIX}/feat/${SESSION}` })
     expect(snapshot({ path: app, since: new Date(Date.now() + 60_000).toISOString() }).saved).toEqual([])
+  })
+  it('leaves the shared clone alone when somebody works on a branch in it', () => {
+    const app = path.join(root, 'one', 'app')
+    put('a.txt', 'two\n')
+    for (const args of [['checkout', '-q', '-b', 'private'], ['checkout', '-q', '--detach']]) {
+      git(app, ...args)
+      put('a.txt', 'private\n', app)
+      const { saved } = snapshot({ path: app, ref: backupRef('ANCR-1', SESSION), since: new Date(Date.now() - 60_000).toISOString() })
+      expect(saved.map((entry) => entry.branch)).toEqual(['feat'])
+    }
+    git(app, 'checkout', '-q', 'private')
+    expect(snapshot({ path: app, since: new Date().toISOString() }).saved[0].branch).toBe('private')
   })
   it('finds a worktree by its branch, and says when a push is refused', () => {
     put('a.txt', 'two\n')
