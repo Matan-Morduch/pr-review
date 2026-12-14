@@ -575,7 +575,7 @@ const landed = () =>
     },
     running: () => runningKeys('order').length,
     place: ({ key }) => placeFor(parsePrRef(key, DEFAULT_REPO) as PrRef),
-    started: ({ key, project }) => noteRun({ project, action: 'watch', key: `place:${key}`, run: `place:${key}`, text: `Claude places the new lines of ${key.slice(key.indexOf('#'))}` }),
+    started: ({ key, project }) => noteRun({ project, action: 'watch', key: `place:${key}`, run: key.toLowerCase(), text: `Claude places the new lines of ${key.slice(key.indexOf('#'))}` }),
   })
 registerTimer({ name: 'place-new-lines', label: 'New commits on PRs you are reading', everyMs: 3 * 60_000, safety: 'outward', run: landed })
 

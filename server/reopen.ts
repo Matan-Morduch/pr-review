@@ -69,14 +69,19 @@ export const lookForReopened = async (): Promise<void> => {
   const bugs = closed.length > 0 ? await bugsSince(new Date(since).toISOString()) : []
   if (bugs === null) return
   const features = await withAskedPrs(closed, bugs)
-  const found = [...reopenedBy(features, bugs, store.entries, at), ...(await fromProduction(features, store.entries, at))]
+  const found: Reopened[] = []
+  // Noted as done only when it is back: one that failed, or that a restart cut off, is tried again.
+  for (const entry of [...reopenedBy(features, bugs, store.entries, at), ...(await fromProduction(features, store.entries, at))])
+    await bringBack(entry, features).then(
+      () => found.push(entry),
+      (error: unknown) => console.error(`[pr-review] ${entry.ticket} could not be brought back`, error),
+    )
   const open = openEntries(store.entries)
   const states = await ticketsNow(open.flatMap((entry) => (entry.bug ? [entry.bug.id] : [])))
   await changeReopened((before) => ({
     checkedAt: at,
     entries: [...before.entries.map((entry) => (entry.bug && states[entry.bug.id] ? { ...entry, bug: { ...entry.bug, ...states[entry.bug.id] } } : entry)), ...found],
   }))
-  for (const entry of found) await bringBack(entry, features)
   if (found.length > 0) await loadHub(true)
   for (const ticket of new Set([...found, ...open].map((entry) => entry.ticket))) await pollProject(ticket)
 }

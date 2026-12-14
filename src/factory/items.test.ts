@@ -234,7 +234,7 @@ describe('a feature before it has PRs', () => {
 
   test('while it builds, a slice with a PR moves to Review', () => {
     const launch = { mode: 'herdr' as const, parallel: 9, started: ['S1'], at: ago(1) }
-    const found = item({ work: [work({ slices, launch })], projects: [project([pr(1, { title: 'S1 Model [AB-1]' })])] })
+    const found = item({ work: [work({ slices, launch, guided: true })], projects: [project([pr(1, { title: 'S1 Model [AB-1]' })])] })
     expect(counts(found)).toEqual({ build: 1, review: 1 })
     expect(found.rows.map((row) => row.id)).toEqual([`pr:${REPO}#1`, 'slice:w-aaaaaaaa:S2'])
     expect(found.next.text).toBe('Next: you, review S1 #1')
@@ -265,9 +265,16 @@ test('a slice starts by itself once its parent is pushed, and again when a machi
 
 test('a build that may not go on says why', () => {
   const launch = { mode: 'herdr' as const, parallel: 2, started: ['S1'], at: ago(1) }
-  const over = { work: [work({ slices, launch, buildMarks: { S1: { state: 'done' as const, pr: 1, note: '' } } })], projects: [project([pr(1, { title: 'S1 Model [AB-1]', status: 'waiting' })])] }
+  const over = { work: [work({ slices, launch, guided: true, buildMarks: { S1: { state: 'done' as const, pr: 1, note: '' } } })], projects: [project([pr(1, { title: 'S1 Model [AB-1]', status: 'waiting' })])] }
   expect(item(over).next).toMatchObject({ who: 'app', sub: expect.stringContaining('1 ready to start') })
   expect(item({ ...over, halted: 'budget' }).next).toMatchObject({ who: 'you', sub: "Today's budget is reached, so no new slice starts" })
+})
+
+test('a build from before the app went on by itself waits for your click, and says so', () => {
+  const launch = { mode: 'herdr' as const, parallel: 2, started: ['S1'], at: ago(1) }
+  const found = item({ work: [work({ slices, launch, buildMarks: { S1: { state: 'done' as const, pr: 1, note: '' } } })], projects: [project([pr(1, { title: 'S1 Model [AB-1]', status: 'waiting' })])] })
+  expect(found.next).toMatchObject({ who: 'you', text: 'Next: you, build S2', action: { label: 'Build', do: 'build', data: { slice: 'S2' } } })
+  expect(found.rows.at(-1)?.detail).not.toContain('in a few minutes')
 })
 
 describe('an idea and a task', () => {
