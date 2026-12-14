@@ -1,8 +1,5 @@
 .sf-inbox-answer { display: flex; flex-direction: column; gap: var(--sp-8); margin-top: var(--sp-8); color: var(--text); font-size: inherit; }
 .sf-snooze-choices { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
-.sf-on-hover { display: none; gap: var(--sp-8); }
-.sf-row:is(:hover, :focus-within, .selected) .sf-on-hover { display: inline-flex; }
-@media (hover: none) { .sf-on-hover { display: none !important; } }
 /* Two lines on a wide page: what it is, then where it belongs and what was said. "Why is this here?" and an open answer box show all of it. */
 .sf-inbox-title { display: flex; gap: var(--sp-8); align-items: baseline; min-width: 0; }
 .sf-inbox-title > :first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -11,8 +8,7 @@
 .sf-inbox-where { flex: 0 1 auto; min-width: 0; display: inline-flex; color: var(--text); }
 .sf-inbox-where:has(+ .sf-inbox-said:not(:empty)) { max-width: 60%; flex-shrink: 0; }
 .sf-inbox-said { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sf-inbox-when { flex: none; white-space: nowrap; }
-.sf-inbox-when:empty, .sf-inbox-said:empty, .sf-inbox-where:empty { display: none; }
+.sf-inbox-said:empty, .sf-inbox-where:empty { display: none; }
 .sf-inbox-detail.whole { flex-wrap: wrap; row-gap: var(--sp-4); }
 .sf-inbox-detail.whole .sf-inbox-where:not(:empty) { max-width: 100%; }
 .sf-inbox-detail.whole .sf-inbox-said { flex-basis: 100%; white-space: normal; order: 3; }
@@ -20,6 +16,60 @@
   .sf-inbox-title { flex-wrap: wrap; row-gap: 0; }
   .sf-inbox-name { flex-basis: 100%; }
   .sf-inbox-detail { flex-wrap: wrap; row-gap: 0; }
-  .sf-inbox-title > :first-child { white-space: normal; }
+  .sf-inbox-title > :first-child { white-space: normal; text-wrap: pretty; }
   .sf-inbox-detail .sf-inbox-where:not(:empty) { max-width: 100%; flex-basis: 100%; }
+}
+/* The rows share their columns, in both lists: the time ends on one line, the buttons have one width and end on one edge. */
+.sf-inbox { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto auto; column-gap: var(--sp-8); }
+.sf-inbox > * { grid-column: 1 / -1; }
+.sf-inbox .sf-group { display: grid; grid-template-columns: subgrid; }
+.sf-inbox .sf-group > .sf-row { grid-column: 1 / -1; grid-template-columns: subgrid; }
+.sf-inbox .sf-row > :first-child { margin-right: var(--sp-4); }
+/* The text takes the room of the other buttons in a row that has none. */
+.sf-inbox .sf-row > :nth-child(2) { grid-column: 2 / 4; margin-right: var(--sp-8); }
+.sf-inbox .sf-row:has(> .sf-row-actions > .sf-inbox-extra:not(:empty)) > :nth-child(2) { grid-column: 2; }
+.sf-inbox .sf-row-actions { display: contents; }
+.sf-inbox-extra { grid-column: 3; display: flex; gap: var(--sp-8); justify-content: flex-end; }
+.sf-inbox-extra:empty { display: none; }
+.sf-row > .sf-row-actions > .sf-inbox-extra:only-child { grid-column: 3 / -1; }
+.sf-inbox-when { grid-column: 4; justify-self: end; position: relative; white-space: nowrap; color: var(--muted); font-size: var(--text-small); font-variant-numeric: tabular-nums; }
+.sf-inbox .sf-row-actions > .sf-btn { grid-column: 5; }
+.sf-inbox .sf-row-actions > .sf-menu { grid-column: 6; }
+/* An open row keeps its mark, time and buttons beside its first line. */
+.sf-inbox .sf-row:has(> div > .sf-row-why) { align-items: start; }
+.sf-inbox .sf-row:has(> div > .sf-row-why) > :is(.sf-mark, div), .sf-inbox-later .sf-row > :is(.sf-mark, div) { align-self: first baseline; }
+.sf-inbox .sf-row:has(> div > .sf-row-why) > .sf-row-actions > .sf-inbox-when { align-self: first baseline; }
+/* Snooze and Clear lie over the end of the text while the pointer is on the row, so nothing else moves. */
+.sf-on-hover { display: none; gap: var(--sp-8); position: absolute; right: 100%; top: 50%; transform: translateY(-50%); padding: 0 var(--sp-8); background: var(--card); }
+.sf-row.selected .sf-on-hover { background: linear-gradient(var(--accent-tint), var(--accent-tint)), var(--card); }
+.sf-row:is(:hover, :focus-within, .selected) .sf-on-hover { display: inline-flex; }
+@media (hover: none) { .sf-on-hover { display: none !important; } }
+@media (max-width: 760px) {
+  .sf-inbox { display: flex; }
+  .sf-inbox .sf-group { display: block; }
+  .sf-inbox .sf-group > .sf-row { grid-template-columns: auto minmax(0, 1fr); column-gap: var(--sp-12); }
+  .sf-inbox .sf-row > :first-child, .sf-inbox .sf-row > :nth-child(2) { margin-right: 0; grid-column: auto; }
+  /* One line of buttons: what to do on the left edge of the text, the time and ⋯ on the right edge. */
+  .sf-inbox .sf-row-actions { display: flex; flex-wrap: wrap; gap: var(--sp-8); grid-column: 2; }
+  .sf-inbox .sf-row-actions > .sf-btn { order: 1; }
+  /* Other buttons get a line of their own below, so the first line is the same in every row. */
+  .sf-inbox-extra { order: 5; flex-basis: 100%; justify-content: flex-start; }
+  .sf-inbox-when { order: 3; margin-left: auto; align-self: center; display: flex; flex-direction: column; align-items: flex-end; line-height: var(--lh-tight); }
+  .sf-inbox-dot { display: none; }
+  .sf-inbox-when.none { display: none; }
+  .sf-inbox .sf-row-actions > .sf-menu { order: 4; }
+  .sf-inbox .sf-row-actions:has(> .sf-inbox-when.none) > .sf-menu { margin-left: auto; }
+}
+/* A choice of the menu stays on one line. */
+.sf-inbox .sf-menu-list { width: max-content; max-width: calc(100vw - var(--sp-32)); }
+@media (max-width: 760px) {
+  .sf-row > .sf-row-actions > .sf-inbox-extra:only-child > .sf-btn.ghost:first-child { margin-left: calc(-1 * var(--sp-8)); }
+}
+/* Later: the mark beside the first line of a row that wraps, and no lonely word at the end of a title. */
+.sf-inbox-later .sf-row-head { text-wrap: pretty; }
+/* A notice on a phone: the text across the whole width, its buttons below it. */
+@media (max-width: 760px) {
+  .sf-inbox > .sf-strip { flex-wrap: wrap; row-gap: var(--sp-4); }
+  .sf-inbox > .sf-strip > :first-child { flex-basis: 100%; }
+  .sf-inbox > .sf-strip > .sf-right { margin-left: calc(-1 * var(--sp-8)); }
 }
