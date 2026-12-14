@@ -1,6 +1,7 @@
 import { type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { ActionButton } from '../../components/ActionButton'
+import { useLockScroll } from '../../lib/useLockScroll'
 import './kit.css'
 
 export type Tone = 'you' | 'moving' | 'stopped' | 'done' | 'waiting'
@@ -186,6 +187,34 @@ export const Empty = ({ title, children }: { title: string; children: ReactNode 
   </div>
 )
 
+// What a page or a sheet shows until its first answer.
+export const Loading = ({ children = 'Loading…' }: { children?: ReactNode }) => (
+  <p className="sf-loading" role="status">
+    <span className="sf-spin" aria-hidden="true" />
+    <span>{children}</span>
+  </p>
+)
+
+// On a page: what could not be read. `title` says what it means for you, `error` is what the server said.
+export const Trouble = ({ title, error, children }: { title?: string; error: ReactNode; children?: ReactNode }) =>
+  error ? (
+    <div className="sf-card sf-trouble" role="alert">
+      <Mark tone="stopped" />
+      <div>
+        {title && <b>{title}</b>} {children} <span className={title ? 'sf-muted' : undefined}>{error}</span>
+      </div>
+    </div>
+  ) : null
+
+// In a sheet or a form: why the button did not do it.
+export const Problem = ({ children }: { children: ReactNode }) =>
+  children ? (
+    <p className="sf-problem" role="alert">
+      <span aria-hidden="true">■</span>
+      <span>{children}</span>
+    </p>
+  ) : null
+
 export const Stats = ({ items }: { items: { label: string; value: string }[] }) => (
   <div className="sf-stats">
     {items.map((item) => (
@@ -216,6 +245,23 @@ const keepFocusInside = (event: KeyboardEvent<HTMLDivElement>) => {
 export const Sheet = ({ title, children, actions, onClose, wide }: { title: string; children: ReactNode; actions?: ReactNode; onClose: () => void; wide?: boolean }) => {
   const id = useId()
   const box = useRef<HTMLDivElement>(null)
+  const body = useRef<HTMLDivElement>(null)
+  const [scrolls, setScrolls] = useState(false)
+  useLockScroll(true)
+  // A line above the buttons says that there is more below them.
+  useLayoutEffect(() => {
+    const inside = body.current
+    if (!inside) return
+    const look = () => setScrolls(inside.scrollTop + inside.clientHeight < inside.scrollHeight - 4)
+    const watch = new ResizeObserver(look)
+    for (const part of [inside, ...inside.children]) watch.observe(part)
+    inside.addEventListener('scroll', look, { passive: true })
+    look()
+    return () => {
+      watch.disconnect()
+      inside.removeEventListener('scroll', look)
+    }
+  }, [])
   useEffect(() => {
     const before = document.activeElement
     const inside = box.current
@@ -242,8 +288,10 @@ export const Sheet = ({ title, children, actions, onClose, wide }: { title: stri
     >
       <div ref={box} className={wide ? 'sf-sheet sf-wide' : 'sf-sheet'} role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1} onKeyDown={keepFocusInside}>
         <h2 id={id}>{title}</h2>
-        {children}
-        {actions && <div className="sf-sheet-actions">{actions}</div>}
+        <div ref={body} className="sf-sheet-body">
+          {children}
+        </div>
+        <div className={scrolls ? 'sf-sheet-actions more' : 'sf-sheet-actions'}>{actions ?? <Btn onClick={onClose}>Done</Btn>}</div>
       </div>
     </div>,
     document.body,

@@ -23,12 +23,17 @@
 .sf-side footer .sf-btn { background: transparent; color: var(--muted); font-weight: 400; }
 .sf-main { overflow: auto; min-width: 0; }
 .sf-page { max-width: 1080px; margin: 0 auto; padding: var(--sp-24) var(--sp-24) var(--sp-48); display: flex; flex-direction: column; gap: var(--sp-12); }
-.sf-palette { width: min(600px, 100%); background: var(--card); border: 1px solid var(--line); border-radius: var(--r-group); box-shadow: var(--shadow-sheet); overflow: hidden; }
+.sf-palette { width: min(600px, 100%); background: var(--card); border: 1px solid var(--line); border-radius: var(--r-sheet); box-shadow: var(--shadow-sheet); overflow: hidden; animation: sf-rise var(--slow); }
 .sf .sf-palette input { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; padding: var(--sp-12) var(--sp-16); font-size: var(--text-strong); outline: none; }
 .sf-palette ul { list-style: none; margin: 0; padding: 0; max-height: 60vh; overflow: auto; }
-.sf-palette li { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: var(--sp-8); align-items: center; padding: var(--sp-8) var(--sp-16); cursor: pointer; }
+.sf-palette li { display: grid; grid-template-columns: 12px minmax(0, 1fr) 12px; gap: var(--sp-12); align-items: center; padding: var(--sp-8) var(--sp-16); cursor: pointer; }
+/* Without a mark on any line the names start under what you type. */
+.sf-palette ul:not(:has(.sf-mark:not(:empty))) > li { grid-template-columns: minmax(0, 1fr) 12px; }
+.sf-palette ul:not(:has(.sf-mark:not(:empty))) .sf-mark { display: none; }
+.sf-palette li > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--sp-12); align-items: center; }
+.sf-palette li > div > .sf-pill { grid-area: 1 / 2 / span 2; }
 .sf-palette li.sf-muted { display: block; cursor: default; }
-.sf-palette li[aria-selected='true'] { background: var(--accent-fill); }
+.sf-palette li[aria-selected='true'] { background: var(--accent-fill); color: var(--on-fill); }
 .sf-palette li[aria-selected='true'] :is(.sf-row-detail, .sf-muted, .sf-mark) { color: var(--on-fill); }
 .sf-side-toggle { display: none; }
 @media (min-width: 761px) {
@@ -54,4 +59,8 @@
 .app-focus .sf-solo { display: none; }
 @media (max-width: 760px) { .sf-solo-crumbs { display: none; } }
 .sf-palette li b, .sf-palette .sf-row-detail { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sf-palette li b { display: inline-block; max-width: calc(100% - 80px); vertical-align: bottom; }
+@media (max-width: 760px) {
+  /* Under the bar, so the keyboard does not cover what was found. */
+  .sf-overlay:has(> .sf-palette) { align-items: start; padding: var(--sp-8); }
+  .sf-palette li { min-height: 44px; }
+}

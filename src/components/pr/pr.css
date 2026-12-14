@@ -57,10 +57,6 @@ body:has(.pr-bar) { --tabs: 108px; }
 }
 .skip-line { display: flex; flex-wrap: wrap; gap: var(--sp-8) var(--sp-12); align-items: center; }
 .claude-replies { scroll-margin-top: calc(var(--bar) + var(--tabs) + 12px); }
-.pr-choices { display: grid; }
-.pr-choices label { display: flex; gap: var(--sp-12); align-items: baseline; margin-inline: calc(-1 * var(--sp-8)); padding: var(--sp-8); border-radius: var(--r-small); cursor: pointer; }
-.pr-choices label:hover { background: var(--hover); }
-.pr-choices label > span { display: grid; }
 .pr-unordered { color: var(--muted); padding: 0 0 var(--sp-8); }
 .pr-notice { color: var(--orange); }
 .pr-notice summary { cursor: pointer; overflow-wrap: anywhere; }
@@ -72,7 +68,6 @@ body:has(.pr-bar) { --tabs: 108px; }
 .page > .layout main > .banner { margin-inline: 0; }
 .page > .layout main > .banner:first-child { margin-top: 0; }
 .page > .layout .num { padding: 0 var(--sp-4) 0 0; }
-.pr-choices ~ .sf-chips .sf-chip { background: var(--control); }
 .page > .layout .section-inline-what { flex-basis: 160px; min-width: 160px; }
 .page > .layout .section-title h2 { flex-wrap: wrap; max-height: calc(24px * var(--fs)); }
 .page > .layout .section-title h2:has(> .back-chip) { flex-wrap: nowrap; }

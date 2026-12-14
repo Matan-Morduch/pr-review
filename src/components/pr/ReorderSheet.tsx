@@ -49,7 +49,7 @@ export const ReorderSheet = ({ hasOrder, firstOrder, overshot, start, onReorder,
         </>
       }
     >
-      <div className="pr-choices" role="radiogroup" aria-label="What to order">
+      <div className="sf-choices" role="radiogroup" aria-label="What to order">
         {choices
           .filter((entry) => entry.show)
           .map((entry) => (

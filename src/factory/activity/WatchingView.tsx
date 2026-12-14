@@ -1,6 +1,6 @@
 import { type ReactNode } from 'react'
 import { call, useResource } from '../shell/api'
-import { Btn, Group, Label, LinkBtn, Row } from '../ui/kit'
+import { Btn, Group, Label, LinkBtn, Loading, Row } from '../ui/kit'
 import { dailyLine, type DailyRow, type Line, mergeLines, type QueueRow, rolloutLine, type RolloutRow, sortTimers, timerLine, type TimerRow, waitLine, type WaitRow } from './activityView'
 import { NOWHERE, type Place } from '../projectOf'
 import { PlaceLine } from '../ui/ProjectPath'
@@ -42,6 +42,7 @@ export const WatchingView = () => {
     <>
       <Label>Watching · every timer, last and next tick</Label>
       <Trouble error={timers.error ?? watching.error} />
+      {!timers.data && !timers.error && <Loading />}
       <Group lines label="Timers">
         {sortTimers(timers.data?.timers ?? [], now).map((timer) => (
           <LineRow key={timer.name} id={`timer:${timer.name}`} line={timerLine(timer, now, more[timer.name])}>
@@ -57,7 +58,7 @@ export const WatchingView = () => {
         </div>
       </div>
       <Group lines label="Rollouts">
-        {rollouts.length === 0 && <Row title="No merged fix is on its way to demo" />}
+        {watching.data && rollouts.length === 0 && <Row title="No merged fix is on its way to demo" />}
         {rollouts.map((rollout) => (
           <LineRow key={rollout.id} place={rollout.bugTickets.length === 1 ? places.of(rollout.bugTickets[0], rollout.ticket) : places.of(rollout.ticket)} id={`rollout:${rollout.id}`} line={rolloutLine(rollout, now)} href={`?pr=${encodeURIComponent(`${rollout.repo}#${rollout.number}`)}`}>
             {rollout.state !== 'on-demo' && <Btn onClick={() => rolloutAct(rollout, 'recheck')}>Check again</Btn>}
@@ -68,7 +69,7 @@ export const WatchingView = () => {
       <Label>Waits · {waits.length}</Label>
       <Trouble error={watching.data?.waitsError ?? null} />
       <Group lines label="Waits">
-        {waits.length === 0 && <Row title="You are not waiting for anybody" />}
+        {watching.data && waits.length === 0 && <Row title="You are not waiting for anybody" />}
         {waits.map((wait) => (
           <LineRow key={wait.ticket} place={places.of(wait.ticket)} id={`wait:${wait.ticket}`} line={waitLine(wait, now)}>
             {wait.thread && (

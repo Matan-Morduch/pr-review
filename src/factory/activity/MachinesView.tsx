@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useResource } from '../shell/api'
 import { openMove } from '../move/openMove'
-import { Btn, Group, Label, NextLine, Pill, Row } from '../ui/kit'
+import { Btn, Group, Label, Loading, NextLine, Pill, Row } from '../ui/kit'
 import { downText, type MachineRow, machineLine, type RunRow } from './activityView'
 import { call } from '../shell/api'
 import { usePlaces } from '../usePlaces'
@@ -36,7 +36,7 @@ export const MachinesView = ({ runs }: { runs: RunRow[] }) => {
         })}
       <Label>Machines</Label>
       <Trouble error={error} />
-      {!data && !error && <div className="sf-card sf-muted">Asking every machine…</div>}
+      {!data && !error && <Loading>Asking every machine…</Loading>}
       <Group label="Machines">
         {machines.map((machine) => {
           const line = machineLine(machine, runs, now)

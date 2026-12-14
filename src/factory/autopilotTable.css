@@ -10,7 +10,6 @@
 .apt-promote:hover { text-decoration: underline; }
 .apt-save { position: sticky; bottom: 10px; z-index: 2; background: var(--bg); border-radius: var(--r-group); box-shadow: var(--shadow-float); }
 .apt-chip { display: inline-flex; align-items: center; gap: var(--sp-8); }
-.apt-problem { color: var(--red); }
 .apt-asks { display: flex; flex-direction: column; gap: var(--sp-8); }
 .apt-fields { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-8); }
 @media (max-width: 760px) {

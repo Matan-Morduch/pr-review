@@ -11,7 +11,7 @@ import { namedFile, pastedFiles } from '../../lib/pastedFiles'
 import { firstStep } from '../../work/work'
 import { call } from '../shell/api'
 import { itemLink } from '../shell/routes'
-import { Btn, Group, Label, Row, Sheet } from '../ui/kit'
+import { Btn, Group, Label, Problem, Row, Sheet } from '../ui/kit'
 import { NEW_KINDS, type NewDraft, type NewKind, EMPTY_DRAFT, readDraft, requestOf, startLabel, ticketIn } from './newWork'
 import type { AskedNew } from './openNew'
 import './new.css'
@@ -48,7 +48,7 @@ const TicketsForYou = ({ picked, onPick }: { picked: string | null; onPick: (tic
       (failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)),
     )
   }, [])
-  if (error) return <p className="sf-muted">Your tickets could not be read: {error}</p>
+  if (error) return <Problem>Your tickets could not be read: {error}</Problem>
   if (!tickets || tickets.length === 0) return null
   return (
     <>
@@ -182,7 +182,7 @@ export const NewSheet = ({ kind, with: values, onClose }: AskedNew & { onClose: 
       onClose={onClose}
       actions={
         <>
-          <Btn look="ghost" onClick={onClose}>
+          <Btn onClick={onClose}>
             Cancel
           </Btn>
           {draft.kind === 'task' && (
@@ -197,7 +197,7 @@ export const NewSheet = ({ kind, with: values, onClose }: AskedNew & { onClose: 
       }
     >
       {kind === true && (
-        <fieldset className="sf-new-kinds">
+        <fieldset className="sf-choices">
           <legend className="sf-hidden">Kind of work</legend>
           {NEW_KINDS.map((option) => (
             <label key={option}>
@@ -222,7 +222,7 @@ export const NewSheet = ({ kind, with: values, onClose }: AskedNew & { onClose: 
             <span className="sf-muted">Ticket</span>
             <input autoFocus placeholder="ANCR-1234 or a Linear link" value={draft.ticket} onKeyDown={onKey} onChange={(event) => change({ ticket: event.target.value })} />
           </label>
-          <fieldset className="sf-new-kinds">
+          <fieldset className="sf-choices">
             <legend className="sf-hidden">How to start</legend>
             <label>
               <input type="radio" name="new-track" checked={!draft.track} onChange={() => change({ track: false })} />
@@ -264,11 +264,7 @@ export const NewSheet = ({ kind, with: values, onClose }: AskedNew & { onClose: 
           )}
         </label>
       )}
-      {error && (
-        <p role="alert" className="sf-new-error">
-          {error}
-        </p>
-      )}
+      <Problem>{error}</Problem>
     </Sheet>
   )
 }

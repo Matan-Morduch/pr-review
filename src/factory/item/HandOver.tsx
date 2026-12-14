@@ -3,7 +3,7 @@ import { type HandOverDraft, type HandOverRun, messageFor, TICKET_HERE, personNa
 import type { ItemDetail } from '../itemTypes'
 import { failedRows } from '../rowRun'
 import { call, useResource } from '../shell/api'
-import { Btn, Pill, Sheet } from '../ui/kit'
+import { Btn, Loading, Pill, Problem, Sheet } from '../ui/kit'
 import { useKept } from './store'
 import { RESULT_TONE, resultText, useSheetKey } from './sheets'
 
@@ -74,7 +74,7 @@ export const HandOver = ({ item, onClose, onDone }: { item: ItemDetail; onClose:
       }
     >
       <span className="sf-muted">Nothing goes out until you confirm. This is all that will be written outside the app.</span>
-      {!draft && !answer.error && <span className="sf-muted">Preparing…</span>}
+      {!draft && !answer.error && <Loading>Preparing…</Loading>}
       {draft && (
         <>
           <ul className="sf-group" aria-label="What goes out">
@@ -120,7 +120,7 @@ export const HandOver = ({ item, onClose, onDone }: { item: ItemDetail; onClose:
           )}
         </>
       )}
-      {(failure ?? answer.error) && <span role="alert">{failure ?? answer.error}</span>}
+      <Problem>{failure ?? answer.error}</Problem>
     </Sheet>
   )
 }

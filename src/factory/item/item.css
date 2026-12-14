@@ -39,16 +39,18 @@
 .sf-chat form { padding: var(--sp-8) var(--sp-12); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--sp-8); }
 .sf-chat textarea { resize: vertical; min-height: 62px; }
 .sf-chat-note { padding: var(--sp-8) var(--sp-12); background: var(--orange-tint); display: flex; gap: var(--sp-8); align-items: center; }
-.sf-check { display: flex; flex-wrap: wrap; gap: 0 var(--sp-8); align-items: center; padding: var(--sp-8) var(--sp-4); }
+.sf-check { display: flex; flex-wrap: wrap; gap: 0 var(--sp-12); align-items: center; padding: var(--sp-8) 0; position: relative; }
+/* The whole line ticks the box. */
+.sf-check > label::before { content: ''; position: absolute; inset: 0; }
+.sf-check > input { position: relative; z-index: 1; }
 /* A long note goes under its line instead of squeezing it. */
 .sf-check > :is(label, span:first-child) { flex: 1 1 62%; min-width: 0; overflow-wrap: anywhere; }
-.sf-check > input ~ .sf-right { margin-left: var(--sp-24); }
+.sf-check > input ~ .sf-right { margin-left: calc(var(--sp-16) + var(--sp-12)); }
 label.sf-check { flex-wrap: nowrap; }
 .sf-stack-row .sf-row-detail .sf-named, .sf-stack-row .sf-row-detail .sf-named > span { display: inline; white-space: inherit; }
 .sf-apart > summary { cursor: pointer; color: var(--muted); padding: var(--sp-4) var(--sp-4); }
 .sf-apart > .sf-strip { margin-top: var(--sp-8); }
 .sf-stage { display: flex; flex-direction: column; gap: var(--sp-8); }
-.sf-check input { width: 16px; height: 16px; flex: none; }
 @media (max-width: 1000px) { .sf-item { grid-template-columns: minmax(0, 1fr); height: auto; } .sf-chat { border-left: 0; border-top: 1px solid var(--line); }
   .sf-chat-fold { display: inline-flex; }
   .sf-chat-wide { display: none; }

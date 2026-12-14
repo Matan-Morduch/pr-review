@@ -1,4 +1,1 @@
-.move-targets { display: grid; gap: var(--sp-8); }
-.move-targets label { display: flex; gap: var(--sp-8); align-items: baseline; cursor: pointer; }
-.move-targets .sf-row-detail { display: block; }
-.move-left { margin: 0; padding-left: var(--sp-32); list-style: disc; display: grid; gap: var(--sp-8); }
+.sf-card.move-left { margin: 0; padding-left: var(--sp-32); list-style: disc; display: flex; flex-direction: column; gap: var(--sp-4); }

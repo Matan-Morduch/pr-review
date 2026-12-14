@@ -19,7 +19,7 @@ import { call, useResource } from '../shell/api'
 import { oldPageOf } from '../shell/redirects'
 import { openNew } from '../new/openNew'
 import { itemLink } from '../shell/routes'
-import { Btn, Empty, Label, LinkBtn, Mark, Menu, NextLine, Pill, Row, Sheet, showToast, told } from '../ui/kit'
+import { Btn, Empty, Label, LinkBtn, Loading, Menu, NextLine, Pill, Problem, Row, Sheet, showToast, told, Trouble } from '../ui/kit'
 import { useFavorites } from '../../hub/useFavorites'
 import { favoriteKey } from '../../hub/favorites'
 import { personName } from '../handOver'
@@ -118,7 +118,7 @@ const Ask = ({ item, title, note, label, placeholder, initial = '', go, onClose,
           <textarea rows={3} value={text} placeholder={placeholder} onChange={(event) => keep(event.target.value)} />
         </label>
       )}
-      {failure && <span role="alert">{failure}</span>}
+      <Problem>{failure}</Problem>
     </Sheet>
   )
 }
@@ -426,12 +426,8 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
         }
       />
       {!improvement && takesNote(next) && <Note item={item.id} />}
-      {failure && (
-        <div className="sf-card" role="alert">
-          {failure}
-        </div>
-      )}
-      {item.error && <div className="sf-card">{item.error}</div>}
+      <Trouble error={failure} />
+      <Trouble error={item.error} />
       {item.kind === 'bug' && view && <AlertCard work={view} source={item.source} />}
       {finding && <FindingCard finding={finding} ticket={item.workId !== null && item.ticket === null} act={item.stage === 'decide' && item.next.who === 'you' ? perform : undefined} />}
       {view && item.kind === 'bug' && <AlertFacts work={view} act={run} />}
@@ -574,15 +570,16 @@ export const ItemPage = ({ id }: { id: string }) => {
         ticket ? (
           <Empty title={`${ticket} is not here yet`}>
             <p>Start it with Claude, or track it when you already work on it: its sub-tickets and your pull requests are found by themselves.</p>
-            <Btn onClick={() => openNew('feature', { ticket, track: false })}>Start it…</Btn> <Btn onClick={() => openNew('feature', { ticket, track: true })}>Track it…</Btn>
+            <div className="sf-empty-actions">
+              <Btn onClick={() => openNew('feature', { ticket, track: false })}>Start it…</Btn>
+              <Btn onClick={() => openNew('feature', { ticket, track: true })}>Track it…</Btn>
+            </div>
           </Empty>
         ) : (
-          <Empty title="This item could not be opened">{answer.error}</Empty>
+          <Trouble title="This item could not be opened." error={answer.error} />
         )
       ) : (
-        <span className="sf-muted" role="status">
-          <Mark tone="moving" /> Loading…
-        </span>
+        <Loading />
       )}
     </div>
   )

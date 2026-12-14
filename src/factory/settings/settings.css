@@ -14,7 +14,7 @@
 .sf-key { min-width: 64px; min-height: 30px; padding: var(--sp-4) var(--sp-12); border-radius: var(--r-full); background: var(--control); color: var(--text); text-align: center; white-space: nowrap; }
 .sf-key:hover { background: var(--control-hover); }
 .sf-key.recording { background: var(--text); color: var(--on-light); }
-.sf-clash, .sf-problem { color: var(--red); }
+.sf-clash { color: var(--red); }
 .sf-value { min-width: 56px; text-align: center; font-variant-numeric: tabular-nums; }
 .sf-people { display: flex; flex-direction: column; gap: var(--sp-8); }
 .sf-people .sf-chip { background: var(--control); display: inline-flex; align-items: center; }

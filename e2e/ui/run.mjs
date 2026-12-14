@@ -36,7 +36,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
   const { page, shot, close } = await open({ width, height, readOnly: true, touch: width < 761 })
   const go = async (address) => {
     await page.goto(BASE + address)
-    await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {})
+    await page.waitForLoadState('networkidle', { timeout: Number(process.env.E2E_IDLE ?? 8000) }).catch(() => {})
     await page.waitForTimeout(400)
   }
   for (const [name, address] of Object.entries(pages)) {
@@ -46,13 +46,19 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     await measure(page, `${name} ${width}`, extra[name])
   }
   // A state: an open menu, a sheet, a picked row. `only` is 'desk' or 'phone' when it exists at one width.
-  for (const { name, page: from, act, only, checks } of states) {
-    if (!is(name) || (only && (only === 'phone') !== width < 761) || !pages[from]) continue
-    await go(pages[from])
-    await act(page, { phone: width < 761 })
+  // `address` is for a page that has no name, and `before` runs before it opens, for an answer that never comes or fails.
+  for (const { name, page: from, address = pages[from], before, act, only, checks } of states) {
+    if (!is(name) || (only && (only === 'phone') !== width < 761) || !address) continue
+    await before?.(page)
+    await go(address)
+    const there = await act?.(page, { phone: width < 761 })
     await page.waitForTimeout(300)
-    await shot(`ui-${name}-${width}`)
-    await measure(page, `${name} ${width}`, checks)
+    if (there === false) console.log(`none ${name} ${width}: this data has no such state`)
+    else {
+      await shot(`ui-${name}-${width}`)
+      await measure(page, `${name} ${width}`, checks)
+    }
+    if (before) await page.unroute('**/api/**', before.handler)
   }
   await close()
 }

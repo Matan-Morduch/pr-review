@@ -15,7 +15,7 @@ import { openNew } from '../new/openNew'
 import { call, useResource } from '../shell/api'
 import { toneOfPr } from '../prTone'
 import { itemLink, placeLink, prLink } from '../shell/routes'
-import { Btn, Chips, Empty, Group, Label, LinkBtn, Mark, Pill, Row, Segmented, showToast, Title } from '../ui/kit'
+import { Btn, Chips, Empty, Group, Label, LinkBtn, Loading, Mark, Pill, Row, Segmented, showToast, Title, Trouble } from '../ui/kit'
 import { PickList } from '../ui/PickList'
 import { mergedText, sideProject } from '../shell/sideProjects'
 import { NamedTicket, PlaceLine, SubLine } from '../ui/ProjectPath'
@@ -112,17 +112,13 @@ const Items = ({ view }: { view: 'items' | 'projects' }) => {
   return (
     <>
       <Chips label="Filters" choices={offered.map((value) => ({ value, label: FILTERS[value] }))} on={new Set(used)} onToggle={toggle} />
-      {error && (
-        <div className="sf-card" role="alert">
-          <b>The list could not be read.</b> <span className="sf-muted">{error}</span>
-        </div>
-      )}
+      <Trouble title="The list could not be read." error={error} />
       {thisApp && (
         <div className="sf-this-app">
           <ImproveContent />
         </div>
       )}
-      {!thisApp && !data && !error && <p className="sf-muted">Loading…</p>}
+      {!thisApp && !data && !error && <Loading />}
       {!thisApp && data && archived && (groups.archived.length > 0 ? list(groups.archived, 'Archived') : <Empty title="Nothing archived">Items you archive or close show up here.</Empty>)}
       {!thisApp && data && !archived && (
         <>
@@ -156,7 +152,9 @@ const Items = ({ view }: { view: 'items' | 'projects' }) => {
             ) : (
               <Empty title="No work yet">
                 <p>Start a feature from a ticket, a bug, a task or an idea. A ticket you already work on can be tracked too.</p>
-                <Btn onClick={() => openNew()}>New…</Btn>
+                <div className="sf-empty-actions">
+                  <Btn onClick={() => openNew()}>New…</Btn>
+                </div>
               </Empty>
             ))}
         </>
@@ -214,12 +212,8 @@ const Pulls = () => {
   }
   return (
     <>
-      {error && (
-        <div className="sf-card" role="alert">
-          <b>GitHub could not be read.</b> <span className="sf-muted">{error}</span>
-        </div>
-      )}
-      {(!prs || !places.ready) && !error && <p className="sf-muted">Loading from GitHub…</p>}
+      <Trouble title="GitHub could not be read." error={error} />
+      {(!prs || !places.ready) && !error && <Loading>Loading from GitHub…</Loading>}
       {requests.length > 0 && (
         <>
           <Label>Asked to review you · {requests.length}</Label>
@@ -280,11 +274,7 @@ const Tickets = () => {
   useEffect(() => void load(false), [])
   return (
     <>
-      {error && (
-        <div className="sf-card" role="alert">
-          <b>Linear could not be read.</b> <span className="sf-muted">{error}</span>
-        </div>
-      )}
+      <Trouble title="Linear could not be read." error={error} />
       {!tickets && !error && <p className="sf-muted">Linear is not connected, or still loading. Connect it in Settings › Integrations.</p>}
       {tickets && tickets.length === 0 && <Empty title="No tickets wait for you">Open tickets assigned to you that nobody started show up here.</Empty>}
       {tickets && tickets.length > 0 &&

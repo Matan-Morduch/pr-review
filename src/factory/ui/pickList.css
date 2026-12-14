@@ -6,9 +6,10 @@
 .sf-pick-list.right { right: 0; }
 .sf-pick-list.left { left: 0; }
 .sf-pick-list ul { list-style: none; margin: var(--sp-8) 0 0; padding: 0; max-height: min(420px, 55vh); overflow: auto; }
-.sf-pick-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-12); align-items: baseline; padding: var(--sp-4) var(--sp-12); border-radius: var(--r-small); cursor: pointer; }
+.sf-pick-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-12); align-items: baseline; align-content: center; min-height: var(--control-height); padding: var(--sp-4) var(--sp-8); border-radius: var(--r-small); cursor: pointer; }
 .sf-pick-list li.none { display: block; cursor: default; }
 .sf-pick-list li.at { background: var(--accent-tint-strong); }
+.sf-pick-list li.at * { color: var(--text); }
 .sf-pick-list li[aria-selected='true'] .sf-named > span { font-weight: 600; }
 .sf-pick-list li > .sf-muted { font-size: var(--text-small); white-space: nowrap; }
-@media (max-width: 760px) { .sf-pick-list li { padding-block: var(--sp-8); } }
+@media (max-width: 760px) { .sf-pick-list li { min-height: 44px; align-content: center; } }

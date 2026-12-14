@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { AskNextTime, undoEvent } from '../AskNextTime'
 import { useResource } from '../shell/api'
 import { type EventRow, policyOfEvent, type PolicyRow } from '../events'
-import { Btn, Empty, Group, Label, LinkBtn, Row, Segmented } from '../ui/kit'
+import { Btn, Empty, Group, Label, LinkBtn, Loading, Row, Segmented } from '../ui/kit'
 import { filterLog, logLine } from './activityView'
 import { PlaceLine } from '../ui/ProjectPath'
 import { usePlaces } from '../usePlaces'
@@ -50,6 +50,7 @@ export const LogView = () => {
         </div>
       </div>
       <Trouble error={error} />
+      {!data && !error && <Loading />}
       {data && found.length === 0 && (
         <Empty title={words ? `Nothing about "${words}"` : 'Nothing was written yet'}>Every write to Linear, GitHub and Slack that goes through the app shows here, with Undo for ticket moves.</Empty>
       )}

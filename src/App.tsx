@@ -18,7 +18,7 @@ import { type ClaudeView, crumbsOf, placeOf, placeParams, prPageTitle, type PrTa
 import { unorderedText } from './factory/prWords'
 import { type PrActionId, prState, walksInBar, whileAway } from './factory/prState'
 import { STOPPED_BY_YOU } from './factory/runText'
-import { Pill, Segmented, type Tone } from './factory/ui/kit'
+import { Loading, Pill, Segmented, type Tone } from './factory/ui/kit'
 import { recheckMachines, useMachineDown } from './lib/machinesDown'
 import { useMachines } from './lib/machines'
 import { readSeenRuns, rememberSeenRun } from './lib/seenRuns'
@@ -1665,9 +1665,8 @@ export const App = () => {
         </div>
       )}
       {!data && !error && loading && (
-        <div className="empty pr-loading">
-          <span className="spinner pr-loading-spinner" />
-          Loading the PR from GitHub…
+        <div className="sf pr-loading">
+          <Loading>Loading the PR from GitHub…</Loading>
         </div>
       )}
       {!data && !error && !loading && (

@@ -10,7 +10,7 @@ import type { EventRow } from '../events'
 import { type InboxAction, type InboxRow, type InboxView, type SnoozedRow, withText } from '../inboxTypes'
 import { call, useResource } from '../shell/api'
 import { itemLink, placeLink } from '../shell/routes'
-import { Btn, Empty, Group, Label, LinkBtn, Menu, Row, Sheet, showToast, Strip, Title } from '../ui/kit'
+import { Btn, Empty, Group, Label, LinkBtn, Loading, Menu, Problem, Row, Sheet, showToast, Strip, Title, Trouble } from '../ui/kit'
 import { PickList } from '../ui/PickList'
 import { NamedTicket, ProjectPath } from '../ui/ProjectPath'
 import { placeText, titleInPlace } from '../projectOf'
@@ -103,7 +103,7 @@ const Away = () => {
         {text}
       </Strip>
       {all && (
-        <Sheet title="While you were away" wide onClose={() => setAll(false)} actions={<LinkBtn href={placeLink('activity', { view: 'log' })}>Open the log</LinkBtn>}>
+        <Sheet title="While you were away" wide onClose={() => setAll(false)} actions={<><LinkBtn href={placeLink('activity', { view: 'log' })}>Open the log</LinkBtn><Btn onClick={() => setAll(false)}>Done</Btn></>}>
           <Group>
             {news.map((event) => (
               <Row
@@ -161,7 +161,7 @@ const AnswerBox = ({ row, onSent }: { row: InboxRow; onSent: () => Promise<void>
           saveDraft(row.key, event.target.value)
         }}
       />
-      {error && <p role="alert">{error}</p>}
+      <Problem>{error}</Problem>
       <div className="sf-sheet-actions">
         {row.primary.href && (
           <LinkBtn look="ghost" href={row.primary.href}>
@@ -399,19 +399,15 @@ export const InboxPage = () => {
           />
         )}
       </Title>
-      {error && (
-        <div className="sf-card" role="alert">
-          <b>The server does not answer.</b> {view ? 'This is the last list it sent.' : 'So this is not an empty Inbox.'} <span className="sf-muted">{error}</span>
-        </div>
-      )}
+      <Trouble title="The server does not answer." error={error}>
+        {view ? 'This is the last list it sent.' : 'So this is not an empty Inbox.'}
+      </Trouble>
       {reading && (
-        <p className="sf-muted" role="status">
-          {reading}
-        </p>
+        <Loading>{reading}</Loading>
       )}
       <Notices />
       <Away />
-      {!view && !error && <p className="sf-muted">Loading…</p>}
+      {!view && !error && <Loading />}
       {view && (
         <>
           {blocked.length > 0 && (

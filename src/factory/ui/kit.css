@@ -77,6 +77,8 @@
 .sf-card { background: var(--card); border-radius: var(--r-group); padding: var(--sp-12) var(--sp-16); }
 .sf-empty { background: var(--card); border-radius: var(--r-group); padding: var(--sp-24); text-align: center; color: var(--muted); }
 .sf-empty b { display: block; color: var(--text); margin-bottom: var(--sp-4); }
+.sf-empty p { margin: 0; }
+.sf-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-8); margin-top: var(--sp-12); }
 .sf-track { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--sp-4); margin: 0; padding: 0; list-style: none; }
 .sf-track li { font-size: var(--text-small); color: var(--muted); padding-top: var(--sp-8); border-top: 4px solid var(--control); overflow: hidden; text-overflow: ellipsis; }
 .sf-track li b { color: var(--text); }
@@ -89,23 +91,54 @@
 .sf-stat b { display: block; font-size: var(--text-title); line-height: var(--lh-tight); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sf-stat > span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sf-overlay { position: fixed; inset: 0; background: var(--scrim); z-index: 60; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-items: start; padding: 72px var(--sp-16) var(--sp-16); overflow: auto; animation: sf-fade var(--fast); }
-.sf-sheet { width: min(520px, 100%); background: var(--card); border: 1px solid var(--line); border-radius: var(--r-sheet); box-shadow: var(--shadow-sheet); padding: var(--sp-16); display: flex; flex-direction: column; gap: var(--sp-12); max-height: calc(100dvh - 88px); overflow: auto; animation: sf-rise var(--slow); }
+.sf-sheet { width: min(520px, 100%); background: var(--card); border: 1px solid var(--line); border-radius: var(--r-sheet); box-shadow: var(--shadow-sheet); padding: var(--sp-16); display: flex; flex-direction: column; gap: var(--sp-8); max-height: calc(100dvh - 88px); overflow: hidden; animation: sf-rise var(--slow); }
 .sf-sheet:focus { outline: none; }
-.sf-sheet > * { flex-shrink: 0; }
+.sf-sheet > * { flex: none; }
 .sf-sheet.sf-wide { width: min(720px, 100%); }
-.sf-sheet > h2 { font-size: var(--text-section); font-weight: 600; line-height: var(--lh-tight); margin: 0; }
+.sf-sheet > h2 { font-size: var(--text-section); font-weight: 600; line-height: var(--lh-tight); margin: 0; overflow-wrap: anywhere; }
 .sf-sheet .sf-group, .sf-sheet .sf-card { background: var(--raised); }
+/* Only this part scrolls: the title and the buttons stay. Its room at the edges is for the ring of a field. */
+.sf-sheet-body { display: flex; flex-direction: column; gap: var(--sp-12); min-height: 0; padding: var(--sp-4) var(--sp-16); margin-inline: calc(-1 * var(--sp-16)); overflow: hidden auto; overscroll-behavior: contain; }
+.sf-sheet > .sf-sheet-body { flex: 0 1 auto; }
+.sf-sheet-body > * { flex-shrink: 0; }
+.sf-sheet-body > :is(p, ul, ol) { margin: 0; }
+.sf-sheet-body > :is(ul, ol):not(.sf-group) { padding-left: var(--sp-24); display: flex; flex-direction: column; gap: var(--sp-4); }
+.sf-sheet-body > .sf-label:first-child { margin-top: 0; }
 /* On a sheet a chip that is off would have the sheet's own colour, and no shape. */
 .sf-sheet .sf-chip:not([aria-pressed='true']) { background: var(--control); }
 .sf-sheet .sf-chip:hover:not(:disabled, [aria-pressed='true']) { background: var(--control-hover); }
-.sf-sheet-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-8); position: sticky; bottom: -16px; background: inherit; padding: var(--sp-8) 0 var(--sp-16); margin-bottom: calc(-1 * var(--sp-16)); }
-.sf-field { display: flex; flex-direction: column; gap: var(--sp-4); }
+.sf-sheet-body > .sf-btn { align-self: flex-start; }
+.sf-sheet-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-8); }
+.sf-sheet > .sf-sheet-actions { margin: 0 calc(-1 * var(--sp-16)); padding: var(--sp-8) var(--sp-16) 0; border-top: 1px solid transparent; transition: border-color var(--fast); }
+.sf-sheet > .sf-sheet-actions.more { border-top-color: var(--line); }
+.sf-sheet-actions > .sf-right { display: contents; }
+.sf-field { display: flex; flex-direction: column; gap: var(--sp-4); color: var(--muted); }
+/* One of a few, each with its own line of explanation, or some of many. */
+.sf-choices { background: var(--card); border: 0; border-radius: var(--r-group); margin: 0; padding: 0; min-width: 0; list-style: none; overflow: hidden; }
+.sf-sheet .sf-choices { background: var(--raised); }
+.sf-choices label { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 0 var(--sp-12); align-items: start; padding: var(--sp-8) var(--sp-16); border-top: 1px solid var(--line); cursor: pointer; }
+.sf-choices label:first-of-type { border-top: 0; }
+.sf-choices label:hover:not(:has(:disabled)) { background: var(--control); }
+.sf-choices label:has(:disabled) { cursor: default; color: var(--muted); }
+.sf-choices label > :not(input) { grid-column: 2; min-width: 0; overflow-wrap: anywhere; }
+.sf-choices :is(.sf-muted, .sf-row-detail) { display: block; color: var(--muted); font-size: var(--text-small); }
+.sf :is(input[type='checkbox'], input[type='radio']) { width: 16px; height: 16px; flex: none; margin: calc((1lh - var(--sp-16)) / 2) 0; accent-color: var(--accent-fill); }
+.sf-loading { display: flex; gap: var(--sp-8); align-items: center; margin: 0; color: var(--muted); }
+.sf-trouble { display: grid; align-items: baseline; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-12); overflow-wrap: anywhere; }
+.sf-problem { display: flex; gap: var(--sp-8); margin: 0; color: var(--red); overflow-wrap: anywhere; }
 .sf :is(input:not([type='checkbox'], [type='radio']), textarea, select) { background: var(--bg); color: var(--text); border: 1px solid var(--line-strong); border-radius: var(--r-small); padding: var(--sp-4) var(--sp-8); min-height: var(--control-height); font: inherit; width: 100%; transition: border-color var(--fast); }
+.sf input[type='file'] { padding: 0; border: 0; border-radius: 0; background: none; color: var(--muted); }
+.sf ::file-selector-button { min-height: var(--control-height); margin: 0 var(--sp-12) 0 0; padding: 0 var(--sp-12); border: 0; border-radius: var(--r-small); background: var(--control); color: var(--text); font: inherit; cursor: pointer; }
+.sf-sheet ::file-selector-button:hover, .sf ::file-selector-button:hover { background: var(--control-hover); }
+/* The ring of a field lies on its border, so it takes no room from what is around it. */
+.sf :is(input:not([type='checkbox'], [type='radio'], [type='file']), textarea, select):focus-visible { outline-offset: -1px; }
 .sf :is(input, textarea, select):hover:not(:disabled) { border-color: var(--faint); }
 .sf :is(input, textarea, select):disabled { opacity: 0.45; }
 .sf ::placeholder, ::placeholder { color: var(--faint); opacity: 1; }
 .sf-menu { position: relative; display: inline-block; }
-.sf-menu-list { position: absolute; right: 0; top: calc(100% + 4px); min-width: 230px; background: var(--raised); border: 1px solid var(--line-strong); border-radius: var(--r-group); padding: var(--sp-4); box-shadow: var(--shadow-float); z-index: 20; animation: sf-fade var(--fast); display: flex; flex-direction: column; }
+.sf-menu-list { position: absolute; right: 0; top: calc(100% + 4px); min-width: 230px; width: max-content; max-width: calc(100vw - 32px); background: var(--raised); border: 1px solid var(--line-strong); border-radius: var(--r-group); padding: var(--sp-4); box-shadow: var(--shadow-float); z-index: 20; animation: sf-fade var(--fast); display: flex; flex-direction: column; }
+/* A button of the kit in a menu is a line like the others. */
+.sf-menu-list > .sf-btn.danger { color: var(--red); }
 .sf-menu-list.to-right { right: auto; left: 0; }
 .sf-menu-list > * { text-align: left; padding: var(--sp-4) var(--sp-12); min-height: var(--control-height); align-content: center; border-radius: var(--r-small); color: var(--text); }
 .sf-menu-list > .sf-btn { justify-content: flex-start; background: none; }
@@ -156,8 +189,11 @@
   .sf-seg button::before { inset-block: -6px; }
   .sf-switch::before { content: ''; position: absolute; inset: -12px -8px; }
   .sf-overlay { padding: var(--sp-48) 0 0; align-items: end; }
-  .sf-sheet { width: 100%; max-height: calc(100dvh - 48px); border-width: 1px 0 0; border-radius: var(--r-sheet) var(--r-sheet) 0 0; padding-bottom: calc(var(--sp-16) + env(safe-area-inset-bottom)); }
-  .sf-sheet-actions > .sf-btn { flex: 1 1 auto; }
+  .sf-sheet, .sf-sheet.sf-wide { width: 100%; max-height: calc(100dvh - 48px); border-width: 1px 0 0; border-radius: var(--r-sheet) var(--r-sheet) 0 0; padding-bottom: calc(var(--sp-16) + env(safe-area-inset-bottom)); }
+  .sf-sheet > .sf-sheet-actions .sf-btn { flex: 1 1 40%; }
+  .sf-sheet :is(.sf-line, .sf-check) { min-height: 44px; }
+  .sf-choices label { min-height: 44px; align-content: center; }
+  .sf ::file-selector-button { min-height: 44px; }
 }
 /* The sizes of Settings › This device. A part sets --fs for what is sized in px, and its own em for the rest. */
 .sf .sf-chat { font-size: var(--text-body); }

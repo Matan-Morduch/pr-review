@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { changeShared } from '../../lib/settings'
 import { quietText, type QuietHours } from '../quietHours'
-import { Btn, Row, Sheet, showToast, Switch } from '../ui/kit'
+import { Btn, Problem, Row, Sheet, showToast, Switch } from '../ui/kit'
 import type { SharedSettings } from './model'
 
 export const messageOf = (failure: unknown) => (failure instanceof Error ? failure.message : String(failure))
@@ -61,11 +61,7 @@ export const FormSheet = ({ title, saveText = 'Save', canSave = true, onSave, on
         {children}
         <button type="submit" hidden />
       </form>
-      {problem && (
-        <div className="sf-problem" role="alert">
-          ■ {problem}
-        </div>
-      )}
+      <Problem>{problem}</Problem>
     </Sheet>
   )
 }

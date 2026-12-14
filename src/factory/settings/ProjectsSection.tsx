@@ -8,7 +8,7 @@ import { useMachines } from '../../lib/machines'
 import { timeAgo } from '../../lib/time'
 import { call, useResource } from '../shell/api'
 import { itemLink } from '../shell/routes'
-import { Btn, Empty, Group, Label, Pill, Row, showToast } from '../ui/kit'
+import { Btn, Empty, Group, Label, Loading, Pill, Row, showToast, Trouble } from '../ui/kit'
 import { Field, FormSheet, messageOf, saveOr, useLoaded } from './parts'
 import { personName } from '../handOver'
 import { type ProjectRow, type ProjectsView, shownProjects } from './projects'
@@ -164,7 +164,7 @@ export const Projects = () => {
           <Btn onClick={() => setAdding(true)}>Add a project</Btn>
         </div>
       </div>
-      {view.error && !data && <Empty title="The projects could not be read">{view.error}</Empty>}
+      {!data && (view.error ? <Trouble title="The projects could not be read." error={view.error} /> : <Loading />)}
       {data && data.projects.length === 0 && <Empty title="No projects yet">Add the Linear ticket you work on. Its PRs and sub-tickets show up by themselves.</Empty>}
       {data && data.projects.length > 0 && shown.length === 0 && <Empty title={`No project matches "${words.trim()}"`}>Archived ones are listed below.</Empty>}
       {shown.length > 0 && (

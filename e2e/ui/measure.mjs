@@ -1,6 +1,9 @@
 // Measures a page that is open in the browser: edges, gaps, sizes, touch areas, contrast. It looks only at what is on the page, so it works with any data.
 const HELPERS = () => {
-  const seen = (element) => element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && element.getBoundingClientRect().width > 0
+  // With a sheet open, only the sheet counts: nothing under it can be reached.
+  const sheets = document.querySelectorAll('.sf-overlay, .dialog-backdrop')
+  const on = sheets[sheets.length - 1]
+  const seen = (element) => (!on || on.contains(element)) && element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && element.getBoundingClientRect().width > 0
   const name = (element) => `${element.tagName.toLowerCase()}${[...element.classList].slice(0, 3).map((one) => `.${one}`).join('')} "${(element.getAttribute('aria-label') ?? element.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40)}"`
   const colour = (value) => {
     const canvas = (window.__canvas ??= Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true }))
@@ -49,7 +52,7 @@ export const CHECKS = {
         if (box.right > window.innerWidth + 1 && !scrolls(element.parentElement)) out.push(`${name(element)} ends at ${Math.round(box.right)}`)
         const style = getComputedStyle(element)
         const direct = [...element.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim())
-        if (direct && element.scrollWidth > element.clientWidth + 1 && element.clientWidth > 1 && /hidden|clip/.test(style.overflowX) && style.textOverflow !== 'ellipsis' && style.webkitLineClamp === 'none') out.push(`${name(element)} is cut`)
+        if (direct && element.clientHeight > 1 && element.scrollWidth > element.clientWidth + 1 && element.clientWidth > 1 && /hidden|clip/.test(style.overflowX) && style.textOverflow !== 'ellipsis' && style.webkitLineClamp === 'none') out.push(`${name(element)} is cut`)
       }
       return out
     }),
@@ -132,7 +135,7 @@ export const CHECKS = {
         element.scrollIntoView({ block: 'center', inline: 'center' })
         const box = element.getBoundingClientRect()
         if (getComputedStyle(element).display === 'inline' && (element.parentElement.textContent ?? '').trim().length > (element.textContent ?? '').trim().length) continue
-        const label = element.closest('label')
+        const label = element.closest('label') ?? element.labels?.[0]
         const same = (x, y) => { const hit = document.elementFromPoint(x, y); return hit && (hit === element || element.contains(hit) || (label && label.contains(hit)) || hit.closest('a, button') === element) }
         const [x, y] = [box.left + box.width / 2, box.top + box.height / 2]
         if (!same(x, y)) continue
