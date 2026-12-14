@@ -41,7 +41,10 @@ for (const name of names) {
   const review = read(name, {})
   const cycle = review.cycles?.at(-1)
   const paths = [...new Set((cycle?.sections ?? []).flatMap((section) => Object.keys(section.keys ?? {})).concat(Object.keys(cycle?.lineKeys ?? {})))].slice(0, 40)
-  const files = (paths.length > 0 ? paths : ['README.md']).map((file) => ({ path: file, status: 'added', patch: `@@ -0,0 +1,6 @@\n${Array.from({ length: 6 }, (_, at) => `+filler line ${at + 1} of ${path.basename(file)}`).join('\n')}` }))
+  const files = (paths.length > 0 ? paths : ['README.md']).map((file) => {
+    const lines = Array.from({ length: 6 }, (_, at) => `filler line ${at + 1} of ${path.basename(file)}`)
+    return { path: file, status: 'added', patch: `@@ -0,0 +1,6 @@\n${lines.map((line) => `+${line}`).join('\n')}`, content: `${lines.join('\n')}\n` }
+  })
   note(`${match[1]}/${match[2]}`, Number(match[3]), { files, sha: review.approval?.sha ?? cycle?.headSha ?? undefined, state: 'MERGED', mergedAt: cycle?.startedAt ?? null })
 }
 for (const entry of queue) note(`${entry.owner}/${entry.repo}`, entry.number, { title: entry.title, state: entry.state === 'merged' ? 'MERGED' : 'OPEN', mergedAt: entry.mergedAt ?? null })
