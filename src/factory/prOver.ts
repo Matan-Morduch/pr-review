@@ -69,4 +69,4 @@ export const demoText = (demo: DemoFact | null | undefined): string =>
 export const endingText = (end: PrEnd, ending: Ending | null | undefined, demo: DemoFact | null | undefined): string =>
   end === 'merged'
     ? [[ending?.by && `by ${ending.by}`, ending?.ago].filter(Boolean).join(' '), ending && `into ${ending.into}`, demoText(demo)].filter(Boolean).join(' · ')
-    : ['closed without merging', ending?.ago].filter(Boolean).join(' · ')
+    : ['without merging', ending?.ago].filter(Boolean).join(' · ')

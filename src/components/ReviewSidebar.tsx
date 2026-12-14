@@ -4,6 +4,7 @@ import type { Review } from '../review/useReview'
 import type { TypeIndexState } from '../review/typeIndex'
 import { useOffer } from './pr/useOffer'
 import { OrderProgress } from './OrderProgress'
+import { noStepsText } from '../factory/prWords'
 import { FoldedSteps, StepTag } from '../factory/review/StepTags'
 import type { StepsView } from '../factory/review/useSteps'
 
@@ -19,6 +20,8 @@ interface Props {
   later: ReadonlySet<string>
   inNoStep: number
   onFiles: () => void
+  // Changed lines you have not viewed, in steps or not.
+  left: number
 }
 
 export const ReviewSidebar = ({
@@ -32,6 +35,7 @@ export const ReviewSidebar = ({
   later,
   inNoStep,
   onFiles,
+  left,
 }: Props) => {
   const offer = useOffer()
   const { cycle, sections, section, busy } = review
@@ -67,7 +71,7 @@ export const ReviewSidebar = ({
           </div>
         </div>
       )}
-      {sections && typeIndex.status === 'unavailable' && (
+      {depths.size > 0 && typeIndex.status === 'unavailable' && (
         <div className="muted review-hint">
           <span title={typeIndex.reason ?? undefined}>Go to declaration finds by name only here.</span>{' '}
           <button className="link-button" onClick={typeIndex.retry}>
@@ -76,8 +80,8 @@ export const ReviewSidebar = ({
         </div>
       )}
 
-      {!sections && <div className="muted review-hint">{offer.review ? 'No steps yet. Order the review splits what you have not read into small steps, callers first.' : `This PR was ${offer.end} without a review order. Its files are on the right.`}</div>}
-      {sections && inNoStep > 0 && (
+      {depths.size === 0 && !(busy && review.run?.kind === 'order') && <div className="muted review-hint">{noStepsText(left, offer.end)}</div>}
+      {depths.size > 0 && inNoStep > 0 && (
         <div className="muted review-hint">
           {inNoStep} changed line{inNoStep === 1 ? ' is' : 's are'} in no step.{' '}
           <button className="link-button" onClick={onFiles}>
@@ -111,7 +115,7 @@ export const ReviewSidebar = ({
                 )}
                 {comments > 0 && <span className="counter">{comments}</span>}
                 {isLater && <span className="tree-count">changed later</span>}
-                {done < total && (
+                {offer.review && done < total && (
                   <span className="tree-count">
                     {done}/{total}
                   </span>

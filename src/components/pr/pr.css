@@ -70,6 +70,13 @@ body:has(.pr-bar) { --tabs: 104px; }
 .pr-choices ~ .sf-chips .sf-chip { background: var(--sf-control); }
 .page > .layout .section-inline-what { flex-basis: 160px; min-width: 160px; }
 .page > .layout .section-title h2 { flex-wrap: wrap; max-height: calc(24px * var(--fs)); }
+.page > .layout .section-title h2:has(> .back-chip) { flex-wrap: nowrap; }
+.page > .layout .section-title h2 > .back-chip { flex: 0 1 auto; max-width: 180px; }
+.page > .layout .section-title h2:has(> .back-chip) .section-name { flex: 0 1 auto; min-width: 45%; }
+.page > .layout .section-title h2:has(> .back-chip) .section-inline-what { flex: 1 1 0; min-width: 0; }
+.pr-top h1::first-letter { text-transform: uppercase; }
+.page .console-head > strong, .page .console-head .console-read { flex: none; white-space: nowrap; }
+.page .history-table .history-took { white-space: nowrap; }
 @media (max-width: 1000px) {
   .page > .layout > .sidebar:not([hidden]) { display: block; position: static; max-height: 45vh; padding: 0 0 12px; border-bottom: 1px solid var(--border); }
   .page > .layout.layout-wide { padding-left: 24px; }

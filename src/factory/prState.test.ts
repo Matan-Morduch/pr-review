@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PR_STATE_ORDER, type PrFacts, prState, type PrStateId, SHAPE_MARK, whileAway } from './prState'
+import { PR_STATE_ORDER, type PrFacts, prState, type PrStateId, SHAPE_MARK, walksInBar, whileAway } from './prState'
 
 const quiet: PrFacts = { state: 'open', mine: true, questions: 0, approval: 'none', hasSession: true, allViewed: false, started: true, requests: 0, order: { step: 3, steps: 5, viewed: 2, cycle: 1 } }
 const ready: PrFacts = { ...quiet, allViewed: true }
@@ -20,8 +20,8 @@ const rows: [PrStateId, Partial<PrFacts>, string, string | null, string[]][] = [
   ['session-busy', { sessionBusy: { what: 'used from a terminal' } }, 'Session busy', null, ['Watch']],
   ['working', { working: { what: '', forMs: 4 * 60_000, tools: 23 } }, 'Claude is working', null, ['Watch']],
   ['ordering', { order: null, ordering: { progress: 'about 2 min left' } }, 'Ordering', null, ['Stop']],
-  ['checks-running', { order: null, started: false, checks: { state: 'running' }, preReview: 'running' }, 'Checks and pre-review running', 'Order the review', []],
   ['needs-session', { order: null, hasSession: false, sessionWanted: 'This PR’s folder has 2 sessions' }, 'Needs a session', 'Choose where Claude works', []],
+  ['checks-running', { order: null, started: false, checks: { state: 'running' }, preReview: 'running' }, 'Checks and pre-review running', 'Order the review', []],
   ['no-order', { order: null }, 'No order', 'Order the review', []],
   ['ready-to-send', { requests: 4 }, 'Ready to send', 'Send review (4)', ['Reorder…']],
   ['in-review', {}, 'In review', 'Viewed, next step', ['Reorder…']],
@@ -63,9 +63,28 @@ describe('the state of a PR', () => {
     expect(prState({ ...quiet, order: null, hasSession: false })).toMatchObject({ id: 'no-order', notes: [] })
   })
 
+  it('what you asked for wins over checks that run', () => {
+    const asked = prState({ ...quiet, order: null, started: false, hasSession: false, sessionWanted: 'No checkout yet', checks: { state: 'running' } })
+    expect([asked.id, asked.primary?.id]).toEqual(['needs-session', 'pick-session'])
+  })
+
+  it('a step you viewed before is not marked again', () => {
+    expect(prState({ ...quiet, order: { step: 3, steps: 5, viewed: 2, stepViewed: true, cycle: 1 } }).primary?.label).toBe('Next step')
+  })
+
+  it('the walk is in the bar or in the head of the step, never in both', () => {
+    expect(walksInBar(prState(quiet))).toBe(true)
+    for (const facts of [{ questions: 1 }, { requests: 1 }, { replies: { done: 1, total: 1 } }, { allViewed: true }, { approval: 'current' }, { state: 'merged' }] as const) expect(walksInBar(prState({ ...quiet, ...facts }))).toBe(false)
+  })
+
+  it('a run that just started does not count to zero', () => {
+    expect(prState({ ...quiet, working: { what: '', forMs: 3000, tools: 0 } }).sub).toBe('3 s')
+  })
+
   it('a teammate’s PR is for plain reading, with ordering on the side', () => {
     const theirs = { ...quiet, mine: false, hasSession: false, order: null, started: false }
     expect(prState(theirs)).toMatchObject({ id: 'in-review', primary: null, side: [{ id: 'order' }] })
+    expect(prState({ ...theirs, author: 'omer-fs' }).sub).toBe('omer-fs’s PR')
     expect(prState({ ...theirs, allViewed: true })).toMatchObject({ primary: { id: 'approve', label: 'Approve' }, side: [] })
   })
 

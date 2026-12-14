@@ -20,8 +20,8 @@ export const PR_STATE_ORDER = [
   'session-busy',
   'working',
   'ordering',
-  'checks-running',
   'needs-session',
+  'checks-running',
   'no-order',
   'ready-to-send',
   'in-review',
@@ -80,6 +80,7 @@ export interface PrStateAction {
 export interface PrFacts {
   state: 'open' | 'draft' | 'merged' | 'closed'
   mine: boolean
+  author?: string
   machineDown?: { name: string } | null
   stoppedRun?: { what: string } | null
   failedRun?: { what: string; error: string; canRetry: boolean } | null
@@ -99,7 +100,7 @@ export interface PrFacts {
   hasSession: boolean
   // An action needed a session and the app could not pick one by itself: why.
   sessionWanted?: string | null
-  order?: { step: number; steps: number; viewed: number; cycle: number; newLines?: number | null } | null
+  order?: { step: number; steps: number; viewed: number; stepViewed?: boolean; cycle: number; newLines?: number | null } | null
   allViewed: boolean
   started: boolean
   requests: number
@@ -129,7 +130,7 @@ const minutes = (ms: number) => (ms < 60_000 ? `${Math.max(0, Math.floor(ms / 10
 const firstLine = (text: string) => text.split('\n')[0].trim()
 
 // Older entries of the order log start with "lost: ".
-const orderErrorText = (error: string) => (error.startsWith('lost: ') ? 'The run ended without an answer' : error)
+export const orderErrorText = (error: string) => (error.startsWith('lost: ') ? 'The run ended without an answer' : error)
 
 const APPROVE_ONLY: PrStateAction = { id: 'approve', label: 'Approve only', hint: 'merge later' }
 export const APPROVE_AND_MERGE: PrStateAction = { id: 'approve-merge', label: 'Approve and merge when ready', menu: [APPROVE_ONLY] }
@@ -278,7 +279,7 @@ const open = (facts: PrFacts): Candidate[] => {
   add(working, () => ({
     id: 'working',
     label: 'Claude is working',
-    sub: [working?.what, minutes(working?.forMs ?? 0), plural(working?.tools ?? 0, 'tool call')].filter(Boolean).join(' · '),
+    sub: [working?.what, minutes(working?.forMs ?? 0), working?.tools ? plural(working.tools, 'tool call') : ''].filter(Boolean).join(' · '),
     shape: 'moving',
     primary: null,
     side: [WATCH],
@@ -325,13 +326,13 @@ const open = (facts: PrFacts): Candidate[] => {
     const cycle = order && order.cycle > 1 ? `Cycle ${order.cycle} · ` : ''
     const where = facts.allViewed
       ? order ? (order.steps === 1 ? 'The only step is viewed' : `All ${order.steps} steps viewed`) : 'Every changed line viewed'
-      : order ? `Step ${order.step} of ${order.steps}${order.viewed > 0 ? ` · ${order.viewed} viewed` : ''}` : 'A teammate’s PR'
+      : order ? `Step ${order.step} of ${order.steps}${order.viewed > 0 ? ` · ${order.viewed} viewed` : ''}` : `${facts.author ?? 'A teammate'}’s PR`
     return {
       id: 'in-review',
       label: 'In review',
       sub: `${cycle}${where}${facts.requests > 0 ? ` · ${requests}` : ''}${facts.state === 'draft' ? ' · draft until the queue marks it ready' : ''}`,
       shape: 'needs-you',
-      primary: facts.allViewed ? approve : order ? { id: 'next-step', label: 'Viewed, next step' } : null,
+      primary: facts.allViewed ? approve : order ? { id: 'next-step', label: order.stepViewed ? 'Next step' : 'Viewed, next step' } : null,
       side: order ? [REORDER] : facts.mine || facts.allViewed ? [] : [{ id: 'order', label: 'Order the review' }],
     }
   })
@@ -396,6 +397,9 @@ export const prState = (facts: PrFacts): PrState => {
     ],
   }
 }
+
+/** The bar holds the walk through the steps: where you are, and the button that goes on. The head of the step holds it only when the bar does not. */
+export const walksInBar = (state: PrState | null): boolean => state?.id === 'in-review' && state.primary?.id === 'next-step'
 
 /** "Viewed, next step" marks lines as viewed, so it is only offered where those lines are on screen. */
 export const whileAway = (state: PrState, stepsOnScreen: boolean): PrState =>

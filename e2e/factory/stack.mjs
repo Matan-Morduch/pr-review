@@ -61,7 +61,7 @@ await scene('Done: the timeline says so, and Next goes back to S3', async () => 
 await scene('On #14737 every step is viewed: approving and merging is one split button', async () => {
   await next.getByRole('link').first().click()
   await page.waitForURL(/pr=/)
-  const viewed = page.getByRole('button', { name: 'Viewed, next step' }).first()
+  const viewed = page.getByRole('region', { name: 'State of this PR' }).getByRole('button', { name: /next step$/i })
   await viewed.waitFor({ timeout: 20_000 })
   for (let tries = 0; tries < 15 && (await viewed.isVisible()); tries += 1) {
     await viewed.click()

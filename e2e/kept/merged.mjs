@@ -20,6 +20,8 @@ await scene('A merged PR with an old order has no reorder prompt, and says who m
   await bar.filter({ hasText: 'Merged' }).filter({ hasText: 'by dana-dev 4 days ago · into master' }).waitFor()
   await page.waitForTimeout(2000)
   await asksNothing('#13837')
+  const text = await page.locator('.app').innerText()
+  if (/You read|Viewed, next step|\d+\/\d+ lines/.test(text)) throw new Error('#13837 still counts what you read')
 })
 
 await scene('A step without lines is passed by and says only "changed later"', async () => {
@@ -69,7 +71,7 @@ await scene('Asking a question still works, also when the checkout is gone', asy
 
 await scene('A closed PR says so', async () => {
   await go('/?pr=13836')
-  await bar.filter({ hasText: 'closed without merging' }).waitFor()
+  await bar.filter({ hasText: 'without merging' }).waitFor()
   await asksNothing('#13836')
 })
 

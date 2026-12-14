@@ -27,7 +27,7 @@ export interface PrFactsInput {
   merge: { state: 'queued' | 'merged' | 'stopped'; note: string } | null
   timeline: TimelineItem[] | null
   hubApproved?: boolean
-  step: { at: number; of: number; viewed: number } | null
+  step: { at: number; of: number; viewed: number; stepViewed?: boolean } | null
   allViewed: boolean
   openParent: number | null
   sessionWanted?: string | null
@@ -77,6 +77,7 @@ export const prFactsOf = (input: PrFactsInput): PrFacts => {
   return {
     state: endOf(pr.state) ?? (pr.state === 'draft' ? 'draft' : 'open'),
     mine: pr.mine !== false,
+    author: pr.author.login,
     machineDown: input.machineDown ?? null,
     stoppedRun: own && end === 'stopped-by-restart' ? { what: runName(own.kind) } : null,
     failedRun: own && end === 'failed' && own.kind !== 'order' && !held ? { what: runName(own.kind), error: own.result ?? '', canRetry: own.kind === 'review' } : null,
@@ -95,7 +96,7 @@ export const prFactsOf = (input: PrFactsInput): PrFacts => {
     ordering: ordering ? { progress: input.orderProgress ?? '' } : null,
     hasSession: review.target !== null,
     sessionWanted: input.sessionWanted ?? null,
-    order: sections && sections.length > 0 && input.step ? { step: input.step.at, steps: input.step.of, viewed: input.step.viewed, cycle: cycle?.number ?? 1 } : null,
+    order: sections && sections.length > 0 && input.step ? { step: input.step.at, steps: input.step.of, viewed: input.step.viewed, stepViewed: input.step.stepViewed === true, cycle: cycle?.number ?? 1 } : null,
     allViewed: input.allViewed,
     started: review.cycles.length > 0,
     requests: cycle?.comments.length ?? 0,

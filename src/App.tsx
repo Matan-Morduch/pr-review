@@ -15,7 +15,8 @@ import { PreReviewNote, usePreReview } from './factory/review/PreReviewNote'
 import { StepTagLine } from './factory/review/StepTags'
 import { useSteps } from './factory/review/useSteps'
 import { type ClaudeView, crumbsOf, placeOf, placeParams, prPageTitle, type PrTab, savedTab } from './factory/prPlace'
-import { type PrActionId, prState, whileAway } from './factory/prState'
+import { unorderedText } from './factory/prWords'
+import { type PrActionId, prState, walksInBar, whileAway } from './factory/prState'
 import { STOPPED_BY_YOU } from './factory/runText'
 import { Segmented } from './factory/ui/kit'
 import { recheckMachines, useMachineDown } from './lib/machinesDown'
@@ -1337,7 +1338,7 @@ export const App = () => {
     ],
     prIsOpen
       ? [
-          ...(isMine && !mergeQueued ? [item('approve-merge', 'Approve and merge when ready', approveAndMerge, { hint: 'Approves this commit and queues the PR. The app merges it as soon as parents, conflicts and checks allow, also with this page closed.' })] : []),
+          ...(isMine && !mergeQueued ? [item('approve-merge', isApproved ? 'Merge when ready' : 'Approve and merge when ready', approveAndMerge, { hint: `${isApproved ? 'Queues the PR' : 'Approves this commit and queues the PR'}. The app merges it as soon as parents, conflicts and checks allow, also with this page closed.` })] : []),
           ...(isApproved ? [] : [item('approve', mergeQueued ? 'Approve the new changes' : 'Approve only', approveOnly)]),
           ...(mergeQueued ? [item('stop-merging', 'Stop merging', stopMerging, { hint: 'Takes it out of the merge queue and keeps your approval' })] : []),
           ...(approval ? [item('unapprove', 'Unapprove', () => saying((mergeQueued ? merges.cancel(ref) : Promise.resolve()).then(() => review.unapprove())), { hint: mergeQueued ? 'Removes your approval, so it also leaves the merge queue' : 'Removes your approval' })] : []),
@@ -1468,7 +1469,7 @@ export const App = () => {
   const openParent = hubProject?.prs.find((pr) => pr.repo === hubRepo && pr.number === hubPr?.basePr && pr.state === 'open')?.number ?? null
   const orderRunning = review.busy && review.run?.kind === 'order'
   const ownOrderNow = review.orderLog.filter((entry) => entry.pr === prKey).slice(-1)[0]
-  const stepNow = walked.length > 0 ? { at: Math.max(0, walked.findIndex((candidate) => candidate.id === review.section?.id)) + 1, of: walked.length, viewed: stepsDone } : null
+  const stepNow = walked.length > 0 ? { at: Math.max(0, walked.findIndex((candidate) => candidate.id === review.section?.id)) + 1, of: walked.length, viewed: stepsDone, stepViewed: review.section ? sectionProgressOf(review.section.id).done === sectionProgressOf(review.section.id).total : false } : null
   const stepsOnScreen = tab === 'changes' && filesMode === 'review'
   const barState = data
     ? whileAway(prState(
@@ -1696,9 +1697,7 @@ export const App = () => {
                 onChange={(next) => switchTab(next)}
               />
               {explain.running && <span className="sf-muted">Writing the walkthrough page…</span>}
-              <span className="pr-read">
-                {steps.text}
-              </span>
+              <span className="pr-read">{offer.review && steps.text}</span>
               {canFocus && (
                 <button className="icon-button" onClick={toggleFocus} title={`Full screen${keyHint('fullScreen', 'fullScreenAlt')}`} aria-label="Full screen">
                   <ScreenFullIcon size={16} />
@@ -1801,6 +1800,7 @@ export const App = () => {
                   later={later}
                   inNoStep={offer.review ? 0 : linesInNoStep(sections ?? [], parsed, viewed)}
                   onFiles={() => setFilesMode('files')}
+                  left={totalLines - doneLines}
                 />
               )}
             </div>
@@ -1861,6 +1861,7 @@ export const App = () => {
                   back={backTarget ? { title: backTarget.title, onBack: goBack } : null}
                   fields={fieldsControl}
                   isLater={later.has(section.id)}
+                  walkInHead={focus || !walksInBar(barState)}
                   travel={{ back: historyNow.cursor > 0, forward: historyNow.cursor < historyNow.entries.length - 1, go: travel }}
                 >
                   <StepTagLine steps={steps} id={section.id} />
@@ -1878,7 +1879,7 @@ export const App = () => {
               )}
               {filesMode === 'review' && review.loaded && !section && (
                 <div className="pr-unordered">
-                  {data.pr.changedFiles} file{data.pr.changedFiles === 1 ? '' : 's'}, {totalLines - doneLines} changed line{totalLines - doneLines === 1 ? '' : 's'} {offer.review ? 'left to read' : 'you did not mark viewed'}. No steps: the files in their own order.
+                  {unorderedText(data.pr.changedFiles, totalLines - doneLines, offer.end)}
                 </div>
               )}
               {showsFiles &&
