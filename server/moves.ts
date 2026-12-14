@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
-import { type Backup, backupOfBranch, type BackupStore } from '../src/factory/backup.ts'
-import { type MoveGroup, type MovePart, type MovePlan, type MoveState, partOf } from '../src/factory/move/move.ts'
+import { type MoveGroup, type MovePart, type MovePlan, type MoveState } from '../src/factory/move/move.ts'
 import { featureId, workItemId } from '../src/factory/ids.ts'
 import type { HubPr } from '../src/hub/hub.ts'
 import { isFinished } from '../src/hub/hubFold.ts'
@@ -9,14 +8,13 @@ import { loadSummary, recommendMachine } from '../src/hub/machinePick.ts'
 import { formatPrRef, parsePrRef, type PrRef } from '../src/lib/prRef.ts'
 import { emptyReview, type ReviewState } from '../src/review/types.ts'
 import { titleOf } from '../src/work/work.ts'
-import { dropBackup, readBackups } from './backups.ts'
-import { END_SESSIONS_SCRIPT, IS_THERE_SCRIPT, PUSHED_SCRIPT, RESTORE_SCRIPT } from './backupScripts.ts'
 import { activeRuns, currentRun, stopRun, UUID } from './claude.ts'
 import { events } from './events.ts'
 import { loadHub } from './hub.ts'
 import { currentItems } from './items.ts'
 import { restartJobs } from './jobs.ts'
 import { allMachines, type Machine, machineIdOfPr, machineLoads, placements, placeOn } from './machines.ts'
+import { END_SESSIONS_SCRIPT, IS_THERE_SCRIPT, PUSHED_SCRIPT, RESTORE_SCRIPT } from './moveScripts.ts'
 import { orchestratorKey, orchestratorSession, stopOrchestrator } from './orchestrator.ts'
 import { serialized } from './serialized.ts'
 import { DATA_DIR, githubToken, HttpError, readJson, writeJson } from './store.ts'
@@ -40,7 +38,6 @@ interface PrToMove {
   group: string
   title: string
   branch: string
-  backup: Backup | null
 }
 
 interface Scope {
@@ -50,8 +47,8 @@ interface Scope {
   prs: PrToMove[]
   // Pull requests with nothing on the machine: only where they belong changes.
   bare: { ref: PrRef; group: string }[]
-  work: { item: WorkView; group: string; backup: Backup | null }[]
-  sessions: { name: string; branch: string; group: string; backup: Backup | null }[]
+  work: { item: WorkView; group: string }[]
+  sessions: { name: string; branch: string; group: string }[]
   tickets: string[]
 }
 
@@ -75,7 +72,7 @@ const requireMachine = async (id: string): Promise<Machine> => {
 
 // `of` is machine:<id>, pr:<owner/repo#n> or item:<item id>.
 const scopeOf = async (of: string): Promise<Scope> => {
-  const [stored, store, { projects }, { items }] = await Promise.all([placements(), readBackups(), loadHub(false), listWork()])
+  const [stored, { projects }, { items }] = await Promise.all([placements(), loadHub(false), listWork()])
   const split = of.indexOf(':')
   const [area, name] = [of.slice(0, split), of.slice(split + 1)]
   const machineOfTicket = (ticket: string) => stored.projects[ticket] ?? stored.machines[0].id
@@ -92,9 +89,7 @@ const scopeOf = async (of: string): Promise<Scope> => {
       for (const pr of project.prs.filter((candidate) => candidate.state === 'open')) {
         const ref = refOf(pr)
         if (machineIdOfPr(stored, ref) !== from.id || !(wants.pr?.(ref) || wants.ticket?.(project.ticket))) continue
-        const backup = backupOfBranch(store, from.id, pr.repo, pr.headRef)
-        const has = (await readReview(ref))?.target || backup?.machine === from.id
-        if (has) scope.prs.push({ ref, group: group(featureId(project.ticket), text), title: pr.title.replace(/\s*\[[A-Z][A-Z0-9]*-\d+\]\s*$/, ''), branch: pr.headRef, backup })
+        if ((await readReview(ref))?.target) scope.prs.push({ ref, group: group(featureId(project.ticket), text), title: pr.title.replace(/\s*\[[A-Z][A-Z0-9]*-\d+\]\s*$/, ''), branch: pr.headRef })
         else if (isOurs || stored.prs[keyOf(ref)]) scope.bare.push({ ref, group: group(featureId(project.ticket), text) })
       }
     }
@@ -104,7 +99,7 @@ const scopeOf = async (of: string): Promise<Scope> => {
     for (const ref of new Map([...loose, ...asked].map((entry) => [keyOf(entry), entry])).values()) {
       if (!wants.pr?.(ref) || projects.some((project) => project.prs.some((pr) => pr.number === ref.number && pr.repo.toLowerCase() === `${ref.owner}/${ref.repo}`.toLowerCase()))) continue
       const pr = (await readReview(ref))?.target ? await branchOnGithub(ref).catch(() => null) : null
-      if (pr) scope.prs.push({ ref, group: group(`pr:${keyOf(ref)}`, `#${ref.number} ${pr.title}`), title: pr.title, branch: pr.branch, backup: backupOfBranch(store, from.id, `${ref.owner}/${ref.repo}`, pr.branch) })
+      if (pr) scope.prs.push({ ref, group: group(`pr:${keyOf(ref)}`, `#${ref.number} ${pr.title}`), title: pr.title, branch: pr.branch })
     }
     const taken = new Set(scope.prs.map((pr) => pr.branch))
     for (const item of items) {
@@ -112,11 +107,11 @@ const scopeOf = async (of: string): Promise<Scope> => {
       if (!isOurs) continue
       const id = item.ticket ? featureId(item.ticket) : workItemId(item.id)
       const text = item.ticket ? `${item.ticket} ${titleOf(item)}` : titleOf(item)
-      if (item.machine === from.id) scope.work.push({ item, group: group(id, text), backup: item.branch ? backupOfBranch(store, from.id, REPO, item.branch) : null })
+      if (item.machine === from.id) scope.work.push({ item, group: group(id, text) })
       for (const session of item.sessions ?? []) {
         if (session.error || session.machine !== from.id || taken.has(session.branch) || projects.some((project) => project.prs.some((pr) => pr.headRef === session.branch && pr.state !== 'open'))) continue
         taken.add(session.branch)
-        scope.sessions.push({ name: session.name, branch: session.branch, group: group(id, text), backup: backupOfBranch(store, from.id, REPO, session.branch) })
+        scope.sessions.push({ name: session.name, branch: session.branch, group: group(id, text) })
       }
     }
     return scope
@@ -144,22 +139,24 @@ const scopeOf = async (of: string): Promise<Scope> => {
 
 const partId = { pr: (ref: PrRef) => `pr:${keyOf(ref)}`, work: (id: string) => `work:${id}`, session: (name: string) => `session:${name}` }
 
-const pushedBranches = async (hosts: readonly Machine[], branches: readonly string[]): Promise<Set<string>> => {
+// Null: no machine could ask GitHub. That is not the same as a branch that was never pushed.
+const pushedBranches = async (hosts: readonly Machine[], branches: readonly string[]): Promise<ReadonlySet<string> | null> => {
   if (branches.length === 0) return new Set()
   for (const machine of hosts) {
     const answer = await runRemoteNode<{ pushed?: string[] }>(PUSHED_SCRIPT, { repo: REPO, branches }, machine.host).catch(() => null)
     if (answer?.pushed) return new Set(answer.pushed)
   }
-  return new Set()
+  return null
 }
 
 const partsOf = async (scope: Scope, hosts: readonly Machine[]): Promise<MovePart[]> => {
   const started = scope.work.filter(({ item }) => item.worktree && item.branch)
   const pushed = await pushedBranches(hosts, [...new Set([...started.map(({ item }) => item.branch as string), ...scope.sessions.map((session) => session.branch)])])
+  const isPushed = (branch: string) => (pushed ? pushed.has(branch) : null)
   return [
-    ...scope.prs.map((pr) => partOf({ id: partId.pr(pr.ref), group: pr.group, what: `#${pr.ref.number} ${pr.title}`, branch: pr.branch }, pr.backup, true)),
-    ...started.map(({ item, group, backup }) => partOf({ id: partId.work(item.id), group, what: item.slices.length > 0 ? 'The lead' : 'The work itself', branch: item.branch as string }, backup, pushed.has(item.branch as string))),
-    ...scope.sessions.map((session) => partOf({ id: partId.session(session.name), group: session.group, what: `Session ${session.name}`, branch: session.branch }, session.backup, pushed.has(session.branch))),
+    ...scope.prs.map((pr) => ({ id: partId.pr(pr.ref), group: pr.group, what: `#${pr.ref.number} ${pr.title}`, branch: pr.branch, isPushed: true })),
+    ...started.map(({ item, group }) => ({ id: partId.work(item.id), group, what: item.slices.length > 0 ? 'The lead' : 'The work itself', branch: item.branch as string, isPushed: isPushed(item.branch as string) })),
+    ...scope.sessions.map((session) => ({ id: partId.session(session.name), group: session.group, what: `Session ${session.name}`, branch: session.branch, isPushed: isPushed(session.branch) })),
   ]
 }
 
@@ -191,19 +188,19 @@ const planOf = async (of: string): Promise<MovePlan> => {
   }
 }
 
-const restore = async (to: Machine, input: { repo: string; branch: string; ref: string | null; folder: string }) => {
-  const answer = await runRemoteNode<{ path?: string; from?: 'backup' | 'branch'; files?: number; newer?: boolean; error?: string }>(RESTORE_SCRIPT, input, to.host, RESTORE_MS)
+const restore = async (to: Machine, input: { repo: string; branch: string; folder: string; keepLocal?: boolean }) => {
+  const answer = await runRemoteNode<{ path?: string; ahead?: boolean; error?: string }>(RESTORE_SCRIPT, input, to.host, RESTORE_MS)
   if (!answer.path) throw new Error(answer.error ?? `${to.name} gave no answer`)
   return { ...answer, path: answer.path }
 }
 
-const saying = (answer: { from?: string; files?: number; newer?: boolean }) =>
-  answer.from === 'backup' ? `Restored with ${answer.files === 0 ? 'every commit' : `${answer.files} unfinished file${answer.files === 1 ? '' : 's'}`}` : answer.newer ? 'Restored from the branch, which is newer than the backup' : 'Restored from the pushed branch'
+const RESTORED = 'Restored from GitHub. What was not pushed has to be redone'
+const CUT_OFF = '. What Claude was doing was cut off: send it again'
 
 const movePr = async (pr: PrToMove, to: Machine): Promise<{ text: string; sessions: string[] }> => {
   const wasRunning = currentRun(keyOf(pr.ref))?.status === 'running'
   const repo = `${pr.ref.owner}/${pr.ref.repo}`
-  const answer = await restore(to, { repo, branch: pr.branch, ref: pr.backup?.sha ? pr.backup.ref : null, folder: path.join('pr-review-worktrees', `${pr.ref.repo}-${pr.ref.number}`) })
+  const answer = await restore(to, { repo, branch: pr.branch, folder: path.join('pr-review-worktrees', `${pr.ref.repo}-${pr.ref.number}`) })
   if (wasRunning) stopRun(keyOf(pr.ref))
   const old: string[] = []
   await serialized(reviewFile(pr.ref), async () => {
@@ -213,16 +210,17 @@ const movePr = async (pr: PrToMove, to: Machine): Promise<{ text: string; sessio
     await writeJson(reviewFile(pr.ref), { ...emptyReview(), ...before, target: { cwd: answer.path, worktree: answer.path, sessionId: randomUUID(), started: false }, revision: (before.revision ?? 0) + 1 })
   })
   await placeOn(to.id, { prs: [pr.ref] })
-  return { text: `${saying(answer)}${wasRunning ? '. What Claude was doing was cut off: send it again' : ''}`, sessions: old }
+  return { text: `${RESTORED}${wasRunning ? CUT_OFF : ''}`, sessions: old }
 }
 
-const moveItem = async (item: WorkView, backup: Backup | null, to: Machine, from: Machine, isPushed: boolean): Promise<{ text: string; sessions: string[] }> => {
-  const canRestore = item.worktree !== null && item.branch !== null && (backup?.sha || isPushed)
-  const answer = canRestore ? await restore(to, { repo: REPO, branch: item.branch as string, ref: backup?.sha ? backup.ref : null, folder: path.join('pr-review-work', item.id) }) : null
+const moveItem = async (item: WorkView, to: Machine, from: Machine, isPushed: boolean | null): Promise<{ text: string; sessions: string[] }> => {
+  if (item.worktree && isPushed === null) throw new Error(`${to.name} could not ask GitHub what was pushed, so nothing was moved. Try again.`)
+  const canRestore = item.worktree !== null && item.branch !== null && isPushed
+  const answer = canRestore ? await restore(to, { repo: REPO, branch: item.branch as string, folder: path.join('pr-review-work', item.id) }) : null
   const wasRunning = currentRun(runKey(item.id, false))?.status === 'running'
   if (wasRunning) await stopWork(item.id, false)
   await moveWork(item.id, to, answer?.path ?? null, from.id)
-  return { text: answer ? saying(answer) : item.worktree ? 'Starts again from master' : 'Nothing to restore yet', sessions: item.sessionId && item.started ? [item.sessionId] : [] }
+  return { text: `${answer ? RESTORED : item.worktree ? 'Nothing was pushed, so Claude starts again from master' : 'It had no files yet'}${wasRunning ? CUT_OFF : ''}`, sessions: item.sessionId && item.started ? [item.sessionId] : [] }
 }
 
 const move = async (of: string, body: Record<string, unknown>): Promise<MovePlan> => {
@@ -255,25 +253,26 @@ const move = async (of: string, body: Record<string, unknown>): Promise<MovePlan
     bump('moves')
   }
   const run = async () => {
-    const pushed = await pushedBranches([to], work.flatMap(({ item }) => (item.worktree && item.branch ? [item.branch] : [])))
+    const pushed = await pushedBranches([to], [...work.flatMap(({ item }) => (item.worktree && item.branch ? [item.branch] : [])), ...sessions.map((session) => session.branch)])
     if (bare.length > 0) await placeOn(to.id, { prs: bare.map(({ ref }) => ref) })
     for (const ticket of tickets) {
       await placeOn(to.id, { ticket })
       if (currentRun(orchestratorKey(ticket))?.status === 'running') await stopOrchestrator(ticket)
       const lead = await orchestratorSession(ticket).catch(() => null)
       if (lead) old.push(lead.sessionId)
-      old.push(...(await restartJobs(ticket, `${scope.from.name}, the machine it ran on, stopped answering, so it starts again on ${to.name}. What was not pushed there is gone.`)))
+      old.push(...(await restartJobs(ticket, `${scope.from.name}, the machine it ran on, stopped answering, so it starts again on ${to.name}. What was not pushed there has to be done again.`)))
     }
     for (const session of sessions)
       await step(partId.session(session.name), `Session ${session.name}`, async () => {
-        const answer = await restore(to, { repo: REPO, branch: session.branch, ref: session.backup?.sha ? session.backup.ref : null, folder: path.join('pr-review-worktrees', session.name) })
-        return { text: saying(answer), sessions: [] }
+        if (pushed?.has(session.branch) === false) return { text: 'Nothing was pushed, so the lead has to build this part again', sessions: [] }
+        await restore(to, { repo: REPO, branch: session.branch, folder: path.join('pr-review-worktrees', session.name) })
+        return { text: RESTORED, sessions: [] }
       })
-    for (const { item, backup } of work) await step(partId.work(item.id), titleOf(item), () => moveItem(item, backup, to, scope.from, pushed.has(item.branch ?? '')))
+    for (const { item } of work) await step(partId.work(item.id), titleOf(item), () => moveItem(item, to, scope.from, pushed?.has(item.branch ?? '') ?? null))
     for (const pr of prs) await step(partId.pr(pr.ref), `#${pr.ref.number} ${pr.title}`, () => movePr(pr, to))
     await remember(scope.from, old)
     const failed = state.results.filter((result) => !result.ok).length
-    events.note({ type: 'work.moved', by: 'you', where: 'app', ticket: tickets.length === 1 ? tickets[0] : undefined, text: `Moved ${scope.title || (tickets.length > 0 ? tickets.join(', ') : 'the work')} from ${scope.from.name} to ${to.name}${failed > 0 ? `, ${failed} could not be restored` : ''}`, data: { from: scope.from.id, to: to.id } })
+    events.note({ type: 'work.moved', by: 'you', where: 'app', ticket: tickets.length === 1 ? tickets[0] : undefined, text: `Moved ${scope.title || (tickets.length > 0 ? tickets.join(', ') : 'the work')} from ${scope.from.name} to ${to.name}${failed > 0 ? `, ${failed} could not be moved` : ''}`, data: { from: scope.from.id, to: to.id } })
   }
   void run()
     .catch((error: unknown) => {
@@ -313,26 +312,23 @@ registerTimer({
 
 /* ---------- a run that was stopped by a restart ---------- */
 
-// Before Resume: the session can only go on when its worktree is there. When it is gone, it comes back from its backup, in the same place.
+// Before Resume: the session can only go on when its worktree is there. When it is gone, it comes back from its branch, in the same place.
 export const readyToResume = async (ref: PrRef): Promise<{ text: string | null }> => {
   const target = (await readReview(ref))?.target
   if (!target || !UUID.test(target.sessionId)) throw new HttpError(409, 'This pull request has no Claude session to continue')
   const machine = await requireMachine(machineIdOfPr(await placements(), ref))
   const { there } = await runRemoteNode<{ there: boolean }>(IS_THERE_SCRIPT, { repo: REPO, path: target.worktree }, machine.host)
   if (there) return { text: null }
-  const store: BackupStore = await readBackups()
-  const kept = Object.values(store.backups).find((backup) => backup.machine === machine.id && backup.worktree === target.worktree) ?? null
-  const branch = kept?.branch ?? (await branchOnGithub(ref))?.branch
+  const branch = (await branchOnGithub(ref))?.branch
   if (!branch) throw new HttpError(409, 'The worktree is gone, and GitHub did not say which branch this pull request has')
-  const answer = await restore(machine, { repo: `${ref.owner}/${ref.repo}`, branch, ref: kept?.sha ? kept.ref : null, folder: target.worktree })
+  const answer = await restore(machine, { repo: `${ref.owner}/${ref.repo}`, branch, folder: target.worktree, keepLocal: true })
   if (answer.path !== target.worktree) {
     await serialized(reviewFile(ref), async () => {
       const before = await readReview(ref)
       if (before?.target) await writeJson(reviewFile(ref), { ...emptyReview(), ...before, target: { ...before.target, cwd: answer.path, worktree: answer.path }, revision: (before.revision ?? 0) + 1 })
     })
-    await dropBackup(machine.id, target.worktree)
   }
-  return { text: `Its worktree was gone. ${saying(answer)}.` }
+  return { text: `Its worktree was gone. It is back with ${answer.ahead ? 'every commit, also those that were not pushed' : 'what was pushed to GitHub'}. Changes that were not committed have to be redone.` }
 }
 
 export const movesRoute = async (method: string, url: URL, body: () => Promise<Record<string, unknown>>): Promise<unknown> => {

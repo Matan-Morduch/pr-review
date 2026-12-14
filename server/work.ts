@@ -107,6 +107,7 @@ import {
   understandPrompt,
   workIntro,
 } from '../src/work/prompts.ts'
+import { redoPrompt } from '../src/work/redo.ts'
 
 const REPO = process.env.PR_REVIEW_DEFAULT_REPO ?? 'anchor-g/mono'
 const WORK_DIR = path.join(DATA_DIR, 'work')
@@ -223,10 +224,10 @@ export const leadIntro = async (lead: Lead, cwd: string): Promise<string | null>
   const item = await requireItem(lead.id)
   if (item.started) return null
   await pushFiles(item, lead.machine)
-  return [workIntro(item, remoteDir(item.id, 'files'), cwd), takeoverPrompt(item.ticket, item.specDir)].join('\n\n')
+  return [workIntro(item, remoteDir(item.id, 'files'), cwd), takeoverPrompt(item.ticket, item.specDir), redoPrompt(item)].filter(Boolean).join('\n\n')
 }
 
-export const markLeadStarted = (id: string) => change(id, (item) => ({ ...item, started: true, freshLead: undefined }))
+export const markLeadStarted = (id: string) => change(id, (item) => ({ ...item, started: true, freshLead: undefined, redo: undefined }))
 
 export const startFreshLead = async (id: string): Promise<WorkView> => {
   requireId(id)
@@ -282,12 +283,13 @@ const designFiles = async (id: string) => {
   return Promise.all(names.map(async (name) => ({ name, data: (await readFile(path.join(designDir(id), name))).toString('base64') })))
 }
 
-// After its worktree was restored on another machine. The conversation stayed on the old one, so Claude reads the item again.
+// The conversation and what was not pushed stayed on the old machine, so Claude reads the item again and redoes what is missing.
 export const moveWork = async (id: string, to: Machine, worktree: string | null, from: string): Promise<void> => {
   const item = await change(id, (current) => ({
     ...current,
     machine: to.id,
     worktree,
+    ...(current.worktree ? { redo: true } : {}),
     files: current.files.map((file) => ({ ...file, sentAt: null })),
     sessions: (current.sessions ?? []).map((session) => (session.machine === from && !session.error ? { ...session, machine: to.id, moved: 'its machine did not answer' } : session)),
     ...(current.started && current.sessionId ? { previousSessions: [...(current.previousSessions ?? []), current.sessionId], sessionId: randomUUID(), started: false, ...(current.slices.length > 0 ? { freshLead: true } : {}) } : {}),
@@ -865,7 +867,7 @@ finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host
     await pushFiles(item, machine)
     const fresh = await requireItem(id)
     const context = unsentContext(fresh, remoteDir(id, 'files'))
-    const intro = fresh.started ? context : [workIntro(fresh, remoteDir(id, 'files'), cwd), fresh.freshLead ? takeoverPrompt(fresh.ticket, fresh.specDir) : ''].filter(Boolean).join('\n\n')
+    const intro = fresh.started ? context : [workIntro(fresh, remoteDir(id, 'files'), cwd), fresh.freshLead ? takeoverPrompt(fresh.ticket, fresh.specDir) : '', redoPrompt(fresh)].filter(Boolean).join('\n\n')
     sessionId = fresh.sessionId ?? randomUUID()
     resume = fresh.started
     if (step === 'ask') {
@@ -902,7 +904,7 @@ finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host
     key,
     { kind: `work:${step}`, prompt, path: cwd, sessionId, resume, host: machine.host },
     (status, result, run) => {
-      void change(id, (current) => (team ? { ...current, teamStarted: current.teamStarted || status === 'done' } : { ...current, started: current.started || status === 'done', freshLead: status === 'done' ? undefined : current.freshLead })).then(() => onFinish(status, result, run))
+      void change(id, (current) => (team ? { ...current, teamStarted: current.teamStarted || status === 'done' } : { ...current, started: current.started || status === 'done', freshLead: status === 'done' ? undefined : current.freshLead, redo: status === 'done' ? undefined : current.redo })).then(() => onFinish(status, result, run))
     },
     followUp,
   )

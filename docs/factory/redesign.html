@@ -404,8 +404,8 @@ table.t2 th{font-weight:600;font-size:13.5px;color:var(--mute)}
 <h3>State bar: every state, in priority order</h3>
 <p class="small mute">When several are true, the first one wins; the others show as small notes beside it.</p>
 <div class="rows small">
-<div class="row"><div>Machine down</div><div>Check again · new items go to other machines · this work waits, or Move to another machine (restored from its backup ref)</div></div>
-<div class="row"><div>Run stopped by a restart</div><div>Resume (from where it stopped or from the backup ref)</div></div>
+<div class="row"><div>Machine down</div><div>Check again · new items go to other machines · this work waits, or Move to another machine (takes what is on GitHub; what was not pushed is redone)</div></div>
+<div class="row"><div>Run stopped by a restart</div><div>Resume (from where it stopped)</div></div>
 <div class="row"><div>Run failed</div><div>Try again · Open log</div></div>
 <div class="row"><div>Checks failed</div><div>Try again · flaky ones say "passed on retry"</div></div>
 <div class="row"><div>Merge stopped</div><div>Resolve: Try again · Tell Claude how</div></div>
@@ -667,7 +667,7 @@ table.t2 th{font-weight:600;font-size:13.5px;color:var(--mute)}
 <ul class="dots small">
 <li><b>One append-only event log</b> is the first new state. The timeline, While you were away, Undo, the accept rate and the measures all read it.</li>
 <li><b>Small server files</b> hold Inbox clear, snooze and mute, the send queue and idempotency keys.</li>
-<li><b>WIP backup refs.</b> Sessions push work in progress to a backup ref, and remote runs survive a restart. A run stopped by a restart resumes from where it stopped or from the backup ref. When a machine dies, new items go to other machines, and Move to another machine restores its work from the backup ref.</li>
+<li><b>Nothing is pushed before it is finished.</b> Remote runs survive a restart, and a run stopped by a restart resumes from where it stopped. When a machine dies, new items go to other machines and its work waits until it is back. Move to another machine takes what is on GitHub and redoes the rest.</li>
 </ul>
 <div class="table-wrap scroll"><table class="t2 stack">
 <thead><tr><th>Id</th><th>Comes from</th></tr></thead>
@@ -853,7 +853,7 @@ table.t2 th{font-weight:600;font-size:13.5px;color:var(--mute)}
 <li>HTTPS on the tailnet; tabs share one stream with navigator.locks → Safe build, Order</li>
 <li>One append-only event log is the first new state; small server files; old files stay readable → Model, Data model, Order</li>
 <li>Idle is only for items; sessions are free; Start review; Resolve → Words, Inbox, PR page</li>
-<li>WIP backup refs; Run stopped by a restart: Resume; Move to another machine → PR page, Data model</li>
+<li>No early push of unfinished work (round 2; it was WIP backup refs); Run stopped by a restart: Resume; Move to another machine → PR page, Data model</li>
 <li>One global daily cap of 60 Autopilot runs and a $40 budget; either pauses Autopilot → Autopilot, Activity</li>
 <li>Failed check: back to Ask me, Fix again (try 2 of 3) or Revert #N, stops after 3 → Autopilot, Work item</li>
 <li>Promotion only after 20 runs, counting reopens, reverts and failed checks → Autopilot, Measures</li>

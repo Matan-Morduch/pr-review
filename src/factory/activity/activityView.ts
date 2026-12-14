@@ -358,9 +358,6 @@ export interface MachineRow {
   waits: string[]
   // New work goes here while another machine is down.
   takesNew: boolean
-  // When unfinished work was last backed up from there, and why that is off, if it is.
-  backedUpAt: string | null
-  backupsOff: string | null
 }
 
 const firstOf = (names: readonly string[], shown = 2) => (names.length <= shown ? names.join(' and ') : `${names.slice(0, shown).join(', ')} and ${names.length - shown} more`)
@@ -369,7 +366,7 @@ export const downText = (machine: MachineRow, runs: readonly RunRow[], now: numb
   const cut = runs.filter((run) => run.machine === machine.name && run.state === 'running').length
   return {
     title: `${machine.name} is not answering`,
-    sub: joined([machine.downSince && `since ${clockText(machine.downSince, now)}`, machine.problem, cut > 0 && `${cut} run${s(cut)} cut off`, machine.backedUpAt ? `unfinished work was last backed up at ${clockText(machine.backedUpAt, now)}` : 'no backups from it yet']),
+    sub: joined([machine.downSince && `since ${clockText(machine.downSince, now)}`, machine.problem, cut > 0 && `${cut} run${s(cut)} cut off`, 'its work waits until it is back']),
   }
 }
 
@@ -391,7 +388,6 @@ export const machineLine = (machine: MachineRow, runs: readonly RunRow[], now: n
     waiting,
     machine.forInvestigations && 'investigations run here',
     machine.takesNew && 'new work goes here for now',
-    machine.backupsOff && `backups are off: ${machine.backupsOff}`,
     machine.problem,
   ])
   return { tone: machine.problem ? 'you' : 'done', title: machine.name, pill: machine.problem ? 'Needs a look' : 'Up', detail }

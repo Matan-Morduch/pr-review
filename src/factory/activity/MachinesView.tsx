@@ -60,7 +60,7 @@ export const MachinesView = ({ runs }: { runs: RunRow[] }) => {
           )
         })}
       </Group>
-      <div className="sf-card sf-muted">When a machine does not answer, its work waits and new work goes to the others. Work that is not pushed yet is backed up to GitHub every 10 minutes, so it can move.</div>
+      <div className="sf-card sf-muted">When a machine does not answer, its work waits until it is back, and new work goes to the others. You can also move the work: another machine takes what is on GitHub, and what was not pushed is redone.</div>
     </>
   )
 }

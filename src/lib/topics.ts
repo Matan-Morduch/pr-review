@@ -13,7 +13,7 @@ export const AGENT_TOPICS = ['jobs', 'runs', 'work', 'herdr']
 const ITEM_TOPICS = [...DESK_TOPICS, 'events', 'items']
 const PATHS: Record<string, readonly string[]> = {
   '/activity': [...AGENT_TOPICS, 'activity', 'machines'],
-  '/activity/machines': ['machines', 'hub', 'work', 'moves', 'backups'],
+  '/activity/machines': ['machines', 'hub', 'work', 'moves'],
   '/activity/run': ['jobs', 'runs', 'work', 'activity', 'run-messages'],
   '/activity/watching': ['automation', 'waits', 'jobs', 'hub'],
   '/settings/muted': ['inbox'],
@@ -38,7 +38,7 @@ const PATHS: Record<string, readonly string[]> = {
   '/items': ITEM_TOPICS,
   '/jobs': ['jobs', 'runs'],
   '/machines': ['machines'],
-  '/machines/move': ['machines', 'moves', 'backups'],
+  '/machines/move': ['machines', 'moves'],
   '/merge-queue': ['merge-queue'],
   '/orchestrator': ['orchestrators', 'runs', 'work'],
   '/proposals': ['proposals'],

@@ -21,19 +21,18 @@ The app then opens on the Inbox. Old links lead to the new pages. `?old=1` in fr
 These things happen without a click from you:
 
 - **Pre-reviews can push to your PR branches.** For projects with Autopilot on, a fresh Claude session reads a PR once its checks are green. Its findings can go to the PR's own session as a fix, which pushes to that branch, at most twice. PRs that are ready today are left alone until their next commit.
-- **Unfinished work is pushed to GitHub** as a hidden ref, `refs/pr-review-wip/…`, in the repo it belongs to (so also `anchor-g/mono`). It is never a branch. Files that look like secrets or hold a private key, and files over 5 MB, are left out.
+- **Unfinished work is never pushed.** When a machine stops answering, its work waits until it is back. You can also move it: another machine takes what is on GitHub, and what was not pushed is redone.
 - **Autopilot has a daily limit:** 60 runs and $40, counting only what it starts itself. At the limit it pauses and tells you in the Inbox. Both numbers are in Settings › General. If $40 is too low for your ten projects, raise it there.
 - **Your projects keep what runs by itself today**, with two changes. Hand-overs, new tickets and comments wait 10 minutes first, and messages go out only in your work hours (Sunday to Thursday, 9:00 to 18:00). A new fix after a failed check on demo needs your click.
 - **Every Claude run now has tool limits.** Read-only runs cannot push, merge or write to Linear and Slack.
 - **The improvement scan runs once a day** instead of every 2 hours.
 
-**Pause all** is in the sidebar, in Activity and in Settings. No new Claude run starts by itself while it is on. Two things go on that use no Claude: backups of unfinished work, and bringing closed features back. What you clicked goes on too: a build, a queued merge or a sent review.
+**Pause all** is in the sidebar, in Activity and in Settings. No new Claude run starts by itself while it is on. One thing goes on that uses no Claude: bringing closed features back. What you clicked goes on too: a build, a queued merge or a sent review.
 
 **What to expect in the first hour**, judged from the copy of your data:
 
 - ANCR-8876 and ANCR-8723 probably come back into Verify, because their last production check asked for something.
 - One Claude run reads the alert channels, then one an hour, as today.
-- Up to about nine backup refs are pushed for the sessions that are open now.
 - PRs that are ready now are not pre-reviewed, and no old order starts again.
 - The build of ANCR-9363 does not go on by itself, because it started before this version. Press Build on its page if you want it to.
 
@@ -45,10 +44,10 @@ Do this in the first hour, in this order:
 2. Order one PR. Are the tags logic, plumbing and mechanical sensible, and is a folded step really mechanical?
 3. Send one small review. Claude must be able to edit, commit, push and reply.
 4. Start one investigation. It must still reach the logs, the database, Linear and Slack.
-5. Look at the log on homebox for denied tools and failed backups:
+5. Look at the log on homebox for denied tools and failures:
 
    ```
-   journalctl --user -u pr-review --since today | grep -E "used a tool its tier denies|was not backed up|failed"
+   journalctl --user -u pr-review --since today | grep -E "used a tool its tier denies|failed"
    ```
 
 6. Open Activity › Watching. Every timer should tick without an error. Look at "New bugs on closed features" in particular: its Linear question has only ever run against the fake.
@@ -101,7 +100,7 @@ Run it from the main checkout on your Mac. It backs up the data, builds the vers
 
 - There is no box for "do this now" on a PR's Claude tab. Add to review is the only way to ask for a change, as the design says. You may miss it.
 - Generated code always stays open as "claimed mechanical", because nothing can run the generator to prove it.
-- Herdr sessions do not move to another machine, only their files do.
+- Herdr sessions do not move to another machine, only what they pushed does.
 - For a bug inside a project, Claude still writes the hand-over message. You see the finding first, not the final text.
 - An open audit takes a written answer instead of options to pick from.
 
@@ -197,7 +196,7 @@ The preview on homebox (`factory-preview`, port 5299, only on homebox itself) ru
 
 **When something goes wrong**
 
-- #90 Unfinished work is backed up to GitHub
+- #90 Unfinished work was backed up to GitHub. Removed again in round 2: nothing is pushed before it is finished
 - #96 Move work off a machine that does not answer; resume a run that was cut off
 - #102 A stack update that stops on a conflict says so, and Claude can resolve it
 - #106 A later bug brings a closed feature back
@@ -227,7 +226,7 @@ The preview on homebox (`factory-preview`, port 5299, only on homebox itself) ru
 - #99 Pre-reviews leave the PRs you already have alone, and ask GitHub less
 - #103 New commits are placed once, two at a time, and not for every old PR at the first start
 - #104 The next slices of a build are asked for every half hour at most while nothing has room
-- #122 Backups never send a staged key, a huge file, a tag or the shared clone
+- #122 Limits on those backups. Removed with them in round 2
 - #123 Deploys from a Mac again, and a rollback that works
 - #124 One broken data file no longer takes the Inbox and the jobs down
 - #125 What the app starts by itself counts, and a reopened feature is not lost

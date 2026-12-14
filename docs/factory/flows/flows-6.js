@@ -69,7 +69,7 @@ const reopen = inbox([
 const down = app({
   nav: 'activity', failed: true,
   main: title('Activity', '', btn('Pause all', { ghost: 1 })) +
-    stateBar('r', 'homebox is not answering', 'since 10:20 · ssh timed out · 2 runs stopped · their work is pushed to backup refs', btn('Check again', { p: 1, h: 'check' }), 'down') +
+    stateBar('r', 'homebox is not answering', 'since 10:20 · ssh timed out · 2 runs stopped · its work waits until it is back', btn('Check again', { p: 1, h: 'check' }), 'down') +
     label('Machines') + S.group([
       { dot: 'r', title: 'homebox', desc: 'not answering · ANCR-8052 waits for it', right: btn('Move to another machine', { h: 'move' }) },
       { dot: 'g', title: 'dev-vm', desc: 'CPU 61% · 5 sessions' },
@@ -96,7 +96,7 @@ FLOWS.push({
     { who: 'you', say: 'Autopilot moved ANCR-5790 to Done, but it should have gone to Ready for QA. Undo move puts it back.', screen: activity(), point: 'undo', click: true },
     { who: 'you', say: 'Then one click sets that row to Ask me, so the next move waits for you.', screen: activity({ undone: 1 }), point: 'askme', click: true },
     { who: 'app', say: 'Three days after Close, a new bug points at #14737. The feature reopens into Verify and shows up in your Inbox, even though it was archived.', screen: reopen, point: 'reopen' },
-    { who: 'app', say: 'homebox stops answering. Sessions push work in progress to a backup ref, so nothing is lost. New items go elsewhere; ANCR-8052 waits, or moves and restores from the backup.', screen: down, point: 'down' },
+    { who: 'app', say: 'homebox stops answering. New items go elsewhere, and ANCR-8052 waits until it is back. Nothing is pushed before it is finished, so Move takes what is on GitHub and redoes the rest.', screen: down, point: 'down' },
     { who: 'see', say: 'Teammates count too. Dana\'s change request on GitHub blocks the merge, so it is Blocked on you. A plain comment goes to New for you.', screen: team, point: 'dana' },
   ],
 })

@@ -213,6 +213,8 @@ export interface WorkItem {
   buildMarks?: Record<string, SliceMark>
   queued?: QueuedMessage[]
   freshLead?: boolean
+  // Moved off a machine that stopped answering: what was not pushed has to be done again.
+  redo?: boolean
   previousSessions?: string[]
   launch: LaunchState | null
   sessions?: OpenedSession[]
