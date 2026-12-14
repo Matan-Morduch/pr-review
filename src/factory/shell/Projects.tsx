@@ -10,6 +10,7 @@ import { bugId, featureId } from '../ids'
 import { FILTER_PARAM } from '../inbox/projectFilter'
 import { Mark } from '../ui/kit'
 import { itemLink, placeLink, prLink } from './routes'
+import { useWaits } from '../../hub/useWaits'
 import { type Current, cutSection, DEEPEST, findProjects, firstFound, isOpen, mergedText, needsOf, needsText, type Pin, projectKey, projectOfCurrent, prSaid, prsText, railStyle, type Said, saidOfPrs, sectionOf, sideProject, type SideProject, sideTitle, topProjects, type ShownProject, type TreeAsk, treeOf, withInboxProjects } from './sideProjects'
 import { setQuery, toggleAll, toggleMerged, toggleOpen, useSideView } from './useSideView'
 import './projects.css'
@@ -129,17 +130,20 @@ const ProjectRow = memo(({ side, open, unfolded, said, current, on, only = null,
   const name = nameOf(project)
   const key = projectKey(project.ticket)
   const full = name === project.ticket ? name : `${project.ticket} ${name}`
+  const wait = useWaits().find((candidate) => candidate.ticket === project.ticket && candidate.state === 'waiting')
+  const quiet = wait !== undefined && needs.blocked === 0
   const canOpen = side.total > 0 || (only !== null && only !== undefined)
   return (
     <>
       <RowView
         favorite={project.untracked ? null : { kind: 'ticket', id: project.ticket }}
-        mark={<Mark tone={tone} words={words} />}
+        mark={<Mark tone={quiet ? 'waiting' : tone} words={quiet ? 'waits for an answer' : words} />}
         name={name}
         under={
           <>
             {name !== project.ticket && <span>{project.ticket} · </span>}
             <span title={project.untracked ? 'You do not track it. New… › Feature › "I already work on it" does.' : `${side.merged} of ${side.total} pull requests merged`}>{mergedText(side)}</span>
+            {wait && <span title={wait.reason}> · waits for an answer</span>}
             {needs.fresh > 0 && (
               <>
                 {' '}

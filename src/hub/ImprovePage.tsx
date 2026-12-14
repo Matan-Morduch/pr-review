@@ -189,7 +189,11 @@ export const ImproveContent = () => {
   const liveTool = running ? run.events.filter((event) => event.t === 'tool').slice(-1)[0]?.text : undefined
   const messageCount = view?.messages.length ?? 0
   useEffect(() => {
-    if (messageCount > 0 || running) end.current?.scrollIntoView({ block: 'end' })
+    if (messageCount > 0 || running) {
+      // Only the conversation moves: scrollIntoView would take the whole page down with it.
+      const box = end.current?.closest('.improve-scroll, .improve-messages')
+      box?.scrollTo(0, box.scrollHeight)
+    }
   }, [messageCount, running, liveText.length])
   const { open, history } = splitNotes(view?.notes ?? [], view?.handled ?? {})
   const fresh = newNotes(open, view?.lastReviewAt ?? null)
