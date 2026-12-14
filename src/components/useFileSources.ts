@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { isGone } from '../lib/goneFile'
 import { type FileSource, loadFileSource, type SourceRef } from './useFileSource'
 
 const NONE: ReadonlyMap<string, FileSource> = new Map()
@@ -18,7 +19,9 @@ export const useFileSources = (source: SourceRef | undefined, paths: string[]): 
           if (!current) return
           setLoaded((before) => ({ token, sources: new Map([...(before.token === token ? before.sources : NONE), [path, file]]) }))
         })
-        .catch((failure: unknown) => console.error('[pr-review] could not read', path, failure))
+        .catch((failure: unknown) => {
+          if (!isGone(failure)) console.error('[pr-review] could not read', path, failure)
+        })
     }
     return () => {
       current = false
