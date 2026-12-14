@@ -7,11 +7,10 @@ import { sliceSessionStates } from '../work/sessions'
 import type { BarSegment, Candidate, ChildStage, ItemTone, StackRow } from './itemTypes'
 import { findingsOf, lastDevtest, prFactsOf, type WorkFacts, type World } from './itemWorld'
 import { waitsForRoom, workCandidate } from './itemWork'
+import { prTitleParts, shortPrTitle } from '../lib/prTitle'
 import { stackGraph } from './stackGraph'
 import { CHECK_WITHIN_MS, prHref, pullId, stageOfPr, viewOfPr } from './stage'
 
-const plain = (title: string) => title.replace(/\s*\[[A-Z][A-Z0-9]*-\d+\]\s*$/, '')
-const SLICE_NAME = /^(S\d+[a-z]?)[\s:.-]+(.+)$/i
 
 // A bug's fix belongs to the bug, not to the stack of its feature.
 export const stackPrs = (project: HubProject | null): HubPr[] => {
@@ -34,14 +33,15 @@ const prRow = (world: World, project: HubProject, pr: HubPr, slice: string | nul
   const reason = pr.state === 'open' ? world.updatesStopped?.[pullId(pr)] : undefined
   const seen = viewOfPr(pr, facts, stage)
   const view = reason !== undefined && seen.who !== 'app' ? { ...seen, who: 'you' as const, urgency: 0 as const, tone: 'stopped' as const, statusText: 'Update stopped', detail: reason, filter: 'you' as const, verb: 'resolve the stopped update of', action: { label: 'Resolve', do: 'open' as const, href: prHref(pr) } } : seen
-  const title = plain(pr.title)
-  const named = SLICE_NAME.exec(title)
-  const label = slice ?? named?.[1] ?? ''
+  const named = prTitleParts(pr.title)
+  const label = slice ?? named.slice
   return {
     id: pullId(pr),
     kind: 'pr',
     label,
-    title: named && named[1] === label ? named[2] : title,
+    title: named.slice === label ? named.text : shortPrTitle(pr.title),
+    fullTitle: pr.title,
+    mergedAt: pr.mergedAt,
     repo: pr.repo,
     number: pr.number,
     parent: pr.parent,

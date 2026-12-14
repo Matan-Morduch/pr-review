@@ -5,6 +5,7 @@ import { openPage } from '../../lib/pageHistory'
 import { useBtw } from '../../lib/useBtw'
 import { BtwPanel } from '../../components/BtwPanel'
 import { keyHint, keyPressed } from '../../lib/settings'
+import { spokenAnswer } from '../runText'
 import { call, useResource } from '../shell/api'
 import { Btn, LinkBtn, Pill, Sheet } from '../ui/kit'
 import { placeOfRun, type RunRow, runDetail, runTitle, tierTag } from './activityView'
@@ -95,14 +96,14 @@ export const RunSheet = ({ id, onChange }: { id: string; onChange: () => unknown
         {session?.entries.map((entry, at) => (
           <div key={at} className={entry.role === 'tool' ? 'tool' : 'text'}>
             {entry.role === 'user' && <b>You: </b>}
-            {entry.text}
+            {entry.role === 'assistant' ? spokenAnswer(entry.text) : entry.text}
           </div>
         ))}
         {!session && data && data.earlier > 0 && <div className="sf-muted">{data.earlier} earlier lines</div>}
         {!session &&
           data?.lines.map((line) => (
           <div key={line.seq} className={line.t}>
-            {line.text}
+            {line.t === 'text' ? spokenAnswer(line.text) : line.text}
           </div>
         ))}
         {data && count === 0 && <div className="sf-muted">{busy ? 'Claude is starting…' : run?.said || 'Nothing was kept of this run.'}</div>}

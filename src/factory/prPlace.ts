@@ -1,3 +1,4 @@
+import { shortPrTitle } from '../lib/prTitle'
 import type { HubPr, HubProject } from '../hub/hub'
 import { nextUp, treeRows } from '../hub/hub'
 
@@ -74,11 +75,7 @@ export const crumbsOf = (project: Pick<HubProject, 'ticket'> & { prs: StackPr[] 
 }
 
 // "S3 Ad-hoc return flow [ANCR-5737]" reads as "Ad-hoc return flow": the line above already says S3 and the ticket.
-export const shortTitle = (title: string): string =>
-  title
-    .replace(/\s*\[[A-Z][A-Z0-9]*-\d+\]\s*$/, '')
-    .replace(/^S\d+[:.\s-]+/, '')
-    .trim() || title
+export const shortTitle = (title: string): string => shortPrTitle(title, { slice: false })
 
 // Starts with what tells two tabs apart.
 export const prPageTitle = (title: string, number: number, project?: string): string => [`#${number} ${shortTitle(title)}`, project].filter(Boolean).join(' · ')

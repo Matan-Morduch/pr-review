@@ -23,12 +23,12 @@ export const WeekView = () => {
               <span className="sf-row-title">You read {read.percent}% of changed lines</span>
               {read.before && (
                 <div className="sf-row-detail">
-                  {read.percent < read.before.percent ? 'Down' : read.percent > read.before.percent ? 'Up' : 'The same, '} from {read.before.percent}% {read.before.weeks === 1 ? 'last week' : `${read.before.weeks} weeks ago`}
+                  {read.percent < read.before.percent ? 'Down from' : read.percent > read.before.percent ? 'Up from' : 'The same as'} {read.before.percent}% {read.before.weeks === 1 ? 'last week' : `${read.before.weeks} weeks ago`}
                 </div>
               )}
             </div>
           </div>
-          <Group label="By tag">
+          <Group lines label="By tag">
             {read.tags.map(({ tag, lines, percent }) => (
               <Row key={tag} tone={tag === 'logic' ? 'moving' : 'waiting'} title={tag} detail={`${lines.toLocaleString('en-US')} lines · you read ${percent}%`} actions={<Pill tone={tag === 'logic' ? 'moving' : undefined}>{percent}%</Pill>} />
             ))}
@@ -45,8 +45,8 @@ export const WeekView = () => {
       )}
       <Label>This week · how the factory did</Label>
       {data && (
-        <Group label="Measures">
-          {audit && <Row tone={audit.hiddenLogic > 0 ? 'you' : 'done'} title="Fold checks" detail="folded steps that hid logic, of the ones you checked" actions={<Pill>{`${audit.hiddenLogic} of ${audit.checked}`}</Pill>} />}
+        <Group lines label="Measures">
+          {audit && <Row tone={audit.checked === 0 ? 'waiting' : audit.hiddenLogic > 0 ? 'you' : 'done'} title="Fold checks" detail="folded steps that hid logic, of the ones you checked" actions={<Pill>{audit.checked === 0 ? 'nothing yet' : `${audit.hiddenLogic} of ${audit.checked}`}</Pill>} />}
           {measureLines(data).map((line) => (
             <Row key={line.name} tone={line.tone} title={line.name} detail={line.detail} actions={<Pill>{line.value}</Pill>} />
           ))}

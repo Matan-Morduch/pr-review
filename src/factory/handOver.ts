@@ -11,7 +11,12 @@ export interface HandOverDraft {
 export interface HandOverRun extends RowRun, HandOverDraft {}
 
 export const TICKET_HERE = '{ticket}'
-const firstName = (person: string) => person.split(' ')[0] || 'there'
+// Linear tells some people only by their address.
+export const personName = (person: string): string => {
+  const [, account] = /^([^@\s]+)@\S+$/.exec(person) ?? []
+  return account ? account.split(/[._+-]/).filter((part) => part.length > 1).map((part) => part[0].toUpperCase() + part.slice(1)).join(' ') || person : person
+}
+const firstName = (person: string) => personName(person).split(' ')[0] || 'there'
 
 // "The form" goes on after the greeting as "the form", but a name such as QBO stays.
 const goesOn = (text: string) => (/^[A-Z][a-z]* /.test(text) ? text[0].toLowerCase() + text.slice(1) : text)

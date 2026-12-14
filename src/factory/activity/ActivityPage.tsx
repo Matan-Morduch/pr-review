@@ -48,9 +48,10 @@ export const ActivityPage = ({ view: asked }: { view: string }) => {
       <Stats
         items={[
           { label: 'Running', value: data ? String(groups.now.length) : '…' },
-          { label: ci ? `Queued · ${ci}` : 'Queued', value: data ? String(groups.queued.length) : '…' },
+          { label: 'Queued', value: data ? String(groups.queued.length) : '…' },
           { label: limits ? `Autopilot runs · of ${limits.runsPerDay}` : 'Autopilot runs today', value: today ? String(today.runs) : data ? String(data.today.byItself) : '…' },
           { label: limits ? `Cost · of $${limits.budgetPerDay}` : 'Cost today', value: today ? moneyText(today.cost) : data ? moneyText(data.today.cost) : '…' },
+          ...(ci ? [{ label: 'CI today', value: ci }] : []),
         ]}
       />
       <Chips label="What to show" choices={views.map((name) => ({ value: name, label: VIEW_NAME[name] }))} on={new Set([view])} onToggle={(name) => openPage(placeLink('activity', { view: name }))} />

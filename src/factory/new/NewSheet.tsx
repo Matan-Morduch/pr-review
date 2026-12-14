@@ -52,7 +52,7 @@ const TicketsForYou = ({ picked, onPick }: { picked: string | null; onPick: (tic
   return (
     <>
       <Label>Tickets for you</Label>
-      <Group label="Tickets for you">
+      <Group lines label="Tickets for you">
         {tickets.slice(0, 6).map((ticket) => (
           <Row
             key={ticket.id}

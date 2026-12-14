@@ -54,7 +54,7 @@ export const LogView = () => {
         <Empty title={words ? `Nothing about "${words}"` : 'Nothing was written yet'}>Every write to Linear, GitHub and Slack that goes through the app shows here, with Undo for ticket moves.</Empty>
       )}
       {found.length > 0 && (
-        <Group label="Log">
+        <Group lines label="Log">
           {found.slice(0, SHOWN).map((event) => {
             const line = logLine(event, now)
             return (

@@ -67,7 +67,7 @@ export const SendView = ({ items, reload }: { items: SendEntry[]; reload: () => 
       {waiting.length === 0 ? (
         <Empty title="Nothing waits to go out">Messages to people and new tickets that Autopilot writes by itself wait here for 10 minutes first.</Empty>
       ) : (
-        <Group label="Waiting to send">
+        <Group lines label="Waiting to send">
           {waiting.map((item) => (
             <Row
               key={item.id}

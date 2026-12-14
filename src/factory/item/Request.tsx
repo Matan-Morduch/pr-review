@@ -7,6 +7,7 @@ import { refreshHub, useHub } from '../../hub/useHub'
 import type { JobRequest } from '../../hub/jobs'
 import { timeAgo } from '../../lib/time'
 import { Btn, LinkBtn, Pill, showToast, Strip } from '../ui/kit'
+import { readable } from '../runText'
 import { fileOfRequest, saveFile } from './requestFile'
 
 interface Props {
@@ -40,7 +41,7 @@ export const Request = ({ request, project, jobs, ask, act }: Props) => {
       {request.research && (
         <details open>
           <summary>Research{request.researchedAt ? ` · ${timeAgo(request.researchedAt)}` : ''}</summary>
-          <MarkdownDoc text={request.research} />
+          <MarkdownDoc text={readable(request.research)} />
         </details>
       )}
       {offer.length > 0 && (

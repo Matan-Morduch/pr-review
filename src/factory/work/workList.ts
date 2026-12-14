@@ -1,4 +1,7 @@
 import { AREA_LABEL, type DeskItem, type ProjectAreas, projectArea } from '../../hub/desk'
+import { type PrStatus, STATUS_LABEL } from '../../hub/hub'
+import { shortPrTitle } from '../../lib/prTitle'
+import { timeAgo } from '../../lib/time'
 import type { ItemGroup, ItemTone, WorkItemView } from '../itemTypes'
 
 export const WORK_VIEWS = { items: 'Items', projects: 'Projects', pulls: 'Pull requests', tickets: 'Tickets for you' } as const
@@ -64,3 +67,12 @@ export const areaWord = (item: Pick<WorkItemView, 'kind' | 'ticket' | 'project'>
 }
 
 export const WHO_WORD = { you: 'You', app: 'App', others: 'Others', nobody: 'Idle' } as const
+
+// "Ready to start" would read as a PR nobody has begun.
+export const pullStatus = (status: PrStatus): string => (status === 'ready' ? 'Ready to review' : STATUS_LABEL[status])
+
+// The Inbox row starts with who asks; in a list of requests the pull request comes first.
+export const askedRow = (row: { title: string; name: string; since: string | null; pr: { number: number } | null }): { title: string; full: string; detail: string } => {
+  const who = /^Review requested by ([^·]+)/.exec(row.title)?.[1].trim()
+  return { title: [row.pr && `#${row.pr.number}`, shortPrTitle(row.name)].filter(Boolean).join(' '), full: row.name, detail: [who ? `${who} asked you` : 'you were asked', row.since && timeAgo(row.since)].filter(Boolean).join(' ') }
+}

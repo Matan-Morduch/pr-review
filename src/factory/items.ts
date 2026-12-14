@@ -18,6 +18,13 @@ export interface Items {
 const EMPTY_PARTS: FeatureParts = { rows: [], stages: [], candidates: [], extra: [], independent: [], plan: [], waitingOn: [], finished: false, hasStack: false }
 const CLOSED: NextMove = { who: 'nobody', tone: 'done', text: 'Closed', sub: '', action: null, more: [] }
 
+const OPEN_BUG = 'Open the bug'
+// The button does what the line says: a review opens the review. What only the bug's own page can do opens that page.
+const openingOf = (candidate: Candidate, id: string): Pick<Candidate, 'action' | 'more'> => {
+  const bug = { label: OPEN_BUG, do: 'open' as const, href: `?item=${encodeURIComponent(id)}` }
+  return candidate.action?.do === 'open' && candidate.action.href ? { action: candidate.action, more: [bug] } : { action: bug, more: [] }
+}
+
 export const readItems = (world: World): Items => {
   const ids = worldIds(world)
   const works = new Map(world.work.map((item) => [item.id, item]))
@@ -86,7 +93,7 @@ export const readItems = (world: World): Items => {
       const found = !known.ticket
       if (!parts.finished) openBug = true
       // A dev-test finding is already one line for the whole report.
-      if (parts.candidate && !found) candidates.push({ ...parts.candidate, what: known.ticket && !parts.candidate.what.includes(known.ticket) ? `${parts.candidate.what} · ${known.ticket}` : parts.candidate.what, action: { label: 'Open the bug', do: 'open', href: `?item=${encodeURIComponent(known.id)}` }, more: [] })
+      if (parts.candidate && !found) candidates.push({ ...parts.candidate, what: known.ticket && !parts.candidate.what.includes(known.ticket) ? `${parts.candidate.what} · ${known.ticket}` : parts.candidate.what, ...openingOf(parts.candidate, known.id) })
       return [childOf(known, parts, titleOfKnown(known), !parts.finished && parts.stage === 'understand')]
     })
     return { children, candidates, openBug }
@@ -249,7 +256,8 @@ export const readItems = (world: World): Items => {
     const home = item?.machine ?? (owner ? (world.places?.features[owner] ?? world.places?.usual) : undefined)
     const down = world.down?.find((machine) => machine.id === home)
     // The app cannot go on there, so the next move is yours: wait, or move it.
-    const next: NextMove = down && !archived && !parts.finished && parts.stage !== 'close' && (open.who === 'app' || open.who === 'you') ? { who: 'you', tone: 'stopped', text: `Next: you, wait or move it · ${down.name} does not answer`, sub: `Then ${open.text.replace(/^Next: /, '').replace(/^Next by itself/, 'by itself')}`, action: { label: 'Move to another machine…', do: 'open', href: `?item=${encodeURIComponent(known.id)}&move=${encodeURIComponent(`item:${known.id}`)}` }, more: open.action ? [open.action] : [] } : open
+    const move = down && { label: 'Move to another machine…', do: 'open' as const, href: `?item=${encodeURIComponent(known.id)}&move=${encodeURIComponent(`item:${known.id}`)}` }
+    const next: NextMove = move && !archived && !parts.finished && parts.stage !== 'close' && (open.who === 'app' || open.who === 'you') ? { who: 'you', tone: 'stopped', text: `Next: you, wait or move it · ${down.name} does not answer`, sub: `Then ${open.text.replace(/^Next: /, '').replace(/^Next by itself/, 'by itself')}`, action: move, more: open.action ? [open.action] : [] } : move && !archived && !parts.finished ? { ...open, sub: [`${down.name} does not answer`, open.sub].filter(Boolean).join(' · '), more: [...open.more, move] } : open
     const group: ItemGroup = archived ? 'archived' : parts.finished ? 'finished' : next.who === 'others' ? 'waiting' : 'active'
     const tones = parts.tones.length > 0 ? parts.tones : [parts.finished ? ('done' as const) : next.tone]
     return {

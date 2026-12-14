@@ -7,7 +7,6 @@ import { lastDevtestOf } from '../../hub/improvements'
 import type { Improvement } from '../../hub/improvements'
 import type { JobRequest } from '../../hub/jobs'
 import { openPage } from '../../lib/pageHistory'
-import { timeAgo } from '../../lib/time'
 import type { DecisionScope } from '../../work/decisions'
 import type { StepName } from '../../work/work'
 import type { Finding } from '../itemBug'
@@ -22,10 +21,12 @@ import { itemLink } from '../shell/routes'
 import { Btn, Empty, Label, LinkBtn, Mark, Menu, NextLine, Pill, Row, Sheet, showToast, told } from '../ui/kit'
 import { useFavorites } from '../../hub/useFavorites'
 import { favoriteKey } from '../../hub/favorites'
+import { personName } from '../handOver'
 import { AutopilotHead } from '../AutopilotHead'
 import { Audits, Cards } from './Cards'
 import { Chat, type ItemChat } from './Chat'
-import { AskNextTime, undoEvent } from '../AskNextTime'
+import { Children } from './Children'
+import { undoEvent } from '../AskNextTime'
 import { CloseSheet } from './CloseSheet'
 import { Context } from './Context'
 import { HandOver } from './HandOver'
@@ -39,6 +40,7 @@ import { Report } from './Report'
 import { Request } from './Request'
 import { Sessions } from './Sessions'
 import { Stack } from './Stack'
+import { Timeline } from './Timeline'
 import { Waits } from './Waits'
 import { readKept, saveKept } from './store'
 import { NOWHERE } from '../projectOf'
@@ -68,46 +70,6 @@ const Track = ({ steps }: { steps: TrackStep[] }) => (
 )
 
 type Open = 'close' | 'run' | 'wait' | 'hold' | 'ticket' | 'rename' | 'hand-over' | 'not-a-bug' | 'draft' | 'revert' | 'sessions' | null
-
-const FOLDED = 8
-
-const Timeline = ({ rows, act, undo, read }: { rows: TimelineRow[]; read: (job: string) => void; act: (action: ItemAction) => unknown; undo: (row: TimelineRow) => Promise<unknown> }) => {
-  const [all, setAll] = useState(false)
-  if (rows.length === 0) return null
-  const shown = all ? rows : rows.slice(0, FOLDED)
-  return (
-    <>
-      <Label>Timeline</Label>
-      <ul className="sf-group" aria-label="Timeline">
-        {shown.map((row) => (
-          <Row
-            key={row.id}
-            id={row.id}
-            tone={row.tone}
-            title={row.text}
-            detail={[row.detail, row.undoneAt ? 'undone' : '', row.at.startsWith('1970') ? '' : timeAgo(row.at)].filter(Boolean).join(' · ')}
-            actions={
-              <>
-                {row.undo && !row.undoneAt && <Btn onClick={() => undo(row)}>Undo</Btn>}
-                {row.read && row.action?.do !== 'report' && <Btn look="ghost" aria-label={`Read the answer: ${row.text}`} onClick={() => read(row.read ?? '')}>Read</Btn>}
-                {row.undoneAt && row.policy && <AskNextTime policy={row.policy} />}
-                {row.action && (row.action.do === 'open' && row.action.href ? <LinkBtn look="ghost" href={row.action.href} external={/^(http|\/api\/)/.test(row.action.href)}>{row.action.label}</LinkBtn> : <Btn look="ghost" onClick={() => act(row.action as ItemAction)}>{row.action.label}</Btn>)}
-              </>
-            }
-          />
-        ))}
-        {rows.length > FOLDED && (
-          <li className="sf-row">
-            <span />
-            <button type="button" className="sf-btn ghost" onClick={() => setAll(!all)}>
-              {all ? 'Show less' : `${rows.length - FOLDED} earlier events`}
-            </button>
-          </li>
-        )}
-      </ul>
-    </>
-  )
-}
 
 const Ask = ({ item, title, note, label, placeholder, initial = '', go, onClose, optional = false }: { item: string; title: string; note: ReactNode; label?: string; placeholder?: string; initial?: string; go: { label: string; run: (text: string) => Promise<unknown> }; onClose: () => void; optional?: boolean }) => {
   const [text, setText] = useState(() => readKept(item, `ask:${title}`) || initial)
@@ -167,8 +129,10 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
     return () => void (document.title = 'Software Factory')
   }, [item.title])
   const isProject = owner !== null && (item.kind !== 'feature' || item.tickets.length > 0)
+  // A bug tracked by itself keeps its runs under its own ticket.
+  const runsUnder = owner && isProject ? owner : item.kind === 'bug' && item.tickets.length > 0 ? item.ticket : null
   const work = useResource<WorkView>(item.workId ? `/work/item?id=${encodeURIComponent(item.workId)}` : null, 4000)
-  const jobs = useResource<{ jobs: JobView[] }>(isProject && owner ? `/jobs?ticket=${encodeURIComponent(owner)}` : null, 5000)
+  const jobs = useResource<{ jobs: JobView[] }>(runsUnder ? `/jobs?ticket=${encodeURIComponent(runsUnder)}` : null, 5000)
   const automation = useResource<AutomationView>(isProject && owner ? `/automation?ticket=${encodeURIComponent(owner)}` : null)
   const waits = useResource<WaitsView>('/waits')
   const favorites = useFavorites()
@@ -419,12 +383,12 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
             )}
             {[item.alsoUnder.length > 0 ? `also in ${item.alsoUnder.map((id) => places.nameOf(id) || id).join(', ')}` : '', item.ticketState, item.source, item.machine, view?.branch].filter(Boolean).map((part) => ` · ${part}`)}
           </span>
-          <h1>{item.title}</h1>
         </div>
         <div className="sf-right">
           {isProject && owner && <AutopilotHead project={owner} />}
           {menu}
         </div>
+        <h1>{item.title}</h1>
       </header>
       <Track steps={item.track} />
       <NextLine
@@ -498,18 +462,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
       <Stack item={item} act={perform} updating={updating} setUpdating={setUpdating} />
       {report && owner && <Report job={report} jobs={allJobs} project={owner} channel={channel} fullstack={automation.data?.settings.fullstack ?? null} saved={refresh} />}
       {tested?.state === 'done' && owner && <Report job={tested} jobs={allJobs} project={owner} channel={channel} fullstack={automation.data?.settings.fullstack ?? null} title="Dev test of this request" saved={refresh} />}
-      {item.children.some((child) => !child.id.startsWith('bug:dt:')) && (
-        <>
-          <Label>Bugs and requests</Label>
-          <ul className="sf-group" aria-label="Bugs and requests">
-            {item.children
-              .filter((child) => !child.id.startsWith('bug:dt:'))
-              .map((child) => (
-                <Row key={child.id} tone={child.tone} title={child.ticket ? <NamedTicket id={child.ticket} name={child.title} /> : child.title} href={itemLink(child.id)} pill={<Pill>{child.kind === 'bug' ? 'Bug' : 'Request'}</Pill>} detail={child.next} />
-              ))}
-          </ul>
-        </>
-      )}
+      <Children items={item.children} />
       <Reading ticket={item.ticket} work={view} />
       {view && <Context key={view.id} work={view} act={run} />}
       <Timeline
@@ -523,7 +476,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
   return (
     <div className={['sf-item', chat ? '' : 'alone', wide ? 'wide-chat' : ''].filter(Boolean).join(' ')}>
       {main}
-      {chat && <Chat key={`${chat.via}:${chat.work}:${chat.bug}:${chat.project}`} chat={chat} ticket={item.ticket} work={view} jobs={allJobs} wide={wide} setWide={setWide} reload={refresh} focus={focus} context={found ? bugContext(found.bug, found.job.id) : undefined} />}
+      {chat && <Chat key={`${chat.via}:${chat.work}:${chat.bug}:${chat.project}`} chat={chat} ticket={item.ticket} work={view} jobs={allJobs} wide={wide} setWide={setWide} reload={refresh} focus={focus} rows={item.rows} context={found ? bugContext(found.bug, found.job.id) : undefined} />}
       {open === 'close' && <CloseSheet item={item} onClose={() => setOpen(null)} onDone={refresh} openReport={isProject && item.kind === 'feature' ? runNow({ kind: 'done-report', subject: item.ticket ?? '', input: {} }) : null} />}
       {open === 'sessions' && <Sessions item={item} work={view} jobs={allJobs} onClose={() => setOpen(null)} />}
       {open === 'draft' && view && <DraftSheet work={view} onClose={() => setOpen(null)} saved={refresh} />}
@@ -560,7 +513,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
         (item.ticket && owner && !item.workId ? (
           <Ask
           item={item.id}
-            title={`Hand over to ${automation.data?.settings.fullstack ?? 'a teammate'}`}
+            title={`Hand over to ${personName(automation.data?.settings.fullstack ?? 'a teammate')}`}
             note={automation.data?.settings.fullstack ? `Writes outside the app: ${bug} is assigned to them in Linear with this finding, and they get one Slack DM from you.` : 'No teammate is set for this project. Set one in Settings first.'}
             label="What they should know"
             initial={finding?.summary ?? ''}

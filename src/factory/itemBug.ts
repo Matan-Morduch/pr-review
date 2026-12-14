@@ -7,6 +7,7 @@ import { runningOf } from './itemWork'
 import type { Candidate, ChildStage, ItemAction } from './itemTypes'
 import { cardOfBug, type DevtestFinding, prFactsOf, type WorkFacts, type World } from './itemWorld'
 import { stateOfPr } from './outsidePrs'
+import { personName } from './handOver'
 import { prHref, stageOfPr, viewOfPr } from './stage'
 
 export interface Finding {
@@ -87,7 +88,7 @@ export const bugParts = (world: World, bug: BugTicket, project: string): BugPart
   const jobs = world.jobs.filter((job) => job.ticket === project)
   const facts = world.automation[project]
   const auto = facts?.settings.auto === true
-  const owner = facts?.settings.fullstack ?? null
+  const owner = facts?.settings.fullstack ? personName(facts.settings.fullstack) : null
   const hold = facts?.holds[bug.id] ?? null
   const finding = findingOfJob(card.finding)
   const prs = [...card.openPrs, ...card.mergedPrs]

@@ -11,10 +11,14 @@ import { useRunStream } from '../../review/useClaudeRun'
 import { sharedThread } from '../../work/lead'
 import { IDEA_OPENING, STEP_LABEL } from '../../work/work'
 import type { SessionHealth } from '../itemTimeline'
+import { readable } from '../runText'
 import { useResource } from '../shell/api'
 import { Btn } from '../ui/kit'
 import { LeadAsks } from './LeadAsksPanel'
-import { chatDraft, useKeptText } from './store'
+import { firstSentence } from '../../lib/firstSentence'
+import type { StackRow } from '../itemTypes'
+import { sinceThen } from './sinceThen'
+import { chatDraft, useKept, useKeptText } from './store'
 
 export interface ItemChat {
   via: 'work' | 'lead' | 'bug' | 'project'
@@ -39,10 +43,6 @@ interface Line {
 // What the app asked for by itself is not something you said.
 const STEPS = new Set(Object.values(STEP_LABEL))
 
-// Lines Claude writes for the app, not for you.
-const forTheApp = /^\s*\[(session|slice:[^\]]+|step:[^\]]+|title)\].*$\n?/gm
-export const readable = (text: string) => text.replace(forTheApp, '').trim() || text
-
 const linesOf = (chat: ItemChat, work: WorkView | null, project: OrchestratorView | null, jobs: JobView[]): Line[] => {
   if (chat.via === 'bug') return chatOf(chat.bug ?? '', jobs).flatMap((turn): Line[] => [{ id: `${turn.id}:q`, me: true, text: turn.question, at: turn.at }, ...(turn.answer === null ? [] : [{ id: `${turn.id}:a`, me: false, text: turn.answer, at: turn.at, failed: turn.state === 'failed' }])])
   const fromApp = new Set((project?.messages ?? []).filter((message) => message.fromApp).map((message) => message.at))
@@ -52,16 +52,23 @@ const linesOf = (chat: ItemChat, work: WorkView | null, project: OrchestratorVie
 
 const titleOf = (chat: ItemChat, ticket: string | null) => (chat.via === 'bug' ? (/^[A-Z][A-Z0-9]*-\d+$/.test(chat.bug ?? '') ? `Claude · session of ${chat.bug}` : 'Claude · answers only, changes nothing') : chat.via === 'work' ? 'Claude' : `Claude · lead of ${ticket ?? chat.project}`)
 
+// The lead of a long project has said a hundred thousand letters; the end is what counts.
+const LATEST = 6
+// What the header has room for; the tooltip says it in full.
+const ROLE = { work: 'Claude', lead: 'Lead', project: 'Lead', bug: 'Claude' } as const
+
 const ageOf = (since: string) => timeAgo(since).replace(/ ago$/, '')
 
-export const Chat = ({ chat, ticket, work, jobs, wide, setWide, reload, focus, context }: { chat: ItemChat; ticket: string | null; work: WorkView | null; jobs: JobView[]; wide: boolean; setWide: (wide: boolean) => void; reload: () => Promise<void>; focus: number; context?: string }) => {
+export const Chat = ({ chat, ticket, work, jobs, wide, setWide, reload, focus, rows, context }: { chat: ItemChat; ticket: string | null; work: WorkView | null; jobs: JobView[]; wide: boolean; setWide: (wide: boolean) => void; reload: () => Promise<void>; focus: number; rows: readonly StackRow[]; context?: string }) => {
   const onProject = chat.via === 'lead' || chat.via === 'project'
   const project = useResource<OrchestratorView>(onProject && chat.project ? `/orchestrator?ticket=${encodeURIComponent(chat.project)}` : null, 5000)
   const [draftKey, draftId] = chatDraft(chat)
   const [draft, setDraft] = useKeptText(draftKey, draftId)
   const [failure, setFailure] = useState<string | null>(null)
   const [asking, setAsking] = useState<string | null>(null)
-  const end = useRef<HTMLLIElement>(null)
+  const [unfolded, setUnfolded] = useKept(`${chat.via}:${chat.work ?? chat.bug ?? chat.project}`, 'chat-open', '')
+  const [whole, setWhole] = useState(false)
+  const list = useRef<HTMLOListElement>(null)
   const box = useRef<HTMLTextAreaElement>(null)
   const lines = linesOf(chat, work, project.data, jobs)
   const bugJob = chat.via === 'bug' ? jobs.findLast((job) => (job.state === 'running' || job.state === 'queued') && (job.subject === chat.bug || job.input.bug === chat.bug)) : undefined
@@ -72,10 +79,15 @@ export const Chat = ({ chat, ticket, work, jobs, wide, setWide, reload, focus, c
   const side = useResource<{ entries: BtwEntry[] }>(target ? `/btw?${new URLSearchParams(Object.entries(target) as [string, string][])}` : null, 5000)
   const all = [...lines, ...(side.data?.entries ?? []).flatMap((entry): Line[] => [{ id: `${entry.id}:q`, me: true, text: entry.question, at: entry.at, side: true }, ...(entry.status === 'running' ? [] : [{ id: `${entry.id}:a`, me: false, text: entry.answer, at: entry.at, side: true, failed: entry.status === 'error' }])])].sort((left, right) => left.at.localeCompare(right.at))
   useEffect(() => {
-    end.current?.scrollIntoView({ block: 'nearest' })
+    // Never scrollIntoView: on a phone that moves the whole page away from its top.
+    list.current?.scrollTo(0, list.current.scrollHeight)
   }, [all.length, running])
   useEffect(() => {
-    if (focus > 0) box.current?.focus()
+    if (focus === 0) return
+    setUnfolded('yes')
+    window.setTimeout(() => box.current?.focus(), 0)
+    // Only a new request for the focus counts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus])
   const guarded = async (work: () => Promise<unknown>) => {
     setFailure(null)
@@ -128,20 +140,26 @@ export const Chat = ({ chat, ticket, work, jobs, wide, setWide, reload, focus, c
     if (draft.trim()) void go()
   }
   const health = chat.health
+  const place = [chat.machine, health?.percent != null ? `context ${health.percent}%` : '', health ? `${ageOf(health.since)} old` : ''].filter(Boolean)
+  const shown = whole ? all : all.slice(-LATEST)
+  const last = all.at(-1)
   const canRefresh = chat.via === 'lead' && chat.work !== null
   return (
-    <aside className="sf-chat" aria-label="Chat with Claude">
+    <aside className={unfolded ? 'sf-chat' : 'sf-chat folded'} aria-label="Chat with Claude">
       <header>
-        <span>
-          {[titleOf(chat, ticket), chat.machine, health?.percent != null ? `context ${health.percent}%` : '', health ? ageOf(health.since) : ''].filter(Boolean).join(' · ')}
+        <span className="sf-chat-who" title={[titleOf(chat, ticket), ...place].join(' · ')}>
+          {[ROLE[chat.via], ...place].join(' · ')}
         </span>
         {chat.via === 'project' && lines.length > 0 && !running && (
           <Btn look="ghost" title="Forgets this conversation. The next message starts a new session." onClick={() => guarded(() => resetOrchestrator(chat.project ?? ''))}>
             New conversation
           </Btn>
         )}
-        <button type="button" className="sf-btn ghost sf-right" aria-pressed={wide} onClick={() => setWide(!wide)}>
+        <button type="button" className="sf-btn ghost sf-chat-wide" aria-pressed={wide} onClick={() => setWide(!wide)}>
           {wide ? 'Shrink' : 'Expand'}
+        </button>
+        <button type="button" className="sf-btn sf-chat-fold" aria-expanded={Boolean(unfolded)} onClick={() => setUnfolded(unfolded ? '' : 'yes')}>
+          {unfolded ? 'Hide' : 'Open the conversation'}
         </button>
       </header>
       {health?.full && canRefresh && (
@@ -150,13 +168,22 @@ export const Chat = ({ chat, ticket, work, jobs, wide, setWide, reload, focus, c
           <Btn onClick={() => guarded(() => startFreshLead(chat.work ?? ''))}>Start a fresh lead</Btn>
         </div>
       )}
-      <ol aria-label="Conversation">
+      <ol ref={list} aria-label="Conversation">
         {all.length === 0 && !running && <li className="sf-muted">Nothing said yet. Claude knows this item: ask, or say what to do.</li>}
-        {all.map((line) => (
+        {all.length > LATEST && (
+          <li className="sf-step">
+            <button type="button" className="sf-btn ghost" onClick={() => setWhole(!whole)}>
+              {whole ? 'Show only the latest' : `Show ${all.length - LATEST} earlier messages`}
+            </button>
+          </li>
+        )}
+        {shown.map((line) => (
           <li key={line.id} className={[line.me && !line.app ? (STEPS.has(line.text) ? 'sf-step' : 'me') : '', line.failed ? 'failed' : ''].filter(Boolean).join(' ')} title={timeAgo(line.at)}>
             {line.side && <small>side question · </small>}
             {line.app && <small>the app · </small>}
-            {line.me ? line.text : <MarkdownDoc text={readable(line.text)} />}
+            {line.me && !line.app ? line.text : <MarkdownDoc text={readable(line.text)} />}
+            {!line.me && sinceThen(line.text, line.at, rows) && <p className="sf-chat-since">{sinceThen(line.text, line.at, rows)}</p>}
+            {!line.me && <small className="sf-muted">{timeAgo(line.at)}</small>}
             {line.asks && chat.project && <LeadAsks project={chat.project} message={line.asks} busy={running} act={guarded} />}
           </li>
         ))}
@@ -179,7 +206,6 @@ export const Chat = ({ chat, ticket, work, jobs, wide, setWide, reload, focus, c
             </Btn>
           </li>
         )}
-        <li ref={end} style={{ background: 'none', padding: 0 }} />
       </ol>
       {failure && (
         <div className="sf-chat-note" role="alert">
@@ -203,6 +229,12 @@ export const Chat = ({ chat, ticket, work, jobs, wide, setWide, reload, focus, c
           </Btn>
         </div>
       </form>
+      {last && (
+        <div className="sf-chat-last sf-row-detail">
+          {last.me ? 'You: ' : ''}
+          {firstSentence(readable(last.text))} · {timeAgo(last.at)}
+        </div>
+      )}
     </aside>
   )
 }

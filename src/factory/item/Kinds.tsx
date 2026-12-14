@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { runAsYou, runWorkStep, updateWork, type WorkView } from '../../api'
 import { MarkdownDoc } from '../../components/Markdown'
+import { firstSentence } from '../../lib/firstSentence'
 import { commandRunOf } from '../../work/runAsYou'
 import { taskSteps } from '../../work/task'
 import { readTicketEdit, saveTicketEdit } from '../../work/ticketDraftEdit'
@@ -153,9 +154,9 @@ export const TaskPlan = ({ work, saved, act }: { work: WorkView; saved: () => Pr
   return (
     <>
       <Label>Plan</Label>
-      <ol className="sf-group" aria-label="Plan">
+      <ol className="sf-group sf-lines" aria-label="Plan">
         {steps.map((step, at) => (
-          <Row key={step.key} tone={STEP_TONE[step.state]} title={`${at + 1}. ${step.label}`} detail={step.note || task.plan[at]?.detail} actions={task.plan[at]?.asksFirst && <Pill tone="you">asks you first</Pill>} />
+          <Row key={step.key} tone={STEP_TONE[step.state]} title={`${at + 1}. ${step.label}`} detail={firstSentence(step.note || task.plan[at]?.detail || '')} more={step.note || task.plan[at]?.detail || ''} actions={task.plan[at]?.asksFirst && <Pill tone="you">asks you first</Pill>} />
         ))}
       </ol>
       {Object.keys(task.found).length > 0 && !task.approvedAt && <div className="sf-muted">Claude found: {Object.entries(task.found).map(([key, value]) => `${key} ${value}`).join(' · ')}</div>}

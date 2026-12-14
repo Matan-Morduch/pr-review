@@ -2,6 +2,7 @@ import type { LogEntry } from '../hub/automation'
 import { worthShowing } from '../hub/automation'
 import { mediaUrl, jobMedia } from '../hub/devtest'
 import { JOB_TITLE, type Job, jobSummary } from '../hub/jobs'
+import { shortPrTitle } from '../lib/prTitle'
 import { STEP_LABEL, type WorkItem } from '../work/work'
 import { type EventRow, policyOfEvent, type PolicyRow } from './events'
 import type { ItemAction, ItemDetail, ItemTone } from './itemTypes'
@@ -25,6 +26,21 @@ export interface TimelineRow {
   // The Autopilot row that did it, so an undone step can be set to Ask me.
   policy?: PolicyRow
 }
+
+export interface FoldedRow {
+  row: TimelineRow
+  // How many times the same thing happened in a row; `row` is the latest.
+  times: number
+}
+
+const isQuiet = (row: TimelineRow) => row.tone !== 'moving' && row.undo === undefined
+
+// Thirteen checks that all waited for the same rollout are one line.
+export const foldRepeats = (rows: readonly TimelineRow[]): FoldedRow[] =>
+  rows.reduce<FoldedRow[]>((folded, row) => {
+    const last = folded.at(-1)
+    return last && last.row.text === row.text && isQuiet(last.row) && isQuiet(row) ? [...folded.slice(0, -1), { ...last, times: last.times + 1 }] : [...folded, { row, times: 1 }]
+  }, [])
 
 export interface SessionHealth {
   percent: number | null
@@ -92,7 +108,7 @@ const jobRow = (job: Job): TimelineRow => {
         : job.kind === 'verify' && job.state === 'done' && job.result?.fixed !== true
           ? { label: 'Check again', do: 'check', data: { pr: job.input.pr ?? '' } }
           : undefined
-  return { id: `job:${job.id}`, at: job.finishedAt ?? job.startedAt ?? job.createdAt, tone: running ? 'moving' : failed && !job.stopped ? 'stopped' : 'done', text: JOB_TITLE[job.kind], detail: jobSummary(job), ...checkRow(job), by: job.by, ...(!running && job.answer?.trim() ? { read: job.id } : {}), ...(action ? { action } : {}) }
+  return { id: `job:${job.id}`, at: job.finishedAt ?? job.startedAt ?? job.createdAt, tone: running ? 'moving' : failed && !job.stopped ? 'stopped' : job.kind === 'verify' && typeof job.result?.fixed !== 'boolean' ? 'waiting' : job.kind === 'monitor' && Array.isArray(job.result?.needs) && job.result.needs.length > 0 ? 'you' : 'done', text: JOB_TITLE[job.kind], detail: jobSummary(job), ...checkRow(job), by: job.by, ...(!running && job.answer?.trim() ? { read: job.id } : {}), ...(action ? { action } : {}) }
 }
 
 const workRows = (item: WorkItem): TimelineRow[] => {
@@ -151,7 +167,7 @@ export const timelineOf = (world: World, view: ItemDetail, events: readonly Even
   const isMine = concerns(view, keys)
   const jobs = jobsOfItem(world, view).filter((job) => job.kind !== 'chat' && job.kind !== 'replies' && !(view.kind === 'feature' && ['investigate', 'fix', 'handover', 'verify', 'research', 'build'].includes(job.kind)))
   const prs = world.projects.flatMap((project) => project.prs).filter((pr, index, all) => keys.has(`${pr.repo}#${pr.number}`.toLowerCase()) && all.findIndex((other) => other.repo === pr.repo && other.number === pr.number) === index)
-  const merges = prs.flatMap((pr): TimelineRow[] => (pr.state === 'merged' && pr.mergedAt ? [{ id: `merge:${pr.repo}#${pr.number}`, at: pr.mergedAt, tone: 'done', text: `#${pr.number} merged`, detail: pr.title, by: 'app', action: openLink(prHref(pr)) }] : []))
+  const merges = prs.flatMap((pr): TimelineRow[] => (pr.state === 'merged' && pr.mergedAt ? [{ id: `merge:${pr.repo}#${pr.number}`, at: pr.mergedAt, tone: 'done', text: `#${pr.number} merged`, detail: shortPrTitle(pr.title), by: 'app', action: openLink(prHref(pr)) }] : []))
   const rollouts = prs.flatMap((pr): TimelineRow[] => {
     const rollout = prFactsOf(world, null, pr).rollout
     const at = world.rollouts.findLast((candidate) => candidate.number === pr.number && candidate.repo === pr.repo)?.lastCheckAt

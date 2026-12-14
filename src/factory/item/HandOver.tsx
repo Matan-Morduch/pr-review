@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { type HandOverDraft, type HandOverRun, messageFor, TICKET_HERE } from '../handOver'
+import { type HandOverDraft, type HandOverRun, messageFor, TICKET_HERE, personName } from '../handOver'
 import type { ItemDetail } from '../itemTypes'
 import { failedRows } from '../rowRun'
 import { call, useResource } from '../shell/api'
@@ -52,11 +52,11 @@ export const HandOver = ({ item, onClose, onDone }: { item: ItemDetail; onClose:
     }
   }
   const ticket = first?.ticket ?? null
-  const label = (row: string) => (row === 'ticket' ? 'Create a Linear ticket' : row === 'assign' ? `Assign ${ticket ?? 'it'} to ${draft?.to || 'them'}` : `DM ${draft?.to.split(' ')[0] || 'them'} in Slack`)
+  const label = (row: string) => (row === 'ticket' ? 'Create a Linear ticket' : row === 'assign' ? `Assign ${ticket ?? 'it'} to ${personName(draft?.to ?? '') || 'them'}` : `DM ${personName(draft?.to ?? '').split(' ')[0] || 'them'} in Slack`)
   return (
     <Sheet
       wide
-      title={draft?.to ? `Hand over to ${draft.to}` : 'Hand over'}
+      title={draft?.to ? `Hand over to ${personName(draft.to)}` : 'Hand over'}
       onClose={() => void leave()}
       actions={
         over ? (
@@ -94,7 +94,7 @@ export const HandOver = ({ item, onClose, onDone }: { item: ItemDetail; onClose:
                 <span className="sf-muted">Who</span>
                 <select value={draft.to} onChange={(event) => change({ to: event.target.value, message: messageFor(draft, event.target.value) })}>
                   <option value="">Pick a teammate</option>
-                  {first?.people?.map((person) => <option key={person}>{person}</option>)}
+                  {first?.people?.map((person) => <option key={person} value={person}>{personName(person)}</option>)}
                 </select>
               </label>
               {!ticket && (
@@ -111,7 +111,7 @@ export const HandOver = ({ item, onClose, onDone }: { item: ItemDetail; onClose:
               )}
               <label className="sf-field">
                 <span className="sf-muted">
-                  Message to {draft.to || 'them'}
+                  Message to {personName(draft.to) || 'them'}
                   {!ticket && `. ${TICKET_HERE} becomes the new ticket and its link`}
                 </span>
                 <textarea rows={3} value={draft.message} onChange={(event) => change({ message: event.target.value })} />

@@ -35,7 +35,7 @@ export const NowView = ({ runs, reload }: { runs: RunRow[]; reload: () => unknow
   const groups = groupRuns(runs)
   const places = usePlaces()
   const lines = (list: RunRow[], label: string) => (
-    <Group label={label}>
+    <Group lines label={label}>
       {list.map((run) => (
         <RunLine key={run.id} run={run} now={now} place={placeOfRunRow(run, places)} reload={reload} />
       ))}

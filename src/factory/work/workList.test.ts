@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { STAGE_LABEL, STAGES, type WorkItemView } from '../itemTypes'
-import { areaWord, groupItems, readFilters, stageLine, toggleFilter } from './workList'
+import { askedRow, areaWord, groupItems, readFilters, stageLine, toggleFilter } from './workList'
 
 const item = (id: string, over: Partial<WorkItemView> = {}, who: WorkItemView['next']['who'] = 'you', tone: WorkItemView['next']['tone'] = 'you'): WorkItemView => ({
   id,
@@ -61,5 +61,12 @@ describe('the area tag', () => {
     expect(areaWord({ kind: 'feature', ticket: 'AB-1', project: null }, [], { 'AB-1': 'production' })).toBe('Production issue')
     expect(areaWord({ kind: 'bug', ticket: 'AB-9', project: 'AB-1' }, [], { 'AB-1': 'escalation' })).toBe('R&D escalation')
     expect(areaWord({ kind: 'feature', ticket: 'AB-2', project: null }, [], { 'AB-1': 'production' })).toBeNull()
+  })
+})
+
+describe('pull requests in a list', () => {
+  it('a request to review starts with the pull request, not with the person', () => {
+    const row = askedRow({ title: 'Review requested by anchor-awp · #13061', name: 'chore(business): remove the flag', since: null, pr: { number: 13061 } })
+    expect(row).toEqual({ title: '#13061 remove the flag', full: 'chore(business): remove the flag', detail: 'anchor-awp asked you' })
   })
 })

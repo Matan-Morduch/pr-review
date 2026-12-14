@@ -12,6 +12,8 @@ const asBase64 = (file: File): Promise<string> =>
     reader.readAsDataURL(file)
   })
 
+const plural = (count: number, word: string) => (count === 0 ? '' : `${count} ${word}${count === 1 ? '' : 's'}`)
+
 export const Context = ({ work, act }: { work: WorkView; act: (run: () => Promise<unknown>) => Promise<unknown> }) => {
   const [notes, setNotes] = useKept(`work:${work.id}`, 'notes', work.notes)
   const [link, setLink] = useKept(`work:${work.id}`, 'link', '')
@@ -32,7 +34,7 @@ export const Context = ({ work, act }: { work: WorkView; act: (run: () => Promis
   return (
     <details className="sf-card">
       <summary>
-        Context <span className="sf-muted">· {count === 0 ? 'notes, links and files for Claude' : `${work.links.length} links · ${work.files.length} files${work.notes ? ' · notes' : ''}`}</span>
+        Context <span className="sf-muted">· {count === 0 ? 'notes, links and files for Claude' : [plural(work.links.length, 'link'), plural(work.files.length, 'file'), work.notes ? 'notes' : ''].filter(Boolean).join(' · ')}</span>
       </summary>
       <label className="sf-field">
         <span className="sf-muted">Notes</span>
