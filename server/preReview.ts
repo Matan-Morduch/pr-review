@@ -91,7 +91,7 @@ const startFix = (followUp: FollowUp, entry: PreReview, session: { cwd: string; 
   const { ref, pr } = followUp
   const next: FollowUp = { ...followUp, type: 'pre-review-fix' }
   startRun(prKeyOf(ref), { kind: 'pre-review-fix', prompt: fixFindingsPrompt(pr, entry.findings), path: session.cwd, sessionId: session.sessionId, resume: true, host: hostOfPr(ref) }, afterPreReviewRun(next), next)
-  void noteRun({ project: entry.project, action: 'watch', key: prKeyOf(ref), run: `pre-review-fix:${prKeyOf(ref)}`, text: `Claude fixes what the pre-review of #${ref.number} found` })
+  void noteRun({ project: entry.project, action: 'watch', key: prKeyOf(ref), run: prKeyOf(ref), text: `Claude fixes what the pre-review of #${ref.number} found` })
 }
 
 const finishRead = async (followUp: FollowUp, status: 'done' | 'error', result: string): Promise<void> => {

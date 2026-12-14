@@ -87,11 +87,13 @@ const minutes = (ms: number) => (ms < 60 * 60_000 ? `${Math.max(1, Math.round(ms
 const sliceRow = (row: BuildRow, all: readonly BuildRow[], item: WorkFacts, machineOf: (id: string) => string, now: number): FullRow => {
   const launched = item.launch !== null
   const noRoom = row.state === 'failed' && waitsForRoom(item, row.slice.id)
-  const view = launched ? SLICE_VIEW[noRoom ? 'waiting' : row.state] : { tone: 'waiting' as const, text: 'Planned', who: 'nobody' as const }
   const needs = row.slice.dependsOn.filter((id) => !all.some((other) => other.slice.id === id && other.pr !== null))
+  // A build started before the app went on by itself waits for your click; one click and the rest follows.
+  const isYours = item.launch?.mode === 'herdr' && !item.guided && row.state === 'waiting' && needs.length === 0
+  const view = isYours ? { tone: 'you' as const, text: 'Ready', who: 'you' as const } : launched ? SLICE_VIEW[noRoom ? 'waiting' : row.state] : { tone: 'waiting' as const, text: 'Planned', who: 'nobody' as const }
   const session = item.sessions?.findLast((candidate) => !candidate.error && candidate.name.endsWith(`-${row.slice.id.toLowerCase()}`))
   const machine = session ? machineOf(session.machine) : null
-  const waits = launched ? (needs.length > 0 ? `waits for ${needs.join(', ')}` : item.launch?.noRoom ? 'ready · waiting for room on a machine' : 'ready · starts in a few minutes') : row.slice.dependsOn.length > 0 ? `needs ${row.slice.dependsOn.join(', ')}` : 'no dependencies'
+  const waits = launched ? (needs.length > 0 ? `waits for ${needs.join(', ')}` : isYours ? 'ready · the next ones start by themselves after it' : item.launch?.noRoom ? 'ready · waiting for room on a machine' : 'ready · starts in a few minutes') : row.slice.dependsOn.length > 0 ? `needs ${row.slice.dependsOn.join(', ')}` : 'no dependencies'
   return {
     id: `slice:${item.id}:${row.slice.id}`,
     kind: 'slice',
@@ -113,12 +115,12 @@ const sliceRow = (row: BuildRow, all: readonly BuildRow[], item: WorkFacts, mach
     deletions: 0,
     blocks: all.filter((other) => other.slice.dependsOn.includes(row.slice.id)).length,
     tickets: [],
-    action: view.who === 'you' ? { label: row.state === 'blocked' ? 'Answer' : 'Start again', do: row.state === 'blocked' ? 'reply' : 'build', data: { slice: row.slice.id } } : null,
+    action: view.who === 'you' ? { label: row.state === 'blocked' ? 'Answer' : isYours ? 'Build' : 'Start again', do: row.state === 'blocked' ? 'reply' : 'build', data: { slice: row.slice.id } } : null,
     href: null,
     ...(machine ? { machine } : {}),
     who: view.who,
-    urgency: 0,
-    verb: row.state === 'blocked' ? 'answer Claude on' : 'restart',
+    urgency: isYours ? 1 : 0,
+    verb: row.state === 'blocked' ? 'answer Claude on' : isYours ? 'build' : 'restart',
   }
 }
 
