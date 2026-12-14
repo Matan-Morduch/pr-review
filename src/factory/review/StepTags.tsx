@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Btn, Tag } from '../ui/kit'
-import type { StepJudgement } from './steps'
+import { type StepJudgement, tagLine } from './steps'
 import type { StepsView } from './useSteps'
 import './stepTags.css'
 import { Caret } from '../ui/Caret'
@@ -57,15 +57,15 @@ export const StepTagLine = ({ steps, id }: { steps: StepsView; id: string }) => 
   return (
     <div className="sf step-tag-line">
       <Tag>{judgement.label}</Tag>
-      <span>{judgement.folded ? `Folded: ${judgement.note}` : judgement.note}</span>
+      <span>{tagLine(judgement)}</span>
       {judgement.yours ? (
         <Btn look="ghost" onClick={() => steps.sayLogic(id, false)} busyText="Saving…">
           Undo
         </Btn>
       ) : (
         judgement.label !== 'logic' && (
-          <Btn look="ghost" onClick={() => steps.sayLogic(id, true)} busyText="Saving…" title="A wrong tag: this step decides something. The next order learns it.">
-            This is logic
+          <Btn look="ghost" onClick={() => steps.sayLogic(id, true)} busyText="Saving…" title="Claude got it wrong: this step decides something. It opens, and the next order learns it.">
+            It has logic
           </Btn>
         )
       )}

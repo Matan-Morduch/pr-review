@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { parsePatch } from '../../lib/diff'
 import type { Section } from '../../review/types'
 import { START_REVIEW } from '../reviewSettings'
-import { countLines, isFoldCandidate, judgeStep, readText, reviewProgress, stepKey, withCorrections } from './steps'
+import { countLines, isFoldCandidate, judgeStep, readText, reviewProgress, stepKey, tagLine, withCorrections } from './steps'
 
 const step = (over: Partial<Section> = {}): Section => ({ id: 's1', parentId: null, title: 'Rename', why: '', changedSinceLastCycle: false, keys: { 'src/a.ts': ['k1', 'k2'] }, tag: 'mechanical', ...over })
 const proven = { proven: true as const, kind: 'rename' as const, note: 'a → b' }
@@ -67,5 +67,18 @@ describe('the review progress', () => {
     const count = { total: 20, read: 13, folded: 4, claimed: 1 }
     expect(reviewProgress([{ done: 13, total: 20 }], count).text).toBe('0 of 1 files viewed · 13 of 20 lines · 1 file left · 4 proven mechanical folded · 1 claimed mechanical open')
     expect(reviewProgress([{ done: 5, total: 5 }, { done: 0, total: 0 }])).toEqual({ text: 'All 2 files viewed · 5 of 5 lines', share: 1 })
+  })
+})
+
+describe('the tag line of a step', () => {
+  const judged = { id: 's', tag: 'plumbing' as const, label: 'plumbing' as const, folded: false, fold: null, note: null, yours: false }
+  it('says who tagged it and what the tag means, when Claude left no note', () => {
+    expect(tagLine(judged)).toBe("Claude's tag · it passes data along or wires things up, with no decisions in it")
+    expect(tagLine({ ...judged, tag: 'logic', label: 'logic' })).toBe("Claude's tag · it decides something: read it closely")
+  })
+  it('keeps the note when there is one, and says folded', () => {
+    expect(tagLine({ ...judged, note: 'Only renames.' })).toBe("Claude's tag · Only renames.")
+    expect(tagLine({ ...judged, tag: 'mechanical', label: 'mechanical', folded: true, note: 'Same content hash.' })).toBe('Folded · Same content hash.')
+    expect(tagLine({ ...judged, tag: 'logic', label: 'logic', yours: true, note: 'Claude called it plumbing. You said it is logic.' })).toBe('Your tag · Claude called it plumbing. You said it is logic.')
   })
 })
