@@ -22,9 +22,12 @@ await scene('A new bug in Linear is investigated by itself', async () => {
 await scene('Opening a fix PR is a write, so Autopilot asks', async () => {
   await tick('jobs')
   const { blocked } = await api('/inbox')
-  if (!blocked.some((row) => row.rule === 'proposal' && row.title.includes(BUG))) throw new Error('The proposal is not in the Inbox')
+  const asks = blocked.find((row) => row.rule === 'proposal' && row.place?.sub?.id === BUG)
+  if (!asks) throw new Error('The proposal is not in the Inbox')
+  // The bug is said by its name, its id stays small on the row.
+  if (!asks.title.includes(`Open a draft fix PR for "${asks.place.sub.name}"`)) throw new Error(`The proposal does not name the bug: ${asks.title}`)
   await go('/?at=inbox')
-  await see(`Open a draft fix PR for ${BUG}`)
+  await see(`Open a draft fix PR for "${asks.place.sub.name}"`)
 })
 
 await scene('One click starts the fix', async () => {

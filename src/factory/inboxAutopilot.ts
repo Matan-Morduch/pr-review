@@ -39,3 +39,11 @@ const LIMIT = { cap: 'Today’s runs are used up', budget: 'Today’s budget is 
 
 export const budgetFact = (limit: { reached: 'cap' | 'budget'; at: string; text: string } | null, waiting: number): BudgetFact | null =>
   limit && { text: `${LIMIT[limit.reached]}: ${limit.text}. Autopilot goes on at midnight, or when you raise the limit`, at: limit.at, waiting, raise: { label: 'Change the limits', kind: 'open', href: placeLink('settings', { section: 'general' }) } }
+
+// "Move ANCR-7415 to Ready for QA" reads as "Move "Approver gets no email" to Ready for QA". With two ids the row says both by id.
+export const namedTitle = (title: string, nameOf: (ticket: string) => string): string => {
+  const ids = title.match(/\b[A-Z][A-Z0-9]{1,9}-\d{1,7}\b/g) ?? []
+  const [only] = ids
+  const name = ids.length === 1 && only ? nameOf(only) : ''
+  return only && name ? title.replace(only, `"${name}"`) : title
+}
