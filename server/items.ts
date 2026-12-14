@@ -48,6 +48,8 @@ const settled = async <T>(what: string, work: Promise<T>, fallback: T): Promise<
     return fallback
   })
 
+const machineNameOf = (ticket: string): Promise<string | null> => settled('where the work is', machineOfProject(ticket).then((machine) => machine.name), null)
+
 const haltedNow = async (): Promise<World['halted']> => ((await isPaused()) ? 'paused' : limitToday())
 
 export const loadWorld = async (): Promise<World> => {
@@ -59,10 +61,10 @@ export const loadWorld = async (): Promise<World> => {
     settled('Autopilot', automationFacts(), { projects: {}, rollouts: [], log: [] }),
     settled('the waits', activeWaits(), []),
     settled('the alerts', knownAlerts(), []),
-    allMachines(),
-    readMarks(),
+    settled('the machines', allMachines(), []),
+    settled('the marks of the items', readMarks(), NO_MARKS),
   ])
-  const [reopened, stored, down, stopped, halted] = await Promise.all([settled('the reopened features', openReopened(), []), placements(), knownDown(), settled('the stopped updates', stoppedUpdates(), []), settled('Autopilot', haltedNow(), null)])
+  const [reopened, stored, down, stopped, halted] = await Promise.all([settled('the reopened features', openReopened(), []), settled('where the work is', placements(), { machines: [], projects: {}, prs: {} }), settled('the machines that are down', knownDown(), []), settled('the stopped updates', stoppedUpdates(), []), settled('Autopilot', haltedNow(), null)])
   const improvements = Object.fromEntries(await Promise.all(hub.projects.map(async ({ ticket }) => [ticket, (await settled('the requests', listImprovements(ticket), { items: [] })).items] as const)))
   return {
     ...EMPTY_WORLD,
@@ -92,7 +94,7 @@ export const currentItems = async (): Promise<Items> => readItems(await loadWorl
 export const listItems = async (): Promise<{ items: WorkItemView[] }> => {
   const world = await loadWorld()
   const items = readItems(world).list()
-  const named = await Promise.all(items.map(async (item) => (item.machine || (!item.ticket && !item.project) ? item : { ...item, machine: (await machineOfProject(item.project ?? item.ticket ?? '')).name })))
+  const named = await Promise.all(items.map(async (item) => (item.machine || (!item.ticket && !item.project) ? item : { ...item, machine: await machineNameOf(item.project ?? item.ticket ?? '') })))
   return { items: named }
 }
 
@@ -123,10 +125,10 @@ const chatOf = async (world: World, item: ItemDetail): Promise<ItemChat | null> 
     return { via: lead ? 'lead' : 'work', work: work.id, project: item.ticket, bug: null, machine: work.machineName, health: health(work.sessionId, work.createdAt) }
   }
   if (item.kind === 'bug' && item.ticket && item.project) {
-    const session = await jobLaneSession(item.project, item.ticket)
-    return { via: 'bug', work: null, project: item.project, bug: item.ticket, machine: (await machineOfProject(item.project)).name, health: health(session, null) }
+    const session = await settled('the jobs', jobLaneSession(item.project, item.ticket), null)
+    return { via: 'bug', work: null, project: item.project, bug: item.ticket, machine: await machineNameOf(item.project), health: health(session, null) }
   }
-  if (item.kind === 'feature' && item.ticket) return { via: 'project', work: null, project: item.ticket, bug: null, machine: (await machineOfProject(item.ticket)).name, health: health((await orchestratorSession(item.ticket).catch(() => null))?.sessionId ?? null, null) }
+  if (item.kind === 'feature' && item.ticket) return { via: 'project', work: null, project: item.ticket, bug: null, machine: await machineNameOf(item.ticket), health: health((await orchestratorSession(item.ticket).catch(() => null))?.sessionId ?? null, null) }
   return null
 }
 
@@ -142,7 +144,7 @@ export const loadItem = async (wanted: string): Promise<ItemAnswer> => {
   const bugPrs = card ? [...card.openPrs, ...card.mergedPrs].map((number) => ({ repo: owner?.prs.find((pr) => pr.number === number)?.repo ?? owner?.prs[0]?.repo ?? '', number })) : []
   const { log } = await settled('Autopilot', automationFacts(), { projects: {}, rollouts: [], log: [] })
   const rows = await events.select({ limit: 5000 })
-  const machine = item.machine ?? (item.ticket || item.project ? (await machineOfProject(item.project ?? item.ticket ?? '')).name : null)
+  const machine = item.machine ?? (item.ticket || item.project ? await machineNameOf(item.project ?? item.ticket ?? '') : null)
   const answered = { ...item, machine }
   return {
     item: answered,

@@ -11,7 +11,7 @@ import { closeItem, loadClose, markItem } from './itemActions.ts'
 import { handOver, loadHandOver } from './handOver.ts'
 import { turnIntoIdea } from './turnIntoIdea.ts'
 import { openStream } from './stream.ts'
-import { connections, wrote } from './topics.ts'
+import { connections } from './topics.ts'
 import './watchers.ts'
 import './backups.ts'
 import './reopen.ts'
@@ -30,7 +30,7 @@ import { sandboxRoute } from './sandbox/route.ts'
 import { saveSecureAddress, secureAddress } from './secureAddress.ts'
 import { randomUUID } from 'node:crypto'
 import { closeQuietly } from './workQuietClose.ts'
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import path from 'node:path'
 import { afterOrderRun, type OrderMode } from './afterOrder.ts'
@@ -198,14 +198,7 @@ const loadConversation = async (ref: PrRef) => {
 
 const viewedFile = (ref: PrRef) => path.join(DATA_DIR, `${ref.owner}__${ref.repo}__${ref.number}.json`)
 
-const readViewed = async (ref: PrRef): Promise<Record<string, string[]>> => {
-  try {
-    return JSON.parse(await readFile(viewedFile(ref), 'utf8'))
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {}
-    throw error
-  }
-}
+const readViewed = async (ref: PrRef): Promise<Record<string, string[]>> => ((await readJson(viewedFile(ref))) as Record<string, string[]> | null) ?? {}
 
 const SKILL_NAME = 'review-order'
 const readSkillFile = (file: string) => readFile(path.resolve(process.cwd(), 'skills', SKILL_NAME, file), 'utf8')
@@ -331,14 +324,7 @@ const isViewedWire = (value: unknown): value is Record<string, string[]> =>
   !Array.isArray(value) &&
   Object.values(value).every((keys) => Array.isArray(keys) && keys.every((key) => typeof key === 'string'))
 
-const writeViewed = async (ref: PrRef, viewed: Record<string, string[]>) => {
-  await mkdir(DATA_DIR, { recursive: true })
-  const target = viewedFile(ref)
-  const temp = `${target}.tmp`
-  await writeFile(temp, JSON.stringify(viewed))
-  await rename(temp, target)
-  wrote(path.relative(DATA_DIR, target), JSON.stringify(viewed))
-}
+const writeViewed = (ref: PrRef, viewed: Record<string, string[]>) => writeJson(viewedFile(ref), viewed)
 
 const readBody = async (req: IncomingMessage): Promise<unknown> => {
   const chunks: Buffer[] = []

@@ -29,7 +29,7 @@ import { allJobs } from './jobs.ts'
 import { allMachines, DEFAULT_MACHINE, machineStatuses, placements } from './machines.ts'
 import { listMergeQueue } from './mergeQueue.ts'
 import { loadOrchestrator } from './orchestrator.ts'
-import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
+import { DATA_DIR, HttpError, readJson, unreadableFiles, writeJson } from './store.ts'
 import { foldAuditFact } from './foldAudit.ts'
 import { preReviewFacts } from './preReview.ts'
 import { ruleProposalFacts } from './ruleProposals.ts'
@@ -156,27 +156,47 @@ const firstDown = (id: string, at: string) => {
   return known
 }
 
+const brokenFiles = async (): Promise<SourceFact[]> => (await unreadableFiles()).map(({ file, reason, since }) => ({ source: `data/${file}`, detail: `The file is broken and kept as it is, so nothing from it is shown or done. ${reason}`.slice(0, 300), since }))
+
+const isBrokenFile = (error: unknown) => error instanceof HttpError && error.message.startsWith('data/')
+
 const gatherFacts = async (): Promise<{ facts: InboxFacts; loading: string[] }> => {
   const at = new Date()
+  // One store that cannot be read must not hide the rows of the others. A broken file gets its row from the store itself.
+  const missing: SourceFact[] = []
+  // The marks are read after the facts; looking now puts a broken file among them.
+  await readJson(FILE).catch(() => null)
+  const settled = async <T>(source: string, work: Promise<T>, fallback: T): Promise<T> =>
+    work.catch((error: unknown) => {
+      if (!isBrokenFile(error)) {
+        console.error(`[pr-review] the Inbox could not read ${source}`, error)
+        if (!missing.some((known) => known.source === source)) missing.push({ source, detail: (error instanceof Error ? error.message : String(error)).slice(0, 240), since: at.toISOString() })
+      }
+      return fallback
+    })
   const [hub, team, machines, sessions, notes, queue, work, jobs, waits, alerts, named] = await Promise.all([
     hubSource.read(),
     teamSource.read(),
     machineSource.read(),
     sessionSource.read(),
     noteSource.read(),
-    listMergeQueue(),
-    listWork(true),
-    allJobs(),
-    activeWaits(),
-    loadAlerts(),
-    allMachines(),
+    settled('The merge queue', listMergeQueue(), { entries: [] }),
+    settled('The work items', listWork(true), { items: [] }),
+    settled('The jobs', allJobs(), []),
+    settled('The waits', activeWaits(), []),
+    settled('The alerts', loadAlerts(), { alerts: [], loadedAt: null, error: null, loading: false, machineName: '', warning: null }),
+    settled('The machines', allMachines(), []),
   ])
-  const autopilot = await autopilotFacts()
+  const autopilot = await settled('Autopilot', autopilotFacts(), {})
   const projects = hub.value?.projects ?? []
   const live = projects.filter((project) => !isFinished(project))
   const perProject = await Promise.all(
     live.map(async ({ ticket }) => {
-      const [improvements, conversation, automation] = await Promise.all([listImprovements(ticket), loadOrchestrator(ticket), loadAutomation(ticket)])
+      const [improvements, conversation, automation] = await Promise.all([
+        settled('The requests', listImprovements(ticket), { items: [] }),
+        settled('The conversations', loadOrchestrator(ticket), null),
+        settled('The bugs', loadAutomation(ticket), null),
+      ])
       return { ticket, improvements: improvements.items, conversation, automation }
     }),
   )
@@ -195,28 +215,29 @@ const gatherFacts = async (): Promise<{ facts: InboxFacts; loading: string[] }> 
     work: work.items,
     jobs,
     bugs: perProject.flatMap(({ ticket, automation }) =>
-      automation.bugs.map((bug) => ({ ticket: bug.id, project: ticket, title: bug.title, firstSeenAt: bug.firstSeenAt, isNew: bug.isNew, auto: automation.settings.auto, held: automation.holds[bug.id] !== undefined, prs: projects.find((project) => project.ticket === ticket)?.tickets.find((entry) => entry.id === bug.id)?.prs ?? bug.prs })),
+      (automation?.bugs ?? []).map((bug) => ({ ticket: bug.id, project: ticket, title: bug.title, firstSeenAt: bug.firstSeenAt, isNew: bug.isNew, auto: automation?.settings.auto === true, held: automation?.holds[bug.id] !== undefined, prs: projects.find((project) => project.ticket === ticket)?.tickets.find((entry) => entry.id === bug.id)?.prs ?? bug.prs })),
     ),
     alerts: alerts.alerts,
     improvements: Object.fromEntries(perProject.map(({ ticket, improvements }) => [ticket, improvements])),
-    conversations: perProject.map(({ conversation }) => ({ ticket: conversation.ticket, running: conversation.running, messages: conversation.messages })),
+    conversations: perProject.flatMap(({ conversation }) => (conversation ? [{ ticket: conversation.ticket, running: conversation.running, messages: conversation.messages }] : [])),
     waits,
     sessions: (sessions.value ?? []).map((session) => ({ ...session, machineName: named.find((machine) => machine.id === session.machine)?.name ?? session.machine ?? '' })),
     reviewRequests: reviewRequests(team.value?.asked ?? []),
     ...teamWords(mine, team.value?.viewer ?? '', at.getTime()),
     toolNotes: notes.value ? newNotes(notes.value.notes, notes.value.lastReviewAt).filter((note) => notes.value?.handled[noteKey(note)] === undefined) : [],
-    reopened: (await openReopened()).map((entry) => ({ ticket: entry.ticket, title: entry.title, by: entry.by, isBug: entry.bug !== null && entry.bug.stateType !== 'completed' && entry.bug.stateType !== 'canceled', detail: reopenText(entry, Date.now()), at: entry.at })),
+    reopened: (await settled('The reopened features', openReopened(), [])).map((entry) => ({ ticket: entry.ticket, title: entry.title, by: entry.by, isBug: entry.bug !== null && entry.bug.stateType !== 'completed' && entry.bug.stateType !== 'canceled', detail: reopenText(entry, Date.now()), at: entry.at })),
     failedRuns: failedRuns([...projects.flatMap((project) => project.prs), ...loose], at.getTime()),
-    updatesStopped: (await stoppedUpdates()).map((stopped) => ({ repo: stopped.repo, number: stopped.number, reason: stopped.reason, at: stopped.at, resolve: { label: 'Let Claude resolve it', kind: 'request', href: prLink(stopped), request: { method: 'POST', path: `/api/updates/resolve?ref=${encodeURIComponent(`${stopped.repo}#${stopped.number}`)}`, body: {} } } })),
-    machines: await machineFacts(machines.value?.statuses ?? [], projects, work.items),
+    updatesStopped: (await settled('The stopped updates', stoppedUpdates(), [])).map((stopped) => ({ repo: stopped.repo, number: stopped.number, reason: stopped.reason, at: stopped.at, resolve: { label: 'Let Claude resolve it', kind: 'request', href: prLink(stopped), request: { method: 'POST', path: `/api/updates/resolve?ref=${encodeURIComponent(`${stopped.repo}#${stopped.number}`)}`, body: {} } } })),
+    machines: await settled('The machines', machineFacts(machines.value?.statuses ?? [], projects, work.items), []),
     timers: timerStates(),
-    preReview: await preReviewFacts(projects, hub.value?.viewer ?? ''),
+    preReview: await settled('The pre-reviews', preReviewFacts(projects, hub.value?.viewer ?? ''), {}),
     ...autopilot,
-    foldAudit: await foldAuditFact(),
-    ruleProposals: await ruleProposalFacts(),
-    unreachable: [...readingsDown(readings), ...projectsDown(projects)],
+    foldAudit: await settled('The daily check of a folded step', foldAuditFact(), undefined),
+    ruleProposals: await settled('The rule proposals', ruleProposalFacts(), undefined),
+    unreachable: [],
   }
-  return { facts, loading: readings.filter((reading) => reading.loading).map((reading) => reading.name) }
+  // Last, so a file that turned out to be broken just now is in it.
+  return { facts: { ...facts, unreachable: [...readingsDown(readings), ...projectsDown(projects), ...missing, ...(await brokenFiles())] }, loading: readings.filter((reading) => reading.loading).map((reading) => reading.name) }
 }
 
 type Gathered = Awaited<ReturnType<typeof gatherFacts>>
@@ -251,15 +272,15 @@ const changeMarks = (apply: (stored: InboxFacts['marks']) => InboxFacts['marks']
 }
 
 export const inboxSnoozes = async (): Promise<Record<string, { snoozed?: string }>> =>
-  Object.fromEntries(Object.entries(readMarks(await readJson(FILE)).marks).map(([key, { snoozed }]) => [key, snoozed && 'until' in snoozed ? { snoozed: snoozed.until } : {}]))
+  Object.fromEntries(Object.entries(readMarks(await readJson(FILE).catch(() => null)).marks).map(([key, { snoozed }]) => [key, snoozed && 'until' in snoozed ? { snoozed: snoozed.until } : {}]))
 
 // Read once. While something cannot be reached some rows are missing, so the Desk marks are used but not yet kept.
 const marksFor = async ({ facts, loading }: Gathered): Promise<InboxFacts['marks']> => {
-  const stored = readMarks(await readJson(FILE))
+  const stored = readMarks(await readJson(FILE).catch(() => null))
   if (stored.deskCarried) return stored
-  const [{ candidates }, desk] = await Promise.all([gatherDesk(), readDeskMarks()])
+  const [{ candidates }, desk] = await Promise.all([gatherDesk(), readDeskMarks().catch(() => ({ since: facts.now, marks: {} }))])
   const carry = (before: InboxFacts['marks']) => (before.deskCarried ? before : carryDeskMarks(before, inboxRows(facts), candidates, desk, new Date()))
-  return loading.length === 0 && facts.unreachable.length === 0 ? changeMarks(carry) : carry(stored)
+  return loading.length === 0 && facts.unreachable.length === 0 ? changeMarks(carry).catch(() => carry(stored)) : carry(stored)
 }
 
 export const loadInbox = async (): Promise<InboxView> => {

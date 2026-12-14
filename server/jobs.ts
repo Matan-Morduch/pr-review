@@ -150,10 +150,17 @@ const withPlannedMoves = async (id: string): Promise<Job | undefined> => {
   return stored.jobs.find((candidate) => candidate.id === id)
 }
 
+// A job says it is done before its follow-ups are written. Tests that write the files themselves wait for the rest here.
+const finishing = new Set<Promise<void>>()
+export const jobsAtRest = async (): Promise<void> => {
+  while (finishing.size > 0) await Promise.all(finishing)
+  await writing
+}
+
 export const afterJob =
   ({ id }: JobFollowUp): OnFinish =>
   (status, result) => {
-    void (async () => {
+    const work = (async () => {
       const reached = reachedSteps(runTexts(id))
       await changeJob(id, (job) => ({ ...job, reached, state: status === 'done' ? 'done' : 'failed', finishedAt: new Date().toISOString(), answer: job.stopped ? 'Stopped by you before it finished.' : result.slice(0, MAX_ANSWER), result: status === 'done' && !job.stopped ? parseJobResult(result) : null }))
       const job = await withPlannedMoves(id)
@@ -183,6 +190,8 @@ export const afterJob =
       await afterOne(job.id)
       await pump(job.ticket)
     })().catch((error: unknown) => console.error(`[pr-review] job ${id} could not be finished`, error))
+    finishing.add(work)
+    void work.finally(() => finishing.delete(work))
   }
 
 const start = async (job: Job): Promise<void> => {
@@ -295,14 +304,22 @@ const tick = async () => {
   ticking = true
   try {
     const { projects } = await readProjects()
+    const failed: string[] = []
+    // One step or project that fails must not keep the others waiting; the timer still says that something is wrong.
+    const quietly = (ticket: string, work: () => Promise<unknown>) =>
+      work().catch((error: unknown) => {
+        console.error(`[pr-review] jobs tick failed for ${ticket}`, error)
+        failed.push(`${ticket}: ${error instanceof Error ? error.message : String(error)}`)
+      })
     for (const { ticket } of projects) {
-      if ((await giveTable(ticket)).added && !(await readAutopilot()).onForNew) await setSwitch(ticket, false)
-      await scheduleFor(ticket, await read())
-      await eachMinute(ticket)
-      await pump(ticket)
+      await quietly(ticket, async () => {
+        if ((await giveTable(ticket)).added && !(await readAutopilot()).onForNew) await setSwitch(ticket, false)
+        await scheduleFor(ticket, await read())
+        await eachMinute(ticket)
+      })
+      await quietly(ticket, () => pump(ticket))
     }
-  } catch (error) {
-    console.error('[pr-review] jobs tick failed', error)
+    if (failed.length > 0) throw new Error(failed.join(' · '))
   } finally {
     ticking = false
   }

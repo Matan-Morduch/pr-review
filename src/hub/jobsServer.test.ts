@@ -18,7 +18,10 @@ const file = (name: string) => path.join(root, 'data', name)
 const data = <T>(name: string): T => JSON.parse(readFileSync(file(name), 'utf8')) as T
 const jobs = () => data<{ jobs: Job[] }>('jobs.json').jobs
 const job = (over: Partial<Job>): Job => ({ id: 'j', ticket: PROJECT, kind: 'investigate', subject: 'ANCR-1', input: { bug: 'ANCR-1' }, state: 'queued', by: 'app', createdAt: new Date().toISOString(), startedAt: null, finishedAt: null, result: null, answer: null, seen: false, ...over })
-const setJobs = (list: Job[]) => writeFileSync(file('jobs.json'), JSON.stringify({ jobs: list, daily: {}, sessions: {} }))
+const setJobs = async (list: Job[]) => {
+  await server.jobsAtRest()
+  writeFileSync(file('jobs.json'), JSON.stringify({ jobs: list, daily: {}, sessions: {} }))
+}
 const started = (id: string) =>
   readFileSync(file('events.jsonl'), 'utf8')
     .split('\n')
@@ -49,14 +52,14 @@ beforeEach(async () => {
 
 describe('starting the jobs that wait', { timeout: 30_000 }, () => {
   it('starts each one once when two places look at the same moment', async () => {
-    setJobs([job({ id: 'one', subject: 'ANCR-1' }), job({ id: 'two', subject: 'ANCR-2' })])
+    await setJobs([job({ id: 'one', subject: 'ANCR-1' }), job({ id: 'two', subject: 'ANCR-2' })])
     await Promise.all([server.pump(PROJECT), server.pump(PROJECT)])
     await ended('one', 'two')
     expect([started('one'), started('two')]).toEqual([1, 1])
   })
 
   it('does not start one you stopped while it was being prepared', async () => {
-    setJobs([job({ id: 'stopped' })])
+    await setJobs([job({ id: 'stopped' })])
     const pumping = server.pump(PROJECT)
     await vi.waitFor(() => expect(jobs()[0].state).toBe('running'), { interval: 1 })
     await server.stopJob(PROJECT, { id: 'stopped' })
@@ -68,13 +71,13 @@ describe('starting the jobs that wait', { timeout: 30_000 }, () => {
 
   it('leaves what Autopilot queued out once you switch it off or set the action to Never', async () => {
     await automation.setSwitch(PROJECT, false)
-    setJobs([job({ id: 'off', action: 'investigate' }), job({ id: 'mine', subject: 'ANCR-2', by: 'you' })])
+    await setJobs([job({ id: 'off', action: 'investigate' }), job({ id: 'mine', subject: 'ANCR-2', by: 'you' })])
     await server.pump(PROJECT)
     await ended('mine')
     expect(jobs().map((one) => one.id)).toEqual(['mine'])
     await automation.setSwitch(PROJECT, true)
     await autopilot.changeAutopilot((store) => ({ ...store, projects: { ...store.projects, [PROJECT]: { levels: { ...newLevels(), investigate: 'never' }, since: null } } }))
-    setJobs([job({ id: 'never', action: 'investigate' })])
+    await setJobs([job({ id: 'never', action: 'investigate' })])
     await server.pump(PROJECT)
     expect(jobs()).toEqual([])
     expect(started('off') + started('never')).toBe(0)
@@ -82,7 +85,7 @@ describe('starting the jobs that wait', { timeout: 30_000 }, () => {
 
   it('your click starts the job that Autopilot has waiting, also while it is paused', async () => {
     await autopilot.changeAutopilot((store) => ({ ...store, paused: new Date().toISOString() }))
-    setJobs([job({ id: 'waits' })])
+    await setJobs([job({ id: 'waits' })])
     await server.pump(PROJECT)
     expect(jobs()[0].state).toBe('queued')
     await server.requestJob(PROJECT, { kind: 'investigate', subject: 'ANCR-1', input: { bug: 'ANCR-1' } })
@@ -91,7 +94,7 @@ describe('starting the jobs that wait', { timeout: 30_000 }, () => {
   })
 
   it('sends one message to a finished job when it is sent from two tabs', async () => {
-    setJobs([job({ id: 'talk', state: 'done', finishedAt: new Date().toISOString(), sessionId: '00000000-0000-4000-8000-000000000001', cwd: '/tmp' })])
+    await setJobs([job({ id: 'talk', state: 'done', finishedAt: new Date().toISOString(), sessionId: '00000000-0000-4000-8000-000000000001', cwd: '/tmp' })])
     const sent = await Promise.allSettled([server.messageAgent({ id: 'talk', text: 'again' }), server.messageAgent({ id: 'talk', text: 'again' })])
     expect(sent.map((one) => one.status).sort()).toEqual(['fulfilled', 'rejected'])
     await vi.waitFor(() => expect(jobs()[0].state).not.toBe('running'), { timeout: 15_000 })
@@ -112,7 +115,7 @@ describe('a check on demo', { timeout: 30_000 }, () => {
       for (const pr of world.prs) if (pr.number === 14790) Object.assign(pr, { state: 'MERGED', mergedAt: new Date().toISOString() })
       bug(world).state = 'Todo'
     })
-    setJobs([job({ id: 'check', kind: 'verify', subject: '#14790', input: { bugs: 'ANCR-9112', pr: '14790' } })])
+    await setJobs([job({ id: 'check', kind: 'verify', subject: '#14790', input: { bugs: 'ANCR-9112', pr: '14790' } })])
     await server.pump(PROJECT)
     change((world) => void (bug(world).state = 'In Progress'))
     await vi.waitFor(() => expect(jobs()[0].result?.canMove).toEqual([{ ticket: 'ANCR-9112', to: 'Ready for QA' }]), { timeout: 15_000 })

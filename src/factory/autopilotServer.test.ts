@@ -24,6 +24,7 @@ const outward = () => readFileSync(path.join(root, 'outward.jsonl'), 'utf8')
 let run: typeof import('../../server/autopilotRun.ts')
 let automation: typeof import('../../server/automation.ts')
 let log: typeof import('../../server/events.ts')
+let atRest: () => Promise<void>
 
 const call = async <T>(method: string, address: string, body: Record<string, unknown> = {}): Promise<T> => (await run.autopilotRoute(method, new URL(address, 'http://x'), async () => body)) as T
 const cards = async () => (await call<{ cards: ProposalCard[] }>('GET', `/proposals?project=${PROJECT}`)).cards
@@ -43,6 +44,7 @@ let clicks = 0
 const answer = (ids: string[], act = 'accept', key = `click-number-${(clicks += 1)}`) => call<{ text: string }>('POST', '/proposals/act', { ids, act, key })
 const settled = async (kind: string, count = 1) => {
   await vi.waitFor(() => expect(jobs().filter((job) => job.kind === kind && job.state === 'done' && !seeded.has(job.id))).toHaveLength(count), { timeout: 15_000, interval: 50 })
+  await atRest()
   await run.passNow(PROJECT)
 }
 const setLevels = (levels: Record<string, string>) => {
@@ -58,6 +60,7 @@ beforeAll(async () => {
   for (const [name, value] of Object.entries(sandboxEnv({ LANG: 'C' }, root, path.resolve('sandbox/bin'), path.dirname(process.execPath)))) vi.stubEnv(name, value)
   vi.stubGlobal('fetch', sandboxFetch(root))
   run = await import('../../server/autopilotRun.ts')
+  atRest = (await import('../../server/jobs.ts')).jobsAtRest
   automation = await import('../../server/automation.ts')
   log = await import('../../server/events.ts')
 }, 60_000)
@@ -126,6 +129,7 @@ describe('Autopilot on the server', { timeout: 30_000 }, () => {
   it('waits with a message, lets you cancel it, and sends it only when its time came', async () => {
     const state = data<{ jobs: Job[] }>('jobs.json')
     const found = (bug: string): Job => ({ id: `found-${bug}`, ticket: PROJECT, kind: 'investigate', subject: bug, input: { bug }, state: 'done', by: 'app', createdAt: new Date().toISOString(), startedAt: null, finishedAt: new Date().toISOString(), result: { area: 'frontend', sure: true, summary: 'The button is hidden' }, answer: '', seen: true })
+    await atRest()
     write('jobs.json', { ...state, jobs: [...state.jobs, found('ANCR-9301'), found('ANCR-9302')] })
     setLevels({ handover: 'self', investigate: 'never', fix: 'never' })
     await run.passNow(PROJECT)
