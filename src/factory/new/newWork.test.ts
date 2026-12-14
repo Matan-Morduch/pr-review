@@ -8,6 +8,10 @@ describe('New…', () => {
     expect(requestOf({ ...EMPTY_DRAFT, ticket: link })).toMatchObject({ body: { ticket: 'ANCR-9301', links: [link] } })
     expect(requestOf({ ...EMPTY_DRAFT, ticket: 'nothing here' })).toBeNull()
   })
+  it('gives what you know about a ticket, and its design, to the first run', () => {
+    const text = 'Dana wants it behind a flag https://claude.ai/design/p/1'
+    expect(requestOf({ ...EMPTY_DRAFT, ticket: 'ANCR-9301', text })).toMatchObject({ body: { notes: text, links: ['https://claude.ai/design/p/1'] } })
+  })
   it('tracks a ticket you already work on, without a planning run', () => {
     const draft = { ...EMPTY_DRAFT, ticket: 'ANCR-8052', track: true, machine: 'homebox' }
     expect(requestOf(draft)).toEqual({ do: 'track', ticket: 'ANCR-8052', machine: 'homebox' })

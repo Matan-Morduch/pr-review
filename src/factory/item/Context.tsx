@@ -1,7 +1,9 @@
 import type { ClipboardEvent } from 'react'
 import { addWorkFile, runWorkStep, updateWork, workRawUrl, type WorkView } from '../../api'
 import { namedFile, pastedFiles } from '../../lib/pastedFiles'
-import { Btn } from '../ui/kit'
+import { slackHref } from '../../lib/slackLink'
+import { cleanLink, type LinkKind } from '../../work/work'
+import { Btn, Pill } from '../ui/kit'
 import { useKept } from './store'
 
 const asBase64 = (file: File): Promise<string> =>
@@ -11,6 +13,8 @@ const asBase64 = (file: File): Promise<string> =>
     reader.onerror = () => reject(new Error('The file could not be read'))
     reader.readAsDataURL(file)
   })
+
+const LINK_LABEL: Record<LinkKind, string> = { linear: 'Linear', slack: 'Slack', sentry: 'Sentry', canvas: 'Design canvas', pr: 'Pull request', other: 'Link' }
 
 const plural = (count: number, word: string) => (count === 0 ? '' : `${count} ${word}${count === 1 ? '' : 's'}`)
 
@@ -23,6 +27,14 @@ export const Context = ({ work, act }: { work: WorkView; act: (run: () => Promis
         const named = namedFile(file, index)
         await addWorkFile(work.id, { name: named.name, type: named.type, data: await asBase64(named) })
       }
+    })
+  const addLinks = () =>
+    act(async () => {
+      const links = link.split(/\s+/).filter(Boolean)
+      const bad = links.find((entry) => cleanLink(entry) === null)
+      if (bad) throw new Error(`"${bad}" is not a web link`)
+      for (const entry of links) await updateWork(work.id, { addLink: entry })
+      setLink('')
     })
   const paste = (event: ClipboardEvent) => {
     const pasted = pastedFiles(event)
@@ -38,7 +50,7 @@ export const Context = ({ work, act }: { work: WorkView; act: (run: () => Promis
       </summary>
       <label className="sf-field">
         <span className="sf-muted">Notes</span>
-        <textarea rows={4} value={notes} onPaste={paste} onChange={(event) => setNotes(event.target.value)} />
+        <textarea rows={4} value={notes} onPaste={paste} onChange={(event) => setNotes(event.target.value)} onBlur={() => notes !== work.notes && void act(() => updateWork(work.id, { notes }))} />
       </label>
       <div className="sf-card-actions">
         <Btn disabled={notes === work.notes} onClick={() => act(() => updateWork(work.id, { notes }))}>
@@ -48,9 +60,11 @@ export const Context = ({ work, act }: { work: WorkView; act: (run: () => Promis
       <ul>
         {work.links.map((entry) => (
           <li key={entry.url}>
-            <a href={entry.url} target="_blank" rel="noreferrer">
+            <Pill>{LINK_LABEL[entry.kind]}</Pill>{' '}
+            <a href={slackHref(entry.url)} target={slackHref(entry.url) === entry.url ? '_blank' : undefined} rel="noreferrer">
               {entry.url}
             </a>{' '}
+            {!entry.sentAt && <span className="sf-muted">· Claude has not read it yet</span>}{' '}
             <Btn look="ghost" aria-label={`Remove ${entry.url}`} onClick={() => act(() => updateWork(work.id, { removeLink: entry.url }))}>
               Remove
             </Btn>
@@ -60,7 +74,8 @@ export const Context = ({ work, act }: { work: WorkView; act: (run: () => Promis
           <li key={file.name}>
             <a href={workRawUrl(work.id, file.name, 'files')} target="_blank" rel="noreferrer">
               {file.name}
-            </a>
+            </a>{' '}
+            {!file.sentAt && <span className="sf-muted">· Claude has not read it yet</span>}
           </li>
         ))}
       </ul>
@@ -76,8 +91,8 @@ export const Context = ({ work, act }: { work: WorkView; act: (run: () => Promis
         </div>
       )}
       <div className="sf-section-head">
-        <input value={link} onChange={(event) => setLink(event.target.value)} placeholder="Paste a link" aria-label="Add a link" style={{ flex: 1, width: 'auto' }} />
-        <Btn disabled={!link.trim()} onClick={() => act(() => updateWork(work.id, { addLink: link.trim() }).then(() => setLink('')))}>
+        <input value={link} onChange={(event) => setLink(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && void addLinks()} placeholder="Paste a link, or several" aria-label="Add a link" style={{ flex: 1, width: 'auto' }} />
+        <Btn disabled={!link.trim()} onClick={addLinks}>
           Add link
         </Btn>
         <input type="file" multiple aria-label="Add a file" style={{ width: 'auto' }} onChange={(event) => {
