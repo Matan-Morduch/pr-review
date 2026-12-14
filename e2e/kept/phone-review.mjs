@@ -138,4 +138,12 @@ await scene('Every step viewed: approve from the split button, whose menu opens 
   for (let tries = 0; tries < 20 && !(await review()).approval; tries += 1) await page.waitForTimeout(250)
   if (!(await review()).approval) throw new Error('Not approved')
 })
+
+await scene('Then Merge when ready: nothing on the page still says it is not in the queue', async () => {
+  await page.getByText(/not in the merge queue/).first().waitFor()
+  await bar.getByRole('button', { name: 'Merge when ready' }).first().tap()
+  await says(bar, 'Merging')
+  await page.waitForTimeout(500)
+  if (await page.getByText(/not in the merge queue/).count()) throw new Error('"not in the merge queue" is still on the page beside "Merging"')
+})
 await finish()
