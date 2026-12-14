@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { closeRowsOf, type CloseRun } from './closeSheet'
+import { closeRowsOf, type CloseRun, fixedTargetOf, NO_FACTS, targetState } from './closeSheet'
 import { failedRows, LOST, nextRow, retried, withoutLost } from './rowRun'
 import { emptyWork } from '../work/work'
 
@@ -16,6 +16,20 @@ test('one row per write, and canceling a sub-ticket is never picked for you', ()
   ])
   expect(closeRowsOf(item, null, { name: 'In Review', type: 'started' }, 'not-a-bug')[0].label).toBe('Move AB-1 to Canceled')
   expect(closeRowsOf(item, null, { name: 'Done', type: 'completed' }, 'fixed').map((row) => row.id)).toEqual(['cancel:AB-2', 'archive'])
+})
+
+test('a fixed bug moves where its check on demo said, like the move Autopilot offers', () => {
+  const check = (over: object) => ({ kind: 'verify', state: 'done', finishedAt: '2026-12-10T10:00:00Z', input: { bugs: 'AB-9' }, result: { fixed: true, canMove: [{ ticket: 'AB-9', to: 'Ready for QA' }] }, ...over })
+  expect(fixedTargetOf([check({})], 'AB-9')).toBe('Ready for QA')
+  expect(fixedTargetOf([check({}), check({ result: { fixed: true, canMove: [{ ticket: 'AB-9', to: 'Done' }] } })], 'AB-9')).toBe('Done')
+  expect(fixedTargetOf([check({ result: { fixed: false, canMove: [{ ticket: 'AB-9', to: 'Ready for QA' }] } })], 'AB-9')).toBeUndefined()
+  expect(fixedTargetOf([check({ kind: 'fix' })], 'AB-9')).toBeUndefined()
+  expect(fixedTargetOf([check({})], 'AB-8')).toBeUndefined()
+  const bug = { ticket: 'AB-9', kind: 'bug' as const, tickets: [] }
+  expect(closeRowsOf(bug, null, { name: 'In Review', type: 'started' }, 'fixed', { ...NO_FACTS, fixedTo: 'Ready for QA' })[0].label).toBe('Move AB-9 to Ready for QA')
+  expect(closeRowsOf(bug, null, { name: 'In Review', type: 'started' }, 'wont-do', { ...NO_FACTS, fixedTo: 'Ready for QA' })[0].label).toBe('Move AB-9 to Canceled')
+  expect(closeRowsOf(bug, null, { name: 'Ready for QA', type: 'started' }, 'fixed', { ...NO_FACTS, fixedTo: 'Ready for QA' }).map((row) => row.id)).toEqual(['archive'])
+  expect(targetState('fixed')).toBe('Done')
 })
 
 test('an alert has its reply, until it was sent', () => {

@@ -1,4 +1,5 @@
 import { type BugTicket, MAX_ROLLOUT_TRIES, type Rollout, rolloutTriesOf, WITH_QA_STATE } from '../hub/automation'
+import { inPlainWords } from '../hub/failureWords'
 import { type Job, jobSummary, waitsForRollout } from '../hub/jobs'
 import { prNumberOfUrl } from '../work/fixProgress'
 import { MAX_TRIES } from './autopilot'
@@ -158,7 +159,7 @@ export const alertParts = (world: World, item: WorkFacts, ticket: { state: strin
   if (item.archived || item.resolvedAt || (ticket && closedTicket(ticket))) return { stage: 'done', candidate: null, finding, prs, finished: true }
   const running = runningOf(item)
   if (running) return out({ ...running, stage: item.step?.name === 'fix' ? 'build' : item.step?.name === 'investigate' ? 'understand' : item.alert ? 'decide' : 'understand' })
-  if (item.step?.status === 'error') return out({ who: 'you', stage: item.alert ? 'decide' : 'understand', urgency: 0, tone: 'stopped', what: 'try again: the last run stopped', sub: item.step.error?.split('\n')[0] ?? '', at: item.step.finishedAt, action: act('Try again', 'retry') })
+  if (item.step?.status === 'error') return out({ who: 'you', stage: item.alert ? 'decide' : 'understand', urgency: 0, tone: 'stopped', what: 'try again: the last run stopped', sub: inPlainWords(item.step.error?.split('\n')[0] ?? ''), at: item.step.finishedAt, action: act('Try again', 'retry') })
   const handed = world.marks.handed[`work:${item.id}`]
   const known = pr === null ? undefined : world.projects.flatMap((project) => project.prs).find((candidate) => candidate.number === pr)
   const state = pr === null ? null : stateOfPr(world, pr)
