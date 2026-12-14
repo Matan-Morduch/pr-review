@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Menu } from '../factory/ui/kit'
 import { closeDraft, draftText, openDraft, takeJustOpened, writeDraft } from '../lib/drafts'
 import { keyLabel, keyPressed, keysOf } from '../lib/settings'
@@ -23,6 +23,11 @@ const shortcut = (id: 'send' | 'askNow') => (keysOf(id) ? ` ${keyLabel(id)}` : '
 export const Composer = ({ draft, placeholder = 'Ask about it, or write what should change', problem, note, onAsk, onAdd, onCancel, more = [] }: Props) => {
   const [text, setText] = useState(() => draftText(draft) ?? '')
   const [focusOnOpen] = useState(() => takeJustOpened(draft))
+  const box = useRef<HTMLDivElement>(null)
+  // Opened near the bottom, the browser shows the text field only: its buttons would be under the bar of a phone.
+  useEffect(() => {
+    if (focusOnOpen) box.current?.scrollIntoView({ block: 'nearest' })
+  }, [focusOnOpen])
   const typed = useRef('')
   typed.current = text
   const change = (next: string) => {
@@ -46,7 +51,7 @@ export const Composer = ({ draft, placeholder = 'Ask about it, or write what sho
   if (!canAdd && !onAsk) return null
   const onSend = canAdd ? onAdd : onAsk
   return (
-    <div className="composer two-verbs">
+    <div className="composer two-verbs" ref={box}>
       <textarea
         autoFocus={focusOnOpen}
         value={text}

@@ -46,7 +46,10 @@ export const PeekSource = ({ peek, source, onClose }: Props) => {
             {peek.path}:{peek.line}
           </span>
           <span className="file-spacer" />
-          <span className="muted">{peek.note ?? 'not changed in this PR'} · Esc closes</span>
+          <span className="muted">{peek.note ?? 'not changed in this PR'}</span>
+          <button type="button" className="link-button" onClick={onClose} title="Close (Esc)">
+            Close
+          </button>
         </header>
         {error && <div className="banner banner-error">Could not read the file: {error}</div>}
         {!file && !error && <div className="muted peek-wait">Reading the file…</div>}
