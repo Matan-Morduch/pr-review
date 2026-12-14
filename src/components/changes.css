@@ -12,7 +12,7 @@
 .layout .btn { font-size: var(--text-body); }
 
 /* Left column */
-.sidebar { position: sticky; top: var(--topbar); align-self: start; max-height: calc(100vh - var(--topbar) - 8px); overflow: hidden auto; padding: 0 var(--sp-8) var(--sp-16) 0; font-size: var(--text-body); }
+.sidebar { position: sticky; top: var(--topbar); align-self: start; max-height: calc(100vh - var(--topbar) - var(--sp-48)); overflow: hidden auto; padding: 0 var(--sp-8) var(--sp-16) 0; font-size: var(--text-body); }
 .sidebar-top { position: sticky; top: 0; z-index: 2; display: flex; gap: var(--sp-8); align-items: center; height: 40px; margin-bottom: var(--sp-8); background: var(--bg); }
 .mode-switch { flex: 1; min-width: 0; }
 .mode-switch .sf-seg { display: flex; }
@@ -47,8 +47,11 @@
 .tree-row:active { background: var(--hover-strong); }
 .tree-row:focus-visible { outline-offset: -2px; }
 .tree-row > .tree-name { flex: 1; line-height: var(--lh); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.section-row > .tree-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; padding-left: calc(var(--depth, 0) * var(--sp-12)); }
-.file-nav .tree-row { padding-left: calc(var(--sp-8) + var(--depth, 0) * var(--sp-12)); }
+.section-row > .tree-name { white-space: normal; overflow-wrap: anywhere; padding-left: calc(var(--depth, 0) * var(--sp-12)); }
+/* What is in a folder starts under the icon of the folder. */
+.file-nav .tree-row { gap: var(--sp-4); padding-left: calc(var(--sp-8) + var(--depth, 0) * var(--sp-16)); }
+.file-nav .tree-name { padding-left: var(--sp-4); }
+.tree-name .code-word { display: inline-block; max-width: 100%; }
 .tree-done .tree-name { color: var(--muted); }
 .section-on, .section-on:hover { background: var(--accent-tint); }
 .section-on .tree-name { color: var(--text); }
@@ -80,6 +83,7 @@
 .section-title h2 > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .section-title h2 > .pill { flex: none; }
 .section-name { flex: 0 1 auto; min-width: 6ch; }
+.section-name wbr { display: none; }
 .section-title h2 > .section-inline-what { flex: 1 1 0; min-width: 120px; font-size: var(--text-body); font-weight: 400; color: var(--muted); }
 .section-inline-what code, .section-way-in code { font: var(--text-code) var(--mono); }
 .section-way-in { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-small); }
@@ -140,7 +144,7 @@
 .file-header .explain-button, .fields-head .explain-button { color: var(--accent); background: none; }
 .file-header .explain-button:hover:not(:disabled), .fields-head .explain-button:hover:not(:disabled) { background: var(--hover); }
 .explain-button .spinner { margin-right: var(--sp-4); }
-.viewed-toggle { display: inline-flex; gap: var(--sp-8); align-items: center; justify-content: flex-end; flex: none; min-width: 148px; height: var(--control-height); padding: 0 var(--sp-8); border-radius: var(--r-small); font-size: var(--text-small); cursor: pointer; user-select: none; transition: background var(--fast); }
+.viewed-toggle { display: inline-flex; gap: var(--sp-8); align-items: center; justify-content: flex-end; flex: none; min-width: 164px; height: var(--control-height); padding: 0 var(--sp-8); border-radius: var(--r-small); font-size: var(--text-small); cursor: pointer; user-select: none; transition: background var(--fast); }
 .viewed-toggle:hover { background: var(--hover); }
 .viewed-toggle input { width: 14px; height: 14px; margin: 0; accent-color: var(--accent-fill); }
 .viewed-toggle:has(input:disabled) { color: var(--muted); cursor: default; }
@@ -150,6 +154,12 @@
 .md-switch button { min-height: 24px; padding: 0 var(--sp-8); border-radius: var(--r-small); font-size: var(--text-small); color: var(--muted); }
 .md-switch button:hover { color: var(--text); }
 .md-switch button.md-switch-on { background: var(--control-hover); color: var(--text); }
+
+/* A document in a file starts where the name of the file does, and its titles are smaller than the title of the page. */
+.file > .md-doc { padding-left: calc(var(--sp-32) + var(--sp-12)); }
+.file > .md-doc > * { max-width: 880px; }
+.file > .md-doc h1 { font-size: var(--text-title); }
+.file > .md-doc h2 { font-size: var(--text-section); }
 
 /* Lines. Read for hours: one size, one height, quiet bands, and colour only where something changed. */
 .file-body, .thread-snippet, .peek-body { --gutter: calc(88px * var(--fs)); }
@@ -305,7 +315,7 @@
 .app-focus .layout main { min-height: 100vh; }
 .app-focus :is(.section-head, .sidebar-top) { height: 56px; padding-top: var(--sp-8); }
 .app-focus .section-view { --section-head: 56px; }
-.app-focus-files .layout { padding-top: 0; padding-right: var(--sp-48); }
+.app-focus-files .layout { padding-top: 0; padding-right: calc(var(--sp-48) + var(--sp-12)); }
 .app-focus-files .layout-wide { padding-left: calc(var(--sp-48) + var(--sp-12)); }
 
 @media (max-width: 1000px) {
@@ -334,6 +344,8 @@
   .page > .layout .section-head .section-title { display: block; order: -1; flex: 1 1 100%; }
   .section-title h2 { flex-wrap: wrap; }
   .section-title h2 > *, .section-title h2 > .section-inline-what { white-space: normal; overflow-wrap: anywhere; }
+  .section-name wbr { display: inline; }
+  .section-name .code-word { display: inline-block; max-width: 100%; }
   .section-title h2 > .section-name { flex: 0 1 auto; }
   .section-title h2 > .section-inline-what { flex: 1 1 100%; }
   .section-facts { margin-top: var(--sp-8); grid-template-columns: minmax(0, 1fr); gap: 0; }
@@ -366,6 +378,8 @@
   .layout .file-header .explain-button { min-width: 44px; padding: 0; text-align: left; }
   .viewed-toggle { min-width: 0; margin-left: auto; padding: 0; }
   .page .inline-comments { padding-inline: var(--sp-16); }
+  .app-focus .inline-resize { display: none; }
+  .file > .md-doc { padding-inline: var(--sp-16); }
   .explain-box { padding: 0 var(--sp-16) var(--sp-12); }
   .explain-label { min-height: 44px; margin: 0 0 0 calc(-1 * var(--sp-8)); }
   .fields-box .fields-table, .fields-box .fields-table :is(tbody, tr, td) { display: block; width: auto; }

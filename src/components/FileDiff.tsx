@@ -393,15 +393,6 @@ export const FileDiff = memo(function FileDiff({
           {copied ? <CheckIcon size={16} /> : <CopyIcon size={16} />}
         </button>
         <span className="file-spacer" />
-        {file.status !== 'modified' && <span className={`status status-${file.status}`}>{file.status}</span>}
-        {stat.additions + stat.deletions > 0 && (
-          <>
-            <span className="stat" title={sourceLines ? `In this step. The whole file: +${file.additions} -${file.deletions}` : undefined}>
-              <span className="add">+{stat.additions}</span> <span className="del">-{stat.deletions}</span>
-            </span>
-            <DiffStat {...stat} />
-          </>
-        )}
         {readable && (
           <span className="md-switch" role="group" aria-label="How to show this markdown file">
             <button className={reading ? 'md-switch-on' : ''} aria-pressed={reading} onClick={() => setMarkdownView('read')} title="Show the file as a formatted document">
@@ -411,6 +402,15 @@ export const FileDiff = memo(function FileDiff({
               Changes
             </button>
           </span>
+        )}
+        {file.status !== 'modified' && <span className={`status status-${file.status}`}>{file.status}</span>}
+        {stat.additions + stat.deletions > 0 && (
+          <>
+            <span className="stat" title={sourceLines ? `In this step. The whole file: +${file.additions} -${file.deletions}` : undefined}>
+              <span className="add">+{stat.additions}</span> <span className="del">-{stat.deletions}</span>
+            </span>
+            <DiffStat {...stat} />
+          </>
         )}
         {explain && (
           <ActionButton

@@ -56,7 +56,6 @@ export const FileTree = memo(function FileTree({ files, progress, onSelect }: Pr
           onClick={() => onSelect(node.index)}
           title={node.path}
         >
-          <span className="tree-chevron" />
           <span className={`tree-icon tree-${files[node.index].status}`}>
             <FileDiffIcon size={16} />
           </span>
