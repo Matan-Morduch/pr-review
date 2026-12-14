@@ -146,15 +146,23 @@ export const Segmented = <Value extends string>({ choices, value, onChange, labe
   )
 }
 
-export const Chips = <Value extends string>({ choices, on, onToggle, label }: { choices: Choice<Value>[]; on: ReadonlySet<Value>; onToggle: (value: Value) => void; label: string }) => (
-  <div className="sf-chips" role="group" aria-label={label}>
-    {choices.map((choice) => (
-      <button key={choice.value} type="button" className="sf-chip" aria-pressed={on.has(choice.value)} disabled={choice.disabled} onClick={() => onToggle(choice.value)}>
-        {choice.label}
-      </button>
-    ))}
-  </div>
-)
+// With `line` the chips stay on one line on a phone and scroll sideways, with the first one that is on in sight.
+export const Chips = <Value extends string>({ choices, on, onToggle, label, line }: { choices: Choice<Value>[]; on: ReadonlySet<Value>; onToggle: (value: Value) => void; label: string; line?: boolean }) => {
+  const box = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const chosen = box.current?.querySelector<HTMLElement>('[aria-pressed="true"]')
+    if (line && box.current && chosen) box.current.scrollLeft = chosen.offsetLeft - (box.current.clientWidth - chosen.offsetWidth) / 2
+  }, [line])
+  return (
+    <div ref={box} className={line ? 'sf-chips sf-chips-line' : 'sf-chips'} role="group" aria-label={label}>
+      {choices.map((choice) => (
+        <button key={choice.value} type="button" className="sf-chip" aria-pressed={on.has(choice.value)} disabled={choice.disabled} onClick={() => onToggle(choice.value)}>
+          {choice.label}
+        </button>
+      ))}
+    </div>
+  )
+}
 
 export const Switch = ({ on, label, onChange, disabled }: { on: boolean; label: string; onChange: (on: boolean) => unknown; disabled?: boolean }) => (
   <button type="button" role="switch" aria-checked={on} aria-label={label} className="sf-switch" disabled={disabled} onClick={() => void onChange(!on)} />

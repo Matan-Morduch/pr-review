@@ -117,7 +117,7 @@ export const CHECKS = {
         return gaps.filter(({ gap }) => !good.some((one) => Math.abs(one - gap) <= 0.6)).map(({ part, gap }) => `${gap.toFixed(1)}px before ${name(part.element)}, should be ${good.map((one) => Math.round(one * 10) / 10).join(' or ')}`)
       })
     }, { inside, allowed }),
-  // Inside one list: the marks, the titles and the last buttons line up, and rows with the same number of lines are equally high.
+  // Inside one list: the marks, the titles and the last buttons line up (a button without a background by its text), and rows with the same number of lines are equally high.
   rows: (page, { list = '.sf-group', row = '.sf-row', title = '.sf-row-title', mark = '.sf-mark', indent = true } = {}) =>
     page.evaluate(({ list, row, title, mark, indent }) => {
       const { seen, name } = window.__ui
@@ -126,7 +126,7 @@ export const CHECKS = {
         const rows = [...group.querySelectorAll(row)].filter((one) => seen(one) && one.closest(list) === group)
         const flat = rows.filter((one) => !indent || !getComputedStyle(one).getPropertyValue('--depth').trim())
         for (const [what, side, selector] of [['mark', 'left', `:scope > ${mark}`], ['title', 'left', title], ['actions', 'right', ':scope > .sf-row-actions > :last-child']]) {
-          const found = flat.flatMap((one) => { const part = one.querySelector(selector); return part && seen(part) && (side === 'left' || Math.abs(part.getBoundingClientRect().top - one.getBoundingClientRect().top) < one.offsetHeight / 2 || window.innerWidth > 760) ? [{ part, at: part.getBoundingClientRect()[side] }] : [] })
+          const found = flat.flatMap((one) => { const part = one.querySelector(selector); const inset = part?.matches('.sf-btn.ghost') && side === 'right' ? Number.parseFloat(getComputedStyle(part).paddingRight) : 0; return part && seen(part) && (side === 'left' || Math.abs(part.getBoundingClientRect().top - one.getBoundingClientRect().top) < one.offsetHeight / 2 || window.innerWidth > 760) ? [{ part, at: part.getBoundingClientRect()[side] - inset }] : [] })
           const first = found[0]
           for (const { part, at } of found.slice(1)) if (Math.abs(at - first.at) > 0.6) out.push(`${what} ${name(part)} ${side} ${at.toFixed(1)}, the first row ${first.at.toFixed(1)}`)
         }
