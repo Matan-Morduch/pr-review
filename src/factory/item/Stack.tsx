@@ -182,10 +182,14 @@ const PlanSheet = ({ item, onClose }: { item: ItemDetail; onClose: () => void })
   )
 }
 
+// More finished tickets than this are one line.
+const FOLD_FROM = 5
+
 export const Stack = ({ item, act, updating, setUpdating }: { item: ItemDetail; act: (action: ItemAction) => unknown; updating: boolean; setUpdating: (on: boolean) => void }) => {
   const [view, setView] = useKept(item.id, 'stack', 'tree')
   const [tickets, setTickets] = useKept(item.id, 'tickets', item.tickets.length > 2 && item.rows.length > 12 ? 'on' : 'off')
   const [filters, setFilters] = useKept(item.id, 'filters', '')
+  const [mergedOpen, setMergedOpen] = useKept(item.id, 'merged-open', '')
   const on = new Set(filters.split(',').filter((name): name is RowFilter => name in ROW_FILTERS))
   const counts = (Object.keys(ROW_FILTERS) as RowFilter[]).map((name) => ({ name, count: item.rows.filter((row) => row.filter === name).length })).filter(({ count }) => count > 0)
   if (item.rows.length === 0) return null
@@ -205,6 +209,24 @@ export const Stack = ({ item, act, updating, setUpdating }: { item: ItemDetail; 
       ))}
     </ul>
   )
+  const apart = item.independent.map(names)
+  const sideBySide = (found: StackRow[]) => (
+    <Strip
+      key={found.map((row) => row.id).join()}
+      title="Review side by side:"
+      action={
+        <button type="button" className="sf-btn" onClick={() => found.forEach((row) => row.href && window.open(row.href, '_blank', 'noreferrer'))}>
+          Open {found.length === 2 ? 'both' : `all ${found.length}`}
+        </button>
+      }
+    >
+      {found.map(nameOf).join(found.length === 2 ? ' and ' : ', ')} do not depend on each other.
+    </Strip>
+  )
+  const ticketGroup = (ticket: string | null) => <TicketGroup key={ticket ?? 'own'} ticket={ticket} rows={ownTree(rows.filter((row) => ticketOf(row) === ticket))} item={item} act={act} />
+  const finished = groups.filter(mergedIn)
+  const folds = finished.length > FOLD_FROM
+  const finishedPrs = rows.filter((row) => finished.includes(ticketOf(row))).length
   return (
     <section aria-label="Stack" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <div className="sf-section-head">
@@ -242,33 +264,39 @@ export const Stack = ({ item, act, updating, setUpdating }: { item: ItemDetail; 
         ))
       ) : tickets === 'on' && prs > 0 ? (
         <ul className="sf-group sf-lines">
-          {groups.map((ticket) => (
-            <TicketGroup key={ticket ?? 'own'} ticket={ticket} rows={ownTree(rows.filter((row) => ticketOf(row) === ticket))} item={item} act={act} />
-          ))}
+          {groups.filter((ticket) => !folds || !finished.includes(ticket)).map(ticketGroup)}
+          {folds && (
+            <li className="sf-row sf-ticket-head">
+              <Mark tone="done" />
+              <div>
+                <div className="sf-row-head">
+                  <span className="sf-row-title">{finished.length} tickets with every PR merged</span>
+                </div>
+                <div className="sf-row-detail">{finishedPrs} PRs</div>
+              </div>
+              <div className="sf-row-actions">
+                <button type="button" className="sf-btn ghost" aria-expanded={mergedOpen === 'yes'} aria-label={`${mergedOpen === 'yes' ? 'Hide' : 'Show'} the merged tickets`} onClick={() => setMergedOpen(mergedOpen === 'yes' ? '' : 'yes')} data-repeat>
+                  {mergedOpen === 'yes' ? 'Hide' : 'Show'}
+                </button>
+              </div>
+            </li>
+          )}
+          {folds && mergedOpen === 'yes' && finished.map(ticketGroup)}
         </ul>
       ) : (
         list(rows, false)
       )}
-      {item.independent.map((group) => {
-        const found = names(group)
-        return (
-          <Strip
-            key={group.join()}
-            title="Review side by side:"
-            action={
-              <button type="button" className="sf-btn" onClick={() => found.forEach((row) => row.href && window.open(row.href, '_blank', 'noreferrer'))}>
-                Open {found.length === 2 ? 'both' : `all ${found.length}`}
-              </button>
-            }
-          >
-            {found.map(nameOf).join(found.length === 2 ? ' and ' : ', ')} do not depend on each other.
-          </Strip>
-        )
-      })}
       {item.behind && (
         <Strip title={item.behind.plan[0].merged ? `${item.behind.plan[0].label} still sits on a merged pull request.` : `${item.behind.plan[0].label} sits on an old ${item.behind.plan[0].onto}.`} action={<Btn onClick={() => setUpdating(true)}>Update the stack…</Btn>}>
           {item.behind.plan.length > 1 ? `${item.behind.plan.length} PRs move.` : ''}
         </Strip>
+      )}
+      {apart.length === 1 && sideBySide(apart[0])}
+      {apart.length > 1 && (
+        <details className="sf-apart">
+          <summary>{apart.length} groups you can review side by side: they do not depend on each other</summary>
+          {apart.map(sideBySide)}
+        </details>
       )}
       {updating && item.behind && <PlanSheet item={item} onClose={() => setUpdating(false)} />}
     </section>

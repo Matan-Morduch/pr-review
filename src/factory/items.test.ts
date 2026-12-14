@@ -219,6 +219,8 @@ describe('verify and close', () => {
     const calm = [pr(1, { status: 'review' })]
     expect(item({ projects: [project(calm)], waits: [wait] }).next.text).toBe('Waiting: Product answers 2 questions')
     expect(item({ projects: [project(calm)], waits: [{ ...wait, state: 'answered', reply: { who: 'Noa', at: ago(1), text: 'No', label: 'other' } }] }).next.text).toBe('Next: you, read the answer from Noa')
+    const asks = item({ projects: [project([pr(1, { status: 'asks' })])], waits: [wait] }).next
+    expect(asks).toMatchObject({ who: 'you', sub: expect.stringContaining('waiting: Product answers 2 questions') })
   })
 })
 

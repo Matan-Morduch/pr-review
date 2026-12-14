@@ -4,6 +4,8 @@
 .sf-bar .sf-open { margin-left: auto; width: min(340px, 50vw); background: var(--sf-control); border-radius: 7px; padding: 4px 12px; color: #c7c7cc; text-align: left; min-height: 30px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sf-bar .sf-btn { background: transparent; padding-inline: 8px; }
 .sf-side { background: var(--sf-side); border-right: 1px solid #000; padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
+/* The four places stay; the projects scroll under them. */
+@media (min-height: 500px) { .sf-side > .sf-projects { flex: 1 1 auto; min-height: 0; overflow-y: auto; } .sf-side > :not(.sf-projects) { flex: none; } }
 .sf-side > a { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border-radius: 7px; color: var(--sf-text); text-decoration: none; }
 .sf-side > a:hover { background: rgb(120 120 128 / 22%); }
 .sf-side > a[aria-current='page'] { background: var(--sf-control); }

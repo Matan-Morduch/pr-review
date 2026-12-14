@@ -87,7 +87,7 @@
 .sf-sheet.sf-wide { width: min(720px, 100%); }
 .sf-sheet h2 { font-size: 1.1em; margin: 0; }
 .sf-sheet .sf-group, .sf-sheet .sf-card { background: #363638; }
-.sf-sheet-actions { display: flex; justify-content: flex-end; gap: 8px; position: sticky; bottom: -18px; background: inherit; padding: 10px 0 18px; margin-bottom: -18px; }
+.sf-sheet-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; position: sticky; bottom: -18px; background: inherit; padding: 10px 0 18px; margin-bottom: -18px; }
 .sf-field { display: flex; flex-direction: column; gap: 4px; }
 .sf :is(input:not([type='checkbox'], [type='radio']), textarea, select) { background: #1c1c1e; color: var(--sf-text); border: 1px solid #5a5a5e; border-radius: 7px; padding: 6px 10px; font: inherit; width: 100%; }
 .sf-menu { position: relative; display: inline-block; }
