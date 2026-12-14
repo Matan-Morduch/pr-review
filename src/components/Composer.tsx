@@ -92,7 +92,7 @@ export const Composer = ({ draft, placeholder = 'Ask about it, or write what sho
         )}
         {onAsk && (
           <ActionButton className="btn" onClick={() => submit(onAsk)} disabled={empty} title={`Claude answers now and changes nothing. When its session is busy, a copy of it answers.${shortcut('askNow')}`}>
-            Ask
+            Ask<span className="composer-key">{shortcut('askNow')}</span>
           </ActionButton>
         )}
         {canAdd && <ActionButton className="btn" onClick={() => submit(onAdd)} disabled={empty} title="A request for Claude. It goes with your next Send review.">

@@ -91,7 +91,7 @@ export const SHORTCUTS = define({
     text: 'In a box with Ask and Add to review it adds to the review. In other boxes it saves or sends.',
     keys: combo('Enter', { meta: true }),
   },
-  askNow: { group: 'Writing', title: 'Ask', text: 'In a box with Ask and Add to review: Claude answers now and changes nothing.', keys: combo('Enter', { meta: true, shift: true }) },
+  askNow: { group: 'Writing', title: 'Ask', text: 'In a box with Ask and Add to review: Claude answers now and changes nothing.', keys: combo('Enter', { alt: true }) },
 })
 
 export type ShortcutId = keyof typeof SHORTCUTS
