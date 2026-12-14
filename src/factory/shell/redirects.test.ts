@@ -44,6 +44,14 @@ describe('old addresses', () => {
   })
 })
 
+describe('an address nothing opens', () => {
+  it('leads to the Inbox, not to the old pages', () => {
+    for (const odd of ['?at=autopilot', '?at=', '?item=<b>']) expect(redirectOf(odd)).toBe('?at=inbox')
+    expect(redirectOf('?at=autopilot&old=1')).toBeNull()
+    expect(redirectOf('?at=work&view=pulls')).toBeNull()
+  })
+})
+
 describe('the way back to an old page', () => {
   const item = (id: string, over: { ticket?: string; project?: string; workId?: string } = {}) => ({ id, ticket: null, project: null, workId: null, ...over })
   it('is the page that leads to the same item today', () => {
