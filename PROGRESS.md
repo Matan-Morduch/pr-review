@@ -75,3 +75,8 @@
 
 - Read everything (goals, code, sandbox). Homebox has room (12 cores, 55 GB free): workers run here.
 - Plan: (A) real reads for `copy` first, because it shows the real problems; in parallel (B) remove WIP backups, (C) project names + sub-tickets + Inbox filter, (D) sidebar Projects tree, (E) `scale` seed, (F) merged PR reads as finished. Then walk every page on copy and scale with screenshots, BUGS.md, fixes, speed, soak, READY, DONE2.
+
+- #128 merged: `copy` reads the real GitHub and Linear (`server/sandbox/realReads.ts`), every write faked and logged as "faked write"; proof in `src/lib/realReads.test.ts`. The Linear key is read in place from the live config.json at start (read only, never copied). `preview.sh copy|seed|scale`; `real.sh start <port>` for workers. Answers cached 10 min (shared GitHub limit).
+- `~/factory/BUGS.md` started (15 bugs from the first walk on real data, screenshots /tmp/r2/copy0). `~/factory/walk.mjs` = screenshot walker. `~/factory/BRIEF2.md` = brief for round 2 workers.
+- Workers running as subagents of this run (worktrees of the same name): no-backups 5321, names 5322, sidebar 5323, scale 5324, merged-pr 5325, pages 5326 (Work, item, Activity readable on real data). If this run dies: look at each worktree and `gh pr list --state all`, then continue the slice.
+- NEXT for the orchestrator: machines on `copy` should not say "No clone found" (bug 14); then review merged work on the preview, walk copy + scale at both widths.
