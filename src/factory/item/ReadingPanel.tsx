@@ -4,7 +4,7 @@ import { MarkdownDoc } from '../../components/Markdown'
 import { useBugDetail } from '../../hub/bugDetail'
 import { timeAgo } from '../../lib/time'
 import type { DesignBoard, StepName } from '../../work/work'
-import { Btn, Label, Row, Segmented, Sheet } from '../ui/kit'
+import { Btn, Label, Loading, Problem, Row, Segmented, Sheet } from '../ui/kit'
 import { useLoaded } from '../settings/parts'
 import { type PageId, planStepsOf, readingOf } from './reading'
 import './reading.css'
@@ -27,8 +27,8 @@ export const Board = ({ work, board }: { work: WorkView; board: DesignBoard }) =
 
 const Ticket = ({ id }: { id: string }) => {
   const loaded = useBugDetail(id)
-  if (loaded.state === 'loading') return <p className="sf-muted">Reading the ticket from Linear…</p>
-  if (loaded.state === 'failed') return <p role="alert">The ticket could not be read: {loaded.reason}</p>
+  if (loaded.state === 'loading') return <Loading>Reading the ticket from Linear…</Loading>
+  if (loaded.state === 'failed') return <Problem>The ticket could not be read: {loaded.reason}</Problem>
   const { bug } = loaded
   if (!bug) return <p className="sf-muted">Linear is not connected, or the ticket is gone.</p>
   return (
@@ -100,8 +100,8 @@ const Understood = ({ work }: { work: WorkView }) => {
 const SpecFile = ({ work, name }: { work: WorkView; name: 'spec' | 'tasks' | 'split' }) => {
   const [load] = useState(() => () => fetchWorkSpec(work.id))
   const { data, error } = useLoaded(load)
-  if (error) return <p role="alert">{error}</p>
-  return data ? <MarkdownDoc text={data[name] || 'Not written yet.'} /> : <p className="sf-muted">Reading it from {work.machineName}…</p>
+  if (error) return <Problem>{error}</Problem>
+  return data ? <MarkdownDoc text={data[name] || 'Not written yet.'} /> : <Loading>Reading it from {work.machineName}…</Loading>
 }
 
 const Check = ({ work }: { work: WorkView }) => {

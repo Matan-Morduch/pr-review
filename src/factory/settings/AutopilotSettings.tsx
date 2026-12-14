@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { type ActionId, type Level, type Levels, type Limits, rowOf } from '../autopilot'
 import type { WorkHours } from '../sendQueue'
 import { call, useResource } from '../shell/api'
-import { Btn, Chips, Group, Label, Pill, Row, Segmented, Switch } from '../ui/kit'
+import { Btn, Chips, Group, Label, Loading, Pill, Row, Segmented, Switch, Trouble } from '../ui/kit'
 import { Field, FormSheet, saveOr } from './parts'
 
 interface Autopilot {
@@ -84,7 +84,7 @@ export const AutopilotSettings = () => {
   const { data, error, reload } = useResource<Autopilot>('/autopilot')
   const [open, setOpen] = useState<'hours' | 'limits' | null>(null)
   const [asking, setAsking] = useState<{ text: string; standalone: Standalone } | null>(null)
-  if (!data) return error ? <p className="sf-problem">■ Autopilot could not be read: {error}</p> : null
+  if (!data) return error ? <Trouble title="Autopilot could not be read." error={error} /> : <Loading />
   const put = async (change: Change) => {
     await call('/autopilot', change, 'PUT')
     await reload()

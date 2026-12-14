@@ -78,8 +78,24 @@ export const RunSheet = ({ id, onChange }: { id: string; onChange: () => unknown
       const { text } = await call<{ text: string | null }>('/activity/take-back', { id })
       if (text) write([text, draft].filter(Boolean).join('\n\n'))
     })
+  const close = () => openPage(searchWith({ run: null }))
   return (
-    <Sheet title={run ? runTitle(run) : 'Run'} wide onClose={() => openPage(searchWith({ run: null }))}>
+    <Sheet title={run ? runTitle(run) : 'Run'} wide onClose={close} actions={
+      <>
+        {run && <LinkBtn href={run.href}>{placeOfRun(id).type === 'pr' ? 'Open the pull request' : 'Open its page'}</LinkBtn>}
+        {run && (run.can.retry || busy) && (
+          <Btn disabled={!run.can.retry} title={run.can.retry ? undefined : 'Stop it first'} onClick={() => act(() => call('/activity/retry', { id }))}>
+            Retry
+          </Btn>
+        )}
+        {run?.can.stop && (
+          <Btn look="danger" busyText="Stopping…" onClick={() => act(() => call('/activity/stop', { id }))}>
+            Stop
+          </Btn>
+        )}
+        <Btn onClick={close}>Done</Btn>
+      </>
+    }>
       <div className="act-head">
         {tag && <Pill tone={tag.tone}>{tag.text}</Pill>}{' '}
         <span className="sf-muted">{run ? <PlaceLine place={placeOfRunRow(run, places)} title={runTitle(run)}>{runDetail(run, now)}</PlaceLine> : data ? 'ended more than a day ago' : 'Loading…'}</span>
@@ -146,7 +162,7 @@ export const RunSheet = ({ id, onChange }: { id: string; onChange: () => unknown
           </Btn>
         </div>
       )}
-      {run && (
+      {run && (busy || hasSession) && (
         <div className="act-foot">
           {busy && <span className="sf-muted">Stop keeps the transcript.</span>}
           {hasSession && (
@@ -154,19 +170,6 @@ export const RunSheet = ({ id, onChange }: { id: string; onChange: () => unknown
               {session ? 'Only this turn' : 'The whole session'}
             </Btn>
           )}
-          <div className="sf-right">
-            <LinkBtn href={run.href}>{placeOfRun(id).type === 'pr' ? 'Open the pull request' : 'Open its page'}</LinkBtn>
-            {(run.can.retry || busy) && (
-              <Btn disabled={!run.can.retry} title={run.can.retry ? undefined : 'Stop it first'} onClick={() => act(() => call('/activity/retry', { id }))}>
-                Retry
-              </Btn>
-            )}
-            {run.can.stop && (
-              <Btn look="danger" busyText="Stopping…" onClick={() => act(() => call('/activity/stop', { id }))}>
-                Stop
-              </Btn>
-            )}
-          </div>
         </div>
       )}
     </Sheet>

@@ -6,7 +6,7 @@ import { type HubPr, keepingPrs, type RestackStep } from '../../hub/hub'
 import { call } from '../shell/api'
 import type { ItemAction, ItemDetail, RowFilter, StackRow, TicketRow } from '../itemTypes'
 import { ROW_FILTERS, STAGE_LABEL, STAGES } from '../itemTypes'
-import { Btn, Chips, Label, LinkBtn, Mark, Pill, Segmented, Sheet, showToast, Strip, Switch } from '../ui/kit'
+import { Btn, Chips, Label, LinkBtn, Mark, Pill, Problem, Segmented, Sheet, showToast, Strip, Switch } from '../ui/kit'
 import { stackPrs, updatePlan } from '../itemFeature'
 import { NamedTicket } from '../ui/ProjectPath'
 import { useKept } from './store'
@@ -173,11 +173,11 @@ const PlanSheet = ({ item, onClose }: { item: ItemDetail; onClose: () => void })
       </span>
       <span className="sf-muted">{session ? `Runs in the session of ${numberOf(session.ref)}. ` : ''}If it is busy, the update waits its turn and starts by itself. A conflict it cannot resolve safely stops it there, and a branch somebody else pushed to is skipped.</span>
       {session === null && refs[0] && (
-        <span role="alert">
+        <Problem>
           None of these pull requests has a Claude session yet. <a href={`?pr=${encodeURIComponent(refs[0])}`}>Open {numberOf(refs[0])}</a> and choose one first.
-        </span>
+        </Problem>
       )}
-      {failure && <span role="alert">{failure}</span>}
+      <Problem>{failure}</Problem>
     </Sheet>
   )
 }

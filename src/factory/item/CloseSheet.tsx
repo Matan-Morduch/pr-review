@@ -3,7 +3,7 @@ import { type CloseRow, type CloseRun, type Outcome, outcomesOf } from '../close
 import { failedRows } from '../rowRun'
 import type { ItemDetail } from '../itemTypes'
 import { call, useResource } from '../shell/api'
-import { Btn, Pill, Segmented, Sheet } from '../ui/kit'
+import { Btn, Loading, Pill, Problem, Segmented, Sheet } from '../ui/kit'
 import { readKept, saveKept } from './store'
 import { RESULT_TONE, resultText, useSheetKey } from './sheets'
 
@@ -70,23 +70,23 @@ export const CloseSheet = ({ item, onClose, onDone, openReport }: { item: ItemDe
     >
       {item.ticket && <span className="sf-muted">{item.ticket}</span>}
       {!run && <Segmented label="How it ended" value={outcome} onChange={setOutcome} choices={outcomesOf(item.kind)} />}
-      {!rows && !answer.error && <span className="sf-muted">Checking the ticket…</span>}
-      <div>
+      {!rows && !answer.error && <Loading>Checking the ticket…</Loading>}
+      <ul className="sf-group" hidden={shown.length === 0}>
         {shown
           .filter((row) => !run || run.rows.includes(row.id))
           .map((row) => {
             const result = run?.results[row.id]
             return (
-              <div key={row.id} className="sf-check">
+              <li key={row.id} className="sf-check">
                 <input type="checkbox" id={`close-${row.id}`} checked={isOn(row)} disabled={run !== null} onChange={(event) => setPicked({ ...picked, [row.id]: event.target.checked })} />
                 <label htmlFor={`close-${row.id}`}>{row.label}</label>
                 <span className="sf-right">
                   {result ? <Pill tone={RESULT_TONE[result.state]}>{resultText(result, row.id === 'reply' ? 'Posted' : /^(flag|repair):/.test(row.id) ? 'Ticked' : row.id.startsWith('cancel:') ? 'Canceled' : 'Finished')}</Pill> : <span className="sf-muted">{run ? (row.id === 'archive' ? 'after the rest' : 'waiting') : row.note}</span>}
                 </span>
-              </div>
+              </li>
             )
           })}
-      </div>
+      </ul>
       {!run && shown.some((row) => row.id === 'reply' && isOn(row)) && (
         <label className="sf-field">
           <span className="sf-muted">The reply, posted as you</span>
@@ -95,7 +95,7 @@ export const CloseSheet = ({ item, onClose, onDone, openReport }: { item: ItemDe
       )}
       {answer.data?.ticketState && !run && <span className="sf-muted">Ticket state checked just now: {answer.data.ticketState}</span>}
       {openReport && !run && <Btn look="ghost" onClick={openReport}>What is still open</Btn>}
-      {(failure ?? answer.error) && <span role="alert">{failure ?? answer.error}</span>}
+      <Problem>{failure ?? answer.error}</Problem>
     </Sheet>
   )
 }

@@ -1,7 +1,7 @@
 import { openPage } from '../../lib/pageHistory'
 import { call, useResource } from '../shell/api'
 import { placeLink, prLink } from '../shell/routes'
-import { Btn, Empty, LinkBtn, showToast, Title } from '../ui/kit'
+import { Btn, Empty, LinkBtn, Loading, showToast, Title, Trouble } from '../ui/kit'
 import type { FoldedStep } from './foldAudit'
 import './foldCheck.css'
 
@@ -19,7 +19,7 @@ export const FoldCheckPage = () => {
     return (
       <div className="sf-page">
         <Title title="Check a folded step" />
-        {error ? <p role="alert">{error}</p> : data ? <Empty title="Nothing to check">Once a day one folded step comes to the Inbox. <a href={inbox}>Back to the Inbox</a></Empty> : <p className="sf-muted">Loading…</p>}
+        {error ? <Trouble error={error} /> : data ? <Empty title="Nothing to check">Once a day one folded step comes to the Inbox. <a href={inbox}>Back to the Inbox</a></Empty> : <Loading />}
       </div>
     )
   const [repo, number] = audit.pr.split('#')

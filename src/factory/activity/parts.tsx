@@ -29,12 +29,7 @@ export const tried = async (work: () => Promise<unknown>, said?: string): Promis
   }
 }
 
-export const Trouble = ({ error }: { error: string | null }) =>
-  error ? (
-    <div className="sf-card act-trouble" role="alert">
-      ■ {error}
-    </div>
-  ) : null
+export { Trouble } from '../ui/kit'
 
 export const searchWith = (changes: Record<string, string | null>): string => {
   const params = new URLSearchParams(window.location.search)

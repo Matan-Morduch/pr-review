@@ -6,7 +6,7 @@ import { STANDALONE } from './autopilotWork'
 import type { ProposalCard } from './proposals'
 import type { WorkHours } from './sendQueue'
 import { call, useResource } from './shell/api'
-import { Btn, Group, Label, Row, Segmented, Sheet, Strip, Switch } from './ui/kit'
+import { Btn, Group, Label, Loading, Problem, Row, Segmented, Sheet, Strip, Switch } from './ui/kit'
 import './autopilotTable.css'
 
 export interface AutopilotStatus {
@@ -29,8 +29,6 @@ const daysText = (days: number[]): string => {
 }
 
 const reasonOf = (failure: unknown) => (failure instanceof Error ? failure.message : String(failure))
-
-const Problem = ({ text }: { text: string | null }) => (text ? <div role="alert" className="apt-problem">{text}</div> : null)
 
 export const limitsText = ({ limits }: Pick<AutopilotStatus, 'limits'>): string => `Daily limits · ${limits.runsPerDay} runs, $${limits.budgetPerDay}`
 export const hoursText = (hours: WorkHours): string => `Messages leave ${daysText(hours.days)}, ${hours.from} to ${hours.to}`
@@ -56,7 +54,7 @@ export const LimitsSheet = ({ status, onSaved, onClose }: { status: AutopilotSta
       onClose={onClose}
       actions={
         <>
-          <Btn look="ghost" onClick={onClose}>
+          <Btn onClick={onClose}>
             Cancel
           </Btn>
           <Btn look="primary" busyText="Saving…" onClick={save}>
@@ -94,7 +92,7 @@ export const LimitsSheet = ({ status, onSaved, onClose }: { status: AutopilotSta
           <input id={`${id}-to`} type="time" value={hours.to} onChange={(event) => setHours({ ...hours, to: event.target.value })} />
         </label>
       </div>
-      <Problem text={problem} />
+      <Problem>{problem}</Problem>
     </Sheet>
   )
 }
@@ -178,7 +176,7 @@ export const AutopilotTable = ({ project, titled = true, onChanged }: { project:
       current = false
     }
   }, [asked, project])
-  if (!data || !saved) return <div className="sf apt">{error ? <Problem text={error} /> : <div className="sf-muted">Loading Autopilot…</div>}</div>
+  if (!data || !saved) return <div className="sf apt">{error ? <Problem>{error}</Problem> : <Loading>Loading Autopilot…</Loading>}</div>
 
   const policy = { on: draft.on ?? saved.on, levels: { ...saved.levels, ...draft.levels } }
   const save = () =>
@@ -253,7 +251,7 @@ export const AutopilotTable = ({ project, titled = true, onChanged }: { project:
           </Strip>
         </div>
       )}
-      <Problem text={problem} />
+      <Problem>{problem}</Problem>
       <div className="sf-next">
         <div>
           <b>{limitsText(data)}</b>

@@ -1,6 +1,5 @@
 .sf-inbox-answer { display: flex; flex-direction: column; gap: var(--sp-8); margin-top: var(--sp-8); color: var(--text); font-size: inherit; }
-.sf-inbox-answer p { color: var(--red); margin: 0; }
-.sf-snooze-choices { display: flex; flex-wrap: wrap; gap: var(--sp-8); margin: var(--sp-12) 0; }
+.sf-snooze-choices { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
 .sf-on-hover { display: none; gap: var(--sp-8); }
 .sf-row:is(:hover, :focus-within, .selected) .sf-on-hover { display: inline-flex; }
 @media (hover: none) { .sf-on-hover { display: none !important; } }

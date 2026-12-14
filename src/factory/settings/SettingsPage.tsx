@@ -4,7 +4,7 @@ import { useSharedSettings } from '../../lib/settings'
 import { START_QUIET_HOURS } from '../quietHours'
 import { go } from '../shell/Shell'
 import { placeLink } from '../shell/routes'
-import { Btn, Empty, Title } from '../ui/kit'
+import { Btn, Loading, Problem, Title, Trouble } from '../ui/kit'
 import { Device } from './Device'
 import { General } from './General'
 import { InboxSection } from './InboxSection'
@@ -56,14 +56,14 @@ export const SettingsPage = ({ section }: { section: string }) => {
   const body = (): ReactNode => {
     if (shared.link === 'choose' && !current.own) return <WhichOnes useMine={shared.useMine} keepServer={shared.keepServer} />
     if (shared.values) return <Page values={shared.values} />
-    if (!shared.error) return null
+    if (!shared.error) return <Loading />
     return (
-      <Empty title="The settings could not be read">
-        {shared.error}
-        <p>
+      <>
+        <Trouble title="The settings could not be read." error={shared.error} />
+        <div className="sf-right">
           <Btn onClick={shared.pull}>Try again</Btn>
-        </p>
-      </Empty>
+        </div>
+      </>
     )
   }
   return (
@@ -78,11 +78,7 @@ export const SettingsPage = ({ section }: { section: string }) => {
           ))}
         </nav>
         <div className="sf-section">
-          {shared.error && shared.values && (
-            <div className="sf-problem" role="alert">
-              ■ {shared.error}
-            </div>
-          )}
+          {shared.values && <Problem>{shared.error}</Problem>}
           {body()}
           <div className="sf-right">
             <Btn look="primary" onClick={leave}>

@@ -1,7 +1,7 @@
 import { openPage } from '../../lib/pageHistory'
 import { useResource } from '../shell/api'
 import { placeLink } from '../shell/routes'
-import { Btn, Segmented, Stats, Title } from '../ui/kit'
+import { Btn, Loading, Segmented, Stats, Title } from '../ui/kit'
 import { type CiToday, ciStat, groupRuns, moneyText, type RunRow } from './activityView'
 import { LogView } from './LogView'
 import { MachinesView } from './MachinesView'
@@ -58,9 +58,12 @@ export const ActivityPage = ({ view: asked }: { view: string }) => {
         <Segmented<View> label="What to show" value={view} choices={views.map((name) => ({ value: name, label: VIEW_NAME[name] }))} onChange={(name) => openPage(placeLink('activity', { view: name }))} />
       </div>
       <Trouble error={error} />
+      {view === 'now' && !data && !error && <Loading />}
       {view === 'now' && data && <NowView runs={runs} reload={reload} />}
       {view === 'merging' && <MergingView />}
-      {view === 'waiting' && <SendView items={sends.data?.items ?? []} reload={sends.reload} />}
+      {view === 'waiting' && <Trouble error={sends.error} />}
+      {view === 'waiting' && !sends.data && !sends.error && <Loading />}
+      {view === 'waiting' && sends.data && <SendView items={sends.data.items} reload={sends.reload} />}
       {view === 'watching' && <WatchingView />}
       {view === 'machines' && <MachinesView runs={runs} />}
       {view === 'log' && <LogView />}

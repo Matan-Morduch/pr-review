@@ -1,8 +1,8 @@
 import { useState, useSyncExternalStore } from 'react'
 import { clockText } from '../activity/activityView'
-import { tried, Trouble } from '../activity/parts'
+import { tried } from '../activity/parts'
 import { call, useResource } from '../shell/api'
-import { Btn, Empty, Group, Label, Row, Sheet } from '../ui/kit'
+import { Btn, Empty, Group, Label, Loading, Problem, Row, Sheet } from '../ui/kit'
 import { chosen, comesBack, type MovePlan, staysBehind } from './move'
 import { askedMove, closeMove, subscribeToMove } from './openMove'
 import './move.css'
@@ -21,8 +21,8 @@ const MoveSheet = ({ of }: { of: string }) => {
   if (!data)
     return (
       <Sheet title="Move to another machine" onClose={closeMove} actions={<Btn onClick={closeMove}>Close</Btn>}>
-        <Trouble error={error} />
-        {!error && <p className="sf-muted">Looking at what is on GitHub…</p>}
+        <Problem>{error}</Problem>
+        {!error && <Loading>Looking at what is on GitHub…</Loading>}
       </Sheet>
     )
   const { from, state } = data
@@ -73,7 +73,7 @@ const MoveSheet = ({ of }: { of: string }) => {
         {from.name} does not answer{from.since ? ` since ${clock(from.since)}` : ''}. {data.running > 0 ? `${data.running} run${data.running === 1 ? '' : 's'} there ${data.running === 1 ? 'is' : 'are'} cut off and can start again on the new machine.` : 'You can also wait: its work goes on when it answers.'}
       </p>
       <Label>To</Label>
-      <div className="sf-card move-targets" role="radiogroup" aria-label="Machine">
+      <div className="sf-choices" role="radiogroup" aria-label="Machine">
         {data.targets.map((target) => (
           <label key={target.id}>
             <input type="radio" name="move-to" checked={target.id === to?.id} disabled={!target.ready} onChange={() => setPicked(target.id)} />
@@ -89,7 +89,7 @@ const MoveSheet = ({ of }: { of: string }) => {
       {data.groups.length > 1 && (
         <>
           <Label>What to move</Label>
-          <div className="sf-card move-targets">
+          <div className="sf-choices">
             {data.groups.map((group) => (
               <label key={group.id}>
                 <input

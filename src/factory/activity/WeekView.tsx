@@ -1,6 +1,6 @@
 import { useResource } from '../shell/api'
 import { itemLink } from '../shell/routes'
-import { Group, Label, LinkBtn, Row } from '../ui/kit'
+import { Group, Label, LinkBtn, Loading, Row } from '../ui/kit'
 import { measureLines, type WeekAnswer } from './activityView'
 import { usePlaces } from '../usePlaces'
 import { sayNamed } from '../projectOf'
@@ -44,6 +44,7 @@ export const WeekView = () => {
         </>
       )}
       <Label>This week · how the factory did</Label>
+      {!data && !error && <Loading />}
       {data && (
         <Group lines label="Measures">
           {audit && <Row tone={audit.checked === 0 ? 'waiting' : audit.hiddenLogic > 0 ? 'you' : 'done'} title="Fold checks" detail="folded steps that hid logic, of the ones you checked" actions={<span className="act-value">{audit.checked === 0 ? 'nothing yet' : `${audit.hiddenLogic} of ${audit.checked}`}</span>} />}

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { fetchConfig, fetchDevtestMailbox, fetchQaCreators, type QaSettings, saveDevtestMailbox, saveLinearKey, saveQaCreators } from '../../api'
-import { Btn, Group, Label, Pill, Row, showToast } from '../ui/kit'
+import { Btn, Group, Label, Loading, Pill, Row, showToast, Trouble } from '../ui/kit'
 import { Field, FormSheet, saveOr, useLoaded } from './parts'
 
 const LinearSheet = ({ connected, onSaved, onClose }: { connected: boolean; onSaved: (on: boolean) => void; onClose: () => void }) => {
@@ -140,5 +140,5 @@ export const Integrations = () => {
 
 const QaLoader = () => {
   const qa = useLoaded(fetchQaCreators)
-  return qa.data ? <QaPeople qa={qa.data} onSaved={qa.setData} /> : <p className="sf-card sf-muted">{qa.error ?? 'Reading the people from Linear…'}</p>
+  return qa.data ? <QaPeople qa={qa.data} onSaved={qa.setData} /> : qa.error ? <Trouble error={qa.error} /> : <Loading>Reading the people from Linear…</Loading>
 }
