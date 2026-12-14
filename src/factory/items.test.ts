@@ -333,6 +333,13 @@ describe('a bug', () => {
   const withBug = (over: Partial<World>, prs: HubPr[] = []) => item({ projects: [project([pr(1, { status: 'waiting' }), ...prs], [{ ...bug, prs: prs.map((entry) => entry.number) }])], automation: { 'AB-1': facts() }, ...over }, 'bug:AB-9')
   const found = (result: object) => job({ result: { summary: 'rounds', ...result } })
 
+  test('a bug that waits for an answer is quiet, unless something stopped', () => {
+    const wait = { ticket: 'AB-9', reason: 'Omer says which screen', thread: null, since: ago(1), until: new Date(NOW + 7 * 24 * HOUR).toISOString(), state: 'waiting' as const, checkedAt: null, reply: null, ping: null, pingSentAt: null }
+    expect(withBug({ jobs: [found({ area: 'frontend', sure: true })], waits: [wait] }).next).toMatchObject({ who: 'others', text: 'Waiting: Omer says which screen' })
+    const stopped = job({ id: 'j3', kind: 'fix', state: 'failed', createdAt: ago(1), startedAt: ago(1), finishedAt: ago(0.5), answer: 'Claude on vm exited with code 1 before finishing: tests failed' })
+    expect(withBug({ jobs: [found({ area: 'frontend', sure: true }), stopped], waits: [wait] }).next).toMatchObject({ tone: 'stopped', action: { label: 'Try again' } })
+  })
+
   test('a fix run that opened no pull request says so, instead of offering the same fix again', () => {
     const fix = job({ id: 'j2', kind: 'fix', createdAt: ago(1), startedAt: ago(1), finishedAt: ago(0.5), result: { prUrl: null, summary: 'The rounding is in a vendored library' } })
     expect(withBug({ jobs: [found({ area: 'backend', sure: true }), fix] }).next).toMatchObject({ who: 'you', tone: 'stopped', text: 'Next: you, read the fix run: it opened no pull request', action: { label: 'Read', do: 'watch', data: { job: 'j2' } }, more: [{ label: 'Try again', do: 'retry', data: { job: 'j2' } }] })
