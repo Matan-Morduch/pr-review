@@ -2,8 +2,9 @@
 .sf-snooze-choices { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
 /* Two lines on a wide page: what it is, then where it belongs and what was said. "Why is this here?" and an open answer box show all of it. */
 .sf-inbox-title { display: flex; gap: var(--sp-8); align-items: baseline; min-width: 0; }
-.sf-inbox-title > :first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sf-inbox-name { flex: 1 1 40%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+/* What is asked is never cut to make room for the name. */
+.sf-inbox-title > :first-child { flex: 0 0 auto; max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sf-inbox-name { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
 .sf-inbox-detail { display: flex; gap: var(--sp-8); align-items: baseline; min-width: 0; }
 .sf-inbox-where { flex: 0 1 auto; min-width: 0; display: inline-flex; color: var(--text); }
 .sf-inbox-where:has(+ .sf-inbox-said:not(:empty)) { max-width: 60%; flex-shrink: 0; }
@@ -19,7 +20,7 @@
   .sf-inbox-title > :first-child { white-space: normal; text-wrap: pretty; }
   .sf-inbox-detail .sf-inbox-where:not(:empty) { max-width: 100%; flex-basis: 100%; }
 }
-/* The rows share their columns, in both lists: the time ends on one line, the buttons have one width and end on one edge. */
+/* The rows share their columns, in both lists: the time ends on one line, the buttons end on one edge, and only a long one is wider than the others. */
 .sf-inbox { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto auto; column-gap: var(--sp-8); }
 .sf-inbox > * { grid-column: 1 / -1; }
 .sf-inbox .sf-group { display: grid; grid-template-columns: subgrid; }
@@ -32,8 +33,9 @@
 .sf-inbox-extra { grid-column: 3; display: flex; gap: var(--sp-8); justify-content: flex-end; }
 .sf-inbox-extra:empty { display: none; }
 .sf-row > .sf-row-actions > .sf-inbox-extra:only-child { grid-column: 3 / -1; }
-.sf-inbox-when { grid-column: 4; justify-self: end; position: relative; white-space: nowrap; color: var(--muted); font-size: var(--text-small); font-variant-numeric: tabular-nums; }
-.sf-inbox .sf-row-actions > .sf-btn { grid-column: 5; }
+.sf-inbox-dot { display: none; }
+.sf-inbox-when { grid-column: 4; justify-self: end; position: relative; display: flex; flex-direction: column; align-items: flex-end; line-height: var(--lh); white-space: nowrap; color: var(--muted); font-size: var(--text-small); font-variant-numeric: tabular-nums; }
+.sf-inbox .sf-row-actions > .sf-btn { grid-column: 5; justify-self: end; min-width: 120px; }
 .sf-inbox .sf-row-actions > .sf-menu { grid-column: 6; }
 /* An open row keeps its mark, time and buttons beside its first line. */
 .sf-inbox .sf-row:has(> div > .sf-row-why) { align-items: start; }
@@ -51,11 +53,10 @@
   .sf-inbox .sf-row > :first-child, .sf-inbox .sf-row > :nth-child(2) { margin-right: 0; grid-column: auto; }
   /* One line of buttons: what to do on the left edge of the text, the time and ⋯ on the right edge. */
   .sf-inbox .sf-row-actions { display: flex; flex-wrap: wrap; gap: var(--sp-8); grid-column: 2; }
-  .sf-inbox .sf-row-actions > .sf-btn { order: 1; }
+  .sf-inbox .sf-row-actions > .sf-btn { order: 1; min-width: 44px; }
   /* Other buttons get a line of their own below, so the first line is the same in every row. */
   .sf-inbox-extra { order: 5; flex-basis: 100%; justify-content: flex-start; }
-  .sf-inbox-when { order: 3; margin-left: auto; align-self: center; display: flex; flex-direction: column; align-items: flex-end; line-height: var(--lh-tight); }
-  .sf-inbox-dot { display: none; }
+  .sf-inbox-when { order: 3; margin-left: auto; align-self: center; line-height: var(--lh-tight); }
   .sf-inbox-when.none { display: none; }
   .sf-inbox .sf-row-actions > .sf-menu { order: 4; }
   .sf-inbox .sf-row-actions:has(> .sf-inbox-when.none) > .sf-menu { margin-left: auto; }
