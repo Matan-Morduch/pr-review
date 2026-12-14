@@ -1,8 +1,29 @@
 # Software Factory: ready to deploy
 
-Built on 13 and 14 December 2026. Every step of "Order of work" in `redesign.html` is on main. Nothing was deployed, and the live app and its data were not touched.
+Built on 13 and 14 December 2026, in two rounds. Every step of "Order of work" in `redesign.html` is on main. Nothing was deployed, and the live app and its data were not touched.
 
-**Everything below was tried only in a sandbox.** GitHub, Linear, Slack, Claude, ssh and herdr were fakes there. The first real run of each kind happens after your deploy, so please do the checks under "After the deploy".
+**Everything below was tried only in a sandbox.** Claude, Slack, ssh and herdr were fakes there. GitHub and Linear were really read in round 2, but every write to them was faked. The first real run of each kind happens after your deploy, so please do the checks under "After the deploy".
+
+## What changed in round 2
+
+Round 2 used the app on your real data and on a made-up set of 40 projects. Your six points:
+
+1. **Backups of unfinished work are gone.** Nothing is pushed before it is finished. Work on a machine that is down waits, or is redone elsewhere.
+2. **The Inbox has one Project filter.** You can search it by name or id. It lists only projects with rows, the one with most blocked rows first.
+3. **Project › sub-ticket, with names, everywhere.** Rows, PR pages, Activity, the log and Settings all show it.
+4. **The sidebar shows your projects with their PR tree.** Pinned ones first (drag or ⌥↑/⌥↓), then those blocked on you, then active ones. There is a filter, 12 are shown, then "Show all". Projects that block you but that you never added are there too, marked "not tracked".
+5. **The preview shows real code and tickets.** It reads GitHub and Linear with your existing logins, and fakes and logs every write. `src/lib/realReads.test.ts` runs the app's own writes and proves that none gets out.
+6. **A merged PR reads as finished.** No order warnings, no reorder, no count of unread lines.
+
+Also new, and worth knowing:
+
+- **What round 1 had lost or made worse is back** (22 findings): the short answer of an alert, the PRs and the reporter of a bug, a note for Claude with any start, a list of alerts, and more. The table is in `COVERAGE.md`.
+- **The PR page works on a phone.** The next action is at the bottom of the screen, and a tap picks a line.
+- **All your open PRs are read**, not only the 100 newest. An older one can appear in the Inbox for the first time.
+- **After a start the Inbox says when it is still reading.** Counts then read "7+".
+- **Speed with 40 projects:** every page shows within a second (most in 0.3 s), and a tree of 49 PRs opens in 0.02 s. Not counted: the first page after a server start takes about 2 seconds or more, and single pages can take longer while homebox is very busy.
+
+The bugs are in `BUGS.md`: nothing above cosmetic is open. Final screenshots are on homebox in `~/factory/shots/round2/`.
 
 ## Deploy
 
@@ -50,7 +71,10 @@ Do this in the first hour, in this order:
    journalctl --user -u pr-review --since today | grep -E "used a tool its tier denies|failed"
    ```
 
-6. Open Activity › Watching. Every timer should tick without an error. Look at "New bugs on closed features" in particular: its Linear question has only ever run against the fake.
+   Run one order, one review and one investigation first (steps 2 to 4), then search. No line with `used a tool its tier denies` should appear.
+
+6. Build and install the Mac app: `./macos/install-app.sh` on your Mac. Nobody has built or run it yet. If it shows a wrong count, compare it with the Inbox.
+7. Open Activity › Watching. Every timer should tick without an error. Look at "New bugs on closed features" in particular: its Linear question has only ever run against the fake.
 
 If the tool limits break a real run, set `PR_REVIEW_RUN_POLICY=off` in the service and restart. Runs then start as they did before.
 
@@ -83,14 +107,16 @@ Run it from the main checkout on your Mac. It backs up the data, builds the vers
 4. **Network limits.** The design asks that read-only runs reach only GitHub, Linear, Slack and demo. The app denies the usual tools for other hosts and flags what slips through, but a script that opens its own connection gets past it. A real limit needs a proxy or firewall on the machines.
 5. **Outside API paths.** Files on these paths never fold. The words used (external api, public api, webhooks) are a guess. Please check them in Settings › Review.
 6. **The Mac app keeps the server busy.** It asks every 30 seconds, so your projects are read about once a minute even with no page open. Slower would also mean later notifications.
-7. **Four small things have no place** in the new pages, and the design does not mention them:
-   - a text for Claude before Fix, Draft the ticket or a check starts (say it in the chat first);
-   - the projects drawer on a PR page;
-   - the idea alone in full screen;
-   - "Tickets for you" as a tree with a filter (it is a flat list).
+7. **The preview and your Linear key.** The `copy` preview reads the Linear key from the live `config.json` once at each start, because you asked for real reads with the existing tokens. It is not copied or printed. If you prefer a separate read-only key, set `PR_REVIEW_SANDBOX_LINEAR_CONFIG`.
+8. **One thing a worker should not have done.** One worker read that key with a script of its own, for two read-only Linear questions. Nothing was changed, printed or stored.
+9. **One check was refused, and not repeated.** Sending "close" for a real PR to the preview, to see it faked end to end, was stopped by the permission check. The test named under point 5 covers it instead.
 
 ## Known and not fixed
 
+- Small cosmetic things are marked "cosmetic" in `BUGS.md`. On a phone, for example, pinned projects cannot be reordered by touch.
+- A request such as "Order the review" that waits for you to pick a session is forgotten on a reload. Press it again.
+- If a PR is reopened on GitHub, Order and Send can be refused for about two minutes.
+- Two flow checks (`wrong`, and `rest` in `e2e/kept`) failed once or twice on a busy machine and passed on every later run.
 - If you switch a project off in the few seconds a job is being prepared, that job still starts. You can stop it in Activity.
 - If `config.json`, `projects.json` or `machines.json` is damaged, some pages show an error. The Inbox says which file it is.
 - The hourly reading of alerts and of waiting threads does not count towards the daily limit.
@@ -106,15 +132,17 @@ Run it from the main checkout on your Mac. It backs up the data, builds the vers
 
 ## How it was checked
 
-- **Flows:** one script per flow in `e2e/factory/`, all 15 passing against the preview, 185 scenes. Screenshots were compared with the flow player.
-- **Features you have today:** `COVERAGE.md` lists each one with its new place. 92 were used with real clicks, 2 have only a unit test, 2 were built but never clicked, and 6 are cut as the design says. `e2e/kept/` keeps checking them.
-- **Your data:** 86 pages were opened on a scrubbed copy of it, and the timers ran against that copy. What GitHub and Linear would answer is a guess there.
-- **Two independent reviews** of the code that acts by itself. They found and fixed real problems, among them jobs that could start twice, a flood of Claude runs at the first start, and Copy buttons that did nothing on plain http. The last one found no reason to hold the deploy.
+- **Flows:** one script per flow in `e2e/factory/`, all 15 passing against the preview, 195 scenes. Screenshots were compared with the flow player.
+- **Features you have today:** `COVERAGE.md` compares each one with the version before the redesign, from its code and from its old pages beside the new ones on your real data.
+- **By eye:** every page at desktop and phone width, on your real data and on 40 projects. On real data the write buttons were not clicked, only their dialogs were opened.
+- **Not clicked in a browser:** "Read the claude.ai link on the team machine" and "Check on demo now".
+- **Half an hour without a break** on your real data: 49 rounds over every page, 0 errors, no restart, empty log. A first run found a real error (#177), so it was repeated in full.
+- **Independent reviews**: two in round 1, one in round 2, of the code that acts by itself. They found and fixed real problems, among them jobs that could start twice, a flood of Claude runs at the first start, and Copy buttons that did nothing on plain http. The last one found no reason to hold the deploy.
 - **On a Mac and on Linux:** type check, all unit tests and the build.
 
 Run the flows yourself with `npx vite build && node e2e/factory/run.mjs`, or click around safely with `scripts/sandbox.sh`.
 
-The preview on homebox (`factory-preview`, port 5299, only on homebox itself) runs main on the copied data with everything faked. To see it: `ssh -L 5299:127.0.0.1:5299 matan@homebox`, then http://127.0.0.1:5299. To remove it: `systemctl --user stop factory-preview`.
+The preview on homebox (`factory-preview`, port 5299, only on homebox itself) runs main on the copied data: real reads, faked writes. To see it: `ssh -L 5299:127.0.0.1:5299 matan@homebox`, then http://127.0.0.1:5299. To remove it: `systemctl --user stop factory-preview`.
 
 ## What was built, PR by PR
 
@@ -231,3 +259,56 @@ The preview on homebox (`factory-preview`, port 5299, only on homebox itself) ru
 - #124 One broken data file no longer takes the Inbox and the jobs down
 - #125 What the app starts by itself counts, and a reopened feature is not lost
 - #126 No click is lost, sent twice or put on the wrong row
+
+**Round 2**
+
+- #128 The copy preview reads the real GitHub and Linear, and fakes every write
+- #129 The machines of the copy preview have a clone
+- #130 Proof that the app's own writes do not leave the preview
+- #131 Sandbox: a large data set with 40 projects (--scale)
+- #132 Unfinished work is never pushed: remove the backups
+- #133 Names instead of ids: one Project filter in the Inbox, project › sub-ticket on every row and PR
+- #134 A merged or closed PR reads as finished
+- #135 Projects and their stacked PR tree in the sidebar
+- #136 Names instead of ids on every page, and plain words for what Claude proposes
+- #137 PR page: one progress, no false state, and a layout that fits a phone
+- #138 Work, item pages, Activity and Settings are readable on real data
+- #139 An address nothing opens leads to the Inbox
+- #140 PR page: one button and one count for the steps, and a finished PR counts nothing
+- #141 Every page within a second with 40 projects
+- #142 Bugs and alerts: ask for the alert link, no fix for an unknown cause, counts that agree
+- #143 ⌘K finds ideas, tasks, requests and bugs; sheet buttons stay in view
+- #144 Inbox: keys keep their place, toasts say what happened, the row menu fits a phone
+- #145 Snooze until… fits one screen, and the Log names the tickets it created
+- #146 Autopilot log names the project and the reason; one word for Resume; Autopilot settings in ⌘K
+- #147 Settings › Projects: a filter and a useful order at 40 projects
+- #148 Sidebar: projects that block you but are not tracked, and one count of PRs everywhere
+- #149 Bugs: Close moves a fixed bug where its check on demo said, and a lost machine in plain words
+- #150 Tasks and chats say what really happens: a choice is a choice, a step line is not glued to your words
+- #151 PR page: Start starts, and changes after an approval are walked from the bar
+- #152 All your open PRs are read from GitHub, not only the 100 newest
+- #153 Activity: what Claude wrote in a run reads as text, not as markdown
+- #154 Bug, alert and task pages: what the old pages showed and the new ones lost
+- #155 Bugs: a fix run that opened no PR says so; plain counts in the report and alert
+- #156 Diff: line numbers of five digits keep apart
+- #157 PR page on a phone: the next action sits under the thumb, and lines can be tapped
+- #158 ⌘K puts the title that holds your words as typed first
+- #159 Undo takes a PR out of the project again, and a tap closes the sidebar on a phone
+- #160 Autopilot asks by the ticket's name, not its id
+- #161 Bugs: waiting for an answer makes the bug quiet, as the wait sheet says
+- #162 Closing a task or idea offers Done or Won't do, and a closed task asks for no new plan
+- #163 Autopilot table: "ran 2 times by itself" instead of "2 by itself"
+- #164 Alerts, tickets and what waits have a list again; the chat shows what Claude writes
+- #165 PR page: what you pressed without a session goes on only when you choose one for it
+- #166 Late answers do not undo newer ones: projects, pins, waits, fix runs and QA tickets
+- #167 Item page: where each state and number comes from, names behind numbers, and it fits a phone
+- #168 PR page on a phone: long states are whole, and a session you take away can be taken back
+- #169 Text sizes reach the new pages; a run says what came of it
+- #170 PR page on a phone, full screen: the head of a step fits in one block
+- #171 Item page: sheet buttons wrap, finished tickets fold, a wait is always said
+- #172 Work › Pull requests shows the Inbox's reading at once
+- #173 New feature takes what you know and the design link; links of an item say what they are
+- #174 Decision cards take keys and can be changed; COVERAGE compared with the old version
+- #175 Requests: one button to turn it down; COVERAGE names the last PR
+- #176 The Inbox says when it is still reading after a start
+- #177 A file that a later commit deleted is not an error
