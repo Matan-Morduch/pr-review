@@ -241,7 +241,8 @@ const keepFocusInside = (event: KeyboardEvent<HTMLDivElement>) => {
   const all = [...event.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE)]
   const [first, last] = [all[0], all[all.length - 1]]
   if (!first || !last) return
-  if (event.shiftKey && document.activeElement === first) {
+  // The sheet itself has the focus when it opens without a field.
+  if (event.shiftKey && (document.activeElement === first || document.activeElement === event.currentTarget)) {
     event.preventDefault()
     last.focus()
   } else if (!event.shiftKey && document.activeElement === last) {

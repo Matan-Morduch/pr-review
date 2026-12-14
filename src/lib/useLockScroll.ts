@@ -1,12 +1,19 @@
 import { useEffect } from 'react'
 
+let held = 0
+let before = ''
+
+// Several sheets can be open over each other. The page scrolls again when the last one closes, whichever goes first.
+export const lockScroll = (style: { overflow: string }): (() => void) => {
+  if (held === 0) before = style.overflow
+  held += 1
+  style.overflow = 'hidden'
+  return () => {
+    held -= 1
+    if (held === 0) style.overflow = before
+  }
+}
+
 export const useLockScroll = (active: boolean) => {
-  useEffect(() => {
-    if (!active) return
-    const before = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.body.style.overflow = before
-    }
-  }, [active])
+  useEffect(() => (active ? lockScroll(document.body.style) : undefined), [active])
 }

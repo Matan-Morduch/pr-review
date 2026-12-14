@@ -69,14 +69,15 @@ await scene('snoozed rows wait under Later', async () => {
 })
 await scene('clear by keys: the next row is selected, and every count follows', async () => {
   await page.keyboard.press('j')
+  const first = await page.locator('.sf-row.selected').getAttribute('data-row')
   await page.keyboard.press('j')
   // Read at one moment: the merge that Claude tried again can stop and put a row on top by itself.
-  const { place, third } = await page.evaluate(() => {
+  const { above, third } = await page.evaluate(() => {
     const rows = [...document.querySelectorAll('[data-row]')]
     const place = rows.findIndex((row) => row.matches('.selected'))
-    return { place, third: rows[place + 1]?.getAttribute('data-row') }
+    return { above: rows[place - 1]?.getAttribute('data-row'), third: rows[place + 1]?.getAttribute('data-row') }
   })
-  if (place < 1) throw new Error('j j does not select the second row')
+  if (above !== first) throw new Error('the second j does not select the next row')
   const before = await count()
   await page.keyboard.press('e')
   await see(/Cleared until something about it changes/)
