@@ -121,7 +121,7 @@ describe('Autopilot on the server', { timeout: 30_000 }, () => {
     expect(world().tickets.find((ticket) => ticket.id === 'ANCR-9112')?.comments?.at(-1)?.body).toContain('Checked on demo: the bug is gone.')
     await vi.waitFor(() => expect(events().some((event) => event.type === 'ticket.moved')).toBe(true))
     const moved = events().findLast((event) => event.type === 'ticket.moved')!
-    expect(moved).toMatchObject({ by: 'you', where: 'linear', data: { from: before, to: 'Ready for QA' } })
+    expect(moved).toMatchObject({ by: 'you', where: 'linear', data: { from: before, to: 'Ready for QA', why: expect.stringMatching(/^checked on demo/) } })
     await log.events.undo(moved.id)
     expect(stateOf('ANCR-9112')).toBe(before)
   })

@@ -29,3 +29,9 @@ export const placeOfRunRow = (run: Pick<RunRow, 'about' | 'pr' | 'ticket'>, plac
   const found = run.about ? places.of(run.about, run.ticket || null) : places.ofPr({ repo, number: Number(number) })
   return found.project || !run.ticket ? found : places.of(run.ticket)
 }
+
+// A sub-ticket no project lists is still placed: the event names the project it was done for.
+export const placeOfEvent = (event: { ticket?: string; pr?: string; data?: Record<string, unknown> }, places: Places): Place => {
+  const project = typeof event.data?.project === 'string' && TICKET_ID.test(event.data.project) ? event.data.project : ''
+  return placeOfRunRow({ about: event.ticket ?? null, pr: event.pr ?? null, ticket: project }, places)
+}

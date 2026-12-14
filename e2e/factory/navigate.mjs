@@ -97,7 +97,7 @@ await scene('Autopilot: new projects, Pause all, limits and work hours', async (
   await turn('Autopilot for new projects', true)
   await page.getByRole('switch', { name: 'Pause all' }).click()
   await see(/Paused at \d\d:\d\d/)
-  await page.getByRole('button', { name: 'Resume' }).click()
+  await page.getByRole('list', { name: 'Autopilot' }).getByRole('button', { name: 'Resume' }).click()
   await page.getByRole('switch', { name: 'Pause all' }).waitFor()
   await page.getByRole('button', { name: 'Change the daily limits' }).click()
   await page.getByLabel('Runs a day').fill('50')
