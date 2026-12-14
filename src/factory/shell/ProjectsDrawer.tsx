@@ -1,5 +1,6 @@
 import { type RefObject, useEffect, useState } from 'react'
 import { keyPressed } from '../../lib/settings'
+import { PLACE_ICONS, PLACE_NAMES, PLACES } from './places'
 import { Projects } from './Projects'
 import { placeLink } from './routes'
 
@@ -31,10 +32,12 @@ export const ProjectsDrawer = ({ pr, onClose }: { pr: string | null; onClose: ()
   <>
     <div className="sf-drawer-back" onClick={onClose} />
     <nav className="sf-side sf-drawer" aria-label="Places and projects" onClick={(event) => (event.target as Element).closest('a') && onClose()}>
-      <a href={placeLink('inbox')}>Inbox</a>
-      <a href={placeLink('work')}>Work</a>
-      <a href={placeLink('activity')}>Activity</a>
-      <a href={placeLink('settings')}>Settings</a>
+      {PLACES.map((name) => (
+        <a key={name} href={placeLink(name)} className={`sf-place-${name}`}>
+          {PLACE_ICONS[name]}
+          {PLACE_NAMES[name]}
+        </a>
+      ))}
       <Projects pr={pr} autoFocus />
     </nav>
   </>

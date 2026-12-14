@@ -283,22 +283,25 @@ export const treeOf = (project: Pick<HubProject, 'ticket' | 'tickets' | 'prs'>, 
 
 /* ---------- indentation ---------- */
 
-const START = 22
-const STEP = 10
+// Levels are STEP apart, from --tree-start (projects.css): the middle of the marks of the first level.
+const STEP = 12
 export const DEEPEST = 6
 
-const column = (level: number) => START + (Math.min(level, DEEPEST) - 1) * STEP
+const at = (offset: number) => `calc(var(--tree-start) + ${offset}px)`
+// Where the line of a level runs: through the middle of the marks one level up.
+const column = (level: number) => (Math.min(level, DEEPEST) - 1) * STEP
 
 // The lines of the stack, drawn behind the row, so a long title can take two lines. Past the deepest level rows stay in one column.
+// A line stops 3 px before a mark: the marks are 8 px wide and high, in the middle of a 12 px column.
 export const railStyle = ({ level, rails, elbow, stem }: Pick<TreeLine, 'level' | 'rails' | 'elbow' | 'stem'>) => {
   const lines: [left: number, top: string, width: string, height: string][] = [...new Set(rails.map(column))].map((left) => [left, '0', '1px', '100%'])
-  if (elbow !== null) lines.push([column(elbow), '0', '1px', 'var(--sf-elbow)'], [column(elbow), 'var(--sf-elbow)', '6px', '1px'])
+  if (elbow !== null) lines.push([column(elbow), '0', '1px', 'var(--sf-elbow)'], [column(elbow), 'var(--sf-elbow)', `${STEP - 7}px`, '1px'])
   if (stem) lines.push([column(level + 1), 'calc(var(--sf-elbow) + 7px)', '1px', '100%'])
   return {
-    paddingLeft: START + Math.min(level, DEEPEST) * STEP - 6,
+    paddingLeft: at(Math.min(level, DEEPEST) * STEP - 6),
     ...(lines.length > 0 && {
       backgroundImage: lines.map(() => 'linear-gradient(var(--sf-rail), var(--sf-rail))').join(', '),
-      backgroundPosition: lines.map(([left, top]) => `${left}px ${top}`).join(', '),
+      backgroundPosition: lines.map(([left, top]) => `${at(left)} ${top}`).join(', '),
       backgroundSize: lines.map(([, , width, height]) => `${width} ${height}`).join(', '),
       backgroundRepeat: 'no-repeat',
     }),
