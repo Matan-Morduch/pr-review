@@ -98,3 +98,4 @@
 - `ship.sh` now has a lock: one merge at a time.
 - Installed on the Mac: Playwright's test browser (user cache only). To remove at the end: `~/factory`, and that cache if wanted.
 - After a restart: restart tunnel + shipper, look which workers still run (`ps` on the Mac), continue the rest.
+- Merged in run 3: #137 #140 (PR page), #138 (Work, item pages), #139 (unknown address), #141 (speed on scale), #142 (bug), #143 (idea), #144 #145 (Inbox). Mac queue had a path bug in ship.sh, fixed 11:31.
