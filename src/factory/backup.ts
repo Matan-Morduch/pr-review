@@ -21,12 +21,13 @@ export const isBackupRef = (ref: string): boolean => SAFE_REF.test(ref)
 
 // Tried on the whole path, in lower case. The script on the machine gets these as text, so they stay plain patterns.
 export const SECRET_FILES: readonly string[] = [
-  '(^|/)\\.env($|[._-])',
+  '(^|/)\\.env(rc)?($|[._-](?!(example|sample|template)$))',
   '(^|/)[^/]*\\.env$',
   '(^|/)\\.(npmrc|netrc|pypirc|pgpass|dockercfg|git-credentials|htpasswd)$',
   '(^|/)\\.(aws|ssh|gnupg|kube|docker)/',
   '(^|/)id_(rsa|dsa|ecdsa|ed25519)[^/]*$',
-  '\\.(pem|key|p12|pfx|jks|keystore|kdbx|ppk|asc|gpg|tfstate|tfvars)$',
+  '\\.(pem|key|p12|pfx|jks|keystore|kdbx|ppk|asc|gpg|tfstate|tfvars)(\\.backup)?$',
+  '(^|/)kubeconfig(\\.ya?ml)?$',
   '(^|/)[^/]*(credential|secret|passwd|password|service[-_]?account|api[-_]?key|private[-_]?key|access[-_]?token|auth[-_]?token)[^/]*\\.(json|ya?ml|txt|toml|ini|cfg|conf|properties|env|csv|xml)$',
   '(^|/)(credentials|secrets?|tokens?)$',
 ]

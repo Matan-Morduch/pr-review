@@ -16,8 +16,10 @@ const looksSecret = (file) => SECRET.some((pattern) => pattern.test(file.toLower
 const PRIVATE_KEY = /-----BEGIN [A-Z ]*PRIVATE KEY/
 const MAX_FILE = 5 * 1024 * 1024
 const MAX_FILES = 2000
+const MAX_TOTAL = 50 * 1024 * 1024
 const DEFAULT = new Set(['master', 'main'])
 
+const sizeOf = (file) => { try { return fs.lstatSync(file).size } catch { return 0 } }
 const isThere = (file) => { try { fs.lstatSync(file); return true } catch { return false } }
 const keptOut = (dir, file) => {
   if (looksSecret(file)) return true
@@ -64,10 +66,12 @@ const snapshot = (dir, ref, last) => {
     })
     if (fresh.length > MAX_FILES) throw new Error(fresh.length + ' new files: too many to back up')
     const names = [...tracked, ...fresh]
+    const bytes = names.reduce((sum, file) => sum + sizeOf(path.join(dir, file)), 0)
+    if (bytes > MAX_TOTAL) throw new Error(Math.round(bytes / 1024 / 1024) + ' MB of changed files: too much to back up')
     if (names.length > 0) run(dir, ['update-index', '--add', '--remove', '-z', '--stdin'], { env, input: names.join('\0') + '\0' })
     // What the session had staged is in the copied index too.
     for (const file of pathsOf(run(dir, ['diff-index', '--cached', '--name-only', '-z', 'HEAD'], { env }))) {
-      if (!looksSecret(file)) continue
+      if (!looksSecret(file) && !(isThere(path.join(dir, file)) && keptOut(dir, file))) continue
       const entry = run(dir, ['ls-tree', '-z', 'HEAD', '--', file]).split('\0')[0]
       const found = /^(\d+) \w+ ([0-9a-f]+)\t/.exec(entry)
       run(dir, found ? ['update-index', '--add', '--cacheinfo', found[1] + ',' + found[2] + ',' + file] : ['update-index', '--force-remove', '--', file], { env })
@@ -84,7 +88,7 @@ const snapshot = (dir, ref, last) => {
     }
     const files = pathsOf(run(dir, ['diff-tree', '-r', '--name-only', '-z', 'HEAD', tree])).length
     const sha = run(dir, ['commit-tree', tree, '-p', base, '-m', 'Work in progress, kept by Software Factory'], { env }).trim()
-    run(dir, ['push', '--no-verify', '--quiet', 'origin', '+' + sha + ':' + ref])
+    run(dir, ['push', '--no-verify', '--quiet', '--no-follow-tags', '--recurse-submodules=no', 'origin', '+' + sha + ':' + ref])
     return { ...result, sha, files, changed: true }
   } finally {
     for (const file of [index, index + '.lock']) { try { fs.unlinkSync(file) } catch {} }
@@ -112,7 +116,10 @@ const placesOf = (target) => {
   if (!fs.existsSync(target.path)) return []
   const top = run(target.path, ['rev-parse', '--show-toplevel']).trim()
   const branch = git(top, 'symbolic-ref', '--quiet', '--short', 'HEAD')
-  if (!branch || !DEFAULT.has(branch)) return [{ dir: top, ref: target.ref }]
+  // A linked worktree belongs to the run. The clone itself is the user's own folder, unless a pull request has its session there.
+  const isClone = git(top, 'rev-parse', '--absolute-git-dir') === fs.realpathSync(path.resolve(top, git(top, 'rev-parse', '--git-common-dir')))
+  const isOfPr = target.ref.startsWith(INPUT.prefix + '/pr-')
+  if (branch ? !DEFAULT.has(branch) && (isOfPr || !isClone) : !isClone) return [{ dir: top, ref: target.ref }]
   return madeSince(top, Date.parse(target.since) - 5000).map(({ tree, branch }) => ({ dir: tree, ref: INPUT.prefix + '/' + slug(branch) + '/' + slug(target.session) }))
 }
 
