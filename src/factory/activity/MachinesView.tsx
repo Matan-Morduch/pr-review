@@ -46,10 +46,10 @@ export const MachinesView = ({ runs }: { runs: RunRow[] }) => {
               id={`machine:${machine.id}`}
               tone={line.tone}
               title={line.title}
+              pill={<Pill tone={line.tone}>{line.pill}</Pill>}
               detail={line.detail}
               actions={
                 <>
-                  <Pill tone={line.tone}>{line.pill}</Pill>
                   {!machine.reachable && machine.waits.length > 0 && <Btn onClick={() => openMove(`machine:${machine.id}`)}>Move to another machine…</Btn>}
                   {machine.reachable && !machine.checking && line.tone !== 'done' && (
                     <Btn busyText="Checking…" onClick={checkAgain}>

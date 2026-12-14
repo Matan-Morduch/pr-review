@@ -80,8 +80,8 @@ export const RunSheet = ({ id, onChange }: { id: string; onChange: () => unknown
     })
   return (
     <Sheet title={run ? runTitle(run) : 'Run'} wide onClose={() => openPage(searchWith({ run: null }))}>
-      <div className="act-foot">
-        {tag && <Pill tone={tag.tone}>{tag.text}</Pill>}
+      <div className="act-head">
+        {tag && <Pill tone={tag.tone}>{tag.text}</Pill>}{' '}
         <span className="sf-muted">{run ? <PlaceLine place={placeOfRunRow(run, places)} title={runTitle(run)}>{runDetail(run, now)}</PlaceLine> : data ? 'ended more than a day ago' : 'Loading…'}</span>
       </div>
       <Trouble error={error} />

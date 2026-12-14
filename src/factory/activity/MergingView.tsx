@@ -26,6 +26,7 @@ export const MergingView = () => {
         title={`#${entry.number} ${shortPrTitle(entry.title)}`}
         full={entry.title}
         href={href}
+        pill={<Pill tone={tone === 'waiting' ? undefined : tone}>{pill}</Pill>}
         detail={
           <PlaceLine place={places.ofPr({ repo, number: entry.number })} title={entry.title}>
             {steps.map((step) => (
@@ -42,7 +43,6 @@ export const MergingView = () => {
         }
         actions={
           <>
-            <Pill tone={tone === 'waiting' ? undefined : tone}>{pill}</Pill>
             {entry.state === 'stopped' && <LinkBtn href={href}>Resolve</LinkBtn>}
             {entry.state !== 'merged' && <Btn onClick={() => tried(() => call(`/merge-queue?${new URLSearchParams({ ref: entry.key })}`, undefined, 'DELETE'), `#${entry.number} is out of the queue. Your approval stays.`).then(reload)}>{entry.state === 'stopped' ? 'Take it out' : 'Stop merging'}</Btn>}
           </>
