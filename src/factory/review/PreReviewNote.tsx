@@ -13,6 +13,9 @@ export interface PreReviewControl {
   running: boolean
   start: () => Promise<void>
   stop: () => Promise<void>
+  // You asked for it on this page, so you see how it ended, whatever it found.
+  asked: boolean
+  forget: () => void
 }
 
 export const usePreReview = (refKey: string | null): PreReviewControl => {
@@ -25,12 +28,23 @@ export const usePreReview = (refKey: string | null): PreReviewControl => {
   useEffect(() => void load().catch(() => undefined), [load])
   const [repo, number] = (refKey ?? '').split('#')
   useTopic(refKey ? [prTopic({ repo, number: Number(number) })] : null, load, { downMs: 60_000 })
+  const [askedFor, setAskedFor] = useState<string | null>(null)
   const post = (act: 'run' | 'stop') => async () => {
     await call(`/pre-review/${act}?ref=${encodeURIComponent(refKey ?? '')}`, {})
     await load()
   }
   const view = held?.ref === refKey ? held.view : null
-  return { view, running: view !== null && ['waiting', 'running', 'fixing'].includes(view.state), start: post('run'), stop: post('stop') }
+  return {
+    view,
+    running: view !== null && ['waiting', 'running', 'fixing'].includes(view.state),
+    start: () => {
+      setAskedFor(refKey)
+      return post('run')()
+    },
+    stop: post('stop'),
+    asked: askedFor !== null && askedFor === refKey,
+    forget: () => setAskedFor(null),
+  }
 }
 
 const placeText = ({ path, line }: Finding) => (path ? `${path.slice(path.lastIndexOf('/') + 1)}${line ? `:${line}` : ''}` : 'the whole change')
@@ -57,14 +71,15 @@ const readClosed = (): string[] => {
 export const PreReviewNote = ({ control, headSha, started, asked, onAsk }: Props) => {
   const [closed, setClosed] = useState(readClosed)
   const { view } = control
-  if (!view || closed.includes(view.sha)) return null
+  if (!view || (closed.includes(view.sha) && !control.asked)) return null
   const working = view.state === 'running' || view.state === 'fixing'
   const isPlain = view.findings.length === 0
-  if (isPlain && !working && (started || view.state === 'waiting')) return null
+  if (isPlain && !working && ((started && !control.asked) || view.state === 'waiting')) return null
   const close = () => {
     const next = [...closed.slice(-50), view.sha]
     window.localStorage.setItem(CLOSED_KEY, JSON.stringify(next))
     setClosed(next)
+    control.forget()
   }
   return (
     <section className="sf sf-card pre-review" aria-label="Pre-review">

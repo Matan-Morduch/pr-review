@@ -100,6 +100,29 @@ await scene('In the conversation the box to write is above the bar', async () =>
   if (write.y + write.height > foot.y + 1) throw new Error('The bar covers the box')
 })
 
+await scene('Change in the session panel can be taken back', async () => {
+  await says(bar, 'In review')
+  const { target } = await review()
+  await page.locator('.pr-chip > button').tap()
+  await button('Change').tap()
+  await button(`Keep session ${target.sessionId.slice(0, 8)}`).tap()
+  await says(page.locator('.pr-chip > button'), 'free')
+  for (let tries = 0; tries < 20 && (await review()).target?.sessionId !== target.sessionId; tries += 1) await page.waitForTimeout(250)
+  is((await review()).target?.sessionId, target.sessionId, 'session')
+  await page.locator('.pr-chip > button').tap()
+})
+
+await scene('A pre-review you ask for says how it ended, also when it found nothing', async () => {
+  await button('Changes').tap()
+  await button('More about this PR').tap()
+  await button('Run a pre-review').tap()
+  const note = page.getByRole('region', { name: 'Pre-review' })
+  await button('Stop', note).waitFor()
+  await button('Stop', note).waitFor({ state: 'hidden' })
+  await button('Hide', note).tap()
+  await note.waitFor({ state: 'hidden' })
+})
+
 await scene('Every step viewed: approve from the split button, whose menu opens on the screen', async () => {
   await button('Changes').tap()
   await says(bar, 'In review')

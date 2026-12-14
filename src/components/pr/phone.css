@@ -1,14 +1,15 @@
 /* The PR page on a phone. The state bar sits at the bottom, under the thumb, so the next action is there wherever you are in the code. */
 @media (max-width: 800px) {
-  body:has(.pr-state) { --foot: calc(98px + env(safe-area-inset-bottom)); }
+  body:has(.pr-state) { --foot: var(--pr-state-height, 98px); }
   body:has(.app-focus) { --foot: 0px; }
-  html:has(.pr-state) { scroll-padding: calc(var(--bar) + 8px) 0 108px; }
+  html:has(.pr-state) { scroll-padding: calc(var(--bar) + 8px) 0 calc(var(--pr-state-height, 98px) + 10px); }
   .app .page { padding-bottom: calc(var(--foot, 0px) + 8px); }
   .page > .pr-bar { z-index: 30; padding-bottom: 4px; }
-  .page .pr-state { position: fixed; inset: auto 0 0; z-index: 30; display: flex; flex-flow: row wrap; align-content: center; gap: 6px 8px; height: var(--foot); padding: 6px 12px calc(6px + env(safe-area-inset-bottom)); border-radius: 0; border-top: 1px solid var(--border); }
-  .page .pr-state > b { flex: none; }
-  .page .pr-state-sub { order: 0; flex: 1 1 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
-  .page .pr-state > .sf-right { flex: 1 1 100%; flex-wrap: nowrap; justify-content: flex-end; gap: 8px; margin: 0; }
+  .page .pr-state { position: fixed; inset: auto 0 0; z-index: 30; display: block; min-height: 0; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); line-height: 1.4; border-radius: 0; border-top: 1px solid var(--border); }
+  .page .pr-state > b { margin: 0 6px; white-space: normal; }
+  .page .pr-state-sub { display: inline; font-size: 12px; white-space: normal; overflow-wrap: anywhere; }
+  .page .pr-state > .sf-right { display: flex; flex-wrap: nowrap; justify-content: flex-end; gap: 8px; margin: 8px 0 0; }
+  .page .pr-state > .sf-right:empty { display: none; }
   .page .pr-state > .sf-right > .sf-btn { min-height: 38px; padding-inline: 10px; }
   .page .pr-state > .sf-right > :last-child { flex: 1; justify-content: center; text-align: center; }
   .pr-state .pr-split > .sf-btn { flex: 1; min-height: 38px; }
@@ -38,7 +39,22 @@
   .page.page-console > .console { padding-bottom: 130px; }
   .page-console .console-scroll { padding-inline: 12px; }
   .page-console .console-items { min-width: 0; }
-  .console-head { flex-wrap: wrap; }
+  .console-head > .muted:not(.console-read) { display: none; }
+  .composer .sf-menu-list { min-width: 0; width: max-content; }
+
+  .page .cycles { padding: 8px 8px 24px; gap: 12px; }
+  .page .cycle { padding: 12px; min-width: 0; }
+  .page .cycle-block, .page .cycle-comment { min-width: 0; }
+  .page .cycle-where code { overflow-wrap: anywhere; }
+  .page .claude-replies-head > .review-status-title { flex: 1; min-width: 0; }
+  .page .claude-replies-head > .muted { flex-basis: 100%; }
+  .pre-review { margin-inline: 8px; }
+  .pre-review header { flex-wrap: nowrap; }
+  .pre-review header > b { flex: 1; min-width: 0; }
+  .page .markdown-body h1 { font-size: 1.5em; }
+  .page .markdown-body h2 { font-size: 1.3em; }
+  .sheet .sheet-head { flex-direction: column-reverse; gap: 10px; padding: 14px 16px; }
+  .sheet .sheet-tools { align-self: stretch; justify-content: flex-end; }
 
   .page .history-table, .page .history-table :is(tbody, tr, td) { display: block; width: auto; }
   .page .history-table thead { display: none; }

@@ -23,7 +23,7 @@ export const TicketDialog = ({ id, project, onClose }: { id: string; project: st
       status={
         project ? (
           <a className="btn" href={`?project=${encodeURIComponent(project)}`}>
-            Open the board of {project}
+            Open the project
           </a>
         ) : undefined
       }
