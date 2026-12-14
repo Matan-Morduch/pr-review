@@ -498,4 +498,6 @@ export const ciToday = (runs: readonly { status: string | null; run_started_at?:
   return { waiting, minutes: Math.round(ms / MINUTE), more: total > runs.length }
 }
 
-export const ciText = (ci: CiToday | null): string => (ci ? joined([`${ci.more ? 'over ' : ''}${ci.minutes} min`, ci.waiting > 0 && `${ci.waiting} wait${ci.waiting === 1 ? 's' : ''}`]) : '')
+// A stat card: the value is one short line, what waits is said beside the label.
+export const ciStat = (ci: CiToday | null): { label: string; value: string } | null =>
+  ci ? { label: joined(['CI today', ci.waiting > 0 && `${ci.waiting} wait${ci.waiting === 1 ? 's' : ''}`]), value: `${ci.more ? 'over ' : ''}${ci.minutes} min` } : null

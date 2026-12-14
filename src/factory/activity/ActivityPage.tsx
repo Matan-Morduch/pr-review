@@ -1,8 +1,8 @@
 import { openPage } from '../../lib/pageHistory'
 import { useResource } from '../shell/api'
 import { placeLink } from '../shell/routes'
-import { Btn, Chips, Stats, Title } from '../ui/kit'
-import { type CiToday, ciText, groupRuns, moneyText, type RunRow } from './activityView'
+import { Btn, Segmented, Stats, Title } from '../ui/kit'
+import { type CiToday, ciStat, groupRuns, moneyText, type RunRow } from './activityView'
 import { LogView } from './LogView'
 import { MachinesView } from './MachinesView'
 import { MergingView } from './MergingView'
@@ -34,13 +34,13 @@ export const ActivityPage = ({ view: asked }: { view: string }) => {
   const runs = data?.runs ?? []
   const groups = groupRuns(runs)
   const { limits, today } = autopilot.data ?? {}
-  const ci = ciText(data?.ci ?? null)
+  const ci = ciStat(data?.ci ?? null)
   const views = VIEWS.filter((name) => name !== 'waiting' || sends.data || view === 'waiting')
   return (
     <div className="sf-page">
       <Title title="Activity" sub={autopilot.text}>
         {autopilot.data && (
-          <Btn look="primary" onClick={autopilot.toggle}>
+          <Btn onClick={autopilot.toggle}>
             {autopilot.paused ? 'Resume' : 'Pause all'}
           </Btn>
         )}
@@ -51,10 +51,12 @@ export const ActivityPage = ({ view: asked }: { view: string }) => {
           { label: 'Queued', value: data ? String(groups.queued.length) : '…' },
           { label: limits ? `Autopilot runs · of ${limits.runsPerDay}` : 'Autopilot runs today', value: today ? String(today.runs) : data ? String(data.today.byItself) : '…' },
           { label: limits ? `Cost · of $${limits.budgetPerDay}` : 'Cost today', value: today ? moneyText(today.cost) : data ? moneyText(data.today.cost) : '…' },
-          ...(ci ? [{ label: 'CI today', value: ci }] : []),
+          ...(ci ? [ci] : []),
         ]}
       />
-      <Chips label="What to show" choices={views.map((name) => ({ value: name, label: VIEW_NAME[name] }))} on={new Set([view])} onToggle={(name) => openPage(placeLink('activity', { view: name }))} />
+      <div className="act-views">
+        <Segmented<View> label="What to show" value={view} choices={views.map((name) => ({ value: name, label: VIEW_NAME[name] }))} onChange={(name) => openPage(placeLink('activity', { view: name }))} />
+      </div>
       <Trouble error={error} />
       {view === 'now' && data && <NowView runs={runs} reload={reload} />}
       {view === 'merging' && <MergingView />}

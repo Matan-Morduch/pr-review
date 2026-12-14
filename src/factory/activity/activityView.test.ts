@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { EventRow } from '../events'
 import type { Measures } from '../measures'
-import { agoText, canOf, ciText, ciToday, clockText, dailyLine, downText, everyText, filterLog, groupRuns, lastedFor, logLine, type MachineRow, machineLine, measureLines, mergeLines, moneyText, nextHour, pauseText, placeOfRun, type QueueRow, rolloutLine, type RunRow, runDetail, runTitle, runTone, runWhat, sortTimers, tierTag, timerLine, type TimerRow, waitLine, waitsForText } from './activityView'
+import { agoText, canOf, ciStat, ciToday, clockText, dailyLine, downText, everyText, filterLog, groupRuns, lastedFor, logLine, type MachineRow, machineLine, measureLines, mergeLines, moneyText, nextHour, pauseText, placeOfRun, type QueueRow, rolloutLine, type RunRow, runDetail, runTitle, runTone, runWhat, sortTimers, tierTag, timerLine, type TimerRow, waitLine, waitsForText } from './activityView'
 import { jobWrite } from './jobWrites'
 
 const at = (text: string) => new Date(`2026-12-14T${text}`)
@@ -192,7 +192,9 @@ describe('this week', () => {
   it('CI of today', () => {
     const ci = ciToday([{ status: 'queued', updated_at: iso('10:00:00') }, { status: 'completed', run_started_at: iso('09:00:00'), updated_at: iso('09:30:00') }, { status: 'in_progress', run_started_at: iso('10:22:00'), updated_at: iso('10:22:00') }], 3, now)
     expect(ci).toEqual({ waiting: 1, minutes: 38, more: false })
-    expect(ciText(ci)).toBe('38 min · 1 waits')
-    expect(ciText(null)).toBe('')
+    // The value stays one short line; what waits goes beside the label.
+    expect(ciStat(ci)).toEqual({ label: 'CI today · 1 waits', value: '38 min' })
+    expect(ciStat({ ...ci, waiting: 0, more: true })).toEqual({ label: 'CI today', value: 'over 38 min' })
+    expect(ciStat(null)).toBeNull()
   })
 })

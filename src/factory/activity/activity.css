@@ -15,3 +15,15 @@
 .act-week > b { font-size: var(--text-large); line-height: var(--lh-tight); }
 .act-step { white-space: nowrap; }
 .act-message { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .act-filter > .sf-right { margin-left: 0; flex: 1 1 100%; }
+  .sf .act-filter input { width: auto; flex: 1 1 0; min-width: 0; }
+  .sf .act-message textarea { min-height: 44px; }
+}
+/* A number at the end of a row: one column, right-aligned, digits of one width. */
+.act-value { white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+.act-value.logic { color: var(--accent); }
+.act-week > b { font-variant-numeric: tabular-nums; }
+/* The tag runs in the line of the place, so neither stands alone on a line. */
+.act-head > .sf-pill { margin-right: var(--sp-4); vertical-align: baseline; }
+.act-lines .sf-muted { font-family: var(--sans); }
