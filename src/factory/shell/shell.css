@@ -40,7 +40,8 @@
   .sf-app { grid-template-columns: minmax(0, 1fr); grid-template-rows: 48px minmax(0, 1fr); }
   .sf-side-toggle { display: inline-flex; }
   .sf-side { display: none; }
-  .sf-app.side-open .sf-side { display: flex; position: fixed; inset: 48px 20vw 0 0; z-index: 30; }
+  .sf-app.side-open .sf-side { display: flex; position: fixed; inset: 48px 48px 0 0; z-index: 30; }
+  .sf-side-back { position: fixed; inset: 48px 0 0; z-index: 29; background: rgb(0 0 0 / 45%); }
   .sf-bar b { display: none; }
   .sf-page { padding: 14px 12px 60px; }
   .sf-split { grid-template-columns: minmax(0, 1fr); height: auto; }

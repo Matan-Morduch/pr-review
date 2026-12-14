@@ -603,6 +603,7 @@ interface KnownPrs {
   fullAt: number
   syncedAt: number
   ticketIds: string
+  links: string[]
   viewer: string
   prs: Map<string, GithubPrNode>
 }
@@ -625,10 +626,12 @@ export const changedQuery = (defaultRepo: string, sinceIso: string, missing: { r
 
 const fetchPrs = async (defaultRepo: string, tickets: TicketSource[], cacheKey: string): Promise<{ viewer: string; prs: GithubPrNode[] }> => {
   const ticketIds = tickets.map((ticket) => ticket.id).sort().join(',')
+  const links = tickets.flatMap((ticket) => ticket.links)
+  const linked = new Set(links.map((link) => `${link.repo}#${link.number}`))
   const known = knownPrs.get(cacheKey)
-  if (known && known.ticketIds === ticketIds && Date.now() - known.fullAt < FULL_LOAD_EVERY_MS) {
+  // A PR whose link was taken away, such as by Undo, must leave the project: what is known has it, so everything is read again.
+  if (known && known.ticketIds === ticketIds && known.links.every((link) => linked.has(link)) && Date.now() - known.fullAt < FULL_LOAD_EVERY_MS) {
     const startedAt = Date.now()
-    const links = tickets.flatMap((ticket) => ticket.links)
     const missing = links.filter((link) => {
       const seen = known.prs.get(`${link.repo}#${link.number}`)
       return !seen || (seen.state === 'OPEN' && seen.author?.login !== known.viewer)
@@ -640,17 +643,17 @@ const fetchPrs = async (defaultRepo: string, tickets: TicketSource[], cacheKey: 
       const keep = keepInto(fresh)
       changed.nodes.forEach(keep)
       for (const [alias, value] of Object.entries(data)) if (alias.startsWith('r')) Object.values((value as Record<string, unknown> | null) ?? {}).forEach(keep)
-      const linked = new Set(links.map((link) => `${link.repo}#${link.number}`))
       for (const [key, pr] of fresh) {
         if (known.prs.has(key) || linked.has(key) || tickets.some((ticket) => mentionsTicket(pr.title, ticket.id))) known.prs.set(key, pr)
       }
       known.syncedAt = startedAt
+      known.links = [...linked]
       return { viewer: known.viewer, prs: [...known.prs.values()] }
     }
   }
   const startedAt = Date.now()
   const loaded = await fetchAllPrs(defaultRepo, tickets)
-  knownPrs.set(cacheKey, { fullAt: startedAt, syncedAt: startedAt, ticketIds, viewer: loaded.viewer, prs: loaded.prs })
+  knownPrs.set(cacheKey, { fullAt: startedAt, syncedAt: startedAt, ticketIds, links: [...linked], viewer: loaded.viewer, prs: loaded.prs })
   return { viewer: loaded.viewer, prs: [...loaded.prs.values()] }
 }
 
