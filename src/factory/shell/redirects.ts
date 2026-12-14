@@ -29,7 +29,7 @@ export const redirectOf = (search: string): string | null => {
   const agent = params.get('agent')
   if (agent) return placeLink('activity', { run: `job:${agent}` })
   if (params.has('agents')) return placeLink('activity')
-  if (params.has('start')) return params.get('tab') ? placeLink('work', { filter: 'bug' }) : placeLink('work', { view: 'tickets' })
+  if (params.has('start')) return ['alerts', 'investigations'].includes(params.get('tab') ?? '') ? placeLink('work', { filter: 'alert' }) : placeLink('work', { view: 'tickets' })
   if (params.has('improve')) return placeLink('work', { filter: 'this-app' })
   return placeLink('inbox')
 }

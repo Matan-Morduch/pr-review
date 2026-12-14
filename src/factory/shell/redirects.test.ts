@@ -16,7 +16,7 @@ describe('old addresses', () => {
       '?merge=1': '?at=activity&view=merging',
       '?agents=1': '?at=activity',
       '?start=1': '?at=work&view=tickets',
-      '?start=1&tab=alerts': '?at=work&filter=bug',
+      '?start=1&tab=alerts': '?at=work&filter=alert',
       '?improve=1': '?at=work&filter=this-app',
       '?new=ticket': '?at=work&new=feature',
       '?new=alert': '?at=work&new=bug',

@@ -8,12 +8,12 @@ export const WORK_VIEWS = { items: 'Items', projects: 'Projects', pulls: 'Pull r
 export type WorkView = keyof typeof WORK_VIEWS
 export const viewOf = (text: string): WorkView => (text in WORK_VIEWS ? (text as WorkView) : 'items')
 
-export const FILTERS = { you: 'Next: you', app: 'Next: app', others: 'Next: others', feature: 'Features', bug: 'Bugs', task: 'Tasks', idea: 'Ideas', 'this-app': 'This app', archived: 'Archived' } as const
+export const FILTERS = { you: 'Next: you', app: 'Next: app', others: 'Next: others', feature: 'Features', bug: 'Bugs', alert: 'Alerts', task: 'Tasks', idea: 'Ideas', 'this-app': 'This app', archived: 'Archived' } as const
 export type Filter = keyof typeof FILTERS
 export const FILTER_IDS = Object.keys(FILTERS) as Filter[]
 
 const WHO = new Set<Filter>(['you', 'app', 'others'])
-const KINDS = new Set<Filter>(['feature', 'bug', 'task', 'idea'])
+const KINDS = new Set<Filter>(['feature', 'bug', 'alert', 'task', 'idea'])
 
 export const readFilters = (stored: string | null): Filter[] => {
   try {
@@ -31,10 +31,18 @@ export const toggleFilter = (on: readonly Filter[], filter: Filter): Filter[] =>
   return [...on.filter((entry) => entry !== 'this-app' && entry !== 'archived'), filter]
 }
 
+const IN_SLACK = /^from Slack ?/
+const isAlert = (item: WorkItemView) => item.kind === 'bug' && IN_SLACK.test(item.source ?? '')
+// Escalations come from people, so they go before what a monitor posted.
+const alertRank = (item: WorkItemView) => Number(isAlert(item) && !/escalation/.test(item.source ?? ''))
+
+// Until somebody looks at it, the channel and the age are all that tells one alert from the next.
+export const alertLine = (item: WorkItemView, now: number): string => (isAlert(item) ? [item.source?.replace(IN_SLACK, ''), !item.workId && item.updatedAt && timeAgo(item.updatedAt, now)].filter(Boolean).join(' · ') : '')
+
 const matches = (item: WorkItemView, filters: readonly Filter[]): boolean => {
   const who = filters.filter((filter) => WHO.has(filter))
   const kinds = filters.filter((filter) => KINDS.has(filter))
-  return (who.length === 0 || who.includes(item.next.who as Filter)) && (kinds.length === 0 || kinds.includes(item.kind))
+  return (who.length === 0 || who.includes(item.next.who as Filter)) && (kinds.length === 0 || kinds.includes(item.kind) || (kinds.includes('alert') && isAlert(item)))
 }
 
 const TONES: ItemTone[] = ['stopped', 'you', 'moving', 'waiting', 'done']
@@ -42,6 +50,7 @@ const WHO_ORDER = ['you', 'app', 'others', 'nobody']
 const order = (left: WorkItemView, right: WorkItemView): number =>
   WHO_ORDER.indexOf(left.next.who) - WHO_ORDER.indexOf(right.next.who) ||
   TONES.indexOf(left.next.tone) - TONES.indexOf(right.next.tone) ||
+  alertRank(left) - alertRank(right) ||
   (right.updatedAt ?? '').localeCompare(left.updatedAt ?? '')
 
 export type Grouped = Record<ItemGroup, WorkItemView[]>

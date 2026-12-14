@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { runAsYou, runWorkStep, updateWork, type WorkView } from '../../api'
+import { ClaudeFull } from '../../components/ClaudeAnswer'
 import { MarkdownDoc } from '../../components/Markdown'
 import { firstSentence } from '../../lib/firstSentence'
 import { commandRunOf } from '../../work/runAsYou'
@@ -49,6 +50,7 @@ export const FindingCard = ({ finding, ticket = false, act }: { finding: Finding
 )
 
 export const IdeaSoFar = ({ work }: { work: WorkView }) => {
+  const [full, setFull] = useState(false)
   const idea = work.idea
   if (!idea && !work.ideaDoc) return null
   const line = (label: string, parts: string[]) =>
@@ -61,8 +63,16 @@ export const IdeaSoFar = ({ work }: { work: WorkView }) => {
     <section className="sf-card" aria-label="Idea so far">
       <div className="sf-section-head">
         <h3>Idea so far</h3>
-        <span className="sf-right sf-muted">kept by Claude</span>
+        <span className="sf-right sf-muted">
+          kept by Claude
+          {work.ideaDoc && (
+            <button type="button" className="sf-btn ghost" onClick={() => setFull(true)}>
+              Full screen
+            </button>
+          )}
+        </span>
       </div>
+      {full && work.ideaDoc && <ClaudeFull text={work.ideaDoc} title={work.title} onClose={() => setFull(false)} />}
       {idea && (
         <>
           {line('Problem', [idea.problem].filter(Boolean))}

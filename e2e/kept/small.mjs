@@ -105,4 +105,17 @@ await scene('A ticket the app does not know can be started or tracked, and a sub
   await command('ANCR-5790', /Open ANCR-5790/)
   await page.getByRole('heading', { name: 'Return an ad-hoc invoice' }).waitFor()
 })
+await scene('Alerts are a list of their own: the channel and the age tell one from the next', async () => {
+  await go('/?start=1&tab=alerts')
+  const list = page.getByRole('list', { name: 'In progress' })
+  await list.getByText(/Agreement PDF render failed/).waitFor()
+  await see(/#production · /, list)
+  if (await list.getByText('Feature', { exact: true }).count()) throw new Error('a feature is among the alerts')
+})
+await scene('Run… says when each job last ran', async () => {
+  await go('/?item=feature:ANCR-8725')
+  await page.getByRole('button', { name: 'More for this item' }).click()
+  await page.getByRole('button', { name: 'Run…' }).click()
+  await see(/never run|last run /, page.getByRole('dialog'))
+})
 await finish()

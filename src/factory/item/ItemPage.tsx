@@ -34,6 +34,7 @@ import { Context } from './Context'
 import { HandOver } from './HandOver'
 import { AlertCard, DraftSheet, FindingCard, IdeaSoFar, TaskPlan } from './Kinds'
 import { AlertFacts } from './AlertFacts'
+import { lastRun } from './lastRun'
 import { JobAnswer } from './JobAnswer'
 import { Machines } from './Machines'
 import { PlanAgain, Reading } from './ReadingPanel'
@@ -380,6 +381,10 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
   }
   // A task needs no ticket, so its line may start with the project or the machine.
   const inProject = Boolean(place.project && (place.sub || place.project.id !== item.ticket))
+  const jobRow = ({ title, detail, kind }: { title: string; detail: string; kind: JobRequest['kind'] }) => {
+    const last = lastRun(allJobs, kind, item.ticket ?? '')
+    return <Row title={title} detail={detail} why={last.text} tone={last.running ? 'moving' : undefined} actions={<Btn disabled={last.running} onClick={runNow({ kind, subject: item.ticket ?? '', input: {} })}>Run</Btn>} />
+  }
   const main = (
     <div className="sf-item-main">
       <header className="sf-item-head">
@@ -483,7 +488,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
       {report && owner && <Report job={report} jobs={allJobs} project={owner} channel={channel} fullstack={automation.data?.settings.fullstack ?? null} saved={refresh} />}
       {tested?.state === 'done' && owner && <Report job={tested} jobs={allJobs} project={owner} channel={channel} fullstack={automation.data?.settings.fullstack ?? null} title="Dev test of this request" saved={refresh} />}
       <Children items={item.children} />
-      <Reading ticket={item.ticket} work={view} />
+      <Reading ticket={item.ticket} work={view} inline={item.kind === 'bug' && !finding && !item.workId} />
       {view && <Context key={view.id} work={view} act={run} />}
       <Timeline
         rows={timeline}
@@ -503,13 +508,13 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
       {open === 'run' && (
         <Sheet title="Run…" onClose={() => setOpen(null)} actions={<Btn onClick={() => setOpen(null)}>Cancel</Btn>}>
           <ul className="sf-group">
-            {isProject && <Row title="Dev test the feature" detail="plan, Playwright on demo, report · up to 3 CI runs" actions={<Btn onClick={runNow({ kind: 'devtest', subject: item.ticket ?? '', input: {} })}>Run</Btn>} />}
+            {isProject && jobRow({ title: 'Dev test the feature', detail: 'plan, Playwright on demo, report · up to 3 CI runs', kind: 'devtest' })}
             {view?.specDir && <Row title="Compare spec now" detail="spec, design and Slack · read-only" actions={<Btn onClick={() => (setOpen(null), step('check'))}>Run</Btn>} />}
-            {isProject && channel && !view?.specDir && <Row title="Compare the spec with Slack" detail={`where the spec and ${channel} disagree · read-only`} actions={<Btn onClick={runNow({ kind: 'spec-sync', subject: item.ticket ?? '', input: {} })}>Run</Btn>} />}
-            {isProject && channel && <Row title="Look for requests in Slack" detail={`reads ${channel} again · read-only`} actions={<Btn onClick={runNow({ kind: 'improvements', subject: item.ticket ?? '', input: {} })}>Run</Btn>} />}
+            {isProject && channel && !view?.specDir && jobRow({ title: 'Compare the spec with Slack', detail: `where the spec and ${channel} disagree · read-only`, kind: 'spec-sync' })}
+            {isProject && channel && jobRow({ title: 'Look for requests in Slack', detail: `reads ${channel} again · read-only`, kind: 'improvements' })}
             {isProject && <Row title="Look for new bugs in Linear" detail="the app also does this every few minutes" actions={<Btn onClick={() => run(() => pollAutomation(item.ticket ?? ''))}>Run</Btn>} />}
-            {isProject && <Row title="What is still open" detail="bugs and requests · read-only" actions={<Btn onClick={runNow({ kind: 'done-report', subject: item.ticket ?? '', input: {} })}>Run</Btn>} />}
-            {isProject && <Row title="Check production" detail="is it used, is it healthy · read-only" actions={<Btn onClick={runNow({ kind: 'monitor', subject: item.ticket ?? '', input: {} })}>Run</Btn>} />}
+            {isProject && jobRow({ title: 'What is still open', detail: 'bugs and requests · read-only', kind: 'done-report' })}
+            {isProject && jobRow({ title: 'Check production', detail: 'is it used, is it healthy · read-only', kind: 'monitor' })}
             {view && <PlanAgain work={view} run={(name, extra) => (setOpen(null), step(name, extra))} />}
           </ul>
         </Sheet>

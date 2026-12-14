@@ -4,6 +4,7 @@ import { groupByProject, type OpenPr } from '../../hub/openPrs'
 import { ImproveContent } from '../../hub/ImprovePage'
 import { useDesk } from '../../hub/useDesk'
 import { refreshHub, useHub } from '../../hub/useHub'
+import { ticketGroups } from '../../work/ticketTree'
 import { openPage } from '../../lib/pageHistory'
 import { shortPrTitle } from '../../lib/prTitle'
 import { timeAgo } from '../../lib/time'
@@ -20,7 +21,7 @@ import { mergedText, sideProject } from '../shell/sideProjects'
 import { NamedTicket, PlaceLine, SubLine } from '../ui/ProjectPath'
 import { usePlaces } from '../usePlaces'
 import { NOWHERE, type Place, type Places, sayNamed } from '../projectOf'
-import { areaWord, askedRow, type Filter, FILTER_IDS, FILTERS, groupItems, projectPills, pullStatus, readFilters, stageLine, startedItem, toggleFilter, viewOf, WHO_WORD, withoutMergedCount, WORK_VIEWS, type WorkView } from './workList'
+import { alertLine, areaWord, askedRow, type Filter, FILTER_IDS, FILTERS, groupItems, projectPills, pullStatus, readFilters, stageLine, startedItem, toggleFilter, viewOf, WHO_WORD, withoutMergedCount, WORK_VIEWS, type WorkView } from './workList'
 import './work.css'
 
 const FILTERS_KEY = 'pr-review.work-filters'
@@ -64,7 +65,7 @@ const ItemRow = ({ item, project, merged = null, area, place }: { item: WorkItem
     pill={(project || area) && <span className="sf-muted">{area && <Pill tone="stopped">{area}</Pill>} {project && projectPills(item, merged)}</span>}
     detail={
       <PlaceLine place={place} title={item.title}>
-        {[item.next.text, project ? withoutMergedCount(item.next.sub) : item.next.sub, project ? null : stageLine(item)].filter(Boolean).join(' · ')}
+        {[alertLine(item, Date.now()), item.next.text, project ? withoutMergedCount(item.next.sub) : item.next.sub, project ? null : stageLine(item)].filter(Boolean).join(' · ')}
         {item.error && <span className="sf-work-error"> · {item.error}</span>}
       </PlaceLine>
     }
@@ -101,7 +102,7 @@ const Items = ({ view }: { view: 'items' | 'projects' }) => {
     window.localStorage.setItem(FILTERS_KEY, JSON.stringify(next))
   }
   // Every project is a feature, so there the kinds would only hide everything.
-  const offered = view === 'projects' ? FILTER_IDS.filter((id) => !['feature', 'bug', 'task', 'idea'].includes(id)) : FILTER_IDS
+  const offered = view === 'projects' ? FILTER_IDS.filter((id) => !['feature', 'bug', 'alert', 'task', 'idea'].includes(id)) : FILTER_IDS
   const used = useMemo(() => filters.filter((filter) => offered.includes(filter)), [filters, view])
   const groups = useMemo(() => groupItems(data?.items ?? [], view, used), [data, view, used])
   const list = (items: WorkItemView[], label: string) => <Group lines label={label}>{items.map((item) => <ItemRow key={item.id} item={item} project={view === 'projects'} merged={mergedOf(item)} place={placeOfItem(item, places)} area={areaWord(item, desk.items ?? [], desk.areas)} />)}</Group>
@@ -286,16 +287,21 @@ const Tickets = () => {
       )}
       {!tickets && !error && <p className="sf-muted">Linear is not connected, or still loading. Connect it in Settings › Integrations.</p>}
       {tickets && tickets.length === 0 && <Empty title="No tickets wait for you">Open tickets assigned to you that nobody started show up here.</Empty>}
-      {tickets && tickets.length > 0 && (
-        <Group lines label="Tickets for you">
-          {tickets.map((ticket) => {
+      {tickets && tickets.length > 0 &&
+        ticketGroups(tickets).map((group) => (
+          <section key={group.parent?.id ?? 'none'} className="sf-work-group">
+            <Label>
+              {group.parent ? <NamedTicket id={group.parent.id} name={group.parent.title} /> : 'On their own'} · {group.tickets.length}
+            </Label>
+            <Group lines label={group.parent ? `Tickets of ${group.parent.title}` : 'Tickets for you'}>
+              {group.tickets.map((ticket) => {
             const started = startedItem(items, ticket.id)
             return (
             <Row
               key={ticket.id}
               tone="waiting"
               title={<NamedTicket id={ticket.id} name={ticket.title} />}
-              detail={[ticket.parent && `part of ${sayNamed({ id: ticket.parent.id, name: ticket.parent.title })}`, ticket.state, `changed ${timeAgo(ticket.updatedAt)}`].filter(Boolean).join(' · ')}
+              detail={[ticket.parent && ticket.parent.id !== group.parent?.id && `part of ${sayNamed({ id: ticket.parent.id, name: ticket.parent.title })}`, ticket.state, `changed ${timeAgo(ticket.updatedAt)}`].filter(Boolean).join(' · ')}
               actions={
                 <>
                   <LinkBtn look="ghost" href={ticket.url} external>
@@ -306,9 +312,10 @@ const Tickets = () => {
               }
             />
             )
-          })}
-        </Group>
-      )}
+              })}
+            </Group>
+          </section>
+        ))}
       <div>
         <Btn look="ghost" onClick={() => load(true)}>
           Read Linear again

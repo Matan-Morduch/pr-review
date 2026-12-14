@@ -9,7 +9,7 @@ import { snoozeChoices, snoozeNote } from '../../hub/snooze'
 import type { EventRow } from '../events'
 import { type InboxAction, type InboxRow, type InboxView, type SnoozedRow, withText } from '../inboxTypes'
 import { call, useResource } from '../shell/api'
-import { placeLink } from '../shell/routes'
+import { itemLink, placeLink } from '../shell/routes'
 import { Btn, Empty, Group, Label, LinkBtn, Menu, Row, Sheet, showToast, Strip, Title } from '../ui/kit'
 import { PickList } from '../ui/PickList'
 import { NamedTicket, ProjectPath } from '../ui/ProjectPath'
@@ -206,6 +206,7 @@ export const InboxPage = () => {
   const hidden = fresh.length - shownFresh.length
   const snoozed = (view?.later.snoozed ?? []).filter(inProject)
   const muted = (view?.later.muted ?? []).filter(inProject)
+  const quiet = (view?.later.waiting ?? []).filter(inProject)
   const walk = [...blocked, ...shownFresh]
   const walkKeys = walk.map((row) => row.key).join('\n')
   const walked = useRef<string[]>([])
@@ -373,7 +374,7 @@ export const InboxPage = () => {
     />
   )
 
-  const laterText = [snoozed.length > 0 && `${snoozed.length} snoozed`, muted.length > 0 && `${muted.length} muted`].filter(Boolean).join(' · ')
+  const laterText = [snoozed.length > 0 && `${snoozed.length} snoozed`, muted.length > 0 && `${muted.length} muted`, quiet.length > 0 && `${quiet.length} waiting for an answer`].filter(Boolean).join(' · ')
   const moreText = [hidden > 0 && `${hidden} more`, laterText && `Later: ${laterText}`].filter(Boolean).join(' · ')
   const laterDetail = (row: InboxRow, how: string) => [row.pr && row.name, placeText(row.place), how].filter(Boolean).join(' · ')
   const untilText = (row: SnoozedRow) => (row.untilWhat === 'time' && row.until ? snoozeNote(row.until, new Date()) : row.untilWhat === 'replies' ? 'until new replies' : 'until something changes')
@@ -455,6 +456,9 @@ export const InboxPage = () => {
             ))}
             {muted.map((row) => (
               <Row key={row.key} tone="waiting" title={row.title} detail={laterDetail(row, 'muted')} actions={<Btn onClick={() => mark(row, 'unmute')}>Unmute</Btn>} />
+            ))}
+            {quiet.map((row) => (
+              <Row key={row.key} tone="waiting" title={row.title} detail={laterDetail(row, 'you wait for an answer there')} actions={<LinkBtn href={row.primary.href ?? itemLink(row.item)}>Open</LinkBtn>} />
             ))}
           </Group>
         </Sheet>

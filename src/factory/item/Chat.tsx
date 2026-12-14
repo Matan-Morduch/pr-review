@@ -6,6 +6,7 @@ import type { JobView, WorkView } from '../../api'
 import type { OrchestratorMessage, OrchestratorView } from '../../hub/orchestrator'
 import { type BtwEntry, type BtwTarget, btwQuestion } from '../../lib/btw'
 import { keyHint, keyPressed } from '../../lib/settings'
+import { formatDuration, useElapsed } from '../../lib/duration'
 import { timeAgo } from '../../lib/time'
 import { useRunStream } from '../../review/useClaudeRun'
 import { sharedThread } from '../../work/lead'
@@ -80,14 +81,17 @@ export const Chat = ({ chat, ticket, work, jobs, wide, setWide, reload, focus, r
   const bugJob = chat.via === 'bug' ? jobs.findLast((job) => (job.state === 'running' || job.state === 'queued') && (job.subject === chat.bug || job.input.bug === chat.bug)) : undefined
   const running = chat.via === 'bug' ? bugJob !== undefined : (work?.running ?? false) || (onProject && project.data?.running === true)
   const run = useRunStream(running && chat.via !== 'bug' ? (work?.running && chat.work ? workEventsUrl(chat.work, false) : chat.project ? orchestratorEventsUrl(chat.project) : null) : null)
-  const doing = run?.events.findLast((event) => event.t === 'tool' || event.t === 'text')?.text ?? ''
+  const elapsed = useElapsed(running ? (run?.startedAt ?? bugJob?.startedAt ?? null) : null)
+  const doing = run?.events.findLast((event) => event.t === 'tool')?.text ?? ''
+  // Only the end: what Claude writes now, not all it wrote in this run.
+  const saying = readable(run?.events.findLast((event) => event.t === 'text')?.text ?? '').slice(-1200)
   const target: BtwTarget | null = chat.via === 'bug' ? (jobs.findLast((job) => job.subject === chat.bug && job.sessionId)?.id ? { kind: 'job', id: jobs.findLast((job) => job.subject === chat.bug && job.sessionId)?.id ?? '' } : null) : onProject && chat.project ? { kind: 'orchestrator', ticket: chat.project } : chat.work ? { kind: 'work', id: chat.work } : null
   const side = useResource<{ entries: BtwEntry[] }>(target ? `/btw?${new URLSearchParams(Object.entries(target) as [string, string][])}` : null, 5000)
   const all = [...lines, ...(side.data?.entries ?? []).flatMap((entry): Line[] => [{ id: `${entry.id}:q`, me: true, text: entry.question, at: entry.at, side: true }, ...(entry.status === 'running' ? [] : [{ id: `${entry.id}:a`, me: false, text: entry.answer, at: entry.at, side: true, failed: entry.status === 'error' }])])].sort((left, right) => left.at.localeCompare(right.at))
   useEffect(() => {
     // Never scrollIntoView: on a phone that moves the whole page away from its top.
     list.current?.scrollTo(0, list.current.scrollHeight)
-  }, [all.length, running])
+  }, [all.length, running, saying.length])
   useEffect(() => {
     if (focus === 0) return
     setUnfolded('yes')
@@ -206,10 +210,11 @@ export const Chat = ({ chat, ticket, work, jobs, wide, setWide, reload, focus, r
         {asking && <li className="me">{asking}</li>}
         {running && (
           <li>
-            <span className="sf-spin" aria-hidden /> <span className="sf-muted">{bugJob ? bugJob.summary : doing.slice(0, 160) || 'Working…'}</span>{' '}
+            <span className="sf-spin" aria-hidden /> <span className="sf-muted">{[elapsed > 0 && formatDuration(elapsed), bugJob ? bugJob.summary : doing.slice(0, 160) || 'Working…'].filter(Boolean).join(' · ')}</span>{' '}
             <Btn look="ghost" onClick={() => guarded(stop)}>
               Stop
             </Btn>
+            {saying && <MarkdownDoc text={saying} />}
           </li>
         )}
       </ol>
