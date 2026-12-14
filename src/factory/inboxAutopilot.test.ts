@@ -22,4 +22,5 @@ describe('proposalFacts', () => {
 it('budgetFact says what is used up', () => {
   expect(budgetFact(null, 2)).toBeNull()
   expect(budgetFact({ reached: 'cap', at: 'x', text: '60 of 60 runs today' }, 2)).toMatchObject({ waiting: 2, text: expect.stringContaining('60 of 60 runs today') })
+  expect(budgetFact({ reached: 'budget', at: 'x', text: '$40 of $40' }, 0)?.raise).toMatchObject({ label: 'Change the limits', href: expect.stringContaining('at=settings') })
 })

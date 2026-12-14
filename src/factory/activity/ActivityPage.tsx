@@ -41,7 +41,7 @@ export const ActivityPage = ({ view: asked }: { view: string }) => {
       <Title title="Activity" sub={autopilot.text}>
         {autopilot.data && (
           <Btn look="primary" onClick={autopilot.toggle}>
-            {autopilot.paused ? 'Start again' : 'Pause all'}
+            {autopilot.paused ? 'Resume' : 'Pause all'}
           </Btn>
         )}
       </Title>

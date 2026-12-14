@@ -76,7 +76,7 @@ const answered = (project: string, proposals: Proposal[], queue: SendItem[]) =>
 const moveTicket = async (candidate: Candidate): Promise<void> => {
   if (candidate.doing.type !== 'move') return
   const { ticket, to, job } = candidate.doing
-  await setTicketState(ticket, to, { project: candidate.project, action: 'move', job })
+  await setTicketState(ticket, to, { project: candidate.project, action: 'move', job, why: candidate.why.length > 120 ? `${candidate.why.slice(0, 119)}…` : candidate.why })
   await changeResult(job, (result) => ({ ...result, moved: [...(Array.isArray(result.moved) ? result.moved : []), `${ticket} -> ${to}`] }))
   await Promise.all([pollProject(candidate.project), loadHub(true).catch(() => undefined)])
 }
@@ -283,7 +283,7 @@ const pauseAll = async (body: Record<string, unknown>) => {
   const { paused } = body
   const before = await isPaused()
   await changeAutopilot((store) => ({ ...store, paused: paused ? (store.paused ?? now()) : null }))
-  if (before !== paused) events.note({ type: 'autopilot.paused', by: 'you', text: paused ? 'Autopilot paused: what runs finishes, nothing new starts' : 'Autopilot goes on', data: { paused } })
+  if (before !== paused) events.note({ type: 'autopilot.paused', by: 'you', text: paused ? 'Autopilot paused: what runs finishes, nothing new starts' : 'Autopilot resumed', data: { paused } })
   return autopilotStatus(null)
 }
 

@@ -38,4 +38,4 @@ export const proposalFacts = (cards: readonly ProposalCard[]): ProposalFact[] =>
 const LIMIT = { cap: 'Today’s runs are used up', budget: 'Today’s budget is used up' }
 
 export const budgetFact = (limit: { reached: 'cap' | 'budget'; at: string; text: string } | null, waiting: number): BudgetFact | null =>
-  limit && { text: `${LIMIT[limit.reached]}: ${limit.text}. Autopilot goes on at midnight, or when you raise the limit`, at: limit.at, waiting, raise: { label: 'Change the limits', kind: 'open', href: placeLink('activity') } }
+  limit && { text: `${LIMIT[limit.reached]}: ${limit.text}. Autopilot goes on at midnight, or when you raise the limit`, at: limit.at, waiting, raise: { label: 'Change the limits', kind: 'open', href: placeLink('settings', { section: 'general' }) } }

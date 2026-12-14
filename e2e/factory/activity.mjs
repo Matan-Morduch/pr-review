@@ -175,7 +175,7 @@ await scene('Pause all stops what starts by itself, and starts it again', async 
   await see('Autopilot paused', main)
   await see('Autopilot paused', page.getByRole('navigation', { name: 'Places' }))
   assert.ok((await api('/autopilot')).paused)
-  await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Start again' }).click()
+  await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Resume' }).click()
   await see('Autopilot on', main)
   assert.equal((await api('/autopilot')).paused, null)
 })

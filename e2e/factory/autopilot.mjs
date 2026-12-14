@@ -94,7 +94,7 @@ await scene('Bugs without a feature follow their own policy, with Pause all besi
 })
 
 await scene('Resume turns it back on', async () => {
-  await page.getByRole('button', { name: 'Resume' }).click()
+  await page.getByRole('list', { name: 'Autopilot' }).getByRole('button', { name: 'Resume' }).click()
   await page.getByRole('switch', { name: 'Pause all' }).waitFor()
 })
 

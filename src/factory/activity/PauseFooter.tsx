@@ -25,7 +25,7 @@ export const PauseFooter = () => {
     <footer>
       <span className="sf-side-note">{text}</span>
       <Btn look="ghost" onClick={toggle}>
-        {paused ? 'Start again' : 'Pause all'}
+        {paused ? 'Resume' : 'Pause all'}
       </Btn>
     </footer>
   )
