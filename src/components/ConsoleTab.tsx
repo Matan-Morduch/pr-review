@@ -354,7 +354,7 @@ export const ConsoleTab = ({ review, pr, onBack, focus, onToggleFocus }: Props) 
                 <span className="spinner" />
                 running · {formatDuration(elapsed)}
               </span>{' '}
-              {runLabel(run.kind)}
+              <span className="run-what">{runLabel(run.kind)}</span>
               <span className="file-spacer" />
               <ActionButton className="btn" onClick={() => review.stop()}>
                 Stop
