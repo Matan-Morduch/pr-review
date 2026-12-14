@@ -24,7 +24,10 @@ const scoreOf = (entry: PaletteEntry, words: string[]): number | null => {
   const title = entry.title.toLowerCase()
   const text = `${title} ${entry.words.toLowerCase()}`
   if (!words.every((word) => text.includes(word))) return null
-  const start = words.some((word) => title.startsWith(word)) ? 0 : words.some((word) => title.split(/\W+/).includes(word)) ? 1 : 2
+  const named = title.split(/\W+/)
+  // The words as typed, each a whole word of the title, beat words that only start it or sit inside other words.
+  const phrase = words.length > 1 && ` ${named.join(' ')} `.includes(` ${words.join(' ')} `)
+  const start = phrase ? 0 : words.some((word) => title.startsWith(word)) ? 1 : words.some((word) => named.includes(word)) ? 2 : 3
   return entry.rank * 10 + start
 }
 

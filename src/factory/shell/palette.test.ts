@@ -25,4 +25,8 @@ describe('⌘K', () => {
     expect(matchesOf(entries, '').map((match) => match.title)).toEqual(['New…'])
     expect(matchesOf(entries, 'new')[0]?.title).toBe('New…')
   })
+  it('puts a title that holds the words as typed before one that only holds them apart', () => {
+    const items = [entry('Payout estimate says yesterday', 2), entry('Show a vendor their payout day on the invoice', 2)]
+    expect(matchesOf(items, 'payout day').map((match) => match.title)).toEqual(['Show a vendor their payout day on the invoice', 'Payout estimate says yesterday'])
+  })
 })
