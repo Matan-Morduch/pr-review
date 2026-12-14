@@ -53,8 +53,12 @@ export const ReviewSidebar = ({
   }
   const commentsIn = (sectionId: string) => commentsByStep.get(sectionId) ?? 0
   const depths = depthsOf(sections ?? [])
+  const countOf = (sectionId: string) => {
+    const { done, total } = progressOf(sectionId)
+    return offer.review && !later.has(sectionId) && done < total ? `${done}/${total}` : ''
+  }
   // The widest count makes the column, so the tags before it line up too.
-  const countWidth = Math.max(0, ...(sections ?? []).map((candidate) => String(progressOf(candidate.id).total).length * 2 + 1))
+  const countWidth = Math.max(0, ...(sections ?? []).map((candidate) => countOf(candidate.id).length))
 
   return (
     <div className="review-side">
@@ -119,7 +123,7 @@ export const ReviewSidebar = ({
                 )}
                 {comments > 0 && <span className="counter">{comments}</span>}
                 {isLater && <span className="tree-count">changed later</span>}
-                {offer.review && !isLater && <span className="tree-count">{done < total && `${done}/${total}`}</span>}
+                {countWidth > 0 && !isLater && <span className="tree-count">{countOf(item.id)}</span>}
               </button>
             </li>
           )

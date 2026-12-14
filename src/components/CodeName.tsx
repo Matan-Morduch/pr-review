@@ -1,12 +1,17 @@
 import { Fragment } from 'react'
 
-const LONG = 18
-
-// A long name in code breaks between its words, not in the middle of one. A short one goes to the next line whole.
+// A word that does not fit goes to the next line whole. One that is longer than a line breaks between its parts, as in Request.|Validate.
 export const CodeName = ({ text }: { text: string }) =>
-  text.split(/(?<= )/).flatMap((part) => (part.length > LONG ? part.split(/(?<=[a-z0-9])(?=[A-Z])|(?<=[./_])/) : [part])).map((word, position) => (
+  text.split(' ').map((word, position) => (
     <Fragment key={position}>
-      {position > 0 && <wbr />}
-      {word}
+      {position > 0 && ' '}
+      <span className="code-word">
+        {word.split(/(?<=[a-z0-9])(?=[A-Z])|(?<=[./_])/).map((part, at) => (
+          <Fragment key={at}>
+            {at > 0 && <wbr />}
+            {part}
+          </Fragment>
+        ))}
+      </span>
     </Fragment>
   ))

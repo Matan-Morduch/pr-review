@@ -8,7 +8,7 @@ export const pagesOf = async (base) => {
   const [open, merged] = ['open', 'merged'].map((state) => largest.prs.find((pr) => pr.state === state) ?? prs.find((pr) => pr.state === state))
   // A PR with a review order: the steps, their lines and what is written on them are measured there.
   let steps
-  for (const pr of prs.filter((one) => one.state === 'open')) {
+  for (const pr of [...prs].sort((left, right) => Number(right.state === 'open') - Number(left.state === 'open'))) {
     const { review } = await get(`/review?ref=${encodeURIComponent(`${pr.repo}#${pr.number}`)}`)
     if ((review?.cycles?.at(-1)?.sections?.length ?? 0) > 20 && (steps = pr)) break
   }

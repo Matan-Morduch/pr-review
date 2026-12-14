@@ -71,17 +71,17 @@ export const CHECKS = {
       return out
     }, { ...SCALE, skip }),
   // These all start (or end) on the same line.
-  edges: (page, { of, side = 'left', off = 0.6 }) =>
-    page.evaluate(({ of, side, off }) => {
+  edges: (page, { of, side = 'left', off = 0.6, optional = false }) =>
+    page.evaluate(({ of, side, off, optional }) => {
       const { seen, name } = window.__ui
       const boxes = [...document.querySelectorAll(of)].filter(seen).map((element) => ({ element, at: element.getBoundingClientRect()[side] }))
-      if (boxes.length === 0) return [`nothing matches ${of}`]
+      if (boxes.length === 0) return optional ? [] : [`nothing matches ${of}`]
       const counts = new Map()
       for (const { at } of boxes) counts.set(Math.round(at), (counts.get(Math.round(at)) ?? 0) + 1)
       const common = [...counts].sort((left, right) => right[1] - left[1])[0][0]
       const line = boxes.find(({ at }) => Math.round(at) === common).at
       return boxes.filter(({ at }) => Math.abs(at - line) > off).map(({ element, at }) => `${name(element)} ${side} ${at.toFixed(1)}, the others ${line.toFixed(1)}`)
-    }, { of, side, off }),
+    }, { of, side, off, optional }),
   // The text of these sits on one baseline: a mark of no size put after the first text of each shows where it is.
   baselines: (page, { of, off = 0.6 }) =>
     page.evaluate(({ of, off }) => {

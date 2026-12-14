@@ -1,7 +1,8 @@
 // The Changes tab of a PR: steps and files, the head of a step, files and their lines, and what is written on them.
 const columns = { edges: [
   { of: '.section-row > .pr-step-mark, .file-nav .tree > li > .tree-row > .tree-chevron' },
-  { of: '.section-row > .tree-count, .file-nav .tree-count', side: 'right' },
+  // All of it viewed: no counts.
+  { of: '.section-row > .tree-count, .file-nav .tree-count', side: 'right', optional: true },
 ] }
 const files = { edges: [
   { of: '.layout main > :is(.file, .section-view, .claude-replies, .pr-unordered)' },
