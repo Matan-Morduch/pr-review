@@ -317,6 +317,18 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
           Copy for Linear
         </button>
       )}
+      {item.kind === 'bug' && (item.ticket || view) && ['understand', 'decide', 'build'].includes(item.stage) && item.next.who !== 'app' && (
+        <>
+          <button type="button" onClick={() => void perform({ label: '', do: 'start' })}>
+            {finding ? 'Investigate again' : 'Investigate'}
+          </button>
+          {!finding && (
+            <button type="button" onClick={() => void perform({ label: '', do: 'fix' })}>
+              Fix it now
+            </button>
+          )}
+        </>
+      )}
       {view && view.title === item.title && (
         <button type="button" onClick={() => setOpen('rename')}>
           Rename…

@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { type ClipboardEvent, useState } from 'react'
 import { addWorkFile, runWorkStep, updateWork, workRawUrl, type WorkView } from '../../api'
+import { namedFile, pastedFiles } from '../../lib/pastedFiles'
 import { Btn } from '../ui/kit'
 import { useKept } from './store'
 
@@ -14,6 +15,19 @@ const asBase64 = (file: File): Promise<string> =>
 export const Context = ({ work, act }: { work: WorkView; act: (run: () => Promise<unknown>) => Promise<void> }) => {
   const [notes, setNotes] = useKept(`work:${work.id}`, 'notes', work.notes)
   const [link, setLink] = useState('')
+  const upload = (files: File[]) =>
+    act(async () => {
+      for (const [index, file] of files.entries()) {
+        const named = namedFile(file, index)
+        await addWorkFile(work.id, { name: named.name, type: named.type, data: await asBase64(named) })
+      }
+    })
+  const paste = (event: ClipboardEvent) => {
+    const pasted = pastedFiles(event)
+    if (pasted.length === 0) return
+    event.preventDefault()
+    void upload(pasted)
+  }
   const count = work.links.length + work.files.length + (work.notes ? 1 : 0)
   return (
     <details className="sf-card">
@@ -22,7 +36,7 @@ export const Context = ({ work, act }: { work: WorkView; act: (run: () => Promis
       </summary>
       <label className="sf-field">
         <span className="sf-muted">Notes</span>
-        <textarea rows={4} value={notes} onChange={(event) => setNotes(event.target.value)} />
+        <textarea rows={4} value={notes} onPaste={paste} onChange={(event) => setNotes(event.target.value)} />
       </label>
       <div className="sf-card-actions">
         <Btn disabled={notes === work.notes} onClick={() => act(() => updateWork(work.id, { notes }))}>
@@ -64,9 +78,8 @@ export const Context = ({ work, act }: { work: WorkView; act: (run: () => Promis
         <Btn disabled={!link.trim()} onClick={() => act(() => updateWork(work.id, { addLink: link.trim() }).then(() => setLink('')))}>
           Add link
         </Btn>
-        <input type="file" aria-label="Add a file" style={{ width: 'auto' }} onChange={(event) => {
-          const file = event.target.files?.[0]
-          if (file) void act(async () => addWorkFile(work.id, { name: file.name, type: file.type, data: await asBase64(file) }))
+        <input type="file" multiple aria-label="Add a file" style={{ width: 'auto' }} onChange={(event) => {
+          void upload([...(event.target.files ?? [])])
           event.target.value = ''
         }} />
       </div>
