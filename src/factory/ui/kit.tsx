@@ -130,7 +130,8 @@ export const Segmented = <Value extends string>({ choices, value, onChange, labe
   useLayoutEffect(() => {
     const chosen = line.current?.querySelector<HTMLElement>('[aria-pressed="true"]')
     if (line.current && chosen) line.current.scrollLeft = chosen.offsetLeft - (line.current.clientWidth - chosen.offsetWidth) / 2
-  }, [value])
+    // A choice that comes in later moves the chosen one, so it is brought into sight again.
+  }, [value, choices.length])
   return (
     <div className="sf-seg" role="group" aria-label={label}>
       <div ref={line} className="sf-seg-line">

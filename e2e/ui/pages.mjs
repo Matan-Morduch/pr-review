@@ -10,7 +10,7 @@ export const pagesOf = async (base) => {
   return {
     inbox: '/?at=inbox',
     ...Object.fromEntries(['items', 'projects', 'pulls', 'tickets'].map((view) => [`work-${view}`, `/?at=work&view=${view}`])),
-    ...Object.fromEntries(['now', 'merging', 'send', 'watching', 'machines', 'log', 'week'].map((view) => [`activity-${view}`, `/?at=activity&view=${view}`])),
+    ...Object.fromEntries(['now', 'merging', 'waiting', 'watching', 'machines', 'log', 'week'].map((view) => [`activity-${view}`, `/?at=activity&view=${view}`])),
     ...Object.fromEntries(['general', 'projects', 'review', 'inbox', 'integrations', 'machines', 'keyboard', 'device'].map((section) => [`settings-${section}`, `/?at=settings&section=${section}`])),
     'item-feature': `/?item=feature:${largest.ticket}`,
     ...items1,
