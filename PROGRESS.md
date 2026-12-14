@@ -83,3 +83,5 @@
 - #129 machines on `copy`. Worker `pr-walk` (5327) added: PR page on real data.
 - DENIED (14 Dec): sending a close request for a real PR (#14738) to the `copy` preview, to prove end to end that it is faked. Not retried. Instead: a test runs the app's own write functions against a recording network. Write buttons are clicked only on `seed` and `scale`; on `copy` dialogs are opened and cancelled. NEEDS MATAN (optional): allow it, or click Close on a throwaway PR in the preview and look for "faked write" in `journalctl --user -u factory-preview`.
 - #130 proof test of the app's own writes. #131 `scale` data set on main (`preview.sh scale`: 40 projects, 572 PRs, 233 Inbox rows). Waiting for the workers; `~/factory/wait-merge.sh` returns at the next merge.
+- #132 backups of unfinished work removed (no-backups FINISHED). #133 names + one Inbox project filter.
+- #134 merged or closed PR reads as finished.
