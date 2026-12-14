@@ -6,7 +6,8 @@
 .sf-section, .sf-block { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .sf-section .sf-label { margin-bottom: -2px; }
 .sf-section p { margin: 0; }
-.sf-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sf-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.sf .sf-line input[type="search"] { width: min(260px, 100%); }
 .sf-small { font-size: 0.93em; }
 .sf-settings .sf-row-actions select { width: auto; max-width: 260px; }
 .sf-settings .sf-row-title:is(a):hover { text-decoration: underline; }
