@@ -286,7 +286,7 @@ export const InboxPage = () => {
       </Btn>
     )
 
-  // On a phone the time and the effort stand in two short lines, so the buttons keep one line.
+  // The time and the effort stand in two short lines, beside the two lines of the text, so the text keeps its room.
   const when = (row: InboxRow) => (
     <>
       {row.since && <span>{timeAgo(row.since)}</span>}

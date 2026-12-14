@@ -1,8 +1,7 @@
-// The Inbox: its rows share columns. On a wide page the time ends on one line and the buttons have one width; on a phone what to do starts at the text and ⋯ ends on the right edge.
+// The Inbox: its rows share columns. On a wide page the time and the buttons each end on one line (a rare long button is wider to the left); on a phone what to do starts at the text and ⋯ ends on the right edge.
 const rows = '.sf-inbox .sf-group > .sf-row'
 const desk = [
   { of: `${rows} .sf-inbox-when:not(.none)`, side: 'right' },
-  { of: `${rows} > .sf-row-actions > .sf-btn`, side: 'left' },
   { of: `${rows} > .sf-row-actions > .sf-btn`, side: 'right' },
   { of: `${rows} > .sf-row-actions > .sf-menu`, side: 'right' },
 ]
