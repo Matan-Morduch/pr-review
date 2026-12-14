@@ -28,7 +28,7 @@ export interface StepJudgement {
   fold: FoldKind | null
   /** What the proof found, or why the step stays open. */
   note: string | null
-  /** You said "This is logic". */
+  /** You said "It has logic". */
   yours: boolean
 }
 
@@ -104,6 +104,20 @@ export const reviewProgress = (files: readonly { done: number; total: number }[]
     count && count.claimed > 0 && `${count.claimed} claimed mechanical open`,
   ]
   return { text: parts.filter(Boolean).join(' · '), share: total > 0 ? done / total : 1 }
+}
+
+const TAG_MEANS: Record<TagLabel, string> = {
+  logic: 'it decides something: read it closely',
+  plumbing: 'it passes data along or wires things up, with no decisions in it',
+  mechanical: 'renames, moves or generated code, proven to change nothing',
+  'claimed mechanical': 'Claude says it changes nothing, but the app could not prove it, so it stays open',
+}
+
+/** Who tagged the step, then what the tag means or what was found. */
+export const tagLine = (judgement: StepJudgement): string => {
+  const who = judgement.folded ? 'Folded' : judgement.yours ? 'Your tag' : "Claude's tag"
+  const what = judgement.note || (judgement.label ? TAG_MEANS[judgement.label] : '')
+  return what ? `${who} · ${what}` : who
 }
 
 export const readText = ({ total, read, folded, claimed }: LineCount): string =>

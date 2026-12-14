@@ -102,7 +102,7 @@ await scene('Settings › Review says so, and turns it on again', async () => {
   await gone(`Folding a ${hidden} is stopped`)
   assert.equal((await api(`/review-steps?ref=${PR}`)).steps.filter((step) => step.folded).length, 3)
 })
-await scene('This is logic takes one step out of the fold, and the next order learns it', async () => {
+await scene('It has logic takes one step out of the fold, and the next order learns it', async () => {
   await go(`/?pr=${PR}`)
   const { steps } = await api(`/review-steps?ref=${PR}`)
   const left = steps.filter((step) => step.folded).length
@@ -110,7 +110,7 @@ await scene('This is logic takes one step out of the fold, and the next order le
   await head.waitFor()
   if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click()
   await page.locator('.folded-steps li button').first().click()
-  await page.getByRole('button', { name: 'This is logic' }).click()
+  await page.getByRole('button', { name: 'It has logic' }).click()
   await see(new RegExp(`${left - 1} proven mechanical`))
   assert.match((await api('/skill')).text, /Tags the reviewer corrected/)
 })
