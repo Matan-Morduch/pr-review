@@ -1,3 +1,5 @@
+/* The rows follow the room the page has: the sidebar can take most of a small window. */
+.sf-main:has(> .sf-inbox) { container: inbox / inline-size; }
 .sf-inbox-answer { display: flex; flex-direction: column; gap: var(--sp-8); margin-top: var(--sp-8); color: var(--text); font-size: inherit; }
 .sf-snooze-choices { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
 /* Two lines on a wide page: what it is, then where it belongs and what was said. "Why is this here?" and an open answer box show all of it. */
@@ -13,7 +15,7 @@
 .sf-inbox-detail.whole { flex-wrap: wrap; row-gap: var(--sp-4); }
 .sf-inbox-detail.whole .sf-inbox-where:not(:empty) { max-width: 100%; }
 .sf-inbox-detail.whole .sf-inbox-said { flex-basis: 100%; white-space: normal; order: 3; }
-@media (max-width: 760px) {
+@container inbox (max-width: 860px) {
   .sf-inbox-title { flex-wrap: wrap; row-gap: 0; }
   .sf-inbox-name { flex-basis: 100%; }
   .sf-inbox-detail { flex-wrap: wrap; row-gap: 0; }
@@ -46,10 +48,11 @@
 .sf-row.selected .sf-on-hover { background: linear-gradient(var(--accent-tint), var(--accent-tint)), var(--card); }
 .sf-row:is(:hover, :focus-within, .selected) .sf-on-hover { display: inline-flex; }
 @media (hover: none) { .sf-on-hover { display: none !important; } }
-@media (max-width: 760px) {
+@container inbox (max-width: 860px) {
   .sf-inbox { display: flex; }
   .sf-inbox .sf-group { display: block; }
-  .sf-inbox .sf-group > .sf-row { grid-template-columns: auto minmax(0, 1fr); column-gap: var(--sp-12); }
+  .sf-inbox .sf-group > .sf-row { grid-template-columns: auto minmax(0, 1fr); column-gap: var(--sp-12); align-items: start; }
+  .sf-inbox .sf-row > :is(.sf-mark, :nth-child(2)) { align-self: first baseline; }
   .sf-inbox .sf-row > :first-child, .sf-inbox .sf-row > :nth-child(2) { margin-right: 0; grid-column: auto; }
   /* One line of buttons: what to do on the left edge of the text, the time and ⋯ on the right edge. */
   .sf-inbox .sf-row-actions { display: flex; flex-wrap: wrap; gap: var(--sp-8); grid-column: 2; }
@@ -63,13 +66,13 @@
 }
 /* A choice of the menu stays on one line. */
 .sf-inbox .sf-menu-list { width: max-content; max-width: calc(100vw - var(--sp-32)); }
-@media (max-width: 760px) {
+@container inbox (max-width: 860px) {
   .sf-row > .sf-row-actions > .sf-inbox-extra:only-child > .sf-btn.ghost:first-child { margin-left: calc(-1 * var(--sp-8)); }
 }
 /* Later: the mark beside the first line of a row that wraps, and no lonely word at the end of a title. */
 .sf-inbox-later .sf-row-head { text-wrap: pretty; }
 /* A notice on a phone: the text across the whole width, its buttons below it. */
-@media (max-width: 760px) {
+@container inbox (max-width: 860px) {
   .sf-inbox > .sf-strip { flex-wrap: wrap; row-gap: var(--sp-4); }
   .sf-inbox > .sf-strip > :first-child { flex-basis: 100%; }
   .sf-inbox > .sf-strip > .sf-right { margin-left: calc(-1 * var(--sp-8)); }
