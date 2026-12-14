@@ -333,6 +333,13 @@ describe('a bug', () => {
   const withBug = (over: Partial<World>, prs: HubPr[] = []) => item({ projects: [project([pr(1, { status: 'waiting' }), ...prs], [{ ...bug, prs: prs.map((entry) => entry.number) }])], automation: { 'AB-1': facts() }, ...over }, 'bug:AB-9')
   const found = (result: object) => job({ result: { summary: 'rounds', ...result } })
 
+  test('a fix run that opened no pull request says so, instead of offering the same fix again', () => {
+    const fix = job({ id: 'j2', kind: 'fix', createdAt: ago(1), startedAt: ago(1), finishedAt: ago(0.5), result: { prUrl: null, summary: 'The rounding is in a vendored library' } })
+    expect(withBug({ jobs: [found({ area: 'backend', sure: true }), fix] }).next).toMatchObject({ who: 'you', tone: 'stopped', text: 'Next: you, read the fix run: it opened no pull request', action: { label: 'Read', do: 'watch', data: { job: 'j2' } }, more: [{ label: 'Try again', do: 'retry', data: { job: 'j2' } }] })
+    expect(withBug({ jobs: [found({ area: 'backend', sure: true }), { ...fix, seen: true }] }).next.text).toBe('Next: you, open a draft fix PR?')
+    expect(withBug({ jobs: [found({ area: 'backend', sure: true }), { ...fix, result: { prUrl: 'https://github.com/acme/app/pull/8' } }] }, [pr(8, { bug: true, tickets: ['AB-9'] })]).next.text).toContain('#8')
+  })
+
   test('sure and backend skips Decide, sure and frontend asks who takes it, not sure guesses nothing', () => {
     expect(withBug({ jobs: [found({ area: 'backend', sure: true })] })).toMatchObject({ kind: 'bug', stage: 'build', project: 'AB-1', next: { text: 'Next: you, open a draft fix PR?', action: { do: 'fix' } } })
     expect(withBug({ jobs: [found({ area: 'frontend', sure: true })] })).toMatchObject({ stage: 'decide', next: { sub: 'Frontend · Dana Front can take it', action: { do: 'hand-over' } } })

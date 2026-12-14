@@ -26,7 +26,7 @@ export const Report = ({ job, jobs, project, channel, fullstack, title = 'Dev te
     await saved()
   }
   const post = async () => {
-    await requestJob(project, { kind: 'ask', subject: `${report.questions.length} questions`, input: { questions: report.questions.map((question, at) => `${at + 1}. ${question}`).join('\n') } })
+    await requestJob(project, { kind: 'ask', subject: report.questions.length === 1 ? '1 question' : `${report.questions.length} questions`, input: { questions: report.questions.map((question, at) => `${at + 1}. ${question}`).join('\n') } })
     setPosting(false)
     await saved()
   }

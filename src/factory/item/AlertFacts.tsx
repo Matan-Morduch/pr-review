@@ -77,7 +77,7 @@ export const AlertFacts = ({ work, act }: { work: WorkView; act: (run: () => Pro
         </>
       )}
       <details>
-        <summary className="sf-muted">How Claude knows · what happened, the cause and {evidence.length} fact{evidence.length === 1 ? '' : 's'}</summary>
+        <summary className="sf-muted">How Claude knows · what happened{evidence.length === 0 ? ' and the cause' : `, the cause and ${evidence.length} fact${evidence.length === 1 ? '' : 's'}`}</summary>
         {timeline.length > 0 && (
           <>
             <Label>What happened</Label>
