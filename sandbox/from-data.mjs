@@ -1,14 +1,17 @@
-// Makes a sandbox from a COPY of real review data: node sandbox/from-data.mjs <copied data folder> <sandbox folder>
-// GitHub and Linear stay fakes: their answers are guessed from what the data says (titles, states, parents); diffs are filler.
+// Makes a sandbox from a COPY of real review data: node sandbox/from-data.mjs <copied data folder> <sandbox folder> [--real-reads]
+// With --real-reads the app is to be started with PR_REVIEW_SANDBOX_REAL_READS=1 and reads the real GitHub and Linear (server/sandbox/realReads.ts).
+// Without it they stay fakes: their answers are guessed from what the data says (titles, states, parents); diffs are filler.
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
-const [from, to] = process.argv.slice(2).map((value) => path.resolve(value))
+const real = process.argv.includes('--real-reads')
+const [from, to] = process.argv.slice(2).filter((value) => !value.startsWith('--')).map((value) => path.resolve(value))
 if (!from || !to) throw new Error('Give the copied data folder and the sandbox folder')
 if (from.includes(`${path.sep}pr-review${path.sep}data`)) throw new Error('That is the live data. Work on a copy.')
 if (existsSync(to) && !existsSync(path.join(to, '.sandbox'))) throw new Error(`${to} exists and is not a sandbox folder`)
-rmSync(to, { recursive: true, force: true })
+// The answers read before (reads/) stay: asking GitHub again for everything would use up the limit the live app shares.
+for (const name of existsSync(to) ? readdirSync(to) : []) if (name !== 'reads') rmSync(path.join(to, name), { recursive: true, force: true })
 mkdirSync(to, { recursive: true, mode: 0o700 })
 cpSync(from, path.join(to, 'data'), { recursive: true })
 writeFileSync(path.join(to, '.sandbox'), 'a copy of real data, safe to delete\n')
@@ -63,7 +66,8 @@ for (const pr of prs.values()) {
   const held = owner ? tickets.get(owner) : undefined
   if (held) (held.prs ??= []).push(`${pr.repo}#${pr.number}`)
 }
-writeFileSync(path.join(to, 'world.json'), JSON.stringify({ viewer: 'you', viewerName: 'You', people: ['Teammate'], tickets: [...tickets.values()], prs: [...prs.values()] }))
+if (real) writeFileSync(path.join(to, 'world.json'), JSON.stringify({ viewer: 'you', viewerName: 'You', people: [], tickets: [], prs: [] }))
+else writeFileSync(path.join(to, 'world.json'), JSON.stringify({ viewer: 'you', viewerName: 'You', people: ['Teammate'], tickets: [...tickets.values()], prs: [...prs.values()] }))
 writeFileSync(path.join(to, 'herdr.json'), '{}')
 writeFileSync(path.join(to, 'answers.json'), '[]')
 for (const host of ['dev-vm', 'anchor-mac', 'homebox']) mkdirSync(path.join(to, 'home', host), { recursive: true })
