@@ -63,6 +63,7 @@
   .sf-settings .sf-row-actions > .apt-chip > .sf-btn.ghost:first-child, .sf-settings .sf-row-actions > .apt-chip + .sf-btn.ghost { margin-left: calc(-1 * var(--sp-8)); justify-content: flex-start; }
   /* Linear has two buttons, so both services keep theirs under the text. */
   .sf-settings .sf-group[aria-label='Services'] > .sf-row { grid-template-columns: minmax(0, 1fr) !important; }
+  .sf-settings .sf-group[aria-label='Services'] .sf-row-actions > .sf-btn:only-child { margin-block: 0; }
   .sf-line:has(> .sf-label) > .sf-btn.ghost::before { inset: -13px 0; }
   /* The seven days fit on one line. */
   .sf-chips:is([aria-label='Days'], [aria-label='Work days']) { flex-wrap: nowrap; }
