@@ -59,6 +59,12 @@ export const deskFromInbox = (inbox: Inbox, legacy: readonly DeskItem[], marks: 
 
 export const onPage = (item: Pick<DeskItem, 'key' | 'page'>, page: string | null): boolean => page !== null && (item.page ?? item.key) === page
 
+// The Desk of the old pages sorts by area and project; whoever looks at the Inbox expects the next key to follow its rows.
+export const inInboxOrder = (items: readonly DeskItem[], inbox: Pick<Inbox, 'blocked' | 'fresh'>): DeskItem[] => {
+  const byKey = new Map(items.map((item) => [item.key, item]))
+  return [...inbox.blocked, ...inbox.fresh].flatMap((row) => byKey.get(deskKeyOfRow(row)) ?? [])
+}
+
 // One PR can have two rows. Going to the next thing goes to the next page, else the key would stop at the second row for ever.
 export const onePerPage = (items: readonly DeskItem[]): DeskItem[] => {
   const seen = new Set<string>()
