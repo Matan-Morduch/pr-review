@@ -9,7 +9,7 @@ import { keyHint, keyPressed } from '../../lib/settings'
 import { timeAgo } from '../../lib/time'
 import { useRunStream } from '../../review/useClaudeRun'
 import { sharedThread } from '../../work/lead'
-import { STEP_LABEL } from '../../work/work'
+import { IDEA_OPENING, STEP_LABEL } from '../../work/work'
 import type { SessionHealth } from '../itemTimeline'
 import { useResource } from '../shell/api'
 import { Btn } from '../ui/kit'
@@ -47,7 +47,7 @@ const linesOf = (chat: ItemChat, work: WorkView | null, project: OrchestratorVie
   if (chat.via === 'bug') return chatOf(chat.bug ?? '', jobs).flatMap((turn): Line[] => [{ id: `${turn.id}:q`, me: true, text: turn.question, at: turn.at }, ...(turn.answer === null ? [] : [{ id: `${turn.id}:a`, me: false, text: turn.answer, at: turn.at, failed: turn.state === 'failed' }])])
   const fromApp = new Set((project?.messages ?? []).filter((message) => message.fromApp).map((message) => message.at))
   const asks = new Map((chat.via === 'work' ? [] : (project?.messages ?? [])).filter((message) => message.actions?.length || message.handoffs?.length).map((message) => [message.at, message]))
-  return sharedThread(work?.messages ?? [], chat.via === 'work' ? [] : (project?.messages ?? [])).map((line, at) => ({ id: `${line.at}:${at}`, me: line.role === 'me', text: line.text, at: line.at, failed: line.failed, side: line.side, app: line.role === 'me' && line.fromProject && fromApp.has(line.at), asks: line.fromProject && line.role === 'claude' ? asks.get(line.at) : undefined }))
+  return sharedThread(work?.messages ?? [], chat.via === 'work' ? [] : (project?.messages ?? [])).map((line, at) => ({ id: `${line.at}:${at}`, me: line.role === 'me', text: line.text === IDEA_OPENING && work ? work.notes || work.title : line.text, at: line.at, failed: line.failed, side: line.side, app: line.role === 'me' && line.fromProject && fromApp.has(line.at), asks: line.fromProject && line.role === 'claude' ? asks.get(line.at) : undefined }))
 }
 
 const titleOf = (chat: ItemChat, ticket: string | null) => (chat.via === 'bug' ? (/^[A-Z][A-Z0-9]*-\d+$/.test(chat.bug ?? '') ? `Claude · session of ${chat.bug}` : 'Claude · answers only, changes nothing') : chat.via === 'work' ? 'Claude' : `Claude · lead of ${ticket ?? chat.project}`)

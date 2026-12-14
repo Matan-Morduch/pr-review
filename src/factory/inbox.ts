@@ -387,7 +387,7 @@ const workRows = (context: Context): InboxRow[] =>
   context.facts.work.flatMap((item): InboxRow[] => {
     if (item.archived || item.teamRunning) return []
     const { id, ticket, name } = workItemOf(context, item)
-    const href = `?item=${encodeURIComponent(`work:${item.id}`)}`
+    const href = `?item=${encodeURIComponent(id)}`
     const base = { item: id, name, project: ticket, since: item.step?.finishedAt ?? item.updatedAt, deskKey: `work:${item.id}`, subject: ticket ?? name }
     if (item.running) {
       const investigating = item.kind === 'alert' && !item.alert

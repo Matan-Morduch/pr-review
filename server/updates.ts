@@ -63,6 +63,8 @@ const updated = async (ref: PrRef, answer: string, run: RunView): Promise<void> 
   const results = parseUpdate(answer)
   await change((before) => withUpdate(before, repoOf(ref), results, run.finishedAt ?? new Date().toISOString()))
   for (const result of results.filter((entry) => entry.status === 'conflict')) events.note({ type: 'update.stopped', by: 'app', pr: updateKey(repoOf(ref), result.pr), where: 'app', text: `Updating #${result.pr} stopped on a conflict. Nothing was pushed` })
+  const moved = results.filter((entry) => entry.status === 'restacked').map((entry) => `#${entry.pr}`)
+  if (moved.length > 0) events.note({ type: 'update.finished', by: 'app', pr: keyOf(ref), where: 'github', text: `Stack updated · ${moved.join(', ')} rebased and pushed` })
   await loadHub(true).catch(() => undefined)
 }
 

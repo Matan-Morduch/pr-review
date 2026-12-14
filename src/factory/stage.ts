@@ -90,7 +90,7 @@ export const viewOfPr = (pr: HubPr, facts: PrFacts, stage: ChildStage): PrView =
       case 'ready':
         return { who: 'you', urgency: 2, tone: 'you', statusText: 'Ready to review', detail: 'ready to review', filter: 'you', verb: 'review', action: open(pr, 'Start review') }
       default:
-        return { who: 'nobody', urgency: 2, tone: 'waiting', statusText: 'Waiting', detail: pr.parent === null ? 'waiting' : `waits on #${pr.parent}`, filter: 'waiting', verb: '', action: open(pr, 'Open') }
+        return { who: 'nobody', urgency: 2, tone: 'waiting', statusText: 'Waiting', detail: pr.parent === null ? 'waiting' : `waits on #${pr.parent}`, filter: 'waiting', verb: '', action: pr.draft ? null : open(pr, 'Start review') }
     }
   })()
   if (!behind) return status

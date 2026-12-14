@@ -46,3 +46,12 @@
 .sf-ask .sf-code { max-height: 220px; overflow: auto; margin: 0; }
 .sf-group > .sf-check { padding-inline: 14px; border-top: 1px solid var(--sf-line); }
 .sf-group > .sf-check:first-child { border-top: 0; }
+.sf-item-main a { overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .sf-item-main .sf-next { flex-wrap: wrap; }
+  .sf-item-main .sf-next > div:nth-child(2) { flex: 1; min-width: 70%; }
+  .sf-item-main .sf-next .sf-right { width: 100%; margin-left: 0; flex-wrap: wrap; }
+  .sf-item-main .sf-next .sf-right .sf-btn { flex: 1; justify-content: center; }
+  .sf-item-head { flex-wrap: wrap; }
+  .sf-item-head .sf-right { margin-left: 0; }
+}

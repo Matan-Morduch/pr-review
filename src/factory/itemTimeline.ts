@@ -94,15 +94,16 @@ const jobRow = (job: Job): TimelineRow => {
 }
 
 const workRows = (item: WorkItem): TimelineRow[] => {
+  const wasIdea = item.kind === 'ticket' && item.messages.some((message) => message.step === 'create-ticket' && !message.failed)
   const steps = item.messages.flatMap((message, at): TimelineRow[] => {
     if (message.role !== 'claude' || !message.step || message.step === 'ask' || (message.step === 'reply' && !message.failed)) return []
-    return [{ id: `step:${item.id}:${at}`, at: message.at, tone: message.failed ? 'stopped' : 'done', text: message.step === 'create-ticket' && !message.failed && item.ticket ? `Created ${item.ticket}` : `${STEP_LABEL[message.step]}${message.failed ? ' stopped' : ''}`, detail: message.failed ? message.text.split('\n')[0].slice(0, 200) : undefined, by: 'app' }]
+    return [{ id: `step:${item.id}:${at}`, at: message.at, tone: message.failed ? 'stopped' : 'done', text: message.step === 'create-ticket' && !message.failed && item.ticket ? (wasIdea ? `Became a feature, ${item.ticket}` : `Created ${item.ticket}`) : `${STEP_LABEL[message.step]}${message.failed ? ' stopped' : ''}`, detail: message.failed ? message.text.split('\n')[0].slice(0, 200) : message.step === 'create-ticket' && wasIdea ? 'created in Linear, you confirmed · same chat, same branch' : undefined, by: 'app' }]
   })
   const running: TimelineRow[] = item.step?.status === 'running' ? [{ id: `now:${item.id}`, at: item.step.startedAt, tone: 'moving', text: STEP_LABEL[item.step.name], by: 'app', action: { label: 'Watch', do: 'watch' } }] : []
   const answered = new Map<string, number>()
   for (const answer of [...item.answers, ...item.planDecisions.answers, ...item.ideaDecisions.answers]) if (answer.sentAt) answered.set(answer.sentAt, (answered.get(answer.sentAt) ?? 0) + 1)
   return [
-    { id: `made:${item.id}`, at: item.createdAt, tone: 'done', text: item.kind === 'idea' ? 'Idea started' : item.kind === 'alert' ? 'Investigation opened from the alert' : item.kind === 'task' ? 'Task started' : 'Started', by: 'you' },
+    { id: `made:${item.id}`, at: item.createdAt, tone: 'done', text: item.kind === 'idea' || wasIdea ? 'Idea started' : item.kind === 'alert' ? 'Investigation opened from the alert' : item.kind === 'task' ? 'Task started' : 'Started', by: 'you' },
     ...steps,
     ...running,
     ...[...answered].map(([at, count]): TimelineRow => ({ id: `answers:${at}`, at, tone: 'done', text: `${count} decision card${count === 1 ? '' : 's'} answered`, by: 'you' })),
