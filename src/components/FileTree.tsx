@@ -2,14 +2,17 @@ import { CheckIcon, ChevronDownIcon, ChevronRightIcon, FileDiffIcon, FileDirecto
 import { type CSSProperties, memo, useMemo, useState } from 'react'
 import type { PrFile } from '../api'
 import { buildTree, type TreeNode } from '../lib/tree'
+import type { AnswerMark } from '../review/answerMarks'
+import { AnswerDot } from './AnswerDot'
 
 interface Props {
   files: PrFile[]
   progress: { done: number; total: number }[]
   onSelect: (index: number) => void
+  answers?: ReadonlyMap<string, AnswerMark>
 }
 
-export const FileTree = memo(function FileTree({ files, progress, onSelect }: Props) {
+export const FileTree = memo(function FileTree({ files, progress, onSelect, answers }: Props) {
   const [filter, setFilter] = useState('')
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set())
 
@@ -60,6 +63,7 @@ export const FileTree = memo(function FileTree({ files, progress, onSelect }: Pr
             <FileDiffIcon size={16} />
           </span>
           <span className="tree-name">{node.name}</span>
+          <AnswerDot mark={answers?.get(node.path)} />
           {isDone && (
             <span className="tree-check">
               <CheckIcon size={12} />

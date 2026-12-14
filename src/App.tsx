@@ -78,6 +78,9 @@ import { describeElsewhere, drillableNames, fieldNamesDeclaredIn, implementation
 import { LazyFile } from './components/LazyFile'
 import { treeOrder } from './lib/tree'
 import { reviewProgress } from './factory/review/steps'
+import { marksByPath, newAnswers, stepOfThread } from './review/answerMarks'
+import { useSeenAnswers } from './review/seenAnswers'
+import { AnswerDot } from './components/AnswerDot'
 import { estimateFileHeight, shouldLazyLoad } from './lib/lazyFiles'
 import { clickMatches, keyHint, keyPressed, useSettings } from './lib/settings'
 import { formatDuration, median, useElapsed } from './lib/duration'
@@ -616,6 +619,9 @@ export const App = () => {
   const preReview = usePreReview(data ? formatPrRef(data.ref) : null)
   const steps = useSteps({ refKey: data ? formatPrRef(data.ref) : null, cycle: review.cycle, sections, parsed, viewed })
   const readProgress = reviewProgress(progress, steps.count)
+  const seenAnswers = useSeenAnswers()
+  const newAnswerList = useMemo(() => newAnswers(review.state.questions, sections ?? [], seenAnswers), [review.state.questions, sections, seenAnswers])
+  const answersByPath = useMemo(() => marksByPath(review.state.questions, seenAnswers), [review.state.questions, seenAnswers])
   const sectionPosition = section && sections ? sections.findIndex((candidate) => candidate.id === section.id) : -1
   // Folded steps, and steps that a merged PR has no lines of any more, are not walked, unless you are inside one.
   const isPassedBy = useCallback((id: string) => steps.isFolded(id) || later.has(id), [steps.isFolded, later])
@@ -1514,6 +1520,14 @@ export const App = () => {
     switchTab('changes')
     setFilesMode('review')
   }
+  const goToNextAnswer = () => {
+    const thread = newAnswerList[0]
+    if (!thread) return
+    const step = stepOfThread(thread, sections ?? [])
+    if (step && filesMode === 'review') pickStep(step)
+    // The step renders first; then its card is there to scroll to.
+    window.setTimeout(() => document.getElementById(`question-${thread.id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 150)
+  }
   const pickStep = (id: string) => {
     review.selectSection(id)
     if (isNarrow()) window.requestAnimationFrame(scrollToStepTop)
@@ -1705,6 +1719,12 @@ export const App = () => {
                 onChange={(next) => switchTab(next)}
               />
               {explain.running && <span className="sf-muted">Writing the walkthrough page…</span>}
+              {newAnswerList.length > 0 && (
+                <button type="button" className="sf-btn ghost pr-new-answers" onClick={goToNextAnswer} title="Opens the next question with an answer you have not seen">
+                  <AnswerDot mark="new" />
+                  {newAnswerList.length === 1 ? '1 new answer' : `${newAnswerList.length} new answers`}
+                </button>
+              )}
               {offer.review && data.files.length > 0 && (
                 <span className="pr-read" aria-label={`Review progress: ${readProgress.text}`}>
                   <span className="pr-progress" aria-hidden="true">
@@ -1805,7 +1825,7 @@ export const App = () => {
                 </button>
               </div>
               {filesMode === 'files' ? (
-                <FileTree files={data.files} progress={progress} onSelect={selectFile} />
+                <FileTree files={data.files} progress={progress} onSelect={selectFile} answers={answersByPath} />
               ) : (
                 <ReviewSidebar
                   review={review}

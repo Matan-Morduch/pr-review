@@ -1,6 +1,6 @@
 import { ChevronDownIcon, ChevronRightIcon, CommentIcon } from '@primer/octicons-react'
 import { keyPressed } from '../lib/settings'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { type CommentThread, pillOf, previewOf, STATUS_LABEL, STATUS_TONE, type ThreadMessage } from '../review/threads'
 import { QueuedNote, useOnTheSide, useQueuePlace } from '../review/queue'
 import { ASK_KIND, type ChatMessage, type QuestionThread, REPLY_KIND } from '../review/types'
@@ -13,6 +13,8 @@ import { useCollapsed } from './Collapse'
 import { ClaudeText } from './Markdown'
 import { ActionButton } from './ActionButton'
 import { useOffer } from './pr/useOffer'
+import { threadKey } from '../review/answerMarks'
+import { markAnswerSeen } from '../review/seenAnswers'
 
 interface EditProps {
   initial: string
@@ -234,17 +236,42 @@ interface ThreadProps {
   onDelete: (id: number) => void
 }
 
+const SEEN_AFTER_MS = 1000
+
+// An answer counts as seen once its card has been on the screen for a moment, not when you only scroll past it.
+const useSeenWhenShown = (thread: QuestionThread) => {
+  const last = thread.messages.at(-1)
+  const answeredAt = last?.role === 'claude' ? last.at : null
+  const key = threadKey(thread)
+  const [box, setBox] = useState<HTMLDivElement | null>(null)
+  useEffect(() => {
+    if (!box || !answeredAt || typeof IntersectionObserver === 'undefined') return
+    let timer = 0
+    const watcher = new IntersectionObserver(([entry]) => {
+      window.clearTimeout(timer)
+      if (entry?.isIntersecting) timer = window.setTimeout(() => markAnswerSeen(key, answeredAt), SEEN_AFTER_MS)
+    }, { threshold: 0.5 })
+    watcher.observe(box)
+    return () => {
+      window.clearTimeout(timer)
+      watcher.disconnect()
+    }
+  }, [box, answeredAt, key])
+  return setBox
+}
+
 export const QuestionThreadCard = ({ thread, busy, starting = false, onFollowUp, onDelete }: ThreadProps) => {
   const place = useQueuePlace(`${ASK_KIND}${thread.id}`)
   const { addFromQuestion } = useVerbs()
   const side = useOnTheSide(`${ASK_KIND}${thread.id}`)
   const [collapsed, toggle] = useCollapsed(`question:${thread.id}`, false)
   const pill = <span className="pill pill-running">Question · {thread.lineLabel}</span>
+  const seenRef = useSeenWhenShown(thread)
   if (collapsed) {
     return <CollapsedThread count={thread.messages.length} preview={previewOf(thread.messages[0]?.text ?? '')} pill={pill} onOpen={toggle} />
   }
   return (
-    <div className="comment-card question-card">
+    <div className="comment-card question-card" id={`question-${thread.id}`} ref={seenRef}>
       <div className="comment-card-head">
         <CollapseButton onClick={toggle} />
         {pill}

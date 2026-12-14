@@ -1,3 +1,6 @@
+import { marksByStep } from '../review/answerMarks'
+import { useSeenAnswers } from '../review/seenAnswers'
+import { AnswerDot } from './AnswerDot'
 import type { CSSProperties } from 'react'
 import { DotFillIcon } from '@primer/octicons-react'
 import { depthsOf } from '../review/sections'
@@ -52,6 +55,8 @@ export const ReviewSidebar = ({
     if (step !== null) commentsByStep.set(step, (commentsByStep.get(step) ?? 0) + 1)
   }
   const commentsIn = (sectionId: string) => commentsByStep.get(sectionId) ?? 0
+  const seen = useSeenAnswers()
+  const answers = marksByStep(review.state.questions, sections ?? [], seen)
   const depths = depthsOf(sections ?? [])
   const countOf = (sectionId: string) => {
     const { done, total } = progressOf(sectionId)
@@ -121,6 +126,7 @@ export const ReviewSidebar = ({
                     <DotFillIcon size={12} />
                   </span>
                 )}
+                <AnswerDot mark={answers.get(item.id)} />
                 {comments > 0 && <span className="counter">{comments}</span>}
                 {isLater && <span className="tree-count">changed later</span>}
                 {countWidth > 0 && !isLater && <span className="tree-count">{countOf(item.id)}</span>}

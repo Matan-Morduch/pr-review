@@ -75,3 +75,11 @@ body:has(.pr-bar) { --tabs: 108px; }
   .page > :is(.banner, .pr-update, .pr-merge-answer, .pre-review) { margin-inline: var(--sp-16); }
   .pr-tabs { flex-wrap: wrap; gap: var(--sp-8) var(--sp-8); }
 }
+
+/* Answers to your questions: a filled blue dot is new, a ring still waits. */
+.answer-dot { flex: none; display: inline-block; width: var(--sp-8); height: var(--sp-8); min-height: 0; align-self: center; justify-self: center; border-radius: 50%; }
+.answer-dot.answer-new { background: var(--accent); }
+.answer-dot.answer-asked { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.pr-tabs .pr-new-answers { margin-left: auto; display: inline-flex; align-items: center; gap: var(--sp-8); color: var(--accent); }
+.pr-tabs .pr-new-answers + .pr-read { margin-left: var(--sp-16); }
+.tree-row > .answer-dot { height: var(--sp-8); max-height: var(--sp-8); }
