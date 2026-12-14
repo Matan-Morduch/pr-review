@@ -120,7 +120,7 @@ await scene('teammates that wait for your review', async () => {
 })
 await scene('a herdr session that stops to ask is blocked on you in the Inbox', async () => {
   await go('/?at=inbox')
-  const session = page.locator('[data-row]', { hasText: 'Waiting in herdr · S4 of ANCR-5737 on dev-vm' })
+  const session = page.locator('[data-row]', { hasText: 'Waiting in herdr · S4 of Return an ad-hoc invoice on dev-vm' })
   await see(/Keep the return button on cancelled invoices/, session)
   await session.getByText('Answer', { exact: true }).waitFor()
 })

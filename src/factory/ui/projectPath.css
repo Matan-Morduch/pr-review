@@ -1,0 +1,12 @@
+.sf-named { display: inline-flex; align-items: baseline; gap: 5px; min-width: 0; max-width: 100%; vertical-align: bottom; }
+.sf-named > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.sf-named > small { font-size: 0.8em; font-weight: 400; color: var(--sf-muted); white-space: nowrap; flex: none; }
+.sf-path { display: inline-flex; align-items: baseline; gap: 5px; min-width: 0; max-width: 100%; vertical-align: bottom; white-space: nowrap; }
+.sf-path > *, .sf-path-part { min-width: 0; }
+/* Two names share the room: a short one is whole, and two long ones get half each. */
+.sf-path.two { display: inline-grid; grid-template-columns: minmax(0, max-content) auto minmax(0, max-content); }
+.sf-path-part { display: inline-flex; color: inherit; }
+.sf-path-arrow { flex: none; color: var(--sf-muted); }
+.sf-path-none { color: var(--sf-muted); flex: none; }
+@media (max-width: 640px) { .sf-path.two > :first-child small { display: none; } }
+.sf-path :is(a, button):hover { color: var(--sf-text); text-decoration: underline; }

@@ -62,7 +62,7 @@ await scene('Every open point becomes a decision card with a recommended answer'
 })
 await scene('The cards wait in the Inbox, blocked on you', async () => {
   await go('/?at=inbox')
-  const row = page.locator('[data-row]', { hasText: 'Questions from Claude · ANCR-9301' })
+  const row = page.locator('[data-row]', { hasText: /Questions from Claude.*Resend all overdue invoices ANCR-9301/ })
   await see('Who can waive a late fee? and 2 more', row)
   await see(/blocks the build/, row)
   await row.getByText('Answer', { exact: true }).click()

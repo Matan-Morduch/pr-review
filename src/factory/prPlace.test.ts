@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { crumbsOf, placeOf, placeParams, savedTab, shortTitle } from './prPlace'
+import { crumbsOf, placeOf, placeParams, prPageTitle, savedTab, shortTitle } from './prPlace'
 
 const at = (query: string, last: string | null = null) => {
   const place = placeOf(new URLSearchParams(query), last)
@@ -43,10 +43,15 @@ describe('the line above the title', () => {
     expect(crumbsOf({ ticket: 'A-1', prs: [pr(1, 'one', null)] }, 'o/r', 1)).toMatchObject({ text: null, next: null })
   })
   it('names the bug of a bug fix', () => {
-    expect(crumbsOf({ ticket: 'A-1', prs: stack }, 'o/r', 9)).toMatchObject({ ticket: 'A-9', text: 'bug fix under A-1' })
+    expect(crumbsOf({ ticket: 'A-1', prs: stack }, 'o/r', 9)).toMatchObject({ ticket: 'A-9', text: 'bug fix' })
   })
   it('shortens the title', () => {
     expect(shortTitle('S3 Ad-hoc return flow [ANCR-5737]')).toBe('Ad-hoc return flow')
     expect(shortTitle('[ANCR-1]')).toBe('[ANCR-1]')
   })
+})
+
+it('a tab starts with the PR and ends with its project', () => {
+  expect(prPageTitle('S3 Ad-hoc return flow [ANCR-5737]', 14737, 'Return an ad-hoc invoice')).toBe('#14737 Ad-hoc return flow · Return an ad-hoc invoice')
+  expect(prPageTitle('Small cleanup', 7)).toBe('#7 Small cleanup')
 })

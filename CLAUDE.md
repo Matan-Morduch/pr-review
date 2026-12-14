@@ -39,6 +39,10 @@ The code is on GitHub, private: `Matan-Morduch/pr-review`. Pull requests exist o
 7. **Data on homebox is shared by everyone.** Never hand-edit `~/pr-review/data` while the app runs unless the user asked for that exact repair, and back the file up first.
 8. Tell Matan at the start which topic you took, and at the end the pull request link and that it is merged and deployed.
 
+## One way to name a ticket
+
+A project is the parent ticket; a sub-ticket never looks like a project. Where a ticket or PR belongs is decided only by `placesOf` in `src/factory/projectOf.ts` (in a page: `usePlaces()`), and shown with `ProjectPath` or `NamedTicket` from `src/factory/ui/ProjectPath.tsx`: the name first, the id small, "project › sub-ticket". Never show a bare id where the name is known, and never work out a project in another place. For a ticket that no tracked project lists, `server/ticketFamilies.ts` asks Linear for its parents, at most once an hour per ticket.
+
 ## A reload must not cost the user anything they built up
 
 **Applies to:** every change, because almost every change ends with the user pressing ⌘R, and edits to `src/App.tsx` can remount the page on their own.
@@ -66,6 +70,7 @@ The code is on GitHub, private: `Matan-Morduch/pr-review`. Pull requests exist o
    - whether the finished projects on the hub are shown (`pr-review.hub-finished-open`)
    - a half-edited Linear ticket draft per work item (`pr-review.ticket-edits`), dropped when Claude drafts again; the open ticket draft view (`pr-review.ticket-draft-open` in `sessionStorage`)
    - Activity: the open run, the view and the filter of the log (URL); a half-written message to a run (`pr-review.drafts`); messages that wait for a run to end (server, `waitingMessage` of a job in `data/jobs.json`, `data/run-messages.json` for a PR)
+   - the project the Inbox is filtered on (URL, `in=`)
    - the sidebar of the places hidden or shown (`pr-review.side-hidden`); filters, notes and half-written texts of an item page (`pr-review.item-view`)
    - collapsed side panel, text sizes (this browser); shortcuts, click keys, quiet hours and what folds in a review (server, `data/settings.json`, with a copy of the shortcuts in `pr-review.settings`); archived projects (server, `data/archived-projects.json`)
 3. New navigation or working state (a new kind of history, a selection, a filter, an open panel, a half-written text) gets the same treatment in the change that adds it.

@@ -54,7 +54,8 @@
 .sf-bar.sf-solo { position: sticky; top: 0; z-index: 20; height: var(--bar); }
 .sf:has(> .sf-solo) { display: contents; }
 .sf-solo-crumbs { display: flex; gap: 8px; color: var(--sf-muted); white-space: nowrap; min-width: 0; }
-.sf-solo-crumbs a { color: var(--sf-muted); }
+.sf-solo-crumbs a { color: var(--sf-muted); flex: none; }
+.sf-solo-crumbs a[title] { flex: 0 1 auto; min-width: 0; max-width: 420px; overflow: hidden; text-overflow: ellipsis; }
 .sf-solo-crumbs a:hover { color: var(--sf-text); }
 .app-focus .sf-solo { display: none; }
 @media (max-width: 760px) { .sf-solo-crumbs { display: none; } }

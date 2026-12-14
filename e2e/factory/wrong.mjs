@@ -170,7 +170,7 @@ await scene('A new bug brings a closed and archived feature back', async () => {
   })
   await tick('reopened')
   await go('/?at=inbox')
-  const back = row('Reopened · ANCR-7001 Client notes')
+  const back = page.locator('[data-row]', { hasText: /Reopened.*Client notes ANCR-7001/ }).first()
   await back.getByText(/ANCR-9140 points at #13001.*was closed 3 days ago/).waitFor()
   await back.getByRole('link', { name: 'Open' }).click()
   await see('Next: you, look at ANCR-9140, which reopened this', next)

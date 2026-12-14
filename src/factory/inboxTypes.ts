@@ -5,6 +5,7 @@ import type { Job } from '../hub/jobs'
 import type { OrchestratorMessage } from '../hub/orchestrator'
 import type { Wait } from '../hub/waits'
 import type { AlertEntry, WorkItem } from '../work/work'
+import type { Place, TicketFamily } from './projectOf'
 import type { ReviewFact } from './reviewFact'
 import type { WatchedTimer } from './watchdog'
 
@@ -69,7 +70,9 @@ export interface InboxAction {
 export interface InboxRow {
   key: string
   item: string
+  // The id of the project in `place`. Never a sub-ticket.
   project: string | null
+  place: Place
   pr: { id: string; repo: string; number: number } | null
   rule: InboxRule
   bucket: InboxBucket
@@ -297,6 +300,8 @@ export interface InboxFacts {
   updatesStopped?: readonly UpdateStoppedFact[]
   failedRuns?: readonly PrRunFact[]
   preReview?: Readonly<Record<string, PreReviewFact>>
+  families?: Readonly<Record<string, TicketFamily>>
+  prTickets?: Readonly<Record<string, string>>
 }
 
 export const NO_MARKS: InboxMarks = { marks: {}, muted: {}, deskCarried: false }

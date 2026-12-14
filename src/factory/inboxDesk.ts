@@ -31,7 +31,7 @@ export const deskFromInbox = (inbox: Inbox, legacy: readonly DeskItem[], marks: 
       ...(page ? { page } : {}),
       kind: row.pr ? 'pr' : (KIND[row.rule] ?? (row.item.startsWith('bug:') ? 'bug' : 'work')),
       project: row.project ?? '',
-      code: row.pr ? `#${row.pr.number}` : (row.project ?? ''),
+      code: row.pr ? `#${row.pr.number}` : (row.project ?? row.place.sub?.id ?? ''),
       title: row.name || row.what,
       href: openOf(row),
       group,
@@ -75,7 +75,7 @@ export const onePerPage = (items: readonly DeskItem[]): DeskItem[] => {
 }
 
 // A PR row repeats the PR's title in its detail; a list that shows the title already does not need it twice.
-const restOfDetail = (row: InboxRow) => (row.detail === row.name ? '' : row.name && row.detail.startsWith(`${row.name} · `) ? row.detail.slice(row.name.length + 3) : row.detail)
+export const restOfDetail = (row: InboxRow) => (row.detail === row.name ? '' : row.name && row.detail.startsWith(`${row.name} · `) ? row.detail.slice(row.name.length + 3) : row.detail)
 
 export const needsYouOf = (rows: readonly InboxRow[]): NeedsYou[] =>
   rows.map((row) => ({ key: row.key, what: row.what, title: row.name || row.what, detail: [row.blocksText, restOfDetail(row)].filter(Boolean).join(' · '), href: openOf(row), action: row.primary.kind === 'request' ? 'Open' : row.primary.label, at: row.since ?? '' }))

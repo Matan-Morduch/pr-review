@@ -34,6 +34,7 @@ const PATHS: Record<string, readonly string[]> = {
   '/hub': ['hub'],
   '/improve': ['improve', 'runs'],
   '/inbox': DESK_TOPICS,
+  '/inbox/places': ['hub', 'work', 'automation'],
   '/item': ITEM_TOPICS,
   '/items': ITEM_TOPICS,
   '/jobs': ['jobs', 'runs'],
