@@ -222,8 +222,8 @@
 [data-tapped] .drill { text-decoration-style: solid; text-decoration-color: var(--accent); }
 @media (hover: none) {
   .diff-row:not([data-tapped]) .add-comment { display: none; }
-  [data-tapped] .add-comment { top: 0; left: calc(var(--gutter) - 36px); width: 36px; height: 24px; }
-  [data-tapped] .add-comment::before { content: ''; position: absolute; inset: -10px -4px; }
+  [data-tapped] .add-comment { top: 0; left: calc(var(--gutter) - 44px); width: 44px; height: 24px; }
+  [data-tapped] .add-comment::before { content: ''; position: absolute; inset: -10px 0; }
 }
 
 /* What is written on a line: a card between the lines, with no other box inside than the field you write in. */
