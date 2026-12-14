@@ -124,15 +124,25 @@ export interface Choice<Value extends string> {
   disabled?: boolean
 }
 
-export const Segmented = <Value extends string>({ choices, value, onChange, label }: { choices: Choice<Value>[]; value: Value; onChange: (value: Value) => void; label: string }) => (
-  <div className="sf-seg" role="group" aria-label={label}>
-    {choices.map((choice) => (
-      <button key={choice.value} type="button" aria-pressed={choice.value === value} disabled={choice.disabled} onClick={() => onChange(choice.value)}>
-        {choice.label}
-      </button>
-    ))}
-  </div>
-)
+// Too many choices for the width stay on one line that scrolls sideways, with the chosen one in sight.
+export const Segmented = <Value extends string>({ choices, value, onChange, label }: { choices: Choice<Value>[]; value: Value; onChange: (value: Value) => void; label: string }) => {
+  const line = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const chosen = line.current?.querySelector<HTMLElement>('[aria-pressed="true"]')
+    if (line.current && chosen) line.current.scrollLeft = chosen.offsetLeft - (line.current.clientWidth - chosen.offsetWidth) / 2
+  }, [value])
+  return (
+    <div className="sf-seg" role="group" aria-label={label}>
+      <div ref={line} className="sf-seg-line">
+        {choices.map((choice) => (
+          <button key={choice.value} type="button" aria-pressed={choice.value === value} disabled={choice.disabled} onClick={() => onChange(choice.value)}>
+            {choice.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
 
 export const Chips = <Value extends string>({ choices, on, onToggle, label }: { choices: Choice<Value>[]; on: ReadonlySet<Value>; onToggle: (value: Value) => void; label: string }) => (
   <div className="sf-chips" role="group" aria-label={label}>
