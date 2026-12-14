@@ -4,6 +4,7 @@ import { MarkdownDoc } from '../../components/Markdown'
 import { bugMedia, bugOutcome, bugSubject, type DevtestBug, isShortFormat, mediaUrl, parseDevtest, ticketRequest } from '../../hub/devtest'
 import { readableAnswer } from '../../hub/jobs'
 import { MediaStrip } from '../../hub/MediaViewer'
+import { tried } from '../activity/parts'
 import { itemLink } from '../shell/routes'
 import { TicketSheet } from './BugStory'
 import { Btn, Label, Pill, Row, Sheet, Stats } from '../ui/kit'
@@ -35,7 +36,7 @@ export const Report = ({ job, jobs, project, channel, fullstack, title = 'Dev te
         <Label>{title} · {timeAgo(job.finishedAt ?? job.createdAt)}</Label>
         <div className="sf-right">
           {!isShortFormat(report) && job.sessionId && (
-            <Btn look="ghost" title="Claude writes this report again, short and plain. It does not test again." onClick={() => rewriteDevtest(job.id).then(saved)}>
+            <Btn look="ghost" title="Claude writes this report again, short and plain. It does not test again." onClick={() => tried(() => rewriteDevtest(job.id), 'Claude writes the report again. It shows here when it is ready.').then(saved)}>
               Rewrite short
             </Btn>
           )}

@@ -21,6 +21,17 @@ const read = (events: EventRow[], log: { at: string; ticket: string; text: strin
 }
 
 describe('timeline', () => {
+  test('the whole answer of a job can be read, also long after it left Activity', () => {
+    const job = { id: 'j1', ticket: 'AB-1', kind: 'done-report' as const, subject: 'AB-1', input: {}, state: 'done' as const, by: 'you' as const, createdAt: at(1), startedAt: at(1), finishedAt: at(2), result: null, answer: 'Two bugs are open.', seen: true }
+    const rows = (over: object) => {
+      const with_ = { ...world, jobs: [{ ...job, ...over }] }
+      const view = readItems(with_).detail('feature:AB-1')
+      return view ? timelineOf(with_, view, [], []) : []
+    }
+    expect(rows({}).find((row) => row.id === 'job:j1')?.read).toBe('j1')
+    expect(rows({ state: 'running', finishedAt: null, answer: null }).find((row) => row.id === 'job:j1')?.read).toBeUndefined()
+  })
+
   test('newest first, with the undo of a ticket move', () => {
     const rows = read([event({ ticket: 'AB-1', undo: { kind: 'ticket-state', data: {} } })])
     expect(rows.map((row) => row.text)).toEqual(['Moved AB-2 to Done', '#1 merged', 'Tracked from 1 PR'])

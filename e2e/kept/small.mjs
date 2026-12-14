@@ -91,4 +91,9 @@ await scene('A finished run answers a question on the side', async () => {
   await dialog.getByRole('button', { name: 'Ask', exact: true }).click()
   await see('The logs and the code.')
 })
+await scene('The answer of a job is read from the timeline of its item', async () => {
+  await go('/?item=feature:ANCR-5737')
+  await page.getByRole('button', { name: 'Read the answer: Report what is still open' }).first().click()
+  await dialog.getByText('Two bugs are open.').waitFor()
+})
 await finish()

@@ -11,6 +11,7 @@ const improve = (over) => {
 }
 const passed = { branch: '', runUrl: 'https://github.com/anchor-g/playwright-e2e/actions/runs/1', video: '', passed: 4, failed: 0, cases: [{ id: 'TC-1', title: 'The reason shows', passed: true, note: '' }], bugs: [], questions: [], setup: 'One returned invoice' }
 answers([
+  { match: 'finds your dev test report hard to read', text: json('Shorter.', { ...passed, failed: 1, bugs: [{ title: 'Returning twice shows nothing at all.', summary: 'A blank page.', area: 'frontend', sure: true, steps: [], today: '', expected: '', actual: 'A blank page', why: '', dev: '', media: [] }] }) },
   { match: 'Create one Linear bug ticket', text: json('Created.', { id: 'ANCR-9150', url: 'https://linear.app/sandbox/issue/ANCR-9150', existed: false }) },
   { match: 'Is it on every page', text: 'Only on the invoice page.' },
   { match: 'Show the return reason on the invoice', text: json('Tested.', passed) },
@@ -70,5 +71,17 @@ await scene('What does not interest you is archived, and can be put back', async
   await page.getByRole('link', { name: /Show the return reason/ }).click()
   await request.getByRole('button', { name: 'Put it back' }).click()
   await request.getByRole('button', { name: 'Not interested' }).waitFor()
+})
+await scene('A report in the old long form can be rewritten short', async () => {
+  const jobs = path.join(process.env.E2E_SANDBOX, 'data', 'jobs.json')
+  const stored = JSON.parse(readFileSync(jobs, 'utf8'))
+  const long = stored.jobs.find((job) => job.kind === 'devtest' && !job.input.scope)
+  long.result.bugs[0].summary = ''
+  long.sessionId = '11111111-1111-4111-8111-111111111111'
+  long.cwd = '/tmp'
+  writeFileSync(jobs, JSON.stringify(stored))
+  await go('/?item=feature:ANCR-5737')
+  await page.getByRole('region', { name: 'Dev test report' }).getByRole('button', { name: 'Rewrite short' }).click()
+  await see('Returning twice shows nothing at all.')
 })
 await finish()

@@ -213,10 +213,12 @@ const loadActivity = async () => {
 const loadRun = async (id: string) => {
   const run = (await listRuns()).find((candidate) => candidate.id === id) ?? null
   const kept = currentRun(id)
-  if (!run && !kept) throw new HttpError(404, 'This run is no longer kept')
   const place = placeOfRun(id)
+  // The lines of a run are gone after a restart of the app, its answer is not.
+  const answer = !kept && place.type === 'job' ? ((await allJobs()).find((candidate) => candidate.id === place.id)?.answer ?? '') : ''
+  if (!run && !kept && !answer) throw new HttpError(404, 'This run is no longer kept')
   const waiting = place.type === 'job' ? await waitingMessageOf(place.id) : place.type === 'pr' ? ((await readMessages())[id]?.text ?? null) : place.type === 'work' && !place.team ? ((await loadWork(place.id)).queued ?? []).map((message) => message.text).join('\n\n') || null : null
-  const lines = (kept?.events ?? []).filter((event) => event.t === 'tool' || event.t === 'text')
+  const lines = answer ? [{ seq: 0, t: 'text' as const, text: answer }] : (kept?.events ?? []).filter((event) => event.t === 'tool' || event.t === 'text')
   return { run, lines: lines.slice(-MAX_LINES), earlier: Math.max(0, lines.length - MAX_LINES), result: kept?.status === 'error' ? kept.result : null, waiting }
 }
 
