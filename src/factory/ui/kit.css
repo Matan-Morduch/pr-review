@@ -127,6 +127,10 @@
   .sf-group:not(:has(> .sf-row > :first-child:not(.sf-no-lead))) > .sf-row:has(> .sf-row-actions > :only-child:not(.sf-seg, select)) { grid-template-columns: minmax(0, 1fr) auto; }
   .sf-row-actions:has(> :only-child:not(.sf-seg, select)) { flex-wrap: nowrap; }
   .sf-row-actions:not(:has(> :only-child)) > .sf-btn.ghost:first-child { margin-left: calc(-1 * var(--sp-8)); }
+  /* A title that is a link makes the whole row its touch area; the other controls of the row stay above it. */
+  .sf-row:has(> div > .sf-row-head > a.sf-row-title) { position: relative; }
+  .sf-row > div > .sf-row-head > a.sf-row-title::after { content: ''; position: absolute; inset: 0; }
+  .sf-row:has(> div > .sf-row-head > a.sf-row-title) :is(a, button, input, select, summary):not(.sf-row-title) { position: relative; z-index: 1; }
   .sf-lines .sf-row-head { flex-wrap: wrap; }
   .sf-lines .sf-row:not(.sf-open) :is(.sf-row-title, .sf-row-detail, .sf-row-why) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
   .sf-lines .sf-row-title .sf-named, .sf-lines .sf-row-title .sf-named > span { display: inline; white-space: normal; }

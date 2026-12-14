@@ -111,7 +111,9 @@ export const CHECKS = {
         for (const one of rows) {
           const middle = one.querySelector(title)?.closest(`${row} > *`)
           if (!middle) continue
-          const key = `${Math.round(middle.getBoundingClientRect().height)}/${Math.round(one.querySelector(':scope > .sf-row-actions')?.getBoundingClientRect().height ?? 0)}`
+          const actions = one.querySelector(':scope > .sf-row-actions')?.getBoundingClientRect()
+          // Buttons on a line of their own make a row of another shape than buttons beside the text.
+          const key = `${Math.round(middle.getBoundingClientRect().height)}/${Math.round(actions?.height ?? 0)}/${actions && actions.top >= middle.getBoundingClientRect().bottom - 0.6 ? 'below' : 'beside'}`
           const edge = one === group.firstElementChild ? 0 : Number.parseFloat(getComputedStyle(one).borderTopWidth)
           const height = one.getBoundingClientRect().height - edge
           if (heights.has(key) && Math.abs(heights.get(key) - height) > 1.1) out.push(`${name(one)} is ${height.toFixed(1)} high, one like it ${heights.get(key).toFixed(1)}`)
