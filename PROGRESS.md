@@ -85,3 +85,5 @@
 - #130 proof test of the app's own writes. #131 `scale` data set on main (`preview.sh scale`: 40 projects, 572 PRs, 233 Inbox rows). Waiting for the workers; `~/factory/wait-merge.sh` returns at the next merge.
 - #132 backups of unfinished work removed (no-backups FINISHED). #133 names + one Inbox project filter.
 - #134 merged or closed PR reads as finished.
+- merged-pr FINISHED. #135 sidebar Projects tree.
+- sidebar FINISHED (checked on scale by the orchestrator). Running: names, scale (speed), pages, pr-walk.
