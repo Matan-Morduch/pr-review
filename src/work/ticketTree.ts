@@ -27,3 +27,19 @@ export const ticketTree = (tickets: readonly OpenTicket[]): TicketNode[] => {
   }
   return roots
 }
+
+export interface TicketGroup {
+  // Null for tickets that stand alone.
+  parent: { id: string; title: string } | null
+  tickets: OpenTicket[]
+}
+
+const mineUnder = (node: TicketNode): OpenTicket[] => [...(node.ticket ? [node.ticket] : []), ...node.children.flatMap(mineUnder)]
+
+// Sub-tickets read as one piece of work under the name of their parent.
+export const ticketGroups = (tickets: readonly OpenTicket[]): TicketGroup[] => {
+  const roots = ticketTree(tickets)
+  const alone = roots.filter((node) => node.children.length === 0).flatMap(mineUnder)
+  const families = roots.filter((node) => node.children.length > 0).map((node): TicketGroup => ({ parent: { id: node.id, title: node.title }, tickets: mineUnder(node) }))
+  return [...families, ...(alone.length > 0 ? [{ parent: null, tickets: alone }] : [])]
+}

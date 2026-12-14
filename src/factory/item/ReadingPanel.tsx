@@ -122,10 +122,17 @@ const Check = ({ work }: { work: WorkView }) => {
 }
 
 // Everything Claude worked from and wrote before the build, one click away on the item.
-export const Reading = ({ ticket, work }: { ticket: string | null; work: WorkView | null }) => {
+// Before Claude looked into a bug, its ticket is all there is to read, so it is on the page and not behind a click.
+export const Reading = ({ ticket, work, inline = false }: { ticket: string | null; work: WorkView | null; inline?: boolean }) => {
   const [open, setOpen] = useState<PageId | null>(null)
   const pages = readingOf(ticket, work)
   if (pages.length === 0) return null
+  if (inline && ticket)
+    return (
+      <section className="sf-card" aria-label="The ticket">
+        <Ticket id={ticket} />
+      </section>
+    )
   return (
     <section className="sf-card sf-reading" aria-label="Read">
       <span className="sf-muted">Read</span>
