@@ -88,6 +88,24 @@ export const countLines = (diffs: ReadonlyMap<string, ParsedDiff>, steps: readon
   return count
 }
 
+const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? '' : 's'}`
+
+/** Files viewed, lines viewed and files left, on every PR, ordered or not; the folds join when there is an order. */
+export const reviewProgress = (files: readonly { done: number; total: number }[], count?: LineCount): { text: string; share: number } => {
+  const viewedFiles = files.filter((file) => file.done >= file.total).length
+  const done = files.reduce((sum, file) => sum + file.done, 0)
+  const total = files.reduce((sum, file) => sum + file.total, 0)
+  const left = files.length - viewedFiles
+  const parts = [
+    left === 0 ? `All ${files.length} files viewed` : `${viewedFiles} of ${files.length} files viewed`,
+    `${done} of ${total} lines`,
+    left > 0 && `${plural(left, 'file')} left`,
+    count && count.folded > 0 && `${count.folded} proven mechanical folded`,
+    count && count.claimed > 0 && `${count.claimed} claimed mechanical open`,
+  ]
+  return { text: parts.filter(Boolean).join(' · '), share: total > 0 ? done / total : 1 }
+}
+
 export const readText = ({ total, read, folded, claimed }: LineCount): string =>
   [`You read ${read} of ${total} lines`, folded > 0 && `${folded} proven mechanical folded`, claimed > 0 && `${claimed} claimed mechanical open`].filter(Boolean).join(' · ')
 

@@ -13,7 +13,9 @@ body:has(.pr-bar) { --tabs: 108px; }
 .pr-crumbs :is(a, button):hover { color: var(--text); text-decoration: underline; }
 .pr-tabs .pr-read:empty + .icon-button { margin-left: auto; }
 .pr-tabs { display: flex; align-items: center; gap: var(--sp-12); min-width: 0; }
-.pr-tabs .pr-read { margin-left: auto; color: var(--muted); font-size: var(--text-small); white-space: nowrap; }
+.pr-tabs .pr-read { margin-left: auto; color: var(--muted); font-size: var(--text-small); white-space: nowrap; display: inline-flex; align-items: center; gap: var(--sp-8); }
+.pr-progress { display: inline-block; width: var(--sp-48); height: var(--sp-4); border-radius: var(--r-small); background: var(--line-strong); overflow: hidden; flex: none; }
+.pr-progress > span { display: block; height: 100%; background: var(--accent-fill); }
 .pr-tabs .pr-read:empty { display: none; }
 .pr-state { display: flex; align-items: center; gap: var(--sp-8); min-height: 44px; padding: var(--sp-8) var(--sp-8) var(--sp-8) var(--sp-16); background: var(--card); border-radius: var(--r-group); min-width: 0; }
 .pr-state-words { display: flex; gap: var(--sp-8); align-items: baseline; min-width: 0; }

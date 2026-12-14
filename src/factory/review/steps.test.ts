@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { parsePatch } from '../../lib/diff'
 import type { Section } from '../../review/types'
 import { START_REVIEW } from '../reviewSettings'
-import { countLines, isFoldCandidate, judgeStep, readText, stepKey, withCorrections } from './steps'
+import { countLines, isFoldCandidate, judgeStep, readText, reviewProgress, stepKey, withCorrections } from './steps'
 
 const step = (over: Partial<Section> = {}): Section => ({ id: 's1', parentId: null, title: 'Rename', why: '', changedSinceLastCycle: false, keys: { 'src/a.ts': ['k1', 'k2'] }, tag: 'mechanical', ...over })
 const proven = { proven: true as const, kind: 'rename' as const, note: 'a → b' }
@@ -55,4 +55,17 @@ describe('what the order learns', () => {
     expect(text.indexOf('"Later line"')).toBeLessThan(text.indexOf('"Rename"'))
   })
   it('leaves the rules alone without one', () => expect(withCorrections('# Rules\n', [])).toBe('# Rules\n'))
+})
+
+describe('the review progress', () => {
+  it('says files viewed, lines viewed and files left, with how far along as a share', () => {
+    const files = [{ done: 10, total: 10 }, { done: 3, total: 8 }, { done: 0, total: 2 }]
+    expect(reviewProgress(files)).toEqual({ text: '1 of 3 files viewed · 13 of 20 lines · 2 files left', share: 0.65 })
+  })
+
+  it('adds the folds when there is an order, and says done at the end', () => {
+    const count = { total: 20, read: 13, folded: 4, claimed: 1 }
+    expect(reviewProgress([{ done: 13, total: 20 }], count).text).toBe('0 of 1 files viewed · 13 of 20 lines · 1 file left · 4 proven mechanical folded · 1 claimed mechanical open')
+    expect(reviewProgress([{ done: 5, total: 5 }, { done: 0, total: 0 }])).toEqual({ text: 'All 2 files viewed · 5 of 5 lines', share: 1 })
+  })
 })
