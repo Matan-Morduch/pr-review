@@ -11,6 +11,9 @@ export interface OpenPr {
   updatedAt: string
 }
 
+export const openPrsOf = (found: readonly { repository: { nameWithOwner: string }; number: number; title: string; url: string; isDraft: boolean; updatedAt: string }[]): OpenPr[] =>
+  found.map((pr) => ({ repo: pr.repository.nameWithOwner, number: pr.number, title: pr.title, url: pr.url, draft: pr.isDraft, updatedAt: pr.updatedAt }))
+
 export interface OpenPrGroup {
   ticket: string
   title: string

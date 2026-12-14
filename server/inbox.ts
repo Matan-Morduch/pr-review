@@ -7,6 +7,7 @@ import { workOnMachines } from '../src/factory/placements.ts'
 import { plainSshReason } from '../src/lib/machineHealth.ts'
 import { prId } from '../src/factory/ids.ts'
 import { type ReviewFact, reviewFact } from '../src/factory/reviewFact.ts'
+import { type OpenPr, openPrsOf } from '../src/hub/openPrs.ts'
 import { ASKED, MINE, reviewRequests, type SearchedPr, teamWords } from '../src/factory/teamWords.ts'
 import { type HubPr, type HubProject, type Hub, ownStatus, prLink, withParentsAndStatus } from '../src/hub/hub.ts'
 import { isFinished } from '../src/hub/hubFold.ts'
@@ -22,7 +23,7 @@ import { SESSION_IN_USE } from '../src/review/sendReview.ts'
 import { gatherDesk, readDeskMarks } from './desk.ts'
 import { events } from './events.ts'
 import { herdrAgents } from './herdrAgents.ts'
-import { fingerprintOf, githubGraphql, loadHub, readLocal, shownHub } from './hub.ts'
+import { fingerprintOf, githubGraphql, hubNow, loadHub, readLocal, shownHub } from './hub.ts'
 import { loadImprove } from './improve.ts'
 import { allImprovements } from './improvements.ts'
 import { createSource, type Reading } from './inboxSources.ts'
@@ -81,6 +82,14 @@ const teamSource = createSource<Team>({
     return { viewer: data.viewer.login, mine, asked }
   },
 })
+
+// The same reading as the Inbox, so the two agree and opening the page asks GitHub nothing more. What the app knows is over leaves at once.
+export const loadOpenPrs = async (): Promise<{ prs: OpenPr[] }> => {
+  const { value, error } = await teamSource.read()
+  if (!value) throw new HttpError(502, error ?? 'GitHub did not answer yet')
+  const over = new Set((hubNow()?.projects ?? []).flatMap((project) => project.prs.filter((pr) => pr.state !== 'open').map((pr) => prId(pr.repo, pr.number))))
+  return { prs: openPrsOf(value.mine).filter((pr) => !over.has(prId(pr.repo, pr.number))) }
+}
 
 const machineSource = createSource({ name: 'the machines', everyMs: MINUTE, load: () => machineStatuses(false) })
 const sessionSource = createSource({ name: 'the herdr sessions', everyMs: 0, load: () => herdrAgents() })
