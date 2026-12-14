@@ -1,0 +1,360 @@
+import { PinIcon, PinSlashIcon } from '@primer/octicons-react'
+import { type DragEvent, type KeyboardEvent, memo, type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { type Favorite, favoriteKey, moveNextTo, prRef } from '../../hub/favorites'
+import type { HubProject } from '../../hub/hub'
+import { type DropSide, sideOf } from '../../hub/projectDrag'
+import { useInbox } from '../../hub/useDesk'
+import { useFavorites } from '../../hub/useFavorites'
+import { useHub } from '../../hub/useHub'
+import { openPage } from '../../lib/pageHistory'
+import { bugId, featureId } from '../ids'
+import { FILTER_PARAM } from '../inbox/projectFilter'
+import { Mark } from '../ui/kit'
+import { itemLink, placeLink, prLink } from './routes'
+import { type Current, cutSection, DEEPEST, findProjects, firstFound, isOpen, mergedText, needsOf, needsText, type Pin, projectKey, projectOfCurrent, prSaid, prsText, railStyle, type Said, saidOfPrs, sectionOf, sideProject, type SideProject, sideTitle, topProjects, type TreeAsk, treeOf, withPlanned } from './sideProjects'
+import { setQuery, toggleAll, toggleMerged, toggleOpen, useSideView } from './useSideView'
+import './projects.css'
+
+const nameOf = ({ ticket, title }: { ticket: string; title: string }) => (title === ticket || !title ? ticket : title)
+const isCurrentPr = (ref: string, current: string | null) => current !== null && ref.toLowerCase() === current.toLowerCase()
+
+/* ---------- the tree ---------- */
+
+const TreeView = memo(({ project, said, current, only = null, unfolded, mergedKey }: { project: Pick<HubProject, 'ticket' | 'title' | 'tickets' | 'prs'>; said: ReadonlyMap<string, Said>; current: string | null; only?: TreeAsk['only']; unfolded: boolean; mergedKey: string }) => {
+  const tree = useMemo(() => treeOf(project, { unfolded, current, only }), [project, unfolded, current, only])
+  return (
+    <ul className="sf-tree" aria-label={`PRs of ${nameOf(project)}`}>
+      {tree.merged > 0 && (
+        <li>
+          <button type="button" className="sf-tree-merged" aria-expanded={!tree.folded} onClick={() => toggleMerged(mergedKey)} data-repeat>
+            <Mark tone="done" words="done" /> {tree.merged} merged <span aria-hidden="true">{tree.folded ? '▸' : '▾'}</span>
+          </button>
+        </li>
+      )}
+      {tree.lines.map(({ key, pr, ticket, ...place }) => {
+        if (!pr)
+          return (
+            <li key={key} className="sf-tree-ticket" style={railStyle(place)}>
+              {ticket && (
+                <a href={itemLink(ticket.bug ? bugId(ticket.id) : featureId(ticket.id))} title={`${ticket.bug ? 'Bug' : 'Sub-ticket'} ${ticket.id}: ${ticket.title}`}>
+                  <span>{ticket.id}</span> {ticket.title}
+                </a>
+              )}
+            </li>
+          )
+        const ref = prRef(pr)
+        const on = isCurrentPr(ref, current)
+        const { tone, words } = prSaid(pr, said)
+        return (
+          <li key={key} className={on ? 'sf-tree-pr on' : 'sf-tree-pr'} style={railStyle(place)}>
+            <Mark tone={tone} words={words} />
+            <a href={prLink(pr.repo, pr.number)} aria-current={on ? 'page' : undefined} title={[`#${pr.number} ${pr.title}`, words, pr.parent !== null && `Built on #${pr.parent}`].filter(Boolean).join('\n')}>
+              {place.level > DEEPEST && (
+                <span className="sf-tree-level" title={`Level ${place.level + 1} of the stack`}>
+                  {place.level + 1}
+                </span>
+              )}
+              <span className="sf-tree-number">#{pr.number}</span> {sideTitle(pr.title)}
+            </a>
+          </li>
+        )
+      })}
+    </ul>
+  )
+})
+
+/* ---------- one row ---------- */
+
+const PinButton = ({ favorite, name }: { favorite: Favorite; name: string }) => {
+  const favorites = useFavorites()
+  const on = favorites.has(favorite)
+  return (
+    <button type="button" className="sf-side-pin" disabled={!favorites.loaded} aria-pressed={on} aria-label={`${on ? 'Unpin' : 'Pin'} ${name}`} title={on ? 'Unpin' : 'Pin: keep it on top'} onClick={() => favorites.toggle(favorite)}>
+      {on ? <PinSlashIcon size={14} /> : <PinIcon size={14} />}
+    </button>
+  )
+}
+
+interface RowProps {
+  favorite: Favorite
+  mark: ReactNode
+  name: string
+  under: ReactNode
+  href: string
+  title: string
+  on: boolean
+  badge?: ReactNode
+  open: boolean | null
+  onToggle?: () => void
+  opens?: string
+}
+
+const RowView = ({ favorite, mark, name, under, href, title, on, badge, open, onToggle, opens }: RowProps) => (
+  <div className={on ? 'sf-side-row on' : 'sf-side-row'}>
+    {open === null ? (
+      <span />
+    ) : (
+      <button type="button" className="sf-side-caret" aria-expanded={open} aria-label={`${open ? 'Hide' : 'Show'} the PRs of ${opens}`} onClick={onToggle} data-repeat>
+        {open ? '▾' : '▸'}
+      </button>
+    )}
+    {mark}
+    <a href={href} title={title} aria-current={on ? 'page' : undefined}>
+      <span className="sf-side-name">{name}</span>
+      <small>{under}</small>
+    </a>
+    {badge}
+    <PinButton favorite={favorite} name={name} />
+  </div>
+)
+
+interface ProjectRowProps {
+  side: SideProject
+  open: boolean
+  unfolded: boolean
+  said: ReadonlyMap<string, Said>
+  current: string | null
+  on: boolean
+  only?: TreeAsk['only']
+  onToggle: (key: string) => void
+}
+
+const ProjectRow = memo(({ side, open, unfolded, said, current, on, only = null, onToggle }: ProjectRowProps) => {
+  const { project, needs, tone, words } = side
+  const name = nameOf(project)
+  const key = projectKey(project.ticket)
+  const full = name === project.ticket ? name : `${project.ticket} ${name}`
+  const canOpen = side.total > 0 || (only !== null && only !== undefined)
+  return (
+    <>
+      <RowView
+        favorite={{ kind: 'ticket', id: project.ticket }}
+        mark={<Mark tone={tone} words={words} />}
+        name={name}
+        under={
+          <>
+            {name !== project.ticket && <span>{project.ticket} · </span>}
+            <span title={`${side.merged} of ${side.total} pull requests merged`}>{mergedText(side)}</span>
+            {needs.fresh > 0 && (
+              <>
+                {' '}
+                <span title="New in the Inbox, nothing waits on it">· {needs.fresh} new</span>
+              </>
+            )}
+          </>
+        }
+        href={itemLink(featureId(project.ticket))}
+        title={[full, needsText(needs)].filter(Boolean).join('\n')}
+        on={on}
+        badge={
+          needs.blocked > 0 && (
+            <a className="sf-count" href={placeLink('inbox', { [FILTER_PARAM]: project.ticket })} aria-label={`${needs.blocked} blocked on you`} title={`${needs.blocked} blocked on you: show them in the Inbox`}>
+              {needs.blocked}
+            </a>
+          )
+        }
+        open={canOpen ? open : null}
+        onToggle={() => onToggle(key)}
+        opens={full}
+      />
+      {open && canOpen && <TreeView project={project} said={said} current={current} only={only} unfolded={unfolded} mergedKey={key} />}
+    </>
+  )
+})
+
+/* ---------- pinned ones, in your order ---------- */
+
+const Pins = ({ pins, children }: { pins: Pin[]; children: (pin: Pin) => ReactNode }) => {
+  const favorites = useFavorites()
+  const list = useRef<HTMLUListElement>(null)
+  const moved = useRef<string | null>(null)
+  const [dragged, setDragged] = useState<string | null>(null)
+  const [over, setOver] = useState<{ key: string; side: DropSide } | null>(null)
+  const move = (key: string, target: string, side: DropSide) => favorites.order(moveNextTo(favorites.items.map(favoriteKey), key, target, side))
+  useEffect(() => {
+    // Moving the row takes the focus away, and the next ⌥↑ needs it.
+    if (moved.current) list.current?.querySelector<HTMLElement>(`[data-pin="${CSS.escape(moved.current)}"] .sf-side-row > a:not(.sf-count)`)?.focus()
+    moved.current = null
+  }, [pins])
+  const onKey = (event: KeyboardEvent, key: string) => {
+    if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') || (event.target as Element).closest('.sf-tree')) return
+    event.preventDefault()
+    event.stopPropagation()
+    const up = event.key === 'ArrowUp'
+    const target = pins[pins.findIndex((pin) => pin.key === key) + (up ? -1 : 1)]
+    if (!target) return
+    moved.current = key
+    move(key, target.key, up ? 'above' : 'below')
+  }
+  const end = () => {
+    setDragged(null)
+    setOver(null)
+  }
+  const onOver = (event: DragEvent<HTMLElement>, key: string) => {
+    if (!dragged) return
+    event.preventDefault()
+    const side = sideOf(event)
+    if (over?.key !== key || over.side !== side) setOver({ key, side })
+  }
+  return (
+    <ul className="sf-side-list" ref={list} aria-label="Pinned">
+      {pins.map((pin) => (
+        <li
+          key={pin.key}
+          data-pin={pin.key}
+          className={[dragged === pin.key && 'dragged', over?.key === pin.key && dragged !== pin.key && `drop-${over.side}`].filter(Boolean).join(' ') || undefined}
+          draggable
+          onDragStart={(event) => {
+            event.dataTransfer.effectAllowed = 'move'
+            event.dataTransfer.setData('text/plain', pin.key)
+            setDragged(pin.key)
+          }}
+          onDragOver={(event) => onOver(event, pin.key)}
+          onDragEnd={end}
+          onDrop={(event) => {
+            event.preventDefault()
+            if (dragged) move(dragged, pin.key, sideOf(event))
+            end()
+          }}
+          onKeyDown={(event) => onKey(event, pin.key)}
+        >
+          {children(pin)}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/* ---------- the section ---------- */
+
+
+export const Projects = memo(({ project = null, pr = null, autoFocus = false }: Partial<Current> & { autoFocus?: boolean }) => {
+  const { hub } = useHub()
+  const inbox = useInbox()
+  const favorites = useFavorites()
+  const { view, query } = useSideView()
+  const asked = useDeferredValue(query.trim())
+  const [flipped, setFlipped] = useState<{ query: string; keys: string[] }>({ query: '', keys: [] })
+  const holder = useRef<HTMLElement>(null)
+  const projects = useMemo(() => withPlanned(topProjects(hub?.projects ?? []), hub && inbox), [hub, inbox])
+  const needs = useMemo(() => needsOf(inbox), [inbox])
+  const said = useMemo(() => saidOfPrs(inbox), [inbox])
+  const viewing = useMemo(() => projectOfCurrent(projects, { project, pr }), [projects, project, pr])
+  const viewer = hub?.viewer ?? ''
+  const section = useMemo(() => sectionOf(projects, favorites.items, needs, viewing, viewer), [projects, favorites.items, needs, viewing, viewer])
+  const found = useMemo(() => (asked ? findProjects(projects, needs, asked) : null), [projects, needs, asked])
+  const short = useMemo(() => cutSection(section, viewing), [section, viewing])
+  const shown = view.all ? { ...short, ...section } : short
+  const toggle = useMemo(() => (key: string) => toggleOpen(key, viewing), [viewing])
+  const flips = flipped.query === asked ? flipped.keys : []
+  const flip = useMemo(() => (key: string) => setFlipped((before) => ({ query: asked, keys: before.query !== asked ? [key] : before.keys.includes(key) ? before.keys.filter((entry) => entry !== key) : [...before.keys, key] })), [asked])
+
+  const loaded = hub !== null
+  useEffect(() => {
+    holder.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' })
+  }, [project, pr, loaded])
+
+  const row = (side: SideProject) => {
+    const key = projectKey(side.project.ticket)
+    return <ProjectRow side={side} open={isOpen(view, key, viewing)} unfolded={view.unfolded.includes(key)} said={said} current={pr} on={pr === null && viewing === side.project.ticket} onToggle={toggle} />
+  }
+  const rows = (list: SideProject[], label: string) =>
+    list.length > 0 && (
+      <>
+        <h3>{label}</h3>
+        <ul className="sf-side-list" aria-label={label}>
+          {list.map((side) => (
+            <li key={side.project.ticket} data-project={side.project.ticket}>
+              {row(side)}
+            </li>
+          ))}
+        </ul>
+      </>
+    )
+  const pinRow = (pin: Pin) => {
+    if (pin.kind === 'project') return row(pin.side)
+    const under = nameOf(pin.project)
+    if (pin.entry.kind === 'pr') {
+      const { pr: entry } = pin.entry
+      const { tone, words } = prSaid(entry, said)
+      return <RowView favorite={pin.entry.favorite} mark={<Mark tone={tone} words={words} />} name={sideTitle(entry.title)} under={`#${entry.number} · in ${under}`} href={prLink(entry.repo, entry.number)} title={`#${entry.number} ${entry.title}\n${words}`} on={isCurrentPr(prRef(entry), pr)} open={null} />
+    }
+    const { ticket, prs } = pin.entry
+    const side = sideProject({ ...pin.project, ticket: ticket.id, tickets: pin.project.tickets.filter((entry) => entry.id === ticket.id), prs })
+    const open = isOpen(view, pin.key, null)
+    const bug = pin.project.tickets.find((entry) => entry.id === ticket.id)?.bug
+    return (
+      <>
+        <RowView favorite={pin.entry.favorite} mark={<Mark tone={side.tone} words={side.words} />} name={ticket.title} under={`${ticket.id} · ${mergedText(side)} · in ${under}`} href={itemLink(bug ? bugId(ticket.id) : featureId(ticket.id))} title={`${bug ? 'Bug' : 'Sub-ticket'} ${ticket.id}: ${ticket.title}\nin ${under}`} on={false} open={prs.length > 0 ? open : null} onToggle={() => toggle(pin.key)} opens={`${ticket.id} ${ticket.title}`} />
+        {open && prs.length > 0 && <TreeView project={{ ...pin.project, ticket: ticket.id, title: ticket.title, tickets: [], prs }} said={said} current={pr} unfolded={view.unfolded.includes(pin.key)} mergedKey={pin.key} />}
+      </>
+    )
+  }
+  const enter = () => {
+    const first = firstFound(found ?? [])
+    if (!first) return
+    if ('project' in first) return openPage(itemLink(featureId(first.project)))
+    const [repo, number] = first.pr.split('#')
+    openPage(prLink(repo, Number(number)))
+  }
+
+  return (
+    <section className="sf-projects" aria-label="Projects" ref={holder}>
+      <h2>Projects</h2>
+      <input
+        type="search"
+        value={query}
+        autoFocus={autoFocus}
+        placeholder="Filter projects and PRs"
+        aria-label="Filter projects and PRs"
+        title="Name, ticket, PR number or title. Esc clears it, Enter opens the first one."
+        onChange={(event) => setQuery(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') enter()
+          if (event.key !== 'Escape' || query === '') return
+          event.preventDefault()
+          event.stopPropagation()
+          setQuery('')
+        }}
+      />
+      {!hub && <p className="sf-side-note">Loading the projects…</p>}
+      {hub && projects.length === 0 && <p className="sf-side-note">No projects yet. New… › Feature starts or tracks one.</p>}
+      {found && (
+        <>
+          <p className="sf-side-note" role="status">
+            {found.length === 0 ? `No project or PR matches "${asked}".` : `${found.length} project${found.length === 1 ? '' : 's'} found`}
+          </p>
+          <ul className="sf-side-list" aria-label="Found">
+            {found.map(({ side, only, opens, inside }) => {
+              const key = projectKey(side.project.ticket)
+              const open = opens !== flips.includes(key)
+              return (
+                <li key={key} data-project={side.project.ticket}>
+                  <ProjectRow side={side} open={open} only={only} unfolded={view.unfolded.includes(key)} said={said} current={pr} on={pr === null && viewing === side.project.ticket} onToggle={flip} />
+                  {!open && inside > 0 && <p className="sf-side-note sf-side-inside">{prsText(inside)} found in it</p>}
+                </li>
+              )
+            })}
+          </ul>
+        </>
+      )}
+      {!found && (
+        <>
+          {shown.pinned.length > 0 && (
+            <>
+              <h3>Pinned</h3>
+              <Pins pins={shown.pinned}>{pinRow}</Pins>
+            </>
+          )}
+          {rows(shown.blocked, 'Blocked on you')}
+          {rows(shown.active, 'Active')}
+          {short.hidden > 0 && (
+            <button type="button" className="sf-side-more" aria-expanded={view.all} onClick={toggleAll}>
+              {view.all ? 'Show fewer' : `Show all ${short.count}`}
+            </button>
+          )}
+        </>
+      )}
+    </section>
+  )
+})

@@ -83,7 +83,7 @@ await scene('the choice survives a reload, and the sidebar and the tab still cou
   await page.reload()
   await see(/ of \d+ blocked on you/)
   const total = (await api('/inbox')).count
-  assert.equal(await page.locator('.sf-count').innerText(), String(total))
+  assert.equal(await page.locator('.sf-place-inbox .sf-count').innerText(), String(total))
   assert.equal(/^\((\d+)\)/.exec(await page.title())?.[1], String(total))
   assert.match(await header(), new RegExp(` of ${total} blocked on you`))
 })

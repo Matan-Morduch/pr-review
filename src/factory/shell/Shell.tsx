@@ -2,15 +2,15 @@ import { GearIcon, InboxIcon, PulseIcon, TasklistIcon, ThreeBarsIcon } from '@pr
 import { type ReactNode, useEffect, useState } from 'react'
 import type { AgentCounts } from '../../hub/agentsView'
 import { useInbox } from '../../hub/useDesk'
-import { useHub } from '../../hub/useHub'
 import { openPage } from '../../lib/pageHistory'
+import { PaneResizer } from '../../lib/PaneResizer'
 import { keyHint, keyLabel, keyPressed, useSettings } from '../../lib/settings'
 import { useAskAgain } from '../activity/parts'
 import { PauseFooter } from '../activity/PauseFooter'
 import { useResource } from './api'
 import type { PaletteEntry } from './palette'
-import { Pinned } from './Pinned'
-import { type Place, placeLink, placeOf, type Route } from './routes'
+import { Projects } from './Projects'
+import { currentOf, type Place, placeLink, placeOf, type Route } from './routes'
 import { useShellTools } from './tools'
 import './shell.css'
 
@@ -28,7 +28,6 @@ interface TimersAnswer {
 
 export const Shell = ({ route, children, commands = [] }: { route: Route; children: ReactNode; commands?: PaletteEntry[] }) => {
   useSettings()
-  const { hub } = useHub()
   const inbox = useInbox()
   const agents = useResource<{ counts: AgentCounts }>('/agents/counts', 15_000)
   const timers = useResource<TimersAnswer>('/timers', 60_000)
@@ -93,10 +92,10 @@ export const Shell = ({ route, children, commands = [] }: { route: Route; childr
             <span className="sf-end">{end[name]}</span>
           </a>
         ))}
-        <h2>Pinned</h2>
-        <Pinned projects={hub?.projects ?? []} />
+        <Projects {...currentOf(route)} />
         <PauseFooter />
       </nav>
+      <PaneResizer pane="side" />
       <main className="sf-main" key={`${route.at}-${route.at === 'item' ? route.id : ''}`}>
         {children}
       </main>

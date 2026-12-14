@@ -5,7 +5,7 @@ import { startFlow } from './scene.mjs'
 const { page, scene, see, gone, go, api, finish } = await startFlow('navigate')
 const palette = page.getByRole('dialog', { name: 'Open anything or run a command' })
 const box = palette.getByRole('combobox')
-const pins = () => page.locator('.sf-pins > li > .sf-pin > a').allInnerTexts()
+const pins = () => page.locator('[data-pin] .sf-side-name').allInnerTexts()
 const section = (name) => page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name, exact: true }).click()
 const turn = async (name, on) => {
   const button = page.getByRole('switch', { name, exact: true })
@@ -26,7 +26,7 @@ const values = async () => (await api('/settings')).values
 
 await scene('⌘K opens one box from any page', async () => {
   await go('/?at=inbox')
-  await page.locator('.sf-pins > li').first().waitFor()
+  await page.locator('[data-pin]').first().waitFor()
   await page.keyboard.press('Meta+KeyK')
   await palette.waitFor()
 })
@@ -64,13 +64,21 @@ else {
 }
 await scene('Dragging a pinned item to the top', async () => {
   await go('/?at=inbox')
-  await page.locator('.sf-pins > li').nth(1).waitFor()
+  await page.locator('[data-pin]').nth(1).waitFor()
   const before = await pins()
-  await page.locator('.sf-pins > li').nth(1).dragTo(page.locator('.sf-pins > li').nth(0))
+  await page.locator('[data-pin]').nth(1).dragTo(page.locator('[data-pin]').nth(0))
   await until('the pinned order', pins, [before[1], before[0], ...before.slice(2)])
   await page.reload()
-  await page.locator('.sf-pins > li').nth(1).waitFor()
+  await page.locator('[data-pin]').nth(1).waitFor()
   expect('the pinned order after a reload', await pins(), [before[1], before[0], ...before.slice(2)])
+})
+await scene('⌥↑ and ⌥↓ move a pinned item, and the focus stays on it', async () => {
+  const before = await pins()
+  await page.locator('[data-pin] .sf-side-row > a').first().focus()
+  await page.keyboard.press('Alt+ArrowDown')
+  await until('one down', pins, [before[1], before[0], ...before.slice(2)])
+  await page.keyboard.press('Alt+ArrowUp')
+  await until('back up', pins, before)
 })
 await scene('Settings is one page with a section list', async () => {
   await page.getByRole('navigation', { name: 'Places' }).getByRole('link', { name: 'Settings' }).click()
@@ -107,10 +115,10 @@ await scene('Notifications: Mac menu bar and quiet hours', async () => {
   await turn('Mac menu bar notifications', false)
   await turn('Mac menu bar notifications', true)
   await page.getByRole('listitem').filter({ hasText: 'Quiet hours' }).getByRole('button', { name: 'Change' }).click()
-  await page.getByLabel('From').fill('21:30')
+  await page.getByLabel('From', { exact: true }).fill('21:30')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await see(/21:30 to 08:00/)
-  expect('the saved quiet hours', (await values()).quietHours.from, '21:30')
+  await until('the saved quiet hours', async () => (await values()).quietHours.from, '21:30')
 })
 await scene('The menu bar reads the same count as the Inbox, and starts without old news', async () => {
   const [inbox, bar] = [await api('/inbox'), await api('/notifications')]
@@ -162,7 +170,7 @@ await scene('Projects: edit one, archive one, Undo', async () => {
   await page.getByRole('button', { name: 'Archive ANCR-8052' }).click()
   await see(/^Archived ANCR-8052/)
   await page.getByRole('button', { name: 'Put ANCR-8052 back' }).waitFor()
-  await until('the pinned items without the archived one', async () => (await pins()).some((pin) => pin.includes('ANCR-8052')), false)
+  await until('the pinned items without the archived one', async () => (await pins()).some((pin) => pin.includes('Bulk create')), false)
 })
 await scene('Undo puts the project back where it was', async () => {
   await page.getByRole('button', { name: 'Undo' }).click()

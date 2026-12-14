@@ -11,7 +11,7 @@ import { commandsOf } from './commands'
 import { listenToMacApp } from './macApp'
 import { Palette } from './PaletteSheet'
 import type { PaletteEntry } from './palette'
-import { toneOfPr } from './Pinned'
+import { toneOfPr } from '../prTone'
 import { itemLink, placeLink, prLink } from './routes'
 
 const placeEntries: PaletteEntry[] = [

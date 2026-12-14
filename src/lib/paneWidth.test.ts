@@ -4,6 +4,7 @@ import { PANES, storedWidth, widthAt } from './paneWidth'
 describe('widthAt', () => {
   it('measures the drawer from the left edge', () => {
     expect(widthAt('drawer', 420, 1600)).toBe(420)
+    expect(widthAt('side', 300, 1600)).toBe(300)
   })
 
   it('measures the inspector from the right edge', () => {

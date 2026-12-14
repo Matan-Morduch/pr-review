@@ -63,7 +63,7 @@ export const SHORTCUTS = define({
     text: 'May share its key with "Comment on the line": that one wins while the mouse is over a changed line.',
     keys: combo('KeyC'),
   },
-  drawer: { group: 'Pages and drawer', title: 'Sidebar', text: 'Show or hide the places and pinned items on the left.', keys: combo('KeyB', { meta: true }) },
+  drawer: { group: 'Pages and drawer', title: 'Sidebar', text: 'Show or hide the places and projects on the left. On a pull request it opens over the page.', keys: combo('KeyB', { meta: true }) },
   sidebar: {
     group: 'Pages and drawer',
     title: 'Files and steps side panel',
