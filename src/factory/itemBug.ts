@@ -1,4 +1,4 @@
-import { type BugTicket, MAX_ROLLOUT_TRIES, type Rollout, rolloutTriesOf, WITH_QA_STATE } from '../hub/automation'
+import { type BugTicket, MAX_ROLLOUT_TRIES, prNumberOf, type Rollout, rolloutTriesOf, WITH_QA_STATE } from '../hub/automation'
 import { inPlainWords } from '../hub/failureWords'
 import { type Job, jobSummary, waitsForRollout } from '../hub/jobs'
 import { prNumberOfUrl } from '../work/fixProgress'
@@ -109,6 +109,8 @@ export const bugParts = (world: World, bug: BugTicket, project: string): BugPart
   }
   const last = card.last
   if (last?.state === 'failed' && !last.stopped && !last.seen && card.step !== 'review') return done({ who: 'you', stage: DOING[last.kind]?.[0] ?? 'decide', urgency: 0, tone: 'stopped', what: `try again: ${DOING[last.kind]?.[1] ?? 'the last run'} stopped`, sub: jobSummary(last), at: last.finishedAt, action: act('Try again', 'retry', { job: last.id }) })
+
+  if (last?.kind === 'fix' && last.state === 'done' && !last.seen && prNumberOf(last.result?.prUrl) === null) return done({ who: 'you', stage: 'build', urgency: 0, tone: 'stopped', what: 'read the fix run: it opened no pull request', sub: jobSummary(last), at: last.finishedAt, action: act('Read', 'watch', { job: last.id }), more: [act('Try again', 'retry', { job: last.id })] })
 
   const openPr = card.openPrs[0]
   if (openPr !== undefined) {
