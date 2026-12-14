@@ -1,7 +1,8 @@
 // Must be the first import of vite.config.ts: other modules read the environment when they load.
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { githubAnswer, linearAnswer } from './answers.ts'
+import { fakedWrite, outwardOf, readTokens, realReads } from './realReads.ts'
 import { worldStore } from './world.ts'
 
 const SECRETS = /^(GH_|GITHUB_|ANTHROPIC_|CLAUDE|LINEAR_|SLACK_|SSH_|AWS_|GOOGLE_|GIT_)/
@@ -37,14 +38,53 @@ export const sandboxFetch = (root: string): typeof fetch => {
   }
 }
 
+// The real GitHub and Linear for reads, nothing for writes. `network` is the only way out.
+export const readOnlyFetch = (root: string, read: ReturnType<typeof realReads>): typeof fetch => {
+  const store = worldStore(root)
+  return async (input, init) => {
+    const request = input instanceof Request ? input : null
+    const url = new URL(request ? request.url : String(input))
+    const method = (init?.method ?? request?.method ?? 'GET').toUpperCase()
+    const given = init?.body ?? (request?.body ? await request.clone().text() : null)
+    const body = given === null || given === undefined ? null : typeof given === 'string' ? given : '(not text)'
+    const asked = { url, method, body }
+    const outward = outwardOf(asked)
+    if (outward.kind === 'read') return read(url, outward, new Headers(init?.headers ?? request?.headers).get('accept') ?? 'application/json')
+    store.log({ to: url.hostname, action: 'faked write', method, url: url.href, body: body?.slice(0, 2000) })
+    if (url.hostname !== 'api.github.com' && url.hostname !== 'api.linear.app') throw new Error(`The sandbox does not let the app reach ${url.hostname}`)
+    return new Response(JSON.stringify(fakedWrite(asked)), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  }
+}
+
+// What the fakes (fetch, ssh, gh, claude, herdr) kept inside is also told in the server's own log.
+const tellOutward = (root: string): void => {
+  const file = path.join(root, 'outward.jsonl')
+  const size = () => (existsSync(file) ? readFileSync(file).length : 0)
+  let told = size()
+  setInterval(() => {
+    const length = size()
+    if (length <= told) return
+    const fresh = readFileSync(file).subarray(told, length).toString('utf8')
+    told = length
+    for (const line of fresh.split('\n').filter(Boolean)) {
+      const { to, action, method, url, args } = JSON.parse(line) as Record<string, unknown>
+      const what = [method, url, action === 'faked write' ? null : action, Array.isArray(args) ? args.join(' ').slice(0, 120) : null].filter(Boolean).join(' ')
+      console.log(`[pr-review] faked write: ${String(to)} ${what}`)
+    }
+  }, 2000).unref()
+}
+
 const root = process.env.VITEST ? null : sandboxRoot(process.env)
 if (root) {
+  const tokens = process.env.PR_REVIEW_SANDBOX_REAL_READS === '1' ? readTokens(process.env) : null
+  const network = globalThis.fetch
   const env = sandboxEnv(process.env, root, path.resolve(process.cwd(), 'sandbox', 'bin'), path.dirname(process.execPath))
   for (const name of Object.keys(process.env)) if (!(name in env)) delete process.env[name]
   Object.assign(process.env, env)
   mkdirSync(env.HOME, { recursive: true })
   // A login shell (bash -lc) resets PATH from /etc/profile; this puts the fakes first again.
   writeFileSync(path.join(env.HOME, '.profile'), `export PATH="${env.PATH}"\n`)
-  globalThis.fetch = sandboxFetch(root)
-  console.log(`[pr-review] sandbox ${root}: GitHub, Linear, ssh, gh, claude and herdr are fakes`)
+  globalThis.fetch = tokens ? readOnlyFetch(root, realReads({ network, tokens, cacheDir: path.join(root, 'reads') })) : sandboxFetch(root)
+  if (tokens) tellOutward(root)
+  console.log(`[pr-review] sandbox ${root}: ${tokens ? 'GitHub and Linear are really read, every write is faked; ssh, gh, claude and herdr are fakes' : 'GitHub, Linear, ssh, gh, claude and herdr are fakes'}`)
 }

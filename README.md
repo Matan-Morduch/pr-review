@@ -317,6 +317,7 @@ An ordering run that never reported back is marked "lost" in Ordering history af
 - `outward.jsonl` lists everything the app tried to send out. Tests read it.
 - Only harmless timers run. `POST /api/sandbox/tick?name=merge-queue` runs one timer now; it exists only in the sandbox.
 - `node sandbox/from-data.mjs <copy of data> <folder>` makes a sandbox from a copy of real data instead.
+- With `--real-reads`, and the app started with `PR_REVIEW_SANDBOX_REAL_READS=1` and `PR_REVIEW_SANDBOX_LINEAR_CONFIG=<a config.json with the key>`, that sandbox reads the real pull requests, diffs and tickets. Only a GET, or a GraphQL query without a mutation, reaches GitHub or Linear (`server/sandbox/realReads.ts`, tested in `src/lib/realReads.test.ts`); every other request gets a made-up answer and is told in the server's log as `faked write`. Answers are kept for ten minutes in `reads/`, because GitHub's hourly limit is shared with the live app.
 - `node e2e/pages.mjs` opens every page headless, takes screenshots and fails on an error. `node e2e/layout.mjs` fails when text is squeezed or runs off the page. Both take `E2E_URL` for another port.
 
 ## The event log
