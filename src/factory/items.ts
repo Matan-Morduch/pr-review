@@ -238,7 +238,8 @@ export const readItems = (world: World): Items => {
     return {
       stage: parts.stage,
       stages: [],
-      candidates: [...(wait?.who === 'others' && parts.candidate?.urgency !== 0 ? [] : parts.candidate ? [parts.candidate] : []), ...(wait ? [wait] : [])],
+      // While a person is asked, the bug is quiet, as the wait sheet promises; only what stopped still asks for you.
+      candidates: [...(wait?.who === 'others' && parts.candidate?.tone !== 'stopped' ? [] : parts.candidate ? [parts.candidate] : []), ...(wait ? [wait] : [])],
       feature: EMPTY_PARTS,
       finished: parts.finished,
       waitingOn: parts.candidate?.who === 'others' ? [parts.candidate.person ?? parts.candidate.what] : [],
