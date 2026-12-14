@@ -1398,7 +1398,10 @@ export const App = () => {
   }, [prKey, adoptNow])
   useTopic(prKey ? ['events'] : null, checkOrderEvent)
   useEffect(() => {
-    if (review.sessionWanted) setSessionOpen(true)
+    if (review.sessionWanted === null) return
+    setSessionOpen(true)
+    // Chosen: what you asked for goes on, so the panel gets out of its way.
+    return () => setSessionOpen(false)
   }, [review.sessionWanted])
   const jumpToReply = ({ thread }: ReplyRow) => {
     const { path, lineKey } = thread
@@ -1487,6 +1490,7 @@ export const App = () => {
           hubApproved: hubPr?.status === 'approved',
           step: stepNow,
           allViewed: doneLines + steps.count.folded === totalLines,
+          stepsOnScreen,
           openParent,
           sessionWanted: review.sessionWanted,
           next: crumbs?.next?.number ?? null,

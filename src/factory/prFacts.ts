@@ -29,6 +29,7 @@ export interface PrFactsInput {
   hubApproved?: boolean
   step: { at: number; of: number; viewed: number; stepViewed?: boolean } | null
   allViewed: boolean
+  stepsOnScreen?: boolean
   openParent: number | null
   sessionWanted?: string | null
   next: number | null
@@ -98,6 +99,7 @@ export const prFactsOf = (input: PrFactsInput): PrFacts => {
     sessionWanted: input.sessionWanted ?? null,
     order: sections && sections.length > 0 && input.step ? { step: input.step.at, steps: input.step.of, viewed: input.step.viewed, stepViewed: input.step.stepViewed === true, cycle: cycle?.number ?? 1 } : null,
     allViewed: input.allViewed,
+    stepsOnScreen: input.stepsOnScreen === true,
     started: review.cycles.length > 0,
     requests: cycle?.comments.length ?? 0,
     openParent: input.openParent,

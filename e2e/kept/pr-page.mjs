@@ -30,6 +30,15 @@ await scene('The bar never marks a step viewed that is not on screen', async () 
   await button('Leave full screen').click()
 })
 
+await scene('A teammate’s PR: Order, Start on a machine, and the steps come without another click', async () => {
+  await go('/?pr=14810')
+  await bar.getByText('dana-dev’s PR').waitFor()
+  await button('Order the review', bar).click()
+  await page.getByRole('button', { name: /^Start on / }).click({ timeout: 20_000 })
+  await button('Viewed, next step', bar).waitFor({ timeout: 40_000 })
+  is(await page.getByRole('dialog', { name: 'Claude session' }).count(), 0, 'session panels over the bar')
+})
+
 await scene('On a phone nothing is wider than the screen, and the steps can be opened', async () => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.evaluate(() => window.localStorage.removeItem('pr-review.sidebar-collapsed'))

@@ -284,7 +284,7 @@ const keysOf = (pr) => Object.fromEntries(parsed(pr).map(({ path: file, lines })
 const sectionsOf = (pr) => {
   let parent = null
   return pr.change.steps.map(({ path: file, name, why, tag }, at) => {
-    const section = { id: `s${at + 1}`, parentId: tag === 'logic' && at > 0 ? parent : null, title: name, calledBy: tag === 'mechanical' ? [] : at === 0 ? ['the server at start'] : [pr.change.steps[at - 1].name], kind: tag === 'mechanical' ? 'orientation' : 'code', defines: [], tag, why, changedSinceLastCycle: false, keys: { [file]: keysOf(pr)[file] } }
+    const section = { id: `s${at + 1}`, parentId: tag === 'logic' && at > 0 ? parent : null, title: name, calledBy: tag === 'mechanical' ? [] : at === 0 ? ['the server at start'] : [pr.change.steps[at - 1].name], kind: 'code', defines: [], tag, why, changedSinceLastCycle: false, keys: { [file]: keysOf(pr)[file] } }
     if (tag === 'logic') parent ??= section.id
     return section
   })
@@ -306,7 +306,7 @@ const answered = (pr, asks, age) => {
   const comments = commentsOf(pr, count, age + HOUR)
   const replies = comments.map(({ id }, at) => (at < asks ? { id, status: 'question', text: nextQuestion() } : chance(0.12) ? { id, status: 'not-done', text: pick(LEFT) } : { id, status: 'done', text: pick(DONE) }))
   const done = replies.filter((reply) => reply.status === 'done').length
-  return cycle(pr, 1, { startedAt: ago(age + 5 * HOUR), comments, sentAt: ago(age + 50 * MIN), finishedAt: ago(age), replies, summary: `Did ${done} of ${count}${asks > 0 ? `, asked ${asks} question${asks === 1 ? '' : 's'}` : ''}.` })
+  return cycle(pr, 1, { startedAt: ago(age + 5 * HOUR), comments, sentAt: ago(age + 50 * MIN), finishedAt: ago(age), repliesRead: false, replies, summary: `Did ${done} of ${count}${asks > 0 ? `, asked ${asks} question${asks === 1 ? '' : 's'}` : ''}.` })
 }
 const queue = []
 const queued = (pr, over) => queue.push({ key: `${REPO}#${pr.number}`, owner: 'anchor-g', repo: 'mono', number: pr.number, title: worldOf.get(pr.number).title, queuedAt: ago(3 * HOUR), state: 'queued', note: 'checks are running', needsYou: false, checkedAt: ago(MIN), approvedChange: 'sandbox', fixAttempts: 0, fixing: null, ...over })
@@ -515,5 +515,7 @@ save('later.json', {})
 save('answers.json', JSON.parse(readFileSync(new URL('./answers.json', import.meta.url), 'utf8')))
 
 const clones = machineClones(root, checkedOut.map((pr) => pr.head))
+// A new session fetches its branch from here, as it would from GitHub.
+for (const pr of world.filter((candidate) => candidate.state === 'OPEN')) clones.git(path.join(root, 'origin', REPO), 'update-ref', `refs/pull/${pr.number}/head`, 'master')
 for (const pr of checkedOut) clones.worktree(onMachine(pr), pr.head, String(pr.number))
 console.log(`Scale: ${projects.length} projects (${finished.length} finished, ${archived.length} archived), ${world.length} PRs (${world.filter((pr) => pr.state === 'OPEN').length} open), ${tickets.length} tickets, ${work.length} work items, ${jobs.length} jobs, ${proposals.length} proposals, ${log.length} events in ${root}`)

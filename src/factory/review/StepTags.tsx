@@ -4,7 +4,13 @@ import type { StepJudgement } from './steps'
 import type { StepsView } from './useSteps'
 import './stepTags.css'
 
-export const StepTag = ({ judgement }: { judgement: StepJudgement | null }) => (judgement?.label ? <span className="sf step-tag">{<Tag>{judgement.label}</Tag>}</span> : null)
+// In the narrow list the name of the step matters more than the whole tag.
+export const StepTag = ({ judgement, isShort = false }: { judgement: StepJudgement | null; isShort?: boolean }) =>
+  judgement?.label ? (
+    <span className="sf step-tag" title={judgement.label === 'claimed mechanical' ? 'Claude says this step is mechanical; the app could not prove it, so it stays open' : undefined}>
+      <Tag>{isShort && judgement.label === 'claimed mechanical' ? 'claimed' : judgement.label}</Tag>
+    </span>
+  ) : null
 
 const OPEN_KEY = 'pr-review.folded-open'
 const lineText = (count: number) => `${count} line${count === 1 ? '' : 's'}`

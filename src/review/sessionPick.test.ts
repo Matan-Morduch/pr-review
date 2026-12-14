@@ -8,6 +8,15 @@ const asks = (seen: Parameters<typeof pickSession>[0]) => {
 }
 
 describe('which session the app takes by itself', () => {
+  it('after Start a new session needs no second question when there is nothing to choose from', () => {
+    const fresh = (seen: Parameters<typeof pickSession>[0]) => 'fresh' in pickSession(seen)
+    expect(fresh({ live: [], worktrees: [] })).toBe(true)
+    expect(fresh({ live: [], worktrees: [tree('/a')] })).toBe(true)
+    expect(fresh({ live: ['/a'], worktrees: [tree('/a')] })).toBe(false)
+    expect(fresh({ live: null, worktrees: [tree('/a')] })).toBe(false)
+    expect(fresh({ live: [], worktrees: [tree('/a', ['a', '/a'], ['b', '/a'])] })).toBe(false)
+  })
+
   it('the one free session in the PR’s own folder', () => {
     expect(pickSession({ live: ['/home/u/elsewhere', '/home/u/wt/10'], worktrees: [tree('/home/u/wt/1', ['a', '/home/u/wt/1'])] })).toEqual({ use: { cwd: '/home/u/wt/1', worktree: '/home/u/wt/1', sessionId: 'a', started: true } })
   })
