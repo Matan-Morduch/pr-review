@@ -84,7 +84,8 @@
 .sf-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--sp-8); }
 .sf-stat > b { font-variant-numeric: tabular-nums; }
 .sf-stat { background: var(--card); border-radius: var(--r-group); padding: var(--sp-8) var(--sp-16); }
-.sf-stat b { display: block; font-size: var(--text-title); line-height: var(--lh-tight); font-weight: 600; }
+.sf-stat b { display: block; font-size: var(--text-title); line-height: var(--lh-tight); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sf-stat > span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sf-overlay { position: fixed; inset: 0; background: var(--scrim); z-index: 60; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-items: start; padding: 72px var(--sp-16) var(--sp-16); overflow: auto; animation: sf-fade var(--fast); }
 .sf-sheet { width: min(520px, 100%); background: var(--card); border: 1px solid var(--line); border-radius: var(--r-sheet); box-shadow: var(--shadow-sheet); padding: var(--sp-16); display: flex; flex-direction: column; gap: var(--sp-12); max-height: calc(100dvh - 88px); overflow: auto; animation: sf-rise var(--slow); }
 .sf-sheet:focus { outline: none; }
@@ -124,6 +125,9 @@
   .sf-lines .sf-row-head { flex-wrap: wrap; }
   .sf-lines .sf-row:not(.sf-open) :is(.sf-row-title, .sf-row-detail, .sf-row-why) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
   .sf-lines .sf-row-title .sf-named, .sf-lines .sf-row-title .sf-named > span { display: inline; white-space: normal; }
+  /* Two cards a line; a last one alone takes the whole line. */
+  .sf-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sf-stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .sf-track { grid-template-columns: repeat(7, minmax(max-content, 1fr)); }
   .sf-track li { white-space: nowrap; font-size: var(--text-caption); }
   .sf-title > .sf-muted { order: 3; flex-basis: 100%; }
