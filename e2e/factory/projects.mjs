@@ -155,6 +155,10 @@ await scene('40 projects: 12 and Show all, and a tree of 48 PRs opens in under 1
   const projects = manyProjects()
   const hub = await api('/hub')
   await page.route('**/api/hub*', (route) => route.fulfill({ json: { ...hub, projects } }))
+  await page.route('**/api/desk*', async (route) => {
+    const answer = await (await route.fetch()).json()
+    return route.fulfill({ json: { ...answer, inbox: { ...answer.inbox, blocked: [], fresh: [], count: 0 } } })
+  })
   await go('/?at=activity')
   await sideRow('SCALE-1').waitFor()
   same('rows', await side.locator('[data-project]').count(), 12)
@@ -174,6 +178,9 @@ await scene('40 projects: 12 and Show all, and a tree of 48 PRs opens in under 1
   await side.getByRole('button', { name: 'Show fewer' }).click()
   same('rows', await side.locator('[data-project]').count(), 12)
   await page.unroute('**/api/hub*')
+  await page.unroute('**/api/desk*')
+  await go('/?at=inbox')
+  await sideRow('ANCR-5737').waitFor()
 })
 await scene('the same tree on the project: status, size, one button per row', async () => {
   await go('/?item=feature:ANCR-5737')

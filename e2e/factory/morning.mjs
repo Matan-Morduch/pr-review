@@ -14,7 +14,7 @@ await scene('the Inbox has the one count', async () => {
   await see('Blocked on you · most blocking first')
   const same = async () => {
     const blocked = await count()
-    const said = [await page.locator('.sf-count').innerText(), /^\((\d+)\)/.exec(await page.title())?.[1], /^(\d+) blocked/.exec(await page.locator('.sf-title .sf-muted').innerText())?.[1]]
+    const said = [await page.locator('.sf-place-inbox .sf-count').innerText(), /^\((\d+)\)/.exec(await page.title())?.[1], /^(\d+) blocked/.exec(await page.locator('.sf-title .sf-muted').innerText())?.[1]]
     return said.every((text) => text === String(blocked)) ? null : `sidebar ${said[0]}, tab ${said[1]}, page ${said[2]}, server ${blocked}`
   }
   // The first answer comes before the slow sources are read, so give the counts a moment to settle.
