@@ -13,14 +13,14 @@ import { placeLink } from '../shell/routes'
 import { Btn, Empty, Group, Label, LinkBtn, Menu, Row, Sheet, showToast, Strip, Title } from '../ui/kit'
 import { PickList } from '../ui/PickList'
 import { NamedTicket, ProjectPath } from '../ui/ProjectPath'
-import { placeText } from '../projectOf'
+import { placeText, titleInPlace } from '../projectOf'
 import { usePlaces } from '../usePlaces'
 import { restOfDetail } from '../inboxDesk'
 import { undoEvent } from '../AskNextTime'
 import { policyOfEvent } from '../events'
 import { Notices } from './NoticesList'
 import { SnoozeSheet } from './SnoozeSheet'
-import { choiceOf, countText, FILTER_PARAM, headerText, NO_PROJECT, projectChoices, titleInPlace } from './projectFilter'
+import { choiceOf, countText, FILTER_PARAM, headerText, NO_PROJECT, projectChoices } from './projectFilter'
 import { awayNews, awayText, readVisit, visitNow } from './away'
 import './inbox.css'
 
@@ -282,7 +282,7 @@ export const InboxPage = () => {
       tone={row.tone}
       title={
         <span className="sf-inbox-title">
-          <span>{titleInPlace(row.title, row.place)}</span>
+          <span title={row.title}>{titleInPlace(row.title, row.place)}</span>
           {row.pr && row.name && (
             <span className="sf-inbox-name" title={row.name}>
               {row.name}

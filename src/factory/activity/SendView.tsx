@@ -1,14 +1,18 @@
 import { useState } from 'react'
 import type { Doing } from '../autopilotWork'
 import { sendTextOf } from '../sendText'
+import { TICKET_ID } from '../../hub/hub'
 import { call } from '../shell/api'
 import { Btn, Empty, Group, Label, Row, Sheet } from '../ui/kit'
 import { clockText, lastedFor } from './activityView'
+import { PlaceLine } from '../ui/ProjectPath'
+import { usePlaces } from '../usePlaces'
 import { searchWith, tried, useNow } from './parts'
 
 export interface SendEntry {
   id: string
   project: string
+  subject: string
   title: string
   why: string
   message: boolean
@@ -44,6 +48,7 @@ const ReadSheet = ({ item, when, onClose, cancel }: { item: SendEntry; when: str
 
 export const SendView = ({ items, reload }: { items: SendEntry[]; reload: () => unknown }) => {
   const now = useNow(5000)
+  const places = usePlaces()
   const waiting = items.filter((item) => item.state === 'waiting')
   const [read, setRead] = useState(() => new URLSearchParams(window.location.search).get('read'))
   const reading = waiting.find((item) => item.id === read)
@@ -68,8 +73,8 @@ export const SendView = ({ items, reload }: { items: SendEntry[]; reload: () => 
               key={item.id}
               id={`send:${item.id}`}
               tone="you"
-              title={`${item.title} · ${item.project}`}
-              detail={`written ${clockText(item.queuedAt, now)} by Autopilot · ${when(item)}`}
+              title={item.title}
+              detail={<PlaceLine place={places.of(TICKET_ID.test(item.subject) ? item.subject : item.project, item.project)} title={item.title}>{`written ${clockText(item.queuedAt, now)} by Autopilot · ${when(item)}`}</PlaceLine>}
               why={item.why}
               actions={
                 <>

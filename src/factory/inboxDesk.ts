@@ -31,7 +31,7 @@ export const deskFromInbox = (inbox: Inbox, legacy: readonly DeskItem[], marks: 
       ...(page ? { page } : {}),
       kind: row.pr ? 'pr' : (KIND[row.rule] ?? (row.item.startsWith('bug:') ? 'bug' : 'work')),
       project: row.project ?? '',
-      code: row.pr ? `#${row.pr.number}` : (row.project ?? row.place.sub?.id ?? ''),
+      code: row.pr ? `#${row.pr.number}` : (row.project ?? ''),
       title: row.name || row.what,
       href: openOf(row),
       group,

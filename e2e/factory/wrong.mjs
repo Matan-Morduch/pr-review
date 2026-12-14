@@ -185,7 +185,7 @@ await scene('A machine stops answering: new work goes elsewhere, its work waits 
   await see('homebox is not answering')
   await see(/its work waits until it is back/)
   await page.getByRole('button', { name: 'Check again' }).click()
-  await see(/Unreachable since .* · ANCR-8052.* for it/, page.locator('[data-row="machine:homebox"]'))
+  await see(/Unreachable since .* · Bulk create: pricing from history.* for it/, page.locator('[data-row="machine:homebox"]'))
   await see(/new work goes here for now/)
   await page.getByRole('button', { name: 'Move to another machine…' }).click()
   await see('The branch as it is on GitHub. What was not pushed is redone.', dialog)
@@ -204,7 +204,7 @@ await scene('A machine stops answering: new work goes elsewhere, its work waits 
   // refs/pull is what GitHub keeps of each PR; nobody can push there.
   if (refs.some((ref) => !/^refs\/(heads\/|pull\/\d+\/head$)/.test(ref))) throw new Error(`Something else was pushed: ${refs.join(', ')}`)
   await dialog.getByRole('button', { name: 'Close' }).click()
-  await gone(/ANCR-8052/, page.locator('[data-row="machine:homebox"]'))
+  await gone(/Bulk create: pricing from history/, page.locator('[data-row="machine:homebox"]'))
   rmSync(path.join(root, 'down', 'homebox'))
 })
 

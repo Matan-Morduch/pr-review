@@ -2,9 +2,12 @@ import { useResource } from '../shell/api'
 import { itemLink } from '../shell/routes'
 import { Group, Label, LinkBtn, Pill, Row } from '../ui/kit'
 import { measureLines, type WeekAnswer } from './activityView'
+import { usePlaces } from '../usePlaces'
+import { sayNamed } from '../projectOf'
 import { Trouble } from './parts'
 
 export const WeekView = () => {
+  const places = usePlaces()
   const { data, error } = useResource<WeekAnswer>('/events/measures', 60_000)
   const read = data?.thisWeek.read
   const audit = data?.thisWeek.foldAudit
@@ -33,7 +36,7 @@ export const WeekView = () => {
               <Row
                 tone={read.laterBugs.length > 0 ? 'you' : 'done'}
                 title="Bugs found later in lines you did not read"
-                detail={read.laterBugs.length > 0 ? read.laterBugs.map((bug) => `${bug.ticket}, in a ${bug.tag} step`).join(' · ') : 'none this week'}
+                detail={read.laterBugs.length > 0 ? read.laterBugs.map((bug) => `${sayNamed({ id: bug.ticket, name: places.nameOf(bug.ticket) })}, in a ${bug.tag} step`).join(' · ') : 'none this week'}
                 actions={read.laterBugs[0] && <LinkBtn href={itemLink(`bug:${read.laterBugs[0].ticket}`)}>Open</LinkBtn>}
               />
             )}

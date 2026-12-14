@@ -2,6 +2,9 @@ import { type ReactNode } from 'react'
 import { call, useResource } from '../shell/api'
 import { Btn, Group, Label, LinkBtn, Row } from '../ui/kit'
 import { dailyLine, type DailyRow, type Line, mergeLines, type QueueRow, rolloutLine, type RolloutRow, sortTimers, timerLine, type TimerRow, waitLine, type WaitRow } from './activityView'
+import { NOWHERE, type Place } from '../projectOf'
+import { PlaceLine } from '../ui/ProjectPath'
+import { usePlaces } from '../usePlaces'
 import { tried, Trouble, useAskAgain, useNow } from './parts'
 
 interface Watching {
@@ -11,10 +14,11 @@ interface Watching {
   daily: DailyRow[]
 }
 
-const LineRow = ({ id, line, href, children }: { id: string; line: Line; href?: string; children?: ReactNode }) => <Row id={id} tone={line.tone} title={line.title} detail={line.detail} href={href} actions={children} />
+const LineRow = ({ id, line, href, place = NOWHERE, children }: { id: string; line: Line; href?: string; place?: Place; children?: ReactNode }) => <Row id={id} tone={line.tone} title={line.title} detail={<PlaceLine place={place} title={line.title}>{line.detail}</PlaceLine>} href={href} actions={children} />
 
 export const WatchingView = () => {
   const now = useNow()
+  const places = usePlaces()
   const timers = useResource<{ timers: TimerRow[] }>('/timers', 10_000)
   useAskAgain(timers.reload, 10_000)
   const queue = useResource<{ entries: QueueRow[] }>('/merge-queue', 15_000)
@@ -55,7 +59,7 @@ export const WatchingView = () => {
       <Group label="Rollouts">
         {rollouts.length === 0 && <Row title="No merged fix is on its way to demo" />}
         {rollouts.map((rollout) => (
-          <LineRow key={rollout.id} id={`rollout:${rollout.id}`} line={rolloutLine(rollout, now)} href={`?pr=${encodeURIComponent(`${rollout.repo}#${rollout.number}`)}`}>
+          <LineRow key={rollout.id} place={rollout.bugTickets.length === 1 ? places.of(rollout.bugTickets[0], rollout.ticket) : places.of(rollout.ticket)} id={`rollout:${rollout.id}`} line={rolloutLine(rollout, now)} href={`?pr=${encodeURIComponent(`${rollout.repo}#${rollout.number}`)}`}>
             {rollout.state !== 'on-demo' && <Btn onClick={() => rolloutAct(rollout, 'recheck')}>Check again</Btn>}
             <Btn onClick={() => rolloutAct(rollout, 'hide')}>{rollout.state === 'on-demo' ? 'Clear' : 'Stop watching'}</Btn>
           </LineRow>
@@ -66,7 +70,7 @@ export const WatchingView = () => {
       <Group label="Waits">
         {waits.length === 0 && <Row title="You are not waiting for anybody" />}
         {waits.map((wait) => (
-          <LineRow key={wait.ticket} id={`wait:${wait.ticket}`} line={waitLine(wait, now)}>
+          <LineRow key={wait.ticket} place={places.of(wait.ticket)} id={`wait:${wait.ticket}`} line={waitLine(wait, now)}>
             {wait.thread && (
               <LinkBtn href={wait.thread} external look="ghost">
                 Thread
@@ -82,7 +86,7 @@ export const WatchingView = () => {
           <Label>Scheduled reads</Label>
           <Group label="Scheduled reads">
             {daily.map((row) => (
-              <LineRow key={`${row.kind}-${row.ticket}`} id={`daily:${row.kind}:${row.ticket}`} line={dailyLine(row, now)}>
+              <LineRow key={`${row.kind}-${row.ticket}`} place={places.of(row.ticket)} id={`daily:${row.kind}:${row.ticket}`} line={dailyLine(row, now)}>
                 <Btn onClick={() => act(`/jobs?ticket=${row.ticket}`, { kind: row.kind, subject: row.ticket, input: {} }, 'Started. It shows under Now.')}>{row.kind === 'spec-sync' ? 'Compare now' : 'Scan now'}</Btn>
               </LineRow>
             ))}

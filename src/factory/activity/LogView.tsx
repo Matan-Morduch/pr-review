@@ -4,12 +4,16 @@ import { useResource } from '../shell/api'
 import { type EventRow, policyOfEvent, type PolicyRow } from '../events'
 import { Btn, Empty, Group, Label, LinkBtn, Row, Segmented } from '../ui/kit'
 import { filterLog, logLine } from './activityView'
+import { PlaceLine } from '../ui/ProjectPath'
+import { usePlaces } from '../usePlaces'
+import { placeOfRunRow } from './runNames'
 import { searchWith, tried, Trouble, useNow } from './parts'
 
 const SHOWN = 200
 
 export const LogView = () => {
   const now = useNow(30_000)
+  const places = usePlaces()
   const { data, error, reload } = useResource<{ events: EventRow[] }>('/events?limit=1000', 10_000)
   const params = new URLSearchParams(window.location.search)
   const [words, setWords] = useState(params.get('of') ?? '')
@@ -59,7 +63,7 @@ export const LogView = () => {
                 id={`event:${event.id}`}
                 tone={line.tone}
                 title={line.title}
-                detail={line.detail}
+                detail={<PlaceLine place={placeOfRunRow({ about: event.ticket ?? null, pr: event.pr ?? null, ticket: '' }, places)} title={line.title}>{line.detail}</PlaceLine>}
                 actions={
                   <>
                     {line.url && (

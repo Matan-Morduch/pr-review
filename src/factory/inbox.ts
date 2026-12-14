@@ -13,6 +13,7 @@ import { alertId, featureId, type ItemIds, itemIds, prId, readId, taskId, workIt
 import { type Inbox, type InboxAction, type InboxBucket, type InboxFacts, type InboxRow, type InboxRule, type InboxTone, SHAPE, type WorkFact } from './inboxTypes'
 import { mayAsk } from './prOver'
 import { splitRows } from './inboxMarks'
+import { proposalWords } from './leadProposal'
 import { isWorkingOn, repliesText } from './reviewFact'
 import { missedText, missedTimers } from './watchdog'
 import { type MoreTickets, NOWHERE, type Place, type Places, placesOf, sayNamed, teamsOf, ticketNamed } from './projectOf'
@@ -647,8 +648,9 @@ const conversationRows = (context: Context): InboxRow[] =>
     if (!candidate || candidate.state !== 'you' || !last) return []
     const proposed = (last.actions ?? []).filter((action) => action.status === 'proposed')
     const base = { item: context.ids.ofTicket(conversation.ticket), subject: nameIn(context, conversation.ticket), detail: last.text, replies: last.at }
-    if (proposed.length > 0)
-      return [fromCandidate(candidate, { ...base, key: `actions:${conversation.ticket}`, rule: 'proposal', bucket: 'blocked', what: 'Claude proposes', name: plural(proposed.length, 'action'), detail: proposed.map((action) => action.text).join(' · '), why: 'Claude proposed something that writes, and it waits for your click', signature: `${sigOf(candidate)}|${proposed.length}` })]
+    const words = proposed.length > 0 ? proposalWords(proposed, context.places.nameOf) : null
+    if (words)
+      return [fromCandidate(candidate, { ...base, key: `actions:${conversation.ticket}`, rule: 'proposal', bucket: 'blocked', what: 'Claude proposes', name: words.title, subject: words.title, detail: words.detail, why: 'Claude proposed something that writes, and it waits for your click', signature: `${sigOf(candidate)}|${proposed.length}` })]
     if (last.failed) return [fromCandidate(candidate, { ...base, key: `lead:${conversation.ticket}`, rule: 'failed-step', bucket: 'blocked', what: 'The answer failed', tone: 'stopped' })]
     return [fromCandidate(candidate, { ...base, key: `lead:${conversation.ticket}`, rule: 'answer', bucket: 'new', what: 'Claude answered' })]
   })

@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useState, useEffect } from 'react'
 import { changeImprovement, investigateAlert, requestJob, changeRollouts, runWorkStep, saveBugHold, startFreshLead, stopWait, updateWork, waitAgainFor, pollAutomation, dismissDevtestBug } from '../../api'
 import type { JobView, WaitsView, WorkView } from '../../api'
 import type { AutomationView } from '../../hub/automation'
@@ -41,6 +41,9 @@ import { Sessions } from './Sessions'
 import { Stack } from './Stack'
 import { Waits } from './Waits'
 import { readKept, saveKept } from './store'
+import { NOWHERE } from '../projectOf'
+import { NamedTicket, ProjectPath } from '../ui/ProjectPath'
+import { usePlaces } from '../usePlaces'
 import './item.css'
 import { copyText } from '../../lib/copyText'
 
@@ -157,6 +160,12 @@ const Ask = ({ item, title, note, label, placeholder, initial = '', go, onClose,
 const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) => {
   const { item, finding, timeline } = data
   const owner = item.kind === 'feature' ? item.ticket : item.project
+  const places = usePlaces()
+  const place = item.ticket ? places.of(item.ticket, item.project) : item.project ? places.of(item.project) : NOWHERE
+  useEffect(() => {
+    document.title = `${item.title} · Software Factory`
+    return () => void (document.title = 'Software Factory')
+  }, [item.title])
   const isProject = owner !== null && (item.kind !== 'feature' || item.tickets.length > 0)
   const work = useResource<WorkView>(item.workId ? `/work/item?id=${encodeURIComponent(item.workId)}` : null, 4000)
   const jobs = useResource<{ jobs: JobView[] }>(isProject && owner ? `/jobs?ticket=${encodeURIComponent(owner)}` : null, 5000)
@@ -402,13 +411,13 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
             ) : (
               (item.ticket ?? (item.kind === 'task' ? '' : 'no ticket yet'))
             )}
-            {item.project && item.project !== item.ticket && (
+            {place.project && (place.sub || place.project.id !== item.ticket) && (
               <>
-                {' · under '}
-                <a href={itemLink(`feature:${item.project}`)}>{item.project}</a>
+                {' · in '}
+                <ProjectPath place={{ project: place.project, sub: null }} href={itemLink(`feature:${place.project.id}`)} />
               </>
             )}
-            {[item.alsoUnder.length > 0 ? `also under ${item.alsoUnder.join(', ')}` : '', item.ticketState, item.source, item.machine, view?.branch].filter(Boolean).map((part) => ` · ${part}`)}
+            {[item.alsoUnder.length > 0 ? `also in ${item.alsoUnder.map((id) => places.nameOf(id) || id).join(', ')}` : '', item.ticketState, item.source, item.machine, view?.branch].filter(Boolean).map((part) => ` · ${part}`)}
           </span>
           <h1>{item.title}</h1>
         </div>
@@ -496,7 +505,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
             {item.children
               .filter((child) => !child.id.startsWith('bug:dt:'))
               .map((child) => (
-                <Row key={child.id} tone={child.tone} title={[child.ticket, child.title].filter(Boolean).join(' ')} href={itemLink(child.id)} pill={<Pill>{child.kind === 'bug' ? 'Bug' : 'Request'}</Pill>} detail={child.next} />
+                <Row key={child.id} tone={child.tone} title={child.ticket ? <NamedTicket id={child.ticket} name={child.title} /> : child.title} href={itemLink(child.id)} pill={<Pill>{child.kind === 'bug' ? 'Bug' : 'Request'}</Pill>} detail={child.next} />
               ))}
           </ul>
         </>

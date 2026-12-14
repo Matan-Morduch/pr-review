@@ -41,7 +41,7 @@ The code is on GitHub, private: `Matan-Morduch/pr-review`. Pull requests exist o
 
 ## One way to name a ticket
 
-A project is the parent ticket; a sub-ticket never looks like a project. Where a ticket or PR belongs is decided only by `placesOf` in `src/factory/projectOf.ts` (in a page: `usePlaces()`), and shown with `ProjectPath` or `NamedTicket` from `src/factory/ui/ProjectPath.tsx`: the name first, the id small, "project › sub-ticket". Never show a bare id where the name is known, and never work out a project in another place. For a ticket that no tracked project lists, `server/ticketFamilies.ts` asks Linear for its parents, at most once an hour per ticket.
+A project is the parent ticket; a sub-ticket never looks like a project. A ticket without a parent is its own project, and "No project" is only for what names no ticket at all. Where a ticket or PR belongs is decided only by `placesOf` in `src/factory/projectOf.ts` (in a page: `usePlaces()`), and shown with `ProjectPath` or `NamedTicket` from `src/factory/ui/ProjectPath.tsx`: the name first, the id small, "project › sub-ticket". Never show a bare id where the name is known, and never work out a project in another place. For a ticket that no tracked project lists, `server/ticketFamilies.ts` asks Linear for its parents, at most once an hour per ticket.
 
 ## A reload must not cost the user anything they built up
 

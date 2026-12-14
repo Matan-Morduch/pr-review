@@ -1,3 +1,4 @@
+import { NamedTicket } from '../ui/ProjectPath'
 import { AutopilotHead } from '../AutopilotHead'
 import { useEffect, useState } from 'react'
 import { fetchPeople, fetchSlackChannels, loadSlackChannels } from '../../api'
@@ -35,7 +36,7 @@ const EditProject = ({ project, onSaved, onClose }: { project: ProjectRow; onSav
     if (Object.keys(changed).length > 0) onSaved(await call<ProjectsView>(at(project.ticket), changed, 'PUT'))
   }
   return (
-    <FormSheet title={`${project.ticket} ${project.title}`} onSave={save} onClose={onClose}>
+    <FormSheet title={`${project.title} (${project.ticket})`} onSave={save} onClose={onClose}>
       <Field label="Machine" note={project.machine ? 'It stays: its Claude sessions and its checkout live there.' : 'Once chosen it stays, because its Claude sessions and its checkout live there.'}>
         <select value={draft.machine} disabled={project.machine !== null} onChange={(event) => setDraft({ ...draft, machine: event.target.value })}>
           {project.machine === null && <option value="">{machines.nameOf(null)} (the default)</option>}
@@ -132,7 +133,7 @@ export const Projects = () => {
   }
   const archive = async (project: ProjectRow) => {
     if (!(await saveOr(call('/settings/projects/archive', { ticket: project.ticket })))) return
-    showToast(`Archived ${project.ticket} ${project.title}.`, { label: 'Undo', run: () => restore(project.ticket) })
+    showToast(`Archived ${project.title} (${project.ticket}).`, { label: 'Undo', run: () => restore(project.ticket) })
     await refresh()
   }
   const detail = (project: ProjectRow) =>
@@ -153,7 +154,7 @@ export const Projects = () => {
               key={project.ticket}
               id={project.ticket}
               tone={project.openPrs > 0 ? 'moving' : 'waiting'}
-              title={`${project.ticket} ${project.title}`}
+              title={<NamedTicket id={project.ticket} name={project.title === project.ticket ? '' : project.title} />}
               href={itemLink(`feature:${project.ticket}`)}
               detail={detail(project)}
               actions={
@@ -180,7 +181,7 @@ export const Projects = () => {
                 key={project.ticket}
                 id={project.ticket}
                 tone="waiting"
-                title={`${project.ticket} ${project.title}`}
+                title={<NamedTicket id={project.ticket} name={project.title === project.ticket ? '' : project.title} />}
                 pill={<Pill>Archived</Pill>}
                 detail={`Archived ${timeAgo(project.archivedAt).replace(/^now$/, 'just now')} · gone from Work and Pinned, kept here`}
                 actions={

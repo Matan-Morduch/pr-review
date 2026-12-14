@@ -9,7 +9,7 @@ const iso = (text: string) => at(text).toISOString()
 const now = at('10:30:00').getTime()
 
 const run = (over: Partial<RunRow> = {}): RunRow => ({
-  id: 'anchor-g/mono#14737', kind: 'review', what: 'Review run', on: '#14737 Ad-hoc return flow', ticket: 'ANCR-5737', by: 'you', tier: 'code', state: 'running', machine: 'dev-vm', startedAt: iso('10:24:00'), finishedAt: null,
+  id: 'anchor-g/mono#14737', kind: 'review', what: 'Review run', on: '#14737 Ad-hoc return flow', ticket: 'ANCR-5737', about: null, pr: null, by: 'you', tier: 'code', state: 'running', machine: 'dev-vm', startedAt: iso('10:24:00'), finishedAt: null,
   tools: 41, cost: null, activity: '', said: '', waitsFor: '', needsYou: false, seen: true, href: '?pr=1', can: { open: true, message: true, stop: true, retry: false }, ...over,
 })
 
@@ -116,18 +116,18 @@ describe('merging', () => {
 describe('watching', () => {
   it('rollouts', () => {
     const rollout = { id: 'r', ticket: 'ANCR-1', repo: 'a/b', number: 14734, title: 'S1', bugTickets: ['ANCR-5790'], state: 'waiting', note: '', mergedAt: iso('09:00:00'), lastCheckAt: null, nextCheckAt: iso('10:40:00') }
-    expect(rolloutLine(rollout, now)).toEqual({ tone: 'moving', title: '#14734 · ANCR-5790', detail: 'not on demo yet · merged 09:00 · next check 10:40' })
+    expect(rolloutLine(rollout, now)).toEqual({ tone: 'moving', title: '#14734 · S1', detail: 'not on demo yet · merged 09:00 · next check 10:40' })
     expect(rolloutLine({ ...rollout, state: 'on-demo' }, now).detail).toBe('on demo · merged 09:00')
     expect(rolloutLine({ ...rollout, state: 'gave-up', note: 'never seen on demo' }, now).tone).toBe('stopped')
   })
   it('waits', () => {
     const wait = { ticket: 'ANCR-8052', reason: 'Product, copy', thread: null, since: new Date(now - 25 * 3_600_000).toISOString(), until: iso('12:00:00'), state: 'waiting' as const, reply: null }
-    expect(waitLine(wait, now)).toEqual({ tone: 'waiting', title: 'ANCR-8052 · Product, copy', detail: 'asked 1 day ago · until 12:00' })
+    expect(waitLine(wait, now)).toEqual({ tone: 'waiting', title: 'Product, copy', detail: 'asked 1 day ago · until 12:00' })
     expect(waitLine({ ...wait, state: 'answered', reply: { who: 'Pat', text: 'ok' } }, now).detail).toBe('Pat answered: ok')
   })
   it('scheduled reads', () => {
     expect(nextHour([10, 18], now)).toBe(at('18:00:00').getTime())
-    expect(dailyLine({ kind: 'spec-sync', ticket: 'ANCR-1', hours: [10, 18], lastAt: iso('10:00:00'), said: 'the spec matches the channel', on: true }, now)).toEqual({ tone: 'done', title: 'Spec check · ANCR-1', detail: 'daily at 10:00 and 18:00 · next 18:00 · last 10:00: the spec matches the channel' })
+    expect(dailyLine({ kind: 'spec-sync', ticket: 'ANCR-1', hours: [10, 18], lastAt: iso('10:00:00'), said: 'the spec matches the channel', on: true }, now)).toEqual({ tone: 'done', title: 'Spec check', detail: 'daily at 10:00 and 18:00 · next 18:00 · last 10:00: the spec matches the channel' })
     expect(dailyLine({ kind: 'improvements', ticket: 'ANCR-1', hours: [6], lastAt: null, said: '', on: true }, now).detail).toMatch(/^daily at 06:00 · next /)
     expect(dailyLine({ kind: 'improvements', ticket: 'ANCR-1', hours: [0, 6, 12, 18], lastAt: null, said: '', on: false }, now).tone).toBe('waiting')
   })
@@ -154,7 +154,7 @@ describe('log', () => {
     expect(logLine(event({ type: 'merge.merged', text: 'Merged #14734 into master', pr: 'a/b#14734', where: 'github' }), now).detail).toBe('Merge queue · GitHub · 10:05')
   })
   it('a job that wrote outside is told by what it wrote', () => {
-    expect(logLine(event({ type: 'job.done', text: 'Fix a backend bug · ANCR-9112: done', ticket: 'ANCR-5737', where: 'github', data: { wrote: 'Opened draft PR #14790 for ANCR-9112' } }), now)).toMatchObject({ title: 'Opened draft PR #14790 for ANCR-9112', detail: 'Autopilot · GitHub · ANCR-5737 · 10:05' })
+    expect(logLine(event({ type: 'job.done', text: 'Fix a backend bug · ANCR-9112: done', ticket: 'ANCR-5737', where: 'github', data: { wrote: 'Opened draft PR #14790 for ANCR-9112' } }), now)).toMatchObject({ title: 'Opened draft PR #14790 for ANCR-9112', detail: 'Autopilot · GitHub · 10:05' })
   })
   it('filters by item and by what left the app, newest first', () => {
     const all = [move, event({ id: '2', type: 'autopilot', text: 'New bug ticket ANCR-9112', ticket: 'ANCR-5737' }), event({ id: '3', type: 'merge.merged', text: 'Merged #14734', pr: 'a/b#14734', where: 'github' })]

@@ -212,10 +212,16 @@ const gatherFacts = async (): Promise<{ facts: InboxFacts; loading: string[] }> 
   for (const status of machines.value?.statuses ?? []) if (status.state === 'ok') machineDownAt.delete(status.id)
   const readings = [hub, team, machines, sessions, notes].map((reading, index) => ({ ...reading, name: SOURCES[index].name }))
   const teams = teamsOf(projects)
-  const prTickets = Object.fromEntries([...mine, ...(team.value?.asked ?? [])].flatMap((pr) => {
-    const ticket = ticketNamed([pr.title, pr.headRefName], teams)
-    return ticket ? [[prId(pr.repository.nameWithOwner, pr.number), ticket]] : []
-  }))
+  const prTickets = Object.fromEntries(
+    [
+      ...[...mine, ...(team.value?.asked ?? [])].map((pr) => ({ id: prId(pr.repository.nameWithOwner, pr.number), texts: [pr.title, pr.headRefName] })),
+      // A PR that just merged is in none of those lists any more, and Activity still shows it.
+      ...queue.entries.map((entry) => ({ id: prId(`${entry.owner}/${entry.repo}`, entry.number), texts: [entry.title] })),
+    ].flatMap(({ id, texts }) => {
+      const ticket = ticketNamed(texts, teams)
+      return ticket ? [[id, ticket]] : []
+    }),
+  )
   const namedSessions = (sessions.value ?? []).map((session) => ({ ...session, machineName: named.find((machine) => machine.id === session.machine)?.name ?? session.machine ?? '' }))
   strange = strangeTickets({ projects, work: work.items, alerts: alerts.alerts, sessions: namedSessions, waits, prTickets })
   const facts: InboxFacts = {

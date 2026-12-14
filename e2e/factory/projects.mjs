@@ -230,11 +230,13 @@ await scene('never two writers in one checkout, and a conflict comes to the Inbo
 })
 await scene('Work › Pull requests, and a loose PR joins a project', async () => {
   await go('/?at=work&view=pulls')
-  await see(/Not in a project · 1 open/)
+  const loose = page.locator('.sf-work-group', { hasText: '#14700' })
+  await see(/ANCR-9001 · 1 open/, loose)
   await page.getByRole('button', { name: 'Add #14700 to a project' }).click()
-  await page.getByRole('button', { name: /^ANCR-6668/ }).click()
-  await see('#14700 is in ANCR-6668 now.')
-  await page.getByText(/Not in a project/).waitFor({ state: 'hidden' })
+  await page.keyboard.type('anchorlint')
+  await page.keyboard.press('Enter')
+  await see('#14700 is in Anchorlint: test bodies now.')
+  await see(/Anchorlint: test bodies ANCR-6668/, loose)
 })
 await scene('teammates that wait for your review', async () => {
   await see(/Asked to review you · 1/)

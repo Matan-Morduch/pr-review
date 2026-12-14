@@ -1,8 +1,9 @@
-import { useHub } from '../../hub/useHub'
 import { call, useResource } from '../shell/api'
-import { itemLink, prLink } from '../shell/routes'
+import { prLink } from '../shell/routes'
 import { Btn, Empty, Group, Label, LinkBtn, Pill, Row } from '../ui/kit'
 import { bareTitle, type MergeLine, mergeLines, type QueueRow } from './activityView'
+import { PlaceLine } from '../ui/ProjectPath'
+import { usePlaces } from '../usePlaces'
 import { tried, Trouble, useNow } from './parts'
 
 const STEP_MARK = { done: '◆', now: '◐', next: '○' }
@@ -10,30 +11,21 @@ const STEP_WORD = { done: 'finished', now: 'now', next: 'later' }
 
 export const MergingView = () => {
   const now = useNow()
-  const { hub } = useHub()
+  const places = usePlaces()
   const { data, error, reload } = useResource<{ entries: QueueRow[] }>('/merge-queue', 15_000)
-  const ticketOf = new Map((hub?.projects ?? []).flatMap((project) => project.prs.map((pr) => [`${pr.repo}#${pr.number}`, project.ticket] as const)))
   const { lines, merged } = mergeLines(data?.entries ?? [], now)
   const row = ({ entry, tone, pill, detail, steps }: MergeLine) => {
     const repo = `${entry.owner}/${entry.repo}`
-    const ticket = ticketOf.get(`${repo}#${entry.number}`)
     const href = prLink(repo, entry.number)
     return (
       <Row
         key={entry.key}
         id={entry.key}
         tone={tone}
-        title={`#${entry.number} ${ticket ? bareTitle(entry.title) : entry.title}`}
+        title={`#${entry.number} ${bareTitle(entry.title)}`}
         href={href}
-        pill={
-          ticket && (
-            <a href={itemLink(`feature:${ticket}`)}>
-              <Pill>{ticket}</Pill>
-            </a>
-          )
-        }
         detail={
-          <>
+          <PlaceLine place={places.ofPr({ repo, number: entry.number })} title={entry.title}>
             {steps.map((step) => (
               <span key={step.name} className="act-step">
                 {step.name}{' '}
@@ -44,7 +36,7 @@ export const MergingView = () => {
               </span>
             ))}
             {detail}
-          </>
+          </PlaceLine>
         }
         actions={
           <>

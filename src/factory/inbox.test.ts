@@ -154,8 +154,8 @@ describe('blocked on you', () => {
   it('an Ask me proposal, and the actions Claude proposes in a conversation', () => {
     const yes = { label: 'Yes', kind: 'request' as const, request: { method: 'POST' as const, path: '/api/x' } }
     expect(only({ proposals: [{ id: 'p1', item: 'bug:ANCR-9', project: 'ANCR-1', title: 'open a draft fix PR?', detail: 'Late fee rounding', policy: 'Open a draft fix PR', at: before(4), yes }] })).toMatchObject({ rule: 'proposal', bucket: 'blocked', title: 'Autopilot asks · open a draft fix PR?', primary: yes, why: 'Here because "Open a draft fix PR" is set to Ask me. Leaves when you say yes or not now.' })
-    const message = { role: 'claude' as const, text: 'Two things', at: before(5), actions: [{ kind: 'state' as const, ticket: 'ANCR-2', text: 'Move ANCR-2 to QA', status: 'proposed' as const }] }
-    expect(only({ conversations: [{ ticket: 'ANCR-1', running: false, messages: [message] }] })).toMatchObject({ rule: 'proposal', title: 'Claude proposes · ANCR-1', detail: 'Move ANCR-2 to QA' })
+    const message = { role: 'claude' as const, text: 'Two things', at: before(5), actions: [{ kind: 'state' as const, ticket: 'ANCR-2', state: 'QA', text: 'It is checked', status: 'proposed' as const }] }
+    expect(only({ conversations: [{ ticket: 'ANCR-1', running: false, messages: [message] }] })).toMatchObject({ rule: 'proposal', title: 'Claude proposes · Move "ANCR-2" to QA', detail: 'It is checked' })
   })
 
   it('the budget, a reopened feature and a stopped stack update, once something fills them', () => {
@@ -304,10 +304,12 @@ describe('where a row belongs', () => {
     expect([row.title, ...where(row)]).toEqual(['A run failed · Return emails', 'ANCR-1', 'Returns', 'ANCR-2', 'Return emails'])
   })
 
-  it('the ticket of an alert is never a project', () => {
+  it('the ticket of an alert goes under its parent, and is a project of its own without one', () => {
     const alert = work({ kind: 'alert', ticket: 'ANCR-9078', title: 'QuickBooks sync stuck', step: step('investigate', 'error', 'x') })
     const row = only({ projects: [project([], { title: 'Returns' })], work: [alert] })
-    expect([row.title, ...where(row)]).toEqual(['A step failed · QuickBooks sync stuck', null, undefined, 'ANCR-9078', 'QuickBooks sync stuck'])
+    expect([row.title, ...where(row)]).toEqual(['A step failed · QuickBooks sync stuck', 'ANCR-9078', 'QuickBooks sync stuck', undefined, undefined])
+    const under = only({ projects: [project([], { title: 'Returns' })], work: [alert], families: { 'ANCR-9078': { title: 'Sync', parents: [{ id: 'ANCR-1', title: 'Returns' }] } } })
+    expect(where(under)).toEqual(['ANCR-1', 'Returns', 'ANCR-9078', 'Sync'])
   })
 
   it('a loose PR goes under the parent Linear names', () => {

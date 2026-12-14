@@ -36,11 +36,3 @@ export const countText = ({ blocked, fresh }: Pick<ProjectChoice, 'blocked' | 'f
 // The sidebar and the tab always count every project, so a filtered page says it counts a part of that.
 export const headerText = (shown: { blocked: number; fresh: number }, all: { blocked: number; fresh: number }, isFiltered: boolean): string =>
   isFiltered ? `${shown.blocked} of ${all.blocked} blocked on you · ${shown.fresh} of ${all.fresh} new` : `${all.blocked} blocked on you · ${all.fresh} new`
-
-// The path beside the title names the project already.
-export const titleInPlace = (title: string, { project, sub }: InboxRow['place']): string => {
-  const what = title.split(' · ')[0]
-  const named = `${what} · ${project?.name || project?.id}`
-  if (sub || !project || (title !== named && !title.startsWith(`${named} · `))) return title
-  return what + title.slice(named.length)
-}

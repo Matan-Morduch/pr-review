@@ -1,3 +1,5 @@
+import { sayNamed } from '../projectOf'
+import { NamedTicket } from '../ui/ProjectPath'
 import { type ClipboardEvent, useEffect, useRef, useState } from 'react'
 import { addWorkFile, createWork, fetchTicketsForMe, type OpenTicket, runWorkStep, saveProjectMachine } from '../../api'
 import { loadSummary, recommendMachine } from '../../hub/machinePick'
@@ -56,8 +58,8 @@ const TicketsForYou = ({ picked, onPick }: { picked: string | null; onPick: (tic
             key={ticket.id}
             tone={ticket.id === picked ? 'moving' : 'waiting'}
             selected={ticket.id === picked}
-            title={`${ticket.id} ${ticket.title}`}
-            detail={`${ticket.state} · assigned to you${ticket.parent ? ` · part of ${ticket.parent.id}` : ''}`}
+            title={<NamedTicket id={ticket.id} name={ticket.title} />}
+            detail={`${ticket.state} · assigned to you${ticket.parent ? ` · part of ${sayNamed({ id: ticket.parent.id, name: ticket.parent.title })}` : ''}`}
             actions={
               <Btn look="ghost" aria-label={`Use ${ticket.id}`} onClick={() => onPick(ticket)}>
                 Use
