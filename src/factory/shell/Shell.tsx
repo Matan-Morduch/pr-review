@@ -41,6 +41,7 @@ export const Shell = ({ route, children, commands = [] }: { route: Route; childr
   }
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && side && !event.defaultPrevented) return setSide(false)
       if (!keyPressed('drawer', event, 'always')) return
       event.preventDefault()
       toggleSide()
@@ -95,6 +96,7 @@ export const Shell = ({ route, children, commands = [] }: { route: Route; childr
         <Projects {...currentOf(route)} />
         <PauseFooter />
       </nav>
+      {side && <div className="sf-side-back" onClick={() => setSide(false)} />}
       <PaneResizer pane="side" />
       <main className="sf-main" key={`${route.at}-${route.at === 'item' ? route.id : ''}`}>
         {children}

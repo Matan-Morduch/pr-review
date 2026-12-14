@@ -85,3 +85,15 @@ it('a project taken off the list is gone from the pages at once', { timeout: 30_
   await removeProject('ANCR-5737')
   expect((await shownHub()).projects.map((project) => project.ticket)).not.toContain('ANCR-5737')
 })
+
+it('a PR added to a project leaves it again with Undo', { timeout: 30_000 }, async () => {
+  const { loadHub } = await import('../../server/hub.ts')
+  const { attachPr } = await import('../../server/attachedPrs.ts')
+  const of = async (ticket: string) => (await loadHub(true)).projects.find((project) => project.ticket === ticket)?.prs.map((pr) => pr.number) ?? []
+  const other = (await of('ANCR-8052'))[0]
+  expect(await of('ANCR-5737')).not.toContain(other)
+  await attachPr({ pr: `anchor-g/mono#${other}`, ticket: 'ANCR-5737' })
+  expect(await of('ANCR-5737')).toContain(other)
+  await attachPr({ pr: `anchor-g/mono#${other}`, ticket: null })
+  expect(await of('ANCR-5737')).not.toContain(other)
+})
