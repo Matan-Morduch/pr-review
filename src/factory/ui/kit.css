@@ -158,7 +158,11 @@
 @keyframes sf-fade { from { opacity: 0; } }
 @keyframes sf-rise { from { opacity: 0; transform: translateY(8px); } }
 @keyframes sf-turn { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .sf-spin { animation-duration: 6s; } :is(.sf-overlay, .sf-sheet, .sf-palette, .sf-menu-list, .sf-toast) { animation: none; } }
+@keyframes sf-called { from { box-shadow: 0 0 0 3px var(--accent-tint-strong); } }
+/* The card a Next line points to says "here" for a moment when you press its button. */
+.sf-card.sf-called { animation: sf-called 1.2s ease-out; }
+.sf-choice-question { font-weight: 600; margin: var(--sp-12) 0 var(--sp-8); }
+@media (prefers-reduced-motion: reduce) { .sf-spin { animation-duration: 6s; } :is(.sf-overlay, .sf-sheet, .sf-palette, .sf-menu-list, .sf-toast, .sf-card.sf-called) { animation: none; } }
 @media (max-width: 760px) {
   .sf-row { grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-8) var(--sp-12); padding-block: var(--sp-12); align-items: start; }
   .sf-group:not(:has(> .sf-row > :first-child:not(.sf-no-lead))) > .sf-row { grid-template-columns: minmax(0, 1fr); }

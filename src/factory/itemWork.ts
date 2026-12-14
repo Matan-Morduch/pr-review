@@ -116,6 +116,8 @@ const ideaWork = (item: WorkFacts): Candidate => {
   return { ...base, stage: 'understand', what: 'keep talking or ask for cards', sub: open > 0 ? `${plural(open, 'open question')} · nobody is building yet` : 'nobody is building yet', action: act('Ask for decision cards', 'cards') }
 }
 
+const firstSentence = (text: string): string => text.trim().split('\n')[0].match(/^.+?[.!?](?=\s|$)/)?.[0] ?? text.trim().split('\n')[0]
+
 const taskWork = (item: WorkFacts): Candidate | null => {
   const task = item.task
   const base = { at: item.step?.finishedAt ?? item.updatedAt }
@@ -128,7 +130,8 @@ const taskWork = (item: WorkFacts): Candidate | null => {
     if (command?.status === 'running') return { ...base, who: 'app', stage: 'build', urgency: 0, what: 'run the command you allowed', action: act('Watch', 'watch') }
     const at = waitingStep(task.plan, task.reached)
     const choice = !report.runAsYou && (report.options?.length ?? 0) > 0
-    return { ...base, who: 'you', stage: 'build', urgency: 0, what: choice ? 'choose how to go on' : `${at < 0 ? 'it' : `step ${at + 1}`} needs your yes`, sub: report.runAsYou ? 'It runs a command as you' : report.waitingFor, action: report.runAsYou ? act('See the command', 'run-as-you') : (report.options?.length ?? 0) > 0 ? act('Choose', 'run-as-you') : act('Yes, go on', 'go-on') }
+    const sub = report.runAsYou ? 'It runs a command as you' : choice ? firstSentence(report.summary) || report.waitingFor : report.waitingFor
+    return { ...base, who: 'you', stage: 'build', urgency: 0, what: choice ? 'choose how to go on' : `${at < 0 ? 'it' : `step ${at + 1}`} needs your yes`, sub, action: report.runAsYou ? act('See the command', 'run-as-you') : choice ? act('Choose', 'choose') : act('Yes, go on', 'go-on') }
   }
   if (report?.status === 'blocked') return { ...base, who: 'you', stage: 'build', urgency: 0, tone: 'stopped', what: 'it is stuck', sub: report.summary.split('\n')[0], action: act('Tell Claude how', 'reply') }
   if (report?.status === 'done') return null

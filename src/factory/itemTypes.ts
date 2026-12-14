@@ -32,6 +32,7 @@ export type ActionName =
   | 'approve-plan'
   | 'go-on'
   | 'run-as-you'
+  | 'choose'
   | 'cards'
   | 'draft-ticket'
   | 'to-idea'

@@ -195,7 +195,9 @@ export const TaskPlan = ({ work, note, saved, act, closed = false }: { note: str
       )}
       {options.length > 0 && !work.running && (
         <section className="sf-card" id="task-options" aria-label="Claude waits for your choice">
-          <h3>{task.report?.waitingFor || 'Claude waits for your choice'}</h3>
+          <h3>Claude needs your choice</h3>
+          {task.report?.summary && <MarkdownDoc text={task.report.summary} />}
+          <p className="sf-choice-question">{task.report?.waitingFor || 'How should I go on?'}</p>
           <ul className="sf-group">
             {options.map((option) => (
               <Row
@@ -225,7 +227,7 @@ export const TaskPlan = ({ work, note, saved, act, closed = false }: { note: str
               </div>
             )}
           </div>
-          <MarkdownDoc text={task.report.summary} />
+          {!(options.length > 0 && !work.running) && <MarkdownDoc text={task.report.summary} />}
           {task.report.tested && (
             <div className="sf-row-detail">
               Tested: {task.report.tested}

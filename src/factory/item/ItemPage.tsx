@@ -53,6 +53,18 @@ import { usePlaces } from '../usePlaces'
 import './item.css'
 import { copyText } from '../../lib/copyText'
 
+const showChoices = () => {
+  const card = document.getElementById('task-options')
+  if (!card) return
+  card.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  card.classList.remove('sf-called')
+  void card.offsetWidth
+  card.classList.add('sf-called')
+  const rows = [...card.querySelectorAll('.sf-row')]
+  const row = rows.find((candidate) => candidate.textContent?.includes('Recommended')) ?? rows[0]
+  row?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true })
+}
+
 interface Answer {
   item: ItemDetail
   finding: Finding | null
@@ -260,6 +272,8 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
         return withNote(item.id, (context) => step('task-run', { approve: view?.task?.report?.waitingFor || 'Go ahead with this step', context }))
       case 'run-as-you':
         return (document.getElementById('run-as-you') ?? document.getElementById('task-options'))?.scrollIntoView({ block: 'center' })
+      case 'choose':
+        return showChoices()
       case 'cards':
         return step('ask', { text: 'Turn every open point into a decision card for me, each with options and the one you recommend.' })
       case 'draft-ticket':

@@ -324,7 +324,10 @@ describe('an idea and a task', () => {
     expect(task({ approvedAt: ago(1), reached: { s1: '' }, report })).toMatchObject({ stage: 'build', next: { text: 'Next: you, step 2 needs your yes' } })
     // A question with options is a choice, not a yes; and a step after the last one done is never "step 1".
     const options = [{ key: '1', label: 'Split it', detail: '' }]
-    expect(task({ approvedAt: ago(1), reached: { s2: '' }, report: { ...report, waitingFor: 'What next?', options } })).toMatchObject({ next: { text: 'Next: you, choose how to go on', sub: 'What next?', action: { label: 'Choose' } } })
+    expect(task({ approvedAt: ago(1), reached: { s2: '' }, report: { ...report, waitingFor: 'What next?', options } })).toMatchObject({ next: { text: 'Next: you, choose how to go on', sub: 'What next?', action: { label: 'Choose', do: 'choose' } } })
+    // The Next line says what the choice is about: the first sentence of what happened, not only the question.
+    const told = { ...report, summary: 'All nine draft PRs are open. Two of them conflict.', waitingFor: 'What should I do next?', options }
+    expect(task({ approvedAt: ago(1), reached: { s2: '' }, report: told }).next).toMatchObject({ sub: 'All nine draft PRs are open.', action: { do: 'choose' } })
     expect(task({ approvedAt: ago(1), reached: { s1: '' }, report: { ...report, runAsYou: undefined, options: [{ key: '1', label: 'Keep both', detail: '' }] } }).next.action).toMatchObject({ label: 'Choose' })
     expect(task({ approvedAt: ago(1), report: { ...report, status: 'done', prUrl: `https://github.com/${REPO}/pull/12` } })).toMatchObject({ stage: 'review', next: { text: 'Next: you, review #12' } })
   })
