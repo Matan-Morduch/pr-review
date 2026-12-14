@@ -282,7 +282,10 @@ export const readItems = (world: World): Items => {
     ids,
     list: () => [...ids.items.values()].flatMap((known) => viewOf(known)?.view ?? []),
     detail: (id) => {
-      const known = ids.items.get(ids.resolve(id))
+      const asked = /^(?:feature|bug):([A-Z][A-Z0-9]*-\d+)$/i.exec(id)?.[1]
+      // A sub-ticket has no page of its own: its PRs and its state are on the page of its project.
+      const parent = asked ? ticketIn(world, asked)?.project.ticket : undefined
+      const known = ids.items.get(ids.resolve(id)) ?? (parent ? ids.items.get(ids.resolve(`feature:${parent}`)) : undefined)
       const found = known && viewOf(known)
       if (!found) return null
       const { view, parts } = found

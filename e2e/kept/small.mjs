@@ -96,4 +96,13 @@ await scene('The answer of a job is read from the timeline of its item', async (
   await page.getByRole('button', { name: 'Read the answer: Report what is still open' }).first().click()
   await dialog.getByText('Two bugs are open.').waitFor()
 })
+await scene('A ticket the app does not know can be started or tracked, and a sub-ticket opens its project', async () => {
+  await command('ANCR-4444', /Open ANCR-4444/)
+  await see('ANCR-4444 is not here yet')
+  await page.getByRole('button', { name: 'Track it…' }).click()
+  if ((await dialog.getByRole('textbox', { name: 'Ticket' }).inputValue()) !== 'ANCR-4444') throw new Error('the ticket is not filled in')
+  await page.keyboard.press('Escape')
+  await command('ANCR-5790', /Open ANCR-5790/)
+  await page.getByRole('heading', { name: 'Return an ad-hoc invoice' }).waitFor()
+})
 await finish()

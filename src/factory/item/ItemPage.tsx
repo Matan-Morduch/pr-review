@@ -16,6 +16,7 @@ import { EMPTY_WORLD } from '../itemWorld'
 import type { TimelineRow } from '../itemTimeline'
 import type { ItemAction, ItemDetail, NextMove, TrackStep } from '../itemTypes'
 import { call, useResource } from '../shell/api'
+import { openNew } from '../new/openNew'
 import { itemLink } from '../shell/routes'
 import { Btn, Empty, Label, LinkBtn, Mark, Menu, NextLine, Pill, Row, Sheet, showToast } from '../ui/kit'
 import { useFavorites } from '../../hub/useFavorites'
@@ -553,11 +554,19 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
 
 export const ItemPage = ({ id }: { id: string }) => {
   const answer = useResource<Answer>(`/item?id=${encodeURIComponent(id)}`, 4000)
+  const ticket = answer.error?.includes('does not exist') ? (/^feature:([A-Z][A-Z0-9]*-\d+)$/.exec(id)?.[1] ?? null) : null
   if (answer.data) return <Page key={answer.data.item.workId ?? answer.data.item.id} data={answer.data} reload={answer.reload} />
   return (
     <div className="sf-page">
       {answer.error ? (
-        <Empty title="This item could not be opened">{answer.error}</Empty>
+        ticket ? (
+          <Empty title={`${ticket} is not here yet`}>
+            <p>Start it with Claude, or track it when you already work on it: its sub-tickets and your pull requests are found by themselves.</p>
+            <Btn onClick={() => openNew('feature', { ticket, track: false })}>Start it…</Btn> <Btn onClick={() => openNew('feature', { ticket, track: true })}>Track it…</Btn>
+          </Empty>
+        ) : (
+          <Empty title="This item could not be opened">{answer.error}</Empty>
+        )
       ) : (
         <span className="sf-muted" role="status">
           <Mark tone="moving" /> Loading…
