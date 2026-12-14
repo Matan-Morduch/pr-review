@@ -5,7 +5,7 @@ import { listWork } from './work.ts'
 import { agentCounts, describeRun, shownAgents } from '../src/hub/agentsView.ts'
 import { reachedSteps, stepsView, withStepLinks } from '../src/hub/agentSteps.ts'
 import { taskSteps } from '../src/work/task.ts'
-import { loadHub } from './hub.ts'
+import { shownHub } from './hub.ts'
 import { herdrAgents } from './herdrAgents.ts'
 import { allMachines } from './machines.ts'
 import { machineOfHost } from '../src/hub/agentMachines.ts'
@@ -21,7 +21,7 @@ const lastActivity = (key: string): string => {
 }
 
 export const listAgents = async (all = false) => {
-  const [jobs, { items }, hub, sessions, machines] = await Promise.all([jobAgents(), listWork(), loadHub(false), herdrAgents(), allMachines()])
+  const [jobs, { items }, hub, sessions, machines] = await Promise.all([jobAgents(), listWork(), shownHub(), herdrAgents(), allMachines()])
   const machineOfRun = (key: string | undefined) => {
     const run = key ? activeRuns().find((active) => active.key === key) : undefined
     return run ? machineOfHost(run.host, machines, hostname()) : null

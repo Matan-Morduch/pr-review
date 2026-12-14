@@ -19,9 +19,12 @@ export class HttpError extends Error {
 }
 
 let cachedToken: string | null = null
+let askingToken: Promise<string> | null = null
 
-export const githubToken = async (): Promise<string> => {
-  if (cachedToken) return cachedToken
+// Forty projects ask at the same moment after a start; one process answers all of them.
+export const githubToken = async (): Promise<string> => cachedToken ?? (askingToken ??= askToken().finally(() => (askingToken = null)))
+
+const askToken = async (): Promise<string> => {
   try {
     const { stdout } = await run('gh', ['auth', 'token'])
     cachedToken = stdout.trim()

@@ -4,6 +4,7 @@ import { events } from './events.ts'
 import { hostOfPr } from './machines.ts'
 import { searchNames } from './searchNames.ts'
 import { reviewSettings } from './settings.ts'
+import { soon } from './soon.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { bump } from './topics.ts'
 import { type ChangedFile, type FoldKind, type Proof, proveStep, readPr, type Rename, renameKey } from '../src/factory/mechanical.ts'
@@ -39,6 +40,8 @@ const PROOFS = path.join(DATA_DIR, 'step-proofs')
 const MAX_CORRECTIONS = 400
 const TRY_AGAIN_MS = 10 * 60_000
 const MAX_FILES = 200
+// A large PR needs a request for each file. The page gets the steps at once, all open, and is told when the proofs are there.
+const WAIT_FOR_PROOFS_MS = 700
 
 export interface StepTagStore {
   corrections: Record<string, Record<string, Correction>>
@@ -151,12 +154,19 @@ export interface StepsAnswer {
 let tellFolded: (steps: FoldedStep[]) => Promise<unknown> = async () => undefined
 export const onStepsFolded = (tell: (steps: FoldedStep[]) => Promise<unknown>): void => void (tellFolded = tell)
 
-export const judgeSteps = async (ref: PrRef): Promise<StepsAnswer> => {
+const provenSteps = (...[ref, ...rest]: Parameters<typeof proofsFor>): Promise<StoredProofs | null> =>
+  proofsFor(ref, ...rest).catch((error: unknown) => {
+    console.error(`[pr-review] ${prKeyOf(ref)}: its steps could not be checked`, error)
+    return null
+  })
+
+export const judgeSteps = async (ref: PrRef, forPage = false): Promise<StepsAnswer> => {
   const [review, settings, store] = await Promise.all([readReview(ref), reviewSettings(), read()])
   const steps = stepsOf(review)
   const headSha = review?.cycles?.findLast((cycle) => cycle.sections === steps)?.headSha ?? ''
   const corrections = store.corrections[prKeyOf(ref)] ?? {}
-  const proofs = steps.some((step) => isFoldCandidate(step, settings, corrections)) ? await proofsFor(ref, headSha, steps, settings, corrections, review?.target?.worktree ?? null).catch((error: unknown) => void console.error(`[pr-review] ${prKeyOf(ref)}: its steps could not be checked`, error)) : null
+  const proving = steps.some((step) => isFoldCandidate(step, settings, corrections)) ? provenSteps(ref, headSha, steps, settings, corrections, review?.target?.worktree ?? null) : Promise.resolve(null)
+  const proofs = await (forPage ? soon(proving, () => changed(ref), WAIT_FOR_PROOFS_MS) : proving)
   // The order is of another commit than the proof when somebody pushed: nothing folds until the new lines are placed.
   const usable = proofs && proofs.headSha === headSha ? proofs.proofs : {}
   const answer: StepsAnswer = { order: orderHash(steps), headSha, stopped: store.stopped, steps: steps.map((step) => judgeStep({ step, proof: usable[step.id] ?? null, settings, corrections, stopped: store.stopped, previousPaths: proofs?.previousPaths })) }
@@ -187,7 +197,7 @@ export const sayLogic = async (ref: PrRef, body: Record<string, unknown>): Promi
   const isLogic = body.on !== false
   await correctStep(ref, stepKey(step), isLogic ? { title: step.title, path: Object.keys(step.keys).sort()[0] ?? '', was: tag } : null)
   events.note({ type: isLogic ? 'step.logic' : 'step.tag-back', pr: key, text: isLogic ? `You said "${step.title}" is logic, Claude called it ${tag}` : `"${step.title}" has Claude's tag again`, data: { step: step.title, was: tag } })
-  return judgeSteps(ref)
+  return judgeSteps(ref, true)
 }
 
 export const loadPrForSteps = (ref: PrRef): Promise<LoadedPr> => needed().loadPr(ref)
@@ -201,7 +211,7 @@ export const stoppedFolds = async (): Promise<StoppedFolds> => (await read()).st
 const KINDS: FoldKind[] = ['rename', 'move', 'generated']
 
 export const reviewStepsRoute = async (method: string, url: URL, body: () => Promise<Record<string, unknown>>, refOf: (url: URL) => PrRef): Promise<unknown> => {
-  if (url.pathname === '/review-steps' && method === 'GET') return judgeSteps(refOf(url))
+  if (url.pathname === '/review-steps' && method === 'GET') return judgeSteps(refOf(url), true)
   if (url.pathname === '/review-steps/logic' && method === 'POST') return sayLogic(refOf(url), await body())
   if (url.pathname === '/review-steps/folds' && method === 'GET') return { stopped: await stoppedFolds() }
   if (url.pathname === '/review-steps/folds' && method === 'POST') {

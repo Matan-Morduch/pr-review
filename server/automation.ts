@@ -312,11 +312,16 @@ export const isAutomatic = async (ticket: string): Promise<boolean> => projectOf
 
 export const projectSwitch = async (ticket: string): Promise<boolean> => projectOf(await read(), ticket).settings.auto
 
-export const loadAutomation = async (ticket: string): Promise<AutomationView> => {
-  const stored = await read()
+export const loadAutomation = async (ticket: string): Promise<AutomationView> => (await loadAutomations([ticket])).get(ticket) as AutomationView
+
+export const loadAutomations = async (tickets: readonly string[]): Promise<Map<string, AutomationView>> => {
+  const [stored, qa] = await Promise.all([read(), qaCreatorIds()])
+  return new Map(tickets.map((ticket) => [ticket, viewOf(stored, qa, ticket)]))
+}
+
+const viewOf = (stored: Stored, qa: string[], ticket: string): AutomationView => {
   const project = projectOf(stored, ticket)
   const fresh = new Set(newBugs(project.known, project.bugs).map((bug) => bug.id))
-  const qa = await qaCreatorIds()
   return {
     ticket,
     settings: project.settings,

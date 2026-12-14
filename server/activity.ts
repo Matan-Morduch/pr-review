@@ -4,9 +4,9 @@ import { automationState } from './automation.ts'
 import { ciNow } from './ciToday.ts'
 import { askedLast, currentRun, onRunEnd, type RunView, startRun, stopRun } from './claude.ts'
 import { events } from './events.ts'
-import { loadHub, readProjects } from './hub.ts'
+import { readProjects, shownHub } from './hub.ts'
 import { agentTranscript, allJobs, dailyRuns, markJobSeen, messageAgent, retryAgent, stopJob, takeWaitingMessage, waitingMessageOf } from './jobs.ts'
-import { allMachines, DEFAULT_MACHINE, hostOfPr, investigationMachine, knownLoads, machineLoads, machineOfProject, placements } from './machines.ts'
+import { allMachines, DEFAULT_MACHINE, hostOfPr, investigationMachine, knownLoads, machineLoads, machineOfProject, placements, shownLoads } from './machines.ts'
 import { runOrchestrator, stopOrchestrator } from './orchestrator.ts'
 import { queuedKeys, queuedRun } from './runQueue.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
@@ -112,7 +112,7 @@ const number = (value: unknown) => (typeof value === 'number' ? value : null)
 const toolsOf = (run: RunView | null) => (run ? run.events.filter((event) => event.t === 'tool').length : null)
 
 const projectsNow = async () => {
-  const { projects } = await loadHub(false).catch(() => ({ projects: [] as Awaited<ReturnType<typeof loadHub>>['projects'] }))
+  const { projects } = await shownHub().catch(() => ({ projects: [] as Awaited<ReturnType<typeof shownHub>>['projects'] }))
   return projects
 }
 const prTitles = (projects: Awaited<ReturnType<typeof projectsNow>>) =>
@@ -296,18 +296,18 @@ const loadWatching = async () => {
 }
 
 const workByMachine = async (): Promise<Map<string, string[]>> => {
-  const [stored, hub, { items }] = await Promise.all([placements(), loadHub(false).catch(() => null), listWork()])
+  const [stored, hub, { items }] = await Promise.all([placements(), shownHub().catch(() => null), listWork()])
   return workOnMachines(hub?.projects ?? [], items, { ...stored, usual: DEFAULT_MACHINE })
 }
 
 const loadMachines = async (fresh: boolean): Promise<{ machines: MachineRow[] }> => {
-  const [machines, { loads }, investigations, work] = await Promise.all([allMachines(), machineLoads(REPO, fresh), investigationMachine(), workByMachine()])
+  const [machines, loads, investigations, work] = await Promise.all([allMachines(), fresh ? machineLoads(REPO, true).then((found) => found.loads) : shownLoads(REPO), investigationMachine(), workByMachine()])
   const isSomeDown = loads.some((load) => !load.reachable)
   const best = isSomeDown ? recommendMachine(loads) : null
   return {
     machines: machines.flatMap((machine): MachineRow[] => {
       const load = loads.find((candidate) => candidate.id === machine.id)
-      if (!load) return []
+      if (!load) return [{ id: machine.id, name: machine.name, checking: true, reachable: true, problem: '', downSince: null, cpu: null, freeMemGb: null, freeDiskGb: null, sessions: 0, forInvestigations: investigations?.id === machine.id, waits: work.get(machine.id) ?? [], takesNew: false }]
       const gb = (bytes: number | null) => (load.reachable && bytes !== null ? Math.round(bytes / GB) : null)
       return [{ id: machine.id, name: machine.name, reachable: load.reachable, problem: load.reachable ? load.problems.join('; ') : plainSshReason(load.problems.join('; ')), downSince: load.downSince ?? null, cpu: load.reachable ? cpuBusy(load) : null, freeMemGb: gb(load.freeMemBytes), freeDiskGb: gb(load.freeDiskBytes), sessions: load.sessions, forInvestigations: investigations?.id === machine.id, waits: work.get(machine.id) ?? [], takesNew: machine.id === best }]
     }),

@@ -84,7 +84,10 @@ if (root) {
   mkdirSync(env.HOME, { recursive: true })
   // A login shell (bash -lc) resets PATH from /etc/profile; this puts the fakes first again.
   writeFileSync(path.join(env.HOME, '.profile'), `export PATH="${env.PATH}"\n`)
-  globalThis.fetch = tokens ? readOnlyFetch(root, realReads({ network, tokens, cacheDir: path.join(root, 'reads') })) : sandboxFetch(root)
+  const answers = tokens ? readOnlyFetch(root, realReads({ network, tokens, cacheDir: path.join(root, 'reads') })) : sandboxFetch(root)
+  // The real GitHub and Linear need time; without it a page that waits for them looks fast here.
+  const delayMs = Number(process.env.PR_REVIEW_SANDBOX_DELAY_MS ?? 0)
+  globalThis.fetch = delayMs > 0 ? async (...asked) => (await new Promise((resolve) => setTimeout(resolve, delayMs)), answers(...asked)) : answers
   if (tokens) tellOutward(root)
   console.log(`[pr-review] sandbox ${root}: ${tokens ? 'GitHub and Linear are really read, every write is faked; ssh, gh, claude and herdr are fakes' : 'GitHub, Linear, ssh, gh, claude and herdr are fakes'}`)
 }

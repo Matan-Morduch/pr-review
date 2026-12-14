@@ -210,7 +210,8 @@ for (const { subs, kind } of [...projects, ...finished, ...archived])
   for (const { ticket, lane } of subs) {
     const own = all.filter((pr) => pr.ticket === ticket.id)
     ticket.state = kind !== 'open' ? 'Done' : own.length === 0 ? (lane === 'later' || lane === 'other' ? 'Backlog' : pick(['Todo', 'Todo', 'Backlog'])) : own.every((pr) => !isOpen(pr)) ? pick(['Done', 'Done', 'Ready for QA']) : own.some((pr) => pr.status === 'ready' || pr.status === 'approved') ? 'In Review' : 'In Progress'
-    if (ticket.state === 'Done') ticket.completedAt = ago(Math.max(HOUR, ...own.map((pr) => pr.mergedAge ?? 0)))
+    const lastMerge = own.length > 0 ? Math.min(...own.map((pr) => pr.mergedAge ?? Infinity)) : spread(1, 40) * DAY
+    if (ticket.state === 'Done') ticket.completedAt = ago(Math.max(10 * MIN, lastMerge - spread(1, 20) * HOUR))
   }
 const waitingTickets = NEW_TICKETS.map(([title, stage], at) => {
   const ticket = { id: `ANCR-${9300 + at * 7}`, title, state: 'Todo', assignee: ME, creator: 'Pat Product', createdAt: ago(spread(1, 9) * DAY), description: `${title}. Asked by three vendors this month.` }
@@ -218,6 +219,8 @@ const waitingTickets = NEW_TICKETS.map(([title, stage], at) => {
   return { ticket, stage }
 })
 for (const title of ['Show the exchange rate on the receipt', 'Rename "Payee" in the tax forms', 'Keyboard shortcuts in the payment run', 'Let support resend an invite']) tickets.push({ id: nextTicket(), title, state: pick(['Todo', 'Backlog']), assignee: ME, creator: 'Pat Product', createdAt: ago(spread(5, 50) * DAY) })
+
+for (const ticket of tickets) ticket.updatedAt = ticket.completedAt ?? ago(random() * Math.min(20 * DAY, now - Date.parse(ticket.createdAt)))
 
 /* ---------- what happened to each bug after its fix ---------- */
 for (const project of projects)
@@ -458,7 +461,7 @@ const titleOf = (pr) => worldOf.get(pr.number).title.replace(/ \[.*/, '')
 for (const pr of all.filter((entry) => entry.project)) {
   const key = `${REPO}#${pr.number}`
   const base = { pr: key, ticket: pr.ticket }
-  for (let cycles = between(0, 2), at = 0; at < cycles; at += 1) {
+  for (let cycles = ['ready', 'waiting', 'fix'].includes(pr.status) ? 0 : between(0, 2), at = 0; at < cycles; at += 1) {
     const age = (pr.mergedAge ?? 0) + spread(2, 40) * HOUR
     event(age, 'review.sent', { ...base, by: 'you', text: `Sent your review of #${pr.number}`, data: { comments: between(1, 9), cycle: at + 1 } })
     event(age - MIN, 'run.started', { ...base, text: 'review started', data: { key, kind: 'review' } })

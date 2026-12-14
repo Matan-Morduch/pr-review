@@ -24,6 +24,7 @@ const change = (ticket: string, apply: (items: Improvement[]) => Improvement[]):
   return next
 }
 
+export const allImprovements = async (): Promise<Record<string, Improvement[]>> => (await read()).projects
 export const listImprovements = async (ticket: string) => ({ items: (await read()).projects[ticket] ?? [] })
 
 export const knownImprovements = async (ticket: string): Promise<string> => knownForPrompt((await read()).projects[ticket] ?? [])

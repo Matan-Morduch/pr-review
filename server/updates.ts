@@ -7,7 +7,7 @@ import { formatPrRef, parsePrRef, type PrRef } from '../src/lib/prRef.ts'
 import { emptyReview, type ReviewState } from '../src/review/types.ts'
 import { currentRun, type OnFinish, type RunView, startRun } from './claude.ts'
 import { events } from './events.ts'
-import { loadHub } from './hub.ts'
+import { loadHub, shownHub } from './hub.ts'
 import { hostOfPr } from './machines.ts'
 import { serialized } from './serialized.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
@@ -24,11 +24,11 @@ const change = (apply: (before: StoppedUpdates) => StoppedUpdates): Promise<void
     if (JSON.stringify(after) !== JSON.stringify(before)) await writeJson(FILE, after)
   })
 
-const openPrs = async (): Promise<HubPr[]> => (await loadHub(false).catch(() => ({ projects: [] }))).projects.flatMap((project) => project.prs)
+const openPrs = async (readHub = () => loadHub(false)): Promise<HubPr[]> => (await readHub().catch(() => ({ projects: [] }))).projects.flatMap((project) => project.prs)
 
 export const stoppedUpdates = async (): Promise<StoppedUpdate[]> => {
   const stored = await read()
-  return Object.keys(stored).length === 0 ? [] : stillStopped(stored, await openPrs())
+  return Object.keys(stored).length === 0 ? [] : stillStopped(stored, await openPrs(shownHub))
 }
 
 const reviewFile = (ref: PrRef) => path.join(DATA_DIR, `${ref.owner}__${ref.repo}__${ref.number}.review.json`)

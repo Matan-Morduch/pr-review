@@ -17,7 +17,7 @@ import { fetchLeads } from './api'
 import { restorePaneWidths } from './lib/paneWidth'
 import { refreshHub } from './hub/useHub'
 import { listenForPages, pageVisit, subscribeToPages } from './lib/pageHistory'
-import { prefetchPr } from './lib/prCache'
+import { loadPr, prefetchPr } from './lib/prCache'
 import { NotificationCenter } from './components/NotificationCenter'
 import { SecureAddressWatch } from './components/SecureAddressWatch'
 import { VmWatch } from './components/VmBanner'
@@ -102,6 +102,10 @@ const Root = () => {
     </>
   )
 }
+
+// GitHub is the slowest part of a PR page, so it is asked before anything is drawn; the page takes over this request.
+const openedPr = new URLSearchParams(window.location.search).get('pr')
+if (openedPr) void loadPr(openedPr).catch(() => undefined)
 
 const loadLeadLinks = () => fetchLeads().then(({ leads }) => setLeadLinks(leads), () => undefined)
 

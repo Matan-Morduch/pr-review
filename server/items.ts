@@ -6,15 +6,15 @@ import { healthOf, type SessionHealth, type TimelineRow, timelineOf } from '../s
 import { idOfSearch, prId } from '../src/factory/ids.ts'
 import { cardOfBug, bugTicketsOf } from '../src/factory/itemWorld.ts'
 import { type Finding, findingOfAlert, findingOfJob } from '../src/factory/itemBug.ts'
-import { withMergeQueue, withRunningClaude } from '../src/hub/hub.ts'
+import { type Hub, withMergeQueue, withRunningClaude } from '../src/hub/hub.ts'
 import { isPaused, limitToday } from './autopilot.ts'
 import { automationFacts } from './automation.ts'
 import { activeRuns } from './claude.ts'
 import { events } from './events.ts'
-import { loadHub } from './hub.ts'
-import { listImprovements } from './improvements.ts'
+import { loadHub, shownHub } from './hub.ts'
+import { allImprovements } from './improvements.ts'
 import { allJobs, jobLaneSession } from './jobs.ts'
-import { allMachines, DEFAULT_MACHINE, knownDown, machineOfProject, placements } from './machines.ts'
+import { allMachines, DEFAULT_MACHINE, knownDown, machineIn, machineOfProject, placements } from './machines.ts'
 import { prStates } from './prStates.ts'
 import { outsidePrs } from '../src/factory/outsidePrs.ts'
 import { listMergeQueue } from './mergeQueue.ts'
@@ -54,9 +54,10 @@ const machineNameOf = (ticket: string): Promise<string | null> => settled('where
 
 const haltedNow = async (): Promise<World['halted']> => ((await isPaused()) ? 'paused' : limitToday())
 
-export const loadWorld = async (): Promise<World> => {
+// `readHub`: what decides waits for the pull requests as they are now; a page shows the last reading at once.
+export const loadWorld = async (readHub: () => Promise<Hub> = () => loadHub(false)): Promise<World> => {
   const [hub, work, jobs, queue, automation, waits, alerts, machines, marks] = await Promise.all([
-    settled('the pull requests', loadHub(false), { projects: [], linear: false, viewer: '', syncedAt: '' }),
+    settled('the pull requests', readHub(), { projects: [], linear: false, viewer: '', syncedAt: '' }),
     settled('the work items', listWork(true), { items: [] }),
     settled('the jobs', allJobs(), []),
     settled('the merge queue', listMergeQueue(), { entries: [] }),
@@ -67,7 +68,8 @@ export const loadWorld = async (): Promise<World> => {
     settled('the marks of the items', readMarks(), NO_MARKS),
   ])
   const [reopened, stored, down, stopped, halted] = await Promise.all([settled('the reopened features', openReopened(), []), settled('where the work is', placements(), { machines: [], projects: {}, prs: {} }), settled('the machines that are down', knownDown(), []), settled('the stopped updates', stoppedUpdates(), []), settled('Autopilot', haltedNow(), null)])
-  const improvements = Object.fromEntries(await Promise.all(hub.projects.map(async ({ ticket }) => [ticket, (await settled('the requests', listImprovements(ticket), { items: [] })).items] as const)))
+  const asked = await settled('the requests', allImprovements(), {})
+  const improvements = Object.fromEntries(hub.projects.map(({ ticket }) => [ticket, asked[ticket] ?? []]))
   const outside = await settled('pull requests outside your projects', prStates(outsidePrs({ projects: hub.projects, work: work.items, improvements, jobs })), {})
   return {
     ...EMPTY_WORLD,
@@ -96,10 +98,10 @@ export const loadWorld = async (): Promise<World> => {
 export const currentItems = async (): Promise<Items> => readItems(await loadWorld())
 
 export const listItems = async (): Promise<{ items: WorkItemView[] }> => {
-  const world = await loadWorld()
+  const world = await loadWorld(shownHub)
   const items = readItems(world).list()
-  const named = await Promise.all(items.map(async (item) => (item.machine || (!item.ticket && !item.project) ? item : { ...item, machine: await machineNameOf(item.project ?? item.ticket ?? '') })))
-  return { items: named }
+  const places = await settled('where the work is', placements(), null)
+  return { items: items.map((item) => (item.machine || (!item.ticket && !item.project) ? item : { ...item, machine: places && machineIn(places, item.project ?? item.ticket ?? '').name })) }
 }
 
 export interface ItemChat {
@@ -137,7 +139,7 @@ const chatOf = async (world: World, item: ItemDetail): Promise<ItemChat | null> 
 }
 
 export const loadItem = async (wanted: string): Promise<ItemAnswer> => {
-  const world = await loadWorld()
+  const world = await loadWorld(shownHub)
   const items = readItems(world)
   const item = items.detail(wanted.startsWith('?') ? (idOfSearch(wanted) ?? '') : wanted)
   if (!item) throw new HttpError(404, 'This item does not exist any more')

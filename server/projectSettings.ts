@@ -3,7 +3,7 @@ import { PROJECT_CODE } from '../src/hub/desk.ts'
 import type { ArchivedProject, ProjectRow, ProjectsView } from '../src/factory/settings/projects.ts'
 import { automationState, saveAutomationSettings } from './automation.ts'
 import { projectAreas, tagProjectArea } from './desk.ts'
-import { loadHub, readProjects, removeProject, restoreProject } from './hub.ts'
+import { loadHub, readProjects, removeProject, restoreProject, shownHub } from './hub.ts'
 import { listMachines, setProjectMachine } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 
@@ -38,7 +38,7 @@ const requireProject = (value: unknown): string => {
 }
 
 export const projectSettings = async (): Promise<ProjectsView> => {
-  const [hub, machines, areas, archived, stored] = await Promise.all([loadHub(false), listMachines(null), projectAreas(), readArchived(), readProjects()])
+  const [hub, machines, areas, archived, stored] = await Promise.all([shownHub(), listMachines(null), projectAreas(), readArchived(), readProjects()])
   const projects = await Promise.all(
     stored.projects.map(async ({ ticket }): Promise<ProjectRow> => {
       const { settings } = await automationState(ticket)
