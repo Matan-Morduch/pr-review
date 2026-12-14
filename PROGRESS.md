@@ -102,3 +102,6 @@
 - mac-inbox FINISHED. Merged up to #156.
 - prdesk FINISHED (#140 #151 #156). Independent review `review2` running (5335, wt/review2). TODO before the end: repeat the exact steps of bug 24 on seed (Approve only, then Merge when ready); check "Open both".
 - CHECKED: real PR #14738 was marked ready (11:07) and merged (11:22) by the LIVE app's merge queue (journal of pr-review), not by the build: no worker command on either machine addressed port 5199 or merged it.
+- FINISHED: mac-bug, mac-settings. Merged up to #165.
+- MATAN (14 Dec 11:58): he uses the live app (5199) for real work during the build. Real PRs being approved, merged or moved by the live app are his own actions: expected, do not flag them. Only flag something if a worker or the preview caused it.
+- FINISHED: mac-idea, phone, review2 (nothing holds the deploy; #165 #166). Mac bug files and shots copied here. Still running: pages, scale, oldnew. THEN: all flows on the preview (seed), kept flows, bug 24 steps, speed on scale, mac-suite, soak 31 on copy, BUGS.md + READY.md PR, DONE2.
