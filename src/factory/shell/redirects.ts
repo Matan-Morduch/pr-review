@@ -1,4 +1,4 @@
-import { itemLink, placeLink } from './routes'
+import { itemLink, placeLink, routeOf } from './routes'
 
 // The old pages and the place each one moved to. `old=1` still shows the old page, for the day something is missing in the new one.
 const TICKET = /^[A-Z][A-Z0-9]*-\d+$/
@@ -17,7 +17,7 @@ const ofProject = (ticket: string, params: URLSearchParams): string => {
 
 export const redirectOf = (search: string): string | null => {
   const params = new URLSearchParams(search)
-  if (params.get('old') === '1' || params.has('at') || params.has('item') || params.has('pr')) return null
+  if (params.get('old') === '1' || params.has('pr') || routeOf(search)) return null
   const work = params.get('work') ?? ''
   if (WORK.test(work)) return itemLink(`work:${work}`)
   const kind = params.get('new')
