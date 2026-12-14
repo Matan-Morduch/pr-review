@@ -46,13 +46,15 @@ export const CHECKS = {
       const wide = document.documentElement.scrollWidth - window.innerWidth
       const out = wide > 0 ? [`the page is ${wide}px too wide`] : []
       const scrolls = (element) => { for (let at = element; at && at !== document.body; at = at.parentElement) if (/auto|scroll|hidden|clip/.test(getComputedStyle(at).overflowX)) return true; return false }
+      // The words themselves: a touch area that reaches past the button is not text.
+      const wordsOf = (element) => { const range = document.createRange(); range.selectNodeContents(element); return range.getBoundingClientRect().width }
       for (const element of document.querySelectorAll('body *')) {
         if (!seen(element)) continue
         const box = element.getBoundingClientRect()
         if (box.right > window.innerWidth + 1 && !scrolls(element.parentElement)) out.push(`${name(element)} ends at ${Math.round(box.right)}`)
         const style = getComputedStyle(element)
         const direct = [...element.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim())
-        if (direct && element.matches('button, a') && style.display !== 'inline' && style.overflowX === 'visible' && element.clientWidth > 1 && element.scrollWidth > element.clientWidth + 1) out.push(`the text of ${name(element)} is wider than it is`)
+        if (direct && element.matches('button, a') && style.display !== 'inline' && style.overflowX === 'visible' && element.clientWidth > 1 && wordsOf(element) > element.clientWidth + 1) out.push(`the text of ${name(element)} is wider than it is`)
         if (direct && element.clientHeight > 1 && element.scrollWidth > element.clientWidth + 1 && element.clientWidth > 1 && /hidden|clip/.test(style.overflowX) && style.textOverflow !== 'ellipsis' && style.webkitLineClamp === 'none') out.push(`${name(element)} is cut`)
       }
       return out

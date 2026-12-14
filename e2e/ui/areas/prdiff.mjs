@@ -22,6 +22,8 @@ const step = async (page, { phone }) => {
 const write = async (page, at) => {
   await step(page, at)
   const line = page.locator('.diff-row.diff-add').nth(1)
+  // On real data the step that opens may only take lines away.
+  if (!(await line.isVisible())) return false
   if (at.phone) await line.locator('.code').tap()
   else await line.hover()
   await line.locator('.add-comment').click()

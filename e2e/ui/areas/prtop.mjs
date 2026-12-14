@@ -13,7 +13,7 @@ export const states = [
   { name: 'pr-state-cycles', page: 'pr-claude', act: press(/^Review cycles/), checks: head },
   { name: 'pr-state-history', page: 'pr-claude', act: press('Ordering history'), checks: head },
   { name: 'pr-state-history-all', page: 'pr-claude', act: async (page) => { await press('Ordering history')(page); await page.getByLabel('all PRs').check() }, checks: head },
-  { name: 'pr-state-menu', page: 'pr-open', act: press('More about this PR'), checks: { ...head, edges: { of: '.sf-menu-list > .pr-more' } } },
+  { name: 'pr-state-menu', page: 'pr-open', act: press('More about this PR'), checks: { ...head, touch: { within: '.sf-menu-list' }, edges: { of: '.sf-menu-list > .pr-more' } } },
   { name: 'pr-state-walkthrough', page: 'pr-open', act: async (page) => { await press('More about this PR')(page); await press(/^Walkthrough page/)(page) }, checks: head },
   { name: 'pr-state-session', page: 'pr-github', act: (page) => page.locator('.pr-chip > button').click(), checks: head },
 ]

@@ -32,6 +32,7 @@ const areas = await Promise.all(readdirSync(path.join(here, 'areas')).filter((fi
 const extra = Object.assign({}, ...areas.map((area) => area.extra ?? {}))
 const states = areas.flatMap((area) => area.states ?? [])
 const pages = await pagesOf(BASE)
+const unreached = []
 for (const [width, height] of [[1440, 900], [390, 844]]) {
   const { page, shot, close } = await open({ width, height, readOnly: true, touch: width < 761 })
   const go = async (address) => {
@@ -51,10 +52,14 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     if (!is(name) || (only && (only === 'phone') !== width < 761) || !address) continue
     await before?.(page)
     await go(address)
-    const there = await act?.(page, { phone: width < 761 })
+    // A state that cannot be opened counts as a fault, and the others are still measured.
+    const there = await Promise.resolve(act?.(page, { phone: width < 761 })).catch((error) => {
+      unreached.push(`${name} ${width}: ${error.message.split('\n')[0]}`)
+      return null
+    })
     await page.waitForTimeout(300)
     if (there === false) console.log(`none ${name} ${width}: this data has no such state`)
-    else {
+    else if (there !== null) {
       await shot(`ui-${name}-${width}`)
       await measure(page, `${name} ${width}`, checks)
     }
@@ -62,5 +67,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
   }
   await close()
 }
-console.log(failed() === 0 ? '\nEverything lines up.' : `\n${failed()} checks failed.`)
-process.exit(failed() === 0 ? 0 : 1)
+for (const line of unreached) console.log(`FAIL not opened: ${line}`)
+const bad = failed() + unreached.length
+console.log(bad === 0 ? '\nEverything lines up.' : `\n${bad} checks failed.`)
+process.exit(bad === 0 ? 0 : 1)
