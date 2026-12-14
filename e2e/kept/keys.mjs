@@ -32,17 +32,22 @@ await scene('⌘J opens the next thing blocked on you from any place, ⌥↓ and
   await go('/?at=activity')
   await page.getByRole('heading', { name: 'Activity' }).waitFor()
   await page.waitForTimeout(1500)
+  // Opening a row can be what takes it off the Inbox, so the first one is read before.
+  const shown = (await (await fetch(`${BASE}/api/inbox`)).json()).blocked[0]
   await press('Meta+KeyJ')
   await page.waitForTimeout(800)
   const first = page.url()
-  const shown = (await (await fetch(`${BASE}/api/inbox`)).json()).blocked[0]
-  ok(decodeURIComponent(first).includes(String(shown.pr?.number ?? /\d+$/.exec(shown.item)?.[0])), `it did not open the first row: ${shown.title}`)
-  await press('Alt+ArrowDown')
-  await page.waitForTimeout(800)
-  ok(page.url() !== first, '⌥↓ did nothing')
-  await press('Alt+ArrowUp')
-  await page.waitForTimeout(800)
-  ok(new URL(page.url()).searchParams.get('pr') === new URL(first).searchParams.get('pr'), '⌥↑ did not go back')
+  ok(decodeURIComponent(first).includes(String(shown.pr?.number ?? /\d+$/.exec(shown.item)?.[0])), `it opened ${decodeURIComponent(first)} and not the first row: ${shown.title}`)
+  const move = async (keys) => {
+    await press(keys)
+    await page.waitForTimeout(800)
+    return page.url()
+  }
+  const second = await move('Alt+ArrowDown')
+  ok(second !== first, '⌥↓ did nothing')
+  const third = await move('Alt+ArrowDown')
+  ok(third !== second, '⌥↓ stopped')
+  ok((await move('Alt+ArrowUp')) === second, '⌥↑ did not go back')
 })
 await scene('⌘[ and ⌘] go back and forward, ⌘K and ⌘N open their sheets, ⌘B the sidebar', async () => {
   await go('/?at=inbox')
