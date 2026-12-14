@@ -21,3 +21,12 @@ export interface ProjectsView {
   projects: ProjectRow[]
   archived: ArchivedProject[]
 }
+
+// At 40 projects the ones with open PRs come first, and a few words find any other.
+export const shownProjects = (projects: readonly ProjectRow[], words: string): ProjectRow[] => {
+  const wanted = words.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const textOf = (one: ProjectRow) => [one.title, one.ticket, one.slackChannel, one.fullstack, one.machine].filter(Boolean).join(' ').toLowerCase()
+  return projects
+    .filter((one) => wanted.every((word) => textOf(one).includes(word)))
+    .sort((a, b) => Number(b.openPrs > 0) - Number(a.openPrs > 0) || a.title.localeCompare(b.title))
+}

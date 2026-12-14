@@ -11,8 +11,10 @@ import { itemLink } from '../shell/routes'
 import { Btn, Empty, Group, Label, Pill, Row, showToast } from '../ui/kit'
 import { Field, FormSheet, messageOf, saveOr, useLoaded } from './parts'
 import { personName } from '../handOver'
-import type { ProjectRow, ProjectsView } from './projects'
+import { type ProjectRow, type ProjectsView, shownProjects } from './projects'
+import { searchWith } from '../activity/parts'
 
+const FILTER_FROM = 8
 const TICKET = /^[A-Z][A-Z0-9]{0,9}-\d{1,7}$/
 const at = (ticket: string) => `/settings/projects?ticket=${encodeURIComponent(ticket)}`
 
@@ -125,7 +127,9 @@ export const Projects = () => {
   const machines = useMachines()
   const [editing, setEditing] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
+  const [words, setWords] = useState(() => new URLSearchParams(window.location.search).get('of') ?? '')
   const { data } = view
+  const shown = data ? shownProjects(data.projects, words) : []
   const refresh = async () => {
     await Promise.all([view.reload(), refreshHub(false)])
   }
@@ -143,14 +147,29 @@ export const Projects = () => {
   return (
     <>
       <div className="sf-line">
-        <Label>Projects</Label>
-        <Btn onClick={() => setAdding(true)}>Add a project</Btn>
+        <Label>{data && words.trim() ? `Projects · ${shown.length} of ${data.projects.length}` : 'Projects'}</Label>
+        <div className="sf-right">
+          {data && data.projects.length > FILTER_FROM && (
+            <input
+              type="search"
+              value={words}
+              placeholder="Name, id, channel or machine"
+              aria-label="Filter the projects"
+              onChange={(event) => {
+                setWords(event.target.value)
+                window.history.replaceState(window.history.state, '', searchWith({ of: event.target.value.trim() }))
+              }}
+            />
+          )}
+          <Btn onClick={() => setAdding(true)}>Add a project</Btn>
+        </div>
       </div>
       {view.error && !data && <Empty title="The projects could not be read">{view.error}</Empty>}
       {data && data.projects.length === 0 && <Empty title="No projects yet">Add the Linear ticket you work on. Its PRs and sub-tickets show up by themselves.</Empty>}
-      {data && data.projects.length > 0 && (
+      {data && data.projects.length > 0 && shown.length === 0 && <Empty title={`No project matches "${words.trim()}"`}>Archived ones are listed below.</Empty>}
+      {shown.length > 0 && (
         <Group lines label="Projects">
-          {data.projects.map((project) => (
+          {shown.map((project) => (
             <Row
               key={project.ticket}
               id={project.ticket}
