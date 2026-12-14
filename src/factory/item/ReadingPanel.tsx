@@ -135,12 +135,14 @@ export const Reading = ({ ticket, work, inline = false }: { ticket: string | nul
     )
   return (
     <section className="sf-card sf-reading" aria-label="Read">
-      <span className="sf-muted">Read</span>
-      {pages.map((page) => (
-        <Btn key={page.id} look="ghost" onClick={() => setOpen(page.id)}>
-          {page.label}
-        </Btn>
-      ))}
+      <b>Read</b>
+      <div>
+        {pages.map((page) => (
+          <Btn key={page.id} look="ghost" onClick={() => setOpen(page.id)}>
+            {page.label}
+          </Btn>
+        ))}
+      </div>
       {open && (
         <Sheet title={ticket ?? work?.title ?? ''} wide onClose={() => setOpen(null)} actions={<Btn onClick={() => setOpen(null)}>Done</Btn>}>
           <Segmented label="What to read" value={open} onChange={setOpen} choices={pages.map((page) => ({ value: page.id, label: page.label }))} />

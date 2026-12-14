@@ -114,7 +114,9 @@ export const CHECKS = {
         for (const one of rows) {
           const middle = one.querySelector(title)?.closest(`${row} > *`)
           if (!middle) continue
-          const actions = one.querySelector(':scope > .sf-row-actions')?.getBoundingClientRect()
+          // Where the row itself lays out the actions (display: contents), the last one stands for them.
+          const box = one.querySelector(':scope > .sf-row-actions')
+          const actions = (box && getComputedStyle(box).display === 'contents' ? [...box.children].findLast(seen) : box)?.getBoundingClientRect()
           // Buttons on a line of their own make a row of another shape than buttons beside the text.
           const key = `${Math.round(middle.getBoundingClientRect().height)}/${Math.round(actions?.height ?? 0)}/${actions && actions.top >= middle.getBoundingClientRect().bottom - 0.6 ? 'below' : 'beside'}`
           const edge = one === group.firstElementChild ? 0 : Number.parseFloat(getComputedStyle(one).borderTopWidth)

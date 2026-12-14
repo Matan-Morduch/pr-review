@@ -44,9 +44,9 @@ export const Context = ({ work, act }: { work: WorkView; act: (run: () => Promis
   }
   const count = work.links.length + work.files.length + (work.notes ? 1 : 0)
   return (
-    <details id="context" className="sf-card">
+    <details id="context" className="sf-card sf-context">
       <summary>
-        Context <span className="sf-muted">· {count === 0 ? 'notes, links and files for Claude' : [plural(work.links.length, 'link'), plural(work.files.length, 'file'), work.notes ? 'notes' : ''].filter(Boolean).join(' · ')}</span>
+        <b>Context</b> <span className="sf-muted">· {count === 0 ? 'notes, links and files for Claude' : [plural(work.links.length, 'link'), plural(work.files.length, 'file'), work.notes ? 'notes' : ''].filter(Boolean).join(' · ')}</span>
       </summary>
       <label className="sf-field">
         <span className="sf-muted">Notes</span>
@@ -57,28 +57,34 @@ export const Context = ({ work, act }: { work: WorkView; act: (run: () => Promis
           {notes === work.notes ? 'Saved' : 'Save the notes'}
         </Btn>
       </div>
-      <ul>
-        {work.links.map((entry) => (
-          <li key={entry.url}>
-            <Pill>{LINK_LABEL[entry.kind]}</Pill>{' '}
-            <a href={slackHref(entry.url)} target={slackHref(entry.url) === entry.url ? '_blank' : undefined} rel="noreferrer">
-              {entry.url}
-            </a>{' '}
-            {!entry.sentAt && <span className="sf-muted">· Claude has not read it yet</span>}{' '}
-            <Btn look="ghost" aria-label={`Remove ${entry.url}`} onClick={() => act(() => updateWork(work.id, { removeLink: entry.url }))}>
-              Remove
-            </Btn>
-          </li>
-        ))}
-        {work.files.map((file) => (
-          <li key={file.name}>
-            <a href={workRawUrl(work.id, file.name, 'files')} target="_blank" rel="noreferrer">
-              {file.name}
-            </a>{' '}
-            {!file.sentAt && <span className="sf-muted">· Claude has not read it yet</span>}
-          </li>
-        ))}
-      </ul>
+      {work.links.length + work.files.length > 0 && (
+        <ul>
+          {work.links.map((entry) => (
+            <li key={entry.url}>
+              <Pill>{LINK_LABEL[entry.kind]}</Pill>
+              <span>
+                <a href={slackHref(entry.url)} target={slackHref(entry.url) === entry.url ? '_blank' : undefined} rel="noreferrer">
+                  {entry.url}
+                </a>{' '}
+                {!entry.sentAt && <span className="sf-muted">· Claude has not read it yet</span>}
+              </span>
+              <Btn look="ghost" aria-label={`Remove ${entry.url}`} onClick={() => act(() => updateWork(work.id, { removeLink: entry.url }))}>
+                Remove
+              </Btn>
+            </li>
+          ))}
+          {work.files.map((file) => (
+            <li key={file.name}>
+              <span>
+                <a href={workRawUrl(work.id, file.name, 'files')} target="_blank" rel="noreferrer">
+                  {file.name}
+                </a>{' '}
+                {!file.sentAt && <span className="sf-muted">· Claude has not read it yet</span>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
       {['idea', 'task'].includes(work.kind) && work.teamMachineName && work.design.length === 0 && work.links.some((entry) => entry.kind === 'canvas') && (
         <div>
           <Btn
@@ -91,11 +97,11 @@ export const Context = ({ work, act }: { work: WorkView; act: (run: () => Promis
         </div>
       )}
       <div className="sf-section-head">
-        <input value={link} onChange={(event) => setLink(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && void addLinks()} placeholder="Paste a link, or several" aria-label="Add a link" style={{ flex: 1, width: 'auto' }} />
+        <input value={link} onChange={(event) => setLink(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && void addLinks()} placeholder="Paste a link, or several" aria-label="Add a link" />
         <Btn disabled={!link.trim()} onClick={addLinks}>
           Add link
         </Btn>
-        <input type="file" multiple aria-label="Add a file" style={{ width: 'auto' }} onChange={(event) => {
+        <input type="file" multiple aria-label="Add a file" onChange={(event) => {
           void upload([...(event.target.files ?? [])])
           event.target.value = ''
         }} />

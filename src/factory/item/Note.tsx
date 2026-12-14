@@ -37,7 +37,7 @@ export const Note = ({ item }: { item: string }) => {
   if (!open)
     return (
       <div>
-        <button type="button" className="sf-btn ghost" onClick={() => setOpen(true)}>
+        <button type="button" className="sf-btn ghost sf-flush" onClick={() => setOpen(true)}>
           Add a note for Claude…
         </button>
       </div>

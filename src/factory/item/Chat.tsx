@@ -237,7 +237,7 @@ export const Chat = ({ chat, ticket, work, jobs, wide, setWide, reload, focus, r
         }}
       >
         <textarea ref={box} value={draft} onChange={(event) => setDraft(event.target.value)} aria-label="Message" placeholder={chat.via === 'lead' || chat.via === 'project' ? 'Message the lead…' : 'Message Claude…'} onKeyDown={onKey} />
-        <div className="sf-card-actions" style={{ marginTop: 0 }}>
+        <div className="sf-card-actions">
           {target && (
             <Btn disabled={!draft.trim()} title={`Claude answers on the side and changes nothing${keyHint('askNow')}`} onClick={ask}>
               Ask

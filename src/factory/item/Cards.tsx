@@ -83,7 +83,7 @@ const Card = ({ work, scope, question, place, again = false, saved }: { again?: 
         </>
       )}
       {board && <Board work={work} board={board} />}
-      <div>
+      <div className="sf-flush">
         <Btn look="ghost" title="The question and its options, to ask somebody in Linear or Slack" onClick={copy}>
           Copy for Linear
         </Btn>
@@ -107,7 +107,7 @@ export const Cards = ({ work, scope, send, saved }: { send: { label: string; run
   const answered = set.questions.filter(isSent)
   if (set.questions.length === 0) return null
   return (
-    <div id={`cards-${scope}`} className="sf-cards" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-8)' }}>
+    <div id={`cards-${scope}`} className="sf-cards">
       {open.map((question, index) => (
         <Card key={question.id} work={work} scope={scope} question={question} place={`${index + 1} of ${open.length}`} saved={saved} />
       ))}
@@ -118,7 +118,7 @@ export const Cards = ({ work, scope, send, saved }: { send: { label: string; run
       )}
       {send && open.length > 1 && (
         <div className="sf-card-actions">
-          <Btn look="primary" onClick={send.run}>
+          <Btn onClick={send.run}>
             {send.label}
           </Btn>
         </div>
@@ -156,7 +156,7 @@ const AuditCard = ({ work, audit, saved }: { work: WorkView; audit: Audit; saved
       {audit.note && <div className="sf-row-detail">{audit.note}</div>}
       <textarea value={text} onChange={(event) => setText(event.target.value)} aria-label={`Your answer to ${audit.name}`} placeholder="Your answer. Claude follows it in the build." />
       <div className="sf-card-actions">
-        <Btn look={audit.answer ? 'plain' : 'primary'} disabled={!text.trim() || text.trim() === audit.answer} onClick={() => updateWork(work.id, { auditAnswer: { name: audit.name, text } }).then(saved)}>
+        <Btn disabled={!text.trim() || text.trim() === audit.answer} onClick={() => updateWork(work.id, { auditAnswer: { name: audit.name, text } }).then(saved)}>
           {audit.answer && text.trim() === audit.answer ? 'Saved' : 'Answer'}
         </Btn>
       </div>
