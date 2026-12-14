@@ -23,9 +23,9 @@ All values live in `src/ui/tokens.css`.
 | Scale | Values |
 | --- | --- |
 | Spacing | `--sp-4 8 12 16 24 32 48` |
-| Text | `--text-caption` 11, `--text-small` 12, `--text-body` 13, `--text-strong` 15, `--text-section` 17, `--text-title` 22, `--text-large` 28, `--text-code` 12 |
+| Text | `--text-caption` 11, `--text-small` 12, `--text-body` 13, `--text-strong` 15, `--text-section` 17, `--text-title` 22, `--text-large` 28, `--text-code` 12, `--text-diff` 13 (lines of a diff) |
 | Weight | 400 and 600 |
-| Line height | `--lh-tight` 1.25 titles, `--lh` 1.4 normal, `--lh-text` 1.5 long text, `--lh-code` 1.6 code blocks, `--lh-diff` 2 lines of a diff |
+| Line height | `--lh-tight` 1.25 titles, `--lh` 1.4 normal, `--lh-text` 1.5 long text, `--lh-code` 1.6 code blocks, `--lh-diff` 24 px for a line of a diff |
 | Radius | `--r-small` 6 (controls), `--r-group` 10 (cards, groups), `--r-sheet` 14 (sheets), `--r-full` (pills), `--r-glyph` 2 (status shapes of a few pixels only) |
 | Surfaces | `--bg`, `--bg-side`, `--card`, `--raised` (a card on a sheet, a menu), `--inset` (code), `--control` |
 | Labels | `--text`, `--muted` (secondary), `--faint` (glyphs only, not text) |

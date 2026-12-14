@@ -6,6 +6,7 @@ import { describeSection } from '../review/sections'
 import type { FieldNote, Section } from '../review/types'
 import type { Review } from '../review/useReview'
 import { CommentThreadCard, EditBox, QuestionThreadCard } from './Comments'
+import { CodeName } from './CodeName'
 import { Composer } from './Composer'
 import { useOffer } from './pr/useOffer'
 
@@ -118,10 +119,6 @@ export const SectionView = ({
           <button className="btn" data-repeat onClick={() => onStep(-1)} disabled={position === 0} title={`Previous step${keyHint('prevStep')}`} aria-label="Previous step">
             <ArrowUpIcon size={16} />
           </button>
-          {walkInHead && <span className="muted section-count" title={`Step ${position + 1} of ${count}. ${stepsDone} of ${count} steps are fully viewed.`}>
-            {position + 1} / {count}
-            {offer.review && stepsDone < count && <span className="section-steps-done">{stepsDone} viewed</span>}
-          </span>}
           <button className="btn" data-repeat onClick={() => onStep(1)} disabled={position === count - 1} title={`Next step${keyHint('nextStep')}`} aria-label="Next step">
             <ArrowDownIcon size={16} />
           </button>
@@ -140,7 +137,7 @@ export const SectionView = ({
                 ← {back.title}
               </button>
             )}
-            <span className="section-name">{section.title}</span>
+            <span className="section-name"><CodeName text={section.title} /></span>
             {section.kind && KIND_LABEL[section.kind] && <span className="pill pill-running">{KIND_LABEL[section.kind]}</span>}
             {offer.review && section.changedSinceLastCycle && <span className="pill pill-pending">changed since last cycle</span>}
             {!detailsOpen && (
@@ -184,9 +181,17 @@ export const SectionView = ({
           </dl>
         </div>
 
-        <span className="muted section-progress">
-          {isLater ? 'changed later' : offer.review ? `${progress.done}/${progress.total} lines` : `${progress.total} line${progress.total === 1 ? '' : 's'}`}
-        </span>
+        <div className="muted section-facts-right">
+          {walkInHead && (
+            <span className="section-count" title={`Step ${position + 1} of ${count}. ${stepsDone} of ${count} steps are fully viewed.`}>
+              {position + 1} / {count}
+              {offer.review && stepsDone < count && <span className="section-steps-done">{stepsDone} viewed</span>}
+            </span>
+          )}
+          <span className="section-progress">
+            {isLater ? 'changed later' : offer.review ? `${progress.done}/${progress.total} lines` : `${progress.total} line${progress.total === 1 ? '' : 's'}`}
+          </span>
+        </div>
         {offer.review && walkInHead && (stepsDone < count || !done) && (
           <button className="btn" onClick={onMarkViewed}>
             {done ? 'Next step' : 'Viewed, next step'}
@@ -237,8 +242,8 @@ export const SectionView = ({
                     <td>
                       <InlineCode text={note.purpose} />
                     </td>
-                    <td className="fields-steps">{stepChips(note.setIn)}</td>
-                    <td className="fields-steps">{stepChips(note.readIn)}</td>
+                    <td className="fields-steps" data-label="Set in">{stepChips(note.setIn)}</td>
+                    <td className="fields-steps" data-label="Read in">{stepChips(note.readIn)}</td>
                   </tr>
                 ))}
               </tbody>

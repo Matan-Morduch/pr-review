@@ -1779,13 +1779,16 @@ export const App = () => {
             )}
             <div className="sidebar" hidden={sideHidden}>
               <div className="sidebar-top">
-                <div className="mode-switch">
-                  <button className={filesMode === 'review' ? 'mode-on' : ''} onClick={enterReview}>
-                    Steps
-                  </button>
-                  <button className={filesMode === 'files' ? 'mode-on' : ''} onClick={() => setFilesMode('files')}>
-                    Files
-                  </button>
+                <div className="sf mode-switch">
+                  <Segmented
+                    label="Steps or files"
+                    choices={[
+                      { value: 'review', label: 'Steps' },
+                      { value: 'files', label: 'Files' },
+                    ]}
+                    value={filesMode}
+                    onChange={(mode) => (mode === 'review' ? enterReview() : setFilesMode('files'))}
+                  />
                 </div>
                 <button className="icon-button" onClick={toggleSidebar} title={`Hide sidebar${keyHint('sidebar')}`} aria-label="Hide sidebar">
                   <SidebarExpandIcon size={16} />

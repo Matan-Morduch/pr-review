@@ -1,5 +1,5 @@
 import { CheckIcon, ChevronDownIcon, ChevronRightIcon, FileDiffIcon, FileDirectoryFillIcon, SearchIcon } from '@primer/octicons-react'
-import { memo, useMemo, useState } from 'react'
+import { type CSSProperties, memo, useMemo, useState } from 'react'
 import type { PrFile } from '../api'
 import { buildTree, type TreeNode } from '../lib/tree'
 
@@ -30,7 +30,7 @@ export const FileTree = memo(function FileTree({ files, progress, onSelect }: Pr
     })
 
   const renderNode = (node: TreeNode, depth: number) => {
-    const indent = { paddingLeft: 8 + depth * 8 }
+    const indent = { '--depth': depth } as CSSProperties
     if (node.type === 'dir') {
       const isClosed = closed.has(node.path)
       return (
@@ -87,7 +87,7 @@ export const FileTree = memo(function FileTree({ files, progress, onSelect }: Pr
           spellCheck={false}
         />
       </label>
-      <ul className="tree">{tree.map((node) => renderNode(node, 0))}</ul>
+      {tree.length > 0 && <ul className="tree">{tree.map((node) => renderNode(node, 0))}</ul>}
       {tree.length === 0 && <div className="tree-empty">No files match.</div>}
     </nav>
   )

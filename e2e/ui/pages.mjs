@@ -6,6 +6,12 @@ export const pagesOf = async (base) => {
   const largest = [...projects].sort((left, right) => right.prs.length - left.prs.length)[0]
   const prs = projects.flatMap((project) => project.prs)
   const [open, merged] = ['open', 'merged'].map((state) => largest.prs.find((pr) => pr.state === state) ?? prs.find((pr) => pr.state === state))
+  // A PR with a review order: the steps, their lines and what is written on them are measured there.
+  let steps
+  for (const pr of prs.filter((one) => one.state === 'open')) {
+    const { review } = await get(`/review?ref=${encodeURIComponent(`${pr.repo}#${pr.number}`)}`)
+    if ((review?.cycles?.at(-1)?.sections?.length ?? 0) > 20 && (steps = pr)) break
+  }
   const items1 = Object.fromEntries(['bug', 'task', 'idea'].flatMap((kind) => { const item = items.find((one) => one.kind === kind); return item ? [[`item-${kind}`, `/?item=${encodeURIComponent(item.id)}`]] : [] }))
   return {
     inbox: '/?at=inbox',
@@ -15,6 +21,7 @@ export const pagesOf = async (base) => {
     'item-feature': `/?item=feature:${largest.ticket}`,
     ...items1,
     ...(open ? { 'pr-open': prAt(open), 'pr-claude': prAt(open, '&tab=claude'), 'pr-github': prAt(open, '&tab=conversation') } : {}),
+    ...(steps ? { 'pr-steps': prAt(steps) } : {}),
     ...(merged ? { 'pr-merged': prAt(merged) } : {}),
   }
 }

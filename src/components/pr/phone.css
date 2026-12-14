@@ -19,14 +19,8 @@
   .pr-state .pr-split .sf-menu-list { top: auto; bottom: calc(100% + 4px); max-width: calc(100vw - 32px); }
   .pr-state .pr-split .sf-menu-list button { white-space: pre-wrap; }
   .app > .toast { bottom: calc(var(--foot, 0px) + 12px); }
-  .app:has(.composer textarea:focus) > .toast { top: calc(var(--bar) + 8px); bottom: auto; }
 
   /* The step head repeats the bar's button only where the bar does not have it. */
-  .app:not(.app-focus) .page:has(.pr-state[data-primary='next-step']) .section-head > .btn { display: none; }
-  .page > .layout .section-head .section-progress { margin-left: auto; width: auto; }
-  .app-focus .page > .layout .section-head { padding-right: var(--sp-12); }
-  .app-focus .page > .layout .section-head .section-title { padding-right: var(--sp-32); }
-  .page > .layout .section-title .section-name { white-space: normal; overflow-wrap: anywhere; }
 
   /* The first line answers above itself, the second one below itself: 44 px each, without room between the lines. */
   .pr-crumbs { row-gap: var(--sp-4); line-height: var(--lh-code); }
@@ -43,20 +37,16 @@
   :is(.cycles, .explain, .console, .pr-session) .btn { position: relative; min-height: 36px; min-width: 44px; }
   :is(.cycles, .explain, .console, .pr-session) .btn::before { content: ''; position: absolute; inset: -5px 0; }
   :is(.cycles, .pr-session, .review-status, .page > .banner) .link-button { position: relative; }
-  :is(.cycles, .pr-session, .review-status, .page > .banner) .link-button::before { content: ''; position: absolute; z-index: 1; inset: -14px -4px; }
+  :is(.cycles, .pr-session, .review-status, .page > .banner) .link-button::before { content: ''; position: absolute; z-index: 1; inset: -15px -4px; }
   .session-row, .history-toggle, .cycle-block > summary { min-height: 44px; }
   .cycle-block > summary { align-content: center; }
   .tl-commit > a { padding-block: var(--sp-12); }
   .tl-commit > .commit-sha { padding-block: var(--sp-16); }
   .pr-claude-views .sf-seg { width: 100%; }
   .pr-claude-views .sf-seg button { flex: 1 0 auto; }
-  .file-path-wrap:hover .file-path-full { display: none; }
-  .composer-key { display: none; }
-  .page .inline-comments { padding: var(--sp-8); }
 
   .app .page-console { height: calc(100dvh - var(--bar)); padding-bottom: var(--foot, 0px); }
   .console-head > .muted:not(.console-read) { display: none; }
-  .composer .sf-menu-list { min-width: 0; width: max-content; }
 
   .page .markdown-body h1 { font-size: var(--text-title); }
   .page .markdown-body h2 { font-size: var(--text-section); }
@@ -71,15 +61,4 @@
   .page .history-table.history-table td { position: relative; min-width: 0; padding: 0 0 0 76px; border: 0; white-space: normal; overflow-wrap: anywhere; }
   .page .history-table .history-reason { min-width: 0; }
   .page .history-table td::before { position: absolute; left: 0; content: attr(data-label); color: var(--muted); }
-
-  .menu { max-width: calc(100vw - 16px); }
-  .menu .menu-code { white-space: pre-wrap; overflow-wrap: anywhere; }
-  .peek-head { flex-wrap: wrap; }
-}
-[data-tapped] .add-comment { display: block; }
-[data-tapped] .code { box-shadow: inset 2px 0 0 var(--accent); }
-[data-tapped] .drill { text-decoration-style: solid; text-decoration-color: var(--accent); }
-@media (hover: none) {
-  .diff-row:not([data-tapped]) .add-comment { display: none; }
-  [data-tapped] .add-comment { width: 34px; height: 28px; left: 56px; }
 }

@@ -25,8 +25,6 @@
   --lh: 1.4;
   --lh-text: 1.5;
   --lh-code: 1.6;
-  /* Lines of a diff are read one by one, and each one is a click target. */
-  --lh-diff: 2;
 
   --bg: #1c1c1e;
   --bg-side: #232325;
@@ -69,11 +67,11 @@
   --shadow-sheet: 0 20px 60px rgb(0 0 0 / 60%);
 
   --add-line: #15301f;
-  --add-num: #1e4a2d;
+  --add-num: #1b3f28;
   --del-line: #3a1c1c;
   --del-num: #5a2725;
-  --hunk-line: #182a44;
-  --hunk-num: #24416a;
+  --hunk-line: #1d242f;
+  --hunk-num: #25303f;
   --select-view: rgb(174 124 20 / 40%);
   --select-unview: rgb(152 110 226 / 35%);
   --syntax-comment: #8b949e;
@@ -99,14 +97,14 @@
   --fs-popup: 1;
   --fs: var(--fs-all);
 }
-.file-body { --fs: calc(var(--fs-all) * var(--fs-code)); }
+.file-body, .thread-snippet, .peek-body { --fs: calc(var(--fs-all) * var(--fs-code)); }
 .inline-comments, .row-threads, .section-comments, .claude-replies, .explain-box, .fields-box, .md-doc { --fs: calc(var(--fs-all) * var(--fs-comments)); }
 .console, .console-full, .claude-chat, .sf .sf-chat { --fs: calc(var(--fs-all) * var(--fs-console)); }
 .sidebar, .drawer, .sf.sf-side, .sf .sf-side { --fs: calc(var(--fs-all) * var(--fs-side)); }
 .sheet, .sf .sf-item-main, .sf-sheet { --fs: calc(var(--fs-all) * var(--fs-popup)); }
 
 /* Named again in every part, because a variable is worked out where it is set. */
-:root, .file-body, .inline-comments, .row-threads, .section-comments, .claude-replies, .explain-box, .fields-box, .md-doc,
+:root, .file-body, .thread-snippet, .peek-body, .inline-comments, .row-threads, .section-comments, .claude-replies, .explain-box, .fields-box, .md-doc,
 .console, .console-full, .claude-chat, .sf .sf-chat, .sidebar, .drawer, .sf.sf-side, .sf .sf-side, .sheet, .sf .sf-item-main, .sf-sheet {
   --text-caption: calc(11px * var(--fs));
   --text-small: calc(12px * var(--fs));
@@ -116,4 +114,7 @@
   --text-title: calc(22px * var(--fs));
   --text-large: calc(28px * var(--fs));
   --text-code: calc(12px * var(--fs));
+  /* Lines of a diff are read one by one, and each one is a click target. */
+  --text-diff: calc(13px * var(--fs));
+  --lh-diff: calc(24px * var(--fs));
 }

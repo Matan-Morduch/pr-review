@@ -27,7 +27,10 @@ export const FoldedSteps = ({ steps, current, onPick }: { steps: StepsView; curr
   return (
     <section className="sf folded-steps">
       <button type="button" className="folded-head" aria-expanded={isOpen} onClick={toggle}>
-        <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span> {folded.length} proven mechanical · {lineText(folded.reduce((sum, { lines }) => sum + lines, 0))}
+        <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
+        <span>
+          {folded.length} proven mechanical · {lineText(folded.reduce((sum, { lines }) => sum + lines, 0))}
+        </span>
       </button>
       {isOpen && (
         <ul>
