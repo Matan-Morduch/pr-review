@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { STAGE_LABEL, STAGES, type WorkItemView } from '../itemTypes'
-import { askedRow, areaWord, groupItems, readFilters, stageLine, toggleFilter } from './workList'
+import { askedRow, areaWord, groupItems, projectPills, readFilters, stageLine, startedItem, toggleFilter, withoutMergedCount } from './workList'
 
 const item = (id: string, over: Partial<WorkItemView> = {}, who: WorkItemView['next']['who'] = 'you', tone: WorkItemView['next']['tone'] = 'you'): WorkItemView => ({
   id,
@@ -53,6 +53,24 @@ describe('the Work list', () => {
     const track = item('x').track.map((step) => (step.stage === 'review' ? { ...step, count: 4 } : step.stage === 'ship' ? { ...step, count: 1 } : step))
     expect(stageLine(item('x', { track }))).toBe('Review 4 · Ship 1')
     expect(stageLine(item('x'))).toBe('Review')
+  })
+})
+
+describe('a project row', () => {
+  it('says how many PRs are merged once, with the numbers of the sidebar', () => {
+    expect(projectPills(item('x', { prCount: 49, machine: 'dev-vm' }), '26/49 merged')).toBe('26/49 merged · dev-vm')
+    expect(projectPills(item('x', { prCount: 1 }), null)).toBe('1 PR')
+    expect(withoutMergedCount('+2 more for you · 35 merged · 1 merging')).toBe('+2 more for you · 1 merging')
+    expect(withoutMergedCount('All 159 PRs merged · 159 merged')).toBe('All 159 PRs merged')
+  })
+})
+
+describe('a ticket for you', () => {
+  it('that already is an item is opened, not started again', () => {
+    const items = [item('bug:A-1', { ticket: 'A-1' }), item('old', { ticket: 'A-2', group: 'archived' })]
+    expect(startedItem(items, 'A-1')?.id).toBe('bug:A-1')
+    expect(startedItem(items, 'A-2')).toBe(null)
+    expect(startedItem(items, 'A-3')).toBe(null)
   })
 })
 

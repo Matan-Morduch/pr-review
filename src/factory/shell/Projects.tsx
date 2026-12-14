@@ -1,7 +1,6 @@
 import { PinIcon, PinSlashIcon } from '@primer/octicons-react'
 import { type DragEvent, type KeyboardEvent, memo, type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { type Favorite, favoriteKey, moveNextTo, prRef } from '../../hub/favorites'
-import type { HubProject } from '../../hub/hub'
 import { type DropSide, sideOf } from '../../hub/projectDrag'
 import { useInbox } from '../../hub/useDesk'
 import { useFavorites } from '../../hub/useFavorites'
@@ -11,16 +10,17 @@ import { bugId, featureId } from '../ids'
 import { FILTER_PARAM } from '../inbox/projectFilter'
 import { Mark } from '../ui/kit'
 import { itemLink, placeLink, prLink } from './routes'
-import { type Current, cutSection, DEEPEST, findProjects, firstFound, isOpen, mergedText, needsOf, needsText, type Pin, projectKey, projectOfCurrent, prSaid, prsText, railStyle, type Said, saidOfPrs, sectionOf, sideProject, type SideProject, sideTitle, topProjects, type TreeAsk, treeOf, withPlanned } from './sideProjects'
+import { type Current, cutSection, DEEPEST, findProjects, firstFound, isOpen, mergedText, needsOf, needsText, type Pin, projectKey, projectOfCurrent, prSaid, prsText, railStyle, type Said, saidOfPrs, sectionOf, sideProject, type SideProject, sideTitle, topProjects, type ShownProject, type TreeAsk, treeOf, withInboxProjects } from './sideProjects'
 import { setQuery, toggleAll, toggleMerged, toggleOpen, useSideView } from './useSideView'
 import './projects.css'
 
 const nameOf = ({ ticket, title }: { ticket: string; title: string }) => (title === ticket || !title ? ticket : title)
+const linkOf = ({ ticket, untracked }: Pick<ShownProject, 'ticket' | 'untracked'>) => (untracked ? placeLink('inbox', { [FILTER_PARAM]: ticket }) : itemLink(featureId(ticket)))
 const isCurrentPr = (ref: string, current: string | null) => current !== null && ref.toLowerCase() === current.toLowerCase()
 
 /* ---------- the tree ---------- */
 
-const TreeView = memo(({ project, said, current, only = null, unfolded, mergedKey }: { project: Pick<HubProject, 'ticket' | 'title' | 'tickets' | 'prs'>; said: ReadonlyMap<string, Said>; current: string | null; only?: TreeAsk['only']; unfolded: boolean; mergedKey: string }) => {
+const TreeView = memo(({ project, said, current, only = null, unfolded, mergedKey }: { project: Pick<ShownProject, 'ticket' | 'title' | 'tickets' | 'prs' | 'untracked'>; said: ReadonlyMap<string, Said>; current: string | null; only?: TreeAsk['only']; unfolded: boolean; mergedKey: string }) => {
   const tree = useMemo(() => treeOf(project, { unfolded, current, only }), [project, unfolded, current, only])
   return (
     <ul className="sf-tree" aria-label={`PRs of ${nameOf(project)}`}>
@@ -35,7 +35,12 @@ const TreeView = memo(({ project, said, current, only = null, unfolded, mergedKe
         if (!pr)
           return (
             <li key={key} className="sf-tree-ticket" style={railStyle(place)}>
-              {ticket && (
+              {ticket && project.untracked && (
+                <p title={`Sub-ticket ${ticket.id}: ${ticket.title}`}>
+                  <span>{ticket.id}</span> {ticket.title}
+                </p>
+              )}
+              {ticket && !project.untracked && (
                 <a href={itemLink(ticket.bug ? bugId(ticket.id) : featureId(ticket.id))} title={`${ticket.bug ? 'Bug' : 'Sub-ticket'} ${ticket.id}: ${ticket.title}`}>
                   <span>{ticket.id}</span> {ticket.title}
                 </a>
@@ -76,7 +81,7 @@ const PinButton = ({ favorite, name }: { favorite: Favorite; name: string }) => 
 }
 
 interface RowProps {
-  favorite: Favorite
+  favorite: Favorite | null
   mark: ReactNode
   name: string
   under: ReactNode
@@ -104,7 +109,7 @@ const RowView = ({ favorite, mark, name, under, href, title, on, badge, open, on
       <small>{under}</small>
     </a>
     {badge}
-    <PinButton favorite={favorite} name={name} />
+    {favorite && <PinButton favorite={favorite} name={name} />}
   </div>
 )
 
@@ -128,13 +133,13 @@ const ProjectRow = memo(({ side, open, unfolded, said, current, on, only = null,
   return (
     <>
       <RowView
-        favorite={{ kind: 'ticket', id: project.ticket }}
+        favorite={project.untracked ? null : { kind: 'ticket', id: project.ticket }}
         mark={<Mark tone={tone} words={words} />}
         name={name}
         under={
           <>
             {name !== project.ticket && <span>{project.ticket} · </span>}
-            <span title={`${side.merged} of ${side.total} pull requests merged`}>{mergedText(side)}</span>
+            <span title={project.untracked ? 'You do not track it. New… › Feature › "I already work on it" does.' : `${side.merged} of ${side.total} pull requests merged`}>{mergedText(side)}</span>
             {needs.fresh > 0 && (
               <>
                 {' '}
@@ -143,8 +148,8 @@ const ProjectRow = memo(({ side, open, unfolded, said, current, on, only = null,
             )}
           </>
         }
-        href={itemLink(featureId(project.ticket))}
-        title={[full, needsText(needs)].filter(Boolean).join('\n')}
+        href={linkOf(project)}
+        title={[full, needsText(needs), project.untracked && 'Opens its rows in the Inbox'].filter(Boolean).join('\n')}
         on={on}
         badge={
           needs.blocked > 0 && (
@@ -236,9 +241,11 @@ export const Projects = memo(({ project = null, pr = null, autoFocus = false }: 
   const asked = useDeferredValue(query.trim())
   const [flipped, setFlipped] = useState<{ query: string; keys: string[] }>({ query: '', keys: [] })
   const holder = useRef<HTMLElement>(null)
-  const projects = useMemo(() => withPlanned(topProjects(hub?.projects ?? []), hub && inbox), [hub, inbox])
+  const projects = useMemo(() => withInboxProjects(topProjects(hub?.projects ?? []), hub && inbox), [hub, inbox])
   const needs = useMemo(() => needsOf(inbox), [inbox])
   const said = useMemo(() => saidOfPrs(inbox), [inbox])
+  const saidByRows = useMemo(() => saidOfPrs(inbox, true), [inbox])
+  const saidOf = (shown: ShownProject) => (shown.untracked ? saidByRows : said)
   const viewing = useMemo(() => projectOfCurrent(projects, { project, pr }), [projects, project, pr])
   const viewer = hub?.viewer ?? ''
   const section = useMemo(() => sectionOf(projects, favorites.items, needs, viewing, viewer), [projects, favorites.items, needs, viewing, viewer])
@@ -256,7 +263,7 @@ export const Projects = memo(({ project = null, pr = null, autoFocus = false }: 
 
   const row = (side: SideProject) => {
     const key = projectKey(side.project.ticket)
-    return <ProjectRow side={side} open={isOpen(view, key, viewing)} unfolded={view.unfolded.includes(key)} said={said} current={pr} on={pr === null && viewing === side.project.ticket} onToggle={toggle} />
+    return <ProjectRow side={side} open={isOpen(view, key, viewing)} unfolded={view.unfolded.includes(key)} said={saidOf(side.project)} current={pr} on={pr === null && viewing === side.project.ticket} onToggle={toggle} />
   }
   const rows = (list: SideProject[], label: string) =>
     list.length > 0 && (
@@ -293,7 +300,7 @@ export const Projects = memo(({ project = null, pr = null, autoFocus = false }: 
   const enter = () => {
     const first = firstFound(found ?? [])
     if (!first) return
-    if ('project' in first) return openPage(itemLink(featureId(first.project)))
+    if ('project' in first) return openPage(linkOf(first.project))
     const [repo, number] = first.pr.split('#')
     openPage(prLink(repo, Number(number)))
   }
@@ -330,7 +337,7 @@ export const Projects = memo(({ project = null, pr = null, autoFocus = false }: 
               const open = opens !== flips.includes(key)
               return (
                 <li key={key} data-project={side.project.ticket}>
-                  <ProjectRow side={side} open={open} only={only} unfolded={view.unfolded.includes(key)} said={said} current={pr} on={pr === null && viewing === side.project.ticket} onToggle={flip} />
+                  <ProjectRow side={side} open={open} only={only} unfolded={view.unfolded.includes(key)} said={saidOf(side.project)} current={pr} on={pr === null && viewing === side.project.ticket} onToggle={flip} />
                   {!open && inside > 0 && <p className="sf-side-note sf-side-inside">{prsText(inside)} found in it</p>}
                 </li>
               )

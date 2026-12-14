@@ -5,8 +5,9 @@ import { barOf, featureParts, type FeatureParts, waitCandidate, waitingReviewsOf
 import { type Candidate, type ChildItem, type ChildStage, type ItemDetail, type ItemGroup, type ItemTone, type NextMove, type WorkItemView, type WorkKindName } from './itemTypes'
 import { bugTicketsOf, findingsOf, prFactsOf, ticketIn, type WorkFacts, type World, worldIds } from './itemWorld'
 import { stageOfWork, workCandidate } from './itemWork'
-import { earliestStage, nextOf, prHref, stageOfPr, trackOf, viewOfPr } from './stage'
+import { earliestStage, nextOf, prHref, pullId, stageOfPr, trackOf, viewOfPr } from './stage'
 import { stateOfPr } from './outsidePrs'
+import { toneOfPr } from './prTone'
 import type { Job } from '../hub/jobs'
 
 export interface Items {
@@ -180,6 +181,9 @@ export const readItems = (world: World): Items => {
     const stage = feature.finished && !under.openBug ? 'done' : earliestStage([open, ...(open === 'done' ? [pulled as ChildStage] : [])])
     const settled = stage === 'done' && !feature.finished ? 'close' : stage
     const closing: Candidate[] = settled === 'close' && candidates.length === 0 && feature.waitingOn.length === 0 ? [{ who: 'you', stage: 'close', urgency: 2, what: 'close it', sub: feature.hasStack ? 'every PR is merged and checked' : '', action: { label: 'Close…', do: 'close' } }] : []
+    // The PRs of its bugs have their own items, but they count as work of the project, as in the sidebar.
+    const listed = new Set(feature.rows.map((row) => row.id))
+    const ofBugs = (project?.prs ?? []).filter((pr) => pr.state !== 'closed' && !listed.has(pullId(pr)))
     const others: Candidate[] = feature.waitingOn.length > 0 && !candidates.some((candidate) => candidate.who === 'you' || candidate.who === 'app') ? [{ who: 'others', stage: 'close', urgency: 2, what: feature.waitingOn.join(' · ') }] : []
     return {
       stage: settled,
@@ -192,8 +196,8 @@ export const readItems = (world: World): Items => {
       updatedAt: item?.updatedAt ?? null,
       source: project && !item ? 'started outside the app' : null,
       error: project?.error ?? null,
-      prCount: feature.rows.filter((row) => row.kind === 'pr').length,
-      tones: feature.rows.map((row) => row.tone),
+      prCount: feature.rows.filter((row) => row.kind === 'pr').length + ofBugs.length,
+      tones: [...feature.rows.map((row) => row.tone), ...ofBugs.map(toneOfPr)],
       children: under.children,
     }
   }

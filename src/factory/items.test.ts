@@ -82,6 +82,14 @@ describe('a stack of 7', () => {
     ])
   })
 
+  test('the PRs of its bugs count too, as in the sidebar; closed ones do not', () => {
+    const extra = [{ ...seven[0], number: 80, bug: true }, { ...seven[0], number: 81, state: 'closed' as const, status: 'closed' as const, bug: true }]
+    const view = item({ projects: [project([...seven, ...extra])] })
+    expect(view.rows).toHaveLength(7)
+    expect(view.prCount).toBe(8)
+    expect(view.bar[0]).toEqual({ tone: 'done', count: 2 })
+  })
+
   test('behind its parent: the plan names each step', () => {
     expect(found.behind?.plan.map((step) => [step.label, step.onto])).toEqual([
       ['S4 #4', 'S3 #3'],

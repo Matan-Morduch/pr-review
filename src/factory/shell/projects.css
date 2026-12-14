@@ -31,8 +31,9 @@
 .sf-tree-number, .sf-tree-ticket, .sf-tree-level { color: var(--sf-muted); }
 .sf-tree-level { font-size: 0.82em; border: 1px solid #58585c; border-radius: 4px; padding: 0 3px; margin-right: 3px; }
 .sf-tree-ticket { padding-right: 6px; }
-.sf-tree-ticket > a { display: block; padding: 4px 0 1px; color: inherit; font-size: 0.93em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: none; }
-.sf-tree-ticket > a > span { font-weight: 600; }
+.sf-tree-ticket > p { margin: 0; }
+.sf-tree-ticket > :is(a, p) { display: block; padding: 4px 0 1px; color: inherit; font-size: 0.93em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: none; }
+.sf-tree-ticket > * > span { font-weight: 600; }
 .sf-tree-ticket > a:hover { color: var(--sf-text); }
 .sf-tree-merged { display: flex; align-items: center; gap: 4px; margin-left: 16px; padding: 3px 6px 3px 0; color: var(--sf-muted); min-height: 24px; }
 .sf-tree-merged:hover { color: var(--sf-text); }
@@ -55,6 +56,6 @@
   .sf-side-caret { min-height: 36px; font-size: 1.2em; }
   .sf-side-pin { opacity: 1; width: 36px; height: 32px; background: transparent; }
   .sf-side-row small { padding-right: 34px; }
-  .sf-tree-pr, .sf-tree-ticket > a { padding-block: 8px; }
+  .sf-tree-pr, .sf-tree-ticket > :is(a, p) { padding-block: 8px; }
   .sf-tree-merged, .sf-side-more { min-height: 40px; }
 }
