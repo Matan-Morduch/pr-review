@@ -48,7 +48,7 @@ export const recordOf = (events: readonly AppEvent[], project: string, action: A
   if (offered + runs === 0) return null
   const wrong = dismissed + Object.values(bad).reduce((sum, count) => sum + count, 0)
   const canPromote = level === 'ask' && rowOf(action).levels.includes('self') && runs >= PROMOTE_AFTER && wrong * PROMOTE_AFTER <= runs
-  const head = [offered > 0 && `${accepted} of ${offered} accepted`, byItself > 0 && `${byItself} by itself`].filter(Boolean).join(', ')
+  const head = [offered > 0 && `${accepted} of ${offered} accepted`, byItself > 0 && `ran ${byItself} ${byItself === 1 ? 'time' : 'times'} by itself`].filter(Boolean).join(', ')
   return { accepted, dismissed, byItself, bad, canPromote, text: READS.has(action) ? head : `${head}, ${badText(bad)}` }
 }
 

@@ -24,7 +24,12 @@ describe('recordOf', () => {
 
   it('counts a move you undid', () => {
     const moved = event('ticket.moved', { action: 'move' })
-    expect(recordOf([event(AUTOPILOT_RUN, { action: 'move' }), moved, event('undone', { of: moved.id })], 'ANCR-1', 'move', 'self')?.text).toBe('1 by itself, 1 undone by you')
+    expect(recordOf([event(AUTOPILOT_RUN, { action: 'move' }), moved, event('undone', { of: moved.id })], 'ANCR-1', 'move', 'self')?.text).toBe('ran 1 time by itself, 1 undone by you')
+  })
+
+  it('says what you accepted apart from what ran by itself', () => {
+    const runs = [event(PROPOSAL_ACCEPTED, { action: 'check-demo' }), event(AUTOPILOT_RUN, { action: 'check-demo' }), event(AUTOPILOT_RUN, { action: 'check-demo' })]
+    expect(recordOf(runs, 'ANCR-1', 'check-demo', 'self')?.text).toBe('1 of 1 accepted, ran 2 times by itself')
   })
 })
 
