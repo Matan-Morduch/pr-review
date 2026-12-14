@@ -18,6 +18,7 @@ import { LeadAsks } from './LeadAsksPanel'
 import { firstSentence } from '../../lib/firstSentence'
 import type { StackRow } from '../itemTypes'
 import { sinceThen } from './sinceThen'
+import { splitStep } from './chatLines'
 import { chatDraft, useKept, useKeptText } from './store'
 
 export interface ItemChat {
@@ -47,7 +48,12 @@ const linesOf = (chat: ItemChat, work: WorkView | null, project: OrchestratorVie
   if (chat.via === 'bug') return chatOf(chat.bug ?? '', jobs).flatMap((turn): Line[] => [{ id: `${turn.id}:q`, me: true, text: turn.question, at: turn.at }, ...(turn.answer === null ? [] : [{ id: `${turn.id}:a`, me: false, text: turn.answer, at: turn.at, failed: turn.state === 'failed' }])])
   const fromApp = new Set((project?.messages ?? []).filter((message) => message.fromApp).map((message) => message.at))
   const asks = new Map((chat.via === 'work' ? [] : (project?.messages ?? [])).filter((message) => message.actions?.length || message.handoffs?.length).map((message) => [message.at, message]))
-  return sharedThread(work?.messages ?? [], chat.via === 'work' ? [] : (project?.messages ?? [])).map((line, at) => ({ id: `${line.at}:${at}`, me: line.role === 'me', text: line.text === IDEA_OPENING && work ? work.notes || work.title : line.text, at: line.at, failed: line.failed, side: line.side, app: line.role === 'me' && line.fromProject && fromApp.has(line.at), asks: line.fromProject && line.role === 'claude' ? asks.get(line.at) : undefined }))
+  return sharedThread(work?.messages ?? [], chat.via === 'work' ? [] : (project?.messages ?? []))
+    .map((line, at): Line => ({ id: `${line.at}:${at}`, me: line.role === 'me', text: line.text === IDEA_OPENING && work ? work.notes || work.title : line.text, at: line.at, failed: line.failed, side: line.side, app: line.role === 'me' && line.fromProject && fromApp.has(line.at), asks: line.fromProject && line.role === 'claude' ? asks.get(line.at) : undefined }))
+    .flatMap((line) => {
+      const split = line.me ? splitStep(line.text, STEPS) : null
+      return split ? [{ ...line, id: `${line.id}:step`, text: split.step }, { ...line, text: split.said }] : [line]
+    })
 }
 
 const titleOf = (chat: ItemChat, ticket: string | null) => (chat.via === 'bug' ? (/^[A-Z][A-Z0-9]*-\d+$/.test(chat.bug ?? '') ? `Claude · session of ${chat.bug}` : 'Claude · answers only, changes nothing') : chat.via === 'work' ? 'Claude' : `Claude · lead of ${ticket ?? chat.project}`)

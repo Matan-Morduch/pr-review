@@ -75,8 +75,14 @@ export const parseTaskReport = (answer: string): TaskReport | null => {
 
 export type TaskStepState = StepView['state'] | 'waiting'
 
+// The step Claude is on or waits at: the first open one after the last step it reported done (-1 when none is left).
+export const waitingStep = (plan: readonly TaskStep[], reached: Record<string, string>): number => {
+  const last = plan.findLastIndex((step) => step.id in reached)
+  return plan.findIndex((step, index) => index > last && !(step.id in reached))
+}
+
 export const taskSteps = (plan: readonly TaskStep[], reached: Record<string, string>, run: 'running' | 'done' | 'failed' | 'idle', report: TaskReport | null): (Omit<StepView, 'state'> & { state: TaskStepState })[] => {
-  const firstOpen = plan.findIndex((step) => !(step.id in reached))
+  const firstOpen = waitingStep(plan, reached)
   const finished = report?.status === 'done' && run !== 'running'
   return plan.map((step, index) => {
     const base = { key: step.id, label: step.title, note: reached[step.id] ?? '' }

@@ -1,6 +1,7 @@
 import { decisionsOf, type DecisionScope, openDecisions, unsentDecisions } from '../work/decisions'
 import { openAudits } from '../work/buildGate'
 import { commandRunOf } from '../work/runAsYou'
+import { waitingStep } from '../work/task'
 import { STEP_LABEL, type WorkItem } from '../work/work'
 import type { WorkFacts } from './itemWorld'
 import type { Candidate, ChildStage, ItemAction } from './itemTypes'
@@ -125,9 +126,9 @@ const taskWork = (item: WorkFacts): Candidate | null => {
   if (report?.status === 'waiting') {
     const command = commandRunOf(task)
     if (command?.status === 'running') return { ...base, who: 'app', stage: 'build', urgency: 0, what: 'run the command you allowed', action: act('Watch', 'watch') }
-    const at = task.plan.findIndex((step) => !(step.id in task.reached))
-    const step = at < 0 ? 'it' : `step ${at + 1}`
-    return { ...base, who: 'you', stage: 'build', urgency: 0, what: `${step} needs your yes`, sub: report.runAsYou ? 'It runs a command as you' : report.waitingFor, action: report.runAsYou ? act('See the command', 'run-as-you') : (report.options?.length ?? 0) > 0 ? act('Choose', 'run-as-you') : act('Yes, go on', 'go-on') }
+    const at = waitingStep(task.plan, task.reached)
+    const choice = !report.runAsYou && (report.options?.length ?? 0) > 0
+    return { ...base, who: 'you', stage: 'build', urgency: 0, what: choice ? 'choose how to go on' : `${at < 0 ? 'it' : `step ${at + 1}`} needs your yes`, sub: report.runAsYou ? 'It runs a command as you' : report.waitingFor, action: report.runAsYou ? act('See the command', 'run-as-you') : (report.options?.length ?? 0) > 0 ? act('Choose', 'run-as-you') : act('Yes, go on', 'go-on') }
   }
   if (report?.status === 'blocked') return { ...base, who: 'you', stage: 'build', urgency: 0, tone: 'stopped', what: 'it is stuck', sub: report.summary.split('\n')[0], action: act('Tell Claude how', 'reply') }
   if (report?.status === 'done') return null

@@ -305,6 +305,9 @@ describe('an idea and a task', () => {
     expect(task({})).toMatchObject({ stage: 'decide', next: { text: 'Next: you, approve the plan', sub: '2 steps · 1 asks you first' } })
     const report = { status: 'waiting', summary: '', waitingFor: 'a login', tested: '', logs: '', prUrl: null, ticket: null }
     expect(task({ approvedAt: ago(1), reached: { s1: '' }, report })).toMatchObject({ stage: 'build', next: { text: 'Next: you, step 2 needs your yes' } })
+    // A question with options is a choice, not a yes; and a step after the last one done is never "step 1".
+    const options = [{ key: '1', label: 'Split it', detail: '' }]
+    expect(task({ approvedAt: ago(1), reached: { s2: '' }, report: { ...report, waitingFor: 'What next?', options } })).toMatchObject({ next: { text: 'Next: you, choose how to go on', sub: 'What next?', action: { label: 'Choose' } } })
     expect(task({ approvedAt: ago(1), reached: { s1: '' }, report: { ...report, runAsYou: undefined, options: [{ key: '1', label: 'Keep both', detail: '' }] } }).next.action).toMatchObject({ label: 'Choose' })
     expect(task({ approvedAt: ago(1), report: { ...report, status: 'done', prUrl: `https://github.com/${REPO}/pull/12` } })).toMatchObject({ stage: 'review', next: { text: 'Next: you, review #12' } })
   })
