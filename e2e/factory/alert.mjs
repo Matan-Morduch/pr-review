@@ -2,7 +2,7 @@
 import { addPr, answers, changeWorld, json, outward } from '../answers.mjs'
 import { startFlow } from './scene.mjs'
 
-const found = { alert: { summary: 'The save of the payout settings fails.', why: 'The bank form sends the routing number as a number, so a leading 0 is dropped and the save fails.', confidence: 'sure', timeline: [], cause: 'BankForm.tsx:112', checked: '', next: 'ticket', reply: 'Fixed: the form keeps the leading 0 now.', slug: 'routing', actions: [], evidence: [], notChecked: '' } }
+const found = { alert: { summary: 'The save of the payout settings fails.', why: 'The bank form sends the routing number as a number, so a leading 0 is dropped and the save fails.', confidence: 'sure', timeline: [], cause: 'BankForm.tsx:112', checked: '', next: 'ticket', area: 'frontend', reply: 'Fixed: the form keeps the leading 0 now.', slug: 'routing', actions: [], evidence: [], notChecked: '' } }
 answers([
   { match: 'Step: investigate and assess', delayMs: 2500, text: json('Frontend, confident. Someone who owns this screen should take it.', found) },
   { match: 'Step: create the Linear ticket', text: json('Created ANCR-9141.', { created: 'ANCR-9141' }) },
@@ -36,6 +36,9 @@ await scene('It waits in the Inbox under New for you, and you open it', async ()
   await see(/from Slack #production/, head)
 })
 await scene('It is investigated read-only on the investigations machine, with 👀 on the alert', async () => {
+  await page.getByRole('link', { name: 'Open the alert' }).waitFor()
+  await page.getByRole('button', { name: 'Add a note for Claude…' }).click()
+  await page.getByLabel('A note for Claude').fill('It started after the Tuesday deploy')
   await next.getByRole('button', { name: 'Investigate' }).click()
   await see(/Next by itself: investigate, read-only/, next)
   await see(/on anchor-mac/, next)
@@ -43,7 +46,10 @@ await scene('It is investigated read-only on the investigations machine, with �
 })
 await scene('Frontend, confident: Fix it here, Hand over, or Not a bug', async () => {
   await see('Next: you, decide', next)
-  for (const name of ['Fix it here', 'Not a bug', 'Hand over']) await next.getByRole('button', { name }).waitFor()
+  if (!outward().some((entry) => /It started after the Tuesday deploy/.test(entry.prompt ?? ''))) throw new Error('the note did not go along')
+  await see(/Claude suggests a ticket/, next)
+  await see('The save of the payout settings fails.', page.getByLabel('The alert'))
+  for (const name of ['Fix it here', 'Not a bug', 'Hand over', 'Draft a ticket']) await next.getByRole('button', { name }).waitFor()
   const cause = page.getByLabel('Cause', { exact: true })
   await see('frontend', cause)
   await see('confident', cause)

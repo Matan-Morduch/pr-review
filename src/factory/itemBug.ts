@@ -145,10 +145,21 @@ export const bugParts = (world: World, bug: BugTicket, project: string): BugPart
   return done(auto ? { who: 'app', stage: 'understand', urgency: 1, what: 'investigate it', sub: 'starts within a minute' } : { who: 'you', stage: 'understand', urgency: 2, what: 'start the investigation', action: act('Investigate', 'start') })
 }
 
-const AREA: Record<string, Finding['area']> = { fix: 'backend', ticket: 'frontend' }
-
 export const findingOfAlert = (item: WorkFacts): Finding | null =>
-  item.alert ? { area: AREA[item.alert.next] ?? 'unclear', sure: item.alert.confidence === 'sure', summary: item.alert.why || item.alert.cause || item.alert.summary, example: '', at: item.step?.finishedAt ?? null, ...unsure(item.alert.confidence === 'sure', item.alert.cause ? [{ cause: item.alert.cause, evidence: (item.alert.evidence ?? []).map((entry) => entry.fact).join(' · ') }] : [], item.alert.notChecked ?? '') } : null
+  item.alert ? { area: item.alert.area ?? 'unclear', sure: item.alert.confidence === 'sure', summary: item.alert.why || item.alert.cause || item.alert.summary, example: '', at: item.step?.finishedAt ?? null, ...unsure(item.alert.confidence === 'sure', item.alert.cause ? [{ cause: item.alert.cause, evidence: (item.alert.evidence ?? []).map((entry) => entry.fact).join(' · ') }] : [], item.alert.notChecked ?? '') } : null
+
+const SUGGESTS: Partial<Record<string, string>> = { fix: 'Claude suggests a fix', ticket: 'Claude suggests a ticket', idea: 'Claude suggests to think it through first' }
+
+// Claude says what it would do with an alert. That comes first, and the other ways stay next to it.
+const alertChoices = (finding: Finding, next: string, hasTicket: boolean): Pick<Candidate, 'stage' | 'what' | 'sub' | 'action' | 'more'> => {
+  if (!finding.sure) return choices(finding, null)
+  const fix = act('Fix it here', 'fix')
+  const over = act('Hand over', 'hand-over')
+  const no = act('Not a bug', 'not-a-bug')
+  const draft = hasTicket ? [] : [act('Draft a ticket', 'draft-ticket')]
+  const [action, ...more] = next === 'ticket' ? [...draft, fix, over, no] : next === 'idea' ? [act('Turn into an idea', 'to-idea'), fix, ...draft, over, no] : [fix, ...draft, over, no]
+  return { stage: 'decide', what: 'decide', sub: [SUGGESTS[next], finding.area === 'unclear' ? '' : finding.area].filter(Boolean).join(' · '), action, more }
+}
 
 // An alert has no ticket yet, or its ticket is under no project, so only its own file says where it stands.
 export const alertParts = (world: World, item: WorkFacts, ticket: { state: string; stateType: string } | null): BugParts => {
@@ -186,7 +197,8 @@ export const alertParts = (world: World, item: WorkFacts, ticket: { state: strin
   // Claude found no cause and had no link to start from: the link is what it needs.
   if (!finding.sure && !finding.causes && item.links.length === 0) return out({ who: 'you', stage: 'understand', urgency: 0, what: 'add the link to the alert', sub: 'Claude could not find the alert without it', at: finding.at, action: act('Add the link', 'context'), more: [act('Look deeper', 'look-into'), act('Not a bug', 'not-a-bug')] })
   if (item.alert?.next === 'nothing' && finding.sure) return out({ who: 'you', stage: 'decide', urgency: 0, what: 'close it: Claude says it is not a bug', sub: item.alert.summary, at: finding.at, action: act('Not a bug', 'not-a-bug'), more: [act('Fix it here', 'fix'), act('Hand over', 'hand-over')] })
-  return out({ who: 'you', urgency: 0, at: finding.at, ...choices(finding, null) })
+  if (item.ticketDraft && !item.ticket) return out({ who: 'you', stage: 'decide', urgency: 1, what: 'read the ticket draft', sub: 'nothing is sent yet', action: act('Open the draft', 'review-draft'), more: [act('Fix it here', 'fix')] })
+  return out({ who: 'you', urgency: 0, at: finding.at, ...alertChoices(finding, item.alert?.next ?? '', item.ticket !== null) })
 }
 
 export const findingParts = (found: DevtestFinding): BugParts => ({

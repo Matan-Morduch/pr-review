@@ -34,6 +34,7 @@ export type ActionName =
   | 'run-as-you'
   | 'cards'
   | 'draft-ticket'
+  | 'to-idea'
   | 'review-draft'
   | 'watch'
   | 'retry'
@@ -126,6 +127,15 @@ export interface ChildItem {
   isNew: boolean
 }
 
+// A pull request of a bug. The author is there only for a teammate's.
+export interface BugPr {
+  number: number
+  title: string
+  href: string
+  state: 'open' | 'closed' | 'merged'
+  author: string | null
+}
+
 export interface TicketRow {
   id: string
   title: string
@@ -174,5 +184,7 @@ export interface ItemDetail extends WorkItemView {
   behind: { plan: { label: string; number: number; onto: string }[]; repo: string } | null
   children: ChildItem[]
   tickets: TicketRow[]
+  prs: BugPr[]
+  people: { assignee: string | null; creator: string | null } | null
   waitingReviews: number
 }

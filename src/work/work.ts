@@ -156,6 +156,8 @@ export interface AlertFindings {
   cause: string
   checked: string
   next: 'fix' | 'ticket' | 'idea' | 'nothing'
+  // Where the fix belongs, only when Claude said it.
+  area?: 'backend' | 'frontend'
   reply: string
   slug: string
   why?: string
@@ -567,6 +569,7 @@ export const parseAlert = (answer: string): AlertFindings | null => {
     cause: str(alert.cause, 3000),
     checked: str(alert.checked, 2000),
     next,
+    ...(alert.area === 'backend' || alert.area === 'frontend' ? { area: alert.area } : {}),
     reply: str(alert.reply, 2000),
     slug: /^[a-z0-9][a-z0-9-]{1,59}$/.test(slug) ? slug : 'alert',
     why: str(alert.why, 3000),

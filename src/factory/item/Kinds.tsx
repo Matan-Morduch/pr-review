@@ -7,11 +7,14 @@ import { taskSteps } from '../../work/task'
 import { readTicketEdit, saveTicketEdit } from '../../work/ticketDraftEdit'
 import type { Finding } from '../itemBug'
 import type { ItemAction, ItemTone } from '../itemTypes'
-import { Btn, Group, Label, Pill, Row, Sheet } from '../ui/kit'
+import { Btn, Group, LinkBtn, Label, Pill, Row, Sheet } from '../ui/kit'
 import { useKept } from './store'
+import { slackHref } from '../../lib/slackLink'
+import { prHref } from '../stage'
+import { withNote } from './Note'
 import { copyText } from '../../lib/copyText'
 
-const WaysForward = ({ finding, act }: { finding: Finding; act: (action: ItemAction) => unknown }) => {
+const WaysForward = ({ finding, ticket, act }: { finding: Finding; ticket: boolean; act: (action: ItemAction) => unknown }) => {
   const way = (label: string, name: ItemAction['do'], data?: Record<string, string>) => <Btn onClick={() => act({ label, do: name, ...(data ? { data } : {}) })}>{label}</Btn>
   return (
     <Group label="Ways forward">
@@ -20,17 +23,18 @@ const WaysForward = ({ finding, act }: { finding: Finding; act: (action: ItemAct
         <Row key={cause} tone="waiting" title={`Cause ${at + 1}: ${cause}`} detail={evidence} actions={way('Fix this cause', 'fix', { cause })} />
       ))}
       {!finding.causes?.length && <Row tone="waiting" title="Fix it with what is known" actions={way('Fix it here', 'fix')} />}
+      {ticket && <Row tone="waiting" title="Make it a ticket" detail="Claude drafts it, you read it and create it" actions={way('Draft a ticket', 'draft-ticket')} />}
       <Row tone="waiting" title="Hand over to a teammate" actions={way('Hand over', 'hand-over')} />
       <Row tone="waiting" title="Not a bug" actions={way('Not a bug', 'not-a-bug')} />
     </Group>
   )
 }
 
-export const FindingCard = ({ finding, act }: { finding: Finding; act?: (action: ItemAction) => unknown }) => (
+export const FindingCard = ({ finding, ticket = false, act }: { finding: Finding; ticket?: boolean; act?: (action: ItemAction) => unknown }) => (
   <section className="sf-card" aria-label="Cause">
     <div className="sf-section-head">
       <h3>{finding.sure ? 'Cause' : 'Claude is not sure'}</h3>
-      <Pill tone="moving">{finding.area}</Pill>
+      {(finding.area !== 'unclear' || !finding.sure) && <Pill tone="moving">{finding.area === 'unclear' ? 'area unclear' : finding.area}</Pill>}
       <Pill tone={finding.sure ? 'done' : 'you'}>{finding.sure ? 'confident' : 'not sure'}</Pill>
     </div>
     <MarkdownDoc text={finding.summary} />
@@ -40,7 +44,7 @@ export const FindingCard = ({ finding, act }: { finding: Finding; act?: (action:
         <MarkdownDoc text={finding.example} />
       </details>
     )}
-    {act && !finding.sure && <WaysForward finding={finding} act={act} />}
+    {act && !finding.sure && <WaysForward finding={finding} ticket={ticket} act={act} />}
   </section>
 )
 
@@ -140,9 +144,14 @@ export const DraftSheet = ({ work, onClose, saved }: { work: WorkView; onClose: 
   )
 }
 
+const prOfUrl = (url: string) => {
+  const found = /github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(url)
+  return found ? prHref({ repo: found[1], number: Number(found[2]) }) : url
+}
+
 const STEP_TONE: Record<string, ItemTone> = { done: 'done', now: 'moving', failed: 'stopped', waiting: 'you', next: 'waiting' }
 
-export const TaskPlan = ({ work, saved, act }: { work: WorkView; saved: () => Promise<void>; act: (run: () => Promise<unknown>) => Promise<unknown> }) => {
+export const TaskPlan = ({ work, note, saved, act }: { note: string; work: WorkView; saved: () => Promise<void>; act: (run: () => Promise<unknown>) => Promise<unknown> }) => {
   const [edits, setEdits] = useKept(`work:${work.id}`, 'plan-edits', '')
   const task = work.task
   if (!task) return null
@@ -153,36 +162,6 @@ export const TaskPlan = ({ work, saved, act }: { work: WorkView; saved: () => Pr
   const run = commandRunOf(task)
   return (
     <>
-      <Label>Plan</Label>
-      <ol className="sf-group sf-lines" aria-label="Plan">
-        {steps.map((step, at) => (
-          <Row key={step.key} tone={STEP_TONE[step.state]} title={`${at + 1}. ${step.label}`} detail={firstSentence(step.note || task.plan[at]?.detail || '')} more={step.note || task.plan[at]?.detail || ''} actions={task.plan[at]?.asksFirst && <Pill tone="you">asks you first</Pill>} />
-        ))}
-      </ol>
-      {Object.keys(task.found).length > 0 && !task.approvedAt && <div className="sf-muted">Claude found: {Object.entries(task.found).map(([key, value]) => `${key} ${value}`).join(' · ')}</div>}
-      {task.questions.length > 0 && !task.approvedAt && (
-        <section className="sf-card">
-          <h3>Claude asks</h3>
-          <ul>
-            {task.questions.map((question) => (
-              <li key={question}>{question}</li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {!task.approvedAt && !work.running && (
-        <section className="sf-card">
-          <label className="sf-field">
-            <span className="sf-muted">Change the plan, or add something Claude should know</span>
-            <textarea value={edits} onChange={(event) => setEdits(event.target.value)} aria-label="Changes to the plan" />
-          </label>
-          <div className="sf-card-actions">
-            <Btn disabled={!edits.trim()} onClick={() => act(() => runWorkStep(work.id, { step: 'task-plan', context: edits }).then(() => setEdits('')))}>
-              Ask for a new plan
-            </Btn>
-          </div>
-        </section>
-      )}
       {asked && (
         <section className="sf-card" id="run-as-you" aria-label="Run as you">
           <div className="sf-section-head">
@@ -213,7 +192,7 @@ export const TaskPlan = ({ work, saved, act }: { work: WorkView; saved: () => Pr
                 title={option.label}
                 pill={task.report?.recommended === option.key && <Pill tone="moving">Recommended</Pill>}
                 detail={option.detail}
-                actions={<Btn onClick={() => act(() => runWorkStep(work.id, { step: 'task-run', approve: `${task.report?.waitingFor || 'the next step'} Matan chose: ${option.label}` }))}>Choose</Btn>}
+                actions={<Btn onClick={() => act(() => withNote(note, async (context) => (await runWorkStep(work.id, { step: 'task-run', approve: `${task.report?.waitingFor || 'the next step'} Matan chose: ${option.label}`, context }), true)))}>Choose</Btn>}
               />
             ))}
           </ul>
@@ -225,9 +204,16 @@ export const TaskPlan = ({ work, saved, act }: { work: WorkView; saved: () => Pr
           <pre className="sf-code">{run.output.slice(-4000) || '(no output)'}</pre>
         </details>
       )}
-      {task.report && task.report.status !== 'waiting' && (
+      {task.report && (
         <section className="sf-card" aria-label="Report">
-          <h3>Report</h3>
+          <div className="sf-section-head">
+            <h3>{task.report.status === 'waiting' ? 'So far' : 'Report'}</h3>
+            {task.report.prUrl && (
+              <div className="sf-right">
+                <LinkBtn href={prOfUrl(task.report.prUrl)}>Open the PR</LinkBtn>
+              </div>
+            )}
+          </div>
           <MarkdownDoc text={task.report.summary} />
           {task.report.tested && (
             <div className="sf-row-detail">
@@ -242,24 +228,55 @@ export const TaskPlan = ({ work, saved, act }: { work: WorkView; saved: () => Pr
           )}
         </section>
       )}
+      <Label>Plan</Label>
+      <ol className="sf-group sf-lines" aria-label="Plan">
+        {steps.map((step, at) => (
+          <Row key={step.key} tone={STEP_TONE[step.state]} title={`${at + 1}. ${step.label}`} detail={firstSentence(step.note || task.plan[at]?.detail || '')} more={step.note || task.plan[at]?.detail || ''} actions={task.plan[at]?.asksFirst && <Pill tone="you">asks you first</Pill>} />
+        ))}
+      </ol>
+      {Object.keys(task.found).length > 0 && !task.approvedAt && <div className="sf-muted">Claude found: {Object.entries(task.found).map(([key, value]) => `${key} ${value}`).join(' · ')}</div>}
+      {task.questions.length > 0 && !task.approvedAt && (
+        <section className="sf-card">
+          <h3>Claude asks</h3>
+          <ul>
+            {task.questions.map((question) => (
+              <li key={question}>{question}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {!task.approvedAt && !work.running && (
+        <section className="sf-card">
+          <label className="sf-field">
+            <span className="sf-muted">Change the plan, or add something Claude should know</span>
+            <textarea value={edits} onChange={(event) => setEdits(event.target.value)} aria-label="Changes to the plan" />
+          </label>
+          <div className="sf-card-actions">
+            <Btn disabled={!edits.trim()} onClick={() => act(() => runWorkStep(work.id, { step: 'task-plan', context: edits }).then(() => setEdits('')))}>
+              Ask for a new plan
+            </Btn>
+          </div>
+        </section>
+      )}
     </>
   )
 }
 
 export const AlertCard = ({ work, source }: { work: WorkView; source: string | null }) => {
-  const thread = work.links.find((link) => link.kind === 'slack')
+  const thread = work.links.find((link) => link.kind === 'slack')?.url
   if (!thread || work.archived) return null
   return (
     <section className="sf-card" aria-label="The alert">
       <div className="sf-section-head">
+        {work.alert?.summary ? <h3>In short</h3> : null}
         <span className="sf-muted">{source ?? 'from Slack'}</span>
         <div className="sf-right">
-          <a className="sf-btn ghost" href={thread.url} target="_blank" rel="noreferrer">
+          <a className="sf-btn ghost" href={slackHref(thread)} target={slackHref(thread) === thread ? '_blank' : undefined} rel="noreferrer">
             Open the alert
           </a>
         </div>
       </div>
-      <div>{work.title}</div>
+      {work.alert?.summary ? <MarkdownDoc text={work.alert.summary} /> : <div>{work.title}</div>}
       {!work.alert && work.running && <div className="sf-row-detail">Claude adds 👀 to it first, so the channel sees that someone is on it. That is all it writes.</div>}
     </section>
   )

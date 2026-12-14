@@ -15,6 +15,9 @@ await scene('A bug that is understood can still be investigated again', async ()
   await page.getByRole('button', { name: 'Investigate again' }).click()
   await page.locator('.sf-next').getByText(/Next by itself/).waitFor({ timeout: 10_000 })
 })
+await scene('Its page names who reported it', async () => {
+  await see(/reported by Quinn Tester/, page.locator('.sf-item-head'))
+})
 await scene('A pasted screenshot goes along with new work, and with what is there', async () => {
   const paste = (label) =>
     page.getByLabel(label, { exact: false }).first().evaluate((box) => {

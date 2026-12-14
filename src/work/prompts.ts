@@ -285,10 +285,11 @@ const ALERT_FIELDS = [
   '- cause: the technical detail behind why, for an engineer.',
   '- checked: what you looked at. notChecked: what you could not check and why.',
   '- confidence: sure only when the database or logs confirm the cause.',
+  '- area: where a code fix belongs: "backend" (Go services) or "frontend" (frontend packages and TypeScript services). Leave it empty when it is neither, such as a data repair.',
 ].join('\n')
 
 const ALERT_JSON =
-  '{"alert": {"summary": "", "why": "", "actions": [{"who": "", "text": ""}], "evidence": [{"fact": "", "source": "db"}], "confidence": "sure", "timeline": [{"at": "", "text": ""}], "cause": "", "checked": "", "notChecked": "", "next": "fix", "reply": "", "slug": "short-slug"}}'
+  '{"alert": {"summary": "", "why": "", "actions": [{"who": "", "text": ""}], "evidence": [{"fact": "", "source": "db"}], "confidence": "sure", "timeline": [{"at": "", "text": ""}], "cause": "", "checked": "", "notChecked": "", "next": "fix", "area": "", "reply": "", "slug": "short-slug"}}'
 
 export interface Access {
   logs: string

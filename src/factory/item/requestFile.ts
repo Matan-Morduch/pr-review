@@ -1,8 +1,9 @@
+import { readable } from '../runText'
 import type { Improvement } from '../../hub/improvements'
 
 export const fileOfRequest = (item: Pick<Improvement, 'id' | 'title' | 'research'>): { name: string; text: string } => ({
   name: `${item.id}-${item.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50)}.md`,
-  text: `# ${item.title}\n\n${item.research ?? ''}\n`,
+  text: `# ${item.title}\n\n${readable(item.research ?? '')}\n`,
 })
 
 export const saveFile = ({ name, text }: { name: string; text: string }) => {

@@ -71,3 +71,4 @@
   .sf-item-head .sf-right:has(.sf-switch) { order: 2; margin: 6px 0 0; width: 100%; }
   .sf-item-head .sf-menu { margin-left: auto; }
 }
+.sf-note textarea { width: 100%; }

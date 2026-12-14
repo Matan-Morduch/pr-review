@@ -33,6 +33,8 @@ await scene('One click starts the fix', async () => {
 })
 
 await scene('The draft PR is short and has the session that wrote it', async () => {
+  await go(`/?item=bug:${BUG}`)
+  await see(new RegExp(`#${PR}`), page.locator('[aria-label="Pull requests"]'))
   await go(`/?pr=${PR}`)
   await see('Round late fees by the currency')
 })
