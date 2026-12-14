@@ -211,9 +211,12 @@ export const AutopilotTable = ({ project, titled = true, onChanged }: { project:
           const dropped = data.project?.dropped[row.id]
           const level = policy.levels[row.id]
           return (
-            <li className={draft.levels?.[row.id] && draft.levels[row.id] !== saved.levels[row.id] ? 'apt-row apt-changed' : 'apt-row'} key={row.id} data-action={row.id}>
+            <li className={draft.levels?.[row.id] && draft.levels[row.id] !== saved.levels[row.id] ? 'sf-row apt-changed' : 'sf-row'} key={row.id} data-action={row.id}>
+              <span className="sf-no-lead" />
               <div>
-                <b>{row.name}</b>
+                <div className="sf-row-head">
+                  <span className="sf-row-title">{row.name}</span>
+                </div>
                 <div className="sf-row-detail">{row.note}</div>
                 {record && <div className="sf-row-why">{record.text}</div>}
                 {dropped && level !== 'self' && (
@@ -227,7 +230,9 @@ export const AutopilotTable = ({ project, titled = true, onChanged }: { project:
                   </button>
                 )}
               </div>
-              <Segmented label={row.name} choices={row.levels.map((value) => ({ value, label: LEVEL_TEXT[value] }))} value={level} onChange={(value) => setDraft(withLevel(draft, row.id, value))} />
+              <div className="sf-row-actions">
+                <Segmented label={row.name} choices={row.levels.map((value) => ({ value, label: LEVEL_TEXT[value] }))} value={level} onChange={(value) => setDraft(withLevel(draft, row.id, value))} />
+              </div>
             </li>
           )
         })}

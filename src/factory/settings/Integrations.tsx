@@ -84,7 +84,7 @@ export const Integrations = () => {
   return (
     <>
       <Label>Services</Label>
-      <Group>
+      <Group label="Services">
         <Row
           title="Linear"
           pill={state(linear.data !== null, connected, 'connected', 'not connected')}
