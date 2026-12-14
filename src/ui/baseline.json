@@ -19,7 +19,8 @@
     "padding-left: calc(10px + min(var(--depth), 5) * 10px)"
   ],
   "factory/ui/kit.css": [
-    "padding: 70px var(--sp-16) var(--sp-16)"
+    "padding: 72px var(--sp-16) var(--sp-16)",
+    "line-height: calc(var(--lh) * var(--text-body))"
   ],
   "styles.css": [
     "padding: 96px var(--sp-16)",

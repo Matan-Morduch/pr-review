@@ -42,3 +42,7 @@ Every old value went to the nearest step by one script. Vertical padding of 10 p
 ## The ratchet
 
 `src/ui/tokens.test.ts` fails when a `.css` or `.tsx` file uses a raw size, weight, radius or colour. `src/ui/baseline.json` lists the few that are allowed: indents of trees, room for a fixed bar, and widths that line up with a column. After removing one, run `node src/ui/baseline.mjs`; it refuses to let a file grow.
+
+## Measuring
+
+`npx vite build && node e2e/ui/run.mjs [page...]` opens every page of the large data set at 1440×900 and 390×844 and measures it: nothing sticks out or is cut, text sizes and weights of the scale, marks, titles and buttons of a list in one line, equal rows equally high, contrast, one blue button, and 44 px for a finger on a phone. What only one page needs is in `e2e/ui/areas/`.

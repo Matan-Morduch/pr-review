@@ -4,4 +4,4 @@
 .sf-new-machine select { width: auto; flex: 1; min-width: 0; }
 .sf-new-error { color: var(--red); margin: 0; }
 .sf-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-@media (max-width: 640px) { .sf-new-kinds label { grid-template-columns: 18px minmax(0, 1fr); } .sf-new-kinds label span { grid-column: 2; } }
+@media (max-width: 760px) { .sf-new-kinds label { grid-template-columns: 18px minmax(0, 1fr); } .sf-new-kinds label span { grid-column: 2; } }

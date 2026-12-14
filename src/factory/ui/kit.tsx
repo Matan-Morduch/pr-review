@@ -85,7 +85,7 @@ export const Row = ({ tone, lead, title, full = textOf(title), href, pill, detai
   const hasMore = more !== undefined && (more.trim() !== textOf(detail)?.trim() || full !== textOf(title))
   return (
     <li className={['sf-row', selected ? 'selected' : '', open ? 'sf-open' : ''].filter(Boolean).join(' ')} data-row={id}>
-      {lead ?? (tone ? <Mark tone={tone} /> : <span />)}
+      {lead ?? (tone ? <Mark tone={tone} /> : <span className="sf-no-lead" />)}
       <div>
         <div className="sf-row-head">
           {href ? (

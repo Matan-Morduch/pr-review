@@ -11,11 +11,11 @@
 .sf-this-app .improve-note-head { flex-wrap: wrap; }
 .sf-this-app .improve-note-where { flex-basis: 70%; }
 .sf-this-app .hub-page { max-width: none; margin: 0; padding: 0; }
-@media (max-width: 640px) {
+@media (max-width: 760px) {
   .sf-prbar { width: 80px; }
   .sf-kind { min-width: 62px; flex-direction: column; align-self: start; padding-top: var(--sp-4); }
   /* The line below the title says who is next. */
   .sf-who, .sf-row-actions:not(:has(> :not(.sf-who))) { display: none; }
 }
 @media (max-width: 900px) { .sf-this-app .improve-notes { position: static; max-height: none; } }
-@media (max-width: 640px) { .sf-row-actions .sf-pick-list { left: 0; right: auto; width: min(320px, calc(100vw - 84px)); } }
+@media (max-width: 760px) { .sf-row-actions .sf-pick-list { left: 0; right: auto; width: min(320px, calc(100vw - 84px)); } }
