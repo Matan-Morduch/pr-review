@@ -65,8 +65,8 @@ export const Timeline = ({ rows, ...doing }: { rows: TimelineRow[] } & Doing) =>
         ))}
         {hasMore && (
           <li className="sf-row">
-            <span />
-            <button type="button" className="sf-btn ghost" aria-expanded={all} onClick={() => setAll(!all)}>
+            <span className="sf-no-lead" />
+            <button type="button" className="sf-btn ghost sf-flush" aria-expanded={all} onClick={() => setAll(!all)}>
               {all ? 'Show only the latest' : `Show all ${rows.length}`}
             </button>
           </li>

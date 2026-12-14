@@ -388,8 +388,8 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
   const main = (
     <div className="sf-item-main">
       <header className="sf-item-head">
-        <div>
-          <Pill tone={item.kind === 'bug' ? 'stopped' : item.kind === 'idea' ? 'done' : undefined}>{KIND[item.kind]}</Pill>{' '}
+        <div className="sf-item-meta">
+          <Pill tone={item.kind === 'bug' ? 'stopped' : item.kind === 'idea' ? 'done' : undefined}>{KIND[item.kind]}</Pill>
           <span className="sf-muted">
             {item.ticketUrl ? (
               <a href={item.ticketUrl} target="_blank" rel="noreferrer">
@@ -407,11 +407,13 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
             {[item.alsoUnder.length > 0 ? `also in ${item.alsoUnder.map((id) => places.nameOf(id) || id).join(', ')}` : '', item.ticketState ? `${item.ticketState} in Linear` : '', item.people?.assignee ?? (item.people ? 'nobody assigned' : ''), item.people?.creator ? `reported by ${item.people.creator}` : '', item.source, item.source && !item.workId && item.updatedAt ? timeAgo(item.updatedAt) : '', item.machine].filter(Boolean).map((part, at) => (at === 0 && !item.ticket && item.kind === 'task' && !inProject ? part : ` · ${part}`))}
           </span>
         </div>
-        <div className="sf-right">
-          {isProject && owner && <AutopilotHead project={owner} />}
-          {menu}
-        </div>
         <h1>{item.title}</h1>
+        {isProject && owner && (
+          <div className="sf-item-auto">
+            <AutopilotHead project={owner} />
+          </div>
+        )}
+        {menu}
       </header>
       <Track steps={item.track} />
       <NextLine

@@ -1,6 +1,7 @@
-.sf-reading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-8); }
+.sf-item-main .sf-card.sf-reading { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-8); align-items: baseline; padding-block: var(--sp-8); }
+.sf-reading > div { display: flex; flex-wrap: wrap; }
 .sf-reading-page { display: flex; flex-direction: column; gap: var(--sp-8); max-height: 62vh; overflow: auto; overflow-wrap: anywhere; }
 .sf-board { margin: 0; display: flex; flex-direction: column; gap: var(--sp-4); }
 .sf-board iframe { width: 100%; height: 320px; border: 1px solid var(--line); border-radius: var(--r-group); background: var(--on-fill); }
 .sf-alert li :is(.markdown-body, .markdown-body > p:first-child) { display: inline; }
-.sf-alert ol, .sf-alert ul { margin: var(--sp-4) 0; padding-left: var(--sp-24); }
+.sf-alert li + li { margin-top: var(--sp-8); }

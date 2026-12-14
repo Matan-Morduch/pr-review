@@ -146,6 +146,8 @@
 .sf-menu-list hr { width: 100%; border: 0; border-top: 1px solid var(--line-strong); padding: 0; min-height: 0; margin: var(--sp-4) 0; }
 .sf-toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: calc(100vw - 32px); background: var(--control-hover); animation: sf-fade var(--slow); border-radius: var(--r-group); padding: var(--sp-8) var(--sp-16); box-shadow: var(--shadow-float); display: flex; gap: var(--sp-12); align-items: center; z-index: 70; }
 .sf-spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line-strong); border-top-color: var(--text); animation: sf-turn 1s linear infinite; display: inline-block; }
+/* A button that is only words does not make its row higher than the rows beside it. */
+@media (min-width: 761px) { .sf-row-actions > .sf-btn.ghost { margin-block: calc(-1 * var(--sp-4)); } }
 @keyframes sf-fade { from { opacity: 0; } }
 @keyframes sf-rise { from { opacity: 0; transform: translateY(8px); } }
 @keyframes sf-turn { to { transform: rotate(360deg); } }
@@ -154,12 +156,14 @@
   .sf-row { grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-8) var(--sp-12); padding-block: var(--sp-12); align-items: start; }
   .sf-group:not(:has(> .sf-row > :first-child:not(.sf-no-lead))) > .sf-row { grid-template-columns: minmax(0, 1fr); }
   /* The mark sits beside the first line, not in the middle of four. */
-  .sf-row > .sf-mark { line-height: calc(var(--lh) * var(--text-body)); }
+  :is(.sf-row, .sf-next) > .sf-mark { line-height: calc(var(--lh) * var(--text-body)); align-self: start; }
   .sf-row-actions { grid-column: -2 / -1; flex-wrap: wrap; }
   /* One small thing stays beside the text instead of taking a line of its own. */
   .sf-row:has(> .sf-row-actions > :only-child:not(.sf-seg, select)) { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
   .sf-group:not(:has(> .sf-row > :first-child:not(.sf-no-lead))) > .sf-row:has(> .sf-row-actions > :only-child:not(.sf-seg, select)) { grid-template-columns: minmax(0, 1fr) auto; }
   .sf-row-actions:has(> :only-child:not(.sf-seg, select)) { flex-wrap: nowrap; }
+  /* The text decides how high the row is, so the mark and a single line of text stay level. */
+  .sf-row-actions > .sf-btn:only-child { margin-block: calc(-1 * var(--sp-8)); }
   .sf-row-actions:not(:has(> :only-child)) > .sf-btn.ghost:first-child { margin-left: calc(-1 * var(--sp-8)); }
   /* A title that is a link makes the whole row its touch area; the other controls of the row stay above it. */
   .sf-row:has(> div > .sf-row-head > a.sf-row-title) { position: relative; }
@@ -171,7 +175,8 @@
   /* Two cards a line; a last one alone takes the whole line. */
   .sf-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sf-stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
-  .sf-track { grid-template-columns: repeat(7, minmax(max-content, 1fr)); }
+  /* What is left of the line is shared, so no two names touch. */
+  .sf-track { grid-template-columns: repeat(7, auto); }
   .sf-track li { white-space: nowrap; font-size: var(--text-caption); }
   .sf-title > .sf-muted { order: 3; flex-basis: 100%; }
   /* 44 px to touch. What looks smaller has a touch area around it. */
@@ -186,6 +191,7 @@
   .sf-menu-list > hr { min-height: 0; }
   :is(.sf-btn, .sf-chip, .sf-seg button) { position: relative; }
   :is(.sf-btn, .sf-chip, .sf-seg button)::before { content: ''; position: absolute; inset: -4px 0; }
+  .sf-row-actions > .sf-btn:only-child::before { inset-block: -8px; }
   .sf-seg button::before { inset-block: -6px; }
   .sf-switch::before { content: ''; position: absolute; inset: -12px -8px; }
   .sf-overlay { padding: var(--sp-48) 0 0; align-items: end; }
