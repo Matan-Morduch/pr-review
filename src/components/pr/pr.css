@@ -74,7 +74,7 @@ body:has(.pr-bar) { --tabs: 104px; }
 .page > .layout .section-title h2 > .back-chip { flex: 0 1 auto; max-width: 180px; }
 .page > .layout .section-title h2:has(> .back-chip) .section-name { flex: 0 1 auto; min-width: 45%; }
 .page > .layout .section-title h2:has(> .back-chip) .section-inline-what { flex: 1 1 0; min-width: 0; }
-.pr-top h1::first-letter { text-transform: none; }
+.pr-top h1::first-letter { text-transform: capitalize; }
 .file-wide-numbers { --gutter: calc(112px * var(--fs)); }
 .page .console-head > strong, .page .console-head .console-read { flex: none; white-space: nowrap; }
 .page .history-table .history-took { white-space: nowrap; }
