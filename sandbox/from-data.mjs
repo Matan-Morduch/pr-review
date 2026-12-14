@@ -1,6 +1,7 @@
 // Makes a sandbox from a COPY of real review data: node sandbox/from-data.mjs <copied data folder> <sandbox folder> [--real-reads]
 // With --real-reads the app is to be started with PR_REVIEW_SANDBOX_REAL_READS=1 and reads the real GitHub and Linear (server/sandbox/realReads.ts).
 // Without it they stay fakes: their answers are guessed from what the data says (titles, states, parents); diffs are filler.
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -70,5 +71,17 @@ if (real) writeFileSync(path.join(to, 'world.json'), JSON.stringify({ viewer: 'y
 else writeFileSync(path.join(to, 'world.json'), JSON.stringify({ viewer: 'you', viewerName: 'You', people: ['Teammate'], tickets: [...tickets.values()], prs: [...prs.values()] }))
 writeFileSync(path.join(to, 'herdr.json'), '{}')
 writeFileSync(path.join(to, 'answers.json'), '[]')
-for (const host of ['dev-vm', 'anchor-mac', 'homebox']) mkdirSync(path.join(to, 'home', host), { recursive: true })
+// The machines are fakes, also with --real-reads. A small clone in each home keeps them from reporting one as missing.
+const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { stdio: 'ignore', env: { PATH: '/usr/bin:/bin', HOME: to, GIT_AUTHOR_NAME: 'Sandbox', GIT_AUTHOR_EMAIL: 'sandbox@example.com', GIT_COMMITTER_NAME: 'Sandbox', GIT_COMMITTER_EMAIL: 'sandbox@example.com' } })
+const origin = path.join(to, 'origin', 'anchor-g', 'mono')
+mkdirSync(origin, { recursive: true })
+git(origin, 'init', '-q', '-b', 'master')
+writeFileSync(path.join(origin, 'README.md'), 'A made-up clone for the sandbox.\n')
+git(origin, 'add', '-A')
+git(origin, 'commit', '-qm', 'First commit')
+for (const host of ['dev-vm', 'anchor-mac', 'homebox']) {
+  const home = path.join(to, 'home', host)
+  mkdirSync(home, { recursive: true })
+  git(home, 'clone', '-q', origin, path.join(home, 'mono'))
+}
 console.log(`Sandbox from data: ${prs.size} PRs, ${tickets.size} tickets, ${work.length} work items in ${to}`)
