@@ -29,7 +29,7 @@
   .page > .layout .section-title .section-name { white-space: normal; overflow-wrap: anywhere; }
 
   /* The first line answers above itself, the second one below itself: 44 px each, without room between the lines. */
-  .pr-crumbs { line-height: var(--lh-code); }
+  .pr-crumbs { row-gap: var(--sp-4); line-height: var(--lh-code); }
   .pr-crumbs :is(a, button) { position: relative; }
   .pr-crumbs :is(a, button)::before { content: ''; position: absolute; z-index: 1; inset: 0 0 -28px; }
   .pr-crumbs > .sf-path :is(a, button)::before { inset: -24px 0 -4px; }
@@ -37,17 +37,17 @@
   .pr-crumbs > .sf-path { flex: 1 1 100%; justify-content: start; max-width: 100%; }
   .pr-crumbs > .sf-path + span { display: none; }
   .pr-tabs .pr-read { order: 3; flex-basis: 100%; margin: 0; font-size: var(--text-small); white-space: normal; }
+  .pr-tabs .sf-seg { max-width: calc(100% - 40px); }
   .pr-tabs .icon-button { position: relative; margin-left: auto; }
   .pr-tabs .icon-button::before { content: ''; position: absolute; inset: -8px; }
   :is(.cycles, .explain, .console, .pr-session) .btn { position: relative; min-height: 36px; min-width: 44px; }
   :is(.cycles, .explain, .console, .pr-session) .btn::before { content: ''; position: absolute; inset: -5px 0; }
   :is(.cycles, .pr-session, .review-status, .page > .banner) .link-button { position: relative; }
-  :is(.cycles, .pr-session, .review-status, .page > .banner) .link-button::before { content: ''; position: absolute; inset: -14px -4px; }
-  .session-row, .history-toggle, .reviewer, .cycle-block > summary { min-height: 44px; }
+  :is(.cycles, .pr-session, .review-status, .page > .banner) .link-button::before { content: ''; position: absolute; z-index: 1; inset: -14px -4px; }
+  .session-row, .history-toggle, .cycle-block > summary { min-height: 44px; }
   .cycle-block > summary { align-content: center; }
   .tl-commit > a { padding-block: var(--sp-12); }
   .tl-commit > .commit-sha { padding-block: var(--sp-16); }
-  .tl-commits { gap: 0; }
   .pr-claude-views .sf-seg { width: 100%; }
   .pr-claude-views .sf-seg button { flex: 1 0 auto; }
   .file-path-wrap:hover .file-path-full { display: none; }
@@ -58,8 +58,6 @@
   .console-head > .muted:not(.console-read) { display: none; }
   .composer .sf-menu-list { min-width: 0; width: max-content; }
 
-  .pre-review header { flex-wrap: nowrap; }
-  .pre-review header > b { flex: 1; min-width: 0; }
   .page .markdown-body h1 { font-size: var(--text-title); }
   .page .markdown-body h2 { font-size: var(--text-section); }
   .sheet .sheet-head { flex-direction: column-reverse; gap: var(--sp-8); padding: var(--sp-12) var(--sp-16); }

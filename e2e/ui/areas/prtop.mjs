@@ -2,6 +2,8 @@
 const LEFT = '.pr-top-text, .pr-tabs > .sf-seg, .pr-claude-views > .sf-seg, .cycle, .console-head, .console-start, .pr-meta > .state, .tl-comment, .explain-head, .page > .sf-card'
 // On a phone the state bar goes from edge to edge at the bottom.
 const head = {
+  // Links in a text that somebody wrote on GitHub stay as high as their line.
+  touch: { skip: '.code, .diff-row, .markdown-body' },
   edges: [{ of: LEFT }, { of: '.pr-top .sf-menu > .sf-btn, .pr-tabs .pr-read:last-child, .cycle, .console-head', side: 'right' }],
   gaps: [{ inside: '.page > .pr-bar', allowed: [12] }, { inside: '.pr-top-text', allowed: [4] }, { inside: '.cycles', allowed: [12] }, { inside: '.pr-state .sf-right', allowed: [8] }, { inside: '.conv-main', allowed: [16] }],
 }

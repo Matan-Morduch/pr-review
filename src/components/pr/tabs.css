@@ -39,7 +39,7 @@
 .page-console > * { flex: none; }
 .console { display: flex; flex: 1 1 auto; flex-direction: column; width: 100%; min-height: 0; padding: 0 var(--sp-24); }
 .console-head { display: flex; gap: var(--sp-8); align-items: center; min-width: 0; padding-bottom: var(--sp-12); border-bottom: 1px solid var(--line); }
-.app-focus .console-head { padding-top: var(--sp-12); }
+.app-focus .pr-claude-views { padding-top: var(--sp-12); }
 .console-head .muted { min-width: 0; overflow: hidden; font-size: var(--text-small); text-overflow: ellipsis; white-space: nowrap; }
 .console-head > strong, .console-head .console-read { flex: none; }
 .console-head .btn { display: flex; gap: var(--sp-8); align-items: center; flex: none; }
@@ -63,6 +63,7 @@
 .console-live { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-8); }
 .run-head { display: flex; gap: var(--sp-8); align-items: center; font-size: var(--text-small); color: var(--muted); }
 .console-live .pill { display: inline-flex; align-items: center; font-variant-numeric: tabular-nums; }
+.run-head .btn { flex: none; }
 .run-event { white-space: pre-wrap; overflow-wrap: anywhere; }
 .run-text { white-space: normal; }
 .run-tool { font: var(--text-code) var(--mono); color: var(--muted); }
@@ -132,6 +133,7 @@
 .thread { overflow: hidden; }
 .thread-head { display: flex; gap: var(--sp-8); align-items: center; padding: var(--sp-12) var(--sp-16) var(--sp-8); }
 .thread-path { min-width: 0; font: var(--text-code) var(--mono); overflow-wrap: anywhere; }
+.label-outline { display: inline-flex; align-items: center; min-height: 20px; padding: 0 var(--sp-8); border-radius: var(--r-full); font-size: var(--text-small); line-height: var(--lh-tight); color: var(--orange); background: var(--orange-tint); }
 .thread-snippet { background: var(--bg); overflow: hidden; font: var(--text-code)/var(--lh-diff) var(--mono); margin: 0 var(--sp-16); border-radius: var(--r-small); }
 .thread-comment { margin: 0 var(--sp-16); padding: var(--sp-12) 0; }
 .thread-comment + .thread-comment { border-top: 1px solid var(--line); }
@@ -164,6 +166,10 @@
   .console-input { margin-inline: calc(-1 * var(--sp-16)); padding-inline: var(--sp-16); }
   .feedback-actions { flex-direction: column; gap: var(--sp-12); align-items: stretch; }
   .tl-review-content, .tl-loading { margin-left: 0; }
+  .tl-commits { gap: 0; }
+  .run-head { flex-wrap: wrap; }
+  .run-head > .run-what { flex-basis: 100%; order: 1; }
+  .explain-head > :is(.muted, .hub-text-changed) { flex-basis: 100%; order: 1; }
   .cycle-head { gap: var(--sp-4) var(--sp-8); }
   .cycle-head > .muted:not(.history-toggle) { flex-basis: 100%; order: 1; }
 }
