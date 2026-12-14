@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DeskItem, DeskMarks } from '../hub/desk'
-import { blockedJobs, blockedMerges, blockedProjects, coveredNotice, deskFromInbox, inboxKeyOf, needsYouOf, onePerPage, onPage } from './inboxDesk'
+import { blockedJobs, blockedMerges, blockedProjects, coveredNotice, deskFromInbox, inboxKeyOf, inInboxOrder, needsYouOf, onePerPage, onPage } from './inboxDesk'
 import { type InboxFacts, inboxOf, noFacts } from './inbox'
 
 const NOW = new Date('2026-12-13T12:00:00Z')
@@ -29,6 +29,11 @@ describe('the Desk shows the Inbox', () => {
   })
 
   it('an item opened earlier is not listed twice', () => expect(desk([legacy(`pr:${REPO}#10`, 'parked')]).some((item) => item.key.startsWith('pr:'))).toBe(false))
+
+  it('the keys walk the rows in the order of the Inbox, and only those', () => {
+    const walked = inInboxOrder(desk([legacy('work:w-2', 'working')]).reverse(), inbox)
+    expect(walked.map((item) => inboxKeyOf(item.key))).toEqual([...inbox.blocked, ...inbox.fresh].map((row) => row.key))
+  })
 
   it('two rows of one PR are one stop for the keyboard', () => {
     const onTen = desk().filter((item) => onPage(item, `pr:${REPO}#10`))

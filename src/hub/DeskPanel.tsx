@@ -113,8 +113,8 @@ export const DeskWatch = () => {
         goToDesk(item)
       }
       if (keyPressed('deskNext', event, 'always')) return go(nextYourTurn(list, current?.group === 'you' ? at : lastGone))
-      if (keyPressed('deskDown', event, 'never')) return go(stepDesk(list, at, 1))
-      if (keyPressed('deskUp', event, 'never')) return go(stepDesk(list, at, -1))
+      if (keyPressed('deskDown', event, 'never')) return go(stepDesk(list, at ?? lastGone, 1))
+      if (keyPressed('deskUp', event, 'never')) return go(stepDesk(list, at ?? lastGone, -1))
       if (!current) return
       if (keyPressed('deskDone', event, 'never')) {
         event.preventDefault()
