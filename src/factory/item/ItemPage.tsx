@@ -368,6 +368,8 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
     setOpen(null)
     await job(request)
   }
+  // A task needs no ticket, so its line may start with the project or the machine.
+  const inProject = Boolean(place.project && (place.sub || place.project.id !== item.ticket))
   const main = (
     <div className="sf-item-main">
       <header className="sf-item-head">
@@ -381,13 +383,13 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
             ) : (
               (item.ticket ?? (item.kind === 'task' ? '' : 'no ticket yet'))
             )}
-            {place.project && (place.sub || place.project.id !== item.ticket) && (
+            {inProject && place.project && (
               <>
-                {' · in '}
+                {item.ticket || item.kind !== 'task' ? ' · in ' : 'in '}
                 <ProjectPath place={{ project: place.project, sub: null }} href={itemLink(`feature:${place.project.id}`)} />
               </>
             )}
-            {[item.alsoUnder.length > 0 ? `also in ${item.alsoUnder.map((id) => places.nameOf(id) || id).join(', ')}` : '', item.ticketState, item.source, item.machine, view?.branch].filter(Boolean).map((part) => ` · ${part}`)}
+            {[item.alsoUnder.length > 0 ? `also in ${item.alsoUnder.map((id) => places.nameOf(id) || id).join(', ')}` : '', item.ticketState, item.source, item.machine, view?.branch].filter(Boolean).map((part, at) => (at === 0 && !item.ticket && item.kind === 'task' && !inProject ? part : ` · ${part}`))}
           </span>
         </div>
         <div className="sf-right">

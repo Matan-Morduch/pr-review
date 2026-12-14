@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseTaskPlan, parseTaskReport, taskSteps } from './task'
+import { parseTaskPlan, parseTaskReport, taskSteps, waitingStep } from './task'
 import { taskContinuePrompt, taskPlanPrompt, taskRunPrompt } from './prompts'
 
 const planAnswer = JSON.stringify({
@@ -54,6 +54,15 @@ describe('progress of a task', () => {
 
   it('a step waiting for your yes shows as waiting on you', () => {
     expect(taskSteps(plan, { s1: 'x' }, 'done', { status: 'waiting', summary: '', waitingFor: 'Push?', tested: '', logs: '', prUrl: null, ticket: null }).map((step) => step.state)).toEqual(['done', 'waiting'])
+  })
+
+  it('a step Claude marked out of order: what waits is after the last step done, not before it', () => {
+    const three = [...plan, { id: 's3', title: 'Open the PR', detail: '', asksFirst: true }]
+    const waiting = { status: 'waiting' as const, summary: '', waitingFor: 'Which first?', tested: '', logs: '', prUrl: null, ticket: null }
+    expect(taskSteps(three, { s2: 'x' }, 'done', waiting).map((step) => step.state)).toEqual(['next', 'done', 'waiting'])
+    expect(taskSteps(three, { s3: 'x' }, 'done', waiting).map((step) => step.state)).toEqual(['next', 'next', 'done'])
+    expect(waitingStep(three, { s3: 'x' })).toBe(-1)
+    expect(waitingStep(three, { s1: 'x' })).toBe(1)
   })
 
   it('a finished task has every step done', () => {
