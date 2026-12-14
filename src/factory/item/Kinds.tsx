@@ -151,7 +151,8 @@ const prOfUrl = (url: string) => {
 
 const STEP_TONE: Record<string, ItemTone> = { done: 'done', now: 'moving', failed: 'stopped', waiting: 'you', next: 'waiting' }
 
-export const TaskPlan = ({ work, note, saved, act }: { note: string; work: WorkView; saved: () => Promise<void>; act: (run: () => Promise<unknown>) => Promise<unknown> }) => {
+// A closed task shows its plan as it was; nothing on it asks for more work.
+export const TaskPlan = ({ work, note, saved, act, closed = false }: { note: string; work: WorkView; saved: () => Promise<void>; act: (run: () => Promise<unknown>) => Promise<unknown>; closed?: boolean }) => {
   const [edits, setEdits] = useKept(`work:${work.id}`, 'plan-edits', '')
   const task = work.task
   if (!task) return null
@@ -235,7 +236,7 @@ export const TaskPlan = ({ work, note, saved, act }: { note: string; work: WorkV
         ))}
       </ol>
       {Object.keys(task.found).length > 0 && !task.approvedAt && <div className="sf-muted">Claude found: {Object.entries(task.found).map(([key, value]) => `${key} ${value}`).join(' · ')}</div>}
-      {task.questions.length > 0 && !task.approvedAt && (
+      {task.questions.length > 0 && !task.approvedAt && !closed && (
         <section className="sf-card">
           <h3>Claude asks</h3>
           <ul>
@@ -245,7 +246,7 @@ export const TaskPlan = ({ work, note, saved, act }: { note: string; work: WorkV
           </ul>
         </section>
       )}
-      {!task.approvedAt && !work.running && (
+      {!task.approvedAt && !work.running && !closed && (
         <section className="sf-card">
           <label className="sf-field">
             <span className="sf-muted">Change the plan, or add something Claude should know</span>

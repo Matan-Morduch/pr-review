@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { closeRowsOf, type CloseRun, fixedTargetOf, NO_FACTS, targetState } from './closeSheet'
+import { closeRowsOf, type CloseRun, fixedTargetOf, NO_FACTS, outcomeLabel, outcomesOf, targetState } from './closeSheet'
 import { failedRows, LOST, nextRow, retried, withoutLost } from './rowRun'
 import { emptyWork } from '../work/work'
 
@@ -70,4 +70,12 @@ test('a row that was running when the app stopped is not repeated by itself', ()
   const lost = withoutLost(run({ move: { state: 'running', note: '' } }), false)
   expect(lost.results.move).toEqual({ state: 'failed', note: LOST })
   expect(withoutLost(run({ move: { state: 'running', note: '' } }), true).running).toBe(true)
+})
+
+test('only a bug can end as "not a bug"; a task, idea or feature ends done', () => {
+  expect(outcomesOf('bug').map((choice) => choice.label)).toEqual(['Fixed', 'Not a bug', "Won't do"])
+  expect(outcomesOf('task')).toEqual([{ value: 'fixed', label: 'Done' }, { value: 'wont-do', label: "Won't do" }])
+  expect(outcomesOf('idea').map((choice) => choice.label)).toEqual(['Done', "Won't do"])
+  expect(outcomeLabel('fixed', 'feature')).toBe('Done')
+  expect(outcomeLabel('fixed', 'bug')).toBe('Fixed')
 })

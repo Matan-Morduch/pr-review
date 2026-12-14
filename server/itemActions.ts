@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { type CloseFacts, closeRowsOf, type CloseRun, fixedTargetOf, isOutcome, type Outcome, OUTCOMES, targetState } from '../src/factory/closeSheet.ts'
+import { type CloseFacts, closeRowsOf, type CloseRun, fixedTargetOf, isOutcome, type Outcome, outcomeLabel, targetState } from '../src/factory/closeSheet.ts'
 import { jobsOfItem } from '../src/factory/items.ts'
 import type { ItemDetail } from '../src/factory/itemTypes.ts'
 import { type ClosePr, flagNamesIn } from '../src/work/closing.ts'
@@ -140,7 +140,7 @@ export const closeItem = async (body: Record<string, unknown>) => {
     },
     doRow: (row, run) => doRow(row, item, run.to ?? targetState(run.outcome)),
     after: async (run) => {
-      if (run?.results.archive?.state === 'done') await changeMarks((marks) => ({ ...marks, outcomes: { ...marks.outcomes, [item.id]: OUTCOMES[run.outcome] } }))
+      if (run?.results.archive?.state === 'done') await changeMarks((marks) => ({ ...marks, outcomes: { ...marks.outcomes, [item.id]: outcomeLabel(run.outcome, item.kind) } }))
       if (run?.results.archive?.state === 'done') events.note({ type: 'item.closed', by: 'you', item: item.id, ticket: item.ticket ?? undefined, text: `Closed ${item.ticket ?? item.title}` })
       if (item.ticket && run && Object.values(run.results).every((result) => result.state !== 'failed')) await closedAgain(item.ticket, run.at)
       await loadHub(true)
