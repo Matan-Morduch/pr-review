@@ -201,6 +201,8 @@ export const readItems = (world: World): Items => {
     const back = known.ticket ? world.reopened?.[known.ticket] : undefined
     if (back && !world.jobs.some((job) => job.subject === back.by)) all.unshift({ who: 'you', stage: 'verify', urgency: 0, tone: 'stopped', what: back.isBug ? `look at ${back.by}, which reopened this` : 'look at what the check in production found', sub: back.text, at: back.at, action: { label: back.isBug ? 'Open the bug' : 'Open', do: 'open', href: back.isBug ? `?item=${encodeURIComponent(`bug:${back.by}`)}` : `?agent=${encodeURIComponent(back.by)}` } })
     const candidates = quiet && wait ? [wait, ...all.filter((candidate) => candidate.who === 'you' && candidate.urgency === 0).map((candidate) => candidate)] : all
+    // What is stopped still asks for you while somebody is asked, so the line under Next says who else has the ball.
+    const alsoWaits = quiet && wait && candidates.length > 1 ? [`waiting: ${wait.what}`] : []
     const unfinished = earliestStage(feature.stages)
     const own = item && !feature.stages.some((stage) => stage !== 'build') && !(item.launch && feature.hasStack) ? stageOfWork(item) : null
     const open = own ?? (feature.hasStack ? unfinished : under.openBug ? 'verify' : project && project.prs.length > 0 ? 'done' : 'understand')
@@ -216,7 +218,7 @@ export const readItems = (world: World): Items => {
       stage: settled,
       stages: feature.stages,
       candidates: feature.finished && !under.openBug ? [] : [...candidates, ...closing, ...others],
-      feature,
+      feature: { ...feature, extra: [...alsoWaits, ...feature.extra] },
       finished: feature.finished && !under.openBug,
       waitingOn: feature.waitingOn,
       title: ticket?.title || project?.title || (item ? titleOf(item) : (known.ticket ?? known.id)),

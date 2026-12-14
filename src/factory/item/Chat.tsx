@@ -156,6 +156,11 @@ export const Chat = ({ chat, ticket, work, jobs, wide, setWide, reload, focus, r
   const place = [chat.machine, health?.percent != null ? `context ${health.percent}%` : '', health ? sessionAge(health.since) : ''].filter(Boolean)
   const shown = whole ? all : all.slice(-LATEST)
   const last = all.at(-1)
+  // You asked to read it, so the last message comes into view. Nothing else moves the page.
+  const openOnPhone = () => {
+    setUnfolded('yes')
+    window.setTimeout(() => list.current?.lastElementChild?.scrollIntoView({ block: 'start' }), 50)
+  }
   const canRefresh = chat.via === 'lead' && chat.work !== null
   return (
     <aside className={unfolded ? 'sf-chat' : 'sf-chat folded'} aria-label="Chat with Claude">
@@ -171,7 +176,7 @@ export const Chat = ({ chat, ticket, work, jobs, wide, setWide, reload, focus, r
         <button type="button" className="sf-btn ghost sf-chat-wide" aria-pressed={wide} onClick={() => setWide(!wide)}>
           {wide ? 'Shrink' : 'Expand'}
         </button>
-        <button type="button" className="sf-btn sf-chat-fold" aria-expanded={Boolean(unfolded)} onClick={() => setUnfolded(unfolded ? '' : 'yes')}>
+        <button type="button" className="sf-btn sf-chat-fold" aria-expanded={Boolean(unfolded)} onClick={unfolded ? () => setUnfolded('') : openOnPhone}>
           {unfolded ? 'Hide' : 'Open the conversation'}
         </button>
       </header>
