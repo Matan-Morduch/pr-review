@@ -9,6 +9,7 @@ import { decisionsOf, type DecisionScope, openDecisions, unsentDecisions } from 
 import { appLinkOfPr } from '../hub/openPrs'
 import { FixTracker } from './FixTracker'
 import { CloseStage } from './CloseStage'
+import { keptOld } from '../lib/urlParam'
 import { WaitPanel } from '../hub/WaitPanel'
 import { PaneResizer } from '../lib/PaneResizer'
 import { ScreenFullIcon, SidebarCollapseIcon, SidebarExpandIcon } from '@primer/octicons-react'
@@ -592,7 +593,7 @@ export const NewWorkPage = ({ kind: initialKind }: { kind: WorkKind }) => {
   const switchKind = (next: WorkKind) => {
     setKind(next)
     setDraft(readNewWork(window.localStorage, next))
-    window.history.replaceState(window.history.state, '', `?new=${next}`)
+    window.history.replaceState(window.history.state, '', `?${keptOld()}new=${next}`)
   }
   const addFiles = (added: File[]) => setFiles((current) => [...current, ...added.map((file, index) => new File([file], namedFile(file, index), { type: file.type }))])
   const hasCanvas = draft.links.some((url) => linkKind(url) === 'canvas')
@@ -2105,7 +2106,7 @@ export const WorkPage = ({ id }: { id: string }) => {
               </button>
             )}
             {item.kind === 'ticket' && item.ticket && item.slices.length > 0 && (
-              <a className="btn" href={`?project=${item.ticket}&classic=1`} title="The old project page of this ticket. Everything on it is also here under Review, Ship and Verify.">
+              <a className="btn" href={`?old=1&project=${item.ticket}&classic=1`} title="The old project page of this ticket. Everything on it is also here under Review, Ship and Verify.">
                 Old project page
               </a>
             )}

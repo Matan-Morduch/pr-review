@@ -30,6 +30,9 @@ export const setUrlParams = (changes: Record<string, string | null>) => {
   window.dispatchEvent(new Event(EVENT))
 }
 
+// An old page asked for on purpose stays an old page.
+export const keptOld = () => (new URLSearchParams(window.location.search).get('old') === '1' ? 'old=1&' : '')
+
 export const IN_PAGE_PARAMS = ['bug', 'improvement', 'orchestrator', 'ticket'] as const
 
 export const inPageChange = (from: string, to: string): Record<string, string | null> | null => {

@@ -1,3 +1,4 @@
+import { keptOld } from '../lib/urlParam'
 import { plainTool } from '../lib/plainRun'
 import { useEffect, useMemo, useState } from 'react'
 import { cancelQueuedRun, fetchOrchestrator, fetchReview, startOrQueueClaudeRun } from '../api'
@@ -36,7 +37,7 @@ export const useLeadRedirect = (ticket: string): boolean => {
     fetchOrchestrator(ticket).then(
       (view) => {
         if (!live) return
-        if (view.lead) window.location.replace(`?work=${view.lead.id}`)
+        if (view.lead) window.location.replace(`?${keptOld()}work=${view.lead.id}`)
         else setChecking(false)
       },
       () => live && setChecking(false),
