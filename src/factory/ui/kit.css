@@ -109,3 +109,4 @@
   .sf-btn { min-height: 40px; }
   .sf-track li { font-size: 0.7em; }
 }
+@media (max-width: 640px) { .sf-lines .sf-row-title .sf-named, .sf-lines .sf-row-title .sf-named > span { display: inline; white-space: normal; } }
