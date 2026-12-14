@@ -24,11 +24,8 @@ export interface SearchedPr {
 }
 
 export const PR_FIELDS = 'number title url isDraft createdAt updatedAt baseRefName headRefName headRefOid additions deletions author { login __typename } repository { nameWithOwner }'
-export const teamQuery = `query {
-  viewer { login }
-  mine: search(query: "is:pr is:open author:@me archived:false sort:updated-desc", type: ISSUE, first: 100) { nodes { ... on PullRequest { ${PR_FIELDS} reviews(last: 20) { nodes { state body submittedAt author { login __typename } } } comments(last: 10) { nodes { body createdAt author { login __typename } } } } } }
-  asked: search(query: "is:pr is:open review-requested:@me archived:false sort:created-desc", type: ISSUE, first: 50) { nodes { ... on PullRequest { ${PR_FIELDS} } } }
-}`
+export const MINE = { query: 'is:pr is:open author:@me archived:false sort:updated-desc', fields: `... on PullRequest { ${PR_FIELDS} reviews(last: 20) { nodes { state body submittedAt author { login __typename } } } comments(last: 10) { nodes { body createdAt author { login __typename } } } }` }
+export const ASKED = { query: 'is:pr is:open review-requested:@me archived:false sort:updated-desc', fields: `... on PullRequest { ${PR_FIELDS} }` }
 
 const COMMENTS_FOR_MS = 14 * 24 * 60 * 60 * 1000
 

@@ -46,7 +46,7 @@ export const searchPrs = (world: World, query: string): WorldPr[] => {
   const reviewer = (after('review-requested:') ?? after('user-review-requested:'))?.replace('@me', world.viewer)
   const since = after('updated:>=')
   const title = has('in:title') ? words.filter((word) => !word.includes(':')).join(' ').toLowerCase() : ''
-  return world.prs.filter(
+  const found = world.prs.filter(
     (pr) =>
       (!repo || pr.repo === repo) &&
       (!author || (pr.author ?? world.viewer) === author) &&
@@ -55,6 +55,7 @@ export const searchPrs = (world: World, query: string): WorldPr[] => {
       (!since || Date.parse(pr.updatedAt ?? EPOCH) >= Date.parse(since)) &&
       pr.title.toLowerCase().includes(title),
   )
+  return has('sort:updated-desc') ? found.sort((left, right) => (right.updatedAt ?? EPOCH).localeCompare(left.updatedAt ?? EPOCH)) : found
 }
 
 const issueNode = (world: World, ticket: WorldTicket): Node => ({
@@ -154,7 +155,12 @@ const githubGraphql = (store: WorldStore, body: { query: string }): unknown => {
   const world = store.read()
   const root: Node = {
     viewer: { login: world.viewer },
-    search: ({ query, first }) => limited(searchPrs(world, String(query)).map((pr) => prNode(world, pr)), first),
+    search: ({ query, first, after }) => {
+      const found = searchPrs(world, String(query))
+      const from = Number(after ?? 0)
+      const to = Math.min(from + (typeof first === 'number' ? first : 100), 1000)
+      return { issueCount: found.length, pageInfo: { hasNextPage: to < Math.min(found.length, 1000), endCursor: to < found.length ? String(to) : null }, nodes: found.slice(from, to).map((pr) => prNode(world, pr)) }
+    },
     repository: ({ owner, name }) => ({
       pullRequest: ({ number }: Record<string, unknown>) => {
         const pr = world.prs.find((candidate) => candidate.repo === `${owner}/${name}` && candidate.number === number)
