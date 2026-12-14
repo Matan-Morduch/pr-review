@@ -257,20 +257,11 @@ const clone = path.join(root, 'home', 'dev-vm', 'mono')
 for (const entry of branches) git(clone, 'worktree', 'add', '-q', '-B', entry.head, path.join(root, 'home', 'dev-vm', 'wt', String(entry.number)), `origin/${entry.head}`)
 git(path.join(root, 'home', 'homebox', 'mono'), 'worktree', 'add', '-q', '-B', 'ret-s6', path.join(root, 'home', 'homebox', 'wt', '14740'), 'origin/ret-s6')
 
-// Unfinished work on homebox, with the backup the app made of it 8 minutes ago.
+// Unfinished work on homebox: it is on no other machine and not on GitHub.
 const bulk = path.join(root, 'home', 'homebox', 'wt', '14140')
 git(path.join(root, 'home', 'homebox', 'mono'), 'worktree', 'add', '-q', '-B', 'bulk-48', bulk, 'origin/bulk-48')
-const bulkRef = `refs/pr-review-wip/pr-14140/${uuid('pr-14140')}`
-const shaOf = (cwd, name) => execFileSync('git', ['-C', cwd, 'rev-parse', name], { encoding: 'utf8' }).trim()
-const base = shaOf(bulk, 'HEAD')
 writeFileSync(path.join(bulk, 'history_price.go'), 'package billing\n\n// Not finished yet.\nfunc priceFromHistory() {}\n')
 writeFileSync(path.join(bulk, 'history_price_test.go'), 'package billing\n')
-git(bulk, 'add', '-A')
-git(bulk, 'stash', 'push', '-q')
-git(bulk, 'push', '-q', 'origin', `stash@{0}:${bulkRef}`)
-const [bulkSha, bulkTree] = [shaOf(bulk, 'stash@{0}'), shaOf(bulk, 'stash@{0}^{tree}')]
-git(bulk, 'stash', 'pop', '-q')
-data('backups.json', { backups: { [`homebox:${bulk}`]: { ref: bulkRef, repo: REPO, machine: 'homebox', worktree: bulk, branch: 'bulk-48', base, sha: bulkSha, tree: bulkTree, files: 2, skipped: ['.env'], session: uuid('pr-14140'), at: ago(8 * MIN), changedAt: ago(8 * MIN) } }, off: {}, old: [] })
 
 const transcript = (host, cwd, sessionId, entries) => {
   const folder = path.join(root, 'home', host, '.claude', 'projects', cwd.replace(/[^A-Za-z0-9]/g, '-'))

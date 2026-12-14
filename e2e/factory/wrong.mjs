@@ -1,4 +1,5 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { answers, json } from '../answers.mjs'
 import { startFlow } from './scene.mjs'
@@ -176,21 +177,31 @@ await scene('A new bug brings a closed and archived feature back', async () => {
   await page.locator('.sf-track li[aria-current]').getByText('Verify').waitFor()
 })
 
-await scene('A machine stops answering: new work goes elsewhere, its work waits or moves', async () => {
+await scene('A machine stops answering: new work goes elsewhere, its work waits or is redone there', async () => {
   mkdirSync(path.join(root, 'down'), { recursive: true })
   writeFileSync(path.join(root, 'down', 'homebox'), '')
   await api('/activity/machines?fresh=1')
   await go('/?at=activity&view=machines')
   await see('homebox is not answering')
+  await see(/its work waits until it is back/)
   await page.getByRole('button', { name: 'Check again' }).click()
   await see(/Unreachable since .* · ANCR-8052.* for it/, page.locator('[data-row="machine:homebox"]'))
   await see(/new work goes here for now/)
   await page.getByRole('button', { name: 'Move to another machine…' }).click()
-  await see(/The branch and 2 unfinished files, as of/, dialog)
+  await see('The branch as it is on GitHub. What was not pushed is redone.', dialog)
+  await see(/If you want to keep it, wait until homebox is back/, dialog)
   await see(/The conversations with Claude/, dialog)
   await dialog.getByLabel('ANCR-5737 Return an ad-hoc invoice').uncheck()
-  await dialog.getByRole('button', { name: /^Move to (dev-vm|anchor-mac)/ }).click()
-  await see('Restored with 2 unfinished files', dialog)
+  const move = dialog.getByRole('button', { name: /^Move to (dev-vm|anchor-mac)/ })
+  const to = /^Move to (\S+)/.exec(await move.innerText())[1]
+  await move.click()
+  await see('Restored from GitHub. What was not pushed has to be redone', dialog)
+  // Nothing was pushed early: the unfinished files are on homebox only, and GitHub has branches and nothing else.
+  const { target } = JSON.parse(readFileSync(path.join(root, 'data', 'anchor-g__mono__14140.review.json'), 'utf8'))
+  if (!target.worktree.includes(`/home/${to}/`) || existsSync(path.join(target.worktree, 'history_price.go'))) throw new Error(`Wrong worktree after the move: ${target.worktree}`)
+  if (!existsSync(path.join(root, 'home', 'homebox', 'wt', '14140', 'history_price.go'))) throw new Error('The unfinished file is gone from homebox')
+  const refs = execFileSync('git', ['-C', path.join(root, 'origin', 'anchor-g', 'mono'), 'for-each-ref', '--format=%(refname)'], { encoding: 'utf8' }).trim().split('\n')
+  if (refs.some((ref) => !ref.startsWith('refs/heads/'))) throw new Error(`Something else was pushed: ${refs.join(', ')}`)
   await dialog.getByRole('button', { name: 'Close' }).click()
   await gone(/ANCR-8052/, page.locator('[data-row="machine:homebox"]'))
   rmSync(path.join(root, 'down', 'homebox'))

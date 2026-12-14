@@ -41,6 +41,7 @@ body:has(.pr-bar) { --tabs: 104px; }
 @media (max-width: 800px) {
   .pr-state { flex-wrap: wrap; }
   .pr-state-sub { white-space: normal; flex-basis: 100%; order: 3; }
+  .pr-state .sf-right { flex: 0 1 auto; flex-wrap: wrap; }
   .page > .pr-bar { position: static; height: auto; padding-block: 8px; }
   body:has(.pr-bar) { --tabs: 0px; }
 }

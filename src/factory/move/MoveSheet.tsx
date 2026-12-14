@@ -22,7 +22,7 @@ const MoveSheet = ({ of }: { of: string }) => {
     return (
       <Sheet title="Move to another machine" onClose={closeMove} actions={<Btn onClick={closeMove}>Close</Btn>}>
         <Trouble error={error} />
-        {!error && <p className="sf-muted">Looking at what can be restored…</p>}
+        {!error && <p className="sf-muted">Looking at what is on GitHub…</p>}
       </Sheet>
     )
   const { from, state } = data
@@ -40,9 +40,9 @@ const MoveSheet = ({ of }: { of: string }) => {
     return (
       <Sheet title={state.finished ? `Moved to ${state.to}` : `Moving to ${state.to}…`} wide onClose={leave} actions={<Btn look="primary" onClick={leave}>{state.finished ? 'Close' : 'Go on in the background'}</Btn>}>
         <p className="sf-muted" role="status">
-          {state.finished ? (state.total === 0 ? 'There was nothing to restore. Claude works there from now on.' : `${state.results.filter((result) => result.ok).length} of ${state.total} restored.`) : `${state.done} of ${state.total} restored`}
+          {state.finished ? (state.total === 0 ? 'There were no files to move. Claude works there from now on.' : `${state.results.filter((result) => result.ok).length} of ${state.total} moved.`) : `${state.done} of ${state.total} moved`}
         </p>
-        <Group label="Restored">
+        <Group label="Moved">
           {state.results.map((result) => (
             <Row key={result.id} tone={result.ok ? 'done' : 'stopped'} title={result.what} detail={result.text} />
           ))}
@@ -109,20 +109,20 @@ const MoveSheet = ({ of }: { of: string }) => {
       )}
       {plan.parts.length > 0 && (
         <>
-          <Label>What is restored</Label>
-          <Group label="What is restored">
+          <Label>What moves</Label>
+          <Group label="What moves">
             {plan.parts.map((part) => (
-              <Row key={part.id} tone={part.from === 'backup' ? 'done' : part.from === 'branch' ? 'moving' : 'waiting'} title={part.what} detail={comesBack(part, clock)} />
+              <Row key={part.id} tone={part.isPushed ? 'done' : part.isPushed === null ? 'stopped' : 'waiting'} title={part.what} detail={comesBack(part)} />
             ))}
           </Group>
         </>
       )}
-      {plan.groups.length > 0 && plan.parts.length === 0 && <p>There are no files to restore. Claude works on it on the new machine from now on.</p>}
+      {plan.groups.length > 0 && plan.parts.length === 0 && <p>There are no files to move. Claude works on it on the new machine from now on.</p>}
       {plan.groups.length > 0 && (
         <>
           <Label>What stays on {from.name}</Label>
           <ul className="sf-card move-left">
-            {staysBehind(plan, clock).map((line) => (
+            {staysBehind(plan).map((line) => (
               <li key={line}>{line}</li>
             ))}
           </ul>

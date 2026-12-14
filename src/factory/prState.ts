@@ -148,10 +148,10 @@ const open = (facts: PrFacts): Candidate[] => {
   add(machineDown, () => ({
     id: 'machine-down',
     label: 'Machine down',
-    sub: `${machineDown?.name} does not answer · new items go to other machines · this work waits`,
+    sub: `${machineDown?.name} does not answer · new items go to other machines · this work waits until it is back`,
     shape: 'stopped',
     primary: { id: 'check-machine', label: 'Check again' },
-    side: [{ id: 'move-machine', label: 'Move to another machine…', hint: 'Restores the work from its backup or its branch' }],
+    side: [{ id: 'move-machine', label: 'Move to another machine…', hint: 'Takes what is on GitHub; what was not pushed is redone' }],
   }))
   add(stoppedRun, () => ({
     id: 'run-stopped',

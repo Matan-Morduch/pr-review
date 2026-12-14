@@ -20,11 +20,9 @@ import { tierOf } from '../src/lib/runPolicy.ts'
 import { machineOfHost } from '../src/hub/agentMachines.ts'
 import { describeRun } from '../src/hub/agentsView.ts'
 import { DAILY, type Job, jobSummary, laneOf, MAX_PARALLEL } from '../src/hub/jobs.ts'
-import { isOff } from '../src/factory/backup.ts'
 import { workOnMachines } from '../src/factory/placements.ts'
 import { plainSshReason } from '../src/lib/machineHealth.ts'
 import { cpuBusy, recommendMachine } from '../src/hub/machinePick.ts'
-import { readBackups } from './backups.ts'
 import { parsePrRef } from '../src/lib/prRef.ts'
 import { hostname } from 'node:os'
 
@@ -302,7 +300,7 @@ const workByMachine = async (): Promise<Map<string, string[]>> => {
 }
 
 const loadMachines = async (fresh: boolean): Promise<{ machines: MachineRow[] }> => {
-  const [machines, { loads }, investigations, work, backups] = await Promise.all([allMachines(), machineLoads(REPO, fresh), investigationMachine(), workByMachine(), readBackups()])
+  const [machines, { loads }, investigations, work] = await Promise.all([allMachines(), machineLoads(REPO, fresh), investigationMachine(), workByMachine()])
   const isSomeDown = loads.some((load) => !load.reachable)
   const best = isSomeDown ? recommendMachine(loads) : null
   return {
@@ -310,7 +308,7 @@ const loadMachines = async (fresh: boolean): Promise<{ machines: MachineRow[] }>
       const load = loads.find((candidate) => candidate.id === machine.id)
       if (!load) return []
       const gb = (bytes: number | null) => (load.reachable && bytes !== null ? Math.round(bytes / GB) : null)
-      return [{ id: machine.id, name: machine.name, reachable: load.reachable, problem: load.reachable ? load.problems.join('; ') : plainSshReason(load.problems.join('; ')), downSince: load.downSince ?? null, cpu: load.reachable ? cpuBusy(load) : null, freeMemGb: gb(load.freeMemBytes), freeDiskGb: gb(load.freeDiskBytes), sessions: load.sessions, forInvestigations: investigations?.id === machine.id, waits: work.get(machine.id) ?? [], takesNew: machine.id === best, backedUpAt: Object.values(backups.backups).filter((backup) => backup.machine === machine.id).map((backup) => backup.at).sort().at(-1) ?? null, backupsOff: isOff(backups, machine.id, REPO, Date.now()) ? (backups.off[`${machine.id} ${REPO.toLowerCase()}`]?.why ?? null) : null }]
+      return [{ id: machine.id, name: machine.name, reachable: load.reachable, problem: load.reachable ? load.problems.join('; ') : plainSshReason(load.problems.join('; ')), downSince: load.downSince ?? null, cpu: load.reachable ? cpuBusy(load) : null, freeMemGb: gb(load.freeMemBytes), freeDiskGb: gb(load.freeDiskBytes), sessions: load.sessions, forInvestigations: investigations?.id === machine.id, waits: work.get(machine.id) ?? [], takesNew: machine.id === best }]
     }),
   }
 }
