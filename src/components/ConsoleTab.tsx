@@ -62,6 +62,7 @@ const runLabel = (kind: string) => RUN_LABEL[kind.split(':')[0]] ?? kind
 
 interface ToOrchestrator {
   ticket: string | null
+  name: string
   pr: number
   sent: string[]
   send: (text: string) => Promise<void>
@@ -73,7 +74,7 @@ const OrchestratorCard = ({ text, to }: { text: string; to: ToOrchestrator }) =>
   return (
     <div className="to-orchestrator">
       <div className="chat-who">
-        For the orchestrator{to.ticket ? ` of ${to.ticket}` : ''}
+        For the orchestrator{to.ticket ? ` of ${to.name || to.ticket}` : ''}
         <span className="file-spacer" />
         {to.ticket ? (
           sent ? (
@@ -167,13 +168,15 @@ export const ConsoleTab = ({ review, pr, onBack, focus, onToggleFocus }: Props) 
   const { hub } = useHub()
   const prNumber = Number(pr.split('#')[1] ?? 0)
   const prRepo = pr.split('#')[0] ?? ''
-  const ticket = hub?.projects.find((project) => project.prs.some((candidate) => candidate.number === prNumber && candidate.repo.toLowerCase() === prRepo.toLowerCase()))?.ticket ?? null
+  const owner = hub?.projects.find((project) => project.prs.some((candidate) => candidate.number === prNumber && candidate.repo.toLowerCase() === prRepo.toLowerCase()))
+  const ticket = owner?.ticket ?? null
   const [sentToOrchestrator, setSentToOrchestrator] = useState<string[]>([])
   useEffect(() => {
     if (ticket) fetchSentFromPr(ticket).then((answer) => setSentToOrchestrator(answer.sent), () => undefined)
   }, [ticket])
   const to: ToOrchestrator = {
     ticket,
+    name: owner?.title ?? '',
     pr: prNumber,
     sent: sentToOrchestrator,
     send: async (text) => {

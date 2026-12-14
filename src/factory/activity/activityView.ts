@@ -11,6 +11,8 @@ export interface RunRow {
   what: string
   on: string
   ticket: string
+  about: string | null
+  pr: string | null
   by: 'you' | 'app' | null
   tier: string
   state: RunState
@@ -287,7 +289,7 @@ export interface RolloutRow {
 }
 
 export const rolloutLine = (rollout: RolloutRow, now: number): Line => {
-  const title = joined([`#${rollout.number}`, rollout.bugTickets.join(', ') || rollout.title])
+  const title = joined([`#${rollout.number}`, bareTitle(rollout.title)])
   const merged = `merged ${clockText(rollout.mergedAt, now)}`
   if (rollout.state === 'on-demo') return { tone: 'done', title, detail: joined(['on demo', merged]) }
   const next = Date.parse(rollout.nextCheckAt) > now ? `next check ${clockText(rollout.nextCheckAt, now)}` : 'checks again soon'
@@ -306,7 +308,7 @@ export interface WaitRow {
 }
 
 export const waitLine = (wait: WaitRow, now: number): Line => {
-  const title = joined([wait.ticket, wait.reason])
+  const title = wait.reason || 'Waiting'
   if (wait.state === 'answered') return { tone: 'you', title, detail: joined([wait.reply ? `${wait.reply.who} answered: ${wait.reply.text}` : 'answered']) }
   if (wait.state === 'timeout') return { tone: 'you', title, detail: `no answer since ${agoText(wait.since, now)}` }
   return { tone: 'waiting', title, detail: joined([`asked ${agoText(wait.since, now)}`, `until ${clockText(wait.until, now)}`]) }
@@ -338,7 +340,7 @@ const hoursText = (hours: readonly number[]) => {
 
 export const dailyLine = (row: DailyRow, now: number): Line => {
   const next = nextHour(row.hours, now)
-  const title = joined([runWhat(`job:${row.kind}`), row.ticket])
+  const title = runWhat(`job:${row.kind}`)
   if (!row.on) return { tone: 'waiting', title, detail: joined(['not on a schedule: Autopilot is off or there is no Slack channel', row.lastAt && `last ${clockText(row.lastAt, now)}`]) }
   return { tone: 'done', title, detail: joined([hoursText(row.hours), next !== null && `next ${clockText(new Date(next).toISOString(), now)}`, row.lastAt && `last ${clockText(row.lastAt, now)}${row.said && `: ${row.said}`}`]) }
 }
@@ -407,7 +409,8 @@ export interface LogLine extends Line {
 
 export const logLine = (event: EventRow, now: number): LogLine => {
   const wrote = typeof event.data?.wrote === 'string' ? event.data.wrote : null
-  const about = [event.ticket, event.pr?.replace(/^.*#/, '#')].find((name) => name && !(wrote ?? event.text).includes(name))
+  const number = event.pr?.replace(/^.*#/, '#')
+  const about = number && !(wrote ?? event.text).includes(number) && number
   return {
     id: event.id,
     tone: event.type === 'merge.stopped' || event.type === 'job.failed' ? 'stopped' : 'done',

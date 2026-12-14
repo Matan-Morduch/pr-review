@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { fetchOpenPrs, fetchTicketsForMe, type OpenTicket } from '../../api'
-import { groupOpenPrs, type OpenPr } from '../../hub/openPrs'
+import { groupByProject, type OpenPr } from '../../hub/openPrs'
 import { ImproveContent } from '../../hub/ImprovePage'
 import { useDesk } from '../../hub/useDesk'
 import { refreshHub, useHub } from '../../hub/useHub'
@@ -12,9 +12,14 @@ import type { BarSegment, WorkItemView } from '../itemTypes'
 import { NEW_KINDS } from '../new/newWork'
 import { openNew } from '../new/openNew'
 import { call, useResource } from '../shell/api'
+import { bareTitle } from '../activity/activityView'
 import { toneOfPr } from '../prTone'
 import { itemLink, placeLink, prLink } from '../shell/routes'
-import { Btn, Chips, Empty, Group, Label, LinkBtn, Mark, Menu, Pill, Row, Segmented, showToast, Title } from '../ui/kit'
+import { Btn, Chips, Empty, Group, Label, LinkBtn, Mark, Pill, Row, Segmented, showToast, Title } from '../ui/kit'
+import { PickList } from '../ui/PickList'
+import { NamedTicket, PlaceLine, SubLine } from '../ui/ProjectPath'
+import { usePlaces } from '../usePlaces'
+import { NOWHERE, type Place, type Places, sayNamed } from '../projectOf'
 import { areaWord, type Filter, FILTER_IDS, FILTERS, groupItems, readFilters, stageLine, toggleFilter, viewOf, WHO_WORD, WORK_VIEWS, type WorkView } from './workList'
 import './work.css'
 
@@ -35,7 +40,13 @@ const PrBar = ({ segments }: { segments: BarSegment[] }) => {
 
 const WhoPill = ({ item }: { item: WorkItemView }) => <Pill tone={item.next.who === 'you' ? 'you' : item.next.who === 'app' ? 'moving' : undefined}>{WHO_WORD[item.next.who]}</Pill>
 
-const ItemRow = ({ item, project, area }: { item: WorkItemView; project: boolean; area: string | null }) => (
+// The name of a feature is its project; a bug, a request and a feature inside a bigger one say what they are under.
+const placeOfItem = (item: WorkItemView, places: Places): Place => {
+  const place = item.ticket ? places.of(item.ticket, item.project) : item.project ? places.of(item.project) : NOWHERE
+  return item.kind === 'feature' && !place.sub ? NOWHERE : place
+}
+
+const ItemRow = ({ item, project, area, place }: { item: WorkItemView; project: boolean; area: string | null; place: Place }) => (
   <Row
     key={item.id}
     id={item.id}
@@ -48,14 +59,14 @@ const ItemRow = ({ item, project, area }: { item: WorkItemView; project: boolean
       )
     }
     tone={item.next.tone}
-    title={item.ticket && !item.title.startsWith(item.ticket) ? `${item.ticket} ${item.title}` : item.title}
+    title={place.project || !item.ticket ? item.title : <NamedTicket id={item.ticket} name={item.title === item.ticket ? '' : item.title} />}
     href={itemLink(item.id)}
-    pill={(project || area) && <span className="sf-muted">{area && <Pill tone="stopped">{area}</Pill>} {(project ? [item.prCount > 0 && `${item.prCount} PRs`, item.machine] : []).filter(Boolean).join(' · ')}</span>}
+    pill={(project || area) && <span className="sf-muted">{area && <Pill tone="stopped">{area}</Pill>} {(project ? [item.prCount > 0 && `${item.prCount} PR${item.prCount === 1 ? '' : 's'}`, item.machine] : []).filter(Boolean).join(' · ')}</span>}
     detail={
-      <>
+      <PlaceLine place={place} title={item.title}>
         {[project ? null : stageLine(item), item.next.text, item.next.sub].filter(Boolean).join(' · ')}
         {item.error && <span className="sf-work-error"> · {item.error}</span>}
-      </>
+      </PlaceLine>
     }
     actions={
       <>
@@ -73,6 +84,7 @@ const Items = ({ view }: { view: 'items' | 'projects' }) => {
     return asked ? readFilters(JSON.stringify(asked.split(','))) : readFilters(window.localStorage.getItem(FILTERS_KEY))
   })
   const desk = useDesk()
+  const places = usePlaces()
   const [finished, setFinished] = useState(false)
   const toggle = (filter: Filter) => {
     const next = toggleFilter(filters, filter)
@@ -85,7 +97,7 @@ const Items = ({ view }: { view: 'items' | 'projects' }) => {
   const offered = view === 'projects' ? FILTER_IDS.filter((id) => !['feature', 'bug', 'task', 'idea'].includes(id)) : FILTER_IDS
   const used = useMemo(() => filters.filter((filter) => offered.includes(filter)), [filters, view])
   const groups = useMemo(() => groupItems(data?.items ?? [], view, used), [data, view, used])
-  const list = (items: WorkItemView[], label: string) => <Group label={label}>{items.map((item) => <ItemRow key={item.id} item={item} project={view === 'projects'} area={areaWord(item, desk.items ?? [], desk.areas)} />)}</Group>
+  const list = (items: WorkItemView[], label: string) => <Group label={label}>{items.map((item) => <ItemRow key={item.id} item={item} project={view === 'projects'} place={placeOfItem(item, places)} area={areaWord(item, desk.items ?? [], desk.areas)} />)}</Group>
   const archived = used.includes('archived')
   const thisApp = used.includes('this-app')
   const nothing = groups.active.length + groups.waiting.length + groups.finished.length === 0
@@ -154,7 +166,8 @@ interface AskedRow {
   key: string
   rule: string
   title: string
-  detail: string
+  name: string
+  place: Place
   since: string | null
   pr: { repo: string; number: number } | null
 }
@@ -164,6 +177,7 @@ const Pulls = () => {
   const [prs, setPrs] = useState<OpenPr[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const asked = useResource<InboxAnswer>('/inbox')
+  const places = usePlaces()
   useEffect(() => {
     fetchOpenPrs().then(
       (answer) => setPrs(answer.prs),
@@ -171,14 +185,14 @@ const Pulls = () => {
     )
   }, [])
   const projects = hub?.projects ?? []
-  const groups = prs ? groupOpenPrs(prs, projects) : []
+  const groups = prs && places.ready ? groupByProject(prs, places) : []
   const requests = [...(asked.data?.blocked ?? []), ...(asked.data?.fresh ?? [])].filter((row) => row.rule === 'teammate-review')
   const statusOf = (pr: OpenPr) => projects.flatMap((project) => project.prs).find((known) => known.repo === pr.repo && known.number === pr.number)
   const attach = async (pr: OpenPr, ticket: string) => {
     const key = `${pr.repo}#${pr.number}`
     try {
       await call('/attached-prs', { pr: key, ticket })
-      showToast(`#${pr.number} is in ${ticket} now.`, {
+      showToast(`#${pr.number} is in ${places.nameOf(ticket) || ticket} now.`, {
         label: 'Undo',
         run: async () => {
           await call('/attached-prs', { pr: key, ticket: null })
@@ -197,13 +211,13 @@ const Pulls = () => {
           <b>GitHub could not be read.</b> <span className="sf-muted">{error}</span>
         </div>
       )}
-      {!prs && !error && <p className="sf-muted">Loading from GitHub…</p>}
+      {(!prs || !places.ready) && !error && <p className="sf-muted">Loading from GitHub…</p>}
       {requests.length > 0 && (
         <>
           <Label>Asked to review you · {requests.length}</Label>
           <Group label="Asked to review you">
             {requests.map((row) => (
-              <Row key={row.key} tone="you" title={row.title} href={row.pr ? prLink(row.pr.repo, row.pr.number) : undefined} detail={[row.detail, row.since && timeAgo(row.since)].filter(Boolean).join(' · ')} />
+              <Row key={row.key} tone="you" title={`${row.title} ${row.name}`} href={row.pr ? prLink(row.pr.repo, row.pr.number) : undefined} detail={<PlaceLine place={row.place}>{row.since && timeAgo(row.since)}</PlaceLine>} />
             ))}
           </Group>
         </>
@@ -211,28 +225,22 @@ const Pulls = () => {
       {prs && prs.length === 0 && <Empty title="No open pull requests">Every pull request you open shows up here, by project.</Empty>}
       {groups.map((group) => (
         <section key={group.ticket || 'none'} className="sf-work-group">
-          <Label>{[[group.ticket, group.title].filter(Boolean).join(' '), `${group.prs.length} open`].join(' · ')}</Label>
-          <Group label={group.ticket || 'Not in a project'}>
+          <Label>
+            {group.ticket ? <NamedTicket id={group.ticket} name={group.title} /> : 'No ticket'} · {group.prs.length} open
+          </Label>
+          <Group label={group.title || group.ticket || 'No ticket'}>
             {group.prs.map((pr) => {
               const known = statusOf(pr)
               return (
               <Row
                 key={`${pr.repo}#${pr.number}`}
                 tone={known ? toneOfPr(known) : 'waiting'}
-                title={`#${pr.number} ${pr.title}`}
+                title={`#${pr.number} ${bareTitle(pr.title)}`}
                 href={prLink(pr.repo, pr.number)}
-                detail={[known && STATUS_LABEL[known.status], pr.repo !== 'anchor-g/mono' && pr.repo, pr.draft && 'draft', `changed ${timeAgo(pr.updatedAt)}`].filter(Boolean).join(' · ')}
+                detail={<SubLine place={places.ofPr(pr)}>{[known && STATUS_LABEL[known.status], pr.repo !== 'anchor-g/mono' && pr.repo, pr.draft && 'draft', `changed ${timeAgo(pr.updatedAt)}`].filter(Boolean).join(' · ')}</SubLine>}
                 actions={
                   <>
-                    {!group.ticket && projects.length > 0 && (
-                      <Menu label={`Add #${pr.number} to a project`} trigger="Add to a project…">
-                        {projects.map((project) => (
-                          <button key={project.ticket} type="button" onClick={() => void attach(pr, project.ticket)}>
-                            {project.ticket} {project.title}
-                          </button>
-                        ))}
-                      </Menu>
-                    )}
+                    {!known && projects.length > 0 && <PickList label={`Add #${pr.number} to a project`} trigger={<span>Add to a project…</span>} choices={projects.map((project) => ({ value: project.ticket, id: project.ticket, name: project.title === project.ticket ? '' : project.title }))} onPick={(ticket) => attach(pr, ticket)} />}
                     <LinkBtn look="ghost" href={pr.url} external>
                       GitHub
                     </LinkBtn>
@@ -275,8 +283,8 @@ const Tickets = () => {
             <Row
               key={ticket.id}
               tone="waiting"
-              title={`${ticket.id} ${ticket.title}`}
-              detail={[ticket.state, ticket.parent && `part of ${ticket.parent.id} ${ticket.parent.title}`, `changed ${timeAgo(ticket.updatedAt)}`].filter(Boolean).join(' · ')}
+              title={<NamedTicket id={ticket.id} name={ticket.title} />}
+              detail={[ticket.parent && `part of ${sayNamed({ id: ticket.parent.id, name: ticket.parent.title })}`, ticket.state, `changed ${timeAgo(ticket.updatedAt)}`].filter(Boolean).join(' · ')}
               actions={
                 <>
                   <LinkBtn look="ghost" href={ticket.url} external>

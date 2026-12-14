@@ -7,6 +7,7 @@ import { NEW_KINDS } from '../new/newWork'
 import { NewSheet } from '../new/NewSheet'
 import { askedNew, closeNew, openNew, subscribeToNew } from '../new/openNew'
 import { Toasts } from '../ui/kit'
+import { placesOf, placeText } from '../projectOf'
 import { commandsOf } from './commands'
 import { listenToMacApp } from './macApp'
 import { Palette } from './PaletteSheet'
@@ -43,15 +44,19 @@ export const useShellTools = (commands: PaletteEntry[]): { openPalette: () => vo
     return () => window.removeEventListener('keydown', onKey)
   }, [])
   const entries = useMemo<PaletteEntry[]>(
-    () => !palette ? [] : [
+    () => {
+      if (!palette) return []
+      const places = placesOf(hub?.projects ?? [])
+      return [
       ...commands,
       ...placeEntries,
       ...commandsOf(hub?.projects ?? []),
-      ...(hub?.projects ?? []).map((project) => ({ id: `feature-${project.ticket}`, title: `${project.ticket} ${project.title}`, kind: 'Feature', words: '', detail: `${project.prs.length} PRs`, href: itemLink(`feature:${project.ticket}`), rank: 2 })),
+      ...(hub?.projects ?? []).map((project) => ({ id: `feature-${project.ticket}`, title: project.title, kind: 'Project', words: project.tickets.map((ticket) => `${ticket.id} ${ticket.title}`).join(' '), detail: `${project.ticket} · ${project.prs.length} PR${project.prs.length === 1 ? '' : 's'}`, href: itemLink(`feature:${project.ticket}`), rank: 2 })),
       ...(hub?.projects ?? []).flatMap((project) =>
-        project.prs.map((pr) => ({ id: `pr-${pr.repo}-${pr.number}`, title: `#${pr.number} ${pr.title}`, kind: 'PR', words: project.ticket, detail: STATUS_LABEL[pr.status], tone: toneOfPr(pr), href: prLink(pr.repo, pr.number), rank: 3 })),
+        project.prs.map((pr) => ({ id: `pr-${pr.repo}-${pr.number}`, title: `#${pr.number} ${pr.title}`, kind: 'PR', words: `${placeText(places.ofPr(pr))} ${pr.tickets.join(' ')}`, detail: `${STATUS_LABEL[pr.status]} · ${placeText(places.ofPr(pr))}`, tone: toneOfPr(pr), href: prLink(pr.repo, pr.number), rank: 3 })),
       ),
-    ],
+      ]
+    },
     [palette, hub, commands],
   )
   return {

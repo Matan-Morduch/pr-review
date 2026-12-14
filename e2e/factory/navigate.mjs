@@ -168,7 +168,7 @@ await scene('Projects: edit one, archive one, Undo', async () => {
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await see(/Slack #returns · fullstack developer Dana Frontend/)
   await page.getByRole('button', { name: 'Archive ANCR-8052' }).click()
-  await see(/^Archived ANCR-8052/)
+  await see(/^Archived Bulk create: pricing from history \(ANCR-8052\)/)
   await page.getByRole('button', { name: 'Put ANCR-8052 back' }).waitFor()
   await until('the pinned items without the archived one', async () => (await pins()).some((pin) => pin.includes('Bulk create')), false)
 })

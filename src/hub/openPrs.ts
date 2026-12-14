@@ -1,4 +1,5 @@
 import { parsePrRef } from '../lib/prRef'
+import type { Places } from '../factory/projectOf'
 import { prLink } from './hub'
 
 export interface OpenPr {
@@ -35,6 +36,18 @@ export const groupOpenPrs = (prs: OpenPr[], projects: ProjectPrs[]): OpenPrGroup
   })
   const rest = prs.filter((pr) => !placed.has(keyOf(pr)))
   return [...groups, { ticket: '', title: 'Not in a project', prs: newest(rest) }].filter((group) => group.prs.length > 0)
+}
+
+// Under the project each PR really belongs to, also one you do not track. The project you worked on last comes first; PRs that name no ticket are last.
+export const groupByProject = (prs: readonly OpenPr[], places: Pick<Places, 'ofPr'>): OpenPrGroup[] => {
+  const groups = new Map<string, OpenPrGroup>()
+  for (const pr of [...prs].sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))) {
+    const { project } = places.ofPr(pr)
+    const key = project?.id ?? ''
+    const group = groups.get(key) ?? { ticket: key, title: project?.name ?? '', prs: [] }
+    groups.set(key, { ...group, prs: [...group.prs, pr] })
+  }
+  return [...groups.values()].sort((left, right) => Number(left.ticket === '') - Number(right.ticket === ''))
 }
 
 export const appLinkOfPr = (url: string): string | null => {

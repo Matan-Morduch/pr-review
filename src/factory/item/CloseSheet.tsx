@@ -51,7 +51,7 @@ export const CloseSheet = ({ item, onClose, onDone, openReport }: { item: ItemDe
   const text = reply ?? answer.data?.reply ?? ''
   return (
     <Sheet
-      title={`Close ${item.ticket ?? item.title}`}
+      title={`Close ${item.title}`}
       onClose={() => void leave()}
       actions={
         finished ? (
@@ -68,7 +68,7 @@ export const CloseSheet = ({ item, onClose, onDone, openReport }: { item: ItemDe
         )
       }
     >
-      {item.ticket && <span className="sf-muted">{item.title}</span>}
+      {item.ticket && <span className="sf-muted">{item.ticket}</span>}
       {!run && <Segmented label="How it ended" value={outcome} onChange={setOutcome} choices={(Object.keys(OUTCOMES) as Outcome[]).map((value) => ({ value, label: OUTCOMES[value] }))} />}
       {!rows && !answer.error && <span className="sf-muted">Checking the ticket…</span>}
       <div>

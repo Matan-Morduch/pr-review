@@ -30,7 +30,7 @@ await scene('⌘K reads the alert channels, and GitHub and Linear, now', async (
   await see('The list is up to date.')
 })
 await scene('⌘K looks for requests in the channel of a project', async () => {
-  await command('requests 5737', /Look for requests in Slack · ANCR-5737/)
+  await command('requests 5737', /Look for requests in Slack · Return an ad-hoc invoice/)
   await see(/Claude reads the channel/)
 })
 await scene('A row is snoozed until any time in the next 7 days', async () => {

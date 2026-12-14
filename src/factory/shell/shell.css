@@ -53,3 +53,5 @@
 .sf-solo-crumbs a:hover { color: var(--sf-text); }
 .app-focus .sf-solo { display: none; }
 @media (max-width: 760px) { .sf-solo-crumbs { display: none; } }
+.sf-palette li b, .sf-palette .sf-row-detail { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sf-palette li b { display: inline-block; max-width: calc(100% - 80px); vertical-align: bottom; }

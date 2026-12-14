@@ -8,6 +8,7 @@ import type { ItemAction, ItemDetail, RowFilter, StackRow } from '../itemTypes'
 import { ROW_FILTERS, STAGE_LABEL, STAGES } from '../itemTypes'
 import { Btn, Chips, Label, LinkBtn, Mark, Pill, Segmented, Sheet, showToast, Strip, Switch } from '../ui/kit'
 import { stackPrs, updatePlan } from '../itemFeature'
+import { NamedTicket } from '../ui/ProjectPath'
 import { useKept } from './store'
 
 const nameOf = (row: StackRow) => [row.label, row.number === null ? '' : `#${row.number}`].filter(Boolean).join(' ')
@@ -61,7 +62,7 @@ const TicketGroup = ({ ticket, rows, item, act }: { ticket: string | null; rows:
       <li className="sf-row sf-ticket-head">
         <Mark tone={done ? 'done' : 'waiting'} />
         <div>
-          <span className="sf-row-title">{found ? `${found.id} ${found.title}` : `On ${item.ticket ?? 'the item'} itself`}</span>{' '}
+          <span className="sf-row-title">{found ? <NamedTicket id={found.id} name={found.title} /> : 'On the project itself'}</span>{' '}
           <span className="sf-row-detail">{[found?.state, `${rows.length} PR${rows.length === 1 ? '' : 's'}`, merged > 0 ? `${merged} merged` : ''].filter(Boolean).join(' · ')}</span>
         </div>
         <button type="button" className="sf-btn ghost" aria-expanded={open} onClick={() => setOpen(!open)} data-repeat>

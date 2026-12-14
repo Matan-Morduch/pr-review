@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NOWHERE, placesOf, placeText, teamsOf, ticketNamed } from './projectOf'
+import { NOWHERE, placesOf, placeText, teamsOf, ticketNamed, titleInPlace } from './projectOf'
 
 const REPO = 'anchor-g/mono'
 const pr = (number: number, title: string, tickets: string[] = []) => ({ repo: REPO, number, title, tickets })
@@ -20,9 +20,9 @@ describe('the project of a ticket', () => {
     expect(says(places.of('ANCR-2'))).toBe('Billing history export (ANCR-1) › CSV download (ANCR-2)')
   })
 
-  it('a ticket under no project is never called one', () => {
-    expect(places.of('ANCR-99')).toEqual({ project: null, sub: { id: 'ANCR-99', name: '' } })
-    expect(placesOf([billing], { tickets: [{ ticket: 'ANCR-99', title: 'Sync stuck', project: null }] }).of('ANCR-99')).toEqual({ project: null, sub: { id: 'ANCR-99', name: 'Sync stuck' } })
+  it('a ticket without a parent is a project of its own', () => {
+    expect(places.of('ANCR-99')).toEqual({ project: { id: 'ANCR-99', name: '' }, sub: null })
+    expect(placesOf([billing], { tickets: [{ ticket: 'ANCR-99', title: 'Sync stuck', project: null }] }).of('ANCR-99')).toEqual({ project: { id: 'ANCR-99', name: 'Sync stuck' }, sub: null })
   })
 
   it('a sub-ticket you also track stays under its parent, with everything in it', () => {
@@ -88,7 +88,7 @@ describe('a ticket no project lists, with what Linear says about it', () => {
     expect(linear.of('ANCR-2002').project?.id).toBe('ANCR-2004')
   })
   it('a project you track counts before the epic above it', () => expect(says(linear.of('ANCR-2001'))).toBe('Billing history export (ANCR-1) › Deep one (ANCR-2001)'))
-  it('without a parent it keeps its own name and is no project', () => expect(linear.ofPr({ repo: REPO, number: 13569 })).toEqual({ project: null, sub: { id: 'ANCR-8360', name: 'Remove the adapters' } }))
+  it('without a parent it is its own project', () => expect(linear.ofPr({ repo: REPO, number: 13569 })).toEqual({ project: { id: 'ANCR-8360', name: 'Remove the adapters' }, sub: null }))
   it('a PR of a project stays there, whatever else it names', () => expect(linear.ofPr({ repo: REPO, number: 10 }).project?.id).toBe('ANCR-1'))
 })
 
@@ -97,4 +97,13 @@ it('reads a ticket only of the teams you work in', () => {
   expect(ticketNamed(['fix(billing): [ANCR-9365] unvoid', 'b'], teams)).toBe('ANCR-9365')
   expect(ticketNamed(['Fix UTF-8 names', 'matan/ancr-12-names'], teams)).toBe('ANCR-12')
   expect(ticketNamed(['Fix UTF-8 names', 'fix-14860'], teams)).toBeNull()
+})
+
+it('a title does not repeat the project beside it, and still names a sub-ticket', () => {
+  const project = { id: 'ANCR-1', name: 'Returns' }
+  expect(titleInPlace('Claude answered · Returns', { project, sub: null })).toBe('Claude answered')
+  expect(titleInPlace('Your go · Returns · blocks the build', { project, sub: null })).toBe('Your go · blocks the build')
+  expect(titleInPlace('Claude answered · Returns and more', { project, sub: null })).toBe('Claude answered · Returns and more')
+  expect(titleInPlace('Claude answered · Returns', { project, sub: { id: 'ANCR-2', name: 'Returns' } })).toBe('Claude answered · Returns')
+  expect(titleInPlace('Ready to review · #10', { project, sub: null })).toBe('Ready to review · #10')
 })

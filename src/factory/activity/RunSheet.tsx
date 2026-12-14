@@ -8,6 +8,9 @@ import { keyHint, keyPressed } from '../../lib/settings'
 import { call, useResource } from '../shell/api'
 import { Btn, LinkBtn, Pill, Sheet } from '../ui/kit'
 import { placeOfRun, type RunRow, runDetail, runTitle, tierTag } from './activityView'
+import { PlaceLine } from '../ui/ProjectPath'
+import { usePlaces } from '../usePlaces'
+import { placeOfRunRow } from './runNames'
 import { searchWith, tried, Trouble, useNow } from './parts'
 
 interface RunAnswer {
@@ -20,6 +23,7 @@ interface RunAnswer {
 
 export const RunSheet = ({ id, onChange }: { id: string; onChange: () => unknown }) => {
   const now = useNow(1000)
+  const places = usePlaces()
   const { data, error, reload } = useResource<RunAnswer>(`/activity/run?${new URLSearchParams({ id })}`, 3000)
   const draftKey = `run-message|${id}`
   const [draft, setDraft] = useState(() => draftText(draftKey) ?? '')
@@ -76,7 +80,7 @@ export const RunSheet = ({ id, onChange }: { id: string; onChange: () => unknown
     <Sheet title={run ? runTitle(run) : 'Run'} wide onClose={() => openPage(searchWith({ run: null }))}>
       <div className="act-foot">
         {tag && <Pill tone={tag.tone}>{tag.text}</Pill>}
-        <span className="sf-muted">{run ? runDetail(run, now) : data ? 'ended more than a day ago' : 'Loading…'}</span>
+        <span className="sf-muted">{run ? <PlaceLine place={placeOfRunRow(run, places)} title={runTitle(run)}>{runDetail(run, now)}</PlaceLine> : data ? 'ended more than a day ago' : 'Loading…'}</span>
       </div>
       <Trouble error={error} />
       <div

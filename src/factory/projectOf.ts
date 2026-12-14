@@ -6,7 +6,7 @@ export interface Named {
   name: string
 }
 
-// Where something belongs: the project, and the sub-ticket of it that it is about. A ticket under no project has only `sub`.
+// Where something belongs: the project, and the sub-ticket of it that it is about. A ticket without a parent is a project of its own; only what has no ticket at all has none.
 export interface Place {
   project: Named | null
   sub: Named | null
@@ -29,7 +29,7 @@ export interface TicketFamily {
 export interface MoreTickets {
   // Features that are built here before their ticket is tracked: each is a project of its own.
   features?: readonly { ticket: string; title: string }[]
-  // Bugs and other tickets, with the project they are under. Null: under none.
+  // Bugs and other tickets, with the project they are under. Null: nobody told us yet.
   tickets?: readonly { ticket: string; title: string; project: string | null }[]
   families?: Readonly<Record<string, TicketFamily>>
   // The ticket that a PR outside every project names, by `prId`.
@@ -57,12 +57,9 @@ export const placesOf = (projects: readonly ProjectSource[], more: MoreTickets =
     }
   }
   const families = new Map(Object.entries(more.families ?? {}).map(([id, family]) => [upper(id), family]))
-  const parentsElsewhere = new Set<string>()
   for (const [id, { title, parents }] of families) {
     name(id, title)
     for (const parent of parents) name(parent.id, parent.title)
-    const top = parents.at(-1)
-    if (top) parentsElsewhere.add(upper(top.id))
   }
   for (const { ticket, title } of [...(more.features ?? []), ...(more.tickets ?? [])]) name(ticket, title)
 
@@ -82,7 +79,6 @@ export const placesOf = (projects: readonly ProjectSource[], more: MoreTickets =
   const elsewhere = new Map<string, string>()
   for (const { ticket, project } of more.tickets ?? []) if (project !== null && !elsewhere.has(upper(ticket))) elsewhere.set(upper(ticket), upper(project))
   const ownFeatures = new Set((more.features ?? []).map(({ ticket }) => upper(ticket)))
-  const isProject = (id: string) => tracked.has(id) || ownFeatures.has(id)
 
   const of = (ticket: string, under: string | null = null): Place => {
     const id = upper(ticket)
@@ -93,8 +89,7 @@ export const placesOf = (projects: readonly ProjectSource[], more: MoreTickets =
     const known = parents.find((entry) => tracked.has(entry) || listedBy.has(entry))
     if (known !== undefined) return placed(known, id)
     const top = parents.at(-1)
-    if (isProject(id) || (top === undefined && parentsElsewhere.has(id))) return { project: named(id), sub: null }
-    return top === undefined ? { project: null, sub: named(id) } : { project: named(top), sub: named(id) }
+    return top === undefined || ownFeatures.has(id) ? { project: named(id), sub: null } : { project: named(top), sub: named(id) }
   }
 
   const prs = new Map<string, Place>()
@@ -122,3 +117,11 @@ export const ticketNamed = (texts: readonly string[], teams: ReadonlySet<string>
 
 export const sayNamed = ({ id, name }: Named): string => (name ? `${name} (${id})` : id)
 export const placeText = ({ project, sub }: Place): string => [project, sub].flatMap((part) => (part ? [sayNamed(part)] : [])).join(' › ')
+
+// The path beside the title names the project already.
+export const titleInPlace = (title: string, { project, sub }: Place): string => {
+  const what = title.split(' · ')[0]
+  const named = `${what} · ${project?.name || project?.id}`
+  if (sub || !project || (title !== named && !title.startsWith(`${named} · `))) return title
+  return what + title.slice(named.length)
+}

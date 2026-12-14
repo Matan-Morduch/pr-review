@@ -21,11 +21,11 @@ interface TopProps {
 export const PrTop = ({ data, crumbs, tickets, onTicket, children }: TopProps) => {
   const places = usePlaces()
   const found = places.ofPr({ repo: `${data.ref.owner}/${data.ref.repo}`, number: data.ref.number })
-  const place = found.project || found.sub || tickets.length === 0 ? found : places.of(tickets[0])
+  const place = found.project || tickets.length === 0 ? found : places.of(tickets[0])
   const also = tickets.filter((id) => id !== place.project?.id && id !== place.sub?.id)
   const sub = place.sub
   const parts = [
-    ...(place.project || (sub && places.ready) ? [<ProjectPath key="place" place={place} href={place.project ? itemLink(`feature:${place.project.id}`) : undefined} onSub={sub ? () => onTicket(sub.id) : undefined} />] : []),
+    ...(place.project && (places.ready || crumbs) ? [<ProjectPath key="place" place={place} href={itemLink(`feature:${place.project.id}`)} onSub={sub ? () => onTicket(sub.id) : undefined} />] : []),
     ...(places.ready ? also : []).map((id) => (
       <button key={id} type="button" onClick={() => onTicket(id)} title="Read the ticket here: description, comments, and what Claude found and did">
         also <NamedTicket id={id} name={places.nameOf(id)} />

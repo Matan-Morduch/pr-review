@@ -53,9 +53,9 @@ await scene('a row takes two lines at most, however long its names are', async (
   const tall = await page.locator('[data-row^="review:"]').evaluateAll((rows) => rows.filter((row) => row.getBoundingClientRect().height > 64).map((row) => row.innerText))
   assert.deepEqual(tall, [])
 })
-await scene('a PR of no project goes under the parent Linear names, or keeps the name of its ticket', async () => {
+await scene('a PR of no project goes under the parent Linear names, or is a project of its own', async () => {
   assert.equal(one(await path(page.locator('[data-row="review:pr:anchor-g/mono#30001"]'))), 'Void and unvoid bugs ANCR-30000 › Unvoid restores the counts ANCR-30001')
-  assert.equal(one(await path(page.locator('[data-row="review:pr:anchor-g/mono#30002"]'))), 'No project › Remove the adapters ANCR-30002')
+  assert.equal(one(await path(page.locator('[data-row="review:pr:anchor-g/mono#30002"]'))), 'Remove the adapters ANCR-30002')
 })
 await scene('the filter lists each project once, most blocked first, and no sub-ticket', async () => {
   await pick.click()

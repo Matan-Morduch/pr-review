@@ -1,3 +1,4 @@
+import { usePlaces } from './usePlaces'
 import { useState } from 'react'
 import { headerText } from './autopilot'
 import { changesOf, readDraft, writeDraft } from './autopilotDraft'
@@ -7,6 +8,7 @@ import { Btn, Sheet, Switch } from './ui/kit'
 
 // The one line about Autopilot on a project: what it may do, and its switch. Both open the table, where a preview comes before the save.
 export const AutopilotHead = ({ project, withSwitch = true }: { project: string; withSwitch?: boolean }) => {
+  const places = usePlaces()
   const { data, reload } = useResource<AutopilotStatus>(`/autopilot?project=${encodeURIComponent(project)}`)
   const [open, setOpen] = useState(false)
   const policy = data?.project
@@ -22,7 +24,7 @@ export const AutopilotHead = ({ project, withSwitch = true }: { project: string;
       </Btn>
       {withSwitch && <Switch on={policy.on} label={`Autopilot of ${project}`} onChange={flip} />}
       {open && (
-        <Sheet title={`Autopilot of ${project}`} wide onClose={() => setOpen(false)} actions={<Btn onClick={() => setOpen(false)}>Done</Btn>}>
+        <Sheet title={`Autopilot of ${places.nameOf(project) || project}`} wide onClose={() => setOpen(false)} actions={<Btn onClick={() => setOpen(false)}>Done</Btn>}>
           <AutopilotTable project={project} titled={false} onChanged={reload} />
         </Sheet>
       )}

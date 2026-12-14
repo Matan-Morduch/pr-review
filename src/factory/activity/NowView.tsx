@@ -2,16 +2,20 @@ import { openPage } from '../../lib/pageHistory'
 import { call } from '../shell/api'
 import { Btn, Empty, Group, Label, LinkBtn, Pill, Row } from '../ui/kit'
 import { groupRuns, type RunRow, runDetail, runTitle, runTone, tierTag } from './activityView'
+import { type Place, titleInPlace } from '../projectOf'
+import { PlaceLine } from '../ui/ProjectPath'
+import { usePlaces } from '../usePlaces'
+import { placeOfRunRow } from './runNames'
 import { searchWith, tried, useNow } from './parts'
 
-const RunLine = ({ run, now, reload }: { run: RunRow; now: number; reload: () => unknown }) => {
+const RunLine = ({ run, now, place, reload }: { run: RunRow; now: number; place: Place; reload: () => unknown }) => {
   const tag = tierTag(run.tier)
   return (
     <Row
       id={run.id}
       tone={runTone(run)}
-      title={runTitle(run)}
-      detail={runDetail(run, now)}
+      title={titleInPlace(runTitle(run), place)}
+      detail={<PlaceLine place={place} title={runTitle(run)}>{runDetail(run, now)}</PlaceLine>}
       why={run.state === 'failed' ? run.said : run.state === 'running' ? run.activity : undefined}
       actions={
         <>
@@ -29,10 +33,11 @@ const RunLine = ({ run, now, reload }: { run: RunRow; now: number; reload: () =>
 export const NowView = ({ runs, reload }: { runs: RunRow[]; reload: () => unknown }) => {
   const now = useNow(1000)
   const groups = groupRuns(runs)
+  const places = usePlaces()
   const lines = (list: RunRow[], label: string) => (
     <Group label={label}>
       {list.map((run) => (
-        <RunLine key={run.id} run={run} now={now} reload={reload} />
+        <RunLine key={run.id} run={run} now={now} place={placeOfRunRow(run, places)} reload={reload} />
       ))}
     </Group>
   )

@@ -13,6 +13,8 @@ import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { readTranscript } from './vm.ts'
 import { listWaits } from './waits.ts'
 import { listWork, loadWork, runStep, stopWork, unqueueMessage } from './work.ts'
+import { aboutJob } from '../src/factory/activity/runNames.ts'
+import { placesOf } from '../src/factory/projectOf.ts'
 import { bareTitle, type DailyRow, canOf, type MachineRow, placeOfRun, type RunRow, runWhat, waitsForText } from '../src/factory/activity/activityView.ts'
 import type { AppEvent } from '../src/factory/events.ts'
 import { runEnd } from '../src/factory/runText.ts'
@@ -108,22 +110,20 @@ const factsOfDay = async (now: number): Promise<Map<string, RunFacts>> => {
 const number = (value: unknown) => (typeof value === 'number' ? value : null)
 const toolsOf = (run: RunView | null) => (run ? run.events.filter((event) => event.t === 'tool').length : null)
 
-const prTitles = async () => {
+const projectsNow = async () => {
   const { projects } = await loadHub(false).catch(() => ({ projects: [] as Awaited<ReturnType<typeof loadHub>>['projects'] }))
-  return new Map(projects.flatMap((project) => project.prs.map((pr) => [`${pr.repo}#${pr.number}`.toLowerCase(), { title: bareTitle(pr.title), ticket: project.ticket }] as const)))
+  return projects
 }
-
-const jobSubject = (job: Job) => {
-  const code = job.input.bug ?? job.subject
-  const title = job.input.title ?? ''
-  return title && title !== code ? `${code} ${title}` : code
-}
-
-const jobRef = (job: Job) => ({ id: job.id, lane: laneOf(job), what: runWhat(`job:${job.kind}`), on: jobSubject(job) })
+const prTitles = (projects: Awaited<ReturnType<typeof projectsNow>>) =>
+  new Map(projects.flatMap((project) => project.prs.map((pr) => [`${pr.repo}#${pr.number}`.toLowerCase(), { title: bareTitle(pr.title), ticket: project.ticket }] as const)))
 
 const listRuns = async (): Promise<RunRow[]> => {
   const now = Date.now()
-  const [agents, jobs, facts, titles, machines, { items }] = await Promise.all([listAgents(true), allJobs(), factsOfDay(now), prTitles(), allMachines(), listWork()])
+  const [agents, jobs, facts, projects, machines, { items }] = await Promise.all([listAgents(true), allJobs(), factsOfDay(now), projectsNow(), allMachines(), listWork()])
+  const titles = prTitles(projects)
+  const places = placesOf(projects)
+  const aboutOf = (job: Job) => aboutJob(job, projects.find((project) => project.ticket === job.ticket)?.prs ?? [], places)
+  const jobRef = (job: Job) => ({ id: job.id, lane: laneOf(job), what: runWhat(`job:${job.kind}`), on: aboutOf(job).on })
   const down = new Set(knownLoads().filter((load) => !load.reachable && now - Date.parse(load.checkedAt) < LOAD_COUNTS_MS).map((load) => load.id))
   const byId = new Map(jobs.map((job) => [job.id, job]))
   const nameOf = new Map(machines.map((machine) => [machine.id, machine.name]))
@@ -131,7 +131,7 @@ const listRuns = async (): Promise<RunRow[]> => {
   const describe = (key: string, kind: string) => {
     const where = describeRun(key, kind, Object.fromEntries(items.map((item) => [item.id, item.title])))
     const pr = titles.get(key.replace(/^.*:/, ''))
-    return { what: runWhat(kind, where.title), on: pr ? `${where.subject} ${pr.title}` : where.subject, ticket: where.ticket ?? pr?.ticket ?? '', href: where.href }
+    return { what: runWhat(kind, where.title), on: pr ? `${where.subject} ${pr.title}` : (where.ticket && places.nameOf(where.ticket)) || where.subject, about: where.ticket, pr: placeOfRun(key).type === 'pr' ? key : null, ticket: where.ticket ?? pr?.ticket ?? '', href: where.href }
   }
   const row = (key: string, kind: string, state: RunRow['state'], hasSession: boolean, over: Partial<RunRow>): RunRow => {
     const { finished, started } = facts.get(key) ?? { finished: null, started: null }
@@ -153,7 +153,7 @@ const listRuns = async (): Promise<RunRow[]> => {
       const others = jobs.filter((other) => other.ticket === job.ticket && other.state === 'running').map(jobRef)
       return row(key, `job:${job.kind}`, agent.state, agent.hasSession, {
         what: jobRef(job).what,
-        on: jobRef(job).on,
+        ...aboutOf(job),
         ticket: job.ticket,
         by: job.by,
         machine: nameOf.get(agent.machine ?? '') ?? machine.name,

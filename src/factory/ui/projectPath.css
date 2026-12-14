@@ -7,6 +7,8 @@
 .sf-path.two { display: inline-grid; grid-template-columns: minmax(0, max-content) auto minmax(0, max-content); }
 .sf-path-part { display: inline-flex; color: inherit; }
 .sf-path-arrow { flex: none; color: var(--sf-muted); }
-.sf-path-none { color: var(--sf-muted); flex: none; }
 @media (max-width: 640px) { .sf-path.two > :first-child small { display: none; } }
 .sf-path :is(a, button):hover { color: var(--sf-text); text-decoration: underline; }
+.sf-place-line > .sf-path { max-width: 60%; color: #d1d1d6; }
+@media (max-width: 640px) { .sf-place-line > .sf-path { max-width: 100%; } }
+.sf-path-id { font-size: 0.8em; color: var(--sf-muted); }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { matchingChoices } from '../ui/choices'
-import { countText, headerText, NO_PROJECT, projectChoices, titleInPlace } from './projectFilter'
+import { countText, headerText, NO_PROJECT, projectChoices } from './projectFilter'
 
 const row = (id: string | null, name = '') => ({ project: id, place: { project: id ? { id, name } : null, sub: null } })
 const times = (count: number, make: () => ReturnType<typeof row>) => Array.from({ length: count }, make)
@@ -39,13 +39,4 @@ it('finds a project by words of its name or by its id', () => {
 it('a filtered header says it counts a part', () => {
   expect(headerText({ blocked: 3, fresh: 1 }, { blocked: 12, fresh: 30 }, true)).toBe('3 of 12 blocked on you · 1 of 30 new')
   expect(headerText({ blocked: 12, fresh: 30 }, { blocked: 12, fresh: 30 }, false)).toBe('12 blocked on you · 30 new')
-})
-
-it('a title does not repeat the project beside it, and still names a sub-ticket', () => {
-  const project = { id: 'ANCR-1', name: 'Returns' }
-  expect(titleInPlace('Claude answered · Returns', { project, sub: null })).toBe('Claude answered')
-  expect(titleInPlace('Your go · Returns · blocks the build', { project, sub: null })).toBe('Your go · blocks the build')
-  expect(titleInPlace('Claude answered · Returns and more', { project, sub: null })).toBe('Claude answered · Returns and more')
-  expect(titleInPlace('Claude answered · Returns', { project, sub: { id: 'ANCR-2', name: 'Returns' } })).toBe('Claude answered · Returns')
-  expect(titleInPlace('Ready to review · #10', { project, sub: null })).toBe('Ready to review · #10')
 })
