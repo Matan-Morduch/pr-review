@@ -3,6 +3,7 @@ import type { PrActionId, PrState, PrStateAction, StateShape } from '../../facto
 import { Btn, Mark, Menu, type Tone } from '../../factory/ui/kit'
 import './pr.css'
 import './phone.css'
+import './tabs.css'
 
 const TONE: Record<StateShape, Tone> = { 'needs-you': 'you', moving: 'moving', stopped: 'stopped', done: 'done', waiting: 'waiting' }
 
@@ -47,11 +48,13 @@ export const StateBar = ({ state, onAction, disabled }: Props) => {
   return (
     <section ref={box} className="sf pr-state" aria-label="State of this PR" data-state={state.id} data-primary={state.primary?.id}>
       <Mark tone={TONE[state.shape]} />
-      <b>{state.label}</b>
-      <span className="pr-state-sub" title={[state.sub, ...state.notes].filter(Boolean).join(' · ')}>
-        {state.sub}
-        {state.notes.length > 0 && <span className="pr-state-notes"> · {state.notes.join(' · ')}</span>}
-      </span>
+      <div className="pr-state-words">
+        <b>{state.label}</b>{' '}
+        <span className="pr-state-sub" title={[state.sub, ...state.notes].filter(Boolean).join(' · ')}>
+          {state.sub}
+          {state.notes.length > 0 && <span> · {state.notes.join(' · ')}</span>}
+        </span>
+      </div>
       <div className="sf-right">
         {state.side.map((action) => (
           <Btn key={action.id} look={action.id === 'reorder' ? 'ghost' : 'plain'} onClick={() => onAction(action.id)} title={action.hint} disabled={disabled}>

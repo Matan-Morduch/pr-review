@@ -38,7 +38,7 @@ const When = ({ iso, url }: { iso: string; url?: string }) => (
 
 const CommentBox = ({ author, createdAt, bodyHtml, url }: { author: Actor; createdAt: string; bodyHtml: string; url?: string }) => (
   <div className="tl-comment">
-    <Avatar actor={author} size={40} />
+    <Avatar actor={author} size={32} />
     <div className="comment-box">
       <div className="comment-head">
         <strong>{author.login}</strong> commented <When iso={createdAt} url={url} />

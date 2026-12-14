@@ -5,6 +5,7 @@ import { QueuedNote, useOnTheSide, useQueuePlace } from '../review/queue'
 import { REPLY_KIND } from '../review/types'
 import { useCollapsed } from './Collapse'
 import { Answering, ChatLine, PendingMessage } from './Comments'
+import { Mark } from '../factory/ui/kit'
 import { Composer } from './Composer'
 import { ClaudeText } from './Markdown'
 
@@ -81,16 +82,18 @@ export const ClaudeReplies = ({ cycle, asks, leftAsIs, onJump, onAnswer, onAskNo
         : `All ${asks.length} answer${asks.length === 1 ? '' : 's'} written`
   const actions = { onJump, onAnswer, onAskNow, replyingId, onEdit, onDelete }
   return (
-    <section className={`review-status claude-replies${open > 0 ? ' claude-replies-open' : ''}`} aria-label="Replies from Claude">
+    <section className="review-status claude-replies" aria-label="Replies from Claude">
       <div className="claude-replies-head">
         <button className="icon-button" onClick={toggle} aria-label={collapsed ? 'Show the replies' : 'Hide the replies'} aria-expanded={!collapsed}>
           {collapsed ? <ChevronRightIcon size={16} /> : <ChevronDownIcon size={16} />}
         </button>
-        <strong className="review-status-title">{title}</strong>
-        <span className="muted">
-          {asks.length > 0 && open === 0 && 'Send review delivers them.'}
-          {open > 0 && 'Claude changed nothing for these and waits. Answers are sent together with Send review.'}
-        </span>
+        <div>
+          <strong className="review-status-title">
+            <Mark tone={open > 0 ? 'you' : 'done'} />
+            {title}
+          </strong>
+          {asks.length > 0 && <div className="muted">{open === 0 ? 'Send review delivers them.' : 'Claude changed nothing for these and waits. Answers are sent together with Send review.'}</div>}
+        </div>
       </div>
       {!collapsed && (
         <>
