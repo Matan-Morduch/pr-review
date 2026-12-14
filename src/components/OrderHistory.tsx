@@ -50,15 +50,15 @@ export const OrderHistory = ({ entries, pr, activeRunId, onStop, onClose }: Prop
           <tbody>
             {shown.map((entry) => (
               <tr key={entry.id}>
-                <td title={new Date(entry.startedAt).toLocaleString()}>{timeAgo(entry.startedAt)}</td>
-                {allPrs && <td>{entry.pr}</td>}
-                <td>{entry.cycle}</td>
-                <td className="history-reason">{entry.reason}</td>
-                <td className="history-took">{entry.durationMs !== undefined ? formatDuration(entry.durationMs) : '—'}</td>
-                <td>
+                <td data-label="When" title={new Date(entry.startedAt).toLocaleString()}>{timeAgo(entry.startedAt)}</td>
+                {allPrs && <td data-label="PR">{entry.pr}</td>}
+                <td data-label="Cycle">{entry.cycle}</td>
+                <td data-label="Why" className="history-reason">{entry.reason}</td>
+                <td data-label="Took" className="history-took">{entry.durationMs !== undefined ? formatDuration(entry.durationMs) : '—'}</td>
+                <td data-label="Input">
                   {entry.pendingLines} lines / {entry.pendingFiles} files
                 </td>
-                <td>
+                <td data-label="Result">
                   {entry.status === 'done' && (
                     <>
                       {entry.sections} step{entry.sections === 1 ? '' : 's'}
@@ -98,7 +98,7 @@ export const OrderHistory = ({ entries, pr, activeRunId, onStop, onClose }: Prop
                       <span className="muted">running…</span>
                     ))}
                 </td>
-                <td>{entry.typesFirst ? 'types first' : '—'}</td>
+                <td data-label="Settings">{entry.typesFirst ? 'types first' : '—'}</td>
               </tr>
             ))}
           </tbody>

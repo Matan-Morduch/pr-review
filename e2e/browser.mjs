@@ -12,10 +12,10 @@ export const requireSandbox = async () => {
   if (answer?.sandbox !== true) throw new Error(`${BASE} is not a sandbox, so nothing is clicked there`)
 }
 
-export const open = async ({ width = 1440, height = 900, readOnly = false } = {}) => {
+export const open = async ({ width = 1440, height = 900, readOnly = false, touch = false } = {}) => {
   await requireSandbox()
   const browser = await chromium.launch({ headless: true })
-  const context = await browser.newContext({ viewport: { width, height }, colorScheme: 'dark', reducedMotion: 'reduce' })
+  const context = await browser.newContext({ viewport: { width, height }, colorScheme: 'dark', reducedMotion: 'reduce', hasTouch: touch, isMobile: touch })
   const page = await context.newPage()
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))

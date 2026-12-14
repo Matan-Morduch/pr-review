@@ -1,6 +1,7 @@
 import type { PrActionId, PrState, PrStateAction, StateShape } from '../../factory/prState'
 import { Btn, Mark, Menu, type Tone } from '../../factory/ui/kit'
 import './pr.css'
+import './phone.css'
 
 const TONE: Record<StateShape, Tone> = { 'needs-you': 'you', moving: 'moving', stopped: 'stopped', done: 'done', waiting: 'waiting' }
 
@@ -28,7 +29,7 @@ const SplitButton = ({ action, menu, onAction, disabled }: { action: PrStateActi
 )
 
 export const StateBar = ({ state, onAction, disabled }: Props) => (
-  <section className="sf pr-state" aria-label="State of this PR" data-state={state.id}>
+  <section className="sf pr-state" aria-label="State of this PR" data-state={state.id} data-primary={state.primary?.id}>
     <Mark tone={TONE[state.shape]} />
     <b>{state.label}</b>
     <span className="pr-state-sub" title={[state.sub, ...state.notes].filter(Boolean).join(' · ')}>

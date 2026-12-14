@@ -1,0 +1,60 @@
+/* The PR page on a phone. The state bar sits at the bottom, under the thumb, so the next action is there wherever you are in the code. */
+@media (max-width: 800px) {
+  body:has(.pr-state) { --foot: calc(98px + env(safe-area-inset-bottom)); }
+  body:has(.app-focus) { --foot: 0px; }
+  html:has(.pr-state) { scroll-padding: calc(var(--bar) + 8px) 0 108px; }
+  .app .page { padding-bottom: calc(var(--foot, 0px) + 8px); }
+  .page > .pr-bar { z-index: 30; padding-bottom: 4px; }
+  .page .pr-state { position: fixed; inset: auto 0 0; z-index: 30; display: flex; flex-flow: row wrap; align-content: center; gap: 6px 8px; height: var(--foot); padding: 6px 12px calc(6px + env(safe-area-inset-bottom)); border-radius: 0; border-top: 1px solid var(--border); }
+  .page .pr-state > b { flex: none; }
+  .page .pr-state-sub { order: 0; flex: 1 1 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
+  .page .pr-state > .sf-right { flex: 1 1 100%; flex-wrap: nowrap; justify-content: flex-end; gap: 8px; margin: 0; }
+  .page .pr-state > .sf-right > .sf-btn { min-height: 38px; padding-inline: 10px; }
+  .page .pr-state > .sf-right > :last-child { flex: 1; justify-content: center; text-align: center; }
+  .pr-state .pr-split > .sf-btn { flex: 1; min-height: 38px; }
+  .pr-state .pr-split .sf-menu-list { top: auto; bottom: calc(100% + 6px); max-width: calc(100vw - 24px); }
+  .pr-state .pr-split .sf-menu-list button { white-space: pre-wrap; }
+  .app > .toast { bottom: calc(var(--foot, 0px) + 12px); }
+  .app:has(.composer textarea:focus) > .toast { top: calc(var(--bar) + 8px); bottom: auto; }
+
+  /* The step head repeats the bar's button only where the bar does not have it. */
+  .app:not(.app-focus) .page:has(.pr-state[data-primary='next-step']) .section-head > .btn { display: none; }
+  .page > .layout .section-head .section-progress { margin-left: auto; width: auto; }
+  .page > .layout .section-title .section-name { white-space: normal; overflow-wrap: anywhere; }
+
+  .pr-crumbs > .sf-path { flex: 1 1 100%; max-width: 100%; }
+  .pr-crumbs > .sf-path + span { display: none; }
+  .pr-tabs .pr-read { order: 3; flex-basis: 100%; margin: 0; font-size: 12px; white-space: normal; }
+  .pr-tabs .icon-button { margin-left: auto; }
+  .pr-claude-views .sf-seg { width: 100%; }
+  .pr-claude-views .sf-seg button { flex: 1 1 auto; padding-inline: 6px; font-size: 13px; }
+  .pr-tabs .sf-seg button { padding-inline: 8px; white-space: nowrap; }
+  .file-path-wrap:hover .file-path-full { display: none; }
+  .composer-key { display: none; }
+  .page .inline-comments { padding: 8px; }
+
+  .app .page-console { height: calc(100dvh - var(--bar)); padding-bottom: var(--foot, 0px); }
+  .page-console .console-input { bottom: var(--foot, 0px); }
+  .page.page-console > .console { padding-bottom: 130px; }
+  .page-console .console-scroll { padding-inline: 12px; }
+  .page-console .console-items { min-width: 0; }
+  .console-head { flex-wrap: wrap; }
+
+  .page .history-table, .page .history-table :is(tbody, tr, td) { display: block; width: auto; }
+  .page .history-table thead { display: none; }
+  .page .history-table tr { padding: 8px 0; border-top: 1px solid var(--border); }
+  .page .history-table td { position: relative; min-width: 0; padding: 2px 0 2px 76px; border: 0; white-space: normal; overflow-wrap: anywhere; }
+  .page .history-table .history-reason { min-width: 0; }
+  .page .history-table td::before { position: absolute; left: 0; content: attr(data-label); color: var(--muted); }
+
+  .menu { max-width: calc(100vw - 16px); }
+  .menu .menu-code { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .peek-head { flex-wrap: wrap; }
+}
+[data-tapped] .add-comment { display: block; }
+[data-tapped] .code { box-shadow: inset 2px 0 0 var(--accent); }
+[data-tapped] .drill { text-decoration-style: solid; text-decoration-color: var(--accent); }
+@media (hover: none) {
+  .diff-row:not([data-tapped]) .add-comment { display: none; }
+  [data-tapped] .add-comment { width: 34px; height: 28px; left: 56px; }
+}

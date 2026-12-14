@@ -80,6 +80,7 @@ import { estimateFileHeight, shouldLazyLoad } from './lib/lazyFiles'
 import { clickMatches, keyHint, keyPressed, useSettings } from './lib/settings'
 import { formatDuration, median, useElapsed } from './lib/duration'
 import { useDemo } from './components/pr/useDemo'
+import { isTapInPickedLine, useTapLines } from './components/pr/tapLines'
 import { OfferProvider } from './components/pr/useOffer'
 import { changedLater, linesInNoStep, offerOf } from './factory/prOver'
 import { type ReorderChoice, ReorderSheet } from './components/pr/ReorderSheet'
@@ -908,7 +909,7 @@ export const App = () => {
         return declared ? new Set([...(used ?? []), declared]) : (used ?? NO_NAMES)
       },
       wants: (event: Parameters<typeof clickMatches>[1]) =>
-        clickMatches(settings.drillKey, event) ? ('declaration' as const) : clickMatches(settings.usesKey, event) ? ('uses' as const) : null,
+        clickMatches(settings.drillKey, event) || isTapInPickedLine(event) ? ('declaration' as const) : clickMatches(settings.usesKey, event) ? ('uses' as const) : null,
       onDrill: (click: DrillClick) => {
         const { name, at, qualifier, path, line, column } = click
         drillOrigin.current = line ? { path, key: line.key } : null
@@ -1240,6 +1241,7 @@ export const App = () => {
   const sideHidden = sidebarCollapsed || (focus && !filesFocus)
   const canFocus = tab === 'changes' ? true : tab === 'walkthrough' ? explain.view?.page != null : tab === 'claude' && claudeView === 'chat'
   useLineKeys(tab === 'changes')
+  useTapLines(tab === 'changes')
   const toggleFocus = useCallback(() => {
     setFocusWanted((wanted) => !wanted)
     window.requestAnimationFrame(scrollToStepTop)
@@ -1773,7 +1775,7 @@ export const App = () => {
             {sidebarCollapsed && (!focus || filesFocus) && (
               <button className="sidebar-expand" onClick={toggleSidebar} title={`Show sidebar${keyHint('sidebar')}`} aria-label="Show sidebar">
                 <SidebarCollapseIcon size={16} />
-                <span className="sidebar-words">{filesMode === 'files' ? `Files (${data.files.length})` : sections ? `Steps (${sections.length})` : 'Steps and files'}</span>
+                <span className="sidebar-words">{filesMode === 'files' ? `Files (${data.files.length})` : sections ? `Steps (${walked.length})` : 'Steps and files'}</span>
               </button>
             )}
             <div className="sidebar" hidden={sideHidden}>
@@ -1907,7 +1909,7 @@ export const App = () => {
         <div className="menu-backdrop" onClick={() => setDrillMenu(null)}>
           <div
             className="menu"
-            style={{ left: Math.min(drillMenu.x, window.innerWidth - 660), top: Math.min(drillMenu.y, window.innerHeight * 0.5 - 16) }}
+            style={{ left: Math.max(8, Math.min(drillMenu.x, window.innerWidth - 660)), top: Math.min(drillMenu.y, window.innerHeight * 0.5 - 16) }}
           >
             <div className="menu-title">{drillMenu.title}</div>
             {drillMenu.groups.map((group) => (
