@@ -286,6 +286,14 @@ export const InboxPage = () => {
       </Btn>
     )
 
+  // On a phone the time and the effort stand in two short lines, so the buttons keep one line.
+  const when = (row: InboxRow) => (
+    <>
+      {row.since && <span>{timeAgo(row.since)}</span>}
+      {row.since && row.effort && <span className="sf-inbox-dot"> · </span>}
+      {row.effort && <span>{row.effort}</span>}
+    </>
+  )
   const line = (row: InboxRow, position: number) => (
     <Row
       key={row.key}
@@ -310,33 +318,37 @@ export const InboxPage = () => {
           <span className="sf-inbox-said" title={restOfDetail(row)}>
             {restOfDetail(row)}
           </span>
-          <span className="sf-inbox-when">{[row.since && timeAgo(row.since), row.effort].filter(Boolean).join(' · ')}</span>
         </span>
       }
       why={
-        <>
-          {why.has(row.key) && row.why}
-          {answering === row.key && (
-            <AnswerBox
-              row={row}
-              onSent={async () => {
-                setAnswering(null)
-                showToast('Answer sent.')
-                await reload()
-              }}
-            />
-          )}
-        </>
+        (why.has(row.key) || answering === row.key) && (
+          <>
+            {why.has(row.key) && row.why}
+            {answering === row.key && (
+              <AnswerBox
+                row={row}
+                onSent={async () => {
+                  setAnswering(null)
+                  showToast('Answer sent.')
+                  await reload()
+                }}
+              />
+            )}
+          </>
+        )
       }
       actions={
         <>
-          {row.bucket === 'new' && (
-            <span className="sf-on-hover">
-              <Btn onClick={() => snooze(row, snoozeChoices(new Date())[0].until, '1 hour')}>Snooze</Btn>
-              <Btn onClick={() => clear(row)}>Clear</Btn>
-            </span>
-          )}
-          {row.secondary.map((action) => button(row, action, false))}
+          <span className="sf-inbox-extra">{row.secondary.map((action) => button(row, action, false))}</span>
+          <span className={row.since || row.effort ? 'sf-inbox-when' : 'sf-inbox-when none'}>
+            {row.bucket === 'new' && (
+              <span className="sf-on-hover">
+                <Btn onClick={() => snooze(row, snoozeChoices(new Date())[0].until, '1 hour')}>Snooze</Btn>
+                <Btn onClick={() => clear(row)}>Clear</Btn>
+              </span>
+            )}
+            {when(row)}
+          </span>
           {button(row, row.primary, position === 0)}
           <Menu label={`More for ${row.title}`}>
             <button type="button" onClick={() => setWhy(new Set(why.has(row.key) ? [...why].filter((key) => key !== row.key) : [...why, row.key]))}>
@@ -382,7 +394,7 @@ export const InboxPage = () => {
   const untilText = (row: SnoozedRow) => (row.untilWhat === 'time' && row.until ? snoozeNote(row.until, new Date()) : row.untilWhat === 'replies' ? 'until new replies' : 'until something changes')
 
   return (
-    <div className="sf-page">
+    <div className="sf-page sf-inbox">
       <Title title="Inbox" sub={view && headerText({ blocked: blocked.length, fresh: fresh.length }, all, picked !== null) + (reading ? ' so far' : '')}>
         {picked !== null && (
           <Btn look="ghost" onClick={() => pickProject(null)}>
@@ -434,7 +446,7 @@ export const InboxPage = () => {
                     tone="waiting"
                     title={moreText}
                     actions={
-                      <>
+                      <span className="sf-inbox-extra">
                         {hidden > 0 && (
                           <Btn look="ghost" onClick={() => setAllFresh(true)}>
                             Show
@@ -445,7 +457,7 @@ export const InboxPage = () => {
                             Show later
                           </Btn>
                         )}
-                      </>
+                      </span>
                     }
                   />
                 )}
@@ -457,17 +469,19 @@ export const InboxPage = () => {
       {picking && <SnoozeSheet title={picking.title} snooze={(until, label) => snooze(picking, until, label)} onClose={() => setPicking(null)} />}
       {later && (
         <Sheet title="Later" wide onClose={() => setLater(false)}>
-          <Group>
-            {snoozed.map((row) => (
-              <Row key={row.key} tone="waiting" title={row.title} detail={laterDetail(row, untilText(row))} actions={<Btn onClick={() => mark(row, 'unsnooze')}>Bring back</Btn>} />
-            ))}
-            {muted.map((row) => (
-              <Row key={row.key} tone="waiting" title={row.title} detail={laterDetail(row, 'muted')} actions={<Btn onClick={() => mark(row, 'unmute')}>Unmute</Btn>} />
-            ))}
-            {quiet.map((row) => (
-              <Row key={row.key} tone="waiting" title={row.title} detail={laterDetail(row, 'you wait for an answer there')} actions={<LinkBtn href={row.primary.href ?? itemLink(row.item)}>Open</LinkBtn>} />
-            ))}
-          </Group>
+          <div className="sf-inbox-later">
+            <Group>
+              {snoozed.map((row) => (
+                <Row key={row.key} tone="waiting" title={row.title} detail={laterDetail(row, untilText(row))} actions={<Btn onClick={() => mark(row, 'unsnooze')}>Bring back</Btn>} />
+              ))}
+              {muted.map((row) => (
+                <Row key={row.key} tone="waiting" title={row.title} detail={laterDetail(row, 'muted')} actions={<Btn onClick={() => mark(row, 'unmute')}>Unmute</Btn>} />
+              ))}
+              {quiet.map((row) => (
+                <Row key={row.key} tone="waiting" title={row.title} detail={laterDetail(row, 'you wait for an answer there')} actions={<LinkBtn href={row.primary.href ?? itemLink(row.item)}>Open</LinkBtn>} />
+              ))}
+            </Group>
+          </div>
         </Sheet>
       )}
     </div>

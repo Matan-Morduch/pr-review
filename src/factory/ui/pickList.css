@@ -9,6 +9,8 @@
 .sf-pick-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-12); align-items: baseline; padding: var(--sp-4) var(--sp-12); border-radius: var(--r-small); cursor: pointer; }
 .sf-pick-list li.none { display: block; cursor: default; }
 .sf-pick-list li.at { background: var(--accent-tint-strong); }
+/* The counts stay readable on the picked row. */
+.sf-pick-list li.at > .sf-muted { color: var(--text); }
 .sf-pick-list li[aria-selected='true'] .sf-named > span { font-weight: 600; }
 .sf-pick-list li > .sf-muted { font-size: var(--text-small); white-space: nowrap; }
 @media (max-width: 760px) { .sf-pick-list li { padding-block: var(--sp-8); } }

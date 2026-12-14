@@ -162,7 +162,9 @@ export const CHECKS = {
     page.evaluate(({ max, primary }) => {
       const { seen, name } = window.__ui
       const out = []
-      const blue = [...document.querySelectorAll(primary)].filter((one) => seen(one) && one.getBoundingClientRect().top < window.innerHeight)
+      // With a sheet open, the page behind it does not count.
+      const sheet = [...document.querySelectorAll('[aria-modal="true"]')].filter(seen).pop()
+      const blue = [...document.querySelectorAll(primary)].filter((one) => seen(one) && one.getBoundingClientRect().top < window.innerHeight && (!sheet || sheet.contains(one)))
       if (blue.length > max) out.push(`${blue.length} blue buttons: ${blue.map(name).join(', ')}`)
       for (const box of new Set([...document.querySelectorAll('.sf-btn, .btn')].filter(seen).map((one) => one.parentElement))) {
         const inside = [...box.children].filter((one) => one.matches('.sf-btn, .btn') && seen(one)).map((one) => ({ one, box: one.getBoundingClientRect() }))
