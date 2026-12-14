@@ -276,6 +276,15 @@ main {
   overflow-wrap: anywhere;
 }
 
+/* GitHub's notes: the icon and the name of the note in the colour of its kind. */
+.markdown-body .markdown-alert { --note: var(--accent); margin: 0 0 var(--sp-16); padding: 0 var(--sp-16); border-left: 4px solid var(--note); }
+.markdown-body .markdown-alert-tip { --note: var(--green); }
+.markdown-body .markdown-alert-important { --note: var(--purple); }
+.markdown-body .markdown-alert-warning { --note: var(--orange); }
+.markdown-body .markdown-alert-caution { --note: var(--red); }
+.markdown-body .markdown-alert-title { display: flex; align-items: center; gap: var(--sp-8); margin-bottom: var(--sp-4); color: var(--note); font-weight: 600; }
+.markdown-body svg.octicon { fill: currentColor; }
+
 .markdown-body > :first-child {
   margin-top: 0;
 }
