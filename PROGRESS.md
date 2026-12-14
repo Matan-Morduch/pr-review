@@ -107,3 +107,4 @@
 - FINISHED: mac-idea, phone, review2 (nothing holds the deploy; #165 #166). Mac bug files and shots copied here. Still running: pages, scale, oldnew. THEN: all flows on the preview (seed), kept flows, bug 24 steps, speed on scale, mac-suite, soak 31 on copy, BUGS.md + READY.md PR, DONE2.
 - All workers FINISHED. #176 (Inbox says when it is still reading; bug 205; bug 24 proven by a flow test). Final code = main after #176. Closing checks: flows on the preview (seed), mac-suite, kept, speed, walk of scale, soak 31 on copy; then BUGS.md + READY.md PR, DONE2.
 - Final checks so far at 49e99f9: 15 flows PASS on the preview (195 scenes), Mac suite 2113 green + build, speed OK, scale walk looked at. Soak running (logs/soak2.log, 31 min). Docs ready in wt/orch branch round2-ready (fill @@SOAK@@, ship, then DONE2).
+- First soak found an error on merged #14737 (order names deleted files): fixed #177. New 31 min soak started 12:52 on main after #177 (logs/soak2.log).
