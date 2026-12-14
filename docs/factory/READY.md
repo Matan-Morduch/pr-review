@@ -1,6 +1,6 @@
 # Software Factory: ready to deploy
 
-Built on 13 and 14 December 2026, in two rounds. Every step of "Order of work" in `redesign.html` is on main. Nothing was deployed, and the live app and its data were not touched.
+Built on 13 and 14 December 2026, in three rounds. Every step of "Order of work" in `redesign.html` is on main. Nothing was deployed, and the live app and its data were not touched.
 
 **Everything below was tried only in a sandbox.** Claude, Slack, ssh and herdr were fakes there. GitHub and Linear were really read in round 2, but every write to them was faked. The first real run of each kind happens after your deploy, so please do the checks under "After the deploy".
 
@@ -24,6 +24,35 @@ Also new, and worth knowing:
 - **Speed with 40 projects:** every page shows within a second (most in 0.3 s), and a tree of 49 PRs opens in 0.02 s. Not counted: the first page after a server start takes about 2 seconds or more, and single pages can take longer while homebox is very busy.
 
 The bugs are in `BUGS.md`: nothing above cosmetic is open. Final screenshots are on homebox in `~/factory/shots/round2/`.
+
+## Round 3: look
+
+Round 3 changed how the app looks, not what it does. Every screen now follows one standard, based on Apple's design guidelines and the flow player.
+
+- **One scale.** Spacing, text sizes, two weights, corner radii and colours live in `src/ui/tokens.css`. Before, there were 60 ways to write a text size and 174 ways to write a colour (`UI-AUDIT.md`). A test stops new raw values.
+- **One set of components**: rows, groups, buttons, pills, segmented controls, sheets, menus, loading, empty and error states. Buttons are 28 high on the desktop, and everything answers on 44 px on a phone.
+- **Columns.** In lists the marks, titles, times, numbers and buttons line up from row to row. Every page has one left edge.
+- **Calmer.** One blue button per screen, no box inside a box, no headings in capitals.
+- **Phone:** sheets come up from the bottom, choices stay on one line that scrolls sideways, and Settings has Done under your thumb.
+
+What you will notice first:
+
+- Text is a little smaller: 13 px instead of 14. Change it in Settings › This device › Everything; 110 % is close to the old size. Lines of a diff kept their height.
+- "Merged" is green on the GitHub tab too, not purple.
+- Inbox rows show the time and the effort in two short lines beside the button.
+- In Settings, Done moved to the title line.
+- A sheet that had no button now has Done.
+- On a phone, a tap anywhere on a row with a link opens it.
+
+Where the app differs from the flow player on purpose: Autopilot and ⋯ are beside the title of an item, because real header lines are too long; the step head on the PR page stays; Pause all in Activity is not blue; the sidebar keeps its arrows and status marks.
+
+**Pictures**, on homebox: `~/factory/ui-shots/pairs/` has before and after side by side for 128 page views, on your real data (`copy`) and on 40 projects (`scale`). Open menus, sheets and states are in `ui-shots/after/`. In the Settings pictures "Not saved: Failed to fetch" comes from the camera script, which blocks every write.
+
+**Measured, not guessed:** `node e2e/ui/run.mjs` opens every page and more than 80 states at both widths and checks edges, gaps, row heights, contrast, cut text and touch areas. It passes on both data sets.
+
+**An independent review** compared old and new on 29 pages, what each click hits included. It found six faults that round 3 had made, for example Inbox buttons cut off in a narrow window, and text sizes that no longer reached Claude's replies. All are fixed, most with a test.
+
+Small things left: when Autopilot is paused, Settings shows two blue buttons (Resume and Done); the find bar on a PR covers part of the state bar, as before; the old pages (`?old=1`) are wider than a phone.
 
 ## Deploy
 
@@ -137,7 +166,8 @@ Run it from the main checkout on your Mac. It backs up the data, builds the vers
 - **By eye:** every page at desktop and phone width, on your real data and on 40 projects. On real data the write buttons were not clicked, only their dialogs were opened.
 - **Not clicked in a browser:** "Read the claude.ai link on the team machine" and "Check on demo now".
 - **Half an hour without a break** on your real data: 49 rounds over every page, 0 errors, no restart, empty log. A first run found a real error (#177), so it was repeated in full.
-- **Independent reviews**: two in round 1, one in round 2, of the code that acts by itself. They found and fixed real problems, among them jobs that could start twice, a flood of Claude runs at the first start, and Copy buttons that did nothing on plain http. The last one found no reason to hold the deploy.
+- **Again after round 3** (code of #211): 31 minutes on your real data: 49 rounds over every page, 0 errors, no restart. After that only one spacing rule in Settings and these documents changed. Every page still shows within a second with 40 projects (`e2e/speed.mjs`). All 15 flows, the 148 kept scenes, all unit tests and the Mac build passed.
+- **Independent reviews**: two in round 1, one in round 2 (round 3 has its own, see above), of the code that acts by itself. They found and fixed real problems, among them jobs that could start twice, a flood of Claude runs at the first start, and Copy buttons that did nothing on plain http. The last one found no reason to hold the deploy.
 - **On a Mac and on Linux:** type check, all unit tests and the build.
 
 Run the flows yourself with `npx vite build && node e2e/factory/run.mjs`, or click around safely with `scripts/sandbox.sh`.
@@ -312,3 +342,39 @@ The preview on homebox (`factory-preview`, port 5299, only on homebox itself) ru
 - #175 Requests: one button to turn it down; COVERAGE names the last PR
 - #176 The Inbox says when it is still reading after a start
 - #177 A file that a later commit deleted is not an error
+
+**Round 3: look**
+
+- #179 One scale for sizes, spacing and colours
+- #180 Shared components follow one standard, and pages are measured
+- #181 Diff line numbers are beside their code again
+- #182 Stat cards keep their value on one line
+- #183 The segmented control stays on one line and scrolls sideways
+- #184 Section names in sheets look like section names, and chips in sheets have a shape
+- #185 On a phone a row with a linked title answers to a touch anywhere on it
+- #186 Activity: calm head, one view control, numbers in a column
+- #187 The pull request page head and its Claude and GitHub tabs line up
+- #188 Activity › Machines on a phone: buttons under the text
+- #189 Sheets, menus, loading and errors look the same everywhere
+- #190 Inbox rows share columns: time on one edge, buttons of one width
+- #191 The pull request page in its rarer states lines up
+- #192 Touch areas are measured at the phone width only
+- #193 Steps, files and the lines of a PR are calm and line up
+- #194 The item page lines up: one left edge, one rhythm, no box in a box
+- #195 The sidebar and the top bars line up
+- #196 Sheets and menus: second look
+- #197 Settings line up: one gap scale, Done in the title, sections as chips on the phone
+- #198 The sidebar's resize handle starts under the bar, and the phone caret is a real 44 px button
+- #199 The bold part of an Inbox row is not cut
+- #200 Names of steps are never cut, and files line up with their folder
+- #201 Item page: second look at the details
+- #202 UI check opens the waiting states it names
+- #203 The head of a file on a phone has even gaps
+- #204 The + button of a line is 44 px wide on a phone
+- #205 Work lines up in columns, also on a phone
+- #206 Drawn carets, and project names on two lines in the sidebar
+- #207 Merge queue rows keep their width on a phone
+- #208 Text sizes reach the replies and the chat, and the chat box stays in sight
+- #209 Inbox and Settings fit a small window
+- #210 Two sheets give the page its scrolling back, and the keys check is strict again
+- #211 Notes in GitHub comments are readable, and the measuring goes on
