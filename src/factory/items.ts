@@ -158,7 +158,7 @@ export const readItems = (world: World): Items => {
     if (last?.state === 'failed' && !last.seen) return end('understand', { who: 'you', stage: 'understand', urgency: 1, tone: 'stopped', what: 'try again: the last run stopped', action: { label: 'Try again', do: 'retry', data: { job: last.id } } })
     if (item.waitingSince) return end('decide', { who: 'others', stage: 'decide', urgency: 2, what: 'a reply in the Slack thread', at: item.waitingSince })
     if (item.research) return end('decide', { who: 'you', stage: 'decide', urgency: 1, what: 'decide: build it or not', sub: 'the research is ready', at: item.researchedAt, action: { label: 'Build it', do: 'build' }, more: [{ label: 'Not now', do: 'not-a-bug' }] })
-    return end('understand', { who: 'you', stage: 'understand', urgency: 2, what: 'look into it', sub: item.status === 'undecided' ? 'product has not settled it' : '', at: item.updatedAt, action: { label: 'Look into it', do: 'look-into' }, more: [{ label: 'Build it', do: 'build' }, { label: 'Not now', do: 'not-a-bug' }] })
+    return end('understand', { who: 'you', stage: 'understand', urgency: 2, what: 'look into it', sub: item.status === 'undecided' ? 'product has not settled it' : '', at: item.updatedAt, action: { label: 'Look into it', do: 'look-into' }, more: [{ label: 'Build it', do: 'build' }] })
   }
 
   const prTask = <T>(end: (stage: ChildStage, candidate: Candidate | null, finished?: boolean) => T, number: number): T => {

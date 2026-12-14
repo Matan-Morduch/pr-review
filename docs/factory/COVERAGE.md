@@ -24,7 +24,7 @@ What was lost or worse, and is back:
 | What came of a run (O16) | Activity › Now | #169 |
 | Notes, the design canvas and threads with a new feature (O19) | New… › Feature | #173 |
 | Several links at once, what kind they are, not read yet (O20) | Item › Context | #173 |
-| Keys 1 to 9 on a decision card, sending from below the cards, changing an answer that was sent (O21, O22) | Cards | this one |
+| Keys 1 to 9 on a decision card, sending from below the cards, changing an answer that was sent (O21, O22) | Cards | #174 |
 
 Changed on purpose, and fine:
 - **Stop merging** keeps your approval. "Cancel merge" also removed it; ⋯ › Unapprove does both.
