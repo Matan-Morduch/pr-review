@@ -104,6 +104,9 @@
   .sf-row { grid-template-columns: auto minmax(0, 1fr); row-gap: 4px; }
     .sf-row-actions { grid-column: 2; flex-wrap: wrap; }
   .sf-row-actions:empty { display: none; }
+  /* One small thing stays beside the text instead of taking a line of its own. */
+  :is(.sf-item-main, .sf-sheet) .sf-row:has(> .sf-row-actions > :only-child:not(.sf-seg, select)) { grid-template-columns: auto minmax(0, 1fr) auto; }
+  :is(.sf-item-main, .sf-sheet) .sf-row-actions:has(> :only-child:not(.sf-seg, select)) { grid-column: auto; }
   .sf-lines .sf-row-head { flex-wrap: wrap; }
   .sf-track { grid-template-columns: repeat(7, minmax(max-content, 1fr)); }
   .sf-track li { white-space: nowrap; }
@@ -112,3 +115,4 @@
   .sf-track li { font-size: 0.7em; }
 }
 @media (max-width: 640px) { .sf-lines .sf-row-title .sf-named, .sf-lines .sf-row-title .sf-named > span { display: inline; white-space: normal; } }
+@media (max-width: 640px) { .sf-sheet .sf-row-actions:has(> :only-child) { flex-wrap: nowrap; } }

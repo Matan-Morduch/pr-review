@@ -1,7 +1,7 @@
 import { titleOf } from '../work/work'
 import { alertId, type ItemIds, type KnownItem } from './ids'
 import { alertParts, bugParts, type BugParts, findingParts } from './itemBug'
-import { barOf, featureParts, type FeatureParts, waitCandidate, waitingReviewsOf } from './itemFeature'
+import { barOf, featureParts, type FeatureParts, stackPrs, waitCandidate, waitingReviewsOf } from './itemFeature'
 import { type BugPr, type Candidate, type ChildItem, type ChildStage, type ItemDetail, type ItemGroup, type ItemTone, type NextMove, type WorkItemView, type WorkKindName } from './itemTypes'
 import { bugTicketsOf, cardOfBug, findingsOf, prFactsOf, ticketIn, type WorkFacts, type World, worldIds } from './itemWorld'
 import { stageOfWork, workCandidate } from './itemWork'
@@ -127,7 +127,7 @@ export const readItems = (world: World): Items => {
       const found = !known.ticket
       if (!parts.finished) openBug = true
       // A dev-test finding is already one line for the whole report.
-      if (parts.candidate && !found) candidates.push({ ...parts.candidate, what: known.ticket && !parts.candidate.what.includes(known.ticket) ? `${parts.candidate.what} · ${known.ticket}` : parts.candidate.what, ...openingOf(parts.candidate, known.id) })
+      if (parts.candidate && !found) candidates.push({ ...parts.candidate, what: known.ticket && !parts.candidate.what.includes(known.ticket) ? `${parts.candidate.what} · ${known.ticket}` : parts.candidate.what, sub: [titleOfKnown(known), parts.candidate.sub].filter(Boolean).join(' · '), ...openingOf(parts.candidate, known.id) })
       return [childOf(known, parts, titleOfKnown(known), !parts.finished && parts.stage === 'understand')]
     })
     return { children, candidates, openBug }
@@ -286,8 +286,13 @@ export const readItems = (world: World): Items => {
     const owner = known.kind === 'feature' ? known.ticket : known.project
     const isArchived = world.marks.archived[known.id] !== undefined || (known.id.startsWith('task:imp:') && improvementOf(known)?.item.ignored === true) || (item?.archived === true && !world.projects.some((project) => project.ticket === known.ticket))
     const hold = world.marks.holds[known.id]?.why ?? (known.ticket && known.project ? (world.automation[known.project]?.holds[known.ticket] ?? null) : null)
-    // A closed feature comes back by itself when a bug is open under it.
-    const reopened = isArchived && parts.children.some((child) => child.kind === 'bug' && child.stage !== 'done' && child.stage !== 'decide')
+    // A closed feature comes back by itself when a bug is found under it after you closed it. What was open then, you knew.
+    const closedAt = world.marks.archived[known.id]
+    const isNewBug = (child: ChildItem) => {
+      const foundAt = child.ticket === null ? null : (ticketIn(world, child.ticket)?.ticket.createdAt ?? world.automation[known.ticket ?? '']?.known[child.ticket]?.firstSeenAt ?? null)
+      return !closedAt || !foundAt || Date.parse(foundAt) > Date.parse(closedAt)
+    }
+    const reopened = isArchived && parts.children.some((child) => child.kind === 'bug' && child.stage !== 'done' && child.stage !== 'decide' && isNewBug(child))
     const archived = isArchived && !reopened
     const moves = nextOf(parts.candidates, parts.feature.extra)
     const shared = world.marks.holds[known.id] ? { ...moves, who: 'nobody' as const, tone: 'waiting' as const, text: `On hold: ${hold}`, action: { label: 'End the hold', do: 'end-hold' as const }, more: [] } : moves
@@ -346,6 +351,7 @@ export const readItems = (world: World): Items => {
         rows: parts.feature.rows,
         independent: parts.feature.independent,
         behind: parts.feature.plan.length > 0 ? { plan: parts.feature.plan, repo: project?.prs[0]?.repo ?? repo } : null,
+        fixPrs: project ? project.prs.filter((pr) => pr.state !== 'closed').length - stackPrs(project).length : 0,
         children: parts.children,
         tickets: (project?.tickets ?? []).map((ticket) => ({ id: ticket.id, title: ticket.title, state: ticket.state, stateType: ticket.stateType, url: ticket.url, bug: ticket.bug === true })),
         prs: prsOfBug(known),

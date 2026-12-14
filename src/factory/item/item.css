@@ -42,6 +42,8 @@
 /* A long note goes under its line instead of squeezing it. */
 .sf-check > :is(label, span:first-child) { flex: 1 1 62%; min-width: 0; overflow-wrap: anywhere; }
 .sf-check > input ~ .sf-right { margin-left: 26px; }
+label.sf-check { flex-wrap: nowrap; }
+.sf-stack-row .sf-row-detail .sf-named, .sf-stack-row .sf-row-detail .sf-named > span { display: inline; white-space: inherit; }
 .sf-stage { display: flex; flex-direction: column; gap: 8px; }
 .sf-check input { width: 16px; height: 16px; flex: none; }
 @media (max-width: 1000px) { .sf-item { grid-template-columns: minmax(0, 1fr); height: auto; } .sf-chat { border-left: 0; border-top: 1px solid #000; }

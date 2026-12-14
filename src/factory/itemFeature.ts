@@ -137,7 +137,7 @@ export interface FeatureParts {
   candidates: Candidate[]
   extra: string[]
   independent: string[][]
-  plan: { label: string; number: number; onto: string }[]
+  plan: { label: string; number: number; onto: string; merged: boolean }[]
   waitingOn: string[]
   finished: boolean
   hasStack: boolean
@@ -190,7 +190,7 @@ export const featureParts = (world: World, project: HubProject | null, item: Wor
   const full = [...prRows, ...pending]
   const labelOf = (pr: { number: number }) => nameOf(full.find((row) => row.number === pr.number) ?? { label: '', number: pr.number, title: '' })
   const byRepo = [...new Set(prs.map((pr) => pr.repo))].map((repo) => prs.filter((pr) => pr.repo === repo))
-  const plan = byRepo.flatMap(updatePlan).map((step) => ({ label: labelOf(step.pr), number: step.pr.number, onto: step.ontoMerged ? step.onto.baseRef : labelOf(step.onto) }))
+  const plan = byRepo.flatMap(updatePlan).map((step) => ({ label: labelOf(step.pr), number: step.pr.number, onto: step.ontoMerged ? step.onto.baseRef : labelOf(step.onto), merged: step.ontoMerged === true }))
 
   const candidates = full.flatMap((row, position): Candidate[] =>
     row.who === 'nobody' || row.verb === '' ? [] : [{ who: row.who, stage: row.stage, urgency: row.urgency, what: `${row.verb} ${nameOf(row)}`, blocks: row.who === 'you' ? row.blocks : 0, position, action: row.action, tone: row.who === 'you' && row.tone === 'stopped' && !row.behind ? 'stopped' : undefined, sub: row.status === 'asks' ? '' : row.status === 'slice' ? row.detail : '' }],

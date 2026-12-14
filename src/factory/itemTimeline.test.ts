@@ -38,6 +38,12 @@ describe('timeline', () => {
     expect(rows[0].undo).toBe('e1')
   })
 
+  test('a line that names only a number says what it is, and a failed run is not shown as done', () => {
+    const rows = read([event({ pr: `${REPO}#1`, text: 'Sent your review of #1' }), event({ id: 'e2', at: at(8), type: 'job.failed', ticket: 'AB-1', text: 'Dev test: failed' })])
+    expect(rows.find((row) => row.text === 'Sent your review of #1')?.detail).toBe('One')
+    expect(rows.find((row) => row.text === 'Dev test: failed')?.tone).toBe('stopped')
+  })
+
   test('a line that is in the old log and in the event log shows once', () => {
     const line = { at: at(7), ticket: 'AB-1', text: 'Merged #1' }
     expect(read([event({ ...line, at: at(7) })], [line]).filter((row) => /merged/i.test(row.text))).toHaveLength(1)

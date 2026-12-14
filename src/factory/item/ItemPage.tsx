@@ -321,7 +321,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
         {item.hold ? 'End the hold' : 'Hold…'}
       </button>
       {chat?.via === 'lead' && (
-        <button type="button" onClick={() => void run(() => startFreshLead(item.workId ?? ''))}>
+        <button type="button" onClick={() => void run(() => startFreshLead(item.workId ?? '')).then((isDone) => isDone && showToast('A new Claude session takes over with your next message. It reads the notes, the spec and the stack first.'))}>
           Start a fresh lead
         </button>
       )}
@@ -345,7 +345,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
           )}
         </>
       )}
-      {view && view.title === item.title && (
+      {view && !item.ticket && view.title === item.title && (
         <button type="button" onClick={() => setOpen('rename')}>
           Rename…
         </button>
@@ -404,7 +404,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
                 <ProjectPath place={{ project: place.project, sub: null }} href={itemLink(`feature:${place.project.id}`)} />
               </>
             )}
-            {[item.alsoUnder.length > 0 ? `also in ${item.alsoUnder.map((id) => places.nameOf(id) || id).join(', ')}` : '', item.ticketState, item.people?.assignee ?? (item.people ? 'nobody assigned' : ''), item.people?.creator ? `reported by ${item.people.creator}` : '', item.source, item.source && !item.workId && item.updatedAt ? timeAgo(item.updatedAt) : '', item.machine, view?.branch].filter(Boolean).map((part, at) => (at === 0 && !item.ticket && item.kind === 'task' && !inProject ? part : ` · ${part}`))}
+            {[item.alsoUnder.length > 0 ? `also in ${item.alsoUnder.map((id) => places.nameOf(id) || id).join(', ')}` : '', item.ticketState ? `${item.ticketState} in Linear` : '', item.people?.assignee ?? (item.people ? 'nobody assigned' : ''), item.people?.creator ? `reported by ${item.people.creator}` : '', item.source, item.source && !item.workId && item.updatedAt ? timeAgo(item.updatedAt) : '', item.machine].filter(Boolean).map((part, at) => (at === 0 && !item.ticket && item.kind === 'task' && !inProject ? part : ` · ${part}`))}
           </span>
         </div>
         <div className="sf-right">

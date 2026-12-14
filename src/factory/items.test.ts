@@ -97,6 +97,18 @@ describe('a stack of 7', () => {
     ])
   })
 
+  test('a PR on a merged one is not called behind its parent', () => {
+    const onMerged = seven.map((entry) => (entry.number === 2 ? { ...entry, status: 'ready' as const, onMergedParent: true } : { ...entry, behindParent: false }))
+    expect(item({ projects: [project(onMerged)] }).behind?.plan[0]).toMatchObject({ label: 'S2 #2', merged: true })
+    expect(found.behind?.plan[0].merged).toBe(false)
+  })
+
+  test('the stack and the fixes of its bugs together are the PRs the sidebar counts', () => {
+    const withFix = [...seven, pr(8, { bug: true, tickets: ['AB-9'] })]
+    const both = item({ projects: [project(withFix, [ticket('AB-9', { bug: true })])] })
+    expect([both.rows.length, both.fixPrs]).toEqual([7, 1])
+  })
+
   test('a PR in the merge queue is brought up to date by the queue', () => {
     const queued = seven.map((entry) => (entry.number === 2 ? { ...entry, onMergedParent: true } : entry))
     const plan = item({ projects: [project(queued)] })
@@ -187,6 +199,9 @@ describe('verify and close', () => {
     const found = item({ projects: [reopened], marks: { archived: { 'feature:AB-1': ago(70) }, holds: {}, handed: {}, ticks: {}, outcomes: {} }, automation: { 'AB-1': facts() } })
     expect(found).toMatchObject({ stage: 'verify', group: 'active' })
     expect(found.next.sub).toContain('reopened by a new bug')
+    const since = (createdAt: string) => item({ projects: [{ ...reopened, tickets: reopened.tickets.map((entry) => ({ ...entry, createdAt })) }], marks: { archived: { 'feature:AB-1': ago(70) }, holds: {}, handed: {}, ticks: {}, outcomes: {} }, automation: { 'AB-1': facts() } })
+    expect(since(ago(60)).next.sub).toContain('reopened by a new bug')
+    expect(since(ago(90))).toMatchObject({ group: 'archived', next: { text: 'Closed' } })
   })
 
   test('archived is one group, and a hold quiets the item', () => {
