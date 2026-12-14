@@ -6,6 +6,7 @@ import type { KeyPress } from '../lib/shortcuts'
 import { formatDuration, useElapsed } from '../lib/duration'
 import { timeAgo } from '../lib/time'
 import type { Explain } from '../review/useExplain'
+import { Empty } from '../factory/ui/kit'
 import { ActionButton } from './ActionButton'
 
 interface Props {
@@ -91,9 +92,11 @@ export const ExplainTab = ({ data, explain, worktreePath, focus, onToggleFocus }
         </div>
       )}
       {view && !page && !running && (
-        <div className="empty">
-          No walkthrough page yet. Generate runs the explain-diff skill on this PR's machine and shows the page here: background, intuition with diagrams, a
+        <div className="sf">
+          <Empty title="No walkthrough page yet.">
+            Generate runs the explain-diff skill on this PR's machine and shows the page here: background, intuition with diagrams, a
           code walkthrough and a five-question quiz.
+          </Empty>
         </div>
       )}
       {page && ref && <iframe ref={frame} key={page.generatedAt} className="explain-frame" title="Explanation of this PR" sandbox="allow-scripts" src={explainPageUrl(ref, page.generatedAt)} />}

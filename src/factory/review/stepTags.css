@@ -9,7 +9,7 @@
 .folded-steps li b { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
 .folded-steps li span { overflow-wrap: anywhere; }
 .step-tag-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-8); padding: 0 var(--sp-4) var(--sp-8); color: var(--muted); font-size: var(--text-small); }
-.pre-review { margin: 0 var(--sp-24) var(--sp-12); display: grid; gap: var(--sp-8); }
+.pre-review { margin: 0 var(--sp-24) var(--sp-12); padding: var(--sp-8) var(--sp-8) var(--sp-8) var(--sp-16); display: grid; gap: var(--sp-8); }
 .pre-review header { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; }
 .pre-review ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-8); }
 .pre-review li { display: flex; gap: var(--sp-12); align-items: flex-start; justify-content: space-between; }

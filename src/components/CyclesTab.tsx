@@ -6,6 +6,7 @@ import type { Review } from '../review/useReview'
 import { toStatus } from '../review/prompts'
 import { pillOf } from '../review/threads'
 import { cycleText } from '../factory/prWords'
+import { Empty } from '../factory/ui/kit'
 import { ActionButton } from './ActionButton'
 import { useOffer } from './pr/useOffer'
 import { ClaudeText } from './Markdown'
@@ -92,7 +93,9 @@ export const CyclesTab = ({ review, onReply, pr }: Props) => {
   return (
     <div className="cycles">
       {cycles.length === 0 && (
-        <div className="empty">No review cycles yet. A cycle starts with Order the review or with your first comment.</div>
+        <div className="sf">
+          <Empty title="No review cycles yet.">A cycle starts with Order the review or with your first comment.</Empty>
+        </div>
       )}
       {cycles.map((cycle) => (
         <section className="cycle" key={cycle.number}>

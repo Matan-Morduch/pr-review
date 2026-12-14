@@ -18,7 +18,7 @@ import { type ClaudeView, crumbsOf, placeOf, placeParams, prPageTitle, type PrTa
 import { unorderedText } from './factory/prWords'
 import { type PrActionId, prState, walksInBar, whileAway } from './factory/prState'
 import { STOPPED_BY_YOU } from './factory/runText'
-import { Segmented } from './factory/ui/kit'
+import { Pill, Segmented, type Tone } from './factory/ui/kit'
 import { recheckMachines, useMachineDown } from './lib/machinesDown'
 import { useMachines } from './lib/machines'
 import { readSeenRuns, rememberSeenRun } from './lib/seenRuns'
@@ -1978,9 +1978,13 @@ export const App = () => {
   )
 }
 
+const PR_TONE: Record<string, Tone> = { open: 'moving', merged: 'done', closed: 'stopped' }
+
 const PrMeta = ({ data }: { data: PrData }) => (
-  <div className="pr-meta pr-meta-github">
-    <span className={`state state-${data.pr.state}`}>{data.pr.state}</span>
+  <div className="sf pr-meta">
+    <span className="state">
+      <Pill tone={PR_TONE[data.pr.state]}>{data.pr.state}</Pill>
+    </span>
     <span>
       <strong>{data.pr.author.login}</strong> {data.pr.state === 'merged' ? 'merged' : 'wants to merge'} {data.pr.commits} commit{data.pr.commits === 1 ? '' : 's'} into <span className="branch">{data.pr.baseRef}</span> from{' '}
       <span className="branch">{data.pr.headRef}</span> · <span className="add">+{data.pr.additions}</span> <span className="del">-{data.pr.deletions}</span>

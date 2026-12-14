@@ -38,32 +38,6 @@
   overflow-wrap: anywhere;
 }
 
-.cycles,
-.cycle,
-.cycle-block,
-.cycle-comment {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.history-table td {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.history-table td:first-child,
-.history-table td:last-child {
-  white-space: nowrap;
-}
-
-.history-table .history-reason {
-  min-width: 120px;
-}
-
-.history-table th,
-.history-table td {
-  padding-inline: var(--sp-8);
-}
-
 body.drawer-open:not(:has(.app-focus)) .notice-center {
   left: calc(var(--drawer) + 14px);
 }

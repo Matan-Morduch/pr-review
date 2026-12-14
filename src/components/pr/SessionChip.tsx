@@ -156,7 +156,7 @@ export const SessionChip = ({ review, branch, prRef, project, open, onOpen }: Pr
         <>
           <strong>Choose where Claude works</strong>
           <div className="target-actions">
-            <ActionButton className="btn btn-primary" onClick={forkLead} busyText="Copying the lead…" title={`A copy of the lead of ${project} (${lead}) becomes this PR's session, in this PR's own checkout on the lead's machine. It knows the whole feature; the lead does not see this chat.`}>
+            <ActionButton className="btn" onClick={forkLead} busyText="Copying the lead…" title={`A copy of the lead of ${project} (${lead}) becomes this PR's session, in this PR's own checkout on the lead's machine. It knows the whole feature; the lead does not see this chat.`}>
               Fork from the feature lead
             </ActionButton>
             <button className="btn" onClick={() => setLead(null)}>
@@ -172,7 +172,7 @@ export const SessionChip = ({ review, branch, prRef, project, open, onOpen }: Pr
           <strong>Where should Claude work on this PR?</strong>
           <MachinePicker machines={machines.machines} loads={machines.loads} loadsLoading={machines.loadsLoading} value={chosenMachine} onChange={setPicked} />
           <div className="target-actions">
-            <ActionButton className="btn btn-primary" busyText="Starting…" onClick={startOn} disabled={notReady(machines.loads, chosenMachine)} title="Sessions and the checkout of this PR will live on this machine">
+            <ActionButton className="btn" busyText="Starting…" onClick={startOn} disabled={notReady(machines.loads, chosenMachine)} title="Sessions and the checkout of this PR will live on this machine">
               Start on {machines.nameOf(chosenMachine)}
             </ActionButton>
             {changing && (
@@ -193,7 +193,7 @@ export const SessionChip = ({ review, branch, prRef, project, open, onOpen }: Pr
           </button>
         </div>
         <div className="target-actions">
-          <ActionButton className="btn btn-primary" onClick={() => review.startNewSession()} disabled={targetsLoading} title={`Start a new Claude session on ${branch}. Creates the worktree on ${machineName} if there is none.`}>
+          <ActionButton className="btn" onClick={() => review.startNewSession()} disabled={targetsLoading} title={`Start a new Claude session on ${branch}. Creates the worktree on ${machineName} if there is none.`}>
             New session
           </ActionButton>
           <ActionButton className="btn" onClick={() => review.refreshTargets()} disabled={targetsLoading}>
@@ -225,7 +225,7 @@ export const SessionChip = ({ review, branch, prRef, project, open, onOpen }: Pr
 
   return (
     <div className="pr-chip" ref={box}>
-      <button type="button" onClick={() => onOpen(!open)} aria-expanded={open} title="The Claude session of this PR: its machine, whether it is free, and how full its context is">
+      <button type="button" className="sf-btn" onClick={() => onOpen(!open)} aria-expanded={open} title="The Claude session of this PR: its machine, whether it is free, and how full its context is">
         {busy && !down && <span className="sf-spin" />}
         {words} ▾
       </button>

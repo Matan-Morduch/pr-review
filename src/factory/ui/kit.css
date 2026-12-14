@@ -108,6 +108,7 @@
 .sf-menu-list { position: absolute; right: 0; top: calc(100% + 4px); min-width: 230px; background: var(--raised); border: 1px solid var(--line-strong); border-radius: var(--r-group); padding: var(--sp-4); box-shadow: var(--shadow-float); z-index: 20; animation: sf-fade var(--fast); display: flex; flex-direction: column; }
 .sf-menu-list.to-right { right: auto; left: 0; }
 .sf-menu-list > * { text-align: left; padding: var(--sp-4) var(--sp-12); min-height: var(--control-height); align-content: center; border-radius: var(--r-small); color: var(--text); }
+.sf-menu-list > .sf-btn { justify-content: flex-start; background: none; }
 .sf-menu-list > :is(button, a):hover { background: var(--accent-tint-strong); text-decoration: none; }
 .sf-menu-list hr { width: 100%; border: 0; border-top: 1px solid var(--line-strong); padding: 0; min-height: 0; margin: var(--sp-4) 0; }
 .sf-toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: calc(100vw - 32px); background: var(--control-hover); animation: sf-fade var(--slow); border-radius: var(--r-group); padding: var(--sp-8) var(--sp-16); box-shadow: var(--shadow-float); display: flex; gap: var(--sp-12); align-items: center; z-index: 70; }

@@ -1,4 +1,5 @@
 import { plainAnswer, plainTool } from '../lib/plainRun'
+import { Btn, Empty } from '../factory/ui/kit'
 import { ActionButton } from './ActionButton'
 import { BtwPanel } from './BtwPanel'
 import { btwQuestion } from '../lib/btw'
@@ -81,7 +82,7 @@ const OrchestratorCard = ({ text, to }: { text: string; to: ToOrchestrator }) =>
             <span className="hub-text-approved">Sent</span>
           ) : (
             <ActionButton
-              className="btn btn-primary"
+              className="btn"
               busyText="Sending…"
               onClick={() => {
                 setFailed(null)
@@ -290,12 +291,13 @@ export const ConsoleTab = ({ review, pr, onBack, focus, onToggleFocus }: Props) 
 
   if (!target) {
     return (
-      <div className="empty console-start">
-        <p>No Claude session for this PR yet.</p>
-        <ActionButton className="btn btn-primary" onClick={() => review.startNewSession()} disabled={review.targetsLoading}>
+      <div className="sf console-start">
+        <Empty title="No Claude session for this PR yet.">
+        <p>It opens on this PR’s branch, creating the checkout if there is none. Claude starts with your first message. To continue an older session, pick it from the session chip above.</p>
+        <Btn onClick={() => review.startNewSession()} disabled={review.targetsLoading}>
           {review.targetsLoading ? 'Preparing the checkout…' : 'Start a Claude session'}
-        </ActionButton>
-        <p className="muted">It opens on this PR’s branch, creating the checkout if there is none. Claude starts with your first message. To continue an older session, pick it from the session chip above.</p>
+        </Btn>
+        </Empty>
       </div>
     )
   }
