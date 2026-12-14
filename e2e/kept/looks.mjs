@@ -1,0 +1,71 @@
+// What a new look must not take away: buttons in sight in a small window, the text sizes of Settings › This device, and the box you write in.
+import { startFlow } from '../factory/scene.mjs'
+
+const { page, scene, see, go, finish } = await startFlow('kept-looks')
+const PR = `/?pr=${encodeURIComponent('anchor-g/mono#14737')}`
+
+for (const width of [761, 820, 900, 1000, 1100])
+  await scene(`The Inbox in a window of ${width} px: every button is in it and no name is squeezed`, async () => {
+    await page.setViewportSize({ width, height: 900 })
+    await go('/?at=inbox')
+    await see('New for you')
+    const wrong = await page.evaluate(() => {
+      const box = (one) => one.getBoundingClientRect()
+      const out = [...document.querySelectorAll('.sf-inbox :is(button, a)')].filter((one) => box(one).width > 0 && box(one).right > innerWidth).map((one) => `${one.textContent} ends at ${Math.round(box(one).right)}`)
+      const thin = [...document.querySelectorAll('.sf-inbox .sf-row-title')].filter((one) => box(one).width < 100 && box(one).height > 50).map((one) => `${one.textContent} is ${Math.round(box(one).width)} wide`)
+      const row = [...document.querySelectorAll('.sf-inbox .sf-row')].flatMap((one) => {
+        const [text, ...buttons] = [one.querySelector('.sf-row-title'), ...one.querySelectorAll('.sf-inbox-extra .sf-btn')]
+        return buttons.filter((button) => box(button).left < box(text).right - 1 && box(button).top < box(text).bottom && box(button).bottom > box(text).top).map((button) => `${button.textContent} covers ${text.textContent}`)
+      })
+      return [...out, ...thin, ...row]
+    })
+    if (wrong.length > 0) throw new Error(wrong.join('; '))
+  })
+await scene('Settings › Projects in a small window: every button is in it, beside its project', async () => {
+  for (const width of [780, 820, 900]) {
+    await page.setViewportSize({ width, height: 900 })
+    await go('/?at=settings&section=projects')
+    await page.getByRole('button', { name: 'Archive' }).first().waitFor()
+    const wrong = await page.locator('.sf-settings .sf-row button').evaluateAll((all) => all.filter((one) => one.getBoundingClientRect().right > innerWidth).map((one) => one.textContent))
+    const names = await page.locator('.sf-settings .sf-row-title').evaluateAll((all) => all.filter((one) => one.getBoundingClientRect().width < 60).map((one) => one.textContent))
+    if (wrong.length + names.length > 0) throw new Error(`${width} px: off the edge: ${wrong.join(', ')}; squeezed: ${names.join(', ')}`)
+  }
+})
+await page.setViewportSize({ width: 1440, height: 900 })
+const grows = async (id, selector) => {
+  const size = () => page.locator(selector).first().evaluate((one) => Number.parseFloat(getComputedStyle(one).fontSize))
+  const before = await size()
+  await page.evaluate((name) => document.documentElement.style.setProperty(name, '1.5'), `--fs-${id}`)
+  const after = await size()
+  await page.evaluate((name) => document.documentElement.style.setProperty(name, '1'), `--fs-${id}`)
+  if (Math.abs(after / before - 1.5) > 0.01) throw new Error(`${selector} goes from ${before} to ${after} px when "${id}" is 150 %`)
+}
+await scene('Text sizes: "Comments and answers" also makes the replies of Claude bigger', async () => {
+  await go(PR)
+  await page.locator('.claude-replies .markdown-body p').first().waitFor()
+  await grows('comments', '.claude-replies .markdown-body p')
+})
+await scene('Text sizes: "Conversations" also makes the chat of a pull request bigger', async () => {
+  await go(`${PR}&tab=claude`)
+  await page.locator('.console-item .markdown-body').first().waitFor()
+  await grows('console', '.console-item .markdown-body')
+})
+for (const [width, height] of [[390, 844], [1440, 900]])
+  await scene(`The chat of a pull request keeps its box in sight below a note, at ${width} px`, async () => {
+    await page.setViewportSize({ width, height })
+    await page.route('**/api/**', (route) => (route.request().method() === 'GET' ? route.continue() : route.abort()))
+    await go(`${PR}&tab=claude`)
+    const input = page.locator('.console-input')
+    await input.getByRole('textbox').fill('Rename it.')
+    await input.getByRole('button', { name: /^Add to review/ }).click()
+    await see(/Review not saved/)
+    const ask = input.getByRole('button', { name: 'Ask', exact: true })
+    await ask.waitFor()
+    await page.waitForTimeout(500)
+    const seen = await ask.evaluate((one) => {
+      const { left, top, width: wide, height: high } = one.getBoundingClientRect()
+      return one.contains(document.elementFromPoint(left + wide / 2, top + high / 2))
+    })
+    if (!seen) throw new Error('Ask is covered or below the screen')
+  })
+await finish()

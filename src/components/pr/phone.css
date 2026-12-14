@@ -36,8 +36,9 @@
   .pr-tabs .icon-button::before { content: ''; position: absolute; inset: -8px; }
   :is(.cycles, .explain, .console, .pr-session) .btn { position: relative; min-height: 36px; min-width: 44px; }
   :is(.cycles, .explain, .console, .pr-session) .btn::before { content: ''; position: absolute; inset: -5px 0; }
-  :is(.cycles, .pr-session, .review-status, .page > .banner) .link-button { position: relative; }
-  :is(.cycles, .pr-session, .review-status, .page > .banner) .link-button::before { content: ''; position: absolute; z-index: 1; inset: -15px -4px; }
+  :is(.cycles, .pr-session, .review-status, :is(.app, .page) > .banner) .link-button { position: relative; }
+  :is(.cycles, .pr-session, .review-status, :is(.app, .page) > .banner) .link-button::before { content: ''; position: absolute; z-index: 1; inset: -15px -4px; }
+  .app > .banner .link-button::before { inset-inline: 0; }
   .session-row, .history-toggle, .cycle-block > summary { min-height: 44px; }
   .cycle-block > summary { align-content: center; }
   .tl-commit > a { padding-block: var(--sp-12); }
@@ -45,7 +46,8 @@
   .pr-claude-views .sf-seg { width: 100%; }
   .pr-claude-views .sf-seg button { flex: 1 0 auto; }
 
-  .app .page-console { height: calc(100dvh - var(--bar)); padding-bottom: var(--foot, 0px); }
+  .app .page-console { padding-bottom: var(--foot, 0px); }
+  .console-head { flex-wrap: wrap; }
   .console-head > .muted:not(.console-read) { display: none; }
 
   .page .markdown-body h1 { font-size: var(--text-title); }
