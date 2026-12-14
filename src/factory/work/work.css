@@ -1,4 +1,8 @@
 .sf-kind { display: inline-flex; align-items: center; gap: var(--sp-8); min-width: 88px; }
+.sf-kind-word { display: none; }
+.sf-work-facts { font-size: var(--text-small); font-variant-numeric: tabular-nums; }
+/* As wide as the longest word, so the bars beside it stand in one column. */
+.sf-who { display: inline-flex; justify-content: flex-end; min-width: 56px; }
 .sf-prbar { display: inline-flex; gap: 0; width: 110px; height: 5px; border-radius: var(--r-glyph); overflow: hidden; background: var(--grey-fill); }
 .sf-prbar i { min-width: 2px; background: var(--grey-fill); }
 .sf-prbar i.done { background: var(--green); }
@@ -7,15 +11,16 @@
 .sf-prbar i.stopped { background: var(--red); }
 .sf-work-error { color: var(--red); }
 .sf-work-group { display: flex; flex-direction: column; gap: var(--sp-12); }
-.sf-this-app h1 { font-size: var(--text-strong); }
-.sf-this-app .improve-note-head { flex-wrap: wrap; }
-.sf-this-app .improve-note-where { flex-basis: 70%; }
-.sf-this-app .hub-page { max-width: none; margin: 0; padding: 0; }
 @media (max-width: 760px) {
   .sf-prbar { width: 80px; }
-  .sf-kind { min-width: 62px; flex-direction: column; align-self: start; padding-top: var(--sp-4); }
+  /* On a phone the kind is the first word of the second line, so the text keeps the width. */
+  .sf-kind { min-width: 0; }
+  .sf-kind > .sf-pill { display: none; }
+  .sf-kind-word { display: inline; }
+  .sf-kind-word + .sf-place-line > .sf-path { max-width: calc(100% - 64px); }
+  .sf-lines .sf-row-head > .sf-work-facts { flex-basis: 100%; }
   /* The line below the title says who is next. */
   .sf-who, .sf-row-actions:not(:has(> :not(.sf-who))) { display: none; }
+  .sf-lines > .sf-row:has(> .sf-row-actions > .sf-who:only-child) { grid-template-columns: auto minmax(0, 1fr); }
 }
-@media (max-width: 900px) { .sf-this-app .improve-notes { position: static; max-height: none; } }
 @media (max-width: 760px) { .sf-row-actions .sf-pick-list { left: 0; right: auto; width: min(320px, calc(100vw - 84px)); } }

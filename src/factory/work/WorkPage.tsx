@@ -23,6 +23,7 @@ import { usePlaces } from '../usePlaces'
 import { NOWHERE, type Place, type Places, sayNamed } from '../projectOf'
 import { alertLine, areaWord, askedRow, type Filter, FILTER_IDS, FILTERS, groupItems, projectPills, pullStatus, readFilters, stageLine, startedItem, toggleFilter, viewOf, WHO_WORD, withoutMergedCount, WORK_VIEWS, type WorkView } from './workList'
 import './work.css'
+import './thisApp.css'
 
 const FILTERS_KEY = 'pr-review.work-filters'
 const KIND = { feature: 'Feature', bug: 'Bug', task: 'Task', idea: 'Idea' } as const
@@ -62,12 +63,15 @@ const ItemRow = ({ item, project, merged = null, area, place }: { item: WorkItem
     tone={item.next.tone}
     title={place.project || !item.ticket ? item.title : <NamedTicket id={item.ticket} name={item.title === item.ticket ? '' : item.title} />}
     href={itemLink(item.id)}
-    pill={(project || area) && <span className="sf-muted">{area && <Pill tone="stopped">{area}</Pill>} {project && projectPills(item, merged)}</span>}
+    pill={(project || area) && <span className="sf-muted sf-work-facts">{area && <Pill tone="stopped">{area}</Pill>} {project && projectPills(item, merged)}</span>}
     detail={
-      <PlaceLine place={place} title={item.title}>
-        {[alertLine(item, Date.now()), item.next.text, project ? withoutMergedCount(item.next.sub) : item.next.sub, project ? null : stageLine(item)].filter(Boolean).join(' · ')}
-        {item.error && <span className="sf-work-error"> · {item.error}</span>}
-      </PlaceLine>
+      <>
+        {!project && <span className="sf-kind-word">{KIND[item.kind]} · </span>}
+        <PlaceLine place={place} title={item.title}>
+          {[alertLine(item, Date.now()), item.next.text, project ? withoutMergedCount(item.next.sub) : item.next.sub, project ? null : stageLine(item)].filter(Boolean).join(' · ')}
+          {item.error && <span className="sf-work-error"> · {item.error}</span>}
+        </PlaceLine>
+      </>
     }
     actions={
       <>
@@ -111,7 +115,7 @@ const Items = ({ view }: { view: 'items' | 'projects' }) => {
   const nothing = groups.active.length + groups.waiting.length + groups.finished.length === 0
   return (
     <>
-      <Chips label="Filters" choices={offered.map((value) => ({ value, label: FILTERS[value] }))} on={new Set(used)} onToggle={toggle} />
+      <Chips line label="Filters" choices={offered.map((value) => ({ value, label: FILTERS[value] }))} on={new Set(used)} onToggle={toggle} />
       <Trouble title="The list could not be read." error={error} />
       {thisApp && (
         <div className="sf-this-app">
