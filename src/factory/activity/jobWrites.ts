@@ -25,7 +25,7 @@ export const jobWrite = ({ kind, state, subject, result, stopped }: Finished): J
       return number ? { where: 'github', url, wrote: kind === 'revert' ? `Opened revert PR #${number}` : `Opened draft PR #${number} for ${subject}` } : {}
     }
     case 'ticket':
-      return text(result.id) && result.existed !== true ? { where: 'linear', url: https(result.url), wrote: `Created ${text(result.id)}` } : {}
+      return text(result.id) && result.existed !== true ? { where: 'linear', url: https(result.url), wrote: [`Created ${text(result.id)}`, !/^[A-Z][A-Z0-9]*-\d+$/.test(subject) && subject].filter(Boolean).join(' · ') } : {}
     case 'handover':
       return result.done === true ? { where: 'slack', wrote: `Handed ${subject} over` } : {}
     case 'ask': {

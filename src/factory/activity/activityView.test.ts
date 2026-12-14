@@ -168,6 +168,7 @@ describe('log', () => {
     expect(job('fix', { prUrl: '' })).toEqual({})
     expect(job('ticket', { id: 'ANCR-9131', url: 'javascript:1', existed: false })).toEqual({ where: 'linear', url: undefined, wrote: 'Created ANCR-9131' })
     expect(job('ticket', { id: 'ANCR-9131', existed: true })).toEqual({})
+    expect(jobWrite({ kind: 'ticket', state: 'done', subject: 'Client gets two receipts', result: { id: 'ANCR-9131' } }).wrote).toBe('Created ANCR-9131 · Client gets two receipts')
     expect(job('handover', { done: true }).where).toBe('slack')
     expect(job('ask', { sent: [{}, {}] }).wrote).toBe('Posted 2 questions to Slack')
     expect(job('verify', { fixed: true, moved: ['ANCR-1 -> Ready for QA'] })).toEqual({ fixed: true })
