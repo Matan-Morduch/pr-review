@@ -118,7 +118,7 @@ await scene('Notifications: Mac menu bar and quiet hours', async () => {
   await page.getByLabel('From', { exact: true }).fill('21:30')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await see(/21:30 to 08:00/)
-  expect('the saved quiet hours', (await values()).quietHours.from, '21:30')
+  await until('the saved quiet hours', async () => (await values()).quietHours.from, '21:30')
 })
 await scene('The menu bar reads the same count as the Inbox, and starts without old news', async () => {
   const [inbox, bar] = [await api('/inbox'), await api('/notifications')]
