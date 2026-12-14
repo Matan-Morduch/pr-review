@@ -14,7 +14,7 @@ writeFileSync(
   JSON.stringify([
     { match: 'Flow review run', tools: [tool('Read', { file_path: 'services/billing/return.go' }), tool('Edit', { file_path: 'services/billing/return.go' }), tool('Bash', { command: 'go test ./billing/...' })], delayMs: 300_000, text: 'Done.' },
     { match: 'Short run', delayMs: 5000, text: 'Done.' },
-    { match: 'And keep the test', text: 'The test stays.' },
+    { match: 'And keep the test', text: '**The test stays.** Only `go test` ran.' },
     { match: 'Investigate bug', tools: [tool('Grep', { pattern: 'lateFee' })], delayMs: 300_000, text: 'Done.' },
   ]),
 )
@@ -93,6 +93,7 @@ await scene('A message to a working run is sent when its turn ends', async () =>
   await sheet.getByRole('button', { name: 'Message', exact: true }).click()
   await see(/Your message waits for this turn to end/, sheet)
   await see('The test stays.', sheet)
+  assert.doesNotMatch(await sheet.getByRole('log').innerText(), /\*\*|`/, 'what Claude wrote is shown as text, not as markdown')
   await gone(/Your message waits for this turn to end/, sheet)
   await page.keyboard.press('Escape')
 })

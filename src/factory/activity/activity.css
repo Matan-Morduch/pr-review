@@ -4,6 +4,7 @@
 .act-lines .tool { color: #c7c7cc; }
 .act-lines .tool::before { content: '› '; color: var(--sf-muted); }
 .act-lines .text { color: var(--sf-text); padding-block: 3px; }
+.act-lines .md { font-family: var(--sans); white-space: normal; }
 .act-lines .end { color: var(--sf-red); }
 .act-message { display: flex; gap: 8px; align-items: flex-end; }
 .act-message textarea { resize: vertical; min-height: 34px; }
