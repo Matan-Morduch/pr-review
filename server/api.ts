@@ -87,6 +87,7 @@ import { markBuildersApplied, publicSkipReview, readSkipReview, saveSkipReview }
 import { type AfterReview, isAfterReview } from '../src/review/afterReview.ts'
 import { feedbackReport } from '../src/review/feedbackReport.ts'
 import { emptyReview, type OrderEntry, type ReviewState } from '../src/review/types.ts'
+import { GONE } from '../src/lib/goneFile.ts'
 import {
   buildTimeline,
   type RawCommit,
@@ -171,7 +172,7 @@ const loadFileSource = async (ref: PrRef, filePath: string, sha: string) => {
       },
     },
   )
-  if (response.status === 404) throw new HttpError(404, 'File does not exist at that commit.')
+  if (response.status === 404) throw new HttpError(404, GONE)
   if (!response.ok) throw new HttpError(502, `GitHub answered ${response.status} for the file content`)
   const text = await response.text()
   if (text.length > MAX_SOURCE_BYTES) throw new HttpError(413, 'File is too large to expand.')
