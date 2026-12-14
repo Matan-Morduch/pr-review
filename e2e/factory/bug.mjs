@@ -15,7 +15,7 @@ const done = (kind, about) => until(`${kind} is done`, async () => (await api('/
 await scene('A new bug in Linear is investigated by itself', async () => {
   await tick('jobs')
   await done('investigate', BUG)
-  await go(`/?project=ANCR-5737&classic=1&ticket=${BUG}`)
+  await go(`/?item=bug:${BUG}`)
   await see('The late fee always rounds to 2 decimals')
 })
 

@@ -1,0 +1,58 @@
+import { rmSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { answers, changeWorld } from '../answers.mjs'
+import { startFlow } from '../factory/scene.mjs'
+
+const data = (name) => path.join(process.env.E2E_SANDBOX, 'data', name)
+rmSync(data('anchor-g__mono__14737.review.json'), { force: true })
+writeFileSync(data('order-log.json'), JSON.stringify({ entries: [] }))
+answers([{ match: '^Review cycle .*#14737.*Return the reason', make: 'review', text: 'All done.', reply: 'The page is built in #14738, so it belongs there.', summary: 'One request belongs in #14738.' }])
+const { page, scene, see, go, finish } = await startFlow('kept-review')
+const bar = page.getByRole('region', { name: 'State of this PR' })
+const button = (name, where = page) => where.getByRole('button', { name, exact: true }).first()
+
+await scene('A request that belongs to another PR is moved there with its reply', async () => {
+  await go('/?pr=14737')
+  await button('Order the review', bar).click()
+  await bar.getByText('Step 1 of 6').waitFor({ timeout: 30_000 })
+  await page.locator('.section-row', { hasText: 'returnInvoice' }).first().click()
+  await page.locator('.diff-row.diff-add', { hasText: 'ledger.Reverse(ctx, inv.ID)' }).first().hover()
+  await page.keyboard.press('c')
+  const box = page.locator('.inline-comments .composer')
+  await box.locator('textarea').fill('Return the reason to the page too.')
+  await box.getByRole('button', { name: /^Add to review/ }).click()
+  await button('Send review (1)', bar).click()
+  await button('Read replies', bar).click({ timeout: 30_000 })
+  const more = page.getByRole('button', { name: 'More about this comment' }).first()
+  if (!(await more.isVisible())) await button('Changes').click()
+  await more.click()
+  await page.getByRole('button', { name: 'Move to #14738' }).click()
+  await see(/Carried to #14738|is in the open review of #14738|#14738/)
+})
+await scene('The request waits in the open review of that PR', async () => {
+  await go('/?pr=14738')
+  await bar.getByText('1 request').waitFor()
+  await button('Send review (1)', bar).waitFor()
+})
+await scene('Builder files can be marked viewed from a notice above the steps', async () => {
+  changeWorld((world) => {
+    const pr = world.prs.find((candidate) => candidate.number === 14737)
+    pr.files.push({ path: 'services/billing/price_builder.go', status: 'added', patch: '@@ -0,0 +1,2 @@\n+package billing\n+type PriceBuilder struct{}', content: 'package billing\ntype PriceBuilder struct{}' })
+  })
+  await go('/?at=settings&section=review')
+  await page.getByRole('button', { name: 'Add the rule for builder files' }).click()
+  await page.getByRole('button', { name: 'Remove the rule for builder files' }).waitFor()
+  await go('/?pr=14737')
+  await see(/Builder files can skip review/)
+  await button('Show the files').click()
+  await see('services/billing/price_builder.go')
+  await button('Mark them viewed').click()
+  await page.getByText(/Builder files can skip review/).waitFor({ state: 'hidden' })
+})
+await scene('The feedback report of a review is one click', async () => {
+  await button('Claude').click()
+  await page.getByRole('button', { name: /^Review cycles/ }).click()
+  await button('Write feedback report').click()
+  await page.locator('.feedback-result').waitFor()
+})
+await finish()

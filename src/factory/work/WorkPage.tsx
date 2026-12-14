@@ -6,8 +6,10 @@ import { useDesk } from '../../hub/useDesk'
 import { refreshHub, useHub } from '../../hub/useHub'
 import { openPage } from '../../lib/pageHistory'
 import { timeAgo } from '../../lib/time'
+import { setUrlParams } from '../../lib/urlParam'
 import { STATUS_LABEL } from '../../hub/hub'
 import type { BarSegment, WorkItemView } from '../itemTypes'
+import { NEW_KINDS } from '../new/newWork'
 import { openNew } from '../new/openNew'
 import { call, useResource } from '../shell/api'
 import { toneOfPr } from '../shell/Pinned'
@@ -66,12 +68,17 @@ const ItemRow = ({ item, project, area }: { item: WorkItemView; project: boolean
 
 const Items = ({ view }: { view: 'items' | 'projects' }) => {
   const { data, error } = useResource<{ items: WorkItemView[] }>('/items')
-  const [filters, setFilters] = useState<Filter[]>(() => readFilters(window.localStorage.getItem(FILTERS_KEY)))
+  const [filters, setFilters] = useState<Filter[]>(() => {
+    const asked = new URLSearchParams(window.location.search).get('filter')
+    return asked ? readFilters(JSON.stringify(asked.split(','))) : readFilters(window.localStorage.getItem(FILTERS_KEY))
+  })
   const desk = useDesk()
   const [finished, setFinished] = useState(false)
   const toggle = (filter: Filter) => {
     const next = toggleFilter(filters, filter)
     setFilters(next)
+    // From here on your own choice counts, also after a reload.
+    setUrlParams({ filter: null })
     window.localStorage.setItem(FILTERS_KEY, JSON.stringify(next))
   }
   // Every project is a feature, so there the kinds would only hide everything.
@@ -293,6 +300,15 @@ const Tickets = () => {
 
 export const WorkPage = ({ view: asked }: { view: string }) => {
   const view = viewOf(asked)
+  // An old "start work" address opens the New… sheet once; a reload must not open it again.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const kind = params.get('new')
+    if (!kind) return
+    params.delete('new')
+    window.history.replaceState(window.history.state, '', `?${params}`)
+    openNew(NEW_KINDS.find((option) => option === kind) ?? true)
+  }, [])
   return (
     <div className="sf-page">
       <Title title="Work">
@@ -303,7 +319,7 @@ export const WorkPage = ({ view: asked }: { view: string }) => {
       <div>
         <Segmented<WorkView> label="View" value={view} onChange={(next) => openPage(placeLink('work', { view: next }))} choices={(Object.keys(WORK_VIEWS) as WorkView[]).map((value) => ({ value, label: WORK_VIEWS[value] }))} />
       </div>
-      {(view === 'items' || view === 'projects') && <Items view={view} />}
+      {(view === 'items' || view === 'projects') && <Items key={new URLSearchParams(window.location.search).get('filter') ?? ''} view={view} />}
       {view === 'pulls' && <Pulls />}
       {view === 'tickets' && <Tickets />}
     </div>

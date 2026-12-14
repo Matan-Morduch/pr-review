@@ -16,6 +16,7 @@ import { EMPTY_WORLD } from '../itemWorld'
 import type { TimelineRow } from '../itemTimeline'
 import type { ItemAction, ItemDetail, NextMove, TrackStep } from '../itemTypes'
 import { call, useResource } from '../shell/api'
+import { oldPageOf } from '../shell/redirects'
 import { openNew } from '../new/openNew'
 import { itemLink } from '../shell/routes'
 import { Btn, Empty, Label, LinkBtn, Mark, Menu, NextLine, Pill, Row, Sheet, showToast } from '../ui/kit'
@@ -289,6 +290,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
       </Btn>
     )
   const archived = item.group === 'archived'
+  const oldPage = oldPageOf(item)
   const channel = automation.data?.settings.slackChannel ?? null
   const menu = (
     <Menu label="More for this item">
@@ -340,7 +342,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
           {isPinned ? 'Unpin' : 'Pin'}
         </button>
       )}
-      {item.workId && <a href={`?work=${encodeURIComponent(item.workId)}`}>Open the old page</a>}
+      {oldPage && <a href={oldPage}>Open the old page</a>}
       {(item.kind === 'bug' || item.kind === 'task') && !archived && (
         <button
           type="button"

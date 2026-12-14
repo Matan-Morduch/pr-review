@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { factoryPage } from './factory/Factory'
 import { MoveHost } from './factory/move/MoveSheet'
+import { redirectOf } from './factory/shell/redirects'
 import { routeOf } from './factory/shell/routes'
 import { ImprovePage } from './hub/ImprovePage'
 import { OpenPrsPage } from './hub/OpenPrsPage'
@@ -50,6 +51,8 @@ window.addEventListener(
 
 const Root = () => {
   const visit = useSyncExternalStore(subscribeToPages, pageVisit)
+  const moved = redirectOf(window.location.search)
+  if (moved) window.history.replaceState(window.history.state, '', moved)
   useEffect(() => {
     if (visit > 0) void refreshHub(false)
     if (visit > 0) void loadLeadLinks()

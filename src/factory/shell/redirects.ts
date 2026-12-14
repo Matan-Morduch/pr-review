@@ -1,0 +1,47 @@
+import { itemLink, placeLink } from './routes'
+
+// The old pages and the place each one moved to. `old=1` still shows the old page, for the day something is missing in the new one.
+const TICKET = /^[A-Z][A-Z0-9]*-\d+$/
+const WORK = /^w-[a-z0-9]{6,20}$/
+const FINDING = /^([\w-]+)\.(\d+)$/
+
+const ofProject = (ticket: string, params: URLSearchParams): string => {
+  const finding = FINDING.exec(params.get('bug') ?? '')
+  if (finding) return itemLink(`bug:dt:${finding[1]}:${finding[2]}`)
+  const bug = params.get('ticket')?.toUpperCase()
+  if (bug && TICKET.test(bug) && bug !== ticket) return itemLink(`bug:${bug}`)
+  const improvement = params.get('improvement')
+  if (improvement && /^[\w-]+$/.test(improvement)) return itemLink(`task:imp:${ticket}:${improvement}`)
+  return itemLink(`feature:${ticket}`, params.get('orchestrator') ? 'chat' : undefined)
+}
+
+export const redirectOf = (search: string): string | null => {
+  const params = new URLSearchParams(search)
+  if (params.get('old') === '1' || params.has('at') || params.has('item') || params.has('pr')) return null
+  const work = params.get('work') ?? ''
+  if (WORK.test(work)) return itemLink(`work:${work}`)
+  const kind = params.get('new')
+  if (kind) return placeLink('work', { new: { ticket: 'feature', alert: 'bug', task: 'task', idea: 'idea' }[kind] ?? 'any' })
+  const project = (params.get('project') ?? '').toUpperCase()
+  if (TICKET.test(project)) return ofProject(project, params)
+  if (params.has('prs')) return placeLink('work', { view: 'pulls' })
+  if (params.has('merge')) return placeLink('activity', { view: 'merging' })
+  const agent = params.get('agent')
+  if (agent) return placeLink('activity', { run: `job:${agent}` })
+  if (params.has('agents')) return placeLink('activity')
+  if (params.has('start')) return params.get('tab') ? placeLink('work', { filter: 'bug' }) : placeLink('work', { view: 'tickets' })
+  if (params.has('improve')) return placeLink('work', { filter: 'this-app' })
+  return placeLink('inbox')
+}
+
+// Where an item was before, for the day something is missing on its new page.
+export const oldPageOf = (item: { id: string; ticket: string | null; project: string | null; workId: string | null }): string | null => {
+  const at = (params: Record<string, string>) => `?${new URLSearchParams({ old: '1', ...params })}`
+  if (item.workId) return at({ work: item.workId })
+  const [kind, from, owner, name] = item.id.split(':')
+  if (kind === 'feature') return item.ticket && at({ project: item.ticket })
+  if (kind === 'task' && from === 'imp') return at({ project: owner, improvement: name })
+  if (!item.project) return null
+  if (kind === 'bug' && from === 'dt') return at({ project: item.project, bug: `${owner}.${name}` })
+  return kind === 'bug' && item.ticket ? at({ project: item.project, ticket: item.ticket }) : null
+}
