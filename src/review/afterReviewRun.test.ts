@@ -19,7 +19,7 @@ const answer = (status: string, text: string) => `Done.\n\`\`\`json\n{"summary":
 const run: RunView = { id: 'run-1', kind: 'review', status: 'done', startedAt: '2026-01-01T00:01:00Z', finishedAt: '2026-01-01T00:05:00Z', sessionId: 's', result: null, events: [] }
 const after = { headSha: 'old', typesFirst: false, stackedBranches: [] }
 
-const setUp = async (headNow: string, busy: boolean[] = []) => {
+const setUp = async (headNow: string, busy: boolean[] = [], prState = 'open') => {
   const reviewFile = path.join(await mkdtemp(path.join(tmpdir(), 'after-review-')), 'review.json')
   await writeFile(reviewFile, JSON.stringify({ ...reviewing(), revision: 4 }))
   const started: RunRequest[] = []
@@ -36,7 +36,7 @@ const setUp = async (headNow: string, busy: boolean[] = []) => {
       return { ...run, id: 'order-1', kind: 'order', status: 'running', finishedAt: null }
     },
     serialized: (_key, work) => work(),
-    loadPr: async () => ({ title: 'T', baseRef: 'master', headRef: 'b', headSha: headNow, files: [{ path: 'a.go', patch: '@@ -1,1 +1,2 @@\n one\n+two' }], viewed: {} }),
+    loadPr: async () => ({ title: 'T', state: prState, baseRef: 'master', headRef: 'b', headSha: headNow, files: [{ path: 'a.go', patch: '@@ -1,1 +1,2 @@\n one\n+two' }], viewed: {} }),
     readSkill: async () => ({ text: 'SKILL', typesFirst: null }),
     syncSkill: async () => undefined,
     recordOrder: async (entry) => logged.push(entry),
@@ -65,6 +65,12 @@ describe('what the server does when a review run ends', () => {
     const { deps, started, saved } = await setUp('old')
     expect(await afterReviewRun(run, answer('fixed', 'x'), after, deps)).toBe('no order: no new commits')
     expect((await saved()).cycles).toHaveLength(1)
+    expect(started).toHaveLength(0)
+  })
+
+  it.each(['merged', 'closed'])('orders nothing on a %s PR', async (state) => {
+    const { deps, started } = await setUp('new', [], state)
+    expect(await afterReviewRun(run, answer('fixed', 'x'), after, deps)).toBe(`no order: the PR is ${state}`)
     expect(started).toHaveLength(0)
   })
 

@@ -6,6 +6,7 @@ import { failedChecksOf } from './autopilotWork'
 import { runningOf } from './itemWork'
 import type { Candidate, ChildStage, ItemAction } from './itemTypes'
 import { cardOfBug, type DevtestFinding, prFactsOf, type WorkFacts, type World } from './itemWorld'
+import { stateOfPr } from './outsidePrs'
 import { prHref, stageOfPr, viewOfPr } from './stage'
 
 export interface Finding {
@@ -153,7 +154,8 @@ export const alertParts = (world: World, item: WorkFacts, ticket: { state: strin
   if (item.step?.status === 'error') return out({ who: 'you', stage: item.alert ? 'decide' : 'understand', urgency: 0, tone: 'stopped', what: 'try again: the last run stopped', sub: item.step.error?.split('\n')[0] ?? '', at: item.step.finishedAt, action: act('Try again', 'retry') })
   const handed = world.marks.handed[`work:${item.id}`]
   const known = pr === null ? undefined : world.projects.flatMap((project) => project.prs).find((candidate) => candidate.number === pr)
-  if (known) {
+  const state = pr === null ? null : stateOfPr(world, pr)
+  if (known && state !== 'closed') {
     const facts = prFactsOf(world, null, known)
     const stage = stageOfPr(known, facts, world.now)
     const view = viewOfPr(known, facts, stage)
@@ -162,7 +164,8 @@ export const alertParts = (world: World, item: WorkFacts, ticket: { state: strin
     if (stage !== 'done' && view.who === 'app') return out({ who: 'app', stage: 'verify', urgency: 1, what: view.verb ? `${view.verb} #${pr}` : 'check on demo', sub: view.detail })
     return out({ who: 'you', stage: 'close', urgency: 1, what: 'close it', sub: `The fix #${pr} is merged`, action: act('Close…', 'close') })
   }
-  if (pr !== null) return out({ who: 'you', stage: 'review', urgency: 1, what: `review #${pr}`, sub: item.fix?.summary ?? '', action: { label: `Open #${pr}`, do: 'open', href: `?pr=${encodeURIComponent((item.fix?.pr ?? '').replace(/^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+).*$/, '$1#$2'))}` } })
+  if (state === 'merged') return out({ who: 'you', stage: 'close', urgency: 1, what: 'close it', sub: `The fix #${pr} is merged`, action: act('Close…', 'close') })
+  if (pr !== null && state !== 'closed') return out({ who: 'you', stage: 'review', urgency: 1, what: `review #${pr}`, sub: item.fix?.summary ?? '', action: { label: `Open #${pr}`, do: 'open', href: `?pr=${encodeURIComponent((item.fix?.pr ?? '').replace(/^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+).*$/, '$1#$2'))}` } })
   if (handed) {
     const fix = handed.pr?.state === 'merged' ? handed.pr : null
     const closed = handed.ticket && closedTicket(handed.ticket) ? handed.ticket : null

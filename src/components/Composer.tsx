@@ -2,6 +2,7 @@ import { type ReactNode, useRef, useState } from 'react'
 import { Menu } from '../factory/ui/kit'
 import { closeDraft, draftText, openDraft, takeJustOpened, writeDraft } from '../lib/drafts'
 import { keyLabel, keyPressed, keysOf } from '../lib/settings'
+import { useOffer } from './pr/useOffer'
 import { ActionButton } from './ActionButton'
 import './composer.css'
 
@@ -41,15 +42,18 @@ export const Composer = ({ draft, placeholder = 'Ask about it, or write what sho
     openDraft(draft)
   }
   const empty = !text.trim()
+  const { review: canAdd } = useOffer()
+  if (!canAdd && !onAsk) return null
+  const onSend = canAdd ? onAdd : onAsk
   return (
     <div className="composer two-verbs">
       <textarea
         autoFocus={focusOnOpen}
         value={text}
-        placeholder={placeholder}
+        placeholder={canAdd ? placeholder : 'Ask about it. Claude answers and changes nothing'}
         onChange={(event) => change(event.target.value)}
         onKeyDown={(event) => {
-          if (keyPressed('send', event.nativeEvent, 'always')) void submit(onAdd)
+          if (keyPressed('send', event.nativeEvent, 'always') && onSend) void submit(onSend)
           else if (onAsk && keyPressed('askNow', event.nativeEvent, 'always')) void submit(onAsk)
           else if (event.key === 'Escape' && onCancel) {
             closeDraft(draft)
@@ -86,16 +90,17 @@ export const Composer = ({ draft, placeholder = 'Ask about it, or write what sho
             Ask
           </ActionButton>
         )}
-        <ActionButton className="btn" onClick={() => submit(onAdd)} disabled={empty} title="A request for Claude. It goes with your next Send review.">
+        {canAdd && <ActionButton className="btn" onClick={() => submit(onAdd)} disabled={empty} title="A request for Claude. It goes with your next Send review.">
           Add to review<span className="composer-key">{shortcut('send')}</span>
-        </ActionButton>
+        </ActionButton>}
       </div>
     </div>
   )
 }
 
-export const Suggestions = ({ suggests, onAdd }: { suggests: { text: string; added?: boolean }[]; onAdd: (text: string) => unknown }): ReactNode =>
-  suggests.map((entry) => (
+export const Suggestions = ({ suggests, onAdd }: { suggests: { text: string; added?: boolean }[]; onAdd: (text: string) => unknown }): ReactNode => {
+  const { review: canAdd } = useOffer()
+  return suggests.map((entry) => (
     <div className="suggestion" key={entry.text}>
       <span>
         <b>Claude suggests</b> {entry.text.split('`').map((part, at) => (at % 2 === 1 ? <code key={at}>{part}</code> : part))}
@@ -103,9 +108,12 @@ export const Suggestions = ({ suggests, onAdd }: { suggests: { text: string; add
       {entry.added ? (
         <span className="muted">Added to review</span>
       ) : (
-        <button className="btn" onClick={() => void onAdd(entry.text)}>
-          Add to review
-        </button>
+        canAdd && (
+          <button className="btn" onClick={() => void onAdd(entry.text)}>
+            Add to review
+          </button>
+        )
       )}
     </div>
   ))
+}

@@ -1,5 +1,6 @@
 import { readdir } from 'node:fs/promises'
 import path from 'node:path'
+import { endOf } from '../src/factory/prOver.ts'
 import type { PrRef } from '../src/lib/prRef.ts'
 import type { AfterReview } from '../src/review/afterReview.ts'
 import { mapOpenCycle } from '../src/review/afterReview.ts'
@@ -43,8 +44,7 @@ export const retryHeldReview = async (deps: HeldDeps): Promise<string> => {
       if (next) await writeJson(deps.reviewFile, { ...next, revision: (current.revision ?? 0) + 1 })
       return next !== null
     })
-  const finished = pr.state === 'merged' || pr.state === 'closed'
-  if (finished) {
+  if (endOf(pr.state)) {
     await change((state) => mapOpenCycle(state, (cycle) => ({ ...cycle, held: null })))
     return `the PR is ${pr.state}`
   }

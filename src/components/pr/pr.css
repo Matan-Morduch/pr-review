@@ -60,3 +60,5 @@ body:has(.pr-bar) { --tabs: 104px; }
 .pr-notice { color: var(--yellow); }
 .pr-notice summary { cursor: pointer; overflow-wrap: anywhere; }
 .pr-notice div { color: var(--text); margin-top: 6px; }
+
+.step-later { padding: 12px; }

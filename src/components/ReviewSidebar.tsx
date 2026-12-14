@@ -2,6 +2,7 @@ import { DotFillIcon } from '@primer/octicons-react'
 import { depthsOf } from '../review/sections'
 import type { Review } from '../review/useReview'
 import type { TypeIndexState } from '../review/typeIndex'
+import { useOffer } from './pr/useOffer'
 import { OrderProgress } from './OrderProgress'
 import { FoldedSteps, StepTag } from '../factory/review/StepTags'
 import type { StepsView } from '../factory/review/useSteps'
@@ -15,6 +16,10 @@ interface Props {
   overshotRepairId?: string | null
   typeIndex: TypeIndexState
   steps: StepsView
+  // A merged PR only: steps with no line in the final diff, and unread lines that are in no step.
+  later: ReadonlySet<string>
+  inNoStep: number
+  onFiles: () => void
 }
 
 export const ReviewSidebar = ({
@@ -26,7 +31,11 @@ export const ReviewSidebar = ({
   overshotRepairId = null,
   typeIndex,
   steps,
+  later,
+  inNoStep,
+  onFiles,
 }: Props) => {
+  const offer = useOffer()
   const { cycle, sections, section, busy } = review
   const stepIds = new Set((sections ?? []).map((candidate) => candidate.id))
   const stepOfComment = (comment: { sectionId: string | null; path: string | null; lineKey: string | null }) =>
@@ -44,8 +53,8 @@ export const ReviewSidebar = ({
   return (
     <div className="review-side">
       {busy && review.run?.kind === 'order' && <OrderProgress run={review.run} expectedMs={expectedOrderMs} hasHistory={hasOrderHistory} />}
-      {orderCheckNote && <div className="muted review-hint">{orderCheckNote}</div>}
-      {overshotRepairId && !busy && (
+      {offer.review && orderCheckNote && <div className="muted review-hint">{orderCheckNote}</div>}
+      {offer.review && overshotRepairId && !busy && (
         <div className="review-hint">
           <span className="hub-text-changed">The repair changed more steps than it was asked to.</span>{' '}
           <button className="link-button" onClick={() => review.keepFirstOrder(overshotRepairId)} title="Puts back the order as it was before the repair. Your viewed lines and comments stay.">
@@ -53,7 +62,7 @@ export const ReviewSidebar = ({
           </button>
         </div>
       )}
-      {review.orderBlocked && !busy && (
+      {offer.review && review.orderBlocked && !busy && (
         <div className="review-hint order-blocked">
           <div>This Claude session is in use on its machine, so the order could not start.</div>
           <div className="carry-row">
@@ -78,31 +87,41 @@ export const ReviewSidebar = ({
         </div>
       )}
 
-      {!sections && <div className="muted review-hint">No steps yet. Order the review splits what you have not read into small steps, callers first.</div>}
+      {!sections && <div className="muted review-hint">{offer.review ? 'No steps yet. Order the review splits what you have not read into small steps, callers first.' : `This PR was ${offer.end} without a review order. Its files are on the right.`}</div>}
+      {sections && inNoStep > 0 && (
+        <div className="muted review-hint">
+          {inNoStep} changed line{inNoStep === 1 ? ' is' : 's are'} in no step.{' '}
+          <button className="link-button" onClick={onFiles}>
+            See all files
+          </button>
+        </div>
+      )}
 
       <ul className="tree">
         {(sections ?? []).filter((item) => !steps.isFolded(item.id)).map((item) => {
           const { done, total } = progressOf(item.id)
           const comments = commentsIn(item.id)
+          const isLater = later.has(item.id)
           return (
             <li key={item.id}>
               <button
-                className={`tree-row section-row${section?.id === item.id ? ' section-on' : ''}${done === total ? ' tree-done' : ''}`}
+                className={`tree-row section-row${section?.id === item.id ? ' section-on' : ''}${isLater || done === total ? ' tree-done' : ''}`}
                 style={{ paddingLeft: 8 + (depths.get(item.id) ?? 0) * 14 }}
                 onClick={() => review.selectSection(item.id)}
                 title={item.why}
               >
                 <span className="pr-step-mark" aria-hidden="true">
-                  {done === total ? '✓' : section?.id === item.id ? '●' : '○'}
+                  {isLater ? '–' : done === total ? '✓' : section?.id === item.id ? '●' : '○'}
                 </span>
                 <span className="tree-name">{item.title}</span>
                 <StepTag judgement={steps.of(item.id)} />
-                {item.changedSinceLastCycle && (
+                {offer.review && item.changedSinceLastCycle && (
                   <span className="pending" title="Changed since the previous cycle">
                     <DotFillIcon size={12} />
                   </span>
                 )}
                 {comments > 0 && <span className="counter">{comments}</span>}
+                {isLater && <span className="tree-count">changed later</span>}
                 {done < total && (
                   <span className="tree-count">
                     {done}/{total}

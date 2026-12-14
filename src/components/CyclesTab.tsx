@@ -4,8 +4,9 @@ import { timeAgo } from '../lib/time'
 import type { ReviewCycle } from '../review/types'
 import type { Review } from '../review/useReview'
 import { toStatus } from '../review/prompts'
-import { STATUS_LABEL, STATUS_TONE } from '../review/threads'
+import { pillOf } from '../review/threads'
 import { ActionButton } from './ActionButton'
+import { useOffer } from './pr/useOffer'
 import { ClaudeText } from './Markdown'
 import { copyText } from '../lib/copyText'
 
@@ -15,8 +16,8 @@ interface Props {
   pr: string
 }
 
-const statusOf = (cycle: ReviewCycle) =>
-  cycle.finishedAt ? 'answered' : cycle.sentAt ? 'sent — Claude is working' : 'open'
+const statusOf = (cycle: ReviewCycle, isOver: boolean) =>
+  cycle.finishedAt ? 'answered' : cycle.sentAt ? (isOver ? 'sent' : 'sent — Claude is working') : isOver ? 'never sent' : 'open'
 
 const FeedbackCard = ({ review, pr }: { review: Review; pr: string }) => {
   const notes = review.state.toolNotes ?? []
@@ -86,6 +87,7 @@ const FeedbackCard = ({ review, pr }: { review: Review; pr: string }) => {
 
 export const CyclesTab = ({ review, onReply, pr }: Props) => {
   const cycles = [...review.state.cycles].reverse()
+  const isOver = !useOffer().review
   return (
     <div className="cycles">
       <FeedbackCard review={review} pr={pr} />
@@ -96,8 +98,8 @@ export const CyclesTab = ({ review, onReply, pr }: Props) => {
         <section className="cycle" key={cycle.number}>
           <header className="cycle-head">
             <h2>Cycle {cycle.number}</h2>
-            <span className={`pill pill-${cycle.finishedAt ? 'done' : cycle.sentAt ? 'running' : 'pending'}`}>
-              {statusOf(cycle)}
+            <span className={`pill pill-${cycle.finishedAt ? 'done' : isOver ? 'quiet' : cycle.sentAt ? 'running' : 'pending'}`}>
+              {statusOf(cycle, isOver)}
             </span>
             <span className="muted">
               at {cycle.headSha.slice(0, 7)} · started {timeAgo(cycle.startedAt)}
@@ -132,7 +134,7 @@ export const CyclesTab = ({ review, onReply, pr }: Props) => {
                   {reply && (
                     <div className="chat chat-claude">
                       <div className="chat-who">
-                        Claude <span className={`pill pill-${STATUS_TONE[toStatus(reply.status)]}`}>{STATUS_LABEL[toStatus(reply.status)]}</span>
+                        Claude <span className={`pill pill-${pillOf(toStatus(reply.status), isOver).tone}`}>{pillOf(toStatus(reply.status), isOver).label}</span>
                         <button className="link-button" onClick={() => onReply(`About comment #${comment.id}: `)}>
                           Reply
                         </button>

@@ -48,6 +48,21 @@ describe('blocked on you', () => {
     expect(row.secondary.map((action) => action.label)).toEqual(['Try again', 'Stop merging'])
   })
 
+  it.each(['merged', 'closed'] as const)('asks nothing about a %s PR, whatever was left open on it', (state) => {
+    const over = pr(10, state, { state })
+    const word = { repo: REPO, number: 10, at: before(10) }
+    const left = {
+      projects: [project([over])],
+      reviews: { [id(10)]: review({ unread: true, questions: ['Which one?'] }) },
+      queue: [queued(10, { state: 'stopped', note: 'conflict' })],
+      changesRequested: [{ ...word, by: 'dana', text: 'no' }],
+      failedRuns: [{ ...word, what: 'Your review', error: 'boom', byRestart: false }],
+      updatesStopped: [{ ...word, reason: 'conflict', resolve: { label: 'Resolve', kind: 'open' as const } }],
+    }
+    expect(rows(left)).toEqual([])
+    expect(rows({ ...left, projects: [project([pr(10, 'review')])] }).length).toBeGreaterThan(3)
+  })
+
   it('reads the queue’s reasons from the words the queue really writes', () => {
     const base: MergeFacts = { state: 'open', draft: false, approved: 'yes', openParent: null, mergeable: 'MERGEABLE', mergeState: 'BLOCKED', checks: 'SUCCESS', review: null, busy: false, fixAttempts: 0, checkFixAttempts: 0, sinceCheckFixMs: null, logicChange: null }
     const need = (extra: Partial<MergeFacts>) => {

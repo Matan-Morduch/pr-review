@@ -7,6 +7,7 @@ import type { FieldNote, Section } from '../review/types'
 import type { Review } from '../review/useReview'
 import { CommentThreadCard, EditBox, QuestionThreadCard } from './Comments'
 import { Composer } from './Composer'
+import { useOffer } from './pr/useOffer'
 
 interface Props {
   review: Review
@@ -21,6 +22,8 @@ interface Props {
   back: { title: string; onBack: () => void } | null
   fields: FieldsControl | null
   travel: { back: boolean; forward: boolean; go: (delta: -1 | 1) => void }
+  // On a merged PR: nothing of this step is in the final diff.
+  isLater?: boolean
   children: ReactNode
 }
 
@@ -74,8 +77,10 @@ export const SectionView = ({
   back,
   fields,
   travel,
+  isLater = false,
   children,
 }: Props) => {
+  const offer = useOffer()
   const stepChips = (ids: string[]) =>
     ids.length === 0 ? (
       <span className="muted">—</span>
@@ -134,7 +139,7 @@ export const SectionView = ({
             )}
             <span className="section-name">{section.title}</span>
             {section.kind && KIND_LABEL[section.kind] && <span className="pill pill-running">{KIND_LABEL[section.kind]}</span>}
-            {section.changedSinceLastCycle && <span className="pill pill-pending">changed since last cycle</span>}
+            {offer.review && section.changedSinceLastCycle && <span className="pill pill-pending">changed since last cycle</span>}
             {!detailsOpen && (
               <span className="section-inline-what" title={what}>
                 <InlineCode text={what} />
@@ -177,7 +182,7 @@ export const SectionView = ({
         </div>
 
         <span className="muted section-progress">
-          {progress.done}/{progress.total} lines
+          {isLater ? 'changed later' : `${progress.done}/${progress.total} lines`}
         </span>
         <button className="btn" onClick={onMarkViewed}>
           {done ? 'Next step' : 'Viewed, next step'}
@@ -238,6 +243,7 @@ export const SectionView = ({
       )}
 
       {children}
+      {isLater && <div className="muted step-later">Later commits changed this code again, so none of its lines are in the final diff. What was said about it is below.</div>}
 
       <div className="section-comments">
         <h3>Comments on this whole step</h3>

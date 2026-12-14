@@ -1,7 +1,7 @@
 import { ChevronDownIcon, ChevronRightIcon, CommentIcon } from '@primer/octicons-react'
 import { keyPressed } from '../lib/settings'
 import { type ReactNode, useState } from 'react'
-import { type CommentThread, previewOf, STATUS_LABEL, STATUS_TONE, type ThreadMessage } from '../review/threads'
+import { type CommentThread, pillOf, previewOf, STATUS_LABEL, STATUS_TONE, type ThreadMessage } from '../review/threads'
 import { QueuedNote, useOnTheSide, useQueuePlace } from '../review/queue'
 import { ASK_KIND, type ChatMessage, type QuestionThread, REPLY_KIND } from '../review/types'
 import { draftId } from '../lib/drafts'
@@ -12,6 +12,7 @@ import { carryTargets, useCarry } from '../review/carry'
 import { useCollapsed } from './Collapse'
 import { ClaudeText } from './Markdown'
 import { ActionButton } from './ActionButton'
+import { useOffer } from './pr/useOffer'
 
 interface EditProps {
   initial: string
@@ -115,6 +116,7 @@ interface PendingProps {
 
 export const PendingMessage = ({ text, note, onEdit, onDelete }: PendingProps) => {
   const [editing, setEditing] = useState(false)
+  const offer = useOffer()
   if (editing) {
     return (
       <EditBox
@@ -130,11 +132,13 @@ export const PendingMessage = ({ text, note, onEdit, onDelete }: PendingProps) =
   return (
     <div className="chat chat-me">
       <div className="chat-who">
-        You <span className="muted chat-note">{note}</span>
+        You <span className="muted chat-note">{offer.review ? note : `· ${offer.unsent}`}</span>
         <span className="file-spacer" />
-        <button className="link-button" onClick={() => setEditing(true)}>
-          Edit
-        </button>
+        {offer.review && (
+          <button className="link-button" onClick={() => setEditing(true)}>
+            Edit
+          </button>
+        )}
         <button className="link-button" onClick={onDelete}>
           Delete
         </button>
@@ -168,7 +172,8 @@ export const CommentThreadCard = ({
   const side = useOnTheSide(`${REPLY_KIND}${thread.id}`)
   const carry = useCarry()
   const carryTo = carry && thread.sent ? carryTargets(thread, carry.ownNumber) : []
-  const pill = <span className={`pill pill-${STATUS_TONE[thread.status]}`}>{STATUS_LABEL[thread.status]}</span>
+  const { label, tone } = pillOf(thread.status, !useOffer().review)
+  const pill = <span className={`pill pill-${tone}`}>{label}</span>
   if (collapsed) {
     return <CollapsedThread count={thread.messages.length} preview={previewOf(thread.messages[0]?.text ?? '')} pill={pill} onOpen={toggle} />
   }

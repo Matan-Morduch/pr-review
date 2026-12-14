@@ -87,6 +87,26 @@ describe('the state of a PR', () => {
     expect([state.id, state.notes]).toEqual(['replies', ['Ordering']])
   })
 
+  it('a merged PR says by whom, when and where it is, and leads to the project', () => {
+    const merged = { ...quiet, state: 'merged' as const, ending: { by: 'dana', ago: '5 hours ago', into: 'master' }, project: 'ANCR-1 Return an invoice' }
+    expect(prState(merged)).toMatchObject({ sub: 'by dana 5 hours ago · into master', shape: 'done', primary: null, side: [{ id: 'open-project' }] })
+    expect(prState({ ...merged, demo: { state: 'waiting', note: '' } }).sub).toContain('on its way to demo')
+    expect(prState({ ...merged, demo: { state: 'blocked', note: 'pods do not start' } })).toMatchObject({ sub: expect.stringContaining('not on demo: pods do not start'), side: [{ id: 'check-demo' }, { id: 'open-project' }] })
+  })
+
+  it('a run that still goes on after the merge can be watched', () => {
+    expect(prState({ ...quiet, state: 'merged', working: { what: '', forMs: 0, tools: 0 } })).toMatchObject({ id: 'merged', notes: ['Claude is still working'], side: [{ id: 'watch' }] })
+  })
+
+  // Whatever was true when it merged, a finished PR asks for nothing.
+  it.each(rows.slice(0, -2))('%s is over once the PR is merged or closed', (_id, facts) => {
+    for (const state of ['merged', 'closed'] as const) {
+      const shown = prState({ ...quiet, ...facts, state })
+      expect([shown.id, shown.shape, shown.primary]).toEqual([state, 'done', null])
+      expect(shown.side.filter((action) => action.id !== 'watch')).toEqual([])
+    }
+  })
+
   it('a merged PR has nothing else to say', () => {
     expect(prState({ ...quiet, state: 'merged', questions: 3, requests: 2, checks: { state: 'failed' } })).toMatchObject({ id: 'merged', notes: [], primary: null })
   })

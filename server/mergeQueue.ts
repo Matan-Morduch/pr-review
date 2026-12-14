@@ -1,6 +1,7 @@
 import { registerTimer } from './timers.ts'
 import { events } from './events.ts'
-import { recentEntries } from '../src/work/mergeView.ts'
+import { hubNow } from './hub.ts'
+import { recentEntries, withoutOver } from '../src/work/mergeView.ts'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { currentRun, mergeQueueRun, type OnFinish, startRun } from './claude.ts'
@@ -209,9 +210,11 @@ export const afterMergeFix =
 
 const checkOne = async (key: string): Promise<void> => {
   const entry = (await readQueue()).find((candidate) => candidate.key === key)
-  if (!entry || entry.state !== 'queued' || entry.fixing) return
+  if (!entry || entry.state === 'merged' || entry.fixing) return
   const ref: PrRef = { owner: entry.owner, repo: entry.repo, number: entry.number }
   const { pr } = await loadPr(ref)
+  // A stopped merge waits for you, unless the PR was merged or closed on GitHub meanwhile.
+  if (entry.state === 'stopped' && pr.state === 'OPEN') return
   const review = await readReview(ref)
   const state = pr.state === 'MERGED' ? ('merged' as const) : pr.state === 'CLOSED' ? ('closed' as const) : ('open' as const)
   const sameChange = async () => review?.approval?.sha === pr.headRefOid || (await changeFingerprint(ref)) === entry.approvedChange
@@ -233,6 +236,10 @@ const checkOne = async (key: string): Promise<void> => {
   }
   const step = nextMergeStep(facts)
   if (step.do === 'done') return merged(ref, step.note, null)
+  if (step.do === 'drop') {
+    events.note({ type: 'merge.dropped', by: 'app', pr: key, text: `#${ref.number} left the merge queue: ${step.note}`, data: { title: pr.title } })
+    return void (await changeQueue((entries) => entries.filter((candidate) => candidate.key !== key)))
+  }
   if (step.do === 'stop') events.note({ type: 'merge.stopped', pr: key, text: `Merge of #${ref.number} stopped: ${step.note}`, data: { title: pr.title } })
   if (step.do === 'stop') return void (await changeEntry(key, { state: 'stopped', note: entry.lastFix ? `${step.note}.\nClaude’s last try: ${entry.lastFix}` : step.note, needsYou: true }))
   if (step.do === 'wait') return void (await changeEntry(key, { note: step.note, needsYou: step.needsYou }))
@@ -293,10 +300,10 @@ const checkAll = async () => {
   checking = true
   try {
     for (const entry of await readQueue()) {
-      if (entry.state !== 'queued') continue
+      if (entry.state === 'merged') continue
       if (entry.fixing && currentRun(entry.key)?.id !== entry.fixing) await changeEntry(entry.key, { fixing: null })
       await checkOne(entry.key).catch((error: unknown) =>
-        changeEntry(entry.key, { note: `could not check: ${error instanceof Error ? error.message : String(error)}`.slice(0, 240) }).catch(() => undefined),
+        entry.state === 'stopped' ? undefined : changeEntry(entry.key, { note: `could not check: ${error instanceof Error ? error.message : String(error)}`.slice(0, 240) }).catch(() => undefined),
       )
     }
   } finally {
@@ -306,7 +313,7 @@ const checkAll = async () => {
 
 registerTimer({ name: 'merge-queue', label: 'Merge queue', everyMs: CHECK_EVERY_MS, safety: 'outward', run: checkAll })
 
-export const listMergeQueue = async () => ({ entries: recentEntries(await readQueue(), Date.now()) })
+export const listMergeQueue = async () => ({ entries: withoutOver(recentEntries(await readQueue(), Date.now()), (hubNow()?.projects ?? []).flatMap((project) => project.prs)) })
 
 export const queueMerge = async (ref: PrRef) => {
   const key = keyOf(ref)

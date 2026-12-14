@@ -45,7 +45,7 @@ describe('the next step of a queued merge', () => {
 
   it('ends for a merged or closed PR', () => {
     expect(nextMergeStep(facts({ state: 'merged' }))).toMatchObject({ do: 'done' })
-    expect(nextMergeStep(facts({ state: 'closed' }))).toMatchObject({ do: 'stop' })
+    expect(nextMergeStep(facts({ state: 'closed' }))).toMatchObject({ do: 'drop' })
   })
 })
 

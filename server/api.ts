@@ -47,14 +47,15 @@ import { sessionContext } from './sessionContext.ts'
 import { changeImprovement, listImprovements } from './improvements.ts'
 import { browserMayStart } from '../src/lib/runPolicy.ts'
 import { activeRuns, broadcastQueued, currentRun, fromBrowser, isValidRunRequest, type OnFinish, REMOTE_PATH, resumeKeptRuns, runningKeys, type RunRequest, startRun, stopRun, subscribe, UUID } from './claude.ts'
-import { addProject, currentFingerprint, loadHub, orderProjects, devtestMailboxView, publicConfig, qaSettings, removeProject, saveDevtestMailbox, saveLinearKey, saveQaCreators } from './hub.ts'
+import { endOf, stateFromGithub } from '../src/factory/prOver.ts'
+import { addProject, currentFingerprint, hubNow, loadHub, orderProjects, devtestMailboxView, publicConfig, qaSettings, removeProject, saveDevtestMailbox, saveLinearKey, saveQaCreators } from './hub.ts'
 import { loadDesk, markDesk, tagProjectArea } from './desk.ts'
 import { loadFavorites, saveFavorites } from './favorites.ts'
 import { loadTypeIndex } from './typeindex.ts'
 import { afterExplain, EXPLAIN_PAGE_HEADERS, explainKey, isExplainFollowUp, loadExplain, readExplainPage, runExplain, stopExplain } from './explain.ts'
 import { IMPROVE_KEY, loadImprove, markImproveNotes, resetImprove, runImprove, stopImprove } from './improve.ts'
 import { DATA_DIR, forgetGithubToken, githubToken, HttpError, readJson, writeJson } from './store.ts'
-import { createWorktree, listTargets, readTranscript, syncSkill, vmStatus, worktreeState } from './vm.ts'
+import { createWorktree, listTargets, readTranscript, restoreCheckout, syncSkill, vmStatus, worktreeState } from './vm.ts'
 import { formatPrRef, parsePrRef, type PrRef } from '../src/lib/prRef.ts'
 import { autoViewed, withKeysViewed } from '../src/lib/imports.ts'
 import { builderFindings } from '../src/lib/builderCheck.ts'
@@ -129,6 +130,9 @@ interface GithubPr {
   state: string
   draft: boolean
   merged: boolean
+  merged_by?: RawUser | null
+  merged_at?: string | null
+  closed_at?: string | null
   html_url: string
   additions: number
   deletions: number
@@ -366,7 +370,9 @@ const loadPr = async (ref: PrRef) => {
       commits: pr.commits,
       labels: pr.labels.map((label) => ({ name: label.name, color: label.color })),
       requestedReviewers: pr.requested_reviewers.map((user) => toActor(user)),
-      state: pr.merged ? 'merged' : pr.draft ? 'draft' : pr.state,
+      state: stateFromGithub(pr),
+      endedAt: pr.merged_at ?? pr.closed_at ?? null,
+      mergedBy: pr.merged_by?.login ?? null,
       url: pr.html_url,
       author: toActor(pr.user),
       baseRef: pr.base.ref,
@@ -441,7 +447,7 @@ const afterReview =
       startRun: (request, mode) => startOrderRun(ref, request, mode),
       loadPr: async () => {
         const loaded = await loadPr(ref)
-        return { title: loaded.pr.title, baseRef: loaded.pr.baseRef, headRef: loaded.pr.headRef, headSha: loaded.pr.headSha, files: loaded.files, viewed: loaded.viewed }
+        return { title: loaded.pr.title, state: loaded.pr.state, baseRef: loaded.pr.baseRef, headRef: loaded.pr.headRef, headSha: loaded.pr.headSha, files: loaded.files, viewed: loaded.viewed }
       },
       readSkill: async (typesFirst) => ({ text: await readSkill(), typesFirst: typesFirst ? await readSkillFile('types-first.md') : null }),
       syncSkill: (text) => syncSkill(SKILL_NAME, text, hostOfPr(ref)),
@@ -510,7 +516,7 @@ const afterOrder =
       startRepair: (request) => startOrderRun(ref, request, 'repair'),
       loadPr: async () => {
         const loaded = await loadPr(ref)
-        return { headSha: loaded.pr.headSha, files: loaded.files, viewed: loaded.viewed }
+        return { state: loaded.pr.state, headSha: loaded.pr.headSha, files: loaded.files, viewed: loaded.viewed }
       },
       orderEntry: async (id) => (await readOrderLog()).find((entry) => entry.id === id) ?? null,
       recordOrder: upsertOrderEntry,
@@ -902,6 +908,12 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     const said = project ? withOrchestratorRule(sent.prompt, project) : sent.prompt
     const tellsSide = currentRun(key)?.status !== 'running' && /^(review|chat|ask:|reply:)/.test(sent.kind)
     const body: RunRequest = { ...sent, prompt: tellsSide ? await handSideTurns(formatPrRef(ref), said) : said, host: hostOfPr(ref) }
+    const end = endOf(hubNow()?.projects.flatMap((entry) => entry.prs).find((pr) => `${pr.repo}#${pr.number}`.toLowerCase() === key)?.state)
+    if (end && (body.kind === 'order' || body.kind === 'review')) throw new HttpError(409, `This PR is ${end}: it has no review to order or send any more`)
+    if (end) {
+      const { target } = ((await readJson(reviewFile(ref))) ?? {}) as Partial<ReviewState>
+      if (target && (body.path === target.worktree || body.path.startsWith(`${target.worktree}/`))) await remote(restoreCheckout(`${ref.owner}/${ref.repo}`, ref.number, target.worktree, body.host))
+    }
     const busy = currentRun(key)
     if (busy?.status === 'running' && queueIfBusy === true && body.kind === 'restack') {
       putQueued(key, { ref: formatPrRef(ref), request: body, queuedAt: new Date().toISOString(), waitingOnRunId: busy.id, waitingOnKind: busy.kind })

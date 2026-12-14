@@ -26,6 +26,7 @@ export interface WorldPr {
   createdAt?: string
   updatedAt?: string
   mergedAt?: string | null
+  mergedBy?: string
   mergeSha?: string | null
   checks?: 'SUCCESS' | 'FAILURE' | 'PENDING' | null
   mergeable?: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN'

@@ -53,6 +53,8 @@ export interface PrData {
     labels: { name: string; color: string }[]
     requestedReviewers: Actor[]
     state: string
+    endedAt?: string | null
+    mergedBy?: string | null
     url: string
     author: Actor
     baseRef: string

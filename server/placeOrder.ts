@@ -1,6 +1,7 @@
 import type { RunRequest, RunView } from './claude.ts'
 import { readJson, writeJson } from './store.ts'
 import { parsePatch } from '../src/lib/diff.ts'
+import { endOf } from '../src/factory/prOver.ts'
 import { applyOrderAnswer } from '../src/review/afterReview.ts'
 import { keptOrder, placePrompt } from '../src/review/orderCheck.ts'
 import { mayPlace } from '../src/review/orderUndo.ts'
@@ -26,7 +27,7 @@ export const placeNewLines = async (deps: PlaceDeps): Promise<string> => {
   if (deps.isBusy()) return 'busy'
   if (!openCycle(await stored(deps.reviewFile))?.sections) return 'no order'
   const pr = await deps.loadPr()
-  if (pr.state !== 'open' && pr.state !== 'draft') return `the PR is ${pr.state}`
+  if (endOf(pr.state)) return `the PR is ${pr.state}`
   const diffs = new Map(pr.files.map((file) => [file.path, parsePatch(file.patch ?? '')]))
   const viewed = Object.fromEntries(Object.entries(pr.viewed).map(([path, keys]) => [path, new Set(keys)]))
   const typesFirst = await deps.lastTypesFirst()
