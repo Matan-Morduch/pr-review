@@ -33,6 +33,7 @@ import { installClickCount } from './lib/countClicks'
 import './components/actionButton.css'
 import './styles.css'
 import './components/pageFit.css'
+import './components/changes.css'
 
 listenForPages(prefetchPr)
 installClickGuard(document)

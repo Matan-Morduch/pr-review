@@ -1,8 +1,10 @@
+import type { CSSProperties } from 'react'
 import { DotFillIcon } from '@primer/octicons-react'
 import { depthsOf } from '../review/sections'
 import type { Review } from '../review/useReview'
 import type { TypeIndexState } from '../review/typeIndex'
 import { useOffer } from './pr/useOffer'
+import { CodeName } from './CodeName'
 import { OrderProgress } from './OrderProgress'
 import { noStepsText } from '../factory/prWords'
 import { FoldedSteps, StepTag } from '../factory/review/StepTags'
@@ -51,6 +53,8 @@ export const ReviewSidebar = ({
   }
   const commentsIn = (sectionId: string) => commentsByStep.get(sectionId) ?? 0
   const depths = depthsOf(sections ?? [])
+  // The widest count makes the column, so the tags before it line up too.
+  const countWidth = Math.max(0, ...(sections ?? []).map((candidate) => String(progressOf(candidate.id).total).length * 2 + 1))
 
   return (
     <div className="review-side">
@@ -90,7 +94,7 @@ export const ReviewSidebar = ({
         </div>
       )}
 
-      <ul className="tree">
+      <ul className="tree" style={{ '--count': `${countWidth}ch` } as CSSProperties}>
         {(sections ?? []).filter((item) => !steps.isFolded(item.id)).map((item) => {
           const { done, total } = progressOf(item.id)
           const comments = commentsIn(item.id)
@@ -99,14 +103,14 @@ export const ReviewSidebar = ({
             <li key={item.id}>
               <button
                 className={`tree-row section-row${section?.id === item.id ? ' section-on' : ''}${isLater || done === total ? ' tree-done' : ''}`}
-                style={{ paddingLeft: 8 + (depths.get(item.id) ?? 0) * 14 }}
+                style={{ '--depth': depths.get(item.id) ?? 0 } as CSSProperties}
                 onClick={() => onPick(item.id)}
                 title={item.why}
               >
                 <span className="pr-step-mark" aria-hidden="true">
                   {isLater ? '–' : done === total ? '✓' : section?.id === item.id ? '●' : '○'}
                 </span>
-                <span className="tree-name">{item.title}</span>
+                <span className="tree-name"><CodeName text={item.title} /></span>
                 <StepTag judgement={steps.of(item.id)} isShort />
                 {offer.review && item.changedSinceLastCycle && (
                   <span className="pending" title="Changed since the previous cycle">
@@ -115,11 +119,7 @@ export const ReviewSidebar = ({
                 )}
                 {comments > 0 && <span className="counter">{comments}</span>}
                 {isLater && <span className="tree-count">changed later</span>}
-                {offer.review && done < total && (
-                  <span className="tree-count">
-                    {done}/{total}
-                  </span>
-                )}
+                {offer.review && !isLater && <span className="tree-count">{done < total && `${done}/${total}`}</span>}
               </button>
             </li>
           )

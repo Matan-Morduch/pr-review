@@ -9,8 +9,8 @@ describe('mounting the files of a big PR as you scroll', () => {
   })
 
   it('keeps room for a file that is not mounted yet, so the page does not jump', () => {
-    expect(estimateFileHeight(0, false)).toBe(48)
-    expect(estimateFileHeight(100, false)).toBe(48 + 100 * 20)
-    expect(estimateFileHeight(100, true)).toBe(48)
+    expect(estimateFileHeight(0, false)).toBe(40)
+    expect(estimateFileHeight(100, false)).toBe(40 + 100 * 24)
+    expect(estimateFileHeight(100, true)).toBe(40)
   })
 })
