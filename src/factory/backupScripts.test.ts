@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -25,7 +25,7 @@ const snapshot = (over: Record<string, unknown> = {}, last: Record<string, unkno
 const restore = (over: Record<string, unknown> = {}) => on<{ path?: string; from?: string; files?: number; head?: string; newer?: boolean; error?: string }>('two', RESTORE_SCRIPT, { repo: 'acme/app', branch: 'feat', ref: REF, folder: 'wt/app-7', ...over })
 
 beforeEach(() => {
-  root = mkdtempSync(path.join(tmpdir(), 'backup-'))
+  root = realpathSync(mkdtempSync(path.join(tmpdir(), 'backup-')))
   mkdirSync(origin(), { recursive: true })
   execFileSync('git', ['init', '-q', '-b', 'master', origin()])
   writeFileSync(path.join(origin(), 'a.txt'), 'one\n')
