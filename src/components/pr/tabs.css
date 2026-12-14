@@ -34,8 +34,9 @@
 .history-stalled { color: var(--orange); }
 
 /* Claude: the conversation. Claude on the left, you on the right. */
-.page-console { display: flex; flex-direction: column; height: calc(100vh - var(--bar)); overflow: hidden; }
-.app-focus .page-console { height: 100vh; }
+/* The chat takes what the bar and the notes above it leave, so what you write is always in sight. */
+.app:has(> .page-console) { display: flex; flex-direction: column; height: 100dvh; }
+.app > .page-console { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; overflow: hidden; }
 .page-console > * { flex: none; }
 .console { display: flex; flex: 1 1 auto; flex-direction: column; width: 100%; min-height: 0; padding: 0 var(--sp-24); }
 .console-head { display: flex; gap: var(--sp-8); align-items: center; min-width: 0; padding-bottom: var(--sp-12); border-bottom: 1px solid var(--line); }

@@ -118,3 +118,5 @@
   --text-diff: calc(13px * var(--fs));
   --lh-diff: calc(24px * var(--fs));
 }
+/* A size that is only inherited was worked out outside the part, so these say it again. The other parts do it where they are styled. */
+.claude-replies, .console, .explain-box, .sheet { font-size: var(--text-body); }
