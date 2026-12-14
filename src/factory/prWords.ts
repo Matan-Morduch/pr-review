@@ -17,3 +17,6 @@ export const stepStat = (lines: readonly DiffLine[]) => ({
 })
 
 export const cycleText = (requests: number, isPast: boolean): string => (requests > 0 ? count(requests, 'request') : isPast ? 'Nothing was asked' : 'Nothing asked yet')
+
+// Two columns of five digits need more room than the usual ones.
+export const hasWideNumbers = (lines: readonly DiffLine[]): boolean => lines.some((line) => Math.max(line.oldNo ?? 0, line.newNo ?? 0) > 9999)

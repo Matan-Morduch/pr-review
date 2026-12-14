@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parsePatch } from '../lib/diff'
-import { cycleText, noStepsText, stepStat, unorderedText } from './prWords'
+import { cycleText, hasWideNumbers, noStepsText, stepStat, unorderedText } from './prWords'
 
 describe('words of a PR without steps', () => {
   it('says what is left, and nothing is left when every line is viewed', () => {
@@ -21,6 +21,13 @@ describe('the numbers of a file inside a step', () => {
     const { lines } = parsePatch('@@ -1,2 +1,3 @@\n same\n-old\n+new\n+more')
     expect(stepStat(lines)).toEqual({ additions: 2, deletions: 1 })
     expect(stepStat(lines.slice(0, 1))).toEqual({ additions: 0, deletions: 0 })
+  })
+})
+
+describe('line numbers', () => {
+  it('get more room from five digits on', () => {
+    expect(hasWideNumbers(parsePatch('@@ -9999,1 +9999,1 @@\n same').lines)).toBe(false)
+    expect(hasWideNumbers(parsePatch('@@ -9999,2 +9999,2 @@\n same\n-old\n+new').lines)).toBe(true)
   })
 })
 

@@ -3,7 +3,7 @@ import { CheckIcon, ChevronDownIcon, CommentIcon, ChevronRightIcon, CopyIcon, Fo
 import { keyHint } from '../lib/settings'
 import { Fragment, memo, type MouseEvent, useEffect, useMemo, useRef, useState } from 'react'
 import type { PrFile } from '../api'
-import { stepStat } from '../factory/prWords'
+import { hasWideNumbers, stepStat } from '../factory/prWords'
 import type { DiffLine, ParsedDiff } from '../lib/diff'
 import { boundsOf, EXPAND_STEP, extraAbove, extraBelow, type ExtraLine, roomAbove, roomBelow } from '../lib/expand'
 import { escapeHtml } from '../lib/highlight'
@@ -365,7 +365,7 @@ export const FileDiff = memo(function FileDiff({
   return (
     <section
       ref={ref}
-      className={`file${allViewed ? ' file-done' : ''}${collapsed ? ' file-collapsed' : ''}`}
+      className={`file${allViewed ? ' file-done' : ''}${collapsed ? ' file-collapsed' : ''}${hasWideNumbers(sourceLines ?? parsed.lines) ? ' file-wide-numbers' : ''}`}
       id={`file-${index}`}
       data-path={file.path}
     >
