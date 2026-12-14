@@ -1,12 +1,18 @@
-.sf-app { display: grid; grid-template-columns: var(--side, 264px) minmax(0, 1fr); grid-template-rows: 44px minmax(0, 1fr); height: 100dvh; background: var(--bg); }
+/* One bar height on every page, with the sidebar or without (the PR page keeps --bar). */
+.sf-app { display: grid; grid-template-columns: var(--side, 264px) minmax(0, 1fr); grid-template-rows: 48px minmax(0, 1fr); height: 100dvh; background: var(--bg); }
 .sf-bar { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--sp-8); padding: 0 var(--sp-16); background: var(--bg-side); border-bottom: 1px solid var(--line); }
-.sf-bar b { color: var(--muted); font-size: var(--text-small); }
+.sf-bar b { color: var(--muted); font-size: var(--text-body); font-weight: 600; white-space: nowrap; }
+/* With the sidebar shown, the name starts on the column of its icons. */
+@media (min-width: 761px) { .sf-app:not(.side-hidden) > .sf-bar > b { margin-left: var(--sp-8); } }
 .sf-bar .sf-open { margin-left: auto; width: min(340px, 50vw); background: var(--control); border-radius: var(--r-small); padding: 0 var(--sp-12); color: var(--muted); text-align: left; min-height: var(--control-height); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sf-bar .sf-btn { background: transparent; padding-inline: var(--sp-8); }
-.sf-side { background: var(--bg-side); border-right: 1px solid var(--line); padding: var(--sp-12) var(--sp-8); display: flex; flex-direction: column; gap: var(--sp-4); overflow-y: auto; }
+.sf-bar .sf-btn:hover:not(:disabled) { background: var(--hover); }
+.sf-bar .sf-btn.ghost { color: var(--accent); }
+/* Columns of the sidebar: --lead before the icons and marks (the carets sit in it), names 24 after it. Section names, the filter and the footer start on the icons. */
+.sf-side { --lead: var(--sp-16); background: var(--bg-side); border-right: 1px solid var(--line); padding: var(--sp-12) var(--sp-8); display: flex; flex-direction: column; gap: var(--sp-4); overflow-y: auto; }
 /* The four places stay; the projects scroll under them. */
 @media (min-height: 500px) { .sf-side > .sf-projects { flex: 1 1 auto; min-height: 0; overflow-y: auto; } .sf-side > :not(.sf-projects) { flex: none; } }
-.sf-side > a { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-8) var(--sp-12); border-radius: var(--r-small); color: var(--text); text-decoration: none; }
+.sf-side > a { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-8) var(--sp-16) var(--sp-8) var(--lead); border-radius: var(--r-small); color: var(--text); text-decoration: none; }
 .sf-side > a:hover { background: var(--hover); }
 .sf-side > a[aria-current='page'] { background: var(--control); }
 .sf-side svg { width: 16px; height: 16px; flex: none; }
@@ -15,11 +21,12 @@
 .sf-side .sf-place-activity svg { color: var(--green); }
 .sf-side .sf-place-settings svg { color: var(--muted); }
 .sf-side .sf-end { margin-left: auto; display: inline-flex; gap: var(--sp-8); align-items: center; }
-.sf-count { background: var(--accent-fill); color: var(--on-fill); border-radius: var(--r-full); padding: 0 var(--sp-8); font-size: var(--text-small); }
+.sf-count { background: var(--accent-fill); color: var(--on-fill); border-radius: var(--r-full); padding: 0 var(--sp-8); font-size: var(--text-small); font-variant-numeric: tabular-nums; }
 .sf-failed { color: var(--red); font-size: var(--text-caption); }
-.sf-side h2 { font-size: var(--text-caption); color: var(--muted); font-weight: 600; margin: var(--sp-12) var(--sp-8) var(--sp-4); }
-.sf-side-note { font-size: var(--text-small); color: var(--muted); margin: 0 var(--sp-8); }
-.sf-side footer { margin-top: auto; padding: var(--sp-8) 0 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.sf-side h2 { font-size: var(--text-caption); color: var(--muted); font-weight: 600; margin: var(--sp-12) 0 var(--sp-4) var(--lead); }
+.sf-side-note { font-size: var(--text-small); color: var(--muted); margin: 0 var(--sp-8) 0 var(--lead); }
+.sf-side footer { margin-top: auto; padding: var(--sp-8) var(--sp-8) 0 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.sf-side footer .sf-side-note { margin-right: 0; }
 .sf-side footer .sf-btn { background: transparent; color: var(--muted); font-weight: 400; }
 .sf-main { overflow: auto; min-width: 0; }
 .sf-page { max-width: 1080px; margin: 0 auto; padding: var(--sp-24) var(--sp-24) var(--sp-48); display: flex; flex-direction: column; gap: var(--sp-12); }
@@ -42,9 +49,17 @@
   .sf-app.side-hidden .sf-side-toggle { display: inline-flex; }
 }
 @media (max-width: 760px) {
-  .sf-app { grid-template-columns: minmax(0, 1fr); grid-template-rows: 48px minmax(0, 1fr); }
+  .sf-app { grid-template-columns: minmax(0, 1fr); }
   .sf-side-toggle { display: inline-flex; }
-  .sf-side { display: none; }
+  /* The lead and the mark together are 44 wide, for the caret. */
+  .sf-side { display: none; --lead: calc(var(--sp-24) + var(--sp-4)); }
+  .sf-side > a { min-height: 44px; }
+  /* 44 to touch: the buttons of the bar fill its height, the field has room around it. */
+  .sf-bar { gap: var(--sp-4); }
+  .sf-bar .sf-btn { min-height: 44px; min-width: 44px; }
+  .sf-bar .sf-btn::before { content: none; }
+  /* Looks 36 high, answers on 44: the clear border is part of it. */
+  .sf-bar .sf-open { min-height: 44px; border-block: 4px solid transparent; background-clip: padding-box; border-radius: calc(var(--r-small) + var(--sp-4)); flex: 1 1 auto; width: auto; }
   .sf-app.side-open .sf-side { display: flex; position: fixed; inset: 48px 48px 0 0; z-index: 30; }
   .sf-side-back { position: fixed; inset: 48px 0 0; z-index: 29; background: var(--scrim); }
   .sf-bar b { display: none; }

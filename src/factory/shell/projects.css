@@ -1,30 +1,35 @@
-.sf-projects { --sf-rail: var(--grey-fill); --sf-elbow: 13px; display: flex; flex-direction: column; min-width: 0; }
-.sf .sf-projects input { margin: var(--sp-4) var(--sp-4) var(--sp-4); width: calc(100% - 8px); padding: var(--sp-4) var(--sp-8); font-size: var(--text-small); }
-.sf-projects h3 { font-size: var(--text-caption); font-weight: 600; color: var(--muted); margin: var(--sp-8) var(--sp-8) var(--sp-4); }
+/* The tree: the marks of its first level sit under the names of the projects, and every level is 12 further in (sideProjects.ts). --sf-elbow is the middle of the first line. */
+.sf-projects { --sf-rail: var(--grey-fill); --tree-start: calc(var(--lead) + 30px); --tree-mark: calc(var(--tree-start) - 6px); --sf-elbow: calc(var(--sp-4) + var(--lh) * var(--text-small) / 2); display: flex; flex-direction: column; min-width: 0; }
+/* Its text starts on the column of the icons, inside a border of 1 px. */
+.sf .sf-projects input { margin: var(--sp-4) 0; padding: var(--sp-4) var(--sp-8) var(--sp-4) var(--lead); text-indent: -1px; font-size: var(--text-small); }
+.sf-projects h3 { font-size: var(--text-caption); font-weight: 600; color: var(--muted); margin: var(--sp-8) 0 var(--sp-4) var(--lead); }
 .sf-side-list, .sf-tree { list-style: none; margin: 0; padding: 0; }
 .sf-side-list > li { border-top: 2px solid transparent; border-bottom: 2px solid transparent; }
 .sf-side-list > li.dragged { opacity: 0.5; }
 .sf-side-list > li.drop-above { border-top-color: var(--accent); }
 .sf-side-list > li.drop-below { border-bottom-color: var(--accent); }
-.sf-side-row { position: relative; display: grid; grid-template-columns: 18px 12px minmax(0, 1fr); column-gap: var(--sp-4); align-items: start; border-radius: var(--r-small); padding: var(--sp-4) var(--sp-8) var(--sp-4) 0; }
+/* Caret in the lead, the mark on the column of the icons above, the name where the names of the places start, the count on their right edge. */
+.sf-side-row { --row-line: calc(var(--lh) * var(--text-body)); position: relative; display: grid; grid-template-columns: var(--lead) var(--sp-16) minmax(0, 1fr); align-items: start; border-radius: var(--r-small); padding: var(--sp-4) var(--sp-16) var(--sp-4) 0; }
 .sf-side-row:hover { background: var(--hover); }
 .sf-side-row.on, .sf-tree-pr.on { background-color: var(--control); }
-.sf-side-row > .sf-mark { margin-top: var(--sp-4); }
-.sf-side-row > a:not(.sf-count) { color: var(--text); min-width: 0; text-decoration: none; }
-.sf-side-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: var(--lh-tight); }
-.sf-side-row:has(> .sf-count) .sf-side-name { margin-right: var(--sp-24); }
-.sf-side-row small { display: block; font-size: var(--text-caption); color: var(--muted); }
-.sf-side-row small > span { white-space: nowrap; }
-.sf-side-row > .sf-count { text-decoration: none; position: absolute; right: 6px; top: 4px; background: var(--orange-tint); color: var(--orange); }
-.sf-side-caret { height: 22px; color: var(--muted); border-radius: var(--r-small); }
+/* The caret, the mark and the count are as high as the first line of the name, and the count ends where the counts of the places end. */
+.sf-side-row > :is(.sf-mark, .sf-side-caret, .sf-count) { height: var(--row-line); display: inline-flex; align-items: center; justify-content: center; }
+.sf-side-row > .sf-mark { justify-self: center; }
+.sf-side-row > a:not(.sf-count) { grid-column: 3; color: var(--text); min-width: 0; margin-left: var(--sp-8); text-decoration: none; }
+/* One line each: the whole name is in the tooltip. */
+.sf-side-name, .sf-side-row small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sf-side-row small { font-size: var(--text-caption); color: var(--muted); }
+.sf-side-row:has(> .sf-count) .sf-side-name { padding-right: var(--sp-32); }
+.sf-side-row > .sf-count { position: absolute; top: var(--sp-4); right: var(--sp-16); text-decoration: none; background: var(--orange-tint); color: var(--orange); }
+.sf-side-caret { width: 100%; color: var(--muted); border-radius: var(--r-small); }
 .sf-side-caret:hover { color: var(--text); background: var(--control); }
-.sf-side-pin { position: absolute; right: 4px; bottom: 2px; width: 22px; height: 20px; display: inline-grid; place-items: center; color: var(--muted); background: var(--control); border-radius: var(--r-small); opacity: 0; }
+.sf-side-pin { position: absolute; right: var(--sp-16); bottom: var(--sp-4); width: 22px; height: 16px; display: inline-grid; place-items: center; color: var(--muted); background: var(--control); border-radius: var(--r-small); opacity: 0; }
 .sf-side-pin:hover { color: var(--text); background: var(--control); }
 .sf-side-row:hover .sf-side-pin, .sf-side-pin:focus-visible, .sf-side-row:focus-within .sf-side-pin { opacity: 1; }
 .sf-side .sf-side-pin svg { width: 13px; height: 13px; }
 .sf-tree { font-size: var(--text-small); margin-bottom: var(--sp-4); }
 .sf-tree-pr { display: flex; align-items: flex-start; gap: var(--sp-4); padding-block: var(--sp-4); padding-right: var(--sp-8); border-radius: var(--r-small); }
-.sf-tree-pr > .sf-mark { margin-top: var(--sp-4); }
+.sf-tree-pr > .sf-mark { height: calc(var(--lh) * var(--text-small)); display: inline-flex; align-items: center; justify-content: center; }
 .sf-tree-pr > a { color: var(--text); min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: var(--lh); text-decoration: none; }
 .sf-tree-pr:hover { background-color: var(--hover); }
 .sf-tree-pr.on > a { color: var(--text); font-weight: 600; }
@@ -35,27 +40,43 @@
 .sf-tree-ticket > :is(a, p) { display: block; padding: var(--sp-4) 0 0; color: inherit; font-size: var(--text-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: none; }
 .sf-tree-ticket > * > span { font-weight: 600; }
 .sf-tree-ticket > a:hover { color: var(--text); }
-.sf-tree-merged { display: flex; align-items: center; gap: var(--sp-4); margin-left: var(--sp-16); padding: var(--sp-4) var(--sp-8) var(--sp-4) 0; color: var(--muted); min-height: 24px; }
+.sf-tree-merged { display: flex; align-items: center; gap: var(--sp-4); margin-left: var(--tree-mark); padding: var(--sp-4) var(--sp-8) var(--sp-4) 0; color: var(--muted); min-height: 24px; }
 .sf-tree-merged:hover { color: var(--text); }
-.sf-side-inside { margin: 0 0 var(--sp-4) var(--sp-32); }
-.sf-side-more { align-self: flex-start; margin: var(--sp-4) var(--sp-8); padding: var(--sp-4) var(--sp-8); border-radius: var(--r-small); color: var(--accent); }
+.sf-side-note.sf-side-inside { margin: 0 0 var(--sp-4) calc(var(--lead) + var(--sp-24)); }
+/* Its words start with the names above it. */
+.sf-side-more { align-self: flex-start; margin: var(--sp-4) 0 var(--sp-4) calc(var(--lead) + var(--sp-16)); padding: var(--sp-4) var(--sp-8); border-radius: var(--r-small); color: var(--accent); }
 .sf-side-more:hover { background: var(--control); }
 .sf-drawer-back { position: fixed; inset: var(--bar) 0 0; z-index: 39; background: var(--scrim); }
 .sf-side.sf-drawer { display: flex; position: fixed; inset: var(--bar) auto 0 0; z-index: 40; width: min(88vw, max(300px, var(--side, 264px))); box-shadow: var(--shadow-sheet); }
 .app-focus :is(.sf-drawer, .sf-drawer-back) { top: 0; }
-.pane-resizer-side { position: fixed; top: 44px; left: calc(var(--side, 264px) - 4px); z-index: 19; }
+.pane-resizer-side { position: fixed; top: 48px; left: calc(var(--side, 264px) - 4px); z-index: 19; }
 .sf-app.side-hidden .pane-resizer-side { display: none; }
 @media (hover: none) {
   .sf-side-pin { opacity: 1; }
 }
 @media (max-width: 760px) {
-  .sf-projects { --sf-elbow: 18px; }
+  .sf-projects { --sf-elbow: calc(var(--sp-12) + var(--sp-4) / 2 + var(--lh) * var(--text-small) / 2); }
   .pane-resizer-side { display: none; }
-  .sf .sf-projects input { min-height: 40px; font-size: var(--text-strong); }
-  .sf-side-row { grid-template-columns: 36px 12px minmax(0, 1fr); padding-block: var(--sp-4); }
-  .sf-side-caret { min-height: 36px; font-size: var(--text-strong); }
-  .sf-side-pin { opacity: 1; width: 36px; height: 32px; background: transparent; }
-  .sf-side-row small { padding-right: var(--sp-32); }
-  .sf-tree-pr, .sf-tree-ticket > :is(a, p) { padding-block: var(--sp-8); }
-  .sf-tree-merged, .sf-side-more { min-height: 40px; }
+  .sf .sf-projects input { min-height: 44px; font-size: var(--text-strong); }
+  /* Two lines for a name, as nothing shows a tooltip. The caret answers on the lead and the mark, 44 high. */
+  .sf-side-row { padding-block: var(--sp-8); }
+  .sf-side-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+  .sf-side-caret { position: relative; font-size: var(--text-strong); }
+  .sf-side-caret::before { content: ''; position: absolute; top: -8px; left: 0; right: -16px; height: 44px; }
+  /* The name answers on the whole height of its row, the count on 44 to its left. */
+  .sf-side-row > a:not(.sf-count) { padding-block: var(--sp-8); margin-block: calc(-1 * var(--sp-8)); }
+  .sf-side-row > .sf-count::before { content: ''; position: absolute; inset: -13px 0 -13px -21px; }
+  /* The pin is always there, in the middle on the right; the count sits left of it. */
+  .sf-side-row { --pin: 44px; }
+  .sf-side-row:has(> .sf-side-pin) { padding-right: var(--pin); }
+  .sf-side-row > .sf-count { top: var(--sp-8); right: var(--pin); }
+  .sf-side-row:not(:has(> .sf-side-pin)) > .sf-count { right: var(--sp-16); }
+  .sf-side-pin { opacity: 1; right: 0; top: 50%; bottom: auto; transform: translateY(-50%); width: var(--pin); height: var(--pin); background: transparent; }
+  /* A line of the tree is 44 high where it has one line of text, and its link answers on all of it. */
+  .sf-tree { --tree-room: calc(var(--sp-12) + var(--sp-4) / 2); }
+  .sf-tree-pr { padding-block: var(--tree-room); position: relative; }
+  .sf-tree-ticket > :is(a, p) { padding-block: var(--tree-room) 0; }
+  .sf-tree-ticket { position: relative; padding-bottom: var(--tree-room); }
+  :is(.sf-tree-pr, .sf-tree-ticket) > a::after { content: ''; position: absolute; inset: 0; }
+  .sf-tree-merged, .sf-side-more { min-height: 44px; }
 }

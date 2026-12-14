@@ -81,6 +81,25 @@ export const CHECKS = {
       const line = boxes.find(({ at }) => Math.round(at) === common).at
       return boxes.filter(({ at }) => Math.abs(at - line) > off).map(({ element, at }) => `${name(element)} ${side} ${at.toFixed(1)}, the others ${line.toFixed(1)}`)
     }, { of, side, off }),
+  // The text of these sits on one baseline: a mark of no size put after the first text of each shows where it is.
+  baselines: (page, { of, off = 0.6 }) =>
+    page.evaluate(({ of, off }) => {
+      const { seen, name } = window.__ui
+      const found = [...document.querySelectorAll(of)].filter(seen).map((element) => {
+        // The text goes into a span with the mark, so in a flex box both stay on the line of the text.
+        const text = [...element.childNodes].find((node) => node.nodeType === 3 && node.textContent.trim())
+        if (!text) return { element, at: Number.NaN }
+        const holder = document.createElement('span')
+        const probe = Object.assign(document.createElement('span'), { style: 'display:inline-block;width:0;height:0;vertical-align:baseline' })
+        text.replaceWith(holder)
+        holder.append(text, probe)
+        const at = probe.getBoundingClientRect().top
+        holder.replaceWith(text)
+        return { element, at }
+      })
+      if (found.length === 0) return [`nothing matches ${of}`]
+      return found.slice(1).filter(({ at }) => Math.abs(at - found[0].at) > off).map(({ element, at }) => `${name(element)} baseline ${at.toFixed(1)}, ${name(found[0].element)} ${found[0].at.toFixed(1)}`)
+    }, { of, off }),
   // The room between the visible children of `inside` is always the same, or one of `allowed`.
   gaps: (page, { inside, allowed }) =>
     page.evaluate(({ inside, allowed }) => {

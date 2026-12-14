@@ -1,4 +1,4 @@
-import { GearIcon, InboxIcon, PulseIcon, TasklistIcon, ThreeBarsIcon } from '@primer/octicons-react'
+import { ThreeBarsIcon } from '@primer/octicons-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import type { AgentCounts } from '../../hub/agentsView'
 import { useInbox } from '../../hub/useDesk'
@@ -9,14 +9,13 @@ import { useAskAgain } from '../activity/parts'
 import { PauseFooter } from '../activity/PauseFooter'
 import { useResource } from './api'
 import type { PaletteEntry } from './palette'
+import { PLACE_ICONS, PLACE_NAMES, PLACES } from './places'
 import { Projects } from './Projects'
 import { currentOf, type Place, placeLink, placeOf, type Route } from './routes'
 import { useShellTools } from './tools'
 import { countOf } from '../inbox/stillReading'
 import './shell.css'
 
-const NAMES: Record<Place, string> = { inbox: 'Inbox', work: 'Work', activity: 'Activity', settings: 'Settings' }
-const ICONS: Record<Place, ReactNode> = { inbox: <InboxIcon />, work: <TasklistIcon />, activity: <PulseIcon />, settings: <GearIcon /> }
 
 // The same width as in shell.css.
 const NARROW = '(max-width: 760px)'
@@ -87,10 +86,10 @@ export const Shell = ({ route, children, commands = [] }: { route: Route; childr
         </button>
       </div>
       <nav className="sf-side" aria-label="Places" onClick={(event) => (event.target as Element).closest('a') && setSide(false)}>
-        {(Object.keys(NAMES) as Place[]).map((name) => (
+        {PLACES.map((name) => (
           <a key={name} href={placeLink(name)} className={`sf-place-${name}`} aria-current={place === name ? 'page' : undefined}>
-            {ICONS[name]}
-            {NAMES[name]}
+            {PLACE_ICONS[name]}
+            {PLACE_NAMES[name]}
             <span className="sf-end">{end[name]}</span>
           </a>
         ))}
