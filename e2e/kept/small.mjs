@@ -62,7 +62,7 @@ await scene('A pull request is pinned from its own page', async () => {
   await go('/?pr=13839')
   await page.getByRole('button', { name: 'Pin', exact: true }).click()
   await go('/?at=inbox')
-  await page.locator('.sf-pins').getByText(/#13839/).waitFor()
+  await page.locator('[data-pin]').getByText(/#13839/).waitFor()
 })
 await scene('The sidebar hides and comes back, also after a reload', async () => {
   const places = page.getByRole('navigation', { name: 'Places' })

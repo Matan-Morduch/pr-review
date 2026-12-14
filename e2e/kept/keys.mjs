@@ -32,7 +32,7 @@ await scene('⌘J opens the next thing blocked on you from any place, ⌥↓ and
   await go('/?at=activity')
   await page.getByRole('heading', { name: 'Activity' }).waitFor()
   // The count is there once the list is, and ⌘J opens from that list.
-  await page.getByLabel(/blocked on you$/).waitFor()
+  await page.locator('.sf-place-inbox').getByLabel(/blocked on you$/).waitFor()
   // Opening a row can be what takes it off the Inbox, so the first one is read before.
   const shown = (await (await fetch(`${BASE}/api/inbox`)).json()).blocked[0]
   const left = async (from) => {

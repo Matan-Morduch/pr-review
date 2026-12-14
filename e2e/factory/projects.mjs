@@ -1,5 +1,6 @@
 // Flow "Projects and the stack tree": the scenes of the flow player, in its order.
 import { answers, json } from '../answers.mjs'
+import { manyProjects } from '../manyProjects.mjs'
 import { startFlow } from './scene.mjs'
 
 answers([{ match: '^Restack these stacked PR branches', delayMs: 1500, text: json('Done.', { results: [{ pr: 14738, status: 'conflict', note: 'S3 renamed returnInvoice', files: ['services/billing/return.go'], excerpt: '' }, { pr: 14739, status: 'not-reached', note: '' }] }) }])
@@ -9,6 +10,12 @@ const stack = page.getByRole('region', { name: 'Stack' })
 const dialog = page.getByRole('dialog')
 const next = page.locator('.sf-next')
 const row_ = (number) => stack.locator(`[data-row$="#${number}"]`)
+const side = page.getByRole('region', { name: 'Projects' })
+const sideRow = (ticket) => side.locator(`[data-project="${ticket}"], [data-pin="ticket:${ticket}"]`)
+const filter = page.getByRole('searchbox', { name: 'Filter projects and PRs' })
+const same = (what, found, wanted) => {
+  if (JSON.stringify(found) !== JSON.stringify(wanted)) throw new Error(`${what}: ${JSON.stringify(found)}, not ${JSON.stringify(wanted)}`)
+}
 const row = (text) => page.locator('[data-row]', { hasText: text }).first()
 
 await scene('Work › Projects: one row per project, yours on top', async () => {
@@ -56,9 +63,114 @@ await scene('a big stack stays short: each ticket folds its own PRs, done ones s
   await see(/Tracked from 48 PRs/)
   await see(/no Understand run/)
 })
-await scene('a pinned project opens into its PR tree', async () => {
+await scene('the sidebar names every project, and its numbers are the ones of the Inbox', async () => {
+  await go('/?at=inbox')
+  await see('Return an ad-hoc invoice', sideRow('ANCR-5737'))
+  await see(/ANCR-5737 · 1\/7 merged/, sideRow('ANCR-5737'))
+  await see(/46\/48 merged/, sideRow('ANCR-8052'))
+  await side.getByRole('img', { name: /blocked on you/ }).first().waitFor()
+  const [inbox, { projects }] = [await api('/inbox'), await api('/hub')]
+  for (const project of projects) {
+    const blocked = inbox.blocked.filter((one) => one.project === project.ticket).length
+    const badge = sideRow(project.ticket).getByRole('img', { name: /blocked on you/ })
+    if (project.ticket !== 'ANCR-7001') same(`${project.ticket} blocked on you`, (await badge.count()) ? await badge.innerText() : '0', String(blocked))
+  }
+  same('sub-tickets and finished projects as rows', [await sideRow('ANCR-5790').count(), await sideRow('ANCR-7001').count()], [0, 0])
+})
+await scene('a pinned project opens into its PR tree, also after a reload', async () => {
   await page.getByRole('button', { name: 'Show the PRs of ANCR-5737' }).click()
-  await see(/#14738 S4/)
+  await see(/#14738 S4/, side)
+  await see(/ANCR-5790 Return: first story/, side)
+  await page.reload()
+  await see(/#14738 S4/, side)
+  const left = (number) => side.locator('.sf-tree-pr', { hasText: `#${number}` }).evaluate((element) => parseFloat(getComputedStyle(element).paddingLeft))
+  const [s1, s2, s3, s4, s6] = await Promise.all([14734, 14736, 14737, 14738, 14740].map(left))
+  if (!(s1 < s2 && s2 < s3 && s3 < s4 && s4 === s6)) throw new Error(`not nested as the stack: ${[s1, s2, s3, s4, s6]}`)
+})
+await scene('merged PRs of a big stack are one line until you open it', async () => {
+  await page.getByRole('button', { name: 'Show the PRs of ANCR-8052' }).click()
+  const tree = sideRow('ANCR-8052')
+  await see(/#14140/, tree)
+  same('PRs shown', await tree.locator('.sf-tree-pr').count(), 2)
+  await tree.getByRole('button', { name: /46 merged/ }).click()
+  same('PRs shown', await tree.locator('.sf-tree-pr').count(), 48)
+  await tree.getByRole('button', { name: /46 merged/ }).click()
+  await page.getByRole('button', { name: 'Hide the PRs of ANCR-8052' }).click()
+})
+await scene('the filter finds a PR, a sub-ticket and a finished project; Esc clears it', async () => {
+  await filter.fill('14139')
+  await see('1 project found', side)
+  same('PRs shown', await side.locator('.sf-tree-pr').count(), 1)
+  await see(/#14139 Bulk create part 47/, side)
+  await filter.fill('late fee')
+  await see(/ANCR-9112 Late fee rounding/, side)
+  await filter.fill('client notes')
+  await see('Client notes', sideRow('ANCR-7001'))
+  await page.keyboard.press('Escape')
+  same('the filter', await filter.inputValue(), '')
+  await see('Pinned', side)
+})
+await scene('pin and unpin from the row', async () => {
+  await sideRow('ANCR-6668').hover()
+  await side.getByRole('button', { name: 'Pin Anchorlint: test bodies' }).click()
+  await side.locator('[data-pin="ticket:ANCR-6668"]').waitFor()
+  same('other rows of it', await side.locator('[data-project="ANCR-6668"]').count(), 0)
+  await side.locator('[data-pin="ticket:ANCR-6668"]').hover()
+  await side.getByRole('button', { name: 'Unpin Anchorlint: test bodies' }).click()
+  await side.locator('[data-project="ANCR-6668"]').waitFor()
+})
+await scene('on a pull request the projects lie over the page, with the same shortcut', async () => {
+  await go('/?pr=anchor-g/mono%2314736')
+  await page.getByRole('button', { name: 'Projects', exact: true }).waitFor()
+  same('open at first', await side.count(), 0)
+  await page.waitForTimeout(1500)
+  const width = () => page.locator('.app').evaluate((element) => element.getBoundingClientRect().width)
+  const before = await width()
+  await page.keyboard.press('Meta+KeyB')
+  await side.locator('.sf-tree-pr [aria-current="page"]', { hasText: '#14736' }).waitFor()
+  same('the width of the review', await width(), before)
+  await page.keyboard.press('Escape')
+  await side.waitFor({ state: 'detached' })
+  await page.getByRole('button', { name: 'Projects', exact: true }).click()
+  await side.getByRole('link', { name: /#14740/ }).click()
+  await page.waitForURL(/14740/)
+  same('open after a click', await side.count(), 0)
+})
+await scene('the projects on a phone, on a place and on a pull request', async () => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: 'Projects', exact: true }).click()
+  await see('Return an ad-hoc invoice', side)
+  await go('/?at=inbox')
+  await page.getByRole('button', { name: 'Places' }).click()
+  await sideRow('ANCR-5737').getByRole('link', { name: /Return an ad-hoc invoice/ }).first().click()
+  await page.waitForURL(/ANCR-5737/)
+  await side.waitFor({ state: 'hidden' })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await side.locator('[aria-current="page"]', { hasText: 'Return an ad-hoc invoice' }).waitFor()
+})
+await scene('40 projects: 12 and Show all, and a tree of 48 PRs opens in under 100 ms', async () => {
+  const projects = manyProjects()
+  const hub = await api('/hub')
+  await page.route('**/api/hub*', (route) => route.fulfill({ json: { ...hub, projects } }))
+  await go('/?at=activity')
+  await sideRow('SCALE-1').waitFor()
+  same('rows', await side.locator('[data-project]').count(), 12)
+  const spent = await page.evaluate(async () => {
+    const button = document.querySelector('[data-project="SCALE-1"] .sf-side-caret')
+    const start = performance.now()
+    button.click()
+    await new Promise((done) => requestAnimationFrame(() => setTimeout(done)))
+    return { ms: performance.now() - start, rows: document.querySelectorAll('[data-project="SCALE-1"] .sf-tree-pr').length }
+  })
+  console.log(`     ${spent.rows} PRs in ${Math.round(spent.ms)} ms`)
+  same('PRs shown', spent.rows, 48)
+  if (spent.ms > 100) throw new Error(`the tree took ${Math.round(spent.ms)} ms`)
+  await side.getByRole('button', { name: 'Show all 40' }).click()
+  same('rows', await side.locator('[data-project]').count(), 40)
+  await page.reload()
+  await side.getByRole('button', { name: 'Show fewer' }).click()
+  same('rows', await side.locator('[data-project]').count(), 12)
+  await page.unroute('**/api/hub*')
 })
 await scene('the same tree on the project: status, size, one button per row', async () => {
   await go('/?item=feature:ANCR-5737')

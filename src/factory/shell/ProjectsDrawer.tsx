@@ -34,6 +34,7 @@ export const ProjectsDrawer = ({ pr, onClose }: { pr: string | null; onClose: ()
       <a href={placeLink('inbox')}>Inbox</a>
       <a href={placeLink('work')}>Work</a>
       <a href={placeLink('activity')}>Activity</a>
+      <a href={placeLink('settings')}>Settings</a>
       <Projects pr={pr} autoFocus />
     </nav>
   </>

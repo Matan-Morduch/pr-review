@@ -2,6 +2,7 @@ import { type Favorite, favoriteKey, prRef, resolveFavorites, type ShownFavorite
 import { type HubPr, type HubProject, type HubTicket, prFromUrl, STATUS_LABEL } from '../../hub/hub'
 import { isFinished, projectWait } from '../../hub/hubFold'
 import type { InboxRow } from '../inboxTypes'
+import { placesOf } from '../projectOf'
 import { toneOfPr } from '../prTone'
 import type { Tone } from '../ui/kit'
 
@@ -20,21 +21,29 @@ export interface InboxRows {
 
 const NOTHING: Needs = { blocked: 0, fresh: 0 }
 
-// A row can name a sub-ticket: it counts for the project above it.
-export const needsOf = (inbox: InboxRows | null, projects: readonly HubProject[]): Map<string, Needs> => {
-  const owner = new Map([...projects.flatMap((project) => project.tickets.map((ticket) => [ticket.id, project.ticket] as const)), ...projects.map((project) => [project.ticket, project.ticket] as const)])
+// The same rows as the project filter of the Inbox counts: a row names the project itself, never a sub-ticket of it.
+export const needsOf = (inbox: InboxRows | null): Map<string, Needs> => {
   const needs = new Map<string, Needs>()
   const count = (rows: readonly Row[], kind: keyof Needs) => {
     for (const row of rows) {
-      const ticket = row.project === null ? undefined : owner.get(row.project)
-      if (ticket === undefined) continue
-      const before = needs.get(ticket) ?? NOTHING
-      needs.set(ticket, { ...before, [kind]: before[kind] + 1 })
+      if (row.project === null) continue
+      const before = needs.get(row.project) ?? NOTHING
+      needs.set(row.project, { ...before, [kind]: before[kind] + 1 })
     }
   }
   count(inbox?.blocked ?? [], 'blocked')
   count(inbox?.fresh ?? [], 'fresh')
   return needs
+}
+
+// A sub-ticket you also track by itself is shown under its project, unless that project is finished and out of sight.
+export const topProjects = (projects: readonly HubProject[]): HubProject[] => {
+  const places = placesOf(projects)
+  const byTicket = new Map(projects.map((project) => [project.ticket, project]))
+  return projects.filter((project) => {
+    const top = byTicket.get(places.of(project.ticket).project?.id ?? project.ticket)
+    return !top || top === project || isFinished(top)
+  })
 }
 
 export interface Said {
@@ -120,11 +129,11 @@ export const sectionOf = (projects: readonly HubProject[], favorites: readonly F
   const taken = new Set(pinned.flatMap((pin) => (pin.kind === 'project' ? [pin.side.project.ticket] : [])))
   // A finished project is out of the way, unless something in it waits for you again.
   const rest = projects.filter((project) => !taken.has(project.ticket) && (project.ticket === viewing || !isFinished(project) || (needs.get(project.ticket)?.blocked ?? 0) > 0)).map(side)
-  const waits = (entry: SideProject) => (projectWait(entry.project, viewer) === null ? 0 : 1)
+  const quiet = (entry: SideProject) => (entry.tone === 'done' ? 2 : projectWait(entry.project, viewer) === null ? 0 : 1)
   return {
     pinned,
     blocked: rest.filter((entry) => entry.needs.blocked > 0).sort((left, right) => right.needs.blocked - left.needs.blocked || right.needs.fresh - left.needs.fresh),
-    active: rest.filter((entry) => entry.needs.blocked === 0).sort((left, right) => right.needs.fresh - left.needs.fresh || waits(left) - waits(right)),
+    active: rest.filter((entry) => entry.needs.blocked === 0).sort((left, right) => right.needs.fresh - left.needs.fresh || quiet(left) - quiet(right)),
   }
 }
 
@@ -132,9 +141,9 @@ export const SHOWN = 12
 const ROOM_UNDER_PINS = 4
 
 // Every pinned one is shown. The project you look at is shown too, also when it comes after the cut.
-export const cutSection = (section: Section, all: boolean, viewing: string | null): Section & { count: number; hidden: number } => {
+export const cutSection = (section: Section, viewing: string | null): Section & { count: number; hidden: number } => {
   const rest = [...section.blocked, ...section.active]
-  const room = all ? rest.length : Math.max(ROOM_UNDER_PINS, SHOWN - section.pinned.length)
+  const room = Math.max(ROOM_UNDER_PINS, SHOWN - section.pinned.length)
   const kept = new Set(rest.filter((entry, at) => at < room || entry.project.ticket === viewing))
   return { pinned: section.pinned, blocked: section.blocked.filter((entry) => kept.has(entry)), active: section.active.filter((entry) => kept.has(entry)), count: section.pinned.filter((pin) => pin.kind === 'project').length + rest.length, hidden: rest.length - kept.size }
 }
@@ -255,8 +264,8 @@ const column = (level: number) => START + (Math.min(level, DEEPEST) - 1) * STEP
 // The lines of the stack, drawn behind the row, so a long title can take two lines. Past the deepest level rows stay in one column.
 export const railStyle = ({ level, rails, elbow, stem }: Pick<TreeLine, 'level' | 'rails' | 'elbow' | 'stem'>) => {
   const lines: [left: number, top: string, width: string, height: string][] = [...new Set(rails.map(column))].map((left) => [left, '0', '1px', '100%'])
-  if (elbow !== null) lines.push([column(elbow), '0', '1px', '13px'], [column(elbow), '13px', '6px', '1px'])
-  if (stem) lines.push([column(level + 1), '20px', '1px', '100%'])
+  if (elbow !== null) lines.push([column(elbow), '0', '1px', 'var(--sf-elbow)'], [column(elbow), 'var(--sf-elbow)', '6px', '1px'])
+  if (stem) lines.push([column(level + 1), 'calc(var(--sf-elbow) + 7px)', '1px', '100%'])
   return {
     paddingLeft: START + Math.min(level, DEEPEST) * STEP - 6,
     ...(lines.length > 0 && {

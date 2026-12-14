@@ -10,7 +10,7 @@ import { openPage } from '../../lib/pageHistory'
 import { bugId, featureId } from '../ids'
 import { Mark } from '../ui/kit'
 import { itemLink, prLink } from './routes'
-import { type Current, cutSection, DEEPEST, findProjects, firstFound, isOpen, mergedText, needsOf, needsText, type Pin, projectKey, projectOfCurrent, prSaid, prsText, railStyle, type Said, saidOfPrs, sectionOf, sideProject, type SideProject, sideTitle, type TreeAsk, treeOf } from './sideProjects'
+import { type Current, cutSection, DEEPEST, findProjects, firstFound, isOpen, mergedText, needsOf, needsText, type Pin, projectKey, projectOfCurrent, prSaid, prsText, railStyle, type Said, saidOfPrs, sectionOf, sideProject, type SideProject, sideTitle, topProjects, type TreeAsk, treeOf } from './sideProjects'
 import { setQuery, toggleAll, toggleMerged, toggleOpen, useSideView } from './useSideView'
 import './projects.css'
 
@@ -132,9 +132,14 @@ const ProjectRow = memo(({ side, open, unfolded, said, current, on, only = null,
         name={name}
         under={
           <>
-            {name !== project.ticket && `${project.ticket} · `}
+            {name !== project.ticket && <span>{project.ticket} · </span>}
             <span title={`${side.merged} of ${side.total} pull requests merged`}>{mergedText(side)}</span>
-            {needs.fresh > 0 && <span title="New in the Inbox, nothing waits on it"> · {needs.fresh} new</span>}
+            {needs.fresh > 0 && (
+              <>
+                {' '}
+                <span title="New in the Inbox, nothing waits on it">· {needs.fresh} new</span>
+              </>
+            )}
           </>
         }
         href={itemLink(featureId(project.ticket))}
@@ -221,14 +226,6 @@ const Pins = ({ pins, children }: { pins: Pin[]; children: (pin: Pin) => ReactNo
 
 /* ---------- the section ---------- */
 
-const NO_PROJECTS: HubProject[] = []
-// The same counts as before mean nothing to draw again, so the rows keep the objects they had.
-const useSame = <T,>(value: T): T => {
-  const kept = useRef({ value, text: '' })
-  const text = useMemo(() => JSON.stringify(value instanceof Map ? [...value] : value), [value])
-  if (kept.current.text !== text) kept.current = { value, text }
-  return kept.current.value
-}
 
 export const Projects = memo(({ project = null, pr = null, autoFocus = false }: Partial<Current> & { autoFocus?: boolean }) => {
   const { hub } = useHub()
@@ -238,14 +235,15 @@ export const Projects = memo(({ project = null, pr = null, autoFocus = false }: 
   const asked = useDeferredValue(query.trim())
   const [flipped, setFlipped] = useState<{ query: string; keys: string[] }>({ query: '', keys: [] })
   const holder = useRef<HTMLElement>(null)
-  const projects = useSame(hub?.projects ?? NO_PROJECTS)
-  const needs = useSame(useMemo(() => needsOf(inbox, projects), [inbox, projects]))
-  const said = useSame(useMemo(() => saidOfPrs(inbox), [inbox]))
+  const projects = useMemo(() => topProjects(hub?.projects ?? []), [hub])
+  const needs = useMemo(() => needsOf(inbox), [inbox])
+  const said = useMemo(() => saidOfPrs(inbox), [inbox])
   const viewing = useMemo(() => projectOfCurrent(projects, { project, pr }), [projects, project, pr])
   const viewer = hub?.viewer ?? ''
   const section = useMemo(() => sectionOf(projects, favorites.items, needs, viewing, viewer), [projects, favorites.items, needs, viewing, viewer])
   const found = useMemo(() => (asked ? findProjects(projects, needs, asked) : null), [projects, needs, asked])
-  const shown = useMemo(() => cutSection(section, view.all, viewing), [section, view.all, viewing])
+  const short = useMemo(() => cutSection(section, viewing), [section, viewing])
+  const shown = view.all ? { ...short, ...section } : short
   const toggle = useMemo(() => (key: string) => toggleOpen(key, viewing), [viewing])
   const flips = flipped.query === asked ? flipped.keys : []
   const flip = useMemo(() => (key: string) => setFlipped((before) => ({ query: asked, keys: before.query !== asked ? [key] : before.keys.includes(key) ? before.keys.filter((entry) => entry !== key) : [...before.keys, key] })), [asked])
@@ -349,9 +347,9 @@ export const Projects = memo(({ project = null, pr = null, autoFocus = false }: 
           )}
           {rows(shown.blocked, 'Blocked on you')}
           {rows(shown.active, 'Active')}
-          {(shown.hidden > 0 || (view.all && shown.blocked.length + shown.active.length > cutSection(section, false, viewing).blocked.length + cutSection(section, false, viewing).active.length)) && (
+          {short.hidden > 0 && (
             <button type="button" className="sf-side-more" aria-expanded={view.all} onClick={toggleAll}>
-              {view.all ? 'Show fewer' : `Show all ${shown.count}`}
+              {view.all ? 'Show fewer' : `Show all ${short.count}`}
             </button>
           )}
         </>

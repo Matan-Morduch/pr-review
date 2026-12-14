@@ -63,7 +63,7 @@ Checked on 14 Dec 2026 in the sandbox, on `main` together with the branch `retir
 | Hub project cards | Work › Projects | flow projects | ok |
 | Waiting on others, finished projects folded | Same groups in Work | flow projects | ok |
 | Add a project by ticket with a machine | New… › Feature › I already work on it | flow projects | ok |
-| Drawer rows with the PR tree, own order | Pinned ▸; drag or ⌥↑↓ | flow navigate, flow projects, by hand | ok |
+| Drawer rows with the PR tree, own order | Projects in the sidebar: pinned, blocked on you, active, each with ▸; a filter; drag or ⌥↑↓ for the pinned ones | flow navigate, flow projects, by hand | ok |
 | Project PR tree | Item › Stack › Tree | flow projects | ok |
 | Tickets between project and PRs | Tickets switch on the Stack | flow projects | ok |
 | Status filter with counts | Chips on the Stack | flow projects | ok |
@@ -118,7 +118,7 @@ The seeded sandbox has a machine that stops answering, a stopped stack update an
 | Merge queue, Agents at work, runs, rollouts | Activity | flow activity |
 | Settings dialog, project settings | Settings | flow projects |
 | Improve the tool, Future ideas | Work › This app | by hand |
-| Favourites, drawer tree | Pinned | flow projects |
+| Favourites, drawer tree | Projects in the sidebar | flow projects |
 
 `?new=` with a kind goes to Work and opens the New… sheet on that kind.
 
@@ -149,6 +149,7 @@ Found by walking the old pages control by control.
 | Check on demo now, without waiting for the rollout (**built**) | Bug's Next line | `items.test.ts` | test only |
 | Sync now (**built**) | ⌘K › Read GitHub and Linear again now | kept small | ok |
 | Snooze until any time (**built**) | Inbox ⋯ › Snooze until… | kept small, kept rest | ok |
+| The projects drawer on a pull request (**built**) | ☰ or ⌘B on the bar of the PR, over the page | flow projects | ok |
 | Star a pull request (**built**) | Pin on the bar of the PR | kept small | ok |
 | A sub-ticket opened by its number (**built**) | Opens its project | kept small | ok |
 
@@ -157,7 +158,6 @@ Found by walking the old pages control by control.
 | Feature | What to do instead |
 |---|---|
 | A text for Claude before "Fix", "Draft the ticket" or a check starts | Say it in the chat first |
-| The projects drawer on a pull request | The bar leads to the project, the next PR and ⌘K. ⌘B does nothing there |
 | The idea alone in full screen | None. The chat can be widened, the idea page cannot |
 | Tickets for you as a tree, with a filter | A flat list that names the parent |
 
@@ -172,7 +172,7 @@ All 33 shortcuts are listed in Settings › Keyboard and each has a button to ch
 | J K, E, S | Inbox | kept keys | ok |
 | ⌘J, ⌥↓ ⌥↑ | Anywhere; now in the order of the Inbox (**fixed**) | kept keys | ok |
 | ⌘K, ⌘N, ⌘[ ⌘] | Anywhere | kept keys | ok |
-| ⌘B | Sidebar (**built**) | kept keys | ok, not on a pull request |
+| ⌘B | Sidebar (**built**); the projects over the page on a pull request | kept keys, flow projects | ok |
 | ⇧⌘F Focus mode | Old pages only | as the design says | cut |
 
 ⌘↵ and ⇧⌘↵ were fixed keys in the new chat and run sheet; they now follow Settings (**fixed**).
