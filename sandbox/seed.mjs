@@ -1,32 +1,12 @@
 // Made-up data for the sandbox. Usage: node sandbox/seed.mjs <sandbox folder>
 // Every name, ticket and PR here is fictional. Ages are counted back from now, so "2 h ago" always reads the same.
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { createHash } from 'node:crypto'
+import { addedFile, DAY, edited, HOUR, machineClones, MIN, newSandbox, REPO, sha } from './parts.mjs'
 import { parsePatch } from '../src/lib/diff.ts'
 
-const root = path.resolve(process.argv[2] ?? '')
-if (!process.argv[2]) throw new Error('Give the sandbox folder')
-if (existsSync(root) && !existsSync(path.join(root, '.sandbox'))) throw new Error(`${root} exists and is not a sandbox folder`)
-rmSync(root, { recursive: true, force: true })
-mkdirSync(path.join(root, 'data', 'work'), { recursive: true })
-writeFileSync(path.join(root, '.sandbox'), 'made-up data, safe to delete\n')
-
-const REPO = 'anchor-g/mono'
-const now = Date.now()
-const MIN = 60_000
-const HOUR = 60 * MIN
-const DAY = 24 * HOUR
-const ago = (ms) => new Date(now - ms).toISOString()
-const sha = (text) => createHash('sha1').update(text).digest('hex')
-// Two sandboxes side by side must not share session ids: Stop finds a run by its id.
-const uuid = (text) => {
-  const hex = sha(`${root} ${text}`)
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`
-}
-const data = (name, value) => writeFileSync(path.join(root, 'data', name), JSON.stringify(value))
-const save = (name, value) => writeFileSync(path.join(root, name), JSON.stringify(value, null, 1))
+const { root, now, ago, uuid, data, save } = newSandbox(process.argv[2])
 
 /* ---------- files and patches ---------- */
 const RETURN_GO = `package billing
@@ -61,21 +41,11 @@ const RETURN_PATCH = `@@ -8,8 +8,11 @@ import (
 +	}
 +	return emailReturned(ctx, inv)
  }`
-const addedFile = (file, lines) => ({ path: file, status: 'added', patch: `@@ -0,0 +1,${lines.length} @@\n${lines.map((line) => `+${line}`).join('\n')}`, content: `${lines.join('\n')}\n` })
 const filler = (name, count) => addedFile(`services/billing/${name}.go`, ['package billing', '', ...Array.from({ length: count }, (_, at) => `var ${name.replace(/\W/g, '')}${at + 1} = ${at + 1}`)])
 const rename = (file, from, to, count) => {
   const before = Array.from({ length: count }, (_, at) => `\tcheck(t, ${from}, ${at + 1})`)
   const after = before.map((line) => line.replace(from, to))
   return { path: file, status: 'modified', patch: `@@ -1,${count} +1,${count} @@\n${before.map((line) => `-${line}`).join('\n')}\n${after.map((line) => `+${line}`).join('\n')}`, content: `${after.join('\n')}\n` }
-}
-// One hunk with the whole file around it: what both texts share at the start and the end is context.
-const edited = (file, before, after) => {
-  let start = 0
-  while (start < Math.min(before.length, after.length) && before[start] === after[start]) start += 1
-  let end = 0
-  while (end < Math.min(before.length, after.length) - start && before.at(-1 - end) === after.at(-1 - end)) end += 1
-  const lines = [...before.slice(0, start).map((line) => ` ${line}`), ...before.slice(start, before.length - end).map((line) => `-${line}`), ...after.slice(start, after.length - end).map((line) => `+${line}`), ...after.slice(after.length - end).map((line) => ` ${line}`)]
-  return { path: file, status: 'modified', patch: `@@ -1,${before.length} +1,${after.length} @@\n${lines.join('\n')}`, content: `${after.join('\n')}\n` }
 }
 // Four steps the app can prove: two blocks that moved to another file of their package, and two names changed everywhere in their function.
 const RETURN_TYPES = ['type ReturnReason string', '', 'const (', '\tReasonDuplicate ReturnReason = "duplicate"', '\tReasonMistake   ReturnReason = "mistake"', ')', '', 'type ReturnRequest struct {', '\tInvoiceID string', '\tReason    ReturnReason', '}']
@@ -281,20 +251,8 @@ review(14737, {
 })
 
 /* ---------- checkouts on the made-up machines ---------- */
-const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { stdio: 'ignore', env: { PATH: '/usr/bin:/bin', HOME: root, GIT_AUTHOR_NAME: 'Sandbox', GIT_AUTHOR_EMAIL: 'sandbox@example.com', GIT_COMMITTER_NAME: 'Sandbox', GIT_COMMITTER_EMAIL: 'sandbox@example.com' } })
-const origin = path.join(root, 'origin', REPO)
-mkdirSync(origin, { recursive: true })
-execFileSync('git', ['init', '-q', '-b', 'master', origin])
-writeFileSync(path.join(origin, 'README.md'), 'A made-up repository.\n')
-git(origin, 'add', '-A')
-git(origin, 'commit', '-qm', 'First commit')
 const branches = [...prs.filter((candidate) => candidate.state === 'OPEN'), lateFeeFix]
-for (const entry of branches) git(origin, 'branch', entry.head)
-for (const host of ['dev-vm', 'anchor-mac', 'homebox']) {
-  const home = path.join(root, 'home', host)
-  mkdirSync(path.join(home, 'wt'), { recursive: true })
-  execFileSync('git', ['clone', '-q', origin, path.join(home, 'mono')], { stdio: 'ignore' })
-}
+const { git } = machineClones(root, branches.map((entry) => entry.head))
 const clone = path.join(root, 'home', 'dev-vm', 'mono')
 for (const entry of branches) git(clone, 'worktree', 'add', '-q', '-B', entry.head, path.join(root, 'home', 'dev-vm', 'wt', String(entry.number)), `origin/${entry.head}`)
 git(path.join(root, 'home', 'homebox', 'mono'), 'worktree', 'add', '-q', '-B', 'ret-s6', path.join(root, 'home', 'homebox', 'wt', '14740'), 'origin/ret-s6')

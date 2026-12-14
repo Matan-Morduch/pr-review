@@ -9,7 +9,9 @@ if [ -e "$root/down/$host" ]; then echo "ssh: connect to host $host port 22: Con
 home="$root/home/$host"; mkdir -p "$home"
 path="$bin:$node:/usr/bin:/bin"
 printf 'export PATH="%s"\n' "$path" > "$home/.profile"
-[ -e "$root/full/$host" ] && options="--require=$bin/full.cjs" || options=""
+options=""
+[ -e "$root/load/$host.json" ] && options="--require=$bin/load.cjs"
+[ -e "$root/full/$host" ] && options="$options --require=$bin/full.cjs"
 exec env -i NODE_OPTIONS="$options" HOME="$home" USER="${USER:-sandbox}" LANG=C.UTF-8 PATH="$path" GIT_SSH_COMMAND=false GIT_TERMINAL_PROMPT=0 \
   GIT_AUTHOR_NAME=Sandbox GIT_AUTHOR_EMAIL=sandbox@example.com GIT_COMMITTER_NAME=Sandbox GIT_COMMITTER_EMAIL=sandbox@example.com \
   PR_REVIEW_SANDBOX="$root" PR_REVIEW_SANDBOX_BIN="$bin" PR_REVIEW_SANDBOX_NODE="$node" PR_REVIEW_SANDBOX_HOST="$host" bash -c "$command"

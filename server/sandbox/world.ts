@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 export interface WorldFile {
@@ -87,14 +87,19 @@ export interface WorldStore {
 
 export const worldStore = (root: string): WorldStore => {
   const file = path.join(root, 'world.json')
+  const load = (): World => (existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as World) : { viewer: 'you', viewerName: 'You', people: [], tickets: [], prs: [] })
+  // A large world takes 20 ms to parse and one page asks it a hundred times. Other programs write it too, so the file itself says when it changed.
+  let known: { stamp: string; world: World } | null = null
   const read = (): World => {
-    if (!existsSync(file)) return { viewer: 'you', viewerName: 'You', people: [], tickets: [], prs: [] }
-    return JSON.parse(readFileSync(file, 'utf8')) as World
+    const facts = statSync(file, { throwIfNoEntry: false })
+    const stamp = facts ? `${facts.ino} ${facts.mtimeMs} ${facts.size}` : ''
+    if (known?.stamp !== stamp) known = { stamp, world: load() }
+    return known.world
   }
   return {
     read,
     change: (apply) => {
-      const world = read()
+      const world = load()
       apply(world)
       writeFileSync(`${file}.tmp`, JSON.stringify(world, null, 1))
       renameSync(`${file}.tmp`, file)
