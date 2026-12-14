@@ -76,6 +76,7 @@ import { useFileSources } from './components/useFileSources'
 import { goReturnTypes, narrowByReceiver, receiverTypeOf } from './review/receiver'
 import { describeElsewhere, drillableNames, fieldNamesDeclaredIn, implementationsOf, implementsNotes, namesDeclaredOutside, interfacesOf, targetsOfUse, useAt, usesOfDeclaration, useTypeIndex } from './review/typeIndex'
 import { LazyFile } from './components/LazyFile'
+import { treeOrder } from './lib/tree'
 import { estimateFileHeight, shouldLazyLoad } from './lib/lazyFiles'
 import { clickMatches, keyHint, keyPressed, useSettings } from './lib/settings'
 import { formatDuration, median, useElapsed } from './lib/duration'
@@ -1892,7 +1893,8 @@ export const App = () => {
               )}
               {showsFiles &&
                 (shouldLazyLoad(data.files.length)
-                  ? data.files.map((file, index) => {
+                  ? treeOrder(data.files).map((index) => {
+                      const file = data.files[index]
                       const diff = parsed.get(file.path)!
                       const collapsed = collapseOverrides[file.path] ?? viewedOf(viewed, file.path).size >= diff.lines.length
                       return (
@@ -1901,7 +1903,7 @@ export const App = () => {
                         </LazyFile>
                       )
                     })
-                  : data.files.map((file, index) => renderFile(file, index, parsed.get(file.path)!)))}
+                  : treeOrder(data.files).map((index) => renderFile(data.files[index], index, parsed.get(data.files[index].path)!)))}
             </main>
           </div>
         </div>

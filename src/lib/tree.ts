@@ -41,3 +41,8 @@ export const buildTree = (files: { path: string; index: number }[]): TreeNode[] 
   }
   return sortTree(root.children.map(compact))
 }
+
+const flatten = (nodes: TreeNode[]): number[] => nodes.flatMap((node) => (node.type === 'dir' ? flatten(node.children) : [node.index]))
+
+// The order of the file tree, which is also GitHub's: in each folder, its folders before its files.
+export const treeOrder = (files: readonly { path: string }[]): number[] => flatten(buildTree(files.map((file, index) => ({ path: file.path, index }))))

@@ -3,8 +3,20 @@ import { parsePatch } from './diff'
 import { highlightLines, languageFor } from './highlight'
 import { timeAgo } from './time'
 import { buildTimeline, countComments, type RawReviewComment } from './timeline'
-import { buildTree } from './tree'
+import { buildTree, treeOrder } from './tree'
 import { linkSymbols, symbolPattern } from '../review/sections'
+
+describe('treeOrder', () => {
+  it('lists files the way the file tree and GitHub do: a folder before the files beside it', () => {
+    const paths = ['go/lint-ratchet.json', 'go/servers/mgmt-api/orchestratordata/store.go', 'go/servers/mgmt-api/account-records.go', 'README.md']
+    expect(treeOrder(paths.map((path) => ({ path }))).map((index) => paths[index])).toEqual([
+      'go/servers/mgmt-api/orchestratordata/store.go',
+      'go/servers/mgmt-api/account-records.go',
+      'go/lint-ratchet.json',
+      'README.md',
+    ])
+  })
+})
 
 describe('buildTree', () => {
   const tree = buildTree(

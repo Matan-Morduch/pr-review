@@ -101,7 +101,8 @@ label.sf-check { flex-wrap: nowrap; }
   .sf-chat.folded > :not(header, .sf-chat-last), .sf-chat.folded > header > :not(.sf-chat-who, .sf-chat-fold) { display: none; }
   .sf-chat.folded > header { border-bottom: 0; }
   .sf-chat.folded > .sf-chat-last { padding-top: 0; } }
-.sf-machines { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--sp-12); background: var(--card); border-radius: var(--r-group); padding: var(--sp-8) var(--sp-16); margin: 0; list-style: none; }
+/* Only the block margins: the inline ones stay auto, so the panel is centred like every other part of the page. */
+.sf-machines { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--sp-12); background: var(--card); border-radius: var(--r-group); padding: var(--sp-8) var(--sp-16); margin-block: 0; list-style: none; }
 .sf-machines li > div { display: flex; justify-content: space-between; gap: var(--sp-8); }
 .sf-machines meter { width: 100%; height: 8px; }
 .sf-asks { display: flex; flex-direction: column; gap: var(--sp-12); margin-top: var(--sp-12); }
