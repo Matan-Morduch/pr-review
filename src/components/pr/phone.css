@@ -21,6 +21,8 @@
   /* The step head repeats the bar's button only where the bar does not have it. */
   .app:not(.app-focus) .page:has(.pr-state[data-primary='next-step']) .section-head > .btn { display: none; }
   .page > .layout .section-head .section-progress { margin-left: auto; width: auto; }
+  .app-focus .page > .layout .section-head { padding-right: 10px; }
+  .app-focus .page > .layout .section-head .section-title { padding-right: 40px; }
   .page > .layout .section-title .section-name { white-space: normal; overflow-wrap: anywhere; }
 
   .pr-crumbs > .sf-path { flex: 1 1 100%; max-width: 100%; }
