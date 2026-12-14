@@ -24,7 +24,7 @@
 .sf-form p { margin: 0; }
 .sf-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-12); }
 .sf-rule { display: grid; grid-template-columns: 1fr 2fr auto; gap: var(--sp-8); }
-@media (max-width: 640px) { .sf-settings .sf-row:has(.sf-switch) { grid-template-columns: auto minmax(0, 1fr) auto; } .sf-settings .sf-row:has(.sf-switch) .sf-row-actions { grid-column: 3; } }
+@media (max-width: 760px) { .sf-settings .sf-row:has(.sf-switch) { grid-template-columns: auto minmax(0, 1fr) auto; } .sf-settings .sf-row:has(.sf-switch) .sf-row-actions { grid-column: 3; } }
 .sf-form input[type='time'] { color-scheme: dark; }
 @media (max-width: 760px) {
   .sf-sections { grid-template-columns: minmax(0, 1fr); }

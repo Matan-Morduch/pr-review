@@ -11,4 +11,4 @@
 .sf-pick-list li.at { background: var(--accent-tint-strong); }
 .sf-pick-list li[aria-selected='true'] .sf-named > span { font-weight: 600; }
 .sf-pick-list li > .sf-muted { font-size: var(--text-small); white-space: nowrap; }
-@media (max-width: 640px) { .sf-pick-list li { padding-block: var(--sp-8); } }
+@media (max-width: 760px) { .sf-pick-list li { padding-block: var(--sp-8); } }

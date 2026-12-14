@@ -17,7 +17,7 @@
 .sf-inbox-detail.whole { flex-wrap: wrap; row-gap: var(--sp-4); }
 .sf-inbox-detail.whole .sf-inbox-where:not(:empty) { max-width: 100%; }
 .sf-inbox-detail.whole .sf-inbox-said { flex-basis: 100%; white-space: normal; order: 3; }
-@media (max-width: 640px) {
+@media (max-width: 760px) {
   .sf-inbox-title { flex-wrap: wrap; row-gap: 0; }
   .sf-inbox-name { flex-basis: 100%; }
   .sf-inbox-detail { flex-wrap: wrap; row-gap: 0; }
