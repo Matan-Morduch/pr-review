@@ -89,3 +89,12 @@
 - sidebar FINISHED (checked on scale by the orchestrator). Running: names, scale (speed), pages, pr-walk.
 - names FINISHED (#133 #136). Follow-ups: bug 101 (sidebar), 102 (names).
 - TELL MATAN: (a) the `names` worker ran a one-off script that read the Linear key directly from the live `~/pr-review/data/config.json` (two read-only Linear queries; key not printed or stored; nothing changed). That went around the agreed way. (b) The `copy` preview itself reads that same file once at each start, because GOAL2 asks for real reads "with the existing tokens"; it is never copied. If he prefers, a separate read-only key can be given with PR_REVIEW_SANDBOX_LINEAR_CONFIG.
+- MATAN (14 Dec 11:14): reading the existing Linear key from the live config for real reads is fine. No separate key needed. Keep it read-only and never print or copy it.
+
+### Run 3 (from 11:12): split wide
+- Every worker's brief: `WALK.md`. Own bug files: `bugs/<worker>.md` (homebox; on the Mac `~/factory/bugs/`). Screenshots: `shots/round2/<worker>/`.
+- Homebox subagents: `pages` (wt/pages, item page feature + stack), `scale` (wt/scale, speed, Work, sidebar, bugs 101 102), `phone` (wt/pr-walk, PR page phone; ships the pr-walk commits first), `prdesk` (wt/prdesk, PR page desktop), `oldnew` (comparison with the old version).
+- anchor-mac: `claude -p` workers in remote worktrees (`mac-worker.sh`; not herdr panes, because this run is not inside herdr): `mac-inbox`, `mac-bug`, `mac-idea`, `mac-settings`. Reports: `logs/mac-*.txt`. They push `ship/<worker>-<n>`; `mac-shipper.sh` on homebox merges one by one (log `logs/mac-shipper.log`). They see `copy` through an ssh reverse tunnel to 5299 (`/tmp/mac-tunnel.pid`).
+- `ship.sh` now has a lock: one merge at a time.
+- Installed on the Mac: Playwright's test browser (user cache only). To remove at the end: `~/factory`, and that cache if wanted.
+- After a restart: restart tunnel + shipper, look which workers still run (`ps` on the Mac), continue the rest.
