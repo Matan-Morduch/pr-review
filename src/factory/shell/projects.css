@@ -16,16 +16,21 @@
 .sf-side-row > :is(.sf-mark, .sf-side-caret, .sf-count) { height: var(--row-line); display: inline-flex; align-items: center; justify-content: center; }
 .sf-side-row > .sf-mark { justify-self: center; }
 .sf-side-row > a:not(.sf-count) { grid-column: 3; color: var(--text); min-width: 0; margin-left: var(--sp-8); text-decoration: none; }
-/* One line each: the whole name is in the tooltip. */
-.sf-side-name, .sf-side-row small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Two lines for a name, so projects can be told apart (GOAL2); the whole name is in the tooltip. */
+.sf-side-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.sf-side-row small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sf-side-row small { font-size: var(--text-caption); color: var(--muted); }
 .sf-side-row:has(> .sf-count) .sf-side-name { padding-right: var(--sp-32); }
 .sf-side-row > .sf-count { position: absolute; top: var(--sp-4); right: var(--sp-16); text-decoration: none; background: var(--orange-tint); color: var(--orange); }
+/* On the lighter row that is open, orange on an orange tint is too weak. */
+.sf-side-row.on > .sf-count { background: var(--bg-side); }
 .sf-side-caret { width: 100%; color: var(--muted); border-radius: var(--r-small); }
 .sf-side-caret:hover { color: var(--text); background: var(--control); }
 .sf-side-pin { position: absolute; right: var(--sp-16); bottom: var(--sp-4); width: 22px; height: 16px; display: inline-grid; place-items: center; color: var(--muted); background: var(--control); border-radius: var(--r-small); opacity: 0; }
 .sf-side-pin:hover { color: var(--text); background: var(--control); }
 .sf-side-row:hover .sf-side-pin, .sf-side-pin:focus-visible, .sf-side-row:focus-within .sf-side-pin { opacity: 1; }
+/* The icons of the places are larger. */
+.sf-side .sf-caret svg { width: 12px; height: 12px; }
 .sf-side .sf-side-pin svg { width: 13px; height: 13px; }
 .sf-tree { font-size: var(--text-small); margin-bottom: var(--sp-4); }
 .sf-tree-pr { display: flex; align-items: flex-start; gap: var(--sp-4); padding-block: var(--sp-4); padding-right: var(--sp-8); border-radius: var(--r-small); }
@@ -58,9 +63,7 @@
   .sf-projects { --sf-elbow: calc(var(--sp-12) + var(--sp-4) / 2 + var(--lh) * var(--text-small) / 2); }
   .pane-resizer-side { display: none; }
   .sf .sf-projects input { min-height: 44px; font-size: var(--text-strong); }
-  /* Two lines for a name, as nothing shows a tooltip. The caret answers on the lead and the mark, 44 high. */
   .sf-side-row { padding-block: var(--sp-8); }
-  .sf-side-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
   /* The caret is 44 x 44 under the lead and the mark; its arrow stays in the lead, the mark is drawn over it and lets a touch through. */
   .sf-side-row > .sf-side-caret { grid-column: 1 / 3; grid-row: 1; height: 44px; margin-block: calc(-1 * var(--sp-8)); padding: var(--sp-8) var(--sp-16) 0 0; align-items: flex-start; }
   .sf-side-row > .sf-mark { grid-column: 2; grid-row: 1; pointer-events: none; }

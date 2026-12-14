@@ -18,6 +18,8 @@
 .sf-mark.moving { color: var(--accent); }
 .sf-mark.stopped { color: var(--red); }
 .sf-mark.done { color: var(--green); }
+.sf-caret { display: inline-flex; align-items: center; flex: none; }
+.sf-caret svg { display: block; fill: currentColor; }
 .sf-pill { display: inline-flex; align-items: center; min-height: 20px; font-size: var(--text-small); font-weight: 400; line-height: var(--lh-tight); border-radius: var(--r-full); padding: 0 var(--sp-8); background: var(--control); white-space: nowrap; }
 .sf-pill.you { background: var(--orange-tint); color: var(--orange); }
 .sf-pill.done { background: var(--green-tint); color: var(--green); }

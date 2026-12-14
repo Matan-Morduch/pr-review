@@ -14,6 +14,7 @@ import { useWaits } from '../../hub/useWaits'
 import { type Current, cutSection, DEEPEST, findProjects, firstFound, isOpen, mergedText, needsOf, needsText, type Pin, projectKey, projectOfCurrent, prSaid, prsText, railStyle, type Said, saidOfPrs, sectionOf, sideProject, type SideProject, sideTitle, topProjects, type ShownProject, type TreeAsk, treeOf, withInboxProjects } from './sideProjects'
 import { setQuery, toggleAll, toggleMerged, toggleOpen, useSideView } from './useSideView'
 import './projects.css'
+import { Caret } from '../ui/Caret'
 
 const nameOf = ({ ticket, title }: { ticket: string; title: string }) => (title === ticket || !title ? ticket : title)
 const linkOf = ({ ticket, untracked }: Pick<ShownProject, 'ticket' | 'untracked'>) => (untracked ? placeLink('inbox', { [FILTER_PARAM]: ticket }) : itemLink(featureId(ticket)))
@@ -28,7 +29,7 @@ const TreeView = memo(({ project, said, current, only = null, unfolded, mergedKe
       {tree.merged > 0 && (
         <li>
           <button type="button" className="sf-tree-merged" aria-expanded={!tree.folded} onClick={() => toggleMerged(mergedKey)} data-repeat>
-            <Mark tone="done" words="done" /> {tree.merged} merged <span aria-hidden="true">{tree.folded ? '▸' : '▾'}</span>
+            <Mark tone="done" words="done" /> {tree.merged} merged <Caret open={!tree.folded} />
           </button>
         </li>
       )}
@@ -101,7 +102,7 @@ const RowView = ({ favorite, mark, name, under, href, title, on, badge, open, on
       <span />
     ) : (
       <button type="button" className="sf-side-caret" aria-expanded={open} aria-label={`${open ? 'Hide' : 'Show'} the PRs of ${opens}`} onClick={onToggle} data-repeat>
-        {open ? '▾' : '▸'}
+        <Caret open={open} />
       </button>
     )}
     {mark}

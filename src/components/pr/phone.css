@@ -62,3 +62,7 @@
   .page .history-table .history-reason { min-width: 0; }
   .page .history-table td::before { position: absolute; left: 0; content: attr(data-label); color: var(--muted); }
 }
+@media (max-width: 800px) {
+  .banner .link-button { position: relative; }
+  .banner .link-button::before { content: ''; position: absolute; inset: -14px 0; }
+}

@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'rea
 import { matchingChoices, type PickChoice } from './choices'
 import { NamedTicket } from './ProjectPath'
 import './pickList.css'
+import { Caret } from './Caret'
 
 // One button that opens a searchable list. Meant for dozens of choices, where a chip or a menu line for each does not work.
 export const PickList = ({ label, trigger, choices, value, onPick, placeholder = 'Name or id', align = 'right' }: { label: string; trigger: ReactNode; choices: PickChoice[]; value?: string; onPick: (value: string) => unknown; placeholder?: string; align?: 'left' | 'right' }) => {
@@ -40,7 +41,7 @@ export const PickList = ({ label, trigger, choices, value, onPick, placeholder =
     <div ref={box} className="sf-menu">
       <button ref={button} type="button" className="sf-btn sf-pick" aria-label={label} aria-haspopup="listbox" aria-expanded={open} onClick={() => (open ? setOpen(false) : show())}>
         {trigger}
-        <span aria-hidden="true">▾</span>
+        <Caret />
       </button>
       {open && (
         <div className={`sf-pick-list ${align}`}>

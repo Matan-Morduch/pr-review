@@ -4,6 +4,7 @@ import { Btn, Mark, Menu, type Tone } from '../../factory/ui/kit'
 import './pr.css'
 import './phone.css'
 import './tabs.css'
+import { Caret } from '../../factory/ui/Caret'
 
 const TONE: Record<StateShape, Tone> = { 'needs-you': 'you', moving: 'moving', stopped: 'stopped', done: 'done', waiting: 'waiting' }
 
@@ -18,7 +19,7 @@ const SplitButton = ({ action, menu, onAction, disabled }: { action: PrStateActi
     <Btn look="primary" onClick={() => onAction(action.id)} disabled={disabled} title={action.hint}>
       {action.label}
     </Btn>
-    <Menu label="Other ways to approve" trigger="▾">
+    <Menu label="Other ways to approve" trigger={<Caret />}>
       {[action, ...menu].map((choice, at) => (
         <button key={choice.id} type="button" onClick={() => void onAction(choice.id)}>
           <span aria-hidden="true">{at === 0 ? '✓ ' : '   '}</span>

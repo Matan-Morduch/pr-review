@@ -10,7 +10,7 @@ const openRun = async (page) => {
   await page.locator('.sf-sheet').waitFor()
 }
 export const states = [
-  { name: 'activity-run', page: 'activity-now', act: openRun, checks: { edges: { of: '.sf-sheet > *' } } },
+  { name: 'activity-run', page: 'activity-now', act: openRun, checks: { edges: { of: '.sf-sheet > h2, .sf-sheet-body > *' } } },
   {
     name: 'activity-log-empty',
     page: 'activity-log',

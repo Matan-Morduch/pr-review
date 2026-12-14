@@ -53,8 +53,8 @@
 .console-claude .markdown-body { line-height: var(--lh-text); }
 .console-tools, .console-note { padding: 0 var(--sp-16); font-size: var(--text-small); color: var(--muted); background: transparent; }
 .console-item summary { display: flex; gap: var(--sp-8); align-items: center; min-width: 0; cursor: pointer; list-style: none; }
-.console-item summary::before { content: '▸'; color: var(--muted); }
-.console-item[open] > summary::before { content: '▾'; }
+.console-item summary::before { content: '›'; color: var(--muted); }
+.console-item[open] > summary::before { rotate: 90deg; }
 .console-item summary .chat-who { margin-bottom: 0; }
 .console-tools summary .muted, .console-gist { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .console-tools summary .muted { font: var(--text-code) var(--mono); }
