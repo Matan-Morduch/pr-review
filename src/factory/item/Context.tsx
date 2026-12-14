@@ -1,4 +1,4 @@
-import { type ClipboardEvent, useState } from 'react'
+import type { ClipboardEvent } from 'react'
 import { addWorkFile, runWorkStep, updateWork, workRawUrl, type WorkView } from '../../api'
 import { namedFile, pastedFiles } from '../../lib/pastedFiles'
 import { Btn } from '../ui/kit'
@@ -12,9 +12,9 @@ const asBase64 = (file: File): Promise<string> =>
     reader.readAsDataURL(file)
   })
 
-export const Context = ({ work, act }: { work: WorkView; act: (run: () => Promise<unknown>) => Promise<void> }) => {
+export const Context = ({ work, act }: { work: WorkView; act: (run: () => Promise<unknown>) => Promise<unknown> }) => {
   const [notes, setNotes] = useKept(`work:${work.id}`, 'notes', work.notes)
-  const [link, setLink] = useState('')
+  const [link, setLink] = useKept(`work:${work.id}`, 'link', '')
   const upload = (files: File[]) =>
     act(async () => {
       for (const [index, file] of files.entries()) {

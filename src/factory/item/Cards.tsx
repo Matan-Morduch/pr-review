@@ -3,9 +3,10 @@ import { updateWork, type WorkView } from '../../api'
 import { decisionsOf, type DecisionScope } from '../../work/decisions'
 import { WORK_ANSWERS } from '../../work/localText'
 import type { Audit, Question } from '../../work/work'
-import { Btn, Label, Pill, showToast } from '../ui/kit'
+import { Btn, Label, Pill, showToast, told } from '../ui/kit'
 import { Board } from './ReadingPanel'
 import { useKeptText } from './store'
+import { copyText } from '../../lib/copyText'
 
 // The same key as the old page, per scope.
 const draftKeyOf = (id: string, scope: DecisionScope) => (scope === 'clarify' ? id : `${id}:${scope}`)
@@ -15,7 +16,7 @@ const Card = ({ work, scope, question, place, saved }: { work: WorkView; scope: 
   const [own, setOwn] = useKeptText(WORK_ANSWERS, `${draftKeyOf(work.id, scope)}:${question.id}`, answer?.own ?? '')
   const [writing, setWriting] = useState(Boolean(own) && !answer?.choice)
   const board = work.design.find((candidate) => candidate.name === question.board)
-  const copy = () => navigator.clipboard.writeText(`${question.question}\n\n${question.options.map((option) => `${option.key}. ${option.label}`).join('\n')}`).then(() => showToast('Copied for Linear. Nothing was posted.'))
+  const copy = () => copyText(`${question.question}\n\n${question.options.map((option) => `${option.key}. ${option.label}`).join('\n')}`).then(() => showToast('Copied for Linear. Nothing was posted.'))
   const sent = answer !== null && answer.sentAt !== null
   const give = async (reply: { choice: string } | { own: string }) => {
     await updateWork(work.id, { scope, answer: { id: question.id, ...reply } })
@@ -40,7 +41,7 @@ const Card = ({ work, scope, question, place, saved }: { work: WorkView; scope: 
             aria-checked={!writing && answer?.choice === option.key}
             onClick={() => {
               setWriting(false)
-              void give({ choice: option.key })
+              void told(() => give({ choice: option.key }))
             }}
           >
             <i aria-hidden />

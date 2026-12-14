@@ -2,23 +2,29 @@ import { useState } from 'react'
 import { checkWaitsNow, pingSupport, startWait, stopWait, waitAgainFor } from '../../api'
 import { DEFAULT_WAIT_DAYS, type Wait } from '../../hub/waits'
 import { Btn, Sheet, showToast } from '../ui/kit'
+import { useKept } from './store'
+import { copyText } from '../../lib/copyText'
 
 type Run = (work: () => Promise<unknown>) => Promise<void>
 
 const WaitForm = ({ ticket, wait, run, onClose }: { ticket: string; wait: Wait | null; run: Run; onClose: () => void }) => {
-  const [reason, setReason] = useState(wait?.reason ?? '')
-  const [thread, setThread] = useState(wait?.thread ?? '')
-  const [days, setDays] = useState(String(DEFAULT_WAIT_DAYS))
+  const [reason, setReason] = useKept(`wait:${ticket}`, 'reason', wait?.reason ?? '')
+  const [thread, setThread] = useKept(`wait:${ticket}`, 'thread', wait?.thread ?? '')
+  const [days, setDays] = useKept(`wait:${ticket}`, 'days', String(DEFAULT_WAIT_DAYS))
   const [onTicket, setOnTicket] = useState(wait?.onTicket ?? true)
   const count = Number(days)
+  const leave = () => {
+    for (const forget of [setReason, setThread, setDays]) forget('')
+    onClose()
+  }
   return (
     <Sheet
       title="Wait for an answer"
       onClose={onClose}
       actions={
         <>
-          <Btn onClick={onClose}>Cancel</Btn>
-          <Btn look="primary" disabled={!reason.trim() || !(count >= 1 && count <= 60)} onClick={() => run(() => startWait({ ticket, reason: reason.trim(), thread: thread.trim(), days: count, onTicket })).then(onClose)}>
+          <Btn onClick={leave}>Cancel</Btn>
+          <Btn look="primary" disabled={!reason.trim() || !(count >= 1 && count <= 60)} onClick={() => run(() => startWait({ ticket, reason: reason.trim(), thread: thread.trim(), days: count, onTicket })).then(leave)}>
             Wait
           </Btn>
         </>
@@ -45,21 +51,25 @@ const WaitForm = ({ ticket, wait, run, onClose }: { ticket: string; wait: Wait |
 }
 
 const Ping = ({ wait, run, onClose }: { wait: Wait; run: Run; onClose: () => void }) => {
-  const [text, setText] = useState(wait.ping ?? '')
-  const copy = () => navigator.clipboard.writeText(text).then(() => showToast('The ping is copied. Paste it where you asked.'))
+  const [text, setText] = useKept(`wait:${wait.ticket}`, 'ping', wait.ping ?? '')
+  const leave = () => {
+    setText('')
+    onClose()
+  }
+  const copy = () => copyText(text).then(() => showToast('The ping is copied. Paste it where you asked.'))
   return (
     <Sheet
       title="No answer yet"
       onClose={onClose}
       actions={
         <>
-          <Btn onClick={() => run(() => stopWait(wait.ticket)).then(onClose)}>Stop waiting</Btn>
-          <Btn onClick={() => run(() => waitAgainFor(wait.ticket, DEFAULT_WAIT_DAYS)).then(onClose)}>Wait {DEFAULT_WAIT_DAYS} more days</Btn>
+          <Btn onClick={() => run(() => stopWait(wait.ticket)).then(leave)}>Stop waiting</Btn>
+          <Btn onClick={() => run(() => waitAgainFor(wait.ticket, DEFAULT_WAIT_DAYS)).then(leave)}>Wait {DEFAULT_WAIT_DAYS} more days</Btn>
           <Btn look={wait.thread ? 'plain' : 'primary'} disabled={!text.trim()} onClick={copy}>
             Copy the ping
           </Btn>
           {wait.thread && (
-            <Btn look="primary" disabled={!text.trim()} onClick={() => run(() => pingSupport(wait.ticket, text.trim())).then(onClose)}>
+            <Btn look="primary" disabled={!text.trim()} onClick={() => run(() => pingSupport(wait.ticket, text.trim())).then(leave)}>
               Send the ping
             </Btn>
           )}

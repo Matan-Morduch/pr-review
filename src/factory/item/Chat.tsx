@@ -86,7 +86,17 @@ export const Chat = ({ chat, ticket, work, jobs, wide, setWide, reload, focus, c
       setFailure(error instanceof Error ? error.message : String(error))
     }
   }
-  const written = (send: () => Promise<unknown>) => guarded(() => send().then(() => setDraft('')))
+  const latest = useRef(draft)
+  latest.current = draft
+  const sending = useRef(false)
+  // The keys do not go through a button, so this is what keeps a second press from sending twice. What you write meanwhile stays.
+  const written = async (send: () => Promise<unknown>) => {
+    if (sending.current) return
+    sending.current = true
+    const sent = draft
+    await guarded(() => send().then(() => latest.current === sent && setDraft('')))
+    sending.current = false
+  }
   const send = () => {
     const aside = btwQuestion(draft.trim())
     if (aside && target) return written(() => askBtw(target, aside))

@@ -58,6 +58,7 @@ import { reachedSteps } from '../hub/agentSteps'
 import { BuildPanel, useBuildRows } from './BuildPanel'
 import { FeatureStages } from './FeatureStages'
 import { OrchestratorPanel } from '../hub/OrchestratorPanel'
+import { copyText } from '../lib/copyText'
 import { sharedThread } from './lead'
 import { BtwPanel } from '../components/BtwPanel'
 import { BtwHint } from '../components/BtwHint'
@@ -1256,7 +1257,7 @@ const ClarifyView = ({ item, act, step }: { item: WorkView; act: (work: () => Pr
                 <button
                   className="link-button"
                   title="Copies the question for a Linear comment; nothing is posted"
-                  onClick={() => void navigator.clipboard?.writeText(`${question.question}\n\n${question.options.map((option) => `${option.key}. ${option.label}`).join('\n')}`)}
+                  onClick={() => void copyText(`${question.question}\n\n${question.options.map((option) => `${option.key}. ${option.label}`).join('\n')}`)}
                 >
                   Copy to ask in Linear
                 </button>

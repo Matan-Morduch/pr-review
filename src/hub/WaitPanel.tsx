@@ -8,6 +8,7 @@ import { DEFAULT_WAIT_DAYS, type Wait, waitNote } from './waits'
 import { setWaits } from './useWaits'
 import { useTopic } from '../lib/stream/useTopic'
 import '../work/work.css'
+import { copyText } from '../lib/copyText'
 
 const POLL_MS = 60_000
 
@@ -70,7 +71,7 @@ const PingCard = ({ wait, act }: { wait: Wait; act: (work: () => Promise<WaitsVi
       <textarea className="wk-editor wk-reply" value={text} onChange={(event) => setText(event.target.value)} rows={3} aria-label="Ping for support" />
       <div className="wk-actions">
         {!wait.thread ? (
-          <button className="btn btn-primary" disabled={!text.trim()} onClick={() => void navigator.clipboard?.writeText(text)} title="No thread is set, so the app cannot post it: paste it where you asked support">
+          <button className="btn btn-primary" disabled={!text.trim()} onClick={() => void copyText(text)} title="No thread is set, so the app cannot post it: paste it where you asked support">
             Copy the ping
           </button>
         ) : !sure ? (

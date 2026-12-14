@@ -8,6 +8,7 @@ import type { Finding } from '../itemBug'
 import type { ItemAction, ItemTone } from '../itemTypes'
 import { Btn, Group, Label, Pill, Row, Sheet } from '../ui/kit'
 import { useKept } from './store'
+import { copyText } from '../../lib/copyText'
 
 const WaysForward = ({ finding, act }: { finding: Finding; act: (action: ItemAction) => unknown }) => {
   const way = (label: string, name: ItemAction['do'], data?: Record<string, string>) => <Btn onClick={() => act({ label, do: name, ...(data ? { data } : {}) })}>{label}</Btn>
@@ -140,7 +141,7 @@ export const DraftSheet = ({ work, onClose, saved }: { work: WorkView; onClose: 
 
 const STEP_TONE: Record<string, ItemTone> = { done: 'done', now: 'moving', failed: 'stopped', waiting: 'you', next: 'waiting' }
 
-export const TaskPlan = ({ work, saved, act }: { work: WorkView; saved: () => Promise<void>; act: (run: () => Promise<unknown>) => Promise<void> }) => {
+export const TaskPlan = ({ work, saved, act }: { work: WorkView; saved: () => Promise<void>; act: (run: () => Promise<unknown>) => Promise<unknown> }) => {
   const [edits, setEdits] = useKept(`work:${work.id}`, 'plan-edits', '')
   const task = work.task
   if (!task) return null
@@ -194,7 +195,7 @@ export const TaskPlan = ({ work, saved, act }: { work: WorkView; saved: () => Pr
             {asked.command}
           </pre>
           <div className="sf-card-actions">
-            <Btn onClick={() => navigator.clipboard.writeText(`cd ${asked.cwd} && ${asked.command}`)}>Copy</Btn>
+            <Btn onClick={() => copyText(`cd ${asked.cwd} && ${asked.command}`)}>Copy</Btn>
             <Btn disabled={run?.status === 'running'} onClick={() => runAsYou(work.id).then(saved)}>
               {run?.status === 'running' ? 'Running…' : `Run it for me on ${work.machineName}`}
             </Btn>

@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { timeAgo } from '../../lib/time'
 import { openPage } from '../../lib/pageHistory'
+import { createGate, runGated } from '../../lib/actionGate'
 import { keyPressed } from '../../lib/settings'
 import { refreshDesk, showInbox, useDesk } from '../../hub/useDesk'
 import { snoozeChoices, snoozeNote } from '../../hub/snooze'
@@ -175,6 +176,8 @@ export const InboxPage = () => {
   const [allFresh, setAllFresh] = useState(false)
   const [picking, setPicking] = useState<InboxRow | null>(null)
 
+  const [gate] = useState(() => createGate())
+
   const rows = [...(view?.blocked ?? []), ...(view?.fresh ?? [])]
   const projects = useMemo(() => [...new Set(rows.flatMap((row) => (row.project ? [row.project] : [])))].sort(), [view])
   const picked = project && projects.includes(project) ? project : null
@@ -220,6 +223,7 @@ export const InboxPage = () => {
       if (document.querySelector('[role="dialog"]')) return
       const position = walk.findIndex((row) => row.key === at)
       const row = walk[position]
+      const isWalk = keyPressed('inboxDown', event, 'never') || keyPressed('inboxUp', event, 'never')
       const step = keyPressed('inboxDown', event, 'never')
         ? () => setAt(walk[Math.min(walk.length - 1, position + 1)]?.key ?? null)
         : keyPressed('inboxUp', event, 'never')
@@ -229,10 +233,11 @@ export const InboxPage = () => {
             : row && keyPressed('deskSnooze', event, 'never')
               ? () => void snooze(row, snoozeChoices(new Date())[0].until, '1 hour')
               : row && event.key === 'Enter' && document.activeElement === document.body
-                ? () => void act(row, row.primary)
+                ? () => void runGated(gate, () => act(row, row.primary))
                 : null
       if (!step) return
       event.preventDefault()
+      if (row && !isWalk && event.repeat) return
       step()
     }
     window.addEventListener('keydown', onKey)

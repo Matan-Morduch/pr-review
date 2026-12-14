@@ -4,6 +4,7 @@ import { failedRows } from '../rowRun'
 import type { ItemDetail } from '../itemTypes'
 import { call, useResource } from '../shell/api'
 import { Btn, Pill, Segmented, Sheet } from '../ui/kit'
+import { readKept, saveKept } from './store'
 import { RESULT_TONE, resultText, useSheetKey } from './sheets'
 
 interface Answer {
@@ -17,7 +18,11 @@ export const CloseSheet = ({ item, onClose, onDone, openReport }: { item: ItemDe
   const key = useSheetKey('close')
   const [outcome, setOutcome] = useState<Outcome>('fixed')
   const [picked, setPicked] = useState<Record<string, boolean>>({})
-  const [reply, setReply] = useState<string | null>(null)
+  const [reply, setReply] = useState<string | null>(() => readKept(item.id, 'close-reply') || null)
+  const write = (text: string) => {
+    setReply(text)
+    saveKept(item.id, 'close-reply', text)
+  }
   const [rows, setRows] = useState<CloseRow[] | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const answer = useResource<Answer>(`/item/close?${new URLSearchParams({ id: item.id, key, outcome })}`, 1000)
@@ -39,6 +44,7 @@ export const CloseSheet = ({ item, onClose, onDone, openReport }: { item: ItemDe
     }
   }
   const leave = async () => {
+    if (finished) saveKept(item.id, 'close-reply', '')
     onClose()
     await onDone()
   }
@@ -55,7 +61,7 @@ export const CloseSheet = ({ item, onClose, onDone, openReport }: { item: ItemDe
         ) : (
           <>
             <Btn onClick={leave}>Not yet</Btn>
-            <Btn look="primary" disabled={run?.running === true || !rows || (!run && !shown.some(isOn))} onClick={start}>
+            <Btn look="primary" disabled={run?.running === true || (!run && !answer.data?.rows) || (!run && !shown.some(isOn))} onClick={start}>
               {run?.running ? 'Closing…' : failed.length > 0 ? `Retry ${failed.length} failed` : 'Close it'}
             </Btn>
           </>
@@ -84,7 +90,7 @@ export const CloseSheet = ({ item, onClose, onDone, openReport }: { item: ItemDe
       {!run && shown.some((row) => row.id === 'reply' && isOn(row)) && (
         <label className="sf-field">
           <span className="sf-muted">The reply, posted as you</span>
-          <textarea value={text} rows={3} onChange={(event) => setReply(event.target.value)} />
+          <textarea value={text} rows={3} onChange={(event) => write(event.target.value)} />
         </label>
       )}
       {answer.data?.ticketState && !run && <span className="sf-muted">Ticket state checked just now: {answer.data.ticketState}</span>}

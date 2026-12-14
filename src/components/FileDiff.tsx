@@ -23,6 +23,7 @@ import { type SourceRef, useFileSource } from './useFileSource'
 import { useHighlighted } from './useHighlighted'
 import { MarkdownDoc } from './Markdown'
 import { isMarkdownPath, newTextOf, setMarkdownView, useMarkdownView } from '../lib/markdownView'
+import { copyText } from '../lib/copyText'
 
 export type DragMode = 'view' | 'unview'
 
@@ -342,7 +343,7 @@ export const FileDiff = memo(function FileDiff({
   }
 
   const copyPath = () => {
-    void navigator.clipboard.writeText(file.path).then(() => {
+    void copyText(file.path).then(() => {
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1500)
     })

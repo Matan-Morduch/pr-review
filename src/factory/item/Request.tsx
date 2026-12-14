@@ -14,7 +14,7 @@ interface Props {
   project: string
   jobs: JobView[]
   ask: (request: JobRequest) => unknown
-  act: (work: () => Promise<unknown>) => Promise<void>
+  act: (work: () => Promise<unknown>) => Promise<unknown>
 }
 
 // An improvement somebody asked for in Slack: what is asked, what Claude thinks of it, and what else you can do with it.
