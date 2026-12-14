@@ -1,4 +1,4 @@
-import { type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import { type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { ActionButton } from '../../components/ActionButton'
 import './kit.css'
@@ -241,12 +241,20 @@ export const Sheet = ({ title, children, actions, onClose, wide }: { title: stri
 
 export const Menu = ({ label = 'More', trigger = '⋯', children }: { label?: string; trigger?: ReactNode; children: ReactNode }) => {
   const [open, setOpen] = useState(false)
+  const [toRight, setToRight] = useState(false)
   const box = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!open) return
     const close = (event: MouseEvent) => !box.current?.contains(event.target as Node) && setOpen(false)
     document.addEventListener('mousedown', close)
     return () => document.removeEventListener('mousedown', close)
+  }, [open])
+  // Opens to the left of its button, unless that runs off the screen, as on a phone where the button sits on the left.
+  useLayoutEffect(() => {
+    if (!open) return setToRight(false)
+    const edge = list.current?.getBoundingClientRect().left
+    if (edge !== undefined && edge < 0) setToRight(true)
   }, [open])
   return (
     <div ref={box} className="sf-menu" onKeyDown={(event) => event.key === 'Escape' && open && (event.stopPropagation(), setOpen(false))}>
@@ -254,7 +262,7 @@ export const Menu = ({ label = 'More', trigger = '⋯', children }: { label?: st
         {trigger}
       </button>
       {open && (
-        <div className="sf-menu-list" onClick={() => setOpen(false)}>
+        <div ref={list} className={toRight ? 'sf-menu-list to-right' : 'sf-menu-list'} onClick={() => setOpen(false)}>
           {children}
         </div>
       )}

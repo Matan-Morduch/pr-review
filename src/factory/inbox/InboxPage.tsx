@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { setUrlParams, useUrlParam } from '../../lib/urlParam'
 import { timeAgo } from '../../lib/time'
 import { openPage } from '../../lib/pageHistory'
@@ -22,6 +22,8 @@ import { Notices } from './NoticesList'
 import { SnoozeSheet } from './SnoozeSheet'
 import { choiceOf, countText, FILTER_PARAM, headerText, NO_PROJECT, projectChoices } from './projectFilter'
 import { awayNews, awayText, readVisit, visitNow } from './away'
+import { stayAt } from './selection'
+import { saidAfter } from './rowSaid'
 import './inbox.css'
 
 type MarkAction = 'clear' | 'unclear' | 'snooze' | 'unsnooze' | 'mute' | 'unmute'
@@ -205,6 +207,14 @@ export const InboxPage = () => {
   const snoozed = (view?.later.snoozed ?? []).filter(inProject)
   const muted = (view?.later.muted ?? []).filter(inProject)
   const walk = [...blocked, ...shownFresh]
+  const walkKeys = walk.map((row) => row.key).join('\n')
+  const walked = useRef<string[]>([])
+  useEffect(() => {
+    const before = walked.current
+    const keys = walkKeys ? walkKeys.split('\n') : []
+    walked.current = keys
+    setAt((current) => stayAt(before, keys, current))
+  }, [walkKeys])
 
   const mark = async (row: InboxRow, action: MarkAction, extra: MarkExtra = {}) => {
     const next = await call<InboxView>('/inbox/mark', { key: row.key, signature: row.signature, action, ...extra })
@@ -226,8 +236,7 @@ export const InboxPage = () => {
     if (action.kind === 'answer' && action.request) return setAnswering(answering === row.key ? null : row.key)
     if (action.kind !== 'request' || !action.request) return action.href && openPage(action.href)
     try {
-      await call(action.request.path.replace(/^\/api/, ''), action.request.body ?? {}, action.request.method)
-      showToast(`${action.label}: done`)
+      showToast(saidAfter(action.label, await call(action.request.path.replace(/^\/api/, ''), action.request.body ?? {}, action.request.method)))
       await reload()
     } catch (failure) {
       showToast(failure instanceof Error ? failure.message : String(failure))

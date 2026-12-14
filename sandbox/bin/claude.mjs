@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync } from 'node:fs'
+import { appendFileSync, mkdirSync, realpathSync } from 'node:fs'
 import path from 'node:path'
 import { changed } from './changes.mjs'
 import { answerTo, push } from './made-up.mjs'
@@ -17,9 +17,11 @@ const found = readJson('answers.json', []).find((entry) => new RegExp(entry.matc
 const reply = found ?? { text: 'Sandbox Claude: nothing is set up for this question, so this is a made-up answer.' }
 log({ to: 'claude', cwd: process.cwd(), sessionId, args: args.filter((arg) => arg !== '-p'), prompt: prompt.slice(0, 20000), matched: found?.match ?? null })
 
-const folder = path.join(process.env.HOME, '.claude', 'projects', process.cwd().replace(/[^A-Za-z0-9]/g, '-'))
+// The folder as the shell names it: on a Mac /tmp is /private/tmp, and the seed names the session by /tmp.
+const here = process.env.PWD && path.isAbsolute(process.env.PWD) && realpathSync(process.env.PWD) === process.cwd() ? process.env.PWD : process.cwd()
+const folder = path.join(process.env.HOME, '.claude', 'projects', here.replace(/[^A-Za-z0-9]/g, '-'))
 mkdirSync(folder, { recursive: true })
-const keep = (entry) => appendFileSync(path.join(folder, `${sessionId}.jsonl`), `${JSON.stringify({ sessionId, cwd: process.cwd(), timestamp: new Date().toISOString(), ...entry })}\n`)
+const keep = (entry) => appendFileSync(path.join(folder, `${sessionId}.jsonl`), `${JSON.stringify({ sessionId, cwd: here, timestamp: new Date().toISOString(), ...entry })}\n`)
 const say = (message) => console.log(JSON.stringify(message))
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
