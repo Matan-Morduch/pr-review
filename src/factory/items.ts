@@ -1,7 +1,7 @@
 import { titleOf } from '../work/work'
 import { alertId, type ItemIds, type KnownItem } from './ids'
 import { alertParts, bugParts, type BugParts, findingParts } from './itemBug'
-import { barOf, featureParts, type FeatureParts, waitCandidate, waitingReviewsOf } from './itemFeature'
+import { barOf, featureParts, type FeatureParts, stackPrs, waitCandidate, waitingReviewsOf } from './itemFeature'
 import { type BugPr, type Candidate, type ChildItem, type ChildStage, type ItemDetail, type ItemGroup, type ItemTone, type NextMove, type WorkItemView, type WorkKindName } from './itemTypes'
 import { bugTicketsOf, cardOfBug, findingsOf, prFactsOf, ticketIn, type WorkFacts, type World, worldIds } from './itemWorld'
 import { stageOfWork, workCandidate } from './itemWork'
@@ -127,7 +127,7 @@ export const readItems = (world: World): Items => {
       const found = !known.ticket
       if (!parts.finished) openBug = true
       // A dev-test finding is already one line for the whole report.
-      if (parts.candidate && !found) candidates.push({ ...parts.candidate, what: known.ticket && !parts.candidate.what.includes(known.ticket) ? `${parts.candidate.what} · ${known.ticket}` : parts.candidate.what, ...openingOf(parts.candidate, known.id) })
+      if (parts.candidate && !found) candidates.push({ ...parts.candidate, what: known.ticket && !parts.candidate.what.includes(known.ticket) ? `${parts.candidate.what} · ${known.ticket}` : parts.candidate.what, sub: [titleOfKnown(known), parts.candidate.sub].filter(Boolean).join(' · '), ...openingOf(parts.candidate, known.id) })
       return [childOf(known, parts, titleOfKnown(known), !parts.finished && parts.stage === 'understand')]
     })
     return { children, candidates, openBug }
@@ -346,6 +346,7 @@ export const readItems = (world: World): Items => {
         rows: parts.feature.rows,
         independent: parts.feature.independent,
         behind: parts.feature.plan.length > 0 ? { plan: parts.feature.plan, repo: project?.prs[0]?.repo ?? repo } : null,
+        fixPrs: project ? project.prs.filter((pr) => pr.state !== 'closed').length - stackPrs(project).length : 0,
         children: parts.children,
         tickets: (project?.tickets ?? []).map((ticket) => ({ id: ticket.id, title: ticket.title, state: ticket.state, stateType: ticket.stateType, url: ticket.url, bug: ticket.bug === true })),
         prs: prsOfBug(known),

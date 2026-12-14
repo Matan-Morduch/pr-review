@@ -97,6 +97,18 @@ describe('a stack of 7', () => {
     ])
   })
 
+  test('a PR on a merged one is not called behind its parent', () => {
+    const onMerged = seven.map((entry) => (entry.number === 2 ? { ...entry, status: 'ready' as const, onMergedParent: true } : { ...entry, behindParent: false }))
+    expect(item({ projects: [project(onMerged)] }).behind?.plan[0]).toMatchObject({ label: 'S2 #2', merged: true })
+    expect(found.behind?.plan[0].merged).toBe(false)
+  })
+
+  test('the stack and the fixes of its bugs together are the PRs the sidebar counts', () => {
+    const withFix = [...seven, pr(8, { bug: true, tickets: ['AB-9'] })]
+    const both = item({ projects: [project(withFix, [ticket('AB-9', { bug: true })])] })
+    expect([both.rows.length, both.fixPrs]).toEqual([7, 1])
+  })
+
   test('a PR in the merge queue is brought up to date by the queue', () => {
     const queued = seven.map((entry) => (entry.number === 2 ? { ...entry, onMergedParent: true } : entry))
     const plan = item({ projects: [project(queued)] })

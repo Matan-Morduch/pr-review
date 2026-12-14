@@ -196,6 +196,7 @@ await scene('40 projects: 12 and Show all, and a tree of 48 PRs opens in under 1
 await scene('the same tree on the project: status, size, one button per row', async () => {
   await go('/?item=feature:ANCR-5737')
   await see('Stack · 7 PRs')
+  await see(/In Progress in Linear/, page.locator('.sf-item-head'))
   const depth = (number) => row_(number).evaluate((element) => Number(getComputedStyle(element).getPropertyValue('--depth')))
   if ((await depth(14738)) <= (await depth(14737))) throw new Error('S4 does not sit under S3')
   await see(/#14737 · \+\d+/, row_(14737))
@@ -205,6 +206,15 @@ await scene('the same tree on the project: status, size, one button per row', as
 await scene('Tickets puts the Linear tickets, with their state, between the project and its PRs', async () => {
   await stack.getByRole('switch', { name: 'Show the tickets' }).click()
   await see(/Ready for QA · 1 PR · 1 merged/, stack.locator('.sf-ticket-head', { hasText: 'ANCR-5790' }))
+  await stack.getByRole('switch', { name: 'Show the tickets' }).click()
+})
+await scene('By stage needs no tickets, so their switch is gone; what is merged comes last in the tree', async () => {
+  await stack.getByRole('button', { name: 'By stage' }).click()
+  await stack.getByRole('switch', { name: 'Show the tickets' }).waitFor({ state: 'hidden' })
+  await stack.getByRole('button', { name: 'Tree' }).click()
+  await stack.getByRole('switch', { name: 'Show the tickets' }).click()
+  const heads = await stack.locator('.sf-ticket-head').allInnerTexts()
+  if (!/merged/.test(heads.at(-1) ?? '') || /· 1 PR · 1 merged/.test(heads[0] ?? '')) throw new Error(`order: ${heads.join(' | ')}`)
   await stack.getByRole('switch', { name: 'Show the tickets' }).click()
 })
 await scene('filter by status: a PR whose parent is hidden hangs under the nearest one shown', async () => {

@@ -13,11 +13,13 @@ import { sharedThread } from '../../work/lead'
 import { IDEA_OPENING, STEP_LABEL } from '../../work/work'
 import type { SessionHealth } from '../itemTimeline'
 import { readable } from '../runText'
+import { readableSessionLines } from '../../work/sessionsView'
 import { useResource } from '../shell/api'
 import { Btn } from '../ui/kit'
 import { LeadAsks } from './LeadAsksPanel'
 import { firstSentence } from '../../lib/firstSentence'
 import type { StackRow } from '../itemTypes'
+import { sessionAge } from './sessionAge'
 import { sinceThen } from './sinceThen'
 import { splitStep } from './chatLines'
 import { chatDraft, useKept, useKeptText } from './store'
@@ -64,7 +66,8 @@ const LATEST = 6
 // What the header has room for; the tooltip says it in full.
 const ROLE = { work: 'Claude', lead: 'Lead', project: 'Lead', bug: 'Claude' } as const
 
-const ageOf = (since: string) => timeAgo(since).replace(/ ago$/, '')
+
+const spoken = (text: string) => readableSessionLines(readable(text))
 
 export const Chat = ({ chat, ticket, work, jobs, wide, setWide, reload, focus, rows, context }: { chat: ItemChat; ticket: string | null; work: WorkView | null; jobs: JobView[]; wide: boolean; setWide: (wide: boolean) => void; reload: () => Promise<void>; focus: number; rows: readonly StackRow[]; context?: string }) => {
   const onProject = chat.via === 'lead' || chat.via === 'project'
@@ -150,7 +153,7 @@ export const Chat = ({ chat, ticket, work, jobs, wide, setWide, reload, focus, r
     if (draft.trim()) void go()
   }
   const health = chat.health
-  const place = [chat.machine, health?.percent != null ? `context ${health.percent}%` : '', health ? `${ageOf(health.since)} old` : ''].filter(Boolean)
+  const place = [chat.machine, health?.percent != null ? `context ${health.percent}%` : '', health ? sessionAge(health.since) : ''].filter(Boolean)
   const shown = whole ? all : all.slice(-LATEST)
   const last = all.at(-1)
   const canRefresh = chat.via === 'lead' && chat.work !== null
@@ -191,7 +194,7 @@ export const Chat = ({ chat, ticket, work, jobs, wide, setWide, reload, focus, r
           <li key={line.id} className={[line.me && !line.app ? (STEPS.has(line.text) ? 'sf-step' : 'me') : '', line.failed ? 'failed' : ''].filter(Boolean).join(' ')} title={timeAgo(line.at)}>
             {line.side && <small>side question · </small>}
             {line.app && <small>the app · </small>}
-            {line.me && !line.app ? line.text : <MarkdownDoc text={readable(line.text)} />}
+            {line.me && !line.app ? line.text : <MarkdownDoc text={spoken(line.text)} />}
             {!line.me && sinceThen(line.text, line.at, rows) && <p className="sf-chat-since">{sinceThen(line.text, line.at, rows)}</p>}
             {!line.me && <small className="sf-muted">{timeAgo(line.at)}</small>}
             {line.asks && chat.project && <LeadAsks project={chat.project} message={line.asks} busy={running} act={guarded} />}
@@ -243,7 +246,7 @@ export const Chat = ({ chat, ticket, work, jobs, wide, setWide, reload, focus, r
       {last && (
         <div className="sf-chat-last sf-row-detail">
           {last.me ? 'You: ' : ''}
-          {firstSentence(readable(last.text))} · {timeAgo(last.at)}
+          {firstSentence(spoken(last.text))} · {timeAgo(last.at)}
         </div>
       )}
     </aside>

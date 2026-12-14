@@ -181,7 +181,9 @@ export interface WorkItemView {
 export interface ItemDetail extends WorkItemView {
   rows: StackRow[]
   independent: string[][]
-  behind: { plan: { label: string; number: number; onto: string }[]; repo: string } | null
+  behind: { plan: { label: string; number: number; onto: string; merged: boolean }[]; repo: string } | null
+  // Pull requests of the project that fix its bugs. They belong to the bugs, so the stack leaves them out.
+  fixPrs: number
   children: ChildItem[]
   tickets: TicketRow[]
   prs: BugPr[]

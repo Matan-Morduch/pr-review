@@ -131,11 +131,12 @@ const workRows = (item: WorkItem): TimelineRow[] => {
   ]
 }
 
-const eventRow = (event: EventRow): TimelineRow => ({
+const eventRow = (event: EventRow, nameOf: (event: EventRow) => string = () => ''): TimelineRow => ({
   id: `event:${event.id}`,
   at: event.at,
-  tone: 'done',
+  tone: event.type === 'job.failed' ? 'stopped' : 'done',
   text: event.text,
+  ...(nameOf(event) ? { detail: nameOf(event) } : {}),
   by: event.by,
   ...(event.undo ? { undo: event.id, undoneAt: event.undoneAt, ...(policyOfEvent(event) ? { policy: policyOfEvent(event) ?? undefined } : {}) } : {}),
   ...(event.pr ? { action: prOfEvent(event.pr) } : event.url ? { action: openLink(event.url) } : {}),
@@ -181,9 +182,16 @@ export const timelineOf = (world: World, view: ItemDetail, events: readonly Even
         ...(wait.reply ? [{ id: `answer:${wait.reply.at}`, at: wait.reply.at, tone: 'you' as const, text: `${wait.reply.who} answered`, detail: wait.reply.text, by: 'app' as const, ...(wait.thread ? { action: openLink(wait.thread, 'Open the thread') } : {}) }] : []),
       ]
     : []
+  // A line that has only a number says the name under it.
+  const nameOf = (event: EventRow): string => {
+    if (event.pr) return shortPrTitle(prs.find((pr) => `${pr.repo}#${pr.number}`.toLowerCase() === event.pr?.toLowerCase())?.title ?? '')
+    const named = (event.text.match(/[A-Z][A-Z0-9]*-\d+/g) ?? []).find((id) => id !== view.ticket)
+    const name = named ? (view.children.find((child) => child.ticket === named)?.title ?? view.tickets.find((ticket) => ticket.id === named)?.title ?? '') : ''
+    return event.text.includes(name) ? '' : name
+  }
   // A job has a row of its own, which also knows its video and what to do next.
   const shown = new Set(jobs.map((job) => job.id))
-  const said = events.filter((event) => isMine(event) && !(event.type.startsWith('job.') && shown.has(String(event.data?.job)))).map(eventRow)
+  const said = events.filter((event) => isMine(event) && !(event.type.startsWith('job.') && shown.has(String(event.data?.job)))).map((event) => eventRow(event, nameOf))
   // Newer log lines are events too, word for word; older ones exist only in the log.
   const known = new Set(said.map((row) => `${minute(row.at)} ${row.text}`))
   const logged = log.filter((entry) => worthShowing(entry) && isMine({ ticket: entry.ticket, text: entry.text })).filter((entry) => ![-1, 0, 1].some((off) => known.has(`${minute(entry.at) + off} ${entry.text}`)))

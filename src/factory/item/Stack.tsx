@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { startOrQueueClaudeRun } from '../../api'
 import { restackPrompt } from '../../hub/prompts'
 import { useHub } from '../../hub/useHub'
-import { keepingPrs } from '../../hub/hub'
+import { type HubPr, keepingPrs, type RestackStep } from '../../hub/hub'
 import { call } from '../shell/api'
 import type { ItemAction, ItemDetail, RowFilter, StackRow, TicketRow } from '../itemTypes'
 import { ROW_FILTERS, STAGE_LABEL, STAGES } from '../itemTypes'
@@ -47,6 +47,20 @@ const depthsOf = (rows: StackRow[]): Map<string, number> => {
   return new Map(rows.map((row) => [row.id, depth(row, new Set())]))
 }
 
+// The PRs of one ticket come from several places in the stack. Alone they read as a small tree of their own, lowest number first.
+export const ownTree = (rows: StackRow[]): StackRow[] => {
+  const inOrder = [...rows].sort((left, right) => (left.number ?? Number.MAX_SAFE_INTEGER) - (right.number ?? Number.MAX_SAFE_INTEGER))
+  const here = new Set(rows.map((row) => `${row.repo}#${row.number}`))
+  const roots = inOrder.filter((row) => row.parent === null || !here.has(`${row.repo}#${row.parent}`))
+  const placed = new Set<string>()
+  const walk = (row: StackRow): StackRow[] => {
+    if (placed.has(row.id)) return []
+    placed.add(row.id)
+    return [row, ...inOrder.filter((child) => row.number !== null && child.repo === row.repo && child.parent === row.number).flatMap(walk)]
+  }
+  return [...roots, ...inOrder].flatMap(walk)
+}
+
 export const shownRows = (rows: StackRow[], on: ReadonlySet<RowFilter>): StackRow[] => {
   if (on.size === 0) return rows
   const numbered = rows.map((row) => ({ ...row, number: row.number ?? -1 }))
@@ -82,22 +96,47 @@ const TicketGroup = ({ ticket, rows, item, act }: { ticket: string | null; rows:
   )
 }
 
+interface Session {
+  ref: string
+  target: { cwd: string; sessionId: string; started: boolean }
+}
+
+const numberOf = (ref: string) => `#${ref.split('#')[1]}`
+
+// Where the update can run: the session of the parent, else of a PR that moves. A merged parent may have lost its checkout, so it comes last.
+export const sessionRefs = (steps: readonly RestackStep<Pick<HubPr, 'repo' | 'number'>>[]): string[] => {
+  const root = steps[0]?.onto
+  if (!root) return []
+  const moving = steps.map((step) => step.pr)
+  return (steps[0].ontoMerged ? [...moving, root] : [root, ...moving]).map((pr) => `${pr.repo}#${pr.number}`)
+}
+
 const PlanSheet = ({ item, onClose }: { item: ItemDetail; onClose: () => void }) => {
   const { hub, refresh } = useHub()
   const project = hub?.projects.find((candidate) => candidate.ticket === item.ticket)
   const steps = project ? updatePlan(stackPrs(project)) : []
-  const root = steps[0]?.onto
-  const ref = root ? `${root.repo}#${root.number}` : null
-  const [target, setTarget] = useState<{ cwd: string; sessionId: string; started: boolean } | null | undefined>(undefined)
+  const refs = sessionRefs(steps)
+  const asked = refs.join(' ')
+  const [session, setSession] = useState<Session | null | undefined>(undefined)
   const [failure, setFailure] = useState<string | null>(null)
   useEffect(() => {
-    if (!ref) return
-    void call<{ review: { target?: typeof target } | null }>(`/review?ref=${encodeURIComponent(ref)}`).then(({ review }) => setTarget(review?.target ?? null), () => setTarget(null))
-  }, [ref])
+    if (!asked) return
+    let isGone = false
+    const find = async () => {
+      for (const ref of asked.split(' ')) {
+        const target = await call<{ review: { target?: Session['target'] | null } | null }>(`/review?ref=${encodeURIComponent(ref)}`).then(({ review }) => review?.target, () => null)
+        if (target) return { ref, target }
+      }
+      return null
+    }
+    void find().then((found) => isGone || setSession(found))
+    return () => void (isGone = true)
+  }, [asked])
   const start = async () => {
-    if (!root || !ref || !target) return
+    if (!session) return
+    const { ref, target } = session
     try {
-      await startOrQueueClaudeRun(ref, { kind: 'restack', prompt: restackPrompt(root.repo, steps), path: target.cwd, sessionId: target.sessionId, resume: target.started })
+      await startOrQueueClaudeRun(ref, { kind: 'restack', prompt: restackPrompt(steps[0].onto.repo, steps), path: target.cwd, sessionId: target.sessionId, resume: target.started })
       showToast('The stack is being updated. Activity shows it.')
       onClose()
       void refresh(true)
@@ -112,7 +151,7 @@ const PlanSheet = ({ item, onClose }: { item: ItemDetail; onClose: () => void })
       actions={
         <>
           <Btn onClick={onClose}>Cancel</Btn>
-          <Btn look="primary" disabled={!target || steps.length === 0} onClick={start}>
+          <Btn look="primary" disabled={!session || steps.length === 0} onClick={start}>
             Update {steps.length} PR{steps.length === 1 ? '' : 's'}
           </Btn>
         </>
@@ -132,10 +171,10 @@ const PlanSheet = ({ item, onClose }: { item: ItemDetail; onClose: () => void })
       <span>
         Starts {steps.length} CI run{steps.length === 1 ? '' : 's'}.
       </span>
-      <span className="sf-muted">Runs in the session of #{root?.number}. If it is busy, the update waits its turn and starts by itself. A conflict it cannot resolve safely stops it there, and a branch somebody else pushed to is skipped.</span>
-      {target === null && ref && (
+      <span className="sf-muted">{session ? `Runs in the session of ${numberOf(session.ref)}. ` : ''}If it is busy, the update waits its turn and starts by itself. A conflict it cannot resolve safely stops it there, and a branch somebody else pushed to is skipped.</span>
+      {session === null && refs[0] && (
         <span role="alert">
-          #{root?.number} has no Claude session yet. <a href={`?pr=${encodeURIComponent(ref)}`}>Open it</a> and choose one first.
+          None of these pull requests has a Claude session yet. <a href={`?pr=${encodeURIComponent(refs[0])}`}>Open {numberOf(refs[0])}</a> and choose one first.
         </span>
       )}
       {failure && <span role="alert">{failure}</span>}
@@ -155,7 +194,9 @@ export const Stack = ({ item, act, updating, setUpdating }: { item: ItemDetail; 
   const prs = item.rows.filter((row) => row.kind === 'pr').length
   const names = (ids: string[]) => ids.map((id) => item.rows.find((row) => row.id === id)).filter((row): row is StackRow => row !== undefined)
   const ticketOf = (row: StackRow) => row.tickets.find((id) => id !== item.ticket && item.tickets.some((ticket) => ticket.id === id)) ?? null
-  const groups = [...new Set(rows.map(ticketOf))].sort((left, right) => Number(left === null) - Number(right === null))
+  const mergedIn = (ticket: string | null) => rows.every((row) => ticketOf(row) !== ticket || row.status === 'merged')
+  // What still has something to do comes first.
+  const groups = [...new Set(rows.map(ticketOf))].sort((left, right) => Number(mergedIn(left)) - Number(mergedIn(right)) || Number(left === null) - Number(right === null))
   const stages = [...STAGES, 'done' as const].map((stage) => ({ stage, rows: rows.filter((row) => row.stage === stage) })).filter((group) => group.rows.length > 0)
   const list = (group: StackRow[], flat: boolean) => (
     <ul className="sf-group sf-lines">
@@ -168,11 +209,11 @@ export const Stack = ({ item, act, updating, setUpdating }: { item: ItemDetail; 
     <section aria-label="Stack" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <div className="sf-section-head">
         <Label>
-          {prs > 0 ? 'Stack' : 'Plan'} · {prs > 0 ? `${prs} PR${prs === 1 ? '' : 's'}${item.rows.length > prs ? ` · ${item.rows.length - prs} to build` : ''}` : `${item.rows.length} slices`}
+          {prs > 0 ? 'Stack' : 'Plan'} · {prs > 0 ? `${prs} PR${prs === 1 ? '' : 's'}${item.rows.length > prs ? ` · ${item.rows.length - prs} to build` : ''}${item.fixPrs > 0 ? ` · ${item.fixPrs} more fix${item.fixPrs === 1 ? 'es' : ''} bugs` : ''}` : `${item.rows.length} slices`}
         </Label>
         {prs > 0 && (
           <div className="sf-right">
-            {item.tickets.length > 1 && (
+            {item.tickets.length > 1 && view !== 'stage' && (
               <>
                 <span className="sf-muted">Tickets</span>
                 <Switch on={tickets === 'on'} label="Show the tickets" onChange={(next) => setTickets(next ? 'on' : 'off')} />
@@ -202,7 +243,7 @@ export const Stack = ({ item, act, updating, setUpdating }: { item: ItemDetail; 
       ) : tickets === 'on' && prs > 0 ? (
         <ul className="sf-group sf-lines">
           {groups.map((ticket) => (
-            <TicketGroup key={ticket ?? 'own'} ticket={ticket} rows={rows.filter((row) => ticketOf(row) === ticket)} item={item} act={act} />
+            <TicketGroup key={ticket ?? 'own'} ticket={ticket} rows={ownTree(rows.filter((row) => ticketOf(row) === ticket))} item={item} act={act} />
           ))}
         </ul>
       ) : (
@@ -225,8 +266,8 @@ export const Stack = ({ item, act, updating, setUpdating }: { item: ItemDetail; 
         )
       })}
       {item.behind && (
-        <Strip title={`${item.behind.plan[0].label} sits on an old ${item.behind.plan[0].onto}.`} action={<Btn onClick={() => setUpdating(true)}>Update the stack…</Btn>}>
-          {item.behind.plan.length > 1 ? `${item.behind.plan.length} PRs move with it.` : ''}
+        <Strip title={item.behind.plan[0].merged ? `${item.behind.plan[0].label} still sits on a merged pull request.` : `${item.behind.plan[0].label} sits on an old ${item.behind.plan[0].onto}.`} action={<Btn onClick={() => setUpdating(true)}>Update the stack…</Btn>}>
+          {item.behind.plan.length > 1 ? `${item.behind.plan.length} PRs move.` : ''}
         </Strip>
       )}
       {updating && item.behind && <PlanSheet item={item} onClose={() => setUpdating(false)} />}

@@ -46,7 +46,7 @@ export const Sessions = ({ item, work, jobs, onClose }: { item: ItemDetail; work
               tone={line.tone}
               title={line.title}
               detail={line.detail}
-              actions={line.href ? <LinkBtn href={line.href}>Open the PR</LinkBtn> : line.resume && <Btn onClick={() => copyText(line.resume ?? '').then(() => showToast('Copied: run it in a terminal on that machine'))}>Copy the resume command</Btn>}
+              actions={line.href ? <LinkBtn href={line.href}>Open the PR</LinkBtn> : line.resume && <Btn onClick={() => copyText(line.resume ?? '').then(() => showToast('Copied: run it in a terminal on that machine'))} title="Copies the command that resumes it in a terminal">Copy command</Btn>}
             />
           ))}
         </ul>
