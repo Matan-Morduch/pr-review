@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { HubPr, HubProject, HubTicket, PrStatus } from '../../hub/hub'
 import { prRef } from '../../hub/favorites'
-import { cutSection, findProjects, firstFound, isOpen, mergedText, needsOf, prSaid, projectOfCurrent, readView, saidOfPrs, sectionOf, sideProject, sideTitle, topProjects, type Tree, treeOf, withPlanned } from './sideProjects'
+import { cutSection, findProjects, firstFound, isOpen, mergedText, needsOf, prSaid, projectOfCurrent, readView, saidOfPrs, sectionOf, sideProject, sideTitle, topProjects, type Tree, treeOf, withInboxProjects } from './sideProjects'
 
 const REPO = 'anchor-g/mono'
 const pr = (number: number, over: Partial<HubPr> = {}): HubPr => ({ repo: REPO, number, title: `Part ${number}`, url: '', author: 'alex', state: 'open', draft: false, baseRef: '', headRef: '', headSha: '', additions: 1, deletions: 1, mergedAt: null, tickets: [], parent: null, status: 'ready', detail: '', behindParent: false, hasSession: false, ...over })
@@ -30,10 +30,26 @@ describe('what a project needs', () => {
     expect(topProjects([child, { ...over, tickets: [...over.tickets, ticket('A-3', 'Import')] }]).map((entry) => entry.ticket)).toEqual(['A-3', 'A-1'])
   })
 
-  it('a feature still being planned is a project too; a row about something else adds none', () => {
-    const planned = (id: string, item: string) => ({ project: id, item, place: { project: { id, name: 'Resend invoices' }, sub: null } })
-    const all = withPlanned(projects, { blocked: [planned('A-9', 'feature:A-9'), planned('A-1', 'feature:A-1'), planned('A-8', 'bug:A-80')], fresh: [] })
+  const inboxRow = (id: string, item: string, over = {}) => ({ ...row(id), item, name: 'The part', place: { project: { id, name: 'Resend invoices' }, sub: null }, ...over })
+
+  it('a feature still being planned is a project too', () => {
+    const all = withInboxProjects(projects, { blocked: [inboxRow('A-9', 'feature:A-9'), inboxRow('A-1', 'feature:A-1')], fresh: [] })
     expect(all.map((entry) => `${entry.ticket} ${entry.title}`)).toEqual(['A-1 Returns', 'A-3 Import', 'A-9 Resend invoices'])
+    expect(all[2].untracked).toBe(false)
+  })
+
+  it('a project that blocks you is there too when you do not track it, with its PRs under their sub-tickets', () => {
+    const sub = { place: { project: { id: 'A-8', name: 'Void bugs' }, sub: { id: 'A-81', name: 'Keep the old status' } } }
+    const inbox = { blocked: [inboxRow('A-8', 'pr:a#70', { ...sub, pr: { id: '', repo: REPO, number: 70 } }), inboxRow('A-8', 'work:w-1')], fresh: [inboxRow('A-8', 'pr:a#70', { ...sub, pr: { id: '', repo: REPO, number: 70 } }), inboxRow('A-7', 'pr:a#71', { pr: { id: '', repo: REPO, number: 71 }, what: 'In review' })] }
+    const all = withInboxProjects(projects, inbox)
+    const found = sectionOf(all, [], needsOf(inbox), null, 'alex')
+    expect(ids(found.blocked)).toEqual(['A-8'])
+    expect(found.blocked[0]).toMatchObject({ needs: { blocked: 2, fresh: 1 }, words: 'needs you', project: { title: 'Void bugs' } })
+    expect(mergedText(found.blocked[0])).toBe('not tracked')
+    expect(draw(treeOf(found.blocked[0].project))).toEqual(['A-81', '70'])
+    expect(ids(found.active)).not.toContain('A-7')
+    expect(ids(findProjects(all, needsOf(inbox), 'A-7').map((entry) => entry.side))).toEqual(['A-7'])
+    expect(saidOfPrs(inbox, true).get(`${REPO}#71`)?.words).toBe('In review')
   })
 
   it('the mark says why', () => {
@@ -180,7 +196,7 @@ describe('the filter', () => {
 
   it('Enter opens the one PR found, else the first project', () => {
     expect(firstFound(findProjects(projects, none, '14738'))).toEqual({ pr: prRef(projects[0].prs[1]) })
-    expect(firstFound(findProjects(projects, none, 'return'))).toEqual({ project: 'A-1' })
+    expect(firstFound(findProjects(projects, none, 'return'))).toMatchObject({ project: { ticket: 'A-1' } })
     expect(firstFound([])).toBe(null)
   })
 })

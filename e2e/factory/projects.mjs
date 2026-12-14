@@ -70,7 +70,14 @@ await scene('the sidebar names every project, and its numbers are the ones of th
   await see(/46\/48 merged/, sideRow('ANCR-8052'))
   await side.getByRole('link', { name: /^\d+ blocked on you$/ }).first().waitFor()
   const [inbox, { projects }] = [await api('/inbox'), await api('/hub')]
-  for (const id of new Set(inbox.blocked.filter((one) => one.item === `feature:${one.project}`).map((one) => one.project))) await sideRow(id).waitFor()
+  const blockedProjects = [...new Set(inbox.blocked.flatMap((one) => one.project ?? []))]
+  // Also one you do not track, or the numbers of the sidebar would not add up to the one of the Inbox.
+  for (const id of blockedProjects) await sideRow(id).waitFor()
+  const badges = await side.getByRole('link', { name: /^\d+ blocked on you$/ }).allInnerTexts()
+  const header = Number(/(\d+) blocked on you/.exec(await page.locator('.sf-main').innerText())?.[1])
+  same('the badges of the projects and the rows without a project', badges.reduce((sum, text) => sum + Number(text), 0) + inbox.blocked.filter((one) => one.project === null).length, header)
+  same('the number beside Inbox', Number(await page.locator('.sf-place-inbox .sf-count').innerText()), header)
+  same('the tab title', Number(/^\((\d+)\)/.exec(await page.title())?.[1]), header)
   for (const project of projects) {
     const blocked = inbox.blocked.filter((one) => one.project === project.ticket).length
     const badge = sideRow(project.ticket).getByRole('link', { name: /^\d+ blocked on you$/ })

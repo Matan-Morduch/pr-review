@@ -76,3 +76,10 @@ export const askedRow = (row: { title: string; name: string; since: string | nul
   const who = /^Review requested by ([^·]+)/.exec(row.title)?.[1].trim()
   return { title: [row.pr && `#${row.pr.number}`, shortPrTitle(row.name)].filter(Boolean).join(' '), full: row.name, detail: [who ? `${who} asked you` : 'you were asked', row.since && timeAgo(row.since)].filter(Boolean).join(' ') }
 }
+
+// "26/49 merged", the same two numbers as in the sidebar. What the stack alone counts would be a third one beside them.
+export const projectPills = (item: Pick<WorkItemView, 'prCount' | 'machine'>, merged: string | null): string => [merged ?? (item.prCount > 0 && `${item.prCount} PR${item.prCount === 1 ? '' : 's'}`), item.machine].filter(Boolean).join(' · ')
+export const withoutMergedCount = (sub: string): string => sub.split(' · ').filter((part) => !/^\d+ merged$/.test(part)).join(' · ')
+
+// A ticket that already is an item here is opened, not started a second time.
+export const startedItem = <T extends Pick<WorkItemView, 'ticket' | 'group'>>(items: readonly T[], ticket: string): T | null => items.find((item) => item.ticket === ticket && item.group !== 'archived') ?? null

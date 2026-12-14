@@ -14,7 +14,9 @@ export interface Needs {
   fresh: number
 }
 
-type PlannedRow = Pick<InboxRow, 'project' | 'item' | 'place'>
+type ProjectRow = Pick<InboxRow, 'project' | 'item' | 'place' | 'pr' | 'name'>
+// `untracked`: only its Inbox rows know it. There is no page for it and no count of its PRs.
+export type ShownProject = HubProject & { untracked?: boolean }
 type Row = Pick<InboxRow, 'project' | 'pr' | 'tone' | 'what'>
 export interface InboxRows {
   blocked: readonly Row[]
@@ -38,13 +40,26 @@ export const needsOf = (inbox: InboxRows | null): Map<string, Needs> => {
   return needs
 }
 
-// A feature still being planned is not tracked yet, so only its Inbox rows know it. It needs you like any other project.
-export const withPlanned = (projects: readonly HubProject[], inbox: { blocked: readonly PlannedRow[]; fresh: readonly PlannedRow[] } | null): HubProject[] => {
+const prOfRow = ({ repo, number }: { repo: string; number: number }, title: string, ticket: string): HubPr => ({ repo, number, title, url: '', author: '', state: 'open', draft: false, baseRef: '', headRef: '', headSha: '', additions: 0, deletions: 0, mergedAt: null, tickets: [ticket], parent: null, status: 'ready', detail: '', behindParent: false, hasSession: false })
+
+// Projects the Inbox has rows of but you do not track: a feature still being planned, and a ticket that only its open PRs name. They need you like any other project.
+export const withInboxProjects = (projects: readonly HubProject[], inbox: { blocked: readonly ProjectRow[]; fresh: readonly ProjectRow[] } | null): ShownProject[] => {
   const known = new Set(projects.flatMap((project) => [project.ticket, ...project.tickets.map((ticket) => ticket.id)]))
-  const planned = new Map<string, HubProject>()
-  for (const { project, item, place } of [...(inbox?.blocked ?? []), ...(inbox?.fresh ?? [])])
-    if (project !== null && !known.has(project) && item === featureId(project)) planned.set(project, { ticket: project, title: place.project?.name || project, url: '', tickets: [], prs: [], teamPrs: [], error: null })
-  return [...projects, ...planned.values()]
+  const found = new Map<string, ShownProject>()
+  for (const { project, item, place, pr, name } of [...(inbox?.blocked ?? []), ...(inbox?.fresh ?? [])]) {
+    if (project === null || known.has(project)) continue
+    const before = found.get(project) ?? { ticket: project, title: place.project?.name || project, url: '', tickets: [], prs: [], teamPrs: [], error: null, untracked: true }
+    const ticket = place.sub?.id ?? project
+    const isNew = pr !== null && !before.prs.some((known) => prRef(known) === prRef(pr))
+    const tickets = place.sub && pr && !before.tickets.some((entry) => entry.id === ticket) ? [...before.tickets, { id: ticket, title: place.sub.name, state: '', stateType: '', url: '', prs: [], assignee: null }] : before.tickets
+    found.set(project, {
+      ...before,
+      untracked: before.untracked && item !== featureId(project),
+      prs: isNew ? [...before.prs, prOfRow(pr, name, ticket)] : before.prs,
+      tickets: isNew ? tickets.map((entry) => (entry.id === ticket ? { ...entry, prs: [...entry.prs, pr.number] } : entry)) : tickets,
+    })
+  }
+  return [...projects, ...found.values()]
 }
 
 // A sub-ticket you also track by itself is shown under its project, unless that project is finished and out of sight.
@@ -63,9 +78,10 @@ export interface Said {
 }
 
 // What the Inbox says about a PR wins over its review status, so a stopped merge is not shown as moving.
-export const saidOfPrs = (inbox: InboxRows | null): Map<string, Said> => {
+// Of a project you do not track the Inbox is all there is, so there its new rows speak too.
+export const saidOfPrs = (inbox: InboxRows | null, alsoFresh = false): Map<string, Said> => {
   const said = new Map<string, Said>()
-  for (const row of inbox?.blocked ?? []) {
+  for (const row of [...(inbox?.blocked ?? []), ...(alsoFresh ? (inbox?.fresh ?? []) : [])]) {
     const ref = row.pr && prRef(row.pr).toLowerCase()
     if (ref && !said.has(ref)) said.set(ref, { tone: row.tone, words: row.what })
   }
@@ -78,7 +94,7 @@ export const prSaid = (pr: HubPr, said: ReadonlyMap<string, Said>): Said =>
 /* ---------- one row per project ---------- */
 
 export interface SideProject {
-  project: HubProject
+  project: ShownProject
   needs: Needs
   tone: Tone
   words: string
@@ -88,9 +104,10 @@ export interface SideProject {
 
 const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`
 
-const toneOf = (project: HubProject, needs: Needs, merged: number, total: number): Said => {
+const toneOf = (project: ShownProject, needs: Needs, merged: number, total: number): Said => {
   if (needs.blocked > 0) return { tone: 'you', words: 'needs you' }
   if (isFinished(project)) return { tone: 'done', words: 'finished' }
+  if (project.untracked) return { tone: 'you', words: 'new for you, nothing waits on it' }
   const tones = new Set(project.prs.map(toneOfPr))
   if (tones.has('stopped')) return { tone: 'stopped', words: 'a pull request is behind the one it is built on' }
   if (needs.fresh > 0) return { tone: 'you', words: 'new for you, nothing waits on it' }
@@ -98,13 +115,13 @@ const toneOf = (project: HubProject, needs: Needs, merged: number, total: number
   return total > 0 && merged === total ? { tone: 'done', words: 'all pull requests merged' } : { tone: 'waiting', words: 'waiting' }
 }
 
-export const sideProject = (project: HubProject, needs: Needs = NOTHING): SideProject => {
+export const sideProject = (project: ShownProject, needs: Needs = NOTHING): SideProject => {
   const counted = project.prs.filter((pr) => pr.state !== 'closed')
   const merged = counted.filter((pr) => pr.state === 'merged').length
   return { project, needs, ...toneOf(project, needs, merged, counted.length), merged, total: counted.length }
 }
 
-export const mergedText = ({ merged, total }: Pick<SideProject, 'merged' | 'total'>) => (total === 0 ? 'no PRs yet' : `${merged}/${total} merged`)
+export const mergedText = ({ merged, total, project }: Pick<SideProject, 'merged' | 'total'> & { project?: ShownProject }) => (project?.untracked ? 'not tracked' : total === 0 ? 'no PRs yet' : `${merged}/${total} merged`)
 export const needsText = ({ blocked, fresh }: Needs) => [blocked > 0 && `${blocked} blocked on you`, fresh > 0 && `${fresh} new`].filter(Boolean).join(', ')
 export const prsText = (count: number) => plural(count, 'PR')
 
@@ -130,7 +147,7 @@ export interface Section {
 
 export const projectKey = (ticket: string) => favoriteKey({ kind: 'ticket', id: ticket })
 
-export const sectionOf = (projects: readonly HubProject[], favorites: readonly Favorite[], needs: ReadonlyMap<string, Needs>, viewing: string | null, viewer: string): Section => {
+export const sectionOf = (projects: readonly ShownProject[], favorites: readonly Favorite[], needs: ReadonlyMap<string, Needs>, viewing: string | null, viewer: string): Section => {
   const side = (project: HubProject) => sideProject(project, needs.get(project.ticket))
   const pinned = resolveFavorites(favorites, projects.map((project) => (project.tickets.some((ticket) => ticket.id === project.ticket) ? project : { ...project, tickets: [...project.tickets, { id: project.ticket, title: project.title, prs: [] }] }))).flatMap((entry): Pin[] => {
     const project = projects.find((candidate) => candidate.ticket === entry.project)
@@ -138,8 +155,8 @@ export const sectionOf = (projects: readonly HubProject[], favorites: readonly F
     return entry.kind === 'ticket' && entry.ticket.id === project.ticket ? [{ kind: 'project', key: entry.key, side: side(project) }] : [{ kind: entry.kind, key: entry.key, entry, project }]
   })
   const taken = new Set(pinned.flatMap((pin) => (pin.kind === 'project' ? [pin.side.project.ticket] : [])))
-  // A finished project is out of the way, unless something in it waits for you again.
-  const rest = projects.filter((project) => !taken.has(project.ticket) && (project.ticket === viewing || !isFinished(project) || (needs.get(project.ticket)?.blocked ?? 0) > 0)).map(side)
+  // A finished project, and one you do not track, is out of the way unless something in it waits for you. The filter finds them all.
+  const rest = projects.filter((project) => !taken.has(project.ticket) && (project.ticket === viewing || (!isFinished(project) && !project.untracked) || (needs.get(project.ticket)?.blocked ?? 0) > 0)).map(side)
   const quiet = (entry: SideProject) => (entry.tone === 'done' ? 2 : projectWait(entry.project, viewer) === null ? 0 : 1)
   return {
     pinned,
@@ -305,7 +322,7 @@ const wordsOf = (query: string): string[] => {
   return pasted ? [`#${pasted.number}`] : query.toLowerCase().split(/\s+/).filter(Boolean)
 }
 
-export const findProjects = (projects: readonly HubProject[], needs: ReadonlyMap<string, Needs>, query: string): Found[] => {
+export const findProjects = (projects: readonly ShownProject[], needs: ReadonlyMap<string, Needs>, query: string): Found[] => {
   const words = wordsOf(query)
   const hits = (...texts: string[]) => {
     const text = texts.join(' ').toLowerCase()
@@ -329,10 +346,10 @@ export const findProjects = (projects: readonly HubProject[], needs: ReadonlyMap
 }
 
 // Enter in the filter goes to the first PR found, or to the first project.
-export const firstFound = (found: readonly Found[]): { project: string } | { pr: string } | null => {
+export const firstFound = (found: readonly Found[]): { project: ShownProject } | { pr: string } | null => {
   const [first] = found
   if (!first) return null
-  return first.only && first.only.prs.size === 1 && !found[1] ? { pr: [...first.only.prs][0] } : { project: first.side.project.ticket }
+  return first.only && first.only.prs.size === 1 && !found[1] ? { pr: [...first.only.prs][0] } : { project: first.side.project }
 }
 
 /* ---------- what is saved ---------- */

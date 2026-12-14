@@ -16,10 +16,11 @@ import { toneOfPr } from '../prTone'
 import { itemLink, placeLink, prLink } from '../shell/routes'
 import { Btn, Chips, Empty, Group, Label, LinkBtn, Mark, Pill, Row, Segmented, showToast, Title } from '../ui/kit'
 import { PickList } from '../ui/PickList'
+import { mergedText, sideProject } from '../shell/sideProjects'
 import { NamedTicket, PlaceLine, SubLine } from '../ui/ProjectPath'
 import { usePlaces } from '../usePlaces'
 import { NOWHERE, type Place, type Places, sayNamed } from '../projectOf'
-import { areaWord, askedRow, type Filter, FILTER_IDS, FILTERS, groupItems, pullStatus, readFilters, stageLine, toggleFilter, viewOf, WHO_WORD, WORK_VIEWS, type WorkView } from './workList'
+import { areaWord, askedRow, type Filter, FILTER_IDS, FILTERS, groupItems, projectPills, pullStatus, readFilters, stageLine, startedItem, toggleFilter, viewOf, WHO_WORD, withoutMergedCount, WORK_VIEWS, type WorkView } from './workList'
 import './work.css'
 
 const FILTERS_KEY = 'pr-review.work-filters'
@@ -45,7 +46,7 @@ const placeOfItem = (item: WorkItemView, places: Places): Place => {
   return item.kind === 'feature' && !place.sub ? NOWHERE : place
 }
 
-const ItemRow = ({ item, project, area, place }: { item: WorkItemView; project: boolean; area: string | null; place: Place }) => (
+const ItemRow = ({ item, project, merged = null, area, place }: { item: WorkItemView; project: boolean; merged?: string | null; area: string | null; place: Place }) => (
   <Row
     key={item.id}
     id={item.id}
@@ -60,10 +61,10 @@ const ItemRow = ({ item, project, area, place }: { item: WorkItemView; project: 
     tone={item.next.tone}
     title={place.project || !item.ticket ? item.title : <NamedTicket id={item.ticket} name={item.title === item.ticket ? '' : item.title} />}
     href={itemLink(item.id)}
-    pill={(project || area) && <span className="sf-muted">{area && <Pill tone="stopped">{area}</Pill>} {(project ? [item.prCount > 0 && `${item.prCount} PR${item.prCount === 1 ? '' : 's'}`, item.machine] : []).filter(Boolean).join(' · ')}</span>}
+    pill={(project || area) && <span className="sf-muted">{area && <Pill tone="stopped">{area}</Pill>} {project && projectPills(item, merged)}</span>}
     detail={
       <PlaceLine place={place} title={item.title}>
-        {[item.next.text, item.next.sub, project ? null : stageLine(item)].filter(Boolean).join(' · ')}
+        {[item.next.text, project ? withoutMergedCount(item.next.sub) : item.next.sub, project ? null : stageLine(item)].filter(Boolean).join(' · ')}
         {item.error && <span className="sf-work-error"> · {item.error}</span>}
       </PlaceLine>
     }
@@ -85,7 +86,12 @@ const Items = ({ view }: { view: 'items' | 'projects' }) => {
     return asked ? readFilters(JSON.stringify(asked.split(','))) : readFilters(window.localStorage.getItem(FILTERS_KEY))
   })
   const desk = useDesk()
+  const { hub } = useHub()
   const places = usePlaces()
+  const mergedOf = (item: WorkItemView) => {
+    const project = view === 'projects' ? hub?.projects.find((entry) => entry.ticket === item.ticket) : undefined
+    return project ? mergedText(sideProject(project)) : null
+  }
   const [finished, setFinished] = useState(false)
   const toggle = (filter: Filter) => {
     const next = toggleFilter(filters, filter)
@@ -98,7 +104,7 @@ const Items = ({ view }: { view: 'items' | 'projects' }) => {
   const offered = view === 'projects' ? FILTER_IDS.filter((id) => !['feature', 'bug', 'task', 'idea'].includes(id)) : FILTER_IDS
   const used = useMemo(() => filters.filter((filter) => offered.includes(filter)), [filters, view])
   const groups = useMemo(() => groupItems(data?.items ?? [], view, used), [data, view, used])
-  const list = (items: WorkItemView[], label: string) => <Group lines label={label}>{items.map((item) => <ItemRow key={item.id} item={item} project={view === 'projects'} place={placeOfItem(item, places)} area={areaWord(item, desk.items ?? [], desk.areas)} />)}</Group>
+  const list = (items: WorkItemView[], label: string) => <Group lines label={label}>{items.map((item) => <ItemRow key={item.id} item={item} project={view === 'projects'} merged={mergedOf(item)} place={placeOfItem(item, places)} area={areaWord(item, desk.items ?? [], desk.areas)} />)}</Group>
   const archived = used.includes('archived')
   const thisApp = used.includes('this-app')
   const nothing = groups.active.length + groups.waiting.length + groups.finished.length === 0
@@ -259,6 +265,7 @@ const Pulls = () => {
 }
 
 const Tickets = () => {
+  const items = useResource<{ items: WorkItemView[] }>('/items').data?.items ?? []
   const [tickets, setTickets] = useState<OpenTicket[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const load = (fresh: boolean) =>
@@ -281,7 +288,9 @@ const Tickets = () => {
       {tickets && tickets.length === 0 && <Empty title="No tickets wait for you">Open tickets assigned to you that nobody started show up here.</Empty>}
       {tickets && tickets.length > 0 && (
         <Group lines label="Tickets for you">
-          {tickets.map((ticket) => (
+          {tickets.map((ticket) => {
+            const started = startedItem(items, ticket.id)
+            return (
             <Row
               key={ticket.id}
               tone="waiting"
@@ -292,11 +301,12 @@ const Tickets = () => {
                   <LinkBtn look="ghost" href={ticket.url} external>
                     Linear
                   </LinkBtn>
-                  <Btn onClick={() => openNew('feature', { ticket: ticket.id })}>Start</Btn>
+                  {started ? <LinkBtn href={itemLink(started.id)}>Open</LinkBtn> : <Btn onClick={() => openNew('feature', { ticket: ticket.id })}>Start</Btn>}
                 </>
               }
             />
-          ))}
+            )
+          })}
         </Group>
       )}
       <div>
