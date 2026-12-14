@@ -151,7 +151,7 @@ await scene('The Log has every write and where it wrote; Undo moves the ticket b
   assert.equal(state(), 'Ready for QA')
   await chip('Log')
   const move = row('Moved ANCR-5790 to Ready for QA')
-  await see(/Linear · \d\d:\d\d/, move)
+  await see(/Linear · (\w{3} )?\d\d:\d\d/, move)
   await page.getByLabel('Filter the log').fill('ANCR-5790')
   await page.reload()
   assert.equal(await page.getByLabel('Filter the log').inputValue(), 'ANCR-5790', 'the filter survives a reload')

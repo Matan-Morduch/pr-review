@@ -157,7 +157,7 @@ const devtestCandidate = (world: World, project: HubProject, rows: readonly Stac
     const questions = asked ? 0 : (report?.questions.length ?? 0)
     if (report && (open > 0 || (questions > 0 && !job.seen))) {
       const what = open > 0 ? `go through ${open} bug${open === 1 ? '' : 's'} of the dev test` : `ask product ${questions} question${questions === 1 ? '' : 's'}`
-      return { who: 'you', stage: 'verify', urgency: 1, what, sub: scoreLine(report), at: job.finishedAt, action: { label: 'Open the report', do: 'report', data: { job: job.id } } }
+      return { who: 'you', stage: 'verify', urgency: 2, what, sub: scoreLine(report), at: job.finishedAt, action: { label: 'Open the report', do: 'report', data: { job: job.id } } }
     }
   }
   const allMerged = rows.length > 0 && rows.every((row) => row.status === 'merged')

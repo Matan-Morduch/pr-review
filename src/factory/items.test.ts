@@ -165,6 +165,12 @@ describe('verify and close', () => {
     expect(item(over).children).toEqual([])
   })
 
+  test('a review that blocks PRs comes before findings of the dev test', () => {
+    const report = { passed: 1, failed: 1, cases: [], bugs: [{ title: 'Blank page', summary: 'x', area: 'frontend', sure: true }], questions: [] }
+    const found = item({ projects: [project([merged(1, 50), pr(2, { parent: 1, status: 'review' }), pr(3, { parent: 2, status: 'waiting' })])], jobs: [job({ kind: 'devtest', subject: 'AB-1', startedAt: ago(40), result: report })] })
+    expect(found.next).toMatchObject({ text: 'Next: you, finish the review of S2 #2 · blocks 1', sub: expect.stringContaining('+1 more for you') })
+  })
+
   test('a finished parent ticket is finished, and an open bug brings it back to Verify', () => {
     const done = { ...project([merged(1, 500)]), tickets: [ticket('AB-1', { stateType: 'completed', state: 'Done' })] }
     expect(item({ projects: [done] })).toMatchObject({ stage: 'done', group: 'finished', next: { text: 'Closed', sub: 'AB-1 is Done' } })

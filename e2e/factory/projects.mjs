@@ -1,7 +1,14 @@
-// Flow "Projects and the stack tree". The item page part comes with the item page.
+// Flow "Projects and the stack tree": the scenes of the flow player, in its order.
+import { answers, json } from '../answers.mjs'
 import { startFlow } from './scene.mjs'
 
+answers([{ match: '^Restack these stacked PR branches', delayMs: 1500, text: json('Done.', { results: [{ pr: 14738, status: 'conflict', note: 'S3 renamed returnInvoice', files: ['services/billing/return.go'], excerpt: '' }, { pr: 14739, status: 'not-reached', note: '' }] }) }])
+
 const { page, scene, see, go, api, finish } = await startFlow('projects')
+const stack = page.getByRole('region', { name: 'Stack' })
+const dialog = page.getByRole('dialog')
+const next = page.locator('.sf-next')
+const row_ = (number) => stack.locator(`[data-row$="#${number}"]`)
 const row = (text) => page.locator('[data-row]', { hasText: text }).first()
 
 await scene('Work › Projects: one row per project, yours on top', async () => {
@@ -36,9 +43,68 @@ await scene('tracking needs no planning run', async () => {
   const { projects } = await api('/hub')
   if (!projects.some((project) => project.ticket === 'ANCR-9301')) throw new Error('ANCR-9301 is not tracked')
 })
+await scene('a big stack stays short: each ticket folds its own PRs, done ones start folded', async () => {
+  await go('/?item=feature:ANCR-8052')
+  await see('Stack · 48 PRs')
+  if ((await stack.getByRole('switch', { name: 'Show the tickets' }).getAttribute('aria-checked')) !== 'true') throw new Error('Tickets is off')
+  const done = stack.locator('.sf-ticket-head', { hasText: 'ANCR-8061' })
+  await see(/Done · 13 PRs · 13 merged/, done)
+  await done.getByRole('button', { name: 'Show' }).waitFor()
+  await stack.locator('.sf-ticket-head', { hasText: 'ANCR-8064' }).getByRole('button', { name: 'Hide' }).waitFor()
+  await see(/46 merged/, next)
+  await page.getByRole('button', { name: /earlier events/ }).click()
+  await see(/Tracked from 48 PRs/)
+  await see(/no Understand run/)
+})
 await scene('a pinned project opens into its PR tree', async () => {
   await page.getByRole('button', { name: 'Show the PRs of ANCR-5737' }).click()
   await see(/#14738 S4/)
+})
+await scene('the same tree on the project: status, size, one button per row', async () => {
+  await go('/?item=feature:ANCR-5737')
+  await see('Stack · 7 PRs')
+  const depth = (number) => row_(number).evaluate((element) => Number(getComputedStyle(element).getPropertyValue('--depth')))
+  if ((await depth(14738)) <= (await depth(14737))) throw new Error('S4 does not sit under S3')
+  await see(/#14737 · \+\d+/, row_(14737))
+  await row_(14737).getByRole('link', { name: 'Answer' }).waitFor()
+  for (const row of await stack.locator('[data-row]').all()) if ((await row.locator('.sf-row-actions .sf-btn').count()) > 1) throw new Error('a row has more than one button')
+})
+await scene('Tickets puts the Linear tickets, with their state, between the project and its PRs', async () => {
+  await stack.getByRole('switch', { name: 'Show the tickets' }).click()
+  await see(/Ready for QA · 1 PR · 1 merged/, stack.locator('.sf-ticket-head', { hasText: 'ANCR-5790' }))
+  await stack.getByRole('switch', { name: 'Show the tickets' }).click()
+})
+await scene('filter by status: a PR whose parent is hidden hangs under the nearest one shown', async () => {
+  await stack.getByRole('button', { name: /^Waiting \d/ }).click()
+  await row_(14737).waitFor({ state: 'hidden' })
+  await row_(14738).waitFor()
+  const depth = (number) => row_(number).evaluate((element) => Number(getComputedStyle(element).getPropertyValue('--depth')))
+  if ((await depth(14738)) !== 0 || (await depth(14739)) !== 1) throw new Error('S4 and S5 hang wrong')
+  await stack.getByRole('button', { name: /^All/ }).click()
+})
+await scene('S4 and S6 do not depend on each other', async () => {
+  await see(/S4 #14738 and S6 #14740 do not depend on each other/, stack)
+  await stack.getByRole('button', { name: 'Open both' }).waitFor()
+})
+await scene('S3 got new commits: S4 is behind, marked red, and the page says what to do', async () => {
+  await row_(14738).getByLabel('stopped').waitFor()
+  await row_(14738).getByText('Behind', { exact: true }).waitFor()
+  await see(/S4 #14738 sits on an old S3 #14737/, stack)
+})
+await scene('the plan before it runs: which PR goes onto which, in order', async () => {
+  await stack.getByRole('button', { name: 'Update the stack…' }).click()
+  const plan = dialog.getByRole('list', { name: 'Plan' })
+  await see(/S4 #14738 onto S3 #14737/, plan.locator('li').nth(0))
+  await see(/S5 #14739 onto S4 #14738/, plan.locator('li').nth(1))
+  await see('Starts 2 CI runs.', dialog)
+  await see(/Runs in the session of #14737/, dialog)
+})
+await scene('never two writers in one checkout, and a conflict comes to the Inbox', async () => {
+  await see(/If it is busy, the update waits its turn and starts by itself/, dialog)
+  await dialog.getByRole('button', { name: 'Update 2 PRs' }).click()
+  await dialog.waitFor({ state: 'hidden' })
+  await go('/?at=inbox')
+  await page.locator('[data-row]', { hasText: 'Update stopped · #14738' }).waitFor({ timeout: 30_000 })
 })
 await scene('Work › Pull requests, and a loose PR joins a project', async () => {
   await go('/?at=work&view=pulls')
@@ -51,5 +117,11 @@ await scene('Work › Pull requests, and a loose PR joins a project', async () =
 await scene('teammates that wait for your review', async () => {
   await see(/Asked to review you · 1/)
   await see(/#14810/)
+})
+await scene('a herdr session that stops to ask is blocked on you in the Inbox', async () => {
+  await go('/?at=inbox')
+  const session = page.locator('[data-row]', { hasText: 'Waiting in herdr · S4 of ANCR-5737 on dev-vm' })
+  await see(/Keep the return button on cancelled invoices/, session)
+  await session.getByText('Answer', { exact: true }).waitFor()
 })
 await finish()
