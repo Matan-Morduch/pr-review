@@ -321,8 +321,8 @@
 /* With its details open the head grows with them in full screen too, instead of running over what follows. */
 .app-focus .section-head:not(.section-compact) { height: auto; min-height: 56px; }
 .app-focus .section-view:has(> .section-head:not(.section-compact)) { --section-head: 136px; }
-.app-focus-files .layout { padding-top: 0; padding-right: calc(var(--sp-48) + var(--sp-12)); }
-.app-focus-files .layout-wide { padding-left: calc(var(--sp-48) + var(--sp-12)); }
+.app-focus-changes .layout { padding-top: 0; padding-right: calc(var(--sp-48) + var(--sp-12)); }
+.app-focus-changes .layout-wide { padding-left: calc(var(--sp-48) + var(--sp-12)); }
 
 @media (max-width: 1000px) {
   .page > .layout { grid-template-columns: minmax(0, 1fr); }

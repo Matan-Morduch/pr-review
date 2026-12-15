@@ -31,7 +31,7 @@ const define = <Ids extends string>(shortcuts: Record<Ids, ShortcutInfo>) => sho
 export const SHORTCUTS = define({
   nextStep: { group: 'Review steps', title: 'Next step', text: 'Open the next step of the review order.', keys: combo('KeyJ') },
   prevStep: { group: 'Review steps', title: 'Previous step', text: 'Open the previous step of the review order.', keys: combo('KeyK') },
-  fullScreen: { group: 'Review steps', title: 'Full screen', text: 'Show only the current step, or in the Files view only the files with their file list, and leave again.', keys: combo('KeyF') },
+  fullScreen: { group: 'Review steps', title: 'Full screen', text: 'Hide everything above the review and keep the steps or files list with the current step or files, and leave again.', keys: combo('KeyF') },
   fullScreenAlt: {
     group: 'Review steps',
     title: 'Full screen, second shortcut',
