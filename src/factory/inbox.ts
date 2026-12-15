@@ -493,11 +493,17 @@ const fromCandidate = (candidate: DeskCandidate, extra: Pick<Draft, 'key' | 'ite
 
 const isBugJob = (job: Job) => TICKET_BUG_KINDS.has(job.kind)
 const CHECK_COULD_NOT_RUN = 'Check on demo could not run'
+const CLOSED = new Set(['completed', 'canceled'])
+const closedTickets = (projects: InboxFacts['projects']) => new Set(projects.flatMap((project) => project.tickets).filter((ticket) => CLOSED.has(ticket.stateType)).map((ticket) => ticket.id))
+
+// A run tried again keeps its place in the list, so when it ran says which run is the later one.
+const ranAt = (job: Job) => (job.state === 'queued' || job.state === 'running' ? Number.POSITIVE_INFINITY : Date.parse(job.finishedAt ?? job.startedAt ?? job.createdAt) || 0)
 
 const latestJobs = (jobs: readonly Job[]): Job[] => {
   const latest = new Map<string, Job>()
-  for (const job of jobs) if (job.kind !== 'chat' || job.state === 'failed') latest.set(isBugJob(job) ? `${job.ticket}|bug|${laneOf(job)}` : `${job.ticket}|${job.kind}|${job.subject}`, job)
-  return [...latest.values()]
+  const byRun = jobs.map((job, index) => ({ job, index })).sort((left, right) => ranAt(left.job) - ranAt(right.job) || left.index - right.index)
+  for (const { job } of byRun) latest.set(isBugJob(job) ? `${job.ticket}|bug|${laneOf(job)}` : `${job.ticket}|${job.kind}|${job.subject}`, job)
+  return [...latest.values()].filter((job) => job.kind !== 'chat' || job.state === 'failed')
 }
 
 const AREA: Record<string, string> = { backend: 'backend', frontend: 'frontend' }
@@ -522,6 +528,8 @@ const bugJobRow = (context: Context, job: Job): InboxRow[] => {
   const said = (...parts: string[]) => parts.filter(Boolean).join(' · ')
   // Marks kept from before the title moved out of the detail still fit.
   const signed = (...parts: string[]) => `${oneLine(said(title, ...parts))}|${orNull(base.since) ?? ''}`
+  // The check on demo decides whether the bug may close; once it is closed a check that did not run has nothing left to decide.
+  if (job.kind === 'verify' && job.result?.fixed !== false && closedTickets(facts.projects).has(ticket)) return []
   if (job.state === 'failed') return [rowOf({ ...base, key: `job:${job.id}`, rule: 'failed-step', what: 'A run failed', detail: `${JOB_TITLE[job.kind]}: ${failureLine(job.answer)}`, tone: 'stopped', secondary: [ask('Try again', 'POST', '/api/agents/retry', { id: job.id }), seen] })]
   if (job.kind === 'verify') {
     const tries = failedChecksOf(ticket, facts.jobs.filter((other) => other.ticket === job.ticket))
@@ -729,10 +737,8 @@ const RULE_ORDER: readonly InboxRule[] = ['machine', 'timer', 'unreachable', 'me
 const rank = (row: InboxRow) => (RULE_ORDER.includes(row.rule) ? RULE_ORDER.indexOf(row.rule) : RULE_ORDER.length)
 const mostBlockingFirst = (left: InboxRow, right: InboxRow) => right.blocks - left.blocks || rank(left) - rank(right) || age(left) - age(right) || left.key.localeCompare(right.key)
 
-// A run that failed or could not start is news, not something only you can unblock. On a ticket that is closed it is not even news.
+// A run that failed or could not start is news, not something only you can unblock.
 const isFailedRun = (row: InboxRow) => row.rule === 'failed-step' || row.what === CHECK_COULD_NOT_RUN
-const CLOSED = new Set(['completed', 'canceled'])
-const closedTickets = (projects: InboxFacts['projects']) => new Set(projects.flatMap((project) => project.tickets).filter((ticket) => CLOSED.has(ticket.stateType)).map((ticket) => ticket.id))
 
 export const inboxRows = (facts: InboxFacts): InboxRow[] => {
   const prs = prPlacesOf(facts)
@@ -756,11 +762,8 @@ export const inboxRows = (facts: InboxFacts): InboxRow[] => {
     ...laterSteps(context),
   ]
   const isLive = (row: InboxRow) => row.pr === null || mayAsk(row.rule, prs.get(row.pr.id)?.pr.state)
-  const closed = closedTickets(facts.projects)
-  const isNoise = (row: InboxRow) => isFailedRun(row) && closed.has(row.place.sub?.id ?? row.project ?? '')
   return [...new Map(rows.filter(isLive).map((row) => [row.key, row])).values()]
     .map(inPlace(context.places, teamsOf(facts.projects)))
-    .filter((row) => !isNoise(row))
     .map((row) => (isFailedRun(row) ? { ...row, bucket: 'new' as const } : row))
     .sort(mostBlockingFirst)
 }
