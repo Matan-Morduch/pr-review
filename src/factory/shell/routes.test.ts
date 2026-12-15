@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { itemLink, placeLink, placeOf, routeOf } from './routes'
+import { historyItemOf, historyLink, itemLink, placeLink, placeOf, routeOf } from './routes'
 
 describe('addresses of the new places', () => {
   it('reads what it writes', () => {
@@ -13,5 +13,11 @@ describe('addresses of the new places', () => {
   it('falls back to the first view and shows an item under Work', () => {
     expect(routeOf('?at=activity&view=%3Cb%3E')).toEqual({ at: 'activity', view: 'now' })
     expect(placeOf({ at: 'item', id: 'feature:ANCR-1', show: null })).toBe('work')
+  })
+  it('opens the history of one item in the Activity log', () => {
+    expect(routeOf(historyLink('feature:ANCR-5737'))).toEqual({ at: 'activity', view: 'log' })
+    expect(historyItemOf(historyLink('feature:ANCR-5737'))).toBe('feature:ANCR-5737')
+    expect(historyItemOf('?at=activity&view=log&history=%3Cscript%3E')).toBeNull()
+    expect(historyItemOf('?at=activity&view=log')).toBeNull()
   })
 })

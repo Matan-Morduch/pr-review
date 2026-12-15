@@ -1,14 +1,13 @@
 import { useState } from 'react'
 import { type JobView, requestJob, rewriteDevtest } from '../../api'
-import { MarkdownDoc } from '../../components/Markdown'
 import { bugOutcome, bugSubject, isShortFormat, mediaUrl, parseDevtest, ticketRequest } from '../../hub/devtest'
-import { readableAnswer } from '../../hub/jobs'
-import { MediaStrip } from '../../hub/MediaViewer'
 import { tried } from '../activity/parts'
-import { Btn, Label, Row, Sheet, Stats } from '../ui/kit'
+import { Btn, Sheet } from '../ui/kit'
+import { openRun } from '../activity/openRun'
+import { devtestLine } from './devtestLine'
 import { timeAgo } from '../../lib/time'
 
-export const Report = ({ job, jobs, project, title = 'Dev test report', saved }: { job: JobView; jobs: JobView[]; project: string; title?: string; saved: () => Promise<void> }) => {
+export const Report = ({ job, jobs, project, title = 'Dev test', saved }: { job: JobView; jobs: JobView[]; project: string; title?: string; saved: () => Promise<void> }) => {
   const [creating, setCreating] = useState(false)
   const report = parseDevtest(job.result)
   if (!report) return null
@@ -23,7 +22,9 @@ export const Report = ({ job, jobs, project, title = 'Dev test report', saved }:
   return (
     <section id="report" aria-label="Dev test report" className="sf-item-part">
       <div className="sf-section-head">
-        <Label>{title} · {timeAgo(job.finishedAt ?? job.createdAt)}</Label>
+        <button type="button" className="sf-btn ghost sf-flush sf-devtest-line" title="Open the run: test cases, setup and Claude's full answer" onClick={() => openRun(`job:${job.id}`)}>
+          {devtestLine({ title, passed: report.passed, failed: report.failed, bugs: report.bugs.length, questions: report.questions.length, ago: timeAgo(job.finishedAt ?? job.createdAt) })}
+        </button>
         <div className="sf-right">
           {open.length > 0 && (
             <Btn title="The bugs are in Waiting on you, each with its screenshots on its own page" onClick={() => setCreating(true)}>
@@ -35,6 +36,9 @@ export const Report = ({ job, jobs, project, title = 'Dev test report', saved }:
               Rewrite short
             </Btn>
           )}
+          <Btn look="ghost" onClick={() => openRun(`job:${job.id}`)}>
+            Details
+          </Btn>
           {report.runUrl && (
             <a className="sf-btn ghost" href={report.runUrl} target="_blank" rel="noreferrer">
               CI run
@@ -47,30 +51,6 @@ export const Report = ({ job, jobs, project, title = 'Dev test report', saved }:
           )}
         </div>
       </div>
-      <Stats
-        items={[
-          { label: 'Score', value: `${report.passed} / ${report.passed + report.failed}` },
-          { label: 'Bugs found', value: String(report.bugs.length) },
-          { label: 'Questions', value: String(report.questions.length) },
-        ]}
-      />
-      {report.cases.length > 0 && (
-        <details>
-          <summary>Test cases ({report.cases.length === report.passed + report.failed ? report.cases.length : `${report.cases.length} of ${report.passed + report.failed} listed`})</summary>
-          <ul className="sf-group">
-            {report.cases.map((entry) => (
-              <Row key={entry.id} tone={entry.passed ? 'done' : 'stopped'} title={entry.title} detail={[entry.id, entry.passed ? 'passed' : 'failed', entry.note].filter(Boolean).join(' · ')} why={entry.media.length > 0 && <MediaStrip jobId={job.id} media={entry.media} limit={4} />} />
-            ))}
-          </ul>
-        </details>
-      )}
-      {(report.setup || job.answer) && (
-        <details>
-          <summary className="sf-muted">Setup and Claude's full answer</summary>
-          {report.setup && <MarkdownDoc text={report.setup} />}
-          {job.answer && <MarkdownDoc text={readableAnswer(job.answer)} />}
-        </details>
-      )}
       {creating && (
         <Sheet
           title={`Create ${open.length} ticket${open.length === 1 ? '' : 's'} in Linear?`}

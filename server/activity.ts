@@ -215,12 +215,13 @@ const loadRun = async (id: string) => {
   const kept = currentRun(id)
   const place = placeOfRun(id)
   // The lines of a run are gone after a restart of the app, its answer is not.
-  const answer = !kept && place.type === 'job' ? ((await allJobs()).find((candidate) => candidate.id === place.id)?.answer ?? '') : ''
-  if (!run && !kept && !answer) throw new HttpError(404, 'This run is no longer kept')
+  const job = place.type === 'job' ? (await allJobs()).find((candidate) => candidate.id === place.id) : undefined
+  const answer = !kept ? (job?.answer ?? '') : ''
+  if (!run && !kept && !answer && job?.kind !== 'devtest') throw new HttpError(404, 'This run is no longer kept')
   const waiting = place.type === 'job' ? await waitingMessageOf(place.id) : place.type === 'pr' ? ((await readMessages())[id]?.text ?? null) : place.type === 'work' && !place.team ? ((await loadWork(place.id)).queued ?? []).map((message) => message.text).join('\n\n') || null : null
   const lines = answer ? [{ seq: 0, t: 'text' as const, text: answer }] : (kept?.events ?? []).filter((event) => event.t === 'tool' || event.t === 'text')
   const steps = place.type === 'job' ? await jobSteps(place.id) : null
-  return { run, lines: lines.slice(-MAX_LINES), earlier: Math.max(0, lines.length - MAX_LINES), result: kept?.status === 'error' ? kept.result : null, waiting, steps, lastAt: kept?.lastAt ?? null, latest: latestUpdate(kept?.events ?? []) }
+  return { run, lines: lines.slice(-MAX_LINES), earlier: Math.max(0, lines.length - MAX_LINES), result: kept?.status === 'error' ? kept.result : null, waiting, steps, lastAt: kept?.lastAt ?? null, latest: latestUpdate(kept?.events ?? []), devtest: job?.kind === 'devtest' && job.state === 'done' ? { result: job.result ?? null, answer: job.answer ?? '' } : null }
 }
 
 // Every turn of the session, read from the machine. The run itself keeps only its last turn.

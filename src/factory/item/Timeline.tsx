@@ -52,15 +52,15 @@ const Line = ({ row, times, act, undo, read }: { row: TimelineRow; times: number
   )
 }
 
-export const Timeline = ({ rows, ...doing }: { rows: TimelineRow[] } & Doing) => {
-  const [all, setAll] = useState(false)
+export const Timeline = ({ rows, everything = false, ...doing }: { rows: TimelineRow[]; everything?: boolean } & Doing) => {
+  const [all, setAll] = useState(everything)
   if (rows.length === 0) return null
   const folded = foldRepeats(rows)
   const shown = all ? rows.map((row) => ({ row, times: 1 })) : folded.slice(0, LATEST)
-  const hasMore = folded.length > LATEST || rows.length > folded.length
+  const hasMore = !everything && (folded.length > LATEST || rows.length > folded.length)
   return (
     <>
-      <Label>Timeline</Label>
+      {!everything && <Label>Timeline</Label>}
       <ul className="sf-group sf-lines" aria-label="Timeline">
         {shown.map(({ row, times }) => (
           <Line key={row.id} row={row} times={times} {...doing} />

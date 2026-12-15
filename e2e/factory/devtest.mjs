@@ -48,10 +48,12 @@ await scene('It runs on demo, and Activity shows it', async () => {
   await page.locator('[data-row], .sf-row', { hasText: /Dev test/ }).filter({ hasText: 'ANCR-5737' }).first().waitFor()
   await go('/?item=feature:ANCR-5737')
 })
-await scene('The report lands in the item: a score, and Watch the run', async () => {
-  await report.getByText('9 / 12').waitFor({ timeout: 40_000 })
+await scene('The report lands in the item: one line with the score, and Watch the run', async () => {
+  await report.getByText(/Dev test 9\/12 passed/).waitFor({ timeout: 40_000 })
   await report.getByRole('link', { name: 'Watch the run' }).waitFor()
-  await see('Test cases (2 of 12 listed)', report)
+  await report.getByRole('button', { name: 'Details' }).click()
+  await see('Test cases (2 of 12 listed)', dialog)
+  await dialog.getByRole('button', { name: 'Done' }).click()
 })
 await scene('Each bug says where and how sure; a wrong one is one click', async () => {
   await see('backend · confident', report.locator('li', { hasText: 'late fee on the credit note' }))
@@ -77,7 +79,9 @@ await scene('Questions for product are shown first, and posted when you confirm'
 await scene('The posted questions become a Wait by themselves', async () => {
   await see(/Waiting: Product answers 2 questions/, next)
   await next.getByRole('link', { name: 'Open the thread' }).waitFor()
+  await go('/?at=activity&view=log&history=feature:ANCR-5737')
   await see('Waiting: Product answers 2 questions', timeline)
+  await go('/?item=feature:ANCR-5737')
 })
 await scene('A reply arrives: it is blocked on you in the Inbox', async () => {
   await tick('waits')
