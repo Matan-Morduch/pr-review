@@ -2,7 +2,7 @@
 // Usage: node e2e/factory/run.mjs [flow...]   Build first with: npx vite build
 // With E2E_URL set, the flows run one after another against that server instead, without seeding.
 import { spawn, spawnSync } from 'node:child_process'
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -31,7 +31,8 @@ for (const name of wanted.length > 0 ? wanted : all) {
   let folder = null
   const env = { ...process.env }
   if (!process.env.E2E_URL) {
-    folder = mkdtempSync(path.join(tmpdir(), `flow-${name}-`))
+    // On a Mac the temp folder is a link, and a session's folder would not match the real path of its worktree.
+    folder = mkdtempSync(path.join(realpathSync(tmpdir()), `flow-${name}-`))
     rmSync(folder, { recursive: true })
     spawnSync(process.execPath, ['sandbox/seed.mjs', folder], { cwd: root, stdio: 'ignore' })
     server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview'], { cwd: root, stdio: 'ignore', env: { ...process.env, PR_REVIEW_SANDBOX: folder, PR_REVIEW_DATA_DIR: path.join(folder, 'data'), PR_REVIEW_PORT: String(port) } })

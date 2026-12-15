@@ -7,7 +7,7 @@ const data = (name) => path.join(process.env.E2E_SANDBOX, 'data', name)
 rmSync(data('anchor-g__mono__14737.review.json'), { force: true })
 writeFileSync(data('order-log.json'), JSON.stringify({ entries: [] }))
 answers([{ match: '^Review cycle .*#14737.*Return the reason', make: 'review', text: 'All done.', reply: 'The page is built in #14738, so it belongs there.', summary: 'One request belongs in #14738.' }])
-const { page, scene, see, go, finish } = await startFlow('kept-review')
+const { page, scene, see, go, api, finish } = await startFlow('kept-review')
 const bar = page.getByRole('region', { name: 'State of this PR' })
 const button = (name, where = page) => where.getByRole('button', { name, exact: true }).first()
 
@@ -40,10 +40,14 @@ await scene('Builder files can be marked viewed from a notice above the steps', 
   changeWorld((world) => {
     const pr = world.prs.find((candidate) => candidate.number === 14737)
     pr.files.push({ path: 'services/billing/price_builder.go', status: 'added', patch: '@@ -0,0 +1,2 @@\n+package billing\n+type PriceBuilder struct{}', content: 'package billing\ntype PriceBuilder struct{}' })
+    pr.updatedAt = new Date().toISOString()
   })
   await go('/?at=settings&section=review')
   await page.getByRole('button', { name: 'Add the rule for builder files' }).click()
   await page.getByRole('button', { name: 'Remove the rule for builder files' }).waitFor()
+  // The app keeps what GitHub said about a PR for a few seconds, so the new file shows once that has passed.
+  const pending = async () => (await api(`/pr?ref=${encodeURIComponent('anchor-g/mono#14737')}`)).skipPending.some((file) => file.path === 'services/billing/price_builder.go')
+  for (let tries = 0; tries < 40 && !(await pending()); tries += 1) await page.waitForTimeout(250)
   await go('/?pr=14737')
   await see(/Builder files can skip review/)
   await button('Show the files').click()

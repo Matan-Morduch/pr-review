@@ -22,12 +22,12 @@ await tick('jobs')
 
 await scene('The header says what runs by itself and what asks', async () => {
   await go('/?at=settings&section=projects')
-  await page.getByRole('button', { name: 'Autopilot of ANCR-5737: 3 by itself, 5 ask' }).waitFor()
+  await page.getByRole('button', { name: 'Autopilot of ANCR-5737: 3 by itself, 6 ask' }).waitFor()
 })
 
 await scene('The switch, and what it lets Autopilot do', async () => {
   await page.getByRole('button', { name: /^Autopilot of ANCR-5737:/ }).click()
-  await see('3 by itself, 5 ask', table)
+  await see('3 by itself, 6 ask', table)
   if ((await table.getByRole('switch').getAttribute('aria-checked')) !== 'true') throw new Error('The switch is off')
 })
 
@@ -38,6 +38,7 @@ await scene('Reading runs by itself', async () => {
 
 await scene('Writing asks, merging never', async () => {
   await pressed('Open a draft fix PR when confident', 'Ask me')
+  await pressed('Check the whole feature on demo when all its PRs are merged', 'Ask me')
   if ((await row('Merge').getByRole('button').allInnerTexts()).join() !== 'Never') throw new Error('Merge has another choice than Never')
   await see('24 of 24 accepted, none reopened or reverted', table)
 })
@@ -52,7 +53,7 @@ await scene('Promote draft fix PRs; a preview says what that starts', async () =
 
 await scene('Save does exactly that', async () => {
   await table.getByRole('button', { name: 'Save', exact: true }).click()
-  await see('4 by itself, 4 ask', table)
+  await see('4 by itself, 5 ask', table)
   await until('the fix PR', async () => (await jobs('fix')).some((job) => job.state === 'done' && job.by === 'app'))
 })
 
