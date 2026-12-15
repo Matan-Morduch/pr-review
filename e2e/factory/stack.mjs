@@ -53,8 +53,9 @@ await scene('It runs in the background; Activity shows it with its machine', asy
   await see(/dev-vm/, run)
 })
 await scene('Done: the timeline says so, and Next goes back to S3', async () => {
-  await go('/?item=feature:ANCR-5737')
+  await go('/?at=activity&view=log&history=feature:ANCR-5737')
   await timeline.getByText('Stack updated · #14738, #14739 rebased and pushed').waitFor({ timeout: 30_000 })
+  await go('/?item=feature:ANCR-5737')
   await row(14738).getByText('Behind', { exact: true }).waitFor({ state: 'hidden', timeout: 20_000 })
   await see(/Next: you, finish the review of S3 #14737/, next)
 })
@@ -98,6 +99,7 @@ await scene('Back on the item: Ship is empty, Verify has both, and the timeline 
   await track('Verify').getByText('2').waitFor()
   if (/\d/.test(await track('Ship').innerText())) throw new Error('Ship still counts a PR')
   await see(/checked on demo/, row(14734))
+  await go('/?at=activity&view=log&history=feature:ANCR-5737')
   for (const number of [14736, 14737]) await timeline.getByText(new RegExp(`#${number}.*merged|Merged #${number}`)).first().waitFor()
 })
 await finish()

@@ -27,6 +27,11 @@ export const routeOf = (search: string): Route | null => {
 
 export const placeLink = (place: Place, extra: Record<string, string> = {}) => `?${new URLSearchParams({ at: place, ...extra })}`
 export const itemLink = (id: string, show?: string) => `?${new URLSearchParams({ item: id, ...(show ? { show } : {}) })}`
+export const historyLink = (item: string) => placeLink('activity', { view: 'log', history: item })
+export const historyItemOf = (search: string): string | null => {
+  const item = new URLSearchParams(search).get('history')
+  return item && ITEM_ID.test(item) ? item : null
+}
 export const prLink = (repo: string, number: number) => `?pr=${encodeURIComponent(`${repo}#${number}`)}`
 export const placeOf = (route: Route): Place => (route.at === 'item' ? 'work' : route.at)
 

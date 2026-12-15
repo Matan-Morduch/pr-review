@@ -58,7 +58,7 @@ await scene('A built request is tested alone, and the report has its CI run', as
   await page.reload()
   await request.getByRole('button', { name: 'Dev test it' }).click()
   const report = page.getByRole('region', { name: 'Dev test report' })
-  await report.getByText('4 / 4').waitFor({ timeout: 30_000 })
+  await report.getByText(/4\/4 passed/).waitFor({ timeout: 30_000 })
   await report.getByRole('link', { name: 'CI run' }).waitFor()
   await report.getByText("Setup and Claude's full answer").click()
   await report.getByText('One returned invoice').waitFor()

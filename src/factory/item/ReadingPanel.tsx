@@ -149,24 +149,26 @@ const Check = ({ work }: { work: WorkView }) => {
   )
 }
 
+export const ReadingSheet = ({ ticket, work, open, setOpen }: { ticket: string | null; work: WorkView | null; open: PageId; setOpen: (page: PageId | null) => void }) => (
+  <Sheet title={ticket ?? work?.title ?? ''} wide onClose={() => setOpen(null)} actions={<Btn onClick={() => setOpen(null)}>Done</Btn>}>
+    <Segmented label="What to read" value={open} onChange={setOpen} choices={readingOf(ticket, work).map((page) => ({ value: page.id, label: page.label }))} />
+    <div className="sf-reading-page">
+      {open === 'ticket' && ticket && <Ticket id={ticket} />}
+      {work && open === 'understood' && <Understood work={work} />}
+      {work && open === 'design' && work.design.map((board) => <Board key={board.name} work={work} board={board} />)}
+      {work && (open === 'spec' || open === 'tasks' || open === 'split') && <SpecFile key={open} work={work} name={open} />}
+      {work && open === 'check' && <Check work={work} />}
+    </div>
+  </Sheet>
+)
+
 // Everything Claude worked from and wrote before the build, one click away on the item.
 // Before Claude looked into a bug, its ticket is all there is to read, so it is on the page and not behind a click.
 export const Reading = ({ ticket, work, inline = false }: { ticket: string | null; work: WorkView | null; inline?: boolean }) => {
   const [open, setOpen] = useState<PageId | null>(null)
   const pages = readingOf(ticket, work)
   if (pages.length === 0) return null
-  const sheet = open && (
-        <Sheet title={ticket ?? work?.title ?? ''} wide onClose={() => setOpen(null)} actions={<Btn onClick={() => setOpen(null)}>Done</Btn>}>
-          <Segmented label="What to read" value={open} onChange={setOpen} choices={pages.map((page) => ({ value: page.id, label: page.label }))} />
-          <div className="sf-reading-page">
-            {open === 'ticket' && ticket && <Ticket id={ticket} />}
-            {work && open === 'understood' && <Understood work={work} />}
-            {work && open === 'design' && work.design.map((board) => <Board key={board.name} work={work} board={board} />)}
-            {work && (open === 'spec' || open === 'tasks' || open === 'split') && <SpecFile key={open} work={work} name={open} />}
-            {work && open === 'check' && <Check work={work} />}
-          </div>
-        </Sheet>
-  )
+  const sheet = open && <ReadingSheet ticket={ticket} work={work} open={open} setOpen={setOpen} />
   if (inline && ticket)
     return (
       <section className="sf-card sf-gist" aria-label="The ticket">

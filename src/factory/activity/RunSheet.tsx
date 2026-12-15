@@ -18,6 +18,7 @@ import { placeOfRunRow } from './runNames'
 import { searchWith, tried, Trouble, useNow } from './parts'
 import { RunStatusHead } from './RunStatusHead'
 import { StopRun } from './StopRun'
+import { DevtestDetails } from './DevtestDetails'
 
 interface RunAnswer {
   run: RunRow | null
@@ -28,6 +29,7 @@ interface RunAnswer {
   steps: StepView[] | null
   lastAt: string | null
   latest: string
+  devtest: { result: Record<string, unknown> | null; answer: string } | null
 }
 
 export const RunSheet = ({ id, onChange, onClose }: { id: string; onChange: () => unknown; onClose?: () => void }) => {
@@ -90,7 +92,7 @@ export const RunSheet = ({ id, onChange, onClose }: { id: string; onChange: () =
   const close = onClose ?? (() => openPage(searchWith({ run: null })))
   const btw = composerVerbs({ ask: job !== null, add: false, send: true, canAdd: false, running: busy })?.buttons.includes('btw') ?? false
   return (
-    <Sheet title={run ? runTitle(run) : 'Run'} wide onClose={close} actions={
+    <Sheet title={run ? runTitle(run) : data?.devtest ? 'Dev test' : 'Run'} wide onClose={close} actions={
       <>
         {run && <LinkBtn href={run.href}>{placeOfRun(id).type === 'pr' ? 'Open the pull request' : 'Open its page'}</LinkBtn>}
         {run && (run.can.retry || busy) && (
@@ -108,6 +110,7 @@ export const RunSheet = ({ id, onChange, onClose }: { id: string; onChange: () =
       </div>
       <Trouble error={error} />
       {run && data && <RunStatusHead run={run} steps={data.steps} lastAt={data.lastAt} latest={data.latest} now={now} />}
+      {job && data?.devtest && <DevtestDetails jobId={job} result={data.devtest.result} answer={data.devtest.answer} />}
       {count > 0 && !session && (
         <div className="act-foot">
           <Btn look="ghost" aria-expanded={showLog} onClick={() => setShowLog(!showLog)}>

@@ -18,7 +18,7 @@ const LINK_LABEL: Record<LinkKind, string> = { linear: 'Linear', slack: 'Slack',
 
 const plural = (count: number, word: string) => (count === 0 ? '' : `${count} ${word}${count === 1 ? '' : 's'}`)
 
-export const Context = ({ work, act }: { work: WorkView; act: (run: () => Promise<unknown>) => Promise<unknown> }) => {
+export const Context = ({ work, act, open = false, focusLink = false }: { work: WorkView; act: (run: () => Promise<unknown>) => Promise<unknown>; open?: boolean; focusLink?: boolean }) => {
   const [notes, setNotes] = useKept(`work:${work.id}`, 'notes', work.notes)
   const [link, setLink] = useKept(`work:${work.id}`, 'link', '')
   const upload = (files: File[]) =>
@@ -44,7 +44,7 @@ export const Context = ({ work, act }: { work: WorkView; act: (run: () => Promis
   }
   const count = work.links.length + work.files.length + (work.notes ? 1 : 0)
   return (
-    <details id="context" className="sf-card sf-context">
+    <details id="context" className="sf-card sf-context" open={open || undefined}>
       <summary>
         <b>Context</b> <span className="sf-muted">· {count === 0 ? 'notes, links and files for Claude' : [plural(work.links.length, 'link'), plural(work.files.length, 'file'), work.notes ? 'notes' : ''].filter(Boolean).join(' · ')}</span>
       </summary>
@@ -97,7 +97,7 @@ export const Context = ({ work, act }: { work: WorkView; act: (run: () => Promis
         </div>
       )}
       <div className="sf-section-head">
-        <input value={link} onChange={(event) => setLink(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && void addLinks()} placeholder="Paste a link, or several" aria-label="Add a link" />
+        <input value={link} onChange={(event) => setLink(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && void addLinks()} placeholder="Paste a link, or several" aria-label="Add a link" autoFocus={focusLink} />
         <Btn disabled={!link.trim()} onClick={addLinks}>
           Add link
         </Btn>

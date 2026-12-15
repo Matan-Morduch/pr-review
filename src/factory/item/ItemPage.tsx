@@ -20,7 +20,7 @@ import type { ItemAction, ItemDetail, NextMove, TrackStep } from '../itemTypes'
 import { call, useResource } from '../shell/api'
 import { oldPageOf } from '../shell/redirects'
 import { openNew } from '../new/openNew'
-import { itemLink } from '../shell/routes'
+import { historyLink, itemLink } from '../shell/routes'
 import { Btn, Empty, Label, LinkBtn, Loading, Menu, NextLine, Pill, Problem, Row, Sheet, showToast, told, Trouble } from '../ui/kit'
 import { useFavorites } from '../../hub/useFavorites'
 import { favoriteKey } from '../../hub/favorites'
@@ -34,6 +34,8 @@ import { undoEvent } from '../AskNextTime'
 import { CloseSheet } from './CloseSheet'
 import { BugPrs } from './BugPrs'
 import { Context } from './Context'
+import { DocsSheet } from './Docs'
+import { SinceLine } from './SinceLine'
 import { HandOver } from './HandOver'
 import { AlertCard, DraftSheet, FindingCard, IdeaSoFar, TaskPlan } from './Kinds'
 import { AlertFacts } from './AlertFacts'
@@ -102,7 +104,7 @@ const Track = ({ steps }: { steps: TrackStep[] }) => (
   </ol>
 )
 
-type Open = 'close' | 'run' | 'wait' | 'hold' | 'ticket' | 'rename' | 'rename-ticket' | 'hand-over' | 'not-a-bug' | 'draft' | 'revert' | 'sessions' | 'move' | null
+type Open = 'close' | 'run' | 'wait' | 'hold' | 'ticket' | 'rename' | 'rename-ticket' | 'hand-over' | 'not-a-bug' | 'draft' | 'revert' | 'sessions' | 'move' | 'docs' | 'docs-link' | null
 
 const Ask = ({ item, title, note, label, placeholder, initial = '', go, onClose, optional = false }: { item: string; title: string; note: ReactNode; label?: string; placeholder?: string; initial?: string; go: { label: string; run: (text: string) => Promise<unknown> }; onClose: () => void; optional?: boolean }) => {
   const [text, setText] = useState(() => readKept(item, `ask:${title}`) || initial)
@@ -267,6 +269,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       case 'run-menu':
         return setOpen('run')
       case 'context': {
+        if (item.kind === 'feature') return setOpen('docs-link')
         const box = document.getElementById('context')
         if (box instanceof HTMLDetailsElement) box.open = true
         box?.scrollIntoView({ block: 'center' })
@@ -379,6 +382,14 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       <button type="button" onClick={() => setOpen('sessions')}>
         Sessions
       </button>
+      {item.kind === 'feature' && (
+        <>
+          <button type="button" onClick={() => setOpen('docs')}>
+            Docs…
+          </button>
+          <a href={historyLink(item.id)}>History ({timeline.length})</a>
+        </>
+      )}
       {(item.ticket || item.title) && (
         <button type="button" onClick={() => void told(() => copyText(`${item.ticket ? `[${item.ticket}](${item.ticketUrl}) ` : ''}${item.title}`).then(() => showToast('Copied for Linear')))}>
           Copy for Linear
@@ -503,6 +514,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
         }
       />
       {!improvement && takesNote(next) && <Note item={item.id} />}
+      {item.kind === 'feature' && <SinceLine item={item.id} rows={timeline} />}
       <Trouble error={failure} />
       <Trouble error={item.error} />
       {item.kind !== 'feature' && <OpenQuestions questions={questionCards(item.questions, { list: false, asks: askedByNext(next, item.questions) !== null, open: answering > 0 })} list={false} saved={refresh} opened={answering} />}
@@ -574,14 +586,16 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       <Stack item={item} act={perform} updating={updating} setUpdating={setUpdating} />
       {report && owner && <Report job={report} jobs={allJobs} project={owner} saved={refresh} />}
       {tested?.state === 'done' && owner && <Report job={tested} jobs={allJobs} project={owner} title="Dev test of this request" saved={refresh} />}
-      <Reading ticket={item.ticket} work={view} inline={item.kind === 'bug' && !finding && !item.workId} />
-      {view && <Context key={view.id} work={view} act={run} />}
-      <Timeline
-        rows={timeline}
-        read={setReading}
-        act={perform}
-        undo={(row) => run(() => undoEvent(row.undo ?? '', row.policy))}
-      />
+      {item.kind !== 'feature' && <Reading ticket={item.ticket} work={view} inline={item.kind === 'bug' && !finding && !item.workId} />}
+      {view && item.kind !== 'feature' && <Context key={view.id} work={view} act={run} />}
+      {item.kind !== 'feature' && (
+        <Timeline
+          rows={timeline}
+          read={setReading}
+          act={perform}
+          undo={(row) => run(() => undoEvent(row.undo ?? '', row.policy))}
+        />
+      )}
     </div>
   )
   return (
@@ -590,6 +604,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       {chat && <Chat key={`${chat.via}:${chat.work}:${chat.bug}:${chat.project}`} chat={chat} ticket={item.ticket} work={view} jobs={allJobs} wide={wide} setWide={setWide} reload={refresh} focus={focus} rows={item.rows} context={found ? bugContext(found.bug, found.job.id) : undefined} />}
       {open === 'close' && <CloseSheet item={item} onClose={() => setOpen(null)} onDone={refresh} openReport={isProject && item.kind === 'feature' ? runNow({ kind: 'done-report', subject: item.ticket ?? '', input: {} }) : null} />}
       {open === 'move' && <MoveSheet work={item} done={refresh} onClose={() => setOpen(null)} />}
+      {(open === 'docs' || open === 'docs-link') && <DocsSheet ticket={item.ticket} work={view ?? null} act={run} focusLink={open === 'docs-link'} onClose={() => setOpen(null)} />}
       {open === 'sessions' && <Sessions item={item} work={view} jobs={allJobs} onClose={() => setOpen(null)} />}
       {open === 'draft' && view && <DraftSheet work={view} onClose={() => setOpen(null)} saved={refresh} />}
       {open === 'run' && (
