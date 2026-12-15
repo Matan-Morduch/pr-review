@@ -41,6 +41,7 @@ import { PlanAgain, Reading } from './ReadingPanel'
 import { BugStory, TicketSheet } from './BugStory'
 import { Report } from './Report'
 import { clearNote, Note, noteOf, takesNote, withNote } from './Note'
+import { OpenQuestions, QUESTIONS_ID } from './OpenQuestions'
 import { Request } from './Request'
 import { Sessions } from './Sessions'
 import { Stack } from './Stack'
@@ -294,6 +295,8 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
         return (document.getElementById('run-as-you') ?? document.getElementById('task-options'))?.scrollIntoView({ block: 'center' })
       case 'choose':
         return showChoices()
+      case 'question':
+        return document.getElementById(QUESTIONS_ID)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
       case 'cards':
         return step('ask', { text: 'Turn every open point into a decision card for me, each with options and the one you recommend.' })
       case 'draft-ticket':
@@ -481,6 +484,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
       {!improvement && takesNote(next) && <Note item={item.id} />}
       <Trouble error={failure} />
       <Trouble error={item.error} />
+      <OpenQuestions questions={item.questions} list={item.kind === 'feature'} saved={refresh} />
       {item.kind === 'bug' && view && <AlertCard work={view} source={item.source} />}
       {finding && <FindingCard finding={finding} ticket={item.workId !== null && item.ticket === null} act={item.stage === 'decide' && item.next.who === 'you' ? perform : undefined} />}
       {view && item.kind === 'bug' && <AlertFacts work={view} act={run} />}

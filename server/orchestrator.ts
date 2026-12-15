@@ -12,6 +12,7 @@ import { repoRoot, runAsUser } from './vm.ts'
 import { workSession, continueBuild, drainQueue, findLead, findLeads, type Lead, leadIntro, leadWorktree, markLeadStarted, openRequestedSessions, queueMessage, sessionsPromptFor, setLeadSender, stopWork } from './work.ts'
 import type { HubProject } from '../src/hub/hub.ts'
 import { keptForMatan } from '../src/work/runAsYou.ts'
+import { answerText, mergeAsked, type OpenQuestion, openQuestionsOf, openQuestionsText, parseQuestions, questionsInChat, withAnswer, withdrawn } from '../src/hub/openQuestions.ts'
 import {
   fromPrKey,
   fromPrText,
@@ -45,6 +46,7 @@ interface Stored {
   messages: OrchestratorMessage[]
   fromPr?: string[]
   leadOf?: string | null
+  questions?: OpenQuestion[]
 }
 
 const EMPTY: Stored = { sessionId: null, cwd: null, machine: null, started: false, fallbackUntil: null, messages: [] }
@@ -83,12 +85,22 @@ export const loadOrchestrators = async (tickets: readonly string[]): Promise<Map
 
 export const loadOrchestrator = async (ticket: string): Promise<OrchestratorView> => (await loadOrchestrators([ticket])).get(ticket) as OrchestratorView
 
+const askedByOf = (stored: Stored): OpenQuestion['askedBy'] => (stored.leadOf ? 'lead' : 'orchestrator')
+
+const questionsOf = (ticket: string, stored: Stored): OpenQuestion[] => openQuestionsOf(stored.questions ?? [], questionsInChat(ticket, stored.messages, askedByOf(stored)))
+
+export const allQuestions = async (tickets: readonly string[]): Promise<OpenQuestion[]> => {
+  const all = await readAll()
+  return tickets.flatMap((ticket) => questionsOf(ticket, { ...EMPTY, ...all[ticket] }))
+}
+
 const viewOf = (ticket: string, stored: Stored, lead: Lead | null, usual: Machine): OrchestratorView => {
   const machine = lead?.machine ?? usual
   return {
     ticket,
     lead: lead ? { id: lead.id, title: lead.title, workMessages: lead.workMessages } : null,
     queued: lead?.queued ?? [],
+    questions: questionsOf(ticket, stored),
     machine: machine.name,
     cwd: stored.cwd,
     started: stored.started,
@@ -136,7 +148,7 @@ const send = async (ticket: string, text: string, model: string, retried: boolea
   const sessionId = !moved && before.sessionId ? before.sessionId : randomUUID()
   const sessions = await sessionsOf(repo, project.prs.map((pr) => pr.number))
   const improvements = await improvementsText(ticket)
-  const prompt = orchestratorPrompt({ first, project, machine: machine.name, sessionOf: (number) => sessions.get(number) ?? null, at: new Date().toISOString(), message: text, improvements })
+  const prompt = orchestratorPrompt({ first, project, machine: machine.name, sessionOf: (number) => sessions.get(number) ?? null, at: new Date().toISOString(), message: text, improvements, questions: openQuestionsText(questionsOf(ticket, before)) })
   await change(ticket, (stored) => ({
     ...stored,
     cwd,
@@ -157,7 +169,7 @@ const sendToLead = async (ticket: string, project: HubProject, lead: Lead, befor
   const first = before.leadOf !== lead.sessionId
   const intro = await leadIntro(lead, cwd)
   const machines = await sessionsPromptFor(lead.id, lead.machine.name)
-  const prompt = [intro, machines, orchestratorPrompt({ first, lead: true, project, machine: lead.machine.name, sessionOf: (number) => sessions.get(number) ?? null, at: new Date().toISOString(), message: text, improvements })].filter(Boolean).join('\n\n')
+  const prompt = [intro, machines, orchestratorPrompt({ first, lead: true, project, machine: lead.machine.name, sessionOf: (number) => sessions.get(number) ?? null, at: new Date().toISOString(), message: text, improvements, questions: openQuestionsText(questionsOf(ticket, before)) })].filter(Boolean).join('\n\n')
   await change(ticket, (stored) => ({
     ...stored,
     messages: retried ? stored.messages : [...stored.messages, { role: 'me', text, at: new Date().toISOString(), fromApp: fromApp || undefined }],
@@ -198,9 +210,11 @@ export const afterOrchestrator =
     const at = new Date().toISOString()
     const handed = status === 'done' ? parseHandoffs(result) : { text: result, handoffs: [] }
     const acted = status === 'done' ? parseActions(handed.text) : { text: handed.text, actions: [] }
-    const parsed = { text: acted.text, handoffs: handed.handoffs, actions: acted.actions }
+    const asked = status === 'done' ? parseQuestions(acted.text) : { text: acted.text, asks: [], settled: [] }
+    const parsed = { text: asked.text, handoffs: handed.handoffs, actions: acted.actions }
     void change(ticket, (stored) => ({
       ...stored,
+      questions: asked.asks.length + asked.settled.length > 0 ? mergeAsked(stored.questions ?? [], { project: ticket, askedBy: lead ? 'lead' : 'orchestrator', at, asks: asked.asks, settled: asked.settled, found: questionsInChat(ticket, stored.messages, askedByOf(stored)) }) : stored.questions,
       started: stored.started || (status === 'done' && !lead),
       leadOf: lead && status === 'done' ? (leadSession ?? lead) : stored.leadOf,
       messages: [
@@ -426,6 +440,28 @@ export const runOrchestrator = async (ticket: string, body: Record<string, unkno
   } finally {
     starting.delete(ticket)
   }
+  return loadOrchestrator(ticket)
+}
+
+const MAX_NOTE = 4000
+
+// Your answer goes to the lead the way the project page's Send does, as your message; only then is the question marked answered.
+export const answerQuestion = async (ticket: string, body: Record<string, unknown>): Promise<OrchestratorView> => {
+  const id = typeof body.id === 'string' ? body.id : ''
+  const question = questionsOf(ticket, { ...EMPTY, ...(await readAll())[ticket] }).find((candidate) => candidate.id === id)
+  if (!question) throw new HttpError(404, 'That question does not exist any more')
+  if (question.state !== 'open') throw new HttpError(409, 'That question is already answered')
+  const at = new Date().toISOString()
+  const keep = (next: OpenQuestion) => change(ticket, (stored) => ({ ...stored, questions: [...(stored.questions ?? []).filter((candidate) => candidate.id !== id), next] }))
+  if (body.dismiss === true) {
+    await keep(withdrawn(question, at))
+    return loadOrchestrator(ticket)
+  }
+  const choice = typeof body.choice === 'string' && question.options.some((option) => option.key === body.choice) ? body.choice : null
+  const note = typeof body.text === 'string' ? body.text.trim().slice(0, MAX_NOTE) : ''
+  if (!choice && !note) throw new HttpError(400, 'Pick an option or write your answer')
+  await runOrchestrator(ticket, { text: answerText(question, choice, note), queue: true })
+  await keep(withAnswer(question, choice, at, note))
   return loadOrchestrator(ticket)
 }
 

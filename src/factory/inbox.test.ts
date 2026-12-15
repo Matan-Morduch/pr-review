@@ -158,6 +158,19 @@ describe('blocked on you', () => {
     expect(only({ conversations: [{ ticket: 'ANCR-1', running: false, messages: [message] }] })).toMatchObject({ rule: 'proposal', title: 'Claude proposes · Move "ANCR-2" to QA', detail: 'It is checked' })
   })
 
+  it("an open question of the lead, under its project, with each option sent from the row", () => {
+    const question = { id: 'q:ancr-1:ancr-9', project: 'ANCR-1', ticket: 'ANCR-9', askedBy: 'lead' as const, text: 'Round half up (A) or down (B)?', options: [{ key: 'A', text: 'half up' }, { key: 'B', text: 'down' }], recommended: 'A', askedAt: before(8000), lastAskedAt: before(7000), times: 2, found: 'chat' as const, state: 'open' as const }
+    const projects = [project([], { tickets: [{ id: 'ANCR-1', title: 'A feature', state: 'In Progress', stateType: 'started', url: '', prs: [] }, { id: 'ANCR-9', title: 'Late fee rounding', state: 'In Progress', stateType: 'started', url: '', prs: [], bug: true }] })]
+    const bugs = [{ ticket: 'ANCR-9', project: 'ANCR-1', title: 'Late fee rounding', firstSeenAt: before(9000), isNew: false, auto: false, held: false, prs: [] }]
+    const row = only({ projects, bugs, conversations: [{ ticket: 'ANCR-1', running: false, messages: [], questions: [question, { ...question, id: 'q:ancr-1:ancr-9:old', state: 'answered' as const }] }] })
+    expect(row).toMatchObject({ key: 'question:q:ancr-1:ancr-9', item: 'bug:ANCR-9', project: 'ANCR-1', rule: 'question', bucket: 'blocked', title: 'Question from the lead · Late fee rounding', detail: 'Round half up (A) or down (B)?', since: before(8000) })
+    expect(row.primary).toEqual({ label: 'Answer', kind: 'open', href: '?item=bug%3AANCR-9' })
+    expect(row.secondary).toEqual([
+      { label: 'A, recommended', kind: 'request', href: '?item=bug%3AANCR-9', request: { method: 'POST', path: '/api/orchestrator/question?ticket=ANCR-1', body: { id: question.id, choice: 'A' } } },
+      { label: 'B', kind: 'request', href: '?item=bug%3AANCR-9', request: { method: 'POST', path: '/api/orchestrator/question?ticket=ANCR-1', body: { id: question.id, choice: 'B' } } },
+    ])
+  })
+
   it('the budget, a reopened feature and a stopped stack update, once something fills them', () => {
     const go = { label: 'Go', kind: 'open' as const, href: '?' }
     const found = rows({

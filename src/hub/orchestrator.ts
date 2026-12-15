@@ -1,6 +1,7 @@
 import type { HubProject } from './hub'
 import { UNTRUSTED_RULE } from '../lib/untrusted'
 import { keptForMatan } from '../work/runAsYou'
+import { type OpenQuestion, QUESTION_RULE } from './openQuestions'
 
 export const ORCHESTRATOR_MODEL = 'claude-opus-5-5'
 
@@ -139,6 +140,7 @@ export interface OrchestratorView {
   ticket: string
   lead: LeadView | null
   queued: { text: string; at: string }[]
+  questions: OpenQuestion[]
   machine: string
   cwd: string | null
   started: boolean
@@ -187,10 +189,11 @@ export const projectState = (project: HubProject, machine: string, sessionOf: (n
     '</project-state>',
     HANDOFF_RULE,
     ACTION_RULE,
+    QUESTION_RULE,
   ].join('\n')
 
-export const orchestratorPrompt = (input: { first: boolean; lead?: boolean; project: HubProject; machine: string; sessionOf: (number: number) => string | null; at: string; message: string; improvements?: string }): string =>
-  [input.first ? (input.lead ? LEAD_ROLE(input.project) : ROLE(input.project)) : null, projectState(input.project, input.machine, input.sessionOf, input.at), input.improvements || null, `Message from Matan:\n${input.message}`]
+export const orchestratorPrompt = (input: { first: boolean; lead?: boolean; project: HubProject; machine: string; sessionOf: (number: number) => string | null; at: string; message: string; improvements?: string; questions?: string }): string =>
+  [input.first ? (input.lead ? LEAD_ROLE(input.project) : ROLE(input.project)) : null, projectState(input.project, input.machine, input.sessionOf, input.at), input.improvements || null, input.questions || null, `Message from Matan:\n${input.message}`]
     .filter((part) => part !== null)
     .join('\n\n')
 

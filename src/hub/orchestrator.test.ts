@@ -74,6 +74,14 @@ describe('orchestratorPrompt', () => {
     expect(promptWith(false)).toContain('<send-to-pr number="123">')
   })
 
+  it('tells on every message how to ask Matan a question, and lists the ones still open before the message', () => {
+    expect(promptWith(false)).toContain('<ask-matan ticket="ANCR-123" recommend="A">')
+    expect(promptWith(false)).toContain('<question-settled ticket="ANCR-123">')
+    const prompt = orchestratorPrompt({ first: false, project, machine: 'homebox', sessionOf: () => null, at: '2026-12-02T10:00:00.000Z', message: 'What is next?', questions: 'Questions you asked Matan that he has not answered yet' })
+    expect(prompt.indexOf('Questions you asked Matan')).toBeGreaterThan(prompt.indexOf('</project-state>'))
+    expect(prompt.indexOf('Questions you asked Matan')).toBeLessThan(prompt.indexOf('Message from Matan'))
+  })
+
   it('ends with the message', () => {
     expect(promptWith(false).endsWith('Message from Matan:\nWhat is next?')).toBe(true)
   })

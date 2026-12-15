@@ -260,7 +260,7 @@ const gatherFacts = async (): Promise<{ facts: InboxFacts; loading: string[] }> 
     ),
     alerts: alerts.alerts,
     improvements: Object.fromEntries(perProject.map(({ ticket, improvements }) => [ticket, improvements])),
-    conversations: perProject.flatMap(({ conversation }) => (conversation ? [{ ticket: conversation.ticket, running: conversation.running, messages: conversation.messages }] : [])),
+    conversations: perProject.flatMap(({ conversation }) => (conversation ? [{ ticket: conversation.ticket, running: conversation.running, messages: conversation.messages, questions: conversation.questions }] : [])),
     waits,
     sessions: namedSessions,
     prTickets,

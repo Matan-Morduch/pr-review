@@ -4,6 +4,7 @@ import { parseDevtest, type DevtestBug, bugOutcome } from '../hub/devtest'
 import type { HubProject, HubTicket } from '../hub/hub'
 import type { Improvement } from '../hub/improvements'
 import type { Job } from '../hub/jobs'
+import type { OpenQuestion } from '../hub/openQuestions'
 import type { Wait } from '../hub/waits'
 import type { AlertEntry, WorkItem } from '../work/work'
 import { fixTicketOf } from '../work/work'
@@ -66,6 +67,8 @@ export interface World {
   // Pull requests of no project, by owner/repo#n: see `outsidePrs`.
   prStates?: Readonly<Record<string, PrStateName>>
   places?: { features: Record<string, string>; usual: string }
+  // What the leads asked you, of every project.
+  questions?: readonly OpenQuestion[]
 }
 
 export const EMPTY_WORLD: World = { now: 0, viewer: '', projects: [], work: [], jobs: [], queue: [], rollouts: [], automation: {}, waits: [], improvements: {}, alerts: [], machines: {}, marks: NO_MARKS, halted: null }

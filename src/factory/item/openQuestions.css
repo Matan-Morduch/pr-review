@@ -1,0 +1,7 @@
+.sf-card.sf-questions { display: flex; flex-direction: column; gap: var(--sp-12); background: var(--accent-tint); border-left: 3px solid var(--accent); }
+.sf-questions > h3 { margin: 0; }
+.sf-questions .sf-ask:first-of-type { border-top: 0; padding-top: 0; }
+.sf-question-text { font-weight: 600; }
+.sf-question .sf-card-actions { justify-content: flex-start; }
+.sf-question-own { display: flex; flex-direction: column; gap: var(--sp-8); }
+.sf-question-own textarea { width: 100%; }

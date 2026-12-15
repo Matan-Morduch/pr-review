@@ -1,5 +1,5 @@
 import { titleOf } from '../work/work'
-import { alertId, type ItemIds, type KnownItem } from './ids'
+import { alertId, featureId, type ItemIds, type KnownItem } from './ids'
 import { alertParts, bugParts, type BugParts, findingParts } from './itemBug'
 import { barOf, featureParts, type FeatureParts, stackPrs, waitCandidate, waitingReviewsOf } from './itemFeature'
 import { type BugPr, type Candidate, type ChildItem, type ChildStage, type ItemDetail, type ItemGroup, type ItemTone, type NextMove, type WorkItemView, type WorkKindName } from './itemTypes'
@@ -9,6 +9,7 @@ import { earliestStage, nextOf, prHref, pullId, stageOfPr, trackOf, viewOfPr } f
 import { stateOfPr } from './outsidePrs'
 import { toneOfPr } from './prTone'
 import type { Job } from '../hub/jobs'
+import type { OpenQuestion } from '../hub/openQuestions'
 
 export interface Items {
   ids: ItemIds
@@ -37,6 +38,17 @@ export const readItems = (world: World): Items => {
   const works = new Map(world.work.map((item) => [item.id, item]))
   const repo = world.projects.flatMap((project) => project.prs)[0]?.repo ?? ''
   const reviews = waitingReviewsOf(world)
+  const openQuestions = (world.questions ?? []).filter((question) => question.state === 'open')
+  // A sub-ticket without a page of its own is asked about on the page of its project.
+  const itemOfQuestion = (question: OpenQuestion) => {
+    const id = ids.ofTicket(question.ticket)
+    return ids.items.has(id) ? id : ids.resolve(featureId(question.project))
+  }
+  const questionsOfItem = (id: string) => openQuestions.filter((question) => itemOfQuestion(question) === id)
+  const withQuestion = (id: string, next: NextMove): NextMove => {
+    const [question] = questionsOfItem(id)
+    return question ? { who: 'you', tone: 'you', text: "Next: you, answer the lead's question", sub: question.text, action: { label: 'Answer', do: 'question' }, more: [] } : next
+  }
 
   const bugPartsOf = (known: KnownItem): BugParts | null => {
     const item = known.workId ? (works.get(known.workId) ?? null) : null
@@ -108,7 +120,7 @@ export const readItems = (world: World): Items => {
   }
 
   const childOf = (known: KnownItem, parts: BugParts | null, title: string, isNew: boolean): ChildItem => {
-    const next = parts?.candidate ? nextOf([parts.candidate]) : CLOSED
+    const next = withQuestion(known.id, parts?.candidate ? nextOf([parts.candidate]) : CLOSED)
     return { id: known.id, kind: known.kind === 'task' ? 'task' : 'bug', title, ticket: known.ticket, stage: parts?.stage ?? 'understand', tone: next.tone, next: next.text, isNew }
   }
 
@@ -304,7 +316,8 @@ export const readItems = (world: World): Items => {
     const down = world.down?.find((machine) => machine.id === home)
     // The app cannot go on there, so the next move is yours: wait, or move it.
     const move = down && { label: 'Move to another machine…', do: 'open' as const, href: `?item=${encodeURIComponent(known.id)}&move=${encodeURIComponent(`item:${known.id}`)}` }
-    const next: NextMove = move && !archived && !parts.finished && parts.stage !== 'close' && (open.who === 'app' || open.who === 'you') ? { who: 'you', tone: 'stopped', text: `Next: you, wait or move it · ${down.name} does not answer`, sub: `Then ${open.text.replace(/^Next: /, '').replace(/^Next by itself/, 'by itself')}`, action: move, more: open.action ? [open.action] : [] } : move && !archived && !parts.finished ? { ...open, sub: [`${down.name} does not answer`, open.sub].filter(Boolean).join(' · '), more: [...open.more, move] } : open
+    const moved: NextMove = move && !archived && !parts.finished && parts.stage !== 'close' && (open.who === 'app' || open.who === 'you') ? { who: 'you', tone: 'stopped', text: `Next: you, wait or move it · ${down.name} does not answer`, sub: `Then ${open.text.replace(/^Next: /, '').replace(/^Next by itself/, 'by itself')}`, action: move, more: open.action ? [open.action] : [] } : move && !archived && !parts.finished ? { ...open, sub: [`${down.name} does not answer`, open.sub].filter(Boolean).join(' · '), more: [...open.more, move] } : open
+    const next = withQuestion(known.id, moved)
     const group: ItemGroup = archived ? 'archived' : parts.finished ? 'finished' : next.who === 'others' ? 'waiting' : 'active'
     const tones = parts.tones.length > 0 ? parts.tones : [parts.finished ? ('done' as const) : next.tone]
     return {
@@ -360,6 +373,7 @@ export const readItems = (world: World): Items => {
         prs: prsOfBug(known),
         people: peopleOf(known),
         waitingReviews: reviews,
+        questions: view.kind === 'feature' ? openQuestions.filter((question) => question.project === view.ticket || question.ticket === view.ticket) : questionsOfItem(view.id),
       }
     },
   }
