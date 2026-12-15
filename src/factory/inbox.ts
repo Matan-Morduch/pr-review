@@ -558,14 +558,20 @@ const bugJobRow = (context: Context, job: Job): InboxRow[] => {
   return /\/pull\/\d+/.test(text(job.result?.prUrl)) ? [] : [rowOf({ ...base, key: `job:${job.id}`, rule: 'failed-step', what: 'No fix came out', detail: jobSummary(job), tone: 'stopped', secondary: [seen] })]
 }
 
+// A run on the bug after the build, such as its check on demo, means the build got its change out even if its answer could not be read.
+const movedOnSince = (jobs: readonly Job[], build: Job) => jobs.some((other) => isBugJob(other) && other.ticket === build.ticket && laneOf(other) === build.subject && ranAt(other) > ranAt(build))
+
 const otherJobRow = (context: Context, job: Job): InboxRow[] => {
   const project = job.ticket
   const seen = ask('Seen', 'POST', '/api/agents/seen', { id: job.id })
+  // The server tries again only a run that failed.
+  const retry = job.state === 'failed' ? [ask('Try again', 'POST', '/api/agents/retry', { id: job.id })] : []
   const base = { key: `job:${job.id}`, item: context.ids.ofTicket(project), project, name: JOB_TITLE[job.kind], subject: nameIn(context, project), detail: jobSummary(job), since: job.finishedAt ?? job.createdAt, primary: open('Open', `?agent=${encodeURIComponent(job.id)}`), secondary: [seen] }
   if (job.state === 'failed' || !job.result) {
     // The improvement's own row says so already.
     if (job.kind === 'research' || job.kind === 'build') return []
-    return [rowOf({ ...base, rule: 'failed-step', bucket: 'blocked', what: 'A run failed', detail: `${JOB_TITLE[job.kind]}: ${job.state === 'failed' ? failureLine(job.answer) : 'its answer could not be read'}`, tone: 'stopped', secondary: [ask('Try again', 'POST', '/api/agents/retry', { id: job.id }), seen] })]
+    if (job.kind === 'implement' && job.state !== 'failed' && movedOnSince(context.facts.jobs, job)) return []
+    return [rowOf({ ...base, rule: 'failed-step', bucket: 'blocked', what: 'A run failed', detail: `${JOB_TITLE[job.kind]}: ${job.state === 'failed' ? failureLine(job.answer) : 'its answer could not be read'}`, tone: 'stopped', secondary: [...retry, seen] })]
   }
   if (job.kind === 'monitor') {
     const needs = Array.isArray(job.result.needs) ? job.result.needs.map(text).filter(Boolean) : []

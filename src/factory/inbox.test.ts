@@ -259,6 +259,25 @@ describe('new for you', () => {
     expect(rows({ projects: doneProject, jobs: [monitor({ result: { verdict: 'needs you', needs: ['a loose end'] } })] })).toMatchObject([{ title: expect.stringContaining('Production check needs you'), bucket: 'blocked' }])
   })
 
+  it('a build whose answer could not be read is news until a later run on the same bug moves it on, and offers no Try again', () => {
+    const unreadable = job({ id: 'i1', kind: 'implement', subject: 'ANCR-9', input: {}, createdAt: before(300), startedAt: before(300), finishedAt: before(290) })
+    const laterCheck = job({ id: 'v1', kind: 'verify', subject: '#14790', input: { bugs: 'ANCR-9', pr: '14790' }, seen: true, result: { fixed: true, detail: 'fixed on demo' }, createdAt: before(100), startedAt: before(100), finishedAt: before(90) })
+    expect(rows({ jobs: [unreadable, laterCheck] })).toEqual([])
+    expect(rows({ jobs: [unreadable, { ...laterCheck, state: 'running', result: null }] })).toEqual([])
+    expect(only({ jobs: [unreadable, { ...laterCheck, input: { bugs: 'ANCR-8', pr: '14790' } }] })).toMatchObject({ key: 'job:i1' })
+    expect(only({ jobs: [unreadable, { ...laterCheck, createdAt: before(400), startedAt: before(400), finishedAt: before(390) }] })).toMatchObject({ key: 'job:i1' })
+    const row = only({ jobs: [unreadable] })
+    expect(row).toMatchObject({ rule: 'failed-step', bucket: 'new', detail: 'Build a ticket: its answer could not be read' })
+    expect([row.primary, ...row.secondary].map((action) => action.label)).toEqual(['Open', 'Seen'])
+  })
+
+  it('offers Try again only on a run that failed', () => {
+    const failed = job({ id: 'i1', kind: 'implement', subject: 'ANCR-9', input: {}, state: 'failed', answer: 'no login' })
+    expect([only({ jobs: [failed] }).primary, ...only({ jobs: [failed] }).secondary].map((action) => action.label)).toEqual(['Open', 'Try again', 'Seen'])
+    const retries = rows({ jobs: [job({ id: 'b1', state: 'done', kind: 'fix' }), job({ id: 'm1', kind: 'monitor', subject: 'ANCR-1', input: {} })] })
+    expect(retries.flatMap((found) => [found.primary, ...found.secondary]).filter((action) => action.request?.path === '/api/agents/retry')).toEqual([])
+  })
+
   it('a run tried again counts from when it ran, not from when it was first queued', () => {
     const monitor = (extra: Partial<Job>) => job({ kind: 'monitor', subject: 'ANCR-1', input: {}, ...extra })
     const retriedAndHealthy = monitor({ id: 'm1', result: { verdict: 'healthy', needs: [] }, createdAt: before(300), startedAt: before(100), finishedAt: before(90) })
