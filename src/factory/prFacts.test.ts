@@ -51,6 +51,10 @@ describe('what the page knows about a PR', () => {
     ['approved', { review: review({ approval: { sha: 'b', fingerprint: 'f', at: '' } }), hubApproved: true }],
     ['merging', { review: review({ approval: { sha: 'a', fingerprint: 'f', at: '' } }), merge: { state: 'queued', note: '' }, run: run('chat', 'error', 'boom') }],
     ['checks-failed', { pr: { state: 'open', headSha: 'a', author: { login: 'alex' }, checks: 'FAILURE' } }],
+    // The app merged it a moment ago: the page says so before GitHub does, and an old failed order no longer stands in front of the merge.
+    ['merged', { merge: { state: 'merged', note: '' } }],
+    ['merging', { review: review({ approval: { sha: 'a', fingerprint: 'f', at: '' } }), merge: { state: 'queued', note: 'waits for checks' }, orderError: 'A section range has no file path.' }],
+    ['approved', { review: review({ approval: { sha: 'b', fingerprint: 'f', at: '' } }), hubApproved: true, orderError: 'A section range has no file path.' }],
   ] as [string, Partial<PrFactsInput>][])('%s', (id, over) => {
     expect(stateOf(over)).toBe(id)
   })

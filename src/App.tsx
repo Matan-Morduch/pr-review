@@ -1322,6 +1322,11 @@ export const App = () => {
   }, [hubPr?.state, prIsOpen, hubRepo, openNumber])
   const isMine = data?.pr.mine !== false
   const mergeQueued = mergeEntry !== null && mergeEntry.state !== 'merged'
+  // The app merged it: the page reads the PR again instead of waiting for its next poll of GitHub.
+  const mergedByApp = mergeEntry?.state === 'merged' && data?.pr.state === 'open'
+  useEffect(() => {
+    if (mergedByApp) reloadCurrent()
+  }, [mergedByApp, reloadCurrent])
   const ref = data ? formatPrRef(data.ref) : ''
   const saying = (work: Promise<unknown>) => {
     setMergeError(null)
@@ -1330,7 +1335,11 @@ export const App = () => {
   }
   const approveOnly = () => saying(review.approve().then((approved) => approved && setToast({ id: Date.now(), message: mergeQueued ? 'Approved: the merge goes on' : 'Approved, not in the merge queue' })))
   const approveAndMerge = () =>
-    saying((isApproved ? Promise.resolve(true) : review.approve()).then((approved) => (approved ? merges.queue(ref) : Promise.reject(new Error('The approval could not be saved, so the PR was not queued')))))
+    saying(
+      (isApproved ? Promise.resolve(true) : review.approve())
+        .then((approved) => (approved ? merges.queue(ref) : Promise.reject(new Error('The approval could not be saved, so the PR was not queued'))))
+        .then(() => setToast({ id: Date.now(), message: `${isApproved ? '' : 'Approved · '}in the merge queue: the app merges it when it can` })),
+    )
   const stopMerging = () => saying(merges.cancel(ref).then(() => setToast({ id: Date.now(), message: 'Out of the merge queue. Your approval stays.' })))
   const retryMerge = (hint: string) => saying(merges.retry(ref, hint))
   const closeThisPr = () =>
