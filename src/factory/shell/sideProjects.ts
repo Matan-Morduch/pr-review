@@ -281,6 +281,21 @@ export const treeOf = (project: Pick<HubProject, 'ticket' | 'tickets' | 'prs'>, 
   return { merged: folds ? done.length : 0, folded, lines }
 }
 
+export interface PlacedLine {
+  id: string
+  title: string
+}
+
+// Work without a ticket of its own is under a project only because you put it there.
+export const placedUnder = (items: readonly { id: string; title: string; ticket: string | null; project: string | null; workId: string | null; group: string }[]): Map<string, PlacedLine[]> => {
+  const placed = new Map<string, PlacedLine[]>()
+  for (const item of items) {
+    if (!item.project || item.ticket || !item.workId || item.group === 'archived' || item.group === 'finished') continue
+    placed.set(item.project, [...(placed.get(item.project) ?? []), { id: item.id, title: item.title }])
+  }
+  return placed
+}
+
 /* ---------- indentation ---------- */
 
 // Levels are STEP apart, from --tree-start (projects.css): the middle of the marks of the first level.

@@ -236,6 +236,8 @@ export interface WorkItem {
   closeTicks?: string[]
   resolvedAt?: string | null
   guided?: boolean
+  project?: string | null
+  alone?: boolean
 }
 
 export const FEATURE_STAGES = ['build', 'review', 'ship', 'verify'] as const

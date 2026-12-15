@@ -10,6 +10,8 @@ import { stateOfPr } from './outsidePrs'
 import { toneOfPr } from './prTone'
 import type { Job } from '../hub/jobs'
 import type { OpenQuestion } from '../hub/openQuestions'
+import { isFinished } from '../hub/hubFold'
+import { asksPlace, guessPlace, textsOfWork } from './place'
 
 export interface Items {
   ids: ItemIds
@@ -362,6 +364,8 @@ export const readItems = (world: World): Items => {
       if (!found) return null
       const { view, parts } = found
       const project = view.ticket ? world.projects.find((candidate) => candidate.ticket === view.ticket) : undefined
+      const work = known.workId ? works.get(known.workId) : undefined
+      const place = work && asksPlace(work, view) ? guessPlace({ title: view.title, texts: textsOfWork(work) }, world.projects.map((candidate) => ({ ...candidate, finished: isFinished(candidate) }))) : null
       return {
         ...view,
         rows: parts.feature.rows,
@@ -373,6 +377,7 @@ export const readItems = (world: World): Items => {
         prs: prsOfBug(known),
         people: peopleOf(known),
         waitingReviews: reviews,
+        place,
         questions: view.kind === 'feature' ? openQuestions.filter((question) => question.project === view.ticket || question.ticket === view.ticket) : questionsOfItem(view.id),
       }
     },

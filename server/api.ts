@@ -77,6 +77,7 @@ import { loadFixProgress, refix, watchFix } from './fixProgress.ts'
 import './buildReview.ts'
 import { loadClosing, resolveInvestigation } from './closing.ts'
 import { afterWaits, checkWaits, endWait, isWaitFollowUp, keepWaiting, listWaits, sendPing, startWaiting } from './waits.ts'
+import { placeWork } from './place.ts'
 import { addWorkFile, adoptFixTicket, promoteTask, afterAlerts, afterWork, listLeads, unqueueMessage, startFreshLead, closeInvestigation, findLead, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, removeAlert, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
 import { runTaskCommand } from './workCommand.ts'
 import { prForkPrompt } from '../src/work/prompts.ts'
@@ -831,6 +832,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/work/fix-again' && req.method === 'POST') return refix(url.searchParams.get('id') ?? '')
   if (url.pathname === '/work/item' && req.method === 'GET') return loadWork(url.searchParams.get('id') ?? '')
   if (url.pathname === '/work/item' && req.method === 'PUT') return updateWork(url.searchParams.get('id') ?? '', await requireJson(req))
+  if (url.pathname === '/work/place' && req.method === 'POST') return remote(placeWork(url.searchParams.get('id') ?? '', await requireJson(req)))
   if (url.pathname === '/work/promote' && req.method === 'POST') {
     const body = await requireJson(req)
     const work = await promoteTask(url.searchParams.get('id') ?? '', body.ticket)

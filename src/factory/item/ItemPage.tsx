@@ -42,6 +42,7 @@ import { BugStory, TicketSheet } from './BugStory'
 import { Report } from './Report'
 import { clearNote, Note, noteOf, takesNote, withNote } from './Note'
 import { OpenQuestions } from './OpenQuestions'
+import { MoveSheet, PlaceCard } from './PlaceAsk'
 import { askedByNext, questionCards } from './openQuestion'
 import { Request } from './Request'
 import { Sessions } from './Sessions'
@@ -97,7 +98,7 @@ const Track = ({ steps }: { steps: TrackStep[] }) => (
   </ol>
 )
 
-type Open = 'close' | 'run' | 'wait' | 'hold' | 'ticket' | 'rename' | 'rename-ticket' | 'hand-over' | 'not-a-bug' | 'draft' | 'revert' | 'sessions' | null
+type Open = 'close' | 'run' | 'wait' | 'hold' | 'ticket' | 'rename' | 'rename-ticket' | 'hand-over' | 'not-a-bug' | 'draft' | 'revert' | 'sessions' | 'move' | null
 
 const Ask = ({ item, title, note, label, placeholder, initial = '', go, onClose, optional = false }: { item: string; title: string; note: ReactNode; label?: string; placeholder?: string; initial?: string; go: { label: string; run: (text: string) => Promise<unknown> }; onClose: () => void; optional?: boolean }) => {
   const [text, setText] = useState(() => readKept(item, `ask:${title}`) || initial)
@@ -392,6 +393,11 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
           Rename…
         </button>
       )}
+      {view && item.kind !== 'feature' && !item.ticket && (
+        <button type="button" onClick={() => setOpen('move')}>
+          Move to project…
+        </button>
+      )}
       {makeProject && !growth?.tickets && !growth?.prs && (
         <button type="button" onClick={makeProject}>
           Make it a project ({grownTicket})
@@ -490,6 +496,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       <Trouble error={failure} />
       <Trouble error={item.error} />
       <OpenQuestions questions={questionCards(item.questions, { list: item.kind === 'feature', asks: askedByNext(next, item.questions) !== null, open: answering > 0 })} list={item.kind === 'feature'} saved={refresh} opened={answering} />
+      {item.place && view && <PlaceCard work={item} place={item.place} done={refresh} />}
       {item.kind === 'bug' && view && <AlertCard work={view} source={item.source} />}
       {finding && <FindingCard finding={finding} ticket={item.workId !== null && item.ticket === null} act={item.stage === 'decide' && item.next.who === 'you' ? perform : undefined} />}
       {view && item.kind === 'bug' && <AlertFacts work={view} act={run} />}
@@ -572,6 +579,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       {main}
       {chat && <Chat key={`${chat.via}:${chat.work}:${chat.bug}:${chat.project}`} chat={chat} ticket={item.ticket} work={view} jobs={allJobs} wide={wide} setWide={setWide} reload={refresh} focus={focus} rows={item.rows} context={found ? bugContext(found.bug, found.job.id) : undefined} />}
       {open === 'close' && <CloseSheet item={item} onClose={() => setOpen(null)} onDone={refresh} openReport={isProject && item.kind === 'feature' ? runNow({ kind: 'done-report', subject: item.ticket ?? '', input: {} }) : null} />}
+      {open === 'move' && <MoveSheet work={item} done={refresh} onClose={() => setOpen(null)} />}
       {open === 'sessions' && <Sessions item={item} work={view} jobs={allJobs} onClose={() => setOpen(null)} />}
       {open === 'draft' && view && <DraftSheet work={view} onClose={() => setOpen(null)} saved={refresh} />}
       {open === 'run' && (

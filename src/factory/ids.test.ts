@@ -99,3 +99,12 @@ describe('old addresses', () => {
     ['?today=1', null],
   ])('%s', (search, id) => expect(idOfSearch(search)).toBe(id))
 })
+
+describe('work you put under a project', () => {
+  it('belongs to that project, also as a bug from Slack', () => {
+    const found = ids({ projects: ['ANCR-8052'], work: [work('w-placed', { kind: 'alert', project: 'ANCR-8052', links: [{ url: ALERT }] }), work('w-alone0', { kind: 'task' })] })
+    expect(found.items.get(alertId(ALERT) ?? '')?.project).toBe('ANCR-8052')
+    expect(found.resolve('work:w-placed')).toBe(alertId(ALERT))
+    expect(found.items.get('work:w-alone0')?.project).toBeNull()
+  })
+})

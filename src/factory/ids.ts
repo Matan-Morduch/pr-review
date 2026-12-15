@@ -37,7 +37,7 @@ export const readId = (id: string): ItemRef | null => {
 
 export interface IdSources {
   projects: readonly string[]
-  work: readonly { id: string; kind: 'ticket' | 'idea' | 'alert' | 'task'; ticket: string | null; fixTicket?: string | null; archived: boolean; createdAt: string; links: readonly { url: string }[] }[]
+  work: readonly { id: string; kind: 'ticket' | 'idea' | 'alert' | 'task'; ticket: string | null; fixTicket?: string | null; archived: boolean; createdAt: string; links: readonly { url: string }[]; project?: string | null }[]
   bugs: readonly { ticket: string; project: string; firstSeenAt: string | null }[]
   alerts: readonly { link: string; ticket?: string | null }[]
   devtestBugs: readonly { job: string; index: number; ticket: string | null }[]
@@ -121,6 +121,7 @@ export const itemIds = (sources: IdSources): ItemIds => {
     alias(fromAlert, found)
     if (found.workId === null) found.workId = entry.id
     else found.earlierAttempts.push(entry.id)
+    if (entry.project && found.project === null) found.project = entry.project
   }
 
   for (const alert of sources.alerts) {
