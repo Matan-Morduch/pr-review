@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest'
+import { answerMessage, askSubject, cleanMarks, type DevtestQuestionMark, questionCardsOf, skipMessage, withMark } from './devtestQuestions'
+
+const mark = (over: Partial<DevtestQuestionMark> = {}): DevtestQuestionMark => ({ project: 'ANCR-1', job: 'j1', question: 'Who gets the email?', state: 'answered', answer: 'The client', at: '2026-12-01T10:00:00.000Z', ...over })
+const devtest = { id: 'j1', createdAt: '2026-12-01T09:00:00.000Z' }
+
+describe('cleanMarks', () => {
+  it('keeps well formed marks and drops the rest', () => {
+    expect(cleanMarks({ marks: [mark(), { ...mark(), state: 'eaten' }, { job: 'j1' }, null] })).toEqual([mark()])
+    expect(cleanMarks(null)).toEqual([])
+  })
+
+  it('keeps an answer only on an answered mark', () => {
+    expect(cleanMarks({ marks: [mark({ state: 'skipped', answer: 'x' })] })).toEqual([{ ...mark({ state: 'skipped' }), answer: undefined }])
+  })
+})
+
+describe('withMark', () => {
+  it('replaces the mark of the same question of the same run', () => {
+    const asked = mark({ state: 'asked', answer: undefined })
+    expect(withMark([asked, mark({ job: 'j2' })], mark())).toEqual([mark({ job: 'j2' }), mark()])
+  })
+})
+
+describe('questionCardsOf', () => {
+  it('a question without a mark is open', () => {
+    expect(questionCardsOf(devtest, ['Who gets the email?'], [], [], [])).toEqual([{ question: 'Who gets the email?', state: 'open' }])
+  })
+
+  it('a mark of this run says how it was closed', () => {
+    expect(questionCardsOf(devtest, ['Who gets the email?'], [mark()], [], [])).toEqual([{ question: 'Who gets the email?', state: 'answered', answer: 'The client' }])
+    expect(questionCardsOf(devtest, ['Who gets the email?'], [mark({ job: 'j0' })], [], [])[0].state).toBe('open')
+  })
+
+  it('all questions posted together before marks existed count as asked', () => {
+    const jobs = [{ kind: 'ask', subject: '2 questions', state: 'done', createdAt: '2026-12-01T09:30:00.000Z' }]
+    expect(questionCardsOf(devtest, ['A?', 'B?'], [], jobs, []).map((card) => card.state)).toEqual(['asked', 'asked'])
+    expect(questionCardsOf(devtest, ['A?'], [], [{ ...jobs[0], state: 'failed' }], [])[0].state).toBe('open')
+    expect(questionCardsOf(devtest, ['A?'], [], [{ ...jobs[0], subject: askSubject('A?') }], [])[0].state).toBe('open')
+  })
+
+  it('an asked question shows the reply from Slack when it came', () => {
+    const replies = [{ question: '1. who gets the email?', reply: { who: 'Pat', text: 'The client only' } }]
+    expect(questionCardsOf(devtest, ['Who gets the email?'], [mark({ state: 'asked', answer: undefined })], [], replies)[0]).toEqual({ question: 'Who gets the email?', state: 'asked', reply: { who: 'Pat', text: 'The client only' } })
+  })
+})
+
+describe('messages to the lead', () => {
+  it('an answer names the question, asks the lead to act and to write it down', () => {
+    const text = answerMessage('ANCR-1', 'Who gets the email?', 'The client')
+    expect(text).toContain('Question: Who gets the email?')
+    expect(text).toContain('My answer: The client')
+    expect(text).toContain('feature-notes.md')
+  })
+
+  it('a skip names the question', () => {
+    expect(skipMessage('ANCR-1', 'Who gets the email?')).toContain('Who gets the email?')
+  })
+
+  it('one asked question gets its own job subject', () => {
+    expect(askSubject('x'.repeat(300)).length).toBeLessThanOrEqual(120)
+  })
+})
