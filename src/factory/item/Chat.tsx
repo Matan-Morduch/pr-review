@@ -2,6 +2,7 @@ import { PaneResizer } from '../../lib/PaneResizer'
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { askBtw, orchestratorEventsUrl, requestJob, resetOrchestrator, runOrchestrator, runWorkStep, startFreshLead, stopJob, stopOrchestrator, stopWork, unqueueWork, workEventsUrl } from '../../api'
 import { MarkdownDoc } from '../../components/Markdown'
+import { BTW_TITLE, composerVerbs } from '../../components/composerVerbs'
 import { BUG_TALK, chatOf } from '../../hub/jobs'
 import type { JobView, WorkView } from '../../api'
 import type { OrchestratorMessage, OrchestratorView } from '../../hub/orchestrator'
@@ -147,8 +148,9 @@ export const Chat = ({ chat, ticket, work, jobs, wide, setWide, reload, focus, r
   const stop = () => (bugJob ? stopBug() : work?.running && chat.work ? stopWork(chat.work, false) : stopOrchestrator(chat.project ?? ''))
   // The lead's queue is the work item's own, so both answers can hold the same message.
   const waiting = [...new Map([...(work?.queued ?? []), ...(project.data?.queued ?? [])].map((message) => [message.at, message])).values()]
+  const btw = composerVerbs({ ask: target !== null, add: false, send: true, canAdd: false, running })?.buttons.includes('btw') ?? false
   const onKey = (event: KeyboardEvent) => {
-    const go = keyPressed('askNow', event.nativeEvent, 'always') && target ? ask : keyPressed('send', event.nativeEvent, 'always') ? send : null
+    const go = keyPressed('askNow', event.nativeEvent, 'always') && btw ? ask : keyPressed('send', event.nativeEvent, 'always') ? send : null
     if (!go) return
     event.preventDefault()
     if (draft.trim()) void go()
@@ -239,11 +241,10 @@ export const Chat = ({ chat, ticket, work, jobs, wide, setWide, reload, focus, r
         }}
       >
         <textarea ref={box} value={draft} onChange={(event) => setDraft(event.target.value)} aria-label="Message" placeholder={chat.via === 'lead' || chat.via === 'project' ? 'Message the lead…' : 'Message Claude…'} onKeyDown={onKey} />
-        {target && <p className="sf-chat-hint">Ask: a quick answer, changes nothing · Send: Claude acts on it</p>}
         <div className="sf-card-actions">
-          {target && (
-            <Btn disabled={!draft.trim()} title={`Claude answers on the side and changes nothing${keyHint('askNow')}`} onClick={ask}>
-              Ask
+          {btw && (
+            <Btn disabled={!draft.trim()} title={`${BTW_TITLE}${keyHint('askNow')}`} onClick={ask}>
+              Btw
             </Btn>
           )}
           <Btn disabled={!draft.trim()} title={`Send${keyHint('send')}`} onClick={send}>

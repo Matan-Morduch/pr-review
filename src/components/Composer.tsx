@@ -4,7 +4,7 @@ import { closeDraft, draftText, openDraft, takeJustOpened, writeDraft } from '..
 import { keyLabel, keyPressed, keysOf } from '../lib/settings'
 import { useOffer } from './pr/useOffer'
 import { ActionButton } from './ActionButton'
-import { composerVerbs } from './composerVerbs'
+import { BTW_TITLE, composerVerbs } from './composerVerbs'
 import './composer.css'
 
 interface Props {
@@ -16,13 +16,14 @@ interface Props {
   onAdd?: (text: string) => unknown
   onSend?: (text: string) => unknown
   onCancel?: () => void
+  running?: boolean
   more?: { label: string; run: (text: string) => unknown }[]
 }
 
 const shortcut = (id: 'send' | 'askNow') => (keysOf(id) ? ` ${keyLabel(id)}` : '')
 
-// The two verbs, everywhere you write to Claude. Ask: an answer now, nothing changes. Add to review: goes with the next Send review. Send, in a chat: Claude acts on it now.
-export const Composer = ({ draft, placeholder = 'Ask about it, or write what should change', problem, note, onAsk, onAdd, onSend, onCancel, more = [] }: Props) => {
+// On a line of the review: Ask answers now and changes nothing, Add to review goes with the next Send review. In a chat: Send, and Claude tells a question from a request.
+export const Composer = ({ draft, placeholder = 'Ask about it, or write what should change', problem, note, onAsk, onAdd, onSend, onCancel, running = false, more = [] }: Props) => {
   const [text, setText] = useState(() => draftText(draft) ?? '')
   const [focusOnOpen] = useState(() => takeJustOpened(draft))
   const box = useRef<HTMLDivElement>(null)
@@ -50,11 +51,12 @@ export const Composer = ({ draft, placeholder = 'Ask about it, or write what sho
   }
   const empty = !text.trim()
   const { review: canAdd } = useOffer()
-  const verbs = composerVerbs({ ask: Boolean(onAsk), add: Boolean(onAdd), send: Boolean(onSend), canAdd })
+  const verbs = composerVerbs({ ask: Boolean(onAsk), add: Boolean(onAdd), send: Boolean(onSend), canAdd, running })
   if (!verbs) return null
-  const actionOf = { ask: onAsk, add: onAdd, send: onSend }
+  const actionOf = { ask: onAsk, add: onAdd, send: onSend, btw: onAsk }
   const primary = actionOf[verbs.primary]
-  const shows = (verb: 'ask' | 'add' | 'send') => verbs.buttons.includes(verb)
+  const shows = (verb: 'ask' | 'add' | 'send' | 'btw') => verbs.buttons.includes(verb)
+  const quick = shows('ask') || shows('btw') ? onAsk : undefined
   return (
     <div className="composer two-verbs" ref={box}>
       <textarea
@@ -64,14 +66,13 @@ export const Composer = ({ draft, placeholder = 'Ask about it, or write what sho
         onChange={(event) => change(event.target.value)}
         onKeyDown={(event) => {
           if (keyPressed('send', event.nativeEvent, 'always') && primary) void submit(primary)
-          else if (onAsk && keyPressed('askNow', event.nativeEvent, 'always')) void submit(onAsk)
+          else if (quick && keyPressed('askNow', event.nativeEvent, 'always')) void submit(quick)
           else if (event.key === 'Escape' && onCancel) {
             closeDraft(draft)
             onCancel()
           }
         }}
       />
-      {verbs.caption && <p className="composer-caption">{verbs.caption}</p>}
       <div className="composer-actions">
         {problem ? <span className="composer-blocked">{problem}</span> : note && <span className="composer-note">{note}</span>}
         {onCancel && (
@@ -106,8 +107,13 @@ export const Composer = ({ draft, placeholder = 'Ask about it, or write what sho
             Add to review<span className="composer-key">{shortcut('send')}</span>
           </ActionButton>
         )}
+        {shows('btw') && onAsk && (
+          <ActionButton className="btn" onClick={() => submit(onAsk)} disabled={empty} title={`${BTW_TITLE}${shortcut('askNow')}`}>
+            Btw<span className="composer-key">{shortcut('askNow')}</span>
+          </ActionButton>
+        )}
         {shows('send') && onSend && (
-          <ActionButton className="btn" onClick={() => submit(onSend)} disabled={empty} title={`Claude gets it in this PR’s session and may act on it.${shortcut('send')}`}>
+          <ActionButton className="btn" onClick={() => submit(onSend)} disabled={empty} title={`Claude gets it in this PR’s session: a question is answered, a request is done.${shortcut('send')}`}>
             Send<span className="composer-key">{shortcut('send')}</span>
           </ActionButton>
         )}
