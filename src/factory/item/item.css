@@ -190,9 +190,17 @@ label.sf-check { flex-wrap: nowrap; }
 .sf-card.sf-grown { display: flex; gap: var(--sp-16); align-items: center; justify-content: space-between; }
 .sf-grown p { margin: var(--sp-4) 0 0; }
 .sf-place p { margin: var(--sp-4) 0 var(--sp-8); }
-.sf-waiting-answer { display: flex; flex-direction: column; gap: var(--sp-8); margin-top: var(--sp-8); }
+.sf-waiting-answer { display: flex; flex-direction: column; gap: var(--sp-8); margin-top: var(--sp-4); }
 .sf-waiting-answer textarea { width: 100%; }
-.sf-waiting-answer .sf-card-actions { justify-content: flex-start; }
+.sf-waiting-answer .sf-card-actions { justify-content: flex-start; margin-top: 0; }
+.sf-waiting-answer .sf-card-actions > .ghost:first-child { margin-left: 0; }
+.sf-waiting-send { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: var(--sp-8); align-items: center; justify-content: flex-end; margin-top: var(--sp-8); padding: var(--sp-8) var(--sp-16); border: 1px solid var(--line); border-radius: var(--r-group); background: var(--bar-glass); box-shadow: var(--shadow-float); }
+.sf-waiting-send > .sf-muted { margin-right: auto; font-size: var(--text-small); }
+/* On a phone the page scrolls, not the item column; a scroll box around the bar would hold it in place. */
+@media (max-width: 760px) {
+  .sf-item-main:has(.sf-waiting-send) { overflow: visible; }
+  .sf-waiting-send > .sf-muted { display: none; }
+}
 #waiting-on-you .sf-questions { margin-top: var(--sp-8); }
 .sf-since { margin: 0; color: var(--muted); }
 .sf-since a { margin-left: var(--sp-4); }

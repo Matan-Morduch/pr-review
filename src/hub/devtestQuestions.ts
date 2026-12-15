@@ -63,12 +63,48 @@ export const questionCardsOf = (
 
 export const askSubject = (question: string) => `Question: ${question}`.slice(0, 120)
 
-export const answerMessage = (ticket: string, question: string, answer: string) =>
-  [
-    `I answered a question that the dev test of ${ticket} left for product.`,
-    `Question: ${question}`,
-    `My answer: ${answer}`,
-    'Act on it: change the code, the copy, the tests or the plan, or open a ticket, whatever the answer calls for. Then write the question and my answer into feature-notes.md.',
-  ].join('\n\n')
+export interface AnswerPair {
+  question: string
+  answer: string
+}
+
+const ACT = 'Act on it: change the code, the copy, the tests or the plan, or open a ticket, whatever the answer calls for.'
+
+export const answerMessage = (ticket: string, pairs: readonly AnswerPair[]) =>
+  pairs.length === 1
+    ? [`I answered a question that the dev test of ${ticket} left for product.`, `Question: ${pairs[0].question}`, `My answer: ${pairs[0].answer}`, `${ACT} Then write the question and my answer into feature-notes.md.`].join('\n\n')
+    : [
+        `I answered ${pairs.length} questions that the dev test of ${ticket} left for product.`,
+        ...pairs.map((pair, index) => `${index + 1}. Question: ${pair.question}\nMy answer: ${pair.answer}`),
+        `Act on each: change the code, the copy, the tests or the plan, or open a ticket, whatever the answer calls for. Then write every question and my answer into feature-notes.md.`,
+      ].join('\n\n')
+
+export const answersToSend = (drafts: Readonly<Record<string, string>>, open: readonly string[]): AnswerPair[] =>
+  open.flatMap((question) => {
+    const answer = (drafts[question] ?? '').trim().slice(0, MAX_ANSWER)
+    return answer ? [{ question, answer }] : []
+  })
+
+export const draftsOf = (kept: string): Record<string, string> => {
+  try {
+    const parsed: unknown = JSON.parse(kept)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    return Object.fromEntries(Object.entries(parsed).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
+  } catch {
+    return {}
+  }
+}
+
+// An older open page still sends one answer as { questions: [q], text }.
+export const answersOf = (body: Record<string, unknown>): AnswerPair[] => {
+  const raw = Array.isArray(body.answers) ? body.answers : Array.isArray(body.questions) && body.questions.length === 1 ? [{ question: body.questions[0], text: body.text }] : []
+  const byQuestion = new Map<string, string>()
+  for (const entry of raw) {
+    const { question, text } = (entry ?? {}) as { question?: unknown; text?: unknown }
+    const answer = typeof text === 'string' ? text.trim().slice(0, MAX_ANSWER) : ''
+    if (isText(question) && answer) byQuestion.set(question, answer)
+  }
+  return [...byQuestion].map(([question, answer]) => ({ question, answer }))
+}
 
 export const skipMessage = (ticket: string, question: string) => `I skipped this question from the dev test of ${ticket}; it needs no answer and no change: "${question}". Note in feature-notes.md that it was skipped.`

@@ -1,13 +1,13 @@
-import { useState } from 'react'
+import { type KeyboardEvent, useRef, useState } from 'react'
 import type { JobView } from '../../api'
-import { type DevtestQuestionCard, type DevtestQuestionMark, questionCardsOf, type QuestionReply } from '../../hub/devtestQuestions'
+import { answersToSend, type DevtestQuestionCard, type DevtestQuestionMark, draftsOf, questionCardsOf, type QuestionReply } from '../../hub/devtestQuestions'
 import { parseDevtest } from '../../hub/devtest'
 import type { OpenQuestion } from '../../hub/openQuestions'
 import type { ChildItem } from '../itemTypes'
 import { call, useResource } from '../shell/api'
 import { itemLink } from '../shell/routes'
 import { NamedTicket } from '../ui/ProjectPath'
-import { Btn, Group, Label, Pill, Row, Sheet } from '../ui/kit'
+import { Btn, Group, Label, Pill, Row, Sheet, told } from '../ui/kit'
 import { OpenQuestions } from './OpenQuestions'
 import { useKept } from './store'
 import { waitingOn } from './waitingList'
@@ -26,44 +26,60 @@ interface Props {
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
 
-const Question = ({ card, channel, mark, ask }: { card: DevtestQuestionCard; channel: string | null; mark: (body: Record<string, unknown>) => Promise<void>; ask: () => void }) => {
-  const [text, setText] = useKept(`devtest-question:${card.question}`, 'answer', '')
-  const [writing, setWriting] = useState(text !== '')
+const sendKeys = (event: KeyboardEvent<HTMLTextAreaElement>) => event.key === 'Enter' && (event.metaKey || event.ctrlKey)
+
+interface QuestionProps {
+  card: DevtestQuestionCard
+  channel: string | null
+  writing: boolean
+  draft: string
+  write: (text: string) => void
+  open: () => void
+  drop: () => void
+  sendAll: () => void
+  mark: (body: Record<string, unknown>) => Promise<void>
+  ask: () => void
+}
+
+const Question = ({ card, channel, writing, draft, write, open, drop, sendAll, mark, ask }: QuestionProps) => {
   if (card.state === 'answered') return <Row tone="done" title={card.question} detail={`You: ${card.answer ?? ''}`} />
   if (card.state === 'asked') return <Row tone="waiting" title={card.question} detail={card.reply ? `${card.reply.who}: ${card.reply.text}` : 'Asked in Slack'} />
-  const send = async () => {
-    await mark({ action: 'answer', text })
-    setText('')
-  }
   return (
     <Row
       tone="you"
       title={card.question}
       why={
-        writing && (
-          <div className="sf-waiting-answer">
-            <textarea rows={2} value={text} aria-label={`Your answer to: ${card.question}`} placeholder="Your answer goes to the lead, which acts on it and writes it into feature-notes.md" onChange={(event) => setText(event.target.value)} />
-            <div className="sf-card-actions">
-              <Btn look="ghost" onClick={() => (setText(''), setWriting(false))}>
+        <div className="sf-waiting-answer">
+          {writing && (
+            <textarea
+              rows={2}
+              value={draft}
+              aria-label={`Your answer to: ${card.question}`}
+              placeholder="Your answers go to the lead together, which acts on them and writes them into feature-notes.md"
+              onChange={(event) => write(event.target.value)}
+              onKeyDown={(event) => {
+                if (!sendKeys(event)) return
+                event.preventDefault()
+                sendAll()
+              }}
+            />
+          )}
+          <div className="sf-card-actions">
+            {writing ? (
+              <Btn look="ghost" title="Drops this answer" onClick={drop}>
                 Cancel
               </Btn>
-              <Btn look="primary" disabled={!text.trim()} busyText="Sending…" onClick={send}>
-                Send
-              </Btn>
-            </div>
+            ) : (
+              <Btn onClick={open}>Answer…</Btn>
+            )}
+            <Btn look="ghost" disabled={!channel} title={channel ? `Posts this one question in ${channel}` : 'No Slack channel is set for this project. Set it in Settings first.'} onClick={ask}>
+              Ask product
+            </Btn>
+            <Btn look="ghost" title="Hides it; the lead is told it needs no answer" busyText="Skipping…" onClick={() => mark({ action: 'skip' })}>
+              Skip
+            </Btn>
           </div>
-        )
-      }
-      actions={
-        <>
-          {!writing && <Btn onClick={() => setWriting(true)}>Answer…</Btn>}
-          <Btn look="ghost" disabled={!channel} title={channel ? `Posts this one question in ${channel}` : 'No Slack channel is set for this project. Set it in Settings first.'} onClick={ask}>
-            Ask product
-          </Btn>
-          <Btn look="ghost" title="Hides it; the lead is told it needs no answer" busyText="Skipping…" onClick={() => mark({ action: 'skip' })}>
-            Skip
-          </Btn>
-        </>
+        </div>
       }
     />
   )
@@ -79,6 +95,28 @@ export const WaitingOnYou = ({ items, project, devtest, jobs, channel, replies, 
   const cards = devtest ? questionCardsOf(devtest, questions, stored.data?.marks ?? [], jobs, replies) : []
   const list = waitingOn(items, cards, leadQuestions.length)
   const unasked = cards.filter((card) => card.state === 'open').map((card) => card.question)
+  const [kept, setKept] = useKept(`devtest-answers:${project ?? ''}`, 'drafts', '')
+  const [writing, setWriting] = useState<ReadonlySet<string>>(new Set())
+  const sending = useRef(false)
+  const drafts = draftsOf(kept)
+  const keepDrafts = (next: Record<string, string>) => setKept(Object.keys(next).length > 0 ? JSON.stringify(next) : '')
+  const withoutDrafts = (questions: readonly string[]) => Object.fromEntries(Object.entries(draftsOf(kept)).filter(([question]) => !questions.includes(question)))
+  const close = (questions: readonly string[]) => {
+    keepDrafts(withoutDrafts(questions))
+    setWriting((open) => new Set([...open].filter((question) => !questions.includes(question))))
+  }
+  const toSend = answersToSend(drafts, unasked)
+  const sendAll = async () => {
+    if (!path || !devtest || toSend.length === 0 || sending.current) return
+    sending.current = true
+    try {
+      await call(path, { job: devtest.id, action: 'answer', answers: toSend.map((pair) => ({ question: pair.question, text: pair.answer })) })
+      close(toSend.map((pair) => pair.question))
+      await Promise.all([stored.reload(), saved()])
+    } finally {
+      sending.current = false
+    }
+  }
   const mark = (picked: readonly string[]) => async (body: Record<string, unknown>) => {
     if (!path || !devtest) return
     await call(path, { job: devtest.id, questions: picked, ...body })
@@ -101,7 +139,19 @@ export const WaitingOnYou = ({ items, project, devtest, jobs, channel, replies, 
       <Group label="Waiting on you">
         {list.open.map(row)}
         {list.questions.map((card) => (
-          <Question key={card.question} card={card} channel={channel} mark={mark([card.question])} ask={() => setAsking([card.question])} />
+          <Question
+            key={card.question}
+            card={card}
+            channel={channel}
+            writing={writing.has(card.question) || card.question in drafts}
+            draft={drafts[card.question] ?? ''}
+            write={(text) => keepDrafts({ ...drafts, [card.question]: text })}
+            open={() => setWriting((open) => new Set(open).add(card.question))}
+            drop={() => close([card.question])}
+            sendAll={() => told(sendAll)}
+            mark={mark([card.question])}
+            ask={() => setAsking([card.question])}
+          />
         ))}
         {list.closed.length > 0 && (
           <Row
@@ -116,6 +166,17 @@ export const WaitingOnYou = ({ items, project, devtest, jobs, channel, replies, 
         )}
         {closedOpen && list.closed.map(row)}
       </Group>
+      {toSend.length > 0 && (
+        <div className="sf-waiting-send" role="region" aria-label="Your answers">
+          <span className="sf-muted">One message to the lead with every answer</span>
+          <Btn look="ghost" title="Drops every answer you wrote here" onClick={() => close(Object.keys(drafts))}>
+            Discard
+          </Btn>
+          <Btn look="primary" busyText="Sending…" title="Cmd+Enter in any answer sends them all" onClick={sendAll}>
+            Send {plural(toSend.length, 'answer')}
+          </Btn>
+        </div>
+      )}
       <OpenQuestions questions={leadQuestions} list heading={false} saved={saved} opened={opened} />
       {asking && (
         <Sheet
