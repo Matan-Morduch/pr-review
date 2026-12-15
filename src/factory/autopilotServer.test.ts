@@ -165,7 +165,7 @@ describe('Autopilot on the server', { timeout: 30_000 }, () => {
     expect((await cards()).some((candidate) => candidate.id.startsWith('check-failed'))).toBe(false)
   })
 
-  it('checks a finished feature on demo by itself once its switch is on and you did not close it, and only once', async () => {
+  it('only asks to check a finished feature until you chose By itself, then checks it once while its switch is on and you did not close it', async () => {
     const FEATURE = 'ANCR-6668'
     const next = world()
     for (const pr of next.prs) if (pr.number === 13839) Object.assign(pr, { state: 'MERGED', mergedAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
@@ -180,10 +180,40 @@ describe('Autopilot on the server', { timeout: 30_000 }, () => {
     expect(checks()).toEqual([])
     write('items.json', { archived: {} })
     await run.passNow(FEATURE)
+    expect(checks()).toEqual([])
+    expect((await call<{ cards: ProposalCard[] }>('GET', `/proposals?project=${FEATURE}`)).cards.map((card) => card.action)).toContain('feature-check')
+    expect((await call<{ project: { unanswered: string[] } }>('GET', `/autopilot?project=${FEATURE}`)).project.unanswered).toEqual(['feature-check'])
+    await call('POST', '/autopilot/setup', { ticket: FEATURE, answers: { 'feature-check': 'self' } })
+    expect((await call<{ project: { unanswered: string[]; levels: Record<string, string> } }>('GET', `/autopilot?project=${FEATURE}`)).project).toMatchObject({ unanswered: [], levels: { 'feature-check': 'self' } })
+    expect(checks()).toEqual([])
+    await run.passNow(FEATURE)
     await run.passNow(FEATURE)
     expect(checks()).toMatchObject([{ subject: FEATURE, input: {}, by: 'app', action: 'feature-check' }])
     expect(events().filter((event) => event.text === 'Autopilot started: Check the whole feature on demo').map((event) => event.ticket)).toEqual([FEATURE])
     await automation.setSwitch(FEATURE, false)
+  })
+
+  it('keeps answers at the start for a project or bug without a table until it gets one', async () => {
+    await call('POST', '/autopilot/setup', { ticket: 'ANCR-77001', kind: 'project', answers: { 'feature-check': 'never', fix: 'self', move: 'self' }, remember: true })
+    await call('POST', '/autopilot/setup', { work: 'w-setup01', kind: 'bug', answers: { fix: 'self', 'check-demo': 'never' } })
+    const { giveTable, readAutopilot } = await import('../../server/autopilot.ts')
+    await giveTable('ANCR-77001')
+    await giveTable('ANCR-77002', true, 'w-setup01')
+    const store = await readAutopilot()
+    expect(store.projects['ANCR-77001']).toMatchObject({ levels: { 'feature-check': 'never', fix: 'self', move: 'ask' }, chosen: ['feature-check', 'fix'] })
+    expect(store.projects['ANCR-77002']).toMatchObject({ levels: { fix: 'self', 'check-demo': 'never' }, chosen: ['fix', 'check-demo'] })
+    expect(store.setups).toEqual({})
+    expect((await call<{ usual: unknown }>('GET', '/autopilot')).usual).toEqual({ project: { 'feature-check': 'never', fix: 'self' } })
+    await expect(call('POST', '/autopilot/setup', { ticket: '-rf', answers: {} })).rejects.toThrow('Which project or bug')
+  })
+
+  it('counts a row changed in the table as chosen, and only that row', async () => {
+    const FEATURE = 'ANCR-6668'
+    await call('PUT', '/autopilot', { project: PROJECT, levels: { handover: 'never' } })
+    const { readAutopilot } = await import('../../server/autopilot.ts')
+    expect((await readAutopilot()).projects[PROJECT].chosen).toContain('handover')
+    expect((await call<{ project: { unanswered: string[] } }>('GET', `/autopilot?project=${PROJECT}`)).project.unanswered).toEqual(['feature-check'])
+    expect((await call<{ project: { unanswered: string[] } }>('GET', `/autopilot?project=${FEATURE}`)).project.unanswered).toEqual([])
   })
 
   it('pauses for the day at the cap and says so once', async () => {
@@ -215,7 +245,7 @@ describe('Autopilot on the server', { timeout: 30_000 }, () => {
   it('never wrote to a real service', () => {
     expect(existsSync(path.join(root, 'outward.jsonl'))).toBe(true)
     expect(outward()).not.toContain('"action":"blocked"')
-    expect((data<{ proposals: Proposal[] }>('proposals.json').proposals ?? []).every((proposal) => proposal.project === PROJECT)).toBe(true)
+    expect((data<{ proposals: Proposal[] }>('proposals.json').proposals ?? []).every((proposal) => [PROJECT, 'ANCR-6668'].includes(proposal.project))).toBe(true)
   })
 })
 

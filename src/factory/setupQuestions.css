@@ -1,0 +1,4 @@
+.sf-setup { display: flex; flex-direction: column; gap: var(--sp-8); }
+.sf-setup-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12); flex-wrap: wrap; }
+.sf-setup-row > span { flex: 1; min-width: 0; }
+.sf-setup-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); min-height: var(--control-height); }

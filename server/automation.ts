@@ -407,9 +407,9 @@ export const setSwitch = async (ticket: string, auto: boolean): Promise<void> =>
 
 export const watchNewProject = async (ticket: string): Promise<void> => setSwitch(ticket, (await giveTable(ticket)).on)
 
-// You asked to follow this fix, so it is on; what it may do by itself is the policy for bugs without a feature.
-export const watchStandaloneFix = async (ticket: string): Promise<void> => {
-  await giveTable(ticket, true)
+// You asked to follow this fix, so it is on; what it may do by itself is the policy for bugs without a feature, with your answers when you made the bug.
+export const watchStandaloneFix = async (ticket: string, work: string | null = null): Promise<void> => {
+  await giveTable(ticket, true, work)
   await setSwitch(ticket, true)
 }
 

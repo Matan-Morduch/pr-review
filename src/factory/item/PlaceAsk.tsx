@@ -7,6 +7,7 @@ import { openPage } from '../../lib/pageHistory'
 import type { PlaceAsk, PlaceChoice } from '../place'
 import { itemLink } from '../shell/routes'
 import { Btn, Sheet, showToast } from '../ui/kit'
+import { saveSetupAnswers, SetupQuestions, useSetupAnswers } from '../SetupQuestions'
 
 interface Work {
   workId: string | null
@@ -73,6 +74,13 @@ export const PlaceCard = ({ work, place, done }: { work: Work; place: PlaceAsk; 
 
 const NewProjectSheet = ({ onClose, create }: { onClose: () => void; create: (ticket: string) => Promise<unknown> }) => {
   const [ticket, setTicket] = useState('')
+  const [answers, setAnswers] = useSetupAnswers('project')
+  const make = async () => {
+    const id = ticket.trim().toUpperCase()
+    await saveSetupAnswers('project', { ticket: id }, answers)
+    await create(id)
+    onClose()
+  }
   return (
     <Sheet
       title="New project"
@@ -80,7 +88,7 @@ const NewProjectSheet = ({ onClose, create }: { onClose: () => void; create: (ti
       actions={
         <>
           <Btn onClick={onClose}>Cancel</Btn>
-          <Btn look="primary" disabled={!ticket.trim()} onClick={() => create(ticket.trim().toUpperCase()).then(onClose)}>
+          <Btn look="primary" disabled={!ticket.trim()} onClick={make}>
             Make the project
           </Btn>
         </>
@@ -91,6 +99,7 @@ const NewProjectSheet = ({ onClose, create }: { onClose: () => void; create: (ti
         <span className="sf-muted">Ticket</span>
         <input value={ticket} placeholder="ANCR-1234" onChange={(event) => setTicket(event.target.value)} />
       </label>
+      <SetupQuestions kind="project" answers={answers} onChange={setAnswers} />
     </Sheet>
   )
 }

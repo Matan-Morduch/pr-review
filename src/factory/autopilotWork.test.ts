@@ -142,11 +142,11 @@ describe('the check of the whole feature', () => {
     expect(featureCheckBusy([theirs({ ticket: 'ANCR-1' })], 'ANCR-1')).toBe(false)
   })
 
-  it('is a row of the table: by itself by default, off with the switch, a question when set to Ask me', () => {
+  it('is a row of the table: a question by default, off with the switch, by itself when set to By itself', () => {
     const found = feature()
-    expect(planOf(found, context()).run).toHaveLength(1)
+    expect(planOf(found, context()).propose).toHaveLength(1)
     expect(planOf(found, context({}, { policy: { on: false, levels: newLevels() } })).skip).toEqual([{ candidate: found[0], why: 'off' }])
-    expect(planOf(found, context({ 'feature-check': 'ask' })).propose).toHaveLength(1)
-    expect(previewText(planOf(found, context()))).toBe('starts 1 check of the whole feature now')
+    expect(planOf(found, context({ 'feature-check': 'self' })).run).toHaveLength(1)
+    expect(previewText(planOf(found, context({ 'feature-check': 'self' })))).toBe('starts 1 check of the whole feature now')
   })
 })

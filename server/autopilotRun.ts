@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { actingAs } from './actor.ts'
 import { automationState, onBugsPolled, pollProject, projectSwitch, setSwitch } from './automation.ts'
-import { type AutopilotStore, changeAutopilot, changedPolicy, cleanHours, cleanLimits, dropToAsk, isPaused, limitNews, missedNow, noteRun, policyOfProject, readAutopilot, todaysCount } from './autopilot.ts'
+import { type AutopilotStore, changeAutopilot, changedPolicy, cleanHours, cleanLimits, dropToAsk, isPaused, limitNews, missedNow, noteRun, policyOfProject, readAutopilot, saveSetup, todaysCount } from './autopilot.ts'
+import { unanswered } from '../src/factory/autopilotSetup.ts'
 import { events } from './events.ts'
 import { loadHub, postTicketComment, readProjects, setTicketState } from './hub.ts'
 import { addJob, allJobs, changeResult, onAutopilot, pump } from './jobs.ts'
@@ -257,9 +258,10 @@ export const autopilotStatus = async (project: string | null) => {
     workHours: store.workHours,
     onForNew: store.onForNew,
     standalone: { on: store.standalone.on, levels: store.standalone.levels, header: headerText(store.standalone) },
+    usual: store.usual ?? {},
     missed: missedNow(),
     waiting: { proposals: proposals.filter((proposal) => isWaiting(proposal, now())).length, toSend: queue.filter((item) => item.state === 'waiting').length },
-    project: project && policy ? { ticket: project, ...policy, header: headerText(policy), dropped: policyOfProject(store, project).dropped ?? {}, records: await recordsOf(project, policy.levels) } : null,
+    project: project && policy ? { ticket: project, ...policy, header: headerText(policy), dropped: policyOfProject(store, project).dropped ?? {}, unanswered: unanswered(policyOfProject(store, project)), records: await recordsOf(project, policy.levels) } : null,
   }
 }
 
@@ -392,6 +394,7 @@ export const autopilotRoute = async (method: string, url: URL, body: () => Promi
   if (route === 'GET /autopilot') return autopilotStatus(asked ? await requireProject(asked) : null)
   if (route === 'PUT /autopilot') return saveAutopilot(await body())
   if (route === 'POST /autopilot/pause') return pauseAll(await body())
+  if (route === 'POST /autopilot/setup') return saveSetup(await body()).then(() => ({ ok: true }))
   if (route === 'POST /autopilot/preview') {
     const draft = await body()
     const project = draft.project === undefined ? STANDALONE : await requireProject(draft.project)
