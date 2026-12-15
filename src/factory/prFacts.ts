@@ -76,7 +76,7 @@ export const prFactsOf = (input: PrFactsInput): PrFacts => {
   const orderEnd = own?.kind === 'order' && end === 'failed' ? (own.result ?? '') : input.orderError
   const approved = review.approval ? review.approval.sha === pr.headSha || input.hubApproved === true : false
   return {
-    state: endOf(pr.state) ?? (pr.state === 'draft' ? 'draft' : 'open'),
+    state: endOf(pr.state) ?? (merge?.state === 'merged' ? 'merged' : pr.state === 'draft' ? 'draft' : 'open'),
     mine: pr.mine !== false,
     author: pr.author.login,
     machineDown: input.machineDown ?? null,
@@ -86,7 +86,8 @@ export const prFactsOf = (input: PrFactsInput): PrFacts => {
     preReview: input.preReview ?? null,
     merge: merge && merge.state !== 'merged' ? { state: merge.state, note: merge.note } : null,
     updateStopped: busy ? null : (input.updateStopped ?? null),
-    orderFailed: !busy && !inUse && !sections && orderEnd ? { error: orderEnd } : null,
+    // Once you approved it, how to read it no longer matters.
+    orderFailed: !busy && !inUse && !sections && orderEnd && !approved && !queued ? { error: orderEnd } : null,
     questions: openAsks(review),
     replies: unreadReplies(review),
     teammateChanges: pr.reviewDecision === 'APPROVED' ? [] : changeRequesters(input.timeline, pr.author.login),
