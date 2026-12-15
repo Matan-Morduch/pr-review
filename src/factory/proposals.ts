@@ -79,7 +79,7 @@ const MANY: Partial<Record<ActionId, (count: number) => string>> = {
   'ticket-fix': (count) => `Open ${count} draft fix PRs`,
 }
 
-const ONE: Partial<Record<ActionId, string>> = { investigate: 'Investigate', 'check-demo': 'Check on demo', fix: 'Open the draft PR', ticket: 'Create the ticket', handover: 'Hand over', move: 'Move it', 'ticket-fix': 'Open the draft PR' }
+const ONE: Partial<Record<ActionId, string>> = { investigate: 'Investigate', 'check-demo': 'Check on demo', 'feature-check': 'Check on demo', fix: 'Open the draft PR', ticket: 'Create the ticket', handover: 'Hand over', move: 'Move it', 'ticket-fix': 'Open the draft PR' }
 
 const kindOf = ({ doing }: Proposal) => (doing.type === 'job' ? doing.request.kind : doing.type)
 const isRevert = (proposal: Proposal) => kindOf(proposal) === 'revert'

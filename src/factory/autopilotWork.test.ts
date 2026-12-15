@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Job } from '../hub/jobs'
 import { type ActionId, type Level, levelsOfToday, newLevels, START_LIMITS } from './autopilot'
-import { candidatesOf, failedChecksOf, planOf, previewText, type ProjectFacts } from './autopilotWork'
+import { candidatesOf, failedChecksOf, featureCheckBusy, planOf, previewText, type ProjectFacts } from './autopilotWork'
 
 const NOW = Date.parse('2026-12-13T12:00:00.000Z')
 const at = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOString()
@@ -110,5 +110,43 @@ describe('planOf', () => {
     const stopped = planOf(failed(3), context({}, self))
     expect(stopped.propose.map((candidate) => candidate.title)).toEqual(['Revert #3'])
     expect(stopped.skip.every((entry) => entry.why === 'tries')).toBe(true)
+  })
+})
+
+describe('the check of the whole feature', () => {
+  const done = { at: at(30), prs: 7 }
+  const feature = (over: Partial<ProjectFacts> = {}) => candidatesOf(facts({ featureDone: done, ...over })).filter((candidate) => candidate.action === 'feature-check')
+
+  it('starts the same dev test as Run… once every PR is merged and the plan is done', () => {
+    expect(feature()).toEqual([expect.objectContaining({ key: `feature-check:ANCR-1:${done.at}`, title: 'Check the whole feature on demo', why: 'all 7 PRs merged', doing: { type: 'job', request: { kind: 'devtest', subject: 'ANCR-1', input: {} } } })])
+    expect(feature({ featureDone: null })).toEqual([])
+    expect(candidatesOf(facts()).filter((candidate) => candidate.action === 'feature-check')).toEqual([])
+  })
+
+  it('runs once per finished stack: any check of the feature after the last merge ends it, also one that failed or that you stopped', () => {
+    const devtest = (over: Partial<Job>) => job('devtest', 'ANCR-1', over)
+    for (const state of ['queued', 'running', 'failed', 'done'] as const) expect(feature({ jobs: [devtest({ state, createdAt: at(10) })] })).toEqual([])
+    expect(feature({ jobs: [devtest({ state: 'failed', stopped: true, createdAt: at(10) })] })).toEqual([])
+    expect(feature({ jobs: [devtest({ state: 'running', createdAt: at(90) })] })).toEqual([])
+    expect(feature({ jobs: [devtest({ createdAt: at(90) })] })).toHaveLength(1)
+    expect(feature({ jobs: [devtest({ subject: 'S1', input: { scope: 'S1' }, createdAt: at(10) })] })).toHaveLength(1)
+  })
+
+  it('waits while Autopilot checks another feature on demo', () => {
+    expect(feature({ featureCheckElsewhere: true })).toEqual([])
+    const theirs = (over: Partial<Job>) => job('devtest', 'ANCR-2', { ticket: 'ANCR-2', action: 'feature-check', state: 'running', ...over })
+    expect(featureCheckBusy([theirs({})], 'ANCR-1')).toBe(true)
+    expect(featureCheckBusy([theirs({ state: 'queued' })], 'ANCR-1')).toBe(true)
+    expect(featureCheckBusy([theirs({ state: 'done' })], 'ANCR-1')).toBe(false)
+    expect(featureCheckBusy([theirs({ action: undefined, by: 'you' })], 'ANCR-1')).toBe(false)
+    expect(featureCheckBusy([theirs({ ticket: 'ANCR-1' })], 'ANCR-1')).toBe(false)
+  })
+
+  it('is a row of the table: by itself by default, off with the switch, a question when set to Ask me', () => {
+    const found = feature()
+    expect(planOf(found, context()).run).toHaveLength(1)
+    expect(planOf(found, context({}, { policy: { on: false, levels: newLevels() } })).skip).toEqual([{ candidate: found[0], why: 'off' }])
+    expect(planOf(found, context({ 'feature-check': 'ask' })).propose).toHaveLength(1)
+    expect(previewText(planOf(found, context()))).toBe('starts 1 check of the whole feature now')
   })
 })

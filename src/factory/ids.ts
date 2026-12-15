@@ -63,9 +63,14 @@ export interface ItemIds {
   ofTicket: (ticket: string) => string
 }
 
-const ticketOfWork = (item: IdSources['work'][number]) => item.fixTicket ?? item.ticket
+type Dated = Pick<IdSources['work'][number], 'ticket' | 'fixTicket' | 'archived' | 'createdAt'>
 
-const newestFirst = (left: IdSources['work'][number], right: IdSources['work'][number]) => Number(left.archived) - Number(right.archived) || right.createdAt.localeCompare(left.createdAt)
+const ticketOfWork = (item: Dated) => item.fixTicket ?? item.ticket
+
+const newestFirst = (left: Dated, right: Dated) => Number(left.archived) - Number(right.archived) || right.createdAt.localeCompare(left.createdAt)
+
+// The work item an item page of this ticket shows, as `itemIds` picks it.
+export const workOfTicket = <W extends Dated>(work: readonly W[], ticket: string): W | null => [...work].sort(newestFirst).find((item) => ticketOfWork(item)?.toUpperCase() === ticket.toUpperCase()) ?? null
 
 const seenTime = (at: string | null) => (at ? Date.parse(at) : Number.MAX_SAFE_INTEGER)
 const bySeenAt = (left: { firstSeenAt: string | null }, right: { firstSeenAt: string | null }) => seenTime(left.firstSeenAt) - seenTime(right.firstSeenAt)

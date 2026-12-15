@@ -9,6 +9,7 @@ import { findingOfAlert, findingOfJob } from './itemBug'
 import { readItems } from './items'
 import { askedByNext, questionCards } from './item/openQuestion'
 import { nextStepOf, startableSlices } from './itemWork'
+import { wholeFeatureDone } from './itemFeature'
 
 const NOW = Date.parse('2026-12-13T12:00:00.000Z')
 const HOUR = 60 * 60 * 1000
@@ -155,6 +156,14 @@ describe('verify and close', () => {
     const found = item({ projects: [project([merged(1, 5), merged(2, 4, { parent: 1 })])] })
     expect(found.stage).toBe('verify')
     expect(found.next).toMatchObject({ text: 'Next: you, check the whole feature on demo', action: { do: 'run-menu' } })
+  })
+
+  test('a check Autopilot started says so', () => {
+    const started = job({ kind: 'devtest', subject: 'AB-1', state: 'queued', action: 'feature-check', createdAt: ago(1), startedAt: null, finishedAt: null })
+    const found = item({ projects: [project([merged(1, 5)])], jobs: [started] })
+    expect(found.next).toMatchObject({ who: 'app', text: 'Next by itself: check the whole feature on demo', sub: 'Autopilot started it · waiting for its turn · 1 merged' })
+    const yours = item({ projects: [project([merged(1, 5)])], jobs: [{ ...started, by: 'you', action: undefined }] })
+    expect(yours.next).toMatchObject({ text: 'Next by itself: dev test the feature on demo', sub: 'waiting for its turn · 1 merged' })
   })
 
   test('a dev test after the last merge checks every PR', () => {
@@ -618,4 +627,31 @@ test('an item that waits for a person also says that its machine does not answer
   expect(next).toMatchObject({ who: 'others', text: 'Waiting: OK from support' })
   expect(next.sub).toMatch(/^homebox does not answer · /)
   expect(next.more.at(-1)).toMatchObject({ label: 'Move to another machine…' })
+})
+
+describe('wholeFeatureDone', () => {
+  const done = (prs: HubPr[], over: { item?: WorkFacts } = {}) => wholeFeatureDone(project(prs), over.item ? [over.item] : [], NOW)
+
+  test('every PR of the stack merged and nothing left of the plan', () => {
+    expect(done([merged(1, 5), merged(2, 4, { parent: 1 })], { item: work({ slices }) })).toEqual({ at: ago(4), prs: 2 })
+  })
+
+  test('an open PR, a planned slice without a PR, or no PR at all is not done', () => {
+    expect(done([merged(1, 5), pr(2, { parent: 1 })])).toBeNull()
+    expect(done([merged(1, 5)], { item: work({ slices }) })).toBeNull()
+    expect(done([])).toBeNull()
+  })
+
+  test('a closed PR does not count, and a finished or long-merged feature is not checked any more', () => {
+    expect(done([merged(1, 5), pr(2, { state: 'closed', status: 'closed' })])).toEqual({ at: ago(5), prs: 1 })
+    expect(wholeFeatureDone({ ...project([merged(1, 5)]), tickets: [ticket('AB-1', { stateType: 'completed', state: 'Done' })] }, [], NOW)).toBeNull()
+    expect(done([merged(1, 15 * 24)])).toBeNull()
+  })
+
+  test('reads the plan of the newest work item of the feature', () => {
+    const old = work({ id: 'w-old', createdAt: ago(80) })
+    const planned = work({ id: 'w-new', slices, createdAt: ago(10) })
+    expect(wholeFeatureDone(project([merged(1, 5)]), [old, planned], NOW)).toBeNull()
+    expect(wholeFeatureDone(project([merged(1, 5)]), [{ ...planned, ticket: 'AB-2' }, old], NOW)).not.toBeNull()
+  })
 })
