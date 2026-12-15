@@ -1,4 +1,4 @@
-import { bundledLanguages, createHighlighter, type Highlighter, type ThemedToken } from 'shiki'
+import { bundledLanguages, createHighlighter, type GrammarState, type Highlighter, type ThemedToken } from 'shiki'
 import githubDarkDimmed from 'shiki/themes/github-dark-dimmed.mjs'
 import type { DiffLine } from './diff'
 
@@ -137,17 +137,42 @@ const tokenHtml = (token: ThemedToken, language: string) => {
   return `<span style="color:${color}">${textHtml(token, false)}</span>`
 }
 
+const lineHtml = (tokens: ThemedToken[] | undefined, language: string) =>
+  (tokens ?? []).map((token) => tokenHtml(token, language)).join('')
+
+const tokenizeOptions = (language: string, timeLimitMs: number) => ({
+  lang: language as keyof typeof bundledLanguages,
+  theme: DIFF_THEME,
+  includeExplanation: 'scopeName' as const,
+  tokenizeTimeLimit: timeLimitMs,
+})
+
+let reportedTimeout = false
+
+const highlightLineByLine = (shiki: Highlighter, lines: DiffLine[], language: string, timeLimitMs: number): [number, string][] => {
+  const highlighted: [number, string][] = []
+  let grammarState: GrammarState | undefined
+  for (const [position, line] of lines.entries()) {
+    try {
+      const tokens = shiki.codeToTokensBase(line.text, { ...tokenizeOptions(language, timeLimitMs), grammarState })
+      grammarState = shiki.getLastGrammarState(tokens)
+      highlighted.push([line.idx, lineHtml(tokens[0], language)])
+    } catch (failure) {
+      if (!reportedTimeout) console.debug('[pr-review] highlighting gave up, showing plain text', failure)
+      reportedTimeout = true
+      return [...highlighted, ...plainLines(lines.slice(position))]
+    }
+  }
+  return highlighted
+}
+
 const highlightSide = (shiki: Highlighter, lines: DiffLine[], language: string, timeLimitMs: number): [number, string][] => {
-  const tokens = shiki.codeToTokensBase(lines.map((line) => line.text).join('\n'), {
-    lang: language as keyof typeof bundledLanguages,
-    theme: DIFF_THEME,
-    includeExplanation: 'scopeName',
-    tokenizeTimeLimit: timeLimitMs,
-  })
-  return lines.map((line, position) => [
-    line.idx,
-    (tokens[position] ?? []).map((token) => tokenHtml(token, language)).join(''),
-  ])
+  try {
+    const tokens = shiki.codeToTokensBase(lines.map((line) => line.text).join('\n'), tokenizeOptions(language, timeLimitMs))
+    return lines.map((line, position) => [line.idx, lineHtml(tokens[position], language)])
+  } catch {
+    return highlightLineByLine(shiki, lines, language, timeLimitMs)
+  }
 }
 
 export const plainLines = (lines: DiffLine[]): Map<number, string> =>
