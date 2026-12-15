@@ -113,7 +113,7 @@ export const refix = async (id: string): Promise<FixView> => {
 
 export const watchFix = async (id: string): Promise<FixView> => {
   const { ticket } = await fixOf(id)
-  await watchStandaloneFix(ticket)
+  await watchStandaloneFix(ticket, id)
   await pollProject(ticket)
   return loadFixProgress(id)
 }

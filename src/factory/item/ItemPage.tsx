@@ -24,6 +24,7 @@ import { useFavorites } from '../../hub/useFavorites'
 import { favoriteKey } from '../../hub/favorites'
 import { personName } from '../handOver'
 import { AutopilotHead } from '../AutopilotHead'
+import { FeatureCheckAsk } from '../FeatureCheckAsk'
 import { Audits, Cards } from './Cards'
 import { Chat, type ItemChat } from './Chat'
 import { Children } from './Children'
@@ -482,6 +483,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
         )}
         {menu}
       </header>
+      {isProject && owner && item.kind === 'feature' && <FeatureCheckAsk project={owner} />}
       <Track steps={item.track} />
       <NextLine
         tone={next.tone}

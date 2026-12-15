@@ -2,7 +2,9 @@ import path from 'node:path'
 import { events } from './events.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { registerTimer, timerStates } from './timers.ts'
-import { type ActionId, cleanLevels, decide, type Decision, type Levels, levelsOfToday, type LimitReached, limitReached, type Limits, newLevels, type Policy, START_LIMITS } from '../src/factory/autopilot.ts'
+import { type ActionId, cleanLevels, decide, type Decision, isAction, type Level, type Levels, levelsOfToday, type LimitReached, limitReached, type Limits, newLevels, type Policy, rowOf, START_LIMITS } from '../src/factory/autopilot.ts'
+import { type Answers, chosenOf, cleanAnswers, type SetupKind, settledLevels, withAnswers, withChosen } from '../src/factory/autopilotSetup.ts'
+import { WORK_ID } from '../src/work/work.ts'
 import { AUTOPILOT_RUN, countToday } from '../src/factory/autopilotRecord.ts'
 import { cleanWorkHours, START_WORK_HOURS, type WorkHours } from '../src/factory/sendQueue.ts'
 import { type MissedTimer, missedText, missedTimers } from '../src/factory/watchdog.ts'
@@ -19,6 +21,8 @@ export interface ProjectPolicy {
   // Set when an existing project got its table: follow-ups of older work stay as they were until you change the table.
   since: string | null
   dropped?: Partial<Record<ActionId, Dropped>>
+  // Rows you set yourself, in the table or the questions at the start.
+  chosen?: ActionId[]
 }
 
 export interface AutopilotStore {
@@ -28,6 +32,9 @@ export interface AutopilotStore {
   onForNew: boolean
   standalone: ProjectPolicy & { on: boolean }
   projects: Record<string, ProjectPolicy>
+  // Answers given at the start for a project or a bug that has no table yet: its table starts from them.
+  setups?: Record<string, Answers>
+  usual?: Partial<Record<SetupKind, Answers>>
 }
 
 type OldProjects = Record<string, { settings?: { auto?: boolean } }>
@@ -78,16 +85,21 @@ export const changeAutopilot = (apply: (store: AutopilotStore) => AutopilotStore
 
 export const policyOfProject = (store: AutopilotStore, ticket: string): ProjectPolicy => {
   const found = store.projects[ticket]
-  return found ? { ...found, levels: cleanLevels(found.levels, newLevels()) } : { levels: newLevels(), since: null }
+  return found ? { ...found, levels: settledLevels(found), chosen: chosenOf(found) } : { ...withAnswers({ levels: newLevels(), chosen: [] }, store.setups?.[ticket] ?? {}), since: null }
 }
 
+const withoutSetups = (setups: AutopilotStore['setups'], keys: string[]): AutopilotStore['setups'] => Object.fromEntries(Object.entries(setups ?? {}).filter(([key]) => !keys.includes(key)))
+
 // A project gets its table the first time the app meets it, so a later change of the defaults never changes it behind your back.
-export const giveTable = async (ticket: string, standalone = false): Promise<{ added: boolean; on: boolean }> => {
+export const giveTable = async (ticket: string, standalone = false, work: string | null = null): Promise<{ added: boolean; on: boolean }> => {
   let added = false
   const store = await changeAutopilot((before) => {
     if (before.projects[ticket]) return before
     added = true
-    return { ...before, projects: { ...before.projects, [ticket]: { levels: standalone ? before.standalone.levels : newLevels(), since: null } } }
+    const keys = [ticket, ...(work ? [`work:${work}`] : [])]
+    const answers = { ...(work ? before.setups?.[`work:${work}`] : {}), ...before.setups?.[ticket] }
+    const table = withAnswers({ levels: standalone ? before.standalone.levels : newLevels(), chosen: [] }, answers)
+    return { ...before, setups: withoutSetups(before.setups, keys), projects: { ...before.projects, [ticket]: { ...table, since: null } } }
   })
   return { added, on: store.onForNew }
 }
@@ -182,9 +194,36 @@ export const cleanHours = (value: unknown, before: WorkHours): WorkHours => {
 const withoutChanged = (dropped: ProjectPolicy['dropped'], before: Levels, after: Levels): ProjectPolicy['dropped'] =>
   Object.fromEntries(Object.entries(dropped ?? {}).filter(([action]) => before[action as ActionId] === after[action as ActionId]))
 
+const givenRows = (levels: unknown): ActionId[] =>
+  Object.entries(typeof levels === 'object' && levels !== null ? levels : {}).flatMap(([action, level]) => (isAction(action) && rowOf(action).levels.includes(level as Level) ? [action] : []))
+
 export const changedPolicy = (before: ProjectPolicy, levels: unknown): ProjectPolicy => {
   const next = cleanLevels(levels, before.levels)
-  return { levels: next, since: null, dropped: withoutChanged(before.dropped, before.levels, next) }
+  return { levels: next, since: null, dropped: withoutChanged(before.dropped, before.levels, next), chosen: withChosen(before.chosen ?? [], givenRows(levels)) }
+}
+
+const TICKET = /^[A-Z][A-Z0-9]*-\d+$/
+const MAX_SETUPS = 200
+const SETUP_KINDS: readonly SetupKind[] = ['project', 'bug', 'task']
+
+const setupKeyOf = (body: Record<string, unknown>): string => {
+  if (typeof body.ticket === 'string' && TICKET.test(body.ticket)) return body.ticket
+  if (typeof body.work === 'string' && WORK_ID.test(body.work)) return `work:${body.work}`
+  throw new HttpError(400, 'Which project or bug are the answers for?')
+}
+
+// The answers at the start are the same table rows: a project that has its table takes them at once, any other one when it gets its table.
+export const saveSetup = (body: Record<string, unknown>): Promise<AutopilotStore> => {
+  const key = setupKeyOf(body)
+  const kind = SETUP_KINDS.find((known) => known === body.kind) ?? (key.startsWith('work:') ? 'bug' : 'project')
+  const answers = cleanAnswers(kind, body.answers)
+  return changeAutopilot((store) => {
+    const usual = body.remember === true ? { ...store.usual, [kind]: answers } : store.usual
+    const found = store.projects[key]
+    if (found) return { ...store, usual, projects: { ...store.projects, [key]: { ...found, ...withAnswers(found, answers), since: null } } }
+    const setups = Object.entries({ ...withoutSetups(store.setups, [key]), [key]: { ...store.setups?.[key], ...answers } }).slice(-MAX_SETUPS)
+    return { ...store, usual, setups: Object.fromEntries(setups) }
+  })
 }
 
 export const dropToAsk = async (ticket: string, action: ActionId, why: string): Promise<boolean> => {

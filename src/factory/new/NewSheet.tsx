@@ -3,7 +3,7 @@ import { NamedTicket } from '../ui/ProjectPath'
 import { type ClipboardEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { addWorkFile, createWork, fetchTicketsForMe, type OpenTicket, runWorkStep, saveProjectMachine } from '../../api'
 import { loadSummary, recommendMachine } from '../../hub/machinePick'
-import { refreshHub } from '../../hub/useHub'
+import { refreshHub, useHub } from '../../hub/useHub'
 import { checkMachineLoads, useMachines } from '../../lib/machines'
 import { keyPressed } from '../../lib/settings'
 import { openPage } from '../../lib/pageHistory'
@@ -12,6 +12,8 @@ import { firstStep } from '../../work/work'
 import { call } from '../shell/api'
 import { itemLink } from '../shell/routes'
 import { Btn, Group, Label, Problem, Row, Sheet } from '../ui/kit'
+import { inheritedFrom, type SetupKind } from '../autopilotSetup'
+import { saveSetupAnswers, SetupQuestions, useSetupAnswers } from '../SetupQuestions'
 import { NEW_KINDS, type NewDraft, type NewKind, EMPTY_DRAFT, readDraft, requestOf, startLabel, ticketIn } from './newWork'
 import type { AskedNew } from './openNew'
 import './new.css'
@@ -28,6 +30,8 @@ const ASKS: Record<Exclude<NewKind, 'feature'>, { label: string; note: string; h
   task: { label: 'What should happen', note: 'No ticket needed. Claude asks you before anything that writes outside its machine.', hint: 'Burn down the anchorlint baseline in billing/' },
   idea: { label: 'The idea in one line', note: 'No ticket yet. Claude keeps an idea page while you talk.', hint: 'Weekly digest of merged fixes' },
 }
+
+const SETUP: Record<NewKind, SetupKind | null> = { feature: 'project', bug: 'bug', task: 'task', idea: null }
 
 const base64Of = async (file: File): Promise<string> => {
   const bytes = new Uint8Array(await file.arrayBuffer())
@@ -116,8 +120,12 @@ export const NewSheet = ({ kind, with: values, onClose }: AskedNew & { onClose: 
   const [files, setFiles] = useState<File[]>([])
   const [error, setError] = useState<string | null>(null)
   const { loads } = useMachines()
+  const { hub } = useHub()
+  const inherits = draft.kind === 'feature' ? inheritedFrom(hub?.projects ?? [], ticketIn(draft.ticket)) : null
+  const setup = inherits ? null : SETUP[draft.kind]
+  const [answers, setAnswers] = useSetupAnswers(setup ?? 'task')
   // A second try after a failed first step goes on with the item that was made, instead of making another.
-  const made = useRef<{ key: string; id: string; started: boolean; canvas: boolean; team: boolean; sent: Set<File> } | null>(null)
+  const made = useRef<{ key: string; id: string; started: boolean; canvas: boolean; team: boolean; sent: Set<File>; answered: boolean } | null>(null)
   const change = (part: Partial<NewDraft>) => {
     const next = { ...draft, ...part }
     setDraft(next)
@@ -137,6 +145,7 @@ export const NewSheet = ({ kind, with: values, onClose }: AskedNew & { onClose: 
       if (request.do === 'track') {
         await call('/hub/projects', { ticket: request.ticket })
         if (machine) await saveProjectMachine(request.ticket, machine)
+        if (setup) await saveSetupAnswers(setup, { ticket: request.ticket }, answers)
         await refreshHub(true)
         return done(itemLink(`feature:${request.ticket}`))
       }
@@ -145,7 +154,11 @@ export const NewSheet = ({ kind, with: values, onClose }: AskedNew & { onClose: 
       const key = JSON.stringify(body)
       if (made.current?.key !== key) {
         const created = await createWork(body)
-        made.current = { key, id: created.id, started: Boolean(created.step || created.running || created.started), canvas: created.links.some((link) => link.kind === 'canvas'), team: Boolean(created.teamMachineName), sent: new Set() }
+        made.current = { key, id: created.id, started: Boolean(created.step || created.running || created.started), canvas: created.links.some((link) => link.kind === 'canvas'), team: Boolean(created.teamMachineName), sent: new Set(), answered: false }
+      }
+      if (setup && !made.current.answered) {
+        await saveSetupAnswers(setup, body.ticket ? { ticket: body.ticket } : { work: made.current.id }, answers)
+        made.current.answered = true
       }
       for (const file of files) {
         if (made.current.sent.has(file)) continue
@@ -264,6 +277,7 @@ export const NewSheet = ({ kind, with: values, onClose }: AskedNew & { onClose: 
           )}
         </label>
       )}
+      {(setup || inherits) && <SetupQuestions kind={setup ?? 'project'} answers={answers} onChange={setAnswers} inherits={inherits?.title || inherits?.ticket} />}
       <Problem>{error}</Problem>
     </Sheet>
   )

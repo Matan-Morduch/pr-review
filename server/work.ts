@@ -1118,7 +1118,7 @@ export const adoptFixTicket = async (id: string): Promise<WorkView> => {
   const ticket = fixTicketOf(item)
   if (!ticket) throw new HttpError(409, 'No Linear ticket found for this fix')
   const [project, assigned] = await Promise.all([ensureProjectFor(ticket), assignTicketToMe(ticket).catch(() => false)])
-  if (project === 'added') await watchStandaloneFix(ticket)
+  if (project === 'added') await watchStandaloneFix(ticket, id)
   console.log(`[pr-review] fix of ${id}: ${ticket} ${project === 'added' ? 'added as a project' : 'already in a project'}${assigned ? ', assigned to you' : ''}`)
   return viewOf(await change(id, (current) => ({ ...current, fixTicket: { ticket, project, assigned } })))
 }
