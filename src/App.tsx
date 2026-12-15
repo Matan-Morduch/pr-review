@@ -14,6 +14,7 @@ import { prFactsOf } from './factory/prFacts'
 import { PreReviewNote, usePreReview } from './factory/review/PreReviewNote'
 import { StepTagLine } from './factory/review/StepTags'
 import { useSteps } from './factory/review/useSteps'
+import { fullScreenParts } from './lib/fullScreen'
 import { type ClaudeView, crumbsOf, placeOf, placeParams, prPageTitle, type PrTab, savedTab } from './factory/prPlace'
 import { unorderedText } from './factory/prWords'
 import { type PrActionId, prState, walksInBar, whileAway } from './factory/prState'
@@ -704,7 +705,7 @@ export const App = () => {
   useEffect(() => {
     if (tab !== 'changes') return
     const onKey = (event: KeyboardEvent) => {
-      if (!keyPressed('sidebar', event) || document.querySelector('.menu-backdrop, .dialog-backdrop, .app-focus:not(.app-focus-files)')) return
+      if (!keyPressed('sidebar', event) || document.querySelector('.menu-backdrop, .dialog-backdrop, .app-focus:not(.app-focus-changes)')) return
       event.preventDefault()
       setSidebarCollapsed((collapsed) => {
         rememberSidebarCollapsed(!collapsed)
@@ -1244,11 +1245,7 @@ export const App = () => {
     if (!pushed) setToast({ id: Date.now(), message: `Claude finished cycle ${autoOrder.cycle} — no new commits` })
     if (!pushed) review.carryOrder()
   }, [autoOrder, data, loads, loading, refreshing, review.busy, review.replies.asks.length])
-  const explainFocus = focusWanted && tab === 'walkthrough' && explain.view?.page != null
-  const consoleFocus = focusWanted && tab === 'claude' && claudeView === 'chat'
-  const filesFocus = focusWanted && tab === 'changes' && showsFiles
-  const focus = filesFocus || (focusWanted && section !== null && tab === 'changes') || explainFocus || consoleFocus
-  const sideHidden = sidebarCollapsed || (focus && !filesFocus)
+  const { changesFocus, explainFocus, consoleFocus, focus, sideHidden } = fullScreenParts({ wanted: focusWanted, tab, onStep: section !== null, showsFiles, explainPage: explain.view?.page != null, claudeChat: claudeView === 'chat', sidebarCollapsed })
   const canFocus = tab === 'changes' ? true : tab === 'walkthrough' ? explain.view?.page != null : tab === 'claude' && claudeView === 'chat'
   useLineKeys(tab === 'changes')
   useTapLines(tab === 'changes')
@@ -1667,7 +1664,7 @@ export const App = () => {
     <SideProvider value={onTheSide}>
     <VerbsProvider value={verbs}>
     <CarryProvider value={carryControl}>
-    <div className={`app${drag ? ' dragging' : ''}${loading ? ' loading' : ''}${focus ? ' app-focus' : ''}${filesFocus ? ' app-focus-files' : ''}`}>
+    <div className={`app${drag ? ' dragging' : ''}${loading ? ' loading' : ''}${focus ? ' app-focus' : ''}${changesFocus ? ' app-focus-changes' : ''}`}>
       <SoloBar crumbs={[{ label: 'Inbox', href: placeLink('inbox') }, { label: 'Work', href: placeLink('work') }, ...(hubProject ? [{ label: hubProject.title, title: `${hubProject.title} (${hubProject.ticket})`, href: itemLink(`feature:${hubProject.ticket}`) }] : [])]} commands={commands} pin={hubProject ? prKey : null} />
 
       {error && <div className="banner banner-error">{error}</div>}
@@ -1812,7 +1809,7 @@ export const App = () => {
           )}
 
           <div className={`layout${sideHidden ? ' layout-wide' : ''}`} hidden={tab !== 'changes'}>
-            {sidebarCollapsed && (!focus || filesFocus) && (
+            {sidebarCollapsed && (!focus || changesFocus) && (
               <button className="sidebar-expand" onClick={toggleSidebar} title={`Show sidebar${keyHint('sidebar')}`} aria-label="Show sidebar">
                 <SidebarCollapseIcon size={16} />
                 <span className="sidebar-words">{filesMode === 'files' ? `Files (${data.files.length})` : sections ? `Steps (${walked.length})` : 'Steps and files'}</span>
