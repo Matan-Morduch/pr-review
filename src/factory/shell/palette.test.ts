@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { matchesOf, type PaletteEntry } from './palette'
+import { matchesOf, type PaletteEntry, stepOf } from './palette'
 
 const entry = (title: string, rank: number, over: Partial<PaletteEntry> = {}): PaletteEntry => ({ id: title, title, words: '', rank, ...over })
 const entries = [
@@ -28,5 +28,36 @@ describe('⌘K', () => {
   it('puts a title that holds the words as typed before one that only holds them apart', () => {
     const items = [entry('Payout estimate says yesterday', 2), entry('Show a vendor their payout day on the invoice', 2)]
     expect(matchesOf(items, 'payout day').map((match) => match.title)).toEqual(['Show a vendor their payout day on the invoice', 'Payout estimate says yesterday'])
+  })
+  it('shows projects, then open work, then work in QA, then closed work, each in its own order', () => {
+    const items = [
+      entry('Bulk fix closed', 2, { group: 'closed' }),
+      entry('Bulk fix in QA', 2, { group: 'qa' }),
+      entry('Bulk fix open', 2, { group: 'open' }),
+      entry('Bulk create', 2, { group: 'project' }),
+      entry('Fix bulk closed', 2, { group: 'closed' }),
+      entry('Fix bulk in QA', 2, { group: 'qa' }),
+      entry('#1 Bulk PR', 3, { group: 'open' }),
+      entry('Fix bulk open', 2, { group: 'open' }),
+    ]
+    expect(matchesOf(items, 'bulk').map((match) => match.title)).toEqual(['Bulk create', 'Bulk fix open', 'Fix bulk open', '#1 Bulk PR', 'Bulk fix in QA', 'Fix bulk in QA', 'Bulk fix closed', 'Fix bulk closed'])
+  })
+  it('keeps the main places and New… ahead of the work and other commands after it', () => {
+    const items = [entry('Look for new requests', 5), entry('New bug', 2, { group: 'closed' }), entry('New…', 1), entry('New idea', 2, { group: 'project' })]
+    expect(matchesOf(items, 'new').map((match) => match.title)).toEqual(['New…', 'New idea', 'New bug', 'Look for new requests'])
+  })
+})
+
+describe('⌘K keys', () => {
+  it('moves down and up through the list and wraps around', () => {
+    expect(stepOf('ArrowDown', 0, 3)).toBe(1)
+    expect(stepOf('ArrowDown', 2, 3)).toBe(0)
+    expect(stepOf('ArrowUp', 1, 3)).toBe(0)
+    expect(stepOf('ArrowUp', 0, 3)).toBe(2)
+  })
+  it('stays put on an empty list and leaves other keys alone', () => {
+    expect(stepOf('ArrowDown', 0, 0)).toBe(0)
+    expect(stepOf('ArrowUp', 0, 0)).toBe(0)
+    expect(stepOf('a', 1, 3)).toBeNull()
   })
 })

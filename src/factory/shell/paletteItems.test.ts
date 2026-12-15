@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { WorkItemView } from '../itemTypes'
 import { matchesOf, type PaletteEntry } from './palette'
-import { itemEntries } from './paletteItems'
+import { groupOfPr, itemEntries } from './paletteItems'
 import { itemLink } from './routes'
 
 const item = (over: Partial<WorkItemView>): WorkItemView =>
@@ -67,5 +67,22 @@ describe('⌘K finds every work item', () => {
     expect(entries.some((entry) => entry.href === itemLink('feature:ANCR-5621'))).toBe(false)
     expect(entries.find((entry) => entry.title === 'An old idea')?.detail).toMatch(/^Archived/)
     expect(titles('idea').at(-1)).toBe('An old idea')
+  })
+  it('groups each item as open, in QA or closed by its state', () => {
+    const groupOf = (over: Partial<WorkItemView>) => itemEntries([item(over)], new Set(), names)[0]?.group
+    expect(groupOf({})).toBe('open')
+    expect(groupOf({ group: 'waiting', ticketState: 'In Progress' })).toBe('open')
+    expect(groupOf({ group: 'waiting', ticketState: 'Ready for QA' })).toBe('qa')
+    expect(groupOf({ ticketState: 'In QA' })).toBe('qa')
+    expect(groupOf({ ticketState: 'QA Failed' })).toBe('open')
+    expect(groupOf({ group: 'finished', ticketState: 'Done' })).toBe('closed')
+    expect(groupOf({ group: 'finished', ticketState: 'Ready for QA' })).toBe('closed')
+    expect(groupOf({ group: 'archived' })).toBe('closed')
+  })
+  it('groups a merged or closed PR as closed and any other as open', () => {
+    expect(groupOfPr('merged')).toBe('closed')
+    expect(groupOfPr('closed')).toBe('closed')
+    expect(groupOfPr('review')).toBe('open')
+    expect(groupOfPr('queued')).toBe('open')
   })
 })
