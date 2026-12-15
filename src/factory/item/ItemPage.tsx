@@ -581,7 +581,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       {request && improvement && <Request request={request} project={improvement.project} jobs={allJobs} ask={job} act={run} />}
       {story && <BugStory bug={story.bug} job={story.job} />}
       {view?.launch && item.rows.some((row) => row.kind === 'slice') && <Machines />}
-      <WaitingOnYou items={item.children} project={owner} devtest={report ?? (tested?.state === 'done' ? tested : undefined)} jobs={allJobs} channel={channel} replies={wait?.questions ?? []} leadQuestions={item.kind === 'feature' ? item.questions : []} opened={answering} saved={refresh} />
+      <WaitingOnYou key={owner ?? item.id} items={item.children} project={owner} devtest={report ?? (tested?.state === 'done' ? tested : undefined)} jobs={allJobs} channel={channel} replies={wait?.questions ?? []} leadQuestions={item.kind === 'feature' ? item.questions : []} opened={answering} saved={refresh} />
       <BugPrs prs={item.prs} ticket={item.ticket} />
       <Stack item={item} act={perform} updating={updating} setUpdating={setUpdating} />
       {report && owner && <Report job={report} jobs={allJobs} project={owner} saved={refresh} />}

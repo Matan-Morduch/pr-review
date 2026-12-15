@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answerMessage, askSubject, cleanMarks, type DevtestQuestionMark, questionCardsOf, skipMessage, withMark } from './devtestQuestions'
+import { answerMessage, answersOf, answersToSend, askSubject, cleanMarks, draftsOf, type DevtestQuestionMark, questionCardsOf, skipMessage, withMark } from './devtestQuestions'
 
 const mark = (over: Partial<DevtestQuestionMark> = {}): DevtestQuestionMark => ({ project: 'ANCR-1', job: 'j1', question: 'Who gets the email?', state: 'answered', answer: 'The client', at: '2026-12-01T10:00:00.000Z', ...over })
 const devtest = { id: 'j1', createdAt: '2026-12-01T09:00:00.000Z' }
@@ -47,10 +47,21 @@ describe('questionCardsOf', () => {
 
 describe('messages to the lead', () => {
   it('an answer names the question, asks the lead to act and to write it down', () => {
-    const text = answerMessage('ANCR-1', 'Who gets the email?', 'The client')
+    const text = answerMessage('ANCR-1', [{ question: 'Who gets the email?', answer: 'The client' }])
     expect(text).toContain('Question: Who gets the email?')
     expect(text).toContain('My answer: The client')
     expect(text).toContain('feature-notes.md')
+  })
+
+  it('several answers go in one message, each question with its answer', () => {
+    const text = answerMessage('ANCR-1', [
+      { question: 'Who gets the email?', answer: 'The client' },
+      { question: 'Is it daily?', answer: 'Weekly' },
+    ])
+    expect(text).toContain('I answered 2 questions')
+    expect(text).toContain('1. Question: Who gets the email?\nMy answer: The client')
+    expect(text).toContain('2. Question: Is it daily?\nMy answer: Weekly')
+    expect(text.match(/feature-notes\.md/g)).toHaveLength(1)
   })
 
   it('a skip names the question', () => {
@@ -59,5 +70,44 @@ describe('messages to the lead', () => {
 
   it('one asked question gets its own job subject', () => {
     expect(askSubject('x'.repeat(300)).length).toBeLessThanOrEqual(120)
+  })
+})
+
+describe('answersToSend', () => {
+  it('takes the written drafts of open questions, in the list order, trimmed', () => {
+    expect(answersToSend({ 'B?': ' Weekly ', 'A?': 'The client', 'C?': '  ' }, ['A?', 'B?', 'C?'])).toEqual([
+      { question: 'A?', answer: 'The client' },
+      { question: 'B?', answer: 'Weekly' },
+    ])
+  })
+
+  it('ignores drafts of questions that are not open any more', () => {
+    expect(answersToSend({ 'Gone?': 'x' }, ['A?'])).toEqual([])
+  })
+})
+
+describe('draftsOf', () => {
+  it('reads kept drafts and drops anything else', () => {
+    expect(draftsOf('{"A?":"yes","B?":3}')).toEqual({ 'A?': 'yes' })
+    expect(draftsOf('not json')).toEqual({})
+    expect(draftsOf('[1]')).toEqual({})
+    expect(draftsOf('')).toEqual({})
+  })
+})
+
+describe('answersOf', () => {
+  it('reads the answers of a request, trimmed and capped', () => {
+    expect(answersOf({ answers: [{ question: 'A?', text: ' yes ' }, { question: 'B?', text: 'x'.repeat(3000) }, { question: 'C?', text: ' ' }, { question: 3 }] })).toEqual([
+      { question: 'A?', answer: 'yes' },
+      { question: 'B?', answer: 'x'.repeat(2000) },
+    ])
+  })
+
+  it('reads the one answer an older page sends', () => {
+    expect(answersOf({ questions: ['A?'], text: 'yes' })).toEqual([{ question: 'A?', answer: 'yes' }])
+  })
+
+  it('keeps one answer per question', () => {
+    expect(answersOf({ answers: [{ question: 'A?', text: 'one' }, { question: 'A?', text: 'two' }] })).toEqual([{ question: 'A?', answer: 'two' }])
   })
 })
