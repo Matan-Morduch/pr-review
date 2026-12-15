@@ -9,6 +9,7 @@ describe('widthAt', () => {
 
   it('measures the inspector from the right edge', () => {
     expect(widthAt('inspector', 1100, 1600)).toBe(500)
+    expect(widthAt('chat', 1100, 1600)).toBe(500)
   })
 
   it('keeps a pane no narrower than its minimum', () => {

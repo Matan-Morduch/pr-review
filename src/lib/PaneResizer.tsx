@@ -23,7 +23,7 @@ export const PaneResizer = ({ pane }: { pane: Pane }) => {
       className={`pane-resizer pane-resizer-${pane}`}
       role="separator"
       aria-orientation="vertical"
-      aria-label={pane === 'inspector' ? 'Resize the inspector' : pane === 'side' ? 'Resize the sidebar' : 'Resize the side drawer'}
+      aria-label={pane === 'inspector' ? 'Resize the inspector' : pane === 'side' ? 'Resize the sidebar' : pane === 'chat' ? 'Resize the chat' : 'Resize the side drawer'}
       title="Drag to resize. Double-click to reset."
       onPointerDown={start}
       onDoubleClick={() => savePaneWidth(pane, null)}

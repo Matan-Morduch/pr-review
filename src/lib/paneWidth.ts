@@ -1,4 +1,4 @@
-export type Pane = 'drawer' | 'side' | 'inspector'
+export type Pane = 'drawer' | 'side' | 'inspector' | 'chat'
 
 export const PANES: Record<Pane, { variable: string; key: string; min: number }> = {
   drawer: { variable: '--drawer', key: 'pr-review.width.drawer', min: 220 },
@@ -8,13 +8,14 @@ export const PANES: Record<Pane, { variable: string; key: string; min: number }>
     key: 'pr-review.width.inspector',
     min: 300,
   },
+  chat: { variable: '--chat', key: 'pr-review.width.chat', min: 300 },
 }
 
 const READING_ROOM = 480
 
 const clamp = (pane: Pane, width: number, viewport: number) => Math.round(Math.max(PANES[pane].min, Math.min(width, viewport - READING_ROOM)))
 
-export const widthAt = (pane: Pane, pointerX: number, viewport: number): number => clamp(pane, pane === 'inspector' ? viewport - pointerX : pointerX, viewport)
+export const widthAt = (pane: Pane, pointerX: number, viewport: number): number => clamp(pane, pane === 'inspector' || pane === 'chat' ? viewport - pointerX : pointerX, viewport)
 
 export const storedWidth = (pane: Pane, saved: string | null): number | null => {
   const width = Number(saved)

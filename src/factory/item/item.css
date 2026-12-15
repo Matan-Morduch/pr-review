@@ -1,4 +1,4 @@
-.sf-item { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); height: 100%; }
+.sf-item { display: grid; grid-template-columns: minmax(0, 1fr) var(--chat, 360px); height: 100%; }
 .sf-item.alone, .sf-item.wide-chat { grid-template-columns: minmax(0, 1fr); }
 .sf-item.wide-chat .sf-item-main { display: none; }
 .sf-item-main { overflow: auto; min-width: 0; padding: var(--sp-16) var(--sp-24) var(--sp-48); display: flex; flex-direction: column; gap: var(--sp-12); }
@@ -63,7 +63,10 @@
 :is(.sf-item-main, .sf-chat) small { font-size: var(--text-caption); }
 .sf-card-actions { display: flex; gap: var(--sp-8); justify-content: flex-end; margin-top: var(--sp-8); flex-wrap: wrap; }
 .sf-code { background: var(--bg); border-radius: var(--r-small); padding: var(--sp-8) var(--sp-12); overflow: auto; margin: var(--sp-8) 0 0; font-family: var(--mono); font-size: var(--text-small); white-space: pre-wrap; }
-.sf-chat { display: flex; flex-direction: column; background: var(--bg-side); border-left: 1px solid var(--line); min-height: 0; }
+.sf-chat { position: relative; display: flex; flex-direction: column; background: var(--bg-side); border-left: 1px solid var(--line); min-height: 0; }
+/* Its left edge is dragged to make the chat wider or narrower; a double click puts it back. */
+.sf-chat > .pane-resizer-chat { position: absolute; top: 0; bottom: 0; left: -4px; z-index: 5; }
+@media (max-width: 1000px) { .sf-chat > .pane-resizer-chat { display: none; } }
 .sf-chat > header { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-8) var(--sp-12); border-bottom: 1px solid var(--line); color: var(--muted); font-size: var(--text-small); }
 .sf-chat-who { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; margin-right: auto; }
 .sf-chat > header > button { flex: none; }

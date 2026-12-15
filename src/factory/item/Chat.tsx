@@ -1,3 +1,4 @@
+import { PaneResizer } from '../../lib/PaneResizer'
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { askBtw, orchestratorEventsUrl, requestJob, resetOrchestrator, runOrchestrator, runWorkStep, startFreshLead, stopJob, stopOrchestrator, stopWork, unqueueWork, workEventsUrl } from '../../api'
 import { MarkdownDoc } from '../../components/Markdown'
@@ -164,6 +165,7 @@ export const Chat = ({ chat, ticket, work, jobs, wide, setWide, reload, focus, r
   const canRefresh = chat.via === 'lead' && chat.work !== null
   return (
     <aside className={unfolded ? 'sf-chat' : 'sf-chat folded'} aria-label="Chat with Claude">
+      {!wide && <PaneResizer pane="chat" />}
       <header>
         <span className="sf-chat-who" title={[titleOf(chat, ticket), ...place].join(' · ')}>
           {[ROLE[chat.via], ...place].join(' · ')}
