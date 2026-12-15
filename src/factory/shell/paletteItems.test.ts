@@ -72,9 +72,10 @@ describe('⌘K finds every work item', () => {
     const groupOf = (over: Partial<WorkItemView>) => itemEntries([item(over)], new Set(), names)[0]?.group
     expect(groupOf({})).toBe('open')
     expect(groupOf({ group: 'waiting', ticketState: 'In Progress' })).toBe('open')
-    expect(groupOf({ group: 'waiting', ticketState: 'Ready for QA' })).toBe('qa')
-    expect(groupOf({ ticketState: 'In QA' })).toBe('qa')
-    expect(groupOf({ ticketState: 'QA Failed' })).toBe('open')
+    expect(groupOf({ group: 'waiting', ticket: 'ANCR-1', ticketState: 'Ready for QA' })).toBe('qa')
+    expect(groupOf({ ticket: 'ANCR-1', ticketState: 'In QA' })).toBe('qa')
+    expect(groupOf({ ticket: 'ANCR-1', ticketState: 'QA Failed' })).toBe('open')
+    expect(groupOf({ id: 'task:imp:ANCR-8052:I-1', kind: 'task', ticket: null, ticketState: 'Ready for QA' })).toBe('open')
     expect(groupOf({ group: 'finished', ticketState: 'Done' })).toBe('closed')
     expect(groupOf({ group: 'finished', ticketState: 'Ready for QA' })).toBe('closed')
     expect(groupOf({ group: 'archived' })).toBe('closed')
