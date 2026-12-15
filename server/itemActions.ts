@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { type CloseFacts, closeRowsOf, type CloseRun, fixedTargetOf, isOutcome, type Outcome, outcomeLabel, targetState } from '../src/factory/closeSheet.ts'
+import { type CloseFacts, closeRowsOf, type CloseRun, fixedTargetOf, flagFactsOf, isOutcome, type Outcome, outcomeLabel, targetState } from '../src/factory/closeSheet.ts'
 import { jobsOfItem } from '../src/factory/items.ts'
 import type { ItemDetail } from '../src/factory/itemTypes.ts'
 import { type ClosePr, flagNamesIn } from '../src/work/closing.ts'
@@ -34,10 +34,9 @@ const ticketNow = async (ticket: string | null): Promise<{ name: string; type: s
 const workOf = async (item: ItemDetail) => (item.workId ? loadWork(item.workId) : null)
 
 const FLAGS_WAIT_MS = 10_000
-const all = (names: readonly string[]) => Object.fromEntries(names.map((name) => [name, true]))
 
-// Flag names come from everything Claude and the PRs said about the item; only those the code on master still has are asked about.
-const closeFacts = async (item: ItemDetail, work: Awaited<ReturnType<typeof workOf>>): Promise<CloseFacts> => {
+// Flag names come from everything Claude and the PRs said about the item; only those the code on master registers as feature flags are asked about.
+const closeFacts = async (item: ItemDetail, work: Awaited<ReturnType<typeof workOf>>): Promise<CloseFacts & { flagNote: string }> => {
   const world = await loadWorld()
   const numbers = new Set([...item.rows.flatMap((row) => (row.number === null ? [] : [row.number])), ...world.projects.flatMap((project) => project.prs.filter((pr) => item.ticket !== null && pr.tickets.includes(item.ticket)).map((pr) => pr.number))])
   const prs = world.projects
@@ -46,17 +45,16 @@ const closeFacts = async (item: ItemDetail, work: Awaited<ReturnType<typeof work
     .map((pr): ClosePr => ({ number: pr.number, title: pr.title, merged: pr.state === 'merged', open: pr.state === 'open', devTested: false }))
   const said = [work?.fix?.summary ?? '', work?.notes ?? '', ...(work?.messages ?? []).filter((message) => message.role === 'claude').map((message) => message.text), ...jobsOfItem(world, item).map((job) => `${JSON.stringify(job.result ?? {})} ${job.answer ?? ''}`), ...prs.map((pr) => pr.title)]
   const names = flagNamesIn(said).slice(0, 20)
-  // When the machine does not answer, a flag too many is better than one that is forgotten.
-  const inCode = names.length === 0 ? {} : await Promise.race([flagsInCode(item.ticket ?? '', world.projects[0]?.prs[0]?.repo ?? 'anchor-g/mono', names).catch(() => all(names)), new Promise<Record<string, boolean>>((resolve) => setTimeout(() => resolve(all(names)), FLAGS_WAIT_MS))])
+  const inCode = names.length === 0 ? {} : await Promise.race([flagsInCode(item.ticket ?? '', world.projects[0]?.prs[0]?.repo ?? 'anchor-g/mono', names).catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), FLAGS_WAIT_MS))])
   const subTickets = item.kind !== 'feature' && item.ticket ? ((await loadTickets(item.ticket).catch(() => null)) ?? []).filter((ticket) => ticket.id !== item.ticket) : []
   const fixedTo = item.kind === 'bug' ? fixedTargetOf(jobsOfItem(world, item), item.ticket) : undefined
-  return { flags: names.filter((name) => inCode[name]), prs, subTickets, ticks: work?.closeTicks ?? world.marks.ticks[item.id] ?? [], ...(fixedTo ? { fixedTo } : {}) }
+  return { ...flagFactsOf(names, inCode), prs, subTickets, ticks: work?.closeTicks ?? world.marks.ticks[item.id] ?? [], ...(fixedTo ? { fixedTo } : {}) }
 }
 
 const offer = async (item: ItemDetail, outcome: Outcome) => {
   const work = await workOf(item)
   const [state, facts] = await Promise.all([ticketNow(item.ticket), closeFacts(item, work)])
-  return { state, work, rows: closeRowsOf(item, work, state, outcome, facts), to: targetState(outcome, facts.fixedTo) }
+  return { state, work, rows: closeRowsOf(item, work, state, outcome, facts), to: targetState(outcome, facts.fixedTo), flagNote: outcome === 'fixed' ? facts.flagNote : '' }
 }
 
 export const loadClose = async (url: URL) => {
@@ -64,8 +62,8 @@ export const loadClose = async (url: URL) => {
   const run = await runs.find(url.searchParams.get('key') ?? '', item.id)
   if (run) return { run }
   const outcome = url.searchParams.get('outcome')
-  const { state, work, rows } = await offer(item, isOutcome(outcome) ? outcome : 'fixed')
-  return { run: null, ticketState: state?.name ?? null, reply: work?.alert?.reply ?? '', rows }
+  const { state, work, rows, flagNote } = await offer(item, isOutcome(outcome) ? outcome : 'fixed')
+  return { run: null, ticketState: state?.name ?? null, reply: work?.alert?.reply ?? '', rows, flagNote }
 }
 
 const REPLY_POLL_MS = 500

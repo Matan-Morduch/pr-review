@@ -44,7 +44,14 @@ export interface CloseFacts {
 }
 export const NO_FACTS: CloseFacts = { flags: [], prs: [], ticks: [] }
 
-export const targetState = (outcome: Outcome, fixedTo = 'Done') => (outcome === 'fixed' ? fixedTo : 'Canceled')
+// inCode is null when the machine did not answer: a guessed flag is worse than none, so the sheet says it could not check.
+export const flagFactsOf = (names: readonly string[], inCode: Record<string, boolean> | null): { flags: string[]; flagNote: string } => {
+  if (inCode === null && names.length > 0) return { flags: [], flagNote: 'No flag found · the code on master could not be checked' }
+  const flags = names.filter((name) => inCode?.[name] === true)
+  return { flags, flagNote: flags.length === 0 ? 'No feature flag found in the code on master' : '' }
+}
+
+export const targetState =(outcome: Outcome, fixedTo = 'Done') => (outcome === 'fixed' ? fixedTo : 'Canceled')
 
 interface CheckJob {
   kind: string

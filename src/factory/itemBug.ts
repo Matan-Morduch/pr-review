@@ -3,6 +3,7 @@ import { inPlainWords } from '../hub/failureWords'
 import { type Job, jobSummary, waitsForRollout } from '../hub/jobs'
 import { prNumberOfUrl } from '../work/fixProgress'
 import { MAX_TRIES } from './autopilot'
+import { fixedTargetOf, targetState } from './closeSheet'
 import { failedChecksOf } from './autopilotWork'
 import { runningOf } from './itemWork'
 import type { Candidate, ChildStage, ItemAction } from './itemTypes'
@@ -82,6 +83,13 @@ const rolloutCandidate = (rollout: Rollout | null, auto: boolean, pr: number): C
   return rollout.state === 'on-demo' ? { ...base, who: 'app', what: 'check on demo', sub: 'the fix is on demo', action: act('Check now', 'check', { pr: String(pr) }) } : { ...base, who: 'app', what: 'check on demo after the rollout', sub: rollout.note, action: act('Check now', 'check', { pr: String(pr) }) }
 }
 
+// The check moved the ticket itself; a ticket in another state now was moved again by somebody after it.
+const movedBackSince = (bug: Pick<BugTicket, 'id' | 'state'>, check: Job): string => {
+  const moves = Array.isArray(check.result?.moved) ? check.result.moved : []
+  const to = moves.map((move) => (typeof move === 'string' ? new RegExp(`^${bug.id}\\s*->\\s*(.+)$`).exec(move.trim())?.[1]?.trim() : undefined)).findLast(Boolean)
+  return to && to !== bug.state ? `it moved ${bug.id} to ${to}, and ${bug.id} is ${bug.state} again since` : ''
+}
+
 export interface BugParts {
   stage: ChildStage
   candidate: Candidate | null
@@ -133,7 +141,7 @@ export const bugParts = (world: World, bug: BugTicket, project: string): BugPart
   if (card.step === 'demo' || card.step === 'devtest') {
     const pr = Math.max(...card.mergedPrs)
     const check = jobs.findLast((job) => job.kind === 'verify' && job.input.pr === String(pr)) ?? null
-    if (check?.state === 'done' && check.result?.fixed === true) return done({ who: 'you', stage: 'verify', urgency: 1, what: `move ${bug.id} on`, sub: 'Check on demo passed', at: check.finishedAt, action: act('Close…', 'close') })
+    if (check?.state === 'done' && check.result?.fixed === true) return done({ who: 'you', stage: 'close', urgency: 1, what: `close it: move ${bug.id} to ${targetState('fixed', fixedTargetOf(jobs, bug.id))}`, sub: ['Check on demo passed', movedBackSince(bug, check)].filter(Boolean).join(' · '), at: check.finishedAt, action: act('Close…', 'close') })
     if (check?.state === 'done' && check.result?.fixed === false) return done(failedCheck(bug.id, jobs, String(pr)))
     if (check && waitsForRollout(check) && rolloutTriesOf(check) < MAX_ROLLOUT_TRIES) return done({ who: 'app', stage: 'verify', urgency: 1, what: 'check on demo again', sub: 'demo was still rolling out', action: act('Try now', 'check', { pr: String(pr) }) })
     if (check) return done({ who: 'you', stage: 'verify', urgency: 1, tone: 'stopped', what: 'check on demo again', sub: jobSummary(check), action: act('Check on demo', 'check', { pr: String(pr) }) })
