@@ -442,7 +442,7 @@ const workRows = (context: Context): InboxRow[] =>
     if (item.archived || item.teamRunning) return []
     const { id, ticket, name } = workItemOf(context, item)
     const href = `?item=${encodeURIComponent(id)}`
-    const base = { item: id, name, project: ticket, since: item.step?.finishedAt ?? item.updatedAt, deskKey: `work:${item.id}`, subject: name }
+    const base = { item: id, name, project: ticket ?? item.project ?? null, since: item.step?.finishedAt ?? item.updatedAt, deskKey: `work:${item.id}`, subject: name }
     if (item.running) {
       const investigating = item.kind === 'alert' && !item.alert
       return investigating ? [rowOf({ ...base, key: `bug:${item.id}`, rule: 'new-bug', bucket: 'new', what: 'New bug from Slack', subject: name, detail: `${ticket ?? 'no ticket yet'} · investigating on ${item.machine}`, since: item.createdAt, tone: 'moving', primary: open('Open', href) })] : []

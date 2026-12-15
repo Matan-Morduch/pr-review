@@ -409,6 +409,12 @@ describe('where a row belongs', () => {
     expect(where(under)).toEqual(['ANCR-1', 'Returns', 'ANCR-9078', 'Sync'])
   })
 
+  it('work you put under a project goes under it', () => {
+    const placed = work({ kind: 'alert', ticket: null, project: 'ANCR-1', title: 'Import column', step: step('investigate', 'error', 'x') })
+    const row = only({ projects: [project([], { title: 'Returns' })], work: [placed] })
+    expect([row.project, ...where(row)]).toEqual(['ANCR-1', 'ANCR-1', 'Returns', undefined, undefined])
+  })
+
   it('a loose PR goes under the parent Linear names', () => {
     const row = only({ loosePrs: [pr(14860, 'ready')], projects: [project([])], prTickets: { [id(14860)]: 'ANCR-9365' }, families: { 'ANCR-9365': { title: 'Unvoid', parents: [{ id: 'ANCR-9070', title: 'Void bugs' }] } } })
     expect(where(row)).toEqual(['ANCR-9070', 'Void bugs', 'ANCR-9365', 'Unvoid'])

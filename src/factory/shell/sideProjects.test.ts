@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { HubPr, HubProject, HubTicket, PrStatus } from '../../hub/hub'
 import { prRef } from '../../hub/favorites'
-import { cutSection, findProjects, firstFound, isOpen, mergedText, needsOf, prSaid, projectOfCurrent, readView, saidOfPrs, sectionOf, sideProject, sideTitle, topProjects, type Tree, treeOf, withInboxProjects } from './sideProjects'
+import { placedUnder, cutSection, findProjects, firstFound, isOpen, mergedText, needsOf, prSaid, projectOfCurrent, readView, saidOfPrs, sectionOf, sideProject, sideTitle, topProjects, type Tree, treeOf, withInboxProjects } from './sideProjects'
 
 const REPO = 'anchor-g/mono'
 const pr = (number: number, over: Partial<HubPr> = {}): HubPr => ({ repo: REPO, number, title: `Part ${number}`, url: '', author: 'alex', state: 'open', draft: false, baseRef: '', headRef: '', headSha: '', additions: 1, deletions: 1, mergedAt: null, tickets: [], parent: null, status: 'ready', detail: '', behindParent: false, hasSession: false, ...over })
@@ -220,4 +220,15 @@ describe('what is saved', () => {
 it('a PR title keeps its slice and drops the commit type and the ticket', () => {
   expect(sideTitle('feat(go): [ANCR-5737] S3 — clear the bank')).toBe('S3 — clear the bank')
   expect(sideTitle('S4 Return emails [ANCR-5737]')).toBe('S4 Return emails')
+})
+
+describe('work you put under a project', () => {
+  const row = (over: Partial<{ id: string; title: string; ticket: string | null; project: string | null; workId: string | null; group: string }>) => ({ id: 'bug:alert:C1:1.2', title: 'Import column', ticket: null, project: 'ANCR-8052', workId: 'w-1', group: 'active', ...over })
+  it('is listed in the drawer of its project while it is open', () => {
+    const placed = placedUnder([row({}), row({ id: 'work:w-2', workId: 'w-2', group: 'archived' }), row({ id: 'bug:ANCR-9', ticket: 'ANCR-9' }), row({ id: 'task:imp:ANCR-8052:I-1', workId: null }), row({ id: 'work:w-3', workId: 'w-3', project: 'ANCR-1' })])
+    expect([...placed]).toEqual([
+      ['ANCR-8052', [{ id: 'bug:alert:C1:1.2', title: 'Import column' }]],
+      ['ANCR-1', [{ id: 'work:w-3', title: 'Import column' }]],
+    ])
+  })
 })

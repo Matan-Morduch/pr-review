@@ -1,5 +1,6 @@
 import type { PrStatus } from '../hub/hub'
 import type { OpenQuestion } from '../hub/openQuestions'
+import type { PlaceAsk } from './place'
 
 export const STAGES = ['understand', 'decide', 'build', 'review', 'ship', 'verify', 'close'] as const
 export type Stage = (typeof STAGES)[number]
@@ -182,6 +183,7 @@ export interface WorkItemView {
 }
 
 export interface ItemDetail extends WorkItemView {
+  place: PlaceAsk | null
   rows: StackRow[]
   independent: string[][]
   behind: { plan: { label: string; number: number; onto: string; merged: boolean }[]; repo: string } | null

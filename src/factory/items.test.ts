@@ -665,3 +665,21 @@ test('a feature you closed, put on hold, or that waits for a person is left alon
   expect(featureLeftAlone('AB-1', marks(), [{ ticket: 'AB-1', state: 'answered' }, { ticket: 'AB-2', state: 'waiting' }])).toBe(false)
   expect(featureLeftAlone('AB-1', marks({ archived: { 'feature:AB-2': ago(1) } }), [])).toBe(false)
 })
+
+describe('where new work goes', () => {
+  const finding = { summary: 'This is AB-1 requirement 6', confidence: 'sure' as const, timeline: [], cause: '', checked: '', next: 'fix' as const, reply: '', slug: '' }
+  const loose = work({ kind: 'alert', ticket: null, title: 'One column for many rows', alert: finding })
+  const projects = [project([]), project([], [], 'AB-2')]
+
+  test('after the first look the page asks, guessing the project the finding names', () => {
+    expect(item({ projects, work: [loose] }, 'work:w-aaaaaaaa').place).toEqual({ guess: { ticket: 'AB-1', title: 'Title of AB-1' }, picks: [{ ticket: 'AB-2', title: 'Title of AB-2' }] })
+    expect(item({ projects, work: [{ ...loose, alert: null }] }, 'work:w-aaaaaaaa').place).toBeNull()
+  })
+
+  test('once put under a project it is part of it and asks no more', () => {
+    const placed = item({ projects, work: [{ ...loose, project: 'AB-1' }] }, 'work:w-aaaaaaaa')
+    expect(placed).toMatchObject({ project: 'AB-1', place: null })
+    expect(item({ projects, work: [{ ...loose, project: 'AB-1' }] }, 'feature:AB-1').children.map((child) => child.title)).toContain('One column for many rows')
+    expect(item({ projects, work: [{ ...loose, alone: true }] }, 'work:w-aaaaaaaa').place).toBeNull()
+  })
+})

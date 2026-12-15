@@ -182,3 +182,4 @@ label.sf-check { flex-wrap: nowrap; }
 /* The offer to make a task that grew into a project of its own. */
 .sf-card.sf-grown { display: flex; gap: var(--sp-16); align-items: center; justify-content: space-between; }
 .sf-grown p { margin: var(--sp-4) 0 0; }
+.sf-place p { margin: var(--sp-4) 0 var(--sp-8); }
