@@ -11,7 +11,7 @@ const facts: InboxFacts = {
   projects: [{ ticket: 'ANCR-1', title: '', url: '', tickets: [], prs: [pr(10)], teamPrs: [], error: null }],
   reviews: { [`pr:${REPO}#10`]: { cycle: 1, sentAt: NOW.toISOString(), finishedAt: NOW.toISOString(), repliedAt: '2026-12-13T11:00:00Z', approved: false, unread: true, questions: ['Keep it?'], done: 1, leftAsIs: 1, answered: 0 } },
   queue: [{ owner: 'anchor-g', repo: 'mono', number: 20, title: 'Fallback', state: 'stopped', note: 'conflicts', needsYou: true, queuedAt: '2026-12-13T09:00:00Z', checkedAt: null }],
-  jobs: [{ id: 'j1', ticket: 'ANCR-1', kind: 'fix', subject: 'ANCR-9', input: { bug: 'ANCR-9' }, state: 'failed', by: 'app', createdAt: '2026-12-13T10:00:00Z', startedAt: null, finishedAt: null, result: null, answer: 'no login', seen: false }],
+  jobs: [{ id: 'j1', ticket: 'ANCR-1', kind: 'investigate', subject: 'ANCR-9', input: { bug: 'ANCR-9' }, state: 'done', by: 'app', createdAt: '2026-12-13T10:00:00Z', startedAt: null, finishedAt: null, result: { area: 'unclear', sure: false, summary: 'two causes' }, answer: null, seen: false }],
   reviewRequests: [{ repo: REPO, number: 30, title: 'Export', author: 'dana', at: '2026-12-13T08:00:00Z', lines: 10 }],
 }
 const inbox = inboxOf(facts)

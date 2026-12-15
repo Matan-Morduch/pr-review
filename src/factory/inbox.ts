@@ -492,6 +492,7 @@ const fromCandidate = (candidate: DeskCandidate, extra: Pick<Draft, 'key' | 'ite
   rowOf({ name: candidate.title, subject: candidate.title, detail: upperFirst(candidate.note), since: candidate.at, project: candidate.project, deskKey: candidate.key, signature: sigOf(candidate), primary: open('Open', candidate.href), ...extra })
 
 const isBugJob = (job: Job) => TICKET_BUG_KINDS.has(job.kind)
+const CHECK_COULD_NOT_RUN = 'Check on demo could not run'
 
 const latestJobs = (jobs: readonly Job[]): Job[] => {
   const latest = new Map<string, Job>()
@@ -533,7 +534,7 @@ const bugJobRow = (context: Context, job: Job): InboxRow[] => {
         ...base,
         key: `check:${job.id}`,
         rule: 'failed-check',
-        what: failed ? 'Check on demo failed' : 'Check on demo could not run',
+        what: failed ? 'Check on demo failed' : CHECK_COULD_NOT_RUN,
         detail: said(text(job.result?.detail), failed && tries >= FIX_TRIES ? `${tries} tries failed` : ''),
         signature: signed(text(job.result?.detail), failed && tries >= FIX_TRIES ? `${tries} tries failed` : ''),
         tone: 'stopped',
@@ -728,6 +729,11 @@ const RULE_ORDER: readonly InboxRule[] = ['machine', 'timer', 'unreachable', 'me
 const rank = (row: InboxRow) => (RULE_ORDER.includes(row.rule) ? RULE_ORDER.indexOf(row.rule) : RULE_ORDER.length)
 const mostBlockingFirst = (left: InboxRow, right: InboxRow) => right.blocks - left.blocks || rank(left) - rank(right) || age(left) - age(right) || left.key.localeCompare(right.key)
 
+// A run that failed or could not start is news, not something only you can unblock. On a ticket that is closed it is not even news.
+const isFailedRun = (row: InboxRow) => row.rule === 'failed-step' || row.what === CHECK_COULD_NOT_RUN
+const CLOSED = new Set(['completed', 'canceled'])
+const closedTickets = (projects: InboxFacts['projects']) => new Set(projects.flatMap((project) => project.tickets).filter((ticket) => CLOSED.has(ticket.stateType)).map((ticket) => ticket.id))
+
 export const inboxRows = (facts: InboxFacts): InboxRow[] => {
   const prs = prPlacesOf(facts)
   const context: Context = { facts, now: Date.parse(facts.now), ids: idsOfFacts(facts), graph: stackGraph([...prs.values()].map(({ pr }) => pr)), prs, waitingSlices: waitingSlicesOf(facts), places: placesOf(facts.projects, moreTicketsOf(facts)) }
@@ -750,7 +756,13 @@ export const inboxRows = (facts: InboxFacts): InboxRow[] => {
     ...laterSteps(context),
   ]
   const isLive = (row: InboxRow) => row.pr === null || mayAsk(row.rule, prs.get(row.pr.id)?.pr.state)
-  return [...new Map(rows.filter(isLive).map((row) => [row.key, row])).values()].map(inPlace(context.places, teamsOf(facts.projects))).sort(mostBlockingFirst)
+  const closed = closedTickets(facts.projects)
+  const isNoise = (row: InboxRow) => isFailedRun(row) && closed.has(row.place.sub?.id ?? row.project ?? '')
+  return [...new Map(rows.filter(isLive).map((row) => [row.key, row])).values()]
+    .map(inPlace(context.places, teamsOf(facts.projects)))
+    .filter((row) => !isNoise(row))
+    .map((row) => (isFailedRun(row) ? { ...row, bucket: 'new' as const } : row))
+    .sort(mostBlockingFirst)
 }
 
 export const inboxOf = (facts: InboxFacts): Inbox => {

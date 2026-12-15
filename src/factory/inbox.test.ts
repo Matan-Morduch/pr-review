@@ -172,7 +172,7 @@ describe('blocked on you', () => {
   it('a run on a PR that a restart cut off can be resumed, and is quiet while Claude works again', () => {
     const failedRuns = [{ repo: REPO, number: 10, what: 'Your review', error: '', byRestart: true, at: before(3) }]
     const projects = [project([pr(10, 'waiting')])]
-    expect(rows({ projects, failedRuns })).toMatchObject([{ title: 'Run stopped by a restart · #10', rule: 'failed-step', bucket: 'blocked', primary: { label: 'Resume' } }])
+    expect(rows({ projects, failedRuns })).toMatchObject([{ title: 'Run stopped by a restart · #10', rule: 'failed-step', bucket: 'new', primary: { label: 'Resume' } }])
     expect(rows({ projects, failedRuns, busyPrs: new Set([`pr:${REPO}#10`]) })).toEqual([])
   })
 
@@ -235,6 +235,26 @@ describe('new for you', () => {
     })
     expect(found.map((row) => row.title)).toEqual(['Review requested by dana-dev · #14810', 'omer commented · #10', 'Make it a rule?', 'Check one folded step · #11', '1 new note · about this app'])
     expect(found.every((row) => row.bucket === 'new')).toBe(true)
+  })
+
+  it('a run that failed or could not run is news, a check that found the bug still there is yours', () => {
+    const fix = job({ id: 'f1', kind: 'fix', seen: true, result: { prUrl: 'https://github.com/anchor-g/mono/pull/14790' } })
+    const check = (fixed: boolean | null) => job({ id: 'v1', kind: 'verify', input: { bugs: 'ANCR-9', pr: '14790' }, result: { fixed, detail: 'demo was down' } })
+    expect(only({ jobs: [job({ state: 'failed', answer: 'no login' })] })).toMatchObject({ title: 'A run failed · ANCR-9', bucket: 'new' })
+    expect(only({ jobs: [fix, check(null)] })).toMatchObject({ title: 'Check on demo could not run · ANCR-9', bucket: 'new' })
+    expect(only({ jobs: [fix, check(false)] })).toMatchObject({ title: 'Check on demo failed · ANCR-9', bucket: 'blocked' })
+    expect(only({ jobs: [job({ kind: 'monitor', subject: 'ANCR-1', state: 'failed', answer: 'timed out' })] })).toMatchObject({ rule: 'failed-step', bucket: 'new' })
+    expect(only({ work: [work({ questions: [card('q1', 'Which one?')] })] })).toMatchObject({ title: expect.stringContaining('Question from Claude'), bucket: 'blocked' })
+  })
+
+  it('a run that failed on a ticket that is done says nothing at all', () => {
+    const done = { id: 'ANCR-1', title: 'A feature', state: 'Done', stateType: 'completed', url: '', prs: [] }
+    const bug = { id: 'ANCR-9', title: 'Rounding', state: 'Canceled', stateType: 'canceled', url: '', prs: [] }
+    const fix = job({ id: 'f1', kind: 'fix', seen: true, result: { prUrl: 'https://github.com/anchor-g/mono/pull/14790' } })
+    const couldNotRun = job({ id: 'v1', kind: 'verify', input: { bugs: 'ANCR-9', pr: '14790' }, result: { fixed: null, detail: 'demo was down' } })
+    expect(rows({ projects: [project([], { reopened: true, tickets: [done] })], jobs: [job({ kind: 'monitor', subject: 'ANCR-1', state: 'failed', answer: 'timed out' })] })).toEqual([])
+    expect(rows({ projects: [project([], { tickets: [project([]).tickets[0], bug] })], jobs: [fix, couldNotRun] })).toEqual([])
+    expect(rows({ projects: [project([], { reopened: true, tickets: [done] })], jobs: [job({ kind: 'monitor', subject: 'ANCR-1', result: { verdict: 'needs you', needs: ['a loose end'] } })] })).toMatchObject([{ title: expect.stringContaining('Production check needs you'), bucket: 'blocked' }])
   })
 
   it('new bugs: from Linear once, from Slack until they are investigated, from a dev test until they have a ticket', () => {

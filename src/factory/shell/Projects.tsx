@@ -12,6 +12,7 @@ import { Mark } from '../ui/kit'
 import { withNames } from '../../hub/names'
 import { useNames } from '../../hub/useNames'
 import { SideMenu, type MenuTarget } from './SideMenu'
+import { CountBadge } from './CountBadge'
 import { useResource } from './api'
 import type { WorkItemView } from '../itemTypes'
 import { grownTasks } from '../grown'
@@ -162,11 +163,7 @@ const ProjectRow = memo(({ side, open, unfolded, said, current, on, only = null,
         ticket={project.untracked ? undefined : project.ticket}
         on={on}
         badge={
-          needs.blocked > 0 && (
-            <a className="sf-count" href={placeLink('inbox', { [FILTER_PARAM]: project.ticket })} aria-label={`${needs.blocked} blocked on you`} title={`${needs.blocked} blocked on you: show them in the Inbox`}>
-              {needs.blocked}
-            </a>
-          )
+needs.blocked > 0 && <CountBadge ticket={project.ticket} count={needs.blocked} />
         }
         open={canOpen ? open : null}
         onToggle={() => onToggle(key)}
