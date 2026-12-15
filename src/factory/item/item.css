@@ -167,3 +167,7 @@ label.sf-check { flex-wrap: nowrap; }
   .sf-chat > header, .sf-chat form, .sf-chat-note, .sf-chat.folded .sf-chat-last { padding-inline: var(--sp-16); }
   .sf-chat > ol { padding-inline: var(--sp-16); }
 }
+/* The way back to the project an item is in, above everything else, as on a phone. */
+.sf-item-head:has(> .sf-back) { grid-template: 'back back back' 'meta meta meta' 'title auto menu' / minmax(0, 1fr) auto auto; }
+.sf-item-head > .sf-back { grid-area: back; justify-self: start; color: var(--accent); text-decoration: none; font-size: var(--text-small); }
+.sf-item-head > .sf-back:hover { text-decoration: underline; }

@@ -1,5 +1,5 @@
 import { PinIcon, PinSlashIcon } from '@primer/octicons-react'
-import { type DragEvent, type KeyboardEvent, memo, type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, type DragEvent, type KeyboardEvent, memo, type MouseEvent, type ReactNode, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { type Favorite, favoriteKey, moveNextTo, prRef } from '../../hub/favorites'
 import { type DropSide, sideOf } from '../../hub/projectDrag'
 import { useInbox } from '../../hub/useDesk'
@@ -9,6 +9,9 @@ import { openPage } from '../../lib/pageHistory'
 import { bugId, featureId } from '../ids'
 import { FILTER_PARAM } from '../inbox/projectFilter'
 import { Mark } from '../ui/kit'
+import { withNames } from '../../hub/names'
+import { useNames } from '../../hub/useNames'
+import { SideMenu, type MenuTarget } from './SideMenu'
 import { itemLink, placeLink, prLink } from './routes'
 import { useWaits } from '../../hub/useWaits'
 import { type Current, cutSection, DEEPEST, findProjects, firstFound, isOpen, mergedText, needsOf, needsText, type Pin, projectKey, projectOfCurrent, prSaid, prsText, railStyle, type Said, saidOfPrs, sectionOf, sideProject, type SideProject, sideTitle, topProjects, type ShownProject, type TreeAsk, treeOf, withInboxProjects } from './sideProjects'
@@ -86,7 +89,6 @@ interface RowProps {
   favorite: Favorite | null
   mark: ReactNode
   name: string
-  under: ReactNode
   href: string
   title: string
   on: boolean
@@ -94,10 +96,16 @@ interface RowProps {
   open: boolean | null
   onToggle?: () => void
   opens?: string
+  ticket?: string
 }
 
-const RowView = ({ favorite, mark, name, under, href, title, on, badge, open, onToggle, opens }: RowProps) => (
-  <div className={on ? 'sf-side-row on' : 'sf-side-row'}>
+const OpenMenu = createContext<(event: MouseEvent, target: MenuTarget) => void>(() => undefined)
+
+// One line a row: the rest is in its tooltip, and a right click renames or pins it.
+const RowView = ({ favorite, mark, name, href, title, on, badge, open, onToggle, opens, ticket }: RowProps) => {
+  const openMenu = useContext(OpenMenu)
+  return (
+    <div className={on ? 'sf-side-row on' : 'sf-side-row'} onContextMenu={ticket ? (event) => openMenu(event, { ticket, name, favorite, href }) : undefined}>
     {open === null ? (
       <span />
     ) : (
@@ -108,12 +116,12 @@ const RowView = ({ favorite, mark, name, under, href, title, on, badge, open, on
     {mark}
     <a href={href} title={title} aria-current={on ? 'page' : undefined}>
       <span className="sf-side-name">{name}</span>
-      <small>{under}</small>
     </a>
     {badge}
     {favorite && <PinButton favorite={favorite} name={name} />}
-  </div>
-)
+    </div>
+  )
+}
 
 interface ProjectRowProps {
   side: SideProject
@@ -140,21 +148,9 @@ const ProjectRow = memo(({ side, open, unfolded, said, current, on, only = null,
         favorite={project.untracked ? null : { kind: 'ticket', id: project.ticket }}
         mark={<Mark tone={quiet ? 'waiting' : tone} words={quiet ? 'waits for an answer' : words} />}
         name={name}
-        under={
-          <>
-            {name !== project.ticket && <span>{project.ticket} · </span>}
-            <span title={project.untracked ? 'You do not track it. New… › Feature › "I already work on it" does.' : `${side.merged} of ${side.total} pull requests merged`}>{mergedText(side)}</span>
-            {wait && <span title={`Waits for an answer: ${wait.reason}`}> · waits</span>}
-            {needs.fresh > 0 && (
-              <>
-                {' '}
-                <span title="New in the Inbox, nothing waits on it">· {needs.fresh} new</span>
-              </>
-            )}
-          </>
-        }
         href={linkOf(project)}
-        title={[full, needsText(needs), project.untracked && 'Opens its rows in the Inbox'].filter(Boolean).join('\n')}
+        title={[full, project.untracked ? 'not tracked: opens its rows in the Inbox' : mergedText(side), wait && `waits for an answer: ${wait.reason}`, needsText(needs)].filter(Boolean).join('\n')}
+        ticket={project.untracked ? undefined : project.ticket}
         on={on}
         badge={
           needs.blocked > 0 && (
@@ -246,7 +242,12 @@ export const Projects = memo(({ project = null, pr = null, autoFocus = false }: 
   const asked = useDeferredValue(query.trim())
   const [flipped, setFlipped] = useState<{ query: string; keys: string[] }>({ query: '', keys: [] })
   const holder = useRef<HTMLElement>(null)
-  const projects = useMemo(() => withInboxProjects(topProjects(hub?.projects ?? []), hub && inbox), [hub, inbox])
+  const { names } = useNames()
+  const linear = useMemo(() => withInboxProjects(topProjects(hub?.projects ?? []), hub && inbox), [hub, inbox])
+  const projects = useMemo(() => withNames(linear, names), [linear, names])
+  const [menu, setMenu] = useState<{ x: number; y: number; target: MenuTarget } | null>(null)
+  const openMenu = useMemo(() => (event: MouseEvent, target: MenuTarget) => (event.preventDefault(), setMenu({ x: event.clientX, y: event.clientY, target })), [])
+  const linearTitle = (ticket: string) => linear.find((entry) => entry.ticket === ticket)?.title ?? linear.flatMap((entry) => entry.tickets).find((entry) => entry.id === ticket)?.title ?? ticket
   const needs = useMemo(() => needsOf(inbox), [inbox])
   const said = useMemo(() => saidOfPrs(inbox), [inbox])
   const saidByRows = useMemo(() => saidOfPrs(inbox, true), [inbox])
@@ -289,7 +290,7 @@ export const Projects = memo(({ project = null, pr = null, autoFocus = false }: 
     if (pin.entry.kind === 'pr') {
       const { pr: entry } = pin.entry
       const { tone, words } = prSaid(entry, said)
-      return <RowView favorite={pin.entry.favorite} mark={<Mark tone={tone} words={words} />} name={sideTitle(entry.title)} under={`#${entry.number} · in ${under}`} href={prLink(entry.repo, entry.number)} title={`#${entry.number} ${entry.title}\n${words}`} on={isCurrentPr(prRef(entry), pr)} open={null} />
+      return <RowView favorite={pin.entry.favorite} mark={<Mark tone={tone} words={words} />} name={sideTitle(entry.title)} href={prLink(entry.repo, entry.number)} title={`#${entry.number} ${entry.title}\nin ${under}\n${words}`} on={isCurrentPr(prRef(entry), pr)} open={null} />
     }
     const { ticket, prs } = pin.entry
     const side = sideProject({ ...pin.project, ticket: ticket.id, tickets: pin.project.tickets.filter((entry) => entry.id === ticket.id), prs })
@@ -297,7 +298,7 @@ export const Projects = memo(({ project = null, pr = null, autoFocus = false }: 
     const bug = pin.project.tickets.find((entry) => entry.id === ticket.id)?.bug
     return (
       <>
-        <RowView favorite={pin.entry.favorite} mark={<Mark tone={side.tone} words={side.words} />} name={ticket.title} under={`${ticket.id} · ${mergedText(side)} · in ${under}`} href={itemLink(bug ? bugId(ticket.id) : featureId(ticket.id))} title={`${bug ? 'Bug' : 'Sub-ticket'} ${ticket.id}: ${ticket.title}\nin ${under}`} on={false} open={prs.length > 0 ? open : null} onToggle={() => toggle(pin.key)} opens={`${ticket.id} ${ticket.title}`} />
+        <RowView favorite={pin.entry.favorite} mark={<Mark tone={side.tone} words={side.words} />} name={ticket.title} href={itemLink(bug ? bugId(ticket.id) : featureId(ticket.id))} title={`${bug ? 'Bug' : 'Sub-ticket'} ${ticket.id}: ${ticket.title}\nin ${under}\n${mergedText(side)}`} ticket={ticket.id} on={false} open={prs.length > 0 ? open : null} onToggle={() => toggle(pin.key)} opens={`${ticket.id} ${ticket.title}`} />
         {open && prs.length > 0 && <TreeView project={{ ...pin.project, ticket: ticket.id, title: ticket.title, tickets: [], prs }} said={said} current={pr} unfolded={view.unfolded.includes(pin.key)} mergedKey={pin.key} />}
       </>
     )
@@ -311,7 +312,8 @@ export const Projects = memo(({ project = null, pr = null, autoFocus = false }: 
   }
 
   return (
-    <section className="sf-projects" aria-label="Projects" ref={holder}>
+    <OpenMenu.Provider value={openMenu}>
+      <section className="sf-projects" aria-label="Projects" ref={holder}>
       <h2>Projects</h2>
       <input
         type="search"
@@ -367,6 +369,8 @@ export const Projects = memo(({ project = null, pr = null, autoFocus = false }: 
           )}
         </>
       )}
-    </section>
+      </section>
+      {menu && <SideMenu at={menu} linearTitle={linearTitle(menu.target.ticket)} onClose={() => setMenu(null)} />}
+    </OpenMenu.Provider>
   )
 })

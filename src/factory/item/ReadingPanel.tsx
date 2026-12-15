@@ -7,6 +7,7 @@ import type { DesignBoard, StepName } from '../../work/work'
 import { Btn, Label, Loading, Problem, Row, Segmented, Sheet } from '../ui/kit'
 import { useLoaded } from '../settings/parts'
 import { type PageId, planStepsOf, readingOf } from './reading'
+import { ticketGist } from './ticketGist'
 import './reading.css'
 
 export const Board = ({ work, board }: { work: WorkView; board: DesignBoard }) => (
@@ -47,6 +48,33 @@ const Ticket = ({ id }: { id: string }) => {
           <MarkdownDoc text={comment.body} />
         </div>
       ))}
+    </>
+  )
+}
+
+// What the ticket says, in its first paragraph: the whole ticket and its comments are one click away.
+const TicketGist = ({ id, readAll }: { id: string; readAll: () => void }) => {
+  const loaded = useBugDetail(id)
+  if (loaded.state === 'loading') return <Loading>Reading the ticket from Linear…</Loading>
+  if (loaded.state === 'failed') return <Problem>The ticket could not be read: {loaded.reason}</Problem>
+  const { bug } = loaded
+  if (!bug) return <p className="sf-muted">Linear is not connected, or the ticket is gone.</p>
+  const gist = ticketGist(bug.description)
+  const comments = bug.comments.length
+  return (
+    <>
+      <b>The ticket</b>
+      {gist.text ? <MarkdownDoc text={gist.text} /> : <p className="sf-muted">{gist.more ? 'Only notes for agents.' : 'The ticket has no description.'}</p>}
+      <div className="sf-gist-actions">
+        {(gist.more || comments > 0) && (
+          <Btn look="ghost" onClick={readAll}>
+            {comments > 0 ? `Read all · ${comments} ${comments === 1 ? 'comment' : 'comments'}` : 'Read all'}
+          </Btn>
+        )}
+        <a href={bug.url} target="_blank" rel="noreferrer">
+          Open in Linear
+        </a>
+      </div>
     </>
   )
 }
@@ -127,10 +155,23 @@ export const Reading = ({ ticket, work, inline = false }: { ticket: string | nul
   const [open, setOpen] = useState<PageId | null>(null)
   const pages = readingOf(ticket, work)
   if (pages.length === 0) return null
+  const sheet = open && (
+        <Sheet title={ticket ?? work?.title ?? ''} wide onClose={() => setOpen(null)} actions={<Btn onClick={() => setOpen(null)}>Done</Btn>}>
+          <Segmented label="What to read" value={open} onChange={setOpen} choices={pages.map((page) => ({ value: page.id, label: page.label }))} />
+          <div className="sf-reading-page">
+            {open === 'ticket' && ticket && <Ticket id={ticket} />}
+            {work && open === 'understood' && <Understood work={work} />}
+            {work && open === 'design' && work.design.map((board) => <Board key={board.name} work={work} board={board} />)}
+            {work && (open === 'spec' || open === 'tasks' || open === 'split') && <SpecFile key={open} work={work} name={open} />}
+            {work && open === 'check' && <Check work={work} />}
+          </div>
+        </Sheet>
+  )
   if (inline && ticket)
     return (
-      <section className="sf-card" aria-label="The ticket">
-        <Ticket id={ticket} />
+      <section className="sf-card sf-gist" aria-label="The ticket">
+        <TicketGist id={ticket} readAll={() => setOpen('ticket')} />
+        {sheet}
       </section>
     )
   return (
@@ -143,18 +184,7 @@ export const Reading = ({ ticket, work, inline = false }: { ticket: string | nul
           </Btn>
         ))}
       </div>
-      {open && (
-        <Sheet title={ticket ?? work?.title ?? ''} wide onClose={() => setOpen(null)} actions={<Btn onClick={() => setOpen(null)}>Done</Btn>}>
-          <Segmented label="What to read" value={open} onChange={setOpen} choices={pages.map((page) => ({ value: page.id, label: page.label }))} />
-          <div className="sf-reading-page">
-            {open === 'ticket' && ticket && <Ticket id={ticket} />}
-            {work && open === 'understood' && <Understood work={work} />}
-            {work && open === 'design' && work.design.map((board) => <Board key={board.name} work={work} board={board} />)}
-            {work && (open === 'spec' || open === 'tasks' || open === 'split') && <SpecFile key={open} work={work} name={open} />}
-            {work && open === 'check' && <Check work={work} />}
-          </div>
-        </Sheet>
-      )}
+      {sheet}
     </section>
   )
 }

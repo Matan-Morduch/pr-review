@@ -16,11 +16,16 @@
 .sf-side-row > :is(.sf-mark, .sf-side-caret, .sf-count) { height: var(--row-line); display: inline-flex; align-items: center; justify-content: center; }
 .sf-side-row > .sf-mark { justify-self: center; }
 .sf-side-row > a:not(.sf-count) { grid-column: 3; color: var(--text); min-width: 0; margin-left: var(--sp-8); text-decoration: none; }
-/* Two lines for a name, so projects can be told apart (GOAL2); the whole name is in the tooltip. */
-.sf-side-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+/* One line a name, so the list stays calm; the whole name and the rest are in the tooltip, and a right click renames it. */
+.sf-side-name { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sf-side-row small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sf-side-row small { font-size: var(--text-caption); color: var(--muted); }
 .sf-side-row:has(> .sf-count) .sf-side-name { padding-right: var(--sp-32); }
+/* With one line the pin sits beside the count, not under it. */
+@media (min-width: 761px) {
+  .sf-side-row:has(> .sf-count) > .sf-side-pin { right: calc(var(--sp-16) + var(--sp-32)); }
+  .sf-side-row > .sf-side-pin { bottom: auto; top: calc(var(--sp-4) + (var(--row-line) - 16px) / 2); }
+}
 .sf-side-row > .sf-count { position: absolute; top: var(--sp-4); right: var(--sp-16); text-decoration: none; background: var(--orange-tint); color: var(--orange); }
 /* On the lighter row that is open, orange on an orange tint is too weak. */
 .sf-side-row.on > .sf-count { background: var(--bg-side); }
@@ -84,3 +89,5 @@
   :is(.sf-tree-pr, .sf-tree-ticket) > a::after { content: ''; position: absolute; inset: 0; }
   .sf-tree-merged, .sf-side-more { min-height: 44px; }
 }
+/* A right click on a row opens its menu where the pointer is. */
+.sf-menu-list.sf-side-menu { position: fixed; right: auto; min-width: 160px; z-index: 60; }
