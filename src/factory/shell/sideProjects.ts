@@ -15,7 +15,7 @@ export interface Needs {
 }
 
 type ProjectRow = Pick<InboxRow, 'project' | 'item' | 'place' | 'pr' | 'name'>
-// `untracked`: only its Inbox rows know it. There is no page for it and no count of its PRs.
+// `untracked`: only its Inbox rows know it. Its page is built from those rows, and nothing counts its PRs.
 export type ShownProject = HubProject & { untracked?: boolean }
 type Row = Pick<InboxRow, 'project' | 'pr' | 'tone' | 'what'>
 export interface InboxRows {

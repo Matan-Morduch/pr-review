@@ -7,7 +7,7 @@ import { useFavorites } from '../../hub/useFavorites'
 import { useHub } from '../../hub/useHub'
 import { openPage } from '../../lib/pageHistory'
 import { bugId, featureId } from '../ids'
-import { FILTER_PARAM } from '../inbox/projectFilter'
+import { projectLink } from '../inboxProject'
 import { Mark } from '../ui/kit'
 import { withNames } from '../../hub/names'
 import { useNames } from '../../hub/useNames'
@@ -16,7 +16,7 @@ import { CountBadge } from './CountBadge'
 import { useResource } from './api'
 import type { WorkItemView } from '../itemTypes'
 import { grownTasks } from '../grown'
-import { itemLink, placeLink, prLink } from './routes'
+import { itemLink, prLink } from './routes'
 import { useWaits } from '../../hub/useWaits'
 import { type Current, cutSection, DEEPEST, findProjects, firstFound, isOpen, mergedText, needsOf, needsText, type Pin, projectKey, projectOfCurrent, prSaid, prsText, railStyle, type Said, saidOfPrs, sectionOf, sideProject, type SideProject, sideTitle, topProjects, type ShownProject, type TreeAsk, treeOf, withInboxProjects } from './sideProjects'
 import { setQuery, toggleAll, toggleMerged, toggleOpen, useSideView } from './useSideView'
@@ -24,11 +24,6 @@ import './projects.css'
 import { Caret } from '../ui/Caret'
 
 const nameOf = ({ ticket, title }: { ticket: string; title: string }) => (title === ticket || !title ? ticket : title)
-// A ticket you do not track opens the task it grew from when there is one, where its Claude is, and its rows in the Inbox when not.
-const linkOf = ({ ticket, untracked }: Pick<ShownProject, 'ticket' | 'untracked'>, grown: ReadonlyMap<string, string>) => {
-  const task = grown.get(ticket)
-  return untracked ? (task ? itemLink(task) : placeLink('inbox', { [FILTER_PARAM]: ticket })) : itemLink(featureId(ticket))
-}
 const Grown = createContext<ReadonlyMap<string, string>>(new Map())
 const isCurrentPr = (ref: string, current: string | null) => current !== null && ref.toLowerCase() === current.toLowerCase()
 
@@ -158,8 +153,8 @@ const ProjectRow = memo(({ side, open, unfolded, said, current, on, only = null,
         favorite={project.untracked ? null : { kind: 'ticket', id: project.ticket }}
         mark={<Mark tone={quiet ? 'waiting' : tone} words={quiet ? 'waits for an answer' : words} />}
         name={name}
-        href={linkOf(project, grown)}
-        title={[full, project.untracked ? (grown.has(project.ticket) ? 'not tracked yet: opens the task it grew from' : 'not tracked: opens its rows in the Inbox') : mergedText(side), wait && `waits for an answer: ${wait.reason}`, needsText(needs)].filter(Boolean).join('\n')}
+        href={projectLink(project, grown)}
+        title={[full, project.untracked ? (grown.has(project.ticket) ? 'not tracked yet: opens the task it grew from' : 'not tracked yet') : mergedText(side), wait && `waits for an answer: ${wait.reason}`, needsText(needs)].filter(Boolean).join('\n')}
         ticket={project.untracked ? undefined : project.ticket}
         on={on}
         badge={
@@ -315,7 +310,7 @@ export const Projects = memo(({ project = null, pr = null, autoFocus = false }: 
   const enter = () => {
     const first = firstFound(found ?? [])
     if (!first) return
-    if ('project' in first) return openPage(linkOf(first.project, grown))
+    if ('project' in first) return openPage(projectLink(first.project, grown))
     const [repo, number] = first.pr.split('#')
     openPage(prLink(repo, Number(number)))
   }
