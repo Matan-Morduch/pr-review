@@ -569,6 +569,7 @@ export const fetchWork = (id: string) => request<WorkView>(workPath('/item', id)
 export const runAsYou = (id: string) => request<WorkView>(workPath('/run-as-you', id), { method: 'POST' })
 
 export const updateWork = (id: string, change: Record<string, unknown>) => request<WorkView>(workPath('/item', id), { method: 'PUT', ...json(change) })
+export const promoteTask = (id: string, ticket: string) => request<WorkView>(workPath('/promote', id), { method: 'POST', ...json({ ticket }) })
 
 export const addWorkFile = (id: string, file: { name: string; type: string; data: string }) => request<WorkView>(workPath('/file', id), { method: 'POST', ...json(file) })
 

@@ -221,7 +221,8 @@ export const readItems = (world: World): Items => {
       feature: { ...feature, extra: [...alsoWaits, ...feature.extra] },
       finished: feature.finished && !under.openBug,
       waitingOn: feature.waitingOn,
-      title: ticket?.title || project?.title || (item ? titleOf(item) : (known.ticket ?? known.id)),
+      // Linear may not have answered yet, and then a project's title is only its id; a task made a project still has its own words.
+      title: ticket?.title || (project && project.title !== project.ticket ? project.title : '') || (item ? withoutId(titleOf(item), known.ticket) : (project?.title ?? known.ticket ?? known.id)),
       updatedAt: item?.updatedAt ?? null,
       source: project && !item ? 'started outside the app' : null,
       error: project?.error ?? null,

@@ -1,3 +1,4 @@
+import { promoted } from '../src/work/promote.ts'
 import { registerTimer } from './timers.ts'
 import { acceptRecommended, answerDecision, DECISION_SCOPES, DecisionError, type DecisionScope, decisionsOf, decisionsText, replaceDecisions, unsentDecisions, withDecisions } from '../src/work/decisions.ts'
 import { randomBytes, randomUUID } from 'node:crypto'
@@ -360,6 +361,19 @@ export const createWork = async (body: Record<string, unknown>): Promise<WorkVie
   const item: WorkItem = { ...emptyWork(id, kind, machine.id, at), title, ticket: kind === 'ticket' ? ticket : null, links, notes, notesAt: notes ? at : null }
   await mkdir(WORK_DIR, { recursive: true })
   await writeJson(itemFile(id), item)
+  return viewOf(item)
+}
+
+export const promoteTask = async (id: string, ticket: unknown): Promise<WorkView> => {
+  requireId(id)
+  if (typeof ticket !== 'string') throw new HttpError(400, 'Enter a ticket id like ANCR-1234')
+  const item = await change(id, (before) => {
+    try {
+      return promoted(before, ticket)
+    } catch (error) {
+      throw new HttpError(400, error instanceof Error ? error.message : String(error))
+    }
+  })
   return viewOf(item)
 }
 

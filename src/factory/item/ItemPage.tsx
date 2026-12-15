@@ -1,5 +1,5 @@
 import { type ReactNode, useState, useEffect } from 'react'
-import { changeImprovement, investigateAlert, requestJob, changeRollouts, runWorkStep, saveBugHold, startFreshLead, stopWait, updateWork, waitAgainFor, pollAutomation, dismissDevtestBug } from '../../api'
+import { promoteTask, changeImprovement, investigateAlert, requestJob, changeRollouts, runWorkStep, saveBugHold, startFreshLead, stopWait, updateWork, waitAgainFor, pollAutomation, dismissDevtestBug } from '../../api'
 import type { JobView, WaitsView, WorkView } from '../../api'
 import type { AutomationView } from '../../hub/automation'
 import { bugContext } from '../../hub/devtest'
@@ -56,6 +56,9 @@ import { useNames } from '../../hub/useNames'
 import { RenameSheet } from '../shell/SideMenu'
 import { backOf } from './back'
 import { headFacts } from './headFacts'
+import { refreshHub } from '../../hub/useHub'
+import { growthText, ticketOfTask } from '../grown'
+import { useUntracked } from '../useUntracked'
 
 const showChoices = () => {
   const card = document.getElementById('task-options')
@@ -145,6 +148,17 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
   const places = usePlaces()
   const place = item.ticket ? places.of(item.ticket, item.project) : item.project ? places.of(item.project) : NOWHERE
   const { nameOf } = useNames()
+  const untracked = useUntracked()
+  const grownTicket = ticketOfTask(item)
+  const growth = grownTicket ? untracked.get(grownTicket) : undefined
+  const makeProject = grownTicket
+    ? () =>
+        must(async () => {
+          await promoteTask(item.workId ?? '', grownTicket)
+          await refreshHub(true)
+          openPage(itemLink(`feature:${grownTicket}`))
+        })
+    : null
   const title = nameOf(item.ticket, item.title)
   useEffect(() => {
     document.title = `${item.title} · Software Factory`
@@ -370,6 +384,11 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
           Rename…
         </button>
       )}
+      {makeProject && !growth?.tickets && !growth?.prs && (
+        <button type="button" onClick={makeProject}>
+          Make it a project ({grownTicket})
+        </button>
+      )}
       {item.ticket && (
         <button type="button" onClick={() => setOpen('rename-ticket')}>
           Rename…
@@ -509,7 +528,18 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
       )}
       {view && scope && <Cards work={view} scope={scope} send={next.action?.do === 'send-answers' ? { label: next.action.label, run: () => next.action && perform(next.action) } : null} saved={refresh} />}
       {view && item.kind === 'feature' && !view.launch && <Audits work={view} saved={refresh} />}
-      {view && item.kind === 'task' && <TaskPlan work={view} note={item.id} saved={refresh} act={run} closed={item.group === 'archived' || item.group === 'finished'} />}
+      {growth && makeProject && (growth.tickets > 0 || growth.prs > 0) && (
+        <section className="sf-card sf-grown" aria-label="This task grew into a project">
+          <div>
+            <b>This task grew into a project</b>
+            <p className="sf-muted">
+              {grownTicket} has {growthText(growth)}. Make it a project to see them here, with this same Claude as its lead. Nothing runs and Linear is not changed.
+            </p>
+          </div>
+          <Btn onClick={makeProject}>Make it a project</Btn>
+        </section>
+      )}
+      {view?.kind === 'task' && <TaskPlan work={view} note={item.id} saved={refresh} act={run} closed={item.group === 'archived' || item.group === 'finished'} />}
       {request && improvement && <Request request={request} project={improvement.project} jobs={allJobs} ask={job} act={run} />}
       {story && <BugStory bug={story.bug} job={story.job} />}
       {view?.launch && item.rows.some((row) => row.kind === 'slice') && <Machines />}
