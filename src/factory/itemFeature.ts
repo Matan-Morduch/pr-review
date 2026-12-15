@@ -1,16 +1,16 @@
 import { parseDevtest, scoreLine } from '../hub/devtest'
 import { type HubPr, type HubProject, restackPlan } from '../hub/hub'
 import { isFinished, projectWait } from '../hub/hubFold'
-import { waitNote } from '../hub/waits'
+import { type Wait, waitNote } from '../hub/waits'
 import { type BuildRow, buildRows, mergeMarks, startedMarks } from '../work/buildProgress'
 import { sliceSessionStates } from '../work/sessions'
 import { fixTicketOf } from '../work/work'
 import type { BarSegment, Candidate, ChildStage, ItemTone, StackRow } from './itemTypes'
-import { findingsOf, lastDevtest, prFactsOf, type WorkFacts, type World } from './itemWorld'
+import { findingsOf, type ItemMarks, lastDevtest, prFactsOf, type WorkFacts, type World } from './itemWorld'
 import { waitsForRoom, workCandidate } from './itemWork'
 import { prTitleParts, shortPrTitle } from '../lib/prTitle'
 import { stackGraph } from './stackGraph'
-import { workOfTicket } from './ids'
+import { featureId, workOfTicket } from './ids'
 import { CHECK_WITHIN_MS, prHref, pullId, stageOfPr, viewOfPr } from './stage'
 
 
@@ -50,6 +50,10 @@ export const wholeFeatureDone = (project: HubProject, work: readonly WorkFacts[]
   const prs = stackPrs(project)
   return doneOf([...prs.map((pr) => pr.status), ...unbuilt(slicesOf(item, project), prs).map(() => 'slice')], project, now)
 }
+
+// The page shows such a feature as Closed, On hold or Waiting, not as a check to run.
+export const featureLeftAlone = (ticket: string, marks: Pick<ItemMarks, 'archived' | 'holds'>, waits: readonly Pick<Wait, 'ticket' | 'state'>[]): boolean =>
+  marks.archived[featureId(ticket)] !== undefined || marks.holds[featureId(ticket)] !== undefined || waits.some((wait) => wait.ticket === ticket && wait.state === 'waiting')
 
 const prRow = (world: World, project: HubProject, pr: HubPr, slice: string | null, place: { depth: number; blocks: number }): StackRow & { who: Candidate['who']; urgency: Candidate['urgency']; verb: string } => {
   const facts = prFactsOf(world, project.ticket, pr)

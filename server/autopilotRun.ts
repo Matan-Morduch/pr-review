@@ -16,7 +16,9 @@ import { alertToReuse } from '../src/work/work.ts'
 import { type ActionId, ACTIONS, cleanLevels, headerText, type Levels, type Policy, rowOf } from '../src/factory/autopilot.ts'
 import { AUTOPILOT_BAD, type BadNews, PROPOSAL_ACCEPTED, PROPOSAL_DISMISSED, recordOf } from '../src/factory/autopilotRecord.ts'
 import { type Candidate, candidatesOf, checkComment, featureCheckBusy, planOf, previewText, STANDALONE } from '../src/factory/autopilotWork.ts'
-import { wholeFeatureDone } from '../src/factory/itemFeature.ts'
+import { featureLeftAlone, wholeFeatureDone } from '../src/factory/itemFeature.ts'
+import { readMarks } from './items.ts'
+import { activeWaits } from './waits.ts'
 import { budgetFact, proposalFacts } from '../src/factory/inboxAutopilot.ts'
 import type { InboxFacts } from '../src/factory/inboxTypes.ts'
 import { type ActsDone, isWaiting, type Proposal, proposalCards, reconcileProposals, withAct } from '../src/factory/proposals.ts'
@@ -65,9 +67,9 @@ const policyFor = async (project: string, store: AutopilotStore): Promise<{ poli
 
 // Unread pull requests or plan mean "not done": the check of the whole feature waits for the next pass.
 const featureDoneOf = async (project: string) => {
-  const [hub, { items }] = await Promise.all([loadHub(false), listWork(true)])
+  const [hub, { items }, marks, waits] = await Promise.all([loadHub(false), listWork(true), readMarks(), activeWaits()])
   const found = hub.projects.find((candidate) => candidate.ticket === project)
-  return found ? wholeFeatureDone(found, items, Date.now()) : null
+  return found && !featureLeftAlone(project, marks, waits) ? wholeFeatureDone(found, items, Date.now()) : null
 }
 
 const candidatesFor = async (project: string, policy: Policy): Promise<Candidate[]> => {

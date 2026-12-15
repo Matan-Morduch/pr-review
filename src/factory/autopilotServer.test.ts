@@ -165,7 +165,7 @@ describe('Autopilot on the server', { timeout: 30_000 }, () => {
     expect((await cards()).some((candidate) => candidate.id.startsWith('check-failed'))).toBe(false)
   })
 
-  it('checks a finished feature on demo by itself once its switch is on, and only once', async () => {
+  it('checks a finished feature on demo by itself once its switch is on and you did not close it, and only once', async () => {
     const FEATURE = 'ANCR-6668'
     const next = world()
     for (const pr of next.prs) if (pr.number === 13839) Object.assign(pr, { state: 'MERGED', mergedAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
@@ -175,6 +175,10 @@ describe('Autopilot on the server', { timeout: 30_000 }, () => {
     await run.passNow(FEATURE)
     expect(checks()).toEqual([])
     await automation.setSwitch(FEATURE, true)
+    write('items.json', { archived: { [`feature:${FEATURE}`]: new Date().toISOString() } })
+    await run.passNow(FEATURE)
+    expect(checks()).toEqual([])
+    write('items.json', { archived: {} })
     await run.passNow(FEATURE)
     await run.passNow(FEATURE)
     expect(checks()).toMatchObject([{ subject: FEATURE, input: {}, by: 'app', action: 'feature-check' }])
