@@ -54,6 +54,7 @@ export const createSource = <T>({ name, everyMs, load, firstWaitMs = FIRST_WAIT_
       await loading
       await Promise.race([refresh(), sleep(firstWaitMs)])
     },
+    peek: (): T | null => known,
     read: async (): Promise<Reading<T> & { loading: boolean }> => {
       const running = loading ?? (clock() - triedAt >= everyMs ? refresh() : null)
       if (running) await Promise.race([running, sleep(known === null ? firstWaitMs : waitMs)])

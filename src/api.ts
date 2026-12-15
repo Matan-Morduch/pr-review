@@ -78,10 +78,11 @@ const request = async <T>(url: string, init?: RequestInit): Promise<T> => {
   return payload as T
 }
 
-export const fetchPr = (ref: string) => request<PrData>(`/api/pr?ref=${encodeURIComponent(ref)}`)
+// `kept`: the page has nothing of this PR yet, so the server may answer with what it keeps and tell the page if that moved.
+export const fetchPr = (ref: string, { kept = false } = {}) => request<PrData>(`/api/pr?ref=${encodeURIComponent(ref)}${kept ? '&kept=1' : ''}`)
 
-export const fetchConversation = (ref: string) =>
-  request<{ items: TimelineItem[] }>(`/api/conversation?ref=${encodeURIComponent(ref)}`)
+export const fetchConversation = (ref: string, { kept = false } = {}) =>
+  request<{ items: TimelineItem[] }>(`/api/conversation?ref=${encodeURIComponent(ref)}${kept ? '&kept=1' : ''}`)
 
 export interface VmSession {
   id: string
