@@ -19,7 +19,7 @@ const Soon = ({ route }: { route: Route }) => (
 
 const pageOf = (route: Route) => {
   if (route.at === 'inbox') return route.check === 'fold' ? <FoldCheckPage /> : <InboxPage />
-  if (route.at === 'item') return <ItemPage id={route.id} />
+  if (route.at === 'item') return <ItemPage id={route.id} show={route.show} />
   if (route.at === 'work') return <WorkPage view={route.view} />
   if (route.at === 'activity') return <ActivityPage key={route.view} view={route.view} />
   if (route.at === 'settings') return <SettingsPage section={route.section} />

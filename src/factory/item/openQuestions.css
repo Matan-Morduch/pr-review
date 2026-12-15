@@ -5,3 +5,4 @@
 .sf-question .sf-card-actions { justify-content: flex-start; }
 .sf-question-own { display: flex; flex-direction: column; gap: var(--sp-8); }
 .sf-question-own textarea { width: 100%; }
+.sf-question-plain { margin: 0; }

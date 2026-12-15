@@ -7,6 +7,7 @@ import { emptyWork, type Slice } from '../work/work'
 import { EMPTY_WORLD, type WorkFacts, type World } from './itemWorld'
 import { findingOfAlert, findingOfJob } from './itemBug'
 import { readItems } from './items'
+import { askedByNext, questionCards } from './item/openQuestion'
 import { nextStepOf, startableSlices } from './itemWork'
 
 const NOW = Date.parse('2026-12-13T12:00:00.000Z')
@@ -438,6 +439,9 @@ describe('a bug', () => {
     const asked = withBug({ jobs: [found({ area: 'backend', sure: true }), check], questions: [question] }, [fix])
     expect(asked.next).toMatchObject({ who: 'you', tone: 'you', text: "Next: you, answer the lead's question", sub: 'Round half up (A) or down (B)?', action: { label: 'Answer', do: 'question' } })
     expect(asked.questions).toEqual([question])
+    // The page answers Next's question from the same item, so Answer always has a card to open.
+    expect(askedByNext(asked.next, asked.questions)).toEqual(question)
+    expect(questionCards(asked.questions, { list: false, asks: askedByNext(asked.next, asked.questions) !== null, open: true })).toEqual([question])
     const feature = item({ projects: [project([pr(1), fix], [{ ...bug, prs: [90] }])], automation: { 'AB-1': facts() }, questions: [question] })
     expect(feature.questions).toEqual([question])
     expect(feature.children.find((child) => child.id === 'bug:AB-9')?.next).toBe("Next: you, answer the lead's question")
