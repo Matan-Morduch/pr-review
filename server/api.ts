@@ -76,7 +76,7 @@ import { loadFixProgress, refix, watchFix } from './fixProgress.ts'
 import './buildReview.ts'
 import { loadClosing, resolveInvestigation } from './closing.ts'
 import { afterWaits, checkWaits, endWait, isWaitFollowUp, keepWaiting, listWaits, sendPing, startWaiting } from './waits.ts'
-import { addWorkFile, adoptFixTicket, afterAlerts, afterWork, listLeads, unqueueMessage, startFreshLead, closeInvestigation, findLead, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, removeAlert, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
+import { addWorkFile, adoptFixTicket, promoteTask, afterAlerts, afterWork, listLeads, unqueueMessage, startFreshLead, closeInvestigation, findLead, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, removeAlert, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
 import { runTaskCommand } from './workCommand.ts'
 import { prForkPrompt } from '../src/work/prompts.ts'
 import { afterBtw, askBtw, handSideTurns, isBtwFollowUp, listBtw, onSideAnswer } from './btw.ts'
@@ -800,6 +800,18 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/work/fix-again' && req.method === 'POST') return refix(url.searchParams.get('id') ?? '')
   if (url.pathname === '/work/item' && req.method === 'GET') return loadWork(url.searchParams.get('id') ?? '')
   if (url.pathname === '/work/item' && req.method === 'PUT') return updateWork(url.searchParams.get('id') ?? '', await requireJson(req))
+  if (url.pathname === '/work/promote' && req.method === 'POST') {
+    const body = await requireJson(req)
+    const work = await promoteTask(url.searchParams.get('id') ?? '', body.ticket)
+    if (work.ticket) {
+      await addProject(work.ticket)
+      // The project goes on where its task ran, unless it already has a machine of its own.
+      if (work.machine) await setProjectMachine({ ticket: work.ticket, machine: work.machine }).catch((error: unknown) => {
+        if (!(error instanceof HttpError && error.status === 409)) throw error
+      })
+    }
+    return work
+  }
   if (url.pathname === '/work/file' && req.method === 'POST') return addWorkFile(url.searchParams.get('id') ?? '', await requireJson(req))
   if (url.pathname === '/work/leads' && req.method === 'GET') return listLeads()
   if (url.pathname === '/work/unqueue' && req.method === 'POST') return unqueueMessage(url.searchParams.get('id') ?? '', await requireJson(req))

@@ -341,6 +341,16 @@ describe('an idea and a task', () => {
     expect(next({ [`${REPO}#12`]: 'closed' })).toMatchObject({ text: 'Next: you, close it', sub: '#12 was closed without merging' })
   })
 
+  test('a task made a project is the project: its old address opens it, its choice and title stay', () => {
+    const options = [{ key: '1', label: 'Hold', detail: '' }]
+    const report = { status: 'waiting', summary: 'I split the webhook PR in two.', waitingFor: 'Shall I start the four held tickets?', tested: '', logs: '', prUrl: null, ticket: null, options }
+    const task = { plan: [{ id: 's1', title: 'Find', detail: '', asksFirst: false }], found: {}, questions: [], approvedAt: ago(9), reached: { s1: '' }, report } as never
+    const promoted = work({ kind: 'task', ticket: 'AB-1', title: 'AB-1 Turn the canvas bugs into tickets', task })
+    const unnamed = { ...project([pr(1)]), title: 'AB-1', tickets: [] }
+    const found = item({ work: [promoted], projects: [unnamed] }, 'work:w-aaaaaaaa')
+    expect(found).toMatchObject({ id: 'feature:AB-1', kind: 'feature', workId: 'w-aaaaaaaa', title: 'Turn the canvas bugs into tickets', next: { action: { do: 'choose' } } })
+  })
+
   test('GitHub is asked only about PRs that no project knows', () => {
     const report = (number: number) => ({ task: { report: { prUrl: `https://github.com/${REPO}/pull/${number}` } } }) as never
     const found = outsidePrs({ projects: [project([pr(1)])], improvements: {}, jobs: [], work: [work(report(1)), work(report(12)), work(report(12)), { ...work(report(13)), archived: true }] })

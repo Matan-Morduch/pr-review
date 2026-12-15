@@ -12,6 +12,9 @@ import { Mark } from '../ui/kit'
 import { withNames } from '../../hub/names'
 import { useNames } from '../../hub/useNames'
 import { SideMenu, type MenuTarget } from './SideMenu'
+import { useResource } from './api'
+import type { WorkItemView } from '../itemTypes'
+import { grownTasks } from '../grown'
 import { itemLink, placeLink, prLink } from './routes'
 import { useWaits } from '../../hub/useWaits'
 import { type Current, cutSection, DEEPEST, findProjects, firstFound, isOpen, mergedText, needsOf, needsText, type Pin, projectKey, projectOfCurrent, prSaid, prsText, railStyle, type Said, saidOfPrs, sectionOf, sideProject, type SideProject, sideTitle, topProjects, type ShownProject, type TreeAsk, treeOf, withInboxProjects } from './sideProjects'
@@ -20,7 +23,12 @@ import './projects.css'
 import { Caret } from '../ui/Caret'
 
 const nameOf = ({ ticket, title }: { ticket: string; title: string }) => (title === ticket || !title ? ticket : title)
-const linkOf = ({ ticket, untracked }: Pick<ShownProject, 'ticket' | 'untracked'>) => (untracked ? placeLink('inbox', { [FILTER_PARAM]: ticket }) : itemLink(featureId(ticket)))
+// A ticket you do not track opens the task it grew from when there is one, where its Claude is, and its rows in the Inbox when not.
+const linkOf = ({ ticket, untracked }: Pick<ShownProject, 'ticket' | 'untracked'>, grown: ReadonlyMap<string, string>) => {
+  const task = grown.get(ticket)
+  return untracked ? (task ? itemLink(task) : placeLink('inbox', { [FILTER_PARAM]: ticket })) : itemLink(featureId(ticket))
+}
+const Grown = createContext<ReadonlyMap<string, string>>(new Map())
 const isCurrentPr = (ref: string, current: string | null) => current !== null && ref.toLowerCase() === current.toLowerCase()
 
 /* ---------- the tree ---------- */
@@ -139,6 +147,7 @@ const ProjectRow = memo(({ side, open, unfolded, said, current, on, only = null,
   const name = nameOf(project)
   const key = projectKey(project.ticket)
   const full = name === project.ticket ? name : `${project.ticket} ${name}`
+  const grown = useContext(Grown)
   const wait = useWaits().find((candidate) => candidate.ticket === project.ticket && candidate.state === 'waiting')
   const quiet = wait !== undefined && needs.blocked === 0
   const canOpen = side.total > 0 || (only !== null && only !== undefined)
@@ -148,8 +157,8 @@ const ProjectRow = memo(({ side, open, unfolded, said, current, on, only = null,
         favorite={project.untracked ? null : { kind: 'ticket', id: project.ticket }}
         mark={<Mark tone={quiet ? 'waiting' : tone} words={quiet ? 'waits for an answer' : words} />}
         name={name}
-        href={linkOf(project)}
-        title={[full, project.untracked ? 'not tracked: opens its rows in the Inbox' : mergedText(side), wait && `waits for an answer: ${wait.reason}`, needsText(needs)].filter(Boolean).join('\n')}
+        href={linkOf(project, grown)}
+        title={[full, project.untracked ? (grown.has(project.ticket) ? 'not tracked yet: opens the task it grew from' : 'not tracked: opens its rows in the Inbox') : mergedText(side), wait && `waits for an answer: ${wait.reason}`, needsText(needs)].filter(Boolean).join('\n')}
         ticket={project.untracked ? undefined : project.ticket}
         on={on}
         badge={
@@ -245,6 +254,9 @@ export const Projects = memo(({ project = null, pr = null, autoFocus = false }: 
   const { names } = useNames()
   const linear = useMemo(() => withInboxProjects(topProjects(hub?.projects ?? []), hub && inbox), [hub, inbox])
   const projects = useMemo(() => withNames(linear, names), [linear, names])
+  const untrackedTickets = useMemo(() => new Set(linear.filter((entry) => entry.untracked).map((entry) => entry.ticket)), [linear])
+  const items = useResource<{ items: WorkItemView[] }>(untrackedTickets.size > 0 ? '/items' : null, 120_000).data?.items
+  const grown = useMemo(() => grownTasks(items ?? [], untrackedTickets), [items, untrackedTickets])
   const [menu, setMenu] = useState<{ x: number; y: number; target: MenuTarget } | null>(null)
   const openMenu = useMemo(() => (event: MouseEvent, target: MenuTarget) => (event.preventDefault(), setMenu({ x: event.clientX, y: event.clientY, target })), [])
   const linearTitle = (ticket: string) => linear.find((entry) => entry.ticket === ticket)?.title ?? linear.flatMap((entry) => entry.tickets).find((entry) => entry.id === ticket)?.title ?? ticket
@@ -306,12 +318,13 @@ export const Projects = memo(({ project = null, pr = null, autoFocus = false }: 
   const enter = () => {
     const first = firstFound(found ?? [])
     if (!first) return
-    if ('project' in first) return openPage(linkOf(first.project))
+    if ('project' in first) return openPage(linkOf(first.project, grown))
     const [repo, number] = first.pr.split('#')
     openPage(prLink(repo, Number(number)))
   }
 
   return (
+    <Grown.Provider value={grown}>
     <OpenMenu.Provider value={openMenu}>
       <section className="sf-projects" aria-label="Projects" ref={holder}>
       <h2>Projects</h2>
@@ -372,5 +385,6 @@ export const Projects = memo(({ project = null, pr = null, autoFocus = false }: 
       </section>
       {menu && <SideMenu at={menu} linearTitle={linearTitle(menu.target.ticket)} onClose={() => setMenu(null)} />}
     </OpenMenu.Provider>
+    </Grown.Provider>
   )
 })
