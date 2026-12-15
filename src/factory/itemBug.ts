@@ -10,7 +10,7 @@ import type { Candidate, ChildStage, ItemAction } from './itemTypes'
 import { cardOfBug, type DevtestFinding, prFactsOf, type WorkFacts, type World } from './itemWorld'
 import { stateOfPr } from './outsidePrs'
 import { personName } from './handOver'
-import { prHref, stageOfPr, viewOfPr } from './stage'
+import { prHref, type PrView, stageOfPr, viewOfPr } from './stage'
 
 export interface Finding {
   area: 'backend' | 'frontend' | 'unclear'
@@ -105,6 +105,9 @@ const hasFixSince = (world: World, card: ReturnType<typeof cardOfBug>, run: Job)
   return merged.some((pr) => pr.mergedAt !== null && run.finishedAt !== null && Date.parse(pr.mergedAt) > Date.parse(run.finishedAt))
 }
 
+const SAID_BY_THE_VERB = 'ready to review'
+const nextNoteOf = (view: PrView) => view.detail.split(' · ').filter((part) => part !== SAID_BY_THE_VERB).join(' · ')
+
 export const bugParts = (world: World, bug: BugTicket, project: string): BugParts => {
   const card = cardOfBug(world, bug, project)
   const jobs = world.jobs.filter((job) => job.ticket === project)
@@ -130,12 +133,11 @@ export const bugParts = (world: World, bug: BugTicket, project: string): BugPart
   const openPr = card.openPrs[0]
   if (openPr !== undefined) {
     const pr = world.projects.flatMap((candidate) => candidate.prs).find((candidate) => candidate.number === openPr)
-    const sub = pr ? `${pr.additions + pr.deletions} lines` : ''
-    if (!pr) return done({ who: 'you', stage: 'review', urgency: 1, what: `review #${openPr}`, sub })
+    if (!pr) return done({ who: 'you', stage: 'review', urgency: 1, what: `review #${openPr}` })
     const prFacts = prFactsOf(world, project, pr)
     const stage = stageOfPr(pr, prFacts, world.now)
     const view = viewOfPr(pr, prFacts, stage)
-    return done({ who: view.who === 'nobody' ? 'app' : view.who, stage, urgency: view.urgency === 2 ? 1 : view.urgency, what: view.verb ? `${view.verb} #${openPr}` : view.detail, sub: [view.detail, sub].filter(Boolean).join(' · '), action: view.action ?? { label: `Open #${openPr}`, do: 'open', href: prHref(pr) } })
+    return done({ who: view.who === 'nobody' ? 'app' : view.who, stage, urgency: view.urgency === 2 ? 1 : view.urgency, what: view.verb ? `${view.verb} #${openPr}` : view.detail, sub: nextNoteOf(view), action: view.action ?? { label: `Open #${openPr}`, do: 'open', href: prHref(pr) } })
   }
 
   if (card.step === 'demo' || card.step === 'devtest') {
@@ -195,7 +197,7 @@ export const alertParts = (world: World, item: WorkFacts, ticket: { state: strin
     const facts = prFactsOf(world, null, known)
     const stage = stageOfPr(known, facts, world.now)
     const view = viewOfPr(known, facts, stage)
-    if (known.state !== 'merged') return out({ who: view.who === 'nobody' ? 'app' : view.who, stage, urgency: 1, what: view.verb ? `${view.verb} #${pr}` : view.detail, sub: view.detail, action: view.action ?? { label: `Open #${pr}`, do: 'open', href: prHref(known) } })
+    if (known.state !== 'merged') return out({ who: view.who === 'nobody' ? 'app' : view.who, stage, urgency: 1, what: view.verb ? `${view.verb} #${pr}` : view.detail, sub: nextNoteOf(view), action: view.action ?? { label: `Open #${pr}`, do: 'open', href: prHref(known) } })
     if (facts.check && facts.check.passed === false) return out(failedCheck(item.fixTicket?.ticket ?? item.ticket ?? '', world.jobs, String(pr)))
     if (stage !== 'done' && view.who === 'app') return out({ who: 'app', stage: 'verify', urgency: 1, what: view.verb ? `${view.verb} #${pr}` : 'check on demo', sub: view.detail })
     return out({ who: 'you', stage: 'close', urgency: 1, what: 'close it', sub: `The fix #${pr} is merged`, action: act('Close…', 'close') })
