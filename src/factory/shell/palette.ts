@@ -19,10 +19,10 @@ export interface PaletteEntry {
 
 export type PaletteGroup = 'project' | 'open' | 'qa' | 'closed'
 const GROUP_ORDER: Record<PaletteGroup, number> = { project: 1, open: 2, qa: 3, closed: 4 }
-// The main places and New… come before the work; every other command after it.
-const orderOf = (entry: PaletteEntry) => (entry.group ? GROUP_ORDER[entry.group] : entry.rank <= 1 ? 0 : 5)
+// A place, New… or a command jumps ahead of the work only when you are typing its name.
+const orderOf = (entry: PaletteEntry, query: string) => (entry.group ? GROUP_ORDER[entry.group] : entry.title.toLowerCase().startsWith(query) ? 0 : 5)
 
-export const inGroups = (entries: PaletteEntry[]): PaletteEntry[] => entries.toSorted((left, right) => orderOf(left) - orderOf(right))
+export const inGroups = (entries: PaletteEntry[], query: string): PaletteEntry[] => entries.toSorted((left, right) => orderOf(left, query) - orderOf(right, query))
 
 export const stepOf = (key: string, at: number, count: number): number | null => {
   if (count === 0) return key === 'ArrowDown' || key === 'ArrowUp' ? 0 : null
@@ -33,7 +33,8 @@ export const stepOf = (key: string, at: number, count: number): number | null =>
 
 const TICKET = /\b([A-Z][A-Z0-9]+-\d+)\b/i
 const PR_LINK = /github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/i
-const LIMIT = 12
+const LIMIT = 30
+const FIRST_LIMIT = 12
 
 const scoreOf = (entry: PaletteEntry, words: string[]): number | null => {
   const title = entry.title.toLowerCase()
@@ -57,14 +58,14 @@ const direct = (query: string, defaultRepo: string): PaletteEntry | null => {
 
 export const matchesOf = (entries: PaletteEntry[], typed: string, defaultRepo = 'anchor-g/mono'): PaletteEntry[] => {
   const query = typed.trim()
-  if (query === '') return entries.filter((entry) => entry.rank <= 1).slice(0, LIMIT)
+  if (query === '') return entries.filter((entry) => entry.rank <= 1).slice(0, FIRST_LIMIT)
   const words = query.toLowerCase().split(/\s+/)
   const relevant = entries
     .map((entry) => ({ entry, score: scoreOf(entry, words) }))
     .filter((match): match is { entry: PaletteEntry; score: number } => match.score !== null)
     .sort((left, right) => left.score - right.score)
     .map((match) => match.entry)
-  const found = inGroups(relevant)
+  const found = inGroups(relevant, query.toLowerCase())
   const exact = direct(query, defaultRepo)
   const known = exact && found.some((entry) => entry.href === exact.href || (exact.kind === 'Ticket' && entry.ticket?.toUpperCase() === exact.title.slice('Open '.length)))
   const all = !exact || known ? found : exact.rank === 0 ? [exact, ...found] : [...found, exact]

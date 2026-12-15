@@ -24,6 +24,7 @@ describe('⌘K', () => {
   it('starts with the commands', () => {
     expect(matchesOf(entries, '').map((match) => match.title)).toEqual(['New…'])
     expect(matchesOf(entries, 'new')[0]?.title).toBe('New…')
+    expect(matchesOf(Array.from({ length: 20 }, (_, index) => entry(`Command ${index}`, 0)), '')).toHaveLength(12)
   })
   it('puts a title that holds the words as typed before one that only holds them apart', () => {
     const items = [entry('Payout estimate says yesterday', 2), entry('Show a vendor their payout day on the invoice', 2)]
@@ -42,9 +43,21 @@ describe('⌘K', () => {
     ]
     expect(matchesOf(items, 'bulk').map((match) => match.title)).toEqual(['Bulk create', 'Bulk fix open', 'Fix bulk open', '#1 Bulk PR', 'Bulk fix in QA', 'Fix bulk in QA', 'Bulk fix closed', 'Fix bulk closed'])
   })
-  it('keeps the main places and New… ahead of the work and other commands after it', () => {
+  it('puts a place, New… or a command first when its name starts with what you typed', () => {
     const items = [entry('Look for new requests', 5), entry('New bug', 2, { group: 'closed' }), entry('New…', 1), entry('New idea', 2, { group: 'project' })]
     expect(matchesOf(items, 'new').map((match) => match.title)).toEqual(['New…', 'New idea', 'New bug', 'Look for new requests'])
+    const places = [entry('Settings dialog reset', 2, { group: 'open' }), entry('Settings', 1, { words: 'preferences' })]
+    expect(matchesOf(places, 'set').map((match) => match.title)).toEqual(['Settings', 'Settings dialog reset'])
+  })
+  it('puts a place or command whose name does not start with what you typed after all the work', () => {
+    const items = [entry('Work', 1, { words: 'items projects features' }), entry('Run… on the projects page', 4), entry('Old projects list', 2, { group: 'closed' }), entry('Projects board', 2, { group: 'project' })]
+    expect(matchesOf(items, 'projects').map((match) => match.title)).toEqual(['Projects board', 'Old projects list', 'Work', 'Run… on the projects page'])
+  })
+  it('shows up to 30 matches, so closed work behind many open items still shows', () => {
+    const many = [...Array.from({ length: 20 }, (_, index) => entry(`Bulk open ${index}`, 2, { group: 'open' })), entry('Bulk closed', 2, { group: 'closed' })]
+    expect(matchesOf(many, 'bulk')).toHaveLength(21)
+    expect(matchesOf(many, 'bulk').at(-1)?.title).toBe('Bulk closed')
+    expect(matchesOf([...many, ...many.map((one) => ({ ...one, id: `${one.id}-again` }))], 'bulk')).toHaveLength(30)
   })
 })
 

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { openPage } from '../../lib/pageHistory'
 import { Mark, Pill } from '../ui/kit'
@@ -9,6 +9,9 @@ export const Palette = ({ entries, onClose }: { entries: PaletteEntry[]; onClose
   const [at, setAt] = useState(0)
   const found = useMemo(() => matchesOf(entries, query), [entries, query])
   const current = Math.min(at, Math.max(0, found.length - 1))
+  useEffect(() => {
+    document.getElementById(`sf-palette-${current}`)?.scrollIntoView({ block: 'nearest' })
+  }, [current, found])
   const choose = (entry: PaletteEntry | undefined) => {
     if (!entry) return
     onClose()
