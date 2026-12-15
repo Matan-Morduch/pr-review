@@ -55,6 +55,7 @@ import { copyText } from '../../lib/copyText'
 import { useNames } from '../../hub/useNames'
 import { RenameSheet } from '../shell/SideMenu'
 import { backOf } from './back'
+import { headFacts } from './headFacts'
 
 const showChoices = () => {
   const card = document.getElementById('task-options')
@@ -406,6 +407,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
   // A task needs no ticket, so its line may start with the project or the machine.
   const inProject = Boolean(place.project && (place.sub || place.project.id !== item.ticket))
   const back = backOf(place, item.ticket)
+  const facts = headFacts({ ticketState: item.ticketState, people: item.people, source: item.source, age: item.source && !item.workId && item.updatedAt ? timeAgo(item.updatedAt) : null, machine: item.machine, alsoUnder: item.alsoUnder.map((id) => places.nameOf(id) || id) })
   const jobRow = ({ title, detail, kind }: { title: string; detail: string; kind: JobRequest['kind'] }) => {
     const last = lastRun(allJobs, kind, item.ticket ?? '')
     return <Row title={title} detail={detail} why={last.text} tone={last.running ? 'moving' : undefined} actions={<Btn disabled={last.running} onClick={runNow({ kind, subject: item.ticket ?? '', input: {} })}>Run</Btn>} />
@@ -418,7 +420,8 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
             ‹ {nameOf(place.project?.id ?? null, back.label)}
           </a>
         )}
-        <div className="sf-item-meta">
+        <h1>{title}</h1>
+        <div className="sf-item-meta" title={facts.more.join('\n')}>
           <Pill tone={item.kind === 'bug' ? 'stopped' : item.kind === 'idea' ? 'done' : undefined}>{KIND[item.kind]}</Pill>
           <span className="sf-muted">
             {item.ticketUrl ? (
@@ -428,16 +431,15 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
             ) : (
               (item.ticket ?? (item.kind === 'task' ? '' : 'no ticket yet'))
             )}
-            {inProject && place.project && (
+            {inProject && !back && place.project && (
               <>
                 {item.ticket || item.kind !== 'task' ? ' · in ' : 'in '}
                 <ProjectPath place={{ project: { ...place.project, name: nameOf(place.project.id, place.project.name) }, sub: null }} href={itemLink(`feature:${place.project.id}`)} />
               </>
             )}
-            {[item.alsoUnder.length > 0 ? `also in ${item.alsoUnder.map((id) => places.nameOf(id) || id).join(', ')}` : '', item.ticketState ? `${item.ticketState} in Linear` : '', item.people?.assignee ?? (item.people ? 'nobody assigned' : ''), item.people?.creator ? `reported by ${item.people.creator}` : '', item.source, item.source && !item.workId && item.updatedAt ? timeAgo(item.updatedAt) : '', item.machine].filter(Boolean).map((part, at) => (at === 0 && !item.ticket && item.kind === 'task' && !inProject ? part : ` · ${part}`))}
+            {facts.shown.map((part, at) => (at === 0 && !item.ticket && item.kind === 'task' && !(inProject && !back) ? part : ` · ${part}`))}
           </span>
         </div>
-        <h1>{title}</h1>
         {isProject && owner && (
           <div className="sf-item-auto">
             <AutopilotHead project={owner} />
