@@ -50,7 +50,7 @@
 .console-items { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-12); min-width: 0; }
 .console-item { justify-self: start; max-width: min(880px, calc(100% - var(--sp-48))); padding: var(--sp-8) var(--sp-16) var(--sp-12); }
 .console-me { justify-self: end; background: var(--accent-tint); }
-.console-claude, .console-live { width: 100%; }
+.console-claude, .console-live { width: 100%; max-width: none; }
 .console-claude .markdown-body { line-height: var(--lh-text); }
 .console-tools, .console-note { padding: 0 var(--sp-16); font-size: var(--text-small); color: var(--muted); background: transparent; }
 .console-item summary { display: flex; gap: var(--sp-8); align-items: center; min-width: 0; cursor: pointer; list-style: none; }

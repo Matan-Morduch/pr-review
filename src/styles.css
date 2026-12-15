@@ -390,6 +390,10 @@ main {
   border: 1px solid var(--line);
 }
 
+.markdown-body :is(th, td) code {
+  overflow-wrap: anywhere;
+}
+
 .markdown-body img,
 .markdown-body video {
   max-width: 100%;
