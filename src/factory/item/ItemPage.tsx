@@ -59,6 +59,9 @@ import { RenameSheet } from '../shell/SideMenu'
 import { backOf } from './back'
 import { headFacts } from './headFacts'
 import { refreshHub } from '../../hub/useHub'
+import { useInbox } from '../../hub/useDesk'
+import { inboxProjectOf } from '../inboxProject'
+import { InboxProjectPage } from './InboxProjectPage'
 import { growthText, ticketOfTask } from '../grown'
 import { useUntracked } from '../useUntracked'
 
@@ -634,7 +637,10 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
 export const ItemPage = ({ id, show = null }: { id: string; show?: string | null }) => {
   const answer = useResource<Answer>(`/item?id=${encodeURIComponent(id)}`, 4000)
   const ticket = answer.error?.includes('does not exist') ? (/^feature:([A-Z][A-Z0-9]*-\d+)$/.exec(id)?.[1] ?? null) : null
+  const inbox = useInbox()
+  const fromInbox = ticket && inbox ? inboxProjectOf(ticket, inbox) : null
   if (answer.data) return <Page key={answer.data.item.workId ?? answer.data.item.id} data={answer.data} reload={answer.reload} show={show} />
+  if (fromInbox) return <InboxProjectPage project={fromInbox} />
   return (
     <div className="sf-page">
       {answer.error ? (
