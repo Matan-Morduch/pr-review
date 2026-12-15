@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTopic } from '../../lib/stream/useTopic'
 import { topicsOfPath } from '../../lib/topics'
+import { type Held, resourceCache, shownFor } from './resourceCache'
 
 export const call = async <T>(path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST'): Promise<T> => {
   const response = await fetch(`/api${path}`, body === undefined ? { method } : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -16,21 +17,22 @@ export interface Resource<T> {
 }
 
 // It loads again when the server says one of its topics changed; `everyMs` counts only without the event stream.
-// The last good answer stays on screen while a newer one loads or fails.
+// The last good answer stays on screen while a newer one loads or fails; a remount starts from the shared cache.
 export const useResource = <T>(path: string | null, everyMs = 30_000): Resource<T> => {
-  const [state, setState] = useState<{ path: string | null; data: T | null; error: string | null }>({ path, data: null, error: null })
+  const [held, setHeld] = useState<Held<T>>(() => ({ path, data: path === null ? null : resourceCache.read<T>(path, Date.now()), error: null }))
   const asked = useRef(0)
   const reload = useCallback(async () => {
     if (path === null) return
     const mine = (asked.current += 1)
     try {
       const data = await call<T>(path)
-      if (mine === asked.current) setState({ path, data, error: null })
+      resourceCache.write(path, data, Date.now())
+      if (mine === asked.current) setHeld({ path, data, error: null })
     } catch (failure) {
-      if (mine === asked.current) setState((before) => ({ path, data: before.path === path ? before.data : null, error: failure instanceof Error ? failure.message : String(failure) }))
+      if (mine === asked.current) setHeld((before) => ({ path, data: before.path === path ? before.data : resourceCache.read<T>(path, Date.now()), error: failure instanceof Error ? failure.message : String(failure) }))
     }
   }, [path])
   useEffect(() => () => void (asked.current += 1), [reload])
   useTopic(path === null ? null : topicsOfPath(path), reload, { downMs: everyMs })
-  return { data: state.path === path ? state.data : null, error: state.path === path ? state.error : null, reload }
+  return { ...shownFor(held, path, resourceCache, Date.now()), reload }
 }

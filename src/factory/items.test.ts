@@ -393,6 +393,13 @@ describe('a bug', () => {
     expect(withBug({ jobs: [found({ area: 'unclear', sure: false })] }).next).toMatchObject({ text: 'Next: you, pick a way forward · Claude is not sure', action: { do: 'look-into' } })
   })
 
+  test('the Next line of a bug with a PR says what holds the PR, not that it is ready or how many lines it has', () => {
+    const fix = (over: Partial<HubPr>) => withBug({}, [pr(90, { tickets: ['AB-9'], bug: true, status: 'ready', ...over })]).next
+    expect(fix({})).toMatchObject({ text: 'Next: you, review #90', sub: '' })
+    expect(fix({ behindParent: true }).sub).toBe('behind its parent')
+    expect(fix({ status: 'review', detail: '2 of 5 steps reviewed' }).sub).toBe('2 of 5 steps reviewed')
+  })
+
   test('its PR decides Review and Ship, and stays out of the stack of the feature', () => {
     const fix = pr(90, { title: 'Round [AB-9]', tickets: ['AB-9'], bug: true, status: 'ready' })
     expect(withBug({}, [fix])).toMatchObject({ stage: 'review', next: { text: 'Next: you, review #90' } })
