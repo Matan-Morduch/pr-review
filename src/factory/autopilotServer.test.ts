@@ -165,6 +165,23 @@ describe('Autopilot on the server', { timeout: 30_000 }, () => {
     expect((await cards()).some((candidate) => candidate.id.startsWith('check-failed'))).toBe(false)
   })
 
+  it('checks a finished feature on demo by itself once its switch is on, and only once', async () => {
+    const FEATURE = 'ANCR-6668'
+    const next = world()
+    for (const pr of next.prs) if (pr.number === 13839) Object.assign(pr, { state: 'MERGED', mergedAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
+    writeFileSync(path.join(root, 'world.json'), JSON.stringify(next))
+    await (await import('../../server/hub.ts')).loadHub(true)
+    const checks = () => jobs().filter((job) => job.ticket === FEATURE && job.kind === 'devtest')
+    await run.passNow(FEATURE)
+    expect(checks()).toEqual([])
+    await automation.setSwitch(FEATURE, true)
+    await run.passNow(FEATURE)
+    await run.passNow(FEATURE)
+    expect(checks()).toMatchObject([{ subject: FEATURE, input: {}, by: 'app', action: 'feature-check' }])
+    expect(events().filter((event) => event.text === 'Autopilot started: Check the whole feature on demo').map((event) => event.ticket)).toEqual([FEATURE])
+    await automation.setSwitch(FEATURE, false)
+  })
+
   it('pauses for the day at the cap and says so once', async () => {
     await call('PUT', '/autopilot', { limits: { runsPerDay: 0 } })
     expect(await call('GET', '/autopilot')).toMatchObject({ limit: { reached: 'cap' } })

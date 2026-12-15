@@ -1,6 +1,6 @@
 export type Level = 'self' | 'ask' | 'never'
 
-export type ActionId = 'investigate' | 'check-demo' | 'scan' | 'fix' | 'ticket' | 'handover' | 'move' | 'run-command' | 'ticket-fix' | 'rollout-retry' | 'merge'
+export type ActionId = 'investigate' | 'check-demo' | 'feature-check' | 'scan' | 'fix' | 'ticket' | 'handover' | 'move' | 'run-command' | 'ticket-fix' | 'rollout-retry' | 'merge'
 
 export interface ActionRow {
   id: ActionId
@@ -17,6 +17,7 @@ const ALL: Level[] = ['self', 'ask', 'never']
 export const ACTIONS: ActionRow[] = [
   { id: 'investigate', name: 'Investigate new bugs', note: 'read-only · one 👀 reaction', levels: ALL, start: 'self' },
   { id: 'check-demo', name: 'Watch rollouts, check fixes on demo', note: 'writes to test only · demo data, up to 3 CI runs', levels: ALL, start: 'self' },
+  { id: 'feature-check', name: 'Check the whole feature on demo when all its PRs are merged', note: 'once per finished plan · one feature at a time · up to 3 CI runs', levels: ALL, start: 'self' },
   { id: 'scan', name: 'Read Slack and production on a schedule', note: 'read-only · requests once a day, spec twice a day, production after release', levels: ['self', 'never'], start: 'self' },
   { id: 'fix', name: 'Open a draft fix PR when confident', note: 'a failed check on demo drops it to Ask me', levels: ALL, start: 'ask' },
   { id: 'ticket', name: 'Create Linear tickets for dev-test bugs', note: 'batched: "Create 3 tickets"', levels: ALL, start: 'ask' },

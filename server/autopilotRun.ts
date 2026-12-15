@@ -15,7 +15,8 @@ import type { Job } from '../src/hub/jobs.ts'
 import { alertToReuse } from '../src/work/work.ts'
 import { type ActionId, ACTIONS, cleanLevels, headerText, type Levels, type Policy, rowOf } from '../src/factory/autopilot.ts'
 import { AUTOPILOT_BAD, type BadNews, PROPOSAL_ACCEPTED, PROPOSAL_DISMISSED, recordOf } from '../src/factory/autopilotRecord.ts'
-import { type Candidate, candidatesOf, checkComment, planOf, previewText, STANDALONE } from '../src/factory/autopilotWork.ts'
+import { type Candidate, candidatesOf, checkComment, featureCheckBusy, planOf, previewText, STANDALONE } from '../src/factory/autopilotWork.ts'
+import { wholeFeatureDone } from '../src/factory/itemFeature.ts'
 import { budgetFact, proposalFacts } from '../src/factory/inboxAutopilot.ts'
 import type { InboxFacts } from '../src/factory/inboxTypes.ts'
 import { type ActsDone, isWaiting, type Proposal, proposalCards, reconcileProposals, withAct } from '../src/factory/proposals.ts'
@@ -62,10 +63,17 @@ const policyFor = async (project: string, store: AutopilotStore): Promise<{ poli
   return { policy: { on: await projectSwitch(project), levels }, since }
 }
 
+// Unread pull requests or plan mean "not done": the check of the whole feature waits for the next pass.
+const featureDoneOf = async (project: string) => {
+  const [hub, { items }] = await Promise.all([loadHub(false), listWork(true)])
+  const found = hub.projects.find((candidate) => candidate.ticket === project)
+  return found ? wholeFeatureDone(found, items, Date.now()) : null
+}
+
 const candidatesFor = async (project: string, policy: Policy): Promise<Candidate[]> => {
   if (project === STANDALONE) return policy.on ? alertCandidates() : []
-  const [{ settings, bugs, rollouts, holds, holdsEnded }, jobs] = await Promise.all([automationState(project), allJobs()])
-  return candidatesOf({ project, bugs, rollouts, holds, holdsEnded, fullstack: settings.fullstack, jobs: jobs.filter((job) => job.ticket === project), watching: policy.on && policy.levels['check-demo'] === 'self', now: Date.now() })
+  const [{ settings, bugs, rollouts, holds, holdsEnded }, jobs, featureDone] = await Promise.all([automationState(project), allJobs(), featureDoneOf(project).catch(() => null)])
+  return candidatesOf({ project, bugs, rollouts, holds, holdsEnded, fullstack: settings.fullstack, jobs: jobs.filter((job) => job.ticket === project), watching: policy.on && policy.levels['check-demo'] === 'self', now: Date.now(), featureDone, featureCheckElsewhere: featureCheckBusy(jobs, project) })
 }
 
 const contextOf = async (store: AutopilotStore, policy: Policy, since: string | null) => ({ policy, since, paused: store.paused !== null, today: await todaysCount(), limits: store.limits })

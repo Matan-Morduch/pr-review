@@ -2,6 +2,8 @@ import { type BugTicket, type Rollout, WITH_QA_STATE } from '../hub/automation'
 import { bugSubject, parseDevtest, ticketRequest } from '../hub/devtest'
 import { holdRechecks, withCurrentHold } from '../hub/holds'
 import { followUps, type Job, type JobRequest, laneOf, refixRequest, rolloutRetries } from '../hub/jobs'
+import type { FeatureDone } from './itemFeature'
+import { isFeatureDevtest } from './itemWorld'
 import { handoverMessage } from './sendText'
 import { type ActionId, decide, type DecideContext, MAX_TRIES, type SkipReason } from './autopilot'
 
@@ -42,6 +44,9 @@ export interface ProjectFacts {
   // False when the app may not watch rollouts by itself: then a merged fix is offered for a check instead.
   watching: boolean
   now: number
+  // Every PR of the stack merged and nothing left of the plan: see `wholeFeatureDone`.
+  featureDone?: FeatureDone | null
+  featureCheckElsewhere?: boolean
 }
 
 export const STANDALONE = 'standalone'
@@ -57,6 +62,11 @@ export const bugsOfCheck = (job: Pick<Job, 'input'>): string[] => listOf(job.inp
 
 const ACTION_OF: Partial<Record<JobRequest['kind'], ActionId>> = { investigate: 'investigate', fix: 'fix', revert: 'fix', handover: 'handover', ticket: 'ticket', verify: 'check-demo', 'spec-sync': 'scan', improvements: 'scan', monitor: 'scan' }
 export const actionOfJob = (kind: JobRequest['kind']): ActionId | null => ACTION_OF[kind] ?? null
+
+const isActive = (job: Pick<Job, 'state'>) => job.state === 'queued' || job.state === 'running'
+
+// One check of a whole feature at a time, so a deploy that finds several finished features does not start them all at once.
+export const featureCheckBusy = (jobs: readonly Job[], project: string): boolean => jobs.some((job) => job.ticket !== project && job.action === 'feature-check' && isActive(job))
 
 // The same pull request checked twice is one failed try, and a check that passed starts the count again.
 export const failedChecksOf = (bug: string, jobs: readonly Job[]): number => {
@@ -86,7 +96,7 @@ export const checkComment = (job: Pick<Job, 'result' | 'input'>): string => {
 }
 
 export const candidatesOf = (facts: ProjectFacts): Candidate[] => {
-  const { project, bugs, rollouts, holds, holdsEnded, fullstack, jobs, watching, now } = facts
+  const { project, bugs, rollouts, holds, holdsEnded, fullstack, jobs, watching, now, featureDone = null, featureCheckElsewhere = false } = facts
   const known = new Map(bugs.map((bug) => [bug.id, bug]))
   const open = new Set(bugs.filter(isOpen).map((bug) => bug.id))
   const held = (ids: string[]) => ids.some((id) => holds[id] !== undefined)
@@ -171,8 +181,16 @@ export const candidatesOf = (facts: ProjectFacts): Candidate[] => {
       for (const ticket of ids.filter((id) => !commentedOn(cause).includes(id))) add(`comment:${ticket}:${cause.id}`, 'move', ticket, `Comment on ${ticket}: ${fixed ? 'checked on demo' : 'still broken on demo'}`, text(detail), { type: 'comment', ticket, body: checkComment(cause), job: cause.id }, { causeAt, clicked, quiet: true, countsAsRun: false })
   }
 
+  const wholeFeature = () => {
+    if (!featureDone || featureCheckElsewhere) return
+    // Any check of the feature since the last merge answers it, also one that failed or that you stopped: trying again is your click.
+    if (jobs.some((job) => isFeatureDevtest(job) && (isActive(job) || Date.parse(job.createdAt) >= Date.parse(featureDone.at)))) return
+    add(`feature-check:${project}:${featureDone.at}`, 'feature-check', project, 'Check the whole feature on demo', `all ${featureDone.prs} PRs merged`, start({ kind: 'devtest', subject: project, input: {} }))
+  }
+
   newBugs()
   checks()
+  wholeFeature()
   for (const cause of jobs) {
     if (cause.state !== 'done' || !cause.result || cause.stopped) continue
     if (cause.kind === 'investigate' || cause.kind === 'ticket') afterFinding(cause)
@@ -216,6 +234,7 @@ export const planOf = (candidates: readonly Candidate[], context: PlanContext): 
 const NOUN: Partial<Record<ActionId, [string, string]>> = {
   investigate: ['investigation', 'investigations'],
   'check-demo': ['check on demo', 'checks on demo'],
+  'feature-check': ['check of the whole feature', 'checks of the whole feature'],
   fix: ['fix', 'fixes'],
   ticket: ['ticket', 'tickets'],
   handover: ['hand-over', 'hand-overs'],
