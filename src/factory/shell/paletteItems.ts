@@ -1,6 +1,12 @@
+import { WITH_QA_STATE } from '../../hub/automation'
+import type { PrStatus } from '../../hub/hub'
 import type { WorkItemView } from '../itemTypes'
-import type { PaletteEntry } from './palette'
+import type { PaletteEntry, PaletteGroup } from './palette'
 import { itemLink } from './routes'
+
+const groupOfItem = (item: WorkItemView): PaletteGroup => (item.group === 'finished' || item.group === 'archived' ? 'closed' : item.ticketState && WITH_QA_STATE(item.ticketState) ? 'qa' : 'open')
+
+export const groupOfPr = (status: PrStatus): PaletteGroup => (status === 'merged' || status === 'closed' ? 'closed' : 'open')
 
 const KIND = { feature: 'Feature', bug: 'Bug', task: 'Task', idea: 'Idea' } as const
 
@@ -23,6 +29,7 @@ export const itemEntries = (items: readonly WorkItemView[], known: ReadonlySet<s
         href,
         ...(item.ticket ? { ticket: item.ticket } : {}),
         rank: archived ? 4 : 2,
+        group: groupOfItem(item),
       },
     ]
   })

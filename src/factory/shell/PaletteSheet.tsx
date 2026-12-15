@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { openPage } from '../../lib/pageHistory'
 import { Mark, Pill } from '../ui/kit'
-import { matchesOf, type PaletteEntry } from './palette'
+import { matchesOf, type PaletteEntry, stepOf } from './palette'
 
 export const Palette = ({ entries, onClose }: { entries: PaletteEntry[]; onClose: () => void }) => {
   const [query, setQuery] = useState('')
@@ -25,14 +25,18 @@ export const Palette = ({ entries, onClose }: { entries: PaletteEntry[]; onClose
           aria-controls="sf-palette-list"
           aria-activedescendant={found[current] ? `sf-palette-${current}` : undefined}
           placeholder="Open a PR, ticket or command…"
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+          spellCheck={false}
           value={query}
           onChange={(event) => {
             setQuery(event.target.value)
             setAt(0)
           }}
           onKeyDown={(event) => {
-            if (event.key === 'ArrowDown') setAt((current + 1) % Math.max(1, found.length))
-            else if (event.key === 'ArrowUp') setAt((current - 1 + found.length) % Math.max(1, found.length))
+            const step = stepOf(event.key, current, found.length)
+            if (step !== null) setAt(step)
             else if (event.key === 'Enter') choose(found[current])
             else if (event.key === 'Escape') onClose()
             else return

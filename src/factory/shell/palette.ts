@@ -14,6 +14,21 @@ export interface PaletteEntry {
   ticket?: string
   run?: () => unknown
   rank: number
+  group?: PaletteGroup
+}
+
+export type PaletteGroup = 'project' | 'open' | 'qa' | 'closed'
+const GROUP_ORDER: Record<PaletteGroup, number> = { project: 1, open: 2, qa: 3, closed: 4 }
+// The main places and New… come before the work; every other command after it.
+const orderOf = (entry: PaletteEntry) => (entry.group ? GROUP_ORDER[entry.group] : entry.rank <= 1 ? 0 : 5)
+
+export const inGroups = (entries: PaletteEntry[]): PaletteEntry[] => entries.toSorted((left, right) => orderOf(left) - orderOf(right))
+
+export const stepOf = (key: string, at: number, count: number): number | null => {
+  if (count === 0) return key === 'ArrowDown' || key === 'ArrowUp' ? 0 : null
+  if (key === 'ArrowDown') return (at + 1) % count
+  if (key === 'ArrowUp') return (at - 1 + count) % count
+  return null
 }
 
 const TICKET = /\b([A-Z][A-Z0-9]+-\d+)\b/i
@@ -44,11 +59,12 @@ export const matchesOf = (entries: PaletteEntry[], typed: string, defaultRepo = 
   const query = typed.trim()
   if (query === '') return entries.filter((entry) => entry.rank <= 1).slice(0, LIMIT)
   const words = query.toLowerCase().split(/\s+/)
-  const found = entries
+  const relevant = entries
     .map((entry) => ({ entry, score: scoreOf(entry, words) }))
     .filter((match): match is { entry: PaletteEntry; score: number } => match.score !== null)
     .sort((left, right) => left.score - right.score)
     .map((match) => match.entry)
+  const found = inGroups(relevant)
   const exact = direct(query, defaultRepo)
   const known = exact && found.some((entry) => entry.href === exact.href || (exact.kind === 'Ticket' && entry.ticket?.toUpperCase() === exact.title.slice('Open '.length)))
   const all = !exact || known ? found : exact.rank === 0 ? [exact, ...found] : [...found, exact]

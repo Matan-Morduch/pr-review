@@ -14,7 +14,7 @@ import { commandsOf } from './commands'
 import { listenToMacApp } from './macApp'
 import { Palette } from './PaletteSheet'
 import type { PaletteEntry } from './palette'
-import { itemEntries } from './paletteItems'
+import { groupOfPr, itemEntries } from './paletteItems'
 import { toneOfPr } from '../prTone'
 import { itemLink, placeLink, prLink } from './routes'
 
@@ -52,7 +52,7 @@ export const useShellTools = (commands: PaletteEntry[]): { openPalette: () => vo
     () => {
       if (!palette) return []
       const places = placesOf(hub?.projects ?? [])
-      const projects = (hub?.projects ?? []).map((project) => ({ id: `feature-${project.ticket}`, title: project.title, kind: 'Project', words: project.tickets.map((ticket) => `${ticket.id} ${ticket.title}`).join(' '), detail: `${project.ticket} · ${project.prs.length} PR${project.prs.length === 1 ? '' : 's'}`, href: itemLink(`feature:${project.ticket}`), ticket: project.ticket, rank: 2 }))
+      const projects = (hub?.projects ?? []).map((project) => ({ id: `feature-${project.ticket}`, title: project.title, kind: 'Project', words: project.tickets.map((ticket) => `${ticket.id} ${ticket.title}`).join(' '), detail: `${project.ticket} · ${project.prs.length} PR${project.prs.length === 1 ? '' : 's'}`, href: itemLink(`feature:${project.ticket}`), ticket: project.ticket, rank: 2, group: 'project' as const }))
       return [
       ...commands,
       ...placeEntries,
@@ -60,7 +60,7 @@ export const useShellTools = (commands: PaletteEntry[]): { openPalette: () => vo
       ...projects,
       ...itemEntries(items.data?.items ?? [], new Set(projects.map((project) => project.href)), places),
       ...(hub?.projects ?? []).flatMap((project) =>
-        project.prs.map((pr) => ({ id: `pr-${pr.repo}-${pr.number}`, title: `#${pr.number} ${pr.title}`, kind: 'PR', words: `${placeText(places.ofPr(pr))} ${pr.tickets.join(' ')}`, detail: `${STATUS_LABEL[pr.status]} · ${placeText(places.ofPr(pr))}`, tone: toneOfPr(pr), href: prLink(pr.repo, pr.number), rank: 3 })),
+        project.prs.map((pr) => ({ id: `pr-${pr.repo}-${pr.number}`, title: `#${pr.number} ${pr.title}`, kind: 'PR', words: `${placeText(places.ofPr(pr))} ${pr.tickets.join(' ')}`, detail: `${STATUS_LABEL[pr.status]} · ${placeText(places.ofPr(pr))}`, tone: toneOfPr(pr), href: prLink(pr.repo, pr.number), rank: 3, group: groupOfPr(pr.status) })),
       ),
       ]
     },
