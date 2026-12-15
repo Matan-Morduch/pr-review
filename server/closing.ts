@@ -1,4 +1,4 @@
-import { closeChecklist, type ClosePr, type ClosingView, flagNamesIn } from '../src/work/closing.ts'
+import { closeChecklist, type ClosePr, type ClosingView, flagNamesIn, registeredFlags } from '../src/work/closing.ts'
 import { WITH_QA_STATE } from '../src/hub/automation.ts'
 import { fixTicketOf } from '../src/work/work.ts'
 import { loadFixProgress } from './fixProgress.ts'
@@ -17,7 +17,7 @@ const git = (...args) => execFileSync('git', ['-C', INPUT.root, ...args], { enco
 try { git('fetch', '-q', 'origin', 'master') } catch (error) {}
 const found = {}
 for (const name of INPUT.names) {
-  try { git('grep', '-q', '-F', name, 'origin/master', '--', '.', ':!*.md'); found[name] = true } catch (error) { found[name] = false }
+  try { found[name] = git('grep', '-l', '-w', '-F', name, 'origin/master', '--', '.', ':!*.md').split('\n').filter(Boolean).map((line) => line.replace(/^origin\/master:/, '')).slice(0, 50) } catch (error) { found[name] = [] }
 }
 process.stdout.write('\n@@RESULT@@' + JSON.stringify({ found }))
 `
@@ -29,8 +29,9 @@ export const flagsInCode = async (ticket: string, repo: string, names: string[])
     const machine = await machineOfProject(ticket)
     const root = (await repoRoot(repo, machine.host)).root
     if (!root) throw new HttpError(409, `No clone of ${repo} on ${machine.name} to look for the flag`)
-    const { found } = await runRemoteNode<{ found: Record<string, boolean> }>(FLAGS_ON_MASTER, { root, names: missing }, machine.host, 120_000)
-    for (const name of missing) flagCache.set(name, { at: Date.now(), inCode: found[name] === true })
+    const { found } = await runRemoteNode<{ found: Record<string, string[]> }>(FLAGS_ON_MASTER, { root, names: missing }, machine.host, 120_000)
+    const registered = registeredFlags(Object.fromEntries(missing.map((name) => [name, found[name] ?? []])))
+    for (const name of missing) flagCache.set(name, { at: Date.now(), inCode: registered[name] === true })
   }
   return Object.fromEntries(names.map((name) => [name, flagCache.get(name)?.inCode === true]))
 }

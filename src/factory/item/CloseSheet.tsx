@@ -12,6 +12,7 @@ interface Answer {
   ticketState?: string | null
   reply?: string
   rows?: CloseRow[]
+  flagNote?: string
 }
 
 export const CloseSheet = ({ item, onClose, onDone, openReport }: { item: ItemDetail; onClose: () => void; onDone: () => Promise<void>; openReport: (() => Promise<unknown>) | null }) => {
@@ -93,6 +94,7 @@ export const CloseSheet = ({ item, onClose, onDone, openReport }: { item: ItemDe
           <textarea value={text} rows={3} onChange={(event) => write(event.target.value)} />
         </label>
       )}
+      {answer.data?.flagNote && !run && <span className="sf-muted">{answer.data.flagNote}</span>}
       {answer.data?.ticketState && !run && <span className="sf-muted">Ticket state checked just now: {answer.data.ticketState}</span>}
       {openReport && !run && <Btn look="ghost" onClick={openReport}>What is still open</Btn>}
       <Problem>{failure ?? answer.error}</Problem>

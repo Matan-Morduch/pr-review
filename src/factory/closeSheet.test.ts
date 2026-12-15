@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
-import { closeRowsOf, type CloseRun, fixedTargetOf, NO_FACTS, outcomeLabel, outcomesOf, targetState } from './closeSheet'
+import { closeRowsOf, type CloseRun, fixedTargetOf, flagFactsOf, NO_FACTS, outcomeLabel, outcomesOf, targetState } from './closeSheet'
+import { flagNamesIn } from '../work/closing'
 import { failedRows, LOST, nextRow, retried, withoutLost } from './rowRun'
 import { emptyWork } from '../work/work'
 
@@ -81,4 +82,16 @@ test('only a bug can end as "not a bug"; a task, idea or feature ends done', () 
   expect(outcomesOf('idea').map((choice) => choice.label)).toEqual(['Done', "Won't do"])
   expect(outcomeLabel('fixed', 'feature')).toBe('Done')
   expect(outcomeLabel('fixed', 'bug')).toBe('Fixed')
+})
+
+test('the sheet asks only about flags the merged code registers, and says when it found none', () => {
+  // ANCR-8724: Claude named the flag it first built, the error code the fix stops answering, and a CI secret.
+  const said = ['I first built the fix behind a flag, `REUSE_OLDEST_ADHOC_RELATIONSHIP`. Your review on #14169 dropped it.', 'Before the fix this answered MULTIPLE_ADHOC_RELATIONSHIPS.', 'signed in with the standing DEVTEST_VENDOR_EMAIL secret']
+  const none = flagFactsOf(flagNamesIn(said), { REUSE_OLDEST_ADHOC_RELATIONSHIP: false, MULTIPLE_ADHOC_RELATIONSHIPS: false, DEVTEST_VENDOR_EMAIL: false })
+  expect(none).toEqual({ flags: [], flagNote: 'No feature flag found in the code on master' })
+  const bug = { ticket: 'AB-9', kind: 'bug' as const, tickets: [] }
+  expect(closeRowsOf(bug, null, { name: 'In Progress', type: 'started' }, 'fixed', { ...NO_FACTS, flags: none.flags }).map((row) => row.label)).toEqual(['Move AB-9 to Done', 'Archive the item'])
+  expect(flagFactsOf(['MULTIPLE_ADHOC_RELATIONSHIPS', 'NEW_PAYOUT_FORM'], { MULTIPLE_ADHOC_RELATIONSHIPS: false, NEW_PAYOUT_FORM: true })).toEqual({ flags: ['NEW_PAYOUT_FORM'], flagNote: '' })
+  expect(flagFactsOf(['MULTIPLE_ADHOC_RELATIONSHIPS'], null)).toEqual({ flags: [], flagNote: 'No flag found · the code on master could not be checked' })
+  expect(flagFactsOf([], null)).toEqual({ flags: [], flagNote: 'No feature flag found in the code on master' })
 })

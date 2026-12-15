@@ -413,6 +413,17 @@ describe('a bug', () => {
     expect(failed).toMatchObject({ stage: 'verify', next: { text: 'Next: you, fix again (try 2 of 3) or revert #90', tone: 'stopped', action: { do: 'fix-again' }, more: [{ label: 'Revert #90' }] } })
   })
 
+  test('a check on demo that passed leaves only the close, and says when the ticket came back since', () => {
+    const fix = merged(90, 5, { title: 'Round [AB-9]', tickets: ['AB-9'], bug: true })
+    const check = (result: object) => job({ id: 'j2', kind: 'verify', subject: '#90', input: { bugs: 'AB-9', pr: '90' }, result: { fixed: true, rolledOut: true, ...result } })
+    const passed = withBug({ jobs: [found({ area: 'backend', sure: true }), check({})] }, [fix])
+    expect(passed).toMatchObject({ stage: 'close', next: { text: 'Next: you, close it: move AB-9 to Done', sub: 'Check on demo passed', action: { label: 'Close…', do: 'close' } } })
+    const toQa = withBug({ jobs: [found({ area: 'backend', sure: true }), check({ canMove: [{ ticket: 'AB-9', to: 'Ready for QA' }] })] }, [fix])
+    expect(toQa.next.text).toBe('Next: you, close it: move AB-9 to Ready for QA')
+    const reopened = withBug({ jobs: [found({ area: 'backend', sure: true }), check({ moved: ['AB-9 -> Ready for QA'] })] }, [fix])
+    expect(reopened).toMatchObject({ stage: 'close', next: { sub: 'Check on demo passed · it moved AB-9 to Ready for QA, and AB-9 is Todo again since' } })
+  })
+
   test('an old address finds it', () => {
     const items = readItems(world({ projects: [project([], [bug])], automation: { 'AB-1': facts() } }))
     expect(items.detail('feature:AB-9')?.id).toBe('bug:AB-9')
