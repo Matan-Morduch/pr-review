@@ -164,7 +164,7 @@ describe('blocked on you', () => {
     const bugs = [{ ticket: 'ANCR-9', project: 'ANCR-1', title: 'Late fee rounding', firstSeenAt: before(9000), isNew: false, auto: false, held: false, prs: [] }]
     const row = only({ projects, bugs, conversations: [{ ticket: 'ANCR-1', running: false, messages: [], questions: [question, { ...question, id: 'q:ancr-1:ancr-9:old', state: 'answered' as const }] }] })
     expect(row).toMatchObject({ key: 'question:q:ancr-1:ancr-9', item: 'bug:ANCR-9', project: 'ANCR-1', rule: 'question', bucket: 'blocked', title: 'Question from the lead · Late fee rounding', detail: 'Round half up (A) or down (B)?', since: before(8000) })
-    expect(row.primary).toEqual({ label: 'Answer', kind: 'open', href: '?item=bug%3AANCR-9' })
+    expect(row.primary).toEqual({ label: 'Answer', kind: 'open', href: '?item=bug%3AANCR-9&show=question' })
     expect(row.secondary).toEqual([
       { label: 'A, recommended', kind: 'request', href: '?item=bug%3AANCR-9', request: { method: 'POST', path: '/api/orchestrator/question?ticket=ANCR-1', body: { id: question.id, choice: 'A' } } },
       { label: 'B', kind: 'request', href: '?item=bug%3AANCR-9', request: { method: 'POST', path: '/api/orchestrator/question?ticket=ANCR-1', body: { id: question.id, choice: 'B' } } },

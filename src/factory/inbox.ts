@@ -679,7 +679,7 @@ const questionRows = (context: Context): InboxRow[] =>
         const item = context.ids.ofTicket(question.ticket)
         const href = `?item=${encodeURIComponent(item)}`
         const options = question.options.map((option) => ask(`${option.key}${option.key === question.recommended ? ', recommended' : ''}`, 'POST', `/api/orchestrator/question?ticket=${encodeURIComponent(project)}`, { id: question.id, choice: option.key }, href))
-        return rowOf({ key: `question:${question.id}`, item, project, rule: 'question', bucket: 'blocked', what: 'Question from the lead', subject: nameIn(context, question.ticket), name: question.text, detail: question.text, since: question.askedAt, why: 'the lead asked you to decide and waits for your answer', effort: '~1 min answer', primary: open('Answer', href), secondary: options, signature: `${question.id}|${question.lastAskedAt}` })
+        return rowOf({ key: `question:${question.id}`, item, project, rule: 'question', bucket: 'blocked', what: 'Question from the lead', subject: nameIn(context, question.ticket), name: question.text, detail: question.text, since: question.askedAt, why: 'the lead asked you to decide and waits for your answer', effort: '~1 min answer', primary: open('Answer', `${href}&show=question`), secondary: options, signature: `${question.id}|${question.lastAskedAt}` })
       }),
   )
 

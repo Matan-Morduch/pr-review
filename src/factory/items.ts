@@ -47,7 +47,7 @@ export const readItems = (world: World): Items => {
   const questionsOfItem = (id: string) => openQuestions.filter((question) => itemOfQuestion(question) === id)
   const withQuestion = (id: string, next: NextMove): NextMove => {
     const [question] = questionsOfItem(id)
-    return question ? { who: 'you', tone: 'you', text: "Next: you, answer the lead's question", sub: question.text, action: { label: 'Answer', do: 'question' }, more: [] } : next
+    return question ? { who: 'you', tone: 'you', text: "Next: you, answer the lead's question", sub: question.text, action: { label: 'Answer', do: 'question', data: { question: question.id } }, more: [] } : next
   }
 
   const bugPartsOf = (known: KnownItem): BugParts | null => {
