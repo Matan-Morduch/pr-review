@@ -18,7 +18,7 @@ import { allMachines, DEFAULT_MACHINE, knownDown, machineIn, machineOfProject, p
 import { prStates } from './prStates.ts'
 import { outsidePrs } from '../src/factory/outsidePrs.ts'
 import { listMergeQueue } from './mergeQueue.ts'
-import { orchestratorSession } from './orchestrator.ts'
+import { allQuestions, orchestratorSession } from './orchestrator.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { openReopened } from './reopenStore.ts'
 import { reopenText } from '../src/factory/reopen.ts'
@@ -68,7 +68,7 @@ export const loadWorld = async (readHub: () => Promise<Hub> = () => loadHub(fals
     settled('the marks of the items', readMarks(), NO_MARKS),
   ])
   const [reopened, stored, down, stopped, halted] = await Promise.all([settled('the reopened features', openReopened(), []), settled('where the work is', placements(), { machines: [], projects: {}, prs: {} }), settled('the machines that are down', knownDown(), []), settled('the stopped updates', stoppedUpdates(), []), settled('Autopilot', haltedNow(), null)])
-  const asked = await settled('the requests', allImprovements(), {})
+  const [asked, questions] = await Promise.all([settled('the requests', allImprovements(), {}), settled('the open questions', allQuestions(hub.projects.map((project) => project.ticket)), [])])
   const improvements = Object.fromEntries(hub.projects.map(({ ticket }) => [ticket, asked[ticket] ?? []]))
   const outside = await settled('pull requests outside your projects', prStates(outsidePrs({ projects: hub.projects, work: work.items, improvements, jobs })), {})
   return {
@@ -92,6 +92,7 @@ export const loadWorld = async (readHub: () => Promise<Hub> = () => loadHub(fals
     reopened: Object.fromEntries(reopened.map((entry) => [entry.ticket, { by: entry.by, isBug: entry.bug !== null, text: reopenText(entry, Date.now()), at: entry.at }])),
     updatesStopped: Object.fromEntries(stopped.map((update) => [prId(update.repo, update.number), update.reason])),
     places: { features: stored.projects, usual: DEFAULT_MACHINE },
+    questions,
   }
 }
 

@@ -62,7 +62,7 @@ import { formatPrRef, parsePrRef, type PrRef } from '../src/lib/prRef.ts'
 import { autoViewed, withKeysViewed } from '../src/lib/imports.ts'
 import { builderFindings } from '../src/lib/builderCheck.ts'
 import { addMachine, hostOfPr, listMachines, machineLoads, machineOfProject, machineStatuses, removeMachine, setInvestigationMachine, setPrMachine, setProjectMachine } from './machines.ts'
-import { afterHandoff, afterOrchestrator, isHandoffFollowUp, isOrchestratorFollowUp, listFromPr, relayOrchestratorAnswer, sendFromPr, orchestratorAction,
+import { afterHandoff, afterOrchestrator, answerQuestion, isHandoffFollowUp, isOrchestratorFollowUp, listFromPr, relayOrchestratorAnswer, sendFromPr, orchestratorAction,
   sendOrchestratorHandoff, loadOrchestrator, orchestratorKey, requireTicket, runKeyOf, resetOrchestrator, runOrchestrator, stopOrchestrator } from './orchestrator.ts'
 import { afterRollout, automationNotices, dismissNotice, hideRollouts, isRolloutFollowUp, loadAutomation, pollNow, recheckRollouts, saveAutomationSettings, saveHold } from './automation.ts'
 import { linearPeople, linearStates, loadBugDetail, loadBugFile, moveProjectTicket } from './hub.ts'
@@ -784,6 +784,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/ticket/move' && req.method === 'POST') return remote(moveProjectTicket(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))
   if (url.pathname === '/orchestrator/action' && req.method === 'POST') return remote(orchestratorAction(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))
   if (url.pathname === '/orchestrator/relay' && req.method === 'POST') return remote(relayOrchestratorAnswer(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))
+  if (url.pathname === '/orchestrator/question' && req.method === 'POST') return remote(answerQuestion(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))
   if (url.pathname === '/orchestrator/stop' && req.method === 'POST') {
     await requireJson(req)
     return stopOrchestrator(requireTicket(url.searchParams.get('ticket')))

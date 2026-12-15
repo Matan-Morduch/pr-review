@@ -671,6 +671,18 @@ const conversationRows = (context: Context): InboxRow[] =>
     return [fromCandidate(candidate, { ...base, key: `lead:${conversation.ticket}`, rule: 'answer', bucket: 'new', what: 'Claude answered' })]
   })
 
+const questionRows = (context: Context): InboxRow[] =>
+  context.facts.conversations.flatMap(({ ticket: project, questions = [] }) =>
+    questions
+      .filter((question) => question.state === 'open')
+      .map((question) => {
+        const item = context.ids.ofTicket(question.ticket)
+        const href = `?item=${encodeURIComponent(item)}`
+        const options = question.options.map((option) => ask(`${option.key}${option.key === question.recommended ? ', recommended' : ''}`, 'POST', `/api/orchestrator/question?ticket=${encodeURIComponent(project)}`, { id: question.id, choice: option.key }, href))
+        return rowOf({ key: `question:${question.id}`, item, project, rule: 'question', bucket: 'blocked', what: 'Question from the lead', subject: nameIn(context, question.ticket), name: question.text, detail: question.text, since: question.askedAt, why: 'the lead asked you to decide and waits for your answer', effort: '~1 min answer', primary: open('Answer', href), secondary: options, signature: `${question.id}|${question.lastAskedAt}` })
+      }),
+  )
+
 const waitRows = (context: Context): InboxRow[] =>
   waitCandidates(context.facts.waits, new Date(context.now)).map((candidate) => {
     const wait = context.facts.waits.find((entry) => entry.ticket === candidate.project) as Wait
@@ -762,6 +774,7 @@ export const inboxRows = (facts: InboxFacts): InboxRow[] => {
     ...slackAlertRows(context),
     ...improvementRows(context),
     ...conversationRows(context),
+    ...questionRows(context),
     ...waitRows(context),
     ...sessionRows(context),
     ...appRows(context),

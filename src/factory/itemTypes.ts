@@ -1,4 +1,5 @@
 import type { PrStatus } from '../hub/hub'
+import type { OpenQuestion } from '../hub/openQuestions'
 
 export const STAGES = ['understand', 'decide', 'build', 'review', 'ship', 'verify', 'close'] as const
 export type Stage = (typeof STAGES)[number]
@@ -42,6 +43,7 @@ export type ActionName =
   | 'reply'
   | 'look-into'
   | 'ticket'
+  | 'question'
 
 export interface ItemAction {
   label: string
@@ -190,4 +192,6 @@ export interface ItemDetail extends WorkItemView {
   prs: BugPr[]
   people: { assignee: string | null; creator: string | null } | null
   waitingReviews: number
+  // Open questions of the lead about this item; on a project page, every one of the project.
+  questions: OpenQuestion[]
 }

@@ -431,6 +431,22 @@ describe('a bug', () => {
     expect(reopened).toMatchObject({ stage: 'close', next: { sub: 'Check on demo passed · it moved AB-9 to Ready for QA, and AB-9 is Todo again since' } })
   })
 
+  test("an open question of the lead about the bug outranks the close, and stands on the bug's and the project's page", () => {
+    const fix = merged(90, 5, { title: 'Round [AB-9]', tickets: ['AB-9'], bug: true })
+    const check = job({ id: 'j2', kind: 'verify', subject: '#90', input: { bugs: 'AB-9', pr: '90' }, result: { fixed: true, rolledOut: true } })
+    const question = { id: 'q:ab-1:ab-9', project: 'AB-1', ticket: 'AB-9', askedBy: 'lead' as const, text: 'Round half up (A) or down (B)?', options: [{ key: 'A', text: 'half up' }, { key: 'B', text: 'down' }], recommended: 'A', askedAt: ago(144), lastAskedAt: ago(140), times: 2, found: 'chat' as const, state: 'open' as const }
+    const asked = withBug({ jobs: [found({ area: 'backend', sure: true }), check], questions: [question] }, [fix])
+    expect(asked.next).toMatchObject({ who: 'you', tone: 'you', text: "Next: you, answer the lead's question", sub: 'Round half up (A) or down (B)?', action: { label: 'Answer', do: 'question' } })
+    expect(asked.questions).toEqual([question])
+    const feature = item({ projects: [project([pr(1), fix], [{ ...bug, prs: [90] }])], automation: { 'AB-1': facts() }, questions: [question] })
+    expect(feature.questions).toEqual([question])
+    expect(feature.children.find((child) => child.id === 'bug:AB-9')?.next).toBe("Next: you, answer the lead's question")
+    expect(feature.next.text).not.toBe("Next: you, answer the lead's question")
+    const answered = withBug({ jobs: [found({ area: 'backend', sure: true }), check], questions: [{ ...question, state: 'answered' }] }, [fix])
+    expect(answered.next.text).toBe('Next: you, close it: move AB-9 to Done')
+    expect(answered.questions).toEqual([])
+  })
+
   test('an old address finds it', () => {
     const items = readItems(world({ projects: [project([], [bug])], automation: { 'AB-1': facts() } }))
     expect(items.detail('feature:AB-9')?.id).toBe('bug:AB-9')

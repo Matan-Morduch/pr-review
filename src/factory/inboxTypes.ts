@@ -3,6 +3,7 @@ import type { HerdrRow } from '../hub/herdrAgents'
 import type { Improvement } from '../hub/improvements'
 import type { Job } from '../hub/jobs'
 import type { OrchestratorMessage } from '../hub/orchestrator'
+import type { OpenQuestion } from '../hub/openQuestions'
 import type { Wait } from '../hub/waits'
 import type { AlertEntry, WorkItem } from '../work/work'
 import type { Place, TicketFamily } from './projectOf'
@@ -281,7 +282,7 @@ export interface InboxFacts {
   bugs: readonly BugFact[]
   alerts: readonly AlertEntry[]
   improvements: Readonly<Record<string, readonly Improvement[]>>
-  conversations: readonly { ticket: string; running: boolean; messages: readonly OrchestratorMessage[] }[]
+  conversations: readonly { ticket: string; running: boolean; messages: readonly OrchestratorMessage[]; questions?: readonly OpenQuestion[] }[]
   waits: readonly Wait[]
   sessions: readonly (HerdrRow & { machineName: string })[]
   reviewRequests: readonly TeamReviewFact[]
