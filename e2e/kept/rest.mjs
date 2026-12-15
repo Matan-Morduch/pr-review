@@ -31,6 +31,9 @@ const copied = async (wanted) => {
 
 await scene('⌥↵ asks on the side, and so does /btw', async () => {
   await go('/?item=work:w-aaaa00000d1e')
+  await box.fill('Think very long')
+  await send()
+  await chat.getByRole('button', { name: 'Btw', exact: true }).waitFor({ timeout: 20_000 })
   await box.fill('On the side please, one')
   await page.keyboard.press('Alt+Enter')
   await chat.getByText('Answered by a copy.').first().waitFor({ timeout: 20_000 })

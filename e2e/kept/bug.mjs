@@ -16,7 +16,7 @@ await scene('A bug that is understood can still be investigated again', async ()
   await page.locator('.sf-next').getByText(/Next by itself/).waitFor({ timeout: 10_000 })
 })
 await scene('Its page names who reported it', async () => {
-  await see(/reported by Quinn Tester/, page.locator('.sf-item-head'))
+  await page.locator('.sf-item-head .sf-item-meta[title*="reported by Quinn Tester"]').waitFor()
 })
 await scene('A pasted screenshot goes along with new work, and with what is there', async () => {
   const paste = (label) =>

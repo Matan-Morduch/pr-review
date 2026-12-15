@@ -17,15 +17,22 @@ answers([
   { match: 'clarify', text: json('Nothing new.', { questions: [] }) },
 ])
 const { page, scene, see, go, finish } = await startFlow('kept-read')
-const read = page.getByRole('region', { name: 'Read' })
 const dialog = page.getByRole('dialog')
+const openDoc = async (label) => {
+  await page.getByRole('button', { name: 'More for this item' }).click()
+  await page.getByRole('button', { name: 'Docs…' }).click()
+  await dialog.locator('li').filter({ has: page.getByText(label, { exact: true }) }).getByRole('button', { name: 'Read' }).click()
+}
 
 await scene('The ticket is read in the app, with its comments', async () => {
   await go('/?item=feature:ANCR-5737')
-  await read.getByRole('button', { name: 'Ticket' }).click()
+  await openDoc('Ticket')
   await dialog.getByText('Open in Linear').waitFor()
   await dialog.getByText(/^Comments/).waitFor()
   await dialog.getByRole('button', { name: 'Done' }).click()
+  await see('Docs', dialog)
+  await dialog.getByRole('button', { name: 'Done' }).click()
+  await dialog.waitFor({ state: 'hidden' })
 })
 await scene('What Claude understood, the design boards and the spec stay readable', async () => {
   const worktree = path.join(folder, 'home', 'dev-vm', 'wt', 'resend-all')
@@ -39,7 +46,7 @@ await scene('What Claude understood, the design boards and the spec stay readabl
     questions: [{ id: 'q1', question: 'Who may resend?', why: '', options: [{ key: '1', label: 'Admins', detail: '' }], recommended: '1', risky: false, evidence: '', board: 'a' }],
   })
   await go('/?item=feature:ANCR-9301')
-  await read.getByRole('button', { name: 'What Claude understood' }).click()
+  await openDoc('What Claude understood')
   await dialog.getByText('the button is off').waitFor()
   await dialog.getByRole('button', { name: 'Design · 1' }).click()
   await dialog.getByText('with the button').waitFor()
@@ -50,6 +57,9 @@ await scene('What Claude understood, the design boards and the spec stay readabl
 })
 await scene('A question can be copied, with its board beside it', async () => {
   await dialog.getByRole('button', { name: 'Done' }).click()
+  await see('Docs', dialog)
+  await dialog.getByRole('button', { name: 'Done' }).click()
+  await dialog.waitFor({ state: 'hidden' })
   await page.getByRole('region', { name: 'Who may resend?' }).getByRole('button', { name: 'Copy for Linear' }).waitFor()
   await see('The list', page.getByRole('region', { name: 'Who may resend?' }))
 })

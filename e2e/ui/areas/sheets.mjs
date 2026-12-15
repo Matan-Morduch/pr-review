@@ -52,7 +52,7 @@ const sheets = [
   { name: 'sheet-restack-few', address: SEEDED, act: press(/^Update (the stack|\d+)/) },
   { name: 'sheet-hand-over', address: '/?item=bug:alert:C2:1700000000.000300', act: pressAll(press(/^Hand over/), wait(800)) },
   { name: 'sheet-tickets', address: SEEDED, act: press(/^Create \d+ tickets?…/) },
-  { name: 'sheet-post', address: SEEDED, act: press(/^Post questions to Slack/) },
+  { name: 'sheet-post', address: SEEDED, act: press(/^Ask product all \d+…/) },
   { name: 'sheet-ticket', address: SEEDED, act: press('Ticket…') },
   { name: 'sheet-autopilot', page: 'item-feature', act: pressAll(press(/Autopilot/), wait(800)) },
   { name: 'sheet-snooze', page: 'inbox', act: pressAll(press(/^More for /), press('Snooze until…')) },

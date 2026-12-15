@@ -22,7 +22,7 @@ const request = page.getByRole('region', { name: 'The request' })
 
 await scene('A bug of the dev test opens with its whole story', async () => {
   await go('/?item=feature:ANCR-5737')
-  await page.getByRole('region', { name: 'Dev test report' }).getByRole('link', { name: 'Second return shows a blank page' }).click()
+  await page.getByRole('region', { name: 'Waiting on you' }).getByRole('link', { name: 'Second return shows a blank page' }).click()
   const story = page.getByRole('region', { name: 'What the dev test found' })
   await story.getByText('A message says it is already returned').waitFor()
   await story.getByText('Press Return again').waitFor()
@@ -60,8 +60,11 @@ await scene('A built request is tested alone, and the report has its CI run', as
   const report = page.getByRole('region', { name: 'Dev test report' })
   await report.getByText(/4\/4 passed/).waitFor({ timeout: 30_000 })
   await report.getByRole('link', { name: 'CI run' }).waitFor()
-  await report.getByText("Setup and Claude's full answer").click()
-  await report.getByText('One returned invoice').waitFor()
+  await report.getByRole('button', { name: 'Details' }).click()
+  await see('Test cases', dialog)
+  await dialog.getByText("Setup and Claude's full answer").click()
+  await dialog.getByText('One returned invoice').waitFor()
+  await dialog.getByRole('button', { name: 'Done' }).click()
 })
 await scene('What does not interest you is archived, and can be put back', async () => {
   await request.getByRole('button', { name: 'Not interested' }).click()

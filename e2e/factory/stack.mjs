@@ -98,6 +98,7 @@ await scene('Back on the item: Ship is empty, Verify has both, and the timeline 
   await go('/?item=feature:ANCR-5737')
   await track('Verify').getByText('2').waitFor()
   if (/\d/.test(await track('Ship').innerText())) throw new Error('Ship still counts a PR')
+  await stack.getByRole('button', { name: /^\d+ merged.*: show every PR$/ }).click()
   await see(/checked on demo/, row(14734))
   await go('/?at=activity&view=log&history=feature:ANCR-5737')
   for (const number of [14736, 14737]) await timeline.getByText(new RegExp(`#${number}.*merged|Merged #${number}`)).first().waitFor()

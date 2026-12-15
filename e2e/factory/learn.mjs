@@ -57,7 +57,7 @@ await scene("teammates' PRs that ask for your review come with their age", async
 })
 await scene('proven mechanical steps are folded, the rest is open with its tag', async () => {
   await go(`/?pr=${PR}`)
-  await see(/You read 0 of \d+ lines · 180 proven mechanical folded/)
+  await see(/0 of \d+ files viewed · 0 of \d+ lines · .*180 proven mechanical folded/)
   await page.getByRole('button', { name: /4 proven mechanical · 180 lines/ }).click()
   await see('Moved ReturnReason, ReturnRequest from flow.go to types.go')
   await page.locator('.tree').getByText('logic', { exact: true }).first().waitFor()

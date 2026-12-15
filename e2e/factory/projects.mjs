@@ -53,37 +53,38 @@ await scene('tracking needs no planning run', async () => {
 await scene('a big stack stays short: each ticket folds its own PRs, done ones start folded', async () => {
   await go('/?item=feature:ANCR-8052')
   await see('Stack · 48 PRs')
+  await stack.getByRole('button', { name: '46 merged: show every PR' }).click()
   if ((await stack.getByRole('switch', { name: 'Show the tickets' }).getAttribute('aria-checked')) !== 'true') throw new Error('Tickets is off')
   const done = stack.locator('.sf-ticket-head', { hasText: 'ANCR-8061' })
   await see(/Done · 13 PRs · 13 merged/, done)
   await done.getByRole('button', { name: 'Show' }).waitFor()
   await stack.locator('.sf-ticket-head', { hasText: 'ANCR-8064' }).getByRole('button', { name: 'Hide' }).waitFor()
   await see(/46 merged/, next)
-  await page.getByRole('button', { name: /^Show all \d+$/ }).click()
+  await go('/?at=activity&view=log&history=feature:ANCR-8052')
   await see(/Tracked from 48 PRs/)
   await see(/no Understand run/)
 })
 await scene('the sidebar names every project, and its numbers are the ones of the Inbox', async () => {
   await go('/?at=inbox')
   await see('Return an ad-hoc invoice', sideRow('ANCR-5737'))
-  await see(/ANCR-5737 · 1\/7 merged/, sideRow('ANCR-5737'))
-  await see(/46\/48 merged/, sideRow('ANCR-8052'))
-  await side.getByRole('link', { name: /^\d+ blocked on you$/ }).first().waitFor()
+  await sideRow('ANCR-5737').locator('[title*="1/7 merged"]').first().waitFor()
+  await sideRow('ANCR-8052').locator('[title*="46/48 merged"]').first().waitFor()
+  await side.getByRole('link', { name: /^\d+ blocked on you/ }).first().waitFor()
   const [inbox, { projects }] = [await api('/inbox'), await api('/hub')]
   const blockedProjects = [...new Set(inbox.blocked.flatMap((one) => one.project ?? []))]
   // Also one you do not track, or the numbers of the sidebar would not add up to the one of the Inbox.
   for (const id of blockedProjects) await sideRow(id).waitFor()
-  const badges = await side.getByRole('link', { name: /^\d+ blocked on you$/ }).allInnerTexts()
+  const badges = await side.getByRole('link', { name: /^\d+ blocked on you/ }).allInnerTexts()
   const header = Number(/(\d+) blocked on you/.exec(await page.locator('.sf-main').innerText())?.[1])
   same('the badges of the projects and the rows without a project', badges.reduce((sum, text) => sum + Number(text), 0) + inbox.blocked.filter((one) => one.project === null).length, header)
   same('the number beside Inbox', Number(await page.locator('.sf-place-inbox .sf-count').innerText()), header)
   same('the tab title', Number(/^\((\d+)\)/.exec(await page.title())?.[1]), header)
   for (const project of projects) {
     const blocked = inbox.blocked.filter((one) => one.project === project.ticket).length
-    const badge = sideRow(project.ticket).getByRole('link', { name: /^\d+ blocked on you$/ })
+    const badge = sideRow(project.ticket).getByRole('link', { name: /^\d+ blocked on you/ })
     if (project.ticket !== 'ANCR-7001') same(`${project.ticket} blocked on you`, (await badge.count()) ? await badge.innerText() : '0', String(blocked))
   }
-  await sideRow('ANCR-5737').getByRole('link', { name: /^\d+ blocked on you$/ }).click()
+  await sideRow('ANCR-5737').getByRole('link', { name: /^\d+ blocked on you/ }).click()
   await see(/^3 of 7 blocked on you/)
   same('sub-tickets and finished projects as rows', [await sideRow('ANCR-5790').count(), await sideRow('ANCR-7001').count()], [0, 0])
 })
@@ -196,7 +197,8 @@ await scene('40 projects: 12 and Show all, and a tree of 48 PRs opens in under 1
 await scene('the same tree on the project: status, size, one button per row', async () => {
   await go('/?item=feature:ANCR-5737')
   await see('Stack · 7 PRs')
-  await see(/In Progress in Linear/, page.locator('.sf-item-head'))
+  await see(/ANCR-5737 · In Progress/, page.locator('.sf-item-head'))
+  await stack.getByRole('button', { name: /^1 merged.*: show every PR$/ }).click()
   const depth = (number) => row_(number).evaluate((element) => Number(getComputedStyle(element).getPropertyValue('--depth')))
   if ((await depth(14738)) <= (await depth(14737))) throw new Error('S4 does not sit under S3')
   await see(/#14737 · \+\d+/, row_(14737))
