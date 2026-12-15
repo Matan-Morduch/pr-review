@@ -289,6 +289,11 @@ export const ConsoleTab = ({ review, pr, onBack, focus, onToggleFocus }: Props) 
     return aside === null ? review.askSession(text) : aside ? review.side.ask(aside) : false
   }
 
+  const send = (text: string) => {
+    stickToBottom.current = true
+    return review.sendChat(text)
+  }
+
   if (!target) {
     return (
       <div className="sf console-start">
@@ -399,9 +404,9 @@ export const ConsoleTab = ({ review, pr, onBack, focus, onToggleFocus }: Props) 
       <div className="console-input">
         <Composer
           draft={composerDraft}
-          placeholder={busy ? 'Claude is busy: Ask is answered by a copy of it now' : 'Ask about this PR, or write what should change'}
+          placeholder={busy ? 'Claude is busy: Ask is answered by a copy of it now, Send waits for it' : 'Message Claude about this PR'}
           onAsk={ask}
-          onAdd={(text) => review.addComment(fromConversation(text))}
+          onSend={send}
         />
       </div>
     </div>

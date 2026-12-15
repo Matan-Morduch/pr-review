@@ -75,6 +75,12 @@ export const mapOpenCycle = (state: ReviewState, change: (cycle: ReviewCycle) =>
   cycles: state.cycles.map((cycle, position) => (position === state.cycles.length - 1 ? change(cycle) : cycle)),
 })
 
+// Only a request still waiting for Send review can go: a sent one is part of what Claude was asked.
+export const withoutRequest = (state: ReviewState, id: number): ReviewState =>
+  openCycle(state)?.comments.some((comment) => comment.id === id)
+    ? mapOpenCycle(state, (cycle) => ({ ...cycle, comments: cycle.comments.filter((comment) => comment.id !== id) }))
+    : state
+
 export const withRunHandled = (state: ReviewState, runId: string, succeeded: boolean): ReviewState => ({
   ...state,
   handledRuns: [...state.handledRuns.slice(-20), runId],

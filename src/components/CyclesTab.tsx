@@ -132,7 +132,17 @@ export const CyclesTab = ({ review, onReply, pr }: Props) => {
                   </div>
                   {comment.excerpt && <pre className="cycle-excerpt">{comment.excerpt}</pre>}
                   <div className="chat chat-me">
-                    <div className="chat-who">You</div>
+                    <div className="chat-who">
+                      You
+                      {cycle.sentAt === null && (
+                        <>
+                          <span className="file-spacer" />
+                          <button className="link-button" onClick={() => review.deleteComment(comment.id)} title="Take this request out before it is sent">
+                            Remove
+                          </button>
+                        </>
+                      )}
+                    </div>
                     <div className="chat-text">{comment.text}</div>
                   </div>
                   {reply && (

@@ -35,7 +35,7 @@ import { createSessionWish } from './sessionWish'
 import { buildThreads, type CommentThread, repliesToRead, transcriptOf } from './threads'
 import { assignSections, parsePlan, pendingFiles, snapshotKeys, UNSORTED_ID } from './sections'
 import { carriedText, carryNote, withCarriedComment } from './carry'
-import { type AfterReview, failReview, finishReview, keysOfCycle, mapOpenCycle, withOpenCycle, withRunHandled, withStepIds } from './afterReview'
+import { type AfterReview, failReview, finishReview, keysOfCycle, mapOpenCycle, withOpenCycle, withoutRequest, withRunHandled, withStepIds } from './afterReview'
 import { type CheckedOrderEntry, checkOrder, keptOrder, mergePlacement, orderModeOf, placePrompt, placeUnsorted, rememberLoggedModes, rememberOrderMode, repairPrompt } from './orderCheck'
 import {
   ASK_KIND,
@@ -1005,16 +1005,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
     [update],
   )
 
-  const deleteComment = useCallback(
-    (id: number) =>
-      update((current) =>
-        mapOpenCycle(current, (cycle) => ({
-          ...cycle,
-          comments: cycle.comments.filter((comment) => comment.id !== id),
-        })),
-      ),
-    [update],
-  )
+  const deleteComment = useCallback((id: number) => update((current) => withoutRequest(current, id)), [update])
 
   const stop = useCallback(() => {
     if (refKey) void stopClaudeRun(refKey).catch((failure: unknown) => setError(message(failure)))
