@@ -3,8 +3,10 @@
 .sf-item.wide-chat .sf-item-main { display: none; }
 .sf-item-main { overflow: auto; min-width: 0; padding: var(--sp-16) var(--sp-24) var(--sp-48); display: flex; flex-direction: column; gap: var(--sp-12); }
 .sf-item-main > * { flex: none; max-width: 980px; width: 100%; margin-inline: auto; }
-.sf-item-head { display: grid; grid-template: 'meta meta meta' 'title auto menu' / minmax(0, 1fr) auto auto; gap: var(--sp-8) 0; align-items: start; }
-.sf-item-meta { grid-area: meta; display: flex; align-items: baseline; gap: var(--sp-8); min-height: 20px; }
+/* The title has the whole width; the facts, Autopilot and ⋯ share the line under it. */
+.sf-item-head { display: grid; grid-template: 'title title title' 'meta auto menu' / minmax(0, 1fr) auto auto; gap: var(--sp-8) 0; align-items: center; }
+.sf-item-meta { grid-area: meta; display: flex; align-items: baseline; gap: var(--sp-8); min-height: 20px; min-width: 0; }
+.sf-item-meta > .sf-muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sf-item-meta > .sf-pill { flex: none; }
 /* The names flow with the words around them instead of starting a line of their own. */
 .sf-item-meta :is(.sf-path, .sf-path-part, .sf-named, .sf-named > span) { display: inline; white-space: normal; }
@@ -131,7 +133,7 @@ label.sf-check { flex-wrap: nowrap; }
 .sf-context ::file-selector-button:hover { background: var(--control-hover); }
 @media (max-width: 760px) {
   .sf-item-main { padding: var(--sp-16) var(--sp-16) var(--sp-32); }
-  .sf-item-head { grid-template: 'meta menu' 'title title' 'auto auto' / minmax(0, 1fr) auto; }
+  .sf-item-head { grid-template: 'title title' 'meta menu' 'auto auto' / minmax(0, 1fr) auto; }
   .sf-item-meta { display: block; align-self: center; }
   .sf-item-meta > .sf-pill { margin-right: var(--sp-8); }
   .sf-item-auto { margin-left: calc(-1 * var(--sp-8)); }
@@ -168,6 +170,9 @@ label.sf-check { flex-wrap: nowrap; }
   .sf-chat > ol { padding-inline: var(--sp-16); }
 }
 /* The way back to the project an item is in, above everything else, as on a phone. */
-.sf-item-head:has(> .sf-back) { grid-template: 'back back back' 'meta meta meta' 'title auto menu' / minmax(0, 1fr) auto auto; }
+.sf-item-head:has(> .sf-back) { grid-template: 'back back back' 'title title title' 'meta auto menu' / minmax(0, 1fr) auto auto; }
 .sf-item-head > .sf-back { grid-area: back; justify-self: start; color: var(--accent); text-decoration: none; font-size: var(--text-small); }
 .sf-item-head > .sf-back:hover { text-decoration: underline; }
+@media (max-width: 760px) { .sf-item-head:has(> .sf-back) { grid-template: 'back back' 'title title' 'meta menu' 'auto auto' / minmax(0, 1fr) auto; } }
+/* What Ask and Send do, said once where you choose between them. */
+.sf-chat-hint { margin: 0; padding: 0 var(--sp-4); font-size: var(--text-caption); color: var(--muted); }
