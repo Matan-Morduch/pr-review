@@ -247,14 +247,59 @@ describe('new for you', () => {
     expect(only({ work: [work({ questions: [card('q1', 'Which one?')] })] })).toMatchObject({ title: expect.stringContaining('Question from Claude'), bucket: 'blocked' })
   })
 
-  it('a run that failed on a ticket that is done says nothing at all', () => {
+  it('a failed run counts until a later run of the same kind works, whatever state the ticket is in', () => {
     const done = { id: 'ANCR-1', title: 'A feature', state: 'Done', stateType: 'completed', url: '', prs: [] }
-    const bug = { id: 'ANCR-9', title: 'Rounding', state: 'Canceled', stateType: 'canceled', url: '', prs: [] }
-    const fix = job({ id: 'f1', kind: 'fix', seen: true, result: { prUrl: 'https://github.com/anchor-g/mono/pull/14790' } })
-    const couldNotRun = job({ id: 'v1', kind: 'verify', input: { bugs: 'ANCR-9', pr: '14790' }, result: { fixed: null, detail: 'demo was down' } })
-    expect(rows({ projects: [project([], { reopened: true, tickets: [done] })], jobs: [job({ kind: 'monitor', subject: 'ANCR-1', state: 'failed', answer: 'timed out' })] })).toEqual([])
-    expect(rows({ projects: [project([], { tickets: [project([]).tickets[0], bug] })], jobs: [fix, couldNotRun] })).toEqual([])
-    expect(rows({ projects: [project([], { reopened: true, tickets: [done] })], jobs: [job({ kind: 'monitor', subject: 'ANCR-1', result: { verdict: 'needs you', needs: ['a loose end'] } })] })).toMatchObject([{ title: expect.stringContaining('Production check needs you'), bucket: 'blocked' }])
+    const doneProject = [project([], { reopened: true, tickets: [done] })]
+    const monitor = (extra: Partial<Job>) => job({ kind: 'monitor', subject: 'ANCR-1', input: {}, ...extra })
+    const failed = monitor({ id: 'm1', state: 'failed', answer: 'System is going down', createdAt: before(300), startedAt: before(300), finishedAt: before(290) })
+    const healthy = monitor({ id: 'm2', result: { verdict: 'healthy', needs: [] }, createdAt: before(200), startedAt: before(200), finishedAt: before(190) })
+    expect(rows({ projects: doneProject, jobs: [failed] })).toMatchObject([{ title: expect.stringContaining('A run failed'), rule: 'failed-step', bucket: 'new', secondary: [{ label: 'Try again' }, { label: 'Seen' }] }])
+    expect(rows({ projects: doneProject, jobs: [failed, healthy] })).toEqual([])
+    expect(rows({ projects: doneProject, jobs: [failed, { ...healthy, seen: true }] })).toEqual([])
+    expect(rows({ projects: doneProject, jobs: [monitor({ result: { verdict: 'needs you', needs: ['a loose end'] } })] })).toMatchObject([{ title: expect.stringContaining('Production check needs you'), bucket: 'blocked' }])
+  })
+
+  it('a run tried again counts from when it ran, not from when it was first queued', () => {
+    const monitor = (extra: Partial<Job>) => job({ kind: 'monitor', subject: 'ANCR-1', input: {}, ...extra })
+    const retriedAndHealthy = monitor({ id: 'm1', result: { verdict: 'healthy', needs: [] }, createdAt: before(300), startedAt: before(100), finishedAt: before(90) })
+    const failedInBetween = monitor({ id: 'm2', state: 'failed', answer: 'timed out', createdAt: before(200), startedAt: before(200), finishedAt: before(190) })
+    expect(rows({ jobs: [retriedAndHealthy, failedInBetween] })).toEqual([])
+    const retriedAndFailed = monitor({ id: 'm1', state: 'failed', answer: 'timed out', createdAt: before(300), startedAt: before(100), finishedAt: before(90) })
+    const healthyInBetween = monitor({ id: 'm2', result: { verdict: 'healthy', needs: [] }, createdAt: before(200), startedAt: before(200), finishedAt: before(190) })
+    expect(rows({ jobs: [retriedAndFailed, healthyInBetween] })).toMatchObject([{ key: 'job:m1', rule: 'failed-step', bucket: 'new' }])
+  })
+
+  it('a failed conversation run is quiet once a later one on the same subject answered', () => {
+    const chat = (extra: Partial<Job>) => job({ kind: 'chat', subject: 'ANCR-9', input: { bug: 'ANCR-9', message: 'is it on?' }, ...extra })
+    const failed = chat({ id: 'c1', state: 'failed', answer: 'limit reached', createdAt: before(300), startedAt: before(300), finishedAt: before(290) })
+    expect(rows({ jobs: [failed] })).toMatchObject([{ key: 'job:c1', rule: 'failed-step', bucket: 'new' }])
+    expect(rows({ jobs: [failed, chat({ id: 'c2', createdAt: before(200), startedAt: before(200), finishedAt: before(190) })] })).toEqual([])
+    expect(rows({ jobs: [failed, chat({ id: 'c2', subject: 'ANCR-10', createdAt: before(200), startedAt: before(200), finishedAt: before(190) })] })).toMatchObject([{ key: 'job:c1' }])
+  })
+
+  it('a check on demo that could not run is quiet once a later check ran, or once the bug is closed', () => {
+    const open = { id: 'ANCR-9', title: 'Rounding', state: 'In Review', stateType: 'started', url: '', prs: [] }
+    const withBug = (bug: typeof open) => [project([], { tickets: [project([]).tickets[0], bug] })]
+    const fix = job({ id: 'f1', kind: 'fix', seen: true, result: { prUrl: 'https://github.com/anchor-g/mono/pull/14790' }, createdAt: before(400), startedAt: before(400), finishedAt: before(390) })
+    const check = (key: string, fixed: boolean | null, at: number) => job({ id: key, kind: 'verify', input: { bugs: 'ANCR-9', pr: '14790' }, result: { fixed, detail: 'demo was down' }, createdAt: before(at), startedAt: before(at), finishedAt: before(at - 5) })
+    expect(rows({ projects: withBug(open), jobs: [fix, check('v1', null, 300)] })).toMatchObject([{ title: expect.stringContaining('Check on demo could not run'), bucket: 'new' }])
+    expect(rows({ projects: withBug(open), jobs: [fix, check('v1', null, 300), check('v2', true, 200)] })).toEqual([])
+    expect(rows({ projects: withBug({ ...open, state: 'Canceled', stateType: 'canceled' }), jobs: [fix, check('v1', null, 300)] })).toEqual([])
+    expect(rows({ projects: withBug({ ...open, state: 'Done', stateType: 'completed' }), jobs: [fix, check('v1', null, 300)] })).toEqual([])
+    expect(rows({ projects: withBug({ ...open, state: 'Done', stateType: 'completed' }), jobs: [fix, { ...check('v1', null, 300), state: 'failed', result: null, answer: 'no login' }] })).toEqual([])
+    expect(rows({ projects: withBug({ ...open, state: 'Done', stateType: 'completed' }), jobs: [fix, check('v1', false, 300)] })).toMatchObject([{ title: expect.stringContaining('Check on demo failed') }])
+    expect(rows({ projects: withBug({ ...open, state: 'Ready for QA', stateType: 'started' }), jobs: [fix, check('v1', null, 300)] })).toMatchObject([{ title: expect.stringContaining('Check on demo could not run') }])
+  })
+
+  it('any other failed run on a closed bug still says so', () => {
+    const canceled = { id: 'ANCR-9', title: 'Rounding', state: 'Canceled', stateType: 'canceled', url: '', prs: [] }
+    expect(rows({ projects: [project([], { tickets: [project([]).tickets[0], canceled] })], jobs: [job({ kind: 'fix', state: 'failed', answer: 'no login' })] })).toMatchObject([{ rule: 'failed-step', bucket: 'new' }])
+  })
+
+  it('a failed step is quiet once the item ran a step again and it worked', () => {
+    expect(only({ work: [work({ step: step('understand', 'error', 'timed out') })] })).toMatchObject({ rule: 'failed-step', bucket: 'new' })
+    expect(rows({ work: [work({ step: step('understand', 'running') })] })).toEqual([])
+    expect(rows({ work: [work({ step: step('understand', 'done') })] }).filter((row) => row.rule === 'failed-step')).toEqual([])
   })
 
   it('new bugs: from Linear once, from Slack until they are investigated, from a dev test until they have a ticket', () => {
