@@ -201,6 +201,7 @@ interface DeskAnswer {
 export const fetchDesk = () => request<DeskAnswer>('/api/desk')
 export const markDeskItem = (mark: { key: string; action: 'open' | 'done' | 'ignore' | 'unignore' | 'snooze' | 'unsnooze'; sig?: string; until?: string }) => request<DeskAnswer>('/api/desk/mark', { method: 'POST', ...json(mark) })
 export const tagProjectArea = (project: string, area: DeskArea | null) => request<DeskAnswer>('/api/desk/area', { method: 'POST', ...json({ project, area }) })
+export const fetchRunningBuild = () => request<{ build: string | null }>('/api/version', { cache: 'no-store' })
 export const fetchSecureAddress = () => request<{ url: string | null }>('/api/https-address')
 export const saveLocalState = (entries: Record<string, string>) => request<{ saved: number }>('/api/local-state', { method: 'PUT', ...json({ entries }) })
 export const fetchFavorites = () => request<{ items: Favorite[] }>('/api/favorites')

@@ -21,6 +21,7 @@ import { listenForPages, pageVisit, subscribeToPages } from './lib/pageHistory'
 import { loadPr, prefetchPr } from './lib/prCache'
 import { NotificationCenter } from './components/NotificationCenter'
 import { SecureAddressWatch } from './components/SecureAddressWatch'
+import { NewVersionWatch } from './components/NewVersionWatch'
 import { VmWatch } from './components/VmBanner'
 import { MergeWatch } from './lib/mergeQueue'
 import { AutomationWatch } from './hub/AutomationWatch'
@@ -95,6 +96,7 @@ const Root = () => {
     <>
       <VmWatch />
       <SecureAddressWatch />
+      <NewVersionWatch />
       <MergeWatch />
       <AutomationWatch />
       <DeskWatch />

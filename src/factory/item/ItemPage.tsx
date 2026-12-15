@@ -65,6 +65,7 @@ import { inboxProjectOf } from '../inboxProject'
 import { InboxProjectPage } from './InboxProjectPage'
 import { growthText, ticketOfTask } from '../grown'
 import { useUntracked } from '../useUntracked'
+import { reportUnknownAction } from '../../components/NewVersionWatch'
 
 const showChoices = () => {
   const card = document.getElementById('task-options')
@@ -326,7 +327,8 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
         if (info.job) return openPage(`?agent=${encodeURIComponent(info.job)}`)
         return setFocus((times) => times + 1)
       default:
-        return undefined
+        // A next action this page has no handler for came from a newer build than the one this tab runs.
+        return reportUnknownAction()
     }
   }
 
