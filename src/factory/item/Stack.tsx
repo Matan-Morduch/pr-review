@@ -10,6 +10,7 @@ import { Btn, Chips, Label, LinkBtn, Mark, Pill, Problem, Segmented, Sheet, show
 import { stackPrs, updatePlan } from '../itemFeature'
 import { NamedTicket } from '../ui/ProjectPath'
 import { useKept } from './store'
+import { foldStack } from './stackFold'
 
 const nameOf = (row: StackRow) => [row.label, row.number === null ? '' : `#${row.number}`].filter(Boolean).join(' ')
 
@@ -68,6 +69,19 @@ export const shownRows = (rows: StackRow[], on: ReadonlySet<RowFilter>): StackRo
   const kept = new Map(repos.flatMap((repo) => keepingPrs(numbered.filter((row) => row.repo === repo), (row) => on.has(row.filter))).map((row) => [row.id, row.parent]))
   return rows.filter((row) => kept.has(row.id)).map((row) => ({ ...row, parent: kept.get(row.id) ?? null }))
 }
+
+const FoldRow = ({ summary, open, onToggle }: { summary: string; open: boolean; onToggle: () => void }) => (
+  <li className="sf-row sf-ticket-head sf-stack-fold">
+    <button type="button" aria-expanded={open} aria-label={`${summary}: ${open ? 'hide' : 'show'} every PR`} onClick={onToggle}>
+      <span className="sf-stack-chevron" aria-hidden="true">
+        ›
+      </span>
+      <Mark tone="done" />
+      <span className="sf-row-title">{summary}</span>
+      <Pill tone="done">Merged</Pill>
+    </button>
+  </li>
+)
 
 const TicketGroup = ({ ticket, rows, item, act }: { ticket: string | null; rows: StackRow[]; item: ItemDetail; act: (action: ItemAction) => unknown }) => {
   const found = item.tickets.find((candidate) => candidate.id === ticket)
@@ -190,12 +204,16 @@ export const Stack = ({ item, act, updating, setUpdating }: { item: ItemDetail; 
   const [tickets, setTickets] = useKept(item.id, 'tickets', item.tickets.length > 2 && item.rows.length > 12 ? 'on' : 'off')
   const [filters, setFilters] = useKept(item.id, 'filters', '')
   const [mergedOpen, setMergedOpen] = useKept(item.id, 'merged-open', '')
+  const [stackOpen, setStackOpen] = useKept(item.id, 'stack-open', '')
   const on = new Set(filters.split(',').filter((name): name is RowFilter => name in ROW_FILTERS))
   const counts = (Object.keys(ROW_FILTERS) as RowFilter[]).map((name) => ({ name, count: item.rows.filter((row) => row.filter === name).length })).filter(({ count }) => count > 0)
   if (item.rows.length === 0) return null
-  const rows = shownRows(item.rows, on)
-  const depths = depthsOf(rows)
   const prs = item.rows.filter((row) => row.kind === 'pr').length
+  const fold = foldStack(item.rows)
+  const isFolded = prs > 0 && fold.summary !== null && stackOpen !== 'yes'
+  const rows = isFolded ? fold.open : shownRows(item.rows, on)
+  const depths = depthsOf(rows)
+  const foldRow = fold.summary !== null && prs > 0 && <FoldRow summary={fold.summary} open={!isFolded} onToggle={() => setStackOpen(isFolded ? 'yes' : '')} />
   const names = (ids: string[]) => ids.map((id) => item.rows.find((row) => row.id === id)).filter((row): row is StackRow => row !== undefined)
   const ticketOf = (row: StackRow) => row.tickets.find((id) => id !== item.ticket && item.tickets.some((ticket) => ticket.id === id)) ?? null
   const mergedIn = (ticket: string | null) => rows.every((row) => ticketOf(row) !== ticket || row.status === 'merged')
@@ -209,7 +227,7 @@ export const Stack = ({ item, act, updating, setUpdating }: { item: ItemDetail; 
       ))}
     </ul>
   )
-  const apart = item.independent.map(names)
+  const apart = item.independent.map(names).filter((found) => !isFolded || found.every((row) => row.status !== 'merged'))
   const sideBySide = (found: StackRow[]) => (
     <Strip
       key={found.map((row) => row.id).join()}
@@ -233,7 +251,7 @@ export const Stack = ({ item, act, updating, setUpdating }: { item: ItemDetail; 
         <Label>
           {prs > 0 ? 'Stack' : 'Plan'} · {prs > 0 ? `${prs} PR${prs === 1 ? '' : 's'}${item.rows.length > prs ? ` · ${item.rows.length - prs} to build` : ''}${item.fixPrs > 0 ? ` · ${item.fixPrs} more fix${item.fixPrs === 1 ? 'es' : ''} bugs` : ''}` : `${item.rows.length} slices`}
         </Label>
-        {prs > 0 && (
+        {prs > 0 && !isFolded && (
           <div className="sf-right">
             {item.tickets.length > 1 && view !== 'stage' && (
               <>
@@ -245,7 +263,17 @@ export const Stack = ({ item, act, updating, setUpdating }: { item: ItemDetail; 
           </div>
         )}
       </div>
-      {counts.length > 1 && (
+      {isFolded ? (
+        <ul className="sf-group sf-lines">
+          {foldRow}
+          {rows.map((row) => (
+            <Row key={row.id} row={row} depth={depths.get(row.id) ?? 0} ticket={item.tickets.find((ticket) => ticket.id === ticketOf(row))} act={act} />
+          ))}
+        </ul>
+      ) : (
+        foldRow && <ul className="sf-group sf-lines">{foldRow}</ul>
+      )}
+      {!isFolded && counts.length > 1 && (
         <Chips
           label="Filter by status"
           choices={[{ value: 'all' as const, label: `All ${item.rows.length}` }, ...counts.map(({ name, count }) => ({ value: name, label: `${ROW_FILTERS[name]} ${count}` }))]}
@@ -253,7 +281,7 @@ export const Stack = ({ item, act, updating, setUpdating }: { item: ItemDetail; 
           onToggle={(name) => setFilters(name === 'all' ? '' : [...(on.has(name) ? [...on].filter((other) => other !== name) : [...on, name])].join(','))}
         />
       )}
-      {view === 'stage' ? (
+      {isFolded ? null : view === 'stage' ? (
         stages.map((group) => (
           <div key={group.stage} className="sf-stage">
             <Label>

@@ -180,7 +180,8 @@ describe('verify and close', () => {
   test('a dev test after the last merge checks every PR', () => {
     const report = { passed: 3, failed: 0, cases: [], bugs: [], questions: [] }
     const found = item({ projects: [project([merged(1, 5)])], jobs: [job({ kind: 'devtest', subject: 'AB-1', startedAt: ago(2), result: report })] })
-    expect(found.rows[0].stage).toBe('done')
+    expect(found.rows[0]).toMatchObject({ stage: 'done', checked: true })
+    expect(item({ projects: [project([merged(1, 5)])] }).rows[0].checked).toBe(false)
     expect(found).toMatchObject({ stage: 'close', next: { text: 'Next: you, close it' } })
   })
 

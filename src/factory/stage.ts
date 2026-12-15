@@ -27,7 +27,7 @@ export const prHref = (pr: Pick<HubPr, 'repo' | 'number'>) => `?pr=${encodeURICo
 
 const SHIP: ReadonlySet<PrStatus> = new Set(['approved', 'queued'])
 
-const isChecked = (facts: PrFacts, mergedAt: string | null): boolean => {
+export const isChecked = (facts: PrFacts, mergedAt: string | null): boolean => {
   if (facts.check?.state === 'done' && facts.check.passed === true) return true
   return facts.checkedAt !== null && mergedAt !== null && Date.parse(facts.checkedAt) >= Date.parse(mergedAt)
 }

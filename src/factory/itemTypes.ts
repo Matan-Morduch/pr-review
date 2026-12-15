@@ -99,6 +99,7 @@ export interface StackRow {
   title: string
   fullTitle?: string
   mergedAt?: string | null
+  checked?: boolean
   repo: string | null
   number: number | null
   parent: number | null
