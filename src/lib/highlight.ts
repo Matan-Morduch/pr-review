@@ -137,11 +137,12 @@ const tokenHtml = (token: ThemedToken, language: string) => {
   return `<span style="color:${color}">${textHtml(token, false)}</span>`
 }
 
-const highlightSide = (shiki: Highlighter, lines: DiffLine[], language: string): [number, string][] => {
+const highlightSide = (shiki: Highlighter, lines: DiffLine[], language: string, timeLimitMs: number): [number, string][] => {
   const tokens = shiki.codeToTokensBase(lines.map((line) => line.text).join('\n'), {
     lang: language as keyof typeof bundledLanguages,
     theme: DIFF_THEME,
     includeExplanation: 'scopeName',
+    tokenizeTimeLimit: timeLimitMs,
   })
   return lines.map((line, position) => [
     line.idx,
@@ -152,7 +153,7 @@ const highlightSide = (shiki: Highlighter, lines: DiffLine[], language: string):
 export const plainLines = (lines: DiffLine[]): Map<number, string> =>
   new Map(lines.map((line) => [line.idx, escapeHtml(line.text)]))
 
-export const highlightLines = async (lines: DiffLine[], language: string | null): Promise<Map<number, string>> => {
+export const highlightLines = async (lines: DiffLine[], language: string | null, timeLimitMs = 500): Promise<Map<number, string>> => {
   const size = lines.reduce((sum, line) => sum + line.text.length, 0)
   if (!language || size > MAX_HIGHLIGHT_CHARS) return plainLines(lines)
   const shiki = await getHighlighter()
@@ -160,8 +161,8 @@ export const highlightLines = async (lines: DiffLine[], language: string | null)
     await shiki.loadLanguage(language as keyof typeof bundledLanguages)
   }
   const kindOf = new Map(lines.map((line) => [line.idx, line.kind]))
-  const oldSide = sideRuns(lines, 'old').flatMap((run) => highlightSide(shiki, run, language)).filter(([idx]) => kindOf.get(idx) === 'del')
-  const newSide = sideRuns(lines, 'new').flatMap((run) => highlightSide(shiki, run, language))
+  const oldSide = sideRuns(lines, 'old').flatMap((run) => highlightSide(shiki, run, language, timeLimitMs)).filter(([idx]) => kindOf.get(idx) === 'del')
+  const newSide = sideRuns(lines, 'new').flatMap((run) => highlightSide(shiki, run, language, timeLimitMs))
   return new Map([...newSide, ...oldSide])
 }
 

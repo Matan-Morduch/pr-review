@@ -283,9 +283,9 @@ review(14737, {
 
 /* ---------- checkouts on the made-up machines ---------- */
 const branches = [...prs.filter((candidate) => candidate.state === 'OPEN'), lateFeeFix]
-const { git } = machineClones(root, branches.map((entry) => entry.head))
+const { git, pointAtMaster } = machineClones(root, branches.map((entry) => entry.head))
 // The branches of merged PRs are deleted, as on GitHub, which keeps their last commit under the number.
-for (const entry of prs.filter((candidate) => candidate.state === 'MERGED')) git(path.join(root, 'origin', REPO), 'update-ref', `refs/pull/${entry.number}/head`, 'master')
+pointAtMaster(prs.filter((candidate) => candidate.state === 'MERGED').map((entry) => `refs/pull/${entry.number}/head`))
 const clone = path.join(root, 'home', 'dev-vm', 'mono')
 for (const entry of branches) git(clone, 'worktree', 'add', '-q', '-B', entry.head, path.join(root, 'home', 'dev-vm', 'wt', String(entry.number)), `origin/${entry.head}`)
 git(path.join(root, 'home', 'homebox', 'mono'), 'worktree', 'add', '-q', '-B', 'ret-s6', path.join(root, 'home', 'homebox', 'wt', '14740'), 'origin/ret-s6')

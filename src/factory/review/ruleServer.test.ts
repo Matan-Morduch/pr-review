@@ -2,18 +2,22 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { expect, it, vi } from 'vitest'
+import { beforeAll, expect, it, vi } from 'vitest'
 import { sandboxEnv, sandboxFetch } from '../../../server/sandbox/prepare.ts'
 import type { AppEvent } from '../events'
 import type { RuleProposal } from './repeatRequests'
 
-it('Make it a rule starts one run, also from two tabs', async () => {
-  const root = path.join(mkdtempSync(path.join(tmpdir(), 'rule-')), 'box')
+const root = path.join(mkdtempSync(path.join(tmpdir(), 'rule-')), 'box')
+// Seeding runs git about 25 times, which takes many seconds on a busy machine.
+beforeAll(() => {
   execFileSync(process.execPath, ['sandbox/seed.mjs', root], { stdio: 'ignore' })
   vi.stubEnv('PR_REVIEW_DATA_DIR', path.join(root, 'data'))
   vi.stubEnv('PR_REVIEW_SANDBOX', root)
   for (const [name, value] of Object.entries(sandboxEnv({ LANG: 'C' }, root, path.resolve('sandbox/bin'), path.dirname(process.execPath)))) vi.stubEnv(name, value)
   vi.stubGlobal('fetch', sandboxFetch(root))
+}, 60_000)
+
+it('Make it a rule starts one run, also from two tabs', async () => {
   const rule = { id: 'r1', wish: 'Name it', times: 3, prs: ['anchor-g/mono#13839'], at: '2026-12-13T00:00:00Z', state: 'open', requests: [] } as unknown as RuleProposal
   writeFileSync(path.join(root, 'data', 'rule-proposals.json'), JSON.stringify({ rules: [rule] }))
   await import('../../../server/api.ts')

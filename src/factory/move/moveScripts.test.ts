@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { PUSHED_SCRIPT, RESTORE_SCRIPT } from '../../../server/moveScripts'
 
 let root = ''
@@ -18,8 +18,11 @@ const put = (file: string, text: string, at = work()) => writeFileSync(path.join
 const restore = (home = 'two', over: Record<string, unknown> = {}) => on<{ path?: string; head?: string; ahead?: boolean; error?: string }>(home, RESTORE_SCRIPT, { repo: 'acme/app', branch: 'feat', folder: 'wt/app-7', ...over })
 const namesOnGithub = () => git(origin(), 'for-each-ref', '--format=%(refname)').split('\n')
 
-beforeEach(() => {
+let made = ''
+// Made once and copied before each test, as git runs seven times here and that is slow on a busy machine.
+beforeAll(() => {
   root = realpathSync(mkdtempSync(path.join(tmpdir(), 'move-')))
+  made = `${root}-made`
   mkdirSync(origin(), { recursive: true })
   execFileSync('git', ['init', '-q', '-b', 'master', origin()])
   writeFileSync(path.join(origin(), 'a.txt'), 'one\n')
@@ -31,10 +34,19 @@ beforeEach(() => {
     execFileSync('git', ['clone', '-q', origin(), path.join(root, home, 'app')], { stdio: 'ignore' })
   }
   git(path.join(root, 'one', 'app'), 'worktree', 'add', '-q', '-b', 'feat', work(), 'origin/feat')
+  cpSync(root, made, { recursive: true, preserveTimestamps: true })
+}, 30_000)
+beforeEach(() => {
+  rmSync(root, { recursive: true, force: true })
+  cpSync(made, root, { recursive: true, preserveTimestamps: true })
 })
-afterEach(() => rmSync(root, { recursive: true, force: true }))
+afterAll(() => {
+  rmSync(root, { recursive: true, force: true })
+  rmSync(made, { recursive: true, force: true })
+})
 
-describe('restoring on another machine', () => {
+// Every case runs real git and node processes, which take seconds on a busy machine.
+describe('restoring on another machine', { timeout: 30_000 }, () => {
   it('takes what was pushed, and nothing that was not', () => {
     put('b.txt', 'pushed\n')
     git(work(), 'add', '-A')
@@ -66,7 +78,7 @@ describe('restoring on another machine', () => {
   })
 })
 
-describe('a worktree whose folder is gone, on its own machine', () => {
+describe('a worktree whose folder is gone, on its own machine', { timeout: 30_000 }, () => {
   it('comes back in its place with the commits that were not pushed', () => {
     put('a.txt', 'two\n')
     git(work(), 'commit', '-qam', 'not pushed')
@@ -85,7 +97,7 @@ describe('a worktree whose folder is gone, on its own machine', () => {
   })
 })
 
-it('asks GitHub which branches were pushed, and does not call "could not ask" nothing', () => {
+it('asks GitHub which branches were pushed, and does not call "could not ask" nothing', { timeout: 30_000 }, () => {
   const ask = () => on<{ pushed?: string[]; error?: string }>('two', PUSHED_SCRIPT, { repo: 'acme/app', branches: ['feat', 'never-pushed'] })
   expect(ask()).toEqual({ pushed: ['feat'] })
   rmSync(origin(), { recursive: true })

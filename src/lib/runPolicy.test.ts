@@ -207,7 +207,8 @@ describe('the command line', () => {
     expect(claudeLine(mergeQueueRun('p', target, 'h', 'merge-fix'))).not.toContain('Edit(')
   })
 
-  it('a push fails under the read-only setting and a fetch still works', () => {
+  // It starts real git and shells, which can take seconds on a busy machine.
+  it('a push fails under the read-only setting and a fetch still works', { timeout: 30_000 }, () => {
     const home = homeWithClaude()
     const git = (...args: string[]) => execFileSync('git', ['-C', home, ...args], { encoding: 'utf8', stdio: 'pipe' })
     git('init', '-q', '--bare', 'origin.git')

@@ -2,14 +2,18 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { expect, it, vi } from 'vitest'
+import { beforeAll, expect, it, vi } from 'vitest'
 import { sandboxEnv, sandboxFetch } from '../../server/sandbox/prepare.ts'
 
-it('asks GitHub and Linear once when several pages and timers want the projects at the same moment', async () => {
-  const root = path.join(mkdtempSync(path.join(tmpdir(), 'hub-')), 'box')
+const root = path.join(mkdtempSync(path.join(tmpdir(), 'hub-')), 'box')
+// Seeding runs git about 25 times, which takes many seconds on a busy machine.
+beforeAll(() => {
   execFileSync(process.execPath, ['sandbox/seed.mjs', root], { stdio: 'ignore' })
   vi.stubEnv('PR_REVIEW_DATA_DIR', path.join(root, 'data'))
   for (const [name, value] of Object.entries(sandboxEnv({ LANG: 'C' }, root, path.resolve('sandbox/bin'), path.dirname(process.execPath)))) vi.stubEnv(name, value)
+}, 60_000)
+
+it('asks GitHub and Linear once when several pages and timers want the projects at the same moment', async () => {
   const fake = sandboxFetch(root)
   let asked = 0
   vi.stubGlobal('fetch', ((input, init) => ((asked += 1), fake(input, init))) as typeof fetch)

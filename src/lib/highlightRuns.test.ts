@@ -28,6 +28,9 @@ describe('colouring a diff in pieces that really follow each other', () => {
   })
 })
 
+// Shiki gives up on a line after 500 ms, which a busy machine reaches.
+const NO_TIME_LIMIT = 0
+
 describe('real colouring across a gap', () => {
   it('a piece after a gap is coloured on its own, not inside the open brace of the piece before it', async () => {
     const { highlightLines } = await import('./highlight')
@@ -35,6 +38,7 @@ describe('real colouring across a gap', () => {
     const html = await highlightLines(
       [go(0, 10, 'func a() {'), go(1, 11, '\tbody := `start of a raw string'), go(2, 40, 'func b() {'), go(3, 41, '\tx := map[string]*string{}'), go(4, 42, '}')],
       'go',
+      NO_TIME_LIMIT,
     )
     expect(html.get(3)).toMatch(/<span style="color:[^"]+">map<\/span>/)
   }, 20000)

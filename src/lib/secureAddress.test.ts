@@ -81,7 +81,8 @@ const setup = async ({ certs = true, serving = {} as unknown, answer = 'yes', co
 }
 const ours = { Web: { 'homebox.tail1234.ts.net:443': { Handlers: { '/': { Proxy: 'http://127.0.0.1:PORT' } } } } }
 
-describe('scripts/https.sh', () => {
+// Each case runs the script with bash, curl, node and fake tailscale processes, which take seconds on a busy machine.
+describe('scripts/https.sh', { timeout: 30_000 }, () => {
   it('does nothing without a yes', async () => {
     const { code, out, ran, told } = await setup({ answer: 'no' })
     expect(code).toBe(1)

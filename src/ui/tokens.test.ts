@@ -29,7 +29,8 @@ describe('sizes and colours come from src/ui/tokens.css', () => {
     const all = files.map((file) => readFileSync(path.join(SRC, file), 'utf8')).join('\n') + readFileSync(path.join(SRC, 'ui/tokens.css'), 'utf8')
     const scripts = readdirSync(SRC, { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.ts')).map((file) => readFileSync(path.join(SRC, file), 'utf8')).join('\n')
     const used = new Set([...all.matchAll(/var\((--[\w-]+)\)/g)].map(([, name]) => name))
-    expect([...used].filter((name) => !new RegExp(`(?<!var\\()${name}(?![\\w-])`).test(all + scripts))).toEqual([])
+    const named = new Set([...(all + scripts).matchAll(/(?<!var\()(?=(--[\w-]*))/g)].map(([, name]) => name))
+    expect([...used].filter((name) => !named.has(name))).toEqual([])
   })
 })
 
