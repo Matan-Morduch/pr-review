@@ -1713,7 +1713,7 @@ export const App = () => {
                   { value: 'changes', label: 'Changes' },
                   { value: 'claude', label: 'Claude' },
                   { value: 'github', label: 'GitHub' },
-                  ...(tab === 'walkthrough' ? [{ value: 'walkthrough' as const, label: 'Walkthrough page' }] : []),
+                  { value: 'walkthrough', label: explain.news === 'ready' && tab !== 'walkthrough' ? 'Walkthrough · ready' : 'Walkthrough' },
                 ]}
                 value={tab}
                 onChange={(next) => switchTab(next)}
