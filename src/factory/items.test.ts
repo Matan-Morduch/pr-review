@@ -158,6 +158,10 @@ describe('verify and close', () => {
     expect(found.next).toMatchObject({ text: 'Next: you, check the whole feature on demo', action: { do: 'run-menu' } })
   })
 
+  test('the page stops asking you for the check two weeks after the last merge', () => {
+    expect(item({ projects: [project([merged(1, 15 * 24)])] }).next.text).not.toContain('check the whole feature')
+  })
+
   test('a check Autopilot started says so', () => {
     const started = job({ kind: 'devtest', subject: 'AB-1', state: 'queued', action: 'feature-check', createdAt: ago(1), startedAt: null, finishedAt: null })
     const found = item({ projects: [project([merged(1, 5)])], jobs: [started] })
@@ -630,7 +634,7 @@ test('an item that waits for a person also says that its machine does not answer
 })
 
 describe('wholeFeatureDone', () => {
-  const done = (prs: HubPr[], over: { item?: WorkFacts } = {}) => wholeFeatureDone(project(prs), over.item ? [over.item] : [], NOW)
+  const done = (prs: HubPr[], over: { item?: WorkFacts } = {}) => wholeFeatureDone(project(prs), over.item ? [over.item] : [])
 
   test('every PR of the stack merged and nothing left of the plan', () => {
     expect(done([merged(1, 5), merged(2, 4, { parent: 1 })], { item: work({ slices }) })).toEqual({ at: ago(4), prs: 2 })
@@ -642,17 +646,20 @@ describe('wholeFeatureDone', () => {
     expect(done([])).toBeNull()
   })
 
-  test('a closed PR does not count, and a finished or long-merged feature is not checked any more', () => {
+  test('a closed PR does not count, and a finished feature is not checked any more', () => {
     expect(done([merged(1, 5), pr(2, { state: 'closed', status: 'closed' })])).toEqual({ at: ago(5), prs: 1 })
-    expect(wholeFeatureDone({ ...project([merged(1, 5)]), tickets: [ticket('AB-1', { stateType: 'completed', state: 'Done' })] }, [], NOW)).toBeNull()
-    expect(done([merged(1, 15 * 24)])).toBeNull()
+    expect(wholeFeatureDone({ ...project([merged(1, 5)]), tickets: [ticket('AB-1', { stateType: 'completed', state: 'Done' })] }, [])).toBeNull()
+  })
+
+  test('a feature whose last merge is weeks old is still checked, so one that waited in line is not missed', () => {
+    expect(done([merged(1, 40 * 24)])).toEqual({ at: ago(40 * 24), prs: 1 })
   })
 
   test('reads the plan of the newest work item of the feature', () => {
     const old = work({ id: 'w-old', createdAt: ago(80) })
     const planned = work({ id: 'w-new', slices, createdAt: ago(10) })
-    expect(wholeFeatureDone(project([merged(1, 5)]), [old, planned], NOW)).toBeNull()
-    expect(wholeFeatureDone(project([merged(1, 5)]), [{ ...planned, ticket: 'AB-2' }, old], NOW)).not.toBeNull()
+    expect(wholeFeatureDone(project([merged(1, 5)]), [old, planned])).toBeNull()
+    expect(wholeFeatureDone(project([merged(1, 5)]), [{ ...planned, ticket: 'AB-2' }, old])).not.toBeNull()
   })
 })
 
