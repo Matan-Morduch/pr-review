@@ -43,3 +43,18 @@ describe('real colouring across a gap', () => {
     expect(html.get(3)).toMatch(/<span style="color:[^"]+">map<\/span>/)
   }, 20000)
 })
+
+describe('colouring that runs out of time', () => {
+  const TINY_TIME_LIMIT = 1
+  const json = (idx: number, text: string): DiffLine => ({ idx, kind: 'add', text, oldNo: null, newNo: idx + 1, key: String(idx) })
+  const huge = JSON.stringify(Array.from({ length: 3000 }, (_, i) => ({ k: i, v: 'x'.repeat(20), n: [1, 2, { a: '<b>' }] })))
+  const textOf = (html: string | undefined) => (html ?? '').replace(/<[^>]*>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+
+  it('never throws, keeps every line readable, and still colours the lines before the slow one', async () => {
+    const { highlightLines } = await import('./highlight')
+    const lines = [json(0, '{"a": 1,'), json(1, huge), json(2, '"b": 2}')]
+    const html = await highlightLines(lines, 'json', TINY_TIME_LIMIT)
+    expect(lines.map((line) => textOf(html.get(line.idx)))).toEqual(lines.map((line) => line.text))
+    expect(html.get(0)).toMatch(/<span style="color:[^"]+">/)
+  }, 20000)
+})
