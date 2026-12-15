@@ -69,7 +69,7 @@ const Question = ({ question, showTicket, saved }: { question: OpenQuestion; sho
 }
 
 // On a project page every question of the project, each with its ticket; on a ticket's page the ones about it.
-export const OpenQuestions = ({ questions, list, saved, opened = 0 }: { questions: readonly OpenQuestion[]; list: boolean; saved: () => Promise<void>; opened?: number }) => {
+export const OpenQuestions = ({ questions, list, heading = list, saved, opened = 0 }: { questions: readonly OpenQuestion[]; list: boolean; heading?: boolean; saved: () => Promise<void>; opened?: number }) => {
   const card = useRef<HTMLElement>(null)
   useEffect(() => {
     if (opened === 0) return
@@ -78,7 +78,7 @@ export const OpenQuestions = ({ questions, list, saved, opened = 0 }: { question
   }, [opened])
   return questions.length === 0 ? null : (
     <section ref={card} id={QUESTIONS_ID} className="sf-card sf-questions" aria-label="Open questions">
-      {list && <h3>Open questions</h3>}
+      {heading && <h3>Open questions</h3>}
       {questions.map((question) => (
         <Question key={question.id} question={question} showTicket={list} saved={saved} />
       ))}

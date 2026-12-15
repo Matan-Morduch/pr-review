@@ -74,6 +74,7 @@ import { dropQueued, putQueued, queuedKeys, queuedRun } from './runQueue.ts'
 import { nextQueueStep } from '../src/lib/queueStep.ts'
 import { loadSlackChannels, slackChannels } from './slackChannels.ts'
 import { changeFutureIdeas, loadFutureIdeas } from './futureIdeas.ts'
+import { loadDevtestQuestions, markDevtestQuestions } from './devtestQuestions.ts'
 import { loadFixProgress, refix, watchFix } from './fixProgress.ts'
 import './buildReview.ts'
 import { loadClosing, resolveInvestigation } from './closing.ts'
@@ -776,6 +777,8 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/jobs' && req.method === 'GET') return listJobs(requireTicket(url.searchParams.get('ticket')))
   if (url.pathname === '/jobs' && req.method === 'POST') return remote(requestJob(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))
   if (url.pathname === '/jobs/rewrite' && req.method === 'POST') return remote(rewriteReport(await requireJson(req)))
+  if (url.pathname === '/devtest-questions' && req.method === 'GET') return loadDevtestQuestions(requireTicket(url.searchParams.get('ticket')))
+  if (url.pathname === '/devtest-questions' && req.method === 'POST') return remote(markDevtestQuestions(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))
   if (url.pathname === '/jobs/dismiss-bug' && req.method === 'POST') return dismissBug(requireTicket(url.searchParams.get('ticket')), await requireJson(req))
   if (url.pathname === '/jobs/stop' && req.method === 'POST') return stopJob(requireTicket(url.searchParams.get('ticket')), await requireJson(req))
   if (url.pathname === '/automation/linear-states' && req.method === 'GET') return remote(linearStates(requireTicket(url.searchParams.get('ticket'))).then((states) => ({ states })))

@@ -1,0 +1,74 @@
+export type DevtestQuestionState = 'answered' | 'skipped' | 'asked'
+
+export interface DevtestQuestionMark {
+  project: string
+  job: string
+  question: string
+  state: DevtestQuestionState
+  answer?: string
+  at: string
+}
+
+export interface QuestionReply {
+  who: string
+  text: string
+}
+
+export interface DevtestQuestionCard {
+  question: string
+  state: 'open' | DevtestQuestionState
+  answer?: string
+  reply?: QuestionReply
+}
+
+const STATES = new Set<string>(['answered', 'skipped', 'asked'])
+const MAX_MARKS = 2000
+export const MAX_ANSWER = 2000
+const BULK_SUBJECT = /^\d+ questions?$/
+
+const isText = (value: unknown): value is string => typeof value === 'string' && value !== ''
+
+export const cleanMarks = (value: unknown): DevtestQuestionMark[] =>
+  (Array.isArray((value as { marks?: unknown } | null)?.marks) ? ((value as { marks: unknown[] }).marks) : [])
+    .flatMap((entry): DevtestQuestionMark[] => {
+      const mark = entry as Partial<Record<keyof DevtestQuestionMark, unknown>> | null
+      if (!mark || !isText(mark.project) || !isText(mark.job) || !isText(mark.question) || !isText(mark.at) || typeof mark.state !== 'string' || !STATES.has(mark.state)) return []
+      const state = mark.state as DevtestQuestionState
+      return [{ project: mark.project, job: mark.job, question: mark.question, state, answer: state === 'answered' && isText(mark.answer) ? mark.answer : undefined, at: mark.at }]
+    })
+    .slice(-MAX_MARKS)
+
+const sameQuestion = (left: Pick<DevtestQuestionMark, 'project' | 'job' | 'question'>, right: Pick<DevtestQuestionMark, 'project' | 'job' | 'question'>) => left.project === right.project && left.job === right.job && left.question === right.question
+
+export const withMark = (marks: readonly DevtestQuestionMark[], mark: DevtestQuestionMark): DevtestQuestionMark[] => [...marks.filter((known) => !sameQuestion(known, mark)), mark].slice(-MAX_MARKS)
+
+const plain = (question: string) => question.replace(/^\s*\d+[.)]\s*/, '').trim().toLowerCase()
+
+export const questionCardsOf = (
+  devtest: { id: string; createdAt: string },
+  questions: readonly string[],
+  marks: readonly DevtestQuestionMark[],
+  jobs: readonly { kind: string; subject: string; state: string; createdAt: string }[],
+  replies: readonly { question: string; reply: QuestionReply | null }[],
+): DevtestQuestionCard[] => {
+  // Before questions could be asked one by one, Post questions to Slack sent all of them in one job.
+  const postedTogether = jobs.some((job) => job.kind === 'ask' && BULK_SUBJECT.test(job.subject) && job.createdAt > devtest.createdAt && job.state !== 'failed')
+  return questions.map((question) => {
+    const mark = marks.find((known) => known.job === devtest.id && known.question === question)
+    const state = mark?.state ?? (postedTogether ? 'asked' : 'open')
+    const reply = state === 'asked' ? replies.find((entry) => entry.reply && plain(entry.question) === plain(question))?.reply : undefined
+    return { question, state, ...(mark?.answer ? { answer: mark.answer } : {}), ...(reply ? { reply } : {}) }
+  })
+}
+
+export const askSubject = (question: string) => `Question: ${question}`.slice(0, 120)
+
+export const answerMessage = (ticket: string, question: string, answer: string) =>
+  [
+    `I answered a question that the dev test of ${ticket} left for product.`,
+    `Question: ${question}`,
+    `My answer: ${answer}`,
+    'Act on it: change the code, the copy, the tests or the plan, or open a ticket, whatever the answer calls for. Then write the question and my answer into feature-notes.md.',
+  ].join('\n\n')
+
+export const skipMessage = (ticket: string, question: string) => `I skipped this question from the dev test of ${ticket}; it needs no answer and no change: "${question}". Note in feature-notes.md that it was skipped.`

@@ -29,7 +29,7 @@ import { AutopilotHead } from '../AutopilotHead'
 import { FeatureCheckAsk } from '../FeatureCheckAsk'
 import { Audits, Cards } from './Cards'
 import { Chat, type ItemChat } from './Chat'
-import { Children } from './Children'
+import { WaitingOnYou } from './WaitingOnYou'
 import { undoEvent } from '../AskNextTime'
 import { CloseSheet } from './CloseSheet'
 import { BugPrs } from './BugPrs'
@@ -505,7 +505,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       {!improvement && takesNote(next) && <Note item={item.id} />}
       <Trouble error={failure} />
       <Trouble error={item.error} />
-      <OpenQuestions questions={questionCards(item.questions, { list: item.kind === 'feature', asks: askedByNext(next, item.questions) !== null, open: answering > 0 })} list={item.kind === 'feature'} saved={refresh} opened={answering} />
+      {item.kind !== 'feature' && <OpenQuestions questions={questionCards(item.questions, { list: false, asks: askedByNext(next, item.questions) !== null, open: answering > 0 })} list={false} saved={refresh} opened={answering} />}
       {item.place && view && <PlaceCard work={item} place={item.place} done={refresh} />}
       {item.kind === 'bug' && view && <AlertCard work={view} source={item.source} />}
       {finding && <FindingCard finding={finding} ticket={item.workId !== null && item.ticket === null} act={item.stage === 'decide' && item.next.who === 'you' ? perform : undefined} />}
@@ -569,11 +569,11 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       {request && improvement && <Request request={request} project={improvement.project} jobs={allJobs} ask={job} act={run} />}
       {story && <BugStory bug={story.bug} job={story.job} />}
       {view?.launch && item.rows.some((row) => row.kind === 'slice') && <Machines />}
+      <WaitingOnYou items={item.children} project={owner} devtest={report ?? (tested?.state === 'done' ? tested : undefined)} jobs={allJobs} channel={channel} replies={wait?.questions ?? []} leadQuestions={item.kind === 'feature' ? item.questions : []} opened={answering} saved={refresh} />
       <BugPrs prs={item.prs} ticket={item.ticket} />
       <Stack item={item} act={perform} updating={updating} setUpdating={setUpdating} />
-      {report && owner && <Report job={report} jobs={allJobs} project={owner} channel={channel} fullstack={automation.data?.settings.fullstack ?? null} saved={refresh} />}
-      {tested?.state === 'done' && owner && <Report job={tested} jobs={allJobs} project={owner} channel={channel} fullstack={automation.data?.settings.fullstack ?? null} title="Dev test of this request" saved={refresh} />}
-      <Children items={item.children} />
+      {report && owner && <Report job={report} jobs={allJobs} project={owner} saved={refresh} />}
+      {tested?.state === 'done' && owner && <Report job={tested} jobs={allJobs} project={owner} title="Dev test of this request" saved={refresh} />}
       <Reading ticket={item.ticket} work={view} inline={item.kind === 'bug' && !finding && !item.workId} />
       {view && <Context key={view.id} work={view} act={run} />}
       <Timeline
