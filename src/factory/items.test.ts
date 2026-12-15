@@ -9,7 +9,7 @@ import { findingOfAlert, findingOfJob } from './itemBug'
 import { readItems } from './items'
 import { askedByNext, questionCards } from './item/openQuestion'
 import { nextStepOf, startableSlices } from './itemWork'
-import { wholeFeatureDone } from './itemFeature'
+import { featureLeftAlone, wholeFeatureDone } from './itemFeature'
 
 const NOW = Date.parse('2026-12-13T12:00:00.000Z')
 const HOUR = 60 * 60 * 1000
@@ -654,4 +654,14 @@ describe('wholeFeatureDone', () => {
     expect(wholeFeatureDone(project([merged(1, 5)]), [old, planned], NOW)).toBeNull()
     expect(wholeFeatureDone(project([merged(1, 5)]), [{ ...planned, ticket: 'AB-2' }, old], NOW)).not.toBeNull()
   })
+})
+
+test('a feature you closed, put on hold, or that waits for a person is left alone by Autopilot', () => {
+  const marks = (over: object = {}) => ({ archived: {}, holds: {}, ...over })
+  expect(featureLeftAlone('AB-1', marks(), [])).toBe(false)
+  expect(featureLeftAlone('AB-1', marks({ archived: { 'feature:AB-1': ago(1) } }), [])).toBe(true)
+  expect(featureLeftAlone('AB-1', marks({ holds: { 'feature:AB-1': { why: 'x', at: ago(1) } } }), [])).toBe(true)
+  expect(featureLeftAlone('AB-1', marks(), [{ ticket: 'AB-1', state: 'waiting' }])).toBe(true)
+  expect(featureLeftAlone('AB-1', marks(), [{ ticket: 'AB-1', state: 'answered' }, { ticket: 'AB-2', state: 'waiting' }])).toBe(false)
+  expect(featureLeftAlone('AB-1', marks({ archived: { 'feature:AB-2': ago(1) } }), [])).toBe(false)
 })
