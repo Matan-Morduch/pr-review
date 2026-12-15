@@ -4,6 +4,7 @@ import { draftText, writeDraft } from '../../lib/drafts'
 import { openPage } from '../../lib/pageHistory'
 import { useBtw } from '../../lib/useBtw'
 import { BtwPanel } from '../../components/BtwPanel'
+import { BTW_TITLE, composerVerbs } from '../../components/composerVerbs'
 import { ClaudeText } from '../../components/Markdown'
 import { keyHint, keyPressed } from '../../lib/settings'
 import { spokenAnswer } from '../runText'
@@ -79,6 +80,7 @@ export const RunSheet = ({ id, onChange }: { id: string; onChange: () => unknown
       if (text) write([text, draft].filter(Boolean).join('\n\n'))
     })
   const close = () => openPage(searchWith({ run: null }))
+  const btw = composerVerbs({ ask: job !== null, add: false, send: true, canAdd: false, running: busy })?.buttons.includes('btw') ?? false
   return (
     <Sheet title={run ? runTitle(run) : 'Run'} wide onClose={close} actions={
       <>
@@ -146,19 +148,19 @@ export const RunSheet = ({ id, onChange }: { id: string; onChange: () => unknown
             placeholder="Message this run…"
             onChange={(event) => write(event.target.value)}
             onKeyDown={(event) => {
-              const go = job && keyPressed('askNow', event.nativeEvent, 'always') ? ask : keyPressed('send', event.nativeEvent, 'always') ? send : null
+              const go = btw && keyPressed('askNow', event.nativeEvent, 'always') ? ask : keyPressed('send', event.nativeEvent, 'always') ? send : null
               if (!go) return
               event.preventDefault()
               if (draft.trim()) void go()
             }}
           />
-          {job && (
-            <Btn disabled={!draft.trim() || side.running} title={`A copy of this session answers now and changes nothing${keyHint('askNow')}`} onClick={ask}>
-              Ask
+          {btw && (
+            <Btn disabled={!draft.trim() || side.running} title={`${BTW_TITLE}${keyHint('askNow')}`} onClick={ask}>
+              Btw
             </Btn>
           )}
-          <Btn look="primary" disabled={!draft.trim()} onClick={send}>
-            Message
+          <Btn look="primary" disabled={!draft.trim()} title={`${busy ? 'Claude gets it when this turn ends' : 'Send'}${keyHint('send')}`} onClick={send}>
+            Send
           </Btn>
         </div>
       )}
