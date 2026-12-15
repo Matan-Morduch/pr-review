@@ -42,7 +42,7 @@ export const loadPr = (ref: string): Promise<PrData> => {
   const key = keyOf(ref)
   const running = loading.get(key)
   if (running) return running
-  const request = fetchPr(ref)
+  const request = fetchPr(ref, { kept: !prs.has(key) })
     .then((data) => {
       remember(ref, data)
       return data
@@ -53,7 +53,7 @@ export const loadPr = (ref: string): Promise<PrData> => {
 }
 
 export const loadConversation = async (ref: string): Promise<TimelineItem[]> => {
-  const { items } = await fetchConversation(ref)
+  const { items } = await fetchConversation(ref, { kept: !conversations.has(keyOf(ref)) })
   if (prs.has(keyOf(ref))) conversations.set(keyOf(ref), items)
   return items
 }

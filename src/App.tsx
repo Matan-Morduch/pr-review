@@ -90,6 +90,7 @@ import { OfferProvider } from './components/pr/useOffer'
 import { changedLater, linesInNoStep, offerOf } from './factory/prOver'
 import { type ReorderChoice, ReorderSheet } from './components/pr/ReorderSheet'
 import { useTopic } from './lib/stream/useTopic'
+import { prGithubTopic } from './lib/topics'
 import { EXPLAIN_KIND, explainKey, FIELDS_KIND } from './review/types'
 import { useReview } from './review/useReview'
 import { openMove, resumeRun } from './factory/move/openMove'
@@ -1417,6 +1418,7 @@ export const App = () => {
     })
   }, [prKey, adoptNow])
   useTopic(prKey ? ['events'] : null, checkOrderEvent)
+  useTopic(data ? [prGithubTopic({ repo: `${data.ref.owner}/${data.ref.repo}`, number: data.ref.number })] : null, reloadCurrent, { first: false })
   useEffect(() => {
     if (review.sessionWanted === null) return
     setSessionOpen(true)

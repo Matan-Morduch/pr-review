@@ -37,6 +37,7 @@ import { afterMergeFix, cancelMerge, retryMerge, closePr, isMergeFixFollowUp, li
 import { afterReviewRun, closeFailedReview } from './afterReview.ts'
 import { HELD_CHECK_MS, heldReviewRefs, noteHeld, retryHeldReview } from './heldReviews.ts'
 import { loadPrChecks } from './prChecks.ts'
+import { createPrGithub, keyOfPr, refOfKey } from './prGithub.ts'
 import { correctionsForSkill, giveStepDeps, judgeSteps, reviewStepsRoute } from './reviewSteps.ts'
 import { afterPreReviewRun, isPreReviewFollowUp, preReviewRoute } from './preReview.ts'
 import { foldAuditRoute } from './foldAudit.ts'
@@ -126,6 +127,7 @@ interface GithubPr {
   title: string
   body_html?: string
   created_at: string
+  updated_at: string
   commits: number
   labels: { name: string; color: string }[]
   requested_reviewers: RawUser[]
@@ -198,7 +200,8 @@ const loadConversation = async (ref: PrRef) => {
     fetchAll<RawReviewComment>(`${repo}/pulls/${ref.number}/comments`),
     fetchAll<RawCommit>(`${repo}/pulls/${ref.number}/commits`),
   ])
-  return { items: buildTimeline({ comments, reviews, reviewComments, commits }) }
+  const counts = { comments: comments.length, reviews: reviews.length, reviewComments: reviewComments.length, commits: commits.length, lastCommit: commits.at(-1)?.sha ?? null }
+  return { items: buildTimeline({ comments, reviews, reviewComments, commits }), counts }
 }
 
 const viewedFile = (ref: PrRef) => path.join(DATA_DIR, `${ref.owner}__${ref.repo}__${ref.number}.json`)
@@ -352,19 +355,11 @@ const requireRef = (url: URL): PrRef => {
   return ref
 }
 
-const loadPr = async (ref: PrRef) => {
+const loadPrGithub = async (ref: PrRef) => {
   const base = `/repos/${ref.owner}/${ref.repo}/pulls/${ref.number}`
-  const [pr, files, viewed, skip, seen] = await Promise.all([github<GithubPr>(base), fetchAll<GithubFile>(`${base}/files`), readViewed(ref), readSkipReview(), loadPrChecks(ref)])
-  const patches = files.map((file) => ({ path: file.filename, patch: file.patch ?? null }))
-  const importKeys = skip.imports ? autoViewed(patches, viewed, { imports: true, builders: false }) : {}
-  const builderKeys = skip.builders ? autoViewed(patches, viewed, { imports: false, builders: true }) : {}
-  const hasBuilderKeys = Object.keys(builderKeys).length > 0
-  const startsFresh = hasBuilderKeys && !skip.buildersAppliedTo.includes(keyOf(ref)) && !(await hasReviewOrder(ref))
-  if (startsFresh) await markBuildersApplied(keyOf(ref))
-  const buildersApply = hasBuilderKeys && (startsFresh || skip.buildersAppliedTo.includes(keyOf(ref)))
-  const autoKeys = buildersApply ? withKeysViewed(importKeys, builderKeys) : importKeys
+  const [pr, files, seen] = await Promise.all([github<GithubPr>(base), fetchAll<GithubFile>(`${base}/files`), loadPrChecks(ref)])
   return {
-    ref,
+    updatedAt: pr.updated_at,
     pr: {
       title: pr.title,
       bodyHtml: pr.body_html ?? '',
@@ -395,12 +390,47 @@ const loadPr = async (ref: PrRef) => {
       deletions: file.deletions,
       patch: file.patch ?? null,
     })),
+  }
+}
+
+const prGithub = createPrGithub({
+  pr: (key) => loadPrGithub(refOfKey(key)),
+  conversation: (key) => loadConversation(refOfKey(key)),
+})
+
+const loadPr = async (ref: PrRef) => prAnswer(ref, await loadPrGithub(ref))
+
+const prAnswer = async (ref: PrRef, { pr, files }: Awaited<ReturnType<typeof loadPrGithub>>) => {
+  const [viewed, skip] = await Promise.all([readViewed(ref), readSkipReview()])
+  const patches = files.map((file) => ({ path: file.path, patch: file.patch }))
+  const importKeys = skip.imports ? autoViewed(patches, viewed, { imports: true, builders: false }) : {}
+  const builderKeys = skip.builders ? autoViewed(patches, viewed, { imports: false, builders: true }) : {}
+  const hasBuilderKeys = Object.keys(builderKeys).length > 0
+  const startsFresh = hasBuilderKeys && !skip.buildersAppliedTo.includes(keyOf(ref)) && !(await hasReviewOrder(ref))
+  if (startsFresh) await markBuildersApplied(keyOf(ref))
+  const buildersApply = hasBuilderKeys && (startsFresh || skip.buildersAppliedTo.includes(keyOf(ref)))
+  const autoKeys = buildersApply ? withKeysViewed(importKeys, builderKeys) : importKeys
+  return {
+    ref,
+    pr,
+    files,
     viewed: withKeysViewed(viewed, autoKeys),
     autoViewed: autoKeys,
     skipPending: buildersApply ? [] : Object.entries(builderKeys).map(([path, keys]) => ({ path, keys })),
     builderChecks: skip.builders,
     builderFindings: skip.builders ? builderFindings(patches) : [],
   }
+}
+
+// `kept`: a page opening a PR it holds nothing of takes a kept answer; it is checked behind and announced when it moved.
+const keptPr = async (ref: PrRef, kept: boolean) => {
+  const { value, fetchedAt } = await prGithub.pr(keyOfPr(ref), kept)
+  return { ...(await prAnswer(ref, value)), fetchedAt: new Date(fetchedAt).toISOString() }
+}
+
+const keptConversation = async (ref: PrRef, kept: boolean) => {
+  const { value, fetchedAt } = await prGithub.conversation(keyOfPr(ref), kept)
+  return { items: value.items, fetchedAt: new Date(fetchedAt).toISOString() }
 }
 
 giveStepDeps({ loadPr, loadSource: async (ref, file, sha) => (await loadFileSource(ref, file, sha)).lines.join('\n') })
@@ -640,8 +670,8 @@ registerTimer({ name: 'queued-runs', label: 'Queued runs', everyMs: QUEUE_CHECK_
 
 const route = async (req: IncomingMessage): Promise<unknown> => {
   const url = new URL(req.url ?? '/', 'http://localhost')
-  if (url.pathname === '/pr' && req.method === 'GET') return loadPr(requireRef(url))
-  if (url.pathname === '/conversation' && req.method === 'GET') return loadConversation(requireRef(url))
+  if (url.pathname === '/pr' && req.method === 'GET') return keptPr(requireRef(url), url.searchParams.get('kept') === '1')
+  if (url.pathname === '/conversation' && req.method === 'GET') return keptConversation(requireRef(url), url.searchParams.get('kept') === '1')
   if (url.pathname === '/file' && req.method === 'GET') {
     return loadFileSource(requireRef(url), url.searchParams.get('path') ?? '', url.searchParams.get('sha') ?? '')
   }

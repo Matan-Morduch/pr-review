@@ -92,6 +92,12 @@ export const loadOpenPrs = async (): Promise<{ prs: OpenPr[] }> => {
   return { prs: openPrsOf(value.mine).filter((pr) => !over.has(prId(pr.repo, pr.number))) }
 }
 
+// Without asking GitHub: what the last reading found, for warming the pull request pages.
+export const knownTeamPrs = (): { repo: string; number: number }[] => {
+  const team = teamSource.peek()
+  return team ? [...team.mine, ...team.asked].map((pr) => ({ repo: pr.repository.nameWithOwner, number: pr.number })) : []
+}
+
 const machineSource = createSource({ name: 'the machines', everyMs: MINUTE, load: () => machineStatuses(false) })
 const sessionSource = createSource({ name: 'the herdr sessions', everyMs: 0, load: () => herdrAgents() })
 const noteSource = createSource({ name: 'the notes about the app', everyMs: MINUTE, load: () => loadImprove() })

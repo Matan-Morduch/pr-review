@@ -4,6 +4,8 @@ export type Versions = Record<string, number>
 export type StreamMessage = { type: 'hello'; now: number; base: number; versions: Versions } | { type: 'changed'; versions: Versions } | { type: 'beat' }
 
 export const prTopic = (pr: { repo: string; number: number }) => `pr:${pr.repo}#${pr.number}`.toLowerCase()
+// GitHub's side of a pull request moved: a push, a review or comment, a check, a merge or close.
+export const prGithubTopic = (pr: { repo: string; number: number }) => `github-pr:${pr.repo}#${pr.number}`.toLowerCase()
 export const workTopic = (id: string) => `work:${id}`
 
 // What the list of things that need you is made of.
