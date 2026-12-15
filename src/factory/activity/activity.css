@@ -32,3 +32,10 @@
 /* The tag runs in the line of the place, so neither stands alone on a line. */
 .act-head > .sf-pill { margin-right: var(--sp-4); vertical-align: baseline; }
 .act-lines .sf-muted { font-family: var(--sans); }
+.act-status { display: flex; flex-direction: column; gap: var(--sp-8); }
+.sf-track.act-phases { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.sf-track.act-phases li.failed { border-color: var(--red); color: var(--text); }
+.act-alive { color: var(--muted); }
+.act-alive.stuck { color: var(--orange); }
+.act-latest { overflow-wrap: anywhere; }
+.act-sure { display: inline-flex; gap: var(--sp-8); align-items: center; flex-wrap: wrap; }

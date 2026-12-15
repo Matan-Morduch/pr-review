@@ -5,6 +5,7 @@ import { AskNextTime } from '../AskNextTime'
 import { foldRepeats, type TimelineRow } from '../itemTimeline'
 import type { ItemAction } from '../itemTypes'
 import { Btn, Label, LinkBtn, Row } from '../ui/kit'
+import { StopRun } from '../activity/StopRun'
 
 const LATEST = 5
 
@@ -34,6 +35,7 @@ const Line = ({ row, times, act, undo, read }: { row: TimelineRow; times: number
             </Btn>
           )}
           {row.undoneAt && row.policy && <AskNextTime policy={row.policy} />}
+          {action?.do === 'watch' && action.data?.job && <StopRun ghost id={`job:${action.data.job}`} />}
           {action &&
             (action.do === 'open' && action.href ? (
               <LinkBtn look="ghost" href={action.href} external={/^(http|\/api\/)/.test(action.href)}>

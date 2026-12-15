@@ -4,6 +4,14 @@ import { reachedSteps, stepRule, stepsView } from './agentSteps'
 const states = (view: ReturnType<typeof stepsView>) => view?.map((step) => [step.key, step.state])
 
 describe('steps of an agent run', () => {
+  it('follows a dev test as plan, Playwright on demo, report; a CI line of an older prompt means the plan is behind it', () => {
+    expect(states(stepsView('devtest', {}, 'running'))).toEqual([['plan', 'now'], ['playwright', 'next'], ['report', 'next']])
+    expect(states(stepsView('devtest', { ci: 'run 1 of 3: failed at login' }, 'running'))).toEqual([['plan', 'done'], ['playwright', 'now'], ['report', 'next']])
+    expect(states(stepsView('devtest', { plan: '9 cases', playwright: 'green in CI' }, 'running'))).toEqual([['plan', 'done'], ['playwright', 'done'], ['report', 'now']])
+    expect(stepsView('devtest', {}, 'running')?.map((step) => step.label)).toEqual(['Plan', 'Playwright on demo', 'Report'])
+    expect(stepRule('devtest')).toContain('The keys, in this order: plan, playwright, report.')
+  })
+
   it('reads the step lines Claude writes, wherever they sit in its text', () => {
     const reached = reachedSteps(['Looking at Linear.\n[step:ticket] ANCR-9012 created\nNow the code.', '[step:work] tests green', 'no step here [step:fake] inline'])
     expect(reached).toEqual({ ticket: 'ANCR-9012 created', work: 'tests green' })
@@ -62,13 +70,13 @@ describe('steps of an agent run', () => {
   })
 
   it('kinds without steps have none', () => {
-    expect(stepsView('devtest', {}, 'running')).toBeNull()
+    expect(stepsView('investigate', {}, 'running')).toBeNull()
   })
 
   it('the rule names the keys and runs the polish only the first time', () => {
     expect(stepRule('build')).toContain('ticket, work, polish, pr')
     expect(stepRule('build')).toContain('polishing-a-branch')
-    expect(stepRule('devtest')).toBe('')
+    expect(stepRule('investigate')).toBe('')
   })
 })
 

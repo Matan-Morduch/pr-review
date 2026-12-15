@@ -7,6 +7,7 @@ import { PlaceLine } from '../ui/ProjectPath'
 import { usePlaces } from '../usePlaces'
 import { placeOfRunRow } from './runNames'
 import { searchWith, tried, useNow } from './parts'
+import { StopRun } from './StopRun'
 
 const RunLine = ({ run, now, place, reload }: { run: RunRow; now: number; place: Place; reload: () => unknown }) => {
   const tag = tierTag(run.tier)
@@ -23,6 +24,7 @@ const RunLine = ({ run, now, place, reload }: { run: RunRow; now: number; place:
           {run.can.stop && run.state === 'queued' && (
             <Btn onClick={() => tried(() => call('/activity/stop', { id: run.id })).then(reload)}>Remove</Btn>
           )}
+          {run.can.stop && run.state === 'running' && <StopRun id={run.id} onStopped={reload} />}
           {run.can.open ? <Btn onClick={() => openPage(searchWith({ run: run.id }))}>Open</Btn> : run.state !== 'queued' && <LinkBtn href={run.href}>Open</LinkBtn>}
         </>
       }

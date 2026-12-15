@@ -170,6 +170,13 @@ describe('verify and close', () => {
     expect(yours.next).toMatchObject({ text: 'Next by itself: dev test the feature on demo', sub: 'waiting for its turn · 1 merged' })
   })
 
+  test('a dev test you stopped says so, also once you saw it, with a way to start it again', () => {
+    const stopped = job({ kind: 'devtest', subject: 'AB-1', state: 'failed', stopped: true, seen: true, action: 'feature-check', createdAt: ago(1), startedAt: ago(1), finishedAt: ago(0.5) })
+    const found = item({ projects: [project([merged(1, 5)])], jobs: [stopped] })
+    expect(found.next).toMatchObject({ who: 'you', tone: 'stopped', text: 'Next: you, start the dev test again: you stopped it', sub: 'The transcript is kept · 1 merged', action: { do: 'run-menu' }, more: [{ label: 'Retry', do: 'retry', data: { job: stopped.id } }] })
+    expect(item({ projects: [project([merged(1, 15 * 24)])], jobs: [stopped] }).next.text).not.toContain('you stopped it')
+  })
+
   test('a dev test after the last merge checks every PR', () => {
     const report = { passed: 3, failed: 0, cases: [], bugs: [], questions: [] }
     const found = item({ projects: [project([merged(1, 5)])], jobs: [job({ kind: 'devtest', subject: 'AB-1', startedAt: ago(2), result: report })] })

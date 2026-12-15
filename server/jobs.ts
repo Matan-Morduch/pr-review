@@ -100,6 +100,11 @@ const lastActivity = (id: string): string => {
 
 const withProgress = (job: Job) => ({ ...job, steps: stepsView(job.kind, reachedOf(job), job.stopped ? 'failed' : job.state) })
 
+export const jobSteps = async (id: string) => {
+  const job = (await read()).jobs.find((candidate) => candidate.id === id)
+  return job ? withProgress(job).steps : null
+}
+
 const KINDS = new Set<string>(Object.keys(JOB_TITLE))
 
 export const addJob = async (ticket: string, request: JobRequest, by: Job['by'], action?: ActionId): Promise<Job | null> => {

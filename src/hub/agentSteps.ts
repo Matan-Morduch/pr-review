@@ -25,6 +25,11 @@ const TEMPLATES: Record<string, readonly (readonly [string, string])[]> = {
     ['ci', 'CI runs'],
     ['ticket', 'Ticket updated'],
   ],
+  devtest: [
+    ['plan', 'Plan'],
+    ['playwright', 'Playwright on demo'],
+    ['report', 'Report'],
+  ],
   research: [
     ['read', 'Read the Slack thread'],
     ['code', 'Read the spec and the code'],
@@ -44,6 +49,7 @@ export const reachedSteps = (texts: readonly string[]): Record<string, string> =
 }
 
 const withOldKeys = (kind: string, reached: Record<string, string>): Record<string, string> => {
+  if (kind === 'devtest') return 'ci' in reached && !('plan' in reached) ? { plan: '', ...reached } : reached
   if (kind === 'research' || 'work' in reached) return reached
   const old = OLD_WORK_KEYS.filter((key) => key in reached)
   return old.length > 0 && old.includes('green') ? { ...reached, work: reached.green } : reached
