@@ -52,6 +52,9 @@ import { NamedTicket, ProjectPath } from '../ui/ProjectPath'
 import { usePlaces } from '../usePlaces'
 import './item.css'
 import { copyText } from '../../lib/copyText'
+import { useNames } from '../../hub/useNames'
+import { RenameSheet } from '../shell/SideMenu'
+import { backOf } from './back'
 
 const showChoices = () => {
   const card = document.getElementById('task-options')
@@ -85,7 +88,7 @@ const Track = ({ steps }: { steps: TrackStep[] }) => (
   </ol>
 )
 
-type Open = 'close' | 'run' | 'wait' | 'hold' | 'ticket' | 'rename' | 'hand-over' | 'not-a-bug' | 'draft' | 'revert' | 'sessions' | null
+type Open = 'close' | 'run' | 'wait' | 'hold' | 'ticket' | 'rename' | 'rename-ticket' | 'hand-over' | 'not-a-bug' | 'draft' | 'revert' | 'sessions' | null
 
 const Ask = ({ item, title, note, label, placeholder, initial = '', go, onClose, optional = false }: { item: string; title: string; note: ReactNode; label?: string; placeholder?: string; initial?: string; go: { label: string; run: (text: string) => Promise<unknown> }; onClose: () => void; optional?: boolean }) => {
   const [text, setText] = useState(() => readKept(item, `ask:${title}`) || initial)
@@ -140,6 +143,8 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
   const owner = item.kind === 'feature' ? item.ticket : item.project
   const places = usePlaces()
   const place = item.ticket ? places.of(item.ticket, item.project) : item.project ? places.of(item.project) : NOWHERE
+  const { nameOf } = useNames()
+  const title = nameOf(item.ticket, item.title)
   useEffect(() => {
     document.title = `${item.title} · Software Factory`
     return () => void (document.title = 'Software Factory')
@@ -364,6 +369,11 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
           Rename…
         </button>
       )}
+      {item.ticket && (
+        <button type="button" onClick={() => setOpen('rename-ticket')}>
+          Rename…
+        </button>
+      )}
       {pin && (
         <button type="button" onClick={() => favorites.toggle(pin)}>
           {isPinned ? 'Unpin' : 'Pin'}
@@ -395,6 +405,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
   }
   // A task needs no ticket, so its line may start with the project or the machine.
   const inProject = Boolean(place.project && (place.sub || place.project.id !== item.ticket))
+  const back = backOf(place, item.ticket)
   const jobRow = ({ title, detail, kind }: { title: string; detail: string; kind: JobRequest['kind'] }) => {
     const last = lastRun(allJobs, kind, item.ticket ?? '')
     return <Row title={title} detail={detail} why={last.text} tone={last.running ? 'moving' : undefined} actions={<Btn disabled={last.running} onClick={runNow({ kind, subject: item.ticket ?? '', input: {} })}>Run</Btn>} />
@@ -402,6 +413,11 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
   const main = (
     <div className="sf-item-main">
       <header className="sf-item-head">
+        {back && (
+          <a className="sf-back" href={back.href}>
+            ‹ {nameOf(place.project?.id ?? null, back.label)}
+          </a>
+        )}
         <div className="sf-item-meta">
           <Pill tone={item.kind === 'bug' ? 'stopped' : item.kind === 'idea' ? 'done' : undefined}>{KIND[item.kind]}</Pill>
           <span className="sf-muted">
@@ -415,13 +431,13 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
             {inProject && place.project && (
               <>
                 {item.ticket || item.kind !== 'task' ? ' · in ' : 'in '}
-                <ProjectPath place={{ project: place.project, sub: null }} href={itemLink(`feature:${place.project.id}`)} />
+                <ProjectPath place={{ project: { ...place.project, name: nameOf(place.project.id, place.project.name) }, sub: null }} href={itemLink(`feature:${place.project.id}`)} />
               </>
             )}
             {[item.alsoUnder.length > 0 ? `also in ${item.alsoUnder.map((id) => places.nameOf(id) || id).join(', ')}` : '', item.ticketState ? `${item.ticketState} in Linear` : '', item.people?.assignee ?? (item.people ? 'nobody assigned' : ''), item.people?.creator ? `reported by ${item.people.creator}` : '', item.source, item.source && !item.workId && item.updatedAt ? timeAgo(item.updatedAt) : '', item.machine].filter(Boolean).map((part, at) => (at === 0 && !item.ticket && item.kind === 'task' && !inProject ? part : ` · ${part}`))}
           </span>
         </div>
-        <h1>{item.title}</h1>
+        <h1>{title}</h1>
         {isProject && owner && (
           <div className="sf-item-auto">
             <AutopilotHead project={owner} />
@@ -495,7 +511,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
       {request && improvement && <Request request={request} project={improvement.project} jobs={allJobs} ask={job} act={run} />}
       {story && <BugStory bug={story.bug} job={story.job} />}
       {view?.launch && item.rows.some((row) => row.kind === 'slice') && <Machines />}
-      <BugPrs prs={item.prs} />
+      <BugPrs prs={item.prs} ticket={item.ticket} />
       <Stack item={item} act={perform} updating={updating} setUpdating={setUpdating} />
       {report && owner && <Report job={report} jobs={allJobs} project={owner} channel={channel} fullstack={automation.data?.settings.fullstack ?? null} saved={refresh} />}
       {tested?.state === 'done' && owner && <Report job={tested} jobs={allJobs} project={owner} channel={channel} fullstack={automation.data?.settings.fullstack ?? null} title="Dev test of this request" saved={refresh} />}
@@ -533,6 +549,7 @@ const Page = ({ data, reload }: { data: Answer; reload: () => Promise<void> }) =
       )}
       {open === 'wait' && <Waits ticket={item.ticket ?? ''} wait={wait ?? null} run={must} onClose={() => setOpen(null)} />}
       {reading && <JobAnswer job={allJobs.find((candidate) => candidate.id === reading) ?? null} onClose={() => setReading(null)} />}
+      {open === 'rename-ticket' && item.ticket && <RenameSheet ticket={item.ticket} name={title} linearTitle={item.title} onClose={() => setOpen(null)} />}
       {open === 'rename' && <Ask item={item.id} title="Rename" note="Only its name in this app." label="Name" initial={item.title} go={{ label: 'Rename', run: (title) => must(() => updateWork(item.workId ?? '', { title })) }} onClose={() => setOpen(null)} />}
       {open === 'ticket' && found && <TicketSheet bug={found.bug} job={found.job} fullstack={automation.data?.settings.fullstack ?? null} ask={mustJob} onClose={() => setOpen(null)} />}
       {open === 'hold' && (

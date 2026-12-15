@@ -204,6 +204,8 @@ export const fetchSecureAddress = () => request<{ url: string | null }>('/api/ht
 export const saveLocalState = (entries: Record<string, string>) => request<{ saved: number }>('/api/local-state', { method: 'PUT', ...json({ entries }) })
 export const fetchFavorites = () => request<{ items: Favorite[] }>('/api/favorites')
 export const saveFavorites = (items: Favorite[]) => request<{ items: Favorite[] }>('/api/favorites', { method: 'PUT', ...json({ items }) })
+export const fetchNames = () => request<{ items: Record<string, string> }>('/api/names')
+export const saveNames = (items: Record<string, string>) => request<{ items: Record<string, string> }>('/api/names', { method: 'PUT', ...json({ items }) })
 export const addHubProject = (ticket: string) => request<Hub>('/api/hub/projects', { method: 'POST', ...json({ ticket }) })
 
 export const removeHubProject = (ticket: string) =>

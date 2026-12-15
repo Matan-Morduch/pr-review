@@ -51,6 +51,7 @@ import { endOf, stateFromGithub } from '../src/factory/prOver.ts'
 import { addProject, currentFingerprint, hubNow, loadHub, orderProjects, devtestMailboxView, publicConfig, qaSettings, removeProject, saveDevtestMailbox, saveLinearKey, saveQaCreators, shownHub } from './hub.ts'
 import { loadDesk, markDesk, tagProjectArea } from './desk.ts'
 import { loadFavorites, saveFavorites } from './favorites.ts'
+import { loadNames, saveNames } from './names.ts'
 import { loadTypeIndex } from './typeindex.ts'
 import { afterExplain, EXPLAIN_PAGE_HEADERS, explainKey, isExplainFollowUp, loadExplain, readExplainPage, runExplain, stopExplain } from './explain.ts'
 import { IMPROVE_KEY, loadImprove, markImproveNotes, resetImprove, runImprove, stopImprove } from './improve.ts'
@@ -780,6 +781,8 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/desk/area' && req.method === 'POST') return tagProjectArea(await requireJson(req))
   if (url.pathname === '/favorites' && req.method === 'GET') return loadFavorites()
   if (url.pathname === '/favorites' && req.method === 'PUT') return saveFavorites(await requireJson(req))
+  if (url.pathname === '/names' && req.method === 'GET') return loadNames()
+  if (url.pathname === '/names' && req.method === 'PUT') return saveNames(await requireJson(req))
   if (url.pathname === '/hub/projects' && req.method === 'DELETE') return removeProject(url.searchParams.get('ticket'))
   if (url.pathname === '/explain' && req.method === 'GET') return loadExplain(requireRef(url))
   if (url.pathname === '/explain/run' && req.method === 'POST') return runExplain(requireRef(url), await requireJson(req))
