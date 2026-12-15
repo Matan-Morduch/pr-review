@@ -178,7 +178,6 @@ label.sf-check { flex-wrap: nowrap; }
 .sf-item-head > .sf-back:hover { text-decoration: underline; }
 @media (max-width: 760px) { .sf-item-head:has(> .sf-back) { grid-template: 'back back' 'title title' 'meta menu' 'auto auto' / minmax(0, 1fr) auto; } }
 /* What Ask and Send do, said once where you choose between them. */
-.sf-chat-hint { margin: 0; padding: 0 var(--sp-4); font-size: var(--text-caption); color: var(--muted); }
 /* The offer to make a task that grew into a project of its own. */
 .sf-card.sf-grown { display: flex; gap: var(--sp-16); align-items: center; justify-content: space-between; }
 .sf-grown p { margin: var(--sp-4) 0 0; }

@@ -3520,12 +3520,6 @@ body.drawer-open .app > .banner {
   color: var(--muted);
 }
 
-.composer-caption {
-  margin: var(--sp-4) 0 0;
-  font-size: var(--text-caption);
-  color: var(--muted);
-}
-
 .drawer-nav {
   display: flex;
   flex-direction: column;

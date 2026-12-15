@@ -404,7 +404,8 @@ export const ConsoleTab = ({ review, pr, onBack, focus, onToggleFocus }: Props) 
       <div className="console-input">
         <Composer
           draft={composerDraft}
-          placeholder={busy ? 'Claude is busy: Ask is answered by a copy of it now, Send waits for it' : 'Message Claude about this PR'}
+          placeholder={busy ? 'Claude is busy: Send waits for it, Btw is answered by a copy of it now' : 'Message Claude about this PR'}
+          running={busy}
           onAsk={ask}
           onSend={send}
         />
