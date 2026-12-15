@@ -127,6 +127,7 @@ describe('the check of the whole feature', () => {
     const devtest = (over: Partial<Job>) => job('devtest', 'ANCR-1', over)
     for (const state of ['queued', 'running', 'failed', 'done'] as const) expect(feature({ jobs: [devtest({ state, createdAt: at(10) })] })).toEqual([])
     expect(feature({ jobs: [devtest({ state: 'failed', stopped: true, createdAt: at(10) })] })).toEqual([])
+    expect(feature({ jobs: [devtest({ state: 'failed', stopped: true, action: 'feature-check', by: 'app', createdAt: at(10) })] }), 'one Autopilot started and you stopped').toEqual([])
     expect(feature({ jobs: [devtest({ state: 'running', createdAt: at(90) })] })).toEqual([])
     expect(feature({ jobs: [devtest({ createdAt: at(90) })] })).toHaveLength(1)
     expect(feature({ jobs: [devtest({ subject: 'S1', input: { scope: 'S1' }, createdAt: at(10) })] })).toHaveLength(1)

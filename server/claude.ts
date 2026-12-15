@@ -33,6 +33,7 @@ export interface RunView {
   sessionId: string
   result: string | null
   events: RunEvent[]
+  lastAt?: string
   tier?: Tier
   policy?: string
   cwd?: string
@@ -316,6 +317,7 @@ const follow = ({ key, started, where, host, local, runId, open, firstMode, prom
   let usage: { cost: number; context: number | null } = { cost: 0, context: null }
   const emit = (t: RunEvent['t'], text: string) => {
     const event: RunEvent = { seq: run.events.length, t, text }
+    run.lastAt = new Date().toISOString()
     if (run.events.length < MAX_EVENTS || t === 'done' || t === 'error' || (t === 'text' && PROGRESS_LINE.test(text))) run.events.push(event)
     bump('activity')
     broadcast(key, { type: 'event', runId: run.id, status: run.status, result: run.result, finishedAt: run.finishedAt, event })

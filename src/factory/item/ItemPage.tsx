@@ -7,6 +7,8 @@ import { lastDevtestOf } from '../../hub/improvements'
 import type { Improvement } from '../../hub/improvements'
 import type { JobRequest } from '../../hub/jobs'
 import { openPage } from '../../lib/pageHistory'
+import { openRun, runOfHref } from '../activity/openRun'
+import { StopRun } from '../activity/StopRun'
 import { timeAgo } from '../../lib/time'
 import type { DecisionScope } from '../../work/decisions'
 import type { StepName } from '../../work/work'
@@ -243,8 +245,11 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
   const perform = (action: ItemAction): unknown => {
     const info = action.data ?? {}
     switch (action.do) {
-      case 'open':
+      case 'open': {
+        const run = runOfHref(action.href ?? '')
+        if (run) return openRun(run)
         return action.href?.startsWith('http') ? window.open(action.href, '_blank', 'noreferrer') : openPage(action.href ?? '')
+      }
       case 'answer':
         return document.querySelector(`#cards-${info.scope} .sf-card, [aria-label^='Audit:']`)?.scrollIntoView({ block: 'center' })
       case 'send-answers':
@@ -325,7 +330,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
         if (info.wait) return setOpen('wait')
         return setFocus((times) => times + 1)
       case 'watch':
-        if (info.job) return openPage(`?agent=${encodeURIComponent(info.job)}`)
+        if (info.job) return openRun(`job:${info.job}`)
         return setFocus((times) => times + 1)
       default:
         // A next action this page has no handler for came from a newer build than the one this tab runs.
@@ -492,6 +497,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
         action={
           <>
             {next.more.map((action) => button(action))}
+            {next.action?.do === 'watch' && next.action.data?.job && <StopRun id={`job:${next.action.data.job}`} onStopped={refresh} />}
             {next.action && button(next.action, 'primary')}
           </>
         }

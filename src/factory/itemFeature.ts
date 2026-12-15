@@ -6,7 +6,7 @@ import { type BuildRow, buildRows, mergeMarks, startedMarks } from '../work/buil
 import { sliceSessionStates } from '../work/sessions'
 import { fixTicketOf } from '../work/work'
 import type { BarSegment, Candidate, ChildStage, ItemTone, StackRow } from './itemTypes'
-import { findingsOf, type ItemMarks, lastDevtest, prFactsOf, type WorkFacts, type World } from './itemWorld'
+import { findingsOf, isFeatureDevtest, type ItemMarks, lastDevtest, prFactsOf, type WorkFacts, type World } from './itemWorld'
 import { waitsForRoom, workCandidate } from './itemWork'
 import { prTitleParts, shortPrTitle } from '../lib/prTitle'
 import { stackGraph } from './stackGraph'
@@ -180,6 +180,9 @@ export const updatePlan = (prs: HubPr[]) => restackPlan(prs.map((pr) => (pr.stat
 
 const devtestCandidate = (world: World, project: HubProject, rows: readonly StackRow[]): Candidate | null => {
   const job = lastDevtest(world, project.ticket)
+  const newest = world.jobs.findLast((candidate) => candidate.ticket === project.ticket && isFeatureDevtest(candidate))
+  const done = freshDone(doneOf(rows.map((row) => row.status), project), world.now)
+  if (done && newest?.stopped && newest.state === 'failed') return { who: 'you', stage: 'verify', urgency: 1, tone: 'stopped', what: 'start the dev test again: you stopped it', sub: 'The transcript is kept', at: newest.finishedAt, action: { label: 'Run…', do: 'run-menu' }, more: [{ label: 'Retry', do: 'retry', data: { job: newest.id } }] }
   if (job && (job.state === 'queued' || job.state === 'running')) {
     const byAutopilot = job.action === 'feature-check'
     const sub = [byAutopilot ? 'Autopilot started it' : '', job.state === 'queued' ? 'waiting for its turn' : 'plan, Playwright on demo, report'].filter(Boolean).join(' · ')
@@ -196,7 +199,6 @@ const devtestCandidate = (world: World, project: HubProject, rows: readonly Stac
       return { who: 'you', stage: 'verify', urgency: 2, what, sub: scoreLine(report), at: job.finishedAt, action: { label: 'Open the report', do: 'report', data: { job: job.id } } }
     }
   }
-  const done = freshDone(doneOf(rows.map((row) => row.status), project), world.now)
   const tested = done !== null && job !== null && job.state === 'done' && (job.startedAt ?? job.createdAt) > done.at
   if (!done || tested) return null
   return { who: 'you', stage: 'verify', urgency: 2, what: 'check the whole feature on demo', sub: `All ${done.prs} PRs merged`, at: done.at, action: { label: 'Run…', do: 'run-menu' } }

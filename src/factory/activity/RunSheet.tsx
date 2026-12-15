@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Transcript } from '../../api'
+import type { StepView } from '../../hub/agentSteps'
 import { draftText, writeDraft } from '../../lib/drafts'
 import { openPage } from '../../lib/pageHistory'
 import { useBtw } from '../../lib/useBtw'
@@ -15,6 +16,8 @@ import { PlaceLine } from '../ui/ProjectPath'
 import { usePlaces } from '../usePlaces'
 import { placeOfRunRow } from './runNames'
 import { searchWith, tried, Trouble, useNow } from './parts'
+import { RunStatusHead } from './RunStatusHead'
+import { StopRun } from './StopRun'
 
 interface RunAnswer {
   run: RunRow | null
@@ -22,9 +25,12 @@ interface RunAnswer {
   earlier: number
   result: string | null
   waiting: string | null
+  steps: StepView[] | null
+  lastAt: string | null
+  latest: string
 }
 
-export const RunSheet = ({ id, onChange }: { id: string; onChange: () => unknown }) => {
+export const RunSheet = ({ id, onChange, onClose }: { id: string; onChange: () => unknown; onClose?: () => void }) => {
   const now = useNow(1000)
   const places = usePlaces()
   const { data, error, reload } = useResource<RunAnswer>(`/activity/run?${new URLSearchParams({ id })}`, 3000)
@@ -40,9 +46,11 @@ export const RunSheet = ({ id, onChange }: { id: string; onChange: () => unknown
   const showSession = () => tried(async () => setSession(await call<Transcript>(`/activity/session?${new URLSearchParams({ id })}`)))
   const hasSession = ['job', 'pr'].includes(placeOfRun(id).type)
   const count = session ? session.entries.length : (data?.lines.length ?? 0)
+  const [showLog, setShowLog] = useState(false)
+  const logShown = showLog || session !== null || count === 0
   useEffect(() => {
     if (atEnd.current) box.current?.scrollTo(0, box.current.scrollHeight)
-  }, [count])
+  }, [count, logShown])
   useEffect(() => {
     void call('/activity/seen', { id }).then(onChange, () => undefined)
     // Opening it once is what marks it as read.
@@ -79,7 +87,7 @@ export const RunSheet = ({ id, onChange }: { id: string; onChange: () => unknown
       const { text } = await call<{ text: string | null }>('/activity/take-back', { id })
       if (text) write([text, draft].filter(Boolean).join('\n\n'))
     })
-  const close = () => openPage(searchWith({ run: null }))
+  const close = onClose ?? (() => openPage(searchWith({ run: null })))
   const btw = composerVerbs({ ask: job !== null, add: false, send: true, canAdd: false, running: busy })?.buttons.includes('btw') ?? false
   return (
     <Sheet title={run ? runTitle(run) : 'Run'} wide onClose={close} actions={
@@ -90,11 +98,7 @@ export const RunSheet = ({ id, onChange }: { id: string; onChange: () => unknown
             Retry
           </Btn>
         )}
-        {run?.can.stop && (
-          <Btn look="danger" busyText="Stopping…" onClick={() => act(() => call('/activity/stop', { id }))}>
-            Stop
-          </Btn>
-        )}
+        {run?.can.stop && <StopRun id={id} onStopped={() => Promise.all([reload(), onChange()])} />}
         <Btn onClick={close}>Done</Btn>
       </>
     }>
@@ -103,6 +107,15 @@ export const RunSheet = ({ id, onChange }: { id: string; onChange: () => unknown
         <span className="sf-muted">{run ? <PlaceLine place={placeOfRunRow(run, places)} title={runTitle(run)}>{runDetail(run, now)}</PlaceLine> : data ? 'ended more than a day ago' : 'Loading…'}</span>
       </div>
       <Trouble error={error} />
+      {run && data && <RunStatusHead run={run} steps={data.steps} lastAt={data.lastAt} latest={data.latest} now={now} />}
+      {count > 0 && !session && (
+        <div className="act-foot">
+          <Btn look="ghost" aria-expanded={showLog} onClick={() => setShowLog(!showLog)}>
+            {showLog ? 'Hide tool calls' : `Show tool calls (${run?.tools ?? count})`}
+          </Btn>
+        </div>
+      )}
+      {logShown && (
       <div
         ref={box}
         className="act-lines"
@@ -128,6 +141,7 @@ export const RunSheet = ({ id, onChange }: { id: string; onChange: () => unknown
         {data && count === 0 && <div className="sf-muted">{busy ? 'Claude is starting…' : run?.said || 'Nothing was kept of this run.'}</div>}
         {data?.result && <div className="end">■ {data.result}</div>}
       </div>
+      )}
       {data?.waiting && (
         <div className="sf-card act-foot">
           <span>

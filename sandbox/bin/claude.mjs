@@ -4,7 +4,7 @@ import { changed } from './changes.mjs'
 import { answerTo, push } from './made-up.mjs'
 import { log, readJson, stdin } from './lib.mjs'
 
-// answers.json: [{ match: "regex on the prompt", text: "final answer", make: "order" | "place" | "review", push: {number, name, files}, tools: [{name, input}], delayMs, fail, opens, files }] (opens, files and $1: see changes.mjs)
+// answers.json: [{ match: "regex on the prompt", text: "final answer", make: "order" | "place" | "review", push: {number, name, files}, tools: [{name, input} or {text}], delayMs, fail, opens, files }] (opens, files and $1: see changes.mjs)
 const args = process.argv.slice(2)
 const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined)
 if (!args.includes('-p')) {
@@ -29,7 +29,7 @@ keep({ type: 'user', message: { role: 'user', content: prompt } })
 say({ type: 'system', subtype: 'init', session_id: sessionId })
 for (const tool of reply.tools ?? []) {
   await wait(reply.stepMs ?? 50)
-  const message = { role: 'assistant', content: [{ type: 'tool_use', id: `t-${Math.random().toString(36).slice(2)}`, name: tool.name, input: tool.input ?? {} }] }
+  const message = { role: 'assistant', content: [tool.text ? { type: 'text', text: tool.text } : { type: 'tool_use', id: `t-${Math.random().toString(36).slice(2)}`, name: tool.name, input: tool.input ?? {} }] }
   say({ type: 'assistant', message })
   keep({ type: 'assistant', message })
 }

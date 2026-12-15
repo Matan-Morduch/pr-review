@@ -1,11 +1,13 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { STATUS_LABEL } from '../../hub/hub'
 import { useHub } from '../../hub/useHub'
-import { canGoBack, canGoForward } from '../../lib/pageHistory'
+import { canGoBack, canGoForward, isInAppLink, subscribeToPages } from '../../lib/pageHistory'
 import { keyPressed, useSettings } from '../../lib/settings'
 import { NEW_KINDS } from '../new/newWork'
 import { NewSheet } from '../new/NewSheet'
 import { askedNew, closeNew, openNew, subscribeToNew } from '../new/openNew'
+import { askedRun, closeRun, openRun, runOfHref, subscribeToRun } from '../activity/openRun'
+import { RunSheet } from '../activity/RunSheet'
 import { Toasts } from '../ui/kit'
 import type { WorkItemView } from '../itemTypes'
 import { placesOf, placeText } from '../projectOf'
@@ -30,14 +32,36 @@ const placeEntries: PaletteEntry[] = [
   { id: 'go-keys', title: 'Keyboard shortcuts', words: 'help keys ? change', detail: 'Every key, and change it', href: placeLink('settings', { section: 'keyboard' }), rank: 1 },
 ]
 
+const noChange = () => undefined
+
 // What every page has, with the sidebar or without: ⌘K, New…, back and forward, and the toasts.
 export const useShellTools = (commands: PaletteEntry[]): { openPalette: () => void; overlays: ReactNode } => {
   useSettings()
   const { hub } = useHub()
   const [palette, setPalette] = useState(false)
   const asked = useSyncExternalStore(subscribeToNew, askedNew)
+  const run = useSyncExternalStore(subscribeToRun, askedRun)
   const items = useResource<{ items: WorkItemView[] }>(palette ? '/items' : null)
   useEffect(listenToMacApp, [])
+  useEffect(() => {
+    const stop = subscribeToPages(closeRun)
+    return () => void stop()
+  }, [])
+  useEffect(() => {
+    // Before the page links of pageHistory: a run opens over the page, so closing it leaves him where he was.
+    const onClick = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      const anchor = (event.target as Element | null)?.closest?.('a[href]')
+      if (!(anchor instanceof HTMLAnchorElement) || anchor.target) return
+      const search = isInAppLink(anchor.href, window.location)
+      const run = search === null ? null : runOfHref(search)
+      if (!run) return
+      event.preventDefault()
+      openRun(run)
+    }
+    document.addEventListener('click', onClick, true)
+    return () => document.removeEventListener('click', onClick, true)
+  }, [])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const step = keyPressed('newWork', event) ? () => openNew() : keyPressed('palette', event) ? () => setPalette((open) => !open) : keyPressed('pageBack', event) && canGoBack() ? () => window.history.back() : keyPressed('pageForward', event) && canGoForward() ? () => window.history.forward() : null
@@ -72,6 +96,7 @@ export const useShellTools = (commands: PaletteEntry[]): { openPalette: () => vo
       <>
         {palette && <Palette entries={entries} onClose={() => setPalette(false)} />}
         {asked && <NewSheet {...asked} onClose={closeNew} />}
+        {run && <RunSheet key={run} id={run} onChange={noChange} onClose={closeRun} />}
         <Toasts />
       </>
     ),

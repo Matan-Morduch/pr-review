@@ -5,7 +5,7 @@ import { ciNow } from './ciToday.ts'
 import { askedLast, currentRun, onRunEnd, type RunView, startRun, stopRun } from './claude.ts'
 import { events } from './events.ts'
 import { readProjects, shownHub } from './hub.ts'
-import { agentTranscript, allJobs, dailyRuns, markJobSeen, messageAgent, retryAgent, stopJob, takeWaitingMessage, waitingMessageOf } from './jobs.ts'
+import { agentTranscript, allJobs, dailyRuns, jobSteps, markJobSeen, messageAgent, retryAgent, stopJob, takeWaitingMessage, waitingMessageOf } from './jobs.ts'
 import { allMachines, DEFAULT_MACHINE, hostOfPr, investigationMachine, knownLoads, machineLoads, machineOfProject, placements, shownLoads } from './machines.ts'
 import { runOrchestrator, stopOrchestrator } from './orchestrator.ts'
 import { queuedKeys, queuedRun } from './runQueue.ts'
@@ -14,6 +14,7 @@ import { readTranscript } from './vm.ts'
 import { listWaits } from './waits.ts'
 import { listWork, loadWork, runStep, stopWork, unqueueMessage } from './work.ts'
 import { aboutJob } from '../src/factory/activity/runNames.ts'
+import { latestUpdate } from '../src/factory/activity/runStatus.ts'
 import { placesOf } from '../src/factory/projectOf.ts'
 import { type DailyRow, canOf, type MachineRow, placeOfRun, type RunRow, runWhat, waitsForText } from '../src/factory/activity/activityView.ts'
 import { shortPrTitle } from '../src/lib/prTitle.ts'
@@ -218,7 +219,8 @@ const loadRun = async (id: string) => {
   if (!run && !kept && !answer) throw new HttpError(404, 'This run is no longer kept')
   const waiting = place.type === 'job' ? await waitingMessageOf(place.id) : place.type === 'pr' ? ((await readMessages())[id]?.text ?? null) : place.type === 'work' && !place.team ? ((await loadWork(place.id)).queued ?? []).map((message) => message.text).join('\n\n') || null : null
   const lines = answer ? [{ seq: 0, t: 'text' as const, text: answer }] : (kept?.events ?? []).filter((event) => event.t === 'tool' || event.t === 'text')
-  return { run, lines: lines.slice(-MAX_LINES), earlier: Math.max(0, lines.length - MAX_LINES), result: kept?.status === 'error' ? kept.result : null, waiting }
+  const steps = place.type === 'job' ? await jobSteps(place.id) : null
+  return { run, lines: lines.slice(-MAX_LINES), earlier: Math.max(0, lines.length - MAX_LINES), result: kept?.status === 'error' ? kept.result : null, waiting, steps, lastAt: kept?.lastAt ?? null, latest: latestUpdate(kept?.events ?? []) }
 }
 
 // Every turn of the session, read from the machine. The run itself keeps only its last turn.
