@@ -11,7 +11,7 @@ import { waitsForRoom, workCandidate } from './itemWork'
 import { prTitleParts, shortPrTitle } from '../lib/prTitle'
 import { stackGraph } from './stackGraph'
 import { featureId, workOfTicket } from './ids'
-import { CHECK_WITHIN_MS, prHref, pullId, stageOfPr, viewOfPr } from './stage'
+import { CHECK_WITHIN_MS, isChecked, prHref, pullId, stageOfPr, viewOfPr } from './stage'
 
 
 // A bug's fix belongs to the bug, not to the stack of its feature.
@@ -74,6 +74,7 @@ const prRow = (world: World, project: HubProject, pr: HubPr, slice: string | nul
     title: named.slice === label ? named.text : shortPrTitle(pr.title),
     fullTitle: pr.title,
     mergedAt: pr.mergedAt,
+    checked: pr.state === 'merged' && isChecked(facts, pr.mergedAt),
     repo: pr.repo,
     number: pr.number,
     parent: pr.parent,
