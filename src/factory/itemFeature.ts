@@ -37,18 +37,22 @@ export interface FeatureDone {
 }
 
 // Every row merged: an open PR, or a planned slice that has no PR yet, is a row that is not.
-const doneOf = (statuses: readonly string[], project: HubProject, now: number): FeatureDone | null => {
+const doneOf = (statuses: readonly string[], project: HubProject): FeatureDone | null => {
   const at = project.prs.filter((pr) => pr.state === 'merged').map((pr) => pr.mergedAt ?? '').sort().at(-1) ?? ''
-  if (statuses.length === 0 || statuses.some((status) => status !== 'merged') || now - Date.parse(at) > 7 * CHECK_WITHIN_MS) return null
+  if (statuses.length === 0 || statuses.some((status) => status !== 'merged')) return null
   return { at, prs: statuses.length }
 }
 
-export const wholeFeatureDone = (project: HubProject, work: readonly WorkFacts[], now: number): FeatureDone | null => {
+// The page asks you only for a fresh feature; Autopilot checks a done feature however long it waited in line.
+const ASK_WITHIN_MS = 7 * CHECK_WITHIN_MS
+const freshDone = (done: FeatureDone | null, now: number): FeatureDone | null => (done && now - Date.parse(done.at) <= ASK_WITHIN_MS ? done : null)
+
+export const wholeFeatureDone = (project: HubProject, work: readonly WorkFacts[]): FeatureDone | null => {
   if (isFinished(project)) return null
   const chosen = workOfTicket(work.map((entry) => ({ id: entry.id, ticket: entry.ticket, fixTicket: entry.kind === 'alert' ? fixTicketOf(entry) : null, archived: entry.archived, createdAt: entry.createdAt })), project.ticket)
   const item = work.find((entry) => entry.id === chosen?.id) ?? null
   const prs = stackPrs(project)
-  return doneOf([...prs.map((pr) => pr.status), ...unbuilt(slicesOf(item, project), prs).map(() => 'slice')], project, now)
+  return doneOf([...prs.map((pr) => pr.status), ...unbuilt(slicesOf(item, project), prs).map(() => 'slice')], project)
 }
 
 // The page shows such a feature as Closed, On hold or Waiting, not as a check to run.
@@ -192,7 +196,7 @@ const devtestCandidate = (world: World, project: HubProject, rows: readonly Stac
       return { who: 'you', stage: 'verify', urgency: 2, what, sub: scoreLine(report), at: job.finishedAt, action: { label: 'Open the report', do: 'report', data: { job: job.id } } }
     }
   }
-  const done = doneOf(rows.map((row) => row.status), project, world.now)
+  const done = freshDone(doneOf(rows.map((row) => row.status), project), world.now)
   const tested = done !== null && job !== null && job.state === 'done' && (job.startedAt ?? job.createdAt) > done.at
   if (!done || tested) return null
   return { who: 'you', stage: 'verify', urgency: 2, what: 'check the whole feature on demo', sub: `All ${done.prs} PRs merged`, at: done.at, action: { label: 'Run…', do: 'run-menu' } }

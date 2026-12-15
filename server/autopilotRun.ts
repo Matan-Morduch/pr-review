@@ -69,7 +69,7 @@ const policyFor = async (project: string, store: AutopilotStore): Promise<{ poli
 const featureDoneOf = async (project: string) => {
   const [hub, { items }, marks, waits] = await Promise.all([loadHub(false), listWork(true), readMarks(), activeWaits()])
   const found = hub.projects.find((candidate) => candidate.ticket === project)
-  return found && !featureLeftAlone(project, marks, waits) ? wholeFeatureDone(found, items, Date.now()) : null
+  return found && !featureLeftAlone(project, marks, waits) ? wholeFeatureDone(found, items) : null
 }
 
 const candidatesFor = async (project: string, policy: Policy): Promise<Candidate[]> => {
