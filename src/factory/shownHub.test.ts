@@ -1,18 +1,18 @@
-import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { sandboxEnv, sandboxFetch } from '../../server/sandbox/prepare.ts'
+import { seededBox, seedOnce } from '../../server/sandbox/seededBox.ts'
 
 const file = (root: string, name: string) => path.join(root, 'data', name)
 let root: string
 let answersNow: () => void
 let asked = 0
 
+// Seeding runs git about 25 times, which takes many seconds on a busy machine.
+beforeAll(() => void seedOnce(), 60_000)
 beforeEach(() => {
-  root = path.join(mkdtempSync(path.join(tmpdir(), 'shown-hub-')), 'box')
-  execFileSync(process.execPath, ['sandbox/seed.mjs', root], { stdio: 'ignore' })
+  root = seededBox('shown-hub-')
   vi.stubEnv('PR_REVIEW_DATA_DIR', path.join(root, 'data'))
   vi.stubEnv('PR_REVIEW_SANDBOX', root)
   for (const [name, value] of Object.entries(sandboxEnv({ LANG: 'C' }, root, path.resolve('sandbox/bin'), path.dirname(process.execPath)))) vi.stubEnv(name, value)

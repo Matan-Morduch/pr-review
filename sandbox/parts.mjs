@@ -44,7 +44,10 @@ export const edited = (file, before, after) => {
   return { path: file, status: 'modified', patch: `@@ -1,${before.length} +1,${after.length} @@\n${lines.join('\n')}`, content: `${after.join('\n')}\n` }
 }
 
-export const gitIn = (root) => (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { stdio: 'ignore', env: { PATH: '/usr/bin:/bin', HOME: root, GIT_AUTHOR_NAME: 'Sandbox', GIT_AUTHOR_EMAIL: 'sandbox@example.com', GIT_COMMITTER_NAME: 'Sandbox', GIT_COMMITTER_EMAIL: 'sandbox@example.com' } })
+const gitEnv = (root) => ({ PATH: '/usr/bin:/bin', HOME: root, GIT_AUTHOR_NAME: 'Sandbox', GIT_AUTHOR_EMAIL: 'sandbox@example.com', GIT_COMMITTER_NAME: 'Sandbox', GIT_COMMITTER_EMAIL: 'sandbox@example.com' })
+export const gitIn = (root) => (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { stdio: 'ignore', env: gitEnv(root) })
+// One git process for many refs: a process each made seeding slow on a busy machine.
+const refsIn = (root) => (cwd, lines) => execFileSync('git', ['-C', cwd, 'update-ref', '--stdin'], { input: lines.map((line) => `${line}\n`).join(''), stdio: ['pipe', 'ignore', 'ignore'], env: gitEnv(root) })
 
 // A repository with these branches, and a clone of it on every machine.
 export const machineClones = (root, branches, hosts = ['dev-vm', 'anchor-mac', 'homebox']) => {
@@ -55,11 +58,12 @@ export const machineClones = (root, branches, hosts = ['dev-vm', 'anchor-mac', '
   writeFileSync(path.join(origin, 'README.md'), 'A made-up repository.\n')
   git(origin, 'add', '-A')
   git(origin, 'commit', '-qm', 'First commit')
-  for (const branch of branches) git(origin, 'branch', branch)
+  const refs = refsIn(root)
+  refs(origin, branches.map((branch) => `create refs/heads/${branch} master`))
   for (const host of hosts) {
     const home = path.join(root, 'home', host)
     mkdirSync(path.join(home, 'wt'), { recursive: true })
     execFileSync('git', ['clone', '-q', origin, path.join(home, 'mono')], { stdio: 'ignore' })
   }
-  return { git, worktree: (host, branch, folder) => git(path.join(root, 'home', host, 'mono'), 'worktree', 'add', '-q', '-B', branch, path.join(root, 'home', host, 'wt', folder), `origin/${branch}`) }
+  return { git, pointAtMaster: (names) => refs(origin, names.map((name) => `update ${name} master`)), worktree: (host, branch, folder) => git(path.join(root, 'home', host, 'mono'), 'worktree', 'add', '-q', '-B', branch, path.join(root, 'home', host, 'wt', folder), `origin/${branch}`) }
 }

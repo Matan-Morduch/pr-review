@@ -50,12 +50,15 @@ describe('timeAgo', () => {
   })
 })
 
+// Shiki gives up on a line after 500 ms, which a busy machine reaches.
+const NO_TIME_LIMIT = 0
+
 describe('highlight', () => {
   const BLUE = 'color:#6CB6FF'
   const RED = 'color:#F47067'
   const htmlOf = async (code: string, language: string | null) => {
     const { lines } = parsePatch(`@@ -1 +1 @@\n+${code}`)
-    return (await highlightLines(lines, language)).get(0) ?? ''
+    return (await highlightLines(lines, language, NO_TIME_LIMIT)).get(0) ?? ''
   }
 
   it('maps paths to languages', () => {
@@ -68,7 +71,7 @@ describe('highlight', () => {
 
   it('highlights every line once, old and new side separately, and escapes html', async () => {
     const { lines } = parsePatch('@@ -1,2 +1,2 @@\n package a\n-var x = "<b>"\n+var y = "<i>"')
-    const html = await highlightLines(lines, 'go')
+    const html = await highlightLines(lines, 'go', NO_TIME_LIMIT)
     expect(html.size).toBe(3)
     expect(html.get(0)).toContain(RED)
     expect(html.get(1)).toContain('&lt;b&gt;')
@@ -94,7 +97,7 @@ describe('member names are not links', () => {
   const pattern = symbolPattern(['ServiceKey'])!
   const linkedLine = async (code: string[], language: string, line: number) => {
     const { lines } = parsePatch(`@@ -0,0 +1,${code.length} @@\n${code.map((text) => `+${text}`).join('\n')}`)
-    return linkSymbols((await highlightLines(lines, language)).get(line) ?? '', pattern)
+    return linkSymbols((await highlightLines(lines, language, NO_TIME_LIMIT)).get(line) ?? '', pattern)
   }
   const links = (html: string) => html.split('class="drill"').length - 1
 

@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { sandboxEnv, sandboxFetch } from '../../server/sandbox/prepare.ts'
 import type { Job } from '../hub/jobs'
 
@@ -32,12 +32,13 @@ let timers: typeof import('../../server/timers.ts')
 let work: typeof import('../../server/work.ts')
 
 const rows = async () => {
-  await new Promise((resolve) => setTimeout(resolve, 1600))
+  vi.setSystemTime(Date.now() + 1600)
   const view = await inbox.loadInbox()
   return [...view.blocked, ...view.fresh]
 }
 
 beforeAll(async () => {
+  vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true })
   execFileSync(process.execPath, ['sandbox/seed.mjs', root], { stdio: 'ignore' })
   vi.stubEnv('PR_REVIEW_DATA_DIR', path.join(root, 'data'))
   vi.stubEnv('PR_REVIEW_SANDBOX', root)
@@ -51,6 +52,7 @@ beforeAll(async () => {
   await import('../../server/automation.ts')
   await inbox.loadInbox()
 }, 60_000)
+afterAll(() => void vi.useRealTimers())
 afterEach(() => {
   mend.forEach((undo) => undo())
   mend = []
