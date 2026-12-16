@@ -1,6 +1,7 @@
 // The PR page says one thing about where you are, and fits a phone.
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { answers } from '../answers.mjs'
 import { startFlow } from '../factory/scene.mjs'
 
 const { page, scene, go, api, finish } = await startFlow('kept-pr-page')
@@ -37,6 +38,27 @@ await scene('A teammate’s PR: Order, Start on a machine, and the steps come wi
   await page.getByRole('button', { name: /^Start on / }).click({ timeout: 20_000 })
   await button('Viewed, next step', bar).waitFor({ timeout: 40_000 })
   is(await page.getByRole('dialog', { name: 'Claude session' }).count(), 0, 'session panels over the bar')
+})
+
+answers([{ match: '^From now on you are the Claude session of pull request', text: 'I am the session of this PR now.', delayMs: 3000 }])
+const refused = async () => page.getByText('Claude is already working on this PR').count()
+
+await scene('Order, then Fork from the feature lead: the order waits for the fork instead of being refused', async () => {
+  await go('/?pr=14739')
+  await button('Order the review', bar).click()
+  await button('Fork from the feature lead').click({ timeout: 20_000 })
+  await button('Viewed, next step', bar).waitFor({ timeout: 40_000 })
+  is(await refused(), 0, 'refusals shown')
+})
+
+await scene('Fork from the feature lead, then Order before the copy is ready: the order waits for the fork', async () => {
+  await go('/?pr=14738')
+  await page.locator('.pr-chip > button').first().click()
+  await button('Fork from the feature lead').click({ timeout: 20_000 })
+  await page.locator('.pr-top-text').click()
+  await button('Order the review', bar).click()
+  await button('Viewed, next step', bar).waitFor({ timeout: 40_000 })
+  is(await refused(), 0, 'refusals shown')
 })
 
 await scene('On a phone nothing is wider than the screen, and the steps can be opened', async () => {

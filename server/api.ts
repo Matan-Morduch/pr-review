@@ -308,8 +308,8 @@ const forkPrFromLead = async (ref: PrRef) => {
   if (!tree || !REMOTE_PATH.test(tree) || tree.includes('..')) throw new HttpError(502, created?.error ?? `No checkout of ${pr.headRef} could be made on ${lead.machine.name}`)
   await setPrMachine(ref, { machine: lead.machine.id })
   const target = { cwd: tree, worktree: tree, sessionId: randomUUID(), started: true }
-  startRun(key, { kind: 'chat', prompt: withOrchestratorRule(prForkPrompt(pr, ticket), ticket), path: tree, sessionId: target.sessionId, forkFrom: lead.sessionId, resume: false, host })
-  return { target }
+  const run = startRun(key, { kind: 'chat', prompt: withOrchestratorRule(prForkPrompt(pr, ticket), ticket), path: tree, sessionId: target.sessionId, forkFrom: lead.sessionId, resume: false, host })
+  return { target, run }
 }
 
 const requireJson = async (req: IncomingMessage): Promise<Record<string, unknown>> => {

@@ -1,10 +1,24 @@
 import { createContext, useContext } from 'react'
 
+export interface QueuedOrder {
+  typesFirst: boolean
+  reason: string
+  keep?: boolean
+  fresh?: boolean
+}
+
 export interface QueuedJob {
   id: string
   kind: string
   prompt: string
   text: string
+  order?: QueuedOrder
+}
+
+export const queueOrder = (queue: readonly QueuedJob[], order: QueuedOrder, id: string): QueuedJob[] => {
+  const waiting = queue.find((job) => job.order)
+  const job = { id: waiting?.id ?? id, kind: 'order', prompt: '', text: 'Order the review', order }
+  return waiting ? queue.map((candidate) => (candidate === waiting ? job : candidate)) : [...queue, job]
 }
 
 const KEY = 'pr-review.queue:'

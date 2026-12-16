@@ -101,7 +101,7 @@ export const SessionChip = ({ review, branch, prRef, project, open, onOpen }: Pr
   const forkLead = () => {
     setForkError(null)
     return forkPrFromLead(prRef)
-      .then(({ target: forked }) => review.chooseTarget(forked))
+      .then(({ target: forked, run }) => review.chooseForkedTarget(forked, run.id))
       .catch((failure: unknown) => setForkError(messageOf(failure)))
   }
   const askMachine = machines.loaded && prKnown && target === null && ((prMachine === null && project === null) || changing)

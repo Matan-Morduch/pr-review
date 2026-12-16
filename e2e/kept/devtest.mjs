@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { answers, json } from '../answers.mjs'
+import { answers, json, outward } from '../answers.mjs'
 import { startFlow } from '../factory/scene.mjs'
 
 const file = path.join(process.env.E2E_SANDBOX, 'data', 'improvements.json')
@@ -20,6 +20,48 @@ const { page, scene, see, go, finish } = await startFlow('kept-devtest')
 const dialog = page.getByRole('dialog')
 const request = page.getByRole('region', { name: 'The request' })
 
+const waiting = page.getByRole('region', { name: 'Waiting on you' })
+const ANSWERS = { 'Should a partly paid invoice be returnable?': 'No, refund the paid part first.', 'Who gets the return email?': 'The client and the vendor.' }
+const card = (question) => waiting.locator('li', { hasText: question })
+const box = (question) => waiting.getByLabel(`Your answer to: ${question}`)
+const sendBar = page.getByRole('region', { name: 'Your answers' })
+const is = (found, wanted, what) => {
+  if (found !== wanted) throw new Error(`${what}: expected ${wanted}, found ${found}`)
+}
+
+await scene('Answers to two dev test questions are drafts that stay over a reload; no question has its own Send', async () => {
+  await go('/?item=feature:ANCR-5737')
+  for (const [question, answer] of Object.entries(ANSWERS)) {
+    await card(question).getByRole('button', { name: 'Answer…' }).click()
+    await box(question).fill(answer)
+    is(await card(question).getByRole('button', { name: 'Send', exact: true }).count(), 0, `Send buttons on "${question}"`)
+  }
+  await sendBar.getByRole('button', { name: 'Send 2 answers' }).waitFor()
+  await page.reload()
+  for (const [question, answer] of Object.entries(ANSWERS)) is(await box(question).inputValue(), answer, `draft of "${question}" after a reload`)
+  await sendBar.getByRole('button', { name: 'Send 2 answers' }).waitFor()
+})
+await scene('Cancel drops only the draft of its own question', async () => {
+  const [first, second] = Object.keys(ANSWERS)
+  await card(second).getByRole('button', { name: 'Cancel' }).click()
+  await box(second).waitFor({ state: 'hidden' })
+  await sendBar.getByRole('button', { name: 'Send 1 answer' }).waitFor()
+  is(await box(first).inputValue(), ANSWERS[first], 'the other draft')
+  await card(second).getByRole('button', { name: 'Answer…' }).click()
+  await box(second).fill(ANSWERS[second])
+  await sendBar.getByRole('button', { name: 'Send 2 answers' }).waitFor()
+})
+await scene('Cmd+Enter sends both answers to the lead in one message, and both questions turn answered', async () => {
+  const before = outward().filter((entry) => entry.to === 'claude').length
+  await box(Object.keys(ANSWERS)[0]).press('ControlOrMeta+Enter')
+  for (const [question, answer] of Object.entries(ANSWERS)) await card(question).getByText(`You: ${answer}`).waitFor({ timeout: 15_000 })
+  await sendBar.waitFor({ state: 'hidden' })
+  for (let tries = 0; tries < 40 && outward().filter((entry) => entry.to === 'claude').length === before; tries += 1) await page.waitForTimeout(250)
+  const sent = outward().filter((entry) => entry.to === 'claude').slice(before).filter((entry) => /I answered 2 questions/.test(entry.prompt))
+  is(sent.length, 1, 'messages to the lead with the answers')
+  for (const answer of Object.values(ANSWERS)) if (!sent[0].prompt.includes(answer)) throw new Error(`The message to the lead lacks "${answer}"`)
+  await page.getByLabel('Conversation').getByText(/I answered 2 questions/).first().waitFor({ timeout: 15_000 })
+})
 await scene('A bug of the dev test opens with its whole story', async () => {
   await go('/?item=feature:ANCR-5737')
   await page.getByRole('region', { name: 'Waiting on you' }).getByRole('link', { name: 'Second return shows a blank page' }).click()
