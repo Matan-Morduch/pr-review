@@ -324,6 +324,16 @@ export const firstStep = (kind: WorkKind, { canvas, team, now }: { canvas: boole
   return kind === 'ticket' ? { step: 'design', thenUnderstand: true } : { step: 'design', then: usual }
 }
 
+const CLAUDE_LINK = /https:\/\/(?:[a-z0-9-]+\.)?claude\.ai\/[^\s<>()[\]"']+/gi
+
+export const canvasLinksIn = (text: string): string[] => [
+  ...new Set(
+    [...text.matchAll(CLAUDE_LINK)]
+      .map((match) => cleanLink(match[0].replace(/[.,;:!?]+$/, '')))
+      .filter((url): url is string => url !== null && linkKind(url) === 'canvas'),
+  ),
+]
+
 export const ticketOfLinks = (links: readonly { url: string }[]): string | null => {
   for (const link of links) {
     const match = LINEAR_URL.exec(link.url)

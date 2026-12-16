@@ -30,6 +30,7 @@ import {
   titleFromAnswer,
   withoutTitleLine,
   branchFor,
+  canvasLinksIn,
   cleanLink,
   emptyWork,
   readsLinkFirst,
@@ -356,9 +357,12 @@ export const createWork = async (body: Record<string, unknown>): Promise<WorkVie
   const { machine } = await machineFor(kind, ticket)
   const id = `w-${randomBytes(6).toString('hex')}`
   const typed = typeof body.title === 'string' ? body.title.trim().slice(0, 200) : ''
+  const detail = kind === 'ticket' && ticket ? await loadBugDetail(ticket).catch(() => null) : null
   // Without a title the page would only show the ticket id until Claude has read the ticket.
-  const title = typed || (kind === 'ticket' && ticket ? ((await loadBugDetail(ticket).catch(() => null))?.title ?? '') : '')
-  const item: WorkItem = { ...emptyWork(id, kind, machine.id, at), title, ticket: kind === 'ticket' ? ticket : null, links, notes, notesAt: notes ? at : null }
+  const title = typed || (detail?.title ?? '')
+  // Only the team machine can open a claude.ai design, and it is sent there only for a canvas link of the work itself.
+  const designs = canvasLinksIn(detail?.description ?? '').filter((url) => !links.some((link) => link.url === url)).map((url) => ({ url, kind: 'canvas' as const, addedAt: at, sentAt: null }))
+  const item: WorkItem = { ...emptyWork(id, kind, machine.id, at), title, ticket: kind === 'ticket' ? ticket : null, links: [...links, ...designs], notes, notesAt: notes ? at : null }
   await mkdir(WORK_DIR, { recursive: true })
   await writeJson(itemFile(id), item)
   return viewOf(item)

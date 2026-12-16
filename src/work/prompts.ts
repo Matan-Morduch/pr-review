@@ -78,6 +78,8 @@ export const understandPrompt = (item: WorkItem, designDir: string | null) =>
   ].join('\n')
 
 const QJSON = '{"key": "1", "label": "", "detail": ""}'
+// A question the ticket already answers costs Matan a round trip and reads as if the ticket was never read.
+const TICKET_DECIDES = 'The ticket is Matan’s product decision. Before you keep a question, look for its answer in the ticket’s description and comments: do not ask what the ticket already answers, even when today’s code works differently (changing the code is the work), and write that answer into the spec instead. Ask only where the ticket says nothing, or where two of its parts truly contradict each other. In each question’s evidence, quote the ticket lines you checked, or say that the ticket says nothing about it.'
 
 const IDEA_SECTIONS = ['Goal: one line', 'Why: the problem, with the numbers that show it', 'Today: how it works now (a table is fine where it helps)', 'Proposal', 'Keep / Change / Drop', 'Decided: each settled question with the answer and why', 'Next step'].map((section) => `## ${section}`).join(', ')
 
@@ -127,6 +129,7 @@ export const specifyPrompt = (item: WorkItem, ideaPath: string | null = null) =>
       : []),
     `Run the Spec Kit specify step for ${item.ticket ?? 'this work'} in your worktree. Pick the right spec root by the repo's rules: go/, packages/frontend, a node-services/* package, or features/<name>/ when it spans packages. Follow that root's .specify setup and its hooks.`,
     'Then run the clarify step, but do not answer the questions yourself and do not ask them interactively: Matan answers them in the app. Find at most 5 questions that change what gets built. For each give up to 3 options, your recommended option, why it matters, and the evidence (ticket, design board, Slack, code).',
+    TICKET_DECIDES,
     ANSWER_LAST,
     '{"specDir": "go/specs/<folder>", "questions": [{"id": "q1", "question": "", "why": "", "options": [{"key": "1", "label": "", "detail": ""}], "recommended": "1", "evidence": "", "board": null}]}',
   ].join('\n')
@@ -136,6 +139,7 @@ export const answerPrompt = (questions: readonly Question[], answers: readonly A
     'Step: clarify answers from Matan.',
     answersText(questions, answers),
     'Write each answer into the spec the way the Spec Kit clarify step does (the Clarifications section and the requirements it changes). Use Matan’s own words where Matan wrote an own answer. If an answer raises a new question, or a question is still open, list it; otherwise return an empty list.',
+    TICKET_DECIDES,
     ANSWER_LAST,
     '{"questions": [{"id": "q6", "question": "", "why": "", "options": [{"key": "1", "label": "", "detail": ""}], "recommended": "1", "evidence": "", "board": null}]}',
   ].join('\n')
@@ -146,6 +150,7 @@ export const clarifyAgainPrompt = (questions: readonly Question[], answers: read
     `The questions as they stand:\n${answersText(questions, answers)}`,
     'Run the Spec Kit clarify step again, without answering for Matan and without asking interactively. Treat every decision Matan made in this conversation as settled. Do not change the spec: Matan writes the answers into it from the app.',
     'Return every question that is still open, at most 5. Keep the id and the exact wording of a question that is unchanged, so its answer stays. Give a question whose meaning changed a new wording under the same id. Give a new question a new id (the next unused qN). Leave out every question that is settled. For each give up to 3 options, your recommended option, why it matters and the evidence. In the text before the JSON, say in a few lines which questions you dropped and why, and what is new.',
+    TICKET_DECIDES,
     ANSWER_LAST,
     '{"questions": [{"id": "q6", "question": "", "why": "", "options": [{"key": "1", "label": "", "detail": ""}], "recommended": "1", "evidence": "", "board": null}]}',
   ].join('\n')
