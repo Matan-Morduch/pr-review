@@ -30,19 +30,17 @@ import { FeatureCheckAsk } from '../FeatureCheckAsk'
 import { Audits, Cards } from './Cards'
 import { Chat, type ItemChat } from './Chat'
 import { WaitingOnYou } from './WaitingOnYou'
-import { undoEvent } from '../AskNextTime'
 import { CloseSheet } from './CloseSheet'
 import { BugPrs } from './BugPrs'
-import { Context } from './Context'
 import { DocsSheet } from './Docs'
 import { SinceLine } from './SinceLine'
 import { HandOver } from './HandOver'
 import { AlertCard, DraftSheet, FindingCard, IdeaSoFar, TaskPlan } from './Kinds'
 import { AlertFacts } from './AlertFacts'
 import { lastRun } from './lastRun'
-import { JobAnswer } from './JobAnswer'
 import { Machines } from './Machines'
-import { PlanAgain, Reading } from './ReadingPanel'
+import { PlanAgain, TicketCard } from './ReadingPanel'
+import { hasDocs } from './reading'
 import { BugStory, TicketSheet } from './BugStory'
 import { Report } from './Report'
 import { clearNote, Note, noteOf, takesNote, withNote } from './Note'
@@ -52,7 +50,6 @@ import { askedByNext, questionCards } from './openQuestion'
 import { Request } from './Request'
 import { Sessions } from './Sessions'
 import { Stack } from './Stack'
-import { Timeline } from './Timeline'
 import { Waits } from './Waits'
 import { readKept, saveKept } from './store'
 import { NOWHERE } from '../projectOf'
@@ -189,7 +186,6 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
   const [wide, setWide] = useState(false)
   const [focus, setFocus] = useState(0)
   const [answering, setAnswering] = useState(show === 'question' ? 1 : 0)
-  const [reading, setReading] = useState<string | null>(null)
   const [revertPr, setRevertPr] = useState('')
   const [failure, setFailure] = useState<string | null>(null)
   const refresh = async () => void (await Promise.all([reload(), work.reload(), jobs.reload(), automation.reload(), waits.reload()]))
@@ -268,13 +264,8 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
         return setUpdating(true)
       case 'run-menu':
         return setOpen('run')
-      case 'context': {
-        if (item.kind === 'feature') return setOpen('docs-link')
-        const box = document.getElementById('context')
-        if (box instanceof HTMLDetailsElement) box.open = true
-        box?.scrollIntoView({ block: 'center' })
-        return box?.querySelector<HTMLInputElement>('input[aria-label="Add a link"]')?.focus()
-      }
+      case 'context':
+        return setOpen('docs-link')
       case 'report':
         return document.getElementById('report')?.scrollIntoView({ block: 'start' })
       case 'fix':
@@ -382,14 +373,12 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       <button type="button" onClick={() => setOpen('sessions')}>
         Sessions
       </button>
-      {item.kind === 'feature' && (
-        <>
-          <button type="button" onClick={() => setOpen('docs')}>
-            Docs…
-          </button>
-          <a href={historyLink(item.id)}>History ({timeline.length})</a>
-        </>
+      {hasDocs(item.ticket, view ?? null) && (
+        <button type="button" onClick={() => setOpen('docs')}>
+          Docs…
+        </button>
       )}
+      <a href={historyLink(item.id)}>History ({timeline.length})</a>
       {(item.ticket || item.title) && (
         <button type="button" onClick={() => void told(() => copyText(`${item.ticket ? `[${item.ticket}](${item.ticketUrl}) ` : ''}${item.title}`).then(() => showToast('Copied for Linear')))}>
           Copy for Linear
@@ -514,7 +503,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
         }
       />
       {!improvement && takesNote(next) && <Note item={item.id} />}
-      {item.kind === 'feature' && <SinceLine item={item.id} rows={timeline} />}
+      <SinceLine item={item.id} rows={timeline} />
       <Trouble error={failure} />
       <Trouble error={item.error} />
       {item.kind !== 'feature' && <OpenQuestions questions={questionCards(item.questions, { list: false, asks: askedByNext(next, item.questions) !== null, open: answering > 0 })} list={false} saved={refresh} opened={answering} />}
@@ -586,16 +575,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       <Stack item={item} act={perform} updating={updating} setUpdating={setUpdating} />
       {report && owner && <Report job={report} jobs={allJobs} project={owner} saved={refresh} />}
       {tested?.state === 'done' && owner && <Report job={tested} jobs={allJobs} project={owner} title="Dev test of this request" saved={refresh} />}
-      {item.kind !== 'feature' && <Reading ticket={item.ticket} work={view} inline={item.kind === 'bug' && !finding && !item.workId} />}
-      {view && item.kind !== 'feature' && <Context key={view.id} work={view} act={run} />}
-      {item.kind !== 'feature' && (
-        <Timeline
-          rows={timeline}
-          read={setReading}
-          act={perform}
-          undo={(row) => run(() => undoEvent(row.undo ?? '', row.policy))}
-        />
-      )}
+      {item.kind === 'bug' && item.ticket && !finding && !item.workId && <TicketCard ticket={item.ticket} work={view} />}
     </div>
   )
   return (
@@ -622,7 +602,6 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
         </Sheet>
       )}
       {open === 'wait' && <Waits ticket={item.ticket ?? ''} wait={wait ?? null} run={must} onClose={() => setOpen(null)} />}
-      {reading && <JobAnswer job={allJobs.find((candidate) => candidate.id === reading) ?? null} onClose={() => setReading(null)} />}
       {open === 'rename-ticket' && item.ticket && <RenameSheet ticket={item.ticket} name={title} linearTitle={item.title} onClose={() => setOpen(null)} />}
       {open === 'rename' && <Ask item={item.id} title="Rename" note="Only its name in this app." label="Name" initial={item.title} go={{ label: 'Rename', run: (title) => must(() => updateWork(item.workId ?? '', { title })) }} onClose={() => setOpen(null)} />}
       {open === 'ticket' && found && <TicketSheet bug={found.bug} job={found.job} fullstack={automation.data?.settings.fullstack ?? null} ask={mustJob} onClose={() => setOpen(null)} />}

@@ -11,6 +11,14 @@ const BUG = 'ANCR-9112'
 const FIX = 14790
 const next = page.locator('.sf-next').first()
 const dialog = page.getByRole('dialog')
+// The timeline is in Activity: History in ⋯ opens it for this item.
+const history = async (check) => {
+  const back = page.url()
+  await page.getByRole('button', { name: 'More for this item' }).click()
+  await page.getByRole('link', { name: /^History \(\d+\)$/ }).click()
+  await check()
+  await page.goto(back)
+}
 const row = (text) => page.locator('.sf-row').filter({ hasText: text }).first()
 const fenced = (value) => `Done.\n\n\`\`\`json\n${JSON.stringify(value)}\n\`\`\``
 const ago = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString()
@@ -74,9 +82,11 @@ await scene('The fix merged, but the check on demo failed', async () => {
   await tick('jobs')
   await done('verify', String(FIX))
   await go(`/?item=bug:${BUG}`)
-  const failed = page.getByRole('list', { name: 'Timeline' }).locator('.sf-row').filter({ hasText: 'Check on demo failed' })
-  await failed.getByText(/3-decimal currencies still round up.*failing case: Late fee of a 3-decimal currency/).waitFor()
-  await failed.getByRole('link', { name: 'Watch the video' }).waitFor()
+  await history(async () => {
+    const failed = page.getByRole('list', { name: 'Timeline' }).locator('.sf-row').filter({ hasText: 'Check on demo failed' })
+    await failed.getByText(/3-decimal currencies still round up.*failing case: Late fee of a 3-decimal currency/).waitFor()
+    await failed.getByRole('link', { name: 'Watch the video' }).waitFor()
+  })
 })
 
 await scene('That drops "Open a draft fix PR" back to Ask me', async () => {

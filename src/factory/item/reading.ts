@@ -17,6 +17,8 @@ export const readingOf = (ticket: string | null, work: WorkView | null): Reading
   ...(work?.check ? [{ id: 'check' as const, label: work.check.status === 'differs' ? `Spec check · ${count(work.check.differences.length, 'difference')}` : 'Spec check' }] : []),
 ]
 
+export const hasDocs = (ticket: string | null, work: WorkView | null): boolean => ticket !== null || work !== null
+
 export interface PlanStep {
   step: StepName
   title: string
