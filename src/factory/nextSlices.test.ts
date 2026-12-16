@@ -17,6 +17,7 @@ it('asks the lead again only every half hour while no machine has room or its ru
       throw new Error('the machine does not answer')
     },
     mayStart: async () => true,
+    byItself: async () => true,
     hasRoom: async () => true,
     noRoom: async () => undefined,
     started: async () => undefined,
@@ -37,7 +38,7 @@ it('asks the lead again only every half hour while no machine has room or its ru
 
 const deps = (over: Partial<Parameters<typeof createNextSlices>[0]> = {}) => {
   const started: string[] = []
-  return { started, tick: createNextSlices({ items: async () => [item()], start: async (id, slices) => void started.push(`${id}:${slices.join()}`), mayStart: async () => true, hasRoom: async () => true, noRoom: async () => undefined, started: async () => undefined, clock: () => 0, ...over }) }
+  return { started, tick: createNextSlices({ items: async () => [item()], start: async (id, slices) => void started.push(`${id}:${slices.join()}`), mayStart: async () => true, byItself: async () => true, hasRoom: async () => true, noRoom: async () => undefined, started: async () => undefined, clock: () => 0, ...over }) }
 }
 
 it('starts nothing over the daily cap or budget, or while no machine has room', async () => {
@@ -68,4 +69,15 @@ it('does not retry a slice for ever: after five tries it waits for you', async (
   const { started, tick } = deps({ items: async () => [item({ launch: { mode: 'herdr', parallel: 2, started: ['S1', 'S2'], at: '', autoStarts: { S1: 5 } } })] })
   await tick()
   expect(started).toEqual([])
+})
+
+it('starts by itself only the builds whose Autopilot row says By itself; Ask me and Never leave them to you', async () => {
+  const builds = [item(), { ...item(), id: 'w-bbbbbbbb' }]
+  const roomless: string[] = []
+  const { started, tick } = deps({ items: async () => builds, byItself: async ({ id }) => id === 'w-bbbbbbbb', noRoom: async (id) => void roomless.push(id) })
+  await tick()
+  expect(started).toEqual(['w-bbbbbbbb:S1'])
+  const asked = deps({ byItself: async () => false, hasRoom: async () => false, noRoom: async (id) => void roomless.push(id) })
+  await asked.tick()
+  expect([...asked.started, ...roomless]).toEqual([])
 })

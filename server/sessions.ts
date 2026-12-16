@@ -83,20 +83,22 @@ const opening = new Map<string, string[]>()
 
 export const openingSessions = (id: string): string[] => opening.get(id) ?? []
 
-export const openSessions = async (requests: readonly SessionRequest[], id?: string): Promise<OpenedSession[]> => {
+// `prepare` runs once per machine before its first session opens, for files the session needs there.
+export const openSessions = async (requests: readonly SessionRequest[], id?: string, prepare?: (host: string) => Promise<unknown>): Promise<OpenedSession[]> => {
   if (requests.length === 0) return []
   if (id) opening.set(id, requests.map((request) => request.name))
   try {
-    return await openEach(requests)
+    return await openEach(requests, prepare)
   } finally {
     if (id) opening.delete(id)
   }
 }
 
-const openEach = async (requests: readonly SessionRequest[]): Promise<OpenedSession[]> => {
+const openEach = async (requests: readonly SessionRequest[], prepare?: (host: string) => Promise<unknown>): Promise<OpenedSession[]> => {
   const machines = await allMachines()
   const loads = await machineLoads(REPO, true).then((found) => found.loads)
   const opened: OpenedSession[] = []
+  const prepared = new Set<string>()
   for (const request of requests) {
     const at = new Date().toISOString()
     const place = placeSession(request.machine, loads, machines)
@@ -104,6 +106,10 @@ const openEach = async (requests: readonly SessionRequest[]): Promise<OpenedSess
     if (!machine) {
       opened.push({ name: request.name, machine: request.machine, branch: request.branch, at, error: 'no machine has herdr running and room for a new session' })
       continue
+    }
+    if (prepare && !prepared.has(machine.host)) {
+      prepared.add(machine.host)
+      await prepare(machine.host).catch((error: unknown) => console.error(`[pr-review] could not prepare ${machine.name} for ${request.name}`, error))
     }
     const result = await runRemoteNode<{ path?: string; error?: string }>(OPEN_SCRIPT, { repo: REPO, ...request, deny: policyIsOn(process.env.PR_REVIEW_RUN_POLICY) ? denyRules(policyOf('herdr-session')) : [] }, machine.host, OPEN_TIMEOUT_MS).catch((error: unknown) => ({ error: error instanceof Error ? error.message.split('\n')[0].slice(0, 200) : 'ssh failed' }))
     opened.push({ name: request.name, machine: machine.id, branch: request.branch, at, ...(result.error ? { error: result.error } : {}), ...(place.moved ? { moved: place.moved } : {}) })

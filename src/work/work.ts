@@ -206,6 +206,8 @@ export interface WorkItem {
   step: StepState | null
   design: DesignBoard[]
   designReadAt: string | null
+  // You updated the spec to the design, or kept it as it was, after this read.
+  specSyncedAt?: string | null
   understand: Understand | null
   specDir: string | null
   questions: Question[]
@@ -790,8 +792,40 @@ const isSameLink = (one: string, other: string): boolean => one === other || (sl
 export const alertToReuse = <T extends { kind: string; archived: boolean; links: readonly { url: string }[] }>(items: readonly T[], link: string): T | null =>
   items.find((item) => item.kind === 'alert' && !item.archived && item.links.some((entry) => isSameLink(entry.url, link))) ?? null
 
-export const readsLinkFirst = (item: Pick<WorkItem, 'kind' | 'links' | 'designReadAt'>, step: StepName, hasTeam: boolean): boolean =>
-  (item.kind === 'idea' || item.kind === 'task') && step !== 'design' && hasTeam && item.designReadAt === null && item.links.some((link) => link.kind === 'canvas')
+const PLANNING_STEPS: ReadonlySet<StepName> = new Set(['understand', 'specify', 'plan', 'split'])
+
+const triedSince = (item: Pick<WorkItem, 'links' | 'designReadAt' | 'messages'>): boolean => {
+  const newest = item.links.filter((link) => unreadDesign(item).includes(link.url)).reduce((latest, link) => (link.addedAt > latest ? link.addedAt : latest), '')
+  const tried = item.messages.findLast((message) => message.role === 'claude' && message.step === 'design')?.at
+  return tried !== undefined && tried >= newest
+}
+
+export const readsLinkFirst = (item: Pick<WorkItem, 'kind' | 'links' | 'designReadAt' | 'messages'> & { launch?: WorkItem['launch'] }, step: StepName, hasTeam: boolean): boolean => {
+  if (!hasTeam || step === 'design') return false
+  if (item.kind === 'ticket') return PLANNING_STEPS.has(step) && !item.launch && unreadDesign(item).length > 0 && !triedSince(item)
+  return (item.kind === 'idea' || item.kind === 'task') && item.designReadAt === null && item.links.some((link) => link.kind === 'canvas')
+}
+
+// What runs after a design read. A read that ends without boards still goes on, but never asks for the read again.
+export const afterDesignRead = (item: Pick<WorkItem, 'kind' | 'understand' | 'launch'>, payload: { thenUnderstand?: unknown; then?: unknown }, read: boolean): Record<string, unknown> | null => {
+  const then = payload.thenUnderstand === true ? { step: 'understand' } : typeof payload.then === 'object' && payload.then !== null ? (payload.then as Record<string, unknown>) : null
+  if (read && item.kind === 'ticket' && item.understand !== null && !item.launch && then?.step !== 'ask') return { step: 'understand', designTried: true, ...(then?.guided === true ? { guided: true } : {}) }
+  return then && { ...then, designTried: true }
+}
+
+const wroteBefore = (item: Pick<WorkItem, 'messages'>, step: StepName, at: string) => item.messages.some((message) => message.role === 'claude' && message.step === step && !message.failed && message.at < at)
+
+// A spec written before the design was read is out of date until you update it or keep it.
+export const staleAfterDesign = (item: Pick<WorkItem, 'kind' | 'launch' | 'designReadAt' | 'specDir' | 'specSyncedAt' | 'messages'>): 'spec' | 'plan' | null => {
+  const read = item.designReadAt
+  if (item.kind !== 'ticket' || item.launch || !read || !item.specDir || (item.specSyncedAt ?? '') >= read || !wroteBefore(item, 'specify', read)) return null
+  return wroteBefore(item, 'plan', read) ? 'plan' : 'spec'
+}
+
+export const syncSpecText = (stale: 'spec' | 'plan', specDir: string): string =>
+  stale === 'plan'
+    ? `The design was read after you wrote the spec and the plan. Read the design boards (the design note below says where) and update the spec, the plan and the tasks in ${specDir} so they match the boards. Do not build anything. Then tell me in a few lines what changed, or that nothing had to.`
+    : `The design was read after you wrote the spec. Read the design boards (the design note below says where) and update the spec in ${specDir} so it matches the boards. Do not build anything. Then tell me in a few lines what changed, or that nothing had to.`
 
 export const unreadDesign = (item: Pick<WorkItem, 'links' | 'designReadAt'>): string[] =>
   item.links.filter((link) => link.kind === 'canvas' && (item.designReadAt === null || link.addedAt > item.designReadAt)).map((link) => link.url)

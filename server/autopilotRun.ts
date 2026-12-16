@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { actingAs } from './actor.ts'
 import { automationState, onBugsPolled, pollProject, projectSwitch, setSwitch } from './automation.ts'
-import { type AutopilotStore, changeAutopilot, changedPolicy, cleanHours, cleanLimits, dropToAsk, isPaused, limitNews, missedNow, noteRun, policyOfProject, readAutopilot, saveSetup, todaysCount } from './autopilot.ts'
+import { startSlices } from './nextSlices.ts'
+import { slicesAsk, buildProjectOf } from '../src/factory/nextSlicesAsk.ts'
+import { type AutopilotStore, trackedTickets, changeAutopilot, changedPolicy, cleanHours, cleanLimits, dropToAsk, isPaused, limitNews, missedNow, noteRun, policyOfProject, readAutopilot, saveSetup, todaysCount } from './autopilot.ts'
 import { unanswered } from '../src/factory/autopilotSetup.ts'
 import { events } from './events.ts'
 import { loadHub, postTicketComment, readProjects, setTicketState } from './hub.ts'
@@ -73,7 +75,16 @@ const featureDoneOf = async (project: string) => {
   return found && !featureLeftAlone(project, marks, waits) ? wholeFeatureDone(found, items) : null
 }
 
-const candidatesFor = async (project: string, policy: Policy): Promise<Candidate[]> => {
+// Only asked here: By itself is the next-slices timer, with its check for a machine with room.
+const slicesAsks = async (project: string, policy: Policy): Promise<Candidate[]> => {
+  if (policy.levels['next-slices'] !== 'ask') return []
+  const [{ items }, tracked] = await Promise.all([listWork(), trackedTickets()])
+  return items.flatMap((item) => (buildProjectOf(item.ticket, tracked) === project ? [slicesAsk(item, project)] : [])).filter((candidate): candidate is Candidate => candidate !== null)
+}
+
+const candidatesFor = async (project: string, policy: Policy): Promise<Candidate[]> => [...(await workCandidatesFor(project, policy)), ...(await slicesAsks(project, policy))]
+
+const workCandidatesFor = async (project: string, policy: Policy): Promise<Candidate[]> => {
   if (project === STANDALONE) return policy.on ? alertCandidates() : []
   const [{ settings, bugs, rollouts, holds, holdsEnded }, jobs, featureDone] = await Promise.all([automationState(project), allJobs(), featureDoneOf(project).catch(() => null)])
   return candidatesOf({ project, bugs, rollouts, holds, holdsEnded, fullstack: settings.fullstack, jobs: jobs.filter((job) => job.ticket === project), watching: policy.on && policy.levels['check-demo'] === 'self', now: Date.now(), featureDone, featureCheckElsewhere: featureCheckBusy(jobs, project) })
@@ -116,6 +127,11 @@ const doIt = async (candidate: Pick<Candidate, 'doing' | 'project' | 'action' | 
     return
   }
   if (doing.type === 'comment') return actingAs(by, () => comment(doing.ticket, doing.body, doing.job))
+  if (doing.type === 'slices') {
+    await startSlices(doing.work, doing.slices, by)
+    await ran(runKey(doing.work, false))
+    return
+  }
   const view = await investigateAlert({ link: doing.link, title: doing.title })
   await ran(runKey(view.id, false))
 }

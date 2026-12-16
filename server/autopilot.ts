@@ -5,6 +5,8 @@ import { registerTimer, timerStates } from './timers.ts'
 import { type ActionId, cleanLevels, decide, type Decision, isAction, type Level, type Levels, levelsOfToday, type LimitReached, limitReached, type Limits, newLevels, type Policy, rowOf, START_LIMITS } from '../src/factory/autopilot.ts'
 import { type Answers, chosenOf, cleanAnswers, type SetupKind, settledLevels, withAnswers, withChosen } from '../src/factory/autopilotSetup.ts'
 import { WORK_ID } from '../src/work/work.ts'
+import { STANDALONE } from '../src/factory/autopilotWork.ts'
+import { buildProjectOf } from '../src/factory/nextSlicesAsk.ts'
 import { AUTOPILOT_RUN, countToday } from '../src/factory/autopilotRecord.ts'
 import { cleanWorkHours, START_WORK_HOURS, type WorkHours } from '../src/factory/sendQueue.ts'
 import { type MissedTimer, missedText, missedTimers } from '../src/factory/watchdog.ts'
@@ -58,7 +60,8 @@ const load = async (): Promise<AutopilotStore> => {
   const stored = (await readJson(FILE)) as Partial<AutopilotStore> | null
   if (stored) {
     const fresh = firstStore(null, [], new Date().toISOString())
-    return { ...fresh, ...stored, limits: { ...fresh.limits, ...stored.limits }, standalone: { ...fresh.standalone, on: false, ...stored.standalone }, projects: stored.projects ?? {} }
+    const standalone = { ...fresh.standalone, on: false, ...stored.standalone }
+    return { ...fresh, ...stored, limits: { ...fresh.limits, ...stored.limits }, standalone: { ...standalone, levels: cleanLevels(standalone.levels, newLevels()) }, projects: stored.projects ?? {} }
   }
   const [automation, projects] = await Promise.all([readJson(path.join(DATA_DIR, 'automation.json')), readJson(path.join(DATA_DIR, 'projects.json'))])
   const first = firstStore((automation as { projects?: OldProjects } | null)?.projects ?? null, ((projects as { projects?: { ticket: string }[] } | null)?.projects ?? []).map((project) => project.ticket), new Date().toISOString())
@@ -114,6 +117,15 @@ export const isPaused = async (): Promise<boolean> => (await readAutopilot()).pa
 export const unlessPaused = (run: () => unknown) => async (): Promise<void> => {
   if (!(await isPaused())) await run()
 }
+
+// The level of "Start the next slices" for a build: its project's table, or the one of the bugs without a feature.
+export const levelOfBuild = async (ticket: string | null): Promise<Level> => {
+  const [store, tracked] = await Promise.all([readAutopilot(), trackedTickets()])
+  const project = buildProjectOf(ticket, tracked)
+  return (project === STANDALONE ? store.standalone : policyOfProject(store, project)).levels['next-slices']
+}
+
+export const trackedTickets = async (): Promise<Set<string>> => new Set((((await readJson(path.join(DATA_DIR, 'projects.json'))) as { projects?: { ticket: string }[] } | null)?.projects ?? []).map((project) => project.ticket))
 
 export const mayRunCommands = async (ticket: string | null): Promise<boolean> => {
   const store = await readAutopilot()

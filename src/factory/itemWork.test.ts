@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { emptyWork, type Question, type WorkItem } from '../work/work'
 import type { WorkFacts } from './itemWorld'
-import { workCandidate } from './itemWork'
+import { nextStepOf, workCandidate } from './itemWork'
 
 const AT = '2026-12-16T12:00:00.000Z'
 const facts = (over: Partial<WorkFacts>): WorkFacts => ({ ...emptyWork('w-1', 'ticket', 'homebox', AT), ticket: 'ANCR-1', understand: { summary: 's', parts: [], edgeCases: [], unclear: [] }, specDir: 'specs/x', started: true, running: false, teamRunning: false, machineName: 'homebox', sessionsOpening: [], ...over })
@@ -38,6 +38,23 @@ describe('the next move of a feature', () => {
   it('shows the design being read on the team machine as running', () => {
     const next = workCandidate(facts({ links: [canvas], teamRunning: true, step: { name: 'design', status: 'running', startedAt: AT, finishedAt: null, error: null } }))
     expect(next).toMatchObject({ who: 'app', what: 'read the design', sub: 'on the team machine', action: { do: 'watch' } })
+  })
+})
+
+describe('a design read after the spec', () => {
+  const BEFORE = '2026-12-16T11:30:00.000Z'
+  const said = (step: 'specify' | 'plan') => ({ role: 'claude' as const, text: '', at: BEFORE, step })
+
+  it('asks you to update the spec before anything else goes on', () => {
+    const next = workCandidate(facts({ links: [canvas], designReadAt: AT, messages: [said('specify')], questions: [card('q1')] }))
+    expect(next).toMatchObject({ who: 'you', what: 'update the spec', sub: 'The design was read after the spec — update the spec', action: { label: 'Update the spec', do: 'sync-spec' }, more: [{ do: 'keep-spec' }] })
+  })
+
+  it('names the plan too when it was written before the read, and stops the planning steps going on by themselves', () => {
+    const item = facts({ links: [canvas], designReadAt: AT, messages: [said('specify'), said('plan')], audits: [{ name: 'a', status: 'pass', note: '' }] })
+    expect(workCandidate(item)).toMatchObject({ what: 'update the spec and the plan', action: { label: 'Update the spec and plan' } })
+    expect(nextStepOf(item)).toBeNull()
+    expect(nextStepOf({ ...item, specSyncedAt: AT })).toBe('split')
   })
 })
 

@@ -3,7 +3,7 @@ import { recommendMachine } from '../src/hub/machinePick.ts'
 import { canHostSessions } from '../src/work/sessions.ts'
 import { titleOf, type WorkItem } from '../src/work/work.ts'
 import { STANDALONE } from '../src/factory/autopilotWork.ts'
-import { limitToday, noteRun, unlessPaused } from './autopilot.ts'
+import { levelOfBuild, limitToday, noteRun, unlessPaused } from './autopilot.ts'
 import { machineLoads } from './machines.ts'
 import { HttpError } from './store.ts'
 import { registerTimer } from './timers.ts'
@@ -17,6 +17,8 @@ export interface NextSlicesDeps {
   items: () => Promise<(WorkItem & { running: boolean })[]>
   start: (id: string, slices: string[]) => Promise<unknown>
   mayStart: () => Promise<boolean>
+  // The row "Start the next slices" of the build's Autopilot table is By itself.
+  byItself: (item: WorkItem) => Promise<boolean>
   hasRoom: () => Promise<boolean>
   noRoom: (id: string) => Promise<unknown>
   // Counts towards the daily cap and the budget.
@@ -24,15 +26,17 @@ export interface NextSlicesDeps {
   clock: () => number
 }
 
-export const createNextSlices = ({ items, start, mayStart, hasRoom, noRoom, started, clock }: NextSlicesDeps) => {
+export const createNextSlices = ({ items, start, mayStart, byItself, hasRoom, noRoom, started, clock }: NextSlicesDeps) => {
   // Each try is a whole run of the lead, so a failed one is not asked for again right away.
   const tried = new Map<string, { slices: string; at: number }>()
   return async (): Promise<void> => {
-    const ready = (await items()).flatMap((item) => {
+    const waiting = (await items()).flatMap((item) => {
       const slices = item.running ? [] : startableSlices(item)
       const last = tried.get(item.id)
       return slices.length === 0 || (last?.slices === slices.join() && clock() - last.at < AGAIN_MS) ? [] : [{ item, id: item.id, slices }]
     })
+    const ready: typeof waiting = []
+    for (const build of waiting) if (await byItself(build.item)) ready.push(build)
     if (ready.length === 0 || !(await mayStart())) return
     if (!(await hasRoom())) {
       for (const { id } of ready) await noRoom(id)
@@ -54,8 +58,8 @@ const takeBack = (id: string, slices: readonly string[], by: 'you' | 'app') =>
     return { ...current, launch: { ...current.launch, autoStarts, noRoom: false, started: current.launch.started.filter((slice) => !slices.includes(slice)) } }
   })
 
-const startSlices = async (id: string, slices: string[]): Promise<void> => {
-  await takeBack(id, slices, 'app')
+export const startSlices = async (id: string, slices: string[], by: 'you' | 'app' = 'app'): Promise<void> => {
+  await takeBack(id, slices, by)
   await runStep(id, { step: 'launch', mode: 'herdr', slices })
 }
 
@@ -80,6 +84,7 @@ registerTimer({
       items: async () => (await listWork()).items,
       start: startSlices,
       mayStart: async () => (await limitToday()) === null,
+      byItself: async (item) => (await levelOfBuild(item.ticket)) === 'self',
       hasRoom: async () => recommendMachine((await machineLoads(REPO, true)).loads.filter(canHostSessions)) !== null,
       noRoom: (id) => change(id, (current) => (current.launch && !current.launch.noRoom ? { ...current, launch: { ...current.launch, noRoom: true } } : current)),
       started: (item) => noteRun({ project: item.ticket ?? STANDALONE, action: 'watch', key: `slices:${item.id}`, run: runKey(item.id, false), text: `The build goes on by itself: ${titleOf(item)}` }),

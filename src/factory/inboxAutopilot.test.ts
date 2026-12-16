@@ -17,6 +17,12 @@ describe('proposalFacts', () => {
     expect(failed).toMatchObject({ item: 'bug:ANCR-9', afterCheck: { subject: 'ANCR-9', ways: [{ label: 'Fix again, try 2 of 3' }, { label: 'Revert #1' }] } })
     expect(proposalFacts([card({ project: 'standalone', subjects: ['Sync stuck'] })])[0]).toMatchObject({ item: 'autopilot', project: null })
   })
+
+  it('opens the build whose next slices it asks about', () => {
+    const slices = card({ action: 'next-slices', title: 'S1 opened its draft PR — start S2?', subjects: ['w-aaaaaaaa'], options: [{ label: 'Start', ids: ['p1'] }] })
+    expect(proposalFacts([slices])[0]).toMatchObject({ item: 'feature:ANCR-1', policy: 'Start the next slices when a slice opens its draft PR', yes: { label: 'Start' } })
+    expect(proposalFacts([{ ...slices, project: 'standalone' }])[0]).toMatchObject({ item: 'work:w-aaaaaaaa', project: null })
+  })
 })
 
 it('budgetFact says what is used up', () => {

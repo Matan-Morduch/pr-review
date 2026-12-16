@@ -116,16 +116,33 @@ await scene('S1 builds in its own session; the others wait for the slice they ne
   await see('waits for S4', sliceRow('Activity-log entry'))
   await page.getByLabel('Machines', { exact: true }).getByText('anchor-mac').waitFor()
 })
-await scene('S1 is pushed, so S2, S3 and S4 start together on three machines', async () => {
+let slicesProject = 'standalone'
+await scene('S1 is pushed: the Inbox asks before S2, S3 and S4 start', async () => {
   await page.waitForFunction(() => !document.querySelector('.sf-chat .sf-spin'), null, { timeout: 30_000 })
   await pushed([[15021, 'S1', 'Waiver model and migration']])
   await tick('next-slices')
+  await tick('standalone')
+  await tick('jobs')
+  const asked = 'S1 opened its draft PR — start S2, S3 and S4?'
+  const { cards } = await api('/proposals')
+  const card = cards.find((found) => found.title === asked)
+  if (!card) throw new Error(`Autopilot does not ask to start the next slices: ${cards.map((found) => found.title).join(' | ')}`)
+  slicesProject = card.project
+  const { started } = (await api(`/work/item?id=${(await api(`/item?id=${item}`)).item.workId}`)).launch
+  if (started.length !== 1) throw new Error(`${started.join(', ')} started without your yes`)
+  await go('/?at=inbox')
+  await see(asked)
+})
+await scene('You press Start, so S2, S3 and S4 start together on three machines', async () => {
+  await page.locator('li, [data-row], article', { hasText: 'S1 opened its draft PR' }).last().getByRole('button', { name: 'Start', exact: true }).click()
+  await go(`/?item=${item}`)
   for (const [title, machine] of [['Waive API', 'dev-vm'], ['Bulk waive job', 'anchor-mac'], ['Invoice page waive button', 'homebox']]) await sliceRow(title).getByText(new RegExp(machine)).waitFor({ timeout: 40_000 })
   await see('#15021', sliceRow('Waiver model'))
   const { agents } = await api(`/work/agents?id=${(await api(`/item?id=${item}`)).item.workId}`)
   if (agents.length !== 4) throw new Error(`${agents.length} sessions are open, not 4`)
 })
 await scene('Every machine is full, so S5 waits for room and starts nothing', async () => {
+  await api('/autopilot', slicesProject === 'standalone' ? { standalone: { levels: { 'next-slices': 'self' } } } : { project: slicesProject, levels: { 'next-slices': 'self' } }, 'PUT')
   machinesFull(true)
   await pushed([[15022, 'S2', 'Waive API'], [15023, 'S3', 'Bulk waive job'], [15024, 'S4', 'Invoice page waive button']])
   await tick('next-slices')

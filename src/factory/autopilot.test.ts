@@ -10,11 +10,11 @@ const skip = (why: string) => ({ do: 'skip', why })
 
 describe('the table', () => {
   it('starts new projects with reads by itself and writes asking', () => {
-    expect(newLevels()).toEqual({ investigate: 'self', 'check-demo': 'self', 'feature-check': 'ask', scan: 'self', fix: 'ask', ticket: 'ask', handover: 'ask', move: 'ask', 'run-command': 'ask', 'ticket-fix': 'self', 'rollout-retry': 'self', merge: 'never' })
+    expect(newLevels()).toEqual({ investigate: 'self', 'check-demo': 'self', 'feature-check': 'ask', scan: 'self', fix: 'ask', ticket: 'ask', handover: 'ask', move: 'ask', 'run-command': 'ask', 'ticket-fix': 'self', 'rollout-retry': 'self', 'next-slices': 'ask', merge: 'never' })
   })
 
   it('keeps what auto did for an existing project, and the manual way for one with auto off', () => {
-    expect(levelsOfToday(true)).toEqual({ investigate: 'self', 'check-demo': 'self', 'feature-check': 'self', scan: 'self', fix: 'self', ticket: 'self', handover: 'self', move: 'self', 'run-command': 'ask', 'ticket-fix': 'self', 'rollout-retry': 'self', merge: 'never' })
+    expect(levelsOfToday(true)).toEqual({ investigate: 'self', 'check-demo': 'self', 'feature-check': 'self', scan: 'self', fix: 'self', ticket: 'self', handover: 'self', move: 'self', 'run-command': 'ask', 'ticket-fix': 'self', 'rollout-retry': 'self', 'next-slices': 'ask', merge: 'never' })
     expect(levelsOfToday(false)).toEqual(newLevels())
   })
 
@@ -28,7 +28,7 @@ describe('the table', () => {
   })
 
   it('says how many act and how many ask', () => {
-    expect(headerText({ on: true, levels: newLevels() })).toBe('3 by itself, 6 ask')
+    expect(headerText({ on: true, levels: newLevels() })).toBe('3 by itself, 7 ask')
     expect(headerText(off)).toBe('off')
   })
 })
@@ -55,6 +55,11 @@ describe('decide', () => {
     ['cap', 'investigate', context({}, { today: full }), skip('cap')],
     ['budget', 'investigate', context({}, { today: { runs: 3, cost: 40 } }), skip('budget')],
     ['a chain does not need room under the cap', 'ticket-fix', context({}, { today: full }), RUN],
+    ['the next slices ask first', 'next-slices', context(), ASK],
+    ['the next slices of a build you started ask with the switch off too', 'next-slices', context({}, { policy: off }), ASK],
+    ['the next slices start by itself when set so, with the switch off too', 'next-slices', context({ 'next-slices': 'self' }, { policy: { on: false, levels: { ...newLevels(), 'next-slices': 'self' } } }), RUN],
+    ['the next slices count towards the daily cap', 'next-slices', context({ 'next-slices': 'self' }, { today: full }), skip('cap')],
+    ['the next slices set to never wait for your click', 'next-slices', context({ 'next-slices': 'never' }), skip('never')],
     ['what you clicked needs no second yes', 'move', context({ move: 'ask' }, { clicked: true, today: full, policy: off }), RUN],
   ])('%s', (_name, action, given, expected) => expect(decide(action, given)).toEqual(expected))
 })

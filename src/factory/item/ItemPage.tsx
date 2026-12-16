@@ -306,6 +306,10 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
         return setAnswering((times) => times + 1)
       case 'read-design':
         return view && step('design', designReadOf(view, view.teamMachineName ?? 'the team machine'))
+      case 'sync-spec':
+        return step('ask', { syncSpec: true })
+      case 'keep-spec':
+        return run(() => updateWork(item.workId ?? '', { keepSpec: true }))
       case 'cards':
         return step('ask', { text: 'Turn every open point into a decision card for me, each with options and the one you recommend.' })
       case 'draft-ticket':

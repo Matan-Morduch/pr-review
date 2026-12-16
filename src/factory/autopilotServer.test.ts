@@ -242,6 +242,22 @@ describe('Autopilot on the server', { timeout: 30_000 }, () => {
     await vi.waitFor(async () => expect((await list.all()).filter((event) => event.data?.why === 'reopened').map((event) => event.data?.action)).toEqual(['fix', 'move']))
   })
 
+  it('asks before it starts the next slices of a build, and starts them on your yes', async () => {
+    setLevels({ fix: 'ask' })
+    const status = await call<{ project: { levels: Record<string, string> } }>('GET', `/autopilot?project=${PROJECT}`)
+    expect(status.project.levels['next-slices']).toBe('ask')
+    const id = 'w-bbbb00005737'
+    const seededItem = JSON.parse(readFileSync(path.join(root, 'data', 'work', 'w-aaaa00005737.json'), 'utf8')) as Record<string, unknown>
+    const slices = [{ id: 'S1', title: 'Base', lane: 'backend', dependsOn: [], tasks: 1, summary: '' }, { id: 'S2', title: 'Next', lane: 'backend', dependsOn: ['S1'], tasks: 1, summary: '' }]
+    write(`work/${id}.json`, { ...seededItem, id, guided: true, slices, launch: { mode: 'herdr', parallel: 2, started: ['S1'], at: '2026-12-16T10:00:00.000Z' }, buildMarks: { S1: { state: 'done', pr: 412, note: '' } }, sessions: [] })
+    const asked = await cardLike((card) => card.action === 'next-slices')
+    expect(asked).toMatchObject({ title: 'S1 opened its draft PR — start S2?', options: [{ label: 'Start' }] })
+    expect(data<{ launch: { started: string[] } }>(`work/${id}.json`).launch.started).toEqual(['S1'])
+    await answer(asked.options[0].ids)
+    await vi.waitFor(() => expect(data<{ launch: { started: string[] } }>(`work/${id}.json`).launch.started).toContain('S2'), { timeout: 15_000, interval: 50 })
+    await atRest()
+  })
+
   it('never wrote to a real service', () => {
     expect(existsSync(path.join(root, 'outward.jsonl'))).toBe(true)
     expect(outward()).not.toContain('"action":"blocked"')

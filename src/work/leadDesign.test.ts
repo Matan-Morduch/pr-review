@@ -31,6 +31,7 @@ describe('what the lead is told about the design canvas', () => {
     const rule = designRule(withCanvas({ designReadAt: '2026-12-16T14:00:00.000Z', design: [{ name: 'Change role', title: 't', summary: 's', file: 'Change-Role.html' }] }), 'anchor-mac', DIR)
     expect(rule).toContain(DIR)
     expect(rule).toContain('Change role (Change-Role.html)')
+    expect(rule).toContain('copies them to the same folder on the machine of every session it opens')
     expect(rule).not.toContain(READ_DESIGN)
   })
 
