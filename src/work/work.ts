@@ -792,3 +792,11 @@ export const alertToReuse = <T extends { kind: string; archived: boolean; links:
 
 export const readsLinkFirst = (item: Pick<WorkItem, 'kind' | 'links' | 'designReadAt'>, step: StepName, hasTeam: boolean): boolean =>
   (item.kind === 'idea' || item.kind === 'task') && step !== 'design' && hasTeam && item.designReadAt === null && item.links.some((link) => link.kind === 'canvas')
+
+export const unreadDesign = (item: Pick<WorkItem, 'links' | 'designReadAt'>): string[] =>
+  item.links.filter((link) => link.kind === 'canvas' && (item.designReadAt === null || link.addedAt > item.designReadAt)).map((link) => link.url)
+
+export const designReadOf = (item: Pick<WorkItem, 'id' | 'kind'>, team: string): { step: StepName } & Record<string, unknown> =>
+  item.kind === 'ticket'
+    ? { step: 'design', thenUnderstand: true }
+    : { step: 'design', then: { step: 'ask', text: `I had the claude.ai link read for you on ${team}; its copy is saved on this machine in ~/.pr-review/work/${item.id}/design. Read it and go on with what I asked.` } }

@@ -58,7 +58,7 @@
 .sf-card .sf-section-head > .sf-right > .ghost:last-child { margin-right: calc(-1 * var(--sp-8)); }
 .sf-item-main details:not(.sf-card) > :not(summary):nth-child(2) { margin-top: var(--sp-8); }
 .sf-item-main summary { cursor: pointer; }
-.sf-item-main details:not(.sf-context) > summary { color: var(--muted); }
+.sf-item-main details > summary { color: var(--muted); }
 /* What Claude wrote is text of a card, so its headings stay under the title of the page. */
 :is(.sf-item-main, .sf-chat) .markdown-body :is(h1, h2, h3, h4) { font-size: var(--text-body); margin: var(--sp-16) 0 var(--sp-8); padding: 0; border: 0; }
 :is(.sf-item-main, .sf-chat) .markdown-body :is(h1, h2) { font-size: var(--text-strong); }
@@ -131,17 +131,6 @@ label.sf-check { flex-wrap: nowrap; }
 .sf-item-main .sf-row-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-4) var(--sp-8); }
 .sf-item-main .sf-lines .sf-row-head { flex-wrap: nowrap; }
 .sf-item-main .sf-lines .sf-row-head > .sf-muted { font-size: var(--text-small); }
-.sf-context { padding: 0; }
-.sf-context > summary { padding: var(--sp-12) var(--sp-16); border-radius: var(--r-group); }
-.sf-item-main .sf-card.sf-context > :not(summary) { margin: 0 var(--sp-16) var(--sp-12); }
-.sf-item-main .sf-card.sf-context > ul:not(.sf-group) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--sp-4) var(--sp-8); padding: 0; list-style: none; }
-.sf-context > ul > li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; }
-.sf-context > ul .sf-btn { margin-right: calc(-1 * var(--sp-8)); }
-.sf-context > ul > li > span:not(.sf-pill) { grid-column: 2; }
-.sf-context > .sf-section-head > input:not([type='file']) { flex: 1; width: auto; }
-.sf .sf-context input[type='file'] { width: auto; min-width: 0; border: 0; padding: 0; background: none; color: var(--muted); }
-.sf-context ::file-selector-button { min-height: var(--control-height); margin-right: var(--sp-8); padding: 0 var(--sp-12); border: 0; border-radius: var(--r-small); background: var(--control); color: var(--text); font: inherit; }
-.sf-context ::file-selector-button:hover { background: var(--control-hover); }
 @media (max-width: 760px) {
   .sf-item-main { padding: var(--sp-16) var(--sp-16) var(--sp-32); }
   .sf-item-head { grid-template: 'title title' 'meta menu' 'auto auto' / minmax(0, 1fr) auto; }

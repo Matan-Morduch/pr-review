@@ -1,0 +1,41 @@
+/* One line per link: what it is, where it goes, what Claude did with it, and its buttons. */
+.sf-docs-list > li { display: grid; align-items: center; gap: var(--sp-4) var(--sp-12); min-height: calc(var(--control-height) + 2 * var(--sp-8)); padding: var(--sp-8) var(--sp-16); border-top: 1px solid var(--line); }
+.sf-docs-list > li:first-child { border-top: 0; }
+.sf-docs-link { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+/* The rows share their columns, so chips, statuses and buttons line up under each other. */
+.sf-docs-links { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; }
+.sf-docs-links > li { grid-column: 1 / -1; grid-template-columns: subgrid; }
+.sf-docs-links > .sf-docs-add > input { grid-column: 1 / 4; }
+.sf-docs-links > .sf-docs-add > .sf-btn { grid-column: 4; justify-self: end; }
+.sf-docs-file { grid-template-columns: minmax(0, 1fr) auto; }
+.sf-docs-link > a { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sf-docs-status { color: var(--muted); font-size: var(--text-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 32ch; }
+.sf-docs-status.you { color: var(--orange); }
+.sf-docs-status.moving { color: var(--accent); }
+.sf-docs-status.done { color: var(--green); }
+.sf-docs-status.stopped { color: var(--red); }
+.sf-docs-actions { display: flex; gap: var(--sp-8); align-items: center; justify-content: flex-end; }
+.sf-docs-actions > .sf-btn.ghost:last-child { margin-right: calc(-1 * var(--sp-8)); }
+.sf-docs-add { grid-template-columns: minmax(0, 1fr) auto; }
+.sf-docs-pick { position: relative; justify-self: start; cursor: pointer; }
+.sf-docs-pick:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sf .sf-docs-pick > input[type='file'] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.sf-docs-add > .sf-muted { justify-self: end; font-size: var(--text-small); }
+.sf-docs-notes { display: flex; flex-direction: column; gap: var(--sp-8); }
+.sf-docs-notes > textarea { display: block; width: 100%; box-sizing: border-box; resize: vertical; min-height: 88px; }
+.sf-docs-foot { display: flex; justify-content: flex-end; align-items: center; }
+.sf-docs-foot:empty { display: none; }
+.sf-docs-foot > .sf-muted { font-size: var(--text-small); }
+@media (max-width: 560px) {
+  .sf-docs-links { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .sf-docs-links > .sf-docs-link { row-gap: 0; }
+  .sf-docs-link > .sf-pill { grid-column: 1; grid-row: 1 / 3; }
+  .sf-docs-link > a { grid-column: 2; grid-row: 1; }
+  .sf-docs-link > .sf-docs-status { grid-column: 2; grid-row: 2; max-width: none; }
+  .sf-docs-link > .sf-docs-actions { display: contents; }
+  .sf-docs-actions > .sf-btn.ghost { grid-column: 3; grid-row: 1 / 3; justify-self: end; }
+  .sf-docs-actions > .sf-btn:not(.ghost) { grid-column: 2; grid-row: 3; justify-self: start; margin-top: var(--sp-8); }
+  .sf-docs-links > .sf-docs-add > input { grid-column: 1 / 3; }
+  .sf-docs-links > .sf-docs-add > .sf-btn { grid-column: 3; }
+  .sf-docs-file { grid-template: 'link' auto 'status' auto / minmax(0, 1fr); row-gap: 0; }
+}

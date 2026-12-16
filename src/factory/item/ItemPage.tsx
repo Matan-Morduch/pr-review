@@ -11,7 +11,7 @@ import { openRun, runOfHref } from '../activity/openRun'
 import { StopRun } from '../activity/StopRun'
 import { timeAgo } from '../../lib/time'
 import type { DecisionScope } from '../../work/decisions'
-import type { StepName } from '../../work/work'
+import { designReadOf, type StepName } from '../../work/work'
 import type { Finding } from '../itemBug'
 import { findingsOf } from '../itemWorld'
 import { EMPTY_WORLD } from '../itemWorld'
@@ -304,6 +304,8 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
         return showChoices()
       case 'question':
         return setAnswering((times) => times + 1)
+      case 'read-design':
+        return view && step('design', designReadOf(view, view.teamMachineName ?? 'the team machine'))
       case 'cards':
         return step('ask', { text: 'Turn every open point into a decision card for me, each with options and the one you recommend.' })
       case 'draft-ticket':

@@ -57,7 +57,21 @@ describe('decision sets', () => {
     const answered = markSent(answerDecision(answerDecision(set, { id: 'a1', choice: '1' }, AT), { id: 'a2', choice: '2' }, AT), AT)
     const pending = answerDecision(answered, { id: 'a2', choice: '1' }, LATER)
     const next = replaceDecisions(pending, [question('a2', 'Shutdown, reworded?'), question('a4', 'New?')])
-    expect(next.questions.map((entry) => entry.id)).toEqual(['a2', 'a4'])
+    expect(next.questions.map((entry) => entry.id)).toEqual(['a1', 'a2', 'a4'])
     expect(next.answers.map((answer) => `${answer.id}:${answer.choice}:${answer.sentAt ? 'sent' : 'new'}`)).toEqual(['a1:1:sent', 'a2:2:sent'])
+  })
+
+  it('keeps an answered question that finding the questions again leaves out, with its answer, sent or not', () => {
+    const sent = markSent(answerDecision(set, { id: 'a1', choice: '2' }, AT), AT)
+    const pending = answerDecision(sent, { id: 'a2', choice: '1' }, LATER)
+    const next = replaceDecisions(pending, [question('a5', 'New?')])
+    expect(next.questions.map((entry) => `${entry.id}:${entry.question}`)).toEqual(['a1:Lost race?', 'a2:Shutdown?', 'a5:New?'])
+    expect(next.answers.map((answer) => `${answer.id}:${answer.choice}:${answer.sentAt ? 'sent' : 'new'}`)).toEqual(['a1:2:sent', 'a2:1:new'])
+    expect(openDecisions(next).map((entry) => entry.id)).toEqual(['a5'])
+    expect(unsentDecisions(next)).toBe(1)
+  })
+
+  it('drops an open question that finding the questions again leaves out', () => {
+    expect(replaceDecisions(set, [question('a5', 'New?')]).questions.map((entry) => entry.id)).toEqual(['a5'])
   })
 })

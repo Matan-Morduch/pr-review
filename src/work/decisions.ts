@@ -65,5 +65,7 @@ export const replaceDecisions = (set: DecisionSet, found: Question[]): DecisionS
     const old = set.questions.find((question) => question.id === id)
     return found.some((question) => question.id === id && question.question === old?.question)
   }
-  return { questions: found, answers: set.answers.filter((answer) => answer.sentAt !== null || unchanged(answer.id)) }
+  const left = set.questions.filter((question) => answered(set, question.id) && !found.some((candidate) => candidate.id === question.id))
+  const kept = (id: string) => left.some((question) => question.id === id)
+  return { questions: [...left, ...found], answers: set.answers.filter((answer) => answer.sentAt !== null || unchanged(answer.id) || kept(answer.id)) }
 }

@@ -43,7 +43,7 @@ await scene('Several links go in at once with Enter, and each says what it is an
   await page.getByLabel('Add a link').press('Enter')
   const links = page.locator('#context li')
   await see('Linear', links.filter({ hasText: 'ANCR-9078' }))
-  await see('Claude has not read it yet', links.filter({ hasText: 'archives/C2' }))
+  await see('Not read yet', links.filter({ hasText: 'archives/C2' }))
   await page.getByLabel('Add a link').fill('not a link')
   await page.getByLabel('Add a link').press('Enter')
   await see(/"not" is not a web link/)
