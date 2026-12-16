@@ -20,6 +20,7 @@ import { parseJobResult } from '../src/hub/jobs.ts'
 import { reachedSteps } from '../src/hub/agentSteps.ts'
 import { nextStepOf } from '../src/factory/itemWork.ts'
 import { answerAudit, auditAnswersText, buildBlock, withSplitAudits } from '../src/work/buildGate.ts'
+import { planBlock, planReview, refreshedPrints } from '../src/work/planReview.ts'
 import { mergeMarks, sliceMarks } from '../src/work/buildProgress.ts'
 import { blockedIn, type BuildGoal, doneIn, nextGoal, PROGRESS_TOOL_CALLS, startGoal } from '../src/work/buildGoal.ts'
 import { parseTaskPlan, parseTaskReport } from '../src/work/task.ts'
@@ -529,7 +530,7 @@ const READ_SPEC_SCRIPT = String.raw`
 const fs = require('fs'), path = require('path')
 const dir = path.join(INPUT.worktree, INPUT.specDir)
 const read = (name) => { try { return fs.readFileSync(path.join(dir, name), 'utf8').slice(0, 120000) } catch { return '' } }
-process.stdout.write('\n@@RESULT@@' + JSON.stringify({ spec: read('spec.md'), tasks: read('tasks.md'), split: read('work-split.md') }))
+process.stdout.write('\n@@RESULT@@' + JSON.stringify({ spec: read('spec.md'), plan: read('plan.md'), tasks: read('tasks.md'), split: read('work-split.md') }))
 `
 
 const HERDR_SCRIPT = String.raw`
@@ -579,14 +580,21 @@ const pullDesign = async (id: string, machine: Machine, names: string[]) => {
   if (main && main.host !== machine.host) await runRemoteNode(PUT_FILES_SCRIPT, { id, folder: 'design', files }, main.host)
 }
 
-export const readSpecFiles = async (item: WorkItem): Promise<{ spec: string; tasks: string; split: string }> => {
-  if (!item.worktree || !item.specDir) return { spec: '', tasks: '', split: '' }
+export const readSpecFiles = async (item: WorkItem): Promise<{ spec: string; plan: string; tasks: string; split: string }> => {
+  if (!item.worktree || !item.specDir) return { spec: '', plan: '', tasks: '', split: '' }
   const machine = await machineById(item.machine)
-  if (!machine) return { spec: '', tasks: '', split: '' }
+  if (!machine) return { spec: '', plan: '', tasks: '', split: '' }
   return runRemoteNode(READ_SPEC_SCRIPT, { worktree: item.worktree, specDir: item.specDir }, machine.host)
 }
 
 export const loadWorkSpec = async (id: string) => readSpecFiles(await requireItem(requireId(id)))
+
+// The files as they are now tell which part of a review went stale.
+export const withFreshPrints = async (item: WorkItem): Promise<WorkItem> => {
+  if (!['approved', 'reviewing'].includes(planReview(item).state)) return item
+  const files = await readSpecFiles(item)
+  return change(item.id, (current) => refreshedPrints(current, files, new Date().toISOString()))
+}
 
 export const loadAgents = async (id: string): Promise<{ agents: { name: string; state: string; machine: string }[] }> => {
   const item = await requireItem(requireId(id))
@@ -818,6 +826,7 @@ export const afterWork =
         if (team) await pullDesign(work.id, team, boards.map((board) => board.file ?? '').filter(Boolean)).catch((error: unknown) => console.error('[pr-review] design boards could not be copied', error))
       }
       const saved = await change(work.id, (item) => applyResult(item, work.step, status, result, work.payload, at))
+      if (!work.team && status === 'done' && work.step !== 'launch') await withFreshPrints(saved).catch((error: unknown) => console.error('[pr-review] the plan files could not be read', error))
       if (work.step === 'close') await noteMovesOf(runKey(work.id, false)).catch((error: unknown) => console.error('[pr-review] the moved tickets could not be noted', error))
       const opened = work.team ? 0 : await openRequestedSessions(work.id, [...(run?.events ?? []).filter((event) => event.t === 'text').map((event) => event.text), result]).catch((error: unknown) => (console.error('[pr-review] sessions could not be opened', error), 0))
       progressed ||= opened > 0
@@ -877,7 +886,7 @@ export const runStep = async (id: string, body: Record<string, unknown>): Promis
   const step = body.step as StepName
   const item = await requireItem(id)
   if (!ALLOWED_STEPS[item.kind].includes(step)) throw new HttpError(400, `${STEP_LABEL[step] ?? 'That step'} is not a step of this ${item.kind}`)
-  const blocked = step === 'launch' && body.auto !== true ? buildBlock(item) : null
+  const blocked = step === 'launch' && body.auto !== true ? (buildBlock(item) ?? planBlock(await withFreshPrints(item))) : null
   if (blocked) throw new HttpError(409, blocked)
   if (body.designTried !== true && readsLinkFirst(item, step, (await allMachines()).some((machine) => machine.account === 'team'))) return runStep(id, { step: 'design', then: body, ...(body.guided === true ? { guided: true } : {}) })
   const team = TEAM_STEPS.has(step) && item.kind !== 'alert'

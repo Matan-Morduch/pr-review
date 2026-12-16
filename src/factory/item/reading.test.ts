@@ -12,7 +12,7 @@ describe('what there is to read about an item', () => {
     expect(names(null, work({}))).toEqual([])
   })
   it('has every page the planning left', () => {
-    expect(names('ANCR-1', work({ understand, design: [{ name: 'a', title: 'A', summary: '', file: 'a.html' }], specDir: 'specs/x', check: { status: 'differs', differences: [{ where: 'Title', spec: 'a', design: 'b', suggestion: '' }], at: '' } }))).toEqual(['Ticket', 'What Claude understood', 'Design · 1', 'spec.md', 'tasks.md', 'work-split.md', 'Spec check · 1 difference'])
+    expect(names('ANCR-1', work({ understand, design: [{ name: 'a', title: 'A', summary: '', file: 'a.html' }], specDir: 'specs/x', check: { status: 'differs', differences: [{ where: 'Title', spec: 'a', design: 'b', suggestion: '' }], at: '' } }))).toEqual(['Ticket', 'What Claude understood', 'Design · 1', 'spec.md', 'plan.md', 'tasks.md', 'work-split.md', 'Spec check · 1 difference'])
   })
 })
 

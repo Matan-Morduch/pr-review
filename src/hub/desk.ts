@@ -395,7 +395,7 @@ export const STEP_DONE_NOTE: Partial<Record<string, string>> = {
   'task-run': 'Claude finished the task, check it',
   'task-plan': 'plan ready, check it',
   plan: 'plan ready, check it',
-  split: 'slices ready to start',
+  split: 'plan split into slices, review it before the build',
   specify: 'spec ready, check it',
   clarify: 'questions for you',
   'idea-ticket': 'ticket draft ready',

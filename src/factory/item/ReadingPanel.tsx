@@ -125,7 +125,7 @@ const Understood = ({ work }: { work: WorkView }) => {
   )
 }
 
-const SpecFile = ({ work, name }: { work: WorkView; name: 'spec' | 'tasks' | 'split' }) => {
+const SpecFile = ({ work, name }: { work: WorkView; name: 'spec' | 'plan' | 'tasks' | 'split' }) => {
   const [load] = useState(() => () => fetchWorkSpec(work.id))
   const { data, error } = useLoaded(load)
   if (error) return <Problem>{error}</Problem>
@@ -156,7 +156,7 @@ export const ReadingSheet = ({ ticket, work, open, setOpen }: { ticket: string |
       {open === 'ticket' && ticket && <Ticket id={ticket} />}
       {work && open === 'understood' && <Understood work={work} />}
       {work && open === 'design' && work.design.map((board) => <Board key={board.name} work={work} board={board} />)}
-      {work && (open === 'spec' || open === 'tasks' || open === 'split') && <SpecFile key={open} work={work} name={open} />}
+      {work && (open === 'spec' || open === 'plan' || open === 'tasks' || open === 'split') && <SpecFile key={open} work={work} name={open} />}
       {work && open === 'check' && <Check work={work} />}
     </div>
   </Sheet>

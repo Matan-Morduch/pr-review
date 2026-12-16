@@ -585,7 +585,7 @@ export const fetchLeads = () => request<{ leads: Record<string, string> }>('/api
 
 export const stopWork = (id: string, team: boolean) => request<WorkView>(workPath('/stop', id), { method: 'POST', ...json({ team }) })
 
-export const fetchWorkSpec = (id: string) => request<{ spec: string; tasks: string; split: string }>(workPath('/spec', id))
+export const fetchWorkSpec = (id: string) => request<{ spec: string; plan: string; tasks: string; split: string }>(workPath('/spec', id))
 
 export const fetchWorkAgents = (id: string) => request<{ agents: { name: string; state: string; machine: string }[] }>(workPath('/agents', id))
 

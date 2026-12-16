@@ -86,7 +86,7 @@
 .sf-empty b { display: block; color: var(--text); margin-bottom: var(--sp-4); }
 .sf-empty p { margin: 0; }
 .sf-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-8); margin-top: var(--sp-12); }
-.sf-track { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--sp-4); margin: 0; padding: 0; list-style: none; }
+.sf-track { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: var(--sp-4); margin: 0; padding: 0; list-style: none; }
 .sf-track li { font-size: var(--text-small); color: var(--muted); padding-top: var(--sp-8); border-top: 4px solid var(--control); overflow: hidden; text-overflow: ellipsis; }
 .sf-track li b { color: var(--text); }
 .sf-track li.passed { border-color: var(--green); color: var(--text); }
@@ -190,7 +190,7 @@
   .sf-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sf-stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
   /* What is left of the line is shared, so no two names touch. */
-  .sf-track { grid-template-columns: repeat(7, auto); }
+  .sf-track { grid-template-columns: repeat(8, auto); }
   .sf-track li { white-space: nowrap; font-size: var(--text-caption); }
   .sf-title { align-items: center; }
   .sf-title > .sf-muted { order: 3; flex-basis: 100%; }

@@ -136,7 +136,7 @@ const sliceRow = (row: BuildRow, all: readonly BuildRow[], item: WorkFacts, mach
     number: null,
     parent: null,
     depth: 0,
-    stage: 'build',
+    stage: launched ? 'build' : 'plan',
     status: 'slice',
     statusText: view.text,
     tone: view.tone,

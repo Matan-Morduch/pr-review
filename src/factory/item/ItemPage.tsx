@@ -33,6 +33,7 @@ import { WaitingOnYou } from './WaitingOnYou'
 import { CloseSheet } from './CloseSheet'
 import { BugPrs } from './BugPrs'
 import { DocsSheet } from './Docs'
+import { changeReview, PlanReview } from './PlanReview'
 import { SinceLine } from './SinceLine'
 import { HandOver } from './HandOver'
 import { AlertCard, DraftSheet, FindingCard, IdeaSoFar, TaskPlan } from './Kinds'
@@ -260,6 +261,10 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
         if (improvement && request) return job({ kind: 'build', subject: improvement.id, input: { id: improvement.id, title: request.title, detail: request.detail, link: request.link } })
         // Every slice in its own herdr session, on the machine with the most room.
         return run(() => call('/item/build', { id: item.workId, slices: info.slice ? [info.slice] : [] }))
+      case 'review-plan':
+        return document.getElementById('plan-review')?.scrollIntoView({ block: 'start' })
+      case 'approve-build':
+        return run(() => changeReview(item.workId ?? '', { do: 'approve', build: !view?.launch }))
       case 'update-stack':
         return setUpdating(true)
       case 'run-menu':
@@ -561,6 +566,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       )}
       {view && scope && <Cards work={view} scope={scope} send={next.action?.do === 'send-answers' ? { label: next.action.label, run: () => next.action && perform(next.action) } : null} saved={refresh} />}
       {view && item.kind === 'feature' && !view.launch && <Audits work={view} saved={refresh} />}
+      {view && item.kind === 'feature' && <PlanReview work={view} unbuilt={item.rows.some((row) => row.kind === 'slice')} saved={refresh} />}
       {growth && makeProject && (growth.tickets > 0 || growth.prs > 0) && (
         <section className="sf-card sf-grown" aria-label="This task grew into a project">
           <div>

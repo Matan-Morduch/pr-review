@@ -9,6 +9,7 @@ const SLICES = [slice('S1', 'Waiver model and migration'), slice('S2', 'Waive AP
 const session = (id, machine, base) => `[session] ${JSON.stringify({ machine, name: `ancr-9301-${id.toLowerCase()}`, branch: `waive-${id.toLowerCase()}`, base, prompt: `Build ${id}` })}`
 
 answers([
+  { match: 'reviews the plan before the build', delayMs: 1500, text: json('tasks.md now batches the bulk waive by 20.', {}) },
   { match: 'Start these slices now: S1 ', text: json(`S1 is building on dev-vm.\n${session('S1', 'dev-vm', 'master')}`, { started: ['S1'] }) },
   { match: 'Start these slices now: S2 ', text: json(['S2 on dev-vm, S3 on anchor-mac, S4 on homebox.', session('S2', 'dev-vm', 'master'), session('S3', 'anchor-mac', 'master'), session('S4', 'homebox', 'master')].join('\n'), { started: ['S2', 'S3', 'S4'] }) },
   { match: 'Start these slices now: S5 ', text: json(`S5 starts now.\n${session('S5', 'homebox', 'master')}`, { started: ['S5'] }) },
@@ -22,6 +23,7 @@ answers([
 const { page, scene, see, go, api, tick, finish } = await startFlow('feature')
 const next = page.locator('.sf-next')
 const dialog = page.getByRole('dialog')
+const review = page.getByRole('region', { name: 'Plan review' })
 const sliceRow = (title) => page.locator('[data-row]', { hasText: title }).first()
 let item = ''
 
@@ -101,16 +103,47 @@ await scene('Claude plans 5 slices and audits them; an open audit blocks Build',
   await page.getByLabel(/Your answer to S3/).fill('Batch by 20, one transaction each')
   await page.getByRole('region', { name: /^Audit/ }).getByRole('button', { name: 'Answer', exact: true }).click()
 })
-await scene('Build is open: one button, no mode, no limit', async () => {
-  await next.getByRole('button', { name: 'Build 5 slices' }).waitFor()
-  await see(/5 slices planned · \d+ PRs already wait for your review/, next)
-  await see('needs S1', sliceRow('Waive API'))
-  await see('no dependencies', sliceRow('Waiver model'))
-  if (await page.locator('.sf-item select').count()) throw new Error('there is something to choose beside Build')
-  await next.getByRole('button', { name: 'Build 5 slices' }).click()
+await scene('After the split, Review is a step of its own: four parts, and no Build yet', async () => {
+  await next.getByRole('button', { name: 'Review the plan' }).waitFor()
+  await see('0 of 4 reviewed · the build starts after you approve it', next)
+  await page.locator('.sf-track li[aria-current]').getByText('Plan').waitFor()
+  await see('Review of the plan · 0 of 4 reviewed', review)
+  for (const part of ['Spec', 'Design', 'Tasks', 'Work split']) await review.getByRole('button', { name: new RegExp(`${part}$`) }).waitFor()
+  if (await page.getByRole('button', { name: /^Build \d/ }).count()) throw new Error('Build is offered before the plan is approved')
+  if (!(await review.getByRole('button', { name: 'Approve and build' }).isDisabled())) throw new Error('Approve is open before every part was read')
+})
+await scene('Each part is read in the page, marked good or sent back to the lead', async () => {
+  await next.getByRole('button', { name: 'Review the plan' }).click()
+  await review.getByRole('region', { name: 'Spec of the plan' }).waitFor()
+  await review.getByRole('button', { name: 'Looks good' }).click()
+  await see('1 of 4 reviewed', review)
+  await review.getByRole('region', { name: 'Design of the plan' }).waitFor()
+  await review.getByRole('button', { name: 'Looks good' }).click()
+  await review.getByRole('region', { name: 'Tasks of the plan' }).waitFor()
+  await see('plan.md', review)
+  await review.getByRole('button', { name: 'Ask for changes' }).click()
+  await review.getByLabel('What should change in the tasks').fill('Batch the bulk waive by 20')
+  await review.getByRole('button', { name: 'Send to the lead' }).click()
+  await see('Asked for changes', review)
+  await see('2 of 4 reviewed', review)
+  await page.waitForFunction(() => !document.querySelector('.sf-chat .sf-spin'), null, { timeout: 30_000 })
+  await review.getByRole('button', { name: 'Looks good' }).click()
+  await review.getByRole('region', { name: 'Work split of the plan' }).waitFor()
+  await see('Bulk waive job', review)
+  await see('needs S1', review)
+  await review.getByRole('button', { name: 'Looks good' }).click()
+  await see('Every part looks good.', review)
+  await page.reload()
+  await see('Review of the plan · 4 of 4 reviewed', review)
+  await see('Next: you, approve the plan', next)
+})
+await scene('Approve and build: the review is done and the build starts', async () => {
+  await review.getByRole('button', { name: 'Approve and build' }).click()
+  await see(/Next by itself: build/, next)
 })
 await scene('S1 builds in its own session; the others wait for the slice they need', async () => {
   await see(/Next by itself: build/, next)
+  if (await review.count()) throw new Error('the review stays on the page after the build started')
   await see(/dev-vm/, sliceRow('Waiver model'))
   await see('waits for S1', sliceRow('Waive API'))
   await see('waits for S4', sliceRow('Activity-log entry'))

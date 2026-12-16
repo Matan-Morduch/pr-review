@@ -1,0 +1,11 @@
+.sf-plan-review { display: flex; flex-direction: column; gap: var(--sp-8); }
+.sf-plan-review.waits { box-shadow: inset 3px 0 0 var(--accent); }
+.sf-plan-head { display: flex; flex-wrap: wrap; gap: var(--sp-8); align-items: baseline; }
+.sf-plan-part { display: flex; flex-direction: column; gap: var(--sp-8); border-top: 1px solid var(--line); padding-top: var(--sp-8); }
+.sf-plan-doc { max-height: 60vh; overflow: auto; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: var(--sp-8); }
+.sf-plan-doc h4 { margin: 0; font-size: var(--text-small); color: var(--muted); font-weight: 600; }
+.sf-plan-ask { display: flex; flex-direction: column; gap: var(--sp-4); }
+.sf-plan-ask textarea { display: block; width: 100%; box-sizing: border-box; resize: vertical; min-height: 88px; }
+.sf-plan-offer { display: flex; flex-wrap: wrap; gap: var(--sp-8); align-items: center; justify-content: space-between; }
+.sf-plan-approve { display: flex; flex-wrap: wrap; gap: var(--sp-8); align-items: center; justify-content: space-between; border-top: 1px solid var(--line); padding-top: var(--sp-8); }
+.sf-plan-slices { margin: 0; padding-inline-start: var(--sp-24); font-size: var(--text-small); display: flex; flex-direction: column; gap: var(--sp-4); }

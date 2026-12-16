@@ -64,6 +64,7 @@ import { BtwPanel } from '../components/BtwPanel'
 import { BtwHint } from '../components/BtwHint'
 import { AuditGate, BuildBlocked } from './AuditGate'
 import { buildBlock } from './buildGate'
+import { planBlock } from './planReview'
 import { BTW_HINT, btwQuestion, isBtw } from '../lib/btw'
 import { useBtw } from '../lib/useBtw'
 import type { OrchestratorMessage } from '../hub/orchestrator'
@@ -1453,7 +1454,7 @@ const SplitView = ({ item, act, step, run, onReview }: { item: WorkView; act: (w
   const [spread, setSpread] = useState(item.launch?.spread ?? false)
   const [agents, setAgents] = useState<{ name: string; state: string; machine: string }[] | null>(null)
   const started = item.launch?.started ?? []
-  const blocked = buildBlock(item)
+  const blocked = buildBlock(item) ?? planBlock(item)
   const ready = readySlices(item.slices, started)
   const stack = stackOrder(item.slices, started)
   const order = (item.launch?.mode ?? mode) === 'stacked' ? stackOrder(item.slices, []) : item.slices
