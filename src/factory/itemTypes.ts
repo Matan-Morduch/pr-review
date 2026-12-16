@@ -2,10 +2,10 @@ import type { PrStatus } from '../hub/hub'
 import type { OpenQuestion } from '../hub/openQuestions'
 import type { PlaceAsk } from './place'
 
-export const STAGES = ['understand', 'decide', 'build', 'review', 'ship', 'verify', 'close'] as const
+export const STAGES = ['understand', 'decide', 'plan', 'build', 'review', 'ship', 'verify', 'close'] as const
 export type Stage = (typeof STAGES)[number]
 export type ChildStage = Stage | 'done'
-export const STAGE_LABEL: Record<Stage, string> = { understand: 'Understand', decide: 'Decide', build: 'Build', review: 'Review', ship: 'Ship', verify: 'Verify', close: 'Close' }
+export const STAGE_LABEL: Record<Stage, string> = { understand: 'Understand', decide: 'Decide', plan: 'Plan', build: 'Build', review: 'Review', ship: 'Ship', verify: 'Verify', close: 'Close' }
 
 export type Who = 'you' | 'app' | 'others' | 'nobody'
 export type ItemTone = 'you' | 'moving' | 'stopped' | 'done' | 'waiting'
@@ -19,6 +19,8 @@ export type ActionName =
   | 'answer'
   | 'send-answers'
   | 'build'
+  | 'review-plan'
+  | 'approve-build'
   | 'continue'
   | 'update-stack'
   | 'run-menu'

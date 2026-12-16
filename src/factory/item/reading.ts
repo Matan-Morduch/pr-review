@@ -1,7 +1,7 @@
 import type { WorkView } from '../../api'
 import type { StepName } from '../../work/work'
 
-export type PageId = 'ticket' | 'understood' | 'design' | 'spec' | 'tasks' | 'split' | 'check'
+export type PageId = 'ticket' | 'understood' | 'design' | 'spec' | 'plan' | 'tasks' | 'split' | 'check'
 export interface ReadingPage {
   id: PageId
   label: string
@@ -13,7 +13,7 @@ export const readingOf = (ticket: string | null, work: WorkView | null): Reading
   ...(ticket ? [{ id: 'ticket' as const, label: 'Ticket' }] : []),
   ...(work?.understand ? [{ id: 'understood' as const, label: 'What Claude understood' }] : []),
   ...(work && work.design.length > 0 ? [{ id: 'design' as const, label: `Design · ${work.design.length}` }] : []),
-  ...(work?.specDir ? [{ id: 'spec' as const, label: 'spec.md' }, { id: 'tasks' as const, label: 'tasks.md' }, { id: 'split' as const, label: 'work-split.md' }] : []),
+  ...(work?.specDir ? [{ id: 'spec' as const, label: 'spec.md' }, { id: 'plan' as const, label: 'plan.md' }, { id: 'tasks' as const, label: 'tasks.md' }, { id: 'split' as const, label: 'work-split.md' }] : []),
   ...(work?.check ? [{ id: 'check' as const, label: work.check.status === 'differs' ? `Spec check · ${count(work.check.differences.length, 'difference')}` : 'Spec check' }] : []),
 ]
 

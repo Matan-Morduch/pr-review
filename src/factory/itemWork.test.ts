@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { emptyWork, type Question, type WorkItem } from '../work/work'
 import type { WorkFacts } from './itemWorld'
-import { nextStepOf, workCandidate } from './itemWork'
+import { nextStepOf, stageOfWork, startableSlices, workCandidate } from './itemWork'
+import { approvePlan, filePrintsOf, markPart, openReview, REVIEW_PARTS } from '../work/planReview'
 
 const AT = '2026-12-16T12:00:00.000Z'
 const facts = (over: Partial<WorkFacts>): WorkFacts => ({ ...emptyWork('w-1', 'ticket', 'homebox', AT), ticket: 'ANCR-1', understand: { summary: 's', parts: [], edgeCases: [], unclear: [] }, specDir: 'specs/x', started: true, running: false, teamRunning: false, machineName: 'homebox', sessionsOpening: [], ...over })
@@ -62,5 +63,48 @@ describe('the design next to an open audit', () => {
   it('keeps the audit first, with reading the design one click away', () => {
     const next = workCandidate(facts({ links: [canvas], slices: [{ id: 'S1', title: '', lane: 'go', dependsOn: [], tasks: 1, summary: '' }], audits: [{ name: 'a', status: 'needs-you', note: 'n' }] }))
     expect(next).toMatchObject({ what: 'settle 1 audit', more: [{ do: 'read-design' }] })
+  })
+})
+
+describe('the plan review before the build', () => {
+  const slice = (id: string) => ({ id, title: `Slice ${id}`, lane: 'go', dependsOn: [], tasks: 1, summary: '' })
+  const SLICES = [slice('S1'), slice('S2')]
+  const split = facts({ slices: SLICES, audits: [{ name: 'a', status: 'pass', note: '' }], planPrints: filePrintsOf({ spec: 's', plan: 'p', tasks: 't', split: 'w' }, AT) })
+  const good = REVIEW_PARTS.reduce((item, part) => markPart(item, part, AT), split)
+
+  it('asks you to review the plan once it is split, and offers no build yet', () => {
+    expect(workCandidate(split)).toMatchObject({ who: 'you', stage: 'plan', what: 'review the plan', sub: '0 of 4 reviewed · the build starts after you approve it', action: { label: 'Review the plan', do: 'review-plan' } })
+  })
+
+  it('asks for the approval once every part looks good', () => {
+    expect(workCandidate(good)).toMatchObject({ what: 'approve the plan', action: { label: 'Approve and build', do: 'approve-build' } })
+  })
+
+  it('offers the build once you approved it', () => {
+    expect(workCandidate(approvePlan(good, AT))).toMatchObject({ stage: 'plan', what: 'start the build', action: { label: 'Build 2 slices', do: 'build' } })
+  })
+
+  it('leaves a build that started before reviews alone, and stops its next slices once you open a review', () => {
+    const launched = { ...split, guided: true, launch: { mode: 'herdr' as const, parallel: 2, started: ['S1'], at: AT } }
+    expect(workCandidate(launched)).toBeNull()
+    expect(startableSlices({ ...launched, buildMarks: { S1: { state: 'done', pr: 1, note: '' } } })).toEqual(['S2'])
+    const opened = openReview(launched, AT)
+    expect(workCandidate(opened)).toMatchObject({ what: 'review the plan', stage: 'build', sub: '0 of 4 reviewed · no new slice starts until you approve; started ones go on' })
+    expect(startableSlices({ ...opened, buildMarks: { S1: { state: 'done', pr: 1, note: '' } } })).toEqual([])
+  })
+})
+
+describe('the phase of a feature', () => {
+  const slices = [{ id: 'S1', title: '', lane: 'go', dependsOn: [], tasks: 1, summary: '' }]
+  it('is Plan while it plans and splits, before a line of code', () => {
+    expect(stageOfWork(facts({ step: { name: 'plan', status: 'running', startedAt: AT, finishedAt: null, error: null } }))).toBe('plan')
+    expect(stageOfWork(facts({ audits: [{ name: 'a', status: 'pass', note: '' }] }))).toBe('plan')
+    expect(stageOfWork(facts({ slices }))).toBe('plan')
+  })
+  it('is Build only once the build started', () => {
+    expect(stageOfWork(facts({ slices, launch: { mode: 'herdr', parallel: 2, started: ['S1'], at: AT } }))).toBe('build')
+  })
+  it('is Decide with the spec and its questions', () => {
+    expect(stageOfWork(facts({}))).toBe('decide')
   })
 })

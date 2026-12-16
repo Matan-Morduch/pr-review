@@ -1,5 +1,6 @@
 import { decisionsOf, type DecisionScope, openDecisions, unsentDecisions } from '../work/decisions'
 import { openAudits } from '../work/buildGate'
+import { planBlock, planReview, REVIEW_PARTS, reviewLine } from '../work/planReview'
 import { commandRunOf } from '../work/runAsYou'
 import { waitingStep } from '../work/task'
 import { STEP_LABEL, staleAfterDesign, unreadDesign, type WorkItem } from '../work/work'
@@ -22,8 +23,9 @@ export const stageOfWork = (item: WorkItem): ChildStage => {
     if (report?.status === 'done') return report.prUrl ? 'review' : 'done'
     return item.task?.approvedAt || item.stage === 'work' ? 'build' : item.task ? 'decide' : 'understand'
   }
-  if (item.slices.length > 0 || item.audits.length > 0) return 'build'
-  if (item.step?.name === 'plan' || item.step?.name === 'split') return 'build'
+  if (isBuilt(item)) return 'build'
+  if (item.slices.length > 0 || item.audits.length > 0) return 'plan'
+  if (item.step?.name === 'plan' || item.step?.name === 'split') return 'plan'
   return item.questions.length > 0 || item.specDir ? 'decide' : 'understand'
 }
 
@@ -70,7 +72,7 @@ const cardsOf = (item: WorkFacts, scope: DecisionScope, waits: string): Candidat
   const total = set.questions.filter((question) => !set.answers.some((answer) => answer.id === question.id && answer.sentAt !== null)).length
   return {
     who: 'you',
-    stage: scope === 'plan' ? 'build' : 'decide',
+    stage: scope === 'plan' ? 'plan' : 'decide',
     urgency: 0,
     what: scope === 'plan' ? `answer ${plural(total, 'audit')}` : `answer ${plural(total, 'decision card')}`,
     sub: unsent > 0 ? `${unsent} answered · ${open === 0 ? 'ready to send' : `${open} open`}` : waits,
@@ -78,6 +80,11 @@ const cardsOf = (item: WorkFacts, scope: DecisionScope, waits: string): Candidat
     action: unsent > 0 ? act(`Write answers (${unsent})`, 'send-answers', { scope }) : act('Answer', 'answer', { scope }),
   }
 }
+
+const reviewCandidate = (item: WorkFacts, review: ReturnType<typeof planReview>): Candidate =>
+  review.reviewed === REVIEW_PARTS.length
+    ? { who: 'you', stage: 'plan', urgency: 1, what: 'approve the plan', sub: 'every part looks good', at: item.updatedAt, action: act(item.launch ? 'Approve' : 'Approve and build', 'approve-build') }
+    : { who: 'you', stage: 'plan', urgency: 1, what: 'review the plan', sub: `${reviewLine(review)} · the build starts after you approve it`, at: item.updatedAt, action: act('Review the plan', 'review-plan') }
 
 const featureWork = (item: WorkFacts, waitingReviews: number): Candidate | null => {
   const unread = !isBuilt(item) && unreadDesign(item).length > 0
@@ -88,12 +95,15 @@ const featureWork = (item: WorkFacts, waitingReviews: number): Candidate | null 
   const cards = cardsOf(item, 'clarify', 'the build waits on them') ?? cardsOf(item, 'plan', 'the build waits on it')
   if (cards) return withDesign(cards)
   if (item.slices.length > 0) {
-    if (isBuilt(item)) return null
+    const review = planReview(item)
+    const reviewing = review.state === 'reviewing' ? reviewCandidate(item, review) : null
+    if (isBuilt(item)) return reviewing ? { ...reviewing, stage: 'build', urgency: 0, sub: `${reviewLine(review)} · no new slice starts until you approve; started ones go on` } : null
     const open = openAudits(item).length
-    if (open > 0) return withDesign({ who: 'you', stage: 'build', urgency: 0, what: `settle ${plural(open, 'audit')}`, sub: 'the build waits on it', at: item.updatedAt, action: act('Answer', 'answer', { scope: 'plan' }) })
+    if (open > 0) return withDesign({ who: 'you', stage: 'plan', urgency: 0, what: `settle ${plural(open, 'audit')}`, sub: 'the build waits on it', at: item.updatedAt, action: act('Answer', 'answer', { scope: 'plan' }) })
     if (design) return design
+    if (reviewing) return reviewing
     const waiting = waitingReviews > 0 ? ` · ${plural(waitingReviews, 'PR')} already wait${waitingReviews === 1 ? 's' : ''} for your review` : ''
-    return { who: 'you', stage: 'build', urgency: 1, what: 'start the build', sub: `${plural(item.slices.length, 'slice')} planned${waiting}`, at: item.updatedAt, action: act(`Build ${plural(item.slices.length, 'slice')}`, 'build') }
+    return { who: 'you', stage: 'plan', urgency: 1, what: 'start the build', sub: `${plural(item.slices.length, 'slice')} planned${waiting}`, at: item.updatedAt, action: act(`Build ${plural(item.slices.length, 'slice')}`, 'build') }
   }
   if (design) return design
   const step = nextStepOf(item)
@@ -166,7 +176,7 @@ export const waitsForRoom = (item: WorkItem, id: string): boolean => item.guided
 
 // What the app may start by itself: slices whose parents are pushed, and those that found no machine with room.
 export const startableSlices = (item: WorkItem): string[] => {
-  if (!item.guided || item.archived || item.launch?.mode !== 'herdr') return []
+  if (!item.guided || item.archived || item.launch?.mode !== 'herdr' || planBlock(item) !== null) return []
   const started = item.launch.started
   const hasPr = (id: string) => item.buildMarks?.[id]?.pr != null
   return item.slices

@@ -218,7 +218,7 @@ export const readItems = (world: World): Items => {
     // What is stopped still asks for you while somebody is asked, so the line under Next says who else has the ball.
     const alsoWaits = quiet && wait && candidates.length > 1 ? [`waiting: ${wait.what}`] : []
     const unfinished = earliestStage(feature.stages)
-    const own = item && !feature.stages.some((stage) => stage !== 'build') && !(item.launch && feature.hasStack) ? stageOfWork(item) : null
+    const own = item && feature.stages.every((stage) => stage === 'build' || stage === 'plan') && !(item.launch && feature.hasStack) ? stageOfWork(item) : null
     const open = own ?? (feature.hasStack ? unfinished : under.openBug ? 'verify' : project && project.prs.length > 0 ? 'done' : 'understand')
     const pulled = under.openBug || all.some((candidate) => candidate.stage === 'verify') ? 'verify' : 'done'
     const stage = feature.finished && !under.openBug ? 'done' : earliestStage([open, ...(open === 'done' ? [pulled as ChildStage] : [])])

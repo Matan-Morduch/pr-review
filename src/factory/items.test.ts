@@ -4,6 +4,7 @@ import { bugSubject } from '../hub/devtest'
 import type { HubPr, HubProject, HubTicket } from '../hub/hub'
 import type { Job } from '../hub/jobs'
 import { emptyWork, type Slice } from '../work/work'
+import { approvePlan, markPart, REVIEW_PARTS } from '../work/planReview'
 import { EMPTY_WORLD, type WorkFacts, type World } from './itemWorld'
 import { findingOfAlert, findingOfJob } from './itemBug'
 import { readItems } from './items'
@@ -47,7 +48,7 @@ describe('a stack of 7', () => {
   test('the track counts where each PR is, and the feature sits at its earliest unfinished stage', () => {
     expect(counts(found)).toEqual({ review: 5, ship: 1, verify: 1 })
     expect(found.stage).toBe('review')
-    expect(found.track.map((step) => step.state)).toEqual(['passed', 'passed', 'passed', 'current', 'some', 'some', 'todo'])
+    expect(found.track.map((step) => step.state)).toEqual(['passed', 'passed', 'passed', 'passed', 'current', 'some', 'some', 'todo'])
   })
 
   test('Next is the most blocking child', () => {
@@ -274,10 +275,11 @@ describe('a feature before it has PRs', () => {
 
   test('one Build button, which says how many PRs already wait for a review', () => {
     const other = project([pr(90, { status: 'ready' }), pr(91, { status: 'review' })], [], 'AB-50')
-    const found = item({ work: [work({ slices })], projects: [other] })
+    expect(item({ work: [work({ slices })], projects: [other] }).next).toMatchObject({ text: 'Next: you, review the plan', action: { label: 'Review the plan', do: 'review-plan' } })
+    const found = item({ work: [approvePlan(REVIEW_PARTS.reduce((current, part) => markPart(current, part, ago(1)), work({ slices })), ago(1))], projects: [other] })
     expect(found.next).toMatchObject({ text: 'Next: you, start the build', sub: '2 slices planned · 2 PRs already wait for your review', action: { label: 'Build 2 slices', do: 'build' } })
     expect(found.rows.map((row) => row.detail)).toEqual(['no dependencies', 'needs S1'])
-    expect(counts(found)).toEqual({ build: 2 })
+    expect(counts(found)).toEqual({ plan: 2 })
   })
 
   test('while it builds, a slice with a PR moves to Review', () => {

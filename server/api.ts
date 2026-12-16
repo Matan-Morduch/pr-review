@@ -18,6 +18,7 @@ import { movesRoute, readyToResume } from './moves.ts'
 import { afterUpdate, isUpdateFollowUp, readPrWith, updateFollowUp, updatesRoute } from './updates.ts'
 import { serialized } from './serialized.ts'
 import { buildSlices } from './nextSlices.ts'
+import { changePlanReview } from './planReview.ts'
 import { inboxRoute, loadOpenPrs } from './inbox.ts'
 import { actingAs } from './actor.ts'
 import { notifications } from './notifications.ts'
@@ -690,6 +691,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/item/hand-over' && req.method === 'POST') return remote(handOver(await requireJson(req)))
   if (url.pathname === '/item/to-idea' && req.method === 'POST') return remote(turnIntoIdea(await requireJson(req)))
   if (url.pathname === '/item/build' && req.method === 'POST') return remote(buildSlices(await requireJson(req)))
+  if (url.pathname === '/item/plan-review' && req.method === 'POST') return remote(changePlanReview(await requireJson(req)))
   if (url.pathname === '/item/mark' && req.method === 'POST') return markItem(await requireJson(req))
   if (url.pathname === '/events/measures') return withReviewNumbers(await eventsRoute(req.method ?? 'GET', url, () => requireJson(req)))
   if (url.pathname === '/review-numbers') return reviewNumbersRoute(req.method ?? 'GET')
