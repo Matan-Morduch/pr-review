@@ -1,5 +1,5 @@
 import { randomId } from '../lib/randomId'
-import { type QueuedJob, readQueue, rememberQueue } from './queue'
+import { type QueuedJob, type QueuedOrder, queueOrder, readQueue, rememberQueue } from './queue'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   createVmWorktree,
@@ -89,12 +89,7 @@ interface TargetLookup {
   value: VmTargets | null
 }
 
-interface OrderOptions {
-  typesFirst: boolean
-  reason: string
-  keep?: boolean
-  fresh?: boolean
-}
+type OrderOptions = QueuedOrder
 
 const HELD_REFRESH_MS = 30_000
 
@@ -339,6 +334,14 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
     },
     [update],
   )
+  // The fork's run is already going on the server: what you press now waits for it instead of being refused.
+  const chooseForkedTarget = useCallback(
+    (target: ReviewTarget, runId: string) => {
+      awaitingStart.current = runId
+      chooseTarget(target)
+    },
+    [chooseTarget],
+  )
 
   const pickByItself = useCallback(async (): Promise<string | null> => {
     const pr = dataRef.current
@@ -370,7 +373,8 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
     // What you press now replaces what you pressed before, so an old Send review cannot go out with a question.
     sessionWish.forget()
     const why = await pickByItself().catch((failure: unknown) => `The machine could not be asked for sessions: ${message(failure)}`)
-    if (why === null) return true
+    // A session chosen while the machine was asked, such as a fork of the lead, is the one this press waits for.
+    if (why === null || stateRef.current.target) return true
     const pr = dataRef.current
     if (goOn && pr) sessionWish.keep(formatPrRef(pr.ref), goOn)
     setSessionWanted(goOn ? `${why} · goes on by itself once you choose` : why)
@@ -480,6 +484,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
   const generateOrder = useCallback(async (options: OrderOptions) => {
     if (refusedWhenOver('there is nothing left to order')) return
     if (!(await ensureTarget(() => generateOrderRef.current(options)))) return
+    if (!isFree()) return setQueue(queueOrder(queueRef.current, options, randomId()))
     if (options.fresh) update((current) => (current.target ? { ...current, target: { ...current.target, sessionId: randomId(), started: false } } : current))
     const pr = context()
     if (!pr) return setError('Pick a Claude session first.')
@@ -710,6 +715,11 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
     const next = queue[0]
     if (!runIsSettled || !next || queuePaused !== null || loadedFor !== refKey || !stateRef.current.target) return
     if (run && run.status !== 'running' && !stateRef.current.handledRuns.includes(run.id)) return
+    if (next.order) {
+      setQueue(queueRef.current.filter((job) => job.id !== next.id))
+      void generateOrderRef.current(next.order)
+      return
+    }
     awaitingStart.current = 'queued'
     void launch(next.kind, next.prompt).then((started) => {
       if (!started) {
@@ -1232,6 +1242,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
     startHere,
     worktreePath,
     chooseTarget,
+    chooseForkedTarget,
     generateOrder,
     sendReview,
     held,
