@@ -3,6 +3,7 @@ import {
   answerText,
   answersText,
   branchFor,
+  canvasLinksIn,
   cleanLink,
   emptyWork,
   linkKind,
@@ -30,7 +31,7 @@ import {
   unsentContext,
   titleFromAnswer,
 } from './work'
-import { askPrompt, ideaDecidePrompt, ideaTicketPrompt, planPrompt, specifyPrompt, workIntro } from './prompts'
+import { answerPrompt, askPrompt, clarifyAgainPrompt, ideaDecidePrompt, ideaTicketPrompt, planPrompt, specifyPrompt, workIntro } from './prompts'
 
 const AT = '2026-12-05T10:00:00.000Z'
 const devVm = { id: 'dev-vm', name: 'dev-vm', host: 'dev-vm' }
@@ -46,6 +47,12 @@ describe('links', () => {
     expect(linkKind('https://github.com/anchor-g/mono/pull/13366')).toBe('pr')
     expect(linkKind('https://example.com/x')).toBe('other')
     expect(linkKind('not a url')).toBe('other')
+  })
+
+  it('finds the design canvas links a ticket description names', () => {
+    const description = 'Related to [ANCR-2219](<https://linear.app/sayanchor/issue/ANCR-2219/x>) · CRM · [Handoff](<https://claude.ai/artifact/2haAgNxbwTJbGgypdq1FXv>)\nAlso https://claude.ai/design/p/abc?file=Board.dc.html, again [here](https://claude.ai/artifact/2haAgNxbwTJbGgypdq1FXv).'
+    expect(canvasLinksIn(description)).toEqual(['https://claude.ai/artifact/2haAgNxbwTJbGgypdq1FXv', 'https://claude.ai/design/p/abc?file=Board.dc.html'])
+    expect(canvasLinksIn('See https://claude.ai/chat/123 and https://example.com/artifact/x')).toEqual([])
   })
 
   it('accepts only http and https links of sane length', () => {
@@ -514,5 +521,13 @@ describe('prompts for decisions and the idea document', () => {
     const item = { ...emptyWork('w-1', 'ticket', 'dev-vm', '2026-12-09T00:00:00Z'), ticket: 'ANCR-1' }
     expect(specifyPrompt(item, '/p/idea.md')).toContain('do not ask them again')
     expect(specifyPrompt(item)).not.toContain('came from an idea')
+  })
+
+  it('tells every step that finds questions not to ask what the ticket already answers', () => {
+    const item = { ...emptyWork('w-1', 'ticket', 'dev-vm', '2026-12-09T00:00:00Z'), ticket: 'ANCR-1' }
+    for (const prompt of [specifyPrompt(item), answerPrompt([], []), clarifyAgainPrompt([], [])]) {
+      expect(prompt).toContain('do not ask what the ticket already answers, even when today’s code works differently')
+      expect(prompt).toContain('quote the ticket lines you checked')
+    }
   })
 })

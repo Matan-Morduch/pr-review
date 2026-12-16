@@ -18,12 +18,23 @@ beforeAll(async () => {
   for (const [name, value] of Object.entries(sandboxEnv({ LANG: 'C' }, root, path.resolve('sandbox/bin'), path.dirname(process.execPath)))) vi.stubEnv(name, value)
   vi.stubGlobal('fetch', sandboxFetch(root))
   writeFileSync(path.join(dataDir, 'anchor-g__mono__1.review.json'), '{"keep":"me"}')
+  writeFileSync(path.join(dataDir, 'config.json'), JSON.stringify({ linearApiKey: 'made-up' }))
   server = await import('../../server/work.ts')
 })
 
 const AT = '2026-12-05T10:00:00.000Z'
 
 describe('work store, with a scratch data folder', () => {
+  it('adds the design canvas the ticket links to, so the team machine reads it before the first read of the ticket', async () => {
+    writeFileSync(path.join(root, 'world.json'), JSON.stringify({ viewer: 'you', viewerName: 'You', people: [], prs: [], tickets: [{ id: 'ANCR-2713', title: 'Phase: Team members <> contacts sync', state: 'In Progress', description: 'Related to ANCR-2219 · CRM · [Handoff](<https://claude.ai/artifact/2haAgNxbwTJbGgypdq1FXv>)' }] }))
+    const created = await server.createWork({ kind: 'ticket', links: ['https://linear.app/sayanchor/issue/ANCR-2713/phase'] })
+    expect(created.title).toBe('Phase: Team members <> contacts sync')
+    expect(created.links.map((link) => [link.kind, link.url])).toEqual([
+      ['linear', 'https://linear.app/sayanchor/issue/ANCR-2713/phase'],
+      ['canvas', 'https://claude.ai/artifact/2haAgNxbwTJbGgypdq1FXv'],
+    ])
+  })
+
   it('creates an item from links and notes, and finds the ticket in the Linear link', async () => {
     const created = await server.createWork({ kind: 'ticket', links: ['https://linear.app/sayanchor/issue/ANCR-8052/bulk', 'javascript:alert(1)'], notes: 'Read the canvas first' })
     expect(created.ticket).toBe('ANCR-8052')
@@ -68,7 +79,7 @@ describe('work store, with a scratch data folder', () => {
   })
 
   it('never touches the files that were already in the data folder', () => {
-    expect(readdirSync(dataDir).sort()).toEqual(['anchor-g__mono__1.review.json', 'work'])
+    expect(readdirSync(dataDir).sort()).toEqual(['anchor-g__mono__1.review.json', 'config.json', 'work'])
   })
 })
 

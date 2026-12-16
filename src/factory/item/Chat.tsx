@@ -21,6 +21,7 @@ import { Btn } from '../ui/kit'
 import { LeadAsks } from './LeadAsksPanel'
 import { firstSentence } from '../../lib/firstSentence'
 import type { StackRow } from '../itemTypes'
+import { chatRole } from './chatRole'
 import { sessionAge } from './sessionAge'
 import { sinceThen } from './sinceThen'
 import { splitStep } from './chatLines'
@@ -61,12 +62,8 @@ const linesOf = (chat: ItemChat, work: WorkView | null, project: OrchestratorVie
     })
 }
 
-const titleOf = (chat: ItemChat, ticket: string | null) => (chat.via === 'bug' ? (/^[A-Z][A-Z0-9]*-\d+$/.test(chat.bug ?? '') ? `Claude · session of ${chat.bug}` : 'Claude · answers only, changes nothing') : chat.via === 'work' ? 'Claude' : `Claude · lead of ${ticket ?? chat.project}`)
-
 // The lead of a long project has said a hundred thousand letters; the end is what counts.
 const LATEST = 6
-// What the header has room for; the tooltip says it in full.
-const ROLE = { work: 'Claude', lead: 'Lead', project: 'Lead', bug: 'Claude' } as const
 
 
 const spoken = (text: string) => readableSessionLines(readable(text))
@@ -165,12 +162,13 @@ export const Chat = ({ chat, ticket, work, jobs, wide, setWide, reload, focus, r
     window.setTimeout(() => list.current?.lastElementChild?.scrollIntoView({ block: 'start' }), 50)
   }
   const canRefresh = chat.via === 'lead' && chat.work !== null
+  const who = chatRole(chat, work?.kind ?? null, ticket)
   return (
     <aside className={unfolded ? 'sf-chat' : 'sf-chat folded'} aria-label="Chat with Claude">
       {!wide && <PaneResizer pane="chat" />}
       <header>
-        <span className="sf-chat-who" title={[titleOf(chat, ticket), ...place].join(' · ')}>
-          {[ROLE[chat.via], ...place].join(' · ')}
+        <span className="sf-chat-who" title={[who.title, ...place].join(' · ')}>
+          {[who.role, ...place].join(' · ')}
         </span>
         {chat.via === 'project' && lines.length > 0 && !running && (
           <Btn look="ghost" title="Forgets this conversation. The next message starts a new session." onClick={() => guarded(() => resetOrchestrator(chat.project ?? ''))}>
