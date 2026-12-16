@@ -13,6 +13,7 @@ import { allMachines, investigationMachine, type Machine, machineById, machineOf
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { COMMON, runRemoteNode } from './vm.ts'
 import { branchPr, machinesPrompt, openingSessions, openSessions } from './sessions.ts'
+import { designAsked, designRule, leadDesignRead } from '../src/work/leadDesign.ts'
 import { sessionRequests, sessionsNotice, sliceSessions } from '../src/work/sessions.ts'
 import { ACCESS_SCRIPT } from './accessScript.ts'
 import { parseJobResult } from '../src/hub/jobs.ts'
@@ -615,18 +616,19 @@ const NEXT_STAGE: Partial<Record<StepName, string>> = {
 }
 
 export const applyResult = (item: WorkItem, step: StepName, status: 'done' | 'error', result: string, payload: Record<string, unknown> | undefined, at: string): WorkItem => {
-  const failed = status === 'error'
-  const shown = failed ? result || 'Claude stopped without an answer.' : withoutTitleLine(answerText(result)) || 'Done.'
+  const noBoards = step === 'design' && status === 'done' && parseDesign(result) === null
+  const failed = status === 'error' || noBoards
+  const shown = status === 'error' ? result || 'Claude stopped without an answer.' : withoutTitleLine(answerText(result)) || (noBoards ? 'Claude read no board of the design.' : 'Done.')
   const named = item.title.trim() ? null : titleFromAnswer(result)
   let next: WorkItem = {
     ...item,
     ...(named ? { title: named } : {}),
-    step: item.step ? { ...item.step, status, finishedAt: at, error: failed ? shown.slice(0, 600) : null } : null,
+    step: item.step ? { ...item.step, status: failed ? 'error' : status, finishedAt: at, error: failed ? shown.slice(0, 600) : null } : null,
     messages: [...item.messages, { role: 'claude', text: shown, at, step, failed: failed || undefined }],
   }
   if (failed) return next
   if (NEXT_STAGE[step] && !(step === 'idea-ticket' && next.kind !== 'idea')) next = { ...next, stage: NEXT_STAGE[step] }
-  if (step === 'design') next = { ...next, design: parseDesign(result) ?? next.design, designReadAt: at }
+  if (step === 'design') next = { ...next, design: parseDesign(result) ?? [], designReadAt: at }
   if (step === 'understand') next = { ...next, understand: parseUnderstand(result) ?? next.understand }
   if (step === 'specify') {
     const questions = parseQuestions(result)
@@ -803,6 +805,7 @@ export const afterWork =
       if (work.step === 'close') await noteMovesOf(runKey(work.id, false)).catch((error: unknown) => console.error('[pr-review] the moved tickets could not be noted', error))
       const opened = work.team ? 0 : await openRequestedSessions(work.id, [...(run?.events ?? []).filter((event) => event.t === 'text').map((event) => event.text), result]).catch((error: unknown) => (console.error('[pr-review] sessions could not be opened', error), 0))
       progressed ||= opened > 0
+      if (!work.team && work.payload?.afterDesign !== true && status === 'done' && designAsked([...(run?.events ?? []).filter((event) => event.t === 'text').map((event) => event.text), result])) await readDesignForLead(work.id)
       const latest = (await readItem(work.id)) ?? saved
       if (work.step === 'launch' && !(saved.launch?.goal?.active && (await drainQueue(work.id, true)))) await keepBuilding(latest, result, progressed)
       if (work.step === 'ask' && work.payload?.thenBuild === true) await keepBuilding(saved, result, true)
@@ -817,6 +820,14 @@ export const afterWork =
       if (!(await drainQueue(work.id)) && status === 'done' && !work.team) await goOn(work.id)
     })().catch((error: unknown) => console.error('[pr-review] a work step result could not be saved', error))
   }
+
+const teamName = async (): Promise<string | null> => (await allMachines()).find((machine) => machine.account === 'team')?.name ?? null
+
+const readDesignForLead = async (id: string): Promise<void> => {
+  const team = await teamName()
+  if (!team || canvasLinks(await requireItem(id)).length === 0) return
+  await runStep(id, leadDesignRead(team, remoteDir(id, 'design'))).catch((error: unknown) => console.error(`[pr-review] ${id}: the design the lead asked for could not be read`, error))
+}
 
 const teamOrMain = async (id: string): Promise<Machine | null> => {
   const item = await readItem(id)
@@ -866,6 +877,7 @@ export const runStep = async (id: string, body: Record<string, unknown>): Promis
   if (!machine) throw new HttpError(409, `The machine ${item.machine} is no longer in Settings → Machines`)
   const at = new Date().toISOString()
   const payload: Record<string, unknown> = step === 'task-plan' && body.thenRun === true ? { thenRun: true } : step === 'ask' && body.thenBuild === true ? { thenBuild: true } : {}
+  if (step === 'ask' && body.afterDesign === true) payload.afterDesign = true
   let prompt: string
   let shown: string = step === 'task-run' && typeof body.approve === 'string' && body.approve.trim() ? `Yes: ${body.approve.trim().slice(0, 600)}` : STEP_LABEL[step]
   let cwd: string
@@ -909,6 +921,7 @@ finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host
       prompt = [intro, fresh.kind === 'ticket' ? withFeatureNotes(step, stepped.prompt) : stepped.prompt].filter(Boolean).join('\n\n')
     }
     if (fresh.kind === 'ticket' || fresh.kind === 'task') prompt = [prompt, await machinesPrompt(fresh.sessions ?? [], machine.name)].join('\n\n')
+    if (fresh.kind !== 'alert') prompt = [prompt, designRule(fresh, await teamName(), remoteDir(id, 'design'))].filter(Boolean).join('\n\n')
   }
   await change(id, (current) => {
     const sent = team ? current : markContextSent(current, at)

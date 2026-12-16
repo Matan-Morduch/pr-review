@@ -125,6 +125,20 @@ describe('applying a step result', () => {
     expect(next.messages.at(-1)).toMatchObject({ role: 'claude', failed: true, text: 'ssh failed' })
   })
 
+  it('a design read that brings no board failed: the design stays unread and the reason shows', () => {
+    const reading: WorkItem = { ...base(), step: { name: 'design', status: 'running', startedAt: AT, finishedAt: null, error: null } }
+    const next = server.applyResult(reading, 'design', 'done', 'It belongs to another organization.\n{"boards": []}', undefined, AT)
+    expect(next).toMatchObject({ designReadAt: null, design: [], step: { status: 'error', error: 'It belongs to another organization.' } })
+    expect(next.messages.at(-1)).toMatchObject({ step: 'design', failed: true })
+  })
+
+  it('a design read with boards keeps them and marks the design read', () => {
+    const reading: WorkItem = { ...base(), step: { name: 'design', status: 'running', startedAt: AT, finishedAt: null, error: null } }
+    const next = server.applyResult(reading, 'design', 'done', 'Read.\n{"boards":[{"name":"Change role","title":"t","summary":"s","file":"Change-Role.html"}]}', undefined, AT)
+    expect(next).toMatchObject({ designReadAt: AT, step: { status: 'done' } })
+    expect(next.design.map((board) => board.name)).toEqual(['Change role'])
+  })
+
   it('specify with questions goes to clarify; without questions straight to plan', () => {
     const withQuestions = server.applyResult(base(), 'specify', 'done', 'Spec written.\n{"specDir":"go/specs/x","questions":[{"id":"q1","question":"Round?","options":[{"label":"Up"}]}]}', undefined, AT)
     expect(withQuestions).toMatchObject({ stage: 'clarify', specDir: 'go/specs/x' })
