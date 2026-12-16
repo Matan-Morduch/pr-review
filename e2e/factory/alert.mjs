@@ -14,6 +14,14 @@ const next = page.locator('.sf-next')
 const dialog = page.getByRole('dialog')
 const timeline = page.getByRole('list', { name: 'Timeline' })
 const head = page.locator('.sf-item-head')
+// The timeline is in Activity: History in ⋯ opens it for this item.
+const history = async (check) => {
+  const back = page.url()
+  await page.getByRole('button', { name: 'More for this item' }).click()
+  await page.getByRole('link', { name: /^History \(\d+\)$/ }).click()
+  await check()
+  await page.goto(back)
+}
 
 await scene('The app reads #production every hour, and an alert is a bug before any ticket', async () => {
   await go('/?at=activity&view=watching')
@@ -79,8 +87,10 @@ await scene('The bug has its ticket and waits for Dana, in Close', async () => {
   await see('Next: Dana, fixing ANCR-9141', next)
   await see(/the app watches the ticket and its PR/, next)
   await page.locator('.sf-track li[aria-current]').getByText('Close').waitFor()
-  await see('Assigned ANCR-9141 to Dana Frontend', timeline)
-  await see('DM sent to Dana Frontend', timeline)
+  await history(async () => {
+    await see('Assigned ANCR-9141 to Dana Frontend', timeline)
+    await see('DM sent to Dana Frontend', timeline)
+  })
 })
 await scene("Dana's fix merges, the app sees it and asks you to close", async () => {
   addPr(14802, 'Keep the leading 0 [ANCR-9141]', { head: 'dana-routing', author: 'dana-dev', state: 'MERGED', draft: false, mergedAt: new Date().toISOString() })
@@ -113,8 +123,10 @@ await scene('The retry worked: closed and archived, every write on the timeline,
   await see('Closed · Fixed', next)
   const replies = outward().filter((entry) => /Step: send the reply/.test(entry.prompt ?? ''))
   if (replies.length !== 1) throw new Error(`${replies.length} replies went out`)
-  const move = timeline.locator('li', { hasText: 'Moved ANCR-9141 to Done' })
-  await move.getByRole('button', { name: 'Undo' }).waitFor()
-  await see('Replied in the alert thread', timeline)
+  await history(async () => {
+    const move = timeline.locator('li', { hasText: 'Moved ANCR-9141 to Done' })
+    await move.getByRole('button', { name: 'Undo' }).waitFor()
+    await see('Replied in the alert thread', timeline)
+  })
 })
 await finish()

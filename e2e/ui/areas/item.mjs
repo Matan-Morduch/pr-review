@@ -22,6 +22,6 @@ export const states = [
   { name: 'item-feature-timeline', page: 'item-feature', act: (page) => page.getByRole('button', { name: /^Show all \d/ }).last().click(), checks: items },
   { name: 'item-feature-run', page: 'item-feature', act: async (page) => { await page.getByRole('button', { name: 'More for this item' }).click(); await page.locator('.sf-menu-list').getByRole('button', { name: 'Run…', exact: true }).click() } },
   { name: 'item-feature-chat', page: 'item-feature', act: (page, { phone }) => chat(page).getByRole('button', { name: phone ? 'Open the conversation' : 'Expand' }).click(), checks: inChat },
-  { name: 'item-task-context', page: 'item-task', act: (page) => page.locator('#context > summary').click(), checks: { ...items, edges: [...items.edges, { of: '#context > :not(summary)' }, { of: '#context > :not(summary)', side: 'right' }] } },
+  { name: 'item-task-docs', page: 'item-task', act: async (page) => { await menu(page); await page.locator('.sf-menu-list').getByRole('button', { name: 'Docs…', exact: true }).click() } },
   { name: 'item-idea-chat', page: 'item-idea', only: 'phone', act: (page) => chat(page).getByRole('button', { name: 'Open the conversation' }).click(), checks: inChat },
 ]

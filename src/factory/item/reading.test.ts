@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { WorkView } from '../../api'
-import { planStepsOf, readingOf } from './reading'
+import { hasDocs, planStepsOf, readingOf } from './reading'
 
 const work = (over: Partial<WorkView>) => ({ kind: 'ticket', understand: null, design: [], check: null, specDir: null, alert: null, audits: [], slices: [], questions: [], launch: null, links: [], running: false, teamMachineName: null, ...over }) as unknown as WorkView
 const understand = { summary: 'An invoice can be returned.', parts: [], edgeCases: [], unclear: [] }
@@ -30,5 +30,15 @@ describe('planning steps you can ask for again', () => {
   })
   it('read the design again on the team machine when there is a canvas', () => {
     expect(planStepsOf(work({ understand, teamMachineName: 'anchor-mac', links: [{ url: 'u', kind: 'canvas', addedAt: '', sentAt: null }] }))[0]).toMatchObject({ step: 'design', extra: { thenUnderstand: true } })
+  })
+})
+
+describe('whether an item has a Docs sheet', () => {
+  it('has one with a ticket to read or a work with context', () => {
+    expect(hasDocs('ANCR-1', null)).toBe(true)
+    expect(hasDocs(null, work({}))).toBe(true)
+  })
+  it('has none for an alert without a ticket that nobody looked into', () => {
+    expect(hasDocs(null, null)).toBe(false)
   })
 })

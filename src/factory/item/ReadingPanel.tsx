@@ -162,31 +162,13 @@ export const ReadingSheet = ({ ticket, work, open, setOpen }: { ticket: string |
   </Sheet>
 )
 
-// Everything Claude worked from and wrote before the build, one click away on the item.
 // Before Claude looked into a bug, its ticket is all there is to read, so it is on the page and not behind a click.
-export const Reading = ({ ticket, work, inline = false }: { ticket: string | null; work: WorkView | null; inline?: boolean }) => {
+export const TicketCard = ({ ticket, work }: { ticket: string; work: WorkView | null }) => {
   const [open, setOpen] = useState<PageId | null>(null)
-  const pages = readingOf(ticket, work)
-  if (pages.length === 0) return null
-  const sheet = open && <ReadingSheet ticket={ticket} work={work} open={open} setOpen={setOpen} />
-  if (inline && ticket)
-    return (
-      <section className="sf-card sf-gist" aria-label="The ticket">
-        <TicketGist id={ticket} readAll={() => setOpen('ticket')} />
-        {sheet}
-      </section>
-    )
   return (
-    <section className="sf-card sf-reading" aria-label="Read">
-      <b>Read</b>
-      <div>
-        {pages.map((page) => (
-          <Btn key={page.id} look="ghost" onClick={() => setOpen(page.id)}>
-            {page.label}
-          </Btn>
-        ))}
-      </div>
-      {sheet}
+    <section className="sf-card sf-gist" aria-label="The ticket">
+      <TicketGist id={ticket} readAll={() => setOpen('ticket')} />
+      {open && <ReadingSheet ticket={ticket} work={work} open={open} setOpen={setOpen} />}
     </section>
   )
 }
