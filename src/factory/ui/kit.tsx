@@ -251,7 +251,8 @@ const keepFocusInside = (event: KeyboardEvent<HTMLDivElement>) => {
   }
 }
 
-export const Sheet = ({ title, children, actions, onClose, wide }: { title: string; children: ReactNode; actions?: ReactNode; onClose: () => void; wide?: boolean }) => {
+// `focusField` false keeps the focus on the sheet itself, so a field is not focused unless it says autoFocus.
+export const Sheet = ({ title, children, actions, onClose, wide, focusField = true }: { title: string; children: ReactNode; actions?: ReactNode; onClose: () => void; wide?: boolean; focusField?: boolean }) => {
   const id = useId()
   const box = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLDivElement>(null)
@@ -274,7 +275,7 @@ export const Sheet = ({ title, children, actions, onClose, wide }: { title: stri
   useEffect(() => {
     const before = document.activeElement
     const inside = box.current
-    if (inside && !inside.contains(document.activeElement)) (inside.querySelector<HTMLElement>('[autofocus], input, textarea') ?? inside).focus()
+    if (inside && !inside.contains(document.activeElement)) (inside.querySelector<HTMLElement>(focusField ? '[autofocus], input, textarea' : '[autofocus]') ?? inside).focus()
     return () => {
       if (before instanceof HTMLElement) before.focus()
     }

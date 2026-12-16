@@ -2,7 +2,7 @@ import { decisionsOf, type DecisionScope, openDecisions, unsentDecisions } from 
 import { openAudits } from '../work/buildGate'
 import { commandRunOf } from '../work/runAsYou'
 import { waitingStep } from '../work/task'
-import { STEP_LABEL, type WorkItem } from '../work/work'
+import { STEP_LABEL, unreadDesign, type WorkItem } from '../work/work'
 import type { WorkFacts } from './itemWorld'
 import type { Candidate, ChildStage, ItemAction } from './itemTypes'
 import { CHECK_WITHIN_MS } from './stage'
@@ -50,9 +50,11 @@ const DOING: Partial<Record<string, string>> = {
   close: 'close the alert',
 }
 
+const ON_TEAM = new Set(['design', 'check'])
+
 export const runningOf = (item: WorkFacts): Candidate | null =>
-  item.running && item.step
-    ? { who: 'app', stage: stageOfWork(item), urgency: 0, what: DOING[item.step.name] ?? STEP_LABEL[item.step.name], sub: `on ${item.machineName}`, at: item.step.startedAt, action: act('Watch', 'watch') }
+  (item.running || item.teamRunning) && item.step
+    ? { who: 'app', stage: stageOfWork(item), urgency: 0, what: DOING[item.step.name] ?? STEP_LABEL[item.step.name], sub: ON_TEAM.has(item.step.name) ? 'on the team machine' : `on ${item.machineName}`, at: item.step.startedAt, action: act('Watch', 'watch') }
     : null
 
 const failedOf = (item: WorkFacts): Candidate | null =>
@@ -78,15 +80,20 @@ const cardsOf = (item: WorkFacts, scope: DecisionScope, waits: string): Candidat
 }
 
 const featureWork = (item: WorkFacts, waitingReviews: number): Candidate | null => {
+  const unread = !isBuilt(item) && unreadDesign(item).length > 0
+  const withDesign = (urgent: Candidate): Candidate => (unread ? { ...urgent, more: [...(urgent.more ?? []), act('Read the design', 'read-design')] } : urgent)
+  const design: Candidate | null = unread ? { who: 'you', stage: stageOfWork(item), urgency: 1, what: 'let Claude read the design', sub: "Claude hasn't read the design yet", at: item.updatedAt, action: act('Read it now', 'read-design') } : null
   const cards = cardsOf(item, 'clarify', 'the build waits on them') ?? cardsOf(item, 'plan', 'the build waits on it')
-  if (cards) return cards
+  if (cards) return withDesign(cards)
   if (item.slices.length > 0) {
     if (isBuilt(item)) return null
     const open = openAudits(item).length
-    if (open > 0) return { who: 'you', stage: 'build', urgency: 0, what: `settle ${plural(open, 'audit')}`, sub: 'the build waits on it', at: item.updatedAt, action: act('Answer', 'answer', { scope: 'plan' }) }
+    if (open > 0) return withDesign({ who: 'you', stage: 'build', urgency: 0, what: `settle ${plural(open, 'audit')}`, sub: 'the build waits on it', at: item.updatedAt, action: act('Answer', 'answer', { scope: 'plan' }) })
+    if (design) return design
     const waiting = waitingReviews > 0 ? ` · ${plural(waitingReviews, 'PR')} already wait${waitingReviews === 1 ? 's' : ''} for your review` : ''
     return { who: 'you', stage: 'build', urgency: 1, what: 'start the build', sub: `${plural(item.slices.length, 'slice')} planned${waiting}`, at: item.updatedAt, action: act(`Build ${plural(item.slices.length, 'slice')}`, 'build') }
   }
+  if (design) return design
   const step = nextStepOf(item)
   if (!step) return null
   const started = item.started || item.step !== null

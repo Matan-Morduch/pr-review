@@ -96,16 +96,17 @@ describe('finding the questions again', () => {
     ],
   })
 
-  it('replaces the questions, keeps an answer only while its question reads the same', () => {
+  it('replaces the questions, keeps an answer while its question reads the same or Claude left it out', () => {
     const next = server.applyResult(before(), 'clarify', 'done', 'Two settled.\n{"questions":[{"id":"q1","question":"Round?"},{"id":"q2","question":"Cap per invoice?"},{"id":"q4","question":"Which flag?"}]}', undefined, AT)
-    expect(next.questions.map((entry) => entry.id)).toEqual(['q1', 'q2', 'q4'])
+    expect(next.questions.map((entry) => entry.id)).toEqual(['q3', 'q1', 'q2', 'q4'])
     expect(next.answers.map((entry) => entry.id)).toEqual(['q1', 'q3'])
     expect(next.stage).toBe('clarify')
   })
 
-  it('goes on to the plan when nothing is left to ask', () => {
+  it('goes on to the plan when nothing is left to ask, with every answer still there', () => {
     const next = server.applyResult(before(), 'clarify', 'done', '{"questions":[]}', undefined, AT)
-    expect(next.questions).toEqual([])
+    expect(next.questions.map((entry) => entry.id)).toEqual(['q1', 'q2', 'q3'])
+    expect(next.answers.map((entry) => entry.id)).toEqual(['q1', 'q2', 'q3'])
     expect(next.stage).toBe('plan')
   })
 

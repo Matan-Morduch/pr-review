@@ -10,7 +10,7 @@ export const DocsSheet = ({ ticket, work, act, focusLink, onClose }: { ticket: s
   if (page) return <ReadingSheet ticket={ticket} work={work} open={page} setOpen={setPage} />
   const pages = readingOf(ticket, work)
   return (
-    <Sheet title="Docs" onClose={onClose} actions={<Btn onClick={onClose}>Done</Btn>}>
+    <Sheet title="Docs" wide focusField={focusLink} onClose={onClose} actions={<Btn onClick={onClose}>Done</Btn>}>
       {pages.length > 0 && (
         <>
           <Label>Read</Label>
@@ -21,7 +21,7 @@ export const DocsSheet = ({ ticket, work, act, focusLink, onClose }: { ticket: s
           </ul>
         </>
       )}
-      {work && <Context work={work} act={act} open focusLink={focusLink} />}
+      {work && <Context work={work} act={act} focusLink={focusLink} />}
     </Sheet>
   )
 }
