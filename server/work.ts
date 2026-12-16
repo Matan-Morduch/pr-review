@@ -32,6 +32,10 @@ import {
   withoutTitleLine,
   branchFor,
   canvasLinksIn,
+  afterDesignRead,
+  staleAfterDesign,
+  syncSpecText,
+  unreadDesign,
   cleanLink,
   emptyWork,
   readsLinkFirst,
@@ -402,6 +406,7 @@ export const updateWork = async (id: string, body: Record<string, unknown>): Pro
       next = { ...next, ticket }
     }
     if (body.archived === true || body.archived === false) next = { ...next, archived: body.archived }
+    if (body.keepSpec === true && staleAfterDesign(next)) next = { ...next, specSyncedAt: at }
     if (typeof body.stage === 'string') {
       if (!canOpenStage(next, body.stage)) throw new HttpError(400, 'That stage opens once the slices are split')
       next = { ...next, stage: body.stage }
@@ -424,7 +429,15 @@ export const updateWork = async (id: string, body: Record<string, unknown>): Pro
     if (body.alertReply !== undefined && next.alert && typeof body.alertReply === 'string') next = { ...next, alert: { ...next.alert, reply: body.alertReply.slice(0, 2000) } }
     return next
   })
+  if (typeof body.addLink === 'string') void readAddedDesign(item).catch((error: unknown) => console.error(`[pr-review] ${id}: the added design could not be read`, error))
   return viewOf(item)
+}
+
+// A guided feature reads a design link you add before it plans on: the read then reads the ticket again with the boards.
+const readAddedDesign = async (item: WorkItem): Promise<void> => {
+  const idle = currentRun(runKey(item.id, false))?.status !== 'running' && currentRun(runKey(item.id, true))?.status !== 'running'
+  if (item.kind !== 'ticket' || !item.guided || item.archived || item.launch || unreadDesign(item).length === 0 || !idle || !(await teamName())) return
+  await runStep(item.id, { step: 'design' })
 }
 
 const withAnswer = (item: WorkItem, scope: DecisionScope, raw: Record<string, unknown>, at: string): WorkItem => {
@@ -629,6 +642,7 @@ export const applyResult = (item: WorkItem, step: StepName, status: 'done' | 'er
   if (failed) return next
   if (NEXT_STAGE[step] && !(step === 'idea-ticket' && next.kind !== 'idea')) next = { ...next, stage: NEXT_STAGE[step] }
   if (step === 'design') next = { ...next, design: parseDesign(result) ?? [], designReadAt: at }
+  if (step === 'ask' && payload?.syncSpec === true) next = { ...next, specSyncedAt: at }
   if (step === 'understand') next = { ...next, understand: parseUnderstand(result) ?? next.understand }
   if (step === 'specify') {
     const questions = parseQuestions(result)
@@ -760,7 +774,9 @@ export const sessionsPromptFor = async (id: string, here: string): Promise<strin
 export const openRequestedSessions = async (id: string, texts: readonly string[]): Promise<number> => {
   const requests = sessionRequests(texts)
   if (requests.length === 0) return 0
-  const opened = await openSessions(requests, id).catch((error: unknown) => requests.map((request) => ({ name: request.name, machine: request.machine, branch: request.branch, at: new Date().toISOString(), error: error instanceof Error ? error.message.slice(0, 200) : 'could not open' })))
+  const boards = await designFiles(id)
+  const copyBoards = boards.length > 0 ? (host: string) => runRemoteNode(PUT_FILES_SCRIPT, { id, folder: 'design', files: boards }, host) : undefined
+  const opened = await openSessions(requests, id, copyBoards).catch((error: unknown) => requests.map((request) => ({ name: request.name, machine: request.machine, branch: request.branch, at: new Date().toISOString(), error: error instanceof Error ? error.message.slice(0, 200) : 'could not open' })))
   const notice = sessionsNotice(opened, await allMachines())
   console.log(`[pr-review] sessions for ${id}: ${notice.replace(/\n/g, ' | ')}`)
   await change(id, (item) => ({ ...item, sessions: [...(item.sessions ?? []), ...opened].slice(-40), messages: [...item.messages, { role: 'claude', text: `The app: ${notice}`, at: new Date().toISOString() }] }))
@@ -814,8 +830,8 @@ export const afterWork =
         if (doc) await change(work.id, (item) => ({ ...item, ideaDoc: doc, stage: item.stage === 'explore' ? 'decide' : item.stage }))
       }
       if (work.step === 'fix' && status === 'done' && saved.fix?.pr) await adoptFixTicket(saved.id).catch((error: unknown) => console.error('[pr-review] the fix ticket could not be added as a project', error))
-      if (work.step === 'design' && work.payload?.thenUnderstand === true) await runStep(saved.id, { step: 'understand' }).catch((error: unknown) => console.error('[pr-review] could not start reading', error))
-      if (work.step === 'design' && work.payload?.then && typeof work.payload.then === 'object') await runStep(saved.id, work.payload.then as Record<string, unknown>).catch((error: unknown) => console.error('[pr-review] could not go on after reading the link', error))
+      const afterRead = work.step === 'design' ? afterDesignRead(saved, work.payload ?? {}, status === 'done' && parseDesign(result) !== null) : null
+      if (afterRead) await runStep(saved.id, afterRead).catch((error: unknown) => console.error('[pr-review] could not go on after reading the design', error))
       if (work.step === 'task-plan' && work.payload?.thenRun === true && status === 'done' && saved.task && saved.task.plan.length > 0) await runStep(saved.id, { step: 'task-run' }).catch((error: unknown) => console.error('[pr-review] could not start the task', error))
       if (!(await drainQueue(work.id)) && status === 'done' && !work.team) await goOn(work.id)
     })().catch((error: unknown) => console.error('[pr-review] a work step result could not be saved', error))
@@ -863,7 +879,7 @@ export const runStep = async (id: string, body: Record<string, unknown>): Promis
   if (!ALLOWED_STEPS[item.kind].includes(step)) throw new HttpError(400, `${STEP_LABEL[step] ?? 'That step'} is not a step of this ${item.kind}`)
   const blocked = step === 'launch' && body.auto !== true ? buildBlock(item) : null
   if (blocked) throw new HttpError(409, blocked)
-  if (readsLinkFirst(item, step, (await allMachines()).some((machine) => machine.account === 'team'))) return runStep(id, { step: 'design', then: body })
+  if (body.designTried !== true && readsLinkFirst(item, step, (await allMachines()).some((machine) => machine.account === 'team'))) return runStep(id, { step: 'design', then: body, ...(body.guided === true ? { guided: true } : {}) })
   const team = TEAM_STEPS.has(step) && item.kind !== 'alert'
   const key = runKey(id, team)
   if (currentRun(key)?.status === 'running' && step === 'ask' && body.queue === true && !team) {
@@ -878,6 +894,8 @@ export const runStep = async (id: string, body: Record<string, unknown>): Promis
   const at = new Date().toISOString()
   const payload: Record<string, unknown> = step === 'task-plan' && body.thenRun === true ? { thenRun: true } : step === 'ask' && body.thenBuild === true ? { thenBuild: true } : {}
   if (step === 'ask' && body.afterDesign === true) payload.afterDesign = true
+  const stale = step === 'ask' && body.syncSpec === true ? staleAfterDesign(item) : null
+  if (stale) payload.syncSpec = true
   let prompt: string
   let shown: string = step === 'task-run' && typeof body.approve === 'string' && body.approve.trim() ? `Yes: ${body.approve.trim().slice(0, 600)}` : STEP_LABEL[step]
   let cwd: string
@@ -910,8 +928,8 @@ finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host
     sessionId = fresh.sessionId ?? randomUUID()
     resume = fresh.started
     if (step === 'ask') {
-      const text = typeof body.text === 'string' ? body.text.trim().slice(0, 20_000) : ''
-      if (!text) throw new HttpError(400, 'Write a message first')
+      const text = stale && fresh.specDir ? syncSpecText(stale, fresh.specDir) : typeof body.text === 'string' ? body.text.trim().slice(0, 20_000) : ''
+      if (!text) throw new HttpError(400, body.syncSpec === true ? 'The spec is up to date with the design already' : 'Write a message first')
       shown = text
       prompt = askPrompt(text, intro, fresh.kind === 'idea' ? ideaPath(id) : null, fresh.kind === 'alert' || fresh.alert !== null, fresh.kind === 'task' && fresh.task?.approvedAt != null, fresh.kind === 'ticket' && fresh.slices.length > 0)
     } else {

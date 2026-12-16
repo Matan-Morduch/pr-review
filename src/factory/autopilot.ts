@@ -1,6 +1,6 @@
 export type Level = 'self' | 'ask' | 'never'
 
-export type ActionId = 'investigate' | 'check-demo' | 'feature-check' | 'scan' | 'fix' | 'ticket' | 'handover' | 'move' | 'run-command' | 'ticket-fix' | 'rollout-retry' | 'merge'
+export type ActionId = 'investigate' | 'check-demo' | 'feature-check' | 'scan' | 'fix' | 'ticket' | 'handover' | 'move' | 'run-command' | 'ticket-fix' | 'rollout-retry' | 'next-slices' | 'merge'
 
 export interface ActionRow {
   id: ActionId
@@ -10,6 +10,8 @@ export interface ActionRow {
   start: Level
   // Started by your click or by a check that already runs: follows its row, but not the project's switch or the daily cap.
   chain?: true
+  // Goes on with a build you started, so the project's switch does not stop it; it still counts towards the daily cap.
+  ownSwitch?: true
 }
 
 const ALL: Level[] = ['self', 'ask', 'never']
@@ -26,6 +28,7 @@ export const ACTIONS: ActionRow[] = [
   { id: 'run-command', name: 'Run commands for me', note: 'runs as you · exact command shown first', levels: ['ask', 'never'], start: 'ask' },
   { id: 'ticket-fix', name: 'Ticket + fix: start the fix after the ticket', note: 'only after your click on Ticket + fix', levels: ALL, start: 'self', chain: true },
   { id: 'rollout-retry', name: 'Check again while demo still rolls out', note: 'every 5 minutes, for up to an hour', levels: ['self', 'never'], start: 'self', chain: true },
+  { id: 'next-slices', name: 'Start the next slices when a slice opens its draft PR', note: 'before you review or merge it · counts towards the daily cap', levels: ALL, start: 'ask', ownSwitch: true },
   { id: 'merge', name: 'Merge', note: 'only through the queue, after you approve', levels: ['never'], start: 'never' },
 ]
 
@@ -45,7 +48,7 @@ const levelsFrom = (pick: (row: ActionRow) => Level): Levels => Object.fromEntri
 export const newLevels = (): Levels => levelsFrom((row) => row.start)
 
 // With the switch on, the app did all of this by itself before the table existed. With it off every step was your click, which is what Ask me is.
-export const levelsOfToday = (auto: boolean): Levels => (auto ? levelsFrom((row) => (row.levels.includes('self') ? 'self' : row.start)) : newLevels())
+export const levelsOfToday = (auto: boolean): Levels => (auto ? levelsFrom((row) => (row.levels.includes('self') && !row.ownSwitch ? 'self' : row.start)) : newLevels())
 
 export const cleanLevels = (value: unknown, before: Levels): Levels => {
   const given = (typeof value === 'object' && value !== null ? value : {}) as Partial<Record<ActionId, unknown>>
@@ -94,7 +97,7 @@ export const decide = (action: ActionId, context: DecideContext): Decision => {
   if (held && STOPPED_BY_HOLD.has(action)) return skip('hold')
   if (action === 'fix' && failedChecks >= MAX_TRIES) return skip('tries')
   if (!clicked) {
-    if (!policy.on && !row.chain) return skip('off')
+    if (!policy.on && !row.chain && !row.ownSwitch) return skip('off')
     if (level === 'never') return skip('never')
     if (level === 'ask') return { do: 'propose', why: 'level' }
     if (action === 'fix' && failedChecks > 0) return { do: 'propose', why: 'failed-check' }

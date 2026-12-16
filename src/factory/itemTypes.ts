@@ -37,6 +37,8 @@ export type ActionName =
   | 'choose'
   | 'cards'
   | 'read-design'
+  | 'sync-spec'
+  | 'keep-spec'
   | 'draft-ticket'
   | 'to-idea'
   | 'review-draft'

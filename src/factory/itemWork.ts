@@ -2,7 +2,7 @@ import { decisionsOf, type DecisionScope, openDecisions, unsentDecisions } from 
 import { openAudits } from '../work/buildGate'
 import { commandRunOf } from '../work/runAsYou'
 import { waitingStep } from '../work/task'
-import { STEP_LABEL, unreadDesign, type WorkItem } from '../work/work'
+import { STEP_LABEL, staleAfterDesign, unreadDesign, type WorkItem } from '../work/work'
 import type { WorkFacts } from './itemWorld'
 import type { Candidate, ChildStage, ItemAction } from './itemTypes'
 import { CHECK_WITHIN_MS } from './stage'
@@ -83,6 +83,8 @@ const featureWork = (item: WorkFacts, waitingReviews: number): Candidate | null 
   const unread = !isBuilt(item) && unreadDesign(item).length > 0
   const withDesign = (urgent: Candidate): Candidate => (unread ? { ...urgent, more: [...(urgent.more ?? []), act('Read the design', 'read-design')] } : urgent)
   const design: Candidate | null = unread ? { who: 'you', stage: stageOfWork(item), urgency: 1, what: 'let Claude read the design', sub: "Claude hasn't read the design yet", at: item.updatedAt, action: act('Read it now', 'read-design') } : null
+  const stale = staleAfterDesign(item)
+  if (stale && !design) return { who: 'you', stage: stageOfWork(item), urgency: 1, what: stale === 'plan' ? 'update the spec and the plan' : 'update the spec', sub: `The design was read after the ${stale === 'plan' ? 'spec and the plan' : 'spec'} — update the ${stale === 'plan' ? 'spec and the plan' : 'spec'}`, at: item.designReadAt ?? item.updatedAt, action: act(stale === 'plan' ? 'Update the spec and plan' : 'Update the spec', 'sync-spec'), more: [act('Keep them as they are', 'keep-spec')] }
   const cards = cardsOf(item, 'clarify', 'the build waits on them') ?? cardsOf(item, 'plan', 'the build waits on it')
   if (cards) return withDesign(cards)
   if (item.slices.length > 0) {
@@ -102,7 +104,7 @@ const featureWork = (item: WorkFacts, waitingReviews: number): Candidate | null 
 
 // The planning steps of a feature in order. Null when it waits for you or has its slices.
 export const nextStepOf = (item: WorkItem): 'understand' | 'specify' | 'plan' | 'split' | null => {
-  if (item.kind !== 'ticket' || item.slices.length > 0) return null
+  if (item.kind !== 'ticket' || item.slices.length > 0 || staleAfterDesign(item)) return null
   if (['clarify', 'plan'].some((scope) => openDecisions(decisionsOf(item, scope as DecisionScope)).length > 0 || unsentDecisions(decisionsOf(item, scope as DecisionScope)) > 0)) return null
   if (item.audits.length > 0) return 'split'
   if (item.specDir || item.questions.length > 0) return 'plan'

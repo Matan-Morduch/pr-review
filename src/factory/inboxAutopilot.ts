@@ -1,7 +1,8 @@
 import { TICKET_ID } from '../hub/hub'
 import { rowOf } from './autopilot'
 import { STANDALONE } from './autopilotWork'
-import { bugId, featureId } from './ids'
+import { bugId, featureId, workItemId } from './ids'
+import { WORK_ID } from '../work/work'
 import type { BudgetFact, InboxAction, ProposalFact } from './inboxTypes'
 import { isFailedCheck, type ProposalCard } from './proposals'
 import { placeLink } from './shell/routes'
@@ -15,6 +16,7 @@ const answer = (label: string, act: 'accept' | 'later', card: ProposalCard, ids:
 
 const itemOf = (card: ProposalCard): string => {
   if (card.subjects.length === 1 && TICKET_ID.test(card.subjects[0])) return bugId(card.subjects[0])
+  if (card.project === STANDALONE && card.subjects.length === 1 && WORK_ID.test(card.subjects[0])) return workItemId(card.subjects[0])
   return card.project === STANDALONE ? 'autopilot' : featureId(card.project)
 }
 
