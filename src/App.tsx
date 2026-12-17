@@ -638,6 +638,18 @@ export const App = () => {
     [walked, parsed, viewed],
   )
 
+  const repoFiles = useMemo(() => {
+    const files = data?.files ?? []
+    return {
+      paths: new Set(files.map((file) => file.path)),
+      open: (path: string) => {
+        const index = files.findIndex((file) => file.path === path)
+        if (index < 0) return
+        setFilesMode('files')
+        window.requestAnimationFrame(() => selectFile(index))
+      },
+    }
+  }, [data, selectFile])
   const fileSourceRef = useMemo(
     () => (data ? { ref: formatPrRef(data.ref), sha: data.pr.headSha } : undefined),
     [data],
@@ -1612,6 +1624,7 @@ export const App = () => {
       again={sourceLines ? stepFiles?.get(file.path)?.again : undefined}
       sourceHtml={sourceLines ? contextSources.get(file.path)?.html : undefined}
       source={fileSourceRef}
+      repoFiles={repoFiles}
       explain={sourceLines ? explainFor(file.path, diff) : undefined}
       viewed={viewedOf(viewed, file.path)}
       drill={sourceLines || inFiles ? drill : undefined}
