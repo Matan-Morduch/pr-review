@@ -18,12 +18,13 @@ interface Props {
   onCancel?: () => void
   running?: boolean
   more?: { label: string; run: (text: string) => unknown }[]
+  words?: { ask?: string; add?: string; askTitle?: string; addTitle?: string }
 }
 
 const shortcut = (id: 'send' | 'askNow') => (keysOf(id) ? ` ${keyLabel(id)}` : '')
 
 // On a line of the review: Ask answers now and changes nothing, Add to review goes with the next Send review. In a chat: Send, and Claude tells a question from a request.
-export const Composer = ({ draft, placeholder = 'Ask about it, or write what should change', problem, note, onAsk, onAdd, onSend, onCancel, running = false, more = [] }: Props) => {
+export const Composer = ({ draft, placeholder = 'Ask about it, or write what should change', problem, note, onAsk, onAdd, onSend, onCancel, running = false, more = [], words = {} }: Props) => {
   const [text, setText] = useState(() => draftText(draft) ?? '')
   const [focusOnOpen] = useState(() => takeJustOpened(draft))
   const box = useRef<HTMLDivElement>(null)
@@ -98,13 +99,13 @@ export const Composer = ({ draft, placeholder = 'Ask about it, or write what sho
           </span>
         )}
         {shows('ask') && onAsk && (
-          <ActionButton className="btn" onClick={() => submit(onAsk)} disabled={empty} title={`Claude answers now and changes nothing. When its session is busy, a copy of it answers.${shortcut('askNow')}`}>
-            Ask<span className="composer-key">{shortcut('askNow')}</span>
+          <ActionButton className="btn" onClick={() => submit(onAsk)} disabled={empty} title={`${words.askTitle ?? 'Claude answers now and changes nothing. When its session is busy, a copy of it answers.'}${shortcut('askNow')}`}>
+            {words.ask ?? 'Ask'}<span className="composer-key">{shortcut('askNow')}</span>
           </ActionButton>
         )}
         {shows('add') && onAdd && (
-          <ActionButton className="btn" onClick={() => submit(onAdd)} disabled={empty} title="A request for Claude. It goes with your next Send review.">
-            Add to review<span className="composer-key">{shortcut('send')}</span>
+          <ActionButton className="btn" onClick={() => submit(onAdd)} disabled={empty} title={words.addTitle ?? 'A request for Claude. It goes with your next Send review.'}>
+            {words.add ?? 'Add to review'}<span className="composer-key">{shortcut('send')}</span>
           </ActionButton>
         )}
         {shows('btw') && onAsk && (

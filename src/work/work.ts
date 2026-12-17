@@ -4,6 +4,7 @@ import type { DecisionSet } from './decisions'
 import type { TaskState } from './task'
 import type { OpenedSession } from './sessions'
 import type { FilePrints, PlanReviewState } from './planReview'
+import type { PlanThread } from './planThreads'
 import { parseJobResult } from '../hub/jobs'
 
 export type WorkKind = 'ticket' | 'idea' | 'alert' | 'task'
@@ -224,6 +225,7 @@ export interface WorkItem {
   launch: LaunchState | null
   planReview?: PlanReviewState | null
   planPrints?: FilePrints | null
+  planThreads?: PlanThread[] | null
   sessions?: OpenedSession[]
   idea: IdeaDoc | null
   ideaDoc: string | null

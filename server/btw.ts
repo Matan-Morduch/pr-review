@@ -47,6 +47,11 @@ let keepAnswer: (answer: SideAnswer) => Promise<unknown> = async () => undefined
 export const onSideAnswer = (keep: typeof keepAnswer) => {
   keepAnswer = keep
 }
+type WorkAnswer = { id: string; side: string; about: string; text: string; failed: boolean }
+let keepWorkAnswer: (answer: WorkAnswer) => Promise<unknown> = async () => undefined
+export const onWorkSideAnswer = (keep: typeof keepWorkAnswer) => {
+  keepWorkAnswer = keep
+}
 
 export const isBtwFollowUp = (value: unknown): value is BtwFollowUp => {
   const followUp = value as Partial<BtwFollowUp> | null
@@ -61,7 +66,8 @@ export const afterBtw =
     void change(key, (entries) => entries.map((entry) => (entry.id === id ? { ...entry, answer, prompt: undefined, status: failed ? 'error' : 'done' } : entry)))
       .then((entries) => {
         const about = entries.find((entry) => entry.id === id)?.about
-        return about && target?.kind === 'pr' ? keepAnswer({ ref: target.ref, about, text: answer, failed }) : undefined
+        if (about && target?.kind === 'pr') return keepAnswer({ ref: target.ref, about, text: answer, failed })
+        return about && target?.kind === 'work' ? keepWorkAnswer({ id: target.id, side: id, about, text: answer, failed }) : undefined
       })
       .catch((error: unknown) => console.error('[pr-review] a side answer could not be saved', error))
       .then(() => target && startNext(target))
@@ -137,11 +143,18 @@ export const askBtw = async (body: Record<string, unknown>) => {
   if (!question) throw new HttpError(400, 'Write a question first')
   const about = target.kind === 'pr' && typeof body.about === 'string' && ABOUT.test(body.about) ? body.about : undefined
   const prompt = typeof body.prompt === 'string' && body.prompt.trim() ? body.prompt.slice(0, MAX_PROMPT) : undefined
-  if (!(await sessionOf(target))) throw new HttpError(409, 'This conversation has no Claude session yet. Send a normal message first.')
-  await change(btwKey(target), (entries) => [...entries, { id: randomUUID(), question, answer: '', status: 'queued', at: new Date().toISOString(), ...(about ? { about } : {}), ...(prompt ? { prompt } : {}), ...(target.kind === 'pr' ? { handed: false } : {}) }])
-  await startNext(target)
+  await askOnTheSide(target, question, { about, prompt })
   return listBtw(target as unknown as Record<string, unknown>)
 }
+
+export const askOnTheSide = async (target: BtwTarget, question: string, { id = randomUUID(), about, prompt }: { id?: string; about?: string; prompt?: string }) => {
+  if (!(await sessionOf(target))) throw new HttpError(409, 'This conversation has no Claude session yet. Send a normal message first.')
+  await change(btwKey(target), (entries) => [...entries, { id, question, answer: '', status: 'queued', at: new Date().toISOString(), ...(about ? { about } : {}), ...(prompt ? { prompt } : {}), ...(target.kind === 'pr' ? { handed: false } : {}) }])
+  await startNext(target)
+  return id
+}
+
+export const sideEntries = async (target: BtwTarget): Promise<BtwEntry[]> => (await listBtw(target as unknown as Record<string, unknown>)).entries
 
 // The main session learns what its copies answered with your next message to it.
 export const handSideTurns = async (ref: string, prompt: string): Promise<string> => {

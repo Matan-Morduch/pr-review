@@ -20,8 +20,9 @@ export interface FilePrints {
 export interface PlanReviewState {
   // A build that started before reviews existed waits for this one; one started with an approval never waits again, as its lead edits tasks.md while it builds.
   openedAt: string | null
-  marks: Partial<Record<ReviewPart, { at: string; print: string }>>
-  asks: Partial<Record<ReviewPart, { at: string; text: string; print: string }>>
+  // rows: the fingerprints of the rows you saw, to light up the ones that changed since.
+  marks: Partial<Record<ReviewPart, { at: string; print: string; rows?: string[] }>>
+  asks: Partial<Record<ReviewPart, { at: string; text: string; print: string; rows?: string[] }>>
   approval: { at: string; prints: PartPrints } | null
 }
 
@@ -109,14 +110,21 @@ export const refreshedPrints = <T extends Reviewed>(item: T, files: PlanFiles, a
 
 export const openReview = <T extends Reviewed>(item: T, at: string): T => withReview(item, (review) => ({ ...review, openedAt: review.openedAt ?? at, approval: null }))
 
-export const markPart = <T extends Reviewed>(item: T, part: ReviewPart, at: string): T =>
-  withReview(item, (review) => ({ ...review, marks: { ...review.marks, [part]: { at, print: printsOf(item)[part] ?? '' } } }))
+export const markPart = <T extends Reviewed>(item: T, part: ReviewPart, at: string, rows?: string[]): T =>
+  withReview(item, (review) => ({ ...review, marks: { ...review.marks, [part]: { at, print: printsOf(item)[part] ?? '', ...(rows ? { rows } : {}) } } }))
 
-export const askPart = <T extends Reviewed>(item: T, part: ReviewPart, text: string, at: string): T =>
+export const askPart = <T extends Reviewed>(item: T, part: ReviewPart, text: string, at: string, rows?: string[]): T =>
   withReview(item, (review) => {
     const { [part]: _dropped, ...marks } = review.marks
-    return { ...review, marks, asks: { ...review.asks, [part]: { at, text, print: printsOf(item)[part] ?? '' } }, approval: null }
+    return { ...review, marks, asks: { ...review.asks, [part]: { at, text, print: printsOf(item)[part] ?? '', ...(rows ? { rows } : {}) } }, approval: null }
   })
+
+// The rows you last saw of a part: when you marked it, or when you sent comments on it.
+export const seenRows = (review: PlanReviewState | null | undefined, part: ReviewPart): string[] | undefined => {
+  const mark = review?.marks[part]
+  const ask = review?.asks[part]
+  return ask && (!mark || ask.at > mark.at) ? ask.rows : mark?.rows
+}
 
 export const approvePlan = <T extends Reviewed>(item: T, at: string): T => {
   const review = planReview(item)
@@ -125,8 +133,3 @@ export const approvePlan = <T extends Reviewed>(item: T, at: string): T => {
   const prints = printsOf(item)
   return withReview(item, (state) => ({ ...state, approval: { at, prints: Object.fromEntries(REVIEW_PARTS.map((part) => [part, prints[part] ?? ''])) as PartPrints } }))
 }
-
-const FILE_OF: Record<ReviewPart, string> = { spec: 'spec.md', design: 'the design as you read it (it is read-only: change the spec where it should follow the design differently)', tasks: 'plan.md and tasks.md', split: 'work-split.md and the slices' }
-
-export const askText = (part: ReviewPart, text: string): string =>
-  [`Matan reviews the plan before the build. He asks for changes to the ${PART_LABEL[part].toLowerCase()} part, ${FILE_OF[part]}:`, '', text.trim(), '', 'Change the files so they follow his request, keep the other documents consistent with it, and say in a few lines what you changed. If the slices change, answer with the whole new slices list.'].join('\n')

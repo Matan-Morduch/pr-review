@@ -16,7 +16,7 @@ export interface KeyPress {
 
 const combo = (code: string, mods: Partial<Omit<Combo, 'code'>> = {}): Combo => ({ code, meta: false, ctrl: false, alt: false, shift: false, ...mods })
 
-export const SHORTCUT_GROUPS = ['Review steps', 'Lines and conversations', 'Pages and drawer', 'Desk', 'Find', 'Writing'] as const
+export const SHORTCUT_GROUPS = ['Review steps', 'Lines and conversations', 'Plan review', 'Pages and drawer', 'Desk', 'Find', 'Writing'] as const
 export type ShortcutGroup = (typeof SHORTCUT_GROUPS)[number]
 
 interface ShortcutInfo {
@@ -63,6 +63,12 @@ export const SHORTCUTS = define({
     text: 'May share its key with "Comment on the line": that one wins while the mouse is over a changed line.',
     keys: combo('KeyC'),
   },
+  planNextPart: { group: 'Plan review', title: 'Next part of the plan', text: 'In the full-screen review of a plan.', keys: combo('BracketRight') },
+  planPrevPart: { group: 'Plan review', title: 'Previous part of the plan', text: 'In the full-screen review of a plan.', keys: combo('BracketLeft') },
+  planNextRow: { group: 'Plan review', title: 'Next row', text: 'Moves the focus down one row of the document.', keys: combo('KeyJ') },
+  planPrevRow: { group: 'Plan review', title: 'Previous row', text: 'Moves the focus up one row of the document.', keys: combo('KeyK') },
+  planNextThread: { group: 'Plan review', title: 'Next open thread', text: 'Goes to the next thread that is not resolved, in every part.', keys: combo('KeyN') },
+  planComment: { group: 'Plan review', title: 'Write on the row', text: 'Opens the box on the focused row, to ask Claude or add a review comment.', keys: combo('KeyC') },
   drawer: { group: 'Pages and drawer', title: 'Sidebar', text: 'Show or hide the places and projects on the left. On a pull request it opens over the page.', keys: combo('KeyB', { meta: true }) },
   sidebar: {
     group: 'Pages and drawer',
@@ -160,7 +166,9 @@ const SHARED_ON_PURPOSE: [ShortcutId, ShortcutId][] = [
 // The Inbox and a pull request are never on screen together, so their keys cannot get in each other's way.
 const PR_GROUPS: ReadonlySet<ShortcutGroup> = new Set(['Review steps', 'Lines and conversations'])
 const onInboxOnly = (id: ShortcutId) => id === 'inboxDown' || id === 'inboxUp'
-const onOtherPages = (one: ShortcutId, other: ShortcutId) => onInboxOnly(one) && PR_GROUPS.has(SHORTCUTS[other].group)
+// The full-screen plan review covers the page it opens on, so it may reuse the keys of a pull request and the Inbox.
+const onPlanReview = (id: ShortcutId) => SHORTCUTS[id].group === 'Plan review'
+const onOtherPages = (one: ShortcutId, other: ShortcutId) => (onInboxOnly(one) && PR_GROUPS.has(SHORTCUTS[other].group)) || (onPlanReview(one) && (PR_GROUPS.has(SHORTCUTS[other].group) || onInboxOnly(other)))
 
 const sharedOnPurpose = (one: ShortcutId, other: ShortcutId) =>
   onOtherPages(one, other) ||
