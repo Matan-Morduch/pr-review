@@ -180,6 +180,30 @@ const alertChoices = (finding: Finding, next: string, hasTicket: boolean): Pick<
   return { stage: 'decide', what: 'decide', sub: [SUGGESTS[next], finding.area === 'unclear' ? '' : finding.area].filter(Boolean).join(' · '), action, more }
 }
 
+// Merged is not fixed: the fix waits for demo, then for the dev test there, and only a passed or skipped dev test lets you close it.
+const mergedFix = (world: World, item: WorkFacts, pr: number): Candidate => {
+  const ticket = item.fixTicket?.ticket ?? item.fix?.ticket ?? item.ticket ?? ''
+  const rollout = world.rollouts.findLast((candidate) => candidate.number === pr) ?? null
+  const project = rollout?.ticket ?? ticket
+  const check = world.jobs.findLast((job) => job.kind === 'verify' && job.input.pr === String(pr)) ?? null
+  const watched = world.automation[project]?.settings.auto === true
+  const byItself = watched && (world.checkDemo?.[project] ?? 'self') === 'self'
+  const verify = { stage: 'verify' as const, urgency: 1 as const, at: rollout?.mergedAt, more: [act('Skip the dev test', 'skip-check')] }
+  const devtest = (label: string) => act(label, 'check', { pr: String(pr), project, ...(rollout ? { sha: rollout.mergeSha } : {}) })
+  const close = (sub: string): Candidate => ({ who: 'you', stage: 'close', urgency: 1, what: 'close it', sub, action: act('Close…', 'close') })
+  if (check?.state === 'done' && check.result?.fixed === true) return close(`The dev test of #${pr} on demo passed`)
+  // Keyed by the work file, so the skip holds at whichever address the item opens.
+  if (world.marks.skippedChecks?.[`work:${item.id}`]) return close(`You skipped the dev test of #${pr}`)
+  if (check?.state === 'done' && check.result?.fixed === false) return failedCheck(ticket, world.jobs, String(pr))
+  if (check?.state === 'queued' || check?.state === 'running') return { ...verify, who: 'app', what: `dev test #${pr} on demo`, sub: check.state === 'queued' ? 'waiting for its turn' : 'Claude tests it on demo now', action: act('Watch', 'watch', { job: check.id }) }
+  if (check && waitsForRollout(check) && rolloutTriesOf(check) < MAX_ROLLOUT_TRIES) return { ...verify, who: 'app', what: `dev test #${pr} on demo again`, sub: 'demo was still rolling out', action: devtest('Try now') }
+  if (check) return { ...verify, who: 'you', tone: 'stopped', what: `run the dev test of #${pr} again`, sub: jobSummary(check), action: devtest('Dev test') }
+  if (rollout?.state === 'blocked' || rollout?.state === 'gave-up') return { ...verify, who: 'you', tone: 'stopped', what: `see why #${pr} is not on demo`, sub: rollout.note, action: act('Check again', 'check', { rollout: rollout.id, project }) }
+  if (rollout?.state === 'on-demo') return byItself ? { ...verify, who: 'app', what: `dev test #${pr} on demo`, sub: 'it is on demo · starts by itself', action: devtest('Dev test now') } : { ...verify, who: 'you', what: `start the dev test of #${pr} on demo`, sub: watched ? 'it is on demo · Autopilot asks first' : 'it is on demo', action: devtest('Dev test') }
+  if (rollout) return byItself ? { ...verify, who: 'app', what: `wait for #${pr} to reach demo`, sub: rollout.note } : { ...verify, who: 'you', what: `check whether #${pr} is on demo`, sub: rollout.note, action: act('Check again', 'check', { rollout: rollout.id, project }) }
+  return byItself ? { ...verify, who: 'app', what: `wait for #${pr} to reach demo`, sub: 'the app starts watching the merge within a few minutes' } : { ...verify, who: 'you', what: `dev test #${pr} on demo`, sub: 'the app is not watching this merge', action: devtest('Dev test') }
+}
+
 // An alert has no ticket yet, or its ticket is under no project, so only its own file says where it stands.
 export const alertParts = (world: World, item: WorkFacts, ticket: { state: string; stateType: string } | null): BugParts => {
   const finding = findingOfAlert(item)
@@ -198,11 +222,8 @@ export const alertParts = (world: World, item: WorkFacts, ticket: { state: strin
     const stage = stageOfPr(known, facts, world.now)
     const view = viewOfPr(known, facts, stage)
     if (known.state !== 'merged') return out({ who: view.who === 'nobody' ? 'app' : view.who, stage, urgency: 1, what: view.verb ? `${view.verb} #${pr}` : view.detail, sub: nextNoteOf(view), action: view.action ?? { label: `Open #${pr}`, do: 'open', href: prHref(known) } })
-    if (facts.check && facts.check.passed === false) return out(failedCheck(item.fixTicket?.ticket ?? item.ticket ?? '', world.jobs, String(pr)))
-    if (stage !== 'done' && view.who === 'app') return out({ who: 'app', stage: 'verify', urgency: 1, what: view.verb ? `${view.verb} #${pr}` : 'check on demo', sub: view.detail })
-    return out({ who: 'you', stage: 'close', urgency: 1, what: 'close it', sub: `The fix #${pr} is merged`, action: act('Close…', 'close') })
   }
-  if (state === 'merged') return out({ who: 'you', stage: 'close', urgency: 1, what: 'close it', sub: `The fix #${pr} is merged`, action: act('Close…', 'close') })
+  if (pr !== null && state === 'merged') return out(mergedFix(world, item, pr))
   if (pr !== null && state !== 'closed') return out({ who: 'you', stage: 'review', urgency: 1, what: `review #${pr}`, sub: item.fix?.summary ?? '', action: { label: `Open #${pr}`, do: 'open', href: `?pr=${encodeURIComponent((item.fix?.pr ?? '').replace(/^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+).*$/, '$1#$2'))}` } })
   if (handed) {
     const fix = handed.pr?.state === 'merged' ? handed.pr : null

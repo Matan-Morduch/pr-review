@@ -752,3 +752,43 @@ describe('a build says truthfully why a slice waits', () => {
     expect(rowOf(found, 'S2')?.detail).toBe('its review waits for S1 #1')
   })
 })
+
+describe('a merged fix of an alert waits for demo and the dev test before Close', () => {
+  const fixPr = merged(15, 1, { title: 'fix: [AB-9] retry with another card', tickets: ['AB-9'] })
+  const fixWork = work({ kind: 'alert', ticket: 'AB-9', title: 'Approve and pay shows a generic error', alert: null, fix: { pr: `https://github.com/${REPO}/pull/15`, verdict: 'partial', summary: 'Opened by hand, outside the app', ticket: 'AB-9' }, fixTicket: { ticket: 'AB-9', project: 'added', assigned: false }, project: 'AB-1' } as never)
+  const rollout = (over = {}) => ({ id: `${REPO}#15`, ticket: 'AB-9', repo: REPO, number: 15, title: fixPr.title, bugTickets: ['AB-9'], mergeSha: 'abc', mergedAt: ago(1), state: 'waiting' as const, note: 'demo still runs image c7b1', checks: 1, blockedChecks: 0, lastCheckAt: ago(0.5), nextCheckAt: ago(0), dismissed: false, ...over })
+  const check = (over: Partial<Job> = {}) => job({ id: 'v1', ticket: 'AB-9', kind: 'verify', subject: '#15', input: { bugs: 'AB-9', pr: '15' }, ...over })
+  const fixed = (over: Partial<World> = {}) => item({ projects: [project([fixPr], [], 'AB-9'), project([])], work: [fixWork], automation: { 'AB-9': facts() as never }, ...over }, 'work:w-aaaaaaaa')
+
+  test('while the merge is on its way to demo, Verify is current and Next waits for demo', () => {
+    const found = fixed({ rollouts: [rollout()] })
+    expect(found.stage).toBe('verify')
+    expect(found.next).toMatchObject({ who: 'app', text: 'Next by itself: wait for #15 to reach demo', sub: 'demo still runs image c7b1' })
+    expect(found.next.more).toContainEqual({ label: 'Skip the dev test', do: 'skip-check' })
+  })
+
+  test('before the app watches the merge, it still waits for demo, never Close', () => {
+    const found = fixed({ rollouts: [] })
+    expect(found.stage).toBe('verify')
+    expect(found.next.text).toBe('Next by itself: wait for #15 to reach demo')
+    const outside = item({ projects: [project([])], work: [fixWork], automation: { 'AB-9': facts() as never }, prStates: { [`${REPO}#15`]: 'merged' } }, 'work:w-aaaaaaaa')
+    expect(outside.stage).toBe('verify')
+  })
+
+  test('on demo the dev test starts by itself, or you start it when Autopilot asks first', () => {
+    expect(fixed({ rollouts: [rollout({ state: 'on-demo', note: '' })] }).next).toMatchObject({ who: 'app', text: 'Next by itself: dev test #15 on demo', action: { do: 'check', data: { pr: '15', project: 'AB-9' } } })
+    const asks = fixed({ rollouts: [rollout({ state: 'on-demo', note: '' })], checkDemo: { 'AB-9': 'ask' } })
+    expect(asks).toMatchObject({ stage: 'verify', next: { who: 'you', text: 'Next: you, start the dev test of #15 on demo', action: { label: 'Dev test', do: 'check' } } })
+    expect(fixed({ rollouts: [rollout({ state: 'on-demo', note: '' })], jobs: [check({ state: 'running', finishedAt: null })] }).next).toMatchObject({ who: 'app', text: 'Next by itself: dev test #15 on demo' })
+  })
+
+  test('Close comes only after the dev test passed, or after you skipped it', () => {
+    const passed = fixed({ rollouts: [rollout({ state: 'on-demo' })], jobs: [check({ result: { fixed: true, detail: 'works' } })] })
+    expect(passed).toMatchObject({ stage: 'close', next: { text: 'Next: you, close it', sub: 'The dev test of #15 on demo passed', action: { do: 'close' } } })
+    const skipped = fixed({ rollouts: [rollout()], marks: { ...EMPTY_WORLD.marks, skippedChecks: { 'work:w-aaaaaaaa': ago(0) } } })
+    expect(skipped).toMatchObject({ stage: 'close', next: { text: 'Next: you, close it', sub: 'You skipped the dev test of #15' } })
+    const failed = fixed({ rollouts: [rollout({ state: 'on-demo' })], jobs: [check({ result: { fixed: false, detail: 'still broken' } })] })
+    expect(failed.stage).toBe('verify')
+    expect(failed.next.text).toContain('fix again')
+  })
+})

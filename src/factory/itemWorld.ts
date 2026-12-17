@@ -39,6 +39,8 @@ export interface ItemMarks {
   ticks: Record<string, string[]>
   // How it ended, as you picked on the Close sheet.
   outcomes: Record<string, string>
+  // Items whose dev test on demo you skipped, so Close comes without it.
+  skippedChecks?: Record<string, string>
 }
 export const NO_MARKS: ItemMarks = { archived: {}, holds: {}, handed: {}, ticks: {}, outcomes: {} }
 
@@ -69,6 +71,8 @@ export interface World {
   places?: { features: Record<string, string>; usual: string }
   // What the leads asked you, of every project.
   questions?: readonly OpenQuestion[]
+  // Autopilot's level for the check on demo, by project.
+  checkDemo?: Readonly<Record<string, 'self' | 'ask' | 'never'>>
 }
 
 export const EMPTY_WORLD: World = { now: 0, viewer: '', projects: [], work: [], jobs: [], queue: [], rollouts: [], automation: {}, waits: [], improvements: {}, alerts: [], machines: {}, marks: NO_MARKS, halted: null }
