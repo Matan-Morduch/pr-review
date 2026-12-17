@@ -54,6 +54,8 @@ export interface WorldTicket {
   createdAt?: string
   updatedAt?: string
   prs?: string[]
+  // Tickets Linear relates to this one.
+  related?: string[]
   comments?: { id: string; author: string; body: string; at: string; parent?: string }[]
 }
 

@@ -8,6 +8,7 @@ import type { InboxView } from './factory/inboxTypes'
 import type { DeskArea, DeskItem, ProjectAreas } from './hub/desk'
 import type { OpenPr } from './hub/openPrs'
 import type { FixPrRow } from './work/fixProgress'
+import type { TrackKind, TrackView } from './factory/trackPr'
 import type { Favorite } from './hub/favorites'
 import type { Improvement } from './hub/improvements'
 import type { FutureIdea } from './work/futureIdeas'
@@ -579,6 +580,8 @@ export const runAsYou = (id: string) => request<WorkView>(workPath('/run-as-you'
 
 export const updateWork = (id: string, change: Record<string, unknown>) => request<WorkView>(workPath('/item', id), { method: 'PUT', ...json(change) })
 export const placeWork = (id: string, body: { project: string; create?: boolean } | { alone: true }) => request<{ work: WorkView; told: boolean | null; trouble: string | null }>(workPath('/place', id), { method: 'POST', ...json(body) })
+export const fetchTrackPr = (ref: string, full: boolean, ticket = '') => request<TrackView>(`/api/track-pr?ref=${encodeURIComponent(ref)}${full ? '&full=1' : ''}${ticket ? `&ticket=${encodeURIComponent(ticket)}` : ''}`)
+export const trackPr = (ref: string, body: { kind: TrackKind; ticket: string | null; project: string | null }) => request<{ id: string }>(`/api/track-pr?ref=${encodeURIComponent(ref)}`, { method: 'POST', ...json(body) })
 export const promoteTask = (id: string, ticket: string) => request<WorkView>(workPath('/promote', id), { method: 'POST', ...json({ ticket }) })
 
 export const addWorkFile = (id: string, file: { name: string; type: string; data: string }) => request<WorkView>(workPath('/file', id), { method: 'POST', ...json(file) })

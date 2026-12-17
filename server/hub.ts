@@ -32,6 +32,7 @@ import { DATA_DIR, githubToken, HttpError, readJson, writeJson } from './store.t
 import { bump } from './topics.ts'
 import { openReopened } from './reopenStore.ts'
 import type { SeenBug } from '../src/factory/reopen.ts'
+import type { TicketFacts } from '../src/factory/trackPr.ts'
 
 const CONFIG_FILE = path.join(DATA_DIR, 'config.json')
 const PROJECTS_FILE = path.join(DATA_DIR, 'projects.json')
@@ -455,6 +456,42 @@ export const loadBugDetail = async (id: string): Promise<BugDetail | null> => {
   if (!key) return null
   const { issue } = await linearRequest<{ issue: LinearBugDetail | null }>(key, BUG_QUERY, { id })
   return issue ? bugDetailOf(issue) : null
+}
+
+interface LinearTrackIssue {
+  identifier: string
+  title: string
+  url: string
+  state: { name: string; type: string }
+  labels: { nodes: { name: string }[] }
+  parent: { identifier: string; title: string } | null
+  relations: { nodes: { type: string; relatedIssue: { identifier: string; title: string } | null }[] }
+  inverseRelations: { nodes: { type: string; issue: { identifier: string; title: string } | null }[] }
+}
+
+const TRACK_QUERY = 'query($id: String!) { issue(id: $id) { identifier title url state { name type } labels { nodes { name } } parent { identifier title } relations(first: 50) { nodes { type relatedIssue { identifier title } } } inverseRelations(first: 50) { nodes { type issue { identifier title } } } } }'
+
+// Read only: what the Track sheet shows of a ticket, with the tickets Linear relates to it either way.
+export const loadTicketFacts = async (id: string): Promise<TicketFacts | null> => {
+  if (!TICKET_ID.test(id)) throw new HttpError(400, 'Enter a ticket id like ANCR-1234')
+  const key = (await readConfig()).linearApiKey
+  if (!key) throw new HttpError(409, 'Add a Linear key in Settings first')
+  const { issue } = await linearRequest<{ issue: LinearTrackIssue | null }>(key, TRACK_QUERY, { id })
+  if (!issue) return null
+  const related = [
+    ...issue.relations.nodes.flatMap((relation) => (relation.relatedIssue ? [relation.relatedIssue] : [])),
+    ...issue.inverseRelations.nodes.flatMap((relation) => (relation.issue ? [relation.issue] : [])),
+  ]
+  return {
+    id: issue.identifier,
+    title: issue.title,
+    state: issue.state.name,
+    stateType: issue.state.type,
+    url: issue.url,
+    labels: issue.labels.nodes.map((label) => label.name),
+    parent: issue.parent ? { id: issue.parent.identifier, title: issue.parent.title } : null,
+    related: [...new Map(related.map((entry) => [entry.identifier, { id: entry.identifier, title: entry.title }])).values()],
+  }
 }
 
 const SHOWABLE = /^(image\/(png|jpeg|gif|webp)|video\/(mp4|webm|quicktime))$/

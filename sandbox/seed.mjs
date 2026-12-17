@@ -87,6 +87,7 @@ const tickets = [
   { id: 'ANCR-6668', title: 'Anchorlint: test bodies', state: 'In Progress', assignee: 'Alex Reviewer', createdAt: ago(30 * DAY) },
   { id: 'ANCR-9078', title: 'Invoices do not sync to QBO', state: 'In Progress', labels: ['Bug'], creator: 'Quinn Tester', createdAt: ago(DAY) },
   { id: 'ANCR-9301', title: 'Resend all overdue invoices', state: 'Todo', assignee: 'Alex Reviewer', creator: 'Pat Product', createdAt: ago(DAY), description: 'Let a vendor resend every overdue invoice at once.' },
+  { id: 'ANCR-9687', title: 'Ad-hoc invoice "Approve and pay" shows a generic error after a decline that cannot be retried', state: 'Todo', labels: ['CS Escalation', 'BE Ninja'], creator: 'Pat Product', createdAt: ago(2 * DAY), related: ['ANCR-5737'] },
   { id: 'ANCR-7001', title: 'Client notes', state: 'Done', assignee: 'Alex Reviewer', createdAt: ago(90 * DAY) },
 ]
 const prs = []
@@ -126,6 +127,8 @@ pr(13839, 'ANCR-6668', 'testbodyrepo 3/3', { head: 'lint-3' })
 pr(13001, 'ANCR-7001', 'Client notes', { ...merged(40 * DAY), head: 'notes' })
 pr(14810, 'ANCR-9200', 'Vendor export columns', { head: 'export-columns', author: 'dana-dev', reviewers: ['alex'], createdAt: ago(2 * DAY), updatedAt: ago(2 * DAY) })
 pr(14700, 'ANCR-9001', 'Small cleanup of the date helper', { head: 'date-helper' })
+// An escalation fix opened by hand, outside the app: no project tracks it.
+pr(15381, 'ANCR-9687', 'fix(billing): a client can retry a declined ad-hoc invoice with another card', { head: 'matan/ancr-9687-retry-with-different-card', draft: true, createdAt: ago(5 * HOUR), updatedAt: ago(HOUR) })
 for (const entry of prs) {
   const ticket = tickets.find((candidate) => entry.title.includes(`[${candidate.id}]`))
   if (ticket) (ticket.prs ??= []).push(`${entry.repo}#${entry.number}`)
@@ -231,6 +234,8 @@ const byNumber = (number) => prs.find((entry) => entry.number === number)
 const comment = (id, text, over = {}) => ({ id, sectionId: null, path: 'services/billing/return.go', lineKey: null, lineLabel: '13', excerpt: 'if err := ledger.Reverse(ctx, inv.ID); err != nil {', text, createdAt: ago(4 * HOUR), ...over })
 review(14740, { target: { ...target(14740), cwd: `${root}/home/homebox/wt/14740`, worktree: `${root}/home/homebox/wt/14740` } })
 review(14140, { target: { ...target(14140), cwd: `${root}/home/homebox/wt/14140`, worktree: `${root}/home/homebox/wt/14140` } })
+// The outside escalation fix: you opened it in the app, so it has a Claude session.
+review(15381, {})
 review(14736, { approval: { sha: byNumber(14736).sha, at: ago(20 * MIN), fingerprint: 'sandbox' }, cycles: [cycle(1, byNumber(14736))] })
 review(14166, { approval: { sha: byNumber(14166).sha, at: ago(3 * HOUR), fingerprint: 'sandbox' }, cycles: [cycle(1, byNumber(14166))] })
 // The same request as in #14737, in two reviews that are over.

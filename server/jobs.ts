@@ -15,6 +15,7 @@ import { readTranscript, repoRoot, runRemoteNode, syncTool } from './vm.ts'
 import { jobWrite } from '../src/factory/activity/jobWrites.ts'
 import { devtestBadges, mediaDirOf } from '../src/hub/devtest.ts'
 import { copyMedia } from './media.ts'
+import { trackedEscalations, withEscalationLabel } from './trackedPrs.ts'
 import { actionOfJob } from '../src/factory/autopilotWork.ts'
 import { type ActionId, decide } from '../src/factory/autopilot.ts'
 import type { ServerNotice } from '../src/hub/automation.ts'
@@ -276,7 +277,7 @@ const plannedMovesOf = async (job: Job): Promise<Record<string, unknown>> => {
   const bugs = (job.input.bugs ?? '').split(/[\s,]+/).filter(Boolean)
   const project = (await loadHub(true)).projects.find((candidate) => candidate.ticket === job.ticket)
   if (!project || project.error) return { canMove: [], keep: 'The app could not read the ticket from Linear, so it does not know where it may move.' }
-  const keep = job.input.hold ? `Another part is still open: ${job.input.hold}` : keepStateOf(bugs, Number(job.input.pr), project.tickets, project.prs)
+  const keep = job.input.hold ? `Another part is still open: ${job.input.hold}` : keepStateOf(bugs, Number(job.input.pr), withEscalationLabel(project.tickets, await trackedEscalations()), project.prs)
   if (keep) return { canMove: [], keep }
   const qa = await qaCreatorIds()
   return { canMove: bugs.map((ticket) => ({ ticket, to: moveTargetOf(project.tickets.find((candidate) => candidate.id === ticket)?.creatorId, qa) })) }

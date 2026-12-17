@@ -11,6 +11,8 @@ import { machineOfProject } from './machines.ts'
 import { DATA_DIR, githubToken, HttpError, readJson, writeJson } from './store.ts'
 import { openReopened } from './reopenStore.ts'
 import { repoRoot } from './vm.ts'
+import { trackedFixes } from './trackedPrs.ts'
+import { fixReasonOf } from '../src/factory/trackPr.ts'
 import {
   afterRolloutCheck,
   type AutomationView,
@@ -158,10 +160,10 @@ const trackMerges = async (ticket: string): Promise<void> => {
   const project = (await loadHub(false)).projects.find((candidate) => candidate.ticket === ticket)
   if (!project) return
   const { rollouts } = await read()
-  const improvementPrs = await improvementPrsOf(ticket)
+  const [improvementPrs, fixes] = await Promise.all([improvementPrsOf(ticket), trackedFixes()])
   for (const pr of project.prs) {
     if (pr.state !== 'merged' || pr.mergedAt === null || Date.now() - Date.parse(pr.mergedAt) >= TRACK_MERGES_FOR_MS || isWatched(rollouts, pr)) continue
-    const reason = watchReasonOf(project, pr, improvementPrs)
+    const reason = watchReasonOf(project, pr, improvementPrs) ?? fixReasonOf(ticket, pr, fixes)
     if (!reason) continue
     const merged = await github<{ merge_commit_sha: string | null }>(`/repos/${pr.repo}/pulls/${pr.number}`)
     if (merged.merge_commit_sha) await watchRollout(ticket, { repo: pr.repo, number: pr.number, title: pr.title, url: pr.url, mergeSha: merged.merge_commit_sha, mergedAt: pr.mergedAt }, reason.bugTickets, reason.what)

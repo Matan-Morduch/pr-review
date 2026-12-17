@@ -9,6 +9,7 @@ import { loadHub, qaCreatorIds } from './hub.ts'
 import { listMergeQueue, type MergeEntry, onQueueMerged } from './mergeQueue.ts'
 import { allJobs, requestJob } from './jobs.ts'
 import { HttpError } from './store.ts'
+import { trackedEscalations } from './trackedPrs.ts'
 import { listWork, loadWork } from './work.ts'
 
 const casesOf = (value: unknown): DevTestCase[] =>
@@ -53,7 +54,7 @@ export const loadFixProgress = async (id: string): Promise<FixView> => {
   const { ticket, repo, jobs, chain, first, summary } = await fixOf(id)
   const hub = await loadHub(false)
   const project = hub.projects.find((candidate) => candidate.ticket === ticket)
-  const qa = await qaCreatorIds()
+  const [qa, marked] = await Promise.all([qaCreatorIds(), trackedEscalations()])
   const opened = new Map(jobs.flatMap((job) => (job.kind === 'fix' && prNumberOfUrl(job.result?.prUrl) !== null ? [[prNumberOfUrl(job.result?.prUrl) as number, job] as const] : [])))
   const linked = (project?.prs ?? []).filter((pr) => pr.repo === repo && pr.tickets.includes(ticket) && samePerson(pr.author, hub.viewer)).map((pr) => pr.number)
   const numbers = [...new Set([...chain, ...opened.keys(), ...linked])]
@@ -87,7 +88,7 @@ export const loadFixProgress = async (id: string): Promise<FixView> => {
           rollout: rollout && { state: rollout.state, note: rollout.note, checks: rollout.checks },
           devTests: testsOf(number, jobs).map(devTestOf),
           ticketState: entry ? { name: entry.state, type: entry.stateType ?? '' } : null,
-          escalation: isEscalation(entry?.labels),
+          escalation: isEscalation(entry?.labels) || marked.includes(ticket),
           moveTo: moveTargetOf(entry?.creatorId, qa),
           watched: automation.settings.auto,
           queue: queueOf(queue.findLast((candidate) => candidate.number === number)),
