@@ -3,6 +3,7 @@ import type { EventRow } from '../events'
 import type { Measures } from '../measures'
 import { shortPrTitle } from '../../lib/prTitle'
 import { missedText, missedTimers } from '../watchdog'
+import type { SessionRow } from './machineSessions'
 
 export type RunState = 'running' | 'queued' | 'done' | 'failed' | 'stopped'
 
@@ -356,6 +357,8 @@ export interface MachineRow {
   freeMemGb: number | null
   freeDiskGb: number | null
   sessions: number
+  // Each Claude session there, matched to the app's records; missing while the machine was not asked yet.
+  claude?: SessionRow[]
   forInvestigations: boolean
   // Open features and items whose files are there.
   waits: string[]

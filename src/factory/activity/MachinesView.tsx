@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useResource } from '../shell/api'
 import { openMove } from '../move/openMove'
-import { Btn, Group, Label, Loading, NextLine, Pill, Row } from '../ui/kit'
+import { Btn, Group, Label, Loading, Mark, NextLine, Pill, Row } from '../ui/kit'
+import { MachineSessions, SessionsToggle, useSessionsOpen } from './SessionList'
 import { downText, type MachineRow, machineLine, type RunRow } from './activityView'
 import { call } from '../shell/api'
 import { usePlaces } from '../usePlaces'
@@ -38,31 +39,46 @@ export const MachinesView = ({ runs }: { runs: RunRow[] }) => {
       <Trouble error={error} />
       {!data && !error && <Loading>Asking every machine…</Loading>}
       <Group label="Machines">
-        {machines.map((machine) => {
-          const line = machineLine(machine, runs, now)
-          return (
-            <Row
-              key={machine.id}
-              id={`machine:${machine.id}`}
-              tone={line.tone}
-              title={line.title}
-              pill={<Pill tone={line.tone}>{line.pill}</Pill>}
-              detail={line.detail}
-              actions={
-                <>
-                  {!machine.reachable && machine.waits.length > 0 && <Btn onClick={() => openMove(`machine:${machine.id}`)}>Move to another machine…</Btn>}
-                  {machine.reachable && !machine.checking && line.tone !== 'done' && (
-                    <Btn busyText="Checking…" onClick={checkAgain}>
-                      Check again
-                    </Btn>
-                  )}
-                </>
-              }
-            />
-          )
-        })}
+        {machines.map((machine) => (
+          <MachineItem key={machine.id} machine={machine} runs={runs} now={now} checkAgain={checkAgain} />
+        ))}
       </Group>
       <div className="sf-card sf-muted">When a machine does not answer, its work waits until it is back, and new work goes to the others. You can also move the work: another machine takes what is on GitHub, and what was not pushed is redone.</div>
+    </>
+  )
+}
+
+const MachineItem = ({ machine, runs, now, checkAgain }: { machine: MachineRow; runs: RunRow[]; now: number; checkAgain: () => unknown }) => {
+  const line = machineLine(machine, runs, now)
+  const rows = machine.reachable && !machine.checking ? (machine.claude ?? []) : []
+  const [open, toggle] = useSessionsOpen(machine.id)
+  const shown = open && rows.length > 0
+  return (
+    <>
+      <Row
+        id={`machine:${machine.id}`}
+        tone={line.tone}
+        lead={
+          <span className="ms-lead">
+            {rows.length > 0 ? <SessionsToggle machine={machine.id} name={machine.name} rows={rows} open={shown} onToggle={toggle} /> : <span className="ms-toggle-room" />}
+            <Mark tone={line.tone} />
+          </span>
+        }
+        title={line.title}
+        pill={<Pill tone={line.tone}>{line.pill}</Pill>}
+        detail={line.detail}
+        actions={
+          <>
+            {!machine.reachable && machine.waits.length > 0 && <Btn onClick={() => openMove(`machine:${machine.id}`)}>Move to another machine…</Btn>}
+            {machine.reachable && !machine.checking && line.tone !== 'done' && (
+              <Btn busyText="Checking…" onClick={checkAgain}>
+                Check again
+              </Btn>
+            )}
+          </>
+        }
+      />
+      {shown && <MachineSessions machine={machine.id} name={machine.name} rows={rows} />}
     </>
   )
 }

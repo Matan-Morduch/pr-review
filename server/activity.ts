@@ -12,6 +12,8 @@ import { queuedKeys, queuedRun } from './runQueue.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { readTranscript } from './vm.ts'
 import { listWaits } from './waits.ts'
+import { sessionsByMachine } from './machineSessions.ts'
+import type { SessionRow } from '../src/factory/activity/machineSessions.ts'
 import { listWork, loadWork, runStep, stopWork, unqueueMessage } from './work.ts'
 import { aboutJob } from '../src/factory/activity/runNames.ts'
 import { latestUpdate } from '../src/factory/activity/runStatus.ts'
@@ -305,6 +307,10 @@ const workByMachine = async (): Promise<Map<string, string[]>> => {
 
 const loadMachines = async (fresh: boolean): Promise<{ machines: MachineRow[] }> => {
   const [machines, loads, investigations, work] = await Promise.all([allMachines(), fresh ? machineLoads(REPO, true).then((found) => found.loads) : shownLoads(REPO), investigationMachine(), workByMachine()])
+  const claude = await sessionsByMachine(loads.filter((load) => load.reachable)).catch((error: unknown) => {
+    console.error('[pr-review] the Claude sessions of the machines could not be matched', error)
+    return new Map<string, SessionRow[]>()
+  })
   const isSomeDown = loads.some((load) => !load.reachable)
   const best = isSomeDown ? recommendMachine(loads) : null
   return {
@@ -312,7 +318,7 @@ const loadMachines = async (fresh: boolean): Promise<{ machines: MachineRow[] }>
       const load = loads.find((candidate) => candidate.id === machine.id)
       if (!load) return [{ id: machine.id, name: machine.name, checking: true, reachable: true, problem: '', downSince: null, cpu: null, freeMemGb: null, freeDiskGb: null, sessions: 0, forInvestigations: investigations?.id === machine.id, waits: work.get(machine.id) ?? [], takesNew: false }]
       const gb = (bytes: number | null) => (load.reachable && bytes !== null ? Math.round(bytes / GB) : null)
-      return [{ id: machine.id, name: machine.name, reachable: load.reachable, problem: load.reachable ? load.problems.join('; ') : plainSshReason(load.problems.join('; ')), downSince: load.downSince ?? null, cpu: load.reachable ? cpuBusy(load) : null, freeMemGb: gb(load.freeMemBytes), freeDiskGb: gb(load.freeDiskBytes), sessions: load.sessions, forInvestigations: investigations?.id === machine.id, waits: work.get(machine.id) ?? [], takesNew: machine.id === best }]
+      return [{ id: machine.id, name: machine.name, reachable: load.reachable, problem: load.reachable ? load.problems.join('; ') : plainSshReason(load.problems.join('; ')), downSince: load.downSince ?? null, cpu: load.reachable ? cpuBusy(load) : null, freeMemGb: gb(load.freeMemBytes), freeDiskGb: gb(load.freeDiskBytes), sessions: load.sessions, claude: claude.get(machine.id) ?? [], forInvestigations: investigations?.id === machine.id, waits: work.get(machine.id) ?? [], takesNew: machine.id === best }]
     }),
   }
 }
