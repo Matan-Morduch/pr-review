@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
-import { startOrQueueClaudeRun } from '../../api'
+import { cancelQueuedRun, startOrQueueClaudeRun } from '../../api'
+import { useClaudeRunAndQueue } from '../../review/useClaudeRun'
+import { clockText } from '../activity/activityView'
+import { type SentUpdate, updateState, type UpdateState } from './stackUpdateState'
 import { restackPrompt } from '../../hub/prompts'
 import { useHub } from '../../hub/useHub'
 import { type HubPr, keepingPrs, type RestackStep } from '../../hub/hub'
@@ -146,28 +149,47 @@ const PlanSheet = ({ item, onClose }: { item: ItemDetail; onClose: () => void })
     void find().then((found) => isGone || setSession(found))
     return () => void (isGone = true)
   }, [asked])
+  const stream = useClaudeRunAndQueue(session?.ref ?? null)
+  const [sent, setSent] = useState<SentUpdate | null>(null)
+  const waits = stream.queued?.kind === 'restack' && !stream.queued.skipped ? stream.queued.queuedAt : null
+  useEffect(() => {
+    if (waits) setSent((before) => (before && !before.sawQueue ? { ...before, at: waits, sawQueue: true } : before))
+  }, [waits])
+  const state = updateState({ sent, run: stream.run, queued: stream.queued })
+  const where = session ? numberOf(session.ref) : ''
   const start = async () => {
     if (!session) return
     const { ref, target } = session
+    setFailure(null)
     try {
-      await startOrQueueClaudeRun(ref, { kind: 'restack', prompt: restackPrompt(steps[0].onto.repo, steps), path: target.cwd, sessionId: target.sessionId, resume: target.started })
-      showToast('The stack is being updated. Activity shows it.')
-      onClose()
+      const answer = await startOrQueueClaudeRun(ref, { kind: 'restack', prompt: restackPrompt(steps[0].onto.repo, steps), path: target.cwd, sessionId: target.sessionId, resume: target.started })
+      setSent({ at: new Date().toISOString(), runId: 'run' in answer ? answer.run.id : null, sawQueue: false })
       void refresh(true)
     } catch (error) {
       setFailure(error instanceof Error ? error.message : String(error))
     }
   }
+  const stopWaiting = async () => {
+    if (!session) return
+    await cancelQueuedRun(session.ref)
+    setSent(null)
+    showToast('The update no longer waits.')
+  }
+  const busy = state.at === 'sending' || state.at === 'waiting' || state.at === 'running'
   return (
     <Sheet
       title="Update the stack"
       onClose={onClose}
       actions={
         <>
-          <Btn onClick={onClose}>Cancel</Btn>
-          <Btn look="primary" disabled={!session || steps.length === 0} onClick={start}>
-            Update {steps.length} PR{steps.length === 1 ? '' : 's'}
-          </Btn>
+          <LinkBtn href="?at=activity">Activity</LinkBtn>
+          {state.at === 'waiting' && <Btn onClick={stopWaiting}>Stop waiting</Btn>}
+          <Btn onClick={onClose}>{sent || busy ? 'Close' : 'Cancel'}</Btn>
+          {!busy && !(state.at === 'done' && state.good) && (
+            <Btn look="primary" disabled={!session || steps.length === 0} onClick={start}>
+              {sent ? 'Update again' : `Update ${steps.length} PR${steps.length === 1 ? '' : 's'}`}
+            </Btn>
+          )}
         </>
       }
     >
@@ -182,17 +204,40 @@ const PlanSheet = ({ item, onClose }: { item: ItemDetail; onClose: () => void })
           </li>
         ))}
       </ol>
-      <span>
-        Starts {steps.length} CI run{steps.length === 1 ? '' : 's'}.
-      </span>
-      <span className="sf-muted">{session ? `Runs in the session of ${numberOf(session.ref)}. ` : ''}If it is busy, the update waits its turn and starts by itself. A conflict it cannot resolve safely stops it there, and a branch somebody else pushed to is skipped.</span>
+      {state.at === 'ready' && (
+        <>
+          <span>
+            Starts {steps.length} CI run{steps.length === 1 ? '' : 's'}.
+          </span>
+          <span className="sf-muted">{session ? `Runs in the session of ${where}. ` : ''}If it is busy, the update waits its turn and starts by itself. A conflict it cannot resolve safely stops it there, and a branch somebody else pushed to is skipped.</span>
+        </>
+      )}
+      <UpdateProgress state={state} where={where} />
+      {session === undefined && refs[0] && <span className="sf-muted">Looking for the session to run it in…</span>}
       {session === null && refs[0] && (
         <Problem>
           None of these pull requests has a Claude session yet. <a href={`?pr=${encodeURIComponent(refs[0])}`}>Open {numberOf(refs[0])}</a> and choose one first.
         </Problem>
       )}
+      {steps.length === 0 && <Problem>The app no longer sees a pull request behind its parent. Refresh the page; if it still says so, the stack may already be up to date.</Problem>}
       <Problem>{failure}</Problem>
     </Sheet>
+  )
+}
+
+const UpdateProgress = ({ state, where }: { state: UpdateState; where: string }) => {
+  const now = Date.now()
+  if (state.at === 'ready') return null
+  if (state.at === 'failed') return <Problem>{state.text}</Problem>
+  if (state.at === 'done') return state.good ? <p role="status">Done. {state.text}</p> : <Problem>Finished, not all of it: {state.text}</Problem>
+  const text =
+    state.at === 'sending' ? `Sent. Waiting for the session of ${where} to answer…`
+    : state.at === 'waiting' ? `Waits for "${state.on}" on ${where} to end, since ${clockText(state.since, now)}. It starts by itself then; you can close this.`
+    : `Updating the stack in the session of ${where}, since ${clockText(state.since, now)}…`
+  return (
+    <p role="status" className="sf-update-progress">
+      <span className="sf-spin" aria-hidden="true" /> {text}
+    </p>
   )
 }
 

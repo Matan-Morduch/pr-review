@@ -37,7 +37,7 @@ export const Machines = () => {
               <span className="sf-muted">{isReady(load) ? `${percent}%` : 'not ready'}</span>
             </div>
             {isReady(load) && (
-              <span className="sf-bar">
+              <span className="sf-load-bar">
                 <meter min={0} max={100} high={85} optimum={0} value={percent} aria-label={`${name} is ${percent}% busy`} />
                 {load.ceiling !== undefined && <i className="sf-ceiling" style={{ left: `${Math.round(load.ceiling * 100)}%` }} title={`CPU limit ${Math.round(load.ceiling * 100)}%`} />}
               </span>

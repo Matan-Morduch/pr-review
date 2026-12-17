@@ -43,6 +43,8 @@ await scene('Update the stack rebases S4 and what is above it, in order', async 
   await see(/S5 #14739 onto S4 #14738/, plan.locator('li').nth(1))
   await see('Starts 2 CI runs.', dialog)
   await dialog.getByRole('button', { name: 'Update 2 PRs' }).click()
+  await see(/Updating the stack in the session of #14737/, dialog)
+  await dialog.getByRole('button', { name: 'Close' }).click()
   await dialog.waitFor({ state: 'hidden' })
   changeWorld((world) => void world.prs.filter((pr) => pr.number === 14738).forEach((pr) => Object.assign(pr, { behindParent: false, sha: 'b'.repeat(40), updatedAt: new Date().toISOString() })))
 })

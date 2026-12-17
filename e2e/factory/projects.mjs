@@ -247,6 +247,8 @@ await scene('the plan before it runs: which PR goes onto which, in order', async
 await scene('never two writers in one checkout, and a conflict comes to the Inbox', async () => {
   await see(/If it is busy, the update waits its turn and starts by itself/, dialog)
   await dialog.getByRole('button', { name: 'Update 2 PRs' }).click()
+  await see(/Updating the stack in the session of|Finished, not all of it/, dialog)
+  await dialog.getByRole('button', { name: 'Close' }).click()
   await dialog.waitFor({ state: 'hidden' })
   await go('/?at=inbox')
   await page.locator('[data-row]', { hasText: 'Update stopped · #14738' }).waitFor({ timeout: 30_000 })
