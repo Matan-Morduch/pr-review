@@ -187,7 +187,7 @@
 .diff-extra .code { opacity: 0.8; }
 .diff-row.selecting-view, .diff-row.selecting-view .gutter { background: var(--select-view); }
 .diff-row.selecting-unview, .diff-row.selecting-unview .gutter { background: var(--select-unview); }
-.diff-row[data-note] .code::after { content: '   ← ' attr(data-note); color: var(--muted); font-style: italic; }
+.code[data-note]::after { content: '   ← ' attr(data-note); color: var(--muted); font-style: italic; }
 .diff-flash { animation: line-flash 1.8s ease-out; }
 .hunk-row { display: flex; align-items: stretch; min-height: 24px; background: var(--hunk-line); color: var(--muted); }
 .hunk-gutter { display: flex; width: var(--gutter); flex: none; background: var(--hunk-num); color: var(--muted); }

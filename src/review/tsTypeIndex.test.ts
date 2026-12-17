@@ -82,6 +82,7 @@ describe('indexTypeScript', () => {
       expect.arrayContaining([
         { file: 'memory.ts', line: 5, name: 'load', recv: 'Memory', iface: 'Store', ifaceFile: 'store.ts', ifaceLine: 2 },
         { file: 'memory.ts', line: 4, name: 'name', recv: 'Memory', iface: 'Store', ifaceFile: 'store.ts', ifaceLine: 3 },
+        { file: 'memory.ts', line: 3, name: 'Memory', recv: 'Memory', iface: 'Store', ifaceFile: 'store.ts', ifaceLine: 1, kind: 'type', methods: 2 },
       ]),
     )
     expect(useAt(uses, 'caller.ts', 3, 'load')).toMatchObject({ kind: 'method', recv: 'Store', defFile: 'store.ts', defLine: 2 })

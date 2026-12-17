@@ -79,7 +79,7 @@ import { ToOrchestratorProvider, useToOrchestratorFor } from './components/ToOrc
 import type { CommentThread } from './review/threads'
 import { useFileSources } from './components/useFileSources'
 import { goReturnTypes, narrowByReceiver, receiverTypeOf } from './review/receiver'
-import { coversFile, describeElsewhere, drillableNames, fieldNamesDeclaredIn, implementationsOf, implementsNotes, namesDeclaredOutside, interfacesOf, targetsOfUse, useAt, usesOfDeclaration, useTypeIndex, isTypeIndexedPath } from './review/typeIndex'
+import { coversFile, describeElsewhere, drillableNames, fieldNamesDeclaredIn, implementationLabel, implementationsOf, implementsNotes, interfaceLabel, namesDeclaredOutside, interfacesOf, relatedNamesAt, targetsOfUse, useAt, usesOfDeclaration, useTypeIndex, isTypeIndexedPath } from './review/typeIndex'
 import { LazyFile } from './components/LazyFile'
 import { treeOrder } from './lib/tree'
 import { reviewProgress } from './factory/review/steps'
@@ -934,7 +934,8 @@ export const App = () => {
         if (newNo === null) return declaredNames
         const declared = declarationOf(text)?.name
         const used = drillable.get(`${path}|${newNo}`)
-        return declared ? new Set([...(used ?? []), declared]) : (used ?? NO_NAMES)
+        const related = typeIndex ? relatedNamesAt(typeIndex, path, newNo) : undefined
+        return declared || related ? new Set([...(used ?? []), ...(related ?? []), ...(declared ? [declared] : [])]) : (used ?? NO_NAMES)
       },
       wants: (event: Parameters<typeof clickMatches>[1]) =>
         clickMatches(settings.drillKey, event) || isTapInPickedLine(event) ? ('declaration' as const) : clickMatches(settings.usesKey, event) ? ('uses' as const) : null,
@@ -942,18 +943,34 @@ export const App = () => {
         const { name, at, qualifier, path, line, column } = click
         drillOrigin.current = line ? { path, key: line.key } : null
         const known = typeIndex && line ? useAt(typeIndex, path, line.newNo, name, column) : null
+        const implementations = !known && typeIndex && line?.newNo ? implementationsOf(typeIndex, path, line.newNo, name) : []
+        const supers = !known && typeIndex && line?.newNo ? interfacesOf(typeIndex, path, line.newNo, name) : []
+        if (implementations.length + supers.length > 0) {
+          const down = implementations.map((impl) => placeItem(impl.file, impl.line, implementationLabel(impl)))
+          const up = supers.map((impl) => placeItem(impl.ifaceFile, impl.ifaceLine, interfaceLabel(impl)))
+          const [only, ...more] = [...down, ...up]
+          if (more.length === 0) return openItem(only, only.label)
+          return setDrillMenu({
+            ...at,
+            title: down.length > 0 ? `${down.length} implementations of ${name}` : `${name} implements ${up.length} interfaces`,
+            groups: [
+              { heading: 'Implementations', items: down },
+              { heading: 'Implements', items: up },
+            ].filter((group) => group.items.length > 0),
+          })
+        }
         const declaredOnThisLine =
           !known && line !== null && (declarationOf(line.text)?.name === name || (typeIndex !== null && line.newNo !== null && usesOfDeclaration(typeIndex, path, line.newNo, name).length > 0))
         if (declaredOnThisLine) return control.onUses(click)
         if (known) {
-          const implementations = typeIndex && known.defFile && known.defLine ? implementationsOf(typeIndex, known.defFile, known.defLine, name) : []
+          const implementations = typeIndex && known.kind !== 'type' && known.defFile && known.defLine ? implementationsOf(typeIndex, known.defFile, known.defLine, name) : []
           if (implementations.length > 0 && known.defFile && known.defLine) {
             return setDrillMenu({
               ...at,
               title: `${name} is called through the interface ${implementations[0].iface}`,
               groups: [
                 { heading: 'Interface method', items: [placeItem(known.defFile, known.defLine, `${implementations[0].iface}.${name}`)] },
-                { heading: 'Implemented in this PR by', items: implementations.map((impl) => placeItem(impl.file, impl.line, `${impl.recv}.${name} · ${fileOf(impl.file)}:${impl.line}`)) },
+                { heading: 'Implementations', items: implementations.map((impl) => placeItem(impl.file, impl.line, implementationLabel(impl))) },
               ],
             })
           }
@@ -1013,7 +1030,7 @@ export const App = () => {
           return found.sort((a, b) => Number(a.isTest) - Number(b.isTest) || rank(a) - rank(b) || a.path.localeCompare(b.path) || (a.lineNo ?? 0) - (b.lineNo ?? 0))
         }
         const uses = (declaration ? exactUses() : findUses(name, mode, steps, parsed, targets)).filter((use) => !(use.path === path && use.lineKey === line?.key))
-        const interfaces = typeIndex && declaration ? interfacesOf(typeIndex, declaration.file, declaration.line, name) : []
+        const interfaces = typeIndex && declaration ? interfacesOf(typeIndex, declaration.file, declaration.line, name).filter((impl) => impl.kind !== 'type') : []
         const seenCalls = new Set<string>()
         const throughInterface = interfaces.map((impl) => ({
           heading: `Called through the interface ${impl.iface}`,

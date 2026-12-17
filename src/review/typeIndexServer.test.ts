@@ -87,7 +87,7 @@ describe('loadTypeIndex with TypeScript', () => {
       ])
       expect(readdirSync(path.join(home, 'pr-review-tools', 'typeindex')).some((name) => name.startsWith('typescript-6.'))).toBe(true)
       expect(index.uses).toEqual(expect.arrayContaining([expect.objectContaining({ file: 'web/memory.ts', line: 8, name: 'load', defFile: 'web/store.ts', defLine: 2 })]))
-      expect(index.impls).toEqual([{ file: 'web/memory.ts', line: 4, name: 'load', recv: 'Memory', iface: 'Store', ifaceFile: 'web/store.ts', ifaceLine: 2 }])
+      expect(index.impls.filter((impl) => impl.kind !== 'type')).toEqual([{ file: 'web/memory.ts', line: 4, name: 'load', recv: 'Memory', iface: 'Store', ifaceFile: 'web/store.ts', ifaceLine: 2 }])
       expect(index.indexed).toEqual(expect.arrayContaining(['web/memory.ts', 'web/store.ts']))
       if (hasGo) expect(index.uses).toEqual(expect.arrayContaining([expect.objectContaining({ file: 'go/demo/demo.go', name: 'Greet', defFile: 'go/demo/demo.go', defLine: 3 })]))
     },
@@ -99,7 +99,7 @@ describe('loadTypeIndex with TypeScript', () => {
     const files = ['web/memory.ts', 'web/store.ts', ...(hasGo ? ['go/demo/demo.go'] : [])]
     const index = await loadTypeIndex({ worktree: repo, headSha, files })
     expect(runs.length).toBe(before)
-    expect(index.impls).toHaveLength(1)
+    expect(index.impls.filter((impl) => impl.kind !== 'type')).toHaveLength(1)
   })
 
   it('keeps a TypeScript-only and a Go-only index apart in the cache', async () => {

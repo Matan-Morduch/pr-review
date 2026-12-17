@@ -25,6 +25,8 @@ export interface TypeImpl {
   iface: string
   ifaceFile: string
   ifaceLine: number
+  kind?: 'type' | 'method'
+  methods?: number
 }
 
 export interface TypeIndex {
