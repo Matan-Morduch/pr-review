@@ -386,6 +386,7 @@ export interface TypeIndex {
   impls?: TypeImpl[]
   errors: string[]
   tookMs: number
+  indexed?: string[]
 }
 
 export const fetchTypeIndex = (ref: string, worktree: string, headSha: string, files: string[]) =>

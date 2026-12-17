@@ -7,7 +7,15 @@ export interface UsesByLine {
   byDeclaration: ReadonlyMap<string, TypeUse[]>
   interfacesByMethod: ReadonlyMap<string, TypeImpl[]>
   implementationsByMethod: ReadonlyMap<string, TypeImpl[]>
+  indexed: ReadonlySet<string> | null
 }
+
+const INDEXED_PATH = /\.(go|ts|tsx|mts|cts)$/
+
+export const isTypeIndexedPath = (path: string): boolean => INDEXED_PATH.test(path)
+
+// An index cached before TypeScript was indexed says nothing of its files and covered only Go.
+export const coversFile = (index: UsesByLine, path: string): boolean => (index.indexed ? index.indexed.has(path) : path.endsWith('.go'))
 
 const lineKey = (file: string, line: number, name: string) => `${file}|${line}|${name}`
 
@@ -23,11 +31,12 @@ const grouped = <T>(uses: T[], keyOf: (use: T) => string | null): Map<string, T[
   return groups
 }
 
-export const usesByLine = (uses: TypeUse[], impls: TypeImpl[] = []): UsesByLine => ({
+export const usesByLine = (uses: TypeUse[], impls: TypeImpl[] = [], indexed: string[] | null = null): UsesByLine => ({
   byLine: grouped(uses, (use) => lineKey(use.file, use.line, use.name)),
   byDeclaration: grouped(uses, (use) => (use.defFile && use.defLine ? lineKey(use.defFile, use.defLine, use.name) : null)),
   interfacesByMethod: grouped(impls, (impl) => lineKey(impl.file, impl.line, impl.name)),
   implementationsByMethod: grouped(impls, (impl) => lineKey(impl.ifaceFile, impl.ifaceLine, impl.name)),
+  indexed: indexed ? new Set(indexed) : null,
 })
 
 export const interfacesOf = (index: UsesByLine, file: string, line: number, name: string): TypeImpl[] =>
@@ -167,8 +176,8 @@ export const useTypeIndex = (wanted: Wanted | null): TypeIndexState => {
     if (failed.delete(key)) setVersion((count) => count + 1)
     fetchTypeIndex(wanted.ref, wanted.worktree, wanted.headSha, wanted.files)
       .then((index) => {
-        if (index.uses.length === 0) failed.set(key, index.errors[0] ?? 'the type checker found nothing in the changed Go files')
-        else loaded.set(key, usesByLine(index.uses, index.impls ?? []))
+        if (index.uses.length === 0) failed.set(key, index.errors[0] ?? 'the type checker found nothing in the changed files')
+        else loaded.set(key, usesByLine(index.uses, index.impls ?? [], index.indexed ?? null))
       })
       .catch((error: unknown) => failed.set(key, error instanceof Error ? error.message : String(error)))
       .finally(() => {

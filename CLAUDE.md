@@ -108,12 +108,13 @@ A project is the parent ticket; a sub-ticket never looks like a project. A ticke
 4. `installClickGuard` (`src/lib/clickGuard.ts`, installed in `src/main.tsx`) swallows the second click of a double click on every button, and every click on a button that is `aria-busy`. A button meant to be clicked fast again and again (previous / next, back / forward) carries `data-repeat`.
 5. Test the logic in `src/lib/actionGate.test.ts` and `src/lib/clickGuard.test.ts`; check a new button headless with non-GET `/api` calls blocked (see "Checking a change in a browser").
 
-## Go type index (drill-in)
+## Type index (drill-in), Go and TypeScript
 
-Drill-in ("go to declaration") asks a real Go type checker first and falls back to text matching.
+Drill-in ("go to declaration") asks a real type checker first and falls back to text matching.
 
 - `tools/typeindex/main.go`: standard-library Go program. Run in a Go module root with package folders, then `--`, then the files to report on. Prints every name used in those files with where it is declared (and the receiver type for methods), plus `impls`: which interface method each method in those files satisfies. It also checks the packages that declare those interfaces, to report the calls made through them.
-- `server/typeindex.ts`: copies that program to dev-vm (`~/pr-review-tools/typeindex/`, rebuilt when the source changes), runs it in the PR's checkout only when the checkout is at the PR head commit, and caches the answer in `data/typeindex/` per checkout, commit and file list.
+- `tools/typeindex/ts.cjs`: the same answer for `.ts`/`.tsx`/`.mts`/`.cts` files, with the TypeScript compiler API. It groups the changed files by their nearest `tsconfig.json` and builds one program per group from the changed files and what they import, never the whole repository. Declarations in `node_modules` and locals are left out, like the Go standard library. It uses the repository's own `typescript` when it has a compiler API (6.x or older); otherwise the app's `typescript-api` package (TypeScript 6, the app's own `typescript` 7 has no such API) is sent once to `~/pr-review-tools/typeindex/typescript-<version>/` on that machine.
+- `server/typeindex.ts`: copies both programs to the PR's machine (`~/pr-review-tools/typeindex/`, rebuilt when the source changes), runs them side by side in the PR's checkout only when the checkout is at the PR head commit, and caches the merged answer in `data/typeindex/` per checkout, commit, file list, tool sources and languages. `indexed` lists the files a checker really covered; the others keep text matching.
 - `src/review/typeIndex.ts`: the app asks once per commit, in the background, when a review order exists. Until the answer is there, or when it fails, `src/review/receiver.ts` and `narrowTargets` (text matching) decide.
 - It never writes into the checkout and never runs git commands that change it. Keep it that way: the user's Claude sessions work in the same checkout.
 
