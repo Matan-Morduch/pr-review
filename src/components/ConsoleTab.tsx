@@ -227,6 +227,8 @@ export const ConsoleTab = ({ review, pr, onBack, focus, onToggleFocus }: Props) 
   const ask = (text: string) => {
     stickToBottom.current = true
     const aside = btwQuestion(text)
+    // A copy needs a session to copy: with none yet, the question starts one.
+    if (aside !== null && !target) return aside ? review.askSession(aside) : false
     return aside === null ? review.askSession(text) : aside ? review.side.ask(aside) : false
   }
 
@@ -237,13 +239,19 @@ export const ConsoleTab = ({ review, pr, onBack, focus, onToggleFocus }: Props) 
 
   if (!target) {
     return (
-      <div className="sf console-start">
-        <Empty title="No Claude session for this PR yet.">
-        <p>It opens on this PR’s branch, creating the checkout if there is none. Claude starts with your first message. To continue an older session, pick it from the session chip above.</p>
-        <Btn onClick={() => review.startNewSession()} disabled={review.targetsLoading}>
-          {review.targetsLoading ? 'Preparing the checkout…' : 'Start a Claude session'}
-        </Btn>
-        </Empty>
+      <div className="console">
+        <div className="sf console-start">
+          <Empty title="No Claude session for this PR yet.">
+          <p>Your first message starts one on the freest machine, on this PR’s branch. To continue an older session, pick it from the session chip above.</p>
+          <Btn onClick={() => review.startSession()} disabled={review.targetsLoading || review.startingNote !== null}>
+            {review.startingNote ?? 'Start a Claude session'}
+          </Btn>
+          </Empty>
+        </div>
+        {/* Same key in both views, so the box is not remounted while it sends. */}
+        <div className="console-input" key="input">
+          <Composer draft={composerDraft} placeholder="Message Claude about this PR" note={review.startingNote ?? undefined} onAsk={ask} onSend={send} />
+        </div>
       </div>
     )
   }
@@ -342,7 +350,7 @@ export const ConsoleTab = ({ review, pr, onBack, focus, onToggleFocus }: Props) 
       </div>
 
       <BtwPanel btw={{ ...review.side, entries: onTheSide }} title="Answered on the side" about="by a copy of Claude while the session was busy; the session learns them with your next message" />
-      <div className="console-input">
+      <div className="console-input" key="input">
         <Composer
           draft={composerDraft}
           placeholder={busy ? 'Claude is busy: Send waits for it, Btw is answered by a copy of it now' : 'Message Claude about this PR'}

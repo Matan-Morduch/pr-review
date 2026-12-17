@@ -287,7 +287,7 @@ export const SectionView = ({
             key={thread.id}
             thread={thread}
             busy={review.askingId === thread.id || review.startingAskId === thread.id}
-            starting={review.startingAskId === thread.id}
+            starting={review.startingAskId === thread.id && (review.startingNote ?? true)}
             onFollowUp={review.followUp}
             onDelete={review.deleteThread}
           />

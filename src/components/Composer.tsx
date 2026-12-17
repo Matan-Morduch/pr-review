@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Menu } from '../factory/ui/kit'
-import { closeDraft, draftText, openDraft, takeJustOpened, writeDraft } from '../lib/drafts'
+import { closeDraft, draftText, takeJustOpened, writeDraft } from '../lib/drafts'
+import { sendDraft } from '../lib/sendDraft'
 import { keyLabel, keyPressed, keysOf } from '../lib/settings'
 import { useOffer } from './pr/useOffer'
 import { ActionButton } from './ActionButton'
@@ -38,19 +39,23 @@ export const Composer = ({ draft, placeholder = 'Ask about it, or write what sho
     setText(next)
     writeDraft(draft, next)
   }
+  const [sending, setSending] = useState(false)
+  const [retry, setRetry] = useState<((text: string) => unknown) | null>(null)
+  // The words stay in the box until the app took them, so a failed send never loses them.
   const submit = async (action: (text: string) => unknown) => {
     const trimmed = text.trim()
-    if (!trimmed) return
-    setText('')
-    closeDraft(draft)
-    if ((await action(trimmed)) !== false) return
-    // Not sent: give the words back, unless something new was written meanwhile.
-    if (typed.current) return
-    setText(trimmed)
-    writeDraft(draft, trimmed)
-    openDraft(draft)
+    if (!trimmed || sending) return
+    setRetry(null)
+    setSending(true)
+    const sent = await sendDraft(trimmed, action, () => {
+      if (typed.current.trim() !== trimmed) return
+      setText('')
+      closeDraft(draft)
+    })
+    setSending(false)
+    if (!sent) setRetry(() => action)
   }
-  const empty = !text.trim()
+  const empty = !text.trim() || sending
   const { review: canAdd } = useOffer()
   const verbs = composerVerbs({ ask: Boolean(onAsk), add: Boolean(onAdd), send: Boolean(onSend), canAdd, running })
   if (!verbs) return null
@@ -63,6 +68,7 @@ export const Composer = ({ draft, placeholder = 'Ask about it, or write what sho
       <textarea
         autoFocus={focusOnOpen}
         value={text}
+        readOnly={sending}
         placeholder={verbs.primary === 'ask' ? 'Ask about it. Claude answers and changes nothing' : placeholder}
         onChange={(event) => change(event.target.value)}
         onKeyDown={(event) => {
@@ -75,7 +81,12 @@ export const Composer = ({ draft, placeholder = 'Ask about it, or write what sho
         }}
       />
       <div className="composer-actions">
-        {problem ? <span className="composer-blocked">{problem}</span> : note && <span className="composer-note">{note}</span>}
+        {problem || retry ? <span className="composer-blocked">{problem ?? 'Not sent.'}</span> : note && <span className="composer-note">{note}</span>}
+        {retry && !sending && (
+          <button className="link-button" onClick={() => void submit(retry)}>
+            Retry
+          </button>
+        )}
         {onCancel && (
           <button
             className="link-button"

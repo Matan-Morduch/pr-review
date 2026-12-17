@@ -278,6 +278,9 @@ export const startOrQueueClaudeRun = (ref: string, run: { kind: string; prompt: 
 
 export const cancelQueuedRun = (ref: string) => request<{ ok: true }>(withRef('/claude/unqueue', ref), { method: 'POST', ...json({}) })
 
+export const placePrSession = (ref: string) => request<{ machine: { id: string; name: string }; fork: boolean }>(withRef('/pr/session', ref))
+export const startPrSession = (ref: string, body: { machine: string; branch: string }) =>
+  request<{ target: { cwd: string; worktree: string; sessionId: string; started: boolean }; run?: ClaudeRun }>(withRef('/pr/session', ref), { method: 'POST', ...json(body) })
 export const forkPrFromLead = (ref: string) => request<{ target: { cwd: string; worktree: string; sessionId: string; started: boolean }; run: ClaudeRun }>(withRef('/pr/fork-lead', ref), { method: 'POST', ...json({}) })
 
 export const fetchSessionContext = (session: string) => request<{ context: number | null; window: number }>(`/api/claude/context?session=${encodeURIComponent(session)}`)
