@@ -1651,6 +1651,7 @@ export const App = () => {
       askingId={review.askingId}
       startingAskId={review.startingAskId}
       askFailure={review.askFailure}
+      startingNote={review.startingNote}
       onAsk={askAboutLine}
       onFollowUp={review.followUp}
       onDeleteThread={review.deleteThread}

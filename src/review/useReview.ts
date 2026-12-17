@@ -13,6 +13,8 @@ import {
   type PrData,
   saveReview,
   startClaudeRun,
+  placePrSession,
+  startPrSession,
   stopClaudeRun,
   type VmTargets,
   fetchPr,
@@ -23,6 +25,7 @@ import type { ViewedState } from '../lib/viewed'
 import type { DiffLine } from '../lib/diff'
 import { ASK_SESSION, withAnswer, withSuggestionAdded } from './answers'
 import { pickSession } from './sessionPick'
+import { startSessionFor } from './sessionStart'
 import { useBtw } from '../lib/useBtw'
 import { useTopic } from '../lib/stream/useTopic'
 import { prTopic } from '../lib/topics'
@@ -343,16 +346,44 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
     [chooseTarget],
   )
 
-  const pickByItself = useCallback(async (): Promise<string | null> => {
+  const pickByItself = useCallback(async (): Promise<{ why: string; fresh: boolean } | null> => {
     const pr = dataRef.current
-    if (!pr) return 'The pull request is not loaded yet. Try again in a moment.'
-    if (stateRef.current.asksForSession) return 'You took the session away from this PR'
+    if (!pr) return { why: 'The pull request is not loaded yet. Try again in a moment.', fresh: false }
+    if (stateRef.current.asksForSession) return { why: 'You took the session away from this PR', fresh: false }
     const ref = formatPrRef(pr.ref)
     const pick = pickSession(await lookUpTargets(ref, pr.pr.headRef, true))
-    if ('ask' in pick) return pick.ask
+    if ('ask' in pick) return { why: pick.ask, fresh: pick.fresh === true }
     if (refKeyRef.current === ref && !stateRef.current.target) chooseTarget(pick.use)
     return null
   }, [chooseTarget])
+
+  // No session anywhere for this PR: start one where the app places it, so what you asked goes out.
+  const [startingNote, setStartingNote] = useState<string | null>(null)
+  const freshFork = useRef<{ ref: string; runId: string } | null>(null)
+  const startSession = useCallback(async (): Promise<boolean> => {
+    const pr = dataRef.current
+    if (!pr) return false
+    const ref = formatPrRef(pr.ref)
+    setStartingNote('Starting a session…')
+    const started = await startSessionFor({
+      place: () => placePrSession(ref),
+      start: (machine) => startPrSession(ref, { machine, branch: pr.pr.headRef }),
+      told: setStartingNote,
+    })
+    setStartingNote(null)
+    if ('failed' in started) {
+      errorRef.current = started.failed
+      return false
+    }
+    if (refKeyRef.current !== ref) return false
+    if (stateRef.current.target) return true
+    if (started.runId) {
+      freshFork.current = { ref, runId: started.runId }
+      chooseForkedTarget(started.target, started.runId)
+    } else chooseTarget(started.target)
+    void followLookup(ref, lookUpTargets(ref, pr.pr.headRef, true))
+    return true
+  }, [chooseTarget, chooseForkedTarget, followLookup])
 
   // `goOn` is what you pressed: it runs by itself once a session is chosen.
   // You said Start: take the free session, or a new one when there is nothing to choose from.
@@ -372,16 +403,19 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
     if (stateRef.current.target) return true
     // What you press now replaces what you pressed before, so an old Send review cannot go out with a question.
     sessionWish.forget()
-    const why = await pickByItself().catch((failure: unknown) => `The machine could not be asked for sessions: ${message(failure)}`)
+    const picked = await pickByItself().catch((failure: unknown) => ({ why: `The machine could not be asked for sessions: ${message(failure)}`, fresh: true }))
     // A session chosen while the machine was asked, such as a fork of the lead, is the one this press waits for.
-    if (why === null || stateRef.current.target) return true
+    if (picked === null || stateRef.current.target) return true
+    // A question or a message starts a session by itself; ordering and sending a review still ask where.
+    if (picked.fresh && !goOn) return startSession()
+    const why = picked.why
     const pr = dataRef.current
     if (goOn && pr) sessionWish.keep(formatPrRef(pr.ref), goOn)
     setSessionWanted(goOn ? `${why} · goes on by itself once you choose` : why)
     setError(null)
     errorRef.current = 'Choose where Claude works first, then press it again.'
     return false
-  }, [pickByItself])
+  }, [pickByItself, startSession])
 
   useEffect(() => {
     if (!refKey || loadedFor !== refKey || !wantsNewSession.has(refKey) || !targets) return
@@ -683,9 +717,15 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
         return false
       }
       if (isFree()) return (await launch(kind, prompt)) !== null
+      // The fork of the lead is still being made: no copy of it can answer yet, so the question waits for it.
+      const fork = freshFork.current?.ref === refKey ? freshFork.current.runId : null
+      if (fork && (runRef.current?.id !== fork || runRef.current.status === 'running')) {
+        setQueue([...queueRef.current, { id: randomId(), kind, prompt, text }])
+        return true
+      }
       return askAside(text, kind === ASK_SESSION ? {} : { about: kind, prompt })
     },
-    [launch, askAside],
+    [launch, askAside, setQueue, refKey],
   )
 
   const addChat = useCallback(
@@ -695,6 +735,10 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
 
   const sendChat = useCallback(
     async (text: string) => {
+      if (!(await ensureTarget())) {
+        setError(errorRef.current)
+        return false
+      }
       if (!isFree()) {
         if (!stateRef.current.target) return false
         setQueue([...queueRef.current, { id: randomId(), kind: 'chat', prompt: text, text }])
@@ -704,7 +748,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
       if (started) addChat(text)
       return started !== null
     },
-    [launch, addChat, setQueue],
+    [launch, addChat, setQueue, ensureTarget],
   )
 
   const unqueue = useCallback((id: string) => setQueue(queueRef.current.filter((job) => job.id !== id)), [setQueue])
@@ -835,17 +879,21 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
       startQuestion({ path: '', lineKey: '', lineLabel: `Step "${step.title}"`, excerpt: '', sectionId: step.id }, draft, text, (pr) => stepAskPrompt(pr, { title: step.title, why: step.why, paths: Object.keys(step.keys) }, text)),
     [startQuestion],
   )
-  const askSession = useCallback(async (text: string) => ((await ensureTarget()) ? askNow(ASK_SESSION, sessionAskPrompt(text), text) : false), [askNow, ensureTarget])
+  const askSession = useCallback(async (text: string) => {
+    if (await ensureTarget()) return askNow(ASK_SESSION, sessionAskPrompt(text), text)
+    setError(errorRef.current)
+    return false
+  }, [askNow, ensureTarget])
 
   const followUp = useCallback(
     async (id: number, text: string) => {
       const thread = stateRef.current.questions.find((candidate) => candidate.id === id)
-      if (!thread) return false
+      if (!thread || !(await ensureTarget())) return false
       const sent = await askNow(`${ASK_KIND}${id}`, followUpPrompt(thread.path || thread.lineLabel, thread.path ? thread.lineLabel : '', text), text)
       if (sent) appendToThread(id, 'me', text)
       return sent
     },
-    [askNow, appendToThread],
+    [askNow, appendToThread, ensureTarget],
   )
 
   const deleteThread = useCallback(
@@ -1239,6 +1287,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
     clearError: () => setError(null),
     refreshTargets,
     startNewSession,
+    startSession,
     startHere,
     worktreePath,
     chooseTarget,
@@ -1284,6 +1333,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
     deleteThread,
     startingAskId,
     askFailure,
+    startingNote,
     askingId: run?.status === 'running' && run.kind.startsWith(ASK_KIND) ? Number(run.kind.slice(ASK_KIND.length)) : null,
     explainingKey: run?.status === 'running' && run.kind.startsWith(EXPLAIN_KIND) ? run.kind.slice(EXPLAIN_KIND.length) : null,
     markRepliesRead,

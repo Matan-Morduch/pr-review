@@ -102,6 +102,8 @@ While Claude orders, the sidebar shows a timer and a progress bar estimated from
 
 **Claude → Conversation** shows the whole Claude session, read from its session file on its machine: your messages, Claude's answers, tool calls (grouped, click to open) and the run in progress. Requests the app sends are folded to one line such as "Order request · cycle 2". The box at the bottom has the same two buttons, Ask and Add to review. The view shows the last 300 entries, with a button for earlier ones, and re-reads on Refresh, on window focus and when a run ends.
 
+**Ask on a PR with no session.** A question on a line or a step, a follow-up, or a message in the Claude tab starts a session for the PR first and then goes out. The thread says "Starting a session on <machine>…". A PR of a project whose lead has a session gets a fork of the lead; otherwise it goes to the machine set for its project, or else to the least busy ready machine (`server/prSession.ts`). When that fails, for example because no machine answers, the box keeps your text and says what failed, with **Retry**. A box clears only once the app took the message (`src/lib/sendDraft.ts`).
+
 **Ask while Claude is busy.** A copy of the session answers, in the same thread. The copy changes nothing. Questions wait for each other, so a follow-up knows the earlier answer, and the session itself learns them with your next message to it (`server/btw.ts`). Elsewhere in the app a message that starts with `/btw` does the same.
 
 **Plain words.** Pages never print Claude's commands or JSON: `src/lib/plainRun.ts` turns them into words (hover for the exact command). Use it wherever a page shows what a run does.

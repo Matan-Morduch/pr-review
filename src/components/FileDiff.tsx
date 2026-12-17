@@ -56,6 +56,7 @@ interface Props {
   askingId?: number | null
   startingAskId?: number | null
   askFailure?: { draft: string; text: string } | null
+  startingNote?: string | null
   onAsk?: (path: string, line: DiffLine, text: string, draft: string) => unknown
   onFollowUp?: (id: number, text: string) => unknown
   onDeleteThread?: (id: number) => void
@@ -187,6 +188,7 @@ export const FileDiff = memo(function FileDiff({
   askingId = null,
   startingAskId = null,
   askFailure = null,
+  startingNote = null,
   onAsk,
   onFollowUp,
   onDeleteThread,
@@ -735,7 +737,7 @@ export const FileDiff = memo(function FileDiff({
                       key={thread.id}
                       thread={thread}
                       busy={askingId === thread.id || startingAskId === thread.id}
-                      starting={startingAskId === thread.id}
+                      starting={startingAskId === thread.id && (startingNote ?? true)}
                       onFollowUp={onFollowUp ?? (() => undefined)}
                       onDelete={onDeleteThread ?? (() => undefined)}
                     />

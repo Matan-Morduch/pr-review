@@ -67,11 +67,11 @@ export const ChatLine = ({ entry, about }: { entry: ThreadMessage | ChatMessage;
   )
 }
 
-export const Answering = ({ busy, side, starting = false }: { busy: boolean; side: boolean; starting?: boolean }) =>
+export const Answering = ({ busy, side, starting = false }: { busy: boolean; side: boolean; starting?: boolean | string }) =>
   busy || side ? (
     <div className="muted">
       <span className="spinner" />
-      {starting ? 'Getting a Claude session ready for this PR…' : side && !busy ? 'A copy of Claude is answering; the session works on.' : 'Claude is answering…'}
+      {typeof starting === 'string' ? starting : starting ? 'Getting a Claude session ready for this PR…' : side && !busy ? 'A copy of Claude is answering; the session works on.' : 'Claude is answering…'}
     </div>
   ) : null
 
@@ -232,7 +232,7 @@ export const CommentThreadCard = ({
 interface ThreadProps {
   thread: QuestionThread
   busy: boolean
-  starting?: boolean
+  starting?: boolean | string
   onFollowUp: (id: number, text: string) => unknown
   onDelete: (id: number) => void
 }

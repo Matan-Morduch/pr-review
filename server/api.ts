@@ -84,6 +84,7 @@ import { placeWork } from './place.ts'
 import { addWorkFile, adoptFixTicket, promoteTask, afterAlerts, afterWork, listLeads, unqueueMessage, startFreshLead, closeInvestigation, findLead, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, removeAlert, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
 import { runTaskCommand } from './workCommand.ts'
 import { prForkPrompt } from '../src/work/prompts.ts'
+import { placePrSession, sessionDeps, startPrSession } from './prSession.ts'
 import { afterBtw, askBtw, handSideTurns, isBtwFollowUp, listBtw, onSideAnswer } from './btw.ts'
 import { withAnswer } from '../src/review/answers.ts'
 import { listAgents } from './agents.ts'
@@ -949,6 +950,8 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     const body = await requireJson(req)
     return remote(createWorktree(`${ref.owner}/${ref.repo}`, String(body.branch ?? ''), ref.number, hostOfPr(ref)))
   }
+  if (url.pathname === '/pr/session' && req.method === 'GET') return placePrSession(requireRef(url), sessionDeps(forkPrFromLead))
+  if (url.pathname === '/pr/session' && req.method === 'POST') return remote(startPrSession(requireRef(url), await requireJson(req), sessionDeps(forkPrFromLead)))
   if (url.pathname === '/pr/fork-lead' && req.method === 'POST') {
     await requireJson(req)
     return remote(forkPrFromLead(requireRef(url)))
