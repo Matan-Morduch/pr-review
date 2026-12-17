@@ -78,9 +78,12 @@
 .sf-switch::after { content: ''; position: absolute; width: 16px; height: 16px; border-radius: 50%; background: var(--on-fill); top: 2px; left: 2px; transition: left var(--fast); }
 .sf-switch[aria-checked='true'] { background: var(--green-fill); }
 .sf-switch[aria-checked='true']::after { left: 16px; }
-.sf-strip { background: var(--accent-tint); border-radius: var(--r-group); padding: var(--sp-8) var(--sp-16); display: flex; gap: var(--sp-8); align-items: center; }
-.sf-next { display: flex; gap: var(--sp-12); align-items: center; background: var(--card); border-radius: var(--r-group); padding: var(--sp-12) var(--sp-16); }
-.sf-next > .sf-right, .sf-strip > .sf-right { flex: none; }
+.sf-strip { background: var(--accent-tint); border-radius: var(--r-group); padding: var(--sp-8) var(--sp-16); display: flex; flex-wrap: wrap; gap: var(--sp-8); align-items: center; }
+.sf-next { display: flex; flex-wrap: wrap; gap: var(--sp-12); align-items: center; background: var(--card); border-radius: var(--r-group); padding: var(--sp-12) var(--sp-16); }
+/* The text keeps room for whole words; when the buttons do not fit beside it, they wrap under it. */
+:is(.sf-next, .sf-strip) > :not(.sf-mark, .sf-right) { flex: 1 1 12rem; min-width: min(12rem, 100%); }
+:is(.sf-next, .sf-strip) .sf-row-detail { overflow-wrap: break-word; }
+.sf-next > .sf-right, .sf-strip > .sf-right { flex: 0 1 auto; min-width: 0; flex-wrap: wrap; justify-content: flex-end; }
 .sf-card { background: var(--card); border-radius: var(--r-group); padding: var(--sp-12) var(--sp-16); }
 .sf-empty { background: var(--card); border-radius: var(--r-group); padding: var(--sp-24); text-align: center; color: var(--muted); }
 .sf-empty b { display: block; color: var(--text); margin-bottom: var(--sp-4); }

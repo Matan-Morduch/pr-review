@@ -15,8 +15,10 @@ export const questionCards = (questions: readonly OpenQuestion[], shown: { list:
 const choiceText = (question: Pick<OpenQuestion, 'options' | 'recommended'>) =>
   question.options.map((option) => `${option.key}, ${option.text}${option.key === question.recommended ? ' (the lead recommends it)' : ''}`).join(question.options.length === 2 ? ', or ' : '; ')
 
+const ended = (text: string) => (/[.!?…]$/.test(text) ? text : `${text}.`)
+
 export const questionPlain = (question: Pick<OpenQuestion, 'ticket' | 'options' | 'recommended'>, ticketName: string): string => {
   const about = `${question.ticket}${ticketName ? ` (${ticketName})` : ''}`
-  const ask = question.options.length > 0 ? `The lead waits for your decision on ${about} before it goes on: ${choiceText(question)}. You can also answer in your own words.` : `The lead waits for your answer on ${about} before it goes on.`
+  const ask = question.options.length > 0 ? `The lead waits for your decision on ${about} before it goes on: ${ended(choiceText(question))} You can also answer in your own words.` : `The lead waits for your answer on ${about} before it goes on.`
   return `${ask} Your answer goes to the lead as your message.`
 }

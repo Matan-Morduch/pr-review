@@ -35,4 +35,11 @@ describe('the open question card', () => {
     expect(questionPlain(open, 'Rounding of totals')).toBe('The lead waits for your decision on AB-9 (Rounding of totals) before it goes on: A, half up (the lead recommends it), or B, down. You can also answer in your own words. Your answer goes to the lead as your message.')
     expect(questionPlain({ ...open, options: [], recommended: null }, '')).toBe('The lead waits for your answer on AB-9 before it goes on. Your answer goes to the lead as your message.')
   })
+
+  it('ends the choices with one period, also when the last option already ends in punctuation', () => {
+    const sentences = { ...open, options: [{ key: 'A', text: 'A new ticket.' }, { key: 'B', text: 'An extra pull request in my worktree.' }] }
+    expect(questionPlain(sentences, '')).toBe('The lead waits for your decision on AB-9 before it goes on: A, A new ticket. (the lead recommends it), or B, An extra pull request in my worktree. You can also answer in your own words. Your answer goes to the lead as your message.')
+    expect(questionPlain({ ...sentences, recommended: 'B' }, '')).toContain('in my worktree. (the lead recommends it). You can also')
+    expect(questionPlain({ ...sentences, options: [{ key: 'A', text: 'Is it safe?' }, { key: 'B', text: 'Ship it!' }] }, '')).toContain('B, Ship it! You can also')
+  })
 })

@@ -37,7 +37,7 @@ const Question = ({ question, showTicket, saved }: { question: OpenQuestion; sho
       <p className="sf-question-plain sf-muted">{questionPlain(question, nameOf(question.ticket, (about.sub ?? about.project)?.name ?? ''))}</p>
       <div className="sf-card-actions">
         {question.options.map((option) => (
-          <Btn key={option.key} look={option.key === question.recommended ? 'primary' : 'plain'} title={option.text} busyText="Sending…" onClick={() => send({ choice: option.key })}>
+          <Btn key={option.key} className="sf-answer-option" look={option.key === question.recommended ? 'primary' : 'plain'} title={option.text} busyText="Sending…" onClick={() => send({ choice: option.key })}>
             {option.key}: {option.text}
             {option.key === question.recommended ? ' (recommended)' : ''}
           </Btn>
