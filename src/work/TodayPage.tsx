@@ -49,7 +49,7 @@ export const TodayPage = () => {
   const [runs, setRuns] = useState<ActiveRun[]>([])
   const { inbox, error: inboxError } = useDesk()
   useEffect(() => {
-    document.title = 'Today — PR Review'
+    document.title = 'Today — Software Factory'
     const load = () => fetchActiveRuns().then((answer) => setRuns(answer.runs), () => undefined)
     return watchTopics(['runs'], load, { downMs: 20_000 })
   }, [])

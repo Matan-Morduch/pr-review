@@ -94,7 +94,7 @@ const namedFile = (file: File, index: number) => (file.name && file.name !== 'im
 
 const Page = ({ title, crumbs, children, wide = false }: { title: string; crumbs: { label: string; href?: string }[]; children: ReactNode; wide?: boolean }) => {
   useEffect(() => {
-    document.title = `${title} — PR Review`
+    document.title = `${title} — Software Factory`
   }, [title])
   return (
     <div className="app">

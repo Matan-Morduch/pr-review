@@ -637,7 +637,7 @@ export const HubTopBar = ({ crumbs, children }: { crumbs: Crumb[]; children?: Re
       <header className="topbar hub-topbar">
         <DrawerToggle />
         <PageArrows />
-        <strong>PR Review</strong>
+        <strong>Software Factory</strong>
         <Crumbs crumbs={crumbs} />
         <form
           className="hub-open"

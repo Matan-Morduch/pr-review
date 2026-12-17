@@ -368,7 +368,7 @@ export const ImproveContent = () => {
 
 export const ImprovePage = () => {
   useEffect(() => {
-    document.title = 'Improving the tool — PR Review'
+    document.title = 'Improving the tool — Software Factory'
   }, [])
   return (
   <div className="app">

@@ -143,7 +143,7 @@ Gear button, top right: Integrations, Machines, Skip review, Feature flags, Key 
 ./macos/install-app.sh   # builds ~/Applications/Software Factory.app (and removes the older PR Review.app); run again if the project folder moves or macos/PRReview.swift changes
 ```
 
-A small native app (`macos/PRReview.swift`, WebKit window) with its own icon and Dock entry. It is not a browser, so no browser shortcut collides with the tool.
+A small native app (`macos/PRReview.swift`, WebKit window) with its own Dock entry and icon. The icon is `public/favicon.svg`, the same mark as the browser tab: a factory whose chimney is a git branch, above a conveyor of diff blocks. It is not a browser, so no browser shortcut collides with the tool.
 
 - It stays in the menu bar when its window is closed, with the number of things blocked on you; the Dock badge shows the same number. The menu lists the first five; a click opens one. ⌘Q stops it.
 - It is the only place notifications come from: when something new is blocked on you and you are not looking at it, outside quiet hours, once per subject in 10 minutes, several in one. A click opens the item. It asks `GET /api/notifications` every 30 seconds; what to tell is decided on the server (`src/factory/notify.ts`). Switch and quiet hours: Settings › General.

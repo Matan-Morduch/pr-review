@@ -102,7 +102,7 @@ export const AgentsPage = () => {
     setBusy(null)
   }
   useEffect(() => {
-    document.title = 'Agents at work — PR Review'
+    document.title = 'Agents at work — Software Factory'
     const load = () =>
       fetchAgents().then(
         (answer) => (setAgents(answer.jobs), setError(null)),
@@ -232,7 +232,7 @@ export const AgentConsolePage = ({ id }: { id: string }) => {
     void markAgentSeen(id).catch(() => undefined)
   }, [id])
   useEffect(() => {
-    document.title = 'Agent console — PR Review'
+    document.title = 'Agent console — Software Factory'
   }, [])
   useTopic([...AGENT_TOPICS, 'activity'], load, { downMs: CHECK_EVERY_MS })
   const items = useMemo(() => toConsoleItems(transcript?.entries ?? []), [transcript])
