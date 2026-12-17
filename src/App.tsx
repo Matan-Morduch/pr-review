@@ -75,7 +75,7 @@ import { CarryProvider } from './review/carry'
 import type { CommentThread } from './review/threads'
 import { useFileSources } from './components/useFileSources'
 import { goReturnTypes, narrowByReceiver, receiverTypeOf } from './review/receiver'
-import { describeElsewhere, drillableNames, fieldNamesDeclaredIn, implementationsOf, implementsNotes, namesDeclaredOutside, interfacesOf, targetsOfUse, useAt, usesOfDeclaration, useTypeIndex } from './review/typeIndex'
+import { coversFile, describeElsewhere, drillableNames, fieldNamesDeclaredIn, implementationsOf, implementsNotes, namesDeclaredOutside, interfacesOf, targetsOfUse, useAt, usesOfDeclaration, useTypeIndex, isTypeIndexedPath } from './review/typeIndex'
 import { LazyFile } from './components/LazyFile'
 import { treeOrder } from './lib/tree'
 import { reviewProgress } from './factory/review/steps'
@@ -793,7 +793,7 @@ export const App = () => {
   const indexWorktree = review.state.target?.worktree ?? null
   const indexWanted = useMemo(() => {
     if (!data || !indexWorktree) return null
-    const files = [...parsed.keys()].filter((path) => path.endsWith('.go')).sort()
+    const files = [...parsed.keys()].filter(isTypeIndexedPath).sort()
     return files.length > 0 ? { ref: formatPrRef(data.ref), worktree: indexWorktree, headSha: data.pr.headSha, files } : null
   }, [data, indexWorktree, parsed])
   const typeIndexState = useTypeIndex(indexWanted)
@@ -880,6 +880,7 @@ export const App = () => {
     const pattern = symbolPattern([...names.keys()]) ?? (drillable ? ANY_IDENTIFIER : null)
     if (!pattern) return undefined
     const declaredNames: ReadonlySet<string> = new Set(names.keys())
+    const precise = (path: string) => typeIndex !== null && coversFile(typeIndex, path)
     const locate = (file: string, line: number) => {
       if (!inFiles) return stepShowing(steps, parsed, file, line)
       const inDiff = parsed.get(file)?.lines.find((other) => other.kind !== 'del' && other.newNo === line)
@@ -909,11 +910,11 @@ export const App = () => {
       pattern,
       fields: new Set(fieldNames),
       openItem,
-      patternFor: (path: string) => (drillable && path.endsWith('.go') ? ANY_IDENTIFIER : pattern),
+      patternFor: (path: string) => (drillable && precise(path) ? ANY_IDENTIFIER : pattern),
       noteAt: (path: string, newNo: number | null) => (newNo === null ? undefined : methodNotes?.get(`${path}|${newNo}`)),
       outsideAt: (path: string, newNo: number | null) => (newNo === null ? null : (outsideNames?.get(`${path}|${newNo}`) ?? null)),
       namesAt: (path: string, newNo: number | null, text: string) => {
-        if (!drillable || !path.endsWith('.go')) return inFiles ? NO_NAMES : null
+        if (!drillable || !precise(path)) return inFiles ? NO_NAMES : null
         if (newNo === null) return declaredNames
         const declared = declarationOf(text)?.name
         const used = drillable.get(`${path}|${newNo}`)
@@ -977,7 +978,7 @@ export const App = () => {
         const declaration =
           known?.defFile && known.defLine
             ? { file: known.defFile, line: known.defLine }
-            : !known && typeIndex && path.endsWith('.go') && line?.newNo && (declaredHere?.name === name || usesOfDeclaration(typeIndex, path, line.newNo, name).length > 0)
+            : !known && typeIndex && precise(path) && line?.newNo && (declaredHere?.name === name || usesOfDeclaration(typeIndex, path, line.newNo, name).length > 0)
               ? { file: path, line: line.newNo }
               : null
         const exactUses = (): SymbolUse[] => {

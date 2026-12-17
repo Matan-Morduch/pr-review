@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { TypeUse } from '../api'
 import type { DrillTarget } from './sections'
-import { describeElsewhere, drillableNames, implementationsOf, implementsNotes, interfacesOf, fieldNamesDeclaredIn, keepLinksOf, linkFieldAccess, namesDeclaredOutside, targetsOfUse, useAt, usesByLine, usesOfDeclaration } from './typeIndex'
+import { coversFile, describeElsewhere, drillableNames, isTypeIndexedPath, implementationsOf, implementsNotes, interfacesOf, fieldNamesDeclaredIn, keepLinksOf, linkFieldAccess, namesDeclaredOutside, targetsOfUse, useAt, usesByLine, usesOfDeclaration } from './typeIndex'
 
 const file = 'go/servers/bulk-relationship-drafts/pricing/template-fingerprint.go'
 const use = (line: number, col: number, recv: string, defLine: number): TypeUse => ({ file, line, col, name: 'String', kind: 'method', recv, defFile: file, defLine })
@@ -98,5 +98,25 @@ describe('methods called through an interface', () => {
   it('leads from the interface method to its implementations, and notes the method line', () => {
     expect(implementationsOf(viaInterface, 'cost/cost.go', 746, 'Range').map((found) => found.recv)).toEqual(['pastPriceValues'])
     expect(implementsNotes(viaInterface).get(`${file}|171`)).toBe('implements PricingTypeVisitor.Range')
+  })
+})
+
+describe('which files the type index covers', () => {
+  it('asks the index for Go and TypeScript files, nothing else', () => {
+    expect(['a.go', 'a.ts', 'A.tsx', 'a.mts', 'a.cts', 'a.js', 'a.md', 'a.gohtml'].filter(isTypeIndexedPath)).toEqual(['a.go', 'a.ts', 'A.tsx', 'a.mts', 'a.cts'])
+  })
+
+  it('covers the files the checkers indexed, so a TypeScript file whose checker failed keeps matching by name', () => {
+    const both = usesByLine([], [], ['svc/a.go', 'web/a.tsx'])
+    expect(coversFile(both, 'web/a.tsx')).toBe(true)
+    expect(coversFile(both, 'svc/a.go')).toBe(true)
+    const goOnly = usesByLine([], [], ['svc/a.go'])
+    expect(coversFile(goOnly, 'web/a.tsx')).toBe(false)
+  })
+
+  it('reads an index cached before TypeScript as covering the Go files only', () => {
+    const old = usesByLine([])
+    expect(coversFile(old, 'svc/a.go')).toBe(true)
+    expect(coversFile(old, 'web/a.ts')).toBe(false)
   })
 })
