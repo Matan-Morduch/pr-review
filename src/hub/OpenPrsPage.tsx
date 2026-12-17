@@ -19,7 +19,7 @@ export const OpenPrsPage = () => {
   const [prs, setPrs] = useState<OpenPr[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
-    document.title = 'Pull requests — PR Review'
+    document.title = 'Pull requests — Software Factory'
     fetchOpenPrs()
       .then((answer) => setPrs(answer.prs))
       .catch((failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)))

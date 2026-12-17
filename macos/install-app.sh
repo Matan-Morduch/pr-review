@@ -19,7 +19,7 @@ trap 'rm -rf "$BUILD"' EXIT
 
 swiftc -swift-version 5 -O -o "$BUILD/PRReview" "$HERE/PRReview.swift" -framework Cocoa -framework WebKit -framework UserNotifications
 
-swift "$HERE/make-icon.swift" "$BUILD/icon.png"
+swift "$HERE/make-icon.swift" "$PROJECT/public/favicon.svg" "$BUILD/icon.png"
 mkdir "$BUILD/AppIcon.iconset"
 for size in 16 32 128 256 512; do
   sips -z $size $size "$BUILD/icon.png" --out "$BUILD/AppIcon.iconset/icon_${size}x${size}.png" >/dev/null
@@ -44,7 +44,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleExecutable</key><string>PRReview</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleVersion</key><string>5</string>
+  <key>CFBundleVersion</key><string>6</string>
   <key>CFBundleShortVersionString</key><string>1.0</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>

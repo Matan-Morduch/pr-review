@@ -15,7 +15,7 @@ export const MergeQueuePage = () => {
   const [sure, setSure] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
-    document.title = 'Merge queue — PR Review'
+    document.title = 'Merge queue — Software Factory'
   }, [])
   const groups = groupQueue(entries, hub?.projects ?? [])
   const waiting = entries.filter((entry) => entry.state === 'queued').length

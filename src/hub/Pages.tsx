@@ -48,7 +48,7 @@ export const HubPage = () => {
   const { inbox, error: inboxError } = useDesk()
   const [finishedOpen, setFinishedOpen] = useState(() => window.localStorage.getItem(FINISHED_OPEN) === 'true')
   useEffect(() => {
-    document.title = 'PR Review — Hub'
+    document.title = 'Software Factory — Hub'
   }, [])
   const toggleFinished = () => {
     const next = !finishedOpen
@@ -159,7 +159,7 @@ export const ProjectPage = ({ ticket }: { ticket: string }) => {
   const [restacking, setRestacking] = useState(false)
   const [runRef, setRunRef] = useState<string | null>(null)
   useEffect(() => {
-    document.title = `${ticket} — PR Review`
+    document.title = `${ticket} — Software Factory`
   }, [ticket])
   const checkingLead = useLeadRedirect(ticket)
   if (checkingLead)
