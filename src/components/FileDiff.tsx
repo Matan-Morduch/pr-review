@@ -22,6 +22,7 @@ import { CommentThreadCard, ExplainBox, QuestionThreadCard } from './Comments'
 import { ActionButton } from './ActionButton'
 import { type SourceRef, useFileSource } from './useFileSource'
 import { useHighlighted } from './useHighlighted'
+import { repoLinkResolver } from '../lib/repoLinks'
 import { MarkdownDoc } from './Markdown'
 import { isMarkdownPath, newTextOf, setMarkdownView, useMarkdownView } from '../lib/markdownView'
 import { copyText } from '../lib/copyText'
@@ -66,6 +67,12 @@ interface Props {
   onComment?: (path: string, line: DiffLine, text: string) => void
   onEditComment?: (id: number, text: string) => void
   onDeleteComment?: (id: number) => void
+  repoFiles?: RepoFiles
+}
+
+export interface RepoFiles {
+  paths: ReadonlySet<string>
+  open: (path: string) => void
 }
 
 export interface DrillClick {
@@ -191,6 +198,7 @@ export const FileDiff = memo(function FileDiff({
   onComment,
   onEditComment,
   onDeleteComment,
+  repoFiles,
 }: Props) {
   const openDrafts = useOpenDrafts()
   const commentDraft = (lineKey: string) => draftId('line', file.path, lineKey, 'comment')
@@ -200,6 +208,16 @@ export const FileDiff = memo(function FileDiff({
   const markdownView = useMarkdownView()
   const readable = isMarkdownPath(file.path) && file.status !== 'removed'
   const reading = readable && markdownView === 'read'
+  const resolveHref = useMemo(
+    () => (source && reading ? repoLinkResolver({ ref: source.ref, sha: source.sha, filePath: file.path, changedPaths: repoFiles?.paths ?? new Set() }) : undefined),
+    [source, reading, file.path, repoFiles],
+  )
+  const openRepoFile = (event: MouseEvent) => {
+    const path = (event.target as Element).closest('a[data-repo-file]')?.getAttribute('data-repo-file')
+    if (!path || !repoFiles || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
+    event.preventDefault()
+    repoFiles.open(path)
+  }
   const { ref, near } = useNearViewport()
   const toView = useMemo(() => (again.size === 0 ? parsed.lines : parsed.lines.filter((line) => !again.has(line.key))), [parsed, again])
   const viewedToView = useMemo(
@@ -447,11 +465,11 @@ export const FileDiff = memo(function FileDiff({
         </div>
       )}
       {!collapsed && reading && (
-        <div className="md-doc">
+        <div className="md-doc" onClick={openRepoFile}>
           {file.status === 'added' ? (
-            <MarkdownDoc text={newTextOf(parsed.lines)} />
+            <MarkdownDoc text={newTextOf(parsed.lines)} resolveHref={resolveHref} />
           ) : fileSource ? (
-            <MarkdownDoc text={fileSource.lines.join('\n')} />
+            <MarkdownDoc text={fileSource.lines.join('\n')} resolveHref={resolveHref} />
           ) : sourceError ? (
             <p className="muted">Could not read the whole file: {sourceError}. Switch to Changes to see the diff.</p>
           ) : (
