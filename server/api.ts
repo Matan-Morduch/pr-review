@@ -69,7 +69,8 @@ import { afterHandoff, afterOrchestrator, answerQuestion, isHandoffFollowUp, isO
 import { afterRollout, automationNotices, dismissNotice, hideRollouts, isRolloutFollowUp, loadAutomation, pollNow, recheckRollouts, saveAutomationSettings, saveHold } from './automation.ts'
 import { linearPeople, linearStates, loadBugDetail, loadBugFile, moveProjectTicket } from './hub.ts'
 import { orchestratorRuleFor, withOrchestratorRule } from '../src/hub/orchestrator.ts'
-import { restackPlan } from '../src/hub/hub.ts'
+import { sessionRefs } from '../src/factory/stackUpdate.ts'
+import { planOfProject, startSessionWith, startStackUpdate } from './restack.ts'
 import { restackPrompt } from '../src/hub/prompts.ts'
 import { dropQueued, putQueued, queuedKeys, queuedRun } from './runQueue.ts'
 import { nextQueueStep } from '../src/lib/queueStep.ts'
@@ -314,6 +315,8 @@ const forkPrFromLead = async (ref: PrRef) => {
   const run = startRun(key, { kind: 'chat', prompt: withOrchestratorRule(prForkPrompt(pr, ticket), ticket), path: tree, sessionId: target.sessionId, forkFrom: lead.sessionId, resume: false, host })
   return { target, run }
 }
+
+startSessionWith((ref, branch) => startPrSession(ref, { branch }, sessionDeps(forkPrFromLead)))
 
 const requireJson = async (req: IncomingMessage): Promise<Record<string, unknown>> => {
   if (!req.headers['content-type']?.startsWith('application/json')) {
@@ -637,10 +640,10 @@ const QUEUE_CHECK_MS = 20_000
 const freshRestackPrompt = async (ref: PrRef): Promise<{ prompt: string } | { skipped: string }> => {
   const repo = `${ref.owner}/${ref.repo}`
   const project = (await loadHub(true)).projects.find((candidate) => candidate.prs.some((pr) => pr.repo === repo && pr.number === ref.number))
-  const steps = project ? restackPlan(project.prs) : []
+  const steps = project ? planOfProject(project) : []
   const root = steps[0]?.onto
   if (!root) return { skipped: 'Nothing was left to restack when Claude finished: every PR already sits on top of its parent.' }
-  if (root.repo !== repo || root.number !== ref.number) return { skipped: `The bottom of the stack is now #${root.number}, not #${ref.number}. Press Update the stack again.` }
+  if (!sessionRefs(steps).some((name) => name.toLowerCase() === keyOf(ref))) return { skipped: `The stack to update no longer includes #${ref.number}. Press Update the stack again.` }
   return { prompt: restackPrompt(repo, steps) }
 }
 
@@ -815,6 +818,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/machines/settings' && req.method === 'PUT') return setMachineSettings(await requireJson(req))
   if (url.pathname === '/machines/investigations' && req.method === 'PUT') return setInvestigationMachine(await requireJson(req))
   if (url.pathname === '/hub' && req.method === 'GET') return remote(url.searchParams.get('fresh') === '1' ? loadHub(true) : shownHub())
+  if (url.pathname === '/stack/restack' && req.method === 'POST') return remote(startStackUpdate(String((await requireJson(req)).ticket ?? '')))
   if (url.pathname === '/hub/projects' && req.method === 'POST') return addProject((await requireJson(req)).ticket)
   if (url.pathname === '/hub/projects/order' && req.method === 'PUT') return orderProjects((await requireJson(req)).order)
   if (url.pathname === '/open-prs' && req.method === 'GET') return loadOpenPrs()

@@ -75,3 +75,11 @@ describe('what the page knows about a PR', () => {
     expect(unreadReplies(withRepliesRead(fresh))).toBeNull()
   })
 })
+
+describe('a parent merged under the PR', () => {
+  const parentMerged = { pr: 'S2', parent: 'S1', parentNumber: 1, base: 'master' }
+  it('comes before the review, and turns into Restacking while the restack runs here', () => {
+    expect(stateOf({ parentMerged, review: review({ cycles: [cycle(1, { sections: [step] })] }), step: { at: 1, of: 1, viewed: 0 } })).toBe('parent-merged')
+    expect(prState(prFactsOf(input({ parentMerged, run: run('restack', 'running') }))).label).toBe('Restacking on master')
+  })
+})

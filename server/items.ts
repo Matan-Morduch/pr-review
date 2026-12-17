@@ -94,6 +94,7 @@ export const loadWorld = async (readHub: () => Promise<Hub> = () => loadHub(fals
     places: { features: stored.projects, usual: DEFAULT_MACHINE },
     questions,
     checkDemo: pilot ? Object.fromEntries(Object.keys(automation.projects).map((ticket) => [ticket, policyOfProject(pilot, ticket).levels['check-demo']])) : {},
+    restack: pilot ? Object.fromEntries(Object.keys(automation.projects).map((ticket) => [ticket, policyOfProject(pilot, ticket).levels.restack])) : {},
   }
 }
 

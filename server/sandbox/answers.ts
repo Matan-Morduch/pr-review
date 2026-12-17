@@ -224,11 +224,15 @@ const contentAt = (world: World, repo: string, filePath: string, sha: string): s
 
 const parentOf = (world: World, pr: WorldPr) => world.prs.find((candidate) => candidate.repo === pr.repo && candidate.head === pr.base)
 
+const SANDBOX_BASE = 'b0'.repeat(20)
+
 const compared = (world: World, repo: string, from: string, to: string) => {
   const child = world.prs.find((pr) => pr.repo === repo && pr.sha === to)
   const parent = child ? parentOf(world, child) : undefined
   const behind = child?.behindParent === true && parent?.sha === from
-  return { ahead_by: 1, behind_by: behind ? 2 : 0, status: behind ? 'diverged' : 'ahead', commits: [], files: [] }
+  // A restacked branch shares only the base with its old parent.
+  const shared = child?.restacked ? SANDBOX_BASE : from
+  return { ahead_by: to === SANDBOX_BASE ? 0 : 1, behind_by: behind ? 2 : 0, status: behind ? 'diverged' : 'ahead', merge_base_commit: { sha: shared }, commits: [], files: [] }
 }
 
 const PULL = /^\/repos\/([^/]+\/[^/]+)\/pulls\/(\d+)(\/[a-z]+)?$/

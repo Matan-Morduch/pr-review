@@ -73,6 +73,8 @@ export interface World {
   questions?: readonly OpenQuestion[]
   // Autopilot's level for the check on demo, by project.
   checkDemo?: Readonly<Record<string, 'self' | 'ask' | 'never'>>
+  // Autopilot's level for restacking a PR whose parent merged, by project.
+  restack?: Readonly<Record<string, 'self' | 'ask' | 'never'>>
 }
 
 export const EMPTY_WORLD: World = { now: 0, viewer: '', projects: [], work: [], jobs: [], queue: [], rollouts: [], automation: {}, waits: [], improvements: {}, alerts: [], machines: {}, marks: NO_MARKS, halted: null }

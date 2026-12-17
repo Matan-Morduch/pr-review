@@ -3,6 +3,8 @@ import path from 'node:path'
 import { actingAs } from './actor.ts'
 import { automationState, onBugsPolled, pollProject, projectSwitch, setSwitch } from './automation.ts'
 import { startSlices } from './nextSlices.ts'
+import { restackBusy, startStackUpdate } from './restack.ts'
+import { restackCandidates } from '../src/factory/restackWork.ts'
 import { slicesAsk, buildProjectOf } from '../src/factory/nextSlicesAsk.ts'
 import { type AutopilotStore, trackedTickets, changeAutopilot, changedPolicy, cleanHours, cleanLimits, dropToAsk, isPaused, limitNews, missedNow, noteRun, policyOfProject, readAutopilot, saveSetup, todaysCount } from './autopilot.ts'
 import { unanswered } from '../src/factory/autopilotSetup.ts'
@@ -17,7 +19,7 @@ import { TICKET_ID } from '../src/hub/hub.ts'
 import type { Job } from '../src/hub/jobs.ts'
 import { alertToReuse } from '../src/work/work.ts'
 import { type ActionId, ACTIONS, cleanLevels, headerText, type Levels, type Policy, rowOf } from '../src/factory/autopilot.ts'
-import { AUTOPILOT_BAD, type BadNews, PROPOSAL_ACCEPTED, PROPOSAL_DISMISSED, recordOf } from '../src/factory/autopilotRecord.ts'
+import { AUTOPILOT_BAD, AUTOPILOT_RUN, type BadNews, PROPOSAL_ACCEPTED, PROPOSAL_DISMISSED, recordOf } from '../src/factory/autopilotRecord.ts'
 import { type Candidate, candidatesOf, checkComment, featureCheckBusy, planOf, previewText, STANDALONE } from '../src/factory/autopilotWork.ts'
 import { featureLeftAlone, wholeFeatureDone } from '../src/factory/itemFeature.ts'
 import { readMarks } from './items.ts'
@@ -82,7 +84,15 @@ const slicesAsks = async (project: string, policy: Policy): Promise<Candidate[]>
   return items.flatMap((item) => (buildProjectOf(item.ticket, tracked) === project ? [slicesAsk(item, project)] : [])).filter((candidate): candidate is Candidate => candidate !== null)
 }
 
-const candidatesFor = async (project: string, policy: Policy): Promise<Candidate[]> => [...(await workCandidatesFor(project, policy)), ...(await slicesAsks(project, policy))]
+const restacks = async (project: string, policy: Policy): Promise<Candidate[]> => {
+  if (project === STANDALONE || policy.levels.restack !== 'self') return []
+  const found = (await loadHub(false)).projects.find((candidate) => candidate.ticket === project)
+  if (!found) return []
+  const tried = new Set((await events.all()).flatMap((event) => (event.type === AUTOPILOT_RUN && typeof event.data?.key === 'string' && event.data.key.startsWith('restack:') ? [event.data.key] : [])))
+  return restackCandidates(found, policy, { busy: restackBusy(found), tried })
+}
+
+const candidatesFor = async (project: string, policy: Policy): Promise<Candidate[]> => [...(await workCandidatesFor(project, policy)), ...(await slicesAsks(project, policy)), ...(await restacks(project, policy))]
 
 const workCandidatesFor = async (project: string, policy: Policy): Promise<Candidate[]> => {
   if (project === STANDALONE) return policy.on ? alertCandidates() : []
@@ -127,6 +137,11 @@ const doIt = async (candidate: Pick<Candidate, 'doing' | 'project' | 'action' | 
     return
   }
   if (doing.type === 'comment') return actingAs(by, () => comment(doing.ticket, doing.body, doing.job))
+  if (doing.type === 'restack') {
+    const started = await startStackUpdate(doing.ticket)
+    await ran(`restack:${started.ref}`)
+    return
+  }
   if (doing.type === 'slices') {
     await startSlices(doing.work, doing.slices, by)
     await ran(runKey(doing.work, false))

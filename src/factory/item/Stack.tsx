@@ -5,7 +5,9 @@ import { clockText } from '../activity/activityView'
 import { type SentUpdate, updateState, type UpdateState } from './stackUpdateState'
 import { restackPrompt } from '../../hub/prompts'
 import { useHub } from '../../hub/useHub'
-import { type HubPr, keepingPrs, type RestackStep } from '../../hub/hub'
+import { keepingPrs } from '../../hub/hub'
+import { sessionRefs } from '../stackUpdate'
+import { startRestack } from './restackStart'
 import { call } from '../shell/api'
 import type { ItemAction, ItemDetail, RowFilter, StackRow, TicketRow } from '../itemTypes'
 import { ROW_FILTERS, STAGE_LABEL, STAGES } from '../itemTypes'
@@ -120,13 +122,7 @@ interface Session {
 
 const numberOf = (ref: string) => `#${ref.split('#')[1]}`
 
-// Where the update can run: the session of the parent, else of a PR that moves. A merged parent may have lost its checkout, so it comes last.
-export const sessionRefs = (steps: readonly RestackStep<Pick<HubPr, 'repo' | 'number'>>[]): string[] => {
-  const root = steps[0]?.onto
-  if (!root) return []
-  const moving = steps.map((step) => step.pr)
-  return (steps[0].ontoMerged ? [...moving, root] : [root, ...moving]).map((pr) => `${pr.repo}#${pr.number}`)
-}
+const targetOf = (ref: string) => call<{ review: { target?: Session['target'] | null } | null }>(`/review?ref=${encodeURIComponent(ref)}`).then(({ review }) => review?.target ?? null, () => null)
 
 const PlanSheet = ({ item, onClose }: { item: ItemDetail; onClose: () => void }) => {
   const { hub, refresh } = useHub()
@@ -141,7 +137,7 @@ const PlanSheet = ({ item, onClose }: { item: ItemDetail; onClose: () => void })
     let isGone = false
     const find = async () => {
       for (const ref of asked.split(' ')) {
-        const target = await call<{ review: { target?: Session['target'] | null } | null }>(`/review?ref=${encodeURIComponent(ref)}`).then(({ review }) => review?.target, () => null)
+        const target = await targetOf(ref)
         if (target) return { ref, target }
       }
       return null
@@ -158,12 +154,24 @@ const PlanSheet = ({ item, onClose }: { item: ItemDetail; onClose: () => void })
   const state = updateState({ sent, run: stream.run, queued: stream.queued })
   const where = session ? numberOf(session.ref) : ''
   const start = async () => {
-    if (!session) return
-    const { ref, target } = session
     setFailure(null)
+    if (!session) return startWithoutSession()
+    const { ref, target } = session
     try {
       const answer = await startOrQueueClaudeRun(ref, { kind: 'restack', prompt: restackPrompt(steps[0].onto.repo, steps), path: target.cwd, sessionId: target.sessionId, resume: target.started })
       setSent({ at: new Date().toISOString(), runId: 'run' in answer ? answer.run.id : null, sawQueue: false })
+      void refresh(true)
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : String(error))
+    }
+  }
+  // None of them has a session: the app opens one on the first PR that moves, as Choose where Claude works would.
+  const startWithoutSession = async () => {
+    try {
+      const started = await startRestack(item.ticket ?? '')
+      const target = await targetOf(started.ref)
+      if (target) setSession({ ref: started.ref, target })
+      setSent({ at: new Date().toISOString(), runId: started.run?.id ?? null, sawQueue: false })
       void refresh(true)
     } catch (error) {
       setFailure(error instanceof Error ? error.message : String(error))
@@ -186,7 +194,7 @@ const PlanSheet = ({ item, onClose }: { item: ItemDetail; onClose: () => void })
           {state.at === 'waiting' && <Btn onClick={stopWaiting}>Stop waiting</Btn>}
           <Btn onClick={onClose}>{sent || busy ? 'Close' : 'Cancel'}</Btn>
           {!busy && !(state.at === 'done' && state.good) && (
-            <Btn look="primary" disabled={!session || steps.length === 0} onClick={start}>
+            <Btn look="primary" disabled={session === undefined || steps.length === 0} onClick={start}>
               {sent ? 'Update again' : `Update ${steps.length} PR${steps.length === 1 ? '' : 's'}`}
             </Btn>
           )}
@@ -214,11 +222,7 @@ const PlanSheet = ({ item, onClose }: { item: ItemDetail; onClose: () => void })
       )}
       <UpdateProgress state={state} where={where} />
       {session === undefined && refs[0] && <span className="sf-muted">Looking for the session to run it in…</span>}
-      {session === null && refs[0] && (
-        <Problem>
-          None of these pull requests has a Claude session yet. <a href={`?pr=${encodeURIComponent(refs[0])}`}>Open {numberOf(refs[0])}</a> and choose one first.
-        </Problem>
-      )}
+      {session === null && refs[0] && state.at === 'ready' && <span className="sf-muted">None of these pull requests has a Claude session yet: the app opens one for {numberOf(refs[0])} and runs it there.</span>}
       {steps.length === 0 && <Problem>The app no longer sees a pull request behind its parent. Refresh the page; if it still says so, the stack may already be up to date.</Problem>}
       <Problem>{failure}</Problem>
     </Sheet>
@@ -360,7 +364,7 @@ export const Stack = ({ item, act, updating, setUpdating }: { item: ItemDetail; 
         list(rows, false)
       )}
       {item.behind && (
-        <Strip title={item.behind.plan[0].merged ? `${item.behind.plan[0].label} still sits on a merged pull request.` : `${item.behind.plan[0].label} sits on an old ${item.behind.plan[0].onto}.`} action={<Btn onClick={() => setUpdating(true)}>Update the stack…</Btn>}>
+        <Strip title={item.behind.plan[0].merged ? `${item.behind.plan[0].label} still contains the commits of ${item.behind.plan[0].parent ?? 'its merged parent'}: its diff repeats them until it is restacked on ${item.behind.plan[0].onto}.` : `${item.behind.plan[0].label} sits on an old ${item.behind.plan[0].onto}.`} action={<Btn onClick={() => setUpdating(true)}>{item.behind.plan[0].merged ? 'Restack…' : 'Update the stack…'}</Btn>}>
           {item.behind.plan.length > 1 ? `${item.behind.plan.length} PRs move.` : ''}
         </Strip>
       )}
