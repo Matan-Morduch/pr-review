@@ -296,10 +296,14 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
         if (improvement && request) return job({ kind: 'research', subject: improvement.id, input: { id: improvement.id, title: request.title, detail: request.detail, link: request.link } })
         return item.workId ? stepWithNote('investigate', info.note ? `Check this first: ${info.note}` : '') : withNote(item.id, (note) => job({ kind: 'investigate', subject: bug, input: { bug, note: [info.note ? `The first look was not sure. Check this first: ${info.note}` : 'The first look was not sure. Look deeper.', note].filter(Boolean).join('\n') } }))
       case 'check': {
-        if (info.rollout) return run(() => changeRollouts(owner ?? '', 'recheck', [info.rollout]))
+        // A tracked fix is watched under its own ticket, which may not be the project it is filed under.
+        const project = info.project ?? owner ?? ''
+        if (info.rollout) return run(() => changeRollouts(project, 'recheck', [info.rollout]))
         const rollout = automation.data?.rollouts.find((candidate) => String(candidate.number) === info.pr)
-        return job({ kind: 'verify', subject: `#${info.pr}`, input: { bugs: bug, pr: info.pr ?? '', ...(rollout ? { sha: rollout.mergeSha } : {}) } })
+        return run(() => requestJob(project, { kind: 'verify', subject: `#${info.pr}`, input: { bugs: bug, pr: info.pr ?? '', ...(info.sha ? { sha: info.sha } : rollout ? { sha: rollout.mergeSha } : {}) } }))
       }
+      case 'skip-check':
+        return run(() => call('/item/mark', { id: item.id, skipCheck: true }))
       case 'end-hold':
         return run(() => (item.kind === 'bug' && owner ? saveBugHold(owner, bug, null) : call('/item/mark', { id: item.id, hold: null })))
       case 'close':

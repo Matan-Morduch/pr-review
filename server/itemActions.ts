@@ -166,5 +166,9 @@ export const markItem = async (body: Record<string, unknown>) => {
     })
     events.note({ type: 'item.held', by: currentActor(), item: item.id, text: why ? `On hold: ${why}` : 'The hold ended' })
   }
+  if (body.skipCheck === true) {
+    await changeMarks((marks) => ({ ...marks, skippedChecks: { ...marks.skippedChecks, [item.workId ? `work:${item.workId}` : item.id]: new Date().toISOString() } }))
+    events.note({ type: 'item.check-skipped', by: currentActor(), item: item.id, text: 'Skipped the dev test on demo' })
+  }
   return { ok: true }
 }

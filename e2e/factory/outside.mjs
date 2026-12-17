@@ -1,12 +1,22 @@
 // Flow "A PR opened outside the app becomes an item": Track it, the sheet, and the item that carries it on.
-import { outward } from '../answers.mjs'
+import { answers, changeWorld, json, outward } from '../answers.mjs'
 import { startFlow } from './scene.mjs'
 
-const { page, scene, see, go, api, finish } = await startFlow('outside')
+const { page, scene, see, go, api, tick, finish } = await startFlow('outside')
 const PR = 15381
 const TICKET = 'ANCR-9687'
 const dialog = page.getByRole('dialog')
 let item = ''
+const MERGE = 'c0ffee'.padEnd(40, '0')
+const until = async (what, check) => {
+  for (let tries = 0; tries < 80; tries += 1) {
+    if (await check()) return
+    await page.waitForTimeout(250)
+  }
+  throw new Error(`Did not happen: ${what}`)
+}
+const rolloutOf = async () => (await api(`/automation?ticket=${TICKET}`)).rollouts.find((rollout) => rollout.number === PR)
+const nextOf = async () => (await api(`/item?id=work:${item}`)).item.next
 
 await scene('A PR nothing tracks offers Track it, with its ticket found', async () => {
   await go(`/?pr=${PR}`)
@@ -45,6 +55,43 @@ await scene('The PR page now opens the item, and a second Track is refused', asy
   await page.getByRole('link', { name: 'Open the item' }).waitFor({ timeout: 20_000 })
   const again = await fetch(`${process.env.E2E_URL}/api/track-pr?ref=anchor-g/mono%23${PR}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'bug' }) })
   if (again.ok) throw new Error('A tracked PR was tracked twice')
+})
+
+await scene('Merged on GitHub, the fix sits in Verify and waits for #15381 to reach demo, without Close', async () => {
+  answers([{ match: `has commit ${MERGE} reached the demo environment`, text: json('Not yet.', { deployed: false, detail: 'demo still runs image c7b1cda, without the commit' }) }])
+  changeWorld((world) => Object.assign(world.prs.find((pr) => pr.number === PR), { state: 'MERGED', draft: false, mergedAt: new Date().toISOString(), updatedAt: new Date().toISOString(), mergeSha: MERGE }))
+  await api('/hub?fresh=1')
+  await until('the merge is watched', async () => {
+    await tick('automation')
+    return Boolean(await rolloutOf())
+  })
+  await api(`/automation/rollouts?ticket=${TICKET}`, { action: 'recheck', ids: [`anchor-g/mono#${PR}`] })
+  await until('the rollout check said it is not on demo', async () => {
+    const rollout = await rolloutOf()
+    return rollout?.state === 'waiting' && rollout.checks > 0
+  })
+  const next = await nextOf()
+  if (next.text !== `Next by itself: wait for #${PR} to reach demo`) throw new Error(`Next is ${next.text}`)
+  if (next.action?.do === 'close' || next.more.some((action) => action.do === 'close')) throw new Error('Close is offered before the dev test')
+  await go(`/?item=work:${item}`)
+  await see(`wait for #${PR} to reach demo`)
+  await see('demo still runs image c7b1cda')
+})
+
+await scene('On demo the dev test starts by itself, and only its pass brings Close', async () => {
+  answers([{ match: `has commit ${MERGE} reached the demo environment`, text: json('On demo.', { deployed: true, detail: 'every billing pod runs an image with the commit' }) }])
+  await api(`/automation/rollouts?ticket=${TICKET}`, { action: 'recheck', ids: [`anchor-g/mono#${PR}`] })
+  await until('it is on demo', async () => (await rolloutOf())?.state === 'on-demo')
+  await until('the dev test passed', async () => {
+    await tick('jobs')
+    return (await api(`/jobs?ticket=${TICKET}`)).jobs.some((job) => job.kind === 'verify' && job.input.pr === String(PR) && job.state === 'done' && job.result?.fixed === true)
+  })
+  const next = await nextOf()
+  if (next.text !== 'Next: you, close it' || !/dev test of #15381 on demo passed/.test(next.sub)) throw new Error(`Next is ${next.text} · ${next.sub}`)
+  const linear = outward().filter((entry) => entry.to === 'linear' && /move|state/i.test(JSON.stringify(entry)) && JSON.stringify(entry).includes(TICKET))
+  if (linear.length > 0) throw new Error(`The escalation was moved: ${JSON.stringify(linear).slice(0, 300)}`)
+  await go(`/?item=work:${item}`)
+  await see('The dev test of #15381 on demo passed')
 })
 
 await finish()

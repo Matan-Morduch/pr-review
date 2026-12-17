@@ -32,6 +32,7 @@ export type ActionName =
   | 'not-a-bug'
   | 'check'
   | 'end-hold'
+  | 'skip-check'
   | 'close'
   | 'approve-plan'
   | 'go-on'

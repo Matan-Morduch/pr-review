@@ -456,9 +456,12 @@ export const knownStatus = (host: string, withinMs: number, changed: () => void)
   return last
 }
 
-const LOAD_SCRIPT = String.raw`${COMMON}
-const sh = (command) => {
-  try { return execFileSync('bash', ['-lc', command], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 20000 }).trim() }
+// `gh auth status` fails when any stored account cannot be read, such as a keyring account over ssh; gh itself uses the active one.
+export const GH_LOGGED_IN = 'gh auth token >/dev/null 2>&1'
+
+export const LOAD_SCRIPT = String.raw`${COMMON}
+const sh = (command, timeout = 20000) => {
+  try { return execFileSync('bash', ['-lc', command], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout }).trim() }
   catch { return null }
 }
 const problems = []
@@ -467,7 +470,7 @@ if (!roots.some(matchesRepo)) problems.push('No clone of ' + INPUT.repo + ' foun
 if (sh('command -v claude') === null) problems.push('Claude Code (claude) is not installed.')
 else if (/"loggedIn":\s*false/.test(sh('claude auth status 2>/dev/null; true') || '')) problems.push('Claude Code is not signed in. Run claude on that machine and sign in.')
 if (sh('command -v gh') === null) problems.push('The GitHub CLI (gh) is not installed.')
-else if (sh('gh auth status') === null) problems.push('gh is not logged in to GitHub.')
+else if (sh(${JSON.stringify(GH_LOGGED_IN)}, 10000) === null) problems.push('gh is not logged in to GitHub.')
 let freeMem = os.freemem()
 try {
   const available = (fs.readFileSync('/proc/meminfo', 'utf8').match(/^MemAvailable:\s+(\d+) kB/m) || [])[1]
