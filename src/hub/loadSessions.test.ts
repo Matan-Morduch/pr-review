@@ -1,0 +1,61 @@
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { sandboxEnv } from '../../server/sandbox/prepare.ts'
+import { LOAD_SCRIPT, type RemoteLoad } from '../../server/vm.ts'
+
+const ID = '9a26c320-337f-404b-a097-0a2d80325f9b'
+const RESUMED = '11111111-2222-4333-8444-555555555555'
+const FORKED = '22222222-3333-4444-8555-666666666666'
+
+// The load script as a machine runs it, through the sandbox ssh: its ps lists the Claude sessions of the made-up home.
+const loadOf = (prepare: (home: string) => void): RemoteLoad => {
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'load-')))
+  const home = path.join(root, 'home', 'dev-vm')
+  mkdirSync(path.join(home, '.claude', 'sessions'), { recursive: true })
+  prepare(home)
+  const bin = path.resolve('sandbox/bin')
+  const env = { ...sandboxEnv({ LANG: 'C' }, root, bin, path.dirname(process.execPath)), PR_REVIEW_SANDBOX: root }
+  const ran = spawnSync(path.join(bin, 'ssh'), ['-o', 'BatchMode=yes', 'dev-vm', 'node -'], { encoding: 'utf8', env, input: `const INPUT = ${JSON.stringify({ repo: 'acme/app' })};\n${LOAD_SCRIPT}` })
+  const marker = ran.stdout.lastIndexOf('\n@@RESULT@@')
+  if (marker === -1) throw new Error(ran.stderr || ran.stdout)
+  return JSON.parse(ran.stdout.slice(marker + '\n@@RESULT@@'.length)) as RemoteLoad
+}
+
+const session = (home: string, pid: number, file: Record<string, unknown>) => writeFileSync(path.join(home, '.claude', 'sessions', `${pid}.json`), JSON.stringify({ pid, ...file }))
+const processes = (home: string, list: Record<string, unknown>[]) => writeFileSync(path.join(home, '.claude', 'fake-ps.json'), JSON.stringify(list))
+
+describe('the load script lists the Claude sessions of a machine', () => {
+  it('reads each session file: id, folder, branch, state and times, and keeps the count as before', () => {
+    const minutesAgo = (minutes: number) => Date.now() - minutes * 60_000
+    const load = loadOf((home) => {
+      const tree = path.join(home, 'pr-review-work', 'w-abc123')
+      mkdirSync(path.join(tree, 'go'), { recursive: true })
+      mkdirSync(path.join(home, 'mono', '.git', 'worktrees', 'w'), { recursive: true })
+      writeFileSync(path.join(home, 'mono', '.git', 'worktrees', 'w', 'HEAD'), 'ref: refs/heads/matan/ancr-1-work\n')
+      writeFileSync(path.join(tree, '.git'), `gitdir: ${path.join(home, 'mono', '.git', 'worktrees', 'w')}\n`)
+      session(home, 900001, { sessionId: ID, cwd: path.join(tree, 'go'), startedAt: minutesAgo(90), status: 'busy', updatedAt: minutesAgo(1), statusUpdatedAt: minutesAgo(2), name: 'secret words' })
+      session(home, 900002, { sessionId: RESUMED, cwd: path.join(home, 'notes'), startedAt: minutesAgo(30), status: 'idle', updatedAt: minutesAgo(10) })
+      processes(home, [{ pid: 900003, args: `claude -p --model x --resume ${FORKED} --fork-session --session-id ${RESUMED} Tell me the secret`, minutes: 5, cpu: 12.5 }, { pid: 900004, args: 'node vite.js', minutes: 5 }])
+    })
+    expect(load.sessions).toBe(3)
+    const byPid = Object.fromEntries((load.claude ?? []).map((found) => [found.pid, found]))
+    expect(byPid[900001]).toMatchObject({ sessionId: ID, cwd: expect.stringMatching(/w-abc123\/go$/), branch: 'matan/ancr-1-work', state: 'running', upSeconds: expect.any(Number) })
+    expect(byPid[900001].upSeconds).toBeGreaterThanOrEqual(89 * 60)
+    expect(Date.parse(byPid[900001].lastAt ?? '')).toBeLessThan(Date.now() - 60_000)
+    expect(byPid[900002]).toMatchObject({ sessionId: RESUMED, state: 'idle', branch: null })
+    expect(byPid[900003]).toMatchObject({ sessionId: RESUMED, state: 'running', cpu: 12.5 })
+    expect(JSON.stringify(load)).not.toMatch(/secret/i)
+  })
+
+  it('reads a session id from --resume when no file and no --session-id names it', () => {
+    const load = loadOf((home) => processes(home, [{ pid: 900005, args: `/home/m/.local/bin/claude --resume ${ID}`, minutes: 2 }]))
+    expect(load.claude).toEqual([expect.objectContaining({ pid: 900005, sessionId: ID, state: 'unknown' })])
+  })
+
+  it('has an empty list on a machine without Claude', () => {
+    expect(loadOf(() => undefined)).toMatchObject({ sessions: 0, claude: [] })
+  })
+})

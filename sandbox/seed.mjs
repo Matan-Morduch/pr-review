@@ -321,6 +321,21 @@ transcript('dev-vm', target(14737).cwd, uuid('pr-14737'), [
   said('{"replies": [{"id": 1, "status": "question", "text": "Should the activity log keep the old event name for returned invoices?"}], "summary": "Did 1 of 1."}'),
 ])
 
+// The Claude sessions open on each made-up machine: the session files Claude Code writes, which the fake ps lists (sandbox/bin/ps.mjs).
+const claudeSession = (host, pid, { id, cwd, status, startedMin, idleMin = 0 }) => {
+  const folder = path.join(root, 'home', host, '.claude', 'sessions')
+  mkdirSync(folder, { recursive: true })
+  const at = (minutes) => Date.parse(ago(minutes * MIN))
+  writeFileSync(path.join(folder, `${pid}.json`), JSON.stringify({ pid, sessionId: id, cwd, startedAt: at(startedMin), kind: 'interactive', status, updatedAt: at(idleMin), statusUpdatedAt: at(idleMin) }))
+}
+claudeSession('dev-vm', 41001, { id: uuid('pr-14737'), cwd: target(14737).cwd, status: 'busy', startedMin: 40 })
+claudeSession('dev-vm', 41002, { id: uuid('w-aaaa00005737'), cwd: path.join(root, 'home', 'dev-vm', 'pr-review-work', 'w-aaaa00005737'), status: 'idle', startedMin: 2 * 24 * 60, idleMin: 3 * 60 })
+claudeSession('dev-vm', 41003, { id: uuid('herdr-ancr-5737-s4'), cwd: path.join(root, 'home', 'dev-vm', 'pr-review-work', 'sessions', 'ancr-5737-s4'), status: 'idle', startedMin: 26 * 60, idleMin: 20 })
+claudeSession('dev-vm', 41004, { id: uuid('outside-notes'), cwd: path.join(root, 'home', 'dev-vm', 'notes'), status: 'idle', startedMin: 5 * 24 * 60, idleMin: 2 * 24 * 60 })
+claudeSession('homebox', 42001, { id: uuid('pr-14740'), cwd: `${root}/home/homebox/wt/14740`, status: 'idle', startedMin: 7 * 60, idleMin: 50 })
+claudeSession('homebox', 42002, { id: uuid('outside-side'), cwd: path.join(root, 'home', 'homebox', 'side-project'), status: 'busy', startedMin: 15 })
+claudeSession('anchor-mac', 43001, { id: uuid('w-aaaa000a1e27'), cwd: path.join(root, 'home', 'anchor-mac', 'pr-review-work', 'w-aaaa000a1e27'), status: 'busy', startedMin: 12 })
+
 save('herdr.json', { 'dev-vm': [{ name: 'ancr-5737-s4', agent: 'claude', agent_status: 'blocked', pane_id: 'p-1', workspace_label: 'ancr-5737-s4', terminal_title_stripped: 'Keep the return button on cancelled invoices?' }] })
 const RULE = 'Wrap an error with the id of what it is about, so the log says which one failed.'
 const rulePr = { repo: REPO, number: 14830, title: 'docs: review skill, errors name what they are about', state: 'OPEN', draft: true, base: 'master', head: 'rule-wrap-errors', sha: sha('rule-14830'), files: [{ path: '.claude/skills/code-review/SKILL.md', status: 'modified', patch: `@@ -3,2 +3,3 @@\n - Say why, not what.\n - One topic per function.\n+- ${RULE}`, content: `# Review\n\n- Say why, not what.\n- One topic per function.\n- ${RULE}\n` }], checks: 'PENDING' }

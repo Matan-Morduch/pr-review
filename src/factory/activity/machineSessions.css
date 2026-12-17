@@ -1,0 +1,19 @@
+/* The Claude sessions of one machine, unfolded under its row on Activity → Machines. */
+.ms-lead { display: inline-flex; align-items: center; gap: var(--sp-4); }
+.ms-toggle, .ms-toggle-room { width: 24px; height: 24px; flex: none; }
+.ms-toggle { display: inline-flex; align-items: center; justify-content: center; padding: 0; margin-left: calc(-1 * var(--sp-8)); border: 0; border-radius: var(--r-small); background: none; color: var(--muted); cursor: pointer; }
+.ms-toggle-room { margin-left: calc(-1 * var(--sp-8)); }
+.ms-toggle:hover { background: var(--accent-tint); color: var(--text); }
+.ms-sessions { list-style: none; border-top: 1px solid var(--line); background: var(--inset); padding: var(--sp-4) 0; }
+.ms-sessions > ul { list-style: none; margin: 0; padding: 0; }
+.ms-session { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-8); align-items: baseline; padding: var(--sp-4) var(--sp-16) var(--sp-4) calc(var(--sp-48) + var(--sp-12)); color: inherit; text-decoration: none; }
+a.ms-session:hover { background: var(--accent-tint); }
+a.ms-session:focus-visible { outline-offset: -2px; }
+.ms-text { display: flex; flex-direction: column; min-width: 0; }
+.ms-title { font-weight: 600; overflow-wrap: anywhere; }
+a.ms-session .ms-title { color: var(--accent); }
+.ms-outside .ms-title { font-weight: 400; color: var(--muted); }
+.ms-detail { color: var(--muted); font-size: var(--text-small); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) {
+  .ms-session { padding-left: var(--sp-16); }
+}

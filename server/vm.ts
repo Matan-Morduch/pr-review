@@ -3,6 +3,7 @@ import { spawnSsh } from './sshGate.ts'
 import { sshFailureState } from '../src/lib/machineHealth.ts'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import type { ClaudeProcess } from '../src/factory/activity/machineSessions.ts'
 
 export const SSH_HOST = process.env.PR_REVIEW_SSH_HOST ?? 'dev-vm'
 const REMOTE_TIMEOUT_MS = 90_000
@@ -472,11 +473,89 @@ export const knownStatus = (host: string, withinMs: number, changed: () => void)
 // `gh auth status` fails when any stored account cannot be read, such as a keyring account over ssh; gh itself uses the active one.
 export const GH_LOGGED_IN = 'gh auth token >/dev/null 2>&1'
 
+// Each Claude process: its session file (~/.claude/sessions/<pid>.json) when Claude Code wrote one, else the id on its command line and the folder it runs in.
+// Only these fields leave the machine; the command line holds prompts and never does.
+const SESSIONS_PART = String.raw`
+const SESSION_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const MAX_LISTED = 80
+const secondsOf = (etime) => {
+  const parts = /^(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+)$/.exec(etime || '')
+  return parts ? Number(parts[1] || 0) * 86400 + Number(parts[2] || 0) * 3600 + Number(parts[3]) * 60 + Number(parts[4]) : null
+}
+const sessionFile = (pid) => {
+  try { const file = JSON.parse(fs.readFileSync(path.join(home, '.claude', 'sessions', pid + '.json'), 'utf8')); return typeof file === 'object' && file ? file : null }
+  catch { return null }
+}
+const idOnLine = (words) => {
+  for (const name of ['--session-id', '--resume', '-r']) {
+    const at = words.indexOf(name)
+    if (at >= 0 && SESSION_UUID.test(words[at + 1] || '')) return words[at + 1]
+  }
+  return null
+}
+const procFolder = (pid) => { try { return fs.readlinkSync('/proc/' + pid + '/cwd') } catch { return null } }
+const lsofFolders = (pids) => {
+  if (os.platform() !== 'darwin' || pids.length === 0) return {}
+  let listing = ''
+  try { listing = execFileSync('lsof', ['-a', '-d', 'cwd', '-Fpn', '-p', pids.join(',')], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10000 }) }
+  catch (error) { listing = String(error.stdout || '') }
+  const folders = {}
+  let pid = null
+  for (const line of listing.split('\n')) {
+    if (line[0] === 'p') pid = Number(line.slice(1))
+    else if (line[0] === 'n' && pid !== null) folders[pid] = line.slice(1)
+  }
+  return folders
+}
+const branchOf = (dir) => {
+  for (let at = dir; at && at !== path.dirname(at); at = path.dirname(at)) {
+    const dotGit = path.join(at, '.git')
+    let gitDir
+    try { gitDir = fs.statSync(dotGit).isDirectory() ? dotGit : path.resolve(at, (/^gitdir: (.+)$/m.exec(fs.readFileSync(dotGit, 'utf8')) || [])[1] || '.') }
+    catch { continue }
+    try {
+      const head = fs.readFileSync(path.join(gitDir, 'HEAD'), 'utf8').trim()
+      const ref = /^ref: refs\/heads\/(.+)$/.exec(head)
+      return ref ? ref[1] : head.slice(0, 7) || null
+    } catch { return null }
+  }
+  return null
+}
+const stateOf = (file, words) => {
+  if (file && file.status === 'busy') return 'running'
+  if (file && file.status === 'idle') return 'idle'
+  return !file && (words.includes('-p') || words.includes('--print')) ? 'running' : 'unknown'
+}
+const timeOf = (value) => (typeof value === 'number' && value > 0 ? new Date(value).toISOString() : null)
+const claudeSessions = (claudes) => {
+  const listed = claudes.slice(0, MAX_LISTED).map((proc) => ({ ...proc, file: sessionFile(proc.pid) }))
+  const unplaced = listed.filter((proc) => typeof (proc.file || {}).cwd !== 'string').map((proc) => proc.pid)
+  const fromLsof = lsofFolders(unplaced)
+  const branches = new Map()
+  return listed.map(({ pid, etime, cpu, words, file }) => {
+    const cwd = file && typeof file.cwd === 'string' ? file.cwd : (fromLsof[pid] || procFolder(pid))
+    if (cwd && !branches.has(cwd)) branches.set(cwd, branchOf(cwd))
+    const named = file && typeof file.sessionId === 'string' && SESSION_UUID.test(file.sessionId) ? file.sessionId : null
+    return {
+      pid,
+      sessionId: named || idOnLine(words),
+      cwd: cwd || null,
+      branch: cwd ? branches.get(cwd) : null,
+      state: stateOf(file, words),
+      upSeconds: secondsOf(etime),
+      lastAt: file ? timeOf(file.statusUpdatedAt) || timeOf(file.updatedAt) : null,
+      cpu: Number.isFinite(cpu) ? cpu : null,
+    }
+  })
+}
+`
+
 export const LOAD_SCRIPT = String.raw`${COMMON}
 const sh = (command, timeout = 20000) => {
   try { return execFileSync('bash', ['-lc', command], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout }).trim() }
   catch { return null }
 }
+${SESSIONS_PART}
 const problems = []
 if (os.platform() !== 'linux' && os.platform() !== 'darwin') problems.push('It runs ' + os.platform() + '. Following a Claude run needs Linux or macOS.')
 if (!roots.some(matchesRepo)) problems.push('No clone of ' + INPUT.repo + ' found in the home folder.')
@@ -504,8 +583,14 @@ const cpuUsed = after.all > before.all ? Math.min(1, Math.max(0, (after.busy - b
 const herdr = /status: running/.test(sh('herdr status server 2>/dev/null') || '')
 let freeDisk = null
 try { const stat = fs.statfsSync(home); freeDisk = stat.bavail * stat.bsize } catch {}
-const sessions = (sh('ps -eo args') || '').split('\n').filter((line) => path.basename(line.trim().split(' ')[0]) === 'claude').length
-finish({ problems, cpus: os.cpus().length, load1: os.loadavg()[0], freeMemBytes: freeMem, totalMemBytes: os.totalmem(), freeDiskBytes: freeDisk, sessions, cpuUsed, herdr })
+const claudes = (sh('ps -ww -eo pid=,etime=,pcpu=,args=') || '').split('\n').flatMap((line) => {
+  const found = line.trim().match(/^(\d+)\s+(\S+)\s+([\d.,]+)\s+(.*)$/)
+  if (!found) return []
+  const words = found[4].trim().split(/\s+/)
+  return path.basename(words[0]) === 'claude' ? [{ pid: Number(found[1]), etime: found[2], cpu: Number(found[3].replace(',', '.')), words }] : []
+})
+const sessions = claudes.length
+finish({ problems, cpus: os.cpus().length, load1: os.loadavg()[0], freeMemBytes: freeMem, totalMemBytes: os.totalmem(), freeDiskBytes: freeDisk, sessions, cpuUsed, herdr, claude: claudeSessions(claudes) })
 `
 
 export interface RemoteLoad {
@@ -518,6 +603,7 @@ export interface RemoteLoad {
   sessions: number
   cpuUsed?: number
   herdr: boolean
+  claude?: ClaudeProcess[]
 }
 
 const LOAD_TIMEOUT_MS = 45_000

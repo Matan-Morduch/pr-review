@@ -155,6 +155,18 @@ await scene('Machines: an unreachable one is its own state', async () => {
   await page.getByRole('button', { name: 'Check again' }).click()
   await see('Up', row('homebox'))
 })
+await scene('Machines: the Claude sessions of a machine unfold, and an app session opens its page', async () => {
+  await see('4 Claude sessions', row('dev-vm'))
+  await page.getByRole('button', { name: 'Show the Claude sessions on dev-vm' }).click()
+  const sessions = page.getByRole('list', { name: 'Claude sessions on dev-vm' })
+  await see('Outside the app', sessions)
+  await see(/^Lead: Return an ad-hoc invoice/, sessions.getByRole('link').nth(2))
+  assert.equal(await sessions.getByRole('link').count(), 3, 'a session outside the app is not a link')
+  await sessions.getByRole('link', { name: /#14737/ }).click()
+  await page.waitForURL(/pr=anchor-g%2Fmono%2314737/)
+  await page.goBack()
+  await see('Outside the app', page.getByRole('list', { name: 'Claude sessions on dev-vm' }))
+})
 await scene('The Log has every write and where it wrote; Undo moves the ticket back', async () => {
   const state = () => JSON.parse(readFileSync(path.join(folder, 'world.json'), 'utf8')).tickets.find((ticket) => ticket.id === 'ANCR-5790').state
   await api('/ticket/move?ticket=ANCR-5737', { ticket: 'ANCR-5790', state: 'Ready for QA' })

@@ -1,3 +1,5 @@
+import type { ClaudeProcess } from '../factory/activity/machineSessions'
+
 export interface MachineLoad {
   id: string
   reachable: boolean
@@ -10,6 +12,8 @@ export interface MachineLoad {
   sessions: number
   cpuUsed?: number
   herdr?: boolean
+  // Each Claude process there; older answers and a machine that does not answer have none.
+  claude?: ClaudeProcess[]
   checkedAt: string
   downSince?: string
   // From Settings → Machines: no new work at or above this CPU share.
