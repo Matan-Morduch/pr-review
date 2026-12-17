@@ -4,6 +4,22 @@ import { startFlow } from '../factory/scene.mjs'
 const { page, scene, see, go, finish } = await startFlow('kept-looks')
 const PR = `/?pr=${encodeURIComponent('anchor-g/mono#14737')}`
 
+for (const [width, address] of [[1280, '/?at=inbox'], [1600, '/?item=feature:ANCR-5737']])
+  await scene(`The top bar at ${width} px: one row, the name on the left, Open anything on the right`, async () => {
+    await page.setViewportSize({ width, height: 900 })
+    await go(address)
+    await page.locator('.sf-app > .sf-bar .sf-open').waitFor()
+    const bar = await page.evaluate(() => {
+      const box = (one) => one.getBoundingClientRect()
+      const row = document.querySelector('.sf-app > .sf-bar')
+      return { display: getComputedStyle(row).display, row: box(row), name: box(row.querySelector('b')), open: box(row.querySelector('.sf-open')) }
+    })
+    if (bar.display !== 'flex') throw new Error(`The top bar is ${bar.display}, not flex: another stylesheet took its class`)
+    if (bar.row.right - bar.open.right > 24) throw new Error(`Open anything ends ${Math.round(bar.row.right - bar.open.right)} px before the right edge`)
+    if (bar.open.left - bar.name.right < 100) throw new Error('Open anything sits right next to the name')
+    if (Math.abs(bar.open.top + bar.open.height / 2 - (bar.row.top + bar.row.height / 2)) > 2) throw new Error('Open anything is not centred in the bar')
+  })
+
 for (const width of [761, 820, 900, 1000, 1100])
   await scene(`The Inbox in a window of ${width} px: every button is in it and no name is squeezed`, async () => {
     await page.setViewportSize({ width, height: 900 })
