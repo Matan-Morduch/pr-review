@@ -10,15 +10,15 @@ import { useMachines } from '../lib/machines'
 import { SyncIcon } from '@primer/octicons-react'
 import { keyPressed } from '../lib/settings'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { fetchSentFromPr, fetchTranscript, sendFromPr, type Transcript } from '../api'
-import { fromPrKey, splitToOrchestrator } from '../hub/orchestrator'
-import { useHub } from '../hub/useHub'
+import { fetchTranscript, type Transcript } from '../api'
+import { splitToOrchestrator } from '../hub/orchestrator'
 import { formatDuration, useElapsed } from '../lib/duration'
 import { timeAgo } from '../lib/time'
 import { type ConsoleItem, labelPrompt, pendingQuestion, toConsoleItems } from '../lib/transcript'
 import type { Review } from '../review/useReview'
 import { ClaudeAnswer } from './ClaudeAnswer'
 import { ClaudeText } from './Markdown'
+import { OrchestratorCard, type ToOrchestrator, toOrchestratorOf, useToOrchestratorAny } from './ToOrchestrator'
 
 interface Props {
   review: Review
@@ -60,47 +60,6 @@ const RUN_LABEL: Record<string, string> = {
 }
 
 const runLabel = (kind: string) => RUN_LABEL[kind.split(':')[0]] ?? kind
-
-interface ToOrchestrator {
-  ticket: string | null
-  name: string
-  pr: number
-  sent: string[]
-  send: (text: string) => Promise<void>
-}
-
-const OrchestratorCard = ({ text, to }: { text: string; to: ToOrchestrator }) => {
-  const [failed, setFailed] = useState<string | null>(null)
-  const sent = to.sent.includes(fromPrKey(to.pr, text))
-  return (
-    <div className="to-orchestrator">
-      <div className="chat-who">
-        For the orchestrator{to.ticket ? ` of ${to.name || to.ticket}` : ''}
-        <span className="file-spacer" />
-        {to.ticket ? (
-          sent ? (
-            <span className="hub-text-approved">Sent</span>
-          ) : (
-            <ActionButton
-              className="btn"
-              busyText="Sending…"
-              onClick={() => {
-                setFailed(null)
-                return to.send(text).catch((failure: unknown) => setFailed(failure instanceof Error ? failure.message : String(failure)))
-              }}
-            >
-              Send to the orchestrator
-            </ActionButton>
-          )
-        ) : (
-          <span className="muted">This PR is not in a project, so there is no orchestrator.</span>
-        )}
-      </div>
-      <ClaudeText text={text} />
-      {failed && <div className="hub-text-changed">{failed}</div>}
-    </div>
-  )
-}
 
 const fromConversation = (text: string) => ({ sectionId: null, path: null, lineKey: null, lineLabel: 'From the conversation', excerpt: '', text })
 
@@ -166,25 +125,7 @@ const Item = ({ item, to, review }: { item: ConsoleItem; to: ToOrchestrator; rev
 export const ConsoleTab = ({ review, pr, onBack, focus, onToggleFocus }: Props) => {
   const { state, run, busy, queue } = review
   const target = state.target
-  const { hub } = useHub()
-  const prNumber = Number(pr.split('#')[1] ?? 0)
-  const prRepo = pr.split('#')[0] ?? ''
-  const owner = hub?.projects.find((project) => project.prs.some((candidate) => candidate.number === prNumber && candidate.repo.toLowerCase() === prRepo.toLowerCase()))
-  const ticket = owner?.ticket ?? null
-  const [sentToOrchestrator, setSentToOrchestrator] = useState<string[]>([])
-  useEffect(() => {
-    if (ticket) fetchSentFromPr(ticket).then((answer) => setSentToOrchestrator(answer.sent), () => undefined)
-  }, [ticket])
-  const to: ToOrchestrator = {
-    ticket,
-    name: owner?.title ?? '',
-    pr: prNumber,
-    sent: sentToOrchestrator,
-    send: async (text) => {
-      if (!ticket) return
-      setSentToOrchestrator((await sendFromPr(ticket, prNumber, text)).sent)
-    },
-  }
+  const to = useToOrchestratorAny() ?? toOrchestratorOf({ ticket: null, name: '', pr: 0, sent: [], onSent: () => undefined })
   const composerDraft = draftId('console')
   useState(() => takeOldConsoleDraft(pr, composerDraft))
   const onTheSide = review.side.entries.filter((entry) => !entry.about)

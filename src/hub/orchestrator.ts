@@ -203,6 +203,11 @@ const MAX_TO_ORCHESTRATOR = 8000
 export const withOrchestratorRule = (prompt: string, ticket: string): string =>
   `${prompt}\n\n(From the PR review app: this pull request belongs to project ${ticket}, which has an orchestrator: one Claude session that keeps the whole project in view and can hand work to the sessions of its other pull requests. To write to it, put the message in a block at the end of your answer: <send-to-orchestrator>your message</send-to-orchestrator>. The app shows it to Matan, who sends it. Use it only when the orchestrator should know or plan something, for example a stacked pull request.)`
 
+// Every run of a PR session that answers Matan: the Claude tab, line questions and comment replies.
+export const orchestratorRuleFor = (kind: string): boolean => kind === 'chat' || /^(?:ask|reply):\d{1,20}$/.test(kind)
+
+export const sidePromptFor = (prompt: string, ticket: string | null): string => (ticket ? withOrchestratorRule(prompt, ticket) : prompt)
+
 export const splitToOrchestrator = (answer: string): { text: string; messages: string[] } => {
   const messages: string[] = []
   const text = answer.replace(TO_ORCHESTRATOR, (_whole, body: string) => {

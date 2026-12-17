@@ -1,0 +1,2 @@
+.chat-actions { display: flex; justify-content: flex-end; margin-top: var(--sp-4); font-size: var(--text-small); }
+.to-orchestrator .composer textarea { min-height: 6em; }

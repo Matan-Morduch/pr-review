@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { timeAgo } from '../lib/time'
 import type { Btw } from '../lib/useBtw'
 import { ClaudeAnswer } from './ClaudeAnswer'
+import { AnswerToOrchestrator } from './ToOrchestrator'
 
 const SHOWN = 3
 
@@ -31,7 +32,7 @@ export const BtwPanel = ({ btw, title = '/btw', about = 'answered by a copy of C
               <span className="spinner" /> {entry.status === 'queued' ? 'waits for the one before it…' : 'answering…'}
             </div>
           ) : (
-            <ClaudeAnswer text={entry.answer} />
+            <AnswerToOrchestrator text={entry.answer} draft={`btw|${entry.id}`} render={(text) => <ClaudeAnswer text={text} />} />
           )}
         </div>
       ))}

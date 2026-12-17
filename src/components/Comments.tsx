@@ -15,6 +15,7 @@ import { ActionButton } from './ActionButton'
 import { useOffer } from './pr/useOffer'
 import { threadKey } from '../review/answerMarks'
 import { markAnswerSeen } from '../review/seenAnswers'
+import { AnswerToOrchestrator } from './ToOrchestrator'
 
 interface EditProps {
   initial: string
@@ -60,7 +61,7 @@ export const ChatLine = ({ entry, about }: { entry: ThreadMessage | ChatMessage;
         {status && <span className={`pill pill-${STATUS_TONE[status]}`}>{STATUS_LABEL[status]}</span>}
         {entry.side && <span className="side-note">answered on the side</span>}
       </div>
-      {entry.role === 'me' ? <div className="chat-text">{entry.text}</div> : entry.text && <ClaudeText text={entry.text} />}
+      {entry.role === 'me' ? <div className="chat-text">{entry.text}</div> : entry.text && <AnswerToOrchestrator text={entry.text} draft={`${about}|${entry.at}`} render={(text) => <ClaudeText text={text} />} />}
       {entry.suggests && <Suggestions suggests={entry.suggests} onAdd={(text) => addSuggestion(about, entry.at, text)} />}
     </div>
   )

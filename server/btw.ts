@@ -2,11 +2,13 @@ import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { type BtwEntry, type BtwTarget, btwKey, earlierSideTurns, parseBtwTarget, turnsToHand, withHandedTurns } from '../src/lib/btw.ts'
 import { sidePrompt } from '../src/work/prompts.ts'
+import { sidePromptFor } from '../src/hub/orchestrator.ts'
 import { answerText } from '../src/work/work.ts'
 import { ABOUT } from '../src/review/answers.ts'
 import { currentRun, type OnFinish, startRun } from './claude.ts'
 import { improveSession } from './improve.ts'
 import { jobSession } from './jobs.ts'
+import { loadHub } from './hub.ts'
 import { hostOfPr } from './machines.ts'
 import { orchestratorSession } from './orchestrator.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
@@ -91,6 +93,12 @@ const prSession = async (ref: string): Promise<Session | null> => {
   return { sessionId: target.sessionId, cwd: target.cwd, host: hostOfPr({ owner, repo, number: Number(number) }) }
 }
 
+const projectOf = async (target: BtwTarget): Promise<string | null> => {
+  if (target.kind !== 'pr') return null
+  const key = target.ref.toLowerCase()
+  return (await loadHub(false)).projects.find((project) => project.prs.some((pr) => `${pr.repo}#${pr.number}`.toLowerCase() === key))?.ticket ?? null
+}
+
 const sessionOf = (target: BtwTarget): Promise<Session | null> =>
   target.kind === 'pr' ? prSession(target.ref) : target.kind === 'work' ? workSession(target.id) : target.kind === 'orchestrator' ? orchestratorSession(target.ticket) : target.kind === 'job' ? jobSession(target.id) : improveSession()
 
@@ -123,9 +131,10 @@ const startNext = (target: BtwTarget): Promise<unknown> => {
     if (!session) return change(key, (all) => all.map((candidate) => (candidate.id === entry.id ? { ...candidate, status: 'error', answer: 'This conversation has no Claude session any more.' } : candidate)))
     await change(key, (all) => all.map((candidate) => (candidate.id === entry.id ? { ...candidate, status: 'running' } : candidate)))
     const followUp: BtwFollowUp = { type: 'btw', key, id: entry.id, target }
+    const ticket = await projectOf(target).catch(() => null)
     startRun(
       runKey(key),
-      { kind: 'btw', prompt: sidePrompt(entry.prompt ?? entry.question, earlierSideTurns(entries)), path: session.cwd, sessionId: randomUUID(), forkFrom: session.sessionId, resume: false, host: session.host, local: session.local },
+      { kind: 'btw', prompt: sidePromptFor(sidePrompt(entry.prompt ?? entry.question, earlierSideTurns(entries)), ticket), path: session.cwd, sessionId: randomUUID(), forkFrom: session.sessionId, resume: false, host: session.host, local: session.local },
       afterBtw(followUp),
       followUp,
     )
