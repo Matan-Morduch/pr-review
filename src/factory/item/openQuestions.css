@@ -3,6 +3,7 @@
 .sf-questions .sf-ask:first-of-type { border-top: 0; padding-top: 0; }
 .sf-question-text { font-weight: 600; }
 .sf-question .sf-card-actions { justify-content: flex-start; }
+.sf-question .sf-answer-option { white-space: normal; text-align: left; justify-content: flex-start; max-width: 100%; min-width: 0; overflow-wrap: break-word; padding-block: var(--sp-4); }
 .sf-question-own { display: flex; flex-direction: column; gap: var(--sp-8); }
 .sf-question-own textarea { width: 100%; }
 .sf-question-plain { margin: 0; }
