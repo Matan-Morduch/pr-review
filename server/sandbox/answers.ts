@@ -77,6 +77,8 @@ const issueNode = (world: World, ticket: WorldTicket): Node => ({
     const parent = world.tickets.find((candidate) => candidate.id === ticket.parent)
     return parent ? issueNode(world, parent) : null
   },
+  relations: () => ({ nodes: (ticket.related ?? []).flatMap((id) => world.tickets.filter((candidate) => candidate.id === id).map((other) => ({ type: 'related', relatedIssue: { identifier: other.id, title: other.title } }))) }),
+  inverseRelations: () => ({ nodes: world.tickets.filter((other) => other.related?.includes(ticket.id)).map((other) => ({ type: 'related', issue: { identifier: other.id, title: other.title } })) }),
   children: ({ first }) => limited(world.tickets.filter((candidate) => candidate.parent === ticket.id).map((child) => issueNode(world, child)), first),
   comments: {
     nodes: (ticket.comments ?? []).map((comment) => ({

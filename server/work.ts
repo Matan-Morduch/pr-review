@@ -375,6 +375,13 @@ export const createWork = async (body: Record<string, unknown>): Promise<WorkVie
   return viewOf(item)
 }
 
+// A work item made whole by its caller, as Track this PR does: nothing runs.
+export const saveNewWork = async (item: WorkItem): Promise<WorkView> => {
+  await mkdir(WORK_DIR, { recursive: true })
+  await writeJson(itemFile(item.id), item)
+  return viewOf(item)
+}
+
 export const promoteTask = async (id: string, ticket: unknown): Promise<WorkView> => {
   requireId(id)
   if (typeof ticket !== 'string') throw new HttpError(400, 'Enter a ticket id like ANCR-1234')

@@ -9,6 +9,7 @@ import { startUpdateResolve, useReloadAfterUpdate, useStoppedUpdate, WhatHappene
 import { MergeAnswer } from './components/pr/MergeAnswer'
 import { SessionChip } from './components/pr/SessionChip'
 import { ConversationKeys, type MoreItem, MoreMenu, PrTop } from './components/pr/PrTop'
+import { TrackPr } from './components/pr/TrackPr'
 import { OrderHistory } from './components/OrderHistory'
 import { prFactsOf } from './factory/prFacts'
 import { PreReviewNote, usePreReview } from './factory/review/PreReviewNote'
@@ -1729,6 +1730,7 @@ export const App = () => {
               open={sessionOpen}
               onOpen={setSessionOpen}
             />
+            <TrackPr prRef={prKey} />
             <MoreMenu groups={moreItems} conversations={conversationCount} />
           </PrTop>
           <div className="pr-bar">
