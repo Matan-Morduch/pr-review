@@ -264,10 +264,21 @@ describe('linear and restack', () => {
     const { restackPrompt } = await import('./prompts')
     const prompt = restackPrompt('o/r', [{ pr: { number: 2, headRef: 'b' }, onto: { number: 1, headRef: 'a', baseRef: 'master', headSha: 'abc123' }, ontoMerged: true }])
     expect(prompt).toContain('its parent PR #1 is merged')
-    expect(prompt).toContain('`git rebase --onto origin/master abc123`')
+    expect(prompt).toContain('`git rebase --onto origin/master abc123 b`')
+    expect(prompt).toContain('`git fetch origin pull/1/head`')
+    expect(prompt).not.toContain('when the branch still contains that commit')
     expect(prompt).toContain('gh pr view 1 --json commits')
     expect(prompt).toContain('`gh pr edit 2 --base master`')
     expect(prompt).toContain('except where a step says so')
+  })
+
+  it('moves a PR built on one that moved earlier in the same run off that PR\'s old head, so the old commits are not replayed', async () => {
+    const { restackPrompt } = await import('./prompts')
+    const prompt = restackPrompt('o/r', [
+      { pr: { number: 2, headRef: 'b', headSha: 'old2' }, onto: { number: 1, headRef: 'a', baseRef: 'master', headSha: 'abc123' }, ontoMerged: true },
+      { pr: { number: 3, headRef: 'c' }, onto: { number: 2, headRef: 'b', headSha: 'old2' } },
+    ])
+    expect(prompt).toContain('2. PR #3, branch `c` — rebase onto `origin/b` (PR #2), which step 1 moved: `git rebase --onto origin/b old2 c`.')
   })
 })
 

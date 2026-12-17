@@ -106,6 +106,22 @@ describe('a stack of 7', () => {
     expect(found.behind?.plan[0].merged).toBe(false)
   })
 
+  test('a PR still holding the commits of its merged parent: Next asks to restack it and says the diff repeats the parent', () => {
+    const squashed = [merged(1, 1), pr(2, { parent: 1, status: 'review', onMergedParent: true, draft: true })]
+    const next = item({ projects: [project(squashed)] }).next
+    expect(next).toMatchObject({ who: 'you', text: 'Next: you, restack S2 #2 on master (S1 #1 merged)', action: { label: 'Restack…', do: 'update-stack' } })
+    expect(next.sub).toContain("S2 still contains S1's commits; restack to see only S2's changes")
+  })
+
+  test('with Autopilot set to restack by itself, Next says the app does it', () => {
+    const squashed = [merged(1, 1), pr(2, { parent: 1, status: 'review', onMergedParent: true })]
+    const by = (auto: boolean, level: 'self' | 'ask') => item({ projects: [project(squashed)], automation: { 'AB-1': facts({ settings: { fullstack: null, slackChannel: null, auto } }) }, restack: { 'AB-1': level } }).next
+    expect(by(true, 'self')).toMatchObject({ who: 'app', text: 'Next by itself: restack S2 #2 on master (S1 #1 merged)' })
+    expect(by(true, 'self').sub).toContain("S2 still contains S1's commits")
+    expect(by(true, 'ask').text).toBe('Next: you, restack S2 #2 on master (S1 #1 merged)')
+    expect(by(false, 'self').text).toBe('Next: you, restack S2 #2 on master (S1 #1 merged)')
+  })
+
   test('the stack and the fixes of its bugs together are the PRs the sidebar counts', () => {
     const withFix = [...seven, pr(8, { bug: true, tickets: ['AB-9'] })]
     const both = item({ projects: [project(withFix, [ticket('AB-9', { bug: true })])] })

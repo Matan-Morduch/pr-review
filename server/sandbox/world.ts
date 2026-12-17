@@ -34,6 +34,7 @@ export interface WorldPr {
   reviewDecision?: string | null
   behindParent?: boolean
   movedOffRef?: string
+  restacked?: boolean
   reviewers?: string[]
   comments?: { id: number; author: string; body: string; at: string }[]
   reviews?: { id: number; author: string; state: string; body: string; at: string }[]

@@ -11,6 +11,7 @@ export const PR_STATE_ORDER = [
   'checks-failed',
   'merge-stopped',
   'update-stopped',
+  'parent-merged',
   'order-failed',
   'question',
   'replies',
@@ -69,6 +70,7 @@ export type PrActionId =
   | 'open-next'
   | 'open-project'
   | 'check-demo'
+  | 'restack'
 
 export interface PrStateAction {
   id: PrActionId
@@ -88,6 +90,8 @@ export interface PrFacts {
   preReview?: 'running' | 'done' | null
   merge?: { state: 'queued' | 'stopped'; note: string } | null
   updateStopped?: { note: string; canShow?: boolean } | null
+  // Its parent is merged, yet the branch still holds the parent's commits, so the diff repeats them.
+  parentMerged?: { pr: string; parent: string; parentNumber: number; base: string; restacking?: boolean } | null
   orderFailed?: { error: string } | null
   questions: number
   replies?: { done: number; total: number } | null
@@ -223,6 +227,14 @@ const open = (facts: PrFacts): Candidate[] => {
     primary: { id: 'resolve-update', label: 'Let Claude resolve it' },
     side: updateStopped?.canShow ? [{ id: 'show-conflict', label: 'Show the conflict' }] : [],
   }))
+  add(facts.parentMerged, () => {
+    const { pr, parent, parentNumber, base, restacking } = facts.parentMerged as NonNullable<PrFacts['parentMerged']>
+    const named = parent === `#${parentNumber}` ? parent : `${parent} #${parentNumber}`
+    const noise = `${pr} still contains ${parent}'s commits`
+    return restacking
+      ? { id: 'parent-merged', label: `Restacking on ${base}`, sub: `${named} is merged into ${base}. ${noise} until it ends`, shape: 'moving', primary: null, side: [{ id: 'watch', label: 'Watch' }] }
+      : { id: 'parent-merged', label: `Still holds the commits of ${named}`, sub: `${named} is merged into ${base}. ${noise}; restack to see only ${pr}'s changes`, shape: 'stopped', primary: { id: 'restack', label: `Restack on ${base}` }, side: [] }
+  })
   add(orderFailed, () => ({
     id: 'order-failed',
     label: 'Order failed',

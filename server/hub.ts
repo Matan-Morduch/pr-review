@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { carriesMergedParent as carriesParent, type Compared } from '../src/hub/mergedParent.ts'
 import { isTestRepo } from '../src/hub/devtest.ts'
 import { childrenToReopen, closesState, type LinearChild, openChildren } from '../src/hub/keepChildrenOpen.ts'
 import path from 'node:path'
@@ -741,10 +742,7 @@ const carriesMergedParent = async (repo: string, parent: { headSha: string; base
   const known = carries.get(key)
   if (known !== undefined) return known
   try {
-    const child = await githubRest<{ behind_by: number }>(`/repos/${repo}/compare/${parent.headSha}...${childSha}`)
-    if (child.behind_by > 0) return remember(carries, key, false)
-    const base = await githubRest<{ ahead_by: number }>(`/repos/${repo}/compare/${encodeURIComponent(parent.baseRef)}...${parent.headSha}`)
-    return remember(carries, key, base.ahead_by > 0)
+    return remember(carries, key, await carriesParent((range) => githubRest<Compared>(`/repos/${repo}/compare/${range}`), parent, childSha))
   } catch {
     return false
   }

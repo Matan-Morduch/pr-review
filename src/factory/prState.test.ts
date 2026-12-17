@@ -11,6 +11,7 @@ const rows: [PrStateId, Partial<PrFacts>, string, string | null, string[]][] = [
   ['checks-failed', { checks: { state: 'failed' } }, 'Checks failed', 'Try again', []],
   ['merge-stopped', { merge: { state: 'stopped', note: 'needs a decision' }, approval: 'current' }, 'Merge stopped', 'Try again', ['Tell Claude how', 'Stop merging']],
   ['update-stopped', { updateStopped: { note: 'conflict in return.go' } }, 'Update stopped · conflict', 'Let Claude resolve it', []],
+  ['parent-merged', { parentMerged: { pr: 'S2', parent: 'S1', parentNumber: 1, base: 'master' } }, 'Still holds the commits of S1 #1', 'Restack on master', []],
   ['order-failed', { order: null, orderFailed: { error: 'no json' } }, 'Order failed', 'Order again…', ['Open log']],
   ['question', { questions: 2 }, 'Question from Claude', 'Answer (2)', []],
   ['replies', { replies: { done: 5, total: 6 } }, 'Replies to read', 'Read replies', []],
@@ -171,4 +172,22 @@ describe('the state of a PR', () => {
   it('a PR read line by line without an order can be approved', () => {
     expect(prState({ ...quiet, order: null, allViewed: true, hasSession: false })).toMatchObject({ id: 'in-review', sub: 'Every changed line viewed', primary: { id: 'approve-merge' } })
   })
+})
+
+describe('a PR whose parent merged but whose branch still holds the parent', () => {
+  it('says the diff repeats the parent and offers the restack before the review', () => {
+    const state = prState({ ...quiet, parentMerged: { pr: 'S2', parent: 'S1', parentNumber: 1, base: 'master' } })
+    expect(state.sub).toBe("S1 #1 is merged into master. S2 still contains S1's commits; restack to see only S2's changes")
+    expect(state.shape).toBe('stopped')
+  })
+
+  it('says so while the restack runs, with nothing to press', () => {
+    const state = prState({ ...quiet, parentMerged: { pr: 'S2', parent: 'S1', parentNumber: 1, base: 'master', restacking: true } })
+    expect([state.label, state.shape, state.primary]).toEqual(['Restacking on master', 'moving', null])
+    expect(state.sub).toContain("S2 still contains S1's commits until it ends")
+  })
+})
+
+it('names a parent without a slice label once', () => {
+  expect(prState({ ...quiet, parentMerged: { pr: '#2', parent: '#1', parentNumber: 1, base: 'master' } }).label).toBe('Still holds the commits of #1')
 })

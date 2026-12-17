@@ -3,6 +3,7 @@ import { mapOpenCycle, withOpenCycle } from '../review/afterReview'
 import { openCycle, type ReviewState, type Section, type SectionRange } from '../review/types'
 import type { ViewedState } from '../lib/viewed'
 import type { ParsedDiff } from '../lib/diff'
+import type { HubPr, RestackStep } from '../hub/hub'
 
 export type UpdateStatus = 'restacked' | 'skipped' | 'conflict' | 'not-reached'
 
@@ -149,4 +150,12 @@ export const withResolutionStep = (state: ReviewState, resolution: Resolution, d
   const changes = snapshotKeys(diffs)
   const rest = sections.filter((section) => section !== step).map((section) => kept.reduce((left, other) => without(left, other.keys), section)).filter((section) => Object.entries(section.keys).some(([path, keys]) => keys.some((key) => changes[path]?.includes(key))))
   return mapOpenCycle(opened, (cycle) => ({ ...cycle, headSha, sections: [{ ...step, id: RESOLUTION_ID, parentId: null }, ...kept, ...rest], lineKeys: changes }))
+}
+
+// Where the update can run: the session of the parent, else of a PR that moves. A merged parent's session is done with its work and may be busy or gone, so only the PRs that move count; with no session among them the server opens one.
+export const sessionRefs = (steps: readonly RestackStep<Pick<HubPr, 'repo' | 'number'>>[]): string[] => {
+  const root = steps[0]?.onto
+  if (!root) return []
+  const moving = steps.map((step) => step.pr)
+  return (steps[0].ontoMerged ? moving : [root, ...moving]).map((pr) => `${pr.repo}#${pr.number}`)
 }

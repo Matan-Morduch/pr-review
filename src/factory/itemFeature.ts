@@ -187,7 +187,7 @@ export interface FeatureParts {
   candidates: Candidate[]
   extra: string[]
   independent: string[][]
-  plan: { label: string; number: number; onto: string; merged: boolean }[]
+  plan: { label: string; number: number; onto: string; merged: boolean; parent: string; parentNumber: number }[]
   waitingOn: string[]
   finished: boolean
   hasStack: boolean
@@ -222,12 +222,21 @@ const devtestCandidate = (world: World, project: HubProject, rows: readonly Stac
   return { who: 'you', stage: 'verify', urgency: 2, what: 'check the whole feature on demo', sub: `All ${done.prs} PRs merged`, at: done.at, action: { label: 'Run…', do: 'run-menu' } }
 }
 
-const behindCandidate = (project: HubProject, plan: FeatureParts['plan'], rows: readonly StackRow[]): Candidate | null => {
+export const restackWords = (pr: string, parent: string) => `${pr} still contains ${parent}'s commits; restack to see only ${pr}'s changes`
+
+const behindCandidate = (world: World, project: HubProject, plan: FeatureParts['plan'], rows: readonly StackRow[]): Candidate | null => {
   const first = plan[0]
   if (!first) return null
-  const pr = project.prs.find((candidate) => candidate.number === first.number)
-  const why = pr?.behindParent ? `${first.label} is behind ${first.onto}` : `${first.label} still sits on a merged parent`
-  return { who: 'you', stage: 'review', urgency: 1, what: `update the stack · ${why}`, sub: plan.length > 1 ? `${plan.length} PRs move` : '', position: rows.findIndex((row) => row.number === first.number), action: { label: 'Update the stack…', do: 'update-stack' } }
+  const position = rows.findIndex((row) => row.number === first.number)
+  const more = plan.length > 1 ? `${plan.length} PRs move` : ''
+  if (first.merged) {
+    const short = (number: number, label: string) => rows.find((row) => row.number === number)?.label || label
+    const what = `restack ${first.label} on ${first.onto} (${first.parent} merged)`
+    const sub = [restackWords(short(first.number, first.label), short(first.parentNumber, first.parent)), more].filter(Boolean).join(' · ')
+    const byItself = world.automation[project.ticket]?.settings.auto === true && world.restack?.[project.ticket] === 'self' && world.halted === null
+    return byItself ? { who: 'app', stage: 'review', urgency: 1, what, sub: `${sub} · Autopilot does it`, position, action: { label: 'Watch…', do: 'update-stack' } } : { who: 'you', stage: 'review', urgency: 1, what, sub, position, action: { label: 'Restack…', do: 'update-stack' } }
+  }
+  return { who: 'you', stage: 'review', urgency: 1, what: `update the stack · ${first.label} is behind ${first.onto}`, sub: more, position, action: { label: 'Update the stack…', do: 'update-stack' } }
 }
 
 export const featureParts = (world: World, project: HubProject | null, item: WorkFacts | null): FeatureParts => {
@@ -245,10 +254,12 @@ export const featureParts = (world: World, project: HubProject | null, item: Wor
   // A draft on an open parent is built; what it waits for is the parent's review.
   const full = [...prRows.map((row) => (row.statusText === 'Waiting' && row.parent !== null && row.tone === 'waiting' ? { ...row, detail: `its review waits for ${labelOf({ number: row.parent })}` } : row)), ...pending]
   const byRepo = [...new Set(prs.map((pr) => pr.repo))].map((repo) => prs.filter((pr) => pr.repo === repo))
-  const plan = byRepo.flatMap(updatePlan).map((step) => ({ label: labelOf(step.pr), number: step.pr.number, onto: step.ontoMerged ? step.onto.baseRef : labelOf(step.onto), merged: step.ontoMerged === true }))
+  const plan = byRepo.flatMap(updatePlan).map((step) => ({ label: labelOf(step.pr), number: step.pr.number, onto: step.ontoMerged ? step.onto.baseRef : labelOf(step.onto), merged: step.ontoMerged === true, parent: labelOf(step.onto), parentNumber: step.onto.number }))
 
+  // Its diff still repeats the merged parent: reviewing it waits for the restack.
+  const repeatsParent = new Set(plan.filter((step) => step.merged).map((step) => step.number))
   const candidates = full.flatMap((row, position): Candidate[] =>
-    row.who === 'nobody' || row.verb === '' ? [] : [{ who: row.who, stage: row.stage, urgency: row.urgency, what: `${row.verb} ${nameOf(row)}`, blocks: row.who === 'you' ? row.blocks : 0, position, action: row.action, tone: row.who === 'you' && row.tone === 'stopped' && !row.behind ? 'stopped' : undefined, sub: row.status === 'asks' ? '' : row.status === 'slice' ? row.detail : '' }],
+    row.who === 'nobody' || row.verb === '' || (row.number !== null && repeatsParent.has(row.number) && (row.status === 'review' || row.status === 'ready')) ? [] : [{ who: row.who, stage: row.stage, urgency: row.urgency, what: `${row.verb} ${nameOf(row)}`, blocks: row.who === 'you' ? row.blocks : 0, position, action: row.action, tone: row.who === 'you' && row.tone === 'stopped' && !row.behind ? 'stopped' : undefined, sub: row.status === 'asks' ? '' : row.status === 'slice' ? row.detail : '' }],
   )
   const launched = item?.launch !== null && item?.launch !== undefined
   // Slices that only wait are one line for the build, not one each.
@@ -256,7 +267,7 @@ export const featureParts = (world: World, project: HubProject | null, item: Wor
   const halted = world.halted !== null && !item?.running && pending.some((row) => row.detail.startsWith('ready'))
   const buildLine: Candidate[] = launched && build.length > 0 && pending.length > 0 ? halted ? [{ who: 'you', stage: 'build', urgency: 1, what: 'let the build go on', sub: `${HALTED[world.halted ?? 'paused']}, so no new slice starts`, action: { label: 'Open Activity', do: 'open', href: '?at=activity' } }] : [{ who: 'app', stage: 'build', urgency: 0, what: `build ${pending.length === 1 ? pending[0].label : `${pending.length} slices`}`, sub: buildNote(pending), action: { label: 'Watch', do: 'watch' } }] : []
   const own = item ? workCandidate(item, waitingReviewsOf(world)) : null
-  const move = project ? behindCandidate(project, plan, full) : null
+  const move = project ? behindCandidate(world, project, plan, full) : null
   const devtest = project ? devtestCandidate(world, project, full) : null
   const finished = project !== null && isFinished(project)
   const waitingOn = project && !finished ? (projectWait(project, world.viewer) ?? []) : []

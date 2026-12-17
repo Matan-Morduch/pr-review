@@ -1,6 +1,6 @@
 export type Level = 'self' | 'ask' | 'never'
 
-export type ActionId = 'investigate' | 'check-demo' | 'feature-check' | 'scan' | 'fix' | 'ticket' | 'handover' | 'move' | 'run-command' | 'ticket-fix' | 'rollout-retry' | 'next-slices' | 'merge'
+export type ActionId = 'investigate' | 'check-demo' | 'feature-check' | 'scan' | 'fix' | 'ticket' | 'handover' | 'move' | 'run-command' | 'ticket-fix' | 'rollout-retry' | 'next-slices' | 'restack' | 'merge'
 
 export interface ActionRow {
   id: ActionId
@@ -29,6 +29,7 @@ export const ACTIONS: ActionRow[] = [
   { id: 'ticket-fix', name: 'Ticket + fix: start the fix after the ticket', note: 'only after your click on Ticket + fix', levels: ALL, start: 'self', chain: true },
   { id: 'rollout-retry', name: 'Check again while demo still rolls out', note: 'every 5 minutes, for up to an hour', levels: ['self', 'never'], start: 'self', chain: true },
   { id: 'next-slices', name: 'Start the next slices when a slice opens its draft PR', note: 'before you review or merge it · counts towards the daily cap', levels: ALL, start: 'ask', ownSwitch: true },
+  { id: 'restack', name: 'Restack a PR when its parent merges', note: 'rebases it onto the base without the parent\'s commits · pushes with --force-with-lease · a real conflict stops it', levels: ALL, start: 'ask' },
   { id: 'merge', name: 'Merge', note: 'only through the queue, after you approve', levels: ['never'], start: 'never' },
 ]
 

@@ -38,6 +38,7 @@ export interface PrFactsInput {
   project?: string | null
   machineDown?: PrFacts['machineDown']
   updateStopped?: PrFacts['updateStopped']
+  parentMerged?: PrFacts['parentMerged']
   preReview?: PrFacts['preReview']
 }
 
@@ -86,6 +87,7 @@ export const prFactsOf = (input: PrFactsInput): PrFacts => {
     preReview: input.preReview ?? null,
     merge: merge && merge.state !== 'merged' ? { state: merge.state, note: merge.note } : null,
     updateStopped: busy ? null : (input.updateStopped ?? null),
+    parentMerged: input.parentMerged ? { ...input.parentMerged, restacking: busy?.kind === 'restack' } : null,
     // Once you approved it, how to read it no longer matters.
     orderFailed: !busy && !inUse && !sections && orderEnd && !approved && !queued ? { error: orderEnd } : null,
     questions: openAsks(review),

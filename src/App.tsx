@@ -46,6 +46,8 @@ import { SoloBar } from './factory/shell/SoloBar'
 import { itemLink, placeLink } from './factory/shell/routes'
 import { timeAgo } from './lib/time'
 import { refreshHub, refreshHubWhenBehind, useHub } from './hub/useHub'
+import { parentMergedOf } from './factory/restackWork'
+import { startRestack, startedText } from './factory/item/restackStart'
 import { ReviewSidebar } from './components/ReviewSidebar'
 import { ClaudeReplies } from './components/ClaudeReplies'
 import type { ReplyRow } from './review/threads'
@@ -1534,6 +1536,7 @@ export const App = () => {
           preReview: preReview.view ? (preReview.running ? 'running' : 'done') : null,
           machineDown: down ? { name: down.name } : null,
           updateStopped: stoppedUpdate ? { note: stoppedUpdate.reason, canShow: stoppedUpdate.excerpt !== '' && !conflictShown } : null,
+          parentMerged: parentMergedOf(hubProject ?? null, hubPr),
         }),
       ), stepsOnScreen)
     : null
@@ -1579,6 +1582,7 @@ export const App = () => {
     'retry-merge': () => retryMerge(''),
     'tell-claude': () => setAnsweringMerge(true),
     'stop-merging': stopMerging,
+    restack: () => startRestack(hubProject?.ticket ?? '').then((started) => setToast({ id: Date.now(), message: startedText(started) }), (error: unknown) => setToast({ id: Date.now(), message: error instanceof Error ? error.message : String(error) })),
     'resolve-update': () => startUpdateResolve(prKey).catch((error: unknown) => setToast({ id: Date.now(), message: error instanceof Error ? error.message : String(error) })),
     'show-conflict': () => setConflictShown(true),
     reorder: () => setAskingReason(true),
