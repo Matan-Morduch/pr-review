@@ -14,6 +14,7 @@ import { MachinePicker, notReady } from '../MachinePicker'
 import { Caret } from '../../factory/ui/Caret'
 
 const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
+const builtWords = (built: { session: string; slice: string | null }, machine: string) => `${built.slice ?? 'This PR'} was built on ${machine}, in the session ${built.session}. Its checkout and sessions are there.`
 const messageOf = (failure: unknown) => (failure instanceof Error ? failure.message : String(failure))
 
 interface Props {
@@ -152,7 +153,7 @@ export const SessionChip = ({ review, branch, prRef, project, open, onOpen }: Pr
           <div className="muted target-detail">{share === null ? 'How full its context is shows after its next answer.' : `Its context is ${share}% full.`}</div>
         </>
       )
-    if (lead && project)
+    if (lead && project && !machines.prBuiltOn)
       return (
         <>
           <strong>Choose where Claude works</strong>
@@ -193,6 +194,7 @@ export const SessionChip = ({ review, branch, prRef, project, open, onOpen }: Pr
             Change machine
           </button>
         </div>
+        {machines.prBuiltOn && <div className="muted target-detail">{builtWords(machines.prBuiltOn, machines.nameOf(machines.prBuiltOn.machine))}</div>}
         <div className="target-actions">
           <ActionButton className="btn" onClick={() => review.startNewSession()} disabled={targetsLoading} title={`Start a new Claude session on ${branch}. Creates the worktree on ${machineName} if there is none.`}>
             New session

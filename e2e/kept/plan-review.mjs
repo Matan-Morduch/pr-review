@@ -33,8 +33,12 @@ await scene('Keys move between parts and rows, and c writes on the focused row',
   await page.keyboard.press('BracketLeft')
   await full.getByText('Up to 100 at once').waitFor()
   for (let at = 0; at < 3; at++) await page.keyboard.press('KeyJ')
-  if (!(await row('Admins only').evaluate((element) => element.classList.contains('focused')))) throw new Error('j did not focus the third row')
-  if (!/row=spec-/.test(page.url())) throw new Error('the focused row is not in the address')
+  await row('Admins only').and(full.locator('.focused')).waitFor({ timeout: 5000 }).catch(() => {
+    throw new Error('j did not focus the third row')
+  })
+  await page.waitForURL(/row=spec-/, { timeout: 5000 }).catch(() => {
+    throw new Error('the focused row is not in the address')
+  })
   await page.keyboard.press('KeyC')
   await full.locator('.plan-new textarea').fill('Owners too')
   await full.locator('.plan-new').getByRole('button', { name: 'Add review comment' }).click()

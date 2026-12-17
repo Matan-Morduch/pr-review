@@ -56,6 +56,7 @@ import {
   type ReviewTarget,
 } from './types'
 import { useClaudeRun } from './useClaudeRun'
+import { plainFailure } from '../lib/gitWords'
 
 interface Inputs {
   data: PrData | null
@@ -69,7 +70,9 @@ interface Inputs {
 
 export type NewComment = Pick<ReviewComment, 'sectionId' | 'path' | 'lineKey' | 'lineLabel' | 'excerpt' | 'text' | 'replyTo'>
 
-const message = (failure: unknown) => (failure instanceof Error ? failure.message : String(failure))
+const rawMessage = (failure: unknown) => (failure instanceof Error ? failure.message : String(failure))
+const message = (failure: unknown) => plainFailure(rawMessage(failure))
+const askFailed = (failure: unknown) => (message(failure) === rawMessage(failure) ? `The machine could not be asked for sessions: ${rawMessage(failure)}` : message(failure))
 
 const isReviewState = (value: unknown): value is ReviewState =>
   typeof value === 'object' && value !== null && Array.isArray((value as ReviewState).cycles)
@@ -403,7 +406,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
     if (stateRef.current.target) return true
     // What you press now replaces what you pressed before, so an old Send review cannot go out with a question.
     sessionWish.forget()
-    const picked = await pickByItself().catch((failure: unknown) => ({ why: `The machine could not be asked for sessions: ${message(failure)}`, fresh: true }))
+    const picked = await pickByItself().catch((failure: unknown) => ({ why: askFailed(failure), fresh: true }))
     // A session chosen while the machine was asked, such as a fork of the lead, is the one this press waits for.
     if (picked === null || stateRef.current.target) return true
     // A question or a message starts a session by itself; ordering and sending a review still ask where.

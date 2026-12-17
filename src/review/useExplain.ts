@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { type ClaudeRun, type ExplainView, explainEventsUrl, fetchExplain, type PrData, runExplain, stopExplain } from '../api'
 import { formatPrRef } from '../lib/prRef'
 import { useRunStream } from './useClaudeRun'
+import { plainFailure } from '../lib/gitWords'
 
 const AWAITED_KEY = 'pr-review.explain-awaited'
 
@@ -105,7 +106,7 @@ export const useExplain = (data: PrData | null, watching: boolean): Explain => {
       const started = await runExplain(ref, { worktree, headSha: data.pr.headSha, baseRef: data.pr.baseRef, title: data.pr.title })
       setView(started)
     } catch (problem) {
-      setError(problem instanceof Error ? problem.message : String(problem))
+      setError(plainFailure(problem instanceof Error ? problem.message : String(problem)))
     } finally {
       setStarting(false)
     }

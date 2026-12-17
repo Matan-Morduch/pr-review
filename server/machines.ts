@@ -1,7 +1,7 @@
 import { readFile, stat } from 'node:fs/promises'
 import { rebootNotice, stuckRebootText } from '../src/lib/machineHealth.ts'
 import { sshGateState } from './sshGate.ts'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { bump } from './topics.ts'
@@ -10,6 +10,7 @@ import { type MachineLoad, recommendMachine, roomFor } from '../src/hub/machineP
 import { canHostSessions } from '../src/work/sessions.ts'
 import { machineFrom, type MachineSettings, SettingsError, settingsFrom, type StoredMachine, withSettings } from '../src/hub/machineSettings.ts'
 import type { PrRef } from '../src/lib/prRef.ts'
+import { type BuiltOn, builtOn, ownersFrom, prMachineOf, type SessionOwner } from '../src/work/builtOn.ts'
 
 const FILE = path.join(DATA_DIR, 'machines.json')
 const LOAD_FRESH_MS = 30_000
@@ -66,9 +67,53 @@ const change = (work: (stored: Stored) => Stored): Promise<Stored> => {
 
 const prKey = (ref: PrRef) => `${ref.owner}/${ref.repo}#${ref.number}`.toLowerCase()
 
+const WORK_DIR = path.join(DATA_DIR, 'work')
+const WORK_REPO = (process.env.PR_REVIEW_DEFAULT_REPO ?? 'anchor-g/mono').toLowerCase()
+let owners: { stamp: number; list: SessionOwner[] } | null = null
+
+// Every save renames a file into the folder, so its time says when a work changed.
+const ownersNow = (): SessionOwner[] => {
+  let stamp: number
+  try {
+    stamp = statSync(WORK_DIR).mtimeMs
+  } catch {
+    return []
+  }
+  if (owners?.stamp === stamp) return owners.list
+  const list = readdirSync(WORK_DIR)
+    .filter((name) => name.endsWith('.json'))
+    .flatMap((name) => {
+      try {
+        return ownersFrom(JSON.parse(readFileSync(path.join(WORK_DIR, name), 'utf8'))) ?? []
+      } catch {
+        return []
+      }
+    })
+  owners = { stamp, list }
+  return list
+}
+
+export const builtOnOf = (ref: PrRef): BuiltOn | null => (`${ref.owner}/${ref.repo}`.toLowerCase() === WORK_REPO ? builtOn(ownersNow(), { number: ref.number }) : null)
+
+const reviewFileOf = (ref: PrRef) => path.join(DATA_DIR, `${ref.owner}__${ref.repo}__${ref.number}.review.json`)
+
+const hasSessionNow = (ref: PrRef): boolean => {
+  try {
+    return Boolean((JSON.parse(readFileSync(reviewFileOf(ref), 'utf8')) as { target?: unknown } | null)?.target)
+  } catch {
+    return false
+  }
+}
+
+const prMachineIn = (stored: Pick<Stored, 'machines' | 'prs'>, ref: PrRef): string | null => {
+  const built = builtOnOf(ref)?.machine ?? null
+  return prMachineOf(stored.prs[prKey(ref)] ?? null, stored.machines.some((machine) => machine.id === built) ? built : null, hasSessionNow(ref))
+}
+
 export const hostOfPr = (ref: PrRef): string => {
   const stored = readNow()
-  return stored.machines.find((machine) => machine.id === stored.prs[prKey(ref)])?.host ?? SSH_HOST
+  const id = prMachineIn(stored, ref)
+  return stored.machines.find((machine) => machine.id === id)?.host ?? SSH_HOST
 }
 
 export const machineIn = (stored: Stored, ticket: string): Machine => stored.machines.find((machine) => machine.id === stored.projects[ticket]) ?? builtIn()
@@ -78,7 +123,8 @@ const view = (stored: Stored, ref: PrRef | null) => ({
   machines: stored.machines.map((machine) => ({ ...machine, builtIn: machine.id === DEFAULT_MACHINE })),
   defaultMachine: DEFAULT_MACHINE,
   projects: stored.projects,
-  prMachine: ref ? (stored.prs[prKey(ref)] ?? null) : null,
+  prMachine: ref ? prMachineIn(stored, ref) : null,
+  prBuiltOn: ref ? builtOnOf(ref) : null,
   investigations: stored.investigations ?? null,
 })
 
@@ -150,22 +196,26 @@ export const removeMachine = async (id: string | null) => {
   return view(stored, null)
 }
 
+const nameIn = (stored: Stored, id: string) => stored.machines.find((machine) => machine.id === id)?.name ?? id
+
 const requireMachine = (stored: Stored, id: unknown): string => {
   if (typeof id !== 'string' || !stored.machines.some((machine) => machine.id === id)) throw new HttpError(400, 'Unknown machine')
   return id
 }
 
 const hasSession = async (ref: PrRef) => {
-  const review = (await readJson(path.join(DATA_DIR, `${ref.owner}__${ref.repo}__${ref.number}.review.json`))) as { target?: unknown } | null
+  const review = (await readJson(reviewFileOf(ref))) as { target?: unknown } | null
   return Boolean(review?.target)
 }
 
 export const setPrMachine = async (ref: PrRef, body: Record<string, unknown>) => {
   const pinned = await hasSession(ref)
+  const built = builtOnOf(ref)
   const stored = await change((before) => {
     const id = requireMachine(before, body.machine)
-    const current = before.prs[prKey(ref)] ?? DEFAULT_MACHINE
+    const current = prMachineIn(before, ref) ?? DEFAULT_MACHINE
     if (pinned && current !== id) throw new HttpError(409, 'This PR already has a Claude session on another machine')
+    if (!pinned && built && before.machines.some((machine) => machine.id === built.machine) && built.machine !== id) throw new HttpError(409, `This PR was built in the session ${built.session} on ${nameIn(before, built.machine)}, so it works there`)
     return { ...before, prs: { ...before.prs, [prKey(ref)]: id } }
   })
   return view(stored, ref)
@@ -265,7 +315,7 @@ export const usableMachine = async (wanted: Machine): Promise<{ machine: Machine
   return machine ? { machine, instead: true } : { machine: wanted, instead: false }
 }
 
-export const machineIdOfPr = (stored: Pick<Stored, 'prs'>, ref: PrRef): string => stored.prs[prKey(ref)] ?? DEFAULT_MACHINE
+export const machineIdOfPr = (stored: Pick<Stored, 'machines' | 'prs'>, ref: PrRef): string => prMachineIn(stored, ref) ?? DEFAULT_MACHINE
 export const placements = (): Promise<Stored> => read()
 
 // Only for a move off a machine that is down: what was there is restored first, so the old place no longer counts.

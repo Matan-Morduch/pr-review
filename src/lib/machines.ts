@@ -8,13 +8,14 @@ interface Store {
   defaultMachine: string
   projects: Record<string, string>
   prMachines: Record<string, string | null>
+  prBuilt: Record<string, MachinesView['prBuiltOn']>
   investigations: string | null
   loaded: boolean
   loads: MachineLoad[] | null
   loadsLoading: boolean
 }
 
-let store: Store = { machines: [], defaultMachine: 'dev-vm', projects: {}, prMachines: {}, investigations: null, loaded: false, loads: null, loadsLoading: false }
+let store: Store = { machines: [], defaultMachine: 'dev-vm', projects: {}, prMachines: {}, prBuilt: {}, investigations: null, loaded: false, loads: null, loadsLoading: false }
 const listeners = new Set<() => void>()
 
 const publish = (change: Partial<Store>) => {
@@ -30,6 +31,7 @@ const take = (view: MachinesView, ref: string | null) =>
     investigations: view.investigations ?? null,
     loaded: true,
     prMachines: ref ? { ...store.prMachines, [ref]: view.prMachine } : store.prMachines,
+    prBuilt: ref ? { ...store.prBuilt, [ref]: view.prBuiltOn ?? null } : store.prBuilt,
   })
 
 const RETRY_MS = 3000
@@ -76,6 +78,7 @@ export const useMachines = (ref: string | null = null) => {
     ...current,
     prKnown: ref !== null && ref in current.prMachines,
     prMachine: ref ? (current.prMachines[ref] ?? null) : null,
+    prBuiltOn: ref ? (current.prBuilt[ref] ?? null) : null,
     nameOf: (id: string | null) => current.machines.find((machine) => machine.id === (id ?? current.defaultMachine))?.name ?? id ?? current.defaultMachine,
     choosePr,
     chooseProject: (ticket: string, machine: string) => saveProjectMachine(ticket, machine).then((view) => take(view, null)),
