@@ -18,7 +18,7 @@ it('asks the lead again only every half hour while no machine has room or its ru
     },
     mayStart: async () => true,
     byItself: async () => true,
-    hasRoom: async () => true,
+    room: async () => 9,
     noRoom: async () => undefined,
     started: async () => undefined,
     clock: () => now,
@@ -38,13 +38,13 @@ it('asks the lead again only every half hour while no machine has room or its ru
 
 const deps = (over: Partial<Parameters<typeof createNextSlices>[0]> = {}) => {
   const started: string[] = []
-  return { started, tick: createNextSlices({ items: async () => [item()], start: async (id, slices) => void started.push(`${id}:${slices.join()}`), mayStart: async () => true, byItself: async () => true, hasRoom: async () => true, noRoom: async () => undefined, started: async () => undefined, clock: () => 0, ...over }) }
+  return { started, tick: createNextSlices({ items: async () => [item()], start: async (id, slices) => void started.push(`${id}:${slices.join()}`), mayStart: async () => true, byItself: async () => true, room: async () => 9, noRoom: async () => undefined, started: async () => undefined, clock: () => 0, ...over }) }
 }
 
 it('starts nothing over the daily cap or budget, or while no machine has room', async () => {
   const capped = deps({ mayStart: async () => false })
   await capped.tick()
-  const full = deps({ hasRoom: async () => false })
+  const full = deps({ room: async () => 0 })
   await full.tick()
   expect([...capped.started, ...full.started]).toEqual([])
 })
@@ -77,7 +77,34 @@ it('starts by itself only the builds whose Autopilot row says By itself; Ask me 
   const { started, tick } = deps({ items: async () => builds, byItself: async ({ id }) => id === 'w-bbbbbbbb', noRoom: async (id) => void roomless.push(id) })
   await tick()
   expect(started).toEqual(['w-bbbbbbbb:S1'])
-  const asked = deps({ byItself: async () => false, hasRoom: async () => false, noRoom: async (id) => void roomless.push(id) })
+  const asked = deps({ byItself: async () => false, room: async () => 0, noRoom: async (id) => void roomless.push(id) })
   await asked.tick()
   expect([...asked.started, ...roomless]).toEqual([])
+})
+
+it('starts only as many slices as there are free slots, and none while every slot is used', async () => {
+  const slices = [slice('S1'), slice('S2', ['S1']), slice('S6', ['S1']), slice('S8', ['S1'])]
+  const marks = { S1: { state: 'done' as const, pr: 1, note: '' } }
+  const open = (id: string) => ({ name: `work-${id.toLowerCase()}`, machine: 'vm', branch: id, at: '' })
+  const waiting = item({ slices, buildMarks: marks, launch: { mode: 'herdr', parallel: 2, started: ['S1'], at: '' }, sessions: [open('S1')] })
+  const one = deps({ items: async () => [waiting] })
+  await one.tick()
+  expect(one.started).toEqual(['w-aaaaaaaa:S2,S6'])
+  const busy = item({ slices, buildMarks: marks, launch: { mode: 'herdr', parallel: 2, started: ['S1', 'S2', 'S6'], at: '' }, sessions: [open('S1'), open('S2'), open('S6')] })
+  const roomless: string[] = []
+  const two = deps({ items: async () => [busy], noRoom: async (id) => void roomless.push(id) })
+  await two.tick()
+  expect([...two.started, ...roomless]).toEqual([])
+})
+
+it('with "as many as fit" starts as many as the machines have room for, and marks a build that found none', async () => {
+  const slices = [slice('S1'), slice('S2'), slice('S3')]
+  const fit = item({ slices, launch: { mode: 'herdr', parallel: 'fit', started: [], at: '' }, sessions: [] })
+  const some = deps({ items: async () => [fit], room: async () => 2 })
+  await some.tick()
+  expect(some.started).toEqual(['w-aaaaaaaa:S1,S2'])
+  const roomless: string[] = []
+  const none = deps({ items: async () => [fit], room: async () => 0, noRoom: async (id) => void roomless.push(id) })
+  await none.tick()
+  expect([none.started, roomless]).toEqual([[], ['w-aaaaaaaa']])
 })

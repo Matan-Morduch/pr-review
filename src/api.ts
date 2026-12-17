@@ -18,6 +18,7 @@ import type { AutomationView, ProjectSettings, ServerNotice } from './hub/automa
 import type { BuilderFinding } from './lib/builderCheck'
 import type { OrchestratorView } from './hub/orchestrator'
 import type { MachineLoad } from './hub/machinePick'
+import type { MachineSettings } from './hub/machineSettings'
 import type { BugDetail, Hub } from './hub/hub'
 import type { PrRef } from './lib/prRef'
 import type { Actor, TimelineItem } from './lib/timeline'
@@ -397,7 +398,7 @@ export const fetchTypeIndex = (ref: string, worktree: string, headSha: string, f
 
 export const closePr = (ref: string) => request<{ entries: MergeEntry[] }>(withRef('/pr/close', ref), { method: 'POST', ...json({}) })
 
-export interface MachineInfo {
+export interface MachineInfo extends MachineSettings {
   id: string
   name: string
   host: string
@@ -420,7 +421,9 @@ export interface MachineStatus extends VmStatus {
 
 export const fetchMachines = (ref: string | null) => request<MachinesView>(ref ? withRef('/machines', ref) : '/api/machines')
 
-export const addMachine = (name: string, host: string, team = false) => request<MachinesView>('/api/machines', { method: 'POST', ...json(team ? { name, host, account: 'team' } : { name, host }) })
+export const addMachine = (name: string, host: string, team = false, settings: MachineSettings = {}) => request<MachinesView>('/api/machines', { method: 'POST', ...json({ name, host, ...(team ? { account: 'team' } : {}), ...settings }) })
+
+export const saveMachineSettings = (id: string, settings: MachineSettings) => request<MachinesView>('/api/machines/settings', { method: 'PUT', ...json({ id, useLast: settings.useLast === true, cpuLimit: settings.cpuLimit ?? null }) })
 
 export const removeMachine = (id: string) => request<MachinesView>(`/api/machines?id=${encodeURIComponent(id)}`, { method: 'DELETE' })
 

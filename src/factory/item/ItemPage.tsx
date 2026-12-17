@@ -41,6 +41,7 @@ import { HandOver } from './HandOver'
 import { AlertCard, DraftSheet, FindingCard, IdeaSoFar, TaskPlan } from './Kinds'
 import { AlertFacts } from './AlertFacts'
 import { lastRun } from './lastRun'
+import { AtOnce } from './AtOnce'
 import { Machines } from './Machines'
 import { PlanAgain, TicketCard } from './ReadingPanel'
 import { hasDocs } from './reading'
@@ -586,7 +587,12 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       {view?.kind === 'task' && <TaskPlan work={view} note={item.id} saved={refresh} act={run} closed={item.group === 'archived' || item.group === 'finished'} />}
       {request && improvement && <Request request={request} project={improvement.project} jobs={allJobs} ask={job} act={run} />}
       {story && <BugStory bug={story.bug} job={story.job} />}
-      {view?.launch && item.rows.some((row) => row.kind === 'slice') && <Machines />}
+      {view?.launch && item.rows.some((row) => row.kind === 'slice') && (
+        <>
+          <AtOnce work={view} saved={refresh} />
+          <Machines />
+        </>
+      )}
       <WaitingOnYou key={owner ?? item.id} items={item.children} project={owner} devtest={report ?? (tested?.state === 'done' ? tested : undefined)} jobs={allJobs} channel={channel} replies={wait?.questions ?? []} leadQuestions={item.kind === 'feature' ? item.questions : []} opened={answering} saved={refresh} />
       <BugPrs prs={item.prs} ticket={item.ticket} />
       <Stack item={item} act={perform} updating={updating} setUpdating={setUpdating} />

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { emptyWork, type Question, type WorkItem } from '../work/work'
 import type { WorkFacts } from './itemWorld'
-import { nextStepOf, stageOfWork, startableSlices, workCandidate } from './itemWork'
+import { buildingSlices, freeSlots, nextStepOf, stageOfWork, startableSlices, workCandidate } from './itemWork'
+import { atOnceOf } from '../work/work'
 import { approvePlan, filePrintsOf, markPart, openReview, REVIEW_PARTS } from '../work/planReview'
 
 const AT = '2026-12-16T12:00:00.000Z'
@@ -106,5 +107,46 @@ describe('the phase of a feature', () => {
   })
   it('is Decide with the spec and its questions', () => {
     expect(stageOfWork(facts({}))).toBe('decide')
+  })
+})
+
+describe('slots and slices nobody builds', () => {
+  const slice = (id: string, dependsOn: string[] = []) => ({ id, title: id, lane: 'go', dependsOn, tasks: 1, summary: '' })
+  const at = '2026-12-17T11:57:00.000Z'
+  const now = Date.parse(at) + 60 * 60_000
+  const session = (id: string, error?: string) => ({ name: `ancr-1-${id.toLowerCase()}`, machine: 'homebox', branch: `b-${id}`, at, ...(error ? { error } : {}) })
+  const build = facts({
+    guided: true,
+    slices: [slice('S1'), slice('S2', ['S1']), slice('S6', ['S1']), slice('S8', ['S1']), slice('S3', ['S2'])],
+    launch: { mode: 'herdr', parallel: 2, started: ['S1', 'S2', 'S6', 'S8'], at },
+    sessions: [session('S1'), session('S2'), session('S6')],
+    buildMarks: { S1: { state: 'done', pr: 15306, note: '' } },
+  })
+
+  it('counts slices with an open session and no pull request as holding a slot', () => {
+    expect(buildingSlices(build)).toEqual(['S2', 'S6'])
+    expect(freeSlots(build, 2, 9)).toBe(0)
+    expect(freeSlots(build, 3, 9)).toBe(1)
+    expect(freeSlots(build, 'fit', 4)).toBe(4)
+  })
+
+  it('starts again a slice counted as started that never got a session, once the lead is done and a while has passed', () => {
+    expect(startableSlices(build, now)).toEqual(['S8'])
+    expect(startableSlices(build, Date.parse(at) + 60_000)).toEqual([])
+    expect(startableSlices({ ...build, running: true }, now)).toEqual([])
+    expect(startableSlices({ ...build, sessionsOpening: ['ancr-1-s8'] }, now)).toEqual([])
+    expect(startableSlices({ ...build, launch: { ...build.launch!, autoStarts: { S8: 5 } } }, now)).toEqual([])
+  })
+
+  it('a slice whose session failed for another reason waits for you, as before', () => {
+    expect(startableSlices({ ...build, sessions: [...build.sessions!, session('S8', 'herdr is not installed')] }, now)).toEqual([])
+  })
+
+  it('reads the slices-at-once choice, keeping a fallback for nonsense', () => {
+    expect(atOnceOf('fit')).toBe('fit')
+    expect(atOnceOf(3)).toBe(3)
+    expect(atOnceOf('5')).toBe(5)
+    expect(atOnceOf(undefined, 2)).toBe(2)
+    expect(atOnceOf(40, 'fit')).toBe('fit')
   })
 })

@@ -306,7 +306,9 @@ test('a slice starts by itself once its parent is pushed, and again when a machi
   const launch = { mode: 'herdr' as const, parallel: 2, started: ['S1'], at: ago(1) }
   const built = { S1: { state: 'done' as const, pr: 1, note: '' } }
   const session = { name: 'ab-1-s1', machine: 'vm', branch: 'b', at: ago(1), error: 'no machine has herdr running and room for a new session' }
-  expect(startableSlices(work({ slices, launch, guided: true }))).toEqual([])
+  const open = { name: 'ab-1-s1', machine: 'vm', branch: 'b', at: ago(1) }
+  expect(startableSlices(work({ slices, launch, guided: true, sessions: [open] }))).toEqual([])
+  expect(startableSlices(work({ slices, launch, guided: true }))).toEqual(['S1'])
   expect(startableSlices(work({ slices, launch, guided: true, buildMarks: built }))).toEqual(['S2'])
   expect(startableSlices(work({ slices, launch, buildMarks: built }))).toEqual([])
   expect(startableSlices(work({ slices, launch, guided: true, sessions: [session] }))).toEqual(['S1'])
@@ -698,5 +700,55 @@ describe('where new work goes', () => {
     expect(placed).toMatchObject({ project: 'AB-1', place: null })
     expect(item({ projects, work: [{ ...loose, project: 'AB-1' }] }, 'feature:AB-1').children.map((child) => child.title)).toContain('One column for many rows')
     expect(item({ projects, work: [{ ...loose, alone: true }] }, 'work:w-aaaaaaaa').place).toBeNull()
+  })
+})
+
+describe('a build says truthfully why a slice waits', () => {
+  const at = ago(2)
+  const sl = (id: string, dependsOn: string[] = []): Slice => ({ id, title: `Slice ${id}`, lane: 'go', dependsOn, tasks: 1, summary: '' })
+  const SL = [sl('S1'), sl('S2', ['S1']), sl('S6', ['S1']), sl('S8', ['S1']), sl('S3', ['S2']), sl('S7', ['S3', 'S6'])]
+  const open = (id: string) => ({ name: `ab-1-${id.toLowerCase()}`, machine: 'vm', branch: `b-${id}`, at })
+  const s1 = pr(1, { title: 'S1 Model [AB-1]', draft: true, status: 'claude', detail: 'Claude is fixing' })
+  const build = (over: Partial<WorkFacts> = {}) =>
+    work({ slices: SL, guided: true, launch: { mode: 'herdr', parallel: 2, started: ['S1', 'S2', 'S6'], at }, sessions: [open('S1'), open('S2'), open('S6')], buildMarks: { S1: { state: 'done', pr: 1, note: '' } }, ...over })
+  const rowOf = (found: ReturnType<typeof item>, label: string) => found.rows.find((row) => row.label === label)
+
+  test('a ready slice waits for a free slot and names the slices holding them', () => {
+    const found = item({ work: [build({ launch: { mode: 'herdr', parallel: 2, started: ['S1', 'S2', 'S6'], at } })], projects: [project([s1])] })
+    expect(rowOf(found, 'S8')?.detail).toBe('ready · waits: 2 of 2 at once used (S2, S6 building)')
+  })
+
+  test('a slice waits for the pull requests it needs, by name', () => {
+    const found = item({ work: [build()], projects: [project([s1])] })
+    expect(rowOf(found, 'S3')?.detail).toBe('waits for S2 to open its PR')
+    expect(rowOf(found, 'S7')?.detail).toBe('waits for S3 and S6 to open their PRs')
+  })
+
+  test('a slice counted as started without a session is started again by the app, not left to you', () => {
+    const found = item({ work: [build({ launch: { mode: 'herdr', parallel: 3, started: ['S1', 'S2', 'S6', 'S8'], at } })], projects: [project([s1])] })
+    expect(rowOf(found, 'S8')).toMatchObject({ statusText: 'Waiting', detail: 'no session was opened for it · the app starts it again when a slot is free' })
+    expect(found.next.text).not.toContain('restart S8')
+  })
+
+  test("a stop by Autopilot's daily limit shows on the ready slices and the Next card, even while others build", () => {
+    const found = item({ work: [build({ launch: { mode: 'herdr', parallel: 5, started: ['S1', 'S2', 'S6'], at } })], projects: [project([s1])], halted: 'budget' })
+    expect(rowOf(found, 'S8')?.detail).toBe("ready · waits: today's Autopilot budget is used")
+    expect(found.next).toMatchObject({ who: 'you', text: expect.stringContaining('let the build go on'), sub: "Today's budget is reached, so no new slice starts" })
+  })
+
+  test('a ready slice with a free slot says it starts within minutes', () => {
+    const found = item({ work: [build({ launch: { mode: 'herdr', parallel: 5, started: ['S1', 'S2', 'S6'], at } })], projects: [project([s1])] })
+    expect(rowOf(found, 'S8')?.detail).toBe('ready · starts within 2 min')
+  })
+
+  test('a ready slice says when it waits for your approval of the plan', () => {
+    const found = item({ work: [build({ launch: { mode: 'herdr', parallel: 5, started: ['S1', 'S2', 'S6'], at }, planReview: { openedAt: at, marks: {}, asks: {}, approval: null } })], projects: [project([s1])] })
+    expect(rowOf(found, 'S8')?.detail).toBe('ready · waits: you approve the plan')
+  })
+
+  test('a built draft on a parent says what its review waits for', () => {
+    const s2 = pr(2, { title: 'S2 Create [AB-1]', draft: true, parent: 1, status: 'waiting' })
+    const found = item({ work: [build({ buildMarks: { S1: { state: 'done', pr: 1, note: '' }, S2: { state: 'done', pr: 2, note: '' } } })], projects: [project([s1, s2])] })
+    expect(rowOf(found, 'S2')?.detail).toBe('its review waits for S1 #1')
   })
 })

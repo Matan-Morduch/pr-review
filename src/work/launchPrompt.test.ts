@@ -54,8 +54,9 @@ describe('launchPrompt', () => {
     expect(text).toContain('keep the work already there')
   })
 
-  it('herdr and subagents keep the parallel limit', () => {
-    expect(launchPrompt([slice('S1')], 'herdr', 3, 'ANCR-1')).toContain('At most 3 at a time')
+  it('subagents keep the parallel limit; herdr opens every slice the app counted room for', () => {
+    expect(launchPrompt([slice('S1')], 'herdr', 3, 'ANCR-1')).toContain('do not hold any back')
+    expect(launchPrompt([slice('S1')], 'subagents', 3, 'ANCR-1')).toContain('At most 3 at a time')
     expect(launchPrompt([slice('S1')], 'subagents', 3, 'ANCR-1')).toContain('[slice:ID] started')
     expect(launchPrompt([slice('S1')], 'herdr', 3, 'ANCR-1')).not.toContain('[slice:ID]')
   })

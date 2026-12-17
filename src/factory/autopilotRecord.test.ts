@@ -56,6 +56,18 @@ it('countToday takes the cost of the run Autopilot started, not of what you say 
   expect(countToday(events, NOW)).toEqual({ runs: 1, cost: 2, costAll: 16 })
 })
 
+it('countToday counts only what a resumed session spent in this run, since Claude reports the whole session so far', () => {
+  const events = [
+    event('run.finished', { key: 'work:w-1', session: 's-1', cost: 19.4 }, 25 * 60),
+    event('run.finished', { key: 'work:w-1', session: 's-1', cost: 0 }, 60),
+    event(AUTOPILOT_RUN, { run: 'work:w-1' }),
+    event('run.finished', { key: 'work:w-1', session: 's-1', cost: 27.4 }),
+  ]
+  const today = countToday(events, NOW)
+  expect(today.cost).toBeCloseTo(8)
+  expect(today.costAll).toBeCloseTo(8)
+})
+
 describe('missedTimers', () => {
   const timer = (over: Partial<WatchedTimer> = {}): WatchedTimer => ({ name: 'jobs', label: 'Jobs', everyMs: 60_000, running: true, startedAt: new Date(NOW - 3600_000).toISOString(), lastAt: new Date(NOW - 30_000).toISOString(), busySince: null, ...over })
   const ago = (ms: number) => new Date(NOW - ms).toISOString()

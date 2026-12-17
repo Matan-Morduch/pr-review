@@ -60,12 +60,19 @@ const dayOf = (at: number): string => {
 const OWN_RUN = /^rollout:/
 
 // Only what Autopilot started counts: your own reviews must not use up its day.
+// Claude reports a resumed session's cost so far, so a run costs the rise since that session's last run.
 export const countToday = (events: readonly AppEvent[], now: number): { runs: number; cost: number; costAll: number } => {
   const today = dayOf(now)
   // A session goes on after the run Autopilot started in it: only the next answer of that key is Autopilot's.
   const started = new Map<string, number>()
   const count = { runs: 0, cost: 0, costAll: 0 }
+  const spent = new Map<string, number>()
   for (const event of events) {
+    const session = typeof event.data?.session === 'string' && event.type === 'run.finished' ? event.data.session : null
+    const total = typeof event.data?.cost === 'number' ? event.data.cost : 0
+    const before = session ? (spent.get(session) ?? 0) : 0
+    if (session && total > before) spent.set(session, total)
+    const cost = session && total >= before ? total - before : total
     if (event.type === AUTOPILOT_RUN && typeof event.data?.run === 'string') started.set(event.data.run, (started.get(event.data.run) ?? 0) + 1)
     const key = String(event.data?.key ?? '')
     const waiting = event.type === 'run.finished' ? (started.get(key) ?? 0) : 0
@@ -73,8 +80,8 @@ export const countToday = (events: readonly AppEvent[], now: number): { runs: nu
     if (now - Date.parse(event.at) > 25 * 60 * 60 * 1000 || dayOf(Date.parse(event.at)) !== today) continue
     if (event.type === AUTOPILOT_RUN && event.data?.counts !== false) count.runs += 1
     if (event.type !== 'run.finished' || typeof event.data?.cost !== 'number') continue
-    count.costAll += event.data.cost
-    if (waiting > 0 || OWN_RUN.test(key)) count.cost += event.data.cost
+    count.costAll += cost
+    if (waiting > 0 || OWN_RUN.test(key)) count.cost += cost
   }
   return count
 }

@@ -9,7 +9,7 @@ import { isPaused, unlessPaused } from './autopilot.ts'
 import { noteMovesOf, rememberStates } from './ticketMoves.ts'
 import { currentRun, type OnFinish, startRun, stopRun } from './claude.ts'
 import { assignTicketToMe, ensureProjectFor, loadBugDetail, myOpenTickets, type OpenTicket } from './hub.ts'
-import { allMachines, investigationMachine, type Machine, machineById, machineOfProject, usableMachine } from './machines.ts'
+import { allMachines, investigationMachine, type Machine, machineById, machineOfProject, machineRoom, usableMachine } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { COMMON, runRemoteNode } from './vm.ts'
 import { branchPr, machinesPrompt, openingSessions, openSessions } from './sessions.ts'
@@ -18,7 +18,7 @@ import { sessionRequests, sessionsNotice, sliceSessions } from '../src/work/sess
 import { ACCESS_SCRIPT } from './accessScript.ts'
 import { parseJobResult } from '../src/hub/jobs.ts'
 import { reachedSteps } from '../src/hub/agentSteps.ts'
-import { nextStepOf } from '../src/factory/itemWork.ts'
+import { freeSlots, nextStepOf } from '../src/factory/itemWork.ts'
 import { answerAudit, auditAnswersText, buildBlock, withSplitAudits } from '../src/work/buildGate.ts'
 import { planBlock, planReview, refreshedPrints } from '../src/work/planReview.ts'
 import { mergeMarks, sliceMarks } from '../src/work/buildProgress.ts'
@@ -82,6 +82,7 @@ import {
   ticketsOfWork,
   fixTicketOf,
   alertToReuse,
+  atOnceOf,
 } from '../src/work/work.ts'
 import {
   alertsPrompt,
@@ -406,6 +407,12 @@ export const updateWork = async (id: string, body: Record<string, unknown>): Pro
       if (!TICKET.test(ticket)) throw new HttpError(400, 'Enter a ticket id like ANCR-1234')
       next = { ...next, ticket }
     }
+    if (body.atOnce !== undefined) {
+      if (!next.launch) throw new HttpError(409, 'Start the build first; then choose how many slices build at once')
+      const atOnce = atOnceOf(body.atOnce, 0)
+      if (atOnce === 0) throw new HttpError(400, 'Choose 1 to 8 slices at once, or as many as fit')
+      next = { ...next, launch: { ...next.launch, parallel: atOnce } }
+    }
     if (body.archived === true || body.archived === false) next = { ...next, archived: body.archived }
     if (body.keepSpec === true && staleAfterDesign(next)) next = { ...next, specSyncedAt: at }
     if (typeof body.stage === 'string') {
@@ -674,8 +681,10 @@ export const applyResult = (item: WorkItem, step: StepName, status: 'done' | 'er
   if (step === 'launch') {
     const mode = launchModeOf(payload?.mode)
     const told = (payload?.slices as string[] | undefined) ?? []
-    const started = mode === 'herdr' ? told : (startedIn(result) ?? []).filter((id) => told.includes(id))
-    next = { ...next, launch: { goal: next.launch?.goal, mode, parallel: Number(payload?.parallel) || 2, started: [...new Set([...(next.launch?.started ?? []), ...started])], at, ...(mode === 'stacked' && payload?.spread === true ? { spread: true } : {}) } }
+    // A slice the lead held back is not started, so the app can start it when a slot frees up.
+    const said = startedIn(result)?.filter((id) => told.includes(id))
+    const started = mode === 'herdr' ? (said && said.length > 0 ? said : told) : (said ?? [])
+    next = { ...next, launch: { goal: next.launch?.goal, mode, parallel: atOnceOf(payload?.parallel, next.launch?.parallel ?? 'fit'), started: [...new Set([...(next.launch?.started ?? []), ...started])], at, ...(mode === 'stacked' && payload?.spread === true ? { spread: true } : {}) } }
   }
   if (step === 'ask' && next.kind === 'idea') {
     const idea = parseIdea(result)
@@ -875,7 +884,7 @@ const TEAM_STEPS = new Set<StepName>(['design', 'check'])
 
 const launchWithGoal = (item: WorkItem, payload: Record<string, unknown>, auto: boolean, at: string): WorkItem['launch'] => {
   const mode = launchModeOf(payload.mode)
-  const base = item.launch ?? { mode, parallel: Number(payload.parallel) || 2, started: [], at }
+  const base = item.launch ?? { mode, parallel: atOnceOf(payload.parallel), started: [], at }
   if (mode === 'herdr') return base
   const goal: BuildGoal = auto && base.goal ? base.goal : startGoal()
   return { ...base, mode, goal }
@@ -996,8 +1005,10 @@ const promptFor = async (item: WorkItem, step: StepName, body: Record<string, un
   if (step === 'split') return splitPrompt()
   if (step === 'launch') {
     const mode = launchModeOf(body.mode)
-    const parallel = [2, 3, 5].includes(Number(body.parallel)) ? Number(body.parallel) : 2
+    const parallel = atOnceOf(body.parallel, item.launch?.parallel ?? 'fit')
     const wanted = Array.isArray(body.slices) ? body.slices.filter((slice): slice is string => typeof slice === 'string') : []
+    const needsRoom = parallel === 'fit' && wanted.length === 0 && mode !== 'stacked'
+    const slots = Math.max(1, freeSlots(item, parallel, needsRoom ? await machineRoom() : Infinity))
     const ready = readySlices(item.slices, item.launch?.started ?? [])
     const slices =
       mode === 'stacked'
@@ -1008,12 +1019,12 @@ const promptFor = async (item: WorkItem, step: StepName, body: Record<string, un
           ? item.slices.filter((slice) => wanted.includes(slice.id))
           : wanted.length > 0
           ? ready.filter((slice) => wanted.includes(slice.id))
-          : ready.slice(0, parallel)
+          : ready.slice(0, slots)
     if (slices.length === 0) throw new HttpError(400, 'No slice is ready to start')
     const spread = mode === 'stacked' && body.spread === true
     Object.assign(payload, { mode, parallel, slices: slices.map((slice) => slice.id), ...(spread ? { spread } : {}) })
     if (item.ticket) void trackBuildPrs(item.ticket)
-    const prompt = launchPrompt(slices, mode, parallel, item.ticket, (item.launch?.started ?? []).filter((id) => slices.some((slice) => slice.id === id)), spread)
+    const prompt = launchPrompt(slices, mode, parallel === 'fit' ? slices.length : parallel, item.ticket, (item.launch?.started ?? []).filter((id) => slices.some((slice) => slice.id === id)), spread)
     return [auditAnswersText(item), prompt].filter(Boolean).join('\n\n')
   }
   if (step === 'resolve-reply') return resolveReplyPrompt()

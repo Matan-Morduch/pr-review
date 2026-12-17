@@ -124,9 +124,22 @@ export const LAUNCH_MODES: readonly LaunchMode[] = ['herdr', 'subagents', 'stack
 
 export const launchModeOf = (raw: unknown): LaunchMode => LAUNCH_MODES.find((mode) => mode === raw) ?? 'herdr'
 
+// How many slices build at once: a number, or 'fit' for as many as the machines have room for.
+export type AtOnce = number | 'fit'
+export const AT_ONCE_CHOICES: readonly AtOnce[] = [2, 3, 5, 'fit']
+const MAX_AT_ONCE = 8
+
+export const atOnceOf = (raw: unknown, fallback: AtOnce = 'fit'): AtOnce => {
+  if (raw === 'fit') return 'fit'
+  const count = Number(raw)
+  return Number.isInteger(count) && count >= 1 && count <= MAX_AT_ONCE ? count : fallback
+}
+
+export const atOnceWords = (atOnce: AtOnce): string => (atOnce === 'fit' ? 'as many as fit' : `${atOnce} at once`)
+
 export interface LaunchState {
   mode: LaunchMode
-  parallel: number
+  parallel: AtOnce
   started: string[]
   at: string
   goal?: BuildGoal
