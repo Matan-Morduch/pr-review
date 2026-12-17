@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
-import { addMachine, fetchMachineLoads, fetchMachines, type MachineInfo, type MachinesView, removeMachine, saveInvestigationMachine, savePrMachine, saveProjectMachine } from '../api'
+import { addMachine, fetchMachineLoads, fetchMachines, type MachineInfo, type MachinesView, removeMachine, saveInvestigationMachine, saveMachineSettings, savePrMachine, saveProjectMachine } from '../api'
 import type { MachineLoad } from '../hub/machinePick'
+import type { MachineSettings } from '../hub/machineSettings'
 
 interface Store {
   machines: MachineInfo[]
@@ -78,7 +79,8 @@ export const useMachines = (ref: string | null = null) => {
     nameOf: (id: string | null) => current.machines.find((machine) => machine.id === (id ?? current.defaultMachine))?.name ?? id ?? current.defaultMachine,
     choosePr,
     chooseProject: (ticket: string, machine: string) => saveProjectMachine(ticket, machine).then((view) => take(view, null)),
-    add: (name: string, host: string, team = false) => addMachine(name, host, team).then((view) => take(view, null)),
+    add: (name: string, host: string, team = false, settings: MachineSettings = {}) => addMachine(name, host, team, settings).then((view) => take(view, null)),
+    setSettings: (id: string, settings: MachineSettings) => saveMachineSettings(id, settings).then((view) => take(view, null)),
     chooseInvestigations: (machine: string | null) => saveInvestigationMachine(machine).then((view) => take(view, null)),
     remove: (id: string) => removeMachine(id).then((view) => take(view, null)),
   }

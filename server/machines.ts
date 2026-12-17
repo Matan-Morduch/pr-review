@@ -6,7 +6,9 @@ import path from 'node:path'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { bump } from './topics.ts'
 import { knownStatus, readLoad, recentStatus, SSH_HOST, SSH_TARGET, vmStatus, type VmStatus } from './vm.ts'
-import { type MachineLoad, recommendMachine } from '../src/hub/machinePick.ts'
+import { type MachineLoad, recommendMachine, roomFor } from '../src/hub/machinePick.ts'
+import { canHostSessions } from '../src/work/sessions.ts'
+import { machineFrom, type MachineSettings, SettingsError, settingsFrom, type StoredMachine, withSettings } from '../src/hub/machineSettings.ts'
 import type { PrRef } from '../src/lib/prRef.ts'
 
 const FILE = path.join(DATA_DIR, 'machines.json')
@@ -15,12 +17,7 @@ const MACHINE_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}$/
 const TICKET_ID = /^[A-Z][A-Z0-9]*-\d+$/
 export const DEFAULT_MACHINE = 'dev-vm'
 
-export interface Machine {
-  id: string
-  name: string
-  host: string
-  account?: 'team'
-}
+export type Machine = StoredMachine
 
 interface Stored {
   machines: Machine[]
@@ -31,19 +28,14 @@ interface Stored {
 
 const builtIn = (): Machine => ({ id: DEFAULT_MACHINE, name: SSH_HOST, host: SSH_HOST })
 
-const isMachine = (value: unknown): value is Machine => {
-  const machine = value as Partial<Machine> | null
-  return typeof machine === 'object' && machine !== null && typeof machine.id === 'string' && typeof machine.name === 'string' && typeof machine.host === 'string' && SSH_TARGET.test(machine.host)
-}
-
-const withAccount = (machine: Machine): Machine => (machine.account === 'team' ? { id: machine.id, name: machine.name, host: machine.host, account: 'team' } : { id: machine.id, name: machine.name, host: machine.host })
+const machinesIn = (raw: unknown): Machine[] => (Array.isArray(raw) ? raw.flatMap((value) => machineFrom(value) ?? []).filter((machine) => SSH_TARGET.test(machine.host)) : [])
 
 const idMap = (value: unknown): Record<string, string> =>
   typeof value === 'object' && value !== null ? Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string')) : {}
 
 const shaped = (raw: unknown): Stored => {
   const stored = (raw ?? {}) as Partial<Stored>
-  const added = Array.isArray(stored.machines) ? stored.machines.filter(isMachine).filter((machine) => machine.id !== DEFAULT_MACHINE).map(withAccount) : []
+  const added = machinesIn(stored.machines).filter((machine) => machine.id !== DEFAULT_MACHINE)
   const machines = [builtIn(), ...added]
   const investigations = machines.some((machine) => machine.id === stored.investigations) ? stored.investigations : undefined
   return { machines, projects: idMap(stored.projects), prs: idMap(stored.prs), ...(investigations ? { investigations } : {}) }
@@ -122,9 +114,28 @@ export const addMachine = async (body: Record<string, unknown>) => {
   if (!MACHINE_NAME.test(name)) throw new HttpError(400, 'Give the machine a short name: letters, digits, spaces, dots, dashes')
   if (!SSH_TARGET.test(host)) throw new HttpError(400, 'The ssh host must look like homebox or user@homebox')
   const id = slug(name)
+  const settings = settingsOf(body)
   const stored = await change((before) => {
     if (id === '' || before.machines.some((machine) => machine.id === id)) throw new HttpError(409, `A machine named ${name} already exists`)
-    return { ...before, machines: [...before.machines, body.account === 'team' ? { id, name, host, account: 'team' as const } : { id, name, host }] }
+    return { ...before, machines: [...before.machines, { id, name, host, ...(body.account === 'team' ? { account: 'team' as const } : {}), ...settings }] }
+  })
+  return view(stored, null)
+}
+
+const settingsOf = (body: Record<string, unknown>): MachineSettings => {
+  try {
+    return settingsFrom(body)
+  } catch (error) {
+    throw error instanceof SettingsError ? new HttpError(400, error.message) : error
+  }
+}
+
+export const setMachineSettings = async (body: Record<string, unknown>) => {
+  const settings = settingsOf(body)
+  const stored = await change((before) => {
+    const id = requireMachine(before, body.id)
+    if (id === DEFAULT_MACHINE) throw new HttpError(400, 'The default machine keeps the usual order and no limit')
+    return { ...before, machines: before.machines.map((machine) => (machine.id === id ? { id: machine.id, name: machine.name, host: machine.host, ...(machine.account ? { account: machine.account } : {}), ...settings } : machine)) }
   })
   return view(stored, null)
 }
@@ -180,7 +191,9 @@ const plainReason = (error: unknown, host: string) => {
 const loads = new Map<string, MachineLoad>()
 const loading = new Map<string, Promise<MachineLoad>>()
 
-const loadOf = (machine: Machine, repo: string, fresh: boolean): Promise<MachineLoad> => {
+const loadOf = (machine: Machine, repo: string, fresh: boolean): Promise<MachineLoad> => measured(machine, repo, fresh).then((load) => withSettings(machine, load))
+
+const measured = (machine: Machine, repo: string, fresh: boolean): Promise<MachineLoad> => {
   const known = loads.get(machine.id)
   if (!fresh && known && Date.now() - Date.parse(known.checkedAt) < LOAD_FRESH_MS) return Promise.resolve(known)
   const running = loading.get(machine.id)
@@ -227,10 +240,13 @@ export const shownLoads = async (repo: string): Promise<MachineLoad[]> =>
   (await read()).machines.flatMap((machine) => {
     const known = loads.get(machine.id)
     if (!known || Date.now() - Date.parse(known.checkedAt) > LOAD_FRESH_MS) void loadOf(machine, repo, false).then(() => bump('machines'))
-    return known ? [known] : []
+    return known ? [withSettings(machine, known)] : []
   })
 
 const REPO = process.env.PR_REVIEW_DEFAULT_REPO ?? 'anchor-g/mono'
+
+// How many more build sessions all machines together have room for.
+export const machineRoom = async (): Promise<number> => (await machineLoads(REPO, true)).loads.filter(canHostSessions).reduce((sum, load) => sum + roomFor(load), 0)
 
 const KNOWN_FOR_MS = 60_000
 export const isDown = async (machine: Machine): Promise<boolean> => (await recentStatus(machine.host, KNOWN_FOR_MS)).state !== 'ok'

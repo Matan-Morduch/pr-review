@@ -3,7 +3,7 @@ import { openAudits } from '../work/buildGate'
 import { planBlock, planReview, REVIEW_PARTS, reviewLine } from '../work/planReview'
 import { commandRunOf } from '../work/runAsYou'
 import { waitingStep } from '../work/task'
-import { STEP_LABEL, staleAfterDesign, unreadDesign, type WorkItem } from '../work/work'
+import { type AtOnce, STEP_LABEL, staleAfterDesign, unreadDesign, type WorkItem } from '../work/work'
 import type { WorkFacts } from './itemWorld'
 import type { Candidate, ChildStage, ItemAction } from './itemTypes'
 import { CHECK_WITHIN_MS } from './stage'
@@ -168,19 +168,47 @@ export const workCandidate = (item: WorkFacts, waitingReviews = 0): Candidate | 
 
 const NO_ROOM = /room for a new session/i
 export const MAX_AUTO_STARTS = 5
+// The lead's run ends before its sessions open, so a slice is only taken for lost a while after.
+const OPEN_GRACE_MS = 10 * 60_000
 
+type Live = WorkItem & { running?: boolean; sessionsOpening?: readonly string[] }
+
+const sessionName = (item: WorkItem, id: string) => `${(item.ticket ?? 'work').toLowerCase()}-${id.toLowerCase()}`
 const lastSessionOf = (item: WorkItem, id: string) => item.sessions?.findLast((session) => session.name.endsWith(`-${id.toLowerCase()}`))
 const canTry = (item: WorkItem, id: string) => (item.launch?.autoStarts?.[id] ?? 0) < MAX_AUTO_STARTS
+const hasPr = (item: WorkItem, id: string) => item.buildMarks?.[id]?.pr != null
 
 export const waitsForRoom = (item: WorkItem, id: string): boolean => item.guided === true && canTry(item, id) && NO_ROOM.test(lastSessionOf(item, id)?.error ?? '')
 
-// What the app may start by itself: slices whose parents are pushed, and those that found no machine with room.
-export const startableSlices = (item: WorkItem): string[] => {
+// Counted as started, yet no session was ever opened for it: nothing builds it.
+export const neverOpened = (item: Live, id: string, now: number = Date.now()): boolean =>
+  item.launch?.mode === 'herdr' &&
+  item.launch.started.includes(id) &&
+  !hasPr(item, id) &&
+  lastSessionOf(item, id) === undefined &&
+  !item.running &&
+  !(item.sessionsOpening ?? []).includes(sessionName(item, id)) &&
+  now - Date.parse(item.launch.at) > OPEN_GRACE_MS
+
+export const reopens = (item: Live, id: string, now: number = Date.now()): boolean => item.guided === true && canTry(item, id) && neverOpened(item, id, now)
+
+// Slices without a pull request whose session is open or opening: they hold a slot.
+export const buildingSlices = (item: Live): string[] =>
+  (item.launch?.started ?? []).filter((id) => {
+    if (hasPr(item, id) || item.buildMarks?.[id]?.state === 'blocked') return false
+    if ((item.sessionsOpening ?? []).includes(sessionName(item, id))) return true
+    const session = lastSessionOf(item, id)
+    return session !== undefined && !session.error
+  })
+
+export const freeSlots = (item: Live, atOnce: AtOnce, room: number): number => (atOnce === 'fit' ? room : Math.max(0, atOnce - buildingSlices(item).length))
+
+// What the app may start by itself: slices whose parents are pushed, those that found no machine with room, and those no session was opened for.
+export const startableSlices = (item: Live, now: number = Date.now()): string[] => {
   if (!item.guided || item.archived || item.launch?.mode !== 'herdr' || planBlock(item) !== null) return []
   const started = item.launch.started
-  const hasPr = (id: string) => item.buildMarks?.[id]?.pr != null
   return item.slices
-    .filter((slice) => !hasPr(slice.id) && (canTry(item, slice.id) && (started.includes(slice.id) ? waitsForRoom(item, slice.id) : slice.dependsOn.every(hasPr))))
+    .filter((slice) => !hasPr(item, slice.id) && canTry(item, slice.id) && (started.includes(slice.id) ? waitsForRoom(item, slice.id) || neverOpened(item, slice.id, now) : slice.dependsOn.every((id) => hasPr(item, id))))
     .map((slice) => slice.id)
 }
 

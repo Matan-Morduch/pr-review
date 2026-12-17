@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MachineLoad } from '../hub/machinePick'
-import { machinesText, MAX_SESSIONS_PER_RUN, placeSession, sessionRequests, sessionsNotice, sliceSessionStates, sliceSessions } from './sessions'
+import { machinesText, MAX_SESSIONS_PER_RUN, openPlaced, placeSession, sessionRequests, sessionsNotice, sliceSessionStates, sliceSessions } from './sessions'
 
 const GB = 1024 ** 3
 const load = (id: string, over: Partial<MachineLoad> = {}): MachineLoad => ({ id, reachable: true, problems: [], cpus: 8, load1: 1, freeMemBytes: 30 * GB, totalMemBytes: 64 * GB, freeDiskBytes: 200 * GB, sessions: 1, herdr: true, checkedAt: '2026-12-13T00:00:00Z', ...over })
@@ -42,6 +42,16 @@ describe('placeSession', () => {
     expect(placeSession('homebox', [load('homebox', { reachable: false, problems: ['does not answer'] }), load('dev-vm')], names)).toEqual({ machine: 'dev-vm', moved: 'homebox is not ready (does not answer)' })
     expect(placeSession('homebox', [load('homebox', { freeMemBytes: GB }), load('dev-vm')], names)).toEqual({ machine: 'dev-vm', moved: 'homebox has too little memory or disk free' })
     expect(placeSession('homebox', [load('homebox', { herdr: false })], names)).toEqual({ machine: null })
+  })
+
+  it('moves off a machine at 100% CPU even when it has memory, to the least busy one', () => {
+    expect(placeSession('dev-vm', [load('dev-vm', { cpuUsed: 1, freeMemBytes: 60 * GB }), load('homebox', { cpuUsed: 0.13 }), load('anchor-mac', { cpuUsed: 0.53 })], names)).toEqual({ machine: 'homebox', moved: 'dev-vm is at 100% CPU, at or above its limit of 90%' })
+  })
+
+  it('moves off a machine used last while another one has room', () => {
+    const mac = { id: 'mac', name: 'MacBook' }
+    expect(placeSession('MacBook', [load('mac', { cpuUsed: 0, last: true }), load('homebox', { cpuUsed: 0.5 })], [...names, mac])).toEqual({ machine: 'homebox', moved: 'MacBook is used last and another machine has room' })
+    expect(placeSession('MacBook', [load('mac', { cpuUsed: 0, last: true }), load('homebox', { cpuUsed: 0.95 })], [...names, mac])).toEqual({ machine: 'mac' })
   })
 })
 
@@ -104,5 +114,41 @@ describe('sliceSessionStates', () => {
 
   it('a session being opened again wins over the one that failed', () => {
     expect(sliceSessionStates(['S1'], [{ name: 'ancr-1-s1', machine: 'anchor-mac', branch: 'b', at, error: 'x' }], ['ancr-1-s1'], 'ANCR-1', names).S1.state).toBe('opening')
+  })
+})
+
+describe('openPlaced', () => {
+  const loads = () => [load('dev-vm', { cpuUsed: 0.2 }), load('homebox', { cpuUsed: 0.4 }), load('anchor-mac', { cpuUsed: 0.6 })]
+
+  it('opens on the placed machine when that works', async () => {
+    const tried: string[] = []
+    expect(await openPlaced(request, loads(), names, async (machine) => (tried.push(machine), {}))).toEqual({ machine: 'homebox' })
+    expect(tried).toEqual(['homebox'])
+  })
+
+  it('tries once more on the next freest machine when the session did not open', async () => {
+    const tried: string[] = []
+    const result = await openPlaced(request, loads(), names, async (machine) => (tried.push(machine), machine === 'homebox' ? { error: 'Claude did not finish starting within 60 s' } : {}))
+    expect(tried).toEqual(['homebox', 'dev-vm'])
+    expect(result).toEqual({ machine: 'dev-vm', moved: 'the first try on homebox failed: Claude did not finish starting within 60 s' })
+  })
+
+  it('says both reasons when the second machine fails too, and tries no third', async () => {
+    const tried: string[] = []
+    const result = await openPlaced(request, loads(), names, async (machine) => (tried.push(machine), { error: `boom on ${machine}` }))
+    expect(tried).toEqual(['homebox', 'dev-vm'])
+    expect(result).toEqual({ machine: 'dev-vm', error: 'boom on dev-vm (the first try on homebox failed too: boom on homebox)' })
+  })
+
+  it('does not try another machine for a problem that is the same everywhere', async () => {
+    const tried: string[] = []
+    const result = await openPlaced(request, loads(), names, async (machine) => (tried.push(machine), { error: 'the branch matan/ancr-1 is not on GitHub; push it first' }))
+    expect(tried).toEqual(['homebox'])
+    expect(result.error).toContain('not on GitHub')
+  })
+
+  it('opens nothing when no machine has room', async () => {
+    const result = await openPlaced(request, [load('homebox', { cpuUsed: 1 })], names, async () => ({}))
+    expect(result).toEqual({ machine: 'homebox', error: 'no machine has herdr running and room for a new session' })
   })
 })

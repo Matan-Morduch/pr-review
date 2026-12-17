@@ -12,6 +12,9 @@ export interface MachineLoad {
   herdr?: boolean
   checkedAt: string
   downSince?: string
+  // From Settings → Machines: no new work at or above this CPU share.
+  ceiling?: number
+  last?: boolean
 }
 
 const GB = 1024 ** 3
@@ -22,14 +25,35 @@ export const isReady = (load: MachineLoad) => load.reachable && load.problems.le
 
 export const cpuBusy = (load: MachineLoad) => load.cpuUsed ?? (load.cpus > 0 ? Math.min(1, load.load1 / load.cpus) : 1)
 
+// A machine near 100% is no place for new work, even without a limit of its own.
+export const DEFAULT_CEILING = 0.9
+const SESSION_MEM = 4 * GB
+const SESSION_CORES = 2
+
 const hasRoom = (load: MachineLoad) => load.freeMemBytes >= MIN_FREE_MEM && (load.freeDiskBytes === null || load.freeDiskBytes >= MIN_FREE_DISK)
 
-const score = (load: MachineLoad) => (load.freeMemBytes / GB) * (1 - cpuBusy(load))
+export const ceilingOf = (load: Pick<MachineLoad, 'ceiling'>) => load.ceiling ?? DEFAULT_CEILING
+
+export const overCeiling = (load: MachineLoad) => cpuBusy(load) >= ceilingOf(load)
+
+export const fits = (load: MachineLoad) => isReady(load) && hasRoom(load) && !overCeiling(load)
+
+// The fuller of processor and memory, 0 to 1: what the machine bars show.
+export const busyShare = (load: MachineLoad) => Math.max(cpuBusy(load), load.totalMemBytes > 0 ? 1 - load.freeMemBytes / load.totalMemBytes : 0)
+
+const freer = (left: MachineLoad, right: MachineLoad) => busyShare(left) - busyShare(right) || right.freeMemBytes - left.freeMemBytes
 
 export const recommendMachine = (loads: MachineLoad[]): string | null => {
-  const fit = loads.filter((load) => isReady(load) && hasRoom(load))
-  if (fit.length === 0) return null
-  return fit.reduce((best, load) => (score(load) > score(best) ? load : best)).id
+  const fit = loads.filter(fits)
+  const first = fit.some((load) => !load.last) ? fit.filter((load) => !load.last) : fit
+  return first.length === 0 ? null : [...first].sort(freer)[0].id
+}
+
+export const roomFor = (load: MachineLoad): number => {
+  if (!fits(load)) return 0
+  const byCpu = Math.floor(((ceilingOf(load) - cpuBusy(load)) * load.cpus) / SESSION_CORES)
+  const byMemory = Math.floor((load.freeMemBytes - MIN_FREE_MEM) / SESSION_MEM) + 1
+  return Math.max(1, Math.min(byCpu, byMemory))
 }
 
 const gb = (bytes: number) => `${Math.round(bytes / GB)} GB`

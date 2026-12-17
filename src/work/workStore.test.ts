@@ -184,9 +184,11 @@ describe('applying a step result', () => {
     expect(server.applyResult(item, 'launch', 'done', '{"started": ["S1"]}', { mode: 'stacked', parallel: 2, slices: ['S1'] }, AT).launch?.goal).toEqual(goal)
   })
 
-  it('launch records the started slices; create-ticket turns an idea into a ticket', () => {
+  it('launch records the slices the lead says it started, all it was told when it says none; create-ticket turns an idea into a ticket', () => {
     const launched = server.applyResult({ ...base(), slices: [] }, 'launch', 'done', '{"started":["S1"]}', { mode: 'herdr', parallel: 3, slices: ['S1', 'F1'] }, AT)
-    expect(launched.launch).toMatchObject({ mode: 'herdr', parallel: 3, started: ['S1', 'F1'] })
+    expect(launched.launch).toMatchObject({ mode: 'herdr', parallel: 3, started: ['S1'] })
+    const unsaid = server.applyResult({ ...base(), slices: [] }, 'launch', 'done', 'Opened both.', { mode: 'herdr', parallel: 'fit', slices: ['S1', 'F1'] }, AT)
+    expect(unsaid.launch).toMatchObject({ parallel: 'fit', started: ['S1', 'F1'] })
     expect(launched.stage).toBe('build')
     const idea = { ...emptyWork('w-def456', 'idea', 'dev-vm', AT) }
     const ticket = server.applyResult(idea, 'create-ticket', 'done', '{"created":"ANCR-9100"}', undefined, AT)

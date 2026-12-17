@@ -3,7 +3,7 @@ import { githubToken } from './store.ts'
 import { COMMON, runRemoteNode } from './vm.ts'
 import { denyRules, policyIsOn, policyOf } from '../src/lib/runPolicy.ts'
 import type { MachineLoad } from '../src/hub/machinePick.ts'
-import { machinesText, type OpenedSession, placeSession, type SessionRequest } from '../src/work/sessions.ts'
+import { machinesText, type OpenedSession, openPlaced, type SessionRequest } from '../src/work/sessions.ts'
 
 const REPO = process.env.PR_REVIEW_DEFAULT_REPO ?? 'anchor-g/mono'
 const LOADS_WAIT_MS = 8_000
@@ -101,20 +101,19 @@ const openEach = async (requests: readonly SessionRequest[], prepare?: (host: st
   const prepared = new Set<string>()
   for (const request of requests) {
     const at = new Date().toISOString()
-    const place = placeSession(request.machine, loads, machines)
-    const machine = machines.find((known) => known.id === place.machine)
-    if (!machine) {
-      opened.push({ name: request.name, machine: request.machine, branch: request.branch, at, error: 'no machine has herdr running and room for a new session' })
-      continue
+    const open = async (id: string): Promise<{ error?: string }> => {
+      const machine = machines.find((known) => known.id === id)
+      if (!machine) return { error: `${id} is not one of the machines` }
+      if (prepare && !prepared.has(machine.host)) {
+        prepared.add(machine.host)
+        await prepare(machine.host).catch((error: unknown) => console.error(`[pr-review] could not prepare ${machine.name} for ${request.name}`, error))
+      }
+      return runRemoteNode<{ path?: string; error?: string }>(OPEN_SCRIPT, { repo: REPO, ...request, deny: policyIsOn(process.env.PR_REVIEW_RUN_POLICY) ? denyRules(policyOf('herdr-session')) : [] }, machine.host, OPEN_TIMEOUT_MS).catch((error: unknown) => ({ error: error instanceof Error ? error.message.split('\n')[0].slice(0, 200) : 'ssh failed' }))
     }
-    if (prepare && !prepared.has(machine.host)) {
-      prepared.add(machine.host)
-      await prepare(machine.host).catch((error: unknown) => console.error(`[pr-review] could not prepare ${machine.name} for ${request.name}`, error))
-    }
-    const result = await runRemoteNode<{ path?: string; error?: string }>(OPEN_SCRIPT, { repo: REPO, ...request, deny: policyIsOn(process.env.PR_REVIEW_RUN_POLICY) ? denyRules(policyOf('herdr-session')) : [] }, machine.host, OPEN_TIMEOUT_MS).catch((error: unknown) => ({ error: error instanceof Error ? error.message.split('\n')[0].slice(0, 200) : 'ssh failed' }))
-    opened.push({ name: request.name, machine: machine.id, branch: request.branch, at, ...(result.error ? { error: result.error } : {}), ...(place.moved ? { moved: place.moved } : {}) })
-    const load = loads.find((known) => known.id === machine.id)
-    if (load && !result.error) Object.assign(load, { sessions: load.sessions + 1, freeMemBytes: Math.max(0, load.freeMemBytes - SESSION_MEMORY) })
+    const placed = await openPlaced(request, loads, machines, open)
+    opened.push({ name: request.name, branch: request.branch, at, ...placed })
+    const load = loads.find((known) => known.id === placed.machine)
+    if (load && !placed.error) Object.assign(load, { sessions: load.sessions + 1, freeMemBytes: Math.max(0, load.freeMemBytes - SESSION_MEMORY) })
   }
   return opened
 }

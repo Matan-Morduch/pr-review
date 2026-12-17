@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cpuBusy, loadSummary, type MachineLoad, recommendMachine } from './machinePick'
+import { cpuBusy, DEFAULT_CEILING, loadSummary, type MachineLoad, recommendMachine, roomFor } from './machinePick'
 
 const GB = 1024 ** 3
 
@@ -65,5 +65,34 @@ describe('how busy the CPU is', () => {
   it('falls back to the load average per core, at most 100%, for a machine that does not report it yet', () => {
     expect(cpuBusy(machine('old', { cpus: 8, load1: 2 }))).toBe(0.25)
     expect(cpuBusy(machine('old', { cpus: 8, load1: 20 }))).toBe(1)
+  })
+})
+
+describe('placing by load, order and CPU limit', () => {
+  it('picks the least busy machine, by CPU or memory, whichever is fuller', () => {
+    expect(recommendMachine([machine('dev-vm', { cpuUsed: 1, freeMemBytes: 60 * GB, totalMemBytes: 64 * GB }), machine('homebox', { cpuUsed: 0.13 }), machine('anchor-mac', { cpuUsed: 0.53 })])).toBe('homebox')
+  })
+
+  it('never places new work on a machine at or near 100% CPU', () => {
+    expect(recommendMachine([machine('dev-vm', { cpuUsed: 0.95, freeMemBytes: 60 * GB, totalMemBytes: 64 * GB })])).toBeNull()
+    expect(DEFAULT_CEILING).toBeLessThan(1)
+  })
+
+  it('never places new work on a machine at or above its own CPU limit', () => {
+    expect(recommendMachine([machine('mac', { cpuUsed: 0.8, ceiling: 0.8 })])).toBeNull()
+    expect(recommendMachine([machine('mac', { cpuUsed: 0.79, ceiling: 0.8 })])).toBe('mac')
+  })
+
+  it('uses a machine marked "use last" only when every other machine is full or down', () => {
+    const mac = machine('mac', { cpuUsed: 0, last: true })
+    expect(recommendMachine([mac, machine('homebox', { cpuUsed: 0.7 })])).toBe('homebox')
+    expect(recommendMachine([mac, machine('homebox', { cpuUsed: 0.99 }), machine('dev-vm', { reachable: false })])).toBe('mac')
+  })
+
+  it('counts how many more sessions fit, never on a full machine', () => {
+    expect(roomFor(machine('full', { cpuUsed: 0.9 }))).toBe(0)
+    expect(roomFor(machine('mac', { cpus: 12, cpuUsed: 0.2, ceiling: 0.8, freeMemBytes: 40 * GB }))).toBe(3)
+    expect(roomFor(machine('tight', { cpus: 16, cpuUsed: 0, freeMemBytes: 9 * GB }))).toBe(2)
+    expect(roomFor(machine('edge', { cpus: 12, cpuUsed: 0.85 }))).toBe(1)
   })
 })

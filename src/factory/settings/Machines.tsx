@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { MachineInfo } from '../../api'
 import { isReady, loadSummary, type MachineLoad, recommendMachine } from '../../hub/machinePick'
+import { type MachineSettings, settingsText } from '../../hub/machineSettings'
 import { checkMachineLoads, useMachines } from '../../lib/machines'
 import { Btn, Group, Label, Pill, Row, showToast, type Tone } from '../ui/kit'
 import { Field, FormSheet, saveOr } from './parts'
@@ -8,17 +9,32 @@ import { Field, FormSheet, saveOr } from './parts'
 const stateOf = (load: MachineLoad | undefined): { tone: Tone; text: string } =>
   !load ? { tone: 'waiting', text: 'checking' } : !load.reachable ? { tone: 'stopped', text: 'no answer' } : isReady(load) ? { tone: 'done', text: 'ready' } : { tone: 'you', text: 'not ready' }
 
-const AddMachine = ({ add, onClose }: { add: (name: string, host: string, team: boolean) => Promise<unknown>; onClose: () => void }) => {
+const OrderAndLimit = ({ settings, change }: { settings: MachineSettings; change: (next: MachineSettings) => void }) => (
+  <>
+    <Field label="Order" note="Used last: work goes here only when every other machine is full or down.">
+      <select aria-label="Order" value={settings.useLast ? 'last' : 'normal'} onChange={(event) => change(event.target.value === 'last' ? { ...settings, useLast: true } : { cpuLimit: settings.cpuLimit })}>
+        <option value="normal">Normal</option>
+        <option value="last">Use last</option>
+      </select>
+    </Field>
+    <Field label="CPU limit %" note="No new work starts while the CPU is at or above this. Leave empty for the usual 90%.">
+      <input aria-label="CPU limit %" type="number" min={10} max={100} step={1} value={settings.cpuLimit ?? ''} placeholder="90" onChange={(event) => change({ ...(settings.useLast ? { useLast: true as const } : {}), ...(event.target.value === '' ? {} : { cpuLimit: Number(event.target.value) }) })} />
+    </Field>
+  </>
+)
+
+const AddMachine = ({ add, onClose }: { add: (name: string, host: string, team: boolean, settings: MachineSettings) => Promise<unknown>; onClose: () => void }) => {
   const [name, setName] = useState('')
   const [host, setHost] = useState('')
   const [team, setTeam] = useState(false)
+  const [settings, setSettings] = useState<MachineSettings>({})
   return (
     <FormSheet
       title="Add a machine"
       saveText="Add"
       canSave={name.trim() !== '' && host.trim() !== ''}
       onSave={async () => {
-        await add(name.trim(), host.trim(), team)
+        await add(name.trim(), host.trim(), team, settings)
         checkMachineLoads(true)
       }}
       onClose={onClose}
@@ -35,6 +51,23 @@ const AddMachine = ({ add, onClose }: { add: (name: string, host: string, team: 
           <option value="team">The team account: reads team designs, investigates alerts</option>
         </select>
       </Field>
+      <OrderAndLimit settings={settings} change={setSettings} />
+    </FormSheet>
+  )
+}
+
+const EditMachine = ({ machine, save, onClose }: { machine: MachineInfo; save: (id: string, settings: MachineSettings) => Promise<unknown>; onClose: () => void }) => {
+  const [settings, setSettings] = useState<MachineSettings>({ ...(machine.useLast ? { useLast: true as const } : {}), ...(machine.cpuLimit === undefined ? {} : { cpuLimit: machine.cpuLimit }) })
+  return (
+    <FormSheet
+      title={`${machine.name}: order and CPU limit`}
+      onSave={async () => {
+        await save(machine.id, settings)
+        checkMachineLoads(false)
+      }}
+      onClose={onClose}
+    >
+      <OrderAndLimit settings={settings} change={setSettings} />
     </FormSheet>
   )
 }
@@ -42,10 +75,11 @@ const AddMachine = ({ add, onClose }: { add: (name: string, host: string, team: 
 export const Machines = () => {
   const machines = useMachines()
   const [adding, setAdding] = useState(false)
+  const [editing, setEditing] = useState<MachineInfo | null>(null)
   useEffect(() => checkMachineLoads(false), [])
   const best = machines.loads ? recommendMachine(machines.loads) : null
   const remove = async (machine: MachineInfo) => {
-    if (await saveOr(machines.remove(machine.id))) showToast(`Removed ${machine.name}.`, { label: 'Undo', run: () => saveOr(machines.add(machine.name, machine.host, machine.account === 'team')) })
+    if (await saveOr(machines.remove(machine.id))) showToast(`Removed ${machine.name}.`, { label: 'Undo', run: () => saveOr(machines.add(machine.name, machine.host, machine.account === 'team', { useLast: machine.useLast, cpuLimit: machine.cpuLimit })) })
   }
   return (
     <>
@@ -77,15 +111,21 @@ export const Machines = () => {
                 <>
                   ssh {machine.host} · {machine.account === 'team' ? 'team account' : 'your account'}
                   {machine.builtIn ? ' · the default' : ''}
+                  {settingsText(machine) && ` · ${settingsText(machine)}`}
                   {load?.reachable && <div>{loadSummary(load)}</div>}
                   {load?.problems.map((problem) => <div key={problem}>{problem}</div>)}
                 </>
               }
               actions={
                 !machine.builtIn && (
-                  <Btn look="ghost" onClick={() => remove(machine)} aria-label={`Remove ${machine.name}`}>
-                    Remove
-                  </Btn>
+                  <>
+                    <Btn look="ghost" onClick={() => setEditing(machine)} aria-label={`Order and CPU limit of ${machine.name}`}>
+                      Edit
+                    </Btn>
+                    <Btn look="ghost" onClick={() => remove(machine)} aria-label={`Remove ${machine.name}`}>
+                      Remove
+                    </Btn>
+                  </>
                 )
               }
             />
@@ -110,6 +150,7 @@ export const Machines = () => {
         />
       </Group>
       {adding && <AddMachine add={machines.add} onClose={() => setAdding(false)} />}
+      {editing && <EditMachine machine={editing} save={machines.setSettings} onClose={() => setEditing(null)} />}
     </>
   )
 }

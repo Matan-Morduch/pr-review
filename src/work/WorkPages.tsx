@@ -49,7 +49,7 @@ import { timeAgo } from '../lib/time'
 import { useRunStream } from '../review/useClaudeRun'
 import { Drawer, HubTopBar } from '../hub/Chrome'
 import { readNewWork, readText, saveNewWork, saveText, WORK_DRAFTS } from './localText'
-import { canOpenStage, cleanLink, firstStep, fixTicketOf, startLinks, investigationState, ticketsOfWork, type DesignBoard, type EvidenceSource, linkKind, type LaunchMode, readySlices, type Slice, stackOrder, STAGES, type StepName, type WorkKind } from './work'
+import { AT_ONCE_CHOICES, type AtOnce, canOpenStage, cleanLink, firstStep, fixTicketOf, startLinks, investigationState, ticketsOfWork, type DesignBoard, type EvidenceSource, linkKind, type LaunchMode, readySlices, type Slice, stackOrder, STAGES, type StepName, type WorkKind } from './work'
 import { type TicketNode, ticketTree } from './ticketTree'
 import { type TaskReport, taskSteps } from './task'
 import { slackHref } from '../lib/slackLink'
@@ -1450,7 +1450,7 @@ const SliceCard = ({ slice, state }: { slice: Slice; state: string }) => (
 const SplitView = ({ item, act, step, run, onReview }: { item: WorkView; act: (work: () => Promise<WorkView>) => Promise<boolean>; step: (body: { step: StepName } & Record<string, unknown>) => unknown; run: ClaudeRun | null; onReview?: () => unknown }) => {
   const [launching, setLaunching] = useState(false)
   const [mode, setMode] = useState<LaunchMode>(item.launch?.mode ?? 'herdr')
-  const [parallel, setParallel] = useState(item.launch?.parallel ?? 2)
+  const [parallel, setParallel] = useState<AtOnce>(item.launch?.parallel ?? 'fit')
   const [spread, setSpread] = useState(item.launch?.spread ?? false)
   const [agents, setAgents] = useState<{ name: string; state: string; machine: string }[] | null>(null)
   const started = item.launch?.started ?? []
@@ -1533,13 +1533,12 @@ const SplitView = ({ item, act, step, run, onReview }: { item: WorkView; act: (w
         )}
         {(mode !== 'stacked' || spread) && (
           <div className="wk-radio">
-            At most
-            {[2, 3, 5].map((count) => (
+            Slices at once
+            {AT_ONCE_CHOICES.map((count) => (
               <label key={count}>
-                <input type="radio" checked={parallel === count} onChange={() => setParallel(count)} /> {count}
+                <input type="radio" checked={parallel === count} onChange={() => setParallel(count)} /> {count === 'fit' ? 'as many as the machines have room for' : count}
               </label>
             ))}
-            at a time
           </div>
         )}
         <p className="muted">
@@ -1563,7 +1562,7 @@ const SplitView = ({ item, act, step, run, onReview }: { item: WorkView; act: (w
               : `Build ${stack.length} slice${stack.length === 1 ? '' : 's'} as a stack`
             : ready.length === 0
               ? 'No slice is ready'
-              : `Start ${ready.slice(0, parallel).map((slice) => slice.id).join(' and ')}`}
+              : `Start ${ready.slice(0, parallel === 'fit' ? ready.length : parallel).map((slice) => slice.id).join(' and ')}`}
         </ActionButton>
         {blocked && <BuildBlocked reason={blocked} />}
       </section>

@@ -244,7 +244,9 @@ export const launchPrompt = (slices: readonly Slice[], mode: LaunchMode, paralle
     : [
         'Step: build.',
         resumeText(already),
-        `Start these slices now: ${slices.map((slice) => `${slice.id} (${slice.title})`).join(', ')}. At most ${parallel} at a time; start the next when one finishes.`,
+        mode === 'herdr'
+          ? `Start these slices now: ${slices.map((slice) => `${slice.id} (${slice.title})`).join(', ')}. Open a session for every one of them: the app already counted the free slots and the machine room, so do not hold any back; it starts the next ones itself when a slot frees up.`
+          : `Start these slices now: ${slices.map((slice) => `${slice.id} (${slice.title})`).join(', ')}. At most ${parallel} at a time; start the next when one finishes.`,
         mode === 'herdr'
           ? `Give each slice its own Claude session in herdr, on the machine you choose from the machines list below. Push your branch first; then write one [session] line per slice, named ${ticket ? ticket.toLowerCase() : 'work'}-<slice id in lower case>, with base your branch (or, for a slice that needs another slice, the pushed branch of that slice, which its pull request then targets) and a prompt holding the slice's tasks and the spec folder and telling it to run speckit-converge until converged and then the polishing-a-branch skill in full before it opens its draft pull request. Then stop: the app opens the sessions and they keep working on their own.`
           : `Use subagents, one worktree per slice. ${SLICE_STAGES} ${SLICE_PROGRESS} ${STAY}`,

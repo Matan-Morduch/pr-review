@@ -1,9 +1,18 @@
 import { useEffect } from 'react'
-import { cpuBusy, isReady, type MachineLoad, recommendMachine } from '../../hub/machinePick'
+import { busyShare, cpuBusy, isReady, type MachineLoad, overCeiling, recommendMachine } from '../../hub/machinePick'
 import { checkMachineLoads, useMachines } from '../../lib/machines'
 
 // The fuller of processor and memory is what decides whether another session fits.
-export const fullness = (load: MachineLoad): number => Math.round(Math.max(cpuBusy(load), load.totalMemBytes > 0 ? 1 - load.freeMemBytes / load.totalMemBytes : 0) * 100)
+export const fullness = (load: MachineLoad): number => Math.round(busyShare(load) * 100)
+
+export const barNote = (load: MachineLoad, full: boolean): string =>
+  [
+    load.sessions === 0 ? 'free' : `${load.sessions} session${load.sessions === 1 ? '' : 's'}`,
+    load.herdr === false ? 'no herdr, so no build sessions' : overCeiling(load) && load.ceiling !== undefined ? `at its CPU limit (${Math.round(cpuBusy(load) * 100)}%)` : full ? 'full' : '',
+    load.last ? 'used last' : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
 const EVERY_MS = 30_000
 
@@ -27,8 +36,16 @@ export const Machines = () => {
               <b>{name}</b>
               <span className="sf-muted">{isReady(load) ? `${percent}%` : 'not ready'}</span>
             </div>
-            {isReady(load) && <meter min={0} max={100} high={85} optimum={0} value={percent} aria-label={`${name} is ${percent}% busy`} />}
-            <span className="sf-muted">{isReady(load) ? [load.sessions === 0 ? 'free' : `${load.sessions} session${load.sessions === 1 ? '' : 's'}`, load.herdr === false ? 'no herdr, so no build sessions' : full ? 'full' : ''].filter(Boolean).join(' · ') : (load.problems[0] ?? 'does not answer')}</span>
+            {isReady(load) && (
+              <span className="sf-bar">
+                <meter min={0} max={100} high={85} optimum={0} value={percent} aria-label={`${name} is ${percent}% busy`} />
+                {load.ceiling !== undefined && <i className="sf-ceiling" style={{ left: `${Math.round(load.ceiling * 100)}%` }} title={`CPU limit ${Math.round(load.ceiling * 100)}%`} />}
+              </span>
+            )}
+            <span className="sf-muted">
+              {isReady(load) ? barNote(load, full) : (load.problems[0] ?? 'does not answer')}
+              {isReady(load) && load.ceiling !== undefined && ` · limit ${Math.round(load.ceiling * 100)}%`}
+            </span>
           </li>
         )
       })}

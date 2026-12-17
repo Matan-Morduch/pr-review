@@ -1,4 +1,4 @@
-import { cpuBusy, isReady, recommendMachine, type MachineLoad } from '../hub/machinePick.ts'
+import { ceilingOf, cpuBusy, fits, isReady, overCeiling, recommendMachine, type MachineLoad } from '../hub/machinePick.ts'
 
 export interface SessionRequest {
   machine: string
@@ -64,21 +64,60 @@ export interface Placement {
   moved?: string
 }
 
+const percent = (share: number) => `${Math.round(share * 100)}%`
+
 export const placeSession = (wanted: string, loads: readonly MachineLoad[], names: readonly NamedMachine[]): Placement => {
   const hosts = loads.filter(canHostSessions)
   const best = recommendMachine(hosts)
   const asked = loads.find((load) => load.id === wanted || names.find((machine) => machine.id === load.id)?.name === wanted)
-  if (asked && hosts.includes(asked) && recommendMachine([asked]) === asked.id) return { machine: asked.id }
+  const othersFit = hosts.some((load) => load !== asked && !load.last && fits(load))
+  if (asked && hosts.includes(asked) && fits(asked) && !(asked.last && othersFit)) return { machine: asked.id }
   if (best === null) return { machine: null }
-  const why = !asked ? `${wanted} is not one of the machines` : !isReady(asked) ? `${wanted} is not ready (${asked.problems[0] ?? 'does not answer'})` : asked.herdr !== true ? `${wanted} has no herdr` : `${wanted} has too little memory or disk free`
+  const why = !asked
+    ? `${wanted} is not one of the machines`
+    : !isReady(asked)
+      ? `${wanted} is not ready (${asked.problems[0] ?? 'does not answer'})`
+      : asked.herdr !== true
+        ? `${wanted} has no herdr`
+        : overCeiling(asked)
+          ? `${wanted} is at ${percent(cpuBusy(asked))} CPU, at or above its limit of ${percent(ceilingOf(asked))}`
+          : fits(asked)
+            ? `${wanted} is used last and another machine has room`
+            : `${wanted} has too little memory or disk free`
   return { machine: best, moved: why }
+}
+
+// Problems that would be the same on any machine, so another one is not tried.
+const SAME_EVERYWHERE = /already runs there|already exists there|not on GitHub/
+export const NO_ROOM_ERROR = 'no machine has herdr running and room for a new session'
+
+export interface Placed {
+  machine: string
+  error?: string
+  moved?: string
+}
+
+export const openPlaced = async (request: SessionRequest, loads: readonly MachineLoad[], names: readonly NamedMachine[], open: (machine: string) => Promise<{ error?: string }>): Promise<Placed> => {
+  const nameOf = (id: string) => names.find((machine) => machine.id === id)?.name ?? id
+  const place = placeSession(request.machine, loads, names)
+  if (place.machine === null) return { machine: request.machine, error: NO_ROOM_ERROR }
+  const moved = place.moved ? { moved: place.moved } : {}
+  const first = await open(place.machine)
+  if (!first.error) return { machine: place.machine, ...moved }
+  const next = SAME_EVERYWHERE.test(first.error) ? null : recommendMachine(loads.filter((load) => load.id !== place.machine && canHostSessions(load)))
+  if (next === null) return { machine: place.machine, error: first.error, ...moved }
+  const second = await open(next)
+  const why = `the first try on ${nameOf(place.machine)} failed`
+  return second.error ? { machine: next, error: `${second.error} (${why} too: ${first.error})` } : { machine: next, moved: `${why}: ${first.error}` }
 }
 
 const loadLine = (load: MachineLoad, name: string) => {
   if (!isReady(load)) return `- ${name}: not usable now (${load.problems[0] ?? 'does not answer'})`
   if (load.herdr !== true) return `- ${name}: no herdr installed, so no sessions there`
+  if (overCeiling(load)) return `- ${name}: full, CPU ${percent(cpuBusy(load))} with a limit of ${percent(ceilingOf(load))}, so no new sessions there`
   const disk = load.freeDiskBytes === null ? '' : `, ${Math.round(load.freeDiskBytes / GB)} GB disk free`
-  return `- ${name}: ${Math.round(load.freeMemBytes / GB)} GB memory free of ${Math.round(load.totalMemBytes / GB)}, CPU ${Math.round(cpuBusy(load) * 100)}% of ${load.cpus} cores${disk}, ${load.sessions} Claude running`
+  const limit = load.ceiling === undefined ? '' : ` (limit ${percent(load.ceiling)})`
+  return `- ${name}: ${Math.round(load.freeMemBytes / GB)} GB memory free of ${Math.round(load.totalMemBytes / GB)}, CPU ${Math.round(cpuBusy(load) * 100)}% of ${load.cpus} cores${limit}${disk}, ${load.sessions} Claude running${load.last ? ', use it only when the others are full' : ''}`
 }
 
 export const machinesText = (loads: readonly MachineLoad[], names: readonly NamedMachine[], opened: readonly OpenedSession[], here: string): string => {
