@@ -7,6 +7,7 @@ export interface UsesByLine {
   byDeclaration: ReadonlyMap<string, TypeUse[]>
   interfacesByMethod: ReadonlyMap<string, TypeImpl[]>
   implementationsByMethod: ReadonlyMap<string, TypeImpl[]>
+  relatedByLine: ReadonlyMap<string, ReadonlySet<string>>
   indexed: ReadonlySet<string> | null
 }
 
@@ -31,25 +32,61 @@ const grouped = <T>(uses: T[], keyOf: (use: T) => string | null): Map<string, T[
   return groups
 }
 
+const isTypeLevel = (impl: TypeImpl) => impl.kind === 'type'
+
+const byRecv = (a: TypeImpl, b: TypeImpl) => a.recv.localeCompare(b.recv) || a.file.localeCompare(b.file) || a.line - b.line
+
+const largerInterfaceFirst = (a: TypeImpl, b: TypeImpl) => (b.methods ?? 0) - (a.methods ?? 0) || a.iface.localeCompare(b.iface) || a.ifaceFile.localeCompare(b.ifaceFile)
+
 export const usesByLine = (uses: TypeUse[], impls: TypeImpl[] = [], indexed: string[] | null = null): UsesByLine => ({
   byLine: grouped(uses, (use) => lineKey(use.file, use.line, use.name)),
   byDeclaration: grouped(uses, (use) => (use.defFile && use.defLine ? lineKey(use.defFile, use.defLine, use.name) : null)),
   interfacesByMethod: grouped(impls, (impl) => lineKey(impl.file, impl.line, impl.name)),
-  implementationsByMethod: grouped(impls, (impl) => lineKey(impl.ifaceFile, impl.ifaceLine, impl.name)),
+  implementationsByMethod: grouped(impls, (impl) => lineKey(impl.ifaceFile, impl.ifaceLine, isTypeLevel(impl) ? impl.iface : impl.name)),
+  relatedByLine: relatedNames(impls),
   indexed: indexed ? new Set(indexed) : null,
 })
 
+const relatedNames = (impls: TypeImpl[]): Map<string, Set<string>> => {
+  const names = new Map<string, Set<string>>()
+  const add = (key: string, name: string) => names.set(key, (names.get(key) ?? new Set<string>()).add(name))
+  for (const impl of impls) {
+    add(`${impl.file}|${impl.line}`, impl.name)
+    add(`${impl.ifaceFile}|${impl.ifaceLine}`, isTypeLevel(impl) ? impl.iface : impl.name)
+  }
+  return names
+}
+
 export const interfacesOf = (index: UsesByLine, file: string, line: number, name: string): TypeImpl[] =>
-  index.interfacesByMethod.get(lineKey(file, line, name)) ?? []
+  [...(index.interfacesByMethod.get(lineKey(file, line, name)) ?? [])].sort(largerInterfaceFirst)
 
 export const implementationsOf = (index: UsesByLine, file: string, line: number, name: string): TypeImpl[] =>
-  index.implementationsByMethod.get(lineKey(file, line, name)) ?? []
+  [...(index.implementationsByMethod.get(lineKey(file, line, name)) ?? [])].sort(byRecv)
+
+const placeOf = (file: string, line: number) => `${file.slice(file.lastIndexOf('/') + 1)}:${line}`
+
+export const implementationLabel = (impl: TypeImpl): string => `${isTypeLevel(impl) ? impl.recv : `${impl.recv}.${impl.name}`} · ${placeOf(impl.file, impl.line)}`
+
+export const interfaceLabel = (impl: TypeImpl): string => `${isTypeLevel(impl) ? impl.iface : `${impl.iface}.${impl.name}`} · ${placeOf(impl.ifaceFile, impl.ifaceLine)}`
+
+export const relatedNamesAt = (index: UsesByLine, file: string, line: number): ReadonlySet<string> | undefined => index.relatedByLine.get(`${file}|${line}`)
+
+const MAX_NOTED = 3
+
+const listed = (names: string[]) => (names.length > MAX_NOTED + 1 ? `${names.slice(0, MAX_NOTED).join(', ')} and ${names.length - MAX_NOTED} more` : names.join(', '))
 
 export const implementsNotes = (index: UsesByLine): Map<string, string> => {
   const notes = new Map<string, string>()
+  const add = (key: string, note: string) => notes.set(key, notes.has(key) ? `${notes.get(key)}; ${note}` : note)
   for (const impls of index.interfacesByMethod.values()) {
     const [first] = impls
-    notes.set(`${first.file}|${first.line}`, `implements ${impls.map((impl) => `${impl.iface}.${impl.name}`).join(', ')}`)
+    const sorted = [...impls].sort((a, b) => a.iface.localeCompare(b.iface))
+    add(`${first.file}|${first.line}`, `implements ${listed(sorted.map((impl) => (isTypeLevel(impl) ? impl.iface : `${impl.iface}.${impl.name}`)))}`)
+  }
+  for (const impls of index.implementationsByMethod.values()) {
+    const [first] = impls
+    if (!isTypeLevel(first)) continue
+    add(`${first.ifaceFile}|${first.ifaceLine}`, `implemented by ${listed([...new Set([...impls].sort(byRecv).map((impl) => impl.recv))])}`)
   }
   return notes
 }

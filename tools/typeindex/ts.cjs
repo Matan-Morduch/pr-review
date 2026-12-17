@@ -191,6 +191,12 @@ const indexProgram = (ts, root, program, changed, deadline) => {
       const implementing = clause.token === ts.SyntaxKind.ImplementsKeyword
       for (const expression of clause.types) {
         const wanted = checker.getTypeAtLocation(expression)
+        const ifaceType = implementing ? declarationOf(resolve(checker.getSymbolAtLocation(expression.expression))) : null
+        const ifaceTypePlace = ifaceType && placeOf(ifaceType)
+        const classPlace = placeOf(cls)
+        if (ifaceTypePlace && classPlace && classPlace.file === file) {
+          found.push({ file, line: classPlace.line, name: recv, recv, iface: ifaceType.name ? ifaceType.name.text : recv, ifaceFile: ifaceTypePlace.file, ifaceLine: ifaceTypePlace.line, kind: 'type', methods: checker.getPropertiesOfType(wanted).length })
+        }
         for (const property of checker.getPropertiesOfType(wanted)) {
           const ifaceDeclaration = (property.declarations || []).find((declaration) => placeOf(declaration))
           if (!ifaceDeclaration) continue

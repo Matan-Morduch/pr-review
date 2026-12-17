@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { TypeUse } from '../api'
+import type { TypeImpl, TypeUse } from '../api'
 import type { DrillTarget } from './sections'
-import { coversFile, describeElsewhere, drillableNames, isTypeIndexedPath, implementationsOf, implementsNotes, interfacesOf, fieldNamesDeclaredIn, keepLinksOf, linkFieldAccess, namesDeclaredOutside, targetsOfUse, useAt, usesByLine, usesOfDeclaration } from './typeIndex'
+import { coversFile, describeElsewhere, drillableNames, isTypeIndexedPath, implementationLabel, implementationsOf, implementsNotes, interfaceLabel, interfacesOf, relatedNamesAt, fieldNamesDeclaredIn, keepLinksOf, linkFieldAccess, namesDeclaredOutside, targetsOfUse, useAt, usesByLine, usesOfDeclaration } from './typeIndex'
 
 const file = 'go/servers/bulk-relationship-drafts/pricing/template-fingerprint.go'
 const use = (line: number, col: number, recv: string, defLine: number): TypeUse => ({ file, line, col, name: 'String', kind: 'method', recv, defFile: file, defLine })
@@ -98,6 +98,56 @@ describe('methods called through an interface', () => {
   it('leads from the interface method to its implementations, and notes the method line', () => {
     expect(implementationsOf(viaInterface, 'cost/cost.go', 746, 'Range').map((found) => found.recv)).toEqual(['pastPriceValues'])
     expect(implementsNotes(viaInterface).get(`${file}|171`)).toBe('implements PricingTypeVisitor.Range')
+  })
+})
+
+describe('interfaces like GoLand: implementations down, the interface up', () => {
+  const ports = 'go/servers/business/ports/ports.go'
+  const repo = 'go/servers/relationships/storage/pg.go'
+  const fake = 'go/servers/relationships/fakes/fake.go'
+  const typeImpl = (recv: string, at: string, line: number, iface: string, ifaceLine: number, methods: number): TypeImpl => ({ file: at, line, name: recv, recv, iface, ifaceFile: ports, ifaceLine, kind: 'type', methods })
+  const methodImpl = (recv: string, at: string, line: number, name: string, iface: string, ifaceLine: number, methods: number): TypeImpl => ({ file: at, line, name, recv, iface, ifaceFile: ports, ifaceLine, methods })
+  const relations = usesByLine(
+    [],
+    [
+      typeImpl('PgRepo', repo, 10, 'RequiredOwnersReader', 20, 1),
+      typeImpl('FakeRepo', fake, 5, 'RequiredOwnersReader', 20, 1),
+      typeImpl('PgRepo', repo, 10, 'OwnersStore', 30, 3),
+      methodImpl('PgRepo', repo, 40, 'RequiredOwnersOfClient', 'RequiredOwnersReader', 21, 1),
+      methodImpl('FakeRepo', fake, 9, 'RequiredOwnersOfClient', 'RequiredOwnersReader', 21, 1),
+      methodImpl('PgRepo', repo, 40, 'RequiredOwnersOfClient', 'OwnersStore', 31, 3),
+    ],
+  )
+
+  it('lists the types that implement an interface from its type name', () => {
+    expect(implementationsOf(relations, ports, 20, 'RequiredOwnersReader').map(implementationLabel)).toEqual(['FakeRepo · fake.go:5', 'PgRepo · pg.go:10'])
+  })
+
+  it('lists the implementing methods from an interface method', () => {
+    expect(implementationsOf(relations, ports, 21, 'RequiredOwnersOfClient').map(implementationLabel)).toEqual(['FakeRepo.RequiredOwnersOfClient · fake.go:9', 'PgRepo.RequiredOwnersOfClient · pg.go:40'])
+  })
+
+  it('goes up from a type or a method to its interfaces, the larger interface first', () => {
+    expect(interfacesOf(relations, repo, 10, 'PgRepo').map(interfaceLabel)).toEqual(['OwnersStore · ports.go:30', 'RequiredOwnersReader · ports.go:20'])
+    expect(interfacesOf(relations, repo, 40, 'RequiredOwnersOfClient').map(interfaceLabel)).toEqual(['OwnersStore.RequiredOwnersOfClient · ports.go:31', 'RequiredOwnersReader.RequiredOwnersOfClient · ports.go:21'])
+  })
+
+  it('links the names on both ends of every relation, so the interface method line is clickable', () => {
+    expect([...(relatedNamesAt(relations, ports, 21) ?? [])]).toEqual(['RequiredOwnersOfClient'])
+    expect([...(relatedNamesAt(relations, repo, 10) ?? [])]).toEqual(['PgRepo'])
+    expect(relatedNamesAt(relations, ports, 22)).toBeUndefined()
+  })
+
+  it('marks the interface line with its implementations and the type line with its interfaces', () => {
+    const notes = implementsNotes(relations)
+    expect(notes.get(`${ports}|20`)).toBe('implemented by FakeRepo, PgRepo')
+    expect(notes.get(`${repo}|10`)).toBe('implements OwnersStore, RequiredOwnersReader')
+    expect(notes.get(`${repo}|40`)).toBe('implements OwnersStore.RequiredOwnersOfClient, RequiredOwnersReader.RequiredOwnersOfClient')
+  })
+
+  it('shortens a long list of implementations in the mark', () => {
+    const many = usesByLine([], ['A', 'B', 'C', 'D', 'E'].map((recv, position) => typeImpl(recv, repo, position + 1, 'Wide', 50, 1)))
+    expect(implementsNotes(many).get(`${ports}|50`)).toBe('implemented by A, B, C and 2 more')
   })
 })
 

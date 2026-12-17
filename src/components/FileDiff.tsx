@@ -160,8 +160,8 @@ export const DiffStat = ({ additions, deletions }: { additions: number; deletion
   )
 }
 
-export const CodeLine = ({ line, html }: { line: DiffLine; html: string | undefined }) => (
-  <code className="code">
+export const CodeLine = ({ line, html, note }: { line: DiffLine; html: string | undefined; note?: string }) => (
+  <code className="code" data-note={note}>
     <span className="sign">{SIGN[line.kind]}</span>
     <span className="code-inner" dangerouslySetInnerHTML={{ __html: html ?? escapeHtml(line.text) }} />
   </code>
@@ -661,7 +661,6 @@ export const FileDiff = memo(function FileDiff({
                 key={flash?.key === line.key ? `flash${flash.nonce}` : undefined}
                 className={`diff-row diff-${line.kind}${row.viewed ? ' diff-viewed' : ''}${isAgain ? ' diff-again' : ''}${selecting && !isAgain ? ` selecting-${drag.mode}` : ''}${flash?.key === line.key ? ' diff-flash' : ''}`}
                 data-idx={line.idx}
-                data-note={line.kind === 'del' ? undefined : drill?.noteAt(file.path, line.newNo)}
                 data-again={isAgain ? '' : undefined}
               >
                 {isAgain ? (
@@ -689,7 +688,7 @@ export const FileDiff = memo(function FileDiff({
                     <span className="num">{line.newNo ?? ''}</span>
                   </div>
                 )}
-                <CodeLine line={line} html={htmlOf(line)} />
+                <CodeLine line={line} html={htmlOf(line)} note={line.kind === 'del' ? undefined : drill?.noteAt(file.path, line.newNo)} />
                 {(foldedThreads.length > 0 || foldedComments.length > 0) && (
                   <span className="row-threads">
                     {foldedThreads.map((thread) => (
