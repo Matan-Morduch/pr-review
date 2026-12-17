@@ -55,6 +55,25 @@ describe('the load script lists the Claude sessions of a machine', () => {
     expect(load.claude).toEqual([expect.objectContaining({ pid: 900005, sessionId: ID, state: 'unknown' })])
   })
 
+  it('sends the last name given with /rename, and nothing else of the transcript', () => {
+    const transcript = (home: string, cwd: string, id: string, lines: Record<string, unknown>[]) => {
+      const folder = path.join(home, '.claude', 'projects', cwd.replace(/[^A-Za-z0-9]/g, '-'))
+      mkdirSync(folder, { recursive: true })
+      writeFileSync(path.join(folder, `${id}.jsonl`), lines.map((line) => JSON.stringify({ sessionId: id, ...line })).join('\n') + '\n')
+    }
+    const load = loadOf((home) => {
+      const cwd = path.join(home, 'vault')
+      session(home, 900011, { sessionId: ID, cwd, status: 'idle' })
+      transcript(home, cwd, ID, [{ type: 'user', message: { content: 'secret prompt' } }, { type: 'custom-title', customTitle: 'First name' }, { type: 'ai-title', aiTitle: 'secret guess' }, { type: 'custom-title', customTitle: 'Vault cleanup' }])
+      session(home, 900012, { sessionId: RESUMED, cwd, status: 'idle', name: 'Named here', nameSource: 'user' })
+      session(home, 900013, { sessionId: FORKED, cwd, status: 'idle', name: 'secret auto name', nameSource: 'auto' })
+      transcript(home, cwd, FORKED, [{ type: 'ai-title', aiTitle: 'secret guess' }])
+    })
+    const nameOf = Object.fromEntries((load.claude ?? []).map((found) => [found.pid, found.name]))
+    expect(nameOf).toEqual({ 900011: 'Vault cleanup', 900012: 'Named here', 900013: null })
+    expect(JSON.stringify(load)).not.toMatch(/secret/i)
+  })
+
   it('has an empty list on a machine without Claude', () => {
     expect(loadOf(() => undefined)).toMatchObject({ sessions: 0, claude: [] })
   })

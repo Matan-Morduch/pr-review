@@ -322,18 +322,23 @@ transcript('dev-vm', target(14737).cwd, uuid('pr-14737'), [
 ])
 
 // The Claude sessions open on each made-up machine: the session files Claude Code writes, which the fake ps lists (sandbox/bin/ps.mjs).
-const claudeSession = (host, pid, { id, cwd, status, startedMin, idleMin = 0 }) => {
+// A name given with /rename is a custom-title line in the session's transcript.
+const claudeSession = (host, pid, { id, cwd, status, startedMin, idleMin = 0, renamed }) => {
   const folder = path.join(root, 'home', host, '.claude', 'sessions')
   mkdirSync(folder, { recursive: true })
   const at = (minutes) => Date.parse(ago(minutes * MIN))
   writeFileSync(path.join(folder, `${pid}.json`), JSON.stringify({ pid, sessionId: id, cwd, startedAt: at(startedMin), kind: 'interactive', status, updatedAt: at(idleMin), statusUpdatedAt: at(idleMin) }))
+  if (!renamed) return
+  const projects = path.join(root, 'home', host, '.claude', 'projects', cwd.replace(/[^A-Za-z0-9]/g, '-'))
+  mkdirSync(projects, { recursive: true })
+  appendFileSync(path.join(projects, `${id}.jsonl`), `${JSON.stringify({ type: 'custom-title', customTitle: renamed, sessionId: id })}\n`)
 }
 claudeSession('dev-vm', 41001, { id: uuid('pr-14737'), cwd: target(14737).cwd, status: 'busy', startedMin: 40 })
-claudeSession('dev-vm', 41002, { id: uuid('w-aaaa00005737'), cwd: path.join(root, 'home', 'dev-vm', 'pr-review-work', 'w-aaaa00005737'), status: 'idle', startedMin: 2 * 24 * 60, idleMin: 3 * 60 })
+claudeSession('dev-vm', 41002, { id: uuid('w-aaaa00005737'), cwd: path.join(root, 'home', 'dev-vm', 'pr-review-work', 'w-aaaa00005737'), status: 'idle', startedMin: 2 * 24 * 60, idleMin: 3 * 60, renamed: 'Return flow lead' })
 claudeSession('dev-vm', 41003, { id: uuid('herdr-ancr-5737-s4'), cwd: path.join(root, 'home', 'dev-vm', 'pr-review-work', 'sessions', 'ancr-5737-s4'), status: 'idle', startedMin: 26 * 60, idleMin: 20 })
-claudeSession('dev-vm', 41004, { id: uuid('outside-notes'), cwd: path.join(root, 'home', 'dev-vm', 'notes'), status: 'idle', startedMin: 5 * 24 * 60, idleMin: 2 * 24 * 60 })
+claudeSession('dev-vm', 41004, { id: uuid('outside-notes'), cwd: path.join(root, 'home', 'dev-vm', 'notes'), status: 'idle', startedMin: 5 * 24 * 60, idleMin: 2 * 24 * 60, renamed: 'Weekly notes' })
 claudeSession('homebox', 42001, { id: uuid('pr-14740'), cwd: `${root}/home/homebox/wt/14740`, status: 'idle', startedMin: 7 * 60, idleMin: 50 })
-claudeSession('homebox', 42002, { id: uuid('outside-side'), cwd: path.join(root, 'home', 'homebox', 'side-project'), status: 'busy', startedMin: 15 })
+claudeSession('homebox', 42002, { id: uuid('outside-side'), cwd: path.join(root, 'home', 'homebox', 'side-project'), status: 'busy', startedMin: 15, renamed: 'Side project spike' })
 claudeSession('anchor-mac', 43001, { id: uuid('w-aaaa000a1e27'), cwd: path.join(root, 'home', 'anchor-mac', 'pr-review-work', 'w-aaaa000a1e27'), status: 'busy', startedMin: 12 })
 
 save('herdr.json', { 'dev-vm': [{ name: 'ancr-5737-s4', agent: 'claude', agent_status: 'blocked', pane_id: 'p-1', workspace_label: 'ancr-5737-s4', terminal_title_stripped: 'Keep the return button on cancelled invoices?' }] })

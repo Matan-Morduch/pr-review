@@ -12,6 +12,8 @@ export interface ClaudeProcess {
   upSeconds: number | null
   lastAt: string | null
   cpu: number | null
+  // The name given with /rename; only this, never the transcript, leaves the machine.
+  name?: string | null
 }
 
 // A session the app started or picked, and the page it belongs to. A folder starting with `~/` is read from the home folder of any machine.
@@ -41,6 +43,7 @@ export interface SessionRow {
   upSeconds: number | null
   lastAt: string | null
   cpu: number | null
+  name?: string | null
   app: AppSession | null
 }
 
@@ -94,7 +97,7 @@ export const matchSessions = (live: readonly ClaudeProcess[], known: readonly Kn
       const placed = !named && process.cwd ? byFolder(process.cwd, known, machine) : null
       const record = named ?? placed
       const app = record ? appOf(record) : process.cwd ? byPlace(process.cwd, repos) : null
-      return { pid: process.pid, sessionId: process.sessionId, folder: process.cwd, branch: process.branch, state: process.state, upSeconds: process.upSeconds, lastAt: process.lastAt, cpu: process.cpu, app }
+      return { pid: process.pid, sessionId: process.sessionId, folder: process.cwd, branch: process.branch, state: process.state, upSeconds: process.upSeconds, lastAt: process.lastAt, cpu: process.cpu, name: process.name ?? null, app }
     })
     .sort(order)
 
@@ -117,14 +120,23 @@ const stateText = (row: SessionRow, now: number) => {
 
 export interface SessionLine {
   title: string
+  // The /rename name of an app session, shown beside its title.
+  name: string | null
+  outside: boolean
   detail: string
   href: string | null
+  resume: string | null
 }
+
+const shellQuote = (text: string) => `'${text.replace(/'/g, `'\\''`)}'`
+
+// `claude --resume` finds a session only from the folder it started in.
+const resumeCommand = (row: SessionRow): string | null => (row.sessionId ? `${row.folder ? `cd ${shellQuote(row.folder)} && ` : ''}claude --resume ${row.sessionId}` : null)
 
 export const sessionLine = (row: SessionRow, now: number, nameOf: (ticket: string) => string = () => ''): SessionLine => {
   const project = row.app?.ticket ? nameOf(row.app.ticket) || row.app.ticket : null
   const about = row.app && [project && !row.app.title.includes(project) ? project : null, row.app.title].filter(Boolean).join(' › ')
-  const title = row.app ? (about ? `${row.app.what}: ${about}` : row.app.what) : 'Outside the app'
+  const title = row.app ? (about ? `${row.app.what}: ${about}` : row.app.what) : row.name || 'Outside the app'
   const detail = [
     stateText(row, now),
     row.upSeconds !== null && `up ${ageText(row.upSeconds)}`,
@@ -135,7 +147,7 @@ export const sessionLine = (row: SessionRow, now: number, nameOf: (ticket: strin
   ]
     .filter(Boolean)
     .join(' · ')
-  return { title, detail, href: row.app?.href ?? null }
+  return { title, name: row.app ? (row.name ?? null) : null, outside: row.app === null, detail, href: row.app?.href ?? null, resume: resumeCommand(row) }
 }
 
 export const sessionsSummary = (rows: readonly SessionRow[]): string => {

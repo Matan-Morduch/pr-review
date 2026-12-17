@@ -86,7 +86,7 @@ describe('the line of one session', () => {
 
   it('says what an app session is, its short id, folder, branch, state and age', () => {
     const line = sessionLine({ pid: 5, sessionId: ID, folder: '/home/matan/pr-review-worktrees/app-7', branch: 'fix-it', state: 'running', upSeconds: 2 * 3600 + 60, lastAt: null, cpu: 3.4, app }, now)
-    expect(line).toEqual({ title: 'PR session: #7 Fix it', detail: 'Running · up 2 h 1 min · CPU 3% · 9a26c320 · ~/pr-review-worktrees/app-7 · fix-it', href: '?pr=acme%2Fapp%237' })
+    expect(line).toEqual({ title: 'PR session: #7 Fix it', name: null, outside: false, detail: 'Running · up 2 h 1 min · CPU 3% · 9a26c320 · ~/pr-review-worktrees/app-7 · fix-it', href: '?pr=acme%2Fapp%237', resume: `cd '/home/matan/pr-review-worktrees/app-7' && claude --resume ${ID}` })
   })
 
   it('names the project of an app session by the name it is known by', () => {
@@ -96,11 +96,30 @@ describe('the line of one session', () => {
 
   it('shows a session outside the app plainly, with its folder, and no link', () => {
     const line = sessionLine({ pid: 5, sessionId: null, folder: '/Users/matan/Desktop/notes', branch: null, state: 'idle', upSeconds: 3 * 86400, lastAt: '2026-12-18T09:30:00Z', cpu: 0, app: null }, now)
-    expect(line).toEqual({ title: 'Outside the app', detail: 'Idle for 30 min · up 3 days · ~/Desktop/notes', href: null })
+    expect(line).toEqual({ title: 'Outside the app', name: null, outside: true, detail: 'Idle for 30 min · up 3 days · ~/Desktop/notes', href: null, resume: null })
   })
 
   it('says the folder is unknown when the machine could not tell', () => {
     expect(sessionLine({ pid: 5, sessionId: null, folder: null, branch: null, state: 'unknown', upSeconds: 40, lastAt: null, cpu: null, app: null }, now).detail).toBe('up 40 s · folder unknown')
+  })
+})
+
+describe('the name and the resume command of a session', () => {
+  const now = Date.parse('2026-12-18T10:00:00Z')
+  const base = { pid: 5, sessionId: ID, folder: "/Users/m/it's here", branch: null, state: 'idle' as const, upSeconds: null, lastAt: null, cpu: null }
+
+  it('titles a session outside the app by the name you gave it', () => {
+    expect(sessionLine({ ...base, name: 'Vault cleanup', app: null }, now)).toMatchObject({ title: 'Vault cleanup', name: null, outside: true })
+  })
+
+  it('keeps the title of an app session and shows its name beside it', () => {
+    expect(sessionLine({ ...base, name: 'my slice', app: { what: 'Lead', title: 'Bulk', ticket: null, href: '?work=w-1' } }, now)).toMatchObject({ title: 'Lead: Bulk', name: 'my slice', outside: false })
+  })
+
+  it('resumes from the folder the session started in, with the full id, quoted for the shell', () => {
+    expect(sessionLine({ ...base, app: null }, now).resume).toBe(`cd '/Users/m/it'\\''s here' && claude --resume ${ID}`)
+    expect(sessionLine({ ...base, folder: null, app: null }, now).resume).toBe(`claude --resume ${ID}`)
+    expect(sessionLine({ ...base, sessionId: null, app: null }, now).resume).toBeNull()
   })
 })
 
