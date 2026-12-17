@@ -58,7 +58,9 @@ await scene('Save does exactly that', async () => {
 })
 
 await scene('Daily limits and work hours, for all projects', async () => {
+  await see('No daily limit', table)
   await table.getByRole('button', { name: 'Change' }).click()
+  await page.getByRole('switch', { name: 'Limit Autopilot per day' }).click()
   await page.getByLabel('Runs per day').fill('80')
 })
 

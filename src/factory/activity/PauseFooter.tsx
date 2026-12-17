@@ -1,3 +1,4 @@
+import type { Limits } from '../autopilot'
 import { call, useResource } from '../shell/api'
 import { Btn } from '../ui/kit'
 import { pauseText } from './activityView'
@@ -6,7 +7,7 @@ import { tried } from './parts'
 export interface AutopilotAnswer {
   paused: string | null
   limit: { reached: 'cap' | 'budget' } | null
-  limits: { runsPerDay: number; budgetPerDay: number }
+  limits: Limits
   today: { runs: number; cost: number }
 }
 

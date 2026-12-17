@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { type ActionId, ACTIONS, cleanLevels, decide, type DecideContext, type Decision, headerText, type Level, levelsOfToday, newLevels, START_LIMITS } from './autopilot'
+import { type ActionId, ACTIONS, cleanLevels, decide, type DecideContext, type Decision, headerText, type Level, levelsOfToday, limitReached, limitsWords, newLevels, NO_LIMITS, START_LIMITS } from './autopilot'
 
-const context = (level: Partial<Record<ActionId, Level>> = {}, over: Partial<DecideContext> = {}): DecideContext => ({ policy: { on: true, levels: { ...newLevels(), ...level } }, paused: false, today: { runs: 0, cost: 0 }, limits: START_LIMITS, ...over })
+const context = (level: Partial<Record<ActionId, Level>> = {}, over: Partial<DecideContext> = {}): DecideContext => ({ policy: { on: true, levels: { ...newLevels(), ...level } }, paused: false, today: { runs: 0, cost: 0 }, limits: OLD_LIMITS, ...over })
+const OLD_LIMITS = { runsPerDay: 60, budgetPerDay: 40 }
 const off = { on: false, levels: newLevels() }
 const full = { runs: 60, cost: 0 }
 const RUN: Decision = { do: 'run' }
@@ -60,6 +61,26 @@ describe('decide', () => {
     ['the next slices start by itself when set so, with the switch off too', 'next-slices', context({ 'next-slices': 'self' }, { policy: { on: false, levels: { ...newLevels(), 'next-slices': 'self' } } }), RUN],
     ['the next slices count towards the daily cap', 'next-slices', context({ 'next-slices': 'self' }, { today: full }), skip('cap')],
     ['the next slices set to never wait for your click', 'next-slices', context({ 'next-slices': 'never' }), skip('never')],
+    ['no limit never stops a run', 'investigate', context({}, { today: { runs: 10_000, cost: 10_000 }, limits: NO_LIMITS }), RUN],
     ['what you clicked needs no second yes', 'move', context({ move: 'ask' }, { clicked: true, today: full, policy: off }), RUN],
   ])('%s', (_name, action, given, expected) => expect(decide(action, given)).toEqual(expected))
+})
+
+describe('daily limits', () => {
+  it('starts with no limit', () => expect(START_LIMITS).toEqual(NO_LIMITS))
+
+  it('never reaches no limit, and still reaches an old limit', () => {
+    expect(limitReached({ runs: 10_000, cost: 10_000 }, NO_LIMITS)).toBeNull()
+    expect(limitReached({ runs: 60, cost: 0 }, OLD_LIMITS)).toBe('cap')
+    expect(limitReached({ runs: 3, cost: 40 }, OLD_LIMITS)).toBe('budget')
+    expect(limitReached({ runs: 59, cost: 39 }, OLD_LIMITS)).toBeNull()
+    expect(limitReached({ runs: 10_000, cost: 40 }, { runsPerDay: null, budgetPerDay: 40 })).toBe('budget')
+  })
+
+  it('says the limits in words', () => {
+    expect(limitsWords(NO_LIMITS)).toBe('No daily limit')
+    expect(limitsWords(OLD_LIMITS)).toBe('Daily limits · 60 runs, $40')
+    expect(limitsWords({ runsPerDay: 60, budgetPerDay: null })).toBe('Daily limits · 60 runs, any cost')
+    expect(limitsWords({ runsPerDay: null, budgetPerDay: 40 })).toBe('Daily limits · any runs, $40')
+  })
 })

@@ -34,7 +34,7 @@ await scene('Activity shows what runs, what waits and what today cost', async ()
   await go('/?at=inbox')
   await activityLink.click()
   await see(/^Running$/)
-  for (const label of [/^Queued/, /^Autopilot runs · of 60/, /^Cost · of \$40/]) await see(label)
+  for (const label of [/^Queued/, /^Autopilot runs today/, /^Cost today/]) await see(label)
   await see('Autopilot on')
   await section('Now').waitFor()
   // CI of today: the minutes are the value, what waits is beside the label.

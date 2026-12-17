@@ -186,15 +186,17 @@ const watch = () => {
 }
 registerTimer({ name: 'watchdog', label: 'Watchdog', everyMs: 60_000, safety: 'harmless', run: watch })
 
-const numberIn = (value: unknown, low: number, high: number, before: number, what: string): number => {
+const numberIn = (value: unknown, low: number, high: number, before: number | null, what: string): number | null => {
   if (value === undefined) return before
+  if (value === null) return null
   if (typeof value !== 'number' || !Number.isFinite(value) || value < low || value > high) throw new HttpError(400, `${what}: use a number from ${low} to ${high}`)
   return value
 }
 
 export const cleanLimits = (value: unknown, before: Limits): Limits => {
   const given = (value ?? {}) as Partial<Record<keyof Limits, unknown>>
-  return { runsPerDay: Math.round(numberIn(given.runsPerDay, 0, 1000, before.runsPerDay, 'Runs a day')), budgetPerDay: numberIn(given.budgetPerDay, 0, 10_000, before.budgetPerDay, 'Budget a day') }
+  const runs = numberIn(given.runsPerDay, 0, 1000, before.runsPerDay, 'Runs a day')
+  return { runsPerDay: runs === null ? null : Math.round(runs), budgetPerDay: numberIn(given.budgetPerDay, 0, 10_000, before.budgetPerDay, 'Budget a day') }
 }
 
 export const cleanHours = (value: unknown, before: WorkHours): WorkHours => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Job } from '../hub/jobs'
-import { type ActionId, type Level, levelsOfToday, newLevels, START_LIMITS } from './autopilot'
+import { type ActionId, type Level, levelsOfToday, newLevels } from './autopilot'
 import { candidatesOf, failedChecksOf, featureCheckBusy, planOf, previewText, type ProjectFacts } from './autopilotWork'
 
 const NOW = Date.parse('2026-12-13T12:00:00.000Z')
@@ -11,7 +11,7 @@ const bug = (id: string, over: Partial<ProjectFacts['bugs'][number]> = {}) => ({
 const facts = (over: Partial<ProjectFacts> = {}): ProjectFacts => ({ project: 'ANCR-1', bugs: [], rollouts: [], holds: {}, holdsEnded: {}, fullstack: 'Dana', jobs: [], watching: true, now: NOW, ...over })
 const keys = (over: Partial<ProjectFacts>) => candidatesOf(facts(over)).map((candidate) => `${candidate.action} ${candidate.title}`)
 const sure = (area: string) => ({ result: { area, sure: true, summary: 'It rounds' } })
-const context = (levels: Partial<Record<ActionId, Level>> = {}, over = {}) => ({ policy: { on: true, levels: { ...newLevels(), ...levels } }, paused: false, today: { runs: 0, cost: 0 }, limits: START_LIMITS, ...over })
+const context = (levels: Partial<Record<ActionId, Level>> = {}, over = {}) => ({ policy: { on: true, levels: { ...newLevels(), ...levels } }, paused: false, today: { runs: 0, cost: 0 }, limits: { runsPerDay: 60, budgetPerDay: 40 }, ...over })
 const check = (pr: string, fixed: boolean | null, over: Partial<Job> = {}) => job('verify', `#${pr}`, { input: { bugs: 'ANCR-9', pr }, result: { fixed, detail: 'It still rounds up' }, ...over })
 
 describe('candidatesOf', () => {

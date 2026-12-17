@@ -55,11 +55,13 @@ export const cleanLevels = (value: unknown, before: Levels): Levels => {
   return levelsFrom((row) => row.levels.find((level) => level === given[row.id]) ?? (row.levels.includes(before[row.id]) ? before[row.id] : row.start))
 }
 
+// null is no limit.
 export interface Limits {
-  runsPerDay: number
-  budgetPerDay: number
+  runsPerDay: number | null
+  budgetPerDay: number | null
 }
-export const START_LIMITS: Limits = { runsPerDay: 60, budgetPerDay: 40 }
+export const NO_LIMITS: Limits = { runsPerDay: null, budgetPerDay: null }
+export const START_LIMITS: Limits = NO_LIMITS
 export const MAX_TRIES = 3
 
 export interface DayCount {
@@ -68,7 +70,11 @@ export interface DayCount {
 }
 
 export type LimitReached = 'cap' | 'budget' | null
-export const limitReached = (today: DayCount, limits: Limits): LimitReached => (today.runs >= limits.runsPerDay ? 'cap' : today.cost >= limits.budgetPerDay ? 'budget' : null)
+export const limitReached = (today: DayCount, limits: Limits): LimitReached =>
+  limits.runsPerDay !== null && today.runs >= limits.runsPerDay ? 'cap' : limits.budgetPerDay !== null && today.cost >= limits.budgetPerDay ? 'budget' : null
+export const hasLimit = (limits: Limits): boolean => limits.runsPerDay !== null || limits.budgetPerDay !== null
+export const limitsWords = (limits: Limits): string =>
+  hasLimit(limits) ? `Daily limits · ${limits.runsPerDay ?? 'any'} runs, ${limits.budgetPerDay === null ? 'any cost' : `$${limits.budgetPerDay}`}` : 'No daily limit'
 
 export interface DecideContext {
   policy: Policy

@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react'
-import { type ActionId, ACTIONS, headerText, type Level, type Levels, type Limits } from './autopilot'
+import { type ActionId, ACTIONS, hasLimit, headerText, type Level, type Levels, type Limits, limitsWords, NO_LIMITS } from './autopilot'
 import { changesOf, type PolicyDraft, readDraft, withLevel, writeDraft } from './autopilotDraft'
 import type { RowRecord } from './autopilotRecord'
 import { STANDALONE } from './autopilotWork'
@@ -30,17 +30,18 @@ const daysText = (days: number[]): string => {
 
 const reasonOf = (failure: unknown) => (failure instanceof Error ? failure.message : String(failure))
 
-export const limitsText = ({ limits }: Pick<AutopilotStatus, 'limits'>): string => `Daily limits · ${limits.runsPerDay} runs, $${limits.budgetPerDay}`
+export const limitsText = ({ limits }: Pick<AutopilotStatus, 'limits'>): string => limitsWords(limits)
 export const hoursText = (hours: WorkHours): string => `Messages leave ${daysText(hours.days)}, ${hours.from} to ${hours.to}`
 
 export const LimitsSheet = ({ status, onSaved, onClose }: { status: AutopilotStatus; onSaved: (next: AutopilotStatus) => void; onClose: () => void }) => {
-  const [runs, setRuns] = useState(String(status.limits.runsPerDay))
-  const [budget, setBudget] = useState(String(status.limits.budgetPerDay))
+  const [limited, setLimited] = useState(hasLimit(status.limits))
+  const [runs, setRuns] = useState(String(status.limits.runsPerDay ?? 60))
+  const [budget, setBudget] = useState(String(status.limits.budgetPerDay ?? 40))
   const [hours, setHours] = useState(status.workHours)
   const [problem, setProblem] = useState<string | null>(null)
   const id = useId()
   const save = () =>
-    call<AutopilotStatus>('/autopilot', { limits: { runsPerDay: Number(runs), budgetPerDay: Number(budget) }, workHours: { days: hours.days, from: hours.from, to: hours.to } }, 'PUT').then(
+    call<AutopilotStatus>('/autopilot', { limits: limited ? { runsPerDay: Number(runs), budgetPerDay: Number(budget) } : NO_LIMITS, workHours: { days: hours.days, from: hours.from, to: hours.to } }, 'PUT').then(
       (next) => {
         onSaved(next)
         onClose()
@@ -63,17 +64,22 @@ export const LimitsSheet = ({ status, onSaved, onClose }: { status: AutopilotSta
         </>
       }
     >
-      <div className="sf-muted">For runs Autopilot starts by itself. Build slices and runs you start do not count. Reaching either one pauses Autopilot until midnight and puts one item in your Inbox.</div>
-      <div className="apt-fields">
-        <label className="sf-field" htmlFor={`${id}-runs`}>
-          Runs per day
-          <input id={`${id}-runs`} type="number" min={0} max={1000} value={runs} onChange={(event) => setRuns(event.target.value)} />
-        </label>
-        <label className="sf-field" htmlFor={`${id}-budget`}>
-          Budget per day, in dollars
-          <input id={`${id}-budget`} type="number" min={0} max={10000} value={budget} onChange={(event) => setBudget(event.target.value)} />
-        </label>
-      </div>
+      <Row title="Limit Autopilot per day" detail={limited ? 'Reaching a limit pauses Autopilot until midnight' : 'No limit. Autopilot never pauses for runs or cost'} actions={<Switch on={limited} label="Limit Autopilot per day" onChange={setLimited} />} />
+      {limited && (
+        <>
+          <div className="sf-muted">For runs Autopilot starts by itself. Build slices and runs you start do not count. Reaching either one pauses Autopilot until midnight and puts one item in your Inbox.</div>
+          <div className="apt-fields">
+            <label className="sf-field" htmlFor={`${id}-runs`}>
+              Runs per day
+              <input id={`${id}-runs`} type="number" min={0} max={1000} value={runs} onChange={(event) => setRuns(event.target.value)} />
+            </label>
+            <label className="sf-field" htmlFor={`${id}-budget`}>
+              Budget per day, in dollars
+              <input id={`${id}-budget`} type="number" min={0} max={10000} value={budget} onChange={(event) => setBudget(event.target.value)} />
+            </label>
+          </div>
+        </>
+      )}
       <div className="sf-muted">Messages Autopilot writes to people leave only inside these hours ({hours.zone}).</div>
       <div className="sf-chips" role="group" aria-label="Work days">
         {DAYS.map((name, day) => (
