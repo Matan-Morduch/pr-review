@@ -18,4 +18,9 @@ describe('sessionWords', () => {
     expect(sessionWords({ ...free, hasSession: false })).toBe('Claude · no session')
     expect(sessionWords({ ...free, hasSession: false, loading: true })).toBe('Claude · …')
   })
+
+  it('says a run of its own is working when there is no session, and where', () => {
+    expect(sessionWords({ ...free, hasSession: false, machine: 'dev-vm', sideRun: 'writing the walkthrough' })).toBe('Claude · writing the walkthrough on dev-vm')
+    expect(sessionWords({ ...free, hasSession: false, loading: true, sideRun: 'writing the walkthrough' })).toBe('Claude · …')
+  })
 })

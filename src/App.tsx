@@ -1750,6 +1750,7 @@ export const App = () => {
               project={hub ? (hubProject?.ticket ?? null) : hubFailure ? null : undefined}
               open={sessionOpen}
               onOpen={setSessionOpen}
+              sideRun={explain.running ? 'writing the walkthrough' : null}
             />
             <TrackPr prRef={prKey} />
             <MoreMenu groups={moreItems} conversations={conversationCount} />

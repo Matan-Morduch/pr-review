@@ -24,6 +24,7 @@ interface Props {
   project: string | null | undefined
   open: boolean
   onOpen: (open: boolean) => void
+  sideRun: string | null
 }
 
 const useSessionMachine = (review: Review, prRef: string, project: string | null | undefined) => {
@@ -57,7 +58,7 @@ const useContextShare = (sessionId: string | null) => {
   return known?.sessionId === sessionId ? known.share : null
 }
 
-export const SessionChip = ({ review, branch, prRef, project, open, onOpen }: Props) => {
+export const SessionChip = ({ review, branch, prRef, project, open, onOpen, sideRun }: Props) => {
   const { state, run, busy, targets, targetsLoading } = review
   const target = state.target
   const { machines, settled } = useSessionMachine(review, prRef, project)
@@ -121,7 +122,7 @@ export const SessionChip = ({ review, branch, prRef, project, open, onOpen }: Pr
   }
   const loading = !review.loaded || !machines.loaded || !prKnown || (!settled && !askMachine && !lead)
   const down = useMachineDown(prMachine) !== null
-  const words = sessionWords({ hasSession: target !== null, loading, machine: machineName, down, busyFor: busy ? formatDuration(elapsed) : null, share })
+  const words = sessionWords({ hasSession: target !== null, loading, machine: machineName, down, busyFor: busy ? formatDuration(elapsed) : null, share, sideRun })
 
   const wayBack = !target && dropped && !loading && (
     <button className="link-button target-detail" onClick={() => review.chooseTarget(dropped)}>
@@ -229,11 +230,12 @@ export const SessionChip = ({ review, branch, prRef, project, open, onOpen }: Pr
   return (
     <div className="pr-chip" ref={box}>
       <button type="button" className="sf-btn" onClick={() => onOpen(!open)} aria-expanded={open} title="The Claude session of this PR: its machine, whether it is free, and how full its context is">
-        {busy && !down && <span className="sf-spin" />}
+        {(busy || (sideRun && !target)) && !down && <span className="sf-spin" />}
         {words} <Caret />
       </button>
       {open && (
         <div className="pr-session" role="dialog" aria-label="Claude session">
+          {sideRun && !target && !loading && <div className="muted target-detail">Claude is {sideRun} on {machineName}, in a run of its own. This PR has no session of its own yet.</div>}
           {body()}
           {wayBack}
         </div>
