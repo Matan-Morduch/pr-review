@@ -26,6 +26,7 @@ import type { DiffLine } from '../lib/diff'
 import { ASK_SESSION, withAnswer, withSuggestionAdded } from './answers'
 import { pickSession } from './sessionPick'
 import { startSessionFor } from './sessionStart'
+import { walkthroughFolder } from './walkthroughFolder'
 import { useBtw } from '../lib/useBtw'
 import { useTopic } from '../lib/stream/useTopic'
 import { prTopic } from '../lib/topics'
@@ -309,16 +310,14 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
     await followLookup(ref, lookUpTargets(ref, pr.pr.headRef, true))
   }, [followLookup])
 
-  const worktreePath = useCallback(async (): Promise<string> => {
-    const picked = stateRef.current.target?.worktree
-    if (picked) return picked
+  const prFolder = useCallback(async (): Promise<string> => {
     const pr = dataRef.current
     if (!pr) throw new Error('No PR loaded.')
     const found = await lookUpWithWorktree(formatPrRef(pr.ref), pr.pr.headRef)
     const tree = found.worktrees[0]
     if (!tree) throw new Error(`No checkout of ${pr.pr.headRef} on this PR's machine.`)
     return tree.path
-  }, [update])
+  }, [])
 
   const startNewSession = useCallback(async () => {
     const pr = dataRef.current
@@ -387,6 +386,17 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
     void followLookup(ref, lookUpTargets(ref, pr.pr.headRef, true))
     return true
   }, [chooseTarget, chooseForkedTarget, followLookup])
+
+  const worktreePath = useCallback(
+    () =>
+      walkthroughFolder({
+        session: () => stateRef.current.target,
+        pick: pickByItself,
+        start: async () => ((await startSession()) ? null : (errorRef.current ?? 'No session could start')),
+        folder: prFolder,
+      }),
+    [pickByItself, startSession, prFolder],
+  )
 
   // `goOn` is what you pressed: it runs by itself once a session is chosen.
   // You said Start: take the free session, or a new one when there is nothing to choose from.
