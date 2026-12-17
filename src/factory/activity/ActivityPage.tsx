@@ -49,8 +49,8 @@ export const ActivityPage = ({ view: asked }: { view: string }) => {
         items={[
           { label: 'Running', value: data ? String(groups.now.length) : '…' },
           { label: 'Queued', value: data ? String(groups.queued.length) : '…' },
-          { label: limits ? `Autopilot runs · of ${limits.runsPerDay}` : 'Autopilot runs today', value: today ? String(today.runs) : data ? String(data.today.byItself) : '…' },
-          { label: limits ? `Cost · of $${limits.budgetPerDay}` : 'Cost today', value: today ? moneyText(today.cost) : data ? moneyText(data.today.cost) : '…' },
+          { label: limits && limits.runsPerDay !== null ? `Autopilot runs · of ${limits.runsPerDay}` : 'Autopilot runs today', value: today ? String(today.runs) : data ? String(data.today.byItself) : '…' },
+          { label: limits && limits.budgetPerDay !== null ? `Cost · of $${limits.budgetPerDay}` : 'Cost today', value: today ? moneyText(today.cost) : data ? moneyText(data.today.cost) : '…' },
           ...(ci ? [ci] : []),
         ]}
       />

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { type ActionId, type Level, type Levels, type Limits, rowOf } from '../autopilot'
+import { type ActionId, hasLimit, type Level, type Levels, type Limits, limitsWords, NO_LIMITS, rowOf } from '../autopilot'
 import type { WorkHours } from '../sendQueue'
 import { call, useResource } from '../shell/api'
 import { Btn, Chips, Group, Label, Loading, Pill, Row, Segmented, Switch, Trouble } from '../ui/kit'
@@ -52,19 +52,30 @@ const HoursSheet = ({ hours, save, onClose }: { hours: WorkHours; save: (change:
 }
 
 const LimitsSheet = ({ limits, save, onClose }: { limits: Limits; save: (change: Change) => Promise<unknown>; onClose: () => void }) => {
-  const [runs, setRuns] = useState(String(limits.runsPerDay))
-  const [budget, setBudget] = useState(String(limits.budgetPerDay))
+  const [limited, setLimited] = useState(hasLimit(limits))
+  const [runs, setRuns] = useState(String(limits.runsPerDay ?? 60))
+  const [budget, setBudget] = useState(String(limits.budgetPerDay ?? 40))
   return (
-    <FormSheet title="Daily limits" canSave={Number(runs) >= 1 && Number(budget) >= 1} onSave={() => save({ limits: { runsPerDay: Number(runs), budgetPerDay: Number(budget) } })} onClose={onClose}>
-      <p className="sf-muted">For all projects together. Runs you start yourself do not count. Reaching either pauses Autopilot until midnight and tells you in the Inbox.</p>
-      <div className="sf-two">
-        <Field label="Runs a day">
-          <input type="number" min={1} step={1} value={runs} onChange={(event) => setRuns(event.target.value)} />
-        </Field>
-        <Field label="Dollars a day">
-          <input type="number" min={1} step={1} value={budget} onChange={(event) => setBudget(event.target.value)} />
-        </Field>
-      </div>
+    <FormSheet
+      title="Daily limits"
+      canSave={!limited || (Number(runs) >= 1 && Number(budget) >= 1)}
+      onSave={() => save({ limits: limited ? { runsPerDay: Number(runs), budgetPerDay: Number(budget) } : NO_LIMITS })}
+      onClose={onClose}
+    >
+      <Row title="Limit Autopilot per day" detail={limited ? 'Reaching a limit pauses Autopilot until midnight' : 'No limit. Autopilot never pauses for runs or cost'} actions={<Switch on={limited} label="Limit Autopilot per day" onChange={setLimited} />} />
+      {limited && (
+        <>
+          <p className="sf-muted">For all projects together. Runs you start yourself do not count. Reaching either pauses Autopilot until midnight and tells you in the Inbox.</p>
+          <div className="sf-two">
+            <Field label="Runs a day">
+              <input type="number" min={1} step={1} value={runs} onChange={(event) => setRuns(event.target.value)} />
+            </Field>
+            <Field label="Dollars a day">
+              <input type="number" min={1} step={1} value={budget} onChange={(event) => setBudget(event.target.value)} />
+            </Field>
+          </div>
+        </>
+      )}
     </FormSheet>
   )
 }
@@ -122,7 +133,7 @@ export const AutopilotSettings = () => {
         />
         <Row
           title="Daily limits"
-          detail={`${limits.runsPerDay} runs and $${limits.budgetPerDay} a day, for all projects`}
+          detail={hasLimit(limits) ? `${limits.runsPerDay ?? 'Any'} runs and ${limits.budgetPerDay === null ? 'any cost' : `$${limits.budgetPerDay}`} a day, for all projects` : `${limitsWords(limits)}, for all projects`}
           actions={
             <Btn onClick={() => setOpen('limits')} aria-label="Change the daily limits">
               Change

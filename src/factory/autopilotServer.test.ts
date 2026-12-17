@@ -216,6 +216,15 @@ describe('Autopilot on the server', { timeout: 30_000 }, () => {
     expect((await call<{ project: { unanswered: string[] } }>('GET', `/autopilot?project=${FEATURE}`)).project.unanswered).toEqual([])
   })
 
+  it('has no daily limit when none is stored, keeps a stored one, and can go back to none', async () => {
+    expect(await call('GET', '/autopilot')).toMatchObject({ limits: { runsPerDay: null, budgetPerDay: null }, limit: null })
+    write('autopilot.json', { ...data<object>('autopilot.json'), limits: { runsPerDay: 60, budgetPerDay: 40 } })
+    expect(await call('GET', '/autopilot')).toMatchObject({ limits: { runsPerDay: 60, budgetPerDay: 40 } })
+    await call('PUT', '/autopilot', { limits: { runsPerDay: null, budgetPerDay: null } })
+    expect(data<{ limits: unknown }>('autopilot.json').limits).toEqual({ runsPerDay: null, budgetPerDay: null })
+    expect(await call('GET', '/autopilot')).toMatchObject({ limits: { runsPerDay: null, budgetPerDay: null }, limit: null })
+  })
+
   it('pauses for the day at the cap and says so once', async () => {
     await call('PUT', '/autopilot', { limits: { runsPerDay: 0 } })
     expect(await call('GET', '/autopilot')).toMatchObject({ limit: { reached: 'cap' } })
