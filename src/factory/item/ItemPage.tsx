@@ -33,7 +33,9 @@ import { WaitingOnYou } from './WaitingOnYou'
 import { CloseSheet } from './CloseSheet'
 import { BugPrs } from './BugPrs'
 import { DocsSheet } from './Docs'
-import { changeReview, PlanReview } from './PlanReview'
+import { changeReview, firstOpenPart, PlanReview } from './PlanReview'
+import { openPlanReview } from './planReviewUrl'
+import { planReview } from '../../work/planReview'
 import { SinceLine } from './SinceLine'
 import { HandOver } from './HandOver'
 import { AlertCard, DraftSheet, FindingCard, IdeaSoFar, TaskPlan } from './Kinds'
@@ -262,7 +264,10 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
         // Every slice in its own herdr session, on the machine with the most room.
         return run(() => call('/item/build', { id: item.workId, slices: info.slice ? [info.slice] : [] }))
       case 'review-plan':
-        return document.getElementById('plan-review')?.scrollIntoView({ block: 'start' })
+        return view && run(async () => {
+          if (planReview(view).state === 'launched') await changeReview(view.id, { do: 'open' })
+          openPlanReview(firstOpenPart(view))
+        })
       case 'approve-build':
         return run(() => changeReview(item.workId ?? '', { do: 'approve', build: !view?.launch }))
       case 'update-stack':

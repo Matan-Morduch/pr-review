@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { approvePlan, askPart, askText, filePrintsOf, hashText, markPart, openReview, planBlock, planReview, refreshedPrints, REVIEW_PARTS, reviewLine } from './planReview'
+import { approvePlan, askPart, filePrintsOf, hashText, markPart, openReview, planBlock, planReview, refreshedPrints, REVIEW_PARTS, reviewLine, seenRows } from './planReview'
 import type { Slice, WorkItem } from './work'
 
 const AT = '2026-12-16T10:00:00.000Z'
@@ -73,8 +73,14 @@ describe('asking for changes to a part', () => {
     expect(planReview(edited).parts.spec).toBe('changed')
     expect(planReview(markPart(edited, 'spec', later(16))).parts.spec).toBe('good')
   })
-  it('tells the lead what to change and where', () => {
-    expect(askText('split', 'Merge S2 into S1')).toContain('work split part, work-split.md and the slices:\n\nMerge S2 into S1')
+  it('remembers the rows you saw last, at the mark or when you sent comments', () => {
+    const marked = markPart(item(), 'spec', later(1), ['a'])
+    expect(seenRows(marked.planReview, 'spec')).toEqual(['a'])
+    expect(seenRows(askPart(marked, 'spec', '2 comments', later(2), ['b']).planReview, 'spec')).toEqual(['b'])
+    expect(seenRows(null, 'spec')).toBeUndefined()
+  })
+  it('keeps the rows you saw with the mark', () => {
+    expect(markPart(item(), 'spec', later(1), ['a', 'b']).planReview?.marks.spec?.rows).toEqual(['a', 'b'])
   })
 })
 

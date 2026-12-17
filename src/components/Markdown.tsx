@@ -22,3 +22,8 @@ export const MarkdownDoc = memo(function MarkdownDoc({ text }: { text: string })
   const html = useMemo(() => marked.parse(text, { async: false, gfm: true, breaks: false }), [text])
   return <Markdown html={html} />
 })
+
+export const InlineMarkdown = memo(function InlineMarkdown({ text }: { text: string }) {
+  const safe = useMemo(() => DOMPurify.sanitize(marked.parseInline(text, { async: false, gfm: true })), [text])
+  return <span dangerouslySetInnerHTML={{ __html: safe }} />
+})
