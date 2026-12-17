@@ -526,19 +526,50 @@ const stateOf = (file, words) => {
   if (file && file.status === 'idle') return 'idle'
   return !file && (words.includes('-p') || words.includes('--print')) ? 'running' : 'unknown'
 }
+const MAX_NAME = 120
+// The name given with /rename: the last custom-title line of each transcript, found by grep so no transcript is read whole. Only the name is kept.
+const renamedTitles = (sessions) => {
+  const files = new Map()
+  for (const { id, cwd } of sessions) {
+    if (!id || !cwd) continue
+    const file = path.join(home, '.claude', 'projects', cwd.replace(/[^A-Za-z0-9]/g, '-'), id + '.jsonl')
+    if (fs.existsSync(file)) files.set(file, id)
+  }
+  if (files.size === 0) return {}
+  let found = ''
+  try { found = execFileSync('grep', ['-H', '-F', '"type":"custom-title"', ...files.keys()], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10000, maxBuffer: 8 * 1024 * 1024 }) }
+  catch (error) { found = String(error.stdout || '') }
+  const titles = {}
+  for (const line of found.split('\n')) {
+    const file = [...files.keys()].find((known) => line.startsWith(known + ':'))
+    if (!file) continue
+    try {
+      const entry = JSON.parse(line.slice(file.length + 1))
+      if (entry.type === 'custom-title' && typeof entry.customTitle === 'string' && entry.customTitle.trim()) titles[files.get(file)] = entry.customTitle.trim().slice(0, MAX_NAME)
+    } catch {}
+  }
+  return titles
+}
 const timeOf = (value) => (typeof value === 'number' && value > 0 ? new Date(value).toISOString() : null)
 const claudeSessions = (claudes) => {
   const listed = claudes.slice(0, MAX_LISTED).map((proc) => ({ ...proc, file: sessionFile(proc.pid) }))
   const unplaced = listed.filter((proc) => typeof (proc.file || {}).cwd !== 'string').map((proc) => proc.pid)
   const fromLsof = lsofFolders(unplaced)
   const branches = new Map()
-  return listed.map(({ pid, etime, cpu, words, file }) => {
+  const placed = listed.map((proc) => {
+    const { pid, words, file } = proc
     const cwd = file && typeof file.cwd === 'string' ? file.cwd : (fromLsof[pid] || procFolder(pid))
-    if (cwd && !branches.has(cwd)) branches.set(cwd, branchOf(cwd))
     const named = file && typeof file.sessionId === 'string' && SESSION_UUID.test(file.sessionId) ? file.sessionId : null
+    return { ...proc, cwd, id: named || idOnLine(words) }
+  })
+  const renamed = renamedTitles(placed)
+  return placed.map(({ pid, etime, cpu, words, file, cwd, id }) => {
+    if (cwd && !branches.has(cwd)) branches.set(cwd, branchOf(cwd))
+    const ownName = file && file.nameSource === 'user' && typeof file.name === 'string' && file.name.trim() ? file.name.trim().slice(0, MAX_NAME) : null
     return {
       pid,
-      sessionId: named || idOnLine(words),
+      sessionId: id,
+      name: (id && renamed[id]) || ownName,
       cwd: cwd || null,
       branch: cwd ? branches.get(cwd) : null,
       state: stateOf(file, words),
