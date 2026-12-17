@@ -412,6 +412,7 @@ export interface MachinesView {
   defaultMachine: string
   projects: Record<string, string>
   prMachine: string | null
+  prBuiltOn?: { machine: string; session: string; slice: string | null } | null
   investigations?: string | null
 }
 

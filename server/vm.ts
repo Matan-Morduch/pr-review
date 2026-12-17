@@ -175,7 +175,7 @@ finish({
 })
 `
 
-const CREATE_SCRIPT = String.raw`${COMMON}
+export const CREATE_SCRIPT = String.raw`${COMMON}
 const root = roots.find(matchesRepo)
 if (!root) { finish({ error: 'No clone of ' + INPUT.repo + ' found on this machine.' }); process.exit(0) }
 const existing = worktrees().find((tree) => tree.branch === INPUT.branch)
@@ -183,15 +183,28 @@ if (existing) { finish({ path: existing.path }); process.exit(0) }
 const target = path.join(home, 'pr-review-worktrees', INPUT.repo.split('/')[1] + '-' + INPUT.number)
 fs.mkdirSync(path.dirname(target), { recursive: true })
 const run = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+const has = (ref) => git(root, 'rev-parse', '--verify', '--quiet', ref + '^{commit}') !== null
+const local = 'refs/heads/' + INPUT.branch
+const remote = 'refs/remotes/origin/' + INPUT.branch
+const lastLine = (error) => String(error.stderr || error.message).trim().split('\n').filter(Boolean).pop().replace(/^(fatal|error): /, '').slice(0, 200)
 try {
-  try { run('fetch', 'origin', INPUT.branch) } catch (error) {
-    // A merged PR's branch is often deleted; GitHub keeps its last commit under the number of the PR.
-    if (!git(root, 'rev-parse', '--verify', '--quiet', 'refs/heads/' + INPUT.branch)) run('fetch', 'origin', 'pull/' + INPUT.number + '/head:refs/heads/' + INPUT.branch)
+  if (has(local)) run('worktree', 'add', target, INPUT.branch)
+  else {
+    // One ref by name: a shallow clone that fetches master alone cannot guess origin/<branch>, and must stay as it is.
+    git(root, 'fetch', '--quiet', 'origin', '+refs/heads/' + INPUT.branch + ':' + remote)
+    if (has(remote)) run('worktree', 'add', '--no-track', '-b', INPUT.branch, target, remote)
+    else {
+      // A merged PR's branch is often deleted; GitHub keeps its last commit under the number of the PR.
+      if (git(root, 'fetch', '--quiet', 'origin', 'pull/' + INPUT.number + '/head:' + local) === null) {
+        finish({ error: 'The branch ' + INPUT.branch + ' is not on GitHub, so this machine cannot check it out.' })
+        process.exit(0)
+      }
+      run('worktree', 'add', target, INPUT.branch)
+    }
   }
-  run('worktree', 'add', target, INPUT.branch)
   finish({ path: target })
 } catch (error) {
-  finish({ error: String(error.stderr || error.message).trim().slice(-300) })
+  finish({ error: 'No checkout of ' + INPUT.branch + ' could be made on this machine: ' + lastLine(error) })
 }
 `
 

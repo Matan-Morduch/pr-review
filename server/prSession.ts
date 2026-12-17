@@ -5,13 +5,14 @@ import type { PrRef } from '../src/lib/prRef.ts'
 import type { ReviewTarget } from '../src/review/types.ts'
 import { REMOTE_PATH } from './claude.ts'
 import { loadHub } from './hub.ts'
-import { allMachines, hostOfPr, isDown, type Machine, machineLoads, placements, setPrMachine } from './machines.ts'
+import { allMachines, builtOnOf, hostOfPr, isDown, type Machine, machineLoads, placements, setPrMachine } from './machines.ts'
 import { DATA_DIR, HttpError, readJson } from './store.ts'
 import { createWorktree, listTargets } from './vm.ts'
 import { findLead } from './work.ts'
 
 export interface SessionDeps {
   target: (ref: PrRef) => Promise<ReviewTarget | null>
+  builtMachine: (ref: PrRef) => Promise<Machine | null>
   leadMachine: (ref: PrRef) => Promise<Machine | null>
   projectMachine: (ref: PrRef) => Promise<Machine | null>
   isDown: (machine: Machine) => Promise<boolean>
@@ -29,6 +30,9 @@ export interface SessionPlace {
 const named = ({ id, name }: Machine) => ({ id, name })
 
 export const placePrSession = async (ref: PrRef, deps: SessionDeps): Promise<SessionPlace> => {
+  // A slice's checkout and session are where it was built; a lead or project machine elsewhere has neither.
+  const built = await deps.builtMachine(ref)
+  if (built) return { machine: named(built), fork: false }
   const lead = await deps.leadMachine(ref)
   if (lead) return { machine: named(lead), fork: true }
   // A PR picks up its project's machine by itself when its page opens, so only a machine set for the project counts.
@@ -64,6 +68,10 @@ export const sessionDeps = (fork: SessionDeps['fork']): SessionDeps => ({
   target: async (ref) => {
     const review = (await readJson(path.join(DATA_DIR, `${ref.owner}__${ref.repo}__${ref.number}.review.json`))) as { target?: ReviewTarget | null } | null
     return review?.target ?? null
+  },
+  builtMachine: async (ref) => {
+    const built = builtOnOf(ref)
+    return (built && (await allMachines()).find((machine) => machine.id === built.machine)) || null
   },
   leadMachine: async (ref) => {
     const ticket = await projectOf(ref)

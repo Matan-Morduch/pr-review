@@ -7,6 +7,7 @@ const homebox = { id: 'homebox', name: 'homebox', host: 'homebox' }
 
 const deps = (over: Partial<SessionDeps> = {}): SessionDeps => ({
   target: async () => null,
+  builtMachine: async () => null,
   leadMachine: async () => null,
   projectMachine: async () => null,
   isDown: async () => false,
@@ -29,6 +30,15 @@ describe('placePrSession', () => {
   it('keeps the machine set for its project while it answers, and leaves it when it is down', async () => {
     expect((await placePrSession(ref, deps({ projectMachine: async () => devVm }))).machine.id).toBe('dev-vm')
     expect((await placePrSession(ref, deps({ projectMachine: async () => devVm, isDown: async () => true }))).machine.id).toBe('homebox')
+  })
+
+  it('puts a slice PR on the machine its build session is on, before the lead and the project machine', async () => {
+    const used = deps({ builtMachine: async () => devVm, leadMachine: async () => homebox, projectMachine: async () => homebox })
+    expect(await placePrSession(ref, used)).toEqual({ machine: { id: 'dev-vm', name: 'dev-vm' }, fork: false })
+    const started = await startPrSession(ref, { branch: 'ancr-2713-s6-protect-pending' }, used)
+    expect(used.fork).not.toHaveBeenCalled()
+    expect(used.setMachine).toHaveBeenCalledWith(ref, 'dev-vm')
+    expect(started.target.cwd).toBe('/home/me/wt/14738')
   })
 
   it('says so when no machine answers', async () => {

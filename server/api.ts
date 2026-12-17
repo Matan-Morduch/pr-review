@@ -97,6 +97,7 @@ import { type AfterReview, isAfterReview } from '../src/review/afterReview.ts'
 import { feedbackReport } from '../src/review/feedbackReport.ts'
 import { emptyReview, type OrderEntry, type ReviewState } from '../src/review/types.ts'
 import { GONE } from '../src/lib/goneFile.ts'
+import { plainFailure } from '../src/lib/gitWords.ts'
 import {
   buildTimeline,
   type RawCommit,
@@ -331,7 +332,7 @@ const remote = async <T>(work: Promise<T>): Promise<T> => {
   try {
     return await work
   } catch (error) {
-    throw new HttpError(502, error instanceof Error ? error.message : String(error))
+    throw new HttpError(502, plainFailure(error instanceof Error ? error.message : String(error)))
   }
 }
 
