@@ -1,11 +1,11 @@
-import { type BugTicket, MAX_ROLLOUT_TRIES, prNumberOf, type Rollout, rolloutTriesOf, WITH_QA_STATE } from '../hub/automation'
+import { type BugTicket, jobsOfBug, MAX_ROLLOUT_TRIES, prNumberOf, type Rollout, rolloutTriesOf, WITH_QA_STATE } from '../hub/automation'
 import { inPlainWords } from '../hub/failureWords'
 import { type Job, jobSummary, waitsForRollout } from '../hub/jobs'
 import { prNumberOfUrl } from '../work/fixProgress'
 import { MAX_TRIES } from './autopilot'
 import { fixedTargetOf, targetState } from './closeSheet'
 import { failedChecksOf } from './autopilotWork'
-import { runningOf } from './itemWork'
+import { answeringOf, asksAside, runningOf } from './itemWork'
 import type { Candidate, ChildStage, ItemAction } from './itemTypes'
 import { cardOfBug, type DevtestFinding, prFactsOf, type WorkFacts, type World } from './itemWorld'
 import { stateOfPr } from './outsidePrs'
@@ -54,7 +54,6 @@ const DOING: Partial<Record<Job['kind'], [ChildStage, string]>> = {
   revert: ['build', 'open a revert PR'],
   handover: ['decide', 'hand it over'],
   verify: ['verify', 'check on demo'],
-  chat: ['decide', 'answer you'],
 }
 
 const COUNT: Record<number, string> = { 2: 'Two', 3: 'Three', 4: 'Four', 5: 'Five' }
@@ -96,6 +95,7 @@ export interface BugParts {
   finding: Finding | null
   prs: number[]
   finished: boolean
+  answering?: boolean
 }
 
 // Somebody opened the pull request by hand, or merged one after the run: that is the next thing to look at, not the run.
@@ -117,10 +117,14 @@ export const bugParts = (world: World, bug: BugTicket, project: string): BugPart
   const hold = facts?.holds[bug.id] ?? null
   const finding = findingOfJob(card.finding)
   const prs = [...card.openPrs, ...card.mergedPrs]
-  const done = (candidate: Candidate | null): BugParts => ({ stage: candidate?.stage ?? 'close', candidate, finding, prs, finished: false })
+  const busy = (job: Job) => job.state === 'queued' || job.state === 'running'
+  const mine = jobsOfBug(bug.id, jobs)
+  // A chat answers you beside the next step; it is no step of the bug.
+  const answering = mine.some((job) => job.kind === 'chat' && busy(job))
+  const done = (candidate: Candidate | null): BugParts => ({ stage: candidate?.stage ?? 'close', candidate, finding, prs, finished: false, answering })
   if (closedTicket(bug)) return { stage: 'done', candidate: null, finding, prs, finished: true }
 
-  const working = card.working
+  const working = mine.findLast((job) => job.kind !== 'chat' && busy(job)) ?? null
   if (working) {
     const [stage, what] = DOING[working.kind] ?? ['decide', 'work on it']
     return done({ who: 'app', stage, urgency: 0, what, sub: working.state === 'queued' ? 'waiting for its turn' : '', at: working.startedAt ?? working.createdAt, action: act('Watch', 'watch', { job: working.id }) })
@@ -209,11 +213,11 @@ export const alertParts = (world: World, item: WorkFacts, ticket: { state: strin
   const finding = findingOfAlert(item)
   const pr = prNumberOfUrl(item.fix?.pr)
   const prs = pr === null ? [] : [pr]
-  const out = (candidate: Candidate | null): BugParts => ({ stage: candidate?.stage ?? 'close', candidate, finding, prs, finished: false })
+  const out = (candidate: Candidate | null): BugParts => ({ stage: candidate?.stage ?? 'close', candidate, finding, prs, finished: false, answering: answeringOf(item) })
   if (item.archived || item.resolvedAt || (ticket && closedTicket(ticket))) return { stage: 'done', candidate: null, finding, prs, finished: true }
   const running = runningOf(item)
   if (running) return out({ ...running, stage: item.step?.name === 'fix' ? 'build' : item.step?.name === 'investigate' ? 'understand' : item.alert ? 'decide' : 'understand' })
-  if (item.step?.status === 'error') return out({ who: 'you', stage: item.alert ? 'decide' : 'understand', urgency: 0, tone: 'stopped', what: 'try again: the last run stopped', sub: inPlainWords(item.step.error?.split('\n')[0] ?? ''), at: item.step.finishedAt, action: act('Try again', 'retry') })
+  if (item.step?.status === 'error' && !asksAside(item)) return out({ who: 'you', stage: item.alert ? 'decide' : 'understand', urgency: 0, tone: 'stopped', what: 'try again: the last run stopped', sub: inPlainWords(item.step.error?.split('\n')[0] ?? ''), at: item.step.finishedAt, action: act('Try again', 'retry') })
   const handed = world.marks.handed[`work:${item.id}`]
   const known = pr === null ? undefined : world.projects.flatMap((project) => project.prs).find((candidate) => candidate.number === pr)
   const state = pr === null ? null : stateOfPr(world, pr)

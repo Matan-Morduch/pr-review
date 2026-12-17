@@ -276,6 +276,11 @@ describe('a feature before it has PRs', () => {
     expect(only({ running: true, step: { name: 'understand', status: 'running', startedAt: ago(1), finishedAt: null, error: null } })).toMatchObject({ stage: 'understand', next: { who: 'app', text: 'Next by itself: understand it', sub: 'on vm' } })
   })
 
+  test('a question to Claude is no step of its own: the feature stays where it is', () => {
+    const asked = only({ specDir: 'specs/1', questions: [question], running: true, step: { name: 'ask', status: 'running', startedAt: ago(0.1), finishedAt: null, error: null } })
+    expect(asked).toMatchObject({ stage: 'decide', next: { who: 'you', sub: expect.stringContaining('Claude is answering your question') } })
+  })
+
   test('open cards are Decide, and wait for you', () => {
     const asked = only({ specDir: 'specs/1', questions: [question] })
     expect(asked).toMatchObject({ stage: 'decide', next: { text: 'Next: you, answer 1 decision card', action: { do: 'answer' } } })
@@ -471,6 +476,16 @@ describe('a bug', () => {
     expect(toQa.next.text).toBe('Next: you, close it: move AB-9 to Ready for QA')
     const reopened = withBug({ jobs: [found({ area: 'backend', sure: true }), check({ moved: ['AB-9 -> Ready for QA'] })] }, [fix])
     expect(reopened).toMatchObject({ stage: 'close', next: { sub: 'Check on demo passed · it moved AB-9 to Ready for QA, and AB-9 is Todo again since' } })
+  })
+
+  test('a chat about the bug after the check passed keeps Close; a real run still moves it', () => {
+    const fix = merged(90, 5, { title: 'Round [AB-9]', tickets: ['AB-9'], bug: true })
+    const check = job({ id: 'j2', kind: 'verify', subject: '#90', input: { bugs: 'AB-9', pr: '90' }, result: { fixed: true, rolledOut: true } })
+    const chat = job({ id: 'j3', kind: 'chat', subject: 'AB-9', input: { bug: 'AB-9', message: 'what happens now?' }, state: 'running', finishedAt: null })
+    const asked = withBug({ jobs: [found({ area: 'backend', sure: true }), check, chat] }, [fix])
+    expect(asked).toMatchObject({ stage: 'close', next: { who: 'you', text: 'Next: you, close it: move AB-9 to Done', sub: 'Check on demo passed · Claude is answering your question' } })
+    const checking = job({ id: 'j4', kind: 'verify', subject: '#90', input: { bugs: 'AB-9', pr: '90' }, state: 'running', finishedAt: null, result: null })
+    expect(withBug({ jobs: [found({ area: 'backend', sure: true }), check, checking] }, [fix])).toMatchObject({ stage: 'verify', next: { who: 'app', text: 'Next by itself: check on demo' } })
   })
 
   test("an open question of the lead about the bug outranks the close, and stands on the bug's and the project's page", () => {
@@ -806,5 +821,24 @@ describe('a merged fix of an alert waits for demo and the dev test before Close'
     const failed = fixed({ rollouts: [rollout({ state: 'on-demo' })], jobs: [check({ result: { fixed: false, detail: 'still broken' } })] })
     expect(failed.stage).toBe('verify')
     expect(failed.next.text).toContain('fix again')
+  })
+
+  const asking = { kind: 'alert', ticket: 'AB-9', title: 'Approve and pay shows a generic error', alert: null, fix: { pr: `https://github.com/${REPO}/pull/15`, verdict: 'partial', summary: 'Opened by hand, outside the app', ticket: 'AB-9' }, fixTicket: { ticket: 'AB-9', project: 'added', assigned: false }, project: 'AB-1' }
+  const askedWork = (status: 'running' | 'error') => work({ ...asking, running: status === 'running', step: { name: 'ask', status, startedAt: ago(0.1), finishedAt: null, error: status === 'error' ? 'boom' : null } } as never)
+
+  test('a question to Claude after the dev test passed keeps Close, and says Claude is answering beside it', () => {
+    const passed = { rollouts: [rollout({ state: 'on-demo' })], jobs: [check({ result: { fixed: true, detail: 'works' } })] }
+    const asked = fixed({ ...passed, work: [askedWork('running')] })
+    expect(asked).toMatchObject({ stage: 'close', next: { who: 'you', text: 'Next: you, close it', sub: 'The dev test of #15 on demo passed · Claude is answering your question', action: { do: 'close' } } })
+    expect(fixed({ ...passed, work: [askedWork('error')] })).toMatchObject({ stage: 'close', next: { text: 'Next: you, close it', sub: 'The dev test of #15 on demo passed' } })
+  })
+
+  test('a question while the merge waits for demo keeps Verify', () => {
+    expect(fixed({ rollouts: [rollout()], work: [askedWork('running')] })).toMatchObject({ stage: 'verify', next: { who: 'app', text: 'Next by itself: wait for #15 to reach demo' } })
+  })
+
+  test('a real run still moves the item: a fix run is Build', () => {
+    const fixing = work({ ...asking, running: true, step: { name: 'fix', status: 'running', startedAt: ago(0.1), finishedAt: null, error: null } } as never)
+    expect(fixed({ rollouts: [rollout({ state: 'on-demo' })], jobs: [check({ result: { fixed: true } })], work: [fixing] })).toMatchObject({ stage: 'build', next: { who: 'app', text: 'Next by itself: fix it, test first' } })
   })
 })

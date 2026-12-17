@@ -94,4 +94,18 @@ await scene('On demo the dev test starts by itself, and only its pass brings Clo
   await see('The dev test of #15381 on demo passed')
 })
 
+await scene('A question after the dev test keeps the item at Close, with Claude answering beside it', async () => {
+  answers([{ match: 'what happens for the user now', text: 'The user now sees why the card was declined.', delayMs: 4000 }])
+  await page.getByLabel('Message').fill('what happens for the user now?')
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  await until('Claude is answering', async () => (await api(`/work/item?id=${item}`)).running === true)
+  const asking = await api(`/item?id=work:${item}`)
+  if (asking.item.stage !== 'close' || asking.item.next.text !== 'Next: you, close it') throw new Error(`While Claude answers the item is ${asking.item.stage} · ${asking.item.next.text}`)
+  if (!asking.item.next.sub.includes('Claude is answering your question')) throw new Error(`Next does not say Claude answers: ${asking.item.next.sub}`)
+  await see('Claude is answering your question')
+  await until('the answer is in', async () => (await api(`/work/item?id=${item}`)).running !== true)
+  const after = await api(`/item?id=work:${item}`)
+  if (after.item.stage !== 'close' || after.item.next.text !== 'Next: you, close it' || after.item.next.sub.includes('answering')) throw new Error(`After the answer the item is ${after.item.stage} · ${after.item.next.text} · ${after.item.next.sub}`)
+})
+
 await finish()
