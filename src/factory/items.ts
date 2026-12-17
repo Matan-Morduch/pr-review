@@ -4,7 +4,7 @@ import { alertParts, bugParts, type BugParts, findingParts } from './itemBug'
 import { barOf, featureParts, type FeatureParts, stackPrs, waitCandidate, waitingReviewsOf } from './itemFeature'
 import { type BugPr, type Candidate, type ChildItem, type ChildStage, type ItemDetail, type ItemGroup, type ItemTone, type NextMove, type WorkItemView, type WorkKindName } from './itemTypes'
 import { bugTicketsOf, cardOfBug, findingsOf, prFactsOf, ticketIn, type WorkFacts, type World, worldIds } from './itemWorld'
-import { stageOfWork, workCandidate } from './itemWork'
+import { ANSWERING, answeringOf, stageOfWork, workCandidate } from './itemWork'
 import { earliestStage, nextOf, prHref, pullId, stageOfPr, trackOf, viewOfPr } from './stage'
 import { stateOfPr } from './outsidePrs'
 import { toneOfPr } from './prTone'
@@ -20,6 +20,8 @@ export interface Items {
 }
 
 const EMPTY_PARTS: FeatureParts = { rows: [], stages: [], candidates: [], extra: [], independent: [], plan: [], waitingOn: [], finished: false, hasStack: false }
+// What Claude answers in the chat stands under Next, beside the real next step.
+const answeringParts = (answering: boolean | undefined): FeatureParts => (answering ? { ...EMPTY_PARTS, extra: [ANSWERING] } : EMPTY_PARTS)
 const CLOSED: NextMove = { who: 'nobody', tone: 'done', text: 'Closed', sub: '', action: null, more: [] }
 
 const OPEN_BUG = 'Open the bug'
@@ -232,7 +234,7 @@ export const readItems = (world: World): Items => {
       stage: settled,
       stages: feature.stages,
       candidates: feature.finished && !under.openBug ? [] : [...candidates, ...closing, ...others],
-      feature: { ...feature, extra: [...alsoWaits, ...feature.extra] },
+      feature: { ...feature, extra: [...alsoWaits, ...feature.extra, ...(item && answeringOf(item) ? [ANSWERING] : [])] },
       finished: feature.finished && !under.openBug,
       waitingOn: feature.waitingOn,
       // Linear may not have answered yet, and then a project's title is only its id; a task made a project still has its own words.
@@ -257,7 +259,7 @@ export const readItems = (world: World): Items => {
       stages: [],
       // While a person is asked, the bug is quiet, as the wait sheet promises; only what stopped still asks for you.
       candidates: [...(wait?.who === 'others' && parts.candidate?.tone !== 'stopped' ? [] : parts.candidate ? [parts.candidate] : []), ...(wait ? [wait] : [])],
-      feature: EMPTY_PARTS,
+      feature: answeringParts(parts.answering),
       finished: parts.finished,
       waitingOn: parts.candidate?.who === 'others' ? [parts.candidate.person ?? parts.candidate.what] : [],
       title: titleOfKnown(known),
@@ -282,7 +284,7 @@ export const readItems = (world: World): Items => {
     const own = workCandidate(item, reviews)
     const report = item.task?.report
     const number = report?.status === 'done' && report.prUrl ? Number(/\/pull\/(\d+)/.exec(report.prUrl)?.[1]) : null
-    const base = { stages: [], feature: EMPTY_PARTS, waitingOn: [], title: titleOf(item), updatedAt: item.updatedAt, source: null, error: null, tones: [], children: [] }
+    const base = { stages: [], feature: answeringParts(answeringOf(item)), waitingOn: [], title: titleOf(item), updatedAt: item.updatedAt, source: null, error: null, tones: [], children: [] }
     if (number !== null && stateOfPr(world, number) === 'closed' && !own) return { ...base, stage: 'close', candidates: [{ who: 'you', stage: 'close', urgency: 2, what: 'close it', sub: `#${number} was closed without merging`, action: { label: 'Close…', do: 'close' } }], finished: false, prCount: 1 }
     if (number !== null) {
       const ended = prTask((stage, candidate, finished = false) => ({ stage, candidate, finished }), number)

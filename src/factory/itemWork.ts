@@ -54,13 +54,18 @@ const DOING: Partial<Record<string, string>> = {
 
 const ON_TEAM = new Set(['design', 'check'])
 
+export const ANSWERING = 'Claude is answering your question'
+// A question asked in the chat moves nothing: the item stays where its PRs, demo and dev test put it. An idea grows by the talk itself.
+export const asksAside = (item: WorkFacts) => item.kind !== 'idea' && item.step?.name === 'ask'
+export const answeringOf = (item: WorkFacts): boolean => asksAside(item) && (item.running || item.teamRunning)
+
 export const runningOf = (item: WorkFacts): Candidate | null =>
-  (item.running || item.teamRunning) && item.step
+  (item.running || item.teamRunning) && item.step && !asksAside(item)
     ? { who: 'app', stage: stageOfWork(item), urgency: 0, what: DOING[item.step.name] ?? STEP_LABEL[item.step.name], sub: ON_TEAM.has(item.step.name) ? 'on the team machine' : `on ${item.machineName}`, at: item.step.startedAt, action: act('Watch', 'watch') }
     : null
 
 const failedOf = (item: WorkFacts): Candidate | null =>
-  !item.running && item.step?.status === 'error'
+  !item.running && item.step?.status === 'error' && !asksAside(item)
     ? { who: 'you', stage: stageOfWork(item), urgency: 0, tone: 'stopped', what: `try again: ${STEP_LABEL[item.step.name].toLowerCase()} stopped`, sub: item.step.error?.split('\n')[0] ?? '', at: item.step.finishedAt, action: act('Try again', 'retry') }
     : null
 
