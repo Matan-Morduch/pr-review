@@ -68,7 +68,7 @@ import { afterHandoff, afterOrchestrator, answerQuestion, isHandoffFollowUp, isO
   sendOrchestratorHandoff, loadOrchestrator, orchestratorKey, requireTicket, runKeyOf, resetOrchestrator, runOrchestrator, stopOrchestrator } from './orchestrator.ts'
 import { afterRollout, automationNotices, dismissNotice, hideRollouts, isRolloutFollowUp, loadAutomation, pollNow, recheckRollouts, saveAutomationSettings, saveHold } from './automation.ts'
 import { linearPeople, linearStates, loadBugDetail, loadBugFile, moveProjectTicket } from './hub.ts'
-import { withOrchestratorRule } from '../src/hub/orchestrator.ts'
+import { orchestratorRuleFor, withOrchestratorRule } from '../src/hub/orchestrator.ts'
 import { restackPlan } from '../src/hub/hub.ts'
 import { restackPrompt } from '../src/hub/prompts.ts'
 import { dropQueued, putQueued, queuedKeys, queuedRun } from './runQueue.ts'
@@ -85,7 +85,7 @@ import { addWorkFile, adoptFixTicket, promoteTask, afterAlerts, afterWork, listL
 import { runTaskCommand } from './workCommand.ts'
 import { prForkPrompt } from '../src/work/prompts.ts'
 import { afterBtw, askBtw, handSideTurns, isBtwFollowUp, listBtw, onSideAnswer } from './btw.ts'
-import { ASK_SESSION, withAnswer } from '../src/review/answers.ts'
+import { withAnswer } from '../src/review/answers.ts'
 import { listAgents } from './agents.ts'
 import { serveMedia } from './media.ts'
 import { afterJob, agentTranscript, devtestStates, dismissBug, rewriteReport, isJobFollowUp, jobNotices, messageAgent, retryAgent, listJobs, markJobSeen, onFixOpenedPr, requestJob, stopJob } from './jobs.ts'
@@ -960,7 +960,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     if (!browserMayStart(asked.kind)) throw new HttpError(403, 'The browser may only start review, order, restack and chat runs')
     const sent = fromBrowser(asked)
     if (!isValidRunRequest(sent)) throw new HttpError(400, 'Invalid Claude run request')
-    const project = sent.kind === 'chat' || sent.kind === ASK_SESSION ? await projectOfPr(ref) : null
+    const project = orchestratorRuleFor(sent.kind) ? await projectOfPr(ref) : null
     const said = project ? withOrchestratorRule(sent.prompt, project) : sent.prompt
     const tellsSide = currentRun(key)?.status !== 'running' && /^(review|chat|ask:|reply:)/.test(sent.kind)
     const body: RunRequest = { ...sent, prompt: tellsSide ? await handSideTurns(formatPrRef(ref), said) : said, host: hostOfPr(ref) }

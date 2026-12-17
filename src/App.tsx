@@ -72,6 +72,7 @@ import { repairOvershot } from './review/orderCheck'
 import { draftId, writeDraft } from './lib/drafts'
 import { openPage } from './lib/pageHistory'
 import { CarryProvider } from './review/carry'
+import { ToOrchestratorProvider, useToOrchestratorFor } from './components/ToOrchestrator'
 import type { CommentThread } from './review/threads'
 import { useFileSources } from './components/useFileSources'
 import { goReturnTypes, narrowByReceiver, receiverTypeOf } from './review/receiver'
@@ -1656,6 +1657,7 @@ export const App = () => {
     />
   )
 
+  const toOrchestrator = useToOrchestratorFor(prKey)
   const carryControl = useMemo(
     () => (data ? { ownNumber: data.ref.number, busyFor: review.carryingTo, carry: (thread: CommentThread, number: number) => void review.carryToPr(thread, number) } : null),
     [data, review.carryingTo, review.carryToPr],
@@ -1678,6 +1680,7 @@ export const App = () => {
     <SideProvider value={onTheSide}>
     <VerbsProvider value={verbs}>
     <CarryProvider value={carryControl}>
+    <ToOrchestratorProvider value={toOrchestrator}>
     <div className={`app${drag ? ' dragging' : ''}${loading ? ' loading' : ''}${focus ? ' app-focus' : ''}${changesFocus ? ' app-focus-changes' : ''}`}>
       <SoloBar crumbs={[{ label: 'Inbox', href: placeLink('inbox') }, { label: 'Work', href: placeLink('work') }, ...(hubProject ? [{ label: hubProject.title, title: `${hubProject.title} (${hubProject.ticket})`, href: itemLink(`feature:${hubProject.ticket}`) }] : [])]} commands={commands} pin={hubProject ? prKey : null} />
 
@@ -2024,6 +2027,7 @@ export const App = () => {
         </div>
       )}
     </div>
+    </ToOrchestratorProvider>
     </CarryProvider>
     </VerbsProvider>
     </SideProvider>
