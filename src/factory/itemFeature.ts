@@ -13,6 +13,7 @@ import { prTitleParts, shortPrTitle } from '../lib/prTitle'
 import { stackGraph } from './stackGraph'
 import { featureId, workOfTicket } from './ids'
 import { CHECK_WITHIN_MS, isChecked, prHref, pullId, stageOfPr, viewOfPr } from './stage'
+import { type DemoCheck, demoCheckOf, type VerifySkip, verifySkipOf } from './featureCheck'
 
 
 // A bug's fix belongs to the bug, not to the stack of its feature.
@@ -61,7 +62,7 @@ export const featureLeftAlone = (ticket: string, marks: Pick<ItemMarks, 'archive
   marks.archived[featureId(ticket)] !== undefined || marks.holds[featureId(ticket)] !== undefined || waits.some((wait) => wait.ticket === ticket && wait.state === 'waiting')
 
 const prRow = (world: World, project: HubProject, pr: HubPr, slice: string | null, place: { depth: number; blocks: number }): StackRow & { who: Candidate['who']; urgency: Candidate['urgency']; verb: string } => {
-  const facts = prFactsOf(world, project.ticket, pr)
+  const facts = { ...prFactsOf(world, project.ticket, pr), skipped: verifySkipOf(world.marks, project.ticket, pr.mergedAt) !== null }
   const stage = stageOfPr(pr, facts, world.now)
   const reason = pr.state === 'open' ? world.updatesStopped?.[pullId(pr)] : undefined
   const seen = viewOfPr(pr, facts, stage)
@@ -191,15 +192,18 @@ export interface FeatureParts {
   waitingOn: string[]
   finished: boolean
   hasStack: boolean
+  demoCheck: DemoCheck | null
+  // Verify of the whole feature, skipped once all its PRs merged.
+  verifySkipped: VerifySkip | null
 }
 
 // The merge queue brings its own PRs up to date, so a hand-made update starts above them.
 export const updatePlan = (prs: HubPr[]) => restackPlan(prs.map((pr) => (pr.status === 'queued' ? { ...pr, behindParent: false, onMergedParent: false } : pr)))
 
-const devtestCandidate = (world: World, project: HubProject, rows: readonly StackRow[]): Candidate | null => {
+const devtestCandidate = (world: World, project: HubProject, rows: readonly StackRow[], skipped: boolean): Candidate | null => {
   const job = lastDevtest(world, project.ticket)
   const newest = world.jobs.findLast((candidate) => candidate.ticket === project.ticket && isFeatureDevtest(candidate))
-  const done = freshDone(doneOf(rows.map((row) => row.status), project), world.now)
+  const done = skipped ? null : freshDone(doneOf(rows.map((row) => row.status), project), world.now)
   if (done && newest?.stopped && newest.state === 'failed') return { who: 'you', stage: 'verify', urgency: 1, tone: 'stopped', what: 'start the dev test again: you stopped it', sub: 'The transcript is kept', at: newest.finishedAt, action: { label: 'Run…', do: 'run-menu' }, more: [{ label: 'Retry', do: 'retry', data: { job: newest.id } }] }
   if (job && (job.state === 'queued' || job.state === 'running')) {
     const byAutopilot = job.action === 'feature-check'
@@ -219,7 +223,7 @@ const devtestCandidate = (world: World, project: HubProject, rows: readonly Stac
   }
   const tested = done !== null && job !== null && job.state === 'done' && (job.startedAt ?? job.createdAt) > done.at
   if (!done || tested) return null
-  return { who: 'you', stage: 'verify', urgency: 2, what: 'check the whole feature on demo', sub: `All ${done.prs} PRs merged`, at: done.at, action: { label: 'Run…', do: 'run-menu' } }
+  return { who: 'you', stage: 'verify', urgency: 2, what: 'check the whole feature on demo', sub: `All ${done.prs} PRs merged`, at: done.at, action: { label: 'Run…', do: 'run-menu' }, more: [{ label: 'Skip the demo check', do: 'skip-check' }] }
 }
 
 export const restackWords = (pr: string, parent: string) => `${pr} still contains ${parent}'s commits; restack to see only ${pr}'s changes`
@@ -268,7 +272,9 @@ export const featureParts = (world: World, project: HubProject | null, item: Wor
   const buildLine: Candidate[] = launched && build.length > 0 && pending.length > 0 ? halted ? [{ who: 'you', stage: 'build', urgency: 1, what: 'let the build go on', sub: `${HALTED[world.halted ?? 'paused']}, so no new slice starts`, action: { label: 'Open Activity', do: 'open', href: '?at=activity' } }] : [{ who: 'app', stage: 'build', urgency: 0, what: `build ${pending.length === 1 ? pending[0].label : `${pending.length} slices`}`, sub: buildNote(pending), action: { label: 'Watch', do: 'watch' } }] : []
   const own = item ? workCandidate(item, waitingReviewsOf(world)) : null
   const move = project ? behindCandidate(world, project, plan, full) : null
-  const devtest = project ? devtestCandidate(world, project, full) : null
+  const allMerged = project ? doneOf(full.map((row) => row.status), project) : null
+  const verifySkipped = project && allMerged ? verifySkipOf(world.marks, project.ticket, allMerged.at) : null
+  const devtest = project ? devtestCandidate(world, project, full, verifySkipped !== null) : null
   const finished = project !== null && isFinished(project)
   const waitingOn = project && !finished ? (projectWait(project, world.viewer) ?? []) : []
   const rows = full.map(({ who: _who, urgency: _urgency, verb: _verb, ...row }) => row)
@@ -284,6 +290,8 @@ export const featureParts = (world: World, project: HubProject | null, item: Wor
     waitingOn,
     finished,
     hasStack: rows.length > 0,
+    demoCheck: project ? demoCheckOf(world.marks, project.ticket, item?.demoCheckAdvice ?? null) : null,
+    verifySkipped,
   }
 }
 

@@ -228,6 +228,8 @@ export interface WorkItem {
   questions: Question[]
   answers: Answer[]
   audits: Audit[]
+  // What Claude suggested in the plan for the check of the whole feature on demo.
+  demoCheckAdvice?: { on: boolean; why: string } | null
   slices: Slice[]
   buildMarks?: Record<string, SliceMark>
   queued?: QueuedMessage[]

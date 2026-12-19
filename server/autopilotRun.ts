@@ -22,6 +22,7 @@ import { type ActionId, ACTIONS, cleanLevels, headerText, type Levels, type Poli
 import { AUTOPILOT_BAD, AUTOPILOT_RUN, type BadNews, PROPOSAL_ACCEPTED, PROPOSAL_DISMISSED, recordOf } from '../src/factory/autopilotRecord.ts'
 import { type Candidate, candidatesOf, checkComment, featureCheckBusy, planOf, previewText, STANDALONE } from '../src/factory/autopilotWork.ts'
 import { featureLeftAlone, wholeFeatureDone } from '../src/factory/itemFeature.ts'
+import { featureDoneUnlessSkipped } from '../src/factory/featureCheck.ts'
 import { readMarks } from './items.ts'
 import { activeWaits } from './waits.ts'
 import { budgetFact, proposalFacts } from '../src/factory/inboxAutopilot.ts'
@@ -74,7 +75,8 @@ const policyFor = async (project: string, store: AutopilotStore): Promise<{ poli
 const featureDoneOf = async (project: string) => {
   const [hub, { items }, marks, waits] = await Promise.all([loadHub(false), listWork(true), readMarks(), activeWaits()])
   const found = hub.projects.find((candidate) => candidate.ticket === project)
-  return found && !featureLeftAlone(project, marks, waits) ? wholeFeatureDone(found, items) : null
+  // A check you skipped, or turned Off for this feature, is not started.
+  return found && !featureLeftAlone(project, marks, waits) ? featureDoneUnlessSkipped(wholeFeatureDone(found, items), marks, project) : null
 }
 
 // Only asked here: By itself is the next-slices timer, with its check for a machine with room.

@@ -41,6 +41,10 @@ export interface ItemMarks {
   outcomes: Record<string, string>
   // Items whose dev test on demo you skipped, so Close comes without it.
   skippedChecks?: Record<string, string>
+  // Why you skipped it, by the same key.
+  skipNotes?: Record<string, string>
+  // Check the whole feature on demo, On or Off, as you chose it per feature.
+  featureChecks?: Record<string, { on: boolean; at: string; why: string }>
 }
 export const NO_MARKS: ItemMarks = { archived: {}, holds: {}, handed: {}, ticks: {}, outcomes: {} }
 

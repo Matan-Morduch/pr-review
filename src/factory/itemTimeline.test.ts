@@ -96,3 +96,11 @@ describe('the same thing again and again', () => {
     expect(view && timelineOf(with_, view, [], []).find((entry) => entry.id === 'job:j1')?.tone).toBe('waiting')
   })
 })
+
+test('a check skipped because it is Off says so in the history', () => {
+  const off = { ...world, marks: { ...world.marks, featureChecks: { 'feature:AB-1': { on: false, at: at(1), why: 'backend refactor' } } } }
+  const view = readItems(off).detail('feature:AB-1')
+  if (!view) throw new Error('no item')
+  expect(timelineOf(off, view, [], []).find((row) => row.id === 'skipped:feature:AB-1')).toMatchObject({ at: at(5), text: 'Verify skipped: the demo check is Off', detail: 'backend refactor', tone: 'done', by: 'app' })
+  expect(read([]).some((row) => row.id.startsWith('skipped:'))).toBe(false)
+})

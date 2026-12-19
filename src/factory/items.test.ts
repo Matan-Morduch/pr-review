@@ -842,3 +842,65 @@ describe('a merged fix of an alert waits for demo and the dev test before Close'
     expect(fixed({ rollouts: [rollout({ state: 'on-demo' })], jobs: [check({ result: { fixed: true } })], work: [fixing] })).toMatchObject({ stage: 'build', next: { who: 'app', text: 'Next by itself: fix it, test first' } })
   })
 })
+
+describe('skipping the check of the whole feature', () => {
+  const marks = (over: object = {}) => ({ archived: {}, holds: {}, handed: {}, ticks: {}, outcomes: {}, ...over })
+  const both = () => [project([merged(1, 5), merged(2, 4, { parent: 1 })])]
+
+  test('the Next card offers to skip it, next to Run…', () => {
+    const found = item({ projects: both() })
+    expect(found.next).toMatchObject({ text: 'Next: you, check the whole feature on demo', action: { label: 'Run…', do: 'run-menu' }, more: [{ label: 'Skip the demo check', do: 'skip-check' }] })
+    expect(found.demoCheck).toMatchObject({ on: true, chosen: null, skipped: null })
+  })
+
+  test('a skip goes to Close with Verify skipped, not passed', () => {
+    const found = item({ projects: both(), marks: marks({ skippedChecks: { 'feature:AB-1': ago(1) }, skipNotes: { 'feature:AB-1': 'pure refactor' } }) })
+    expect(found).toMatchObject({ stage: 'close', next: { text: 'Next: you, close it', action: { do: 'close' } } })
+    expect(found.next.sub).toContain('Verify skipped: pure refactor')
+    expect(found.track.find((step) => step.stage === 'verify')).toMatchObject({ state: 'skipped', note: 'Verify skipped: pure refactor' })
+    expect(found.track.find((step) => step.stage === 'ship')?.state).toBe('passed')
+    expect(found.rows.map((row) => [row.stage, row.checked, row.detail])).toEqual([
+      ['done', false, 'merged · demo check skipped'],
+      ['done', false, 'merged · demo check skipped'],
+    ])
+    expect(found.demoCheck?.skipped).toMatchObject({ by: 'you', why: 'pure refactor' })
+  })
+
+  test('a PR merged after the skip brings the check back', () => {
+    const found = item({ projects: [project([merged(1, 5), merged(2, 1, { parent: 1 })])], marks: marks({ skippedChecks: { 'feature:AB-1': ago(3) } }) })
+    expect(found.next.text).toBe('Next: you, check the whole feature on demo')
+  })
+
+  test('Off: Verify is skipped by itself once all PRs are merged, and Close says why', () => {
+    const off = marks({ featureChecks: { 'feature:AB-1': { on: false, at: ago(40), why: 'backend refactor, no behavior change' } } })
+    const found = item({ projects: both(), marks: off })
+    expect(found).toMatchObject({ stage: 'close', next: { text: 'Next: you, close it' } })
+    expect(found.next.sub).toContain('Verify skipped: the demo check is Off · backend refactor, no behavior change')
+    expect(found.track.find((step) => step.stage === 'verify')?.state).toBe('skipped')
+    expect(found.demoCheck).toMatchObject({ on: false, skipped: { by: 'setting' } })
+  })
+
+  test('Off: a merged PR does not wait in Verify while the others are still in review', () => {
+    const off = marks({ featureChecks: { 'feature:AB-1': { on: false, at: ago(40), why: '' } } })
+    const found = item({ projects: [project([merged(1, 5), pr(2, { parent: 1, status: 'review' })])], marks: off })
+    expect(found.stage).toBe('review')
+    expect(found.rows[0]).toMatchObject({ stage: 'done', detail: 'merged · demo check skipped' })
+    expect(found.track.find((step) => step.stage === 'verify')?.state).toBe('todo')
+  })
+
+  test("Claude's suggestion is shown but changes nothing until you choose", () => {
+    const found = item({ projects: both(), work: [work({ demoCheckAdvice: { on: false, why: 'backend refactor' } })] })
+    expect(found.demoCheck).toMatchObject({ on: true, chosen: null, advice: { on: false, why: 'backend refactor' }, skipped: null })
+    expect(found.track.find((step) => step.stage === 'verify')?.state).not.toBe('skipped')
+  })
+
+  test('a check Autopilot already started is watched, not skipped', () => {
+    const started = job({ kind: 'devtest', subject: 'AB-1', state: 'running', action: 'feature-check', createdAt: ago(1), startedAt: ago(1), finishedAt: null })
+    expect(item({ projects: both(), jobs: [started] }).next.more).toEqual([])
+  })
+
+  test('the dev test of a bug keeps its own skip', () => {
+    const found = item({ projects: both() })
+    expect(found.next.more.map((action) => action.label)).not.toContain('Skip the dev test')
+  })
+})

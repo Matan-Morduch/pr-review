@@ -1,4 +1,5 @@
 import { untrusted, UNTRUSTED_RULE } from '../lib/untrusted'
+import { DEMO_CHECK_ASK } from '../factory/featureCheck'
 import { RUN_AS_YOU_RULE } from './runAsYou'
 import { BUG_TICKET_FORMAT } from '../hub/jobs'
 import type { SideTurn } from '../lib/btw'
@@ -164,7 +165,8 @@ export const planPrompt = (decisions = '') =>
     'Run the Spec Kit plan step in your worktree, with its mandatory hooks (the cross-spec audit before, the architecture-readiness audit after). Do not continue past a hook that fails: report it.',
     'Give each audit a note of one short line. For every point a failing audit raises, add one decision for Matan instead of a long note: a short question, why it matters, 2 or 3 options with what each leads to, your recommended option and why, the evidence, and risky: true when it touches money, customer data or messages to customers. Keep the id and exact wording of a decision that did not change. When every audit passes, decisions is empty.',
     ANSWER_LAST,
-    `{"audits": [{"name": "cross-spec audit", "status": "pass", "note": ""}], "decisions": [{"id": "a1", "question": "", "why": "", "options": [${QJSON}], "recommended": "1", "evidence": "", "risky": false}]}`,
+    `{"audits": [{"name": "cross-spec audit", "status": "pass", "note": ""}], "decisions": [{"id": "a1", "question": "", "why": "", "options": [${QJSON}], "recommended": "1", "evidence": "", "risky": false}], "demoCheck": {"on": true, "why": ""}}`,
+    DEMO_CHECK_ASK,
   ].join('\n')
 
 export const splitPrompt = () =>

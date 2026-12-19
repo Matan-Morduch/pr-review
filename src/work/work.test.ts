@@ -502,6 +502,7 @@ describe('the name of new work', () => {
 describe('prompts for decisions and the idea document', () => {
   it('asks the plan for decision cards and passes on what Matan decided', () => {
     expect(planPrompt()).toContain('"decisions"')
+    expect(planPrompt()).toContain('"demoCheck"')
     expect(planPrompt()).not.toContain('Matan decided')
     expect(planPrompt('- a1: Lost race?\n  Option 1: Retry once')).toContain('Matan decided the open points of the last audit:\n- a1: Lost race?')
   })
