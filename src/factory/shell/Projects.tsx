@@ -16,6 +16,7 @@ import { CountBadge } from './CountBadge'
 import { useResource } from './api'
 import type { WorkItemView } from '../itemTypes'
 import { grownTasks } from '../grown'
+import { doneTickets } from '../itemDone'
 import { itemLink, prLink } from './routes'
 import { useWaits } from '../../hub/useWaits'
 import { type Current, cutSection, DEEPEST, findProjects, firstFound, isOpen, mergedText, needsOf, needsText, type Pin, type PlacedLine, placedUnder, projectKey, projectOfCurrent, prSaid, prsText, railStyle, type Said, saidOfPrs, sectionOf, sideProject, type SideProject, sideTitle, topProjects, type ShownProject, type TreeAsk, treeOf, withInboxProjects } from './sideProjects'
@@ -273,7 +274,8 @@ export const Projects = memo(({ project = null, pr = null, autoFocus = false }: 
   const saidOf = (shown: ShownProject) => (shown.untracked ? saidByRows : said)
   const viewing = useMemo(() => projectOfCurrent(projects, { project, pr }), [projects, project, pr])
   const viewer = hub?.viewer ?? ''
-  const section = useMemo(() => sectionOf(projects, favorites.items, needs, viewing, viewer), [projects, favorites.items, needs, viewing, viewer])
+  const done = useMemo(() => doneTickets(items ?? []), [items])
+  const section = useMemo(() => sectionOf(projects, favorites.items, needs, viewing, viewer, done), [projects, favorites.items, needs, viewing, viewer, done])
   const found = useMemo(() => (asked ? findProjects(projects, needs, asked) : null), [projects, needs, asked])
   const short = useMemo(() => cutSection(section, viewing), [section, viewing])
   const shown = view.all ? { ...short, ...section } : short

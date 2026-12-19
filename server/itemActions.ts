@@ -13,6 +13,7 @@ import { closedAgain } from './reopenStore.ts'
 import { createRowRuns, requireKey } from './rowRuns.ts'
 import { DATA_DIR, HttpError } from './store.ts'
 import { change, loadWork, removeAlert, runKey, runStep, updateWork } from './work.ts'
+import { endWait } from './waits.ts'
 
 const runs = createRowRuns<CloseRun>(path.join(DATA_DIR, 'item-closes.json'))
 
@@ -114,6 +115,8 @@ const archive = async (item: ItemDetail, on: boolean) => {
     const saved = await change(item.workId, (work) => ({ ...work, archived: on }))
     if (on && saved.kind === 'alert') for (const link of saved.links) if (link.kind === 'slack') await removeAlert({ link: link.url })
   }
+  // Nobody waits for an answer on a closed item any more: no ping, no row in the Inbox.
+  if (on && item.ticket) await endWait({ ticket: item.ticket })
   await changeMarks((marks) => {
     const { [item.id]: _before, ...rest } = marks.archived
     return { ...marks, archived: on ? { ...rest, [item.id]: new Date().toISOString() } : rest }

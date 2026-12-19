@@ -1,3 +1,4 @@
+import { isItemDone } from './itemDone'
 const TICKET = /\b[A-Z][A-Z0-9]*-\d+\b/
 
 interface TaskRow {
@@ -15,7 +16,7 @@ export const grownTasks = (items: readonly TaskRow[], untracked: ReadonlySet<str
   new Map(
     items.flatMap((item) => {
       const ticket = ticketOfTask(item)
-      return ticket && untracked.has(ticket) && item.group !== 'archived' && item.group !== 'finished' ? [[ticket, item.id] as const] : []
+      return ticket && untracked.has(ticket) && !isItemDone(item) ? [[ticket, item.id] as const] : []
     }),
   )
 

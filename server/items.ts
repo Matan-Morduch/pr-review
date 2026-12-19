@@ -4,6 +4,8 @@ import { EMPTY_WORLD, type ItemMarks, NO_MARKS, type World } from '../src/factor
 import type { ItemDetail, WorkItemView } from '../src/factory/itemTypes.ts'
 import { healthOf, type SessionHealth, type TimelineRow, timelineOf } from '../src/factory/itemTimeline.ts'
 import { idOfSearch, prId } from '../src/factory/ids.ts'
+import { doneItemIds, idsOfArchivedProjects } from '../src/factory/itemDone.ts'
+import { archivedProjects } from './projectSettings.ts'
 import { cardOfBug, bugTicketsOf } from '../src/factory/itemWorld.ts'
 import { type Finding, findingOfAlert, findingOfJob } from '../src/factory/itemBug.ts'
 import { type Hub, withMergeQueue, withRunningClaude } from '../src/hub/hub.ts'
@@ -99,6 +101,12 @@ export const loadWorld = async (readHub: () => Promise<Hub> = () => loadHub(fals
 }
 
 export const currentItems = async (): Promise<Items> => readItems(await loadWorld())
+
+// What the Inbox leaves out: whatever is left of an item you closed, archived or saw finish.
+export const doneItemsNow = async (): Promise<string[]> => {
+  const [world, archived] = await Promise.all([loadWorld(shownHub), archivedProjects()])
+  return [...doneItemIds(readItems(world).list()), ...idsOfArchivedProjects(archived.map((project) => project.ticket))]
+}
 
 export const listItems = async (): Promise<{ items: WorkItemView[] }> => {
   const world = await loadWorld(shownHub)
