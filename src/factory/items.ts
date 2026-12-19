@@ -12,6 +12,7 @@ import type { Job } from '../hub/jobs'
 import type { OpenQuestion } from '../hub/openQuestions'
 import { isFinished } from '../hub/hubFold'
 import { asksPlace, guessPlace, textsOfWork } from './place'
+import { skipText } from './featureCheck'
 
 export interface Items {
   ids: ItemIds
@@ -19,7 +20,7 @@ export interface Items {
   detail: (id: string) => ItemDetail | null
 }
 
-const EMPTY_PARTS: FeatureParts = { rows: [], stages: [], candidates: [], extra: [], independent: [], plan: [], waitingOn: [], finished: false, hasStack: false }
+const EMPTY_PARTS: FeatureParts = { rows: [], stages: [], candidates: [], extra: [], independent: [], plan: [], waitingOn: [], finished: false, hasStack: false, demoCheck: null, verifySkipped: null }
 // What Claude answers in the chat stands under Next, beside the real next step.
 const answeringParts = (answering: boolean | undefined): FeatureParts => (answering ? { ...EMPTY_PARTS, extra: [ANSWERING] } : EMPTY_PARTS)
 const CLOSED: NextMove = { who: 'nobody', tone: 'done', text: 'Closed', sub: '', action: null, more: [] }
@@ -225,7 +226,7 @@ export const readItems = (world: World): Items => {
     const pulled = under.openBug || all.some((candidate) => candidate.stage === 'verify') ? 'verify' : 'done'
     const stage = feature.finished && !under.openBug ? 'done' : earliestStage([open, ...(open === 'done' ? [pulled as ChildStage] : [])])
     const settled = stage === 'done' && !feature.finished ? 'close' : stage
-    const closing: Candidate[] = settled === 'close' && candidates.length === 0 && feature.waitingOn.length === 0 ? [{ who: 'you', stage: 'close', urgency: 2, what: 'close it', sub: feature.hasStack ? 'every PR is merged and checked' : '', action: { label: 'Close…', do: 'close' } }] : []
+    const closing: Candidate[] = settled === 'close' && candidates.length === 0 && feature.waitingOn.length === 0 ? [{ who: 'you', stage: 'close', urgency: 2, what: 'close it', sub: feature.verifySkipped ? `every PR is merged · ${skipText(feature.verifySkipped)}` : feature.hasStack ? 'every PR is merged and checked' : '', action: { label: 'Close…', do: 'close' } }] : []
     // The PRs of its bugs have their own items, but they count as work of the project, as in the sidebar.
     const listed = new Set(feature.rows.map((row) => row.id))
     const ofBugs = (project?.prs ?? []).filter((pr) => pr.state !== 'closed' && !listed.has(pullId(pr)))
@@ -340,7 +341,7 @@ export const readItems = (world: World): Items => {
         machine: item?.machineName ?? null,
         source: parts.source,
         stage: archived || parts.finished ? 'done' : parts.stage,
-        track: trackOf(archived || parts.finished ? 'done' : parts.stage, parts.stages),
+        track: trackOf(archived || parts.finished ? 'done' : parts.stage, parts.stages, parts.feature.verifySkipped ? { verify: skipText(parts.feature.verifySkipped) } : {}),
         next,
         bar: barOf(tones.map((tone) => ({ tone }))),
         prCount: parts.prCount,
@@ -380,6 +381,7 @@ export const readItems = (world: World): Items => {
         people: peopleOf(known),
         waitingReviews: reviews,
         place,
+        demoCheck: parts.feature.demoCheck && { ...parts.feature.demoCheck, skipped: parts.feature.verifySkipped },
         questions: view.kind === 'feature' ? openQuestions.filter((question) => question.project === view.ticket || question.ticket === view.ticket) : questionsOfItem(view.id),
       }
     },

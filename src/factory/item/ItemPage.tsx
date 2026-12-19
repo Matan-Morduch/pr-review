@@ -28,6 +28,7 @@ import { favoriteKey } from '../../hub/favorites'
 import { personName } from '../handOver'
 import { AutopilotHead } from '../AutopilotHead'
 import { FeatureCheckAsk } from '../FeatureCheckAsk'
+import { DemoCheckAdvice, demoCheckLabel, DemoCheckSheet } from './DemoCheck'
 import { Audits, Cards } from './Cards'
 import { Chat, type ItemChat } from './Chat'
 import { WaitingOnYou } from './WaitingOnYou'
@@ -99,14 +100,15 @@ const KIND = { feature: 'Feature', bug: 'Bug', task: 'Task', idea: 'Idea' } as c
 const Track = ({ steps }: { steps: TrackStep[] }) => (
   <ol className="sf-track" aria-label="Stages">
     {steps.map((step) => (
-      <li key={step.stage} className={step.state} aria-current={step.state === 'current' ? 'step' : undefined}>
+      <li key={step.stage} className={step.state} title={step.note} aria-current={step.state === 'current' ? 'step' : undefined}>
         {step.label} {step.count > 0 && <b>{step.count}</b>}
+        {step.state === 'skipped' && <span className="sf-hidden"> (skipped)</span>}
       </li>
     ))}
   </ol>
 )
 
-type Open = 'close' | 'run' | 'wait' | 'hold' | 'ticket' | 'rename' | 'rename-ticket' | 'hand-over' | 'not-a-bug' | 'draft' | 'revert' | 'sessions' | 'move' | 'docs' | 'docs-link' | null
+type Open = 'close' | 'skip-check' | 'demo-check' | 'run' | 'wait' | 'hold' | 'ticket' | 'rename' | 'rename-ticket' | 'hand-over' | 'not-a-bug' | 'draft' | 'revert' | 'sessions' | 'move' | 'docs' | 'docs-link' | null
 
 const Ask = ({ item, title, note, label, placeholder, initial = '', go, onClose, optional = false }: { item: string; title: string; note: ReactNode; label?: string; placeholder?: string; initial?: string; go: { label: string; run: (text: string) => Promise<unknown> }; onClose: () => void; optional?: boolean }) => {
   const [text, setText] = useState(() => readKept(item, `ask:${title}`) || initial)
@@ -304,6 +306,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
         return run(() => requestJob(project, { kind: 'verify', subject: `#${info.pr}`, input: { bugs: bug, pr: info.pr ?? '', ...(info.sha ? { sha: info.sha } : rollout ? { sha: rollout.mergeSha } : {}) } }))
       }
       case 'skip-check':
+        if (item.kind === 'feature') return setOpen('skip-check')
         return run(() => call('/item/mark', { id: item.id, skipCheck: true }))
       case 'end-hold':
         return run(() => (item.kind === 'bug' && owner ? saveBugHold(owner, bug, null) : call('/item/mark', { id: item.id, hold: null })))
@@ -382,6 +385,11 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       {item.ticket && (
         <button type="button" onClick={() => setOpen('wait')}>
           Wait for an answer…
+        </button>
+      )}
+      {item.demoCheck && (
+        <button type="button" onClick={() => setOpen('demo-check')}>
+          {demoCheckLabel(item.demoCheck)}
         </button>
       )}
       <button type="button" onClick={() => (item.hold ? void perform({ label: '', do: 'end-hold' }) : setOpen('hold'))}>
@@ -511,6 +519,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
         {menu}
       </header>
       {isProject && owner && item.kind === 'feature' && <FeatureCheckAsk project={owner} />}
+      {item.demoCheck && item.stage !== 'close' && item.stage !== 'done' && <DemoCheckAdvice item={item.id} check={item.demoCheck} done={refresh} />}
       <Track steps={item.track} />
       <NextLine
         tone={next.tone}
@@ -634,6 +643,19 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       {open === 'rename-ticket' && item.ticket && <RenameSheet ticket={item.ticket} name={title} linearTitle={item.title} onClose={() => setOpen(null)} />}
       {open === 'rename' && <Ask item={item.id} title="Rename" note="Only its name in this app." label="Name" initial={item.title} go={{ label: 'Rename', run: (title) => must(() => updateWork(item.workId ?? '', { title })) }} onClose={() => setOpen(null)} />}
       {open === 'ticket' && found && <TicketSheet bug={found.bug} job={found.job} fullstack={automation.data?.settings.fullstack ?? null} ask={mustJob} onClose={() => setOpen(null)} />}
+      {open === 'skip-check' && (
+        <Ask
+          item={item.id}
+          title="Skip the demo check"
+          note="Verify is marked skipped, not passed, and the feature goes to Close. What you write is kept in its history."
+          label="Why (optional)"
+          placeholder="Backend refactor, no behavior change"
+          optional
+          go={{ label: 'Skip the demo check', run: (text) => must(() => call('/item/mark', { id: item.id, skipCheck: true, why: text })) }}
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {open === 'demo-check' && item.demoCheck && <DemoCheckSheet item={item.id} project={owner} check={item.demoCheck} onClose={() => setOpen(null)} done={refresh} />}
       {open === 'hold' && (
         <Ask
           item={item.id}

@@ -1,6 +1,8 @@
 import path from 'node:path'
 import { type CloseFacts, closeRowsOf, type CloseRun, fixedTargetOf, flagFactsOf, isOutcome, type Outcome, outcomeLabel, targetState } from '../src/factory/closeSheet.ts'
 import { jobsOfItem } from '../src/factory/items.ts'
+import { choiceEvent, skipEvent, skipKeyOf } from '../src/factory/featureCheck.ts'
+import { featureId } from '../src/factory/ids.ts'
 import type { ItemDetail } from '../src/factory/itemTypes.ts'
 import { type ClosePr, flagNamesIn } from '../src/work/closing.ts'
 import { currentActor } from './actor.ts'
@@ -170,8 +172,17 @@ export const markItem = async (body: Record<string, unknown>) => {
     events.note({ type: 'item.held', by: currentActor(), item: item.id, text: why ? `On hold: ${why}` : 'The hold ended' })
   }
   if (body.skipCheck === true) {
-    await changeMarks((marks) => ({ ...marks, skippedChecks: { ...marks.skippedChecks, [item.workId ? `work:${item.workId}` : item.id]: new Date().toISOString() } }))
-    events.note({ type: 'item.check-skipped', by: currentActor(), item: item.id, text: 'Skipped the dev test on demo' })
+    const key = skipKeyOf(item)
+    const why = typeof body.why === 'string' ? body.why.trim().slice(0, 300) : ''
+    await changeMarks((marks) => ({ ...marks, skippedChecks: { ...marks.skippedChecks, [key]: new Date().toISOString() }, ...(item.kind === 'feature' ? { skipNotes: { ...marks.skipNotes, [key]: why } } : {}) }))
+    events.note({ type: 'item.check-skipped', by: currentActor(), item: item.id, text: skipEvent(item.kind, why) })
+  }
+  if ((body.featureCheck === 'on' || body.featureCheck === 'off') && item.kind === 'feature' && item.ticket) {
+    const on = body.featureCheck === 'on'
+    const why = typeof body.why === 'string' ? body.why.trim().slice(0, 300) : ''
+    const key = featureId(item.ticket)
+    await changeMarks((marks) => ({ ...marks, featureChecks: { ...marks.featureChecks, [key]: { on, at: new Date().toISOString(), why } } }))
+    events.note({ type: 'item.feature-check', by: currentActor(), item: item.id, text: choiceEvent(on, why) })
   }
   return { ok: true }
 }

@@ -1,5 +1,6 @@
 import type { PrStatus } from '../hub/hub'
 import type { OpenQuestion } from '../hub/openQuestions'
+import type { DemoCheck, VerifySkip } from './featureCheck'
 import type { PlaceAsk } from './place'
 
 export const STAGES = ['understand', 'decide', 'plan', 'build', 'review', 'ship', 'verify', 'close'] as const
@@ -92,7 +93,9 @@ export interface TrackStep {
   stage: Stage
   label: string
   count: number
-  state: 'passed' | 'current' | 'some' | 'todo'
+  state: 'passed' | 'current' | 'some' | 'todo' | 'skipped'
+  // Why a stage was skipped, for its tooltip.
+  note?: string
 }
 
 export type RowFilter = 'you' | 'claude' | 'merging' | 'merged' | 'waiting'
@@ -203,4 +206,6 @@ export interface ItemDetail extends WorkItemView {
   waitingReviews: number
   // Open questions of the lead about this item; on a project page, every one of the project.
   questions: OpenQuestion[]
+  // A feature's check on demo once all its PRs are merged: the setting, Claude's suggestion and a skip of Verify.
+  demoCheck: (DemoCheck & { skipped: VerifySkip | null }) | null
 }

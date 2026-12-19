@@ -247,6 +247,12 @@ describe('decisions for the plan and the idea', () => {
     expect(passed.planDecisions).toEqual({ questions: [], answers: [] })
   })
 
+  it("keeps Claude's suggestion for the check of the whole feature, until a later plan says otherwise", () => {
+    const planned = server.applyResult(emptyWork('w-abc123', 'ticket', 'dev-vm', AT), 'plan', 'done', '{"audits": [], "decisions": [], "demoCheck": {"on": false, "why": "Backend refactor, no behavior change"}}', undefined, AT)
+    expect(planned.demoCheckAdvice).toEqual({ on: false, why: 'Backend refactor, no behavior change' })
+    expect(server.applyResult(planned, 'plan', 'done', '{"audits": [], "decisions": []}', undefined, AT).demoCheckAdvice).toEqual({ on: false, why: 'Backend refactor, no behavior change' })
+  })
+
   it('keeps idea questions from a chat answer and replaces them after decisions are sent', () => {
     const idea = emptyWork('w-abc123', 'idea', 'dev-vm', AT)
     const asked = server.applyResult(idea, 'ask', 'done', `Here.\n{"questions": [${card('i1', 'Which router?')}]}`, undefined, AT)

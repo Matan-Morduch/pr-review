@@ -197,6 +197,9 @@ export const timelineOf = (world: World, view: ItemDetail, events: readonly Even
   const logged = log.filter((entry) => worthShowing(entry) && isMine({ ticket: entry.ticket, text: entry.text })).filter((entry) => ![-1, 0, 1].some((off) => known.has(`${minute(entry.at) + off} ${entry.text}`)))
   const loggedRows = logged.map((entry, index): TimelineRow => ({ id: `log:${entry.at}:${index}`, at: entry.at, tone: 'done', text: entry.text, by: 'app', ...(entry.url ? { action: openLink(entry.url) } : {}) }))
   const outside: TimelineRow[] = view.source === 'started outside the app' ? [{ id: 'outside', at: prs.map((pr) => pr.mergedAt ?? '').filter(Boolean).sort()[0] ?? new Date(0).toISOString(), tone: 'done', text: `Tracked from ${rows.length} PR${rows.length === 1 ? '' : 's'}`, detail: 'started outside the app, so there was no Understand run', by: 'you' }] : []
-  const all = [...(item ? workRows(item) : []), ...jobs.map(jobRow), ...merges.filter((row) => ![...said, ...loggedRows].some((other) => tellsMerge(other.text, row.text))), ...rollouts, ...waits, ...said, ...loggedRows, ...outside]
+  // A skip you pressed is an event of its own; Off skips it with nobody's click, so the history says it here.
+  const skip = view.demoCheck?.skipped
+  const skipped: TimelineRow[] = skip?.by === 'setting' ? [{ id: `skipped:${view.id}`, at: skip.at, tone: 'done', text: 'Verify skipped: the demo check is Off', ...(skip.why ? { detail: skip.why } : {}), by: 'app' }] : []
+  const all = [...(item ? workRows(item) : []), ...skipped, ...jobs.map(jobRow), ...merges.filter((row) => ![...said, ...loggedRows].some((other) => tellsMerge(other.text, row.text))), ...rollouts, ...waits, ...said, ...loggedRows, ...outside]
   return withoutTwins(all.sort((left, right) => right.at.localeCompare(left.at)))
 }

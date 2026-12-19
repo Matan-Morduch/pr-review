@@ -1,4 +1,5 @@
 import { promoted } from '../src/work/promote.ts'
+import { parseDemoCheckAdvice } from '../src/factory/featureCheck.ts'
 import { registerTimer } from './timers.ts'
 import { acceptRecommended, answerDecision, DECISION_SCOPES, DecisionError, type DecisionScope, decisionsOf, decisionsText, replaceDecisions, unsentDecisions, withDecisions } from '../src/work/decisions.ts'
 import { randomBytes, randomUUID } from 'node:crypto'
@@ -682,7 +683,7 @@ export const applyResult = (item: WorkItem, step: StepName, status: 'done' | 'er
     const open = next.questions.filter((question) => !next.answers.some((answer) => answer.id === question.id))
     if (open.length === 0) next = { ...next, stage: 'plan' }
   }
-  if (step === 'plan') next = { ...next, audits: parseAudits(result), planDecisions: { questions: parseQuestions(result, 'decisions') ?? [], answers: [] } }
+  if (step === 'plan') next = { ...next, audits: parseAudits(result), planDecisions: { questions: parseQuestions(result, 'decisions') ?? [], answers: [] }, demoCheckAdvice: parseDemoCheckAdvice(result) ?? next.demoCheckAdvice ?? null }
   if (step === 'split') next = { ...next, audits: withSplitAudits(next.audits, parseAudits(result)), slices: parseSlices(result) ?? next.slices }
   if (step === 'ask' && next.kind === 'ticket') next = { ...next, slices: parseSlices(result) ?? next.slices }
   if (step === 'launch') {

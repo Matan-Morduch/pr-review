@@ -18,6 +18,8 @@ export interface PrFacts {
   // The last check on demo that covers this PR, and when it finished.
   check: { state: 'queued' | 'running' | 'done' | 'failed'; passed: boolean | null } | null
   checkedAt: string | null
+  // Verify of this merged PR was skipped: by you, or because the check of the whole feature is Off.
+  skipped?: boolean
 }
 
 export const NO_PR_FACTS: PrFacts = { queue: null, rollout: null, check: null, checkedAt: null }
@@ -35,7 +37,7 @@ export const isChecked = (facts: PrFacts, mergedAt: string | null): boolean => {
 export const stageOfPr = (pr: Pick<HubPr, 'state' | 'status' | 'mergedAt'>, facts: PrFacts, now: number): ChildStage => {
   if (pr.state === 'closed') return 'done'
   if (pr.state === 'merged') {
-    if (isChecked(facts, pr.mergedAt)) return 'done'
+    if (isChecked(facts, pr.mergedAt) || facts.skipped === true) return 'done'
     if (facts.rollout || facts.check) return 'verify'
     return pr.mergedAt !== null && now - Date.parse(pr.mergedAt) < CHECK_WITHIN_MS ? 'verify' : 'done'
   }
@@ -58,7 +60,7 @@ const open = (pr: Pick<HubPr, 'repo' | 'number'>, label: string): ItemAction => 
 
 const mergedView = (pr: HubPr, facts: PrFacts, stage: ChildStage): PrView => {
   const base = { filter: 'merged' as const, action: null, statusText: 'Merged' }
-  if (stage === 'done') return { ...base, who: 'nobody', urgency: 2, tone: 'done', detail: isChecked(facts, pr.mergedAt) ? 'merged · checked on demo' : 'merged', verb: '' }
+  if (stage === 'done') return { ...base, who: 'nobody', urgency: 2, tone: 'done', detail: isChecked(facts, pr.mergedAt) ? 'merged · checked on demo' : facts.skipped ? 'merged · demo check skipped' : 'merged', verb: '' }
   if (facts.check?.state === 'queued' || facts.check?.state === 'running') return { ...base, who: 'app', urgency: 2, tone: 'moving', statusText: 'Checking', detail: 'merged · check on demo running', verb: 'check on demo of' }
   if (facts.check && facts.check.passed !== true) return { ...base, who: 'you', urgency: 0, tone: 'stopped', statusText: 'Check failed', detail: 'merged · the check on demo did not pass', verb: 'look at the failed check on demo of' }
   if (facts.rollout?.state === 'blocked' || facts.rollout?.state === 'gave-up') return { ...base, who: 'you', urgency: 1, tone: 'stopped', statusText: 'Not on demo', detail: `merged · ${facts.rollout.note}`, verb: 'look at the rollout of' }
@@ -113,10 +115,13 @@ export const mostBlocking = (left: Candidate, right: Candidate): number =>
 
 export const earliestStage = (stages: readonly ChildStage[]): ChildStage => stages.reduce<ChildStage>((first, stage) => (stageIndex(stage) < stageIndex(first) ? stage : first), 'done')
 
-export const trackOf = (current: ChildStage, counted: readonly ChildStage[]): TrackStep[] =>
+// A stage the item went past without doing it reads as skipped, with why.
+export const trackOf = (current: ChildStage, counted: readonly ChildStage[], skipped: Partial<Record<Stage, string>> = {}): TrackStep[] =>
   STAGES.map((stage, index) => {
     const count = counted.filter((candidate) => candidate === stage).length
     const at = stageIndex(current)
+    const note = skipped[stage]
+    if (index < at && note !== undefined) return { stage, label: STAGE_LABEL[stage], count, state: 'skipped', note }
     return { stage, label: STAGE_LABEL[stage], count, state: index < at ? 'passed' : index === at ? 'current' : count > 0 ? 'some' : 'todo' }
   })
 
