@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { askBtw, fetchBtw } from '../api'
+import { askBtw, fetchBtw, stopBtw } from '../api'
 import { type BtwEntry, type BtwTarget, btwKey } from './btw'
 import { useTopic } from './stream/useTopic'
 
@@ -8,6 +8,7 @@ export interface Btw {
   running: boolean
   error: string | null
   ask: (question: string, over?: { about?: string; prompt?: string }) => Promise<boolean>
+  stop: (about: string) => Promise<void>
 }
 
 const POLL_MS = 4000
@@ -50,5 +51,18 @@ export const useBtw = (target: BtwTarget | null): Btw => {
     },
     [key],
   )
-  return { entries, running, error, ask }
+  const stop = useCallback(
+    async (about: string) => {
+      if (!target) return
+      try {
+        const view = await stopBtw(target, about)
+        setEntries(view.entries)
+        setRunning(view.running)
+      } catch (failure) {
+        setError(failure instanceof Error ? failure.message : String(failure))
+      }
+    },
+    [key],
+  )
+  return { entries, running, error, ask, stop }
 }

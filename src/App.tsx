@@ -40,6 +40,7 @@ import { FindBar } from './components/FindBar'
 import { ExplainTab } from './components/ExplainTab'
 import { useExplain } from './review/useExplain'
 import { placeInQueue, QueueProvider, SideProvider } from './review/queue'
+import { ThreadActionsProvider } from './review/threadActions'
 import { type Verbs, VerbsProvider } from './review/verbs'
 import { prLink } from './hub/hub'
 import { SoloBar } from './factory/shell/SoloBar'
@@ -1695,12 +1696,14 @@ export const App = () => {
     }),
     [review.addSuggestion, addComment],
   )
+  const threadActions = useMemo(() => ({ stop: review.stopAnswer, remove: review.removeMessage }), [review.stopAnswer, review.removeMessage])
 
   return (
     <OfferProvider value={offer}>
     <CollapseProvider scope={prKey}>
     <QueueProvider value={review.queue}>
     <SideProvider value={onTheSide}>
+    <ThreadActionsProvider value={threadActions}>
     <VerbsProvider value={verbs}>
     <CarryProvider value={carryControl}>
     <ToOrchestratorProvider value={toOrchestrator}>
@@ -2055,6 +2058,7 @@ export const App = () => {
     </ToOrchestratorProvider>
     </CarryProvider>
     </VerbsProvider>
+    </ThreadActionsProvider>
     </SideProvider>
     </QueueProvider>
     </CollapseProvider>

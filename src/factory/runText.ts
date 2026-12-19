@@ -1,6 +1,8 @@
 import { readableAnswer } from '../hub/jobs'
 
 export const STOPPED_BY_YOU = 'Stopped by you.'
+export const STOPPED_BEFORE_START = 'Stopped before Claude could start.'
+export const isStoppedByYou = (result: string | null): boolean => result === STOPPED_BY_YOU || result === STOPPED_BEFORE_START
 // The app restarted, or the machine did and the run could not go on by itself. The session is still there in both.
 const STOPPED_BY_RESTART = /^The app server stopped while Claude was working|The machine restarted (?:while|\d+ times while) Claude was working|^Claude did not start on the machine: the app was probably restarted/
 

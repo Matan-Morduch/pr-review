@@ -5,7 +5,8 @@ import { sidePrompt } from '../src/work/prompts.ts'
 import { sidePromptFor } from '../src/hub/orchestrator.ts'
 import { answerText } from '../src/work/work.ts'
 import { ABOUT } from '../src/review/answers.ts'
-import { currentRun, type OnFinish, startRun } from './claude.ts'
+import { currentRun, type OnFinish, startRun, stopRun } from './claude.ts'
+import { STOPPED_BY_YOU } from '../src/factory/runText.ts'
 import { improveSession } from './improve.ts'
 import { jobSession } from './jobs.ts'
 import { loadHub } from './hub.ts'
@@ -153,6 +154,23 @@ export const askBtw = async (body: Record<string, unknown>) => {
   const about = target.kind === 'pr' && typeof body.about === 'string' && ABOUT.test(body.about) ? body.about : undefined
   const prompt = typeof body.prompt === 'string' && body.prompt.trim() ? body.prompt.slice(0, MAX_PROMPT) : undefined
   await askOnTheSide(target, question, { about, prompt })
+  return listBtw(target as unknown as Record<string, unknown>)
+}
+
+// Stops what a copy answers about one thread: a waiting question is dropped, a running one is killed like any run.
+export const stopBtw = async (body: Record<string, unknown>) => {
+  const target = requireTarget(body.target)
+  const about = typeof body.about === 'string' && ABOUT.test(body.about) ? body.about : null
+  if (!about) throw new HttpError(400, 'Which thread?')
+  const key = btwKey(target)
+  const entries = (await readAll())[key] ?? []
+  const waiting = entries.filter((entry) => entry.about === about && entry.status === 'queued')
+  if (waiting.length > 0) {
+    const ids = new Set(waiting.map((entry) => entry.id))
+    await change(key, (all) => all.map((entry) => (ids.has(entry.id) ? { ...entry, status: 'error', answer: STOPPED_BY_YOU, prompt: undefined } : entry)))
+    if (target.kind === 'pr') await keepAnswer({ ref: target.ref, about, text: STOPPED_BY_YOU, failed: true })
+  }
+  if (entries.some((entry) => entry.about === about && entry.status === 'running')) stopRun(runKey(key))
   return listBtw(target as unknown as Record<string, unknown>)
 }
 

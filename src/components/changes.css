@@ -422,3 +422,5 @@
   .hunk-row:has(.expand-button), .fold-row { min-height: 44px; align-content: center; }
   .hunk-row:has(.expand-button) > * { align-content: center; }
 }
+.answering { display: flex; align-items: center; gap: var(--sp-8); }
+.answering .spinner { margin-right: 0; }

@@ -139,6 +139,7 @@ export interface ChatMessage {
   text: string
   at: string
   side?: boolean
+  stopped?: boolean
   suggests?: Suggestion[]
 }
 

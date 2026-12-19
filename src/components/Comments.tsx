@@ -16,6 +16,8 @@ import { useOffer } from './pr/useOffer'
 import { threadKey } from '../review/answerMarks'
 import { markAnswerSeen } from '../review/seenAnswers'
 import { AnswerToOrchestrator } from './ToOrchestrator'
+import { unanswered } from '../review/answers'
+import { useThreadActions } from '../review/threadActions'
 
 interface EditProps {
   initial: string
@@ -51,8 +53,9 @@ export const EditBox = ({ initial, onSave, onCancel }: EditProps) => {
   )
 }
 
-export const ChatLine = ({ entry, about }: { entry: ThreadMessage | ChatMessage; about: string }) => {
+export const ChatLine = ({ entry, about, removable = false }: { entry: ThreadMessage | ChatMessage; about: string; removable?: boolean }) => {
   const { addSuggestion } = useVerbs()
+  const actions = useThreadActions()
   const status = 'status' in entry ? entry.status : undefined
   return (
     <div className={`chat chat-${entry.role}`}>
@@ -60,6 +63,15 @@ export const ChatLine = ({ entry, about }: { entry: ThreadMessage | ChatMessage;
         {entry.role === 'me' ? 'You' : 'Claude'}
         {status && <span className={`pill pill-${STATUS_TONE[status]}`}>{STATUS_LABEL[status]}</span>}
         {entry.side && <span className="side-note">answered on the side</span>}
+        {entry.stopped && <span className="chat-note">· Stopped</span>}
+        {removable && actions && (
+          <>
+            <span className="file-spacer" />
+            <button className="link-button" title="Takes this message out of the thread. Claude never answered it." onClick={() => actions.remove(about, entry.at)}>
+              Remove
+            </button>
+          </>
+        )}
       </div>
       {entry.role === 'me' ? <div className="chat-text">{entry.text}</div> : entry.text && <AnswerToOrchestrator text={entry.text} draft={`${about}|${entry.at}`} render={(text) => <ClaudeText text={text} />} />}
       {entry.suggests && <Suggestions suggests={entry.suggests} onAdd={(text) => addSuggestion(about, entry.at, text)} />}
@@ -67,13 +79,40 @@ export const ChatLine = ({ entry, about }: { entry: ThreadMessage | ChatMessage;
   )
 }
 
-export const Answering = ({ busy, side, starting = false }: { busy: boolean; side: boolean; starting?: boolean | string }) =>
+export const StopAnswer = ({ about }: { about: string }) => {
+  const actions = useThreadActions()
+  const [stopping, setStopping] = useState(false)
+  if (!actions) return null
+  return (
+    <button
+      className="link-button"
+      disabled={stopping}
+      title="Stops Claude's answer to this thread. Your message stays; you can remove it."
+      onClick={() => {
+        setStopping(true)
+        actions.stop(about)
+      }}
+    >
+      {stopping ? 'Stopping…' : 'Stop'}
+    </button>
+  )
+}
+
+export const Answering = ({ busy, side, starting = false, about }: { busy: boolean; side: boolean; starting?: boolean | string; about?: string }) =>
   busy || side ? (
-    <div className="muted">
+    <div className="muted answering">
       <span className="spinner" />
       {typeof starting === 'string' ? starting : starting ? 'Getting a Claude session ready for this PR…' : side && !busy ? 'A copy of Claude is answering; the session works on.' : 'Claude is answering…'}
+      {about && !starting && <StopAnswer about={about} />}
     </div>
   ) : null
+
+const Queued = ({ place, about }: { place: number; about: string }) => (
+  <div className="answering">
+    <QueuedNote place={place} />
+    <StopAnswer about={about} />
+  </div>
+)
 
 interface CollapsedProps {
   count: number
@@ -214,8 +253,8 @@ export const CommentThreadCard = ({
             <ChatLine key={position} entry={entry} about={`${REPLY_KIND}${thread.id}`} />
           ),
         )}
-        <Answering busy={busy} side={side} />
-        {!busy && place !== null && <QueuedNote place={place} />}
+        <Answering busy={busy} side={side} about={`${REPLY_KIND}${thread.id}`} />
+        {!busy && place !== null && <Queued place={place} about={`${REPLY_KIND}${thread.id}`} />}
         {thread.sent && (
           <Composer
             draft={draftId('thread', thread.id, thread.status === 'question' ? 'answer' : 'reply')}
@@ -268,6 +307,8 @@ export const QuestionThreadCard = ({ thread, busy, starting = false, onFollowUp,
   const [collapsed, toggle] = useCollapsed(`question:${thread.id}`, false)
   const pill = <span className="pill pill-running">Question · {thread.lineLabel}</span>
   const seenRef = useSeenWhenShown(thread)
+  const about = `${ASK_KIND}${thread.id}`
+  const removable = busy || side || place !== null ? new Set<number>() : unanswered(thread.messages)
   if (collapsed) {
     return <CollapsedThread count={thread.messages.length} preview={previewOf(thread.messages[0]?.text ?? '')} pill={pill} onOpen={toggle} />
   }
@@ -283,10 +324,10 @@ export const QuestionThreadCard = ({ thread, busy, starting = false, onFollowUp,
       </div>
       <div className="question-messages">
         {thread.messages.map((entry, position) => (
-          <ChatLine key={position} entry={entry} about={`${ASK_KIND}${thread.id}`} />
+          <ChatLine key={position} entry={entry} about={about} removable={removable.has(position)} />
         ))}
-        <Answering busy={busy} side={side} starting={starting} />
-        {!busy && place !== null && <QueuedNote place={place} />}
+        <Answering busy={busy} side={side} starting={starting} about={about} />
+        {!busy && place !== null && <Queued place={place} about={about} />}
         {!starting && <Composer draft={draftId('question', thread.id, 'follow-up')} placeholder="Ask a follow-up, or say what should change" onAsk={(text) => onFollowUp(thread.id, text)} onAdd={(text) => addFromQuestion(thread, text)} />}
       </div>
     </div>
