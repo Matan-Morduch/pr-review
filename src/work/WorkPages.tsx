@@ -1876,7 +1876,7 @@ const TASK_STATE_WORD: Record<string, string> = { done: 'Done', now: 'Working', 
 const TaskView = ({ item, step, run, act }: { item: WorkView; step: (body: { step: StepName } & Record<string, unknown>) => unknown; run: ReturnType<typeof useRunStream>; act: (work: () => Promise<WorkView>) => Promise<boolean> }) => {
   const task = item.task
   const [edits, setEdits] = useState('')
-  const known = useResource<{ item: Pick<ItemDetail, 'stage' | 'rows'> }>(`/item?id=${encodeURIComponent(`work:${item.id}`)}`)
+  const known = useResource<{ item: Pick<ItemDetail, 'rows'> }>(`/item?id=${encodeURIComponent(`work:${item.id}`)}`)
   const running = item.running
   const live = run?.status === 'running' ? reachedSteps(run.events.filter((event) => event.t === 'text').map((event) => event.text)) : {}
   if (!task) {
@@ -1911,7 +1911,7 @@ const TaskView = ({ item, step, run, act }: { item: WorkView; step: (body: { ste
         </NeedsYou>
       )}
 
-      {report && <BuildReportCard report={report} messages={item.messages} item={known.data?.item ?? null} slot="main" />}
+      {report && <BuildReportCard report={report} messages={item.messages} item={known.data?.item ?? null} />}
 
       <section className="wk-group" aria-label="Plan">
         <div className="wk-section-head">
@@ -1981,7 +1981,6 @@ const TaskView = ({ item, step, run, act }: { item: WorkView; step: (body: { ste
           <span className="muted">Claude continues from where it stopped.</span>
         </div>
       )}
-      {report && <BuildReportCard report={report} messages={item.messages} item={known.data?.item ?? null} slot="history" />}
     </div>
   )
 }

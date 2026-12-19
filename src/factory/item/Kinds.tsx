@@ -7,7 +7,7 @@ import { commandRunOf } from '../../work/runAsYou'
 import { extraSteps, taskSteps } from '../../work/task'
 import { readTicketEdit, saveTicketEdit } from '../../work/ticketDraftEdit'
 import type { Finding } from '../itemBug'
-import type { ChildStage, ItemAction, ItemTone, StackRow } from '../itemTypes'
+import type { ItemAction, ItemTone, StackRow } from '../itemTypes'
 import { Btn, Group, Label, Pill, Row, Sheet } from '../ui/kit'
 import { useKept } from './store'
 import { slackHref } from '../../lib/slackLink'
@@ -157,7 +157,7 @@ export const DraftSheet = ({ work, onClose, saved }: { work: WorkView; onClose: 
 const STEP_TONE: Record<string, ItemTone> = { done: 'done', now: 'moving', failed: 'stopped', waiting: 'you', next: 'waiting' }
 
 // A closed task shows its plan as it was; nothing on it asks for more work.
-export const TaskPlan = ({ work, note, saved, act, closed = false, stage, rows }: { note: string; work: WorkView; saved: () => Promise<void>; act: (run: () => Promise<unknown>) => Promise<unknown>; closed?: boolean; stage: ChildStage; rows: readonly StackRow[] }) => {
+export const TaskPlan = ({ work, note, saved, act, closed = false, rows }: { note: string; work: WorkView; saved: () => Promise<void>; act: (run: () => Promise<unknown>) => Promise<unknown>; closed?: boolean; rows: readonly StackRow[] }) => {
   const [edits, setEdits] = useKept(`work:${work.id}`, 'plan-edits', '')
   const task = work.task
   if (!task) return null
@@ -189,7 +189,7 @@ export const TaskPlan = ({ work, note, saved, act, closed = false, stage, rows }
           </div>
         </section>
       )}
-      {task.report && <BuildReportCard report={task.report} messages={work.messages} item={{ stage, rows }} slot="main" />}
+      {task.report && <BuildReportCard report={task.report} messages={work.messages} item={{ rows }} />}
       {options.length > 0 && !work.running && (
         <section className="sf-card" id="task-options" aria-label="Claude waits for your choice">
           <h3>Claude needs your choice</h3>

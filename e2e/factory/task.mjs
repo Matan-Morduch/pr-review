@@ -57,14 +57,10 @@ await scene('A command that must run as you: the exact command, and where it run
   await card.getByRole('button', { name: 'Copy' }).waitFor()
   await card.getByRole('button', { name: 'Run it for me on dev-vm' }).click()
 })
-await scene('The report: what is done, what is left, and the PR', async () => {
+await scene('Done with a PR: the Next line says what is done, no report card repeats it', async () => {
   await next.getByRole('link', { name: 'Review #14700' }).waitFor({ timeout: 30_000 })
   await see(/71 fewer violations/, next)
-  const last = page.getByRole('group', { name: 'Last run' })
-  await see(/Last run · .* · Done: 3 rules fixed, 71 fewer violations, e2e green\./, last)
-  if (await page.getByRole('region', { name: 'Report' }).count()) throw new Error('a finished report with a PR still takes the main card')
-  await last.locator('summary').click()
-  await see(/Left: 6 rules/, last)
+  if (await page.getByRole('region', { name: 'Report' }).count()) throw new Error('a finished report with a PR is still shown')
   await page.locator('.sf-track li[aria-current]').getByText('Review').waitFor()
   await next.getByRole('link', { name: 'Review #14700' }).click()
   await page.waitForURL(/pr=/)

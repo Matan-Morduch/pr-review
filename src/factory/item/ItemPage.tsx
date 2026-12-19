@@ -41,7 +41,6 @@ import { planReview } from '../../work/planReview'
 import { SinceLine } from './SinceLine'
 import { HandOver } from './HandOver'
 import { AlertCard, DraftSheet, FindingCard, IdeaSoFar, TaskPlan } from './Kinds'
-import { BuildReportCard } from './BuildReportCard'
 import { AlertFacts } from './AlertFacts'
 import { lastRun } from './lastRun'
 import { AtOnce } from './AtOnce'
@@ -599,7 +598,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
           <Btn onClick={makeProject}>Make it a project</Btn>
         </section>
       )}
-      {view?.kind === 'task' && <TaskPlan work={view} note={item.id} saved={refresh} act={run} closed={isItemDone(item)} stage={item.stage} rows={item.rows} />}
+      {view?.kind === 'task' && <TaskPlan work={view} note={item.id} saved={refresh} act={run} closed={isItemDone(item)} rows={item.rows} />}
       {request && improvement && <Request request={request} project={improvement.project} jobs={allJobs} ask={job} act={run} />}
       {story && <BugStory bug={story.bug} job={story.job} />}
       {view?.launch && item.rows.some((row) => row.kind === 'slice') && (
@@ -614,7 +613,6 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       {report && owner && <Report job={report} jobs={allJobs} project={owner} saved={refresh} />}
       {tested?.state === 'done' && owner && <Report job={tested} jobs={allJobs} project={owner} title="Dev test of this request" saved={refresh} />}
       {item.kind === 'bug' && item.ticket && !finding && !item.workId && <TicketCard ticket={item.ticket} work={view} />}
-      {view?.task?.report && <BuildReportCard report={view.task.report} messages={view.messages} item={item} slot="history" />}
     </div>
   )
   return (
