@@ -14,6 +14,7 @@ import { Projects } from './Projects'
 import { currentOf, type Place, placeLink, placeOf, type Route } from './routes'
 import { useShellTools } from './tools'
 import { countOf } from '../inbox/stillReading'
+import { DeployCount } from '../../deploy/DeployCount'
 import './shell.css'
 
 
@@ -73,6 +74,7 @@ export const Shell = ({ route, children, commands = [] }: { route: Route; childr
         )}
       </>
     ),
+    deploy: <DeployCount />,
   }
   return (
     <div className={['sf sf-app', side ? 'side-open' : '', hidden ? 'side-hidden' : ''].filter(Boolean).join(' ')}>

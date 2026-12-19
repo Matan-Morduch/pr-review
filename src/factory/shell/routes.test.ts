@@ -5,6 +5,7 @@ describe('addresses of the new places', () => {
   it('reads what it writes', () => {
     expect(routeOf(placeLink('inbox'))).toEqual({ at: 'inbox' })
     expect(routeOf(placeLink('work', { view: 'projects' }))).toEqual({ at: 'work', view: 'projects' })
+    expect(routeOf(placeLink('deploy'))).toEqual({ at: 'deploy' })
     expect(routeOf(itemLink('bug:alert:C2:17.3', 'report'))).toEqual({ at: 'item', id: 'bug:alert:C2:17.3', show: 'report' })
   })
   it('leaves old addresses alone', () => {

@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { addedFile, DAY, edited, HOUR, machineClones, MIN, newSandbox, REPO, sha } from './parts.mjs'
+import { seedDeploy } from './deploy.mjs'
 import { parsePatch } from '../src/lib/diff.ts'
 
 const { root, now, ago, uuid, data, save } = newSandbox(process.argv[2])
@@ -345,5 +346,6 @@ save('herdr.json', { 'dev-vm': [{ name: 'ancr-5737-s4', agent: 'claude', agent_s
 const RULE = 'Wrap an error with the id of what it is about, so the log says which one failed.'
 const rulePr = { repo: REPO, number: 14830, title: 'docs: review skill, errors name what they are about', state: 'OPEN', draft: true, base: 'master', head: 'rule-wrap-errors', sha: sha('rule-14830'), files: [{ path: '.claude/skills/code-review/SKILL.md', status: 'modified', patch: `@@ -3,2 +3,3 @@\n - Say why, not what.\n - One topic per function.\n+- ${RULE}`, content: `# Review\n\n- Say why, not what.\n- One topic per function.\n- ${RULE}\n` }], checks: 'PENDING' }
 save('later.json', { 14790: lateFeeFix, 14830: rulePr })
+seedDeploy(root, data, save)
 save('answers.json', JSON.parse(readFileSync(new URL('./answers.json', import.meta.url), 'utf8')))
 console.log(`Seeded ${prs.length} PRs, ${tickets.length} tickets and ${work.length} work items in ${root}`)

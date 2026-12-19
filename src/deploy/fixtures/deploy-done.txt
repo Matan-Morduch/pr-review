@@ -1,0 +1,64 @@
+yarn run v1.22.22
+$ ./scripts/lifecycle.js deploy -m deploy anchor to production
+Starting deploy!
+
+git fetch mono...
+
+git fetch...
+
+git rebase...
+
+checking deploy freeze...
+
+update values.yaml from release-candidate.yaml in master...
+
+git commit...
+
+Changelog:
+$ ./scripts/changelog.js production
+6228c5ee90d3 89902570+dana-dev@users.noreply.github.com feat(prism): [ANCR-9769] spec 088 upcoming payouts: ingest and ungranted bi_analyst.future_payouts view (#15497)
+8491abfae690 89902570+dana-dev@users.noreply.github.com refactor(ai-service): [ANCR-9721] declare the eleven one-field draft setters as one draft_set_settings (#15499)
+f7e0fd25a239 SamRivers@users.noreply.github.com test(go): [ANCR-9763] rename fake-only Go tests named *Integration or *IT to unit-test names (#15495)
+5c019568652e SamRivers@users.noreply.github.com test(go): [ANCR-9764] mapper tests build the real service-integration locator over fake repositories, and both locator fakes go (#15496)
+63b4b940fc00 SamRivers@users.noreply.github.com test(go): [ANCR-9737] relationships fakes refuse a save Postgres refuses (5/5) (#15452)
+f6cdc3d3bcb6 41898282+github-actions[bot]@users.noreply.github.com docs: update OpenWiki (#15489)
+162ec09091ae 39908600+you-dev@users.noreply.github.com refactor(customers): [ANCR-9722] separate the client-contacts model, API and mapper layers (stack 2/2) (#15434)
+2f7d08090a87 89902570+dana-dev@users.noreply.github.com fix(ai-service): [ANCR-9723] [ANCR-9724] [ANCR-9725] drafting agent sees the bill limit, keeps every service in a package split, and keeps intro blank lines (#15455)
+9aba6a739ec0 89902570+dana-dev@users.noreply.github.com feat(ai-service): [ANCR-9745] contacts and client details for the unified agent (#15466)
+0b34a4072ddd 89902570+dana-dev@users.noreply.github.com refactor(ai-service): [ANCR-9721] declare get_agreement's pending and unsent changes as the read gives them so run_code frees 12 KB (#15467)
+c6a8b07f98a1 30693526+alex-k@users.noreply.github.com feat(template-library): [ANCR-9120] published set, publish from Backoffice and the public template read (#15442)
+891c129936ce 30693526+alex-k@users.noreply.github.com docs(plans): [ANCR-9120] the library reads the billing schedule from mgmt's existing routes with an API key (#15443)
+
+
+
+
+***************
+
+Calculating DORA metrics...
+
+=== DORA Metrics ===
+Deployment Frequency (last 30 days):
+  ✓ 21/21 working days had deployments (100%)
+  Total deployments: 140
+Time to Deployment:
+  ✓ 0 working day(s) (34.9 hours)
+  Oldest commit: 891c129936ce by 30693526+alex-k@users.noreply.github.com
+
+Deployment Activity (last 30 days):
+  FSSMTWTFSSMTWTFSSMTWTFSSMTWTFS
+  ◔○█▓▓██◑○█████◔○█████◔○██▓██◑◔
+  11/20                    12/19
+
+  Legend: · none  ░ 1  ▒ 2  ▓ 3  █ 4+   (○◔◑◕● = Fri/Sat)
+
+***************
+
+git push...
+
+Dispatching ai-service prompt promote to production (actor=all)...
+✓ Created workflow_dispatch event for ai-service-prompts-promote.yml at master
+Prompt promote dispatched. Track it in the mono repo Actions tab.
+See the #production-status Slack channel for deployment updates
+Deploy Complete!
+
+Done in 71.02s.

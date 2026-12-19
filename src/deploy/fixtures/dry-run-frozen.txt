@@ -1,0 +1,17 @@
+yarn run v1.22.22
+$ ./scripts/lifecycle.js deploy --dryRun
+Starting deploy!
+
+git fetch mono...
+
+git fetch...
+
+git rebase...
+
+checking deploy freeze...
+
+Deploy is frozen (deployFreeze=true in deploy-settings.json). Skipping deploy.
+Run `yarn lifecycle deploy-freeze-lifted` to lift the freeze first.
+Deploy Complete!
+
+Done in 7.40s.

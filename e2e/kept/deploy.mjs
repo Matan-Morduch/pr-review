@@ -1,0 +1,101 @@
+// The Deploy page with the fake lifecycle (sandbox/bin/yarn.mjs): the waiting list with yours first, the confirm sheet,
+// a deploy that streams its output, the chips on the PR page, a freeze and an offline deploy machine.
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { startFlow } from '../factory/scene.mjs'
+
+const { page, scene, see, go, api, finish } = await startFlow('kept-deploy')
+const root = process.env.E2E_SANDBOX
+const is = (found, wanted, what) => {
+  if (found !== wanted) throw new Error(`${what}: expected ${wanted}, found ${found}`)
+}
+const idle = async () => {
+  for (let tries = 0; tries < 120; tries += 1) {
+    if (!(await api('/deploy')).running) return
+    await page.waitForTimeout(500)
+  }
+  throw new Error('the dry run or deploy did not end')
+}
+const pushFreeze = (on) => {
+  const clone = path.join(root, 'freeze-clone')
+  rmSync(clone, { recursive: true, force: true })
+  const env = { ...process.env, GIT_AUTHOR_NAME: 'S', GIT_AUTHOR_EMAIL: 's@example.com', GIT_COMMITTER_NAME: 'S', GIT_COMMITTER_EMAIL: 's@example.com' }
+  execFileSync('git', ['clone', '-q', '-b', 'production', path.join(root, 'origin', 'anchor-deployment.git'), clone], { env })
+  writeFileSync(path.join(clone, 'deploy-settings.json'), `${JSON.stringify({ deployFreeze: on }, null, 4)}\n`)
+  execFileSync('git', ['-C', clone, 'commit', '-qam', on ? 'freeze deploys: sandbox' : 'lift deploy freeze'], { env })
+  execFileSync('git', ['-C', clone, 'push', '-q', 'origin', 'production'], { env })
+  rmSync(clone, { recursive: true, force: true })
+}
+
+await scene('Without the deploy machine the page says which one is missing', async () => {
+  await go('/?at=deploy')
+  await see('No machine named MacBook in Settings › Machines')
+  is(await page.getByRole('button', { name: 'Refresh' }).isDisabled(), true, 'Refresh disabled')
+})
+
+await scene('Refresh lists the waiting commits, yours first, and the menu counts them', async () => {
+  await api('/machines', { name: 'MacBook', host: 'macbook', useLast: true })
+  await go('/?at=deploy')
+  await see('Not checked yet')
+  await page.getByRole('button', { name: 'Refresh' }).click()
+  await see('4 commits waiting to go to production', page)
+  const rows = page.getByRole('list', { name: 'Commits waiting to go to production' }).locator('li')
+  is(await rows.count(), 4, 'rows')
+  is(await rows.nth(0).locator('.sf-deploy-yours').count(), 1, 'first row is yours')
+  is(await rows.nth(1).locator('.sf-deploy-yours').count(), 1, 'second row is yours')
+  is(await rows.nth(2).locator('.sf-deploy-yours').count(), 0, 'third row is not yours')
+  await see('· 4', page.locator('.sf-place-deploy'))
+})
+
+await scene('The PR page of a waiting commit says it waits for the prod deploy', async () => {
+  await go('/?pr=14734')
+  await see('Waiting for prod deploy')
+})
+
+await scene('The confirm sheet shows the exact list and deploys only after typing deploy', async () => {
+  await go('/?at=deploy')
+  await page.getByRole('button', { name: 'Deploy…' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Deploy to production' })
+  await see('This deploys to production and posts to #production-updates.', sheet)
+  is(await sheet.getByRole('list', { name: 'Commits that will deploy' }).locator('li').count(), 4, 'commits in the sheet')
+  const confirm = sheet.getByRole('button', { name: 'Deploy 4 commits' })
+  is(await confirm.isDisabled(), true, 'confirm before typing')
+  await sheet.getByLabel('Type deploy to confirm').fill('deplo')
+  is(await confirm.isDisabled(), true, 'confirm with a wrong word')
+  await sheet.getByLabel('Type deploy to confirm').fill('deploy')
+  await confirm.click()
+  await see('— Deploying —', page.locator('.sf-deploy-live'))
+  await idle()
+  await go('/?at=deploy')
+  await see('It is going out now.')
+  await see('Nothing to deploy')
+})
+
+await scene('After the deploy the PR page says since when it is in production', async () => {
+  await go('/?pr=14734')
+  await see('In production since')
+})
+
+await scene('A freeze turns the banner on and Deploy off', async () => {
+  pushFreeze(true)
+  await api('/deploy/refresh', { force: false })
+  await idle()
+  await go('/?at=deploy')
+  await see('Deploy freeze is on.')
+  is(await page.getByRole('button', { name: 'Deploy…' }).isDisabled(), true, 'Deploy during a freeze')
+  pushFreeze(false)
+})
+
+await scene('An offline deploy machine refuses a refresh', async () => {
+  mkdirSync(path.join(root, 'down'), { recursive: true })
+  writeFileSync(path.join(root, 'down', 'macbook'), '')
+  const refused = await api('/deploy/refresh', { force: false }).then(
+    () => null,
+    (error) => error.message,
+  )
+  rmSync(path.join(root, 'down', 'macbook'))
+  if (!refused?.includes('MacBook is offline')) throw new Error(`expected a refusal, got ${refused}`)
+})
+
+await finish()
