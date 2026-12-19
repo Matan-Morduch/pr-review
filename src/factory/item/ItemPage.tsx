@@ -1,3 +1,4 @@
+import { isItemDone } from '../itemDone'
 import { type ReactNode, useState, useEffect } from 'react'
 import { promoteTask, changeImprovement, investigateAlert, requestJob, changeRollouts, runWorkStep, saveBugHold, startFreshLead, stopWait, updateWork, waitAgainFor, pollAutomation, dismissDevtestBug } from '../../api'
 import type { JobView, WaitsView, WorkView } from '../../api'
@@ -588,7 +589,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
           <Btn onClick={makeProject}>Make it a project</Btn>
         </section>
       )}
-      {view?.kind === 'task' && <TaskPlan work={view} note={item.id} saved={refresh} act={run} closed={item.group === 'archived' || item.group === 'finished'} stage={item.stage} rows={item.rows} />}
+      {view?.kind === 'task' && <TaskPlan work={view} note={item.id} saved={refresh} act={run} closed={isItemDone(item)} stage={item.stage} rows={item.rows} />}
       {request && improvement && <Request request={request} project={improvement.project} jobs={allJobs} ask={job} act={run} />}
       {story && <BugStory bug={story.bug} job={story.job} />}
       {view?.launch && item.rows.some((row) => row.kind === 'slice') && (

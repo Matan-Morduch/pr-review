@@ -13,6 +13,7 @@ import { alertId, featureId, type ItemIds, itemIds, prId, readId, taskId, workIt
 import { type Inbox, type InboxAction, type InboxBucket, type InboxFacts, type InboxRow, type InboxRule, type InboxTone, SHAPE, type WorkFact } from './inboxTypes'
 import { mayAsk } from './prOver'
 import { splitRows } from './inboxMarks'
+import { afterDone } from './itemDone'
 import { proposalWords } from './leadProposal'
 import { namedTitle } from './inboxAutopilot'
 import { isWorkingOn, repliesText } from './reviewFact'
@@ -781,7 +782,8 @@ export const inboxRows = (facts: InboxFacts): InboxRow[] => {
     ...laterSteps(context),
   ]
   const isLive = (row: InboxRow) => row.pr === null || mayAsk(row.rule, prs.get(row.pr.id)?.pr.state)
-  return [...new Map(rows.filter(isLive).map((row) => [row.key, row])).values()]
+  const ofDone = afterDone(new Set(facts.doneItems ?? []))
+  return [...new Map(rows.filter(isLive).flatMap(ofDone).map((row) => [row.key, row])).values()]
     .map(inPlace(context.places, teamsOf(facts.projects)))
     .map((row) => (isFailedRun(row) ? { ...row, bucket: 'new' as const } : row))
     .sort(mostBlockingFirst)

@@ -220,6 +220,25 @@ describe('blocked on you', () => {
     expect(only({ waits: [{ ...wait, state: 'timeout' }] }).title).toBe('No answer yet · ANCR-5')
   })
 
+  it('nothing of an item you closed or archived: its wait, its questions and the count', () => {
+    const wait: Wait = { ticket: 'ANCR-9078', reason: 'An answer on the ticket', thread: null, since: before(3000), until: before(10), state: 'timeout', checkedAt: null, reply: null, ping: null, pingSentAt: null }
+    const asked = { ticket: 'ANCR-9078', running: false, messages: [], questions: [{ id: 'q1', project: 'ANCR-9078', ticket: 'ANCR-9078', askedBy: 'lead' as const, text: 'Which org?', options: [], recommended: null, state: 'open' as const, askedAt: before(60), lastAskedAt: before(60), times: 1, found: 'asked' as const }] }
+    const open = inboxOf(facts({ waits: [wait], conversations: [asked] }))
+    expect(open.blocked.map((row) => row.rule).sort()).toEqual(['question', 'wait-over'])
+    const closed = inboxOf(facts({ waits: [wait], conversations: [asked], doneItems: ['bug:ANCR-9078', 'feature:ANCR-9078'] }))
+    expect(closed.blocked).toEqual([])
+    expect(closed.count).toBe(0)
+    expect(inboxOf(facts({ waits: [wait], doneItems: ['feature:ANCR-5'] })).count).toBe(1)
+  })
+
+  it('an Autopilot ask of an item that closed when its ticket went Done is gone; its production report stays as news', () => {
+    const asks = [{ id: 'p1', item: 'bug:ANCR-9687', project: 'ANCR-9687', title: 'Check the whole feature on demo', detail: 'all 1 PRs merged', policy: 'Check the whole feature on demo', at: before(60), yes: { label: 'Check on demo', kind: 'open' as const, href: '?x' } }]
+    expect(inboxOf(facts({ proposals: asks })).count).toBe(1)
+    const closed = inboxOf(facts({ proposals: asks, doneItems: ['bug:ANCR-9687', 'feature:ANCR-9687'] }))
+    expect(closed.count).toBe(0)
+    expect(closed.blocked).toEqual([])
+  })
+
   it('a herdr session that stopped to ask, with the slices that wait on it', () => {
     const session = { id: 'herdr:dev-vm:ancr-1-s2', ticket: 'ANCR-1', kind: 'herdr', title: '', subject: 'Keep the audit table?', state: 'running' as const, createdAt: '', startedAt: before(6), finishedAt: null, steps: null, activity: '', summary: '', prUrl: null, hasSession: false, sessionId: null, failure: '', seen: true, needsYou: true, href: '?work=w-abc123', continuedIn: null, machine: 'dev-vm', machineName: 'dev-vm' }
     const owner = work({ slices: [slice('S1', []), slice('S2', ['S1']), slice('S3', ['S2'])], launch: { mode: 'herdr', parallel: 1, started: [], at: before(60) } })

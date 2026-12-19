@@ -89,6 +89,17 @@ describe('the order of the section', () => {
     expect(ids(section(projects, { inbox: { blocked: [row('A-4')], fresh: [] } }).blocked)).toEqual(['A-4'])
   })
 
+  it('an item you closed or archived leaves Blocked on you and Active, also while you look at it; a pin keeps it', () => {
+    const done = new Set(['A-1', 'A-9'])
+    const inbox = { blocked: [row('A-1'), row('A-9')], fresh: [row('A-6')] }
+    const all = withInboxProjects(projects, { blocked: inbox.blocked.map((entry) => ({ ...entry, item: `feature:${entry.project}`, name: 'x', place: { project: { id: entry.project ?? '', name: entry.project ?? '' }, sub: null } })), fresh: [] })
+    const found = sectionOf(all, [{ kind: 'ticket', id: 'A-1' }], needsOf(inbox), 'A-9', 'alex', done)
+    expect(ids(found.blocked)).toEqual([])
+    expect(ids(found.active)).not.toContain('A-9')
+    expect(found.pinned.map((pin) => pin.key)).toEqual(['ticket:A-1'])
+    expect(ids(sectionOf(all, [], needsOf(inbox), null, 'alex', done).active)).not.toContain('A-1')
+  })
+
   it('old pins of a PR and of a sub-ticket keep their place and name their project', () => {
     const { pinned, active } = section(projects, { pins: [{ kind: 'pr', ref: `${REPO}#1` }, { kind: 'ticket', id: 'A-1' }, { kind: 'ticket', id: 'A-21' }, { kind: 'ticket', id: 'GONE-1' }] })
     expect(pinned.map((pin) => (pin.kind === 'project' ? 'project' : `${pin.kind} in ${pin.project.title}`))).toEqual(['pr in one', 'project', 'ticket in two'])

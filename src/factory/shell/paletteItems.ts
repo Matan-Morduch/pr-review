@@ -1,3 +1,4 @@
+import { isItemDone } from '../itemDone'
 import { WITH_QA_STATE } from '../../hub/automation'
 import type { PrStatus } from '../../hub/hub'
 import type { WorkItemView } from '../itemTypes'
@@ -5,7 +6,7 @@ import type { PaletteEntry, PaletteGroup } from './palette'
 import { itemLink } from './routes'
 
 // A request has no ticket of its own; its ticketState is its project's.
-const groupOfItem = (item: WorkItemView): PaletteGroup => (item.group === 'finished' || item.group === 'archived' ? 'closed' : item.ticket && item.ticketState && WITH_QA_STATE(item.ticketState) ? 'qa' : 'open')
+const groupOfItem = (item: WorkItemView): PaletteGroup => (isItemDone(item) ? 'closed' : item.ticket && item.ticketState && WITH_QA_STATE(item.ticketState) ? 'qa' : 'open')
 
 export const groupOfPr = (status: PrStatus): PaletteGroup => (status === 'merged' || status === 'closed' ? 'closed' : 'open')
 

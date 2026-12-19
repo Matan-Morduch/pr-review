@@ -1,3 +1,4 @@
+import { isItemDone } from './itemDone'
 import { untrusted } from '../lib/untrusted'
 
 export interface PlaceProject {
@@ -67,7 +68,7 @@ const FIRST_LOOK = { alert: 'alert', task: 'task', idea: 'idea' } as const
 
 export const asksPlace = (work: PlaceWork, view: { ticket: string | null; project: string | null; group: string }): boolean => {
   if (work.kind === 'ticket' || work.archived || work.project || work.alone || work.ticket) return false
-  if (view.ticket || view.project || view.group === 'archived' || view.group === 'finished') return false
+  if (view.ticket || view.project || isItemDone(view)) return false
   return work[FIRST_LOOK[work.kind]] !== null
 }
 

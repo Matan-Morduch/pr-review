@@ -1,3 +1,4 @@
+import { isItemDone } from '../itemDone'
 import { type Favorite, favoriteKey, prRef, resolveFavorites, type ShownFavorite } from '../../hub/favorites'
 import { type HubPr, type HubProject, type HubTicket, prFromUrl, STATUS_LABEL } from '../../hub/hub'
 import { isFinished, projectWait } from '../../hub/hubFold'
@@ -147,7 +148,7 @@ export interface Section {
 
 export const projectKey = (ticket: string) => favoriteKey({ kind: 'ticket', id: ticket })
 
-export const sectionOf = (projects: readonly ShownProject[], favorites: readonly Favorite[], needs: ReadonlyMap<string, Needs>, viewing: string | null, viewer: string): Section => {
+export const sectionOf = (projects: readonly ShownProject[], favorites: readonly Favorite[], needs: ReadonlyMap<string, Needs>, viewing: string | null, viewer: string, done: ReadonlySet<string> = new Set()): Section => {
   const side = (project: HubProject) => sideProject(project, needs.get(project.ticket))
   const pinned = resolveFavorites(favorites, projects.map((project) => (project.tickets.some((ticket) => ticket.id === project.ticket) ? project : { ...project, tickets: [...project.tickets, { id: project.ticket, title: project.title, prs: [] }] }))).flatMap((entry): Pin[] => {
     const project = projects.find((candidate) => candidate.ticket === entry.project)
@@ -155,8 +156,8 @@ export const sectionOf = (projects: readonly ShownProject[], favorites: readonly
     return entry.kind === 'ticket' && entry.ticket.id === project.ticket ? [{ kind: 'project', key: entry.key, side: side(project) }] : [{ kind: entry.kind, key: entry.key, entry, project }]
   })
   const taken = new Set(pinned.flatMap((pin) => (pin.kind === 'project' ? [pin.side.project.ticket] : [])))
-  // A finished project, and one you do not track, is out of the way unless something in it waits for you. The filter finds them all.
-  const rest = projects.filter((project) => !taken.has(project.ticket) && (project.ticket === viewing || (!isFinished(project) && !project.untracked) || (needs.get(project.ticket)?.blocked ?? 0) > 0)).map(side)
+  // A finished project, and one you do not track, is out of the way unless something in it waits for you. An item you closed or archived is out of the way. The filter finds them all.
+  const rest = projects.filter((project) => !taken.has(project.ticket) && !done.has(project.ticket) && (project.ticket === viewing || (!isFinished(project) && !project.untracked) || (needs.get(project.ticket)?.blocked ?? 0) > 0)).map(side)
   const quiet = (entry: SideProject) => (entry.tone === 'done' ? 2 : projectWait(entry.project, viewer) === null ? 0 : 1)
   return {
     pinned,
@@ -290,7 +291,7 @@ export interface PlacedLine {
 export const placedUnder = (items: readonly { id: string; title: string; ticket: string | null; project: string | null; workId: string | null; group: string }[]): Map<string, PlacedLine[]> => {
   const placed = new Map<string, PlacedLine[]>()
   for (const item of items) {
-    if (!item.project || item.ticket || !item.workId || item.group === 'archived' || item.group === 'finished') continue
+    if (!item.project || item.ticket || !item.workId || isItemDone(item)) continue
     placed.set(item.project, [...(placed.get(item.project) ?? []), { id: item.id, title: item.title }])
   }
   return placed

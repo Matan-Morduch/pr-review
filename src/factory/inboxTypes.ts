@@ -303,6 +303,8 @@ export interface InboxFacts {
   preReview?: Readonly<Record<string, PreReviewFact>>
   families?: Readonly<Record<string, TicketFamily>>
   prTickets?: Readonly<Record<string, string>>
+  // Ids and aliases of the items you closed, archived or finished: what is left of them is not yours any more.
+  doneItems?: readonly string[]
 }
 
 export const NO_MARKS: InboxMarks = { marks: {}, muted: {}, deskCarried: false }
