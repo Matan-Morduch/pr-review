@@ -1,0 +1,13 @@
+.sf-report { min-width: 0; }
+.sf-report-head { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sf-report-prs { display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-8); align-items: center; min-width: 0; max-width: 100%; }
+.sf-report-pr { display: inline-flex; align-items: center; gap: var(--sp-4); white-space: nowrap; }
+.sf-report-pr::before { content: ''; width: var(--sp-8); height: var(--sp-8); border-radius: var(--r-full); background: var(--accent); flex: none; }
+.sf-report-pr.draft::before { background: var(--grey-fill); }
+.sf-report-pr.merged::before { background: var(--green); }
+.sf-report-pr.closed::before { background: var(--red); }
+.sf-report-more { background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.sf-report-line { min-width: 0; }
+.sf-report-line > summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.sf-report-line[open] > summary { margin-bottom: var(--sp-8); }
+.sf-report-line .sf-report-prs { margin-bottom: var(--sp-8); }
