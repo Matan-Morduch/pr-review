@@ -11,6 +11,7 @@ export interface ThreadMessage {
   cycle?: number
   pendingCommentId?: number
   side?: boolean
+  stopped?: boolean
   suggests?: Suggestion[]
 }
 

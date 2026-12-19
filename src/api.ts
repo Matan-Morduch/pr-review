@@ -592,6 +592,7 @@ export const addWorkFile = (id: string, file: { name: string; type: string; data
 export const runWorkStep = (id: string, body: { step: StepName } & Record<string, unknown>) => request<WorkView>(workPath('/step', id), { method: 'POST', ...json(body) })
 export const startFreshLead = (id: string) => request<WorkView>(workPath('/fresh-lead', id), { method: 'POST', ...json({}) })
 export const fetchBtw = (target: BtwTarget) => request<{ entries: BtwEntry[]; running: boolean }>(`/api/btw?${new URLSearchParams(Object.entries(target).map(([key, value]) => [key, String(value)])).toString()}`)
+export const stopBtw = (target: BtwTarget, about: string) => request<{ entries: BtwEntry[]; running: boolean }>('/api/btw/stop', { method: 'POST', ...json({ target, about }) })
 export const askBtw = (target: BtwTarget, question: string, over: { about?: string; prompt?: string } = {}) => request<{ entries: BtwEntry[]; running: boolean }>('/api/btw', { method: 'POST', ...json({ target, question, ...over }) })
 export const unqueueWork = (id: string, at: string) => request<WorkView>(workPath('/unqueue', id), { method: 'POST', ...json({ at }) })
 export const fetchLeads = () => request<{ leads: Record<string, string> }>('/api/work/leads')

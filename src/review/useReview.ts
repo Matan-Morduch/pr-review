@@ -23,7 +23,7 @@ import type { ParsedDiff } from '../lib/diff'
 import { formatPrRef } from '../lib/prRef'
 import type { ViewedState } from '../lib/viewed'
 import type { DiffLine } from '../lib/diff'
-import { ASK_SESSION, withAnswer, withSuggestionAdded } from './answers'
+import { ASK_SESSION, withAnswer, withoutUnanswered, withSuggestionAdded } from './answers'
 import { pickSession } from './sessionPick'
 import { startSessionFor } from './sessionStart'
 import { walkthroughFolder } from './walkthroughFolder'
@@ -1093,6 +1093,17 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
     },
     [run, setQueue, stop],
   )
+  const stopSide = side.stop
+  const stopAnswer = useCallback(
+    (about: string) => {
+      const waited = queueRef.current.some((job) => job.kind === about)
+      cancelKind(about)
+      if (waited) update((current) => withAnswer(current, about, { text: STOPPED_BY_YOU, failed: true, at: new Date().toISOString() }))
+      if (side.entries.some((entry) => entry.about === about && (entry.status === 'queued' || entry.status === 'running'))) void stopSide(about)
+    },
+    [cancelKind, update, side.entries, stopSide],
+  )
+  const removeMessage = useCallback((about: string, at: string) => update((current) => withoutUnanswered(current, about, at)), [update])
   const cancelExplain = useCallback((sectionId: string, path: string) => cancelKind(`${EXPLAIN_KIND}${explainKey(sectionId, path)}`), [cancelKind])
   const cancelFields = useCallback((sectionId: string) => cancelKind(`${FIELDS_KIND}${sectionId}`), [cancelKind])
 
@@ -1359,6 +1370,8 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
     editComment,
     deleteComment,
     stop,
+    stopAnswer,
+    removeMessage,
   }
 }
 

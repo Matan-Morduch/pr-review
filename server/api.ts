@@ -88,7 +88,7 @@ import { addWorkFile, adoptFixTicket, promoteTask, afterAlerts, afterWork, listL
 import { runTaskCommand } from './workCommand.ts'
 import { prForkPrompt } from '../src/work/prompts.ts'
 import { placePrSession, sessionDeps, startPrSession } from './prSession.ts'
-import { afterBtw, askBtw, handSideTurns, isBtwFollowUp, listBtw, onSideAnswer } from './btw.ts'
+import { afterBtw, askBtw, handSideTurns, isBtwFollowUp, listBtw, onSideAnswer, stopBtw } from './btw.ts'
 import { withAnswer } from '../src/review/answers.ts'
 import { listAgents } from './agents.ts'
 import { serveMedia } from './media.ts'
@@ -874,6 +874,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/work/unqueue' && req.method === 'POST') return unqueueMessage(url.searchParams.get('id') ?? '', await requireJson(req))
   if (url.pathname === '/btw' && req.method === 'GET') return listBtw(Object.fromEntries(url.searchParams))
   if (url.pathname === '/btw' && req.method === 'POST') return remote(askBtw(await requireJson(req)))
+  if (url.pathname === '/btw/stop' && req.method === 'POST') return stopBtw(await requireJson(req))
   if (url.pathname === '/work/fresh-lead' && req.method === 'POST') {
     await requireJson(req)
     return remote(startFreshLead(url.searchParams.get('id') ?? ''))

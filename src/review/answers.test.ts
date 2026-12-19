@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { type BtwEntry, turnsToHand, withHandedTurns } from '../lib/btw'
-import { ASK_SESSION, withAnswer, withSuggestionAdded } from './answers'
+import { ASK_SESSION, unanswered, withAnswer, withoutUnanswered, withSuggestionAdded } from './answers'
+import { STOPPED_BEFORE_START, STOPPED_BY_YOU } from '../factory/runText'
 import { emptyReview, type ReviewState } from './types'
 
 const state: ReviewState = { ...emptyReview(), questions: [{ id: 3, path: 'a.go', lineKey: 'k', lineLabel: 'line 1', excerpt: '', messages: [{ role: 'me', text: 'why?', at: '1' }] }] }
@@ -33,5 +34,30 @@ describe('side answers reach the main session', () => {
     expect(prompt.startsWith('Review cycle 2 of …')).toBe(true)
     expect(prompt).toContain('I asked: q 2\nA copy answered: a 2')
     expect(withHandedTurns('x', [])).toBe('x')
+  })
+})
+
+describe('a question you stopped', () => {
+  const asked: ReviewState = { ...state, questions: [{ ...state.questions[0], messages: [{ role: 'me', text: 'why?', at: '1' }, { role: 'claude', text: 'Because.', at: '2' }, { role: 'me', text: 'try', at: '3' }] }] }
+
+  it('says Stopped on your message instead of adding an answer', () => {
+    const next = withAnswer(asked, 'ask:3', { text: STOPPED_BY_YOU, failed: true, at: '4' })
+    expect(next.questions[0].messages).toEqual([...asked.questions[0].messages.slice(0, 2), { role: 'me', text: 'try', at: '3', stopped: true }])
+    expect(withAnswer(asked, 'ask:3', { text: STOPPED_BEFORE_START, failed: true, at: '4' }).questions[0].messages[2].stopped).toBe(true)
+    expect(withAnswer({ ...asked, commentChats: { '7': [{ role: 'me', text: 'x', at: '1' }] } }, 'reply:7', { text: STOPPED_BY_YOU, failed: true, at: '4', side: true }).commentChats).toEqual({ '7': [{ role: 'me', text: 'x', at: '1', stopped: true }] })
+  })
+
+  it('lets you remove only your messages nothing answered', () => {
+    expect([...unanswered(asked.questions[0].messages)]).toEqual([2])
+    expect([...unanswered([{ role: 'me', text: 'a', at: '1' }, { role: 'me', text: 'b', at: '2' }])]).toEqual([0, 1])
+    expect([...unanswered([{ role: 'me', text: 'a', at: '1' }, { role: 'claude', text: 'b', at: '2' }])]).toEqual([])
+    expect(withoutUnanswered(asked, 'ask:3', '3').questions[0].messages).toEqual(asked.questions[0].messages.slice(0, 2))
+    expect(withoutUnanswered(asked, 'ask:3', '1')).toBe(asked)
+  })
+
+  it('removing the only message of a question removes the question', () => {
+    expect(withoutUnanswered(state, 'ask:3', '1').questions).toEqual([])
+    const chats = { ...state, commentChats: { '7': [{ role: 'me' as const, text: 'x', at: '1' }] } }
+    expect(withoutUnanswered(chats, 'reply:7', '1').commentChats).toEqual({ '7': [] })
   })
 })

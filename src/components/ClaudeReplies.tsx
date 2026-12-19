@@ -53,7 +53,7 @@ const Row = ({ row, placeholder, onJump, onAnswer, onAskNow, replyingId, onEdit,
       {talk.map((message, position) => (
         <ChatLine key={position} entry={message} about={`${REPLY_KIND}${thread.id}`} />
       ))}
-      <Answering busy={busy} side={side} />
+      <Answering busy={busy} side={side} about={`${REPLY_KIND}${thread.id}`} />
       {!busy && place !== null && <QueuedNote place={place} />}
       {row.pending.map((message) => (
         <PendingMessage

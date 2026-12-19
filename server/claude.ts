@@ -12,7 +12,7 @@ import { bump } from './topics.ts'
 import { shellQuote, SSH_HOST, SSH_TARGET, sshArgs } from './vm.ts'
 import { spawnSsh } from './sshGate.ts'
 import { reconnectDelayMs } from '../src/lib/sshGate.ts'
-import { STOPPED_BY_YOU } from '../src/factory/runText.ts'
+import { STOPPED_BEFORE_START, STOPPED_BY_YOU } from '../src/factory/runText.ts'
 import { pickAnswer, quietAfterAnswerMs, startsBackgroundWork } from '../src/lib/runAnswer.ts'
 import { permissionMode, policyEnv, policyFlags, policyIsOn, policyOf, type Tier } from '../src/lib/runPolicy.ts'
 import { type DeniedUse, watchDenied } from '../src/lib/runPolicyCheck.ts'
@@ -424,7 +424,7 @@ const follow = ({ key, started, where, host, local, runId, open, firstMode, prom
       }
       setTimeout(() => {
         if (run.status !== 'running') return
-        if (run.stopped) return finish('error', 'Stopped before Claude could start.')
+        if (run.stopped) return finish('error', STOPPED_BEFORE_START)
         run.child = open()
         attach(run.child, 'retry')
       }, reconnectDelayMs(tries++))
