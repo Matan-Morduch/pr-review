@@ -176,7 +176,12 @@ const open = (facts: PrFacts): Candidate[] => {
   const settled = facts.approval === 'current' || queued
   const requests = plural(facts.requests, 'request')
   // Requests may go out before you answered or read everything; the button is just not the first choice then.
-  const sendToo: PrStateAction[] = facts.requests > 0 && !working && !ordering ? [{ id: 'send', label: `Send review (${facts.requests})` }] : []
+  // A review held for the branch is checked again by itself; a plain Send review would only check again and look like nothing happened.
+  const heldForBranch: PrStateAction[] = [
+    { id: 'send-anyway', label: `Send anyway (${facts.requests})`, hint: `Held: ${held?.reason}. Claude still holds back if someone else works there` },
+    { id: 'stop-waiting', label: 'Stop waiting', hint: 'Your requests stay; Send review works as usual' },
+  ]
+  const sendToo: PrStateAction[] = facts.requests > 0 && !working && !ordering ? (held?.waitsFor === 'branch' ? heldForBranch : [{ id: 'send', label: `Send review (${facts.requests})` }]) : []
   const approve = facts.mine ? APPROVE_AND_MERGE : { ...APPROVE_ONLY, label: 'Approve', hint: undefined }
 
   add(machineDown, () => ({
@@ -412,7 +417,7 @@ export const prState = (facts: PrFacts): PrState => {
     primary: shown.primary ?? lends?.primary ?? null,
     side: side.filter((action, at) => side.findIndex((other) => other.id === action.id) === at),
     notes: [
-      ...others.filter((other) => other.id !== 'in-review' && !(other.id === 'draft' && winner.id === 'in-review')).map((other) => (other.id === 'waiting-parent' ? `Waiting on parent #${facts.openParent}` : other.id === 'ready-to-send' ? `${plural(facts.requests, 'request')} ready to send` : other.label)),
+      ...others.filter((other) => other.id !== 'in-review' && !(other.id === 'draft' && winner.id === 'in-review')).map((other) => (other.id === 'waiting-parent' ? `Waiting on parent #${facts.openParent}` : other.id === 'ready-to-send' ? `${plural(facts.requests, 'request')} ready to send` : other.id === 'held' ? `${other.label}: ${facts.held?.reason}` : other.label)),
       ...(endOf(facts.state) && facts.working ? ['Claude is still working'] : []),
       ...(!endOf(facts.state) && facts.checks?.state === 'failed' && !found.some((other) => other.id === 'checks-failed') ? ['Checks failed'] : []),
       ...(!endOf(facts.state) && facts.checks?.state === 'running' && !found.some((other) => other.id === 'checks-running') && winner.id !== 'merging' ? ['Checks running'] : []),

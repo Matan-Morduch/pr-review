@@ -35,6 +35,7 @@ import { endOf } from '../factory/prOver'
 import { withRepliesRead } from '../factory/prFacts'
 import { answersInPlace, runName, STOPPED_BY_YOU } from '../factory/runText'
 import { reviewRequestPrompt, SESSION_IN_USE } from './sendReview'
+import { checkoutVerdict } from './ownChanges'
 import { createSessionWish } from './sessionWish'
 import { buildThreads, type CommentThread, repliesToRead, transcriptOf } from './threads'
 import { assignSections, parsePlan, pendingFiles, snapshotKeys, UNSORTED_ID } from './sections'
@@ -641,11 +642,13 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
       if (runRef.current?.status === 'running') return holdReview(`Claude is busy: ${runName(runRef.current.kind).toLowerCase()}`, 'session', runRef.current.id)
       sendingReview.current = true
       try {
+        let ownChanges = 0
         if (!options.skipCheck) {
           setHoldChecking(true)
           try {
-            const found = await fetchWorktreeState(refKey, pr.worktree)
+            const found = checkoutVerdict(stateRef.current, await fetchWorktreeState(refKey, pr.worktree))
             if (found.busy) return holdReview(found.reason ?? 'the checkout is busy', 'branch')
+            ownChanges = found.ownChanges
           } catch (failure) {
             return setError(`Could not check the checkout, so the review was not sent: ${message(failure)}`)
           } finally {
@@ -658,7 +661,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
         } catch (failure) {
           return setError(`Could not read the review-reply rules: ${message(failure)}`)
         }
-        const prompt = reviewRequestPrompt(stateRef.current, pr, rules)
+        const prompt = reviewRequestPrompt(stateRef.current, pr, rules, ownChanges)
         if (!prompt) return
         const started = await launch('review', prompt, afterSend(pr.headSha))
         const keysAtSend = snapshotKeys(parsedRef.current)

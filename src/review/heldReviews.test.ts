@@ -55,6 +55,21 @@ describe('a review that waits, retried by the server', () => {
     expect((await saved()).cycles[0].held).toMatchObject({ reason: 'a merge is in progress', since: held.since, checkedAt: '2026-01-01T01:00:00Z' })
   })
 
+  it('is sent when the only uncommitted changes are what its own earlier review wrote, which only that review can commit', async () => {
+    const reviewed = { ...open, number: 1, sentAt: '2026-01-01T00:00:10Z', finishedAt: '2026-01-01T00:01:00Z', comments: [comment] }
+    const state: ReviewState = { ...waiting, cycles: [reviewed, { ...open, number: 2, held: { ...held, reason: '2 files have uncommitted changes' } }] }
+    const leftovers = [
+      { path: 'a.go', at: '2026-01-01T00:00:30Z' },
+      { path: 'b.go', at: '2026-01-01T00:00:40Z' },
+    ]
+    const { deps, started, notes } = await setUp(state, { worktreeState: async () => ({ busy: true, reason: '2 files have uncommitted changes', uncommitted: leftovers }) })
+    expect(await retryHeldReview(deps)).toBe('sent')
+    expect(started[0].prompt).toContain('The uncommitted changes in 2 files were written by this session during an earlier review cycle')
+    expect(notes).toEqual(['Sent your waiting review of #1: the uncommitted changes are its own'])
+    const later = await setUp(state, { worktreeState: async () => ({ busy: true, reason: '2 files have uncommitted changes', uncommitted: [leftovers[0], { path: 'b.go', at: '2026-01-01T00:30:00Z' }] }) })
+    expect(await retryHeldReview(later.deps)).toBe('still waiting: 2 files have uncommitted changes')
+  })
+
   it('waits half an hour after Claude itself found the checkout busy, so it does not start every two minutes all night', async () => {
     const byClaude = (since: string): ReviewState => ({ ...waiting, cycles: [{ ...open, held: { ...held, since, by: 'claude' } }] })
     const soon = await setUp(byClaude('2026-01-01T00:45:00Z'))

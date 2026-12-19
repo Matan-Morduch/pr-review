@@ -4,6 +4,7 @@ import { sshFailureState } from '../src/lib/machineHealth.ts'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { ClaudeProcess } from '../src/factory/activity/machineSessions.ts'
+import type { UncommittedFile } from '../src/review/ownChanges.ts'
 
 export const SSH_HOST = process.env.PR_REVIEW_SSH_HOST ?? 'dev-vm'
 const REMOTE_TIMEOUT_MS = 90_000
@@ -372,7 +373,7 @@ const MAX_ENTRY_CHARS = 12_000
 export const readTranscript = (cwd: string, sessionId: string, limit: number, host?: string) =>
   runRemoteNode<Transcript>(TRANSCRIPT_SCRIPT, { cwd, sessionId, limit, maxChars: MAX_ENTRY_CHARS }, host)
 
-const STATE_SCRIPT = String.raw`
+export const STATE_SCRIPT = String.raw`
 const fs = require('fs'), path = require('path')
 const { execFileSync } = require('child_process')
 const git = (...args) => {
@@ -381,6 +382,11 @@ const git = (...args) => {
 }
 const gitDir = git('rev-parse', '--absolute-git-dir')
 let reason = null
+let uncommitted = []
+const writtenAt = (file) => {
+  try { return fs.statSync(path.join(INPUT.path, file)).mtime.toISOString() }
+  catch (error) { return null }
+}
 if (!gitDir) reason = 'the checkout could not be read'
 else {
   const has = (name) => fs.existsSync(path.join(gitDir, name))
@@ -392,15 +398,17 @@ else {
   else {
     const changed = (git('status', '--porcelain', '--untracked-files=no') || '').split('\n').filter(Boolean)
     if (changed.length > 0) reason = changed.length + ' file' + (changed.length === 1 ? ' has' : 's have') + ' uncommitted changes'
+    uncommitted = changed.map((line) => line.replace(/^[ MADRCUT]{1,2} /, '').split(' -> ').pop()).map((file) => ({ path: file, at: writtenAt(file) }))
   }
 }
-process.stdout.write('\n@@RESULT@@' + JSON.stringify({ busy: reason !== null, reason, head: git('rev-parse', 'HEAD') }))
+process.stdout.write('\n@@RESULT@@' + JSON.stringify({ busy: reason !== null, reason, head: git('rev-parse', 'HEAD'), uncommitted }))
 `
 
 export interface WorktreeState {
   busy: boolean
   reason: string | null
   head: string | null
+  uncommitted?: UncommittedFile[]
 }
 
 export const worktreeState = (worktree: string, host?: string) => runRemoteNode<WorktreeState>(STATE_SCRIPT, { path: worktree }, host)
