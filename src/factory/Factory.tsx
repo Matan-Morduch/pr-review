@@ -1,4 +1,5 @@
 import { ActivityPage } from './activity/ActivityPage'
+import { DeployPage } from '../deploy/DeployPage'
 import { WorkPage } from './work/WorkPage'
 import { FoldCheckPage } from './review/FoldCheckPage'
 import { InboxPage } from './inbox/InboxPage'
@@ -8,7 +9,7 @@ import { type Route, routeOf } from './shell/routes'
 import { SettingsPage } from './settings/SettingsPage'
 import { Shell } from './shell/Shell'
 
-const TITLES: Record<Route['at'], string> = { inbox: 'Inbox', work: 'Work', activity: 'Activity', settings: 'Settings', item: 'Work item' }
+const TITLES: Record<Route['at'], string> = { inbox: 'Inbox', work: 'Work', activity: 'Activity', deploy: 'Deploy', settings: 'Settings', item: 'Work item' }
 
 const Soon = ({ route }: { route: Route }) => (
   <div className="sf-page">
@@ -23,6 +24,7 @@ const pageOf = (route: Route) => {
   if (route.at === 'work') return <WorkPage view={route.view} />
   if (route.at === 'activity') return <ActivityPage key={route.view} view={route.view} />
   if (route.at === 'settings') return <SettingsPage section={route.section} />
+  if (route.at === 'deploy') return <DeployPage />
   return <Soon route={route} />
 }
 

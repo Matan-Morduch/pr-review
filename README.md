@@ -319,6 +319,17 @@ An ordering run that never reported back is marked "lost" in Ordering history af
 
 **What an order request carries besides the lines.** The branches of open PRs built on this one (from the project's stack), so Claude can name the future caller of code nothing calls yet, and the commit of the last sent review, so it can see what was removed since.
 
+## Deploy to production
+
+**Deploy** in the places (`?at=deploy`) deploys Anchor to production with the team's own tool, `yarn lifecycle deploy` in the `anchor-deployment` checkout (branch `production`) of one machine: the MacBook by default, set in Settings › Deploy (machine and path). The server runs everything there over ssh (`server/deploy.ts`, the script in `server/deployRemote.ts`); the parsing and the rules are pure functions in `src/deploy/`.
+
+- **The list.** Refresh runs `yarn lifecycle deploy --dryRun` and shows one row per commit of the changelog: title, author, ticket and PR. A commit is **Yours** when its PR is one of your projects' PRs or it names one of your projects or their tickets (`yoursOf` in `src/deploy/deployState.ts`); yours come first and link to the PR or the project. The same dry run runs by itself every 15 minutes (timer `deploy-dry-run`), never while another one or a deploy runs, and not while the machine is offline. The menu shows `Deploy · N`.
+- **Safety.** One dry run or deploy at a time, in the app and on the machine (`~/.pr-review/deploy.lock`). The machine refuses before lifecycle starts when the checkout is not on `production`, has uncommitted changes (an untracked file is fine), has commits that are not on `origin/production`, or when a lifecycle command started by hand is running there. After each run it checks the checkout is clean and at `origin/production` again. A dry run gets a placeholder Slack token, so it can never post.
+- **Freeze.** Read from `origin/production:deploy-settings.json` on every run; while it is on the page shows a red banner and Deploy is off. The app has no freeze or unfreeze button.
+- **Deploy.** The sheet shows the exact commits, the message (default "deploy anchor to production"), `--force` off by default (with it, a `--force` dry run must be loaded first), and asks you to type `deploy`. The app then runs the dry run once more and stops if the list changed, then runs `yarn lifecycle deploy` with `SLACK_REPORTER_TOKEN` and `PATH` from the machine's login shell (`zsh -lic`), streaming the output. Each deploy is kept in `data/deploy.json` (who, when, commits, result, output).
+- **Chips.** A project or PR page says **Waiting for prod deploy** while its commit is in the last list, and **In production since HH:MM** only once the machine proved it: the commit is an ancestor (in `../mono`) of an image that `origin/production:values.yaml` runs, and the time is that of the oldest production commit in a row that holds it. When the machine cannot tell, no chip claims it.
+- In the sandbox `sandbox/bin/yarn.mjs` fakes lifecycle in a made-up checkout (`sandbox/deploy.mjs`); add a machine named MacBook with host `macbook` first. `node e2e/factory/run.mjs --kept deploy` walks the whole page.
+
 ## Trying a change safely: the sandbox
 
 `scripts/sandbox.sh` starts the app on port 5298 with made-up data. Nothing it does can leave the machine, so every button may be clicked.

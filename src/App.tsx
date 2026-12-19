@@ -10,6 +10,7 @@ import { MergeAnswer } from './components/pr/MergeAnswer'
 import { SessionChip } from './components/pr/SessionChip'
 import { ConversationKeys, type MoreItem, MoreMenu, PrTop } from './components/pr/PrTop'
 import { TrackPr } from './components/pr/TrackPr'
+import { DeployChip } from './deploy/DeployChip'
 import { OrderHistory } from './components/OrderHistory'
 import { prFactsOf } from './factory/prFacts'
 import { PreReviewNote, usePreReview } from './factory/review/PreReviewNote'
@@ -1756,6 +1757,7 @@ export const App = () => {
               sideRun={explain.running ? 'writing the walkthrough' : null}
             />
             <TrackPr prRef={prKey} />
+            <DeployChip prRef={prKey} />
             <MoreMenu groups={moreItems} conversations={conversationCount} />
           </PrTop>
           <div className="pr-bar">

@@ -1,0 +1,19 @@
+yarn run v1.22.22
+$ ./scripts/lifecycle.js deploy --dryRun
+Starting deploy!
+
+git fetch mono...
+
+git fetch...
+
+git rebase...
+
+checking deploy freeze...
+
+update values.yaml from release-candidate.yaml in master...
+
+No changes to deploy. values.yaml is already up to date.
+
+Deploy Complete!
+
+Done in 9.12s.

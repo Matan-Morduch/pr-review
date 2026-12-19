@@ -1,0 +1,12 @@
+yarn run v1.22.22
+$ ./scripts/lifecycle.js deploy --dryRun
+file:///Users/you/anchor-deployment/node_modules/yargs/yargs:3
+const {applyExtends, cjsPlatformShim, Parser, Yargs, processArgv} = require('./build/index.cjs')
+                                                                    ^
+
+ReferenceError: require is not defined in ES module scope, you can use import instead
+    at file:///Users/you/anchor-deployment/node_modules/yargs/yargs:3:69
+
+Node.js v26.5.0
+error Command failed with exit code 1.
+info Visit https://yarnpkg.com/en/docs/cli/run for documentation about this command.

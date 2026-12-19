@@ -1,0 +1,2 @@
+#!/bin/bash
+exec "${PR_REVIEW_SANDBOX_NODE:?}/node" "${PR_REVIEW_SANDBOX_BIN:?}/yarn.mjs" "$@"

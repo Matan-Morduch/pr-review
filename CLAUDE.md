@@ -73,6 +73,7 @@ A project is the parent ticket; a sub-ticket never looks like a project. A ticke
    - Activity: the open run, the view and the filter of the log (URL); a half-written message to a run (`pr-review.drafts`); messages that wait for a run to end (server, `waitingMessage` of a job in `data/jobs.json`, `data/run-messages.json` for a PR)
    - the project the Inbox is filtered on (URL, `in=`)
    - the machines whose Claude sessions are unfolded on Activity → Machines (`pr-review.machine-sessions-open`)
+   - the message of the deploy sheet (`pr-review.deploy-message`); the typed confirmation and `--force` are never kept, on purpose
    - the sidebar of the places hidden or shown (`pr-review.side-hidden`), its width (`pr-review.width.side`), the projects opened or closed in it, unfolded merged PRs and Show all (`pr-review.side-projects`; `pr-review.pinned-open` is read once), its filter (`pr-review.side-filter` in `sessionStorage`); filters, notes and half-written texts of an item page (`pr-review.item-view`)
    - collapsed side panel, text sizes (this browser); shortcuts, click keys, quiet hours and what folds in a review (server, `data/settings.json`, with a copy of the shortcuts in `pr-review.settings`); archived projects (server, `data/archived-projects.json`)
 3. New navigation or working state (a new kind of history, a selection, a filter, an open panel, a half-written text) gets the same treatment in the change that adds it.
@@ -140,6 +141,10 @@ Every job prompt forbids merging, marking a PR ready and touching production. Ke
 ## Work items (Start work)
 
 `server/work.ts` starts Claude runs that can write for real: worktrees and branches on a machine, Spec Kit files, herdr agents, draft PRs, a Linear ticket (`create-ticket`) and a Slack reply (`reply`). Outside the sandbox never run a step to test it (`POST /api/work/step`, `POST /api/work/investigate`, `POST /api/work/alerts`); test the parsers and `applyResult` with made-up answers, as `src/work/*.test.ts` do. `create-ticket` and `reply` run only after the user confirmed in the page; keep the second confirmation.
+
+## Deploy to production
+
+`server/deploy.ts` runs `yarn lifecycle deploy` on the deploy machine: a real deploy posts to Slack, pushes `anchor-deployment` and dispatches a workflow. Outside the sandbox never call `POST /api/deploy/run`, never click Deploy, and never run lifecycle without `--dryRun` to test something; test with the fake lifecycle (`sandbox/bin/yarn.mjs`, `src/deploy/deployRemote.test.ts`). A dry run (`POST /api/deploy/refresh`, the `deploy-dry-run` timer) moves the checkout for about a minute and resets it, so it runs only one at a time. Keep the checks in `DEPLOY_SCRIPT` (branch, clean checkout, nothing unpushed, no lifecycle by hand, freeze) before lifecycle starts, and never add freeze or unfreeze buttons unless Matan asks.
 
 ## Machines
 

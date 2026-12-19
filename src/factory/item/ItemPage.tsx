@@ -74,6 +74,7 @@ import { InboxProjectPage } from './InboxProjectPage'
 import { growthText, ticketOfTask } from '../grown'
 import { useUntracked } from '../useUntracked'
 import { reportUnknownAction } from '../../components/NewVersionWatch'
+import { DeployChip } from '../../deploy/DeployChip'
 
 const showChoices = () => {
   const card = document.getElementById('task-options')
@@ -510,6 +511,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
             )}
             {facts.shown.map((part, at) => (at === 0 && !item.ticket && item.kind === 'task' && !(inProject && !back) ? part : ` · ${part}`))}
           </span>
+          {isProject && owner && item.kind === 'feature' && <DeployChip project={owner} />}
         </div>
         {isProject && owner && (
           <div className="sf-item-auto">
