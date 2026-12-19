@@ -8,6 +8,9 @@ import { ActionChoices, type ChoiceOption, DecisionCards, type DecisionReply, Ne
 import { decisionsOf, type DecisionScope, openDecisions, unsentDecisions } from './decisions'
 import { appLinkOfPr } from '../hub/openPrs'
 import { FixTracker } from './FixTracker'
+import { BuildReportCard } from '../factory/item/BuildReportCard'
+import type { ItemDetail } from '../factory/itemTypes'
+import { useResource } from '../factory/shell/api'
 import { CloseStage } from './CloseStage'
 import { keptOld } from '../lib/urlParam'
 import { WaitPanel } from '../hub/WaitPanel'
@@ -1870,14 +1873,10 @@ const CloseInvestigation = ({ item, asking, onAsk, act }: { item: WorkView; aski
 
 const TASK_STATE_WORD: Record<string, string> = { done: 'Done', now: 'Working', next: '', failed: 'Failed', waiting: 'Waits for you', skipped: 'Skipped' }
 
-const appPrLink = (prUrl: string) => {
-  const found = /github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(prUrl)
-  return found ? `?pr=${encodeURIComponent(`${found[1]}#${found[2]}`)}` : prUrl
-}
-
 const TaskView = ({ item, step, run, act }: { item: WorkView; step: (body: { step: StepName } & Record<string, unknown>) => unknown; run: ReturnType<typeof useRunStream>; act: (work: () => Promise<WorkView>) => Promise<boolean> }) => {
   const task = item.task
   const [edits, setEdits] = useState('')
+  const known = useResource<{ item: Pick<ItemDetail, 'stage' | 'rows'> }>(`/item?id=${encodeURIComponent(`work:${item.id}`)}`)
   const running = item.running
   const live = run?.status === 'running' ? reachedSteps(run.events.filter((event) => event.t === 'text').map((event) => event.text)) : {}
   if (!task) {
@@ -1912,26 +1911,7 @@ const TaskView = ({ item, step, run, act }: { item: WorkView; step: (body: { ste
         </NeedsYou>
       )}
 
-      {report && (
-        <section className={report.status === 'blocked' ? 'wk-answer wk-answer-blocked' : 'wk-answer'} aria-label="Report">
-          <div className="wk-answer-head">
-            <span className="wk-section-label">{report.status === 'done' ? 'Done' : report.status === 'waiting' ? 'So far' : 'Stuck'}</span>
-            <span className="wk-report-links">
-              {report.ticket && (
-                <a className="btn" href={`https://linear.app/sayanchor/issue/${report.ticket}`} target="_blank" rel="noreferrer">
-                  {report.ticket}
-                </a>
-              )}
-              {report.prUrl && (
-                <a className="btn btn-primary" href={appPrLink(report.prUrl)} onClick={go(appPrLink(report.prUrl))}>
-                  Open the PR
-                </a>
-              )}
-            </span>
-          </div>
-          <p>{report.summary}</p>
-        </section>
-      )}
+      {report && <BuildReportCard report={report} messages={item.messages} item={known.data?.item ?? null} slot="main" />}
 
       <section className="wk-group" aria-label="Plan">
         <div className="wk-section-head">
@@ -1993,24 +1973,6 @@ const TaskView = ({ item, step, run, act }: { item: WorkView; step: (body: { ste
         </section>
       )}
 
-      {report && (report.tested || report.logs) && (
-        <section className="wk-group" aria-label="What Claude checked">
-          <h2 className="wk-section-label">What Claude checked</h2>
-          <div className="wk-box">
-            {report.tested && (
-              <p>
-                <b>Tested:</b> {report.tested}
-              </p>
-            )}
-            {report.logs && (
-              <p>
-                <b>Production logs:</b> {report.logs}
-              </p>
-            )}
-          </div>
-        </section>
-      )}
-
       {approved && !running && report?.status !== 'waiting' && report?.status !== 'done' && (
         <div className="wk-actions">
           <ActionButton className="btn" onClick={() => step({ step: 'task-run', context: '' })}>
@@ -2019,6 +1981,7 @@ const TaskView = ({ item, step, run, act }: { item: WorkView; step: (body: { ste
           <span className="muted">Claude continues from where it stopped.</span>
         </div>
       )}
+      {report && <BuildReportCard report={report} messages={item.messages} item={known.data?.item ?? null} slot="history" />}
     </div>
   )
 }

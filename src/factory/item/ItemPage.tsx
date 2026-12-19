@@ -39,7 +39,8 @@ import { openPlanReview } from './planReviewUrl'
 import { planReview } from '../../work/planReview'
 import { SinceLine } from './SinceLine'
 import { HandOver } from './HandOver'
-import { AlertCard, BuildReportHistory, DraftSheet, FindingCard, IdeaSoFar, TaskPlan } from './Kinds'
+import { AlertCard, DraftSheet, FindingCard, IdeaSoFar, TaskPlan } from './Kinds'
+import { BuildReportCard } from './BuildReportCard'
 import { AlertFacts } from './AlertFacts'
 import { lastRun } from './lastRun'
 import { AtOnce } from './AtOnce'
@@ -604,7 +605,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       {report && owner && <Report job={report} jobs={allJobs} project={owner} saved={refresh} />}
       {tested?.state === 'done' && owner && <Report job={tested} jobs={allJobs} project={owner} title="Dev test of this request" saved={refresh} />}
       {item.kind === 'bug' && item.ticket && !finding && !item.workId && <TicketCard ticket={item.ticket} work={view} />}
-      {view?.kind === 'task' && <BuildReportHistory work={view} stage={item.stage} rows={item.rows} />}
+      {view?.task?.report && <BuildReportCard report={view.task.report} messages={view.messages} item={item} slot="history" />}
     </div>
   )
   return (

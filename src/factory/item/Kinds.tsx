@@ -4,14 +4,14 @@ import { ClaudeFull } from '../../components/ClaudeAnswer'
 import { MarkdownDoc } from '../../components/Markdown'
 import { firstSentence } from '../../lib/firstSentence'
 import { commandRunOf } from '../../work/runAsYou'
-import { extraSteps, taskSteps, type TaskReport } from '../../work/task'
+import { extraSteps, taskSteps } from '../../work/task'
 import { readTicketEdit, saveTicketEdit } from '../../work/ticketDraftEdit'
 import type { Finding } from '../itemBug'
 import type { ChildStage, ItemAction, ItemTone, StackRow } from '../itemTypes'
-import { Btn, Group, LinkBtn, Label, Pill, Row, Sheet } from '../ui/kit'
+import { Btn, Group, Label, Pill, Row, Sheet } from '../ui/kit'
 import { useKept } from './store'
 import { slackHref } from '../../lib/slackLink'
-import { buildReportPlace, buildReportTitle, reportDay, reportPrLinks, reportWrittenAt } from './buildReport'
+import { BuildReportCard } from './BuildReportCard'
 import { withNote } from './Note'
 import { copyText } from '../../lib/copyText'
 
@@ -154,31 +154,6 @@ export const DraftSheet = ({ work, onClose, saved }: { work: WorkView; onClose: 
   )
 }
 
-const ReportBody = ({ report, summary = true }: { report: TaskReport; summary?: boolean }) => (
-  <>
-    {summary && <MarkdownDoc text={report.summary} />}
-    {report.tested && <div className="sf-row-detail">Tested: {report.tested}</div>}
-    {report.logs && <div className="sf-row-detail">Production logs: {report.logs}</div>}
-    {report.ticket && (
-      <a href={`https://linear.app/sayanchor/issue/${report.ticket}`} target="_blank" rel="noreferrer">
-        {report.ticket}
-      </a>
-    )}
-  </>
-)
-
-// Once its PRs are merged, what the build session said at its end is history: folded, dated, with no button to act on.
-export const BuildReportHistory = ({ work, stage, rows }: { work: WorkView; stage: ChildStage; rows: readonly StackRow[] }) => {
-  const report = work.task?.report
-  if (!report || buildReportPlace(report.status, stage, rows) !== 'history') return null
-  return (
-    <details aria-label="Build report">
-      <summary className="sf-muted">{buildReportTitle(reportWrittenAt(work.messages))}</summary>
-      <ReportBody report={report} />
-    </details>
-  )
-}
-
 const STEP_TONE: Record<string, ItemTone> = { done: 'done', now: 'moving', failed: 'stopped', waiting: 'you', next: 'waiting' }
 
 // A closed task shows its plan as it was; nothing on it asks for more work.
@@ -192,9 +167,6 @@ export const TaskPlan = ({ work, note, saved, act, closed = false, stage, rows }
   const asked = task.report?.status === 'waiting' ? task.report.runAsYou : undefined
   const options = task.report?.status === 'waiting' ? (task.report.options ?? []) : []
   const run = commandRunOf(task)
-  const place = task.report ? buildReportPlace(task.report.status, stage, rows) : 'main'
-  const links = task.report ? reportPrLinks(task.report.prUrl, rows) : []
-  const writtenAt = reportWrittenAt(work.messages)
   return (
     <>
       {asked && (
@@ -217,10 +189,10 @@ export const TaskPlan = ({ work, note, saved, act, closed = false, stage, rows }
           </div>
         </section>
       )}
+      {task.report && <BuildReportCard report={task.report} messages={work.messages} item={{ stage, rows }} slot="main" />}
       {options.length > 0 && !work.running && (
         <section className="sf-card" id="task-options" aria-label="Claude waits for your choice">
           <h3>Claude needs your choice</h3>
-          {task.report?.summary && <MarkdownDoc text={task.report.summary} />}
           <p className="sf-choice-question">{task.report?.waitingFor || 'How should I go on?'}</p>
           <ul className="sf-group">
             {options.map((option) => (
@@ -240,24 +212,6 @@ export const TaskPlan = ({ work, note, saved, act, closed = false, stage, rows }
           <summary>{run.status === 'done' ? 'The command ran' : 'The command failed'}</summary>
           <pre className="sf-code">{run.output.slice(-4000) || '(no output)'}</pre>
         </details>
-      )}
-      {task.report && place === 'main' && (
-        <section className="sf-card" aria-label="Report">
-          <div className="sf-section-head">
-            <h3>{task.report.status === 'waiting' ? 'So far' : 'Report'}</h3>
-            {task.report.status === 'done' && writtenAt && <span className="sf-muted">written {reportDay(writtenAt)}</span>}
-            {links.length > 0 && (
-              <div className="sf-right">
-                {links.map((link) => (
-                  <LinkBtn key={link.href} href={link.href}>
-                    {link.label}
-                  </LinkBtn>
-                ))}
-              </div>
-            )}
-          </div>
-          <ReportBody report={task.report} summary={!(options.length > 0 && !work.running)} />
-        </section>
       )}
       <Label>Plan</Label>
       <ol className="sf-group sf-lines" aria-label="Plan">
