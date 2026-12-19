@@ -427,7 +427,7 @@ export const fetchMachines = (ref: string | null) => request<MachinesView>(ref ?
 
 export const addMachine = (name: string, host: string, team = false, settings: MachineSettings = {}) => request<MachinesView>('/api/machines', { method: 'POST', ...json({ name, host, ...(team ? { account: 'team' } : {}), ...settings }) })
 
-export const saveMachineSettings = (id: string, settings: MachineSettings) => request<MachinesView>('/api/machines/settings', { method: 'PUT', ...json({ id, useLast: settings.useLast === true, cpuLimit: settings.cpuLimit ?? null }) })
+export const saveMachineSettings = (id: string, settings: MachineSettings) => request<MachinesView>('/api/machines/settings', { method: 'PUT', ...json({ id, useLast: settings.useLast === true, cpuLimit: settings.cpuLimit ?? null, vpnCheck: settings.vpnCheck ?? null }) })
 
 export const removeMachine = (id: string) => request<MachinesView>(`/api/machines?id=${encodeURIComponent(id)}`, { method: 'DELETE' })
 

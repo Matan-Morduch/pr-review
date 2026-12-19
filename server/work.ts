@@ -17,6 +17,8 @@ import { branchPr, machinesPrompt, openingSessions, openSessions } from './sessi
 import { designAsked, designRule, leadDesignRead } from '../src/work/leadDesign.ts'
 import { sessionRequests, sessionsNotice, sliceSessions } from '../src/work/sessions.ts'
 import { ACCESS_SCRIPT } from './accessScript.ts'
+import { placeDatabaseWork, withVpnReason } from './vpn.ts'
+import { needsDatabase } from '../src/hub/vpn.ts'
 import { parseJobResult } from '../src/hub/jobs.ts'
 import { reachedSteps } from '../src/hub/agentSteps.ts'
 import { freeSlots, nextStepOf } from '../src/factory/itemWork.ts'
@@ -333,7 +335,10 @@ const machineFor = async (kind: WorkKind | 'design' | 'check', ticket: string | 
   const project = await machineOfProject(ticket ?? '')
   const picked = pickMachine(kind, await allMachines(), project, kind === 'alert' ? await investigationMachine() : null)
   const { machine, instead } = await usableMachine(picked.machine)
-  return instead ? { machine, warning: `${picked.machine.name} does not answer, so this starts on ${machine.name}.` } : picked
+  const reached = instead ? { machine, warning: `${picked.machine.name} does not answer, so this starts on ${machine.name}.` } : picked
+  if (!needsDatabase(kind)) return reached
+  const place = await placeDatabaseWork(reached.machine)
+  return place.note ? { machine: place.machine, warning: [reached.warning, place.note].filter(Boolean).join(' ') } : reached
 }
 
 const addToWork = async (id: string, links: WorkItem['links'], notes: string, at: string): Promise<WorkView> => {
@@ -842,7 +847,8 @@ export const afterWork =
         const team = await teamOrMain(work.id)
         if (team) await pullDesign(work.id, team, boards.map((board) => board.file ?? '').filter(Boolean)).catch((error: unknown) => console.error('[pr-review] design boards could not be copied', error))
       }
-      const saved = await change(work.id, (item) => applyResult(item, work.step, status, result, work.payload, at))
+      const said = status === 'done' || work.team ? result : await withVpnReason(await machineById((await readItem(work.id))?.machine ?? ''), result)
+      const saved = await change(work.id, (item) => applyResult(item, work.step, status, said, work.payload, at))
       if (!work.team && status === 'done' && work.step !== 'launch') await withFreshPrints(saved).catch((error: unknown) => console.error('[pr-review] the plan files could not be read', error))
       if (work.step === 'close') await noteMovesOf(runKey(work.id, false)).catch((error: unknown) => console.error('[pr-review] the moved tickets could not be noted', error))
       const opened = work.team ? 0 : await openRequestedSessions(work.id, [...(run?.events ?? []).filter((event) => event.t === 'text').map((event) => event.text), result]).catch((error: unknown) => (console.error('[pr-review] sessions could not be opened', error), 0))

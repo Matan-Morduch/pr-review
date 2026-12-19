@@ -177,6 +177,12 @@ export interface TeamWordFact {
   at: string
 }
 
+export interface VpnDownFact {
+  id: string
+  name: string
+  since: string
+}
+
 export interface MachineFact {
   id: string
   name: string
@@ -290,6 +296,8 @@ export interface InboxFacts {
   comments: readonly TeamWordFact[]
   toolNotes: readonly { text: string; createdAt: string }[]
   machines: readonly MachineFact[]
+  // Machines that check their VPN and cannot reach the address now.
+  vpnDown?: readonly VpnDownFact[]
   timers: readonly WatchedTimer[]
   unreachable: readonly SourceFact[]
   marks: InboxMarks

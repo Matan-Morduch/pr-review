@@ -64,7 +64,7 @@ export const topicsOfPath = (path: string): readonly string[] => {
 }
 
 const SILENT = new Set(['local-state', 'https-address', 'hub-kept'])
-const NAMED: Record<string, string[]> = { projects: ['hub'], 'attached-prs': ['hub'], config: ['hub'], 'run-queue': ['runs'], 'work-alerts': ['alerts'], 'work-check': ['work'] }
+const NAMED: Record<string, string[]> = { projects: ['hub'], 'attached-prs': ['hub'], config: ['hub'], 'run-queue': ['runs'], 'work-alerts': ['alerts'], 'work-check': ['work'], 'vpn-checks': ['machines'] }
 const PR_FILE = /^(.+?)__(.+)__(\d+)(\.review)?\.json$/
 const WORK_FILE = /^(w-[a-z0-9]+)\.json$/
 

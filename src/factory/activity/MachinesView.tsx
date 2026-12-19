@@ -7,6 +7,7 @@ import { downText, type MachineRow, machineLine, type RunRow } from './activityV
 import { call } from '../shell/api'
 import { usePlaces } from '../usePlaces'
 import { tried, Trouble, useNow } from './parts'
+import { vpnTag } from '../../hub/vpn'
 
 export const MachinesView = ({ runs }: { runs: RunRow[] }) => {
   const now = useNow()
@@ -50,6 +51,7 @@ export const MachinesView = ({ runs }: { runs: RunRow[] }) => {
 
 const MachineItem = ({ machine, runs, now, checkAgain }: { machine: MachineRow; runs: RunRow[]; now: number; checkAgain: () => unknown }) => {
   const line = machineLine(machine, runs, now)
+  const vpn = vpnTag(machine.vpn ?? null, machine.name)
   const rows = machine.reachable && !machine.checking ? (machine.claude ?? []) : []
   const [open, toggle] = useSessionsOpen(machine.id)
   const shown = open && rows.length > 0
@@ -65,8 +67,27 @@ const MachineItem = ({ machine, runs, now, checkAgain }: { machine: MachineRow; 
           </span>
         }
         title={line.title}
-        pill={<Pill tone={line.tone}>{line.pill}</Pill>}
-        detail={line.detail}
+        pill={
+          <>
+            <Pill tone={line.tone}>{line.pill}</Pill>
+            {vpn && (
+              <>
+                {' '}
+                <Pill tone={vpn.tone}>{vpn.text}</Pill>
+              </>
+            )}
+          </>
+        }
+        detail={
+          vpn?.hint ? (
+            <>
+              {line.detail}
+              <div className="ms-vpn-hint">{vpn.hint}</div>
+            </>
+          ) : (
+            line.detail
+          )
+        }
         actions={
           <>
             {!machine.reachable && machine.waits.length > 0 && <Btn onClick={() => openMove(`machine:${machine.id}`)}>Move to another machine…</Btn>}

@@ -6,6 +6,8 @@ import { askedLast, currentRun, onRunEnd, type RunView, startRun, stopRun } from
 import { events } from './events.ts'
 import { readProjects, shownHub } from './hub.ts'
 import { agentTranscript, allJobs, dailyRuns, jobSteps, markJobSeen, messageAgent, retryAgent, stopJob, takeWaitingMessage, waitingMessageOf } from './jobs.ts'
+import { readVpnStates } from './vpn.ts'
+import { vpnStateOf } from '../src/hub/vpn.ts'
 import { allMachines, DEFAULT_MACHINE, hostOfPr, investigationMachine, knownLoads, machineLoads, machineOfProject, placements, shownLoads } from './machines.ts'
 import { runOrchestrator, stopOrchestrator } from './orchestrator.ts'
 import { queuedKeys, queuedRun } from './runQueue.ts'
@@ -160,7 +162,7 @@ const listRuns = async (): Promise<RunRow[]> => {
         ...aboutOf(job),
         ticket: job.ticket,
         by: job.by,
-        machine: nameOf.get(agent.machine ?? '') ?? machine.name,
+        machine: nameOf.get(agent.machine ?? '') ?? nameOf.get(job.machine ?? '') ?? machine.name,
         startedAt: agent.startedAt,
         finishedAt: agent.finishedAt,
         activity: agent.activity,
@@ -306,7 +308,7 @@ const workByMachine = async (): Promise<Map<string, string[]>> => {
 }
 
 const loadMachines = async (fresh: boolean): Promise<{ machines: MachineRow[] }> => {
-  const [machines, loads, investigations, work] = await Promise.all([allMachines(), fresh ? machineLoads(REPO, true).then((found) => found.loads) : shownLoads(REPO), investigationMachine(), workByMachine()])
+  const [machines, loads, investigations, work, vpns] = await Promise.all([allMachines(), fresh ? machineLoads(REPO, true).then((found) => found.loads) : shownLoads(REPO), investigationMachine(), workByMachine(), readVpnStates()])
   const claude = await sessionsByMachine(loads.filter((load) => load.reachable)).catch((error: unknown) => {
     console.error('[pr-review] the Claude sessions of the machines could not be matched', error)
     return new Map<string, SessionRow[]>()
@@ -316,9 +318,11 @@ const loadMachines = async (fresh: boolean): Promise<{ machines: MachineRow[] }>
   return {
     machines: machines.flatMap((machine): MachineRow[] => {
       const load = loads.find((candidate) => candidate.id === machine.id)
-      if (!load) return [{ id: machine.id, name: machine.name, checking: true, reachable: true, problem: '', downSince: null, cpu: null, freeMemGb: null, freeDiskGb: null, sessions: 0, forInvestigations: investigations?.id === machine.id, waits: work.get(machine.id) ?? [], takesNew: false }]
+      const vpnState = vpnStateOf(machine, vpns)
+      const vpn = vpnState ? { vpn: { up: vpnState.up, since: vpnState.since } } : {}
+      if (!load) return [{ ...vpn,  id: machine.id, name: machine.name, checking: true, reachable: true, problem: '', downSince: null, cpu: null, freeMemGb: null, freeDiskGb: null, sessions: 0, forInvestigations: investigations?.id === machine.id, waits: work.get(machine.id) ?? [], takesNew: false }]
       const gb = (bytes: number | null) => (load.reachable && bytes !== null ? Math.round(bytes / GB) : null)
-      return [{ id: machine.id, name: machine.name, reachable: load.reachable, problem: load.reachable ? load.problems.join('; ') : plainSshReason(load.problems.join('; ')), downSince: load.downSince ?? null, cpu: load.reachable ? cpuBusy(load) : null, freeMemGb: gb(load.freeMemBytes), freeDiskGb: gb(load.freeDiskBytes), sessions: load.sessions, claude: claude.get(machine.id) ?? [], forInvestigations: investigations?.id === machine.id, waits: work.get(machine.id) ?? [], takesNew: machine.id === best }]
+      return [{ ...vpn, id: machine.id, name: machine.name, reachable: load.reachable, problem: load.reachable ? load.problems.join('; ') : plainSshReason(load.problems.join('; ')), downSince: load.downSince ?? null, cpu: load.reachable ? cpuBusy(load) : null, freeMemGb: gb(load.freeMemBytes), freeDiskGb: gb(load.freeDiskBytes), sessions: load.sessions, claude: claude.get(machine.id) ?? [], forInvestigations: investigations?.id === machine.id, waits: work.get(machine.id) ?? [], takesNew: machine.id === best }]
     }),
   }
 }
