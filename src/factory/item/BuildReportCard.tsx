@@ -2,17 +2,14 @@ import { useState } from 'react'
 import { MarkdownDoc } from '../../components/Markdown'
 import type { TaskReport } from '../../work/task'
 import type { WorkMessage } from '../../work/work'
-import type { ChildStage } from '../itemTypes'
-import { buildReportTitle, lastRunLine, type PrLink, type PrRow, reportHeading, reportPrLinks, reportShape, reportWrittenAt, shownLinks } from './buildReport'
+import { type PrLink, type PrRow, reportHeading, reportPrLinks, reportWrittenAt, showsReport, shownLinks } from './buildReport'
 import './buildReport.css'
 
 interface Props {
   report: TaskReport
   messages: readonly Pick<WorkMessage, 'role' | 'at' | 'step' | 'failed'>[]
-  // Not known yet (a page still loading the item): treated as PRs on their way.
-  item: { stage: ChildStage; rows: readonly PrRow[] } | null
-  // Where the caller puts it: the card or the one line up top, the history fold further down. Each slot renders only its own case.
-  slot: 'main' | 'history'
+  // Not known yet (a page still loading the item): only the report's own PR is known.
+  item: { rows: readonly PrRow[] } | null
 }
 
 const STATE_WORD: Record<PrLink['state'], string> = { open: 'open', draft: 'draft', merged: 'merged', closed: 'closed' }
@@ -46,14 +43,14 @@ const PrLinks = ({ open, done }: { open: PrLink[]; done: PrLink[] }) => {
 }
 
 // The one place that shows what a Claude run said at its end, so no page can skip the rule:
-// the card only when it waits for Matan, is stuck, or is the outcome; else one line that opens; once the PRs are merged, history.
-export const BuildReportCard = ({ report, messages, item, slot }: Props) => {
-  const shape = reportShape(report, item)
-  if ((shape === 'history') !== (slot === 'history')) return null
-  const writtenAt = reportWrittenAt(messages)
-  const links = reportPrLinks(report.prUrl, item?.rows ?? [])
-  const body = (
-    <>
+// only a report that waits for Matan, is stuck, or is the result of a task with no PR is shown; any other renders nothing.
+export const BuildReportCard = ({ report, messages, item }: Props) => {
+  const rows = item?.rows ?? []
+  if (!showsReport(report, rows)) return null
+  return (
+    <section className="sf-card sf-report" aria-label="Report">
+      <h3 className="sf-report-head">{reportHeading(report.status, reportWrittenAt(messages))}</h3>
+      <PrLinks {...reportPrLinks(report.prUrl, rows)} />
       <MarkdownDoc text={report.summary} />
       {report.tested && <div className="sf-row-detail">Tested: {report.tested}</div>}
       {report.logs && <div className="sf-row-detail">Production logs: {report.logs}</div>}
@@ -62,21 +59,6 @@ export const BuildReportCard = ({ report, messages, item, slot }: Props) => {
           {report.ticket}
         </a>
       )}
-    </>
-  )
-  if (shape !== 'card')
-    return (
-      <details className="sf-report-line" aria-label={shape === 'history' ? 'Build report' : 'Last run'}>
-        <summary className="sf-muted">{shape === 'history' ? buildReportTitle(writtenAt) : lastRunLine(report.summary, writtenAt)}</summary>
-        {shape === 'last-run' && <PrLinks {...links} />}
-        {body}
-      </details>
-    )
-  return (
-    <section className="sf-card sf-report" aria-label="Report">
-      <h3 className="sf-report-head">{reportHeading(report.status, writtenAt)}</h3>
-      <PrLinks {...links} />
-      {body}
     </section>
   )
 }

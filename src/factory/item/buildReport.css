@@ -7,7 +7,3 @@
 .sf-report-pr.merged::before { background: var(--green); }
 .sf-report-pr.closed::before { background: var(--red); }
 .sf-report-more { background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; white-space: nowrap; }
-.sf-report-line { min-width: 0; }
-.sf-report-line > summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
-.sf-report-line[open] > summary { margin-bottom: var(--sp-8); }
-.sf-report-line .sf-report-prs { margin-bottom: var(--sp-8); }

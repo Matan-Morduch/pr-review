@@ -1,30 +1,26 @@
 import { expect, test } from 'vitest'
-import { buildReportTitle, lastRunLine, reportDay, reportHeading, reportPrLinks, reportShape, reportWrittenAt, shownLinks } from './buildReport'
+import { reportDay, reportHeading, reportPrLinks, reportWrittenAt, showsReport, shownLinks } from './buildReport'
 
 const pr = (number: number, status: string, draft = false) => ({ kind: 'pr' as const, number, status, draft, href: `?pr=anchor-g%2Fmono%23${number}` })
 const merged = [pr(15433, 'merged'), pr(15434, 'merged')]
 const open = [pr(15433, 'review'), pr(15434, 'ready', true)]
 const done = { status: 'done' as const, prUrl: 'https://github.com/anchor-g/mono/pull/15433' }
 
-test('a finished report is history once every PR is merged and the item is past Ship', () => {
-  for (const stage of ['verify', 'close', 'done'] as const) expect(reportShape(done, { stage, rows: merged })).toBe('history')
+test('a finished report about PRs shows nothing, open or merged', () => {
+  expect(showsReport(done, open)).toBe(false)
+  expect(showsReport(done, merged)).toBe(false)
+  expect(showsReport({ ...done, prUrl: null }, merged)).toBe(false)
+  expect(showsReport(done, [])).toBe(false)
 })
 
-test('a finished report about PRs still on their way is one line, not the main card', () => {
-  expect(reportShape(done, { stage: 'review', rows: open })).toBe('last-run')
-  expect(reportShape(done, { stage: 'ship', rows: merged })).toBe('last-run')
-  expect(reportShape(done, { stage: 'verify', rows: [pr(15433, 'merged'), pr(15434, 'review')] })).toBe('last-run')
-  expect(reportShape(done, null)).toBe('last-run')
+test('a task that ended without a PR shows its report: it is the outcome', () => {
+  expect(showsReport({ status: 'done', prUrl: null }, [])).toBe(true)
+  expect(showsReport({ status: 'done', prUrl: null }, [{ kind: 'slice', number: null, status: 'slice', href: null }])).toBe(true)
 })
 
-test('a task that ended without a PR keeps its report as the card: it is the outcome', () => {
-  expect(reportShape({ status: 'done', prUrl: null }, { stage: 'done', rows: [] })).toBe('card')
-  expect(reportShape({ status: 'done', prUrl: null }, { stage: 'verify', rows: [{ kind: 'slice', number: null, status: 'slice', href: null }] })).toBe('card')
-})
-
-test('a report that waits for you or is stuck is the card, whatever the stage', () => {
-  expect(reportShape({ ...done, status: 'waiting' }, { stage: 'verify', rows: merged })).toBe('card')
-  expect(reportShape({ ...done, status: 'blocked' }, { stage: 'close', rows: merged })).toBe('card')
+test('a report that waits for you or is stuck shows, PRs or not', () => {
+  expect(showsReport({ ...done, status: 'waiting' }, merged)).toBe(true)
+  expect(showsReport({ ...done, status: 'blocked' }, open)).toBe(true)
 })
 
 test('the links are the PRs still open, each with its state; merged and closed ones wait behind', () => {
@@ -60,11 +56,8 @@ test('the report was written by the last finished task run', () => {
 })
 
 test('headings say when, on one line', () => {
-  expect(buildReportTitle('2026-12-18T12:00:00Z')).toBe('Build report · Dec 18')
-  expect(buildReportTitle(null)).toBe('Build report')
   expect(reportDay('2026-12-18T12:00:00Z')).toBe('Dec 18')
   expect(reportHeading('done', '2026-12-15T12:00:00Z')).toBe('Report · Dec 15')
   expect(reportHeading('waiting', '2026-12-15T12:00:00Z')).toBe('So far')
   expect(reportHeading('blocked', null)).toBe('Report')
-  expect(lastRunLine('I merged master into #14860 (ANCR-9365) and pushed normally. The only conflict was in the rule doc.', '2026-12-15T12:00:00Z')).toBe('Last run · Dec 15 · I merged master into #14860 (ANCR-9365) and pushed normally.')
 })

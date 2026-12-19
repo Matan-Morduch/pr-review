@@ -1,7 +1,6 @@
-import { firstSentence } from '../../lib/firstSentence'
 import type { WorkMessage } from '../../work/work'
 import type { TaskReport } from '../../work/task'
-import type { ChildStage, StackRow } from '../itemTypes'
+import type { StackRow } from '../itemTypes'
 import { prHref } from '../stage'
 
 export type PrRow = Pick<StackRow, 'kind' | 'number' | 'href'> & { status: string; draft?: boolean }
@@ -12,23 +11,14 @@ export interface PrLink {
   state: PrState
 }
 
-const PAST_SHIP: ReadonlySet<ChildStage> = new Set(['verify', 'close', 'done'])
 const OPEN_LINKS = 4
 
 const prRowsOf = (rows: readonly PrRow[]) => rows.filter((row) => row.kind === 'pr' && row.number !== null)
 const stateOf = (row: PrRow): PrState => (row.status === 'merged' ? 'merged' : row.status === 'closed' ? 'closed' : row.draft ? 'draft' : 'open')
 
-// What a run said at its end earns the big card only when it asks for Matan or is the result itself.
-// Every other report, a build or a round of upkeep on its PRs alike, is one line that opens; once the PRs are merged it is history.
-export type ReportShape = 'card' | 'last-run' | 'history'
-
-export const reportShape = (report: Pick<TaskReport, 'status' | 'prUrl'>, item: { stage: ChildStage; rows: readonly PrRow[] } | null): ReportShape => {
-  if (report.status !== 'done') return 'card'
-  const prs = prRowsOf(item?.rows ?? [])
-  if (prs.length === 0 && !report.prUrl) return 'card'
-  if (item && PAST_SHIP.has(item.stage) && prs.length > 0 && prs.every((row) => row.status === 'merged')) return 'history'
-  return 'last-run'
-}
+// What a run said at its end is shown only when it asks for Matan, is stuck, or is the result itself (a task with no PR).
+// A report about PRs only repeats what the stack already shows, so it is not shown at all.
+export const showsReport = (report: Pick<TaskReport, 'status' | 'prUrl'>, rows: readonly PrRow[]): boolean => report.status !== 'done' || (prRowsOf(rows).length === 0 && !report.prUrl)
 
 const hrefOfUrl = (url: string) => {
   const found = /github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(url)
@@ -52,11 +42,7 @@ export const reportWrittenAt = (messages: readonly Pick<WorkMessage, 'role' | 'a
 
 export const reportDay = (at: string): string => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 
-export const buildReportTitle = (at: string | null): string => (at ? `Build report · ${reportDay(at)}` : 'Build report')
-
 export const reportHeading = (status: TaskReport['status'], at: string | null): string => {
   const word = status === 'waiting' ? 'So far' : 'Report'
   return status === 'done' && at ? `${word} · ${reportDay(at)}` : word
 }
-
-export const lastRunLine = (summary: string, at: string | null): string => ['Last run', at ? reportDay(at) : '', firstSentence(summary)].filter(Boolean).join(' · ')
