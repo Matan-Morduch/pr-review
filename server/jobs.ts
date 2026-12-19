@@ -9,7 +9,9 @@ import { giveTable, isPaused, mayStart, noteRun, policyOfProject, readAutopilot 
 import { currentRun, type OnFinish, startRun, stopRun } from './claude.ts'
 import { devtestMailbox, loadHub, qaCreatorIds, readProjects } from './hub.ts'
 import { afterImprovementJob, knownImprovements } from './improvements.ts'
-import { isDown, machineOfProject } from './machines.ts'
+import { isDown, type Machine, machineById, machineOfProject } from './machines.ts'
+import { placeDatabaseWork, withVpnReason } from './vpn.ts'
+import { needsDatabase } from '../src/hub/vpn.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { readTranscript, repoRoot, runRemoteNode, syncTool } from './vm.ts'
 import { jobWrite } from '../src/factory/activity/jobWrites.ts'
@@ -33,6 +35,8 @@ const DEMO_TOOL = path.resolve('demo-tools', 'anchor-demo.mjs')
 interface BugSession {
   sessionId: string
   cwd: string
+  // Missing on sessions saved before jobs could run off the project's machine: those are on it.
+  machine?: string
 }
 
 interface Stored {
@@ -86,6 +90,9 @@ const takeJob = async (id: string, isFree: (job: Job) => boolean, apply: (job: J
 }
 
 const jobKey = (id: string) => `job:${id}`
+
+// Where the job ran: the project's machine, unless it had to go elsewhere (its VPN was down).
+const machineOfJob = async (job: Pick<Job, 'ticket' | 'machine'>): Promise<Machine> => (job.machine ? await machineById(job.machine) : null) ?? machineOfProject(job.ticket)
 
 const runTexts = (id: string): string[] => (currentRun(jobKey(id))?.events ?? []).filter((event) => event.t === 'text').map((event) => event.text)
 
@@ -168,14 +175,16 @@ export const afterJob =
   (status, result) => {
     const work = (async () => {
       const reached = reachedSteps(runTexts(id))
-      await changeJob(id, (job) => ({ ...job, reached, state: status === 'done' ? 'done' : 'failed', finishedAt: new Date().toISOString(), answer: job.stopped ? 'Stopped by you before it finished.' : result.slice(0, MAX_ANSWER), result: status === 'done' && !job.stopped ? parseJobResult(result) : null }))
+      const ran = (await read()).jobs.find((candidate) => candidate.id === id)
+      const said = status === 'done' || !ran ? result : await withVpnReason(await machineOfJob(ran), result)
+      await changeJob(id, (job) => ({ ...job, reached, state: status === 'done' ? 'done' : 'failed', finishedAt: new Date().toISOString(), answer: job.stopped ? 'Stopped by you before it finished.' : said.slice(0, MAX_ANSWER), result: status === 'done' && !job.stopped ? parseJobResult(result) : null }))
       const job = await withPlannedMoves(id)
       if (!job) return
       const write = jobWrite(job)
       events.note({ type: `job.${job.state}`, by: job.by, ticket: job.ticket, text: `${JOB_TITLE[job.kind]} · ${job.subject}: ${jobSummary(job)}`.slice(0, 400), where: write.where, url: write.url, data: { job: job.id, kind: job.kind, ...(write.wrote ? { wrote: write.wrote } : {}), ...(write.fixed === undefined ? {} : { fixed: write.fixed }) } })
       const { sessionId, cwd } = job
       if (job.state === 'done' && keepsSession(job.kind) && sessionId && cwd) {
-        await change((before) => ({ ...before, sessions: { ...before.sessions, [sessionKey(job)]: { sessionId, cwd } } }))
+        await change((before) => ({ ...before, sessions: { ...before.sessions, [sessionKey(job)]: { sessionId, cwd, ...(job.machine ? { machine: job.machine } : {}) } } }))
         const prUrl = job.result?.prUrl
         const worktree = job.result?.worktree
         if ((job.kind === 'fix' || job.kind === 'build' || job.kind === 'implement' || job.kind === 'revert') && typeof prUrl === 'string' && prUrl && typeof worktree === 'string' && worktree) {
@@ -184,7 +193,7 @@ export const afterJob =
       }
       if (await sendWaitingMessage(job)) return
       if (job.state === 'done' && MEDIA_KINDS.has(job.kind)) {
-        const machine = await machineOfProject(job.ticket)
+        const machine = await machineOfJob(job)
         await copyMedia(job.id, machine.host).catch((error: unknown) => console.error(`[pr-review] the pictures of job ${id} could not be copied`, error))
       }
       await afterImprovementJob(job).catch((error: unknown) => console.error(`[pr-review] job ${id} could not update the improvement requests`, error))
@@ -205,17 +214,21 @@ const start = async (job: Job): Promise<void> => {
   const marked = await takeJob(job.id, (before) => before.state === 'queued', (before) => ({ ...before, state: 'running', startedAt: new Date().toISOString() }))
   if (!marked) return
   try {
-    const [machine, { settings }] = await Promise.all([machineOfProject(job.ticket), automationState(job.ticket)])
+    const [project, { settings }] = await Promise.all([machineOfProject(job.ticket), automationState(job.ticket)])
+    const { machine, note } = needsDatabase(job.kind) ? await placeDatabaseWork(project) : { machine: project, note: null }
+    if (note) events.note({ type: 'job.placed', ticket: job.ticket, text: `${JOB_TITLE[job.kind]} · ${job.subject}: ${note}`.slice(0, 400), data: { job: job.id, kind: job.kind, machine: machine.id } })
+    const onSameMachine = (where: string | undefined) => (where ?? project.id) === machine.id
     const repo = (await loadHub(false)).projects.find((project) => project.ticket === job.ticket)?.prs[0]?.repo ?? DEFAULT_REPO
     const cwd = (await repoRoot(repo, machine.host)).root
     if (!cwd) throw new Error(`no clone of ${repo} on ${machine.name}`)
     const demoTool = usesDemo(job.kind) ? (await syncTool('anchor-demo.mjs', await readFile(DEMO_TOOL, 'utf8'), machine.host)).path : null
     if (usesDemo(job.kind)) await syncDevtestEnv(machine.host).catch((error: unknown) => console.error(`[pr-review] the dev test mailbox could not be copied to ${machine.name}`, error))
-    const known = keepsSession(job.kind) ? marked.sessions[sessionKey(job)] : undefined
-    const own = job.retryReason !== undefined && job.sessionId && job.cwd === cwd ? { sessionId: job.sessionId, cwd } : undefined
+    const lane = keepsSession(job.kind) ? marked.sessions[sessionKey(job)] : undefined
+    const known = lane && onSameMachine(lane.machine) ? lane : undefined
+    const own = job.retryReason !== undefined && job.sessionId && job.cwd === cwd && onSameMachine(job.machine) ? { sessionId: job.sessionId, cwd } : undefined
     const kept = own ?? known
     const session = kept && kept.cwd === cwd ? { sessionId: kept.sessionId, resume: true } : { sessionId: randomUUID(), resume: false }
-    await changeJob(job.id, (before) => ({ ...before, sessionId: session.sessionId, cwd }))
+    await changeJob(job.id, (before) => ({ ...before, sessionId: session.sessionId, cwd, machine: machine.id }))
     const input = { ...job.input, mediaDir: mediaDirOf(job.id), ...(job.kind === 'improvements' ? { known: await knownImprovements(job.ticket) } : {}) }
     const task = jobPrompt({ ...job, input }, settings, demoTool)
     const prompt = job.retryReason !== undefined ? retryPrompt(task, job.retryReason) : task
@@ -411,7 +424,7 @@ const AFTER_MESSAGE = 'When this finishes the task you were given in this conver
 const continueJob = async (job: Job, prompt: string) => {
   if (job.state === 'running' || job.state === 'queued') throw new HttpError(409, 'It is still working; wait until it stops')
   if (!job.sessionId || !job.cwd) throw new HttpError(409, 'This job has no Claude session to continue')
-  const machine = await machineOfProject(job.ticket)
+  const machine = await machineOfJob(job)
   const followUp: JobFollowUp = { type: 'job', id: job.id }
   const taken = await takeJob(job.id, (before) => before.state !== 'running' && before.state !== 'queued', (before) => ({ ...before, state: 'running', by: 'you', startedAt: new Date().toISOString(), finishedAt: null, stopped: false, seen: false }))
   if (!taken) throw new HttpError(409, 'It is still working; wait until it stops')
@@ -427,7 +440,7 @@ export const restartJobs = async (ticket: string, why: string): Promise<string[]
   for (const job of running) {
     stopRun(jobKey(job.id))
     for (let waited = 0; waited < STOP_WAIT_MS && (await findJob(job.id)).state === 'running'; waited += 200) await new Promise((resolve) => setTimeout(resolve, 200))
-    await changeJob(job.id, (before) => ({ ...before, state: 'queued', retryReason: why, startedAt: null, finishedAt: null, result: null, answer: null, seen: false, stopped: false, reached: {}, sessionId: undefined, cwd: undefined }))
+    await changeJob(job.id, (before) => ({ ...before, state: 'queued', retryReason: why, startedAt: null, finishedAt: null, result: null, answer: null, seen: false, stopped: false, reached: {}, sessionId: undefined, cwd: undefined, machine: undefined }))
   }
   await change((before) => ({ ...before, sessions: Object.fromEntries(Object.entries(before.sessions).filter(([key]) => !key.startsWith(`${ticket}:`))) }))
   void pump(ticket).catch((error: unknown) => console.error(`[pr-review] jobs of ${ticket} could not be started`, error))
@@ -480,7 +493,7 @@ const AGENT_TRANSCRIPT = 400
 export const agentTranscript = async (id: string) => {
   const job = await findJob(id)
   if (!job.sessionId || !job.cwd) throw new HttpError(409, 'This job has no Claude session yet')
-  const machine = await machineOfProject(job.ticket)
+  const machine = await machineOfJob(job)
   return readTranscript(job.cwd, job.sessionId, AGENT_TRANSCRIPT, machine.host)
 }
 
@@ -532,7 +545,7 @@ export const jobNotices = async (): Promise<ServerNotice[]> =>
 export const jobSession = async (id: string): Promise<{ sessionId: string; cwd: string; host: string } | null> => {
   const job = await findJob(id)
   if (!job.sessionId || !job.cwd) return null
-  return { sessionId: job.sessionId, cwd: job.cwd, host: (await machineOfProject(job.ticket)).host }
+  return { sessionId: job.sessionId, cwd: job.cwd, host: (await machineOfJob(job)).host }
 }
 
 export const jobLaneSession = async (ticket: string, bug: string): Promise<string | null> => (await read()).sessions[`${ticket}:${bug}`]?.sessionId ?? null

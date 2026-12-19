@@ -364,6 +364,8 @@ export interface MachineRow {
   waits: string[]
   // New work goes here while another machine is down.
   takesNew: boolean
+  // Only on a machine that checks its VPN, once it was checked.
+  vpn?: { up: boolean; since: string }
 }
 
 const firstOf = (names: readonly string[], shown = 2) => (names.length <= shown ? names.join(' and ') : `${names.slice(0, shown).join(', ')} and ${names.length - shown} more`)

@@ -63,6 +63,7 @@ import { createWorktree, listTargets, readTranscript, restoreCheckout, syncSkill
 import { formatPrRef, parsePrRef, type PrRef } from '../src/lib/prRef.ts'
 import { autoViewed, withKeysViewed } from '../src/lib/imports.ts'
 import { builderFindings } from '../src/lib/builderCheck.ts'
+import { checkAllVpns } from './vpn.ts'
 import { addMachine, hostOfPr, listMachines, machineLoads, machineOfProject, machineStatuses, removeMachine, setInvestigationMachine, setMachineSettings, setPrMachine, setProjectMachine } from './machines.ts'
 import { afterHandoff, afterOrchestrator, answerQuestion, isHandoffFollowUp, isOrchestratorFollowUp, listFromPr, relayOrchestratorAnswer, sendFromPr, orchestratorAction,
   sendOrchestratorHandoff, loadOrchestrator, orchestratorKey, requireTicket, runKeyOf, resetOrchestrator, runOrchestrator, stopOrchestrator } from './orchestrator.ts'
@@ -110,6 +111,12 @@ import {
 
 const DEFAULT_REPO = process.env.PR_REVIEW_DEFAULT_REPO ?? 'anchor-g/mono'
 const PAGE_SIZE = 100
+
+// A VPN check that was just turned on answers within seconds, not at the next tick.
+const withVpnCheck = <T>(view: T): T => {
+  void checkAllVpns().catch((error: unknown) => console.error('[pr-review] the VPN of the machines could not be checked', error))
+  return view
+}
 
 const projectOfPr = async (ref: { owner: string; repo: string; number: number }): Promise<string | null> =>
   (await loadHub(false)).projects.find((project) => project.prs.some((pr) => pr.repo === `${ref.owner}/${ref.repo}` && pr.number === ref.number))?.ticket ?? null
@@ -810,13 +817,13 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/updates' || url.pathname === '/updates/resolve') return updatesRoute(req.method ?? 'GET', url)
   if (url.pathname === '/machines/move') return movesRoute(req.method ?? 'GET', url, () => requireJson(req))
   if (url.pathname === '/machines' && req.method === 'GET') return listMachines(parsePrRef(url.searchParams.get('ref') ?? '', DEFAULT_REPO))
-  if (url.pathname === '/machines' && req.method === 'POST') return addMachine(await requireJson(req))
+  if (url.pathname === '/machines' && req.method === 'POST') return addMachine(await requireJson(req)).then(withVpnCheck)
   if (url.pathname === '/machines' && req.method === 'DELETE') return removeMachine(url.searchParams.get('id'))
   if (url.pathname === '/machines/load' && req.method === 'GET') return machineLoads(DEFAULT_REPO, url.searchParams.get('fresh') === '1')
   if (url.pathname === '/machines/status' && req.method === 'GET') return machineStatuses(url.searchParams.get('fresh') === '1')
   if (url.pathname === '/machines/pr' && req.method === 'PUT') return setPrMachine(requireRef(url), await requireJson(req))
   if (url.pathname === '/machines/project' && req.method === 'PUT') return setProjectMachine(await requireJson(req))
-  if (url.pathname === '/machines/settings' && req.method === 'PUT') return setMachineSettings(await requireJson(req))
+  if (url.pathname === '/machines/settings' && req.method === 'PUT') return setMachineSettings(await requireJson(req)).then(withVpnCheck)
   if (url.pathname === '/machines/investigations' && req.method === 'PUT') return setInvestigationMachine(await requireJson(req))
   if (url.pathname === '/hub' && req.method === 'GET') return remote(url.searchParams.get('fresh') === '1' ? loadHub(true) : shownHub())
   if (url.pathname === '/stack/restack' && req.method === 'POST') return remote(startStackUpdate(String((await requireJson(req)).ticket ?? '')))

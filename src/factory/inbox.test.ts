@@ -253,6 +253,15 @@ describe('blocked on you', () => {
     expect(inbox.count).toBe(3)
     expect(rows({ timers: [{ ...timer, lastAt: before(2) }] })).toEqual([])
   })
+
+  it('a machine whose VPN is down is one card that says the database cannot be reached, gone once it is back', () => {
+    const down = { id: 'mac', name: 'anchor-mac', since: before(12) }
+    const [card] = rows({ vpnDown: [down] })
+    expect(card).toMatchObject({ key: 'vpn:mac', rule: 'machine', bucket: 'blocked', title: "anchor-mac can't reach the database: VPN down", since: before(12), signature: `machine|${before(12)}` })
+    expect(card.detail).toContain('Connect the VPN (OpenVPN Connect) on anchor-mac')
+    expect(rows({ vpnDown: [down, down] })).toHaveLength(1)
+    expect(rows({ vpnDown: [] })).toEqual([])
+  })
 })
 
 describe('new for you', () => {

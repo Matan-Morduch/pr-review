@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { MachineInfo } from '../../api'
 import { isReady, loadSummary, type MachineLoad, recommendMachine } from '../../hub/machinePick'
 import { type MachineSettings, settingsText } from '../../hub/machineSettings'
+import { DEFAULT_VPN_ADDRESS, vpnAddressOf } from '../../hub/vpn'
 import { checkMachineLoads, useMachines } from '../../lib/machines'
 import { Btn, Group, Label, Pill, Row, showToast, type Tone } from '../ui/kit'
 import { Field, FormSheet, saveOr } from './parts'
@@ -9,19 +10,40 @@ import { Field, FormSheet, saveOr } from './parts'
 const stateOf = (load: MachineLoad | undefined): { tone: Tone; text: string } =>
   !load ? { tone: 'waiting', text: 'checking' } : !load.reachable ? { tone: 'stopped', text: 'no answer' } : isReady(load) ? { tone: 'done', text: 'ready' } : { tone: 'you', text: 'not ready' }
 
+const withoutKey = <K extends keyof MachineSettings>(settings: MachineSettings, key: K): MachineSettings => Object.fromEntries(Object.entries(settings).filter(([name]) => name !== key))
+
 const OrderAndLimit = ({ settings, change }: { settings: MachineSettings; change: (next: MachineSettings) => void }) => (
   <>
     <Field label="Order" note="Used last: work goes here only when every other machine is full or down.">
-      <select aria-label="Order" value={settings.useLast ? 'last' : 'normal'} onChange={(event) => change(event.target.value === 'last' ? { ...settings, useLast: true } : { cpuLimit: settings.cpuLimit })}>
+      <select aria-label="Order" value={settings.useLast ? 'last' : 'normal'} onChange={(event) => change(event.target.value === 'last' ? { ...settings, useLast: true } : withoutKey(settings, 'useLast'))}>
         <option value="normal">Normal</option>
         <option value="last">Use last</option>
       </select>
     </Field>
     <Field label="CPU limit %" note="No new work starts while the CPU is at or above this. Leave empty for the usual 90%.">
-      <input aria-label="CPU limit %" type="number" min={10} max={100} step={1} value={settings.cpuLimit ?? ''} placeholder="90" onChange={(event) => change({ ...(settings.useLast ? { useLast: true as const } : {}), ...(event.target.value === '' ? {} : { cpuLimit: Number(event.target.value) }) })} />
+      <input aria-label="CPU limit %" type="number" min={10} max={100} step={1} value={settings.cpuLimit ?? ''} placeholder="90" onChange={(event) => change(event.target.value === '' ? withoutKey(settings, 'cpuLimit') : { ...settings, cpuLimit: Number(event.target.value) })} />
     </Field>
   </>
 )
+
+const VpnCheck = ({ settings, change }: { settings: MachineSettings; change: (next: MachineSettings) => void }) => (
+  <>
+    <div className="sf-choices">
+      <label>
+        <input type="checkbox" checked={settings.vpnCheck !== undefined} onChange={(event) => change(event.target.checked ? { ...settings, vpnCheck: DEFAULT_VPN_ADDRESS } : withoutKey(settings, 'vpnCheck'))} />
+        <b>Check VPN</b>
+        <span className="sf-muted">Every minute this machine tries to reach an address only its VPN reaches. While it cannot, work that needs the database goes to another machine.</span>
+      </label>
+    </div>
+    {settings.vpnCheck !== undefined && (
+      <Field label="host:port to test" note={vpnAddressOf(settings.vpnCheck) ? undefined : 'Write it as host:port, like 10.105.0.50:5432'}>
+        <input aria-label="host:port to test" spellCheck={false} value={settings.vpnCheck} placeholder={DEFAULT_VPN_ADDRESS} onChange={(event) => change({ ...settings, vpnCheck: event.target.value })} />
+      </Field>
+    )}
+  </>
+)
+
+const vpnReady = (settings: MachineSettings) => settings.vpnCheck === undefined || vpnAddressOf(settings.vpnCheck) !== null
 
 const AddMachine = ({ add, onClose }: { add: (name: string, host: string, team: boolean, settings: MachineSettings) => Promise<unknown>; onClose: () => void }) => {
   const [name, setName] = useState('')
@@ -32,7 +54,7 @@ const AddMachine = ({ add, onClose }: { add: (name: string, host: string, team: 
     <FormSheet
       title="Add a machine"
       saveText="Add"
-      canSave={name.trim() !== '' && host.trim() !== ''}
+      canSave={name.trim() !== '' && host.trim() !== '' && vpnReady(settings)}
       onSave={async () => {
         await add(name.trim(), host.trim(), team, settings)
         checkMachineLoads(true)
@@ -52,22 +74,25 @@ const AddMachine = ({ add, onClose }: { add: (name: string, host: string, team: 
         </select>
       </Field>
       <OrderAndLimit settings={settings} change={setSettings} />
+      <VpnCheck settings={settings} change={setSettings} />
     </FormSheet>
   )
 }
 
 const EditMachine = ({ machine, save, onClose }: { machine: MachineInfo; save: (id: string, settings: MachineSettings) => Promise<unknown>; onClose: () => void }) => {
-  const [settings, setSettings] = useState<MachineSettings>({ ...(machine.useLast ? { useLast: true as const } : {}), ...(machine.cpuLimit === undefined ? {} : { cpuLimit: machine.cpuLimit }) })
+  const [settings, setSettings] = useState<MachineSettings>({ ...(machine.useLast ? { useLast: true as const } : {}), ...(machine.cpuLimit === undefined ? {} : { cpuLimit: machine.cpuLimit }), ...(machine.vpnCheck === undefined ? {} : { vpnCheck: machine.vpnCheck }) })
   return (
     <FormSheet
-      title={`${machine.name}: order and CPU limit`}
+      title={machine.builtIn ? `${machine.name}: VPN check` : `${machine.name}: order, CPU limit and VPN check`}
+      canSave={vpnReady(settings)}
       onSave={async () => {
         await save(machine.id, settings)
         checkMachineLoads(false)
       }}
       onClose={onClose}
     >
-      <OrderAndLimit settings={settings} change={setSettings} />
+      {!machine.builtIn && <OrderAndLimit settings={settings} change={setSettings} />}
+      <VpnCheck settings={settings} change={setSettings} />
     </FormSheet>
   )
 }
@@ -79,7 +104,7 @@ export const Machines = () => {
   useEffect(() => checkMachineLoads(false), [])
   const best = machines.loads ? recommendMachine(machines.loads) : null
   const remove = async (machine: MachineInfo) => {
-    if (await saveOr(machines.remove(machine.id))) showToast(`Removed ${machine.name}.`, { label: 'Undo', run: () => saveOr(machines.add(machine.name, machine.host, machine.account === 'team', { useLast: machine.useLast, cpuLimit: machine.cpuLimit })) })
+    if (await saveOr(machines.remove(machine.id))) showToast(`Removed ${machine.name}.`, { label: 'Undo', run: () => saveOr(machines.add(machine.name, machine.host, machine.account === 'team', { useLast: machine.useLast, cpuLimit: machine.cpuLimit, vpnCheck: machine.vpnCheck })) })
   }
   return (
     <>
@@ -117,16 +142,16 @@ export const Machines = () => {
                 </>
               }
               actions={
-                !machine.builtIn && (
-                  <>
-                    <Btn look="ghost" onClick={() => setEditing(machine)} aria-label={`Order and CPU limit of ${machine.name}`}>
-                      Edit
-                    </Btn>
+                <>
+                  <Btn look="ghost" onClick={() => setEditing(machine)} aria-label={machine.builtIn ? `VPN check of ${machine.name}` : `Order, CPU limit and VPN check of ${machine.name}`}>
+                    Edit
+                  </Btn>
+                  {!machine.builtIn && (
                     <Btn look="ghost" onClick={() => remove(machine)} aria-label={`Remove ${machine.name}`}>
                       Remove
                     </Btn>
-                  </>
-                )
+                  )}
+                </>
               }
             />
           )

@@ -37,6 +37,8 @@ export interface Job {
   waitingMessage?: string | null
   // The row of the Autopilot table that started it; not set on what you started.
   action?: ActionId
+  // The machine it runs on, set when it starts; older jobs ran on their project's machine.
+  machine?: string
 }
 
 export interface JobRequest {

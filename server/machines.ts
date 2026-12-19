@@ -25,9 +25,11 @@ interface Stored {
   projects: Record<string, string>
   prs: Record<string, string>
   investigations?: string
+  // The default machine is not saved with the others; this is the one setting it can have.
+  builtInVpn?: string
 }
 
-const builtIn = (): Machine => ({ id: DEFAULT_MACHINE, name: SSH_HOST, host: SSH_HOST })
+const builtIn = (vpnCheck?: string): Machine => ({ id: DEFAULT_MACHINE, name: SSH_HOST, host: SSH_HOST, ...(vpnCheck ? { vpnCheck } : {}) })
 
 const machinesIn = (raw: unknown): Machine[] => (Array.isArray(raw) ? raw.flatMap((value) => machineFrom(value) ?? []).filter((machine) => SSH_TARGET.test(machine.host)) : [])
 
@@ -37,9 +39,10 @@ const idMap = (value: unknown): Record<string, string> =>
 const shaped = (raw: unknown): Stored => {
   const stored = (raw ?? {}) as Partial<Stored>
   const added = machinesIn(stored.machines).filter((machine) => machine.id !== DEFAULT_MACHINE)
-  const machines = [builtIn(), ...added]
+  const builtInVpn = machineFrom({ id: DEFAULT_MACHINE, name: SSH_HOST, host: SSH_HOST, vpnCheck: stored.builtInVpn })?.vpnCheck
+  const machines = [builtIn(builtInVpn), ...added]
   const investigations = machines.some((machine) => machine.id === stored.investigations) ? stored.investigations : undefined
-  return { machines, projects: idMap(stored.projects), prs: idMap(stored.prs), ...(investigations ? { investigations } : {}) }
+  return { machines, projects: idMap(stored.projects), prs: idMap(stored.prs), ...(investigations ? { investigations } : {}), ...(builtInVpn ? { builtInVpn } : {}) }
 }
 
 const read = async (): Promise<Stored> => shaped(await readJson(FILE))
@@ -180,7 +183,11 @@ export const setMachineSettings = async (body: Record<string, unknown>) => {
   const settings = settingsOf(body)
   const stored = await change((before) => {
     const id = requireMachine(before, body.id)
-    if (id === DEFAULT_MACHINE) throw new HttpError(400, 'The default machine keeps the usual order and no limit')
+    if (id === DEFAULT_MACHINE) {
+      if (settings.useLast || settings.cpuLimit !== undefined) throw new HttpError(400, 'The default machine keeps the usual order and no limit')
+      const { builtInVpn: _before, ...rest } = before
+      return { ...rest, ...(settings.vpnCheck ? { builtInVpn: settings.vpnCheck } : {}) }
+    }
     return { ...before, machines: before.machines.map((machine) => (machine.id === id ? { id: machine.id, name: machine.name, host: machine.host, ...(machine.account ? { account: machine.account } : {}), ...settings } : machine)) }
   })
   return view(stored, null)

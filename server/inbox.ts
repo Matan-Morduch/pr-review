@@ -30,6 +30,7 @@ import { allImprovements } from './improvements.ts'
 import { createSource, type Reading } from './inboxSources.ts'
 import { allJobs } from './jobs.ts'
 import { allMachines, DEFAULT_MACHINE, machineStatuses, placements } from './machines.ts'
+import { vpnDownNow } from './vpn.ts'
 import { listMergeQueue } from './mergeQueue.ts'
 import { loadOrchestrators } from './orchestrator.ts'
 import { allResults, searchField, type SearchPage } from './searchPages.ts'
@@ -273,6 +274,7 @@ const gatherFacts = async (): Promise<{ facts: InboxFacts; loading: string[] }> 
     failedRuns: failedRuns([...projects.flatMap((project) => project.prs), ...loose], at.getTime()),
     updatesStopped: (await settled('The stopped updates', stoppedUpdates(), [])).map((stopped) => ({ repo: stopped.repo, number: stopped.number, reason: stopped.reason, at: stopped.at, resolve: { label: 'Let Claude resolve it', kind: 'request', href: prLink(stopped), request: { method: 'POST', path: `/api/updates/resolve?ref=${encodeURIComponent(`${stopped.repo}#${stopped.number}`)}`, body: {} } } })),
     machines: await settled('The machines', machineFacts(machines.value?.statuses ?? [], projects, work.items), []),
+    vpnDown: await settled('The VPN checks', vpnDownNow(), []),
     timers: timerStates(),
     preReview: await settled('The pre-reviews', preReviewFacts(projects, hub.value?.viewer ?? ''), {}),
     ...autopilot,

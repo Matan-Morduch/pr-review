@@ -15,6 +15,11 @@ describe('stored machines', () => {
     expect(machineFrom({ id: 'mac', name: 'MacBook', host: 'me@mac', useLast: 'yes', cpuLimit: 300 })).toEqual({ id: 'mac', name: 'MacBook', host: 'me@mac' })
   })
 
+  it('keeps the VPN check with its address, and drops an address that makes no sense', () => {
+    expect(machineFrom({ id: 'mac', name: 'anchor-mac', host: 'anchor-mac', vpnCheck: '10.105.0.50:5432' })).toEqual({ id: 'mac', name: 'anchor-mac', host: 'anchor-mac', vpnCheck: '10.105.0.50:5432' })
+    expect(machineFrom({ id: 'mac', name: 'anchor-mac', host: 'anchor-mac', vpnCheck: 'nowhere' })).toEqual({ id: 'mac', name: 'anchor-mac', host: 'anchor-mac' })
+  })
+
   it('refuses a machine without name or host', () => {
     expect(machineFrom({ id: 'x', name: 'x' })).toBeNull()
     expect(machineFrom(null)).toBeNull()
@@ -33,8 +38,16 @@ describe('settings from the form', () => {
     expect(() => settingsFrom({ cpuLimit: 'lots' })).toThrow('10 and 100')
   })
 
+  it('reads the VPN check: off when empty, refused when the address is not host:port', () => {
+    expect(settingsFrom({ useLast: false, cpuLimit: null, vpnCheck: ' 10.105.0.50:5432 ' })).toEqual({ vpnCheck: '10.105.0.50:5432' })
+    expect(settingsFrom({ vpnCheck: null })).toEqual({})
+    expect(settingsFrom({ vpnCheck: '' })).toEqual({})
+    expect(() => settingsFrom({ vpnCheck: '10.105.0.50' })).toThrow('host:port')
+  })
+
   it('says the settings in plain words', () => {
     expect(settingsText({ useLast: true, cpuLimit: 80 })).toBe('used last · CPU limit 80%')
+    expect(settingsText({ vpnCheck: '10.105.0.50:5432' })).toBe('checks the VPN at 10.105.0.50:5432')
     expect(settingsText({})).toBe('')
   })
 })
