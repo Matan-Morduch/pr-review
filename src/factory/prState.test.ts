@@ -145,6 +145,17 @@ describe('the state of a PR', () => {
     expect(prState({ ...quiet, checks: { state: 'failed', beingFixed: true }, working: { what: '', forMs: 0, tools: 0 } })).toMatchObject({ id: 'working', notes: ['Checks failed'] })
   })
 
+  it('a review held for the branch says why beside any state, and offers what does something instead of a Send review that checks again in silence', () => {
+    const state = prState({ ...quiet, replies: { done: 0, total: 2 }, requests: 2, held: { reason: '10 files have uncommitted changes', waitsFor: 'branch' } })
+    expect(state.id).toBe('replies')
+    expect(state.notes).toContain('Waiting for the branch: 10 files have uncommitted changes')
+    expect(state.side.map((action) => [action.id, action.label])).toEqual([
+      ['send-anyway', 'Send anyway (2)'],
+      ['stop-waiting', 'Stop waiting'],
+    ])
+    expect(prState({ ...quiet, questions: 1, requests: 2, held: { reason: 'a rebase is in progress', waitsFor: 'branch' } }).side.map((action) => action.id)).toEqual(['send-anyway', 'stop-waiting'])
+  })
+
   it('a review waiting for a busy session says it goes out by itself', () => {
     const state = prState({ ...quiet, requests: 1, held: { reason: 'the session is in use', waitsFor: 'session' } })
     expect([state.id, state.side.map((action) => action.id)]).toEqual(['session-busy', ['watch', 'stop-waiting']])

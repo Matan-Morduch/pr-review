@@ -4,6 +4,7 @@ import { endOf } from '../src/factory/prOver.ts'
 import type { PrRef } from '../src/lib/prRef.ts'
 import type { AfterReview } from '../src/review/afterReview.ts'
 import { mapOpenCycle } from '../src/review/afterReview.ts'
+import { type CheckoutFound, checkoutVerdict } from '../src/review/ownChanges.ts'
 import { reviewRequestPrompt, waitingReview } from '../src/review/sendReview.ts'
 import { emptyReview, type ReviewState } from '../src/review/types.ts'
 import type { RunRequest, RunView } from './claude.ts'
@@ -19,7 +20,7 @@ export interface HeldDeps {
   label: string
   isBusy: () => boolean
   serialized: <T>(key: string, work: () => Promise<T>) => Promise<T>
-  worktreeState: (worktree: string) => Promise<{ busy: boolean; reason: string | null }>
+  worktreeState: (worktree: string) => Promise<CheckoutFound>
   loadPr: () => Promise<{ title: string; state: string; baseRef: string; headRef: string; headSha: string }>
   readRules: () => Promise<string>
   startReview: (request: RunRequest, after: AfterReview) => RunView
@@ -48,7 +49,7 @@ export const retryHeldReview = async (deps: HeldDeps): Promise<string> => {
     await change((state) => mapOpenCycle(state, (cycle) => ({ ...cycle, held: null })))
     return `the PR is ${pr.state}`
   }
-  const found = await deps.worktreeState(target.worktree)
+  const found = checkoutVerdict(before, await deps.worktreeState(target.worktree))
   if (found.busy) {
     const reason = found.reason ?? 'the checkout is busy'
     await change((state) => mapOpenCycle(state, (cycle) => ({ ...cycle, held: cycle.held && { ...cycle.held, reason, waitsFor: 'branch', checkedAt: deps.now() } })))
@@ -57,14 +58,15 @@ export const retryHeldReview = async (deps: HeldDeps): Promise<string> => {
   const rules = await deps.readRules()
   const started = await change((state) => {
     if (deps.isBusy()) return null
-    const prompt = reviewRequestPrompt(state, { repo: deps.label.split('#')[0], number: Number(deps.label.split('#')[1]), worktree: target.worktree, ...pr }, rules)
+    const prompt = reviewRequestPrompt(state, { repo: deps.label.split('#')[0], number: Number(deps.label.split('#')[1]), worktree: target.worktree, ...pr }, rules, found.ownChanges)
     if (!prompt) return null
     const after = { typesFirst: false, stackedBranches: [], ...waiting.after, headSha: pr.headSha }
     deps.startReview({ kind: 'review', prompt, path: target.cwd, sessionId: target.sessionId, resume: target.started }, after)
     return mapOpenCycle(state, (cycle) => ({ ...cycle, sentAt: deps.now(), held: null }))
   })
   if (!started) return 'changed meanwhile'
-  deps.note(`Sent your waiting review of #${deps.label.split('#')[1]}: ${waiting.hold.waitsFor === 'session' ? 'the session' : 'the branch'} is free`)
+  const why = found.ownChanges > 0 ? 'the uncommitted changes are its own' : `${waiting.hold.waitsFor === 'session' ? 'the session' : 'the branch'} is free`
+  deps.note(`Sent your waiting review of #${deps.label.split('#')[1]}: ${why}`)
   return 'sent'
 }
 

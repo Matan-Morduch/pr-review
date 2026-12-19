@@ -81,8 +81,12 @@ const READABLE =
 
 const SIGN = { add: '+', del: '-', ctx: ' ' } as const
 
+const READ_ONLY =
+  'This answer is read-only: the review app runs questions so that you cannot change files, commit or push, by its own design and not by my settings or config, so never tell me to change a setting to unblock it. To have a change made, I press Add to review, then Send review: that review run can edit, commit and push.'
+
 const CHANGE_LATER =
-  'You cannot change code in this answer, and nothing you say here is remembered as a task. So when I ask for a change, or say yes to one you proposed, do not write that you noted it or will do it later. Instead end your answer with one line per change, exactly in this form: `REVIEW-REQUEST: <the change as one self-contained instruction, naming the identifiers>`. The app shows me each such line as a suggestion with a button that adds it to my next review; unless I press it, nothing happens. Write no such line when I only asked a question.'
+  READ_ONLY +
+  ' Nothing you say here is remembered as a task. So when I ask for a change, or say yes to one you proposed, do not write that you noted it or will do it later. Instead end your answer with one line per change, exactly in this form: `REVIEW-REQUEST: <the change as one self-contained instruction, naming the identifiers>`. The app shows me each such line as a suggestion with a button that adds it to my next review; unless I press it, nothing happens. Write no such line when I only asked a question.'
 
 export const explainPrompt = (pr: PrContext, section: { title: string; why: string }, path: string, lines: DiffLine[]): string =>
   [
@@ -155,7 +159,7 @@ export const askPrompt = (pr: PrContext, path: string, lineLabel: string, contex
   ].join('\n')
 
 export const followUpPrompt = (path: string, lineLabel: string, question: string): string =>
-  `Follow-up on \`${path}\` ${lineLabel} (same rules: short readable markdown; if I ask for or agree to a change, do not say you noted it, end with one line \`REVIEW-REQUEST: <the change as one self-contained instruction>\` per change and the app offers it to me as a suggestion for my next review; change nothing): ${question}`
+  `Follow-up on \`${path}\` ${lineLabel} (same rules: short readable markdown; ${READ_ONLY} If I ask for or agree to a change, do not say you noted it, end with one line \`REVIEW-REQUEST: <the change as one self-contained instruction>\` per change and the app offers it to me as a suggestion for my next review; change nothing): ${question}`
 
 export const stepAskPrompt = (pr: PrContext, step: { title: string; why: string; paths: string[] }, question: string): string =>
   [
@@ -183,9 +187,15 @@ const describeComment = (comment: ReviewComment, earlier: string | undefined) =>
 
 const BUSY_RULE = [
   'Before anything else, check that the checkout is free: run `git status` there.',
-  'It is BUSY when a merge, rebase, cherry-pick or revert is in progress, or tracked files have uncommitted changes you did not make in this run. Someone else is working there.',
+  'It is BUSY when a merge, rebase, cherry-pick or revert is in progress, or tracked files have uncommitted changes that this Claude session did not make (what your own earlier turns in this session wrote is yours). Someone else is working there.',
   'If it is busy: change nothing, commit nothing, do not stash, reset or finish their work, and do not answer the comments. Reply only with the blocked json described at the end. My review is then kept and sent again by itself once the checkout is free.',
 ].join(' ')
+
+const writeRights = (branch: string) =>
+  `This review run may edit files, commit, and push to \`origin ${branch}\`; only force pushes, pushes to main or master, merging and marking the PR ready are blocked. Any list of denied git or gh commands quoted earlier in this session belonged to a read-only question and do not apply to this run.`
+
+const ownLeftovers = (files: number) =>
+  `The uncommitted changes in ${files} file${files === 1 ? '' : 's'} were written by this session during an earlier review cycle (the app checked their times), so they are your own work, not someone else's: the checkout is free for you. Look at them with \`git diff\`, then do what my comments ask; when you change code, commit them with it.`
 
 const afterHold = (reason: string, writtenAt: string) =>
   [
@@ -201,11 +211,13 @@ export const reviewPrompt = (
   rules = '',
   earlier: Readonly<Record<number, string>> = {},
   held: { reason: string; writtenAt: string } | null = null,
+  ownChanges = 0,
 ): string =>
   [
     `Review cycle ${cycleNumber} of ${describePr(pr)}`,
+    writeRights(pr.headRef),
     BUSY_RULE,
-    ...(held === null ? [] : [afterHold(held.reason, held.writtenAt)]),
+    ...(ownChanges > 0 ? [ownLeftovers(ownChanges)] : held === null ? [] : [afterHold(held.reason, held.writtenAt)]),
     'Below are my review comments. A comment can hold requests, questions, or both: change the code for every request, answer every question, and ask me back when something is unclear — do not guess.',
     `When code changed: follow the repo rules, run the relevant tests, commit, and push to \`origin ${pr.headRef}\`.`,
     ...(rules.trim()

@@ -24,6 +24,7 @@ import type { BugDetail, Hub } from './hub/hub'
 import type { PrRef } from './lib/prRef'
 import type { Actor, TimelineItem } from './lib/timeline'
 import type { OrderEntry } from './review/types'
+import type { UncommittedFile } from './review/ownChanges'
 import type { ViewedWire } from './lib/viewed'
 import type { ImproveView } from './hub/improve'
 
@@ -359,6 +360,7 @@ export interface WorktreeState {
   busy: boolean
   reason: string | null
   head: string | null
+  uncommitted?: UncommittedFile[]
 }
 
 export const fetchWorktreeState = (ref: string, worktree: string) =>

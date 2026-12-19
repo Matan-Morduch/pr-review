@@ -5,7 +5,7 @@ import { openCycle, type ReviewHold, type ReviewState } from './types'
 
 export const SESSION_IN_USE = /Session ID \S+ is already in use/
 
-export const reviewRequestPrompt = (state: ReviewState, pr: PrContext, rules: string): string | null => {
+export const reviewRequestPrompt = (state: ReviewState, pr: PrContext, rules: string, ownChanges = 0): string | null => {
   const cycle = openCycle(state)
   if (!cycle || cycle.comments.length === 0) return null
   const threads = buildThreads(state)
@@ -15,7 +15,7 @@ export const reviewRequestPrompt = (state: ReviewState, pr: PrContext, rules: st
       return thread ? [[comment.id, transcriptOf(thread)] as const] : []
     }),
   )
-  return reviewPrompt(pr, cycle.comments, cycle.number, rules, earlier, cycle.held ? { reason: cycle.held.reason, writtenAt: cycle.held.writtenAt ?? cycle.headSha } : null)
+  return reviewPrompt(pr, cycle.comments, cycle.number, rules, earlier, cycle.held ? { reason: cycle.held.reason, writtenAt: cycle.held.writtenAt ?? cycle.headSha } : null, ownChanges)
 }
 
 export const waitingReview = (state: ReviewState): { hold: ReviewHold; after: AfterReview | null } | null => {
