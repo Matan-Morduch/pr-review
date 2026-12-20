@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { cancelMerge, closePr, fetchMergeQueue, type MergeEntry, queueMerge, retryMerge } from '../api'
+import { cancelMerge, closePr, commitMergePastHook, fetchMergeQueue, type MergeEntry, queueMerge, retryMerge } from '../api'
 import { clearNotice, setNotice } from './notices'
 import { watchTopics } from './stream/useTopic'
 
@@ -56,6 +56,7 @@ export const useMergeQueue = () => {
     queue: (ref: string) => change(queueMerge(ref)),
     cancel: (ref: string) => change(cancelMerge(ref)),
     retry: (ref: string, hint: string) => change(retryMerge(ref, hint)),
+    commitPastHook: (ref: string, tree: string) => change(commitMergePastHook(ref, tree)),
     close: (ref: string) => change(closePr(ref)),
   }
 }

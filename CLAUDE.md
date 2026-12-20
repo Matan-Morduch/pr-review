@@ -169,7 +169,7 @@ Every shortcut must be changeable in Settings. See "Keyboard shortcuts" in `READ
 
 ## Merge queue
 
-`server/mergeQueue.ts` merges real PRs and marks drafts ready by itself. Outside the sandbox never queue, cancel or trigger a merge to test it (`POST` / `DELETE /api/merge-queue`), and never call `POST /api/pr/close` (it closes a real PR); test the rules in `src/hub/mergeDecision.test.ts` with made-up facts.
+`server/mergeQueue.ts` merges real PRs and marks drafts ready by itself. Outside the sandbox never queue, cancel or trigger a merge to test it (`POST` / `DELETE /api/merge-queue`), never call `POST /api/merge-queue/commit-past-hook` (it pushes a merge commit made without the repository's hooks to a real branch), and never call `POST /api/pr/close` (it closes a real PR); test the rules in `src/hub/mergeDecision.test.ts`, `src/hub/mergeDecisions.test.ts` and `src/hub/mergeHookScript.test.ts` with made-up facts and throwaway repositories. Committing past a hook is only ever the app's act on the user's click: never let a Claude run skip a hook.
 
 ## Timers
 

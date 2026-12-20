@@ -27,6 +27,7 @@ import type { OrderEntry } from './review/types'
 import type { UncommittedFile } from './review/ownChanges'
 import type { ViewedWire } from './lib/viewed'
 import type { ImproveView } from './hub/improve'
+import type { MergeDecision } from './hub/mergeDecisions'
 
 export interface PrFile {
   path: string
@@ -180,11 +181,13 @@ export interface MergeEntry {
   needsYou: boolean
   checkedAt: string | null
   lastFix?: string
+  decision?: MergeDecision | null
 }
 
 export const fetchMergeQueue = () => request<{ entries: MergeEntry[] }>('/api/merge-queue')
 
 export const retryMerge = (ref: string, hint: string) => request<{ entries: MergeEntry[] }>(withRef('/merge-queue/retry', ref), { method: 'POST', ...json({ hint }) })
+export const commitMergePastHook = (ref: string, tree: string) => request<{ entries: MergeEntry[] }>(withRef('/merge-queue/commit-past-hook', ref), { method: 'POST', ...json({ tree }) })
 export const queueMerge = (ref: string) => request<{ entries: MergeEntry[] }>(withRef('/merge-queue', ref), { method: 'POST', ...json({}) })
 
 export const cancelMerge = (ref: string) => request<{ entries: MergeEntry[] }>(withRef('/merge-queue', ref), { method: 'DELETE' })
