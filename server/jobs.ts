@@ -438,7 +438,7 @@ export const retryAgent = async (body: Record<string, unknown>) => {
   return { ok: true }
 }
 
-const MEDIA_KINDS = new Set<string>(['devtest', 'verify', 'investigate', 'fix', 'e2e-plan', 'e2e-run'])
+const MEDIA_KINDS = new Set<string>(['devtest', 'verify', 'investigate', 'fix', 'e2e-run'])
 
 // The suite's draft shows on its project, and the comment you ticked at gate C goes to the ticket job: both from your Ship click.
 const afterShip = async (job: Job): Promise<void> => {
@@ -453,19 +453,20 @@ const afterShip = async (job: Job): Promise<void> => {
   await addJob(job.ticket, shipRequest(job.ticket, body), 'you')
 }
 
-const START_KEYS = ['target', 'api', 'why', 'prs', 'design', 'machine']
-const BROWSER_KEYS: Record<string, string[]> = { 'e2e-plan': START_KEYS, 'e2e-run': [...START_KEYS, 'from', 'answers', 'withPlan'], 'e2e-ship': ['from', 'pr', 'ci', 'comment'] }
+// The page sends what it filled in; the machine is picked here when the run starts, and later jobs keep the run's.
+const START_KEYS = ['target', 'why', 'prs']
+const BROWSER_KEYS: Record<string, string[]> = { 'e2e-run': [...START_KEYS, 'from', 'answers'], 'e2e-ship': ['from', 'pr', 'ci', 'comment'] }
 const picked = (input: Record<string, string>, keys: readonly string[]) => Object.fromEntries(Object.entries(input).filter(([key]) => keys.includes(key)))
 
-// What the job goes on from is read here, never taken from the page: the plan's target, PRs and branch, and which bugs you filed.
+// What the job goes on from is read here, never taken from the page: the run's target, PRs, machine and branch, and which bugs you filed.
 const e2eRequest = async (ticket: string, kind: E2eKind, given: Record<string, string>): Promise<JobRequest> => {
   const jobs = (await read()).jobs.filter((job) => job.ticket === ticket)
   if (jobs.some((job) => isE2eKind(job.kind) && (job.state === 'queued' || job.state === 'running'))) throw new HttpError(409, 'A feature E2E job of this project is still working')
   const asked = picked(given, BROWSER_KEYS[kind] ?? [])
-  const from = asked.from ? jobs.find((job) => job.id === asked.from && isE2eKind(job.kind) && job.state === 'done') : undefined
-  if (asked.from && !from) throw new HttpError(409, 'The job this goes on from is not finished')
-  if (kind === 'e2e-ship' && from?.kind !== 'e2e-run') throw new HttpError(409, 'Ship goes on from a finished run')
-  const input = { ...asked, ...(from ? picked(from.input, [...START_KEYS, 'branch']) : {}) }
+  const from = asked.from ? jobs.find((job) => job.id === asked.from && job.kind === 'e2e-run' && job.state === 'done') : undefined
+  if (asked.from && !from) throw new HttpError(409, 'The run this goes on from is not finished')
+  if (kind === 'e2e-ship' && !from) throw new HttpError(409, 'Ship goes on from a finished run')
+  const input = { ...asked, ...(from ? picked(from.input, [...START_KEYS, 'machine', 'branch']) : {}) }
   const shipped: Record<string, string> = kind === 'e2e-ship' && from ? { filed: filedBugsOf(from, jobs).map((bug) => `${bug.tc} ${bug.id}`).join(', '), dropped: (from.dismissed ?? []).join('; '), ciUrl: parseE2eRun(from.result)?.ciUrl ?? '' } : {}
   const full = { ...input, ...shipped }
   const problem = e2eInputProblem(kind, full)

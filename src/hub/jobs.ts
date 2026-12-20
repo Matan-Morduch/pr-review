@@ -10,7 +10,7 @@ import { parseFound } from './improvements'
 import { untrusted, UNTRUSTED_RULE } from '../lib/untrusted'
 import { e2ePrompt, e2eSummary, isE2eKind } from './featureE2e'
 
-export type JobKind = 'devtest' | 'investigate' | 'handover' | 'fix' | 'verify' | 'ticket' | 'ask' | 'replies' | 'spec-sync' | 'improvements' | 'done-report' | 'monitor' | 'chat' | 'research' | 'build' | 'implement' | 'revert' | 'e2e-plan' | 'e2e-run' | 'e2e-ship' | 'comment'
+export type JobKind = 'devtest' | 'investigate' | 'handover' | 'fix' | 'verify' | 'ticket' | 'ask' | 'replies' | 'spec-sync' | 'improvements' | 'done-report' | 'monitor' | 'chat' | 'research' | 'build' | 'implement' | 'revert' | 'e2e-run' | 'e2e-ship' | 'comment'
 
 export type JobState = 'queued' | 'running' | 'done' | 'failed'
 
@@ -66,8 +66,7 @@ export const JOB_TITLE: Record<JobKind, string> = {
   build: 'Build an improvement',
   implement: 'Build a ticket',
   revert: 'Revert a fix',
-  'e2e-plan': 'Feature E2E: plan',
-  'e2e-run': 'Feature E2E: write and run',
+  'e2e-run': 'Feature E2E: plan, write and run in CI',
   'e2e-ship': 'Feature E2E: ship',
   comment: 'Comment on the ticket',
 }
@@ -309,7 +308,6 @@ const PROMPTS: Record<JobKind, PromptOf> = {
       LIMITS,
       ENDING('{"prUrl": "", "branch": "", "worktree": "absolute path of the worktree you worked in", "summary": "what was taken out, and what stayed because something else needs it", "tested": "what you ran"}'),
     ].join('\n\n'),
-  'e2e-plan': (ticket, input) => e2ePrompt('e2e-plan', ticket, input, LIMITS),
   'e2e-run': (ticket, input) => e2ePrompt('e2e-run', ticket, input, LIMITS),
   'e2e-ship': (ticket, input) => e2ePrompt('e2e-ship', ticket, input, LIMITS),
   comment: (ticket, input) =>
@@ -321,7 +319,7 @@ const PROMPTS: Record<JobKind, PromptOf> = {
     ].join('\n\n'),
 }
 
-const DEMO_KINDS: JobKind[] = ['devtest', 'investigate', 'verify', 'e2e-plan', 'e2e-run']
+const DEMO_KINDS: JobKind[] = ['devtest', 'investigate', 'verify', 'e2e-run']
 
 export const usesDemo = (kind: JobKind): boolean => DEMO_KINDS.includes(kind)
 
@@ -420,7 +418,6 @@ export const jobSummary = (job: Job): string => {
       return `${text(result.verdict) || (result.released === false ? 'not released' : 'checked')}: ${text(result.summary)}`
     case 'done-report':
       return `${list(result.openBugs).length} open bug${list(result.openBugs).length === 1 ? '' : 's'}, ${list(result.openRequests).length} open request${list(result.openRequests).length === 1 ? '' : 's'}`
-    case 'e2e-plan':
     case 'e2e-run':
     case 'e2e-ship':
       return e2eSummary(job)
@@ -521,7 +518,7 @@ export const DAILY: { kind: JobKind; hours: number[]; needsChannel: boolean }[] 
 
 const BUG_KINDS: JobKind[] = ['investigate', 'fix', 'handover', 'verify', 'chat', 'research', 'build', 'implement', 'revert']
 
-// The three jobs of a feature E2E suite go on in one session, so the run knows the plan it was approved on.
+// The jobs of a feature E2E suite go on in one session, so a run again and the ship know the plan and the run before.
 export const keepsSession = (kind: JobKind): boolean => (BUG_KINDS.includes(kind) && kind !== 'verify') || isE2eKind(kind)
 
 export const laneOf = (job: Pick<Job, 'kind' | 'subject' | 'input'>): string => (job.kind === 'verify' ? ((job.input.bugs ?? '').split(/[\s,]+/).find(Boolean) ?? job.subject) : job.subject)

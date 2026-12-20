@@ -30,12 +30,8 @@ const TEMPLATES: Record<string, readonly (readonly [string, string])[]> = {
     ['playwright', 'Playwright on demo'],
     ['report', 'Report'],
   ],
-  'e2e-plan': [
-    ['setup', 'Setup'],
-    ['plan', 'Plan'],
-    ['selectors', 'Selectors from code'],
-  ],
   'e2e-run': [
+    ['plan', 'Plan'],
     ['specs', 'Specs written'],
     ['ci', 'Ran in CI on demo'],
     ['triage', 'Triage'],

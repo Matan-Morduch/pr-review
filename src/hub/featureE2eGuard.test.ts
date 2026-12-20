@@ -25,8 +25,7 @@ const RESULTS: Record<string, Record<string, unknown>> = {
   verify: { fixed: false, detail: 'still there' },
   ticket: { id: 'ANCR-9001', url: 'https://linear.app/x' },
   ask: { sent: [{ question: 'q', link: 'https://slack.com/x' }] },
-  'e2e-plan': PLAN,
-  'e2e-run': RUN,
+  'e2e-run': { ...PLAN, ...RUN },
   'e2e-ship': SHIP,
 }
 const everyJob = (): Job[] =>

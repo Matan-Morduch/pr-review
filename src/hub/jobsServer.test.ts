@@ -105,34 +105,40 @@ describe('starting the jobs that wait', { timeout: 30_000 }, () => {
 })
 
 describe('a feature E2E job', { timeout: 30_000 }, () => {
-  const plan = () => job({ id: 'plan', kind: 'e2e-plan', subject: `e2e:${PROJECT}`, by: 'you', state: 'done', finishedAt: new Date().toISOString(), input: { target: 'https://demo.anchor-hq.io', prs: 'anchor-g/mono#14737', machine: 'dev-vm', branch: 'qa/ancr-5737-returns', dir: '/x' }, result: { plan: 'dev-test-plans/ANCR-5737-returns.md', cases: 3, questions: ['Keep it?'] } })
+  const first = () => job({ id: 'first', kind: 'e2e-run', subject: `e2e:${PROJECT}`, by: 'you', state: 'done', finishedAt: new Date().toISOString(), input: { target: 'https://demo.anchor-hq.io', why: 'all PRs reached demo', prs: 'anchor-g/mono#14737', machine: 'dev-vm', branch: 'qa/ancr-5737-returns', dir: '/x' }, result: { plan: 'dev-test-plans/ANCR-5737-returns.md', cases: 3, passed: 3, questions: ['Keep it?'] } })
 
   it('is never added by the app, whatever asks', async () => {
     await setJobs([])
-    for (const kind of ['e2e-plan', 'e2e-run', 'e2e-ship'] as const) expect(await server.addJob(PROJECT, { kind, subject: `e2e:${PROJECT}`, input: { prs: 'anchor-g/mono#14737' } }, 'app')).toBeNull()
+    for (const kind of ['e2e-run', 'e2e-ship'] as const) expect(await server.addJob(PROJECT, { kind, subject: `e2e:${PROJECT}`, input: { prs: 'anchor-g/mono#14737' } }, 'app')).toBeNull()
     expect(jobs()).toEqual([])
   })
 
   it('is refused to server code that asks for a job, and taken from your click', async () => {
-    await setJobs([plan()])
-    await expect(server.requestJob(PROJECT, { kind: 'e2e-run', input: { from: 'plan' } })).rejects.toThrow(/only from your click/)
+    await setJobs([])
+    await expect(server.requestJob(PROJECT, { kind: 'e2e-run', input: { target: 'https://demo.anchor-hq.io', prs: 'anchor-g/mono#14737' } })).rejects.toThrow(/only from your click/)
+    await expect(server.requestJob(PROJECT, { kind: 'e2e-plan', input: { target: 'https://demo.anchor-hq.io', prs: 'anchor-g/mono#14737' } }, true)).rejects.toThrow(/Unknown kind/)
+    expect(jobs()).toEqual([])
+  })
+
+  it('a run again with your answers goes on from the last run: its target, PRs, machine and branch, never what the page says', async () => {
+    await setJobs([first()])
     await automation.setSwitch(PROJECT, false)
-    await server.requestJob(PROJECT, { kind: 'e2e-run', input: { from: 'plan', answers: '1. Yes', branch: 'qa/evil', prs: 'x/y#1' } }, true)
-    const run = jobs().find((one) => one.kind === 'e2e-run')
-    expect(run).toMatchObject({ by: 'you', subject: `e2e:${PROJECT}`, input: { from: 'plan', answers: '1. Yes', branch: 'qa/ancr-5737-returns', prs: 'anchor-g/mono#14737', target: 'https://demo.anchor-hq.io' } })
-    expect(jobs().find((one) => one.id === 'plan')?.seen).toBe(true)
-    await expect(server.requestJob(PROJECT, { kind: 'e2e-ship', input: { from: 'plan' } }, true)).rejects.toThrow()
+    await server.requestJob(PROJECT, { kind: 'e2e-run', input: { from: 'first', answers: '1. Yes', branch: 'qa/evil', machine: 'homebox', prs: 'x/y#1', design: 'https://evil.example' } }, true)
+    const run = jobs().find((one) => one.kind === 'e2e-run' && one.id !== 'first')
+    expect(run).toMatchObject({ by: 'you', subject: `e2e:${PROJECT}`, input: { from: 'first', answers: '1. Yes', branch: 'qa/ancr-5737-returns', machine: 'dev-vm', prs: 'anchor-g/mono#14737', target: 'https://demo.anchor-hq.io' } })
+    expect(run?.input.design).toBeUndefined()
+    expect(jobs().find((one) => one.id === 'first')?.seen).toBe(true)
     await ended(run?.id ?? '')
     await server.jobsAtRest()
   })
 
   it('a finished gate starts nothing by itself: not the jobs tick, not Autopilot', async () => {
-    await setJobs([plan(), job({ id: 'run', kind: 'e2e-run', subject: `e2e:${PROJECT}`, by: 'you', state: 'done', finishedAt: new Date().toISOString(), input: { from: 'plan' }, result: { passed: 2, bugs: [{ title: 'Wrong', tc: 'TC-1' }] } })])
+    await setJobs([first(), job({ id: 'run', kind: 'e2e-run', subject: `e2e:${PROJECT}`, by: 'you', state: 'done', finishedAt: new Date().toISOString(), input: { from: 'first', answers: '1. Yes' }, result: { passed: 2, bugs: [{ title: 'Wrong', tc: 'TC-1' }], questions: ['Which one?'] } })])
     await automation.setSwitch(PROJECT, true)
     await server.pump(PROJECT)
     await autopilotRun.passNow(PROJECT)
     await server.jobsAtRest()
-    expect(jobs().filter((one) => one.kind.startsWith('e2e')).map((one) => one.id)).toEqual(['plan', 'run'])
+    expect(jobs().filter((one) => one.kind.startsWith('e2e')).map((one) => one.id)).toEqual(['first', 'run'])
   })
 })
 
@@ -176,21 +182,21 @@ describe('a feature E2E job on a made-up machine', { timeout: 60_000 }, () => {
     expect(readFileSync(path.join(made.dir, 'kept.txt'), 'utf8')).toBe('work of the plan')
   })
 
-  it('a plan from your click runs on dev-vm in that worktree, stops at gate A, and nothing goes on by itself', async () => {
+  it('one click plans, writes and runs on dev-vm in that worktree, stops at the results, and nothing goes on by itself', async () => {
     const answers = path.join(root, 'answers.json')
-    writeFileSync(answers, JSON.stringify([{ match: 'feature-e2e:feature-e2e ANCR-5737 --plan-only', text: 'Plan ready.\n{"plan": "dev-test-plans/ANCR-5737-returns.md", "suites": [{"name": "Return", "cases": 3, "verified": true}], "cases": 3, "questions": ["Keep it?"]}' }, ...JSON.parse(readFileSync(answers, 'utf8'))]))
+    writeFileSync(answers, JSON.stringify([{ match: 'Gate A is waived', text: 'Run done.\n{"plan": "dev-test-plans/ANCR-5737-returns.md", "suites": [{"name": "Return", "cases": 3, "verified": true}], "cases": 3, "passed": 3, "questions": ["Keep it?"], "ciRuns": [{"url": "https://github.com/anchor-g/playwright-e2e/actions/runs/1", "conclusion": "success", "what": "full run 1 of 3"}]}' }, ...JSON.parse(readFileSync(answers, 'utf8'))]))
     await setJobs([])
-    await server.requestJob(PROJECT, { kind: 'e2e-plan', input: { target: 'https://demo.anchor-hq.io', prs: 'anchor-g/mono#14737' } }, true)
+    await server.requestJob(PROJECT, { kind: 'e2e-run', input: { target: 'https://demo.anchor-hq.io', why: 'all PRs reached demo', prs: 'anchor-g/mono#14737' } }, true)
     await vi.waitFor(() => expect(jobs()[0]?.state).toBe('done'), { timeout: 40_000, interval: 100 })
     await server.jobsAtRest()
-    const [plan] = jobs()
-    expect(plan).toMatchObject({ kind: 'e2e-plan', by: 'you', machine: 'dev-vm', input: { branch: expect.stringMatching(/^qa\/ancr-5737-/), dir: path.join(root, 'home', 'dev-vm', 'pr-review-work', 'e2e', 'ANCR-5737') }, result: { cases: 3 } })
-    const ran = outward().filter((entry) => entry.to === 'claude' && String(entry.prompt).includes('--plan-only')).at(-1)
-    expect(ran).toMatchObject({ host: 'dev-vm', e2eDir: plan.input.dir })
+    const [run] = jobs()
+    expect(run).toMatchObject({ kind: 'e2e-run', by: 'you', machine: 'dev-vm', input: { branch: expect.stringMatching(/^qa\/ancr-5737-/), dir: path.join(root, 'home', 'dev-vm', 'pr-review-work', 'e2e', 'ANCR-5737') }, result: { cases: 3, questions: ['Keep it?'] } })
+    const ran = outward().filter((entry) => entry.to === 'claude' && String(entry.prompt).includes('Gate A is waived')).at(-1)
+    expect(ran).toMatchObject({ host: 'dev-vm', e2eDir: run.input.dir })
     expect(String(ran?.prompt)).not.toContain('made-up-password')
     expect(String(ran?.prompt)).toMatch(/skip the live explore pass/i)
     expect(String(ran?.args)).toContain('npx playwright')
-    expect(jobs().filter((one) => one.kind.startsWith('e2e')).map((one) => `${one.kind} ${one.by} ${one.state}`)).toEqual(['e2e-plan you done'])
+    expect(jobs().filter((one) => one.kind.startsWith('e2e')).map((one) => `${one.kind} ${one.by} ${one.state}`)).toEqual(['e2e-run you done'])
   })
 })
 
