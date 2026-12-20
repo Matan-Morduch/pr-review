@@ -25,4 +25,9 @@ describe('what the app adds under your words', () => {
     const sent = withHandedTurns(sessionAskPrompt('Why two handlers?'), [{ id: '1', question: 'q', answer: 'a', status: 'done', at: '', handed: false }])
     expect(toConsoleItems([{ role: 'user', text: sent, at: '' }])).toMatchObject([{ text: 'Why two handlers?', folded: false, label: null }])
   })
+
+  it('leaves out the rule on marking ready that a chat message carries', async () => {
+    const { withReadyRule } = await import('./runPolicy')
+    expect(toConsoleItems([{ role: 'user', text: withReadyRule('chat', 'flip the pr'), at: '' }])).toMatchObject([{ text: 'flip the pr', folded: false, label: null }])
+  })
 })

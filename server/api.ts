@@ -49,7 +49,7 @@ import { reviewNumbersRoute, withReviewNumbers } from './reviewNumbers.ts'
 import { withCorrections } from '../src/factory/review/steps.ts'
 import { sessionContext } from './sessionContext.ts'
 import { changeImprovement, listImprovements } from './improvements.ts'
-import { browserMayStart } from '../src/lib/runPolicy.ts'
+import { browserMayStart, withReadyRule } from '../src/lib/runPolicy.ts'
 import { activeRuns, broadcastQueued, currentRun, fromBrowser, isValidRunRequest, type OnFinish, REMOTE_PATH, resumeKeptRuns, runningKeys, type RunRequest, startRun, stopRun, subscribe, UUID } from './claude.ts'
 import { endOf, stateFromGithub } from '../src/factory/prOver.ts'
 import { addProject, currentFingerprint, hubNow, loadHub, orderProjects, devtestMailboxView, publicConfig, qaSettings, removeProject, saveDevtestMailbox, saveLinearKey, saveQaCreators, shownHub } from './hub.ts'
@@ -983,7 +983,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     const sent = fromBrowser(asked)
     if (!isValidRunRequest(sent)) throw new HttpError(400, 'Invalid Claude run request')
     const project = orchestratorRuleFor(sent.kind) ? await projectOfPr(ref) : null
-    const said = project ? withOrchestratorRule(sent.prompt, project) : sent.prompt
+    const said = withReadyRule(sent.kind, project ? withOrchestratorRule(sent.prompt, project) : sent.prompt)
     const tellsSide = currentRun(key)?.status !== 'running' && /^(review|chat|ask:|reply:)/.test(sent.kind)
     const body: RunRequest = { ...sent, prompt: tellsSide ? await handSideTurns(formatPrRef(ref), said) : said, host: hostOfPr(ref) }
     const end = endOf(hubNow()?.projects.flatMap((entry) => entry.prs).find((pr) => `${pr.repo}#${pr.number}`.toLowerCase() === key)?.state)

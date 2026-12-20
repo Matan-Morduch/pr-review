@@ -24,7 +24,7 @@ import { type DailyRow, canOf, type MachineRow, placeOfRun, type RunRow, runWhat
 import { shortPrTitle } from '../src/lib/prTitle.ts'
 import type { AppEvent } from '../src/factory/events.ts'
 import { runEnd } from '../src/factory/runText.ts'
-import { tierOf } from '../src/lib/runPolicy.ts'
+import { tierOf, withReadyRule } from '../src/lib/runPolicy.ts'
 import { machineOfHost } from '../src/hub/agentMachines.ts'
 import { describeRun } from '../src/hub/agentsView.ts'
 import { DAILY, type Job, jobSummary, laneOf, MAX_PARALLEL } from '../src/hub/jobs.ts'
@@ -80,7 +80,7 @@ const prSession = async (key: string) => {
 const sendToPr = async (key: string, text: string): Promise<void> => {
   const { ref, target } = await prSession(key)
   if (currentRun(key)?.status === 'running') throw new HttpError(409, 'Claude is already working on this PR')
-  startRun(key, { kind: 'chat', prompt: text, path: target.cwd, sessionId: target.sessionId, resume: true, host: hostOfPr(ref) })
+  startRun(key, { kind: 'chat', prompt: withReadyRule('chat', text), path: target.cwd, sessionId: target.sessionId, resume: true, host: hostOfPr(ref) })
 }
 
 const deliver = async (key: string, run: RunView): Promise<void> => {

@@ -8,7 +8,7 @@ import { continueCommand, detachedStartCommand } from '../../server/remoteRun.ts
 import { sshArgs } from '../../server/vm.ts'
 import { JOB_TITLE } from '../hub/jobs'
 import { STEP_LABEL } from '../work/work'
-import { browserMayStart, denyRules, isKnownKind, permissionMode, policyOf, RUN_POLICIES, STRICTEST, type Tier, tierOf } from './runPolicy'
+import { AS_YOU, browserMayStart, denyRules, isKnownKind, permissionMode, policyOf, RUN_POLICIES, STRICTEST, type Tier, tierOf } from './runPolicy'
 import { deniedBy, watchDenied } from './runPolicyCheck'
 
 const TIERS: Record<string, Tier> = {
@@ -127,9 +127,9 @@ describe('runs with one outward write', () => {
 
 describe('runs that push', () => {
   const kinds = Object.keys(TIERS).filter((kind) => ['code', 'test-writes'].includes(tierOf(kind)))
-  it.each(kinds)('%s pushes its branch but never merges, marks ready, forces or pushes to master', (kind) => {
+  it.each(kinds)('%s pushes its branch but never merges, forces or pushes to master', (kind) => {
     for (const command of ['git push', 'git push origin feature/main-menu', 'git push -u origin HEAD', 'git commit -m "push to main"', 'gh pr create --draft', 'gh run rerun 1 --failed', 'git merge --no-commit origin/master', 'git fetch origin master']) expect([command, bash(kind, command)]).toEqual([command, false])
-    for (const command of ['gh pr merge 1 --squash', 'gh pr ready 1', 'gh api -X PUT repos/a/b/pulls/1/merge', 'git push --force', 'git push -f origin x', 'git push origin x --force', 'git push origin +x', 'git push origin master', 'git push origin HEAD:main', 'git push origin HEAD:refs/heads/master', 'git -C /a push origin main']) expect([command, bash(kind, command)]).toEqual([command, true])
+    for (const command of ['gh pr merge 1 --squash', 'gh pr merge 1 --auto --squash', 'gh api -X PUT repos/a/b/pulls/1/merge', 'git push --force', 'git push -f origin x', 'git push origin x --force', 'git push origin +x', 'git push origin master', 'git push origin HEAD:main', 'git push origin HEAD:refs/heads/master', 'git -C /a push origin main']) expect([command, bash(kind, command)]).toEqual([command, true])
     expect(denies(kind, 'mcp__linear__merge_diff')).toBe(true)
   })
   it('no run updates the baseline the repo keeps for Matan', () => {
@@ -142,6 +142,31 @@ describe('runs that push', () => {
   it('a check on demo does not touch the product code', () => {
     expect(denies('job:verify', 'Edit', { file_path: `${cwd}/go/a.go` })).toBe(true)
     expect(denies('job:verify', 'Edit', { file_path: '/home/m/playwright-e2e/tests/a.ts' })).toBe(false)
+  })
+})
+
+describe('marking a pull request ready', () => {
+  const MATAN_KINDS = ['chat', 'orchestrator-lead', 'herdr-session', 'work:ask', 'work:task-run']
+  const READY = ['gh pr ready 15129', 'gh pr ready', 'gh api graphql -f query=\'mutation { markPullRequestReadyForReview(input: { pullRequestId: "x" }) { pullRequest { isDraft } } }\'']
+  const MERGE = ['gh pr merge 15129 --squash', 'gh pr merge --auto --squash', 'gh api -X PUT repos/a/b/pulls/1/merge', "gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'", "gh api graphql -f query='mutation { enablePullRequestAutoMerge(input: {}) { clientMutationId } }'", "gh api graphql -f query='mutation { enqueuePullRequest(input: {}) { clientMutationId } }'"]
+
+  it('is allowed exactly in the runs where Matan types the request', () => {
+    expect(Object.keys(TIERS).filter((kind) => READY.every((command) => !bash(kind, command)))).toEqual(MATAN_KINDS)
+  })
+  it.each(MATAN_KINDS)('%s may mark ready but never merges', (kind) => {
+    for (const command of READY) expect([command, bash(kind, command)]).toEqual([command, false])
+    for (const command of MERGE) expect([command, bash(kind, command)]).toEqual([command, true])
+    expect(denies(kind, 'mcp__linear__merge_diff')).toBe(true)
+  })
+  it.each(Object.keys(TIERS).filter((kind) => !MATAN_KINDS.includes(kind)))('%s never marks ready', (kind) => {
+    for (const command of [...READY, ...MERGE]) expect([command, bash(kind, command)]).toEqual([command, true])
+  })
+  it('a run as Matan and a kind nobody gave a tier never mark ready', () => {
+    for (const found of [AS_YOU, STRICTEST]) for (const command of READY) expect([command, deniedBy(found, 'Bash', { command }, cwd) !== null]).toEqual([command, true])
+  })
+  it('herdr sessions get the same deny list', () => {
+    expect(denyRules(policyOf('herdr-session'))).not.toContain('Bash(gh pr ready *)')
+    expect(denyRules(policyOf('herdr-session'))).toContain('Bash(gh pr merge *)')
   })
 })
 
