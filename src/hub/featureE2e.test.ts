@@ -9,6 +9,8 @@ import {
   e2eOffered,
   e2ePrompt,
   e2eSlug,
+  e2eStartInput,
+  e2eStartNeeds,
   e2eSubject,
   e2eSummary,
   e2eTargetOf,
@@ -29,7 +31,7 @@ let clock = 0
 const at = () => new Date(Date.UTC(2026, 11, 1, 10, clock++)).toISOString()
 const job = (over: Partial<Job>): Job => {
   const createdAt = at()
-  return { id: `j${clock}`, ticket: T, kind: 'e2e-plan', subject: e2eSubject(T), input: {}, state: 'done', by: 'you', createdAt, startedAt: createdAt, finishedAt: at(), result: {}, answer: '', seen: false, ...over }
+  return { id: `j${clock}`, ticket: T, kind: 'e2e-run', subject: e2eSubject(T), input: {}, state: 'done', by: 'you', createdAt, startedAt: createdAt, finishedAt: at(), result: {}, answer: '', seen: false, ...over }
 }
 
 const PLAN = {
@@ -64,9 +66,10 @@ const RUN = {
   summary: '38 pass',
 }
 
-describe('the three jobs', () => {
-  it('are their own kinds, in their own lane beside the dev test', () => {
-    expect(E2E_KINDS).toEqual(['e2e-plan', 'e2e-run', 'e2e-ship'])
+describe('the two jobs', () => {
+  it('are their own kinds, in their own lane beside the dev test: one plans, writes and runs, one ships', () => {
+    expect(E2E_KINDS).toEqual(['e2e-run', 'e2e-ship'])
+    expect(isE2eKind('e2e-plan')).toBe(false)
     expect(E2E_KINDS.every(isE2eKind)).toBe(true)
     expect(isE2eKind('devtest')).toBe(false)
     expect(e2eSubject(T)).not.toBe(T)
@@ -84,66 +87,83 @@ describe('the three jobs', () => {
 })
 
 describe('what a click may ask for', () => {
-  const start = { target: 'https://demo.anchor-hq.io', prs: 'anchor-g/mono#15001 anchor-g/mono#15002', machine: 'dev-vm', through: 'plan' }
-  it('takes a clean start', () => expect(e2eInputProblem('e2e-plan', start)).toBeNull())
+  const start = { target: 'https://demo.anchor-hq.io', why: 'all 2 PRs reached demo (rollout check)', prs: 'anchor-g/mono#15001 anchor-g/mono#15002' }
+  it('takes a clean start', () => expect(e2eInputProblem('e2e-run', start)).toBeNull())
   it('refuses a target that is not https, a bad pull request or machine', () => {
-    expect(e2eInputProblem('e2e-plan', { ...start, target: 'javascript:alert(1)' })).toMatch(/address/)
-    expect(e2eInputProblem('e2e-plan', { ...start, target: 'http://demo.anchor-hq.io' })).toMatch(/address/)
-    expect(e2eInputProblem('e2e-plan', { ...start, api: 'ftp://x' })).toMatch(/address/)
-    expect(e2eInputProblem('e2e-plan', { ...start, prs: 'anchor-g/mono#1; rm -rf' })).toMatch(/pull request/)
-    expect(e2eInputProblem('e2e-plan', { ...start, prs: '' })).toMatch(/pull request/)
-    expect(e2eInputProblem('e2e-plan', { ...start, machine: '-oProxy' })).toMatch(/machine/)
-    expect(e2eInputProblem('e2e-plan', { ...start, design: 'not a link' })).toMatch(/design/)
+    expect(e2eInputProblem('e2e-run', { ...start, target: 'javascript:alert(1)' })).toMatch(/address/)
+    expect(e2eInputProblem('e2e-run', { ...start, target: 'http://demo.anchor-hq.io' })).toMatch(/address/)
+    expect(e2eInputProblem('e2e-run', { ...start, prs: 'anchor-g/mono#1; rm -rf' })).toMatch(/pull request/)
+    expect(e2eInputProblem('e2e-run', { ...start, prs: '' })).toMatch(/pull request/)
+    expect(e2eInputProblem('e2e-run', { ...start, machine: '-oProxy' })).toMatch(/machine/)
   })
-  it('refuses a local stack: the tests run in CI, which cannot reach it', () => {
-    expect(e2eInputProblem('e2e-plan', { ...start, target: 'http://localhost:3000' })).toMatch(/CI/)
-    expect(e2eInputProblem('e2e-run', { ...start, withPlan: 'yes', api: 'http://127.0.0.1:8080' })).toMatch(/CI/)
-  })
-  it('a later job names the plan it goes on from', () => {
-    expect(e2eInputProblem('e2e-run', { ...start, from: '' })).toMatch(/plan/)
-    expect(e2eInputProblem('e2e-run', { ...start, from: 'j1' })).toBeNull()
-    expect(e2eInputProblem('e2e-run', { ...start, withPlan: 'yes' })).toBeNull()
+  it('refuses a local stack: the tests run in CI, which cannot reach it', () => expect(e2eInputProblem('e2e-run', { ...start, target: 'http://localhost:3000' })).toMatch(/CI/))
+  it('a run again names the run it goes on from; the ship always does', () => {
+    expect(e2eInputProblem('e2e-run', { ...start, from: 'j1', answers: '1. Yes' })).toBeNull()
+    expect(e2eInputProblem('e2e-run', { ...start, from: '../x' })).toMatch(/run/)
+    expect(e2eInputProblem('e2e-ship', start)).toMatch(/run/)
     expect(e2eInputProblem('e2e-ship', { ...start, from: 'j1' })).toBeNull()
   })
 })
 
+describe('the one click', () => {
+  const known = { known: true, url: 'https://demo.anchor-hq.io', why: 'all 2 PRs reached demo (rollout check)' }
+  const unknown = { known: false, url: 'https://demo.anchor-hq.io', why: 'not every PR is merged' }
+  const ready = { ready: true, problems: [], command: '/feature-e2e:feature-e2e', machine: 'dev-vm' }
+  it('needs nothing from you when the target is known and a machine is ready', () => expect(e2eStartNeeds({ target: known, readiness: ready })).toBeNull())
+  it('asks for the address only when the app does not know the feature is on demo', () => expect(e2eStartNeeds({ target: unknown, readiness: ready })).toEqual({ target: 'not every PR is merged', machine: null }))
+  it('says why when no machine is ready', () => {
+    expect(e2eStartNeeds({ target: known, readiness: { ready: false, problems: ['gh is not signed in', 'claude is not installed'], command: null, machine: 'dev-vm' } })).toEqual({ target: null, machine: 'dev-vm: gh is not signed in, claude is not installed' })
+    expect(e2eStartNeeds({ target: unknown, readiness: 'No machine is set up' })).toEqual({ target: 'not every PR is merged', machine: 'No machine is set up' })
+  })
+  it('fills in the target, why and the PRs, and passes no design and no machine', () => {
+    expect(e2eStartInput({ target: known, url: '', prs: ['anchor-g/mono#1', 'anchor-g/mono#2'] })).toEqual({ target: 'https://demo.anchor-hq.io', why: 'all 2 PRs reached demo (rollout check)', prs: 'anchor-g/mono#1 anchor-g/mono#2' })
+    expect(e2eStartInput({ target: unknown, url: ' https://preview.example.com ', prs: ['anchor-g/mono#1'] })).toEqual({ target: 'https://preview.example.com', why: 'given by Matan', prs: 'anchor-g/mono#1' })
+  })
+})
+
 describe('the prompts', () => {
-  const input = { target: 'https://demo.anchor-hq.io', why: 'all 8 PRs reached demo', prs: 'anchor-g/mono#15001 anchor-g/mono#15002', design: 'https://claude.ai/artifact/abc', dir: '/home/m/pr-review-work/e2e/ANCR-2713', branch: 'qa/ancr-2713-team-contacts', mediaDir: '~/pr-review-media/j1', skill: '/feature-e2e:feature-e2e' }
+  const input = { target: 'https://demo.anchor-hq.io', why: 'all 8 PRs reached demo', prs: 'anchor-g/mono#15001 anchor-g/mono#15002', dir: '/home/m/pr-review-work/e2e/ANCR-2713', branch: 'qa/ancr-2713-team-contacts', mediaDir: '~/pr-review-media/j1', skill: '/feature-e2e:feature-e2e' }
   const LIMITS = 'Never merge a pull request.'
-  it('the plan stops at gate A and asks nothing mid-run', () => {
-    const prompt = e2ePrompt('e2e-plan', T, input, LIMITS)
-    expect(prompt).toContain('/feature-e2e:feature-e2e ANCR-2713 --plan-only')
+  it('the run plans, writes and runs in one go: no stop at gate A, and it asks nothing mid-run', () => {
+    const prompt = e2ePrompt('e2e-run', T, input, LIMITS)
+    expect(prompt).toContain('/feature-e2e:feature-e2e ANCR-2713\n')
+    expect(prompt).not.toMatch(/--plan-only|--from=/)
+    expect(prompt).toMatch(/gate A is waived/i)
     expect(prompt).toContain(input.dir)
     expect(prompt).toContain('#15001')
     expect(prompt).toContain('gh pr diff')
     expect(prompt).toMatch(/not origin\/main\.\.HEAD/i)
     expect(prompt).toContain('master')
-    expect(prompt).toContain('https://claude.ai/artifact/abc')
     expect(prompt).toMatch(/never print/i)
     expect(prompt).toContain('"testids"')
+    expect(prompt).toContain('"plan": "dev-test-plans/')
     expect(prompt).toContain(LIMITS)
-    expect(prompt).not.toMatch(/--from=/)
   })
-  it('the plan opens no browser: no explore pass, selectors from the code and the registry, verified on the first CI run', () => {
-    const prompt = e2ePrompt('e2e-plan', T, input, LIMITS)
+  it('passes no design: the skill finds it on the ticket or its parent, and a missing one becomes a question', () => {
+    const prompt = e2ePrompt('e2e-run', T, { ...input, design: 'https://claude.ai/artifact/abc' }, LIMITS)
+    expect(prompt).not.toContain('https://claude.ai/artifact/abc')
+    expect(prompt).toMatch(/design handoff: the app passes none\. Find it on the ticket and its parent/i)
+    expect(prompt).toMatch(/when there is none, or it cannot be read, put that into "questions"/i)
+  })
+  it('opens no browser: no explore pass, selectors from the code and the registry, verified on the first CI run', () => {
+    const prompt = e2ePrompt('e2e-run', T, input, LIMITS)
     expect(prompt).not.toContain('xvfb')
     expect(prompt).toMatch(/skip the live explore pass \(Phase 5\.5\)/i)
     expect(prompt).toContain('tests/lib/selectors/')
     expect(prompt).toMatch(/testid enums/i)
     expect(prompt).toContain('from code, verified on the first CI run')
     expect(prompt).toMatch(/never run Playwright/i)
-    expect(prompt).not.toContain('ANCHOR_PASSWORD')
+    expect(prompt).toMatch(/no \.env is needed here/)
   })
   it('a target that is not demo goes into the CI lane', () => {
-    const prompt = e2ePrompt('e2e-run', T, { ...input, target: 'https://preview.example.com', api: 'https://api.preview.example.com' }, LIMITS)
+    const prompt = e2ePrompt('e2e-run', T, { ...input, target: 'https://preview.example.com' }, LIMITS)
     expect(prompt).toContain('BASE_URL: https://preview.example.com')
-    expect(prompt).toContain('API_URL: https://api.preview.example.com')
     expect(prompt).toContain('--base-url=https://preview.example.com')
   })
-  it('the run goes on from the specs with your answers, and stops at gate B', () => {
-    const prompt = e2ePrompt('e2e-run', T, { ...input, answers: '1. Keep the notes' }, LIMITS)
-    expect(prompt).toContain('--from=spec')
+  it('a run again gets your answers, which bind the plan and the specs, and stops at gate B', () => {
+    const prompt = e2ePrompt('e2e-run', T, { ...input, from: 'j0', answers: '1. Keep the notes' }, LIMITS)
     expect(prompt).toContain('1. Keep the notes')
+    expect(prompt).toMatch(/update the plan file/i)
     expect(prompt).toContain(input.mediaDir)
     expect(prompt).toMatch(/do not file/i)
   })
@@ -162,11 +182,6 @@ describe('the prompts', () => {
     expect(prompt).toContain('"ciRuns"')
     expect(prompt).not.toContain('xvfb')
   })
-  it('through triage, the run plans first with gate A waived', () => {
-    const prompt = e2ePrompt('e2e-run', T, { ...input, withPlan: 'yes' }, LIMITS)
-    expect(prompt).not.toContain('--from=spec')
-    expect(prompt).toMatch(/gate A is waived/i)
-  })
   it('only the ship opens the draft, on the branch the run pushed, with the lane only when ticked', () => {
     const ship = e2ePrompt('e2e-ship', T, { ...input, pr: 'yes', ci: 'no', filed: 'TC-014 ANCR-9001', dropped: '' }, LIMITS)
     expect(ship).toContain('--from=ci')
@@ -179,9 +194,8 @@ describe('the prompts', () => {
     expect(ship).toMatch(/do not comment on/i)
     const lane = e2eShipLane(e2ePrompt('e2e-ship', T, { ...input, pr: 'yes', ci: 'yes' }, LIMITS))
     expect(lane).toMatch(/workflow_dispatch only/)
-    const plan = e2ePrompt('e2e-plan', T, input, LIMITS)
-    expect(plan).toMatch(/no push/i)
-    expect(plan).not.toContain('gh pr create')
+    const run = e2ePrompt('e2e-run', T, input, LIMITS)
+    expect(run).toMatch(/open no pull request, except the draft that CI may need/i)
     const kept = e2ePrompt('e2e-ship', T, { ...input, pr: 'no' }, LIMITS)
     expect(kept).toMatch(/no pull request/i)
     expect(kept).not.toContain('gh pr create')
@@ -212,12 +226,16 @@ describe('reading the answers', () => {
     expect(run?.cases[1].verdict).toBe('product bug')
     expect(run?.flakyCases).toHaveLength(1)
   })
-  it('a run that also planned carries its plan', () => expect(parseE2eRun({ ...RUN, ...PLAN })?.plan?.cases).toBe(16))
+  it('the run carries its plan', () => {
+    const run = parseE2eRun({ ...RUN, ...PLAN, questions: ['Which email wins?'] })
+    expect(run?.plan?.cases).toBe(16)
+    expect(run?.plan?.testids[0].pr).toBe('anchor-g/mono#15001')
+    expect(run?.questions).toEqual(['Which email wins?'])
+  })
   it('reads the ship', () => {
     expect(parseE2eShip({ branch: 'qa/x', prUrl: 'https://github.com/anchor-g/playwright-e2e/pull/77', lane: '.github/workflows/x.yml', trigger: 'dispatch', runUrl: '', secrets: ['A'] })).toMatchObject({ prUrl: 'https://github.com/anchor-g/playwright-e2e/pull/77', trigger: 'dispatch', secrets: ['A'] })
   })
   it('says each in one line', () => {
-    expect(e2eSummary(job({ kind: 'e2e-plan', result: PLAN }))).toBe('16 cases in 2 suites · 1 blocked · 1 question')
     expect(e2eSummary(job({ kind: 'e2e-run', result: RUN }))).toBe('38 pass · 1 product bug · 1 flaky')
     expect(e2eSummary(job({ kind: 'e2e-ship', result: { prUrl: 'https://github.com/anchor-g/playwright-e2e/pull/77', lane: '' } }))).toBe('draft pull request #77 in playwright-e2e')
     expect(e2eSummary(job({ kind: 'e2e-ship', result: { prUrl: '', branch: 'qa/x' } }))).toBe('on qa/x, pushed, no pull request')
@@ -226,18 +244,16 @@ describe('reading the answers', () => {
 
 describe('where the flow stands', () => {
   it('has none until you start one', () => expect(e2eFlowOf([job({ kind: 'devtest', subject: T })], T)).toBeNull())
-  it('waits at gate A after the plan, at gate B after the run, and is shipped after the ship', () => {
-    const plan = job({ kind: 'e2e-plan', result: PLAN })
-    expect(e2eFlowOf([plan], T)?.phase).toBe('gate-a')
-    const run = job({ kind: 'e2e-run', result: RUN, input: { from: plan.id } })
-    expect(e2eFlowOf([plan, run], T)).toMatchObject({ phase: 'gate-b', plan, run })
+  it('waits at the results (gate B) after the run, and is shipped after the ship', () => {
+    const run = job({ kind: 'e2e-run', result: { ...RUN, ...PLAN } })
+    expect(e2eFlowOf([run], T)).toMatchObject({ phase: 'gate-b', run })
     const ship = job({ kind: 'e2e-ship', result: { prUrl: 'https://github.com/anchor-g/playwright-e2e/pull/77' } })
-    expect(e2eFlowOf([plan, run, ship], T)).toMatchObject({ phase: 'shipped', ship })
+    expect(e2eFlowOf([run, ship], T)).toMatchObject({ phase: 'shipped', run, ship })
   })
-  it('a run through triage is its own plan', () => {
-    const run = job({ kind: 'e2e-run', result: { ...RUN, ...PLAN }, input: { withPlan: 'yes' } })
-    expect(e2eFlowOf([run], T)?.plan).toBeNull()
-    expect(e2eFlowOf([run], T)?.phase).toBe('gate-b')
+  it('a run again with your answers is the results from then on', () => {
+    const first = job({ kind: 'e2e-run', result: RUN })
+    const again = job({ kind: 'e2e-run', result: { ...RUN, passed: 40 }, input: { from: first.id, answers: '1. Yes' } })
+    expect(e2eFlowOf([first, again], T)?.run).toBe(again)
   })
   it('a working, failed or stopped job is the state', () => {
     expect(e2eFlowOf([job({ state: 'running', finishedAt: null, result: null })], T)?.phase).toBe('working')
@@ -260,7 +276,7 @@ describe('the quiet offer after a green dev test', () => {
   })
   it('goes once you started a suite after it', () => {
     const passed = devtest(green)
-    expect(e2eOffered([passed, job({ kind: 'e2e-plan', state: 'failed', result: null, stopped: true })], T)).toBe(false)
+    expect(e2eOffered([passed, job({ kind: 'e2e-run', state: 'failed', result: null, stopped: true })], T)).toBe(false)
   })
 })
 
@@ -277,7 +293,7 @@ describe('the target', () => {
 
 describe('what goes outward, after your click', () => {
   it('a missing testid becomes one request for the feature PR', () => {
-    const [ask] = parseE2ePlan(PLAN)?.testids ?? []
+    const [ask] = parseE2eRun({ ...RUN, ...PLAN })?.plan?.testids ?? []
     const text = testidRequestText(ask, T)
     expect(text).toContain('data-testid')
     expect(text).toContain('Pending pill')

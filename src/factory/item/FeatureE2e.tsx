@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { type JobView, requestJob } from '../../api'
 import { bugOutcome, bugSubject, isTestRepo, mediaUrl } from '../../hub/devtest'
 import { askSubject } from '../../hub/devtestQuestions'
-import { E2E_REPO, type E2eBug, e2eBugTicket, e2eFlowOf, e2eTargetOf, type E2eReadiness, parseE2ePlan, parseE2eRun, parseE2eShip, prNumberOf, type TestidAsk } from '../../hub/featureE2e'
+import { E2E_REPO, type E2eBug, e2eBugTicket, e2eFlowOf, e2eMachineNeed, type E2eReadiness, e2eStartInput, e2eStartNeeds, type E2eStartNeeds, type E2eTarget, e2eTargetOf, isE2eKind, parseE2eRun, parseE2eShip, prNumberOf, type TestidAsk } from '../../hub/featureE2e'
 import type { Rollout } from '../../hub/automation'
 import type { JobRequest } from '../../hub/jobs'
 import { MarkdownDoc } from '../../components/Markdown'
@@ -26,121 +26,87 @@ const took = (job: JobView) => {
   return spent >= 60 ? `${Math.floor(spent / 60)}h ${String(spent % 60).padStart(2, '0')}m` : spent > 0 ? `${spent} min` : ''
 }
 
-export const RUN_ROW = { title: 'Feature E2E suite', detail: 'lasting Playwright suite in playwright-e2e · asks you 3 times · ~2–4 h · runs in CI on demo' }
+export const RUN_ROW = { title: 'Feature E2E suite', detail: 'lasting Playwright suite in playwright-e2e · runs in CI on demo · stops at the results and before shipping · ~2–4 h' }
 
-/* ---------- the start sheet ---------- */
+/* ---------- the one click ---------- */
 
-interface Machines {
-  machines: { id: string; name: string }[]
-  defaultMachine: string
-}
+type Readiness = E2eReadiness & { machine: string }
 
-export const E2eStart = ({ project, item, rows, design, rollouts, jobs, act, onClose }: { project: string; item: string; rows: readonly StackRow[]; design: string | null; rollouts: readonly Pick<Rollout, 'number' | 'state'>[]; jobs: readonly JobView[]; act: Act; onClose: () => void }) => {
-  const prs = rows.filter((row) => row.kind === 'pr' && row.repo !== null && row.number !== null && !isTestRepo(row.repo))
+const featurePrs = (rows: readonly StackRow[]) => rows.filter((row) => row.kind === 'pr' && row.repo !== null && row.number !== null && !isTestRepo(row.repo))
+
+const targetOf = (rows: readonly StackRow[], rollouts: readonly Pick<Rollout, 'number' | 'state'>[], jobs: readonly JobView[]): E2eTarget => {
+  const prs = featurePrs(rows)
   const lastMerge = prs.map((row) => row.mergedAt ?? '').sort().at(-1) ?? ''
   const devtest = jobs.findLast((job) => job.kind === 'devtest' && !job.input.scope && job.state === 'done' && !job.stopped)
-  const target = e2eTargetOf({ prs: prs.map((row) => ({ number: row.number ?? 0, merged: row.status === 'merged' })), onDemo: rollouts.filter((rollout) => rollout.state === 'on-demo').map((rollout) => rollout.number), testedAfterMerge: Boolean(devtest && lastMerge && (devtest.startedAt ?? devtest.createdAt) > lastMerge) })
-  const [changing, setChanging] = useState(!target.known)
-  const [url, setUrl] = useKept(item, 'e2e:target', target.url)
-  const [api, setApi] = useKept(item, 'e2e:api', '')
-  const [link, setLink] = useKept(item, 'e2e:design', design ?? '')
-  const [through, setThrough] = useKept(item, 'e2e:through', 'plan')
-  const machines = useResource<Machines>('/machines')
-  const [machine, setMachine] = useKept(item, 'e2e:machine', '')
-  const readinessUrl = `/e2e/readiness?ticket=${encodeURIComponent(project)}&machine=${encodeURIComponent(machine)}`
-  const ready = useResource<E2eReadiness & { machine: string }>(readinessUrl, 5 * 60_000)
-  const nameOf = (id: string) => machines.data?.machines.find((option) => option.id === id)?.name ?? id
+  return e2eTargetOf({ prs: prs.map((row) => ({ number: row.number ?? 0, merged: row.status === 'merged' })), onDemo: rollouts.filter((rollout) => rollout.state === 'on-demo').map((rollout) => rollout.number), testedAfterMerge: Boolean(devtest && lastMerge && (devtest.startedAt ?? devtest.createdAt) > lastMerge) })
+}
+
+const readinessOfProject = (project: string, fresh: boolean): Promise<Readiness | string> =>
+  call<Readiness>(`/e2e/readiness?ticket=${encodeURIComponent(project)}${fresh ? '&fresh=1' : ''}`).catch((error: unknown) => (error instanceof Error ? error.message : String(error)))
+
+// Run starts the suite at once with everything the app knows. Only what it cannot fill in opens a small sheet.
+export const useE2eStart = ({ project, item, rows, rollouts, jobs, act }: { project: string; item: string; rows: readonly StackRow[]; rollouts: readonly Pick<Rollout, 'number' | 'state'>[]; jobs: readonly JobView[]; act: Act }) => {
+  const [needs, setNeeds] = useState<E2eStartNeeds | null>(null)
+  const prs = featurePrs(rows).map((row) => `${row.repo}#${row.number}`)
+  const target = targetOf(rows, rollouts, jobs)
+  const go = (url: string) => act(() => requestJob(project, { kind: 'e2e-run', subject: project, input: e2eStartInput({ target, url, prs }) }))
+  const start = async () => {
+    const missing = e2eStartNeeds({ target, readiness: await readinessOfProject(project, false) })
+    if (missing) return setNeeds(missing)
+    return go('')
+  }
+  const working = jobs.some((job) => isE2eKind(job.kind) && (job.state === 'running' || job.state === 'queued'))
+  const sheet = needs && <E2eNeedsSheet project={project} item={item} needs={needs} setNeeds={setNeeds} go={go} onClose={() => setNeeds(null)} />
+  return { start, sheet, blocked: prs.length === 0 ? 'The project has no pull request yet' : working ? 'A feature E2E job of this project is still working' : null }
+}
+
+const E2eNeedsSheet = ({ project, item, needs, setNeeds, go, onClose }: { project: string; item: string; needs: E2eStartNeeds; setNeeds: (needs: E2eStartNeeds) => void; go: (url: string) => Promise<unknown>; onClose: () => void }) => {
+  const [url, setUrl] = useKept(item, 'e2e:target', '')
   const [failure, setFailure] = useState<string | null>(null)
-  const devtestRuns = jobs.some((job) => job.kind === 'devtest' && (job.state === 'running' || job.state === 'queued'))
+  const checkAgain = async () => {
+    const readiness = await readinessOfProject(project, true)
+    setNeeds({ ...needs, machine: e2eMachineNeed(readiness) })
+  }
   const start = async () => {
     setFailure(null)
-    const input = { target: changing ? url.trim() : target.url, ...(changing && api.trim() ? { api: api.trim() } : {}), why: changing ? 'given by Matan in the start sheet' : target.why, prs: prs.map((row) => `${row.repo}#${row.number}`).join(' '), ...(link.trim() ? { design: link.trim() } : {}), ...(machine ? { machine } : {}) }
     try {
-      await act(() => requestJob(project, through === 'triage' ? { kind: 'e2e-run', subject: project, input: { ...input, withPlan: 'yes' } } : { kind: 'e2e-plan', subject: project, input }))
-      for (const what of ['target', 'api', 'design', 'through', 'machine']) saveKept(item, `e2e:${what}`, '')
+      await go(url)
+      saveKept(item, 'e2e:target', '')
       onClose()
     } catch (error) {
       setFailure(error instanceof Error ? error.message : String(error))
     }
   }
-  const notReady = ready.data && !ready.data.ready ? `not ready: ${ready.data.problems.join(', ')}` : null
   return (
     <Sheet
       title={`Feature E2E suite · ${project}`}
       onClose={onClose}
-      wide
-      focusField={false}
       actions={
         <>
           <Btn onClick={onClose}>Cancel</Btn>
-          <Btn look="primary" disabled={!ready.data?.ready || prs.length === 0 || (changing && !url.trim())} onClick={start} busyText="Starting…">
-            {through === 'triage' ? 'Start: plan, write and run' : 'Start planning'}
+          <Btn look="primary" disabled={needs.machine !== null || (needs.target !== null && !url.trim())} onClick={start} busyText="Starting…">
+            Run
           </Btn>
         </>
       }
     >
-      <ul className="sf-group sf-e2e-start" aria-label="What the suite starts from">
-        <Row
-          title="Target"
-          detail={changing ? 'Where the build under test runs' : `${target.url.replace('https://', '')}: ${target.why}`}
-          actions={!changing && <Btn look="ghost" onClick={() => setChanging(true)}>Change</Btn>}
-        />
-        {changing && (
-          <li className="sf-e2e-fields">
-            {!target.known && <span className="sf-muted">The app does not know that the feature is on demo ({target.why}). Name the environment that has the build: an https address CI can reach.</span>}
-            <label className="sf-field">
-              <span>Address of the app</span>
-              <input value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://demo.anchor-hq.io" />
-            </label>
-            <label className="sf-field">
-              <span>API address (only when it is not demo)</span>
-              <input value={api} onChange={(event) => setApi(event.target.value)} placeholder="https://api.example" />
-            </label>
-          </li>
-        )}
-        <Row title="Code to read" detail={prs.length > 0 ? `the project's ${plural(prs.length, 'PR')}, passed by number: ${prs.map((row) => `#${row.number}`).join(', ')}` : 'the project has no pull request yet'} />
-        <li className="sf-e2e-fields">
-          <label className="sf-field">
-            <span>Design handoff {design ? '(found on the project)' : '(none known: the skill looks on the ticket and its parent)'}</span>
-            <input value={link} onChange={(event) => setLink(event.target.value)} placeholder="https://claude.ai/artifact/…" />
-          </label>
-        </li>
-        <li className="sf-e2e-fields">
-          <label className="sf-field">
-            <span>Machine</span>
-            <select value={machine} onChange={(event) => setMachine(event.target.value)}>
-              <option value="">The project's machine, or the least busy ready one</option>
-              {(machines.data?.machines ?? []).map((option) => (
-                <option key={option.id} value={option.id}>
-                  {option.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <span className={notReady ? 'sf-e2e-not-ready' : 'sf-muted'} role="status">
-            {ready.data ? `${nameOf(ready.data.machine)} ${notReady ?? `ready: claude, the plugin (${ready.data.command}), its worktree folder, and gh can push to playwright-e2e and run its workflows. No browser runs there: the tests run in CI.`}` : ready.error ? `not ready: ${ready.error}` : 'checking the machines…'}
+      {needs.target !== null && (
+        <label className="sf-field">
+          <span>Address of the app under test</span>
+          <span className="sf-muted">The app does not know that the feature is on demo ({needs.target}). Name the environment that has the build: an https address CI can reach.</span>
+          <input value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://demo.anchor-hq.io" />
+        </label>
+      )}
+      {needs.machine !== null && (
+        <div className="sf-e2e-machine">
+          <span className="sf-e2e-not-ready" role="status">
+            No machine is ready: {needs.machine}
           </span>
-          {notReady && (
-            <Btn look="ghost" onClick={() => call(`${readinessUrl}&fresh=1`).then(ready.reload)}>
-              Check again
-            </Btn>
-          )}
-        </li>
-      </ul>
-      <fieldset className="sf-choices" aria-label="Where it stops">
-        <label>
-          <input type="radio" name="e2e-through" checked={through !== 'triage'} onChange={() => setThrough('plan')} />
-          <span>Plan only</span>
-          <span className="sf-muted">Stops after the plan (gate A), the default. You read it, answer its questions, then press Write and run the tests.</span>
-        </label>
-        <label>
-          <input type="radio" name="e2e-through" checked={through === 'triage'} onChange={() => setThrough('triage')} />
-          <span>Through triage</span>
-          <span className="sf-muted">Gate A is waived: one job plans, writes and runs the specs, and stops at the bugs (gate B).</span>
-        </label>
-      </fieldset>
-      {devtestRuns && <p className="sf-muted">A dev test of this project is running too. Both use demo; fixture data is separate, and each has its own worktree.</p>}
-      <p className="sf-muted">The tests run only in CI on demo, never on a machine. Write and run pushes the suite's qa/ branch and runs it there; nothing goes to main, Linear or Slack until you say so at a gate.</p>
+          <Btn look="ghost" onClick={checkAgain}>
+            Check again
+          </Btn>
+        </div>
+      )}
       <Problem>{failure}</Problem>
     </Sheet>
   )
@@ -157,14 +123,14 @@ const PlanSheet = ({ job, onClose }: { job: JobView; onClose: () => void }) => {
   )
 }
 
-const Question = ({ item, question, jobs, channel, act, project }: { item: string; question: string; jobs: readonly JobView[]; channel: string | null; act: Act; project: string }) => {
+const Question = ({ item, question, jobs, channel, act, project, onAnswer }: { item: string; question: string; jobs: readonly JobView[]; channel: string | null; act: Act; project: string; onAnswer: () => void }) => {
   const [answering, setAnswering] = useState(() => readKept(item, `e2e-answer:${question}`) !== '')
   const [answer, setAnswer] = useKept(item, `e2e-answer:${question}`, '')
   const sent = asked(question, jobs)
   return (
     <li className="sf-e2e-question">
       <p>{question}</p>
-      {answering && <textarea rows={2} aria-label={`Your answer to: ${question}`} value={answer} onChange={(event) => setAnswer(event.target.value)} placeholder="Goes to the next job with Write and run the tests" />}
+      {answering && <textarea rows={2} aria-label={`Your answer to: ${question}`} value={answer} onChange={(event) => (setAnswer(event.target.value), onAnswer())} placeholder="Goes to the suite with Run again with my answers" />}
       <div className="sf-card-actions">
         {!answering && <Btn onClick={() => setAnswering(true)}>Answer…</Btn>}
         <Btn disabled={sent || !channel} title={channel ? `Posts it in ${channel}; the reply shows under Waiting on you` : "Set the project's Slack channel in Settings first"} onClick={() => act(() => requestJob(project, ask(question)))}>
@@ -198,71 +164,6 @@ const Testid = ({ ask: request, index, job, act }: { ask: TestidAsk; index: numb
         )
       }
     />
-  )
-}
-
-const GateA = ({ project, item, job, jobs, channel, act }: { project: string; item: string; job: JobView; jobs: readonly JobView[]; channel: string | null; act: Act }) => {
-  const plan = parseE2ePlan(job.result)
-  const [reading, setReading] = useState(false)
-  if (!plan) return null
-  const goOn = () => act(() => requestJob(project, { kind: 'e2e-run', subject: project, input: { from: job.id, answers: answersOf(item, plan.questions) } }))
-  return (
-    <section className="sf-card sf-e2e" aria-label="Gate A: the E2E plan">
-      <div className="sf-section-head">
-        <h3>E2E plan ready</h3>
-        <span className="sf-muted">
-          {[plural(plan.cases, 'case'), plural(plan.fixtureGroups, 'fixture group'), plan.fullRunMinutes > 0 ? `~${plan.fullRunMinutes} min a full run` : ''].filter(Boolean).join(' · ')}
-        </span>
-      </div>
-      {job.seen && <p className="sf-muted">Parked. The plan stays in the worktree; you can still go on.</p>}
-      <table className="sf-e2e-table">
-        <thead>
-          <tr>
-            <th>Suite</th>
-            <th>Cases</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {plan.suites.map((suite) => (
-            <tr key={suite.name}>
-              <td>{suite.name}</td>
-              <td>{suite.cases}</td>
-              <td className="sf-muted">{suite.blocked > 0 ? `${suite.blocked} blocked: no testid` : suite.verified ? 'selectors verified' : 'not all selectors verified'}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {plan.testids.length > 0 && (
-        <>
-          <span className="sf-muted">Blocked testids become a request on the feature PR's review, not an edit by this job.</span>
-          <ul className="sf-group">
-            {plan.testids.map((testid, index) => (
-              <Testid key={`${testid.element}-${index}`} ask={testid} index={index} job={job} act={act} />
-            ))}
-          </ul>
-        </>
-      )}
-      {plan.questions.length > 0 && (
-        <>
-          <b>Claude asks ({plan.questions.length}):</b>
-          <ol className="sf-e2e-questions">
-            {plan.questions.map((question) => (
-              <Question key={question} item={item} question={question} jobs={jobs} channel={channel} act={act} project={project} />
-            ))}
-          </ol>
-        </>
-      )}
-      {plan.unverified.length > 0 && <span className="sf-muted">Not verified live: {plan.unverified.join('; ')}</span>}
-      <div className="sf-card-actions">
-        {plan.plan && <Btn onClick={() => setReading(true)}>Open plan</Btn>}
-        {!job.seen && <Btn onClick={() => act(() => call('/agents/seen', { id: job.id }))}>Stop here</Btn>}
-        <Btn look="primary" onClick={goOn} busyText="Starting…">
-          Write and run the tests
-        </Btn>
-      </div>
-      {reading && <PlanSheet job={job} onClose={() => setReading(false)} />}
-    </section>
   )
 }
 
@@ -390,7 +291,14 @@ const ShipSheet = ({ project, job, act, onClose }: { project: string; job: JobVi
 const GateB = ({ project, job, jobs, channel, act }: { project: string; job: JobView; jobs: readonly JobView[]; channel: string | null; act: Act }) => {
   const run = parseE2eRun(job.result)
   const [shipping, setShipping] = useState(false)
+  const [reading, setReading] = useState(false)
+  const keep = `job:${job.id}`
+  const questions = [...new Set([...(run?.plan?.questions ?? []), ...(run?.questions ?? [])])]
+  const [, setAnswers] = useState(0)
   if (!run) return null
+  const testids = run.plan?.testids ?? []
+  const answers = answersOf(keep, questions)
+  const again = () => act(() => requestJob(project, { kind: 'e2e-run', subject: project, input: { from: job.id, answers } }))
   return (
     <section className="sf-card sf-e2e" aria-label="Gate B: the E2E run">
       <div className="sf-section-head">
@@ -423,20 +331,40 @@ const GateB = ({ project, job, jobs, channel, act }: { project: string; job: Job
           ))}
         </ul>
       )}
-      {run.questions.length > 0 && (
-        <ol className="sf-e2e-questions">
-          {run.questions.map((question) => (
-            <Question key={question} item={`job:${job.id}`} question={question} jobs={jobs} channel={channel} act={act} project={project} />
-          ))}
-        </ol>
+      {testids.length > 0 && (
+        <>
+          <span className="sf-muted">Blocked testids become a request on the feature PR's review, not an edit by this job.</span>
+          <ul className="sf-group">
+            {testids.map((testid, index) => (
+              <Testid key={`${testid.element}-${index}`} ask={testid} index={index} job={job} act={act} />
+            ))}
+          </ul>
+        </>
+      )}
+      {questions.length > 0 && (
+        <>
+          <b>Claude asks ({questions.length}):</b>
+          <ol className="sf-e2e-questions">
+            {questions.map((question) => (
+              <Question key={question} item={keep} question={question} jobs={jobs} channel={channel} act={act} project={project} onAnswer={() => setAnswers((times) => times + 1)} />
+            ))}
+          </ol>
+        </>
       )}
       <div className="sf-card-actions">
         <span className="sf-muted">After the bugs:</span>
+        {run.plan?.plan && <Btn onClick={() => setReading(true)}>Open plan</Btn>}
+        {answers !== '' && (
+          <Btn title="Plans, writes and runs the suite in CI again, with your answers. Nothing else starts it." onClick={again} busyText="Starting…">
+            Run again with my answers
+          </Btn>
+        )}
         {!job.seen && <Btn onClick={() => act(() => call('/agents/seen', { id: job.id }))}>Stop here</Btn>}
         <Btn look="primary" onClick={() => setShipping(true)}>
           Ship…
         </Btn>
       </div>
+      {reading && <PlanSheet job={job} onClose={() => setReading(false)} />}
       {shipping && <ShipSheet project={project} job={job} act={act} onClose={() => setShipping(false)} />}
     </section>
   )
@@ -470,7 +398,7 @@ const Shipped = ({ job, jobs }: { job: JobView; jobs: readonly JobView[] }) => {
   )
 }
 
-export const FeatureE2e = ({ project, item, jobs, channel, act, saved }: { project: string; item: string; jobs: readonly JobView[]; channel: string | null; act: Act; saved: () => Promise<void> }) => {
+export const FeatureE2e = ({ project, jobs, channel, act, saved }: { project: string; jobs: readonly JobView[]; channel: string | null; act: Act; saved: () => Promise<void> }) => {
   const flow = e2eFlowOf(jobs, project)
   if (!flow) return null
   const { job } = flow
@@ -481,6 +409,7 @@ export const FeatureE2e = ({ project, item, jobs, channel, act, saved }: { proje
           <h3>{job.title}</h3>
           <span className="sf-muted">{flow.phase === 'working' ? (job.state === 'queued' ? 'waiting for its turn' : (job.steps?.find((step) => step.state === 'now')?.label ?? 'working…')) : job.summary}</span>
         </div>
+        {flow.phase === 'working' && <p className="sf-muted">Plans, writes and runs the suite in CI on demo, then stops at the results. Nothing goes to main, Linear or Slack until you say so there.</p>}
         <div className="sf-card-actions">
           <Btn look="ghost" onClick={() => openRun(`job:${job.id}`)}>
             {flow.phase === 'working' ? 'Watch' : 'Details'}
@@ -489,7 +418,6 @@ export const FeatureE2e = ({ project, item, jobs, channel, act, saved }: { proje
         </div>
       </section>
     )
-  if (flow.phase === 'gate-a') return <GateA project={project} item={item} job={job} jobs={jobs} channel={channel} act={act} />
   if (flow.phase === 'gate-b') return <GateB project={project} job={job} jobs={jobs} channel={channel} act={act} />
   return <Shipped job={job} jobs={jobs} />
 }

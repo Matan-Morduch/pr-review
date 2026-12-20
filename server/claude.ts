@@ -72,7 +72,7 @@ export const REMOTE_PATH = /^\/[A-Za-z0-9._/-]+$/
 export const CLAUDE_MODEL = 'claude-opus-5-5'
 const MODEL = /^claude-[a-z0-9.-]{1,60}$/
 const SENDS_SLACK = new Set(['job:handover', 'job:ask', 'work:investigate', 'work:close', 'work:reply', 'hand-over-dm'])
-const READS_DESIGNS = new Set(['work:design', 'work:check', 'job:e2e-plan', 'job:e2e-run', 'job:e2e-ship'])
+const READS_DESIGNS = new Set(['work:design', 'work:check', 'job:e2e-run', 'job:e2e-ship'])
 const PRIVACY_PLUGIN_OFF = `--settings '{"enabledPlugins":{"cc-plugin-privacy@builtin":false}}' `
 
 export const mergeQueueRun = (prompt: string, target: { cwd: string; sessionId: string }, host: string, policy: 'merge-judge' | 'merge-fix' | 'merge-checks'): RunRequest => ({

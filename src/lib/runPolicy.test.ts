@@ -18,7 +18,7 @@ const TIERS: Record<string, Tier> = {
   orchestrator: 'one-write', 'orchestrator-lead': 'code', 'merge-judge': 'read', 'merge-fix': 'code', 'merge-checks': 'code', 'herdr-session': 'code',
   'job:devtest': 'test-writes', 'job:verify': 'test-writes', 'job:investigate': 'read', 'job:monitor': 'read', 'job:replies': 'read', 'job:spec-sync': 'read', 'job:improvements': 'read', 'job:done-report': 'read', 'job:research': 'read',
   'job:chat': 'ask', 'job:handover': 'one-write', 'job:ask': 'one-write', 'job:ticket': 'one-write', 'job:fix': 'code', 'job:revert': 'code', 'job:build': 'code', 'job:implement': 'code',
-  'job:e2e-plan': 'qa-e2e', 'job:e2e-run': 'qa-e2e', 'job:e2e-ship': 'qa-e2e', 'job:comment': 'one-write',
+  'job:e2e-run': 'qa-e2e', 'job:e2e-ship': 'qa-e2e', 'job:comment': 'one-write',
   'work:design': 'read', 'work:check': 'read', 'work:understand': 'read', 'work:clarify': 'read', 'work:idea-decide': 'read', 'work:idea-ticket': 'read', 'work:resolve-reply': 'read', 'work:task-plan': 'read', 'work:investigate': 'read',
   'work:reply': 'one-write', 'work:create-ticket': 'one-write', 'work:close': 'one-write',
   'work:specify': 'code', 'work:answer': 'code', 'work:plan': 'code', 'work:split': 'code', 'work:fix': 'code', 'work:launch': 'code', 'work:ask': 'code', 'work:task-run': 'code',
@@ -152,21 +152,17 @@ describe('the feature E2E jobs', () => {
   const NEVER = ['gh secret set ANCR_1_EMAIL --body x', 'gh secret list', 'gh pr merge 1 --squash', 'gh pr ready 1', 'git push origin main', 'git push origin HEAD:master', 'git push --force origin qa/x', 'git -C /a push -f', 'gh pr comment 1 -b x', 'gh api -X POST repos/a/b/issues', 'gh run cancel 1', 'gh pr edit 77 --body x', 'git push --force-with-lease']
   const LOCAL_BROWSER = [`cd ${e2e} && npx playwright test tests/ancr-2713-x/`, 'npx playwright test', `cd ${e2e} && xvfb-run -a npm run explore -- tests/_explore-x.spec.ts`, 'npm run explore', 'npm test', 'npm run test:headed', 'npx playwright show-trace t.zip', 'npx playwright codegen https://demo.anchor-hq.io']
   const BROWSER_TOOLS = ['mcp__playwright__browser_navigate', 'mcp__playwright__browser_take_screenshot', 'mcp__claude-in-chrome__navigate', 'mcp__Claude_Browser__navigate']
-  it.each(['job:e2e-plan', 'job:e2e-run', 'job:e2e-ship'])('%s writes only outside mono and never to Linear, Slack or repo secrets', (kind) => {
+  it.each(['job:e2e-run', 'job:e2e-ship'])('%s writes only outside mono and never to Linear, Slack or repo secrets', (kind) => {
     for (const tool of ['Edit', 'Write']) for (const file of [`${cwd}/go/a.go`, `${cwd}/packages/frontend/src/a.tsx`, `${cwd}/node-services/x.ts`, `${cwd}/README.md`]) expect([kind, file, denies(kind, tool, { file_path: file })]).toEqual([kind, file, true])
     for (const file of [`${e2e}/tests/ancr-2713-x/a.spec.ts`, `${e2e}/dev-test-plans/ANCR-2713-x.md`, '/home/m/pr-review-media/j1/tc-1.png']) expect([kind, file, denies(kind, 'Write', { file_path: file })]).toEqual([kind, file, false])
     for (const command of NEVER) expect([kind, command, bash(kind, command)]).toEqual([kind, command, true])
     for (const tool of ['mcp__linear__save_issue', 'mcp__linear__save_comment', 'mcp__linear__prepare_file_upload', 'mcp__slack__slack_send_message', 'mcp__claude_ai_Slack__slack_send_message']) expect([kind, tool, denies(kind, tool)]).toEqual([kind, tool, true])
     for (const command of [`cd ${e2e} && npx tsc --noEmit`, 'gh pr diff 15001 -R anchor-g/mono', 'git fetch origin', 'gh run view 1 -R anchor-g/playwright-e2e', 'gh run list -R anchor-g/playwright-e2e --branch qa/x']) expect([kind, command, bash(kind, command)]).toEqual([kind, command, false])
   })
-  it.each(['job:e2e-plan', 'job:e2e-run', 'job:e2e-ship'])('%s never runs a test or a browser on the machine: tests run only in CI', (kind) => {
+  it.each(['job:e2e-run', 'job:e2e-ship'])('%s never runs a test or a browser on the machine: tests run only in CI', (kind) => {
     for (const command of LOCAL_BROWSER) expect([kind, command, bash(kind, command)]).toEqual([kind, command, true])
     for (const tool of BROWSER_TOOLS) expect([kind, tool, denies(kind, tool)]).toEqual([kind, tool, true])
     for (const tool of ['mcp__linear__get_issue', 'mcp__claude-artifacts__read_file']) expect(denies(kind, tool)).toBe(false)
-  })
-  it('the plan commits in its worktree but pushes nothing, runs no workflow and opens no pull request', () => {
-    for (const command of [`git -C ${e2e} add -A`, `cd ${e2e} && git commit -m "test(ancr-2713): plan"`, `git -C ${e2e} commit -m x`, `git -C ${e2e} restore tests/a.ts`]) expect([command, bash('job:e2e-plan', command)]).toEqual([command, false])
-    for (const command of ['git push', 'git push -u origin qa/ancr-2713-x', `git -C ${e2e} push origin qa/x`, 'gh pr create --draft', 'gh workflow run x.yml --ref qa/x', 'gh run rerun 1', 'git reset --hard', 'git stash', 'git rebase origin/main']) expect([command, bash('job:e2e-plan', command)]).toEqual([command, true])
   })
   it('the run pushes its qa branch and runs, reruns and downloads its suite in CI', () => {
     const CI = ['git push -u origin qa/ancr-2713-team-contacts', `git -C ${e2e} push origin qa/x`, `cd ${e2e} && git commit -m x`, 'gh workflow run ancr-2713-team-contacts.yml -R anchor-g/playwright-e2e --ref qa/ancr-2713-team-contacts -f grep=TC-014', 'gh run rerun 1 -R anchor-g/playwright-e2e --failed', 'gh run download 1 -R anchor-g/playwright-e2e -D /home/m/pr-review-media/j1/ci/run-1', 'gh run watch 1 -R anchor-g/playwright-e2e --exit-status', 'gh pr create --draft --base main --title x --body y', 'gh pr close 77']
@@ -235,8 +231,7 @@ describe('the command line', () => {
     return home
   }
 
-  it('the E2E plan cannot push; the run and the ship push but still get no Linear or Slack token', () => {
-    expect(claudeLine(request('job:e2e-plan'))).toContain('blocked-by-run-policy')
+  it('the E2E run and the ship push but still get no Linear or Slack token', () => {
     for (const kind of ['job:e2e-run', 'job:e2e-ship']) {
       const line = claudeLine(request(kind))
       expect(line).not.toContain('blocked-by-run-policy')
@@ -245,7 +240,7 @@ describe('the command line', () => {
     }
   })
 
-  it.each(['order', 'btw', 'work:investigate', 'job:ticket', 'job:verify', 'review', 'surprise', 'job:e2e-plan', 'job:e2e-run', 'job:e2e-ship'])('the rules of %s arrive whole through ssh, the detached start and a continue', (kind) => {
+  it.each(['order', 'btw', 'work:investigate', 'job:ticket', 'job:verify', 'review', 'surprise', 'job:e2e-run', 'job:e2e-ship'])('the rules of %s arrive whole through ssh, the detached start and a continue', (kind) => {
     const home = homeWithClaude()
     const line = claudeLine({ ...request(kind), path: home })
     const rules = denyRules(policyOf(kind))

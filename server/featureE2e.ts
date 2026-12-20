@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { E2E_REMOTE, E2E_REPO, E2E_ROOT, type E2eReadiness, parseE2ePlan, parseE2eRun, pickE2eMachine, readinessOf, type ReadinessAnswer, testidRequestText } from '../src/hub/featureE2e.ts'
+import { E2E_REMOTE, E2E_REPO, E2E_ROOT, type E2eReadiness, parseE2eRun, pickE2eMachine, readinessOf, type ReadinessAnswer, testidRequestText } from '../src/hub/featureE2e.ts'
 import type { Job } from '../src/hub/jobs.ts'
 import { withQueuedRequest } from '../src/review/queuedRequest.ts'
 import type { ReviewState } from '../src/review/types.ts'
@@ -134,7 +134,7 @@ const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').slice(0, 400000
 process.stdout.write('\n@@RESULT@@' + JSON.stringify({ text }))
 `
 
-const planOf = (job: Job) => (job.kind === 'e2e-run' ? parseE2eRun(job.result)?.plan : parseE2ePlan(job.result)) ?? null
+const planOf = (job: Job) => (job.kind === 'e2e-run' ? (parseE2eRun(job.result)?.plan ?? null) : null)
 
 export const readE2ePlan = async (job: Job | undefined): Promise<{ text: string | null; file: string }> => {
   const file = job ? (planOf(job)?.plan ?? '') : ''

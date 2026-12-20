@@ -2,8 +2,9 @@ import { bugOutcome, type DevtestBug, type DevtestStep, type Media, parseDevtest
 import type { Job } from './jobs'
 import { type MachineLoad, recommendMachine } from './machinePick'
 
-// Feature E2E: the qa-feature-e2e skill cut at its three gates into three jobs. Each starts only from Matan's click.
-export const E2E_KINDS = ['e2e-plan', 'e2e-run', 'e2e-ship'] as const
+// Feature E2E: the qa-feature-e2e skill as two jobs, each started only by Matan's click. The run plans, writes and runs
+// in CI and stops at the results (gate B); the ship opens the draft (gate C).
+export const E2E_KINDS = ['e2e-run', 'e2e-ship'] as const
 export type E2eKind = (typeof E2E_KINDS)[number]
 export const isE2eKind = (kind: string): kind is E2eKind => (E2E_KINDS as readonly string[]).includes(kind)
 
@@ -37,7 +38,6 @@ const isAddress = (value: string) => HTTPS.test(value) && !LOCAL.test(value)
 const addressProblem = (value: string) => (LOCAL.test(value) ? 'The tests run in CI, which cannot reach a local stack: name an https address' : 'The target must be an https address')
 const PR_REF = /^[\w.-]+\/[\w.-]+#\d{1,7}$/
 const MACHINE = /^[A-Za-z0-9][\w.-]{0,39}$/
-const DESIGN = /^https:\/\/[^\s"'<>`]{1,400}$/
 const JOB_ID = /^[\w-]{1,60}$/
 
 export const prsOf = (text: string | undefined): string[] => (text ?? '').split(/[\s,]+/).filter(Boolean)
@@ -45,12 +45,10 @@ export const prsOf = (text: string | undefined): string[] => (text ?? '').split(
 // What a click may ask for; null when it is fine. The server refuses the rest.
 export const e2eInputProblem = (kind: E2eKind, input: Record<string, string>): string | null => {
   if (input.target !== undefined && !isAddress(input.target)) return addressProblem(input.target)
-  if (input.api && !isAddress(input.api)) return addressProblem(input.api).replace('The target', 'The API address')
   const prs = prsOf(input.prs)
   if (prs.length === 0 || prs.length > 40 || !prs.every((pr) => PR_REF.test(pr))) return 'Name the pull requests of the feature as owner/repo#number'
   if (input.machine && !MACHINE.test(input.machine)) return 'Unknown machine'
-  if (input.design && !DESIGN.test(input.design)) return 'The design handoff must be a link'
-  if (kind !== 'e2e-plan' && input.withPlan !== 'yes' && !JOB_ID.test(input.from ?? '')) return 'Name the plan this goes on from'
+  if ((kind === 'e2e-ship' || input.from !== undefined) && !JOB_ID.test(input.from ?? '')) return 'Name the run this goes on from'
   return null
 }
 
@@ -72,7 +70,7 @@ const isDemo = (url: string) => url.replace(/\/$/, '') === DEMO_URL
 const targetRule = (input: Record<string, string>): string => {
   const url = input.target || DEMO_URL
   if (isDemo(url)) return `Target: demo (${DEMO_URL})${input.why ? `, known from the app: ${input.why}` : ''}. This answers the skill's question whether the feature is on demo: yes.`
-  return `Target: ${url}, not demo. This answers the skill's question whether the feature is on demo: no. The CI lane runs the specs against it: set BASE_URL: ${url}${input.api ? ` and API_URL: ${input.api}` : ''} in the env of its test step, and write new specs so they read BASE_URL and API_URL. Record the target in the plan's Prerequisites.`
+  return `Target: ${url}, not demo. This answers the skill's question whether the feature is on demo: no. The CI lane runs the specs against it: set BASE_URL: ${url} in the env of its test step, and write new specs so they read BASE_URL. When the specs need an API address that is not demo's, put that into "questions". Record the target in the plan's Prerequisites.`
 }
 
 const NO_BROWSER =
@@ -87,16 +85,12 @@ const preamble = (ticket: string, input: Record<string, string>, args: string): 
     NO_BROWSER,
     targetRule(input),
     `Code to read: the project's pull requests ${prsOf(input.prs).join(', ')}. Read each with gh pr view <number> -R <owner/repo> and gh pr diff <number> -R <owner/repo>. Not origin/main..HEAD or any diff of this checkout: it is not the feature branch, and mono's default branch is master.`,
-    input.design
-      ? `Design handoff: ${input.design}. Read it with your claude.ai artifact tools as the skill says. When it cannot be read, say so in "questions" and go on from the ticket.`
-      : 'Design handoff: the app knows of none. Look on the ticket and its parent as the skill says; when there is none, say so in "questions" and go on from the ticket.',
+    'Design handoff: the app passes none. Find it on the ticket and its parent as the skill says and read it with your claude.ai artifact tools; when there is none, or it cannot be read, put that into "questions" and go on from the ticket.',
     'Linear and Slack: read only. Never create or change a ticket, comment, attachment or message, and never run gh secret.',
   )
 
 const NO_EXPLORE =
   'Skip the live explore pass (Phase 5.5): there is no browser here. Build every selector from what is written down instead: the ticket, the design handoff, the project\'s pull requests and their diffs, the testid enums in mono (grep for the data-testid and the TestIds enum of each surface) and the shared selector registry tests/lib/selectors/ in the E2E worktree, registry first. Write the plan\'s selectors section as "## Selectors (from code, verified on the first CI run)", mark every selector there "from code, verified on the first CI run", answer "verified": false for each suite, and list in "unverified" what the code leaves open.'
-
-const LOCAL_ONLY = 'Commit on the branch in the worktree only (one commit per logical step, test(ancr-…): …). No push and no pull request: the app shows your JSON as gate cards and Matan decides in the app.'
 
 const ciLane = (input: Record<string, string>): string => {
   const branch = input.branch ?? 'qa/…'
@@ -118,30 +112,19 @@ const pictures = (dir: string) =>
   `Pictures for the app: copy the screenshot of every failed case, and its video when it has one, from the downloaded CI results into ${dir} itself (not a subfolder), plus any screenshot a bug's steps need. Short file names such as tc-014.png; keep each video under 20 MB. Name them in the JSON by file name only.`
 
 export const e2ePrompt = (kind: E2eKind, ticket: string, input: Record<string, string>, limits: string): string => {
-  if (kind === 'e2e-plan')
-    return lines(
-      preamble(ticket, input, ' --plan-only'),
-      'Do Phase 0 and Phase 1, then stop at gate A. The clarifying questions of Phase 1 step 3 are not asked: put each into "questions", mark the cases that hang on it open-question, and go on with the plan.',
-      NO_EXPLORE,
-      LOCAL_ONLY,
-      limits,
-      ENDING(E2E_PLAN_SHAPE),
-    )
   if (kind === 'e2e-run')
     return lines(
-      preamble(ticket, input, input.withPlan === 'yes' ? '' : ' --from=spec'),
-      input.withPlan === 'yes'
-        ? 'Matan chose to go through triage in one run, so gate A is waived: plan (Phase 1, its questions collected into "questions" as open questions), then write the specs and run and triage them in CI (Phases 2 and 3).'
-        : 'Matan approved the plan at gate A. Write the specs and run and triage them in CI (Phases 2 and 3).',
-      input.withPlan === 'yes' ? NO_EXPLORE : '',
-      input.answers ? `Matan's answers to the plan's questions, which bind the plan and the specs:\n${input.answers}` : '',
+      preamble(ticket, input, ''),
+      'Gate A is waived: Matan reads the plan with the results. Plan (Phases 0 and 1): the clarifying questions of Phase 1 step 3 are not asked; put each into "questions", mark the cases that hang on it open-question, and go on. Then write the specs and run and triage them in CI (Phases 2 and 3).',
+      NO_EXPLORE,
+      input.answers ? `This is a run again: Matan answered questions of the last run. His answers bind the plan and the specs: update the plan file and the specs to follow them, drop those questions, and run the suite in CI again.\n${input.answers}` : '',
       'The selectors come from the code, so the first CI run is what verifies them: a selector that fails there is a test bug to fix, not a product bug. Mark the plan\'s selectors verified once a CI run passed them.',
       ciLane(input),
       ciLoop(input),
       'Stop at gate B: do not file anything in Linear and do not report bugs anywhere. Every product bug comes back as a draft in "bugs"; Matan files, edits or drops each one in the app. A spec question goes into "questions".',
       pictures(input.mediaDir ?? '~/pr-review-media/run'),
       'Commit on the branch (one commit per logical step, test(ancr-…): …) and push only that branch. Open no pull request, except the draft that CI may need, closed again: the app shows your JSON as the gate B card and Matan decides in the app.',
-      input.withPlan === 'yes' ? `Because this run also planned, put every field of the plan into the same JSON as well: ${E2E_PLAN_SHAPE}` : '',
+      `Because this run also planned, put every field of the plan into the same JSON as well, its "questions" and the run's in one list: ${E2E_PLAN_SHAPE}`,
       limits,
       ENDING(E2E_RUN_SHAPE),
     )
@@ -303,7 +286,7 @@ export const parseE2eRun = (result: Record<string, unknown> | null): E2eRun | nu
     flakyCases: list(result.flakyCases).map((entry) => ({ tc: text(entry.tc), title: text(entry.title), note: text(entry.note) })).filter((entry) => entry.tc || entry.title),
     questions: texts(result.questions),
     summary: text(result.summary),
-    plan: result.suites !== undefined ? parseE2ePlan(result) : null,
+    plan: parseE2ePlan(result),
     ciRuns,
     ciUrl: ciRuns.at(-1)?.url ?? '',
   }
@@ -332,10 +315,6 @@ const plural = (amount: number, word: string) => `${amount} ${word}${amount === 
 export const prNumberOf = (url: string): string => /\/pull\/(\d+)$/.exec(url)?.[1] ?? ''
 
 export const e2eSummary = (job: Pick<Job, 'kind' | 'result'>): string => {
-  if (job.kind === 'e2e-plan') {
-    const plan = parseE2ePlan(job.result)
-    return plan ? [`${plural(plan.cases, 'case')} in ${plural(plan.suites.length, 'suite')}`, `${plan.blocked.length} blocked`, plural(plan.questions.length, 'question')].join(' · ') : 'finished, but the plan could not be read; open it'
-  }
   if (job.kind === 'e2e-run') {
     const run = parseE2eRun(job.result)
     return run ? [`${run.passed} pass`, plural(run.productBugs, 'product bug'), `${run.flaky} flaky`].join(' · ') : 'finished, but the run could not be read; open it'
@@ -347,30 +326,27 @@ export const e2eSummary = (job: Pick<Job, 'kind' | 'result'>): string => {
 
 type FlowJob = Pick<Job, 'id' | 'ticket' | 'kind' | 'state' | 'stopped' | 'result' | 'input' | 'createdAt' | 'finishedAt' | 'seen'>
 
-export type E2ePhase = 'working' | 'failed' | 'stopped' | 'gate-a' | 'gate-b' | 'shipped'
+export type E2ePhase = 'working' | 'failed' | 'stopped' | 'gate-b' | 'shipped'
 
 export interface E2eFlow<J extends FlowJob> {
   phase: E2ePhase
   job: J
-  plan: J | null
   run: J | null
   ship: J | null
 }
 
 const lastDone = <J extends FlowJob>(jobs: readonly J[], kind: E2eKind): J | null => jobs.findLast((job) => job.kind === kind && job.state === 'done' && !job.stopped) ?? null
 
-// The last job of the project's suite decides where it stands; the gate cards read the last finished job of each kind.
+// The last job of the project's suite decides where it stands; the cards read the last finished job of each kind.
 export const e2eFlowOf = <J extends FlowJob>(all: readonly J[], ticket: string): E2eFlow<J> | null => {
   const jobs = all.filter((job) => job.ticket === ticket && isE2eKind(job.kind))
   const job = jobs.at(-1)
   if (!job) return null
-  const run = lastDone(jobs, 'e2e-run')
-  const plan = run?.input.withPlan === 'yes' && (lastDone(jobs, 'e2e-plan')?.createdAt ?? '') < run.createdAt ? null : lastDone(jobs, 'e2e-plan')
-  const parts = { job, plan, run, ship: lastDone(jobs, 'e2e-ship') }
+  const parts = { job, run: lastDone(jobs, 'e2e-run'), ship: lastDone(jobs, 'e2e-ship') }
   if (job.state === 'queued' || job.state === 'running') return { phase: 'working', ...parts }
   if (job.stopped) return { phase: 'stopped', ...parts }
   if (job.state === 'failed') return { phase: 'failed', ...parts }
-  return { phase: job.kind === 'e2e-plan' ? 'gate-a' : job.kind === 'e2e-run' ? 'gate-b' : 'shipped', ...parts }
+  return { phase: job.kind === 'e2e-run' ? 'gate-b' : 'shipped', ...parts }
 }
 
 // After a green dev test of the whole feature, until a suite was started after it.
@@ -394,6 +370,27 @@ export const e2eTargetOf = ({ prs, onDemo, testedAfterMerge }: { prs: readonly {
   if (merged && testedAfterMerge) return { known: true, url: DEMO_URL, why: 'the dev test ran on demo after the last merge' }
   return { known: false, url: DEMO_URL, why: merged ? 'the app does not know whether every PR reached demo' : 'not every PR is merged' }
 }
+
+// The Run button needs you only for what the app cannot fill in: an address when it does not know the feature is on demo,
+// and why no machine is ready. null: it starts at once.
+export interface E2eStartNeeds {
+  target: string | null
+  machine: string | null
+}
+
+// The readiness of the machine the run would get, or why it could not be checked.
+export const e2eMachineNeed = (readiness: (E2eReadiness & { machine: string }) | string): string | null => (typeof readiness === 'string' ? readiness : readiness.ready ? null : `${readiness.machine}: ${readiness.problems.join(', ')}`)
+
+export const e2eStartNeeds = ({ target, readiness }: { target: E2eTarget; readiness: (E2eReadiness & { machine: string }) | string }): E2eStartNeeds | null => {
+  const machine = e2eMachineNeed(readiness)
+  return target.known && machine === null ? null : { target: target.known ? null : target.why, machine }
+}
+
+export const e2eStartInput = ({ target, url, prs }: { target: E2eTarget; url: string; prs: readonly string[] }): Record<string, string> => ({
+  target: target.known ? target.url : url.trim(),
+  why: target.known ? target.why : 'given by Matan',
+  prs: prs.join(' '),
+})
 
 export const testidRequestText = (ask: TestidAsk, ticket: string): string =>
   [
