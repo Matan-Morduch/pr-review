@@ -1,5 +1,6 @@
 import type { TimelineItem } from '../lib/timeline'
 import { SESSION_IN_USE } from '../review/sendReview'
+import { discussedAsks } from '../review/discussedAsk'
 import { openAsks } from '../review/threads'
 import { openCycle, type ReviewState } from '../review/types'
 import { endOf } from './prOver'
@@ -91,6 +92,7 @@ export const prFactsOf = (input: PrFactsInput): PrFacts => {
     // Once you approved it, how to read it no longer matters.
     orderFailed: !busy && !inUse && !sections && orderEnd && !approved && !queued ? { error: orderEnd } : null,
     questions: openAsks(review),
+    questionsDiscussed: discussedAsks(review),
     replies: unreadReplies(review),
     teammateChanges: pr.reviewDecision === 'APPROVED' ? [] : changeRequesters(input.timeline, pr.author.login),
     approval: !review.approval ? 'none' : approved ? 'current' : 'changed',

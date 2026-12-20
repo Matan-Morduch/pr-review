@@ -60,6 +60,14 @@ describe('the state of a PR', () => {
     expect(prState({ ...ready, mine: false }).primary).toMatchObject({ id: 'approve', label: 'Approve' })
   })
 
+  it('says a question you talked through is discussed, not untouched', () => {
+    const one = prState({ ...quiet, questions: 1, questionsDiscussed: 1 })
+    expect([one.id, one.label, one.sub, one.primary?.label]).toEqual(['question', 'Question discussed, not answered', 'You talked it through · the answer goes with Send review', 'Answer (1)'])
+    const both = prState({ ...quiet, questions: 3, questionsDiscussed: 1 })
+    expect([both.label, both.sub]).toEqual(['Questions from Claude', '2 to answer · 1 discussed, not sent · Claude changed nothing for them and waits'])
+    expect(prState({ ...quiet, questions: 2, questionsDiscussed: 2 }).label).toBe('2 questions discussed, not answered')
+  })
+
   it('asks for a session only when something needs one', () => {
     expect(prState({ ...quiet, order: null, hasSession: false })).toMatchObject({ id: 'no-order', notes: [] })
   })

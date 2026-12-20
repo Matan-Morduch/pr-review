@@ -94,6 +94,7 @@ export interface PrFacts {
   parentMerged?: { pr: string; parent: string; parentNumber: number; base: string; restacking?: boolean } | null
   orderFailed?: { error: string } | null
   questions: number
+  questionsDiscussed?: number
   replies?: { done: number; total: number } | null
   teammateChanges?: string[]
   approval: 'none' | 'current' | 'changed'
@@ -135,6 +136,12 @@ type Candidate = Omit<PrState, 'notes'> & { noteOnly?: true }
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
 const minutes = (ms: number) => (ms < 60_000 ? `${Math.max(0, Math.floor(ms / 1000))} s` : `${Math.floor(ms / 60_000)} min`)
 const firstLine = (text: string) => text.split('\n')[0].trim()
+const questionWords = (open: number, discussed: number): { label: string; sub: string } => {
+  if (discussed === open) return { label: open === 1 ? 'Question discussed, not answered' : `${open} questions discussed, not answered`, sub: 'You talked it through · the answer goes with Send review' }
+  const waits = open === 1 ? 'Claude changed nothing for it and waits' : 'Claude changed nothing for them and waits'
+  if (discussed === 0) return { label: 'Question from Claude', sub: open === 1 ? waits : `${open} questions · ${waits}` }
+  return { label: 'Questions from Claude', sub: `${open - discussed} to answer · ${discussed} discussed, not sent · ${waits}` }
+}
 
 // Older entries of the order log start with "lost: ".
 export const orderErrorText = (error: string) => (error.startsWith('lost: ') ? 'The run ended without an answer' : error)
@@ -250,8 +257,7 @@ const open = (facts: PrFacts): Candidate[] => {
   }))
   add(facts.questions > 0, () => ({
     id: 'question',
-    label: 'Question from Claude',
-    sub: facts.questions === 1 ? 'Claude changed nothing for it and waits' : `${facts.questions} questions · Claude changed nothing for them and waits`,
+    ...questionWords(facts.questions, Math.min(facts.questionsDiscussed ?? 0, facts.questions)),
     shape: 'needs-you',
     primary: { id: 'answer', label: `Answer (${facts.questions})` },
     side: sendToo,
