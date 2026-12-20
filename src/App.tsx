@@ -1559,7 +1559,7 @@ export const App = () => {
         }),
       ), stepsOnScreen)
     : null
-  const mergeFormOpen = offer.review && answeringMerge && mergeEntry?.state === 'stopped'
+  const mergeFormOpen = offer.review && mergeEntry?.state === 'stopped' && (answeringMerge || Boolean(mergeEntry.decision))
   const nextStep = () => {
     if (stepsOnScreen) return markSectionViewed()
     switchTab('changes')
@@ -1803,7 +1803,7 @@ export const App = () => {
             </button>
           )}
           {mergeError && <div className="banner banner-error">{mergeError}</div>}
-          {mergeFormOpen && mergeEntry && <MergeAnswer note={mergeEntry.lastFix ?? mergeEntry.note} onRetry={retryMerge} onClose={() => setAnsweringMerge(false)} />}
+          {mergeFormOpen && mergeEntry && <MergeAnswer note={mergeEntry.lastFix ?? mergeEntry.note} decision={mergeEntry.decision ?? null} onRetry={retryMerge} onCommitPastHook={(tree) => saying(merges.commitPastHook(ref, tree))} onClose={() => setAnsweringMerge(false)} />}
 
           {tab === 'changes' && !focus && offer.review && (
             <PreReviewNote

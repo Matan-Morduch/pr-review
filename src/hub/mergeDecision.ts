@@ -1,3 +1,4 @@
+import { HOOK_FIELDS, HOOK_STEPS, lastJson, QUESTION_FORMAT } from './mergeDecisions'
 export interface MergeFacts {
   state: 'open' | 'merged' | 'closed'
   draft: boolean
@@ -74,22 +75,28 @@ export const changeFingerprintInput = (files: { filename: string; status: string
     .join('\n\u0000')
 
 export interface FixAnswer {
-  result: 'pushed' | 'rerun' | 'stopped' | 'blocked'
+  result: 'pushed' | 'rerun' | 'stopped' | 'blocked' | 'hook-blocked'
   logicChanged: boolean
   summary: string
 }
 
-export const parseFixAnswer = (text: string): FixAnswer | null => {
+const RESULTS: readonly FixAnswer['result'][] = ['pushed', 'rerun', 'stopped', 'blocked', 'hook-blocked']
+
+const flatJson = (text: string): Record<string, unknown> | null => {
   const blocks = [...text.matchAll(/\{[^{}]*"result"[^{}]*\}/g)]
   const last = blocks[blocks.length - 1]?.[0]
   if (!last) return null
   try {
-    const parsed = JSON.parse(last) as Partial<FixAnswer>
-    if (parsed.result !== 'pushed' && parsed.result !== 'rerun' && parsed.result !== 'stopped' && parsed.result !== 'blocked') return null
-    return { result: parsed.result, logicChanged: parsed.logicChanged === true, summary: typeof parsed.summary === 'string' ? parsed.summary : '' }
+    return JSON.parse(last) as Record<string, unknown>
   } catch {
     return null
   }
+}
+
+export const parseFixAnswer = (text: string): FixAnswer | null => {
+  const parsed = lastJson(text, 'result') ?? flatJson(text)
+  if (!parsed || !RESULTS.includes(parsed.result as FixAnswer['result'])) return null
+  return { result: parsed.result as FixAnswer['result'], logicChanged: parsed.logicChanged === true, summary: typeof parsed.summary === 'string' ? parsed.summary : '' }
 }
 
 const reviewerAdds = (hint: string): string[] => (hint.trim() ? ['', `The reviewer adds: ${hint.trim().slice(0, 2000)}`] : [])
@@ -110,10 +117,13 @@ export const fixPrompt = (pr: { number: number; headRef: string; baseRef: string
     '   - a test fixture or a test helper both sides changed, when both changes can live together.',
     '4. Stop only when the resolution needs a decision about behaviour: choosing between two implementations of the same thing, changing the business logic of this PR or of the base, or changing what a test expects about behaviour. Also stop when the build or the unit tests of the touched packages fail after the merge and the failure is not a rename/signature follow-up from step 3. Also stop when a hook or a plugin refuses to let you read or edit a conflicted file: do not work around it. To stop: run `git merge --abort`, change nothing else, and answer `stopped` with the files and the decision that is needed.',
     '5. Otherwise commit the merge and push the branch (no force push).',
+    ...HOOK_STEPS.map((step) => `   ${step}`),
     '',
     'The reviewer is not watching. End your answer with exactly one JSON object on its own line:',
-    '{"result": "pushed" | "stopped" | "blocked", "logicChanged": true | false, "summary": "one or two sentences"}',
+    '{"result": "pushed" | "stopped" | "blocked" | "hook-blocked", "logicChanged": true | false, "summary": "one or two sentences"}',
     '`logicChanged` is true when anything you did changes the behaviour of the code this PR adds or changes.',
+    ...QUESTION_FORMAT,
+    `With \`hook-blocked\`, add: ${HOOK_FIELDS}.`,
   ].join('\n')
 
 export const checkFixPrompt = (pr: { number: number; headRef: string; baseRef: string }, attempt: number, hint = ''): string =>

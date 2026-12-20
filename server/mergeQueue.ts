@@ -9,6 +9,8 @@ import { hostOfPr } from './machines.ts'
 import { DATA_DIR, githubToken, HttpError, readJson, writeJson } from './store.ts'
 import { afterCheckFix, changeFingerprintInput, checkFixPrompt, fixPrompt, judgePrompt, MAX_CHECK_FIXES, type MergeFacts, nextMergeStep, parseFixAnswer, parseJudgeAnswer } from '../src/hub/mergeDecision.ts'
 import type { PrRef } from '../src/lib/prRef.ts'
+import { decisionOf, type HookDecision, type MergeDecision, noteOf } from '../src/hub/mergeDecisions.ts'
+import { commitPastHook, type HookCommitPlace, hookOfferOf } from './mergeHook.ts'
 
 const FILE = path.join(DATA_DIR, 'merge-queue.json')
 const CHECK_EVERY_MS = 60_000
@@ -33,6 +35,7 @@ export interface MergeEntry {
   judged?: { sha: string; logicChange: string } | null
   hint?: string
   lastFix?: string
+  decision?: MergeDecision | null
 }
 
 const keyOf = (ref: PrRef) => `${ref.owner}/${ref.repo}#${ref.number}`.toLowerCase()
@@ -200,13 +203,30 @@ export const afterMergeFix =
       ? { state: 'stopped', needsYou: true, note: `Claude could not merge the base branch in: ${result.slice(0, 200) || 'no answer'}` }
       : answer.result === 'blocked'
         ? { note: `the checkout is busy, trying again later. ${answer.summary}`.trim() }
-        : answer.result === 'stopped' || answer.logicChanged
+        : answer.result === 'stopped' || answer.result === 'hook-blocked' || answer.logicChanged
           ? { state: 'stopped', needsYou: true, note: `Claude stopped: merging the base branch in needs a decision from you. ${answer.summary}`.trim() }
           : { note: `Claude merged the base branch in. ${answer.summary}`.trim() }
-    void changeEntry(key, { ...change, fixing: null, lastFix: answer?.summary || undefined })
+    const stopped = change.state === 'stopped' && answer !== null
+    void (stopped ? decisionFor(ref, result) : Promise.resolve(null))
+      .then((decision) => changeEntry(key, { ...change, ...(decision ? { note: noteOf(decision) } : {}), decision, fixing: null, lastFix: answer?.summary || undefined }))
       .then(() => checkOne(key))
       .catch((error: unknown) => console.error(`[pr-review] ${key} merge queue`, error))
   }
+
+const placeOf = async (ref: PrRef): Promise<HookCommitPlace & { baseRef: string }> => {
+  const [{ pr }, review] = await Promise.all([loadPr(ref), readReview(ref)])
+  const target = (review?.target ?? null) as { cwd: string; worktree?: string | null } | null
+  if (!target) throw new HttpError(409, 'This PR has no checkout on a machine')
+  return { host: hostOfPr(ref), cwd: target.worktree || target.cwd, branch: pr.headRefName, baseRef: pr.baseRefName }
+}
+
+const decisionFor = async (ref: PrRef, result: string): Promise<MergeDecision | null> => {
+  const place = await placeOf(ref).catch(() => null)
+  const decision = decisionOf(result, place?.baseRef ?? 'the base branch')
+  if (decision?.kind !== 'hook') return decision
+  const offer = place ? await hookOfferOf(decision, place) : { commit: false as const, why: 'The app could not find the PR’s checkout to check the merge.' }
+  return { ...decision, offer }
+}
 
 const checkOne = async (key: string): Promise<void> => {
   const entry = (await readQueue()).find((candidate) => candidate.key === key)
@@ -351,10 +371,34 @@ export const retryMerge = async (ref: PrRef, body: Record<string, unknown>) => {
   if (!entry) throw new HttpError(404, 'This PR is not in the merge queue')
   if (entry.state === 'merged') throw new HttpError(409, 'It is merged already')
   const hint = typeof body.hint === 'string' ? body.hint.trim().slice(0, MAX_HINT) : ''
-  await changeEntry(key, { state: 'queued', needsYou: false, fixAttempts: 0, checkFixAttempts: 0, checkFixAt: null, fixing: null, hint, note: hint ? 'trying again with your note' : 'trying again' })
+  await changeEntry(key, { state: 'queued', needsYou: false, fixAttempts: 0, checkFixAttempts: 0, checkFixAt: null, fixing: null, hint, decision: null, note: hint ? 'trying again with your note' : 'trying again' })
   void checkOne(key).catch((error: unknown) => changeEntry(key, { note: `could not check: ${error instanceof Error ? error.message : String(error)}`.slice(0, 240) }))
   return listMergeQueue()
 }
+
+export const commitMergePastHook = async (ref: PrRef, body: Record<string, unknown>) => {
+  const key = keyOf(ref)
+  const entry = (await readQueue()).find((candidate) => candidate.key === key)
+  const decision = entry?.state === 'stopped' && entry.decision?.kind === 'hook' ? entry.decision : null
+  if (!decision) throw new HttpError(409, 'This merge is not stopped on a commit hook')
+  if (body.tree !== decision.tree) throw new HttpError(409, 'The stopped merge changed since this page loaded. Reload and look again.')
+  if (entry?.fixing || currentRun(key)?.status === 'running') throw new HttpError(409, 'Claude is working on this PR right now')
+  const place = await placeOf(ref)
+  if (place.baseRef !== decision.baseRef) throw new HttpError(409, `The PR now merges into ${place.baseRef}, not ${decision.baseRef}. Try again.`)
+  const answer = await commitPastHook(decision, place)
+  if (!answer.ok) {
+    await changeEntry(key, { decision: { ...decision, offer: { commit: false, why: answer.why } } })
+    throw new HttpError(409, answer.why)
+  }
+  events.note({ type: 'merge.hook-skipped', pr: key, where: 'github', text: hookSkippedText(ref, decision), url: `https://github.com/${ref.owner}/${ref.repo}/pull/${ref.number}`, data: { title: entry?.title ?? '', commit: answer.commit ?? '', hook: decision.hook, files: decision.paths.join(', ').slice(0, 400) } })
+  console.log(`[pr-review] ${key} merge queue: committed the merge past ${decision.hook} on your decision (${answer.commit ?? ''})`)
+  await changeEntry(key, { state: 'queued', needsYou: false, fixAttempts: 0, fixing: null, decision: null, hint: '', note: `you had the app commit the merge of ${decision.baseRef} past the commit hook${answer.moved ? '' : '; the checkout on the machine was left as it was'}` })
+  void checkOne(key).catch((error: unknown) => changeEntry(key, { note: `could not check: ${error instanceof Error ? error.message : String(error)}`.slice(0, 240) }))
+  return listMergeQueue()
+}
+
+const hookSkippedText = (ref: PrRef, decision: HookDecision) =>
+  `You had the app commit the merge of ${decision.baseRef} into #${ref.number} without the commit hooks. Skipped: ${decision.hook}, which failed on ${decision.paths.slice(0, 3).join(', ')}${decision.paths.length > 3 ? ` and ${decision.paths.length - 3} more` : ''}, files the merge brings in unchanged from ${decision.baseRef}. Claude reported: ${decision.summary}`.slice(0, 900)
 
 export const cancelMerge = async (ref: PrRef) => ({ entries: await changeQueue((entries) => entries.filter((entry) => entry.key !== keyOf(ref))) })
 
