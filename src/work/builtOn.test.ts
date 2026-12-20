@@ -29,13 +29,23 @@ describe('builtOn', () => {
 })
 
 describe('prMachineOf', () => {
+  const s6 = { machine: 'dev-vm', session: 'ancr-2713-s6' }
+
   it('prefers the build machine over a machine saved by itself for the project', () => {
-    expect(prMachineOf('homebox', 'dev-vm', false)).toBe('dev-vm')
+    expect(prMachineOf('homebox', s6, null)).toBe('dev-vm')
   })
 
-  it('keeps the saved machine when the PR has its own session there, or nothing was built', () => {
-    expect(prMachineOf('homebox', 'dev-vm', true)).toBe('homebox')
-    expect(prMachineOf('homebox', null, false)).toBe('homebox')
-    expect(prMachineOf(null, null, false)).toBeNull()
+  // The live #15405: a stale saved homebox and a session in the build checkout on dev-vm sent every order to homebox.
+  it('is the build machine while the PR session works in the build session checkout, whatever was saved', () => {
+    expect(prMachineOf('homebox', s6, { worktree: '/home/matanmorduch/pr-review-work/sessions/ancr-2713-s6' })).toBe('dev-vm')
+    expect(prMachineOf('homebox', s6, { worktree: '/Users/matan/pr-review-work/sessions/ancr-2713-s6/' })).toBe('dev-vm')
+  })
+
+  it('keeps the saved machine when the PR has its own session elsewhere, or nothing was built', () => {
+    expect(prMachineOf('homebox', s6, { worktree: '/home/matan/pr-review-worktrees/mono-15405' })).toBe('homebox')
+    expect(prMachineOf('homebox', s6, { worktree: '/home/matan/pr-review-worktrees/ancr-2713-s6' })).toBe('homebox')
+    expect(prMachineOf('homebox', s6, { worktree: '/home/matan/pr-review-work/sessions/ancr-2713-s66' })).toBe('homebox')
+    expect(prMachineOf('homebox', null, null)).toBe('homebox')
+    expect(prMachineOf(null, null, null)).toBeNull()
   })
 })

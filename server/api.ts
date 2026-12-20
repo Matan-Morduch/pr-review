@@ -65,7 +65,7 @@ import { formatPrRef, parsePrRef, type PrRef } from '../src/lib/prRef.ts'
 import { autoViewed, withKeysViewed } from '../src/lib/imports.ts'
 import { builderFindings } from '../src/lib/builderCheck.ts'
 import { checkAllVpns } from './vpn.ts'
-import { addMachine, hostOfPr, listMachines, machineLoads, machineOfProject, machineStatuses, removeMachine, setInvestigationMachine, setMachineSettings, setPrMachine, setProjectMachine } from './machines.ts'
+import { addMachine, hostOfPr, listMachines, machineById, machineLoads, machineOfProject, machineStatuses, pinPrMachine, removeMachine, setInvestigationMachine, setMachineSettings, setPrMachine, setProjectMachine } from './machines.ts'
 import { afterHandoff, afterOrchestrator, answerQuestion, isHandoffFollowUp, isOrchestratorFollowUp, listFromPr, relayOrchestratorAnswer, sendFromPr, orchestratorAction,
   sendOrchestratorHandoff, loadOrchestrator, orchestratorKey, requireTicket, runKeyOf, resetOrchestrator, runOrchestrator, stopOrchestrator } from './orchestrator.ts'
 import { afterRollout, automationNotices, dismissNotice, hideRollouts, isRolloutFollowUp, loadAutomation, pollNow, recheckRollouts, saveAutomationSettings, saveHold } from './automation.ts'
@@ -265,10 +265,10 @@ const upsertOrderEntry = (entry: Record<string, unknown>) =>
     return { entries: merged }
   })
 
-onFixOpenedPr(async ({ ticket, prUrl, worktree, sessionId, cwd }) => {
+onFixOpenedPr(async ({ ticket, prUrl, worktree, sessionId, cwd, machine: ranOn }) => {
   const ref = parsePrRef(prUrl, DEFAULT_REPO)
   if (!ref || !REMOTE_PATH.test(worktree) || worktree.includes('..') || !REMOTE_PATH.test(cwd)) return
-  const machine = await machineOfProject(ticket)
+  const machine = (ranOn ? await machineById(ranOn) : null) ?? (await machineOfProject(ticket))
   await serialized(reviewFile(ref), async () => {
     const before = (await readJson(reviewFile(ref))) as Partial<ReviewState> | null
     if (before?.target) return
@@ -297,6 +297,7 @@ onQueueNeedsSession(async (ref, headRef) => {
     const before = (await readJson(reviewFile(ref))) as Partial<ReviewState> | null
     if (before?.target) return before.target
     const target = { cwd: tree, worktree: tree, sessionId: randomUUID(), started: true }
+    await pinPrMachine(ref)
     await writeJson(reviewFile(ref), { ...emptyReview(), ...before, target, revision: (before?.revision ?? 0) + 1 })
     return target
   })
@@ -944,13 +945,15 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     return placeFor(requireRef(url)).then((outcome) => ({ outcome }))
   }
   if (url.pathname === '/review' && req.method === 'PUT') {
-    const file = reviewFile(requireRef(url))
+    const ref = requireRef(url)
+    const file = reviewFile(ref)
     const body = await requireJson(req)
     const sent = Number(url.searchParams.get('revision'))
     return serialized(file, async () => {
-      const stored = (await readJson(file)) as { revision?: number } | null
+      const stored = (await readJson(file)) as { revision?: number; target?: unknown } | null
       const current = stored?.revision ?? 0
       if (sent !== current) throw new HttpError(409, 'The review was changed elsewhere')
+      if (body.target && !stored?.target) await pinPrMachine(ref)
       await writeJson(file, { ...body, revision: current + 1 })
       return { revision: current + 1 }
     })

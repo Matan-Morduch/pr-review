@@ -52,4 +52,37 @@ describe('the machine of a PR a work built', () => {
       rmSync(path.join(dataDir, 'anchor-g__mono__15405.review.json'))
     }
   })
+
+  it('follows the build session checkout the PR page attached, over a stale saved machine (live #15405)', async () => {
+    write('machines.json', { machines: [{ id: 'homebox', name: 'homebox', host: 'matan@homebox' }], projects: { 'ANCR-2713': 'homebox' }, prs: { 'anchor-g/mono#15405': 'homebox' } })
+    const tree = '/home/matanmorduch/pr-review-work/sessions/ancr-2713-s6'
+    write('anchor-g__mono__15405.review.json', { target: { cwd: tree, worktree: tree, sessionId: '8c369128-b969-448a-bc95-c20d67d27a63', started: false } })
+    try {
+      expect(machines.hostOfPr(slicePr)).toBe('dev-vm')
+      expect((await machines.listMachines(slicePr)).prMachine).toBe('dev-vm')
+    } finally {
+      rmSync(path.join(dataDir, 'anchor-g__mono__15405.review.json'))
+    }
+  })
+
+  it('keeps the machine its checkout was found on once a session is attached', async () => {
+    write('machines.json', { machines: [{ id: 'homebox', name: 'homebox', host: 'matan@homebox' }], projects: { 'ANCR-2713': 'homebox' }, prs: { 'anchor-g/mono#15405': 'homebox' } })
+    expect(machines.hostOfPr(slicePr)).toBe('dev-vm')
+    await machines.pinPrMachine(slicePr)
+    const tree = '/home/matanmorduch/pr-review-worktrees/mono-15405'
+    write('anchor-g__mono__15405.review.json', { target: { cwd: tree, worktree: tree, sessionId: 's', started: false } })
+    try {
+      expect(machines.hostOfPr(slicePr)).toBe('dev-vm')
+      expect((await machines.listMachines(slicePr)).prMachine).toBe('dev-vm')
+    } finally {
+      rmSync(path.join(dataDir, 'anchor-g__mono__15405.review.json'))
+    }
+  })
+
+  it('pins a PR nothing built where it was saved, and an unsaved one on the default machine', async () => {
+    write('machines.json', { machines: [{ id: 'homebox', name: 'homebox', host: 'matan@homebox' }], projects: {}, prs: { 'anchor-g/mono#15000': 'homebox' } })
+    await machines.pinPrMachine(otherPr)
+    await machines.pinPrMachine({ owner: 'anchor-g', repo: 'mono', number: 14999 })
+    expect((await machines.placements()).prs).toMatchObject({ 'anchor-g/mono#15000': 'homebox', 'anchor-g/mono#14999': 'dev-vm' })
+  })
 })

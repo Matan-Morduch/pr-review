@@ -8,7 +8,7 @@ import { emptyReview, type ReviewState } from '../src/review/types.ts'
 import { currentRun, type OnFinish, type RunView, startRun } from './claude.ts'
 import { events } from './events.ts'
 import { loadHub, shownHub } from './hub.ts'
-import { hostOfPr } from './machines.ts'
+import { hostOfPr, pinPrMachine } from './machines.ts'
 import { serialized } from './serialized.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { createWorktree, listTargets } from './vm.ts'
@@ -107,6 +107,7 @@ const targetOf = async (ref: PrRef, branch: string): Promise<NonNullable<ReviewS
   return serialized(reviewFile(ref), async () => {
     const before = { ...emptyReview(), ...((await readJson(reviewFile(ref))) as Partial<ReviewState> | null) }
     if (before.target) return before.target
+    await pinPrMachine(ref)
     await writeJson(reviewFile(ref), { ...before, target: { ...target, started: true }, revision: (before.revision ?? 0) + 1 })
     return target
   })
