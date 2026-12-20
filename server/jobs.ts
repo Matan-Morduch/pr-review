@@ -53,6 +53,7 @@ export interface FixedPr {
   worktree: string
   sessionId: string
   cwd: string
+  machine?: string
 }
 
 let adoptFix: (fixed: FixedPr) => Promise<void> = async () => undefined
@@ -188,7 +189,7 @@ export const afterJob =
         const prUrl = job.result?.prUrl
         const worktree = job.result?.worktree
         if ((job.kind === 'fix' || job.kind === 'build' || job.kind === 'implement' || job.kind === 'revert') && typeof prUrl === 'string' && prUrl && typeof worktree === 'string' && worktree) {
-          await adoptFix({ ticket: job.ticket, prUrl, worktree, sessionId, cwd }).catch((error: unknown) => console.error(`[pr-review] the session of job ${id} could not be attached to its pull request`, error))
+          await adoptFix({ ticket: job.ticket, prUrl, worktree, sessionId, cwd, ...(job.machine ? { machine: job.machine } : {}) }).catch((error: unknown) => console.error(`[pr-review] the session of job ${id} could not be attached to its pull request`, error))
         }
       }
       if (await sendWaitingMessage(job)) return

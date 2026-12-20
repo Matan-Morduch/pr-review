@@ -100,18 +100,22 @@ export const builtOnOf = (ref: PrRef): BuiltOn | null => (`${ref.owner}/${ref.re
 
 const reviewFileOf = (ref: PrRef) => path.join(DATA_DIR, `${ref.owner}__${ref.repo}__${ref.number}.review.json`)
 
-const hasSessionNow = (ref: PrRef): boolean => {
+const sessionNow = (ref: PrRef): { worktree: string } | null => {
   try {
-    return Boolean((JSON.parse(readFileSync(reviewFileOf(ref), 'utf8')) as { target?: unknown } | null)?.target)
+    const target = (JSON.parse(readFileSync(reviewFileOf(ref), 'utf8')) as { target?: { worktree?: unknown; cwd?: unknown } | null } | null)?.target
+    if (!target) return null
+    return { worktree: typeof target.worktree === 'string' && target.worktree ? target.worktree : typeof target.cwd === 'string' ? target.cwd : '' }
   } catch {
-    return false
+    return null
   }
 }
 
-const prMachineIn = (stored: Pick<Stored, 'machines' | 'prs'>, ref: PrRef): string | null => {
-  const built = builtOnOf(ref)?.machine ?? null
-  return prMachineOf(stored.prs[prKey(ref)] ?? null, stored.machines.some((machine) => machine.id === built) ? built : null, hasSessionNow(ref))
+const knownBuilt = (stored: Pick<Stored, 'machines'>, ref: PrRef): BuiltOn | null => {
+  const built = builtOnOf(ref)
+  return built && stored.machines.some((machine) => machine.id === built.machine) ? built : null
 }
+
+const prMachineIn = (stored: Pick<Stored, 'machines' | 'prs'>, ref: PrRef): string | null => prMachineOf(stored.prs[prKey(ref)] ?? null, knownBuilt(stored, ref), sessionNow(ref))
 
 export const hostOfPr = (ref: PrRef): string => {
   const stored = readNow()
@@ -226,6 +230,12 @@ export const setPrMachine = async (ref: PrRef, body: Record<string, unknown>) =>
     return { ...before, prs: { ...before.prs, [prKey(ref)]: id } }
   })
   return view(stored, ref)
+}
+
+// Before a PR gets its Claude session: its checkout was looked up on the machine it has now, so that machine stays its own.
+export const pinPrMachine = async (ref: PrRef): Promise<string> => {
+  const stored = await change((before) => ({ ...before, prs: { ...before.prs, [prKey(ref)]: prMachineOf(before.prs[prKey(ref)] ?? null, knownBuilt(before, ref), null) ?? DEFAULT_MACHINE } }))
+  return stored.prs[prKey(ref)]
 }
 
 export const setProjectMachine = async (body: Record<string, unknown>) => {

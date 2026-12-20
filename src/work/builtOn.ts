@@ -24,8 +24,14 @@ export const builtOn = (owners: readonly SessionOwner[], pr: { number: number; b
   return latest ? { machine: latest.session.machine, session: latest.session.name, slice: latest.slice } : null
 }
 
-// A machine the PR was built on wins over one saved for it, unless the PR's own Claude session already lives somewhere.
-export const prMachineOf = (saved: string | null, built: string | null, hasSession: boolean): string | null => (hasSession ? saved : (built ?? saved))
+const inBuildCheckout = (worktree: string, session: string) => worktree.replace(/\/+$/, '').endsWith(`/pr-review-work/sessions/${session}`)
+
+// A machine the PR was built on wins over one saved for it, unless the PR's own Claude session already lives somewhere else.
+// A session in the build session's own checkout lives on the build machine, whatever an older save says.
+export const prMachineOf = (saved: string | null, built: Pick<BuiltOn, 'machine' | 'session'> | null, session: { worktree: string } | null): string | null => {
+  if (!session) return built?.machine ?? saved
+  return built && inBuildCheckout(session.worktree, built.session) ? built.machine : saved
+}
 
 export const ownersFrom = (raw: unknown): SessionOwner | null => {
   if (typeof raw !== 'object' || raw === null) return null
