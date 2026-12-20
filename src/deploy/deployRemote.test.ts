@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DEPLOY_SCRIPT, type DeployInput, type RemoteAnswer } from '../../server/deployRemote'
 
 let root = ''
-const env = () => ({ PATH: `${path.join(root, 'bin')}:${process.env.PATH}`, HOME: path.join(root, 'home'), GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.com' })
+const env = () => ({ PATH: `${path.join(root, 'bin')}:${process.env.PATH}`, HOME: path.join(root, 'home'), TMPDIR: path.join(root, 'tmp'), GH_LOG: path.join(root, 'gh.log'), GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.com' })
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', env: env() as NodeJS.ProcessEnv, stdio: ['ignore', 'pipe', 'pipe'] }).trim()
 const checkout = () => path.join(root, 'anchor-deployment')
 const origin = () => path.join(root, 'origin.git')
@@ -27,6 +27,11 @@ const FAKE_YARN = `#!/bin/bash
 echo "ARGS $(printf '%s|' "$@")"
 echo "TOKEN \${SLACK_REPORTER_TOKEN}"
 echo "Starting deploy!"
+if [[ " $* " != *" --dryRun "* ]] && ! gh auth status >/dev/null 2>&1; then
+  echo 'GitHub CLI (\`gh\`) is installed but not authenticated. Deploy uses it to dispatch the mono ai-service prompt-promote workflow.'
+  echo "Deploy Complete!"
+  exit 0
+fi
 if [[ " $* " == *" --dryRun "* ]]; then
   echo "Changelog:"
   echo "abcdef123456 a@b.c feat: one (#1)"
@@ -40,6 +45,33 @@ fi
 echo "Deploy Complete!"
 `
 
+// A stand-in for gh on the MacBook over ssh: with GH_TOKEN and its own default config, the keychain account fails
+// (the keychain is locked in ssh), so auth status passes only with GH_TOKEN and an empty config dir.
+const FAKE_GH = `#!/bin/bash
+config=unset
+if [ -n "$GH_CONFIG_DIR" ]; then if [ -z "$(ls -A "$GH_CONFIG_DIR")" ]; then config=empty; else config=used; fi; fi
+echo "GH $1 $2 config=$config dir=$GH_CONFIG_DIR token=\${GH_TOKEN:+set}" >> "$GH_LOG"
+if [ "$1 $2" = "auth status" ]; then
+  if [ -n "$GH_TOKEN" ] && [ -n "$GH_CONFIG_DIR" ]; then exit 0; fi
+  if [ -z "$GH_TOKEN" ] && [ "$FAKE_GH_LOGIN" = ok ]; then exit 0; fi
+  echo "X Failed to log in to github.com account matan (default)" >&2
+  exit 1
+fi
+if [ "$1" = api ]; then
+  if [ "$FAKE_GH_API" = fail ]; then echo "HTTP 403" >&2; exit 1; fi
+  echo 3
+fi
+`
+
+// A stand-in for zsh -lic: the login shell has the variables written in LOGIN_ENV_FILE.
+const FAKE_ZSH = `#!/bin/bash
+[ "$1" = "-lic" ] || exit 1
+set -a; . "$LOGIN_ENV_FILE"; set +a
+eval "$2"
+`
+
+const ghLog = () => (existsSync(path.join(root, 'gh.log')) ? readFileSync(path.join(root, 'gh.log'), 'utf8').trim().split('\n') : [])
+
 const run = (input: Partial<DeployInput> = {}, extra: Record<string, string> = {}) => {
   const full: DeployInput = { dir: checkout(), mode: 'dry', message: 'deploy anchor to production', force: false, check: [], shell: 'none', ...input }
   const out = execFileSync(process.execPath, ['-'], { encoding: 'utf8', input: `const INPUT = ${JSON.stringify(full)};\n${DEPLOY_SCRIPT}`, env: { ...env(), ...extra } as NodeJS.ProcessEnv })
@@ -51,8 +83,11 @@ beforeEach(() => {
   root = realpathSync(mkdtempSync(path.join(tmpdir(), 'deploy-remote-')))
   mkdirSync(path.join(root, 'bin'))
   mkdirSync(path.join(root, 'home'))
-  writeFileSync(path.join(root, 'bin', 'yarn'), FAKE_YARN)
-  chmodSync(path.join(root, 'bin', 'yarn'), 0o755)
+  mkdirSync(path.join(root, 'tmp'))
+  for (const [name, script] of [['yarn', FAKE_YARN], ['gh', FAKE_GH], ['zsh', FAKE_ZSH]]) {
+    writeFileSync(path.join(root, 'bin', name), script)
+    chmodSync(path.join(root, 'bin', name), 0o755)
+  }
   monoCommits.length = 0
   execFileSync('git', ['init', '-q', '-b', 'master', mono()])
   for (const name of ['one', 'two', 'three']) {
@@ -142,7 +177,7 @@ describe('the script that runs lifecycle on the deploy machine', { timeout: 30_0
   })
 
   it('after a deploy the new commit is in production and the checkout matches origin', () => {
-    const { output, answer } = run({ mode: 'deploy', check: [monoCommits[2]] }, { NEXT_IMAGE: monoCommits[2] })
+    const { output, answer } = run({ mode: 'deploy', check: [monoCommits[2]] }, { NEXT_IMAGE: monoCommits[2], GH_TOKEN: 'ghp_x' })
     expect(output).toContain('See the #production-status Slack channel')
     expect(answer.checks?.[monoCommits[2]]?.inProd).toBe(true)
     expect(answer.checks?.[monoCommits[2]]?.since).toMatch(/^\d{4}-\d{2}-\d{2}T/)
@@ -168,5 +203,67 @@ describe('the script that runs lifecycle on the deploy machine', { timeout: 30_0
 
   it('says so when there is no checkout', () => {
     expect(run({ dir: path.join(root, 'missing') }).answer.refused).toBe(`There is no git checkout at ${path.join(root, 'missing')}.`)
+  })
+})
+
+describe('gh and Slack for a real deploy', { timeout: 30_000 }, () => {
+  const loginShell = (vars: Record<string, string>) => {
+    const file = path.join(root, 'login.env')
+    writeFileSync(file, Object.entries({ PATH: env().PATH, ...vars }).map(([name, value]) => `${name}='${value}'`).join('\n') + '\n')
+    return { LOGIN_ENV_FILE: file }
+  }
+
+  it('with GH_TOKEN, gh gets an empty config of its own, removed afterwards, and the dry run says a deploy would pass', () => {
+    const { output, answer } = run({}, { GH_TOKEN: 'ghp_secret123' })
+    expect(answer.ready).toEqual({ ok: true, reason: null })
+    const calls = ghLog()
+    expect(calls.map((line) => line.split(' dir=')[0])).toEqual(['GH auth status config=empty', 'GH api repos/anchor-g/mono/actions/workflows config=empty'])
+    expect(calls.every((line) => line.endsWith('token=set'))).toBe(true)
+    const dir = /dir=(\S+)/.exec(calls[0])?.[1] ?? ''
+    expect(dir.startsWith(path.join(root, 'tmp', 'pr-review-gh-'))).toBe(true)
+    expect(existsSync(dir)).toBe(false)
+    expect(output).not.toContain('ghp_secret123')
+    expect(JSON.stringify(answer)).not.toContain('ghp_secret123')
+  })
+
+  it('without GH_TOKEN the gh config is left alone, and a gh that is not logged in means a deploy would fail', () => {
+    expect(run().answer.ready).toEqual({ ok: false, reason: 'gh auth status fails on this machine and GH_TOKEN is not set in its login shell.' })
+    expect(ghLog()).toEqual(['GH auth status config=unset dir= token='])
+    expect(run({}, { FAKE_GH_LOGIN: 'ok' }).answer.ready).toEqual({ ok: true, reason: null })
+  })
+
+  it('a token that cannot read GitHub Actions of anchor-g/mono means a deploy would fail', () => {
+    expect(run({}, { GH_TOKEN: 'ghp_x', FAKE_GH_API: 'fail' }).answer.ready).toEqual({ ok: false, reason: 'gh cannot read GitHub Actions of anchor-g/mono with its token (gh api repos/anchor-g/mono/actions/workflows fails).' })
+  })
+
+  it('says so when gh is not installed', () => {
+    rmSync(path.join(root, 'bin', 'gh'))
+    const { answer } = run({}, { PATH: `${path.join(root, 'bin')}:${path.dirname(process.execPath)}:/usr/bin:/bin` })
+    expect(answer.ready).toEqual({ ok: false, reason: 'gh is not installed on this machine.' })
+  })
+
+  it('in the login shell: GH_TOKEN comes from it, and a missing SLACK_REPORTER_TOKEN means a deploy would fail', () => {
+    expect(run({ shell: 'login-zsh' }, loginShell({ GH_TOKEN: 'ghp_login', SLACK_REPORTER_TOKEN: '' })).answer.ready).toEqual({ ok: false, reason: 'SLACK_REPORTER_TOKEN is not set in the login shell of this machine.' })
+    const { output, answer } = run({ shell: 'login-zsh' }, loginShell({ GH_TOKEN: 'ghp_login', SLACK_REPORTER_TOKEN: 'xoxb-1-2' }))
+    expect(answer.ready).toEqual({ ok: true, reason: null })
+    expect(output).toContain('TOKEN unused-in-a-dry-run')
+    expect(ghLog().at(-1)).toMatch(/config=empty .*token=set$/)
+  })
+
+  it('a real deploy with GH_TOKEN gets past lifecycle\'s gh check and pushes', () => {
+    const { output, answer } = run({ mode: 'deploy', shell: 'login-zsh' }, { NEXT_IMAGE: monoCommits[2], ...loginShell({ GH_TOKEN: 'ghp_login', SLACK_REPORTER_TOKEN: 'xoxb-1-2' }) })
+    expect(output).toContain('See the #production-status Slack channel')
+    expect(answer.ready).toBeUndefined()
+    expect(answer.after?.upstream).not.toBe(answer.fetched)
+    expect(ghLog()).toHaveLength(1)
+    expect(ghLog()[0]).toMatch(/^GH auth status config=empty .*token=set$/)
+  })
+
+  it('when lifecycle refuses for gh, the checkout and origin/production are as they were', () => {
+    const { output, answer } = run({ mode: 'deploy' })
+    expect(output).toContain('GitHub CLI (`gh`) is installed but not authenticated')
+    expect(answer.fetched).toMatch(/^[0-9a-f]{40}$/)
+    expect(answer.after?.upstream).toBe(answer.fetched)
+    expect(answer.after?.head).toBe(answer.before?.head)
   })
 })

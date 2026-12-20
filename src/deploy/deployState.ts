@@ -55,8 +55,17 @@ export interface DeployRecord {
   commits: PendingCommit[]
   result: DeployOutcome
   reason: string | null
+  // The checkout, origin/production and #production-updates are as they were: lifecycle stopped before it committed.
+  untouched: boolean
   warnings: string[]
   output: string
+}
+
+// What the last dry run's machine said about a real deploy getting past lifecycle's own checks (Slack token, gh).
+export interface Ready {
+  at: string
+  ok: boolean
+  reason: string | null
 }
 
 export interface DeployStore {
@@ -65,6 +74,7 @@ export interface DeployStore {
   forceList: ListRecord | null
   last: Attempt | null
   freeze: { on: boolean; at: string } | null
+  ready: Ready | null
   watched: Watched[]
   shipped: Shipped[]
   deploys: DeployRecord[]
@@ -131,6 +141,7 @@ const deployFrom = (raw: unknown): DeployRecord | null =>
         commits: commitsFrom(raw.commits),
         result: raw.result as DeployOutcome,
         reason: text(raw.reason) ? raw.reason : null,
+        untouched: raw.untouched === true,
         warnings: strings(raw.warnings),
         output: text(raw.output) ? raw.output : '',
       }
@@ -150,6 +161,8 @@ export const settingsFrom = (raw: unknown): DeploySettings | { problem: string }
   return { machine, path: folder }
 }
 
+const readyFrom = (raw: unknown): Ready | null => (isObject(raw) && text(raw.at) && typeof raw.ok === 'boolean' ? { at: raw.at, ok: raw.ok, reason: text(raw.reason) ? raw.reason : null } : null)
+
 export const readDeployStore = (raw: unknown): DeployStore => {
   const given = isObject(raw) ? raw : {}
   const settings = settingsFrom(given.settings)
@@ -160,6 +173,7 @@ export const readDeployStore = (raw: unknown): DeployStore => {
     forceList: listFrom(given.forceList),
     last: attemptFrom(given.last),
     freeze,
+    ready: readyFrom(given.ready),
     watched: many(given.watched, watchedFrom),
     shipped: many(given.shipped, shippedFrom),
     deploys: many(given.deploys, deployFrom),
@@ -197,12 +211,13 @@ export interface RemoteOutcome {
   checks: Record<string, Check>
   projects: readonly YoursProject[]
   repo: string
+  ready?: { ok: boolean; reason: string | null }
 }
 
 const recent = (at: string, now: string) => Date.parse(now) - Date.parse(at) < KEEP_MS
 
 export const afterRemote = (store: DeployStore, outcome: RemoteOutcome): DeployStore => {
-  const { at, by, force, dry, problem, freeze, checks, projects, repo } = outcome
+  const { at, by, force, dry, problem, freeze, checks, projects, repo, ready } = outcome
   const kind: Attempt['outcome'] = problem !== null || dry === null ? 'failed' : dry.kind
   const reason = problem ?? (dry?.kind === 'failed' ? dry.reason : null)
   const listed: ListRecord | null = !problem && dry && (dry.kind === 'pending' || dry.kind === 'nothing') ? { at, force, outcome: dry.kind, commits: dry.kind === 'pending' ? dry.commits : [] } : null
@@ -222,6 +237,7 @@ export const afterRemote = (store: DeployStore, outcome: RemoteOutcome): DeployS
     forceList: listed && force ? listed : store.forceList,
     last: { at, by, outcome: kind, reason },
     freeze: frozen === null ? store.freeze : { on: frozen, at },
+    ready: ready ? { at, ok: ready.ok, reason: ready.reason } : store.ready,
     watched,
     shipped: shipped.filter((entry) => recent(entry.seenAt, at)),
   }
@@ -283,6 +299,18 @@ export const afterDeployed = (store: DeployStore, { at, commits, checks, project
   }
 }
 
+interface Head {
+  head: string | null
+  upstream: string | null
+  changed: string[] | null
+}
+
+// No commit made, no push: lifecycle posts to Slack only after its commit, so nothing went out anywhere.
+export const leftAsItWas = ({ before, fetched, after }: { before?: Head; fetched?: string | null; after?: Head }): boolean =>
+  Boolean(before && after && fetched && before.head && after.head === before.head && after.upstream === fetched && after.changed?.length === 0)
+
+export const wouldFail = (store: Pick<DeployStore, 'ready'>): string | null => (store.ready && !store.ready.ok ? `Deploy would fail: ${store.ready.reason ?? 'the deploy machine is not ready'}` : null)
+
 export const DEFAULT_MESSAGE = 'deploy anchor to production'
 const COMMIT_SHA = /^[0-9a-f]{7,40}$/
 
@@ -315,6 +343,7 @@ export interface DeployView {
   forceList: ShownList | null
   last: Attempt | null
   freeze: { on: boolean; at: string } | null
+  ready: Ready | null
   shipped: ShownShipped[]
   deploys: DeployRecord[]
   repo: string

@@ -8,6 +8,7 @@ import {
   type DeployRecord,
   deployRequestFrom,
   type DeploySettings,
+  leftAsItWas,
   type DeployStore,
   type DeployView,
   MAX_DEPLOYS,
@@ -16,6 +17,7 @@ import {
   settingsFrom,
   withYours,
   yoursOf,
+  wouldFail,
   type YoursProject,
 } from '../src/deploy/deployState.ts'
 import { currentActor } from './actor.ts'
@@ -119,7 +121,7 @@ const dryRunOn = async (machine: Machine, settings: DeploySettings, by: string, 
   const projects = await projectsNow()
   const answer: RemoteAnswer = run.answer ?? {}
   return change((current) =>
-    afterRemote(current, { at: new Date().toISOString(), by, force, dry: problem === null ? parseDryRun(run.output) : null, problem, freeze: answer.freeze ?? null, checks: answer.checks ?? {}, projects, repo: REPO }),
+    afterRemote(current, { at: new Date().toISOString(), by, force, dry: problem === null ? parseDryRun(run.output) : null, problem, freeze: answer.freeze ?? null, checks: answer.checks ?? {}, projects, repo: REPO, ready: answer.ready }),
   )
 }
 
@@ -152,14 +154,14 @@ const listChanged = (store: DeployStore, force: boolean, commits: readonly strin
 
 const deployOn = async (id: string, machine: Machine, settings: DeploySettings, request: { message: string; force: boolean; commits: string[] }, now: Running) => {
   const checked = await dryRunOn(machine, settings, currentActor(), request.force, now, '— Checking the list again with a dry run —\n')
-  const changed = listChanged(checked, request.force, request.commits)
-  if (changed) return finishDeploy(id, { result: 'stopped', reason: changed }, now.output)
+  const changed = listChanged(checked, request.force, request.commits) ?? wouldFail(checked)
+  if (changed) return finishDeploy(id, { result: 'stopped', reason: changed, untouched: true }, now.output)
   now.step = 'Deploying'
   const before = `${now.output}\n— Deploying —\n`
   const run = await runDeployScript({ dir: settings.path, mode: 'deploy', message: request.message, force: request.force, check: [...checked.watched.map((entry) => entry.sha), ...request.commits], shell: SHELL }, machine.host, (output) => follow(now)(before + output), DEPLOY_TIMEOUT_MS)
   now.output = before + run.output
   if (run.error) return finishDeploy(id, { result: 'failed', reason: `${run.error}. Look at #production-updates and at the checkout on ${machine.name} before trying again.` }, now.output)
-  if (run.answer?.refused) return finishDeploy(id, { result: 'stopped', reason: run.answer.refused }, now.output)
+  if (run.answer?.refused) return finishDeploy(id, { result: 'stopped', reason: run.answer.refused, untouched: true }, now.output)
   const result = parseDeploy(run.output)
   const after = notExact(run.answer?.after)
   const projects = await projectsNow()
@@ -171,6 +173,7 @@ const deployOn = async (id: string, machine: Machine, settings: DeploySettings, 
     {
       result: result.kind,
       reason: result.kind === 'failed' ? result.reason : result.kind === 'frozen' ? 'The deploy freeze is on' : result.kind === 'nothing' ? 'There was nothing to deploy' : null,
+      untouched: result.kind !== 'deployed' && leftAsItWas(run.answer ?? {}),
       warnings: [...(result.kind === 'deployed' ? result.warnings : []), ...(after ? [after] : [])],
     },
     now.output,
@@ -185,11 +188,13 @@ export const startDeploy = async (body: Record<string, unknown>): Promise<{ id: 
   try {
     const store = await read()
     if (store.freeze?.on) throw new HttpError(409, 'The deploy freeze is on')
+    const notReady = wouldFail(store)
+    if (notReady) throw new HttpError(409, notReady)
     const shown = request.force ? store.forceList : store.list
     if (!shown || shown.outcome !== 'pending' || !sameList(shown.commits, request.commits)) throw new HttpError(409, 'The list changed since you opened it. Look at it again.')
     await requireOnline(machine)
     const id = randomUUID()
-    const record: DeployRecord = { id, startedAt: now.startedAt, endedAt: null, by: currentActor(), machine: machine.name, message: request.message, force: request.force, commits: shown.commits, result: 'running', reason: null, warnings: [], output: '' }
+    const record: DeployRecord = { id, startedAt: now.startedAt, endedAt: null, by: currentActor(), machine: machine.name, message: request.message, force: request.force, commits: shown.commits, result: 'running', reason: null, untouched: false, warnings: [], output: '' }
     await change((current) => ({ ...current, deploys: [record, ...current.deploys].slice(0, MAX_DEPLOYS) }))
     void deployOn(id, machine, settings, request, now)
       .catch((error: unknown) => finishDeploy(id, { result: 'failed', reason: error instanceof Error ? error.message : String(error) }, now.output))
@@ -252,6 +257,7 @@ const deployView = async (): Promise<DeployView> => {
     forceList: shown(store.forceList),
     last: store.last,
     freeze: store.freeze,
+    ready: store.ready,
     shipped: store.shipped.map((entry) => ({ ...entry, yours: yoursOf(entry, projects, REPO) })),
     deploys: store.deploys.slice(0, 10),
     repo: REPO,
