@@ -30,6 +30,21 @@ const TEMPLATES: Record<string, readonly (readonly [string, string])[]> = {
     ['playwright', 'Playwright on demo'],
     ['report', 'Report'],
   ],
+  'e2e-plan': [
+    ['setup', 'Setup'],
+    ['plan', 'Plan'],
+    ['explore', 'Selectors verified live'],
+  ],
+  'e2e-run': [
+    ['specs', 'Specs written'],
+    ['run', 'Full run'],
+    ['triage', 'Triage'],
+  ],
+  'e2e-ship': [
+    ['commit', 'Commits'],
+    ['ci', 'CI lane'],
+    ['pr', 'Draft pull request'],
+  ],
   research: [
     ['read', 'Read the Slack thread'],
     ['code', 'Read the spec and the code'],

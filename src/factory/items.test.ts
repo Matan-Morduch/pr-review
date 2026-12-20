@@ -698,6 +698,12 @@ describe('wholeFeatureDone', () => {
     expect(done([merged(1, 40 * 24)])).toEqual({ at: ago(40 * 24), prs: 1 })
   })
 
+  test('its feature E2E suite in playwright-e2e is no part of the stack: open, it holds nothing back, and merged, it is no new merge', () => {
+    const suite = (over: Partial<HubPr>) => pr(77, { repo: 'anchor-g/playwright-e2e', headRef: 'qa/ab-1-x', draft: true, ...over })
+    expect(done([merged(1, 5), suite({})])).toEqual({ at: ago(5), prs: 1 })
+    expect(done([merged(1, 5), suite({ state: 'merged', status: 'merged', mergedAt: ago(1) })])).toEqual({ at: ago(5), prs: 1 })
+  })
+
   test('reads the plan of the newest work item of the feature', () => {
     const old = work({ id: 'w-old', createdAt: ago(80) })
     const planned = work({ id: 'w-new', slices, createdAt: ago(10) })

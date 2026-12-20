@@ -52,6 +52,7 @@ export type ActionName =
   | 'look-into'
   | 'ticket'
   | 'question'
+  | 'e2e-start'
 
 export interface ItemAction {
   label: string

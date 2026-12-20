@@ -75,6 +75,8 @@ import { growthText, ticketOfTask } from '../grown'
 import { useUntracked } from '../useUntracked'
 import { reportUnknownAction } from '../../components/NewVersionWatch'
 import { DeployChip } from '../../deploy/DeployChip'
+import { e2eOffered } from '../../hub/featureE2e'
+import { E2eStart, FeatureE2e, RUN_ROW } from './FeatureE2e'
 
 const showChoices = () => {
   const card = document.getElementById('task-options')
@@ -109,7 +111,7 @@ const Track = ({ steps }: { steps: TrackStep[] }) => (
   </ol>
 )
 
-type Open = 'close' | 'skip-check' | 'demo-check' | 'run' | 'wait' | 'hold' | 'ticket' | 'rename' | 'rename-ticket' | 'hand-over' | 'not-a-bug' | 'draft' | 'revert' | 'sessions' | 'move' | 'docs' | 'docs-link' | null
+type Open = 'e2e' | 'close' | 'skip-check' | 'demo-check' | 'run' | 'wait' | 'hold' | 'ticket' | 'rename' | 'rename-ticket' | 'hand-over' | 'not-a-bug' | 'draft' | 'revert' | 'sessions' | 'move' | 'docs' | 'docs-link' | null
 
 const Ask = ({ item, title, note, label, placeholder, initial = '', go, onClose, optional = false }: { item: string; title: string; note: ReactNode; label?: string; placeholder?: string; initial?: string; go: { label: string; run: (text: string) => Promise<unknown> }; onClose: () => void; optional?: boolean }) => {
   const [text, setText] = useState(() => readKept(item, `ask:${title}`) || initial)
@@ -324,6 +326,8 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
         return showChoices()
       case 'question':
         return setAnswering((times) => times + 1)
+      case 'e2e-start':
+        return setOpen('e2e')
       case 'read-design':
         return view && step('design', designReadOf(view, view.teamMachineName ?? 'the team machine'))
       case 'sync-spec':
@@ -360,7 +364,10 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
 
   const scope: DecisionScope | null = !view ? null : item.kind === 'idea' ? 'idea' : view.planDecisions.questions.length > 0 ? 'plan' : view.questions.length > 0 ? 'clarify' : null
   const unsentIdea = view && item.kind === 'idea' ? view.ideaDecisions.answers.filter((answer) => answer.sentAt === null).length : 0
-  const next: NextMove = unsentIdea > 0 && item.next.who === 'you' ? { ...item.next, action: { label: `Write answers (${unsentIdea})`, do: 'send-answers', data: { scope: 'idea' } }, more: [] } : item.next
+  const nextOfItem: NextMove = unsentIdea > 0 && item.next.who === 'you' ? { ...item.next, action: { label: `Write answers (${unsentIdea})`, do: 'send-answers', data: { scope: 'idea' } }, more: [] } : item.next
+  // After a green dev test of the whole feature: a quiet second action, never the main one, and only your click starts anything.
+  const offerE2e = item.kind === 'feature' && isProject && owner !== null && e2eOffered(allJobs, owner)
+  const next: NextMove = offerE2e ? { ...nextOfItem, more: [...nextOfItem.more, { label: 'Build an E2E suite…', do: 'e2e-start' }] } : nextOfItem
   const pin = item.ticket ? { kind: 'ticket' as const, id: item.ticket } : null
   const isPinned = pin !== null && favorites.items.some((entry) => favoriteKey(entry) === favoriteKey(pin))
   const button = (action: ItemAction, look?: 'primary') =>
@@ -539,6 +546,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       <SinceLine item={item.id} rows={timeline} />
       <Trouble error={failure} />
       <Trouble error={item.error} />
+      {item.kind === 'feature' && isProject && owner && <FeatureE2e project={owner} item={item.id} jobs={allJobs} channel={channel} act={must} saved={refresh} />}
       {item.kind !== 'feature' && <OpenQuestions questions={questionCards(item.questions, { list: false, asks: askedByNext(next, item.questions) !== null, open: answering > 0 })} list={false} saved={refresh} opened={answering} />}
       {item.place && view && <PlaceCard work={item} place={item.place} done={refresh} />}
       {item.kind === 'bug' && view && <AlertCard work={view} source={item.source} />}
@@ -630,6 +638,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
         <Sheet title="Run…" onClose={() => setOpen(null)} actions={<Btn onClick={() => setOpen(null)}>Cancel</Btn>}>
           <ul className="sf-group">
             {isProject && jobRow({ title: 'Dev test the feature', detail: 'plan, Playwright on demo, report · up to 3 CI runs', kind: 'devtest' })}
+            {isProject && item.kind === 'feature' && <Row title={RUN_ROW.title} detail={RUN_ROW.detail} actions={<Btn disabled={allJobs.some((one) => one.subject === `e2e:${owner}` && (one.state === 'running' || one.state === 'queued'))} onClick={() => setOpen('e2e')}>Run…</Btn>} />}
             {view?.specDir && <Row title="Compare spec now" detail="spec, design and Slack · read-only" actions={<Btn onClick={() => (setOpen(null), step('check'))}>Run</Btn>} />}
             {isProject && channel && !view?.specDir && jobRow({ title: 'Compare the spec with Slack', detail: `where the spec and ${channel} disagree · read-only`, kind: 'spec-sync' })}
             {isProject && channel && jobRow({ title: 'Look for requests in Slack', detail: `reads ${channel} again · read-only`, kind: 'improvements' })}
@@ -640,6 +649,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
           </ul>
         </Sheet>
       )}
+      {open === 'e2e' && owner && <E2eStart project={owner} item={item.id} rows={item.rows} design={view?.links.find((link) => link.kind === 'canvas')?.url ?? null} rollouts={automation.data?.rollouts ?? []} jobs={allJobs} act={must} onClose={() => setOpen(null)} />}
       {open === 'wait' && <Waits ticket={item.ticket ?? ''} wait={wait ?? null} run={must} onClose={() => setOpen(null)} />}
       {open === 'rename-ticket' && item.ticket && <RenameSheet ticket={item.ticket} name={title} linearTitle={item.title} onClose={() => setOpen(null)} />}
       {open === 'rename' && <Ask item={item.id} title="Rename" note="Only its name in this app." label="Name" initial={item.title} go={{ label: 'Rename', run: (title) => must(() => updateWork(item.workId ?? '', { title })) }} onClose={() => setOpen(null)} />}

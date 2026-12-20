@@ -15,7 +15,7 @@ import { needsDatabase } from '../src/hub/vpn.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { readTranscript, repoRoot, runRemoteNode, syncTool } from './vm.ts'
 import { jobWrite } from '../src/factory/activity/jobWrites.ts'
-import { devtestBadges, mediaDirOf } from '../src/hub/devtest.ts'
+import { devtestBadges, isTestRepo, mediaDirOf } from '../src/hub/devtest.ts'
 import { copyMedia } from './media.ts'
 import { trackedEscalations, withEscalationLabel } from './trackedPrs.ts'
 import { actionOfJob } from '../src/factory/autopilotWork.ts'
@@ -23,6 +23,9 @@ import { type ActionId, decide } from '../src/factory/autopilot.ts'
 import type { ServerNotice } from '../src/hub/automation.ts'
 import { keptJobs } from '../src/hub/keptJobs.ts'
 import { reachedFromResult, reachedSteps, stepsView } from '../src/hub/agentSteps.ts'
+import { type E2eKind, e2eInputProblem, e2eSlug, e2eSubject, filedBugsOf, isE2eKind, mayStartE2e, parseE2eRun, parseE2eShip, prNumberOf, shipComment, shipRequest } from '../src/hub/featureE2e.ts'
+import { attachPr } from './attachedPrs.ts'
+import { e2eReadiness, machineForE2e, prepareE2e } from './featureE2e.ts'
 import { askSteps, DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, keepsSession, laneOf, monitorDue, nextToStart, usesDemo, needsYou, parseJobResult, postedQuestions, failureLine, retryPrompt, rewritePrompt, keepStateOf, moveTargetOf, devtestEnvFile } from '../src/hub/jobs.ts'
 
 const FILE = path.join(DATA_DIR, 'jobs.json')
@@ -117,6 +120,11 @@ export const jobSteps = async (id: string) => {
 const KINDS = new Set<string>(Object.keys(JOB_TITLE))
 
 export const addJob = async (ticket: string, request: JobRequest, by: Job['by'], action?: ActionId): Promise<Job | null> => {
+  // A feature E2E job starts only from Matan's click: nothing the app does by itself may add one.
+  if (isE2eKind(request.kind) && !mayStartE2e(by)) {
+    console.warn(`[pr-review] refused to add ${request.kind} for ${ticket}: it starts only from your click`)
+    return null
+  }
   let added: Job | null = null
   await change((stored) => {
     const waiting = request.kind !== 'chat' && stored.jobs.find((job) => job.ticket === ticket && job.kind === request.kind && job.subject === request.subject && (job.state === 'queued' || job.state === 'running'))
@@ -198,6 +206,7 @@ export const afterJob =
         await copyMedia(job.id, machine.host).catch((error: unknown) => console.error(`[pr-review] the pictures of job ${id} could not be copied`, error))
       }
       await afterImprovementJob(job).catch((error: unknown) => console.error(`[pr-review] job ${id} could not update the improvement requests`, error))
+      if (job.kind === 'e2e-ship' && job.state === 'done') await afterShip(job).catch((error: unknown) => console.error(`[pr-review] the suite of job ${id} could not be put on its project`, error))
       if (job.kind === 'ask' && job.state === 'done') await afterAsked(job.ticket, postedQuestions(job)).catch((error: unknown) => console.error(`[pr-review] the questions of ${job.ticket} could not be waited for`, error))
       if (job.kind === 'verify' && job.state === 'done') {
         if (job.result?.fixed === true && /^\d+$/.test(job.input.pr ?? '')) await fixSeenOnDemo(job.ticket, Number(job.input.pr))
@@ -215,11 +224,13 @@ const start = async (job: Job): Promise<void> => {
   const marked = await takeJob(job.id, (before) => before.state === 'queued', (before) => ({ ...before, state: 'running', startedAt: new Date().toISOString() }))
   if (!marked) return
   try {
-    const [project, { settings }] = await Promise.all([machineOfProject(job.ticket), automationState(job.ticket)])
+    const e2e = isE2eKind(job.kind)
+    const [project, { settings }] = await Promise.all([e2e ? machineForE2e(job.input.machine) : machineOfProject(job.ticket), automationState(job.ticket)])
     const { machine, note } = needsDatabase(job.kind) ? await placeDatabaseWork(project) : { machine: project, note: null }
     if (note) events.note({ type: 'job.placed', ticket: job.ticket, text: `${JOB_TITLE[job.kind]} · ${job.subject}: ${note}`.slice(0, 400), data: { job: job.id, kind: job.kind, machine: machine.id } })
     const onSameMachine = (where: string | undefined) => (where ?? project.id) === machine.id
-    const repo = (await loadHub(false)).projects.find((project) => project.ticket === job.ticket)?.prs[0]?.repo ?? DEFAULT_REPO
+    const hubProject = (await loadHub(false)).projects.find((project) => project.ticket === job.ticket)
+    const repo = hubProject?.prs.find((pr) => !isTestRepo(pr.repo))?.repo ?? DEFAULT_REPO
     const cwd = (await repoRoot(repo, machine.host)).root
     if (!cwd) throw new Error(`no clone of ${repo} on ${machine.name}`)
     const demoTool = usesDemo(job.kind) ? (await syncTool('anchor-demo.mjs', await readFile(DEMO_TOOL, 'utf8'), machine.host)).path : null
@@ -230,14 +241,24 @@ const start = async (job: Job): Promise<void> => {
     const kept = own ?? known
     const session = kept && kept.cwd === cwd ? { sessionId: kept.sessionId, resume: true } : { sessionId: randomUUID(), resume: false }
     await changeJob(job.id, (before) => ({ ...before, sessionId: session.sessionId, cwd, machine: machine.id }))
-    const input = { ...job.input, mediaDir: mediaDirOf(job.id), ...(job.kind === 'improvements' ? { known: await knownImprovements(job.ticket) } : {}) }
+    const suite = e2e ? await e2eSetup(job, machine, hubProject?.title ?? '') : null
+    const input = { ...job.input, mediaDir: mediaDirOf(job.id), ...(job.kind === 'improvements' ? { known: await knownImprovements(job.ticket) } : {}), ...(suite?.input ?? {}) }
+    if (suite) await changeJob(job.id, (before) => ({ ...before, input: { ...before.input, ...suite.kept } }))
     const task = jobPrompt({ ...job, input }, settings, demoTool)
     const prompt = job.retryReason !== undefined ? retryPrompt(task, job.retryReason) : task
     if ((await findJob(job.id)).stopped) throw new Error('Stopped before Claude could start.')
-    startRun(jobKey(job.id), { kind: `job:${job.kind}`, prompt, path: cwd, ...session, host: machine.host }, afterJob(followUp), followUp)
+    startRun(jobKey(job.id), { kind: `job:${job.kind}`, prompt, path: cwd, ...session, host: machine.host, ...(suite ? { e2eDir: suite.input.dir } : {}) }, afterJob(followUp), followUp)
   } catch (failure) {
     afterJob(followUp)('error', failure instanceof Error ? failure.message : String(failure), { id: '', kind: '', status: 'error', startedAt: '', finishedAt: null, sessionId: '', result: null, events: [] })
   }
+}
+
+// The machine must be ready before an hour of work starts on it; then the ticket's worktree and its .env are made there.
+const e2eSetup = async (job: Job, machine: Machine, title: string) => {
+  const readiness = await e2eReadiness(machine.id, true)
+  if (!readiness.ready) throw new Error(`${machine.name} is not ready for a feature E2E suite: ${readiness.problems.join('; ')}`)
+  const made = await prepareE2e(machine.host, job.ticket, job.input.branch || `qa/${e2eSlug(job.ticket, title)}`)
+  return { input: { dir: made.dir, branch: made.branch, envReady: made.envReady ? 'yes' : 'no', skill: readiness.command ?? '' }, kept: { dir: made.dir, branch: made.branch, machine: machine.id } }
 }
 
 export const pump = async (ticket: string): Promise<void> => {
@@ -402,7 +423,7 @@ export const jobAgents = async () => {
   }
 }
 
-const findJob = async (id: string): Promise<Job> => {
+export const findJob = async (id: string): Promise<Job> => {
   const job = (await read()).jobs.find((candidate) => candidate.id === id)
   if (!job) throw new HttpError(404, 'No such job')
   return job
@@ -417,7 +438,40 @@ export const retryAgent = async (body: Record<string, unknown>) => {
   return { ok: true }
 }
 
-const MEDIA_KINDS = new Set<string>(['devtest', 'verify', 'investigate', 'fix'])
+const MEDIA_KINDS = new Set<string>(['devtest', 'verify', 'investigate', 'fix', 'e2e-plan', 'e2e-run'])
+
+// The suite's draft shows on its project, and the comment you ticked at gate C goes to the ticket job: both from your Ship click.
+const afterShip = async (job: Job): Promise<void> => {
+  const ship = parseE2eShip(job.result)
+  if (!ship?.prUrl) return
+  await attachPr({ pr: `anchor-g/playwright-e2e#${prNumberOf(ship.prUrl)}`, ticket: job.ticket })
+  if (job.input.comment !== 'yes') return
+  const stored = (await read()).jobs
+  const run = stored.findLast((candidate) => candidate.ticket === job.ticket && candidate.kind === 'e2e-run' && candidate.state === 'done')
+  const report = run ? parseE2eRun(run.result) : null
+  const body = shipComment(ship, run ? filedBugsOf(run, stored) : [], { cases: report?.cases.length ?? 0, passed: report?.passed ?? 0 })
+  await addJob(job.ticket, shipRequest(job.ticket, body), 'you')
+}
+
+const START_KEYS = ['target', 'api', 'why', 'prs', 'design', 'machine']
+const BROWSER_KEYS: Record<string, string[]> = { 'e2e-plan': START_KEYS, 'e2e-run': [...START_KEYS, 'from', 'answers', 'withPlan'], 'e2e-ship': ['from', 'pr', 'ci', 'comment'] }
+const picked = (input: Record<string, string>, keys: readonly string[]) => Object.fromEntries(Object.entries(input).filter(([key]) => keys.includes(key)))
+
+// What the job goes on from is read here, never taken from the page: the plan's target, PRs and branch, and which bugs you filed.
+const e2eRequest = async (ticket: string, kind: E2eKind, given: Record<string, string>): Promise<JobRequest> => {
+  const jobs = (await read()).jobs.filter((job) => job.ticket === ticket)
+  if (jobs.some((job) => isE2eKind(job.kind) && (job.state === 'queued' || job.state === 'running'))) throw new HttpError(409, 'A feature E2E job of this project is still working')
+  const asked = picked(given, BROWSER_KEYS[kind] ?? [])
+  const from = asked.from ? jobs.find((job) => job.id === asked.from && isE2eKind(job.kind) && job.state === 'done') : undefined
+  if (asked.from && !from) throw new HttpError(409, 'The job this goes on from is not finished')
+  if (kind === 'e2e-ship' && from?.kind !== 'e2e-run') throw new HttpError(409, 'Ship goes on from a finished run')
+  const input = { ...asked, ...(from ? picked(from.input, [...START_KEYS, 'branch']) : {}) }
+  const shipped: Record<string, string> = kind === 'e2e-ship' && from ? { filed: filedBugsOf(from, jobs).map((bug) => `${bug.tc} ${bug.id}`).join(', '), dropped: (from.dismissed ?? []).join('; ') } : {}
+  const full = { ...input, ...shipped }
+  const problem = e2eInputProblem(kind, full)
+  if (problem) throw new HttpError(400, problem)
+  return { kind, subject: e2eSubject(ticket), input: full }
+}
 
 const MAX_MESSAGE = 8000
 const AFTER_MESSAGE = 'When this finishes the task you were given in this conversation, end with the same one line of JSON it asked for.'
@@ -498,8 +552,18 @@ export const agentTranscript = async (id: string) => {
   return readTranscript(job.cwd, job.sessionId, AGENT_TRANSCRIPT, machine.host)
 }
 
-export const requestJob = async (ticket: string, body: Record<string, unknown>) => {
+// clicked: the request came from a button on a page. Server code that asks for a job (the orchestrator, a refix) never starts a feature E2E job.
+export const requestJob = async (ticket: string, body: Record<string, unknown>, clicked = false) => {
   if (typeof body.kind !== 'string' || !KINDS.has(body.kind)) throw new HttpError(400, 'Unknown kind of job')
+  if (isE2eKind(body.kind)) {
+    if (!clicked) throw new HttpError(403, 'A feature E2E job starts only from your click')
+    const request = await e2eRequest(ticket, body.kind, cleanInput(body.input))
+    await addJob(ticket, request, 'you')
+    // Going on from a gate answers it.
+    if (request.input.from) await markJobSeen(request.input.from)
+    void pump(ticket).catch((error: unknown) => console.error(`[pr-review] jobs of ${ticket} could not be started`, error))
+    return listJobs(ticket)
+  }
   const subject = typeof body.subject === 'string' && body.subject.trim() ? body.subject.trim().slice(0, 120) : ticket
   await addJob(ticket, { kind: body.kind as JobKind, subject, input: { ...cleanInput(body.input), ...(body.kind === 'verify' ? { asked: 'you' } : {}) } }, 'you')
   void pump(ticket).catch((error: unknown) => console.error(`[pr-review] jobs of ${ticket} could not be started`, error))
@@ -526,7 +590,7 @@ export const stopJob = async (ticket: string, body: Record<string, unknown>) => 
 export const dismissBug = async (ticket: string, body: Record<string, unknown>) => {
   const id = typeof body.id === 'string' ? body.id : ''
   const title = typeof body.title === 'string' ? body.title.slice(0, 400) : ''
-  const job = (await read()).jobs.find((candidate) => candidate.id === id && candidate.ticket === ticket && candidate.kind === 'devtest')
+  const job = (await read()).jobs.find((candidate) => candidate.id === id && candidate.ticket === ticket && (candidate.kind === 'devtest' || candidate.kind === 'e2e-run'))
   if (!job || !title) throw new HttpError(404, 'No such dev test or bug')
   await changeJob(id, (before) => ({ ...before, dismissed: [...new Set([...(before.dismissed ?? []), title])] }))
   return listJobs(ticket)
