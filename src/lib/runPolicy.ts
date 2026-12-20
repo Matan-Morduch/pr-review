@@ -23,6 +23,8 @@ export interface RunPolicy {
   curl: 'no' | 'checked' | 'all'
   webFetch: boolean
   forceWithLease: boolean
+  /** Matan types the request in this run, so it may mark a pull request ready when he asks for it. Merging stays denied. */
+  markReady: boolean
   /** Deny everything that is not on the short allow list. Only for a kind nobody gave a tier. */
   allowListOnly?: true
 }
@@ -33,7 +35,7 @@ const UPLOAD = ['prepare_file_upload', 'prepare_attachment_upload', 'create_atta
 const SEND = ['slack_send_message']
 const REACT = ['slack_add_reaction']
 
-const policy = (tier: Tier, changes: Partial<RunPolicy>): RunPolicy => ({ tier, linear: [], slack: [], edits: 'none', curl: 'no', webFetch: false, forceWithLease: false, ...changes })
+const policy = (tier: Tier, changes: Partial<RunPolicy>): RunPolicy => ({ tier, linear: [], slack: [], edits: 'none', curl: 'no', webFetch: false, forceWithLease: false, markReady: false, ...changes })
 
 const ASK = policy('ask', {})
 const READ = policy('read', { edits: 'outside' })
@@ -42,7 +44,7 @@ const READ_ARTIFACTS = policy('read', { edits: 'outside', webFetch: true })
 const TEST_WRITES = policy('test-writes', { edits: 'not-product', curl: 'all', webFetch: true })
 const oneWrite = (changes: Partial<RunPolicy>) => policy('one-write', changes)
 const CODE = policy('code', { linear: 'all', edits: 'all', curl: 'all', webFetch: true })
-const CODE_WITH_MATAN: RunPolicy = { ...CODE, slack: 'all', forceWithLease: true }
+const CODE_WITH_MATAN: RunPolicy = { ...CODE, slack: 'all', forceWithLease: true, markReady: true }
 const CODE_ONLY: RunPolicy = { ...CODE, linear: [] }
 
 export const AS_YOU = policy('as-you', { linear: 'all', slack: 'all', edits: 'all', curl: 'all', webFetch: true })
@@ -134,6 +136,8 @@ export const policyOf = (kind: string): RunPolicy => {
 
 export const tierOf = (kind: string): Tier => policyOf(kind).tier
 
+export const withReadyRule = (kind: string, prompt: string): string => (policyOf(kind).markReady ? `${prompt}\n\n(From the PR review app: ${READY_WHEN_ASKED})` : prompt)
+
 const BROWSER_KIND = /^(?:review|order|chat|restack|(?:ask|reply):\d{1,20}|(?:explain|fields):[^\u0000-\u001f]{1,500})$/
 
 export const browserMayStart = (kind: unknown): boolean => typeof kind === 'string' && BROWSER_KIND.test(kind)
@@ -187,9 +191,14 @@ const NO_RISKY_PUSH = PUSHES.flatMap((push) => [
 const NO_LEASE = PUSHES.flatMap((push) => [`${push} --force-with-lease*`, `${push} * --force-with-lease*`]).map(bash)
 
 const NO_MERGE = [
-  ...['gh pr merge *', 'gh pr ready *', 'gh api *pulls/*/merge*', 'gh api *repos/*/merges*', 'gh api *mergePullRequest*', 'gh api *markPullRequestReadyForReview*', 'gh api *enablePullRequestAutoMerge*', 'gh api *enqueuePullRequest*'].map(bash),
+  ...['gh pr merge *', 'gh api *pulls/*/merge*', 'gh api *repos/*/merges*', 'gh api *mergePullRequest*', 'gh api *enablePullRequestAutoMerge*', 'gh api *enqueuePullRequest*'].map(bash),
   `${LINEAR}merge_diff`,
 ]
+const NO_READY = ['gh pr ready *', 'gh api *markPullRequestReadyForReview*'].map(bash)
+const noMergeFor = (found: RunPolicy) => (found.markReady ? NO_MERGE : [...NO_MERGE, ...NO_READY])
+
+export const MARK_READY_RULE = 'Mark a pull request ready for review only when Matan asks for it in this conversation.'
+export const READY_WHEN_ASKED = `${MARK_READY_RULE} This replaces any earlier rule in this session that said never to mark one ready. Merging stays blocked.`
 
 // Commands the repo leaves to Matan's own hands: the app never offers them as "Run it for me".
 const KEPT_FOR_MATAN = ['update-baseline', '* update-baseline', '* update-baseline *', '* run update-baseline*', '*/update-baseline*', '*update-baseline.*'].map(bash)
@@ -219,12 +228,12 @@ const onlyEyes = (found: RunPolicy) =>
 const pushes = (found: RunPolicy) => found.tier === 'code' || found.tier === 'test-writes'
 
 export const denyRules = (found: RunPolicy): string[] => {
-  if (found.tier === 'as-you') return [...KEPT_FOR_MATAN, ...NO_MERGE, ...NO_RISKY_PUSH]
+  if (found.tier === 'as-you') return [...KEPT_FOR_MATAN, ...noMergeFor(found), ...NO_RISKY_PUSH]
   return [
     ...EDIT_DENIES[found.edits],
     ...NO_BASELINE,
-    ...NO_MERGE,
-    ...(pushes(found) ? [...NO_RISKY_PUSH, ...(found.forceWithLease ? [] : NO_LEASE)] : [...NO_GIT_WRITES, ...NO_GH_WRITES.filter((rule) => !NO_MERGE.includes(rule)), ...NETWORK_TOOLS.map((tool) => bash(`${tool} *`))]),
+    ...noMergeFor(found),
+    ...(pushes(found) ? [...NO_RISKY_PUSH, ...(found.forceWithLease ? [] : NO_LEASE)] : [...NO_GIT_WRITES, ...NO_GH_WRITES.filter((rule) => !NO_MERGE.includes(rule) && !NO_READY.includes(rule)), ...NETWORK_TOOLS.map((tool) => bash(`${tool} *`))]),
     ...(found.curl === 'no' ? [bash('curl *')] : []),
     // The domain form keeps the tool listed, so a resumed session keeps its prompt cache. It also blocks reading claude.ai pages.
     ...(found.webFetch ? [] : ['WebFetch(domain:*)']),

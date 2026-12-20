@@ -55,7 +55,7 @@ describe('orchestratorPrompt', () => {
     const prompt = orchestratorPrompt({ first: true, lead: true, project, machine: 'dev-vm', sessionOf: () => null, at: '2026-12-02T10:00:00.000Z', message: 'Review is next.' })
     expect(prompt).toContain('From now on you are also the lead of project SHOP-1 ("Checkout rewrite")')
     expect(prompt).toContain('Code changes to your stack go to workers (subagents) in your build worktree')
-    expect(prompt).toContain('You never merge pull requests, never mark them ready for review')
+    expect(prompt).toContain('You never merge pull requests and never close them. Matan does that.')
     expect(prompt).not.toContain('You do not write, change, commit or push code.')
   })
 

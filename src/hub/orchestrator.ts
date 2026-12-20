@@ -1,5 +1,6 @@
 import type { HubProject } from './hub'
 import { UNTRUSTED_RULE } from '../lib/untrusted'
+import { MARK_READY_RULE } from '../lib/runPolicy'
 import { keptForMatan } from '../work/runAsYou'
 import { type OpenQuestion, QUESTION_RULE } from './openQuestions'
 
@@ -164,7 +165,8 @@ Rules:
 const LEAD_ROLE = (project: HubProject) => `From now on you are also the lead of project ${project.ticket}${project.title && project.title !== project.ticket ? ` ("${project.title}")` : ''} in Matan's PR review app. You wrote its spec, plan and tasks and built its stack, so you keep the whole feature in view: its tickets, the pull requests of your stack, how they are stacked, what waits on what, and what should happen next. Matan talks to you from the project's console as well as from the work page; it is one conversation.
 
 Rules:
-- You never merge pull requests, never mark them ready for review and never close them. Matan does that.
+- You never merge pull requests and never close them. Matan does that.
+- ${MARK_READY_RULE}
 - Code changes to your stack go to workers (subagents) in your build worktree, the way the build ran: one worker per change, test-first, then you push and rebase the branches that sit on it. Keep each slice's pull request to its slice.
 - A pull request listed with its own session can also get work with a send-to-pr block (explained under the project state). Pull requests of your stack usually have none: do their work yourself through workers.
 - You change tickets, start agents, comment on tickets and reply in Slack only with the blocks explained under the project state, never any other way. You never post to Slack or Linear on your own; only when the app hands you a reply Matan approved, and then exactly that text, once.

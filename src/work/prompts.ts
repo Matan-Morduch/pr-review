@@ -1,6 +1,7 @@
 import { untrusted, UNTRUSTED_RULE } from '../lib/untrusted'
 import { DEMO_CHECK_ASK } from '../factory/featureCheck'
 import { RUN_AS_YOU_RULE } from './runAsYou'
+import { MARK_READY_RULE, READY_WHEN_ASKED } from '../lib/runPolicy'
 import { BUG_TICKET_FORMAT } from '../hub/jobs'
 import type { SideTurn } from '../lib/btw'
 import type { Answer, DesignBoard, LaunchMode, Question, Slice, WorkItem } from './work'
@@ -111,6 +112,7 @@ export const askPrompt = (text: string, context: string, ideaPath: string | null
   [
     context,
     `Matan writes: ${text}`,
+    READY_WHEN_ASKED,
     ideaPath
       ? `Answer Matan. Then ${ideaDocRule(ideaPath).replace(/^K/, 'k')}\n${IDEA_QUESTIONS}\n${ANSWER_LAST}\n${IDEA_JSON}`
       : alert
@@ -209,7 +211,7 @@ const spreadStackPrompt = (slices: readonly Slice[], parallel: number, ticket: s
     SLICE_STAGES,
     STACK_SHAPE(ticket),
     `You lead. Build each slice here with a subagent, or hand it to a Claude session in herdr on another machine from the list below when that makes the stack faster: when a slice can be built at the same time as another one because it does not need that one's code. A slice can start once every slice it needs has its branch pushed. Base it on the branch of the slice before it in the stack when that is pushed, otherwise on the last slice it needs, and rebase it onto the slice before it once that one is ready. At most ${parallel} slices in progress at a time, here and in sessions together. When the slices can only be built one after another anyway, build them here.`,
-    `Name each session ${ticket ? ticket.toLowerCase() : 'work'}-<slice id in lower case>. Its prompt holds the slice's tasks and the spec folder, its branch and the branch its pull request targets, the full stint chain above, the title and description rule, that it never merges or marks a pull request ready, and that it opens its draft pull request only once polishing is done.`,
+    `Name each session ${ticket ? ticket.toLowerCase() : 'work'}-<slice id in lower case>. Its prompt holds the slice's tasks and the spec folder, its branch and the branch its pull request targets, the full stint chain above, the title and description rule, that it never merges a pull request and marks one ready for review only when Matan asks for it in its own conversation, and that it opens its draft pull request only once polishing is done.`,
     'Sessions open only when your answer ends. So in a run where you hand slices off: push the branches they start from, write the [session] line and the "[slice:ID] started" line for each, and end your answer right away; the app opens them and starts you again at once to build your own slices. When only slices that sessions build are left, end your answer: the app watches GitHub and starts you again as soon as a session opens its draft pull request, so you can restack, point each pull request at the right branch and start what it unblocks.',
     'When an earlier slice changes after a later one is built, rebase the later branches onto it so the stack stays straight; rebase a session\'s branch only after its draft pull request is open.',
     'Never merge and never mark a pull request ready.',
@@ -397,8 +399,7 @@ export const withStepContext = (prompt: string, label: string, context: unknown)
 const TICKET_RULE =
   'Every task has a Linear ticket. The first step of your plan is always: find the ticket for this task (from his links, the pull request title or branch, or a search in Linear); when there is none, create one in the Engineering team, assigned to Matan, with his links and a short description of the task. Creating that ticket does not ask first: Matan approved it by starting the task.'
 
-const TASK_LIMITS =
-  'Never merge a pull request, never mark one ready for review, never force-push a branch you did not create, and never write to production. Reading production logs, metrics and the read-only database is fine.'
+const TASK_LIMITS = `Never merge a pull request, never force-push a branch you did not create, and never write to production. Reading production logs, metrics and the read-only database is fine. ${READY_WHEN_ASKED}`
 
 export const taskPlanPrompt = () =>
   [
@@ -459,7 +460,8 @@ export const prForkPrompt = (pr: { number: number; title: string; headRef: strin
     'Matan reviews this pull request in the PR review app and talks to you about it here. You run in this pull request\'s own checkout.',
     'Rules:',
     '- Change code only in this checkout, on this branch. Never touch the lead\'s build worktree or other branches: the lead and its workers work there.',
-    '- Never merge, mark ready or close a pull request.',
+    '- Never merge or close a pull request.',
+    `- ${MARK_READY_RULE}`,
     '- When a change here means the branches stacked on it need a rebase, say so; the lead restacks them.',
     'Reply now in two or three lines: which slice this is, what it changes, and what you would look at first in review.',
   ].join('\n')
