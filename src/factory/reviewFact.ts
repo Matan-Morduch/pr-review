@@ -1,4 +1,5 @@
 import { unreadReplies } from './prFacts'
+import { askOf } from '../review/discussedAsk'
 import { buildThreads, repliesToRead } from '../review/threads'
 import { emptyReview, type ReviewState } from '../review/types'
 
@@ -10,6 +11,7 @@ export interface ReviewFact {
   approved: boolean
   unread: boolean
   questions: string[]
+  discussed?: number
   done: number
   leftAsIs: number
   answered: number
@@ -20,6 +22,7 @@ export const reviewFact = (stored: Partial<ReviewState>): ReviewFact => {
   const last = state.cycles.at(-1)
   const finished = state.cycles.filter((cycle) => cycle.finishedAt !== null).at(-1)
   const { asks } = repliesToRead(buildThreads(state), finished?.number ?? null)
+  const open = asks.filter((row) => row.pending.length === 0)
   const replies = finished?.replies ?? []
   const count = (...wanted: string[]) => replies.filter((reply) => wanted.includes(reply.status)).length
   return {
@@ -29,7 +32,8 @@ export const reviewFact = (stored: Partial<ReviewState>): ReviewFact => {
     repliedAt: finished?.finishedAt ?? null,
     approved: Boolean(state.approval),
     unread: !state.approval && unreadReplies(state) !== null,
-    questions: asks.filter((row) => row.pending.length === 0).map((row) => row.reply.text),
+    questions: open.map((row) => askOf(row).latest ?? row.reply.text),
+    discussed: open.filter((row) => askOf(row).discussed > 0).length,
     done: count('done'),
     leftAsIs: count('partly', 'not-done'),
     answered: count('answered'),

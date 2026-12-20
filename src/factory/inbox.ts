@@ -339,7 +339,7 @@ const prRows = (context: Context, taken: ReadonlySet<string>): InboxRow[] =>
           key: `question:${id}`,
           rule: 'question',
           bucket: 'blocked',
-          what: asks.length > 1 ? `${asks.length} questions from Claude` : 'Question from Claude',
+          what: asks.length > 0 && review?.discussed === asks.length ? (asks.length > 1 ? `${asks.length} questions discussed, not answered` : 'Question discussed, not answered') : asks.length > 1 ? `${asks.length} questions from Claude` : 'Question from Claude',
           detail: asks.length > 1 ? `${asks[0]} and ${asks.length - 1} more` : (asks[0] ?? pr.detail),
           since: review?.repliedAt,
           effort: `~${Math.max(1, asks.length) * 2} min answer`,

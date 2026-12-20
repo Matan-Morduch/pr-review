@@ -90,6 +90,14 @@ describe('blocked on you', () => {
     ])
   })
 
+  it('a question you already talked through says so', () => {
+    expect(only({ projects: [project([pr(10, 'asks')])], reviews: { [id(10)]: review({ unread: false, questions: ['Keep the repos seeding or drop the second vendor?'], discussed: 1 }) } })).toMatchObject({
+      title: 'Question discussed, not answered · #10',
+      detail: 'Keep the repos seeding or drop the second vendor?',
+    })
+    expect(only({ projects: [project([pr(10, 'asks')])], reviews: { [id(10)]: review({ unread: false, questions: ['A?', 'B?'], discussed: 1 }) } }).title).toBe('2 questions from Claude · #10')
+  })
+
   it('once you read the replies the PR is yours to review again', () => {
     expect(only({ projects: [project([pr(10, 'claude')])], reviews: { [id(10)]: review({ unread: false, done: 5 }) } })).toMatchObject({ rule: 'review', bucket: 'new', title: 'In review · #10', detail: 'PR 10 · you read the replies, the next review is yours · nothing waits on it' })
   })
