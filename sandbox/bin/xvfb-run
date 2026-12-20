@@ -1,0 +1,4 @@
+#!/bin/bash
+# Sandbox stand-in for xvfb-run: no screen is needed, so it runs the command as it is.
+while [ $# -gt 0 ]; do case "$1" in -a|--auto-servernum) shift;; -s|--server-args|-n|--server-num) shift 2;; --*=*) shift;; *) break;; esac; done
+exec "$@"

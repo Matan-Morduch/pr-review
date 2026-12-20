@@ -1,12 +1,13 @@
 import type { JobKind } from '../hub/jobs'
 import type { StepName } from '../work/work'
 
-export type Tier = 'ask' | 'read' | 'test-writes' | 'one-write' | 'code' | 'as-you'
+export type Tier = 'ask' | 'read' | 'test-writes' | 'qa-e2e' | 'one-write' | 'code' | 'as-you'
 
 export const TIER_LABEL: Record<Tier, string> = {
   ask: 'Ask',
   read: 'Read and check',
   'test-writes': 'Writes to test only',
+  'qa-e2e': 'E2E suite only',
   'one-write': 'One outward write',
   code: 'Writes code',
   'as-you': 'Runs as you',
@@ -25,6 +26,8 @@ export interface RunPolicy {
   forceWithLease: boolean
   /** Matan types the request in this run, so it may mark a pull request ready when he asks for it. Merging stays denied. */
   markReady: boolean
+  /** Only the qa-e2e tier: local commits in its own worktree, or the push of its branch and one draft pull request. */
+  git?: 'local' | 'ship'
   /** Deny everything that is not on the short allow list. Only for a kind nobody gave a tier. */
   allowListOnly?: true
 }
@@ -43,6 +46,9 @@ const READ_WITH_CURL = policy('read', { edits: 'outside', curl: 'checked' })
 const READ_ARTIFACTS = policy('read', { edits: 'outside', webFetch: true })
 const TEST_WRITES = policy('test-writes', { edits: 'not-product', curl: 'all', webFetch: true })
 const oneWrite = (changes: Partial<RunPolicy>) => policy('one-write', changes)
+// Feature E2E: writes only outside the mono checkout (its own playwright-e2e worktree and the pictures folder).
+const E2E_LOCAL = policy('qa-e2e', { edits: 'outside', curl: 'all', webFetch: true, git: 'local' })
+const E2E_SHIP = policy('qa-e2e', { edits: 'outside', curl: 'checked', git: 'ship' })
 const CODE = policy('code', { linear: 'all', edits: 'all', curl: 'all', webFetch: true })
 const CODE_WITH_MATAN: RunPolicy = { ...CODE, slack: 'all', forceWithLease: true, markReady: true }
 const CODE_ONLY: RunPolicy = { ...CODE, linear: [] }
@@ -69,6 +75,10 @@ const JOB_POLICY: Record<JobKind, RunPolicy> = {
   revert: CODE_ONLY,
   build: { ...CODE, forceWithLease: true },
   implement: { ...CODE, forceWithLease: true },
+  'e2e-plan': E2E_LOCAL,
+  'e2e-run': E2E_LOCAL,
+  'e2e-ship': E2E_SHIP,
+  comment: oneWrite({ linear: COMMENT }),
 }
 
 const STEP_POLICY: Record<StepName, RunPolicy> = {
@@ -167,10 +177,13 @@ const serverDenies = (server: string, verbs: readonly string[], known: readonly 
 const bash = (command: string) => `Bash(${command})`
 
 const GIT_WRITES = ['push', 'commit', 'add', 'merge', 'rebase', 'reset', 'checkout', 'switch', 'restore', 'cherry-pick', 'revert', 'am', 'apply', 'clean', 'rm', 'mv', 'update-ref', 'stash push', 'stash pop', 'stash apply', 'stash drop', 'stash clear', 'stash -*', 'branch -d', 'branch -D', 'branch -m', 'branch -M', 'branch -f', 'tag -a', 'tag -d', 'tag -f', 'worktree remove']
-const NO_GIT_WRITES = [
-  ...GIT_WRITES.flatMap((verb) => [bash(`git ${verb} *`), bash(`git -C * ${verb} *`)]),
-  ...['git stash', 'git -C * stash', 'git -C * push', 'git -C * commit', 'git -c * push', 'git -c * push *', 'git -c * commit *'].map(bash),
+const gitWritesBut = (kept: readonly string[]) => [
+  ...GIT_WRITES.filter((verb) => !kept.includes(verb)).flatMap((verb) => [bash(`git ${verb} *`), bash(`git -C * ${verb} *`)]),
+  ...['git stash', 'git -C * stash', 'git -C * push', 'git -C * commit', 'git -c * push', 'git -c * push *', 'git -c * commit *'].filter((command) => !kept.some((verb) => command.endsWith(` ${verb}`) || command.endsWith(` ${verb} *`))).map(bash),
 ]
+const NO_GIT_WRITES = gitWritesBut([])
+// What a feature E2E job does to its own worktree: stage, commit and move between its files and branch.
+const E2E_LOCAL_GIT = ['add', 'commit', 'restore', 'switch', 'checkout', 'rm', 'mv']
 
 const NO_GH_WRITES = [
   ...['comment', 'edit', 'create', 'review', 'merge', 'ready', 'close', 'reopen', 'lock', 'checkout', 'update-branch'].map((verb) => bash(`gh pr ${verb} *`)),
@@ -225,10 +238,30 @@ const onlyEyes = (found: RunPolicy) =>
     ? ['slack', 'claude_ai_Slack'].flatMap((server) => ALERT_MARKS.map((mark) => `mcp__${server}__slack_add_reaction(emoji:${mark})`))
     : []
 
-const pushes = (found: RunPolicy) => found.tier === 'code' || found.tier === 'test-writes'
+const pushes = (found: RunPolicy) => found.tier === 'code' || found.tier === 'test-writes' || found.git === 'ship'
+
+const outwardDenies = (found: RunPolicy): string[] => [
+  ...(found.curl === 'no' ? [bash('curl *')] : []),
+  ...(found.webFetch ? [] : ['WebFetch(domain:*)']),
+  ...serverDenies(LINEAR, LINEAR_WRITE_VERBS, LINEAR_WRITES, found.linear),
+  ...serverDenies(SLACK, SLACK_WRITE_VERBS, SLACK_WRITES, found.slack),
+]
+
+// The ship may push its branch and open its one draft; every other GitHub write, gh secret above all, stays denied.
+const e2eDenies = (found: RunPolicy): string[] => [
+  ...EDIT_DENIES[found.edits],
+  ...NO_BASELINE,
+  ...noMergeFor(found),
+  ...(found.git === 'ship' ? [...NO_RISKY_PUSH, ...NO_LEASE] : gitWritesBut(E2E_LOCAL_GIT)),
+  ...NO_GH_WRITES.filter((rule) => !NO_MERGE.includes(rule) && !NO_READY.includes(rule) && !(found.git === 'ship' && rule === bash('gh pr create *'))),
+  ...NETWORK_TOOLS.map((tool) => bash(`${tool} *`)),
+  ...outwardDenies(found),
+  ...OTHER_WRITES,
+]
 
 export const denyRules = (found: RunPolicy): string[] => {
   if (found.tier === 'as-you') return [...KEPT_FOR_MATAN, ...noMergeFor(found), ...NO_RISKY_PUSH]
+  if (found.tier === 'qa-e2e') return e2eDenies(found)
   return [
     ...EDIT_DENIES[found.edits],
     ...NO_BASELINE,
@@ -269,7 +302,9 @@ const WRITE_CREDENTIALS = ['LINEAR_API_KEY', 'LINEAR_TOKEN', 'LINEAR_ACCESS_TOKE
 const READ_ONLY_GITHUB = '$(f="$HOME/.pr-review/github-readonly-token"; [ -s "$f" ] && echo "GH_TOKEN=$(cat "$f")")'
 
 export const policyEnv = (found: RunPolicy): string => {
-  if (pushes(found) || found.tier === 'as-you') return ''
+  if (found.tier === 'as-you') return ''
+  // The ship pushes, but still gets no Linear or Slack token.
+  if (pushes(found)) return found.tier === 'qa-e2e' ? `${['env', ...WRITE_CREDENTIALS.map((name) => `-u ${name}`)].join(' ')} ` : ''
   const settings = PUSH_PREFIXES.flatMap((prefix, index) => [`GIT_CONFIG_KEY_${index}=${quote(`url.${BLOCKED_PUSH_URL}.pushInsteadOf`)}`, `GIT_CONFIG_VALUE_${index}=${quote(prefix)}`])
   const credentials = found.tier === 'one-write' ? [] : WRITE_CREDENTIALS.map((name) => `-u ${name}`)
   return `${['env', ...credentials, `GIT_CONFIG_COUNT=${PUSH_PREFIXES.length}`, ...settings, READ_ONLY_GITHUB].join(' ')} `

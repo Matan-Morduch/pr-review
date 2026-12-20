@@ -15,7 +15,7 @@ const prompt = stdin()
 const sessionId = option('--session-id') ?? option('--resume') ?? 'sandbox'
 const found = readJson('answers.json', []).find((entry) => new RegExp(entry.match, 's').test(prompt))
 const reply = found ?? { text: 'Sandbox Claude: nothing is set up for this question, so this is a made-up answer.' }
-log({ to: 'claude', cwd: process.cwd(), sessionId, args: args.filter((arg) => arg !== '-p'), prompt: prompt.slice(0, 20000), matched: found?.match ?? null })
+log({ to: 'claude', cwd: process.cwd(), ...(process.env.ANCHOR_E2E_DIR ? { e2eDir: process.env.ANCHOR_E2E_DIR } : {}), sessionId, args: args.filter((arg) => arg !== '-p'), prompt: prompt.slice(0, 20000), matched: found?.match ?? null })
 
 // The folder as the shell names it: on a Mac /tmp is /private/tmp, and the seed names the session by /tmp.
 const here = process.env.PWD && path.isAbsolute(process.env.PWD) && realpathSync(process.env.PWD) === process.cwd() ? process.env.PWD : process.cwd()

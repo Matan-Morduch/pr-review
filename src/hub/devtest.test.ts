@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bugMedia, bugOutcome, devtestBadges, isShortFormat, jobMedia, type DevtestJob, isTestRepo, parseDevtest, scoreLine, ticketRequest } from './devtest'
+import { bugMedia, bugOutcome, devtestBadges, isShortFormat, jobMedia, type DevtestJob, isTestRepo, parseDevtest, scoreLine, shownTestPr, ticketRequest } from './devtest'
 
 const job = (over: Partial<DevtestJob>): DevtestJob => ({ id: 'j', ticket: 'ANCR-1', kind: 'devtest', subject: 'ANCR-1', state: 'done', seen: false, finishedAt: '2026-12-06T10:00:00Z', result: null, ...over })
 
@@ -40,6 +40,12 @@ describe('bugOutcome', () => {
     expect(bugOutcome('Broken', [], [{ ...request, state: 'running', result: null }])).toEqual({ state: 'creating' })
     expect(bugOutcome('Broken', [], [{ ...request, state: 'done', result: { id: 'ANCR-9', url: 'u' } }])).toEqual({ state: 'created', id: 'ANCR-9', url: 'u', then: 'fix' })
   })
+})
+
+it('of the playwright repo a project shows only its feature E2E suites, never a dev test branch', () => {
+  expect(shownTestPr('anchor-g/playwright-e2e', 'qa/ancr-2713-team-contacts')).toBe(true)
+  expect(shownTestPr('anchor-g/playwright-e2e', 'devtest/ANCR-2713')).toBe(false)
+  expect(shownTestPr('anchor-g/mono', 'devtest/x')).toBe(true)
 })
 
 it('isTestRepo matches only the playwright repo', () => {

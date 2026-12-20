@@ -1,4 +1,4 @@
-import { parseDevtest, scoreLine } from '../hub/devtest'
+import { isTestRepo, parseDevtest, scoreLine } from '../hub/devtest'
 import { type HubPr, type HubProject, restackPlan } from '../hub/hub'
 import { isFinished, projectWait } from '../hub/hubFold'
 import { type Wait, waitNote } from '../hub/waits'
@@ -16,11 +16,11 @@ import { CHECK_WITHIN_MS, isChecked, prHref, pullId, stageOfPr, viewOfPr } from 
 import { type DemoCheck, demoCheckOf, type VerifySkip, verifySkipOf } from './featureCheck'
 
 
-// A bug's fix belongs to the bug, not to the stack of its feature.
+// A bug's fix belongs to the bug, not to the stack of its feature, and so does its E2E suite in playwright-e2e.
 export const stackPrs = (project: HubProject | null): HubPr[] => {
   if (!project) return []
   const root = project.tickets.find((ticket) => ticket.id === project.ticket)
-  return project.prs.filter((pr) => pr.state !== 'closed' && (pr.bug !== true || root?.bug === true))
+  return project.prs.filter((pr) => pr.state !== 'closed' && !isTestRepo(pr.repo) && (pr.bug !== true || root?.bug === true))
 }
 
 const slicesOf = (item: WorkFacts | null, project: HubProject | null): BuildRow[] => {
@@ -40,7 +40,7 @@ export interface FeatureDone {
 
 // Every row merged: an open PR, or a planned slice that has no PR yet, is a row that is not.
 const doneOf = (statuses: readonly string[], project: HubProject): FeatureDone | null => {
-  const at = project.prs.filter((pr) => pr.state === 'merged').map((pr) => pr.mergedAt ?? '').sort().at(-1) ?? ''
+  const at = project.prs.filter((pr) => pr.state === 'merged' && !isTestRepo(pr.repo)).map((pr) => pr.mergedAt ?? '').sort().at(-1) ?? ''
   if (statuses.length === 0 || statuses.some((status) => status !== 'merged')) return null
   return { at, prs: statuses.length }
 }

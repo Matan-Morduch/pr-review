@@ -63,6 +63,8 @@ export interface RunRequest {
   policy?: string
   /** Another model than the usual one. Only the server sets it. */
   model?: string
+  /** The playwright-e2e worktree of a feature E2E job, passed as ANCHOR_E2E_DIR. Only the server sets it. */
+  e2eDir?: string
 }
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -70,7 +72,7 @@ export const REMOTE_PATH = /^\/[A-Za-z0-9._/-]+$/
 export const CLAUDE_MODEL = 'claude-opus-5-5'
 const MODEL = /^claude-[a-z0-9.-]{1,60}$/
 const SENDS_SLACK = new Set(['job:handover', 'job:ask', 'work:investigate', 'work:close', 'work:reply', 'hand-over-dm'])
-const READS_DESIGNS = new Set(['work:design', 'work:check'])
+const READS_DESIGNS = new Set(['work:design', 'work:check', 'job:e2e-plan', 'job:e2e-run', 'job:e2e-ship'])
 const PRIVACY_PLUGIN_OFF = `--settings '{"enabledPlugins":{"cc-plugin-privacy@builtin":false}}' `
 
 export const mergeQueueRun = (prompt: string, target: { cwd: string; sessionId: string }, host: string, policy: 'merge-judge' | 'merge-fix' | 'merge-checks'): RunRequest => ({
@@ -83,6 +85,8 @@ export const mergeQueueRun = (prompt: string, target: { cwd: string; sessionId: 
   policy,
   withoutPrivacyPlugin: true,
 })
+
+const e2eDirPrefix = (dir: string | undefined) => (dir && REMOTE_PATH.test(dir) && !dir.includes('..') ? `env ANCHOR_E2E_DIR=${shellQuote(dir)} ` : '')
 
 export const claudeEnvPrefix = (kind: string) => (SENDS_SLACK.has(kind) ? 'env CLAUDE_SLACK_SKILL_GATE=off ' : READS_DESIGNS.has(kind) ? 'env CLAUDE_CODE_ARTIFACT=1 ' : '')
 const MAX_EVENTS = 2000
@@ -181,7 +185,8 @@ export const isValidRunRequest = (value: unknown): value is RunRequest => {
     (request.forkFrom === undefined || (typeof request.forkFrom === 'string' && UUID.test(request.forkFrom))) &&
     request.withoutPrivacyPlugin === undefined &&
     request.policy === undefined &&
-    request.model === undefined
+    request.model === undefined &&
+    request.e2eDir === undefined
   )
 }
 
@@ -261,7 +266,7 @@ export const claudeLine = (request: RunRequest): string => {
   const sessionFlag = `$(if ls ${sessionFile} >/dev/null 2>&1; then echo --resume; else echo ${fork}; fi)`
   const policy = policyIsOn(process.env.PR_REVIEW_RUN_POLICY) ? policyOf(request.policy ?? request.kind) : null
   const flags = policy ? policyFlags(policy) : ''
-  return `${claudeEnvPrefix(request.kind)}${policy ? policyEnv(policy) : ''}claude -p --permission-mode ${policy ? permissionMode(policy) : 'auto'} --output-format stream-json --verbose --model ${request.model && MODEL.test(request.model) ? request.model : CLAUDE_MODEL} ${request.withoutPrivacyPlugin ? PRIVACY_PLUGIN_OFF : ''}${sessionFlag} ${request.sessionId}${flags ? ` ${flags}` : ''}`
+  return `${claudeEnvPrefix(request.kind)}${e2eDirPrefix(request.e2eDir)}${policy ? policyEnv(policy) : ''}claude -p --permission-mode ${policy ? permissionMode(policy) : 'auto'} --output-format stream-json --verbose --model ${request.model && MODEL.test(request.model) ? request.model : CLAUDE_MODEL} ${request.withoutPrivacyPlugin ? PRIVACY_PLUGIN_OFF : ''}${sessionFlag} ${request.sessionId}${flags ? ` ${flags}` : ''}`
 }
 
 const drive = (key: string, started: RunView, request: RunRequest | null, followUp: unknown, onFinish?: OnFinish, keptOn: string = SSH_HOST): RunView => {

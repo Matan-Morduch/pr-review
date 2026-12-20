@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { carriesMergedParent as carriesParent, type Compared } from '../src/hub/mergedParent.ts'
-import { isTestRepo } from '../src/hub/devtest.ts'
+import { shownTestPr } from '../src/hub/devtest.ts'
 import { childrenToReopen, closesState, type LinearChild, openChildren } from '../src/hub/keepChildrenOpen.ts'
 import path from 'node:path'
 import { events, readMergesWith } from './events.ts'
@@ -279,7 +279,7 @@ export const ticketsFromLinear = (issue: LinearIssue): TicketSource[] =>
       parent,
       links: entry.attachments.nodes.flatMap((attachment) => {
         const link = prFromUrl(attachment.url)
-        return link && REPO.test(link.repo) && !isTestRepo(link.repo) ? [link] : []
+        return link && REPO.test(link.repo) ? [link] : []
       }),
     }
   })
@@ -784,7 +784,8 @@ const loadProject = async (ticket: string, linearKey: string | undefined, defaul
   }
   const attached = await attachedTo(ticket).catch(() => [])
   if (attached.length > 0) sources = sources.map((source, position) => (position === 0 ? { ...source, links: [...source.links, ...attached] } : source))
-  const { viewer, prs: nodes } = await fetchPrs(defaultRepo, sources, ticket)
+  const { viewer, prs: found } = await fetchPrs(defaultRepo, sources, ticket)
+  const nodes = found.filter((node) => shownTestPr(node.repository.nameWithOwner, node.headRefName))
   const mine = nodes.filter((node) => node.author?.login === viewer)
   const ticketsOf = (node: GithubPrNode) =>
     sources

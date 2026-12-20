@@ -67,3 +67,22 @@ export const machineClones = (root, branches, hosts = ['dev-vm', 'anchor-mac', '
   }
   return { git, pointAtMaster: (names) => refs(origin, names.map((name) => `update ${name} master`)), worktree: (host, branch, folder) => git(path.join(root, 'home', host, 'mono'), 'worktree', 'add', '-q', '-B', branch, path.join(root, 'home', host, 'wt', folder), `origin/${branch}`) }
 }
+
+// Feature E2E on dev-vm: the plugin installed, and a made-up playwright-e2e to make worktrees from (it ignores .env, as the real one does).
+export const featureE2eReady = (root, host = 'dev-vm') => {
+  const git = gitIn(root)
+  const origin = path.join(root, 'origin', 'anchor-g', 'playwright-e2e')
+  mkdirSync(path.join(origin, 'dev-test-plans'), { recursive: true })
+  execFileSync('git', ['init', '-q', '-b', 'main', origin])
+  writeFileSync(path.join(origin, '.gitignore'), 'node_modules/\ntest-results*/\n.env\n')
+  writeFileSync(path.join(origin, 'dev-test-plans', 'README.md'), 'Plans live here.\n')
+  git(origin, 'add', '-A')
+  git(origin, 'commit', '-qm', 'First commit')
+  const home = path.join(root, 'home', host)
+  const plugin = path.join(home, '.claude', 'plugins', 'cache', 'dev-claude-plugins', 'qa-feature-e2e', '0.1.0')
+  mkdirSync(path.join(plugin, '.claude-plugin'), { recursive: true })
+  writeFileSync(path.join(plugin, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'feature-e2e', version: '0.1.0' }))
+  writeFileSync(path.join(home, '.claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'qa-feature-e2e@dev-claude-plugins': [{ scope: 'user', installPath: plugin, version: '0.1.0' }] } }))
+  mkdirSync(path.join(home, '.pr-review'), { recursive: true })
+  writeFileSync(path.join(home, '.pr-review', 'demo-accounts.json'), JSON.stringify({ vendors: [{ businessId: 'b-1', businessName: 'Agent Test', email: 'made-up-owner@example.com', password: 'made-up-password', members: [], contacts: [] }] }), { mode: 0o600 })
+}

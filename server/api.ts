@@ -65,6 +65,7 @@ import { formatPrRef, parsePrRef, type PrRef } from '../src/lib/prRef.ts'
 import { autoViewed, withKeysViewed } from '../src/lib/imports.ts'
 import { builderFindings } from '../src/lib/builderCheck.ts'
 import { checkAllVpns } from './vpn.ts'
+import { e2eRoute } from './featureE2eRoutes.ts'
 import { addMachine, hostOfPr, listMachines, machineById, machineLoads, machineOfProject, machineStatuses, pinPrMachine, removeMachine, setInvestigationMachine, setMachineSettings, setPrMachine, setProjectMachine } from './machines.ts'
 import { afterHandoff, afterOrchestrator, answerQuestion, isHandoffFollowUp, isOrchestratorFollowUp, listFromPr, relayOrchestratorAnswer, sendFromPr, orchestratorAction,
   sendOrchestratorHandoff, loadOrchestrator, orchestratorKey, requireTicket, runKeyOf, resetOrchestrator, runOrchestrator, stopOrchestrator } from './orchestrator.ts'
@@ -793,8 +794,9 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/agents/retry' && req.method === 'POST') return remote(retryAgent(await requireJson(req)))
   if (url.pathname === '/agents/message' && req.method === 'POST') return remote(messageAgent(await requireJson(req)))
   if (url.pathname === '/agents/transcript' && req.method === 'GET') return remote(agentTranscript(url.searchParams.get('id') ?? ''))
+  if (url.pathname.startsWith('/e2e/')) return remote(e2eRoute(url, req.method ?? 'GET', () => requireJson(req)))
   if (url.pathname === '/jobs' && req.method === 'GET') return listJobs(requireTicket(url.searchParams.get('ticket')))
-  if (url.pathname === '/jobs' && req.method === 'POST') return remote(requestJob(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))
+  if (url.pathname === '/jobs' && req.method === 'POST') return remote(requestJob(requireTicket(url.searchParams.get('ticket')), await requireJson(req), true))
   if (url.pathname === '/jobs/rewrite' && req.method === 'POST') return remote(rewriteReport(await requireJson(req)))
   if (url.pathname === '/devtest-questions' && req.method === 'GET') return loadDevtestQuestions(requireTicket(url.searchParams.get('ticket')))
   if (url.pathname === '/devtest-questions' && req.method === 'POST') return remote(markDevtestQuestions(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))

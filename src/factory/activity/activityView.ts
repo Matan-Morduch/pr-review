@@ -156,6 +156,7 @@ const TIER_TAG: Record<string, TierTag> = {
   ask: { text: 'read-only', tone: 'done' },
   read: { text: 'read-only', tone: 'done' },
   'test-writes': { text: 'writes to test only', tone: 'moving' },
+  'qa-e2e': { text: 'E2E suite only', tone: 'moving' },
   'one-write': { text: 'one outward write', tone: 'you' },
   code: { text: 'writes code', tone: 'you' },
   'as-you': { text: 'runs as you', tone: 'you' },

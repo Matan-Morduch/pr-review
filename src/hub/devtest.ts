@@ -108,6 +108,9 @@ export const bugSubject = (title: string): string => title.slice(0, 80)
 
 export const isTestRepo = (repo: string): boolean => /\/playwright-e2e$/i.test(repo)
 
+// Of the test repository only a feature E2E suite (qa/…) belongs to a project; dev test branches never do.
+export const shownTestPr = (repo: string, headRef: string): boolean => !isTestRepo(repo) || headRef.startsWith('qa/')
+
 export interface DevtestJob {
   id: string
   ticket: string
