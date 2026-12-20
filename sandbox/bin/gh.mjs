@@ -7,7 +7,9 @@ else if (args[0] === 'auth' && args[1] === 'status' && readJson('deploy-fake.jso
   console.error('github.com\n  X Failed to log in to github.com account you (default)')
   process.exit(1)
 } else if (args[0] === 'api' && args[1] === 'repos/anchor-g/mono/actions/workflows') console.log('12')
-else if (args[0] === 'auth') console.log('Logged in to github.com account you (sandbox)')
+// deploy-fake.json e2eNoPush: gh there may read playwright-e2e but not push to it.
+else if (args[0] === 'api' && args[1] === 'repos/anchor-g/playwright-e2e') console.log(JSON.stringify({ admin: false, maintain: false, push: readJson('deploy-fake.json', {}).e2eNoPush !== true, triage: true, pull: true }))
+else if (args[0] === 'auth') console.log("Logged in to github.com account you (sandbox)\n  - Token scopes: 'repo', 'workflow'")
 else {
   log({ to: 'gh', args })
   console.log(args.includes('--json') ? '[]' : '')

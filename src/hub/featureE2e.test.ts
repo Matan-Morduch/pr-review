@@ -18,6 +18,7 @@ import {
   parseE2ePlan,
   parseE2eRun,
   parseE2eShip,
+  pickE2eMachine,
   readinessOf,
   shipComment,
   testidRequestText,
@@ -55,6 +56,11 @@ const RUN = {
   flakyCases: [{ tc: 'TC-031', title: 'Remove times out', note: '1 of 3 timed out' }],
   questions: [],
   spec: 'tests/ancr-2713-team-contacts/',
+  ciRuns: [
+    { url: 'https://github.com/anchor-g/playwright-e2e/actions/runs/101', conclusion: 'failure', what: 'full run 1 of 3' },
+    { url: 'https://evil.example/actions/runs/1', conclusion: 'success', what: 'not CI' },
+    { url: 'https://github.com/anchor-g/playwright-e2e/actions/runs/102', conclusion: 'success', what: 'full run 2 of 3' },
+  ],
   summary: '38 pass',
 }
 
@@ -89,7 +95,10 @@ describe('what a click may ask for', () => {
     expect(e2eInputProblem('e2e-plan', { ...start, machine: '-oProxy' })).toMatch(/machine/)
     expect(e2eInputProblem('e2e-plan', { ...start, design: 'not a link' })).toMatch(/design/)
   })
-  it('lets a local stack be the target', () => expect(e2eInputProblem('e2e-plan', { ...start, target: 'http://localhost:3000' })).toBeNull())
+  it('refuses a local stack: the tests run in CI, which cannot reach it', () => {
+    expect(e2eInputProblem('e2e-plan', { ...start, target: 'http://localhost:3000' })).toMatch(/CI/)
+    expect(e2eInputProblem('e2e-run', { ...start, withPlan: 'yes', api: 'http://127.0.0.1:8080' })).toMatch(/CI/)
+  })
   it('a later job names the plan it goes on from', () => {
     expect(e2eInputProblem('e2e-run', { ...start, from: '' })).toMatch(/plan/)
     expect(e2eInputProblem('e2e-run', { ...start, from: 'j1' })).toBeNull()
@@ -99,7 +108,7 @@ describe('what a click may ask for', () => {
 })
 
 describe('the prompts', () => {
-  const input = { target: 'https://demo.anchor-hq.io', why: 'all 8 PRs reached demo', prs: 'anchor-g/mono#15001 anchor-g/mono#15002', design: 'https://claude.ai/artifact/abc', dir: '/home/m/pr-review-work/e2e/ANCR-2713', branch: 'qa/ancr-2713-team-contacts', mediaDir: '~/pr-review-media/j1', envReady: 'yes', skill: '/feature-e2e:feature-e2e' }
+  const input = { target: 'https://demo.anchor-hq.io', why: 'all 8 PRs reached demo', prs: 'anchor-g/mono#15001 anchor-g/mono#15002', design: 'https://claude.ai/artifact/abc', dir: '/home/m/pr-review-work/e2e/ANCR-2713', branch: 'qa/ancr-2713-team-contacts', mediaDir: '~/pr-review-media/j1', skill: '/feature-e2e:feature-e2e' }
   const LIMITS = 'Never merge a pull request.'
   it('the plan stops at gate A and asks nothing mid-run', () => {
     const prompt = e2ePrompt('e2e-plan', T, input, LIMITS)
@@ -109,20 +118,27 @@ describe('the prompts', () => {
     expect(prompt).toContain('gh pr diff')
     expect(prompt).toMatch(/not origin\/main\.\.HEAD/i)
     expect(prompt).toContain('master')
-    expect(prompt).toContain('xvfb-run')
     expect(prompt).toContain('https://claude.ai/artifact/abc')
     expect(prompt).toMatch(/never print/i)
     expect(prompt).toContain('"testids"')
     expect(prompt).toContain(LIMITS)
     expect(prompt).not.toMatch(/--from=/)
   })
-  it('a target that is not demo is passed to every Playwright command', () => {
-    const prompt = e2ePrompt('e2e-plan', T, { ...input, target: 'http://localhost:3000', api: 'http://localhost:8080' }, LIMITS)
-    expect(prompt).toContain('BASE_URL=http://localhost:3000 API_URL=http://localhost:8080')
-    expect(prompt).toContain('--base-url=http://localhost:3000')
+  it('the plan opens no browser: no explore pass, selectors from the code and the registry, verified on the first CI run', () => {
+    const prompt = e2ePrompt('e2e-plan', T, input, LIMITS)
+    expect(prompt).not.toContain('xvfb')
+    expect(prompt).toMatch(/skip the live explore pass \(Phase 5\.5\)/i)
+    expect(prompt).toContain('tests/lib/selectors/')
+    expect(prompt).toMatch(/testid enums/i)
+    expect(prompt).toContain('from code, verified on the first CI run')
+    expect(prompt).toMatch(/never run Playwright/i)
+    expect(prompt).not.toContain('ANCHOR_PASSWORD')
   })
-  it('without a saved account it makes one and still never prints it', () => {
-    expect(e2ePrompt('e2e-plan', T, { ...input, envReady: 'no' }, LIMITS)).toMatch(/create-vendor[\s\S]*never print/i)
+  it('a target that is not demo goes into the CI lane', () => {
+    const prompt = e2ePrompt('e2e-run', T, { ...input, target: 'https://preview.example.com', api: 'https://api.preview.example.com' }, LIMITS)
+    expect(prompt).toContain('BASE_URL: https://preview.example.com')
+    expect(prompt).toContain('API_URL: https://api.preview.example.com')
+    expect(prompt).toContain('--base-url=https://preview.example.com')
   })
   it('the run goes on from the specs with your answers, and stops at gate B', () => {
     const prompt = e2ePrompt('e2e-run', T, { ...input, answers: '1. Keep the notes' }, LIMITS)
@@ -131,27 +147,44 @@ describe('the prompts', () => {
     expect(prompt).toContain(input.mediaDir)
     expect(prompt).toMatch(/do not file/i)
   })
+  it('the run runs the suite only in CI: pushes its branch, at most 3 runs, reruns by grep, results downloaded', () => {
+    const prompt = e2ePrompt('e2e-run', T, input, LIMITS)
+    expect(prompt).toMatch(/never run Playwright/i)
+    expect(prompt).toContain('git push -u origin qa/ancr-2713-team-contacts')
+    expect(prompt).toContain('branches: [qa/ancr-2713-team-contacts]')
+    expect(prompt).toContain('gh workflow run')
+    expect(prompt).toContain('--ref qa/ancr-2713-team-contacts -f grep=')
+    expect(prompt).toContain('gh run download')
+    expect(prompt).toContain('~/pr-review-media/j1/ci/run-')
+    expect(prompt).toContain('[step:ci] run N of 3')
+    expect(prompt).toMatch(/draft[^.]*close it/i)
+    expect(prompt).toContain('DEVTEST_VENDOR_EMAIL')
+    expect(prompt).toContain('"ciRuns"')
+    expect(prompt).not.toContain('xvfb')
+  })
   it('through triage, the run plans first with gate A waived', () => {
     const prompt = e2ePrompt('e2e-run', T, { ...input, withPlan: 'yes' }, LIMITS)
     expect(prompt).not.toContain('--from=spec')
     expect(prompt).toMatch(/gate A is waived/i)
   })
-  it('only the ship pushes and opens a draft, with the lane only when ticked', () => {
+  it('only the ship opens the draft, on the branch the run pushed, with the lane only when ticked', () => {
     const ship = e2ePrompt('e2e-ship', T, { ...input, pr: 'yes', ci: 'no', filed: 'TC-014 ANCR-9001', dropped: '' }, LIMITS)
     expect(ship).toContain('--from=ci')
+    expect(ship).toMatch(/already pushed/i)
     expect(ship).toContain('gh pr create --draft')
     expect(ship).toMatch(/no CI lane/i)
+    expect(ship).toMatch(/git rm/)
     expect(ship).toContain('ANCR-9001')
     expect(ship).toMatch(/never run gh secret/i)
     expect(ship).toMatch(/do not comment on/i)
     const lane = e2eShipLane(e2ePrompt('e2e-ship', T, { ...input, pr: 'yes', ci: 'yes' }, LIMITS))
     expect(lane).toMatch(/workflow_dispatch only/)
-    for (const kind of ['e2e-plan', 'e2e-run'] as const) {
-      const prompt = e2ePrompt(kind, T, input, LIMITS)
-      expect(prompt).toMatch(/no push/i)
-      expect(prompt).not.toContain('gh pr create')
-    }
-    expect(e2ePrompt('e2e-ship', T, { ...input, pr: 'no' }, LIMITS)).toMatch(/do not push/i)
+    const plan = e2ePrompt('e2e-plan', T, input, LIMITS)
+    expect(plan).toMatch(/no push/i)
+    expect(plan).not.toContain('gh pr create')
+    const kept = e2ePrompt('e2e-ship', T, { ...input, pr: 'no' }, LIMITS)
+    expect(kept).toMatch(/no pull request/i)
+    expect(kept).not.toContain('gh pr create')
   })
 })
 
@@ -165,6 +198,12 @@ describe('reading the answers', () => {
     expect(plan?.questions).toEqual(['Should a removed member keep its notes?'])
     expect(plan?.testids.map((ask) => ask.pr)).toEqual(['anchor-g/mono#15001', ''])
     expect(parseE2ePlan(null)).toBeNull()
+  })
+  it('reads the CI runs of the run, only from playwright-e2e, and the last one is the proof', () => {
+    const run = parseE2eRun(RUN)
+    expect(run?.ciRuns.map((entry) => entry.url)).toEqual(['https://github.com/anchor-g/playwright-e2e/actions/runs/101', 'https://github.com/anchor-g/playwright-e2e/actions/runs/102'])
+    expect(run?.ciUrl).toBe('https://github.com/anchor-g/playwright-e2e/actions/runs/102')
+    expect(parseE2eRun({ ...RUN, ciRuns: undefined })?.ciUrl).toBe('')
   })
   it('reads the run, and a picture outside the folder is dropped', () => {
     const run = parseE2eRun(RUN)
@@ -181,7 +220,7 @@ describe('reading the answers', () => {
     expect(e2eSummary(job({ kind: 'e2e-plan', result: PLAN }))).toBe('16 cases in 2 suites · 1 blocked · 1 question')
     expect(e2eSummary(job({ kind: 'e2e-run', result: RUN }))).toBe('38 pass · 1 product bug · 1 flaky')
     expect(e2eSummary(job({ kind: 'e2e-ship', result: { prUrl: 'https://github.com/anchor-g/playwright-e2e/pull/77', lane: '' } }))).toBe('draft pull request #77 in playwright-e2e')
-    expect(e2eSummary(job({ kind: 'e2e-ship', result: { prUrl: '', branch: 'qa/x' } }))).toBe('kept on qa/x, not pushed')
+    expect(e2eSummary(job({ kind: 'e2e-ship', result: { prUrl: '', branch: 'qa/x' } }))).toBe('on qa/x, pushed, no pull request')
   })
 })
 
@@ -261,18 +300,30 @@ describe('what goes outward, after your click', () => {
     const ticket = job({ kind: 'ticket', subject: 'Resend keeps the old contact email', result: { id: 'ANCR-9001', url: 'https://linear.app/x/ANCR-9001' } })
     expect(filedBugsOf(run, [run, ticket])).toEqual([{ tc: 'TC-014', title: 'Resend keeps the old contact email', id: 'ANCR-9001', url: 'https://linear.app/x/ANCR-9001' }])
   })
-  it('the comment on the ticket has the PR and the bugs', () => {
-    const body = shipComment({ branch: 'qa/x', prUrl: 'https://github.com/anchor-g/playwright-e2e/pull/77', lane: '.github/workflows/x.yml', trigger: 'dispatch', runUrl: '', secrets: [], summary: '' }, [{ tc: 'TC-014', title: 'Resend', id: 'ANCR-9001', url: 'https://linear.app/x' }], { cases: 42, passed: 38 })
+  it('the comment on the ticket has the PR, the CI run and the bugs', () => {
+    const body = shipComment({ branch: 'qa/x', prUrl: 'https://github.com/anchor-g/playwright-e2e/pull/77', lane: '.github/workflows/x.yml', trigger: 'dispatch', runUrl: '', secrets: [], summary: '' }, [{ tc: 'TC-014', title: 'Resend', id: 'ANCR-9001', url: 'https://linear.app/x' }], { cases: 42, passed: 38, ciUrl: 'https://github.com/anchor-g/playwright-e2e/actions/runs/102' })
     expect(body).toContain('https://github.com/anchor-g/playwright-e2e/pull/77')
+    expect(body).toContain('Ran in CI: https://github.com/anchor-g/playwright-e2e/actions/runs/102')
     expect(body).toContain('ANCR-9001')
     expect(body).toContain('38 of 42')
   })
 })
 
 describe('the machine check', () => {
-  it('is ready with the plugin, xvfb, a writable folder and the repository', () => expect(readinessOf({ plugin: 'qa-feature-e2e@dev-claude-plugins', namespace: 'feature-e2e', xvfb: true, root: true, reach: true })).toEqual({ ready: true, problems: [], command: '/feature-e2e:feature-e2e' }))
+  const READY = { claude: true, plugin: 'qa-feature-e2e@dev-claude-plugins', namespace: 'feature-e2e', root: true, reach: true, gh: true, push: true, lanes: true }
+  it('is ready with claude, the plugin, a writable folder, the repository and gh that can push there: no browser, no xvfb', () => expect(readinessOf(READY)).toEqual({ ready: true, problems: [], command: '/feature-e2e:feature-e2e' }))
   it('names each thing that is missing', () => {
-    expect(readinessOf({ plugin: null, namespace: null, xvfb: false, root: false, reach: false }).problems).toEqual(['the qa-feature-e2e plugin is not installed', 'no xvfb-run for the headed explore pass', '~/pr-review-work/e2e is not writable', 'playwright-e2e cannot be reached'])
+    expect(readinessOf({ claude: false, plugin: null, namespace: null, root: false, reach: false, gh: false, push: false, lanes: false }).problems).toEqual(['claude is not installed', 'the qa-feature-e2e plugin is not installed', '~/pr-review-work/e2e is not writable', 'playwright-e2e cannot be reached', 'gh is not signed in'])
+    expect(readinessOf({ ...READY, push: false }).problems).toEqual(['gh cannot push to anchor-g/playwright-e2e or run its workflows'])
+    expect(readinessOf({ ...READY, lanes: false }).problems).toEqual(['git cannot push a workflow file to playwright-e2e: no ssh key for GitHub, and the gh token lacks the workflow scope'])
     expect(readinessOf(null)).toEqual({ ready: false, problems: ['the machine did not answer'], command: null })
   })
+})
+
+describe('which machine runs it', () => {
+  const load = (id: string, load1: number) => ({ id, reachable: true, problems: [], cpus: 8, load1, freeMemBytes: 16 * 1024 ** 3, totalMemBytes: 32 * 1024 ** 3, freeDiskBytes: null, sessions: 0, checkedAt: '' })
+  const loads = [load('dev-vm', 6), load('homebox', 1), load('anchor-mac', 3)]
+  it("the project's machine when it is ready", () => expect(pickE2eMachine({ project: 'dev-vm', ready: ['dev-vm', 'homebox'], loads })).toBe('dev-vm'))
+  it('else the least busy ready machine', () => expect(pickE2eMachine({ project: 'macbook', ready: ['dev-vm', 'anchor-mac'], loads })).toBe('anchor-mac'))
+  it("the project's machine when none is ready, so its check says why", () => expect(pickE2eMachine({ project: 'macbook', ready: [], loads })).toBe('macbook'))
 })

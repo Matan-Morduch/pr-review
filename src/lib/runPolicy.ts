@@ -26,8 +26,8 @@ export interface RunPolicy {
   forceWithLease: boolean
   /** Matan types the request in this run, so it may mark a pull request ready when he asks for it. Merging stays denied. */
   markReady: boolean
-  /** Only the qa-e2e tier: local commits in its own worktree, or the push of its branch and one draft pull request. */
-  git?: 'local' | 'ship'
+  /** Only the qa-e2e tier: local commits in its own worktree; the push of its branch and its runs in CI; or the push and one draft pull request. */
+  git?: 'local' | 'ci' | 'ship'
   /** Deny everything that is not on the short allow list. Only for a kind nobody gave a tier. */
   allowListOnly?: true
 }
@@ -46,8 +46,9 @@ const READ_WITH_CURL = policy('read', { edits: 'outside', curl: 'checked' })
 const READ_ARTIFACTS = policy('read', { edits: 'outside', webFetch: true })
 const TEST_WRITES = policy('test-writes', { edits: 'not-product', curl: 'all', webFetch: true })
 const oneWrite = (changes: Partial<RunPolicy>) => policy('one-write', changes)
-// Feature E2E: writes only outside the mono checkout (its own playwright-e2e worktree and the pictures folder).
+// Feature E2E: writes only outside the mono checkout (its own playwright-e2e worktree and the pictures folder). Its tests run only in CI.
 const E2E_LOCAL = policy('qa-e2e', { edits: 'outside', curl: 'all', webFetch: true, git: 'local' })
+const E2E_CI = policy('qa-e2e', { edits: 'outside', curl: 'all', webFetch: true, git: 'ci' })
 const E2E_SHIP = policy('qa-e2e', { edits: 'outside', curl: 'checked', git: 'ship' })
 const CODE = policy('code', { linear: 'all', edits: 'all', curl: 'all', webFetch: true })
 const CODE_WITH_MATAN: RunPolicy = { ...CODE, slack: 'all', forceWithLease: true, markReady: true }
@@ -76,7 +77,7 @@ const JOB_POLICY: Record<JobKind, RunPolicy> = {
   build: { ...CODE, forceWithLease: true },
   implement: { ...CODE, forceWithLease: true },
   'e2e-plan': E2E_LOCAL,
-  'e2e-run': E2E_LOCAL,
+  'e2e-run': E2E_CI,
   'e2e-ship': E2E_SHIP,
   comment: oneWrite({ linear: COMMENT }),
 }
@@ -238,7 +239,7 @@ const onlyEyes = (found: RunPolicy) =>
     ? ['slack', 'claude_ai_Slack'].flatMap((server) => ALERT_MARKS.map((mark) => `mcp__${server}__slack_add_reaction(emoji:${mark})`))
     : []
 
-const pushes = (found: RunPolicy) => found.tier === 'code' || found.tier === 'test-writes' || found.git === 'ship'
+const pushes = (found: RunPolicy) => found.tier === 'code' || found.tier === 'test-writes' || found.git === 'ship' || found.git === 'ci'
 
 const outwardDenies = (found: RunPolicy): string[] => [
   ...(found.curl === 'no' ? [bash('curl *')] : []),
@@ -247,14 +248,31 @@ const outwardDenies = (found: RunPolicy): string[] => [
   ...serverDenies(SLACK, SLACK_WRITE_VERBS, SLACK_WRITES, found.slack),
 ]
 
-// The ship may push its branch and open its one draft; every other GitHub write, gh secret above all, stays denied.
+// Feature E2E tests run only in CI: no Playwright run, headed pass or browser on any machine.
+const LOCAL_BROWSER = [
+  ...['npx playwright', 'npx playwright *', 'playwright *', 'npx e2e *', 'e2e explore*', 'xvfb-run *', 'npm test', 'npm test *', 'npm run test*', 'npm run explore*', 'npm exec playwright *', 'yarn playwright *'].map(bash),
+  'mcp__*laywright*__browser_*',
+  'mcp__*chrome*__*',
+  'mcp__*Claude_Browser*__*',
+  'mcp__*computer*__*',
+]
+
+// What each E2E job may do on GitHub besides reading: the run pushes its branch and runs it in CI (a draft it opens only
+// when CI runs from a pull request alone, and closes again); the ship pushes and opens its one draft. gh secret stays denied.
+const E2E_GH_ALLOWED: Record<NonNullable<RunPolicy['git']>, string[]> = {
+  local: [],
+  ci: ['gh pr create *', 'gh pr close *', 'gh workflow run *', 'gh run rerun *'].map(bash),
+  ship: [bash('gh pr create *')],
+}
+
 const e2eDenies = (found: RunPolicy): string[] => [
   ...EDIT_DENIES[found.edits],
   ...NO_BASELINE,
   ...noMergeFor(found),
-  ...(found.git === 'ship' ? [...NO_RISKY_PUSH, ...NO_LEASE] : gitWritesBut(E2E_LOCAL_GIT)),
-  ...NO_GH_WRITES.filter((rule) => !NO_MERGE.includes(rule) && !NO_READY.includes(rule) && !(found.git === 'ship' && rule === bash('gh pr create *'))),
+  ...(found.git === 'local' ? gitWritesBut(E2E_LOCAL_GIT) : found.git === 'ci' ? [...gitWritesBut([...E2E_LOCAL_GIT, 'push']), ...NO_RISKY_PUSH, ...NO_LEASE] : [...NO_RISKY_PUSH, ...NO_LEASE]),
+  ...NO_GH_WRITES.filter((rule) => !NO_MERGE.includes(rule) && !NO_READY.includes(rule) && !E2E_GH_ALLOWED[found.git ?? 'local'].includes(rule)),
   ...NETWORK_TOOLS.map((tool) => bash(`${tool} *`)),
+  ...LOCAL_BROWSER,
   ...outwardDenies(found),
   ...OTHER_WRITES,
 ]

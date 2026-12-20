@@ -5,7 +5,7 @@ import { changeResult, findJob, listJobs } from './jobs.ts'
 const indexes = (value: unknown): number[] => (Array.isArray(value) ? value.filter((entry): entry is number => Number.isInteger(entry)) : [])
 
 export const e2eRoute = async (url: URL, method: string, body: () => Promise<Record<string, unknown>>): Promise<unknown> => {
-  if (url.pathname === '/e2e/readiness' && method === 'GET') return e2eReadiness(url.searchParams.get('machine') ?? undefined, url.searchParams.get('fresh') === '1')
+  if (url.pathname === '/e2e/readiness' && method === 'GET') return e2eReadiness(url.searchParams.get('machine') || undefined, url.searchParams.get('fresh') === '1', url.searchParams.get('ticket') ?? undefined)
   if (url.pathname === '/e2e/plan' && method === 'GET') return readE2ePlan(await findJob(url.searchParams.get('job') ?? ''))
   if (url.pathname === '/e2e/testid' && method === 'POST') {
     const asked = await body()

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -143,17 +143,33 @@ describe('a feature E2E job on a made-up machine', { timeout: 60_000 }, () => {
   })
   const outward = () => readFileSync(path.join(root, 'outward.jsonl'), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line) as Record<string, unknown>)
 
-  it('finds dev-vm ready and says what another machine lacks', async () => {
+  it('finds dev-vm ready without xvfb or a browser, and says what another machine lacks', async () => {
     expect(await e2e.e2eReadiness('dev-vm', true)).toEqual({ ready: true, problems: [], command: '/feature-e2e:feature-e2e', machine: 'dev-vm' })
     expect((await e2e.e2eReadiness('homebox', true)).problems).toEqual(['the qa-feature-e2e plugin is not installed'])
   })
 
-  it('makes the ticket its own worktree once, with the saved account in an ignored .env only it can read', async () => {
+  it('needs gh that can push to playwright-e2e and run its workflows', async () => {
+    const fake = path.join(root, 'deploy-fake.json')
+    const before = existsSync(fake) ? readFileSync(fake, 'utf8') : null
+    writeFileSync(fake, JSON.stringify({ ...JSON.parse(before ?? '{}'), e2eNoPush: true }))
+    try {
+      expect((await e2e.e2eReadiness('dev-vm', true)).problems).toEqual(['gh cannot push to anchor-g/playwright-e2e or run its workflows'])
+    } finally {
+      if (before === null) rmSync(fake)
+      else writeFileSync(fake, before)
+      await e2e.e2eReadiness('dev-vm', true)
+    }
+  })
+
+  it("without a machine named, takes the project's machine when ready, else the least busy ready one", async () => {
+    expect((await e2e.e2eReadiness(undefined, false, 'ANCR-5737')).machine).toBe('dev-vm')
+    expect((await e2e.e2eReadiness(undefined, false, 'ANCR-8052')).machine).toBe('dev-vm')
+  })
+
+  it('makes the ticket its own worktree once, and writes no .env: nothing runs on the machine', async () => {
     const made = await e2e.prepareE2e('dev-vm', 'ANCR-5737', 'qa/ancr-5737-returns')
-    expect(made).toEqual({ dir: path.join(root, 'home', 'dev-vm', 'pr-review-work', 'e2e', 'ANCR-5737'), branch: 'qa/ancr-5737-returns', envReady: true })
-    const env = path.join(made.dir, '.env')
-    expect(readFileSync(env, 'utf8')).toBe("ANCHOR_EMAIL='made-up-owner@example.com'\nANCHOR_PASSWORD='made-up-password'\n")
-    expect(statSync(env).mode & 0o777).toBe(0o600)
+    expect(made).toEqual({ dir: path.join(root, 'home', 'dev-vm', 'pr-review-work', 'e2e', 'ANCR-5737'), branch: 'qa/ancr-5737-returns' })
+    expect(existsSync(path.join(made.dir, '.env'))).toBe(false)
     expect(execFileSync('git', ['-C', made.dir, 'status', '--porcelain'], { encoding: 'utf8' })).toBe('')
     writeFileSync(path.join(made.dir, 'kept.txt'), 'work of the plan')
     expect(await e2e.prepareE2e('dev-vm', 'ANCR-5737', 'qa/another-name')).toMatchObject({ dir: made.dir, branch: 'qa/ancr-5737-returns' })
@@ -164,7 +180,7 @@ describe('a feature E2E job on a made-up machine', { timeout: 60_000 }, () => {
     const answers = path.join(root, 'answers.json')
     writeFileSync(answers, JSON.stringify([{ match: 'feature-e2e:feature-e2e ANCR-5737 --plan-only', text: 'Plan ready.\n{"plan": "dev-test-plans/ANCR-5737-returns.md", "suites": [{"name": "Return", "cases": 3, "verified": true}], "cases": 3, "questions": ["Keep it?"]}' }, ...JSON.parse(readFileSync(answers, 'utf8'))]))
     await setJobs([])
-    await server.requestJob(PROJECT, { kind: 'e2e-plan', input: { target: 'https://demo.anchor-hq.io', prs: 'anchor-g/mono#14737', machine: 'dev-vm' } }, true)
+    await server.requestJob(PROJECT, { kind: 'e2e-plan', input: { target: 'https://demo.anchor-hq.io', prs: 'anchor-g/mono#14737' } }, true)
     await vi.waitFor(() => expect(jobs()[0]?.state).toBe('done'), { timeout: 40_000, interval: 100 })
     await server.jobsAtRest()
     const [plan] = jobs()
@@ -172,6 +188,8 @@ describe('a feature E2E job on a made-up machine', { timeout: 60_000 }, () => {
     const ran = outward().filter((entry) => entry.to === 'claude' && String(entry.prompt).includes('--plan-only')).at(-1)
     expect(ran).toMatchObject({ host: 'dev-vm', e2eDir: plan.input.dir })
     expect(String(ran?.prompt)).not.toContain('made-up-password')
+    expect(String(ran?.prompt)).toMatch(/skip the live explore pass/i)
+    expect(String(ran?.args)).toContain('npx playwright')
     expect(jobs().filter((one) => one.kind.startsWith('e2e')).map((one) => `${one.kind} ${one.by} ${one.state}`)).toEqual(['e2e-plan you done'])
   })
 })
