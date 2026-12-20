@@ -40,6 +40,20 @@ const values = (sha) => `images:\n  anchor-scout: ${sha}\n  anchor-cato: ${sha}\
 console.log('yarn run v1.22.22')
 console.log(`$ ./scripts/lifecycle.js ${args.slice(1).join(' ')}`)
 await say('Starting deploy!\n')
+// lifecycle's isGhCliReady, before it touches anything; refuseGh makes it refuse even when the dry run found gh ready.
+const ghReady = () => {
+  try {
+    execFileSync('gh', ['auth', 'status'], { stdio: 'ignore' })
+    return !fake.refuseGh
+  } catch {
+    return false
+  }
+}
+if (!dry && !ghReady()) {
+  console.error('GitHub CLI (`gh`) is installed but not authenticated. Deploy uses it to dispatch the mono ai-service prompt-promote workflow; without auth the prod web would roll but the prompts would never be promoted to the production label.\nFix: run `gh auth login` (needs workflow-dispatch access to anchor-g/mono), then re-run the deploy.')
+  console.log('Deploy Complete!\n\nDone in 1.10s.')
+  process.exit(0)
+}
 await say('git fetch mono...\n')
 await say('git fetch...\n')
 git(cwd, 'fetch', '--quiet', 'origin')

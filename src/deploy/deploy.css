@@ -1,6 +1,7 @@
 .sf-deploy-banner { border-radius: var(--r-group); padding: var(--sp-12) var(--sp-16); }
 .sf-sheet .sf-deploy-banner { margin-bottom: var(--sp-12); }
 .sf-deploy-banner.freeze { background: var(--red-tint); color: var(--red); }
+.sf-deploy-banner.notready { background: var(--red-tint); color: var(--red); }
 .sf-deploy-banner.offline { background: var(--orange-tint); color: var(--orange); }
 .sf-deploy-banner a { color: inherit; text-decoration: underline; }
 .sf-deploy-list-head { display: flex; align-items: baseline; gap: var(--sp-12); flex-wrap: wrap; }
@@ -16,6 +17,7 @@
 .sf-deploy-live.deploying { box-shadow: inset 0 0 0 1px var(--red); }
 .sf-deploy-result-head { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; }
 .sf-deploy-result p { margin: 0; }
+.sf-deploy-untouched { background: var(--green-tint); border-radius: var(--r-small); padding: var(--sp-8) var(--sp-12); }
 .sf-deploy-warning { color: var(--orange); }
 .sf-deploy-output { margin: 0; max-height: 360px; overflow: auto; background: var(--bg); border-radius: var(--r-small); padding: var(--sp-8) var(--sp-12); font-family: var(--mono); font-size: var(--text-small); line-height: var(--lh-tight); white-space: pre-wrap; overflow-wrap: anywhere; }
 .sf-deploy-history .sf-row { grid-template-columns: auto 1fr; align-items: center; }

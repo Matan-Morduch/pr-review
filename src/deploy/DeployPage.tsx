@@ -3,7 +3,7 @@ import { call, useResource } from '../factory/shell/api'
 import { placeLink } from '../factory/shell/routes'
 import { Btn, Empty, Label, Loading, Pill, Problem, Title, Trouble } from '../factory/ui/kit'
 import { DeploySheet } from './DeploySheet'
-import { type DeployRecord, type DeployView, PRODUCTION_STATUS, prUrl, type ShownCommit, sinceText, ticketUrl } from './deployState'
+import { type DeployRecord, type DeployView, PRODUCTION_STATUS, prUrl, type ShownCommit, sinceText, ticketUrl, wouldFail } from './deployState'
 import { LiveOutput } from './LiveOutput'
 import './deploy.css'
 
@@ -65,6 +65,11 @@ const DeployResult = ({ record }: { record: DeployRecord }) => (
         .
       </p>
     )}
+    {record.untouched && (record.result === 'failed' || record.result === 'stopped') && (
+      <p className="sf-deploy-untouched">
+        <b>Nothing was deployed.</b> It stopped before it committed anything: production, anchor-deployment and #production-updates are as they were.
+      </p>
+    )}
     {record.reason && <Problem>{record.reason}</Problem>}
     {record.warnings.map((warning) => (
       <p key={warning} className="sf-deploy-warning">
@@ -91,6 +96,7 @@ const History = ({ deploys }: { deploys: DeployRecord[] }) =>
             <span>
               {at(record.startedAt)} · {record.commits.length} commit{record.commits.length === 1 ? '' : 's'}
               {record.force ? ' · --force' : ''} · by {record.by} on {record.machine}
+              {record.untouched && record.result !== 'nothing' ? ' · nothing was deployed' : ''}
             </span>
           </li>
         ))}
@@ -103,6 +109,11 @@ const Banners = ({ view }: { view: DeployView }) => (
     {view.freeze?.on && (
       <div className="sf-deploy-banner freeze" role="alert">
         <b>Deploy freeze is on.</b> Nothing can be deployed to production until it is lifted. Read from origin/production at {at(view.freeze.at)}.
+      </div>
+    )}
+    {view.ready && !view.ready.ok && (
+      <div className="sf-deploy-banner notready" role="alert">
+        <b>{wouldFail(view)}</b> Found by the dry run at {at(view.ready.at)}. Deploy is off until a dry run finds it fixed on {view.machine.name}.
       </div>
     )}
     {view.machine.state === 'offline' && (
@@ -151,7 +162,7 @@ export const DeployPage = () => {
   if (!view) return <div className="sf-page">{deploy.error ? <Trouble title="The deploy page could not be read." error={deploy.error} /> : <Loading />}</div>
   const reachable = view.machine.state === 'ok' || view.machine.state === 'checking'
   const canRun = reachable && !view.running && !view.problem
-  const canDeploy = canRun && !view.freeze?.on && view.list?.outcome === 'pending' && view.list.commits.length > 0
+  const canDeploy = canRun && !view.freeze?.on && !wouldFail(view) && view.list?.outcome === 'pending' && view.list.commits.length > 0
   const refresh = async () => {
     await call('/deploy/refresh', { force: false })
     await deploy.reload()

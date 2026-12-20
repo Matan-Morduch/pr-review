@@ -1,7 +1,7 @@
 // The Deploy page with the fake lifecycle (sandbox/bin/yarn.mjs): the waiting list with yours first, the confirm sheet,
 // a deploy that streams its output, the chips on the PR page, a freeze and an offline deploy machine.
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { startFlow } from '../factory/scene.mjs'
 
@@ -16,6 +16,10 @@ const idle = async () => {
     await page.waitForTimeout(500)
   }
   throw new Error('the dry run or deploy did not end')
+}
+const fakeDeploy = (patch) => {
+  const file = path.join(root, 'deploy-fake.json')
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), ...patch }))
 }
 const pushFreeze = (on) => {
   const clone = path.join(root, 'freeze-clone')
@@ -51,6 +55,42 @@ await scene('Refresh lists the waiting commits, yours first, and the menu counts
 await scene('The PR page of a waiting commit says it waits for the prod deploy', async () => {
   await go('/?pr=14734')
   await see('Waiting for prod deploy')
+})
+
+await scene('When gh is not logged in on the deploy machine, the dry run says Deploy would fail and Deploy is off', async () => {
+  fakeDeploy({ ghAuthFails: true })
+  await api('/deploy/refresh', { force: false })
+  await idle()
+  await go('/?at=deploy')
+  await see('Deploy would fail: gh auth status fails on this machine and GH_TOKEN is not set in its login shell.')
+  is(await page.getByRole('button', { name: 'Deploy…' }).isDisabled(), true, 'Deploy while gh fails')
+  const refused = await api('/deploy/run', { confirm: 'deploy', message: '', force: false, commits: (await api('/deploy')).list.commits.map((commit) => commit.sha) }).then(
+    () => null,
+    (error) => error.message,
+  )
+  if (!refused?.includes('Deploy would fail')) throw new Error(`expected the server to refuse, got ${refused}`)
+  fakeDeploy({ ghAuthFails: false })
+  await api('/deploy/refresh', { force: false })
+  await idle()
+  await go('/?at=deploy')
+  await see('4 commits waiting to go to production', page)
+  is(await page.getByText('Deploy would fail').count(), 0, 'the warning after gh is fixed')
+  is(await page.getByRole('button', { name: 'Deploy…' }).isDisabled(), false, 'Deploy after gh is fixed')
+})
+
+await scene('When lifecycle refuses before it does anything, the card says nothing was deployed', async () => {
+  fakeDeploy({ refuseGh: true })
+  await page.getByRole('button', { name: 'Deploy…' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Deploy to production' })
+  await sheet.getByLabel('Type deploy to confirm').fill('deploy')
+  await sheet.getByRole('button', { name: 'Deploy 4 commits' }).click()
+  await idle()
+  fakeDeploy({ refuseGh: false })
+  await go('/?at=deploy')
+  const card = page.getByRole('region', { name: 'Last deploy' })
+  await see('Nothing was deployed.', card)
+  await see('GitHub CLI (`gh`) is installed but not authenticated', card)
+  await see('4 commits waiting to go to production', page)
 })
 
 await scene('The confirm sheet shows the exact list and deploys only after typing deploy', async () => {

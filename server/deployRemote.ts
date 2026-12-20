@@ -9,8 +9,14 @@ export interface DeployInput {
   force: boolean
   // Commits to look for in production: what the machine proves is the only "in production" the app claims.
   check: string[]
-  // login-zsh: PATH and SLACK_REPORTER_TOKEN as Matan's terminal has them; none: the sandbox and the tests.
+  // login-zsh: PATH, GH_TOKEN and SLACK_REPORTER_TOKEN as Matan's terminal has them; none: the sandbox and the tests.
   shell: 'login-zsh' | 'none'
+}
+
+// Whether a real deploy would get past lifecycle's own checks (SLACK_REPORTER_TOKEN, then gh), asked with the env it would get.
+export interface Readiness {
+  ok: boolean
+  reason: string | null
 }
 
 export interface CheckoutState {
@@ -25,8 +31,11 @@ export interface RemoteAnswer {
   freeze?: boolean | null
   exitCode?: number | null
   before?: CheckoutState
+  // origin/production right after the fetch: a deploy that pushed moves it.
+  fetched?: string | null
   after?: CheckoutState
   checks?: Record<string, Check>
+  ready?: Readiness
 }
 
 // Runs on the deploy machine with `node -`. It refuses before lifecycle starts when the checkout is not exactly
@@ -69,6 +78,35 @@ const takeLock = () => {
 const fromLogin = (script) => {
   try { return execFileSync('zsh', ['-lic', script], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 30000 }) }
   catch { return null }
+}
+const LOGIN_NAMES = ['PATH', 'GH_TOKEN', 'SLACK_REPORTER_TOKEN']
+const loginEnv = () => {
+  const printed = fromLogin("printf '%s\\0' " + LOGIN_NAMES.map((name) => '"$' + name + '"').join(' '))
+  if (printed === null) return null
+  const values = printed.split('\0')
+  return Object.fromEntries(LOGIN_NAMES.map((name, at) => [name, values[at] || '']))
+}
+// With GH_TOKEN set, gh also checks the accounts in its config; the keychain one fails in an ssh session (the keychain
+// is locked there) and makes gh auth status fail, so lifecycle refuses. An empty config of its own leaves only GH_TOKEN.
+let ghConfig = null
+const dropGhConfig = () => {
+  if (!ghConfig) return
+  try { fs.rmSync(ghConfig, { recursive: true, force: true }) } catch {}
+  ghConfig = null
+}
+process.on('exit', dropGhConfig)
+const SLACK_TOKEN = /^xoxb-[A-Za-z0-9-]+$/
+const succeeds = (command, args, env) => {
+  try { execFileSync(command, args, { env, stdio: 'ignore', timeout: 60000 }); return true }
+  catch (error) { return error.code === 'ENOENT' ? null : false }
+}
+const readiness = (env, slackSet, ghToken) => {
+  if (!slackSet) return { ok: false, reason: 'SLACK_REPORTER_TOKEN is not set in the login shell of this machine.' }
+  const auth = succeeds('gh', ['auth', 'status'], env)
+  if (auth === null) return { ok: false, reason: 'gh is not installed on this machine.' }
+  if (!auth) return { ok: false, reason: 'gh auth status fails on this machine' + (ghToken ? ', even with GH_TOKEN and an empty gh config.' : ' and GH_TOKEN is not set in its login shell.') }
+  if (!succeeds('gh', ['api', 'repos/anchor-g/mono/actions/workflows', '--jq', '.total_count'], env)) return { ok: false, reason: 'gh cannot read GitHub Actions of anchor-g/mono with its token (gh api repos/anchor-g/mono/actions/workflows fails).' }
+  return { ok: true, reason: null }
 }
 // A lifecycle someone started by hand in a terminal: a dry run beside it would reset the commit it is about to push.
 // Only a process that runs it counts (node …/scripts/lifecycle.js, yarn lifecycle|deploy-freeze), not one that names it in a prompt.
@@ -149,20 +187,26 @@ const main = () => {
   const ahead = git(dir, 'rev-list', '--count', 'origin/production..HEAD')
   if (ahead !== '0') return refuse(ahead === null ? 'origin/production could not be read.' : 'anchor-deployment has ' + ahead + ' local commit(s) that are not on origin/production, and a deploy would push them.')
   if (INPUT.mode === 'deploy' && freeze !== false) return refuse(freeze ? 'The deploy freeze is on.' : 'The deploy freeze could not be read from origin/production.')
+  const fetched = git(dir, 'rev-parse', 'origin/production')
 
   const env = { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' }
   delete env.SLACK_REPORTER_TOKEN
+  const login = INPUT.shell === 'login-zsh' ? loginEnv() : null
   if (INPUT.shell === 'login-zsh') {
-    const loginPath = fromLogin('print -rn -- "$PATH"')
-    if (!loginPath) return refuse('The PATH of the login shell could not be read.')
-    env.PATH = loginPath
+    if (!login || !login.PATH) return refuse('The PATH of the login shell could not be read.')
+    env.PATH = login.PATH
   }
+  const slackToken = login ? login.SLACK_REPORTER_TOKEN : 'made-up-token'
+  const slackSet = SLACK_TOKEN.test(slackToken) || INPUT.shell !== 'login-zsh'
   if (INPUT.mode === 'dry') env.SLACK_REPORTER_TOKEN = 'unused-in-a-dry-run'
-  else if (INPUT.shell === 'login-zsh') {
-    const token = fromLogin('print -rn -- "$SLACK_REPORTER_TOKEN"') || ''
-    if (!/^xoxb-[A-Za-z0-9-]+$/.test(token)) return refuse('SLACK_REPORTER_TOKEN is not set in the login shell of this machine.')
-    env.SLACK_REPORTER_TOKEN = token
-  } else env.SLACK_REPORTER_TOKEN = 'made-up-token'
+  else if (!slackSet) return refuse('SLACK_REPORTER_TOKEN is not set in the login shell of this machine.')
+  else env.SLACK_REPORTER_TOKEN = slackToken
+  const ghToken = (login && login.GH_TOKEN) || process.env.GH_TOKEN || ''
+  if (ghToken) {
+    env.GH_TOKEN = ghToken
+    ghConfig = fs.mkdtempSync(path.join(os.tmpdir(), 'pr-review-gh-'))
+    env.GH_CONFIG_DIR = ghConfig
+  }
 
   const args = ['lifecycle', 'deploy', ...(INPUT.mode === 'dry' ? ['--dryRun'] : ['-m', INPUT.message]), ...(INPUT.force ? ['--force'] : [])]
   say('$ yarn ' + args.map((word) => (/\s/.test(word) ? JSON.stringify(word) : word)).join(' '))
@@ -170,7 +214,9 @@ const main = () => {
   const end = (code) => {
     if (ended) return
     ended = true
-    finish({ exitCode: code, freeze, before, after: stateOf(), checks: checks(INPUT.check) })
+    const ready = INPUT.mode === 'dry' ? readiness(env, slackSet, ghToken) : undefined
+    finish({ exitCode: code, freeze, before, fetched, after: stateOf(), checks: checks(INPUT.check), ready })
+    dropGhConfig()
     release()
   }
   const child = spawn('yarn', args, { cwd: dir, env, stdio: ['ignore', 'pipe', 'pipe'] })

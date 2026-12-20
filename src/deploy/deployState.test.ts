@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PendingCommit } from './changelog'
-import { afterDeployed, afterRemote, deployRequestFrom, chipForPr, chipForProject, DEFAULT_DEPLOY_SETTINGS, deployCount, readDeployStore, sameList, settingsFrom, sinceText, type DeployStore, withYours, yoursOf, type YoursProject } from './deployState'
+import { afterDeployed, afterRemote, deployRequestFrom, leftAsItWas, wouldFail, chipForPr, chipForProject, DEFAULT_DEPLOY_SETTINGS, deployCount, readDeployStore, sameList, settingsFrom, sinceText, type DeployStore, withYours, yoursOf, type YoursProject } from './deployState'
 
 const REPO = 'anchor-g/mono'
 const commit = (sha: string, pr: number | null, tickets: string[] = []): PendingCommit => ({ sha, email: 'x@y.z', author: 'x', title: `title of ${sha}`, tickets, pr })
@@ -204,5 +204,49 @@ describe('a deploy request', () => {
   it('--force only when it is exactly true', () => {
     expect(deployRequestFrom({ ...ok, force: 'true' })).toMatchObject({ force: false })
     expect(deployRequestFrom({ ...ok, force: true })).toMatchObject({ force: true })
+  })
+})
+
+describe('whether a deploy would get past lifecycle', () => {
+  const dry = { kind: 'nothing' as const }
+  it('each dry run keeps what the machine said, with its time; a run that could not ask keeps the last answer', () => {
+    const notReady = afterRemote(empty(), { at: AT, by: 'app', force: false, dry, problem: null, freeze: false, checks: {}, projects, repo: REPO, ready: { ok: false, reason: 'gh auth status fails' } })
+    expect(notReady.ready).toEqual({ at: AT, ok: false, reason: 'gh auth status fails' })
+    const unknown = afterRemote(notReady, { at: '2026-12-19T10:15:00.000Z', by: 'app', force: false, dry: null, problem: 'Another dry run or deploy is running on this machine.', freeze: null, checks: {}, projects, repo: REPO })
+    expect(unknown.ready).toEqual(notReady.ready)
+    const ready = afterRemote(unknown, { at: '2026-12-19T10:30:00.000Z', by: 'app', force: true, dry, problem: null, freeze: false, checks: {}, projects, repo: REPO, ready: { ok: true, reason: null } })
+    expect(ready.ready).toEqual({ at: '2026-12-19T10:30:00.000Z', ok: true, reason: null })
+  })
+
+  it('a deploy is refused with the reason only while the last answer was not ready', () => {
+    expect(wouldFail({ ready: { at: AT, ok: false, reason: 'gh auth status fails' } })).toBe('Deploy would fail: gh auth status fails')
+    expect(wouldFail({ ready: { at: AT, ok: true, reason: null } })).toBeNull()
+    expect(wouldFail({ ready: null })).toBeNull()
+  })
+
+  it('reads the stored answer, and nothing for a broken one', () => {
+    expect(readDeployStore({ ready: { at: AT, ok: false, reason: 'x' } }).ready).toEqual({ at: AT, ok: false, reason: 'x' })
+    expect(readDeployStore({ ready: { at: AT, ok: 'yes' } }).ready).toBeNull()
+  })
+})
+
+describe('a deploy that did not deploy', () => {
+  const state = (head: string, upstream: string) => ({ branch: 'production', changed: [], head, upstream })
+  it('left everything as it was when it made no commit and pushed nothing', () => {
+    expect(leftAsItWas({ before: state('a', 'a'), fetched: 'a', after: state('a', 'a') })).toBe(true)
+  })
+
+  it('not when it committed, pushed, or the machine could not tell', () => {
+    expect(leftAsItWas({ before: state('a', 'a'), fetched: 'a', after: state('b', 'a') })).toBe(false)
+    expect(leftAsItWas({ before: state('a', 'a'), fetched: 'a', after: state('b', 'b') })).toBe(false)
+    expect(leftAsItWas({ before: state('a', 'a'), fetched: null, after: state('a', 'a') })).toBe(false)
+    expect(leftAsItWas({ before: state('a', 'a'), fetched: 'a', after: { ...state('a', 'a'), changed: ['values.yaml'] } })).toBe(false)
+    expect(leftAsItWas({})).toBe(false)
+  })
+
+  it('a stored deploy says whether nothing was deployed, and an old one does not claim it', () => {
+    const record = { id: 'd', startedAt: AT, result: 'failed', untouched: true }
+    expect(readDeployStore({ deploys: [record] }).deploys[0].untouched).toBe(true)
+    expect(readDeployStore({ deploys: [{ ...record, untouched: undefined }] }).deploys[0].untouched).toBe(false)
   })
 })
