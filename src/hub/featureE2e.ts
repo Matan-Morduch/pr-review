@@ -1,5 +1,6 @@
 import { bugOutcome, type DevtestBug, type DevtestStep, type Media, parseDevtest, parseMedia, safeMediaFile, ticketRequest } from './devtest'
 import type { Job } from './jobs'
+import { type MachineLoad, recommendMachine } from './machinePick'
 
 // Feature E2E: the qa-feature-e2e skill cut at its three gates into three jobs. Each starts only from Matan's click.
 export const E2E_KINDS = ['e2e-plan', 'e2e-run', 'e2e-ship'] as const
@@ -31,8 +32,9 @@ export const e2eSlug = (ticket: string, title: string): string => {
 }
 
 const HTTPS = /^https:\/\/[A-Za-z0-9.-]+(:\d{1,5})?(\/[\w./%~-]*)?$/
-const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?(\/[\w./%~-]*)?$/
-const isAddress = (value: string) => HTTPS.test(value) || LOCAL.test(value)
+const LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1)([:/]|$)/
+const isAddress = (value: string) => HTTPS.test(value) && !LOCAL.test(value)
+const addressProblem = (value: string) => (LOCAL.test(value) ? 'The tests run in CI, which cannot reach a local stack: name an https address' : 'The target must be an https address')
 const PR_REF = /^[\w.-]+\/[\w.-]+#\d{1,7}$/
 const MACHINE = /^[A-Za-z0-9][\w.-]{0,39}$/
 const DESIGN = /^https:\/\/[^\s"'<>`]{1,400}$/
@@ -42,8 +44,8 @@ export const prsOf = (text: string | undefined): string[] => (text ?? '').split(
 
 // What a click may ask for; null when it is fine. The server refuses the rest.
 export const e2eInputProblem = (kind: E2eKind, input: Record<string, string>): string | null => {
-  if (input.target !== undefined && !isAddress(input.target)) return 'The target must be an https address (or a local stack on localhost)'
-  if (input.api && !isAddress(input.api)) return 'The API address must be an https address (or a local stack on localhost)'
+  if (input.target !== undefined && !isAddress(input.target)) return addressProblem(input.target)
+  if (input.api && !isAddress(input.api)) return addressProblem(input.api).replace('The target', 'The API address')
   const prs = prsOf(input.prs)
   if (prs.length === 0 || prs.length > 40 || !prs.every((pr) => PR_REF.test(pr))) return 'Name the pull requests of the feature as owner/repo#number'
   if (input.machine && !MACHINE.test(input.machine)) return 'Unknown machine'
@@ -58,7 +60,7 @@ export const E2E_PLAN_SHAPE =
   '{"plan": "dev-test-plans/ANCR-1234-slug.md", "suites": [{"name": "", "cases": 0, "verified": true, "blocked": 0}], "cases": 0, "fixtureGroups": 0, "fullRunMinutes": 0, "blocked": [{"tc": "TC-007", "why": "one line"}], "questions": ["one clarifying question per entry, for Matan or product"], "testids": [{"element": "", "surface": "the screen it is on", "pr": "owner/repo#number of the feature pull request that renders it, or empty", "enum": "the testid enum of that surface, or empty", "tcs": ["TC-007"]}], "unverified": ["anything you could not verify live"], "summary": "one line"}'
 
 export const E2E_RUN_SHAPE =
-  '{"passed": 0, "productBugs": 0, "testFixed": 0, "flaky": 0, "blocked": 0, "spec": "tests/ancr-1234-slug/", "cases": [{"id": "TC-001", "title": "one line", "verdict": "pass" | "product bug" | "test bug" | "env" | "flaky" | "spec question" | "blocked", "note": "one line for anything but a pass", "media": [{"file": "", "caption": ""}]}], "bugs": [{"tc": "TC-014", "title": "[E2E] what is wrong, in product terms", "summary": "one plain sentence", "steps": [{"text": "one human step with real values", "media": "file name of its screenshot, or empty"}], "expected": "", "source": "the AC line, design artboard or plan row it comes from", "actual": "", "reproduced": "2/2", "suspect": "mono path:line, one sentence, a suspicion", "rerun": "the command that reruns it alone", "media": [{"file": "", "caption": ""}]}], "flakyCases": [{"tc": "", "title": "", "note": ""}], "questions": ["spec questions for Matan or product"], "summary": "one line"}'
+  '{"passed": 0, "productBugs": 0, "testFixed": 0, "flaky": 0, "blocked": 0, "spec": "tests/ancr-1234-slug/", "cases": [{"id": "TC-001", "title": "one line", "verdict": "pass" | "product bug" | "test bug" | "env" | "flaky" | "spec question" | "blocked", "note": "one line for anything but a pass", "media": [{"file": "", "caption": ""}]}], "bugs": [{"tc": "TC-014", "title": "[E2E] what is wrong, in product terms", "summary": "one plain sentence", "steps": [{"text": "one human step with real values", "media": "file name of its screenshot, or empty"}], "expected": "", "source": "the AC line, design artboard or plan row it comes from", "actual": "", "reproduced": "2/2", "suspect": "mono path:line, one sentence, a suspicion", "rerun": "the command that reruns it alone", "media": [{"file": "", "caption": ""}]}], "flakyCases": [{"tc": "", "title": "", "note": ""}], "questions": ["spec questions for Matan or product"], "ciRuns": [{"url": "https://github.com/anchor-g/playwright-e2e/actions/runs/…", "conclusion": "success" | "failure", "what": "full run 1 of 3, or TC-014 again"}], "summary": "one line"}'
 
 export const E2E_SHIP_SHAPE =
   '{"branch": "qa/…", "prUrl": "", "lane": ".github/workflows/….yml or empty", "trigger": "push" | "dispatch" | "none", "runUrl": "the pull request\'s CI run, or empty", "secrets": ["a repo secret the lane needs that you could not confirm exists"], "summary": "one line"}'
@@ -70,14 +72,11 @@ const isDemo = (url: string) => url.replace(/\/$/, '') === DEMO_URL
 const targetRule = (input: Record<string, string>): string => {
   const url = input.target || DEMO_URL
   if (isDemo(url)) return `Target: demo (${DEMO_URL})${input.why ? `, known from the app: ${input.why}` : ''}. This answers the skill's question whether the feature is on demo: yes.`
-  const env = `BASE_URL=${url}${input.api ? ` API_URL=${input.api}` : ''}`
-  return `Target: ${url}, not demo. This answers the skill's question whether the feature is on demo: no. Run every Playwright command of this session as ${env} npx playwright …, and write new specs so they read BASE_URL and API_URL. Record the target in the plan's Prerequisites.`
+  return `Target: ${url}, not demo. This answers the skill's question whether the feature is on demo: no. The CI lane runs the specs against it: set BASE_URL: ${url}${input.api ? ` and API_URL: ${input.api}` : ''} in the env of its test step, and write new specs so they read BASE_URL and API_URL. Record the target in the plan's Prerequisites.`
 }
 
-const loginRule = (input: Record<string, string>): string =>
-  input.envReady === 'yes'
-    ? `Login: ${input.dir}/.env already holds ANCHOR_EMAIL and ANCHOR_PASSWORD for the saved demo vendor (the app wrote it, and .env is gitignored there). Never print, echo, copy or commit them, and never put them in your answer.`
-    : `Login: no demo account is saved on this machine yet. Create one with the demo script's create-vendor command and write its email and password into ${input.dir}/.env as ANCHOR_EMAIL and ANCHOR_PASSWORD, without printing them. Never print, echo, copy or commit them, and never put them in your answer.`
+const NO_BROWSER =
+  'No browser on this machine: the suite runs only in CI (GitHub Actions in anchor-g/playwright-e2e) on demo. Never run Playwright here (no npx playwright test, no npm test, no headed or explore pass, no codegen, no show-trace), and never open a browser or a browser tool. To check what you wrote, type-check it with cd "<E2E>" && npx tsc --noEmit. This also answers the skill\'s credentials question: no .env is needed here, and you never print, echo, copy or commit any credential.'
 
 const preamble = (ticket: string, input: Record<string, string>, args: string): string =>
   lines(
@@ -85,26 +84,45 @@ const preamble = (ticket: string, input: Record<string, string>, args: string): 
     'Matan runs it from the Software Factory app, headless: nobody can answer a question while you work, and the run would end if you asked one. The app answers the skill\'s questions below. Everything else the skill would ask goes into the JSON at the end instead, and you go on.',
     `E2E: the playwright-e2e worktree at ${input.dir} (ANCHOR_E2E_DIR is set to it). The app made it from origin/main, on branch ${input.branch}, which is the skill's dev-mode branch: do not create or switch branches, do not clone, and never touch any other clone of playwright-e2e on this machine. Run every command there as cd "${input.dir}" && …`,
     'Mode: dev mode, no QAUT issue. MONO is the current directory. Read it only: never edit, commit, stash or push anything in it. A missing data-testid is never added by you: put it into "testids" in your JSON, and the app asks for it on the feature\'s pull request after Matan says so.',
-    loginRule(input),
+    NO_BROWSER,
     targetRule(input),
     `Code to read: the project's pull requests ${prsOf(input.prs).join(', ')}. Read each with gh pr view <number> -R <owner/repo> and gh pr diff <number> -R <owner/repo>. Not origin/main..HEAD or any diff of this checkout: it is not the feature branch, and mono's default branch is master.`,
     input.design
       ? `Design handoff: ${input.design}. Read it with your claude.ai artifact tools as the skill says. When it cannot be read, say so in "questions" and go on from the ticket.`
       : 'Design handoff: the app knows of none. Look on the ticket and its parent as the skill says; when there is none, say so in "questions" and go on from the ticket.',
-    'Headed runs (the explore pass, anything with --headed) have no screen here: run them under xvfb-run, for example cd "<E2E>" && xvfb-run -a npm run explore -- tests/_explore-<feature>.spec.ts.',
     'Linear and Slack: read only. Never create or change a ticket, comment, attachment or message, and never run gh secret.',
   )
 
+const NO_EXPLORE =
+  'Skip the live explore pass (Phase 5.5): there is no browser here. Build every selector from what is written down instead: the ticket, the design handoff, the project\'s pull requests and their diffs, the testid enums in mono (grep for the data-testid and the TestIds enum of each surface) and the shared selector registry tests/lib/selectors/ in the E2E worktree, registry first. Write the plan\'s selectors section as "## Selectors (from code, verified on the first CI run)", mark every selector there "from code, verified on the first CI run", answer "verified": false for each suite, and list in "unverified" what the code leaves open.'
+
 const LOCAL_ONLY = 'Commit on the branch in the worktree only (one commit per logical step, test(ancr-…): …). No push and no pull request: the app shows your JSON as gate cards and Matan decides in the app.'
 
+const ciLane = (input: Record<string, string>): string => {
+  const branch = input.branch ?? 'qa/…'
+  return `CI lane for this run: write .github/workflows/<suite dir name>.yml on the branch per ci.md (copy a recent lane: the Playwright container, npm ci, the qa-metrics step, the failure summary), but with on: push: branches: [${branch}] and paths: [the suite folder and the lane file], plus workflow_dispatch with a "grep" input passed as -g through the env as the lanes on devtest/ branches do. Upload test-results/ (results.json, screenshots, videos, traces) and the HTML report as artifacts with if: always(). Sign in with the standing repo secrets: DEVTEST_VENDOR_EMAIL and DEVTEST_VENDOR_PASSWORD (as ANCHOR_EMAIL and ANCHOR_PASSWORD when the specs read those) and DEVTEST_MEMBER_EMAIL and DEVTEST_MEMBER_PASSWORD; clients sign in with their emailed code as the existing specs do. Never create, change or ask for repo secrets; a case that needs any other account is "blocked" with the reason.`
+}
+
+const ciLoop = (input: Record<string, string>): string => {
+  const branch = input.branch ?? 'qa/…'
+  const media = input.mediaDir ?? '~/pr-review-media/run'
+  return lines(
+    `Run it in CI: commit, then git push -u origin ${branch} (that branch only, never main or master, never with force). The push starts the lane; find its run with gh run list -R ${E2E_REPO} --branch ${branch} --workflow <lane file> and follow it with gh run watch <id> -R ${E2E_REPO} --exit-status. Once a push has run the lane, rerun it with gh workflow run <lane file> -R ${E2E_REPO} --ref ${branch} -f grep="<pattern>", or gh run rerun <id> -R ${E2E_REPO} --failed. When CI can only run from a pull request (the push starts no run and the dispatch finds no workflow), open it as a draft with gh pr create --draft against main and close it with gh pr close, without merging, as soon as the run has finished. Never delete the branch.`,
+    `After each run download its results with gh run download <id> -R ${E2E_REPO} -D ${media}/ci/run-N (results.json, screenshots, traces, videos) and triage from those files only: test-results/results.json for the verdicts, the screenshot, video and trace of each failure.`,
+    'At most 3 CI runs that fail because of the test itself (a locator, a timing, the setup), not the product: fix the spec, commit, push, and the push runs it again. After each full run write a line "[step:ci] run N of 3: passed" or "[step:ci] run N of 3: failed at <step>". After the third such failure stop and say in the summary at which step the test fails. Confirm a product bug or a flaky case in CI too, never here: rerun the one case with -f grep="TC-0xx" (twice for a bug, so "reproduced" reads 2/2).',
+    `Put every CI run you started into "ciRuns" with its link, its conclusion and what it ran: the app shows the last one at gate B as the proof that the suite ran in CI.`,
+  )
+}
+
 const pictures = (dir: string) =>
-  `Pictures for the app: copy the screenshot of every failed case, and its video when it has one, from test-results/<case-dir>/ into ${dir} (create it), plus any screenshot a bug's steps need. Short file names such as tc-014.png; keep each video under 20 MB. Name them in the JSON by file name only.`
+  `Pictures for the app: copy the screenshot of every failed case, and its video when it has one, from the downloaded CI results into ${dir} itself (not a subfolder), plus any screenshot a bug's steps need. Short file names such as tc-014.png; keep each video under 20 MB. Name them in the JSON by file name only.`
 
 export const e2ePrompt = (kind: E2eKind, ticket: string, input: Record<string, string>, limits: string): string => {
   if (kind === 'e2e-plan')
     return lines(
       preamble(ticket, input, ' --plan-only'),
-      'Do Phase 0 and Phase 1 with the live explore pass, then stop at gate A. The clarifying questions of Phase 1 step 3 are not asked: put each into "questions", mark the cases that hang on it open-question, and go on with the plan.',
+      'Do Phase 0 and Phase 1, then stop at gate A. The clarifying questions of Phase 1 step 3 are not asked: put each into "questions", mark the cases that hang on it open-question, and go on with the plan.',
+      NO_EXPLORE,
       LOCAL_ONLY,
       limits,
       ENDING(E2E_PLAN_SHAPE),
@@ -113,12 +131,16 @@ export const e2ePrompt = (kind: E2eKind, ticket: string, input: Record<string, s
     return lines(
       preamble(ticket, input, input.withPlan === 'yes' ? '' : ' --from=spec'),
       input.withPlan === 'yes'
-        ? 'Matan chose to go through triage in one run, so gate A is waived: plan (Phase 1 with the explore pass, its questions collected into "questions" as open questions), then write the specs and run and triage them (Phases 2 and 3).'
-        : 'Matan approved the plan at gate A. Write the specs and run and triage them (Phases 2 and 3).',
+        ? 'Matan chose to go through triage in one run, so gate A is waived: plan (Phase 1, its questions collected into "questions" as open questions), then write the specs and run and triage them in CI (Phases 2 and 3).'
+        : 'Matan approved the plan at gate A. Write the specs and run and triage them in CI (Phases 2 and 3).',
+      input.withPlan === 'yes' ? NO_EXPLORE : '',
       input.answers ? `Matan's answers to the plan's questions, which bind the plan and the specs:\n${input.answers}` : '',
+      'The selectors come from the code, so the first CI run is what verifies them: a selector that fails there is a test bug to fix, not a product bug. Mark the plan\'s selectors verified once a CI run passed them.',
+      ciLane(input),
+      ciLoop(input),
       'Stop at gate B: do not file anything in Linear and do not report bugs anywhere. Every product bug comes back as a draft in "bugs"; Matan files, edits or drops each one in the app. A spec question goes into "questions".',
       pictures(input.mediaDir ?? '~/pr-review-media/run'),
-      LOCAL_ONLY,
+      'Commit on the branch (one commit per logical step, test(ancr-…): …) and push only that branch. Open no pull request, except the draft that CI may need, closed again: the app shows your JSON as the gate B card and Matan decides in the app.',
       input.withPlan === 'yes' ? `Because this run also planned, put every field of the plan into the same JSON as well: ${E2E_PLAN_SHAPE}` : '',
       limits,
       ENDING(E2E_RUN_SHAPE),
@@ -127,12 +149,13 @@ export const e2ePrompt = (kind: E2eKind, ticket: string, input: Record<string, s
   return lines(
     preamble(ticket, input, ' --from=ci'),
     `Gate B is done in the app. ${input.filed ? `Matan filed these bugs (TC, ticket): ${input.filed}. Put each ticket into its test's issue annotation and the plan's Confirmed Product Bugs table.` : 'No bug was filed.'}${input.dropped ? ` Dropped by Matan, not to be raised again: ${input.dropped}.` : ''} Update the plan's Current Test Status.`,
+    `The branch ${input.branch} is already pushed: the run job ran the suite in CI from it, with a lane that runs on pushes to that branch. Run no test here and start no CI run yourself.${input.ciUrl ? ` Its last CI run: ${input.ciUrl}.` : ''}`,
     input.ci === 'yes'
-      ? 'CI lane: Matan wants one. Write it per Phase 5 (ci.md): a suite that changes shared demo data is workflow_dispatch only, with the demo-shared-seller concurrency group; otherwise push and pull request to main plus workflow_dispatch. Use only repo secrets that already exist: never run gh secret, and list any secret the lane needs that you could not confirm in "secrets".'
-      : 'CI lane: Matan does not want one now, so write no CI lane workflow.',
+      ? 'CI lane: Matan wants one. Turn the lane on the branch into the lasting one per Phase 5 (ci.md): drop its push trigger on the qa branch; a suite that changes shared demo data is workflow_dispatch only, with the demo-shared-seller concurrency group; otherwise push and pull request to main plus workflow_dispatch. Keep the grep input. Use only repo secrets that already exist: never run gh secret, and list any secret the lane needs that you could not confirm in "secrets".'
+      : 'CI lane: Matan does not want one now, so leave no CI lane: remove the lane file the run used with git rm and commit that, and answer "lane": "".',
     pr
-      ? `Gate C is answered yes. Commit what is left, push ${input.branch} (that branch only, never main or master, never with force), and open the pull request as a draft against main in ${E2E_REPO} with gh pr create --draft, the triage table in its body. Its own pull_request CI runs once: put its run link in "runUrl" when it has started. Then stop.`
-      : 'Gate C: Matan keeps the suite local. Commit what is left on the branch. Do not push and open no pull request.',
+      ? `Gate C is answered yes. Commit what is left, push ${input.branch} again (that branch only, never main or master, never with force), and open the pull request as a draft against main in ${E2E_REPO} with gh pr create --draft, the triage table and the link of the CI run in its body. When its own pull_request CI starts, put its run link in "runUrl". Then stop.`
+      : `Gate C: Matan wants no pull request. Commit what is left and push ${input.branch} again (that branch only, never main or master, never with force). Open no pull request.`,
     `Do not comment on ${ticket} or any ticket: the app does that from your answer. Never run gh secret, never merge, never mark a pull request ready.`,
     limits,
     ENDING(E2E_SHIP_SHAPE),
@@ -231,7 +254,20 @@ export interface E2eRun {
   questions: string[]
   summary: string
   plan: E2ePlan | null
+  ciRuns: CiRun[]
+  /** The last CI run: the proof the suite ran in CI. */
+  ciUrl: string
 }
+
+export interface CiRun {
+  url: string
+  conclusion: string
+  what: string
+}
+
+const RUN_URL = /^https:\/\/github\.com\/anchor-g\/playwright-e2e\/actions\/runs\/\d+/
+
+const ciRunsOf = (value: unknown): CiRun[] => list(value).map((entry) => ({ url: text(entry.url), conclusion: text(entry.conclusion), what: text(entry.what) })).filter((entry) => RUN_URL.test(entry.url))
 
 const verdictOf = (value: unknown): Verdict => VERDICTS.find((verdict) => verdict === value) ?? 'blocked'
 
@@ -254,6 +290,7 @@ export const parseE2eRun = (result: Record<string, unknown> | null): E2eRun | nu
       media: parseMedia(entry.media),
     }))
   const verdicts = (verdict: Verdict) => cases.filter((entry) => entry.verdict === verdict).length
+  const ciRuns = ciRunsOf(result.ciRuns)
   return {
     passed: typeof result.passed === 'number' ? count(result.passed) : verdicts('pass'),
     productBugs: typeof result.productBugs === 'number' ? count(result.productBugs) : bugs.length,
@@ -267,6 +304,8 @@ export const parseE2eRun = (result: Record<string, unknown> | null): E2eRun | nu
     questions: texts(result.questions),
     summary: text(result.summary),
     plan: result.suites !== undefined ? parseE2ePlan(result) : null,
+    ciRuns,
+    ciUrl: ciRuns.at(-1)?.url ?? '',
   }
 }
 
@@ -281,7 +320,6 @@ export interface E2eShip {
 }
 
 const E2E_PR = /^https:\/\/github\.com\/anchor-g\/playwright-e2e\/pull\/\d+$/
-const RUN_URL = /^https:\/\/github\.com\/anchor-g\/playwright-e2e\/actions\/runs\/\d+/
 
 export const parseE2eShip = (result: Record<string, unknown> | null): E2eShip | null => {
   if (!result) return null
@@ -304,7 +342,7 @@ export const e2eSummary = (job: Pick<Job, 'kind' | 'result'>): string => {
   }
   const ship = parseE2eShip(job.result)
   if (!ship) return 'finished, but the answer could not be read; open it'
-  return ship.prUrl ? `draft pull request #${prNumberOf(ship.prUrl)} in playwright-e2e${ship.lane ? ' · with a CI lane' : ''}` : `kept on ${ship.branch || 'its branch'}, not pushed`
+  return ship.prUrl ? `draft pull request #${prNumberOf(ship.prUrl)} in playwright-e2e${ship.lane ? ' · with a CI lane' : ''}` : `on ${ship.branch || 'its branch'}, pushed, no pull request`
 }
 
 type FlowJob = Pick<Job, 'id' | 'ticket' | 'kind' | 'state' | 'stopped' | 'result' | 'input' | 'createdAt' | 'finishedAt' | 'seen'>
@@ -392,9 +430,10 @@ export const filedBugsOf = (run: Pick<Job, 'result' | 'dismissed'>, jobs: Parame
     return outcome.state === 'created' ? [{ tc: bug.tc, title: bug.title, id: outcome.id, url: outcome.url }] : []
   })
 
-export const shipComment = (ship: E2eShip, filed: readonly FiledBug[], counts: { cases: number; passed: number }): string =>
+export const shipComment = (ship: E2eShip, filed: readonly FiledBug[], counts: { cases: number; passed: number; ciUrl: string }): string =>
   [
     `Feature E2E suite: ${ship.prUrl || ship.branch} (draft, playwright-e2e)${counts.cases > 0 ? ` · ${counts.passed} of ${counts.cases} cases pass` : ''}.`,
+    counts.ciUrl ? `Ran in CI: ${counts.ciUrl}` : '',
     ship.lane ? `CI lane: ${ship.lane}${ship.trigger === 'dispatch' ? ' (run by dispatch only: it changes shared demo data)' : ''}.` : '',
     filed.length > 0 ? `Bugs it found:\n${filed.map((bug) => `- ${bug.id} ${bug.title}${bug.url ? ` (${bug.url})` : ''}`).join('\n')}` : 'It found no product bug.',
   ]
@@ -404,11 +443,17 @@ export const shipComment = (ship: E2eShip, filed: readonly FiledBug[], counts: {
 export const shipRequest = (subject: string, body: string) => ({ kind: 'comment' as const, subject, input: { body } })
 
 export interface ReadinessAnswer {
+  claude: boolean
   plugin: string | null
   namespace: string | null
-  xvfb: boolean
   root: boolean
   reach: boolean
+  /** gh is signed in on the machine. */
+  gh: boolean
+  /** gh may push to playwright-e2e, which also lets it run its workflows. */
+  push: boolean
+  /** git may push a lane file: over ssh, or over https with a gh token that has the workflow scope. */
+  lanes: boolean
 }
 
 export interface E2eReadiness {
@@ -419,7 +464,20 @@ export interface E2eReadiness {
 
 export const readinessOf = (answer: ReadinessAnswer | null): E2eReadiness => {
   if (!answer) return { ready: false, problems: ['the machine did not answer'], command: null }
-  const problems = [!answer.plugin && 'the qa-feature-e2e plugin is not installed', !answer.xvfb && 'no xvfb-run for the headed explore pass', !answer.root && `~/${E2E_ROOT} is not writable`, !answer.reach && 'playwright-e2e cannot be reached'].filter((problem): problem is string => typeof problem === 'string')
+  const problems = [
+    !answer.claude && 'claude is not installed',
+    !answer.plugin && 'the qa-feature-e2e plugin is not installed',
+    !answer.root && `~/${E2E_ROOT} is not writable`,
+    !answer.reach && 'playwright-e2e cannot be reached',
+    !answer.gh ? 'gh is not signed in' : !answer.push && `gh cannot push to ${E2E_REPO} or run its workflows`,
+    answer.reach && answer.gh && answer.push && !answer.lanes && 'git cannot push a workflow file to playwright-e2e: no ssh key for GitHub, and the gh token lacks the workflow scope',
+  ].filter((problem): problem is string => typeof problem === 'string')
   const namespace = answer.namespace && /^[\w-]{1,60}$/.test(answer.namespace) ? answer.namespace : answer.plugin ? 'feature-e2e' : null
   return { ready: problems.length === 0, problems, command: namespace ? `/${namespace}:feature-e2e` : null }
+}
+
+// Like the other jobs: the project's machine when it is ready, else the least busy ready one.
+export const pickE2eMachine = ({ project, ready, loads }: { project: string; ready: readonly string[]; loads: readonly MachineLoad[] }): string => {
+  if (ready.includes(project)) return project
+  return recommendMachine(loads.filter((load) => ready.includes(load.id))) ?? ready[0] ?? project
 }

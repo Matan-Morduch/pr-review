@@ -225,7 +225,7 @@ const start = async (job: Job): Promise<void> => {
   if (!marked) return
   try {
     const e2e = isE2eKind(job.kind)
-    const [project, { settings }] = await Promise.all([e2e ? machineForE2e(job.input.machine) : machineOfProject(job.ticket), automationState(job.ticket)])
+    const [project, { settings }] = await Promise.all([e2e ? machineForE2e(job.input.machine, job.ticket) : machineOfProject(job.ticket), automationState(job.ticket)])
     const { machine, note } = needsDatabase(job.kind) ? await placeDatabaseWork(project) : { machine: project, note: null }
     if (note) events.note({ type: 'job.placed', ticket: job.ticket, text: `${JOB_TITLE[job.kind]} · ${job.subject}: ${note}`.slice(0, 400), data: { job: job.id, kind: job.kind, machine: machine.id } })
     const onSameMachine = (where: string | undefined) => (where ?? project.id) === machine.id
@@ -253,12 +253,12 @@ const start = async (job: Job): Promise<void> => {
   }
 }
 
-// The machine must be ready before an hour of work starts on it; then the ticket's worktree and its .env are made there.
+// The machine must be ready before an hour of work starts on it; then the ticket's worktree is made there.
 const e2eSetup = async (job: Job, machine: Machine, title: string) => {
   const readiness = await e2eReadiness(machine.id, true)
   if (!readiness.ready) throw new Error(`${machine.name} is not ready for a feature E2E suite: ${readiness.problems.join('; ')}`)
   const made = await prepareE2e(machine.host, job.ticket, job.input.branch || `qa/${e2eSlug(job.ticket, title)}`)
-  return { input: { dir: made.dir, branch: made.branch, envReady: made.envReady ? 'yes' : 'no', skill: readiness.command ?? '' }, kept: { dir: made.dir, branch: made.branch, machine: machine.id } }
+  return { input: { dir: made.dir, branch: made.branch, skill: readiness.command ?? '' }, kept: { dir: made.dir, branch: made.branch, machine: machine.id } }
 }
 
 export const pump = async (ticket: string): Promise<void> => {
@@ -449,7 +449,7 @@ const afterShip = async (job: Job): Promise<void> => {
   const stored = (await read()).jobs
   const run = stored.findLast((candidate) => candidate.ticket === job.ticket && candidate.kind === 'e2e-run' && candidate.state === 'done')
   const report = run ? parseE2eRun(run.result) : null
-  const body = shipComment(ship, run ? filedBugsOf(run, stored) : [], { cases: report?.cases.length ?? 0, passed: report?.passed ?? 0 })
+  const body = shipComment(ship, run ? filedBugsOf(run, stored) : [], { cases: report?.cases.length ?? 0, passed: report?.passed ?? 0, ciUrl: report?.ciUrl ?? '' })
   await addJob(job.ticket, shipRequest(job.ticket, body), 'you')
 }
 
@@ -466,7 +466,7 @@ const e2eRequest = async (ticket: string, kind: E2eKind, given: Record<string, s
   if (asked.from && !from) throw new HttpError(409, 'The job this goes on from is not finished')
   if (kind === 'e2e-ship' && from?.kind !== 'e2e-run') throw new HttpError(409, 'Ship goes on from a finished run')
   const input = { ...asked, ...(from ? picked(from.input, [...START_KEYS, 'branch']) : {}) }
-  const shipped: Record<string, string> = kind === 'e2e-ship' && from ? { filed: filedBugsOf(from, jobs).map((bug) => `${bug.tc} ${bug.id}`).join(', '), dropped: (from.dismissed ?? []).join('; ') } : {}
+  const shipped: Record<string, string> = kind === 'e2e-ship' && from ? { filed: filedBugsOf(from, jobs).map((bug) => `${bug.tc} ${bug.id}`).join(', '), dropped: (from.dismissed ?? []).join('; '), ciUrl: parseE2eRun(from.result)?.ciUrl ?? '' } : {}
   const full = { ...input, ...shipped }
   const problem = e2eInputProblem(kind, full)
   if (problem) throw new HttpError(400, problem)

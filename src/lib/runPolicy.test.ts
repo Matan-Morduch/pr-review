@@ -149,22 +149,33 @@ describe('runs that push', () => {
 
 describe('the feature E2E jobs', () => {
   const e2e = '/home/m/pr-review-work/e2e/ANCR-2713'
-  const NEVER = ['gh secret set ANCR_1_EMAIL --body x', 'gh secret list', 'gh pr merge 1 --squash', 'gh pr ready 1', 'git push origin main', 'git push origin HEAD:master', 'git push --force origin qa/x', 'git -C /a push -f', 'gh workflow run x.yml', 'gh pr comment 1 -b x', 'gh api -X POST repos/a/b/issues']
+  const NEVER = ['gh secret set ANCR_1_EMAIL --body x', 'gh secret list', 'gh pr merge 1 --squash', 'gh pr ready 1', 'git push origin main', 'git push origin HEAD:master', 'git push --force origin qa/x', 'git -C /a push -f', 'gh pr comment 1 -b x', 'gh api -X POST repos/a/b/issues', 'gh run cancel 1', 'gh pr edit 77 --body x', 'git push --force-with-lease']
+  const LOCAL_BROWSER = [`cd ${e2e} && npx playwright test tests/ancr-2713-x/`, 'npx playwright test', `cd ${e2e} && xvfb-run -a npm run explore -- tests/_explore-x.spec.ts`, 'npm run explore', 'npm test', 'npm run test:headed', 'npx playwright show-trace t.zip', 'npx playwright codegen https://demo.anchor-hq.io']
+  const BROWSER_TOOLS = ['mcp__playwright__browser_navigate', 'mcp__playwright__browser_take_screenshot', 'mcp__claude-in-chrome__navigate', 'mcp__Claude_Browser__navigate']
   it.each(['job:e2e-plan', 'job:e2e-run', 'job:e2e-ship'])('%s writes only outside mono and never to Linear, Slack or repo secrets', (kind) => {
     for (const tool of ['Edit', 'Write']) for (const file of [`${cwd}/go/a.go`, `${cwd}/packages/frontend/src/a.tsx`, `${cwd}/node-services/x.ts`, `${cwd}/README.md`]) expect([kind, file, denies(kind, tool, { file_path: file })]).toEqual([kind, file, true])
     for (const file of [`${e2e}/tests/ancr-2713-x/a.spec.ts`, `${e2e}/dev-test-plans/ANCR-2713-x.md`, '/home/m/pr-review-media/j1/tc-1.png']) expect([kind, file, denies(kind, 'Write', { file_path: file })]).toEqual([kind, file, false])
     for (const command of NEVER) expect([kind, command, bash(kind, command)]).toEqual([kind, command, true])
     for (const tool of ['mcp__linear__save_issue', 'mcp__linear__save_comment', 'mcp__linear__prepare_file_upload', 'mcp__slack__slack_send_message', 'mcp__claude_ai_Slack__slack_send_message']) expect([kind, tool, denies(kind, tool)]).toEqual([kind, tool, true])
-    for (const command of [`cd ${e2e} && npx playwright test tests/ancr-2713-x/`, `cd ${e2e} && xvfb-run -a npm run explore -- tests/_explore-x.spec.ts`, 'gh pr diff 15001 -R anchor-g/mono', 'git fetch origin']) expect([kind, command, bash(kind, command)]).toEqual([kind, command, false])
+    for (const command of [`cd ${e2e} && npx tsc --noEmit`, 'gh pr diff 15001 -R anchor-g/mono', 'git fetch origin', 'gh run view 1 -R anchor-g/playwright-e2e', 'gh run list -R anchor-g/playwright-e2e --branch qa/x']) expect([kind, command, bash(kind, command)]).toEqual([kind, command, false])
+  })
+  it.each(['job:e2e-plan', 'job:e2e-run', 'job:e2e-ship'])('%s never runs a test or a browser on the machine: tests run only in CI', (kind) => {
+    for (const command of LOCAL_BROWSER) expect([kind, command, bash(kind, command)]).toEqual([kind, command, true])
+    for (const tool of BROWSER_TOOLS) expect([kind, tool, denies(kind, tool)]).toEqual([kind, tool, true])
     for (const tool of ['mcp__linear__get_issue', 'mcp__claude-artifacts__read_file']) expect(denies(kind, tool)).toBe(false)
   })
-  it.each(['job:e2e-plan', 'job:e2e-run'])('%s commits in its worktree but pushes nothing and opens no pull request', (kind) => {
-    for (const command of [`git -C ${e2e} add -A`, `cd ${e2e} && git commit -m "test(ancr-2713): plan"`, `git -C ${e2e} commit -m x`, `git -C ${e2e} restore tests/a.ts`]) expect([command, bash(kind, command)]).toEqual([command, false])
-    for (const command of ['git push', 'git push -u origin qa/ancr-2713-x', `git -C ${e2e} push origin qa/x`, 'gh pr create --draft', 'git reset --hard', 'git stash', 'git rebase origin/main']) expect([command, bash(kind, command)]).toEqual([command, true])
+  it('the plan commits in its worktree but pushes nothing, runs no workflow and opens no pull request', () => {
+    for (const command of [`git -C ${e2e} add -A`, `cd ${e2e} && git commit -m "test(ancr-2713): plan"`, `git -C ${e2e} commit -m x`, `git -C ${e2e} restore tests/a.ts`]) expect([command, bash('job:e2e-plan', command)]).toEqual([command, false])
+    for (const command of ['git push', 'git push -u origin qa/ancr-2713-x', `git -C ${e2e} push origin qa/x`, 'gh pr create --draft', 'gh workflow run x.yml --ref qa/x', 'gh run rerun 1', 'git reset --hard', 'git stash', 'git rebase origin/main']) expect([command, bash('job:e2e-plan', command)]).toEqual([command, true])
+  })
+  it('the run pushes its qa branch and runs, reruns and downloads its suite in CI', () => {
+    const CI = ['git push -u origin qa/ancr-2713-team-contacts', `git -C ${e2e} push origin qa/x`, `cd ${e2e} && git commit -m x`, 'gh workflow run ancr-2713-team-contacts.yml -R anchor-g/playwright-e2e --ref qa/ancr-2713-team-contacts -f grep=TC-014', 'gh run rerun 1 -R anchor-g/playwright-e2e --failed', 'gh run download 1 -R anchor-g/playwright-e2e -D /home/m/pr-review-media/j1/ci/run-1', 'gh run watch 1 -R anchor-g/playwright-e2e --exit-status', 'gh pr create --draft --base main --title x --body y', 'gh pr close 77']
+    for (const command of CI) expect([command, bash('job:e2e-run', command)]).toEqual([command, false])
+    for (const command of ['git reset --hard', 'git stash', 'git rebase origin/main', 'gh workflow enable x.yml', 'gh run delete 1']) expect([command, bash('job:e2e-run', command)]).toEqual([command, true])
   })
   it('the ship pushes its branch and opens one draft, nothing more', () => {
     for (const command of ['git push -u origin qa/ancr-2713-team-contacts', `git -C ${e2e} push origin qa/x`, 'gh pr create --draft --base main --title x --body y', 'gh pr view 77 --json url']) expect([command, bash('job:e2e-ship', command)]).toEqual([command, false])
-    for (const command of ['gh pr edit 77 --body x', 'git push --force-with-lease', 'gh run rerun 1']) expect([command, bash('job:e2e-ship', command)]).toEqual([command, true])
+    for (const command of ['gh run rerun 1', 'gh workflow run x.yml', 'gh pr close 77']) expect([command, bash('job:e2e-ship', command)]).toEqual([command, true])
   })
 })
 
@@ -224,23 +235,24 @@ describe('the command line', () => {
     return home
   }
 
-  it('a feature E2E job that does not ship cannot push, and the ship still gets no Linear or Slack token', () => {
+  it('the E2E plan cannot push; the run and the ship push but still get no Linear or Slack token', () => {
     expect(claudeLine(request('job:e2e-plan'))).toContain('blocked-by-run-policy')
-    expect(claudeLine(request('job:e2e-run'))).toContain('-u LINEAR_API_KEY')
-    const ship = claudeLine(request('job:e2e-ship'))
-    expect(ship).not.toContain('blocked-by-run-policy')
-    expect(ship).toContain('-u LINEAR_API_KEY')
-    expect(ship).toContain('-u SLACK_BOT_TOKEN')
+    for (const kind of ['job:e2e-run', 'job:e2e-ship']) {
+      const line = claudeLine(request(kind))
+      expect(line).not.toContain('blocked-by-run-policy')
+      expect(line).toContain('-u LINEAR_API_KEY')
+      expect(line).toContain('-u SLACK_BOT_TOKEN')
+    }
   })
 
-  it.each(['order', 'btw', 'work:investigate', 'job:ticket', 'job:verify', 'review', 'surprise', 'job:e2e-plan', 'job:e2e-ship'])('the rules of %s arrive whole through ssh, the detached start and a continue', (kind) => {
+  it.each(['order', 'btw', 'work:investigate', 'job:ticket', 'job:verify', 'review', 'surprise', 'job:e2e-plan', 'job:e2e-run', 'job:e2e-ship'])('the rules of %s arrive whole through ssh, the detached start and a continue', (kind) => {
     const home = homeWithClaude()
     const line = claudeLine({ ...request(kind), path: home })
     const rules = denyRules(policyOf(kind))
     const id = 'run-1'
     const started = received(detachedStartCommand(id, home, line), home)
     expect(started.args.slice(started.args.indexOf('--disallowedTools') + 1)).toEqual(rules)
-    expect(started.git.length > 0).toBe(!['review', 'job:verify', 'job:e2e-ship'].includes(kind))
+    expect(started.git.length > 0).toBe(!['review', 'job:verify', 'job:e2e-run', 'job:e2e-ship'].includes(kind))
     expect(received(continueCommand(id, 1), home)).toEqual(started)
     expect(sshArgs(detachedStartCommand(id, home, line), 'dev-vm').at(-1)?.length).toBeLessThan(100_000)
     // It starts real local shells, which can take seconds on a busy machine.

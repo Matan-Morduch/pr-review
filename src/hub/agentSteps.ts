@@ -33,11 +33,11 @@ const TEMPLATES: Record<string, readonly (readonly [string, string])[]> = {
   'e2e-plan': [
     ['setup', 'Setup'],
     ['plan', 'Plan'],
-    ['explore', 'Selectors verified live'],
+    ['selectors', 'Selectors from code'],
   ],
   'e2e-run': [
     ['specs', 'Specs written'],
-    ['run', 'Full run'],
+    ['ci', 'Ran in CI on demo'],
     ['triage', 'Triage'],
   ],
   'e2e-ship': [

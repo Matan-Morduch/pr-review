@@ -26,7 +26,7 @@ const took = (job: JobView) => {
   return spent >= 60 ? `${Math.floor(spent / 60)}h ${String(spent % 60).padStart(2, '0')}m` : spent > 0 ? `${spent} min` : ''
 }
 
-export const RUN_ROW = { title: 'Feature E2E suite', detail: 'lasting Playwright suite in playwright-e2e · asks you 3 times · ~1.5–4 h · on dev-vm' }
+export const RUN_ROW = { title: 'Feature E2E suite', detail: 'lasting Playwright suite in playwright-e2e · asks you 3 times · ~2–4 h · runs in CI on demo' }
 
 /* ---------- the start sheet ---------- */
 
@@ -47,13 +47,14 @@ export const E2eStart = ({ project, item, rows, design, rollouts, jobs, act, onC
   const [through, setThrough] = useKept(item, 'e2e:through', 'plan')
   const machines = useResource<Machines>('/machines')
   const [machine, setMachine] = useKept(item, 'e2e:machine', '')
-  const chosen = machine || machines.data?.defaultMachine || 'dev-vm'
-  const ready = useResource<E2eReadiness & { machine: string }>(`/e2e/readiness?machine=${encodeURIComponent(chosen)}`, 5 * 60_000)
+  const readinessUrl = `/e2e/readiness?ticket=${encodeURIComponent(project)}&machine=${encodeURIComponent(machine)}`
+  const ready = useResource<E2eReadiness & { machine: string }>(readinessUrl, 5 * 60_000)
+  const nameOf = (id: string) => machines.data?.machines.find((option) => option.id === id)?.name ?? id
   const [failure, setFailure] = useState<string | null>(null)
   const devtestRuns = jobs.some((job) => job.kind === 'devtest' && (job.state === 'running' || job.state === 'queued'))
   const start = async () => {
     setFailure(null)
-    const input = { target: changing ? url.trim() : target.url, ...(changing && api.trim() ? { api: api.trim() } : {}), why: changing ? 'given by Matan in the start sheet' : target.why, prs: prs.map((row) => `${row.repo}#${row.number}`).join(' '), ...(link.trim() ? { design: link.trim() } : {}), machine: chosen }
+    const input = { target: changing ? url.trim() : target.url, ...(changing && api.trim() ? { api: api.trim() } : {}), why: changing ? 'given by Matan in the start sheet' : target.why, prs: prs.map((row) => `${row.repo}#${row.number}`).join(' '), ...(link.trim() ? { design: link.trim() } : {}), ...(machine ? { machine } : {}) }
     try {
       await act(() => requestJob(project, through === 'triage' ? { kind: 'e2e-run', subject: project, input: { ...input, withPlan: 'yes' } } : { kind: 'e2e-plan', subject: project, input }))
       for (const what of ['target', 'api', 'design', 'through', 'machine']) saveKept(item, `e2e:${what}`, '')
@@ -86,7 +87,7 @@ export const E2eStart = ({ project, item, rows, design, rollouts, jobs, act, onC
         />
         {changing && (
           <li className="sf-e2e-fields">
-            {!target.known && <span className="sf-muted">The app does not know that the feature is on demo ({target.why}). Name the environment that has the build.</span>}
+            {!target.known && <span className="sf-muted">The app does not know that the feature is on demo ({target.why}). Name the environment that has the build: an https address CI can reach.</span>}
             <label className="sf-field">
               <span>Address of the app</span>
               <input value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://demo.anchor-hq.io" />
@@ -107,8 +108,9 @@ export const E2eStart = ({ project, item, rows, design, rollouts, jobs, act, onC
         <li className="sf-e2e-fields">
           <label className="sf-field">
             <span>Machine</span>
-            <select value={chosen} onChange={(event) => setMachine(event.target.value)}>
-              {(machines.data?.machines ?? [{ id: chosen, name: chosen }]).map((option) => (
+            <select value={machine} onChange={(event) => setMachine(event.target.value)}>
+              <option value="">The project's machine, or the least busy ready one</option>
+              {(machines.data?.machines ?? []).map((option) => (
                 <option key={option.id} value={option.id}>
                   {option.name}
                 </option>
@@ -116,10 +118,10 @@ export const E2eStart = ({ project, item, rows, design, rollouts, jobs, act, onC
             </select>
           </label>
           <span className={notReady ? 'sf-e2e-not-ready' : 'sf-muted'} role="status">
-            {ready.data ? (notReady ?? `ready: the plugin (${ready.data.command}), xvfb-run, its worktree folder and playwright-e2e`) : ready.error ? `not ready: ${ready.error}` : 'checking the machine…'}
+            {ready.data ? `${nameOf(ready.data.machine)} ${notReady ?? `ready: claude, the plugin (${ready.data.command}), its worktree folder, and gh can push to playwright-e2e and run its workflows. No browser runs there: the tests run in CI.`}` : ready.error ? `not ready: ${ready.error}` : 'checking the machines…'}
           </span>
           {notReady && (
-            <Btn look="ghost" onClick={() => call(`/e2e/readiness?machine=${encodeURIComponent(chosen)}&fresh=1`).then(ready.reload)}>
+            <Btn look="ghost" onClick={() => call(`${readinessUrl}&fresh=1`).then(ready.reload)}>
               Check again
             </Btn>
           )}
@@ -138,7 +140,7 @@ export const E2eStart = ({ project, item, rows, design, rollouts, jobs, act, onC
         </label>
       </fieldset>
       {devtestRuns && <p className="sf-muted">A dev test of this project is running too. Both use demo; fixture data is separate, and each has its own worktree.</p>}
-      <p className="sf-muted">Nothing is pushed and nothing is written to Linear or Slack until you say so at a gate.</p>
+      <p className="sf-muted">The tests run only in CI on demo, never on a machine. Write and run pushes the suite's qa/ branch and runs it there; nothing goes to main, Linear or Slack until you say so at a gate.</p>
       <Problem>{failure}</Problem>
     </Sheet>
   )
@@ -363,22 +365,22 @@ const ShipSheet = ({ project, job, act, onClose }: { project: string; job: JobVi
         </>
       }
     >
-      <span className="sf-muted">{[job.input.branch, run?.spec, run ? plural(run.cases.length, 'case') : ''].filter(Boolean).join(' · ')}</span>
+      <span className="sf-muted">{[job.input.branch ? `${job.input.branch} (already pushed)` : '', run?.spec, run ? plural(run.cases.length, 'case') : ''].filter(Boolean).join(' · ')}</span>
       <fieldset className="sf-choices" aria-label="What goes out">
         <label>
           <input type="checkbox" checked={pr} onChange={(event) => setPr(event.target.checked)} />
-          <span>Push and open a draft PR in playwright-e2e</span>
-          <span className="sf-muted">triage table in the body · its pull_request CI runs once</span>
+          <span>Open a draft PR in playwright-e2e</span>
+          <span className="sf-muted">from the pushed branch · triage table and the CI run link in the body · its pull_request CI runs once</span>
         </label>
         <label>
           <input type="checkbox" checked={ci} onChange={(event) => setCi(event.target.checked)} />
-          <span>Add a CI lane</span>
-          <span className="sf-muted">runs on every later push to main · dispatch-only if it changes shared demo data</span>
+          <span>Keep its CI lane</span>
+          <span className="sf-muted">the lane the run used becomes the lasting one: runs on later pushes to main · dispatch-only if it changes shared demo data · off: the lane is removed from the branch</span>
         </label>
         <label>
           <input type="checkbox" checked={pr && comment} disabled={!pr} onChange={(event) => setComment(event.target.checked)} />
           <span>Comment on {project}</span>
-          <span className="sf-muted">PR link and bug links · one write by the ticket job</span>
+          <span className="sf-muted">PR link, CI run link and bug links · one write by the ticket job</span>
         </label>
       </fieldset>
     </Sheet>
@@ -397,7 +399,20 @@ const GateB = ({ project, job, jobs, channel, act }: { project: string; job: Job
         </h3>
         <span className="sf-muted">{took(job)}</span>
       </div>
-      {job.seen && <p className="sf-muted">Parked. The suite stays in the worktree on {job.input.branch || 'its branch'}; you can still ship it.</p>}
+      <div className="sf-e2e-ci">
+        {run.ciUrl ? (
+          <>
+            <b>Ran in CI:</b>{' '}
+            <a href={run.ciUrl} target="_blank" rel="noreferrer">
+              {run.ciUrl.replace('https://github.com/', '')}
+            </a>
+            {run.ciRuns.length > 1 && <span className="sf-muted"> · {plural(run.ciRuns.length, 'CI run')} in all</span>}
+          </>
+        ) : (
+          <Problem>No CI run link in the answer: nothing shows that the suite ran in CI.</Problem>
+        )}
+      </div>
+      {job.seen && <p className="sf-muted">Parked. The suite stays on {job.input.branch || 'its branch'}, pushed; you can still ship it.</p>}
       {(run.bugs.length > 0 || run.flakyCases.length > 0) && (
         <ul className="sf-group">
           {run.bugs.map((bug) => (
@@ -417,7 +432,7 @@ const GateB = ({ project, job, jobs, channel, act }: { project: string; job: Job
       )}
       <div className="sf-card-actions">
         <span className="sf-muted">After the bugs:</span>
-        {!job.seen && <Btn onClick={() => act(() => call('/agents/seen', { id: job.id }))}>Keep local</Btn>}
+        {!job.seen && <Btn onClick={() => act(() => call('/agents/seen', { id: job.id }))}>Stop here</Btn>}
         <Btn look="primary" onClick={() => setShipping(true)}>
           Ship…
         </Btn>
@@ -434,7 +449,7 @@ const Shipped = ({ job, jobs }: { job: JobView; jobs: readonly JobView[] }) => {
   return (
     <section className="sf-card sf-e2e" aria-label="The E2E suite">
       <div className="sf-section-head">
-        <h3>{ship.prUrl ? `E2E suite: draft PR #${prNumberOf(ship.prUrl)} in ${E2E_REPO}` : `E2E suite kept on ${ship.branch || 'its branch'}`}</h3>
+        <h3>{ship.prUrl ? `E2E suite: draft PR #${prNumberOf(ship.prUrl)} in ${E2E_REPO}` : `E2E suite on ${ship.branch || 'its branch'}, pushed, no PR`}</h3>
         <span className="sf-muted">{timeAgo(job.finishedAt ?? job.createdAt)}</span>
       </div>
       <span className="sf-muted">{[ship.lane ? `CI lane ${ship.lane}${ship.trigger === 'dispatch' ? ' (dispatch only)' : ''}` : 'no CI lane', comment ? `comment on the ticket: ${comment.summary}` : ''].filter(Boolean).join(' · ')}</span>
