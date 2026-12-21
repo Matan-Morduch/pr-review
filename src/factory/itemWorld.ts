@@ -5,6 +5,7 @@ import type { HubProject, HubTicket } from '../hub/hub'
 import type { Improvement } from '../hub/improvements'
 import type { Job } from '../hub/jobs'
 import type { OpenQuestion } from '../hub/openQuestions'
+import type { DevtestQuestionMark } from '../hub/devtestQuestions'
 import type { Wait } from '../hub/waits'
 import type { AlertEntry, WorkItem } from '../work/work'
 import { fixTicketOf } from '../work/work'
@@ -75,6 +76,8 @@ export interface World {
   places?: { features: Record<string, string>; usual: string }
   // What the leads asked you, of every project.
   questions?: readonly OpenQuestion[]
+  // The dev test questions you answered, skipped or asked product about.
+  devtestQuestions?: readonly DevtestQuestionMark[]
   // Autopilot's level for the check on demo, by project.
   checkDemo?: Readonly<Record<string, 'self' | 'ask' | 'never'>>
   // Autopilot's level for restacking a PR whose parent merged, by project.

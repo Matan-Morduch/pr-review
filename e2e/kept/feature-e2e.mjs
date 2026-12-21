@@ -166,14 +166,18 @@ await scene('A blocked testid becomes a request on the feature PR, waiting for i
   if (open.sentAt !== null || !open.comments.some((comment) => /data-testid for "Returned pill"/.test(comment.text))) throw new Error('the request is not waiting in the open cycle')
 })
 
-await scene('One question goes to product, another gets your answer, and Run again with my answers shows', async () => {
-  const send = results.locator('li', { hasText: 'Who gets the return email?' }).getByRole('button', { name: 'Send to product' })
-  await send.click()
-  await results.locator('li', { hasText: 'Who gets the return email?' }).getByRole('button', { name: 'Sent to product' }).waitFor({ timeout: 15_000 })
+await scene('You answer the questions yourself: typing is the answer, it shows as answered, and Run again with my answers shows', async () => {
+  is(await results.getByRole('button', { name: /to product/ }).count(), 0, 'Send to product buttons')
+  await see('Claude asks (3):', results)
   const first = results.locator('li', { hasText: 'Should a partly paid invoice be returnable?' })
   await first.getByRole('button', { name: 'Answer…' }).click()
   await first.getByLabel('Your answer to: Should a partly paid invoice be returnable?').fill('No, refund the paid part first.')
+  await first.getByText('Answered', { exact: true }).waitFor()
+  await see('Claude asks (3 · 1 answered):', results)
   await results.getByRole('button', { name: 'Run again with my answers' }).waitFor()
+  await page.reload()
+  await results.locator('li', { hasText: 'Should a partly paid invoice be returnable?' }).getByText('Answered', { exact: true }).waitFor({ timeout: 15_000 })
+  is(await results.getByLabel('Your answer to: Should a partly paid invoice be returnable?').inputValue(), 'No, refund the paid part first.', 'the answer after a reload')
   await page.waitForTimeout(1500)
   is(e2eJobs().map((job) => job.kind), ['e2e-run'], 'an answer starts nothing by itself')
 })

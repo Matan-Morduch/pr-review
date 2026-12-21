@@ -1,10 +1,8 @@
 import { useState } from 'react'
 import { type JobView, requestJob } from '../../api'
 import { bugOutcome, bugSubject, isTestRepo, mediaUrl } from '../../hub/devtest'
-import { askSubject } from '../../hub/devtestQuestions'
 import { E2E_REPO, type E2eBug, e2eBugTicket, e2eFlowOf, e2eMachineNeed, type E2eReadiness, e2eStartInput, e2eStartNeeds, type E2eStartNeeds, type E2eTarget, e2eTargetOf, isE2eKind, parseE2eRun, parseE2eShip, prNumberOf, type TestidAsk } from '../../hub/featureE2e'
 import type { Rollout } from '../../hub/automation'
-import type { JobRequest } from '../../hub/jobs'
 import { MarkdownDoc } from '../../components/Markdown'
 import { openRun } from '../activity/openRun'
 import { StopRun } from '../activity/StopRun'
@@ -17,8 +15,6 @@ import './featureE2e.css'
 
 type Act = (what: () => Promise<unknown>) => Promise<unknown>
 
-const ask = (question: string): JobRequest => ({ kind: 'ask', subject: askSubject(question), input: { questions: question } })
-const asked = (question: string, jobs: readonly JobView[]) => jobs.some((job) => job.kind === 'ask' && job.subject === askSubject(question) && job.state !== 'failed')
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
 const minutes = (from: string | null, to: string | null) => (from && to ? Math.max(1, Math.round((Date.parse(to) - Date.parse(from)) / 60_000)) : 0)
 const took = (job: JobView) => {
@@ -123,30 +119,25 @@ const PlanSheet = ({ job, onClose }: { job: JobView; onClose: () => void }) => {
   )
 }
 
-const Question = ({ item, question, jobs, channel, act, project, onAnswer }: { item: string; question: string; jobs: readonly JobView[]; channel: string | null; act: Act; project: string; onAnswer: () => void }) => {
+// What you type is the answer: it is kept in this browser as you type and goes with Run again with my answers.
+const Question = ({ item, question, onAnswer }: { item: string; question: string; onAnswer: () => void }) => {
   const [answering, setAnswering] = useState(() => readKept(item, `e2e-answer:${question}`) !== '')
   const [answer, setAnswer] = useKept(item, `e2e-answer:${question}`, '')
-  const sent = asked(question, jobs)
   return (
     <li className="sf-e2e-question">
       <p>{question}</p>
       {answering && <textarea rows={2} aria-label={`Your answer to: ${question}`} value={answer} onChange={(event) => (setAnswer(event.target.value), onAnswer())} placeholder="Goes to the suite with Run again with my answers" />}
       <div className="sf-card-actions">
         {!answering && <Btn onClick={() => setAnswering(true)}>Answer…</Btn>}
-        <Btn disabled={sent || !channel} title={channel ? `Posts it in ${channel}; the reply shows under Waiting on you` : "Set the project's Slack channel in Settings first"} onClick={() => act(() => requestJob(project, ask(question)))}>
-          {sent ? 'Sent to product' : 'Send to product'}
-        </Btn>
+        {answer.trim() !== '' && <Pill tone="done">Answered</Pill>}
       </div>
     </li>
   )
 }
 
-const answersOf = (item: string, questions: readonly string[]) =>
-  questions
-    .map((question) => [question, readKept(item, `e2e-answer:${question}`).trim()] as const)
-    .filter(([, answer]) => answer)
-    .map(([question, answer], at) => `${at + 1}. ${question}\n   ${answer}`)
-    .join('\n')
+const answeredOf = (item: string, questions: readonly string[]) => questions.map((question) => [question, readKept(item, `e2e-answer:${question}`).trim()] as const).filter(([, answer]) => answer)
+
+const answersOf = (answered: ReturnType<typeof answeredOf>) => answered.map(([question, answer], at) => `${at + 1}. ${question}\n   ${answer}`).join('\n')
 
 const Testid = ({ ask: request, index, job, act }: { ask: TestidAsk; index: number; job: JobView; act: Act }) => {
   const requested = Array.isArray(job.result?.requested) && job.result.requested.includes(index)
@@ -288,7 +279,7 @@ const ShipSheet = ({ project, job, act, onClose }: { project: string; job: JobVi
   )
 }
 
-const GateB = ({ project, job, jobs, channel, act }: { project: string; job: JobView; jobs: readonly JobView[]; channel: string | null; act: Act }) => {
+const GateB = ({ project, job, jobs, act }: { project: string; job: JobView; jobs: readonly JobView[]; act: Act }) => {
   const run = parseE2eRun(job.result)
   const [shipping, setShipping] = useState(false)
   const [reading, setReading] = useState(false)
@@ -297,7 +288,8 @@ const GateB = ({ project, job, jobs, channel, act }: { project: string; job: Job
   const [, setAnswers] = useState(0)
   if (!run) return null
   const testids = run.plan?.testids ?? []
-  const answers = answersOf(keep, questions)
+  const answered = answeredOf(keep, questions)
+  const answers = answersOf(answered)
   const again = () => act(() => requestJob(project, { kind: 'e2e-run', subject: project, input: { from: job.id, answers } }))
   return (
     <section className="sf-card sf-e2e" aria-label="Gate B: the E2E run">
@@ -343,10 +335,13 @@ const GateB = ({ project, job, jobs, channel, act }: { project: string; job: Job
       )}
       {questions.length > 0 && (
         <>
-          <b>Claude asks ({questions.length}):</b>
+          <b>
+            Claude asks ({questions.length}
+            {answered.length > 0 ? ` · ${answered.length} answered` : ''}):
+          </b>
           <ol className="sf-e2e-questions">
             {questions.map((question) => (
-              <Question key={question} item={keep} question={question} jobs={jobs} channel={channel} act={act} project={project} onAnswer={() => setAnswers((times) => times + 1)} />
+              <Question key={question} item={keep} question={question} onAnswer={() => setAnswers((times) => times + 1)} />
             ))}
           </ol>
         </>
@@ -398,7 +393,7 @@ const Shipped = ({ job, jobs }: { job: JobView; jobs: readonly JobView[] }) => {
   )
 }
 
-export const FeatureE2e = ({ project, jobs, channel, act, saved }: { project: string; jobs: readonly JobView[]; channel: string | null; act: Act; saved: () => Promise<void> }) => {
+export const FeatureE2e = ({ project, jobs, act, saved }: { project: string; jobs: readonly JobView[]; act: Act; saved: () => Promise<void> }) => {
   const flow = e2eFlowOf(jobs, project)
   if (!flow) return null
   const { job } = flow
@@ -418,6 +413,6 @@ export const FeatureE2e = ({ project, jobs, channel, act, saved }: { project: st
         </div>
       </section>
     )
-  if (flow.phase === 'gate-b') return <GateB project={project} job={job} jobs={jobs} channel={channel} act={act} />
+  if (flow.phase === 'gate-b') return <GateB project={project} job={job} jobs={jobs} act={act} />
   return <Shipped job={job} jobs={jobs} />
 }
