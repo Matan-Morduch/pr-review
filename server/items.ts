@@ -11,6 +11,7 @@ import { type Finding, findingOfAlert, findingOfJob } from '../src/factory/itemB
 import { type Hub, withMergeQueue, withRunningClaude } from '../src/hub/hub.ts'
 import { isPaused, limitToday, policyOfProject, readAutopilot } from './autopilot.ts'
 import { automationFacts } from './automation.ts'
+import { allDevtestQuestionMarks } from './devtestQuestions.ts'
 import { activeRuns } from './claude.ts'
 import { events } from './events.ts'
 import { loadHub, shownHub } from './hub.ts'
@@ -70,7 +71,7 @@ export const loadWorld = async (readHub: () => Promise<Hub> = () => loadHub(fals
     settled('the marks of the items', readMarks(), NO_MARKS),
   ])
   const [reopened, stored, down, stopped, halted] = await Promise.all([settled('the reopened features', openReopened(), []), settled('where the work is', placements(), { machines: [], projects: {}, prs: {} }), settled('the machines that are down', knownDown(), []), settled('the stopped updates', stoppedUpdates(), []), settled('Autopilot', haltedNow(), null)])
-  const [asked, questions, pilot] = await Promise.all([settled('the requests', allImprovements(), {}), settled('the open questions', allQuestions(hub.projects.map((project) => project.ticket)), []), settled('Autopilot', readAutopilot(), null)])
+  const [asked, questions, pilot, devtestQuestions] = await Promise.all([settled('the requests', allImprovements(), {}), settled('the open questions', allQuestions(hub.projects.map((project) => project.ticket)), []), settled('Autopilot', readAutopilot(), null), settled('the dev test questions', allDevtestQuestionMarks(), [])])
   const improvements = Object.fromEntries(hub.projects.map(({ ticket }) => [ticket, asked[ticket] ?? []]))
   const outside = await settled('pull requests outside your projects', prStates(outsidePrs({ projects: hub.projects, work: work.items, improvements, jobs })), {})
   return {
@@ -95,6 +96,7 @@ export const loadWorld = async (readHub: () => Promise<Hub> = () => loadHub(fals
     updatesStopped: Object.fromEntries(stopped.map((update) => [prId(update.repo, update.number), update.reason])),
     places: { features: stored.projects, usual: DEFAULT_MACHINE },
     questions,
+    devtestQuestions,
     checkDemo: pilot ? Object.fromEntries(Object.keys(automation.projects).map((ticket) => [ticket, policyOfProject(pilot, ticket).levels['check-demo']])) : {},
     restack: pilot ? Object.fromEntries(Object.keys(automation.projects).map((ticket) => [ticket, policyOfProject(pilot, ticket).levels.restack])) : {},
   }

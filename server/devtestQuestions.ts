@@ -8,7 +8,8 @@ import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 
 const FILE = path.join(DATA_DIR, 'devtest-questions.json')
 
-const readMarks = async () => cleanMarks(await readJson(FILE))
+export const allDevtestQuestionMarks = async () => cleanMarks(await readJson(FILE))
+const readMarks = allDevtestQuestionMarks
 
 export const loadDevtestQuestions = async (ticket: string) => ({ marks: (await readMarks()).filter((mark) => mark.project === ticket) })
 

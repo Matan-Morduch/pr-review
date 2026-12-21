@@ -211,6 +211,17 @@ describe('verify and close', () => {
     expect(bug).toMatchObject({ project: 'AB-1', next: { action: { do: 'ticket' } } })
   })
 
+  test('its questions ask you to answer only the ones still open, and none once each is answered, skipped or asked', () => {
+    const report = { passed: 14, failed: 1, cases: [], bugs: [], questions: ['Who?', 'When?', 'Where?'] }
+    const over = { projects: [project([merged(1, 5)])], jobs: [job({ kind: 'devtest', subject: 'AB-1', startedAt: ago(2), result: report })] }
+    expect(item(over).next).toMatchObject({ text: 'Next: you, answer 3 questions of the dev test', action: { label: 'Open the report' } })
+    const mark = (question: string, state: 'answered' | 'skipped' | 'asked') => ({ project: 'AB-1', job: 'j1', question, state, at: ago(1) })
+    expect(item({ ...over, devtestQuestions: [mark('Who?', 'answered'), mark('When?', 'skipped')] }).next.text).toBe('Next: you, answer 1 question of the dev test')
+    const settled = item({ ...over, devtestQuestions: [mark('Who?', 'answered'), mark('When?', 'skipped'), mark('Where?', 'asked')] }).next.text
+    expect(settled).not.toContain('question')
+    expect(settled).not.toContain('ask product')
+  })
+
   test('its new ticket has a page before Linear is read again', () => {
     const report = { passed: 1, failed: 1, cases: [], bugs: [{ title: 'Blank page', summary: 'x', area: 'frontend', sure: true }], questions: [] }
     const made = job({ id: 'j2', kind: 'ticket', subject: bugSubject('Blank page'), result: { id: 'AB-77', url: '' } })

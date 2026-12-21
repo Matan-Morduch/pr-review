@@ -1,4 +1,5 @@
 import { isTestRepo, parseDevtest, scoreLine } from '../hub/devtest'
+import { questionCardsOf } from '../hub/devtestQuestions'
 import { type HubPr, type HubProject, restackPlan } from '../hub/hub'
 import { isFinished, projectWait } from '../hub/hubFold'
 import { type Wait, waitNote } from '../hub/waits'
@@ -215,9 +216,10 @@ const devtestCandidate = (world: World, project: HubProject, rows: readonly Stac
     const report = parseDevtest(job.result)
     const open = findingsOf(world, job).filter((finding) => finding.ticket === null && !finding.dismissed).length
     const asked = world.jobs.some((candidate) => candidate.ticket === project.ticket && candidate.kind === 'ask' && candidate.createdAt > job.createdAt)
-    const questions = asked ? 0 : (report?.questions.length ?? 0)
+    const marks = (world.devtestQuestions ?? []).filter((mark) => mark.project === project.ticket)
+    const questions = asked || !report ? 0 : questionCardsOf(job, report.questions, marks, world.jobs, []).filter((card) => card.state === 'open').length
     if (report && (open > 0 || (questions > 0 && !job.seen))) {
-      const what = open > 0 ? `go through ${open} bug${open === 1 ? '' : 's'} of the dev test` : `ask product ${questions} question${questions === 1 ? '' : 's'}`
+      const what = open > 0 ? `go through ${open} bug${open === 1 ? '' : 's'} of the dev test` : `answer ${questions} question${questions === 1 ? '' : 's'} of the dev test`
       return { who: 'you', stage: 'verify', urgency: 2, what, sub: scoreLine(report), at: job.finishedAt, action: { label: 'Open the report', do: 'report', data: { job: job.id } } }
     }
   }
