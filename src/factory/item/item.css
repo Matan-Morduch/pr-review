@@ -5,8 +5,8 @@
 .sf-item-main > * { flex: none; max-width: 980px; width: 100%; margin-inline: auto; }
 /* The title has the whole width; the facts, Autopilot and ⋯ share the line under it. */
 .sf-item-head { display: grid; grid-template: 'title title title' 'meta auto menu' / minmax(0, 1fr) auto auto; gap: var(--sp-8) 0; align-items: center; }
-.sf-item-meta { grid-area: meta; display: flex; align-items: baseline; gap: var(--sp-8); min-height: 20px; min-width: 0; }
-.sf-item-meta > .sf-muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sf-item-meta { grid-area: meta; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-4) var(--sp-8); min-height: 20px; min-width: 0; }
+.sf-item-meta > .sf-muted { min-width: 0; }
 .sf-item-meta > .sf-pill { flex: none; }
 /* The names flow with the words around them instead of starting a line of their own. */
 .sf-item-meta :is(.sf-path, .sf-path-part, .sf-named, .sf-named > span) { display: inline; white-space: normal; }
@@ -139,8 +139,7 @@ label.sf-check { flex-wrap: nowrap; }
 @media (max-width: 760px) {
   .sf-item-main { padding: var(--sp-16) var(--sp-16) var(--sp-32); }
   .sf-item-head { grid-template: 'title title' 'meta menu' 'auto auto' / minmax(0, 1fr) auto; }
-  .sf-item-meta { display: block; align-self: center; }
-  .sf-item-meta > .sf-pill { margin-right: var(--sp-8); }
+  .sf-item-meta { align-self: center; }
   .sf-item-auto { margin-left: calc(-1 * var(--sp-8)); }
   .sf-item-main .sf-next { flex-wrap: wrap; align-items: flex-start; }
   .sf-item-part > .sf-section-head:has(> .sf-right > :only-child):not(.sf-stack-head) { flex-wrap: nowrap; }

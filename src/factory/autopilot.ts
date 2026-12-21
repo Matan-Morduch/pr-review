@@ -130,3 +130,10 @@ export const headerText = ({ on, levels }: Policy): string => {
   const count = (level: Level) => ACTIONS.filter((row) => !row.chain && levels[row.id] === level).length
   return `${count('self')} by itself, ${count('ask')} ask`
 }
+
+// A page header has little room: there the line says only Autopilot (and paused), the counts are in the tooltip and the table it opens.
+export const chipLabel = (policy: Policy, { paused, short }: { paused: boolean; short: boolean }): { text: string; tip: string } => {
+  const counts = headerText(policy)
+  const detail = paused ? `paused (${counts})` : counts
+  return { text: short ? (paused ? 'Autopilot · paused' : 'Autopilot') : `Autopilot · ${paused ? 'paused' : counts}`, tip: `Autopilot: ${detail}` }
+}

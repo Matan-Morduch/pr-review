@@ -523,7 +523,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
         </div>
         {isProject && owner && (
           <div className="sf-item-auto">
-            <AutopilotHead project={owner} />
+            <AutopilotHead project={owner} short />
           </div>
         )}
         {menu}
