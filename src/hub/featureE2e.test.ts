@@ -3,7 +3,9 @@ import type { Job } from './jobs'
 import {
   E2E_KINDS,
   e2eBugTicket,
+  e2eBugView,
   e2eDirOf,
+  e2eFixRequest,
   e2eFlowOf,
   e2eInputProblem,
   e2eOffered,
@@ -316,12 +318,66 @@ describe('what goes outward, after your click', () => {
     const ticket = job({ kind: 'ticket', subject: 'Resend keeps the old contact email', result: { id: 'ANCR-9001', url: 'https://linear.app/x/ANCR-9001' } })
     expect(filedBugsOf(run, [run, ticket])).toEqual([{ tc: 'TC-014', title: 'Resend keeps the old contact email', id: 'ANCR-9001', url: 'https://linear.app/x/ANCR-9001' }])
   })
+  it('Fix it files the same one ticket and asks the existing Ticket + fix chain for the fix', () => {
+    const [bug] = parseE2eRun(RUN)?.bugs ?? []
+    const plain = e2eBugTicket(bug, 'job-1')
+    const fix = e2eBugTicket(bug, 'job-1', 'fix')
+    expect(plain.input.then).toBeUndefined()
+    expect(fix).toEqual({ ...plain, input: { ...plain.input, then: 'fix' } })
+  })
+  it('Fix it on a filed bug starts the fix job the chain would start', () => {
+    const [bug] = parseE2eRun(RUN)?.bugs ?? []
+    expect(e2eFixRequest('ANCR-9001', bug)).toEqual({ kind: 'fix', subject: 'ANCR-9001', input: { bug: 'ANCR-9001', context: e2eBugTicket(bug, 'job-1').input.detail } })
+  })
   it('the comment on the ticket has the PR, the CI run and the bugs', () => {
     const body = shipComment({ branch: 'qa/x', prUrl: 'https://github.com/anchor-g/playwright-e2e/pull/77', lane: '.github/workflows/x.yml', trigger: 'dispatch', runUrl: '', secrets: [], summary: '' }, [{ tc: 'TC-014', title: 'Resend', id: 'ANCR-9001', url: 'https://linear.app/x' }], { cases: 42, passed: 38, ciUrl: 'https://github.com/anchor-g/playwright-e2e/actions/runs/102' })
     expect(body).toContain('https://github.com/anchor-g/playwright-e2e/pull/77')
     expect(body).toContain('Ran in CI: https://github.com/anchor-g/playwright-e2e/actions/runs/102')
     expect(body).toContain('ANCR-9001')
     expect(body).toContain('38 of 42')
+  })
+})
+
+describe('where a bug of the run stands', () => {
+  const TITLE = 'Resend keeps the old contact email'
+  const NOW = Date.UTC(2026, 11, 2, 10, 0)
+  const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString()
+  const ticket = (over: Partial<Job & { summary: string }> = {}) => ({ ...job({ kind: 'ticket', subject: TITLE, input: {}, result: { id: 'ANCR-9001', url: 'https://linear.app/x/ANCR-9001' }, finishedAt: ago(30) }), ...over })
+  const fix = (over: Partial<Job & { summary: string }> = {}) => ({ ...job({ kind: 'fix', subject: 'ANCR-9001', input: { bug: 'ANCR-9001' }, result: { prUrl: 'https://github.com/anchor-g/mono/pull/15800' } }), ...over })
+  const view = (jobs: (Job & { summary?: string })[], { dismissed = [] as string[], merged = [] as number[] } = {}) => e2eBugView({ title: TITLE, dismissed, jobs, merged, now: NOW })
+  const fixIn = (...args: Parameters<typeof view>) => (view(...args) as { fix?: unknown }).fix
+
+  it('is open with no ticket job, and dropped once you dropped it', () => {
+    expect(view([])).toEqual({ state: 'open', failure: '' })
+    expect(view([], { dismissed: [TITLE] })).toEqual({ state: 'dropped' })
+  })
+  it('is filing while its ticket job waits or runs, and says when the fix comes after', () => {
+    expect(view([ticket({ state: 'running', result: null })])).toEqual({ state: 'filing', fix: false })
+    expect(view([ticket({ state: 'queued', result: null, input: { then: 'fix' } })])).toEqual({ state: 'filing', fix: true })
+  })
+  it('is open again with the reason when the ticket job failed or named no ticket', () => {
+    expect(view([ticket({ state: 'failed', result: null, summary: 'failed: Linear refused the token' })])).toEqual({ state: 'open', failure: 'failed: Linear refused the token' })
+    expect(view([ticket({ result: { url: '' }, summary: ' created' })])).toEqual({ state: 'open', failure: 'The ticket job named no ticket' })
+  })
+  it('is filed with its link, and offers Fix it when no fix exists', () => {
+    expect(view([ticket()])).toEqual({ state: 'filed', id: 'ANCR-9001', url: 'https://linear.app/x/ANCR-9001', fix: { state: 'none' } })
+  })
+  it('right after Ticket + fix the chain starts the fix: it says so instead of offering a second one', () => {
+    expect(fixIn([ticket({ input: { then: 'fix' }, finishedAt: ago(1) })])).toEqual({ state: 'starting' })
+    expect(fixIn([ticket({ input: { then: 'fix' }, finishedAt: ago(5) })])).toEqual({ state: 'none' })
+  })
+  it('follows the fix job of its ticket: fixing, its PR, merged', () => {
+    expect(fixIn([ticket(), fix({ state: 'running', result: null })])).toEqual({ state: 'fixing' })
+    expect(fixIn([ticket(), fix()])).toEqual({ state: 'pr', number: 15800, href: '?pr=anchor-g%2Fmono%2315800' })
+    expect(fixIn([ticket(), fix()], { merged: [15800] })).toEqual({ state: 'merged', number: 15800, href: '?pr=anchor-g%2Fmono%2315800' })
+  })
+  it('says why a fix stopped short, and a fix you stopped is no fix', () => {
+    expect(fixIn([ticket(), fix({ state: 'failed', result: null, summary: 'failed: no machine' })])).toEqual({ state: 'failed', why: 'failed: no machine' })
+    expect(fixIn([ticket(), fix({ result: { summary: 'x' } })])).toEqual({ state: 'failed', why: 'The fix run opened no pull request' })
+    expect(fixIn([ticket(), fix({ state: 'failed', stopped: true, result: null })])).toEqual({ state: 'none' })
+  })
+  it('reads only the fix of its own ticket', () => {
+    expect(fixIn([ticket(), fix({ subject: 'ANCR-1', input: { bug: 'ANCR-1' } })])).toEqual({ state: 'none' })
   })
 })
 

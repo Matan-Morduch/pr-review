@@ -1,4 +1,4 @@
-import { bugOutcome, type DevtestBug, type DevtestStep, type Media, parseDevtest, parseMedia, safeMediaFile, ticketRequest } from './devtest'
+import { bugOutcome, bugSubject, bugTicketText, type DevtestBug, type DevtestStep, type Media, parseDevtest, parseMedia, safeMediaFile, ticketRequest } from './devtest'
 import type { Job } from './jobs'
 import { type MachineLoad, recommendMachine } from './machinePick'
 
@@ -412,7 +412,42 @@ export const e2eBugAsDevtest = (bug: E2eBug): DevtestBug => ({
   media: bug.media,
 })
 
-export const e2eBugTicket = (bug: E2eBug, jobId: string) => ticketRequest(e2eBugAsDevtest(bug), undefined, jobId)
+// With then 'fix' the Ticket + fix chain (Autopilot's ticket-fix) starts the fix once the ticket exists.
+export const e2eBugTicket = (bug: E2eBug, jobId: string, then?: 'fix') => ticketRequest(e2eBugAsDevtest(bug), then, jobId)
+
+// The fix job the chain starts, for a bug that was filed without one.
+export const e2eFixRequest = (ticket: string, bug: E2eBug) => ({ kind: 'fix' as const, subject: ticket, input: { bug: ticket, context: bugTicketText(e2eBugAsDevtest(bug)) } })
+
+export type E2eFix = { state: 'none' } | { state: 'starting' } | { state: 'fixing' } | { state: 'pr' | 'merged'; number: number; href: string } | { state: 'failed'; why: string }
+
+export type E2eBugView = { state: 'open'; failure: string } | { state: 'filing'; fix: boolean } | { state: 'dropped' } | { state: 'filed'; id: string; url: string; fix: E2eFix }
+
+type BugJob = Pick<Job, 'kind' | 'subject' | 'state' | 'input' | 'result' | 'finishedAt'> & { stopped?: boolean; summary?: string }
+
+const CHAIN_MS = 2 * 60_000
+const FIX_PR = /github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/
+
+const fixOf = (ticket: BugJob, id: string, jobs: readonly BugJob[], merged: readonly number[], now: number): E2eFix => {
+  const fix = jobs.findLast((job) => job.kind === 'fix' && job.subject === id)
+  if (!fix || fix.stopped) return !fix && ticket.input.then === 'fix' && now - Date.parse(ticket.finishedAt ?? '') < CHAIN_MS ? { state: 'starting' } : { state: 'none' }
+  if (fix.state === 'queued' || fix.state === 'running') return { state: 'fixing' }
+  if (fix.state === 'failed') return { state: 'failed', why: fix.summary ?? 'The fix run failed' }
+  const pr = FIX_PR.exec(text(fix.result?.prUrl))
+  if (!pr) return { state: 'failed', why: 'The fix run opened no pull request' }
+  const number = Number(pr[2])
+  return { state: merged.includes(number) ? 'merged' : 'pr', number, href: `?pr=${encodeURIComponent(`${pr[1]}#${number}`)}` }
+}
+
+export const e2eBugView = ({ title, dismissed, jobs, merged, now }: { title: string; dismissed: readonly string[]; jobs: readonly BugJob[]; merged: readonly number[]; now: number }): E2eBugView => {
+  if (dismissed.includes(title)) return { state: 'dropped' }
+  const ticket = jobs.findLast((job) => job.kind === 'ticket' && job.subject === bugSubject(title))
+  if (!ticket) return { state: 'open', failure: '' }
+  if (ticket.state === 'queued' || ticket.state === 'running') return { state: 'filing', fix: ticket.input.then === 'fix' }
+  if (ticket.state === 'failed') return { state: 'open', failure: ticket.summary ?? 'The ticket job failed' }
+  const id = text(ticket.result?.id)
+  if (!id) return { state: 'open', failure: 'The ticket job named no ticket' }
+  return { state: 'filed', id, url: text(ticket.result?.url), fix: fixOf(ticket, id, jobs, merged, now) }
+}
 
 export interface FiledBug {
   tc: string

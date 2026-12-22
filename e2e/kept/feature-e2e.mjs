@@ -16,7 +16,7 @@ const is = (found, wanted, what) => {
 const prompts = (pattern) => outward().filter((entry) => entry.to === 'claude' && pattern.test(entry.prompt))
 
 const PLAN = { plan: 'dev-test-plans/ANCR-5737-ad-hoc-returns.md', suites: [{ name: 'Return a paid invoice', cases: 9, verified: false, blocked: 0 }, { name: 'Return twice', cases: 7, verified: false, blocked: 2 }], cases: 16, fixtureGroups: 4, fullRunMinutes: 25, blocked: [{ tc: 'TC-011', why: 'no testid on the Returned pill' }], testids: [{ element: 'Returned pill', surface: 'Invoice page', pr: 'anchor-g/mono#14737', enum: 'InvoicePageTestIds', tcs: ['TC-011', 'TC-012'] }], unverified: [], summary: 'Plan ready.' }
-const RUN = { ...PLAN, passed: 14, productBugs: 2, testFixed: 1, flaky: 1, blocked: 0, spec: 'tests/ancr-5737-ad-hoc-returns/', cases: [{ id: 'TC-001', title: 'Return a paid invoice', verdict: 'pass', note: '', media: [] }], bugs: [{ tc: 'TC-014', title: '[E2E] Return email keeps the old memo', summary: 'The email after a return shows the memo of the first invoice.', steps: [{ text: 'Return a paid invoice', media: '' }], expected: 'The memo of the returned invoice', source: 'AC 3', actual: 'The first memo', reproduced: '2/2', suspect: 'go/services/email/returned.go:40', rerun: 'npx playwright test -g "TC-014"', media: [] }, { tc: 'TC-020', title: '[E2E] Second return shows a blank page', summary: 'A blank page.', steps: [], expected: 'A message', source: 'design', actual: 'Blank', reproduced: '2/2', suspect: '', rerun: '', media: [] }], flakyCases: [{ tc: 'TC-031', title: 'Return list times out', note: '1 of 3 runs timed out' }], questions: ['Should a partly paid invoice be returnable?', 'Who gets the return email?', 'No design handoff on ANCR-5737 or its parent: is there one?'], ciRuns: [{ url: 'https://github.com/anchor-g/playwright-e2e/actions/runs/101', conclusion: 'failure', what: 'full run 1 of 3' }, { url: 'https://github.com/anchor-g/playwright-e2e/actions/runs/102', conclusion: 'success', what: 'full run 2 of 3' }], summary: '14 pass' }
+const RUN = { ...PLAN, passed: 14, productBugs: 3, testFixed: 1, flaky: 1, blocked: 0, spec: 'tests/ancr-5737-ad-hoc-returns/', cases: [{ id: 'TC-001', title: 'Return a paid invoice', verdict: 'pass', note: '', media: [] }], bugs: [{ tc: 'TC-014', title: '[E2E] Return email keeps the old memo', summary: 'The email after a return shows the memo of the first invoice.', steps: [{ text: 'Return a paid invoice', media: '' }], expected: 'The memo of the returned invoice', source: 'AC 3', actual: 'The first memo', reproduced: '2/2', suspect: 'go/services/email/returned.go:40', rerun: 'npx playwright test -g "TC-014"', media: [] }, { tc: 'TC-020', title: '[E2E] Second return shows a blank page', summary: 'A blank page.', steps: [], expected: 'A message', source: 'design', actual: 'Blank', reproduced: '2/2', suspect: '', rerun: '', media: [] }, { tc: 'TC-025', title: '[E2E] Refund total is off by a cent', summary: 'The refund total is one cent short.', steps: [], expected: '10.00', source: 'AC 5', actual: '9.99', reproduced: '2/2', suspect: '', rerun: '', media: [] }], flakyCases: [{ tc: 'TC-031', title: 'Return list times out', note: '1 of 3 runs timed out' }], questions: ['Should a partly paid invoice be returnable?', 'Who gets the return email?', 'No design handoff on ANCR-5737 or its parent: is there one?'], ciRuns: [{ url: 'https://github.com/anchor-g/playwright-e2e/actions/runs/101', conclusion: 'failure', what: 'full run 1 of 3' }, { url: 'https://github.com/anchor-g/playwright-e2e/actions/runs/102', conclusion: 'success', what: 'full run 2 of 3' }], summary: '14 pass' }
 const AGAIN = { ...RUN, passed: 15, questions: [], ciRuns: [{ url: 'https://github.com/anchor-g/playwright-e2e/actions/runs/103', conclusion: 'success', what: 'full run 1 of 3' }], summary: '15 pass' }
 const SHIP = { branch: 'qa/ancr-5737-ad-hoc-returns', prUrl: 'https://github.com/anchor-g/playwright-e2e/pull/77', lane: '.github/workflows/ancr-5737-ad-hoc-returns.yml', trigger: 'dispatch', runUrl: '', secrets: [], summary: 'Shipped.' }
 const TOOLS = [
@@ -37,7 +37,11 @@ answers([
   { match: 'feature-e2e:feature-e2e ANCR-5737\n.*This is a run again', text: json('Run done.', AGAIN), delayMs: 1500 },
   { match: 'feature-e2e:feature-e2e ANCR-5737\n.*Gate A is waived', text: json('Run done.', RUN), delayMs: 10_000, tools: TOOLS },
   { match: 'feature-e2e:feature-e2e ANCR-5737 --from=ci', text: json('Shipped.', SHIP), delayMs: 1000 },
-  { match: 'Create one Linear bug ticket', text: json('Created.', { id: 'ANCR-9150', url: 'https://linear.app/sandbox/issue/ANCR-9150', existed: false }) },
+  { match: 'Create one Linear bug ticket.*Title: \\[E2E\\] Refund total', fail: true, delayMs: 1500, text: 'Linear refused the upload of tc-025.png' },
+  { match: 'Create one Linear bug ticket.*Title: \\[E2E\\] Second return', delayMs: 2500, text: json('Created.', { id: 'ANCR-9151', url: 'https://linear.app/sandbox/issue/ANCR-9151', existed: false }) },
+  { match: 'Create one Linear bug ticket', delayMs: 2500, text: json('Created.', { id: 'ANCR-9150', url: 'https://linear.app/sandbox/issue/ANCR-9150', existed: false }) },
+  { match: '^Fix backend bug ANCR-9150 ', delayMs: 2500, text: json('Fixed.', { prUrl: 'https://github.com/anchor-g/mono/pull/14795', branch: 'fix-return-memo', worktree: '', summary: 'The email reads the memo of the returned invoice.', example: '', tested: 'go test ./services/email/...' }) },
+  { match: '^Fix backend bug ANCR-9151 ', delayMs: 2500, text: json('Fixed.', { prUrl: 'https://github.com/anchor-g/mono/pull/14796', branch: 'fix-second-return', worktree: '', summary: 'The second return shows its message.', example: '', tested: 'go test ./services/returns/...' }) },
   { match: 'Add one comment to the Linear ticket ANCR-5737', text: json('Commented.', { done: true, url: '', detail: 'Commented.' }) },
   { match: 'Post these questions for product', text: json('Posted.', { sent: [{ question: 'Who gets the return email?', link: 'https://sandbox.slack.com/archives/C1/p1700000000000900' }] }) },
 ])
@@ -126,7 +130,7 @@ await scene('Build an E2E suite starts at once with demo, the PRs and the ready 
 
 await scene('The results: CI link, counts, the plan and the questions, with no stop at a plan in between', async () => {
   await results.waitFor({ timeout: 30_000 })
-  await see('E2E run: 14 pass · 2 product bugs · 1 flaky', results)
+  await see('E2E run: 14 pass · 3 product bugs · 1 flaky', results)
   await see('Ran in CI:', results)
   await results.getByRole('link', { name: 'anchor-g/playwright-e2e/actions/runs/102' }).waitFor()
   await see('2 CI runs in all', results)
@@ -184,20 +188,63 @@ await scene('You answer the questions yourself: typing is the answer, it shows a
 
 await scene('Run again with my answers: a new run from the last one, with your answer, on the same branch and machine', async () => {
   await results.getByRole('button', { name: 'Run again with my answers' }).click()
-  await results.getByText('E2E run: 15 pass · 2 product bugs · 1 flaky').waitFor({ timeout: 30_000 })
+  await results.getByText('E2E run: 15 pass · 3 product bugs · 1 flaky').waitFor({ timeout: 30_000 })
   const [first, again] = e2eJobs()
   is([again.kind, again.by, again.input.from, again.input.branch, again.machine], ['e2e-run', 'you', first.id, first.input.branch, first.machine], 'the run again')
   const ran = prompts(/This is a run again/).at(-1)
   if (!ran?.prompt.includes('No, refund the paid part first.')) throw new Error('the run again did not get the answer')
 })
 
-await scene('Gate B: one bug is filed by the ticket job, the other dropped', async () => {
+const ticketJobs = (title) => jobs().filter((job) => job.kind === 'ticket' && title.startsWith(job.subject))
+const fixJobs = (id) => jobs().filter((job) => job.kind === 'fix' && job.subject === id)
+
+await scene('Gate B says in plain words what File, Fix it, Stop here and Ship do', async () => {
+  await see('File opens a Linear bug. Fix it files it and starts a fix PR.', results)
+  const says = results.getByRole('list', { name: 'What the buttons do' })
+  const branch = jobs().findLast((job) => job.kind === 'e2e-run').input.branch
+  await see(`Park the results. The suite stays pushed on ${branch}; nothing else happens. You can ship later.`, says)
+  await see(`Puts the suite in playwright-e2e: a draft PR, its CI lane, a comment on ${PROJECT}. It doesn't fix bugs.`, says)
+})
+
+await scene('File shows filing… at once, then the ticket link; Fix it on the filed bug starts its fix and shows its PR', async () => {
   const first = results.locator('li', { hasText: 'Return email keeps the old memo' })
   await first.getByRole('button', { name: 'File', exact: true }).click()
+  await first.getByText('filing…').waitFor({ timeout: 2000 })
   await first.getByRole('link', { name: 'ANCR-9150' }).waitFor({ timeout: 20_000 })
+  is(ticketJobs('[E2E] Return email keeps the old memo').map((job) => [job.by, job.input.then]), [['you', undefined]], 'one ticket job, without a fix after it')
+  await page.waitForTimeout(1500)
+  is(fixJobs('ANCR-9150').length, 0, 'fix jobs before Fix it')
+  await first.getByRole('button', { name: 'Fix it', exact: true }).click()
+  await first.getByText(/starting the fix…|fixing…/).waitFor({ timeout: 2000 })
+  await first.getByRole('link', { name: 'fix PR #14795' }).waitFor({ timeout: 20_000 })
+  is(fixJobs('ANCR-9150').map((job) => [job.by, job.input.bug]), [['you', 'ANCR-9150']], 'the fix job of Fix it')
+  is(ticketJobs('[E2E] Return email keeps the old memo').length, 1, 'ticket jobs after Fix it')
+})
+
+await scene('Fix it on a bug not filed yet: one ticket job, then the Ticket + fix chain starts the fix, and the row follows it', async () => {
   const second = results.locator('li', { hasText: 'Second return shows a blank page' })
-  await second.getByRole('button', { name: 'Drop' }).click()
-  await second.getByText('dropped').waitFor()
+  await second.getByRole('button', { name: 'Fix it', exact: true }).click()
+  await second.getByText('filing, then fixing…').waitFor({ timeout: 2000 })
+  await second.getByRole('link', { name: 'ANCR-9151' }).waitFor({ timeout: 20_000 })
+  await second.getByRole('link', { name: 'fix PR #14796' }).waitFor({ timeout: 30_000 })
+  is(ticketJobs('[E2E] Second return shows a blank page').map((job) => [job.by, job.input.then]), [['you', 'fix']], 'one ticket job, with the fix after it')
+  is(fixJobs('ANCR-9151').map((job) => job.input.bug), ['ANCR-9151'], 'the fix the chain started')
+})
+
+await scene('A refused request and a failed ticket job each show on the row, with File again', async () => {
+  const third = results.locator('li', { hasText: 'Refund total is off by a cent' })
+  await page.route('**/api/jobs?ticket=*', (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'The job list could not be saved' }) }) : route.fallback()))
+  await third.getByRole('button', { name: 'File', exact: true }).click()
+  await third.getByRole('alert').getByText('The job list could not be saved').waitFor()
+  await third.getByRole('button', { name: 'File again', exact: true }).waitFor()
+  is(ticketJobs('[E2E] Refund total is off by a cent').length, 0, 'ticket jobs after the refused request')
+  await page.unroute('**/api/jobs?ticket=*')
+  await third.getByRole('button', { name: 'File again', exact: true }).click()
+  await third.getByText('filing…').waitFor({ timeout: 2000 })
+  await third.getByRole('alert').getByText(/failed: .*Linear refused the upload/).waitFor({ timeout: 20_000 })
+  await third.getByRole('button', { name: 'File again', exact: true }).waitFor()
+  await third.getByRole('button', { name: 'Drop' }).click()
+  await third.getByText('dropped').waitFor()
 })
 
 await scene('Gate C: on the already pushed branch, draft PR, CI lane and the comment are each their own choice, all on', async () => {
@@ -212,7 +259,7 @@ await scene('Ship: the draft shows, and the comment goes to the ticket job with 
   await shipped.waitFor({ timeout: 30_000 })
   await see('E2E suite: draft PR #77 in anchor-g/playwright-e2e', shipped)
   const ran = prompts(/--from=ci/).at(-1)
-  if (!/TC-014 ANCR-9150/.test(ran?.prompt ?? '') || !/Second return shows a blank page/.test(ran.prompt)) throw new Error('the ship did not get the filed and dropped bugs')
+  if (!/TC-014 ANCR-9150/.test(ran?.prompt ?? '') || !/TC-020 ANCR-9151/.test(ran.prompt) || !/Refund total is off by a cent/.test(ran.prompt)) throw new Error('the ship did not get the filed and dropped bugs')
   if (!/is already pushed/.test(ran.prompt) || !ran.prompt.includes('actions/runs/103')) throw new Error('the ship does not know the branch is pushed and ran in CI')
   let comment = null
   for (let tries = 0; tries < 60 && !comment; tries += 1) {
