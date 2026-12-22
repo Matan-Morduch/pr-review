@@ -104,7 +104,8 @@ export const scoreLine = (report: DevtestReport): string => {
   return [`${report.passed} of ${total} passed`, plural(report.bugs.length, 'bug'), plural(report.questions.length, 'question')].join(' · ')
 }
 
-export const bugSubject = (title: string): string => title.slice(0, 80)
+// Trimmed as the server stores a job's subject, or a cut that ends in a space never finds its ticket job.
+export const bugSubject = (title: string): string => title.slice(0, 80).trim()
 
 export const isTestRepo = (repo: string): boolean => /\/playwright-e2e$/i.test(repo)
 

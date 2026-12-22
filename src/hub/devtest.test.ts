@@ -40,6 +40,15 @@ describe('bugOutcome', () => {
     expect(bugOutcome('Broken', [], [{ ...request, state: 'running', result: null }])).toEqual({ state: 'creating' })
     expect(bugOutcome('Broken', [], [{ ...request, state: 'done', result: { id: 'ANCR-9', url: 'u' } }])).toEqual({ state: 'created', id: 'ANCR-9', url: 'u', then: 'fix' })
   })
+
+  // ANCR-5737: the 80th character of the title was a space, the server stored the subject trimmed, and the row never found its ticket.
+  it('finds the ticket job when the cut title ends in a space, as the server stores the subject trimmed', () => {
+    const title = "[E2E] A client who replaced their own bank is told their bank 'can no longer be used'"
+    const request = ticketRequest({ ...bug, title })
+    expect(request.subject).toBe("[E2E] A client who replaced their own bank is told their bank 'can no longer be")
+    const stored = { ...request, subject: request.subject.trim().slice(0, 120), state: 'done' as const, result: { id: 'ANCR-9959', url: 'u' } }
+    expect(bugOutcome(title, [], [stored])).toEqual({ state: 'created', id: 'ANCR-9959', url: 'u', then: '' })
+  })
 })
 
 it('of the playwright repo a project shows only its feature E2E suites, never a dev test branch', () => {

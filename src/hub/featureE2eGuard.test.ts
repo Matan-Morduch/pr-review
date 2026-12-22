@@ -3,7 +3,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ACTIONS } from '../factory/autopilot'
 import { actionOfJob, candidatesOf, type ProjectFacts } from '../factory/autopilotWork'
-import { E2E_KINDS, isE2eKind } from './featureE2e'
+import { E2E_KINDS, e2eBugTicket, e2eFixRequest, isE2eKind, parseE2eRun } from './featureE2e'
 import { askSteps, DAILY, followUps, type Job, JOB_TITLE, type JobKind, type JobRequest, laterSteps, rolloutRetries } from './jobs'
 
 // Feature E2E must never start without Matan pressing it: no Autopilot row, no candidate, no follow-up, no schedule, no hand-off.
@@ -76,6 +76,15 @@ describe('nothing automatic starts a feature E2E job', () => {
 
   it('a finished gate never moves on to the next job by itself', () => {
     for (const kind of E2E_KINDS) for (const settings of [{ auto: true, fullstack: 'Dana', slackChannel: '#feature' }]) expect(followUps(job(kind, { result: RESULTS[kind] }), settings)).toEqual([])
+  })
+
+  it('Fix it on a bug of the run goes on to a fix of its ticket, never to a feature E2E job', () => {
+    const [bug] = parseE2eRun(RUN)?.bugs ?? []
+    const filed = job('ticket', { ...e2eBugTicket(bug, 'g-run', 'fix'), result: { id: 'ANCR-9001', url: 'https://linear.app/x' } })
+    for (const settings of [{ auto: true, fullstack: 'Dana', slackChannel: '#feature' }, { auto: false, fullstack: null, slackChannel: null }]) expect(followUps(filed, settings)).toEqual([e2eFixRequest('ANCR-9001', bug)])
+    const doing = candidatesOf(facts({ jobs: [filed] })).flatMap((candidate) => (candidate.doing.type === 'job' ? [candidate.doing.request] : []))
+    expect(doing).toContainEqual(e2eFixRequest('ANCR-9001', bug))
+    noE2e(doing)
   })
 
   it('no schedule and no rollout retry is one', () => {
