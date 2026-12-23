@@ -66,6 +66,7 @@ import { autoViewed, withKeysViewed } from '../src/lib/imports.ts'
 import { builderFindings } from '../src/lib/builderCheck.ts'
 import { checkAllVpns } from './vpn.ts'
 import { e2eRoute } from './featureE2eRoutes.ts'
+import { previewTestRoute } from './previewTests.ts'
 import { addMachine, hostOfPr, listMachines, machineById, machineLoads, machineOfProject, machineStatuses, pinPrMachine, removeMachine, setInvestigationMachine, setMachineSettings, setPrMachine, setProjectMachine } from './machines.ts'
 import { afterHandoff, afterOrchestrator, answerQuestion, isHandoffFollowUp, isOrchestratorFollowUp, listFromPr, relayOrchestratorAnswer, sendFromPr, orchestratorAction,
   sendOrchestratorHandoff, loadOrchestrator, orchestratorKey, requireTicket, runKeyOf, resetOrchestrator, runOrchestrator, stopOrchestrator } from './orchestrator.ts'
@@ -719,6 +720,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname.startsWith('/sandbox')) return sandboxRoute(req.method ?? 'GET', url)
   if (url.pathname === '/fold-audit') return foldAuditRoute(req.method ?? 'GET', url, () => requireJson(req))
   if (url.pathname === '/rule-proposals') return ruleProposalsRoute(req.method ?? 'GET', url, () => requireJson(req))
+  if (url.pathname.startsWith('/preview-test')) return previewTestRoute(req.method ?? 'GET', url, () => requireJson(req), requireRef)
   if (url.pathname.startsWith('/pre-review')) return preReviewRoute(req.method ?? 'GET', url, () => requireJson(req), requireRef)
   if (url.pathname.startsWith('/review-steps')) return reviewStepsRoute(req.method ?? 'GET', url, () => requireJson(req), requireRef)
   if (url.pathname === '/order-log' && req.method === 'GET') return { entries: await readOrderLog() }

@@ -41,6 +41,7 @@ export interface PrFactsInput {
   updateStopped?: PrFacts['updateStopped']
   parentMerged?: PrFacts['parentMerged']
   preReview?: PrFacts['preReview']
+  preview?: PrFacts['preview']
 }
 
 const CHECKS: Record<string, 'failed' | 'running' | 'passed'> = { SUCCESS: 'passed', PENDING: 'running', EXPECTED: 'running', FAILURE: 'failed', ERROR: 'failed' }
@@ -86,6 +87,7 @@ export const prFactsOf = (input: PrFactsInput): PrFacts => {
     failedRun: own && end === 'failed' && own.kind !== 'order' && !held ? { what: runName(own.kind), error: own.result ?? '', canRetry: own.kind === 'review' } : null,
     checks: checks ? { state: checks, beingFixed: checks === 'failed' && busy !== null && !ordering && !answersInPlace(busy.kind) } : null,
     preReview: input.preReview ?? null,
+    preview: input.preview ?? null,
     merge: merge && merge.state !== 'merged' ? { state: merge.state, note: merge.note } : null,
     updateStopped: busy ? null : (input.updateStopped ?? null),
     parentMerged: input.parentMerged ? { ...input.parentMerged, restacking: busy?.kind === 'restack' } : null,

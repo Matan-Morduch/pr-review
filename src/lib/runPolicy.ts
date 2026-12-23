@@ -1,14 +1,16 @@
 import type { JobKind } from '../hub/jobs'
 import type { StepName } from '../work/work'
 
-export type Tier = 'ask' | 'read' | 'test-writes' | 'qa-e2e' | 'one-write' | 'code' | 'as-you'
+export type Tier = 'ask' | 'read' | 'local-test' | 'test-writes' | 'qa-e2e' | 'one-write' | 'one-branch' | 'code' | 'as-you'
 
 export const TIER_LABEL: Record<Tier, string> = {
   ask: 'Ask',
   read: 'Read and check',
+  'local-test': 'Tests locally only',
   'test-writes': 'Writes to test only',
   'qa-e2e': 'E2E suite only',
   'one-write': 'One outward write',
+  'one-branch': 'Pushes to one branch',
   code: 'Writes code',
   'as-you': 'Runs as you',
 }
@@ -26,8 +28,8 @@ export interface RunPolicy {
   forceWithLease: boolean
   /** Matan types the request in this run, so it may mark a pull request ready when he asks for it. Merging stays denied. */
   markReady: boolean
-  /** Only the qa-e2e tier: the push of its branch and its runs in CI; or the push and one draft pull request. */
-  git?: 'ci' | 'ship'
+  /** Only the qa-e2e tier: the push of its branch and its runs in CI; or the push and one draft pull request. The one-branch tier: commits, pushed only by the app's push tool to the one branch of the run. */
+  git?: 'ci' | 'ship' | 'branch'
   /** Deny everything that is not on the short allow list. Only for a kind nobody gave a tier. */
   allowListOnly?: true
 }
@@ -44,11 +46,15 @@ const ASK = policy('ask', {})
 const READ = policy('read', { edits: 'outside' })
 const READ_WITH_CURL = policy('read', { edits: 'outside', curl: 'checked' })
 const READ_ARTIFACTS = policy('read', { edits: 'outside', webFetch: true })
+// A dev test of a preview runs Playwright on its machine and nothing else: it pushes to no repository and starts no CI.
+const LOCAL_TEST = policy('local-test', { edits: 'not-product', curl: 'all', webFetch: true })
 const TEST_WRITES = policy('test-writes', { edits: 'not-product', curl: 'all', webFetch: true })
 const oneWrite = (changes: Partial<RunPolicy>) => policy('one-write', changes)
 // Feature E2E: writes only outside the mono checkout (its own playwright-e2e worktree and the pictures folder). Its tests run only in CI.
 const E2E_CI = policy('qa-e2e', { edits: 'outside', curl: 'all', webFetch: true, git: 'ci' })
 const E2E_SHIP = policy('qa-e2e', { edits: 'outside', curl: 'checked', git: 'ship' })
+// A fix for a bug the preview dev test found: it commits on the PR's own branch, and only the app's push tool pushes, to that branch alone.
+const ONE_BRANCH = policy('one-branch', { edits: 'all', curl: 'checked', webFetch: true, git: 'branch' })
 const CODE = policy('code', { linear: 'all', edits: 'all', curl: 'all', webFetch: true })
 const CODE_WITH_MATAN: RunPolicy = { ...CODE, slack: 'all', forceWithLease: true, markReady: true }
 const CODE_ONLY: RunPolicy = { ...CODE, linear: [] }
@@ -78,6 +84,8 @@ const JOB_POLICY: Record<JobKind, RunPolicy> = {
   'e2e-run': E2E_CI,
   'e2e-ship': E2E_SHIP,
   comment: oneWrite({ linear: COMMENT }),
+  'preview-test': LOCAL_TEST,
+  'preview-fix': ONE_BRANCH,
 }
 
 const STEP_POLICY: Record<StepName, RunPolicy> = {
@@ -260,7 +268,31 @@ const LOCAL_BROWSER = [
 const E2E_GH_ALLOWED: Record<NonNullable<RunPolicy['git']>, string[]> = {
   ci: ['gh pr create *', 'gh pr close *', 'gh workflow run *', 'gh run rerun *'].map(bash),
   ship: [bash('gh pr create *')],
+  branch: [],
 }
+
+// The PR's branch is the only place a preview fix goes: no plain push at all (the push tool pushes), and every hook runs.
+const BRANCH_LOCAL_GIT = ['add', 'commit', 'restore', 'rm', 'mv', 'rebase', 'checkout', 'switch']
+const NO_SKIPPED_HOOKS = ['git commit *--no-verify*', 'git commit -n', 'git commit -n *', 'git push *--no-verify*', 'git * core.hooksPath*', 'git config *hooksPath*'].map(bash)
+
+const branchDenies = (found: RunPolicy): string[] => [
+  ...EDIT_DENIES[found.edits],
+  ...NO_BASELINE,
+  ...noMergeFor(found),
+  ...gitWritesBut(BRANCH_LOCAL_GIT),
+  ...NO_RISKY_PUSH,
+  ...NO_LEASE,
+  ...NO_SKIPPED_HOOKS,
+  ...NO_GH_WRITES.filter((rule) => !NO_MERGE.includes(rule) && !NO_READY.includes(rule)),
+  ...NETWORK_TOOLS.map((tool) => bash(`${tool} *`)),
+  ...outwardDenies(found),
+  ...OTHER_WRITES,
+]
+
+const PUSH_BRANCH = /^(?![-/.])[A-Za-z0-9._/-]{1,200}$/
+
+/** The branch a one-branch run may push to: a plain name, never main or master. */
+export const isPushableBranch = (branch: unknown): branch is string => typeof branch === 'string' && PUSH_BRANCH.test(branch) && !branch.includes('..') && !branch.endsWith('/') && !PROTECTED.includes(branch)
 
 const e2eDenies = (found: RunPolicy): string[] => [
   ...EDIT_DENIES[found.edits],
@@ -277,6 +309,7 @@ const e2eDenies = (found: RunPolicy): string[] => [
 export const denyRules = (found: RunPolicy): string[] => {
   if (found.tier === 'as-you') return [...KEPT_FOR_MATAN, ...noMergeFor(found), ...NO_RISKY_PUSH]
   if (found.tier === 'qa-e2e') return e2eDenies(found)
+  if (found.git === 'branch') return branchDenies(found)
   return [
     ...EDIT_DENIES[found.edits],
     ...NO_BASELINE,
@@ -322,5 +355,6 @@ export const policyEnv = (found: RunPolicy): string => {
   if (pushes(found)) return found.tier === 'qa-e2e' ? `${['env', ...WRITE_CREDENTIALS.map((name) => `-u ${name}`)].join(' ')} ` : ''
   const settings = PUSH_PREFIXES.flatMap((prefix, index) => [`GIT_CONFIG_KEY_${index}=${quote(`url.${BLOCKED_PUSH_URL}.pushInsteadOf`)}`, `GIT_CONFIG_VALUE_${index}=${quote(prefix)}`])
   const credentials = found.tier === 'one-write' ? [] : WRITE_CREDENTIALS.map((name) => `-u ${name}`)
-  return `${['env', ...credentials, `GIT_CONFIG_COUNT=${PUSH_PREFIXES.length}`, ...settings, READ_ONLY_GITHUB].join(' ')} `
+  // The push tool of a one-branch run pushes with the machine's own GitHub login, so no read-only token here.
+  return `${['env', ...credentials, `GIT_CONFIG_COUNT=${PUSH_PREFIXES.length}`, ...settings, ...(found.git === 'branch' ? [] : [READ_ONLY_GITHUB])].join(' ')} `
 }

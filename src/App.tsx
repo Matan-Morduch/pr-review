@@ -14,6 +14,7 @@ import { DeployChip } from './deploy/DeployChip'
 import { OrderHistory } from './components/OrderHistory'
 import { prFactsOf } from './factory/prFacts'
 import { PreReviewNote, usePreReview } from './factory/review/PreReviewNote'
+import { PreviewTestCard, usePreviewTest } from './factory/review/PreviewTestCard'
 import { StepTagLine } from './factory/review/StepTags'
 import { useSteps } from './factory/review/useSteps'
 import { fullScreenParts } from './lib/fullScreen'
@@ -625,6 +626,13 @@ export const App = () => {
   const later = useMemo(() => changedLater(offer, sections, parsed), [offer, sections, parsed])
   const section = filesMode === 'review' ? review.section : null
   const preReview = usePreReview(data ? formatPrRef(data.ref) : null)
+  const previewTest = usePreviewTest(data ? formatPrRef(data.ref) : null)
+  // A fix pushed a commit the page has not seen: read the PR again, so Merge approves the commit that was tested.
+  const previewSha = previewTest.view?.test?.testedSha ?? null
+  const pageSha = data?.pr.headSha ?? null
+  useEffect(() => {
+    if (previewSha && pageSha && previewSha !== pageSha) reloadCurrent()
+  }, [previewSha, pageSha, reloadCurrent])
   const steps = useSteps({ refKey: data ? formatPrRef(data.ref) : null, cycle: review.cycle, sections, parsed, viewed })
   const readProgress = reviewProgress(progress, steps.count)
   const seenAnswers = useSeenAnswers()
@@ -1374,6 +1382,14 @@ export const App = () => {
         .then((approved) => (approved ? merges.queue(ref) : Promise.reject(new Error('The approval could not be saved, so the PR was not queued'))))
         .then(() => setToast({ id: Date.now(), message: `${isApproved ? '' : 'Approved · '}in the merge queue: the app merges it when it can` })),
     )
+  const previewOffered = previewTest.view?.offered === true
+  // Approving a frontend PR with a preview tests it there; it never queues the merge. The card holds Merge.
+  const testOnPreview = () =>
+    saying(
+      (isApproved ? Promise.resolve(true) : review.approve())
+        .then((approved) => (approved ? previewTest.start() : Promise.reject(new Error('The approval could not be saved, so the test did not start'))))
+        .then(() => setToast({ id: Date.now(), message: `${isApproved ? '' : 'Approved · '}checking, then dev testing on the preview` })),
+    )
   const stopMerging = () => saying(merges.cancel(ref).then(() => setToast({ id: Date.now(), message: 'Out of the merge queue. Your approval stays.' })))
   const retryMerge = (hint: string) => saying(merges.retry(ref, hint))
   const closeThisPr = () =>
@@ -1392,7 +1408,8 @@ export const App = () => {
     ],
     prIsOpen
       ? [
-          ...(isMine && !mergeQueued ? [item('approve-merge', isApproved ? 'Merge when ready' : 'Approve and merge when ready', approveAndMerge, { hint: `${isApproved ? 'Queues the PR' : 'Approves this commit and queues the PR'}. The app merges it as soon as parents, conflicts and checks allow, also with this page closed.` })] : []),
+          ...(previewOffered && !mergeQueued ? [item('preview-test', isApproved ? 'Test on preview' : 'Approve · test on preview', testOnPreview, { hint: 'Checks the backend and the preview, then dev tests this PR on its preview. It never merges: Merge is on the results card.' })] : []),
+          ...(isMine && !mergeQueued && !previewOffered ? [item('approve-merge', isApproved ? 'Merge when ready' : 'Approve and merge when ready', approveAndMerge, { hint: `${isApproved ? 'Queues the PR' : 'Approves this commit and queues the PR'}. The app merges it as soon as parents, conflicts and checks allow, also with this page closed.` })] : []),
           ...(isApproved ? [] : [item('approve', mergeQueued ? 'Approve the new changes' : 'Approve only', approveOnly)]),
           ...(mergeQueued ? [item('stop-merging', 'Stop merging', stopMerging, { hint: 'Takes it out of the merge queue and keeps your approval' })] : []),
           ...(approval ? [item('unapprove', 'Unapprove', () => saying((mergeQueued ? merges.cancel(ref) : Promise.resolve()).then(() => review.unapprove())), { hint: mergeQueued ? 'Removes your approval, so it also leaves the merge queue' : 'Removes your approval' })] : []),
@@ -1553,6 +1570,7 @@ export const App = () => {
           demo,
           project: hubProject ? `${hubProject.ticket} ${hubProject.title}` : null,
           preReview: preReview.view ? (preReview.running ? 'running' : 'done') : null,
+          preview: previewOffered ? { tested: previewTest.view?.test != null } : null,
           machineDown: down ? { name: down.name } : null,
           updateStopped: stoppedUpdate ? { note: stoppedUpdate.reason, canShow: stoppedUpdate.excerpt !== '' && !conflictShown } : null,
           parentMerged: parentMergedOf(hubProject ?? null, hubPr),
@@ -1631,6 +1649,7 @@ export const App = () => {
     send: () => review.sendReview(),
     'next-step': nextStep,
     'approve-merge': approveAndMerge,
+    'preview-test': testOnPreview,
     approve: approveOnly,
     'open-parent': () => openPage(prLink({ repo: hubRepo, number: openParent ?? 0 })),
     merge: approveAndMerge,
@@ -1805,6 +1824,18 @@ export const App = () => {
           {mergeError && <div className="banner banner-error">{mergeError}</div>}
           {mergeFormOpen && mergeEntry && <MergeAnswer note={mergeEntry.lastFix ?? mergeEntry.note} decision={mergeEntry.decision ?? null} onRetry={retryMerge} onCommitPastHook={(tree) => saying(merges.commitPastHook(ref, tree))} onClose={() => setAnsweringMerge(false)} />}
 
+          {!focus && offer.review && data && (
+            <PreviewTestCard
+              refKey={formatPrRef(data.ref)}
+              control={previewTest}
+              mine={isMine}
+              onMerge={approveAndMerge}
+              onStart={testOnPreview}
+              approved={isApproved}
+              onAddToReview={(text) => addComment({ sectionId: null, path: null, lineKey: null, lineLabel: 'From the preview dev test', excerpt: '', text })}
+              asked={(review.cycle?.comments ?? []).map((comment) => comment.text)}
+            />
+          )}
           {tab === 'changes' && !focus && offer.review && (
             <PreReviewNote
               control={preReview}

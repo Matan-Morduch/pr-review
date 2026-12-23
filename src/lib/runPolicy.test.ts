@@ -8,7 +8,7 @@ import { continueCommand, detachedStartCommand } from '../../server/remoteRun.ts
 import { sshArgs } from '../../server/vm.ts'
 import { JOB_TITLE } from '../hub/jobs'
 import { STEP_LABEL } from '../work/work'
-import { AS_YOU, browserMayStart, denyRules, isKnownKind, permissionMode, policyOf, RUN_POLICIES, STRICTEST, type Tier, tierOf } from './runPolicy'
+import { AS_YOU, browserMayStart, denyRules, isKnownKind, isPushableBranch, permissionMode, policyOf, RUN_POLICIES, STRICTEST, type Tier, tierOf } from './runPolicy'
 import { deniedBy, watchDenied } from './runPolicyCheck'
 
 const TIERS: Record<string, Tier> = {
@@ -18,7 +18,7 @@ const TIERS: Record<string, Tier> = {
   orchestrator: 'one-write', 'orchestrator-lead': 'code', 'merge-judge': 'read', 'merge-fix': 'code', 'merge-checks': 'code', 'herdr-session': 'code',
   'job:devtest': 'test-writes', 'job:verify': 'test-writes', 'job:investigate': 'read', 'job:monitor': 'read', 'job:replies': 'read', 'job:spec-sync': 'read', 'job:improvements': 'read', 'job:done-report': 'read', 'job:research': 'read',
   'job:chat': 'ask', 'job:handover': 'one-write', 'job:ask': 'one-write', 'job:ticket': 'one-write', 'job:fix': 'code', 'job:revert': 'code', 'job:build': 'code', 'job:implement': 'code',
-  'job:e2e-run': 'qa-e2e', 'job:e2e-ship': 'qa-e2e', 'job:comment': 'one-write',
+  'job:e2e-run': 'qa-e2e', 'job:e2e-ship': 'qa-e2e', 'job:comment': 'one-write', 'job:preview-test': 'local-test', 'job:preview-fix': 'one-branch',
   'work:design': 'read', 'work:check': 'read', 'work:understand': 'read', 'work:clarify': 'read', 'work:idea-decide': 'read', 'work:idea-ticket': 'read', 'work:resolve-reply': 'read', 'work:task-plan': 'read', 'work:investigate': 'read',
   'work:reply': 'one-write', 'work:create-ticket': 'one-write', 'work:close': 'one-write',
   'work:specify': 'code', 'work:answer': 'code', 'work:plan': 'code', 'work:split': 'code', 'work:fix': 'code', 'work:launch': 'code', 'work:ask': 'code', 'work:task-run': 'code',
@@ -175,6 +175,36 @@ describe('the feature E2E jobs', () => {
   })
 })
 
+describe('the fix of a preview bug, on the PR branch only', () => {
+  const kind = 'job:preview-fix'
+  const worktree = '/home/m/pr-review-work/preview-fix/pr-15416'
+  it('commits on its worktree with every hook, and pushes only through the push tool', () => {
+    for (const command of [`cd ${worktree} && git add packages/frontend/src/a.tsx`, 'git commit -m "fix(frontend): [ANCR-2713] keep the row menu from deleting a pending contact"', `git -C ${worktree} commit -m x`, 'git fetch origin ancr-2713-f1', 'git worktree add --detach /home/m/pr-review-work/preview-fix/pr-1 origin/ancr-2713-f1', 'git rebase origin/ancr-2713-f1', 'node /home/m/.pr-review/push-pr-branch.cjs', 'yarn jest ContactsList', 'gh pr diff 15416']) expect([command, bash(kind, command)]).toEqual([command, false])
+    for (const file of [`${worktree}/packages/frontend/src/a.tsx`, `${cwd}/go/a.go`]) expect(denies(kind, 'Edit', { file_path: file })).toBe(false)
+  })
+  it('never pushes by itself, skips a hook, merges, marks ready or opens a pull request', () => {
+    const NEVER = ['git push', 'git push origin HEAD:refs/heads/ancr-2713-f1', 'git push origin other-branch', `git -C ${worktree} push origin x`, 'git -c a=b push origin x', 'git push --force origin ancr-2713-f1', 'git push origin HEAD:main', 'git push --force-with-lease', 'git commit --no-verify -m x', 'git commit -m x --no-verify', 'git commit -n -m x', 'git -c core.hooksPath=/dev/null commit -m x', 'git config core.hooksPath /tmp', 'gh pr merge 15416 --squash', 'gh pr ready 15416', 'gh pr create --draft', 'gh pr comment 1 -b x', 'git reset --hard', 'git branch -D x']
+    for (const command of NEVER) expect([command, bash(kind, command)]).toEqual([command, true])
+    for (const tool of ['mcp__linear__save_issue', 'mcp__linear__save_comment', 'mcp__slack__slack_send_message']) expect([tool, denies(kind, tool)]).toEqual([tool, true])
+  })
+  it('the dev test on the preview runs Playwright locally and pushes to no repository', () => {
+    const kind = 'job:preview-test'
+    for (const command of ['cd /home/m/pr-review-work/e2e/.base && git worktree add --detach /home/m/pr-review-work/preview/pr-15416 origin/main', 'cd /home/m/pr-review-work/preview/pr-15416 && BASE_URL=https://pr-15416.preview.anchor-hq.io npx playwright test tests/preview', 'node /home/m/.pr-review/anchor-demo.mjs flag-status --key X', 'gh pr diff 15416 -R anchor-g/mono', 'curl -s https://pr-15416.preview.anchor-hq.io']) expect([command, bash(kind, command)]).toEqual([command, false])
+    expect(denies(kind, 'Write', { file_path: '/home/m/pr-review-work/preview/pr-15416/tests/preview/a.spec.ts' })).toBe(false)
+    expect(denies(kind, 'Edit', { file_path: `${cwd}/packages/frontend/src/a.tsx` })).toBe(true)
+    for (const command of ['git push', 'git push -u origin devtest/preview-15416', 'git -C /a push origin x', 'git commit -m x', 'gh workflow run e2e.yml -f base_url=x', 'gh pr create --draft', 'gh run rerun 1', 'gh pr merge 1', 'gh pr ready 1']) expect([command, bash(kind, command)]).toEqual([command, true])
+    for (const tool of ['mcp__linear__save_issue', 'mcp__slack__slack_send_message']) expect(denies(kind, tool)).toBe(true)
+    const line = claudeLine({ kind, prompt: 'p', path: '/home/x', sessionId: '00000000-0000-4000-8000-000000000001', resume: false })
+    expect(line).toContain('blocked-by-run-policy')
+    expect(line).toContain('-u LINEAR_API_KEY')
+  })
+  it('only the server names the branch, and never main or master', () => {
+    for (const branch of ['ancr-2713-f1-pending-contacts', 'matan/ancr-1-x']) expect(isPushableBranch(branch)).toBe(true)
+    for (const branch of ['main', 'master', '', '-f', 'a..b', 'a b', "x';rm", '/x', 'x/', 3, null]) expect([branch, isPushableBranch(branch)]).toEqual([branch, false])
+    expect(fromBrowser({ kind: 'chat', prompt: 'p', path: '/a', sessionId: 's', resume: true, pushBranch: 'x' })).not.toHaveProperty('pushBranch')
+  })
+})
+
 describe('marking a pull request ready', () => {
   const MATAN_KINDS = ['chat', 'orchestrator-lead', 'herdr-session', 'work:ask', 'work:task-run']
   const READY = ['gh pr ready 15129', 'gh pr ready', 'gh api graphql -f query=\'mutation { markPullRequestReadyForReview(input: { pullRequestId: "x" }) { pullRequest { isDraft } } }\'']
@@ -255,6 +285,42 @@ describe('the command line', () => {
 
   it('the session id stands within what every pkill reads', () => {
     for (const kind of Object.keys(TIERS)) expect(claudeLine(request(kind)).replace(/^.*?claude -p/, '').indexOf('00000000-0000-4000-8000-000000000001')).toBeLessThan(600)
+  })
+
+  it('a preview fix gets its branch for the push tool and no other run does', () => {
+    const fix = claudeLine({ ...request('job:preview-fix'), pushBranch: 'ancr-2713-f1' })
+    expect(fix).toContain("PR_REVIEW_PUSH_BRANCH='ancr-2713-f1'")
+    expect(fix).toContain('blocked-by-run-policy')
+    expect(fix).toContain('-u LINEAR_API_KEY')
+    expect(fix).not.toContain('github-readonly-token')
+    expect(claudeLine({ ...request('job:preview-fix'), pushBranch: 'master' })).not.toContain('PR_REVIEW_PUSH_BRANCH')
+    expect(claudeLine({ ...request('job:fix'), pushBranch: 'ancr-2713-f1' })).not.toContain('PR_REVIEW_PUSH_BRANCH')
+  })
+
+  // It starts real git, which can take seconds on a busy machine.
+  it('the push tool pushes HEAD to the one branch, fast-forward only, past the blocked push', { timeout: 30_000 }, () => {
+    const home = homeWithClaude()
+    const git = (...args: string[]) => execFileSync('git', ['-C', home, ...args], { encoding: 'utf8', stdio: 'pipe' })
+    git('init', '-q', '--bare', 'origin.git')
+    git('init', '-q', 'work')
+    const work = path.join(home, 'work')
+    const tool = path.resolve(import.meta.dirname, '../../tools/push-pr-branch.cjs')
+    const prefix = claudeLine({ ...request('job:preview-fix'), pushBranch: 'pr-branch' }).replace(/claude -p[\s\S]*$/, '')
+    const run = (command: string) => execFileSync('bash', ['-c', command], { cwd: work, encoding: 'utf8', stdio: 'pipe', env: { ...process.env, HOME: home } })
+    const commit = (message: string) => run(`git -c user.name=a -c user.email=a@b.c commit -q --allow-empty -m ${message}`)
+    run(`git remote add origin ${home}/origin.git`)
+    commit('first')
+    run('git push -q origin HEAD:refs/heads/pr-branch')
+    commit('fix')
+    expect(() => run(`${prefix} git push origin HEAD:refs/heads/pr-branch`)).toThrow(/blocked-by-run-policy/)
+    expect(run(`${prefix} node ${tool}`)).toMatch(/^pushed [0-9a-f]{40} to pr-branch/)
+    expect(git('--git-dir', 'origin.git', 'log', '--format=%s', 'pr-branch')).toBe('fix\nfirst\n')
+    expect(() => run(`${prefix} node ${tool} other`)).toThrow(/takes no arguments/)
+    expect(() => run(`node ${tool}`)).toThrow(/no pushable branch/)
+    run('git reset -q --hard HEAD~1')
+    commit('diverged')
+    expect(() => run(`${prefix} node ${tool}`)).toThrow(/moved on GitHub/)
+    expect(git('--git-dir', 'origin.git', 'log', '--format=%s', 'pr-branch')).toBe('fix\nfirst\n')
   })
 
   it('PR_REVIEW_RUN_POLICY=off gives back the flags of before', () => {

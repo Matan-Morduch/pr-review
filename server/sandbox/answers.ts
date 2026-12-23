@@ -293,6 +293,12 @@ export const githubAnswer = (store: WorldStore, method: string, url: URL, body: 
     store.log({ to: 'github', action: `${method} ${url.pathname}`, body })
     return ok({})
   }
+  const previewRuns = /^\/repos\/([^/]+\/[^/]+)\/actions\/workflows\/fe-preview\.yml\/runs$/.exec(url.pathname)
+  if (previewRuns) {
+    const sha = url.searchParams.get('head_sha')
+    const runs = world.prs.filter((pr) => pr.repo === previewRuns[1]).flatMap((pr) => pr.previewRuns ?? [{ sha: pr.sha, status: 'completed', conclusion: 'success' }]).filter((run) => !sha || run.sha === sha)
+    return ok({ total_count: runs.length, workflow_runs: runs.map((run) => ({ name: 'Frontend Preview', head_sha: run.sha, status: run.status, conclusion: run.conclusion, created_at: run.at ?? EPOCH })) })
+  }
   const actions = /^\/repos\/([^/]+\/[^/]+)\/actions\/runs$/.exec(url.pathname)
   if (actions) {
     const now = Date.now()

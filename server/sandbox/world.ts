@@ -40,6 +40,10 @@ export interface WorldPr {
   reviews?: { id: number; author: string; state: string; body: string; at: string }[]
   reviewComments?: { id: number; author: string; body: string; path: string; line: number; at: string; replyTo?: number }[]
   commits?: { sha: string; message: string; at: string }[]
+  // Runs of the Frontend Preview workflow; without it, the head commit's preview is built.
+  previewRuns?: { sha: string; status: string; conclusion: string | null; at?: string }[]
+  // The preview answers 502.
+  previewDown?: boolean
 }
 
 export interface WorldTicket {

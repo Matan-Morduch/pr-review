@@ -1,0 +1,258 @@
+import { describe, expect, it } from 'vitest'
+import { DEVTEST_SHAPE, jobPrompt, laneOf, type Job } from './jobs'
+import { isE2eKind } from './featureE2e'
+import { previewShape } from './previewPrompts'
+import {
+  backendCheck,
+  fixRequest,
+  isWorking,
+  linesOf,
+  liveCases,
+  mergeEnabled,
+  offersPreviewTest,
+  parsePreviewComment,
+  previewDecision,
+  previewStateOf,
+  type PreviewJob,
+  type PreviewTest,
+  reachCheck,
+  retestRequest,
+  runRequest,
+  scoreOf,
+  siblingsToCheck,
+  type SiblingPr,
+} from './previewTest'
+
+const NOW = Date.parse('2026-12-23T12:00:00.000Z')
+const at = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString()
+const HEAD = '3f2a9c1'.padEnd(40, '0')
+const FIXED = '8be01d4'.padEnd(40, '0')
+
+const bot = (body: string, over = {}) => ({ body, user: { login: 'github-actions[bot]' }, created_at: at(60), updated_at: at(30), ...over })
+const COMMENT = '**Frontend preview**\nhttps://pr-15416.preview.anchor-hq.io (⌘/Ctrl-click to open in a new tab)\n\n<!-- fe-preview-comment -->'
+
+describe('the preview comment', () => {
+  it('gives the preview of the PR from the workflow comment', () => {
+    expect(parsePreviewComment([{ body: 'LGTM', user: { login: 'dana' } }, bot(COMMENT)], 15416)).toEqual({ url: 'https://pr-15416.preview.anchor-hq.io', updatedAt: at(30) })
+  })
+  it('ignores a comment without the marker, by somebody else, or for another PR', () => {
+    expect(parsePreviewComment([bot('https://pr-15416.preview.anchor-hq.io')], 15416)).toBeNull()
+    expect(parsePreviewComment([{ ...bot(COMMENT), user: { login: 'mallory' } }], 15416)).toBeNull()
+    expect(parsePreviewComment([bot(COMMENT.replace('15416', '15417'))], 15416)).toBeNull()
+    expect(parsePreviewComment([bot(COMMENT.replace('https://pr-15416.preview.anchor-hq.io', 'https://evil.example'))], 15416)).toBeNull()
+    expect(parsePreviewComment([], 15416)).toBeNull()
+  })
+  it('the button shows only on a mono PR that has one', () => {
+    const comment = parsePreviewComment([bot(COMMENT)], 15416)
+    expect(offersPreviewTest('anchor-g/mono', comment)).toBe(true)
+    expect(offersPreviewTest('anchor-g/mono', null)).toBe(false)
+    expect(offersPreviewTest('anchor-g/playwright-e2e', comment)).toBe(false)
+  })
+})
+
+const pr = (number: number, over: Partial<SiblingPr> = {}): SiblingPr => ({ repo: 'anchor-g/mono', number, title: `PR ${number}`, state: 'open', tickets: ['ANCR-2713'], ...over })
+
+describe('check: the backend is merged', () => {
+  const self = { repo: 'anchor-g/mono', number: 15416, tickets: ['ANCR-2713'] }
+  it('looks only at the other open PRs of the same ticket', () => {
+    const prs = [pr(15416), pr(15400, { state: 'merged' }), pr(15401, { state: 'closed' }), pr(15402, { tickets: ['ANCR-1'] }), pr(15403), pr(15404, { repo: 'anchor-g/playwright-e2e' })]
+    expect(siblingsToCheck(self, prs).map((found) => found.number)).toEqual([15403])
+  })
+  it('passes when the open ones change only the frontend', () => {
+    expect(backendCheck([pr(15417)], { 15417: ['packages/frontend/src/a.tsx'] })).toMatchObject({ name: 'backend', ok: true })
+    expect(backendCheck([], {})).toMatchObject({ ok: true })
+  })
+  it('fails and names each open backend PR', () => {
+    const check = backendCheck([pr(15390, { title: 'B1 contacts API' }), pr(15391), pr(15417)], { 15390: ['go/servers/a.go'], 15391: ['node-services/scout/x.ts'], 15417: ['packages/frontend/a.tsx'] })
+    expect(check.ok).toBe(false)
+    expect(check.text).toContain('#15390 B1 contacts API')
+    expect(check.text).toContain('#15391')
+    expect(check.text).not.toContain('#15417')
+  })
+  it('does not count a PR it could not read as merged', () => {
+    expect(backendCheck([pr(15390)], { 15390: null })).toMatchObject({ ok: false, text: 'Could not read the files of #15390' })
+  })
+})
+
+const run = (sha: string, status = 'completed', conclusion: string | null = 'success', minutes = 10) => ({ head_sha: sha, status, conclusion, created_at: at(minutes) })
+
+describe('check: the preview is current', () => {
+  it('reads the Frontend Preview run of the head commit', () => {
+    expect(previewStateOf([run('old'), run(HEAD)], HEAD)).toBe('current')
+    expect(previewStateOf([run('old')], HEAD)).toBe('missing')
+    expect(previewStateOf([run(HEAD, 'in_progress', null)], HEAD)).toBe('building')
+    expect(previewStateOf([run(HEAD, 'completed', 'failure')], HEAD)).toBe('failed')
+    expect(previewStateOf([run(HEAD, 'completed', 'failure', 20), run(HEAD, 'completed', 'success', 5)], HEAD)).toBe('current')
+    expect(previewStateOf([run(HEAD, 'completed', 'cancelled', 20), run(HEAD, 'queued', null, 2)], HEAD)).toBe('building')
+  })
+  it('starts when current, waits while it builds and gives up after 30 minutes', () => {
+    expect(previewDecision('current', HEAD, null, NOW).do).toBe('start')
+    expect(previewDecision('building', HEAD, at(5), NOW)).toMatchObject({ do: 'wait', check: { ok: false, text: 'Waiting for the preview to build 3f2a9c1' } })
+    expect(previewDecision('missing', HEAD, at(29), NOW).do).toBe('wait')
+    expect(previewDecision('missing', HEAD, at(30), NOW)).toMatchObject({ do: 'block', check: { text: 'The preview did not run 3f2a9c1 within 30 min' } })
+    expect(previewDecision('failed', HEAD, at(1), NOW)).toMatchObject({ do: 'block', check: { name: 'preview', text: 'The preview build of 3f2a9c1 failed' } })
+  })
+  it('says plainly when the preview does not answer the machine', () => {
+    expect(reachCheck('dev-vm', { ok: true })).toMatchObject({ ok: true })
+    expect(reachCheck('dev-vm', { ok: false, detail: 'status 502' })).toEqual({ name: 'reachable', ok: false, text: 'Preview not reachable from dev-vm (status 502)' })
+    expect(reachCheck('dev-vm', null).text).toBe('Preview not reachable from dev-vm')
+  })
+})
+
+const test = (over: Partial<PreviewTest> = {}): PreviewTest => ({
+  pr: 'anchor-g/mono#15416',
+  repo: 'anchor-g/mono',
+  number: 15416,
+  ticket: 'ANCR-2713',
+  prTicket: 'ANCR-2713',
+  title: 'F1 pending contacts',
+  url: 'https://pr-15416.preview.anchor-hq.io',
+  branch: 'ancr-2713-f1-pending-contacts',
+  mine: true,
+  machine: 'dev-vm',
+  phase: 'testing',
+  checks: [],
+  waitingSince: null,
+  testedSha: HEAD,
+  runs: ['r1'],
+  added: [],
+  removed: [],
+  notBug: [],
+  fixes: [],
+  startedAt: at(100),
+  ...over,
+})
+
+const BUG = { case: 'TC-004', title: 'Row menu deletes a pending contact', summary: 'The row menu still deletes a pending contact.', area: 'frontend', sure: true, steps: [], actual: 'It is deleted', expected: 'Delete is disabled', why: '', dev: '', media: [{ file: 'tc-004.png', caption: 'The row menu' }] }
+const REPORT = {
+  passed: 3,
+  failed: 1,
+  cases: [
+    { id: 'TC-001', title: 'Flag CRM_PENDING_CONTACTS is on for the test business', passed: true, note: '' },
+    { id: 'TC-002', title: 'Pending badge on invited contacts', passed: true, note: '' },
+    { id: 'TC-003', title: 'Invitation sent toast', passed: true, note: '' },
+    { id: 'TC-004', title: 'A pending contact cannot be deleted', passed: false, note: 'deleted from the row menu' },
+  ],
+  bugs: [BUG],
+  questions: [],
+  reachable: true,
+}
+const job = (id: string, over: Partial<PreviewJob> = {}): PreviewJob => ({ id, kind: 'preview-test', state: 'done', createdAt: at(90), finishedAt: at(60), input: { sha: HEAD }, result: REPORT, ...over })
+const fixJob = (over: Partial<PreviewJob> = {}): PreviewJob => job('f1', { kind: 'preview-fix', createdAt: at(50), finishedAt: at(40), result: { pushed: true, commit: FIXED, summary: 'Hid Delete' }, ...over })
+
+describe('the list: one line per change, its colour', () => {
+  it('is grey while the run has written only its case list', () => {
+    const texts = ['Planning.\n[case:TC-001] Flag is on\n[case:TC-002] Pending badge\n', '[case-pass:TC-001]\n[case-bug:TC-002] no badge']
+    expect(liveCases(texts.slice(0, 1))).toEqual({ planned: [{ id: 'TC-001', title: 'Flag is on' }, { id: 'TC-002', title: 'Pending badge' }], passed: [], bugs: {} })
+    const running = job('r1', { state: 'running', result: null, live: liveCases(texts.slice(0, 1)) })
+    expect(linesOf(test(), [running]).map((line) => [line.id, line.state])).toEqual([['TC-001', 'grey'], ['TC-002', 'grey']])
+    const later = job('r1', { state: 'running', result: null, live: liveCases(texts) })
+    expect(linesOf(test(), [later]).map((line) => [line.id, line.state, line.note])).toEqual([['TC-001', 'green', ''], ['TC-002', 'red', 'no badge']])
+  })
+  it('is green for a pass and red with its bug and pictures for a bug', () => {
+    const lines = linesOf(test(), [job('r1')])
+    expect(lines.map((line) => line.state)).toEqual(['green', 'green', 'green', 'red'])
+    expect(lines[3]).toMatchObject({ title: 'A pending contact cannot be deleted', note: BUG.summary, jobId: 'r1', bug: { expected: 'Delete is disabled' }, media: [{ file: 'tc-004.png' }] })
+    expect(scoreOf(lines)).toBe('3 of 4 pass · 1 bug')
+  })
+  it('is yellow from your Fix click until the retest answers', () => {
+    const fixing = linesOf(test({ fixes: [{ case: 'TC-004', job: 'f1', at: at(50) }] }), [job('r1'), fixJob({ state: 'running', finishedAt: null, result: null })])
+    expect(fixing[3]).toMatchObject({ state: 'yellow', note: 'fixing in this PR…', fix: { stage: 'fixing' } })
+    const pushed = linesOf(test({ fixes: [{ case: 'TC-004', job: 'f1', at: at(50) }] }), [job('r1'), fixJob()])
+    expect(pushed[3]).toMatchObject({ state: 'yellow', note: 'fix pushed · retesting when the preview updates', fix: { stage: 'pushed', commit: FIXED } })
+    const retest = job('r2', { state: 'running', createdAt: at(10), finishedAt: null, result: null, input: { only: 'TC-004: A pending contact cannot be deleted\nTC-002: Pending badge', sha: FIXED }, live: liveCases(['[case:TC-004] A pending contact cannot be deleted\n[case:TC-002] Pending badge']) })
+    const retesting = linesOf(test({ runs: ['r1', 'r2'], fixes: [{ case: 'TC-004', job: 'f1', at: at(50) }] }), [job('r1'), fixJob(), retest])
+    expect(retesting[3]).toMatchObject({ state: 'yellow', note: 'retesting' })
+    const green = { ...REPORT, cases: [{ ...REPORT.cases[3], passed: true, note: '' }, REPORT.cases[1]], bugs: [] }
+    const done = linesOf(test({ runs: ['r1', 'r2'], fixes: [{ case: 'TC-004', job: 'f1', at: at(50) }] }), [job('r1'), fixJob(), { ...retest, state: 'done', finishedAt: at(1), result: green }])
+    expect(done.map((line) => line.state)).toEqual(['green', 'green', 'green', 'green'])
+  })
+  it('stays red and says so when the fix pushed nothing', () => {
+    const lines = linesOf(test({ fixes: [{ case: 'TC-004', job: 'f1', at: at(50) }] }), [job('r1'), fixJob({ result: { pushed: false, summary: 'The hook failed' } })])
+    expect(lines[3]).toMatchObject({ state: 'red', note: 'The fix did not go through: The hook failed', fix: { stage: 'failed' } })
+  })
+  it('keeps your Not a bug, hides what you removed and adds what you asked for, grey', () => {
+    const lines = linesOf(test({ notBug: ['TC-004', 'TC-001'], removed: ['TC-003'], added: [{ id: 'A1', title: 'Layout at mobile width' }] }), [job('r1')])
+    expect(lines.map((line) => [line.id, line.state])).toEqual([['TC-001', 'green'], ['TC-002', 'green'], ['TC-004', 'not-a-bug'], ['A1', 'grey']])
+    expect(lines[3]).toMatchObject({ added: true, note: 'added · tested in the next run' })
+  })
+})
+
+describe('Merge is enabled only when every line is green or Not a bug', () => {
+  const lines = (over: Partial<PreviewTest> = {}, jobs: PreviewJob[] = [job('r1')]) => linesOf(test(over), jobs)
+  it('stays off with a bug, a grey line, a yellow line, nothing tested, or while it works', () => {
+    expect(mergeEnabled(lines(), false)).toBe(false)
+    expect(mergeEnabled(lines({ notBug: ['TC-004'], added: [{ id: 'A1', title: 'x' }] }), false)).toBe(false)
+    expect(mergeEnabled(lines({ fixes: [{ case: 'TC-004', job: 'f1', at: at(50) }] }, [job('r1'), fixJob()]), false)).toBe(false)
+    expect(mergeEnabled([], false)).toBe(false)
+    expect(mergeEnabled(lines({ notBug: ['TC-004'] }), true)).toBe(false)
+  })
+  it('turns on once the bug is marked Not a bug, or removed', () => {
+    expect(mergeEnabled(lines({ notBug: ['TC-004'] }), false)).toBe(true)
+    expect(mergeEnabled(lines({ removed: ['TC-004'] }), false)).toBe(true)
+  })
+  it('knows when a run or a fix of the test still works', () => {
+    expect(isWorking(test(), [job('r1', { state: 'queued' })])).toBe(true)
+    expect(isWorking(test({ fixes: [{ case: 'TC-004', job: 'f1', at: at(1) }] }), [job('r1'), fixJob({ state: 'running' })])).toBe(true)
+    expect(isWorking(test(), [job('r1'), job('other', { state: 'running' })])).toBe(false)
+  })
+})
+
+describe('the automatic retest after a fix', () => {
+  const fixed = test({ fixes: [{ case: 'TC-004', job: 'f1', at: at(50) }] })
+  const jobs = [job('r1'), fixJob()]
+  const current = { state: 'current' as const, headSha: FIXED }
+  it('fires once the fix is pushed and the preview runs a newer commit: the fixed line and the green ones', () => {
+    const request = retestRequest(fixed, jobs, current)
+    expect(request).toMatchObject({ kind: 'preview-test', subject: 'preview:anchor-g/mono#15416', input: { sha: FIXED } })
+    expect(request?.input.only?.split('\n')).toEqual(['TC-004: A pending contact cannot be deleted', 'TC-001: Flag CRM_PENDING_CONTACTS is on for the test business', 'TC-002: Pending badge on invited contacts', 'TC-003: Invitation sent toast'])
+  })
+  it('waits while the preview still shows the tested commit, builds, failed, or a job still works', () => {
+    expect(retestRequest(fixed, jobs, { state: 'current', headSha: HEAD })).toBeNull()
+    expect(retestRequest(fixed, jobs, { state: 'building', headSha: FIXED })).toBeNull()
+    expect(retestRequest(fixed, jobs, { state: 'failed', headSha: FIXED })).toBeNull()
+    expect(retestRequest(fixed, [job('r1'), fixJob({ state: 'running', result: null })], current)).toBeNull()
+  })
+  it('never fires without a pushed fix, after you stopped, or twice for the same fix', () => {
+    expect(retestRequest(test(), [job('r1')], current)).toBeNull()
+    expect(retestRequest(fixed, [job('r1'), fixJob({ result: { pushed: false } })], current)).toBeNull()
+    expect(retestRequest({ ...fixed, phase: 'stopped' }, jobs, current)).toBeNull()
+    const again = job('r2', { createdAt: at(30), finishedAt: at(5), input: { only: 'TC-004: x', sha: FIXED } })
+    expect(retestRequest({ ...fixed, runs: ['r1', 'r2'], testedSha: FIXED }, [...jobs, again], { state: 'current', headSha: `${FIXED.slice(0, 39)}9` })).toBeNull()
+  })
+  it('is only ever a preview dev test, never feature E2E', () => {
+    const kinds = [retestRequest(fixed, jobs, current), retestRequest(fixed, jobs, { state: 'current', headSha: 'x'.repeat(40) })].map((request) => request?.kind ?? '')
+    expect(kinds).toEqual(['preview-test', 'preview-test'])
+    expect(kinds.filter(isE2eKind)).toEqual([])
+  })
+})
+
+describe('the jobs', () => {
+  const asJob = (request: { kind: string; subject: string; input: Record<string, string> }): Job => ({ id: 'x', ticket: 'ANCR-2713', kind: request.kind as Job['kind'], subject: request.subject, input: request.input, state: 'queued', by: 'you', createdAt: at(1), startedAt: null, finishedAt: null, result: null, answer: null, seen: false })
+  const settings = { fullstack: null, slackChannel: null, auto: false }
+  it('the dev test prompt targets the preview, this PR only, with the flag first and the cases written early', () => {
+    const prompt = jobPrompt(asJob(runRequest(test(), HEAD)), settings, '/home/m/.pr-review/anchor-demo.mjs')
+    for (const words of ['https://pr-15416.preview.anchor-hq.io, not demo', 'gh pr diff 15416', 'No plan approval gate', 'TC-001, is always: find the feature flag', '[case:TC-001]', 'Run Playwright locally on this machine only, never in CI', 'no push to playwright-e2e', 'BASE_URL=https://pr-15416.preview.anchor-hq.io and API_URL unset', 'tests/helpers/auth', 'never with a hardcoded demo URL', 'test-results', 'Never merge a pull request', 'anchor-demo.mjs', '"reachable"', '"case"'])
+      expect([words, prompt.toLowerCase().includes(words.toLowerCase())]).toEqual([words, true])
+    expect(prompt).not.toMatch(/base_url|gh workflow run/)
+  })
+  it('the answer shape adds the case of each bug and whether the preview answered', () => {
+    expect(previewShape(DEVTEST_SHAPE)).toContain('"reachable": true | false, "bugs": [{"case":')
+  })
+  it('a fix goes to the PR branch with the ticket in the commit, through the push tool, hooks on', () => {
+    const [line] = linesOf(test(), [job('r1')]).filter((found) => found.state === 'red')
+    const request = fixRequest({ test: test(), line, context: 'the row menu deletes', pushTool: '/home/m/.pr-review/push-pr-branch.cjs' })
+    expect(request).toMatchObject({ kind: 'preview-fix', input: { branch: 'ancr-2713-f1-pending-contacts', case: 'TC-004', from: 'r1' } })
+    const prompt = jobPrompt(asJob(request), settings)
+    for (const words of ['[ANCR-2713] summary', 'Never pass --no-verify', 'node /home/m/.pr-review/push-pr-branch.cjs', 'origin/ancr-2713-f1-pending-contacts', 'No new pull request, no Linear ticket', 'run the affected tests']) expect([words, prompt.includes(words)]).toEqual([words, true])
+  })
+  it('two fixes of the same PR wait for each other; fixes of two PRs do not', () => {
+    const [line] = linesOf(test(), [job('r1')]).filter((found) => found.state === 'red')
+    const one = asJob(fixRequest({ test: test(), line, context: '', pushTool: '/t' }))
+    const two = asJob(fixRequest({ test: test(), line: { ...line, id: 'TC-009' }, context: '', pushTool: '/t' }))
+    const other = asJob(fixRequest({ test: test({ pr: 'anchor-g/mono#15417' }), line, context: '', pushTool: '/t' }))
+    expect(one.subject).not.toBe(two.subject)
+    expect(laneOf(one)).toBe(laneOf(two))
+    expect(laneOf(other)).not.toBe(laneOf(one))
+  })
+})

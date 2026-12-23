@@ -71,6 +71,7 @@ export type PrActionId =
   | 'open-project'
   | 'check-demo'
   | 'restack'
+  | 'preview-test'
 
 export interface PrStateAction {
   id: PrActionId
@@ -118,6 +119,8 @@ export interface PrFacts {
   ending?: Ending | null
   demo?: DemoFact | null
   project?: string | null
+  // A mono frontend PR with a preview: approving tests it there instead of queueing the merge, which the results card holds.
+  preview?: { tested: boolean } | null
 }
 
 export interface PrState {
@@ -151,6 +154,8 @@ const nextStepOf = ({ stepViewed }: Order): PrStateAction => ({ id: 'next-step',
 
 const APPROVE_ONLY: PrStateAction = { id: 'approve', label: 'Approve only', hint: 'merge later' }
 export const APPROVE_AND_MERGE: PrStateAction = { id: 'approve-merge', label: 'Approve and merge when ready', menu: [APPROVE_ONLY] }
+export const APPROVE_TEST_PREVIEW: PrStateAction = { id: 'preview-test', label: 'Approve · test on preview', hint: 'Approves this commit and dev tests it on its preview. It never merges.', menu: [APPROVE_ONLY] }
+const TEST_ON_PREVIEW: PrStateAction = { id: 'preview-test', label: 'Test on preview', hint: 'Dev tests this commit on its preview. It never merges.' }
 const REORDER: PrStateAction = { id: 'reorder', label: 'Reorder…' }
 const ORDER_AGAIN: PrStateAction = { id: 'reorder', label: 'Order again…' }
 const WATCH: PrStateAction = { id: 'watch', label: 'Watch' }
@@ -189,7 +194,7 @@ const open = (facts: PrFacts): Candidate[] => {
     { id: 'stop-waiting', label: 'Stop waiting', hint: 'Your requests stay; Send review works as usual' },
   ]
   const sendToo: PrStateAction[] = facts.requests > 0 && !working && !ordering ? (held?.waitsFor === 'branch' ? heldForBranch : [{ id: 'send', label: `Send review (${facts.requests})` }]) : []
-  const approve = facts.mine ? APPROVE_AND_MERGE : { ...APPROVE_ONLY, label: 'Approve', hint: undefined }
+  const approve = facts.preview ? APPROVE_TEST_PREVIEW : facts.mine ? APPROVE_AND_MERGE : { ...APPROVE_ONLY, label: 'Approve', hint: undefined }
 
   add(machineDown, () => ({
     id: 'machine-down',
@@ -376,7 +381,7 @@ const open = (facts: PrFacts): Candidate[] => {
     sub: facts.approval === 'current' ? 'It merges after its parent' : 'You can still review',
     shape: 'waiting',
     primary: { id: 'open-parent', label: `Open #${facts.openParent}` },
-    side: facts.approval === 'current' && facts.mine ? [{ id: 'merge', label: 'Merge when ready' }] : [],
+    side: facts.approval === 'current' && facts.mine && !facts.preview ? [{ id: 'merge', label: 'Merge when ready' }] : [],
   }))
   add(facts.needsApproval && facts.approval === 'current' && reviewers.length === 0, () => ({
     id: 'waiting-approval',
@@ -399,9 +404,9 @@ const open = (facts: PrFacts): Candidate[] => {
   add(facts.approval === 'current' && !merge, () => ({
     id: 'approved',
     label: 'Approved',
-    sub: facts.mine ? 'Not in the merge queue' : '',
+    sub: facts.preview ? (facts.preview.tested ? 'Merge from the preview dev test below' : 'Not tested on its preview yet') : facts.mine ? 'Not in the merge queue' : '',
     shape: 'done',
-    primary: facts.mine ? { id: 'merge', label: 'Merge when ready' } : null,
+    primary: facts.preview ? (facts.preview.tested ? null : TEST_ON_PREVIEW) : facts.mine ? { id: 'merge', label: 'Merge when ready' } : null,
     side: [],
   }))
   add(queued, () => ({ id: 'merging', label: 'Merging', sub: merge?.note ?? '', shape: 'moving', primary: null, side: [STOP_MERGING] }))

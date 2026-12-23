@@ -566,7 +566,7 @@ export const githubGraphql = async <T>(query: string, attempt = 1): Promise<T> =
   return payload.data
 }
 
-const githubRest = async <T>(apiPath: string): Promise<T> => {
+export const githubRest = async <T>(apiPath: string): Promise<T> => {
   const response = await fetch(`https://api.github.com${apiPath}`, {
     headers: {
       Authorization: `Bearer ${await githubToken()}`,

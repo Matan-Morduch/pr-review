@@ -1,0 +1,291 @@
+import { useCallback, useEffect, useState } from 'react'
+import type { JobView } from '../../api'
+import { AskAboutBug } from '../../hub/AskAboutBug'
+import { bugContext } from '../../hub/devtest'
+import type { JobRequest } from '../../hub/jobs'
+import { MediaStrip } from '../../hub/MediaViewer'
+import { CHECK_LABEL, type Check, type Line, type PreviewTest, reviewCommentOf } from '../../hub/previewTest'
+import { closeDraft, draftId, draftText, openDraft, writeDraft } from '../../lib/drafts'
+import { useTopic } from '../../lib/stream/useTopic'
+import { call } from '../shell/api'
+import { Btn, Mark } from '../ui/kit'
+import './previewTest.css'
+
+export interface PreviewView {
+  offered: boolean
+  url: string | null
+  test: PreviewTest | null
+  lines: Line[]
+  removed: { id: string; title: string }[]
+  working: boolean
+  mergeEnabled: boolean
+  score: string
+  runs: { id: string; state: string; sha: string; retest: boolean; runUrl: string; failure: string }[]
+}
+
+export interface PreviewControl {
+  view: PreviewView | null
+  start: () => Promise<unknown>
+  post: (path: string, body: Record<string, unknown>) => Promise<unknown>
+}
+
+export const usePreviewTest = (refKey: string | null): PreviewControl => {
+  const [held, setHeld] = useState<{ ref: string; view: PreviewView } | null>(null)
+  const path = refKey ? `/preview-test?ref=${encodeURIComponent(refKey)}` : null
+  const load = useCallback(async () => {
+    if (!path || !refKey) return
+    const view = await call<PreviewView>(path)
+    setHeld({ ref: refKey, view })
+  }, [path, refKey])
+  useEffect(() => void load().catch(() => undefined), [load])
+  const view = held?.ref === refKey ? held.view : null
+  // While it works the case lines arrive with the run's own text, so its activity is followed too.
+  useTopic(refKey ? ['preview-tests', 'jobs', 'runs', ...(view?.working ? ['activity'] : [])] : null, load, { downMs: 30_000 })
+  const post = useCallback(
+    async (to: string, body: Record<string, unknown>) => {
+      const next = await call<PreviewView>(`/preview-test${to}?ref=${encodeURIComponent(refKey ?? '')}`, body)
+      if (refKey) setHeld({ ref: refKey, view: next })
+    },
+    [refKey],
+  )
+  return { view, start: () => post('/start', {}), post }
+}
+
+const STATE_WORDS: Record<Line['state'], string> = { grey: 'not tested yet', green: 'passed', red: 'bug', yellow: 'retesting', 'not-a-bug': 'not a bug' }
+const PHASE_WORDS: Record<PreviewTest['phase'], string> = { checking: 'Checking before it starts', waiting: 'Waiting for the preview', blocked: 'Did not start', testing: '', stopped: 'Stopped' }
+
+const CheckRow = ({ check }: { check: Check }) => (
+  <li className={check.ok ? 'pt-check ok' : 'pt-check'}>
+    <span aria-hidden="true">{check.ok ? '✓' : '✗'}</span> <b>{CHECK_LABEL[check.name]}</b> <span>{check.text}</span>
+  </li>
+)
+
+interface LineProps {
+  line: Line
+  test: PreviewTest
+  working: boolean
+  control: PreviewControl
+  onAddToReview: (text: string) => unknown
+  asked: readonly string[]
+}
+
+const LineRow = ({ line, test, working, control, onAddToReview, asked }: LineProps) => {
+  const [asking, setAsking] = useState(false)
+  const [jobs, setJobs] = useState<JobView[]>([])
+  const loadJobs = useCallback(async () => setJobs((await call<{ jobs: JobView[] }>(`/jobs?ticket=${encodeURIComponent(test.ticket)}`)).jobs), [test.ticket])
+  useTopic(asking ? ['jobs'] : null, loadJobs)
+  const act = (body: Record<string, unknown>) => control.post('/line', { ...body, id: line.id })
+  const review = reviewCommentOf(line)
+  const bug = line.state === 'red'
+  const context = line.bug && line.jobId ? bugContext(line.bug, line.jobId) : `${line.title}: ${line.note}`
+  return (
+    <details className={`pt-line ${line.state}`} open={bug && line.fix?.stage === 'failed' ? true : undefined}>
+      <summary>
+        <i aria-hidden="true" />
+        <span>{line.title}</span>
+        <em>{line.fix && line.state === 'yellow' ? line.note : STATE_WORDS[line.state]}</em>
+      </summary>
+      <div className="pt-more">
+        {bug && (
+          <>
+            <p>
+              <b>What went wrong:</b> {line.bug?.actual || line.note || 'see the pictures'}
+              {line.bug?.summary && line.bug.summary !== line.bug.actual ? ` · ${line.bug.summary}` : ''}
+            </p>
+            {line.bug?.expected && (
+              <p>
+                <b>Expected:</b> {line.bug.expected}
+              </p>
+            )}
+            {line.jobId && line.media.length > 0 && (
+              <>
+                <b>Pictures ({line.media.length})</b>
+                <MediaStrip jobId={line.jobId} media={line.media} />
+              </>
+            )}
+            {line.fix?.stage === 'failed' && <p className="pt-warn">{line.note}</p>}
+            <div className="pt-buttons">
+              <Btn look="ghost" onClick={() => setAsking((open) => !open)}>
+                Ask…
+              </Btn>
+              <Btn onClick={() => act({ act: 'not-a-bug' })}>Not a bug</Btn>
+              {test.mine ? (
+                <Btn look="primary" disabled={working} title={working ? 'Wait for the run to finish' : 'One commit on this PR’s branch, then it is tested again by itself'} onClick={() => control.post('/fix', { id: line.id })}>
+                  Fix it in this PR
+                </Btn>
+              ) : (
+                <Btn look="primary" disabled={asked.includes(review)} onClick={() => onAddToReview(review)}>
+                  {asked.includes(review) ? 'Added to my review' : 'Add to my review'}
+                </Btn>
+              )}
+            </div>
+            {asking && <AskAboutBug bug={`${test.pr} ${line.id}`} context={context} jobs={jobs} ask={(request: JobRequest) => call(`/jobs?ticket=${encodeURIComponent(test.ticket)}`, request).then(loadJobs)} />}
+          </>
+        )}
+        {line.state === 'yellow' && line.fix && (
+          <p>
+            You clicked Fix at {new Date(line.fix.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.
+            {line.fix.commit ? ` Commit ${line.fix.commit.slice(0, 7)} is pushed to the PR. Waiting for the preview to run it, then this case runs again by itself.` : ' Claude is committing the fix to this PR’s branch.'}
+          </p>
+        )}
+        {line.state === 'green' && line.note && <p>{line.note}</p>}
+        {line.state === 'not-a-bug' && (
+          <div className="pt-buttons">
+            <Btn look="ghost" onClick={() => act({ act: 'bug-again' })}>
+              It is a bug
+            </Btn>
+          </div>
+        )}
+        {line.state === 'grey' && line.note && <p>{line.note}</p>}
+        <div className="pt-buttons">
+          <Btn look="ghost" onClick={() => act({ act: 'remove' })} title="It is left out of the next run">
+            Remove this line
+          </Btn>
+        </div>
+      </div>
+    </details>
+  )
+}
+
+const AlsoTest = ({ control, refKey }: { control: PreviewControl; refKey: string }) => {
+  const id = draftId('preview-also', refKey)
+  const [text, setText] = useState<string | null>(() => draftText(id))
+  const keep = (next: string | null) => {
+    setText(next)
+    if (next === null) closeDraft(id)
+    else writeDraft(id, next)
+  }
+  if (text === null)
+    return (
+      <Btn
+        look="ghost"
+        onClick={() => {
+          openDraft(id)
+          setText('')
+        }}
+      >
+        Also test…
+      </Btn>
+    )
+  const send = () => (text.trim() ? control.post('/line', { act: 'add', text }).then(() => keep(null)) : undefined)
+  return (
+    <div className="pt-also">
+      <input
+        autoFocus
+        value={text}
+        placeholder="What else to test, for example: the layout at mobile width"
+        aria-label="Also test"
+        onChange={(event) => keep(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') void send()
+          if (event.key === 'Escape') keep(null)
+        }}
+      />
+      <Btn look="ghost" onClick={() => keep(null)}>
+        Cancel
+      </Btn>
+      <Btn onClick={send} disabled={!text.trim()}>
+        Add
+      </Btn>
+    </div>
+  )
+}
+
+interface Props {
+  refKey: string
+  control: PreviewControl
+  mine: boolean
+  onMerge: () => unknown
+  // Approve (when not yet) and start: the same as the bar's Approve · test on preview.
+  onStart: () => unknown
+  approved: boolean
+  onAddToReview: (text: string) => unknown
+  asked: readonly string[]
+}
+
+/** The dev test of this PR on its own preview: one line per change it makes, and the merge once none is a bug. */
+export const PreviewTestCard = ({ refKey, control, mine, onMerge, onStart, approved, onAddToReview, asked }: Props) => {
+  const { view } = control
+  if (!view?.offered && !view?.test) return null
+  const { test } = view
+  if (!test)
+    return (
+      <section className="sf sf-card preview-test" aria-label="Preview dev test">
+        <header>
+          <Mark tone="waiting" />
+          <b>Preview dev test</b>
+          <span className="sf-muted">{view.url?.replace('https://', '')} · checks the backend and the preview first · never merges by itself</span>
+          <div className="sf-right">
+            <Btn look="primary" onClick={onStart}>
+              {approved ? 'Test on preview' : 'Approve · test on preview'}
+            </Btn>
+          </div>
+        </header>
+      </section>
+    )
+  const last = view.runs.at(-1)
+  const tone = view.working ? 'moving' : test.phase === 'blocked' ? 'stopped' : view.lines.some((line) => line.state === 'red') ? 'you' : view.mergeEnabled ? 'done' : 'waiting'
+  const phase = PHASE_WORDS[test.phase]
+  return (
+    <section className="sf sf-card preview-test" aria-label="Preview dev test">
+      <header>
+        <Mark tone={tone} />
+        <b>Preview dev test{view.score ? ` · ${view.score}` : phase ? ` · ${phase}` : ''}</b>
+        <span className="sf-muted">
+          {test.url.replace('https://', '')} · commit {test.testedSha.slice(0, 7)} · Playwright on {test.machine || 'the project’s machine'}
+        </span>
+      </header>
+      {test.phase !== 'testing' && test.checks.length > 0 && (
+        <ul className="pt-checks" aria-label="Checks before it starts">
+          {test.checks.map((check) => (
+            <CheckRow key={check.name} check={check} />
+          ))}
+        </ul>
+      )}
+      {last?.failure && !view.working && <p className="pt-warn">The run failed: {last.failure}</p>}
+      {view.lines.length === 0 && view.working && test.phase === 'testing' && <p className="sf-muted">Claude is writing the list of what it tests…</p>}
+      {view.lines.length > 0 && (
+        <div className="pt-list" role="list" aria-label="What it tests">
+          {view.lines.map((line) => (
+            <div role="listitem" key={line.id}>
+              <LineRow line={line} test={test} working={view.working} control={control} onAddToReview={onAddToReview} asked={asked} />
+            </div>
+          ))}
+        </div>
+      )}
+      {view.removed.length > 0 && (
+        <p className="sf-muted pt-removed">
+          Removed: {view.removed.map((line) => (
+            <span key={line.id}>
+              {line.title}{' '}
+              <Btn look="ghost" onClick={() => control.post('/line', { act: 'restore', id: line.id })}>
+                Restore
+              </Btn>
+            </span>
+          ))}
+        </p>
+      )}
+      <footer>
+        <AlsoTest control={control} refKey={refKey} />
+        <span className="sf-muted pt-rule">{mine ? 'Merge is enabled once every line is green or marked Not a bug.' : 'Not your PR: bugs go to your review.'} Changes to the list apply to the next run.</span>
+        <div className="sf-right">
+          {(view.working || test.phase === 'waiting') && (
+            <Btn look="ghost" onClick={() => control.post('/stop', {})}>
+              Stop testing
+            </Btn>
+          )}
+          {(test.phase === 'blocked' || test.phase === 'stopped' || (!view.working && test.phase === 'testing' && !view.lines.some((line) => line.state === 'yellow'))) && (
+            <Btn look="ghost" onClick={control.start}>
+              {test.phase === 'blocked' ? 'Check again' : 'Test again'}
+            </Btn>
+          )}
+          {mine && (
+            <Btn look="primary" disabled={!view.mergeEnabled} title={view.mergeEnabled ? 'Approves the current commit and merges it when ready' : 'Every line must be green or marked Not a bug'} onClick={onMerge}>
+              Merge
+            </Btn>
+          )}
+        </div>
+      </footer>
+    </section>
+  )
+}
