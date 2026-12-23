@@ -61,9 +61,9 @@ interface Output {
   errors: string[]
 }
 
-const index = (files: string[]): Output => {
+const index = (files: string[], env: NodeJS.ProcessEnv = {}): Output => {
   const dirs = [...new Set(files.map((file) => path.dirname(file)))]
-  return JSON.parse(execFileSync(binary, [...dirs, '--', ...files], { cwd: module, encoding: 'utf8' })) as Output
+  return JSON.parse(execFileSync(binary, [...dirs, '--', ...files], { cwd: module, encoding: 'utf8', env: { ...process.env, ...env } })) as Output
 }
 
 const pairs = (impls: TypeImpl[], kind: 'type' | 'method') =>
@@ -112,6 +112,20 @@ describe.skipIf(!hasGo)('Go interfaces in the type index', () => {
   it('offers the implementations of an interface method the PR calls through a variable', () => {
     const { impls, uses } = index(['use/use.go'])
     expect(uses).toEqual(expect.arrayContaining([expect.objectContaining({ file: 'use/use.go', line: 6, name: 'Read', defFile: 'store/store.go', defLine: 4 })]))
+    expect(pairs(impls, 'method')).toEqual([
+      'PointerReader.Read db/db.go:9 -> Reader store/store.go:4',
+      'ValueReader.Read db/db.go:5 -> Reader store/store.go:4',
+    ])
+  }, 60_000)
+
+  it('places declarations of other packages when the machine builds with -trimpath, as dev-vm does', () => {
+    const { impls, uses } = index(['use/use.go'], { GOFLAGS: '-trimpath' })
+    expect(uses).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ file: 'use/use.go', line: 5, name: 'Reader', defFile: 'store/store.go', defLine: 3 }),
+        expect.objectContaining({ file: 'use/use.go', line: 6, name: 'Read', defFile: 'store/store.go', defLine: 4 }),
+      ]),
+    )
     expect(pairs(impls, 'method')).toEqual([
       'PointerReader.Read db/db.go:9 -> Reader store/store.go:4',
       'ValueReader.Read db/db.go:5 -> Reader store/store.go:4',

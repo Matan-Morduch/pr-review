@@ -431,10 +431,22 @@ export const useModeOf = (targets: DrillTarget[], qualifier: string | undefined)
   return narrowed.some((target) => target.isMethod) ? 'any' : 'plain'
 }
 
-const usedAs = (text: string, name: string, mode: UseMode, packages: ReadonlySet<string>): boolean => {
+const GO_IMPORT_ALIAS = /^\s*(?:import\s+)?(\w+)\s+"([^"]+)"\s*$/
+
+const importAliasesOf = (path: string, diff: ParsedDiff): ReadonlyMap<string, string> => {
+  const aliases = new Map<string, string>()
+  if (!path.endsWith('.go')) return aliases
+  for (const line of diff.lines) {
+    const alias = line.kind === 'del' ? null : GO_IMPORT_ALIAS.exec(line.text)
+    if (alias) aliases.set(alias[1], alias[2].slice(alias[2].lastIndexOf('/') + 1))
+  }
+  return aliases
+}
+
+const usedAs = (text: string, name: string, mode: UseMode, packages: ReadonlySet<string>, aliases: ReadonlyMap<string, string>): boolean => {
   for (const match of text.matchAll(new RegExp(`\\b${name}\\b`, 'g'))) {
     const qualifier = QUALIFIER.exec(text.slice(0, match.index))
-    const isPlain = qualifier === null || packages.has(qualifier[1])
+    const isPlain = qualifier === null || packages.has(qualifier[1]) || packages.has(aliases.get(qualifier[1]) ?? '')
     if (mode === 'any' || (mode === 'plain') === isPlain) return true
   }
   return false
@@ -453,11 +465,12 @@ export const findUses = (
   const packages = new Set(targets.filter((target) => !target.isMethod).map((target) => target.directory))
   const uses: SymbolUse[] = []
   for (const [path, diff] of diffs) {
+    const aliases = importAliasesOf(path, diff)
     for (const line of diff.lines) {
       if (line.kind === 'del' || COMMENT_LINE.test(line.text)) continue
       const sectionId = owner.get(`${path}|${line.key}`)
       if (!sectionId || declarationOf(line.text)?.name === name) continue
-      if (!usedAs(line.text, name, mode, packages)) continue
+      if (!usedAs(line.text, name, mode, packages, aliases)) continue
       uses.push({ sectionId, path, lineKey: line.key, lineNo: line.newNo, text: line.text.trim(), isTest: isTestPath(path) })
     }
   }

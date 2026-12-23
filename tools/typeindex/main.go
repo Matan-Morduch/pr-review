@@ -115,11 +115,29 @@ func namedTypes(pkg *types.Package) (concrete []*types.Named, interfaces []*type
 	return concrete, interfaces
 }
 
+var trimmedModulePath string
+
+// With -trimpath (GOFLAGS on dev-vm) export data names a file "<module path>/<dir>/<file>", not its absolute path.
+func absoluteFilename(root, filename string) (string, bool) {
+	if filepath.IsAbs(filename) {
+		return filename, true
+	}
+	rel, ok := strings.CutPrefix(filepath.ToSlash(filename), trimmedModulePath+"/")
+	if trimmedModulePath == "" || !ok {
+		return "", false
+	}
+	return filepath.Join(root, filepath.FromSlash(rel)), true
+}
+
 func relInRoot(root string, position token.Position) (string, bool) {
 	if !position.IsValid() || position.Filename == "" {
 		return "", false
 	}
-	rel, err := filepath.Rel(root, position.Filename)
+	filename, ok := absoluteFilename(root, position.Filename)
+	if !ok {
+		return "", false
+	}
+	rel, err := filepath.Rel(root, filename)
 	if err != nil || strings.HasPrefix(rel, "..") {
 		return "", false
 	}
@@ -155,6 +173,7 @@ func implsOf(root string, fset *token.FileSet, wanted map[string]bool, concrete 
 
 func main() {
 	root, _ := os.Getwd()
+	trimmedModulePath = modulePathOf(root)
 	dirs := []string{}
 	wanted := map[string]bool{}
 	afterSplit := false
@@ -351,11 +370,9 @@ func main() {
 				default:
 					continue
 				}
-				if def.IsValid() && def.Filename != "" {
-					if relDef, err := filepath.Rel(root, def.Filename); err == nil && !strings.HasPrefix(relDef, "..") {
-						one.DefFile = relDef
-						one.DefLine = def.Line
-					}
+				if relDef, inRoot := relInRoot(root, def); inRoot {
+					one.DefFile = relDef
+					one.DefLine = def.Line
 				}
 				out.Uses = append(out.Uses, one)
 			}

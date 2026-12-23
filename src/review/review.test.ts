@@ -288,6 +288,34 @@ describe('drill-in symbols', () => {
     expect(isTestPath('a/latest.go')).toBe(false)
   })
 
+  it('counts a call through an import alias of the declaring package as a plain use, but not a method of the same name', () => {
+    const declared = parsePatch(['@@ -0,0 +1,2 @@', '+func NewReq(role *Role, confirmed bool) *Req {', '+}'].join('\n'))
+    const test = parsePatch(
+      [
+        '@@ -0,0 +1,8 @@',
+        '+import (',
+        '+\tccApi "github.com/a/m/go/contacts/api"',
+        '+\tccModel "github.com/a/m/go/contacts/model"',
+        '+)',
+        '+\terr := c.send(id, *ccApi.NewReq(nil, false))',
+        '+\tother := ccModel.NewReq()',
+        '+\tbuilt := c.NewReq()',
+      ].join('\n'),
+    )
+    const acceptance = parsePatch(['@@ -1,1 +1,2 @@', '+import contactsApi "github.com/a/m/go/contacts/api"', '+\tc.invite(*contactsApi.NewReq(nil, true))'].join('\n'))
+    const diffs = new Map([
+      ['go/contacts/api/req.go', declared],
+      ['go/contacts/handler/h_test.go', test],
+      ['go/mgmt/acceptance/a_test.go', acceptance],
+    ])
+    const sections = [...diffs].map(([path, diff], position) => named(`s${position}`, path, { keys: { [path]: diff.lines.map((line) => line.key) } }))
+    const targets = declarationIndex(sections, diffs).get('NewReq')!
+    expect(findUses('NewReq', 'plain', sections, diffs, targets).map((use) => `${use.path}:${use.lineNo}`)).toEqual([
+      'go/contacts/handler/h_test.go:5',
+      'go/mgmt/acceptance/a_test.go:2',
+    ])
+  })
+
   it('matches a click only on its exact modifiers and swaps on a clash', () => {
     const none = { metaKey: false, ctrlKey: false, altKey: false, shiftKey: false }
     expect(clickMatches('meta', { ...none, metaKey: true })).toBe(true)
