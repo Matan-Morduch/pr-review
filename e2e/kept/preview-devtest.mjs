@@ -1,0 +1,171 @@
+// A mono frontend PR is dev tested on its preview between your approval and the merge: checks, the list, Fix, the retest by itself, Merge.
+import { mkdirSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { answers, changeWorld, json, outward } from '../answers.mjs'
+import { startFlow } from '../factory/scene.mjs'
+
+const MARKER = '<!-- fe-preview-comment -->'
+const comment = (number) => ({ id: number * 10, author: 'github-actions[bot]', body: `**Frontend preview**\nhttps://pr-${number}.preview.anchor-hq.io (⌘/Ctrl-click to open in a new tab)\n\n${MARKER}`, at: new Date().toISOString() })
+const frontend = (name) => [{ path: `packages/frontend/src/contacts/${name}.tsx`, status: 'modified', patch: '@@ -1,1 +1,2 @@\n const a = 1\n+const pending = useFlag("CRM_PENDING_CONTACTS")' }]
+const HEAD = 'f1'.padEnd(40, 'a')
+
+changeWorld((world) => {
+  world.prs = world.prs.filter((pr) => ![15416, 15417, 15390].includes(pr.number))
+  world.prs.push(
+    { repo: 'anchor-g/mono', number: 15416, title: 'F1 show and protect pending contacts [ANCR-5737]', state: 'OPEN', draft: true, base: 'master', head: 'ancr-5737-f1-pending-contacts', sha: HEAD, files: frontend('ContactsList'), checks: 'SUCCESS', comments: [comment(15416)], previewRuns: [{ sha: HEAD, status: 'completed', conclusion: 'success' }] },
+    { repo: 'anchor-g/mono', number: 15417, title: 'F2 resend an invitation [ANCR-5737]', state: 'OPEN', draft: false, author: 'dana-dev', base: 'master', head: 'ancr-5737-f2-resend', sha: 'f2'.padEnd(40, 'b'), files: frontend('Resend'), checks: 'SUCCESS', comments: [comment(15417)] },
+    { repo: 'anchor-g/mono', number: 15390, title: 'B1 contacts API: pending state [ANCR-5737]', state: 'OPEN', draft: true, base: 'master', head: 'ancr-5737-b1', sha: 'b1'.padEnd(40, 'c'), files: [{ path: 'go/servers/contacts/pending.go', status: 'added', patch: '@@ -0,0 +1,1 @@\n+package contacts' }], checks: 'SUCCESS' },
+  )
+  const ticket = world.tickets.find((candidate) => candidate.id === 'ANCR-5737')
+  ticket.prs = [...new Set([...(ticket.prs ?? []), 'anchor-g/mono#15416', 'anchor-g/mono#15417', 'anchor-g/mono#15390'])]
+})
+
+const CASES = [
+  { id: 'TC-001', title: 'Flag CRM_PENDING_CONTACTS is on for the test business', passed: true, note: 'Turned on for QA Vendor 4411' },
+  { id: 'TC-002', title: 'Contacts list shows a Pending badge on invited contacts', passed: true, note: '' },
+  { id: 'TC-003', title: 'A pending contact cannot be deleted', passed: false, note: 'the row menu still deletes it' },
+]
+const BUG = { case: 'TC-003', title: 'Row menu deletes a pending contact', summary: 'The bulk Delete is blocked, but the row menu still deletes a pending contact.', area: 'frontend', sure: true, steps: [{ text: 'Open ⋯ on an invited contact and click Delete', media: 'tc-003.png' }], actual: 'The pending contact is deleted', why: '', expected: 'Delete is hidden or disabled with a tooltip, like the bulk action', dev: '', media: [{ file: 'tc-003.png', caption: 'The row menu' }] }
+const caseLines = (cases) => cases.map((entry) => `[case:${entry.id}] ${entry.title}`).join('\n')
+answers([
+  { match: 'Fix one bug that the dev test found on the preview of pull request #15416', text: json('Fixed and pushed.', { pushed: true, commit: '8be01d4'.padEnd(40, 'd'), summary: 'The row menu hides Delete for a pending contact.', tested: 'yarn jest ContactsList', worktree: '/home/x/pr-review-work/preview-fix/pr-15416' }), push: { number: 15416, name: 'fix-tc-003', files: frontend('RowMenu') }, delayMs: 500 },
+  { match: 'This is a retest after a fix.*pull request #15416|pull request #15416.*This is a retest after a fix', tools: [{ text: caseLines([CASES[2], CASES[1]]) }], stepMs: 200, delayMs: 3000, text: json('All green.', { branch: 'devtest/preview-15416', runUrl: 'https://github.com/anchor-g/playwright-e2e/actions/runs/2', video: '', passed: 2, failed: 0, reachable: true, cases: [{ ...CASES[2], passed: true, note: '' }, CASES[1]], bugs: [], questions: [], setup: '' }) },
+  { match: 'Dev test pull request #15416', tools: [{ text: `Reading the diff.\n${caseLines(CASES)}` }, { text: '[case-pass:TC-001]' }], stepMs: 300, delayMs: 5000, text: json('One bug.', { branch: 'devtest/preview-15416', runUrl: 'https://github.com/anchor-g/playwright-e2e/actions/runs/1', video: '', passed: 2, failed: 1, reachable: true, cases: CASES, bugs: [BUG], questions: [], setup: 'QA Vendor 4411' }) },
+  { match: 'Dev test pull request #15417', text: json('One bug.', { branch: 'devtest/preview-15417', runUrl: '', video: '', passed: 0, failed: 1, reachable: true, cases: [{ id: 'TC-001', title: 'Resend shows a toast', passed: false, note: 'no toast' }], bugs: [{ case: 'TC-001', title: 'No toast after resend', summary: 'Resending shows nothing.', area: 'frontend', sure: true, steps: [], actual: 'Nothing happens', why: '', expected: 'An Invitation sent toast', dev: '', media: [] }], questions: [], setup: '' }) },
+])
+
+const { page, scene, see, go, api, tick, finish } = await startFlow('kept-preview-devtest')
+const card = page.getByRole('region', { name: 'Preview dev test' })
+const list = card.getByRole('list', { name: 'What it tests' })
+const line = (title) => list.locator('details', { hasText: title })
+const is = (found, wanted, what) => {
+  if (found !== wanted) throw new Error(`${what}: expected ${wanted}, found ${found}`)
+}
+const until = async (what, check, ms = 30_000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await page.waitForTimeout(250)) if (await check()) return
+  throw new Error(`Did not happen: ${what}`)
+}
+const view = (number) => api(`/preview-test?ref=${encodeURIComponent(`anchor-g/mono#${number}`)}`)
+const merge = card.getByRole('button', { name: 'Merge', exact: true })
+await api('/hub?fresh=1')
+
+await scene('A frontend PR with a preview offers Approve · test on preview instead of approve and merge', async () => {
+  await go('/?pr=15416')
+  await card.getByRole('button', { name: 'Approve · test on preview' }).waitFor()
+  await see('pr-15416.preview.anchor-hq.io', card)
+  const more = page.getByRole('button', { name: 'More about this PR' })
+  const menu = page.locator('.sf-menu-list')
+  await more.click()
+  is(await menu.getByRole('button', { name: /Approve and merge when ready/ }).count(), 0, 'approve-and-merge items')
+  await menu.getByRole('button', { name: 'Approve · test on preview' }).waitFor()
+  await more.click()
+  await menu.waitFor({ state: 'hidden' })
+})
+
+await scene('An open backend PR of the ticket stops it, and the card says which', async () => {
+  await card.getByRole('button', { name: 'Approve · test on preview' }).click()
+  await card.getByText('Did not start').waitFor({ timeout: 20_000 })
+  await see('#15390 B1 contacts API', card)
+  is((await view(15416)).test.runs.length, 0, 'runs started')
+  is(outward().filter((entry) => entry.to === 'claude').length, 0, 'Claude runs')
+})
+
+await scene('With the backend merged and the preview reachable it starts at once and shows the list grey', async () => {
+  changeWorld((world) => Object.assign(world.prs.find((pr) => pr.number === 15390), { state: 'MERGED', mergedAt: new Date().toISOString() }))
+  await api('/hub?fresh=1')
+  await card.getByRole('button', { name: 'Check again' }).click()
+  await line('A pending contact cannot be deleted').waitFor({ timeout: 30_000 })
+  is(await line('Contacts list shows a Pending badge').getAttribute('class'), 'pt-line grey', 'a line not tested yet')
+  await until('the flag line turned green while it runs', async () => (await line('Flag CRM_PENDING_CONTACTS').getAttribute('class')) === 'pt-line green')
+  is(await merge.isDisabled(), true, 'Merge while it runs')
+})
+
+await scene('The lines turn green and red; a red line opens to what went wrong, the pictures and the buttons', async () => {
+  await until('the run finished', async () => (await line('A pending contact cannot be deleted').getAttribute('class')) === 'pt-line red', 40_000)
+  const run = (await view(15416)).test.runs[0]
+  mkdirSync(path.join(process.env.E2E_SANDBOX, 'data', 'media', run), { recursive: true })
+  writeFileSync(path.join(process.env.E2E_SANDBOX, 'data', 'media', run, 'tc-003.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'))
+  await line('A pending contact cannot be deleted').locator('summary').click()
+  const open = line('A pending contact cannot be deleted')
+  await see('The pending contact is deleted', open)
+  await see('Delete is hidden or disabled with a tooltip', open)
+  await see('Pictures (1)', open)
+  for (const name of ['Fix it in this PR', 'Not a bug', 'Ask…']) await open.getByRole('button', { name }).waitFor()
+  await see('2 of 3 pass · 1 bug', card)
+  is(await merge.isDisabled(), true, 'Merge with a bug open')
+})
+
+await scene('Also test… and Remove change the list for the next run', async () => {
+  await card.getByRole('button', { name: 'Also test…' }).click()
+  await card.getByLabel('Also test').fill('Layout at mobile width')
+  await card.getByRole('button', { name: 'Add', exact: true }).click()
+  await line('Layout at mobile width').waitFor()
+  await line('Layout at mobile width').locator('summary').click()
+  await see('added · tested in the next run', line('Layout at mobile width'))
+  await line('Layout at mobile width').getByRole('button', { name: 'Remove this line' }).click()
+  await line('Layout at mobile width').waitFor({ state: 'detached' })
+  await line('Contacts list shows a Pending badge').locator('summary').click()
+  await line('Contacts list shows a Pending badge').getByRole('button', { name: 'Remove this line' }).click()
+  await card.getByText('Removed:').waitFor()
+  is(await line('Contacts list shows a Pending badge').count(), 0, 'the removed line')
+  await card.getByRole('button', { name: 'Restore' }).click()
+  await line('Contacts list shows a Pending badge').waitFor()
+})
+
+await scene('Fix it in this PR: one commit on its branch, the line turns yellow until the preview runs it', async () => {
+  changeWorld((world) => Object.assign(world.prs.find((pr) => pr.number === 15416), { previewRuns: [{ sha: HEAD, status: 'completed', conclusion: 'success' }] }))
+  await line('A pending contact cannot be deleted').getByRole('button', { name: 'Fix it in this PR' }).click()
+  await until('the fix pushed', async () => (await line('A pending contact cannot be deleted').innerText()).includes('fix pushed · retesting when the preview updates'), 30_000)
+  is(await line('A pending contact cannot be deleted').getAttribute('class'), 'pt-line yellow', 'the fixed line')
+  const fix = outward().filter((entry) => entry.to === 'claude' && /Fix one bug that the dev test found/.test(entry.prompt))
+  is(fix.length, 1, 'fix runs')
+  for (const words of ['[ANCR-5737] summary', 'Never pass --no-verify', 'push-pr-branch.cjs', 'ancr-5737-f1-pending-contacts']) if (!fix[0].prompt.includes(words)) throw new Error(`The fix prompt lacks ${words}`)
+  await tick('preview-tests')
+  await page.waitForTimeout(1000)
+  is((await view(15416)).test.runs.length, 1, 'runs while the preview still shows the old commit')
+  is(await merge.isDisabled(), true, 'Merge with a fix waiting')
+})
+
+await scene('Once the preview runs the fix commit, the fixed line and the green ones run again by themselves', async () => {
+  const sha = (await api('/hub?fresh=1')).projects.flatMap((project) => project.prs).find((pr) => pr.number === 15416).headSha
+  if (sha === HEAD) throw new Error('the fix did not move the head commit')
+  changeWorld((world) => Object.assign(world.prs.find((pr) => pr.number === 15416), { previewRuns: [{ sha: HEAD, status: 'completed', conclusion: 'success' }, { sha, status: 'completed', conclusion: 'success', at: new Date().toISOString() }] }))
+  await tick('preview-tests')
+  await until('the retest started', async () => (await view(15416)).test.runs.length === 2, 15_000)
+  const retests = () => outward().filter((entry) => entry.to === 'claude' && /This is a retest after a fix/.test(entry.prompt))
+  await until('the retest reached Claude', async () => retests().length > 0, 15_000)
+  const retest = retests()
+  is(retest.length, 1, 'retests started by the app')
+  if (!/TC-003: A pending contact cannot be deleted/.test(retest[0].prompt) || !/TC-002/.test(retest[0].prompt)) throw new Error('the retest is not the fixed line plus the green ones')
+  await until('the line is green after the retest', async () => (await line('A pending contact cannot be deleted').getAttribute('class')) === 'pt-line green', 40_000)
+  await see('3 of 3 pass', card)
+})
+
+await scene('Merge is enabled when every line is green, and it is the merge queue on your click', async () => {
+  await until('Merge enabled', async () => !(await merge.isDisabled()))
+  await merge.click()
+  await until('queued', async () => (await api('/merge-queue')).entries.some((entry) => entry.number === 15416), 15_000)
+  is(outward().filter((entry) => entry.to === 'github' && entry.action === 'merge').length, 0, 'merges by itself')
+})
+
+await scene("A teammate's PR shows its bug with Add to my review instead of Fix", async () => {
+  await go('/?pr=15417')
+  await card.getByRole('button', { name: 'Approve · test on preview' }).click()
+  await line('Resend shows a toast').waitFor({ timeout: 30_000 })
+  await until('the bug', async () => (await line('Resend shows a toast').getAttribute('class')) === 'pt-line red', 30_000)
+  await line('Resend shows a toast').locator('summary').click()
+  is(await line('Resend shows a toast').getByRole('button', { name: 'Fix it in this PR' }).count(), 0, 'Fix buttons')
+  await line('Resend shows a toast').getByRole('button', { name: 'Add to my review' }).click()
+  await line('Resend shows a toast').getByRole('button', { name: 'Added to my review' }).waitFor()
+  await line('Resend shows a toast').getByRole('button', { name: 'Not a bug' }).click()
+  await until('marked', async () => (await line('Resend shows a toast').getAttribute('class')) === 'pt-line not-a-bug')
+  is(await merge.count(), 0, "Merge on a teammate's PR")
+})
+
+await scene('A preview that does not answer stops it', async () => {
+  changeWorld((world) => Object.assign(world.prs.find((pr) => pr.number === 15417), { previewDown: true }))
+  await card.getByRole('button', { name: 'Test again' }).click()
+  await card.getByText('Preview not reachable').waitFor({ timeout: 20_000 })
+})
+
+await finish()

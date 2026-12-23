@@ -98,6 +98,8 @@ const jobKey = (id: string) => `job:${id}`
 // Where the job ran: the project's machine, unless it had to go elsewhere (its VPN was down).
 const machineOfJob = async (job: Pick<Job, 'ticket' | 'machine'>): Promise<Machine> => (job.machine ? await machineById(job.machine) : null) ?? machineOfProject(job.ticket)
 
+export const jobTexts = (id: string): string[] => runTexts(id)
+
 const runTexts = (id: string): string[] => (currentRun(jobKey(id))?.events ?? []).filter((event) => event.t === 'text').map((event) => event.text)
 
 const reachedOf = (job: Job): Record<string, string> => (job.state === 'running' ? reachedSteps(runTexts(job.id)) : { ...reachedFromResult(job.result), ...(job.reached ?? {}) })
@@ -247,7 +249,7 @@ const start = async (job: Job): Promise<void> => {
     const task = jobPrompt({ ...job, input }, settings, demoTool)
     const prompt = job.retryReason !== undefined ? retryPrompt(task, job.retryReason) : task
     if ((await findJob(job.id)).stopped) throw new Error('Stopped before Claude could start.')
-    startRun(jobKey(job.id), { kind: `job:${job.kind}`, prompt, path: cwd, ...session, host: machine.host, ...(suite ? { e2eDir: suite.input.dir } : {}) }, afterJob(followUp), followUp)
+    startRun(jobKey(job.id), { kind: `job:${job.kind}`, prompt, path: cwd, ...session, host: machine.host, ...(suite ? { e2eDir: suite.input.dir } : {}), ...(job.kind === 'preview-fix' ? { pushBranch: job.input.branch } : {}) }, afterJob(followUp), followUp)
   } catch (failure) {
     afterJob(followUp)('error', failure instanceof Error ? failure.message : String(failure), { id: '', kind: '', status: 'error', startedAt: '', finishedAt: null, sessionId: '', result: null, events: [] })
   }
@@ -438,7 +440,7 @@ export const retryAgent = async (body: Record<string, unknown>) => {
   return { ok: true }
 }
 
-const MEDIA_KINDS = new Set<string>(['devtest', 'verify', 'investigate', 'fix', 'e2e-run'])
+const MEDIA_KINDS = new Set<string>(['devtest', 'verify', 'investigate', 'fix', 'e2e-run', 'preview-test'])
 
 // The suite's draft shows on its project, and the comment you ticked at gate C goes to the ticket job: both from your Ship click.
 const afterShip = async (job: Job): Promise<void> => {

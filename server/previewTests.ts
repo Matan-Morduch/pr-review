@@ -1,0 +1,316 @@
+import { readFile } from 'node:fs/promises'
+import path from 'node:path'
+import { bugContext } from '../src/hub/devtest.ts'
+import type { HubPr } from '../src/hub/hub.ts'
+import type { Job } from '../src/hub/jobs.ts'
+import {
+  backendCheck,
+  type Check,
+  fixRequest,
+  isWorking,
+  type Line,
+  linesOf,
+  liveCases,
+  mergeEnabled,
+  nextAddedId,
+  offersPreviewTest,
+  parsePreviewComment,
+  PREVIEW_POLL_MS,
+  previewDecision,
+  type PreviewJob,
+  type PreviewRun,
+  previewStateOf,
+  type PreviewTest,
+  type RawComment,
+  reachCheck,
+  retestRequest,
+  runRequest,
+  scoreOf,
+  siblingsToCheck,
+} from '../src/hub/previewTest.ts'
+import { formatPrRef, type PrRef } from '../src/lib/prRef.ts'
+import { githubRest, loadHub } from './hub.ts'
+import { addJob, allJobs, jobTexts, pump, stopJob } from './jobs.ts'
+import { machineOfProject } from './machines.ts'
+import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
+import { registerTimer } from './timers.ts'
+import { runRemoteNode, syncTool } from './vm.ts'
+
+const FILE = path.join(DATA_DIR, 'preview-tests.json')
+const PUSH_TOOL = path.resolve('tools', 'push-pr-branch.cjs')
+const COMMENT_KEEP_MS = 60_000
+const REACH_TIMEOUT_MS = 10_000
+const TICKET = /\b[A-Z][A-Z0-9]+-\d+\b/
+
+interface Stored {
+  tests: Record<string, PreviewTest>
+}
+
+const read = async (): Promise<Stored> => {
+  const stored = (await readJson(FILE)) as Partial<Stored> | null
+  return { tests: stored?.tests ?? {} }
+}
+
+let writing: Promise<unknown> = Promise.resolve()
+const change = (apply: (stored: Stored) => Stored): Promise<Stored> => {
+  const next = writing.then(async () => {
+    const after = apply(await read())
+    await writeJson(FILE, after)
+    return after
+  })
+  writing = next.catch(() => undefined)
+  return next
+}
+
+const changeTest = (pr: string, apply: (test: PreviewTest) => PreviewTest) =>
+  change((stored) => (stored.tests[pr] ? { ...stored, tests: { ...stored.tests, [pr]: apply(stored.tests[pr]) } } : stored))
+
+interface GithubPr {
+  title: string
+  state: string
+  merged?: boolean
+  head: { ref: string; sha: string }
+  user: { login: string } | null
+}
+
+const repoOf = (ref: PrRef) => `${ref.owner}/${ref.repo}`
+
+// Only this page asks, and the comment changes when the workflow runs: a minute is fresh enough. Kept in memory only.
+const comments = new Map<string, { at: number; comment: ReturnType<typeof parsePreviewComment> }>()
+const previewComment = async (ref: PrRef, fresh = false) => {
+  const key = formatPrRef(ref)
+  const kept = comments.get(key)
+  if (kept && !fresh && Date.now() - kept.at < COMMENT_KEEP_MS) return kept.comment
+  const found = parsePreviewComment(await githubRest<RawComment[]>(`/repos/${repoOf(ref)}/issues/${ref.number}/comments?per_page=100`), ref.number)
+  comments.set(key, { at: Date.now(), comment: found })
+  return found
+}
+
+const previewRuns = async (repo: string, sha: string) =>
+  (await githubRest<{ workflow_runs?: PreviewRun[] }>(`/repos/${repo}/actions/workflows/fe-preview.yml/runs?head_sha=${encodeURIComponent(sha)}&per_page=20`)).workflow_runs ?? []
+
+const prFiles = async (repo: string, number: number): Promise<string[] | null> =>
+  githubRest<{ filename: string }[]>(`/repos/${repo}/pulls/${number}/files?per_page=100`).then(
+    (files) => files.map((file) => file.filename),
+    () => null,
+  )
+
+// A plain GET from the machine Playwright runs on: any answer below 400 counts as up. It sends nothing but the GET.
+const REACH_SCRIPT = String.raw`
+const out = (value) => process.stdout.write('\n@@RESULT@@' + JSON.stringify(value))
+fetch(INPUT.url, { method: 'GET', redirect: 'follow', signal: AbortSignal.timeout(INPUT.timeoutMs) }).then(
+  (response) => out(response.status < 400 ? { ok: true } : { ok: false, detail: 'status ' + response.status }),
+  (error) => out({ ok: false, detail: String((error && error.message) || error).slice(0, 120) }),
+)
+`
+
+const reach = async (url: string, host: string): Promise<{ ok: boolean; detail?: string } | null> =>
+  runRemoteNode<{ ok: boolean; detail?: string }>(REACH_SCRIPT, { url, timeoutMs: REACH_TIMEOUT_MS }, host, REACH_TIMEOUT_MS + 20_000).catch(() => null)
+
+const asPreviewJob = (job: Job): PreviewJob => ({
+  id: job.id,
+  kind: job.kind,
+  state: job.stopped && job.state !== 'done' ? 'failed' : job.state,
+  stopped: job.stopped,
+  createdAt: job.createdAt,
+  finishedAt: job.finishedAt,
+  input: job.input,
+  result: job.result,
+  answer: job.answer,
+  live: job.result ? null : liveCases(jobTexts(job.id)),
+})
+
+const jobsOf = async (test: PreviewTest): Promise<PreviewJob[]> => {
+  const ids = new Set([...test.runs, ...test.fixes.map((fix) => fix.job)])
+  return (await allJobs()).filter((job) => ids.has(job.id)).map(asPreviewJob)
+}
+
+const startRun = async (test: PreviewTest, sha: string, request = runRequest(test, sha), by: Job['by'] = 'you'): Promise<void> => {
+  const job = await addJob(test.ticket, request, by)
+  if (!job) throw new HttpError(409, 'The dev test could not be queued')
+  await changeTest(test.pr, (before) => ({ ...before, phase: 'testing', testedSha: request.input.sha ?? sha, runs: before.runs.includes(job.id) ? before.runs : [...before.runs, job.id], waitingSince: null }))
+  void pump(test.ticket).catch((error: unknown) => console.error(`[pr-review] the preview dev test of ${test.pr} could not start`, error))
+}
+
+const projectOf = async (repo: string, number: number) => {
+  const hub = await loadHub(false)
+  const project = hub.projects.find((candidate) => candidate.prs.some((pr) => pr.repo.toLowerCase() === repo.toLowerCase() && pr.number === number)) ?? null
+  return { hub, project }
+}
+
+const asSibling = (pr: HubPr) => ({ repo: pr.repo, number: pr.number, title: pr.title, state: pr.state, tickets: pr.tickets })
+
+// Your click: the checks run first; each one that fails stops it and says which.
+const startTest = async (ref: PrRef) => {
+  const repo = repoOf(ref)
+  const key = formatPrRef(ref)
+  const [pr, comment, { hub, project }, stored] = await Promise.all([githubRest<GithubPr>(`/repos/${repo}/pulls/${ref.number}`), previewComment(ref, true), projectOf(repo, ref.number), read()])
+  if (!offersPreviewTest(repo, comment) || !comment) throw new HttpError(409, 'This PR has no frontend preview')
+  if (pr.state !== 'open' || pr.merged) throw new HttpError(409, 'Only an open PR is tested on its preview')
+  const before = stored.tests[key]
+  if (before && isWorking(before, await jobsOf(before))) throw new HttpError(409, 'Its dev test is still working')
+  const titleTicket = TICKET.exec(pr.title)?.[0] ?? ''
+  const ticket = project?.ticket ?? titleTicket
+  if (!ticket) throw new HttpError(409, 'The PR names no ticket, so its jobs have no project')
+  const self = project?.prs.find((candidate) => candidate.repo.toLowerCase() === repo.toLowerCase() && candidate.number === ref.number)
+  const now = new Date().toISOString()
+  const test: PreviewTest = {
+    pr: key,
+    repo,
+    number: ref.number,
+    ticket,
+    prTicket: titleTicket || ticket,
+    title: pr.title,
+    url: comment.url,
+    branch: pr.head.ref,
+    mine: !hub.viewer || hub.viewer === pr.user?.login,
+    machine: '',
+    phase: 'checking',
+    checks: [],
+    waitingSince: now,
+    testedSha: pr.head.sha,
+    runs: [],
+    added: before?.added ?? [],
+    removed: before?.removed ?? [],
+    notBug: [],
+    fixes: [],
+    startedAt: now,
+  }
+  const machine = await machineOfProject(ticket)
+  test.machine = machine.name
+  await change((next) => ({ ...next, tests: { ...next.tests, [key]: test } }))
+  // The hub may be minutes old: an open sibling is asked again, so a backend PR merged just now counts.
+  const known = siblingsToCheck({ repo, number: ref.number, tickets: self?.tickets.length ? self.tickets : [ticket] }, (project?.prs ?? []).map(asSibling))
+  const siblings = (await Promise.all(known.map(async (sibling) => {
+    const now = await githubRest<GithubPr>(`/repos/${repo}/pulls/${sibling.number}`).catch(() => null)
+    return now && (now.merged || now.state !== 'open') ? [] : [sibling]
+  }))).flat()
+  const files = Object.fromEntries(await Promise.all(siblings.map(async (sibling) => [sibling.number, await prFiles(repo, sibling.number)] as const)))
+  const [backend, reached, runs] = await Promise.all([backendCheck(siblings, files), reach(comment.url, machine.host), previewRuns(repo, pr.head.sha)])
+  const decided = previewDecision(previewStateOf(runs, pr.head.sha), pr.head.sha, now, Date.now())
+  const checks: Check[] = [backend, decided.check, reachCheck(machine.name, reached)]
+  const blocked = !backend.ok || !reached?.ok || decided.do === 'block'
+  await changeTest(key, (current) => ({ ...current, checks, phase: blocked ? 'blocked' : decided.do === 'wait' ? 'waiting' : current.phase }))
+  if (!blocked && decided.do === 'start') await startRun({ ...test, checks }, pr.head.sha)
+  return viewOf(ref)
+}
+
+const testOf = async (ref: PrRef): Promise<PreviewTest> => {
+  const test = (await read()).tests[formatPrRef(ref)]
+  if (!test) throw new HttpError(404, 'This PR has no preview dev test')
+  return test
+}
+
+const lineOf = async (test: PreviewTest, id: string): Promise<Line> => {
+  const line = linesOf(test, await jobsOf(test)).find((candidate) => candidate.id === id)
+  if (!line) throw new HttpError(404, 'No such line')
+  return line
+}
+
+const LINE_ID = /^[A-Za-z0-9_-]{1,20}$/
+
+// Remove, restore, add or mark a line. It changes what the next run tests; a run that works already goes on as it was told.
+const editLine = async (ref: PrRef, body: Record<string, unknown>) => {
+  const test = await testOf(ref)
+  const act = String(body.act ?? '')
+  const id = typeof body.id === 'string' && LINE_ID.test(body.id) ? body.id : ''
+  if (act === 'add') {
+    const title = typeof body.text === 'string' ? body.text.trim().replace(/\s+/g, ' ').slice(0, 200) : ''
+    if (!title) throw new HttpError(400, 'Say what to test')
+    await changeTest(test.pr, (before) => ({ ...before, added: [...before.added, { id: nextAddedId(before), title }] }))
+  } else if (!id) throw new HttpError(400, 'No line given')
+  else if (act === 'remove') await changeTest(test.pr, (before) => ({ ...before, removed: [...new Set([...before.removed, id])], added: before.added.filter((added) => added.id !== id) }))
+  else if (act === 'restore') await changeTest(test.pr, (before) => ({ ...before, removed: before.removed.filter((removed) => removed !== id) }))
+  else if (act === 'not-a-bug') {
+    if ((await lineOf(test, id)).state !== 'red') throw new HttpError(409, 'Only a bug can be marked Not a bug')
+    await changeTest(test.pr, (before) => ({ ...before, notBug: [...new Set([...before.notBug, id])] }))
+  } else if (act === 'bug-again') await changeTest(test.pr, (before) => ({ ...before, notBug: before.notBug.filter((marked) => marked !== id) }))
+  else throw new HttpError(400, 'Unknown change')
+  return viewOf(ref)
+}
+
+// Your click, per bug, only on your own PR: one commit on its branch.
+const fixLine = async (ref: PrRef, body: Record<string, unknown>) => {
+  const test = await testOf(ref)
+  if (!test.mine) throw new HttpError(403, 'Only your own PR is fixed from here; add the bug to your review instead')
+  const jobs = await jobsOf(test)
+  const busy = jobs.some((job) => test.runs.includes(job.id) && (job.state === 'queued' || job.state === 'running'))
+  if (busy) throw new HttpError(409, 'Wait for the run to finish before a fix pushes to the branch')
+  const line = await lineOf(test, typeof body.id === 'string' ? body.id : '')
+  if (line.state !== 'red') throw new HttpError(409, 'Only a red line is fixed')
+  const machine = await machineOfProject(test.ticket)
+  const tool = await syncTool('push-pr-branch.cjs', await readFile(PUSH_TOOL, 'utf8'), machine.host)
+  const context = line.bug && line.jobId ? bugContext(line.bug, line.jobId) : `${line.title}: ${line.note}`
+  const job = await addJob(test.ticket, fixRequest({ test, line, context, pushTool: tool.path }), 'you')
+  if (!job) throw new HttpError(409, 'The fix could not be queued')
+  await changeTest(test.pr, (before) => ({ ...before, fixes: [...before.fixes, { case: line.id, job: job.id, at: new Date().toISOString() }] }))
+  void pump(test.ticket).catch((error: unknown) => console.error(`[pr-review] the fix of ${test.pr} could not start`, error))
+  return viewOf(ref)
+}
+
+const stopTest = async (ref: PrRef) => {
+  const test = await testOf(ref)
+  await changeTest(test.pr, (before) => ({ ...before, phase: 'stopped' }))
+  for (const job of await jobsOf(test)) if (job.state === 'queued' || job.state === 'running') await stopJob(test.ticket, { id: job.id })
+  return viewOf(ref)
+}
+
+export const viewOf = async (ref: PrRef) => {
+  const key = formatPrRef(ref)
+  const [stored, comment] = await Promise.all([read(), previewComment(ref).catch(() => null)])
+  const test = stored.tests[key] ?? null
+  const base = { offered: offersPreviewTest(repoOf(ref), comment), url: comment?.url ?? null }
+  if (!test) return { ...base, test: null, lines: [], removed: [], working: false, mergeEnabled: false, score: '', runs: [] }
+  const jobs = await jobsOf(test)
+  const lines = linesOf(test, jobs)
+  const every = linesOf({ ...test, removed: [] }, jobs)
+  const working = isWorking(test, jobs) || test.phase === 'checking' || test.phase === 'waiting'
+  const runs = test.runs.flatMap((id) => jobs.filter((job) => job.id === id)).map((job) => ({ id: job.id, state: job.state, sha: job.input.sha ?? '', retest: Boolean(job.input.only), runUrl: typeof job.result?.runUrl === 'string' ? job.result.runUrl : '', failure: job.state === 'failed' ? (job.answer ?? '').split('\n')[0].slice(0, 200) : '' }))
+  return { ...base, test, lines, removed: every.filter((line) => test.removed.includes(line.id)).map((line) => ({ id: line.id, title: line.title })), working, mergeEnabled: test.phase === 'testing' && mergeEnabled(lines, working), score: scoreOf(lines), runs }
+}
+
+// Every 30 s: a test waiting for its preview starts once the preview runs the head commit; after a pushed fix the retest starts by itself.
+const tick = async () => {
+  const { tests } = await read()
+  for (const test of Object.values(tests)) {
+    if (test.phase !== 'waiting' && test.phase !== 'testing') continue
+    try {
+      if (test.phase === 'testing') {
+        const jobs = await jobsOf(test)
+        if (!linesOf(test, jobs).some((line) => line.fix?.stage === 'pushed') || isWorking(test, jobs)) continue
+      }
+      const pr = await githubRest<GithubPr>(`/repos/${test.repo}/pulls/${test.number}`)
+      if (pr.state !== 'open' || pr.merged) continue
+      const state = previewStateOf(await previewRuns(test.repo, pr.head.sha), pr.head.sha)
+      if (test.phase === 'testing') {
+        const retest = retestRequest(test, await jobsOf(test), { state, headSha: pr.head.sha })
+        if (retest) await startRun(test, pr.head.sha, retest, 'app')
+        continue
+      }
+      const decided = previewDecision(state, pr.head.sha, test.waitingSince, Date.now())
+      const checks = test.checks.map((check) => (check.name === 'preview' ? decided.check : check))
+      if (decided.do === 'wait') {
+        if (JSON.stringify(checks) !== JSON.stringify(test.checks)) await changeTest(test.pr, (before) => ({ ...before, checks }))
+        continue
+      }
+      await changeTest(test.pr, (before) => ({ ...before, checks, phase: decided.do === 'block' ? 'blocked' : before.phase }))
+      if (decided.do === 'start') await startRun({ ...test, checks }, pr.head.sha)
+    } catch (error) {
+      console.error(`[pr-review] the preview dev test of ${test.pr} could not be checked`, error)
+    }
+  }
+}
+
+registerTimer({ name: 'preview-tests', label: 'Preview dev tests', everyMs: PREVIEW_POLL_MS, safety: 'outward', run: tick })
+
+export const previewTestRoute = async (method: string, url: URL, body: () => Promise<Record<string, unknown>>, refOf: (url: URL) => PrRef): Promise<unknown> => {
+  if (url.pathname === '/preview-test' && method === 'GET') return viewOf(refOf(url))
+  if (method !== 'POST') throw new HttpError(404, 'Not found')
+  const ref = refOf(url)
+  const given = await body()
+  if (url.pathname === '/preview-test/start') return startTest(ref)
+  if (url.pathname === '/preview-test/line') return editLine(ref, given)
+  if (url.pathname === '/preview-test/fix') return fixLine(ref, given)
+  if (url.pathname === '/preview-test/stop') return stopTest(ref)
+  throw new HttpError(404, 'Not found')
+}

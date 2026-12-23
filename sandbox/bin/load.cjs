@@ -15,3 +15,14 @@ os.cpus = () => {
 os.platform = () => 'linux'
 fs.readFileSync = (file, ...rest) => (file === '/proc/meminfo' ? `MemAvailable: ${load.freeGb * 1048576} kB\n` : read(file, ...rest))
 fs.statfsSync = () => ({ bavail: (load.freeDiskGb ?? 200) * 1024 * 1024, bsize: 1024 })
+// A made-up machine reaches only a PR's preview, answered from the made-up PR. Nothing leaves this computer.
+globalThis.fetch = async (input, init = {}) => {
+  const url = new URL(typeof input === 'string' ? input : input.url)
+  const method = (init.method || 'GET').toUpperCase()
+  fs.appendFileSync(path.join(process.env.PR_REVIEW_SANDBOX, 'outward.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), host: process.env.PR_REVIEW_SANDBOX_HOST, to: url.hostname, action: 'machine fetch', method })}\n`)
+  const preview = /^pr-(\d+)\.preview\.anchor-hq\.io$/.exec(url.hostname)
+  if (!preview || method !== 'GET') throw new Error(`The sandbox does not let a machine reach ${url.hostname}`)
+  const world = JSON.parse(read(path.join(process.env.PR_REVIEW_SANDBOX, 'world.json'), 'utf8'))
+  const pr = world.prs.find((candidate) => candidate.repo === 'anchor-g/mono' && candidate.number === Number(preview[1]))
+  return new Response(pr && !pr.previewDown ? '<title>Anchor</title>' : 'Bad gateway', { status: pr && !pr.previewDown ? 200 : 502 })
+}

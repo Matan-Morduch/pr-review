@@ -14,7 +14,7 @@ import { spawnSsh } from './sshGate.ts'
 import { reconnectDelayMs } from '../src/lib/sshGate.ts'
 import { STOPPED_BEFORE_START, STOPPED_BY_YOU } from '../src/factory/runText.ts'
 import { pickAnswer, quietAfterAnswerMs, startsBackgroundWork } from '../src/lib/runAnswer.ts'
-import { permissionMode, policyEnv, policyFlags, policyIsOn, policyOf, type Tier } from '../src/lib/runPolicy.ts'
+import { isPushableBranch, permissionMode, policyEnv, policyFlags, policyIsOn, policyOf, type RunPolicy, type Tier } from '../src/lib/runPolicy.ts'
 import { type DeniedUse, watchDenied } from '../src/lib/runPolicyCheck.ts'
 import { continueCommand, CUT_OFF_BY_RESTART, detachedStartCommand, KEEP_ALIVE_OPTIONS, reattachCommand, SSH_CONNECTION_FAILED } from './remoteRun.ts'
 
@@ -65,6 +65,8 @@ export interface RunRequest {
   model?: string
   /** The playwright-e2e worktree of a feature E2E job, passed as ANCHOR_E2E_DIR. Only the server sets it. */
   e2eDir?: string
+  /** The one branch a one-branch run's push tool may push to, passed as PR_REVIEW_PUSH_BRANCH. Only the server sets it. */
+  pushBranch?: string
 }
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -87,6 +89,8 @@ export const mergeQueueRun = (prompt: string, target: { cwd: string; sessionId: 
 })
 
 const e2eDirPrefix = (dir: string | undefined) => (dir && REMOTE_PATH.test(dir) && !dir.includes('..') ? `env ANCHOR_E2E_DIR=${shellQuote(dir)} ` : '')
+
+const pushBranchPrefix = (policy: RunPolicy | null, branch: string | undefined) => (policy?.git === 'branch' && isPushableBranch(branch) ? `env PR_REVIEW_PUSH_BRANCH=${shellQuote(branch)} ` : '')
 
 export const claudeEnvPrefix = (kind: string) => (SENDS_SLACK.has(kind) ? 'env CLAUDE_SLACK_SKILL_GATE=off ' : READS_DESIGNS.has(kind) ? 'env CLAUDE_CODE_ARTIFACT=1 ' : '')
 const MAX_EVENTS = 2000
@@ -186,7 +190,8 @@ export const isValidRunRequest = (value: unknown): value is RunRequest => {
     request.withoutPrivacyPlugin === undefined &&
     request.policy === undefined &&
     request.model === undefined &&
-    request.e2eDir === undefined
+    request.e2eDir === undefined &&
+    request.pushBranch === undefined
   )
 }
 
@@ -266,7 +271,7 @@ export const claudeLine = (request: RunRequest): string => {
   const sessionFlag = `$(if ls ${sessionFile} >/dev/null 2>&1; then echo --resume; else echo ${fork}; fi)`
   const policy = policyIsOn(process.env.PR_REVIEW_RUN_POLICY) ? policyOf(request.policy ?? request.kind) : null
   const flags = policy ? policyFlags(policy) : ''
-  return `${claudeEnvPrefix(request.kind)}${e2eDirPrefix(request.e2eDir)}${policy ? policyEnv(policy) : ''}claude -p --permission-mode ${policy ? permissionMode(policy) : 'auto'} --output-format stream-json --verbose --model ${request.model && MODEL.test(request.model) ? request.model : CLAUDE_MODEL} ${request.withoutPrivacyPlugin ? PRIVACY_PLUGIN_OFF : ''}${sessionFlag} ${request.sessionId}${flags ? ` ${flags}` : ''}`
+  return `${claudeEnvPrefix(request.kind)}${e2eDirPrefix(request.e2eDir)}${pushBranchPrefix(policy, request.pushBranch)}${policy ? policyEnv(policy) : ''}claude -p --permission-mode ${policy ? permissionMode(policy) : 'auto'} --output-format stream-json --verbose --model ${request.model && MODEL.test(request.model) ? request.model : CLAUDE_MODEL} ${request.withoutPrivacyPlugin ? PRIVACY_PLUGIN_OFF : ''}${sessionFlag} ${request.sessionId}${flags ? ` ${flags}` : ''}`
 }
 
 const drive = (key: string, started: RunView, request: RunRequest | null, followUp: unknown, onFinish?: OnFinish, keptOn: string = SSH_HOST): RunView => {

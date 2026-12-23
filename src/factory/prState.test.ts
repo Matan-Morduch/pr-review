@@ -4,6 +4,20 @@ import { PR_STATE_ORDER, type PrFacts, prState, type PrStateId, SHAPE_MARK, walk
 const quiet: PrFacts = { state: 'open', mine: true, questions: 0, approval: 'none', hasSession: true, allViewed: false, started: true, requests: 0, order: { step: 3, steps: 5, viewed: 2, cycle: 1 } }
 const ready: PrFacts = { ...quiet, allViewed: true }
 
+describe('a mono frontend PR with a preview', () => {
+  const preview = { tested: false }
+  it('approving tests it on the preview instead of queueing the merge, for any author', () => {
+    expect(prState({ ...ready, preview })).toMatchObject({ id: 'in-review', primary: { id: 'preview-test', label: 'Approve · test on preview', menu: [{ id: 'approve' }] } })
+    expect(prState({ ...ready, mine: false, preview }).primary).toMatchObject({ id: 'preview-test' })
+    expect(prState(ready).primary).toMatchObject({ id: 'approve-merge' })
+  })
+  it('once approved, it offers the test until there is one, and never Merge when ready', () => {
+    expect(prState({ ...quiet, approval: 'current', preview })).toMatchObject({ id: 'approved', primary: { id: 'preview-test', label: 'Test on preview' } })
+    expect(prState({ ...quiet, approval: 'current', preview: { tested: true } })).toMatchObject({ id: 'approved', primary: null, sub: 'Merge from the preview dev test below' })
+    expect(prState({ ...quiet, approval: 'current', openParent: 14736, preview }).side.map((action) => action.id)).not.toContain('merge')
+  })
+})
+
 const rows: [PrStateId, Partial<PrFacts>, string, string | null, string[]][] = [
   ['machine-down', { machineDown: { name: 'dev-vm' } }, 'Machine down', 'Check again', ['Move to another machine…']],
   ['run-stopped', { stoppedRun: { what: 'Your review' } }, 'Run stopped by a restart', 'Resume', ['Open log']],

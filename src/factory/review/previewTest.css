@@ -1,0 +1,33 @@
+.preview-test { margin: 0 var(--sp-24) var(--sp-12); padding: var(--sp-8) var(--sp-8) var(--sp-8) var(--sp-16); display: grid; gap: var(--sp-8); }
+.preview-test header, .preview-test footer { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; }
+.preview-test footer .pt-rule { flex: 1 1 260px; font-size: var(--text-small); }
+.pt-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-4); }
+.pt-check { color: var(--muted); overflow-wrap: anywhere; }
+.pt-check > span[aria-hidden] { color: var(--red); }
+.pt-check.ok > span[aria-hidden] { color: var(--green); }
+.pt-check b { color: var(--text); }
+.pt-list { border-top: 1px solid var(--line); }
+.pt-line { border-bottom: 1px solid var(--line); }
+.pt-line summary { display: flex; gap: var(--sp-8); align-items: center; padding: var(--sp-8) var(--sp-4); min-height: 44px; cursor: pointer; list-style: none; }
+.pt-line summary::-webkit-details-marker { display: none; }
+.pt-line summary i { flex: none; width: var(--sp-12); height: var(--sp-12); border-radius: 50%; background: var(--grey-fill); }
+.pt-line summary span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pt-line summary em { font-style: normal; font-size: var(--text-small); color: var(--muted); text-align: right; }
+.pt-line.green summary i { background: var(--green-fill); }
+.pt-line.green summary em { color: var(--green); }
+.pt-line.red summary i { background: var(--red-fill); }
+.pt-line.red summary em, .pt-line.red summary span { color: var(--red); }
+.pt-line.yellow summary i { background: var(--orange); }
+.pt-line.yellow summary em { color: var(--orange); }
+.pt-line.not-a-bug summary i { background: transparent; border: 1px solid var(--green); }
+.pt-more { padding: 0 var(--sp-4) var(--sp-12) var(--sp-24); display: grid; gap: var(--sp-8); font-size: var(--text-small); }
+.pt-more p { margin: 0; overflow-wrap: anywhere; }
+.pt-buttons { display: flex; flex-wrap: wrap; gap: var(--sp-8); justify-content: flex-end; }
+.pt-warn { color: var(--red); margin: 0; }
+.pt-also { display: flex; gap: var(--sp-8); align-items: center; flex: 1 1 320px; }
+.pt-also input { flex: 1; min-width: 0; min-height: var(--control-height); }
+.pt-removed { margin: 0; font-size: var(--text-small); }
+@media (max-width: 800px) {
+  .preview-test { margin: 0 var(--sp-8) var(--sp-12); padding: var(--sp-12); }
+  .pt-more { padding-left: var(--sp-4); }
+}

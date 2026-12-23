@@ -1,0 +1,328 @@
+import { type DevtestBug, type Media, bugMedia, parseDevtest } from './devtest'
+import type { JobKind, JobRequest } from './jobs'
+
+// A mono frontend PR is dev tested on its own preview (pr-N.preview.anchor-hq.io) between your approval and the merge.
+
+export const PREVIEW_MARKER = '<!-- fe-preview-comment -->'
+export const PREVIEW_REPO = 'anchor-g/mono'
+const PREVIEW_BOT = 'github-actions[bot]'
+const PREVIEW_URL = /https:\/\/pr-(\d+)\.preview\.anchor-hq\.io\b/
+
+export const previewUrlOf = (number: number): string => `https://pr-${number}.preview.anchor-hq.io`
+
+export interface RawComment {
+  body?: string | null
+  user?: { login?: string | null } | null
+  created_at?: string
+  updated_at?: string
+}
+
+export interface PreviewComment {
+  url: string
+  updatedAt: string
+}
+
+// Only the workflow's own comment counts, and only when its link is this PR's preview.
+export const parsePreviewComment = (comments: readonly RawComment[], number: number): PreviewComment | null => {
+  const found = comments.filter((comment) => comment.user?.login === PREVIEW_BOT && (comment.body ?? '').includes(PREVIEW_MARKER)).at(-1)
+  const link = PREVIEW_URL.exec(found?.body ?? '')
+  if (!found || !link || Number(link[1]) !== number) return null
+  return { url: previewUrlOf(number), updatedAt: found.updated_at ?? found.created_at ?? '' }
+}
+
+export const offersPreviewTest = (repo: string, comment: PreviewComment | null): boolean => repo.toLowerCase() === PREVIEW_REPO && comment !== null
+
+export type CheckName = 'backend' | 'preview' | 'reachable'
+
+export interface Check {
+  name: CheckName
+  ok: boolean
+  text: string
+}
+
+export const CHECK_LABEL: Record<CheckName, string> = { backend: 'Backend merged', preview: 'Preview is current', reachable: 'Preview reachable' }
+
+export interface SiblingPr {
+  repo: string
+  number: number
+  title: string
+  state: 'open' | 'closed' | 'merged'
+  tickets: string[]
+}
+
+const BACKEND_PATH = /^(go|node-services)\//
+
+export const isBackendChange = (files: readonly string[]): boolean => files.some((file) => BACKEND_PATH.test(file))
+
+// The preview runs against demo's backend, so only an open PR of the same ticket can be missing there. A closed one was given up.
+export const siblingsToCheck = (self: Pick<SiblingPr, 'repo' | 'number' | 'tickets'>, prs: readonly SiblingPr[]): SiblingPr[] =>
+  prs.filter((pr) => pr.repo.toLowerCase() === self.repo.toLowerCase() && pr.number !== self.number && pr.state === 'open' && pr.tickets.some((ticket) => self.tickets.includes(ticket)))
+
+// filesOf: the changed paths of each sibling, or null when GitHub did not say. Not knowing is not "merged".
+export const backendCheck = (siblings: readonly SiblingPr[], filesOf: Readonly<Record<number, readonly string[] | null>>): Check => {
+  const unread = siblings.filter((pr) => !filesOf[pr.number])
+  if (unread.length > 0) return { name: 'backend', ok: false, text: `Could not read the files of ${unread.map((pr) => `#${pr.number}`).join(', ')}` }
+  const open = siblings.filter((pr) => isBackendChange(filesOf[pr.number] ?? []))
+  if (open.length > 0) return { name: 'backend', ok: false, text: `Backend not merged: ${open.map((pr) => `#${pr.number} ${pr.title}`).join(', ')}. The preview uses demo's backend.` }
+  return { name: 'backend', ok: true, text: siblings.length === 0 ? 'No other open PR of the ticket' : 'Every backend PR of the ticket is merged' }
+}
+
+export interface PreviewRun {
+  head_sha: string
+  status: string
+  conclusion: string | null
+  created_at: string
+}
+
+export type PreviewState = 'current' | 'building' | 'failed' | 'missing'
+
+// The Frontend Preview workflow builds the PR's head commit and uploads it; its run for that commit says whether the preview shows it.
+export const previewStateOf = (runs: readonly PreviewRun[], headSha: string): PreviewState => {
+  const latest = runs.filter((run) => run.head_sha === headSha).sort((left, right) => right.created_at.localeCompare(left.created_at))[0]
+  if (!latest) return 'missing'
+  if (latest.status !== 'completed') return 'building'
+  return latest.conclusion === 'success' ? 'current' : 'failed'
+}
+
+export const PREVIEW_POLL_MS = 30_000
+export const PREVIEW_WAIT_MS = 30 * 60_000
+
+const short = (sha: string) => sha.slice(0, 7)
+
+export const previewDecision = (state: PreviewState, sha: string, waitingSince: string | null, now: number): { do: 'start' | 'wait' | 'block'; check: Check } => {
+  if (state === 'current') return { do: 'start', check: { name: 'preview', ok: true, text: `The preview runs ${short(sha)}` } }
+  if (state === 'failed') return { do: 'block', check: { name: 'preview', ok: false, text: `The preview build of ${short(sha)} failed` } }
+  const since = waitingSince ? Date.parse(waitingSince) : now
+  if (now - since >= PREVIEW_WAIT_MS) return { do: 'block', check: { name: 'preview', ok: false, text: `The preview did not run ${short(sha)} within ${PREVIEW_WAIT_MS / 60_000} min` } }
+  return { do: 'wait', check: { name: 'preview', ok: false, text: state === 'building' ? `Waiting for the preview to build ${short(sha)}` : `Waiting for the preview build of ${short(sha)} to start` } }
+}
+
+// A plain GET of the preview from the machine the test runs on, before anything starts.
+export const reachCheck = (machine: string, answer: { ok: boolean; detail?: string } | null): Check =>
+  answer?.ok ? { name: 'reachable', ok: true, text: `The preview answers on ${machine}` } : { name: 'reachable', ok: false, text: `Preview not reachable from ${machine}${answer?.detail ? ` (${answer.detail})` : ''}` }
+
+export interface PreviewTest {
+  pr: string
+  repo: string
+  number: number
+  // The project the jobs belong to, and the ticket the fix commits name.
+  ticket: string
+  prTicket: string
+  title: string
+  url: string
+  branch: string
+  mine: boolean
+  // The machine its local Playwright runs on, by name.
+  machine: string
+  phase: 'checking' | 'waiting' | 'blocked' | 'testing' | 'stopped'
+  checks: Check[]
+  waitingSince: string | null
+  // The head commit the latest run was started on.
+  testedSha: string
+  runs: string[]
+  added: { id: string; title: string }[]
+  removed: string[]
+  notBug: string[]
+  fixes: { case: string; job: string; at: string }[]
+  startedAt: string
+}
+
+export interface PreviewJob {
+  id: string
+  kind: JobKind | string
+  state: 'queued' | 'running' | 'done' | 'failed'
+  stopped?: boolean
+  createdAt: string
+  finishedAt: string | null
+  input: Record<string, string>
+  result: Record<string, unknown> | null
+  answer?: string | null
+  // While a run works: what it wrote so far, as [case:…] lines.
+  live?: LiveCases | null
+}
+
+export interface LiveCases {
+  planned: { id: string; title: string }[]
+  passed: string[]
+  bugs: Record<string, string>
+}
+
+const CASE_LINE = /^\[case(-pass|-bug)?:([A-Za-z0-9_-]{1,20})\][ \t]*(.*)$/gm
+
+// The run writes its case list before any test runs, then one line per result, so the page can show it grey and fill it in.
+export const liveCases = (texts: readonly string[]): LiveCases => {
+  const planned = new Map<string, string>()
+  const passed = new Set<string>()
+  const bugs: Record<string, string> = {}
+  for (const text of texts)
+    for (const [, mark, id, words] of text.matchAll(CASE_LINE)) {
+      const said = words.trim().slice(0, 200)
+      if (!mark) planned.set(id, said || planned.get(id) || id)
+      else if (mark === '-pass') {
+        passed.add(id)
+        delete bugs[id]
+      } else {
+        bugs[id] = said
+        passed.delete(id)
+      }
+    }
+  return { planned: [...planned].map(([id, title]) => ({ id, title })), passed: [...passed], bugs }
+}
+
+export const caseLineRule = (ids: string): string =>
+  `Write the case list first, before any test runs, one line on its own per case, exactly "[case:TC-001] one line: what the user does and what they should see"${ids}. While the tests run, write "[case-pass:TC-001]" when one passes and "[case-bug:TC-001] what went wrong, one line" when it found a bug. The app shows these lines while you work.`
+
+export type LineState = 'grey' | 'green' | 'red' | 'yellow' | 'not-a-bug'
+
+export interface Line {
+  id: string
+  title: string
+  state: LineState
+  note: string
+  bug: DevtestBug | null
+  // The run whose pictures belong to this line.
+  jobId: string | null
+  media: Media[]
+  fix: { job: string; stage: 'fixing' | 'pushed' | 'retesting' | 'retested' | 'failed'; commit: string; at: string } | null
+  added: boolean
+}
+
+const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '')
+const list = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value.filter((entry): entry is Record<string, unknown> => typeof entry === 'object' && entry !== null) : [])
+
+const isBusy = (job: Pick<PreviewJob, 'state'>) => job.state === 'queued' || job.state === 'running'
+
+// Each bug names its case; an older answer without it takes the failed cases in order.
+const bugsByCase = (result: Record<string, unknown> | null): Map<string, DevtestBug> => {
+  const report = parseDevtest(result)
+  const raw = list(result?.bugs).filter((entry) => text(entry.title) !== '')
+  const failed = (report?.cases ?? []).filter((entry) => !entry.passed).map((entry) => entry.id)
+  const found = new Map<string, DevtestBug>()
+  report?.bugs.forEach((bug, at) => {
+    const id = text(raw[at]?.case) || failed.find((candidate) => !found.has(candidate))
+    if (id && !found.has(id)) found.set(id, bug)
+  })
+  return found
+}
+
+export const fixCommitOf = (job: Pick<PreviewJob, 'state' | 'result'>): string => (job.state === 'done' && job.result?.pushed === true ? text(job.result.commit) : '')
+
+export const linesOf = (test: PreviewTest, jobs: readonly PreviewJob[]): Line[] => {
+  const byId = new Map(jobs.map((job) => [job.id, job]))
+  const runs = test.runs.flatMap((id) => byId.get(id) ?? [])
+  const lines = new Map<string, Line>()
+  const put = (id: string, change: Partial<Line> & { title?: string }) => {
+    const before = lines.get(id) ?? { id, title: change.title || id, state: 'grey' as const, note: '', bug: null, jobId: null, media: [], fix: null, added: false }
+    lines.set(id, { ...before, ...change, title: change.title || before.title })
+  }
+  for (const run of runs) {
+    const report = run.state === 'done' ? parseDevtest(run.result) : null
+    if (report) {
+      const bugs = bugsByCase(run.result)
+      for (const entry of report.cases) {
+        const bug = entry.passed ? null : (bugs.get(entry.id) ?? null)
+        put(entry.id, { title: entry.title, state: entry.passed ? 'green' : 'red', note: entry.passed ? entry.note : bug?.summary || entry.note, bug, jobId: run.id, media: bug ? bugMedia(bug) : entry.media })
+      }
+      continue
+    }
+    for (const planned of run.live?.planned ?? []) {
+      const passed = run.live?.passed.includes(planned.id)
+      const bug = run.live?.bugs[planned.id]
+      if (passed) put(planned.id, { title: planned.title, state: 'green', note: '', bug: null, jobId: run.id, media: [] })
+      else if (bug !== undefined) put(planned.id, { title: planned.title, state: 'red', note: bug, bug: null, jobId: run.id, media: [] })
+      else if (isBusy(run)) put(planned.id, { title: planned.title, state: 'grey', note: lines.has(planned.id) ? 'testing again' : 'not tested yet' })
+      else put(planned.id, { title: planned.title })
+    }
+  }
+  for (const added of test.added) if (!lines.has(added.id)) put(added.id, { title: added.title, state: 'grey', note: 'added · tested in the next run', added: true })
+  for (const fix of test.fixes) {
+    const line = lines.get(fix.case)
+    const job = byId.get(fix.job)
+    if (!line || !job) continue
+    const commit = fixCommitOf(job)
+    const doneAt = job.finishedAt ?? job.createdAt
+    const after = runs.find((run) => run.createdAt > doneAt && run.input.only?.split('\n').some((entry) => entry.startsWith(`${fix.case}:`)))
+    const bugAgain = after ? lines.get(fix.case) : null
+    if (isBusy(job)) put(fix.case, { state: 'yellow', note: 'fixing in this PR…', fix: { job: job.id, stage: 'fixing', commit: '', at: fix.at } })
+    else if (!commit) put(fix.case, { state: 'red', note: `The fix did not go through: ${text(job.result?.summary) || (job.answer ?? '').split('\n')[0] || 'no commit was pushed'}`.slice(0, 300), fix: { job: job.id, stage: 'failed', commit: '', at: fix.at } })
+    else if (!after) put(fix.case, { state: 'yellow', note: 'fix pushed · retesting when the preview updates', fix: { job: job.id, stage: 'pushed', commit, at: fix.at } })
+    else if (isBusy(after) && bugAgain?.state !== 'green' && bugAgain?.state !== 'red') put(fix.case, { state: 'yellow', note: 'retesting', fix: { job: job.id, stage: 'retesting', commit, at: fix.at } })
+    else put(fix.case, { fix: { job: job.id, stage: 'retested', commit, at: fix.at } })
+  }
+  for (const id of test.notBug) {
+    const line = lines.get(id)
+    if (line?.state === 'red') put(id, { state: 'not-a-bug', note: 'marked Not a bug' })
+  }
+  return [...lines.values()].filter((line) => !test.removed.includes(line.id))
+}
+
+export const isWorking = (test: PreviewTest, jobs: readonly PreviewJob[]): boolean => {
+  const ids = new Set([...test.runs, ...test.fixes.map((fix) => fix.job)])
+  return jobs.some((job) => ids.has(job.id) && isBusy(job))
+}
+
+export const mergeEnabled = (lines: readonly Line[], working: boolean): boolean => !working && lines.length > 0 && lines.every((line) => line.state === 'green' || line.state === 'not-a-bug')
+
+export const scoreOf = (lines: readonly Line[]): string => {
+  if (lines.length === 0) return ''
+  const count = (state: LineState) => lines.filter((line) => line.state === state).length
+  const bugs = count('red')
+  return [`${count('green')} of ${lines.length} pass`, bugs > 0 ? `${bugs} bug${bugs === 1 ? '' : 's'}` : '', count('yellow') > 0 ? `${count('yellow')} retesting` : '', count('not-a-bug') > 0 ? `${count('not-a-bug')} not a bug` : ''].filter(Boolean).join(' · ')
+}
+
+export const PREVIEW_TEST: JobKind = 'preview-test'
+export const PREVIEW_FIX: JobKind = 'preview-fix'
+
+export const previewSubject = (pr: string): string => `preview:${pr}`
+
+const caseList = (lines: readonly { id: string; title: string }[]) => lines.map((line) => `${line.id}: ${line.title}`).join('\n')
+
+// What a run is told: the PR, its preview, and what you changed in the list since.
+export const runRequest = (test: PreviewTest, sha: string, lines: readonly Line[] = [], only: readonly Line[] | null = null): JobRequest => ({
+  kind: PREVIEW_TEST,
+  subject: previewSubject(test.pr),
+  input: {
+    pr: test.pr,
+    number: String(test.number),
+    title: test.title,
+    branch: test.branch,
+    sha,
+    url: test.url,
+    prTicket: test.prTicket,
+    ...(only ? { only: caseList([...only, ...test.added.filter((added) => !lines.some((line) => line.id === added.id && !line.added))]) } : test.added.length > 0 ? { also: caseList(test.added) } : {}),
+    ...(test.removed.length > 0 ? { skip: test.removed.join(', ') } : {}),
+  },
+})
+
+// The one automatic step: after a fix you clicked is pushed and the preview runs a newer commit, the fixed lines and the green ones run again.
+// It only ever asks for a preview dev test; feature E2E never starts by itself.
+export const retestRequest = (test: PreviewTest, jobs: readonly PreviewJob[], preview: { state: PreviewState; headSha: string }): JobRequest | null => {
+  if (test.phase !== 'testing' || isWorking(test, jobs)) return null
+  if (preview.state !== 'current' || preview.headSha === test.testedSha) return null
+  const lines = linesOf(test, jobs)
+  const waiting = lines.filter((line) => line.fix?.stage === 'pushed')
+  if (waiting.length === 0) return null
+  const green = lines.filter((line) => line.state === 'green')
+  return runRequest(test, preview.headSha, lines, [...waiting, ...green])
+}
+
+export interface FixInput {
+  test: PreviewTest
+  line: Line
+  context: string
+  pushTool: string
+}
+
+export const fixRequest = ({ test, line, context, pushTool }: FixInput): JobRequest => ({
+  kind: PREVIEW_FIX,
+  subject: `preview-fix:${test.pr}:${line.id}`,
+  input: { pr: test.pr, number: String(test.number), branch: test.branch, prTicket: test.prTicket, case: line.id, title: line.title, bug: context, pushTool, ...(line.jobId ? { from: line.jobId } : {}) },
+})
+
+// Fixes of one PR push to one branch, so they wait for each other.
+export const previewLaneOf = (job: { kind: string; subject: string; input: Record<string, string> }): string | null => (job.kind === PREVIEW_FIX ? `preview-fix:${job.input.pr ?? job.subject}` : null)
+
+export const reviewCommentOf = (line: Line): string =>
+  [`Found by the dev test on the preview: ${line.title}`, line.bug?.actual && `What happens: ${line.bug.actual}`, line.bug?.expected && `Expected: ${line.bug.expected}`, !line.bug && line.note].filter(Boolean).join('\n')
+
+export const nextAddedId = (test: Pick<PreviewTest, 'added'>): string => `A${test.added.reduce((most, added) => Math.max(most, Number(added.id.slice(1)) || 0), 0) + 1}`
