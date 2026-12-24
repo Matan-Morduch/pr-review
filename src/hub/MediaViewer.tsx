@@ -42,7 +42,8 @@ export const MediaStrip = ({ jobId, media, limit = 6 }: { jobId: string; media: 
   )
 }
 
-export const Lightbox = ({ jobId, media, start, onClose }: { jobId: string; media: Media[]; start: number; onClose: () => void }) => {
+// A picture may name its own job, so one viewer can flip through the pictures of several runs.
+export const Lightbox = ({ jobId, media, start, onClose }: { jobId: string; media: (Media & { jobId?: string })[]; start: number; onClose: () => void }) => {
   const [at, setAt] = useState(start)
   const current = media[Math.min(at, media.length - 1)]
   useEffect(() => {
@@ -58,11 +59,12 @@ export const Lightbox = ({ jobId, media, start, onClose }: { jobId: string; medi
     return () => document.removeEventListener('keydown', onKey, true)
   }, [media.length, onClose])
   if (!current) return null
+  const job = current.jobId ?? jobId
   return (
     <div className="lightbox" role="dialog" aria-modal="true" aria-label="Pictures and videos" onClick={onClose}>
       <div className="lightbox-body" onClick={(event) => event.stopPropagation()}>
         <div className="lightbox-media">
-          {isVideo(current.file) ? <video key={current.file} src={mediaUrl(jobId, current.file)} controls autoPlay /> : <img src={mediaUrl(jobId, current.file)} alt={current.caption || current.file} />}
+          {isVideo(current.file) ? <video key={`${job}/${current.file}`} src={mediaUrl(job, current.file)} controls autoPlay /> : <img src={mediaUrl(job, current.file)} alt={current.caption || current.file} />}
         </div>
         <div className="lightbox-foot">
           <button className="btn" disabled={at === 0} data-repeat onClick={() => setAt(at - 1)} aria-label="Previous">

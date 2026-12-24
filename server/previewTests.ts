@@ -40,6 +40,7 @@ import {
   skipBackendCheck,
   tokenCheck,
   waitingSinceAfter,
+  withFoundMedia,
 } from '../src/hub/previewTest.ts'
 import { parseFixAnswer } from '../src/hub/mergeDecision.ts'
 import { formatPrRef, type PrRef } from '../src/lib/prRef.ts'
@@ -47,6 +48,7 @@ import { currentRun, type OnFinish } from './claude.ts'
 import { githubRest, loadHub } from './hub.ts'
 import { addJob, allJobs, jobTexts, pump, stopJob } from './jobs.ts'
 import { allMachines, isDown, type Machine, machineOfProject } from './machines.ts'
+import { mediaFilesOf } from './media.ts'
 import { fixConflictsFor } from './mergeQueue.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { registerTimer } from './timers.ts'
@@ -367,7 +369,9 @@ export const viewOf = async (ref: PrRef) => {
   const base = { offered: offersPreviewTest(repoOf(ref), comment), url: comment?.url ?? null }
   if (!test) return { ...base, test: null, lines: [], removed: [], working: false, mergeEnabled: false, score: '', runs: [], conflictFix: null }
   const jobs = await jobsOf(test)
-  const lines = linesOf(test, jobs)
+  const finished = jobs.filter((job) => test.runs.includes(job.id) && job.state === 'done')
+  const found = Object.fromEntries(await Promise.all(finished.map(async (job) => [job.id, await mediaFilesOf(job.id)] as const)))
+  const lines = withFoundMedia(linesOf(test, jobs), found)
   const every = linesOf({ ...test, removed: [] }, jobs)
   const resolving = conflictRunning(test.conflictFix)
   const working = isWorking(test, jobs) || test.phase === 'checking' || (test.phase === 'waiting' && !blockedByConflict(test)) || resolving

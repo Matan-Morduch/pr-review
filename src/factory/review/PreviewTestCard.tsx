@@ -4,11 +4,12 @@ import { AskAboutBug } from '../../hub/AskAboutBug'
 import { bugContext } from '../../hub/devtest'
 import type { JobRequest } from '../../hub/jobs'
 import { MediaStrip } from '../../hub/MediaViewer'
-import { blockedByConflict, CHECK_LABEL, type Check, type ConflictFixShown, type Line, phaseWords, type PreviewTest, reviewCommentOf } from '../../hub/previewTest'
+import { blockedByConflict, CHECK_LABEL, type Check, type ConflictFixShown, galleryOf, type Line, phaseWords, type PreviewTest, reviewCommentOf } from '../../hub/previewTest'
 import { closeDraft, draftId, draftText, openDraft, writeDraft } from '../../lib/drafts'
 import { useTopic } from '../../lib/stream/useTopic'
 import { call } from '../shell/api'
 import { Btn, LinkBtn, Mark } from '../ui/kit'
+import { PreviewPictures } from './PreviewPictures'
 import './previewTest.css'
 
 export interface PreviewView {
@@ -108,6 +109,12 @@ const LineRow = ({ line, test, working, control, onAddToReview, asked }: LinePro
   const review = reviewCommentOf(line)
   const bug = line.state === 'red'
   const context = line.bug && line.jobId ? bugContext(line.bug, line.jobId) : `${line.title}: ${line.note}`
+  const pictures = line.jobId && line.media.length > 0 && (
+    <>
+      <b>Pictures ({line.media.length})</b>
+      <MediaStrip jobId={line.jobId} media={line.media} />
+    </>
+  )
   return (
     <details className={`pt-line ${line.state}`} open={bug && line.fix?.stage === 'failed' ? true : undefined}>
       <summary>
@@ -127,12 +134,7 @@ const LineRow = ({ line, test, working, control, onAddToReview, asked }: LinePro
                 <b>Expected:</b> {line.bug.expected}
               </p>
             )}
-            {line.jobId && line.media.length > 0 && (
-              <>
-                <b>Pictures ({line.media.length})</b>
-                <MediaStrip jobId={line.jobId} media={line.media} />
-              </>
-            )}
+            {pictures}
             {line.fix?.stage === 'failed' && <p className="pt-warn">{line.note}</p>}
             <div className="pt-buttons">
               <Btn look="ghost" onClick={() => setAsking((open) => !open)}>
@@ -181,6 +183,7 @@ const LineRow = ({ line, test, working, control, onAddToReview, asked }: LinePro
           </div>
         )}
         {line.state === 'grey' && line.note && <p>{line.note}</p>}
+        {!bug && pictures}
         <div className="pt-buttons">
           <Btn look="ghost" onClick={() => act({ act: 'remove' })} title="It is left out of the next run">
             Remove this line
@@ -295,6 +298,7 @@ export const PreviewTestCard = ({ refKey, control, mine, onMerge, onStart, appro
         </ul>
       )}
       {last?.failure && !view.working && <p className="pt-warn">The run failed: {last.failure}</p>}
+      <PreviewPictures pictures={galleryOf(view.lines)} />
       {view.lines.length === 0 && view.working && test.phase === 'testing' && <p className="sf-muted">Claude is writing the list of what it tests…</p>}
       {view.lines.length > 0 && (
         <div className="pt-list" role="list" aria-label="What it tests">

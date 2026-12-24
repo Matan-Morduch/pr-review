@@ -1,4 +1,4 @@
-import { type DevtestBug, type Media, bugMedia, parseDevtest } from './devtest'
+import { type DevtestBug, type Media, bugMedia, parseDevtest, safeMediaFile } from './devtest'
 import { treeRows } from './hub'
 import type { JobKind, JobRequest } from './jobs'
 import type { FixAnswer } from './mergeDecision'
@@ -337,7 +337,7 @@ export const linesOf = (test: PreviewTest, jobs: readonly PreviewJob[]): Line[] 
           continue
         }
         const bug = entry.passed ? null : (bugs.get(entry.id) ?? null)
-        put(entry.id, { title: entry.title, state: entry.passed ? 'green' : 'red', note: entry.passed ? entry.note : bug?.summary || entry.note, bug, jobId: run.id, media: bug ? bugMedia(bug) : entry.media })
+        put(entry.id, { title: entry.title, state: entry.passed ? 'green' : 'red', note: entry.passed ? entry.note : bug?.summary || entry.note, bug, jobId: run.id, media: uniqueMedia([...(bug ? bugMedia(bug) : []), ...entry.media]) })
       }
       continue
     }
@@ -373,6 +373,32 @@ export const linesOf = (test: PreviewTest, jobs: readonly PreviewJob[]): Line[] 
   }
   return [...lines.values()].filter((line) => !test.removed.includes(line.id))
 }
+
+const uniqueMedia = (media: readonly Media[]): Media[] => media.filter((entry, at) => media.findIndex((other) => other.file === entry.file) === at)
+
+const namedFor = (id: string, file: string) => file.toLowerCase().startsWith(id.toLowerCase()) && /^[-_.]/.test(file.slice(id.length))
+
+// Pictures the run saved in its folder under a case's id but did not list in its answer still belong to that case's line.
+export const withFoundMedia = (lines: readonly Line[], found: Readonly<Record<string, readonly string[]>>): Line[] =>
+  lines.map((line) => {
+    const files = line.jobId && line.state !== 'grey' ? (found[line.jobId] ?? []) : []
+    const extra = files.filter((file) => safeMediaFile(file) && namedFor(line.id, file) && !line.media.some((media) => media.file === file))
+    return extra.length > 0 ? { ...line, media: [...line.media, ...extra.map((file) => ({ file, caption: '' }))] } : line
+  })
+
+export interface GalleryPicture {
+  jobId: string
+  file: string
+  caption: string
+  line: string
+  state: LineState
+}
+
+// Every picture of the run in one place, in list order, each saying which line it proves.
+export const galleryOf = (lines: readonly Line[]): GalleryPicture[] =>
+  lines.flatMap((line) =>
+    line.jobId ? line.media.map((media) => ({ jobId: line.jobId as string, file: media.file, caption: `${line.id} · ${line.title}${media.caption ? `: ${media.caption}` : ''}`, line: line.id, state: line.state })) : [],
+  )
 
 export const canMarkNotBug = (line: Pick<Line, 'state'>): boolean => line.state === 'red' || line.state === 'setup'
 
