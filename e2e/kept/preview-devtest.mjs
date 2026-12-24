@@ -33,6 +33,7 @@ answers([
   { match: 'Fix one bug that the dev test found on the preview of pull request #15416', text: json('Fixed and pushed.', { pushed: true, commit: '8be01d4'.padEnd(40, 'd'), summary: 'The row menu hides Delete for a pending contact.', tested: 'yarn jest ContactsList', worktree: '/home/x/pr-review-work/preview-fix/pr-15416' }), push: { number: 15416, name: 'fix-tc-003', files: frontend('RowMenu') }, delayMs: 500 },
   { match: 'This is a retest after a fix.*pull request #15416|pull request #15416.*This is a retest after a fix', tools: [{ text: caseLines([CASES[2], CASES[1]]) }], stepMs: 200, delayMs: 3000, text: json('All green.', { branch: 'devtest/preview-15416', runUrl: 'https://github.com/anchor-g/playwright-e2e/actions/runs/2', video: '', passed: 2, failed: 0, reachable: true, cases: [{ ...CASES[2], passed: true, note: '' }, CASES[1]], bugs: [], questions: [], setup: '' }) },
   { match: 'Dev test pull request #15416', tools: [{ text: `Reading the diff.\n${caseLines(CASES)}` }, { text: '[case-pass:TC-001]' }], stepMs: 300, delayMs: 5000, text: json('One bug.', { branch: 'devtest/preview-15416', runUrl: 'https://github.com/anchor-g/playwright-e2e/actions/runs/1', video: '', passed: 2, failed: 1, reachable: true, cases: CASES, bugs: [BUG], questions: [], setup: 'QA Vendor 4411' }) },
+  { match: 'Dev test pull request #15430', text: json('All green.', { branch: 'devtest/preview-15430', runUrl: '', video: '', passed: 1, failed: 0, reachable: true, cases: [{ id: 'TC-001', title: 'Roles column shows Owner', passed: true, note: '' }], bugs: [], questions: [], setup: '' }) },
   { match: 'Dev test pull request #15417', text: json('One bug.', { branch: 'devtest/preview-15417', runUrl: '', video: '', passed: 0, failed: 1, reachable: true, cases: [{ id: 'TC-001', title: 'Resend shows a toast', passed: false, note: 'no toast' }], bugs: [{ case: 'TC-001', title: 'No toast after resend', summary: 'Resending shows nothing.', area: 'frontend', sure: true, steps: [], actual: 'Nothing happens', why: '', expected: 'An Invitation sent toast', dev: '', media: [] }], questions: [], setup: '' }) },
 ])
 
@@ -201,6 +202,39 @@ await scene('Test anyway on your own PR starts it with the backend not merged, a
   await until('it started', async () => (await view(15420)).test.phase === 'testing', 20_000)
   await see('Backend check skipped by you', card)
   is((await view(15420)).test.checks.find((check) => check.name === 'backend').skipped, true, 'the backend check kept on the run as skipped')
+})
+
+await scene('A PR with merge conflicts gets no preview build: the card says so at once, and starts by itself once rebased', async () => {
+  const OLD = 'c78cd03'.padEnd(40, '1')
+  const CONFLICTED = '24f87f2'.padEnd(40, '2')
+  const REBASED = 'a9b8c7d'.padEnd(40, '3')
+  const earlier = new Date(Date.now() - 3 * 86_400_000).toISOString()
+  changeWorld((world) => {
+    Object.assign(world.prs.find((pr) => pr.number === 15400), { state: 'MERGED', mergedAt: new Date().toISOString() })
+    world.prs.push({ repo: 'anchor-g/mono', number: 15430, title: 'F5 roles column [ANCR-5737]', state: 'OPEN', draft: true, base: 'master', head: 'ancr-5737-f5-roles-column', sha: CONFLICTED, files: frontend('RolesColumn'), checks: null, mergeable: 'CONFLICTING', comments: [comment(15430)], previewRuns: [{ sha: OLD, status: 'completed', conclusion: 'success', at: earlier }] })
+    world.tickets.find((candidate) => candidate.id === 'ANCR-5737').prs.push('anchor-g/mono#15430')
+  })
+  await api('/hub?fresh=1')
+  await go('/?pr=15430')
+  await card.getByRole('button', { name: 'Approve · test on preview' }).click()
+  await card.getByText('Blocked: merge conflicts').waitFor({ timeout: 20_000 })
+  await see("#15430 has merge conflicts with master, so GitHub won't build a preview of 24f87f2. The live preview is c78cd03. Rebase and push", card)
+  is(await card.getByText('Waiting for the preview').count(), 0, 'Waiting for the preview while it has conflicts')
+  await card.getByRole('button', { name: 'Check again' }).waitFor()
+  is((await view(15430)).test.phase, 'waiting', 'phase: still watched for a rebased commit')
+  is((await view(15430)).working, false, 'working while it has conflicts')
+  await tick('preview-tests')
+  await page.waitForTimeout(1000)
+  is((await view(15430)).test.runs.length, 0, 'runs while it has conflicts')
+  changeWorld((world) => Object.assign(world.prs.find((pr) => pr.number === 15430), { sha: REBASED, mergeable: 'MERGEABLE', previewRuns: [{ sha: OLD, status: 'completed', conclusion: 'success', at: earlier }, { sha: REBASED, status: 'in_progress', conclusion: null, at: new Date().toISOString() }] }))
+  await tick('preview-tests')
+  await see('Waiting for the preview to build a9b8c7d. The live preview is c78cd03.', card)
+  await card.getByText('Blocked: merge conflicts').waitFor({ state: 'detached' })
+  changeWorld((world) => Object.assign(world.prs.find((pr) => pr.number === 15430), { previewRuns: [{ sha: REBASED, status: 'completed', conclusion: 'success', at: new Date().toISOString() }] }))
+  await tick('preview-tests')
+  await until('it started by itself on the rebased commit', async () => (await view(15430)).test.phase === 'testing', 20_000)
+  is((await view(15430)).test.testedSha, REBASED, 'tested commit')
+  await line('Roles column shows Owner').waitFor({ timeout: 30_000 })
 })
 
 await finish()

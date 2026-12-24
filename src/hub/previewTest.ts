@@ -41,6 +41,7 @@ export interface Check {
   text: string
   // Your Test anyway: the check failed and you started it all the same.
   skipped?: boolean
+  conflict?: boolean
 }
 
 export const CHECK_LABEL: Record<CheckName, string> = { backend: 'Backend merged', preview: 'Preview is current', reachable: 'Preview reachable' }
@@ -107,13 +108,49 @@ export const PREVIEW_WAIT_MS = 30 * 60_000
 
 const short = (sha: string) => sha.slice(0, 7)
 
-export const previewDecision = (state: PreviewState, sha: string, waitingSince: string | null, now: number): { do: 'start' | 'wait' | 'block'; check: Check } => {
-  if (state === 'current') return { do: 'start', check: { name: 'preview', ok: true, text: `The preview runs ${short(sha)}` } }
-  if (state === 'failed') return { do: 'block', check: { name: 'preview', ok: false, text: `The preview build of ${short(sha)} failed` } }
-  const since = waitingSince ? Date.parse(waitingSince) : now
-  if (now - since >= PREVIEW_WAIT_MS) return { do: 'block', check: { name: 'preview', ok: false, text: `The preview did not run ${short(sha)} within ${PREVIEW_WAIT_MS / 60_000} min` } }
-  return { do: 'wait', check: { name: 'preview', ok: false, text: state === 'building' ? `Waiting for the preview to build ${short(sha)}` : `Waiting for the preview build of ${short(sha)} to start` } }
+export type Mergeable = 'clean' | 'conflicting' | 'unknown'
+
+// GitHub REST: mergeable is null while GitHub still works it out.
+export const mergeableOf = (pr: { mergeable?: boolean | null; mergeable_state?: string | null }): Mergeable =>
+  pr.mergeable === false || pr.mergeable_state === 'dirty' ? 'conflicting' : pr.mergeable === true ? 'clean' : 'unknown'
+
+// The commit the preview shows now: the newest successful build of another commit.
+export const liveShaOf = (runs: readonly PreviewRun[], headSha: string): string | null =>
+  runs
+    .filter((run) => run.head_sha !== headSha && run.status === 'completed' && run.conclusion === 'success')
+    .sort((left, right) => right.created_at.localeCompare(left.created_at))[0]?.head_sha ?? null
+
+export interface PrFacts {
+  number: number
+  base: string
+  mergeable: Mergeable
+  liveSha: string | null
 }
+
+// GitHub runs no pull_request workflow while a PR has merge conflicts, so its head commit never gets a preview build.
+export const previewDecision = (state: PreviewState, sha: string, waitingSince: string | null, now: number, pr: PrFacts | null = null): { do: 'start' | 'wait' | 'block'; check: Check } => {
+  if (state === 'current') return { do: 'start', check: { name: 'preview', ok: true, text: `The preview runs ${short(sha)}` } }
+  const live = pr?.liveSha && pr.liveSha !== sha ? `. The live preview is ${short(pr.liveSha)}.` : ''
+  if (state === 'failed') return { do: 'block', check: { name: 'preview', ok: false, text: `The preview build of ${short(sha)} failed${live}` } }
+  if (state === 'missing' && pr?.mergeable === 'conflicting')
+    return { do: 'wait', check: { name: 'preview', ok: false, conflict: true, text: `#${pr.number} has merge conflicts with ${pr.base}, so GitHub won't build a preview of ${short(sha)}${live || '.'} Rebase and push; the test starts by itself once the preview is built.` } }
+  const since = waitingSince ? Date.parse(waitingSince) : now
+  if (now - since >= PREVIEW_WAIT_MS) return { do: 'block', check: { name: 'preview', ok: false, text: `The preview did not run ${short(sha)} within ${PREVIEW_WAIT_MS / 60_000} min${live}` } }
+  return { do: 'wait', check: { name: 'preview', ok: false, text: `${state === 'building' ? `Waiting for the preview to build ${short(sha)}` : `Waiting for the preview build of ${short(sha)} to start`}${live}` } }
+}
+
+const isConflict = (checks: readonly Check[]) => checks.some((check) => check.name === 'preview' && check.conflict === true)
+
+// The wait for the preview counts from when the conflict was gone, not from your click.
+export const waitingSinceAfter = (before: readonly Check[], preview: Check, waitingSince: string | null, now: number): string | null =>
+  isConflict(before) && !preview.conflict ? new Date(now).toISOString() : waitingSince
+
+// Still watched, so a rebased head commit starts it by itself, but nothing moves until you rebase.
+export const blockedByConflict = (test: Pick<PreviewTest, 'phase' | 'checks'>): boolean => test.phase === 'waiting' && isConflict(test.checks)
+
+const PHASE_WORDS: Record<PreviewTest['phase'], string> = { checking: 'Checking before it starts', waiting: 'Waiting for the preview', blocked: 'Did not start', testing: '', stopped: 'Stopped' }
+
+export const phaseWords = (test: Pick<PreviewTest, 'phase' | 'checks'>): string => (blockedByConflict(test) ? 'Blocked: merge conflicts' : PHASE_WORDS[test.phase])
 
 // A plain GET of the preview from the machine the test runs on, before anything starts.
 export const reachCheck = (machine: string, answer: { ok: boolean; detail?: string } | null): Check =>
