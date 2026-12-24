@@ -78,6 +78,10 @@ export const serveMedia = (req: IncomingMessage, res: ServerResponse, id: string
   })
 }
 
+// The pictures a finished job brought back, by file name: read only, so a page can show the ones its answer did not name.
+export const mediaFilesOf = async (id: string): Promise<string[]> =>
+  JOB_ID.test(id) ? (await readdir(path.join(MEDIA_DIR, id)).catch(() => [] as string[])).filter((file) => safeMediaFile(file) !== '') : []
+
 export const dropOldMedia = async (now: number = Date.now()): Promise<void> => {
   const entries = await readdir(MEDIA_DIR).catch(() => [] as string[])
   for (const entry of entries) {

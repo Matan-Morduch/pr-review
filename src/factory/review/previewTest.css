@@ -11,6 +11,7 @@
 .pt-conflict-fix { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-8); margin-left: var(--sp-8); }
 .pt-conflict-fix em { font-style: normal; color: var(--text); }
 .pt-conflict-fix em.pt-warn { color: var(--red); }
+.pt-gallery { display: grid; gap: var(--sp-4); font-size: var(--text-small); }
 .pt-list { border-top: 1px solid var(--line); }
 .pt-line { border-bottom: 1px solid var(--line); }
 .pt-line summary { display: flex; gap: var(--sp-8); align-items: center; padding: var(--sp-8) var(--sp-4); min-height: 44px; cursor: pointer; list-style: none; }

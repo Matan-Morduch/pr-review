@@ -40,6 +40,7 @@ answers([
   { match: 'Dev test pull request #15430', text: json('All green.', { branch: 'devtest/preview-15430', runUrl: '', video: '', passed: 1, failed: 0, reachable: true, cases: [{ id: 'TC-001', title: 'Roles column shows Owner', passed: true, note: '' }], bugs: [], questions: [], setup: '' }) },
   { match: 'could not be tested because of a setup problem.*pull request #15433|pull request #15433.*could not be tested because of a setup problem', tools: [{ text: '[case:TC-001] Flags CRM_TEAM_CONTACTS_SYNC_UI and CRM_TEAM_CONTACTS_SYNC are on for the test vendor' }], stepMs: 200, delayMs: 1500, text: json('All green.', { branch: '', runUrl: '', video: '', passed: 1, failed: 0, reachable: true, cases: [{ id: 'TC-001', title: 'Flags CRM_TEAM_CONTACTS_SYNC_UI and CRM_TEAM_CONTACTS_SYNC are on for the test vendor', passed: true, note: 'Opened for QA Vendor 4411' }], bugs: [], questions: [], setup: '' }) },
   { match: 'Dev test pull request #15433', tools: [{ text: '[case:TC-001] Flags CRM_TEAM_CONTACTS_SYNC_UI and CRM_TEAM_CONTACTS_SYNC are on for the test vendor\n[case:TC-002] Sync shows the team contacts\n[case-setup:TC-001] no Backoffice token on this machine' }], stepMs: 200, delayMs: 1500, text: json('One setup problem.', { branch: '', runUrl: '', video: '', passed: 1, failed: 1, reachable: true, cases: [{ id: 'TC-001', title: 'Flags CRM_TEAM_CONTACTS_SYNC_UI and CRM_TEAM_CONTACTS_SYNC are on for the test vendor', passed: false, kind: 'setup', note: 'The UI flag has no record on demo and opening it needs a Backoffice token this machine lacks.' }, { id: 'TC-002', title: 'Sync shows the team contacts', passed: true, note: '' }], bugs: [], questions: [], setup: '' }) },
+  { match: 'Dev test pull request #15434', tools: [{ text: '[case:TC-001] Flag CRM_ROLES_TOOLTIP is on for the test vendor\n[case:TC-002] Owner row shows the roles tooltip' }], stepMs: 200, delayMs: 1500, text: json('All green.', { branch: '', runUrl: '', video: '', passed: 2, failed: 0, reachable: true, cases: [{ id: 'TC-001', title: 'Flag CRM_ROLES_TOOLTIP is on for the test vendor', passed: true, note: '', media: [{ file: 'tc-001-flag.png', caption: 'Dashboard with the flag on' }] }, { id: 'TC-002', title: 'Owner row shows the roles tooltip', passed: true, note: '', media: [{ file: 'tc-002-tooltip.png', caption: 'Tooltip open on the Owner row' }] }], bugs: [], questions: [], setup: '' }) },
   { match: 'Dev test pull request #15417', text: json('One bug.', { branch: 'devtest/preview-15417', runUrl: '', video: '', passed: 0, failed: 1, reachable: true, cases: [{ id: 'TC-001', title: 'Resend shows a toast', passed: false, note: 'no toast' }], bugs: [{ case: 'TC-001', title: 'No toast after resend', summary: 'Resending shows nothing.', area: 'frontend', sure: true, steps: [], actual: 'Nothing happens', why: '', expected: 'An Invitation sent toast', dev: '', media: [] }], questions: [], setup: '' }) },
 ])
 
@@ -339,6 +340,42 @@ await scene('A setup problem is not a bug: it says what is missing, offers Retes
   await see('2 of 2 pass', card)
   await until('Merge enabled', async () => !(await merge.isDisabled()))
   is(outward().filter((entry) => entry.to === 'claude' && /Fix one bug that the dev test found on the preview of pull request #15433/.test(entry.prompt)).length, 0, 'fix runs for a setup problem')
+})
+
+const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+
+await scene('A passing run shows its pictures under every green line and all of them in one gallery on top', async () => {
+  changeWorld((world) => {
+    world.prs.push({ repo: 'anchor-g/mono', number: 15434, title: 'F9 roles tooltip [ANCR-5737]', state: 'OPEN', draft: true, base: 'master', head: 'ancr-5737-f9-tooltip', sha: 'f9'.padEnd(40, '7'), files: frontend('RolesTooltip'), checks: 'SUCCESS', comments: [comment(15434)], previewRuns: [{ sha: 'f9'.padEnd(40, '7'), status: 'completed', conclusion: 'success' }] })
+    world.tickets.find((candidate) => candidate.id === 'ANCR-5737').prs.push('anchor-g/mono#15434')
+  })
+  await api('/hub?fresh=1')
+  await go('/?pr=15434')
+  await card.getByRole('button', { name: 'Approve · test on preview' }).click()
+  await until('the run finished green', async () => (await view(15434)).score === '2 of 2 pass' && !(await view(15434)).working, 40_000)
+  const asked = outward().filter((entry) => entry.to === 'claude' && /Dev test pull request #15434/.test(entry.prompt))
+  if (!asked[0]?.prompt.includes('Every case, passed or failed, gets at least one screenshot')) throw new Error('the prompt does not ask for a picture of every case')
+  const run = (await view(15434)).test.runs[0]
+  const folder = path.join(process.env.E2E_SANDBOX, 'data', 'media', run)
+  mkdirSync(folder, { recursive: true })
+  for (const file of ['tc-001-flag.png', 'tc-002-tooltip.png', 'tc-002-menu-open.png']) writeFileSync(path.join(folder, file), PIXEL)
+  await go('/?pr=15434')
+  const tooltip = line('Owner row shows the roles tooltip')
+  await until('green', async () => (await tooltip.getAttribute('class')) === 'pt-line green')
+  await tooltip.locator('summary').click()
+  await see('Pictures (2)', tooltip)
+  is(await tooltip.locator('.media-thumb img').count(), 2, 'pictures under the green line, the listed one and the one found by its case id')
+  await until('the pictures load', async () => (await tooltip.locator('.media-thumb img').evaluateAll((images) => images.every((image) => image.naturalWidth > 0))))
+  const gallery = card.getByLabel('Pictures of the changes')
+  await see('Pictures of the changes (3)', gallery)
+  is(await gallery.locator('.media-thumb').count(), 3, 'pictures in the gallery')
+  await gallery.locator('.media-thumb').nth(1).click()
+  const viewer = page.getByRole('dialog', { name: 'Pictures and videos' })
+  await see('TC-002 · Owner row shows the roles tooltip: Tooltip open on the Owner row', viewer)
+  await viewer.getByRole('button', { name: 'Next' }).click()
+  await see('TC-002 · Owner row shows the roles tooltip · 3 of 3', viewer)
+  await viewer.getByRole('button', { name: 'Close' }).click()
+  await viewer.waitFor({ state: 'detached' })
 })
 
 await finish()

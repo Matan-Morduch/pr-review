@@ -10,6 +10,7 @@ import {
   conflictFixOutcome,
   conflictFixShown,
   fixRequest,
+  galleryOf,
   isBackendChange,
   isWorking,
   lineRetestRequest,
@@ -34,6 +35,7 @@ import {
   skipBackendCheck,
   tokenCheck,
   waitingSinceAfter,
+  withFoundMedia,
 } from './previewTest'
 
 const NOW = Date.parse('2026-12-23T12:00:00.000Z')
@@ -337,6 +339,52 @@ describe('the automatic retest after a fix', () => {
   })
 })
 
+describe('pictures of every line, pass or fail', () => {
+  const PICTURED = {
+    ...REPORT,
+    cases: [
+      { ...REPORT.cases[0], media: [{ file: 'tc-001-dashboard.png', caption: 'Flag on' }] },
+      { ...REPORT.cases[1], media: [{ file: 'tc-002-step-1.png', caption: 'Pending badge' }, { file: 'tc-002-step-2.png', caption: 'Badge tooltip' }] },
+      REPORT.cases[2],
+      { ...REPORT.cases[3], media: [{ file: 'tc-004-final.png', caption: 'Row menu open' }] },
+    ],
+  }
+  it('a green line carries the pictures of its case', () => {
+    const lines = linesOf(test(), [job('r1', { result: PICTURED })])
+    expect(lines[1]).toMatchObject({ state: 'green', jobId: 'r1', media: [{ file: 'tc-002-step-1.png' }, { file: 'tc-002-step-2.png' }] })
+  })
+  it('a red line keeps the pictures of its bug and adds those of its case', () => {
+    const lines = linesOf(test(), [job('r1', { result: PICTURED })])
+    expect(lines[3].media.map((media) => media.file)).toEqual(['tc-004.png', 'tc-004-final.png'])
+  })
+  it('the run folder adds pictures named by case id that the answer did not list, once', () => {
+    const lines = withFoundMedia(linesOf(test(), [job('r1', { result: PICTURED })]), { r1: ['tc-002-step-1.png', 'tc-003-step-1.png', 'TC-003_menu.png', 'tc-0031.png', 'setup-client.png', 'tc-004.png', 'notes.txt'] })
+    expect(lines[1].media.map((media) => media.file)).toEqual(['tc-002-step-1.png', 'tc-002-step-2.png'])
+    expect(lines[2].media).toEqual([{ file: 'tc-003-step-1.png', caption: '' }, { file: 'TC-003_menu.png', caption: '' }])
+    expect(lines[3].media.map((media) => media.file)).toEqual(['tc-004.png', 'tc-004-final.png'])
+  })
+  it('a line still being tested, or of a run with no folder, gains nothing', () => {
+    const running = job('r1', { state: 'running', result: null, live: liveCases(['[case:TC-001] Flag is on']) })
+    expect(withFoundMedia(linesOf(test(), [running]), { r1: ['tc-001-a.png'] })[0].media).toEqual([])
+    expect(withFoundMedia(linesOf(test(), [job('r1')]), {})[0].media).toEqual([])
+  })
+  it('the gallery holds every picture of every line in list order, captioned with its line', () => {
+    const lines = linesOf(test({ removed: ['TC-001'] }), [job('r1', { result: PICTURED })])
+    expect(galleryOf(lines)).toEqual([
+      { jobId: 'r1', file: 'tc-002-step-1.png', caption: 'TC-002 · Pending badge on invited contacts: Pending badge', line: 'TC-002', state: 'green' },
+      { jobId: 'r1', file: 'tc-002-step-2.png', caption: 'TC-002 · Pending badge on invited contacts: Badge tooltip', line: 'TC-002', state: 'green' },
+      { jobId: 'r1', file: 'tc-004.png', caption: 'TC-004 · A pending contact cannot be deleted: The row menu', line: 'TC-004', state: 'red' },
+      { jobId: 'r1', file: 'tc-004-final.png', caption: 'TC-004 · A pending contact cannot be deleted: Row menu open', line: 'TC-004', state: 'red' },
+    ])
+  })
+  it('a picture with no caption is captioned with its line alone; lines of different runs keep their own run', () => {
+    const retest = job('r2', { createdAt: at(10), finishedAt: at(5), input: { sha: FIXED, only: 'TC-004: x' }, result: { ...REPORT, cases: [{ ...REPORT.cases[3], passed: true, note: '', media: [{ file: 'tc-004-after.png', caption: '' }] }], bugs: [] } })
+    const lines = linesOf(test({ runs: ['r1', 'r2'] }), [job('r1', { result: PICTURED }), retest])
+    expect(galleryOf(lines).filter((picture) => picture.line === 'TC-004')).toEqual([{ jobId: 'r2', file: 'tc-004-after.png', caption: 'TC-004 · A pending contact cannot be deleted', line: 'TC-004', state: 'green' }])
+    expect(galleryOf(lines)[0].jobId).toBe('r1')
+  })
+})
+
 describe('the jobs', () => {
   const asJob = (request: { kind: string; subject: string; input: Record<string, string> }): Job => ({ id: 'x', ticket: 'ANCR-2713', kind: request.kind as Job['kind'], subject: request.subject, input: request.input, state: 'queued', by: 'you', createdAt: at(1), startedAt: null, finishedAt: null, result: null, answer: null, seen: false })
   const settings = { fullstack: null, slackChannel: null, auto: false }
@@ -345,6 +393,11 @@ describe('the jobs', () => {
     for (const words of ['https://pr-15416.preview.anchor-hq.io, not demo', 'gh pr diff 15416', 'No plan approval gate', 'TC-001, is always: find the feature flag', '[case:TC-001]', 'Run Playwright locally on this machine only, never in CI', 'no push to playwright-e2e', 'BASE_URL=https://pr-15416.preview.anchor-hq.io and API_URL unset', 'tests/helpers/auth', 'never with a hardcoded demo URL', 'test-results', 'Never merge a pull request', 'anchor-demo.mjs', '"reachable"', '"case"'])
       expect([words, prompt.toLowerCase().includes(words.toLowerCase())]).toEqual([words, true])
     expect(prompt).not.toMatch(/base_url|gh workflow run/)
+  })
+  it('every case, pass or fail, gets a picture of its final screen named by its id', () => {
+    const prompt = jobPrompt(asJob(runRequest(test(), HEAD)), settings, '/home/m/.pr-review/anchor-demo.mjs')
+    for (const words of ['Every case, passed or failed, gets at least one screenshot', 'final state of the screen that proves it', 'tooltip or menu open', 'disabled', 'starts with its case id in lower case, such as tc-002-badge-tooltip.png', 'in "media" of that case', 'A failed case also keeps its video'])
+      expect([words, prompt.includes(words)]).toEqual([words, true])
   })
   it('the answer shape adds the case of each bug and whether the preview answered', () => {
     expect(previewShape(DEVTEST_SHAPE)).toContain('"reachable": true | false, "bugs": [{"case":')
