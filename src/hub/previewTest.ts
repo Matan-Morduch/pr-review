@@ -32,7 +32,6 @@ export const parsePreviewComment = (comments: readonly RawComment[], number: num
   return { url: previewUrlOf(number), updatedAt: found.updated_at ?? found.created_at ?? '' }
 }
 
-export const offersPreviewTest = (repo: string, comment: PreviewComment | null): boolean => repo.toLowerCase() === PREVIEW_REPO && comment !== null
 
 export type CheckName = 'backend' | 'preview' | 'reachable' | 'token'
 
@@ -57,10 +56,67 @@ export interface SiblingPr {
 }
 
 const BACKEND_PATH = /^(go|node-services)\//
-// Docs and tests under go/ or node-services/ never reach demo's backend: a frontend PR often carries the spec or a test.
-const NOT_RUNTIME = /(\.md$|_test\.go$|\.(test|spec)\.[cm]?[jt]sx?$)/
+// Docs, tests and the lint baseline under go/ or node-services/ never reach demo's backend: a frontend PR often carries the spec or a test.
+const NOT_RUNTIME = /(\.md$|_test\.go$|\.(test|spec)\.[cm]?[jt]sx?$|^go\/lint-ratchet\.json$)/
+const FRONTEND_PATH = /^packages\//
 
 export const isBackendChange = (files: readonly string[]): boolean => files.some((file) => BACKEND_PATH.test(file) && !NOT_RUNTIME.test(file))
+
+// The preview runs against demo's backend, so a PR with backend code of its own cannot be tested on it. files: null when GitHub did not say.
+export const offersPreviewTest = (repo: string, comment: PreviewComment | null, files: readonly string[] | null): boolean =>
+  repo.toLowerCase() === PREVIEW_REPO && comment !== null && files !== null && files.some((file) => FRONTEND_PATH.test(file)) && !isBackendChange(files)
+
+export type MergeStage = 'merging' | 'merged' | null
+
+// The same facts the status bar reads: only a queued merge is "Merging"; a stopped one gives the buttons back.
+export const mergeStageOf = (facts: { state: string; merge?: { state: string } | null }): MergeStage => (facts.state === 'merged' ? 'merged' : facts.merge?.state === 'queued' ? 'merging' : null)
+
+export interface CardActions {
+  edit: boolean
+  stopTest: boolean
+  testAgain: boolean
+  merge: 'button' | 'merging' | 'merged' | null
+}
+
+export const cardActionsOf = (input: { stage: MergeStage; offered: boolean; mine: boolean; working: boolean; phase: PreviewTest['phase']; conflict: boolean; yellow: boolean }): CardActions => {
+  const { stage, offered, working, phase } = input
+  if (stage === 'merged') return { edit: false, stopTest: false, testAgain: false, merge: 'merged' }
+  const open = stage === null && offered
+  return {
+    edit: open,
+    stopTest: working || phase === 'waiting',
+    testAgain: open && (phase === 'blocked' || input.conflict || phase === 'stopped' || (!working && phase === 'testing' && !input.yellow)),
+    merge: stage === 'merging' ? 'merging' : open && input.mine ? 'button' : null,
+  }
+}
+
+interface MergeFacts {
+  stage: MergeStage
+  tested: boolean
+  mergeEnabled: boolean
+  notGreen: number
+}
+
+const linesWord = (count: number) => `${count} ${count === 1 ? 'line' : 'lines'}`
+const QUEUE_LIKE_ANY = 'Merge anyway? It goes to the merge queue like any PR.'
+
+// You can always merge without the preview test, through the merge queue like any PR; with a test not all green the page asks first.
+export const untestedMergeOf = (facts: MergeFacts & { offered: boolean; mine: boolean }): { label: 'Merge without testing' | 'Merge anyway'; confirm: string | null } | null => {
+  if (facts.stage !== null || !facts.mine || !facts.offered) return null
+  if (!facts.tested) return { label: 'Merge without testing', confirm: null }
+  if (facts.mergeEnabled) return null
+  return { label: 'Merge anyway', confirm: `${facts.notGreen > 0 ? `${linesWord(facts.notGreen)} ${facts.notGreen === 1 ? 'is' : 'are'} not green.` : 'The preview test has not finished.'} ${QUEUE_LIKE_ANY}` }
+}
+
+export const mergeNoteOf = (facts: MergeFacts): string | null => {
+  if (facts.stage === null) return null
+  const verb = facts.stage === 'merging' ? 'Merging' : 'Merged'
+  if (!facts.tested) return `${verb} without the preview test`
+  if (facts.mergeEnabled) return null
+  return facts.notGreen > 0 ? `${verb} with ${linesWord(facts.notGreen)} not green` : `${verb} before the preview test finished`
+}
+
+export const notGreenOf = (lines: readonly Pick<Line, 'state'>[]): number => lines.filter((line) => line.state !== 'green' && line.state !== 'not-a-bug').length
 
 // The preview runs against demo's backend, so only an open PR of the same ticket can be missing there. A closed one was given up.
 // Only the ones before this PR in the project's order (the "PR n of m" of its page) count: that includes the PR it is stacked on, and leaves out the slices planned after it.

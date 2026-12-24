@@ -57,6 +57,20 @@ const until = async (what, check, ms = 30_000) => {
 }
 const view = (number) => api(`/preview-test?ref=${encodeURIComponent(`anchor-g/mono#${number}`)}`)
 const merge = card.getByRole('button', { name: 'Merge', exact: true })
+const bar = page.getByRole('region', { name: 'State of this PR' })
+page.on('dialog', (dialog) => {
+  throw new Error(`A browser dialog opened: ${dialog.message()}`)
+})
+// While it merges the card has no second Merge and nothing that changes the test.
+const frozen = async (what) => {
+  await card.getByText('Merging…', { exact: true }).waitFor({ timeout: 15_000 })
+  for (const name of ['Merge', 'Merge anyway', 'Merge without testing', 'Test again', 'Check again', 'Also test…', 'Fix it in this PR', 'Remove this line', 'Retest this line', 'Not a bug']) is(await card.getByRole('button', { name, exact: true }).count(), 0, `${name} ${what}`)
+}
+const stopMerging = async () => {
+  await bar.getByRole('button', { name: 'Stop merging' }).first().click()
+  await until('out of the queue', async () => !(await api('/merge-queue')).entries.some((entry) => entry.number === 15416 && entry.state === 'queued'), 15_000)
+  await card.getByText('Merging…', { exact: true }).waitFor({ state: 'detached' })
+}
 await api('/hub?fresh=1')
 
 await scene('A frontend PR with a preview offers Approve · test on preview instead of approve and merge', async () => {
@@ -137,6 +151,27 @@ await scene('The lines turn green and red; a red line opens to what went wrong, 
   is(await merge.isDisabled(), true, 'Merge with a bug open')
 })
 
+await scene('Merge anyway asks in the page first; while it merges the card says Merging… and offers nothing that changes the test; Stop merging gives it all back', async () => {
+  const anyway = card.getByRole('button', { name: 'Merge anyway', exact: true })
+  await anyway.click()
+  const ask = card.getByRole('group', { name: 'Merge anyway?' })
+  await see('1 line is not green. Merge anyway? It goes to the merge queue like any PR.', ask)
+  await ask.getByRole('button', { name: 'Cancel' }).click()
+  await ask.waitFor({ state: 'detached' })
+  is((await api('/merge-queue')).entries.filter((entry) => entry.number === 15416).length, 0, 'queued by Cancel')
+  await anyway.click()
+  await ask.getByRole('button', { name: 'Merge anyway' }).click()
+  await until('queued', async () => (await api('/merge-queue')).entries.some((entry) => entry.number === 15416 && entry.state === 'queued'), 15_000)
+  await frozen('while it merges')
+  await see('Merging with 1 line not green', card)
+  is(outward().filter((entry) => entry.to === 'github' && entry.action === 'merge').length, 0, 'merges by itself')
+  await stopMerging()
+  // The queue marked the draft ready; the rest of the flow merges it from a draft again.
+  changeWorld((world) => Object.assign(world.prs.find((pr) => pr.number === 15416), { draft: true }))
+  await merge.waitFor()
+  for (const name of ['Merge anyway', 'Also test…', 'Fix it in this PR']) await card.getByRole('button', { name, exact: true }).waitFor()
+})
+
 await scene('Also test… and Remove change the list for the next run', async () => {
   await card.getByRole('button', { name: 'Also test…' }).click()
   await card.getByLabel('Also test').fill('Layout at mobile width')
@@ -185,9 +220,63 @@ await scene('Once the preview runs the fix commit, the fixed line and the green 
 
 await scene('Merge is enabled when every line is green, and it is the merge queue on your click', async () => {
   await until('Merge enabled', async () => !(await merge.isDisabled()))
+  is(await card.getByRole('button', { name: 'Merge anyway', exact: true }).count(), 0, 'Merge anyway next to an enabled Merge')
   await merge.click()
   await until('queued', async () => (await api('/merge-queue')).entries.some((entry) => entry.number === 15416), 15_000)
   is(outward().filter((entry) => entry.to === 'github' && entry.action === 'merge').length, 0, 'merges by itself')
+  await frozen('after Merge')
+  is(await card.locator('.pt-merge-note').count(), 0, 'a note on a merge after a full pass')
+  await stopMerging()
+  await merge.waitFor()
+  await card.getByRole('button', { name: 'Test again' }).waitFor()
+})
+
+await scene('Merge without testing: always there on your PR, the plain merge queue, and the card says it merged untested', async () => {
+  changeWorld((world) => {
+    world.prs.push({ repo: 'anchor-g/mono', number: 15436, title: 'F10 contacts empty state [ANCR-5737]', state: 'OPEN', draft: true, base: 'master', head: 'ancr-5737-f10-empty', sha: 'fa'.padEnd(40, '1'), files: frontend('EmptyState'), checks: 'SUCCESS', mergeable: 'MERGEABLE', comments: [comment(15436)], previewRuns: [{ sha: 'fa'.padEnd(40, '1'), status: 'completed', conclusion: 'success' }] })
+    world.tickets.find((candidate) => candidate.id === 'ANCR-5737').prs.push('anchor-g/mono#15436')
+  })
+  await api('/hub?fresh=1')
+  await go('/?pr=15436')
+  await card.getByRole('button', { name: 'Approve · test on preview' }).waitFor()
+  const more = page.getByRole('button', { name: 'More about this PR' })
+  await more.click()
+  await page.locator('.sf-menu-list').getByRole('button', { name: /Approve & merge without preview test/ }).waitFor()
+  await more.click()
+  await card.getByRole('button', { name: 'Merge without testing' }).click()
+  await until('queued', async () => (await api('/merge-queue')).entries.some((entry) => entry.number === 15436), 15_000)
+  await card.getByText('Merging…', { exact: true }).waitFor({ timeout: 15_000 })
+  await see('Merging without the preview test', card)
+  for (const name of ['Approve · test on preview', 'Test on preview', 'Merge without testing']) is(await card.getByRole('button', { name, exact: true }).count(), 0, `${name} while it merges`)
+  is(outward().filter((entry) => entry.to === 'claude' && /Dev test pull request #15436/.test(entry.prompt)).length, 0, 'preview test runs')
+  await until('merged', async () => {
+    await tick('merge-queue')
+    return (await api('/merge-queue')).entries.some((entry) => entry.number === 15436 && entry.state === 'merged')
+  }, 30_000)
+  await card.getByText('Merged', { exact: true }).waitFor({ timeout: 20_000 })
+  await see('Merged without the preview test', card)
+  is(await card.getByRole('button').count(), 0, 'buttons on the card once merged')
+})
+
+await scene('A PR with backend code of its own gets no preview card and the normal approve and merge', async () => {
+  changeWorld((world) => {
+    world.prs.push({
+      repo: 'anchor-g/mono', number: 15437, title: 'Relationships: pending state end to end [ANCR-5737]', state: 'OPEN', draft: false, base: 'master', head: 'ancr-5737-mixed', sha: 'fb'.padEnd(40, '2'), checks: 'SUCCESS', comments: [comment(15437)], previewRuns: [{ sha: 'fb'.padEnd(40, '2'), status: 'completed', conclusion: 'success' }],
+      files: [...frontend('Relationships'), { path: 'go/servers/relationships/api/pending.go', status: 'modified', patch: '@@ -1,1 +1,2 @@\n package api\n+const pending = 1' }, { path: 'go/lint-ratchet.json', status: 'modified', patch: '@@ -1,1 +1,1 @@\n-{}\n+{}' }],
+    })
+    world.tickets.find((candidate) => candidate.id === 'ANCR-5737').prs.push('anchor-g/mono#15437')
+  })
+  await api('/hub?fresh=1')
+  is((await view(15437)).offered, false, 'the preview test offered on a PR with backend code')
+  await go('/?pr=15437')
+  const more = page.getByRole('button', { name: 'More about this PR' })
+  await more.click()
+  const menu = page.locator('.sf-menu-list')
+  await menu.getByRole('button', { name: /Approve and merge when ready/ }).waitFor()
+  is(await menu.getByRole('button', { name: /test on preview/i }).count(), 0, 'Test on preview in the menu')
+  await more.click()
+  await page.waitForTimeout(1000)
+  is(await card.count(), 0, 'the preview card')
 })
 
 await scene("A teammate's PR shows its bug with Add to my review instead of Fix", async () => {
@@ -298,7 +387,7 @@ await scene('Fix conflicts with Claude: the merge queue’s conflict fix merges 
   await until('it started by itself on the merged commit', async () => (await view(15431)).test.phase === 'testing', 20_000)
   is((await view(15431)).test.testedSha, pushed, 'tested commit')
   await line('Roles filter keeps Owner').waitFor({ timeout: 30_000 })
-  is(outward().filter((entry) => entry.to === 'github' && entry.action === 'merge').length, 0, 'merges by itself')
+  is(outward().filter((entry) => entry.to === 'github' && entry.action === 'merge' && entry.pr !== 'anchor-g/mono#15436').length, 0, 'merges by itself, other than your Merge without testing')
 })
 
 await scene('A conflict Claude cannot resolve safely says why on the line, and keeps Check again', async () => {

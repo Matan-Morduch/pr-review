@@ -15,6 +15,7 @@ import { OrderHistory } from './components/OrderHistory'
 import { prFactsOf } from './factory/prFacts'
 import { PreReviewNote, usePreReview } from './factory/review/PreReviewNote'
 import { PreviewTestCard, usePreviewTest } from './factory/review/PreviewTestCard'
+import { mergeStageOf } from './hub/previewTest'
 import { StepTagLine } from './factory/review/StepTags'
 import { useSteps } from './factory/review/useSteps'
 import { fullScreenParts } from './lib/fullScreen'
@@ -1409,6 +1410,7 @@ export const App = () => {
     prIsOpen
       ? [
           ...(previewOffered && !mergeQueued ? [item('preview-test', isApproved ? 'Test on preview' : 'Approve · test on preview', testOnPreview, { hint: 'Checks the backend and the preview, then dev tests this PR on its preview. It never merges: Merge is on the results card.' })] : []),
+          ...(isMine && !mergeQueued && previewOffered ? [item('approve-merge-untested', isApproved ? 'Merge without preview test' : 'Approve & merge without preview test', approveAndMerge, { hint: `${isApproved ? 'Queues the PR' : 'Approves this commit and queues the PR'} without the preview dev test, like any PR. The card notes that it merged untested.` })] : []),
           ...(isMine && !mergeQueued && !previewOffered ? [item('approve-merge', isApproved ? 'Merge when ready' : 'Approve and merge when ready', approveAndMerge, { hint: `${isApproved ? 'Queues the PR' : 'Approves this commit and queues the PR'}. The app merges it as soon as parents, conflicts and checks allow, also with this page closed.` })] : []),
           ...(isApproved ? [] : [item('approve', mergeQueued ? 'Approve the new changes' : 'Approve only', approveOnly)]),
           ...(mergeQueued ? [item('stop-merging', 'Stop merging', stopMerging, { hint: 'Takes it out of the merge queue and keeps your approval' })] : []),
@@ -1546,9 +1548,8 @@ export const App = () => {
   const ownOrderNow = review.orderLog.filter((entry) => entry.pr === prKey).slice(-1)[0]
   const stepNow = walked.length > 0 ? { at: Math.max(0, walked.findIndex((candidate) => candidate.id === review.section?.id)) + 1, of: walked.length, viewed: stepsDone, stepViewed: review.section ? sectionProgressOf(review.section.id).done === sectionProgressOf(review.section.id).total : false } : null
   const stepsOnScreen = tab === 'changes' && filesMode === 'review'
-  const barState = data
-    ? whileAway(prState(
-        prFactsOf({
+  const prFacts = data
+    ? prFactsOf({
           pr: data.pr,
           review: review.state,
           run: review.run,
@@ -1574,9 +1575,9 @@ export const App = () => {
           machineDown: down ? { name: down.name } : null,
           updateStopped: stoppedUpdate ? { note: stoppedUpdate.reason, canShow: stoppedUpdate.excerpt !== '' && !conflictShown } : null,
           parentMerged: parentMergedOf(hubProject ?? null, hubPr),
-        }),
-      ), stepsOnScreen)
+        })
     : null
+  const barState = prFacts ? whileAway(prState(prFacts), stepsOnScreen) : null
   const mergeFormOpen = offer.review && mergeEntry?.state === 'stopped' && (answeringMerge || Boolean(mergeEntry.decision))
   const nextStep = () => {
     if (stepsOnScreen) return markSectionViewed()
@@ -1824,12 +1825,13 @@ export const App = () => {
           {mergeError && <div className="banner banner-error">{mergeError}</div>}
           {mergeFormOpen && mergeEntry && <MergeAnswer note={mergeEntry.lastFix ?? mergeEntry.note} decision={mergeEntry.decision ?? null} onRetry={retryMerge} onCommitPastHook={(tree) => saying(merges.commitPastHook(ref, tree))} onClose={() => setAnsweringMerge(false)} />}
 
-          {!focus && offer.review && data && (
+          {!focus && (offer.review || offer.end === 'merged') && data && (
             <PreviewTestCard
               refKey={formatPrRef(data.ref)}
               control={previewTest}
               mine={isMine}
               onMerge={approveAndMerge}
+              merge={prFacts ? mergeStageOf(prFacts) : null}
               onStart={testOnPreview}
               approved={isApproved}
               onAddToReview={(text) => addComment({ sectionId: null, path: null, lineKey: null, lineLabel: 'From the preview dev test', excerpt: '', text })}

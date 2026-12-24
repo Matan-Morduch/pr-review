@@ -120,11 +120,31 @@ const prFacts = async (repo: string, number: number, pr: GithubPr, state: Previe
   return { number, base: pr.base?.ref ?? 'its base', mergeable: mergeableOf(pr), liveSha }
 }
 
-const prFiles = async (repo: string, number: number): Promise<string[] | null> =>
-  githubRest<{ filename: string }[]>(`/repos/${repo}/pulls/${number}/files?per_page=100`).then(
-    (files) => files.map((file) => file.filename),
-    () => null,
-  )
+// GitHub lists at most 3000 files, 100 a page: a backend file past the first page still counts.
+const prFiles = async (repo: string, number: number): Promise<string[] | null> => {
+  const found: string[] = []
+  try {
+    for (let page = 1; page <= 30; page++) {
+      const files = await githubRest<{ filename: string }[]>(`/repos/${repo}/pulls/${number}/files?per_page=100&page=${page}`)
+      found.push(...files.map((file) => file.filename))
+      if (files.length < 100) break
+    }
+    return found
+  } catch {
+    return null
+  }
+}
+
+// Whether the card is offered needs the PR's own files on every page load: a minute is fresh enough, as for the comment. Kept in memory only.
+const ownFiles = new Map<string, { at: number; files: string[] | null }>()
+const filesOfPr = async (ref: PrRef, fresh = false) => {
+  const key = formatPrRef(ref)
+  const kept = ownFiles.get(key)
+  if (kept && !fresh && Date.now() - kept.at < COMMENT_KEEP_MS) return kept.files
+  const files = await prFiles(repoOf(ref), ref.number)
+  ownFiles.set(key, { at: Date.now(), files })
+  return files
+}
 
 // A plain GET from the machine Playwright runs on: any answer below 400 counts as up. It sends nothing but the GET.
 const REACH_SCRIPT = String.raw`
@@ -199,8 +219,8 @@ const asSibling = (pr: HubPr) => ({ repo: pr.repo, number: pr.number, title: pr.
 const startTest = async (ref: PrRef, anyway = false) => {
   const repo = repoOf(ref)
   const key = formatPrRef(ref)
-  const [pr, comment, { hub, project }, stored] = await Promise.all([githubRest<GithubPr>(`/repos/${repo}/pulls/${ref.number}`), previewComment(ref, true), projectOf(repo, ref.number), read()])
-  if (!offersPreviewTest(repo, comment) || !comment) throw new HttpError(409, 'This PR has no frontend preview')
+  const [pr, comment, { hub, project }, stored, changed] = await Promise.all([githubRest<GithubPr>(`/repos/${repo}/pulls/${ref.number}`), previewComment(ref, true), projectOf(repo, ref.number), read(), filesOfPr(ref, true)])
+  if (!offersPreviewTest(repo, comment, changed) || !comment) throw new HttpError(409, 'Only a frontend PR without backend code of its own is tested on its preview')
   if (pr.state !== 'open' || pr.merged) throw new HttpError(409, 'Only an open PR is tested on its preview')
   const before = stored.tests[key]
   if (before && isWorking(before, await jobsOf(before))) throw new HttpError(409, 'Its dev test is still working')
@@ -364,9 +384,9 @@ const stopTest = async (ref: PrRef) => {
 
 export const viewOf = async (ref: PrRef) => {
   const key = formatPrRef(ref)
-  const [stored, comment] = await Promise.all([read(), previewComment(ref).catch(() => null)])
+  const [stored, comment, files] = await Promise.all([read(), previewComment(ref).catch(() => null), filesOfPr(ref)])
   const test = stored.tests[key] ?? null
-  const base = { offered: offersPreviewTest(repoOf(ref), comment), url: comment?.url ?? null }
+  const base = { offered: offersPreviewTest(repoOf(ref), comment, files), url: comment?.url ?? null }
   if (!test) return { ...base, test: null, lines: [], removed: [], working: false, mergeEnabled: false, score: '', runs: [], conflictFix: null }
   const jobs = await jobsOf(test)
   const finished = jobs.filter((job) => test.runs.includes(job.id) && job.state === 'done')

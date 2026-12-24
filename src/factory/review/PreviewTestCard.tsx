@@ -4,7 +4,7 @@ import { AskAboutBug } from '../../hub/AskAboutBug'
 import { bugContext } from '../../hub/devtest'
 import type { JobRequest } from '../../hub/jobs'
 import { MediaStrip } from '../../hub/MediaViewer'
-import { blockedByConflict, CHECK_LABEL, type Check, type ConflictFixShown, galleryOf, type Line, phaseWords, type PreviewTest, reviewCommentOf } from '../../hub/previewTest'
+import { blockedByConflict, cardActionsOf, CHECK_LABEL, type Check, type ConflictFixShown, galleryOf, type Line, type MergeStage, mergeNoteOf, notGreenOf, phaseWords, type PreviewTest, reviewCommentOf, untestedMergeOf } from '../../hub/previewTest'
 import { closeDraft, draftId, draftText, openDraft, writeDraft } from '../../lib/drafts'
 import { useTopic } from '../../lib/stream/useTopic'
 import { call } from '../shell/api'
@@ -95,12 +95,13 @@ interface LineProps {
   line: Line
   test: PreviewTest
   working: boolean
+  edit: boolean
   control: PreviewControl
   onAddToReview: (text: string) => unknown
   asked: readonly string[]
 }
 
-const LineRow = ({ line, test, working, control, onAddToReview, asked }: LineProps) => {
+const LineRow = ({ line, test, working, edit, control, onAddToReview, asked }: LineProps) => {
   const [asking, setAsking] = useState(false)
   const [jobs, setJobs] = useState<JobView[]>([])
   const loadJobs = useCallback(async () => setJobs((await call<{ jobs: JobView[] }>(`/jobs?ticket=${encodeURIComponent(test.ticket)}`)).jobs), [test.ticket])
@@ -140,8 +141,8 @@ const LineRow = ({ line, test, working, control, onAddToReview, asked }: LinePro
               <Btn look="ghost" onClick={() => setAsking((open) => !open)}>
                 Ask…
               </Btn>
-              <Btn onClick={() => act({ act: 'not-a-bug' })}>Not a bug</Btn>
-              {test.mine ? (
+              {edit && <Btn onClick={() => act({ act: 'not-a-bug' })}>Not a bug</Btn>}
+              {!edit ? null : test.mine ? (
                 <Btn look="primary" disabled={working} title={working ? 'Wait for the run to finish' : 'One commit on this PR’s branch, then it is tested again by itself'} onClick={() => control.post('/fix', { id: line.id })}>
                   Fix it in this PR
                 </Btn>
@@ -160,12 +161,14 @@ const LineRow = ({ line, test, working, control, onAddToReview, asked }: LinePro
               <b>Setup problem:</b> {line.note}
             </p>
             <p className="sf-muted">Not a bug in this PR: fix what is missing on the machine, then retest this line.</p>
-            <div className="pt-buttons">
-              <Btn onClick={() => act({ act: 'not-a-bug' })}>Not a bug</Btn>
-              <Btn look="primary" disabled={working} title={working ? 'Wait for the run to finish' : 'Runs only this line again, on the same commit'} onClick={() => control.post('/retest-line', { id: line.id })}>
-                Retest this line
-              </Btn>
-            </div>
+            {edit && (
+              <div className="pt-buttons">
+                <Btn onClick={() => act({ act: 'not-a-bug' })}>Not a bug</Btn>
+                <Btn look="primary" disabled={working} title={working ? 'Wait for the run to finish' : 'Runs only this line again, on the same commit'} onClick={() => control.post('/retest-line', { id: line.id })}>
+                  Retest this line
+                </Btn>
+              </div>
+            )}
           </>
         )}
         {line.state === 'yellow' && line.fix && (
@@ -175,7 +178,7 @@ const LineRow = ({ line, test, working, control, onAddToReview, asked }: LinePro
           </p>
         )}
         {line.state === 'green' && line.note && <p>{line.note}</p>}
-        {line.state === 'not-a-bug' && (
+        {edit && line.state === 'not-a-bug' && (
           <div className="pt-buttons">
             <Btn look="ghost" onClick={() => act({ act: 'bug-again' })}>
               It is a bug
@@ -184,11 +187,13 @@ const LineRow = ({ line, test, working, control, onAddToReview, asked }: LinePro
         )}
         {line.state === 'grey' && line.note && <p>{line.note}</p>}
         {!bug && pictures}
-        <div className="pt-buttons">
-          <Btn look="ghost" onClick={() => act({ act: 'remove' })} title="It is left out of the next run">
-            Remove this line
-          </Btn>
-        </div>
+        {edit && (
+          <div className="pt-buttons">
+            <Btn look="ghost" onClick={() => act({ act: 'remove' })} title="It is left out of the next run">
+              Remove this line
+            </Btn>
+          </div>
+        )}
       </div>
     </details>
   )
@@ -243,6 +248,7 @@ interface Props {
   control: PreviewControl
   mine: boolean
   onMerge: () => unknown
+  merge: MergeStage
   // Approve (when not yet) and start: the same as the bar's Approve · test on preview.
   onStart: () => unknown
   approved: boolean
@@ -251,10 +257,43 @@ interface Props {
 }
 
 /** The dev test of this PR on its own preview: one line per change it makes, and the merge once none is a bug. */
-export const PreviewTestCard = ({ refKey, control, mine, onMerge, onStart, approved, onAddToReview, asked }: Props) => {
+const MergeState = ({ merge }: { merge: 'merging' | 'merged' }) =>
+  merge === 'merging' ? (
+    <span className="pt-merging" title="In the merge queue: Stop merging is in the bar above">
+      Merging…
+    </span>
+  ) : (
+    <span className="pt-merging done">Merged</span>
+  )
+
+const MergeAnyway = ({ offer, onMerge }: { offer: { label: string; confirm: string | null }; onMerge: () => unknown }) => {
+  const [asking, setAsking] = useState(false)
+  if (asking && offer.confirm)
+    return (
+      <span className="pt-confirm" role="group" aria-label="Merge anyway?">
+        <span>{offer.confirm}</span>
+        <Btn look="ghost" onClick={() => setAsking(false)}>
+          Cancel
+        </Btn>
+        <Btn look="danger" onClick={() => Promise.resolve(onMerge()).finally(() => setAsking(false))}>
+          Merge anyway
+        </Btn>
+      </span>
+    )
+  return (
+    <Btn look="ghost" title="Approves the current commit and puts it in the merge queue like any PR, without the preview dev test" onClick={offer.confirm ? () => setAsking(true) : onMerge}>
+      {offer.label}
+    </Btn>
+  )
+}
+
+export const PreviewTestCard = ({ refKey, control, mine, onMerge, merge, onStart, approved, onAddToReview, asked }: Props) => {
   const { view } = control
   if (!view?.offered && !view?.test) return null
   const { test } = view
+  const facts = { stage: merge, tested: test !== null, mergeEnabled: view.mergeEnabled, notGreen: notGreenOf(view.lines) }
+  const untested = untestedMergeOf({ ...facts, offered: view.offered, mine })
+  const note = mergeNoteOf(facts)
   if (!test)
     return (
       <section className="sf sf-card preview-test" aria-label="Preview dev test">
@@ -263,9 +302,17 @@ export const PreviewTestCard = ({ refKey, control, mine, onMerge, onStart, appro
           <b>Preview dev test</b>
           <span className="sf-muted">{view.url?.replace('https://', '')} · checks the backend and the preview first · never merges by itself</span>
           <div className="sf-right">
-            <Btn look="primary" onClick={onStart}>
-              {approved ? 'Test on preview' : 'Approve · test on preview'}
-            </Btn>
+            {note && <em className="pt-merge-note">{note}</em>}
+            {merge ? (
+              <MergeState merge={merge} />
+            ) : (
+              <>
+                {untested && <MergeAnyway offer={untested} onMerge={onMerge} />}
+                <Btn look="primary" onClick={onStart}>
+                  {approved ? 'Test on preview' : 'Approve · test on preview'}
+                </Btn>
+              </>
+            )}
           </div>
         </header>
       </section>
@@ -274,6 +321,7 @@ export const PreviewTestCard = ({ refKey, control, mine, onMerge, onStart, appro
   const conflict = blockedByConflict(test)
   const tone = view.working ? 'moving' : test.phase === 'blocked' || conflict ? 'stopped' : view.lines.some((line) => line.state === 'red' || line.state === 'setup') ? 'you' : view.mergeEnabled ? 'done' : 'waiting'
   const phase = phaseWords(test)
+  const actions = cardActionsOf({ stage: merge, offered: view.offered, mine, working: view.working, phase: test.phase, conflict, yellow: view.lines.some((line) => line.state === 'yellow') })
   return (
     <section className="sf sf-card preview-test" aria-label="Preview dev test">
       <header>
@@ -291,8 +339,8 @@ export const PreviewTestCard = ({ refKey, control, mine, onMerge, onStart, appro
               <CheckRow
                 key={check.name}
                 check={check}
-                anyway={test.phase === 'blocked' && check.name === 'backend' && !check.ok ? () => control.post('/anyway', {}) : undefined}
-                conflictFix={check.name === 'preview' && view.conflictFix ? { shown: view.conflictFix, fix: () => control.post('/fix-conflicts', {}) } : undefined}
+                anyway={actions.edit && test.phase === 'blocked' && check.name === 'backend' && !check.ok ? () => control.post('/anyway', {}) : undefined}
+                conflictFix={actions.edit && check.name === 'preview' && view.conflictFix ? { shown: view.conflictFix, fix: () => control.post('/fix-conflicts', {}) } : undefined}
               />
             ))}
         </ul>
@@ -304,7 +352,7 @@ export const PreviewTestCard = ({ refKey, control, mine, onMerge, onStart, appro
         <div className="pt-list" role="list" aria-label="What it tests">
           {view.lines.map((line) => (
             <div role="listitem" key={line.id}>
-              <LineRow line={line} test={test} working={view.working} control={control} onAddToReview={onAddToReview} asked={asked} />
+              <LineRow line={line} test={test} working={view.working} edit={actions.edit} control={control} onAddToReview={onAddToReview} asked={asked} />
             </div>
           ))}
         </div>
@@ -314,28 +362,36 @@ export const PreviewTestCard = ({ refKey, control, mine, onMerge, onStart, appro
           Removed: {view.removed.map((line) => (
             <span key={line.id}>
               {line.title}{' '}
-              <Btn look="ghost" onClick={() => control.post('/line', { act: 'restore', id: line.id })}>
-                Restore
-              </Btn>
+              {actions.edit && (
+                <Btn look="ghost" onClick={() => control.post('/line', { act: 'restore', id: line.id })}>
+                  Restore
+                </Btn>
+              )}
             </span>
           ))}
         </p>
       )}
       <footer>
-        <AlsoTest control={control} refKey={refKey} />
-        <span className="sf-muted pt-rule">{mine ? 'Merge is enabled once every line is green or marked Not a bug.' : 'Not your PR: bugs go to your review.'} Changes to the list apply to the next run.</span>
+        {actions.edit && <AlsoTest control={control} refKey={refKey} />}
+        {note ? (
+          <em className="pt-merge-note pt-rule">{note}</em>
+        ) : (
+          actions.edit && <span className="sf-muted pt-rule">{mine ? 'Merge is enabled once every line is green or marked Not a bug.' : 'Not your PR: bugs go to your review.'} Changes to the list apply to the next run.</span>
+        )}
         <div className="sf-right">
-          {(view.working || test.phase === 'waiting') && (
+          {actions.stopTest && (
             <Btn look="ghost" onClick={() => control.post('/stop', {})}>
               Stop testing
             </Btn>
           )}
-          {(test.phase === 'blocked' || conflict || test.phase === 'stopped' || (!view.working && test.phase === 'testing' && !view.lines.some((line) => line.state === 'yellow'))) && (
+          {actions.testAgain && (
             <Btn look="ghost" onClick={control.start}>
               {test.phase === 'blocked' || conflict ? 'Check again' : 'Test again'}
             </Btn>
           )}
-          {mine && (
+          {untested && <MergeAnyway offer={untested} onMerge={onMerge} />}
+          {(actions.merge === 'merging' || actions.merge === 'merged') && <MergeState merge={actions.merge} />}
+          {actions.merge === 'button' && (
             <Btn look="primary" disabled={!view.mergeEnabled} title={view.mergeEnabled ? 'Approves the current commit and merges it when ready' : 'Every line must be green or marked Not a bug'} onClick={onMerge}>
               Merge
             </Btn>
