@@ -4,7 +4,7 @@ import { AskAboutBug } from '../../hub/AskAboutBug'
 import { bugContext } from '../../hub/devtest'
 import type { JobRequest } from '../../hub/jobs'
 import { MediaStrip } from '../../hub/MediaViewer'
-import { CHECK_LABEL, type Check, type Line, type PreviewTest, reviewCommentOf } from '../../hub/previewTest'
+import { blockedByConflict, CHECK_LABEL, type Check, type Line, phaseWords, type PreviewTest, reviewCommentOf } from '../../hub/previewTest'
 import { closeDraft, draftId, draftText, openDraft, writeDraft } from '../../lib/drafts'
 import { useTopic } from '../../lib/stream/useTopic'
 import { call } from '../shell/api'
@@ -52,7 +52,6 @@ export const usePreviewTest = (refKey: string | null): PreviewControl => {
 }
 
 const STATE_WORDS: Record<Line['state'], string> = { grey: 'not tested yet', green: 'passed', red: 'bug', yellow: 'retesting', 'not-a-bug': 'not a bug' }
-const PHASE_WORDS: Record<PreviewTest['phase'], string> = { checking: 'Checking before it starts', waiting: 'Waiting for the preview', blocked: 'Did not start', testing: '', stopped: 'Stopped' }
 
 const CheckRow = ({ check, anyway }: { check: Check; anyway?: () => unknown }) => (
   <li className={check.skipped ? 'pt-check skipped' : check.ok ? 'pt-check ok' : 'pt-check'}>
@@ -229,8 +228,9 @@ export const PreviewTestCard = ({ refKey, control, mine, onMerge, onStart, appro
       </section>
     )
   const last = view.runs.at(-1)
-  const tone = view.working ? 'moving' : test.phase === 'blocked' ? 'stopped' : view.lines.some((line) => line.state === 'red') ? 'you' : view.mergeEnabled ? 'done' : 'waiting'
-  const phase = PHASE_WORDS[test.phase]
+  const conflict = blockedByConflict(test)
+  const tone = view.working ? 'moving' : test.phase === 'blocked' || conflict ? 'stopped' : view.lines.some((line) => line.state === 'red') ? 'you' : view.mergeEnabled ? 'done' : 'waiting'
+  const phase = phaseWords(test)
   return (
     <section className="sf sf-card preview-test" aria-label="Preview dev test">
       <header>
@@ -281,9 +281,9 @@ export const PreviewTestCard = ({ refKey, control, mine, onMerge, onStart, appro
               Stop testing
             </Btn>
           )}
-          {(test.phase === 'blocked' || test.phase === 'stopped' || (!view.working && test.phase === 'testing' && !view.lines.some((line) => line.state === 'yellow'))) && (
+          {(test.phase === 'blocked' || conflict || test.phase === 'stopped' || (!view.working && test.phase === 'testing' && !view.lines.some((line) => line.state === 'yellow'))) && (
             <Btn look="ghost" onClick={control.start}>
-              {test.phase === 'blocked' ? 'Check again' : 'Test again'}
+              {test.phase === 'blocked' || conflict ? 'Check again' : 'Test again'}
             </Btn>
           )}
           {mine && (

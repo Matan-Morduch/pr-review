@@ -5,6 +5,7 @@ import type { HubPr } from '../src/hub/hub.ts'
 import type { Job } from '../src/hub/jobs.ts'
 import {
   backendCheck,
+  blockedByConflict,
   type Check,
   checksBlock,
   fixRequest,
@@ -12,6 +13,8 @@ import {
   type Line,
   linesOf,
   liveCases,
+  liveShaOf,
+  mergeableOf,
   mergeEnabled,
   nextAddedId,
   offersPreviewTest,
@@ -19,6 +22,7 @@ import {
   PREVIEW_POLL_MS,
   previewDecision,
   type PreviewJob,
+  type PreviewState,
   type PreviewRun,
   previewStateOf,
   type PreviewTest,
@@ -29,6 +33,7 @@ import {
   scoreOf,
   siblingsToCheck,
   skipBackendCheck,
+  waitingSinceAfter,
 } from '../src/hub/previewTest.ts'
 import { formatPrRef, type PrRef } from '../src/lib/prRef.ts'
 import { githubRest, loadHub } from './hub.ts'
@@ -72,7 +77,10 @@ interface GithubPr {
   state: string
   merged?: boolean
   head: { ref: string; sha: string }
+  base?: { ref: string }
   user: { login: string } | null
+  mergeable?: boolean | null
+  mergeable_state?: string | null
 }
 
 const repoOf = (ref: PrRef) => `${ref.owner}/${ref.repo}`
@@ -90,6 +98,16 @@ const previewComment = async (ref: PrRef, fresh = false) => {
 
 const previewRuns = async (repo: string, sha: string) =>
   (await githubRest<{ workflow_runs?: PreviewRun[] }>(`/repos/${repo}/actions/workflows/fe-preview.yml/runs?head_sha=${encodeURIComponent(sha)}&per_page=20`)).workflow_runs ?? []
+
+const branchRuns = async (repo: string, branch: string) =>
+  (await githubRest<{ workflow_runs?: PreviewRun[] }>(`/repos/${repo}/actions/workflows/fe-preview.yml/runs?branch=${encodeURIComponent(branch)}&event=pull_request&per_page=20`)).workflow_runs ?? []
+
+// Asked only when the head commit has no preview yet: whether GitHub will build one, and what the preview shows meanwhile.
+const prFacts = async (repo: string, number: number, pr: GithubPr, state: PreviewState) => {
+  if (state === 'current') return null
+  const liveSha = await branchRuns(repo, pr.head.ref).then((runs) => liveShaOf(runs, pr.head.sha), () => null)
+  return { number, base: pr.base?.ref ?? 'its base', mergeable: mergeableOf(pr), liveSha }
+}
 
 const prFiles = async (repo: string, number: number): Promise<string[] | null> =>
   githubRest<{ filename: string }[]>(`/repos/${repo}/pulls/${number}/files?per_page=100`).then(
@@ -190,7 +208,8 @@ const startTest = async (ref: PrRef, anyway = false) => {
   const files = Object.fromEntries(await Promise.all(siblings.map(async (sibling) => [sibling.number, await prFiles(repo, sibling.number)] as const)))
   const [found, reached, runs] = await Promise.all([backendCheck(siblings, files), reach(comment.url, machine.host), previewRuns(repo, pr.head.sha)])
   const backend = anyway ? skipBackendCheck(found) : found
-  const decided = previewDecision(previewStateOf(runs, pr.head.sha), pr.head.sha, now, Date.now())
+  const state = previewStateOf(runs, pr.head.sha)
+  const decided = previewDecision(state, pr.head.sha, now, Date.now(), await prFacts(repo, ref.number, pr, state))
   const checks: Check[] = [backend, decided.check, reachCheck(machine.name, reached)]
   const blocked = checksBlock(checks, decided.do)
   await changeTest(key, (current) => ({ ...current, checks, phase: blocked ? 'blocked' : decided.do === 'wait' ? 'waiting' : current.phase }))
@@ -267,7 +286,7 @@ export const viewOf = async (ref: PrRef) => {
   const jobs = await jobsOf(test)
   const lines = linesOf(test, jobs)
   const every = linesOf({ ...test, removed: [] }, jobs)
-  const working = isWorking(test, jobs) || test.phase === 'checking' || test.phase === 'waiting'
+  const working = isWorking(test, jobs) || test.phase === 'checking' || (test.phase === 'waiting' && !blockedByConflict(test))
   const runs = test.runs.flatMap((id) => jobs.filter((job) => job.id === id)).map((job) => ({ id: job.id, state: job.state, sha: job.input.sha ?? '', retest: Boolean(job.input.only), runUrl: typeof job.result?.runUrl === 'string' ? job.result.runUrl : '', failure: job.state === 'failed' ? (job.answer ?? '').split('\n')[0].slice(0, 200) : '' }))
   return { ...base, test, lines, removed: every.filter((line) => test.removed.includes(line.id)).map((line) => ({ id: line.id, title: line.title })), working, mergeEnabled: test.phase === 'testing' && mergeEnabled(lines, working), score: scoreOf(lines), runs }
 }
@@ -290,10 +309,11 @@ const tick = async () => {
         if (retest) await startRun(test, pr.head.sha, retest, 'app')
         continue
       }
-      const decided = previewDecision(state, pr.head.sha, test.waitingSince, Date.now())
+      const decided = previewDecision(state, pr.head.sha, test.waitingSince, Date.now(), await prFacts(test.repo, test.number, pr, state))
       const checks = test.checks.map((check) => (check.name === 'preview' ? decided.check : check))
       if (decided.do === 'wait') {
-        if (JSON.stringify(checks) !== JSON.stringify(test.checks)) await changeTest(test.pr, (before) => ({ ...before, checks }))
+        const waitingSince = waitingSinceAfter(test.checks, decided.check, test.waitingSince, Date.now())
+        if (JSON.stringify(checks) !== JSON.stringify(test.checks) || waitingSince !== test.waitingSince) await changeTest(test.pr, (before) => ({ ...before, checks, waitingSince }))
         continue
       }
       await changeTest(test.pr, (before) => ({ ...before, checks, phase: decided.do === 'block' ? 'blocked' : before.phase }))

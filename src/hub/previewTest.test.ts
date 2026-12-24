@@ -4,15 +4,19 @@ import { isE2eKind } from './featureE2e'
 import { previewShape } from './previewPrompts'
 import {
   backendCheck,
+  blockedByConflict,
   checksBlock,
   fixRequest,
   isBackendChange,
   isWorking,
   linesOf,
   liveCases,
+  liveShaOf,
+  mergeableOf,
   mergeEnabled,
   offersPreviewTest,
   parsePreviewComment,
+  phaseWords,
   previewDecision,
   previewStateOf,
   type PreviewJob,
@@ -24,6 +28,7 @@ import {
   siblingsToCheck,
   type SiblingPr,
   skipBackendCheck,
+  waitingSinceAfter,
 } from './previewTest'
 
 const NOW = Date.parse('2026-12-23T12:00:00.000Z')
@@ -144,6 +149,58 @@ describe('check: the preview is current', () => {
     expect(reachCheck('dev-vm', { ok: true })).toMatchObject({ ok: true })
     expect(reachCheck('dev-vm', { ok: false, detail: 'status 502' })).toEqual({ name: 'reachable', ok: false, text: 'Preview not reachable from dev-vm (status 502)' })
     expect(reachCheck('dev-vm', null).text).toBe('Preview not reachable from dev-vm')
+  })
+})
+
+describe('check: a PR with merge conflicts gets no preview build', () => {
+  const OLD = 'c78cd03'.padEnd(40, '0')
+  const pr = (over = {}) => ({ number: 15416, base: 'master', mergeable: 'conflicting' as const, liveSha: null, ...over })
+  it('reads GitHub mergeable: false or dirty as conflicting, null as not known yet', () => {
+    expect(mergeableOf({ mergeable: false, mergeable_state: 'dirty' })).toBe('conflicting')
+    expect(mergeableOf({ mergeable: null, mergeable_state: 'unknown' })).toBe('unknown')
+    expect(mergeableOf({})).toBe('unknown')
+    expect(mergeableOf({ mergeable: true, mergeable_state: 'blocked' })).toBe('clean')
+  })
+  it('conflicting and no build of the head: fails the line at once and says why, without the 30 minute wait', () => {
+    const decided = previewDecision('missing', HEAD, at(0), NOW, pr())
+    expect(decided).toMatchObject({ do: 'wait', check: { name: 'preview', ok: false, conflict: true } })
+    expect(decided.check.text).toBe("#15416 has merge conflicts with master, so GitHub won't build a preview of 3f2a9c1. Rebase and push; the test starts by itself once the preview is built.")
+    expect(previewDecision('missing', HEAD, at(45), NOW, pr()).check.conflict).toBe(true)
+  })
+  it('names the commit the live preview still runs', () => {
+    expect(previewDecision('missing', HEAD, at(0), NOW, pr({ liveSha: OLD })).check.text).toContain('The live preview is c78cd03.')
+    expect(previewDecision('missing', HEAD, at(5), NOW, pr({ mergeable: 'clean', liveSha: OLD })).check.text).toBe('Waiting for the preview build of 3f2a9c1 to start. The live preview is c78cd03.')
+    expect(previewDecision('building', HEAD, at(5), NOW, pr({ mergeable: 'clean', liveSha: OLD })).check.text).toBe('Waiting for the preview to build 3f2a9c1. The live preview is c78cd03.')
+    expect(previewDecision('missing', HEAD, at(5), NOW, pr({ mergeable: 'clean', liveSha: HEAD })).check.text).toBe('Waiting for the preview build of 3f2a9c1 to start')
+  })
+  it('while GitHub has not worked out mergeable yet, it waits as before', () => {
+    expect(previewDecision('missing', HEAD, at(5), NOW, pr({ mergeable: 'unknown' }))).toEqual({ do: 'wait', check: { name: 'preview', ok: false, text: 'Waiting for the preview build of 3f2a9c1 to start' } })
+    expect(previewDecision('missing', HEAD, at(30), NOW, pr({ mergeable: 'unknown' })).do).toBe('block')
+  })
+  it('clean with no build waits as before; a build already there wins over the conflict', () => {
+    expect(previewDecision('missing', HEAD, at(5), NOW, pr({ mergeable: 'clean' }))).toEqual({ do: 'wait', check: { name: 'preview', ok: false, text: 'Waiting for the preview build of 3f2a9c1 to start' } })
+    expect(previewDecision('current', HEAD, null, NOW, pr()).do).toBe('start')
+    expect(previewDecision('building', HEAD, at(5), NOW, pr()).check.conflict).toBeUndefined()
+  })
+  it('the live preview is the newest successful build of another commit', () => {
+    expect(liveShaOf([run(OLD, 'completed', 'success', 60), run('e420448', 'completed', 'success', 120), run(HEAD, 'in_progress', null, 1)], HEAD)).toBe(OLD)
+    expect(liveShaOf([run(OLD, 'completed', 'failure', 5), run('e420448', 'completed', 'success', 120)], HEAD)).toBe('e420448')
+    expect(liveShaOf([], HEAD)).toBeNull()
+  })
+  it('the card says Blocked: merge conflicts, is not working, and keeps watching for the new head commit', () => {
+    const conflict = previewDecision('missing', HEAD, at(0), NOW, pr()).check
+    const waiting = test({ phase: 'waiting', runs: [], checks: [conflict] })
+    expect(blockedByConflict(waiting)).toBe(true)
+    expect(phaseWords(waiting)).toBe('Blocked: merge conflicts')
+    expect(phaseWords(test({ phase: 'waiting', runs: [], checks: [{ name: 'preview', ok: false, text: 'Waiting for the preview build of 3f2a9c1 to start' }] }))).toBe('Waiting for the preview')
+    expect(blockedByConflict(test({ phase: 'testing', checks: [conflict] }))).toBe(false)
+  })
+  it('the 30 minutes start again when the conflict is gone, and the saved test is not rewritten while it lasts', () => {
+    const conflict = previewDecision('missing', HEAD, at(0), NOW, pr()).check
+    const clean = previewDecision('missing', HEAD, at(0), NOW, pr({ mergeable: 'clean' })).check
+    expect(waitingSinceAfter([conflict], clean, at(40), NOW)).toBe(new Date(NOW).toISOString())
+    expect(waitingSinceAfter([conflict], conflict, at(40), NOW)).toBe(at(40))
+    expect(waitingSinceAfter([clean], clean, at(40), NOW)).toBe(at(40))
   })
 })
 
