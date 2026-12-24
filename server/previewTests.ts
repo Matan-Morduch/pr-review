@@ -6,6 +6,7 @@ import type { Job } from '../src/hub/jobs.ts'
 import {
   backendCheck,
   blockedByConflict,
+  canMarkNotBug,
   type Check,
   checksBlock,
   type ConflictFix,
@@ -15,6 +16,7 @@ import {
   isWorking,
   type Line,
   linesOf,
+  lineRetestRequest,
   liveCases,
   liveShaOf,
   mergeableOf,
@@ -36,6 +38,7 @@ import {
   scoreOf,
   siblingsToCheck,
   skipBackendCheck,
+  tokenCheck,
   waitingSinceAfter,
 } from '../src/hub/previewTest.ts'
 import { parseFixAnswer } from '../src/hub/mergeDecision.ts'
@@ -43,7 +46,7 @@ import { formatPrRef, type PrRef } from '../src/lib/prRef.ts'
 import { currentRun, type OnFinish } from './claude.ts'
 import { githubRest, loadHub } from './hub.ts'
 import { addJob, allJobs, jobTexts, pump, stopJob } from './jobs.ts'
-import { machineOfProject } from './machines.ts'
+import { allMachines, isDown, type Machine, machineOfProject } from './machines.ts'
 import { fixConflictsFor } from './mergeQueue.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { registerTimer } from './timers.ts'
@@ -133,6 +136,30 @@ fetch(INPUT.url, { method: 'GET', redirect: 'follow', signal: AbortSignal.timeou
 const reach = async (url: string, host: string): Promise<{ ok: boolean; detail?: string } | null> =>
   runRemoteNode<{ ok: boolean; detail?: string }>(REACH_SCRIPT, { url, timeoutMs: REACH_TIMEOUT_MS }, host, REACH_TIMEOUT_MS + 20_000).catch(() => null)
 
+// Whether the demo Backoffice token file is there, not empty and readable. It is never opened: its contents stay on the machine.
+const TOKEN_SCRIPT = String.raw`
+const fs = require('fs'), path = require('path'), os = require('os')
+const file = path.join(os.homedir(), '.pr-review', 'demo-backoffice-token')
+let ok = false
+try {
+  fs.accessSync(file, fs.constants.R_OK)
+  const found = fs.statSync(file)
+  ok = found.isFile() && found.size > 0
+} catch {}
+process.stdout.write('\n@@RESULT@@' + JSON.stringify({ ok }))
+`
+
+const hasToken = (host: string): Promise<{ ok: boolean } | null> => runRemoteNode<{ ok: boolean }>(TOKEN_SCRIPT, {}, host, REACH_TIMEOUT_MS + 20_000).catch(() => null)
+
+// Only when it is missing: which other machines that answer have one, to copy it from.
+const tokenOn = async (machine: Machine) => {
+  const answer = await hasToken(machine.host)
+  if (answer?.ok !== false) return tokenCheck(machine, answer, [])
+  const others = (await allMachines()).filter((other) => other.id !== machine.id && other.host !== machine.host)
+  const holders = (await Promise.all(others.map(async (other) => (!(await isDown(other).catch(() => true)) && (await hasToken(other.host))?.ok ? [other] : [])))).flat()
+  return tokenCheck(machine, answer, holders)
+}
+
 const asPreviewJob = (job: Job): PreviewJob => ({
   id: job.id,
   kind: job.kind,
@@ -213,11 +240,11 @@ const startTest = async (ref: PrRef, anyway = false) => {
     return now && (now.merged || now.state !== 'open') ? [] : [sibling]
   }))).flat()
   const files = Object.fromEntries(await Promise.all(siblings.map(async (sibling) => [sibling.number, await prFiles(repo, sibling.number)] as const)))
-  const [found, reached, runs] = await Promise.all([backendCheck(siblings, files), reach(comment.url, machine.host), previewRuns(repo, pr.head.sha)])
+  const [found, reached, token, runs] = await Promise.all([backendCheck(siblings, files), reach(comment.url, machine.host), tokenOn(machine), previewRuns(repo, pr.head.sha)])
   const backend = anyway ? skipBackendCheck(found) : found
   const state = previewStateOf(runs, pr.head.sha)
   const decided = previewDecision(state, pr.head.sha, now, Date.now(), await prFacts(repo, ref.number, pr, state))
-  const checks: Check[] = [backend, decided.check, reachCheck(machine.name, reached)]
+  const checks: Check[] = [backend, decided.check, reachCheck(machine.name, reached), token]
   const blocked = checksBlock(checks, decided.do)
   await changeTest(key, (current) => ({ ...current, checks, phase: blocked ? 'blocked' : decided.do === 'wait' ? 'waiting' : current.phase }))
   if (!blocked && decided.do === 'start') await startRun({ ...test, checks }, pr.head.sha)
@@ -251,7 +278,7 @@ const editLine = async (ref: PrRef, body: Record<string, unknown>) => {
   else if (act === 'remove') await changeTest(test.pr, (before) => ({ ...before, removed: [...new Set([...before.removed, id])], added: before.added.filter((added) => added.id !== id) }))
   else if (act === 'restore') await changeTest(test.pr, (before) => ({ ...before, removed: before.removed.filter((removed) => removed !== id) }))
   else if (act === 'not-a-bug') {
-    if ((await lineOf(test, id)).state !== 'red') throw new HttpError(409, 'Only a bug can be marked Not a bug')
+    if (!canMarkNotBug(await lineOf(test, id))) throw new HttpError(409, 'Only a bug or a setup problem can be marked Not a bug')
     await changeTest(test.pr, (before) => ({ ...before, notBug: [...new Set([...before.notBug, id])] }))
   } else if (act === 'bug-again') await changeTest(test.pr, (before) => ({ ...before, notBug: before.notBug.filter((marked) => marked !== id) }))
   else throw new HttpError(400, 'Unknown change')
@@ -274,6 +301,19 @@ const fixLine = async (ref: PrRef, body: Record<string, unknown>) => {
   if (!job) throw new HttpError(409, 'The fix could not be queued')
   await changeTest(test.pr, (before) => ({ ...before, fixes: [...before.fixes, { case: line.id, job: job.id, at: new Date().toISOString() }] }))
   void pump(test.ticket).catch((error: unknown) => console.error(`[pr-review] the fix of ${test.pr} could not start`, error))
+  return viewOf(ref)
+}
+
+// Your click on a setup problem, once you fixed what was missing: that line alone runs again.
+const retestLine = async (ref: PrRef, body: Record<string, unknown>) => {
+  const test = await testOf(ref)
+  if (test.phase !== 'testing') throw new HttpError(409, 'Test again instead')
+  const pr = await githubRest<GithubPr>(`/repos/${test.repo}/pulls/${test.number}`)
+  if (pr.state !== 'open' || pr.merged) throw new HttpError(409, 'Only an open PR is tested on its preview')
+  const id = typeof body.id === 'string' && LINE_ID.test(body.id) ? body.id : ''
+  const request = lineRetestRequest(test, await jobsOf(test), id, pr.head.sha)
+  if (typeof request === 'string') throw new HttpError(409, request)
+  await startRun(test, pr.head.sha, request)
   return viewOf(ref)
 }
 
@@ -379,6 +419,7 @@ export const previewTestRoute = async (method: string, url: URL, body: () => Pro
   if (url.pathname === '/preview-test/anyway') return startTest(ref, true)
   if (url.pathname === '/preview-test/line') return editLine(ref, given)
   if (url.pathname === '/preview-test/fix') return fixLine(ref, given)
+  if (url.pathname === '/preview-test/retest-line') return retestLine(ref, given)
   if (url.pathname === '/preview-test/stop') return stopTest(ref)
   if (url.pathname === '/preview-test/fix-conflicts') return fixConflicts(ref)
   throw new HttpError(404, 'Not found')

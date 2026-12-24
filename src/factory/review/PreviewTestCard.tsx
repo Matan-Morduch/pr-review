@@ -52,7 +52,7 @@ export const usePreviewTest = (refKey: string | null): PreviewControl => {
   return { view, start: () => post('/start', {}), post }
 }
 
-const STATE_WORDS: Record<Line['state'], string> = { grey: 'not tested yet', green: 'passed', red: 'bug', yellow: 'retesting', 'not-a-bug': 'not a bug' }
+const STATE_WORDS: Record<Line['state'], string> = { grey: 'not tested yet', green: 'passed', red: 'bug', yellow: 'retesting', setup: 'setup problem', 'not-a-bug': 'not a bug' }
 
 const runLink = (run: string) => `?at=activity&run=${encodeURIComponent(run)}`
 
@@ -150,6 +150,20 @@ const LineRow = ({ line, test, working, control, onAddToReview, asked }: LinePro
               )}
             </div>
             {asking && <AskAboutBug bug={`${test.pr} ${line.id}`} context={context} jobs={jobs} ask={(request: JobRequest) => call(`/jobs?ticket=${encodeURIComponent(test.ticket)}`, request).then(loadJobs)} />}
+          </>
+        )}
+        {line.state === 'setup' && (
+          <>
+            <p>
+              <b>Setup problem:</b> {line.note}
+            </p>
+            <p className="sf-muted">Not a bug in this PR: fix what is missing on the machine, then retest this line.</p>
+            <div className="pt-buttons">
+              <Btn onClick={() => act({ act: 'not-a-bug' })}>Not a bug</Btn>
+              <Btn look="primary" disabled={working} title={working ? 'Wait for the run to finish' : 'Runs only this line again, on the same commit'} onClick={() => control.post('/retest-line', { id: line.id })}>
+                Retest this line
+              </Btn>
+            </div>
           </>
         )}
         {line.state === 'yellow' && line.fix && (
@@ -255,7 +269,7 @@ export const PreviewTestCard = ({ refKey, control, mine, onMerge, onStart, appro
     )
   const last = view.runs.at(-1)
   const conflict = blockedByConflict(test)
-  const tone = view.working ? 'moving' : test.phase === 'blocked' || conflict ? 'stopped' : view.lines.some((line) => line.state === 'red') ? 'you' : view.mergeEnabled ? 'done' : 'waiting'
+  const tone = view.working ? 'moving' : test.phase === 'blocked' || conflict ? 'stopped' : view.lines.some((line) => line.state === 'red' || line.state === 'setup') ? 'you' : view.mergeEnabled ? 'done' : 'waiting'
   const phase = phaseWords(test)
   return (
     <section className="sf sf-card preview-test" aria-label="Preview dev test">

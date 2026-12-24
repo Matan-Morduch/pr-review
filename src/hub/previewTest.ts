@@ -34,7 +34,7 @@ export const parsePreviewComment = (comments: readonly RawComment[], number: num
 
 export const offersPreviewTest = (repo: string, comment: PreviewComment | null): boolean => repo.toLowerCase() === PREVIEW_REPO && comment !== null
 
-export type CheckName = 'backend' | 'preview' | 'reachable'
+export type CheckName = 'backend' | 'preview' | 'reachable' | 'token'
 
 export interface Check {
   name: CheckName
@@ -45,7 +45,7 @@ export interface Check {
   conflict?: boolean
 }
 
-export const CHECK_LABEL: Record<CheckName, string> = { backend: 'Backend merged', preview: 'Preview is current', reachable: 'Preview reachable' }
+export const CHECK_LABEL: Record<CheckName, string> = { backend: 'Backend merged', preview: 'Preview is current', reachable: 'Preview reachable', token: 'Backoffice token' }
 
 export interface SiblingPr {
   repo: string
@@ -157,6 +157,18 @@ export const phaseWords = (test: Pick<PreviewTest, 'phase' | 'checks'>): string 
 export const reachCheck = (machine: string, answer: { ok: boolean; detail?: string } | null): Check =>
   answer?.ok ? { name: 'reachable', ok: true, text: `The preview answers on ${machine}` } : { name: 'reachable', ok: false, text: `Preview not reachable from ${machine}${answer?.detail ? ` (${answer.detail})` : ''}` }
 
+export const TOKEN_FILE = '~/.pr-review/demo-backoffice-token'
+
+// The demo script opens the flag with this token. Only whether the file is there is ever asked; the app never runs the copy.
+export const tokenCheck = (machine: { name: string; host: string }, answer: { ok: boolean } | null, holders: readonly { name: string; host: string }[]): Check => {
+  if (answer?.ok) return { name: 'token', ok: true, text: `The demo Backoffice token is on ${machine.name}` }
+  if (!answer) return { name: 'token', ok: false, text: `Could not check the demo Backoffice token on ${machine.name}` }
+  const missing = `No demo Backoffice token on ${machine.name}, so Claude can't turn the feature flag on.`
+  const from = holders[0]
+  if (!from) return { name: 'token', ok: false, text: `${missing} No known machine has one: it goes in ${TOKEN_FILE} on ${machine.name}, readable only by you.` }
+  return { name: 'token', ok: false, text: `${missing} Copy it from a machine that has one: ssh ${from.host} 'cat ${TOKEN_FILE}' | ssh ${machine.host} 'umask 077; mkdir -p ~/.pr-review && cat > ${TOKEN_FILE}'` }
+}
+
 export interface PreviewTest {
   pr: string
   repo: string
@@ -233,34 +245,38 @@ export interface LiveCases {
   planned: { id: string; title: string }[]
   passed: string[]
   bugs: Record<string, string>
+  setup: Record<string, string>
 }
 
-const CASE_LINE = /^\[case(-pass|-bug)?:([A-Za-z0-9_-]{1,20})\][ \t]*(.*)$/gm
+const CASE_LINE = /^\[case(-pass|-bug|-setup)?:([A-Za-z0-9_-]{1,20})\][ \t]*(.*)$/gm
 
 // The run writes its case list before any test runs, then one line per result, so the page can show it grey and fill it in.
 export const liveCases = (texts: readonly string[]): LiveCases => {
   const planned = new Map<string, string>()
   const passed = new Set<string>()
   const bugs: Record<string, string> = {}
+  const setup: Record<string, string> = {}
   for (const text of texts)
     for (const [, mark, id, words] of text.matchAll(CASE_LINE)) {
       const said = words.trim().slice(0, 200)
       if (!mark) planned.set(id, said || planned.get(id) || id)
-      else if (mark === '-pass') {
-        passed.add(id)
-        delete bugs[id]
-      } else {
-        bugs[id] = said
+      else {
         passed.delete(id)
+        delete bugs[id]
+        delete setup[id]
+        if (mark === '-pass') passed.add(id)
+        else if (mark === '-bug') bugs[id] = said
+        else setup[id] = said
       }
     }
-  return { planned: [...planned].map(([id, title]) => ({ id, title })), passed: [...passed], bugs }
+  return { planned: [...planned].map(([id, title]) => ({ id, title })), passed: [...passed], bugs, setup }
 }
 
 export const caseLineRule = (ids: string): string =>
   `Write the case list first, before any test runs, one line on its own per case, exactly "[case:TC-001] one line: what the user does and what they should see"${ids}. While the tests run, write "[case-pass:TC-001]" when one passes and "[case-bug:TC-001] what went wrong, one line" when it found a bug. The app shows these lines while you work.`
 
-export type LineState = 'grey' | 'green' | 'red' | 'yellow' | 'not-a-bug'
+// setup: the environment kept the run from testing it (no Backoffice token, a flag it could not open, a failed login). Never a bug to fix in the PR.
+export type LineState = 'grey' | 'green' | 'red' | 'yellow' | 'setup' | 'not-a-bug'
 
 export interface Line {
   id: string
@@ -280,11 +296,18 @@ const list = (value: unknown): Record<string, unknown>[] => (Array.isArray(value
 
 const isBusy = (job: Pick<PreviewJob, 'state'>) => job.state === 'queued' || job.state === 'running'
 
-// Each bug names its case; an older answer without it takes the failed cases in order.
+const setupCases = (result: Record<string, unknown> | null): Set<string> => {
+  const report = parseDevtest(result)
+  const raw = list(result?.cases)
+  return new Set((report?.cases ?? []).filter((entry, at) => !entry.passed && text(raw[at]?.kind) === 'setup').map((entry) => entry.id))
+}
+
+// Each bug names its case; an older answer without it takes the failed cases in order, never a setup problem.
 const bugsByCase = (result: Record<string, unknown> | null): Map<string, DevtestBug> => {
   const report = parseDevtest(result)
   const raw = list(result?.bugs).filter((entry) => text(entry.title) !== '')
-  const failed = (report?.cases ?? []).filter((entry) => !entry.passed).map((entry) => entry.id)
+  const setup = setupCases(result)
+  const failed = (report?.cases ?? []).filter((entry) => !entry.passed && !setup.has(entry.id)).map((entry) => entry.id)
   const found = new Map<string, DevtestBug>()
   report?.bugs.forEach((bug, at) => {
     const id = text(raw[at]?.case) || failed.find((candidate) => !found.has(candidate))
@@ -307,7 +330,12 @@ export const linesOf = (test: PreviewTest, jobs: readonly PreviewJob[]): Line[] 
     const report = run.state === 'done' ? parseDevtest(run.result) : null
     if (report) {
       const bugs = bugsByCase(run.result)
+      const setup = setupCases(run.result)
       for (const entry of report.cases) {
+        if (setup.has(entry.id)) {
+          put(entry.id, { title: entry.title, state: 'setup', note: entry.note || 'the test could not run here', bug: null, jobId: run.id, media: entry.media })
+          continue
+        }
         const bug = entry.passed ? null : (bugs.get(entry.id) ?? null)
         put(entry.id, { title: entry.title, state: entry.passed ? 'green' : 'red', note: entry.passed ? entry.note : bug?.summary || entry.note, bug, jobId: run.id, media: bug ? bugMedia(bug) : entry.media })
       }
@@ -316,7 +344,9 @@ export const linesOf = (test: PreviewTest, jobs: readonly PreviewJob[]): Line[] 
     for (const planned of run.live?.planned ?? []) {
       const passed = run.live?.passed.includes(planned.id)
       const bug = run.live?.bugs[planned.id]
-      if (passed) put(planned.id, { title: planned.title, state: 'green', note: '', bug: null, jobId: run.id, media: [] })
+      const setup = run.live?.setup?.[planned.id]
+      if (setup !== undefined) put(planned.id, { title: planned.title, state: 'setup', note: setup, bug: null, jobId: run.id, media: [] })
+      else if (passed) put(planned.id, { title: planned.title, state: 'green', note: '', bug: null, jobId: run.id, media: [] })
       else if (bug !== undefined) put(planned.id, { title: planned.title, state: 'red', note: bug, bug: null, jobId: run.id, media: [] })
       else if (isBusy(run)) put(planned.id, { title: planned.title, state: 'grey', note: lines.has(planned.id) ? 'testing again' : 'not tested yet' })
       else put(planned.id, { title: planned.title })
@@ -339,10 +369,12 @@ export const linesOf = (test: PreviewTest, jobs: readonly PreviewJob[]): Line[] 
   }
   for (const id of test.notBug) {
     const line = lines.get(id)
-    if (line?.state === 'red') put(id, { state: 'not-a-bug', note: 'marked Not a bug' })
+    if (line && canMarkNotBug(line)) put(id, { state: 'not-a-bug', note: 'marked Not a bug' })
   }
   return [...lines.values()].filter((line) => !test.removed.includes(line.id))
 }
+
+export const canMarkNotBug = (line: Pick<Line, 'state'>): boolean => line.state === 'red' || line.state === 'setup'
 
 export const isWorking = (test: PreviewTest, jobs: readonly PreviewJob[]): boolean => {
   const ids = new Set([...test.runs, ...test.fixes.map((fix) => fix.job)])
@@ -355,7 +387,8 @@ export const scoreOf = (lines: readonly Line[]): string => {
   if (lines.length === 0) return ''
   const count = (state: LineState) => lines.filter((line) => line.state === state).length
   const bugs = count('red')
-  return [`${count('green')} of ${lines.length} pass`, bugs > 0 ? `${bugs} bug${bugs === 1 ? '' : 's'}` : '', count('yellow') > 0 ? `${count('yellow')} retesting` : '', count('not-a-bug') > 0 ? `${count('not-a-bug')} not a bug` : ''].filter(Boolean).join(' · ')
+  const setup = count('setup')
+  return [`${count('green')} of ${lines.length} pass`, bugs > 0 ? `${bugs} bug${bugs === 1 ? '' : 's'}` : '', setup > 0 ? `${setup} setup problem${setup === 1 ? '' : 's'}` : '', count('yellow') > 0 ? `${count('yellow')} retesting` : '', count('not-a-bug') > 0 ? `${count('not-a-bug')} not a bug` : ''].filter(Boolean).join(' · ')
 }
 
 export const PREVIEW_TEST: JobKind = 'preview-test'
@@ -392,6 +425,17 @@ export const retestRequest = (test: PreviewTest, jobs: readonly PreviewJob[], pr
   if (waiting.length === 0) return null
   const green = lines.filter((line) => line.state === 'green')
   return runRequest(test, preview.headSha, lines, [...waiting, ...green])
+}
+
+// Your Retest this line on a setup problem, once you fixed what was missing: only that line runs again, on the commit it was tested on.
+export const lineRetestRequest = (test: PreviewTest, jobs: readonly PreviewJob[], id: string, headSha: string): JobRequest | string => {
+  if (isWorking(test, jobs)) return 'Wait for the run to finish'
+  const lines = linesOf(test, jobs)
+  const line = lines.find((candidate) => candidate.id === id)
+  if (line?.state !== 'setup') return 'Only a setup problem is retested on its own'
+  if (headSha !== test.testedSha) return 'The PR has a new commit since this run: Test again'
+  const request = runRequest(test, headSha, lines, [line])
+  return { ...request, input: { ...request.input, reason: 'setup' } }
 }
 
 export interface FixInput {

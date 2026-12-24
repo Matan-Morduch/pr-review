@@ -188,6 +188,7 @@ Every repeating server task is registered with `registerTimer` in `server/timers
 - Jobs of different bugs run side by side (`MAX_PARALLEL` per project); two jobs of the same bug never overlap, because they resume the same Claude session (`sessions` in `data/jobs.json`, saved only after a job finished well).
 - When a fix job returns a pull request and its worktree, that session becomes the PR's review session (`onFixOpenedPr` in `server/api.ts`), unless the PR already has one.
 - `grant-feature`, `flag-status` and `open-flag` use the user's demo Backoffice token from `~/.pr-review/demo-backoffice-token` on that machine. Never print, copy or move that file, never send the token to any host but the demo Backoffice, and keep the commands limited to vendors the script created. `open-flag` only adds a business override for such a vendor: it must never open a flag for everybody or close one. `create-flag` creates a missing flag, always closed, scope `FE` or `MGMT` only, and refuses an existing key (the Backoffice route would replace it).
+- The preview dev test's **Backoffice token** check (`TOKEN_SCRIPT` in `server/previewTests.ts`) only stats that file and checks it is readable; it never opens it. Keep it so. The copy command it shows is for Matan to run: the app never runs it.
 
 ## A bug with more than one part
 
