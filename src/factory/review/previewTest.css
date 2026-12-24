@@ -39,3 +39,7 @@
   .preview-test { margin: 0 var(--sp-8) var(--sp-12); padding: var(--sp-12); }
   .pt-more { padding-left: var(--sp-4); }
 }
+.pt-merging { display: inline-flex; align-items: center; min-height: var(--control-height); padding: 0 var(--sp-8); color: var(--muted); font-weight: 600; cursor: default; }
+.pt-merging.done { color: var(--green); }
+.pt-merge-note { font-style: normal; font-size: var(--text-small); color: var(--orange); }
+.pt-confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); font-size: var(--text-small); }

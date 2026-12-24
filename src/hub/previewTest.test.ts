@@ -5,6 +5,7 @@ import { previewShape } from './previewPrompts'
 import {
   backendCheck,
   blockedByConflict,
+  cardActionsOf,
   CHECK_LABEL,
   checksBlock,
   conflictFixOutcome,
@@ -19,6 +20,8 @@ import {
   liveShaOf,
   mergeableOf,
   mergeEnabled,
+  mergeNoteOf,
+  mergeStageOf,
   offersPreviewTest,
   parsePreviewComment,
   phaseWords,
@@ -34,9 +37,11 @@ import {
   type SiblingPr,
   skipBackendCheck,
   tokenCheck,
+  untestedMergeOf,
   waitingSinceAfter,
   withFoundMedia,
 } from './previewTest'
+import { prFactsOf } from '../factory/prFacts'
 
 const NOW = Date.parse('2026-12-23T12:00:00.000Z')
 const at = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString()
@@ -59,9 +64,20 @@ describe('the preview comment', () => {
   })
   it('the button shows only on a mono PR that has one', () => {
     const comment = parsePreviewComment([bot(COMMENT)], 15416)
-    expect(offersPreviewTest('anchor-g/mono', comment)).toBe(true)
-    expect(offersPreviewTest('anchor-g/mono', null)).toBe(false)
-    expect(offersPreviewTest('anchor-g/playwright-e2e', comment)).toBe(false)
+    const fe = ['packages/frontend/src/a.tsx']
+    expect(offersPreviewTest('anchor-g/mono', comment, fe)).toBe(true)
+    expect(offersPreviewTest('anchor-g/mono', null, fe)).toBe(false)
+    expect(offersPreviewTest('anchor-g/playwright-e2e', comment, fe)).toBe(false)
+  })
+  it('is offered only on a frontend PR without backend code: the preview runs against demo’s backend', () => {
+    const comment = parsePreviewComment([bot(COMMENT)], 15416)
+    // mono #16005: its own backend change cannot be on demo, so its preview cannot test it.
+    const mixed = ['go/servers/relationships/api/handler.go', 'go/specs/20261220-x/spec.md', 'go/lint-ratchet.json', 'packages/frontend/src/a.tsx', 'packages/anchor-i18n/src/en.json']
+    expect(offersPreviewTest('anchor-g/mono', comment, mixed)).toBe(false)
+    expect(offersPreviewTest('anchor-g/mono', comment, ['go/servers/business/api/invite-member.go'])).toBe(false)
+    expect(offersPreviewTest('anchor-g/mono', comment, ['docs/plans/a.md', 'go/specs/x/spec.md'])).toBe(false)
+    expect(offersPreviewTest('anchor-g/mono', comment, ['packages/frontend/src/a.tsx', 'go/specs/x/spec.md', 'go/lint-ratchet.json', 'node-services/scout/src/a.test.ts'])).toBe(true)
+    expect(offersPreviewTest('anchor-g/mono', comment, null)).toBe(false)
   })
 })
 
@@ -97,6 +113,7 @@ describe('check: only backend PRs this PR comes after block it', () => {
     expect(isBackendChange(['node-services/scout/src/a.test.ts', 'node-services/README.md'])).toBe(false)
     expect(isBackendChange(['go/servers/business/api/invite-member.go'])).toBe(true)
     expect(isBackendChange(['node-services/scout/src/handler.ts'])).toBe(true)
+    expect(isBackendChange(['go/lint-ratchet.json'])).toBe(false)
   })
   it('a backend PR ordered after this one in the project does not block it, nor what is stacked on it', () => {
     const prs = [pr(15416), pr(15410), pr(15819), pr(15846, { parent: 15819 })]
@@ -532,5 +549,61 @@ describe('a setup problem is not a bug', () => {
     expect(lineRetestRequest(test({ runs: ['r1', 'r2'] }), [...jobs, job('r2', { state: 'running', result: null })], 'TC-001', HEAD)).toBe('Wait for the run to finish')
     expect(lineRetestRequest(test(), jobs, 'TC-002', HEAD)).toBe('Only a setup problem is retested on its own')
     expect(lineRetestRequest(test(), jobs, 'TC-001', FIXED)).toBe('The PR has a new commit since this run: Test again')
+  })
+})
+
+describe('while it merges the card offers no second Merge and no change to the test', () => {
+  const facts = (merge: { state: 'queued' | 'merged' | 'stopped'; note: string } | null, prState = 'open') =>
+    prFactsOf({ pr: { state: prState, headSha: 'a', author: { login: 'me' } } as never, review: { cycles: [], approval: { sha: 'a', fingerprint: 'f', at: '' }, target: null } as never, run: null, now: 0, merge, allViewed: false } as never)
+  it('reads the stage from the same merge facts as the status bar', () => {
+    expect(mergeStageOf(facts(null))).toBe(null)
+    expect(mergeStageOf(facts({ state: 'queued', note: 'GitHub is still working out whether it can merge' }))).toBe('merging')
+    expect(mergeStageOf(facts({ state: 'stopped', note: 'conflicts' }))).toBe(null)
+    expect(mergeStageOf(facts({ state: 'merged', note: '' }))).toBe('merged')
+    expect(mergeStageOf(facts(null, 'merged'))).toBe('merged')
+  })
+  const idle = { offered: true, mine: true, working: false, phase: 'testing' as const, conflict: false, yellow: false }
+  it('offers Merge, Test again and edits when nothing merges', () => {
+    expect(cardActionsOf({ ...idle, stage: null })).toEqual({ edit: true, stopTest: false, testAgain: true, merge: 'button' })
+    expect(cardActionsOf({ ...idle, mine: false, stage: null }).merge).toBe(null)
+  })
+  it('shows Merging… in place of Merge and no Test again or edits while it merges', () => {
+    expect(cardActionsOf({ ...idle, stage: 'merging' })).toEqual({ edit: false, stopTest: false, testAgain: false, merge: 'merging' })
+    expect(cardActionsOf({ ...idle, phase: 'blocked', stage: 'merging' }).testAgain).toBe(false)
+    expect(cardActionsOf({ ...idle, working: true, stage: 'merging' }).stopTest).toBe(true)
+  })
+  it('shows Merged and no button at all once merged', () => {
+    expect(cardActionsOf({ ...idle, working: true, stage: 'merged' })).toEqual({ edit: false, stopTest: false, testAgain: false, merge: 'merged' })
+  })
+  it('keeps an earlier test of a PR no longer offered as history only: the normal merge is in the bar', () => {
+    expect(cardActionsOf({ ...idle, offered: false, stage: null })).toEqual({ edit: false, stopTest: false, testAgain: false, merge: null })
+    expect(cardActionsOf({ ...idle, offered: false, working: true, stage: null }).stopTest).toBe(true)
+  })
+})
+
+describe('you can always merge without the preview test', () => {
+  const base = { stage: null, offered: true, mine: true, tested: true, mergeEnabled: false, notGreen: 1 } as const
+  it('offers Merge without testing before any test, with no question', () => {
+    expect(untestedMergeOf({ ...base, tested: false, notGreen: 0 })).toEqual({ label: 'Merge without testing', confirm: null })
+  })
+  it('offers Merge anyway while it runs, is blocked or has lines not green, and asks first in the page', () => {
+    expect(untestedMergeOf({ ...base, notGreen: 2 })).toEqual({ label: 'Merge anyway', confirm: '2 lines are not green. Merge anyway? It goes to the merge queue like any PR.' })
+    expect(untestedMergeOf({ ...base, notGreen: 0 })).toEqual({ label: 'Merge anyway', confirm: 'The preview test has not finished. Merge anyway? It goes to the merge queue like any PR.' })
+  })
+  it('is not needed once Merge is on, nor on a teammate’s PR, a PR it does not apply to, or while it merges', () => {
+    expect(untestedMergeOf({ ...base, mergeEnabled: true, notGreen: 0 })).toBe(null)
+    expect(untestedMergeOf({ ...base, mine: false })).toBe(null)
+    expect(untestedMergeOf({ ...base, offered: false })).toBe(null)
+    expect(untestedMergeOf({ ...base, stage: 'merging' })).toBe(null)
+    expect(untestedMergeOf({ ...base, stage: 'merged' })).toBe(null)
+  })
+  it('notes on the card when it merges without a full pass', () => {
+    expect(mergeNoteOf({ stage: 'merging', tested: false, mergeEnabled: false, notGreen: 0 })).toBe('Merging without the preview test')
+    expect(mergeNoteOf({ stage: 'merged', tested: false, mergeEnabled: false, notGreen: 0 })).toBe('Merged without the preview test')
+    expect(mergeNoteOf({ stage: 'merged', tested: true, mergeEnabled: false, notGreen: 1 })).toBe('Merged with 1 line not green')
+    expect(mergeNoteOf({ stage: 'merging', tested: true, mergeEnabled: false, notGreen: 3 })).toBe('Merging with 3 lines not green')
+    expect(mergeNoteOf({ stage: 'merged', tested: true, mergeEnabled: false, notGreen: 0 })).toBe('Merged before the preview test finished')
+    expect(mergeNoteOf({ stage: 'merged', tested: true, mergeEnabled: true, notGreen: 0 })).toBe(null)
+    expect(mergeNoteOf({ stage: null, tested: false, mergeEnabled: false, notGreen: 0 })).toBe(null)
   })
 })
