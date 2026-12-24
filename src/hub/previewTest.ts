@@ -1,6 +1,7 @@
 import { type DevtestBug, type Media, bugMedia, parseDevtest } from './devtest'
 import { treeRows } from './hub'
 import type { JobKind, JobRequest } from './jobs'
+import type { FixAnswer } from './mergeDecision'
 
 // A mono frontend PR is dev tested on its own preview (pr-N.preview.anchor-hq.io) between your approval and the merge.
 
@@ -180,6 +181,38 @@ export interface PreviewTest {
   notBug: string[]
   fixes: { case: string; job: string; at: string }[]
   startedAt: string
+  // Your Fix conflicts with Claude: the merge queue's own conflict fix, run in the PR's session. run is the key of that run.
+  conflictFix?: ConflictFix | null
+}
+
+export interface ConflictFix {
+  run: string
+  id: string
+  state: 'running' | 'pushed' | 'failed'
+  note: string
+  at: string
+}
+
+export type ConflictFixShown = { show: 'offer' } | { show: 'running'; run: string } | { show: 'failed' | 'pushed'; note: string; run: string }
+
+// What the conflicting Preview is current line offers. Only your own PR: the merge queue fixes only those. runningNow: the run is still going.
+export const conflictFixShown = (test: PreviewTest, runningNow: boolean): ConflictFixShown | null => {
+  const fix = test.conflictFix
+  if (!test.mine) return null
+  if (fix?.state === 'running' && runningNow) return { show: 'running', run: fix.run }
+  if ((test.phase !== 'waiting' && test.phase !== 'blocked') || !isConflict(test.checks)) return null
+  if (fix?.state === 'running') return { show: 'failed', note: 'The run ended without an answer.', run: fix.run }
+  if (fix) return { show: fix.state, note: fix.note, run: fix.run }
+  return { show: 'offer' }
+}
+
+export const conflictFixOutcome = (answer: FixAnswer | null, raw: string): { state: 'pushed' | 'failed'; note: string } => {
+  const said = (text: string) => `${text} ${answer?.summary.trim() ?? ''}`.trim()
+  if (!answer) return { state: 'failed', note: `Claude could not merge the base branch in: ${raw.trim().slice(0, 200) || 'no answer'}` }
+  if (answer.result === 'pushed') return { state: 'pushed', note: said(answer.logicChanged ? 'Claude merged the base branch in and pushed, and it changes behaviour: review it.' : 'Claude merged the base branch in and pushed.') }
+  if (answer.result === 'blocked') return { state: 'failed', note: said('The PR’s checkout is busy, so Claude changed nothing.') }
+  if (answer.result === 'hook-blocked') return { state: 'failed', note: said('Claude stopped: a commit hook failed on files this PR does not change.') }
+  return { state: 'failed', note: said('Claude stopped: resolving it needs a decision from you.') }
 }
 
 export interface PreviewJob {

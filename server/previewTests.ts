@@ -8,6 +8,9 @@ import {
   blockedByConflict,
   type Check,
   checksBlock,
+  type ConflictFix,
+  conflictFixOutcome,
+  conflictFixShown,
   fixRequest,
   isWorking,
   type Line,
@@ -35,10 +38,13 @@ import {
   skipBackendCheck,
   waitingSinceAfter,
 } from '../src/hub/previewTest.ts'
+import { parseFixAnswer } from '../src/hub/mergeDecision.ts'
 import { formatPrRef, type PrRef } from '../src/lib/prRef.ts'
+import { currentRun, type OnFinish } from './claude.ts'
 import { githubRest, loadHub } from './hub.ts'
 import { addJob, allJobs, jobTexts, pump, stopJob } from './jobs.ts'
 import { machineOfProject } from './machines.ts'
+import { fixConflictsFor } from './mergeQueue.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { registerTimer } from './timers.ts'
 import { runRemoteNode, syncTool } from './vm.ts'
@@ -195,6 +201,7 @@ const startTest = async (ref: PrRef, anyway = false) => {
     notBug: [],
     fixes: [],
     startedAt: now,
+    conflictFix: before?.conflictFix ?? null,
   }
   const machine = await machineOfProject(ticket)
   test.machine = machine.name
@@ -270,6 +277,42 @@ const fixLine = async (ref: PrRef, body: Record<string, unknown>) => {
   return viewOf(ref)
 }
 
+const conflictRunning = (fix: ConflictFix | null | undefined): boolean => {
+  const run = fix?.state === 'running' ? currentRun(fix.run) : null
+  return run?.id === fix?.id && run?.status === 'running'
+}
+
+interface ConflictFollowUp {
+  type: 'preview-conflicts'
+  pr: string
+}
+
+export const isPreviewConflictFollowUp = (value: unknown): value is ConflictFollowUp =>
+  typeof value === 'object' && value !== null && (value as Partial<ConflictFollowUp>).type === 'preview-conflicts' && typeof (value as Partial<ConflictFollowUp>).pr === 'string'
+
+// When it pushed, the 30 s check sees the new head commit and the usual wait for its preview takes over.
+export const afterConflictFix =
+  ({ pr }: ConflictFollowUp): OnFinish =>
+  (status, result, run) => {
+    const outcome = conflictFixOutcome(status === 'done' ? parseFixAnswer(result) : null, result)
+    void changeTest(pr, (before) => (before.conflictFix?.id === run.id ? { ...before, conflictFix: { ...before.conflictFix, state: outcome.state, note: outcome.note.slice(0, 400) } } : before)).catch((error: unknown) =>
+      console.error(`[pr-review] the conflict fix of ${pr} could not be kept`, error),
+    )
+  }
+
+// Your click, on your own PR blocked by merge conflicts: the merge queue's conflict fix brings the base branch in and pushes, never by force.
+const fixConflicts = async (ref: PrRef) => {
+  const test = await testOf(ref)
+  if (!test.mine) throw new HttpError(403, 'Only your own PR gets its conflicts fixed from here')
+  const shown = conflictFixShown(test, conflictRunning(test.conflictFix))
+  if (shown?.show === 'running') throw new HttpError(409, 'Claude is already resolving the conflicts')
+  if (!shown) throw new HttpError(409, 'It has no merge conflicts now: Check again')
+  const followUp: ConflictFollowUp = { type: 'preview-conflicts', pr: test.pr }
+  const started = await fixConflictsFor(ref, afterConflictFix(followUp), followUp)
+  await changeTest(test.pr, (before) => ({ ...before, conflictFix: { run: started.run, id: started.id, state: 'running', note: '', at: new Date().toISOString() } }))
+  return viewOf(ref)
+}
+
 const stopTest = async (ref: PrRef) => {
   const test = await testOf(ref)
   await changeTest(test.pr, (before) => ({ ...before, phase: 'stopped' }))
@@ -282,13 +325,14 @@ export const viewOf = async (ref: PrRef) => {
   const [stored, comment] = await Promise.all([read(), previewComment(ref).catch(() => null)])
   const test = stored.tests[key] ?? null
   const base = { offered: offersPreviewTest(repoOf(ref), comment), url: comment?.url ?? null }
-  if (!test) return { ...base, test: null, lines: [], removed: [], working: false, mergeEnabled: false, score: '', runs: [] }
+  if (!test) return { ...base, test: null, lines: [], removed: [], working: false, mergeEnabled: false, score: '', runs: [], conflictFix: null }
   const jobs = await jobsOf(test)
   const lines = linesOf(test, jobs)
   const every = linesOf({ ...test, removed: [] }, jobs)
-  const working = isWorking(test, jobs) || test.phase === 'checking' || (test.phase === 'waiting' && !blockedByConflict(test))
+  const resolving = conflictRunning(test.conflictFix)
+  const working = isWorking(test, jobs) || test.phase === 'checking' || (test.phase === 'waiting' && !blockedByConflict(test)) || resolving
   const runs = test.runs.flatMap((id) => jobs.filter((job) => job.id === id)).map((job) => ({ id: job.id, state: job.state, sha: job.input.sha ?? '', retest: Boolean(job.input.only), runUrl: typeof job.result?.runUrl === 'string' ? job.result.runUrl : '', failure: job.state === 'failed' ? (job.answer ?? '').split('\n')[0].slice(0, 200) : '' }))
-  return { ...base, test, lines, removed: every.filter((line) => test.removed.includes(line.id)).map((line) => ({ id: line.id, title: line.title })), working, mergeEnabled: test.phase === 'testing' && mergeEnabled(lines, working), score: scoreOf(lines), runs }
+  return { ...base, test, lines, removed: every.filter((line) => test.removed.includes(line.id)).map((line) => ({ id: line.id, title: line.title })), working, mergeEnabled: test.phase === 'testing' && mergeEnabled(lines, working), score: scoreOf(lines), runs, conflictFix: conflictFixShown(test, resolving) }
 }
 
 // Every 30 s: a test waiting for its preview starts once the preview runs the head commit; after a pushed fix the retest starts by itself.
@@ -336,5 +380,6 @@ export const previewTestRoute = async (method: string, url: URL, body: () => Pro
   if (url.pathname === '/preview-test/line') return editLine(ref, given)
   if (url.pathname === '/preview-test/fix') return fixLine(ref, given)
   if (url.pathname === '/preview-test/stop') return stopTest(ref)
+  if (url.pathname === '/preview-test/fix-conflicts') return fixConflicts(ref)
   throw new HttpError(404, 'Not found')
 }

@@ -66,7 +66,7 @@ import { autoViewed, withKeysViewed } from '../src/lib/imports.ts'
 import { builderFindings } from '../src/lib/builderCheck.ts'
 import { checkAllVpns } from './vpn.ts'
 import { e2eRoute } from './featureE2eRoutes.ts'
-import { previewTestRoute } from './previewTests.ts'
+import { afterConflictFix, isPreviewConflictFollowUp, previewTestRoute } from './previewTests.ts'
 import { addMachine, hostOfPr, listMachines, machineById, machineLoads, machineOfProject, machineStatuses, pinPrMachine, removeMachine, setInvestigationMachine, setMachineSettings, setPrMachine, setProjectMachine } from './machines.ts'
 import { afterHandoff, afterOrchestrator, answerQuestion, isHandoffFollowUp, isOrchestratorFollowUp, listFromPr, relayOrchestratorAnswer, sendFromPr, orchestratorAction,
   sendOrchestratorHandoff, loadOrchestrator, orchestratorKey, requireTicket, runKeyOf, resetOrchestrator, runOrchestrator, stopOrchestrator } from './orchestrator.ts'
@@ -643,7 +643,7 @@ readPrWith(async (ref) => {
 })
 
 const resumedRuns = resumeKeptRuns((_key, _run, followUp) =>
-  isReviewFollowUp(followUp) ? afterReview(followUp) : isOrderFollowUp(followUp) ? afterOrder(followUp) : isUpdateFollowUp(followUp) ? afterUpdate(followUp) : isMergeFixFollowUp(followUp) ? afterMergeFix(followUp) : isExplainFollowUp(followUp) ? afterExplain(followUp) : isOrchestratorFollowUp(followUp) ? afterOrchestrator(followUp) : isRolloutFollowUp(followUp) ? afterRollout(followUp) : isHandoffFollowUp(followUp) ? afterHandoff(followUp) : isJobFollowUp(followUp) ? afterJob(followUp) : isWorkFollowUp(followUp) ? afterWork(followUp) : isAlertsFollowUp(followUp) ? afterAlerts(followUp) : isWaitFollowUp(followUp) ? afterWaits(followUp) : isBtwFollowUp(followUp) ? afterBtw(followUp) : isPreReviewFollowUp(followUp) ? afterPreReviewRun(followUp) : isRuleFollowUp(followUp) ? afterRule(followUp) : undefined,
+  isReviewFollowUp(followUp) ? afterReview(followUp) : isOrderFollowUp(followUp) ? afterOrder(followUp) : isUpdateFollowUp(followUp) ? afterUpdate(followUp) : isMergeFixFollowUp(followUp) ? afterMergeFix(followUp) : isPreviewConflictFollowUp(followUp) ? afterConflictFix(followUp) : isExplainFollowUp(followUp) ? afterExplain(followUp) : isOrchestratorFollowUp(followUp) ? afterOrchestrator(followUp) : isRolloutFollowUp(followUp) ? afterRollout(followUp) : isHandoffFollowUp(followUp) ? afterHandoff(followUp) : isJobFollowUp(followUp) ? afterJob(followUp) : isWorkFollowUp(followUp) ? afterWork(followUp) : isAlertsFollowUp(followUp) ? afterAlerts(followUp) : isWaitFollowUp(followUp) ? afterWaits(followUp) : isBtwFollowUp(followUp) ? afterBtw(followUp) : isPreReviewFollowUp(followUp) ? afterPreReviewRun(followUp) : isRuleFollowUp(followUp) ? afterRule(followUp) : undefined,
 )
 if (resumedRuns.length > 0) console.log(`[pr-review] following again after a restart: ${resumedRuns.join(', ')}`)
 

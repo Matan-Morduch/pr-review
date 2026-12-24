@@ -6,6 +6,8 @@ import {
   backendCheck,
   blockedByConflict,
   checksBlock,
+  conflictFixOutcome,
+  conflictFixShown,
   fixRequest,
   isBackendChange,
   isWorking,
@@ -359,5 +361,43 @@ describe('the jobs', () => {
     expect(one.subject).not.toBe(two.subject)
     expect(laneOf(one)).toBe(laneOf(two))
     expect(laneOf(other)).not.toBe(laneOf(one))
+  })
+})
+
+describe('Fix conflicts with Claude', () => {
+  const conflict = { name: 'preview' as const, ok: false, conflict: true, text: '#15416 has merge conflicts with master' }
+  const blocked = (over: Partial<PreviewTest> = {}) => test({ phase: 'waiting', runs: [], checks: [conflict], ...over })
+  const fix = (state: 'running' | 'pushed' | 'failed', note = '') => ({ run: 'anchor-g/mono#15416', id: 'r1', state, note, at: at(1) })
+  it('is offered on your own PR while it is blocked by merge conflicts, and never on a teammate’s', () => {
+    expect(conflictFixShown(blocked(), false)).toEqual({ show: 'offer' })
+    expect(conflictFixShown(blocked({ mine: false }), false)).toBeNull()
+    expect(conflictFixShown(test({ phase: 'waiting', runs: [], checks: [{ name: 'preview', ok: false, text: 'Waiting for the preview build of 3f2a9c1 to start' }] }), false)).toBeNull()
+    expect(conflictFixShown(test(), false)).toBeNull()
+  })
+  it('is offered too when another check also stopped it: the conflicts need fixing either way', () => {
+    expect(conflictFixShown(blocked({ phase: 'blocked', checks: [{ name: 'backend', ok: false, text: 'Backend not merged: #15390' }, conflict] }), false)).toEqual({ show: 'offer' })
+    expect(conflictFixShown(blocked({ phase: 'testing', checks: [conflict] }), false)).toBeNull()
+  })
+  it('while Claude works it says so and links to the run, even after the conflict is gone', () => {
+    expect(conflictFixShown(blocked({ conflictFix: fix('running') }), true)).toEqual({ show: 'running', run: 'anchor-g/mono#15416' })
+    expect(conflictFixShown(test({ phase: 'waiting', runs: [], checks: [], conflictFix: fix('running') }), true)).toEqual({ show: 'running', run: 'anchor-g/mono#15416' })
+  })
+  it('a run that ended without an answer, or a failed one, shows why and offers the fix again', () => {
+    expect(conflictFixShown(blocked({ conflictFix: fix('running') }), false)).toEqual({ show: 'failed', note: 'The run ended without an answer.', run: 'anchor-g/mono#15416' })
+    expect(conflictFixShown(blocked({ conflictFix: fix('failed', 'Claude stopped: two implementations of the roles column.') }), false)).toEqual({ show: 'failed', note: 'Claude stopped: two implementations of the roles column.', run: 'anchor-g/mono#15416' })
+    expect(conflictFixShown(test({ phase: 'waiting', runs: [], checks: [], conflictFix: fix('failed', 'x') }), false)).toBeNull()
+  })
+  it('after the push it says so until GitHub sees the new commit, then the usual wait takes over', () => {
+    expect(conflictFixShown(blocked({ conflictFix: fix('pushed', 'Claude merged master in and pushed.') }), false)).toEqual({ show: 'pushed', note: 'Claude merged master in and pushed.', run: 'anchor-g/mono#15416' })
+    expect(conflictFixShown(test({ phase: 'waiting', runs: [], checks: [], conflictFix: fix('pushed', 'x') }), false)).toBeNull()
+  })
+  it('reads the answer of the merge queue’s fix: only pushed is pushed, everything else is a reason', () => {
+    expect(conflictFixOutcome({ result: 'pushed', logicChanged: false, summary: 'Kept both enum entries.' }, '')).toEqual({ state: 'pushed', note: 'Claude merged the base branch in and pushed. Kept both enum entries.' })
+    expect(conflictFixOutcome({ result: 'pushed', logicChanged: true, summary: 'Followed a rename.' }, '')).toEqual({ state: 'pushed', note: 'Claude merged the base branch in and pushed, and it changes behaviour: review it. Followed a rename.' })
+    expect(conflictFixOutcome({ result: 'stopped', logicChanged: false, summary: 'Two implementations of the roles column.' }, '')).toEqual({ state: 'failed', note: 'Claude stopped: resolving it needs a decision from you. Two implementations of the roles column.' })
+    expect(conflictFixOutcome({ result: 'hook-blocked', logicChanged: false, summary: 'lint-staged failed on go/x.go.' }, '')).toEqual({ state: 'failed', note: 'Claude stopped: a commit hook failed on files this PR does not change. lint-staged failed on go/x.go.' })
+    expect(conflictFixOutcome({ result: 'blocked', logicChanged: false, summary: 'A rebase is in progress.' }, '')).toEqual({ state: 'failed', note: 'The PR’s checkout is busy, so Claude changed nothing. A rebase is in progress.' })
+    expect(conflictFixOutcome(null, 'Error: ssh failed')).toEqual({ state: 'failed', note: 'Claude could not merge the base branch in: Error: ssh failed' })
+    expect(conflictFixOutcome(null, '')).toEqual({ state: 'failed', note: 'Claude could not merge the base branch in: no answer' })
   })
 })

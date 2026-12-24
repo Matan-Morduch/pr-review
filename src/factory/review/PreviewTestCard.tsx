@@ -4,11 +4,11 @@ import { AskAboutBug } from '../../hub/AskAboutBug'
 import { bugContext } from '../../hub/devtest'
 import type { JobRequest } from '../../hub/jobs'
 import { MediaStrip } from '../../hub/MediaViewer'
-import { blockedByConflict, CHECK_LABEL, type Check, type Line, phaseWords, type PreviewTest, reviewCommentOf } from '../../hub/previewTest'
+import { blockedByConflict, CHECK_LABEL, type Check, type ConflictFixShown, type Line, phaseWords, type PreviewTest, reviewCommentOf } from '../../hub/previewTest'
 import { closeDraft, draftId, draftText, openDraft, writeDraft } from '../../lib/drafts'
 import { useTopic } from '../../lib/stream/useTopic'
 import { call } from '../shell/api'
-import { Btn, Mark } from '../ui/kit'
+import { Btn, LinkBtn, Mark } from '../ui/kit'
 import './previewTest.css'
 
 export interface PreviewView {
@@ -21,6 +21,7 @@ export interface PreviewView {
   mergeEnabled: boolean
   score: string
   runs: { id: string; state: string; sha: string; retest: boolean; runUrl: string; failure: string }[]
+  conflictFix: ConflictFixShown | null
 }
 
 export interface PreviewControl {
@@ -53,7 +54,31 @@ export const usePreviewTest = (refKey: string | null): PreviewControl => {
 
 const STATE_WORDS: Record<Line['state'], string> = { grey: 'not tested yet', green: 'passed', red: 'bug', yellow: 'retesting', 'not-a-bug': 'not a bug' }
 
-const CheckRow = ({ check, anyway }: { check: Check; anyway?: () => unknown }) => (
+const runLink = (run: string) => `?at=activity&run=${encodeURIComponent(run)}`
+
+const FIX_HINT = 'Claude merges the base branch into this PR’s branch in its session, resolves the conflicts that leave what the PR does unchanged and pushes, never by force. Once the preview is built the test starts by itself.'
+
+const ConflictFix = ({ shown, fix }: { shown: ConflictFixShown; fix: () => unknown }) => {
+  if (shown.show === 'running')
+    return (
+      <span className="pt-conflict-fix">
+        <em>Claude is resolving the conflicts…</em> <LinkBtn look="ghost" href={runLink(shown.run)}>Watch</LinkBtn>
+      </span>
+    )
+  return (
+    <span className="pt-conflict-fix">
+      {shown.show !== 'offer' && <em className={shown.show === 'failed' ? 'pt-warn' : undefined}>{shown.note}</em>}
+      {shown.show !== 'offer' && <LinkBtn look="ghost" href={runLink(shown.run)}>Open the run</LinkBtn>}
+      {shown.show !== 'pushed' && (
+        <Btn title={FIX_HINT} onClick={fix}>
+          {shown.show === 'failed' ? 'Try again with Claude' : 'Fix conflicts with Claude'}
+        </Btn>
+      )}
+    </span>
+  )
+}
+
+const CheckRow = ({ check, anyway, conflictFix }: { check: Check; anyway?: () => unknown; conflictFix?: { shown: ConflictFixShown; fix: () => unknown } }) => (
   <li className={check.skipped ? 'pt-check skipped' : check.ok ? 'pt-check ok' : 'pt-check'}>
     <span aria-hidden="true">{check.skipped ? '⤼' : check.ok ? '✓' : '✗'}</span> <b>{CHECK_LABEL[check.name]}</b> <span>{check.text}</span>
     {anyway && (
@@ -61,6 +86,7 @@ const CheckRow = ({ check, anyway }: { check: Check; anyway?: () => unknown }) =
         Test anyway
       </Btn>
     )}
+    {conflictFix && <ConflictFix {...conflictFix} />}
   </li>
 )
 
@@ -245,7 +271,12 @@ export const PreviewTestCard = ({ refKey, control, mine, onMerge, onStart, appro
           {test.checks
             .filter((check) => test.phase !== 'testing' || check.skipped)
             .map((check) => (
-              <CheckRow key={check.name} check={check} anyway={test.phase === 'blocked' && check.name === 'backend' && !check.ok ? () => control.post('/anyway', {}) : undefined} />
+              <CheckRow
+                key={check.name}
+                check={check}
+                anyway={test.phase === 'blocked' && check.name === 'backend' && !check.ok ? () => control.post('/anyway', {}) : undefined}
+                conflictFix={check.name === 'preview' && view.conflictFix ? { shown: view.conflictFix, fix: () => control.post('/fix-conflicts', {}) } : undefined}
+              />
             ))}
         </ul>
       )}
