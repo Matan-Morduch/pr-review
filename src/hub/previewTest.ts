@@ -1,4 +1,5 @@
 import { type DevtestBug, type Media, bugMedia, parseDevtest } from './devtest'
+import { treeRows } from './hub'
 import type { JobKind, JobRequest } from './jobs'
 
 // A mono frontend PR is dev tested on its own preview (pr-N.preview.anchor-hq.io) between your approval and the merge.
@@ -38,6 +39,8 @@ export interface Check {
   name: CheckName
   ok: boolean
   text: string
+  // Your Test anyway: the check failed and you started it all the same.
+  skipped?: boolean
 }
 
 export const CHECK_LABEL: Record<CheckName, string> = { backend: 'Backend merged', preview: 'Preview is current', reachable: 'Preview reachable' }
@@ -48,15 +51,25 @@ export interface SiblingPr {
   title: string
   state: 'open' | 'closed' | 'merged'
   tickets: string[]
+  parent: number | null
 }
 
 const BACKEND_PATH = /^(go|node-services)\//
+// Docs and tests under go/ or node-services/ never reach demo's backend: a frontend PR often carries the spec or a test.
+const NOT_RUNTIME = /(\.md$|_test\.go$|\.(test|spec)\.[cm]?[jt]sx?$)/
 
-export const isBackendChange = (files: readonly string[]): boolean => files.some((file) => BACKEND_PATH.test(file))
+export const isBackendChange = (files: readonly string[]): boolean => files.some((file) => BACKEND_PATH.test(file) && !NOT_RUNTIME.test(file))
 
 // The preview runs against demo's backend, so only an open PR of the same ticket can be missing there. A closed one was given up.
-export const siblingsToCheck = (self: Pick<SiblingPr, 'repo' | 'number' | 'tickets'>, prs: readonly SiblingPr[]): SiblingPr[] =>
-  prs.filter((pr) => pr.repo.toLowerCase() === self.repo.toLowerCase() && pr.number !== self.number && pr.state === 'open' && pr.tickets.some((ticket) => self.tickets.includes(ticket)))
+// Only the ones before this PR in the project's order (the "PR n of m" of its page) count: that includes the PR it is stacked on, and leaves out the slices planned after it.
+// When this PR has no place in that order, every open one of the ticket counts.
+export const siblingsToCheck = (self: Pick<SiblingPr, 'repo' | 'number' | 'tickets'>, prs: readonly SiblingPr[]): SiblingPr[] => {
+  const sameRepo = (pr: Pick<SiblingPr, 'repo'>) => pr.repo.toLowerCase() === self.repo.toLowerCase()
+  const order = treeRows(prs.filter((pr) => sameRepo(pr) && pr.state !== 'closed')).map((row) => row.pr.number)
+  const at = order.indexOf(self.number)
+  const before = (pr: SiblingPr) => at < 0 || order.indexOf(pr.number) < at
+  return prs.filter((pr) => sameRepo(pr) && pr.number !== self.number && pr.state === 'open' && pr.tickets.some((ticket) => self.tickets.includes(ticket)) && before(pr))
+}
 
 // filesOf: the changed paths of each sibling, or null when GitHub did not say. Not knowing is not "merged".
 export const backendCheck = (siblings: readonly SiblingPr[], filesOf: Readonly<Record<number, readonly string[] | null>>): Check => {
@@ -64,8 +77,13 @@ export const backendCheck = (siblings: readonly SiblingPr[], filesOf: Readonly<R
   if (unread.length > 0) return { name: 'backend', ok: false, text: `Could not read the files of ${unread.map((pr) => `#${pr.number}`).join(', ')}` }
   const open = siblings.filter((pr) => isBackendChange(filesOf[pr.number] ?? []))
   if (open.length > 0) return { name: 'backend', ok: false, text: `Backend not merged: ${open.map((pr) => `#${pr.number} ${pr.title}`).join(', ')}. The preview uses demo's backend.` }
-  return { name: 'backend', ok: true, text: siblings.length === 0 ? 'No other open PR of the ticket' : 'Every backend PR of the ticket is merged' }
+  return { name: 'backend', ok: true, text: 'No open backend PR comes before this one' }
 }
+
+// Test anyway: only the backend check gives way to your click, and it stays on the run as skipped.
+export const skipBackendCheck = (check: Check): Check => (check.name !== 'backend' || check.ok ? check : { ...check, ok: true, skipped: true, text: `Backend check skipped by you. ${check.text}` })
+
+export const checksBlock = (checks: readonly Check[], preview: 'start' | 'wait' | 'block'): boolean => preview === 'block' || checks.some((check) => check.name !== 'preview' && !check.ok)
 
 export interface PreviewRun {
   head_sha: string

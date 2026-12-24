@@ -6,6 +6,7 @@ import type { Job } from '../src/hub/jobs.ts'
 import {
   backendCheck,
   type Check,
+  checksBlock,
   fixRequest,
   isWorking,
   type Line,
@@ -27,6 +28,7 @@ import {
   runRequest,
   scoreOf,
   siblingsToCheck,
+  skipBackendCheck,
 } from '../src/hub/previewTest.ts'
 import { formatPrRef, type PrRef } from '../src/lib/prRef.ts'
 import { githubRest, loadHub } from './hub.ts'
@@ -138,10 +140,10 @@ const projectOf = async (repo: string, number: number) => {
   return { hub, project }
 }
 
-const asSibling = (pr: HubPr) => ({ repo: pr.repo, number: pr.number, title: pr.title, state: pr.state, tickets: pr.tickets })
+const asSibling = (pr: HubPr) => ({ repo: pr.repo, number: pr.number, title: pr.title, state: pr.state, tickets: pr.tickets, parent: pr.parent })
 
-// Your click: the checks run first; each one that fails stops it and says which.
-const startTest = async (ref: PrRef) => {
+// Your click: the checks run first; each one that fails stops it and says which. Test anyway (also your click) lets only the backend check through.
+const startTest = async (ref: PrRef, anyway = false) => {
   const repo = repoOf(ref)
   const key = formatPrRef(ref)
   const [pr, comment, { hub, project }, stored] = await Promise.all([githubRest<GithubPr>(`/repos/${repo}/pulls/${ref.number}`), previewComment(ref, true), projectOf(repo, ref.number), read()])
@@ -186,10 +188,11 @@ const startTest = async (ref: PrRef) => {
     return now && (now.merged || now.state !== 'open') ? [] : [sibling]
   }))).flat()
   const files = Object.fromEntries(await Promise.all(siblings.map(async (sibling) => [sibling.number, await prFiles(repo, sibling.number)] as const)))
-  const [backend, reached, runs] = await Promise.all([backendCheck(siblings, files), reach(comment.url, machine.host), previewRuns(repo, pr.head.sha)])
+  const [found, reached, runs] = await Promise.all([backendCheck(siblings, files), reach(comment.url, machine.host), previewRuns(repo, pr.head.sha)])
+  const backend = anyway ? skipBackendCheck(found) : found
   const decided = previewDecision(previewStateOf(runs, pr.head.sha), pr.head.sha, now, Date.now())
   const checks: Check[] = [backend, decided.check, reachCheck(machine.name, reached)]
-  const blocked = !backend.ok || !reached?.ok || decided.do === 'block'
+  const blocked = checksBlock(checks, decided.do)
   await changeTest(key, (current) => ({ ...current, checks, phase: blocked ? 'blocked' : decided.do === 'wait' ? 'waiting' : current.phase }))
   if (!blocked && decided.do === 'start') await startRun({ ...test, checks }, pr.head.sha)
   return viewOf(ref)
@@ -309,6 +312,7 @@ export const previewTestRoute = async (method: string, url: URL, body: () => Pro
   const ref = refOf(url)
   const given = await body()
   if (url.pathname === '/preview-test/start') return startTest(ref)
+  if (url.pathname === '/preview-test/anyway') return startTest(ref, true)
   if (url.pathname === '/preview-test/line') return editLine(ref, given)
   if (url.pathname === '/preview-test/fix') return fixLine(ref, given)
   if (url.pathname === '/preview-test/stop') return stopTest(ref)

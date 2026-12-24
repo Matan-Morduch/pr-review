@@ -10,14 +10,16 @@ const frontend = (name) => [{ path: `packages/frontend/src/contacts/${name}.tsx`
 const HEAD = 'f1'.padEnd(40, 'a')
 
 changeWorld((world) => {
-  world.prs = world.prs.filter((pr) => ![15416, 15417, 15390].includes(pr.number))
+  world.prs = world.prs.filter((pr) => ![15416, 15417, 15390, 15819, 15846].includes(pr.number))
   world.prs.push(
     { repo: 'anchor-g/mono', number: 15416, title: 'F1 show and protect pending contacts [ANCR-5737]', state: 'OPEN', draft: true, base: 'master', head: 'ancr-5737-f1-pending-contacts', sha: HEAD, files: frontend('ContactsList'), checks: 'SUCCESS', comments: [comment(15416)], previewRuns: [{ sha: HEAD, status: 'completed', conclusion: 'success' }] },
     { repo: 'anchor-g/mono', number: 15417, title: 'F2 resend an invitation [ANCR-5737]', state: 'OPEN', draft: false, author: 'dana-dev', base: 'master', head: 'ancr-5737-f2-resend', sha: 'f2'.padEnd(40, 'b'), files: frontend('Resend'), checks: 'SUCCESS', comments: [comment(15417)] },
     { repo: 'anchor-g/mono', number: 15390, title: 'B1 contacts API: pending state [ANCR-5737]', state: 'OPEN', draft: true, base: 'master', head: 'ancr-5737-b1', sha: 'b1'.padEnd(40, 'c'), files: [{ path: 'go/servers/contacts/pending.go', status: 'added', patch: '@@ -0,0 +1,1 @@\n+package contacts' }], checks: 'SUCCESS' },
+    { repo: 'anchor-g/mono', number: 15819, title: 'S7 portal invite API [ANCR-5737]', state: 'OPEN', draft: true, base: 'master', head: 'ancr-5737-s7', sha: 'c7'.padEnd(40, 'e'), files: [{ path: 'go/servers/contacts/invite.go', status: 'added', patch: '@@ -0,0 +1,1 @@\n+package contacts' }], checks: 'SUCCESS' },
+    { repo: 'anchor-g/mono', number: 15846, title: 'F2b portal invite UI [ANCR-5737]', state: 'OPEN', draft: true, base: 'ancr-5737-s7', head: 'ancr-5737-f2b', sha: 'fb'.padEnd(40, 'f'), files: [...frontend('Invite'), { path: 'go/specs/contacts/work-split.md', status: 'modified', patch: '@@ -1,1 +1,2 @@\n # Split\n+F2b' }], checks: 'SUCCESS' },
   )
   const ticket = world.tickets.find((candidate) => candidate.id === 'ANCR-5737')
-  ticket.prs = [...new Set([...(ticket.prs ?? []), 'anchor-g/mono#15416', 'anchor-g/mono#15417', 'anchor-g/mono#15390'])]
+  ticket.prs = [...new Set([...(ticket.prs ?? []), 'anchor-g/mono#15416', 'anchor-g/mono#15417', 'anchor-g/mono#15390', 'anchor-g/mono#15819', 'anchor-g/mono#15846'])]
 })
 
 const CASES = [
@@ -66,8 +68,22 @@ await scene('An open backend PR of the ticket stops it, and the card says which'
   await card.getByRole('button', { name: 'Approve · test on preview' }).click()
   await card.getByText('Did not start').waitFor({ timeout: 20_000 })
   await see('#15390 B1 contacts API', card)
+  const said = await card.getByRole('list', { name: 'Checks before it starts' }).innerText()
+  for (const later of ['#15417', '#15819', '#15846']) if (said.includes(later)) throw new Error(`The backend check names ${later}: a frontend PR or a backend PR after this one`)
+  await card.getByRole('button', { name: 'Test anyway' }).waitFor()
   is((await view(15416)).test.runs.length, 0, 'runs started')
   is(outward().filter((entry) => entry.to === 'claude').length, 0, 'Claude runs')
+})
+
+await scene('Test anyway skips only the backend check: a preview that does not answer still stops it', async () => {
+  changeWorld((world) => Object.assign(world.prs.find((pr) => pr.number === 15416), { previewDown: true }))
+  await card.getByRole('button', { name: 'Test anyway' }).click()
+  await see('Backend check skipped by you', card)
+  await card.getByText('Preview not reachable').waitFor({ timeout: 20_000 })
+  is((await view(15416)).test.phase, 'blocked', 'phase with the preview down')
+  is((await view(15416)).test.runs.length, 0, 'runs started')
+  is(await card.getByRole('button', { name: 'Test anyway' }).count(), 0, 'Test anyway once the backend check was skipped')
+  changeWorld((world) => Object.assign(world.prs.find((pr) => pr.number === 15416), { previewDown: false }))
 })
 
 await scene('With the backend merged and the preview reachable it starts at once and shows the list grey', async () => {
@@ -166,6 +182,25 @@ await scene('A preview that does not answer stops it', async () => {
   changeWorld((world) => Object.assign(world.prs.find((pr) => pr.number === 15417), { previewDown: true }))
   await card.getByRole('button', { name: 'Test again' }).click()
   await card.getByText('Preview not reachable').waitFor({ timeout: 20_000 })
+})
+
+await scene('Test anyway on your own PR starts it with the backend not merged, and the run keeps it as skipped', async () => {
+  changeWorld((world) => {
+    world.prs.push(
+      { repo: 'anchor-g/mono', number: 15400, title: 'B2 contacts roles API [ANCR-5737]', state: 'OPEN', draft: true, base: 'master', head: 'ancr-5737-b2', sha: 'b2'.padEnd(40, 'c'), files: [{ path: 'go/servers/contacts/roles.go', status: 'added', patch: '@@ -0,0 +1,1 @@\n+package contacts' }], checks: 'SUCCESS' },
+      { repo: 'anchor-g/mono', number: 15420, title: 'F4 contact roles UI [ANCR-5737]', state: 'OPEN', draft: true, base: 'master', head: 'ancr-5737-f4-roles', sha: 'f4'.padEnd(40, 'a'), files: frontend('Roles'), checks: 'SUCCESS', comments: [comment(15420)] },
+    )
+    world.tickets.find((candidate) => candidate.id === 'ANCR-5737').prs.push('anchor-g/mono#15400', 'anchor-g/mono#15420')
+  })
+  await api('/hub?fresh=1')
+  await go('/?pr=15420')
+  await card.getByRole('button', { name: 'Approve · test on preview' }).click()
+  await card.getByText('Did not start').waitFor({ timeout: 20_000 })
+  await see('#15400 B2 contacts roles API', card)
+  await card.getByRole('button', { name: 'Test anyway' }).click()
+  await until('it started', async () => (await view(15420)).test.phase === 'testing', 20_000)
+  await see('Backend check skipped by you', card)
+  is((await view(15420)).test.checks.find((check) => check.name === 'backend').skipped, true, 'the backend check kept on the run as skipped')
 })
 
 await finish()
