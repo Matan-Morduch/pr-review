@@ -54,9 +54,14 @@ export const usePreviewTest = (refKey: string | null): PreviewControl => {
 const STATE_WORDS: Record<Line['state'], string> = { grey: 'not tested yet', green: 'passed', red: 'bug', yellow: 'retesting', 'not-a-bug': 'not a bug' }
 const PHASE_WORDS: Record<PreviewTest['phase'], string> = { checking: 'Checking before it starts', waiting: 'Waiting for the preview', blocked: 'Did not start', testing: '', stopped: 'Stopped' }
 
-const CheckRow = ({ check }: { check: Check }) => (
-  <li className={check.ok ? 'pt-check ok' : 'pt-check'}>
-    <span aria-hidden="true">{check.ok ? '✓' : '✗'}</span> <b>{CHECK_LABEL[check.name]}</b> <span>{check.text}</span>
+const CheckRow = ({ check, anyway }: { check: Check; anyway?: () => unknown }) => (
+  <li className={check.skipped ? 'pt-check skipped' : check.ok ? 'pt-check ok' : 'pt-check'}>
+    <span aria-hidden="true">{check.skipped ? '⤼' : check.ok ? '✓' : '✗'}</span> <b>{CHECK_LABEL[check.name]}</b> <span>{check.text}</span>
+    {anyway && (
+      <Btn look="ghost" title="Starts the dev test with this backend not merged on demo; the other checks still run" onClick={anyway}>
+        Test anyway
+      </Btn>
+    )}
   </li>
 )
 
@@ -235,11 +240,13 @@ export const PreviewTestCard = ({ refKey, control, mine, onMerge, onStart, appro
           {test.url.replace('https://', '')} · commit {test.testedSha.slice(0, 7)} · Playwright on {test.machine || 'the project’s machine'}
         </span>
       </header>
-      {test.phase !== 'testing' && test.checks.length > 0 && (
+      {test.checks.some((check) => test.phase !== 'testing' || check.skipped) && (
         <ul className="pt-checks" aria-label="Checks before it starts">
-          {test.checks.map((check) => (
-            <CheckRow key={check.name} check={check} />
-          ))}
+          {test.checks
+            .filter((check) => test.phase !== 'testing' || check.skipped)
+            .map((check) => (
+              <CheckRow key={check.name} check={check} anyway={test.phase === 'blocked' && check.name === 'backend' && !check.ok ? () => control.post('/anyway', {}) : undefined} />
+            ))}
         </ul>
       )}
       {last?.failure && !view.working && <p className="pt-warn">The run failed: {last.failure}</p>}

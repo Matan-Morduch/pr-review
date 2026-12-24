@@ -4,7 +4,9 @@ import { isE2eKind } from './featureE2e'
 import { previewShape } from './previewPrompts'
 import {
   backendCheck,
+  checksBlock,
   fixRequest,
+  isBackendChange,
   isWorking,
   linesOf,
   liveCases,
@@ -21,6 +23,7 @@ import {
   scoreOf,
   siblingsToCheck,
   type SiblingPr,
+  skipBackendCheck,
 } from './previewTest'
 
 const NOW = Date.parse('2026-12-23T12:00:00.000Z')
@@ -50,7 +53,7 @@ describe('the preview comment', () => {
   })
 })
 
-const pr = (number: number, over: Partial<SiblingPr> = {}): SiblingPr => ({ repo: 'anchor-g/mono', number, title: `PR ${number}`, state: 'open', tickets: ['ANCR-2713'], ...over })
+const pr = (number: number, over: Partial<SiblingPr> = {}): SiblingPr => ({ repo: 'anchor-g/mono', number, title: `PR ${number}`, state: 'open', tickets: ['ANCR-2713'], parent: null, ...over })
 
 describe('check: the backend is merged', () => {
   const self = { repo: 'anchor-g/mono', number: 15416, tickets: ['ANCR-2713'] }
@@ -71,6 +74,51 @@ describe('check: the backend is merged', () => {
   })
   it('does not count a PR it could not read as merged', () => {
     expect(backendCheck([pr(15390)], { 15390: null })).toMatchObject({ ok: false, text: 'Could not read the files of #15390' })
+  })
+})
+
+describe('check: only backend PRs this PR comes after block it', () => {
+  const self = { repo: 'anchor-g/mono', number: 15416, tickets: ['ANCR-2713'] }
+  it('a frontend PR is never backend, even when it touches docs or tests under go/', () => {
+    expect(isBackendChange(['packages/frontend/src/a.tsx', 'go/specs/20261216-team-contacts-sync/work-split.md'])).toBe(false)
+    expect(isBackendChange(['packages/frontend/src/a.tsx', 'go/servers/notifications/enricher/acceptance/invoice_acceptance_test.go', 'docs/plans/f2.md'])).toBe(false)
+    expect(isBackendChange(['node-services/scout/src/a.test.ts', 'node-services/README.md'])).toBe(false)
+    expect(isBackendChange(['go/servers/business/api/invite-member.go'])).toBe(true)
+    expect(isBackendChange(['node-services/scout/src/handler.ts'])).toBe(true)
+  })
+  it('a backend PR ordered after this one in the project does not block it, nor what is stacked on it', () => {
+    const prs = [pr(15416), pr(15410), pr(15819), pr(15846, { parent: 15819 })]
+    expect(siblingsToCheck(self, prs).map((found) => found.number)).toEqual([15410])
+  })
+  it('a backend PR ordered before it blocks, and so does the PR it is stacked on', () => {
+    const prs = [pr(15390), pr(15500), pr(15416, { parent: 15500 }), pr(15600)]
+    expect(siblingsToCheck(self, prs).map((found) => found.number)).toEqual([15390, 15500])
+  })
+  it('without an order for this PR every open PR of the ticket is checked', () => {
+    expect(siblingsToCheck(self, [pr(15390), pr(15819)]).map((found) => found.number)).toEqual([15390, 15819])
+  })
+  it('the message names only the blocking backend PRs, and is green when none is left', () => {
+    const prs = [pr(15416), pr(15390, { title: 'S6 contacts API' }), pr(15410, { title: 'F3 roles' }), pr(15819, { title: 'S7 portal invite' })]
+    const files = { 15390: ['go/servers/a.go'], 15410: ['packages/frontend/a.tsx', 'go/specs/x/work-split.md'], 15819: ['go/servers/b.go'] }
+    const check = backendCheck(siblingsToCheck(self, prs), files)
+    expect(check).toMatchObject({ ok: false, text: "Backend not merged: #15390 S6 contacts API. The preview uses demo's backend." })
+    expect(backendCheck(siblingsToCheck(self, [pr(15416), pr(15410), pr(15819)]), files)).toMatchObject({ ok: true, text: 'No open backend PR comes before this one' })
+  })
+})
+
+describe('Test anyway: your click skips the backend check only', () => {
+  const backend = { name: 'backend' as const, ok: false, text: "Backend not merged: #15390 S6. The preview uses demo's backend." }
+  const preview = { name: 'preview' as const, ok: false, text: 'Waiting for the preview build of 24f87f2 to start' }
+  const reached = { name: 'reachable' as const, ok: true, text: 'The preview answers on dev-vm' }
+  it('a failing backend check is kept as skipped by you, with what was not merged', () => {
+    expect(skipBackendCheck(backend)).toEqual({ name: 'backend', ok: true, skipped: true, text: "Backend check skipped by you. Backend not merged: #15390 S6. The preview uses demo's backend." })
+    expect(skipBackendCheck({ ...backend, ok: true, text: 'No open backend PR comes before this one' })).toEqual({ ...backend, ok: true, text: 'No open backend PR comes before this one' })
+  })
+  it('it never skips the preview or the reach check', () => {
+    expect(checksBlock([backend, preview, reached], 'wait')).toBe(true)
+    expect(checksBlock([skipBackendCheck(backend), preview, reached], 'wait')).toBe(false)
+    expect(checksBlock([skipBackendCheck(backend), preview, reached], 'block')).toBe(true)
+    expect(checksBlock([skipBackendCheck(backend), preview, { ...reached, ok: false }], 'start')).toBe(true)
   })
 })
 

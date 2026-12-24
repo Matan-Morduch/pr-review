@@ -5,6 +5,8 @@
 .pt-check { color: var(--muted); overflow-wrap: anywhere; }
 .pt-check > span[aria-hidden] { color: var(--red); }
 .pt-check.ok > span[aria-hidden] { color: var(--green); }
+.pt-check.skipped > span[aria-hidden] { color: var(--orange); }
+.pt-check > button { margin-left: var(--sp-4); }
 .pt-check b { color: var(--text); }
 .pt-list { border-top: 1px solid var(--line); }
 .pt-line { border-bottom: 1px solid var(--line); }
