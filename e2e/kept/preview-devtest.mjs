@@ -1,4 +1,5 @@
 // A mono frontend PR is dev tested on its preview between your approval and the merge: checks, the list, Fix, the retest by itself, Merge.
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { answers, changeWorld, json, outward } from '../answers.mjs'
@@ -10,7 +11,7 @@ const frontend = (name) => [{ path: `packages/frontend/src/contacts/${name}.tsx`
 const HEAD = 'f1'.padEnd(40, 'a')
 
 changeWorld((world) => {
-  world.prs = world.prs.filter((pr) => ![15416, 15417, 15390, 15819, 15846].includes(pr.number))
+  world.prs = world.prs.filter((pr) => ![15416, 15417, 15390, 15819, 15846, 15431, 15432].includes(pr.number))
   world.prs.push(
     { repo: 'anchor-g/mono', number: 15416, title: 'F1 show and protect pending contacts [ANCR-5737]', state: 'OPEN', draft: true, base: 'master', head: 'ancr-5737-f1-pending-contacts', sha: HEAD, files: frontend('ContactsList'), checks: 'SUCCESS', comments: [comment(15416)], previewRuns: [{ sha: HEAD, status: 'completed', conclusion: 'success' }] },
     { repo: 'anchor-g/mono', number: 15417, title: 'F2 resend an invitation [ANCR-5737]', state: 'OPEN', draft: false, author: 'dana-dev', base: 'master', head: 'ancr-5737-f2-resend', sha: 'f2'.padEnd(40, 'b'), files: frontend('Resend'), checks: 'SUCCESS', comments: [comment(15417)] },
@@ -33,6 +34,9 @@ answers([
   { match: 'Fix one bug that the dev test found on the preview of pull request #15416', text: json('Fixed and pushed.', { pushed: true, commit: '8be01d4'.padEnd(40, 'd'), summary: 'The row menu hides Delete for a pending contact.', tested: 'yarn jest ContactsList', worktree: '/home/x/pr-review-work/preview-fix/pr-15416' }), push: { number: 15416, name: 'fix-tc-003', files: frontend('RowMenu') }, delayMs: 500 },
   { match: 'This is a retest after a fix.*pull request #15416|pull request #15416.*This is a retest after a fix', tools: [{ text: caseLines([CASES[2], CASES[1]]) }], stepMs: 200, delayMs: 3000, text: json('All green.', { branch: 'devtest/preview-15416', runUrl: 'https://github.com/anchor-g/playwright-e2e/actions/runs/2', video: '', passed: 2, failed: 0, reachable: true, cases: [{ ...CASES[2], passed: true, note: '' }, CASES[1]], bugs: [], questions: [], setup: '' }) },
   { match: 'Dev test pull request #15416', tools: [{ text: `Reading the diff.\n${caseLines(CASES)}` }, { text: '[case-pass:TC-001]' }], stepMs: 300, delayMs: 5000, text: json('One bug.', { branch: 'devtest/preview-15416', runUrl: 'https://github.com/anchor-g/playwright-e2e/actions/runs/1', video: '', passed: 2, failed: 1, reachable: true, cases: CASES, bugs: [BUG], questions: [], setup: 'QA Vendor 4411' }) },
+  { match: '^This is the preview dev test of the PR review app\\. PR #15431 ', text: json('Merged master in.', { result: 'pushed', logicChanged: false, summary: 'Kept both role filters.' }), push: { number: 15431, name: 'merge-master', set: { mergeable: 'MERGEABLE' }, files: frontend('RolesFilter') }, delayMs: 2500 },
+  { match: '^This is the preview dev test of the PR review app\\. PR #15432 ', text: json('Stopped.', { result: 'stopped', logicChanged: false, summary: 'Both sides rewrote the roles query.' }), delayMs: 300 },
+  { match: 'Dev test pull request #15431', text: json('All green.', { branch: 'devtest/preview-15431', runUrl: '', video: '', passed: 1, failed: 0, reachable: true, cases: [{ id: 'TC-001', title: 'Roles filter keeps Owner', passed: true, note: '' }], bugs: [], questions: [], setup: '' }) },
   { match: 'Dev test pull request #15430', text: json('All green.', { branch: 'devtest/preview-15430', runUrl: '', video: '', passed: 1, failed: 0, reachable: true, cases: [{ id: 'TC-001', title: 'Roles column shows Owner', passed: true, note: '' }], bugs: [], questions: [], setup: '' }) },
   { match: 'Dev test pull request #15417', text: json('One bug.', { branch: 'devtest/preview-15417', runUrl: '', video: '', passed: 0, failed: 1, reachable: true, cases: [{ id: 'TC-001', title: 'Resend shows a toast', passed: false, note: 'no toast' }], bugs: [{ case: 'TC-001', title: 'No toast after resend', summary: 'Resending shows nothing.', area: 'frontend', sure: true, steps: [], actual: 'Nothing happens', why: '', expected: 'An Invitation sent toast', dev: '', media: [] }], questions: [], setup: '' }) },
 ])
@@ -235,6 +239,59 @@ await scene('A PR with merge conflicts gets no preview build: the card says so a
   await until('it started by itself on the rebased commit', async () => (await view(15430)).test.phase === 'testing', 20_000)
   is((await view(15430)).test.testedSha, REBASED, 'tested commit')
   await line('Roles column shows Owner').waitFor({ timeout: 30_000 })
+})
+
+// Its branch is on the made-up GitHub, so the PR's session gets a checkout of it.
+const conflicting = (number, title, head, sha, liveSha) => {
+  execFileSync('git', ['-C', path.join(process.env.E2E_SANDBOX, 'origin', 'anchor-g', 'mono'), 'branch', head, 'master'])
+  changeWorld((world) => {
+    world.prs.push({ repo: 'anchor-g/mono', number, title, state: 'OPEN', draft: true, base: 'master', head, sha, files: frontend('RolesFilter'), checks: null, mergeable: 'CONFLICTING', comments: [comment(number)], previewRuns: [{ sha: liveSha, status: 'completed', conclusion: 'success', at: new Date(Date.now() - 86_400_000).toISOString() }] })
+    world.tickets.find((candidate) => candidate.id === 'ANCR-5737').prs.push(`anchor-g/mono#${number}`)
+  })
+}
+
+await scene('Fix conflicts with Claude: the merge queue’s conflict fix merges master in and pushes, then the test starts by itself once the preview is built', async () => {
+  const CONFLICTED = '5c0ffee'.padEnd(40, '4')
+  conflicting(15431, 'F6 roles filter [ANCR-5737]', 'ancr-5737-f6-roles-filter', CONFLICTED, 'c78cd03'.padEnd(40, '1'))
+  await api('/hub?fresh=1')
+  await go('/?pr=15431')
+  await card.getByRole('button', { name: 'Approve · test on preview' }).click()
+  await card.getByText('Blocked: merge conflicts').waitFor({ timeout: 20_000 })
+  await card.getByRole('button', { name: 'Fix conflicts with Claude' }).click()
+  await card.getByText('Claude is resolving the conflicts…').waitFor({ timeout: 10_000 })
+  is(await card.getByRole('link', { name: 'Watch' }).getAttribute('href'), `?at=activity&run=${encodeURIComponent('anchor-g/mono#15431')}`, 'the link to the run')
+  is(await card.getByRole('button', { name: 'Fix conflicts with Claude' }).count(), 0, 'the button while Claude works')
+  await card.getByRole('button', { name: 'Check again' }).waitFor()
+  const asked = outward().filter((entry) => entry.to === 'claude' && /^This is the preview dev test of the PR review app\. PR #15431 /.test(entry.prompt))
+  is(asked.length, 1, 'conflict fixes started')
+  for (const words of ['`git merge --no-commit origin/master`', 'push the branch (no force push)', 'never `--no-verify`', '"result": "pushed" | "stopped" | "blocked" | "hook-blocked"']) if (!asked[0].prompt.includes(words)) throw new Error(`The conflict fix prompt lacks ${words}`)
+  await until('the fix answered', async () => (await view(15431)).conflictFix?.show !== 'running', 20_000)
+  is((await view(15431)).test.conflictFix.state, 'pushed', 'the conflict fix')
+  const pushed = (await api('/hub?fresh=1')).projects.flatMap((project) => project.prs).find((pr) => pr.number === 15431).headSha
+  if (pushed === CONFLICTED) throw new Error('the conflict fix did not move the head commit')
+  await tick('preview-tests')
+  await card.getByText('Blocked: merge conflicts').waitFor({ state: 'detached', timeout: 10_000 })
+  await see(`Waiting for the preview build of ${pushed.slice(0, 7)} to start`, card)
+  changeWorld((world) => Object.assign(world.prs.find((pr) => pr.number === 15431), { previewRuns: [{ sha: pushed, status: 'completed', conclusion: 'success', at: new Date().toISOString() }] }))
+  await tick('preview-tests')
+  await until('it started by itself on the merged commit', async () => (await view(15431)).test.phase === 'testing', 20_000)
+  is((await view(15431)).test.testedSha, pushed, 'tested commit')
+  await line('Roles filter keeps Owner').waitFor({ timeout: 30_000 })
+  is(outward().filter((entry) => entry.to === 'github' && entry.action === 'merge').length, 0, 'merges by itself')
+})
+
+await scene('A conflict Claude cannot resolve safely says why on the line, and keeps Check again', async () => {
+  conflicting(15432, 'F7 roles export [ANCR-5737]', 'ancr-5737-f7-roles-export', '7e57ed0'.padEnd(40, '5'), 'c78cd03'.padEnd(40, '1'))
+  await api('/hub?fresh=1')
+  await go('/?pr=15432')
+  await card.getByRole('button', { name: 'Approve · test on preview' }).click()
+  await card.getByText('Blocked: merge conflicts').waitFor({ timeout: 20_000 })
+  await card.getByRole('button', { name: 'Fix conflicts with Claude' }).click()
+  await card.getByText('Claude stopped: resolving it needs a decision from you. Both sides rewrote the roles query.').waitFor({ timeout: 20_000 })
+  await card.getByText('Blocked: merge conflicts').waitFor()
+  await card.getByRole('button', { name: 'Check again' }).waitFor()
+  await card.getByRole('button', { name: 'Try again with Claude' }).waitFor()
+  is((await view(15432)).test.runs.length, 0, 'runs after a stopped conflict fix')
 })
 
 await finish()

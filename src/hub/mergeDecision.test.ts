@@ -152,3 +152,20 @@ describe('resolving merge conflicts', () => {
     expect(prompt).toContain('Stop only when')
   })
 })
+
+describe('the same conflict fix, asked from the preview dev test', () => {
+  it('opens with why the preview needs it and keeps every step, the push rule and the answer of the merge queue', async () => {
+    const { fixPrompt } = await import('./mergeDecision')
+    const pr = { number: 15416, headRef: 'ancr-5737-f1', baseRef: 'master' }
+    const queue = fixPrompt(pr, 'conflicts')
+    const preview = fixPrompt(pr, 'conflicts', '', 'preview')
+    expect(queue.startsWith('This is the merge queue of the PR review app. PR #15416')).toBe(true)
+    expect(preview.startsWith('This is the preview dev test of the PR review app. PR #15416 (branch `ancr-5737-f1`) has conflicts with `master`, so GitHub builds no preview of it')).toBe(true)
+    expect(preview).not.toContain('queued to merge')
+    const rest = (prompt: string) => prompt.slice(prompt.indexOf('\n'))
+    expect(rest(preview)).toBe(rest(queue))
+    expect(preview).toContain('`git merge --no-commit origin/master`')
+    expect(preview).toContain('push the branch (no force push)')
+    expect(preview).toContain('never `--no-verify`')
+  })
+})

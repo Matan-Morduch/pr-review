@@ -213,6 +213,23 @@ export const afterMergeFix =
       .catch((error: unknown) => console.error(`[pr-review] ${key} merge queue`, error))
   }
 
+// The preview dev test's Fix conflicts with Claude: the queue's own conflict fix and run policy, in the PR's session, on your own PR only.
+export const fixConflictsFor = async (ref: PrRef, onFinish: OnFinish, followUp: unknown): Promise<{ run: string; id: string }> => {
+  const key = keyOf(ref)
+  const [{ pr, viewer }, review] = await Promise.all([loadPr(ref), readReview(ref)])
+  if (pr.state !== 'OPEN') throw new HttpError(409, 'This PR is not open')
+  if (pr.author?.login !== viewer) throw new HttpError(403, 'Only your own PRs get their conflicts fixed from here')
+  if (currentRun(key)?.status === 'running') throw new HttpError(409, 'Claude is already working in this PR’s session')
+  const target =
+    review?.target ??
+    (await sessionFor(ref, pr.headRefName).catch((error: unknown) => {
+      throw new HttpError(409, `No Claude session for this PR: ${error instanceof Error ? error.message : String(error)}`)
+    }))
+  const started = startRun(key, mergeQueueRun(fixPrompt({ number: ref.number, headRef: pr.headRefName, baseRef: pr.baseRefName }, 'conflicts', '', 'preview'), target, hostOfPr(ref), 'merge-fix'), onFinish, followUp)
+  console.log(`[pr-review] ${key} preview dev test: asked Claude to merge ${pr.baseRefName} in (conflicts)`)
+  return { run: key, id: started.id }
+}
+
 const placeOf = async (ref: PrRef): Promise<HookCommitPlace & { baseRef: string }> => {
   const [{ pr }, review] = await Promise.all([loadPr(ref), readReview(ref)])
   const target = (review?.target ?? null) as { cwd: string; worktree?: string | null } | null

@@ -101,9 +101,15 @@ export const parseFixAnswer = (text: string): FixAnswer | null => {
 
 const reviewerAdds = (hint: string): string[] => (hint.trim() ? ['', `The reviewer adds: ${hint.trim().slice(0, 2000)}`] : [])
 
-export const fixPrompt = (pr: { number: number; headRef: string; baseRef: string }, why: 'conflicts' | 'behind', hint = ''): string =>
+// The preview dev test asks the same fix: GitHub builds no preview of a PR with merge conflicts.
+const fixOpening = (pr: { number: number; headRef: string; baseRef: string }, why: 'conflicts' | 'behind', from: 'queue' | 'preview'): string =>
+  from === 'preview'
+    ? `This is the preview dev test of the PR review app. PR #${pr.number} (branch \`${pr.headRef}\`) has conflicts with \`${pr.baseRef}\`, so GitHub builds no preview of it and its dev test cannot start. Bring the base branch in, without changing what the PR does.`
+    : `This is the merge queue of the PR review app. PR #${pr.number} (branch \`${pr.headRef}\`) is approved by the reviewer and queued to merge into \`${pr.baseRef}\`, but it ${why === 'behind' ? 'is behind that branch' : 'has conflicts with that branch'}. Bring the base branch in, without changing what the PR does.`
+
+export const fixPrompt = (pr: { number: number; headRef: string; baseRef: string }, why: 'conflicts' | 'behind', hint = '', from: 'queue' | 'preview' = 'queue'): string =>
   [
-    `This is the merge queue of the PR review app. PR #${pr.number} (branch \`${pr.headRef}\`) is approved by the reviewer and queued to merge into \`${pr.baseRef}\`, but it ${why === 'behind' ? 'is behind that branch' : 'has conflicts with that branch'}. Bring the base branch in, without changing what the PR does.`,
+    fixOpening(pr, why, from),
     ...reviewerAdds(hint),
     '',
     'Steps, in this checkout:',
