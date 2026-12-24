@@ -1,6 +1,6 @@
 // A mono frontend PR is dev tested on its preview between your approval and the merge: checks, the list, Fix, the retest by itself, Merge.
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { answers, changeWorld, json, outward } from '../answers.mjs'
 import { startFlow } from '../factory/scene.mjs'
@@ -38,6 +38,8 @@ answers([
   { match: '^This is the preview dev test of the PR review app\\. PR #15432 ', text: json('Stopped.', { result: 'stopped', logicChanged: false, summary: 'Both sides rewrote the roles query.' }), delayMs: 300 },
   { match: 'Dev test pull request #15431', text: json('All green.', { branch: 'devtest/preview-15431', runUrl: '', video: '', passed: 1, failed: 0, reachable: true, cases: [{ id: 'TC-001', title: 'Roles filter keeps Owner', passed: true, note: '' }], bugs: [], questions: [], setup: '' }) },
   { match: 'Dev test pull request #15430', text: json('All green.', { branch: 'devtest/preview-15430', runUrl: '', video: '', passed: 1, failed: 0, reachable: true, cases: [{ id: 'TC-001', title: 'Roles column shows Owner', passed: true, note: '' }], bugs: [], questions: [], setup: '' }) },
+  { match: 'could not be tested because of a setup problem.*pull request #15433|pull request #15433.*could not be tested because of a setup problem', tools: [{ text: '[case:TC-001] Flags CRM_TEAM_CONTACTS_SYNC_UI and CRM_TEAM_CONTACTS_SYNC are on for the test vendor' }], stepMs: 200, delayMs: 1500, text: json('All green.', { branch: '', runUrl: '', video: '', passed: 1, failed: 0, reachable: true, cases: [{ id: 'TC-001', title: 'Flags CRM_TEAM_CONTACTS_SYNC_UI and CRM_TEAM_CONTACTS_SYNC are on for the test vendor', passed: true, note: 'Opened for QA Vendor 4411' }], bugs: [], questions: [], setup: '' }) },
+  { match: 'Dev test pull request #15433', tools: [{ text: '[case:TC-001] Flags CRM_TEAM_CONTACTS_SYNC_UI and CRM_TEAM_CONTACTS_SYNC are on for the test vendor\n[case:TC-002] Sync shows the team contacts\n[case-setup:TC-001] no Backoffice token on this machine' }], stepMs: 200, delayMs: 1500, text: json('One setup problem.', { branch: '', runUrl: '', video: '', passed: 1, failed: 1, reachable: true, cases: [{ id: 'TC-001', title: 'Flags CRM_TEAM_CONTACTS_SYNC_UI and CRM_TEAM_CONTACTS_SYNC are on for the test vendor', passed: false, kind: 'setup', note: 'The UI flag has no record on demo and opening it needs a Backoffice token this machine lacks.' }, { id: 'TC-002', title: 'Sync shows the team contacts', passed: true, note: '' }], bugs: [], questions: [], setup: '' }) },
   { match: 'Dev test pull request #15417', text: json('One bug.', { branch: 'devtest/preview-15417', runUrl: '', video: '', passed: 0, failed: 1, reachable: true, cases: [{ id: 'TC-001', title: 'Resend shows a toast', passed: false, note: 'no toast' }], bugs: [{ case: 'TC-001', title: 'No toast after resend', summary: 'Resending shows nothing.', area: 'frontend', sure: true, steps: [], actual: 'Nothing happens', why: '', expected: 'An Invitation sent toast', dev: '', media: [] }], questions: [], setup: '' }) },
 ])
 
@@ -89,6 +91,24 @@ await scene('Test anyway skips only the backend check: a preview that does not a
   is((await view(15416)).test.runs.length, 0, 'runs started')
   is(await card.getByRole('button', { name: 'Test anyway' }).count(), 0, 'Test anyway once the backend check was skipped')
   changeWorld((world) => Object.assign(world.prs.find((pr) => pr.number === 15416), { previewDown: false }))
+})
+
+const TOKEN = path.join(process.env.E2E_SANDBOX, 'home', 'dev-vm', '.pr-review', 'demo-backoffice-token')
+
+await scene('No demo Backoffice token on the machine stops it, with the command that copies it from one that has it', async () => {
+  changeWorld((world) => Object.assign(world.prs.find((pr) => pr.number === 15390), { state: 'MERGED', mergedAt: new Date().toISOString() }))
+  await api('/hub?fresh=1')
+  rmSync(TOKEN)
+  await card.getByRole('button', { name: 'Check again' }).click()
+  await see('No demo Backoffice token on dev-vm', card)
+  await see("Copy it from a machine that has one: ssh homebox 'cat ~/.pr-review/demo-backoffice-token' | ssh dev-vm 'umask 077; mkdir -p ~/.pr-review && cat > ~/.pr-review/demo-backoffice-token'", card)
+  await see('Backoffice token', card.getByRole('list', { name: 'Checks before it starts' }))
+  await card.getByText('Did not start').waitFor()
+  is((await view(15416)).test.phase, 'blocked', 'phase without a token')
+  is((await view(15416)).test.runs.length, 0, 'runs started')
+  is(outward().filter((entry) => entry.to === 'claude').length, 0, 'Claude runs')
+  await card.getByRole('button', { name: 'Check again' }).waitFor()
+  writeFileSync(TOKEN, 'made-up-token\n', { mode: 0o600 })
 })
 
 await scene('With the backend merged and the preview reachable it starts at once and shows the list grey', async () => {
@@ -292,6 +312,33 @@ await scene('A conflict Claude cannot resolve safely says why on the line, and k
   await card.getByRole('button', { name: 'Check again' }).waitFor()
   await card.getByRole('button', { name: 'Try again with Claude' }).waitFor()
   is((await view(15432)).test.runs.length, 0, 'runs after a stopped conflict fix')
+})
+
+await scene('A setup problem is not a bug: it says what is missing, offers Retest this line and no Fix, and keeps Merge off', async () => {
+  changeWorld((world) => {
+    world.prs.push({ repo: 'anchor-g/mono', number: 15433, title: 'F8 team contacts sync [ANCR-5737]', state: 'OPEN', draft: true, base: 'master', head: 'ancr-5737-f8-sync', sha: 'f8'.padEnd(40, '6'), files: frontend('TeamSync'), checks: 'SUCCESS', comments: [comment(15433)], previewRuns: [{ sha: 'f8'.padEnd(40, '6'), status: 'completed', conclusion: 'success' }] })
+    world.tickets.find((candidate) => candidate.id === 'ANCR-5737').prs.push('anchor-g/mono#15433')
+  })
+  await api('/hub?fresh=1')
+  await go('/?pr=15433')
+  await card.getByRole('button', { name: 'Approve · test on preview' }).click()
+  const flags = line('Flags CRM_TEAM_CONTACTS_SYNC_UI')
+  await until('the setup line', async () => (await flags.getAttribute('class')) === 'pt-line setup' && !(await view(15433)).working, 40_000)
+  await see('setup problem', flags.locator('summary'))
+  await see('1 of 2 pass · 1 setup problem', card)
+  await flags.locator('summary').click()
+  await see('Setup problem: The UI flag has no record on demo and opening it needs a Backoffice token this machine lacks.', flags)
+  is(await flags.getByRole('button', { name: 'Fix it in this PR' }).count(), 0, 'Fix on a setup line')
+  await flags.getByRole('button', { name: 'Not a bug' }).waitFor()
+  is(await merge.isDisabled(), true, 'Merge with a setup problem')
+  await flags.getByRole('button', { name: 'Retest this line' }).click()
+  await until('the line retested green', async () => (await flags.getAttribute('class')) === 'pt-line green', 30_000)
+  const retest = outward().filter((entry) => entry.to === 'claude' && /could not be tested because of a setup problem/.test(entry.prompt) && /pull request #15433/.test(entry.prompt))
+  is(retest.length, 1, 'setup retests')
+  if (/TC-002/.test(retest[0].prompt.split('could not be tested because of a setup problem')[1].split('\n\n')[0])) throw new Error('the setup retest runs more than its line')
+  await see('2 of 2 pass', card)
+  await until('Merge enabled', async () => !(await merge.isDisabled()))
+  is(outward().filter((entry) => entry.to === 'claude' && /Fix one bug that the dev test found on the preview of pull request #15433/.test(entry.prompt)).length, 0, 'fix runs for a setup problem')
 })
 
 await finish()

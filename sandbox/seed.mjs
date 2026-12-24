@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { addedFile, DAY, edited, featureE2eReady, HOUR, machineClones, MIN, newSandbox, REPO, sha } from './parts.mjs'
+import { addedFile, DAY, demoTokenOn, edited, featureE2eReady, HOUR, machineClones, MIN, newSandbox, REPO, sha } from './parts.mjs'
 import { seedDeploy } from './deploy.mjs'
 import { parsePatch } from '../src/lib/diff.ts'
 
@@ -294,6 +294,7 @@ const { git, pointAtMaster } = machineClones(root, branches.map((entry) => entry
 pointAtMaster(prs.filter((candidate) => candidate.state === 'MERGED').map((entry) => `refs/pull/${entry.number}/head`))
 const clone = path.join(root, 'home', 'dev-vm', 'mono')
 featureE2eReady(root)
+for (const host of ['dev-vm', 'homebox']) demoTokenOn(root, host)
 for (const entry of branches) git(clone, 'worktree', 'add', '-q', '-B', entry.head, path.join(root, 'home', 'dev-vm', 'wt', String(entry.number)), `origin/${entry.head}`)
 git(path.join(root, 'home', 'homebox', 'mono'), 'worktree', 'add', '-q', '-B', 'ret-s6', path.join(root, 'home', 'homebox', 'wt', '14740'), 'origin/ret-s6')
 

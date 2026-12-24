@@ -68,6 +68,12 @@ export const machineClones = (root, branches, hosts = ['dev-vm', 'anchor-mac', '
   return { git, pointAtMaster: (names) => refs(origin, names.map((name) => `update ${name} master`)), worktree: (host, branch, folder) => git(path.join(root, 'home', host, 'mono'), 'worktree', 'add', '-q', '-B', branch, path.join(root, 'home', host, 'wt', folder), `origin/${branch}`) }
 }
 
+// A made-up demo Backoffice token, so the preview dev test's token check passes on this machine.
+export const demoTokenOn = (root, host) => {
+  mkdirSync(path.join(root, 'home', host, '.pr-review'), { recursive: true })
+  writeFileSync(path.join(root, 'home', host, '.pr-review', 'demo-backoffice-token'), 'made-up-token\n', { mode: 0o600 })
+}
+
 // Feature E2E on dev-vm: the plugin installed, and a made-up playwright-e2e to make worktrees from (it ignores .env, as the real one does).
 export const featureE2eReady = (root, host = 'dev-vm') => {
   const git = gitIn(root)

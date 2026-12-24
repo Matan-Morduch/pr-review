@@ -24,6 +24,8 @@
 .pt-line.red summary em, .pt-line.red summary span { color: var(--red); }
 .pt-line.yellow summary i { background: var(--orange); }
 .pt-line.yellow summary em { color: var(--orange); }
+.pt-line.setup summary i { background: transparent; border: 2px solid var(--orange); }
+.pt-line.setup summary em { color: var(--orange); }
 .pt-line.not-a-bug summary i { background: transparent; border: 1px solid var(--green); }
 .pt-more { padding: 0 var(--sp-4) var(--sp-12) var(--sp-24); display: grid; gap: var(--sp-8); font-size: var(--text-small); }
 .pt-more p { margin: 0; overflow-wrap: anywhere; }

@@ -5,12 +5,14 @@ import { previewShape } from './previewPrompts'
 import {
   backendCheck,
   blockedByConflict,
+  CHECK_LABEL,
   checksBlock,
   conflictFixOutcome,
   conflictFixShown,
   fixRequest,
   isBackendChange,
   isWorking,
+  lineRetestRequest,
   linesOf,
   liveCases,
   liveShaOf,
@@ -30,6 +32,7 @@ import {
   siblingsToCheck,
   type SiblingPr,
   skipBackendCheck,
+  tokenCheck,
   waitingSinceAfter,
 } from './previewTest'
 
@@ -250,7 +253,7 @@ const fixJob = (over: Partial<PreviewJob> = {}): PreviewJob => job('f1', { kind:
 describe('the list: one line per change, its colour', () => {
   it('is grey while the run has written only its case list', () => {
     const texts = ['Planning.\n[case:TC-001] Flag is on\n[case:TC-002] Pending badge\n', '[case-pass:TC-001]\n[case-bug:TC-002] no badge']
-    expect(liveCases(texts.slice(0, 1))).toEqual({ planned: [{ id: 'TC-001', title: 'Flag is on' }, { id: 'TC-002', title: 'Pending badge' }], passed: [], bugs: {} })
+    expect(liveCases(texts.slice(0, 1))).toEqual({ planned: [{ id: 'TC-001', title: 'Flag is on' }, { id: 'TC-002', title: 'Pending badge' }], passed: [], bugs: {}, setup: {} })
     const running = job('r1', { state: 'running', result: null, live: liveCases(texts.slice(0, 1)) })
     expect(linesOf(test(), [running]).map((line) => [line.id, line.state])).toEqual([['TC-001', 'grey'], ['TC-002', 'grey']])
     const later = job('r1', { state: 'running', result: null, live: liveCases(texts) })
@@ -345,6 +348,19 @@ describe('the jobs', () => {
   })
   it('the answer shape adds the case of each bug and whether the preview answered', () => {
     expect(previewShape(DEVTEST_SHAPE)).toContain('"reachable": true | false, "bugs": [{"case":')
+    expect(previewShape(DEVTEST_SHAPE)).toContain('"passed": true, "kind": "for a failure only: \\"bug\\", or \\"setup\\"')
+  })
+  it('the prompt tells setup problems from bugs: a missing token or a flag that cannot be opened is setup', () => {
+    const prompt = jobPrompt(asJob(runRequest(test(), HEAD)), settings, '/home/m/.pr-review/anchor-demo.mjs')
+    for (const words of ['[case-setup:TC-001]', 'a setup problem, never a bug', 'no Backoffice token', '"kind": "setup"', 'leave it out of "bugs"', 'when the demo script cannot open it'])
+      expect([words, prompt.includes(words)]).toEqual([words, true])
+  })
+  it('a setup retest says so, and is not a retest after a fix', () => {
+    const request = { ...runRequest(test(), HEAD), input: { ...runRequest(test(), HEAD).input, only: 'TC-001: Flag is on', reason: 'setup' } }
+    const prompt = jobPrompt(asJob(request), settings, '/home/m/.pr-review/anchor-demo.mjs')
+    expect(prompt).toContain('could not be tested because of a setup problem')
+    expect(prompt).toContain('TC-001: Flag is on')
+    expect(prompt).not.toContain('This is a retest after a fix')
   })
   it('a fix goes to the PR branch with the ticket in the commit, through the push tool, hooks on', () => {
     const [line] = linesOf(test(), [job('r1')]).filter((found) => found.state === 'red')
@@ -399,5 +415,69 @@ describe('Fix conflicts with Claude', () => {
     expect(conflictFixOutcome({ result: 'blocked', logicChanged: false, summary: 'A rebase is in progress.' }, '')).toEqual({ state: 'failed', note: 'The PR’s checkout is busy, so Claude changed nothing. A rebase is in progress.' })
     expect(conflictFixOutcome(null, 'Error: ssh failed')).toEqual({ state: 'failed', note: 'Claude could not merge the base branch in: Error: ssh failed' })
     expect(conflictFixOutcome(null, '')).toEqual({ state: 'failed', note: 'Claude could not merge the base branch in: no answer' })
+  })
+})
+
+describe('check: the demo Backoffice token is on the machine', () => {
+  const devVm = { name: 'dev-vm', host: 'dev-vm' }
+  const homebox = { name: 'homebox', host: 'homebox' }
+  it('is the fourth check, by its own name', () => {
+    expect(CHECK_LABEL.token).toBe('Backoffice token')
+  })
+  it('passes when the file is there, never saying what is in it', () => {
+    expect(tokenCheck(devVm, { ok: true }, [])).toEqual({ name: 'token', ok: true, text: 'The demo Backoffice token is on dev-vm' })
+  })
+  it('fails with the command that copies it from a machine that has one; the app never runs it', () => {
+    expect(tokenCheck(devVm, { ok: false }, [homebox])).toEqual({
+      name: 'token',
+      ok: false,
+      text: "No demo Backoffice token on dev-vm, so Claude can't turn the feature flag on. Copy it from a machine that has one: ssh homebox 'cat ~/.pr-review/demo-backoffice-token' | ssh dev-vm 'umask 077; mkdir -p ~/.pr-review && cat > ~/.pr-review/demo-backoffice-token'",
+    })
+  })
+  it('says where it must go when no known machine has one', () => {
+    expect(tokenCheck(devVm, { ok: false }, []).text).toBe("No demo Backoffice token on dev-vm, so Claude can't turn the feature flag on. No known machine has one: it goes in ~/.pr-review/demo-backoffice-token on dev-vm, readable only by you.")
+  })
+  it('fails when the machine did not answer', () => {
+    expect(tokenCheck(devVm, null, [homebox])).toEqual({ name: 'token', ok: false, text: 'Could not check the demo Backoffice token on dev-vm' })
+  })
+  it('blocks the run, and Test anyway does not skip it', () => {
+    const missing = tokenCheck(devVm, { ok: false }, [])
+    expect(checksBlock([{ name: 'backend', ok: true, text: '' }, missing], 'start')).toBe(true)
+    expect(skipBackendCheck(missing)).toEqual(missing)
+  })
+})
+
+describe('a setup problem is not a bug', () => {
+  const SETUP = { ...REPORT, passed: 3, failed: 1, cases: [{ id: 'TC-001', title: 'Flag CRM_TEAM_CONTACTS_SYNC_UI is on for the test vendor', passed: false, kind: 'setup', note: 'No Backoffice token on homebox, so the flag could not be opened' }, ...REPORT.cases.slice(1, 3)], bugs: [] }
+  it('a case the run marks setup is its own line, with what is missing and no bug', () => {
+    const lines = linesOf(test(), [job('r1', { result: SETUP })])
+    expect(lines[0]).toMatchObject({ id: 'TC-001', state: 'setup', note: 'No Backoffice token on homebox, so the flag could not be opened', bug: null })
+    expect(scoreOf(lines)).toBe('2 of 3 pass · 1 setup problem')
+  })
+  it('an older answer that lists its bugs without a case never gives a bug to a setup line', () => {
+    const lines = linesOf(test(), [job('r1', { result: { ...SETUP, cases: [...SETUP.cases, REPORT.cases[3]], bugs: [{ ...BUG, case: undefined }] } })])
+    expect(lines.map((line) => [line.id, line.state, line.bug?.title ?? null])).toEqual([['TC-001', 'setup', null], ['TC-002', 'green', null], ['TC-003', 'green', null], ['TC-004', 'red', BUG.title]])
+  })
+  it('shows while the run works, from its [case-setup:…] line', () => {
+    const live = liveCases(['[case:TC-001] Flag is on\n[case:TC-002] Pending badge\n[case-setup:TC-001] no Backoffice token on homebox'])
+    expect(live.setup).toEqual({ 'TC-001': 'no Backoffice token on homebox' })
+    expect(linesOf(test(), [job('r1', { state: 'running', result: null, live })]).map((line) => [line.id, line.state, line.note])).toEqual([['TC-001', 'setup', 'no Backoffice token on homebox'], ['TC-002', 'grey', 'not tested yet']])
+  })
+  it('keeps Merge off until it is green or marked Not a bug', () => {
+    expect(mergeEnabled(linesOf(test(), [job('r1', { result: SETUP })]), false)).toBe(false)
+    const marked = linesOf(test({ notBug: ['TC-001'] }), [job('r1', { result: SETUP })])
+    expect(marked[0].state).toBe('not-a-bug')
+    expect(mergeEnabled(marked, false)).toBe(true)
+  })
+  it('Retest this line runs only that line again, said to be a setup retest', () => {
+    const jobs = [job('r1', { result: SETUP })]
+    const request = lineRetestRequest(test(), jobs, 'TC-001', HEAD)
+    expect(request).toMatchObject({ kind: 'preview-test', input: { sha: HEAD, only: 'TC-001: Flag CRM_TEAM_CONTACTS_SYNC_UI is on for the test vendor', reason: 'setup' } })
+  })
+  it('Retest this line refuses while a run works, for a line that is no setup problem, and after the PR moved', () => {
+    const jobs = [job('r1', { result: SETUP })]
+    expect(lineRetestRequest(test({ runs: ['r1', 'r2'] }), [...jobs, job('r2', { state: 'running', result: null })], 'TC-001', HEAD)).toBe('Wait for the run to finish')
+    expect(lineRetestRequest(test(), jobs, 'TC-002', HEAD)).toBe('Only a setup problem is retested on its own')
+    expect(lineRetestRequest(test(), jobs, 'TC-001', FIXED)).toBe('The PR has a new commit since this run: Test again')
   })
 })

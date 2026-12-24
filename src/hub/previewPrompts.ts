@@ -11,7 +11,14 @@ export interface PromptParts {
 const ENDING = (shape: string) => `Finish with one line of JSON and nothing after it:\n${shape}`
 
 // The dev test answer, plus the case each bug belongs to and whether the preview could be reached at all.
-export const previewShape = (devtestShape: string): string => devtestShape.replace('"bugs": [{"title"', '"reachable": true | false, "bugs": [{"case": "TC-002, the case that found it", "title"')
+// A failed case says whether it is a bug or a setup problem.
+export const previewShape = (devtestShape: string): string =>
+  devtestShape
+    .replace('"bugs": [{"title"', '"reachable": true | false, "bugs": [{"case": "TC-002, the case that found it", "title"')
+    .replace('"passed": true, "note"', '"passed": true, "kind": "for a failure only: \\"bug\\", or \\"setup\\" when the environment kept you from testing it", "note"')
+
+const SETUP_RULE =
+  'A case you could not test because of the environment, not because of the product, is a setup problem, never a bug: no Backoffice token on this machine, a feature flag the demo script could not open, a login that failed, demo down. Write "[case-setup:TC-001] what is missing, one line" for it, and in "cases" give it "passed": false, "kind": "setup" and a note that says what is missing and what would fix it; leave it out of "bugs". Never call a setup problem a product bug.'
 
 // Only local Playwright: the preview is tested from this machine, and nothing goes to CI.
 const localRule = (input: Record<string, string>): string =>
@@ -30,10 +37,13 @@ export const previewTestPrompt = (ticket: string, input: Record<string, string>,
       `- The target is the preview ${input.url}, not demo. Only the frontend comes from the preview; the backend is demo's (leave API_URL unset), so demo accounts and the demo script work as usual.`,
       `- The scope is only what THIS pull request changes: read it with \`gh pr diff ${input.number}\` and its description. Pull requests are often stacked ("F1 of 12"); each one is tested on its own preview, so do not test what other pull requests of the stack change.`,
       '- No plan approval gate: start right away. The case list you write is the plan.',
-      '- The first case, TC-001, is always: find the feature flag this pull request checks in its diff, and make sure it is ON for the demo business the test creates or uses (the demo script: flag-status, then open-flag for that one vendor). When the diff has no flag, TC-001 says so and passes.',
+      '- The first case, TC-001, is always: find the feature flag this pull request checks in its diff, and make sure it is ON for the demo business the test creates or uses (the demo script: flag-status, then open-flag for that one vendor). When the diff has no flag, TC-001 says so and passes; when the demo script cannot open it (no Backoffice token, a flag with no record), TC-001 is a setup problem.',
     ].join('\n'),
     caseLineRule(input.only || input.also ? '; keep the ids given below for those cases' : ''),
-    ...(input.only
+    SETUP_RULE,
+    ...(input.only && input.reason === 'setup'
+      ? [`This is a retest of cases that could not be tested because of a setup problem; Matan fixed what was missing. Run only these cases again, reusing your specs from before in the same worktree, and list in the case lines exactly these:\n${input.only}`]
+      : input.only
       ? [`This is a retest after a fix was pushed and the preview now runs ${input.sha}. Run only these cases again, the fixed ones and the passing ones on the same screens, reusing your specs from before in the same worktree:\n${input.only}\nOf the passing ones, run only those on the same screen as a fixed one; list in the case lines exactly the ones you run.`]
       : []),
     ...(input.also && !input.only ? [`Matan added these cases to the list; test them too, with these ids:\n${input.also}`] : []),
