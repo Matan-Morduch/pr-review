@@ -96,6 +96,7 @@ describe('a data file that is broken', { timeout: 60_000 }, () => {
 })
 
 it('reads the alert channels once an hour, also when the reading fails', { timeout: 30_000 }, async () => {
+  writeFileSync(file('alert-channels.json'), JSON.stringify({ alerts: ['#production'], escalations: [] }))
   writeFileSync(file('work-alerts.json'), JSON.stringify({ alerts: [], loadedAt: null, error: null }))
   writeFileSync(path.join(root, 'answers.json'), JSON.stringify([{ match: '', text: 'I could not read Slack' }]))
   await work.readAlertsHourly()

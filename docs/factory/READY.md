@@ -52,7 +52,7 @@ Where the app differs from the flow player on purpose: Autopilot and ⋯ are bes
 
 **An independent review** compared old and new on 29 pages, what each click hits included. It found six faults that round 3 had made, for example Inbox buttons cut off in a narrow window, and text sizes that no longer reached Claude's replies. All are fixed, most with a test.
 
-Small things left: when Autopilot is paused, Settings shows two blue buttons (Resume and Done); the find bar on a PR covers part of the state bar, as before; the old pages (`?old=1`) are wider than a phone.
+Small things left: when Autopilot is paused, Settings shows two blue buttons (Resume and Done); the find bar on a PR covers part of the state bar, as before.
 
 ## Deploy
 
@@ -64,7 +64,7 @@ git pull --ff-only && ./scripts/deploy.sh
 
 It runs the type check and the tests on your Mac first, backs up the data, builds on homebox and restarts the app.
 
-The app then opens on the Inbox. Old links lead to the new pages. `?old=1` in front of an old address still shows the old page, for example `http://homebox:5199/?old=1&project=ANCR-5737`.
+The app then opens on the Inbox. Old links lead to the new pages. The old pages themselves were removed on 26 Dec 2026.
 
 ## Know this before you deploy
 

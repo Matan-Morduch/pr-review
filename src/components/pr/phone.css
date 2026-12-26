@@ -18,7 +18,6 @@
   .pr-state .pr-split > .sf-btn { flex: 1; }
   .pr-state .pr-split .sf-menu-list { top: auto; bottom: calc(100% + 4px); max-width: calc(100vw - 32px); }
   .pr-state .pr-split .sf-menu-list button { white-space: pre-wrap; }
-  .app > .toast { bottom: calc(var(--foot, 0px) + 12px); }
 
   /* The step head repeats the bar's button only where the bar does not have it. */
 

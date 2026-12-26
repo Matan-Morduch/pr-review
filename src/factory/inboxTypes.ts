@@ -210,6 +210,8 @@ export interface ProposalFact {
   blocks?: number
   yes: InboxAction
   no?: InboxAction
+  // Yes, and by itself from now on in this project.
+  always?: InboxAction
   // The ways out of a failed check on demo. They belong on that check's own row.
   afterCheck?: { subject: string; ways: InboxAction[] }
 }

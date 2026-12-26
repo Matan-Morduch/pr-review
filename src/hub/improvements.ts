@@ -110,20 +110,6 @@ export const stageOf = (item: Pick<Improvement, 'id' | 'research' | 'prUrl'>, jo
   return item.research ? 'researched' : 'open'
 }
 
-export const STAGE_TEXT: Record<ImprovementStage, string> = { researching: 'Claude is researching…', building: 'Claude is building it…', pr: 'Pull request open', researched: 'Research ready', failed: 'The last run failed', open: '' }
-
-export const sections = (items: Improvement[]): { active: Improvement[]; waiting: Improvement[]; closed: Improvement[]; ignored: Improvement[] } => {
-  const fresh = (item: Improvement) => (item.news === null ? 1 : 0)
-  const isWaiting = (item: Improvement) => !item.ignored && (item.waitingSince ?? null) !== null && (item.status === 'todo' || item.status === 'undecided')
-  const open = items.filter((item) => !item.ignored && !isWaiting(item))
-  return {
-    waiting: items.filter(isWaiting),
-    active: open.filter((item) => item.status === 'todo' || item.status === 'undecided').sort((a, b) => fresh(a) - fresh(b) || (a.status === b.status ? 0 : a.status === 'todo' ? -1 : 1)),
-    closed: open.filter((item) => item.status === 'built' || item.status === 'declined'),
-    ignored: items.filter((item) => item.ignored),
-  }
-}
-
 const RESEARCH_SHOWN = 1500
 
 const STAGE_FOR_ORCHESTRATOR: Record<ImprovementStage, string> = {
@@ -154,53 +140,11 @@ export const improvementsForOrchestrator = (items: Improvement[], jobs: StageJob
         '</improvement-requests>',
       ].join('\n')
 
-export type ImprovementColumn = 'todo' | 'understanding' | 'building' | 'demo' | 'devtest' | 'done'
-
-export const IMPROVEMENT_COLUMNS: { column: ImprovementColumn; title: string; hint: string }[] = [
-  { column: 'todo', title: 'To do', hint: 'Asked for in Slack; nobody looked into it yet' },
-  { column: 'understanding', title: 'Understanding', hint: 'Claude researches it, or the research waits for you' },
-  { column: 'building', title: 'Building', hint: 'Claude builds it, or its pull request is open' },
-  { column: 'demo', title: 'Merged, on the way to demo', hint: 'The pull request is merged; it must reach demo' },
-  { column: 'devtest', title: 'Dev test on demo', hint: 'On demo; dev test it with Playwright' },
-  { column: 'done', title: 'Done', hint: 'Built, and the dev test passed' },
-]
-
 interface ColumnJob extends StageJob {
   result?: Record<string, unknown> | null
 }
 
-const devtestPassed = (job: ColumnJob | undefined): boolean => {
-  if (!job || job.state !== 'done' || !job.result) return false
-  const failed = typeof job.result.failed === 'number' ? job.result.failed : 0
-  const bugs = Array.isArray(job.result.bugs) ? job.result.bugs.length : 0
-  return failed === 0 && bugs === 0
-}
-
 export const lastDevtestOf = <J extends ColumnJob>(id: string, jobs: J[]): J | undefined => jobs.findLast((job) => job.kind === 'devtest' && job.subject === id)
-
-export const prNumbersOf = (item: Pick<Improvement, 'prUrl' | 'detail' | 'update'>): number[] => {
-  const own = /\/pull\/(\d+)/.exec(item.prUrl ?? '')?.[1]
-  const mentioned = [...`${item.detail} ${item.update}`.matchAll(/(?:#|\/pull\/)(\d{3,7})\b/g)].map((found) => found[1])
-  return [...new Set([own, ...mentioned].filter((value): value is string => value !== undefined).map(Number))]
-}
-
-type PrState = 'open' | 'closed' | 'merged' | null
-
-export const combinedPrState = (states: PrState[]): PrState => {
-  const known = states.filter((state): state is Exclude<PrState, null> => state !== null && state !== 'closed')
-  if (known.length === 0) return states.includes('closed') ? 'closed' : null
-  return known.every((state) => state === 'merged') ? 'merged' : 'open'
-}
-
-export const improvementColumn = (item: Pick<Improvement, 'id' | 'research' | 'prUrl' | 'status'>, jobs: ColumnJob[], prState: PrState, onDemo: boolean): ImprovementColumn => {
-  const stage = stageOf(item, jobs)
-  if (devtestPassed(lastDevtestOf(item.id, jobs))) return 'done'
-  if (item.prUrl && prState === 'merged') return onDemo ? 'devtest' : 'demo'
-  if (stage === 'building' || (item.prUrl && prState !== 'closed')) return 'building'
-  if (stage === 'researching' || stage === 'researched') return 'understanding'
-  if (item.status === 'built') return 'done'
-  return 'todo'
-}
 
 const PAST_DEV_TEST = /ready for qa|in qa|done|cancel/i
 

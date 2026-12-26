@@ -1,4 +1,5 @@
 import { TICKET_ID } from '../hub/hub'
+import { ALWAYS_LABEL, canAlways } from './alwaysDo'
 import { rowOf } from './autopilot'
 import { STANDALONE } from './autopilotWork'
 import { bugId, featureId, workItemId } from './ids'
@@ -7,7 +8,7 @@ import type { InboxAction, ProposalFact } from './inboxTypes'
 import { isFailedCheck, type ProposalCard } from './proposals'
 
 // The same row asked about again later is a new question, so its time is part of the click's name.
-const answer = (label: string, act: 'accept' | 'later', card: ProposalCard, ids: string[]): InboxAction => ({
+const answer = (label: string, act: 'accept' | 'always' | 'later', card: ProposalCard, ids: string[]): InboxAction => ({
   label,
   kind: 'request',
   request: { method: 'POST', path: '/api/proposals/act', body: { ids, act, key: `inbox:${act}:${ids[0]}:${ids.length}:${Date.parse(card.at)}` } },
@@ -32,6 +33,7 @@ export const proposalFacts = (cards: readonly ProposalCard[]): ProposalFact[] =>
       at: card.at,
       yes: answer(first.label, 'accept', card, first.ids),
       no: answer('Not now', 'later', card, card.rows.map((row) => row.id)),
+      ...(canAlways(card) ? { always: answer(ALWAYS_LABEL, 'always', card, first.ids) } : {}),
       ...(isFailedCheck(card) ? { afterCheck: { subject: card.subjects[0], ways: [first, ...rest].map((option) => answer(option.label, 'accept', card, option.ids)) } } : {}),
     }
   })

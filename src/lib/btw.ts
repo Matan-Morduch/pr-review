@@ -72,5 +72,3 @@ export const withHandedTurns = (prompt: string, entries: readonly BtwEntry[]): s
     ...turns.map((turn) => `\nI asked: ${turn.question}\nA copy answered: ${turn.answer}`),
   ].join('\n')
 }
-
-export const BTW_HINT = 'Start with /btw to ask a copy of Claude on the side, even while it works'

@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
+import { ALWAYS_LABEL, ALWAYS_TIP, canAlways, undoOf } from './alwaysDo'
 import { type ActionId, ACTIONS, headerText, type Level, type Levels } from './autopilot'
 import { changesOf, type PolicyDraft, readDraft, withLevel, writeDraft } from './autopilotDraft'
 import type { RowRecord } from './autopilotRecord'
 import { STANDALONE } from './autopilotWork'
+import type { InboxRequest } from './inboxTypes'
 import type { ProposalCard } from './proposals'
 import type { WorkHours } from './sendQueue'
 import { call, useResource } from './shell/api'
@@ -29,9 +31,30 @@ const reasonOf = (failure: unknown) => (failure instanceof Error ? failure.messa
 export const AutopilotAsks = ({ project, onAnswered }: { project: string; onAnswered?: () => unknown }) => {
   const { data, reload } = useResource<{ cards: ProposalCard[] }>(`/proposals?project=${encodeURIComponent(project)}`)
   const [said, setSaid] = useState<string | null>(null)
-  const answer = (ids: string[], act: 'accept' | 'later' | 'dismiss') =>
+  const [undo, setUndo] = useState<InboxRequest | null>(null)
+  const answer = (ids: string[], act: 'accept' | 'always' | 'later' | 'dismiss') =>
     call<{ text: string }>('/proposals/act', { ids, act, key: `page:${crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`.replace('.', '')}` })
-      .then(({ text }) => setSaid(text), (failure: unknown) => setSaid(reasonOf(failure)))
+      .then(
+        (done) => {
+          setSaid(done.text)
+          setUndo(undoOf(done))
+        },
+        (failure: unknown) => {
+          setSaid(reasonOf(failure))
+          setUndo(null)
+        },
+      )
+      .then(reload)
+      .then(() => onAnswered?.())
+  const takeBack = (request: InboxRequest) =>
+    call<{ text: string }>(request.path.replace(/^\/api/, ''), request.body ?? {}, request.method)
+      .then(
+        ({ text }) => {
+          setSaid(text)
+          setUndo(null)
+        },
+        (failure: unknown) => setSaid(reasonOf(failure)),
+      )
       .then(reload)
       .then(() => onAnswered?.())
   const cards = data?.cards ?? []
@@ -58,6 +81,11 @@ export const AutopilotAsks = ({ project, onAnswered }: { project: string; onAnsw
                     <Btn look="ghost" title="Ask again tomorrow" onClick={() => answer(ids, 'later')}>
                       Not now
                     </Btn>
+                    {canAlways(card) && (
+                      <Btn look="ghost" title={ALWAYS_TIP} busyText="Starting…" onClick={() => answer(card.options[0].ids, 'always')}>
+                        {ALWAYS_LABEL}
+                      </Btn>
+                    )}
                     {card.options.map((option, position) => (
                       <Btn key={option.label} look={position === 0 ? 'primary' : 'plain'} busyText="Starting…" onClick={() => answer(option.ids, 'accept')}>
                         {option.label}
@@ -72,7 +100,12 @@ export const AutopilotAsks = ({ project, onAnswered }: { project: string; onAnsw
       )}
       {said && (
         <div role="status" className="sf-muted">
-          {said}
+          {said}{' '}
+          {undo && (
+            <Btn look="ghost" onClick={() => takeBack(undo)}>
+              Undo
+            </Btn>
+          )}
         </div>
       )}
     </section>

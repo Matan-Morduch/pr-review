@@ -137,7 +137,7 @@ export const candidatesOf = (facts: ProjectFacts): Candidate[] => {
 
   const afterFinding = (cause: Job) => {
     if (cause.kind === 'investigate' && !isLatest(cause)) return
-    for (const request of followUps(cause, { auto: true, fullstack, slackChannel: null })) {
+    for (const request of followUps(cause, { auto: true, fullstack, slackChannel: null, readChannels: [] })) {
       const bug = request.subject
       if (!untouched(bug) || (cause.kind === 'ticket' ? has(['fix', 'handover'], bug) : after(['fix', 'handover'], bug, cause))) continue
       const isHandover = request.kind === 'handover'

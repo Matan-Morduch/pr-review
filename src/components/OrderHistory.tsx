@@ -3,6 +3,7 @@ import { formatDuration, median } from '../lib/duration'
 import { timeAgo } from '../lib/time'
 import { orderErrorText } from '../factory/prState'
 import type { CheckedOrderEntry } from '../review/orderCheck'
+import { SentRules } from './SentRules'
 
 interface Props {
   entries: CheckedOrderEntry[]
@@ -98,7 +99,10 @@ export const OrderHistory = ({ entries, pr, activeRunId, onStop, onClose }: Prop
                       <span className="muted">running…</span>
                     ))}
                 </td>
-                <td data-label="Settings">{entry.typesFirst ? 'types first' : '—'}</td>
+                <td data-label="Settings">
+                  {entry.typesFirst ? 'types first' : '—'}
+                  {entry.rules && <SentRules id={entry.rules} />}
+                </td>
               </tr>
             ))}
           </tbody>
