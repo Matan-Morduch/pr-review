@@ -32,6 +32,10 @@ export const opensUnknownPr = (job: Pick<World['jobs'][number], 'result'>, proje
   return placeOf(job.result?.prUrl).some((place) => !known.has(prStateKey(place)))
 }
 
+// The projects were read while Claude prepared this review, so they say so until they are read again.
+export const saysPreparing = (projects: readonly { prs: readonly { repo: string; number: number; status: string }[] }[], pr: PrPlaceName): boolean =>
+  projects.some((project) => project.prs.some((known) => known.status === 'ordering' && prStateKey(known) === prStateKey(pr)))
+
 // Where the pull request is that Claude opened for a project.
 export const openedPlace = (jobs: World['jobs'], project: string, number: number): PrPlaceName | null =>
   jobs.filter((job) => job.ticket === project).flatMap((job) => placeOf(job.result?.prUrl)).findLast((place) => place.number === number) ?? null
