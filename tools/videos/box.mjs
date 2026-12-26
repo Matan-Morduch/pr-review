@@ -1,11 +1,12 @@
 // A sandbox of its own for one recording: made-up data, a free port, and gone afterwards.
+// A short, real path: the sandbox compares paths, and the Deploy page shows them.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawn, execFileSync } from 'node:child_process'
 const ROOT = path.resolve(import.meta.dirname, '../..')
 export const startBox = async (prepare) => {
-  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'video-box-')), 'sandbox'), port = process.env.VIDEO_PORT ?? '5297', base = `http://127.0.0.1:${port}`
+  const dir = path.join(fs.mkdtempSync(path.join(fs.realpathSync(fs.existsSync('/tmp') ? '/tmp' : os.tmpdir()), 'demo-')), 'app'), port = process.env.VIDEO_PORT ?? '5297', base = `http://127.0.0.1:${port}`
   execFileSync('node', ['sandbox/seed.mjs', dir], { cwd: ROOT, stdio: 'ignore' })
   prepare?.(dir)
   const child = spawn('./scripts/sandbox.sh', ['--keep'], { cwd: ROOT, env: { ...process.env, SANDBOX_DIR: dir, PR_REVIEW_PORT: port }, stdio: 'ignore', detached: true })
