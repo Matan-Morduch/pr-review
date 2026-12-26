@@ -41,12 +41,12 @@ import { afterReviewRun, closeFailedReview } from './afterReview.ts'
 import { HELD_CHECK_MS, heldReviewRefs, noteHeld, retryHeldReview } from './heldReviews.ts'
 import { loadPrChecks } from './prChecks.ts'
 import { createPrGithub, keyOfPr, refOfKey } from './prGithub.ts'
-import { correctionsForSkill, giveStepDeps, judgeSteps, reviewStepsRoute } from './reviewSteps.ts'
+import { giveStepDeps, judgeSteps, reviewStepsRoute } from './reviewSteps.ts'
+import { keepSentRules, orderRulesRoute, skillForOrder, typesFirstText } from './orderRules.ts'
 import { afterPreReviewRun, isPreReviewFollowUp, preReviewRoute } from './preReview.ts'
 import { foldAuditRoute } from './foldAudit.ts'
 import { afterRule, isRuleFollowUp, ruleProposalsRoute } from './ruleProposals.ts'
 import { reviewNumbersRoute, withReviewNumbers } from './reviewNumbers.ts'
-import { withCorrections } from '../src/factory/review/steps.ts'
 import { sessionContext } from './sessionContext.ts'
 import { changeImprovement, listImprovements } from './improvements.ts'
 import { browserMayStart, withReadyRule } from '../src/lib/runPolicy.ts'
@@ -225,8 +225,7 @@ const viewedFile = (ref: PrRef) => path.join(DATA_DIR, `${ref.owner}__${ref.repo
 const readViewed = async (ref: PrRef): Promise<Record<string, string[]>> => ((await readJson(viewedFile(ref))) as Record<string, string[]> | null) ?? {}
 
 const SKILL_NAME = 'review-order'
-const readSkillFile = (file: string) => readFile(path.resolve(process.cwd(), 'skills', SKILL_NAME, file), 'utf8')
-const readSkill = async () => withCorrections(await readSkillFile('SKILL.md'), await correctionsForSkill())
+const readSkill = skillForOrder
 const readReplyRules = () => readFile(path.resolve(process.cwd(), 'skills', 'review-reply', 'SKILL.md'), 'utf8')
 
 const DEFAULT_TRANSCRIPT_ENTRIES = 300
@@ -500,7 +499,7 @@ const afterReview =
         const loaded = await loadPr(ref)
         return { title: loaded.pr.title, state: loaded.pr.state, baseRef: loaded.pr.baseRef, headRef: loaded.pr.headRef, headSha: loaded.pr.headSha, files: loaded.files, viewed: loaded.viewed }
       },
-      readSkill: async (typesFirst) => ({ text: await readSkill(), typesFirst: typesFirst ? await readSkillFile('types-first.md') : null }),
+      readSkill: async (typesFirst) => ({ text: await readSkill(), typesFirst: typesFirst ? await typesFirstText() : null }),
       syncSkill: (text) => syncSkill(SKILL_NAME, text, hostOfPr(ref)),
       recordOrder: upsertOrderEntry,
     })
@@ -582,7 +581,11 @@ const afterOrder =
 
 const startOrderRun = (ref: PrRef, request: RunRequest, mode: OrderMode) => {
   const followUp: OrderFollowUp = { type: 'order', ref, mode }
-  return startRun(keyOf(ref), { ...request, host: hostOfPr(ref) }, afterOrder(followUp), followUp)
+  const run = startRun(keyOf(ref), { ...request, host: hostOfPr(ref) }, afterOrder(followUp), followUp)
+  void keepSentRules(request.prompt)
+    .then((rules) => (rules ? upsertOrderEntry({ id: run.id, rules }) : null))
+    .catch((error: unknown) => console.error('[pr-review] the rules sent with an order were not kept', error))
+  return run
 }
 
 events.onUndo('order', async ({ ref: name, cycle }) => {
@@ -608,7 +611,7 @@ const placeFor = (ref: PrRef) =>
       const loaded = await loadPr(ref)
       return { ...loaded.pr, files: loaded.files, viewed: loaded.viewed }
     },
-    readSkill: async (typesFirst) => ({ text: await readSkill(), typesFirst: typesFirst ? await readSkillFile('types-first.md') : null }),
+    readSkill: async (typesFirst) => ({ text: await readSkill(), typesFirst: typesFirst ? await typesFirstText() : null }),
     lastTypesFirst: async () => (await readOrderLog()).findLast((entry) => entry.pr === formatPrRef(ref))?.typesFirst === true,
     startRun: (request) => startOrderRun(ref, request, 'place'),
     recordOrder: upsertOrderEntry,
@@ -723,7 +726,8 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname.startsWith('/review-steps')) return reviewStepsRoute(req.method ?? 'GET', url, () => requireJson(req), requireRef)
   if (url.pathname === '/order-log' && req.method === 'GET') return { entries: await readOrderLog() }
   if (url.pathname === '/order-log' && req.method === 'PUT') return upsertOrderEntry(await requireJson(req))
-  if (url.pathname === '/skill' && req.method === 'GET') return { text: await readSkill(), typesFirst: await readSkillFile('types-first.md'), reply: await readReplyRules() }
+  if (url.pathname === '/skill' && req.method === 'GET') return { text: await readSkill(), typesFirst: await typesFirstText(), reply: await readReplyRules() }
+  if (url.pathname === '/order-rules' || url.pathname.startsWith('/order-rules/')) return orderRulesRoute(req.method ?? 'GET', url, () => requireJson(req))
   if (url.pathname === '/merge-queue' && req.method === 'GET') return listMergeQueue()
   if (url.pathname === '/merge-queue' && req.method === 'POST') {
     await requireJson(req)

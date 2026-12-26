@@ -6,6 +6,7 @@ import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { handOver, type HubToolNote, type ImproveMessage, improvePrompt, type ImproveView, noteKey } from '../src/hub/improve.ts'
 import { feedbackReport } from '../src/review/feedbackReport.ts'
 import { emptyReview, type OrderEntry, type ReviewState } from '../src/review/types.ts'
+import { rulesText, typesFirstText } from './orderRules.ts'
 
 export const IMPROVE_KEY = 'improve'
 const FILE = path.join(DATA_DIR, 'improve.json')
@@ -82,8 +83,8 @@ const reviewPrompt = async (again: boolean, handled: Readonly<Record<string, str
   const orderLog = (((await readJson(path.join(DATA_DIR, 'order-log.json'))) as { entries?: OrderEntry[] } | null)?.entries ?? []) as OrderEntry[]
   const [readme, order, typesFirst, reply] = await Promise.all([
     readText('README.md'),
-    readText('skills', 'review-order', 'SKILL.md'),
-    readText('skills', 'review-order', 'types-first.md'),
+    rulesText().catch(() => ''),
+    typesFirstText().catch(() => ''),
     readText('skills', 'review-reply', 'SKILL.md'),
   ])
   const noteCount = notesOf(sessions).length
