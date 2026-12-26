@@ -36,7 +36,7 @@ export const FoldCheckPage = () => {
     <div className="sf-page">
       <Title title="Check a folded step" sub={<><a href={prLink(repo, Number(number))}>#{number}</a> · {audit.title}</>} />
       <section className="sf-card fold-check">
-        <b>Was this really mechanical?</b>
+        <b>Is it right that no logic changed here?</b>
         <p>
           {audit.why}. {audit.note}.
         </p>
@@ -45,10 +45,10 @@ export const FoldCheckPage = () => {
             Later
           </LinkBtn>
           <Btn onClick={() => answer('logic')} title="No step of this kind folds until you turn it on again">
-            It hid logic
+            It changed logic
           </Btn>
           <Btn look="primary" onClick={() => answer('fine')}>
-            Yes, mechanical
+            Yes, no logic changed
           </Btn>
         </div>
       </section>

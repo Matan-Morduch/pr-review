@@ -59,7 +59,7 @@ await scene('Changes somebody else made hold the review, and the bar says why an
   await page.keyboard.press('c')
   const box = page.locator('.inline-comments .composer')
   await box.locator('textarea').fill('Also rename it.')
-  await box.getByRole('button', { name: /^Add to review/ }).click()
+  await box.getByRole('button', { name: /^Request a change/ }).click()
   // Past the few seconds of clock skew allowed after the review's answer.
   await page.waitForTimeout(6000)
   writeFileSync(path.join(worktree, stranger), 'somebody works here\n')

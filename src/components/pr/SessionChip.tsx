@@ -11,10 +11,11 @@ import { timeAgo } from '../../lib/time'
 import type { Review } from '../../review/useReview'
 import { ActionButton } from '../ActionButton'
 import { MachinePicker, notReady } from '../MachinePicker'
+import { sliceWord } from '../../lib/prTitle'
 import { Caret } from '../../factory/ui/Caret'
 
 const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
-const builtWords = (built: { session: string; slice: string | null }, machine: string) => `${built.slice ?? 'This PR'} was built on ${machine}, in the session ${built.session}. Its checkout and sessions are there.`
+const builtWords = (built: { session: string; slice: string | null }, machine: string) => `Claude built ${built.slice ? sliceWord(built.slice) : 'this PR'} on ${machine}, as ${built.session}. Its folder and conversations are there.`
 const messageOf = (failure: unknown) => (failure instanceof Error ? failure.message : String(failure))
 
 interface Props {
@@ -126,7 +127,7 @@ export const SessionChip = ({ review, branch, prRef, project, open, onOpen, side
 
   const wayBack = !target && dropped && !loading && (
     <button className="link-button target-detail" onClick={() => review.chooseTarget(dropped)}>
-      Keep session {dropped.sessionId.slice(0, 8)}
+      Keep conversation {dropped.sessionId.slice(0, 8)}
     </button>
   )
 
@@ -136,7 +137,7 @@ export const SessionChip = ({ review, branch, prRef, project, open, onOpen, side
       return (
         <>
           <div className="target-line">
-            <strong>Session {target.sessionId.slice(0, 8)}</strong>
+            <strong>Conversation {target.sessionId.slice(0, 8)}</strong>
             <button className="link-button" onClick={() => {
                 setDropped(target)
                 review.chooseTarget(null)
@@ -150,8 +151,8 @@ export const SessionChip = ({ review, branch, prRef, project, open, onOpen, side
             On {machineName}, in {baseName(target.worktree)}
             {!target.started && ' · new'}
           </div>
-          {down && <div className="target-detail">{machineName} does not answer. This session waits until it is back.</div>}
-          <div className="muted target-detail">{share === null ? 'How full its context is shows after its next answer.' : `Its context is ${share}% full.`}</div>
+          {down && <div className="target-detail">{machineName} does not answer. Claude waits until it is back.</div>}
+          <div className="muted target-detail">{share === null ? 'After its next answer you see how full Claude’s memory is.' : `Claude’s memory is ${share}% full.`}</div>
         </>
       )
     if (lead && project && !machines.prBuiltOn)
@@ -159,11 +160,11 @@ export const SessionChip = ({ review, branch, prRef, project, open, onOpen, side
         <>
           <strong>Choose where Claude works</strong>
           <div className="target-actions">
-            <ActionButton className="btn" onClick={forkLead} busyText="Copying the lead…" title={`A copy of the lead of ${project} (${lead}) becomes this PR's session, in this PR's own checkout on the lead's machine. It knows the whole feature; the lead does not see this chat.`}>
-              Fork from the feature lead
+            <ActionButton className="btn" onClick={forkLead} busyText="Copying…" title={`A copy of Claude’s conversation about ${project} (${lead}) works on this PR, in this PR’s own folder on the same machine. It knows the whole project. The project’s conversation does not see this chat.`}>
+              Start with what Claude knows of the project
             </ActionButton>
             <button className="btn" onClick={() => setLead(null)}>
-              Other session
+              Another conversation
             </button>
           </div>
           {forkError && <div className="hub-text-changed target-detail">{forkError}</div>}
@@ -175,7 +176,7 @@ export const SessionChip = ({ review, branch, prRef, project, open, onOpen, side
           <strong>Where should Claude work on this PR?</strong>
           <MachinePicker machines={machines.machines} loads={machines.loads} loadsLoading={machines.loadsLoading} value={chosenMachine} onChange={setPicked} />
           <div className="target-actions">
-            <ActionButton className="btn" busyText="Starting…" onClick={startOn} disabled={notReady(machines.loads, chosenMachine)} title="Sessions and the checkout of this PR will live on this machine">
+            <ActionButton className="btn" busyText="Starting…" onClick={startOn} disabled={notReady(machines.loads, chosenMachine)} title="Claude and the folder of this PR will be on this machine">
               Start on {machines.nameOf(chosenMachine)}
             </ActionButton>
             {changing && (
@@ -190,30 +191,30 @@ export const SessionChip = ({ review, branch, prRef, project, open, onOpen, side
     return (
       <>
         <div className="target-line">
-          <strong>Choose a session on {machineName}</strong>
+          <strong>Choose a conversation on {machineName}</strong>
           <button className="link-button" onClick={() => setChanging(true)} disabled={targetsLoading}>
             Change machine
           </button>
         </div>
         {machines.prBuiltOn && <div className="muted target-detail">{builtWords(machines.prBuiltOn, machines.nameOf(machines.prBuiltOn.machine))}</div>}
         <div className="target-actions">
-          <ActionButton className="btn" onClick={() => review.startNewSession()} disabled={targetsLoading} title={`Start a new Claude session on ${branch}. Creates the worktree on ${machineName} if there is none.`}>
-            New session
+          <ActionButton className="btn" onClick={() => review.startNewSession()} disabled={targetsLoading} title={`Claude starts new on ${branch}. If the branch has no folder on ${machineName}, one is made.`}>
+            New conversation
           </ActionButton>
           <ActionButton className="btn" onClick={() => review.refreshTargets()} disabled={targetsLoading}>
-            {targetsLoading ? `Looking on ${machineName}…` : targets ? 'Refresh sessions' : 'Find sessions'}
+            {targetsLoading ? `Looking on ${machineName}…` : targets ? 'Look again' : 'Find conversations'}
           </ActionButton>
         </div>
         {targets?.worktrees.length === 0 && !targetsLoading && (
           <div className="muted target-detail">
-            No checkout of <code>{branch}</code> on {machineName}.{targets.canCreate ? ' “New session” creates one.' : ''}
+            <code>{branch}</code> has no folder on {machineName}.{targets.canCreate ? ' “New conversation” makes one.' : ''}
           </div>
         )}
         {targets?.worktrees.map((tree) => (
           <div className="target-tree" key={tree.path}>
             <div className="muted target-detail">{baseName(tree.path)}</div>
             <button className="session-row" onClick={() => review.chooseTarget({ cwd: tree.path, worktree: tree.path, sessionId: randomId(), started: false })}>
-              <span className="session-title">+ New session</span>
+              <span className="session-title">+ New conversation</span>
             </button>
             {tree.sessions.map((session) => (
               <button className="session-row" key={session.id} title={`${session.cwd}\n${session.id}`} onClick={() => review.chooseTarget({ cwd: session.cwd, worktree: tree.path, sessionId: session.id, started: true })}>
@@ -229,13 +230,13 @@ export const SessionChip = ({ review, branch, prRef, project, open, onOpen, side
 
   return (
     <div className="pr-chip" ref={box}>
-      <button type="button" className="sf-btn" onClick={() => onOpen(!open)} aria-expanded={open} title="The Claude session of this PR: its machine, whether it is free, and how full its context is">
+      <button type="button" className="sf-btn" onClick={() => onOpen(!open)} aria-expanded={open} title="Where Claude works on this PR, whether it is free, and how full its memory is">
         {(busy || (sideRun && !target)) && !down && <span className="sf-spin" />}
         {words} <Caret />
       </button>
       {open && (
-        <div className="pr-session" role="dialog" aria-label="Claude session">
-          {sideRun && !target && !loading && <div className="muted target-detail">Claude is {sideRun} on {machineName}, in a run of its own. This PR has no session of its own yet.</div>}
+        <div className="pr-session" role="dialog" aria-label="Where Claude works">
+          {sideRun && !target && !loading && <div className="muted target-detail">Claude is {sideRun} on {machineName}, on its own. It has not started on this PR yet.</div>}
           {body()}
           {wayBack}
         </div>

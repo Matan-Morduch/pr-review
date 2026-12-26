@@ -15,10 +15,10 @@ export const startSessionFor = async ({ place, start, told }: Steps): Promise<St
   try {
     const spot = await place()
     where = spot.machine.name
-    told(`Starting a session on ${where}…`)
+    told(`Starting Claude on ${where}…`)
     const { target, run } = await start(spot.machine.id)
     return { target, runId: run?.id ?? null }
   } catch (failure) {
-    return { failed: `No session could start${where ? ` on ${where}` : ''}: ${reason(failure)}` }
+    return { failed: `Claude could not start${where ? ` on ${where}` : ''}: ${reason(failure)}` }
   }
 }

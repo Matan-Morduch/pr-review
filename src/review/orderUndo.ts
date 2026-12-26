@@ -11,9 +11,9 @@ export const orderBefore = (state: ReviewState): OrderBefore | undefined => {
 
 export const withOrderUndone = (state: ReviewState, cycleNumber: number): ReviewState | string => {
   const open = openCycle(state)
-  if (!open || open.number !== cycleNumber) return 'That review cycle was sent already'
+  if (!open || open.number !== cycleNumber) return 'Those comments were sent already'
   const { before } = open
-  if (!before) return 'The order was changed again since'
+  if (!before) return 'The steps were changed again since'
   const known = new Set(before.sections.map((section) => section.id))
   const restored = { ...open, ...before, before: undefined, carried: false, orderUndoneAt: open.headSha, comments: open.comments.map((comment) => (comment.sectionId === null || known.has(comment.sectionId) ? comment : { ...comment, sectionId: null })) }
   return { ...state, cycles: [...state.cycles.slice(0, -1), restored] }
@@ -35,5 +35,5 @@ export const mayPlace = (state: ReviewState, headSha: string): PlaceDecision => 
 
 export const placedText = (answer: string): string => {
   const lines = extractPlaced(answer)
-  return `${lines} new line${lines === 1 ? '' : 's'} placed in the order`
+  return `${lines} new line${lines === 1 ? '' : 's'} placed in the steps`
 }

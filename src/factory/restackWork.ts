@@ -1,5 +1,5 @@
 import type { HubPr, HubProject } from '../hub/hub'
-import { prTitleParts } from '../lib/prTitle'
+import { prTitleParts, sliceWord } from '../lib/prTitle'
 import type { PrFacts } from './prState'
 import type { Policy } from './autopilot'
 import type { Candidate } from './autopilotWork'
@@ -16,7 +16,7 @@ export const restackCandidates = (project: HubProject, policy: Policy, now: { bu
   return [{ key, action: 'restack', project: project.ticket, subject: `#${pr.number}`, title: `Restack #${pr.number} on ${onto.baseRef}`, why: `#${onto.number} merged; #${pr.number} still contains its commits`, doing: { type: 'restack', ticket: project.ticket } }]
 }
 
-const shortName = (pr: Pick<HubPr, 'number' | 'title'>) => prTitleParts(pr.title).slice || `#${pr.number}`
+const shortName = (pr: Pick<HubPr, 'number' | 'title'>) => sliceWord(prTitleParts(pr.title).slice) || `#${pr.number}`
 
 export const parentMergedOf = (project: HubProject | null, pr: Pick<HubPr, 'repo' | 'number'> | null): PrFacts['parentMerged'] => {
   const step = project && pr ? updatePlan(stackPrs(project)).find((candidate) => candidate.ontoMerged && candidate.pr.repo === pr.repo && candidate.pr.number === pr.number) : undefined

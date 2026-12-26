@@ -29,8 +29,8 @@ interface ShortcutInfo {
 const define = <Ids extends string>(shortcuts: Record<Ids, ShortcutInfo>) => shortcuts
 
 export const SHORTCUTS = define({
-  nextStep: { group: 'Review steps', title: 'Next step', text: 'Open the next step of the review order.', keys: combo('KeyJ') },
-  prevStep: { group: 'Review steps', title: 'Previous step', text: 'Open the previous step of the review order.', keys: combo('KeyK') },
+  nextStep: { group: 'Review steps', title: 'Next step', text: 'Open the next step of the review.', keys: combo('KeyJ') },
+  prevStep: { group: 'Review steps', title: 'Previous step', text: 'Open the previous step of the review.', keys: combo('KeyK') },
   fullScreen: { group: 'Review steps', title: 'Full screen', text: 'Hide everything above the review and keep the steps or files list with the current step or files, and leave again.', keys: combo('KeyF') },
   leaveFullScreen: { group: 'Review steps', title: 'Leave full screen', text: 'Only does something while in full screen.', keys: combo('Escape') },
   fullScreenNext: { group: 'Review steps', title: 'Next step in full screen', text: 'Only in full screen.', keys: combo('ArrowRight') },
@@ -62,7 +62,7 @@ export const SHORTCUTS = define({
   planNextRow: { group: 'Plan review', title: 'Next row', text: 'Moves the focus down one row of the document.', keys: combo('KeyJ') },
   planPrevRow: { group: 'Plan review', title: 'Previous row', text: 'Moves the focus up one row of the document.', keys: combo('KeyK') },
   planNextThread: { group: 'Plan review', title: 'Next open thread', text: 'Goes to the next thread that is not resolved, in every part.', keys: combo('KeyN') },
-  planComment: { group: 'Plan review', title: 'Write on the row', text: 'Opens the box on the focused row, to ask Claude or add a review comment.', keys: combo('KeyC') },
+  planComment: { group: 'Plan review', title: 'Write on the row', text: 'Opens the box on the focused row, to ask Claude or request a change.', keys: combo('KeyC') },
   drawer: { group: 'Pages and drawer', title: 'Sidebar', text: 'Show or hide the places and projects on the left. On a pull request it opens over the page.', keys: combo('KeyB', { meta: true }) },
   sidebar: {
     group: 'Pages and drawer',
@@ -86,11 +86,11 @@ export const SHORTCUTS = define({
   findPrev: { group: 'Find', title: 'Previous match', text: 'While the find bar is open.', keys: combo('KeyG', { meta: true, shift: true }) },
   send: {
     group: 'Writing',
-    title: 'Add to review, save or send',
-    text: 'In a box with Ask and Add to review it adds to the review. In a box with Ask and Send it sends. In other boxes it saves or sends.',
+    title: 'Request a change, save or send',
+    text: 'In a box with Ask now and Request a change it adds the request to your review. In other boxes it saves or sends.',
     keys: combo('Enter', { meta: true }),
   },
-  askNow: { group: 'Writing', title: 'Ask', text: 'In a box with Ask and Add to review, or Ask and Send: Claude answers now and changes nothing.', keys: combo('Enter', { alt: true }) },
+  askNow: { group: 'Writing', title: 'Ask now', text: 'Claude answers now and changes nothing.', keys: combo('Enter', { alt: true }) },
 })
 
 export type ShortcutId = keyof typeof SHORTCUTS

@@ -8,6 +8,7 @@ import { useCollapsed } from './Collapse'
 import { Answering, ChatLine, PendingMessage } from './Comments'
 import { Mark } from '../factory/ui/kit'
 import { Composer } from './Composer'
+import { ANSWER_WORDS } from './composerVerbs'
 import { ClaudeText } from './Markdown'
 import { DiscussedAsk } from './DiscussedAsk'
 import { askCounts, askOf, askTitle } from '../review/discussedAsk'
@@ -81,7 +82,7 @@ const Row = ({ row, placeholder, onJump, onAnswer, onAskNow, replyingId, onEdit,
           onDelete={() => onDelete(message.pendingCommentId as number)}
         />
       ))}
-      {row.pending.length === 0 && <Composer draft={draftId('thread', thread.id, 'panel')} placeholder={placeholder} onAsk={(text) => onAskNow(thread.id, text)} onAdd={(text) => onAnswer(thread.id, text)} />}
+      {row.pending.length === 0 && <Composer draft={draftId('thread', thread.id, 'panel')} placeholder={placeholder} words={reply.status === 'question' ? ANSWER_WORDS : undefined} onAsk={(text) => onAskNow(thread.id, text)} onAdd={(text) => onAnswer(thread.id, text)} />}
     </li>
   )
 }

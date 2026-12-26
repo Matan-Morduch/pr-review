@@ -84,14 +84,14 @@ describe('what the server does when an order run ends', () => {
     await afterOrderRun(run, plan({ id: 's1', title: 'One', start: 2, end: 5 }), null, auto)
     const applied = await saved()
     expect(applied.cycles[0].before).toMatchObject({ headSha: 'old', sections: [{ title: 'Before' }] })
-    expect(notes).toEqual([['New lines ordered after your review', 1]])
+    expect(notes).toEqual([['New lines placed after your review', 1]])
     const undone = withOrderUndone(applied, 1)
     if (typeof undone === 'string') throw new Error(undone)
     expect(undone.cycles[0]).toMatchObject({ headSha: 'old', orderUndoneAt: 'new', sections: [{ title: 'Before' }] })
     expect(undone.cycles[0].before).toBeUndefined()
     expect(mayPlace(undone, 'new')).toEqual({ place: false, why: 'you undid it for this commit' })
     expect(mayPlace(undone, 'newer')).toEqual({ place: true })
-    expect(withOrderUndone(undone, 1)).toBe('The order was changed again since')
+    expect(withOrderUndone(undone, 1)).toBe('The steps were changed again since')
   })
 
   it('an order you asked for has nothing to undo and is no news', async () => {

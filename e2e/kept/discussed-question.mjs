@@ -21,7 +21,7 @@ await scene('A question you talked about says so, and shows what Claude asks now
   await go('/?pr=14737')
   await see('Question discussed, not answered', bar)
   await see('1 question discussed, not answered yet', card)
-  await see('You discussed this (2 messages) — not answered yet', discussed)
+  await see('You discussed this (2 messages) and did not answer yet', discussed)
   await see('the remaining choice is to keep the old name for the export or rename it there too.', discussed)
   if ((await discussed.getByRole('button', { name: 'Answer with this conversation' }).count()) !== 0) throw new Error('a conversation that ends on a question cannot be the answer')
   await gone('Should the activity log keep the old event name for returned invoices?', card)
@@ -38,7 +38,7 @@ await scene('Answer… goes to the box, and an answer Claude gives there ends th
   await box.fill('rename it in the export too')
   await card.locator('.composer').getByRole('button', { name: /^Ask/ }).click()
   await see('the export reads the new name too.', card)
-  await see('You discussed this (4 messages) — not answered yet', discussed)
+  await see('You discussed this (4 messages) and did not answer yet', discussed)
   await discussed.getByRole('button', { name: 'Answer with this conversation' }).waitFor()
 })
 await scene('Answer with this conversation queues the answer for Send review', async () => {

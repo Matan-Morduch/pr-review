@@ -12,6 +12,9 @@ const withoutNoise = (title: string): string => {
   return next === title ? title : withoutNoise(next)
 }
 
+/** "S3" in a title is "Part 3" on the screen. */
+export const sliceWord = (slice: string): string => slice.replace(/^[SF](?=\d)/i, 'Part ')
+
 export interface PrTitleParts {
   slice: string
   text: string

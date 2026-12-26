@@ -88,12 +88,12 @@ export const usePreReviewNotice = ({ control, headSha, started, asked, onAsk, in
   }
   return {
     id: 'pre-review',
-    label: reading ? 'A fresh Claude session reads it first' : view.note || 'Pre-review',
-    sub: view.sha !== headSha && !working ? 'at an older commit' : undefined,
+    label: reading ? 'Claude checks it first' : view.note || 'Claude checked it first',
+    sub: view.sha !== headSha && !working ? 'before the newest commits' : undefined,
     shape: working ? 'moving' : isPlain ? 'done' : 'needs-you',
     actions: [...(reading ? [{ label: 'Stop', look: 'ghost' as const, run: control.stop }] : []), ...(working ? [] : [{ label: 'Hide', look: 'ghost' as const, run: close }])],
     body: isPlain ? undefined : (
-      <ul className="pre-review" aria-label="What the pre-review found">
+      <ul className="pre-review" aria-label="What Claude found">
         {view.findings.map((finding) => {
           const text = requestText(finding)
           return (
@@ -103,7 +103,7 @@ export const usePreReviewNotice = ({ control, headSha, started, asked, onAsk, in
               </span>
               {view.state !== 'fixing' && (
                 <Btn onClick={() => onAsk(finding, text)} disabled={asked.includes(text)}>
-                  {asked.includes(text) ? 'Added' : 'Add to review'}
+                  {asked.includes(text) ? 'Requested' : 'Request a change'}
                 </Btn>
               )}
             </li>

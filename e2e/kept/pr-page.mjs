@@ -13,10 +13,10 @@ const is = (found, wanted, what) => {
 
 await scene('The bar never marks a step viewed that is not on screen', async () => {
   await go('/?pr=13839')
-  await button('Order the review', bar).click()
+  await button('Prepare the review', bar).click()
   await page.waitForTimeout(1500)
-  if (await button('Other session').isVisible()) await button('Other session').click()
-  if (await button('New session').isVisible()) await button('New session').click()
+  if (await button('Another conversation').isVisible()) await button('Another conversation').click()
+  if (await button('New conversation').isVisible()) await button('New conversation').click()
   // Choosing the session is the only click: the order you asked for goes on by itself.
   await button('Viewed, next step', bar).waitFor({ timeout: 30_000 })
   await button('GitHub').click()
@@ -34,10 +34,10 @@ await scene('The bar never marks a step viewed that is not on screen', async () 
 await scene('A teammate’s PR: Order, Start on a machine, and the steps come without another click', async () => {
   await go('/?pr=14810')
   await bar.getByText('dana-dev’s PR').waitFor()
-  await button('Order the review', bar).click()
+  await button('Prepare the review', bar).click()
   await page.getByRole('button', { name: /^Start on / }).click({ timeout: 20_000 })
   await button('Viewed, next step', bar).waitFor({ timeout: 40_000 })
-  is(await page.getByRole('dialog', { name: 'Claude session' }).count(), 0, 'session panels over the bar')
+  is(await page.getByRole('dialog', { name: 'Where Claude works' }).count(), 0, 'session panels over the bar')
 })
 
 answers([{ match: '^From now on you are the Claude session of pull request', text: 'I am the session of this PR now.', delayMs: 3000 }])
@@ -45,8 +45,8 @@ const refused = async () => page.getByText('Claude is already working on this PR
 
 await scene('Order, then Fork from the feature lead: the order waits for the fork instead of being refused', async () => {
   await go('/?pr=14739')
-  await button('Order the review', bar).click()
-  await button('Fork from the feature lead').click({ timeout: 20_000 })
+  await button('Prepare the review', bar).click()
+  await button('Start with what Claude knows of the project').click({ timeout: 20_000 })
   await button('Viewed, next step', bar).waitFor({ timeout: 40_000 })
   is(await refused(), 0, 'refusals shown')
 })
@@ -54,9 +54,9 @@ await scene('Order, then Fork from the feature lead: the order waits for the for
 await scene('Fork from the feature lead, then Order before the copy is ready: the order waits for the fork', async () => {
   await go('/?pr=14738')
   await page.locator('.pr-chip > button').first().click()
-  await button('Fork from the feature lead').click({ timeout: 20_000 })
+  await button('Start with what Claude knows of the project').click({ timeout: 20_000 })
   await page.locator('.pr-top-text').click()
-  await button('Order the review', bar).click()
+  await button('Prepare the review', bar).click()
   await button('Viewed, next step', bar).waitFor({ timeout: 40_000 })
   is(await refused(), 0, 'refusals shown')
 })

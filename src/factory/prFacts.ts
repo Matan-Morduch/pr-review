@@ -99,7 +99,7 @@ export const prFactsOf = (input: PrFactsInput): PrFacts => {
     teammateChanges: pr.reviewDecision === 'APPROVED' ? [] : changeRequesters(input.timeline, pr.author.login),
     approval: !review.approval ? 'none' : approved ? 'current' : 'changed',
     held,
-    sessionBusy: inUse && !busy ? { what: 'In use on its machine' } : null,
+    sessionBusy: inUse && !busy ? { what: 'This conversation is in use on its machine' } : null,
     working: busy && !ordering && !answersInPlace(busy.kind) ? { what: busy.kind === 'review' ? '' : runName(busy.kind), forMs: input.now - Date.parse(busy.startedAt), tools: busy.events.filter((event) => event.t === 'tool').length } : null,
     ordering: ordering ? { progress: input.orderProgress ?? '' } : null,
     hasSession: review.target !== null,

@@ -49,7 +49,7 @@ export interface JudgeInput {
 
 export const judgeStep = ({ step, proof, settings, corrections, stopped, previousPaths = {} }: JudgeInput): StepJudgement => {
   const open = (over: Partial<StepJudgement>): StepJudgement => ({ id: step.id, tag: step.tag ?? null, label: step.tag ?? null, folded: false, fold: null, note: null, yours: false, ...over })
-  if (corrections[stepKey(step)]) return open({ tag: 'logic', label: 'logic', yours: true, note: `Claude called it ${corrections[stepKey(step)].was}. You said it is logic.` })
+  if (corrections[stepKey(step)]) return open({ tag: 'logic', label: 'logic', yours: true, note: `Claude called it “${TAG_WORD[corrections[stepKey(step)].was]}”. You said it has logic.` })
   if (step.tag !== 'mechanical') return open({})
   const claimed = (note: string, fold: FoldKind | null = null) => open({ label: 'claimed mechanical', note, fold })
   const paths = Object.keys(step.keys).flatMap((path) => [path, ...(previousPaths[path] ? [previousPaths[path] as string] : [])])
@@ -58,7 +58,7 @@ export const judgeStep = ({ step, proof, settings, corrections, stopped, previou
   if (!settings.foldProven) return claimed('Folding is off in Settings.')
   if (!proof) return claimed('The app has not checked it yet.')
   if (!proof.proven) return claimed(proof.why)
-  if (stopped[proof.kind]) return claimed(`Folding a ${FOLD_LABEL[proof.kind]} is stopped, because one hid logic.`, proof.kind)
+  if (stopped[proof.kind]) return claimed(`Folding a ${FOLD_LABEL[proof.kind]} is stopped, because one of them did change logic.`, proof.kind)
   return open({ label: 'mechanical', folded: true, fold: proof.kind, note: proof.note })
 }
 
@@ -100,17 +100,21 @@ export const reviewProgress = (files: readonly { done: number; total: number }[]
     left === 0 ? `All ${files.length} files viewed` : `${viewedFiles} of ${files.length} files viewed`,
     `${done} of ${total} lines`,
     left > 0 && `${plural(left, 'file')} left`,
-    count && count.folded > 0 && `${count.folded} proven mechanical folded`,
-    count && count.claimed > 0 && `${count.claimed} claimed mechanical open`,
+    count && count.folded > 0 && `${plural(count.folded, 'line')} folded, no logic changed`,
+    count && count.claimed > 0 && `${plural(count.claimed, 'line')} open, not proven`,
   ]
   return { text: parts.filter(Boolean).join(' · '), share: total > 0 ? done / total : 1 }
 }
+
+/** What a tag is called on the screen. The tags themselves are what Claude writes and what is saved. */
+export const TAG_WORD: Record<TagLabel, string> = { logic: 'logic', plumbing: 'wiring', mechanical: 'no logic changed', 'claimed mechanical': 'no logic changed? not proven' }
+export const SHORT_TAG_WORD: Record<TagLabel, string> = { ...TAG_WORD, mechanical: 'no logic', 'claimed mechanical': 'not proven' }
 
 const TAG_MEANS: Record<TagLabel, string> = {
   logic: 'it decides something: read it closely',
   plumbing: 'it passes data along or wires things up, with no decisions in it',
   mechanical: 'renames, moves or generated code, proven to change nothing',
-  'claimed mechanical': 'Claude says it changes nothing, but the app could not prove it, so it stays open',
+  'claimed mechanical': 'Claude says no logic changed. The app could not prove it, so the step stays open',
 }
 
 /** Who tagged the step, then what the tag means or what was found. */
@@ -121,7 +125,7 @@ export const tagLine = (judgement: StepJudgement): string => {
 }
 
 export const readText = ({ total, read, folded, claimed }: LineCount): string =>
-  [`You read ${read} of ${total} lines`, folded > 0 && `${folded} proven mechanical folded`, claimed > 0 && `${claimed} claimed mechanical open`].filter(Boolean).join(' · ')
+  [`You read ${read} of ${total} lines`, folded > 0 && `${plural(folded, 'line')} folded, no logic changed`, claimed > 0 && `${plural(claimed, 'line')} open, not proven`].filter(Boolean).join(' · ')
 
 const MAX_NOTES = 10
 

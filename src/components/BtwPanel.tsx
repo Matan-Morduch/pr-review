@@ -6,7 +6,7 @@ import { AnswerToOrchestrator } from './ToOrchestrator'
 
 const SHOWN = 3
 
-export const BtwPanel = ({ btw, title = '/btw', about = 'answered by a copy of Claude that remembers the earlier ones here and changes nothing; the conversation never sees these' }: { btw: Btw; title?: string; about?: string }) => {
+export const BtwPanel = ({ btw, title = '/btw', about = 'Another Claude answers here and changes nothing. It remembers the earlier questions here. The conversation above does not see them.' }: { btw: Btw; title?: string; about?: string }) => {
   const [all, setAll] = useState(false)
   if (btw.entries.length === 0 && !btw.error) return null
   const shown = all ? btw.entries : btw.entries.slice(-SHOWN)

@@ -43,7 +43,7 @@ describe('the line under the tabs', () => {
   it('counts every changed line once', () => {
     const count = countLines(diffs, steps, judgements, (_path, key) => key === keys[0] || key === keys[4])
     expect(count).toEqual({ total: 5, read: 2, folded: 1, claimed: 2 })
-    expect(readText(count)).toBe('You read 2 of 5 lines · 1 proven mechanical folded · 2 claimed mechanical open')
+    expect(readText(count)).toBe('You read 2 of 5 lines · 1 line folded, no logic changed · 2 lines open, not proven')
   })
   it('says nothing about folds when there are none', () => expect(readText({ total: 5, read: 0, folded: 0, claimed: 0 })).toBe('You read 0 of 5 lines'))
 })
@@ -65,7 +65,7 @@ describe('the review progress', () => {
 
   it('adds the folds when there is an order, and says done at the end', () => {
     const count = { total: 20, read: 13, folded: 4, claimed: 1 }
-    expect(reviewProgress([{ done: 13, total: 20 }], count).text).toBe('0 of 1 files viewed · 13 of 20 lines · 1 file left · 4 proven mechanical folded · 1 claimed mechanical open')
+    expect(reviewProgress([{ done: 13, total: 20 }], count).text).toBe('0 of 1 files viewed · 13 of 20 lines · 1 file left · 4 lines folded, no logic changed · 1 line open, not proven')
     expect(reviewProgress([{ done: 5, total: 5 }, { done: 0, total: 0 }])).toEqual({ text: 'All 2 files viewed · 5 of 5 lines', share: 1 })
   })
 })

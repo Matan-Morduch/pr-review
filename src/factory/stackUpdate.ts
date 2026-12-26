@@ -89,7 +89,7 @@ export const stoppedText = (stopped: StoppedUpdate): string =>
   [
     `#${stopped.number} was not changed: nothing was pushed.`,
     stopped.waits.length > 0 ? `${numbers(stopped.waits)} wait${stopped.waits.length === 1 ? 's' : ''} too.` : '',
-    `Claude can resolve it in the session of #${stopped.number}, and you review only the resolution, as one step.`,
+    'Claude can resolve it. You then review only that, as one step.',
   ]
     .filter(Boolean)
     .join(' ')

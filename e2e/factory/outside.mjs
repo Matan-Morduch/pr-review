@@ -32,7 +32,7 @@ await scene('The sheet reads the ticket, picks Escalation and suggests the relat
   const under = await dialog.locator('select').inputValue()
   if (under !== 'ANCR-5737') throw new Error(`It suggests ${under || 'no project'}, not the related ANCR-5737`)
   await see('Starts at Review', dialog)
-  await see(/the PR's own session on dev-vm becomes the item's/, dialog)
+  await see(/Claude goes on with the conversation of this PR on dev-vm/, dialog)
   await see(`An escalation never moves ${TICKET} by itself`, dialog)
 })
 

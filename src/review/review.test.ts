@@ -71,7 +71,7 @@ describe('assignSections', () => {
     expect(sections.map((section) => [section.id, section.title])).toEqual([
       ['s1', 'top'],
       ['s2', 'swap'],
-      [UNSORTED_ID, 'Unsorted changes'],
+      [UNSORTED_ID, 'Changes in no step'],
     ])
     expect(sections[0].keys).toEqual({ 'a.go': keysOf(A, 6, 7) })
     expect(sections[1].keys).toEqual({ 'a.go': keysOf(A, 0, 1, 2, 3, 4, 5) })
@@ -688,8 +688,8 @@ describe('console transcript', () => {
   const pr = { repo: 'o/r', number: 7, title: 'T', baseRef: 'master', headRef: 'feat/x', headSha: 'abc123', worktree: '/w/x' }
 
   it('labels the prompts this app sends', () => {
-    expect(labelPrompt(orderPrompt(pr, pendingFiles(diffs, {}), 2, 'RULES'))).toBe('Order request · cycle 2')
-    expect(labelPrompt(reviewPrompt(pr, [], 3, 'R'))).toBe('Review sent · cycle 3')
+    expect(labelPrompt(orderPrompt(pr, pendingFiles(diffs, {}), 2, 'RULES'))).toBe('Prepare the review · round 2')
+    expect(labelPrompt(reviewPrompt(pr, [], 3, 'R'))).toBe('Review sent · round 3')
     expect(labelPrompt(explainPrompt(pr, { title: 'Build', why: '' }, 'a.go', []))).toBe('Explain request · Build')
     expect(labelPrompt(fieldsPrompt(pr, 'Thing', [], []))).toBe('Fields request · Thing')
     expect(labelPrompt(askPrompt(pr, 'a.go', 'line 2', [], 'why?'))).toBe('Question · a.go line 2')

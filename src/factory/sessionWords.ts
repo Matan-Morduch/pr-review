@@ -9,7 +9,7 @@ export interface SessionSeen {
 }
 
 export const sessionWords = ({ hasSession, loading, machine, down, busyFor, share, sideRun }: SessionSeen): string => {
-  if (!hasSession) return `Claude · ${loading ? '…' : sideRun ? `${sideRun} on ${machine}` : 'no session'}`
+  if (!hasSession) return `Claude · ${loading ? '…' : sideRun ? `${sideRun} on ${machine}` : 'not started'}`
   if (down) return `Claude · ${machine} · down`
-  return ['Claude', machine, busyFor === null ? 'free' : `busy ${busyFor}`, ...(share === null ? [] : [`${share}%`])].join(' · ')
+  return ['Claude', machine, busyFor === null ? 'free' : `busy ${busyFor}`, ...(share === null ? [] : [`${share}% full`])].join(' · ')
 }

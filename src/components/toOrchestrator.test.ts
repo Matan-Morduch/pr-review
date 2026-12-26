@@ -53,14 +53,14 @@ describe('a thread answer of a project PR', () => {
   it('shows the block as a card with the Send button, not as raw text', () => {
     const html = within('ANCR-2713', createElement(ChatLine, { entry: claude, about: 'ask:4' }))
     expect(html).toContain('to-orchestrator')
-    expect(html).toContain('Send to the orchestrator')
+    expect(html).toContain('Send to Claude on the project')
     expect(html).toContain('Plan a stacked PR for the invited role.')
     expect(html).not.toContain('send-to-orchestrator&gt;')
   })
 
   it('offers a quiet Send to orchestrator link on any Claude answer', () => {
     const html = within('ANCR-2713', createElement(ChatLine, { entry: plain, about: 'ask:4' }))
-    expect(html).toContain('Send to orchestrator')
+    expect(html).toContain('Tell Claude on the project')
     expect(html).not.toContain('class="to-orchestrator"')
   })
 
@@ -68,35 +68,35 @@ describe('a thread answer of a project PR', () => {
     const to = toOrchestratorOf({ ticket: 'ANCR-2713', name: '', pr: 15306, sent: ['15306:Plan a stacked PR for the invited role.'], onSent: () => undefined })
     const html = renderToStaticMarkup(createElement(ToOrchestratorProvider, { value: to }, createElement(ChatLine, { entry: claude, about: 'ask:4' })))
     expect(html).toContain('Sent')
-    expect(html).not.toContain('Send to the orchestrator')
+    expect(html).not.toContain('Send to Claude on the project')
   })
 
   it('shows neither card nor link when the PR has no project', () => {
     for (const ticket of [null, undefined]) {
       const html = within(ticket, createElement(ChatLine, { entry: claude, about: 'ask:4' }))
       expect(html).not.toContain('class="to-orchestrator"')
-      expect(html).not.toContain('Send to orchestrator')
-      expect(html).not.toContain('Send to the orchestrator')
+      expect(html).not.toContain('Tell Claude on the project')
+      expect(html).not.toContain('Send to Claude on the project')
     }
   })
 
   it('never offers it on your own messages', () => {
     const html = within('ANCR-2713', createElement(ChatLine, { entry: { ...plain, role: 'me' }, about: 'ask:4' }))
-    expect(html).not.toContain('Send to orchestrator')
+    expect(html).not.toContain('Tell Claude on the project')
   })
 })
 
 describe('a side answer of a project PR', () => {
   it('shows the block as a card and the link', () => {
     const html = within('ANCR-2713', createElement(BtwPanel, { btw: btw(ANSWER) }))
-    expect(html).toContain('Send to the orchestrator')
-    expect(html).toContain('Send to orchestrator')
+    expect(html).toContain('Send to Claude on the project')
+    expect(html).toContain('Tell Claude on the project')
   })
 
   it('shows neither outside a project', () => {
     const html = within(undefined, createElement(BtwPanel, { btw: btw(ANSWER) }))
-    expect(html).not.toContain('Send to orchestrator')
-    expect(html).not.toContain('Send to the orchestrator')
+    expect(html).not.toContain('Tell Claude on the project')
+    expect(html).not.toContain('Send to Claude on the project')
   })
 })
 

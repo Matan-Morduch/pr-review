@@ -20,7 +20,7 @@ describe('nextQueueStep', () => {
   it('skips with a reason when the awaited run failed or was stopped', () => {
     const step = nextQueueStep(entry, { id: 'chat-1', status: 'error' })
     expect(step.action).toBe('skip')
-    expect(step.action === 'skip' && step.reason).toContain('chat run it waited for ended with an error')
+    expect(step.action === 'skip' && step.reason).toContain('the update did not start')
   })
 
   it('starts when a later, different run failed', () => {

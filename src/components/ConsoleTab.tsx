@@ -50,7 +50,7 @@ const keep = (key: string, value: Kept) => {
 const ALL = 5000
 
 const RUN_LABEL: Record<string, string> = {
-  order: 'Generating the review order',
+  order: 'Preparing the review',
   review: 'Working through your review',
   chat: 'Answering your message',
   explain: 'Explaining a change',
@@ -84,7 +84,7 @@ const Item = ({ item, to, review }: { item: ConsoleItem; to: ToOrchestrator; rev
     return (
       <details className="console-item console-tools">
         <summary>
-          {item.lines.length} tool call{item.lines.length === 1 ? '' : 's'}
+          {item.lines.length} action{item.lines.length === 1 ? '' : 's'}
           <span className="muted"> · {plainTool(item.lines[item.lines.length - 1])}</span>
         </summary>
         {item.lines.map((line, position) => (
@@ -242,10 +242,10 @@ export const ConsoleTab = ({ review, pr, onBack, focus, onToggleFocus }: Props) 
     return (
       <div className="console">
         <div className="sf console-start">
-          <Empty title="No Claude session for this PR yet.">
-          <p>Your first message starts one on the freest machine, on this PR’s branch. To continue an older session, pick it from the session chip above.</p>
+          <Empty title="Claude has not started on this PR yet.">
+          <p>Your first message starts Claude on the machine with the most room, on this PR’s branch. To go on with an older conversation, press the Claude button above.</p>
           <Btn onClick={() => review.startSession()} disabled={review.targetsLoading || review.startingNote !== null}>
-            {review.startingNote ?? 'Start a Claude session'}
+            {review.startingNote ?? 'Start Claude'}
           </Btn>
           </Empty>
         </div>
@@ -260,7 +260,7 @@ export const ConsoleTab = ({ review, pr, onBack, focus, onToggleFocus }: Props) 
   return (
     <div className="console">
       <header className="console-head">
-        <strong>Session {target.sessionId.slice(0, 8)}</strong>
+        <strong>Conversation {target.sessionId.slice(0, 8)}</strong>
         <span className="muted" title={target.cwd}>
           {machines.prKnown ? `on ${machines.nameOf(machines.prMachine)} · ` : ''}{target.cwd}
         </span>
@@ -273,9 +273,9 @@ export const ConsoleTab = ({ review, pr, onBack, focus, onToggleFocus }: Props) 
       </header>
 
       <div className="console-scroll" ref={scroller}>
-      {failure && <div className="banner banner-error">Could not read the session: {failure}</div>}
+      {failure && <div className="banner banner-error">Could not read the conversation. Press Refresh to try again. {failure}</div>}
       {transcript?.missing && (
-        <div className="muted console-empty">{target.started ? `${machines.nameOf(machines.prMachine)} has no record of this session any more. What you asked and what Claude did is under Review cycles.` : 'This session has no history yet. It starts with your first request.'}</div>
+        <div className="muted console-empty">{target.started ? `${machines.nameOf(machines.prMachine)} no longer has this conversation. What you asked and what Claude did is under Rounds.` : 'Nothing here yet. It starts with your first request.'}</div>
       )}
       {hidden > 0 && (
         <ActionButton
@@ -293,7 +293,7 @@ export const ConsoleTab = ({ review, pr, onBack, focus, onToggleFocus }: Props) 
       {!transcript && loading && (
         <div className="muted console-empty">
           <span className="spinner" />
-          Reading the session…
+          Reading the conversation…
         </div>
       )}
 
@@ -307,7 +307,7 @@ export const ConsoleTab = ({ review, pr, onBack, focus, onToggleFocus }: Props) 
             <div className="run-head">
               <span className="pill pill-running">
                 <span className="spinner" />
-                running · {formatDuration(elapsed)}
+                working · {formatDuration(elapsed)}
               </span>{' '}
               <span className="run-what">{runLabel(run.kind)}</span>
               <span className="file-spacer" />
@@ -334,7 +334,7 @@ export const ConsoleTab = ({ review, pr, onBack, focus, onToggleFocus }: Props) 
             <div className="chat-who">
               You{' '}
               <span className="muted chat-note">
-                · queued {position === 0 ? '· next for Claude' : `· ${position} ahead of it`}
+                · waits {position === 0 ? '· next for Claude' : `· ${position} before it`}
               </span>
               <span className="file-spacer" />
               {job.kind === 'chat' && (
@@ -350,11 +350,11 @@ export const ConsoleTab = ({ review, pr, onBack, focus, onToggleFocus }: Props) 
 
       </div>
 
-      <BtwPanel btw={{ ...review.side, entries: onTheSide }} title="Answered on the side" about="by a copy of Claude while the session was busy; the session learns them with your next message" />
+      <BtwPanel btw={{ ...review.side, entries: onTheSide }} title="Answered on the side" about="Another Claude answered these while Claude was busy. Claude learns them with your next message." />
       <div className="console-input" key="input">
         <Composer
           draft={composerDraft}
-          placeholder={busy ? 'Claude is busy: Send waits for it, Btw is answered by a copy of it now' : 'Message Claude about this PR'}
+          placeholder={busy ? 'Claude is busy. Send waits for it. With Ask now another Claude answers.' : 'Message Claude about this PR'}
           running={busy}
           onAsk={ask}
           onSend={send}

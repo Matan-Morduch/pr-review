@@ -13,6 +13,7 @@ import { TrackPr } from './components/pr/TrackPr'
 import { DeployChip } from './deploy/DeployChip'
 import { OrderHistory } from './components/OrderHistory'
 import { prFactsOf } from './factory/prFacts'
+import { FROM_FIRST_CHECK } from './factory/review/preReview'
 import { usePreReview, usePreReviewNotice } from './factory/review/PreReviewNote'
 import { previewOffer, PreviewTestCard, usePreviewTest } from './factory/review/PreviewTestCard'
 import { mergeStageOf } from './hub/previewTest'
@@ -930,7 +931,7 @@ export const App = () => {
       const code = parsed.get(file)?.lines.find((other) => other.kind !== 'del' && other.newNo === line)?.text.trim()
       return shown
         ? { label, sub: titleOf(shown.sectionId), code, sectionId: shown.sectionId, line: { path: file, key: shown.key } }
-        : { label, sub: parsed.has(file) ? 'in no step of this order · opens a peek' : 'not changed in this PR · opens a peek', peek: { path: file, line } }
+        : { label, sub: parsed.has(file) ? 'in no step · shows it here' : 'not changed in this PR · shows it here', peek: { path: file, line } }
     }
     const openItem = (item: PickItem, title: string) => {
       if (item.peek) {
@@ -998,7 +999,7 @@ export const App = () => {
           const viewedAt = known.defFile ? parsed.get(known.defFile)?.lines.find((other) => other.kind !== 'del' && other.newNo === known.defLine) : undefined
           if (viewedAt && known.defFile && known.defLine) {
             setDrillMenu(null)
-            return setPeek({ path: known.defFile, line: known.defLine, title: name, note: 'changed in this PR, already viewed, in no step of this order' })
+            return setPeek({ path: known.defFile, line: known.defLine, title: name, note: 'changed in this PR, already viewed, in no step' })
           }
           if (known.defFile && known.defLine) {
             setDrillMenu(null)
@@ -1275,7 +1276,7 @@ export const App = () => {
     }
     switchTab('changes')
     setFilesMode('review')
-    return review.generateOrder({ typesFirst: settings.typesFirst, reason: why || (choice === 'new-lines' ? 'Place the new lines' : 'Order again'), keep: choice === 'new-lines', fresh: choice === 'fresh' })
+    return review.generateOrder({ typesFirst: settings.typesFirst, reason: why || (choice === 'new-lines' ? 'Place the new lines' : 'Prepared again'), keep: choice === 'new-lines', fresh: choice === 'fresh' })
   }
   const { autoOrder, clearAutoOrder } = review
   // A reload that finds nothing new keeps the same data, so loads are counted, not compared.
@@ -1290,10 +1291,10 @@ export const App = () => {
     if (pushed && asked > 0) {
       return setToast({
         id: Date.now(),
-        message: `Claude finished cycle ${autoOrder.cycle} and asks ${asked} question${asked === 1 ? '' : 's'} — no new order until you answer. Reorder… orders now anyway.`,
+        message: `Claude finished round ${autoOrder.cycle} and asks ${asked} question${asked === 1 ? '' : 's'}. Answer first, then Claude prepares the new changes. Prepare again… does it now.`,
       })
     }
-    if (!pushed) setToast({ id: Date.now(), message: `Claude finished cycle ${autoOrder.cycle} — no new commits` })
+    if (!pushed) setToast({ id: Date.now(), message: `Claude finished round ${autoOrder.cycle}. No new commits.` })
     if (!pushed) review.carryOrder()
   }, [autoOrder, data, loads, loading, refreshing, review.busy, review.replies.asks.length])
   const { changesFocus, explainFocus, consoleFocus, focus, sideHidden } = fullScreenParts({ wanted: focusWanted, tab, onStep: section !== null, showsFiles, explainPage: walkthrough.shown.view?.page != null, claudeChat: claudeView === 'chat', sidebarCollapsed })
@@ -1395,7 +1396,7 @@ export const App = () => {
     saying(
       (isApproved ? Promise.resolve(true) : review.approve())
         .then((approved) => (approved ? previewTest.start() : Promise.reject(new Error('The approval could not be saved, so the test did not start'))))
-        .then(() => setToast({ id: Date.now(), message: `${isApproved ? '' : 'Approved · '}checking, then dev testing on the preview` })),
+        .then(() => setToast({ id: Date.now(), message: `${isApproved ? '' : 'Approved · '}checking first, then testing on the preview` })),
     )
   const stopMerging = () => saying(merges.cancel(ref).then(() => setToast({ id: Date.now(), message: 'Out of the merge queue. Your approval stays.' })))
   const retryMerge = (hint: string) => saying(merges.retry(ref, hint))
@@ -1409,17 +1410,17 @@ export const App = () => {
   const item = (id: string, label: string, run: () => unknown, over: Partial<MoreItem> = {}): MoreItem => ({ id, label, run, ...over })
   const moreItems: MoreItem[][] = [
     [
-      ...(prIsOpen && !preReview.running ? [item('pre-review', 'Run a pre-review', () => (setMoreOpen(true), preReview.start()), { hint: 'A fresh Claude session reads this PR and shows you what it finds. It changes nothing.' })] : []),
+      ...(prIsOpen && !preReview.running ? [item('pre-review', 'Let Claude check it first', () => (setMoreOpen(true), preReview.start()), { hint: 'Another Claude reads this PR and shows you what it finds. It changes nothing.' })] : []),
       item('reload', `Reload${keyHint('reloadPr')}`, reloadCurrent),
     ],
     prIsOpen
       ? [
-          ...(previewOffered && !mergeQueued ? [item('preview-test', isApproved ? 'Test on preview' : 'Approve · test on preview', testOnPreview, { hint: 'Checks the backend and the preview, then dev tests this PR on its preview. It never merges: Merge is on the results card.' })] : []),
-          ...(isMine && !mergeQueued && previewOffered ? [item('approve-merge-untested', isApproved ? 'Merge without preview test' : 'Approve & merge without preview test', approveAndMerge, { hint: `${isApproved ? 'Queues the PR' : 'Approves this commit and queues the PR'} without the preview dev test, like any PR. The card notes that it merged untested.` })] : []),
-          ...(isMine && !mergeQueued && !previewOffered ? [item('approve-merge', isApproved ? 'Merge when ready' : 'Approve and merge', approveAndMerge, { hint: `${isApproved ? 'Queues the PR' : 'Approves this commit and queues the PR'}. The app merges it as soon as parents, conflicts and checks allow, also with this page closed.` })] : []),
+          ...(previewOffered && !mergeQueued ? [item('preview-test', isApproved ? 'Test on preview' : 'Approve · test on preview', testOnPreview, { hint: 'Checks the backend and the preview, then tests this PR on its preview. It never merges: Merge is beside the results.' })] : []),
+          ...(isMine && !mergeQueued && previewOffered ? [item('approve-merge-untested', isApproved ? 'Merge without preview test' : 'Approve & merge without preview test', approveAndMerge, { hint: `${isApproved ? 'Merges the PR' : 'Approves this commit and merges the PR'} when it can, without the preview test. The page notes that it was not tested.` })] : []),
+          ...(isMine && !mergeQueued && !previewOffered ? [item('approve-merge', isApproved ? 'Merge when ready' : 'Approve and merge', approveAndMerge, { hint: `${isApproved ? 'The' : 'Approves this commit. The'} app merges it once the pull requests before it are merged, nothing is in conflict and the checks pass. You can close this page.` })] : []),
           ...(isApproved ? [] : [item('approve', mergeQueued ? 'Approve the new changes' : 'Approve only', approveOnly)]),
           ...(mergeQueued ? [item('stop-merging', 'Stop merging', stopMerging, { hint: 'Takes it out of the merge queue and keeps your approval' })] : []),
-          ...(approval ? [item('unapprove', 'Unapprove', () => saying((mergeQueued ? merges.cancel(ref) : Promise.resolve()).then(() => review.unapprove())), { hint: mergeQueued ? 'Removes your approval, so it also leaves the merge queue' : 'Removes your approval' })] : []),
+          ...(approval ? [item('unapprove', 'Take back my approval', () => saying((mergeQueued ? merges.cancel(ref) : Promise.resolve()).then(() => review.unapprove())), { hint: mergeQueued ? 'Removes your approval, so it also leaves the merge queue' : 'Removes your approval' })] : []),
         ]
       : [],
     prIsOpen && isMine ? [item('close', 'Close PR', closeThisPr, { danger: true, confirm: `Click again to close ${ref.slice(ref.indexOf('#'))}`, hint: 'Closes the PR on GitHub without merging. The branch stays.' })] : [],
@@ -1447,7 +1448,7 @@ export const App = () => {
       .then(({ outcome }) => {
         if (outcome === 'busy') return
         setPlacedFor(staleOrderKey)
-        if (outcome === 'kept') setToast({ id: Date.now(), message: 'New commits changed nothing that is left to read: the order is kept' })
+        if (outcome === 'kept') setToast({ id: Date.now(), message: 'The new commits changed nothing you still have to read. The steps stay the same.' })
         adoptNow()
       })
       .catch(() => setPlacedFor(staleOrderKey))
@@ -1468,7 +1469,7 @@ export const App = () => {
         undoEvent(latest.id).then(
           () => {
             adoptNow()
-            setToast({ id: Date.now(), message: 'The order from before is back' })
+            setToast({ id: Date.now(), message: 'The steps from before are back' })
           },
           (failure: unknown) => setToast({ id: Date.now(), message: `Not undone: ${failure instanceof Error ? failure.message : String(failure)}` }),
         ),
@@ -1491,7 +1492,7 @@ export const App = () => {
       return setFlash({ path, key: lineKey, nonce: Date.now() })
     }
     if (!path || !lineKey || !parsed.get(path)?.lines.some((line) => line.key === lineKey)) {
-      setToast({ id: Date.now(), message: path ? 'That line is no longer in the diff — showing the thread instead' : 'This comment is not on a line — showing the thread' })
+      setToast({ id: Date.now(), message: path ? 'That line is no longer in the changes. Here is the conversation.' : 'This comment is not on a line. Here is the conversation.' })
       switchTab('claude', 'cycles')
       return
     }
@@ -1511,7 +1512,7 @@ export const App = () => {
     const lines = skipFiles.reduce((sum, file) => sum + file.keys.length, 0)
     commit(
       skipFiles.reduce((state, file) => setViewed(state, file.path, file.keys, true), viewedRef.current),
-      `Marked ${lines} builder line${lines === 1 ? '' : 's'} viewed`,
+      `Marked ${lines} line${lines === 1 ? '' : 's'} of test builders as viewed`,
       true,
     )
     void applyBuilderSkip(skipPending.pr).catch(() => undefined)
@@ -1609,7 +1610,7 @@ export const App = () => {
   const retryRun = () => {
     const kind = review.run?.kind
     if (kind === 'review') return review.sendReview()
-    if (kind === 'order') return startOrdering('The last ordering run stopped before it ended')
+    if (kind === 'order') return startOrdering('Preparing the review stopped before it ended')
     return review.sendChat('The app server restarted while you were working on my last message, so your answer did not reach me. Look at what you already did, finish it, and tell me the result.')
   }
   const BAR_ACTIONS: Record<PrActionId, () => unknown> = {
@@ -1651,7 +1652,7 @@ export const App = () => {
     order: () => {
       switchTab('changes')
       setFilesMode('review')
-      return startOrdering(`First order of cycle ${review.cycle?.number ?? review.state.cycles.length + 1}`)
+      return startOrdering(`First time in round ${review.cycle?.number ?? review.state.cycles.length + 1}`)
     },
     send: () => review.sendReview(),
     'next-step': nextStep,
@@ -1673,7 +1674,7 @@ export const App = () => {
     headSha: data?.pr.headSha ?? '',
     started: review.state.cycles.length > 0,
     asked: askedTexts,
-    onAsk: (_finding, text) => askFor('From the pre-review', text),
+    onAsk: (_finding, text) => askFor(FROM_FIRST_CHECK, text),
     inState: barState !== null && [barState, ...barState.more].some((shown) => shown.id === 'checks-running'),
   })
   const previewNotice = previewOffer({ control: previewTest, mine: isMine, onMerge: approveAndMerge, merge: prFacts ? mergeStageOf(prFacts) : null, onStart: testOnPreview, approved: isApproved })
@@ -1681,9 +1682,9 @@ export const App = () => {
   const failure = (id: string, label: string, sub: string, actions: Notice['actions'] = []): Notice => ({ id, label, sub, actions, shape: 'stopped', leadsFrom: 'machine-down' })
   const failures: Notice[] = [
     ...(error ? [failure('not-loaded', 'Not loaded', error, data ? [{ label: 'Try again', run: reloadCurrent }] : [])] : []),
-    ...(saveError ? [failure('not-saved', 'Viewed state not saved', saveError)] : []),
+    ...(saveError ? [failure('not-saved', 'What you viewed was not saved', saveError)] : []),
     ...(review.queuePaused !== null && review.queue.length > 0
-      ? [failure('queue-paused', 'Queue paused', `The last request failed (${review.queuePaused}). ${plural(review.queue.length, 'request')} still ${review.queue.length === 1 ? 'waits' : 'wait'}`, [{ label: 'Drop them', look: 'ghost', run: review.clearQueue }, { label: 'Resume', look: 'primary', run: review.resumeQueue }])]
+      ? [failure('queue-paused', 'Waiting requests are paused', `The last request failed (${review.queuePaused}). ${plural(review.queue.length, 'request')} still ${review.queue.length === 1 ? 'waits' : 'wait'}`, [{ label: 'Delete them', look: 'ghost', run: review.clearQueue }, { label: 'Continue', look: 'primary', run: review.resumeQueue }])]
       : []),
     ...(review.error ? [failure('review-error', 'Not done', review.error, [{ label: 'Dismiss', run: review.clearError }])] : []),
     ...(mergeError ? [failure('merge-error', 'Not done', mergeError, [{ label: 'Dismiss', run: () => setMergeError(null) }])] : []),
@@ -1696,17 +1697,17 @@ export const App = () => {
           ? [
               {
                 id: 'stale-order',
-                label: 'New commits after this order',
+                label: 'New commits since the steps were made',
                 sub: 'Steps can show old or empty code',
                 shape: 'needs-you' as const,
                 leadsFrom: 'in-review' as const,
                 actions: [
-                  { label: 'Reorder…', look: 'ghost' as const, run: () => setAskingReason(true) },
+                  { label: 'Prepare again…', look: 'ghost' as const, run: () => setAskingReason(true) },
                   {
                     label: 'Place the new lines',
                     look: 'primary' as const,
-                    hint: 'Keeps the steps, their order and your comments. Claude only places the lines the new commits added or changed.',
-                    run: () => review.generateOrder({ typesFirst: settings.typesFirst, reason: 'New commits landed after the order was made: place the new lines', keep: true }),
+                    hint: 'Keeps the steps and your comments. Claude only places the lines the new commits added or changed.',
+                    run: () => review.generateOrder({ typesFirst: settings.typesFirst, reason: 'New commits came after the steps were made: place the new lines', keep: true }),
                   },
                 ],
               },
@@ -1717,7 +1718,7 @@ export const App = () => {
           ? [
               {
                 id: 'builder-in-production',
-                label: `A builder is used in production code in ${plural(builderProblems.length, 'place')}`,
+                label: `A test builder is used in production code in ${plural(builderProblems.length, 'place')}`,
                 shape: 'needs-you' as const,
                 body: (
                   <ul className="pr-more-places">
@@ -1737,7 +1738,7 @@ export const App = () => {
               }),
             ]
           : []),
-        ...(data.files.length < data.pr.changedFiles ? [{ id: 'files-missing', label: `GitHub returned ${data.files.length} of ${data.pr.changedFiles} files`, sub: 'It gives no more than this', shape: 'waiting' as const }] : []),
+        ...(data.files.length < data.pr.changedFiles ? [{ id: 'files-missing', label: `GitHub gave only ${data.files.length} of ${data.pr.changedFiles} files`, sub: 'That is its limit. Read the other files on GitHub.', shape: 'waiting' as const }] : []),
         ...(previewNotice && (offer.review || offer.end === 'merged') ? [previewNotice] : []),
       ]
 
@@ -1790,7 +1791,7 @@ export const App = () => {
     [data, review.carryingTo, review.carryToPr],
   )
 
-  const commands = [...moreItems.flat().filter((entry) => !entry.confirm), ...(data && review.loaded ? [...(offer.review ? [item('reorder', 'Order or reorder the steps', () => setAskingReason(true))] : []), item('full-screen', 'Full screen', toggleFocus)] : [])].map((entry) => ({ id: `this-${entry.id}`, title: String(entry.label), words: 'this pull request pr', detail: 'This pull request', run: () => void entry.run(), rank: 0 }))
+  const commands = [...moreItems.flat().filter((entry) => !entry.confirm), ...(data && review.loaded ? [...(offer.review ? [item('reorder', 'Prepare the review again', () => setAskingReason(true))] : []), item('full-screen', 'Full screen', toggleFocus)] : [])].map((entry) => ({ id: `this-${entry.id}`, title: String(entry.label), words: 'this pull request pr', detail: 'This pull request', run: () => void entry.run(), rank: 0 }))
   const onTheSide = useMemo(() => new Set(review.side.entries.flatMap((entry) => (entry.about && (entry.status === 'queued' || entry.status === 'running') ? [entry.about] : []))), [review.side.entries])
   const verbs = useMemo<Verbs>(
     () => ({
@@ -1903,7 +1904,7 @@ export const App = () => {
               merge={prFacts ? mergeStageOf(prFacts) : null}
               onStart={testOnPreview}
               approved={isApproved}
-              onAddToReview={(text) => askFor('From the preview dev test', text)}
+              onAddToReview={(text) => askFor('From the preview test', text)}
               asked={askedTexts}
             />
           )}
@@ -1919,8 +1920,8 @@ export const App = () => {
                 label="Claude"
                 choices={[
                   { value: 'chat', label: 'Conversation' },
-                  { value: 'cycles', label: `Review cycles (${review.state.cycles.length})` },
-                  { value: 'ordering', label: 'Ordering history' },
+                  { value: 'cycles', label: `Rounds (${review.state.cycles.length})` },
+                  { value: 'ordering', label: 'How it was prepared' },
                 ]}
                 value={claudeView}
                 onChange={setClaudeView}

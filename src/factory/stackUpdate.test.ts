@@ -12,7 +12,7 @@ describe('the answer of an update', () => {
   it('a conflict says where, why and who waits', () => {
     const stopped = withUpdate({}, REPO, parseUpdate(answer({ results: [{ pr: 3, status: 'restacked', note: '' }, conflict, { pr: 5, status: 'not-reached', note: '' }] })), AT)
     expect(stopped).toEqual({ 'acme/app#4': { repo: REPO, number: 4, reason: 'Conflict in billing/return.go: S3 renamed returnInvoice, S4 still calls the old name', files: ['billing/return.go'], excerpt: '<<<<<<<', waits: [5], at: AT } })
-    expect(stoppedText(stopped['acme/app#4'])).toBe('#4 was not changed: nothing was pushed. #5 waits too. Claude can resolve it in the session of #4, and you review only the resolution, as one step.')
+    expect(stoppedText(stopped['acme/app#4'])).toBe('#4 was not changed: nothing was pushed. #5 waits too. Claude can resolve it. You then review only that, as one step.')
   })
   it('an answer in the old format is still read', () => {
     expect(withUpdate({}, REPO, parseUpdate(answer({ results: [{ pr: 4, status: 'conflict', note: 'return.go does not merge' }] })), AT)['acme/app#4']).toMatchObject({ reason: 'return.go does not merge', files: [], excerpt: '' })

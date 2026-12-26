@@ -92,7 +92,7 @@ export const ExplainTab = ({ data, walkthrough, worktreePath, focus, onToggleFoc
         />
         {page && (
           <span className={stale ? 'hub-text-changed' : 'muted'}>
-            Generated {timeAgo(page.generatedAt)} at {page.headSha.slice(0, 7)}
+            Made {timeAgo(page.generatedAt)} at {page.headSha.slice(0, 7)}
             {stale && ` · the PR is now at ${data.pr.headSha.slice(0, 7)}`}
           </span>
         )}
@@ -116,7 +116,7 @@ export const ExplainTab = ({ data, walkthrough, worktreePath, focus, onToggleFoc
         </div>
       )}
       {error && <div className="banner banner-error">{error}</div>}
-      {failure && <div className="banner banner-error">The last run failed: {failure}</div>}
+      {failure && <div className="banner banner-error">Claude could not make the page. Try again. {failure}</div>}
       {running && (
         <div className="review-status review-status-working">
           <div className="review-status-title">

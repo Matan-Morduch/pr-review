@@ -35,7 +35,7 @@ export const retryHeldReview = async (deps: HeldDeps): Promise<string> => {
   const waiting = waitingReview(before)
   if (!waiting || !before.target) return 'nothing waits'
   if (deps.isBusy()) return 'Claude is busy on this PR'
-  if (waiting.hold.by === 'claude' && Date.parse(deps.now()) - Date.parse(waiting.hold.since) < AFTER_CLAUDE_MS) return 'Claude found the checkout busy a moment ago'
+  if (waiting.hold.by === 'claude' && Date.parse(deps.now()) - Date.parse(waiting.hold.since) < AFTER_CLAUDE_MS) return 'a moment ago somebody worked in the folder of this PR'
   const { target } = before
   const pr = await deps.loadPr()
   const change = (apply: (state: ReviewState) => ReviewState | null) =>
@@ -51,7 +51,7 @@ export const retryHeldReview = async (deps: HeldDeps): Promise<string> => {
   }
   const found = checkoutVerdict(before, await deps.worktreeState(target.worktree))
   if (found.busy) {
-    const reason = found.reason ?? 'the checkout is busy'
+    const reason = found.reason ?? 'somebody works in the folder of this PR'
     await change((state) => mapOpenCycle(state, (cycle) => ({ ...cycle, held: cycle.held && { ...cycle.held, reason, waitsFor: 'branch', checkedAt: deps.now() } })))
     return `still waiting: ${reason}`
   }

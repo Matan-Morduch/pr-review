@@ -89,7 +89,8 @@ interface Draft {
 
 const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`
 const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
-const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1)
+// The name Claude keeps its capital, also in the middle of a line.
+const lowerFirst = (text: string) => (text.startsWith('Claude') ? text : text.charAt(0).toLowerCase() + text.slice(1))
 const oneLine = (text: string, max = 240) => {
   const line = text.replace(/\s+/g, ' ').trim()
   return line.length > max ? `${line.slice(0, max - 1)}…` : line

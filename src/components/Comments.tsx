@@ -8,6 +8,7 @@ import { draftId } from '../lib/drafts'
 import { Menu } from '../factory/ui/kit'
 import { useVerbs } from '../review/verbs'
 import { Composer, Suggestions } from './Composer'
+import { ANSWER_WORDS } from './composerVerbs'
 import { carryTargets, useCarry } from '../review/carry'
 import { useCollapsed } from './Collapse'
 import { ClaudeText } from './Markdown'
@@ -67,7 +68,7 @@ export const ChatLine = ({ entry, about, removable = false }: { entry: ThreadMes
         {removable && actions && (
           <>
             <span className="file-spacer" />
-            <button className="link-button" title="Takes this message out of the thread. Claude never answered it." onClick={() => actions.remove(about, entry.at)}>
+            <button className="link-button" title="Takes this message out of the conversation. Claude never answered it." onClick={() => actions.remove(about, entry.at)}>
               Remove
             </button>
           </>
@@ -87,7 +88,7 @@ export const StopAnswer = ({ about }: { about: string }) => {
     <button
       className="link-button"
       disabled={stopping}
-      title="Stops Claude's answer to this thread. Your message stays; you can remove it."
+      title="Stops Claude's answer here. Your message stays; you can remove it."
       onClick={() => {
         setStopping(true)
         actions.stop(about)
@@ -102,7 +103,7 @@ export const Answering = ({ busy, side, starting = false, about }: { busy: boole
   busy || side ? (
     <div className="muted answering">
       <span className="spinner" />
-      {typeof starting === 'string' ? starting : starting ? 'Getting a Claude session ready for this PR…' : side && !busy ? 'A copy of Claude is answering; the session works on.' : 'Claude is answering…'}
+      {typeof starting === 'string' ? starting : starting ? 'Starting Claude for this PR…' : side && !busy ? 'Another Claude is answering, so the work goes on.' : 'Claude is answering…'}
       {about && !starting && <StopAnswer about={about} />}
     </div>
   ) : null
@@ -259,6 +260,7 @@ export const CommentThreadCard = ({
           <Composer
             draft={draftId('thread', thread.id, thread.status === 'question' ? 'answer' : 'reply')}
             placeholder={thread.status === 'question' ? 'Answer Claude, or ask something back first' : 'Reply…'}
+            words={thread.status === 'question' ? ANSWER_WORDS : undefined}
             onAsk={(text) => onAskNow(thread.id, text)}
             onAdd={(text) => onQueue(thread.id, text)}
           />

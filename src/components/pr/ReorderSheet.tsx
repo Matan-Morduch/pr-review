@@ -14,7 +14,7 @@ interface Props {
   onClose: () => void
 }
 
-const QUICK_REASONS = ['The order felt wrong', 'Steps were too big', 'Steps were too small', 'New commits landed']
+const QUICK_REASONS = ['The steps came in the wrong order', 'Steps were too big', 'Steps were too small', 'New commits came in']
 
 export const ReorderSheet = ({ hasOrder, firstOrder, overshot, start, onReorder, onClose }: Props) => {
   const draft = draftId('reorder')
@@ -26,9 +26,9 @@ export const ReorderSheet = ({ hasOrder, firstOrder, overshot, start, onReorder,
   }
   const choices: { id: ReorderChoice; label: string; detail: string; show: boolean }[] = [
     { id: 'new-lines', label: 'New lines only', detail: 'Keeps the steps and your requests. Claude places what changed since.', show: hasOrder },
-    { id: 'everything', label: 'Everything', detail: 'A new order of what you have not read yet.', show: true },
-    { id: 'fresh', label: 'Everything, in a fresh session', detail: 'For when the session is stuck or too full. It does not remember the conversation.', show: true },
-    { id: 'keep-first', label: 'Keep the first order', detail: `Puts back the steps from before the app had them repaired.${overshot ? ' That repair changed more steps than it was asked to.' : ''} Your viewed lines and requests stay.`, show: firstOrder },
+    { id: 'everything', label: 'Everything', detail: 'New steps for what you have not read yet.', show: true },
+    { id: 'fresh', label: 'Everything, in a new conversation', detail: 'For when Claude is stuck or its memory is full. It does not remember this conversation.', show: true },
+    { id: 'keep-first', label: 'Keep the first steps', detail: `Puts back the steps from before the app had them repaired.${overshot ? ' That repair changed more steps than it was asked to.' : ''} Your viewed lines and requests stay.`, show: firstOrder },
   ]
   const asksWhy = choice === 'everything' || choice === 'fresh'
   const confirm = async () => {
@@ -38,18 +38,18 @@ export const ReorderSheet = ({ hasOrder, firstOrder, overshot, start, onReorder,
   }
   return (
     <Sheet
-      title="Reorder"
+      title="Prepare the review again"
       onClose={onClose}
       actions={
         <>
           <Btn onClick={onClose}>Cancel</Btn>
           <Btn look="primary" onClick={confirm}>
-            {choice === 'keep-first' ? 'Keep it' : 'Reorder'}
+            {choice === 'keep-first' ? 'Keep them' : 'Prepare again'}
           </Btn>
         </>
       }
     >
-      <div className="sf-choices" role="radiogroup" aria-label="What to order">
+      <div className="sf-choices" role="radiogroup" aria-label="What to prepare">
         {choices
           .filter((entry) => entry.show)
           .map((entry) => (
@@ -75,7 +75,7 @@ export const ReorderSheet = ({ hasOrder, firstOrder, overshot, start, onReorder,
             rows={2}
             value={reason}
             aria-label="Why"
-            placeholder="Why? Claude gets this, so the new order can fix it. You can leave it empty."
+            placeholder="Why? Claude gets this, so the new steps can be better. You can leave it empty."
             onChange={(event) => change(event.target.value)}
             onKeyDown={(event) => {
               if (keyPressed('send', event.nativeEvent, 'always')) void confirm()

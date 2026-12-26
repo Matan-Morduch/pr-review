@@ -74,7 +74,7 @@ export type NewComment = Pick<ReviewComment, 'sectionId' | 'path' | 'lineKey' | 
 
 const rawMessage = (failure: unknown) => (failure instanceof Error ? failure.message : String(failure))
 const message = (failure: unknown) => plainFailure(rawMessage(failure))
-const askFailed = (failure: unknown) => (message(failure) === rawMessage(failure) ? `The machine could not be asked for sessions: ${rawMessage(failure)}` : message(failure))
+const askFailed = (failure: unknown) => (message(failure) === rawMessage(failure) ? `The machine did not say where Claude can work: ${rawMessage(failure)}` : message(failure))
 
 const isReviewState = (value: unknown): value is ReviewState =>
   typeof value === 'object' && value !== null && Array.isArray((value as ReviewState).cycles)
@@ -135,7 +135,7 @@ const lookUpWithWorktree = (ref: string, branch: string): Promise<VmTargets> => 
     (async () => {
       const found = known?.value && known.value.worktrees.length > 0 ? known.value : await fetchTargets(ref, branch)
       if (found.worktrees.length > 0) return found
-      if (!found.canCreate) throw new Error(`No checkout of ${branch} on this PR's machine, and no clone of the repo to create one from.`)
+      if (!found.canCreate) throw new Error(`The branch ${branch} has no folder on this PR's machine, and the repository is not there to make one. Clone it on that machine, or choose another machine.`)
       const created = await createVmWorktree(ref, branch)
       if (created.error) throw new Error(created.error)
       return fetchTargets(ref, branch)
@@ -229,7 +229,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
       pendingRef.current.push(change)
       saveQueue.current = saveQueue.current
         .then(() => persist(refKey))
-        .catch((failure: unknown) => setError(`Review not saved: ${message(failure)}`))
+        .catch((failure: unknown) => setError(`Your last change is not saved yet. Keep this page open: it is saved with your next change. (${message(failure)})`))
     },
     [refKey, persist],
   )
@@ -316,7 +316,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
     if (!pr) throw new Error('No PR loaded.')
     const found = await lookUpWithWorktree(formatPrRef(pr.ref), pr.pr.headRef)
     const tree = found.worktrees[0]
-    if (!tree) throw new Error(`No checkout of ${pr.pr.headRef} on this PR's machine.`)
+    if (!tree) throw new Error(`The branch ${pr.pr.headRef} has no folder on this PR's machine.`)
     return tree.path
   }, [])
 
@@ -352,7 +352,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
   const pickByItself = useCallback(async (): Promise<{ why: string; fresh: boolean } | null> => {
     const pr = dataRef.current
     if (!pr) return { why: 'The pull request is not loaded yet. Try again in a moment.', fresh: false }
-    if (stateRef.current.asksForSession) return { why: 'You took the session away from this PR', fresh: false }
+    if (stateRef.current.asksForSession) return { why: 'You ended the conversation of this PR', fresh: false }
     const ref = formatPrRef(pr.ref)
     const pick = pickSession(await lookUpTargets(ref, pr.pr.headRef, true))
     if ('ask' in pick) return { why: pick.ask, fresh: pick.fresh === true }
@@ -367,7 +367,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
     const pr = dataRef.current
     if (!pr) return false
     const ref = formatPrRef(pr.ref)
-    setStartingNote('Starting a session…')
+    setStartingNote('Starting Claude…')
     const started = await startSessionFor({
       place: () => placePrSession(ref),
       start: (machine) => startPrSession(ref, { machine, branch: pr.pr.headRef }),
@@ -393,7 +393,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
       walkthroughFolder({
         session: () => stateRef.current.target,
         pick: pickByItself,
-        start: async () => ((await startSession()) ? null : (errorRef.current ?? 'No session could start')),
+        start: async () => ((await startSession()) ? null : (errorRef.current ?? 'Claude could not start')),
         folder: prFolder,
       }),
     [pickByItself, startSession, prFolder],
@@ -458,7 +458,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
     async (kind: string, prompt: string, after?: AfterReview, orderMode?: 'place' | 'repair') => {
       const target = stateRef.current.target
       if (!refKey || !target) {
-        setError('Pick a Claude session first.')
+        setError('Choose where Claude works first.')
         return null
       }
       setError(null)
@@ -485,7 +485,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
   const recordOrder = useCallback((entry: Partial<CheckedOrderEntry> & { id: string }) => {
     void saveOrderEntry(entry)
       .then(({ entries }) => setOrderLog(entries))
-      .catch((failure: unknown) => setError(`Order history not saved: ${message(failure)}`))
+      .catch((failure: unknown) => setError(`How it was prepared could not be saved: ${message(failure)}`))
   }, [])
 
   const applyOrder = useCallback(
@@ -530,12 +530,12 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
   const generateOrderRef = useRef<(options: OrderOptions) => Promise<unknown>>(async () => undefined)
   const sendReviewRef = useRef<(options?: { skipCheck?: boolean }) => Promise<unknown>>(async () => undefined)
   const generateOrder = useCallback(async (options: OrderOptions) => {
-    if (refusedWhenOver('there is nothing left to order')) return
+    if (refusedWhenOver('there is nothing left to prepare')) return
     if (!(await ensureTarget(() => generateOrderRef.current(options)))) return
     if (!isFree()) return setQueue(queueOrder(queueRef.current, options, randomId()))
     if (options.fresh) update((current) => (current.target ? { ...current, target: { ...current.target, sessionId: randomId(), started: false } } : current))
     const pr = context()
-    if (!pr) return setError('Pick a Claude session first.')
+    if (!pr) return setError('Choose where Claude works first.')
     const pending = pendingFiles(parsedRef.current, viewedRef.current)
     if (pending.length === 0) return setError('Nothing left to review: every changed line is viewed.')
     const standing = openCycle(stateRef.current)
@@ -551,7 +551,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
       skill = fetched.text
       typesFirst = options.typesFirst ? fetched.typesFirst : null
     } catch (failure) {
-      return setError(`Could not read the review-order skill: ${message(failure)}`)
+      return setError(`Could not read the rules for preparing a review: ${message(failure)}`)
     }
     update((current) => withOpenCycle(current, pr.headSha))
     const cycleNumber = stateRef.current.cycles.length
@@ -607,7 +607,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
   const keepFirstOrder = useCallback(
     (repairRunId: string) => {
       const mode = orderModeOf(repairRunId)
-      if (mode?.kind !== 'repair' || !mode.first) return setError('The first order of that repair is no longer kept in this browser.')
+      if (mode?.kind !== 'repair' || !mode.first) return setError('This browser no longer has the first steps.')
       applyOrder(mode.first, null, (current) => current)
       recordOrder({ id: repairRunId, kept: 'first' })
     },
@@ -647,10 +647,10 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
           setHoldChecking(true)
           try {
             const found = checkoutVerdict(stateRef.current, await fetchWorktreeState(refKey, pr.worktree))
-            if (found.busy) return holdReview(found.reason ?? 'the checkout is busy', 'branch')
+            if (found.busy) return holdReview(found.reason ?? 'somebody works in the folder of this PR', 'branch')
             ownChanges = found.ownChanges
           } catch (failure) {
-            return setError(`Could not check the checkout, so the review was not sent: ${message(failure)}`)
+            return setError(`Could not look into the folder of this PR, so the review was not sent. Try again: ${message(failure)}`)
           } finally {
             setHoldChecking(false)
           }
@@ -659,7 +659,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
         try {
           rules = (await fetchSkill()).reply
         } catch (failure) {
-          return setError(`Could not read the review-reply rules: ${message(failure)}`)
+          return setError(`Could not read the rules for answering a review: ${message(failure)}`)
         }
         const prompt = reviewRequestPrompt(stateRef.current, pr, rules, ownChanges)
         if (!prompt) return
@@ -713,7 +713,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
   const submit = useCallback(
     async (kind: string, prompt: string, text: string): Promise<boolean> => {
       if (!stateRef.current.target) {
-        setError('Pick a Claude session first.')
+        setError('Choose where Claude works first.')
         return false
       }
       if (isFree()) return (await launch(kind, prompt)) !== null
@@ -729,7 +729,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
   const askNow = useCallback(
     async (kind: string, prompt: string, text: string): Promise<boolean> => {
       if (!stateRef.current.target) {
-        setError('This PR has no Claude session yet. Choose one first.')
+        setError('Claude has not started on this PR yet. Choose where it works first.')
         return false
       }
       if (isFree()) return (await launch(kind, prompt)) !== null
@@ -821,7 +821,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
       const target = stateRef.current.cycles[stateRef.current.cycles.length - 1]?.sections?.find(
         (candidate) => candidate.id === sectionId,
       )
-      if (!pr || !target) return setError('Pick a Claude session first.')
+      if (!pr || !target) return setError('Choose where Claude works first.')
       await submit(`${EXPLAIN_KIND}${explainKey(sectionId, path)}`, explainPrompt(pr, target, path, lines), `Explain ${path.slice(path.lastIndexOf('/') + 1)}`)
     },
     [submit],
@@ -831,7 +831,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
     async (sectionId: string, title: string, shown: { path: string; lines: DiffLine[] }[]) => {
       const pr = context()
       const steps = stateRef.current.cycles[stateRef.current.cycles.length - 1]?.sections ?? []
-      if (!pr) return setError('Pick a Claude session first.')
+      if (!pr) return setError('Choose where Claude works first.')
       await submit(
         `${FIELDS_KIND}${sectionId}`,
         fieldsPrompt(
@@ -930,7 +930,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
         for (let attempt = 0; ; attempt++) {
           const stored = toReviewState((await fetchReview(otherRef)).review)
           const inFlight = stored.cycles[stored.cycles.length - 1]
-          if (inFlight && inFlight.sentAt !== null && inFlight.finishedAt === null) throw new Error('its review is with Claude right now; try again when Claude has answered there')
+          if (inFlight && inFlight.sentAt !== null && inFlight.finishedAt === null) throw new Error('Claude is working on its review now; try again when it has answered')
           const next = withCarriedComment(withOpenCycle(stored, other.pr.headSha), text)
           if (next === stored) break
           const saved = await saveReview(otherRef, next, stored.revision ?? 0)
@@ -944,7 +944,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
           return { ...current, commentChats: { ...current.commentChats, [key]: [...chat, { role: 'me', text: carryNote(number), at: new Date().toISOString() }] } }
         })
       } catch (failure) {
-        setError(`Not carried to #${number}: ${message(failure)}`)
+        setError(`Not moved to #${number}: ${message(failure)}`)
       } finally {
         setCarryingTo(null)
       }
@@ -962,7 +962,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
           (queued) => queued.text.trim() === comment.text.trim() && queued.path === comment.path && queued.lineKey === comment.lineKey && queued.replyTo === comment.replyTo,
         )
         if (twin) {
-          setError('Already queued: the same comment is waiting on this line for the next Send review.')
+          setError('You already wrote this here. It goes with your next Send review.')
           return current
         }
         const created: ReviewComment = { ...comment, id: ready.nextCommentId, createdAt: new Date().toISOString() }
@@ -1171,11 +1171,11 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
       const stoppedByYou = result === STOPPED_BY_YOU
       if (sessionInUse && run.kind === 'order' && !userStopped) {
         const asked = orderLogRef.current.find((entry) => entry.id === run.id)
-        setOrderBlocked({ reason: asked?.reason || 'Order again', typesFirst: asked?.typesFirst ?? false, keep: orderModeOf(run.id)?.kind === 'place' })
+        setOrderBlocked({ reason: asked?.reason || 'Prepared again', typesFirst: asked?.typesFirst ?? false, keep: orderModeOf(run.id)?.kind === 'place' })
       }
       // The state bar says it for a review, a message and the first order; the rest would fail without a word.
       const saidInBar = !answersInPlace(run.kind) && (run.kind !== 'order' || !stateRef.current.cycles[stateRef.current.cycles.length - 1]?.sections)
-      if (!userStopped && !stoppedByYou && !sessionInUse && !saidInBar) setError(`Claude run failed: ${result.slice(0, 400)}`)
+      if (!userStopped && !stoppedByYou && !sessionInUse && !saidInBar) setError(`Claude could not finish: ${result.slice(0, 400)}`)
       applyOnce((current) => (run.kind === 'review' ? failReview(current, run.id, result, finishedAt) : handled(current)))
       return
     }
@@ -1243,7 +1243,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
               id: started.id,
               pr: refKey,
               cycle: asked?.cycle ?? stateRef.current.cycles.length,
-              reason: `Repair: the order check found ${findings.length} problem${findings.length === 1 ? '' : 's'}`,
+              reason: `Repair: the app found ${findings.length} problem${findings.length === 1 ? '' : 's'} in the steps`,
               typesFirst: asked?.typesFirst ?? false,
               headSha: dataRef.current?.pr.headSha ?? '',
               sessionId: started.sessionId,
@@ -1334,7 +1334,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
       setQueue([])
       setQueuePaused(null)
     },
-    closeOrder: (id: string) => recordOrder({ id, status: 'error', error: 'stopped: no end was recorded', finishedAt: new Date().toISOString() }),
+    closeOrder: (id: string) => recordOrder({ id, status: 'error', error: 'stopped: it is not known how it ended', finishedAt: new Date().toISOString() }),
     autoOrder,
     clearAutoOrder: () => setAutoOrder(null),
     lastCycle: state.cycles[state.cycles.length - 1] ?? null,

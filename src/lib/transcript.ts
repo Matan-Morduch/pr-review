@@ -4,10 +4,10 @@ import { MARK_READY_RULE } from './runPolicy'
 const LONG_PROMPT = 600
 
 const PROMPT_LABELS: [RegExp, (match: RegExpExecArray) => string][] = [
-  [/^I am reviewing PR [\s\S]*?This is review cycle (\d+)\. Split the code/, (match) => `Order request · cycle ${match[1]}`],
-  [/^I am reviewing PR [\s\S]*?This is review cycle (\d+)\. New commits landed after you made the review order/, (match) => `Place new lines · cycle ${match[1]}`],
-  [/^Repair the review order you just gave me/, () => 'Order repair request'],
-  [/^Review cycle (\d+) of PR /, (match) => `Review sent · cycle ${match[1]}`],
+  [/^I am reviewing PR [\s\S]*?This is review cycle (\d+)\. Split the code/, (match) => `Prepare the review · round ${match[1]}`],
+  [/^I am reviewing PR [\s\S]*?This is review cycle (\d+)\. New commits landed after you made the review order/, (match) => `Place the new lines · round ${match[1]}`],
+  [/^Repair the review order you just gave me/, () => 'Repair the steps'],
+  [/^Review cycle (\d+) of PR /, (match) => `Review sent · round ${match[1]}`],
   [/^I am reviewing PR [\s\S]*?This continues my review comment (\d+)/, (match) => `Follow-up on comment #${match[1]}`],
   [/^I am reviewing PR [\s\S]*?I am looking at one part of the review section "([^"]+)"/, (match) => `Explain request · ${match[1]}`],
   [/^I am reviewing PR [\s\S]*?List every field or member of the type shown below \("([^"]+)"\)/, (match) => `Fields request · ${match[1]}`],

@@ -10,9 +10,9 @@ const head = {
 export const extra = Object.fromEntries(['pr-open', 'pr-claude', 'pr-github', 'pr-merged'].map((name) => [name, head]))
 const press = (name) => (page) => page.getByRole('button', { name }).first().click()
 export const states = [
-  { name: 'pr-state-cycles', page: 'pr-claude', act: press(/^Review cycles/), checks: head },
-  { name: 'pr-state-history', page: 'pr-claude', act: press('Ordering history'), checks: head },
-  { name: 'pr-state-history-all', page: 'pr-claude', act: async (page) => { await press('Ordering history')(page); await page.getByLabel('all PRs').check() }, checks: head },
+  { name: 'pr-state-cycles', page: 'pr-claude', act: press(/^Rounds/), checks: head },
+  { name: 'pr-state-history', page: 'pr-claude', act: press('How it was prepared'), checks: head },
+  { name: 'pr-state-history-all', page: 'pr-claude', act: async (page) => { await press('How it was prepared')(page); await page.getByLabel('all PRs').check() }, checks: head },
   { name: 'pr-state-menu', page: 'pr-open', act: press('More about this PR'), checks: { ...head, touch: { within: '.sf-menu-list' }, edges: { of: '.sf-menu-list > .pr-more' } } },
   { name: 'pr-state-walkthrough', page: 'pr-open', act: async (page) => { await press(/^Walkthrough/)(page) }, checks: head },
   { name: 'pr-state-session', page: 'pr-github', act: (page) => page.locator('.pr-chip > button').click(), checks: head },

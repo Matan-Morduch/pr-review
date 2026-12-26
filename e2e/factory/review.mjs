@@ -22,18 +22,18 @@ const is = (found, wanted, what) => {
 
 await scene('Opens on Changes, with the files to read and one main action', async () => {
   await go('/?pr=14737')
-  await see('S3 of 7')
+  await see('Part 3 of 7')
   await see('Next: #14738')
-  await says(bar, 'No order')
+  await says(bar, 'Not prepared yet')
   for (const tab of ['Changes', 'Claude', 'GitHub']) await button(tab).waitFor()
   await see('services/returns/handler.go')
   is(await page.locator('.sf-btn.primary, .btn-primary').count(), 1, 'blue buttons on the page')
 })
 
 await scene('Order the review picks the one free session of this PR by itself', async () => {
-  await button('Order the review', bar).click()
+  await button('Prepare the review', bar).click()
   await says(chip, 'Claude · dev-vm')
-  await says(bar, 'Ordering')
+  await says(bar, 'Claude prepares the review')
   const { target } = await review()
   if (!target?.worktree.endsWith('/wt/14737') || !target.started) throw new Error(`Took ${JSON.stringify(target)}`)
 })
@@ -53,23 +53,23 @@ await scene('Viewed, next step walks on, and so does j', async () => {
 })
 
 const line = page.locator('.diff-row.diff-add', { hasText: 'ledger.Reverse(ctx, inv.ID)' }).first()
-await scene('A box on a line has exactly Ask and Add to review', async () => {
+await scene('A box on a line has exactly Ask now and Request a change', async () => {
   await line.hover()
   await page.keyboard.press('c')
   const box = page.locator('.inline-comments .composer')
   await box.locator('textarea').fill('Wrap this error with the invoice id so the log says which one failed.')
-  is((await box.locator('.btn').allInnerTexts()).map((text) => text.replace(/\s*[⌘⌥]↵$/, '')).join(' | '), 'Ask | Add to review', 'buttons')
-  await box.getByRole('button', { name: /^Add to review/ }).click()
+  is((await box.locator('.btn').allInnerTexts()).map((text) => text.replace(/\s*[⌘⌥]↵$/, '')).join(' | '), 'Ask now | Request a change', 'buttons')
+  await box.getByRole('button', { name: /^Request a change/ }).click()
   await says(bar, 'Ready to send')
   await says(bar, '1 request')
 })
 
-await scene('Ask answers at once and adds nothing', async () => {
+await scene('Ask now answers at once and adds nothing', async () => {
   await line.hover()
   await page.keyboard.press('q')
   const box = page.locator('.inline-comments > .composer')
   await box.locator('textarea').fill('Does ledger.Reverse retry on a timeout?')
-  await button(/^Ask( [⌘⌥]↵)?$/, box).click()
+  await button(/^Ask now( [⌘⌥]↵)?$/, box).click()
   await see('It fails fast; the caller retries through the job queue')
   is((await review()).cycles.at(-1).comments.length, 1, 'requests')
 })
@@ -83,7 +83,7 @@ await scene('Send review: Claude works, the steps stay readable', async () => {
 await scene('A question while Claude works is answered by a copy, in the same thread', async () => {
   const thread = page.locator('.question-card .composer')
   await thread.locator('textarea').fill('And does it retry on a timeout of the email?')
-  await button(/^Ask( [⌘⌥]↵)?$/, thread).click()
+  await button(/^Ask now( [⌘⌥]↵)?$/, thread).click()
   await see('answered on the side')
   await says(page.locator('.question-card'), 'And does it retry')
 })
@@ -91,7 +91,7 @@ await scene('A question while Claude works is answered by a copy, in the same th
 await scene('Replies to read, with the answer on the line', async () => {
   await says(bar, 'Replies to read')
   await says(bar, 'Claude did 1 of 1')
-  await see(/new lines? placed in the order\./)
+  await see(/new lines? placed in the steps\./)
   await button('Undo').waitFor()
 })
 
@@ -100,7 +100,7 @@ await scene('Read replies: the steps you had stay, the new lines have a place in
   await button('Read replies', bar).click()
   await see('Wrapped with')
   await button('Changes').click()
-  await says(bar, 'Cycle 2')
+  await says(bar, 'Round 2')
   await page.locator('.section-row', { hasText: 'return_test (new)' }).waitFor()
   await page.locator('.section-row', { hasText: 'ReturnHandler.Handle' }).waitFor()
   steps = await page.locator('.section-row').count()
@@ -119,7 +119,7 @@ await scene('Commits land: the new lines get a place by themselves', async () =>
   pushed('reason', ['package returns', '', 'const ReasonDuplicate = "duplicate"'])
   await page.locator('.section-title').click()
   await page.keyboard.press('r')
-  await see('3 new lines placed in the order.')
+  await see('3 new lines placed in the steps.')
   await page.locator('.section-row', { hasText: 'reason (new)' }).waitFor()
   is(await page.locator('.section-row').count(), steps + 1, 'steps')
 })
@@ -131,14 +131,14 @@ await scene('Undo puts the order back, and it is in the log', async () => {
   const { events } = await api('/events?types=order.applied&pr=anchor-g/mono%2314737')
   is(events.length, 2, 'orders in the log')
   if (!events.at(-1).undoneAt) throw new Error('The log does not say that it was undone')
-  await see('New commits after this order')
+  await see('New commits since the steps were made')
 })
 
-await scene('Reorder… offers the new lines, everything or a fresh session', async () => {
-  await button('Reorder…', bar).click()
-  for (const choice of ['New lines only', 'Everything', 'Everything, in a fresh session']) await page.getByText(choice, { exact: true }).waitFor()
+await scene('Prepare again… offers the new lines, everything or a new conversation', async () => {
+  await button('Prepare again…', bar).click()
+  for (const choice of ['New lines only', 'Everything', 'Everything, in a new conversation']) await page.getByText(choice, { exact: true }).waitFor()
   await page.getByText('New lines only', { exact: true }).click()
-  await button('Reorder').click()
+  await button('Prepare again').click()
   await page.locator('.section-row', { hasText: 'reason (new)' }).waitFor()
 })
 

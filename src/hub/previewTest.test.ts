@@ -188,7 +188,7 @@ describe('check: a PR with merge conflicts gets no preview build', () => {
   it('conflicting and no build of the head: fails the line at once and says why, without the 30 minute wait', () => {
     const decided = previewDecision('missing', HEAD, at(0), NOW, pr())
     expect(decided).toMatchObject({ do: 'wait', check: { name: 'preview', ok: false, conflict: true } })
-    expect(decided.check.text).toBe("#15416 has merge conflicts with master, so GitHub won't build a preview of 3f2a9c1. Rebase and push; the test starts by itself once the preview is built.")
+    expect(decided.check.text).toBe("#15416 has merge conflicts with master, so GitHub won't build a preview of 3f2a9c1. Fix the conflicts and push. The test starts by itself once the preview is built.")
     expect(previewDecision('missing', HEAD, at(45), NOW, pr()).check.conflict).toBe(true)
   })
   it('names the commit the live preview still runs', () => {
@@ -481,8 +481,8 @@ describe('Fix conflicts with Claude', () => {
     expect(conflictFixOutcome({ result: 'pushed', logicChanged: false, summary: 'Kept both enum entries.' }, '')).toEqual({ state: 'pushed', note: 'Claude merged the base branch in and pushed. Kept both enum entries.' })
     expect(conflictFixOutcome({ result: 'pushed', logicChanged: true, summary: 'Followed a rename.' }, '')).toEqual({ state: 'pushed', note: 'Claude merged the base branch in and pushed, and it changes behaviour: review it. Followed a rename.' })
     expect(conflictFixOutcome({ result: 'stopped', logicChanged: false, summary: 'Two implementations of the roles column.' }, '')).toEqual({ state: 'failed', note: 'Claude stopped: resolving it needs a decision from you. Two implementations of the roles column.' })
-    expect(conflictFixOutcome({ result: 'hook-blocked', logicChanged: false, summary: 'lint-staged failed on go/x.go.' }, '')).toEqual({ state: 'failed', note: 'Claude stopped: a commit hook failed on files this PR does not change. lint-staged failed on go/x.go.' })
-    expect(conflictFixOutcome({ result: 'blocked', logicChanged: false, summary: 'A rebase is in progress.' }, '')).toEqual({ state: 'failed', note: 'The PR’s checkout is busy, so Claude changed nothing. A rebase is in progress.' })
+    expect(conflictFixOutcome({ result: 'hook-blocked', logicChanged: false, summary: 'lint-staged failed on go/x.go.' }, '')).toEqual({ state: 'failed', note: 'Claude stopped: a check before the commit failed on files this PR does not change. lint-staged failed on go/x.go.' })
+    expect(conflictFixOutcome({ result: 'blocked', logicChanged: false, summary: 'A rebase is in progress.' }, '')).toEqual({ state: 'failed', note: 'Somebody works in the folder of this PR, so Claude changed nothing. Try again later. A rebase is in progress.' })
     expect(conflictFixOutcome(null, 'Error: ssh failed')).toEqual({ state: 'failed', note: 'Claude could not merge the base branch in: Error: ssh failed' })
     expect(conflictFixOutcome(null, '')).toEqual({ state: 'failed', note: 'Claude could not merge the base branch in: no answer' })
   })
@@ -546,7 +546,7 @@ describe('a setup problem is not a bug', () => {
   })
   it('Retest this line refuses while a run works, for a line that is no setup problem, and after the PR moved', () => {
     const jobs = [job('r1', { result: SETUP })]
-    expect(lineRetestRequest(test({ runs: ['r1', 'r2'] }), [...jobs, job('r2', { state: 'running', result: null })], 'TC-001', HEAD)).toBe('Wait for the run to finish')
+    expect(lineRetestRequest(test({ runs: ['r1', 'r2'] }), [...jobs, job('r2', { state: 'running', result: null })], 'TC-001', HEAD)).toBe('Wait until the test has finished')
     expect(lineRetestRequest(test(), jobs, 'TC-002', HEAD)).toBe('Only a setup problem is retested on its own')
     expect(lineRetestRequest(test(), jobs, 'TC-001', FIXED)).toBe('The PR has a new commit since this run: Test again')
   })

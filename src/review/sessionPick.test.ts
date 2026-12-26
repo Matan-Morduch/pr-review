@@ -22,10 +22,10 @@ describe('which session the app takes by itself', () => {
   })
 
   it.each([
-    ['no checkout', { live: [], worktrees: [] }, /no checkout/],
+    ['no checkout', { live: [], worktrees: [] }, /no folder/],
     ['two checkouts', { live: [], worktrees: [tree('/a', ['a', '/a']), tree('/b', ['b', '/b'])] }, /2 folders/],
-    ['two sessions', { live: [], worktrees: [tree('/a', ['a', '/a'], ['b', '/a'])] }, /2 sessions/],
-    ['a session of a folder above', { live: [], worktrees: [tree('/a/b', ['a', '/a'])] }, /no Claude session yet/],
+    ['two sessions', { live: [], worktrees: [tree('/a', ['a', '/a'], ['b', '/a'])] }, /2 conversations/],
+    ['a session of a folder above', { live: [], worktrees: [tree('/a/b', ['a', '/a'])] }, /has not worked in/],
     ['one driven from a terminal', { live: ['/a'], worktrees: [tree('/a', ['a', '/a'])] }, /running in this PR/],
     ['one started deeper in the folder', { live: ['/a/src'], worktrees: [tree('/a', ['a', '/a'])] }, /running in this PR/],
     ['a machine that cannot tell', { live: null, worktrees: [tree('/a', ['a', '/a'])] }, /does not say/],

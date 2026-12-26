@@ -8,4 +8,4 @@ export interface RestackStarted {
 
 export const startRestack = (ticket: string) => call<RestackStarted>('/stack/restack', { ticket })
 
-export const startedText = ({ ref, queued }: RestackStarted) => `#${ref.split('#')[1]}: ${queued ? 'the restack waits for the session to end, then starts by itself' : 'restacking in its session'}`
+export const startedText = ({ ref, queued }: RestackStarted) => `#${ref.split('#')[1]}: ${queued ? 'the update starts by itself when Claude is free' : 'Claude is updating it'}`

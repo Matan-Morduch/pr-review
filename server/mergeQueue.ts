@@ -202,7 +202,7 @@ export const afterMergeFix =
     const change: Partial<MergeEntry> = !answer
       ? { state: 'stopped', needsYou: true, note: `Claude could not merge the base branch in: ${result.slice(0, 200) || 'no answer'}` }
       : answer.result === 'blocked'
-        ? { note: `the checkout is busy, trying again later. ${answer.summary}`.trim() }
+        ? { note: `somebody works in the folder of this PR, trying again later. ${answer.summary}`.trim() }
         : answer.result === 'stopped' || answer.result === 'hook-blocked' || answer.logicChanged
           ? { state: 'stopped', needsYou: true, note: `Claude stopped: merging the base branch in needs a decision from you. ${answer.summary}`.trim() }
           : { note: `Claude merged the base branch in. ${answer.summary}`.trim() }
@@ -219,11 +219,11 @@ export const fixConflictsFor = async (ref: PrRef, onFinish: OnFinish, followUp: 
   const [{ pr, viewer }, review] = await Promise.all([loadPr(ref), readReview(ref)])
   if (pr.state !== 'OPEN') throw new HttpError(409, 'This PR is not open')
   if (pr.author?.login !== viewer) throw new HttpError(403, 'Only your own PRs get their conflicts fixed from here')
-  if (currentRun(key)?.status === 'running') throw new HttpError(409, 'Claude is already working in this PR’s session')
+  if (currentRun(key)?.status === 'running') throw new HttpError(409, 'Claude is already working on this PR. Try again when it is done.')
   const target =
     review?.target ??
     (await sessionFor(ref, pr.headRefName).catch((error: unknown) => {
-      throw new HttpError(409, `No Claude session for this PR: ${error instanceof Error ? error.message : String(error)}`)
+      throw new HttpError(409, `Claude could not start on this PR: ${error instanceof Error ? error.message : String(error)}`)
     }))
   const started = startRun(key, mergeQueueRun(fixPrompt({ number: ref.number, headRef: pr.headRefName, baseRef: pr.baseRefName }, 'conflicts', '', 'preview'), target, hostOfPr(ref), 'merge-fix'), onFinish, followUp)
   console.log(`[pr-review] ${key} preview dev test: asked Claude to merge ${pr.baseRefName} in (conflicts)`)
@@ -233,7 +233,7 @@ export const fixConflictsFor = async (ref: PrRef, onFinish: OnFinish, followUp: 
 const placeOf = async (ref: PrRef): Promise<HookCommitPlace & { baseRef: string }> => {
   const [{ pr }, review] = await Promise.all([loadPr(ref), readReview(ref)])
   const target = (review?.target ?? null) as { cwd: string; worktree?: string | null } | null
-  if (!target) throw new HttpError(409, 'This PR has no checkout on a machine')
+  if (!target) throw new HttpError(409, 'This PR has no folder on a machine')
   return { host: hostOfPr(ref), cwd: target.worktree || target.cwd, branch: pr.headRefName, baseRef: pr.baseRefName }
 }
 
@@ -241,7 +241,7 @@ const decisionFor = async (ref: PrRef, result: string): Promise<MergeDecision | 
   const place = await placeOf(ref).catch(() => null)
   const decision = decisionOf(result, place?.baseRef ?? 'the base branch')
   if (decision?.kind !== 'hook') return decision
-  const offer = place ? await hookOfferOf(decision, place) : { commit: false as const, why: 'The app could not find the PR’s checkout to check the merge.' }
+  const offer = place ? await hookOfferOf(decision, place) : { commit: false as const, why: 'The app could not find the folder of this PR, so it could not check the merge.' }
   return { ...decision, offer }
 }
 

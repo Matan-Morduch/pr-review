@@ -28,7 +28,7 @@ await scene('a fresh session reads a PR first; meanwhile it is not in the Inbox'
   await until('the row leaving', async () => !JSON.stringify(await api('/inbox')).includes('Ready to review · #14167'))
   await until('the pre-review', async () => (await api(`/pre-review?ref=${FRESH}`)).preReview.state === 'passed')
   await goWork()
-  await see(/the pre-review found 2 things/, row('Ready to review · #14167'))
+  await see(/Claude checked it first and found 2 things/, row('Ready to review · #14167'))
   const asked = process.env.E2E_SANDBOX && readFileSync(path.join(process.env.E2E_SANDBOX, 'outward.jsonl'), 'utf8').split('\n').filter((line) => line.includes('Pre-review of anchor-g/mono#14167'))
   if (asked) {
     assert.equal(asked.length, 1)
@@ -42,18 +42,18 @@ await scene('what it found is on the PR, one click adds it to your review', asyn
   await page.getByRole('region', { name: 'State of this PR' }).getByRole('button', { name: /^\d+ more/ }).click()
   const note = page.getByRole('region', { name: 'Everything else about this PR' })
   await see(/no test for a vendor without any card/, note)
-  await note.getByRole('button', { name: 'Add to review' }).first().click()
-  await note.getByRole('button', { name: 'Added' }).waitFor()
+  await note.getByRole('button', { name: 'Request a change' }).first().click()
+  await note.getByRole('button', { name: 'Requested' }).waitFor()
   await see(/Send review \(1\)/)
 })
 await scene("teammates' PRs that ask for your review come with their age", async () => {
   await goWork()
   await see('2 days ago', row('Review requested by dana-dev · #14810'))
 })
-await scene('proven mechanical steps are folded, the rest is open with its tag', async () => {
+await scene('steps with no logic changed are folded, the rest is open with its tag', async () => {
   await go(`/?pr=${PR}`)
-  await page.getByLabel(/0 of \d+ files viewed · 0 of \d+ lines · .*180 proven mechanical folded/).waitFor()
-  await page.getByRole('button', { name: /4 proven mechanical · 180 lines/ }).click()
+  await page.getByLabel(/0 of \d+ files viewed · 0 of \d+ lines · .*180 lines folded, no logic changed/).waitFor()
+  await page.getByRole('button', { name: /4 with no logic changed · 180 lines/ }).click()
   await see('Moved ReturnReason, ReturnRequest from flow.go to types.go')
   await page.locator('.tree').getByText('logic', { exact: true }).first().waitFor()
 })
@@ -74,13 +74,13 @@ await scene('once a day one folded step is picked for you to check', async () =>
   await tick('fold-audit')
   await goWork()
   await row('Check one folded step · #14737').getByText('Check', { exact: true }).click()
-  await see('Was this really mechanical?')
+  await see('Is it right that no logic changed here?')
   await page.locator('.fold-file').first().waitFor()
 })
 let hidden = ''
-await scene('It hid logic: that kind of fold stops', async () => {
+await scene('It changed logic: that kind of fold stops', async () => {
   hidden = (await api('/fold-audit')).audit.kind
-  await page.getByRole('button', { name: 'It hid logic' }).click()
+  await page.getByRole('button', { name: 'It changed logic' }).click()
   await see(/^Needs you · /)
   await goWork()
   await gone(/Check one folded step/)
@@ -95,7 +95,7 @@ await scene('Settings › Review says so, and turns it on again', async () => {
   await gone(`Folding a ${hidden} is stopped`)
   assert.equal((await api(`/review-steps?ref=${PR}`)).steps.filter((step) => step.folded).length, 3)
 })
-await scene('It has logic takes one step out of the fold, and the next order learns it', async () => {
+await scene('It has logic takes one step out of the fold, and Claude learns it for next time', async () => {
   await go(`/?pr=${PR}`)
   const { steps } = await api(`/review-steps?ref=${PR}`)
   const left = steps.filter((step) => step.folded).length
@@ -104,7 +104,7 @@ await scene('It has logic takes one step out of the fold, and the next order lea
   if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click()
   await page.locator('.folded-steps li button').first().click()
   await page.getByRole('button', { name: 'It has logic' }).click()
-  await see(new RegExp(`${left - 1} proven mechanical`))
+  await see(new RegExp(`${left - 1} with no logic changed`))
   assert.match((await api('/skill')).text, /Tags the reviewer corrected/)
 })
 await scene('This week: how much you read by tag, next to bugs found later and the fold checks', async () => {

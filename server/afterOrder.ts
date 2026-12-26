@@ -40,7 +40,7 @@ export const afterOrderRun = async (run: RunView, answer: string, mode: OrderMod
   })
   if (!applied) return 'not applied: already handled, or no open cycle'
   const findings = checkOrder(applied.sections)
-  if (auto) deps.note?.(mode === 'place' ? placedText(answer) : 'New lines ordered after your review', applied.state.cycles.length)
+  if (auto) deps.note?.(mode === 'place' ? placedText(answer) : 'New lines placed after your review', applied.state.cycles.length)
   const finishedAt = run.finishedAt ?? new Date().toISOString()
   await deps.recordOrder({
     id: run.id,
@@ -66,7 +66,7 @@ export const afterOrderRun = async (run: RunView, answer: string, mode: OrderMod
     id: started.id,
     pr: deps.label,
     cycle: typeof asked?.cycle === 'number' ? asked.cycle : applied.state.cycles.length,
-    reason: `Repair: the order check found ${findings.length} problem${findings.length === 1 ? '' : 's'}`,
+    reason: `Repair: the app found ${findings.length} problem${findings.length === 1 ? '' : 's'} in the steps`,
     typesFirst,
     headSha: pr.headSha,
     sessionId: started.sessionId,

@@ -5,7 +5,7 @@ const SHELL_WORDS: [RegExp, string][] = [
   [/^git\s+(-C\s+\S+\s+)?(add|commit|stash)\b/, 'Committing its changes'],
   [/^git\s+(-C\s+\S+\s+)?push\b/, 'Pushing the branch'],
   [/^git\s+(-C\s+\S+\s+)?(merge|rebase|cherry-pick|pull)\b/, 'Bringing the branch up to date'],
-  [/^git\s+(-C\s+\S+\s+)?(checkout|switch|worktree|clone|reset)\b/, 'Preparing the checkout'],
+  [/^git\s+(-C\s+\S+\s+)?(checkout|switch|worktree|clone|reset)\b/, 'Preparing its folder'],
   [/^gh\s+pr\s+(create|edit|ready)\b/, 'Writing the pull request'],
   [/^gh\s+(run|workflow)\b|^gh\s+pr\s+checks\b/, 'Looking at the checks on GitHub'],
   [/^gh\b/, 'Reading from GitHub'],
@@ -19,7 +19,7 @@ const SHELL_WORDS: [RegExp, string][] = [
   [/^(psql|mysql|sqlite3)\b/, 'Reading the database'],
   [/^(curl|wget|http)\b/, 'Calling a web address'],
   [/^(node|python3?|deno|bun|tsx|npx|bash|sh)\b/, 'Running a script'],
-  [/^herdr\b/, 'Looking after its sessions'],
+  [/^herdr\b/, 'Looking after its other work'],
 ]
 
 const BEFORE_THE_COMMAND = /^(?:(?:cd|export|set|source|sleep|echo|true|mkdir\s+-p)\b[^&;|\n]*(?:&&|;|\n)\s*|[A-Z_][A-Z0-9_]*=\S*\s+|timeout\s+\S+\s+|time\s+|sudo\s+|env\s+)/

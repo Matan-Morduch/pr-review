@@ -191,7 +191,7 @@ export const correctStep = async (ref: PrRef, step: string, correction: Omit<Cor
 
 export const sayLogic = async (ref: PrRef, body: Record<string, unknown>): Promise<StepsAnswer> => {
   const step = stepsOf(await readReview(ref)).find((candidate) => candidate.id === body.step)
-  if (!step || !step.tag) throw new HttpError(404, 'That step is not in the order any more')
+  if (!step || !step.tag) throw new HttpError(404, 'That step is gone: the review was prepared again. Reload the page.')
   const { tag } = step
   const key = prKeyOf(ref)
   const isLogic = body.on !== false

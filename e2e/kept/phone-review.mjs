@@ -30,8 +30,8 @@ const scene = (title, work) => plain(title, async () => {
 
 await scene('The first screen has the title, the files and the one action', async () => {
   await go('/?pr=14737')
-  await says(bar, 'No order')
-  await button('Order the review', bar).tap()
+  await says(bar, 'Not prepared yet')
+  await button('Prepare the review', bar).tap()
   await says(bar, 'Step 1 of 6')
 })
 
@@ -64,7 +64,7 @@ await scene('A tap on a line offers the comment button, and the box has the widt
   if (!area || area.width < 320) throw new Error(`The box is ${area?.width} px wide`)
   await box.locator('textarea').fill('Wrap this error with the invoice id so the log says which one failed.')
   await page.waitForTimeout(200)
-  const add = await box.getByRole('button', { name: /^Add to review/ }).boundingBox()
+  const add = await box.getByRole('button', { name: /^Request a change/ }).boundingBox()
   const foot = await bar.boundingBox()
   if (add.y + add.height > foot.y) throw new Error('The bar covers the buttons of the box')
 })
@@ -79,7 +79,7 @@ await scene('A tap on a name in the picked line opens what it points to, and Bac
 })
 
 await scene('The request is counted and sent from the bar', async () => {
-  await box.getByRole('button', { name: /^Add to review/ }).tap()
+  await box.getByRole('button', { name: /^Request a change/ }).tap()
   await says(bar, '1 request')
   await button('Send review (1)', bar).tap()
   await says(bar, 'Replies to read')
@@ -105,18 +105,18 @@ await scene('Change in the session panel can be taken back', async () => {
   const { target } = await review()
   await page.locator('.pr-chip > button').tap()
   await button('Change').tap()
-  await button(`Keep session ${target.sessionId.slice(0, 8)}`).tap()
+  await button(`Keep conversation ${target.sessionId.slice(0, 8)}`).tap()
   await says(page.locator('.pr-chip > button'), 'free')
   for (let tries = 0; tries < 20 && (await review()).target?.sessionId !== target.sessionId; tries += 1) await page.waitForTimeout(250)
   is((await review()).target?.sessionId, target.sessionId, 'session')
   await page.locator('.pr-chip > button').tap()
 })
 
-await scene('A pre-review you ask for says how it ended, also when it found nothing', async () => {
+await scene('A first check by Claude that you ask for says how it ended, also when it found nothing', async () => {
   await button('Changes').tap()
   await button('More about this PR').tap()
-  await button('Run a pre-review').tap()
-  const note = page.getByRole('region', { name: 'Everything else about this PR' }).getByRole('listitem').filter({ hasText: /reads it first|found nothing/ })
+  await button('Let Claude check it first').tap()
+  const note = page.getByRole('region', { name: 'Everything else about this PR' }).getByRole('listitem').filter({ hasText: /checks it first|found nothing/ })
   await button('Stop', note).waitFor()
   await button('Stop', note).waitFor({ state: 'hidden' })
   await button('Hide', note).tap()

@@ -70,13 +70,13 @@ export const ReviewSidebar = ({
       {busy && review.run?.kind === 'order' && <OrderProgress run={review.run} expectedMs={expectedOrderMs} hasHistory={hasOrderHistory} />}
       {offer.review && review.orderBlocked && !busy && (
         <div className="review-hint order-blocked">
-          <div>This Claude session is in use on its machine, so the order could not start.</div>
+          <div>Claude’s conversation is in use on its machine, so the review could not be prepared.</div>
           <div className="carry-row">
             <button className="btn" onClick={() => review.retryOrder(false)}>
               Try again
             </button>
-            <button className="btn" onClick={() => review.retryOrder(true)} title="Starts a fresh Claude session for this PR. It does not remember the earlier conversation; the order rules and the lines are sent again in full.">
-              Order in a new session
+            <button className="btn" onClick={() => review.retryOrder(true)} title="Claude starts new on this PR. It does not remember the earlier conversation.">
+              Prepare in a new conversation
             </button>
             <button className="link-button" onClick={review.dismissOrderBlocked}>
               Dismiss
@@ -122,7 +122,7 @@ export const ReviewSidebar = ({
                 <span className="tree-name"><CodeName text={item.title} /></span>
                 <StepTag judgement={steps.of(item.id)} isShort />
                 {offer.review && item.changedSinceLastCycle && (
-                  <span className="pending" title="Changed since the previous cycle">
+                  <span className="pending" title="Changed since the last round">
                     <DotFillIcon size={12} />
                   </span>
                 )}

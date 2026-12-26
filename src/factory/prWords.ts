@@ -7,8 +7,8 @@ export const unorderedText = (files: number, left: number, end: PrEnd | null): s
   end ? `${count(files, 'file')}. No steps: the files in their own order.` : left === 0 ? `${count(files, 'file')}. You viewed every changed line.` : `${count(files, 'file')}, ${count(left, 'changed line')} left to read. No steps: the files in their own order.`
 
 export const noStepsText = (left: number, end: PrEnd | null): string => {
-  if (end) return `This PR was ${end} without a review order. Its files are on the right.`
-  return left === 0 ? 'No steps: nothing is left to read.' : 'No steps yet. Order the review splits what you have not read into small steps, callers first.'
+  if (end) return `This PR was ${end} before its review was prepared. Its files are on the right.`
+  return left === 0 ? 'No steps: nothing is left to read.' : 'No steps yet. Press Prepare the review: Claude splits what you have not read into small steps.'
 }
 
 export const stepStat = (lines: readonly DiffLine[]) => ({

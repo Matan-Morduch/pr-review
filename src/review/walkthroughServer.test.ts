@@ -42,7 +42,7 @@ describe('the walkthrough from the tests, on the server', { timeout: 30_000 }, (
   it('installs it on your click, adds the list it comes from, and makes the page once', async () => {
     const [first, second] = await Promise.allSettled([explain.runExplain(ref, 'tests', { ...body, install: true }), explain.runExplain(ref, 'tests', { ...body, install: true })])
     expect(first.status).toBe('fulfilled')
-    expect(second).toMatchObject({ status: 'rejected', reason: { message: 'This page is already being made' } })
+    expect(second).toMatchObject({ status: 'rejected', reason: { message: 'Claude is already making this page' } })
     expect(outward().filter((entry) => entry.to === 'claude-plugin').map((entry) => entry.args?.join(' '))).toEqual([
       'install leeor-pr-test-evidence@dev-claude-plugins --scope user',
       'marketplace add anchor-g/dev-claude-plugins',

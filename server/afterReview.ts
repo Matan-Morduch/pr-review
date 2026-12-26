@@ -67,7 +67,7 @@ const startOrder = async (deps: AfterReviewDeps, after: AfterReview, cycleDone: 
   const parsed = new Map(pr.files.map((file) => [file.path, parsePatch(file.patch ?? '')]))
   const viewed = Object.fromEntries(Object.entries(pr.viewed).map(([path, keys]) => [path, new Set(keys)]))
   const pending = pendingFiles(parsed, viewed)
-  const reason = `After cycle ${cycleDone}: Claude pushed fixes`
+  const reason = `After round ${cycleDone}: Claude pushed changes`
   const skill = await deps.readSkill(after.typesFirst)
   const opened = await deps.serialized(deps.reviewFile, async () => {
     const before = await stored(deps.reviewFile)

@@ -64,7 +64,7 @@ const worktreeFor = async (ref: PrRef, branch: string): Promise<string> => {
   const known = (await listTargets(repo, branch, host)).worktrees[0]?.path
   const created = known ? null : await createWorktree(repo, branch, ref.number, host)
   const tree = known ?? created?.path
-  if (!tree || !REMOTE_PATH.test(tree) || tree.includes('..')) throw new Error(created?.error ?? `no checkout of ${branch} was found or made`)
+  if (!tree || !REMOTE_PATH.test(tree) || tree.includes('..')) throw new Error(created?.error ?? `there is no folder for the branch ${branch}, and none could be made`)
   return tree
 }
 
@@ -113,13 +113,13 @@ const finishRead = async (followUp: FollowUp, status: 'done' | 'error', result: 
   const after = afterPreReview(entry, outcome, session !== null, now())
   await changeEntry(key, () => after.entry)
   if (after.fix && session) startFix(followUp, after.entry, session)
-  if ('findings' in outcome) events.note({ type: 'pre-review.done', by: 'app', pr: key, ticket: entry.project, text: `Pre-review of #${ref.number}: ${outcome.findings.length === 0 ? 'nothing found' : `${outcome.findings.length} found${after.fix ? ', Claude works on it' : ''}`}`, data: { found: outcome.findings.length, model: entry.model ?? null } })
+  if ('findings' in outcome) events.note({ type: 'pre-review.done', by: 'app', pr: key, ticket: entry.project, text: `Claude checked #${ref.number} first: ${outcome.findings.length === 0 ? 'nothing found' : `${outcome.findings.length} found${after.fix ? ', and works on it' : ''}`}`, data: { found: outcome.findings.length, model: entry.model ?? null } })
   tell(ref)
 }
 
 const finishFix = async ({ ref }: FollowUp, status: 'done' | 'error'): Promise<void> => {
   const key = prKeyOf(ref)
-  if (status === 'error') await changeEntry(key, (entry) => (entry.state === 'fixing' ? { ...entry, state: 'passed', note: `Claude could not work on what the pre-review found`, finishedAt: now() } : entry))
+  if (status === 'error') await changeEntry(key, (entry) => (entry.state === 'fixing' ? { ...entry, state: 'passed', note: 'Claude checked it first, but could not work on what it found', finishedAt: now() } : entry))
   tell(ref)
   await tick()
 }
@@ -139,7 +139,7 @@ const start = async (pr: Pick<HubPr, 'repo' | 'number' | 'title' | 'baseRef' | '
     const model = otherModel(CLAUDE_MODEL, process.env.PR_REVIEW_PRE_REVIEW_MODEL)
     await changeEntry(key, (entry) => ({ ...entry, model, runKey: runKey(key) }))
     startRun(runKey(key), { kind: 'pre-review', prompt: preReviewPrompt(about), path: worktree, sessionId: randomUUID(), resume: false, host: hostOfPr(ref), model }, afterPreReviewRun(followUp), followUp)
-    await noteRun({ project, action: 'watch', key, run: runKey(key), text: `Pre-review of #${pr.number} in a fresh session` })
+    await noteRun({ project, action: 'watch', key, run: runKey(key), text: `Claude checks #${pr.number} before you review it` })
   } catch (error) {
     await changeEntry(key, (entry) => failed(entry, error instanceof Error ? error.message : String(error)))
   }
@@ -209,12 +209,12 @@ const viewOf = async (ref: PrRef): Promise<{ preReview: PreReviewView | null }> 
 // Your own click: no cap, no switch, and the findings come to you instead of the build session.
 const runNow = async (ref: PrRef) => {
   const key = prKeyOf(ref)
-  if (currentRun(runKey(key))?.status === 'running') throw new HttpError(409, 'A pre-review of this PR runs already')
+  if (currentRun(runKey(key))?.status === 'running') throw new HttpError(409, 'Claude is already checking this PR')
   const hub = await loadHub(false)
   const project = hub.projects.find((candidate) => candidate.prs.some((pr) => prKeyOf(refOfPr(pr)) === key))
   const pr = project?.prs.find((candidate) => prKeyOf(refOfPr(candidate)) === key)
   if (!pr || !project) throw new HttpError(404, 'This PR is in none of your projects')
-  if (endOf(pr.state)) throw new HttpError(409, `This PR is ${pr.state}, so there is nothing to pre-review`)
+  if (endOf(pr.state)) throw new HttpError(409, `This PR is ${pr.state}, so there is nothing to check`)
   await change((store) => ({ ...store, prs: { ...store.prs, [key]: { ...startEntry(pr.headSha, project.ticket, now(), store.prs[key] ?? null), checks: 'none', state: 'running', startedAt: now(), asked: true } } }))
   await start(pr, project.ticket)
   return viewOf(ref)
@@ -230,7 +230,7 @@ export const preReviewRoute = async (method: string, url: URL, body: () => Promi
     await body()
     const ref = refOf(url)
     stopRun(runKey(prKeyOf(ref)))
-    await changeEntry(prKeyOf(ref), (entry) => ({ ...entry, state: 'skipped', note: 'No pre-review: you stopped it', finishedAt: now() }))
+    await changeEntry(prKeyOf(ref), (entry) => ({ ...entry, state: 'skipped', note: 'Claude did not check it first: you stopped it', finishedAt: now() }))
     tell(ref)
     return viewOf(ref)
   }

@@ -114,7 +114,7 @@ const promptOf = async (ref: PrRef, kind: WalkthroughKind, given: { title: unkno
 
 export const runExplain = async (ref: PrRef, kind: WalkthroughKind, body: Record<string, unknown>): Promise<ExplainView> => {
   const key = explainKey(ref, kind)
-  if (currentRun(key)?.status === 'running' || starting.has(key)) throw new HttpError(409, 'This page is already being made')
+  if (currentRun(key)?.status === 'running' || starting.has(key)) throw new HttpError(409, 'Claude is already making this page')
   const { worktree, headSha, baseRef, title } = body
   if (typeof worktree !== 'string' || !REMOTE_PATH.test(worktree) || worktree.includes('..')) throw new HttpError(400, 'Invalid worktree path')
   if (typeof headSha !== 'string' || !SHA.test(headSha)) throw new HttpError(400, 'Invalid head commit')

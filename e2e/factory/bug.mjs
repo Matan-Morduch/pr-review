@@ -43,7 +43,7 @@ await scene('The draft PR is short and has the session that wrote it', async () 
 })
 
 await scene('The merge queue merges it after your approve, and watches the rollout', async () => {
-  await page.getByRole('button', { name: 'Order the review' }).click()
+  await page.getByRole('button', { name: 'Prepare the review' }).click()
   await page.getByRole('button', { name: 'Viewed, next step' }).first().click()
   await page.getByRole('button', { name: /^approve and merge/i }).first().click({ timeout: 20_000 })
   await until('the merge', async () => {
