@@ -1,5 +1,8 @@
 export interface RunUsage {
+  // The total of the whole session so far, also what earlier runs and a terminal spent in it.
   cost: number
+  // What this run spent itself; not there with an old Claude.
+  added?: number | null
   context: number | null
 }
 
@@ -7,7 +10,11 @@ const count = (value: unknown): number => (typeof value === 'number' && Number.i
 
 // The last answer's input is the whole conversation, so it says how full the session is.
 export const usageOf = (before: RunUsage, message: Record<string, any>): RunUsage => {
-  if (message.type === 'result') return { ...before, cost: Math.max(before.cost, count(message.total_cost_usd)) }
+  if (message.type === 'result') {
+    const since = message.model_usage_since_last_result
+    const added = since && typeof since === 'object' ? Object.values(since as Record<string, { costUSD?: unknown } | null>).reduce((sum, model) => sum + count(model?.costUSD), before.added ?? 0) : before.added
+    return { ...before, cost: Math.max(before.cost, count(message.total_cost_usd)), ...(added === undefined ? {} : { added }) }
+  }
   const usage = message.type === 'assistant' ? message.message?.usage : null
   if (!usage) return before
   const context = count(usage.input_tokens) + count(usage.cache_read_input_tokens) + count(usage.cache_creation_input_tokens)

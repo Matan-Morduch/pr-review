@@ -1,5 +1,6 @@
 import { AUTOPILOT_BAD, PROPOSAL_ACCEPTED, PROPOSAL_DISMISSED } from './autopilotRecord'
 import type { AppEvent } from './events'
+import { runCosts } from './runCost'
 
 export interface Measures {
   since: string | null
@@ -50,7 +51,9 @@ export const measuresOf = (events: AppEvent[], from: string, to: string, merges:
     }
   }
   const finished = events.filter((event) => event.type === 'run.finished' && inside(event))
-  const cost = finished.reduce((sum, event) => sum + numberOf(event.data?.cost), 0)
+  // Over all events: what a session spent before this period is not part of it.
+  const costs = runCosts(events)
+  const cost = finished.reduce((sum, event) => sum + (costs.get(event) ?? 0), 0)
   const checks = events.filter((event) => event.type === 'job.done' && inside(event) && typeof event.data?.fixed === 'boolean')
   const sum = (type: string, why?: string) => events.filter((event) => event.type === type && inside(event) && (why === undefined || event.data?.why === why)).reduce((total, event) => total + (why === undefined ? countIn(event) : 1), 0)
   const accepted = sum(PROPOSAL_ACCEPTED)

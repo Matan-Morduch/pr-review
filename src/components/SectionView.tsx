@@ -25,8 +25,10 @@ interface Props {
   travel: { back: boolean; forward: boolean; go: (delta: -1 | 1) => void }
   // On a merged PR: nothing of this step is in the final diff.
   isLater?: boolean
-  // Off while the state bar says where you are and has the button.
+  // Off while the strip has the button that goes on.
   walkInHead: boolean
+  // Full screen hides the strip, so the head says where you are.
+  showsCount: boolean
   children: ReactNode
 }
 
@@ -82,6 +84,7 @@ export const SectionView = ({
   travel,
   isLater = false,
   walkInHead,
+  showsCount,
   children,
 }: Props) => {
   const offer = useOffer()
@@ -195,7 +198,7 @@ export const SectionView = ({
         </div>
 
         <div className="muted section-facts-right">
-          {walkInHead && (
+          {showsCount && (
             <span className="section-count" title={`Step ${position + 1} of ${count}. ${stepsDone} of ${count} steps are fully viewed.`}>
               {position + 1} / {count}
               {offer.review && stepsDone < count && <span className="section-steps-done">{stepsDone} viewed</span>}

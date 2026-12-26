@@ -33,7 +33,7 @@ export const cleanAnswers = (kind: SetupKind, value: unknown): Answers => {
 
 export const answersOf = (kind: SetupKind, usual: unknown): Answers => ({ ...firstAnswers(kind), ...cleanAnswers(kind, usual) })
 
-// Rows whose default moved: a project that never chose one reads the new default.
+// Rows whose default moved from By itself: a project that never chose one reads the new default, Ask me.
 const MOVED: readonly ActionId[] = ['feature-check']
 
 export interface StoredPolicy {
@@ -47,14 +47,10 @@ const rawLevel = (entry: StoredPolicy, action: ActionId): unknown => (typeof ent
 export const chosenOf = (entry: StoredPolicy): ActionId[] =>
   Array.isArray(entry.chosen) ? entry.chosen.filter(isAction) : MOVED.filter((action) => rawLevel(entry, action) === 'ask' || rawLevel(entry, action) === 'never')
 
-export const unanswered = (entry: StoredPolicy): ActionId[] => {
-  const chosen = chosenOf(entry)
-  return MOVED.filter((action) => !chosen.includes(action))
-}
-
 export const settledLevels = (entry: StoredPolicy): Levels => {
   const levels = cleanLevels(entry.levels, newLevels())
-  const open = unanswered(entry)
+  const chosen = chosenOf(entry)
+  const open = MOVED.filter((action) => !chosen.includes(action))
   return Object.fromEntries(Object.entries(levels).map(([action, level]) => [action, open.includes(action as ActionId) ? rowOf(action as ActionId).start : level])) as Levels
 }
 
