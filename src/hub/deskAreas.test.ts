@@ -31,8 +31,8 @@ describe('desk areas', () => {
   const stateOf = () => ({ label: 'Investigating', tone: 'machine' })
 
   it('tells an escalation from a production alert by its Slack channel', () => {
-    expect(workCandidates([alert('https://anchor-billing.slack.com/archives/C0601301CJV/p1')], stateOf)[0]?.area).toBe('escalation')
-    expect(workCandidates([alert('https://anchor-billing.slack.com/archives/C02GWV1PHM0/p1')], stateOf)[0]?.area).toBe('production')
+    expect(workCandidates([{ ...alert('https://x.slack.com/archives/C1/p1'), alertFrom: { escalation: true } }], stateOf)[0]?.area).toBe('escalation')
+    expect(workCandidates([{ ...alert('https://x.slack.com/archives/C2/p1'), alertFrom: { escalation: false } }], stateOf)[0]?.area).toBe('production')
     expect(workCandidates([{ ...alert(''), links: [] }], stateOf)[0]?.area).toBe('production')
     expect(workCandidates([{ ...alert(''), kind: 'task' }], stateOf)[0]?.area).toBe('other')
   })

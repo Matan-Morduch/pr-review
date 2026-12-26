@@ -85,7 +85,7 @@ import './buildReview.ts'
 import { afterWaits, checkWaits, endWait, isWaitFollowUp, keepWaiting, listWaits, sendPing, startWaiting } from './waits.ts'
 import { placeWork } from './place.ts'
 import { trackPr, trackView } from './trackPr.ts'
-import { addWorkFile, adoptFixTicket, promoteTask, afterAlerts, afterWork, unqueueMessage, startFreshLead, findLead, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
+import { addWorkFile, adoptFixTicket, promoteTask, afterAlerts, afterWork, unqueueMessage, startFreshLead, findLead, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
 import { runTaskCommand } from './workCommand.ts'
 import { prForkPrompt } from '../src/work/prompts.ts'
 import { placePrSession, sessionDeps, startPrSession } from './prSession.ts'
@@ -783,7 +783,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/automation/bug' && req.method === 'GET') return remote(loadBugDetail(url.searchParams.get('id') ?? '').then((bug) => ({ bug })))
   if (url.pathname === '/automation/people' && req.method === 'GET') return remote(linearPeople().then((people) => ({ people: people ?? [] })))
   if (url.pathname === '/automation/slack-channels' && req.method === 'GET') return slackChannels()
-  if (url.pathname === '/automation/slack-channels' && req.method === 'POST') return remote(loadSlackChannels(requireTicket(url.searchParams.get('ticket'))))
+  if (url.pathname === '/automation/slack-channels' && req.method === 'POST') return remote(loadSlackChannels(url.searchParams.has('ticket') ? requireTicket(url.searchParams.get('ticket')) : null))
   if (url.pathname === '/agents/counts' && req.method === 'GET') return { counts: (await listAgents()).counts, devtests: await devtestStates() }
   if (url.pathname === '/agents/seen' && req.method === 'POST') {
     const body = await requireJson(req)
@@ -883,6 +883,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   }
   if (url.pathname === '/work/spec' && req.method === 'GET') return remote(loadWorkSpec(url.searchParams.get('id') ?? ''))
   if (url.pathname === '/work/agents' && req.method === 'GET') return remote(loadAgents(url.searchParams.get('id') ?? ''))
+  if (url.pathname === '/work/alerts' && req.method === 'GET') return loadAlerts()
   if (url.pathname === '/work/alerts' && req.method === 'POST') {
     await requireJson(req)
     return remote(refreshAlerts())

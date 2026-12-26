@@ -388,7 +388,7 @@ interface WorkLike {
   alert: { next: string } | null
   fix: { verdict: string } | null
   step?: { name: string; status?: string } | null
-  links?: readonly { url: string }[]
+  alertFrom?: { escalation: boolean }
 }
 
 export const STEP_DONE_NOTE: Partial<Record<string, string>> = {
@@ -409,9 +409,7 @@ const workTurn = (item: WorkLike): Pick<DeskCandidate, 'state' | 'note' | 'at'> 
   return { state: 'idle', note: '', at: item.updatedAt }
 }
 
-const ESCALATION_CHANNEL = '/archives/C0601301CJV/'
-
-const workArea = (item: WorkLike): DeskArea => (item.kind !== 'alert' ? 'other' : (item.links ?? []).some((link) => link.url.includes(ESCALATION_CHANNEL)) ? 'escalation' : 'production')
+const workArea = (item: WorkLike): DeskArea => (item.kind !== 'alert' ? 'other' : item.alertFrom?.escalation ? 'escalation' : 'production')
 
 export const workCandidates = <W extends WorkLike>(items: W[], stateOf: (item: W) => { label: string; tone: string }): DeskCandidate[] =>
   items.map((item): DeskCandidate => {

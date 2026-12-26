@@ -1,7 +1,7 @@
 import { NamedTicket } from '../ui/ProjectPath'
 import { AutopilotHead } from '../AutopilotHead'
-import { useEffect, useState } from 'react'
-import { fetchPeople, fetchSlackChannels, loadSlackChannels } from '../../api'
+import { useState } from 'react'
+import { fetchPeople } from '../../api'
 import { AREA_LABEL, type DeskArea, isDeskArea } from '../../hub/desk'
 import { refreshHub } from '../../hub/useHub'
 import { useMachines } from '../../lib/machines'
@@ -9,7 +9,8 @@ import { timeAgo } from '../../lib/time'
 import { call, useResource } from '../shell/api'
 import { itemLink } from '../shell/routes'
 import { Btn, Empty, Group, Label, Loading, Pill, Row, showToast, Trouble } from '../ui/kit'
-import { Field, FormSheet, messageOf, saveOr, useLoaded } from './parts'
+import { Field, FormSheet, saveOr, useLoaded } from './parts'
+import { changedChannelsOf, channelsDraft, ProjectChannels } from './ProjectChannels'
 import { personName } from '../handOver'
 import { type ProjectRow, type ProjectsView, shownProjects } from './projects'
 import { searchWith } from '../activity/parts'
@@ -21,18 +22,12 @@ const at = (ticket: string) => `/settings/projects?ticket=${encodeURIComponent(t
 const EditProject = ({ project, onSaved, onClose }: { project: ProjectRow; onSaved: (view: ProjectsView) => void; onClose: () => void }) => {
   const machines = useMachines()
   const people = useLoaded(fetchPeople)
-  const channels = useLoaded(fetchSlackChannels)
-  const [draft, setDraft] = useState({ machine: project.machine ?? '', slackChannel: project.slackChannel ?? '', fullstack: project.fullstack ?? '', area: project.area ?? ('' as DeskArea | '') })
-  const reading = channels.data?.loading === true
-  useEffect(() => {
-    if (!reading) return
-    const timer = window.setInterval(() => void fetchSlackChannels().then(channels.setData, () => undefined), 5000)
-    return () => window.clearInterval(timer)
-  }, [reading, channels.setData])
+  const [slack, setSlack] = useState(() => channelsDraft(project))
+  const [draft, setDraft] = useState({ machine: project.machine ?? '', fullstack: project.fullstack ?? '', area: project.area ?? ('' as DeskArea | '') })
   const save = async () => {
     const changed = {
       ...(draft.machine !== (project.machine ?? '') ? { machine: draft.machine } : {}),
-      ...(draft.slackChannel !== (project.slackChannel ?? '') ? { slackChannel: draft.slackChannel } : {}),
+      ...changedChannelsOf(slack, project),
       ...(draft.fullstack !== (project.fullstack ?? '') ? { fullstack: draft.fullstack } : {}),
       ...(draft.area !== (project.area ?? '') ? { area: draft.area || null } : {}),
     }
@@ -50,19 +45,7 @@ const EditProject = ({ project, onSaved, onClose }: { project: ProjectRow; onSav
           ))}
         </select>
       </Field>
-      <Field label="Slack channel" note={channels.data?.error ?? (reading ? 'Claude is reading the channel list from Slack, about a minute…' : 'Where the project is discussed: spec checks, requests and questions use it.')}>
-        <input list="sf-channels" value={draft.slackChannel} placeholder="#channel-name" spellCheck={false} onChange={(event) => setDraft({ ...draft, slackChannel: event.target.value })} />
-      </Field>
-      <datalist id="sf-channels">
-        {(channels.data?.channels ?? []).map((name) => (
-          <option key={name} value={name} />
-        ))}
-      </datalist>
-      <div>
-        <Btn look="ghost" disabled={reading} onClick={() => loadSlackChannels(project.ticket).then(channels.setData, (failure: unknown) => showToast(messageOf(failure)))}>
-          {(channels.data?.channels.length ?? 0) > 0 ? 'Read the channel list again' : 'Read the channel list'}
-        </Btn>
-      </div>
+      <ProjectChannels ticket={project.ticket} draft={slack} setDraft={setSlack} />
       <Field label="Fullstack developer" note="Frontend bugs are handed to this person: assigned in Linear and told in Slack.">
         <input list="sf-people" value={draft.fullstack} placeholder="Name as in Linear" spellCheck={false} onChange={(event) => setDraft({ ...draft, fullstack: event.target.value })} />
       </Field>
@@ -84,6 +67,9 @@ const EditProject = ({ project, onSaved, onClose }: { project: ProjectRow; onSav
     </FormSheet>
   )
 }
+
+const slackText = ({ readChannels, slackChannel }: ProjectRow): string =>
+  readChannels.length === 0 && !slackChannel ? 'no Slack channel' : [`reads ${readChannels.join(', ') || 'no Slack channel'}`, slackChannel ? `asks product in ${slackChannel}` : 'no channel to ask product'].join(' · ')
 
 const AddProject = ({ onAdded, onClose }: { onAdded: () => Promise<void>; onClose: () => void }) => {
   const machines = useMachines()
@@ -142,7 +128,7 @@ export const Projects = () => {
     await refresh()
   }
   const detail = (project: ProjectRow) =>
-    [`Machine ${machines.nameOf(project.machine)}`, project.slackChannel ? `Slack ${project.slackChannel}` : 'no Slack channel', project.fullstack ? `fullstack developer ${personName(project.fullstack)}` : 'no fullstack developer', project.area ? `tag ${AREA_LABEL[project.area]}` : null].filter(Boolean).join(' · ')
+    [`Machine ${machines.nameOf(project.machine)}`, slackText(project), project.fullstack ? `fullstack developer ${personName(project.fullstack)}` : 'no fullstack developer', project.area ? `tag ${AREA_LABEL[project.area]}` : null].filter(Boolean).join(' · ')
   const edited = data?.projects.find((project) => project.ticket === editing)
   return (
     <>
@@ -214,7 +200,7 @@ export const Projects = () => {
           </Group>
         </>
       )}
-      <p className="sf-card sf-muted">Each project sets the machine its runs use, the Slack channel for its threads, and the fullstack developer frontend bugs are handed to.</p>
+      <p className="sf-card sf-muted">Each project sets the machine its runs use, the Slack channels Claude reads and asks product in, and the fullstack developer frontend bugs are handed to.</p>
       {edited && (
         <EditProject
           project={edited}

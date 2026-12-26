@@ -10,6 +10,7 @@ import type { Improvement } from './hub/improvements'
 import type { FutureIdea } from './work/futureIdeas'
 import type { StepName, WorkItem, WorkKind } from './work/work'
 import type { Job, JobRequest } from './hub/jobs'
+import type { AlertFrom } from './hub/alertChannels'
 import type { SlackChannelsView } from './hub/slackChannels'
 import type { AutomationView, ServerNotice } from './hub/automation'
 import type { BuilderFinding } from './lib/builderCheck'
@@ -478,7 +479,7 @@ export const fetchPeople = () => request<{ people: string[] }>('/api/automation/
 
 export const fetchSlackChannels = () => request<SlackChannelsView>('/api/automation/slack-channels')
 
-export const loadSlackChannels = (ticket: string) => request<SlackChannelsView>(automationPath('/slack-channels', ticket), { method: 'POST', ...json({}) })
+export const loadSlackChannels = (ticket: string | null) => request<SlackChannelsView>(ticket === null ? '/api/automation/slack-channels' : automationPath('/slack-channels', ticket), { method: 'POST', ...json({}) })
 
 export interface JobView extends Job {
   title: string
@@ -505,6 +506,7 @@ export interface WorkView extends WorkItem {
   teamMachineName: string | null
   warning: string | null
   sessionsOpening?: string[]
+  alertFrom?: AlertFrom
 }
 
 export interface OpenTicket {
