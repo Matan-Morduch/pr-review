@@ -49,7 +49,7 @@
 /* Inside a card a name looks like the title of the card. */
 .sf-item-main .sf-card .sf-label { margin: var(--sp-8) 0 0; font-size: var(--text-body); color: var(--text); }
 .sf-item-main .sf-card > .sf-label:first-child { margin: 0; }
-.sf-item-main .sf-card :is(ol, ul):not(.sf-group) { padding-left: var(--sp-24); }
+.sf-item-main .sf-card :is(ol, ul):not(.sf-group, .plan-card-parts) { padding-left: var(--sp-24); }
 /* A list or a card in a card is a part of it, not a second box. */
 .sf-item-main .sf-card > .sf-group { margin: 0 calc(-1 * var(--sp-16)) calc(-1 * var(--sp-12)); border-top: 1px solid var(--line); border-radius: 0 0 var(--r-group) var(--r-group); }
 .sf-item-main .sf-card .sf-card { padding: var(--sp-12) 0 0; border-top: 1px solid var(--line); border-radius: 0; }
