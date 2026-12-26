@@ -58,6 +58,7 @@ A project is the parent ticket; a sub-ticket never looks like a project. A ticke
    - jump history of the drill-in inside the Files view, per PR (`pr-review.files-history`)
    - every box with Ask and Add to review, the note for a stopped merge and the reason for a reorder, with their half-written text (`pr-review.drafts`, see `src/lib/drafts.ts`; `pr-review.console-drafts` is read once and moved here); a box closes only on Esc, Cancel or after it was sent
    - what kind of ordering run is in progress, per run id: a repair or "place new lines" (`pr-review.order-modes`, see `src/review/orderCheck.ts`)
+   - which walkthrough you look at, From the code or From the tests, per PR (`pr-review.walkthrough-kind`); both pages (server, `data/explain/` and `data/evidence/`)
    - last tab per PR (`pr-review.last-tab`), current step, Steps or Files, and the view of the Claude tab (URL); old tab names still open, see `src/factory/prPlace.ts`
    - failed runs whose log you opened (`pr-review.seen-runs`): they are no longer the state of the PR
    - full screen on or off, per browser tab (`pr-review.full-screen` in `sessionStorage`)

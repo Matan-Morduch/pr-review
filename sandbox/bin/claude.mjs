@@ -1,11 +1,13 @@
 import { appendFileSync, mkdirSync, realpathSync } from 'node:fs'
 import path from 'node:path'
 import { changed } from './changes.mjs'
+import { plugin } from './plugins.mjs'
 import { answerTo, push } from './made-up.mjs'
 import { log, readJson, stdin } from './lib.mjs'
 
-// answers.json: [{ match: "regex on the prompt", text: "final answer", make: "order" | "place" | "review", push: {number, name, files}, tools: [{name, input} or {text}], delayMs, fail, opens, files }] (opens, files and $1: see changes.mjs)
+// answers.json: [{ match: "regex on the prompt", text: "final answer", make: "order" | "place" | "review", push: {number, name, files}, tools: [{name, input} or {text}], delayMs, fail, opens, files, writes: {path, text} }] (opens, files, writes and $1: see changes.mjs)
 const args = process.argv.slice(2)
+if (args[0] === 'plugin') process.exit(plugin(args.slice(1)))
 const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined)
 if (!args.includes('-p')) {
   console.log(args[0] === '--version' ? '0.0.0 (sandbox)' : '')

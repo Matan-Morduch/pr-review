@@ -28,6 +28,8 @@ export interface RunPolicy {
   forceWithLease: boolean
   /** Matan types the request in this run, so it may mark a pull request ready when he asks for it. Merging stays denied. */
   markReady: boolean
+  /** The page of this run is shown in the app and goes nowhere else: no artifact tool at all. */
+  noArtifacts?: true
   /** Only the qa-e2e tier: the push of its branch and its runs in CI; or the push and one draft pull request. The one-branch tier: commits, pushed only by the app's push tool to the one branch of the run. */
   git?: 'ci' | 'ship' | 'branch'
   /** Deny everything that is not on the short allow list. Only for a kind nobody gave a tier. */
@@ -45,6 +47,7 @@ const policy = (tier: Tier, changes: Partial<RunPolicy>): RunPolicy => ({ tier, 
 const ASK = policy('ask', {})
 const READ = policy('read', { edits: 'outside' })
 const READ_WITH_CURL = policy('read', { edits: 'outside', curl: 'checked' })
+const PAGE: RunPolicy = { ...READ, noArtifacts: true }
 const READ_ARTIFACTS = policy('read', { edits: 'outside', webFetch: true })
 // A dev test of a preview runs Playwright on its machine and nothing else: it pushes to no repository and starts no CI.
 const LOCAL_TEST = policy('local-test', { edits: 'not-product', curl: 'all', webFetch: true })
@@ -122,7 +125,8 @@ export const RUN_POLICIES: Readonly<Record<string, RunPolicy>> = {
   chat: CODE_WITH_MATAN,
   restack: { ...CODE_ONLY, forceWithLease: true },
   btw: ASK,
-  explain: READ,
+  explain: PAGE,
+  evidence: PAGE,
   improve: READ,
   rollout: READ_WITH_CURL,
   'work-alerts': READ,
@@ -245,6 +249,8 @@ const onlyEyes = (found: RunPolicy) =>
     ? ['slack', 'claude_ai_Slack'].flatMap((server) => ALERT_MARKS.map((mark) => `mcp__${server}__slack_add_reaction(emoji:${mark})`))
     : []
 
+const NO_ARTIFACTS = ['Artifact', 'mcp__*rtifact*']
+
 const pushes = (found: RunPolicy) => found.tier === 'code' || found.tier === 'test-writes' || found.git === 'ship' || found.git === 'ci'
 
 const outwardDenies = (found: RunPolicy): string[] => [
@@ -321,6 +327,7 @@ export const denyRules = (found: RunPolicy): string[] => {
     ...serverDenies(LINEAR, LINEAR_WRITE_VERBS, LINEAR_WRITES, found.linear),
     ...serverDenies(SLACK, SLACK_WRITE_VERBS, SLACK_WRITES, found.slack),
     ...onlyEyes(found),
+    ...(found.noArtifacts ? NO_ARTIFACTS : []),
     ...(found.tier === 'code' ? [] : OTHER_WRITES),
   ]
 }

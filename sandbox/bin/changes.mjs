@@ -1,4 +1,4 @@
-// What a run changes in the made-up world: "opens" a pull request of later.json, "files" a ticket.
+// What a run changes in the made-up world: "opens" a pull request of later.json, "files" a ticket, "writes" a file of the machine.
 // In the answer $1 is the first group of "match", $new the id of the filed ticket and $root the sandbox folder.
 import { mkdirSync, renameSync, rmdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -50,6 +50,11 @@ export const changed = (reply, prompt) => {
   const fill = (value, made = '') =>
     JSON.parse(JSON.stringify(value).replaceAll('$new', made).replaceAll('$root', root).replace(/\$([1-9])/g, (whole, at) => (groups[Number(at)] === undefined ? whole : JSON.stringify(groups[Number(at)]).slice(1, -1))))
   if (reply.opens) open(reply.opens)
+  if (reply.writes) {
+    const { path: at, text } = fill(reply.writes)
+    mkdirSync(path.dirname(at), { recursive: true })
+    writeFileSync(at, text)
+  }
   const made = reply.files ? file(fill(reply.files)) : ''
   return { ...reply, text: fill(reply.text ?? '', made) }
 }
