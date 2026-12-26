@@ -133,7 +133,7 @@ describe('the script that runs lifecycle on the deploy machine', { timeout: 30_0
   it('refuses a checkout that is not on production', () => {
     git(checkout(), 'checkout', '-q', '-b', 'other')
     const { output, answer } = run()
-    expect(answer.refused).toBe('anchor-deployment is on other, not on production.')
+    expect(answer.refused).toBe('anchor-deployment is on other, not on the branch production.')
     expect(output).not.toContain('ARGS')
   })
 
@@ -141,14 +141,14 @@ describe('the script that runs lifecycle on the deploy machine', { timeout: 30_0
     writeFileSync(path.join(checkout(), '.DS_Store'), 'x')
     expect(run().answer.refused).toBeUndefined()
     writeFileSync(path.join(checkout(), 'values.yaml'), 'changed\n')
-    expect(run().answer.refused).toBe('anchor-deployment has uncommitted changes: values.yaml.')
+    expect(run().answer.refused).toBe('anchor-deployment has changes that are not committed: values.yaml.')
   })
 
   it('refuses local commits a deploy would push', () => {
     writeFileSync(path.join(checkout(), 'note.txt'), 'x\n')
     git(checkout(), 'add', '-A')
     git(checkout(), 'commit', '-qm', 'local')
-    expect(run().answer.refused).toBe('anchor-deployment has 1 local commit(s) that are not on origin/production, and a deploy would push them.')
+    expect(run().answer.refused).toBe('anchor-deployment has 1 commit(s) that are not on GitHub, and a deploy would push them.')
   })
 
   it('a deploy refuses during a freeze; a dry run still runs and says the freeze is on', () => {
@@ -157,7 +157,7 @@ describe('the script that runs lifecycle on the deploy machine', { timeout: 30_0
     prodCommit(other, monoCommits[1], '2026-12-19T12:00:00+02:00', true)
     git(other, 'push', '-q', 'origin', 'production')
     const deploy = run({ mode: 'deploy' })
-    expect(deploy.answer).toEqual({ refused: 'The deploy freeze is on.', freeze: true })
+    expect(deploy.answer).toEqual({ refused: 'Deploy freeze is on.', freeze: true })
     expect(deploy.output).not.toContain('ARGS')
     expect(run().answer.freeze).toBe(true)
   })
@@ -165,7 +165,7 @@ describe('the script that runs lifecycle on the deploy machine', { timeout: 30_0
   it('never runs twice at once on the machine, and takes over a lock left for more than 45 minutes', () => {
     const lock = path.join(root, 'home', '.pr-review', 'deploy.lock')
     mkdirSync(lock, { recursive: true })
-    expect(run().answer.refused).toBe('Another dry run or deploy is running on this machine.')
+    expect(run().answer.refused).toBe('Another check or deploy is running on this machine. Try again when it is done.')
     const old = new Date(Date.now() - 50 * 60_000)
     utimesSync(lock, old, old)
     expect(run().answer.refused).toBeUndefined()
@@ -200,7 +200,7 @@ describe('the script that runs lifecycle on the deploy machine', { timeout: 30_0
     const other = spawn(process.execPath, [path.join(root, 'by-hand', 'scripts', 'lifecycle.js'), 'deploy'], { stdio: 'ignore' })
     try {
       const { output, answer } = run()
-      expect(answer.refused).toBe('A lifecycle command is already running on this machine (pid ' + other.pid + ').')
+      expect(answer.refused).toBe('Somebody runs a deploy command in a terminal on this machine (process ' + other.pid + '). Wait until it is done.')
       expect(output).not.toContain('ARGS')
     } finally {
       other.kill()
@@ -208,7 +208,7 @@ describe('the script that runs lifecycle on the deploy machine', { timeout: 30_0
   })
 
   it('says so when there is no checkout', () => {
-    expect(run({ dir: path.join(root, 'missing') }).answer.refused).toBe(`There is no git checkout at ${path.join(root, 'missing')}.`)
+    expect(run({ dir: path.join(root, 'missing') }).answer.refused).toBe(`The folder ${path.join(root, 'missing')} is not a copy of anchor-deployment.`)
   })
 })
 
@@ -233,23 +233,23 @@ describe('gh and Slack for a real deploy', { timeout: 30_000 }, () => {
   })
 
   it('without GH_TOKEN the gh config is left alone, and a gh that is not logged in means a deploy would fail', () => {
-    expect(run().answer.ready).toEqual({ ok: false, reason: 'gh auth status fails on this machine and GH_TOKEN is not set in its login shell.' })
+    expect(run().answer.ready).toEqual({ ok: false, reason: 'GitHub login does not work on this machine, and GH_TOKEN is not set in ~/.zshrc.' })
     expect(ghLog()).toEqual(['GH auth status config=unset dir= token='])
     expect(run({}, { FAKE_GH_LOGIN: 'ok' }).answer.ready).toEqual({ ok: true, reason: null })
   })
 
   it('a token that cannot read GitHub Actions of anchor-g/mono means a deploy would fail', () => {
-    expect(run({}, { GH_TOKEN: 'ghp_x', FAKE_GH_API: 'fail' }).answer.ready).toEqual({ ok: false, reason: 'gh cannot read GitHub Actions of anchor-g/mono with its token (gh api repos/anchor-g/mono/actions/workflows fails).' })
+    expect(run({}, { GH_TOKEN: 'ghp_x', FAKE_GH_API: 'fail' }).answer.ready).toEqual({ ok: false, reason: 'The GitHub login on this machine cannot read the Actions of anchor-g/mono (gh api repos/anchor-g/mono/actions/workflows fails).' })
   })
 
   it('says so when gh is not installed', () => {
     rmSync(path.join(root, 'bin', 'gh'))
     const { answer } = run({}, { PATH: `${path.join(root, 'bin')}:${path.dirname(process.execPath)}:/usr/bin:/bin` })
-    expect(answer.ready).toEqual({ ok: false, reason: 'gh is not installed on this machine.' })
+    expect(answer.ready).toEqual({ ok: false, reason: 'The GitHub command gh is not installed on this machine.' })
   })
 
   it('in the login shell: GH_TOKEN comes from it, and a missing SLACK_REPORTER_TOKEN means a deploy would fail', () => {
-    expect(run({ shell: 'login-zsh' }, loginShell({ GH_TOKEN: 'ghp_login', SLACK_REPORTER_TOKEN: '' })).answer.ready).toEqual({ ok: false, reason: 'SLACK_REPORTER_TOKEN is not set in the login shell of this machine.' })
+    expect(run({ shell: 'login-zsh' }, loginShell({ GH_TOKEN: 'ghp_login', SLACK_REPORTER_TOKEN: '' })).answer.ready).toEqual({ ok: false, reason: 'The Slack token is not set on this machine (SLACK_REPORTER_TOKEN in ~/.zshrc).' })
     const { output, answer } = run({ shell: 'login-zsh' }, loginShell({ GH_TOKEN: 'ghp_login', SLACK_REPORTER_TOKEN: 'xoxb-1-2' }))
     expect(answer.ready).toEqual({ ok: true, reason: null })
     expect(output).toContain('TOKEN unused-in-a-dry-run')

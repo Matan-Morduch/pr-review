@@ -36,10 +36,10 @@ await scene('Before it is set up the page is the setup, and Check says what is m
   await go('/?at=deploy')
   await see('1. Choose a machine')
   is(await page.getByRole('button', { name: 'Refresh' }).count(), 0, 'no Refresh before the setup')
-  await see('Not on dev-vm yet.')
+  await see('It is not on dev-vm yet.')
   await page.getByLabel('anchor-deployment folder').fill('/nowhere/anchor-deployment')
   await page.getByRole('button', { name: 'Check', exact: true }).click()
-  await see('In the sandbox the anchor-deployment checkout must be inside the sandbox folder')
+  await see('In the sandbox the anchor-deployment folder must be inside the sandbox folder')
 })
 
 await scene('Clone it puts anchor-deployment next to mono, and Check lists what is missing there', async () => {
@@ -65,8 +65,8 @@ await scene('A folder that passes the check sets Deploy up', async () => {
 
 await scene('Refresh lists the waiting commits, yours first, and the menu counts them', async () => {
   await page.getByRole('button', { name: 'Refresh' }).click()
-  await see('4 commits waiting to go to production', page)
-  const rows = page.getByRole('list', { name: 'Commits waiting to go to production' }).locator('li')
+  await see('4 commits wait for production', page)
+  const rows = page.getByRole('list', { name: 'Commits that wait for production' }).locator('li')
   is(await rows.count(), 4, 'rows')
   is(await rows.nth(0).locator('.sf-deploy-yours').count(), 1, 'first row is yours')
   is(await rows.nth(1).locator('.sf-deploy-yours').count(), 1, 'second row is yours')
@@ -74,9 +74,9 @@ await scene('Refresh lists the waiting commits, yours first, and the menu counts
   await see('· 4', page.locator('.sf-place-deploy'))
 })
 
-await scene('The PR page of a waiting commit says it waits for the prod deploy', async () => {
+await scene('The PR page of a waiting commit says it is not in production yet', async () => {
   await go('/?pr=14734')
-  await see('Waiting for prod deploy')
+  await see('Not in production yet')
 })
 
 await scene('When gh is not logged in on the deploy machine, the dry run says Deploy would fail and Deploy is off', async () => {
@@ -84,7 +84,7 @@ await scene('When gh is not logged in on the deploy machine, the dry run says De
   await api('/deploy/refresh', { force: false })
   await idle()
   await go('/?at=deploy')
-  await see('Deploy would fail: gh auth status fails on this machine and GH_TOKEN is not set in its login shell.')
+  await see('Deploy would fail: GitHub login does not work on this machine, and GH_TOKEN is not set in ~/.zshrc.')
   is(await page.getByRole('button', { name: 'Deploy…' }).isDisabled(), true, 'Deploy while gh fails')
   const refused = await api('/deploy/run', { confirm: 'deploy', message: '', force: false, commits: (await api('/deploy')).list.commits.map((commit) => commit.sha) }).then(
     () => null,
@@ -95,7 +95,7 @@ await scene('When gh is not logged in on the deploy machine, the dry run says De
   await api('/deploy/refresh', { force: false })
   await idle()
   await go('/?at=deploy')
-  await see('4 commits waiting to go to production', page)
+  await see('4 commits wait for production', page)
   is(await page.getByText('Deploy would fail').count(), 0, 'the warning after gh is fixed')
   is(await page.getByRole('button', { name: 'Deploy…' }).isDisabled(), false, 'Deploy after gh is fixed')
 })
@@ -106,13 +106,15 @@ await scene('When lifecycle refuses before it does anything, the card says nothi
   const sheet = page.getByRole('dialog', { name: 'Deploy to production' })
   await sheet.getByLabel('Type deploy to confirm').fill('deploy')
   await sheet.getByRole('button', { name: 'Deploy 4 commits' }).click()
+  // The sheet closes once the deploy has started; before that nothing runs yet and idle() would answer at once.
+  await sheet.waitFor({ state: 'hidden' })
   await idle()
   fakeDeploy({ refuseGh: false })
   await go('/?at=deploy')
   const card = page.getByRole('region', { name: 'Last deploy' })
   await see('Nothing was deployed.', card)
   await see('GitHub CLI (`gh`) is installed but not authenticated', card)
-  await see('4 commits waiting to go to production', page)
+  await see('4 commits wait for production', page)
 })
 
 await scene('The confirm sheet shows the exact list and deploys only after typing deploy', async () => {
@@ -130,7 +132,7 @@ await scene('The confirm sheet shows the exact list and deploys only after typin
   await see('— Deploying —', page.locator('.sf-deploy-live'))
   await idle()
   await go('/?at=deploy')
-  await see('It is going out now.')
+  await see('Production gets it now.')
   await see('Nothing to deploy')
 })
 

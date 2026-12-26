@@ -81,11 +81,11 @@ const succeeds = (command, args, env) => {
   catch (error) { return error.code === 'ENOENT' ? null : false }
 }
 const readiness = (env, slackSet, ghToken) => {
-  if (!slackSet) return { ok: false, reason: 'SLACK_REPORTER_TOKEN is not set in the login shell of this machine.' }
+  if (!slackSet) return { ok: false, reason: 'The Slack token is not set on this machine (SLACK_REPORTER_TOKEN in ~/.zshrc).' }
   const auth = succeeds('gh', ['auth', 'status'], env)
-  if (auth === null) return { ok: false, reason: 'gh is not installed on this machine.' }
-  if (!auth) return { ok: false, reason: 'gh auth status fails on this machine' + (ghToken ? ', even with GH_TOKEN and an empty gh config.' : ' and GH_TOKEN is not set in its login shell.') }
-  if (!succeeds('gh', ['api', 'repos/anchor-g/mono/actions/workflows', '--jq', '.total_count'], env)) return { ok: false, reason: 'gh cannot read GitHub Actions of anchor-g/mono with its token (gh api repos/anchor-g/mono/actions/workflows fails).' }
+  if (auth === null) return { ok: false, reason: 'The GitHub command gh is not installed on this machine.' }
+  if (!auth) return { ok: false, reason: 'GitHub login does not work on this machine' + (ghToken ? ', also not with its GH_TOKEN.' : ', and GH_TOKEN is not set in ~/.zshrc.') }
+  if (!succeeds('gh', ['api', 'repos/anchor-g/mono/actions/workflows', '--jq', '.total_count'], env)) return { ok: false, reason: 'The GitHub login on this machine cannot read the Actions of anchor-g/mono (gh api repos/anchor-g/mono/actions/workflows fails).' }
   return { ok: true, reason: null }
 }
 `
@@ -177,33 +177,33 @@ const checks = (shas) => {
 const main = () => {
   let freeze = null
   const refuse = (reason) => { finish({ refused: reason, freeze }); release() }
-  if (!fs.existsSync(path.join(dir, '.git'))) return refuse('There is no git checkout at ' + dir + '.')
-  if (!takeLock()) return refuse('Another dry run or deploy is running on this machine.')
+  if (!fs.existsSync(path.join(dir, '.git'))) return refuse('The folder ' + dir + ' is not a copy of anchor-deployment.')
+  if (!takeLock()) return refuse('Another check or deploy is running on this machine. Try again when it is done.')
   const byHand = lifecycleByHand()
-  if (byHand !== null) return refuse('A lifecycle command is already running on this machine (pid ' + byHand + ').')
+  if (byHand !== null) return refuse('Somebody runs a deploy command in a terminal on this machine (process ' + byHand + '). Wait until it is done.')
   const before = stateOf()
-  if (before.branch !== 'production') return refuse('anchor-deployment is on ' + (before.branch || 'no branch') + ', not on production.')
+  if (before.branch !== 'production') return refuse('anchor-deployment is on ' + (before.branch || 'no branch') + ', not on the branch production.')
   if (before.changed === null) return refuse('git status failed in ' + dir + '.')
-  if (before.changed.length > 0) return refuse('anchor-deployment has uncommitted changes: ' + before.changed.slice(0, 5).join(', ') + '.')
-  say('Fetching origin in anchor-deployment…')
-  if (git(dir, 'fetch', '--quiet', 'origin') === null) return refuse('git fetch in anchor-deployment failed.')
+  if (before.changed.length > 0) return refuse('anchor-deployment has changes that are not committed: ' + before.changed.slice(0, 5).join(', ') + '.')
+  say('Reading the newest commits from GitHub…')
+  if (git(dir, 'fetch', '--quiet', 'origin') === null) return refuse('GitHub could not be read (git fetch in anchor-deployment failed).')
   try { freeze = JSON.parse(git(dir, 'show', 'origin/production:deploy-settings.json') || '').deployFreeze === true } catch { freeze = null }
   const ahead = git(dir, 'rev-list', '--count', 'origin/production..HEAD')
-  if (ahead !== '0') return refuse(ahead === null ? 'origin/production could not be read.' : 'anchor-deployment has ' + ahead + ' local commit(s) that are not on origin/production, and a deploy would push them.')
-  if (INPUT.mode === 'deploy' && freeze !== false) return refuse(freeze ? 'The deploy freeze is on.' : 'The deploy freeze could not be read from origin/production.')
+  if (ahead !== '0') return refuse(ahead === null ? 'The branch production could not be read from GitHub.' : 'anchor-deployment has ' + ahead + ' commit(s) that are not on GitHub, and a deploy would push them.')
+  if (INPUT.mode === 'deploy' && freeze !== false) return refuse(freeze ? 'Deploy freeze is on.' : 'The app could not see if there is a deploy freeze.')
   const fetched = git(dir, 'rev-parse', 'origin/production')
 
   const env = { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' }
   delete env.SLACK_REPORTER_TOKEN
   const login = INPUT.shell === 'login-zsh' ? loginEnv() : null
   if (INPUT.shell === 'login-zsh') {
-    if (!login || !login.PATH) return refuse('The PATH of the login shell could not be read.')
+    if (!login || !login.PATH) return refuse('The settings of the terminal (~/.zshrc) could not be read on this machine.')
     env.PATH = login.PATH
   }
   const slackToken = login ? login.SLACK_REPORTER_TOKEN : 'made-up-token'
   const slackSet = SLACK_TOKEN.test(slackToken) || INPUT.shell !== 'login-zsh'
   if (INPUT.mode === 'dry') env.SLACK_REPORTER_TOKEN = 'unused-in-a-dry-run'
-  else if (!slackSet) return refuse('SLACK_REPORTER_TOKEN is not set in the login shell of this machine.')
+  else if (!slackSet) return refuse('The Slack token is not set on this machine (SLACK_REPORTER_TOKEN in ~/.zshrc).')
   else env.SLACK_REPORTER_TOKEN = slackToken
   const ghToken = (login && login.GH_TOKEN) || process.env.GH_TOKEN || ''
   if (ghToken) {
@@ -261,7 +261,7 @@ export const runRemote = <A = RemoteAnswer>(script: string, input: unknown, host
       clearTimeout(timer)
       resolve(run)
     }
-    const timer = setTimeout(() => done({ output: shownOutput(stdout), answer: null, error: `${host} did not finish within ${Math.round(timeoutMs / 60_000)} minutes; the app stopped following it` }), timeoutMs)
+    const timer = setTimeout(() => done({ output: shownOutput(stdout), answer: null, error: `${host} did not finish within ${Math.round(timeoutMs / 60_000)} minutes, so the app stopped waiting for it` }), timeoutMs)
     child.stdout.on('data', (chunk: Buffer) => {
       stdout = (stdout + chunk.toString('utf8')).slice(-MAX_OUTPUT)
       onOutput(shownOutput(stdout))
@@ -274,7 +274,7 @@ export const runRemote = <A = RemoteAnswer>(script: string, input: unknown, host
       try {
         done({ output: shownOutput(stdout), answer: JSON.parse(stdout.slice(at + MARKER.length)) as A, error: null })
       } catch {
-        done({ output: shownOutput(stdout), answer: null, error: `${host} returned unreadable output` })
+        done({ output: shownOutput(stdout), answer: null, error: `${host} gave an answer the app cannot read` })
       }
     })
     child.stdin.end(`const INPUT = ${JSON.stringify(input)};\n${script}`)

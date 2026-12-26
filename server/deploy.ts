@@ -58,7 +58,7 @@ interface Running {
 let running: Running | null = null
 
 const startRunning = (kind: Running['kind'], force: boolean, step: string): Running => {
-  if (running) throw new HttpError(409, running.kind === 'deploy' ? 'A deploy is running' : 'A dry run is running')
+  if (running) throw new HttpError(409, running.kind === 'deploy' ? 'A deploy is running. Wait until it is done.' : 'The app is checking what waits for production. Try again in a minute.')
   running = { kind, force, startedAt: new Date().toISOString(), step, output: '' }
   bump('deploy')
   return running
@@ -80,7 +80,7 @@ const projectsNow = async (): Promise<YoursProject[]> => {
 
 const machineOf = (machines: readonly Machine[], settings: DeploySettings): Machine | null => machines.find((machine) => machine.name.toLowerCase() === settings.machine.toLowerCase() || machine.id === settings.machine.toLowerCase()) ?? null
 
-const sandboxProblem = (settings: DeploySettings): string | null => (SANDBOX && !settings.path.startsWith(`${path.resolve(SANDBOX)}/`) ? 'In the sandbox the anchor-deployment checkout must be inside the sandbox folder' : null)
+const sandboxProblem = (settings: DeploySettings): string | null => (SANDBOX && !settings.path.startsWith(`${path.resolve(SANDBOX)}/`) ? 'In the sandbox the anchor-deployment folder must be inside the sandbox folder' : null)
 
 const targetOf = async (): Promise<{ settings: DeploySettings; machine: Machine }> => {
   const { settings } = await read()
@@ -94,14 +94,14 @@ const targetOf = async (): Promise<{ settings: DeploySettings; machine: Machine 
 
 const requireOnline = async (machine: Machine) => {
   const status = await vmStatus(true, machine.host)
-  if (status.state !== 'ok') throw new HttpError(503, `${machine.name} is offline: ${status.detail || status.state}`)
+  if (status.state !== 'ok') throw new HttpError(503, `${machine.name} is offline. Turn it on and try again. (${status.detail || status.state})`)
 }
 
 const notExact = (state: CheckoutState | undefined): string | null => {
   if (!state) return null
-  if (state.branch !== 'production') return `afterwards anchor-deployment is on ${state.branch ?? 'no branch'}, not production`
-  if (state.changed === null || state.changed.length > 0) return `afterwards anchor-deployment has uncommitted changes: ${(state.changed ?? ['?']).join(', ')}`
-  if (state.head !== state.upstream) return 'afterwards anchor-deployment is not at origin/production'
+  if (state.branch !== 'production') return `After it ran, anchor-deployment was on ${state.branch ?? 'no branch'}, not on production`
+  if (state.changed === null || state.changed.length > 0) return `After it ran, anchor-deployment had changes that are not committed: ${(state.changed ?? ['?']).join(', ')}`
+  if (state.head !== state.upstream) return 'After it ran, anchor-deployment was not the same as production on GitHub'
   return null
 }
 
@@ -128,7 +128,7 @@ const dryRunOn = async (machine: Machine, settings: DeploySettings, by: string, 
 
 export const refreshNow = async (by: string, force: boolean): Promise<void> => {
   const { settings, machine } = await targetOf()
-  const now = startRunning('dry', force, force ? 'Dry run with --force' : 'Dry run')
+  const now = startRunning('dry', force, 'Reading the list')
   try {
     await requireOnline(machine)
   } catch (error) {
@@ -145,8 +145,8 @@ const finishDeploy = (id: string, patch: Partial<DeployRecord>, output: string) 
 
 const listChanged = (store: DeployStore, force: boolean, commits: readonly string[]): string | null => {
   const last = store.last
-  if (!last || last.outcome === 'failed') return `The dry run before the deploy failed: ${last?.reason ?? 'no answer'}`
-  if (last.outcome === 'frozen') return 'The deploy freeze is on'
+  if (!last || last.outcome === 'failed') return `The last check before the deploy failed: ${last?.reason ?? 'no answer'}`
+  if (last.outcome === 'frozen') return 'Deploy freeze is on'
   if (last.outcome === 'nothing') return 'There is nothing to deploy any more'
   const list = force ? store.forceList : store.list
   if (!list || list.at !== last.at || !sameList(list.commits, commits)) return `The list changed: it now has ${list?.commits.length ?? 0} commits. Look at it again, then deploy that list.`
@@ -154,14 +154,14 @@ const listChanged = (store: DeployStore, force: boolean, commits: readonly strin
 }
 
 const deployOn = async (id: string, machine: Machine, settings: DeploySettings, request: { message: string; force: boolean; commits: string[] }, now: Running) => {
-  const checked = await dryRunOn(machine, settings, currentActor(), request.force, now, '— Checking the list again with a dry run —\n')
+  const checked = await dryRunOn(machine, settings, currentActor(), request.force, now, '— Checking the list again —\n')
   const changed = listChanged(checked, request.force, request.commits) ?? wouldFail(checked)
   if (changed) return finishDeploy(id, { result: 'stopped', reason: changed, untouched: true }, now.output)
   now.step = 'Deploying'
   const before = `${now.output}\n— Deploying —\n`
   const run = await runDeployScript({ dir: settings.path, mode: 'deploy', message: request.message, force: request.force, check: [...checked.watched.map((entry) => entry.sha), ...request.commits], shell: SHELL }, machine.host, (output) => follow(now)(before + output), DEPLOY_TIMEOUT_MS)
   now.output = before + run.output
-  if (run.error) return finishDeploy(id, { result: 'failed', reason: `${run.error}. Look at #production-updates and at the checkout on ${machine.name} before trying again.` }, now.output)
+  if (run.error) return finishDeploy(id, { result: 'failed', reason: `${run.error}. Look at #production-updates and at the anchor-deployment folder on ${machine.name} before you try again.` }, now.output)
   if (run.answer?.refused) return finishDeploy(id, { result: 'stopped', reason: run.answer.refused, untouched: true }, now.output)
   const result = parseDeploy(run.output)
   const after = notExact(run.answer?.after)
@@ -173,7 +173,7 @@ const deployOn = async (id: string, machine: Machine, settings: DeploySettings, 
     id,
     {
       result: result.kind,
-      reason: result.kind === 'failed' ? result.reason : result.kind === 'frozen' ? 'The deploy freeze is on' : result.kind === 'nothing' ? 'There was nothing to deploy' : null,
+      reason: result.kind === 'failed' ? result.reason : result.kind === 'frozen' ? 'Deploy freeze is on' : result.kind === 'nothing' ? 'There was nothing to deploy' : null,
       untouched: result.kind !== 'deployed' && leftAsItWas(run.answer ?? {}),
       warnings: [...(result.kind === 'deployed' ? result.warnings : []), ...(after ? [after] : [])],
     },
@@ -188,7 +188,7 @@ export const startDeploy = async (body: Record<string, unknown>): Promise<{ id: 
   const now = startRunning('deploy', request.force, 'Checking the list again')
   try {
     const store = await read()
-    if (store.freeze?.on) throw new HttpError(409, 'The deploy freeze is on')
+    if (store.freeze?.on) throw new HttpError(409, 'Deploy freeze is on')
     const notReady = wouldFail(store)
     if (notReady) throw new HttpError(409, notReady)
     const shown = request.force ? store.forceList : store.list
@@ -212,7 +212,7 @@ export const startDeploy = async (body: Record<string, unknown>): Promise<{ id: 
 let closedLost: Promise<unknown> | null = null
 const lostClosed = (store: DeployStore): DeployStore => ({
   ...store,
-  deploys: store.deploys.map((record) => (record.result === 'running' ? { ...record, result: 'failed', endedAt: new Date().toISOString(), reason: 'The app restarted while this deploy ran. Look at #production-updates and at the checkout before trying again.' } : record)),
+  deploys: store.deploys.map((record) => (record.result === 'running' ? { ...record, result: 'failed', endedAt: new Date().toISOString(), reason: 'The app restarted while this deploy ran. Look at #production-updates and at the anchor-deployment folder before you try again.' } : record)),
 })
 const closeLostDeploys = () =>
   (closedLost ??= read()
@@ -228,7 +228,7 @@ const backgroundDryRun = async () => {
   if (!machine || sandboxProblem(settings)) return
   const status = await vmStatus(true, machine.host)
   if (status.state !== 'ok' || running) return
-  const now = startRunning('dry', false, 'Dry run')
+  const now = startRunning('dry', false, 'Reading the list')
   try {
     await dryRunOn(machine, settings, 'app', false, now)
   } finally {
@@ -236,7 +236,7 @@ const backgroundDryRun = async () => {
   }
 }
 
-registerTimer({ name: 'deploy-dry-run', label: 'Commits waiting for production (a dry run on the deploy machine)', everyMs: EVERY_MS, safety: 'outward', run: backgroundDryRun })
+registerTimer({ name: 'deploy-dry-run', label: 'Look for commits that wait for production', everyMs: EVERY_MS, safety: 'outward', run: backgroundDryRun })
 
 const machineView = (machines: readonly Machine[], settings: DeploySettings | null) => {
   if (!settings) return { name: '', state: 'missing' as const, detail: 'Deploy is not set up yet' }
@@ -269,7 +269,7 @@ const deployView = async (): Promise<DeployView> => {
 
 const setupHooks: SetupHooks = {
   shell: SHELL,
-  busy: () => (running ? 'Wait until the dry run or deploy has ended' : null),
+  busy: () => (running ? 'Something runs there now. Wait until it is done.' : null),
   wrongPath: sandboxProblem,
   save: async (settings) => {
     await change((store) => ({ ...store, settings }))

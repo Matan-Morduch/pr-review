@@ -51,13 +51,13 @@ const clone = () => {
   if (fs.existsSync(dir)) return finish({ error: dir + ' is already there.' })
   if (!fs.existsSync(path.dirname(dir))) return finish({ error: path.dirname(dir) + ' does not exist.' })
   const login = loginOrNull()
-  if (INPUT.shell === 'login-zsh' && !(login && login.PATH)) return finish({ error: 'The login shell could not be read.' })
+  if (INPUT.shell === 'login-zsh' && !(login && login.PATH)) return finish({ error: 'The settings of the terminal (~/.zshrc) could not be read on this machine.' })
   const { env } = envWith(login)
   try {
     execFileSync('gh', ['repo', 'clone', REPO, dir, '--', '--branch', 'production'], { env, stdio: ['ignore', 'pipe', 'pipe'], timeout: 600000 })
     finish({ cloned: true })
   } catch (error) {
-    finish({ error: ('gh repo clone failed: ' + String((error.stderr && error.stderr.toString()) || error.message)).trim().slice(-400) })
+    finish({ error: ('The copy from GitHub failed (gh repo clone): ' + String((error.stderr && error.stderr.toString()) || error.message)).trim().slice(-400) })
   }
 }
 const check = () => {
