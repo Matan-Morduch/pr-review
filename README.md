@@ -131,6 +131,8 @@ Review state is saved in `data/<owner>__<repo>__<number>.review.json`.
 
 Gear button, top right: Integrations, Machines, Skip review, Feature flags, Key map, Text size.
 
+**How to use** (`?at=settings&section=how-to-use`, `src/factory/settings/HowToUse.tsx`) lists the 12 flows a new teammate needs, in order, under Start here, Every day and When you need it. Each opens to its written steps; a flow gets a **Watch** button once its YouTube link is set. The flows and the links are in one file, `src/help/howToUse.ts`: adding a video is pasting its link on its line in `VIDEO_LINKS` (only a youtube.com or youtu.be address shows the button). Which flows are open is kept in this browser (`pr-review.how-to-use-open`).
+
 **Feature flags** are experiments and off by default. There is one now, the first below. The rest of the list is always on.
 
 - **Types: approve last** — applied when the order is generated (adds `skills/review-order/types-first.md` to the rules). A changed data type (a value of the domain) gets its own step after the code that uses it, holding its declaration and its plumbing such as constructors and `Clone`, with an on-demand field table (what each field is for, which steps set and read it). Handlers, repositories and fakes get no such step: their declaration and constructor sit with their first method.
