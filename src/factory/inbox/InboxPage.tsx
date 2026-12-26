@@ -7,7 +7,7 @@ import { keyPressed } from '../../lib/settings'
 import { refreshDesk, showInbox, useDesk } from '../../hub/useDesk'
 import { snoozeChoices, snoozeNote } from '../../hub/snooze'
 import type { EventRow } from '../events'
-import { type InboxAction, type InboxRow, type InboxView, type SnoozedRow, withText } from '../inboxTypes'
+import { type InboxAction, type InboxRequest, type InboxRow, type InboxView, type SnoozedRow, withText } from '../inboxTypes'
 import { call, useResource } from '../shell/api'
 import { itemLink, placeLink } from '../shell/routes'
 import { Btn, Empty, Group, Label, LinkBtn, Loading, Menu, Problem, Row, Sheet, showToast, Strip, Title, Trouble } from '../ui/kit'
@@ -24,6 +24,7 @@ import { choiceOf, countText, FILTER_PARAM, headerText, NO_PROJECT, projectChoic
 import { awayNews, awayText, readVisit, visitNow } from './away'
 import { stayAt } from './selection'
 import { saidAfter } from './rowSaid'
+import { undoOf } from '../alwaysDo'
 import { stillReading } from './stillReading'
 import './inbox.css'
 
@@ -235,11 +236,14 @@ export const InboxPage = () => {
   const clear = (row: InboxRow) => markWithUndo(row, 'clear', {}, 'Cleared until something about it changes.')
   const snooze = (row: InboxRow, until: string, label: string) => markWithUndo(row, 'snooze', { untilWhat: 'time', until }, `Snoozed: ${label}.`)
 
+  const send = (request: InboxRequest) => call<unknown>(request.path.replace(/^\/api/, ''), request.body ?? {}, request.method)
   const act = async (row: InboxRow, action: InboxAction) => {
     if (action.kind === 'answer' && action.request) return setAnswering(answering === row.key ? null : row.key)
     if (action.kind !== 'request' || !action.request) return action.href && openPage(action.href)
     try {
-      showToast(saidAfter(action.label, await call(action.request.path.replace(/^\/api/, ''), action.request.body ?? {}, action.request.method)))
+      const answer = await send(action.request)
+      const undo = undoOf(answer)
+      showToast(saidAfter(action.label, answer), undo ? { label: 'Undo', run: () => send(undo).then((said) => showToast(saidAfter('Undo', said))).then(reload) } : undefined)
       await reload()
     } catch (failure) {
       showToast(failure instanceof Error ? failure.message : String(failure))
