@@ -1,4 +1,6 @@
 import { readableAnswer } from '../hub/jobs'
+import { withoutMarks } from '../lib/plainRun'
+import { answerText } from '../work/work'
 
 export const STOPPED_BY_YOU = 'Stopped by you.'
 export const STOPPED_BEFORE_START = 'Stopped before Claude could start.'
@@ -32,7 +34,17 @@ export const runEnd = (status: string, result: string | null): RunEnd =>
 
 // Lines Claude writes for the app, not for you.
 const forTheApp = /^\s*\[(session|slice:[^\]]+|step:[^\]]+|title)\].*$\n?/gm
-export const readable = (text: string) => text.replace(forTheApp, '').trim() || text
+// An answer of nothing but such lines keeps their words, without the marks.
+const wordsOfMarks = (text: string): string => {
+  const lines = withoutMarks(text).split('\n').map((line) => line.trim()).filter(Boolean)
+  return lines.length > 1 ? lines.map((line) => `- ${line}`).join('\n') : (lines[0] ?? '')
+}
+export const readable = (text: string) => text.replace(forTheApp, '').trim() || wordsOfMarks(text)
+
+const SAID_NOW = 1200
+// The end of what Claude said last in a run, without the data for the app that closes its answer.
+export const sayingNow = (events: readonly { t: string; text: string }[]): string =>
+  events.filter((event) => event.t === 'text').map((event) => readable(answerText(event.text))).findLast((text) => text !== '')?.slice(-SAID_NOW) ?? ''
 
 // The answer of a job ends with the data the app reads; a person reads the words before it.
 export const spokenAnswer = (text: string): string => readableAnswer(readable(text)).trim() || 'The answer is a list for the app. Its page shows what came out.'

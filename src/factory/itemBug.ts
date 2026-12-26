@@ -8,7 +8,7 @@ import { failedChecksOf } from './autopilotWork'
 import { answeringOf, asksAside, runningOf } from './itemWork'
 import type { Candidate, ChildStage, ItemAction } from './itemTypes'
 import { cardOfBug, type DevtestFinding, prFactsOf, type WorkFacts, type World } from './itemWorld'
-import { stateOfPr } from './outsidePrs'
+import { openedPlace, stateOfPr } from './outsidePrs'
 import { personName } from './handOver'
 import { prHref, type PrView, stageOfPr, viewOfPr } from './stage'
 
@@ -137,7 +137,11 @@ export const bugParts = (world: World, bug: BugTicket, project: string): BugPart
   const openPr = card.openPrs[0]
   if (openPr !== undefined) {
     const pr = world.projects.flatMap((candidate) => candidate.prs).find((candidate) => candidate.number === openPr)
-    if (!pr) return done({ who: 'you', stage: 'review', urgency: 1, what: `review #${openPr}` })
+    // Claude just opened it, and GitHub was not read since.
+    if (!pr) {
+      const place = openedPlace(jobs, project, openPr)
+      return done({ who: 'you', stage: 'review', urgency: 1, what: `review #${openPr}`, ...(place ? { action: { label: 'Start review', do: 'open', href: prHref(place) } } : {}) })
+    }
     const prFacts = prFactsOf(world, project, pr)
     const stage = stageOfPr(pr, prFacts, world.now)
     const view = viewOfPr(pr, prFacts, stage)

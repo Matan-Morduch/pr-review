@@ -26,5 +26,15 @@ export const outsidePrs = ({ projects, work, improvements, jobs }: Pick<World, '
   return [...new Map(named.filter((place) => !known.has(prStateKey(place))).map((place) => [prStateKey(place), place])).values()]
 }
 
+// Claude opened a pull request that was not there when GitHub was read last.
+export const opensUnknownPr = (job: Pick<World['jobs'][number], 'result'>, projects: readonly Pick<World['projects'][number], 'prs' | 'teamPrs'>[]): boolean => {
+  const known = new Set(projects.flatMap((project) => [...project.prs, ...project.teamPrs].map(prStateKey)))
+  return placeOf(job.result?.prUrl).some((place) => !known.has(prStateKey(place)))
+}
+
+// Where the pull request is that Claude opened for a project.
+export const openedPlace = (jobs: World['jobs'], project: string, number: number): PrPlaceName | null =>
+  jobs.filter((job) => job.ticket === project).flatMap((job) => placeOf(job.result?.prUrl)).findLast((place) => place.number === number) ?? null
+
 export const stateOfPr = (world: Pick<World, 'projects' | 'prStates'>, number: number): PrStateName | null =>
   world.projects.flatMap((project) => project.prs).find((pr) => pr.number === number)?.state ?? Object.entries(world.prStates ?? {}).find(([key]) => key.endsWith(`#${number}`))?.[1] ?? null

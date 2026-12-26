@@ -85,6 +85,10 @@ describe('the plan review before the build', () => {
     expect(workCandidate(approvePlan(good, AT))).toMatchObject({ stage: 'plan', what: 'start the build', action: { label: 'Build 2 parts', do: 'build' } })
   })
 
+  it('says the build starts by itself while the app starts it, not that you must', () => {
+    expect(workCandidate({ ...approvePlan(good, AT), buildStarting: true })).toMatchObject({ who: 'app', stage: 'build', what: 'build', sub: 'on homebox' })
+  })
+
   it('leaves a build that started before reviews alone, and stops its next slices once you open a review', () => {
     const launched = { ...split, guided: true, launch: { mode: 'herdr' as const, parallel: 2, started: ['S1'], at: AT } }
     expect(workCandidate(launched)).toBeNull()

@@ -15,7 +15,7 @@ import { sharedThread } from '../../work/lead'
 import { STEP_LABEL_THEN } from '../savedWords'
 import { IDEA_OPENING, STEP_LABEL } from '../../work/work'
 import type { SessionHealth } from '../itemTimeline'
-import { readable } from '../runText'
+import { readable, sayingNow } from '../runText'
 import { readableSessionLines } from '../../work/sessionsView'
 import { useResource } from '../shell/api'
 import { Btn } from '../ui/kit'
@@ -67,7 +67,7 @@ const linesOf = (chat: ItemChat, work: WorkView | null, project: OrchestratorVie
 const LATEST = 6
 
 
-const spoken = (text: string) => readableSessionLines(readable(text))
+const spoken = (text: string) => readableSessionLines(readable(text)) || 'No words in this answer.'
 
 export const Chat = ({ chat, ticket, work, jobs, wide, setWide, reload, focus, rows, context }: { chat: ItemChat; ticket: string | null; work: WorkView | null; jobs: JobView[]; wide: boolean; setWide: (wide: boolean) => void; reload: () => Promise<void>; focus: number; rows: readonly StackRow[]; context?: string }) => {
   const onProject = chat.via === 'lead' || chat.via === 'project'
@@ -86,8 +86,7 @@ export const Chat = ({ chat, ticket, work, jobs, wide, setWide, reload, focus, r
   const run = useRunStream(running && chat.via !== 'bug' ? (work?.running && chat.work ? workEventsUrl(chat.work, false) : chat.project ? orchestratorEventsUrl(chat.project) : null) : null)
   const elapsed = useElapsed(running ? (run?.startedAt ?? bugJob?.startedAt ?? null) : null)
   const doing = run?.events.findLast((event) => event.t === 'tool')?.text ?? ''
-  // Only the end: what Claude writes now, not all it wrote in this run.
-  const saying = readable(run?.events.findLast((event) => event.t === 'text')?.text ?? '').slice(-1200)
+  const saying = sayingNow(run?.events ?? [])
   const target: BtwTarget | null = chat.via === 'bug' ? (jobs.findLast((job) => job.subject === chat.bug && job.sessionId)?.id ? { kind: 'job', id: jobs.findLast((job) => job.subject === chat.bug && job.sessionId)?.id ?? '' } : null) : onProject && chat.project ? { kind: 'orchestrator', ticket: chat.project } : chat.work ? { kind: 'work', id: chat.work } : null
   const side = useResource<{ entries: BtwEntry[] }>(target ? `/btw?${new URLSearchParams(Object.entries(target) as [string, string][])}` : null, 5000)
   const all = [...lines, ...(side.data?.entries ?? []).flatMap((entry): Line[] => [{ id: `${entry.id}:q`, me: true, text: entry.question, at: entry.at, side: true }, ...(entry.status === 'running' ? [] : [{ id: `${entry.id}:a`, me: false, text: entry.answer, at: entry.at, side: true, failed: entry.status === 'error' }])])].sort((left, right) => left.at.localeCompare(right.at))

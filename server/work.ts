@@ -14,6 +14,8 @@ import { currentRun, type OnFinish, startRun, stopRun } from './claude.ts'
 import { assignTicketToMe, ensureProjectFor, loadBugDetail, myOpenTickets, type OpenTicket } from './hub.ts'
 import { allMachines, investigationMachine, type Machine, machineById, machineOfProject, machineRoom, usableMachine } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
+import { bump } from './topics.ts'
+import { workTopic } from '../src/lib/topics.ts'
 import { COMMON, runRemoteNode } from './vm.ts'
 import { branchPr, machinesPrompt, openingSessions, openSessions } from './sessions.ts'
 import { designAsked, designRule, leadDesignRead } from '../src/work/leadDesign.ts'
@@ -177,8 +179,22 @@ export interface WorkView extends WorkItem {
   teamMachineName: string | null
   warning: string | null
   sessionsOpening: string[]
+  // You approved the plan, and the run that builds is not there yet.
+  buildStarting?: boolean
   // Which watched Slack channel an investigation came from.
   alertFrom?: AlertFrom
+}
+
+// Between your approval and the run lie seconds on the machine. Only in memory: a start that a restart cut off is yours to press again.
+const buildsStarting = new Set<string>()
+export const whileBuildStarts = async <T>(id: string, start: () => Promise<T>): Promise<T> => {
+  buildsStarting.add(id)
+  try {
+    return await start()
+  } finally {
+    buildsStarting.delete(id)
+    bump('work', workTopic(id))
+  }
 }
 
 const viewOf = async (item: WorkItem, known?: Machine[], channels?: StoredAlertChannels): Promise<WorkView> => {
@@ -194,6 +210,7 @@ const viewOf = async (item: WorkItem, known?: Machine[], channels?: StoredAlertC
     machineName: main?.name ?? item.machine,
     teamMachineName: team?.name ?? null,
     sessionsOpening: openingSessions(item.id),
+    ...(buildsStarting.has(item.id) ? { buildStarting: true } : {}),
     ...(item.kind === 'alert' ? { alertFrom: alertFrom(item.links, channels ?? (await alertChannels())) } : {}),
     warning: !main
       ? `The machine ${item.machine} is no longer in Settings → Connections.`

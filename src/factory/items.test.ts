@@ -1,4 +1,4 @@
-import { outsidePrs } from './outsidePrs'
+import { opensUnknownPr, outsidePrs } from './outsidePrs'
 import { describe, expect, test } from 'vitest'
 import { bugSubject } from '../hub/devtest'
 import type { HubPr, HubProject, HubTicket } from '../hub/hub'
@@ -430,6 +430,16 @@ describe('an idea and a task', () => {
   })
 })
 
+describe('a pull request that GitHub was not read for yet', () => {
+  const opened = (prUrl: unknown) => ({ result: { prUrl } })
+  test('is one that no project lists', () => {
+    expect(opensUnknownPr(opened(`https://github.com/${REPO}/pull/8`), [project([pr(7)])])).toBe(true)
+    expect(opensUnknownPr(opened(`https://github.com/${REPO}/pull/7`), [project([pr(7)])])).toBe(false)
+    expect(opensUnknownPr(opened(null), [project([])])).toBe(false)
+    expect(opensUnknownPr({ result: null }, [])).toBe(false)
+  })
+})
+
 describe('a bug', () => {
   const bug = ticket('AB-9', { bug: true, state: 'Todo', stateType: 'unstarted' })
   const withBug = (over: Partial<World>, prs: HubPr[] = []) => item({ projects: [project([pr(1, { status: 'waiting' }), ...prs], [{ ...bug, prs: prs.map((entry) => entry.number) }])], automation: { 'AB-1': facts() }, ...over }, 'bug:AB-9')
@@ -447,6 +457,13 @@ describe('a bug', () => {
     expect(withBug({ jobs: [found({ area: 'backend', sure: true }), fix] }).next).toMatchObject({ who: 'you', tone: 'stopped', text: 'Next: you, read what Claude did: it opened no pull request', action: { label: 'Read', do: 'watch', data: { job: 'j2' } }, more: [{ label: 'Try again', do: 'retry', data: { job: 'j2' } }] })
     expect(withBug({ jobs: [found({ area: 'backend', sure: true }), { ...fix, seen: true }] }).next.text).toBe('Next: you, open a draft fix PR?')
     expect(withBug({ jobs: [found({ area: 'backend', sure: true }), { ...fix, result: { prUrl: 'https://github.com/acme/app/pull/8' } }] }, [pr(8, { bug: true, tickets: ['AB-9'] })]).next.text).toContain('#8')
+  })
+
+  test('a pull request that Claude just opened can be reviewed before GitHub is read again', () => {
+    const fix = job({ id: 'j2', kind: 'fix', createdAt: ago(1), startedAt: ago(1), finishedAt: ago(0.5), result: { prUrl: 'https://github.com/acme/other/pull/8', summary: 'rounds by the currency' } })
+    const bug = withBug({ jobs: [found({ area: 'backend', sure: true }), fix] })
+    expect(bug.next).toMatchObject({ who: 'you', text: 'Next: you, review #8', action: { label: 'Start review', do: 'open', href: '?pr=acme%2Fother%238' } })
+    expect(bug.prs).toMatchObject([{ number: 8, state: 'open', href: '?pr=acme%2Fother%238' }])
   })
 
   test('a fix run without a pull request says nothing about a bug that has one to act on', () => {

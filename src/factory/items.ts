@@ -6,7 +6,7 @@ import { type BugPr, type Candidate, type ChildItem, type ChildStage, type ItemD
 import { bugTicketsOf, cardOfBug, findingsOf, prFactsOf, ticketIn, type WorkFacts, type World, worldIds } from './itemWorld'
 import { ANSWERING, answeringOf, stageOfWork, workCandidate } from './itemWork'
 import { earliestStage, nextOf, prHref, pullId, stageOfPr, trackOf, viewOfPr } from './stage'
-import { stateOfPr } from './outsidePrs'
+import { openedPlace, stateOfPr } from './outsidePrs'
 import { toneOfPr } from './prTone'
 import type { Job } from '../hub/jobs'
 import type { OpenQuestion } from '../hub/openQuestions'
@@ -99,7 +99,7 @@ export const readItems = (world: World): Items => {
     const theirs = project.teamPrs.filter((pr) => numbers.has(pr.number) || pr.tickets.includes(ticket.id)).map((pr): BugPr => ({ number: pr.number, title: pr.title, href: prHref(pr), state: pr.state, author: pr.author }))
     const known = new Set([...own, ...theirs].map((pr) => pr.number))
     // Claude just opened it, and the next read of GitHub brings its title.
-    const fresh = [...card.openPrs, ...card.mergedPrs].filter((number) => !known.has(number)).map((number): BugPr => ({ number, title: `#${number}`, href: prHref({ repo, number }), state: card.openPrs.includes(number) ? 'open' : 'merged', author: null }))
+    const fresh = [...card.openPrs, ...card.mergedPrs].filter((number) => !known.has(number)).map((number): BugPr => ({ number, title: `#${number}`, href: prHref(openedPlace(world.jobs, project.ticket, number) ?? { repo, number }), state: card.openPrs.includes(number) ? 'open' : 'merged', author: null }))
     return [...own, ...theirs, ...fresh].sort((a, b) => STATE_RANK[a.state] - STATE_RANK[b.state])
   }
 

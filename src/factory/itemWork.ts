@@ -164,8 +164,11 @@ const taskWork = (item: WorkFacts): Candidate | null => {
   return { ...base, who: 'you', stage: 'build', urgency: 1, what: 'go on with the task', sub: 'Claude stopped before the end', action: act('Go on', 'continue', { step: 'task-run' }) }
 }
 
+// Approved, and the app prepares the machine for the run that builds.
+const startingOf = (item: WorkFacts): Candidate | null => (item.buildStarting ? { who: 'app', stage: 'build', urgency: 0, what: 'build', sub: `on ${item.machineName}`, at: item.updatedAt, action: act('Watch', 'watch') } : null)
+
 export const workCandidate = (item: WorkFacts, waitingReviews = 0): Candidate | null => {
-  const active = runningOf(item) ?? failedOf(item)
+  const active = runningOf(item) ?? startingOf(item) ?? failedOf(item)
   if (active) return active
   if (item.kind === 'ticket') return featureWork(item, waitingReviews)
   if (item.kind === 'idea') return ideaWork(item)

@@ -97,19 +97,26 @@ interface ProjectLike {
   prs: readonly { repo: string; number: number }[]
 }
 
-const prOfUrl = (url: string | null | undefined) => {
-  const found = /github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(url ?? '')
+// Work of Claude on a project. The PR it opened belongs there before GitHub is read again.
+interface OpenedBy {
+  ticket: string
+  result: Record<string, unknown> | null
+}
+
+const prOfUrl = (url: unknown) => {
+  const found = /github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(typeof url === 'string' ? url : '')
   return found ? `${found[1]}#${found[2]}`.toLowerCase() : null
 }
 
-export const trackedOf = (pr: { repo: string; number: number; ticket: string | null }, work: readonly WorkLike[], projects: readonly ProjectLike[]): { id: string; title: string } | null => {
+export const trackedOf = (pr: { repo: string; number: number; ticket: string | null }, work: readonly WorkLike[], projects: readonly ProjectLike[], jobs: readonly OpenedBy[] = []): { id: string; title: string } | null => {
   const key = `${pr.repo}#${pr.number}`.toLowerCase()
   const holds = (item: WorkLike) =>
     [item.fix?.pr, item.task?.report?.prUrl, ...item.links.map((link) => link.url)].some((url) => prOfUrl(url) === key) ||
     (pr.ticket !== null && (item.fixTicket?.ticket ?? item.fix?.ticket ?? item.ticket)?.toUpperCase() === pr.ticket)
   const item = work.find((candidate) => !candidate.archived && holds(candidate))
   if (item) return { id: workItemId(item.id), title: item.title || item.ticket || 'the item' }
-  const project = projects.find((candidate) => candidate.prs.some((known) => `${known.repo}#${known.number}`.toLowerCase() === key)) ?? projects.find((candidate) => candidate.ticket === pr.ticket)
+  const openedFor = jobs.find((job) => prOfUrl(job.result?.prUrl) === key)?.ticket
+  const project = projects.find((candidate) => candidate.prs.some((known) => `${known.repo}#${known.number}`.toLowerCase() === key)) ?? projects.find((candidate) => candidate.ticket === pr.ticket) ?? projects.find((candidate) => candidate.ticket === openedFor)
   return project ? { id: featureId(project.ticket), title: project.title || project.ticket } : null
 }
 

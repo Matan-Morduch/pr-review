@@ -6,6 +6,7 @@ import { type TicketFacts, type TrackView, isTrackKind, kindOfTicket, relatedOf,
 import { TICKET } from '../src/work/work.ts'
 import { watchStandaloneFix, watchNewProject } from './automation.ts'
 import { ensureProjectFor, loadHub, loadTicketFacts } from './hub.ts'
+import { allJobs } from './jobs.ts'
 import { machineIdOfPr, placements, setProjectMachine } from './machines.ts'
 import { DATA_DIR, HttpError, readJson } from './store.ts'
 import { rememberTracked } from './trackedPrs.ts'
@@ -54,7 +55,7 @@ const cleanTicket = (value: unknown): string | null => {
 // Without `full` it asks nothing of Linear: enough for the PR page to say Track or Open.
 export const trackView = async (ref: PrRef, pr: TrackPrFacts, typed: unknown, full = true): Promise<TrackView> => {
   const ticket = cleanTicket(typed) ?? ticketOfPr({ title: pr.title, headRef: pr.headRef, body: pr.bodyHtml })
-  const [hub, { items }, { found, linearError }, session, stored] = await Promise.all([loadHub(false), listWork(), full ? readTicket(ticket) : { found: null, linearError: null }, sessionOf(ref), placements()])
+  const [hub, { items }, { found, linearError }, session, stored, jobs] = await Promise.all([loadHub(false), listWork(), full ? readTicket(ticket) : { found: null, linearError: null }, sessionOf(ref), placements(), allJobs()])
   return {
     pr: { url: pr.url, state: pr.state, stage: stageOfPrState(pr) },
     ticket,
@@ -62,7 +63,7 @@ export const trackView = async (ref: PrRef, pr: TrackPrFacts, typed: unknown, fu
     kind: kindOfTicket(found ?? (ticket ? { labels: [] } : null)),
     related: found ? relatedOf(found, hub.projects).filter((project) => project.ticket !== ticket) : [],
     session: session ? { machine: machineIdOfPr(stored, ref) } : null,
-    tracked: trackedOf({ repo: `${ref.owner}/${ref.repo}`, number: ref.number, ticket }, items, hub.projects),
+    tracked: trackedOf({ repo: `${ref.owner}/${ref.repo}`, number: ref.number, ticket }, items, hub.projects, jobs),
     linearError,
   }
 }

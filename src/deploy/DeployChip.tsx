@@ -14,7 +14,7 @@ export const DeployChip = ({ prRef, project }: { prRef?: string; project?: strin
   const chip = pr ? chipForPr(shown, pr[1], Number(pr[2]), new Date(), view.repo) : project ? chipForProject(shown, project, new Date()) : null
   if (!chip) return null
   return (
-    <a className={`sf-pill ${chip.kind === 'waiting' ? 'waiting' : 'done'} sf-deploy-chip`} href={placeLink('deploy')} title={chip.kind === 'waiting' ? 'It waits for the next deploy to production. Open the Deploy page.' : 'The app checked it: production runs this change. Open the Deploy page.'}>
+    <a className={`sf-pill ${chip.kind === 'waiting' ? 'waiting' : 'done'} sf-deploy-chip`} href={placeLink('deploy')} title={chip.kind === 'waiting' ? 'It waits for the next deploy to production. Open the Deploy page.' : 'The app checked it: the deploy put this change in production. Right after a deploy the servers may need some more minutes. Open the Deploy page.'}>
       {chip.text}
     </a>
   )

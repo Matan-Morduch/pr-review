@@ -23,7 +23,7 @@ import type { WorkItem } from '../src/work/work.ts'
 import { askOnTheSide, onWorkSideAnswer, sideEntries } from './btw.ts'
 import { buildSlices } from './nextSlices.ts'
 import { HttpError } from './store.ts'
-import { change, loadWork, readSpecFiles, runStep, withFreshPrints } from './work.ts'
+import { change, loadWork, readSpecFiles, runStep, whileBuildStarts, withFreshPrints } from './work.ts'
 
 const ABOUT = 'plan:'
 
@@ -190,8 +190,9 @@ export const changePlanReview = async (body: Record<string, unknown>) => {
       if (unsent) throw new HttpError(409, unsent)
       const fresh = await withFreshPrints(item)
       guarded(() => approvePlan(fresh, at))
-      await change(fresh.id, (current) => guarded(() => approvePlan(current, at)))
-      if (body.build === true && !fresh.launch) await buildSlices({ id: fresh.id })
+      const approve = () => change(fresh.id, (current) => guarded(() => approvePlan(current, at)))
+      if (body.build !== true || fresh.launch) await approve()
+      else await whileBuildStarts(fresh.id, () => approve().then(() => buildSlices({ id: fresh.id })))
       return { ok: true }
     }
     default:

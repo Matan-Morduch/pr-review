@@ -67,7 +67,11 @@ for (const bug of [BUG, 'ANCR-9130', 'ANCR-9120']) await done('investigate', bug
 await tick('jobs')
 await done('fix', BUG)
 await go(`/?pr=${FIX}`)
-await page.getByRole('button', { name: 'Prepare the review' }).click()
+// Autopilot prepares the review by itself: the app reads GitHub as soon as the fix has a pull request.
+await until('the review is prepared', async () => {
+  await tick('jobs')
+  return page.getByRole('button', { name: 'Viewed, next step' }).first().isVisible()
+})
 await page.getByRole('button', { name: 'Viewed, next step' }).first().click()
 await page.getByRole('button', { name: /^approve and merge/i }).first().click({ timeout: 20_000 })
 await until('the merge', async () => {

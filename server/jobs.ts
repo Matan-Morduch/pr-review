@@ -7,7 +7,8 @@ import path from 'node:path'
 import { automationState, fixSeenOnDemo, pollProject, setSwitch } from './automation.ts'
 import { giveTable, isPaused, mayStart, noteRun, policyOfProject, readAutopilot } from './autopilot.ts'
 import { currentRun, type OnFinish, startRun, stopRun } from './claude.ts'
-import { loadHub, qaCreatorIds, readProjects } from './hub.ts'
+import { opensUnknownPr } from '../src/factory/outsidePrs.ts'
+import { hubNow, loadHub, qaCreatorIds, readProjects } from './hub.ts'
 import { afterImprovementJob, knownImprovements } from './improvements.ts'
 import { isDown, type Machine, machineById, machineOfProject } from './machines.ts'
 import { placeDatabaseWork, withVpnReason } from './vpn.ts'
@@ -202,6 +203,7 @@ export const afterJob =
           await adoptFix({ ticket: job.ticket, prUrl, worktree, sessionId, cwd, ...(job.machine ? { machine: job.machine } : {}) }).catch((error: unknown) => console.error(`[pr-review] the session of job ${id} could not be attached to its pull request`, error))
         }
       }
+      if (job.state === 'done' && opensUnknownPr(job, hubNow()?.projects ?? [])) void loadHub(true).catch((error: unknown) => console.error(`[pr-review] the pull request of job ${id} could not be read`, error))
       if (await sendWaitingMessage(job)) return
       if (job.state === 'done' && MEDIA_KINDS.has(job.kind)) {
         const machine = await machineOfJob(job)
