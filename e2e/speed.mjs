@@ -2,6 +2,7 @@
 // Usage: node e2e/speed.mjs [--later] [--only name,name]   Port: E2E_PORT (5424). With E2E_URL it measures that server instead.
 //   cold   a new browser, as after opening the app
 //   warm   a click inside the app
+//   work, after a restart: the first page of a new server that has the data of the last one, as after a deploy
 //   later  --later: a new browser after a minute, when the app reads GitHub and Linear again
 // GitHub and Linear answer after E2E_DELAY_MS (300), as the real ones do. It fails when a page needs more than a second.
 import { spawn, spawnSync } from 'node:child_process'
@@ -20,20 +21,30 @@ const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf
 let server = null
 let folder = process.env.E2E_SANDBOX ?? null
 const started = Date.now()
+const startServer = () =>
+  spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview'], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, PR_REVIEW_SANDBOX: folder, PR_REVIEW_DATA_DIR: path.join(folder, 'data'), PR_REVIEW_PORT: String(port), PR_REVIEW_SANDBOX_DELAY_MS: process.env.E2E_DELAY_MS ?? '300' } })
 if (!process.env.E2E_URL) {
   folder = path.join(mkdtempSync(path.join(tmpdir(), 'speed-')), 'scale')
   if (spawnSync(process.execPath, ['sandbox/scale.mjs', folder], { cwd: root, stdio: 'inherit' }).status !== 0) process.exit(1)
-  server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview'], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, PR_REVIEW_SANDBOX: folder, PR_REVIEW_DATA_DIR: path.join(folder, 'data'), PR_REVIEW_PORT: String(port), PR_REVIEW_SANDBOX_DELAY_MS: process.env.E2E_DELAY_MS ?? '300' } })
+  server = startServer()
   process.env.E2E_URL = `http://127.0.0.1:${port}`
 }
 // Also when this script fails half way.
 process.on('exit', () => server?.kill())
 const { BASE, open } = await import('./browser.mjs')
 const get = (address) => fetch(`${BASE}/api${address}`).then((answer) => answer.json())
-for (let tries = 0; (await get('/sandbox').catch(() => null))?.sandbox !== true; tries += 1) {
-  if (tries > 100) throw new Error(`${BASE} did not start`)
-  await new Promise((resolve) => setTimeout(resolve, 100))
+const isUp = async () => {
+  for (let tries = 0; (await get('/sandbox').catch(() => null))?.sandbox !== true; tries += 1) {
+    if (tries > 100) throw new Error(`${BASE} did not start`)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
 }
+const stopServer = async () => {
+  const stopped = new Promise((resolve) => server.once('exit', resolve))
+  server.kill()
+  await stopped
+}
+await isUp()
 const upAt = Date.now()
 const { projects } = await get('/hub')
 const { items } = await get('/items')
@@ -138,10 +149,18 @@ const openTree = async (page) => {
 
 const browserErrors = (errors) => errors.filter((error) => !/Failed to load resource|net::ERR/.test(error))
 if (server && !only) {
-  // The first page after a start also waits for the first answer of every machine. It is told, not judged.
+  // The very first start has nothing kept, so it also waits for GitHub and every machine. It is told, not judged.
   const { page, close } = await open()
-  console.log(`The first page after the start (Work) took ${await visit('work', page, 'cold')} ms`)
+  console.log(`The first page after the very first start (Work) took ${await visit('work', page, 'cold')} ms`)
+  // What was read is kept for the next start a moment after the page has it.
+  await page.waitForTimeout(1500)
   await close()
+  await stopServer()
+  server = startServer()
+  await isUp()
+  const again = await open()
+  rows.push({ name: 'work, after a restart', cold: await visit('work', again.page, 'cold') })
+  await again.close()
 }
 for (const name of Object.keys(PAGES).filter((entry) => !only || only.some((word) => entry.includes(word)))) {
   const { page, shot, errors, close } = await open()
@@ -179,9 +198,7 @@ console.log(slow.size === 0 ? `\nNo API answer took more than ${API_MS} ms.` : `
 for (const [address, { ms, page }] of [...slow].sort((left, right) => right[1].ms - left[1].ms)) console.log(`${cell(ms, 7)} ms  ${address}  on ${page}`)
 console.log(`\nDone in ${Math.round((Date.now() - started) / 1000)} s`)
 if (server) {
-  const stopped = new Promise((resolve) => server.once('exit', resolve))
-  server.kill()
-  await stopped
+  await stopServer()
   rmSync(path.dirname(folder), { recursive: true, force: true, maxRetries: 20, retryDelay: 250 })
 }
 process.exit(failed > 0 ? 1 : 0)

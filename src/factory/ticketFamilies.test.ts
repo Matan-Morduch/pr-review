@@ -40,4 +40,14 @@ describe('reading names and parents from Linear', () => {
     down = false
     expect((await read(['ANCR-1']))['ANCR-1'].title).toBe('Back')
   })
+
+  it('does not ask again after a restart for what was kept within the hour', async () => {
+    let kept: Parameters<NonNullable<Parameters<typeof createFamilies>[2]>['save']>[0] | null = null
+    const store = { read: async () => kept, save: async (value: NonNullable<typeof kept>) => void (kept = value) }
+    const asked: string[] = []
+    const ask = async (tickets: readonly string[]) => (asked.push(...tickets), Object.fromEntries(tickets.map((ticket) => [ticket, family(ticket)])))
+    await createFamilies(ask, () => 0, store)(['ANCR-1'])
+    expect(await createFamilies(ask, () => 60_000, store)(['ANCR-1', 'ANCR-2'])).toEqual({ 'ANCR-1': family('ANCR-1'), 'ANCR-2': family('ANCR-2') })
+    expect(asked).toEqual(['ANCR-1', 'ANCR-2'])
+  })
 })
