@@ -20,7 +20,7 @@ await scene('Its page names who reported it', async () => {
 })
 await scene('A pasted screenshot goes along with new work, and with what is there', async () => {
   const paste = (label) =>
-    page.getByLabel(label, { exact: false }).first().evaluate((box) => {
+    page.getByRole('textbox', { name: label }).first().evaluate((box) => {
       const data = new DataTransfer()
       data.items.add(new File(['x'], 'image.png', { type: 'image/png' }))
       box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))

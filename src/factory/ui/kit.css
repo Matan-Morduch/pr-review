@@ -219,7 +219,7 @@
   .sf-overlay { padding: var(--sp-48) 0 0; align-items: end; }
   .sf-sheet, .sf-sheet.sf-wide { width: 100%; max-height: calc(100dvh - 48px); border-width: 1px 0 0; border-radius: var(--r-sheet) var(--r-sheet) 0 0; padding-bottom: calc(var(--sp-16) + env(safe-area-inset-bottom)); }
   .sf-sheet > .sf-sheet-actions .sf-btn { flex: 1 1 40%; min-width: max-content; }
-  .sf-sheet :is(.sf-line, .sf-check) { min-height: 44px; }
+  .sf-sheet :is(.sf-line, .sf-check, .sf-new-check) { min-height: 44px; }
   .sf-choices label { min-height: 44px; align-content: center; }
   .sf ::file-selector-button { min-height: 44px; }
 }
