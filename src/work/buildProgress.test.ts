@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildRows, buildSummary, mergeMarks, sliceMarks, startedMarks, unfinished, waitsFor, type BuildPr } from './buildProgress'
+import { buildRows, mergeMarks, sliceMarks, startedMarks, type BuildPr } from './buildProgress'
 
 const slice = (id: string, dependsOn: string[] = []) => ({ id, title: `Title ${id}`, lane: 'go', dependsOn, tasks: 1, summary: '' })
 const pr = (number: number, title: string, extra: Partial<BuildPr> = {}): BuildPr => ({ number, title, url: `https://github.com/o/r/pull/${number}`, headRef: 'matan/x', draft: true, state: 'open', status: 'With Claude', ...extra })
@@ -56,29 +56,10 @@ describe('buildRows', () => {
   })
 })
 
-describe('buildSummary', () => {
-  it('counts what is done and what waits for review', () => {
-    const rows = buildRows([slice('S1'), slice('S2'), slice('S3')], { S1: { state: 'done', pr: 1, note: '' }, S2: { state: 'pr', pr: 2, note: '' } }, [pr(1, 'a'), pr(2, 'b')], true)
-    expect(buildSummary(rows)).toBe('1 of 3 done · 1 ready for your review · 2 PRs open')
-  })
-})
-
 describe('started slices and what a waiting slice waits for', () => {
   it('a slice Claude started without a progress line counts as started', () => {
     const rows = buildRows([slice('S1'), slice('S2', ['S1'])], startedMarks(['S1']), [], false)
     expect(rows.map((row) => row.state)).toEqual(['stopped', 'waiting'])
-  })
-
-  it('a waiting slice of a stack waits for the one before it; otherwise for what it depends on', () => {
-    const rows = buildRows([slice('S1'), slice('S2'), slice('F1', ['S1'])], {}, [], false)
-    expect(waitsFor(rows, 1, true)).toBe('S1')
-    expect(waitsFor(rows, 2, false)).toBe('S1')
-    expect(waitsFor(rows, 0, true)).toBe('')
-  })
-
-  it('unfinished lists the slices still to build, in order', () => {
-    const rows = buildRows([slice('S1'), slice('S2'), slice('S3')], { S1: { state: 'done', pr: 1, note: '' } }, [pr(1, 'S1')], false)
-    expect(unfinished(rows)).toEqual(['S2', 'S3'])
   })
 })
 

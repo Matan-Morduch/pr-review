@@ -1,95 +1,74 @@
-import { useCallback, useEffect, useState } from "react";
-import { call } from "../factory/shell/api";
-import { placeLink } from "../factory/shell/routes";
-import { Field } from "../factory/settings/parts";
-import { Btn, LinkBtn, Mark, Problem, Title } from "../factory/ui/kit";
-import {
-  DEPLOYMENT_REPO,
-  draftFrom,
-  type SetupCheck,
-  type SetupDraft,
-  type SetupLook,
-} from "./setupChecks";
-import type { DeployView } from "./deployState";
+import { useCallback, useEffect, useState } from 'react'
+import { call } from '../factory/shell/api'
+import { placeLink } from '../factory/shell/routes'
+import { Field } from '../factory/settings/parts'
+import { Btn, LinkBtn, Mark, Problem, Title } from '../factory/ui/kit'
+import { DEPLOYMENT_REPO, draftFrom, type SetupCheck, type SetupDraft, type SetupLook } from './setupChecks'
+import type { DeployView } from './deployState'
 
-const DRAFT_KEY = "pr-review.deploy-setup";
+const DRAFT_KEY = 'pr-review.deploy-setup'
 
 const readDraft = (): SetupDraft | null => {
   try {
-    return draftFrom(
-      JSON.parse(window.localStorage.getItem(DRAFT_KEY) ?? "null"),
-    );
+    return draftFrom(JSON.parse(window.localStorage.getItem(DRAFT_KEY) ?? 'null'))
   } catch {
-    return null;
+    return null
   }
-};
+}
 const writeDraft = (draft: SetupDraft | null) => {
   try {
-    if (draft) window.localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
-    else window.localStorage.removeItem(DRAFT_KEY);
+    if (draft) window.localStorage.setItem(DRAFT_KEY, JSON.stringify(draft))
+    else window.localStorage.removeItem(DRAFT_KEY)
   } catch {
     // A browser without storage only loses the half-made choice on reload.
   }
-};
+}
 
-type Found = { at: string; look: SetupLook | null; error: string | null };
+type Found = { at: string; look: SetupLook | null; error: string | null }
 
 // The machine is asked what it has every time another machine is chosen.
 const useLook = (machine: string) => {
   const [found, setFound] = useState<Found>({
-    at: "",
+    at: '',
     look: null,
     error: null,
-  });
+  })
   const ask = useCallback(async () => {
-    if (!machine) return;
-    setFound({ at: machine, look: null, error: null });
+    if (!machine) return
+    setFound({ at: machine, look: null, error: null })
     try {
-      const look = await call<SetupLook>(
-        `/deploy/setup/look?machine=${encodeURIComponent(machine)}`,
-      );
-      setFound({ at: machine, look, error: null });
+      const look = await call<SetupLook>(`/deploy/setup/look?machine=${encodeURIComponent(machine)}`)
+      setFound({ at: machine, look, error: null })
     } catch (failure) {
       setFound({
         at: machine,
         look: null,
         error: failure instanceof Error ? failure.message : String(failure),
-      });
+      })
     }
-  }, [machine]);
-  useEffect(() => void ask(), [ask]);
+  }, [machine])
+  useEffect(() => void ask(), [ask])
   return {
-    found:
-      found.at === machine ? found : { at: machine, look: null, error: null },
+    found: found.at === machine ? found : { at: machine, look: null, error: null },
     ask,
     setFound,
-  };
-};
+  }
+}
 
-const Repo = ({
-  machine,
-  path,
-  setPath,
-}: {
-  machine: string;
-  path: string;
-  setPath: (path: string) => void;
-}) => {
-  const { found, ask, setFound } = useLook(machine);
-  const look = found.look;
+const Repo = ({ machine, path, setPath }: { machine: string; path: string; setPath: (path: string) => void }) => {
+  const { found, ask, setFound } = useLook(machine)
+  const look = found.look
   useEffect(() => {
-    if (look && !path && look.folders[0]) setPath(look.folders[0]);
-  }, [look, path, setPath]);
+    if (look && !path && look.folders[0]) setPath(look.folders[0])
+  }, [look, path, setPath])
   const clone = async () => {
-    const after = await call<SetupLook>("/deploy/setup/clone", { machine });
-    setFound({ at: machine, look: after, error: null });
-    if (look?.cloneTo) setPath(look.cloneTo);
-  };
+    const after = await call<SetupLook>('/deploy/setup/clone', { machine })
+    setFound({ at: machine, look: after, error: null })
+    if (look?.cloneTo) setPath(look.cloneTo)
+  }
   return (
     <>
-      {!look && !found.error && (
-        <p className="sf-muted">Looking on {machine}…</p>
-      )}
+      {!look && !found.error && <p className="sf-muted">Looking on {machine}…</p>}
       {found.error && (
         <div className="sf-deploy-setup-line">
           <Problem>{found.error}</Problem>
@@ -97,19 +76,10 @@ const Repo = ({
         </div>
       )}
       {look && look.folders.length > 0 && (
-        <div
-          className="sf-deploy-setup-found"
-          role="radiogroup"
-          aria-label="Folders found"
-        >
+        <div className="sf-deploy-setup-found" role="radiogroup" aria-label="Folders found">
           {look.folders.map((folder) => (
             <label key={folder} className="sf-deploy-setup-folder">
-              <input
-                type="radio"
-                name="deploy-folder"
-                checked={path === folder}
-                onChange={() => setPath(folder)}
-              />
+              <input type="radio" name="deploy-folder" checked={path === folder} onChange={() => setPath(folder)} />
               <code>{folder}</code>
             </label>
           ))}
@@ -119,50 +89,27 @@ const Repo = ({
         <div className="sf-deploy-setup-line">
           <span>Not on {machine} yet.</span>
           {look.cloneTo ? (
-            <Btn
-              onClick={clone}
-              busyText="Cloning…"
-              title={`Clones ${DEPLOYMENT_REPO} on branch production`}
-            >
+            <Btn onClick={clone} busyText="Cloning…" title={`Clones ${DEPLOYMENT_REPO} on branch production`}>
               Clone it
             </Btn>
           ) : (
-            <span className="sf-muted">
-              mono is not on {machine}. Clone anchor-g/mono there first:
-              anchor-deployment goes next to it.
-            </span>
+            <span className="sf-muted">mono is not on {machine}. Clone anchor-g/mono there first: anchor-deployment goes next to it.</span>
           )}
         </div>
       )}
-      {look && look.folders.length === 0 && look.cloneTo && (
-        <p className="sf-muted sf-small">
-          It goes to {look.cloneTo}, next to mono.
-        </p>
-      )}
-      <Field
-        label="Folder"
-        note="Or type the folder where it already is. mono must be next to it."
-      >
-        <input
-          aria-label="anchor-deployment folder"
-          spellCheck={false}
-          value={path}
-          placeholder="/home/you/anchor-deployment"
-          onChange={(event) => setPath(event.target.value)}
-        />
+      {look && look.folders.length === 0 && look.cloneTo && <p className="sf-muted sf-small">It goes to {look.cloneTo}, next to mono.</p>}
+      <Field label="Folder" note="Or type the folder where it already is. mono must be next to it.">
+        <input aria-label="anchor-deployment folder" spellCheck={false} value={path} placeholder="/home/you/anchor-deployment" onChange={(event) => setPath(event.target.value)} />
       </Field>
     </>
-  );
-};
+  )
+}
 
 const Checks = ({ checks }: { checks: SetupCheck[] }) => (
   <ul className="sf-deploy-setup-checks" aria-label="What the check found">
     {checks.map((one) => (
       <li key={one.id}>
-        <Mark
-          tone={one.ok ? "done" : "stopped"}
-          words={one.ok ? "ok" : "missing"}
-        />
+        <Mark tone={one.ok ? 'done' : 'stopped'} words={one.ok ? 'ok' : 'missing'} />
         <div>
           <span>{one.name}</span>
           {!one.ok && <p className="sf-deploy-setup-fix">{one.fix}</p>}
@@ -170,75 +117,48 @@ const Checks = ({ checks }: { checks: SetupCheck[] }) => (
       </li>
     ))}
   </ul>
-);
+)
 
 // Until Deploy is set up the page is this setup; once set up it opens again from "Set up" on the Deploy page.
-export const DeploySetup = ({
-  view,
-  done,
-}: {
-  view: DeployView;
-  done: () => Promise<void>;
-}) => {
+export const DeploySetup = ({ view, done }: { view: DeployView; done: () => Promise<void> }) => {
   const [draft, setDraft] = useState<SetupDraft>(
     () =>
       readDraft() ?? {
-        machine: view.settings?.machine ?? view.machines[0] ?? "",
-        path: view.settings?.path ?? "",
+        machine: view.settings?.machine ?? view.machines[0] ?? '',
+        path: view.settings?.path ?? '',
       },
-  );
-  const [checks, setChecks] = useState<SetupCheck[] | null>(null);
+  )
+  const [checks, setChecks] = useState<SetupCheck[] | null>(null)
   const change = (next: SetupDraft) => {
-    setDraft(next);
-    setChecks(null);
-    writeDraft(next);
-  };
+    setDraft(next)
+    setChecks(null)
+    writeDraft(next)
+  }
   const setPath = useCallback((path: string) => {
     setDraft((before) => {
-      const next = { ...before, path };
-      writeDraft(next);
-      return next;
-    });
-    setChecks(null);
-  }, []);
+      const next = { ...before, path }
+      writeDraft(next)
+      return next
+    })
+    setChecks(null)
+  }, [])
   const check = async () => {
-    const answer = await call<{ checks: SetupCheck[]; saved: boolean }>(
-      "/deploy/setup/check",
-      { machine: draft.machine, path: draft.path.trim() },
-    );
-    setChecks(answer.checks);
-    if (!answer.saved) return;
-    writeDraft(null);
-    await done();
-  };
-  const machines =
-    view.machines.includes(draft.machine) || !draft.machine
-      ? view.machines
-      : [draft.machine, ...view.machines];
+    const answer = await call<{ checks: SetupCheck[]; saved: boolean }>('/deploy/setup/check', { machine: draft.machine, path: draft.path.trim() })
+    setChecks(answer.checks)
+    if (!answer.saved) return
+    writeDraft(null)
+    await done()
+  }
+  const machines = view.machines.includes(draft.machine) || !draft.machine ? view.machines : [draft.machine, ...view.machines]
   return (
     <div className="sf-page sf-deploy">
-      <Title title="Deploy">
-        {view.settings && (
-          <LinkBtn href={placeLink("deploy")}>Back to the list</LinkBtn>
-        )}
-      </Title>
-      <p className="sf-muted">
-        See what is ready for production and deploy it from here. Set it up
-        once.
-      </p>
+      <Title title="Deploy">{view.settings && <LinkBtn href={placeLink('deploy')}>Back to the list</LinkBtn>}</Title>
+      <p className="sf-muted">See what is ready for production and deploy it from here. Set it up once.</p>
       <ol className="sf-deploy-setup">
         <li className="sf-card">
           <h2>1. Choose a machine</h2>
-          <p className="sf-muted sf-small">
-            Deploys run there. It needs GitHub and the Slack token of your team.
-          </p>
-          <select
-            aria-label="Machine"
-            value={draft.machine}
-            onChange={(event) =>
-              change({ machine: event.target.value, path: "" })
-            }
-          >
+          <p className="sf-muted sf-small">Deploys run there. It needs GitHub and the Slack token of your team.</p>
+          <select aria-label="Machine" value={draft.machine} onChange={(event) => change({ machine: event.target.value, path: '' })}>
             {machines.map((name) => (
               <option key={name} value={name}>
                 {name}
@@ -248,43 +168,20 @@ export const DeploySetup = ({
         </li>
         <li className="sf-card">
           <h2>2. Get the anchor-deployment repo</h2>
-          {draft.machine ? (
-            <Repo
-              key={draft.machine}
-              machine={draft.machine}
-              path={draft.path}
-              setPath={setPath}
-            />
-          ) : (
-            <p className="sf-muted">Choose a machine first.</p>
-          )}
+          {draft.machine ? <Repo key={draft.machine} machine={draft.machine} path={draft.path} setPath={setPath} /> : <p className="sf-muted">Choose a machine first.</p>}
         </li>
         <li className="sf-card">
           <h2>3. Check that it can deploy</h2>
-          <p className="sf-muted sf-small">
-            GitHub login, production branch, mono next to it. It changes
-            nothing.
-          </p>
+          <p className="sf-muted sf-small">GitHub login, production branch, mono next to it. It changes nothing.</p>
           <div className="sf-deploy-setup-line">
-            <Btn
-              look="primary"
-              onClick={check}
-              disabled={
-                !draft.machine || !draft.path.trim() || view.running !== null
-              }
-              busyText="Checking…"
-            >
+            <Btn look="primary" onClick={check} disabled={!draft.machine || !draft.path.trim() || view.running !== null} busyText="Checking…">
               Check
             </Btn>
-            {view.running && (
-              <span className="sf-muted">
-                Wait until the dry run or deploy has ended.
-              </span>
-            )}
+            {view.running && <span className="sf-muted">Wait until the dry run or deploy has ended.</span>}
           </div>
           {checks && <Checks checks={checks} />}
         </li>
       </ol>
     </div>
-  );
-};
+  )
+}

@@ -73,7 +73,6 @@ body:has(.pr-bar) { --tabs: 108px; }
 .pr-notice { color: var(--orange); }
 .pr-notice summary { cursor: pointer; overflow-wrap: anywhere; }
 .pr-notice div { color: var(--text); margin-top: var(--sp-8); }
-.app > .toast { width: max-content; max-width: 92vw; }
 .pr-top h1::first-letter { text-transform: capitalize; }
 @media (max-width: 800px) {
   .pr-top { flex-wrap: wrap; padding: var(--sp-24) var(--sp-16) 0; gap: var(--sp-12); }
