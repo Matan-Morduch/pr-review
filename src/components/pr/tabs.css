@@ -78,7 +78,6 @@
 .console-input .composer { width: 100%; max-width: none; }
 .console-input .composer textarea { width: 100%; height: 64px; }
 .page-console .btw { margin: 0 0 var(--sp-12); border: 0; }
-.console-start { margin: 0 var(--sp-24); }
 .console-start p { max-width: 520px; margin: var(--sp-4) auto var(--sp-12); }
 
 /* What Claude answered, on the Changes tab */
@@ -163,7 +162,7 @@
 @media (max-width: 800px) {
   .cycles, .conv, .explain, .console { padding-inline: var(--sp-16); }
   .pr-meta { padding-inline: var(--sp-16); }
-  .console-start { margin-inline: var(--sp-16); }
+  .console-item summary { min-height: 44px; }
   .console-input { margin-inline: calc(-1 * var(--sp-16)); padding-inline: var(--sp-16); }
   .feedback-actions { flex-direction: column; gap: var(--sp-12); align-items: stretch; }
   .tl-review-content, .tl-loading { margin-left: 0; }

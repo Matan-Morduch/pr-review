@@ -7,4 +7,5 @@
 .apt-asks { display: flex; flex-direction: column; gap: var(--sp-12); }
 @media (max-width: 760px) {
   .apt-save .sf-btn { min-height: 44px; }
+  .apt-promote { min-height: 44px; }
 }

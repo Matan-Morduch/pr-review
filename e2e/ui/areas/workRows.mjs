@@ -55,5 +55,5 @@ export const states = [
     },
     checks: { edges: { of: '.sf-inbox-later .sf-row-actions > :last-child', side: 'right' } },
   },
-  { name: 'work-rows-filter', page: 'work', act: async (page) => page.getByRole('button', { name: 'Show one project' }).click(), checks: {} },
+  { name: 'work-rows-filter', page: 'work', act: async (page) => page.getByRole('button', { name: 'Show one project' }).click(), checks: { touch: { within: '.sf-pick-list' } } },
 ]
