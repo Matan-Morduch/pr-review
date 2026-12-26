@@ -39,7 +39,8 @@ const ITEM = /^\/api\/item$/
 const SEEDED = '/?item=feature:ANCR-5737'
 const sheets = [
   { name: 'sheet-new', page: 'work', act: pressAll(palette, type('new'), async (page) => void (await page.getByRole('option').first().click())) },
-  { name: 'sheet-new-bug', page: 'work-items', act: pressAll(press('New…'), async (page) => void (await page.getByRole('radio').nth(1).check())) },
+  { name: 'sheet-new-bug', page: 'work-items', act: pressAll(press('New…'), async (page) => void (await page.getByRole('dialog').getByRole('button', { name: 'Bug', exact: true }).click())) },
+  { name: 'sheet-new-options', page: 'work-items', act: pressAll(press('New…'), async (page) => void (await page.getByRole('dialog').getByRole('textbox').fill('ANCR-9301 Resend')), press('Options')) },
   { name: 'sheet-run', page: 'item-feature', act: itemMenu('Run…') },
   { name: 'sheet-wait', page: 'item-feature', act: itemMenu('Wait for an answer…') },
   { name: 'sheet-hold', page: 'item-feature', act: itemMenu('Hold…') },

@@ -1,6 +1,6 @@
 import { sayNamed } from '../projectOf'
 import { NamedTicket } from '../ui/ProjectPath'
-import { type ClipboardEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react'
+import { type ChangeEvent, type ClipboardEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { addWorkFile, createWork, fetchTicketsForMe, type OpenTicket, runWorkStep, saveProjectMachine } from '../../api'
 import { loadSummary, recommendMachine } from '../../hub/machinePick'
 import { refreshHub, useHub } from '../../hub/useHub'
@@ -11,24 +11,23 @@ import { namedFile, pastedFiles } from '../../lib/pastedFiles'
 import { firstStep } from '../../work/work'
 import { call } from '../shell/api'
 import { itemLink } from '../shell/routes'
-import { Btn, Group, Label, Problem, Row, Sheet } from '../ui/kit'
+import { Caret } from '../ui/Caret'
+import { Btn, Group, Label, Problem, Row, Segmented, Sheet } from '../ui/kit'
 import { inheritedFrom, type SetupKind } from '../autopilotSetup'
 import { saveSetupAnswers, SetupQuestions, useSetupAnswers } from '../SetupQuestions'
-import { NEW_KINDS, type NewDraft, type NewKind, EMPTY_DRAFT, readDraft, requestOf, startLabel, ticketIn } from './newWork'
+import { EMPTY_DRAFT, guessOf, kindOf, NEW_KINDS, type NewDraft, type NewKind, readDraft, requestOf, startLabel, ticketIn } from './newWork'
 import type { AskedNew } from './openNew'
 import './new.css'
 
 const DRAFT_KEY = 'pr-review.new-sheet'
-const ABOUT: Record<NewKind, [string, string]> = {
-  feature: ['Feature', 'From a ticket: understand, decide, build a stack of PRs'],
-  bug: ['Bug', 'Investigate read-only, then fix, hand over or not a bug'],
-  task: ['Task', 'Plan, approve, one PR'],
-  idea: ['Idea', 'Think it through with Claude, then draft a ticket'],
-}
-const ASKS: Record<Exclude<NewKind, 'feature'>, { label: string; note: string; hint: string }> = {
-  bug: { label: 'What is wrong, or a link to the alert or ticket', note: 'Runs read-only on the investigations machine. Nothing is changed until you pick a next step.', hint: 'Paste a Slack, Sentry or Linear link, or describe it' },
-  task: { label: 'What should happen', note: 'No ticket needed. Claude asks you before anything that writes outside its machine.', hint: 'Burn down the anchorlint baseline in billing/' },
-  idea: { label: 'The idea in one line', note: 'No ticket yet. Claude keeps an idea page while you talk.', hint: 'Weekly digest of merged fixes' },
+const OPTIONS_KEY = 'pr-review.new-options'
+const NAMES: Record<NewKind, string> = { feature: 'Feature', bug: 'Bug', task: 'Task', idea: 'Just talk' }
+const LOOKS: Record<NewKind, string> = { feature: 'a feature', bug: 'a bug', task: 'a task', idea: 'something to talk about' }
+const ABOUT: Record<NewKind, string> = {
+  feature: 'Claude reads the ticket, asks you questions and makes a plan. It builds nothing before you approve the plan.',
+  bug: 'Claude looks for the cause and only reads. It changes nothing before you choose the next step.',
+  task: 'Claude makes a plan. After you approve it, Claude does the work in one pull request.',
+  idea: 'You and Claude talk about it, and Claude keeps the notes. It builds nothing.',
 }
 
 const SETUP: Record<NewKind, SetupKind | null> = { feature: 'project', bug: 'bug', task: 'task', idea: null }
@@ -113,27 +112,35 @@ const MachineLine = ({ machine, onPick }: { machine: string | null; onPick: (id:
 }
 
 export const NewSheet = ({ kind, with: values, onClose }: AskedNew & { onClose: () => void }) => {
+  // What you write about one ticket is kept apart, so it does not replace something half-written.
+  const draftKey = values ? `${DRAFT_KEY}:${values.ticket}` : DRAFT_KEY
   const [draft, setDraft] = useState<NewDraft>(() => {
-    const stored = readDraft(window.localStorage.getItem(DRAFT_KEY))
-    return { ...stored, ...(kind === true ? {} : { kind }), ...values }
+    const kept = window.localStorage.getItem(draftKey)
+    const stored = kept === null && values ? { ...EMPTY_DRAFT, text: `${values.ticket} ` } : readDraft(kept)
+    return { ...stored, ...(kind === true ? {} : { kind }), ...(values?.track === undefined ? {} : { track: values.track }) }
   })
+  const [options, setOptions] = useState(() => window.localStorage.getItem(OPTIONS_KEY) === 'open')
+  const guess = guessOf(draft.text)
+  const work = kindOf(draft)
+  const ticket = work === 'feature' ? ticketIn(draft.text) : null
+  const isTracked = work === 'feature' && draft.track
   const [files, setFiles] = useState<File[]>([])
   const [error, setError] = useState<string | null>(null)
   const { loads } = useMachines()
   const { hub } = useHub()
-  const inherits = draft.kind === 'feature' ? inheritedFrom(hub?.projects ?? [], ticketIn(draft.ticket)) : null
-  const setup = inherits ? null : SETUP[draft.kind]
+  const inherits = work === 'feature' ? inheritedFrom(hub?.projects ?? [], ticket) : null
+  const setup = inherits || work === null ? null : SETUP[work]
   const [answers, setAnswers] = useSetupAnswers(setup ?? 'task')
   // A second try after a failed first step goes on with the item that was made, instead of making another.
   const made = useRef<{ key: string; id: string; started: boolean; canvas: boolean; team: boolean; sent: Set<File>; answered: boolean } | null>(null)
   const change = (part: Partial<NewDraft>) => {
     const next = { ...draft, ...part }
     setDraft(next)
-    window.localStorage.setItem(DRAFT_KEY, JSON.stringify(next))
+    window.localStorage.setItem(draftKey, JSON.stringify(next))
   }
   const request = requestOf(draft)
   const done = (href: string) => {
-    window.localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...EMPTY_DRAFT, kind: draft.kind }))
+    window.localStorage.removeItem(draftKey)
     onClose()
     openPage(href)
   }
@@ -188,19 +195,25 @@ export const NewSheet = ({ kind, with: values, onClose }: AskedNew & { onClose: 
     starting.current = true
     void start(false).finally(() => (starting.current = false))
   }
-  const asks = draft.kind === 'feature' ? null : ASKS[draft.kind]
+  const pickFiles = (event: ChangeEvent<HTMLInputElement>) => {
+    const added = [...(event.target.files ?? [])]
+    setFiles((current) => [...current, ...added])
+    event.target.value = ''
+  }
+  const toggleOptions = () => {
+    window.localStorage.setItem(OPTIONS_KEY, options ? 'closed' : 'open')
+    setOptions(!options)
+  }
   return (
     <Sheet
-      title={kind === true ? 'New…' : `New ${kind}`}
+      title="What should Claude work on?"
       onClose={onClose}
       actions={
         <>
-          <Btn onClick={onClose}>
-            Cancel
-          </Btn>
-          {draft.kind === 'task' && (
+          <Btn onClick={onClose}>Cancel</Btn>
+          {work === 'task' && (
             <Btn disabled={!request} onClick={() => start(true)}>
-              Start now
+              Start without a plan
             </Btn>
           )}
           <Btn look="primary" disabled={!request} onClick={() => start(false)}>
@@ -209,75 +222,51 @@ export const NewSheet = ({ kind, with: values, onClose }: AskedNew & { onClose: 
         </>
       }
     >
-      {kind === true && (
-        <fieldset className="sf-choices">
-          <legend className="sf-hidden">Kind of work</legend>
-          {NEW_KINDS.map((option) => (
-            <label key={option}>
-              <input type="radio" name="new-kind" checked={draft.kind === option} onChange={() => change({ kind: option })} />
-              <b>{ABOUT[option][0]}</b>
-              <span className="sf-muted">{ABOUT[option][1]}</span>
-            </label>
+      <textarea autoFocus className="sf-new-box" rows={4} aria-label="What should Claude work on?" placeholder="Paste a ticket or a link, or write what you want" value={draft.text} onPaste={paste} onKeyDown={onKey} onChange={(event) => change({ text: event.target.value })} />
+      {files.length > 0 && !isTracked && (
+        <span className="sf-chips">
+          {files.map((file) => (
+            <button key={file.name} type="button" className="sf-chip" aria-label={`Remove ${file.name}`} onClick={() => setFiles(files.filter((other) => other !== file))}>
+              {file.name} ×
+            </button>
           ))}
-        </fieldset>
+        </span>
       )}
-      {asks ? (
-        <>
-          <label className="sf-field">
-            <span className="sf-muted">{asks.label}</span>
-            <textarea autoFocus rows={3} placeholder={asks.hint} value={draft.text} onPaste={paste} onKeyDown={onKey} onChange={(event) => change({ text: event.target.value })} />
-          </label>
-          <p className="sf-muted">{asks.note}</p>
-        </>
-      ) : (
-        <>
-          <label className="sf-field">
-            <span className="sf-muted">Ticket</span>
-            <input autoFocus placeholder="ANCR-1234 or a Linear link" value={draft.ticket} onKeyDown={onKey} onChange={(event) => change({ ticket: event.target.value })} />
-          </label>
-          <fieldset className="sf-choices">
-            <legend className="sf-hidden">How to start</legend>
-            <label>
-              <input type="radio" name="new-track" checked={!draft.track} onChange={() => change({ track: false })} />
-              <b>Start it</b>
-              <span className="sf-muted">Claude reads the ticket, asks, plans the slices and builds.</span>
-            </label>
-            <label>
-              <input type="radio" name="new-track" checked={draft.track} onChange={() => change({ track: true })} />
-              <b>I already work on it</b>
-              <span className="sf-muted">Finds its sub-tickets and every PR of yours on them. No planning run.</span>
-            </label>
-          </fieldset>
-          {!draft.track && (
-            <label className="sf-field">
-              <span className="sf-muted">What you already know, and links: the design canvas, Slack threads (optional)</span>
-              <textarea rows={3} aria-label="What you already know" placeholder="Who decided what, what worries you, where you would start" value={draft.text} onPaste={paste} onKeyDown={onKey} onChange={(event) => change({ text: event.target.value })} />
-            </label>
-          )}
-          <MachineLine machine={draft.machine} onPick={(machine) => change({ machine })} />
-          {!draft.track && <TicketsForYou picked={ticketIn(draft.ticket)} onPick={(ticket) => change({ ticket: ticket.id })} />}
-        </>
-      )}
-      {(draft.kind !== 'feature' || !draft.track) && (
-        <label className="sf-field">
-          <span className="sf-muted">Files (optional, or paste a screenshot above)</span>
-          <input type="file" multiple onChange={(event) => {
-            const added = [...(event.target.files ?? [])]
-            setFiles((current) => [...current, ...added])
-            event.target.value = ''
-          }} />
-          {files.length > 0 && (
-            <span className="sf-chips">
-              {files.map((file) => (
-                <button key={file.name} type="button" className="sf-chip" aria-label={`Remove ${file.name}`} onClick={() => setFiles(files.filter((other) => other !== file))}>
-                  {file.name} ×
-                </button>
-              ))}
-            </span>
-          )}
-        </label>
-      )}
-      {(setup || inherits) && <SetupQuestions kind={setup ?? 'project'} answers={answers} onChange={setAnswers} inherits={inherits?.title || inherits?.ticket} />}
+      <Segmented<NewKind | ''> label="Kind of work" value={work ?? ''} onChange={(next) => next && change({ kind: next })} choices={NEW_KINDS.map((value) => ({ value, label: NAMES[value] }))} />
+      <div className="sf-new-about" role="status">
+        {draft.kind === null && guess && (
+          <b>
+            This looks like {LOOKS[guess.kind]}, because {guess.why}.
+          </b>
+        )}
+        {work && <span>{isTracked ? 'The app finds its sub-tickets and all your pull requests for them. Claude makes no plan.' : ABOUT[work]}</span>}
+        {work === 'feature' && !ticket && draft.text.trim() && <span>A feature needs a ticket. Add its number, or choose Task or Just talk.</span>}
+        {!work && <span className="sf-muted">You can change what the app thinks it is.</span>}
+      </div>
+      {!draft.text.trim() && <TicketsForYou picked={null} onPick={(one) => change({ text: `${one.id} ` })} />}
+      <div className="sf-new-options">
+        <button type="button" className="sf-btn ghost" aria-expanded={options} onClick={toggleOptions}>
+          <Caret open={options} /> Options
+        </button>
+        {options && (
+          <>
+            {work === 'feature' && (
+              <label className="sf-new-check">
+                <input type="checkbox" checked={draft.track} onChange={(event) => change({ track: event.target.checked })} />
+                <span>I already work on it</span>
+              </label>
+            )}
+            {work === 'feature' && <MachineLine machine={draft.machine} onPick={(machine) => change({ machine })} />}
+            {!isTracked && (
+              <label className="sf-field">
+                <span className="sf-muted">Files. You can also paste a screenshot into the box.</span>
+                <input type="file" multiple onChange={pickFiles} />
+              </label>
+            )}
+            {(setup || inherits) && <SetupQuestions kind={setup ?? 'project'} answers={answers} onChange={setAnswers} inherits={inherits?.title || inherits?.ticket} />}
+          </>
+        )}
+      </div>
       <Problem>{error}</Problem>
     </Sheet>
   )

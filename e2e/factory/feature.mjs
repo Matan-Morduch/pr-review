@@ -43,13 +43,16 @@ await scene('Work is one list with filters, and New… starts everything', async
   await see('ANCR-5737')
   await page.getByRole('button', { name: 'New…' }).first().click()
 })
-await scene('New… asks what kind of work; the ticket waits in Tickets for you', async () => {
-  for (const kind of ['Feature', 'Bug', 'Task', 'Idea']) await dialog.getByRole('radio', { name: new RegExp(kind) }).waitFor()
+await scene('New… is one box; your tickets wait under it', async () => {
+  for (const kind of ['Feature', 'Bug', 'Task', 'Just talk']) await dialog.getByRole('button', { name: kind, exact: true }).waitFor()
   await see('Tickets for you', dialog)
   await dialog.locator('li', { hasText: 'ANCR-9301' }).getByRole('button', { name: 'Use' }).click()
 })
 await scene('Start makes one item page for the ticket', async () => {
-  await dialog.getByLabel('What you already know').fill('Dana wants it behind a flag')
+  const box = dialog.getByRole('textbox', { name: 'What should Claude work on?' })
+  await box.press('End')
+  await box.pressSequentially('Dana wants it behind a flag')
+  await see(/This looks like a feature/, dialog)
   await dialog.getByRole('button', { name: 'Start', exact: true }).click()
   await page.waitForURL(/item=/)
   item = new URL(page.url()).searchParams.get('item')
