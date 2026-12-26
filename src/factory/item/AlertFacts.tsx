@@ -7,7 +7,7 @@ import { Btn, Label, Pill, Sheet } from '../ui/kit'
 import { useKept } from './store'
 import './reading.css'
 
-const SOURCE: Record<EvidenceSource, string> = { db: 'database', logs: 'logs', code: 'code', sentry: 'Sentry', slack: 'Slack', linear: 'Linear', bot: 'unchecked report', other: 'other' }
+const SOURCE: Record<EvidenceSource, string> = { db: 'database', logs: 'logs', code: 'code', sentry: 'Sentry', slack: 'Slack', linear: 'Linear', bot: 'not checked yet', other: 'other' }
 
 const Reply = ({ work, draft, act }: { work: WorkView; draft: string; act: (run: () => Promise<unknown>) => Promise<unknown> }) => {
   const [text, setText] = useKept(`work:${work.id}`, 'alert-reply', draft)

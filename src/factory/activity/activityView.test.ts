@@ -9,24 +9,24 @@ const iso = (text: string) => at(text).toISOString()
 const now = at('10:30:00').getTime()
 
 const run = (over: Partial<RunRow> = {}): RunRow => ({
-  id: 'anchor-g/mono#14737', kind: 'review', what: 'Review run', on: '#14737 Ad-hoc return flow', ticket: 'ANCR-5737', about: null, pr: null, by: 'you', tier: 'code', state: 'running', machine: 'dev-vm', startedAt: iso('10:24:00'), finishedAt: null,
+  id: 'anchor-g/mono#14737', kind: 'review', what: 'Your review', on: '#14737 Ad-hoc return flow', ticket: 'ANCR-5737', about: null, pr: null, by: 'you', tier: 'code', state: 'running', machine: 'dev-vm', startedAt: iso('10:24:00'), finishedAt: null,
   tools: 41, cost: null, activity: '', said: '', waitsFor: '', needsYou: false, seen: true, href: '?pr=1', can: { open: true, message: true, stop: true, retry: false }, ...over,
 })
 
 describe('runs', () => {
   it('says what, on what, where and for how long', () => {
-    expect(runTitle(run())).toBe('Review run · #14737 Ad-hoc return flow')
-    expect(runDetail(run(), now)).toBe('dev-vm · 6 min · 41 tool calls')
-    expect(runDetail(run({ kind: 'job:verify', by: 'app', tools: 1 }), now)).toBe('dev-vm · 6 min · 1 tool call · Autopilot')
-    expect(runDetail(run({ state: 'queued', waitsFor: 'waits for a free session on dev-vm, 4 at once' }), now)).toBe('waits for a free session on dev-vm, 4 at once')
-    expect(runDetail(run({ state: 'stopped', finishedAt: iso('10:29:00'), cost: 0.12 }), now)).toBe('stopped 10:29 after 5 min · dev-vm · 41 tool calls · $0.12')
+    expect(runTitle(run())).toBe('Your review · #14737 Ad-hoc return flow')
+    expect(runDetail(run(), now)).toBe('dev-vm · 6 min · 41 actions')
+    expect(runDetail(run({ kind: 'job:verify', by: 'app', tools: 1 }), now)).toBe('dev-vm · 6 min · 1 action · Autopilot')
+    expect(runDetail(run({ state: 'queued', waitsFor: 'waits for a free place on dev-vm, 4 at once' }), now)).toBe('waits for a free place on dev-vm, 4 at once')
+    expect(runDetail(run({ state: 'stopped', finishedAt: iso('10:29:00'), cost: 0.12 }), now)).toBe('stopped 10:29 after 5 min · dev-vm · 41 actions · $0.12')
   })
   it('never says status by colour alone: each state has its own shape', () => {
     expect([runTone(run()), runTone(run({ needsYou: true })), runTone(run({ state: 'queued' })), runTone(run({ state: 'done' })), runTone(run({ state: 'failed' }))]).toEqual(['moving', 'you', 'waiting', 'done', 'stopped'])
   })
   it('names kinds in the words of the design', () => {
-    expect([runWhat('job:verify'), runWhat('restack'), runWhat('ask:12'), runWhat('work:plan', 'Plan')]).toEqual(['Check on demo', 'Update the stack', 'Ask', 'Plan'])
-    expect(tierTag('read')).toEqual({ text: 'read-only', tone: 'done' })
+    expect([runWhat('job:verify'), runWhat('restack'), runWhat('ask:12'), runWhat('work:plan', 'Plan')]).toEqual(['Check on demo', 'Update the stack', 'Answer a question', 'Plan'])
+    expect(tierTag('read')).toEqual({ text: 'only reads', tone: 'done' })
     expect(tierTag('code')?.text).toBe('writes code')
     expect(tierTag('something-new')).toBeNull()
   })
@@ -58,10 +58,10 @@ describe('runs', () => {
     expect(of('herdr:dev-vm:x', 'herdr', 'running')).toEqual({ open: false, message: false, stop: false, retry: false })
   })
   it('says why queued work waits', () => {
-    const job = { id: 'b', lane: 'ANCR-9112', what: 'Draft fix', on: 'ANCR-9112' }
+    const job = { id: 'b', lane: 'ANCR-9112', what: 'Fix in a draft pull request', on: 'ANCR-9112' }
     const other = (lane: string) => ({ id: lane, lane, what: 'Investigate', on: lane })
     expect(waitsForText(job, [other('ANCR-9112')], 4, null)).toBe('starts when "Investigate · ANCR-9112" ends')
-    expect(waitsForText(job, ['1', '2', '3', '4'].map(other), 4, { name: 'dev-vm', down: false })).toBe('waits for a free session on dev-vm, 4 at once')
+    expect(waitsForText(job, ['1', '2', '3', '4'].map(other), 4, { name: 'dev-vm', down: false })).toBe('waits for a free place on dev-vm, 4 at once')
     expect(waitsForText(job, [], 4, { name: 'homebox', down: true })).toBe('waits for homebox, which does not answer')
     expect(waitsForText(job, [], 4, { name: 'dev-vm', down: false })).toBe('starts within a minute')
   })
@@ -89,7 +89,7 @@ describe('merging', () => {
   })
   it('bringing master in is the first step, the merge itself the last', () => {
     const step = (note: string) => mergeLines([entry(1, { note })], now)[0].steps.find(({ state }) => state === 'now')?.name
-    expect([step('Claude is merging master in (behind)'), step('has conflicts with its base branch; Claude is busy on this PR'), step('checks failed; Claude is working on them (try 1 of 3)'), step('GitHub does not allow the merge yet (unstable)')]).toEqual(['Rebase', 'Rebase', 'Checks', 'Merge'])
+    expect([step('Claude is merging master in (behind)'), step('has conflicts with its base branch; Claude is busy on this PR'), step('checks failed; Claude is working on them (try 1 of 3)'), step('GitHub does not allow the merge yet (unstable)')]).toEqual(['Update', 'Update', 'Checks', 'Merge'])
   })
   it('a PR that waits for you is not the one merging', () => {
     expect(mergeLines([entry(1, { needsYou: true, note: 'waits for your approval' }), entry(2, { note: 'checks are running' })], now).map((line) => line.pill)).toEqual(['Merging', 'Needs you'])
@@ -100,10 +100,10 @@ describe('machines', () => {
   const machine: MachineRow = { id: 'homebox', name: 'homebox', reachable: true, problem: '', downSince: null, cpu: 0.62, freeMemGb: 12, freeDiskGb: null, sessions: 0, forInvestigations: false, waits: [], takesNew: false }
   it('an unreachable machine is its own state and says what waits for it', () => {
     const line = machineLine({ ...machine, reachable: false, downSince: iso('09:52:00'), waits: ['ANCR-8052'] }, [run({ machine: 'homebox', state: 'queued' }), run({ machine: 'homebox', state: 'queued' })], now)
-    expect(line).toMatchObject({ tone: 'stopped', pill: 'Unreachable', detail: 'Unreachable since 09:52 · ANCR-8052 waits for it · 2 queued runs wait for it' })
+    expect(line).toMatchObject({ tone: 'stopped', pill: 'Does not answer', detail: 'Does not answer since 09:52 · ANCR-8052 waits for it · 2 more wait for it' })
   })
   it('a machine that answers says its load', () => {
-    expect(machineLine({ ...machine, forInvestigations: true }, [run({ machine: 'homebox' })], now)).toMatchObject({ pill: 'Up', detail: '1 run · CPU 62% · 12 GB memory free · investigations run here' })
+    expect(machineLine({ ...machine, forInvestigations: true }, [run({ machine: 'homebox' })], now)).toMatchObject({ pill: 'Up', detail: '1 at work · CPU 62% · 12 GB memory free · Claude looks into bugs here' })
   })
 })
 
@@ -124,7 +124,7 @@ describe('what is broken, on top of Now', () => {
   })
   it('a timer that stands still or failed', () => {
     expect(brokenLines([], [timer({ lastAt: iso('10:26:30') }), timer({ error: 'no ssh' })], now).map(({ id, title, detail }) => [id, title, detail])).toEqual([
-      ['timer:jobs', 'Jobs timer missed 3 ticks', 'it worked last 3 min ago · this work of the app stands still'],
+      ['timer:jobs', 'This work of the app stopped: Jobs', 'it worked last 3 min ago'],
       ['timer:jobs', 'Jobs: the last time failed', 'no ssh · it worked last 20 s ago'],
     ])
   })
@@ -167,7 +167,7 @@ describe('this week', () => {
   const week: Measures = { since: null, clicksPerPr: 23, mergedPrs: 2, blockedWaitMs: 40 * 60_000, doubleRuns: 0, runs: 9, cost: 8.2, costPerMergedPr: 4.1, demoChecks: 9, demoFailed: 1, leadMs: 9 * 24 * 60 * 60_000, proposals: { accepted: 11, offered: 12, reopened: 1, reverted: 0 } }
   it('puts every measure beside last week', () => {
     const lines = measureLines({ thisWeek: week, lastWeek: { ...week, clicksPerPr: 41, demoChecks: 0, demoFailed: 0, blockedWaitMs: null } })
-    expect(lines.map(({ name, value }) => `${name}: ${value}`)).toEqual(['Ticket to merged: 9 days', 'Proposals accepted: 11 of 12', 'Clicks per PR: 23', 'Wait on Work: 40 min', 'Check on demo fail rate: 11%', 'Cost per merged PR: $4.10', 'Double runs: 0'])
+    expect(lines.map(({ name, value }) => `${name}: ${value}`)).toEqual(['Ticket to merged: 9 days', 'Proposals accepted: 11 of 12', 'Clicks per PR: 23', 'Wait on Work: 40 min', 'Fixes that failed on demo: 11%', 'Cost per merged PR: $4.10', 'Work done twice: 0'])
     expect(lines[1].detail).toContain('1 later reopened')
     expect(lines[2].detail).toContain('last week: 41')
     expect(lines[4].detail).toBe('1 of 9 checks found the bug still there · last week: nothing yet')

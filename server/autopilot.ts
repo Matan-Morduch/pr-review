@@ -172,7 +172,7 @@ const watch = () => {
     events.note({ type: 'timer.missed', by: 'app', text: missedText(timer), data: { timer: timer.name, missed: timer.missed } })
   }
 }
-registerTimer({ name: 'watchdog', label: 'Watchdog', everyMs: 60_000, safety: 'harmless', run: watch })
+registerTimer({ name: 'watchdog', label: 'Look if the work of the app stopped', everyMs: 60_000, safety: 'harmless', run: watch })
 
 export const cleanHours = (value: unknown, before: WorkHours): WorkHours => {
   const hours = cleanWorkHours(value, before)

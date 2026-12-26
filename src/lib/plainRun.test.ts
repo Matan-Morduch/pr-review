@@ -40,7 +40,7 @@ describe('an answer that ends with JSON for the app', () => {
   })
 
   it('loses the progress markers, and keeps which slice a line is about', () => {
-    expect(withoutMarks('[step:cause] It rounds\n[slice:S1] pr 7')).toBe('It rounds\nS1: pr 7')
+    expect(withoutMarks('[step:cause] It rounds\n[slice:S1] pr 7')).toBe('It rounds\nPart 1: pr 7')
   })
 
   it('reads as a list of words', () => {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { type ClaudeProcess, type KnownSession, matchSessions, sessionLine, sessionsSummary } from './machineSessions'
 
 const live = (over: Partial<ClaudeProcess>): ClaudeProcess => ({ pid: 1, sessionId: null, cwd: null, branch: null, state: 'unknown', upSeconds: null, lastAt: null, cpu: null, ...over })
-const known = (over: Partial<KnownSession>): KnownSession => ({ what: 'PR session', title: '#7 Fix it', ticket: null, href: '?pr=acme%2Fapp%237', ids: [], folders: [], machine: null, ...over })
+const known = (over: Partial<KnownSession>): KnownSession => ({ what: 'Claude on the pull request', title: '#7 Fix it', ticket: null, href: '?pr=acme%2Fapp%237', ids: [], folders: [], machine: null, ...over })
 const ID = '9a26c320-337f-404b-a097-0a2d80325f9b'
 const OTHER = '11111111-2222-4333-8444-555555555555'
 const REPOS = ['acme/app']
@@ -10,7 +10,7 @@ const REPOS = ['acme/app']
 describe('which app record a Claude session on a machine belongs to', () => {
   it('matches on the session id first, whatever folder it runs in', () => {
     const [row] = matchSessions([live({ sessionId: ID, cwd: '/home/m/elsewhere' })], [known({ ids: [ID] })], 'dev-vm', REPOS)
-    expect(row.app).toEqual({ what: 'PR session', title: '#7 Fix it', ticket: null, href: '?pr=acme%2Fapp%237' })
+    expect(row.app).toEqual({ what: 'Claude on the pull request', title: '#7 Fix it', ticket: null, href: '?pr=acme%2Fapp%237' })
   })
 
   it('takes the first record that names the id, so a run on a PR wins over the PR session it resumes', () => {
@@ -29,7 +29,7 @@ describe('which app record a Claude session on a machine belongs to', () => {
     const slice = known({ what: 'Slice S2', folders: ['~/pr-review-work/sessions/ancr-1-s2'], machine: 'homebox' })
     expect(matchSessions([live({ cwd: '/home/matan/pr-review-work/sessions/ancr-1-s2' })], [slice], 'homebox', REPOS)[0].app?.what).toBe('Slice S2')
     expect(matchSessions([live({ cwd: '/Users/m/pr-review-work/sessions/ancr-1-s2/src' })], [slice], 'homebox', REPOS)[0].app?.what).toBe('Slice S2')
-    expect(matchSessions([live({ cwd: '/Users/m/pr-review-work/sessions/ancr-1-s20' })], [slice], 'homebox', REPOS)[0].app?.what).toBe('Build session')
+    expect(matchSessions([live({ cwd: '/Users/m/pr-review-work/sessions/ancr-1-s20' })], [slice], 'homebox', REPOS)[0].app?.what).toBe('Claude builds')
   })
 
   it('prefers the deepest folder that holds the session', () => {
@@ -46,9 +46,9 @@ describe('which app record a Claude session on a machine belongs to', () => {
       REPOS,
     )
     expect(rows.map((row) => row.app)).toEqual([
-      { what: 'PR checkout', title: '#42', ticket: null, href: '?pr=acme%2Fapp%2342' },
-      { what: 'Build session', title: 'ancr-9369-v3', ticket: 'ANCR-9369', href: '?project=ANCR-9369' },
-      { what: 'Work item', title: 'w-q1w2e3r4', ticket: null, href: '?work=w-q1w2e3r4' },
+      { what: 'Claude on the pull request', title: '#42', ticket: null, href: '?pr=acme%2Fapp%2342' },
+      { what: 'Claude builds', title: 'ancr-9369-v3', ticket: 'ANCR-9369', href: '?project=ANCR-9369' },
+      { what: 'Claude at work', title: 'w-q1w2e3r4', ticket: null, href: '?work=w-q1w2e3r4' },
       null,
     ])
   })
@@ -82,25 +82,25 @@ describe('which app record a Claude session on a machine belongs to', () => {
 
 describe('the line of one session', () => {
   const now = Date.parse('2026-12-18T10:00:00Z')
-  const app = { what: 'PR session', title: '#7 Fix it', ticket: null, href: '?pr=acme%2Fapp%237' }
+  const app = { what: 'Claude on the pull request', title: '#7 Fix it', ticket: null, href: '?pr=acme%2Fapp%237' }
 
   it('says what an app session is, its short id, folder, branch, state and age', () => {
     const line = sessionLine({ pid: 5, sessionId: ID, folder: '/home/matan/pr-review-worktrees/app-7', branch: 'fix-it', state: 'running', upSeconds: 2 * 3600 + 60, lastAt: null, cpu: 3.4, app }, now)
-    expect(line).toEqual({ title: 'PR session: #7 Fix it', name: null, outside: false, detail: 'Running · up 2 h 1 min · CPU 3% · 9a26c320 · ~/pr-review-worktrees/app-7 · fix-it', href: '?pr=acme%2Fapp%237', resume: `cd '/home/matan/pr-review-worktrees/app-7' && claude --resume ${ID}` })
+    expect(line).toEqual({ title: 'Claude on the pull request: #7 Fix it', name: null, outside: false, detail: 'Running · open for 2 h 1 min · CPU 3% · 9a26c320 · ~/pr-review-worktrees/app-7 · fix-it', href: '?pr=acme%2Fapp%237', resume: `cd '/home/matan/pr-review-worktrees/app-7' && claude --resume ${ID}` })
   })
 
   it('names the project of an app session by the name it is known by', () => {
-    const line = sessionLine({ pid: 5, sessionId: null, folder: null, branch: null, state: 'unknown', upSeconds: null, lastAt: null, cpu: null, app: { what: 'Build session', title: 'ancr-1-s1', ticket: 'ANCR-1', href: '?project=ANCR-1' } }, now, () => 'Bulk access')
-    expect(line.title).toBe('Build session: Bulk access › ancr-1-s1')
+    const line = sessionLine({ pid: 5, sessionId: null, folder: null, branch: null, state: 'unknown', upSeconds: null, lastAt: null, cpu: null, app: { what: 'Claude builds', title: 'ancr-1-s1', ticket: 'ANCR-1', href: '?project=ANCR-1' } }, now, () => 'Bulk access')
+    expect(line.title).toBe('Claude builds: Bulk access › ancr-1-s1')
   })
 
   it('shows a session outside the app plainly, with its folder, and no link', () => {
     const line = sessionLine({ pid: 5, sessionId: null, folder: '/Users/matan/Desktop/notes', branch: null, state: 'idle', upSeconds: 3 * 86400, lastAt: '2026-12-18T09:30:00Z', cpu: 0, app: null }, now)
-    expect(line).toEqual({ title: 'Outside the app', name: null, outside: true, detail: 'Idle for 30 min · up 3 days · ~/Desktop/notes', href: null, resume: null })
+    expect(line).toEqual({ title: 'Not started by this app', name: null, outside: true, detail: 'Idle for 30 min · open for 3 days · ~/Desktop/notes', href: null, resume: null })
   })
 
   it('says the folder is unknown when the machine could not tell', () => {
-    expect(sessionLine({ pid: 5, sessionId: null, folder: null, branch: null, state: 'unknown', upSeconds: 40, lastAt: null, cpu: null, app: null }, now).detail).toBe('up 40 s · folder unknown')
+    expect(sessionLine({ pid: 5, sessionId: null, folder: null, branch: null, state: 'unknown', upSeconds: 40, lastAt: null, cpu: null, app: null }, now).detail).toBe('open for 40 s · folder unknown')
   })
 })
 
@@ -126,8 +126,8 @@ describe('the name and the resume command of a session', () => {
 describe('the summary on the toggle', () => {
   it('counts the sessions the app knows', () => {
     const row = (app: boolean) => ({ pid: 1, sessionId: null, folder: null, branch: null, state: 'idle' as const, upSeconds: null, lastAt: null, cpu: null, app: app ? { what: 'x', title: 'y', ticket: null, href: '?' } : null })
-    expect(sessionsSummary([row(true), row(false), row(true)])).toBe('3 Claude sessions, 2 from the app')
-    expect(sessionsSummary([row(false)])).toBe('1 Claude session, none from the app')
-    expect(sessionsSummary([row(true)])).toBe('1 Claude session, from the app')
+    expect(sessionsSummary([row(true), row(false), row(true)])).toBe('3 Claude conversations, 2 from the app')
+    expect(sessionsSummary([row(false)])).toBe('1 Claude conversation, none from the app')
+    expect(sessionsSummary([row(true)])).toBe('1 Claude conversation, from the app')
   })
 })

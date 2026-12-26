@@ -52,7 +52,7 @@ export const readItems = (world: World): Items => {
   const questionsOfItem = (id: string) => openQuestions.filter((question) => itemOfQuestion(question) === id)
   const withQuestion = (id: string, next: NextMove): NextMove => {
     const [question] = questionsOfItem(id)
-    return question ? { who: 'you', tone: 'you', text: "Next: you, answer the lead's question", sub: question.text, action: { label: 'Answer', do: 'question', data: { question: question.id } }, more: [] } : next
+    return question ? { who: 'you', tone: 'you', text: 'Next: you, answer Claude’s question', sub: question.text, action: { label: 'Answer', do: 'question', data: { question: question.id } }, more: [] } : next
   }
 
   const bugPartsOf = (known: KnownItem): BugParts | null => {
@@ -73,7 +73,7 @@ export const readItems = (world: World): Items => {
       return known.ticket ? { ...parts, stage: 'understand', candidate: { who: 'app', stage: 'understand', urgency: 1, what: `read ${known.ticket} from Linear`, sub: 'the ticket was just created' } } : parts
     }
     const alert = world.alerts.find((candidate) => alertMatches(candidate.link, known))
-    return alert ? { stage: 'understand', candidate: { who: alert.handled ? 'others' : 'you', stage: 'understand', urgency: 2, what: alert.handled ? 'somebody looks at it in Slack' : 'look into it', at: alert.at, action: { label: 'Investigate', do: 'start' }, more: [{ label: 'Open the alert', do: 'open', href: alert.link }, { label: 'Not a bug', do: 'not-a-bug' }] }, finding: null, prs: [], finished: false } : null
+    return alert ? { stage: 'understand', candidate: { who: alert.handled ? 'others' : 'you', stage: 'understand', urgency: 2, what: alert.handled ? 'somebody looks at it in Slack' : 'look into it', at: alert.at, action: { label: 'Look into it', do: 'start' }, more: [{ label: 'Open the alert', do: 'open', href: alert.link }, { label: 'Not a bug', do: 'not-a-bug' }] }, finding: null, prs: [], finished: false } : null
   }
 
   const bugTicketOf = (known: KnownItem) => {
@@ -179,7 +179,7 @@ export const readItems = (world: World): Items => {
     if (last && (last.state === 'queued' || last.state === 'running')) return end(last.kind === 'build' ? 'build' : 'understand', { who: 'app', stage: last.kind === 'build' ? 'build' : 'understand', urgency: 1, what: last.kind === 'build' ? 'build it' : 'look into it', at: last.startedAt ?? last.createdAt, action: { label: 'Watch', do: 'watch', data: { job: last.id } } })
     // A closed PR built nothing, so the request is open again.
     if (Number.isFinite(number) && stateOfPr(world, number) !== 'closed') return prTask(end, number)
-    if (last?.state === 'failed' && !last.seen) return end('understand', { who: 'you', stage: 'understand', urgency: 1, tone: 'stopped', what: 'try again: the last run stopped', action: { label: 'Try again', do: 'retry', data: { job: last.id } } })
+    if (last?.state === 'failed' && !last.seen) return end('understand', { who: 'you', stage: 'understand', urgency: 1, tone: 'stopped', what: 'try again: Claude stopped before the end', action: { label: 'Try again', do: 'retry', data: { job: last.id } } })
     if (item.waitingSince) return end('decide', { who: 'others', stage: 'decide', urgency: 2, what: 'a reply in the Slack thread', at: item.waitingSince })
     if (item.research) return end('decide', { who: 'you', stage: 'decide', urgency: 1, what: 'decide: build it or not', sub: 'the research is ready', at: item.researchedAt, action: { label: 'Build it', do: 'build' }, more: [{ label: 'Not now', do: 'not-a-bug' }] })
     return end('understand', { who: 'you', stage: 'understand', urgency: 2, what: 'look into it', sub: item.status === 'undecided' ? 'product has not settled it' : '', at: item.updatedAt, action: { label: 'Look into it', do: 'look-into' }, more: [{ label: 'Build it', do: 'build' }] })
@@ -207,7 +207,7 @@ export const readItems = (world: World): Items => {
     if (findingId) {
       const [, , jobId, index] = findingId.split(':')
       const job = world.jobs.find((candidate) => candidate.id === jobId)
-      return (job && findingsOf(world, job)[Number(index)]?.bug.title) || 'A bug from the dev test'
+      return (job && findingsOf(world, job)[Number(index)]?.bug.title) || 'A bug from the test on demo'
     }
     const alert = world.alerts.find((candidate) => alertMatches(candidate.link, known))
     return alert?.title ?? known.ticket ?? known.id
@@ -271,7 +271,7 @@ export const readItems = (world: World): Items => {
       waitingOn: parts.candidate?.who === 'others' ? [parts.candidate.person ?? parts.candidate.what] : [],
       title: titleOfKnown(known),
       updatedAt: item?.updatedAt ?? parts.finding?.at ?? (known.ticket && known.project ? (world.automation[known.project]?.known[known.ticket]?.firstSeenAt ?? null) : (alert?.at ?? null)),
-      source: channel ? `from Slack ${channel}` : item?.kind === 'alert' ? 'from Slack' : known.id.startsWith('bug:dt:') ? 'from the dev test' : null,
+      source: channel ? `from Slack ${channel}` : item?.kind === 'alert' ? 'from Slack' : known.id.startsWith('bug:dt:') ? 'from the test on demo' : null,
       ...(alert?.escalation || item?.alertFrom?.escalation ? { escalation: true as const } : {}),
       error: null,
       prCount: parts.prs.length,

@@ -6,9 +6,9 @@ const plan = (parts = [part()], sessions: string[] = []): MovePlan => ({ from: {
 
 describe('what a move brings along', () => {
   it.each([
-    [part(), 'The branch as it is on GitHub. What was not pushed is redone.'],
-    [part({ id: 'work:w-1', isPushed: false }), 'Nothing was pushed. Claude redoes this part, starting from master.'],
-    [part({ id: 'session:ancr-1-s4', isPushed: false }), 'Nothing was pushed. Ask the lead to build this part again.'],
+    [part(), 'The branch as it is on GitHub. Claude does again what was not pushed.'],
+    [part({ id: 'work:w-1', isPushed: false }), 'Nothing was pushed. Claude does this part again, starting from master.'],
+    [part({ id: 'session:ancr-1-s4', isPushed: false }), 'Nothing was pushed. Ask Claude to build this part again.'],
     [part({ isPushed: null }), 'GitHub could not be asked what was pushed. Nothing is moved until it answers.'],
   ])('%#', (given, text) => expect(comesBack(given)).toBe(text))
 })
@@ -16,7 +16,7 @@ describe('what a move brings along', () => {
 describe('what stays behind', () => {
   it('says that what was not pushed is redone, and that waiting keeps it', () => {
     const lines = staysBehind(plan([part()], ['ancr-1-s4']))
-    expect(lines[0]).toBe('Everything that was not pushed to GitHub. It is redone on the new machine. If you want to keep it, wait until homebox is back.')
+    expect(lines[0]).toBe('Everything that was not pushed to GitHub. Claude does it again on the new machine. If you want to keep it, wait until homebox is back.')
     expect(lines[2]).toContain('ancr-1-s4')
     expect(lines.at(-1)).toContain('Nothing is deleted on homebox')
   })

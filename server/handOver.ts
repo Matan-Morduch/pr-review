@@ -53,8 +53,8 @@ const sendDm = async (workId: string, to: string, text: string): Promise<string>
   await whenDone(key)
   const run = currentRun(key)
   const answer = parseJobResult(run?.result ?? '')
-  if (run?.status !== 'done' || typeof answer?.sent !== 'string' || !answer.sent) throw new Error(typeof answer?.why === 'string' && answer.why ? answer.why : 'Claude did not say that it was sent. Look in Slack before you retry')
-  events.note({ type: 'slack.sent', by: 'you', where: 'slack', text: `DM sent to ${to}`, item: markOf(workId), url: /^https:\/\//.test(answer.sent) ? answer.sent : undefined })
+  if (run?.status !== 'done' || typeof answer?.sent !== 'string' || !answer.sent) throw new Error(typeof answer?.why === 'string' && answer.why ? answer.why : 'Claude did not say that it was sent. Look in Slack before you try again')
+  events.note({ type: 'slack.sent', by: 'you', where: 'slack', text: `Slack message sent to ${to}`, item: markOf(workId), url: /^https:\/\//.test(answer.sent) ? answer.sent : undefined })
   return 'sent'
 }
 

@@ -16,13 +16,13 @@ const check = (pr: string, fixed: boolean | null, over: Partial<Job> = {}) => jo
 
 describe('candidatesOf', () => {
   it('investigates an open bug nobody looked at yet', () => {
-    expect(keys({ bugs: [bug('ANCR-9'), bug('ANCR-8', { prs: [5] }), bug('ANCR-7', { stateType: 'completed', state: 'Done' }), bug('ANCR-6', { state: 'In Progress' })] })).toEqual(['investigate Investigate ANCR-9'])
+    expect(keys({ bugs: [bug('ANCR-9'), bug('ANCR-8', { prs: [5] }), bug('ANCR-7', { stateType: 'completed', state: 'Done' }), bug('ANCR-6', { state: 'In Progress' })] })).toEqual(['investigate Look into ANCR-9'])
     expect(keys({ bugs: [bug('ANCR-9')], jobs: [job('investigate', 'ANCR-9', { state: 'running' })] })).toEqual([])
   })
 
   it('offers the fix or the hand-over after a confident finding, and drops it when someone else did it', () => {
     const found = job('investigate', 'ANCR-9', sure('backend'))
-    expect(keys({ bugs: [bug('ANCR-9')], jobs: [found] })).toEqual(['fix Open a draft fix PR for ANCR-9'])
+    expect(keys({ bugs: [bug('ANCR-9')], jobs: [found] })).toEqual(['fix Open a draft PR that fixes ANCR-9'])
     expect(keys({ bugs: [bug('ANCR-9')], jobs: [job('investigate', 'ANCR-9', sure('frontend'))] })).toEqual(['handover Hand ANCR-9 over to Dana'])
     expect(keys({ bugs: [bug('ANCR-9', { prs: [3] })], jobs: [found] })).toEqual([])
     expect(keys({ bugs: [bug('ANCR-9', { state: 'Ready for QA', stateType: 'started' })], jobs: [found] })).toEqual([])
@@ -38,8 +38,8 @@ describe('candidatesOf', () => {
 
   it('goes on after Ticket + fix as a chain, and after a plain backend ticket as a fix', () => {
     const chain = job('ticket', 'Wrong sum', { by: 'you', input: { then: 'fix', area: 'backend' }, result: { id: 'ANCR-9' } })
-    expect(keys({ jobs: [chain] })).toEqual(['ticket-fix Open a draft fix PR for ANCR-9'])
-    expect(keys({ jobs: [job('ticket', 'Wrong sum', { input: { area: 'backend' }, result: { id: 'ANCR-9' } })] })).toEqual(['fix Open a draft fix PR for ANCR-9'])
+    expect(keys({ jobs: [chain] })).toEqual(['ticket-fix Open a draft PR that fixes ANCR-9'])
+    expect(keys({ jobs: [job('ticket', 'Wrong sum', { input: { area: 'backend' }, result: { id: 'ANCR-9' } })] })).toEqual(['fix Open a draft PR that fixes ANCR-9'])
   })
 
   it('checks a fix once it is on demo, or offers the check when the app may not watch', () => {
@@ -112,7 +112,7 @@ describe('the check of the whole feature', () => {
   const feature = (over: Partial<ProjectFacts> = {}) => candidatesOf(facts({ featureDone: done, ...over })).filter((candidate) => candidate.action === 'feature-check')
 
   it('starts the same dev test as Run… once every PR is merged and the plan is done', () => {
-    expect(feature()).toEqual([expect.objectContaining({ key: `feature-check:ANCR-1:${done.at}`, title: 'Check the whole feature on demo', why: 'all 7 PRs merged', doing: { type: 'job', request: { kind: 'devtest', subject: 'ANCR-1', input: {} } } })])
+    expect(feature()).toEqual([expect.objectContaining({ key: `feature-check:ANCR-1:${done.at}`, title: 'Test the whole feature on demo', why: 'all 7 PRs merged', doing: { type: 'job', request: { kind: 'devtest', subject: 'ANCR-1', input: {} } } })])
     expect(feature({ featureDone: null })).toEqual([])
     expect(candidatesOf(facts()).filter((candidate) => candidate.action === 'feature-check')).toEqual([])
   })
@@ -142,6 +142,6 @@ describe('the check of the whole feature', () => {
     expect(planOf(found, context()).propose).toHaveLength(1)
     expect(planOf(found, context({}, { policy: { on: false, levels: newLevels() } })).skip).toEqual([{ candidate: found[0], why: 'off' }])
     expect(planOf(found, context({ 'feature-check': 'self' })).run).toHaveLength(1)
-    expect(previewText(planOf(found, context({ 'feature-check': 'self' })))).toBe('starts 1 check of the whole feature now')
+    expect(previewText(planOf(found, context({ 'feature-check': 'self' })))).toBe('starts 1 test of the whole feature now')
   })
 })

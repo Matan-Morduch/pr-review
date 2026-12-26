@@ -27,7 +27,7 @@ export const jobWrite = ({ kind, state, subject, result, stopped }: Finished): J
     case 'ticket':
       return text(result.id) && result.existed !== true ? { where: 'linear', url: https(result.url), wrote: [`Created ${text(result.id)}`, !/^[A-Z][A-Z0-9]*-\d+$/.test(subject) && subject].filter(Boolean).join(' · ') } : {}
     case 'handover':
-      return result.done === true ? { where: 'slack', wrote: `Handed ${subject} over` } : {}
+      return result.done === true ? { where: 'slack', wrote: `Handed ${subject} to a teammate` } : {}
     case 'comment':
       return result.done === true ? { where: 'linear', wrote: `Commented on ${subject}` } : {}
     case 'ask': {

@@ -81,5 +81,5 @@ describe('missedTimers', () => {
     ['never ticked yet, but just started', timer({ startedAt: ago(1000), lastAt: null }), 0],
   ])('%s', (_name, given, missed) => expect(missedTimers([given], NOW)[0]?.missed ?? 0).toBe(missed))
 
-  it('says it in words', () => expect(missedText(missedTimers([timer({ lastAt: ago(3 * 60_000) })], NOW)[0])).toBe('Jobs timer missed 3 ticks'))
+  it('says it in words', () => expect(missedText(missedTimers([timer({ lastAt: ago(3 * 60_000) })], NOW)[0])).toBe('This work of the app stopped: Jobs'))
 })

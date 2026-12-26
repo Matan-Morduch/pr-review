@@ -64,7 +64,7 @@ const TicketGist = ({ id, readAll }: { id: string; readAll: () => void }) => {
   return (
     <>
       <b>The ticket</b>
-      {gist.text ? <MarkdownDoc text={gist.text} /> : <p className="sf-muted">{gist.more ? 'Only notes for agents.' : 'The ticket has no description.'}</p>}
+      {gist.text ? <MarkdownDoc text={gist.text} /> : <p className="sf-muted">{gist.more ? 'Only notes for Claude.' : 'The ticket has no description.'}</p>}
       <div className="sf-gist-actions">
         {(gist.more || comments > 0) && (
           <Btn look="ghost" onClick={readAll}>
@@ -139,7 +139,7 @@ const Check = ({ work }: { work: WorkView }) => {
     <>
       <p className="sf-muted">Compared {timeAgo(check.at)}. Nothing was changed.</p>
       {check.status === 'agree' && <p>The spec and the design agree.</p>}
-      {check.status === 'error' && <p>The last comparison failed. Run it again from ⋯ Run….</p>}
+      {check.status === 'error' && <p>The last comparison failed. Run it again: ⋯, then Run….</p>}
       <ul className="sf-group">
         {check.differences.map((difference) => (
           <Row key={`${difference.where}${difference.spec}`} tone="you" title={difference.where} detail={`The spec says ${difference.spec}; the design shows ${difference.design}. ${difference.suggestion}`} />

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { HubPr, HubProject, HubTicket, PrStatus } from '../../hub/hub'
 import { prRef } from '../../hub/favorites'
-import { placedUnder, cutSection, findProjects, firstFound, isOpen, mergedText, needsOf, prSaid, projectOfCurrent, readView, saidOfPrs, sectionOf, sideProject, sideTitle, topProjects, type Tree, treeOf, withInboxProjects } from './sideProjects'
+import { placedUnder, cutSection, findProjects, firstFound, isOpen, mergedText, needsOf, prSaid, projectWord, prWord, projectOfCurrent, readView, saidOfPrs, sectionOf, sideProject, sideTitle, topProjects, type Tree, treeOf, withInboxProjects } from './sideProjects'
 
 const REPO = 'anchor-g/mono'
 const pr = (number: number, over: Partial<HubPr> = {}): HubPr => ({ repo: REPO, number, title: `Part ${number}`, url: '', author: 'alex', state: 'open', draft: false, baseRef: '', headRef: '', headSha: '', additions: 1, deletions: 1, mergedAt: null, tickets: [], parent: null, status: 'ready', detail: '', behindParent: false, hasSession: false, ...over })
@@ -57,6 +57,18 @@ describe('what a project needs', () => {
     expect(sideProject(project('A', 'a', [pr(1, { behindParent: true })]), { blocked: 0, fresh: 2 }).tone).toBe('stopped')
     expect(sideProject(project('A', 'a', [merged(1), merged(2)])).words).toBe('all pull requests merged')
     expect(sideProject(finished('A', 'a')).words).toBe('finished')
+  })
+
+  it('a coloured mark has a short word, unless the count beside it says it already', () => {
+    expect(projectWord(sideProject(projects[0], { blocked: 1, fresh: 0 }))).toBe('')
+    expect(projectWord(sideProject(project('A', 'a', [pr(1)]), { blocked: 0, fresh: 2 }))).toBe('new')
+    expect(projectWord(sideProject(project('A', 'a', [pr(1, { behindParent: true })])))).toBe('update')
+    expect(projectWord(sideProject(finished('A', 'a')))).toBe('done')
+    expect(prWord(pr(1, { behindParent: true }), none)).toBe('needs an update')
+    expect(prWord(pr(1, { status: 'waiting' }), none)).toBe('')
+    const queued = pr(10, { status: 'queued' })
+    expect(prWord(queued, none)).toBe('merging')
+    expect(prWord(queued, saidOfPrs({ blocked: [row('A-1', 10, { tone: 'stopped', what: 'Merge stopped' })], fresh: [] }))).toBe('stopped')
   })
 
   it('a closed PR is in no count', () => {

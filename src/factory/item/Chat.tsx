@@ -12,6 +12,7 @@ import { formatDuration, useElapsed } from '../../lib/duration'
 import { timeAgo } from '../../lib/time'
 import { useRunStream } from '../../review/useClaudeRun'
 import { sharedThread } from '../../work/lead'
+import { STEP_LABEL_THEN } from '../savedWords'
 import { IDEA_OPENING, STEP_LABEL } from '../../work/work'
 import type { SessionHealth } from '../itemTimeline'
 import { readable } from '../runText'
@@ -48,7 +49,7 @@ interface Line {
 }
 
 // What the app asked for by itself is not something you said.
-const STEPS = new Set(Object.values(STEP_LABEL))
+const STEPS = new Set([...Object.values(STEP_LABEL), ...Object.values(STEP_LABEL_THEN)])
 
 const linesOf = (chat: ItemChat, work: WorkView | null, project: OrchestratorView | null, jobs: JobView[]): Line[] => {
   if (chat.via === 'bug') return chatOf(chat.bug ?? '', jobs).flatMap((turn): Line[] => [{ id: `${turn.id}:q`, me: true, text: turn.question, at: turn.at }, ...(turn.answer === null ? [] : [{ id: `${turn.id}:a`, me: false, text: turn.answer, at: turn.at, failed: turn.state === 'failed' }])])
@@ -153,7 +154,7 @@ export const Chat = ({ chat, ticket, work, jobs, wide, setWide, reload, focus, r
     if (draft.trim()) void go()
   }
   const health = chat.health
-  const place = [chat.machine, health?.percent != null ? `context ${health.percent}%` : '', health ? sessionAge(health.since) : ''].filter(Boolean)
+  const place = [chat.machine, health?.percent != null ? `memory ${health.percent}% full` : '', health ? sessionAge(health.since) : ''].filter(Boolean)
   const shown = whole ? all : all.slice(-LATEST)
   const last = all.at(-1)
   // You asked to read it, so the last message comes into view. Nothing else moves the page.
@@ -168,10 +169,10 @@ export const Chat = ({ chat, ticket, work, jobs, wide, setWide, reload, focus, r
       {!wide && <PaneResizer pane="chat" />}
       <header>
         <span className="sf-chat-who" title={[who.title, ...place].join(' · ')}>
-          {[who.role, ...place].join(' · ')}
+          {[who.project ? 'Claude on the project' : 'Claude', ...place].join(' · ')}
         </span>
         {chat.via === 'project' && lines.length > 0 && !running && (
-          <Btn look="ghost" title="Forgets this conversation. The next message starts a new session." onClick={() => guarded(() => resetOrchestrator(chat.project ?? ''))}>
+          <Btn look="ghost" title="Claude forgets this conversation. Your next message starts a new one." onClick={() => guarded(() => resetOrchestrator(chat.project ?? ''))}>
             New conversation
           </Btn>
         )}
@@ -184,8 +185,8 @@ export const Chat = ({ chat, ticket, work, jobs, wide, setWide, reload, focus, r
       </header>
       {health?.full && canRefresh && (
         <div className="sf-chat-note">
-          <span>This session is {health.percent}% full.</span>
-          <Btn onClick={() => guarded(() => startFreshLead(chat.work ?? ''))}>Start a fresh lead</Btn>
+          <span>Claude’s memory is {health.percent}% full.</span>
+          <Btn onClick={() => guarded(() => startFreshLead(chat.work ?? ''))}>Start a new conversation</Btn>
         </div>
       )}
       <ol ref={list} aria-label="Conversation">
@@ -199,7 +200,7 @@ export const Chat = ({ chat, ticket, work, jobs, wide, setWide, reload, focus, r
         )}
         {shown.map((line) => (
           <li key={line.id} className={[line.me && !line.app ? (STEPS.has(line.text) ? 'sf-step' : 'me') : '', line.failed ? 'failed' : ''].filter(Boolean).join(' ')} title={timeAgo(line.at)}>
-            {line.side && <small>side question · </small>}
+            {line.side && <small>asked now · </small>}
             {line.app && <small>the app · </small>}
             {line.me && !line.app ? line.text : <MarkdownDoc text={spoken(line.text)} />}
             {!line.me && sinceThen(line.text, line.at, rows) && <p className="sf-chat-since">{sinceThen(line.text, line.at, rows)}</p>}
@@ -238,11 +239,11 @@ export const Chat = ({ chat, ticket, work, jobs, wide, setWide, reload, focus, r
           event.preventDefault()
         }}
       >
-        <textarea ref={box} value={draft} onChange={(event) => setDraft(event.target.value)} aria-label="Message" placeholder={chat.via === 'lead' || chat.via === 'project' ? 'Message the lead…' : 'Message Claude…'} onKeyDown={onKey} />
+        <textarea ref={box} value={draft} onChange={(event) => setDraft(event.target.value)} aria-label="Message" placeholder={chat.via === 'lead' || chat.via === 'project' ? 'Message Claude on the project…' : 'Message Claude…'} onKeyDown={onKey} />
         <div className="sf-card-actions">
           {btw && (
             <Btn disabled={!draft.trim()} title={`${BTW_TITLE}${keyHint('askNow')}`} onClick={ask}>
-              Btw
+              Ask now
             </Btn>
           )}
           <Btn disabled={!draft.trim()} title={`Send${keyHint('send')}`} onClick={send}>

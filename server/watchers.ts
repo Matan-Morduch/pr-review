@@ -36,7 +36,7 @@ registerTimer({
   },
 })
 
-registerTimer({ name: 'herdr-watch', label: 'Agents on the machines', everyMs: HERDR_MS, safety: 'outward', run: () => (somebodyLooks() ? keepHerdrAgents() : undefined) })
+registerTimer({ name: 'herdr-watch', label: 'Claude in terminals on the machines', everyMs: HERDR_MS, safety: 'outward', run: () => (somebodyLooks() ? keepHerdrAgents() : undefined) })
 
 let snoozeAt = Date.now()
 registerTimer({
@@ -56,7 +56,7 @@ registerTimer({
 let lastInbox = ''
 registerTimer({
   name: 'inbox-watch',
-  label: 'Inbox',
+  label: 'Work',
   everyMs: INBOX_MS,
   safety: 'outward',
   run: async () => {

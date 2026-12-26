@@ -89,7 +89,7 @@ const checkRow = (job: Job): Pick<TimelineRow, 'text' | 'detail'> | null => {
   if (job.kind !== 'verify' || job.state !== 'done' || typeof job.result?.fixed !== 'boolean') return null
   const detail = typeof job.result.detail === 'string' ? job.result.detail : ''
   const failed = failedCases(job)
-  return job.result.fixed ? { text: 'Check on demo passed', detail } : { text: 'Check on demo failed', detail: [detail, failed && `failing case: ${failed}`].filter(Boolean).join(' · ') }
+  return job.result.fixed ? { text: 'Check on demo passed', detail } : { text: 'Check on demo failed', detail: [detail, failed && `what failed: ${failed}`].filter(Boolean).join(' · ') }
 }
 
 const jobRow = (job: Job): TimelineRow => {
@@ -121,10 +121,10 @@ const workRows = (item: WorkItem): TimelineRow[] => {
   const answered = new Map<string, number>()
   for (const answer of [...item.answers, ...item.planDecisions.answers, ...item.ideaDecisions.answers]) if (answer.sentAt) answered.set(answer.sentAt, (answered.get(answer.sentAt) ?? 0) + 1)
   return [
-    { id: `made:${item.id}`, at: item.createdAt, tone: 'done', text: item.kind === 'idea' || wasIdea ? 'Idea started' : item.kind === 'alert' ? 'Investigation opened from the alert' : item.kind === 'task' ? 'Task started' : 'Started', by: 'you' },
+    { id: `made:${item.id}`, at: item.createdAt, tone: 'done', text: item.kind === 'idea' || wasIdea ? 'Idea started' : item.kind === 'alert' ? 'Opened from the alert' : item.kind === 'task' ? 'Task started' : 'Started', by: 'you' },
     ...steps,
     ...running,
-    ...[...answered].map(([at, count]): TimelineRow => ({ id: `answers:${at}`, at, tone: 'done', text: `${count} decision card${count === 1 ? '' : 's'} answered`, by: 'you' })),
+    ...[...answered].map(([at, count]): TimelineRow => ({ id: `answers:${at}`, at, tone: 'done', text: `${count} question${count === 1 ? '' : 's'} settled`, by: 'you' })),
     ...(item.check ? [{ id: `check:${item.check.at}`, at: item.check.at, tone: item.check.status === 'agree' ? ('done' as const) : ('you' as const), text: item.check.status === 'agree' ? 'Spec check · no differences' : item.check.status === 'differs' ? `Spec check · ${item.check.differences.length} differences` : 'Spec check could not be read', by: 'app' as const }] : []),
     ...(item.replySentAt ? [{ id: `reply:${item.replySentAt}`, at: item.replySentAt, tone: 'done' as const, text: 'Replied in the alert thread', by: 'you' as const }] : []),
     ...(item.closed ? [{ id: `closed:${item.closed.at}`, at: item.closed.at, tone: 'done' as const, text: 'Closed', detail: item.closed.canceled.length > 0 ? `canceled ${item.closed.canceled.join(', ')}` : undefined, by: 'you' as const }] : []),
@@ -196,10 +196,10 @@ export const timelineOf = (world: World, view: ItemDetail, events: readonly Even
   const known = new Set(said.map((row) => `${minute(row.at)} ${row.text}`))
   const logged = log.filter((entry) => worthShowing(entry) && isMine({ ticket: entry.ticket, text: entry.text })).filter((entry) => ![-1, 0, 1].some((off) => known.has(`${minute(entry.at) + off} ${entry.text}`)))
   const loggedRows = logged.map((entry, index): TimelineRow => ({ id: `log:${entry.at}:${index}`, at: entry.at, tone: 'done', text: entry.text, by: 'app', ...(entry.url ? { action: openLink(entry.url) } : {}) }))
-  const outside: TimelineRow[] = view.source === 'started outside the app' ? [{ id: 'outside', at: prs.map((pr) => pr.mergedAt ?? '').filter(Boolean).sort()[0] ?? new Date(0).toISOString(), tone: 'done', text: `Tracked from ${rows.length} PR${rows.length === 1 ? '' : 's'}`, detail: 'started outside the app, so there was no Understand run', by: 'you' }] : []
+  const outside: TimelineRow[] = view.source === 'started outside the app' ? [{ id: 'outside', at: prs.map((pr) => pr.mergedAt ?? '').filter(Boolean).sort()[0] ?? new Date(0).toISOString(), tone: 'done', text: `Added from ${rows.length} PR${rows.length === 1 ? '' : 's'}`, detail: 'started outside the app, so Claude did not read the ticket first', by: 'you' }] : []
   // A skip you pressed is an event of its own; Off skips it with nobody's click, so the history says it here.
   const skip = view.demoCheck?.skipped
-  const skipped: TimelineRow[] = skip?.by === 'setting' ? [{ id: `skipped:${view.id}`, at: skip.at, tone: 'done', text: 'Verify skipped: the demo check is Off', ...(skip.why ? { detail: skip.why } : {}), by: 'app' }] : []
+  const skipped: TimelineRow[] = skip?.by === 'setting' ? [{ id: `skipped:${view.id}`, at: skip.at, tone: 'done', text: 'Verify skipped: the test on demo is Off', ...(skip.why ? { detail: skip.why } : {}), by: 'app' }] : []
   const all = [...(item ? workRows(item) : []), ...skipped, ...jobs.map(jobRow), ...merges.filter((row) => ![...said, ...loggedRows].some((other) => tellsMerge(other.text, row.text))), ...rollouts, ...waits, ...said, ...loggedRows, ...outside]
   return withoutTwins(all.sort((left, right) => right.at.localeCompare(left.at)))
 }

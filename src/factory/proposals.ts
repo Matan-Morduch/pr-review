@@ -70,17 +70,17 @@ export interface ProposalCard {
 }
 
 const MANY: Partial<Record<ActionId, (count: number) => string>> = {
-  investigate: (count) => `Investigate ${count} bugs`,
+  investigate: (count) => `Look into ${count} bugs`,
   'check-demo': (count) => `Check ${count} fixes on demo`,
-  fix: (count) => `Open ${count} draft fix PRs`,
+  fix: (count) => `Open ${count} draft PRs with a fix`,
   ticket: (count) => `Create ${count} tickets`,
   handover: (count) => `Hand ${count} bugs over`,
   move: (count) => `Move ${count} tickets`,
-  'ticket-fix': (count) => `Open ${count} draft fix PRs`,
+  'ticket-fix': (count) => `Open ${count} draft PRs with a fix`,
   'next-slices': (count) => `Start the next part of ${count} plans`,
 }
 
-const ONE: Partial<Record<ActionId, string>> = { investigate: 'Investigate', 'check-demo': 'Check on demo', 'feature-check': 'Check on demo', fix: 'Open the draft PR', ticket: 'Create the ticket', handover: 'Hand over', move: 'Move it', 'ticket-fix': 'Open the draft PR', 'next-slices': 'Start' }
+const ONE: Partial<Record<ActionId, string>> = { investigate: 'Look into it', 'check-demo': 'Check on demo', 'feature-check': 'Check on demo', fix: 'Open the draft PR', ticket: 'Create the ticket', handover: 'Hand over', move: 'Move it', 'ticket-fix': 'Open the draft PR', 'next-slices': 'Start' }
 
 const kindOf = ({ doing }: Proposal) => (doing.type === 'job' ? doing.request.kind : doing.type)
 const isRevert = (proposal: Proposal) => kindOf(proposal) === 'revert'

@@ -10,7 +10,7 @@ describe('why an ssh check failed', () => {
   })
 
   it('says since when a reboot is stuck and what to do', () => {
-    expect(stuckRebootText('homebox', new Date('2026-12-10T04:31:00Z'))).toBe('homebox started a reboot and has not finished it since 04:31 UTC, so it refuses every login. Power-cycle it.')
+    expect(stuckRebootText('homebox', new Date('2026-12-10T04:31:00Z'))).toBe('homebox started a reboot and has not finished it since 04:31 UTC, so it refuses every login. Turn it off and on again.')
   })
 })
 

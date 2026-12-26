@@ -198,7 +198,7 @@ const viewOf = async (item: WorkItem, known?: Machine[], channels?: StoredAlertC
     warning: !main
       ? `The machine ${item.machine} is no longer in Settings → Connections.`
       : needsTeam && !team
-        ? 'This work has a design canvas, and no team-account machine is set up to read it. Add one in Settings → Connections.'
+        ? 'This work has a design, and no machine with the team account is set up to read it. Add one in Settings → Connections.'
         : null,
   }
 }
@@ -250,9 +250,9 @@ export const markLeadStarted = (id: string) => change(id, (item) => ({ ...item, 
 
 export const startFreshLead = async (id: string): Promise<WorkView> => {
   requireId(id)
-  if (currentRun(runKey(id, false))?.status === 'running') throw new HttpError(409, 'Claude is working. Stop it or wait, then start a fresh lead.')
+  if (currentRun(runKey(id, false))?.status === 'running') throw new HttpError(409, 'Claude is working. Stop it or wait, then start a new conversation.')
   const item = await change(id, (current) => {
-    if (current.kind !== 'ticket' || current.slices.length === 0 || !current.sessionId) throw new HttpError(400, 'Only a split ticket has a lead to replace')
+    if (current.kind !== 'ticket' || current.slices.length === 0 || !current.sessionId) throw new HttpError(400, 'Only a feature whose plan has parts can start a new conversation')
     return { ...current, previousSessions: [...(current.previousSessions ?? []), current.sessionId], sessionId: randomUUID(), started: false, freshLead: true }
   })
   return viewOf(item)
@@ -419,15 +419,15 @@ export const updateWork = async (id: string, body: Record<string, unknown>): Pro
       next = { ...next, ticket }
     }
     if (body.atOnce !== undefined) {
-      if (!next.launch) throw new HttpError(409, 'Start the build first; then choose how many slices build at once')
+      if (!next.launch) throw new HttpError(409, 'Start the build first; then choose how many parts build at once')
       const atOnce = atOnceOf(body.atOnce, 0)
-      if (atOnce === 0) throw new HttpError(400, 'Choose 1 to 8 slices at once, or as many as fit')
+      if (atOnce === 0) throw new HttpError(400, 'Choose 1 to 8 parts at once, or as many as have room')
       next = { ...next, launch: { ...next.launch, parallel: atOnce } }
     }
     if (body.archived === true || body.archived === false) next = { ...next, archived: body.archived }
     if (body.keepSpec === true && staleAfterDesign(next)) next = { ...next, specSyncedAt: at }
     if (typeof body.stage === 'string') {
-      if (!canOpenStage(next, body.stage)) throw new HttpError(400, 'That stage opens once the slices are split')
+      if (!canOpenStage(next, body.stage)) throw new HttpError(400, 'That stage opens once the work is split into parts')
       next = { ...next, stage: body.stage }
     }
     if (body.auditAnswer !== undefined) next = answerAudit(next, body.auditAnswer)
@@ -576,7 +576,7 @@ const ensureWorktree = async (item: WorkItem, machine: Machine): Promise<string>
   if (item.worktree) return item.worktree
   const branch = branchFor(item)
   const result = await runRemoteNode<{ path?: string; error?: string }>(WORKTREE_SCRIPT, { repo: REPO, id: item.id, branch }, machine.host, 300_000)
-  if (!result.path) throw new HttpError(502, `Could not make a worktree on ${machine.name}: ${result.error ?? 'no answer'}`)
+  if (!result.path) throw new HttpError(502, `Could not make a folder for the code on ${machine.name}: ${result.error ?? 'no answer'}`)
   await change(item.id, (current) => ({ ...current, worktree: result.path ?? null, branch }))
   return result.path
 }
@@ -789,7 +789,7 @@ const wakeEach = async (): Promise<void> => {
     if (!item || waiting.length === 0 || currentRun(runKey(item.id, false))?.status === 'running') continue
     const sessions = sliceSessions(waiting, item.sessions ?? [], item.ticket)
     const found = await Promise.all(Object.entries(sessions).map(async ([slice, session]) => [slice, await branchPr(session.branch).catch(() => null)] as const))
-    const opened = Object.fromEntries(found.flatMap(([slice, pr]) => (pr ? [[slice, { state: 'done' as const, pr, note: 'draft pull request opened by its session' }]] : [])))
+    const opened = Object.fromEntries(found.flatMap(([slice, pr]) => (pr ? [[slice, { state: 'done' as const, pr, note: 'Claude opened its draft pull request' }]] : [])))
     if (Object.keys(opened).length === 0) continue
     console.log(`[pr-review] build of ${item.id}: sessions opened pull requests for ${Object.keys(opened).join(', ')}; starting the lead again`)
     const saved = await change(item.id, (current) => ({ ...current, buildMarks: mergeMarks(current.buildMarks ?? {}, opened) }))
@@ -933,10 +933,10 @@ export const runStep = async (id: string, body: Record<string, unknown>): Promis
   let resume: boolean
   if (team) {
     const links = canvasLinks(item)
-    if (links.length === 0) throw new HttpError(400, 'Add the design canvas link first')
+    if (links.length === 0) throw new HttpError(400, 'Add the link of the design first')
     const root = await runRemoteNode<{ path?: string; root?: string; error?: string }>(String.raw`${COMMON}
 finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host)
-    if (!root.root) throw new HttpError(409, `No clone of ${REPO} on ${machine.name}, so Claude cannot run there`)
+    if (!root.root) throw new HttpError(409, `The code of ${REPO} is not on ${machine.name}, so Claude cannot work there`)
     cwd = root.root
     sessionId = item.teamSessionId ?? randomUUID()
     resume = item.teamStarted
@@ -965,7 +965,7 @@ finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host
     } else {
       const access = step === 'investigate' ? accessText(await checkAccess(machine)) : ''
       const stepped = withStepContext(await promptFor(fresh, step, body, payload, access), shown, body.context)
-      shown = step === 'launch' && body.auto === true ? `The last run ended before every slice was built. Go on: ${((payload.slices as string[] | undefined) ?? []).join(' → ')}` : stepped.shown
+      shown = step === 'launch' && body.auto === true ? `Claude stopped before every part was built. Go on: ${((payload.slices as string[] | undefined) ?? []).join(' → ')}` : stepped.shown
       prompt = [intro, fresh.kind === 'ticket' ? withFeatureNotes(step, stepped.prompt) : stepped.prompt].filter(Boolean).join('\n\n')
     }
     if (fresh.kind === 'ticket' || fresh.kind === 'task') prompt = [prompt, await machinesPrompt(fresh.sessions ?? [], machine.name)].join('\n\n')
@@ -1032,7 +1032,7 @@ const promptFor = async (item: WorkItem, step: StepName, body: Record<string, un
           : wanted.length > 0
           ? ready.filter((slice) => wanted.includes(slice.id))
           : ready.slice(0, slots)
-    if (slices.length === 0) throw new HttpError(400, 'No slice is ready to start')
+    if (slices.length === 0) throw new HttpError(400, 'No part is ready to start')
     const spread = mode === 'stacked' && body.spread === true
     Object.assign(payload, { mode, parallel, slices: slices.map((slice) => slice.id), ...(spread ? { spread } : {}) })
     if (item.ticket) void trackBuildPrs(item.ticket)
@@ -1051,7 +1051,7 @@ const promptFor = async (item: WorkItem, step: StepName, body: Record<string, un
   }
   if (step === 'investigate') return investigatePrompt(access)
   if (step === 'fix') {
-    if (!item.alert) throw new HttpError(400, 'Investigate first')
+    if (!item.alert) throw new HttpError(400, 'Let Claude look into it first')
     return fixPrompt(item.alert.slug)
   }
   if (step === 'task-plan') return taskPlanPrompt()
@@ -1071,7 +1071,7 @@ const promptFor = async (item: WorkItem, step: StepName, body: Record<string, un
     if (item.replySentAt) throw new HttpError(409, 'The reply was already sent')
     return replyPrompt(item.alert.reply, thread.url)
   }
-  throw new HttpError(400, 'Unknown step')
+  throw new HttpError(400, 'The app does not know this step. Reload the page.')
 }
 
 export const stopWork = async (id: string, team: boolean): Promise<WorkView> => {
@@ -1113,7 +1113,7 @@ export const refreshAlerts = async () => {
   const { machine } = await machineFor('alert', null)
   const root = await runRemoteNode<{ root: string | null }>(String.raw`${COMMON}
 finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host)
-  if (!root.root) throw new HttpError(409, `No clone of ${REPO} on ${machine.name}, so Claude cannot run there`)
+  if (!root.root) throw new HttpError(409, `The code of ${REPO} is not on ${machine.name}, so Claude cannot work there`)
   const before = await readAlerts()
   const removed = new Set(before.removed ?? [])
   const older = olderAlerts(before.alerts, Date.now()).filter((alert) => !removed.has(alert.link))
@@ -1127,7 +1127,7 @@ export const slackRunPlace = async (): Promise<{ host: string; root: string }> =
   const { machine } = await machineFor('alert', null)
   const root = await runRemoteNode<{ root: string | null }>(String.raw`${COMMON}
 finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host)
-  if (!root.root) throw new HttpError(409, `No clone of ${REPO} on ${machine.name}, so Claude cannot run there`)
+  if (!root.root) throw new HttpError(409, `The code of ${REPO} is not on ${machine.name}, so Claude cannot work there`)
   return { host: machine.host, root: root.root }
 }
 
@@ -1232,8 +1232,8 @@ const runDailyChecks = async () => {
 }
 
 const CHECK_EVERY_MS = 10 * 60 * 1000
-registerTimer({ name: 'spec-check', label: 'Daily spec check', everyMs: CHECK_EVERY_MS, safety: 'outward', run: unlessPaused(runDailyChecks) })
-registerTimer({ name: 'alerts', label: 'Alert channels', everyMs: CHECK_EVERY_MS, safety: 'outward', run: readAlertsHourly })
+registerTimer({ name: 'spec-check', label: 'Compare the specs with the designs', everyMs: CHECK_EVERY_MS, safety: 'outward', run: unlessPaused(runDailyChecks) })
+registerTimer({ name: 'alerts', label: 'Read the alert channels', everyMs: CHECK_EVERY_MS, safety: 'outward', run: readAlertsHourly })
 
 
 const WAKE_EVERY_MS = 2 * 60 * 1000

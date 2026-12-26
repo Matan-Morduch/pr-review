@@ -5,7 +5,7 @@ import { answersOf, chosenOf, cleanAnswers, firstAnswers, inheritedFrom, questio
 describe('the questions at the start', () => {
   it('asks a project about the dev test, new bugs, checks on demo and fix PRs', () => {
     expect(questionsOf('project').map((question) => question.action)).toEqual(['feature-check', 'investigate', 'check-demo', 'fix'])
-    expect(questionsOf('project')[0].text).toBe('Dev test the whole feature on demo when all its PRs are merged?')
+    expect(questionsOf('project')[0].text).toBe('Test the whole feature on demo when all its PRs are merged?')
   })
 
   it('asks a bug only about its own fix', () => {

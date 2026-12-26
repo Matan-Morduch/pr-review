@@ -38,7 +38,7 @@ const MoveSheet = ({ of }: { of: string }) => {
   }
   if (state)
     return (
-      <Sheet title={state.finished ? `Moved to ${state.to}` : `Moving to ${state.to}…`} wide onClose={leave} actions={<Btn look="primary" onClick={leave}>{state.finished ? 'Close' : 'Go on in the background'}</Btn>}>
+      <Sheet title={state.finished ? `Moved to ${state.to}` : `Moving to ${state.to}…`} wide onClose={leave} actions={<Btn look="primary" onClick={leave}>{state.finished ? 'Close' : 'Close, it goes on by itself'}</Btn>}>
         <p className="sf-muted" role="status">
           {state.finished ? (state.total === 0 ? 'There were no files to move. Claude works there from now on.' : `${state.results.filter((result) => result.ok).length} of ${state.total} moved.`) : `${state.done} of ${state.total} moved`}
         </p>
@@ -70,7 +70,7 @@ const MoveSheet = ({ of }: { of: string }) => {
       }
     >
       <p className="sf-muted">
-        {from.name} does not answer{from.since ? ` since ${clock(from.since)}` : ''}. {data.running > 0 ? `${data.running} run${data.running === 1 ? '' : 's'} there ${data.running === 1 ? 'is' : 'are'} cut off and can start again on the new machine.` : 'You can also wait: its work goes on when it answers.'}
+        {from.name} does not answer{from.since ? ` since ${clock(from.since)}` : ''}. {data.running > 0 ? `Claude was cut off there in ${data.running} ${data.running === 1 ? 'place' : 'places'} and can start again on the new machine.` : 'You can also wait: its work goes on when it answers.'}
       </p>
       <Label>To</Label>
       <div className="sf-choices" role="radiogroup" aria-label="Machine">

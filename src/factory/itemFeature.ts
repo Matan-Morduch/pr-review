@@ -10,7 +10,7 @@ import { fixTicketOf } from '../work/work'
 import type { BarSegment, Candidate, ChildStage, ItemTone, StackRow } from './itemTypes'
 import { findingsOf, isFeatureDevtest, type ItemMarks, lastDevtest, prFactsOf, type WorkFacts, type World } from './itemWorld'
 import { buildingSlices, reopens, waitsForRoom, workCandidate } from './itemWork'
-import { prTitleParts, shortPrTitle } from '../lib/prTitle'
+import { prTitleParts, shortPrTitle, sliceWord } from '../lib/prTitle'
 import { stackGraph } from './stackGraph'
 import { featureId, workOfTicket } from './ids'
 import { CHECK_WITHIN_MS, isChecked, prHref, pullId, stageOfPr, viewOfPr } from './stage'
@@ -69,12 +69,12 @@ const prRow = (world: World, project: HubProject, pr: HubPr, slice: string | nul
   const seen = viewOfPr(pr, facts, stage)
   const view = reason !== undefined && seen.who !== 'app' ? { ...seen, who: 'you' as const, urgency: 0 as const, tone: 'stopped' as const, statusText: 'Update stopped', detail: reason, filter: 'you' as const, verb: 'resolve the stopped update of', action: { label: 'Resolve', do: 'open' as const, href: prHref(pr) } } : seen
   const named = prTitleParts(pr.title)
-  const label = slice ?? named.slice
+  const part = slice ?? named.slice
   return {
     id: pullId(pr),
     kind: 'pr',
-    label,
-    title: named.slice === label ? named.text : shortPrTitle(pr.title),
+    label: sliceWord(part),
+    title: named.slice === part ? named.text : shortPrTitle(pr.title),
     fullTitle: pr.title,
     mergedAt: pr.mergedAt,
     checked: pr.state === 'merged' && isChecked(facts, pr.mergedAt),
@@ -120,15 +120,15 @@ const SLICE_VIEW: Record<BuildRow['state'], { tone: ItemTone; text: string; who:
 
 const minutes = (ms: number) => (ms < 60 * 60_000 ? `${Math.max(1, Math.round(ms / 60_000))} min` : `${Math.round(ms / (60 * 60_000))} h`)
 
-const needsText = (needs: readonly string[]) => `waits for ${needs.join(' and ')} to open ${needs.length === 1 ? 'its PR' : 'their PRs'}`
+const needsText = (needs: readonly string[]) => `waits for ${needs.map(sliceWord).join(' and ')} to open ${needs.length === 1 ? 'its PR' : 'their PRs'}`
 
 // Why a slice that could start has not: the first reason that holds.
 export const readyWait = (item: WorkFacts, halted: World['halted']): string => {
   const atOnce = item.launch?.parallel ?? 'fit'
   const building = buildingSlices(item)
-  if (halted) return 'ready · waits: Autopilot is paused'
-  if (planBlock(item) !== null) return 'ready · waits: you approve the plan'
-  if (atOnce !== 'fit' && building.length >= atOnce) return `ready · waits: ${building.length} of ${atOnce} at once used (${building.join(', ')} building)`
+  if (halted) return 'ready · waits because Autopilot is paused'
+  if (planBlock(item) !== null) return 'ready · waits until you approve the plan'
+  if (atOnce !== 'fit' && building.length >= atOnce) return `ready · waits: ${building.length} of ${atOnce} at once are building (${building.map(sliceWord).join(', ')})`
   if (item.launch?.noRoom) return 'ready · waiting for room on a machine'
   return 'ready · starts within 2 min'
 }
@@ -143,11 +143,11 @@ const sliceRow = (row: BuildRow, all: readonly BuildRow[], item: WorkFacts, mach
   const view = isYours ? { tone: 'you' as const, text: 'Ready', who: 'you' as const } : launched ? SLICE_VIEW[noRoom || again ? 'waiting' : row.state] : { tone: 'waiting' as const, text: 'Planned', who: 'nobody' as const }
   const session = item.sessions?.findLast((candidate) => !candidate.error && candidate.name.endsWith(`-${row.slice.id.toLowerCase()}`))
   const machine = session ? machineOf(session.machine) : null
-  const waits = launched ? (needs.length > 0 ? needsText(needs) : isYours ? 'ready · the next ones start by themselves after it' : readyWait(item, halted)) : row.slice.dependsOn.length > 0 ? `needs ${row.slice.dependsOn.join(', ')}` : 'no dependencies'
+  const waits = launched ? (needs.length > 0 ? needsText(needs) : isYours ? 'ready · the next ones start by themselves after it' : readyWait(item, halted)) : row.slice.dependsOn.length > 0 ? `after ${row.slice.dependsOn.map(sliceWord).join(', ')}` : 'waits for no other part'
   return {
     id: `slice:${item.id}:${row.slice.id}`,
     kind: 'slice',
-    label: row.slice.id,
+    label: sliceWord(row.slice.id),
     title: row.slice.title,
     repo: null,
     number: null,
@@ -158,7 +158,7 @@ const sliceRow = (row: BuildRow, all: readonly BuildRow[], item: WorkFacts, mach
     statusText: view.text,
     tone: view.tone,
     filter: view.who === 'you' ? 'you' : view.tone === 'moving' ? 'claude' : 'waiting',
-    detail: noRoom ? 'ready · waiting for room on a machine' : again ? 'no session was opened for it · the app starts it again when a slot is free' : row.state === 'waiting' ? waits : (session && machine && row.state === 'session' ? `${machine} · building ${minutes(now - Date.parse(session.at))}` : [machine, row.note].filter(Boolean).join(' · ')) || (row.state === 'stopped' ? 'no session was opened for it' : 'building'),
+    detail: noRoom ? 'ready · waiting for room on a machine' : again ? 'Claude did not start on it · the app tries again when there is room' : row.state === 'waiting' ? waits : (session && machine && row.state === 'session' ? `${machine} · building ${minutes(now - Date.parse(session.at))}` : [machine, row.note].filter(Boolean).join(' · ')) || (row.state === 'stopped' ? 'Claude did not start on it' : 'building'),
     behind: false,
     draft: false,
     additions: 0,
@@ -203,13 +203,13 @@ const devtestCandidate = (world: World, project: HubProject, rows: readonly Stac
   const job = lastDevtest(world, project.ticket)
   const newest = world.jobs.findLast((candidate) => candidate.ticket === project.ticket && isFeatureDevtest(candidate))
   const done = skipped ? null : freshDone(doneOf(rows.map((row) => row.status), project), world.now)
-  if (done && newest?.stopped && newest.state === 'failed') return { who: 'you', stage: 'verify', urgency: 1, tone: 'stopped', what: 'start the dev test again: you stopped it', sub: 'The transcript is kept', at: newest.finishedAt, action: { label: 'Run…', do: 'run-menu' }, more: [{ label: 'Retry', do: 'retry', data: { job: newest.id } }] }
+  if (done && newest?.stopped && newest.state === 'failed') return { who: 'you', stage: 'verify', urgency: 1, tone: 'stopped', what: 'start the test on demo again: you stopped it', sub: 'What Claude did is kept', at: newest.finishedAt, action: { label: 'Run…', do: 'run-menu' }, more: [{ label: 'Try again', do: 'retry', data: { job: newest.id } }] }
   if (job && (job.state === 'queued' || job.state === 'running')) {
     const byAutopilot = job.action === 'feature-check'
-    const sub = [byAutopilot ? 'Autopilot started it' : '', job.state === 'queued' ? 'waiting for its turn' : 'plan, Playwright on demo, report'].filter(Boolean).join(' · ')
-    return { who: 'app', stage: 'verify', urgency: 1, what: byAutopilot ? 'check the whole feature on demo' : 'dev test the feature on demo', sub, at: job.startedAt ?? job.createdAt, action: { label: 'Watch', do: 'watch', data: { job: job.id } } }
+    const sub = [byAutopilot ? 'Autopilot started it' : '', job.state === 'queued' ? 'waiting for its turn' : 'Claude plans it, clicks through demo and writes a report'].filter(Boolean).join(' · ')
+    return { who: 'app', stage: 'verify', urgency: 1, what: 'test the whole feature on demo', sub, at: job.startedAt ?? job.createdAt, action: { label: 'Watch', do: 'watch', data: { job: job.id } } }
   }
-  if (job && !job.seen && job.state === 'failed') return { who: 'you', stage: 'verify', urgency: 1, tone: 'stopped', what: 'look at the dev test that stopped', at: job.finishedAt, action: { label: 'Run…', do: 'run-menu' } }
+  if (job && !job.seen && job.state === 'failed') return { who: 'you', stage: 'verify', urgency: 1, tone: 'stopped', what: 'look at the test on demo that stopped', at: job.finishedAt, action: { label: 'Run…', do: 'run-menu' } }
   if (job?.state === 'done') {
     const report = parseDevtest(job.result)
     const open = findingsOf(world, job).filter((finding) => finding.ticket === null && !finding.dismissed).length
@@ -217,30 +217,30 @@ const devtestCandidate = (world: World, project: HubProject, rows: readonly Stac
     const marks = (world.devtestQuestions ?? []).filter((mark) => mark.project === project.ticket)
     const questions = asked || !report ? 0 : questionCardsOf(job, report.questions, marks, world.jobs, []).filter((card) => card.state === 'open').length
     if (report && (open > 0 || (questions > 0 && !job.seen))) {
-      const what = open > 0 ? `go through ${open} bug${open === 1 ? '' : 's'} of the dev test` : `answer ${questions} question${questions === 1 ? '' : 's'} of the dev test`
+      const what = open > 0 ? `go through ${open} bug${open === 1 ? '' : 's'} the test on demo found` : `answer ${questions} question${questions === 1 ? '' : 's'} from the test on demo`
       return { who: 'you', stage: 'verify', urgency: 2, what, sub: scoreLine(report), at: job.finishedAt, action: { label: 'Open the report', do: 'report', data: { job: job.id } } }
     }
   }
   const tested = done !== null && job !== null && job.state === 'done' && (job.startedAt ?? job.createdAt) > done.at
   if (!done || tested) return null
-  return { who: 'you', stage: 'verify', urgency: 2, what: 'check the whole feature on demo', sub: `All ${done.prs} PRs merged`, at: done.at, action: { label: 'Run…', do: 'run-menu' }, more: [{ label: 'Skip the demo check', do: 'skip-check' }] }
+  return { who: 'you', stage: 'verify', urgency: 2, what: 'test the whole feature on demo', sub: `All ${done.prs} PRs merged`, at: done.at, action: { label: 'Run…', do: 'run-menu' }, more: [{ label: 'Skip the test on demo', do: 'skip-check' }] }
 }
 
-export const restackWords = (pr: string, parent: string) => `${pr} still contains ${parent}'s commits; restack to see only ${pr}'s changes`
+export const restackWords = (pr: string, parent: string) => `${pr} still shows the changes of ${parent}. Update it to see only its own`
 
 const behindCandidate = (world: World, project: HubProject, plan: FeatureParts['plan'], rows: readonly StackRow[]): Candidate | null => {
   const first = plan[0]
   if (!first) return null
   const position = rows.findIndex((row) => row.number === first.number)
-  const more = plan.length > 1 ? `${plan.length} PRs move` : ''
+  const more = plan.length > 1 ? `${plan.length} PRs are updated` : ''
   if (first.merged) {
     const short = (number: number, label: string) => rows.find((row) => row.number === number)?.label || label
-    const what = `restack ${first.label} on ${first.onto} (${first.parent} merged)`
+    const what = `update ${first.label} to ${first.onto} (${first.parent} is merged)`
     const sub = [restackWords(short(first.number, first.label), short(first.parentNumber, first.parent)), more].filter(Boolean).join(' · ')
     const byItself = world.automation[project.ticket]?.settings.auto === true && world.restack?.[project.ticket] === 'self' && world.halted === null
-    return byItself ? { who: 'app', stage: 'review', urgency: 1, what, sub: `${sub} · Autopilot does it`, position, action: { label: 'Watch…', do: 'update-stack' } } : { who: 'you', stage: 'review', urgency: 1, what, sub, position, action: { label: 'Restack…', do: 'update-stack' } }
+    return byItself ? { who: 'app', stage: 'review', urgency: 1, what, sub: `${sub} · Autopilot does it`, position, action: { label: 'Watch…', do: 'update-stack' } } : { who: 'you', stage: 'review', urgency: 1, what, sub, position, action: { label: 'Update…', do: 'update-stack' } }
   }
-  return { who: 'you', stage: 'review', urgency: 1, what: `update the stack · ${first.label} is behind ${first.onto}`, sub: more, position, action: { label: 'Update the stack…', do: 'update-stack' } }
+  return { who: 'you', stage: 'review', urgency: 1, what: `update the stack · ${first.label} needs the newest ${first.onto}`, sub: more, position, action: { label: 'Update the stack…', do: 'update-stack' } }
 }
 
 export const featureParts = (world: World, project: HubProject | null, item: WorkFacts | null): FeatureParts => {
@@ -269,7 +269,7 @@ export const featureParts = (world: World, project: HubProject | null, item: Wor
   // Slices that only wait are one line for the build, not one each.
   const build = candidates.filter((candidate) => candidate.who === 'app' && candidate.stage === 'build')
   const halted = world.halted !== null && !item?.running && pending.some((row) => row.detail.startsWith('ready'))
-  const buildLine: Candidate[] = launched && build.length > 0 && pending.length > 0 ? halted ? [{ who: 'you', stage: 'build', urgency: 1, what: 'let the build go on', sub: `Autopilot is paused, so no new slice starts`, action: { label: 'Open Activity', do: 'open', href: '?at=activity' } }] : [{ who: 'app', stage: 'build', urgency: 0, what: `build ${pending.length === 1 ? pending[0].label : `${pending.length} slices`}`, sub: buildNote(pending), action: { label: 'Watch', do: 'watch' } }] : []
+  const buildLine: Candidate[] = launched && build.length > 0 && pending.length > 0 ? halted ? [{ who: 'you', stage: 'build', urgency: 1, what: 'let the build go on', sub: `Autopilot is paused, so no new part starts`, action: { label: 'Open Activity', do: 'open', href: '?at=activity' } }] : [{ who: 'app', stage: 'build', urgency: 0, what: `build ${pending.length === 1 ? pending[0].label : `${pending.length} parts`}`, sub: buildNote(pending), action: { label: 'Watch', do: 'watch' } }] : []
   const own = item ? workCandidate(item, waitingReviewsOf(world)) : null
   const move = project ? behindCandidate(world, project, plan, full) : null
   const allMerged = project ? doneOf(full.map((row) => row.status), project) : null
@@ -309,11 +309,11 @@ const sideBySide = (rows: readonly StackRow[]): string[][] => {
 const buildNote = (rows: readonly StackRow[]) => {
   const building = rows.filter((row) => row.tone === 'moving').length
   const room = rows.filter((row) => row.detail.endsWith('room on a machine')).length
-  const again = rows.filter((row) => row.detail.startsWith('no session was opened') && row.tone === 'waiting').length
+  const again = rows.filter((row) => row.detail.startsWith('Claude did not start') && row.tone === 'waiting').length
   const ready = rows.filter((row) => row.detail.startsWith('ready')).length - room
   const waiting = rows.length - building - room - ready - again
-  const slots = rows.find((row) => row.detail.startsWith('ready · waits: ') && row.detail.includes('at once used'))?.detail.replace('ready · waits: ', '')
-  return [building > 0 ? `${building} building` : '', ready > 0 ? `${ready} ready to start${slots ? `, ${slots}` : ''}` : '', again > 0 ? `${again} to open again` : '', room > 0 ? `${room} waiting for room on a machine` : '', waiting > 0 ? `${waiting} waiting on the slice they need` : ''].filter(Boolean).join(' · ')
+  const slots = rows.find((row) => row.detail.startsWith('ready · waits: ') && row.detail.includes('at once are building'))?.detail.replace('ready · waits: ', '')
+  return [building > 0 ? `${building} building` : '', ready > 0 ? `${ready} ready to start${slots ? `, ${slots}` : ''}` : '', again > 0 ? `${again} to start again` : '', room > 0 ? `${room} waiting for room on a machine` : '', waiting > 0 ? `${waiting} waiting for the part before them` : ''].filter(Boolean).join(' · ')
 }
 
 export const waitCandidate = (world: World, ticket: string | null): Candidate | null => {
@@ -321,5 +321,5 @@ export const waitCandidate = (world: World, ticket: string | null): Candidate | 
   if (!wait) return null
   const note = waitNote(wait, new Date(world.now)).replace(`${wait.reason} · `, '')
   if (wait.state === 'waiting') return { who: 'others', stage: 'verify', urgency: 0, what: wait.reason, sub: note, at: wait.since, ...(wait.thread ? { action: { label: 'Open the thread', do: 'open', href: wait.thread } } : {}) }
-  return { who: 'you', stage: 'verify', urgency: 0, what: wait.state === 'answered' ? `read the answer from ${wait.reply?.who ?? 'them'}` : 'no answer yet, send a ping', sub: note, at: wait.reply?.at ?? wait.until, action: { label: wait.state === 'answered' ? 'Read the answer' : 'Open the ping', do: 'reply', data: { wait: wait.ticket } } }
+  return { who: 'you', stage: 'verify', urgency: 0, what: wait.state === 'answered' ? `read the answer from ${wait.reply?.who ?? 'them'}` : 'no answer yet, send a reminder', sub: note, at: wait.reply?.at ?? wait.until, action: { label: wait.state === 'answered' ? 'Read the answer' : 'Write the reminder', do: 'reply', data: { wait: wait.ticket } } }
 }

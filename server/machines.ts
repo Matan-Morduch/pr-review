@@ -225,8 +225,8 @@ export const setPrMachine = async (ref: PrRef, body: Record<string, unknown>) =>
   const stored = await change((before) => {
     const id = requireMachine(before, body.machine)
     const current = prMachineIn(before, ref) ?? DEFAULT_MACHINE
-    if (pinned && current !== id) throw new HttpError(409, 'This PR already has a Claude session on another machine')
-    if (!pinned && built && before.machines.some((machine) => machine.id === built.machine) && built.machine !== id) throw new HttpError(409, `This PR was built in the session ${built.session} on ${nameIn(before, built.machine)}, so it works there`)
+    if (pinned && current !== id) throw new HttpError(409, 'Claude already works on this PR on another machine')
+    if (!pinned && built && before.machines.some((machine) => machine.id === built.machine) && built.machine !== id) throw new HttpError(409, `Claude built this PR on ${nameIn(before, built.machine)} (${built.session}), so it works there`)
     return { ...before, prs: { ...before.prs, [prKey(ref)]: id } }
   })
   return view(stored, ref)
@@ -366,7 +366,7 @@ export const machineStatuses = async (fresh: boolean): Promise<{ statuses: Machi
       watched.map(async (machine) => {
         const status = await vmStatus(fresh, machine.host)
         const gate = sshGateState(machine.host)
-        const paused = gate.open && gate.retryAt !== null ? ` The app paused ssh to ${machine.name} after ${gate.failures} failed logins; next try at ${new Date(gate.retryAt).toISOString().slice(11, 16)} UTC.` : ''
+        const paused = gate.open && gate.retryAt !== null ? ` The app paused ssh to ${machine.name} after ${gate.failures} failed logins; it tries again at ${new Date(gate.retryAt).toISOString().slice(11, 16)} UTC.` : ''
         const detail = status.state === 'rebooting' ? stuckRebootText(machine.name, new Date(status.since ?? status.checkedAt)) : status.detail
         return { id: machine.id, name: machine.name, ...status, detail: `${detail}${paused}` }
       }),

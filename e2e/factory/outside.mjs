@@ -87,11 +87,11 @@ await scene('On demo the dev test starts by itself, and only its pass brings Clo
     return (await api(`/jobs?ticket=${TICKET}`)).jobs.some((job) => job.kind === 'verify' && job.input.pr === String(PR) && job.state === 'done' && job.result?.fixed === true)
   })
   const next = await nextOf()
-  if (next.text !== 'Next: you, close it' || !/dev test of #15381 on demo passed/.test(next.sub)) throw new Error(`Next is ${next.text} · ${next.sub}`)
+  if (next.text !== 'Next: you, close it' || !/test of #15381 on demo passed/.test(next.sub)) throw new Error(`Next is ${next.text} · ${next.sub}`)
   const linear = outward().filter((entry) => entry.to === 'linear' && /move|state/i.test(JSON.stringify(entry)) && JSON.stringify(entry).includes(TICKET))
   if (linear.length > 0) throw new Error(`The escalation was moved: ${JSON.stringify(linear).slice(0, 300)}`)
   await go(`/?item=work:${item}`)
-  await see('The dev test of #15381 on demo passed')
+  await see('The test of #15381 on demo passed')
 })
 
 await scene('A question after the dev test keeps the item at Close, with Claude answering beside it', async () => {

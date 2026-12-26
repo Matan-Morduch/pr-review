@@ -47,7 +47,7 @@ const ApproveBar = ({ work, review, threads, act }: { work: WorkView; review: Re
   if (review.state === 'approved')
     return (
       <div className="sf-plan-approve">
-        <span className="sf-muted">{work.launch ? 'You approved the plan. New slices start by themselves again.' : 'You approved the plan. The build can start.'}</span>
+        <span className="sf-muted">{work.launch ? 'You approved the plan. New parts start by themselves again.' : 'You approved the plan. The build can start.'}</span>
         {drafts > 0 && <Btn onClick={() => act({ do: 'send' })}>{`Send review (${drafts})`}</Btn>}
       </div>
     )
@@ -59,7 +59,7 @@ const ApproveBar = ({ work, review, threads, act }: { work: WorkView; review: Re
       </span>
       <div className="sf-card-actions">
         {drafts > 0 && (
-          <Btn look={allGood ? undefined : 'primary'} title="Sends every pending comment to the lead in one message. It waits in the lead's queue while the lead is busy." onClick={() => act({ do: 'send' })}>
+          <Btn look={allGood ? undefined : 'primary'} title="Sends every comment you did not send yet to Claude in one message. If Claude is busy, the message waits." onClick={() => act({ do: 'send' })}>
             {`Send review (${drafts})`}
           </Btn>
         )}
@@ -87,12 +87,12 @@ const PartHead = ({ work, part, review, threads, changed, act, next }: { work: W
       <div className="plan-part-line">
         <h2>{PART_LABEL[part]}</h2>
         <Pill tone={PILL[state]}>{railLabel(state, counts)}</Pill>
-        {state === 'asked' && work.running && <span className="sf-muted">the lead is changing it</span>}
+        {state === 'asked' && work.running && <span className="sf-muted">Claude is changing it</span>}
         {changed > 0 && <span className="plan-changed-note">{plural(changed, 'row')} changed since you looked</span>}
         <span className="plan-spacer" />
         {counts.drafts > 0 && total > counts.drafts && <Btn onClick={() => act({ do: 'send', part })}>{`Send the ${counts.drafts} on ${PART_LABEL[part].toLowerCase()}`}</Btn>}
         {review.state !== 'approved' && state !== 'good' && (
-          <Btn look="primary" disabled={work.running && state === 'asked'} title={work.running && state === 'asked' ? 'The lead is still changing it' : undefined} onClick={markGood}>
+          <Btn look="primary" disabled={work.running && state === 'asked'} title={work.running && state === 'asked' ? 'Claude is still changing it' : undefined} onClick={markGood}>
             Looks good
           </Btn>
         )}
@@ -331,7 +331,7 @@ export const PlanReview = ({ work, unbuilt, saved }: { work: WorkView; unbuilt: 
   if (review.state === 'launched')
     return !work.planReview?.approval && unbuilt ? (
       <section className="sf-card sf-plan-offer" aria-label="Plan review">
-        <span className="sf-muted">This build started before plans were reviewed. Read the spec, design, tasks and work split now: no new slice starts until you approve; running ones go on.</span>
+        <span className="sf-muted">This build started before plans were reviewed. Read the spec, design, tasks and work split now: no new part starts until you approve; running ones go on.</span>
         <Btn onClick={() => act({ do: 'open' }).then((done) => done && openPlanReview('spec'))}>Review the plan</Btn>
       </section>
     ) : null
@@ -351,11 +351,11 @@ export const PlanReview = ({ work, unbuilt, saved }: { work: WorkView; unbuilt: 
       <p className="sf-muted">
         {approved
           ? work.launch
-            ? 'You approved the plan. New slices start by themselves again.'
+            ? 'You approved the plan. New parts start by themselves again.'
             : 'You approved the plan. The build can start.'
           : work.launch
-            ? 'The build started before this review. Slices that run go on; no new slice starts until you approve the plan.'
-            : 'Nothing is built yet. Read each part in full screen: ask Claude about any row, leave review comments and send them to the lead, and mark each part when it looks good.'}
+            ? 'The build started before this review. Parts that already started go on; no new part starts until you approve the plan.'
+            : 'Nothing is built yet. Read each part in full screen: ask Claude about any row, leave review comments and send them to Claude, and mark each part when it looks good.'}
         {(openThreads > 0 || drafts > 0) && ` ${[openThreads > 0 ? plural(openThreads, 'open thread') : '', drafts > 0 ? `${drafts} not sent` : ''].filter(Boolean).join(', ')}.`}
       </p>
       <ul className="plan-card-parts" aria-label="Parts of the plan">

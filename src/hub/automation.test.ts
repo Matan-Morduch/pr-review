@@ -92,7 +92,7 @@ describe('noticesOf', () => {
   it('tells about new bug tickets and about fixes that reached demo', () => {
     const notices = noticesOf([{ ticket: 'SHOP-1', fresh: [{ id: 'SHOP-9', title: 'Totals wrong' }] }, { ticket: 'SHOP-2', fresh: [] }], [rollout({ state: 'on-demo' }), rollout({ id: 'acme/shop#8', number: 8 })])
     expect(notices.map((notice) => `${notice.level} ${notice.title}`)).toEqual(['warning 1 new bug ticket under SHOP-1', 'info The fix in #7 is on demo'])
-    expect(notices[1].text).toBe('SHOP-9: ready to be dev tested.')
+    expect(notices[1].text).toBe('SHOP-9: ready to be tested on demo.')
   })
 
   it('says nothing about a dismissed rollout', () => {

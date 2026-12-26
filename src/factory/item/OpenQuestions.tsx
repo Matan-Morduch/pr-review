@@ -47,19 +47,19 @@ const Question = ({ question, showTicket, saved }: { question: OpenQuestion; sho
             {question.options.length > 0 ? 'Answer in my words' : 'Answer'}
           </Btn>
         )}
-        <Btn look="ghost" title="It leaves without a message to the lead" onClick={() => send({ dismiss: true })}>
+        <Btn look="ghost" title="It leaves, and Claude is not told" onClick={() => send({ dismiss: true })}>
           Not needed any more
         </Btn>
       </div>
       {writing && (
         <div className="sf-question-own">
-          <textarea rows={2} value={own} placeholder="Your answer goes to the lead as your message" onChange={(event) => setOwn(event.target.value)} />
+          <textarea rows={2} value={own} placeholder="Claude gets your answer as your message" onChange={(event) => setOwn(event.target.value)} />
           <div className="sf-card-actions">
             <Btn look="ghost" onClick={() => (setOwn(''), setWriting(false))}>
               Cancel
             </Btn>
             <Btn look="primary" disabled={!own.trim()} busyText="Sending…" onClick={() => send({ text: own })}>
-              Send to the lead
+              Send to Claude
             </Btn>
           </div>
         </div>

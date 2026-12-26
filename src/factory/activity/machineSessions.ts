@@ -77,11 +77,11 @@ const WORK_FOLDER = /\/pr-review-work\/(w-[a-z0-9]{6,20})(?:\/|$)/
 const byPlace = (cwd: string, repos: readonly string[]): AppSession | null => {
   const checkout = PR_CHECKOUT.exec(cwd)
   const repo = checkout && repos.find((name) => name.split('/')[1] === checkout[1])
-  if (checkout && repo) return { what: 'PR checkout', title: `#${checkout[2]}`, ticket: null, href: `?pr=${encodeURIComponent(`${repo}#${checkout[2]}`)}` }
+  if (checkout && repo) return { what: 'Claude on the pull request', title: `#${checkout[2]}`, ticket: null, href: `?pr=${encodeURIComponent(`${repo}#${checkout[2]}`)}` }
   const build = BUILD_SESSION.exec(cwd)
-  if (build) return { what: 'Build session', title: build[1], ticket: build[2].toUpperCase(), href: `?project=${build[2].toUpperCase()}` }
+  if (build) return { what: 'Claude builds', title: build[1], ticket: build[2].toUpperCase(), href: `?project=${build[2].toUpperCase()}` }
   const work = WORK_FOLDER.exec(cwd)
-  if (work) return { what: 'Work item', title: work[1], ticket: null, href: `?work=${work[1]}` }
+  if (work) return { what: 'Claude at work', title: work[1], ticket: null, href: `?work=${work[1]}` }
   return null
 }
 
@@ -136,10 +136,10 @@ const resumeCommand = (row: SessionRow): string | null => (row.sessionId ? `${ro
 export const sessionLine = (row: SessionRow, now: number, nameOf: (ticket: string) => string = () => ''): SessionLine => {
   const project = row.app?.ticket ? nameOf(row.app.ticket) || row.app.ticket : null
   const about = row.app && [project && !row.app.title.includes(project) ? project : null, row.app.title].filter(Boolean).join(' › ')
-  const title = row.app ? (about ? `${row.app.what}: ${about}` : row.app.what) : row.name || 'Outside the app'
+  const title = row.app ? (about ? `${row.app.what}: ${about}` : row.app.what) : row.name || 'Not started by this app'
   const detail = [
     stateText(row, now),
-    row.upSeconds !== null && `up ${ageText(row.upSeconds)}`,
+    row.upSeconds !== null && `open for ${ageText(row.upSeconds)}`,
     row.cpu !== null && row.cpu >= 1 && `CPU ${Math.round(row.cpu)}%`,
     row.sessionId && row.sessionId.slice(0, 8),
     row.folder ? shortFolder(row.folder) : 'folder unknown',
@@ -152,7 +152,7 @@ export const sessionLine = (row: SessionRow, now: number, nameOf: (ticket: strin
 
 export const sessionsSummary = (rows: readonly SessionRow[]): string => {
   const mine = rows.filter((row) => row.app !== null).length
-  const total = `${rows.length} Claude session${rows.length === 1 ? '' : 's'}`
+  const total = `${rows.length} Claude conversation${rows.length === 1 ? '' : 's'}`
   if (mine === 0) return `${total}, none from the app`
   return mine === rows.length && rows.length === 1 ? `${total}, from the app` : `${total}, ${mine} from the app`
 }

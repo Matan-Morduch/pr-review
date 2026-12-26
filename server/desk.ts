@@ -70,10 +70,10 @@ export const gatherDesk = async (): Promise<{ candidates: DeskCandidate[]; order
   const finished = new Set(hub.projects.filter(isFinished).map((project) => project.ticket))
   const tickets = live.map((project) => project.ticket)
   const [jobs, work, improvements, orchestrators] = await Promise.all([
-    settled(allJobs(), [], 'the jobs'),
+    settled(allJobs(), [], 'what Claude did'),
     settled(listWork(), { items: [] }, 'the work items'),
     settled(allImprovements(), {}, 'the improvements'),
-    settled(loadOrchestrators(tickets), new Map<string, never>(), 'the orchestrators'),
+    settled(loadOrchestrators(tickets), new Map<string, never>(), 'the conversations about your projects'),
   ])
   const perProject = tickets.map((ticket) => ({ ticket, improvements: improvements[ticket] ?? [], orchestrator: orchestrators.get(ticket) }))
   const candidates = [

@@ -65,7 +65,7 @@ await scene('Cmd+Enter sends both answers to the lead in one message, and both q
 await scene('A bug of the dev test opens with its whole story', async () => {
   await go('/?item=feature:ANCR-5737')
   await page.getByRole('region', { name: 'Waiting on you' }).getByRole('link', { name: 'Second return shows a blank page' }).click()
-  const story = page.getByRole('region', { name: 'What the dev test found' })
+  const story = page.getByRole('region', { name: 'What the test on demo found' })
   await story.getByText('A message says it is already returned').waitFor()
   await story.getByText('Press Return again').waitFor()
 })
@@ -77,10 +77,10 @@ await scene('Claude answers a question about it, with the report at hand', async
 await scene('The ticket takes a note of yours along, and can go to the teammate at once', async () => {
   await page.locator('.sf-next').getByRole('button', { name: 'Create ticket' }).click()
   await dialog.getByLabel(/Anything to add/).fill('Reported by Dana')
-  await dialog.getByRole('button', { name: 'Ticket + hand to Dana Frontend' }).waitFor()
+  await dialog.getByRole('button', { name: 'Create the ticket and give it to Dana Frontend' }).waitFor()
   await dialog.getByRole('button', { name: 'Create ticket' }).click()
   await page.locator('.sf-item-head').getByText('ANCR-9150').waitFor({ timeout: 30_000 })
-  await page.getByRole('region', { name: 'What the dev test found' }).waitFor()
+  await page.getByRole('region', { name: 'What the test on demo found' }).waitFor()
 })
 await scene('A request waits for new replies, and comes back when you say so', async () => {
   improve({ link: 'https://sandbox.slack.com/archives/C1/p1700000000000100', status: 'todo', research: 'Show it under the total.', researchedAt: new Date().toISOString() })
@@ -92,14 +92,14 @@ await scene('A request waits for new replies, and comes back when you say so', a
   await request.getByRole('button', { name: 'Wait for new replies' }).waitFor()
 })
 await scene('Its research can be saved as a file', async () => {
-  const [saved] = await Promise.all([page.waitForEvent('download'), request.getByRole('button', { name: 'Download .md' }).click()])
+  const [saved] = await Promise.all([page.waitForEvent('download'), request.getByRole('button', { name: 'Download as a file' }).click()])
   if (saved.suggestedFilename() !== 'I-1-show-the-return-reason-on-the-invoice.md') throw new Error(saved.suggestedFilename())
 })
 await scene('A built request is tested alone, and the report has its CI run', async () => {
   improve({ prUrl: 'https://github.com/anchor-g/mono/pull/14734' })
   await page.reload()
-  await request.getByRole('button', { name: 'Dev test it' }).click()
-  const report = page.getByRole('region', { name: 'Dev test report' })
+  await request.getByRole('button', { name: 'Test it on demo' }).click()
+  const report = page.getByRole('region', { name: 'Report of the test on demo' })
   await report.getByText(/4\/4 passed/).waitFor({ timeout: 30_000 })
   await report.getByRole('link', { name: 'CI run' }).waitFor()
   await report.getByRole('button', { name: 'Details' }).click()
@@ -127,7 +127,7 @@ await scene('A report in the old long form can be rewritten short', async () => 
   long.cwd = '/tmp'
   writeFileSync(jobs, JSON.stringify(stored))
   await go('/?item=feature:ANCR-5737')
-  await page.getByRole('region', { name: 'Dev test report' }).getByRole('button', { name: 'Rewrite short' }).click()
+  await page.getByRole('region', { name: 'Report of the test on demo' }).getByRole('button', { name: 'Write it shorter' }).click()
   await see('Returning twice shows nothing at all.')
 })
 await finish()

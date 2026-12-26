@@ -11,7 +11,7 @@ describe('what Claude proposes', () => {
   })
   it('names the ticket, and gives the reason', () => {
     expect(proposalWords([{ kind: 'state', ticket: 'ANCR-2', state: 'Done', text: 'All PRs\nmerged.' }], nameOf)).toEqual({ title: 'Move "Return emails" to Done', detail: 'All PRs merged' })
-    expect(proposalWords([{ kind: 'agent', ticket: 'ANCR-3', text: 'Do it' }], nameOf).title).toBe('Start an agent on "ANCR-3"')
+    expect(proposalWords([{ kind: 'agent', ticket: 'ANCR-3', text: 'Do it' }], nameOf).title).toBe('Let another Claude work on "ANCR-3"')
   })
   it('several: the first in the title, the others below', () =>
     expect(proposalWords([{ kind: 'comment', ticket: 'ANCR-2', text: 'x' }, push, { kind: 'slack', ticket: '', text: 'y' }], nameOf)).toEqual({ title: 'Comment on "Return emails" in Linear and 2 more', detail: 'Update the four open draft PR branches to the rebased versions · Post a reply in Slack' }))

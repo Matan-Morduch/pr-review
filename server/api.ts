@@ -314,8 +314,8 @@ const keyOf = (ref: PrRef) => `${ref.owner}/${ref.repo}#${ref.number}`.toLowerCa
 const forkPrFromLead = async (ref: PrRef) => {
   const ticket = await projectOfPr(ref)
   const lead = ticket ? await findLead(ticket) : null
-  if (!ticket || !lead) throw new HttpError(409, 'This pull request belongs to no feature with a lead session')
-  if (!lead.started) throw new HttpError(409, 'The fresh lead has not answered yet. Send it a message first, then fork it.')
+  if (!ticket || !lead) throw new HttpError(409, 'Claude has no conversation about a feature of this pull request')
+  if (!lead.started) throw new HttpError(409, 'Claude has not answered in the new conversation yet. Send it a message first.')
   const repo = `${ref.owner}/${ref.repo}`
   const pr = (await loadHub(false)).projects.find((project) => project.ticket === ticket)?.prs.find((candidate) => candidate.repo === repo && candidate.number === ref.number)
   if (!pr) throw new HttpError(404, `#${ref.number} is not a pull request of ${ticket}`)
@@ -325,7 +325,7 @@ const forkPrFromLead = async (ref: PrRef) => {
   const known = (await listTargets(repo, pr.headRef, host)).worktrees[0]?.path
   const created = known ? null : await createWorktree(repo, pr.headRef, ref.number, host)
   const tree = known ?? created?.path
-  if (!tree || !REMOTE_PATH.test(tree) || tree.includes('..')) throw new HttpError(502, created?.error ?? `No checkout of ${pr.headRef} could be made on ${lead.machine.name}`)
+  if (!tree || !REMOTE_PATH.test(tree) || tree.includes('..')) throw new HttpError(502, created?.error ?? `The app could not make a folder with ${pr.headRef} on ${lead.machine.name}. Try again`)
   await setPrMachine(ref, { machine: lead.machine.id })
   const target = { cwd: tree, worktree: tree, sessionId: randomUUID(), started: true }
   const run = startRun(key, { kind: 'chat', prompt: withOrchestratorRule(prForkPrompt(pr, ticket), ticket), path: tree, sessionId: target.sessionId, forkFrom: lead.sessionId, resume: false, host })
@@ -538,7 +538,7 @@ const retryHeldReviews = async () => {
     console.log(`[pr-review] ${keyOf(ref)} held review: ${outcome}`)
   }
 }
-registerTimer({ name: 'held-reviews', label: 'Reviews waiting for a branch or a session', everyMs: HELD_CHECK_MS, safety: 'outward', run: retryHeldReviews })
+registerTimer({ name: 'held-reviews', label: 'Reviews that wait for a branch or for Claude', everyMs: HELD_CHECK_MS, safety: 'outward', run: retryHeldReviews })
 
 interface OrderFollowUp {
   type: 'order'
@@ -600,7 +600,7 @@ const startOrderRun = (ref: PrRef, request: RunRequest, mode: OrderMode) => {
 events.onUndo('order', async ({ ref: name, cycle }) => {
   const ref = parsePrRef(name, DEFAULT_REPO)
   if (!ref) throw new HttpError(400, 'That order names no PR')
-  if (currentRun(keyOf(ref))?.status === 'running') throw new HttpError(409, 'Claude is working on this PR. Undo it when the run is done.')
+  if (currentRun(keyOf(ref))?.status === 'running') throw new HttpError(409, 'Claude is working on this PR. Undo it when Claude is done.')
   return serialized(reviewFile(ref), async () => {
     const before = { ...emptyReview(), ...((await readJson(reviewFile(ref))) as Partial<ReviewState> | null) }
     const next = withOrderUndone(before, Number(cycle))
@@ -686,7 +686,7 @@ const freshRestackPrompt = async (ref: PrRef): Promise<{ prompt: string } | { sk
   const project = (await loadHub(true)).projects.find((candidate) => candidate.prs.some((pr) => pr.repo === repo && pr.number === ref.number))
   const steps = project ? planOfProject(project) : []
   const root = steps[0]?.onto
-  if (!root) return { skipped: 'Nothing was left to restack when Claude finished: every PR already sits on top of its parent.' }
+  if (!root) return { skipped: 'Nothing was left to update when Claude finished: every PR already has the newest version of the PR below it.' }
   if (!sessionRefs(steps).some((name) => name.toLowerCase() === keyOf(ref))) return { skipped: `The stack to update no longer includes #${ref.number}. Press Update the stack again.` }
   return { prompt: restackPrompt(repo, steps) }
 }
@@ -697,7 +697,7 @@ const startQueued = async (key: string) => {
   const step = nextQueueStep(entry, currentRun(key))
   if (step.action === 'wait') return
   const ref = parsePrRef(entry.ref, DEFAULT_REPO)
-  const outcome = step.action === 'skip' || !ref ? { skipped: step.action === 'skip' ? step.reason : 'The queued restack names no PR.' } : await freshRestackPrompt(ref)
+  const outcome = step.action === 'skip' || !ref ? { skipped: step.action === 'skip' ? step.reason : 'The update that waited names no PR.' } : await freshRestackPrompt(ref)
   if (currentRun(key)?.status === 'running' || queuedRun(key) !== entry) return
   if ('skipped' in outcome) putQueued(key, { ...entry, skipped: outcome.skipped })
   else {
@@ -719,7 +719,7 @@ const startQueuedRuns = async () => {
     checkingQueue = false
   }
 }
-registerTimer({ name: 'queued-runs', label: 'Queued runs', everyMs: QUEUE_CHECK_MS, safety: 'outward', run: startQueuedRuns })
+registerTimer({ name: 'queued-runs', label: 'Messages that wait for Claude', everyMs: QUEUE_CHECK_MS, safety: 'outward', run: startQueuedRuns })
 
 const route = async (req: IncomingMessage): Promise<unknown> => {
   const url = new URL(req.url ?? '/', 'http://localhost')
@@ -985,7 +985,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/vm/worktree-state' && req.method === 'GET') {
     const ref = requireRef(url)
     const worktree = url.searchParams.get('path') ?? ''
-    if (!REMOTE_PATH.test(worktree) || worktree.includes('..')) throw new HttpError(400, 'Invalid worktree path')
+    if (!REMOTE_PATH.test(worktree) || worktree.includes('..')) throw new HttpError(400, 'The folder of this PR has a name the app cannot use')
     return remote(worktreeState(worktree, hostOfPr(ref)))
   }
   if (url.pathname === '/vm/targets' && req.method === 'GET') {
@@ -1007,7 +1007,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     const ref = requireRef(url)
     const key = keyOf(ref)
     const { queue: queueIfBusy, after: askedAfter, orderMode: askedMode, ...asked } = (await requireJson(req)) as Record<string, unknown>
-    if (!browserMayStart(asked.kind)) throw new HttpError(403, 'The browser may only start review, order, restack and chat runs')
+    if (!browserMayStart(asked.kind)) throw new HttpError(403, 'This page may not start this kind of work')
     const sent = fromBrowser(asked)
     if (!isValidRunRequest(sent)) throw new HttpError(400, 'Invalid Claude run request')
     const project = orchestratorRuleFor(sent.kind) ? await projectOfPr(ref) : null
@@ -1050,7 +1050,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/claude/transcript' && req.method === 'GET') {
     const cwd = url.searchParams.get('path') ?? ''
     const sessionId = url.searchParams.get('session') ?? ''
-    if (!REMOTE_PATH.test(cwd) || cwd.includes('..') || !UUID.test(sessionId)) throw new HttpError(400, 'Invalid session')
+    if (!REMOTE_PATH.test(cwd) || cwd.includes('..') || !UUID.test(sessionId)) throw new HttpError(400, 'This conversation does not exist')
     const asked = Number(url.searchParams.get('limit'))
     const limit = Number.isInteger(asked) && asked > 0 ? Math.min(asked, MAX_TRANSCRIPT_ENTRIES) : DEFAULT_TRANSCRIPT_ENTRIES
     const ref = parsePrRef(url.searchParams.get('ref') ?? '', DEFAULT_REPO)

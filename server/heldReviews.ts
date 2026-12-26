@@ -65,7 +65,7 @@ export const retryHeldReview = async (deps: HeldDeps): Promise<string> => {
     return mapOpenCycle(state, (cycle) => ({ ...cycle, sentAt: deps.now(), held: null }))
   })
   if (!started) return 'changed meanwhile'
-  const why = found.ownChanges > 0 ? 'the uncommitted changes are its own' : `${waiting.hold.waitsFor === 'session' ? 'the session' : 'the branch'} is free`
+  const why = found.ownChanges > 0 ? 'the uncommitted changes are its own' : `${waiting.hold.waitsFor === 'session' ? 'Claude' : 'the branch'} is free`
   deps.note(`Sent your waiting review of #${deps.label.split('#')[1]}: ${why}`)
   return 'sent'
 }

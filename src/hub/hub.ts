@@ -9,10 +9,10 @@ export const STATUS_LABEL: Record<PrStatus, string> = {
   changed: 'Changed since approval',
   asks: 'Claude waits for your answer',
   claude: 'With Claude',
-  ordering: 'Claude is ordering',
+  ordering: 'Claude prepares the review',
   review: 'In review',
   ready: 'Ready to start',
-  waiting: 'Waiting on parent',
+  waiting: 'Waits for the one before it',
 }
 
 export interface HubPr {
@@ -123,16 +123,16 @@ export const ownStatus = (
       ? { status: 'approved', detail: `approved at ${local.approval.sha.slice(0, 7)}` }
       : { status: 'changed', detail: `its diff changed after ${local.approval.sha.slice(0, 7)}, the commit you approved` }
   }
-  if (last?.sentAt && !last.finishedAt) return { status: 'claude', detail: `cycle ${last.number} sent · Claude is working` }
-  if (local.ordering) return { status: 'ordering', detail: `Claude is ordering the changes${last ? ` of cycle ${last.number}` : ''} · not ready to review yet` }
+  if (last?.sentAt && !last.finishedAt) return { status: 'claude', detail: `round ${last.number} sent · Claude is working` }
+  if (local.ordering) return { status: 'ordering', detail: `Claude prepares the review${last ? ` of round ${last.number}` : ''} · not ready to review yet` }
   const asks = local.asks ?? 0
   if (asks > 0) return { status: 'asks', detail: `Claude asked ${asks} question${asks === 1 ? '' : 's'} and changed nothing for ${asks === 1 ? 'it' : 'them'} yet` }
-  if (last?.sentAt && last.finishedAt) return { status: 'claude', detail: `cycle ${last.number} answered · replies to read` }
+  if (last?.sentAt && last.finishedAt) return { status: 'claude', detail: `round ${last.number} answered · replies to read` }
   if (local.preparedByApp && local.cycles.length === 1 && local.viewedLines === 0 && last?.comments === 0) return { status: 'untouched', detail: '' }
   if (last || local.viewedLines > 0) {
     const pending = last?.comments ?? 0
     const parts = [
-      last ? `cycle ${last.number}` : null,
+      last ? `round ${last.number}` : null,
       local.viewedLines > 0 ? 'some lines viewed' : null,
       pending > 0 ? `${pending} comment${pending === 1 ? '' : 's'} not sent` : null,
     ].filter((part) => part !== null)
@@ -164,7 +164,7 @@ export const withParentsAndStatus = <T extends Pick<HubPr, 'number' | 'baseRef' 
       parent,
       basePr,
       status: unlocked ? ('ready' as const) : ('waiting' as const),
-      detail: parent === null ? `based on ${pr.baseRef}` : unlocked ? `parent #${parent} is done` : `waiting for #${parent}`,
+      detail: parent === null ? `based on ${pr.baseRef}` : unlocked ? `#${parent} before it is done` : `waiting for #${parent}`,
     }
   })
 }

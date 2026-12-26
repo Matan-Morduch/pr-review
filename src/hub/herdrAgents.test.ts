@@ -22,18 +22,18 @@ describe('Claude sessions in herdr on the agents page', () => {
       kind: 'herdr',
       state: 'running',
       subject: 'ANCR-9363 S1 testing rules',
-      title: 'herdr session ancr-9363-s1',
+      title: 'Claude in the terminal ancr-9363-s1',
       ticket: 'ANCR-9363',
       href: '?work=w-f6f25eb8cd1b',
       startedAt: '2026-12-13T12:00:22Z',
       needsYou: false,
-      activity: 'Working in herdr on homebox',
+      activity: 'Working in a terminal on homebox',
     })
   })
 
   it('a blocked session waits for you and says where to answer', () => {
     const [row] = herdrAgentRows(homebox, [raw('ancr-9363-s1', 'blocked')], [owner])
-    expect(row).toMatchObject({ state: 'running', needsYou: true, subject: 'mgmt-api tests', activity: 'Waiting for your answer in herdr on homebox' })
+    expect(row).toMatchObject({ state: 'running', needsYou: true, subject: 'mgmt-api tests', activity: 'Waits for your answer in a terminal on homebox' })
   })
 
   it('a session nothing in the app opened still shows, named by its ticket', () => {

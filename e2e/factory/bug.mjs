@@ -25,9 +25,9 @@ await scene('Opening a fix PR is a write, so Autopilot asks', async () => {
   const asks = blocked.find((row) => row.rule === 'proposal' && row.place?.sub?.id === BUG)
   if (!asks) throw new Error('The proposal is not in the Inbox')
   // The bug is said by its name, its id stays small on the row.
-  if (!asks.title.includes(`Open a draft fix PR for "${asks.place.sub.name}"`)) throw new Error(`The proposal does not name the bug: ${asks.title}`)
+  if (!asks.title.includes(`Open a draft PR that fixes "${asks.place.sub.name}"`)) throw new Error(`The proposal does not name the bug: ${asks.title}`)
   await goWork()
-  await see(`Open a draft fix PR for "${asks.place.sub.name}"`)
+  await see(`Open a draft PR that fixes "${asks.place.sub.name}"`)
 })
 
 await scene('One click starts the fix', async () => {

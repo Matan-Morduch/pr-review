@@ -90,7 +90,21 @@ export const saidOfPrs = (inbox: InboxRows | null, alsoFresh = false): Map<strin
 }
 
 export const prSaid = (pr: HubPr, said: ReadonlyMap<string, Said>): Said =>
-  (pr.state === 'open' ? said.get(prRef(pr).toLowerCase()) : undefined) ?? { tone: toneOfPr(pr), words: pr.behindParent ? 'Behind the PR it is built on' : STATUS_LABEL[pr.status] }
+  (pr.state === 'open' ? said.get(prRef(pr).toLowerCase()) : undefined) ?? { tone: toneOfPr(pr), words: pr.behindParent ? 'Needs an update from the PR it is built on' : STATUS_LABEL[pr.status] }
+
+// One short word beside a coloured shape; the grey one needs none.
+const PR_WORD: Record<HubPr['status'], string> = { merged: 'merged', closed: 'closed', queued: 'merging', approved: 'approved', changed: 'changed', asks: 'question', claude: 'with Claude', ordering: 'preparing', review: 'in review', ready: 'ready', waiting: '' }
+const TONE_WORD: Record<Tone, string> = { you: 'needs you', stopped: 'stopped', moving: 'moving', done: 'done', waiting: '' }
+
+export const prWord = (pr: HubPr, said: ReadonlyMap<string, Said>): string => {
+  const inbox = pr.state === 'open' ? said.get(prRef(pr).toLowerCase()) : undefined
+  if (inbox) return TONE_WORD[inbox.tone]
+  return pr.behindParent ? 'needs an update' : PR_WORD[pr.status]
+}
+
+// The count already says "needs you", so a project with one gets no word.
+export const projectWord = ({ needs, tone }: Pick<SideProject, 'needs' | 'tone'>): string =>
+  needs.blocked > 0 ? '' : { ...TONE_WORD, you: 'new', stopped: 'update' }[tone]
 
 /* ---------- one row per project ---------- */
 
@@ -110,7 +124,7 @@ const toneOf = (project: ShownProject, needs: Needs, merged: number, total: numb
   if (isFinished(project)) return { tone: 'done', words: 'finished' }
   if (project.untracked) return { tone: 'you', words: 'new for you, nothing waits on it' }
   const tones = new Set(project.prs.map(toneOfPr))
-  if (tones.has('stopped')) return { tone: 'stopped', words: 'a pull request is behind the one it is built on' }
+  if (tones.has('stopped')) return { tone: 'stopped', words: 'a pull request needs an update from the one it is built on' }
   if (needs.fresh > 0) return { tone: 'you', words: 'new for you, nothing waits on it' }
   if (tones.has('moving')) return { tone: 'moving', words: 'moving' }
   return total > 0 && merged === total ? { tone: 'done', words: 'all pull requests merged' } : { tone: 'waiting', words: 'waiting' }
@@ -123,7 +137,7 @@ export const sideProject = (project: ShownProject, needs: Needs = NOTHING): Side
 }
 
 export const mergedText = ({ merged, total, project }: Pick<SideProject, 'merged' | 'total'> & { project?: ShownProject }) => (project?.untracked ? 'not tracked' : total === 0 ? 'no PRs yet' : `${merged}/${total} merged`)
-export const needsText = ({ blocked, fresh }: Needs) => [blocked > 0 && `${blocked} blocked on you`, fresh > 0 && `${fresh} new`].filter(Boolean).join(', ')
+export const needsText = ({ blocked, fresh }: Needs) => [blocked > 0 && `${blocked} need${blocked === 1 ? 's' : ''} you`, fresh > 0 && `${fresh} new`].filter(Boolean).join(', ')
 export const prsText = (count: number) => plural(count, 'PR')
 
 /* ---------- the section ---------- */

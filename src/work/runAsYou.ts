@@ -30,7 +30,7 @@ export const parseRunAsYou = (value: unknown): RunAsYou | null => {
 
 /** Why the app may not run this command for Matan, or null when it may. */
 export const keptForMatan = (command: string): string | null =>
-  deniedBy(AS_YOU, 'Bash', { command }, '/') ? 'This command is one the repo keeps for you (a baseline update, a merge, marking a pull request ready, a push to master or a force push), so the app does not run it.' : null
+  deniedBy(AS_YOU, 'Bash', { command }, '/') ? 'The rules of the repository leave this command to you (a baseline update, a merge, marking a pull request ready, a push to master or a force push), so the app does not run it.' : null
 
 export const commandRunOf = (task: { report: { runAsYou?: RunAsYou } | null; commandRun?: CommandRun | null }): CommandRun | null => {
   const asked = task.report?.runAsYou

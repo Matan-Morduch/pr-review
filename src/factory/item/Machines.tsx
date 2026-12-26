@@ -7,8 +7,8 @@ export const fullness = (load: MachineLoad): number => Math.round(busyShare(load
 
 export const barNote = (load: MachineLoad, full: boolean): string =>
   [
-    load.sessions === 0 ? 'free' : `${load.sessions} session${load.sessions === 1 ? '' : 's'}`,
-    load.herdr === false ? 'no herdr, so no build sessions' : overCeiling(load) && load.ceiling !== undefined ? `at its CPU limit (${Math.round(cpuBusy(load) * 100)}%)` : full ? 'full' : '',
+    load.sessions === 0 ? 'free' : `${load.sessions} Claude working`,
+    load.herdr === false ? 'cannot run a build' : overCeiling(load) && load.ceiling !== undefined ? `at its CPU limit (${Math.round(cpuBusy(load) * 100)}%)` : full ? 'full' : '',
     load.last ? 'used last' : '',
   ]
     .filter(Boolean)

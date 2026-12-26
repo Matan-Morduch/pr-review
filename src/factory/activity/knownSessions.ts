@@ -1,3 +1,4 @@
+import { sliceWord } from '../../lib/prTitle'
 import { describeRun } from '../../hub/agentsView'
 import { sessionPrefix } from '../../work/sessions'
 import type { OpenedSession } from '../../work/sessions'
@@ -32,21 +33,21 @@ export interface SessionSources {
 const prHref = (repo: string, number: number) => `?pr=${encodeURIComponent(`${repo}#${number}`)}`
 const ids = (...found: (string | null | undefined)[]): string[] => found.filter((one): one is string => typeof one === 'string' && one.length > 0)
 
-const WORK_WHAT: Record<WorkKind, string> = { ticket: 'Feature work', idea: 'Idea', alert: 'Investigation', task: 'Task' }
+const WORK_WHAT: Record<WorkKind, string> = { ticket: 'Feature', idea: 'Idea', alert: 'Alert', task: 'Task' }
 
 const workSessions = (item: SessionSources['work'][number], teamMachine: string | null, repo: string): KnownSession[] => {
-  const what = item.kind === 'ticket' && item.slices.length > 0 ? 'Lead' : WORK_WHAT[item.kind]
+  const what = item.kind === 'ticket' && item.slices.length > 0 ? 'Claude on the project' : WORK_WHAT[item.kind]
   const base = { title: item.title, ticket: item.ticket, href: `?work=${item.id}` }
   const folders = [...(item.worktree ? [item.worktree] : []), `~/pr-review-work/${item.id}`]
   const main: KnownSession = { ...base, what, ids: ids(item.sessionId, ...(item.previousSessions ?? [])), folders, machine: item.machine }
-  const team: KnownSession[] = item.teamSessionId ? [{ ...base, what: 'Design reader', ids: [item.teamSessionId], folders: [], machine: teamMachine }] : []
+  const team: KnownSession[] = item.teamSessionId ? [{ ...base, what: 'Claude reads the design', ids: [item.teamSessionId], folders: [], machine: teamMachine }] : []
   const sliceOf = new Map(item.slices.map((slice) => [`${sessionPrefix(item.ticket)}${slice.id.toLowerCase()}`, slice]))
   const built = (item.sessions ?? [])
     .filter((session) => !session.error)
     .map((session): KnownSession => {
       const slice = sliceOf.get(session.name)
       const pr = slice ? item.buildMarks?.[slice.id]?.pr : null
-      const named = slice ? { what: `Slice ${slice.id}`, title: slice.title } : { what: 'Build session', title: session.name }
+      const named = slice ? { what: sliceWord(slice.id), title: slice.title } : { what: 'Claude builds', title: session.name }
       return { ...named, ticket: item.ticket, href: pr ? prHref(repo, pr) : base.href, ids: [], folders: [`~/pr-review-work/sessions/${session.name}`, `~/pr-review-worktrees/${session.name}`], machine: session.machine }
     })
   return [main, ...team, ...built]
@@ -70,12 +71,12 @@ export const knownSessions = (sources: SessionSources): KnownSession[] => {
     return [{ what: named.title, title: pr?.title ? `${named.subject} ${pr.title}` : named.subject, ticket: where.ticket ?? pr?.ticket ?? null, href: named.href, ids: [run.sessionId], folders: [], machine: null }]
   })
   const jobs = sources.jobs.flatMap((job): KnownSession[] => (job.sessionId ? [jobSession(job, job.sessionId)] : []))
-  const leads = Object.entries(sources.leads).flatMap(([ticket, lead]): KnownSession[] => (lead.sessionId ? [{ what: 'Orchestrator', title: '', ticket, href: `?project=${ticket}`, ids: [lead.sessionId], folders: [], machine: null }] : []))
+  const leads = Object.entries(sources.leads).flatMap(([ticket, lead]): KnownSession[] => (lead.sessionId ? [{ what: 'Claude on the project', title: '', ticket, href: `?project=${ticket}`, ids: [lead.sessionId], folders: [], machine: null }] : []))
   const worktreeUses = new Map<string, number>()
   for (const pr of sources.prs) if (pr.worktree) worktreeUses.set(pr.worktree, (worktreeUses.get(pr.worktree) ?? 0) + 1)
   const prs = sources.prs.map(
     (pr): KnownSession => ({
-      what: 'PR session',
+      what: 'Claude on the pull request',
       title: pr.title ? `#${pr.number} ${pr.title}` : `#${pr.number}`,
       ticket: pr.ticket,
       href: prHref(pr.repo, pr.number),

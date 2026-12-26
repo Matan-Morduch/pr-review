@@ -59,7 +59,7 @@ describe('what the Mac menu bar tells', () => {
   })
   it('bundles several into one that opens Work', () => {
     const { notice } = ask({ blocked: [one, two, three, four], entered: [one, two, three, four].map((each) => entered(each, 0.5)) })
-    expect(notice).toEqual({ id: 'several', title: '4 things are blocked on you', body: 'Merge stopped · #1\nMerge stopped · #2\nMerge stopped · #3\nand 1 more', link: '?at=work' })
+    expect(notice).toEqual({ id: 'several', title: '4 things need you', body: 'Merge stopped · #1\nMerge stopped · #2\nMerge stopped · #3\nand 1 more', link: '?at=work' })
   })
   it('tells a subject once in ten minutes, whatever it needs', () => {
     const question = row(1, { key: 'question:1', title: 'Question from Claude · #1' })

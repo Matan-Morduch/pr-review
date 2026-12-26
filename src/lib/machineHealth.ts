@@ -6,7 +6,7 @@ const GOING_DOWN = /System is going down|not permitted to log in anymore|by PAM 
 export const sshFailureState = (stderr: string): FailureState => (GOING_DOWN.test(stderr) ? 'rebooting' : LOGIN_EXPIRED.test(stderr) ? 'login' : 'unreachable')
 
 export const stuckRebootText = (name: string, since: Date): string =>
-  `${name} started a reboot and has not finished it since ${since.toISOString().slice(11, 16)} UTC, so it refuses every login. Power-cycle it.`
+  `${name} started a reboot and has not finished it since ${since.toISOString().slice(11, 16)} UTC, so it refuses every login. Turn it off and on again.`
 
 export const rebootNotice = (required: boolean, packages: readonly string[]): string | null => {
   if (!required) return null

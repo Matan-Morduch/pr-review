@@ -21,8 +21,8 @@ export interface ThreadCtx {
 export const COMPOSER_WORDS = {
   ask: 'Ask Claude',
   add: 'Add review comment',
-  askTitle: 'A copy of the lead answers from the spec, the design, the ticket and the code. It changes nothing, and the lead does not see it.',
-  addTitle: 'A change request for the lead. It waits with your other comments until you press Send review.',
+  askTitle: 'Claude answers from the spec, the design, the ticket and the code. It changes nothing, and the work goes on meanwhile.',
+  addTitle: 'A change request for Claude. It waits with your other comments until you press Send review.',
 }
 export const COMPOSER_HINT = 'Ask Claude about this row, or write a review comment'
 
@@ -36,14 +36,14 @@ const Answer = ({ message, thread, ctx, turned }: { message: PlanMessage; thread
   if (message.side && entry?.status !== 'error')
     return (
       <div className="muted plan-waiting" role="status">
-        <span className="spinner" /> {entry?.status === 'queued' ? 'Waits for the question before it…' : 'A copy of the lead is answering; the lead works on.'}
+        <span className="spinner" /> {entry?.status === 'queued' ? 'Waits for the question before it…' : 'Claude is answering, and the work goes on meanwhile.'}
       </div>
     )
   const failed = message.failed || entry?.status === 'error'
   return (
     <div className={failed ? 'chat chat-claude plan-failed' : 'chat chat-claude'}>
       <div className="chat-who">
-        Claude <span className="side-note">{failed ? 'the answer failed' : 'a copy of the lead · changed nothing'}</span>
+        Claude <span className="side-note">{failed ? 'the answer failed' : 'only an answer · changed nothing'}</span>
         <span className="file-spacer" />
         {!failed && !turned && !thread.resolvedAt && (
           <ActionButton className="link-button" title="Adds this answer as a review comment. Edit it before you send it." onClick={() => ctx.act({ do: 'to-comment', thread: thread.id, message: message.id })}>
@@ -109,11 +109,11 @@ export const PlanThreadCard = ({ thread, ctx, outdated }: { thread: PlanThread; 
           <ChevronDownIcon size={12} />
         </button>
         {pill}
-        {outdated && <span className="pill pill-quiet">Outdated</span>}
+        {outdated && <span className="pill pill-quiet">The row changed</span>}
         <span className="file-spacer" />
         {comments && sent && (thread.resolvedAt ? <ActionButton className="link-button" onClick={() => ctx.act({ do: 'reopen', thread: thread.id })}>Reopen</ActionButton> : <ActionButton className="link-button" onClick={() => ctx.act({ do: 'resolve', thread: thread.id })}>Resolve</ActionButton>)}
         {droppable && (
-          <ActionButton className="link-button" title="Deletes this thread. Nothing of it went to the lead." onClick={() => ctx.act({ do: 'drop', thread: thread.id })}>
+          <ActionButton className="link-button" title="Deletes this thread. Nothing of it was sent to Claude." onClick={() => ctx.act({ do: 'drop', thread: thread.id })}>
             Delete
           </ActionButton>
         )}
@@ -130,7 +130,7 @@ export const PlanThreadCard = ({ thread, ctx, outdated }: { thread: PlanThread; 
         ))}
         {reply && (
           <details className="plan-reply">
-            <summary>The lead answered {ago(reply.at)}</summary>
+            <summary>Claude answered {ago(reply.at)}</summary>
             <ClaudeText text={reply.text} />
           </details>
         )}

@@ -469,7 +469,7 @@ describe('Fix conflicts with Claude', () => {
     expect(conflictFixShown(test({ phase: 'waiting', runs: [], checks: [], conflictFix: fix('running') }), true)).toEqual({ show: 'running', run: 'anchor-g/mono#15416' })
   })
   it('a run that ended without an answer, or a failed one, shows why and offers the fix again', () => {
-    expect(conflictFixShown(blocked({ conflictFix: fix('running') }), false)).toEqual({ show: 'failed', note: 'The run ended without an answer.', run: 'anchor-g/mono#15416' })
+    expect(conflictFixShown(blocked({ conflictFix: fix('running') }), false)).toEqual({ show: 'failed', note: 'Claude ended without an answer. Test again.', run: 'anchor-g/mono#15416' })
     expect(conflictFixShown(blocked({ conflictFix: fix('failed', 'Claude stopped: two implementations of the roles column.') }), false)).toEqual({ show: 'failed', note: 'Claude stopped: two implementations of the roles column.', run: 'anchor-g/mono#15416' })
     expect(conflictFixShown(test({ phase: 'waiting', runs: [], checks: [], conflictFix: fix('failed', 'x') }), false)).toBeNull()
   })
@@ -548,7 +548,7 @@ describe('a setup problem is not a bug', () => {
     const jobs = [job('r1', { result: SETUP })]
     expect(lineRetestRequest(test({ runs: ['r1', 'r2'] }), [...jobs, job('r2', { state: 'running', result: null })], 'TC-001', HEAD)).toBe('Wait until the test has finished')
     expect(lineRetestRequest(test(), jobs, 'TC-002', HEAD)).toBe('Only a setup problem is retested on its own')
-    expect(lineRetestRequest(test(), jobs, 'TC-001', FIXED)).toBe('The PR has a new commit since this run: Test again')
+    expect(lineRetestRequest(test(), jobs, 'TC-001', FIXED)).toBe('The PR has a new commit since this test: Test again')
   })
 })
 

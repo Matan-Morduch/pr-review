@@ -58,9 +58,9 @@ export const reattachCommand = (runId: string, linesReceived: number) =>
 export const continueCommand = (runId: string, linesReceived: number) =>
   [
     outputOf(runId),
-    `[ -f "$out.run" ] && [ -f "$out.prompt" ] || { echo "The machine restarted while Claude was working, and this run cannot be continued by itself. Run it again: the session keeps what Claude already did." >&2; exit 1; }`,
+    `[ -f "$out.run" ] && [ -f "$out.prompt" ] || { echo "The machine restarted while Claude was working, and this run cannot be continued by itself. Run it again: Claude still knows what it already did." >&2; exit 1; }`,
     'continued="$(cat "$out.continued" 2>/dev/null || echo 0)"',
-    `[ "$continued" -lt ${MAX_CONTINUES} ] || { echo "The machine restarted ${MAX_CONTINUES + 1} times while Claude was working on this, so it was not continued again. Run it again: the session keeps what Claude already did." >&2; exit 1; }`,
+    `[ "$continued" -lt ${MAX_CONTINUES} ] || { echo "The machine restarted ${MAX_CONTINUES + 1} times while Claude was working on this, so it was not continued again. Run it again: Claude still knows what it already did." >&2; exit 1; }`,
     'echo $((continued + 1)) > "$out.continued"',
     `{ printf '%s\\n\\n' ${shellQuote(CONTINUE_TEXT)}; cat "$out.prompt"; } > "$out.again"`,
     'echo >> "$out.jsonl"',

@@ -13,7 +13,7 @@ export const restackCandidates = (project: HubProject, policy: Policy, now: { bu
   const { pr, onto } = step
   const key = `restack:${pr.repo}#${pr.number}:${pr.headSha}:${onto.headSha}`
   if (now.tried.has(key)) return []
-  return [{ key, action: 'restack', project: project.ticket, subject: `#${pr.number}`, title: `Restack #${pr.number} on ${onto.baseRef}`, why: `#${onto.number} merged; #${pr.number} still contains its commits`, doing: { type: 'restack', ticket: project.ticket } }]
+  return [{ key, action: 'restack', project: project.ticket, subject: `#${pr.number}`, title: `Update #${pr.number} to ${onto.baseRef}`, why: `#${onto.number} is merged, and #${pr.number} still shows its changes`, doing: { type: 'restack', ticket: project.ticket } }]
 }
 
 const shortName = (pr: Pick<HubPr, 'number' | 'title'>) => sliceWord(prTitleParts(pr.title).slice) || `#${pr.number}`

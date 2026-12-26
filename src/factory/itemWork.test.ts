@@ -14,22 +14,22 @@ const canvas: WorkItem['links'][number] = { url: 'https://claude.ai/artifact/x',
 describe('the next move of a feature', () => {
   it('asks for the one new card while the answered ones are written in', () => {
     const next = workCandidate(facts({ questions: [card('q1'), card('q2')], answers: [sent('q1')] }))
-    expect(next).toMatchObject({ what: 'answer 1 decision card', action: { do: 'answer' } })
+    expect(next).toMatchObject({ what: 'settle 1 question', action: { do: 'answer' } })
   })
 
   it('moves on to the plan once every answer is written into the spec', () => {
     const next = workCandidate(facts({ questions: [card('q1'), card('q2')], answers: [sent('q1'), sent('q2')] }))
-    expect(next).toMatchObject({ what: 'go on: write the plan and audit it', action: { do: 'continue', data: { step: 'plan' } } })
+    expect(next).toMatchObject({ what: 'go on: write the plan and check it', action: { do: 'continue', data: { step: 'plan' } } })
   })
 
   it('says Claude has not read the design when nothing more urgent waits', () => {
     const next = workCandidate(facts({ links: [canvas] }))
-    expect(next).toMatchObject({ who: 'you', what: 'let Claude read the design', sub: "Claude hasn't read the design yet", action: { label: 'Read it now', do: 'read-design' } })
+    expect(next).toMatchObject({ who: 'you', what: 'let Claude read the design', sub: "Claude has not read the design yet", action: { label: 'Read it now', do: 'read-design' } })
   })
 
   it('keeps the cards first, with reading the design one click away', () => {
     const next = workCandidate(facts({ links: [canvas], questions: [card('q1')] }))
-    expect(next).toMatchObject({ what: 'answer 1 decision card', more: [{ label: 'Read the design', do: 'read-design' }] })
+    expect(next).toMatchObject({ what: 'settle 1 question', more: [{ label: 'Read the design', do: 'read-design' }] })
   })
 
   it('says nothing of the design once it was read, or after the build started', () => {
@@ -49,7 +49,7 @@ describe('a design read after the spec', () => {
 
   it('asks you to update the spec before anything else goes on', () => {
     const next = workCandidate(facts({ links: [canvas], designReadAt: AT, messages: [said('specify')], questions: [card('q1')] }))
-    expect(next).toMatchObject({ who: 'you', what: 'update the spec', sub: 'The design was read after the spec — update the spec', action: { label: 'Update the spec', do: 'sync-spec' }, more: [{ do: 'keep-spec' }] })
+    expect(next).toMatchObject({ who: 'you', what: 'update the spec', sub: 'The design was read after the spec, so they may not match it', action: { label: 'Update the spec', do: 'sync-spec' }, more: [{ do: 'keep-spec' }] })
   })
 
   it('names the plan too when it was written before the read, and stops the planning steps going on by themselves', () => {
@@ -63,7 +63,7 @@ describe('a design read after the spec', () => {
 describe('the design next to an open audit', () => {
   it('keeps the audit first, with reading the design one click away', () => {
     const next = workCandidate(facts({ links: [canvas], slices: [{ id: 'S1', title: '', lane: 'go', dependsOn: [], tasks: 1, summary: '' }], audits: [{ name: 'a', status: 'needs-you', note: 'n' }] }))
-    expect(next).toMatchObject({ what: 'settle 1 audit', more: [{ do: 'read-design' }] })
+    expect(next).toMatchObject({ what: 'answer 1 open check before building', more: [{ do: 'read-design' }] })
   })
 })
 
@@ -82,7 +82,7 @@ describe('the plan review before the build', () => {
   })
 
   it('offers the build once you approved it', () => {
-    expect(workCandidate(approvePlan(good, AT))).toMatchObject({ stage: 'plan', what: 'start the build', action: { label: 'Build 2 slices', do: 'build' } })
+    expect(workCandidate(approvePlan(good, AT))).toMatchObject({ stage: 'plan', what: 'start the build', action: { label: 'Build 2 parts', do: 'build' } })
   })
 
   it('leaves a build that started before reviews alone, and stops its next slices once you open a review', () => {
@@ -90,7 +90,7 @@ describe('the plan review before the build', () => {
     expect(workCandidate(launched)).toBeNull()
     expect(startableSlices({ ...launched, buildMarks: { S1: { state: 'done', pr: 1, note: '' } } })).toEqual(['S2'])
     const opened = openReview(launched, AT)
-    expect(workCandidate(opened)).toMatchObject({ what: 'review the plan', stage: 'build', sub: '0 of 4 reviewed · no new slice starts until you approve; started ones go on' })
+    expect(workCandidate(opened)).toMatchObject({ what: 'review the plan', stage: 'build', sub: '0 of 4 reviewed · no new part starts until you approve; parts that started go on' })
     expect(startableSlices({ ...opened, buildMarks: { S1: { state: 'done', pr: 1, note: '' } } })).toEqual([])
   })
 })

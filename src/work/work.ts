@@ -284,7 +284,7 @@ export const STAGES: Record<WorkKind, { id: string; label: string; detail: strin
     { id: 'ticket', label: 'Ticket', detail: 'draft, then Linear' },
   ],
   alert: [
-    { id: 'investigate', label: 'Investigate', detail: 'what happened' },
+    { id: 'investigate', label: 'Look into it', detail: 'what happened' },
     { id: 'assess', label: 'Assess', detail: 'cause, next step' },
     { id: 'fix', label: 'Fix', detail: 'fix + draft PR' },
     { id: 'test', label: 'Test', detail: 'reproduce, verify' },
@@ -387,7 +387,7 @@ export const pickMachine = (kind: WorkKind | 'design' | 'check', machines: reado
   if (kind === 'alert' && investigationMachine) return { machine: investigationMachine, warning: null }
   if (team) return { machine: team, warning: null }
   const what = kind === 'alert' ? 'Alerts are investigated' : 'Team designs are read'
-  return { machine: projectMachine, warning: `${what} on the team-account machine, and none is set up. Add one in Settings → Connections and tick "team account". Using ${projectMachine.name} (personal account) for now.` }
+  return { machine: projectMachine, warning: `${what} on the machine with the team account, and you have none. Add one in Settings › Connections and choose “The team account”. For now ${projectMachine.name} does it, with your own account.` }
 }
 
 export const emptyWork = (id: string, kind: WorkKind, machine: string, at: string): WorkItem => ({
@@ -745,24 +745,24 @@ export const visibleAlerts = (alerts: readonly AlertEntry[], removed: readonly s
 }
 
 export const STEP_LABEL: Record<StepName, string> = {
-  design: 'Read the design canvas',
-  understand: 'Read the ticket, the design and the threads',
+  design: 'Read the design',
+  understand: 'Read the ticket, the design and the conversations',
   ask: 'Message',
   specify: 'Write the spec and find the questions',
   clarify: 'Find the questions',
   'resolve-reply': 'Draft the reply that it is fixed',
   'idea-decide': 'My decisions on the idea',
   answer: 'Write your answers into the spec',
-  plan: 'Write the plan, with its audits',
-  split: 'Write the tasks and split them into slices',
-  launch: 'Start the slices',
+  plan: 'Write the plan and check it',
+  split: 'Write the tasks and split them into parts',
+  launch: 'Start the parts',
   'idea-ticket': 'Draft the Linear ticket',
   'create-ticket': 'Create the ticket in Linear',
-  investigate: 'Investigate and assess',
+  investigate: 'Look for the cause',
   fix: 'Fix, test, open a draft PR',
-  reply: 'Send the reply in the thread',
+  reply: 'Send the reply in Slack',
   check: 'Compare spec, design and Slack',
-  close: 'Close the investigation',
+  close: 'Close the alert',
   'task-plan': 'Read the links and plan',
   'task-run': 'Do the task',
 }

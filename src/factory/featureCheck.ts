@@ -51,11 +51,11 @@ export const featureDoneUnlessSkipped = <Done extends { at: string }>(done: Done
 export const skipKeyOf = (item: { id: string; kind: string; ticket: string | null; workId: string | null }): string =>
   item.kind === 'feature' && item.ticket ? featureId(item.ticket) : item.workId ? `work:${item.workId}` : item.id
 
-export const skipEvent = (kind: string, why: string): string => (kind === 'feature' ? `Skipped the demo check of the whole feature${why ? `: ${why}` : ''}` : 'Skipped the dev test on demo')
+export const skipEvent = (kind: string, why: string): string => (kind === 'feature' ? `Skipped the test of the whole feature on demo${why ? `: ${why}` : ''}` : 'Skipped the test on demo')
 
-export const choiceEvent = (on: boolean, why: string): string => `Check the whole feature on demo: ${on ? 'On' : 'Off'}${why ? ` · ${why}` : ''}`
+export const choiceEvent = (on: boolean, why: string): string => `Test the whole feature on demo: ${on ? 'On' : 'Off'}${why ? ` · ${why}` : ''}`
 
-export const skipText = (skip: VerifySkip): string => (skip.by === 'setting' ? `Verify skipped: the demo check is Off${skip.why ? ` · ${skip.why}` : ''}` : `Verify skipped${skip.why ? `: ${skip.why}` : ''}`)
+export const skipText = (skip: VerifySkip): string => (skip.by === 'setting' ? `Verify skipped: the test on demo is Off${skip.why ? ` · ${skip.why}` : ''}` : `Verify skipped${skip.why ? `: ${skip.why}` : ''}`)
 
 export const parseDemoCheckAdvice = (answer: string): DemoCheckAdvice | null => {
   const found = parseJobResult(answer)?.demoCheck

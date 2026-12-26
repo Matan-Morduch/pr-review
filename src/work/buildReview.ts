@@ -15,7 +15,7 @@ export const slicesWithoutPr = (item: Building, prs: readonly BuildPr[]): string
 export const prMarks = (item: Building, prs: readonly BuildPr[]): Record<string, SliceMark> =>
   Object.fromEntries(
     buildRows(item.slices, marksOf(item), prs, false).flatMap((row) =>
-      row.pr && row.state !== 'blocked' && (item.buildMarks?.[row.slice.id]?.state !== 'done' || item.buildMarks[row.slice.id].pr === null) ? [[row.slice.id, { state: 'done' as const, pr: row.pr.number, note: 'pull request opened by its session' }]] : [],
+      row.pr && row.state !== 'blocked' && (item.buildMarks?.[row.slice.id]?.state !== 'done' || item.buildMarks[row.slice.id].pr === null) ? [[row.slice.id, { state: 'done' as const, pr: row.pr.number, note: 'Claude opened its pull request' }]] : [],
     ),
   )
 

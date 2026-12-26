@@ -41,37 +41,37 @@ const s = (count: number) => (count === 1 ? '' : 's')
 const joined = (parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' · ')
 
 const RUN_WHAT: Record<string, string> = {
-  review: 'Review run',
-  order: 'Order the review',
-  'pre-review': 'Pre-review',
-  'pre-review-fix': 'Fix what the pre-review found',
+  review: 'Your review',
+  order: 'Prepare the review',
+  'pre-review': 'Claude’s first check',
+  'pre-review-fix': 'Fix what Claude’s first check found',
   'rule-pr': 'Write a review rule',
   chat: 'Your message',
   restack: 'Update the stack',
-  'merge-fix': 'Bring master in',
+  'merge-fix': 'Bring in the newest master',
   'merge-checks': 'Fix the checks',
   'merge-judge': 'Compare with your approval',
-  rollout: 'Rollout check',
-  'waits-check': 'Read the wait threads',
-  'waits-ping': 'Send a ping',
+  rollout: 'Look if it is on demo',
+  'waits-check': 'Read the answers you wait for',
+  'waits-ping': 'Send a reminder',
   'work-alerts': 'Read the alert channels',
   'slack-channels': 'List the Slack channels',
-  btw: 'Ask',
+  btw: 'Answer a question',
   evidence: 'Walkthrough from the tests',
-  improve: 'Feedback review',
-  herdr: 'Session',
-  'job:devtest': 'Dev test',
-  'job:investigate': 'Investigate',
+  improve: 'Read your notes about this app',
+  herdr: 'Claude in a terminal',
+  'job:devtest': 'Test on demo',
+  'job:investigate': 'Look into a bug',
   'job:handover': 'Hand over',
-  'job:fix': 'Draft fix',
+  'job:fix': 'Fix in a draft pull request',
   'job:verify': 'Check on demo',
   'job:ticket': 'Create a ticket',
   'job:ask': 'Post questions to Slack',
   'job:replies': 'Read the replies',
-  'job:spec-sync': 'Spec check',
-  'job:improvements': 'Improvement scan',
+  'job:spec-sync': 'Compare the spec with Slack',
+  'job:improvements': 'Look for requests in Slack',
   'job:done-report': 'What is still open',
-  'job:monitor': 'Production check',
+  'job:monitor': 'Check production',
   'job:chat': 'Your question',
   'job:research': 'Research',
   'job:build': 'Build',
@@ -79,7 +79,7 @@ const RUN_WHAT: Record<string, string> = {
   'job:revert': 'Revert',
 }
 
-export const runWhat = (kind: string, fallback = 'Claude run'): string => RUN_WHAT[kind] ?? (/^(ask|reply|explain|fields):/.test(kind) ? 'Ask' : fallback)
+export const runWhat = (kind: string, fallback = 'Claude'): string => RUN_WHAT[kind] ?? (/^(ask|reply|explain|fields):/.test(kind) ? 'Answer a question' : fallback)
 
 export type RunPlace = { type: 'job'; id: string } | { type: 'pr'; ref: string } | { type: 'work'; id: string; team: boolean } | { type: 'feature'; ticket: string } | { type: 'herdr' } | { type: 'other' }
 
@@ -138,7 +138,7 @@ export const runTone = (run: Pick<RunRow, 'state' | 'needsYou'>): Tone => (run.s
 
 export const runTitle = (run: Pick<RunRow, 'what' | 'on'>): string => joined([run.what, run.on])
 
-const toolText = (tools: number | null) => tools !== null && tools > 0 && `${tools} tool call${s(tools)}`
+const toolText = (tools: number | null) => tools !== null && tools > 0 && `${tools} action${s(tools)}`
 
 export const runDetail = (run: RunRow, now: number): string => {
   const own = run.by === 'app' && run.kind.startsWith('job:') && 'Autopilot'
@@ -154,11 +154,11 @@ export interface TierTag {
   tone: Tone | undefined
 }
 const TIER_TAG: Record<string, TierTag> = {
-  ask: { text: 'read-only', tone: 'done' },
-  read: { text: 'read-only', tone: 'done' },
-  'test-writes': { text: 'writes to test only', tone: 'moving' },
-  'qa-e2e': { text: 'E2E suite only', tone: 'moving' },
-  'one-write': { text: 'one outward write', tone: 'you' },
+  ask: { text: 'only reads', tone: 'done' },
+  read: { text: 'only reads', tone: 'done' },
+  'test-writes': { text: 'writes test data only', tone: 'moving' },
+  'qa-e2e': { text: 'writes tests only', tone: 'moving' },
+  'one-write': { text: 'one write outside the app', tone: 'you' },
   code: { text: 'writes code', tone: 'you' },
   'as-you': { text: 'runs as you', tone: 'you' },
 }
@@ -184,7 +184,7 @@ export const waitsForText = (job: QueuedWork, running: readonly QueuedWork[], at
   if (machine?.down) return `waits for ${machine.name}, which does not answer`
   const ahead = running.find((other) => other.lane === job.lane)
   if (ahead) return `starts when "${runTitle(ahead)}" ends`
-  return running.length >= atOnce ? `waits for a free session${machine ? ` on ${machine.name}` : ''}, ${atOnce} at once` : 'starts within a minute'
+  return running.length >= atOnce ? `waits for a free place${machine ? ` on ${machine.name}` : ''}, ${atOnce} at once` : 'starts within a minute'
 }
 
 export interface TimerRow {
@@ -223,7 +223,7 @@ export interface MergeLine {
   tone: Tone
   pill: string
   detail: string
-  steps: { name: 'Rebase' | 'Checks' | 'Merge'; state: 'done' | 'now' | 'next' }[]
+  steps: { name: 'Update' | 'Checks' | 'Merge'; state: 'done' | 'now' | 'next' }[]
 }
 
 // The words about the base branch and the checkout are what a queue saved before 26 Dec 2026 still holds.
@@ -234,7 +234,7 @@ const FIRST = /waits for #\d+|your approval|approved/i
 // The queue keeps one sentence per PR; it says which of the three steps the PR is at.
 const stepsOf = (entry: QueueRow): MergeLine['steps'] => {
   const at = BEHIND.test(entry.note) ? 0 : CHECKS.test(entry.note) ? 1 : /^(queued|trying)/.test(entry.note) ? 0 : 2
-  return (['Rebase', 'Checks', 'Merge'] as const).map((name, index) => ({ name, state: index < at ? 'done' : index === at ? 'now' : 'next' }))
+  return (['Update', 'Checks', 'Merge'] as const).map((name, index) => ({ name, state: index < at ? 'done' : index === at ? 'now' : 'next' }))
 }
 
 export const mergeLines = (entries: readonly QueueRow[], now: number): MergeLine[] => {
@@ -279,21 +279,21 @@ const firstOf = (names: readonly string[], shown = 2) => (names.length <= shown 
 export const machineLine = (machine: MachineRow, runs: readonly RunRow[], now: number): Line & { pill: string } => {
   const here = (state: RunState) => runs.filter((run) => run.machine === machine.name && run.state === state).length
   const [running, queued] = [here('running'), here('queued')]
-  const waiting = queued > 0 && `${queued} queued run${s(queued)} wait${queued === 1 ? 's' : ''} for it`
+  const waiting = queued > 0 && `${queued} more wait${queued === 1 ? 's' : ''} for it`
   if (machine.checking) return { tone: 'waiting', title: machine.name, pill: 'Asking…', detail: 'Asking the machine how busy it is' }
   if (!machine.reachable) {
-    const since = machine.downSince ? `Unreachable since ${clockText(machine.downSince, now)}` : 'Unreachable'
+    const since = machine.downSince ? `Does not answer since ${clockText(machine.downSince, now)}` : 'Does not answer'
     const waits = machine.waits.length > 0 && `${firstOf(machine.waits)} wait${machine.waits.length === 1 ? 's' : ''} for it`
-    return { tone: 'stopped', title: machine.name, pill: 'Unreachable', detail: joined([since, waits, running > 0 && `${running} run${s(running)} there ${running === 1 ? 'is' : 'are'} picked up again when it answers`, waiting]) }
+    return { tone: 'stopped', title: machine.name, pill: 'Does not answer', detail: joined([since, waits, running > 0 && `${running} piece${s(running)} of work there go${running === 1 ? 'es' : ''} on when it answers`, waiting]) }
   }
   const detail = joined([
-    `${running} run${s(running)}`,
+    `${running} at work`,
     machine.cpu !== null && `CPU ${Math.round(machine.cpu * 100)}%`,
     machine.freeMemGb !== null && `${machine.freeMemGb} GB memory free`,
     machine.freeDiskGb !== null && `${machine.freeDiskGb} GB disk free`,
-    machine.sessions > 0 && `${machine.sessions} Claude session${s(machine.sessions)}`,
+    machine.sessions > 0 && `${machine.sessions} Claude conversation${s(machine.sessions)} open`,
     waiting,
-    machine.forInvestigations && 'investigations run here',
+    machine.forInvestigations && 'Claude looks into bugs here',
     machine.takesNew && 'new work goes here for now',
     machine.problem,
   ])
@@ -323,7 +323,7 @@ export const brokenLines = (machines: readonly MachineRow[], timers: readonly Ti
     const line = (title: string, detail: string): BrokenLine => ({ id: `timer:${timer.name}`, tone: 'stopped', title, detail, machine: false })
     const last = timer.lastAt ? `it worked last ${agoText(timer.lastAt, now)}` : 'it did not work yet'
     const [missed] = missedTimers([timer], now)
-    if (missed) return [line(missedText(missed), joined([last, 'this work of the app stands still']))]
+    if (missed) return [line(missedText(missed), last)]
     return timer.error ? [line(`${timer.label}: the last time failed`, joined([timer.error, last]))] : []
   }
   return [...machines.flatMap(ofMachine), ...timers.flatMap(ofTimer)]
@@ -412,10 +412,10 @@ export const measureLines = ({ thisWeek, lastWeek }: WeekAnswer): MeasureLine[] 
     line('Ticket to merged', (week) => orNone(week.leadMs, daysFor), 'from the new ticket to its merge, the middle PR'),
     line('Proposals accepted', (week) => (week.proposals.offered > 0 ? `${week.proposals.accepted} of ${week.proposals.offered}` : NOTHING), offered > 0 ? wrong || (accepted > 0 ? 'none later reopened or reverted' : 'you said no to all of them') : 'what Autopilot asked you', reopened + reverted > 0),
     line('Clicks per PR', (week) => orNone(week.clicksPerPr, roundText), 'from opening to merged, the middle PR'),
-    line('Wait on Work', (week) => orNone(week.blockedWaitMs, lastedFor), 'how long a Blocked on you item waits, the middle one'),
-    line('Check on demo fail rate', demo, thisWeek.demoChecks > 0 ? `${thisWeek.demoFailed} of ${thisWeek.demoChecks} checks found the bug still there` : 'fixes that did not work on demo'),
-    line('Cost per merged PR', (week) => orNone(week.costPerMergedPr, moneyText), `${moneyText(thisWeek.cost)} for ${thisWeek.runs} run${s(thisWeek.runs)} and ${thisWeek.mergedPrs} merge${s(thisWeek.mergedPrs)} in the log of this app`),
-    line('Double runs', (week) => String(week.doubleRuns), 'the same work started twice', thisWeek.doubleRuns > 0),
+    line('Wait on Work', (week) => orNone(week.blockedWaitMs, lastedFor), 'how long something under Needs you waits, the middle one'),
+    line('Fixes that failed on demo', demo, thisWeek.demoChecks > 0 ? `${thisWeek.demoFailed} of ${thisWeek.demoChecks} checks found the bug still there` : 'fixes that did not work on demo'),
+    line('Cost per merged PR', (week) => orNone(week.costPerMergedPr, moneyText), `${moneyText(thisWeek.cost)} for ${thisWeek.runs} time${s(thisWeek.runs)} Claude worked and ${thisWeek.mergedPrs} merge${s(thisWeek.mergedPrs)} in the log of this app`),
+    line('Work done twice', (week) => String(week.doubleRuns), 'the same work started twice', thisWeek.doubleRuns > 0),
   ]
 }
 

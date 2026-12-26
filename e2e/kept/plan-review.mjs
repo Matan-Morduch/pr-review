@@ -62,7 +62,7 @@ await scene('Once sent and changed by the lead, the thread is outdated with its 
   await see(/Sent · /, full)
   writeFileSync(spec, readFileSync(spec, 'utf8').replace('- Admins only', '- Admins and owners only'))
   await full.getByText('The row changed. It said:').waitFor({ timeout: 30_000 })
-  await see('Addressed', full)
+  await see('Claude answered', full)
   await row('Admins and owners only').and(full.locator('.changed')).waitFor()
   await see('1 row changed since you looked', full)
 })

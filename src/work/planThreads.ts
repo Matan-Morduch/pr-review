@@ -56,7 +56,7 @@ const replace = (threads: readonly PlanThread[], id: string, change: (thread: Pl
   })
 
 export const addThread = (threads: readonly PlanThread[], thread: { id: string; part: ReviewPart; anchor: Anchor; at: string }): PlanThread[] => {
-  if (threads.length >= MAX_THREADS) throw new Error(`A plan review holds ${MAX_THREADS} threads at most. Resolve and drop some first.`)
+  if (threads.length >= MAX_THREADS) throw new Error(`A plan review holds ${MAX_THREADS} threads at most. Resolve or delete some first.`)
   return [...threads, { ...thread, messages: [], resolvedAt: null }]
 }
 
@@ -78,7 +78,7 @@ export const keepAnswer = (threads: readonly PlanThread[], side: string, text: s
 const draftOf = (threads: readonly PlanThread[], id: string, messageId: string): PlanMessage => {
   const message = findThread(threads, id).messages.find((candidate) => candidate.id === messageId)
   if (!message || !isComment(message)) throw new Error('This comment is gone')
-  if (message.sentAt) throw new Error('This comment was already sent to the lead')
+  if (message.sentAt) throw new Error('This comment was already sent to Claude')
   return message
 }
 
@@ -97,7 +97,7 @@ export const deleteDraft = (threads: readonly PlanThread[], id: string, messageI
 
 export const dropThread = (threads: readonly PlanThread[], id: string): PlanThread[] => {
   const thread = findThread(threads, id)
-  if (thread.messages.some((message) => isComment(message) && message.sentAt)) throw new Error('A comment of this thread was sent to the lead. Resolve it instead.')
+  if (thread.messages.some((message) => isComment(message) && message.sentAt)) throw new Error('A comment of this thread was sent to Claude. Resolve it instead.')
   if (thread.messages.some((message) => message.side)) throw new Error('Claude is still answering here. Wait for the answer first.')
   return threads.filter((candidate) => candidate.id !== id)
 }
@@ -149,11 +149,11 @@ export const threadState = (thread: PlanThread, facts: WorkFacts): ThreadState =
 export const STATE_LABEL: Record<ThreadState, string> = {
   question: 'Question',
   answering: 'Claude is answering',
-  draft: 'Pending',
-  queued: 'Sent · waits for the lead',
-  working: 'Sent · the lead is working',
+  draft: 'Not sent yet',
+  queued: 'Sent · waits for Claude',
+  working: 'Sent · Claude is working on it',
   sent: 'Sent',
-  addressed: 'Addressed',
+  addressed: 'Claude answered',
   resolved: 'Resolved',
 }
 export const STATE_TONE: Record<ThreadState, string> = { question: 'running', answering: 'running', draft: 'pending', queued: 'pending', working: 'running', sent: 'pending', addressed: 'done', resolved: 'quiet' }
@@ -178,7 +178,7 @@ export const railLabel = (state: PartState, counts: PartCounts): string => {
   if (state === 'changed') return 'Changed since you looked'
   if (state === 'good') return counts.open > 0 ? `Looks good · ${counts.open} open` : 'Looks good'
   if (counts.open > 0) return plural(counts.open, 'open thread')
-  return state === 'asked' ? 'Sent to the lead' : 'To read'
+  return state === 'asked' ? 'Sent to Claude' : 'To read'
 }
 
 // Asking costs one click and still catches a slip; blocking would make you resolve each one the lead already fixed.

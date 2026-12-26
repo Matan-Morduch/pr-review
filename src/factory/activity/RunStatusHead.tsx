@@ -16,7 +16,7 @@ export const RunStatusHead = ({ run, steps, lastAt, latest, now }: Props) => {
   return (
     <div className="act-status" role="status" aria-label="Where it is">
       {steps && (
-        <ol className="sf-track act-phases" aria-label="Phases">
+        <ol className="sf-track act-phases" aria-label="Steps">
           {steps.map((step) => (
             <li key={step.key} className={PHASE[step.state]} aria-current={step.state === 'now' ? 'step' : undefined}>
               {step.label}

@@ -33,7 +33,7 @@ await scene('⌥↵ asks on the side, and so does /btw', async () => {
   await go('/?item=work:w-aaaa00000d1e')
   await box.fill('Think very long')
   await send()
-  await chat.getByRole('button', { name: 'Btw', exact: true }).waitFor({ timeout: 20_000 })
+  await chat.getByRole('button', { name: 'Ask now', exact: true }).waitFor({ timeout: 20_000 })
   await box.fill('On the side please, one')
   await page.keyboard.press('Alt+Enter')
   await chat.getByText('Answered by a copy.').first().waitFor({ timeout: 20_000 })
@@ -63,7 +63,7 @@ await scene('A ticket is moved by your click, an agent has its Watch, and a prop
   await chat.getByRole('region', { name: 'Comment on ANCR-5737 in Linear' }).getByText('· skipped').waitFor()
   await chat.getByRole('button', { name: 'Move to Done' }).click()
   await chat.getByRole('region', { name: 'Move ANCR-9112 to Done' }).getByText('· finished').waitFor()
-  await chat.getByRole('region', { name: 'New agent for ANCR-5790' }).getByRole('link', { name: 'Watch' }).waitFor()
+  await chat.getByRole('region', { name: 'Start another Claude for ANCR-5790' }).getByRole('link', { name: 'Watch' }).waitFor()
 })
 await scene('A question about a bug can be stopped, and comes back to the box', async () => {
   await go('/?item=bug:ANCR-9112')

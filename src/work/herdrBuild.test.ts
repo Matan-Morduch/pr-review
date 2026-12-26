@@ -53,6 +53,6 @@ describe('a build whose slices run in herdr sessions', () => {
 
 describe('the server', () => {
   it('refuses to build while an audit is open, with the reason', async () => {
-    await expect(work.runStep('w-abc456', { step: 'launch', mode: 'herdr', parallel: 2 })).rejects.toThrow('An audit is open: readiness')
+    await expect(work.runStep('w-abc456', { step: 'launch', mode: 'herdr', parallel: 2 })).rejects.toThrow('A check before building waits for you: readiness. Answer it before the build starts.')
   })
 })

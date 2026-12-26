@@ -15,8 +15,8 @@ describe('restacking after a parent merged', () => {
   it('is one candidate for the stack, keyed by the heads, when Autopilot restacks by itself', () => {
     const [found, ...rest] = restackCandidates(squashed, policy('self'), { busy: false, tried: new Set() })
     expect(rest).toEqual([])
-    expect(found).toMatchObject({ key: 'restack:acme/app#2:sha2:last1', action: 'restack', project: 'AB-1', subject: '#2', title: 'Restack #2 on master', doing: { type: 'restack', ticket: 'AB-1' } })
-    expect(found.why).toBe('#1 merged; #2 still contains its commits')
+    expect(found).toMatchObject({ key: 'restack:acme/app#2:sha2:last1', action: 'restack', project: 'AB-1', subject: '#2', title: 'Update #2 to master', doing: { type: 'restack', ticket: 'AB-1' } })
+    expect(found.why).toBe('#1 is merged, and #2 still shows its changes')
   })
 
   it('runs by itself only with the row on By itself and the switch on', () => {

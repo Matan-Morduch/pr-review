@@ -136,7 +136,7 @@ export const changePlanReview = async (body: Record<string, unknown>) => {
   const item = await loadWork(typeof body.id === 'string' ? body.id : '')
   const at = new Date().toISOString()
   const state = planReview(item).state
-  if (state === 'none') throw new HttpError(409, 'There is no plan with slices to review yet')
+  if (state === 'none') throw new HttpError(409, 'There is no plan with parts to review yet')
   if (body.do === 'open') {
     if (state !== 'launched') return { ok: true }
     await change(item.id, (current) => openReview(current, at))

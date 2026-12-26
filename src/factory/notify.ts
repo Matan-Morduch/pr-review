@@ -86,7 +86,7 @@ const noticeOf = (rows: readonly InboxRow[]): Notice | null => {
   const more = rows.length - LINES
   return {
     id: 'several',
-    title: `${rows.length} things are blocked on you`,
+    title: `${rows.length} things need you`,
     body: [...rows.slice(0, LINES).map((row) => row.title), ...(more > 0 ? [`and ${more} more`] : [])].join('\n'),
     link: placeLink('work'),
   }

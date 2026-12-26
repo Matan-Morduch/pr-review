@@ -35,8 +35,8 @@ const DOING: Partial<Record<string, string>> = {
   specify: 'write the spec',
   clarify: 'find the open points',
   answer: 'write your answers into the spec',
-  plan: 'write the plan and audit it',
-  split: 'split the plan into slices',
+  plan: 'write the plan and check it',
+  split: 'split the plan into parts',
   launch: 'build',
   ask: 'answer you',
   'idea-decide': 'work your answers into the idea',
@@ -44,8 +44,8 @@ const DOING: Partial<Record<string, string>> = {
   'create-ticket': 'create the ticket in Linear',
   'task-plan': 'write the plan',
   'task-run': 'do the task',
-  investigate: 'investigate, read-only',
-  fix: 'fix it, test first',
+  investigate: 'look for the cause, without changing anything',
+  fix: 'fix it, with a test first',
   reply: 'send the reply',
   'resolve-reply': 'draft the reply',
   check: 'compare spec, design and Slack',
@@ -66,8 +66,10 @@ export const runningOf = (item: WorkFacts): Candidate | null =>
 
 const failedOf = (item: WorkFacts): Candidate | null =>
   !item.running && item.step?.status === 'error' && !asksAside(item)
-    ? { who: 'you', stage: stageOfWork(item), urgency: 0, tone: 'stopped', what: `try again: ${STEP_LABEL[item.step.name].toLowerCase()} stopped`, sub: item.step.error?.split('\n')[0] ?? '', at: item.step.finishedAt, action: act('Try again', 'retry') }
+    ? { who: 'you', stage: stageOfWork(item), urgency: 0, tone: 'stopped', what: `try again to ${lowerFirst(STEP_LABEL[item.step.name])}`, sub: item.step.error?.split('\n')[0] ?? '', at: item.step.finishedAt, action: act('Try again', 'retry') }
     : null
+
+const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1)
 
 const cardsOf = (item: WorkFacts, scope: DecisionScope, waits: string): Candidate | null => {
   const set = decisionsOf(item, scope)
@@ -79,7 +81,7 @@ const cardsOf = (item: WorkFacts, scope: DecisionScope, waits: string): Candidat
     who: 'you',
     stage: scope === 'plan' ? 'plan' : 'decide',
     urgency: 0,
-    what: scope === 'plan' ? `answer ${plural(total, 'audit')}` : `answer ${plural(total, 'decision card')}`,
+    what: scope === 'plan' ? `answer ${plural(total, 'question')} before building` : `settle ${plural(total, 'question')}`,
     sub: unsent > 0 ? `${unsent} answered · ${open === 0 ? 'ready to send' : `${open} open`}` : waits,
     at: item.step?.finishedAt ?? item.updatedAt,
     action: unsent > 0 ? act(`Write answers (${unsent})`, 'send-answers', { scope }) : act('Answer', 'answer', { scope }),
@@ -94,21 +96,21 @@ const reviewCandidate = (item: WorkFacts, review: ReturnType<typeof planReview>)
 const featureWork = (item: WorkFacts, waitingReviews: number): Candidate | null => {
   const unread = !isBuilt(item) && unreadDesign(item).length > 0
   const withDesign = (urgent: Candidate): Candidate => (unread ? { ...urgent, more: [...(urgent.more ?? []), act('Read the design', 'read-design')] } : urgent)
-  const design: Candidate | null = unread ? { who: 'you', stage: stageOfWork(item), urgency: 1, what: 'let Claude read the design', sub: "Claude hasn't read the design yet", at: item.updatedAt, action: act('Read it now', 'read-design') } : null
+  const design: Candidate | null = unread ? { who: 'you', stage: stageOfWork(item), urgency: 1, what: 'let Claude read the design', sub: 'Claude has not read the design yet', at: item.updatedAt, action: act('Read it now', 'read-design') } : null
   const stale = staleAfterDesign(item)
-  if (stale && !design) return { who: 'you', stage: stageOfWork(item), urgency: 1, what: stale === 'plan' ? 'update the spec and the plan' : 'update the spec', sub: `The design was read after the ${stale === 'plan' ? 'spec and the plan' : 'spec'} — update the ${stale === 'plan' ? 'spec and the plan' : 'spec'}`, at: item.designReadAt ?? item.updatedAt, action: act(stale === 'plan' ? 'Update the spec and plan' : 'Update the spec', 'sync-spec'), more: [act('Keep them as they are', 'keep-spec')] }
+  if (stale && !design) return { who: 'you', stage: stageOfWork(item), urgency: 1, what: stale === 'plan' ? 'update the spec and the plan' : 'update the spec', sub: `The design was read after the ${stale === 'plan' ? 'spec and the plan' : 'spec'}, so they may not match it`, at: item.designReadAt ?? item.updatedAt, action: act(stale === 'plan' ? 'Update the spec and plan' : 'Update the spec', 'sync-spec'), more: [act('Keep them as they are', 'keep-spec')] }
   const cards = cardsOf(item, 'clarify', 'the build waits on them') ?? cardsOf(item, 'plan', 'the build waits on it')
   if (cards) return withDesign(cards)
   if (item.slices.length > 0) {
     const review = planReview(item)
     const reviewing = review.state === 'reviewing' ? reviewCandidate(item, review) : null
-    if (isBuilt(item)) return reviewing ? { ...reviewing, stage: 'build', urgency: 0, sub: `${reviewLine(review)} · no new slice starts until you approve; started ones go on` } : null
+    if (isBuilt(item)) return reviewing ? { ...reviewing, stage: 'build', urgency: 0, sub: `${reviewLine(review)} · no new part starts until you approve; parts that started go on` } : null
     const open = openAudits(item).length
-    if (open > 0) return withDesign({ who: 'you', stage: 'plan', urgency: 0, what: `settle ${plural(open, 'audit')}`, sub: 'the build waits on it', at: item.updatedAt, action: act('Answer', 'answer', { scope: 'plan' }) })
+    if (open > 0) return withDesign({ who: 'you', stage: 'plan', urgency: 0, what: `answer ${plural(open, 'open check')} before building`, sub: 'the build waits on it', at: item.updatedAt, action: act('Answer', 'answer', { scope: 'plan' }) })
     if (design) return design
     if (reviewing) return reviewing
     const waiting = waitingReviews > 0 ? ` · ${plural(waitingReviews, 'PR')} already wait${waitingReviews === 1 ? 's' : ''} for your review` : ''
-    return { who: 'you', stage: 'plan', urgency: 1, what: 'start the build', sub: `${plural(item.slices.length, 'slice')} planned${waiting}`, at: item.updatedAt, action: act(`Build ${plural(item.slices.length, 'slice')}`, 'build') }
+    return { who: 'you', stage: 'plan', urgency: 1, what: 'start the build', sub: `${plural(item.slices.length, 'part')} planned${waiting}`, at: item.updatedAt, action: act(`Build ${plural(item.slices.length, 'part')}`, 'build') }
   }
   if (design) return design
   const step = nextStepOf(item)
@@ -133,11 +135,11 @@ const ideaWork = (item: WorkFacts): Candidate => {
   if (set.questions.length > 0) {
     const open = openDecisions(set).length
     const unsent = unsentDecisions(set)
-    if (open > 0 || unsent > 0) return { ...base, stage: 'decide', urgency: 1, what: `answer ${plural(set.questions.length, 'card')}, then draft a ticket`, sub: unsent > 0 ? `${unsent} answered${open > 0 ? ` · ${open} open` : ''}` : `${open} open`, action: open > 0 ? act('Answer', 'answer', { scope: 'idea' }) : act('Draft ticket', 'draft-ticket') }
+    if (open > 0 || unsent > 0) return { ...base, stage: 'decide', urgency: 1, what: `settle ${plural(set.questions.length, 'question')}, then draft a ticket`, sub: unsent > 0 ? `${unsent} answered${open > 0 ? ` · ${open} open` : ''}` : `${open} open`, action: open > 0 ? act('Answer', 'answer', { scope: 'idea' }) : act('Draft ticket', 'draft-ticket') }
   }
-  if (set.questions.length > 0 || isDecided(item)) return { ...base, stage: 'decide', what: 'draft a ticket', sub: 'the idea page is ready', action: act('Draft ticket', 'draft-ticket'), more: [act('Ask for decision cards', 'cards')] }
+  if (set.questions.length > 0 || isDecided(item)) return { ...base, stage: 'decide', what: 'draft a ticket', sub: 'the idea page is ready', action: act('Draft ticket', 'draft-ticket'), more: [act('List the questions to settle', 'cards')] }
   const open = item.idea?.open.length ?? 0
-  return { ...base, stage: 'understand', what: 'keep talking or ask for cards', sub: open > 0 ? `${plural(open, 'open question')} · nobody is building yet` : 'nobody is building yet', action: act('Ask for decision cards', 'cards') }
+  return { ...base, stage: 'understand', what: 'keep talking, or ask for the questions to settle', sub: open > 0 ? `${plural(open, 'open question')} · nobody is building yet` : 'nobody is building yet', action: act('List the questions to settle', 'cards') }
 }
 
 const firstSentence = (text: string): string => text.trim().split('\n')[0].match(/^.+?[.!?](?=\s|$)/)?.[0] ?? text.trim().split('\n')[0]
@@ -159,7 +161,7 @@ const taskWork = (item: WorkFacts): Candidate | null => {
   }
   if (report?.status === 'blocked') return { ...base, who: 'you', stage: 'build', urgency: 0, tone: 'stopped', what: 'it is stuck', sub: report.summary.split('\n')[0], action: act('Tell Claude how', 'reply') }
   if (report?.status === 'done') return null
-  return { ...base, who: 'you', stage: 'build', urgency: 1, what: 'go on with the task', sub: 'the last run ended before the end', action: act('Go on', 'continue', { step: 'task-run' }) }
+  return { ...base, who: 'you', stage: 'build', urgency: 1, what: 'go on with the task', sub: 'Claude stopped before the end', action: act('Go on', 'continue', { step: 'task-run' }) }
 }
 
 export const workCandidate = (item: WorkFacts, waitingReviews = 0): Candidate | null => {
@@ -171,7 +173,8 @@ export const workCandidate = (item: WorkFacts, waitingReviews = 0): Candidate | 
   return null
 }
 
-const NO_ROOM = /room for a new session/i
+// Builds saved before 26 Dec 2026 still say it in the old words.
+const NO_ROOM = /room for (?:a new session|another Claude)/i
 export const MAX_AUTO_STARTS = 5
 // The lead's run ends before its sessions open, so a slice is only taken for lost a while after.
 const OPEN_GRACE_MS = 10 * 60_000

@@ -46,7 +46,7 @@ export const Request = ({ request, project, jobs, ask, act }: Props) => {
       )}
       {offer.length > 0 && (
         <Strip
-          title="The dev test passed."
+          title="The test on demo passed."
           action={offer.map((target) => (
             <Btn key={target} onClick={() => act(() => moveTicket(project, ticket, target).then(({ moved }) => (showToast(moved), refreshHub(true))))}>
               {target}
@@ -64,7 +64,7 @@ export const Request = ({ request, project, jobs, ask, act }: Props) => {
         )}
         {request.research && (
           <Btn look="ghost" onClick={() => saveFile(fileOfRequest(request))}>
-            Download .md
+            Download as a file
           </Btn>
         )}
         {request.research && !request.ignored && (
@@ -74,7 +74,7 @@ export const Request = ({ request, project, jobs, ask, act }: Props) => {
         )}
         {request.prUrl && !request.ignored && (
           <Btn disabled={busy} title="Claude tests only this request on demo and reports what it finds. No pull request." onClick={() => ask({ kind: 'devtest', subject: request.id, input: { scope: ticket || request.id, what: request.title } })}>
-            {test ? 'Dev test it again' : 'Dev test it'}
+            {test ? 'Test it on demo again' : 'Test it on demo'}
           </Btn>
         )}
         {waits ? (

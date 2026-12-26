@@ -24,8 +24,8 @@ describe('what the lead asks for in its answer', () => {
       }),
       false,
     )
-    expect(asks.map((ask) => ask.title)).toEqual(['Move ANCR-1 to Done', 'New agent for ANCR-2', 'Comment on ANCR-3 in Linear', 'Reply in the Slack thread', 'Run as you: accepts a lint rule'])
-    expect(asks.map((ask) => ask.buttons.at(-1)?.label)).toEqual(['Move to Done', 'Start the agent', 'Post the comment', 'Send the reply', 'Run it for me'])
+    expect(asks.map((ask) => ask.title)).toEqual(['Move ANCR-1 to Done', 'Start another Claude for ANCR-2', 'Comment on ANCR-3 in Linear', 'Reply in the Slack thread', 'Run as you: accepts a lint rule'])
+    expect(asks.map((ask) => ask.buttons.at(-1)?.label)).toEqual(['Move to Done', 'Start another Claude', 'Post the comment', 'Send the reply', 'Run it for me'])
     expect(asks[3].href).toBe('https://a.slack.com/archives/C1/p1')
     expect(asks[4].code).toBe('cd /repo\nyarn rule')
   })
@@ -39,13 +39,13 @@ describe('what the lead asks for in its answer', () => {
   it('never offers to run a command the repo keeps for you', () => {
     const asks = leadAsks(message({ actions: [action({ kind: 'command', cwd: '/repo', why: 'the baseline', text: 'yarn update-baseline' })] }), false)
     expect(asks[0].buttons.map((button) => button.label)).toEqual(['Skip'])
-    expect(asks[0].note).toBe('The repo keeps this command for you')
+    expect(asks[0].note).toBe('Only you may run this command')
   })
 
   it('leads to the agent it started and shows what a command printed', () => {
     expect(leadAsks(message({ actions: [action({ kind: 'agent', status: 'started', jobId: 'j1' })] }), false)[0].watch).toBe('j1')
     const ran = leadAsks(message({ actions: [action({ kind: 'command', cwd: '/repo', text: 'false', status: 'failed', exitCode: 1, output: 'no' })] }), false)[0]
-    expect(ran.output).toEqual({ label: 'Output · exit 1', text: 'no', open: true })
+    expect(ran.output).toEqual({ label: 'Output · it failed with code 1', text: 'no', open: true })
   })
 
   it('sends a message to the session of a PR, and gives its answer back to the lead when the lead is free', () => {
@@ -54,7 +54,7 @@ describe('what the lead asks for in its answer', () => {
     expect(labels({ handoffs: [{ ...handoff, state: 'failed' }] })).toEqual(['Send again'])
     expect(labels({ handoffs: [{ ...handoff, state: 'sent' }] })).toEqual([])
     const answered = { handoffs: [{ ...handoff, state: 'answered' as const, answer: 'It needs the mailbox' }] }
-    expect(labels(answered)).toEqual(['Give the answer to the lead'])
+    expect(labels(answered)).toEqual(['Give the answer to Claude on the project'])
     expect(leadAsks(message(answered), true)[0].buttons[0].disabled).toBe(true)
     expect(labels({ handoffs: [{ ...handoff, state: 'answered', answer: 'It needs the mailbox', relayed: true }] })).toEqual([])
   })

@@ -23,7 +23,7 @@ export const flagsInCode = async (ticket: string, repo: string, names: string[])
   if (missing.length > 0) {
     const machine = await machineOfProject(ticket)
     const root = (await repoRoot(repo, machine.host)).root
-    if (!root) throw new HttpError(409, `No clone of ${repo} on ${machine.name} to look for the flag`)
+    if (!root) throw new HttpError(409, `The code of ${repo} is not on ${machine.name}, so the app cannot look for the flag`)
     const { found } = await runRemoteNode<{ found: Record<string, string[]> }>(FLAGS_ON_MASTER, { root, names: missing }, machine.host, 120_000)
     const registered = registeredFlags(Object.fromEntries(missing.map((name) => [name, found[name] ?? []])))
     for (const name of missing) flagCache.set(name, { at: Date.now(), inCode: registered[name] === true })

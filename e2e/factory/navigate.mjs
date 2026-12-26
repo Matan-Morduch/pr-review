@@ -169,8 +169,13 @@ await scene('A muted subject is brought back on Work', async () => {
   await api('/inbox/mark', { key: row.key, action: 'mute' })
   await go('/?at=settings&section=inbox')
   await page.getByRole('button', { name: 'Show later' }).click()
-  // One subject can have several rows, and they come back together.
-  await page.getByRole('button', { name: 'Unmute' }).first().click()
+  const unmute = page.getByRole('button', { name: 'Unmute' })
+  await unmute.first().waitFor()
+  // Several subjects can be muted, and one Unmute brings back every row of its subject.
+  for (let left = await unmute.count(); left > 0; left = await unmute.count()) {
+    await unmute.first().click()
+    await until('fewer rows', async () => (await unmute.count()) < left, true)
+  }
   await until('the muted count', async () => (await api('/inbox')).later.muted.length, 0)
 })
 await scene('The old address of the projects in Settings opens them in Work', async () => {

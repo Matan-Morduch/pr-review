@@ -20,6 +20,7 @@
 .sf-cards { display: flex; flex-direction: column; gap: var(--sp-12); }
 /* The words of a button without a background start on the edge of the page. */
 .sf-flush { margin-left: calc(-1 * var(--sp-8)); justify-self: start; }
+.sf .sf-devtest-line { white-space: normal; height: auto; max-width: 100%; text-align: left; }
 .sf-item-main .sf-row:has(> .sf-flush) { padding-block: var(--sp-4); }
 .sf-section-head { display: flex; gap: var(--sp-8); align-items: center; flex-wrap: wrap; }
 .sf-section-head .sf-label { margin: 0; }

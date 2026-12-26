@@ -34,7 +34,7 @@ describe('placeSession', () => {
   })
 
   it('moves to the freest machine with herdr when the choice has none', () => {
-    expect(placeSession('homebox', [load('homebox', { herdr: false, freeMemBytes: 60 * GB }), load('dev-vm', { freeMemBytes: 20 * GB }), load('anchor-mac', { freeMemBytes: 10 * GB })], names)).toEqual({ machine: 'dev-vm', moved: 'homebox has no herdr' })
+    expect(placeSession('homebox', [load('homebox', { herdr: false, freeMemBytes: 60 * GB }), load('dev-vm', { freeMemBytes: 20 * GB }), load('anchor-mac', { freeMemBytes: 10 * GB })], names)).toEqual({ machine: 'dev-vm', moved: 'homebox cannot run a build' })
   })
 
   it('moves when the choice is unknown, not ready or full, and gives up when nothing fits', () => {
@@ -45,7 +45,7 @@ describe('placeSession', () => {
   })
 
   it('moves off a machine at 100% CPU even when it has memory, to the least busy one', () => {
-    expect(placeSession('dev-vm', [load('dev-vm', { cpuUsed: 1, freeMemBytes: 60 * GB }), load('homebox', { cpuUsed: 0.13 }), load('anchor-mac', { cpuUsed: 0.53 })], names)).toEqual({ machine: 'homebox', moved: 'dev-vm is at 100% CPU, at or above its limit of 90%' })
+    expect(placeSession('dev-vm', [load('dev-vm', { cpuUsed: 1, freeMemBytes: 60 * GB }), load('homebox', { cpuUsed: 0.13 }), load('anchor-mac', { cpuUsed: 0.53 })], names)).toEqual({ machine: 'homebox', moved: 'dev-vm is full: 100% busy, with a limit of 90%' })
   })
 
   it('moves off a machine used last while another one has room', () => {
@@ -78,8 +78,8 @@ describe('machinesText', () => {
 
 describe('sessionsNotice', () => {
   it('says where each session opened, why it moved, and what failed', () => {
-    expect(sessionsNotice([{ name: 'a', machine: 'homebox', branch: 'b', at: 'x', moved: 'dev-vm has no herdr' }, { name: 'c', machine: 'dev-vm', branch: 'd', at: 'x', error: 'no room' }], names)).toBe(
-      'Opened a on homebox in herdr, on branch b. Moved there because dev-vm has no herdr.\nCould not open c: no room',
+    expect(sessionsNotice([{ name: 'a', machine: 'homebox', branch: 'b', at: 'x', moved: 'dev-vm cannot run a build' }, { name: 'c', machine: 'dev-vm', branch: 'd', at: 'x', error: 'no room' }], names)).toBe(
+      'Claude started a in a terminal on homebox, on branch b. Moved there because dev-vm cannot run a build.\nClaude could not start c: no room',
     )
   })
 })
@@ -106,9 +106,9 @@ describe('sliceSessionStates', () => {
       { name: 'other-s4', machine: 'dev-vm', branch: 'b4', at },
     ]
     expect(sliceSessionStates(['S1', 'S2', 'S3', 'S4'], sessions, ['ancr-9363-s1'], 'ANCR-9363', names)).toEqual({
-      S1: { state: 'opening', note: 'opening a Claude session' },
-      S2: { state: 'open', note: 'in a Claude session on dev-vm' },
-      S3: { state: 'failed', note: 'the session on anchor-mac did not start: herdr ETIMEDOUT' },
+      S1: { state: 'opening', note: 'Claude is starting' },
+      S2: { state: 'open', note: 'Claude works on it on dev-vm' },
+      S3: { state: 'failed', note: 'Claude did not start on anchor-mac: herdr ETIMEDOUT' },
     })
   })
 
@@ -149,6 +149,6 @@ describe('openPlaced', () => {
 
   it('opens nothing when no machine has room', async () => {
     const result = await openPlaced(request, [load('homebox', { cpuUsed: 1 })], names, async () => ({}))
-    expect(result).toEqual({ machine: 'homebox', error: 'no machine has herdr running and room for a new session' })
+    expect(result).toEqual({ machine: 'homebox', error: 'no machine has room for another Claude right now' })
   })
 })

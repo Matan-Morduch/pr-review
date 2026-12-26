@@ -60,16 +60,16 @@ export const Shell = ({ route, children, commands = [] }: { route: Route; childr
   const failed = (agents.data?.counts.failed ?? 0) > 0 || (timers.data?.timers ?? []).some((timer) => timer.error !== null) || (timers.data?.missed.length ?? 0) > 0
   const end: Partial<Record<Place, ReactNode>> = {
     work: count > 0 && (
-      <span className="sf-count" aria-label={`${count} blocked on you${inbox && inbox.loading.length > 0 ? ' so far' : ''}`}>
+      <span className="sf-count" aria-label={`${count} need${count === 1 ? 's' : ''} you${inbox && inbox.loading.length > 0 ? ' so far' : ''}`}>
         {inbox && countOf(inbox)}
       </span>
     ),
     activity: (
       <>
-        {(agents.data?.counts.working ?? 0) > 0 && <span className="sf-spin" role="img" aria-label="work is running" />}
+        {(agents.data?.counts.working ?? 0) > 0 && <span className="sf-spin" role="img" aria-label="Claude is working" />}
         {failed && (
-          <span className="sf-failed" role="img" aria-label="something failed">
-            ■
+          <span className="sf-failed" title="Something failed">
+            ■ failed
           </span>
         )}
       </>

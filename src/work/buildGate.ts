@@ -1,4 +1,5 @@
 import type { Audit, WorkItem } from './work'
+import { checkPurpose } from './auditWords.ts'
 
 type Audited = Pick<WorkItem, 'audits'>
 
@@ -7,7 +8,7 @@ export const openAudits = ({ audits }: Audited): Audit[] => audits.filter((audit
 export const buildBlock = (item: Audited): string | null => {
   const open = openAudits(item)
   if (open.length === 0) return null
-  return `${open.length === 1 ? 'An audit is open' : `${open.length} audits are open`}: ${open.map((audit) => audit.name).join(', ')}. Answer ${open.length === 1 ? 'it' : 'them'} before the build starts.`
+  return `${open.length === 1 ? 'A check before building waits for you' : `${open.length} checks before building wait for you`}: ${open.map((audit) => checkPurpose(audit.name)).join(', ')}. Answer ${open.length === 1 ? 'it' : 'them'} before the build starts.`
 }
 
 const MAX_ANSWER = 2000

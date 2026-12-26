@@ -64,7 +64,7 @@ const alertCandidates = async (): Promise<Candidate[]> => {
   const [{ alerts }, { items }] = await Promise.all([loadAlerts(), listWork(true)])
   return alerts
     .filter((alert) => !alert.handled && Date.now() - Date.parse(alert.at) < NEW_ALERT_MS && alertToReuse(items, alert.link) === null)
-    .map((alert) => ({ key: `alert:${alert.link}`, action: 'investigate', project: STANDALONE, subject: alert.title, title: `Investigate the alert: ${alert.title}`, why: `new in ${alert.channel}`, doing: { type: 'alert', link: alert.link, title: alert.title }, causeAt: alert.at }))
+    .map((alert) => ({ key: `alert:${alert.link}`, action: 'investigate', project: STANDALONE, subject: alert.title, title: `Look into the alert: ${alert.title}`, why: `new in ${alert.channel}`, doing: { type: 'alert', link: alert.link, title: alert.title }, causeAt: alert.at }))
 }
 
 const policyFor = async (project: string, store: AutopilotStore): Promise<{ policy: Policy; since: string | null }> => {
@@ -373,7 +373,7 @@ const pauseAll = async (body: Record<string, unknown>) => {
   const { paused } = body
   const before = await isPaused()
   await changeAutopilot((store) => ({ ...store, paused: paused ? (store.paused ?? now()) : null }))
-  if (before !== paused) events.note({ type: 'autopilot.paused', by: 'you', text: paused ? 'Autopilot paused: what runs finishes, nothing new starts' : 'Autopilot resumed', data: { paused } })
+  if (before !== paused) events.note({ type: 'autopilot.paused', by: 'you', text: paused ? 'Autopilot paused: what Claude does now goes on, nothing new starts' : 'Autopilot works again', data: { paused } })
   return autopilotStatus(null)
 }
 

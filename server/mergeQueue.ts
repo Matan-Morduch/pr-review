@@ -135,7 +135,7 @@ export interface QueueSession {
 }
 
 let sessionFor: (ref: PrRef, headRef: string) => Promise<QueueSession> = async () => {
-  throw new Error('no way to create a Claude session')
+  throw new Error('the app cannot start Claude here')
 }
 export const onQueueNeedsSession = (find: (ref: PrRef, headRef: string) => Promise<QueueSession>) => {
   sessionFor = find
@@ -274,7 +274,7 @@ const checkOne = async (key: string): Promise<void> => {
   const step = nextMergeStep(facts)
   if (step.do === 'done') return merged(ref, step.note, null)
   if (step.do === 'drop') {
-    events.note({ type: 'merge.dropped', by: 'app', pr: key, text: `#${ref.number} left the merge queue: ${step.note}`, data: { title: pr.title } })
+    events.note({ type: 'merge.dropped', by: 'app', pr: key, text: `#${ref.number} does not merge any more: ${step.note}`, data: { title: pr.title } })
     return void (await changeQueue((entries) => entries.filter((candidate) => candidate.key !== key)))
   }
   if (step.do === 'stop') events.note({ type: 'merge.stopped', pr: key, text: `Merge of #${ref.number} stopped: ${step.note}`, data: { title: pr.title } })
@@ -409,7 +409,7 @@ export const commitMergePastHook = async (ref: PrRef, body: Record<string, unkno
   }
   events.note({ type: 'merge.hook-skipped', pr: key, where: 'github', text: hookSkippedText(ref, decision), url: `https://github.com/${ref.owner}/${ref.repo}/pull/${ref.number}`, data: { title: entry?.title ?? '', commit: answer.commit ?? '', hook: decision.hook, files: decision.paths.join(', ').slice(0, 400) } })
   console.log(`[pr-review] ${key} merge queue: committed the merge past ${decision.hook} on your decision (${answer.commit ?? ''})`)
-  await changeEntry(key, { state: 'queued', needsYou: false, fixAttempts: 0, fixing: null, decision: null, hint: '', note: `you had the app commit the merge of ${decision.baseRef} past the commit hook${answer.moved ? '' : '; the checkout on the machine was left as it was'}` })
+  await changeEntry(key, { state: 'queued', needsYou: false, fixAttempts: 0, fixing: null, decision: null, hint: '', note: `you had the app commit the merge of ${decision.baseRef} past the commit hook${answer.moved ? '' : '; the folder on the machine was left as it was'}` })
   void checkOne(key).catch((error: unknown) => changeEntry(key, { note: `could not check: ${error instanceof Error ? error.message : String(error)}`.slice(0, 240) }))
   return listMergeQueue()
 }

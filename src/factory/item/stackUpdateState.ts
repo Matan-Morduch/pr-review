@@ -17,7 +17,7 @@ export type UpdateState =
   | { at: 'failed'; text: string }
 
 const RESULT_WORDS: Record<UpdateResult['status'], string> = {
-  restacked: 'rebased and pushed',
+  restacked: 'updated and pushed',
   conflict: 'stopped on a conflict',
   skipped: 'skipped',
   'not-reached': 'not reached',
@@ -42,6 +42,6 @@ export const updateState = ({ sent, run, queued }: { sent: SentUpdate | null; ru
   const ours = restack && (sent.runId ? restack.id === sent.runId : restack.startedAt >= sent.at) ? restack : null
   if (!ours) return sent.runId || !sent.sawQueue ? { at: 'sending' } : { at: 'failed', text: 'The update no longer waits and did not start. Press Update again.' }
   if (ours.status === 'running') return { at: 'running', since: ours.startedAt }
-  if (ours.status === 'error') return { at: 'failed', text: firstLine(ours.result) || 'The update stopped without saying why.' }
+  if (ours.status === 'error') return { at: 'failed', text: firstLine(ours.result) || 'The update stopped without saying why. Try again.' }
   return doneOf(ours.result)
 }

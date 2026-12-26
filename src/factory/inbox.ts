@@ -17,6 +17,10 @@ import { afterDone } from './itemDone'
 import { proposalWords } from './leadProposal'
 import { namedTitle } from './inboxAutopilot'
 import { isWorkingOn, repliesText } from './reviewFact'
+import { JOB_TITLE_THEN, STEP_LABEL_THEN, wordsThen } from './savedWords'
+import { checkPurpose } from '../work/auditWords'
+import { plainLine } from '../lib/plainLine'
+import { sliceWord } from '../lib/prTitle'
 import { missedText, missedTimers } from './watchdog'
 import { type MoreTickets, NOWHERE, type Place, type Places, placesOf, sayNamed, teamsOf, ticketNamed } from './projectOf'
 import { type StackGraph, stackGraph } from './stackGraph'
@@ -28,15 +32,15 @@ export const FIX_TRIES = 3
 const LINES_A_MINUTE = 16
 
 const WHY: Record<InboxRule, [here: string, leaves: string]> = {
-  'merge-stopped': ['the merge queue stopped', 'the merge resumes or you stop merging'],
-  'merge-waits': ['the merge queue needs something only you can give', 'the merge goes on or you stop merging'],
+  'merge-stopped': ['the merge stopped', 'the merge goes on or you stop merging'],
+  'merge-waits': ['the merge needs something only you can give', 'the merge goes on or you stop merging'],
   question: ['Claude asked and cannot go on without your answer', 'you answer'],
-  replies: ['Claude finished its turn on your review', 'you read them'],
+  replies: ['Claude answered your review', 'you read them'],
   changed: ['the PR changed after you approved it', 'you approve it again'],
-  'failed-step': ['a step stopped before it was done', 'it runs again and works, or you clear it'],
+  'failed-step': ['something stopped before it was done', 'it runs again and works, or you clear it'],
   decision: ['Claude finished a step and the next one waits for your choice', 'you choose'],
-  alert: ['Claude investigated it and what happens next is yours to pick', 'you pick a next step or close it'],
-  session: ['a session in herdr stopped to ask you', 'you answer it there'],
+  alert: ['Claude looked into it, and you choose what happens next', 'you pick a next step or close it'],
+  session: ['Claude asks you something in a terminal', 'you answer it there'],
   proposal: ['this action is set to Ask me', 'you say yes or not now'],
   review: ['it is ready for your review', 'you approve it, send a review, or it merges'],
   'failed-check': ['the check on demo did not pass', 'a new fix passes the check, or you mark the result as seen'],
@@ -46,7 +50,7 @@ const WHY: Record<InboxRule, [here: string, leaves: string]> = {
   'reopen-ask': ['something was found on a feature you closed, and it stays closed until you decide', 'you choose Reopen or Ignore, or the bug is closed'],
   reopened: ['a feature you closed was opened again for a bug, so it is in Verify', 'you start on the bug, or close the feature again'],
   machine: ['the app cannot work on this machine', 'the machine answers again'],
-  timer: ['a watchdog counts missed ticks', 'the timer ticks again'],
+  timer: ['the app does this work again and again, and it stopped', 'it works again'],
   unreachable: ['the app could not read this, so Work may miss things', 'it can be read again'],
   'teammate-review': ['a teammate asked for your review', 'you review it on GitHub or they take the request back'],
   'teammate-comment': ['a teammate wrote on your PR', 'you answer on GitHub, or clear it'],
@@ -56,7 +60,7 @@ const WHY: Record<InboxRule, [here: string, leaves: string]> = {
   improvement: ['someone asked for an improvement', 'you build it, ignore it, or wait'],
   'fold-audit': ['one folded step a day is picked for you to check', 'you check it'],
   answer: ['Claude answered in a conversation', 'you write back, or clear it'],
-  report: ['a run you can read finished', 'you open it'],
+  report: ['Claude finished something you can read', 'you open it'],
   'next-step': ['the next step is yours and nothing waits on it', 'you take the step, or clear it'],
 }
 
@@ -69,6 +73,8 @@ interface Draft {
   name?: string
   subject?: string
   detail: string
+  // The same line in the words it had before 26 Dec 2026: rows you cleared or snoozed are remembered by it.
+  was?: string
   since?: string | null
   project?: string | null
   pr?: { repo: string; number: number } | null
@@ -107,7 +113,7 @@ const rowOf = (draft: Draft): HoldingRow => {
   const blocks = draft.blocks ?? 0
   const blocksText = draft.blocksText === undefined ? (blocks > 0 ? `blocks ${plural(blocks, 'PR')}` : null) : draft.blocksText
   const tone = draft.tone ?? 'you'
-  const detail = oneLine(draft.detail)
+  const detail = oneLine(plainLine(draft.detail))
   const since = orNull(draft.since)
   return {
     key: draft.key,
@@ -118,8 +124,8 @@ const rowOf = (draft: Draft): HoldingRow => {
     rule: draft.rule,
     bucket: draft.bucket,
     what: draft.what,
-    name: draft.pr ? plainTitle(draft.name ?? '') : (draft.name ?? ''),
-    title: [draft.what, draft.subject ?? (draft.pr ? `#${draft.pr.number}` : draft.name), blocksText].filter(Boolean).join(' · '),
+    name: plainLine(draft.pr ? plainTitle(draft.name ?? '') : (draft.name ?? '')),
+    title: plainLine([draft.what, draft.subject ?? (draft.pr ? `#${draft.pr.number}` : draft.name), blocksText].filter(Boolean).join(' · ')),
     detail,
     since,
     blocks,
@@ -133,7 +139,7 @@ const rowOf = (draft: Draft): HoldingRow => {
     secondary: draft.secondary ?? [],
     mutable: draft.rule !== 'merge-stopped',
     ...(draft.escalation ? { escalation: true as const } : {}),
-    signature: `${draft.rule}|${draft.signature ?? `${detail}|${since ?? ''}`}`,
+    signature: `${draft.rule}|${draft.signature ?? `${oneLine(draft.was ?? wordsThen(draft.detail))}|${since ?? ''}`}`,
     replies: draft.replies ?? null,
     deskKey: draft.deskKey ?? null,
   }
@@ -280,7 +286,7 @@ const blocksOfPr = (context: Context, id: string): Pick<Draft, 'blocks' | 'holds
   const [prs, slices] = [stacked.length, waiting.length]
   const holds = [...stacked, ...waiting]
   if (slices === 0) return { blocks: prs, holds }
-  return { blocks: prs + slices, holds, blocksText: `blocks ${[prs > 0 ? plural(prs, 'PR') : '', plural(slices, 'slice')].filter(Boolean).join(' and ')}` }
+  return { blocks: prs + slices, holds, blocksText: `blocks ${[prs > 0 ? plural(prs, 'PR') : '', plural(slices, 'part')].filter(Boolean).join(' and ')}` }
 }
 
 /* ---------- the merge queue ---------- */
@@ -327,7 +333,7 @@ const queueRows = (context: Context): { rows: HoldingRow[]; taken: Set<string> }
     const lines = linesOf(context.prs.get(id)?.pr)
     const waits = { ...base, since: entry.queuedAt, primary: open(need === 'other' ? 'Open' : 'Review changes', prLink(pr)), secondary: [stopMerging], deskKey: deskPrKey(pr) }
     if (need === 'changed') return [rowOf({ ...waits, key: `changed:${id}`, rule: 'changed', what: 'Changed since approval', effort: lines })]
-    if (need === 'approve') return [rowOf({ ...waits, key: `review:${id}`, rule: 'review', what: 'Ready to review', why: 'the merge queue waits for your approval', effort: lines, primary: open('Start review', prLink(pr)) })]
+    if (need === 'approve') return [rowOf({ ...waits, key: `review:${id}`, rule: 'review', what: 'Ready to review', why: 'the merge waits for your approval', effort: lines, primary: open('Start review', prLink(pr)) })]
     return [rowOf({ ...waits, key: `merge:${id}`, rule: 'merge-waits', what: 'Merge waits for you' })]
   })
   return { rows, taken }
@@ -396,7 +402,7 @@ const prRows = (context: Context, taken: ReadonlySet<string>): HoldingRow[] =>
         rule: changed ? 'changed' : 'review',
         bucket: waits > 0 ? 'blocked' : 'new',
         what: changed ? 'Changed since approval' : redChecks ? 'Checks failed' : reviewing ? 'In review' : 'Ready to review',
-        detail: [changed ? upperFirst(pr.detail) : plainTitle(pr.title), repliesRead ? 'you read the replies, the next review is yours' : reviewing ? pr.detail : '', gate && pr.status === 'ready' ? (redChecks ? 'not ready to review until its checks are green' : lowerFirst(gate.note ?? 'checks green, pre-review passed')) : '', waits === 0 ? 'nothing waits on it' : ''].filter(Boolean).join(' · '),
+        detail: [changed ? upperFirst(pr.detail) : plainTitle(pr.title), repliesRead ? 'you read the replies, the next review is yours' : reviewing ? pr.detail : '', gate && pr.status === 'ready' ? (redChecks ? 'not ready to review until its checks pass' : lowerFirst(gate.note ?? 'checks passed, Claude checked it first')) : '', waits === 0 ? 'nothing waits on it' : ''].filter(Boolean).join(' · '),
         since: facts.prSince[id],
         effort: reviewMinutes(gate?.unreadLines ?? pr.additions + pr.deletions),
         why: changed ? undefined : waits > 0 ? 'it is ready for your review and other work waits on it' : undefined,
@@ -430,7 +436,7 @@ const teamRows = (context: Context): HoldingRow[] => {
     ...(facts.failedRuns ?? []).flatMap((run) => {
       const { id, known } = place(run)
       if (facts.busyPrs.has(id)) return []
-      return [rowOf({ key: `run:${id}`, item: id, rule: 'failed-step', bucket: 'blocked', what: run.byRestart ? 'Run stopped by a restart' : 'A run failed', pr: pr(run), name: known?.pr.title, project: known?.project, detail: run.byRestart ? `${run.what} · it can go on from where it stopped` : `${run.what}: ${run.error}`, since: run.at, effort: '~1 min', tone: 'stopped', primary: open(run.byRestart ? 'Resume' : 'Open', prLink(run)), signature: run.at ?? '', ...blocksOfPr(context, id) })]
+      return [rowOf({ key: `run:${id}`, item: id, rule: 'failed-step', bucket: 'blocked', what: run.byRestart ? 'Claude was stopped by a restart' : 'Claude could not finish', pr: pr(run), name: known?.pr.title, project: known?.project, detail: run.byRestart ? `${run.what} · Claude can go on from there` : `${run.what}: ${run.error}`, since: run.at, effort: '~1 min', tone: 'stopped', primary: open(run.byRestart ? 'Continue' : 'Open', prLink(run)), signature: run.at ?? '', ...blocksOfPr(context, id) })]
     }),
     ...(facts.updatesStopped ?? []).flatMap((stopped) => {
       const { id, known } = place(stopped)
@@ -462,21 +468,21 @@ const workRows = (context: Context): HoldingRow[] =>
     const base = { item: id, name, project: ticket ?? item.project ?? null, since: item.step?.finishedAt ?? item.updatedAt, deskKey: `work:${item.id}`, subject: name }
     if (item.running) {
       const investigating = item.kind === 'alert' && !item.alert
-      return investigating ? [rowOf({ ...base, key: `bug:${item.id}`, rule: 'new-bug', bucket: 'new', what: 'New bug from Slack', subject: name, detail: `${ticket ?? 'no ticket yet'} · investigating on ${item.machine}`, since: item.createdAt, tone: 'moving', primary: open('Open', href) })] : []
+      return investigating ? [rowOf({ ...base, key: `bug:${item.id}`, rule: 'new-bug', bucket: 'new', what: 'New bug from Slack', subject: name, detail: `${ticket ?? 'no ticket yet'} · Claude looks into it on ${item.machine}`, was: `${ticket ?? 'no ticket yet'} · investigating on ${item.machine}`, since: item.createdAt, tone: 'moving', primary: open('Open', href) })] : []
     }
     if (item.step?.status === 'error')
-      return [rowOf({ ...base, key: `step:${item.id}`, rule: 'failed-step', bucket: 'blocked', what: 'A step failed', detail: `${STEP_LABEL[item.step.name] ?? item.step.name}: ${item.step.error || 'it stopped'}`, tone: 'stopped', primary: open('Open', href) })]
+      return [rowOf({ ...base, key: `step:${item.id}`, rule: 'failed-step', bucket: 'blocked', what: 'Claude could not finish', detail: `${STEP_LABEL[item.step.name] ?? item.step.name}: ${item.step.error || 'it stopped'}`, was: `${STEP_LABEL_THEN[item.step.name] ?? STEP_LABEL[item.step.name] ?? item.step.name}: ${item.step.error || 'it stopped'}`, tone: 'stopped', primary: open('Open', href) })]
     const build = item.kind === 'ticket' ? { blocks: Math.max(1, item.slices.length), holds: item.slices.length > 0 ? item.slices.map((slice) => sliceKey(item, slice.id)) : [sliceKey(item, 'build')], blocksText: 'blocks the build' } : {}
     for (const scope of scopesOf(item)) {
       const set = decisionsOf(item, scope)
       const left = openDecisions(set)
       const unsent = unsentDecisions(set)
       if (left.length > 0)
-        return [rowOf({ ...base, ...build, key: `cards:${item.id}`, rule: 'decision', bucket: 'blocked', what: left.length === 1 ? 'Question from Claude' : 'Questions from Claude', detail: `${left[0].question}${left.length > 1 ? ` and ${left.length - 1} more` : ''}`, why: `the ${scope === 'clarify' ? 'spec' : scope} waits on your answers`, effort: `~${left.length * 2} min answer`, primary: { label: 'Answer', kind: 'answer', href, request: { method: 'PUT', path: `/api/work/item?id=${item.id}`, body: { scope, answer: { id: left[0].id } }, textAt: ['answer', 'own'] } }, signature: left.map((question) => question.id).join(',') })]
-      if (unsent > 0) return [rowOf({ ...base, ...build, key: `cards:${item.id}`, rule: 'decision', bucket: 'blocked', what: 'Answers not sent', detail: `You answered ${plural(unsent, 'card')}. Claude starts when you press Write answers`, why: 'your answers are written down but Claude has not got them', effort: '~1 min', primary: scope === 'clarify' ? ask('Write answers', 'POST', `/api/work/step?id=${item.id}`, { step: 'answer' }, href) : open('Open', href), signature: `unsent|${unsent}` })]
+        return [rowOf({ ...base, ...build, key: `cards:${item.id}`, rule: 'decision', bucket: 'blocked', what: left.length === 1 ? 'Question from Claude' : 'Questions from Claude', detail: `${left[0].question}${left.length > 1 ? ` and ${left.length - 1} more` : ''}`, why: `the ${scope === 'clarify' ? 'spec' : scope} waits for your answers`, effort: `~${left.length * 2} min answer`, primary: { label: 'Answer', kind: 'answer', href, request: { method: 'PUT', path: `/api/work/item?id=${item.id}`, body: { scope, answer: { id: left[0].id } }, textAt: ['answer', 'own'] } }, signature: left.map((question) => question.id).join(',') })]
+      if (unsent > 0) return [rowOf({ ...base, ...build, key: `cards:${item.id}`, rule: 'decision', bucket: 'blocked', what: 'Answers not sent', detail: `You answered ${plural(unsent, 'question')}. Claude starts when you press Write answers`, why: 'your answers are saved, but Claude does not have them yet', effort: '~1 min', primary: scope === 'clarify' ? ask('Write answers', 'POST', `/api/work/step?id=${item.id}`, { step: 'answer' }, href) : open('Open', href), signature: `unsent|${unsent}` })]
     }
     const audit = (item.stage === 'plan' || item.stage === 'split' || item.stage === 'build') && !item.launch ? openAudits(item)[0] : undefined
-    if (audit) return [rowOf({ ...base, ...build, key: `cards:${item.id}`, rule: 'decision', bucket: 'blocked', what: 'An audit needs you', detail: `${audit.name}: ${audit.note}`, effort: '~5 min', primary: { label: 'Answer', kind: 'answer', href, request: { method: 'PUT', path: `/api/work/item?id=${item.id}`, body: { auditAnswer: { name: audit.name } }, textAt: ['auditAnswer', 'text'] } } })]
+    if (audit) return [rowOf({ ...base, ...build, key: `cards:${item.id}`, rule: 'decision', bucket: 'blocked', what: 'A check before building needs you', detail: `${checkPurpose(audit.name)}: ${audit.note}`, was: `${audit.name}: ${audit.note}`, effort: '~5 min', primary: { label: 'Answer', kind: 'answer', href, request: { method: 'PUT', path: `/api/work/item?id=${item.id}`, body: { auditAnswer: { name: audit.name } }, textAt: ['auditAnswer', 'text'] } } })]
     if (item.kind === 'alert') return alertItemRows(item, base, href)
     if (item.kind === 'task' && item.task) {
       const { report, plan, approvedAt } = item.task
@@ -488,18 +494,18 @@ const workRows = (context: Context): HoldingRow[] =>
     if (item.step?.status !== 'done') return []
     const note = STEP_DONE_NOTE[item.step.name]
     if (WAITS_FOR_GO.has(item.step.name) && !item.launch && !item.task?.approvedAt)
-      return [rowOf({ ...base, ...build, key: `go:${item.id}`, rule: 'decision', bucket: 'blocked', what: 'Your go', detail: upperFirst(note ?? `${STEP_LABEL[item.step.name]}: done, check it`), effort: '~5 min', primary: open('Open', href) })]
+      return [rowOf({ ...base, ...build, key: `go:${item.id}`, rule: 'decision', bucket: 'blocked', what: 'Waits for your yes', detail: upperFirst(note ?? `${STEP_LABEL[item.step.name]}: done, check it`), was: item.step.name === 'split' ? 'Plan split into slices, review it before the build' : upperFirst(note ?? `${STEP_LABEL_THEN[item.step.name] ?? STEP_LABEL[item.step.name]}: done, check it`), effort: '~5 min', primary: open('Open', href) })]
     if (item.step.name === 'launch' || item.step.name === 'create-ticket' || item.step.name === 'close') return []
     if (item.step.name === 'task-run') return [rowOf({ ...base, key: `report:${item.id}`, rule: 'report', bucket: 'new', what: 'Task finished', detail: item.task?.report?.summary || 'Claude finished the task, check it', primary: open('Open', href) })]
-    return [rowOf({ ...base, key: `answer:${item.id}`, rule: 'answer', bucket: 'new', what: 'Claude answered', detail: upperFirst(note ?? STEP_LABEL[item.step.name]), replies: item.step.finishedAt, primary: open('Open', href) })]
+    return [rowOf({ ...base, key: `answer:${item.id}`, rule: 'answer', bucket: 'new', what: 'Claude answered', detail: upperFirst(note ?? STEP_LABEL[item.step.name]), was: upperFirst(note ?? STEP_LABEL_THEN[item.step.name] ?? STEP_LABEL[item.step.name]), replies: item.step.finishedAt, primary: open('Open', href) })]
   })
 
 const alertItemRows = (item: WorkFact, base: Pick<Draft, 'item' | 'name' | 'project' | 'since' | 'deskKey' | 'subject'>, href: string): HoldingRow[] => {
   if (item.fix?.verdict === 'failed') return [rowOf({ ...base, key: `step:${item.id}`, rule: 'failed-step', bucket: 'blocked', what: 'The fix failed', subject: base.name, detail: item.fix.summary, tone: 'stopped', primary: open('Open', href) })]
   if (item.step?.name === 'resolve-reply' && item.step.status === 'done' && !item.replySentAt) return [rowOf({ ...base, key: `go:${item.id}`, rule: 'decision', bucket: 'blocked', what: 'Reply to send', subject: base.name, detail: 'Claude drafted the reply that it is fixed', effort: '~2 min', primary: open('Open', href) })]
   if (!item.alert || investigationState({ ...item, running: false }).tone !== 'you') return []
-  const sure = { sure: 'confident', likely: 'likely', unsure: 'not sure' }[item.alert.confidence]
-  return [rowOf({ ...base, key: `alert:${item.id}`, rule: 'alert', bucket: 'blocked', what: 'Investigated', subject: base.name, detail: `${item.alert.summary} · ${sure}`, effort: '~5 min', primary: open('Pick next step', href) })]
+  const sure = { sure: 'Claude is sure', likely: 'probably right', unsure: 'not sure' }[item.alert.confidence]
+  return [rowOf({ ...base, key: `alert:${item.id}`, rule: 'alert', bucket: 'blocked', what: 'Claude looked into it', subject: base.name, detail: `${item.alert.summary} · ${sure}`, was: `${item.alert.summary} · ${{ sure: 'confident', likely: 'likely', unsure: 'not sure' }[item.alert.confidence]}`, effort: '~5 min', primary: open('Choose what to do', href) })]
 }
 
 /* ---------- bugs, jobs and what they leave behind ---------- */
@@ -546,7 +552,7 @@ const bugJobRow = (context: Context, job: Job): HoldingRow[] => {
   const signed = (...parts: string[]) => `${oneLine(said(title, ...parts))}|${orNull(base.since) ?? ''}`
   // The check on demo decides whether the bug may close; once it is closed a check that did not run has nothing left to decide.
   if (job.kind === 'verify' && job.result?.fixed !== false && closedTickets(facts.projects).has(ticket)) return []
-  if (job.state === 'failed') return [rowOf({ ...base, key: `job:${job.id}`, rule: 'failed-step', what: 'A run failed', detail: `${JOB_TITLE[job.kind]}: ${failureLine(job.answer)}`, tone: 'stopped', secondary: [ask('Try again', 'POST', '/api/agents/retry', { id: job.id }), seen] })]
+  if (job.state === 'failed') return [rowOf({ ...base, key: `job:${job.id}`, rule: 'failed-step', what: 'Claude could not finish', detail: `${JOB_TITLE[job.kind]}: ${failureLine(job.answer)}`, was: `${JOB_TITLE_THEN[job.kind] ?? JOB_TITLE[job.kind]}: ${failureLine(job.answer)}`, tone: 'stopped', secondary: [ask('Try again', 'POST', '/api/agents/retry', { id: job.id }), seen] })]
   if (job.kind === 'verify') {
     const tries = failedChecksOf(ticket, facts.jobs.filter((other) => other.ticket === job.ticket))
     const failed = job.result?.fixed === false
@@ -567,11 +573,11 @@ const bugJobRow = (context: Context, job: Job): HoldingRow[] => {
     ]
   }
   if (job.kind === 'investigate') {
-    const area = AREA[text(job.result?.area)] ?? 'area unclear'
-    return [rowOf({ ...base, key: `decide:${job.id}`, rule: 'decision', what: 'Claude is not sure', detail: upperFirst(said(area, text(job.result?.summary))), signature: signed(area, text(job.result?.summary)), why: 'Claude is not sure of the cause, so it did not guess a fix', effort: '~5 min', primary: open('Open', base.primary.href ?? ''), secondary: [seen] })]
+    const area = AREA[text(job.result?.area)] ?? 'not clear if backend or frontend'
+    return [rowOf({ ...base, key: `decide:${job.id}`, rule: 'decision', what: 'Claude is not sure', detail: upperFirst(said(area, text(job.result?.summary))), signature: signed(AREA[text(job.result?.area)] ?? 'area unclear', text(job.result?.summary)), why: 'Claude is not sure of the cause, so it did not guess a fix', effort: '~5 min', primary: open('Open', base.primary.href ?? ''), secondary: [seen] })]
   }
   if (job.kind === 'handover') return [rowOf({ ...base, key: `job:${job.id}`, rule: 'failed-step', what: 'Not handed over', detail: text(job.result?.detail) || jobSummary(job), tone: 'stopped', secondary: [seen] })]
-  return /\/pull\/\d+/.test(text(job.result?.prUrl)) ? [] : [rowOf({ ...base, key: `job:${job.id}`, rule: 'failed-step', what: 'No fix came out', detail: jobSummary(job), tone: 'stopped', secondary: [seen] })]
+  return /\/pull\/\d+/.test(text(job.result?.prUrl)) ? [] : [rowOf({ ...base, key: `job:${job.id}`, rule: 'failed-step', what: 'Claude wrote no fix', detail: jobSummary(job), tone: 'stopped', secondary: [seen] })]
 }
 
 // A run on the bug after the build, such as its check on demo, means the build got its change out even if its answer could not be read.
@@ -587,19 +593,19 @@ const otherJobRow = (context: Context, job: Job): HoldingRow[] => {
     // The improvement's own row says so already.
     if (job.kind === 'research' || job.kind === 'build') return []
     if (job.kind === 'implement' && job.state !== 'failed' && movedOnSince(context.facts.jobs, job)) return []
-    return [rowOf({ ...base, rule: 'failed-step', bucket: 'blocked', what: 'A run failed', detail: `${JOB_TITLE[job.kind]}: ${job.state === 'failed' ? failureLine(job.answer) : 'its answer could not be read'}`, tone: 'stopped', secondary: [...retry, seen] })]
+    return [rowOf({ ...base, rule: 'failed-step', bucket: 'blocked', what: 'Claude could not finish', detail: `${JOB_TITLE[job.kind]}: ${job.state === 'failed' ? failureLine(job.answer) : 'the app could not read its answer'}`, was: `${JOB_TITLE_THEN[job.kind] ?? JOB_TITLE[job.kind]}: ${job.state === 'failed' ? failureLine(job.answer) : 'its answer could not be read'}`, tone: 'stopped', secondary: [...retry, seen] })]
   }
   if (job.kind === 'monitor') {
     const needs = Array.isArray(job.result.needs) ? job.result.needs.map(text).filter(Boolean) : []
     const detail = needs.length > 0 ? `${needs[0]}${needs.length > 1 ? ` · and ${needs.length - 1} more` : ''}` : base.detail
     // A healthy feature can still have a loose end. That is worth knowing, but nothing waits on it.
     return text(job.result.verdict) === 'needs you'
-      ? [rowOf({ ...base, rule: 'failed-check', bucket: 'blocked', what: 'Production check needs you', detail, why: 'the check in production found something' })]
-      : [rowOf({ ...base, rule: 'report', bucket: 'new', what: 'Production check · healthy', detail })]
+      ? [rowOf({ ...base, rule: 'failed-check', bucket: 'blocked', what: 'The check in production needs you', detail, why: 'the check in production found something' })]
+      : [rowOf({ ...base, rule: 'report', bucket: 'new', what: 'Checked in production · all is well', detail })]
   }
-  if (job.kind === 'replies') return [rowOf({ ...base, rule: 'wait-over', bucket: 'blocked', what: 'A question came back', primary: open('Open', projectHref(project)) })]
-  if (job.kind === 'implement') return /\/pull\/\d+/.test(text(job.result.prUrl)) ? [] : [rowOf({ ...base, rule: 'failed-step', bucket: 'blocked', what: 'No pull request came out', tone: 'stopped' })]
-  if (job.kind === 'devtest') return [rowOf({ ...base, rule: 'report', bucket: 'new', what: 'Dev test finished' })]
+  if (job.kind === 'replies') return [rowOf({ ...base, rule: 'wait-over', bucket: 'blocked', what: 'Somebody asks you back', primary: open('Open', projectHref(project)) })]
+  if (job.kind === 'implement') return /\/pull\/\d+/.test(text(job.result.prUrl)) ? [] : [rowOf({ ...base, rule: 'failed-step', bucket: 'blocked', what: 'Claude opened no pull request', tone: 'stopped' })]
+  if (job.kind === 'devtest') return [rowOf({ ...base, rule: 'report', bucket: 'new', what: 'The test on demo is done' })]
   if (job.kind === 'done-report' || job.kind === 'spec-sync') return [rowOf({ ...base, rule: 'report', bucket: 'new', what: JOB_TITLE[job.kind] })]
   return []
 }
@@ -627,8 +633,8 @@ const newBugRows = (context: Context, taken: ReadonlySet<string>): HoldingRow[] 
     const working = mine.findLast((job) => job.state === 'queued' || job.state === 'running')
     const finding = mine.findLast((job) => job.kind === 'investigate' && job.state === 'done' && job.result !== null)
     const openFix = bug.prs.find((number) => [...context.prs.values()].some(({ pr }) => pr.number === number && pr.state === 'open'))
-    const found = finding ? `Investigated by itself: ${AREA[text(finding.result?.area)] ?? 'area unclear'}, ${finding.result?.sure === true ? 'confident' : 'not sure'}` : ''
-    const next = openFix ? `a fix is open in #${openFix}` : working ? (working.kind === 'fix' ? 'Claude is fixing it' : 'being investigated') : finding ? 'a fix is proposed' : 'not investigated yet'
+    const found = finding ? `Claude looked into it: ${AREA[text(finding.result?.area)] ?? 'not clear if backend or frontend'}, ${finding.result?.sure === true ? 'sure of the cause' : 'not sure of the cause'}` : ''
+    const next = openFix ? `a fix is open in #${openFix}` : working ? (working.kind === 'fix' ? 'Claude is fixing it' : 'Claude looks into it') : finding ? 'Claude has a suggestion' : 'nobody looked into it yet'
     return [rowOf({ key: `bug:${bug.ticket}`, item, rule: 'new-bug', bucket: 'new', what: 'New bug', subject: bug.title || bug.ticket, name: bug.title, project: bug.project, detail: upperFirst([found, next].filter(Boolean).join(' · ')), since: bug.firstSeenAt, tone: working && !finding ? 'moving' : 'you', why: `${bug.ticket} was added under ${sayNamed({ id: bug.project, name: context.places.nameOf(bug.project) })}`, primary: open('Open', ticketBugHref(bug.project, bug.ticket)), signature: `${bug.ticket}|${bug.firstSeenAt ?? ''}`, deskKey: `tbug:${bug.ticket}` })]
   })
 }
@@ -644,7 +650,7 @@ const devtestBugRows = (context: Context): HoldingRow[] => {
       const extra = { key: `dt:${job}:${index}`, item, replies: candidate.at }
       if (candidate.note === 'the ticket failed') return fromCandidate(candidate, { ...extra, rule: 'failed-step', bucket: 'blocked', what: 'The ticket was not created', tone: 'stopped' })
       if (candidate.note === 'answer ready') return fromCandidate(candidate, { ...extra, rule: 'answer', bucket: 'new', what: 'Claude answered' })
-      return fromCandidate(candidate, { ...extra, rule: 'new-bug', bucket: 'new', what: 'New bug from the dev test', detail: 'A ticket, or not a bug?', why: 'the dev test found it and it has no ticket yet' })
+      return fromCandidate(candidate, { ...extra, rule: 'new-bug', bucket: 'new', what: 'New bug from the test on demo', detail: 'A ticket, or not a bug?', why: 'the test on demo found it and it has no ticket yet' })
     })
 }
 
@@ -654,7 +660,7 @@ const slackAlertRows = (context: Context): HoldingRow[] => {
     .filter((alert) => !alert.handled && !links.has(alertId(alert.link) ?? alert.link))
     .map((alert) => {
       const id = alertId(alert.link)
-      return rowOf({ key: `slack:${id ?? alert.link}`, item: id ? context.ids.resolve(id) : `bug:alert:${alert.link}`, rule: 'new-bug', bucket: 'new', what: 'New bug from Slack', subject: alert.title, name: alert.title, detail: `${alert.channel} · no ticket yet · not investigated yet`, since: alert.at, why: `it was posted in ${alert.channel}`, escalation: alert.escalation, primary: open('Open', id ? `?item=${encodeURIComponent(context.ids.resolve(id))}` : '?start=1&tab=alerts'), secondary: [ask('Investigate', 'POST', '/api/work/investigate', { link: alert.link, title: alert.title })] })
+      return rowOf({ key: `slack:${id ?? alert.link}`, item: id ? context.ids.resolve(id) : `bug:alert:${alert.link}`, rule: 'new-bug', bucket: 'new', what: 'New bug from Slack', subject: alert.title, name: alert.title, detail: `${alert.channel} · no ticket yet · nobody looked into it yet`, was: `${alert.channel} · no ticket yet · not investigated yet`, since: alert.at, why: `it was posted in ${alert.channel}`, escalation: alert.escalation, primary: open('Open', id ? `?item=${encodeURIComponent(context.ids.resolve(id))}` : '?start=1&tab=alerts'), secondary: [ask('Look into it', 'POST', '/api/work/investigate', { link: alert.link, title: alert.title })] })
     })
 }
 
@@ -668,8 +674,8 @@ const improvementRows = (context: Context): HoldingRow[] => {
       const item = ids.resolve(taskId(candidate.project, candidate.key.split(':').pop() ?? ''))
       const extra = { key: candidate.key, item }
       return candidate.note === 'the last run failed'
-        ? fromCandidate(candidate, { ...extra, rule: 'failed-step', bucket: 'blocked', what: 'A run failed', tone: 'stopped' })
-        : fromCandidate(candidate, { ...extra, rule: 'improvement', bucket: 'new', what: candidate.note === 'new from Slack' ? 'Improvement request' : 'Improvement' })
+        ? fromCandidate(candidate, { ...extra, rule: 'failed-step', bucket: 'blocked', what: 'Claude could not finish', tone: 'stopped' })
+        : fromCandidate(candidate, { ...extra, rule: 'improvement', bucket: 'new', what: candidate.note === 'new from Slack' ? 'Request for an improvement' : 'Improvement' })
     })
 }
 
@@ -684,8 +690,8 @@ const conversationRows = (context: Context): HoldingRow[] =>
     const base = { item: context.ids.ofTicket(conversation.ticket), subject: nameIn(context, conversation.ticket), detail: last.text, replies: last.at }
     const words = proposed.length > 0 ? proposalWords(proposed, context.places.nameOf) : null
     if (words)
-      return [fromCandidate(candidate, { ...base, key: `actions:${conversation.ticket}`, rule: 'proposal', bucket: 'blocked', what: 'Claude proposes', name: words.title, subject: words.title, detail: words.detail, why: 'Claude proposed something that writes, and it waits for your click', signature: `${sigOf(candidate)}|${proposed.length}` })]
-    if (last.failed) return [fromCandidate(candidate, { ...base, key: `lead:${conversation.ticket}`, rule: 'failed-step', bucket: 'blocked', what: 'The answer failed', tone: 'stopped' })]
+      return [fromCandidate(candidate, { ...base, key: `actions:${conversation.ticket}`, rule: 'proposal', bucket: 'blocked', what: 'Claude asks you', name: words.title, subject: words.title, detail: words.detail, why: 'Claude wants to change something, and waits for your click', signature: `${sigOf(candidate)}|${proposed.length}` })]
+    if (last.failed) return [fromCandidate(candidate, { ...base, key: `lead:${conversation.ticket}`, rule: 'failed-step', bucket: 'blocked', what: 'Claude could not answer', tone: 'stopped' })]
     return [fromCandidate(candidate, { ...base, key: `lead:${conversation.ticket}`, rule: 'answer', bucket: 'new', what: 'Claude answered' })]
   })
 
@@ -697,7 +703,7 @@ const questionRows = (context: Context): HoldingRow[] =>
         const item = context.ids.ofTicket(question.ticket)
         const href = `?item=${encodeURIComponent(item)}`
         const options = question.options.map((option) => ask(`${option.key}${option.key === question.recommended ? ', recommended' : ''}`, 'POST', `/api/orchestrator/question?ticket=${encodeURIComponent(project)}`, { id: question.id, choice: option.key }, href))
-        return rowOf({ key: `question:${question.id}`, item, project, rule: 'question', bucket: 'blocked', what: 'Question from the lead', subject: nameIn(context, question.ticket), name: question.text, detail: question.text, since: question.askedAt, why: 'the lead asked you to decide and waits for your answer', effort: '~1 min answer', primary: open('Answer', `${href}&show=question`), secondary: options, signature: `${question.id}|${question.lastAskedAt}` })
+        return rowOf({ key: `question:${question.id}`, item, project, rule: 'question', bucket: 'blocked', what: 'Question from Claude', subject: nameIn(context, question.ticket), name: question.text, detail: question.text, since: question.askedAt, why: 'Claude asked you to decide and waits for your answer', effort: '~1 min answer', primary: open('Answer', `${href}&show=question`), secondary: options, signature: `${question.id}|${question.lastAskedAt}` })
       }),
   )
 
@@ -720,26 +726,26 @@ const sessionRows = (context: Context): HoldingRow[] =>
       const slice = owner?.slices.find((entry) => entry.id.toLowerCase() === SLICE_IN_NAME.exec(name)?.[1].toLowerCase())
       const held = owner && slice ? dependentsOf(owner.slices, slice.id).map((id) => sliceKey(owner, id)) : []
       const waiting = held.length
-      const where = [slice && ticket ? `${slice.id} of ${nameIn(context, ticket)}` : name, 'on', session.machineName].join(' ')
+      const where = [slice && ticket ? `${sliceWord(slice.id)} of ${nameIn(context, ticket)}` : name, 'on', session.machineName].join(' ')
       const said = session.subject && session.subject !== name ? session.subject : ''
-      return rowOf({ key: session.id, item: ticket ? context.ids.ofTicket(ticket) : session.id, project: ticket, rule: 'session', bucket: 'blocked', what: 'Waiting in herdr', subject: where, name: slice?.title ?? name, detail: said ? `"${said}"` : 'It stopped to ask you something', since: session.startedAt, blocks: waiting, holds: held, blocksText: waiting > 0 ? `blocks ${plural(waiting, 'slice')}` : null, effort: '~2 min answer', primary: open('Answer', owner ? `?work=${owner.id}` : session.href) })
+      return rowOf({ key: session.id, item: ticket ? context.ids.ofTicket(ticket) : session.id, project: ticket, rule: 'session', bucket: 'blocked', what: 'Claude waits in a terminal', subject: where, name: slice?.title ?? name, detail: said ? `"${said}"` : 'It stopped to ask you something', since: session.startedAt, blocks: waiting, holds: held, blocksText: waiting > 0 ? `blocks ${plural(waiting, 'part')}` : null, effort: '~2 min answer', primary: open('Answer', owner ? `?work=${owner.id}` : session.href) })
     })
 
 /* ---------- the app itself ---------- */
 
 const appRows = (context: Context): HoldingRow[] => {
   const { facts, now } = context
-  const WORDS = { login: 'needs a new login', rebooting: 'is stuck in a reboot', unreachable: 'does not answer' }
+  const WORDS = { login: 'needs you to log in again', rebooting: 'does not start again', unreachable: 'does not answer' }
   return [
     ...facts.machines.flatMap((machine): HoldingRow[] =>
       machine.state === 'ok'
         ? []
-        : [rowOf({ key: `machine:${machine.id}`, item: `machine:${machine.id}`, rule: 'machine', bucket: 'blocked', what: `${machine.name} ${WORDS[machine.state]}`, subject: '', name: machine.name, detail: machine.detail || 'Work on it waits', since: machine.since, blocks: machine.waiting, blocksText: machine.waiting > 0 ? `blocks ${plural(machine.waiting, 'item')}` : null, tone: 'stopped', signature: machine.state, primary: ask('Check again', 'POST', '/api/inbox/refresh', {}), secondary: [...(machine.waiting > 0 ? [open('Move to another machine…', `?at=settings&section=machines&move=machine:${machine.id}`)] : []), open('Open', '?at=settings&section=machines')] })],
+        : [rowOf({ key: `machine:${machine.id}`, item: `machine:${machine.id}`, rule: 'machine', bucket: 'blocked', what: `${machine.name} ${WORDS[machine.state]}`, subject: '', name: machine.name, detail: machine.detail || 'Its work waits until it answers', since: machine.since, blocks: machine.waiting, blocksText: machine.waiting > 0 ? `blocks ${plural(machine.waiting, 'item')}` : null, tone: 'stopped', signature: machine.state, primary: ask('Check again', 'POST', '/api/inbox/refresh', {}), secondary: [...(machine.waiting > 0 ? [open('Move to another machine…', `?at=settings&section=machines&move=machine:${machine.id}`)] : []), open('Open', '?at=settings&section=machines')] })],
     ),
     ...[...new Map((facts.vpnDown ?? []).map((down) => [down.id, down])).values()].map((down) =>
-      rowOf({ key: `vpn:${down.id}`, item: `machine:${down.id}`, rule: 'machine', bucket: 'blocked', what: `${down.name} can't reach the database: VPN down`, subject: '', name: down.name, detail: `${vpnHint(down.name)}. Meanwhile work that needs the database goes to other machines.`, since: down.since, tone: 'stopped', signature: down.since, primary: open('Open', '?at=settings&section=machines') }),
+      rowOf({ key: `vpn:${down.id}`, item: `machine:${down.id}`, rule: 'machine', bucket: 'blocked', what: `${down.name} cannot reach the database: the VPN is off`, subject: '', name: down.name, detail: `${vpnHint(down.name)}. Meanwhile work that needs the database goes to other machines.`, since: down.since, tone: 'stopped', signature: down.since, primary: open('Open', '?at=settings&section=machines') }),
     ),
-    ...missedTimers(facts.timers, now).map((timer) => rowOf({ key: `timer:${timer.name}`, item: `timer:${timer.name}`, rule: 'timer', bucket: 'blocked', what: missedText(timer), subject: '', name: timer.label, detail: 'It stopped ticking on the server', since: timer.since, tone: 'stopped', signature: timer.since, primary: open('Details', '?agents=1') })),
+    ...missedTimers(facts.timers, now).map((timer) => rowOf({ key: `timer:${timer.name}`, item: `timer:${timer.name}`, rule: 'timer', bucket: 'blocked', what: missedText(timer), subject: '', name: timer.label, detail: 'Restart the app on its machine if this stays. Details has the last error.', since: timer.since, tone: 'stopped', signature: timer.since, primary: open('Details', '?agents=1') })),
     ...facts.unreachable.map((source) =>
       rowOf({ key: `source:${source.source}`, item: `source:${source.source}`, rule: 'unreachable', bucket: 'blocked', what: `${source.source} could not be read`, subject: '', name: source.source, detail: source.detail, since: source.since, tone: 'stopped', signature: 'down', primary: source.retry ?? ask('Try again', 'POST', '/api/inbox/refresh', {}) }),
     ),
@@ -753,10 +759,10 @@ const laterSteps = (context: Context): HoldingRow[] => {
   const { facts } = context
   return [
     ...(facts.proposals ?? []).filter((proposal) => !proposal.afterCheck).map((proposal) =>
-      rowOf({ key: `ask:${proposal.id}`, item: proposal.item, project: proposal.project, rule: 'proposal', bucket: 'blocked', what: 'Autopilot asks', subject: namedTitle(proposal.title, context.places.nameOf), name: namedTitle(proposal.title, context.places.nameOf), detail: proposal.detail, since: proposal.at, blocks: proposal.blocks, why: `"${proposal.policy}" is set to Ask me`, effort: '~1 min', primary: proposal.yes, secondary: [proposal.no, proposal.always].filter((action) => action !== undefined), signature: proposal.id }),
+      rowOf({ key: `ask:${proposal.id}`, item: proposal.item, project: proposal.project, rule: 'proposal', bucket: 'blocked', what: 'Autopilot asks', subject: namedTitle(proposal.title, context.places.nameOf), name: namedTitle(proposal.title, context.places.nameOf), detail: proposal.detail, since: proposal.at, blocks: proposal.blocks, why: `“${proposal.policy}” is set to Ask me`, effort: '~1 min', primary: proposal.yes, secondary: [proposal.no, proposal.always].filter((action) => action !== undefined), signature: proposal.id }),
     ),
     ...(facts.foldAudit
-      ? [rowOf({ key: `fold:${prId(facts.foldAudit.repo, facts.foldAudit.number)}`, item: prId(facts.foldAudit.repo, facts.foldAudit.number), pr: facts.foldAudit, rule: 'fold-audit', bucket: 'new', what: 'Check one folded step', detail: `Picked at random from today's folded steps · "${facts.foldAudit.step}"`, since: facts.foldAudit.at, effort: '~1 min', primary: facts.foldAudit.check })]
+      ? [rowOf({ key: `fold:${prId(facts.foldAudit.repo, facts.foldAudit.number)}`, item: prId(facts.foldAudit.repo, facts.foldAudit.number), pr: facts.foldAudit, rule: 'fold-audit', bucket: 'new', what: 'Check one folded step', detail: `The app folded it because no logic changed. Is that right? · “${facts.foldAudit.step}”`, was: `Picked at random from today's folded steps · "${facts.foldAudit.step}"`, since: facts.foldAudit.at, effort: '~1 min', primary: facts.foldAudit.check })]
       : []),
     ...(facts.ruleProposals ?? []).map((rule) =>
       rowOf({ key: `rule:${rule.id}`, item: `rule:${rule.id}`, rule: 'make-a-rule', bucket: 'new', what: 'Make it a rule?', subject: '', name: rule.wish, detail: `You asked ${rule.times} times for "${rule.wish}" · ${rule.prs.map((number) => `#${number}`).join(', ')}`, since: rule.at, primary: rule.yes, secondary: [rule.no], signature: rule.id }),
@@ -764,7 +770,7 @@ const laterSteps = (context: Context): HoldingRow[] => {
     ...reopenedNow(facts).map((item) => rowOf({ key: `reopened:${item.ticket}:${item.by}`, item: context.ids.ofTicket(item.ticket), project: item.ticket, rule: 'reopened', bucket: 'blocked', what: 'Reopened', subject: item.title || item.ticket, name: item.title, detail: item.detail, since: item.at, tone: 'stopped', primary: open('Open', `?item=${encodeURIComponent(featureId(item.ticket))}`), signature: item.by })),
     ...(facts.reopenAsks ?? []).map((asked) => {
       const answer = (label: string, what: string) => ask(label, 'POST', '/api/reopened/answer', { ticket: asked.ticket, by: asked.by, answer: what })
-      return rowOf({ key: `reopen-ask:${asked.ticket}`, item: context.ids.ofTicket(asked.ticket), project: asked.ticket, rule: 'reopen-ask', bucket: 'blocked', what: asked.check ? 'Production check found something' : 'New bug on a closed feature', subject: asked.title || asked.ticket, name: asked.title, detail: asked.detail, since: asked.at, effort: '~1 min', primary: answer('Reopen', 'reopen'), secondary: [answer('Ignore', 'ignore'), open('Open', asked.check ? `?agent=${encodeURIComponent(asked.check)}` : `?item=${encodeURIComponent(`bug:${asked.by[0]}`)}`)], signature: asked.by.join() })
+      return rowOf({ key: `reopen-ask:${asked.ticket}`, item: context.ids.ofTicket(asked.ticket), project: asked.ticket, rule: 'reopen-ask', bucket: 'blocked', what: asked.check ? 'The check in production found something' : 'New bug on a closed feature', subject: asked.title || asked.ticket, name: asked.title, detail: asked.detail, since: asked.at, effort: '~1 min', primary: answer('Reopen', 'reopen'), secondary: [answer('Ignore', 'ignore'), open('Open', asked.check ? `?agent=${encodeURIComponent(asked.check)}` : `?item=${encodeURIComponent(`bug:${asked.by[0]}`)}`)], signature: asked.by.join() })
     }),
   ]
 }
@@ -774,7 +780,7 @@ const nextStepRows = (context: Context, rows: readonly InboxRow[]): HoldingRow[]
   const spoken = new Set(rows.map((row) => row.item))
   return (context.facts.nextSteps ?? [])
     .filter((step) => ![step.item, ...step.aliases].some((id) => spoken.has(id)))
-    .map((step) => rowOf({ key: `next:${step.item}`, item: step.item, project: step.project, rule: 'next-step', bucket: 'new', what: step.what, subject: step.title, name: step.title, detail: step.detail, since: step.at, primary: open('Open', `?item=${encodeURIComponent(step.item)}`), signature: `${step.what}|${step.detail}` }))
+    .map((step) => rowOf({ key: `next:${step.item}`, item: step.item, project: step.project, rule: 'next-step', bucket: 'new', what: step.what, subject: step.title, name: step.title, detail: step.detail, since: step.at, primary: open('Open', `?item=${encodeURIComponent(step.item)}`), signature: `${step.what}|${wordsThen(step.detail)}` }))
 }
 
 /* ---------- all of it ---------- */

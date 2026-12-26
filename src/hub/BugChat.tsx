@@ -106,7 +106,7 @@ export const BugChat = ({ project, bugId }: { project: string; bugId: string }) 
     const message = draft.trim()
     const question = btwQuestion(message)
     if (question !== null) {
-      if (!sideJob) setError('Send a normal message first: /btw asks a copy of the session of this bug, and it has none yet.')
+      if (!sideJob) setError('Send a normal message first. Ask now needs a conversation about this bug, and there is none yet.')
       else if (question) return btw.ask(question).then((asked) => asked && setDraft(''))
       return
     }
@@ -134,7 +134,7 @@ export const BugChat = ({ project, bugId }: { project: string; bugId: string }) 
   }
   if (!open)
     return (
-      <button className="btn btn-primary bug-chat-toggle" onClick={() => setOpen(true)} title={session === 'worked' ? 'Talk with the Claude session that worked on this bug' : 'Ask Claude about this bug'}>
+      <button className="btn btn-primary bug-chat-toggle" onClick={() => setOpen(true)} title={session === 'worked' ? 'Talk with the Claude that worked on this bug' : 'Ask Claude about this bug'}>
         {waiting && <span className="spinner" />}
         Chat{unread.length > 0 ? ` · ${unread.length} new` : ''}
       </button>
@@ -150,7 +150,7 @@ export const BugChat = ({ project, bugId }: { project: string; bugId: string }) 
         </button>
       </header>
       <div className="bug-chat-turns">
-        {turns.length === 0 && <p className="muted">{session === 'worked' ? 'Ask anything about this bug. It is the same Claude session that worked on it, so it remembers what it found. It answers only and changes nothing.' : 'Ask anything about this bug. Nobody worked on it yet, so your first message starts its Claude session; an investigation or a fix later goes on in the same one. It answers only and changes nothing.'}</p>}
+        {turns.length === 0 && <p className="muted">{session === 'worked' ? 'Ask anything about this bug. It is the same Claude that worked on it, so it remembers what it found. It answers only and changes nothing.' : 'Ask anything about this bug. Nobody worked on it yet, so your first message starts the conversation. Later work on this bug goes on in the same one. It answers only and changes nothing.'}</p>}
         {turns.map((turn) => (
           <div key={turn.id}>
             <div className="bug-chat-you">{turn.question}</div>
@@ -175,7 +175,7 @@ export const BugChat = ({ project, bugId }: { project: string; bugId: string }) 
         <textarea
           className={isBtw(draft) ? 'btw-mode' : undefined}
           value={draft}
-          placeholder={waiting ? 'Claude is working. Stop puts your message back here to edit; /btw asks a copy now.' : 'Write to Claude. Enter sends, Shift+Enter starts a new line. /btw asks a copy on the side.'}
+          placeholder={waiting ? 'Claude is working. Stop puts your message back here to edit. Start with /btw to get an answer now.' : 'Write to Claude. Enter sends, Shift+Enter starts a new line. Start with /btw to get an answer while Claude works.'}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
             if (event.key !== 'Enter' || event.shiftKey) return
@@ -189,7 +189,7 @@ export const BugChat = ({ project, bugId }: { project: string; bugId: string }) 
           </ActionButton>
         ) : (
           <ActionButton className="btn btn-primary" disabled={(waiting && !isBtw(draft)) || draft.trim() === ''} onClick={send}>
-            {isBtw(draft) ? (btw.running ? 'A /btw is answering…' : 'Ask /btw') : 'Send'}
+            {isBtw(draft) ? (btw.running ? 'Claude is answering…' : 'Ask now') : 'Send'}
           </ActionButton>
         )}
       </div>

@@ -206,7 +206,7 @@ try {
   }
   finish({ path: target })
 } catch (error) {
-  finish({ error: 'No checkout of ' + INPUT.branch + ' could be made on this machine: ' + lastLine(error) })
+  finish({ error: 'The app could not make a folder with ' + INPUT.branch + ' on this machine: ' + lastLine(error) })
 }
 `
 

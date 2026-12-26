@@ -424,7 +424,7 @@ export const BoardView = ({ items, itemsError, show, onShow, tabs }: { items: Wo
             </>
           )}
           {blocked.length === 0 && picked !== null && (
-            <Empty title={`Nothing in ${pickedName.name || pickedName.id} is blocked on you`}>{all.blocked > 0 ? `${all.blocked} in other projects ${all.blocked === 1 ? 'is' : 'are'}.` : 'Nothing in the other projects either.'}</Empty>
+            <Empty title={`Nothing in ${pickedName.name || pickedName.id} needs you`}>{all.blocked > 0 ? `${all.blocked} in other projects ${all.blocked === 1 ? 'is' : 'are'}.` : 'Nothing in the other projects either.'}</Empty>
           )}
           {blocked.length === 0 && picked === null && !reading && <Empty title={show === 'bug' ? 'No bug waits for you' : 'Nothing waits for you'}>Questions from Claude, stopped merges and replies to read show up here.</Empty>}
           {board.other && (

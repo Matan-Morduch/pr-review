@@ -11,7 +11,7 @@ export const sayProposal = (action: Proposed, nameOf: (ticket: string) => string
     case 'state':
       return `Move "${about}" to ${action.state ?? 'another state'}`
     case 'agent':
-      return `Start an agent on "${about}"`
+      return `Let another Claude work on "${about}"`
     case 'comment':
       return `Comment on "${about}" in Linear`
     case 'slack':

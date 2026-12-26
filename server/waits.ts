@@ -97,12 +97,12 @@ export const afterWaits =
         await change((before) => ({
           ...before,
           waits: before.waits.map((wait) => (wait.ticket === ticket ? (posted ? { ...waitAgain(wait, DEFAULT_WAIT_DAYS, now), pingSentAt: now.toISOString() } : wait) : wait)),
-          error: posted ? before.error : `The ping for ${ticket} was not posted: ${result.slice(0, 200)}`,
+          error: posted ? before.error : `The reminder for ${ticket} was not posted: ${result.slice(0, 200)}`,
         }))
         return
       }
       if (status !== 'done') {
-        await change((before) => ({ ...before, error: `Could not read the support threads: ${result.slice(0, 200)}` }))
+        await change((before) => ({ ...before, error: `Could not read the threads you wait for: ${result.slice(0, 200)}` }))
         return
       }
       await change((before) => ({ ...before, waits: applyCheck(before.waits, parseCheck(result), now), checkedAt: now.toISOString(), error: null }))
@@ -112,11 +112,11 @@ export const afterWaits =
 export const sendPing = async (body: Record<string, unknown>) => {
   const ticket = requireTicket(body.ticket)
   const text = typeof body.text === 'string' ? body.text.trim().slice(0, 2000) : ''
-  if (!text) throw new HttpError(400, 'Write the ping first')
+  if (!text) throw new HttpError(400, 'Write the reminder first')
   const wait = (await read()).waits.find((candidate) => candidate.ticket === ticket)
   if (!wait) throw new HttpError(404, `${ticket} is not waiting`)
-  if (!wait.thread) throw new HttpError(400, 'This wait has no Slack thread to post in. Copy the ping, or edit the wait and add the thread.')
-  if (currentRun(pingKey(ticket))?.status === 'running') throw new HttpError(409, 'The ping is being posted')
+  if (!wait.thread) throw new HttpError(400, 'This wait has no Slack thread to post in. Copy the reminder, or change the wait and add the thread.')
+  if (currentRun(pingKey(ticket))?.status === 'running') throw new HttpError(409, 'The reminder is being posted')
   const place = await slackRunPlace()
   await change((before) => ({ ...before, waits: before.waits.map((entry) => (entry.ticket === ticket ? { ...entry, ping: text } : entry)) }))
   const followUp: WaitFollowUp = { type: 'waits', ping: ticket }
@@ -145,4 +145,4 @@ export const checkWaits = async (): Promise<void> => {
 
 export const activeWaits = async (): Promise<Wait[]> => (await read()).waits
 
-registerTimer({ name: 'waits', label: 'Waits', everyMs: WAIT_CHECK_MS, safety: 'outward', run: unlessPaused(checkWaits) })
+registerTimer({ name: 'waits', label: 'Read the answers you wait for', everyMs: WAIT_CHECK_MS, safety: 'outward', run: unlessPaused(checkWaits) })

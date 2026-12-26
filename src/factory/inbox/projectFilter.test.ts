@@ -10,7 +10,7 @@ describe('the projects of the filter', () => {
     const blocked = [...times(2, () => row('ANCR-1', 'Returns')), ...times(5, () => row(null)), ...times(3, () => row('ANCR-2', 'Late fees'))]
     const fresh = [row('ANCR-3', 'Export'), ...times(4, () => row('ANCR-4', 'Notes')), row('ANCR-1', 'Returns')]
     const choices = projectChoices(blocked, fresh)
-    expect(choices.map((choice) => [choice.name, countText(choice)])).toEqual([['Late fees', '3 blocked'], ['Returns', '2 blocked · 1 new'], ['Notes', '4 new'], ['Export', '1 new'], ['No project', '5 blocked']])
+    expect(choices.map((choice) => [choice.name, countText(choice)])).toEqual([['Late fees', '3 need you'], ['Returns', '2 need you · 1 new'], ['Notes', '4 new'], ['Export', '1 new'], ['No project', '5 need you']])
     expect(choices.at(-1)?.value).toBe(NO_PROJECT)
     expect(choices.reduce((sum, choice) => sum + choice.blocked + choice.fresh, 0)).toBe(blocked.length + fresh.length)
   })
@@ -37,6 +37,6 @@ it('finds a project by words of its name or by its id', () => {
 })
 
 it('a filtered header says it counts a part', () => {
-  expect(headerText({ blocked: 3, fresh: 1 }, { blocked: 12, fresh: 30 }, true)).toBe('3 of 12 blocked on you · 1 of 30 new')
-  expect(headerText({ blocked: 12, fresh: 30 }, { blocked: 12, fresh: 30 }, false)).toBe('12 blocked on you · 30 new')
+  expect(headerText({ blocked: 3, fresh: 1 }, { blocked: 12, fresh: 30 }, true)).toBe('3 of 12 need you · 1 of 30 new')
+  expect(headerText({ blocked: 12, fresh: 30 }, { blocked: 12, fresh: 30 }, false)).toBe('12 need you · 30 new')
 })

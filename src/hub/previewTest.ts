@@ -269,7 +269,7 @@ export const conflictFixShown = (test: PreviewTest, runningNow: boolean): Confli
   if (!test.mine) return null
   if (fix?.state === 'running' && runningNow) return { show: 'running', run: fix.run }
   if ((test.phase !== 'waiting' && test.phase !== 'blocked') || !isConflict(test.checks)) return null
-  if (fix?.state === 'running') return { show: 'failed', note: 'The run ended without an answer.', run: fix.run }
+  if (fix?.state === 'running') return { show: 'failed', note: 'Claude ended without an answer. Test again.', run: fix.run }
   if (fix) return { show: fix.state, note: fix.note, run: fix.run }
   return { show: 'offer' }
 }
@@ -515,7 +515,7 @@ export const lineRetestRequest = (test: PreviewTest, jobs: readonly PreviewJob[]
   const lines = linesOf(test, jobs)
   const line = lines.find((candidate) => candidate.id === id)
   if (line?.state !== 'setup') return 'Only a setup problem is retested on its own'
-  if (headSha !== test.testedSha) return 'The PR has a new commit since this run: Test again'
+  if (headSha !== test.testedSha) return 'The PR has a new commit since this test: Test again'
   const request = runRequest(test, headSha, lines, [line])
   return { ...request, input: { ...request.input, reason: 'setup' } }
 }

@@ -48,7 +48,7 @@ export const afterImprovementJob = async (job: Job): Promise<void> => {
 export const changeImprovement = async (ticket: string, body: Record<string, unknown>) => {
   const id = text(body.id)
   const known = (await read()).projects[ticket] ?? []
-  if (!known.some((item) => item.id === id)) throw new HttpError(404, 'No such improvement request')
+  if (!known.some((item) => item.id === id)) throw new HttpError(404, 'This request does not exist any more. Reload the page.')
   const items = await change(ticket, (before) =>
     before.map((item) =>
       item.id !== id

@@ -51,16 +51,16 @@ export interface JobRequest {
 }
 
 export const JOB_TITLE: Record<JobKind, string> = {
-  devtest: 'Dev test',
-  investigate: 'Investigate a bug',
-  handover: 'Hand a frontend bug to the fullstack developer',
+  devtest: 'Test on demo',
+  investigate: 'Look into a bug',
+  handover: 'Hand a frontend bug to a teammate',
   fix: 'Fix a backend bug',
-  verify: 'Dev test a fix on demo',
+  verify: 'Check a fix on demo',
   ticket: 'Create a bug ticket',
   ask: 'Send questions to Slack',
   replies: 'Read the replies in Slack',
   'spec-sync': 'Compare the spec with Slack',
-  improvements: 'Collect improvement requests from Slack',
+  improvements: 'Look for requests in Slack',
   'done-report': 'Report what is still open',
   monitor: 'Check the feature in production',
   chat: 'Your question about a bug',
@@ -68,11 +68,11 @@ export const JOB_TITLE: Record<JobKind, string> = {
   build: 'Build an improvement',
   implement: 'Build a ticket',
   revert: 'Revert a fix',
-  'e2e-run': 'Feature E2E: plan, write and run in CI',
-  'e2e-ship': 'Feature E2E: ship',
+  'e2e-run': 'End-to-end tests: plan, write and run in CI',
+  'e2e-ship': 'End-to-end tests: open a draft PR',
   comment: 'Comment on the ticket',
-  'preview-test': 'Dev test on the preview',
-  'preview-fix': 'Fix a preview bug in its PR',
+  'preview-test': 'Test on the preview',
+  'preview-fix': 'Fix a bug from the preview test',
 }
 
 
@@ -380,12 +380,12 @@ export const jobSummary = (job: Job): string => {
   if (job.stopped) return 'stopped by you'
   if (job.state === 'failed') return `failed: ${failureLine(job.answer)}`
   if (job.kind === 'chat') return (job.answer ?? '').trim().slice(0, 160) || 'no answer'
-  if (!result) return 'finished, but the answer could not be read; open it'
+  if (!result) return 'finished, but the app could not read the answer. Open it'
   switch (job.kind) {
     case 'devtest':
     case 'preview-test': {
       const report = parseDevtest(result)
-      return report ? scoreLine(report) : 'finished, but the report could not be read; open it'
+      return report ? scoreLine(report) : 'finished, but the app could not read the report. Open it'
     }
     case 'investigate':
       return `${text(result.area) || 'unclear'}${result.sure === true ? '' : ', not sure'}: ${text(result.summary)}`
@@ -399,7 +399,7 @@ export const jobSummary = (job: Job): string => {
     case 'fix':
       return `${/\/pull\/(\d+)/.test(text(result.prUrl)) ? `pull request #${/\/pull\/(\d+)/.exec(text(result.prUrl))?.[1]} opened` : 'no pull request'} · ${text(result.summary)}`
     case 'verify':
-      if (waitsForRollout(job) && rolloutTriesOf(job) < MAX_ROLLOUT_TRIES) return `waits for demo to finish rolling out, tries again in a few minutes: ${text(result.detail)}`
+      if (waitsForRollout(job) && rolloutTriesOf(job) < MAX_ROLLOUT_TRIES) return `demo does not have the change yet, tries again in a few minutes: ${text(result.detail)}`
       return `${result.fixed === true ? 'fixed on demo' : result.fixed === false ? 'NOT fixed on demo' : 'could not check on demo'}: ${text(result.detail)}`
     case 'ticket':
       return `${text(result.id)}${result.existed === true ? ' (existed already)' : ' created'}`

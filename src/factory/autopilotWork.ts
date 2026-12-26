@@ -119,7 +119,7 @@ export const candidatesOf = (facts: ProjectFacts): Candidate[] => {
   const newBugs = () => {
     for (const bug of bugs) {
       if (!isOpen(bug) || bug.prs.length > 0 || !FIRST_LOOK.test(bug.state) || has(['investigate', 'fix', 'handover'], bug.id)) continue
-      add(`investigate:${bug.id}`, 'investigate', bug.id, `Investigate ${bug.id}`, bug.title, start({ kind: 'investigate', subject: bug.id, input: { bug: bug.id } }))
+      add(`investigate:${bug.id}`, 'investigate', bug.id, `Look into ${bug.id}`, bug.title, start({ kind: 'investigate', subject: bug.id, input: { bug: bug.id } }))
     }
   }
 
@@ -135,7 +135,7 @@ export const candidatesOf = (facts: ProjectFacts): Candidate[] => {
       const endedAt = listOf(request.input.bugs).map((bug) => holdsEnded[bug] ?? '').join()
       add(`recheck:${request.subject}:${endedAt}`, 'check-demo', request.subject, `Check ${request.subject} on demo again`, 'the other part of the bug is done', start(request))
     }
-    for (const request of rolloutRetries(jobs, now)) add(`retry:${request.subject}:${request.input.rolloutTry}`, 'rollout-retry', request.subject, `Check ${request.subject} on demo again`, 'demo was still rolling out', start(withCurrentHold(request, holds)), { countsAsRun: false })
+    for (const request of rolloutRetries(jobs, now)) add(`retry:${request.subject}:${request.input.rolloutTry}`, 'rollout-retry', request.subject, `Check ${request.subject} on demo again`, 'the change was not on demo yet', start(withCurrentHold(request, holds)), { countsAsRun: false })
   }
 
   const afterFinding = (cause: Job) => {
@@ -145,8 +145,8 @@ export const candidatesOf = (facts: ProjectFacts): Candidate[] => {
       if (!untouched(bug) || (cause.kind === 'ticket' ? has(['fix', 'handover'], bug) : after(['fix', 'handover'], bug, cause))) continue
       const isHandover = request.kind === 'handover'
       const chained = cause.kind === 'ticket' && cause.input.then === 'fix'
-      const why = text(request.input.context ?? request.input.summary) || `a ${isHandover ? 'frontend' : 'backend'} bug, and Claude is confident`
-      add(`${request.kind}:${bug}:${cause.id}`, chained ? 'ticket-fix' : isHandover ? 'handover' : 'fix', bug, isHandover ? `Hand ${bug} over to ${fullstack}` : `Open a draft fix PR for ${bug}`, why, start(isHandover && fullstack ? { ...request, input: { ...request.input, to: fullstack, message: handoverMessage(bug, text(request.input.summary), fullstack, known.get(bug)?.url ?? '') } } : request), { causeAt: ended(cause), held: held([bug]) })
+      const why = text(request.input.context ?? request.input.summary) || `a ${isHandover ? 'frontend' : 'backend'} bug, and Claude is sure`
+      add(`${request.kind}:${bug}:${cause.id}`, chained ? 'ticket-fix' : isHandover ? 'handover' : 'fix', bug, isHandover ? `Hand ${bug} over to ${fullstack}` : `Open a draft PR that fixes ${bug}`, why, start(isHandover && fullstack ? { ...request, input: { ...request.input, to: fullstack, message: handoverMessage(bug, text(request.input.summary), fullstack, known.get(bug)?.url ?? '') } } : request), { causeAt: ended(cause), held: held([bug]) })
     }
   }
 
@@ -155,7 +155,7 @@ export const candidatesOf = (facts: ProjectFacts): Candidate[] => {
     for (const bug of parseDevtest(cause.result)?.bugs ?? []) {
       const subject = bugSubject(bug.title)
       if (!bug.sure || (cause.dismissed ?? []).includes(bug.title) || has(['ticket'], subject)) continue
-      add(`ticket:${cause.id}:${subject}`, 'ticket', bug.title, `Create a ticket: ${bug.title}`, `found by the dev test · ${bug.area}`, start(ticketRequest(bug)), { causeAt: ended(cause) })
+      add(`ticket:${cause.id}:${subject}`, 'ticket', bug.title, `Create a ticket: ${bug.title}`, `found by the test on demo · ${bug.area}`, start(ticketRequest(bug)), { causeAt: ended(cause) })
     }
   }
 
@@ -190,7 +190,7 @@ export const candidatesOf = (facts: ProjectFacts): Candidate[] => {
     if (!featureDone || featureCheckElsewhere) return
     // Any check of the feature since the last merge answers it, also one that failed or that you stopped: trying again is your click.
     if (jobs.some((job) => isFeatureDevtest(job) && (isActive(job) || Date.parse(job.createdAt) >= Date.parse(featureDone.at)))) return
-    add(`feature-check:${project}:${featureDone.at}`, 'feature-check', project, 'Check the whole feature on demo', `all ${featureDone.prs} PRs merged`, start({ kind: 'devtest', subject: project, input: {} }))
+    add(`feature-check:${project}:${featureDone.at}`, 'feature-check', project, 'Test the whole feature on demo', `all ${featureDone.prs} PRs merged`, start({ kind: 'devtest', subject: project, input: {} }))
   }
 
   newBugs()
@@ -236,14 +236,14 @@ export const planOf = (candidates: readonly Candidate[], context: PlanContext): 
 const NOUN: Partial<Record<ActionId, [string, string]>> = {
   investigate: ['investigation', 'investigations'],
   'check-demo': ['check on demo', 'checks on demo'],
-  'feature-check': ['check of the whole feature', 'checks of the whole feature'],
+  'feature-check': ['test of the whole feature', 'tests of the whole feature'],
   fix: ['fix', 'fixes'],
   ticket: ['ticket', 'tickets'],
   handover: ['hand-over', 'hand-overs'],
   move: ['ticket move', 'ticket moves'],
   'ticket-fix': ['fix', 'fixes'],
   'rollout-retry': ['check on demo', 'checks on demo'],
-  'next-slices': ['start of the next slices', 'starts of the next slices'],
+  'next-slices': ['start of the next parts', 'starts of the next parts'],
   restack: ['restack', 'restacks'],
   prepare: ['review to prepare', 'reviews to prepare'],
 }

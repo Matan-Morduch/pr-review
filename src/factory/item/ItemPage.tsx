@@ -259,7 +259,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
         return action.href?.startsWith('http') ? window.open(action.href, '_blank', 'noreferrer') : openPage(action.href ?? '')
       }
       case 'answer':
-        return document.querySelector(`#cards-${info.scope} .sf-card, [aria-label^='Audit:']`)?.scrollIntoView({ block: 'center' })
+        return document.querySelector(`#cards-${info.scope} .sf-card, [data-check]`)?.scrollIntoView({ block: 'center' })
       case 'send-answers':
         return step(info.scope === 'plan' ? 'plan' : info.scope === 'idea' ? 'idea-decide' : 'answer', item.kind === 'feature' ? { guided: true } : {})
       case 'continue':
@@ -367,7 +367,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
   const nextOfItem: NextMove = unsentIdea > 0 && item.next.who === 'you' ? { ...item.next, action: { label: `Write answers (${unsentIdea})`, do: 'send-answers', data: { scope: 'idea' } }, more: [] } : item.next
   // After a green dev test of the whole feature: a quiet second action, never the main one, and only your click starts anything.
   const offerE2e = item.kind === 'feature' && isProject && owner !== null && e2eOffered(allJobs, owner)
-  const next: NextMove = offerE2e ? { ...nextOfItem, more: [...nextOfItem.more, { label: 'Build an E2E suite', do: 'e2e-start' }] } : nextOfItem
+  const next: NextMove = offerE2e ? { ...nextOfItem, more: [...nextOfItem.more, { label: 'Write end-to-end tests', do: 'e2e-start' }] } : nextOfItem
   const pin = item.ticket ? { kind: 'ticket' as const, id: item.ticket } : null
   const isPinned = pin !== null && favorites.items.some((entry) => favoriteKey(entry) === favoriteKey(pin))
   const button = (action: ItemAction, look?: 'primary') =>
@@ -404,12 +404,12 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
         {item.hold ? 'End the hold' : 'Hold…'}
       </button>
       {chat?.via === 'lead' && (
-        <button type="button" onClick={() => void run(() => startFreshLead(item.workId ?? '')).then((isDone) => isDone && showToast('A new Claude session takes over with your next message. It reads the notes, the spec and the stack first.'))}>
-          Start a fresh lead
+        <button type="button" onClick={() => void run(() => startFreshLead(item.workId ?? '')).then((isDone) => isDone && showToast('Claude starts a new conversation with your next message. It reads the notes, the spec and the stack first.'))}>
+          Start a new conversation
         </button>
       )}
       <button type="button" onClick={() => setOpen('sessions')}>
-        Sessions
+        Conversations
       </button>
       {hasDocs(item.ticket, view ?? null) && (
         <button type="button" onClick={() => setOpen('docs')}>
@@ -425,7 +425,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       {item.kind === 'bug' && (item.ticket || view) && ['understand', 'decide', 'build'].includes(item.stage) && item.next.who !== 'app' && (
         <>
           <button type="button" onClick={() => void perform({ label: '', do: 'start' })}>
-            {finding ? 'Investigate again' : 'Investigate'}
+            {finding ? 'Look into it again' : 'Look into it'}
           </button>
           {!finding && (
             <button type="button" onClick={() => void perform({ label: '', do: 'fix' })}>
@@ -600,7 +600,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
           <div>
             <b>This task grew into a project</b>
             <p className="sf-muted">
-              {grownTicket} has {growthText(growth)}. Make it a project to see them here, with this same Claude as its lead. Nothing runs and Linear is not changed.
+              {grownTicket} has {growthText(growth)}. Make it a project to see them here, with this same conversation. Nothing runs and Linear is not changed.
             </p>
           </div>
           <Btn onClick={makeProject}>Make it a project</Btn>
@@ -619,7 +619,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       <BugPrs prs={item.prs} ticket={item.ticket} />
       <Stack item={item} act={perform} updating={updating} setUpdating={setUpdating} />
       {report && owner && <Report job={report} jobs={allJobs} project={owner} saved={refresh} />}
-      {tested?.state === 'done' && owner && <Report job={tested} jobs={allJobs} project={owner} title="Dev test of this request" saved={refresh} />}
+      {tested?.state === 'done' && owner && <Report job={tested} jobs={allJobs} project={owner} title="Test of this request on demo" saved={refresh} />}
       {item.kind === 'bug' && item.ticket && !finding && !item.workId && <TicketCard ticket={item.ticket} work={view} />}
       {isProject && item.kind === 'feature' && item.ticket && <ProjectSetup ticket={item.ticket} />}
     </div>
@@ -636,13 +636,13 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       {open === 'run' && (
         <Sheet title="Run…" onClose={() => setOpen(null)} actions={<Btn onClick={() => setOpen(null)}>Cancel</Btn>}>
           <ul className="sf-group">
-            {isProject && jobRow({ title: 'Dev test the feature', detail: 'plan, Playwright on demo, report · up to 3 CI runs', kind: 'devtest' })}
+            {isProject && jobRow({ title: 'Test the feature on demo', detail: 'Claude plans the test, runs it in a browser and writes a report · up to 3 CI runs', kind: 'devtest' })}
             {isProject && item.kind === 'feature' && <Row title={RUN_ROW.title} detail={RUN_ROW.detail} actions={<Btn disabled={e2e.blocked !== null} title={e2e.blocked ?? undefined} onClick={() => e2e.start().then(() => setOpen(null))} busyText="Starting…">Run</Btn>} />}
-            {view?.specDir && <Row title="Compare spec now" detail="spec, design and Slack · read-only" actions={<Btn onClick={() => (setOpen(null), step('check'))}>Run</Btn>} />}
-            {isProject && reading && !view?.specDir && jobRow({ title: 'Compare the spec with Slack', detail: `where the spec and ${reading} disagree · read-only`, kind: 'spec-sync' })}
-            {isProject && reading && jobRow({ title: 'Look for requests in Slack', detail: `reads ${reading} again · read-only`, kind: 'improvements' })}
-            {isProject && jobRow({ title: 'What is still open', detail: 'bugs and requests · read-only', kind: 'done-report' })}
-            {isProject && jobRow({ title: 'Check production', detail: 'is it used, is it healthy · read-only', kind: 'monitor' })}
+            {view?.specDir && <Row title="Compare the spec now" detail="with the design and Slack · changes nothing" actions={<Btn onClick={() => (setOpen(null), step('check'))}>Run</Btn>} />}
+            {isProject && reading && !view?.specDir && jobRow({ title: 'Compare the spec with Slack', detail: `where the spec and ${reading} disagree · changes nothing`, kind: 'spec-sync' })}
+            {isProject && reading && jobRow({ title: 'Look for requests in Slack', detail: `reads ${reading} again · changes nothing`, kind: 'improvements' })}
+            {isProject && jobRow({ title: 'What is still open', detail: 'bugs and requests · changes nothing', kind: 'done-report' })}
+            {isProject && jobRow({ title: 'Check production', detail: 'do people use it, and does it work · changes nothing', kind: 'monitor' })}
             {view && <PlanAgain work={view} run={(name, extra) => (setOpen(null), step(name, extra))} />}
           </ul>
         </Sheet>
@@ -655,12 +655,12 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       {open === 'skip-check' && (
         <Ask
           item={item.id}
-          title="Skip the demo check"
+          title="Skip the test on demo"
           note="Verify is marked skipped, not passed, and the feature goes to Close. What you write is kept in its history."
           label="Why (optional)"
-          placeholder="Backend refactor, no behavior change"
+          placeholder="Only the backend changed, a user sees nothing new"
           optional
-          go={{ label: 'Skip the demo check', run: (text) => must(() => call('/item/mark', { id: item.id, skipCheck: true, why: text })) }}
+          go={{ label: 'Skip the test on demo', run: (text) => must(() => call('/item/mark', { id: item.id, skipCheck: true, why: text })) }}
           onClose={() => setOpen(null)}
         />
       )}
@@ -681,7 +681,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
           <Ask
           item={item.id}
             title={`Hand over to ${personName(automation.data?.settings.fullstack ?? 'a teammate')}`}
-            note={automation.data?.settings.fullstack ? `Writes outside the app: ${bug} is assigned to them in Linear with this finding, and they get one Slack DM from you.` : 'No teammate gets the frontend bugs of this project yet. Choose one on the project page, under Project setup.'}
+            note={automation.data?.settings.fullstack ? `Writes outside the app: ${bug} is assigned to them in Linear with this finding, and they get one Slack message from you.` : 'No teammate gets the frontend bugs of this project yet. Choose one on the project page, under Project setup.'}
             label="What they should know"
             initial={finding?.summary ?? ''}
             go={{ label: 'Send and assign', run: (text) => (automation.data?.settings.fullstack ? mustJob({ kind: 'handover', subject: bug, input: { bug, summary: text, to: automation.data.settings.fullstack } }) : Promise.reject(new Error('Choose a teammate on the project page first, under Project setup'))) }}

@@ -48,11 +48,11 @@ await scene('What Claude understood, the design boards and the spec stay readabl
   await go('/?item=feature:ANCR-9301')
   await openDoc('What Claude understood')
   await dialog.getByText('the button is off').waitFor()
-  await dialog.getByRole('button', { name: 'Design · 1' }).click()
+  await dialog.getByRole('button', { name: 'Design · 1', exact: true }).click()
   await dialog.getByText('with the button').waitFor()
   await dialog.getByRole('button', { name: 'spec.md' }).click()
   await dialog.getByText('One click resends every overdue invoice.').waitFor()
-  await dialog.getByRole('button', { name: 'Spec check · 1 difference' }).click()
+  await dialog.getByRole('button', { name: 'Spec and design · 1 difference' }).click()
   await dialog.getByText(/the design shows Send again/).waitFor()
 })
 await scene('A question can be copied, with its board beside it', async () => {

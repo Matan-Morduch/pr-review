@@ -42,7 +42,7 @@ describe('blocked on you', () => {
     const row = only({ projects: [project([pr(10, 'approved'), child(11, 10), child(12, 11), child(13, 12), child(14, 13)])], queue: [queued(10, { state: 'stopped', note: 'merging master needs a decision\nmore', needsYou: true })] })
     expect(row).toMatchObject({
       key: `merge:${id(10)}`, item: id(10), project: 'ANCR-1', rule: 'merge-stopped', bucket: 'blocked', title: 'Merge stopped · #10 · blocks 4 PRs', detail: 'Merging master needs a decision', since: before(120), blocks: 4, tone: 'stopped', shape: '■', mutable: false,
-      why: 'Here because the merge queue stopped. Leaves when the merge resumes or you stop merging.',
+      why: 'Here because the merge stopped. Leaves when the merge goes on or you stop merging.',
     })
     expect(row.primary).toEqual({ label: 'Resolve', kind: 'open', href: `?pr=${encodeURIComponent(`${REPO}#10`)}&view=review` })
     expect(row.secondary.map((action) => action.label)).toEqual(['Try again', 'Stop merging'])
@@ -116,13 +116,13 @@ describe('blocked on you', () => {
     expect(only({ projects: [project([pr(10, 'ready'), child(11, 10)])] })).toMatchObject({ rule: 'review', bucket: 'blocked', title: 'Ready to review · #10 · blocks 1 PR' })
     expect(only({ projects: [project([pr(10, 'ready')])] })).toMatchObject({ bucket: 'new', title: 'Ready to review · #10', detail: 'PR 10 · nothing waits on it', effort: '~30 min review' })
     const build = work({ stage: 'build', slices: [slice('S1', []), slice('S2', ['S1']), slice('S3', ['S2'])], launch: { mode: 'herdr', parallel: 3, started: ['S1'], at: before(60) }, buildMarks: { S1: { state: 'pr', pr: 10, note: '' } } })
-    expect(only({ projects: [project([pr(10, 'ready')])], work: [build] })).toMatchObject({ bucket: 'blocked', title: 'Ready to review · #10 · blocks 2 slices' })
+    expect(only({ projects: [project([pr(10, 'ready')])], work: [build] })).toMatchObject({ bucket: 'blocked', title: 'Ready to review · #10 · blocks 2 parts' })
   })
 
   it('the pre-review gate holds a PR back only once there is one', () => {
     const projects = [project([pr(10, 'ready')])]
     expect(rows({ projects, preReview: { [id(10)]: { checks: 'green', review: 'running' } } })).toEqual([])
-    expect(only({ projects, preReview: { [id(10)]: { checks: 'green', review: 'passed', unreadLines: 32 } } })).toMatchObject({ detail: 'PR 10 · checks green, pre-review passed · nothing waits on it', effort: '~2 min review' })
+    expect(only({ projects, preReview: { [id(10)]: { checks: 'green', review: 'passed', unreadLines: 32 } } })).toMatchObject({ detail: 'PR 10 · checks passed, Claude checked it first · nothing waits on it', effort: '~2 min review' })
   })
 
   it('the gate lets a PR through without a pre-review, and tells you about red checks', () => {
@@ -132,16 +132,16 @@ describe('blocked on you', () => {
   })
 
   it('a failed step, open decision cards, unsent answers, an audit and a plan to approve', () => {
-    expect(only({ work: [work({ step: step('plan', 'error', 'ran out of time') })] })).toMatchObject({ rule: 'failed-step', title: 'A step failed · Late fees', detail: 'Write the plan, with its audits: ran out of time', item: 'feature:ANCR-1' })
+    expect(only({ work: [work({ step: step('plan', 'error', 'ran out of time') })] })).toMatchObject({ rule: 'failed-step', title: 'Claude could not finish · Late fees', detail: 'Write the plan and check it: ran out of time', item: 'feature:ANCR-1' })
     const asks = work({ stage: 'clarify', questions: [card('q1', 'Who can waive a fee?'), card('q2', 'And when?')] })
     const cards = only({ work: [asks] })
-    expect(cards).toMatchObject({ rule: 'decision', title: 'Questions from Claude · Late fees · blocks the build', detail: 'Who can waive a fee? and 1 more', why: 'Here because the spec waits on your answers. Leaves when you choose.' })
+    expect(cards).toMatchObject({ rule: 'decision', title: 'Questions from Claude · Late fees · blocks the build', detail: 'Who can waive a fee? and 1 more', why: 'Here because the spec waits for your answers. Leaves when you choose.' })
     expect(withText(cards.primary.request!, 'Admins')).toEqual({ method: 'PUT', path: '/api/work/item?id=w-abc123', body: { scope: 'clarify', answer: { id: 'q1', own: 'Admins' } } })
     const answer = (key: string) => ({ id: key, choice: null, own: 'x', at: NOW, sentAt: null })
     expect(only({ work: [{ ...asks, answers: [answer('q1'), answer('q2')] }] })).toMatchObject({ title: 'Answers not sent · Late fees · blocks the build' })
-    expect(only({ work: [work({ stage: 'plan', audits: [{ name: 'Security', status: 'needs-you', note: 'a token is logged' }] })] })).toMatchObject({ title: 'An audit needs you · Late fees · blocks the build' })
+    expect(only({ work: [work({ stage: 'plan', audits: [{ name: 'Security', status: 'needs-you', note: 'a token is logged' }] })] })).toMatchObject({ title: 'A check before building needs you · Late fees · blocks the build' })
     expect(only({ work: [work({ kind: 'task', ticket: null, step: step('task-plan', 'done'), task: { plan: [{ id: 's1', title: 'a', detail: '', asksFirst: true }], found: {}, questions: [], approvedAt: null, reached: {}, report: null } })] })).toMatchObject({ title: 'Plan to approve · Late fees', item: 'work:w-abc123' })
-    expect(only({ work: [work({ step: step('specify', 'done') })] })).toMatchObject({ title: 'Your go · Late fees · blocks the build', detail: 'Spec ready, check it' })
+    expect(only({ work: [work({ step: step('specify', 'done') })] })).toMatchObject({ title: 'Waits for your yes · Late fees · blocks the build', detail: 'Spec ready, check it' })
   })
 
   it('a task that asks before a step can be answered from the row', () => {
@@ -156,14 +156,14 @@ describe('blocked on you', () => {
 
   it('an investigated alert, under its ticket when it has one', () => {
     const alert = { summary: 'The token expired.', confidence: 'sure' as const, timeline: [], cause: '', checked: '', next: 'fix' as const, reply: '', slug: '' }
-    expect(only({ work: [work({ kind: 'alert', title: 'Sync stuck', ticket: 'ANCR-9078', stage: 'assess', alert })] })).toMatchObject({ rule: 'alert', item: 'bug:ANCR-9078', title: 'Investigated · Sync stuck', detail: 'The token expired. · confident' })
+    expect(only({ work: [work({ kind: 'alert', title: 'Sync stuck', ticket: 'ANCR-9078', stage: 'assess', alert })] })).toMatchObject({ rule: 'alert', item: 'bug:ANCR-9078', title: 'Claude looked into it · Sync stuck', detail: 'The token expired. · Claude is sure' })
   })
 
   it('an Ask me proposal, and the actions Claude proposes in a conversation', () => {
     const yes = { label: 'Yes', kind: 'request' as const, request: { method: 'POST' as const, path: '/api/x' } }
-    expect(only({ proposals: [{ id: 'p1', item: 'bug:ANCR-9', project: 'ANCR-1', title: 'open a draft fix PR?', detail: 'Late fee rounding', policy: 'Open a draft fix PR', at: before(4), yes }] })).toMatchObject({ rule: 'proposal', bucket: 'blocked', title: 'Autopilot asks · open a draft fix PR?', primary: yes, why: 'Here because "Open a draft fix PR" is set to Ask me. Leaves when you say yes or not now.' })
+    expect(only({ proposals: [{ id: 'p1', item: 'bug:ANCR-9', project: 'ANCR-1', title: 'open a draft fix PR?', detail: 'Late fee rounding', policy: 'Open a draft fix PR', at: before(4), yes }] })).toMatchObject({ rule: 'proposal', bucket: 'blocked', title: 'Autopilot asks · open a draft fix PR?', primary: yes, why: 'Here because “Open a draft fix PR” is set to Ask me. Leaves when you say yes or not now.' })
     const message = { role: 'claude' as const, text: 'Two things', at: before(5), actions: [{ kind: 'state' as const, ticket: 'ANCR-2', state: 'QA', text: 'It is checked', status: 'proposed' as const }] }
-    expect(only({ conversations: [{ ticket: 'ANCR-1', running: false, messages: [message] }] })).toMatchObject({ rule: 'proposal', title: 'Claude proposes · Move "ANCR-2" to QA', detail: 'It is checked' })
+    expect(only({ conversations: [{ ticket: 'ANCR-1', running: false, messages: [message] }] })).toMatchObject({ rule: 'proposal', title: 'Claude asks you · Move "ANCR-2" to QA', detail: 'It is checked' })
   })
 
   it("an open question of the lead, under its project, with each option sent from the row", () => {
@@ -171,7 +171,7 @@ describe('blocked on you', () => {
     const projects = [project([], { tickets: [{ id: 'ANCR-1', title: 'A feature', state: 'In Progress', stateType: 'started', url: '', prs: [] }, { id: 'ANCR-9', title: 'Late fee rounding', state: 'In Progress', stateType: 'started', url: '', prs: [], bug: true }] })]
     const bugs = [{ ticket: 'ANCR-9', project: 'ANCR-1', title: 'Late fee rounding', firstSeenAt: before(9000), isNew: false, auto: false, held: false, prs: [] }]
     const row = only({ projects, bugs, conversations: [{ ticket: 'ANCR-1', running: false, messages: [], questions: [question, { ...question, id: 'q:ancr-1:ancr-9:old', state: 'answered' as const }] }] })
-    expect(row).toMatchObject({ key: 'question:q:ancr-1:ancr-9', item: 'bug:ANCR-9', project: 'ANCR-1', rule: 'question', bucket: 'blocked', title: 'Question from the lead · Late fee rounding', detail: 'Round half up (A) or down (B)?', since: before(8000) })
+    expect(row).toMatchObject({ key: 'question:q:ancr-1:ancr-9', item: 'bug:ANCR-9', project: 'ANCR-1', rule: 'question', bucket: 'blocked', title: 'Question from Claude · Late fee rounding', detail: 'Round half up (A) or down (B)?', since: before(8000) })
     expect(row.primary).toEqual({ label: 'Answer', kind: 'open', href: '?item=bug%3AANCR-9&show=question' })
     expect(row.secondary).toEqual([
       { label: 'A, recommended', kind: 'request', href: '?item=bug%3AANCR-9', request: { method: 'POST', path: '/api/orchestrator/question?ticket=ANCR-1', body: { id: question.id, choice: 'A' } } },
@@ -196,7 +196,7 @@ describe('blocked on you', () => {
     const body = (answer: string) => ({ method: 'POST', path: '/api/reopened/answer', body: { ticket: 'ANCR-1', by: asked.by, answer } })
     const found = rows({ ...over, reopenAsks: [asked] })
     expect(found).toHaveLength(1)
-    expect(found[0]).toMatchObject({ title: 'Production check found something · A feature', bucket: 'blocked', detail: '3 errors in the log · and 1 more', primary: { label: 'Reopen', request: body('reopen') }, secondary: [{ label: 'Ignore', request: body('ignore') }, { label: 'Open', href: '?agent=job-1' }] })
+    expect(found[0]).toMatchObject({ title: 'The check in production found something · A feature', bucket: 'blocked', detail: '3 errors in the log · and 1 more', primary: { label: 'Reopen', request: body('reopen') }, secondary: [{ label: 'Ignore', request: body('ignore') }, { label: 'Open', href: '?agent=job-1' }] })
     expect(rows({ ...over, reopenAsks: [{ ...asked, by: ['ANCR-9'], check: null }] })).toMatchObject([{ what: 'New bug on a closed feature', secondary: [{}, { href: '?item=bug%3AANCR-9' }] }])
     expect(rows({ ...over, ignoredBugs: ['ANCR-9'] })).toEqual([])
     expect(rows(over)).toMatchObject([{ rule: 'new-bug' }])
@@ -205,7 +205,7 @@ describe('blocked on you', () => {
   it('a run on a PR that a restart cut off can be resumed, and is quiet while Claude works again', () => {
     const failedRuns = [{ repo: REPO, number: 10, what: 'Your review', error: '', byRestart: true, at: before(3) }]
     const projects = [project([pr(10, 'waiting')])]
-    expect(rows({ projects, failedRuns })).toMatchObject([{ title: 'Run stopped by a restart · #10', rule: 'failed-step', bucket: 'new', primary: { label: 'Resume' } }])
+    expect(rows({ projects, failedRuns })).toMatchObject([{ title: 'Claude was stopped by a restart · #10', rule: 'failed-step', bucket: 'new', primary: { label: 'Continue' } }])
     expect(rows({ projects, failedRuns, busyPrs: new Set([`pr:${REPO}#10`]) })).toEqual([])
   })
 
@@ -224,7 +224,7 @@ describe('blocked on you', () => {
 
   it('a run that failed is yours until a later run of the same bug', () => {
     const failed = job({ state: 'failed', answer: 'no login' })
-    expect(only({ jobs: [failed] })).toMatchObject({ rule: 'failed-step', title: 'A run failed · ANCR-9', detail: 'Investigate a bug: no login' })
+    expect(only({ jobs: [failed] })).toMatchObject({ rule: 'failed-step', title: 'Claude could not finish · ANCR-9', detail: 'Look into a bug: no login' })
     expect(rows({ jobs: [failed, job({ id: 'j2', state: 'running' })] })).toEqual([])
     expect(only({ jobs: [job({ result: { area: 'unclear', sure: false, summary: 'two causes' } })] })).toMatchObject({ rule: 'decision', title: 'Claude is not sure · ANCR-9' })
   })
@@ -252,7 +252,7 @@ describe('blocked on you', () => {
   })
 
   it('an Autopilot ask of an item that closed when its ticket went Done is gone; its production report stays as news', () => {
-    const asks = [{ id: 'p1', item: 'bug:ANCR-9687', project: 'ANCR-9687', title: 'Check the whole feature on demo', detail: 'all 1 PRs merged', policy: 'Check the whole feature on demo', at: before(60), yes: { label: 'Check on demo', kind: 'open' as const, href: '?x' } }]
+    const asks = [{ id: 'p1', item: 'bug:ANCR-9687', project: 'ANCR-9687', title: 'Test the whole feature on demo', detail: 'all 1 PRs merged', policy: 'Test the whole feature on demo', at: before(60), yes: { label: 'Check on demo', kind: 'open' as const, href: '?x' } }]
     expect(inboxOf(facts({ proposals: asks })).count).toBe(1)
     const closed = inboxOf(facts({ proposals: asks, doneItems: ['bug:ANCR-9687', 'feature:ANCR-9687'] }))
     expect(closed.count).toBe(0)
@@ -262,14 +262,14 @@ describe('blocked on you', () => {
   it('a herdr session that stopped to ask, with the slices that wait on it', () => {
     const session = { id: 'herdr:dev-vm:ancr-1-s2', ticket: 'ANCR-1', kind: 'herdr', title: '', subject: 'Keep the audit table?', state: 'running' as const, createdAt: '', startedAt: before(6), finishedAt: null, steps: null, activity: '', summary: '', prUrl: null, hasSession: false, sessionId: null, failure: '', seen: true, needsYou: true, href: '?work=w-abc123', continuedIn: null, machine: 'dev-vm', machineName: 'dev-vm' }
     const owner = work({ slices: [slice('S1', []), slice('S2', ['S1']), slice('S3', ['S2'])], launch: { mode: 'herdr', parallel: 1, started: [], at: before(60) } })
-    expect(only({ sessions: [session], work: [owner] })).toMatchObject({ rule: 'session', title: 'Waiting in herdr · S2 of Late fees on dev-vm · blocks 1 slice', detail: '"Keep the audit table?"' })
+    expect(only({ sessions: [session], work: [owner] })).toMatchObject({ rule: 'session', title: 'Claude waits in a terminal · Part 2 of Late fees on dev-vm · blocks 1 part', detail: '"Keep the audit table?"' })
     expect(rows({ sessions: [{ ...session, needsYou: false }] })).toEqual([])
   })
 
   it('a machine down, a timer that missed 3 ticks and a source that cannot be read are rows of their own', () => {
     const timer = { name: 'jobs', label: 'Jobs', everyMs: 60_000, running: true, startedAt: before(90), lastAt: before(4) }
     const inbox = inboxOf(facts({ machines: [{ id: 'homebox', name: 'homebox', state: 'unreachable', detail: 'timed out', since: before(9), waiting: 2 }, { id: 'ok', name: 'ok', state: 'ok', detail: '', since: null, waiting: 5 }], timers: [timer], unreachable: [{ source: 'GitHub', detail: 'answered 503', since: before(1) }] }))
-    expect(inbox.blocked.map((row) => row.title)).toEqual(['homebox does not answer · blocks 2 items', 'Jobs timer missed 4 ticks', 'GitHub could not be read'])
+    expect(inbox.blocked.map((row) => row.title)).toEqual(['homebox does not answer · blocks 2 items', 'This work of the app stopped: Jobs', 'GitHub could not be read'])
     expect(inbox.count).toBe(3)
     expect(rows({ timers: [{ ...timer, lastAt: before(2) }] })).toEqual([])
   })
@@ -277,7 +277,7 @@ describe('blocked on you', () => {
   it('a machine whose VPN is down is one card that says the database cannot be reached, gone once it is back', () => {
     const down = { id: 'mac', name: 'anchor-mac', since: before(12) }
     const [card] = rows({ vpnDown: [down] })
-    expect(card).toMatchObject({ key: 'vpn:mac', rule: 'machine', bucket: 'blocked', title: "anchor-mac can't reach the database: VPN down", since: before(12), signature: `machine|${before(12)}` })
+    expect(card).toMatchObject({ key: 'vpn:mac', rule: 'machine', bucket: 'blocked', title: "anchor-mac cannot reach the database: the VPN is off", since: before(12), signature: `machine|${before(12)}` })
     expect(card.detail).toContain('Connect the VPN (OpenVPN Connect) on anchor-mac')
     expect(rows({ vpnDown: [down, down] })).toHaveLength(1)
     expect(rows({ vpnDown: [] })).toEqual([])
@@ -301,7 +301,7 @@ describe('new for you', () => {
   it('a run that failed or could not run is news, a check that found the bug still there is yours', () => {
     const fix = job({ id: 'f1', kind: 'fix', seen: true, result: { prUrl: 'https://github.com/anchor-g/mono/pull/14790' } })
     const check = (fixed: boolean | null) => job({ id: 'v1', kind: 'verify', input: { bugs: 'ANCR-9', pr: '14790' }, result: { fixed, detail: 'demo was down' } })
-    expect(only({ jobs: [job({ state: 'failed', answer: 'no login' })] })).toMatchObject({ title: 'A run failed · ANCR-9', bucket: 'new' })
+    expect(only({ jobs: [job({ state: 'failed', answer: 'no login' })] })).toMatchObject({ title: 'Claude could not finish · ANCR-9', bucket: 'new' })
     expect(only({ jobs: [fix, check(null)] })).toMatchObject({ title: 'Check on demo could not run · ANCR-9', bucket: 'new' })
     expect(only({ jobs: [fix, check(false)] })).toMatchObject({ title: 'Check on demo failed · ANCR-9', bucket: 'blocked' })
     expect(only({ jobs: [job({ kind: 'monitor', subject: 'ANCR-1', state: 'failed', answer: 'timed out' })] })).toMatchObject({ rule: 'failed-step', bucket: 'new' })
@@ -314,10 +314,10 @@ describe('new for you', () => {
     const monitor = (extra: Partial<Job>) => job({ kind: 'monitor', subject: 'ANCR-1', input: {}, ...extra })
     const failed = monitor({ id: 'm1', state: 'failed', answer: 'System is going down', createdAt: before(300), startedAt: before(300), finishedAt: before(290) })
     const healthy = monitor({ id: 'm2', result: { verdict: 'healthy', needs: [] }, createdAt: before(200), startedAt: before(200), finishedAt: before(190) })
-    expect(rows({ projects: doneProject, jobs: [failed] })).toMatchObject([{ title: expect.stringContaining('A run failed'), rule: 'failed-step', bucket: 'new', secondary: [{ label: 'Try again' }, { label: 'Seen' }] }])
+    expect(rows({ projects: doneProject, jobs: [failed] })).toMatchObject([{ title: expect.stringContaining('Claude could not finish · A feature'), rule: 'failed-step', bucket: 'new', secondary: [{ label: 'Try again' }, { label: 'Seen' }] }])
     expect(rows({ projects: doneProject, jobs: [failed, healthy] })).toEqual([])
     expect(rows({ projects: doneProject, jobs: [failed, { ...healthy, seen: true }] })).toEqual([])
-    expect(rows({ projects: doneProject, jobs: [monitor({ result: { verdict: 'needs you', needs: ['a loose end'] } })] })).toMatchObject([{ title: expect.stringContaining('Production check needs you'), bucket: 'blocked' }])
+    expect(rows({ projects: doneProject, jobs: [monitor({ result: { verdict: 'needs you', needs: ['a loose end'] } })] })).toMatchObject([{ title: expect.stringContaining('The check in production needs you'), bucket: 'blocked' }])
   })
 
   it('a build whose answer could not be read is news until a later run on the same bug moves it on, and offers no Try again', () => {
@@ -328,7 +328,7 @@ describe('new for you', () => {
     expect(only({ jobs: [unreadable, { ...laterCheck, input: { bugs: 'ANCR-8', pr: '14790' } }] })).toMatchObject({ key: 'job:i1' })
     expect(only({ jobs: [unreadable, { ...laterCheck, createdAt: before(400), startedAt: before(400), finishedAt: before(390) }] })).toMatchObject({ key: 'job:i1' })
     const row = only({ jobs: [unreadable] })
-    expect(row).toMatchObject({ rule: 'failed-step', bucket: 'new', detail: 'Build a ticket: its answer could not be read' })
+    expect(row).toMatchObject({ rule: 'failed-step', bucket: 'new', detail: 'Build a ticket: the app could not read its answer' })
     expect([row.primary, ...row.secondary].map((action) => action.label)).toEqual(['Open', 'Seen'])
   })
 
@@ -362,12 +362,12 @@ describe('new for you', () => {
     const withBug = (bug: typeof open) => [project([], { tickets: [project([]).tickets[0], bug] })]
     const fix = job({ id: 'f1', kind: 'fix', seen: true, result: { prUrl: 'https://github.com/anchor-g/mono/pull/14790' }, createdAt: before(400), startedAt: before(400), finishedAt: before(390) })
     const check = (key: string, fixed: boolean | null, at: number) => job({ id: key, kind: 'verify', input: { bugs: 'ANCR-9', pr: '14790' }, result: { fixed, detail: 'demo was down' }, createdAt: before(at), startedAt: before(at), finishedAt: before(at - 5) })
-    expect(rows({ projects: withBug(open), jobs: [fix, check('v1', null, 300)] })).toMatchObject([{ title: expect.stringContaining('Check on demo could not run'), bucket: 'new' }])
+    expect(rows({ projects: withBug(open), jobs: [fix, check('v1', null, 300)] })).toMatchObject([{ title: expect.stringContaining('Check on demo could not run · Rounding'), bucket: 'new' }])
     expect(rows({ projects: withBug(open), jobs: [fix, check('v1', null, 300), check('v2', true, 200)] })).toEqual([])
     expect(rows({ projects: withBug({ ...open, state: 'Canceled', stateType: 'canceled' }), jobs: [fix, check('v1', null, 300)] })).toEqual([])
     expect(rows({ projects: withBug({ ...open, state: 'Done', stateType: 'completed' }), jobs: [fix, check('v1', null, 300)] })).toEqual([])
     expect(rows({ projects: withBug({ ...open, state: 'Done', stateType: 'completed' }), jobs: [fix, { ...check('v1', null, 300), state: 'failed', result: null, answer: 'no login' }] })).toEqual([])
-    expect(rows({ projects: withBug({ ...open, state: 'Done', stateType: 'completed' }), jobs: [fix, check('v1', false, 300)] })).toMatchObject([{ title: expect.stringContaining('Check on demo failed') }])
+    expect(rows({ projects: withBug({ ...open, state: 'Done', stateType: 'completed' }), jobs: [fix, check('v1', false, 300)] })).toMatchObject([{ title: expect.stringContaining('Check on demo failed · Rounding') }])
     expect(rows({ projects: withBug({ ...open, state: 'Ready for QA', stateType: 'started' }), jobs: [fix, check('v1', null, 300)] })).toMatchObject([{ title: expect.stringContaining('Check on demo could not run') }])
   })
 
@@ -384,15 +384,15 @@ describe('new for you', () => {
 
   it('new bugs: from Linear once, from Slack until they are investigated, from a dev test until they have a ticket', () => {
     const bug = { ticket: 'ANCR-9', project: 'ANCR-1', title: 'Late fee rounding', firstSeenAt: before(30), isNew: true, auto: false, held: false, prs: [] }
-    expect(only({ bugs: [bug, { ...bug, project: 'ANCR-2', firstSeenAt: before(10) }] })).toMatchObject({ rule: 'new-bug', item: 'bug:ANCR-9', project: 'ANCR-1', title: 'New bug · Late fee rounding', detail: 'Not investigated yet' })
-    expect(only({ bugs: [bug], jobs: [job({ seen: true, result: { area: 'backend', sure: true, summary: 's' } })] }).detail).toBe('Investigated by itself: backend, confident · a fix is proposed')
+    expect(only({ bugs: [bug, { ...bug, project: 'ANCR-2', firstSeenAt: before(10) }] })).toMatchObject({ rule: 'new-bug', item: 'bug:ANCR-9', project: 'ANCR-1', title: 'New bug · Late fee rounding', detail: 'Nobody looked into it yet' })
+    expect(only({ bugs: [bug], jobs: [job({ seen: true, result: { area: 'backend', sure: true, summary: 's' } })] }).detail).toBe('Claude looked into it: backend, sure of the cause · Claude has a suggestion')
     expect(rows({ bugs: [bug], jobs: [job({ result: { area: 'backend', sure: false, summary: 's' } })] }).map((row) => row.what)).toEqual(['Claude is not sure'])
     const link = 'https://sandbox.slack.com/archives/C2/p1700000000000300'
     const alert = { channel: '#production', link, at: before(20), title: 'PDF render failed', source: 'sentry' as const, handled: false }
     expect(only({ alerts: [alert] })).toMatchObject({ title: 'New bug from Slack · PDF render failed', item: 'bug:alert:C2:1700000000.000300' })
-    expect(only({ alerts: [alert], work: [work({ kind: 'alert', ticket: null, title: 'PDF', links: [{ url: link, kind: 'slack', addedAt: NOW, sentAt: null }], running: true })] })).toMatchObject({ detail: 'no ticket yet · investigating on dev-vm', tone: 'moving' })
+    expect(only({ alerts: [alert], work: [work({ kind: 'alert', ticket: null, title: 'PDF', links: [{ url: link, kind: 'slack', addedAt: NOW, sentAt: null }], running: true })] })).toMatchObject({ detail: 'no ticket yet · Claude looks into it on dev-vm', tone: 'moving' })
     const report = job({ id: 'dt', kind: 'devtest', subject: 'the project', seen: true, result: { passed: 1, failed: 1, cases: [], bugs: [{ title: 'Blank page', area: 'frontend', sure: true }], questions: [] } })
-    expect(only({ jobs: [report] })).toMatchObject({ rule: 'new-bug', item: 'bug:dt:dt:0', title: 'New bug from the dev test · Blank page' })
+    expect(only({ jobs: [report] })).toMatchObject({ rule: 'new-bug', item: 'bug:dt:dt:0', title: 'New bug from the test on demo · Blank page' })
   })
 
   it('an improvement request and an answer in a conversation', () => {
@@ -446,13 +446,13 @@ describe('where a row belongs', () => {
     expect(where(only({ projects: [returns] }))).toEqual(['ANCR-1', 'Returns', 'ANCR-2', 'Return emails'])
     const failed = job({ ticket: 'ANCR-1', subject: 'ANCR-2', input: { bug: 'ANCR-2' }, state: 'failed', answer: 'x' })
     const row = only({ projects: [project([], { title: 'Returns', tickets: returns.tickets })], jobs: [failed] })
-    expect([row.title, ...where(row)]).toEqual(['A run failed · Return emails', 'ANCR-1', 'Returns', 'ANCR-2', 'Return emails'])
+    expect([row.title, ...where(row)]).toEqual(['Claude could not finish · Return emails', 'ANCR-1', 'Returns', 'ANCR-2', 'Return emails'])
   })
 
   it('the ticket of an alert goes under its parent, and is a project of its own without one', () => {
     const alert = work({ kind: 'alert', ticket: 'ANCR-9078', title: 'QuickBooks sync stuck', step: step('investigate', 'error', 'x') })
     const row = only({ projects: [project([], { title: 'Returns' })], work: [alert] })
-    expect([row.title, ...where(row)]).toEqual(['A step failed · QuickBooks sync stuck', 'ANCR-9078', 'QuickBooks sync stuck', undefined, undefined])
+    expect([row.title, ...where(row)]).toEqual(['Claude could not finish · QuickBooks sync stuck', 'ANCR-9078', 'QuickBooks sync stuck', undefined, undefined])
     const under = only({ projects: [project([], { title: 'Returns' })], work: [alert], families: { 'ANCR-9078': { title: 'Sync', parents: [{ id: 'ANCR-1', title: 'Returns' }] } } })
     expect(where(under)).toEqual(['ANCR-1', 'Returns', 'ANCR-9078', 'Sync'])
   })
@@ -501,6 +501,6 @@ describe('where a row belongs', () => {
     expect(choices).toHaveLength(45)
     const total = { blocked: choices.reduce((sum, choice) => sum + choice.blocked, 0), fresh: choices.reduce((sum, choice) => sum + choice.fresh, 0) }
     expect(total).toEqual({ blocked: inbox.count, fresh: inbox.fresh.length })
-    expect(headerText(total, total, false)).toBe(`${inbox.count} blocked on you · ${inbox.fresh.length} new`)
+    expect(headerText(total, total, false)).toBe(`${inbox.count} need you · ${inbox.fresh.length} new`)
   })
 })

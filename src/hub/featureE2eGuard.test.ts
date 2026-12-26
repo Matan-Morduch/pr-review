@@ -104,6 +104,6 @@ describe('nothing automatic starts a feature E2E job', () => {
       .filter((file) => /'e2e-(plan|run|ship)'/.test(readFileSync(file, 'utf8')))
       .map((file) => path.relative(root, file))
       .sort()
-    expect(naming).toEqual(['server/featureE2e.ts', 'server/jobs.ts', 'src/factory/item/FeatureE2e.tsx', 'src/hub/agentSteps.ts', 'src/hub/featureE2e.ts', 'src/hub/jobs.ts', 'src/lib/runPolicy.ts'].sort())
+    expect(naming).toEqual(['server/featureE2e.ts', 'server/jobs.ts', 'src/factory/item/FeatureE2e.tsx', 'src/factory/savedWords.ts', 'src/hub/agentSteps.ts', 'src/hub/featureE2e.ts', 'src/hub/jobs.ts', 'src/lib/runPolicy.ts'].sort())
   })
 })

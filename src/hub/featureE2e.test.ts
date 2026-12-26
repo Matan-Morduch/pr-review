@@ -89,7 +89,7 @@ describe('the two jobs', () => {
 })
 
 describe('what a click may ask for', () => {
-  const start = { target: 'https://demo.anchor-hq.io', why: 'all 2 PRs reached demo (rollout check)', prs: 'anchor-g/mono#15001 anchor-g/mono#15002' }
+  const start = { target: 'https://demo.anchor-hq.io', why: 'all 2 PRs are on demo', prs: 'anchor-g/mono#15001 anchor-g/mono#15002' }
   it('takes a clean start', () => expect(e2eInputProblem('e2e-run', start)).toBeNull())
   it('refuses a target that is not https, a bad pull request or machine', () => {
     expect(e2eInputProblem('e2e-run', { ...start, target: 'javascript:alert(1)' })).toMatch(/address/)
@@ -108,7 +108,7 @@ describe('what a click may ask for', () => {
 })
 
 describe('the one click', () => {
-  const known = { known: true, url: 'https://demo.anchor-hq.io', why: 'all 2 PRs reached demo (rollout check)' }
+  const known = { known: true, url: 'https://demo.anchor-hq.io', why: 'all 2 PRs are on demo' }
   const unknown = { known: false, url: 'https://demo.anchor-hq.io', why: 'not every PR is merged' }
   const ready = { ready: true, problems: [], command: '/feature-e2e:feature-e2e', machine: 'dev-vm' }
   it('needs nothing from you when the target is known and a machine is ready', () => expect(e2eStartNeeds({ target: known, readiness: ready })).toBeNull())
@@ -118,7 +118,7 @@ describe('the one click', () => {
     expect(e2eStartNeeds({ target: unknown, readiness: 'No machine is set up' })).toEqual({ target: 'not every PR is merged', machine: 'No machine is set up' })
   })
   it('fills in the target, why and the PRs, and passes no design and no machine', () => {
-    expect(e2eStartInput({ target: known, url: '', prs: ['anchor-g/mono#1', 'anchor-g/mono#2'] })).toEqual({ target: 'https://demo.anchor-hq.io', why: 'all 2 PRs reached demo (rollout check)', prs: 'anchor-g/mono#1 anchor-g/mono#2' })
+    expect(e2eStartInput({ target: known, url: '', prs: ['anchor-g/mono#1', 'anchor-g/mono#2'] })).toEqual({ target: 'https://demo.anchor-hq.io', why: 'all 2 PRs are on demo', prs: 'anchor-g/mono#1 anchor-g/mono#2' })
     expect(e2eStartInput({ target: unknown, url: ' https://preview.example.com ', prs: ['anchor-g/mono#1'] })).toEqual({ target: 'https://preview.example.com', why: 'given by Matan', prs: 'anchor-g/mono#1' })
   })
 })
@@ -284,8 +284,8 @@ describe('the quiet offer after a green dev test', () => {
 
 describe('the target', () => {
   const merged = [{ number: 1, merged: true }, { number: 2, merged: true }]
-  it('is demo when the rollout check saw every PR there', () => expect(e2eTargetOf({ prs: merged, onDemo: [1, 2], testedAfterMerge: false })).toEqual({ known: true, url: 'https://demo.anchor-hq.io', why: 'all 2 PRs reached demo (rollout check)' }))
-  it('is demo when the dev test ran there after the last merge', () => expect(e2eTargetOf({ prs: merged, onDemo: [], testedAfterMerge: true })).toMatchObject({ known: true, why: 'the dev test ran on demo after the last merge' }))
+  it('is demo when the rollout check saw every PR there', () => expect(e2eTargetOf({ prs: merged, onDemo: [1, 2], testedAfterMerge: false })).toEqual({ known: true, url: 'https://demo.anchor-hq.io', why: 'all 2 PRs are on demo' }))
+  it('is demo when the dev test ran there after the last merge', () => expect(e2eTargetOf({ prs: merged, onDemo: [], testedAfterMerge: true })).toMatchObject({ known: true, why: 'the test on demo ran after the last merge' }))
   it('is asked for otherwise', () => {
     expect(e2eTargetOf({ prs: [...merged, { number: 3, merged: false }], onDemo: [1, 2], testedAfterMerge: true }).known).toBe(false)
     expect(e2eTargetOf({ prs: merged, onDemo: [1], testedAfterMerge: false }).known).toBe(false)
@@ -357,7 +357,7 @@ describe('where a bug of the run stands', () => {
   })
   it('is open again with the reason when the ticket job failed or named no ticket', () => {
     expect(view([ticket({ state: 'failed', result: null, summary: 'failed: Linear refused the token' })])).toEqual({ state: 'open', failure: 'failed: Linear refused the token' })
-    expect(view([ticket({ result: { url: '' }, summary: ' created' })])).toEqual({ state: 'open', failure: 'The ticket job named no ticket' })
+    expect(view([ticket({ result: { url: '' }, summary: ' created' })])).toEqual({ state: 'open', failure: 'Claude did not say which ticket it created' })
   })
   it('is filed with its link, and offers Fix it when no fix exists', () => {
     expect(view([ticket()])).toEqual({ state: 'filed', id: 'ANCR-9001', url: 'https://linear.app/x/ANCR-9001', fix: { state: 'none' } })
@@ -373,7 +373,7 @@ describe('where a bug of the run stands', () => {
   })
   it('says why a fix stopped short, and a fix you stopped is no fix', () => {
     expect(fixIn([ticket(), fix({ state: 'failed', result: null, summary: 'failed: no machine' })])).toEqual({ state: 'failed', why: 'failed: no machine' })
-    expect(fixIn([ticket(), fix({ result: { summary: 'x' } })])).toEqual({ state: 'failed', why: 'The fix run opened no pull request' })
+    expect(fixIn([ticket(), fix({ result: { summary: 'x' } })])).toEqual({ state: 'failed', why: 'Claude opened no pull request for the fix' })
     expect(fixIn([ticket(), fix({ state: 'failed', stopped: true, result: null })])).toEqual({ state: 'none' })
   })
   it('reads only the fix of its own ticket', () => {

@@ -71,17 +71,17 @@ export const startSlices = async (id: string, slices: string[], by: 'you' | 'app
 export const buildSlices = async (body: Record<string, unknown>) => {
   const id = typeof body.id === 'string' ? body.id : ''
   const item = (await listWork()).items.find((candidate) => candidate.id === id)
-  if (!item) throw new HttpError(404, 'This work item does not exist')
+  if (!item) throw new HttpError(404, 'This item does not exist any more. Reload the page.')
   const wanted = Array.isArray(body.slices) ? body.slices.filter((slice): slice is string => typeof slice === 'string') : []
   const left = item.slices.map((slice) => slice.id).filter((slice) => item.buildMarks?.[slice]?.pr == null && (wanted.length > 0 ? wanted.includes(slice) : !item.launch?.started.includes(slice)))
-  if (left.length === 0) throw new HttpError(409, 'Every slice is started already')
+  if (left.length === 0) throw new HttpError(409, 'Every part is started already')
   if (wanted.length > 0) await takeBack(id, left, 'you')
   return runStep(id, { step: 'launch', mode: 'herdr', guided: true, slices: left })
 }
 
 registerTimer({
   name: 'next-slices',
-  label: 'Next slices of a build',
+  label: 'Next parts of a build',
   everyMs: 2 * 60_000,
   safety: 'outward',
   run: unlessPaused(

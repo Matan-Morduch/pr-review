@@ -18,7 +18,7 @@ const FRESH = encodeURIComponent('anchor-g/mono#14167')
 
 await scene('a PR reaches Ready to review only after green checks and a pre-review', async () => {
   await goWork()
-  await see(/checks green, pre-review passed/, row('#13839'))
+  await see(/checks passed, Claude checked it first/, row('#13839'))
   await row('#13839').getByText('Start review', { exact: true }).waitFor()
 })
 await scene('a fresh session reads a PR first; meanwhile it is not in the Inbox', async () => {
@@ -114,7 +114,7 @@ await scene('This week: how much you read by tag, next to bugs found later and t
   await see('Down from 61% 4 weeks ago')
   for (const [tag, share] of [['logic', 92], ['plumbing', 40], ['mechanical', 3]]) await see(`you read ${share}%`, page.locator('.sf-row', { hasText: new RegExp(`^.?${tag}`) }).first())
   await see('ANCR-9140, in a plumbing step')
-  await see('1 of 7', page.locator('.sf-row', { hasText: 'Fold checks' }))
+  await see('1 of 7', page.locator('.sf-row', { hasText: 'Folded steps you checked' }))
   const numbers = await api('/review-numbers')
   assert.equal(numbers.lastWeeks.length, 4)
   assert.deepEqual([numbers.thisWeek.percent, numbers.foldAudit.checked, numbers.foldAudit.hiddenLogic], [34, 7, 1])

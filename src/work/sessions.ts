@@ -78,9 +78,9 @@ export const placeSession = (wanted: string, loads: readonly MachineLoad[], name
     : !isReady(asked)
       ? `${wanted} is not ready (${asked.problems[0] ?? 'does not answer'})`
       : asked.herdr !== true
-        ? `${wanted} has no herdr`
+        ? `${wanted} cannot run a build`
         : overCeiling(asked)
-          ? `${wanted} is at ${percent(cpuBusy(asked))} CPU, at or above its limit of ${percent(ceilingOf(asked))}`
+          ? `${wanted} is full: ${percent(cpuBusy(asked))} busy, with a limit of ${percent(ceilingOf(asked))}`
           : fits(asked)
             ? `${wanted} is used last and another machine has room`
             : `${wanted} has too little memory or disk free`
@@ -89,7 +89,7 @@ export const placeSession = (wanted: string, loads: readonly MachineLoad[], name
 
 // Problems that would be the same on any machine, so another one is not tried.
 const SAME_EVERYWHERE = /already runs there|already exists there|not on GitHub/
-export const NO_ROOM_ERROR = 'no machine has herdr running and room for a new session'
+export const NO_ROOM_ERROR = 'no machine has room for another Claude right now'
 
 export interface Placed {
   machine: string
@@ -140,8 +140,8 @@ export const sessionsNotice = (opened: readonly OpenedSession[], names: readonly
   return opened
     .map((session) =>
       session.error
-        ? `Could not open ${session.name}: ${session.error}`
-        : `Opened ${session.name} on ${nameOf(session.machine)} in herdr, on branch ${session.branch}.${session.moved ? ` Moved there because ${session.moved}.` : ''}`,
+        ? `Claude could not start ${session.name}: ${session.error}`
+        : `Claude started ${session.name} in a terminal on ${nameOf(session.machine)}, on branch ${session.branch}.${session.moved ? ` Moved there because ${session.moved}.` : ''}`,
     )
     .join('\n')
 }
@@ -168,10 +168,10 @@ export const sliceSessionStates = (order: readonly string[], sessions: readonly 
   return Object.fromEntries(
     order.flatMap((id): [string, SliceSession][] => {
       const name = `${sessionPrefix(ticket)}${id.toLowerCase()}`
-      if (opening.includes(name)) return [[id, { state: 'opening', note: 'opening a Claude session' }]]
+      if (opening.includes(name)) return [[id, { state: 'opening', note: 'Claude is starting' }]]
       const session = sessions.findLast((candidate) => candidate.name === name)
       if (!session) return []
-      return [[id, session.error ? { state: 'failed', note: `the session on ${nameOf(session.machine)} did not start: ${session.error}` } : { state: 'open', note: `in a Claude session on ${nameOf(session.machine)}` }]]
+      return [[id, session.error ? { state: 'failed', note: `Claude did not start on ${nameOf(session.machine)}: ${session.error}` } : { state: 'open', note: `Claude works on it on ${nameOf(session.machine)}` }]]
     }),
   )
 }
