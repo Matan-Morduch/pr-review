@@ -10,7 +10,7 @@ interface Answer {
 }
 
 const SIGN = { add: '+', del: '-', ctx: ' ' } as const
-const inbox = placeLink('inbox')
+const work = placeLink('work')
 
 export const FoldCheckPage = () => {
   const { data, error } = useResource<Answer>('/fold-audit')
@@ -19,7 +19,7 @@ export const FoldCheckPage = () => {
     return (
       <div className="sf-page">
         <Title title="Check a folded step" />
-        {error ? <Trouble error={error} /> : data ? <Empty title="Nothing to check">Once a day one folded step comes to the Inbox. <a href={inbox}>Back to the Inbox</a></Empty> : <Loading />}
+        {error ? <Trouble error={error} /> : data ? <Empty title="Nothing to check">Once a day one folded step comes to Work. <a href={work}>Back to Work</a></Empty> : <Loading />}
       </div>
     )
   const [repo, number] = audit.pr.split('#')
@@ -27,7 +27,7 @@ export const FoldCheckPage = () => {
     try {
       await call('/fold-audit', { id: audit.id, verdict })
       showToast(verdict === 'fine' ? 'Thanks, it counts in Activity › This week.' : 'That kind of step stays open now. Settings › Review turns folding it on again.')
-      openPage(inbox)
+      openPage(work)
     } catch (failure) {
       showToast(failure instanceof Error ? failure.message : String(failure))
     }
@@ -41,7 +41,7 @@ export const FoldCheckPage = () => {
           {audit.why}. {audit.note}.
         </p>
         <div className="sf-sheet-actions">
-          <LinkBtn look="ghost" href={inbox}>
+          <LinkBtn look="ghost" href={work}>
             Later
           </LinkBtn>
           <Btn onClick={() => answer('logic')} title="No step of this kind folds until you turn it on again">

@@ -38,7 +38,7 @@ const ITEM = /^\/api\/item$/
 // A feature with a dev test report, in the seed and on real data.
 const SEEDED = '/?item=feature:ANCR-5737'
 const sheets = [
-  { name: 'sheet-new', page: 'inbox', act: pressAll(palette, type('new'), async (page) => void (await page.getByRole('option').first().click())) },
+  { name: 'sheet-new', page: 'work', act: pressAll(palette, type('new'), async (page) => void (await page.getByRole('option').first().click())) },
   { name: 'sheet-new-bug', page: 'work-items', act: pressAll(press('New…'), async (page) => void (await page.getByRole('dialog').getByRole('button', { name: 'Bug', exact: true }).click())) },
   { name: 'sheet-new-options', page: 'work-items', act: pressAll(press('New…'), async (page) => void (await page.getByRole('dialog').getByRole('textbox').fill('ANCR-9301 Resend')), press('Options')) },
   { name: 'sheet-run', page: 'item-feature', act: itemMenu('Run…') },
@@ -56,28 +56,26 @@ const sheets = [
   { name: 'sheet-post', address: SEEDED, act: press(/^Ask product all \d+…/) },
   { name: 'sheet-ticket', address: SEEDED, act: press('Ticket…') },
   { name: 'sheet-autopilot', page: 'item-feature', act: pressAll(press(/Autopilot/), wait(800)) },
-  { name: 'sheet-snooze', page: 'inbox', act: pressAll(press(/^More for /), press('Snooze until…')) },
-  { name: 'sheet-later', page: 'inbox', act: press('Show later') },
-  { name: 'sheet-away', page: 'inbox', act: press(/^See all/) },
+  { name: 'sheet-snooze', page: 'work', act: pressAll(press(/^More for /), press('Snooze until…')) },
+  { name: 'sheet-later', page: 'work', act: press('Show later') },
+  { name: 'sheet-away', page: 'work', act: press(/^See all/) },
   { name: 'sheet-run-answer', page: 'activity-now', act: openRun },
   { name: 'sheet-hours', page: 'settings-general', act: press(/^Change/) },
   { name: 'sheet-reorder', page: 'pr-open', act: press(/^Reorder…/) },
 ].map((state) => ({ checks: inSheet, ...state }))
 
 const menus = [
-  { name: 'menu-inbox', page: 'inbox', act: press(/^More for /) },
+  { name: 'menu-inbox', page: 'work', act: press(/^More for /) },
   { name: 'menu-item', page: 'item-feature', act: itemMenu() },
   { name: 'menu-pr', page: 'pr-open', act: press('More about this PR') },
-  { name: 'menu-pick', page: 'inbox', act: press('Show one project') },
-  { name: 'palette', page: 'inbox', act: pressAll(palette, wait(300)) },
-  { name: 'palette-found', page: 'inbox', act: pressAll(palette, type('anc'), wait(400)) },
-  { name: 'palette-none', page: 'inbox', act: pressAll(palette, type('zzzzqq'), wait(400)) },
+  { name: 'menu-pick', page: 'work', act: press('Show one project') },
+  { name: 'palette', page: 'work', act: pressAll(palette, wait(300)) },
+  { name: 'palette-found', page: 'work', act: pressAll(palette, type('anc'), wait(400)) },
+  { name: 'palette-none', page: 'work', act: pressAll(palette, type('zzzzqq'), wait(400)) },
 ].map((state) => ({ ...state, checks: { touch: { within: '.sf-menu-list, .sf-pick-list, .sf-palette' } } }))
 
 const places = [
-  ['inbox', '/?at=inbox', /^\/api\/(inbox|desk)$/],
-  ['items', '/?at=work', /^\/api\/items$/],
-  ['projects', '/?at=work&view=projects', /^\/api\/(items|hub)$/],
+  ['work', '/?at=work', /^\/api\/(inbox|desk)$/],
   ['pulls', '/?at=work&view=pulls', /^\/api\/(items|hub|my-prs|open-prs|work)/],
   ['tickets', '/?at=work&view=tickets', /^\/api\/.*tickets/],
   ['now', '/?at=activity', /^\/api\/activity$/],
@@ -89,7 +87,7 @@ const places = [
   ['log', '/?at=activity&view=log', /^\/api\/events$/],
   ['settings-autopilot', '/?at=settings', /^\/api\/(autopilot|settings)/],
   ['settings-connections', '/?at=settings&section=connections', /^\/api\/(config|settings|linear|qa)/],
-  ['fold', '/?at=inbox&check=fold', /^\/api\/fold-audit$/],
+  ['fold', '/?at=work&check=fold', /^\/api\/fold-audit$/],
 ]
 const waits = places.flatMap(([name, address, api]) => [
   { name: `loading-${name}`, address, before: never(api) },
@@ -108,5 +106,5 @@ export const states = [
   { name: 'unknown-ticket', address: '/?item=feature%3AANCR-99999' },
   { name: 'unknown-place', address: '/?at=nowhere' },
   { name: 'unknown-pr', address: '/?pr=anchor-g%2Fmono%23999999' },
-  { name: 'fold-check', address: '/?at=inbox&check=fold' },
+  { name: 'fold-check', address: '/?at=work&check=fold' },
 ]

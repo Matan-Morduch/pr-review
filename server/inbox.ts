@@ -44,7 +44,7 @@ import { createFamilies } from './ticketFamilies.ts'
 import { stoppedUpdates } from './updates.ts'
 import { stampOf } from './topics.ts'
 import { activeWaits } from './waits.ts'
-import { doneItemsNow } from './items.ts'
+import { itemsForInbox } from './items.ts'
 import { listWork, loadAlerts } from './work.ts'
 
 const FILE = path.join(DATA_DIR, 'inbox.json')
@@ -282,7 +282,7 @@ const gatherFacts = async (): Promise<{ facts: InboxFacts; loading: string[] }> 
     ...autopilot,
     foldAudit: await settled('The daily check of a folded step', foldAuditFact(), undefined),
     ruleProposals: await settled('The rule proposals', ruleProposalFacts(), undefined),
-    doneItems: await settled('The items', doneItemsNow(), []),
+    ...(await settled('The items', itemsForInbox(), { doneItems: [], nextSteps: [] })),
     unreachable: [],
   }
   // Last, so a file that turned out to be broken just now is in it.

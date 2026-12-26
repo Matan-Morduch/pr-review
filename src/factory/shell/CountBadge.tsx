@@ -75,7 +75,7 @@ export const CountBadge = ({ ticket, count }: { ticket: string; count: number })
         ref={badge}
         className="sf-count"
         href={badgeHref(lines, ticket)}
-        aria-label={count === 1 && lines[0] ? `${said}: ${lines[0].title}` : `${said}: show them in the Inbox`}
+        aria-label={count === 1 && lines[0] ? `${said}: ${lines[0].title}` : `${said}: show them on Work`}
         aria-expanded={open}
         onMouseEnter={show}
         onMouseLeave={hideSoon}

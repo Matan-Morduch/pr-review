@@ -1,6 +1,6 @@
 import { startFlow } from './scene.mjs'
 
-const { page, scene, see, gone, go, api, tick, finish } = await startFlow('autopilot')
+const { page, scene, see, gone, go, goWork, api, tick, finish } = await startFlow('autopilot')
 const table = page.getByRole('region', { name: 'Autopilot of ANCR-5737' })
 const row = (name) => page.getByRole('group', { name, exact: true })
 const pressed = async (name, level) => {
@@ -84,7 +84,7 @@ await scene('Whose bugs go to QA stands under the action that moves the tickets'
 })
 
 await scene('Ask me arrives in the Inbox as one click, batched: Create 3 tickets', async () => {
-  await go('/?at=inbox')
+  await goWork()
   await page.getByRole('button', { name: 'Create 3 tickets', exact: true }).waitFor()
 })
 

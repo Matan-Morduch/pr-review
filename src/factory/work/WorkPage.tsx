@@ -1,175 +1,69 @@
-import { useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { fetchOpenPrs, fetchTicketsForMe, type OpenTicket } from '../../api'
 import { groupByProject, type OpenPr } from '../../hub/openPrs'
 import { ImproveContent } from '../../hub/ImprovePage'
-import { useDesk } from '../../hub/useDesk'
 import { refreshHub, useHub } from '../../hub/useHub'
 import { ticketGroups } from '../../work/ticketTree'
 import { openPage } from '../../lib/pageHistory'
 import { shortPrTitle } from '../../lib/prTitle'
 import { timeAgo } from '../../lib/time'
-import { setUrlParams } from '../../lib/urlParam'
-import type { BarSegment, WorkItemView } from '../itemTypes'
+import { useUrlParam } from '../../lib/urlParam'
+import type { WorkItemView } from '../itemTypes'
 import { NEW_KINDS } from '../new/newWork'
 import { openNew } from '../new/openNew'
 import { call, useResource } from '../shell/api'
 import { toneOfPr } from '../prTone'
 import { itemLink, placeLink, prLink } from '../shell/routes'
-import { Btn, Chips, Empty, Group, Label, LinkBtn, Loading, Mark, Pill, Row, Segmented, showToast, Title, Trouble } from '../ui/kit'
+import { Btn, Empty, Group, Label, LinkBtn, Loading, Row, Segmented, showToast, Title, Trouble } from '../ui/kit'
 import { PickList } from '../ui/PickList'
-import { mergedText, sideProject } from '../shell/sideProjects'
 import { NamedTicket, PlaceLine, SubLine } from '../ui/ProjectPath'
 import { usePlaces } from '../usePlaces'
-import { NOWHERE, type Place, type Places, sayNamed } from '../projectOf'
-import { alertLine, areaWord, askedRow, type Filter, FILTER_IDS, FILTERS, groupItems, projectPills, pullStatus, readFilters, stageLine, startedItem, toggleFilter, viewOf, WHO_WORD, withoutMergedCount, WORK_VIEWS, type WorkView } from './workList'
+import { type Place, sayNamed } from '../projectOf'
 import { ArchivedProjects } from './ArchivedProjects'
+import { placeOfItem } from './board'
+import { BoardView } from './BoardView'
+import { ItemRow } from './ItemRow'
+import { ShowMenu } from './ShowMenu'
+import { askedRow, newestFirst, pullStatus, SHOW, type Show, showOf, startedItem, viewOf, WORK_VIEWS, type WorkView } from './workList'
 import './work.css'
 import './thisApp.css'
 
-const FILTERS_KEY = 'pr-review.work-filters'
-const KIND = { feature: 'Feature', bug: 'Bug', task: 'Task', idea: 'Idea' } as const
-const WORDS = { done: 'merged', moving: 'moving', you: 'need you', stopped: 'stopped', waiting: 'waiting' } as const
-
-const PrBar = ({ segments }: { segments: BarSegment[] }) => {
-  const total = segments.reduce((sum, segment) => sum + segment.count, 0)
-  if (total === 0) return null
-  const words = segments.filter((segment) => segment.count > 0).map((segment) => `${segment.count} ${WORDS[segment.tone]}`)
-  return (
-    <span className="sf-prbar" role="img" aria-label={words.join(', ')} title={words.join(', ')}>
-      {segments.map((segment) => segment.count > 0 && <i key={segment.tone} className={segment.tone} style={{ flexGrow: segment.count }} />)}
-    </span>
-  )
-}
-
-const WhoPill = ({ item }: { item: WorkItemView }) => <Pill tone={item.next.who === 'you' ? 'you' : item.next.who === 'app' ? 'moving' : undefined}>{WHO_WORD[item.next.who]}</Pill>
-
-// The name of a feature is its project; a bug, a request and a feature inside a bigger one say what they are under.
-const placeOfItem = (item: WorkItemView, places: Places): Place => {
-  const place = item.ticket ? places.of(item.ticket, item.project) : item.project ? places.of(item.project) : NOWHERE
-  return item.kind === 'feature' && !place.sub ? NOWHERE : place
-}
-
-const ItemRow = ({ item, project, merged = null, area, place }: { item: WorkItemView; project: boolean; merged?: string | null; area: string | null; place: Place }) => (
-  <Row
-    key={item.id}
-    id={item.id}
-    lead={
-      project ? undefined : (
-        <span className="sf-kind">
-          <Mark tone={item.next.tone} />
-          <Pill>{KIND[item.kind]}</Pill>
-        </span>
-      )
-    }
-    tone={item.next.tone}
-    title={place.project || !item.ticket ? item.title : <NamedTicket id={item.ticket} name={item.title === item.ticket ? '' : item.title} />}
-    href={itemLink(item.id)}
-    pill={(project || area) && <span className="sf-muted sf-work-facts">{area && <Pill tone="stopped">{area}</Pill>} {project && projectPills(item, merged)}</span>}
-    detail={
-      <>
-        {!project && <span className="sf-kind-word">{KIND[item.kind]} · </span>}
-        <PlaceLine place={place} title={item.title}>
-          {[alertLine(item, Date.now()), item.next.text, project ? withoutMergedCount(item.next.sub) : item.next.sub, project ? null : stageLine(item)].filter(Boolean).join(' · ')}
-          {item.error && <span className="sf-work-error"> · {item.error}</span>}
-        </PlaceLine>
-      </>
-    }
-    actions={
-      <>
-        {project && <PrBar segments={item.bar} />}
-        <span className="sf-who">
-          <WhoPill item={item} />
-        </span>
-      </>
-    }
-  />
-)
-
-const Items = ({ view }: { view: 'items' | 'projects' }) => {
-  const { data, error } = useResource<{ items: WorkItemView[] }>('/items')
-  const [filters, setFilters] = useState<Filter[]>(() => {
-    const asked = new URLSearchParams(window.location.search).get('filter')
-    return asked ? readFilters(JSON.stringify(asked.split(','))) : readFilters(window.localStorage.getItem(FILTERS_KEY))
-  })
-  const desk = useDesk()
-  const { hub } = useHub()
+// What is over, or about this app itself: lists of their own, beside the page with the open work.
+const OtherList = ({ show, onShow, tabs, items, error }: { show: Exclude<Show, 'open' | 'bug'>; onShow: (show: Show) => void; tabs: ReactNode; items: WorkItemView[] | null; error: string | null }) => {
   const places = usePlaces()
-  const mergedOf = (item: WorkItemView) => {
-    const project = view === 'projects' ? hub?.projects.find((entry) => entry.ticket === item.ticket) : undefined
-    return project ? mergedText(sideProject(project)) : null
-  }
-  const [finished, setFinished] = useState(false)
-  const toggle = (filter: Filter) => {
-    const next = toggleFilter(filters, filter)
-    setFilters(next)
-    // From here on your own choice counts, also after a reload.
-    setUrlParams({ filter: null })
-    window.localStorage.setItem(FILTERS_KEY, JSON.stringify(next))
-  }
-  // Every project is a feature, so there the kinds would only hide everything.
-  const offered = view === 'projects' ? FILTER_IDS.filter((id) => !['feature', 'bug', 'alert', 'task', 'idea'].includes(id)) : FILTER_IDS
-  const used = useMemo(() => filters.filter((filter) => offered.includes(filter)), [filters, view])
-  const groups = useMemo(() => groupItems(data?.items ?? [], view, used), [data, view, used])
-  const list = (items: WorkItemView[], label: string) => <Group lines label={label}>{items.map((item) => <ItemRow key={item.id} item={item} project={view === 'projects'} merged={mergedOf(item)} place={placeOfItem(item, places)} area={areaWord(item, desk.items ?? [], desk.areas)} />)}</Group>
-  const archived = used.includes('archived')
-  const thisApp = used.includes('this-app')
-  const nothing = groups.active.length + groups.waiting.length + groups.finished.length === 0
+  const list = show === 'this-app' ? [] : newestFirst(items ?? [], show)
   return (
-    <>
-      <Chips line label="Filters" choices={offered.map((value) => ({ value, label: FILTERS[value] }))} on={new Set(used)} onToggle={toggle} />
+    <div className="sf-page">
+      <Title title="Work" sub={show === 'this-app' ? 'Ideas and notes about this app' : items && `${list.length} ${show}`}>
+        <Btn look="ghost" onClick={() => onShow('open')}>
+          Show open work
+        </Btn>
+        <ShowMenu show={show} onShow={onShow} />
+        <Btn onClick={() => openNew()}>New…</Btn>
+      </Title>
+      {tabs}
       <Trouble title="The list could not be read." error={error} />
-      {thisApp && (
+      {show === 'archived' && <ArchivedProjects />}
+      {show === 'this-app' ? (
         <div className="sf-this-app">
           <ImproveContent />
         </div>
+      ) : !items ? (
+        !error && <Loading />
+      ) : list.length === 0 ? (
+        <Empty title={show === 'archived' ? 'No archived items' : 'Nothing finished'}>{show === 'archived' ? 'Items you archive or close show up here.' : 'Items whose ticket is done in Linear show up here.'}</Empty>
+      ) : (
+        <Group lines label={SHOW[show]}>
+          {list.map((item) => (
+            <ItemRow key={item.id} item={item} place={placeOfItem(item, places)} />
+          ))}
+        </Group>
       )}
-      {!thisApp && !data && !error && <Loading />}
-      {archived && <ArchivedProjects />}
-      {!thisApp && data && archived && (groups.archived.length > 0 ? list(groups.archived, 'Archived') : <Empty title="No archived items">Items you archive or close show up here.</Empty>)}
-      {!thisApp && data && !archived && (
-        <>
-          {groups.active.length > 0 && list(groups.active, 'In progress')}
-          {groups.waiting.length > 0 && (
-            <>
-              <Label>Waiting on others · {groups.waiting.length}</Label>
-              {list(groups.waiting, 'Waiting on others')}
-            </>
-          )}
-          {groups.finished.length > 0 && (
-            <>
-              <Group label="Finished">
-                <Row
-                  tone="done"
-                  title={`${groups.finished.length} finished`}
-                  detail="parent ticket Done in Linear"
-                  actions={
-                    <Btn look="ghost" aria-expanded={finished} onClick={() => setFinished(!finished)}>
-                      {finished ? 'Hide' : 'Show'}
-                    </Btn>
-                  }
-                />
-              </Group>
-              {finished && list(groups.finished, 'Finished items')}
-            </>
-          )}
-          {nothing &&
-            (used.length > 0 ? (
-              <Empty title="Nothing matches">Turn a filter off to see more.</Empty>
-            ) : (
-              <Empty title="No work yet">
-                <p>Start a feature from a ticket, a bug, a task or an idea. A ticket you already work on can be tracked too.</p>
-                <div className="sf-empty-actions">
-                  <Btn onClick={() => openNew()}>New…</Btn>
-                </div>
-              </Empty>
-            ))}
-        </>
-      )}
-    </>
+    </div>
   )
 }
 
-// The Inbox already asks GitHub which teammates wait for your review, so this reads its answer.
+// The rows of Work already ask GitHub which teammates wait for your review, so this reads its answer.
 interface InboxAnswer {
   blocked: AskedRow[]
   fresh: AskedRow[]
@@ -332,17 +226,23 @@ export const WorkPage = ({ view: asked }: { view: string }) => {
     window.history.replaceState(window.history.state, '', `?${params}`)
     openNew(NEW_KINDS.find((option) => option === kind) ?? true)
   }, [])
+  const show = showOf(useUrlParam('filter'))
+  const onShow = (next: Show) => openPage(placeLink('work', next === 'open' ? {} : { filter: next }))
+  const isList = view === 'items'
+  const { data, error } = useResource<{ items: WorkItemView[] }>(isList ? '/items' : null)
+  const tabs = (
+    <div>
+      <Segmented<WorkView> label="View" value={view} onChange={(next) => openPage(placeLink('work', next === 'items' ? {} : { view: next }))} choices={(Object.keys(WORK_VIEWS) as WorkView[]).map((value) => ({ value, label: WORK_VIEWS[value] }))} />
+    </div>
+  )
+  if (isList && (show === 'open' || show === 'bug')) return <BoardView items={data?.items ?? null} itemsError={error} show={show} onShow={onShow} tabs={tabs} />
+  if (isList) return <OtherList show={show as Exclude<Show, 'open' | 'bug'>} onShow={onShow} tabs={tabs} items={data?.items ?? null} error={error} />
   return (
     <div className="sf-page">
       <Title title="Work">
-        <Btn look="primary" onClick={() => openNew()}>
-          New…
-        </Btn>
+        <Btn onClick={() => openNew()}>New…</Btn>
       </Title>
-      <div>
-        <Segmented<WorkView> label="View" value={view} onChange={(next) => openPage(placeLink('work', { view: next }))} choices={(Object.keys(WORK_VIEWS) as WorkView[]).map((value) => ({ value, label: WORK_VIEWS[value] }))} />
-      </div>
-      {(view === 'items' || view === 'projects') && <Items key={new URLSearchParams(window.location.search).get('filter') ?? ''} view={view} />}
+      {tabs}
       {view === 'pulls' && <Pulls />}
       {view === 'tickets' && <Tickets />}
     </div>

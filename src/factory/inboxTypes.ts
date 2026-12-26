@@ -41,6 +41,7 @@ export type InboxRule =
   | 'fold-audit'
   | 'answer'
   | 'report'
+  | 'next-step'
 
 export type InboxBucket = 'blocked' | 'new'
 export type InboxTone = 'you' | 'stopped' | 'moving'
@@ -92,6 +93,8 @@ export interface InboxRow {
   primary: InboxAction
   secondary: InboxAction[]
   mutable: boolean
+  // An alert from a channel you watch for escalations.
+  escalation?: true
   signature: string
   replies: string | null
   deskKey: string | null
@@ -107,6 +110,8 @@ export interface Inbox {
   fresh: InboxRow[]
   later: { snoozed: SnoozedRow[]; muted: InboxRow[]; waiting: InboxRow[] }
   count: number
+  // By project: how many other things wait on its rows, each counted once.
+  holds: Record<string, number>
 }
 
 export interface InboxView extends Inbox {
@@ -265,6 +270,16 @@ export interface PreReviewFact {
   unreadLines?: number
 }
 
+export interface NextStepFact {
+  item: string
+  aliases: readonly string[]
+  project: string | null
+  title: string
+  what: string
+  detail: string
+  at: string | null
+}
+
 export interface InboxFacts {
   now: string
   projects: readonly HubProject[]
@@ -305,6 +320,7 @@ export interface InboxFacts {
   prTickets?: Readonly<Record<string, string>>
   // Ids and aliases of the items you closed, archived or finished: what is left of them is not yours any more.
   doneItems?: readonly string[]
+  nextSteps?: readonly NextStepFact[]
 }
 
 export const NO_MARKS: InboxMarks = { marks: {}, muted: {}, deskCarried: false }

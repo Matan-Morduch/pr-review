@@ -215,7 +215,7 @@ export interface Line {
 export const timerLine = (timer: TimerRow, now: number, more = ''): Line => {
   const [missed] = missedTimers([timer], now)
   const last = timer.lastAt ? `last tick ${agoText(timer.lastAt, now)}` : 'no tick yet'
-  if (missed) return { tone: 'stopped', title: missedText(missed), detail: joined([last, `should tick ${everyText(timer.everyMs)}`, 'also in the Inbox', more]) }
+  if (missed) return { tone: 'stopped', title: missedText(missed), detail: joined([last, `should tick ${everyText(timer.everyMs)}`, 'also on Work', more]) }
   if (timer.error) return { tone: 'stopped', title: `${timer.label}: the last tick failed`, detail: joined([timer.error, last, more]) }
   if (!timer.running) return { tone: 'waiting', title: timer.label, detail: joined(['off on this server', timer.lastAt && last, more]) }
   const left = timer.nextAt ? Date.parse(timer.nextAt) - now : 0
@@ -480,7 +480,7 @@ export const measureLines = ({ thisWeek, lastWeek }: WeekAnswer): MeasureLine[] 
     line('Ticket to merged', (week) => orNone(week.leadMs, daysFor), 'from the new ticket to its merge, the middle PR'),
     line('Proposals accepted', (week) => (week.proposals.offered > 0 ? `${week.proposals.accepted} of ${week.proposals.offered}` : NOTHING), offered > 0 ? wrong || (accepted > 0 ? 'none later reopened or reverted' : 'you said no to all of them') : 'what Autopilot asked you', reopened + reverted > 0),
     line('Clicks per PR', (week) => orNone(week.clicksPerPr, roundText), 'from opening to merged, the middle PR'),
-    line('Wait in the Inbox', (week) => orNone(week.blockedWaitMs, lastedFor), 'how long a Blocked on you item waits, the middle one'),
+    line('Wait on Work', (week) => orNone(week.blockedWaitMs, lastedFor), 'how long a Blocked on you item waits, the middle one'),
     line('Check on demo fail rate', demo, thisWeek.demoChecks > 0 ? `${thisWeek.demoFailed} of ${thisWeek.demoChecks} checks found the bug still there` : 'fixes that did not work on demo'),
     line('Cost per merged PR', (week) => orNone(week.costPerMergedPr, moneyText), `${moneyText(thisWeek.cost)} for ${thisWeek.runs} run${s(thisWeek.runs)} and ${thisWeek.mergedPrs} merge${s(thisWeek.mergedPrs)} in the log of this app`),
     line('Double runs', (week) => String(week.doubleRuns), 'the same work started twice', thisWeek.doubleRuns > 0),

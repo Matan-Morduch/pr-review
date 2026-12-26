@@ -18,8 +18,8 @@ it('opens the right page for every old link', () => {
   expect(at('keyboard')).toEqual(['Display and keys', 'keyboard'])
   expect(at('how-to-use')).toEqual(['How to use', null])
   expect(at('something-else')).toEqual(['Autopilot', null])
-  expect(routeOf('?at=settings&section=projects')).toEqual({ at: 'work', view: 'projects' })
-  expect(routeOf('?at=settings&section=inbox')).toEqual({ at: 'inbox' })
+  expect(routeOf('?at=settings&section=projects')).toEqual({ at: 'work', view: 'items' })
+  expect(routeOf('?at=settings&section=inbox')).toEqual({ at: 'work', view: 'items' })
   expect(routeOf('?at=settings&section=deploy')).toEqual({ at: 'deploy', setup: true })
 })
 

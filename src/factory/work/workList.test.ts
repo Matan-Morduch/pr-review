@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { STAGE_LABEL, STAGES, type WorkItemView } from '../itemTypes'
-import { alertLine, askedRow, areaWord, groupItems, projectPills, readFilters, stageLine, startedItem, toggleFilter, withoutMergedCount } from './workList'
+import { alertLine, askedRow, areaWord, isBugRow, newestFirst, showOf, startedItem, viewOf, stageLine } from './workList'
 
 const item = (id: string, over: Partial<WorkItemView> = {}, who: WorkItemView['next']['who'] = 'you', tone: WorkItemView['next']['tone'] = 'you'): WorkItemView => ({
   id,
@@ -29,38 +29,24 @@ const item = (id: string, over: Partial<WorkItemView> = {}, who: WorkItemView['n
   ...over,
 })
 
-describe('the Work list', () => {
-  const items = [item('app', {}, 'app', 'moving'), item('you'), item('stopped', {}, 'you', 'stopped'), item('bug', { kind: 'bug' }, 'app', 'moving'), item('old', { group: 'archived' })]
-
-  it('puts what needs you on top, stopped first', () => {
-    expect(groupItems(items, 'items', []).active.map((entry) => entry.id)).toEqual(['stopped', 'you', 'app', 'bug'])
+describe('the Show menu', () => {
+  it('opens the list an old filter meant', () => {
+    expect([null, '', 'you', 'app,feature', 'idea', 'task'].map(showOf)).toEqual(Array.from({ length: 6 }, () => 'open'))
+    expect(['alert', 'bug', 'alert,archived', 'this-app', 'archived', 'finished'].map(showOf)).toEqual(['bug', 'bug', 'bug', 'this-app', 'archived', 'finished'])
   })
-  it('shows only features under Projects', () => {
-    expect(groupItems(items, 'projects', []).active.map((entry) => entry.id)).toEqual(['stopped', 'you', 'app'])
+  it('the old Projects list is the page itself, which has the projects', () => {
+    expect(['items', 'projects', 'odd', 'pulls', 'tickets'].map(viewOf)).toEqual(['items', 'items', 'items', 'pulls', 'tickets'])
   })
-  it('combines who and kind', () => {
-    expect(groupItems(items, 'items', ['app', 'bug']).active.map((entry) => entry.id)).toEqual(['bug'])
-    expect(groupItems(items, 'items', ['you', 'app', 'feature']).active).toHaveLength(3)
+  it('a list has the newest first and nothing of another group', () => {
+    const items = [item('old', { group: 'archived', updatedAt: '2026-12-01T10:00:00Z' }), item('open'), item('new', { group: 'archived' })]
+    expect(newestFirst(items, 'archived').map(({ id }) => id)).toEqual(['new', 'old'])
   })
-  it('keeps "This app" and "Archived" apart from the other filters', () => {
-    expect(toggleFilter(['you', 'bug'], 'archived')).toEqual(['archived'])
-    expect(toggleFilter(['archived'], 'bug')).toEqual(['bug'])
-    expect(toggleFilter(['bug'], 'bug')).toEqual([])
-    expect(readFilters('["bug","nope"]')).toEqual(['bug'])
-    expect(readFilters('x')).toEqual([])
+  it('bugs are bugs, alerts and what Slack brought', () => {
+    expect([{ item: 'bug:A-1', rule: 'question' }, { item: 'work:w-1', rule: 'alert' }, { item: 'pr:o/r#1', rule: 'review' }].map((row) => isBugRow(row as Parameters<typeof isBugRow>[0]))).toEqual([true, true, false])
   })
   it('says the phase in one word, without numbers', () => {
     expect(stageLine(item('x'))).toBe('Review')
     expect(stageLine(item('x', { track: [] }))).toBe('Finished')
-  })
-})
-
-describe('a project row', () => {
-  it('says how many PRs are merged once, with the numbers of the sidebar', () => {
-    expect(projectPills(item('x', { prCount: 49, machine: 'dev-vm' }), '26/49 merged')).toBe('26/49 merged · dev-vm')
-    expect(projectPills(item('x', { prCount: 1 }), null)).toBe('1 PR')
-    expect(withoutMergedCount('+2 more for you · 35 merged · 1 merging')).toBe('+2 more for you · 1 merging')
-    expect(withoutMergedCount('All 159 PRs merged · 159 merged')).toBe('All 159 PRs merged')
   })
 })
 
@@ -90,12 +76,7 @@ describe('pull requests in a list', () => {
 
 describe('alerts', () => {
   const bug = (id: string, source: string | null, over: Partial<WorkItemView> = {}) => item(id, { kind: 'bug', source, ...over })
-  const all = [bug('late', 'from Slack #production', { updatedAt: '2026-12-13T09:00:00Z' }), bug('ticket', null), item('task', { kind: 'task' }), bug('said', 'from Slack #urgent', { escalation: true, updatedAt: '2026-12-10T09:00:00Z' })]
-
-  it('are a list of their own, with what a customer told us first', () => {
-    expect(groupItems(all, 'items', ['alert']).active.map(({ id }) => id)).toEqual(['said', 'late'])
-    expect(groupItems(all, 'items', ['bug']).active).toHaveLength(3)
-  })
+  const all = [bug('late', 'from Slack #production', { updatedAt: '2026-12-13T09:00:00Z' }), bug('ticket', null)]
 
   it('say where they were posted and when', () => {
     expect(alertLine(all[0], Date.parse('2026-12-13T12:00:00Z'))).toBe('#production · 3 hours ago')

@@ -23,8 +23,7 @@ import { itemLink, placeLink, prLink } from './routes'
 const placeEntries: PaletteEntry[] = [
   { id: 'new', title: 'New…', words: 'n create start', detail: 'Feature, bug, task or idea', run: () => openNew(), rank: 0 },
   ...NEW_KINDS.map((kind) => ({ id: `new-${kind}`, title: `New ${kind}`, words: 'n create start new', run: () => openNew(kind), rank: 1 })),
-  { id: 'go-inbox', title: 'Inbox', words: 'home today desk', href: placeLink('inbox'), rank: 1 },
-  { id: 'go-work', title: 'Work', words: 'items projects features bugs tasks ideas', href: placeLink('work'), rank: 1 },
+  { id: 'go-work', title: 'Work', words: 'home inbox today desk items projects features bugs tasks ideas', href: placeLink('work'), rank: 1 },
   { id: 'go-prs', title: 'Pull requests', words: 'open prs', href: placeLink('work', { view: 'pulls' }), rank: 1 },
   { id: 'go-activity', title: 'Activity', words: 'agents runs log machines timers', href: placeLink('activity'), rank: 1 },
   { id: 'go-merging', title: 'Merge queue', words: 'merging activity', href: placeLink('activity', { view: 'merging' }), rank: 1 },

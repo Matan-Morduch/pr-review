@@ -1,7 +1,7 @@
 import { startFlow } from '../factory/scene.mjs'
 
 // What must not get lost, go out twice, or hit the wrong row.
-const { page, scene, see, go, api, finish } = await startFlow('kept-safe')
+const { page, scene, see, go, goWork, api, finish } = await startFlow('kept-safe')
 const ok = (right, what) => {
   if (!right) throw new Error(what)
 }
@@ -97,8 +97,7 @@ await scene('A file that did not arrive goes along on the second try', async () 
   ok(made[0].files.length === 1, 'the file was left out')
 })
 await scene('A button whose request fails says so', async () => {
-  await go('/?at=inbox')
-  await see('New for you')
+  await goWork()
   await page.route('**/api/inbox/mark', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"The disk is full"}' }))
   const first = (await api('/inbox')).fresh[0]
   await page.unroute('**/api/inbox/mark')
@@ -110,13 +109,14 @@ await scene('A button whose request fails says so', async () => {
   await page.unroute('**/api/inbox/mark')
 })
 await scene('A click on a row that just moved under the mouse does nothing', async () => {
-  await go('/?at=inbox')
-  await see('Blocked on you · most blocking first')
+  await goWork()
+  await see(/^Needs you · /)
   await page.waitForTimeout(1000)
-  const rows = page.locator('[aria-label="Blocked on you"] > .sf-row')
+  const rows = page.locator('[aria-label="Needs you"] > .sf-board-in')
   const target = await rows.nth(1).getByRole('button', { name: /^More for/ }).boundingBox()
   await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2)
-  const top = (await api('/inbox')).blocked[0]
+  const above = await rows.first().getAttribute('data-row')
+  const top = (await api('/inbox')).blocked.find((row) => row.key === above)
   const moved = page.evaluate(
     ([x, y]) =>
       new Promise((resolve) => {

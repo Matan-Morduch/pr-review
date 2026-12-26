@@ -147,7 +147,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     statusItem.button?.toolTip = state
     add(state, nil, nil)
     for row in answer?.blocked ?? [] { add(row.title, #selector(openRow(_:)), row.link) }
-    if count > (answer?.blocked.count ?? 0) { add("Show all in the Inbox", #selector(openRow(_:)), "?at=inbox") }
+    if count > (answer?.blocked.count ?? 0) { add("Show all on Work", #selector(openRow(_:)), "?at=work") }
     menu.addItem(.separator())
     add("New…", #selector(newWork), nil)
     add("Open \(appName)", #selector(showWindow), nil)
@@ -181,11 +181,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     withCompletionHandler completionHandler: @escaping () -> Void
   ) {
     let link = response.notification.request.content.userInfo["link"] as? String
-    DispatchQueue.main.async { self.open(link: link ?? "?at=inbox") }
+    DispatchQueue.main.async { self.open(link: link ?? "?at=work") }
     completionHandler()
   }
 
-  @objc func openRow(_ sender: NSMenuItem) { open(link: sender.representedObject as? String ?? "?at=inbox") }
+  @objc func openRow(_ sender: NSMenuItem) { open(link: sender.representedObject as? String ?? "?at=work") }
 
   // Links are the part of the app's own address after its host. Anything else is not followed.
   func open(link: String) {
@@ -203,7 +203,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     showWindow()
     let ask = "document.querySelector('.sf-app') ? (window.dispatchEvent(new Event('software-factory:new')), true) : false"
     webView.evaluateJavaScript(ask) { result, _ in
-      if (result as? Bool) != true { self.open(link: "?at=inbox&new=1") }
+      if (result as? Bool) != true { self.open(link: "?at=work&new=1") }
     }
   }
 
