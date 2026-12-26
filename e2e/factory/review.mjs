@@ -103,7 +103,13 @@ await scene('Read replies: the steps you had stay, the new lines have a place in
   await says(bar, 'Round 2')
   await page.locator('.section-row', { hasText: 'return_test (new)' }).waitFor()
   await page.locator('.section-row', { hasText: 'ReturnHandler.Handle' }).waitFor()
-  steps = await page.locator('.section-row').count()
+  // The app opens the steps it cannot fold a moment later, so the count is taken once it stands still.
+  for (let same = 0; same < 4; ) {
+    const now = await page.locator('.section-row').count()
+    same = now === steps ? same + 1 : 0
+    steps = now
+    await page.waitForTimeout(250)
+  }
 })
 
 const pushed = (name, lines) => {

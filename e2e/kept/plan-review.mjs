@@ -32,7 +32,11 @@ await scene('Keys move between parts and rows, and c writes on the focused row',
   await page.keyboard.press('BracketLeft')
   await page.keyboard.press('BracketLeft')
   await full.getByText('Up to 100 at once').waitFor()
-  for (let at = 0; at < 3; at++) await page.keyboard.press('KeyJ')
+  // The first row takes the focus before the next key, also on a slow machine.
+  for (let at = 0; at < 3; at++) {
+    await page.keyboard.press('KeyJ')
+    await full.locator('.focused').first().waitFor()
+  }
   await row('Admins only').and(full.locator('.focused')).waitFor({ timeout: 5000 }).catch(() => {
     throw new Error('j did not focus the third row')
   })

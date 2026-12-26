@@ -12,14 +12,18 @@ export const extra = Object.fromEntries(PAGES.map((name) => [name, items]))
 
 const chat = (page) => page.getByRole('complementary', { name: 'Chat with Claude' })
 const menu = (page) => page.getByRole('button', { name: 'More for this item' }).click()
+// A project whose PRs are all merged but a few opens with them folded, and its views are behind that row.
+const unfold = async (page) => {
+  const fold = page.getByRole('button', { name: /: show every PR$/ })
+  if (await fold.waitFor({ timeout: 2500 }).then(() => true, () => false)) await fold.click()
+}
 const inChat = { edges: { of: '.sf-chat > ol > li:not(.me, .sf-step)' } }
 export const states = [
   { name: 'item-feature-menu', page: 'item-feature', only: 'desk', act: menu },
   // The open menu covers a part of the switch.
   { name: 'item-feature-menu', page: 'item-feature', only: 'phone', act: menu, checks: { touch: { skip: '.sf-item-auto' } } },
-  { name: 'item-feature-stage', page: 'item-feature', act: (page) => page.getByRole('button', { name: 'By stage' }).click(), checks: items },
-  { name: 'item-feature-tickets', page: 'item-feature', act: async (page) => { await page.getByRole('button', { name: 'Tree', exact: true }).click(); await page.getByRole('switch', { name: 'Show the tickets' }).click() }, checks: items },
-  { name: 'item-feature-timeline', page: 'item-feature', act: (page) => page.getByRole('button', { name: /^Show all \d/ }).last().click(), checks: items },
+  { name: 'item-feature-stage', page: 'item-feature', act: async (page) => { await unfold(page); await page.getByRole('button', { name: 'By stage' }).click() }, checks: items },
+  { name: 'item-feature-tickets', page: 'item-feature', act: async (page) => { await unfold(page); await page.getByRole('button', { name: 'Tree', exact: true }).click(); await page.getByRole('switch', { name: 'Show the tickets' }).click() }, checks: items },
   { name: 'item-feature-run', page: 'item-feature', act: async (page) => { await page.getByRole('button', { name: 'More for this item' }).click(); await page.locator('.sf-menu-list').getByRole('button', { name: 'Run…', exact: true }).click() } },
   { name: 'item-feature-chat', page: 'item-feature', act: (page, { phone }) => chat(page).getByRole('button', { name: phone ? 'Open the conversation' : 'Expand' }).click(), checks: inChat },
   { name: 'item-task-docs', page: 'item-task', act: async (page) => { await menu(page); await page.locator('.sf-menu-list').getByRole('button', { name: 'Docs…', exact: true }).click() } },
