@@ -6,6 +6,7 @@ import { placeLink } from '../shell/routes'
 import { Btn, Loading, Problem, Title, Trouble } from '../ui/kit'
 import { PARTS } from './pages'
 import { type PartId, placeOfSection, SHOWN_PAGES } from './place'
+import { stayAt } from './stayAt'
 import './settings.css'
 
 // Asked once per browser: the shortcuts and clicks here are not the ones the server has.
@@ -34,6 +35,7 @@ export const SettingsPage = ({ section }: { section: string }) => {
     if (link === 'import') void importMine()
   }, [link, importMine])
   const nav = useRef<HTMLElement>(null)
+  const content = useRef<HTMLDivElement>(null)
   // On a phone the pages are one line that scrolls sideways: the open one is in sight.
   useEffect(() => {
     nav.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
@@ -41,7 +43,8 @@ export const SettingsPage = ({ section }: { section: string }) => {
   const asksWhich = shared.link === 'choose'
   const isReady = shared.values !== null && !asksWhich
   useEffect(() => {
-    if (wanted && isReady) document.getElementById(`settings-${wanted}`)?.scrollIntoView({ block: 'start' })
+    const part = wanted && isReady ? document.getElementById(`settings-${wanted}`) : null
+    return part && content.current ? stayAt(part, content.current) : undefined
   }, [wanted, isReady])
   const { values } = shared
   const partOf = (id: string): ReactNode => {
@@ -67,7 +70,7 @@ export const SettingsPage = ({ section }: { section: string }) => {
             </a>
           ))}
         </nav>
-        <div className="sf-section">
+        <div className="sf-section" ref={content}>
           {values && <Problem>{shared.error}</Problem>}
           {values && asksWhich && <WhichOnes useMine={shared.useMine} keepServer={shared.keepServer} />}
           {page.parts.map(partOf)}
