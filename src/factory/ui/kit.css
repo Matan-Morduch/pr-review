@@ -155,7 +155,8 @@
 .sf-menu-list > .sf-btn { justify-content: flex-start; background: none; }
 .sf-menu-list > :is(button, a):hover { background: var(--accent-tint-strong); text-decoration: none; }
 .sf-menu-list hr { width: 100%; border: 0; border-top: 1px solid var(--line-strong); padding: 0; min-height: 0; margin: var(--sp-4) 0; }
-.sf-toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: calc(100vw - 32px); background: var(--control-hover); animation: sf-fade var(--slow); border-radius: var(--r-group); padding: var(--sp-8) var(--sp-16); box-shadow: var(--shadow-float); display: flex; gap: var(--sp-12); align-items: center; z-index: 70; }
+.sf-toast { position: fixed; left: var(--sp-8); bottom: var(--sp-8); box-sizing: border-box; width: max-content; max-width: calc(100vw - 32px); overflow-wrap: anywhere; background: var(--control-hover); animation: sf-fade var(--slow); border-radius: var(--r-group); padding: var(--sp-8) var(--sp-16); box-shadow: var(--shadow-float); display: flex; gap: var(--sp-12); align-items: center; z-index: 70; }
+.sf-toast > .sf-btn { flex: none; white-space: nowrap; }
 .sf-spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line-strong); border-top-color: var(--text); animation: sf-turn 1s linear infinite; display: inline-block; }
 /* A button that is only words does not make its row higher than the rows beside it. */
 @media (min-width: 761px) { .sf-row-actions > .sf-btn.ghost { margin-block: calc(-1 * var(--sp-4)); } }
@@ -218,8 +219,6 @@
   .sf-seg button::before { inset-block: -6px; }
   .sf-switch::before { content: ''; position: absolute; inset: -12px -8px; }
   .sf-overlay { padding: var(--sp-48) 0 0; align-items: end; }
-  /* The buttons of a sheet are at the bottom, so what is said goes to the top. */
-  body:has(.sf-overlay) .sf-toast { bottom: auto; top: 8px; }
   .sf-sheet, .sf-sheet.sf-wide { width: 100%; max-height: calc(100dvh - 48px); border-width: 1px 0 0; border-radius: var(--r-sheet) var(--r-sheet) 0 0; padding-bottom: calc(var(--sp-16) + env(safe-area-inset-bottom)); }
   .sf-sheet > .sf-sheet-actions .sf-btn { flex: 1 1 40%; min-width: max-content; }
   .sf-sheet :is(.sf-line, .sf-check) { min-height: 44px; }
