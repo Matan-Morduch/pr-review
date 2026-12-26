@@ -5,21 +5,10 @@ import { App } from './App'
 import { factoryPage } from './factory/Factory'
 import { MoveHost } from './factory/move/MoveSheet'
 import { redirectOf } from './factory/shell/redirects'
-import { routeOf } from './factory/shell/routes'
-import { ImprovePage } from './hub/ImprovePage'
-import { OpenPrsPage } from './hub/OpenPrsPage'
-import { HubPage, ProjectPage } from './hub/Pages'
-import { NewWorkPage, StartPage, WorkPage } from './work/WorkPages'
-import { TodayPage } from './work/TodayPage'
-import { MergeQueuePage } from './work/MergeQueuePage'
-import { AgentConsolePage, AgentsPage } from './work/AgentsPage'
-import { setLeadLinks, TICKET_ID } from './hub/hub'
-import { fetchLeads } from './api'
 import { restorePaneWidths } from './lib/paneWidth'
 import { refreshHub } from './hub/useHub'
 import { listenForPages, pageVisit, subscribeToPages } from './lib/pageHistory'
 import { loadPr, prefetchPr } from './lib/prCache'
-import { NotificationCenter } from './components/NotificationCenter'
 import { SecureAddressWatch } from './components/SecureAddressWatch'
 import { NewVersionWatch } from './components/NewVersionWatch'
 import { VmWatch } from './components/VmBanner'
@@ -33,7 +22,6 @@ import { startSettingsSync } from './lib/settings'
 import { installClickCount } from './lib/countClicks'
 import './components/actionButton.css'
 import './styles.css'
-import './components/pageFit.css'
 import './components/changes.css'
 
 listenForPages(prefetchPr)
@@ -61,37 +49,8 @@ const Root = () => {
   if (moved) window.history.replaceState(window.history.state, '', moved)
   useEffect(() => {
     if (visit > 0) void refreshHub(false)
-    if (visit > 0) void loadLeadLinks()
   }, [visit])
-  const params = new URLSearchParams(window.location.search)
-  const project = (params.get('project') ?? '').toUpperCase()
-  const newKind = params.get('new')
-  const workId = params.get('work') ?? ''
-  const page = factoryPage(window.location.search) ?? (params.get('pr') ? (
-    <App key={visit} />
-  ) : /^w-[a-z0-9]{6,20}$/.test(workId) ? (
-    <WorkPage key={visit} id={workId} />
-  ) : newKind === 'ticket' || newKind === 'idea' || newKind === 'alert' || newKind === 'task' ? (
-    <NewWorkPage key={visit} kind={newKind} />
-  ) : params.get('prs') ? (
-    <OpenPrsPage key={visit} />
-  ) : params.get('merge') ? (
-    <MergeQueuePage key={visit} />
-  ) : /^[0-9a-f-]{36}$/.test(params.get('agent') ?? '') ? (
-    <AgentConsolePage key={visit} id={params.get('agent') ?? ''} />
-  ) : params.get('agents') ? (
-    <AgentsPage key={visit} />
-  ) : params.get('today') ? (
-    <TodayPage key={visit} />
-  ) : params.get('start') ? (
-    <StartPage key={visit} />
-  ) : params.get('improve') ? (
-    <ImprovePage key={visit} />
-  ) : TICKET_ID.test(project) ? (
-    <ProjectPage key={visit} ticket={project} />
-  ) : (
-    <HubPage key={visit} />
-  ))
+  const page = factoryPage(window.location.search) ?? <App key={visit} />
   return (
     <>
       <VmWatch />
@@ -100,7 +59,6 @@ const Root = () => {
       <MergeWatch />
       <AutomationWatch />
       <DeskWatch />
-      {!routeOf(window.location.search) && !params.get('pr') && <NotificationCenter />}
       {page}
       <MoveHost />
     </>
@@ -111,13 +69,9 @@ const Root = () => {
 const openedPr = new URLSearchParams(window.location.search).get('pr')
 if (openedPr) void loadPr(openedPr).catch(() => undefined)
 
-const loadLeadLinks = () => fetchLeads().then(({ leads }) => setLeadLinks(leads), () => undefined)
-
 restorePaneWidths()
-void Promise.race([loadLeadLinks(), new Promise((resolve) => window.setTimeout(resolve, 1500))]).then(() =>
-  createRoot(document.getElementById('root')!).render(
-    <StrictMode>
-      <Root />
-    </StrictMode>,
-  ),
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <Root />
+  </StrictMode>,
 )

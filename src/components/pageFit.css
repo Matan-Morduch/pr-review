@@ -1,7 +1,0 @@
-body.drawer-open:not(:has(.app-focus)) .notice-center {
-  left: calc(var(--drawer) + 14px);
-}
-
-body.drawer-open:not(:has(.app-focus)) .notice-panel {
-  width: min(460px, calc(100vw - var(--drawer) - 28px));
-}

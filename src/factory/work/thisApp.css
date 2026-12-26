@@ -1,4 +1,4 @@
-/* Work > This app: the notes and ideas of the old page, in the look of the new ones. */
+/* Work > This app: the notes and ideas. */
 .sf-this-app { padding-top: var(--sp-12); }
 .sf-this-app .improve-page { display: flex; flex-direction: column; gap: var(--sp-12); max-width: none; height: auto; margin: 0; padding: 0; overflow: visible; }
 .sf-this-app .hub-head { justify-content: space-between; gap: var(--sp-4) var(--sp-12); }

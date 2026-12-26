@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { HubProject } from './hub'
-import { drawerGroups, drawerProjects, isFinished, projectWait, splitProjects } from './hubFold'
+import { isFinished, projectWait } from './hubFold'
 
 const project = (parentStateType: string, states: ('open' | 'merged' | 'closed')[] = ['merged']) =>
   ({ ticket: 'ANCR-1', tickets: [{ id: 'ANCR-2', stateType: 'completed' }, { id: 'ANCR-1', stateType: parentStateType }], prs: states.map((state) => ({ state })) }) as never
@@ -15,30 +15,6 @@ describe('finished projects fold away on the hub', () => {
 
   it('a project whose parent ticket Linear did not return stays in progress', () => {
     expect(isFinished({ ticket: 'ANCR-1', tickets: [], prs: [] } as never)).toBe(false)
-  })
-
-  it('keeps the order within each list', () => {
-    const a = project('started')
-    const b = project('completed')
-    const c = project('backlog')
-    expect(splitProjects([a, b, c])).toEqual({ active: [a, c], finished: [b] })
-  })
-})
-
-describe('finished projects leave the drawer too', () => {
-  const named = (ticket: string, parentStateType: string) => ({ ticket, tickets: [{ id: ticket, stateType: parentStateType }], prs: [] }) as never as HubProject
-
-  it('drops finished projects and keeps the order of the rest', () => {
-    const a = named('ANCR-1', 'started')
-    const b = named('ANCR-2', 'completed')
-    const c = named('ANCR-3', 'backlog')
-    expect(drawerProjects([a, b, c], null)).toEqual([a, c])
-  })
-
-  it('keeps a finished project while you are looking at it', () => {
-    const a = named('ANCR-1', 'started')
-    const b = named('ANCR-2', 'completed')
-    expect(drawerProjects([a, b], 'ANCR-2')).toEqual([a, b])
   })
 })
 
@@ -78,12 +54,5 @@ describe('projects whose open work is all with someone else wait in their own dr
 
   it('a finished project is not waiting, it is done', () => {
     expect(projectWait(of([ticket('ANCR-1', 'Done', 'completed', 'Matan Morduch'), ticket('ANCR-2', 'Failed QA', 'started', 'Guy')]), viewer)).toBeNull()
-  })
-
-  it('splits the drawer into yours and waiting, keeping the project you are viewing with yours', () => {
-    const mine = { ...(of([ticket('ANCR-1', 'In Progress', 'started', 'Matan Morduch')]) as object), ticket: 'ANCR-1' } as HubProject
-    const theirs = { ...(of([ticket('ANCR-7', 'In Progress', 'started', 'Guy')]) as object), ticket: 'ANCR-7' } as HubProject
-    expect(drawerGroups([mine, theirs], null, viewer)).toEqual({ yours: [mine], waiting: [{ project: theirs, on: ['ANCR-7 with Guy'] }] })
-    expect(drawerGroups([mine, theirs], 'ANCR-7', viewer)).toEqual({ yours: [mine, theirs], waiting: [] })
   })
 })

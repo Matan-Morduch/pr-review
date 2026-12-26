@@ -5,7 +5,7 @@ const ORCHESTRATOR_DRAFTS = 'pr-review.orchestrator-drafts'
 const BUG_DRAFTS = 'pr-review.bug-drafts'
 export const VIEW_KEY = 'pr-review.item-view'
 
-// The same keys the old pages use, so a half-written text shows on both.
+// Keys from before the redesign, so a text left half-written then still shows.
 export const chatDraft = (chat: { via: string; work: string | null; project: string | null; bug: string | null }): [string, string] =>
   chat.via === 'work' && chat.work ? ['pr-review.work-drafts', chat.work] : chat.via === 'bug' ? [BUG_DRAFTS, `${chat.project}:${chat.bug}`] : [ORCHESTRATOR_DRAFTS, chat.project ?? '']
 

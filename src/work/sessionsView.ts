@@ -1,23 +1,7 @@
-import type { OpenedSession } from './sessions.ts'
-import type { WorkKind } from './work.ts'
-
-const KIND_WORD: Record<WorkKind, string> = { ticket: 'Ticket', idea: 'Idea', alert: 'Alert', task: 'Task' }
 const SESSION_LINE = /^\s*\[session\]\s*(\{.*\})\s*$/
 const BARE_SESSION_MARK = /^\s*\[session\]\s*$/
 const HERDR_JSON = /\{"error":\{.*\}$/
 const HERDR_TIMEOUT = /^spawnSync \S*herdr ETIMEDOUT$/
-
-export const kindWord = (kind: WorkKind, slices: number) => (kind === 'ticket' && slices > 0 ? 'Project' : KIND_WORD[kind])
-
-export const latestSessions = <T extends Pick<OpenedSession, 'name'>>(sessions: readonly T[]): T[] => {
-  const latest = new Map<string, T>()
-  for (const session of sessions) {
-    latest.delete(session.name)
-    latest.set(session.name, session)
-  }
-  const firstSeen = [...new Set(sessions.map((session) => session.name))]
-  return firstSeen.map((name) => latest.get(name) as T)
-}
 
 const herdrMessage = (json: string) => {
   try {
