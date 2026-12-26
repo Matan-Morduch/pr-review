@@ -105,8 +105,8 @@ const hasFixSince = (world: World, card: ReturnType<typeof cardOfBug>, run: Job)
   return merged.some((pr) => pr.mergedAt !== null && run.finishedAt !== null && Date.parse(pr.mergedAt) > Date.parse(run.finishedAt))
 }
 
-const SAID_BY_THE_VERB = 'ready to review'
-const nextNoteOf = (view: PrView) => view.detail.split(' · ').filter((part) => part !== SAID_BY_THE_VERB).join(' · ')
+const SAID_BY_THE_VERB = new Set(['ready to review', 'Claude prepares the review'])
+const nextNoteOf = (view: PrView) => view.detail.split(' · ').filter((part) => !SAID_BY_THE_VERB.has(part)).join(' · ')
 
 export const bugParts = (world: World, bug: BugTicket, project: string): BugParts => {
   const card = cardOfBug(world, bug, project)

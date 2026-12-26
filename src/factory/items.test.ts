@@ -1,4 +1,4 @@
-import { opensUnknownPr, outsidePrs } from './outsidePrs'
+import { opensUnknownPr, outsidePrs, saysPreparing } from './outsidePrs'
 import { describe, expect, test } from 'vitest'
 import { bugSubject } from '../hub/devtest'
 import type { HubPr, HubProject, HubTicket } from '../hub/hub'
@@ -438,6 +438,12 @@ describe('a pull request that GitHub was not read for yet', () => {
     expect(opensUnknownPr(opened(null), [project([])])).toBe(false)
     expect(opensUnknownPr({ result: null }, [])).toBe(false)
   })
+  test('knows when the projects still say that a review is being prepared', () => {
+    const read = [project([pr(7, { status: 'ordering' }), pr(8, { status: 'ready' })])]
+    expect(saysPreparing(read, { repo: REPO.toUpperCase(), number: 7 })).toBe(true)
+    expect(saysPreparing(read, { repo: REPO, number: 8 })).toBe(false)
+    expect(saysPreparing(read, { repo: 'other/repo', number: 7 })).toBe(false)
+  })
 })
 
 describe('a bug', () => {
@@ -445,6 +451,9 @@ describe('a bug', () => {
   const withBug = (over: Partial<World>, prs: HubPr[] = []) => item({ projects: [project([pr(1, { status: 'waiting' }), ...prs], [{ ...bug, prs: prs.map((entry) => entry.number) }])], automation: { 'AB-1': facts() }, ...over }, 'bug:AB-9')
   const found = (result: object) => job({ result: { summary: 'rounds', ...result } })
 
+  test('says once that Claude prepares the review of the fix', () => {
+    expect(withBug({}, [pr(9, { status: 'ordering' })]).next).toMatchObject({ who: 'app', text: 'Next by itself: prepare the review of #9', sub: '' })
+  })
   test('a bug that waits for an answer is quiet, unless something stopped', () => {
     const wait = { ticket: 'AB-9', reason: 'Omer says which screen', thread: null, since: ago(1), until: new Date(NOW + 7 * 24 * HOUR).toISOString(), state: 'waiting' as const, checkedAt: null, reply: null, ping: null, pingSentAt: null }
     expect(withBug({ jobs: [found({ area: 'frontend', sure: true })], waits: [wait] }).next).toMatchObject({ who: 'others', text: 'Waiting: Omer says which screen' })
