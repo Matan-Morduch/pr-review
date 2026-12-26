@@ -204,6 +204,12 @@ export const BoardView = ({ items, itemsError, show, onShow, tabs }: { items: Wo
     const project = alone ? row.place.project : null
     const asked = titleInPlace(row.title, row.place)
     const said = [project && [asked, row.pr && row.name].filter(Boolean).join(' · '), queue, restOfDetail(row)].filter(Boolean).join(' · ')
+    const onHover = row.bucket === 'new' && (
+      <span className="sf-on-hover">
+        <Btn onClick={() => snooze(row, snoozeChoices(new Date())[0].until, '1 hour')}>Snooze</Btn>
+        <Btn onClick={() => clear(row)}>Clear</Btn>
+      </span>
+    )
     return (
       <Row
         key={row.key}
@@ -252,14 +258,12 @@ export const BoardView = ({ items, itemsError, show, onShow, tabs }: { items: Wo
         }
         actions={
           <>
-            <span className="sf-inbox-extra">{row.secondary.map((action) => button(row, action, false))}</span>
+            <span className="sf-inbox-extra">
+              {row.secondary.length > 0 && onHover}
+              {row.secondary.map((action) => button(row, action, false))}
+            </span>
             <span className={row.since || row.effort ? 'sf-inbox-when' : 'sf-inbox-when none'}>
-              {row.bucket === 'new' && (
-                <span className="sf-on-hover">
-                  <Btn onClick={() => snooze(row, snoozeChoices(new Date())[0].until, '1 hour')}>Snooze</Btn>
-                  <Btn onClick={() => clear(row)}>Clear</Btn>
-                </span>
-              )}
+              {row.secondary.length === 0 && onHover}
               {when(row)}
             </span>
             {button(row, row.primary, primary)}

@@ -17,7 +17,7 @@ export const pagesOf = async (base) => {
     work: '/?at=work',
     ...Object.fromEntries(['pulls', 'tickets'].map((view) => [`work-${view}`, `/?at=work&view=${view}`])),
     ...Object.fromEntries(['now', 'merging', 'waiting', 'watching', 'machines', 'log', 'week'].map((view) => [`activity-${view}`, `/?at=activity&view=${view}`])),
-    ...Object.fromEntries(['general', 'projects', 'review', 'inbox', 'integrations', 'machines', 'keyboard', 'device'].map((section) => [`settings-${section}`, `/?at=settings&section=${section}`])),
+    ...Object.fromEntries(['autopilot', 'connections', 'review', 'display'].map((section) => [`settings-${section}`, `/?at=settings&section=${section}`])),
     'item-feature': `/?item=feature:${largest.ticket}`,
     ...items1,
     ...(open ? { 'pr-open': prAt(open), 'pr-claude': prAt(open, '&tab=claude'), 'pr-github': prAt(open, '&tab=conversation') } : {}),

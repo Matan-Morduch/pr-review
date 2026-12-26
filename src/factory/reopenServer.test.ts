@@ -18,19 +18,53 @@ beforeAll(() => {
   vi.stubGlobal('fetch', sandboxFetch(root))
 }, 60_000)
 
-it('a feature that could not be brought back is tried again', { timeout: 60_000 }, async () => {
+const addBug = (id: string) => {
   const world = JSON.parse(readFileSync(path.join(root, 'world.json'), 'utf8')) as World
   const base = world.tickets.find((ticket) => ticket.id === 'ANCR-9112') ?? world.tickets[0]
-  writeFileSync(path.join(root, 'world.json'), JSON.stringify({ ...world, tickets: [...world.tickets, { ...base, id: 'ANCR-9999', title: 'It broke again', parent: 'ANCR-7001', state: 'Triage', labels: ['Bug'], createdAt: new Date().toISOString() }] }))
-  const { lookForReopened } = await import('../../server/reopen.ts')
-  const { readReopened } = await import('../../server/reopenStore.ts')
+  writeFileSync(path.join(root, 'world.json'), JSON.stringify({ ...world, tickets: [...world.tickets, { ...base, id, title: 'It broke again', parent: 'ANCR-7001', state: 'Triage', labels: ['Bug'], createdAt: new Date().toISOString() }] }))
+}
+const server = async () => {
+  const [{ answerReopen, lookForReopened }, { readReopened }, { events }, { shownHub }] = await Promise.all([import('../../server/reopen.ts'), import('../../server/reopenStore.ts'), import('../../server/events.ts'), import('../../server/hub.ts')])
+  return {
+    answerReopen,
+    lookForReopened,
+    entry: async (by: string) => (await readReopened()).entries.find((entry) => entry.by === by),
+    isBack: async () => (await shownHub()).projects.find((project) => project.ticket === 'ANCR-7001')?.reopened === true,
+    noted: async (type: string) => (await events.all()).filter((event) => event.type === type).length,
+  }
+}
+
+it('a bug on a closed feature waits for your answer, and Ignore leaves the feature closed', { timeout: 60_000 }, async () => {
+  addBug('ANCR-9998')
+  const { answerReopen, lookForReopened, entry, isBack, noted } = await server()
+  await lookForReopened()
+  expect(await entry('ANCR-9998')).toMatchObject({ ticket: 'ANCR-7001', waits: true })
+  expect([await isBack(), await noted('item.reopened')]).toEqual([false, 0])
+  await answerReopen({ ticket: 'ANCR-7001', by: ['ANCR-9998'], answer: 'ignore' })
+  await lookForReopened()
+  expect(await entry('ANCR-9998')).toMatchObject({ ignored: true })
+  expect(await isBack()).toBe(false)
+  await vi.waitFor(async () => expect(await noted('item.reopen-ignored')).toBe(1))
+})
+
+it('Reopen brings it back; one that could not be brought back still asks', { timeout: 60_000 }, async () => {
+  addBug('ANCR-9999')
+  const { answerReopen, lookForReopened, entry, isBack, noted } = await server()
+  await lookForReopened()
+  const answer = { ticket: 'ANCR-7001', by: ['ANCR-9999'], answer: 'reopen' }
   // A folder in the place of the temporary file: the marks cannot be written, as on a full disk.
   mkdirSync(file('items.json.tmp'))
-  await lookForReopened().catch(() => undefined)
-  expect((await readReopened()).entries).toEqual([])
+  await expect(answerReopen(answer)).rejects.toThrow()
+  expect(await entry('ANCR-9999')).toMatchObject({ waits: true })
   rmSync(file('items.json.tmp'), { recursive: true })
-  await lookForReopened()
-  expect((await readReopened()).entries.map((entry) => entry.by)).toContain('ANCR-9999')
-  const { events } = await import('../../server/events.ts')
-  await vi.waitFor(async () => expect((await events.all()).filter((event) => event.type === 'item.reopened')).toHaveLength(1))
+  await answerReopen(answer)
+  await answerReopen(answer)
+  expect((await entry('ANCR-9999'))?.waits).toBeUndefined()
+  expect(await isBack()).toBe(true)
+  await vi.waitFor(async () => expect(await noted('item.reopened')).toBe(1))
+})
+
+it('refuses an answer it does not know', async () => {
+  const { answerReopen } = await server()
+  await expect(answerReopen({ ticket: 'ANCR-7001', by: [], answer: 'yes' })).rejects.toThrow('Reopen or Ignore')
 })

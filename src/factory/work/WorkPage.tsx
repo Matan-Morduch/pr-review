@@ -19,6 +19,7 @@ import { PickList } from '../ui/PickList'
 import { NamedTicket, PlaceLine, SubLine } from '../ui/ProjectPath'
 import { usePlaces } from '../usePlaces'
 import { type Place, sayNamed } from '../projectOf'
+import { ArchivedProjects } from './ArchivedProjects'
 import { placeOfItem } from './board'
 import { BoardView } from './BoardView'
 import { ItemRow } from './ItemRow'
@@ -42,6 +43,7 @@ const OtherList = ({ show, onShow, tabs, items, error }: { show: Exclude<Show, '
       </Title>
       {tabs}
       <Trouble title="The list could not be read." error={error} />
+      {show === 'archived' && <ArchivedProjects />}
       {show === 'this-app' ? (
         <div className="sf-this-app">
           <ImproveContent />
@@ -49,7 +51,7 @@ const OtherList = ({ show, onShow, tabs, items, error }: { show: Exclude<Show, '
       ) : !items ? (
         !error && <Loading />
       ) : list.length === 0 ? (
-        <Empty title={`Nothing ${show}`}>{show === 'archived' ? 'Items you archive or close show up here.' : 'Items whose ticket is done in Linear show up here.'}</Empty>
+        <Empty title={show === 'archived' ? 'No archived items' : 'Nothing finished'}>{show === 'archived' ? 'Items you archive or close show up here.' : 'Items whose ticket is done in Linear show up here.'}</Empty>
       ) : (
         <Group lines label={SHOW[show]}>
           {list.map((item) => (
@@ -173,7 +175,7 @@ const Tickets = () => {
   return (
     <>
       <Trouble title="Linear could not be read." error={error} />
-      {!tickets && !error && <p className="sf-muted">Linear is not connected, or still loading. Connect it in Settings › Integrations.</p>}
+      {!tickets && !error && <p className="sf-muted">Linear is not connected, or still loading. Connect it in Settings › Connections.</p>}
       {tickets && tickets.length === 0 && <Empty title="No tickets wait for you">Open tickets assigned to you that nobody started show up here.</Empty>}
       {tickets && tickets.length > 0 &&
         ticketGroups(tickets).map((group) => (

@@ -67,14 +67,13 @@ const PAGES = {
   'activity log': ['/?at=activity&view=log', '.sf-main .sf-row', 20],
   'activity week': ['/?at=activity&view=week', '.sf-main .sf-stat', 3],
   settings: ['/?at=settings', '.sf-main h2, .sf-main label', 2],
-  'settings projects': ['/?at=settings&section=projects', '.sf-main', 1, largest.title.slice(0, 25)],
   [`project with ${largest.prs.length} PRs`]: [`/?item=feature:${largest.ticket}`, '.sf-main .sf-row', 10, largest.title.slice(0, 25)],
   bug: [`/?item=${bug.id}`, '.sf-main', 1, bug.title],
   idea: [`/?item=${idea.id}`, '.sf-main', 1, idea.title],
   'large PR': [prAt(largePr), '.section-head', 1, bare(largePr.title).slice(0, 40)],
   'large PR, files': [prAt(largePr, '&tab=changes&view=files'), '.file-body', 1, bare(largePr.title).slice(0, 40)],
 }
-const AWAY = '/?at=settings&section=general'
+const AWAY = '/?at=settings&section=review'
 
 const slow = new Map()
 const watchApi = (page, name) =>

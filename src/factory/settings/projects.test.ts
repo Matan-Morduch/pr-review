@@ -2,7 +2,6 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { type ProjectRow, shownProjects } from './projects'
 
 const dataDir = mkdtempSync(path.join(tmpdir(), 'project-settings-'))
 const file = (name: string) => path.join(dataDir, name)
@@ -59,18 +58,5 @@ describe('project settings', () => {
     expect((await server.restoreArchived('ANCR-2')).archived).toEqual([])
     expect(stored()).toEqual(before)
     await expect(server.restoreArchived('ANCR-2')).rejects.toThrow('not archived')
-  })
-})
-
-describe('the list of projects in Settings', () => {
-  const row = (ticket: string, title: string, more: Partial<ProjectRow> = {}): ProjectRow => ({ ticket, title, openPrs: 0, machine: null, slackChannel: null, readChannels: [], fullstack: null, area: null, ...more })
-  const rows = [row('ANCR-3', 'Tips'), row('ANCR-1', 'Late fees', { openPrs: 2, slackChannel: '#fees' }), row('ANCR-2', 'ACH debits', { openPrs: 5, machine: 'homebox' }), row('ANCR-4', 'Agreements')]
-  it('puts projects with open PRs first, then by name', () => expect(shownProjects(rows, '').map((one) => one.title)).toEqual(['ACH debits', 'Late fees', 'Agreements', 'Tips']))
-  it('finds a project by name, id, channel or machine, every word must match', () => {
-    expect(shownProjects(rows, 'ach').map((one) => one.ticket)).toEqual(['ANCR-2'])
-    expect(shownProjects(rows, 'ancr-4').map((one) => one.title)).toEqual(['Agreements'])
-    expect(shownProjects(rows, '#fees').map((one) => one.title)).toEqual(['Late fees'])
-    expect(shownProjects(rows, 'homebox debits').map((one) => one.title)).toEqual(['ACH debits'])
-    expect(shownProjects(rows, 'homebox tips')).toEqual([])
   })
 })

@@ -71,7 +71,7 @@ export const TicketSheet = ({ bug, job, fullstack, ask, onClose }: { bug: Devtes
       actions={
         <>
           <Btn onClick={onClose}>Cancel</Btn>
-          <Btn disabled={hands && !fullstack} title={hands && !fullstack ? 'Set the fullstack developer in Settings › Projects first' : undefined} onClick={() => create('fix')}>
+          <Btn disabled={hands && !fullstack} title={hands && !fullstack ? 'Choose who gets the frontend bugs on the project page first' : undefined} onClick={() => create('fix')}>
             {hands ? `Ticket + hand to ${personName(fullstack ?? 'a teammate')}` : 'Ticket + fix'}
           </Btn>
           <Btn look="primary" onClick={() => create('none')}>

@@ -2,7 +2,6 @@ import { NOWHERE } from './projectOf'
 import { describe, expect, it } from 'vitest'
 import type { InboxRow } from './inboxTypes'
 import { type Entered, enteredOf, isLookingAt, linkOf, notificationsOf, type NotifyInput } from './notify'
-import { START_QUIET_HOURS } from './quietHours'
 
 const NOON = Date.parse('2026-12-13T12:00:00Z')
 const MIN = 60_000
@@ -35,7 +34,7 @@ const row = (number: number, over: Partial<InboxRow> = {}): InboxRow => ({
   ...over,
 })
 const entered = (one: InboxRow, minutesAgo: number): Entered => ({ key: one.key, subject: one.item, at: NOON - minutesAgo * MIN })
-const ask = (over: Partial<NotifyInput>) => notificationsOf({ blocked: [], entered: [], since: NOON - MIN, now: NOON, viewing: null, on: true, quietHours: { ...START_QUIET_HOURS, zone: 'UTC' }, ...over })
+const ask = (over: Partial<NotifyInput>) => notificationsOf({ blocked: [], entered: [], since: NOON - MIN, now: NOON, viewing: null, on: true, ...over })
 
 describe('what the Mac menu bar tells', () => {
   const [one, two, three, four] = [1, 2, 3, 4].map((number) => row(number))
@@ -73,15 +72,11 @@ describe('what the Mac menu bar tells', () => {
     const again = (minutes: number) => ({ ...entered(one, minutes) })
     expect(ask({ blocked: [one], entered: [again(12), again(6), again(0.5)] }).notice).not.toBeNull()
   })
-  it('is silent in quiet hours and when switched off, but still counts', () => {
+  it('tells it at night too, and is silent when switched off, but still counts', () => {
     const night = Date.parse('2026-12-13T23:00:00Z')
     const late = { key: one.key, subject: one.item, at: night - MIN / 2 }
-    expect(ask({ blocked: [one], entered: [late], now: night, since: night - MIN })).toMatchObject({ count: 1, notice: null })
+    expect(ask({ blocked: [one], entered: [late], now: night, since: night - MIN })).toMatchObject({ count: 1, notice: { id: one.item } })
     expect(ask({ blocked: [one], entered: [entered(one, 0.5)], on: false })).toMatchObject({ count: 1, notice: null })
-  })
-  it('what came at night is not told in the morning', () => {
-    const morning = Date.parse('2026-12-14T08:01:00Z')
-    expect(ask({ blocked: [one], entered: [{ key: one.key, subject: one.item, at: Date.parse('2026-12-14T03:00:00Z') }], now: morning, since: Date.parse('2026-12-13T19:00:00Z') }).notice).toBeNull()
   })
   it('leaves out what you are looking at', () => {
     expect(ask({ blocked: [one, two], entered: [entered(one, 0.5), entered(two, 0.5)], viewing: '?pr=o/r%231&tab=claude' }).notice?.title).toBe('Merge stopped · #2')

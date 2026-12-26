@@ -208,7 +208,7 @@ export const ConsoleTab = ({ review, pr, onBack, focus, onToggleFocus }: Props) 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (document.querySelector('.menu-backdrop, .dialog-backdrop')) return
-      const toggles = keyPressed('fullScreen', event) || keyPressed('fullScreenAlt', event)
+      const toggles = keyPressed('fullScreen', event)
       const leaves = focus && keyPressed('leaveFullScreen', event, 'always')
       if (toggles || leaves) {
         event.preventDefault()

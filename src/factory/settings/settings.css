@@ -21,7 +21,6 @@
 .sf .sf-line > .sf-right > input[type="search"] { width: 240px; }
 .sf-small { font-size: var(--text-small); }
 .sf-settings .sf-row-actions select { width: auto; max-width: 260px; }
-.sf-settings .sf-row-title:is(a):hover { text-decoration: underline; }
 /* Levels read as one control in General and in a project's table. */
 :is(.sf-settings, .apt) .sf-row-actions > .sf-seg { font-size: var(--text-small); }
 .sf-key { min-width: 64px; min-height: var(--control-height); padding: 0 var(--sp-12); border-radius: var(--r-full); background: var(--control); color: var(--text); text-align: center; white-space: nowrap; transition: background var(--fast); }
@@ -62,8 +61,6 @@
   /* A level control under its text takes the whole width, so it ends where the switches end. */
   :is(.sf-settings, .apt) .sf-row-actions > .sf-seg:only-child { flex: 1; }
   :is(.sf-settings, .apt) .sf-row-actions > .sf-seg:only-child button { flex: 1; }
-  .sf-settings .sf-row-actions > .apt-chip { flex-basis: 100%; }
-  .sf-settings .sf-row-actions > .apt-chip > .sf-btn.ghost:first-child, .sf-settings .sf-row-actions > .apt-chip + .sf-btn.ghost { margin-left: calc(-1 * var(--sp-8)); justify-content: flex-start; }
   /* Linear has two buttons, so both services keep theirs under the text. */
   .sf-settings .sf-group[aria-label='Services'] > .sf-row { grid-template-columns: minmax(0, 1fr) !important; }
   .sf-settings .sf-group[aria-label='Services'] .sf-row-actions > .sf-btn:only-child { margin-block: 0; }
@@ -74,8 +71,4 @@
   .sf-key { position: relative; }
   .sf-key::before { content: ''; position: absolute; inset: -8px 0; }
   .sf-people .sf-x { min-height: 36px; }
-  /* A row that opens a page answers on its whole height, its buttons stay on top. */
-  .sf-settings .sf-row:has(a.sf-row-title) { position: relative; }
-  .sf-settings .sf-row a.sf-row-title::after { content: ''; position: absolute; inset: 0; }
-  .sf-settings .sf-row:has(a.sf-row-title) > .sf-row-actions { position: relative; z-index: 1; }
 }

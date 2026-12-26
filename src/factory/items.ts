@@ -129,7 +129,14 @@ export const readItems = (world: World): Items => {
     return { id: known.id, kind: known.kind === 'task' ? 'task' : 'bug', title, ticket: known.ticket, stage: parts?.stage ?? 'understand', tone: next.tone, next: next.text, isNew }
   }
 
-  const childrenOf = (project: string): { children: ChildItem[]; candidates: Candidate[]; openBug: boolean } => {
+  // A bug found after you closed the feature does not open it: you are asked first (see `reopen.ts`).
+  const foundAfter = (known: KnownItem, closedAt: string): boolean => {
+    const job = findingIdOf(known)?.split(':')[2]
+    const foundAt = known.ticket ? (ticketIn(world, known.ticket)?.ticket.createdAt ?? world.automation[known.project ?? '']?.known[known.ticket]?.firstSeenAt) : world.jobs.find((candidate) => candidate.id === job)?.finishedAt
+    return foundAt != null && Date.parse(foundAt) > Date.parse(closedAt)
+  }
+
+  const childrenOf = (project: string, closedAt: string | null): { children: ChildItem[]; candidates: Candidate[]; openBug: boolean } => {
     const own = [...ids.items.values()].filter((known) => known.project === project || projectOfFinding(known) === project)
     const candidates: Candidate[] = []
     let openBug = false
@@ -142,7 +149,7 @@ export const readItems = (world: World): Items => {
       const parts = bugPartsOf(known)
       if (!parts) return []
       const found = !known.ticket
-      if (!parts.finished) openBug = true
+      if (!parts.finished && !(closedAt !== null && foundAfter(known, closedAt))) openBug = true
       // A dev-test finding is already one line for the whole report.
       if (parts.candidate && !found) candidates.push({ ...parts.candidate, what: known.ticket && !parts.candidate.what.includes(known.ticket) ? `${parts.candidate.what} · ${known.ticket}` : parts.candidate.what, sub: [titleOfKnown(known), parts.candidate.sub].filter(Boolean).join(' · '), ...openingOf(parts.candidate, known.id) })
       return [childOf(known, parts, titleOfKnown(known), !parts.finished && parts.stage === 'understand')]
@@ -209,8 +216,9 @@ export const readItems = (world: World): Items => {
   const featureOf = (known: KnownItem, item: WorkFacts | null): Parts => {
     const project = known.ticket ? (world.projects.find((candidate) => candidate.ticket.toUpperCase() === known.ticket) ?? null) : null
     const feature = featureParts(world, project, item)
-    const under = project ? childrenOf(project.ticket) : { children: [], candidates: [], openBug: false }
     const ticket = project?.tickets.find((candidate) => candidate.id === project.ticket)
+    const closedAt = ticket?.stateType === 'completed' && project?.reopened !== true ? (ticket.completedAt ?? null) : null
+    const under = project ? childrenOf(project.ticket, closedAt) : { children: [], candidates: [], openBug: false }
     const wait = waitCandidate(world, known.ticket)
     // A person is asked something: the rest of the item is quiet until they answer, as on the Desk today.
     const quiet = wait?.who === 'others'
@@ -303,19 +311,11 @@ export const readItems = (world: World): Items => {
     const item = known.workId ? (works.get(known.workId) ?? null) : null
     const place = known.ticket ? ticketIn(world, known.ticket) : null
     const owner = known.kind === 'feature' ? known.ticket : known.project
-    const isArchived = world.marks.archived[known.id] !== undefined || (known.id.startsWith('task:imp:') && improvementOf(known)?.item.ignored === true) || (item?.archived === true && !world.projects.some((project) => project.ticket === known.ticket))
+    const archived = world.marks.archived[known.id] !== undefined || (known.id.startsWith('task:imp:') && improvementOf(known)?.item.ignored === true) || (item?.archived === true && !world.projects.some((project) => project.ticket === known.ticket))
     const hold = world.marks.holds[known.id]?.why ?? (known.ticket && known.project ? (world.automation[known.project]?.holds[known.ticket] ?? null) : null)
-    // A closed feature comes back by itself when a bug is found under it after you closed it. What was open then, you knew.
-    const closedAt = world.marks.archived[known.id]
-    const isNewBug = (child: ChildItem) => {
-      const foundAt = child.ticket === null ? null : (ticketIn(world, child.ticket)?.ticket.createdAt ?? world.automation[known.ticket ?? '']?.known[child.ticket]?.firstSeenAt ?? null)
-      return !closedAt || !foundAt || Date.parse(foundAt) > Date.parse(closedAt)
-    }
-    const reopened = isArchived && parts.children.some((child) => child.kind === 'bug' && child.stage !== 'done' && child.stage !== 'decide' && isNewBug(child))
-    const archived = isArchived && !reopened
     const moves = nextOf(parts.candidates, parts.feature.extra)
     const shared = world.marks.holds[known.id] ? { ...moves, who: 'nobody' as const, tone: 'waiting' as const, text: `On hold: ${hold}`, action: { label: 'End the hold', do: 'end-hold' as const }, more: [] } : moves
-    const open = archived || parts.finished ? { ...CLOSED, text: archived && world.marks.outcomes[known.id] ? `Closed · ${world.marks.outcomes[known.id]}` : CLOSED.text, sub: place ? `${place.ticket.id} is ${place.ticket.state}` : '' } : reopened ? { ...shared, sub: ['reopened by a new bug', shared.sub].filter(Boolean).join(' · ') } : shared
+    const open = archived || parts.finished ? { ...CLOSED, text: archived && world.marks.outcomes[known.id] ? `Closed · ${world.marks.outcomes[known.id]}` : CLOSED.text, sub: place ? `${place.ticket.id} is ${place.ticket.state}` : '' } : shared
     const home = item?.machine ?? (owner ? (world.places?.features[owner] ?? world.places?.usual) : undefined)
     const down = world.down?.find((machine) => machine.id === home)
     // The app cannot go on there, so the next move is yours: wait, or move it.

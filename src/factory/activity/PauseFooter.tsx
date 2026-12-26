@@ -1,4 +1,3 @@
-import type { Limits } from '../autopilot'
 import { call, useResource } from '../shell/api'
 import { Btn } from '../ui/kit'
 import { pauseText } from './activityView'
@@ -6,12 +5,10 @@ import { tried } from './parts'
 
 export interface AutopilotAnswer {
   paused: string | null
-  limit: { reached: 'cap' | 'budget' } | null
-  limits: Limits
   today: { runs: number; cost: number }
 }
 
-// The sidebar and Activity show the same switch, so both read it here.
+// Activity says the same about Autopilot as the sidebar, which alone has the switch.
 export const useAutopilot = () => {
   const { data, reload } = useResource<AutopilotAnswer>('/autopilot', 30_000)
   const paused = data !== null && data.paused !== null

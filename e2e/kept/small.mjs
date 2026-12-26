@@ -73,9 +73,9 @@ await scene('The sidebar hides and comes back, also after a reload', async () =>
   await places.waitFor()
 })
 await scene('A project says in Work that it is a production issue', async () => {
-  await go('/?at=settings&section=projects')
-  await page.getByRole('button', { name: 'Edit ANCR-6668' }).click()
-  await dialog.getByLabel(/Area tag/).selectOption({ label: 'Production issue' })
+  await go('/?item=feature:ANCR-6668')
+  await page.getByRole('button', { name: 'Change the tag' }).click()
+  await dialog.getByLabel(/Tag/).selectOption({ label: 'Production issue' })
   await dialog.getByRole('button', { name: 'Save' }).click()
   await dialog.waitFor({ state: 'hidden' })
   await go('/?at=work')
@@ -124,6 +124,7 @@ await scene('Text sizes on this device reach the new pages', async () => {
   await go('/?item=feature:ANCR-5737')
   const before = { side: await size('.sf-side > a'), chat: await size('.sf-chat'), item: await size('.sf-item-main') }
   await go('/?at=settings&section=device')
+  await page.getByRole('button', { name: 'Show the size of each part' }).click()
   for (const name of ['Side panels', 'Conversations with Claude', 'Item pages']) await page.getByRole('button', { name: `Bigger: ${name}` }).click()
   await go('/?item=feature:ANCR-5737')
   const after = { side: await size('.sf-side > a'), chat: await size('.sf-chat'), item: await size('.sf-item-main') }

@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { ended, NO_REOPENED, openEntries, type Reopened, type ReopenStore } from '../src/factory/reopen.ts'
+import { broughtBack, ended, NO_REOPENED, openEntries, type Reopened, type ReopenStore } from '../src/factory/reopen.ts'
 import { serialized } from './serialized.ts'
 import { DATA_DIR, readJson, writeJson } from './store.ts'
 
@@ -17,4 +17,8 @@ export const changeReopened = (apply: (store: ReopenStore) => ReopenStore): Prom
 
 export const openReopened = async (): Promise<Reopened[]> => openEntries((await readReopened()).entries)
 
-export const closedAgain = (ticket: string, at: string): Promise<void> => changeReopened((store) => (openEntries(store.entries).some((entry) => entry.ticket === ticket) ? { ...store, entries: ended(store.entries, ticket, at) } : store))
+const lasting = (store: ReopenStore, ticket: string) => store.entries.some((entry) => entry.ticket === ticket && entry.endedAt === undefined)
+
+export const closedAgain = (ticket: string, at: string): Promise<void> => changeReopened((store) => (lasting(store, ticket) ? { ...store, entries: ended(store.entries, ticket, at) } : store))
+
+export const openedByYou = (ticket: string): Promise<void> => changeReopened((store) => (lasting(store, ticket) ? { ...store, entries: broughtBack(store.entries, ticket) } : store))

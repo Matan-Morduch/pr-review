@@ -57,7 +57,7 @@ describe('which review is prepared next', () => {
 })
 
 describe('whether Autopilot starts it', () => {
-  const plan = (level: Level, on = true, paused = false) => planOf(prepareCandidates(project([pr(1)]), facts()), { policy: { on, levels: { ...newLevels(), prepare: level } }, paused, today: { runs: 0, cost: 0 }, limits: { runsPerDay: null, budgetPerDay: null } })
+  const plan = (level: Level, on = true, paused = false) => planOf(prepareCandidates(project([pr(1)]), facts()), { policy: { on, levels: { ...newLevels(), prepare: level } }, paused })
   it('by itself from the start, never with the switch off, while paused or on Never', () => {
     expect(newLevels().prepare).toBe('self')
     expect(plan('self').run).toHaveLength(1)

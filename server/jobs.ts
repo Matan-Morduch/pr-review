@@ -7,13 +7,13 @@ import path from 'node:path'
 import { automationState, fixSeenOnDemo, pollProject, setSwitch } from './automation.ts'
 import { giveTable, isPaused, mayStart, noteRun, policyOfProject, readAutopilot } from './autopilot.ts'
 import { currentRun, type OnFinish, startRun, stopRun } from './claude.ts'
-import { devtestMailbox, loadHub, qaCreatorIds, readProjects } from './hub.ts'
+import { loadHub, qaCreatorIds, readProjects } from './hub.ts'
 import { afterImprovementJob, knownImprovements } from './improvements.ts'
 import { isDown, type Machine, machineById, machineOfProject } from './machines.ts'
 import { placeDatabaseWork, withVpnReason } from './vpn.ts'
 import { needsDatabase } from '../src/hub/vpn.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
-import { readTranscript, repoRoot, runRemoteNode, syncTool } from './vm.ts'
+import { readTranscript, repoRoot, syncTool } from './vm.ts'
 import { jobWrite } from '../src/factory/activity/jobWrites.ts'
 import { devtestBadges, isTestRepo, mediaDirOf } from '../src/hub/devtest.ts'
 import { copyMedia } from './media.ts'
@@ -26,7 +26,7 @@ import { reachedFromResult, reachedSteps, stepsView } from '../src/hub/agentStep
 import { type E2eKind, e2eInputProblem, e2eSlug, e2eSubject, filedBugsOf, isE2eKind, mayStartE2e, parseE2eRun, parseE2eShip, prNumberOf, shipComment, shipRequest } from '../src/hub/featureE2e.ts'
 import { attachPr } from './attachedPrs.ts'
 import { e2eReadiness, machineForE2e, prepareE2e } from './featureE2e.ts'
-import { askSteps, DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, keepsSession, laneOf, monitorDue, nextToStart, usesDemo, needsYou, parseJobResult, postedQuestions, failureLine, retryPrompt, rewritePrompt, keepStateOf, moveTargetOf, devtestEnvFile } from '../src/hub/jobs.ts'
+import { askSteps, DAILY, dueAtHours, followUps, type Job, JOB_TITLE, type JobKind, jobPrompt, type JobRequest, jobSummary, laterSteps, keepsSession, laneOf, monitorDue, nextToStart, usesDemo, needsYou, parseJobResult, postedQuestions, failureLine, retryPrompt, rewritePrompt, keepStateOf, moveTargetOf } from '../src/hub/jobs.ts'
 
 const FILE = path.join(DATA_DIR, 'jobs.json')
 const TICK_MS = 60_000
@@ -236,7 +236,6 @@ const start = async (job: Job): Promise<void> => {
     const cwd = (await repoRoot(repo, machine.host)).root
     if (!cwd) throw new Error(`no clone of ${repo} on ${machine.name}`)
     const demoTool = usesDemo(job.kind) ? (await syncTool('anchor-demo.mjs', await readFile(DEMO_TOOL, 'utf8'), machine.host)).path : null
-    if (usesDemo(job.kind)) await syncDevtestEnv(machine.host).catch((error: unknown) => console.error(`[pr-review] the dev test mailbox could not be copied to ${machine.name}`, error))
     const lane = keepsSession(job.kind) ? marked.sessions[sessionKey(job)] : undefined
     const known = lane && onSameMachine(lane.machine) ? lane : undefined
     const own = job.retryReason !== undefined && job.sessionId && job.cwd === cwd && onSameMachine(job.machine) ? { sessionId: job.sessionId, cwd } : undefined
@@ -288,26 +287,11 @@ const dropUnwanted = async (ticket: string): Promise<void> => {
   const queued = (await read()).jobs.filter(isQueued)
   if (queued.length === 0) return
   const [store, { settings }] = await Promise.all([readAutopilot(), automationState(ticket)])
-  const context = { policy: { on: settings.auto, levels: policyOfProject(store, ticket).levels }, paused: false, today: { runs: 0, cost: 0 }, limits: { runsPerDay: 1, budgetPerDay: 1 } }
+  const context = { policy: { on: settings.auto, levels: policyOfProject(store, ticket).levels }, paused: false }
   const unwanted = new Set(queued.filter((job) => job.action && decide(job.action, context).do !== 'run').map((job) => job.id))
   if (unwanted.size === 0) return
   await change((stored) => ({ ...stored, jobs: stored.jobs.filter((job) => !(unwanted.has(job.id) && isQueued(job))) }))
   for (const job of queued.filter((one) => unwanted.has(one.id))) events.note({ type: 'job.dropped', by: 'app', ticket, text: `Not started any more: ${JOB_TITLE[job.kind]} · ${job.subject}`, data: { job: job.id, kind: job.kind } })
-}
-
-const DEVTEST_ENV_SCRIPT = String.raw`
-const fs = require('fs'), path = require('path'), os = require('os')
-const file = path.join(os.homedir(), '.pr-review', 'devtest.env')
-fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 })
-fs.writeFileSync(file, Buffer.from(INPUT.content, 'base64'), { mode: 0o600 })
-fs.chmodSync(file, 0o600)
-process.stdout.write('\n@@RESULT@@' + JSON.stringify({ ok: true }))
-`
-
-const syncDevtestEnv = async (host: string): Promise<void> => {
-  const mailbox = await devtestMailbox()
-  if (!mailbox) return
-  await runRemoteNode(DEVTEST_ENV_SCRIPT, { content: Buffer.from(devtestEnvFile(mailbox)).toString('base64') }, host)
 }
 
 const plannedMovesOf = async (job: Job): Promise<Record<string, unknown>> => {
@@ -356,7 +340,8 @@ const tick = async () => {
       })
     for (const { ticket } of projects) {
       await quietly(ticket, async () => {
-        if ((await giveTable(ticket)).added && !(await readAutopilot()).onForNew) await setSwitch(ticket, false)
+        const table = await giveTable(ticket)
+        if (table.added && !table.on) await setSwitch(ticket, false)
         await scheduleFor(ticket, await read())
         await eachMinute(ticket)
       })
