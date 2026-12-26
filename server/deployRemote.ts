@@ -38,9 +38,8 @@ export interface RemoteAnswer {
   ready?: Readiness
 }
 
-// Runs on the deploy machine with `node -`. It refuses before lifecycle starts when the checkout is not exactly
-// production as on origin, holds a lock so two runs never overlap there, and streams lifecycle's output as it comes.
-export const DEPLOY_SCRIPT = String.raw`
+// What both scripts on the deploy machine need: git, the login shell's env and whether lifecycle's own checks would pass.
+export const DEPLOY_HELPERS = String.raw`
 const fs = require('fs'), path = require('path'), os = require('os')
 const { execFileSync, spawn } = require('child_process')
 const dir = INPUT.dir
@@ -56,25 +55,6 @@ const changedFiles = () => {
   catch { return null }
 }
 const stateOf = () => ({ branch: git(dir, 'rev-parse', '--abbrev-ref', 'HEAD'), changed: changedFiles(), head: git(dir, 'rev-parse', 'HEAD'), upstream: git(dir, 'rev-parse', 'origin/production') })
-const lock = path.join(os.homedir(), '.pr-review', 'deploy.lock')
-const STALE_MS = 45 * 60 * 1000
-let locked = false
-const release = () => {
-  if (!locked) return
-  locked = false
-  try { fs.rmSync(lock, { recursive: true, force: true }) } catch {}
-}
-process.on('exit', release)
-const takeLock = () => {
-  fs.mkdirSync(path.dirname(lock), { recursive: true })
-  try { fs.mkdirSync(lock); return (locked = true) } catch {}
-  try {
-    if (Date.now() - fs.statSync(lock).mtimeMs < STALE_MS) return false
-    fs.rmSync(lock, { recursive: true, force: true })
-    fs.mkdirSync(lock)
-    return (locked = true)
-  } catch { return false }
-}
 const fromLogin = (script) => {
   try { return execFileSync('zsh', ['-lic', script], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 30000 }) }
   catch { return null }
@@ -107,6 +87,30 @@ const readiness = (env, slackSet, ghToken) => {
   if (!auth) return { ok: false, reason: 'gh auth status fails on this machine' + (ghToken ? ', even with GH_TOKEN and an empty gh config.' : ' and GH_TOKEN is not set in its login shell.') }
   if (!succeeds('gh', ['api', 'repos/anchor-g/mono/actions/workflows', '--jq', '.total_count'], env)) return { ok: false, reason: 'gh cannot read GitHub Actions of anchor-g/mono with its token (gh api repos/anchor-g/mono/actions/workflows fails).' }
   return { ok: true, reason: null }
+}
+`
+
+// Runs on the deploy machine with `node -`. It refuses before lifecycle starts when the checkout is not exactly
+// production as on origin, holds a lock so two runs never overlap there, and streams lifecycle's output as it comes.
+export const DEPLOY_SCRIPT = DEPLOY_HELPERS + String.raw`
+const lock = path.join(os.homedir(), '.pr-review', 'deploy.lock')
+const STALE_MS = 45 * 60 * 1000
+let locked = false
+const release = () => {
+  if (!locked) return
+  locked = false
+  try { fs.rmSync(lock, { recursive: true, force: true }) } catch {}
+}
+process.on('exit', release)
+const takeLock = () => {
+  fs.mkdirSync(path.dirname(lock), { recursive: true })
+  try { fs.mkdirSync(lock); return (locked = true) } catch {}
+  try {
+    if (Date.now() - fs.statSync(lock).mtimeMs < STALE_MS) return false
+    fs.rmSync(lock, { recursive: true, force: true })
+    fs.mkdirSync(lock)
+    return (locked = true)
+  } catch { return false }
 }
 // A lifecycle someone started by hand in a terminal: a dry run beside it would reset the commit it is about to push.
 // Only a process that runs it counts (node …/scripts/lifecycle.js, yarn lifecycle|deploy-freeze), not one that names it in a prompt.
@@ -231,9 +235,9 @@ main()
 const MARKER = '\n@@RESULT@@'
 const MAX_OUTPUT = 200_000
 
-export interface RemoteRun {
+export interface RemoteRun<A = RemoteAnswer> {
   output: string
-  answer: RemoteAnswer | null
+  answer: A | null
   error: string | null
 }
 
@@ -242,13 +246,16 @@ export const shownOutput = (stdout: string) => {
   return at === -1 ? stdout : stdout.slice(0, at)
 }
 
-export const runDeployScript = (input: DeployInput, host: string, onOutput: (output: string) => void, timeoutMs: number): Promise<RemoteRun> =>
+export const runDeployScript = (input: DeployInput, host: string, onOutput: (output: string) => void, timeoutMs: number): Promise<RemoteRun> => runRemote(DEPLOY_SCRIPT, input, host, onOutput, timeoutMs)
+
+// Runs one of the scripts above on a machine with `node -`; its answer is the JSON after the last marker.
+export const runRemote = <A = RemoteAnswer>(script: string, input: unknown, host: string, onOutput: (output: string) => void, timeoutMs: number): Promise<RemoteRun<A>> =>
   new Promise((resolve) => {
     const child = spawnSsh(sshArgs('node -', host), host, { stdio: ['pipe', 'pipe', 'pipe'] })
     let stdout = ''
     let stderr = ''
     let settled = false
-    const done = (run: RemoteRun) => {
+    const done = (run: RemoteRun<A>) => {
       if (settled) return
       settled = true
       clearTimeout(timer)
@@ -265,10 +272,10 @@ export const runDeployScript = (input: DeployInput, host: string, onOutput: (out
       const at = stdout.lastIndexOf(MARKER)
       if (at === -1) return done({ output: shownOutput(stdout), answer: null, error: `${host}: ${(stderr || stdout).trim().slice(-400) || `ssh exited with ${code}`}` })
       try {
-        done({ output: shownOutput(stdout), answer: JSON.parse(stdout.slice(at + MARKER.length)) as RemoteAnswer, error: null })
+        done({ output: shownOutput(stdout), answer: JSON.parse(stdout.slice(at + MARKER.length)) as A, error: null })
       } catch {
         done({ output: shownOutput(stdout), answer: null, error: `${host} returned unreadable output` })
       }
     })
-    child.stdin.end(`const INPUT = ${JSON.stringify(input)};\n${DEPLOY_SCRIPT}`)
+    child.stdin.end(`const INPUT = ${JSON.stringify(input)};\n${script}`)
   })

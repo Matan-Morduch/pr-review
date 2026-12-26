@@ -116,6 +116,8 @@ const DEVTEST_LOOP = [
 
 export const devtestEnvFile = (mailbox: { user: string; appPassword: string }): string => `GMAIL_USER=${shellQuoteValue(mailbox.user)}\nGMAIL_APP_PASSWORD=${shellQuoteValue(mailbox.appPassword)}\n`
 
+const readingFrom = ({ readChannels }: ProjectSettings) => (readChannels.length === 0 ? 'the Slack channel (no channel set: stop and say so)' : `the Slack channel${readChannels.length > 1 ? 's' : ''} ${readChannels.join(', ')}`)
+
 const shellQuoteValue = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`
 
 export const devtestBranchRule = (name: string) =>
@@ -210,23 +212,23 @@ const PROMPTS: Record<JobKind, PromptOf> = {
       'Matan approved these messages in advance: send them without showing a draft or waiting for an approval. Do not load the writing-slack-messages skill for them; the approval step of that skill does not apply to messages this app sends.',
       ENDING('{"sent": [{"question": "", "link": ""}]}'),
     ].join('\n\n'),
-  replies: (ticket, input, settings) =>
+  replies: (ticket, input) =>
     [
-      `Read the replies to these Slack threads in ${settings.slackChannel ?? 'the project channel'} of project ${ticket}. Write nothing in Slack.`,
+      `Read the replies to these Slack threads of project ${ticket}. Write nothing in Slack.`,
       input.threads,
       'For each thread say whether it has an answer, a question back to Matan, or nothing yet.',
       ENDING('{"threads": [{"link": "", "status": "answered" | "question" | "nothing", "text": "the answer or the question, in one or two sentences"}]}'),
     ].join('\n\n'),
   'spec-sync': (ticket, _input, settings) =>
     [
-      `Compare the spec of project ${ticket} (the Linear ticket, its sub-tickets and the documents they link) with what was agreed in the Slack channel ${settings.slackChannel ?? '(no channel set: stop and say so)'} since the spec was last changed.`,
+      `Compare the spec of project ${ticket} (the Linear ticket, its sub-tickets and the documents they link) with what was agreed in ${readingFrom(settings)} since the spec was last changed.`,
       'List only real differences: something agreed in Slack that the spec does not say, or says differently. Change nothing and write nothing in Slack.',
       'When there are differences, draft one message for the channel that lists them and asks which is right.',
       ENDING('{"matches": true | false, "differences": ["one per entry, with the Slack link"], "draft": "the message for the channel, or empty"}'),
     ].join('\n\n'),
   improvements: (ticket, input, settings) =>
     [
-      `Read the Slack channel ${settings.slackChannel ?? '(no channel set: stop and say so)'} of project ${ticket} and find the improvement requests and ideas that are not bugs. Write nothing in Slack and change nothing.`,
+      `Read ${readingFrom(settings)} of project ${ticket} and find the improvement requests and ideas that are not bugs. Write nothing in Slack and change nothing.`,
       input.known
         ? `The app keeps a list of these requests. This is what is on it already, each with its id and the state it had:\n${input.known}\nGo through Slack again and return every request you find. For a request that is on the list, return it with its id, even when nothing changed. Give a request "id": null only when it is truly not on the list; do not add the same request twice in other words.`
         : 'The app keeps a list of these requests. It is empty, so return every request with "id": null.',
@@ -244,7 +246,7 @@ const PROMPTS: Record<JobKind, PromptOf> = {
     ].join('\n\n'),
   'done-report': (ticket, _input, settings) =>
     [
-      `Project ${ticket} is done or close to it. List what is still open: bug sub-tickets that are not Done or Canceled, and improvement requests in the Slack channel ${settings.slackChannel ?? '(none set)'} that were neither done nor declined. Change nothing and write nothing in Slack.`,
+      `Project ${ticket} is done or close to it. List what is still open: bug sub-tickets that are not Done or Canceled, and improvement requests in ${settings.readChannels.length > 0 ? readingFrom(settings) : 'its Slack channel (none set)'} that were neither done nor declined. Change nothing and write nothing in Slack.`,
       ENDING('{"ticketState": "", "openBugs": [{"id": "", "title": "", "state": ""}], "openRequests": [{"text": "", "link": ""}]}'),
     ].join('\n\n'),
   monitor: (ticket) =>

@@ -47,7 +47,7 @@ export const describeRun = (key: string, kind: string, workTitles: Record<string
     const ticket = orchestrator[1].toUpperCase()
     return { title: 'Orchestrator', subject: ticket, href: `?project=${ticket}`, ticket }
   }
-  if (key === 'work-alerts') return { title: 'Read the alert channels', subject: '#rnd-escalations, #production', href: '?start=1&tab=alerts', ticket: null }
+  if (key === 'work-alerts') return { title: 'Read the alert channels', subject: 'Slack', href: '?start=1&tab=alerts', ticket: null }
   return { title: 'Claude run', subject: key, href: '?agents=1', ticket: null }
 }
 
