@@ -1729,7 +1729,7 @@ export const App = () => {
     <CarryProvider value={carryControl}>
     <ToOrchestratorProvider value={toOrchestrator}>
     <div className={`app${drag ? ' dragging' : ''}${loading ? ' loading' : ''}${focus ? ' app-focus' : ''}${changesFocus ? ' app-focus-changes' : ''}`}>
-      <SoloBar crumbs={[{ label: 'Inbox', href: placeLink('inbox') }, { label: 'Work', href: placeLink('work') }, ...(hubProject ? [{ label: hubProject.title, title: `${hubProject.title} (${hubProject.ticket})`, href: itemLink(`feature:${hubProject.ticket}`) }] : [])]} commands={commands} pin={hubProject ? prKey : null} />
+      <SoloBar crumbs={[{ label: 'Work', href: placeLink('work') }, ...(hubProject ? [{ label: hubProject.title, title: `${hubProject.title} (${hubProject.ticket})`, href: itemLink(`feature:${hubProject.ticket}`) }] : [])]} commands={commands} pin={hubProject ? prKey : null} />
 
       {error && <div className="banner banner-error">{error}</div>}
       {saveError && <div className="banner banner-error">Viewed state not saved: {saveError}</div>}

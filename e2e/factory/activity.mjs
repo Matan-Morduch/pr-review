@@ -6,7 +6,7 @@ import { startFlow } from './scene.mjs'
 
 const folder = process.env.E2E_SANDBOX
 if (!folder) throw new Error('Set E2E_SANDBOX to the folder of the sandbox (run.mjs does)')
-const { page, scene, see, gone, go, api, tick, finish } = await startFlow('activity')
+const { page, scene, see, gone, go, goWork, api, tick, finish } = await startFlow('activity')
 
 const tool = (name, input) => ({ name, input })
 writeFileSync(
@@ -31,7 +31,7 @@ for (let tries = 0; tries < 40 && !(await api('/activity')).runs.some((run) => r
 await api('/jobs?ticket=ANCR-5737', { kind: 'fix', subject: 'ANCR-9112', input: { bug: 'ANCR-9112', title: 'Late fee rounding' } })
 
 await scene('Activity shows what runs, what waits and what today cost', async () => {
-  await go('/?at=inbox')
+  await goWork()
   await activityLink.click()
   await see(/^Running$/)
   for (const label of [/^Queued/, /^Autopilot runs today/, /^Cost today/]) await see(label)
@@ -124,7 +124,7 @@ await scene('Watching: every timer with its last and next tick, missed ones in r
   await tick('merge-queue')
   await chip('Watching')
   await see('Jobs timer missed 3 ticks')
-  await see(/last tick 3 min ago · should tick every minute · also in the Inbox/)
+  await see(/last tick 3 min ago · should tick every minute · also on Work/)
   await see(/last tick \d+ s ago/, row('Merge queue'))
   await see(/next in/, row('Machine logins'))
   await see(/#14734 · S1 Story 1 test and the return.*ANCR-5790/s, section('Rollouts'))
@@ -132,10 +132,10 @@ await scene('Watching: every timer with its last and next tick, missed ones in r
   await see('Return an ad-hoc invoice', section('Scheduled reads').locator('.sf-row').filter({ hasText: 'Spec check' }).filter({ hasText: 'ANCR-5737' }))
   await see('Return an ad-hoc invoice', section('Scheduled reads').locator('.sf-row').filter({ hasText: 'Improvement scan' }).filter({ hasText: 'ANCR-5737' }))
 })
-await scene('A missed timer is a red mark in the sidebar and a row in the Inbox, never a number', async () => {
+await scene('A missed timer is a red mark in the sidebar and a row on Work, never a number', async () => {
   await page.reload()
   await activityLink.getByLabel('something failed').waitFor()
-  await page.getByRole('navigation', { name: 'Places' }).getByRole('link', { name: /^Inbox/ }).waitFor()
+  await page.getByRole('navigation', { name: 'Places' }).getByRole('link', { name: /^Work/ }).waitFor()
   const inInbox = async () => (await api('/inbox')).blocked.some((entry) => /^Jobs timer missed \d ticks$/.test(entry.title))
   for (let tries = 0; tries < 30 && !(await inInbox()); tries += 1) await page.waitForTimeout(500)
   assert.ok(await inInbox(), 'the Inbox says it too')
@@ -210,7 +210,7 @@ await scene('Pause all stops what starts by itself, and starts it again', async 
 })
 await scene('This week: the factory measures beside last week', async () => {
   await chip('This week')
-  for (const name of ['Clicks per PR', 'Wait in the Inbox', 'Check on demo fail rate', 'Cost per merged PR', 'Double runs']) await see(/last week: /, row(name))
+  for (const name of ['Clicks per PR', 'Wait on Work', 'Check on demo fail rate', 'Cost per merged PR', 'Double runs']) await see(/last week: /, row(name))
 })
 for (const run of (await api('/activity')).runs.filter((entry) => entry.can.stop)) await api('/activity/stop', { id: run.id })
 await finish()

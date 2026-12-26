@@ -1,10 +1,10 @@
 // What a new look must not take away: buttons in sight in a small window, the text sizes of Settings › This device, and the box you write in.
 import { startFlow } from '../factory/scene.mjs'
 
-const { page, scene, see, go, finish } = await startFlow('kept-looks')
+const { page, scene, see, go, goWork, finish } = await startFlow('kept-looks')
 const PR = `/?pr=${encodeURIComponent('anchor-g/mono#14737')}`
 
-for (const [width, address] of [[1280, '/?at=inbox'], [1600, '/?item=feature:ANCR-5737']])
+for (const [width, address] of [[1280, '/?at=work'], [1600, '/?item=feature:ANCR-5737']])
   await scene(`The top bar at ${width} px: one row, the name on the left, Open anything on the right`, async () => {
     await page.setViewportSize({ width, height: 900 })
     await go(address)
@@ -21,10 +21,10 @@ for (const [width, address] of [[1280, '/?at=inbox'], [1600, '/?item=feature:ANC
   })
 
 for (const width of [761, 820, 900, 1000, 1100])
-  await scene(`The Inbox in a window of ${width} px: every button is in it and no name is squeezed`, async () => {
+  await scene(`Work in a window of ${width} px: every button is in it and no name is squeezed`, async () => {
     await page.setViewportSize({ width, height: 900 })
-    await go('/?at=inbox')
-    await see('New for you')
+    await goWork()
+    await see(/^Needs you/)
     const wrong = await page.evaluate(() => {
       const box = (one) => one.getBoundingClientRect()
       const out = [...document.querySelectorAll('.sf-inbox :is(button, a)')].filter((one) => box(one).width > 0 && box(one).right > innerWidth).map((one) => `${one.textContent} ends at ${Math.round(box(one).right)}`)

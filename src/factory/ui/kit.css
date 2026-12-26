@@ -171,7 +171,7 @@
   .sf-row { grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-8) var(--sp-12); padding-block: var(--sp-12); align-items: start; }
   .sf-group:not(:has(> .sf-row > :first-child:not(.sf-no-lead))) > .sf-row { grid-template-columns: minmax(0, 1fr); }
   /* The mark sits beside the first line, not in the middle of four. */
-  :is(.sf-row, .sf-next, .sf-kind) > .sf-mark, .sf-kind { line-height: calc(var(--lh) * var(--text-body)); align-self: start; }
+  :is(.sf-row, .sf-next) > .sf-mark { line-height: calc(var(--lh) * var(--text-body)); align-self: start; }
   .sf-row-actions { grid-column: -2 / -1; flex-wrap: wrap; }
   /* A row with a link answers on the whole row; its buttons and other links lie above that. */
   .sf-row, .sf-row-actions, .sf-row-detail :is(a, button) { position: relative; }

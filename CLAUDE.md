@@ -71,7 +71,7 @@ A project is the parent ticket; a sub-ticket never looks like a project. A ticke
    - whether the finished projects on the hub are shown (`pr-review.hub-finished-open`)
    - a half-edited Linear ticket draft per work item (`pr-review.ticket-edits`), dropped when Claude drafts again; the open ticket draft view (`pr-review.ticket-draft-open` in `sessionStorage`)
    - Activity: the open run, the view and the filter of the log (URL); a half-written message to a run (`pr-review.drafts`); messages that wait for a run to end (server, `waitingMessage` of a job in `data/jobs.json`, `data/run-messages.json` for a PR)
-   - the project the Inbox is filtered on (URL, `in=`)
+   - Work: the project it is filtered on (URL, `in=`), the choice of the Show menu (URL, `filter=`), which projects are open (`pr-review.work-open`); a half-written answer in a row (`pr-review.inbox-answers`)
    - a preview dev test: its list, removed and added lines, Not a bug marks and fixes (server, `data/preview-tests.json`); the half-written Also test… text (`pr-review.drafts`)
    - the machines whose Claude sessions are unfolded on Activity → Machines (`pr-review.machine-sessions-open`)
    - the message of the deploy sheet (`pr-review.deploy-message`); the typed confirmation and `--force` are never kept, on purpose

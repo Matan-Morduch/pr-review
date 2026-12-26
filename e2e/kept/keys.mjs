@@ -1,7 +1,7 @@
 import { BASE } from '../browser.mjs'
 import { startFlow } from '../factory/scene.mjs'
 
-const { page, scene, see, go, finish } = await startFlow('kept-keys')
+const { page, scene, see, go, goWork, finish } = await startFlow('kept-keys')
 const press = (keys) => page.keyboard.press(keys)
 const dialog = page.getByRole('dialog')
 const ok = (right, what) => {
@@ -9,12 +9,12 @@ const ok = (right, what) => {
 }
 const rowOn = () => page.locator('.sf-row.selected').getAttribute('data-row', { timeout: 5000 })
 const inbox = async () => {
-  await go('/?at=inbox')
-  await see('Blocked on you · most blocking first')
+  await goWork()
+  await see(/^Needs you · /)
 }
 const step = () => new URL(page.url()).searchParams.get('step')
 
-await scene('Inbox: j and k walk, e clears, s snoozes', async () => {
+await scene('Work: j and k walk, e clears, s snoozes', async () => {
   await inbox()
   await press('KeyJ')
   const first = await rowOn()
@@ -29,12 +29,14 @@ await scene('Inbox: j and k walk, e clears, s snoozes', async () => {
   await see('Snoozed: 1 hour.')
 })
 await scene('⌘J opens the next thing blocked on you from any place, ⌥↓ and ⌥↑ the ones beside it', async () => {
+  await goWork()
+  const top = await page.locator('.sf-inbox [data-row]:not([data-row^="project:"])').first().getAttribute('data-row')
   await go('/?at=activity')
   await page.getByRole('heading', { name: 'Activity' }).waitFor()
   // The count is there once the list is, and ⌘J opens from that list.
-  await page.locator('.sf-place-inbox').getByLabel(/blocked on you$/).waitFor()
-  // Opening a row can be what takes it off the Inbox, so the first one is read before.
-  const shown = (await (await fetch(`${BASE}/api/inbox`)).json()).blocked[0]
+  await page.locator('.sf-place-work').getByLabel(/blocked on you$/).waitFor()
+  // Opening a row can be what takes it off Work, so the first one is read before.
+  const shown = (await (await fetch(`${BASE}/api/inbox`)).json()).blocked.find((row) => row.key === top)
   const left = async (from) => {
     await page.waitForURL((url) => url.href !== from)
     await page.waitForLoadState('networkidle').catch(() => undefined)
@@ -56,13 +58,13 @@ await scene('⌘J opens the next thing blocked on you from any place, ⌥↓ and
   ok((await move('Alt+ArrowUp')) === second, '⌥↑ did not go back')
 })
 await scene('⌘[ and ⌘] go back and forward, ⌘K and ⌘N open their sheets, ⌘B the sidebar', async () => {
-  await go('/?at=inbox')
-  await page.getByRole('link', { name: /^Work/ }).click()
-  await page.getByRole('heading', { name: 'Work' }).waitFor()
+  await goWork()
+  await page.getByRole('link', { name: /^Activity/ }).click()
+  await page.getByRole('heading', { name: 'Activity' }).waitFor()
   await press('Meta+BracketLeft')
-  await page.getByRole('heading', { name: 'Inbox' }).waitFor()
-  await press('Meta+BracketRight')
   await page.getByRole('heading', { name: 'Work' }).waitFor()
+  await press('Meta+BracketRight')
+  await page.getByRole('heading', { name: 'Activity' }).waitFor()
   await press('Meta+KeyK')
   await page.getByRole('combobox').waitFor()
   await press('Escape')
@@ -143,7 +145,7 @@ await scene('⌘Z takes back a viewed step, r reads the PR again', async () => {
 await scene('Every shortcut can be changed, and the new keys work at once', async () => {
   await go('/?at=settings&section=keyboard')
   await see('Click a key to record a new one')
-  for (const name of ['Next step', 'Previous step', 'Full screen', 'Full screen, second shortcut', 'Leave full screen', 'Next step in full screen', 'Previous step in full screen', 'Reload the PR', 'Step history: back', 'Step history: forward', 'Undo viewed', 'Comment on the line under the mouse', 'Ask Claude about the line under the mouse', 'Collapse or show all conversations', 'Sidebar', 'Files and steps side panel', 'Open anything', 'New…', 'Focus mode', 'Page back', 'Page forward', 'Inbox: next row', 'Inbox: previous row', 'Next thing that needs you', 'Next Inbox item', 'Previous Inbox item', 'Done with this item', 'Snooze this item for an hour', 'Find on the page', 'Next match', 'Previous match', 'Add to review, save or send', 'Ask'])
+  for (const name of ['Next step', 'Previous step', 'Full screen', 'Full screen, second shortcut', 'Leave full screen', 'Next step in full screen', 'Previous step in full screen', 'Reload the PR', 'Step history: back', 'Step history: forward', 'Undo viewed', 'Comment on the line under the mouse', 'Ask Claude about the line under the mouse', 'Collapse or show all conversations', 'Sidebar', 'Files and steps side panel', 'Open anything', 'New…', 'Focus mode', 'Page back', 'Page forward', 'Work: next row', 'Inbox: previous row', 'Next thing that needs you', 'Next Inbox item', 'Previous Inbox item', 'Done with this item', 'Snooze this item for an hour', 'Find on the page', 'Next match', 'Previous match', 'Add to review, save or send', 'Ask'])
     ok((await page.locator(`button[aria-label^="Change ${name}, now "]`).count()) === 1, `"${name}" has no key button`)
   await page.locator('button[aria-label^="Change Sidebar, now "]').click()
   await press('Alt+KeyP')

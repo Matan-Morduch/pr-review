@@ -45,7 +45,7 @@ const WhichOnes = ({ useMine, keepServer }: { useMine: () => Promise<boolean>; k
   </div>
 )
 
-const leave = () => (canGoBack() ? window.history.back() : go(placeLink('inbox')))
+const leave = () => (canGoBack() ? window.history.back() : go(placeLink('work')))
 
 export const SettingsPage = ({ section }: { section: string }) => {
   const shared = useSharedSettings()

@@ -5,7 +5,7 @@ import { startFlow } from './scene.mjs'
 
 answers([{ match: '^Restack these stacked PR branches', delayMs: 1500, text: json('Done.', { results: [{ pr: 14738, status: 'conflict', note: 'S3 renamed returnInvoice', files: ['services/billing/return.go'], excerpt: '' }, { pr: 14739, status: 'not-reached', note: '' }] }) }])
 
-const { page, scene, see, go, api, finish } = await startFlow('projects')
+const { page, scene, see, go, goWork, api, finish } = await startFlow('projects')
 const stack = page.getByRole('region', { name: 'Stack' })
 const dialog = page.getByRole('dialog')
 const next = page.locator('.sf-next')
@@ -16,24 +16,20 @@ const filter = page.getByRole('searchbox', { name: 'Filter projects and PRs' })
 const same = (what, found, wanted) => {
   if (JSON.stringify(found) !== JSON.stringify(wanted)) throw new Error(`${what}: ${JSON.stringify(found)}, not ${JSON.stringify(wanted)}`)
 }
-const row = (text) => page.locator('[data-row]', { hasText: text }).first()
 
-await scene('Work › Projects: one row per project, yours on top', async () => {
-  await go('/?at=work')
-  await page.getByRole('button', { name: 'Projects', exact: true }).click()
-  await row('ANCR-5737').waitFor()
-  const first = await page.locator('[data-row]').first().innerText()
-  if (!/ANCR-8725[\s\S]*You/.test(first)) throw new Error(`first row: ${first}`)
+await scene('the old Projects list is Work: one line per project, with what it needs', async () => {
+  await go('/?at=work&view=projects')
+  const heads = page.locator('.sf-board-head')
+  await heads.filter({ hasText: 'ANCR-5737' }).waitFor()
+  same('lines of ANCR-5737', await heads.filter({ hasText: 'ANCR-5737' }).count(), 1)
+  await see(/blocks \d+ part/, heads.first())
 })
-await scene('the colour bar says the stack in words too', async () => {
-  const bar = await row('ANCR-5737').locator('.sf-prbar').getAttribute('aria-label')
-  if (!/1 merged/.test(bar ?? '')) throw new Error(`bar: ${bar}`)
-})
-await scene('waiting on others, and finished projects fold', async () => {
-  await see(/Waiting on others · 1/)
-  await see('1 finished')
-  await page.getByRole('button', { name: 'Show', exact: true }).click()
+await scene('waiting on others, and finished projects are one click away', async () => {
+  await see(/Waiting on others · \d/)
+  await page.getByRole('button', { name: 'Show finished' }).click()
   await see(/ANCR-7001/)
+  await page.getByRole('button', { name: 'Show open work' }).click()
+  await see(/^Needs you/)
 })
 await scene('New… › Feature › I already work on it', async () => {
   await page.getByRole('button', { name: 'New…' }).click()
@@ -64,8 +60,8 @@ await scene('a big stack stays short: each ticket folds its own PRs, done ones s
   await see(/Tracked from 48 PRs/)
   await see(/no Understand run/)
 })
-await scene('the sidebar names every project, and its numbers are the ones of the Inbox', async () => {
-  await go('/?at=inbox')
+await scene('the sidebar names every project, and its numbers are the ones of Work', async () => {
+  await goWork()
   await see('Return an ad-hoc invoice', sideRow('ANCR-5737'))
   await sideRow('ANCR-5737').locator('[title*="1/7 merged"]').first().waitFor()
   await sideRow('ANCR-8052').locator('[title*="46/48 merged"]').first().waitFor()
@@ -77,7 +73,7 @@ await scene('the sidebar names every project, and its numbers are the ones of th
   const badges = await side.getByRole('link', { name: /^\d+ blocked on you/ }).allInnerTexts()
   const header = Number(/(\d+) blocked on you/.exec(await page.locator('.sf-main').innerText())?.[1])
   same('the badges of the projects and the rows without a project', badges.reduce((sum, text) => sum + Number(text), 0) + inbox.blocked.filter((one) => one.project === null).length, header)
-  same('the number beside Inbox', Number(await page.locator('.sf-place-inbox .sf-count').innerText()), header)
+  same('the number beside Work', Number(await page.locator('.sf-place-work .sf-count').innerText()), header)
   same('the tab title', Number(/^\((\d+)\)/.exec(await page.title())?.[1]), header)
   for (const project of projects) {
     const blocked = inbox.blocked.filter((one) => one.project === project.ticket).length
@@ -151,7 +147,7 @@ await scene('the projects on a phone, on a place and on a pull request', async (
   await page.setViewportSize({ width: 390, height: 844 })
   await page.getByRole('button', { name: 'Projects', exact: true }).click()
   await see('Return an ad-hoc invoice', side)
-  await go('/?at=inbox')
+  await goWork()
   await page.getByRole('button', { name: 'Places' }).click()
   await side.waitFor()
   await page.mouse.click(380, 500)
@@ -191,7 +187,7 @@ await scene('40 projects: 12 and Show all, and a tree of 48 PRs opens in under 1
   same('rows', await side.locator('[data-project]').count(), 12)
   await page.unroute('**/api/hub*')
   await page.unroute('**/api/desk*')
-  await go('/?at=inbox')
+  await goWork()
   await sideRow('ANCR-5737').waitFor()
 })
 await scene('the same tree on the project: status, size, one button per row', async () => {
@@ -250,7 +246,7 @@ await scene('never two writers in one checkout, and a conflict comes to the Inbo
   await see(/Updating the stack in the session of|Finished, not all of it/, dialog)
   await dialog.getByRole('button', { name: 'Close' }).click()
   await dialog.waitFor({ state: 'hidden' })
-  await go('/?at=inbox')
+  await goWork()
   await page.locator('[data-row]', { hasText: 'Update stopped · #14738' }).waitFor({ timeout: 30_000 })
 })
 await scene('Work › Pull requests, and a loose PR joins a project', async () => {
@@ -271,7 +267,7 @@ await scene('teammates that wait for your review', async () => {
   await see(/#14810/)
 })
 await scene('a herdr session that stops to ask is blocked on you in the Inbox', async () => {
-  await go('/?at=inbox')
+  await goWork()
   const session = page.locator('[data-row]', { hasText: 'Waiting in herdr · S4 of Return an ad-hoc invoice on dev-vm' })
   await see(/Keep the return button on cancelled invoices/, session)
   await session.getByText('Answer', { exact: true }).waitFor()

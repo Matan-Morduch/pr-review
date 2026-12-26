@@ -65,7 +65,7 @@ const LimitsSheet = ({ limits, save, onClose }: { limits: Limits; save: (change:
       <Row title="Limit Autopilot per day" detail={limited ? 'Reaching a limit pauses Autopilot until midnight' : 'No limit. Autopilot never pauses for runs or cost'} actions={<Switch on={limited} label="Limit Autopilot per day" onChange={setLimited} />} />
       {limited && (
         <>
-          <p className="sf-muted">For all projects together. Runs you start yourself do not count. Reaching either pauses Autopilot until midnight and tells you in the Inbox.</p>
+          <p className="sf-muted">For all projects together. Runs you start yourself do not count. Reaching either pauses Autopilot until midnight and tells you on Work.</p>
           <div className="sf-two">
             <Field label="Runs a day">
               <input type="number" min={1} step={1} value={runs} onChange={(event) => setRuns(event.target.value)} />

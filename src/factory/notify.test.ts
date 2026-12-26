@@ -58,9 +58,9 @@ describe('what the Mac menu bar tells', () => {
   it('tells nothing that was solved meanwhile', () => {
     expect(ask({ entered: [entered(one, 0.5)] })).toMatchObject({ count: 0, notice: null })
   })
-  it('bundles several into one that opens the Inbox', () => {
+  it('bundles several into one that opens Work', () => {
     const { notice } = ask({ blocked: [one, two, three, four], entered: [one, two, three, four].map((each) => entered(each, 0.5)) })
-    expect(notice).toEqual({ id: 'several', title: '4 things are blocked on you', body: 'Merge stopped · #1\nMerge stopped · #2\nMerge stopped · #3\nand 1 more', link: '?at=inbox' })
+    expect(notice).toEqual({ id: 'several', title: '4 things are blocked on you', body: 'Merge stopped · #1\nMerge stopped · #2\nMerge stopped · #3\nand 1 more', link: '?at=work' })
   })
   it('tells a subject once in ten minutes, whatever it needs', () => {
     const question = row(1, { key: 'question:1', title: 'Question from Claude · #1' })
@@ -85,7 +85,8 @@ describe('what the Mac menu bar tells', () => {
   })
   it('leaves out what you are looking at', () => {
     expect(ask({ blocked: [one, two], entered: [entered(one, 0.5), entered(two, 0.5)], viewing: '?pr=o/r%231&tab=claude' }).notice?.title).toBe('Merge stopped · #2')
-    expect(ask({ blocked: [one], entered: [entered(one, 0.5)], viewing: '?at=inbox' }).notice).toBeNull()
+    for (const viewing of ['?at=work', '?at=work&in=ANCR-1', '?at=inbox']) expect(ask({ blocked: [one], entered: [entered(one, 0.5)], viewing }).notice).toBeNull()
+    for (const viewing of ['?at=work&view=pulls', '?at=work&filter=archived', '?at=activity']) expect(ask({ blocked: [one], entered: [entered(one, 0.5)], viewing }).notice).not.toBeNull()
   })
 })
 

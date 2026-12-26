@@ -112,6 +112,7 @@ await scene('What does not interest you is archived, and can be put back', async
   await request.getByRole('button', { name: 'Not interested' }).click()
   await request.getByRole('button', { name: 'Put it back' }).waitFor()
   await go('/?at=work')
+  await page.getByRole('button', { name: /^Show: / }).click()
   await page.getByRole('button', { name: 'Archived', exact: true }).click()
   await page.getByRole('link', { name: /Show the return reason/ }).click()
   await request.getByRole('button', { name: 'Put it back' }).click()

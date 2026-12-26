@@ -4,7 +4,7 @@ import path from 'node:path'
 import { answers, json } from '../answers.mjs'
 import { startFlow } from './scene.mjs'
 
-const { page, scene, see, gone, go, api, tick, finish } = await startFlow('wrong')
+const { page, scene, see, gone, go, goWork, api, tick, finish } = await startFlow('wrong')
 const root = process.env.E2E_SANDBOX
 const FEATURE = 'ANCR-5737'
 const BUG = 'ANCR-9112'
@@ -120,7 +120,7 @@ await scene('A stack update hits a conflict and pushes nothing', async () => {
   await page.getByRole('button', { name: 'Update the stack…' }).first().click()
   await dialog.getByRole('button', { name: /^Update \d PRs/ }).click()
   await until('the Inbox knows', async () => (await api('/inbox')).blocked.some((blocked) => blocked.rule === 'update-stopped' && blocked.pr?.number === 14738))
-  await go('/?at=inbox')
+  await goWork()
   await row('Update stopped · #14738').getByRole('link', { name: 'Open', exact: true }).click()
   await page.waitForURL(/pr=/)
   await see('Update stopped · conflict')
@@ -179,7 +179,7 @@ await scene('A new bug brings a closed and archived feature back', async () => {
     world.tickets.push({ id: 'ANCR-9140', title: 'A note is gone after the client is renamed', state: 'Todo', labels: ['Bug'], creator: 'Quinn Tester', createdAt: ago(0.1), description: 'Started with #13001.' })
   })
   await tick('reopened')
-  await go('/?at=inbox')
+  await goWork()
   const back = page.locator('[data-row]', { hasText: /Reopened.*Client notes ANCR-7001/ }).first()
   await back.getByText(/ANCR-9140 points at #13001.*was closed 3 days ago/).waitFor()
   await back.getByRole('link', { name: 'Open' }).click()
@@ -226,7 +226,7 @@ await scene('Teammates count too', async () => {
     pr(14739).comments = [{ id: 2, author: 'dana-dev', body: 'Nice, shorter than before.', at: ago(0.2) }]
   })
   await api('/inbox/refresh', {})
-  await go('/?at=inbox')
+  await goWork()
   await see(/Changes requested by dana-dev · #14737/)
   await see(/The return should keep the original invoice number/)
   const { blocked, fresh } = await api('/inbox')

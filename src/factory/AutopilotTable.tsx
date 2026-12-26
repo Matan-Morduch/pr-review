@@ -67,7 +67,7 @@ export const LimitsSheet = ({ status, onSaved, onClose }: { status: AutopilotSta
       <Row title="Limit Autopilot per day" detail={limited ? 'Reaching a limit pauses Autopilot until midnight' : 'No limit. Autopilot never pauses for runs or cost'} actions={<Switch on={limited} label="Limit Autopilot per day" onChange={setLimited} />} />
       {limited && (
         <>
-          <div className="sf-muted">For runs Autopilot starts by itself. Build slices and runs you start do not count. Reaching either one pauses Autopilot until midnight and puts one item in your Inbox.</div>
+          <div className="sf-muted">For runs Autopilot starts by itself. Build slices and runs you start do not count. Reaching either one pauses Autopilot until midnight and puts one row on Work.</div>
           <div className="apt-fields">
             <label className="sf-field" htmlFor={`${id}-runs`}>
               Runs per day

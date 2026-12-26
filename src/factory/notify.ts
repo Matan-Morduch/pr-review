@@ -48,10 +48,13 @@ export const linkOf = (row: Target): string => row.primary.href ?? (row.pr ? prL
 
 const SUBJECTS = ['item', 'work', 'agent', 'project', 'merge', 'start'] as const
 
+// A tab that was open before the Inbox became part of Work still says "inbox".
+const isOnWork = (here: URLSearchParams) => here.get('at') === 'inbox' || (here.get('at') === 'work' && !here.has('view') && !here.has('check') && ['bug', null].includes(here.get('filter')))
+
 export const isLookingAt = (row: Target, viewing: string | null, defaultRepo = 'anchor-g/mono'): boolean => {
   if (viewing === null) return false
   const here = new URLSearchParams(viewing)
-  if (here.get('at') === 'inbox' || here.get('item') === row.item) return true
+  if (isOnWork(here) || here.get('item') === row.item) return true
   const pr = parsePrRef(here.get('pr') ?? '', defaultRepo)
   if (pr) return row.pr !== null && row.pr.number === pr.number && row.pr.repo.toLowerCase() === `${pr.owner}/${pr.repo}`.toLowerCase()
   const there = new URLSearchParams(linkOf(row))
@@ -87,7 +90,7 @@ const noticeOf = (rows: readonly InboxRow[]): Notice | null => {
     id: 'several',
     title: `${rows.length} things are blocked on you`,
     body: [...rows.slice(0, LINES).map((row) => row.title), ...(more > 0 ? [`and ${more} more`] : [])].join('\n'),
-    link: placeLink('inbox'),
+    link: placeLink('work'),
   }
 }
 

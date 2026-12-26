@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { DeskItem, DeskMarks } from '../hub/desk'
 import { blockedJobs, blockedMerges, blockedProjects, coveredNotice, deskFromInbox, inboxKeyOf, inInboxOrder, needsYouOf, onePerPage, onPage } from './inboxDesk'
 import { type InboxFacts, inboxOf, noFacts } from './inbox'
+import { rowsInOrder } from './work/board'
 
 const NOW = new Date('2026-12-13T12:00:00Z')
 const REPO = 'anchor-g/mono'
@@ -30,9 +31,10 @@ describe('the Desk shows the Inbox', () => {
 
   it('an item opened earlier is not listed twice', () => expect(desk([legacy(`pr:${REPO}#10`, 'parked')]).some((item) => item.key.startsWith('pr:'))).toBe(false))
 
-  it('the keys walk the rows in the order of the Inbox, and only those', () => {
+  it('the keys walk the rows in the order of the Work page, and only those', () => {
     const walked = inInboxOrder(desk([legacy('work:w-2', 'working')]).reverse(), inbox)
-    expect(walked.map((item) => inboxKeyOf(item.key))).toEqual([...inbox.blocked, ...inbox.fresh].map((row) => row.key))
+    expect(walked.map((item) => inboxKeyOf(item.key))).toEqual(rowsInOrder(inbox).map((row) => row.key))
+    expect(walked).toHaveLength(inbox.blocked.length + inbox.fresh.length)
   })
 
   it('two rows of one PR are one stop for the keyboard', () => {

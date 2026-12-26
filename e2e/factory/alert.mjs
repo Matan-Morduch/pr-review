@@ -9,7 +9,7 @@ answers([
   { match: 'Send it once, as a direct message', text: json('Sent.', { sent: 'https://sandbox.slack.com/archives/D1/p1700000000000999' }) },
   { match: 'Step: send the reply', text: json('Posted.', { sent: true }) },
 ])
-const { page, scene, see, go, api, tick, finish } = await startFlow('alert')
+const { page, scene, see, go, goWork, api, tick, finish } = await startFlow('alert')
 const next = page.locator('.sf-next')
 const dialog = page.getByRole('dialog')
 const timeline = page.getByRole('list', { name: 'Timeline' })
@@ -30,12 +30,10 @@ await scene('The app reads #production every hour, and an alert is a bug before 
   const alert = items.find((item) => item.id.startsWith('bug:alert:'))
   if (alert?.kind !== 'bug' || alert.ticket !== null) throw new Error('the alert is not a bug item without a ticket')
 })
-await scene('It waits in the Inbox under New for you, and you open it', async () => {
-  await go('/?at=inbox')
+await scene('It waits on Work under Other, and you open it', async () => {
+  await goWork()
   const row = page.locator('[data-row]', { hasText: 'Agreement PDF render failed' })
-  await see('New for you')
-  const more = page.getByRole('button', { name: 'Show', exact: true })
-  if (!(await row.isVisible())) await more.first().click()
+  await see(/^Other · /)
   await see('New bug from Slack', row)
   await see(/#production · no ticket yet/, row)
   await row.getByRole('link', { name: 'Open' }).click()

@@ -4,13 +4,8 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { startFlow } from './scene.mjs'
 
-const { page, scene, see, gone, go, api, tick, finish } = await startFlow('learn')
+const { page, scene, see, gone, go, goWork, api, tick, finish } = await startFlow('learn')
 const row = (text) => page.locator('[data-row]', { hasText: text }).first()
-const showAll = async () => {
-  await see('New for you')
-  const show = page.getByRole('button', { name: 'Show', exact: true })
-  if (await show.count()) await show.click()
-}
 const until = async (what, check) => {
   for (let tries = 0; tries < 40; tries += 1) {
     if (await check()) return
@@ -22,7 +17,7 @@ const PR = encodeURIComponent('anchor-g/mono#14737')
 const FRESH = encodeURIComponent('anchor-g/mono#14167')
 
 await scene('a PR reaches Ready to review only after green checks and a pre-review', async () => {
-  await go('/?at=inbox')
+  await goWork()
   await see(/checks green, pre-review passed/, row('#13839'))
   await row('#13839').getByText('Start review', { exact: true }).waitFor()
 })
@@ -32,7 +27,7 @@ await scene('a fresh session reads a PR first; meanwhile it is not in the Inbox'
   assert.equal((await api(`/pre-review?ref=${FRESH}`)).preReview.state, 'running')
   await until('the row leaving', async () => !JSON.stringify(await api('/inbox')).includes('Ready to review · #14167'))
   await until('the pre-review', async () => (await api(`/pre-review?ref=${FRESH}`)).preReview.state === 'passed')
-  await go('/?at=inbox')
+  await goWork()
   await see(/the pre-review found 2 things/, row('Ready to review · #14167'))
   const asked = process.env.E2E_SANDBOX && readFileSync(path.join(process.env.E2E_SANDBOX, 'outward.jsonl'), 'utf8').split('\n').filter((line) => line.includes('Pre-review of anchor-g/mono#14167'))
   if (asked) {
@@ -51,8 +46,7 @@ await scene('what it found is on the PR, one click adds it to your review', asyn
   await see(/1 request ready to send|Send review \(1\)/)
 })
 await scene("teammates' PRs that ask for your review come with their age", async () => {
-  await go('/?at=inbox')
-  await showAll()
+  await goWork()
   await see('2 days ago', row('Review requested by dana-dev · #14810'))
 })
 await scene('proven mechanical steps are folded, the rest is open with its tag', async () => {
@@ -64,8 +58,7 @@ await scene('proven mechanical steps are folded, the rest is open with its tag',
 })
 await scene('you asked for the same change three times: make it a rule?', async () => {
   await tick('rule-proposals')
-  await go('/?at=inbox')
-  await showAll()
+  await goWork()
   await see(/You asked 3 times for "Wrap errors with the invoice id" · #13838, #14734, #14737/)
 })
 await scene('Make it a rule opens a small PR to the review skill', async () => {
@@ -78,8 +71,7 @@ await scene('Make it a rule opens a small PR to the review skill', async () => {
 await scene('once a day one folded step is picked for you to check', async () => {
   await tick('fold-audit')
   await tick('fold-audit')
-  await go('/?at=inbox')
-  await showAll()
+  await goWork()
   await row('Check one folded step · #14737').getByText('Check', { exact: true }).click()
   await see('Was this really mechanical?')
   await page.locator('.fold-file').first().waitFor()
@@ -88,8 +80,8 @@ let hidden = ''
 await scene('It hid logic: that kind of fold stops', async () => {
   hidden = (await api('/fold-audit')).audit.kind
   await page.getByRole('button', { name: 'It hid logic' }).click()
-  await see('Blocked on you · most blocking first')
-  await showAll()
+  await see(/^Needs you · /)
+  await goWork()
   await gone(/Check one folded step/)
   const { steps, stopped } = await api(`/review-steps?ref=${PR}`)
   assert.ok(stopped[hidden])

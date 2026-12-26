@@ -77,15 +77,16 @@ export interface RowProps {
   actions?: ReactNode
   selected?: boolean
   id?: string
+  className?: string
 }
 
 const textOf = (node: ReactNode) => (typeof node === 'string' ? node : undefined)
 
-export const Row = ({ tone, lead, title, full = textOf(title), href, pill, detail, more, why, actions, selected, id }: RowProps) => {
+export const Row = ({ tone, lead, title, full = textOf(title), href, pill, detail, more, why, actions, selected, id, className }: RowProps) => {
   const [open, setOpen] = useState(false)
   const hasMore = more !== undefined && (more.trim() !== textOf(detail)?.trim() || full !== textOf(title))
   return (
-    <li className={['sf-row', selected ? 'selected' : '', open ? 'sf-open' : ''].filter(Boolean).join(' ')} data-row={id}>
+    <li className={['sf-row', className, selected ? 'selected' : '', open ? 'sf-open' : ''].filter(Boolean).join(' ')} data-row={id}>
       {lead ?? (tone ? <Mark tone={tone} /> : <span className="sf-no-lead" />)}
       <div>
         <div className="sf-row-head">

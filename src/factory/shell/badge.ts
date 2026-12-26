@@ -13,15 +13,15 @@ export interface BadgeLine {
 
 const FAILURES = new Set<InboxRow['rule']>(['failed-step', 'failed-check'])
 
-const inboxOf = (ticket: string) => placeLink('inbox', { [FILTER_PARAM]: ticket })
+const workOf = (ticket: string) => placeLink('work', { [FILTER_PARAM]: ticket })
 
-// The sidebar only ever opens: a row's request is sent from the Inbox, where you see what it does.
+// The sidebar only ever opens: a row's request is sent from Work, where you see what it does.
 const openOf = ({ primary }: CountedRow, ticket: string): BadgeLine['open'] =>
-  !primary.href ? { label: 'Show in the Inbox', href: inboxOf(ticket) } : { label: primary.kind === 'request' ? 'Open' : primary.label, href: primary.href }
+  !primary.href ? { label: 'Show on Work', href: workOf(ticket) } : { label: primary.kind === 'request' ? 'Open' : primary.label, href: primary.href }
 
 export const badgeLines = (blocked: readonly CountedRow[], ticket: string): BadgeLine[] =>
   blocked
     .filter((row) => row.project === ticket)
     .map((row) => ({ key: row.key, title: row.title, open: openOf(row, ticket), dismiss: row.mutable && FAILURES.has(row.rule) ? { key: row.key, signature: row.signature } : null }))
 
-export const badgeHref = (lines: readonly BadgeLine[], ticket: string): string => (lines.length === 1 ? lines[0].open.href : inboxOf(ticket))
+export const badgeHref = (lines: readonly BadgeLine[], ticket: string): string => (lines.length === 1 ? lines[0].open.href : workOf(ticket))

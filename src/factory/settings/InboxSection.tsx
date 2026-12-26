@@ -15,7 +15,7 @@ export const InboxSection = ({ values }: { values: SharedSettings }) => {
     <>
       <Label>Muted subjects</Label>
       {!data && (error ? <Trouble title="The muted subjects could not be read." error={error} /> : <Loading />)}
-      {data && data.muted.length === 0 && <Empty title="Nothing is muted">Mute a subject from its row in the Inbox. It waits here until you bring it back.</Empty>}
+      {data && data.muted.length === 0 && <Empty title="Nothing is muted">Mute a subject from its row on Work. It waits here until you bring it back.</Empty>}
       {data && data.muted.length > 0 && (
         <Group label="Muted subjects">
           {data.muted.map(({ item, name, since }) => (

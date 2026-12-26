@@ -21,7 +21,7 @@ answers([
   { match: '"specDir"', text: json('Spec is written. 3 points are open.', { specDir: 'specs/9301', questions: [question('q1', 'Who can waive a late fee?', ['Admins only', 'Any seller on the account'], '1'), question('q2', 'Waive in bulk from the invoice list?', ['Yes, up to 100 at once', 'No, one at a time'], '1'), question('q3', 'Email the client when a fee is waived?', ['Yes, a short notice', 'No email'], '2')] }) },
 ])
 
-const { page, scene, see, go, api, tick, finish } = await startFlow('feature')
+const { page, scene, see, go, goWork, api, tick, finish } = await startFlow('feature')
 const next = page.locator('.sf-next')
 const dialog = page.getByRole('dialog')
 const review = page.getByRole('region', { name: 'Plan review' })
@@ -72,7 +72,7 @@ await scene('Every open point becomes a decision card with a recommended answer'
   await card.getByRole('radio', { name: /My own answer/ }).waitFor()
 })
 await scene('The cards wait in the Inbox, blocked on you', async () => {
-  await go('/?at=inbox')
+  await goWork()
   const row = page.locator('[data-row]', { hasText: /Questions from Claude.*Resend all overdue invoices ANCR-9301/ })
   await see('Who can waive a late fee? and 2 more', row)
   await see(/blocks the build/, row)
@@ -186,7 +186,7 @@ await scene('S1 is pushed: the Inbox asks before S2, S3 and S4 start', async () 
   slicesProject = card.project
   const { started } = (await api(`/work/item?id=${(await api(`/item?id=${item}`)).item.workId}`)).launch
   if (started.length !== 1) throw new Error(`${started.join(', ')} started without your yes`)
-  await go('/?at=inbox')
+  await goWork()
   await see(asked)
 })
 await scene('You press Start, so S2, S3 and S4 start together on three machines', async () => {

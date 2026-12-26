@@ -56,9 +56,7 @@ const bare = (title) => title.replace(/^S\d+ /, '').replace(/\s*\[[A-Z]+-\d+\]$/
 
 // name: [address, what has to be on the page, how many of it, words that have to be there too]
 const PAGES = {
-  inbox: ['/?at=inbox', '.sf-main .sf-row', 20],
-  'work items': ['/?at=work&view=items', '.sf-main .sf-row', 20],
-  'work projects': ['/?at=work&view=projects', '.sf-main .sf-row', 20],
+  work: ['/?at=work', '.sf-main .sf-row', 20],
   'work pull requests': ['/?at=work&view=pulls', '.sf-main a[href*="pr="]', 20],
   'work tickets': ['/?at=work&view=tickets', '.sf-main .sf-row', 5],
   'activity now': ['/?at=activity&view=now', '.sf-main .sf-row', 5],
@@ -148,7 +146,7 @@ const browserErrors = (errors) => errors.filter((error) => !/Failed to load reso
 if (server && !only) {
   // The first page after a start also waits for the first answer of every machine. It is told, not judged.
   const { page, close } = await open()
-  console.log(`The first page after the start (the Inbox) took ${await visit('inbox', page, 'cold')} ms`)
+  console.log(`The first page after the start (Work) took ${await visit('work', page, 'cold')} ms`)
   await close()
 }
 for (const name of Object.keys(PAGES).filter((entry) => !only || only.some((word) => entry.includes(word)))) {
@@ -159,7 +157,7 @@ for (const name of Object.keys(PAGES).filter((entry) => !only || only.some((word
   await page.waitForTimeout(400)
   await shot(`speed-${name.replace(/\W+/g, '-')}`)
   const warm = await visit(name, page, 'warm')
-  if (name === 'inbox') {
+  if (name === 'work') {
     await openTree(page)
     await shot('speed-sidebar')
   }
@@ -167,7 +165,7 @@ for (const name of Object.keys(PAGES).filter((entry) => !only || only.some((word
   await close()
 }
 if (later)
-  for (const name of ['inbox', 'work projects', Object.keys(PAGES).find((entry) => entry.startsWith('project with')), 'large PR']) {
+  for (const name of ['work', Object.keys(PAGES).find((entry) => entry.startsWith('project with')), 'large PR']) {
     await new Promise((resolve) => setTimeout(resolve, 62_000))
     const { page, close } = await open()
     watchApi(page, `${name}, later`)

@@ -7,10 +7,10 @@ import { openNew } from '../new/openNew'
 import { placeLink } from '../shell/routes'
 import { Btn, Group, Label, LinkBtn, NextLine, Pill, Row } from '../ui/kit'
 
-// Only links are followed here: what sends something stays on the Inbox, where it is said what it does.
+// Only links are followed here: what sends something stays on Work, where it is said what it does.
 const ActionLink = ({ action, inbox, look }: { action: InboxAction; inbox: string; look?: 'primary' }) => (
   <LinkBtn look={look} href={action.kind === 'open' && action.href ? action.href : inbox}>
-    {action.kind === 'open' && action.href ? action.label : 'Open in the Inbox'}
+    {action.kind === 'open' && action.href ? action.label : 'Open on Work'}
   </LinkBtn>
 )
 
@@ -31,7 +31,7 @@ const Rows = ({ label, rows, inbox }: { label: string; rows: InboxRow[]; inbox: 
 export const InboxProjectPage = ({ project }: { project: InboxProject }) => {
   const { nameOf } = useNames()
   const { ticket, next } = project
-  const inbox = placeLink('inbox', { [FILTER_PARAM]: ticket })
+  const inbox = placeLink('work', { [FILTER_PARAM]: ticket })
   return (
     <div className="sf-item">
       <div className="sf-item-main">

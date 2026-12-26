@@ -3,7 +3,7 @@ import type { InboxRow } from '../inboxTypes'
 import { badgeHref, badgeLines } from './badge'
 
 const row = (key: string, extra: Partial<InboxRow> = {}): InboxRow => ({ key, project: 'ANCR-1', title: `Ready to review · #${key}`, rule: 'review', primary: { label: 'Start review', kind: 'open', href: `?pr=${key}` }, mutable: true, signature: `sig-${key}`, ...extra }) as InboxRow
-const INBOX = '?at=inbox&in=ANCR-1'
+const INBOX = '?at=work&in=ANCR-1'
 
 describe('the count beside a project', () => {
   it('lists the rows it counts, each with the way to open it', () => {
@@ -18,7 +18,7 @@ describe('the count beside a project', () => {
     const [fix] = badgeLines([row('c1', { rule: 'failed-check', primary: { label: 'Fix again (try 2 of 3)', kind: 'request', href: '?project=ANCR-1&ticket=ANCR-9', request: { method: 'POST', path: '/api/jobs' } } })], 'ANCR-1')
     expect(fix.open).toEqual({ label: 'Open', href: '?project=ANCR-1&ticket=ANCR-9' })
     const [nowhere] = badgeLines([row('b1', { rule: 'budget', primary: { label: 'Raise', kind: 'request', request: { method: 'POST', path: '/api/budget' } } })], 'ANCR-1')
-    expect(nowhere.open).toEqual({ label: 'Show in the Inbox', href: INBOX })
+    expect(nowhere.open).toEqual({ label: 'Show on Work', href: INBOX })
   })
 
   it('a failure can be dismissed from the list, a review or a question cannot', () => {
@@ -26,7 +26,7 @@ describe('the count beside a project', () => {
     expect([failed.dismiss, check.dismiss, stopped.dismiss, review.dismiss]).toEqual([{ key: 'f', signature: 'sig-f' }, { key: 'c', signature: 'sig-c' }, null, null])
   })
 
-  it('a count of one opens that row; more open them in the Inbox', () => {
+  it('a count of one opens that row; more open them on Work', () => {
     expect(badgeHref(badgeLines([row('10')], 'ANCR-1'), 'ANCR-1')).toBe('?pr=10')
     expect(badgeHref(badgeLines([row('10'), row('11')], 'ANCR-1'), 'ANCR-1')).toBe(INBOX)
     expect(badgeHref([], 'ANCR-1')).toBe(INBOX)

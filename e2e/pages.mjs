@@ -3,7 +3,7 @@
 import { BASE, open, SHOTS } from './browser.mjs'
 
 const PAGES = {
-  inbox: '/?at=inbox', work: '/?at=work', activity: '/?at=activity', settings: '/?at=settings', item: '/?item=feature:ANCR-5737',
+  work: '/?at=work', activity: '/?at=activity', settings: '/?at=settings', item: '/?item=feature:ANCR-5737',
   hub: '/', project: '/?project=ANCR-5737', 'project-48': '/?project=ANCR-8052', pr: '/?pr=14737', 'pr-plain': '/?pr=14738', 'pr-stopped': '/?pr=14166', today: '/?today=1', prs: '/?prs=1', agents: '/?agents=1', queue: '/?merge=1',
   'work-item': '/?work=w-aaaa00005737', 'work-idea': '/?work=w-aaaa00000d1e', 'work-alert': '/?work=w-aaaa000a1e27', 'work-task': '/?work=w-aaaa00007a5c', start: '/?start=1', new: '/?new=ticket', improve: '/?improve=1',
 }

@@ -1,6 +1,6 @@
 import { startFlow } from './scene.mjs'
 
-const { page, scene, see, gone, go, api, tick, finish } = await startFlow('autopilot')
+const { page, scene, see, gone, go, goWork, api, tick, finish } = await startFlow('autopilot')
 const table = page.getByRole('region', { name: 'Autopilot of ANCR-5737' })
 const row = (name) => page.getByRole('group', { name, exact: true })
 const pressed = async (name, level) => {
@@ -70,7 +70,7 @@ await scene('The new limit shows in the table', async () => {
 })
 
 await scene('Ask me arrives in the Inbox as one click, batched: Create 3 tickets', async () => {
-  await go('/?at=inbox')
+  await goWork()
   await page.getByRole('button', { name: 'Create 3 tickets', exact: true }).waitFor()
 })
 
@@ -104,7 +104,7 @@ await scene('Resume turns it back on', async () => {
 await scene('Reaching the cap pauses it and puts one item in the Inbox', async () => {
   await api('/autopilot', { limits: { runsPerDay: 1 } }, 'PUT')
   await until('the Inbox knows', async () => (await api('/inbox')).blocked.some((entry) => entry.rule === 'budget'))
-  await go('/?at=inbox')
+  await goWork()
   await see(/Budget reached · Autopilot paused/)
 })
 
