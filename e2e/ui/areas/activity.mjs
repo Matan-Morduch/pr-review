@@ -15,7 +15,7 @@ export const states = [
     act: async (page) => page.getByRole('button', { name: 'All numbers' }).click(),
     checks: { edges: [{ of: '.sf-page > *' }, { of: '.sf-group[aria-label="Measures"] .act-value', side: 'right' }, { of: '.sf-group[aria-label="By tag"] .act-value', side: 'right', optional: true }] },
   },
-  { name: 'activity-run', page: 'activity-now', act: openRun, checks: { edges: { of: '.sf-sheet > h2, .sf-sheet-body > *' } } },
+  { name: 'activity-run', page: 'activity-history', act: openRun, checks: { edges: { of: '.sf-sheet > h2, .sf-sheet-body > *' } } },
   {
     name: 'activity-log-empty',
     page: 'activity-history',
