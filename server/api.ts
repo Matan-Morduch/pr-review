@@ -3,6 +3,9 @@ import { attachPr } from './attachedPrs.ts'
 import { costsRoute } from './costs.ts'
 import { events, eventsRoute } from './events.ts'
 import { placeNewLines } from './placeOrder.ts'
+import { prepareWith } from './prepareNext.ts'
+import { prepareReview } from './prepareReview.ts'
+import { pickSession } from '../src/review/sessionPick.ts'
 import { placeLandedCommits } from './landedCommits.ts'
 import { isPaused, noteRun } from './autopilot.ts'
 import { mayPlace, withOrderUndone } from '../src/review/orderUndo.ts'
@@ -24,7 +27,7 @@ import { changePlanReview } from './planReview.ts'
 import { inboxRoute, loadOpenPrs } from './inbox.ts'
 import { actingAs } from './actor.ts'
 import { notifications } from './notifications.ts'
-import { settingsRoute } from './settings.ts'
+import { loadSettings, settingsRoute } from './settings.ts'
 import { deployRoute } from './deploy.ts'
 import { missedTimers } from '../src/factory/watchdog.ts'
 import { activityRoute } from './activity.ts'
@@ -45,7 +48,7 @@ import { createPrGithub, keyOfPr, refOfKey } from './prGithub.ts'
 import { giveStepDeps, judgeSteps, reviewStepsRoute } from './reviewSteps.ts'
 import { keepSentRules, orderRulesRoute, skillForOrder, typesFirstText } from './orderRules.ts'
 import { orderTryRoute } from './orderTry.ts'
-import { afterPreReviewRun, isPreReviewFollowUp, preReviewRoute } from './preReview.ts'
+import { afterPreReviewRun, isPreReviewFollowUp, preReviewFacts, preReviewRoute } from './preReview.ts'
 import { foldAuditRoute } from './foldAudit.ts'
 import { afterRule, isRuleFollowUp, ruleProposalsRoute } from './ruleProposals.ts'
 import { reviewNumbersRoute, withReviewNumbers } from './reviewNumbers.ts'
@@ -622,6 +625,28 @@ const placeFor = (ref: PrRef) =>
     startRun: (request) => startOrderRun(ref, request, 'place'),
     recordOrder: upsertOrderEntry,
   })
+
+const prepareFor = (ref: PrRef, sha: string, stackedBranches: string[]) =>
+  prepareReview(sha, {
+    reviewFile: reviewFile(ref),
+    label: formatPrRef(ref),
+    isBusy: () => currentRun(keyOf(ref))?.status === 'running',
+    serialized,
+    loadPr: async () => {
+      const loaded = await loadPr(ref)
+      return { ...loaded.pr, files: loaded.files, viewed: loaded.viewed }
+    },
+    orderedShas: async () => (await readOrderLog()).flatMap((entry) => (entry.pr === formatPrRef(ref) && typeof entry.headSha === 'string' ? [entry.headSha] : [])),
+    pick: async (branch) => pickSession(await listTargets(`${ref.owner}/${ref.repo}`, branch, hostOfPr(ref))),
+    startSession: async (branch) => (await startPrSession(ref, { branch }, sessionDeps(forkPrFromLead))).target,
+    pinMachine: () => pinPrMachine(ref),
+    typesFirst: async () => (await loadSettings()).values.typesFirst,
+    readSkill: async (typesFirst) => ({ text: await readSkill(), typesFirst: typesFirst ? await typesFirstText() : null }),
+    stackedBranches: async () => stackedBranches,
+    startRun: (request) => startOrderRun(ref, request, null),
+    recordOrder: upsertOrderEntry,
+  })
+prepareWith({ prepare: prepareFor, gates: preReviewFacts })
 
 // Commits that land while the page is closed. The hub already knows every head, so this asks GitHub nothing by itself.
 const FIRST_WAIT_S = 30 * 60
