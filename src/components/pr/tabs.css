@@ -29,7 +29,7 @@
 .history-table.history-table thead th { border-top: 0; padding-top: 0; }
 .history-table.history-table tbody tr:last-child td { padding-bottom: 0; }
 .history-table.history-table :is(th, td):last-child { padding-right: 0; }
-.history-table :is(td:first-child, td:last-child, .history-took) { white-space: nowrap; }
+.history-table :is(th, td:first-child, td:last-child, .history-took) { white-space: nowrap; }
 .history-table .history-reason { min-width: 120px; }
 .history-stalled { color: var(--orange); }
 

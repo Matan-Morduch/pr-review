@@ -229,7 +229,7 @@ export const useReview = ({ data, parsed, viewedRef, reload, prFresh, stackedBra
       pendingRef.current.push(change)
       saveQueue.current = saveQueue.current
         .then(() => persist(refKey))
-        .catch((failure: unknown) => setError(`Review not saved: ${message(failure)}`))
+        .catch((failure: unknown) => setError(`Your last change is not saved yet. Keep this page open: it is saved with your next change. (${message(failure)})`))
     },
     [refKey, persist],
   )
