@@ -16,7 +16,7 @@ const item = (id: string, over: Partial<WorkItemView> = {}, who: WorkItemView['n
   machine: null,
   source: null,
   stage: 'review',
-  track: STAGES.map((stage) => ({ stage, label: STAGE_LABEL[stage], count: 0, state: stage === 'review' ? 'current' : 'todo' })),
+  track: STAGES.map((stage) => ({ stage, label: STAGE_LABEL[stage], state: stage === 'review' ? 'current' : 'todo' })),
   next: { who, tone, text: '', sub: '', action: null, more: [] },
   bar: [],
   prCount: 0,
@@ -49,10 +49,9 @@ describe('the Work list', () => {
     expect(readFilters('["bug","nope"]')).toEqual(['bug'])
     expect(readFilters('x')).toEqual([])
   })
-  it('says the counts per stage, or the stage itself', () => {
-    const track = item('x').track.map((step) => (step.stage === 'review' ? { ...step, count: 4 } : step.stage === 'ship' ? { ...step, count: 1 } : step))
-    expect(stageLine(item('x', { track }))).toBe('Review 4 · Ship 1')
+  it('says the phase in one word, without numbers', () => {
     expect(stageLine(item('x'))).toBe('Review')
+    expect(stageLine(item('x', { track: [] }))).toBe('Finished')
   })
 })
 

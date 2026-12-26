@@ -134,7 +134,7 @@ export const createSettingsSync = (deps: SyncDeps) => {
       linkNow()
       publish()
     },
-    // An old page's change goes to the server only once this browser shares its settings.
+    // A change goes to the server only once this browser shares its settings.
     changePrefs: (edit: (prefs: Prefs) => Prefs): Promise<boolean> => (link === 'linked' || (link === 'unknown' && deps.linkedBefore()) ? change((values) => ({ ...values, ...edit(prefsOf(values)) })) : Promise.resolve(true)),
     state: () => state,
     subscribe: (listener: () => void) => {

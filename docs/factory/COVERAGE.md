@@ -133,9 +133,9 @@ The seeded sandbox has a machine that stops answering, a stopped stack update an
 
 | Feature | Instead |
 |---|---|
-| Focus mode (and ⇧⌘F) | The Inbox. The key still works on the old pages, and Settings says so |
+| Focus mode (and ⇧⌘F) | The Inbox |
 | The bell | The Inbox. The app's own notices (secure address, machine login, updates on homebox, settings not saved) had no place: now on top of the Inbox (**built**, by hand) |
-| The classic project page | The item page. ⋯ › Open the old page |
+| The classic project page | The item page |
 | "Not on your hub yet" | A ticket the app does not know offers Start it… and Track it… (**built**, kept small) |
 | FixTracker as a panel | The bug's own page and timeline |
 
@@ -206,10 +206,10 @@ All shortcuts are listed in Settings › Keyboard and each has a button to chang
 | ⌘J, ⌥↓ ⌥↑ | Anywhere; now in the order of the Inbox (**fixed**) | kept keys | ok |
 | ⌘K, ⌘N, ⌘[ ⌘] | Anywhere | kept keys | ok |
 | ⌘B | Sidebar (**built**); the projects over the page on a pull request | kept keys, flow projects | ok |
-| ⇧⌘F Focus mode | Old pages only | as the design says | cut |
+| ⇧⌘F Focus mode | Gone with the old pages | as the design says | cut |
 
 ⌘↵ and ⇧⌘↵ were fixed keys in the new chat and run sheet; they now follow Settings (**fixed**).
 
 ## The old pages
 
-`node e2e/factory/run.mjs --kept old` opens 16 old addresses with `?old=1`, works in three of them and follows a link to the new places. Fixed on the way: the project page of a feature with a lead, and the kind switch of New work, dropped `?old=1` and so landed on the new page.
+Removed on 26 Dec 2026, with Focus mode. Their addresses still lead to the new places (`src/factory/shell/redirects.ts`); an `old=1` in front of one means nothing any more.

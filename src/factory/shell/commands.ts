@@ -24,7 +24,7 @@ const SECTIONS: [string, string, string][] = [
   ['keyboard', 'Keys', 'keyboard shortcuts'],
 ]
 
-// What you could start by hand from the old pages, without looking for the page it lives on.
+// What you could start by hand, without looking for the page it lives on.
 export const commandsOf = (projects: readonly { ticket: string; title: string }[]): PaletteEntry[] => [
   { id: 'do-sync', title: 'Read GitHub and Linear again now', words: 'sync refresh reload', rank: 4, run: tell('The list is up to date.', () => refreshHub(true)) },
   { id: 'do-alerts', title: 'Read the alert channels now', words: 'slack production escalations', rank: 4, run: tell('Claude reads the alert channels. New ones show in the Inbox.', () => call('/work/alerts', {})) },

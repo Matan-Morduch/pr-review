@@ -100,12 +100,12 @@
 .file-body, .thread-snippet, .peek-body { --fs: calc(var(--fs-all) * var(--fs-code)); }
 .inline-comments, .row-threads, .section-comments, .claude-replies, .explain-box, .fields-box, .md-doc { --fs: calc(var(--fs-all) * var(--fs-comments)); }
 .console, .console-full, .claude-chat, .sf .sf-chat { --fs: calc(var(--fs-all) * var(--fs-console)); }
-.sidebar, .drawer, .sf.sf-side, .sf .sf-side { --fs: calc(var(--fs-all) * var(--fs-side)); }
+.sidebar, .sf.sf-side, .sf .sf-side { --fs: calc(var(--fs-all) * var(--fs-side)); }
 .sheet, .sf .sf-item-main, .sf-sheet { --fs: calc(var(--fs-all) * var(--fs-popup)); }
 
 /* Named again in every part, because a variable is worked out where it is set. */
 :root, .file-body, .thread-snippet, .peek-body, .inline-comments, .row-threads, .section-comments, .claude-replies, .explain-box, .fields-box, .md-doc,
-.console, .console-full, .claude-chat, .sf .sf-chat, .sidebar, .drawer, .sf.sf-side, .sf .sf-side, .sheet, .sf .sf-item-main, .sf-sheet {
+.console, .console-full, .claude-chat, .sf .sf-chat, .sidebar, .sf.sf-side, .sf .sf-side, .sheet, .sf .sf-item-main, .sf-sheet {
   --text-caption: calc(11px * var(--fs));
   --text-small: calc(12px * var(--fs));
   --text-body: calc(13px * var(--fs));

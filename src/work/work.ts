@@ -332,11 +332,6 @@ export const cleanLink = (raw: unknown): string | null => {
   }
 }
 
-export const startLinks = (added: readonly string[], typed: string, notes: string): string[] => {
-  const found = [...typed.split(/\s+/), ...(notes.match(/https?:\/\/[^\s<>()]+/g) ?? [])].map(cleanLink).filter((url): url is string => url !== null)
-  return [...new Set([...added, ...found])]
-}
-
 export const IDEA_OPENING = 'Here is my idea (in the notes above). Help me think it through: what do you see in the code, what should stay, what would you change, what is still open?'
 
 export const firstStep = (kind: WorkKind, { canvas, team, now }: { canvas: boolean; team: boolean; now: boolean }): { step: StepName } & Record<string, unknown> => {
