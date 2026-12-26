@@ -110,7 +110,7 @@ export const FLOWS: Flow[] = [
       'This can take a few minutes. You can close the page. The app tells you when the replies are ready.',
       'Press Read replies to see what Claude did for each comment.',
       'Then go back to the steps. Only the parts that changed need another look.',
-      'Happy with it? Open the menu, and choose Approve and merge when ready. The app merges it when its checks pass and its turn comes.',
+      'Happy with it? Open the menu, and choose Approve and merge. The app merges it when its checks pass and its turn comes.',
     ],
   },
   {

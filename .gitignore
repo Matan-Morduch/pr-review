@@ -3,3 +3,4 @@ dist
 data
 data.*
 .vitest
+tools/videos/out
