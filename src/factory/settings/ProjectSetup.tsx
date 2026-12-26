@@ -26,7 +26,7 @@ const MachineSheet = ({ project, save, onClose }: SheetProps) => {
   const [machine, setMachine] = useState('')
   return (
     <FormSheet title={`Machine of ${project.title || project.ticket}`} canSave={machine !== ''} onSave={() => save({ machine })} onClose={onClose}>
-      <Field label="Machine" note="Once chosen it stays, because its Claude sessions and its checkout live there.">
+      <Field label="Machine" note="You choose it once. Claude’s conversations and the folder of the project stay there.">
         <select value={machine} onChange={(event) => setMachine(event.target.value)}>
           <option value="">{machines.nameOf(null)} (the default)</option>
           {machines.machines.map((one) => (
@@ -120,7 +120,7 @@ export const ProjectSetup = ({ ticket }: { ticket: string }) => {
     <section className="sf-block" aria-label="Project setup">
       <Label>Project setup</Label>
       <Group label="Project setup">
-        <Row title="Machine" detail={project.machine ? `${machines.nameOf(project.machine)}. Fixed once chosen: its Claude sessions and its checkout are there.` : `${machines.nameOf(null)}, the default`} actions={!project.machine && change('machine', 'Choose', 'the machine')} />
+        <Row title="Machine" detail={project.machine ? `${machines.nameOf(project.machine)}. It stays this one: Claude’s conversations and the folder of the project are there.` : `${machines.nameOf(null)}, the default`} actions={!project.machine && change('machine', 'Choose', 'the machine')} />
         <Row title="Slack channels" detail={slackText(project)} actions={change('slack', project.readChannels.length > 0 || project.slackChannel ? 'Change' : 'Choose', 'the Slack channels')} />
         <Row title="Frontend bugs go to" detail={project.fullstack ? personName(project.fullstack) : 'Nobody yet'} actions={change('teammate', project.fullstack ? 'Change' : 'Choose', 'who gets the frontend bugs')} />
         <Row title="Tag" detail={project.area ? AREA_LABEL[project.area] : 'Automatic'} actions={change('area', 'Change', 'the tag')} />

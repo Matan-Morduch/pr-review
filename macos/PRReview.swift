@@ -98,7 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
       center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
     // Without this macOS slows the timer down while no window is open.
-    awake = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Watching what is blocked on you")
+    awake = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Watching what needs you")
     let timer = Timer(timeInterval: pollSeconds, repeats: true) { [weak self] _ in self?.poll() }
     RunLoop.main.add(timer, forMode: .common)
     pollTimer = timer
@@ -143,7 +143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
       item.target = action == nil ? nil : self
       item.representedObject = link
     }
-    let state = answer == nil ? "\(serverURL.host ?? "The server") does not answer" : count == 0 ? "Nothing is blocked on you" : "\(count) blocked on you"
+    let state = answer == nil ? "\(serverURL.host ?? "The server") does not answer" : count == 0 ? "Nothing needs you" : "\(count) need\(count == 1 ? "s" : "") you"
     statusItem.button?.toolTip = state
     add(state, nil, nil)
     for row in answer?.blocked ?? [] { add(row.title, #selector(openRow(_:)), row.link) }

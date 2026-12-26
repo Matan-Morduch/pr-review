@@ -1,3 +1,4 @@
+import { ask } from './ask'
 import { useCallback, useSyncExternalStore } from 'react'
 import { prefsOf, type Prefs, readPrefs, type SharedSettings, type StoredSettings } from '../factory/settings/model'
 import { type ClickAction, type ClickKey, withClickKey } from './clickKeys'
@@ -29,13 +30,13 @@ export const clickMatches = (key: ClickKey, event: Modifiers): boolean => {
 }
 
 export const TEXT_SIZES = [
-  { id: 'all', title: 'Everything', text: 'Scales all text in the app. The sizes below multiply on top of it.' },
-  { id: 'code', title: 'Code', text: 'Diff lines, line numbers and hunk headers.' },
-  { id: 'comments', title: 'Comments and answers on the code', text: 'Your comments, questions, Claude answers, explanations and the field table.' },
-  { id: 'console', title: 'Conversations with Claude', text: 'The chat of a pull request and of an item, the lines of a run, and any answer in full screen.' },
+  { id: 'all', title: 'Everything', text: 'Makes all text in the app larger or smaller. The sizes below come on top of it.' },
+  { id: 'code', title: 'Code', text: 'Changed lines, line numbers and the headings between them.' },
+  { id: 'comments', title: 'Comments and answers on the code', text: 'Your comments and questions, Claude’s answers and explanations.' },
+  { id: 'console', title: 'Conversations with Claude', text: 'The conversation on a pull request and on an item, what Claude did, and any answer in full screen.' },
   { id: 'side', title: 'Side panels', text: 'The places and projects on the left, the file tree and the review steps.' },
-  { id: 'popup', title: 'Item pages', text: 'The page of a feature, bug, task or idea, and the sheets that open over a page.' },
-  { id: 'explain', title: 'Explain diff page', text: 'The generated explanation page. Zooms the whole page, pictures included.' },
+  { id: 'popup', title: 'Item pages', text: 'The page of a feature, bug, task or idea, and the windows that open over a page.' },
+  { id: 'explain', title: 'Walkthrough page', text: 'The page Claude writes about a PR. Everything on it grows, pictures too.' },
 ] as const
 
 export type TextSizeId = (typeof TEXT_SIZES)[number]['id']
@@ -114,7 +115,7 @@ const LINKED_KEY = 'pr-review.settings-shared'
 const FAILED_NOTICE = 'settings-not-saved'
 
 const settingsApi = async (body?: unknown): Promise<StoredSettings> => {
-  const response = await fetch('/api/settings', body === undefined ? undefined : { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const response = await ask('/api/settings', body === undefined ? undefined : { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   const answer = (await response.json().catch(() => ({}))) as StoredSettings & { error?: string }
   if (response.status === 409) throw new StaleSettings(answer.error)
   if (!response.ok) throw new Error(answer.error ?? `The server answered ${response.status}`)

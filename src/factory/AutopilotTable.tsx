@@ -169,7 +169,7 @@ export const AutopilotTable = ({ place, onChanged }: { place: string; onChanged?
       .catch((failure: unknown) => setProblem(reasonOf(failure)))
   return (
     <section className="sf apt" aria-label={`Autopilot of ${titleOf(place)}`}>
-      {data.paused && <Strip title="Autopilot paused.">What already runs finishes; nothing new starts, in any project. Resume is in the sidebar.</Strip>}
+      {data.paused && <Strip title="Autopilot paused.">What Claude already works on goes on. Nothing new starts, in any project. Press Continue in the sidebar to start again.</Strip>}
       {project && <AutopilotAsks project={project} onAnswered={onChanged} />}
       <fieldset className="sf-choices">
         <legend className="sf-hidden">How much Autopilot may do</legend>
@@ -203,7 +203,7 @@ export const AutopilotTable = ({ place, onChanged }: { place: string; onChanged?
                   )}
                   {record?.canPromote && level === 'ask' && (
                     <button type="button" className="apt-promote" onClick={() => setDraft({ ...withLevel(draft, row.id, 'self'), custom: true })}>
-                      It earned it: let it run by itself
+                      It went well: let it run by itself
                     </button>
                   )}
                 </div>

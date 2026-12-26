@@ -59,11 +59,11 @@ const sorted = (value: unknown): unknown => {
 const same = (left: unknown, right: unknown): boolean => JSON.stringify(sorted(left)) === JSON.stringify(sorted(right))
 
 const NAMES: Partial<Record<keyof SharedSettings, string>> = {
-  typesFirst: 'Types: approve last must be on or off',
+  typesFirst: 'Approve types last must be on or off',
   drillKey: 'Pick a click from the list',
   usesKey: 'The two clicks must be different, from the list',
   macNotifications: 'Notifications must be on or off',
-  review: 'Every never-fold rule needs a name and at least one path',
+  review: 'Everything that always stays open needs a name and at least one path',
 }
 
 // A tab from before a setting existed does not know it, so what it leaves out stays as it was. Unknown shortcuts are dropped for the same reason.

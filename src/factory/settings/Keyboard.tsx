@@ -28,7 +28,7 @@ const Shortcut = ({ id, settings }: { id: ShortcutId; settings: Settings }) => {
       id={id}
       title={info.title}
       detail={info.text}
-      why={clashes.length > 0 && <span className="sf-clash">■ Same keys as {clashes.map((other) => SHORTCUTS[other].title).join(', ')}. Both will fire.</span>}
+      why={clashes.length > 0 && <span className="sf-clash">■ Same keys as {clashes.map((other) => SHORTCUTS[other].title).join(', ')}. One press does both. Change one of them.</span>}
       actions={
         <>
           {recording && keys && (
@@ -52,8 +52,8 @@ const Shortcut = ({ id, settings }: { id: ShortcutId; settings: Settings }) => {
 }
 
 const CLICKS: { action: ClickAction; title: string; text: string }[] = [
-  { action: 'drillKey', title: 'Go to declaration', text: 'On a linked name: open the step that declares it.' },
-  { action: 'usesKey', title: 'Find uses', text: 'On a linked name: list where it is used in the changes.' },
+  { action: 'drillKey', title: 'Go to where it is made', text: 'On a name with a line under it: open the step where it is made.' },
+  { action: 'usesKey', title: 'Find uses', text: 'On a name with a line under it: list where the changes use it.' },
 ]
 
 const FIXED: [string, string][] = [

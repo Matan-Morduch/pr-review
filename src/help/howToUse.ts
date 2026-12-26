@@ -87,7 +87,7 @@ export const FLOWS: Flow[] = [
       'Waiting on you lists every question and every pull request that is ready.',
       'The list below shows all parts, and which one waits for which.',
       'You can write to Claude about the whole feature on the right.',
-      'If a part is stuck, it turns red and tells you why.',
+      'If a part is stuck, it shows a red square and tells you why.',
     ],
   },
   {
@@ -119,7 +119,7 @@ export const FLOWS: Flow[] = [
     title: 'Merge',
     summary: 'How the app merges, one at a time',
     steps: [
-      'When you approve a pull request, it goes into the merge queue.',
+      'When you approve a pull request, it waits for its turn to merge.',
       'The app updates the branch, waits for the checks, and merges one at a time.',
       'You can follow it under Activity, Now.',
       'When it stops, a red row on Work tells you why: a conflict, a failed check, or a missing approval.',
@@ -192,7 +192,7 @@ export const FLOWS: Flow[] = [
     summary: 'Claude tests your feature like a user',
     steps: [
       'Claude can test your feature on demo, like a user would.',
-      'Open the menu of a project, and choose Run, then Dev test.',
+      'Open the menu of a project, and choose Run, then Test the feature on demo.',
       'Claude writes a test plan from the ticket, clicks through the real pages, and records a video.',
       'The report shows each test: what was done, and what happened.',
       'For a failure, you see the steps, the expected result, and a picture.',
