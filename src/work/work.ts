@@ -392,7 +392,7 @@ export const pickMachine = (kind: WorkKind | 'design' | 'check', machines: reado
   if (kind === 'alert' && investigationMachine) return { machine: investigationMachine, warning: null }
   if (team) return { machine: team, warning: null }
   const what = kind === 'alert' ? 'Alerts are investigated' : 'Team designs are read'
-  return { machine: projectMachine, warning: `${what} on the team-account machine, and none is set up. Add one in Settings → Machines and tick "team account". Using ${projectMachine.name} (personal account) for now.` }
+  return { machine: projectMachine, warning: `${what} on the team-account machine, and none is set up. Add one in Settings → Connections and tick "team account". Using ${projectMachine.name} (personal account) for now.` }
 }
 
 export const emptyWork = (id: string, kind: WorkKind, machine: string, at: string): WorkItem => ({

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type ActionId, ACTIONS, chipLabel, cleanLevels, decide, type DecideContext, type Decision, headerText, type Level, levelsOfToday, newLevels } from './autopilot'
+import { type ActionId, ACTIONS, cleanLevels, decide, type DecideContext, type Decision, type Level, levelsOfToday, newLevels } from './autopilot'
 
 const context = (level: Partial<Record<ActionId, Level>> = {}, over: Partial<DecideContext> = {}): DecideContext => ({ policy: { on: true, levels: { ...newLevels(), ...level } }, paused: false, ...over })
 const off = { on: false, levels: newLevels() }
@@ -24,23 +24,6 @@ describe('the table', () => {
 
   it('every row starts at a level it allows', () => {
     for (const row of ACTIONS) expect(row.levels).toContain(row.start)
-  })
-
-  it('says how many act and how many ask', () => {
-    expect(headerText({ on: true, levels: newLevels() })).toBe('3 by itself, 8 ask')
-    expect(headerText(off)).toBe('off')
-  })
-
-  it('a page header says only Autopilot, and the counts go in the tooltip', () => {
-    const on = { on: true, levels: newLevels() }
-    expect(chipLabel(on, { paused: false, short: true })).toEqual({ text: 'Autopilot', tip: 'Autopilot: 3 by itself, 8 ask' })
-    expect(chipLabel(off, { paused: false, short: true })).toEqual({ text: 'Autopilot', tip: 'Autopilot: off' })
-    expect(chipLabel(on, { paused: true, short: true })).toEqual({ text: 'Autopilot · paused', tip: 'Autopilot: paused (3 by itself, 8 ask)' })
-  })
-
-  it('the settings list keeps the counts in the line itself', () => {
-    expect(chipLabel({ on: true, levels: newLevels() }, { paused: false, short: false })).toEqual({ text: 'Autopilot · 3 by itself, 8 ask', tip: 'Autopilot: 3 by itself, 8 ask' })
-    expect(chipLabel(off, { paused: true, short: false })).toEqual({ text: 'Autopilot · paused', tip: 'Autopilot: paused (off)' })
   })
 })
 

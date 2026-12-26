@@ -279,7 +279,7 @@ describe('Autopilot on the server', { timeout: 30_000 }, () => {
     add('ANCR-9501')
     const asked = await cardLike((card) => card.action === 'handover' && card.subjects.includes('ANCR-9501'))
     const said = await call<{ text: string; undo: { path: string; body: Record<string, unknown> } }>('POST', '/proposals/act', { ids: asked.options[0].ids, act: 'always', key: 'always-click-1' })
-    expect(said.text).toContain('From now on "Hand frontend bugs over (Slack DM)" runs by itself in this project')
+    expect(said.text).toContain('From now on "Hand bugs to a teammate" runs by itself in this project')
     expect(said.undo).toMatchObject({ path: '/api/autopilot/ask-again', body: { project: PROJECT, action: 'handover' } })
     expect(await table()).toMatchObject({ levels: { handover: 'self', fix: 'never', ticket: 'never' }, since, chosen: ['fix', 'handover'] })
     await vi.waitFor(() => expect(fresh('handover')).toMatchObject([{ subject: 'ANCR-9501', by: 'you' }]))

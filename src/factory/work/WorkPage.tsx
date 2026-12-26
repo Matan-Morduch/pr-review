@@ -22,6 +22,7 @@ import { NamedTicket, PlaceLine, SubLine } from '../ui/ProjectPath'
 import { usePlaces } from '../usePlaces'
 import { NOWHERE, type Place, type Places, sayNamed } from '../projectOf'
 import { alertLine, areaWord, askedRow, type Filter, FILTER_IDS, FILTERS, groupItems, projectPills, pullStatus, readFilters, stageLine, startedItem, toggleFilter, viewOf, WHO_WORD, withoutMergedCount, WORK_VIEWS, type WorkView } from './workList'
+import { ArchivedProjects } from './ArchivedProjects'
 import './work.css'
 import './thisApp.css'
 
@@ -123,7 +124,8 @@ const Items = ({ view }: { view: 'items' | 'projects' }) => {
         </div>
       )}
       {!thisApp && !data && !error && <Loading />}
-      {!thisApp && data && archived && (groups.archived.length > 0 ? list(groups.archived, 'Archived') : <Empty title="Nothing archived">Items you archive or close show up here.</Empty>)}
+      {archived && <ArchivedProjects />}
+      {!thisApp && data && archived && (groups.archived.length > 0 ? list(groups.archived, 'Archived') : <Empty title="No archived items">Items you archive or close show up here.</Empty>)}
       {!thisApp && data && !archived && (
         <>
           {groups.active.length > 0 && list(groups.active, 'In progress')}
@@ -279,7 +281,7 @@ const Tickets = () => {
   return (
     <>
       <Trouble title="Linear could not be read." error={error} />
-      {!tickets && !error && <p className="sf-muted">Linear is not connected, or still loading. Connect it in Settings › Integrations.</p>}
+      {!tickets && !error && <p className="sf-muted">Linear is not connected, or still loading. Connect it in Settings › Connections.</p>}
       {tickets && tickets.length === 0 && <Empty title="No tickets wait for you">Open tickets assigned to you that nobody started show up here.</Empty>}
       {tickets && tickets.length > 0 &&
         ticketGroups(tickets).map((group) => (

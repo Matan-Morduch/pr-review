@@ -86,10 +86,8 @@ const places = [
   ['machines', '/?at=activity&view=machines', /^\/api\/activity\/machines$/],
   ['week', '/?at=activity&view=week', /^\/api\/events\/measures$/],
   ['log', '/?at=activity&view=log', /^\/api\/events$/],
-  ['settings-general', '/?at=settings', /^\/api\/(autopilot|settings)/],
-  ['settings-projects', '/?at=settings&section=projects', /^\/api\/settings\/projects$/],
-  ['settings-inbox', '/?at=settings&section=inbox', /^\/api\/settings\/muted$/],
-  ['settings-integrations', '/?at=settings&section=integrations', /^\/api\/(config|settings|linear|qa)/],
+  ['settings-autopilot', '/?at=settings', /^\/api\/(autopilot|settings)/],
+  ['settings-connections', '/?at=settings&section=connections', /^\/api\/(config|settings|linear|qa)/],
   ['fold', '/?at=inbox&check=fold', /^\/api\/fold-audit$/],
 ]
 const waits = places.flatMap(([name, address, api]) => [

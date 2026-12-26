@@ -567,7 +567,7 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
               {ACTIONS.map((action) => {
                 const running = asked(action.kind, ticket)
                 const last = projectJobs.findLast((job) => job.kind === action.kind && job.subject === ticket && job.state !== 'queued' && job.state !== 'running') ?? null
-                const blocked = action.needsChannel && !view?.settings.readChannels.length ? 'Choose the channels to read in Settings, Projects first' : null
+                const blocked = action.needsChannel && !view?.settings.readChannels.length ? 'Choose the channels to read on the project page first' : null
                 return (
                   <div className={action.primary ? 'action-tile action-tile-main' : 'action-tile'} key={action.kind}>
                     <div className="action-name">{action.label}</div>
@@ -766,7 +766,7 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
                   </ActionButton>
                 )}
               </div>
-              <AutopilotTable project={ticket} onChanged={() => act(() => fetchAutomation(ticket)).then(loadJobs)} />
+              <AutopilotTable place={ticket} onChanged={() => act(() => fetchAutomation(ticket)).then(loadJobs)} />
               <div className="inset-list">
                 <label className="opt-row">
                   <span className="opt-text">
@@ -795,7 +795,7 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
                         ? channels.error
                         : channels?.loading
                           ? 'Claude is reading the channel list from Slack, about a minute…'
-                          : `The one channel for questions to product. Choose the channels Claude reads in Settings, Projects.${channels && channels.channels.length > 0 ? ` ${channels.channels.length} channels to choose from.` : ''}`}
+                          : `The one channel for questions to product. Choose the channels Claude reads on the project page.${channels && channels.channels.length > 0 ? ` ${channels.channels.length} channels to choose from.` : ''}`}
                     </span>
                   </span>
                   <span className="automation-channel">

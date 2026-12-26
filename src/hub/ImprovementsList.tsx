@@ -302,7 +302,7 @@ export const ImprovementsList = ({ ticket, ticketStates, jobs, channel, ask, ask
         <ActionButton
           className="btn"
           disabled={checking || !channel}
-          title={channel ? 'Claude reads the channel again and updates this list. Writes nothing in Slack.' : 'Choose the channels to read in Settings, Projects first'}
+          title={channel ? 'Claude reads the channel again and updates this list. Writes nothing in Slack.' : 'Choose the channels to read on the project page first'}
           onClick={() => ask({ kind: 'improvements', subject: ticket, input: {} })}
         >
           {checking && <span className="spinner" />}
@@ -311,7 +311,7 @@ export const ImprovementsList = ({ ticket, ticketStates, jobs, channel, ask, ask
       </div>
       {error && <div className="banner banner-error">{error}</div>}
       {items !== null && items.length === 0 && (
-        <div className="muted improve-empty">{channel ? 'Nothing on the list yet. "Check Slack now" fills it; it takes a few minutes.' : 'Choose the channels to read in Settings, Projects, then check Slack.'}</div>
+        <div className="muted improve-empty">{channel ? 'Nothing on the list yet. "Check Slack now" fills it; it takes a few minutes.' : 'Choose the channels to read on the project page, then check Slack.'}</div>
       )}
       {onBoard.length > 0 && (
         <div className="bug-board improve-board">

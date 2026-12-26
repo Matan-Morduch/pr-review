@@ -52,6 +52,8 @@ export interface ProjectFacts {
 }
 
 export const STANDALONE = 'standalone'
+// The one choice for all projects.
+export const ALL = 'all'
 const FIRST_LOOK = /failed qa|triage|to ?do|backlog/i
 // Longer than a weekend: a comment waits for your work hours.
 const COMMENT_FOR_MS = 4 * 24 * 60 * 60 * 1000

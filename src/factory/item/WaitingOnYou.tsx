@@ -72,7 +72,7 @@ const Question = ({ card, channel, writing, draft, write, open, drop, sendAll, m
             ) : (
               <Btn onClick={open}>Answer…</Btn>
             )}
-            <Btn look="ghost" disabled={!channel} title={channel ? `Posts this one question in ${channel}` : 'No Slack channel is set for this project. Set it in Settings first.'} onClick={ask}>
+            <Btn look="ghost" disabled={!channel} title={channel ? `Posts this one question in ${channel}` : 'No Slack channel is set for this project. Choose one on the project page first.'} onClick={ask}>
               Ask product
             </Btn>
             <Btn look="ghost" title="Hides it; the lead is told it needs no answer" busyText="Skipping…" onClick={() => mark({ action: 'skip' })}>

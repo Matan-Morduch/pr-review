@@ -226,7 +226,7 @@
   .sf-choices label { min-height: 44px; align-content: center; }
   .sf ::file-selector-button { min-height: 44px; }
 }
-/* The sizes of Settings › This device. A part sets --fs for what is sized in px, and its own em for the rest. */
+/* The sizes of Settings › Display and keys. A part sets --fs for what is sized in px, and its own em for the rest. */
 .sf .sf-chat { font-size: var(--text-body); }
 .sf.sf-side, .sf .sf-side { font-size: var(--text-body); }
 .sf .sf-item-main, .sf-sheet { font-size: var(--text-body); }

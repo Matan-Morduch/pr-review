@@ -3,6 +3,7 @@ import { events } from './events.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { registerTimer, timerStates } from './timers.ts'
 import { type ActionId, cleanLevels, decide, type Decision, isAction, type Level, type Levels, levelsOfToday, newLevels, type Policy, rowOf } from '../src/factory/autopilot.ts'
+import { askLevels, levelOf, matchesAll, tableOfFollower } from '../src/factory/autopilotLevels.ts'
 import { type Answers, chosenOf, cleanAnswers, type SetupKind, settledLevels, withAnswers, withChosen } from '../src/factory/autopilotSetup.ts'
 import { WORK_ID } from '../src/work/work.ts'
 import { STANDALONE } from '../src/factory/autopilotWork.ts'
@@ -25,12 +26,17 @@ export interface ProjectPolicy {
   dropped?: Partial<Record<ActionId, Dropped>>
   // Rows you set yourself, in the table or the questions at the start.
   chosen?: ActionId[]
+  // It took the choice for all projects, and changes with it as long as nobody changes its own table.
+  follows?: boolean
+  // The last Custom table, from before a level replaced it.
+  kept?: Levels
 }
 
 export interface AutopilotStore {
   paused: string | null
   workHours: WorkHours
-  onForNew: boolean
+  // The choice for all projects. A new project starts with it.
+  all: ProjectPolicy & { on: boolean }
   standalone: ProjectPolicy & { on: boolean }
   projects: Record<string, ProjectPolicy>
   // Answers given at the start for a project or a bug that has no table yet: its table starts from them.
@@ -44,23 +50,36 @@ type OldProjects = Record<string, { settings?: { auto?: boolean } }>
 export const firstStore = (automation: OldProjects | null, tracked: string[], now: string): AutopilotStore => {
   const old = automation ?? {}
   const tickets = automation ? [...new Set([...Object.keys(old), ...tracked])] : tracked
+  const fresh = tickets.length === 0
   return {
     paused: null,
     workHours: START_WORK_HOURS,
-    onForNew: true,
+    all: { on: true, levels: fresh ? askLevels() : newLevels(), since: null },
     // A fix of an alert did everything by itself until now; only looking into new alerts is new, and that waits for your switch.
-    standalone: { on: tickets.length === 0, levels: tickets.length === 0 ? newLevels() : levelsOfToday(true), since: now },
+    standalone: fresh ? { on: true, levels: askLevels(), since: null, follows: true } : { on: false, levels: levelsOfToday(true), since: now },
     projects: Object.fromEntries(tickets.map((ticket) => [ticket, { levels: levelsOfToday(old[ticket]?.settings?.auto ?? true), since: now }])),
   }
 }
 
-const load = async (): Promise<AutopilotStore> => {
-  const stored = (await readJson(FILE)) as Partial<AutopilotStore> | null
-  if (stored) {
-    const fresh = firstStore(null, [], new Date().toISOString())
-    const standalone = { ...fresh.standalone, on: false, ...stored.standalone }
-    return { ...fresh, ...stored, standalone: { ...standalone, levels: cleanLevels(standalone.levels, newLevels()) }, projects: stored.projects ?? {} }
+// Before there was one choice for all projects, a new project started with this table, and `onForNew` was its switch.
+type StoredAutopilot = Partial<AutopilotStore> & { onForNew?: boolean }
+
+export const readStored = ({ onForNew, all, ...stored }: StoredAutopilot): AutopilotStore => {
+  const choice = { on: onForNew ?? true, levels: newLevels(), since: null, ...all }
+  const standalone = { on: false, levels: newLevels(), since: null, ...stored.standalone }
+  return {
+    ...stored,
+    paused: stored.paused ?? null,
+    workHours: stored.workHours ?? START_WORK_HOURS,
+    all: { ...choice, levels: cleanLevels(choice.levels, newLevels()) },
+    standalone: { ...standalone, levels: cleanLevels(standalone.levels, newLevels()) },
+    projects: stored.projects ?? {},
   }
+}
+
+const load = async (): Promise<AutopilotStore> => {
+  const stored = (await readJson(FILE)) as StoredAutopilot | null
+  if (stored) return readStored(stored)
   const [automation, projects] = await Promise.all([readJson(path.join(DATA_DIR, 'automation.json')), readJson(path.join(DATA_DIR, 'projects.json'))])
   const first = firstStore((automation as { projects?: OldProjects } | null)?.projects ?? null, ((projects as { projects?: { ticket: string }[] } | null)?.projects ?? []).map((project) => project.ticket), new Date().toISOString())
   await writeJson(FILE, first)
@@ -86,7 +105,7 @@ export const changeAutopilot = (apply: (store: AutopilotStore) => AutopilotStore
 
 export const policyOfProject = (store: AutopilotStore, ticket: string): ProjectPolicy => {
   const found = store.projects[ticket]
-  return found ? { ...found, levels: settledLevels(found), chosen: chosenOf(found) } : { ...withAnswers({ levels: newLevels(), chosen: [] }, store.setups?.[ticket] ?? {}), since: null }
+  return found ? { ...found, levels: settledLevels(found), chosen: chosenOf(found) } : { ...withAnswers({ levels: store.all.levels, chosen: store.all.chosen ?? [] }, store.setups?.[ticket] ?? {}), since: null, follows: true }
 }
 
 const withoutSetups = (setups: AutopilotStore['setups'], keys: string[]): AutopilotStore['setups'] => Object.fromEntries(Object.entries(setups ?? {}).filter(([key]) => !keys.includes(key)))
@@ -99,10 +118,11 @@ export const giveTable = async (ticket: string, standalone = false, work: string
     added = true
     const keys = [ticket, ...(work ? [`work:${work}`] : [])]
     const answers = { ...(work ? before.setups?.[`work:${work}`] : {}), ...before.setups?.[ticket] }
-    const table = withAnswers({ levels: standalone ? before.standalone.levels : newLevels(), chosen: [] }, answers)
-    return { ...before, setups: withoutSetups(before.setups, keys), projects: { ...before.projects, [ticket]: { ...table, since: null } } }
+    const table = withAnswers({ levels: (standalone ? before.standalone : before.all).levels, chosen: standalone ? [] : (before.all.chosen ?? []) }, answers)
+    const follows = !standalone && matchesAll({ on: before.all.on, ...table }, before.all)
+    return { ...before, setups: withoutSetups(before.setups, keys), projects: { ...before.projects, [ticket]: { ...table, since: null, ...(follows ? { follows } : {}) } } }
   })
-  return { added, on: store.onForNew }
+  return { added, on: store.all.on }
 }
 
 export const todaysCount = async (now = Date.now()) => countToday(await events.all(), now)
@@ -114,7 +134,7 @@ export const unlessPaused = (run: () => unknown) => async (): Promise<void> => {
   if (!(await isPaused())) await run()
 }
 
-// The level of "Start the next slices" for a build: its project's table, or the one of the bugs without a feature.
+// The level of "Start the next slices" for a build: its project's table, or the one of the work without a project.
 export const levelOfBuild = async (ticket: string | null): Promise<Level> => {
   const [store, tracked] = await Promise.all([readAutopilot(), trackedTickets()])
   const project = buildProjectOf(ticket, tracked)
@@ -168,7 +188,28 @@ const givenRows = (levels: unknown): ActionId[] =>
 
 export const changedPolicy = (before: ProjectPolicy, levels: unknown): ProjectPolicy => {
   const next = cleanLevels(levels, before.levels)
-  return { levels: next, since: null, dropped: withoutChanged(before.dropped, before.levels, next), chosen: withChosen(before.chosen ?? [], givenRows(levels)) }
+  const isCustom = (table: Levels) => levelOf({ on: true, levels: table }) === 'custom'
+  const kept = isCustom(next) ? undefined : isCustom(before.levels) ? before.levels : before.kept
+  return { levels: next, since: null, ...(kept ? { kept } : {}), dropped: withoutChanged(before.dropped, before.levels, next), chosen: withChosen(before.chosen ?? [], givenRows(levels)) }
+}
+
+export const followsAll = (store: AutopilotStore, table: ProjectPolicy, on: boolean): boolean => table.follows === true && matchesAll({ ...table, on }, store.all)
+
+const followed = (table: ProjectPolicy, before: Levels, after: Levels): ProjectPolicy => ({ ...changedPolicy(table, tableOfFollower(table, before, after)), follows: true })
+
+export const withFollowing = (store: AutopilotStore, ticket: string): AutopilotStore => ({ ...store, projects: { ...store.projects, [ticket]: { ...changedPolicy(policyOfProject(store, ticket), store.all.levels), follows: true } } })
+export const withStandaloneFollowing = (store: AutopilotStore): AutopilotStore => ({ ...store, standalone: { ...changedPolicy(store.standalone, store.all.levels), on: store.all.on, follows: true } })
+
+// Only the projects that follow it change with it; every other table stays as it is.
+export const withAll = (store: AutopilotStore, change: { on: boolean; levels: unknown }, following: readonly string[]): AutopilotStore => {
+  const all = { ...changedPolicy(store.all, change.levels), on: change.on }
+  const moved = (table: ProjectPolicy) => followed(table, store.all.levels, all.levels)
+  return {
+    ...store,
+    all,
+    standalone: followsAll(store, store.standalone, store.standalone.on) ? { ...moved(store.standalone), on: all.on } : store.standalone,
+    projects: { ...store.projects, ...Object.fromEntries(following.map((ticket) => [ticket, moved(policyOfProject(store, ticket))])) },
+  }
 }
 
 const TICKET = /^[A-Z][A-Z0-9]*-\d+$/

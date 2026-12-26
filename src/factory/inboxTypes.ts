@@ -118,12 +118,6 @@ export interface InboxMark {
   snoozed?: { until: string } | { change: string } | { replies: string }
 }
 
-export interface MutedSubject {
-  item: string
-  since: string
-  name: string | null
-}
-
 export interface InboxMarks {
   marks: Record<string, InboxMark>
   muted: Record<string, string>

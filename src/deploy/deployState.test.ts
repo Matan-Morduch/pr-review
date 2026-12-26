@@ -55,7 +55,7 @@ describe('the stored deploy state', () => {
 
   it('accepts a machine name and an absolute path, and nothing a shell could misread', () => {
     expect(settingsFrom({ machine: ' Mac mini ', path: '/Users/me/anchor-deployment/' })).toEqual({ machine: 'Mac mini', path: '/Users/me/anchor-deployment' })
-    expect(settingsFrom({ machine: '', path: '/x' })).toEqual({ problem: 'Give the name of a machine from Settings › Machines' })
+    expect(settingsFrom({ machine: '', path: '/x' })).toEqual({ problem: 'Give the name of a machine from Settings › Connections' })
     expect(settingsFrom({ machine: 'MacBook', path: 'relative/path' })).toEqual({ problem: 'The path must be absolute, like /Users/you/anchor-deployment' })
     expect(settingsFrom({ machine: 'MacBook', path: '/a/../b' })).toEqual({ problem: 'The path must be absolute, like /Users/you/anchor-deployment' })
     expect(settingsFrom({ machine: 'MacBook', path: '/a/$(rm)' })).toEqual({ problem: 'The path must be absolute, like /Users/you/anchor-deployment' })

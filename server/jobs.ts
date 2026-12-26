@@ -340,7 +340,8 @@ const tick = async () => {
       })
     for (const { ticket } of projects) {
       await quietly(ticket, async () => {
-        if ((await giveTable(ticket)).added && !(await readAutopilot()).onForNew) await setSwitch(ticket, false)
+        const table = await giveTable(ticket)
+        if (table.added && !table.on) await setSwitch(ticket, false)
         await scheduleFor(ticket, await read())
         await eachMinute(ticket)
       })

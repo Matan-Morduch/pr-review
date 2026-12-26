@@ -1,27 +1,32 @@
 import { useEffect, useState } from 'react'
 import { ALWAYS_LABEL, ALWAYS_TIP, canAlways, undoOf } from './alwaysDo'
-import { type ActionId, ACTIONS, headerText, type Level, type Levels } from './autopilot'
+import type { ActionId, Level, Levels } from './autopilot'
 import { changesOf, type PolicyDraft, readDraft, withLevel, writeDraft } from './autopilotDraft'
 import type { RowRecord } from './autopilotRecord'
-import { STANDALONE } from './autopilotWork'
+import { type ChosenPolicy, choiceDraft, countsText, type LevelId, levelName, levelOf, LEVELS, rowsShown } from './autopilotLevels'
+import { ALL, STANDALONE } from './autopilotWork'
 import type { InboxRequest } from './inboxTypes'
 import type { ProposalCard } from './proposals'
 import type { WorkHours } from './sendQueue'
 import { call, useResource } from './shell/api'
-import { HoursSheet, hoursNote, hoursTitle } from './settings/HoursSheet'
 import { QaRule } from './settings/QaRule'
-import { Btn, Group, Label, Loading, Problem, Row, Segmented, Strip, Switch } from './ui/kit'
+import { Btn, Group, Label, Loading, Problem, Row, Segmented, Strip } from './ui/kit'
 import './autopilotTable.css'
 
 export interface AutopilotStatus {
   paused: string | null
   today: { runs: number; cost: number; costAll: number }
   workHours: WorkHours
-  onForNew: boolean
   // The people whose fixed bugs go to Ready for QA.
   qaPeople: string[]
-  standalone: { on: boolean; levels: Levels; header: string }
-  project: { ticket: string; on: boolean; levels: Levels; header: string; dropped: Partial<Record<ActionId, { at: string; why: string }>>; unanswered?: ActionId[]; records: Partial<Record<ActionId, RowRecord | null>> } | null
+  // The choice for all projects.
+  all: ChosenPolicy & { header: string }
+  // Work that belongs to no project, like an alert.
+  standalone: ChosenPolicy & { header: string }
+  project: (ChosenPolicy & { ticket: string; header: string; dropped: Partial<Record<ActionId, { at: string; why: string }>>; unanswered?: ActionId[]; records: Partial<Record<ActionId, RowRecord | null>> }) | null
+  // Only without a project: how many follow the choice, and the ones that do not.
+  following?: number
+  own?: { project: string; header: string }[]
 }
 
 const LEVEL_TEXT: Record<Level, string> = { self: 'By itself', ask: 'Ask me', never: 'Never' }
@@ -112,14 +117,27 @@ export const AutopilotAsks = ({ project, onAnswered }: { project: string; onAnsw
   )
 }
 
-export const AutopilotTable = ({ project, titled = true, onChanged }: { project: string | null; titled?: boolean; onChanged?: () => unknown }) => {
-  const place = project ?? STANDALONE
+const savedOf = (data: AutopilotStatus | null, place: string): ChosenPolicy | null => (!data ? null : place === ALL ? data.all : place === STANDALONE ? data.standalone : data.project)
+// What the server calls the change of one place.
+const bodyOf = (place: string, changes: PolicyDraft | null) => (place === ALL ? { all: changes } : place === STANDALONE ? { standalone: changes } : { project: place, ...changes })
+const titleOf = (place: string) => (place === ALL ? 'all projects' : place === STANDALONE ? 'work without a project' : place)
+
+const Choice = ({ name, checked, title, text, onPick }: { name: string; checked: boolean; title: string; text: string; onPick: () => void }) => (
+  <label>
+    <input type="radio" name={name} checked={checked} onChange={onPick} />
+    <b>{title}</b>
+    <span className="sf-muted">{text}</span>
+  </label>
+)
+
+// How much Autopilot may do in one place: one of the levels, or a list to choose from for each action.
+export const AutopilotTable = ({ place, titled = true, onChanged }: { place: string; titled?: boolean; onChanged?: () => unknown }) => {
+  const project = place === ALL || place === STANDALONE ? null : place
   const { data, error, reload } = useResource<AutopilotStatus>(project ? `/autopilot?project=${encodeURIComponent(project)}` : '/autopilot')
   const [draft, setDraftState] = useState<PolicyDraft>(() => readDraft(window.localStorage, place))
   const [preview, setPreview] = useState<{ of: string; text: string } | null>(null)
-  const [hours, setHours] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
-  const saved = project ? (data?.project ?? null) : (data?.standalone ?? null)
+  const saved = savedOf(data, place)
   const changes = saved ? changesOf(draft, saved) : null
   const asked = changes ? JSON.stringify(changes) : null
   const setDraft = (next: PolicyDraft | null) => {
@@ -130,19 +148,21 @@ export const AutopilotTable = ({ project, titled = true, onChanged }: { project:
   useEffect(() => {
     if (asked === null) return
     let current = true
-    call<{ text: string }>('/autopilot/preview', { ...(project ? { project } : {}), ...(JSON.parse(asked) as PolicyDraft) }).then(
+    call<{ text: string }>('/autopilot/preview', { project: place, ...(JSON.parse(asked) as PolicyDraft) }).then(
       ({ text }) => current && setPreview({ of: asked, text }),
       (failure: unknown) => current && setPreview({ of: asked, text: `could not be checked: ${reasonOf(failure)}` }),
     )
     return () => {
       current = false
     }
-  }, [asked, project])
+  }, [asked, place])
   if (!data || !saved) return <div className="sf apt">{error ? <Problem>{error}</Problem> : <Loading>Loading Autopilot…</Loading>}</div>
 
-  const policy = { on: draft.on ?? saved.on, levels: { ...saved.levels, ...draft.levels } }
+  const follows = draft.follows ?? saved.follows ?? false
+  const policy = follows ? data.all : { on: draft.on ?? saved.on, levels: { ...saved.levels, ...draft.levels } }
+  const choice: LevelId | 'same' = follows ? 'same' : draft.custom && policy.on ? 'custom' : levelOf(policy)
   const save = () =>
-    call<AutopilotStatus>('/autopilot', project ? { project, ...changes } : { standalone: changes }, 'PUT')
+    call('/autopilot', bodyOf(place, changes), 'PUT')
       .then(() => setDraft(null))
       .then(reload)
       .then(() => onChanged?.())
@@ -153,52 +173,69 @@ export const AutopilotTable = ({ project, titled = true, onChanged }: { project:
       .then(() => onChanged?.())
       .catch((failure: unknown) => setProblem(reasonOf(failure)))
   return (
-    <section className="sf apt" aria-label={`Autopilot of ${project ?? 'bugs without a feature'}`}>
-      <header className="apt-head">
-        {titled && <h3>Autopilot · {project ?? 'bugs without a feature'}</h3>}
-        <span className="sf-muted">{headerText(policy)}</span>
-        <div className="sf-right">
-          <Btn onClick={pause} title={data.paused ? 'Autopilot goes on in every project' : 'In every project: what runs finishes, nothing new starts'}>
-            {data.paused ? 'Resume' : 'Pause all'}
-          </Btn>
-          <Switch on={policy.on} label={`Autopilot of ${project ?? 'bugs without a feature'}`} onChange={(on) => setDraft({ ...draft, on })} />
-        </div>
-      </header>
-      {data.paused && <Strip title="Autopilot paused.">What already runs finishes; nothing new starts, in any project.</Strip>}
+    <section className="sf apt" aria-label={`Autopilot of ${titleOf(place)}`}>
+      {(titled || project) && (
+        <header className="apt-head">
+          {titled && <h3>Autopilot of {titleOf(place)}</h3>}
+          {project && !data.paused && (
+            <div className="sf-right">
+              <Btn onClick={pause} title="In every project: what runs finishes, nothing new starts">
+                Pause all
+              </Btn>
+            </div>
+          )}
+        </header>
+      )}
+      {data.paused && (
+        <Strip title="Autopilot is paused." action={<Btn onClick={pause}>Resume</Btn>}>
+          What already runs finishes. Nothing new starts, in any project.
+        </Strip>
+      )}
       {project && <AutopilotAsks project={project} onAnswered={onChanged} />}
-      <ul className="sf-group" aria-label="What Autopilot may do">
-        {ACTIONS.map((row) => {
-          const record = data.project?.records[row.id]
-          const dropped = data.project?.dropped[row.id]
-          const level = policy.levels[row.id]
-          return (
-            <li className={draft.levels?.[row.id] && draft.levels[row.id] !== saved.levels[row.id] ? 'sf-row apt-changed' : 'sf-row'} key={row.id} data-action={row.id}>
-              <span className="sf-no-lead" />
-              <div>
-                <div className="sf-row-head">
-                  <span className="sf-row-title">{row.name}</span>
-                </div>
-                <div className="sf-row-detail">{row.note}</div>
-                {row.id === 'move' && <QaRule people={data.qaPeople} onSaved={reload} />}
-                {record && <div className="sf-row-why">{record.text}</div>}
-                {dropped && level !== 'self' && (
-                  <div className="sf-row-why">
-                    <span aria-hidden="true">■</span> Back to Ask me: {dropped.why}
+      <fieldset className="sf-choices">
+        <legend className="sf-hidden">How much Autopilot may do</legend>
+        {saved.follows !== undefined && <Choice name={`level-${place}`} checked={choice === 'same'} title="Same as all projects" text={`Now: ${levelName(levelOf(data.all))}. It changes when you change it in Settings.`} onPick={() => setDraft({ follows: true })} />}
+        {LEVELS.map(({ id, name, text }) => (
+          <Choice key={id} name={`level-${place}`} checked={choice === id} title={name} text={id === 'custom' && choice === 'custom' ? `${text} Now: ${countsText(policy.levels)}.` : text} onPick={() => setDraft(choiceDraft(id, saved))} />
+        ))}
+      </fieldset>
+      <p className="sf-muted">It never merges without your approval.</p>
+      {choice === 'off' && policy.levels['next-slices'] === 'self' && <p className="sf-muted">A plan that you started still goes on: "Start the next part of the plan" is set to By itself under Custom.</p>}
+      {choice === 'custom' && (
+        <ul className="sf-group" aria-label="What Autopilot may do">
+          {rowsShown(saved.levels, policy.levels).map((row) => {
+            const record = data.project?.records[row.id]
+            const dropped = data.project?.dropped[row.id]
+            const level = policy.levels[row.id]
+            return (
+              <li className={level !== saved.levels[row.id] ? 'sf-row apt-changed' : 'sf-row'} key={row.id} data-action={row.id}>
+                <span className="sf-no-lead" />
+                <div>
+                  <div className="sf-row-head">
+                    <span className="sf-row-title">{row.name}</span>
                   </div>
-                )}
-                {record?.canPromote && level === 'ask' && (
-                  <button type="button" className="apt-promote" onClick={() => setDraft(withLevel(draft, row.id, 'self'))}>
-                    It earned it: let it run by itself
-                  </button>
-                )}
-              </div>
-              <div className="sf-row-actions">
-                <Segmented label={row.name} choices={row.levels.map((value) => ({ value, label: LEVEL_TEXT[value] }))} value={level} onChange={(value) => setDraft(withLevel(draft, row.id, value))} />
-              </div>
-            </li>
-          )
-        })}
-      </ul>
+                  <div className="sf-row-detail">{row.note}</div>
+                  {row.id === 'move' && <QaRule people={data.qaPeople} onSaved={reload} />}
+                  {record && <div className="sf-row-why">{record.text}</div>}
+                  {dropped && level !== 'self' && (
+                    <div className="sf-row-why">
+                      <span aria-hidden="true">■</span> Back to Ask me: {dropped.why}
+                    </div>
+                  )}
+                  {record?.canPromote && level === 'ask' && (
+                    <button type="button" className="apt-promote" onClick={() => setDraft({ ...withLevel(draft, row.id, 'self'), custom: true })}>
+                      It earned it: let it run by itself
+                    </button>
+                  )}
+                </div>
+                <div className="sf-row-actions">
+                  <Segmented label={row.name} choices={row.levels.map((value) => ({ value, label: LEVEL_TEXT[value] }))} value={level} onChange={(value) => setDraft({ ...withLevel(draft, row.id, value), custom: true })} />
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
       {changes && (
         <div className="apt-save" role="status">
           <Strip
@@ -219,20 +256,6 @@ export const AutopilotTable = ({ project, titled = true, onChanged }: { project:
         </div>
       )}
       <Problem>{problem}</Problem>
-      <div className="sf-next">
-        <div>
-          <b>{hoursTitle(data.workHours)}</b>
-          <div className="sf-row-detail">
-            {hoursNote(data.workHours)} For all projects.
-          </div>
-        </div>
-        <div className="sf-right">
-          <Btn onClick={() => setHours(true)} aria-label="Change when messages may go out">
-            Change
-          </Btn>
-        </div>
-      </div>
-      {hours && <HoursSheet hours={data.workHours} onSaved={reload} onClose={() => setHours(false)} />}
     </section>
   )
 }

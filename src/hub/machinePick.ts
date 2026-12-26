@@ -16,7 +16,7 @@ export interface MachineLoad {
   claude?: ClaudeProcess[]
   checkedAt: string
   downSince?: string
-  // From Settings → Machines: no new work at or above this CPU share.
+  // From Settings → Connections: no new work at or above this CPU share.
   ceiling?: number
   last?: boolean
 }
