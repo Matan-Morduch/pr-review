@@ -2,9 +2,9 @@ import { findingPlace, mergeFindings, productionUsesOf } from './lib/builderChec
 import { ScreenFullIcon, ScreenNormalIcon, SidebarCollapseIcon, SidebarExpandIcon } from '@primer/octicons-react'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { applyBuilderSkip, lastOrderEvent, placeNewLines, type PrData, undoEvent, saveViewed, type SkipFile } from './api'
-import { SkipBanner } from './components/SkipBanner'
 import { useMergeQueue } from './lib/mergeQueue'
-import { StateBar } from './components/pr/StateBar'
+import { type Notice, StateBar } from './components/pr/StateBar'
+import { useStripOpen } from './components/pr/useStripOpen'
 import { startUpdateResolve, useReloadAfterUpdate, useStoppedUpdate, WhatHappened } from './components/pr/UpdateStopped'
 import { MergeAnswer } from './components/pr/MergeAnswer'
 import { SessionChip } from './components/pr/SessionChip'
@@ -13,8 +13,8 @@ import { TrackPr } from './components/pr/TrackPr'
 import { DeployChip } from './deploy/DeployChip'
 import { OrderHistory } from './components/OrderHistory'
 import { prFactsOf } from './factory/prFacts'
-import { PreReviewNote, usePreReview } from './factory/review/PreReviewNote'
-import { PreviewTestCard, usePreviewTest } from './factory/review/PreviewTestCard'
+import { usePreReview, usePreReviewNotice } from './factory/review/PreReviewNote'
+import { previewOffer, PreviewTestCard, usePreviewTest } from './factory/review/PreviewTestCard'
 import { mergeStageOf } from './hub/previewTest'
 import { StepTagLine } from './factory/review/StepTags'
 import { useSteps } from './factory/review/useSteps'
@@ -22,6 +22,7 @@ import { fullScreenParts } from './lib/fullScreen'
 import { useToastPlace } from './lib/useToastPlace'
 import { type ClaudeView, crumbsOf, placeOf, placeParams, prPageTitle, type PrTab, savedTab } from './factory/prPlace'
 import { unorderedText } from './factory/prWords'
+import { stripOf } from './factory/prStrip'
 import { type PrActionId, prState, walksInBar, whileAway } from './factory/prState'
 import { STOPPED_BY_YOU } from './factory/runText'
 import { Loading, Pill, Segmented, type Tone } from './factory/ui/kit'
@@ -102,6 +103,7 @@ import { type ReorderChoice, ReorderSheet } from './components/pr/ReorderSheet'
 import { useTopic } from './lib/stream/useTopic'
 import { prGithubTopic } from './lib/topics'
 import { EXPLAIN_KIND, explainKey, FIELDS_KIND } from './review/types'
+import { skipNotice } from './components/skipNotice'
 import { useReview } from './review/useReview'
 import { openMove, resumeRun } from './factory/move/openMove'
 import { type DiffLine, type ParsedDiff, parsePatch } from './lib/diff'
@@ -165,6 +167,7 @@ const ASK_CONTEXT_LINES = 10
 const MAX_UNDO = 50
 const TOAST_MS = 6000
 
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
 const query = () => new URLSearchParams(window.location.search)
 const SKIP_DISMISSED_KEY = 'pr-review.skip-dismissed'
 
@@ -384,6 +387,7 @@ export const App = () => {
   const [focusWanted, setFocusWanted] = useState(storedFullScreen)
   useEffect(() => rememberFullScreen(focusWanted), [focusWanted])
   const [sessionOpen, setSessionOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useStripOpen(initialInput())
   const [answeringMerge, setAnsweringMerge] = useState(false)
   const [seenRuns, setSeenRuns] = useState(readSeenRuns)
   const [askingReason, setAskingReason] = useState(false)
@@ -1406,14 +1410,14 @@ export const App = () => {
   const moreItems: MoreItem[][] = [
     [
       item('walkthrough', explain.news === 'ready' ? 'Walkthrough page · ready' : 'Walkthrough page', () => switchTab('walkthrough'), { hint: 'Claude explains the whole PR on one page' }),
-      ...(prIsOpen && !preReview.running ? [item('pre-review', 'Run a pre-review', preReview.start, { hint: 'A fresh Claude session reads this PR and shows you what it finds. It changes nothing.' })] : []),
+      ...(prIsOpen && !preReview.running ? [item('pre-review', 'Run a pre-review', () => (setMoreOpen(true), preReview.start()), { hint: 'A fresh Claude session reads this PR and shows you what it finds. It changes nothing.' })] : []),
       item('reload', `Reload${keyHint('reloadPr')}`, reloadCurrent),
     ],
     prIsOpen
       ? [
           ...(previewOffered && !mergeQueued ? [item('preview-test', isApproved ? 'Test on preview' : 'Approve · test on preview', testOnPreview, { hint: 'Checks the backend and the preview, then dev tests this PR on its preview. It never merges: Merge is on the results card.' })] : []),
           ...(isMine && !mergeQueued && previewOffered ? [item('approve-merge-untested', isApproved ? 'Merge without preview test' : 'Approve & merge without preview test', approveAndMerge, { hint: `${isApproved ? 'Queues the PR' : 'Approves this commit and queues the PR'} without the preview dev test, like any PR. The card notes that it merged untested.` })] : []),
-          ...(isMine && !mergeQueued && !previewOffered ? [item('approve-merge', isApproved ? 'Merge when ready' : 'Approve and merge when ready', approveAndMerge, { hint: `${isApproved ? 'Queues the PR' : 'Approves this commit and queues the PR'}. The app merges it as soon as parents, conflicts and checks allow, also with this page closed.` })] : []),
+          ...(isMine && !mergeQueued && !previewOffered ? [item('approve-merge', isApproved ? 'Merge when ready' : 'Approve and merge', approveAndMerge, { hint: `${isApproved ? 'Queues the PR' : 'Approves this commit and queues the PR'}. The app merges it as soon as parents, conflicts and checks allow, also with this page closed.` })] : []),
           ...(isApproved ? [] : [item('approve', mergeQueued ? 'Approve the new changes' : 'Approve only', approveOnly)]),
           ...(mergeQueued ? [item('stop-merging', 'Stop merging', stopMerging, { hint: 'Takes it out of the merge queue and keeps your approval' })] : []),
           ...(approval ? [item('unapprove', 'Unapprove', () => saying((mergeQueued ? merges.cancel(ref) : Promise.resolve()).then(() => review.unapprove())), { hint: mergeQueued ? 'Removes your approval, so it also leaves the merge queue' : 'Removes your approval' })] : []),
@@ -1580,7 +1584,8 @@ export const App = () => {
         })
     : null
   const barState = prFacts ? whileAway(prState(prFacts), stepsOnScreen) : null
-  const mergeFormOpen = offer.review && mergeEntry?.state === 'stopped' && (answeringMerge || Boolean(mergeEntry.decision))
+  const mergeFormOpen = offer.review && mergeEntry?.state === 'stopped' && (answeringMerge || (Boolean(mergeEntry.decision) && barState?.id === 'merge-stopped'))
+  const shownState = barState && mergeFormOpen && barState.id === 'merge-stopped' ? { ...barState, primary: null, side: barState.side.filter((action) => action.id !== 'tell-claude') } : barState
   const nextStep = () => {
     if (stepsOnScreen) return markSectionViewed()
     switchTab('changes')
@@ -1657,9 +1662,85 @@ export const App = () => {
     'open-parent': () => openPage(prLink({ repo: hubRepo, number: openParent ?? 0 })),
     merge: approveAndMerge,
     'open-next': () => crumbs?.next && openPage(prLink(crumbs.next)),
+    'stop-pre-review': preReview.stop,
     'open-project': () => hubProject && openPage(itemLink(`feature:${hubProject.ticket}`)),
     'check-demo': () => checkAgain().catch((failure: unknown) => setToast({ id: Date.now(), message: failure instanceof Error ? failure.message : String(failure) })),
   }
+
+  const askedTexts = (review.cycle?.comments ?? []).map((comment) => comment.text)
+  const askFor = (lineLabel: string, text: string) => addComment({ sectionId: null, path: null, lineKey: null, lineLabel, excerpt: '', text })
+  const preReviewNotice = usePreReviewNotice({
+    control: preReview,
+    headSha: data?.pr.headSha ?? '',
+    started: review.state.cycles.length > 0,
+    asked: askedTexts,
+    onAsk: (_finding, text) => askFor('From the pre-review', text),
+    inState: barState !== null && [barState, ...barState.more].some((shown) => shown.id === 'checks-running'),
+  })
+  const previewNotice = previewOffer({ control: previewTest, mine: isMine, onMerge: approveAndMerge, merge: prFacts ? mergeStageOf(prFacts) : null, onStart: testOnPreview, approved: isApproved })
+  // What went wrong on this page leads the strip, whatever state the PR is in.
+  const failure = (id: string, label: string, sub: string, actions: Notice['actions'] = []): Notice => ({ id, label, sub, actions, shape: 'stopped', leadsFrom: 'machine-down' })
+  const failures: Notice[] = [
+    ...(error ? [failure('not-loaded', 'Not loaded', error, data ? [{ label: 'Try again', run: reloadCurrent }] : [])] : []),
+    ...(saveError ? [failure('not-saved', 'Viewed state not saved', saveError)] : []),
+    ...(review.queuePaused !== null && review.queue.length > 0
+      ? [failure('queue-paused', 'Queue paused', `The last request failed (${review.queuePaused}). ${plural(review.queue.length, 'request')} still ${review.queue.length === 1 ? 'waits' : 'wait'}`, [{ label: 'Drop them', look: 'ghost', run: review.clearQueue }, { label: 'Resume', look: 'primary', run: review.resumeQueue }])]
+      : []),
+    ...(review.error ? [failure('review-error', 'Not done', review.error, [{ label: 'Dismiss', run: review.clearError }])] : []),
+    ...(mergeError ? [failure('merge-error', 'Not done', mergeError, [{ label: 'Dismiss', run: () => setMergeError(null) }])] : []),
+  ]
+  const notices: Notice[] = !data
+    ? failures
+    : [
+        ...failures,
+        ...(orderIsStale && placedFor === staleOrderKey && openCycleNow
+          ? [
+              {
+                id: 'stale-order',
+                label: 'New commits after this order',
+                sub: 'Steps can show old or empty code',
+                shape: 'needs-you' as const,
+                leadsFrom: 'in-review' as const,
+                actions: [
+                  { label: 'Reorder…', look: 'ghost' as const, run: () => setAskingReason(true) },
+                  {
+                    label: 'Place the new lines',
+                    look: 'primary' as const,
+                    hint: 'Keeps the steps, their order and your comments. Claude only places the lines the new commits added or changed.',
+                    run: () => review.generateOrder({ typesFirst: settings.typesFirst, reason: 'New commits landed after the order was made: place the new lines', keep: true }),
+                  },
+                ],
+              },
+            ]
+          : []),
+        ...(preReviewNotice && offer.review ? [preReviewNotice] : []),
+        ...(builderProblems.length > 0
+          ? [
+              {
+                id: 'builder-in-production',
+                label: `A builder is used in production code in ${plural(builderProblems.length, 'place')}`,
+                shape: 'needs-you' as const,
+                body: (
+                  <ul className="pr-more-places">
+                    {builderProblems.map((problem) => (
+                      <li key={findingPlace(problem)}>{findingPlace(problem)}</li>
+                    ))}
+                  </ul>
+                ),
+              },
+            ]
+          : []),
+        ...(skipFiles.length > 0
+          ? [
+              skipNotice(skipFiles, applySkip, () => {
+                rememberSkipDismissed(skipPending.pr)
+                setSkipHidden(skipDismissed())
+              }),
+            ]
+          : []),
+        ...(data.files.length < data.pr.changedFiles ? [{ id: 'files-missing', label: `GitHub returned ${data.files.length} of ${data.pr.changedFiles} files`, sub: 'It gives no more than this', shape: 'waiting' as const }] : []),
+        ...(previewNotice && (offer.review || offer.end === 'merged') ? [previewNotice] : []),
+      ]
 
   const renderFile = (file: PrData['files'][number], index: number, diff: ParsedDiff, sourceLines?: DiffLine[]) => (
     <FileDiff
@@ -1733,28 +1814,17 @@ export const App = () => {
     <div className={`app${drag ? ' dragging' : ''}${loading ? ' loading' : ''}${focus ? ' app-focus' : ''}${changesFocus ? ' app-focus-changes' : ''}`}>
       <SoloBar crumbs={[{ label: 'Inbox', href: placeLink('inbox') }, { label: 'Work', href: placeLink('work') }, ...(hubProject ? [{ label: hubProject.title, title: `${hubProject.title} (${hubProject.ticket})`, href: itemLink(`feature:${hubProject.ticket}`) }] : [])]} commands={commands} pin={hubProject ? prKey : null} />
 
-      {error && <div className="banner banner-error">{error}</div>}
-      {saveError && <div className="banner banner-error">Viewed state not saved: {saveError}</div>}
-      {review.queuePaused !== null && review.queue.length > 0 && (
-        <div className="banner banner-error">
-          Queue paused: the last request failed ({review.queuePaused}). {review.queue.length} request{review.queue.length === 1 ? ' is' : 's are'} still
-          waiting.{' '}
-          <button className="link-button" onClick={review.resumeQueue}>
-            Resume
-          </button>{' '}
-          <button className="link-button" onClick={review.clearQueue}>
-            Drop them
-          </button>
-        </div>
-      )}
-      {review.error && (
-        <div className="banner banner-error">
-          {review.error}{' '}
-          <button className="link-button" onClick={review.clearError}>
-            Dismiss
-          </button>
-        </div>
-      )}
+      {!data &&
+        failures.map((problem) => (
+          <div key={problem.id} className="banner banner-error">
+            {problem.label}: {problem.sub}{' '}
+            {problem.actions?.map((action) => (
+              <ActionButton key={action.label} className="link-button" onClick={() => action.run()}>
+                {action.label}
+              </ActionButton>
+            ))}
+          </div>
+        ))}
       {!data && !error && loading && (
         <div className="sf pr-loading">
           <Loading>Loading the PR from GitHub…</Loading>
@@ -1802,29 +1872,27 @@ export const App = () => {
                   {newAnswerList.length === 1 ? '1 new answer' : `${newAnswerList.length} new answers`}
                 </button>
               )}
-              {offer.review && data.files.length > 0 && (
-                <span className="pr-read" aria-label={`Review progress: ${readProgress.text}`}>
-                  <span className="pr-progress" aria-hidden="true">
-                    <span style={{ width: `${Math.round(readProgress.share * 100)}%` }} />
-                  </span>
-                  {readProgress.text}
-                </span>
-              )}
               {canFocus && (
                 <button className="icon-button" onClick={toggleFocus} title={`Full screen${keyHint('fullScreen', 'fullScreenAlt')}`} aria-label="Full screen">
                   <ScreenFullIcon size={16} />
                 </button>
               )}
             </div>
-            {barState && review.loaded ? <StateBar state={mergeFormOpen ? { ...barState, primary: null, side: barState.side.filter((action) => action.id !== 'tell-claude') } : barState} onAction={(id) => BAR_ACTIONS[id]()} /> : <div className="sf pr-state sf-muted">Loading the review…</div>}
+            <StateBar
+              state={review.loaded ? shownState : null}
+              notices={notices}
+              progress={offer.review && data.files.length > 0 ? readProgress : null}
+              onAction={(id) => BAR_ACTIONS[id]()}
+              open={moreOpen}
+              onOpen={setMoreOpen}
+            />
           </div>
-          {stoppedUpdate && !review.busy && <WhatHappened stopped={stoppedUpdate} isShown={conflictShown} />}
+          {stoppedUpdate && !review.busy && (barState?.id === 'update-stopped' || conflictShown) && <WhatHappened stopped={stoppedUpdate} isShown={conflictShown} />}
           {focus && (
             <button className="pr-focus-float" onClick={toggleFocus} title={`Leave full screen${keyHint('leaveFullScreen', 'fullScreen', 'fullScreenAlt')}`} aria-label="Leave full screen" aria-pressed>
               <ScreenNormalIcon size={16} />
             </button>
           )}
-          {mergeError && <div className="banner banner-error">{mergeError}</div>}
           {mergeFormOpen && mergeEntry && <MergeAnswer note={mergeEntry.lastFix ?? mergeEntry.note} decision={mergeEntry.decision ?? null} onRetry={retryMerge} onCommitPastHook={(tree) => saying(merges.commitPastHook(ref, tree))} onClose={() => setAnsweringMerge(false)} />}
 
           {!focus && (offer.review || offer.end === 'merged') && data && (
@@ -1836,17 +1904,8 @@ export const App = () => {
               merge={prFacts ? mergeStageOf(prFacts) : null}
               onStart={testOnPreview}
               approved={isApproved}
-              onAddToReview={(text) => addComment({ sectionId: null, path: null, lineKey: null, lineLabel: 'From the preview dev test', excerpt: '', text })}
-              asked={(review.cycle?.comments ?? []).map((comment) => comment.text)}
-            />
-          )}
-          {tab === 'changes' && !focus && offer.review && (
-            <PreReviewNote
-              control={preReview}
-              headSha={data.pr.headSha}
-              started={review.state.cycles.length > 0}
-              asked={(review.cycle?.comments ?? []).map((comment) => comment.text)}
-              onAsk={(finding, text) => addComment({ sectionId: null, path: null, lineKey: null, lineLabel: 'From the pre-review', excerpt: '', text })}
+              onAddToReview={(text) => askFor('From the preview dev test', text)}
+              asked={askedTexts}
             />
           )}
 
@@ -1933,47 +1992,6 @@ export const App = () => {
               )}
             </div>
             <main>
-              {data.files.length < data.pr.changedFiles && (
-                <div className="banner">
-                  GitHub returned {data.files.length} of {data.pr.changedFiles} files (API limit).
-                </div>
-              )}
-              {builderProblems.length > 0 && (
-                <details className="banner pr-notice">
-                  <summary>
-                    A builder is used in production code in {builderProblems.length} place{builderProblems.length === 1 ? '' : 's'}: {findingPlace(builderProblems[0])}
-                  </summary>
-                  {builderProblems.slice(1).map((problem) => (
-                    <div key={findingPlace(problem)}>{findingPlace(problem)}</div>
-                  ))}
-                </details>
-              )}
-              {skipFiles.length > 0 && (
-                <SkipBanner
-                  files={skipFiles}
-                  onApply={applySkip}
-                  onDismiss={() => {
-                    rememberSkipDismissed(skipPending.pr)
-                    setSkipHidden(skipDismissed())
-                  }}
-                />
-              )}
-              {orderIsStale && placedFor === staleOrderKey && data && openCycleNow && (
-                <div className="banner banner-error">
-                  New commits landed after this order was made, so steps can show old or empty code.{' '}
-                  <ActionButton
-                    className="link-button"
-                    title="Keeps the steps, their order and your comments. Claude only places the lines the new commits added or changed."
-                    onClick={() => review.generateOrder({ typesFirst: settings.typesFirst, reason: 'New commits landed after the order was made: place the new lines', keep: true })}
-                  >
-                    Place the new lines
-                  </ActionButton>
-                  {' · '}
-                  <button className="link-button" onClick={() => setAskingReason(true)}>
-                    Reorder…
-                  </button>
-                </div>
-              )}
               {offer.review && !focus && !(review.busy && review.run?.kind === 'review') && (openAsks > 0 || !review.cycle?.sections || review.cycle.carried === true) && claudeReplies}
               {section && scoped && sections && (
                 <SectionView
@@ -1989,7 +2007,8 @@ export const App = () => {
                   back={backTarget ? { title: backTarget.title, onBack: goBack } : null}
                   fields={fieldsControl}
                   isLater={later.has(section.id)}
-                  walkInHead={focus || !walksInBar(barState)}
+                  walkInHead={focus || !walksInBar(barState) || stripOf(barState, notices).lead?.state === undefined}
+                  showsCount={focus}
                   travel={{ back: historyNow.cursor > 0, forward: historyNow.cursor < historyNow.entries.length - 1, go: travel }}
                 >
                   <StepTagLine steps={steps} id={section.id} />

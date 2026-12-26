@@ -4,7 +4,7 @@ const LEFT = '.pr-top-text, .pr-tabs > .sf-seg, .pr-claude-views > .sf-seg, .cyc
 const head = {
   // Links in a text that somebody wrote on GitHub stay as high as their line.
   touch: { skip: '.code, .diff-row, .markdown-body' },
-  edges: [{ of: LEFT }, { of: '.pr-top .sf-menu > .sf-btn, .pr-tabs .pr-read:last-child, .cycle, .console-head', side: 'right' }],
+  edges: [{ of: LEFT }, { of: '.pr-top .sf-menu > .sf-btn, .cycle, .console-head', side: 'right' }],
   gaps: [{ inside: '.page > .pr-bar', allowed: [12] }, { inside: '.pr-top-text', allowed: [4] }, { inside: '.cycles', allowed: [12] }, { inside: '.pr-state .sf-right', allowed: [8] }, { inside: '.conv-main', allowed: [16] }],
 }
 export const extra = Object.fromEntries(['pr-open', 'pr-claude', 'pr-github', 'pr-merged'].map((name) => [name, head]))
