@@ -384,6 +384,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
   const archived = item.group === 'archived'
   const oldPage = oldPageOf(item)
   const channel = automation.data?.settings.slackChannel ?? null
+  const reading = automation.data?.settings.readChannels.join(', ') ?? ''
   const menu = (
     <Menu label="More for this item">
       {item.kind === 'feature' && (isProject || item.workId) && (
@@ -641,8 +642,8 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
             {isProject && jobRow({ title: 'Dev test the feature', detail: 'plan, Playwright on demo, report · up to 3 CI runs', kind: 'devtest' })}
             {isProject && item.kind === 'feature' && <Row title={RUN_ROW.title} detail={RUN_ROW.detail} actions={<Btn disabled={e2e.blocked !== null} title={e2e.blocked ?? undefined} onClick={() => e2e.start().then(() => setOpen(null))} busyText="Starting…">Run</Btn>} />}
             {view?.specDir && <Row title="Compare spec now" detail="spec, design and Slack · read-only" actions={<Btn onClick={() => (setOpen(null), step('check'))}>Run</Btn>} />}
-            {isProject && channel && !view?.specDir && jobRow({ title: 'Compare the spec with Slack', detail: `where the spec and ${channel} disagree · read-only`, kind: 'spec-sync' })}
-            {isProject && channel && jobRow({ title: 'Look for requests in Slack', detail: `reads ${channel} again · read-only`, kind: 'improvements' })}
+            {isProject && reading && !view?.specDir && jobRow({ title: 'Compare the spec with Slack', detail: `where the spec and ${reading} disagree · read-only`, kind: 'spec-sync' })}
+            {isProject && reading && jobRow({ title: 'Look for requests in Slack', detail: `reads ${reading} again · read-only`, kind: 'improvements' })}
             {isProject && <Row title="Look for new bugs in Linear" detail="the app also does this every few minutes" actions={<Btn onClick={() => run(() => pollAutomation(item.ticket ?? ''))}>Run</Btn>} />}
             {isProject && jobRow({ title: 'What is still open', detail: 'bugs and requests · read-only', kind: 'done-report' })}
             {isProject && jobRow({ title: 'Check production', detail: 'is it used, is it healthy · read-only', kind: 'monitor' })}

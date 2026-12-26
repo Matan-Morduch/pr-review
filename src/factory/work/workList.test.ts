@@ -90,7 +90,7 @@ describe('pull requests in a list', () => {
 
 describe('alerts', () => {
   const bug = (id: string, source: string | null, over: Partial<WorkItemView> = {}) => item(id, { kind: 'bug', source, ...over })
-  const all = [bug('late', 'from Slack #production', { updatedAt: '2026-12-13T09:00:00Z' }), bug('ticket', null), item('task', { kind: 'task' }), bug('said', 'from Slack #rnd-escalations', { updatedAt: '2026-12-10T09:00:00Z' })]
+  const all = [bug('late', 'from Slack #production', { updatedAt: '2026-12-13T09:00:00Z' }), bug('ticket', null), item('task', { kind: 'task' }), bug('said', 'from Slack #urgent', { escalation: true, updatedAt: '2026-12-10T09:00:00Z' })]
 
   it('are a list of their own, with what a customer told us first', () => {
     expect(groupItems(all, 'items', ['alert']).active.map(({ id }) => id)).toEqual(['said', 'late'])

@@ -117,6 +117,7 @@ export const readItems = (world: World): Items => {
     title: string
     updatedAt: string | null
     source: string | null
+    escalation?: true
     error: string | null
     prCount: number
     tones: ItemTone[]
@@ -263,6 +264,7 @@ export const readItems = (world: World): Items => {
       title: titleOfKnown(known),
       updatedAt: item?.updatedAt ?? parts.finding?.at ?? (known.ticket && known.project ? (world.automation[known.project]?.known[known.ticket]?.firstSeenAt ?? null) : (alert?.at ?? null)),
       source: channel ? `from Slack ${channel}` : item?.kind === 'alert' ? 'from Slack' : known.id.startsWith('bug:dt:') ? 'from the dev test' : null,
+      ...(alert?.escalation || item?.alertFrom?.escalation ? { escalation: true as const } : {}),
       error: null,
       prCount: parts.prs.length,
       tones: [],
@@ -337,6 +339,7 @@ export const readItems = (world: World): Items => {
         workId: known.workId,
         machine: item?.machineName ?? null,
         source: parts.source,
+        ...(parts.escalation ? { escalation: true as const } : {}),
         stage: archived || parts.finished ? 'done' : parts.stage,
         track: trackOf(archived || parts.finished ? 'done' : parts.stage, parts.feature.verifySkipped ? { verify: skipText(parts.feature.verifySkipped) } : {}),
         next,

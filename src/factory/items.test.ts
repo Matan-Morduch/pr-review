@@ -24,7 +24,7 @@ const project = (prs: HubPr[], tickets: HubTicket[] = [], id = 'AB-1'): HubProje
 const work = (over: Partial<WorkFacts>): WorkFacts => ({ ...emptyWork('w-aaaaaaaa', 'ticket', 'vm', ago(50)), ticket: 'AB-1', running: false, teamRunning: false, machineName: 'vm', sessionsOpening: [], started: true, updatedAt: ago(1), ...over })
 const job = (over: Partial<Job>): Job => ({ id: 'j1', ticket: 'AB-1', kind: 'investigate', subject: 'AB-9', input: {}, state: 'done', by: 'app', createdAt: ago(3), startedAt: ago(3), finishedAt: ago(2), result: null, answer: '', seen: false, ...over })
 const world = (over: Partial<World>): World => ({ ...EMPTY_WORLD, now: NOW, viewer: 'me', ...over })
-const facts = (over = {}) => ({ settings: { fullstack: 'Dana Front', slackChannel: null, auto: true }, bugs: [], known: {}, holds: {}, ...over })
+const facts = (over = {}) => ({ settings: { fullstack: 'Dana Front', slackChannel: null, readChannels: [], auto: true }, bugs: [], known: {}, holds: {}, ...over })
 const item = (over: Partial<World>, id = 'feature:AB-1') => {
   const found = readItems(world(over)).detail(id)
   if (!found) throw new Error(`no ${id}`)
@@ -124,7 +124,7 @@ describe('a stack of 7', () => {
 
   test('with Autopilot set to restack by itself, Next says the app does it', () => {
     const squashed = [merged(1, 1), pr(2, { parent: 1, status: 'review', onMergedParent: true })]
-    const by = (auto: boolean, level: 'self' | 'ask') => item({ projects: [project(squashed)], automation: { 'AB-1': facts({ settings: { fullstack: null, slackChannel: null, auto } }) }, restack: { 'AB-1': level } }).next
+    const by = (auto: boolean, level: 'self' | 'ask') => item({ projects: [project(squashed)], automation: { 'AB-1': facts({ settings: { fullstack: null, slackChannel: null, readChannels: [], auto } }) }, restack: { 'AB-1': level } }).next
     expect(by(true, 'self')).toMatchObject({ who: 'app', text: 'Next by itself: restack S2 #2 on master (S1 #1 merged)' })
     expect(by(true, 'self').sub).toContain("S2 still contains S1's commits")
     expect(by(true, 'ask').text).toBe('Next: you, restack S2 #2 on master (S1 #1 merged)')

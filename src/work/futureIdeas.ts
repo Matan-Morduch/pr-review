@@ -7,7 +7,7 @@ export interface FutureIdea {
 }
 
 export const SEED_IDEAS: Omit<FutureIdea, 'addedAt'>[] = [
-  { id: 'auto-investigate', title: 'Investigate new alerts by itself', text: 'When a new message lands in #production or #rnd-escalations, start the read-only investigation on anchor-mac without waiting for Investigate. Off by default, with a daily cap.', status: 'next' },
+  { id: 'auto-investigate', title: 'Investigate new alerts by itself', text: 'When a new message lands in an alert channel, start the read-only investigation on anchor-mac without waiting for Investigate. Off by default, with a daily cap.', status: 'next' },
   { id: 'share-bug-flow', title: 'Share Spec Kit’s bug flow with the team', text: 'Today the bug extension is installed only for you, outside the repo. Once it has proven itself, propose adding it to mono for everyone.', status: 'later' },
   { id: 'check-on-design-change', title: 'Check spec and design when the design changes', text: 'Run the spec vs design comparison as soon as the canvas gets a new version, not only every morning.', status: 'later' },
   { id: 'slices-on-anchor-mac', title: 'Run slice agents on anchor-mac too', text: 'Spread herdr agents over dev-vm and anchor-mac when dev-vm is busy.', status: 'later' },

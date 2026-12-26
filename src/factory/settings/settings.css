@@ -32,6 +32,10 @@
 .sf-people { display: flex; flex-direction: column; gap: var(--sp-8); }
 .sf-people .sf-chip { background: var(--control); display: inline-flex; align-items: center; }
 .sf-people .sf-x { min-height: 20px; padding: 0 var(--sp-4) 0 var(--sp-8); }
+.sf-add-channel { display: flex; gap: var(--sp-8); }
+.sf-add-channel > input { flex: 1; min-width: 0; }
+.sf-slack { display: flex; flex-direction: column; gap: var(--sp-16); }
+.sf-slack p { margin: 0 0 var(--sp-8); }
 .sf-which { display: flex; flex-direction: column; gap: var(--sp-8); }
 .sf-form { display: flex; flex-direction: column; gap: var(--sp-12); }
 .sf-form p { margin: 0; }
