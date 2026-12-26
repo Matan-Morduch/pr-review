@@ -8,6 +8,10 @@ import { log, readJson, root } from './lib.mjs'
 
 const args = process.argv.slice(2)
 const cwd = process.cwd()
+if (args[0] === '--version') {
+  console.log('1.22.22')
+  process.exit(0)
+}
 if (args[0] !== 'lifecycle' || args[1] !== 'deploy') {
   console.error('sandbox yarn: only "yarn lifecycle deploy" is faked')
   process.exit(1)

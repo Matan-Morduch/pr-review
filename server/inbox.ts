@@ -217,7 +217,7 @@ const gatherFacts = async (): Promise<{ facts: InboxFacts; loading: string[] }> 
     settled('The work items', listWork(true), { items: [] }),
     settled('The jobs', allJobs(), []),
     settled('The waits', activeWaits(), []),
-    settled('The alerts', loadAlerts(), { alerts: [], loadedAt: null, error: null, loading: false, machineName: '', warning: null }),
+    settled('The alerts', loadAlerts(), { alerts: [], loadedAt: null, error: null, loading: false, machineName: '', warning: null, channels: { alerts: [], escalations: [] } }),
     settled('The machines', allMachines(), []),
   ])
   const autopilot = await settled('Autopilot', autopilotFacts(), {})

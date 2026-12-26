@@ -116,13 +116,12 @@ export const mostBlocking = (left: Candidate, right: Candidate): number =>
 export const earliestStage = (stages: readonly ChildStage[]): ChildStage => stages.reduce<ChildStage>((first, stage) => (stageIndex(stage) < stageIndex(first) ? stage : first), 'done')
 
 // A stage the item went past without doing it reads as skipped, with why.
-export const trackOf = (current: ChildStage, counted: readonly ChildStage[], skipped: Partial<Record<Stage, string>> = {}): TrackStep[] =>
+export const trackOf = (current: ChildStage, skipped: Partial<Record<Stage, string>> = {}): TrackStep[] =>
   STAGES.map((stage, index) => {
-    const count = counted.filter((candidate) => candidate === stage).length
     const at = stageIndex(current)
     const note = skipped[stage]
-    if (index < at && note !== undefined) return { stage, label: STAGE_LABEL[stage], count, state: 'skipped', note }
-    return { stage, label: STAGE_LABEL[stage], count, state: index < at ? 'passed' : index === at ? 'current' : count > 0 ? 'some' : 'todo' }
+    if (index < at && note !== undefined) return { stage, label: STAGE_LABEL[stage], state: 'skipped', note }
+    return { stage, label: STAGE_LABEL[stage], state: index < at ? 'passed' : index === at ? 'current' : 'todo' }
   })
 
 const toneOf = (who: Who): ItemTone => (who === 'you' ? 'you' : who === 'app' ? 'moving' : 'waiting')

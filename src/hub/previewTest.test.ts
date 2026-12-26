@@ -404,7 +404,7 @@ describe('pictures of every line, pass or fail', () => {
 
 describe('the jobs', () => {
   const asJob = (request: { kind: string; subject: string; input: Record<string, string> }): Job => ({ id: 'x', ticket: 'ANCR-2713', kind: request.kind as Job['kind'], subject: request.subject, input: request.input, state: 'queued', by: 'you', createdAt: at(1), startedAt: null, finishedAt: null, result: null, answer: null, seen: false })
-  const settings = { fullstack: null, slackChannel: null, auto: false }
+  const settings = { fullstack: null, slackChannel: null, readChannels: [], auto: false }
   it('the dev test prompt targets the preview, this PR only, with the flag first and the cases written early', () => {
     const prompt = jobPrompt(asJob(runRequest(test(), HEAD)), settings, '/home/m/.pr-review/anchor-demo.mjs')
     for (const words of ['https://pr-15416.preview.anchor-hq.io, not demo', 'gh pr diff 15416', 'No plan approval gate', 'TC-001, is always: find the feature flag', '[case:TC-001]', 'Run Playwright locally on this machine only, never in CI', 'no push to playwright-e2e', 'BASE_URL=https://pr-15416.preview.anchor-hq.io and API_URL unset', 'tests/helpers/auth', 'never with a hardcoded demo URL', 'test-results', 'Never merge a pull request', 'anchor-demo.mjs', '"reachable"', '"case"'])

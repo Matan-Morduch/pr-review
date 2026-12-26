@@ -13,7 +13,7 @@ import { type IdSources, type ItemIds, itemIds } from './ids'
 import type { PrStateName } from './outsidePrs'
 import type { PrFacts, QueueFact } from './stage'
 
-export type WorkFacts = WorkItem & { running: boolean; teamRunning: boolean; machineName: string; sessionsOpening: string[] }
+export type WorkFacts = WorkItem & { running: boolean; teamRunning: boolean; machineName: string; sessionsOpening: string[]; alertFrom?: { escalation: boolean } }
 
 export interface ProjectFacts {
   settings: ProjectSettings

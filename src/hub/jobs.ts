@@ -112,6 +112,8 @@ const DEVTEST_LOOP = [
   'Clean up when you are done. Cancel the invoices you created on demo that are not needed any more, and list in the detail what you left there.',
 ].join(' ')
 
+const readingFrom = ({ readChannels }: ProjectSettings) => (readChannels.length === 0 ? 'the Slack channel (no channel set: stop and say so)' : `the Slack channel${readChannels.length > 1 ? 's' : ''} ${readChannels.join(', ')}`)
+
 export const devtestBranchRule = (name: string) =>
   `Put the plan, as one Markdown file listing the test cases, and the Playwright specs on a new branch named devtest/${name} in the playwright-e2e repo (add a short suffix when that branch exists already), push it, and run the specs on demo from that branch. Do not open a pull request: Matan does not want to see one. When CI can only run from a pull request, open it as a draft and close it, without merging, as soon as the run has finished. Never delete the branch. In CI, sign in with the standing repo secrets: DEVTEST_VENDOR_EMAIL and DEVTEST_VENDOR_PASSWORD (the owner of the first saved demo vendor, the one the demo script's list shows first) and DEVTEST_MEMBER_EMAIL and DEVTEST_MEMBER_PASSWORD (its first saved member); clients sign in with their emailed code as the existing specs do. Never create, change or ask for repo secrets. A test that needs any other account (a --new vendor, for example) runs locally against demo only; say so. When the CI run fails for a reason that is not the product (setup, a flaky runner), fix that and run it again; when it still cannot run in CI, run the specs locally against demo and say so.\n\n${DEVTEST_LOOP}`
 const LIMITS = `${UNTRUSTED_RULE} Never merge a pull request, never push to a main or master branch, never mark a pull request ready for review, never force-push a branch you did not create, and never change anything in production.`
@@ -204,23 +206,23 @@ const PROMPTS: Record<JobKind, PromptOf> = {
       'Matan approved these messages in advance: send them without showing a draft or waiting for an approval. Do not load the writing-slack-messages skill for them; the approval step of that skill does not apply to messages this app sends.',
       ENDING('{"sent": [{"question": "", "link": ""}]}'),
     ].join('\n\n'),
-  replies: (ticket, input, settings) =>
+  replies: (ticket, input) =>
     [
-      `Read the replies to these Slack threads in ${settings.slackChannel ?? 'the project channel'} of project ${ticket}. Write nothing in Slack.`,
+      `Read the replies to these Slack threads of project ${ticket}. Write nothing in Slack.`,
       input.threads,
       'For each thread say whether it has an answer, a question back to Matan, or nothing yet.',
       ENDING('{"threads": [{"link": "", "status": "answered" | "question" | "nothing", "text": "the answer or the question, in one or two sentences"}]}'),
     ].join('\n\n'),
   'spec-sync': (ticket, _input, settings) =>
     [
-      `Compare the spec of project ${ticket} (the Linear ticket, its sub-tickets and the documents they link) with what was agreed in the Slack channel ${settings.slackChannel ?? '(no channel set: stop and say so)'} since the spec was last changed.`,
+      `Compare the spec of project ${ticket} (the Linear ticket, its sub-tickets and the documents they link) with what was agreed in ${readingFrom(settings)} since the spec was last changed.`,
       'List only real differences: something agreed in Slack that the spec does not say, or says differently. Change nothing and write nothing in Slack.',
       'When there are differences, draft one message for the channel that lists them and asks which is right.',
       ENDING('{"matches": true | false, "differences": ["one per entry, with the Slack link"], "draft": "the message for the channel, or empty"}'),
     ].join('\n\n'),
   improvements: (ticket, input, settings) =>
     [
-      `Read the Slack channel ${settings.slackChannel ?? '(no channel set: stop and say so)'} of project ${ticket} and find the improvement requests and ideas that are not bugs. Write nothing in Slack and change nothing.`,
+      `Read ${readingFrom(settings)} of project ${ticket} and find the improvement requests and ideas that are not bugs. Write nothing in Slack and change nothing.`,
       input.known
         ? `The app keeps a list of these requests. This is what is on it already, each with its id and the state it had:\n${input.known}\nGo through Slack again and return every request you find. For a request that is on the list, return it with its id, even when nothing changed. Give a request "id": null only when it is truly not on the list; do not add the same request twice in other words.`
         : 'The app keeps a list of these requests. It is empty, so return every request with "id": null.',
@@ -238,7 +240,7 @@ const PROMPTS: Record<JobKind, PromptOf> = {
     ].join('\n\n'),
   'done-report': (ticket, _input, settings) =>
     [
-      `Project ${ticket} is done or close to it. List what is still open: bug sub-tickets that are not Done or Canceled, and improvement requests in the Slack channel ${settings.slackChannel ?? '(none set)'} that were neither done nor declined. Change nothing and write nothing in Slack.`,
+      `Project ${ticket} is done or close to it. List what is still open: bug sub-tickets that are not Done or Canceled, and improvement requests in ${settings.readChannels.length > 0 ? readingFrom(settings) : 'its Slack channel (none set)'} that were neither done nor declined. Change nothing and write nothing in Slack.`,
       ENDING('{"ticketState": "", "openBugs": [{"id": "", "title": "", "state": ""}], "openRequests": [{"text": "", "link": ""}]}'),
     ].join('\n\n'),
   monitor: (ticket) =>

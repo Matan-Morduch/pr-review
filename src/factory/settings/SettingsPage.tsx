@@ -4,7 +4,6 @@ import { useSharedSettings } from '../../lib/settings'
 import { go } from '../shell/Shell'
 import { placeLink } from '../shell/routes'
 import { Btn, Loading, Problem, Title, Trouble } from '../ui/kit'
-import { DeploySettings } from '../../deploy/DeploySettings'
 import { Device } from './Device'
 import { General } from './General'
 import { InboxSection } from './InboxSection'
@@ -23,7 +22,6 @@ const SECTIONS: { id: string; name: string; page: ComponentType<{ values: Shared
   { id: 'inbox', name: 'Inbox', page: InboxSection },
   { id: 'integrations', name: 'Integrations', page: Integrations },
   { id: 'machines', name: 'Machines', page: Machines },
-  { id: 'deploy', name: 'Deploy', page: DeploySettings },
   { id: 'keyboard', name: 'Keyboard', page: Keyboard },
   { id: 'device', name: 'This device', page: Device, own: true },
 ]

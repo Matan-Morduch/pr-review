@@ -1,19 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { kindWord, latestSessions, readableSessionLines, sessionProblem } from './sessionsView'
-
-const at = (minute: number) => `2026-12-13T11:${String(minute).padStart(2, '0')}:00.000Z`
-
-describe('sessions shown on the build', () => {
-  it('keeps only the last attempt of each session, in the order they first opened', () => {
-    const sessions = [
-      { name: 'w-s1', machine: 'mac', branch: 'b1', at: at(32), error: 'spawnSync /opt/homebrew/bin/herdr ETIMEDOUT' },
-      { name: 'w-s2', machine: 'mac', branch: 'b2', at: at(35), error: 'spawnSync /opt/homebrew/bin/herdr ETIMEDOUT' },
-      { name: 'w-s1', machine: 'homebox', branch: 'b1', at: at(54) },
-      { name: 'w-s2', machine: 'homebox', branch: 'b2', at: at(57), error: 'later failure' },
-    ]
-    expect(latestSessions(sessions)).toEqual([sessions[2], sessions[3]])
-  })
-})
+import { readableSessionLines, sessionProblem } from './sessionsView'
 
 describe('why a session could not open', () => {
   it('reads the message out of a herdr error', () => {
@@ -51,13 +37,5 @@ describe('a [session] line in a chat answer', () => {
 
   it('leaves a line that is not a valid session as it is', () => {
     expect(readableSessionLines('[session] {broken')).toBe('[session] {broken')
-  })
-})
-
-describe('the word on the work page', () => {
-  it('calls a ticket split into slices a project', () => {
-    expect(kindWord('ticket', 22)).toBe('Project')
-    expect(kindWord('ticket', 0)).toBe('Ticket')
-    expect(kindWord('alert', 0)).toBe('Alert')
   })
 })

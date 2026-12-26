@@ -206,4 +206,23 @@ export const dropToAsk = async (ticket: string, action: ActionId, why: string): 
   return dropped
 }
 
+// "Always do this": this one row, and nothing else of the table. `since` stays, so older work of other rows does not start with it.
+export const setAlways = async (ticket: string, action: ActionId): Promise<boolean> => {
+  let always = false
+  await changeAutopilot((store) => {
+    const before = policyOfProject(store, ticket)
+    always = rowOf(action).levels.includes('self') && before.levels[action] !== 'never'
+    if (!always || before.levels[action] === 'self') return store
+    return { ...store, projects: { ...store.projects, [ticket]: { ...before, levels: { ...before.levels, [action]: 'self' }, chosen: withChosen(before.chosen ?? [], [action]) } } }
+  })
+  return always
+}
+
+export const askAgain = async (ticket: string, action: ActionId): Promise<void> => {
+  await changeAutopilot((store) => {
+    const before = policyOfProject(store, ticket)
+    return before.levels[action] === 'self' ? { ...store, projects: { ...store.projects, [ticket]: { ...before, levels: { ...before.levels, [action]: 'ask' } } } } : store
+  })
+}
+
 export type { Policy }

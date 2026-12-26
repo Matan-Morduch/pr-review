@@ -32,16 +32,38 @@ const pushFreeze = (on) => {
   rmSync(clone, { recursive: true, force: true })
 }
 
-await scene('Without the deploy machine the page says which one is missing', async () => {
+await scene('Before it is set up the page is the setup, and Check says what is missing', async () => {
   await go('/?at=deploy')
-  await see('No machine named MacBook in Settings › Machines')
-  is(await page.getByRole('button', { name: 'Refresh' }).isDisabled(), true, 'Refresh disabled')
+  await see('1. Choose a machine')
+  is(await page.getByRole('button', { name: 'Refresh' }).count(), 0, 'no Refresh before the setup')
+  await see('Not on dev-vm yet.')
+  await page.getByLabel('anchor-deployment folder').fill('/nowhere/anchor-deployment')
+  await page.getByRole('button', { name: 'Check', exact: true }).click()
+  await see('In the sandbox the anchor-deployment checkout must be inside the sandbox folder')
+})
+
+await scene('Clone it puts anchor-deployment next to mono, and Check lists what is missing there', async () => {
+  const { cloneTo } = await api('/deploy/setup/look?machine=dev-vm')
+  await go('/?at=deploy')
+  await page.getByLabel('Machine').selectOption('dev-vm')
+  await page.getByRole('button', { name: 'Clone it' }).click()
+  await see(cloneTo, page.getByRole('radiogroup', { name: 'Folders found' }))
+  is(await page.getByLabel('anchor-deployment folder').inputValue(), cloneTo, 'the folder after the clone')
+  await page.getByRole('button', { name: 'Check', exact: true }).click()
+  await see(`Run: cd ${cloneTo} && yarn install`)
+  is(await page.getByRole('button', { name: 'Refresh' }).count(), 0, 'still the setup while a check fails')
+})
+
+await scene('A folder that passes the check sets Deploy up', async () => {
+  await api('/machines', { name: 'MacBook', host: 'macbook', useLast: true })
+  await go('/?at=deploy')
+  await page.getByLabel('Machine').selectOption('MacBook')
+  await page.getByRole('radio').first().check()
+  await page.getByRole('button', { name: 'Check', exact: true }).click()
+  await see('Not checked yet')
 })
 
 await scene('Refresh lists the waiting commits, yours first, and the menu counts them', async () => {
-  await api('/machines', { name: 'MacBook', host: 'macbook', useLast: true })
-  await go('/?at=deploy')
-  await see('Not checked yet')
   await page.getByRole('button', { name: 'Refresh' }).click()
   await see('4 commits waiting to go to production', page)
   const rows = page.getByRole('list', { name: 'Commits waiting to go to production' }).locator('li')

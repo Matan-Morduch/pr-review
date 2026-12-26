@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { fetchConfig, fetchQaCreators, type QaSettings, saveLinearKey, saveQaCreators } from '../../api'
 import { Btn, Group, Label, Loading, Pill, Row, showToast, Trouble } from '../ui/kit'
 import { Field, FormSheet, saveOr, useLoaded } from './parts'
+import { SlackAlerts } from './SlackAlerts'
 
 const LinearSheet = ({ connected, onSaved, onClose }: { connected: boolean; onSaved: (on: boolean) => void; onClose: () => void }) => {
   const [key, setKey] = useState('')
@@ -86,6 +87,7 @@ export const Integrations = () => {
           }
         />
       </Group>
+      <SlackAlerts />
       <Label>Automatic to QA</Label>
       <p className="sf-muted sf-small">When a check on demo passes, a bug opened by one of these people moves to Ready for QA. Every other bug moves to Done.</p>
       <QaLoader key={round} />
