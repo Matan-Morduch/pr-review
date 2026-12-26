@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PendingCommit } from './changelog'
-import { afterDeployed, afterRemote, deployRequestFrom, leftAsItWas, wouldFail, chipForPr, chipForProject, DEFAULT_DEPLOY_SETTINGS, deployCount, readDeployStore, sameList, settingsFrom, sinceText, type DeployStore, withYours, yoursOf, type YoursProject } from './deployState'
+import { afterDeployed, afterRemote, deployRequestFrom, leftAsItWas, wouldFail, chipForPr, chipForProject, OLD_DEPLOY_SETTINGS, deployCount, readDeployStore, sameList, settingsFrom, sinceText, type DeployStore, withYours, yoursOf, type YoursProject } from './deployState'
 
 const REPO = 'anchor-g/mono'
 const commit = (sha: string, pr: number | null, tickets: string[] = []): PendingCommit => ({ sha, email: 'x@y.z', author: 'x', title: `title of ${sha}`, tickets, pr })
@@ -33,17 +33,24 @@ describe('which waiting commits are yours', () => {
 })
 
 describe('the stored deploy state', () => {
-  it('starts with the MacBook and its anchor-deployment checkout', () => {
-    expect(empty().settings).toEqual(DEFAULT_DEPLOY_SETTINGS)
-    expect(DEFAULT_DEPLOY_SETTINGS).toEqual({ machine: 'MacBook', path: '/Users/matanmorduch/Desktop/Projects/Anchor/anchor-deployment' })
+  it('is not set up in a new copy', () => {
+    expect(readDeployStore(null).settings).toBeNull()
+    expect(readDeployStore({}).settings).toBeNull()
   })
 
-  it('reads a broken file as empty instead of failing', () => {
+  it('keeps the setup saved before, and the MacBook for a file from before settings were saved', () => {
+    expect(readDeployStore({ settings: { machine: 'dev-vm', path: '/home/me/anchor-deployment' } }).settings).toEqual({ machine: 'dev-vm', path: '/home/me/anchor-deployment' })
+    expect(readDeployStore({ last: { at: '2026-12-20T10:00:00Z', outcome: 'nothing' } }).settings).toEqual(OLD_DEPLOY_SETTINGS)
+    expect(OLD_DEPLOY_SETTINGS).toEqual({ machine: 'MacBook', path: '/Users/matanmorduch/Desktop/Projects/Anchor/anchor-deployment' })
+  })
+
+  it('reads a broken file instead of failing', () => {
     const read = readDeployStore({ settings: { machine: 3 }, list: 'x', deploys: [{ id: 1 }], watched: [{}] })
-    expect(read.settings).toEqual(DEFAULT_DEPLOY_SETTINGS)
+    expect(read.settings).toEqual(OLD_DEPLOY_SETTINGS)
     expect(read.list).toBeNull()
     expect(read.deploys).toEqual([])
     expect(read.watched).toEqual([])
+    expect(readDeployStore({ settings: { machine: 3 } }).settings).toBeNull()
   })
 
   it('accepts a machine name and an absolute path, and nothing a shell could misread', () => {
