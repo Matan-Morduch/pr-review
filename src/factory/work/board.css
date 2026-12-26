@@ -1,0 +1,13 @@
+.sf-show { display: inline-flex; align-items: center; gap: var(--sp-8); }
+/* The name of a project heads its rows; no line stands between them. */
+.sf-board-head .sf-row-title { font-size: var(--text-section); }
+.sf-row:is(.sf-board-in, .sf-board-more) { border-top-color: transparent; }
+.sf-inbox .sf-row-actions > .sf-btn.ghost:only-child { min-width: 0; grid-column: 5 / 7; }
+@container inbox (max-width: 860px) {
+  .sf-inbox .sf-group > .sf-row:has(> .sf-row-actions > .sf-btn.ghost:only-child) { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .sf-inbox .sf-row:has(> .sf-row-actions > .sf-btn.ghost:only-child) .sf-row-actions { grid-column: 3; }
+  .sf-inbox .sf-row:has(> .sf-row-actions > .sf-btn.ghost:only-child) .sf-row-actions > .sf-btn.ghost { margin: 0 calc(-1 * var(--sp-8)) 0 0; }
+}
+@container inbox (max-width: 860px) {
+  .sf-board-head .sf-row-title .sf-named, .sf-board-head .sf-row-title .sf-named > span { display: inline; white-space: normal; }
+}

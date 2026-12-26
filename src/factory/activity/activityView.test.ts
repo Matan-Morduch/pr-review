@@ -82,7 +82,7 @@ describe('timers', () => {
     expect(timerLine(timer({ lastAt: null, startedAt: iso('10:29:50'), nextAt: iso('10:30:50') }), now).detail).toBe('no tick yet · next in 50 s')
   })
   it('a timer that stopped ticking is red and says since when', () => {
-    expect(timerLine(timer({ lastAt: iso('10:26:30') }), now)).toEqual({ tone: 'stopped', title: 'Jobs timer missed 3 ticks', detail: 'last tick 3 min ago · should tick every minute · also in the Inbox' })
+    expect(timerLine(timer({ lastAt: iso('10:26:30') }), now)).toEqual({ tone: 'stopped', title: 'Jobs timer missed 3 ticks', detail: 'last tick 3 min ago · should tick every minute · also on Work' })
   })
   it('an error and an off timer are their own states', () => {
     expect(timerLine(timer({ error: 'no ssh' }), now).title).toBe('Jobs: the last tick failed')
@@ -181,7 +181,7 @@ describe('this week', () => {
   const week: Measures = { since: null, clicksPerPr: 23, mergedPrs: 2, blockedWaitMs: 40 * 60_000, doubleRuns: 0, runs: 9, cost: 8.2, costPerMergedPr: 4.1, demoChecks: 9, demoFailed: 1, leadMs: 9 * 24 * 60 * 60_000, proposals: { accepted: 11, offered: 12, reopened: 1, reverted: 0 } }
   it('puts every measure beside last week', () => {
     const lines = measureLines({ thisWeek: week, lastWeek: { ...week, clicksPerPr: 41, demoChecks: 0, demoFailed: 0, blockedWaitMs: null } })
-    expect(lines.map(({ name, value }) => `${name}: ${value}`)).toEqual(['Ticket to merged: 9 days', 'Proposals accepted: 11 of 12', 'Clicks per PR: 23', 'Wait in the Inbox: 40 min', 'Check on demo fail rate: 11%', 'Cost per merged PR: $4.10', 'Double runs: 0'])
+    expect(lines.map(({ name, value }) => `${name}: ${value}`)).toEqual(['Ticket to merged: 9 days', 'Proposals accepted: 11 of 12', 'Clicks per PR: 23', 'Wait on Work: 40 min', 'Check on demo fail rate: 11%', 'Cost per merged PR: $4.10', 'Double runs: 0'])
     expect(lines[1].detail).toContain('1 later reopened')
     expect(lines[2].detail).toContain('last week: 41')
     expect(lines[4].detail).toBe('1 of 9 checks found the bug still there · last week: nothing yet')

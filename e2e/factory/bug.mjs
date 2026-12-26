@@ -1,6 +1,6 @@
 import { startFlow } from './scene.mjs'
 
-const { page, scene, see, go, api, tick, finish } = await startFlow('bug')
+const { page, scene, see, go, goWork, api, tick, finish } = await startFlow('bug')
 const BUG = 'ANCR-9112'
 const PR = 14790
 const until = async (what, check) => {
@@ -26,7 +26,7 @@ await scene('Opening a fix PR is a write, so Autopilot asks', async () => {
   if (!asks) throw new Error('The proposal is not in the Inbox')
   // The bug is said by its name, its id stays small on the row.
   if (!asks.title.includes(`Open a draft fix PR for "${asks.place.sub.name}"`)) throw new Error(`The proposal does not name the bug: ${asks.title}`)
-  await go('/?at=inbox')
+  await goWork()
   await see(`Open a draft fix PR for "${asks.place.sub.name}"`)
 })
 
@@ -61,7 +61,7 @@ await scene('Check on demo starts by itself once the fix is there', async () => 
 })
 
 await scene('Moving the ticket asks too, and the app does it on your yes', async () => {
-  await go('/?at=inbox')
+  await goWork()
   await page.getByRole('button', { name: 'Move it' }).click()
   await until('the move', async () => (await api('/events?types=ticket.moved')).events.some((event) => event.ticket === BUG))
 })

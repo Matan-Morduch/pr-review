@@ -30,13 +30,14 @@ const until = async (what, check) => {
 const work = async () => (await api(`/work/item?id=${(await api(`/item?id=${new URL(page.url()).searchParams.get('item')}`)).item.workId}`))
 let session = ''
 
-await scene('New… › Idea: one line, then Start thinking', async () => {
+await scene('New…: a question looks like something to talk about', async () => {
   await go('/?at=work')
   await page.getByRole('button', { name: 'New…' }).first().click()
-  await dialog.getByRole('radio', { name: /Idea/ }).click()
-  await see(/Claude keeps an idea page while you talk/, dialog)
-  await dialog.getByLabel('The idea in one line').fill('Weekly digest of merged fixes, for product')
-  await dialog.getByRole('button', { name: 'Start thinking' }).click()
+  await dialog.getByRole('textbox', { name: 'What should Claude work on?' }).fill('Weekly digest of merged fixes, for product')
+  await see(/This looks like a task/, dialog)
+  await dialog.getByRole('button', { name: 'Just talk', exact: true }).click()
+  await see(/It builds nothing/, dialog)
+  await dialog.getByRole('button', { name: 'Start', exact: true }).click()
   await page.waitForURL(/item=work/)
 })
 await scene('You talk on the right; Claude keeps "Idea so far" on the left', async () => {

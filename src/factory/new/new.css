@@ -1,4 +1,8 @@
 .sf-new-machine { display: flex; align-items: center; gap: var(--sp-8); min-height: var(--control-height); }
 .sf-new-machine select { width: auto; flex: 1; min-width: 0; }
 .sf-new-machine > .sf-btn { margin-left: auto; }
+.sf-new-about { display: flex; flex-direction: column; gap: var(--sp-4); }
+.sf-new-options { display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-12); }
+.sf-new-options > .sf-btn { align-self: flex-start; margin-left: calc(-1 * var(--sp-8)); }
+.sf-new-check { display: flex; align-items: center; gap: var(--sp-8); min-height: var(--control-height); }
 .sf-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

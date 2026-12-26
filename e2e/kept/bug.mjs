@@ -20,18 +20,18 @@ await scene('Its page names who reported it', async () => {
 })
 await scene('A pasted screenshot goes along with new work, and with what is there', async () => {
   const paste = (label) =>
-    page.getByLabel(label, { exact: false }).first().evaluate((box) => {
+    page.getByRole('textbox', { name: label }).first().evaluate((box) => {
       const data = new DataTransfer()
       data.items.add(new File(['x'], 'image.png', { type: 'image/png' }))
       box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
     })
   await go('/?at=work')
   await page.getByRole('button', { name: 'New…' }).click()
-  await dialog.getByText('Think it through with Claude').click()
+  await dialog.getByRole('button', { name: 'Just talk', exact: true }).click()
   await dialog.getByRole('textbox').first().fill('A picture of the idea')
-  await paste('The idea in one line')
+  await paste('What should Claude work on?')
   await dialog.getByRole('button', { name: /^Remove pasted-/ }).waitFor()
-  await dialog.getByRole('button', { name: 'Start thinking' }).click()
+  await dialog.getByRole('button', { name: 'Start', exact: true }).click()
   await page.getByRole('button', { name: 'More for this item' }).click({ timeout: 20_000 })
   await page.getByRole('button', { name: 'Docs…' }).click()
   await page.getByRole('link', { name: /^pasted-/ }).waitFor()

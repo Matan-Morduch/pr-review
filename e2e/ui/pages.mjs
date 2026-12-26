@@ -14,8 +14,8 @@ export const pagesOf = async (base) => {
   }
   const items1 = Object.fromEntries(['bug', 'task', 'idea'].flatMap((kind) => { const item = items.find((one) => one.kind === kind); return item ? [[`item-${kind}`, `/?item=${encodeURIComponent(item.id)}`]] : [] }))
   return {
-    inbox: '/?at=inbox',
-    ...Object.fromEntries(['items', 'projects', 'pulls', 'tickets'].map((view) => [`work-${view}`, `/?at=work&view=${view}`])),
+    work: '/?at=work',
+    ...Object.fromEntries(['pulls', 'tickets'].map((view) => [`work-${view}`, `/?at=work&view=${view}`])),
     ...Object.fromEntries(['now', 'merging', 'waiting', 'watching', 'machines', 'log', 'week'].map((view) => [`activity-${view}`, `/?at=activity&view=${view}`])),
     ...Object.fromEntries(['autopilot', 'connections', 'review', 'display'].map((section) => [`settings-${section}`, `/?at=settings&section=${section}`])),
     'item-feature': `/?item=feature:${largest.ticket}`,

@@ -18,6 +18,11 @@ const ofProject = (ticket: string, params: URLSearchParams): string => {
 export const redirectOf = (search: string): string | null => {
   const params = new URLSearchParams(search)
   if (params.get('pr') || routeOf(search)) return null
+  // The Inbox is part of Work now. Its links are in notifications, in the menu bar of the Mac app and in bookmarks.
+  if (params.get('at') === 'inbox') {
+    params.set('at', 'work')
+    return `?${params}`
+  }
   const work = params.get('work') ?? ''
   if (WORK.test(work)) return itemLink(`work:${work}`)
   const kind = params.get('new')
@@ -31,5 +36,5 @@ export const redirectOf = (search: string): string | null => {
   if (params.has('agents')) return placeLink('activity')
   if (params.has('start')) return ['alerts', 'investigations'].includes(params.get('tab') ?? '') ? placeLink('work', { filter: 'alert' }) : placeLink('work', { view: 'tickets' })
   if (params.has('improve')) return placeLink('work', { filter: 'this-app' })
-  return placeLink('inbox')
+  return placeLink('work')
 }

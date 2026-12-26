@@ -16,13 +16,12 @@ const dialog = page.getByRole('dialog')
 const plan = page.getByRole('list', { name: 'Plan' })
 const step = (at) => plan.locator('li', { hasText: steps[at] })
 
-await scene('New… › Task: one sentence, then Plan first or Start now', async () => {
+await scene('New…: one sentence is a task, with a plan or without', async () => {
   await go('/?at=work')
   await page.getByRole('button', { name: 'New…' }).first().click()
-  await dialog.getByRole('radio', { name: /Task/ }).click()
-  await dialog.getByLabel('What should happen').fill('Burn down the anchorlint baseline in billing/')
-  await dialog.getByRole('button', { name: 'Start now' }).waitFor()
-  await dialog.getByRole('button', { name: 'Plan first' }).click()
+  await dialog.getByRole('textbox', { name: 'What should Claude work on?' }).fill('Burn down the anchorlint baseline in billing/')
+  await dialog.getByRole('button', { name: 'Start without a plan' }).waitFor()
+  await dialog.getByRole('button', { name: 'Start', exact: true }).click()
   await page.waitForURL(/item=work/)
 })
 await scene('Claude writes a plan; steps that touch shared things ask you first', async () => {

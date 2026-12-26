@@ -59,7 +59,7 @@ export const Shell = ({ route, children, commands = [] }: { route: Route; childr
   const { openPalette, overlays } = useShellTools(commands)
   const failed = (agents.data?.counts.failed ?? 0) > 0 || (timers.data?.timers ?? []).some((timer) => timer.error !== null) || (timers.data?.missed.length ?? 0) > 0
   const end: Partial<Record<Place, ReactNode>> = {
-    inbox: count > 0 && (
+    work: count > 0 && (
       <span className="sf-count" aria-label={`${count} blocked on you${inbox && inbox.loading.length > 0 ? ' so far' : ''}`}>
         {inbox && countOf(inbox)}
       </span>

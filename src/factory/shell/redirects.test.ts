@@ -10,8 +10,8 @@ const to = (search: string) => {
 describe('old addresses', () => {
   it('each leads to its new place', () => {
     expect(Object.fromEntries(['', '?today=1', '?prs=1', '?merge=1', '?agents=1', '?start=1', '?start=1&tab=alerts', '?improve=1', '?new=ticket', '?new=alert'].map((old) => [old, to(old)]))).toEqual({
-      '': '?at=inbox',
-      '?today=1': '?at=inbox',
+      '': '?at=work',
+      '?today=1': '?at=work',
       '?prs=1': '?at=work&view=pulls',
       '?merge=1': '?at=activity&view=merging',
       '?agents=1': '?at=activity',
@@ -21,6 +21,10 @@ describe('old addresses', () => {
       '?new=ticket': '?at=work&new=feature',
       '?new=alert': '?at=work&new=bug',
     })
+  })
+  it('the Inbox is part of Work, with everything its links say', () => {
+    expect([to('?at=inbox'), to('?at=inbox&in=ANCR-1'), to('?at=inbox&check=fold'), to('?at=inbox&new=1')]).toEqual(['?at=work', '?at=work&in=ANCR-1', '?at=work&check=fold', '?at=work&new=1'])
+    expect(redirectOf('?at=inbox&item=feature%3AANCR-1')).toBeNull()
   })
   it('a project, a work item and what is inside a project open as items', () => {
     expect([to('?work=w-aaaa00005737'), to('?project=ancr-1'), to('?project=ANCR-1&ticket=ANCR-9'), to('?project=ANCR-1&bug=job-1.0'), to('?project=ANCR-1&improvement=I-3'), to('?project=ANCR-1&orchestrator=1')]).toEqual([
@@ -36,10 +40,10 @@ describe('old addresses', () => {
     for (const search of ['?pr=7', '?at=work', '?item=feature:ANCR-1', '?pr=7&tab=console', '?old=1&pr=7']) expect(redirectOf(search)).toBeNull()
   })
   it('the old pages are gone, so an address that asked for one leads to the new place too', () => {
-    expect([to('?old=1'), to('?old=1&project=ANCR-1&classic=1'), to('?old=1&work=w-aaaa00005737'), to('?old=1&prs=1')]).toEqual(['?at=inbox', '?item=feature:ANCR-1', '?item=work:w-aaaa00005737', '?at=work&view=pulls'])
+    expect([to('?old=1'), to('?old=1&project=ANCR-1&classic=1'), to('?old=1&work=w-aaaa00005737'), to('?old=1&prs=1')]).toEqual(['?at=work', '?item=feature:ANCR-1', '?item=work:w-aaaa00005737', '?at=work&view=pulls'])
   })
-  it('a pull request without a number leads to the Inbox', () => {
-    expect(to('?pr=')).toBe('?at=inbox')
+  it('a pull request without a number leads to Work', () => {
+    expect(to('?pr=')).toBe('?at=work')
   })
   it('never leads to an address that moves again or that nothing opens', () => {
     for (const old of ['', '?x=1', '?today=1', '?work=w-abcdef', '?work=bad', '?project=ANCR-1', '?project=<b>', '?agent=5d9c1c2e-aaaa-4bbb-8ccc-123456789012', '?new=odd', '?improve=1']) {
@@ -51,8 +55,8 @@ describe('old addresses', () => {
 })
 
 describe('an address nothing opens', () => {
-  it('leads to the Inbox', () => {
-    for (const odd of ['?at=autopilot', '?at=', '?item=<b>']) expect(redirectOf(odd)).toBe('?at=inbox')
+  it('leads to Work', () => {
+    for (const odd of ['?at=autopilot', '?at=', '?item=<b>']) expect(redirectOf(odd)).toBe('?at=work')
     expect(redirectOf('?at=work&view=pulls')).toBeNull()
   })
 })

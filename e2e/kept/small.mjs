@@ -9,7 +9,7 @@ const wait = (over) => {
   const stored = JSON.parse(readFileSync(file, 'utf8'))
   writeFileSync(file, JSON.stringify({ ...stored, waits: stored.waits.map((entry) => ({ ...entry, ...over })) }))
 }
-const { page, scene, see, go, finish } = await startFlow('kept-small')
+const { page, scene, see, go, goWork, finish } = await startFlow('kept-small')
 const dialog = page.getByRole('dialog')
 const command = async (typed, title) => {
   await page.keyboard.press('Meta+KeyK')
@@ -22,8 +22,8 @@ const more = async (name) => {
 }
 
 await scene('⌘K reads the alert channels, and GitHub and Linear, now', async () => {
-  await go('/?at=inbox')
-  await page.getByRole('heading', { name: 'Inbox' }).waitFor()
+  await goWork()
+  await page.getByRole('heading', { name: 'Work' }).waitFor()
   await command('alert channels', /Read the alert channels now/)
   await see(/Claude reads the alert channels/)
   await command('sync', /Read GitHub and Linear again now/)
@@ -61,7 +61,7 @@ await scene('Without a thread the ping is yours to copy', async () => {
 await scene('A pull request is pinned from its own page', async () => {
   await go('/?pr=13839')
   await page.getByRole('button', { name: 'Pin', exact: true }).click()
-  await go('/?at=inbox')
+  await goWork()
   await page.locator('[data-pin] a[title^="#13839 "]').getByText('testbodyrepo 3/3').waitFor()
 })
 await scene('The sidebar hides and comes back, also after a reload', async () => {
@@ -79,7 +79,8 @@ await scene('A project says in Work that it is a production issue', async () => 
   await dialog.getByRole('button', { name: 'Save' }).click()
   await dialog.waitFor({ state: 'hidden' })
   await go('/?at=work')
-  await page.locator('li', { hasText: 'Anchorlint: test bodies' }).getByText('Production issue').waitFor()
+  await page.getByRole('button', { name: 'Show open', exact: true }).click()
+  await page.locator('.sf-inbox li', { hasText: 'Anchorlint: test bodies' }).getByText('Production issue').waitFor()
 })
 await scene('A finished run is messaged with one Send, no Ask now', async () => {
   await go('/?item=feature:ANCR-5737')
@@ -105,12 +106,12 @@ await scene('A ticket the app does not know can be started or tracked, and a sub
   await command('ANCR-5790', /Open ANCR-5790/)
   await page.getByRole('heading', { name: 'Return an ad-hoc invoice' }).waitFor()
 })
-await scene('Alerts are a list of their own: the channel and the age tell one from the next', async () => {
+await scene('The old list of alerts is Work with only bugs and alerts', async () => {
   await go('/?start=1&tab=alerts')
-  const list = page.getByRole('list', { name: 'In progress' })
+  const list = page.getByRole('list', { name: 'Other' })
   await list.getByText(/Agreement PDF render failed/).waitFor()
   await see(/#production · /, list)
-  if (await list.getByText('Feature', { exact: true }).count()) throw new Error('a feature is among the alerts')
+  if (await page.locator('.sf-inbox').getByText(/Ready to review/).count()) throw new Error('a pull request is among the alerts')
 })
 await scene('Run… says when each job last ran', async () => {
   await go('/?item=feature:ANCR-8725')

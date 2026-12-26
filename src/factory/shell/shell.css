@@ -16,7 +16,6 @@
 .sf-side > a:hover { background: var(--hover); }
 .sf-side > a[aria-current='page'] { background: var(--control); }
 .sf-side svg { width: 16px; height: 16px; flex: none; }
-.sf-side .sf-place-inbox svg { color: var(--accent); }
 .sf-side .sf-place-work svg { color: var(--accent); }
 .sf-side .sf-place-activity svg { color: var(--green); }
 .sf-side .sf-place-settings svg { color: var(--muted); }

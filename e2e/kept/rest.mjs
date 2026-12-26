@@ -14,7 +14,7 @@ answers([
   { match: 'Say hello', text: 'Hello.' },
   { match: 'Investigate|ANCR-9112', text: json('Found it.', { area: 'backend', sure: true, summary: 'The rounding happens twice.', example: '' }) },
 ])
-const { page, scene, see, go, finish } = await startFlow('kept-rest')
+const { page, scene, see, go, goWork, finish } = await startFlow('kept-rest')
 await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
 const chat = page.getByLabel('Chat with Claude')
 const dialog = page.getByRole('dialog')
@@ -91,7 +91,7 @@ await scene('What is copied is what you need', async () => {
   await copied('[ANCR-5737](')
 })
 await scene('A row is snoozed until your own time', async () => {
-  await go('/?at=inbox')
+  await goWork()
   await page.getByRole('button', { name: /^More for Ready to review · #13839/ }).click()
   await page.getByRole('button', { name: 'Snooze until…' }).click()
   const at = new Date(Date.now() + 26 * 60 * 60_000)

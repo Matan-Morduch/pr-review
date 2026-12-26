@@ -4,7 +4,7 @@ import path from 'node:path'
 import { answers, json } from '../answers.mjs'
 import { startFlow } from './scene.mjs'
 
-const { page, scene, see, gone, go, api, tick, shot, finish } = await startFlow('wrong')
+const { page, scene, see, gone, go, goWork, api, tick, shot, finish } = await startFlow('wrong')
 const root = process.env.E2E_SANDBOX
 const FEATURE = 'ANCR-5737'
 const BUG = 'ANCR-9112'
@@ -120,7 +120,7 @@ await scene('A stack update hits a conflict and pushes nothing', async () => {
   await page.getByRole('button', { name: 'Update the stack…' }).first().click()
   await dialog.getByRole('button', { name: /^Update \d PRs/ }).click()
   await until('the Inbox knows', async () => (await api('/inbox')).blocked.some((blocked) => blocked.rule === 'update-stopped' && blocked.pr?.number === 14738))
-  await go('/?at=inbox')
+  await goWork()
   await row('Update stopped · #14738').getByRole('link', { name: 'Open', exact: true }).click()
   await page.waitForURL(/pr=/)
   await see('Update stopped · conflict')
@@ -174,14 +174,14 @@ await scene('A new bug on a closed feature asks first: Ignore leaves it closed, 
   await page.getByRole('button', { name: 'More' }).first().click()
   await page.getByRole('button', { name: 'Archive', exact: true }).click()
   await until('it is archived', async () => (await api('/item?id=feature:ANCR-7001')).item.group === 'archived')
-  const asks = page.locator('[data-row]', { hasText: /New bug on a closed feature.*Client notes ANCR-7001/ })
+  const asks = page.locator('[data-row]', { hasText: 'New bug on a closed feature' })
   const isClosed = async () => (await api('/item?id=feature:ANCR-7001')).item.group === 'archived'
   outside((world) => {
     world.tickets.find((ticket) => ticket.id === 'ANCR-7001').completedAt = ago(73)
     world.tickets.push({ id: 'ANCR-9139', title: 'The note field is too small', state: 'Todo', labels: ['Bug'], creator: 'Quinn Tester', createdAt: ago(0.2), description: 'Started with #13001.' })
   })
   await tick('reopened')
-  await go('/?at=inbox')
+  await goWork()
   await asks.getByText(/ANCR-9139 points at #13001.*was closed 3 days ago/).waitFor()
   if (!(await isClosed())) throw new Error('The feature was opened without asking')
   await shot('reopen-ask')
@@ -192,10 +192,10 @@ await scene('A new bug on a closed feature asks first: Ignore leaves it closed, 
     world.tickets.push({ id: 'ANCR-9140', title: 'A note is gone after the client is renamed', state: 'Todo', labels: ['Bug'], creator: 'Quinn Tester', createdAt: ago(0.1), description: 'Started with #13001.' })
   })
   await tick('reopened')
-  await go('/?at=inbox')
+  await goWork()
   await asks.getByText(/ANCR-9140 points at #13001.*was closed 3 days ago/).waitFor()
   await asks.getByRole('button', { name: 'Reopen' }).click()
-  const back = page.locator('[data-row]', { hasText: /Reopened.*Client notes ANCR-7001/ }).first()
+  const back = page.locator('[data-row]', { hasText: 'Reopened' }).first()
   await back.getByText(/ANCR-9140 points at #13001/).waitFor()
   // A row that just moved ignores clicks for a moment (src/lib/movedRow.ts).
   await page.waitForTimeout(800)
@@ -243,13 +243,14 @@ await scene('Teammates count too', async () => {
     pr(14739).comments = [{ id: 2, author: 'dana-dev', body: 'Nice, shorter than before.', at: ago(0.2) }]
   })
   await api('/inbox/refresh', {})
-  await go('/?at=inbox')
+  await goWork()
   await see(/Changes requested by dana-dev · #14737/)
   await see(/The return should keep the original invoice number/)
   const { blocked, fresh } = await api('/inbox')
   if (!blocked.some((entry) => entry.rule === 'changes-requested')) throw new Error('The change request is not under Blocked on you')
   if (!fresh.some((entry) => entry.rule === 'teammate-comment' && entry.pr.number === 14739)) throw new Error('The comment is not under New for you')
   await row('Changes requested by dana-dev').getByRole('link', { name: 'Open' }).click()
+  await page.getByRole('region', { name: 'State of this PR' }).getByRole('button', { name: /^\d+ more/ }).click()
   await see('Changes requested by a teammate')
 })
 

@@ -47,7 +47,7 @@ const WHY: Record<InboxRule, [here: string, leaves: string]> = {
   reopened: ['a feature you closed was opened again for a bug, so it is in Verify', 'you start on the bug, or close the feature again'],
   machine: ['the app cannot work on this machine', 'the machine answers again'],
   timer: ['a watchdog counts missed ticks', 'the timer ticks again'],
-  unreachable: ['the app could not read this, so the Inbox may miss things', 'it can be read again'],
+  unreachable: ['the app could not read this, so Work may miss things', 'it can be read again'],
   'teammate-review': ['a teammate asked for your review', 'you review it on GitHub or they take the request back'],
   'teammate-comment': ['a teammate wrote on your PR', 'you answer on GitHub, or clear it'],
   'make-a-rule': ['you asked for the same change several times', 'you make it a rule or say not now'],
@@ -57,6 +57,7 @@ const WHY: Record<InboxRule, [here: string, leaves: string]> = {
   'fold-audit': ['one folded step a day is picked for you to check', 'you check it'],
   answer: ['Claude answered in a conversation', 'you write back, or clear it'],
   report: ['a run you can read finished', 'you open it'],
+  'next-step': ['the next step is yours and nothing waits on it', 'you take the step, or clear it'],
 }
 
 interface Draft {
@@ -72,6 +73,8 @@ interface Draft {
   project?: string | null
   pr?: { repo: string; number: number } | null
   blocks?: number
+  // What waits, by id. Several rows of a project can hold back the same thing, and it is counted once.
+  holds?: string[]
   blocksText?: string | null
   effort?: string | null
   why?: string
@@ -81,6 +84,7 @@ interface Draft {
   signature?: string
   replies?: string | null
   deskKey?: string | null
+  escalation?: boolean
 }
 
 const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`
@@ -94,7 +98,11 @@ const oneLine = (text: string, max = 240) => {
 const plainTitle = (title: string) => title.replace(/\s*\[[A-Za-z][A-Za-z0-9]*-\d+\]/g, '').trim() || title
 const orNull = (at: string | null | undefined) => (at && Number.isFinite(Date.parse(at)) ? at : null)
 
-const rowOf = (draft: Draft): InboxRow => {
+export interface HoldingRow extends InboxRow {
+  holds: string[]
+}
+
+const rowOf = (draft: Draft): HoldingRow => {
   const [here, leaves] = WHY[draft.rule]
   const blocks = draft.blocks ?? 0
   const blocksText = draft.blocksText === undefined ? (blocks > 0 ? `blocks ${plural(blocks, 'PR')}` : null) : draft.blocksText
@@ -115,6 +123,7 @@ const rowOf = (draft: Draft): InboxRow => {
     detail,
     since,
     blocks,
+    holds: draft.holds ?? Array.from({ length: blocks }, (_, at) => `${draft.key}/${at}`),
     blocksText,
     effort: draft.effort ?? null,
     why: `Here because ${draft.why ?? here}. Leaves when ${leaves}.`,
@@ -123,6 +132,7 @@ const rowOf = (draft: Draft): InboxRow => {
     primary: draft.primary,
     secondary: draft.secondary ?? [],
     mutable: draft.rule !== 'merge-stopped',
+    ...(draft.escalation ? { escalation: true as const } : {}),
     signature: `${draft.rule}|${draft.signature ?? `${detail}|${since ?? ''}`}`,
     replies: draft.replies ?? null,
     deskKey: draft.deskKey ?? null,
@@ -155,7 +165,7 @@ interface Context {
   ids: ItemIds
   graph: StackGraph
   prs: Map<string, PrPlace>
-  waitingSlices: Map<string, number>
+  waitingSlices: Map<string, string[]>
   places: Places
 }
 
@@ -228,7 +238,7 @@ const placeOfRow = (places: Places, teams: ReadonlySet<string>, row: InboxRow): 
   return ticket ? places.of(ticket, row.project) : NOWHERE
 }
 
-const inPlace = (places: Places, teams: ReadonlySet<string>) => (row: InboxRow): InboxRow => {
+const inPlace = (places: Places, teams: ReadonlySet<string>) => (row: HoldingRow): HoldingRow => {
   const place = placeOfRow(places, teams, row)
   return { ...row, place, project: place.project?.id ?? null }
 }
@@ -245,8 +255,10 @@ const dependentsOf = (slices: WorkFact['slices'], id: string): string[] => {
   return [...found]
 }
 
-const waitingSlicesOf = (facts: InboxFacts): Map<string, number> => {
-  const waiting = new Map<string, number>()
+const sliceKey = (item: Pick<WorkFact, 'id'>, slice: string) => `${item.id}/${slice}`
+
+const waitingSlicesOf = (facts: InboxFacts): Map<string, string[]> => {
+  const waiting = new Map<string, string[]>()
   for (const item of facts.work) {
     if (item.archived || !item.launch || item.slices.length === 0) continue
     const project = facts.projects.find((candidate) => candidate.ticket === item.ticket)
@@ -255,18 +267,20 @@ const waitingSlicesOf = (facts: InboxFacts): Map<string, number> => {
     const withoutPr = new Set(rows.filter((row) => row.pr === null && row.state !== 'done').map((row) => row.slice.id))
     for (const row of rows) {
       const pr = project.prs.find((candidate) => candidate.number === row.pr?.number)
-      const count = pr ? dependentsOf(item.slices, row.slice.id).filter((id) => withoutPr.has(id)).length : 0
-      if (pr && count > 0) waiting.set(prId(pr.repo, pr.number), count)
+      const waits = pr ? dependentsOf(item.slices, row.slice.id).filter((id) => withoutPr.has(id)) : []
+      if (pr && waits.length > 0) waiting.set(prId(pr.repo, pr.number), waits.map((id) => sliceKey(item, id)))
     }
   }
   return waiting
 }
 
-const blocksOfPr = (context: Context, id: string): Pick<Draft, 'blocks' | 'blocksText'> => {
-  const prs = context.graph.blocks(id)
-  const slices = context.waitingSlices.get(id) ?? 0
-  if (slices === 0) return { blocks: prs }
-  return { blocks: prs + slices, blocksText: `blocks ${[prs > 0 ? plural(prs, 'PR') : '', plural(slices, 'slice')].filter(Boolean).join(' and ')}` }
+const blocksOfPr = (context: Context, id: string): Pick<Draft, 'blocks' | 'holds' | 'blocksText'> => {
+  const stacked = context.graph.nodes.get(id)?.blocks ?? []
+  const waiting = context.waitingSlices.get(id) ?? []
+  const [prs, slices] = [stacked.length, waiting.length]
+  const holds = [...stacked, ...waiting]
+  if (slices === 0) return { blocks: prs, holds }
+  return { blocks: prs + slices, holds, blocksText: `blocks ${[prs > 0 ? plural(prs, 'PR') : '', plural(slices, 'slice')].filter(Boolean).join(' and ')}` }
 }
 
 /* ---------- the merge queue ---------- */
@@ -277,9 +291,9 @@ export type QueueNeed = 'changed' | 'approve' | 'teammate' | 'other'
 export const queueNeedOf = (note: string): QueueNeed =>
   /^its logic changed since you approved/.test(note) ? 'changed' : /^waits for your approval/.test(note) ? 'approve' : /^GitHub needs a review approval/.test(note) ? 'teammate' : 'other'
 
-const queueRows = (context: Context): { rows: InboxRow[]; taken: Set<string> } => {
+const queueRows = (context: Context): { rows: HoldingRow[]; taken: Set<string> } => {
   const taken = new Set<string>()
-  const rows = context.facts.queue.flatMap((entry): InboxRow[] => {
+  const rows = context.facts.queue.flatMap((entry): HoldingRow[] => {
     if (entry.state === 'merged') return []
     const pr = { repo: `${entry.owner}/${entry.repo}`, number: entry.number }
     const id = prId(pr.repo, pr.number)
@@ -324,15 +338,15 @@ const linesOf = (pr: HubPr | undefined) => (pr ? reviewMinutes(pr.additions + pr
 
 /* ---------- your PRs ---------- */
 
-const prRows = (context: Context, taken: ReadonlySet<string>): InboxRow[] =>
-  [...context.prs].flatMap(([id, { pr, project, finished }]): InboxRow[] => {
+const prRows = (context: Context, taken: ReadonlySet<string>): HoldingRow[] =>
+  [...context.prs].flatMap(([id, { pr, project, finished }]): HoldingRow[] => {
     const { facts } = context
     if (finished || taken.has(id) || pr.state !== 'open' || pr.status === 'queued' || facts.busyPrs.has(id)) return []
     const review = facts.reviews[id]
     if (review && isWorkingOn(review)) return []
     const base = { item: id, pr, name: pr.title, project, deskKey: deskPrKey(pr), ...blocksOfPr(context, id) }
     const asks = review && !review.approved ? review.questions : []
-    const rows: InboxRow[] = []
+    const rows: HoldingRow[] = []
     if (asks.length > 0 || (!review && pr.status === 'asks'))
       rows.push(
         rowOf({
@@ -393,7 +407,7 @@ const prRows = (context: Context, taken: ReadonlySet<string>): InboxRow[] =>
     ]
   })
 
-const teamRows = (context: Context): InboxRow[] => {
+const teamRows = (context: Context): HoldingRow[] => {
   const { facts } = context
   const place = (word: { repo: string; number: number }) => {
     const id = prId(word.repo, word.number)
@@ -440,8 +454,8 @@ const workItemOf = (context: Context, item: WorkFact) => {
   return { id, ticket: item.kind === 'alert' ? ticket : item.ticket, name: titleOf(item) }
 }
 
-const workRows = (context: Context): InboxRow[] =>
-  context.facts.work.flatMap((item): InboxRow[] => {
+const workRows = (context: Context): HoldingRow[] =>
+  context.facts.work.flatMap((item): HoldingRow[] => {
     if (item.archived || item.teamRunning) return []
     const { id, ticket, name } = workItemOf(context, item)
     const href = `?item=${encodeURIComponent(id)}`
@@ -452,8 +466,7 @@ const workRows = (context: Context): InboxRow[] =>
     }
     if (item.step?.status === 'error')
       return [rowOf({ ...base, key: `step:${item.id}`, rule: 'failed-step', bucket: 'blocked', what: 'A step failed', detail: `${STEP_LABEL[item.step.name] ?? item.step.name}: ${item.step.error || 'it stopped'}`, tone: 'stopped', primary: open('Open', href) })]
-    const waitsForAnswers = item.slices.length > 0 ? item.slices.length : 0
-    const build = item.kind === 'ticket' ? { blocks: Math.max(1, waitsForAnswers), blocksText: 'blocks the build' } : {}
+    const build = item.kind === 'ticket' ? { blocks: Math.max(1, item.slices.length), holds: item.slices.length > 0 ? item.slices.map((slice) => sliceKey(item, slice.id)) : [sliceKey(item, 'build')], blocksText: 'blocks the build' } : {}
     for (const scope of scopesOf(item)) {
       const set = decisionsOf(item, scope)
       const left = openDecisions(set)
@@ -481,7 +494,7 @@ const workRows = (context: Context): InboxRow[] =>
     return [rowOf({ ...base, key: `answer:${item.id}`, rule: 'answer', bucket: 'new', what: 'Claude answered', detail: upperFirst(note ?? STEP_LABEL[item.step.name]), replies: item.step.finishedAt, primary: open('Open', href) })]
   })
 
-const alertItemRows = (item: WorkFact, base: Pick<Draft, 'item' | 'name' | 'project' | 'since' | 'deskKey' | 'subject'>, href: string): InboxRow[] => {
+const alertItemRows = (item: WorkFact, base: Pick<Draft, 'item' | 'name' | 'project' | 'since' | 'deskKey' | 'subject'>, href: string): HoldingRow[] => {
   if (item.fix?.verdict === 'failed') return [rowOf({ ...base, key: `step:${item.id}`, rule: 'failed-step', bucket: 'blocked', what: 'The fix failed', subject: base.name, detail: item.fix.summary, tone: 'stopped', primary: open('Open', href) })]
   if (item.step?.name === 'resolve-reply' && item.step.status === 'done' && !item.replySentAt) return [rowOf({ ...base, key: `go:${item.id}`, rule: 'decision', bucket: 'blocked', what: 'Reply to send', subject: base.name, detail: 'Claude drafted the reply that it is fixed', effort: '~2 min', primary: open('Open', href) })]
   if (!item.alert || investigationState({ ...item, running: false }).tone !== 'you') return []
@@ -491,7 +504,7 @@ const alertItemRows = (item: WorkFact, base: Pick<Draft, 'item' | 'name' | 'proj
 
 /* ---------- bugs, jobs and what they leave behind ---------- */
 
-const fromCandidate = (candidate: DeskCandidate, extra: Pick<Draft, 'key' | 'item' | 'rule' | 'bucket' | 'what'> & Partial<Draft>): InboxRow =>
+const fromCandidate = (candidate: DeskCandidate, extra: Pick<Draft, 'key' | 'item' | 'rule' | 'bucket' | 'what'> & Partial<Draft>): HoldingRow =>
   rowOf({ name: candidate.title, subject: candidate.title, detail: upperFirst(candidate.note), since: candidate.at, project: candidate.project, deskKey: candidate.key, signature: sigOf(candidate), primary: open('Open', candidate.href), ...extra })
 
 const isBugJob = (job: Job) => TICKET_BUG_KINDS.has(job.kind)
@@ -512,7 +525,7 @@ const latestJobs = (jobs: readonly Job[]): Job[] => {
 const AREA: Record<string, string> = { backend: 'backend', frontend: 'frontend' }
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
 
-const bugJobRow = (context: Context, job: Job): InboxRow[] => {
+const bugJobRow = (context: Context, job: Job): HoldingRow[] => {
   const { facts, ids } = context
   const ticket = laneOf(job)
   const known = facts.bugs.find((bug) => bug.ticket === ticket)
@@ -564,7 +577,7 @@ const bugJobRow = (context: Context, job: Job): InboxRow[] => {
 // A run on the bug after the build, such as its check on demo, means the build got its change out even if its answer could not be read.
 const movedOnSince = (jobs: readonly Job[], build: Job) => jobs.some((other) => isBugJob(other) && other.ticket === build.ticket && laneOf(other) === build.subject && ranAt(other) > ranAt(build))
 
-const otherJobRow = (context: Context, job: Job): InboxRow[] => {
+const otherJobRow = (context: Context, job: Job): HoldingRow[] => {
   const project = job.ticket
   const seen = ask('Seen', 'POST', '/api/agents/seen', { id: job.id })
   // The server tries again only a run that failed.
@@ -591,7 +604,7 @@ const otherJobRow = (context: Context, job: Job): InboxRow[] => {
   return []
 }
 
-const jobRows = (context: Context): InboxRow[] => {
+const jobRows = (context: Context): HoldingRow[] => {
   const finished = new Set(context.facts.projects.filter(isFinished).map((project) => project.ticket))
   return latestJobs(context.facts.jobs)
     .filter((job) => needsYou(job) && (job.kind === 'monitor' || !finished.has(job.ticket)))
@@ -601,13 +614,13 @@ const jobRows = (context: Context): InboxRow[] => {
 // Once the bug has runs of its own, its own rows speak for it.
 const reopenedNow = (facts: InboxFacts) => (facts.reopened ?? []).filter((item) => item.isBug && !facts.jobs.some((job) => isBugJob(job) && laneOf(job) === item.by))
 
-const newBugRows = (context: Context, taken: ReadonlySet<string>): InboxRow[] => {
+const newBugRows = (context: Context, taken: ReadonlySet<string>): HoldingRow[] => {
   const { facts, ids } = context
   // The row that asks about the closed feature speaks for these, and so does your Ignore.
   const spokenFor = new Set([...(facts.reopenAsks ?? []).flatMap((asked) => asked.by), ...(facts.ignoredBugs ?? [])])
   const first = new Map<string, InboxFacts['bugs'][number]>()
   for (const bug of facts.bugs) if (bug.isNew && (!first.has(bug.ticket) || ids.items.get(ids.ofTicket(bug.ticket))?.project === bug.project)) first.set(bug.ticket, bug)
-  return [...first.values()].flatMap((bug): InboxRow[] => {
+  return [...first.values()].flatMap((bug): HoldingRow[] => {
     const item = ids.ofTicket(bug.ticket)
     if (taken.has(item) || spokenFor.has(bug.ticket) || reopenedNow(facts).some((feature) => feature.by === bug.ticket)) return []
     const mine = facts.jobs.filter((job) => isBugJob(job) && laneOf(job) === bug.ticket)
@@ -620,7 +633,7 @@ const newBugRows = (context: Context, taken: ReadonlySet<string>): InboxRow[] =>
   })
 }
 
-const devtestBugRows = (context: Context): InboxRow[] => {
+const devtestBugRows = (context: Context): HoldingRow[] => {
   const { facts, ids } = context
   const finished = new Set(facts.projects.filter(isFinished).map((project) => project.ticket))
   return bugCandidates([...facts.jobs], finished)
@@ -635,17 +648,17 @@ const devtestBugRows = (context: Context): InboxRow[] => {
     })
 }
 
-const slackAlertRows = (context: Context): InboxRow[] => {
+const slackAlertRows = (context: Context): HoldingRow[] => {
   const links = new Set(context.facts.work.flatMap((item) => item.links.map((link) => alertId(link.url) ?? link.url)))
   return context.facts.alerts
     .filter((alert) => !alert.handled && !links.has(alertId(alert.link) ?? alert.link))
     .map((alert) => {
       const id = alertId(alert.link)
-      return rowOf({ key: `slack:${id ?? alert.link}`, item: id ? context.ids.resolve(id) : `bug:alert:${alert.link}`, rule: 'new-bug', bucket: 'new', what: 'New bug from Slack', subject: alert.title, name: alert.title, detail: `${alert.channel} · no ticket yet · not investigated yet`, since: alert.at, why: `it was posted in ${alert.channel}`, primary: open('Open', id ? `?item=${encodeURIComponent(context.ids.resolve(id))}` : '?start=1&tab=alerts'), secondary: [ask('Investigate', 'POST', '/api/work/investigate', { link: alert.link, title: alert.title })] })
+      return rowOf({ key: `slack:${id ?? alert.link}`, item: id ? context.ids.resolve(id) : `bug:alert:${alert.link}`, rule: 'new-bug', bucket: 'new', what: 'New bug from Slack', subject: alert.title, name: alert.title, detail: `${alert.channel} · no ticket yet · not investigated yet`, since: alert.at, why: `it was posted in ${alert.channel}`, escalation: alert.escalation, primary: open('Open', id ? `?item=${encodeURIComponent(context.ids.resolve(id))}` : '?start=1&tab=alerts'), secondary: [ask('Investigate', 'POST', '/api/work/investigate', { link: alert.link, title: alert.title })] })
     })
 }
 
-const improvementRows = (context: Context): InboxRow[] => {
+const improvementRows = (context: Context): HoldingRow[] => {
   const { facts, ids, prs } = context
   return facts.projects
     .filter((project) => !isFinished(project))
@@ -662,8 +675,8 @@ const improvementRows = (context: Context): InboxRow[] => {
 
 /* ---------- conversations, waits and sessions ---------- */
 
-const conversationRows = (context: Context): InboxRow[] =>
-  context.facts.conversations.flatMap((conversation): InboxRow[] => {
+const conversationRows = (context: Context): HoldingRow[] =>
+  context.facts.conversations.flatMap((conversation): HoldingRow[] => {
     const candidate = orchestratorCandidate({ ...conversation, messages: [...conversation.messages] })
     const last = conversation.messages.at(-1)
     if (!candidate || candidate.state !== 'you' || !last) return []
@@ -676,7 +689,7 @@ const conversationRows = (context: Context): InboxRow[] =>
     return [fromCandidate(candidate, { ...base, key: `lead:${conversation.ticket}`, rule: 'answer', bucket: 'new', what: 'Claude answered' })]
   })
 
-const questionRows = (context: Context): InboxRow[] =>
+const questionRows = (context: Context): HoldingRow[] =>
   context.facts.conversations.flatMap(({ ticket: project, questions = [] }) =>
     questions
       .filter((question) => question.state === 'open')
@@ -688,7 +701,7 @@ const questionRows = (context: Context): InboxRow[] =>
       }),
   )
 
-const waitRows = (context: Context): InboxRow[] =>
+const waitRows = (context: Context): HoldingRow[] =>
   waitCandidates(context.facts.waits, new Date(context.now)).map((candidate) => {
     const wait = context.facts.waits.find((entry) => entry.ticket === candidate.project) as Wait
     const what = wait.state === 'answered' ? `${wait.reply?.who ?? 'Someone'} ${wait.reply?.label === 'comment' ? 'commented' : 'replied'}` : 'No answer yet'
@@ -697,7 +710,7 @@ const waitRows = (context: Context): InboxRow[] =>
 
 const SLICE_IN_NAME = /(?:^|[-_])(s\d+[a-z]?)(?:[-_]|$)/i
 
-const sessionRows = (context: Context): InboxRow[] =>
+const sessionRows = (context: Context): HoldingRow[] =>
   context.facts.sessions
     .filter((session) => session.needsYou)
     .map((session) => {
@@ -705,19 +718,20 @@ const sessionRows = (context: Context): InboxRow[] =>
       const ticket = session.ticket || null
       const owner = context.facts.work.find((item) => !item.archived && item.ticket === ticket && item.slices.length > 0)
       const slice = owner?.slices.find((entry) => entry.id.toLowerCase() === SLICE_IN_NAME.exec(name)?.[1].toLowerCase())
-      const waiting = owner && slice ? dependentsOf(owner.slices, slice.id).length : 0
+      const held = owner && slice ? dependentsOf(owner.slices, slice.id).map((id) => sliceKey(owner, id)) : []
+      const waiting = held.length
       const where = [slice && ticket ? `${slice.id} of ${nameIn(context, ticket)}` : name, 'on', session.machineName].join(' ')
       const said = session.subject && session.subject !== name ? session.subject : ''
-      return rowOf({ key: session.id, item: ticket ? context.ids.ofTicket(ticket) : session.id, project: ticket, rule: 'session', bucket: 'blocked', what: 'Waiting in herdr', subject: where, name: slice?.title ?? name, detail: said ? `"${said}"` : 'It stopped to ask you something', since: session.startedAt, blocks: waiting, blocksText: waiting > 0 ? `blocks ${plural(waiting, 'slice')}` : null, effort: '~2 min answer', primary: open('Answer', owner ? `?work=${owner.id}` : session.href) })
+      return rowOf({ key: session.id, item: ticket ? context.ids.ofTicket(ticket) : session.id, project: ticket, rule: 'session', bucket: 'blocked', what: 'Waiting in herdr', subject: where, name: slice?.title ?? name, detail: said ? `"${said}"` : 'It stopped to ask you something', since: session.startedAt, blocks: waiting, holds: held, blocksText: waiting > 0 ? `blocks ${plural(waiting, 'slice')}` : null, effort: '~2 min answer', primary: open('Answer', owner ? `?work=${owner.id}` : session.href) })
     })
 
 /* ---------- the app itself ---------- */
 
-const appRows = (context: Context): InboxRow[] => {
+const appRows = (context: Context): HoldingRow[] => {
   const { facts, now } = context
   const WORDS = { login: 'needs a new login', rebooting: 'is stuck in a reboot', unreachable: 'does not answer' }
   return [
-    ...facts.machines.flatMap((machine): InboxRow[] =>
+    ...facts.machines.flatMap((machine): HoldingRow[] =>
       machine.state === 'ok'
         ? []
         : [rowOf({ key: `machine:${machine.id}`, item: `machine:${machine.id}`, rule: 'machine', bucket: 'blocked', what: `${machine.name} ${WORDS[machine.state]}`, subject: '', name: machine.name, detail: machine.detail || 'Work on it waits', since: machine.since, blocks: machine.waiting, blocksText: machine.waiting > 0 ? `blocks ${plural(machine.waiting, 'item')}` : null, tone: 'stopped', signature: machine.state, primary: ask('Check again', 'POST', '/api/inbox/refresh', {}), secondary: [...(machine.waiting > 0 ? [open('Move to another machine…', `?at=activity&view=machines&move=machine:${machine.id}`)] : []), open('Open', '?at=activity&view=machines')] })],
@@ -735,7 +749,7 @@ const appRows = (context: Context): InboxRow[] => {
   ]
 }
 
-const laterSteps = (context: Context): InboxRow[] => {
+const laterSteps = (context: Context): HoldingRow[] => {
   const { facts } = context
   return [
     ...(facts.proposals ?? []).filter((proposal) => !proposal.afterCheck).map((proposal) =>
@@ -755,6 +769,14 @@ const laterSteps = (context: Context): InboxRow[] => {
   ]
 }
 
+// The next step of an item that no other row speaks for, such as closing it once everything is merged.
+const nextStepRows = (context: Context, rows: readonly InboxRow[]): HoldingRow[] => {
+  const spoken = new Set(rows.map((row) => row.item))
+  return (context.facts.nextSteps ?? [])
+    .filter((step) => ![step.item, ...step.aliases].some((id) => spoken.has(id)))
+    .map((step) => rowOf({ key: `next:${step.item}`, item: step.item, project: step.project, rule: 'next-step', bucket: 'new', what: step.what, subject: step.title, name: step.title, detail: step.detail, since: step.at, primary: open('Open', `?item=${encodeURIComponent(step.item)}`), signature: `${step.what}|${step.detail}` }))
+}
+
 /* ---------- all of it ---------- */
 
 // Work you parked with a Wait is quiet until the answer comes, except what has already stopped.
@@ -769,12 +791,12 @@ const mostBlockingFirst = (left: InboxRow, right: InboxRow) => right.blocks - le
 // A run that failed or could not start is news, not something only you can unblock.
 const isFailedRun = (row: InboxRow) => row.rule === 'failed-step' || row.what === CHECK_COULD_NOT_RUN
 
-export const inboxRows = (facts: InboxFacts): InboxRow[] => {
+export const inboxRows = (facts: InboxFacts): HoldingRow[] => {
   const prs = prPlacesOf(facts)
   const context: Context = { facts, now: Date.parse(facts.now), ids: idsOfFacts(facts), graph: stackGraph([...prs.values()].map(({ pr }) => pr)), prs, waitingSlices: waitingSlicesOf(facts), places: placesOf(facts.projects, moreTicketsOf(facts)) }
   const queue = queueRows(context)
   const jobs = jobRows(context)
-  const rows = [
+  const told = [
     ...queue.rows,
     ...prRows(context, queue.taken),
     ...teamRows(context),
@@ -791,12 +813,23 @@ export const inboxRows = (facts: InboxFacts): InboxRow[] => {
     ...appRows(context),
     ...laterSteps(context),
   ]
+  const rows = [...told, ...nextStepRows(context, told)]
   const isLive = (row: InboxRow) => row.pr === null || mayAsk(row.rule, prs.get(row.pr.id)?.pr.state)
   const ofDone = afterDone(new Set(facts.doneItems ?? []))
   return [...new Map(rows.filter(isLive).flatMap(ofDone).map((row) => [row.key, row])).values()]
     .map(inPlace(context.places, teamsOf(facts.projects)))
     .map((row) => (isFailedRun(row) ? { ...row, bucket: 'new' as const } : row))
     .sort(mostBlockingFirst)
+}
+
+// How many things each project holds back, each counted once.
+const heldBack = (rows: readonly InboxRow[], holdsOf: ReadonlyMap<string, readonly string[]>): Record<string, number> => {
+  const held = new Map<string, Set<string>>()
+  for (const { key, project } of rows) {
+    const ids = holdsOf.get(key) ?? []
+    if (project !== null && ids.length > 0) held.set(project, new Set([...(held.get(project) ?? []), ...ids]))
+  }
+  return Object.fromEntries([...held].map(([project, ids]) => [project, ids.size]))
 }
 
 export const inboxOf = (facts: InboxFacts): Inbox => {
@@ -806,10 +839,12 @@ export const inboxOf = (facts: InboxFacts): Inbox => {
   const parkedTickets = new Set(parked.flatMap((project) => project.tickets.map((ticket) => ticket.id)))
   const isUnderParked = (row: InboxRow) => (row.pr ? parkedPrs.has(row.pr.id) : row.place.sub !== null && parkedTickets.has(row.place.sub.id))
   const isParked = (row: InboxRow) => !SPEAKS_WHILE_WAITING.has(row.rule) && (isUnderParked(row) || hiddenByWait(facts.waits, { project: row.project ?? '', code: row.place.sub?.id ?? '', title: row.name }))
-  const { shown, snoozed, muted } = splitRows(inboxRows(facts), facts.marks, Date.parse(facts.now))
+  const all = inboxRows(facts)
+  const holdsOf = new Map(all.map((row) => [row.key, row.holds]))
+  const { shown, snoozed, muted } = splitRows(all.map(({ holds: _holds, ...row }) => row), facts.marks, Date.parse(facts.now))
   const here = shown.filter((row) => !isParked(row))
   const blocked = here.filter((row) => row.bucket === 'blocked')
-  return { blocked, fresh: here.filter((row) => row.bucket === 'new'), later: { snoozed, muted, waiting: shown.filter(isParked) }, count: blocked.length }
+  return { blocked, fresh: here.filter((row) => row.bucket === 'new'), later: { snoozed, muted, waiting: shown.filter(isParked) }, count: blocked.length, holds: heldBack(here, holdsOf) }
 }
 
 export { featureId }

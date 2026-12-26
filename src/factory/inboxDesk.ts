@@ -1,6 +1,7 @@
 import { deskKeyOf, type DeskArea, type DeskGroup, type DeskItem, type DeskKind, type DeskMarks } from '../hub/desk'
 import { snoozeNote } from '../hub/snooze'
 import type { Inbox, InboxRow, InboxRule, SnoozedRow } from './inboxTypes'
+import { type BoardRows, rowsInOrder } from './work/board'
 
 // The rows of the Inbox as steps for the keys (next, previous, clear, snooze). Nothing here decides what needs you.
 
@@ -58,10 +59,10 @@ export const deskFromInbox = (inbox: Inbox, legacy: readonly DeskItem[], marks: 
 
 export const onPage = (item: Pick<DeskItem, 'key' | 'page'>, page: string | null): boolean => page !== null && (item.page ?? item.key) === page
 
-// Whoever looks at the Inbox expects the next key to follow its rows.
-export const inInboxOrder = (items: readonly DeskItem[], inbox: Pick<Inbox, 'blocked' | 'fresh'>): DeskItem[] => {
+// Whoever looks at Work expects the next key to follow its rows.
+export const inInboxOrder = (items: readonly DeskItem[], inbox: BoardRows): DeskItem[] => {
   const byKey = new Map(items.map((item) => [item.key, item]))
-  return [...inbox.blocked, ...inbox.fresh].flatMap((row) => byKey.get(deskKeyOfRow(row)) ?? [])
+  return rowsInOrder(inbox).flatMap((row) => byKey.get(deskKeyOfRow(row)) ?? [])
 }
 
 // One PR can have two rows. Going to the next thing goes to the next page, else the key would stop at the second row for ever.
