@@ -51,6 +51,7 @@ Enter a PR as `123` (default repo), `owner/repo#123`, or a GitHub PR URL.
 - "Mark hunk viewed" (hover a hunk header) and "Mark file viewed" for bigger steps.
 - Fold-up / fold-down arrows in the blue cells show 20 more lines of the file above or below a hunk.
 - Cmd/Ctrl+Z or the toast's Undo reverts the last change.
+- What the app says in a corner (the toast) is at the bottom left, over the side list; it moves away from a box while you type in it (`src/lib/toastPlace.ts`).
 - When every added/removed line of a file is viewed, the rest of the file is marked viewed too.
 - The "Viewed" checkbox in a file header marks or unmarks the whole file.
 - A PR has three tabs. **Changes**: the diff, as Files or as Review steps. **Claude**: the session, the review cycles and the ordering history. **GitHub**: description, comments, reviews with inline threads, commits; read-only.
