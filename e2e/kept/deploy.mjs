@@ -132,7 +132,7 @@ await scene('The confirm sheet shows the exact list and deploys only after typin
   await see('— Deploying —', page.locator('.sf-deploy-live'))
   await idle()
   await go('/?at=deploy')
-  await see('Production gets it now.')
+  await see('In production since')
   await see('Nothing to deploy')
 })
 

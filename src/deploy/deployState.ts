@@ -301,6 +301,12 @@ export const afterDeployed = (store: DeployStore, { at, commits, checks, project
   }
 }
 
+// The time a project shows for the same deploy, once the machine proved one of its commits.
+export const deployedAt = (record: Pick<DeployRecord, 'commits'>, shipped: readonly Shipped[]): string | null => {
+  const shas = new Set(record.commits.map((commit) => commit.sha))
+  return shipped.find((entry) => entry.since !== null && shas.has(entry.sha))?.since ?? null
+}
+
 interface Head {
   head: string | null
   upstream: string | null

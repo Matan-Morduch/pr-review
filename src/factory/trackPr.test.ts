@@ -80,6 +80,12 @@ describe('trackedOf', () => {
     expect(trackedOf({ repo: 'anchor-g/mono', number: 15381, ticket: null }, [], [project('ANCR-5737', [15381])])).toEqual({ id: 'feature:ANCR-5737', title: 'Title of ANCR-5737' })
     expect(trackedOf({ repo: 'anchor-g/mono', number: 15381, ticket: 'ANCR-9687' }, [], [project('ANCR-9687', [])])).toEqual({ id: 'feature:ANCR-9687', title: 'Title of ANCR-9687' })
   })
+  it('finds the project whose bug Claude fixed with it, before GitHub was read again', () => {
+    const jobs = [{ ticket: 'ANCR-5737', result: { prUrl: PR } }]
+    expect(trackedOf({ repo: 'anchor-g/mono', number: 15381, ticket: 'ANCR-9112' }, [], [project('ANCR-5737', [])], jobs)).toEqual({ id: 'feature:ANCR-5737', title: 'Title of ANCR-5737' })
+    expect(trackedOf({ repo: 'anchor-g/mono', number: 15382, ticket: 'ANCR-9112' }, [], [project('ANCR-5737', [])], jobs)).toBeNull()
+    expect(trackedOf({ repo: 'anchor-g/mono', number: 15381, ticket: 'ANCR-9112' }, [], [], jobs)).toBeNull()
+  })
   it('is null for a PR nothing tracks', () => {
     expect(trackedOf({ repo: 'anchor-g/mono', number: 15381, ticket: 'ANCR-9687' }, [work({ fix: { pr: PR.replace('15381', '1') } })], [project('ANCR-5737', [1])])).toBeNull()
   })

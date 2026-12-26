@@ -5,7 +5,7 @@ import { go } from '../factory/shell/Shell'
 import { Btn, Empty, Label, LinkBtn, Loading, Pill, Problem, Title, Trouble } from '../factory/ui/kit'
 import { DeploySetup } from './DeploySetup'
 import { DeploySheet } from './DeploySheet'
-import { type DeployRecord, type DeployView, PRODUCTION_STATUS, prUrl, type ShownCommit, sinceText, ticketUrl, wouldFail } from './deployState'
+import { deployedAt, type DeployRecord, type DeployView, PRODUCTION_STATUS, prUrl, type ShownCommit, sinceText, ticketUrl, wouldFail } from './deployState'
 import { LiveOutput } from './LiveOutput'
 import './deploy.css'
 
@@ -50,7 +50,7 @@ const RESULT_WORDS: Record<DeployRecord['result'], string> = {
 }
 const RESULT_TONE = { running: 'moving', deployed: 'done', nothing: undefined, frozen: 'stopped', failed: 'stopped', stopped: 'stopped' } as const
 
-const DeployResult = ({ record }: { record: DeployRecord }) => (
+const DeployResult = ({ record, since }: { record: DeployRecord; since: string | null }) => (
   <section className="sf-card sf-deploy-result" aria-label="Last deploy">
     <div className="sf-deploy-result-head">
       <Pill tone={RESULT_TONE[record.result]}>{RESULT_WORDS[record.result]}</Pill>
@@ -60,7 +60,7 @@ const DeployResult = ({ record }: { record: DeployRecord }) => (
     </div>
     {record.result === 'deployed' && (
       <p>
-        Production gets it now. This takes some time. Follow it in{' '}
+        {since ? `In production since ${at(since)}.` : 'Production gets it now.'} The servers may need some more minutes to start it, and the app does not see that. Follow it in{' '}
         <a href={PRODUCTION_STATUS} target="_blank" rel="noreferrer">
           #production-status
         </a>
@@ -193,7 +193,7 @@ export const DeployPage = ({ setup = false }: { setup?: boolean }) => {
       </Title>
       <Banners view={view} />
       {view.running && <LiveOutput running={view.running} machine={view.machine.name} />}
-      {latest && !view.running && Date.now() - Date.parse(latest.startedAt) < 24 * 60 * 60_000 && <DeployResult record={latest} />}
+      {latest && !view.running && Date.now() - Date.parse(latest.startedAt) < 24 * 60 * 60_000 && <DeployResult record={latest} since={deployedAt(latest, view.shipped)} />}
       <Waiting view={view} />
       <History deploys={view.deploys} />
       {confirming && <DeploySheet view={view} onClose={() => setConfirming(false)} reload={deploy.reload} />}

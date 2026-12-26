@@ -122,8 +122,24 @@ export const WaitingOnYou = ({ items, project, devtest, jobs, channel, replies, 
     await call(path, { job: devtest.id, questions: picked, ...body })
     await Promise.all([stored.reload(), saved()])
   }
-  if (list.open.length === 0 && list.closed.length === 0 && list.questions.length === 0 && leadQuestions.length === 0) return null
+  const elsewhere = list.others.length + list.told.length
+  if (list.count === 0 && elsewhere === 0 && list.closed.length === 0) return null
   const row = (child: ChildItem) => <Row key={child.id} tone={child.tone} title={child.ticket ? <NamedTicket id={child.ticket} name={child.title} /> : child.title} href={itemLink(child.id)} pill={<Pill>{child.kind === 'bug' ? 'Bug' : 'Request'}</Pill>} detail={child.next} />
+  const question = (card: DevtestQuestionCard) => (
+    <Question
+      key={card.question}
+      card={card}
+      channel={channel}
+      writing={writing.has(card.question) || card.question in drafts}
+      draft={drafts[card.question] ?? ''}
+      write={(text) => keepDrafts({ ...drafts, [card.question]: text })}
+      open={() => setWriting((open) => new Set(open).add(card.question))}
+      drop={() => close([card.question])}
+      sendAll={() => told(sendAll)}
+      mark={mark([card.question])}
+      ask={() => setAsking([card.question])}
+    />
+  )
   return (
     <section id="waiting-on-you" className="sf-item-part" aria-label="Waiting on you">
       <div className="sf-section-head">
@@ -136,36 +152,12 @@ export const WaitingOnYou = ({ items, project, devtest, jobs, channel, replies, 
           </div>
         )}
       </div>
-      <Group label="Waiting on you">
-        {list.open.map(row)}
-        {list.questions.map((card) => (
-          <Question
-            key={card.question}
-            card={card}
-            channel={channel}
-            writing={writing.has(card.question) || card.question in drafts}
-            draft={drafts[card.question] ?? ''}
-            write={(text) => keepDrafts({ ...drafts, [card.question]: text })}
-            open={() => setWriting((open) => new Set(open).add(card.question))}
-            drop={() => close([card.question])}
-            sendAll={() => told(sendAll)}
-            mark={mark([card.question])}
-            ask={() => setAsking([card.question])}
-          />
-        ))}
-        {list.closed.length > 0 && (
-          <Row
-            tone="done"
-            title={`${list.closed.length} closed`}
-            actions={
-              <Btn look="ghost" aria-expanded={closedOpen} aria-label={`${closedOpen ? 'Hide' : 'Show'} the closed bugs and requests`} onClick={() => setClosedOpen(!closedOpen)}>
-                {closedOpen ? 'Hide' : 'Show'}
-              </Btn>
-            }
-          />
-        )}
-        {closedOpen && list.closed.map(row)}
-      </Group>
+      {list.yours.length + list.questions.length > 0 && (
+        <Group label="Waiting on you">
+          {list.yours.map(row)}
+          {list.questions.map(question)}
+        </Group>
+      )}
       {toSend.length > 0 && (
         <div className="sf-waiting-send" role="region" aria-label="Your answers">
           <span className="sf-muted">One message to Claude with every answer</span>
@@ -178,6 +170,25 @@ export const WaitingOnYou = ({ items, project, devtest, jobs, channel, replies, 
         </div>
       )}
       <OpenQuestions questions={leadQuestions} list heading={false} saved={saved} opened={opened} />
+      {elsewhere > 0 && <Label>Not waiting on you · {elsewhere}</Label>}
+      {elsewhere + list.closed.length > 0 && (
+        <Group label="Not waiting on you">
+          {list.others.map(row)}
+          {list.told.map(question)}
+          {list.closed.length > 0 && (
+            <Row
+              tone="done"
+              title={`${list.closed.length} closed`}
+              actions={
+                <Btn look="ghost" aria-expanded={closedOpen} aria-label={`${closedOpen ? 'Hide' : 'Show'} the closed bugs and requests`} onClick={() => setClosedOpen(!closedOpen)}>
+                  {closedOpen ? 'Hide' : 'Show'}
+                </Btn>
+              }
+            />
+          )}
+          {closedOpen && list.closed.map(row)}
+        </Group>
+      )}
       {asking && (
         <Sheet
           title={asking.length === 1 ? 'Ask product in Slack?' : `Ask product ${plural(asking.length, 'question')} in Slack?`}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PendingCommit } from './changelog'
-import { afterDeployed, afterRemote, deployRequestFrom, leftAsItWas, wouldFail, chipForPr, chipForProject, OLD_DEPLOY_SETTINGS, deployCount, readDeployStore, sameList, settingsFrom, sinceText, type DeployStore, withYours, yoursOf, type YoursProject } from './deployState'
+import { afterDeployed, afterRemote, deployedAt, deployRequestFrom, leftAsItWas, wouldFail, chipForPr, chipForProject, OLD_DEPLOY_SETTINGS, deployCount, readDeployStore, sameList, settingsFrom, sinceText, type DeployStore, withYours, yoursOf, type YoursProject } from './deployState'
 
 const REPO = 'anchor-g/mono'
 const commit = (sha: string, pr: number | null, tickets: string[] = []): PendingCommit => ({ sha, email: 'x@y.z', author: 'x', title: `title of ${sha}`, tickets, pr })
@@ -255,5 +255,18 @@ describe('a deploy that did not deploy', () => {
     const record = { id: 'd', startedAt: AT, result: 'failed', untouched: true }
     expect(readDeployStore({ deploys: [record] }).deploys[0].untouched).toBe(true)
     expect(readDeployStore({ deploys: [{ ...record, untouched: undefined }] }).deploys[0].untouched).toBe(false)
+  })
+})
+
+describe('since when a deploy is in production', () => {
+  const record = { commits: [commit('a', 15434), commit('b', 2)] }
+  const shipped = (sha: string, since: string | null) => ({ sha, pr: null, tickets: [], title: '', since, seenAt: AT })
+
+  it('is the same time as on the project, once the machine proved it', () => {
+    expect(deployedAt(record, [shipped('z', '2026-12-01T10:00:00.000Z'), shipped('a', '2026-12-19T09:58:00.000Z')])).toBe('2026-12-19T09:58:00.000Z')
+  })
+
+  it('is not said while nothing of it is proved', () => {
+    expect(deployedAt(record, [shipped('z', '2026-12-01T10:00:00.000Z'), shipped('a', null)])).toBeNull()
   })
 })

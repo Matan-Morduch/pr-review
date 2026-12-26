@@ -89,6 +89,7 @@ const QUESTIONS = new Set<InboxRow['rule']>(['question', 'decision', 'proposal',
 // "2 questions · 3 pull requests to read · blocks 11 parts"
 export const groupText = ({ rows, holds }: Pick<RowGroup, 'rows' | 'holds'>): string => {
   const stopped = rows.filter((row) => row.tone === 'stopped')
+  const merges = stopped.filter((row) => row.rule === 'merge-stopped').length
   const rest = rows.filter((row) => row.tone !== 'stopped')
   const read = rest.filter(isToRead).length
   const replies = rest.filter((row) => row.rule === 'replies').length
@@ -96,7 +97,7 @@ export const groupText = ({ rows, holds }: Pick<RowGroup, 'rows' | 'holds'>): st
   const others = rest.filter((row) => !isToRead(row) && row.rule !== 'replies' && !QUESTIONS.has(row.rule))
   const news = others.filter((row) => row.bucket === 'new').length
   const more = others.length - news
-  return [stopped.length > 0 && `${stopped.length} stopped`, questions > 0 && plural(questions, 'question'), replies > 0 && plural(replies, 'reply to read', 'replies to read'), read > 0 && plural(read, 'pull request to read', 'pull requests to read'), more > 0 && `${more} more`, news > 0 && `${news} new`, holds > 0 && `blocks ${plural(holds, 'part')}`].filter(Boolean).join(' · ')
+  return [merges > 0 && `${plural(merges, 'merge')} stopped`, stopped.length > merges && `${stopped.length - merges} stopped`, questions > 0 && plural(questions, 'question'), replies > 0 && plural(replies, 'reply to read', 'replies to read'), read > 0 && plural(read, 'pull request to read', 'pull requests to read'), more > 0 && `${more} more`, news > 0 && `${news} new`, holds > 0 && `blocks ${plural(holds, 'part')}`].filter(Boolean).join(' · ')
 }
 
 export const groupTone = (rows: readonly Pick<InboxRow, 'tone'>[]): InboxTone => (rows.some((row) => row.tone === 'stopped') ? 'stopped' : rows.some((row) => row.tone === 'you') ? 'you' : 'moving')

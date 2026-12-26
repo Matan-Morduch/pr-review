@@ -91,7 +91,7 @@ describe('one project', () => {
   })
   it('says in one line what is in it', () => {
     expect(groupText({ rows: rows.slice(0, 4), holds: 11 })).toBe('1 question · 3 pull requests to read · blocks 11 parts')
-    expect(groupText({ rows: [row('m', 'A-1', { tone: 'stopped', rule: 'merge-stopped' }), row('r', 'A-1', { rule: 'replies' }), news('n', 'A-1')], holds: 1 })).toBe('1 stopped · 1 reply to read · 1 new · blocks 1 part')
+    expect(groupText({ rows: [row('m', 'A-1', { tone: 'stopped', rule: 'merge-stopped' }), row('r', 'A-1', { rule: 'replies' }), news('n', 'A-1')], holds: 1 })).toBe('1 merge stopped · 1 reply to read · 1 new · blocks 1 part')
     expect(groupText({ rows: [news('n', 'A-1')], holds: 0 })).toBe('1 new')
   })
   it('a line speaks with the item that has the next step', () => {
