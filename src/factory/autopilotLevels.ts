@@ -5,7 +5,7 @@ export type LevelId = 'off' | 'ask' | 'recommended' | 'custom'
 
 export const LEVELS: { id: LevelId; name: string; text: string }[] = [
   { id: 'off', name: 'Off', text: 'Claude works only when you start it.' },
-  { id: 'ask', name: 'Ask me first', text: 'Finds things to do and asks before each one.' },
+  { id: 'ask', name: 'Ask me first', text: 'Reads and prepares reviews by itself. Asks before everything else.' },
   { id: 'recommended', name: 'Recommended', text: 'Reads and checks by itself. Asks before it writes tickets, messages or code.' },
   { id: 'custom', name: 'Custom', text: 'Choose for each action.' },
 ]

@@ -9,11 +9,11 @@ const skip = (why: string) => ({ do: 'skip', why })
 
 describe('the table', () => {
   it('starts new projects with reads by itself and writes asking', () => {
-    expect(newLevels()).toEqual({ investigate: 'self', 'check-demo': 'self', 'feature-check': 'ask', scan: 'self', fix: 'ask', ticket: 'ask', handover: 'ask', move: 'ask', 'run-command': 'ask', 'ticket-fix': 'self', 'rollout-retry': 'self', 'next-slices': 'ask', restack: 'ask', merge: 'never' })
+    expect(newLevels()).toEqual({ investigate: 'self', 'check-demo': 'self', 'feature-check': 'ask', scan: 'self', fix: 'ask', ticket: 'ask', handover: 'ask', move: 'ask', 'run-command': 'ask', 'ticket-fix': 'self', 'rollout-retry': 'self', 'next-slices': 'ask', restack: 'ask', prepare: 'self', merge: 'never' })
   })
 
   it('keeps what auto did for an existing project, and the manual way for one with auto off', () => {
-    expect(levelsOfToday(true)).toEqual({ investigate: 'self', 'check-demo': 'self', 'feature-check': 'self', scan: 'self', fix: 'self', ticket: 'self', handover: 'self', move: 'self', 'run-command': 'ask', 'ticket-fix': 'self', 'rollout-retry': 'self', 'next-slices': 'ask', restack: 'self', merge: 'never' })
+    expect(levelsOfToday(true)).toEqual({ investigate: 'self', 'check-demo': 'self', 'feature-check': 'self', scan: 'self', fix: 'self', ticket: 'self', handover: 'self', move: 'self', 'run-command': 'ask', 'ticket-fix': 'self', 'rollout-retry': 'self', 'next-slices': 'ask', restack: 'self', prepare: 'self', merge: 'never' })
     expect(levelsOfToday(false)).toEqual(newLevels())
   })
 

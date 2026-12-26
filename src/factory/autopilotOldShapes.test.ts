@@ -151,7 +151,7 @@ describe('a data folder without an Autopilot file', () => {
     expect(levelOf(store.all)).toBe('ask')
     expect(levelOf(store.standalone)).toBe('ask')
     await server.giveTable('ANCR-1')
-    expect(Object.values(server.policyOfProject(await server.readAutopilot(), 'ANCR-1').levels).filter((level: Level) => level === 'self')).toHaveLength(3)
+    expect(Object.values(server.policyOfProject(await server.readAutopilot(), 'ANCR-1').levels).filter((level: Level) => level === 'self')).toHaveLength(4)
   })
   it('one with projects from before the table keeps what they did', async () => {
     rmSync(file('autopilot.json'))

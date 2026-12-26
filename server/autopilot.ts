@@ -134,7 +134,7 @@ export const unlessPaused = (run: () => unknown) => async (): Promise<void> => {
   if (!(await isPaused())) await run()
 }
 
-// The level of "Start the next slices" for a build: its project's table, or the one of the work without a project.
+// The level of "Start the next part of the plan" for a build: its project's table, or the one of the work without a project.
 export const levelOfBuild = async (ticket: string | null): Promise<Level> => {
   const [store, tracked] = await Promise.all([readAutopilot(), trackedTickets()])
   const project = buildProjectOf(ticket, tracked)

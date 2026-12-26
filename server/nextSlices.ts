@@ -13,7 +13,7 @@ const BUILDS_PER_TICK = 2
 export interface NextSlicesDeps {
   items: () => Promise<(WorkItem & { running: boolean })[]>
   start: (id: string, slices: string[]) => Promise<unknown>
-  // The row "Start the next slices" of the build's Autopilot table is By itself.
+  // The row "Start the next part of the plan" of the build's Autopilot table is By itself.
   byItself: (item: WorkItem) => Promise<boolean>
   // How many more sessions the machines have room for now.
   room: () => Promise<number>
