@@ -382,7 +382,10 @@ await scene('Fix conflicts with Claude: the merge queue’s conflict fix merges 
   is(await card.getByRole('link', { name: 'Watch' }).getAttribute('href'), `?at=activity&run=${encodeURIComponent('anchor-g/mono#15431')}`, 'the link to the run')
   is(await card.getByRole('button', { name: 'Fix conflicts with Claude' }).count(), 0, 'the button while Claude works')
   await card.getByRole('button', { name: 'Check again' }).waitFor()
-  const asked = outward().filter((entry) => entry.to === 'claude' && /^This is the preview dev test of the PR review app\. PR #15431 /.test(entry.prompt))
+  const fixes = () => outward().filter((entry) => entry.to === 'claude' && /^This is the preview dev test of the PR review app\. PR #15431 /.test(entry.prompt))
+  // The card says so before Claude has started on the machine.
+  await until('the conflict fix reached Claude', () => fixes().length > 0, 10_000)
+  const asked = fixes()
   is(asked.length, 1, 'conflict fixes started')
   for (const words of ['`git merge --no-commit origin/master`', 'push the branch (no force push)', 'never `--no-verify`', '"result": "pushed" | "stopped" | "blocked" | "hook-blocked"']) if (!asked[0].prompt.includes(words)) throw new Error(`The conflict fix prompt lacks ${words}`)
   await until('the fix answered', async () => (await view(15431)).conflictFix?.show !== 'running', 20_000)

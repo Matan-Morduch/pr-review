@@ -53,6 +53,7 @@ await scene('Changes somebody else made hold the review, and the bar says why an
   await bar.getByText('Claude is working').waitFor({ state: 'hidden', timeout: 20_000 })
   await openMore()
   await more.getByText('Replies to read').first().waitFor({ timeout: 20_000 })
+  await page.keyboard.press('Escape')
   await page.locator('.section-row').first().click()
   await page.locator('.diff-row.diff-add').first().hover()
   await page.keyboard.press('c')
