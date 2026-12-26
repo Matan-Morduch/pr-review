@@ -159,7 +159,7 @@ export const settingsFrom = (raw: unknown): DeploySettings | { problem: string }
   const machine = text(given.machine) ? given.machine.trim() : ''
   const folder = text(given.path) ? given.path.trim().replace(/\/+$/, '') : ''
   if (!MACHINE_NAME.test(machine)) return { problem: 'Give the name of a machine from Settings › Connections' }
-  if (!SAFE_PATH.test(folder) || folder.split('/').some((part) => part === '..' || part === '.')) return { problem: 'The path must be absolute, like /Users/you/anchor-deployment' }
+  if (!SAFE_PATH.test(folder) || folder.split('/').some((part) => part === '..' || part === '.')) return { problem: 'Type the whole path of the folder, like /Users/you/anchor-deployment' }
   return { machine, path: folder }
 }
 
@@ -262,7 +262,7 @@ export const sinceText = (iso: string, now: Date): string => {
 }
 
 const shippedChip = (entry: ShownShipped, now: Date): Chip => ({ kind: 'shipped', text: entry.since ? `In production since ${sinceText(entry.since, now)}` : 'In production' })
-const WAITING = 'Waiting for prod deploy'
+const WAITING = 'Not in production yet'
 
 export const chipForPr = (view: ChipView, repo: string, number: number, now: Date, deployRepo = 'anchor-g/mono'): Chip => {
   if (repo.toLowerCase() !== deployRepo.toLowerCase()) return null
@@ -311,7 +311,7 @@ interface Head {
 export const leftAsItWas = ({ before, fetched, after }: { before?: Head; fetched?: string | null; after?: Head }): boolean =>
   Boolean(before && after && fetched && before.head && after.head === before.head && after.upstream === fetched && after.changed?.length === 0)
 
-export const wouldFail = (store: Pick<DeployStore, 'ready'>): string | null => (store.ready && !store.ready.ok ? `Deploy would fail: ${store.ready.reason ?? 'the deploy machine is not ready'}` : null)
+export const wouldFail = (store: Pick<DeployStore, 'ready'>): string | null => (store.ready && !store.ready.ok ? `Deploy would fail: ${store.ready.reason ?? 'the machine is not ready'}` : null)
 
 export const DEFAULT_MESSAGE = 'deploy anchor to production'
 const COMMIT_SHA = /^[0-9a-f]{7,40}$/
@@ -324,9 +324,9 @@ export interface DeployRequest {
 
 export const deployRequestFrom = (raw: unknown): DeployRequest | { problem: string } => {
   const given = isObject(raw) ? raw : {}
-  if (given.confirm !== 'deploy') return { problem: 'Type deploy to confirm' }
+  if (given.confirm !== 'deploy') return { problem: 'Type the word deploy to confirm' }
   const commits = strings(given.commits)
-  if (commits.length === 0 || commits.length !== (given.commits as unknown[]).length || !commits.every((sha) => COMMIT_SHA.test(sha))) return { problem: 'There is no list of commits to deploy' }
+  if (commits.length === 0 || commits.length !== (given.commits as unknown[]).length || !commits.every((sha) => COMMIT_SHA.test(sha))) return { problem: 'There is no list of commits to deploy. Press Refresh first.' }
   const message = (text(given.message) ? given.message.trim() : '') || DEFAULT_MESSAGE
   if (message.startsWith('-') || /[\u0000-\u001f]/.test(message) || message.length > 200) return { problem: 'The message cannot start with - and must fit on one line' }
   return { message, force: given.force === true, commits }

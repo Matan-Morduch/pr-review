@@ -58,7 +58,7 @@ export const DeploySheet = ({ view, onClose, reload }: { view: DeployView; onClo
       <div className="sf-deploy-banner freeze" role="alert">
         This deploys to production and posts to #production-updates.
       </div>
-      {frozen && <Problem>The deploy freeze is on. Nothing can be deployed until it is lifted.</Problem>}
+      {frozen && <Problem>Deploy freeze is on. Nobody can deploy to production until the freeze ends.</Problem>}
       <label className="sf-field">
         <span>Message</span>
         <input value={message} maxLength={200} onChange={(event) => keepMessage(event.target.value)} aria-label="Deploy message" />
@@ -66,21 +66,21 @@ export const DeploySheet = ({ view, onClose, reload }: { view: DeployView; onClo
       <label className="sf-deploy-force">
         <input type="checkbox" checked={force} onChange={(event) => setForce(event.target.checked)} />
         <span>
-          <b>--force</b>: also deploy commits that did not pass E2E tests. Only when you know why they failed and that it is safe.
+          <b>Also deploy commits that did not pass the end-to-end tests</b> (--force). Only when you know why they failed and that it is safe.
         </span>
       </label>
       {force && forceIsOld && (
         <div className="sf-deploy-force-load">
-          <span className="sf-muted">With --force the list can be longer. Load it with a --force dry run first; the deploy goes out only with that list.</span>
+          <span className="sf-muted">The list can be longer now. Load it first and read it. Only the commits on that list go out.</span>
           <Btn onClick={loadForceList} disabled={view.running !== null} busyText="Starting…">
-            Load the --force list
+            Load the longer list
           </Btn>
         </div>
       )}
       {list && !forceIsOld && (
         <>
           <p className="sf-muted">
-            {commits.length === 0 ? 'Nothing to deploy in this list.' : `These ${commits.length} commits, from the ${force ? '--force ' : ''}dry run at ${sinceText(list.at, new Date())}. The app runs the dry run once more right before the deploy and stops if the list changed.`}
+            {commits.length === 0 ? 'Nothing to deploy in this list.' : `${commits.length === 1 ? 'This commit goes' : `These ${commits.length} commits go`} out. List from ${sinceText(list.at, new Date())}. The app checks the list once more right before the deploy, and stops if it changed.`}
           </p>
           <ol className="sf-deploy-exact" aria-label="Commits that will deploy">
             {commits.map((commit) => (

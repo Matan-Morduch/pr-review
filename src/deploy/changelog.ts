@@ -63,7 +63,7 @@ const lastLines = (text: string): string => {
     .map((line) => line.trim())
     .filter((line) => line && !/^(info Visit|Done in|Deploy Complete!|\$ |yarn run v|error Command failed)/.test(line) && !line.startsWith('at '))
   const error = lines.findLast((line) => /(Error|error|fatal|refused|denied)/.test(line))
-  return (error ?? lines.at(-1) ?? 'It printed nothing').slice(0, 400)
+  return (error ?? lines.at(-1) ?? 'It gave no reason').slice(0, 400)
 }
 
 const refusalOf = (text: string): string | null => {
@@ -94,5 +94,5 @@ export const parseDeploy = (raw: string): DeployResult => {
   if (refused) return { kind: 'failed', reason: refused }
   if (text.includes(FROZEN)) return { kind: 'frozen' }
   if (text.includes(NOTHING)) return { kind: 'nothing' }
-  return { kind: 'failed', reason: text.includes(DRY_END) ? 'It ran as a dry run' : lastLines(text) }
+  return { kind: 'failed', reason: text.includes(DRY_END) ? 'It only checked, and deployed nothing. Try again.' : lastLines(text) }
 }

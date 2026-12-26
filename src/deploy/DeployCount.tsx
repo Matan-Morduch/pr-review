@@ -8,11 +8,11 @@ export const DeployCount = () => {
   if (!view) return null
   if (view.freeze?.on)
     return (
-      <span className="sf-failed" role="img" aria-label="deploy freeze is on" title="Deploy freeze is on">
-        ■
+      <span className="sf-failed" title="Deploy freeze: nobody can deploy to production now">
+        ■ freeze
       </span>
     )
-  if (view.running) return <span className="sf-spin" role="img" aria-label={view.running.kind === 'deploy' ? 'deploying' : 'dry run running'} />
+  if (view.running) return <span className="sf-spin" role="img" aria-label={view.running.kind === 'deploy' ? 'deploying' : 'checking what waits for production'} />
   return view.count > 0 ? (
     <span className="sf-deploy-count" aria-label={`${view.count} commits waiting to go to production`}>
       · {view.count}

@@ -23,7 +23,7 @@ const machineNamed = async (name: unknown): Promise<Machine> => {
   const machines = await allMachines()
   const wanted = typeof name === 'string' ? name.trim().toLowerCase() : ''
   const machine = machines.find((one) => one.name.toLowerCase() === wanted || one.id === wanted)
-  if (!machine) throw new HttpError(400, 'Choose one of your machines')
+  if (!machine) throw new HttpError(400, 'Choose one of your machines first')
   const status = await vmStatus(true, machine.host)
   if (status.state !== 'ok') throw new HttpError(503, `${machine.name} does not answer. Turn it on, or choose another machine.`)
   return machine

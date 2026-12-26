@@ -43,8 +43,8 @@ export const CommitRow = ({ commit, repo }: { commit: ShownCommit; repo: string 
 const RESULT_WORDS: Record<DeployRecord['result'], string> = {
   running: 'Deploying',
   deployed: 'Deployed',
-  nothing: 'Nothing was deployed',
-  frozen: 'Not deployed: freeze',
+  nothing: 'Nothing to deploy',
+  frozen: 'Not deployed: deploy freeze',
   failed: 'Failed',
   stopped: 'Stopped before deploying',
 }
@@ -60,7 +60,7 @@ const DeployResult = ({ record }: { record: DeployRecord }) => (
     </div>
     {record.result === 'deployed' && (
       <p>
-        It is going out now. Follow the rollout in{' '}
+        Production gets it now. This takes some time. Follow it in{' '}
         <a href={PRODUCTION_STATUS} target="_blank" rel="noreferrer">
           #production-status
         </a>
@@ -69,7 +69,7 @@ const DeployResult = ({ record }: { record: DeployRecord }) => (
     )}
     {record.untouched && (record.result === 'failed' || record.result === 'stopped') && (
       <p className="sf-deploy-untouched">
-        <b>Nothing was deployed.</b> It stopped before it committed anything: production, anchor-deployment and #production-updates are as they were.
+        <b>Nothing was deployed.</b> It stopped before it changed anything. Production is as it was, and nothing was posted to #production-updates.
       </p>
     )}
     {record.reason && <Problem>{record.reason}</Problem>}
@@ -80,7 +80,7 @@ const DeployResult = ({ record }: { record: DeployRecord }) => (
     ))}
     {record.output && (
       <details>
-        <summary>What lifecycle printed</summary>
+        <summary>Details: what the deploy command printed</summary>
         <pre className="sf-deploy-output">{record.output}</pre>
       </details>
     )}
@@ -110,17 +110,17 @@ const Banners = ({ view }: { view: DeployView }) => (
   <>
     {view.freeze?.on && (
       <div className="sf-deploy-banner freeze" role="alert">
-        <b>Deploy freeze is on.</b> Nothing can be deployed to production until it is lifted. Read from origin/production at {at(view.freeze.at)}.
+        <b>Deploy freeze is on.</b> Nobody can deploy to production until the freeze ends. Last checked at {at(view.freeze.at)}. Refresh checks again.
       </div>
     )}
     {view.ready && !view.ready.ok && (
       <div className="sf-deploy-banner notready" role="alert">
-        <b>{wouldFail(view)}</b> Found by the dry run at {at(view.ready.at)}. Deploy is off until a dry run finds it fixed on {view.machine.name}.
+        <b>{wouldFail(view)}</b> Found at {at(view.ready.at)}. Fix it on {view.machine.name}, then press Refresh. Change setup, then Check, says how.
       </div>
     )}
     {view.machine.state === 'offline' && (
       <div className="sf-deploy-banner offline" role="status">
-        <b>{view.machine.name} is offline.</b> Refresh and Deploy wait until it answers. {view.machine.detail}
+        <b>{view.machine.name} is offline.</b> Turn it on. Refresh and Deploy work again when it answers. {view.machine.detail}
       </div>
     )}
     {view.machine.state === 'missing' && (
@@ -137,16 +137,16 @@ const Waiting = ({ view }: { view: DeployView }) => {
   const failed = last && last.outcome === 'failed' && (!list || Date.parse(last.at) >= Date.parse(list.at)) ? last : null
   return (
     <>
-      {failed && <Problem>{`The last dry run, at ${at(failed.at)}, failed: ${failed.reason ?? 'no reason given'}`}</Problem>}
-      {!list && !view.running && <Empty title="Not checked yet">Refresh runs a dry run on {view.machine.name}. It also runs by itself every 15 minutes.</Empty>}
-      {list?.outcome === 'nothing' && <Empty title="Nothing to deploy">{`Production already runs everything that passed E2E. Checked at ${at(list.at)}.`}</Empty>}
+      {failed && <Problem>{`The last check, at ${at(failed.at)}, failed. Press Refresh to try again. Reason: ${failed.reason ?? 'it gave none'}`}</Problem>}
+      {!list && !view.running && <Empty title="Not checked yet">Press Refresh to see what waits for production. It only reads, on {view.machine.name}. The app also checks by itself every 15 minutes.</Empty>}
+      {list?.outcome === 'nothing' && <Empty title="Nothing to deploy">{`Production already has every commit that passed the end-to-end tests. Checked at ${at(list.at)}.`}</Empty>}
       {list?.outcome === 'pending' && (
         <>
           <div className="sf-deploy-list-head">
-            <Label>{list.commits.length === 1 ? '1 commit waiting to go to production' : `${list.commits.length} commits waiting to go to production`}</Label>
-            <span className="sf-muted">as of {at(list.at)}</span>
+            <Label>{list.commits.length === 1 ? '1 commit waits for production' : `${list.commits.length} commits wait for production`}</Label>
+            <span className="sf-muted">checked at {at(list.at)}</span>
           </div>
-          <ul className="sf-deploy-commits" aria-label="Commits waiting to go to production">
+          <ul className="sf-deploy-commits" aria-label="Commits that wait for production">
             {list.commits.map((commit) => (
               <CommitRow key={commit.sha} commit={commit} repo={view.repo} />
             ))}
@@ -161,7 +161,7 @@ export const DeployPage = ({ setup = false }: { setup?: boolean }) => {
   const deploy = useDeploy()
   const [confirming, setConfirming] = useState(false)
   const view = deploy.data
-  if (!view) return <div className="sf-page">{deploy.error ? <Trouble title="The deploy page could not be read." error={deploy.error} /> : <Loading />}</div>
+  if (!view) return <div className="sf-page">{deploy.error ? <Trouble title="The Deploy page could not be loaded. Reload it to try again." error={deploy.error} /> : <Loading />}</div>
   if (!view.settings || setup)
     return (
       <DeploySetup
@@ -184,7 +184,7 @@ export const DeployPage = ({ setup = false }: { setup?: boolean }) => {
     <div className="sf-page sf-deploy">
       <Title title="Deploy" sub={`anchor to production, from ${view.machine.name}`}>
         <LinkBtn href={placeLink('deploy', { setup: '1' })}>Change setup</LinkBtn>
-        <Btn onClick={refresh} disabled={!canRun} busyText="Starting…" title="Runs yarn lifecycle deploy --dryRun on the deploy machine">
+        <Btn onClick={refresh} disabled={!canRun} busyText="Starting…" title="Checks what waits for production. It only reads, and deploys nothing.">
           Refresh
         </Btn>
         <Btn look="primary" onClick={() => setConfirming(true)} disabled={!canDeploy}>

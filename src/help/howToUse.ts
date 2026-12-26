@@ -207,7 +207,7 @@ export const FLOWS: Flow[] = [
     summary: 'Set it up once, then deploy from the app',
     steps: [
       'Open Deploy. The first time, the app helps you set it up.',
-      'Choose a machine, clone the deployment repo, and press Check.',
+      'Choose a machine, get the anchor-deployment folder there, and press Check.',
       'Now you see every commit that waits for production. Yours are on top.',
       'Press Refresh for the latest list. This only reads. It deploys nothing.',
       'To deploy, press Deploy, and read the list once more.',
