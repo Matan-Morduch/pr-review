@@ -21,6 +21,7 @@ import { placesOf } from '../src/factory/projectOf.ts'
 import { canOf, type MachineRow, placeOfRun, type RunRow, runWhat, waitsForText } from '../src/factory/activity/activityView.ts'
 import { shortPrTitle } from '../src/lib/prTitle.ts'
 import type { AppEvent } from '../src/factory/events.ts'
+import { runCosts } from '../src/factory/runCost.ts'
 import { runEnd } from '../src/factory/runText.ts'
 import { tierOf, withReadyRule } from '../src/lib/runPolicy.ts'
 import { machineOfHost } from '../src/hub/agentMachines.ts'
@@ -95,8 +96,7 @@ interface RunFacts {
   finished: AppEvent | null
 }
 
-const factsOfDay = async (now: number): Promise<Map<string, RunFacts>> => {
-  const all = await events.all()
+const factsOfDay = (all: readonly AppEvent[], now: number): Map<string, RunFacts> => {
   const facts = new Map<string, RunFacts>()
   for (let at = all.length - 1; at >= 0; at -= 1) {
     const event = all[at]
@@ -123,7 +123,9 @@ const prTitles = (projects: Awaited<ReturnType<typeof projectsNow>>) =>
 
 const listRuns = async (): Promise<RunRow[]> => {
   const now = Date.now()
-  const [agents, jobs, facts, projects, machines, { items }] = await Promise.all([listAgents(true), allJobs(), factsOfDay(now), projectsNow(), allMachines(), listWork()])
+  const [agents, jobs, all, projects, machines, { items }] = await Promise.all([listAgents(true), allJobs(), events.all(), projectsNow(), allMachines(), listWork()])
+  const facts = factsOfDay(all, now)
+  const costs = runCosts(all)
   const titles = prTitles(projects)
   const places = placesOf(projects)
   const aboutOf = (job: Job) => aboutJob(job, projects.find((project) => project.ticket === job.ticket)?.prs ?? [], places)
@@ -143,7 +145,7 @@ const listRuns = async (): Promise<RunRow[]> => {
     const ended = state === 'running' || state === 'queued' ? null : finished
     return {
       id: key, kind, tier: kind === 'herdr' ? tierOf('herdr-session') : tierOf(kind), ...describe(key, kind), by: started?.by ?? null, state, machine: machineOf(started?.data?.host ?? finished?.data?.host),
-      startedAt: live?.startedAt ?? null, finishedAt: ended?.at ?? null, tools: live ? toolsOf(live) : number(ended?.data?.tools), cost: number(ended?.data?.cost), activity: '', said: '', waitsFor: '', needsYou: false, seen: true,
+      startedAt: live?.startedAt ?? null, finishedAt: ended?.at ?? null, tools: live ? toolsOf(live) : number(ended?.data?.tools), cost: (ended && costs.get(ended)) ?? null, activity: '', said: '', waitsFor: '', needsYou: false, seen: true,
       can: canOf({ key, kind, state, hasSession, mayStartAgain: mayRetry(key) }), ...over,
     }
   }
@@ -206,8 +208,7 @@ const loadActivity = async () => {
   const now = Date.now()
   const runs = await listRuns()
   const midnight = startOfDay(now)
-  const today = (await events.all()).filter((event) => Date.parse(event.at) >= midnight)
-  const cost = today.filter((event) => event.type === 'run.finished').reduce((sum, event) => sum + (number(event.data?.cost) ?? 0), 0)
+  const cost = [...runCosts(await events.all())].reduce((sum, [event, added]) => sum + (Date.parse(event.at) >= midnight ? added : 0), 0)
   const byItself = (await allJobs()).filter((job) => job.by === 'app' && job.startedAt !== null && Date.parse(job.startedAt) >= midnight).length
   return { runs, today: { cost, byItself }, ci: ciNow() }
 }

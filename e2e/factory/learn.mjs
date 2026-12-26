@@ -39,11 +39,12 @@ await scene('a fresh session reads a PR first; meanwhile it is not in the Inbox'
 })
 await scene('what it found is on the PR, one click adds it to your review', async () => {
   await row('#14167').getByText('Start review', { exact: true }).click()
-  const note = page.getByRole('region', { name: 'Pre-review' })
+  await page.getByRole('region', { name: 'State of this PR' }).getByRole('button', { name: /^\d+ more/ }).click()
+  const note = page.getByRole('region', { name: 'Everything else about this PR' })
   await see(/no test for a vendor without any card/, note)
   await note.getByRole('button', { name: 'Add to review' }).first().click()
   await note.getByRole('button', { name: 'Added' }).waitFor()
-  await see(/1 request ready to send|Send review \(1\)/)
+  await see(/Send review \(1\)/)
 })
 await scene("teammates' PRs that ask for your review come with their age", async () => {
   await goWork()
@@ -51,7 +52,7 @@ await scene("teammates' PRs that ask for your review come with their age", async
 })
 await scene('proven mechanical steps are folded, the rest is open with its tag', async () => {
   await go(`/?pr=${PR}`)
-  await see(/0 of \d+ files viewed · 0 of \d+ lines · .*180 proven mechanical folded/)
+  await page.getByLabel(/0 of \d+ files viewed · 0 of \d+ lines · .*180 proven mechanical folded/).waitFor()
   await page.getByRole('button', { name: /4 proven mechanical · 180 lines/ }).click()
   await see('Moved ReturnReason, ReturnRequest from flow.go to types.go')
   await page.locator('.tree').getByText('logic', { exact: true }).first().waitFor()

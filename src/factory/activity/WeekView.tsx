@@ -3,6 +3,7 @@ import { Group, Label, LinkBtn, Row } from '../ui/kit'
 import { measureLines, type WeekAnswer } from './activityView'
 import { usePlaces } from '../usePlaces'
 import { sayNamed } from '../projectOf'
+import { ProjectCosts } from './ProjectCosts'
 
 export const WeekView = ({ data }: { data: WeekAnswer }) => {
   const places = usePlaces()
@@ -46,6 +47,7 @@ export const WeekView = ({ data }: { data: WeekAnswer }) => {
           <Row key={line.name} tone={line.tone} title={line.name} detail={line.detail} actions={<span className="act-value">{line.value}</span>} />
         ))}
       </Group>
+      <ProjectCosts />
       {data.thisWeek.since && <div className="sf-muted">Counted since {new Date(data.thisWeek.since).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}.</div>}
     </>
   )

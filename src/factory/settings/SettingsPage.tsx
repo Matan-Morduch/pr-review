@@ -7,6 +7,7 @@ import { placeLink } from '../shell/routes'
 import { Btn, Loading, Problem, Title, Trouble } from '../ui/kit'
 import { Device } from './Device'
 import { General } from './General'
+import { HowToUse } from './HowToUse'
 import { InboxSection } from './InboxSection'
 import { Integrations } from './Integrations'
 import { Keyboard } from './Keyboard'
@@ -25,6 +26,7 @@ const SECTIONS: { id: string; name: string; page: ComponentType<{ values: Shared
   { id: 'machines', name: 'Machines', page: Machines },
   { id: 'keyboard', name: 'Keyboard', page: Keyboard },
   { id: 'device', name: 'This device', page: Device, own: true },
+  { id: 'how-to-use', name: 'How to use', page: HowToUse },
 ]
 
 // Asked once per browser: the shortcuts and clicks here are not the ones the server has.

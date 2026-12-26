@@ -39,5 +39,5 @@ push(reply.push)
 const usage = { input_tokens: 40_000, cache_read_input_tokens: 6_000, cache_creation_input_tokens: 0, output_tokens: 800 }
 say({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text }], usage } })
 keep({ type: 'assistant', message: { role: 'assistant', model: option('--model'), content: [{ type: 'text', text }], usage } })
-say({ type: 'result', subtype: reply.fail ? 'error' : 'success', is_error: Boolean(reply.fail), result: text, session_id: sessionId, total_cost_usd: reply.cost ?? 0.12, usage, duration_ms: reply.delayMs ?? 200 })
+say({ type: 'result', subtype: reply.fail ? 'error' : 'success', is_error: Boolean(reply.fail), result: text, session_id: sessionId, total_cost_usd: reply.cost ?? 0.12, model_usage_since_last_result: { [option('--model') ?? 'claude']: { costUSD: reply.cost ?? 0.12 } }, usage, duration_ms: reply.delayMs ?? 200 })
 process.exit(reply.fail ? 1 : 0)
