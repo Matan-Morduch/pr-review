@@ -457,6 +457,7 @@ for (const [host, load] of Object.entries({ 'dev-vm': { cpus: 16, busy: 0.82, lo
 /* ---------- 30 days of events ---------- */
 const log = []
 const event = (age, type, over) => age < 30 * DAY && log.push({ id: `scale-${log.length}`, at: ago(Math.max(MIN, age)), type, by: 'app', ...over })
+const costOf = (spent) => ({ cost: Number(spent.toFixed(2)), added: Number(spent.toFixed(2)) })
 const titleOf = (pr) => worldOf.get(pr.number).title.replace(/ \[.*/, '')
 for (const pr of all.filter((entry) => entry.project)) {
   const key = `${REPO}#${pr.number}`
@@ -465,7 +466,7 @@ for (const pr of all.filter((entry) => entry.project)) {
     const age = (pr.mergedAge ?? 0) + spread(2, 40) * HOUR
     event(age, 'review.sent', { ...base, by: 'you', text: `Sent your review of #${pr.number}`, data: { comments: between(1, 9), cycle: at + 1 } })
     event(age - MIN, 'run.started', { ...base, text: 'review started', data: { key, kind: 'review' } })
-    event(age - between(5, 40) * MIN, 'run.finished', { ...base, text: 'review finished', data: { key, kind: 'review', status: chance(0.94) ? 'done' : 'error', host: onMachine(pr), session: uuid(`pr-${pr.number}`), ms: between(3, 35) * MIN, tools: between(10, 140), cost: Number(spread(0.1, 1.6).toFixed(2)), context: between(40, 600) * 1000 } })
+    event(age - between(5, 40) * MIN, 'run.finished', { ...base, text: 'review finished', data: { key, kind: 'review', status: chance(0.94) ? 'done' : 'error', host: onMachine(pr), session: uuid(`pr-${pr.number}`), ms: between(3, 35) * MIN, tools: between(10, 140), ...costOf(spread(0.1, 1.6)), context: between(40, 600) * 1000 } })
     event(age - HOUR, 'blocked.entered', { text: `Replies to read · #${pr.number}`, item: `pr:${key}`, data: { key: `replies:pr:${key}#${at}` } })
     event(age - HOUR - spread(0.1, 8) * HOUR, 'blocked.left', { text: `replies:pr:${key}`, data: { key: `replies:pr:${key}#${at}` } })
   }
@@ -489,7 +490,7 @@ for (let day = 0; day < 30; day += 1)
     const what = { investigate: 'Investigate a bug', 'check-demo': 'Check a fix on demo', scan: 'Collect improvement requests from Slack', fix: 'Open a draft fix PR', move: 'Move a ticket to Ready for QA' }[action]
     if (chance(0.6)) event(age, 'autopilot.run', { ticket: id, text: `Autopilot started: ${what}`, data: { project: id, action, key: `${action}:${day}`, run: `job:${uuid(`${id} ${day}`)}`, counts: action !== 'move', subject: null } })
     else event(age, chance(0.9) ? 'proposal.accepted' : 'proposal.dismissed', { by: 'you', ticket: id, text: `You said ${chance(0.9) ? 'yes' : 'no'}: ${what}`, data: { project: id, action, count: 1 } })
-    event(age - 20 * MIN, 'run.finished', { text: 'job finished', ticket: id, data: { key: `job:${uuid(`${id} ${day}`)}`, kind: `job:${action === 'check-demo' ? 'verify' : action}`, status: 'done', host: project.machine, session: uuid(`${id} ${day}`), ms: between(2, 25) * MIN, tools: between(5, 90), cost: Number(spread(0.05, 0.9).toFixed(2)), context: between(30, 300) * 1000 } })
+    event(age - 20 * MIN, 'run.finished', { text: 'job finished', ticket: id, data: { key: `job:${uuid(`${id} ${day}`)}`, kind: `job:${action === 'check-demo' ? 'verify' : action}`, status: 'done', host: project.machine, session: uuid(`${id} ${day}`), ms: between(2, 25) * MIN, tools: between(5, 90), ...costOf(spread(0.05, 0.9)), context: between(30, 300) * 1000 } })
   }
 for (let day = 0; day < 12; day += 1) event((day + 0.4) * DAY, 'fold.audit', { by: 'you', pr: `${REPO}#${pick(mine).number}`, text: 'You checked a folded step: it was mechanical', data: { kind: 'rename', hidLogic: false, step: 'helpers.go' } })
 for (const { title, createdAt } of work.filter((entry) => entry.kind === 'alert')) event(now - Date.parse(createdAt) - 10 * MIN, 'job.done', { by: 'you', text: `Investigated: ${title}`, data: { kind: 'investigate' } })

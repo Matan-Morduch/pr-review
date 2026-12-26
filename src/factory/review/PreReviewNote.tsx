@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { useTopic } from '../../lib/stream/useTopic'
 import { prTopic } from '../../lib/topics'
 import { call } from '../shell/api'
-import { Btn, Mark } from '../ui/kit'
+import type { Notice } from '../../components/pr/StateBar'
+import { Btn } from '../ui/kit'
 import { type Finding, type PreReview, requestText } from './preReview'
 import './stepTags.css'
 
@@ -55,6 +56,8 @@ interface Props {
   started: boolean
   asked: readonly string[]
   onAsk: (finding: Finding, text: string) => void
+  // The state of the PR already says that it runs, with a Stop.
+  inState: boolean
 }
 
 const CLOSED_KEY = 'pr-review.pre-review-closed'
@@ -67,13 +70,15 @@ const readClosed = (): string[] => {
   }
 }
 
-/** What a fresh session found in the PR before you opened it. */
-export const PreReviewNote = ({ control, headSha, started, asked, onAsk }: Props) => {
+/** What a fresh session found in the PR before you opened it: a row of the strip, with the findings under it. */
+export const usePreReviewNotice = ({ control, headSha, started, asked, onAsk, inState }: Props): Notice | null => {
   const [closed, setClosed] = useState(readClosed)
   const { view } = control
   if (!view || (closed.includes(view.sha) && !control.asked)) return null
-  const working = view.state === 'running' || view.state === 'fixing'
+  const reading = view.state === 'running'
+  const working = reading || view.state === 'fixing'
   const isPlain = view.findings.length === 0
+  if (reading && inState) return null
   if (isPlain && !working && ((started && !control.asked) || view.state === 'waiting')) return null
   const close = () => {
     const next = [...closed.slice(-50), view.sha]
@@ -81,44 +86,30 @@ export const PreReviewNote = ({ control, headSha, started, asked, onAsk }: Props
     setClosed(next)
     control.forget()
   }
-  return (
-    <section className="sf sf-card pre-review" aria-label="Pre-review">
-      <header>
-        <Mark tone={working ? 'moving' : isPlain ? 'done' : 'you'} />
-        <b>{view.state === 'running' ? 'A fresh Claude session reads it first' : view.note || 'Pre-review'}</b>
-        {view.sha !== headSha && !working && <span className="sf-muted">at an older commit</span>}
-        <div className="sf-right">
-          {view.state === 'running' && (
-            <Btn look="ghost" onClick={control.stop}>
-              Stop
-            </Btn>
-          )}
-          {!working && (
-            <Btn look="ghost" onClick={close}>
-              Hide
-            </Btn>
-          )}
-        </div>
-      </header>
-      {!isPlain && (
-        <ul>
-          {view.findings.map((finding) => {
-            const text = requestText(finding)
-            return (
-              <li key={text}>
-                <span>
-                  <code title={finding.path ?? undefined}>{placeText(finding)}</code> {finding.text}
-                </span>
-                {view.state !== 'fixing' && (
-                  <Btn onClick={() => onAsk(finding, text)} disabled={asked.includes(text)}>
-                    {asked.includes(text) ? 'Added' : 'Add to review'}
-                  </Btn>
-                )}
-              </li>
-            )
-          })}
-        </ul>
-      )}
-    </section>
-  )
+  return {
+    id: 'pre-review',
+    label: reading ? 'A fresh Claude session reads it first' : view.note || 'Pre-review',
+    sub: view.sha !== headSha && !working ? 'at an older commit' : undefined,
+    shape: working ? 'moving' : isPlain ? 'done' : 'needs-you',
+    actions: [...(reading ? [{ label: 'Stop', look: 'ghost' as const, run: control.stop }] : []), ...(working ? [] : [{ label: 'Hide', look: 'ghost' as const, run: close }])],
+    body: isPlain ? undefined : (
+      <ul className="pre-review" aria-label="What the pre-review found">
+        {view.findings.map((finding) => {
+          const text = requestText(finding)
+          return (
+            <li key={text}>
+              <span>
+                <code title={finding.path ?? undefined}>{placeText(finding)}</code> {finding.text}
+              </span>
+              {view.state !== 'fixing' && (
+                <Btn onClick={() => onAsk(finding, text)} disabled={asked.includes(text)}>
+                  {asked.includes(text) ? 'Added' : 'Add to review'}
+                </Btn>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    ),
+  }
 }

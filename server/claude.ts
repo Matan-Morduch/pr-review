@@ -5,7 +5,7 @@ import type { ServerResponse } from 'node:http'
 import path from 'node:path'
 import { actingAs } from './actor.ts'
 import { events } from './events.ts'
-import { createDoubleCheck, usageOf } from '../src/factory/runFacts.ts'
+import { createDoubleCheck, type RunUsage, usageOf } from '../src/factory/runFacts.ts'
 import { queuedView } from './runQueue.ts'
 import { DATA_DIR } from './store.ts'
 import { bump } from './topics.ts'
@@ -324,7 +324,7 @@ const follow = ({ key, started, where, host, local, runId, open, firstMode, prom
   keep()
   broadcast(key, { type: 'start', run: view(run) })
 
-  let usage: { cost: number; context: number | null } = { cost: 0, context: null }
+  let usage: RunUsage = { cost: 0, context: null }
   const emit = (t: RunEvent['t'], text: string) => {
     const event: RunEvent = { seq: run.events.length, t, text }
     run.lastAt = new Date().toISOString()
@@ -343,7 +343,7 @@ const follow = ({ key, started, where, host, local, runId, open, firstMode, prom
     events.note({
       type: 'run.finished',
       text: `${run.kind} ${status === 'done' ? 'finished' : 'failed'}`,
-      data: { key, kind: run.kind, status, host, session: run.sessionId, ms: Date.parse(run.finishedAt) - Date.parse(run.startedAt), tools: run.events.filter((event) => event.t === 'tool').length, cost: usage.cost, context: usage.context },
+      data: { key, kind: run.kind, status, host, session: run.sessionId, ms: Date.parse(run.finishedAt) - Date.parse(run.startedAt), tools: run.events.filter((event) => event.t === 'tool').length, cost: usage.cost, added: usage.added ?? null, context: usage.context },
     })
     actingAs('app', () => onFinish?.(status, said, view(run)))
     actingAs('app', () => whenRunEnds.forEach((listener) => listener(key, view(run))))

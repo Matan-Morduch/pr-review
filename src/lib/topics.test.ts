@@ -18,7 +18,7 @@ describe('what a data file is about', () => {
 
   it('gives a PR one topic for its review, viewed lines and explanation', () => {
     expect(topicsOfFile('anchor-g__Mono__14737.review.json')).toContain('reviews')
-    for (const file of ['anchor-g__Mono__14737.review.json', 'anchor-g__Mono__14737.json', 'explain/anchor-g__Mono__14737.json']) expect(topicsOfFile(file)).toContain('pr:anchor-g/mono#14737')
+    for (const file of ['anchor-g__Mono__14737.review.json', 'anchor-g__Mono__14737.json', 'explain/anchor-g__Mono__14737.json', 'evidence/anchor-g__Mono__14737.json']) expect(topicsOfFile(file)).toContain('pr:anchor-g/mono#14737')
   })
 
   it('covers a store added later, and stays quiet about caches', () => {
