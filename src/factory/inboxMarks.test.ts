@@ -126,4 +126,26 @@ describe('a slow source', () => {
     const source = createSource({ name: 'x', everyMs: 10, firstWaitMs: 5, load: () => new Promise<number>(() => undefined) })
     expect(await source.read()).toEqual({ value: null, error: null, since: null, loading: true })
   })
+
+  it('shows what was kept before a restart at once, then says that the real reading is there', async () => {
+    let answer: (value: number) => void = () => undefined
+    const saved: number[] = []
+    let told = 0
+    const source = createSource({ name: 'x', everyMs: 10, load: () => new Promise<number>((resolve) => (answer = resolve)), kept: { read: async () => 1, save: async (value) => void saved.push(value) }, replaced: () => (told += 1) })
+    expect(await source.read()).toMatchObject({ value: 1, loading: false })
+    expect(told).toBe(0)
+    answer(2)
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(await source.read()).toMatchObject({ value: 2, loading: false })
+    expect([told, saved]).toEqual([1, [2]])
+  })
+
+  it('reads for real when nothing was kept, or it cannot be read', async () => {
+    let told = 0
+    for (const read of [async () => null, async () => Promise.reject(new Error('broken'))]) {
+      const source = createSource({ name: 'x', everyMs: 10, load: async () => 2, kept: { read, save: async () => undefined }, replaced: () => (told += 1) })
+      expect(await source.read()).toMatchObject({ value: 2, loading: false })
+    }
+    expect(told).toBe(0)
+  })
 })

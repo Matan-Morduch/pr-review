@@ -27,6 +27,7 @@ import { fingerprintOf, githubGraphql, hubNow, loadHub, readLocal, shownHub } fr
 import { loadImprove } from './improve.ts'
 import { allImprovements } from './improvements.ts'
 import { createSource, type Reading } from './inboxSources.ts'
+import { keptIn } from './keptReading.ts'
 import { allJobs } from './jobs.ts'
 import { allMachines, DEFAULT_MACHINE, machineStatuses, placements } from './machines.ts'
 import { vpnDownNow } from './vpn.ts'
@@ -40,9 +41,9 @@ import { ruleProposalFacts } from './ruleProposals.ts'
 import { timerStates } from './timers.ts'
 import { readReopened } from './reopenStore.ts'
 import { NO_REOPENED, openEntries, reopenAsks, reopenText } from '../src/factory/reopen.ts'
-import { createFamilies } from './ticketFamilies.ts'
+import { createFamilies, keptFamilies } from './ticketFamilies.ts'
 import { stoppedUpdates } from './updates.ts'
-import { stampOf } from './topics.ts'
+import { bump, stampOf } from './topics.ts'
 import { activeWaits } from './waits.ts'
 import { itemsForInbox } from './items.ts'
 import { listWork, loadAlerts } from './work.ts'
@@ -78,6 +79,9 @@ const allAsked = restOf(ASKED)
 const teamSource = createSource<Team>({
   name: 'GitHub',
   everyMs: MINUTE,
+  // As old as the projects may be that a page shows after a restart.
+  kept: keptIn('team-kept', { shape: JSON.stringify([MINE, ASKED]), forMs: 10 * MINUTE }),
+  replaced: () => bump('inbox'),
   load: async () => {
     const data = await githubGraphql<{ viewer: { login: string }; mine: SearchPage<SearchedPr>; asked: SearchPage<SearchedPr> }>(`query { viewer { login } mine: ${searchField(MINE.query, MINE.fields)} asked: ${searchField(ASKED.query, ASKED.fields)} }`)
     const [mine, asked] = await Promise.all([allMine(data.mine), allAsked(data.asked)])
@@ -104,7 +108,7 @@ const sessionSource = createSource({ name: 'Claude in the terminals', everyMs: 0
 const noteSource = createSource({ name: 'the notes about the app', everyMs: MINUTE, load: () => loadImprove() })
 
 // Only names hang on it, so it is not among the sources: when Linear does not answer the ids stay, and nothing waits.
-const families = createFamilies()
+const families = createFamilies(undefined, undefined, keptFamilies())
 let strange: string[] = []
 const familySource = createSource<Record<string, TicketFamily>>({ name: 'the parents of tickets', everyMs: 0, firstWaitMs: 3000, load: () => families(strange) })
 
