@@ -7,6 +7,7 @@ import type { OpenQuestion } from '../hub/openQuestions'
 import type { Wait } from '../hub/waits'
 import type { AlertEntry, WorkItem } from '../work/work'
 import type { Place, TicketFamily } from './projectOf'
+import type { ReopenAsk } from './reopen'
 import type { ReviewFact } from './reviewFact'
 import type { WatchedTimer } from './watchdog'
 
@@ -21,13 +22,13 @@ export type InboxRule =
   | 'alert'
   | 'session'
   | 'proposal'
-  | 'budget'
   | 'review'
   | 'failed-check'
   | 'update-stopped'
   | 'changes-requested'
   | 'wait-over'
   | 'reopened'
+  | 'reopen-ask'
   | 'machine'
   | 'timer'
   | 'unreachable'
@@ -124,12 +125,6 @@ export interface InboxMark {
   snoozed?: { until: string } | { change: string } | { replies: string }
 }
 
-export interface MutedSubject {
-  item: string
-  since: string
-  name: string | null
-}
-
 export interface InboxMarks {
   marks: Record<string, InboxMark>
   muted: Record<string, string>
@@ -222,13 +217,6 @@ export interface ProposalFact {
   afterCheck?: { subject: string; ways: InboxAction[] }
 }
 
-export interface BudgetFact {
-  text: string
-  at: string
-  waiting: number
-  raise: InboxAction
-}
-
 export interface FoldAuditFact {
   repo: string
   number: number
@@ -319,10 +307,12 @@ export interface InboxFacts {
   unreachable: readonly SourceFact[]
   marks: InboxMarks
   proposals?: readonly ProposalFact[]
-  budget?: BudgetFact | null
   foldAudit?: FoldAuditFact | null
   ruleProposals?: readonly RuleProposalFact[]
   reopened?: readonly ReopenedFact[]
+  // Closed features on which something was found, and the bugs you left them closed for.
+  reopenAsks?: readonly ReopenAsk[]
+  ignoredBugs?: readonly string[]
   updatesStopped?: readonly UpdateStoppedFact[]
   failedRuns?: readonly PrRunFact[]
   preReview?: Readonly<Record<string, PreReviewFact>>

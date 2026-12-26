@@ -11,7 +11,7 @@ import { archivedProjects } from './projectSettings.ts'
 import { cardOfBug, bugTicketsOf } from '../src/factory/itemWorld.ts'
 import { type Finding, findingOfAlert, findingOfJob } from '../src/factory/itemBug.ts'
 import { type Hub, withMergeQueue, withRunningClaude } from '../src/hub/hub.ts'
-import { isPaused, limitToday, policyOfProject, readAutopilot } from './autopilot.ts'
+import { isPaused, policyOfProject, readAutopilot } from './autopilot.ts'
 import { automationFacts } from './automation.ts'
 import { allDevtestQuestionMarks } from './devtestQuestions.ts'
 import { activeRuns } from './claude.ts'
@@ -57,7 +57,7 @@ const settled = async <T>(what: string, work: Promise<T>, fallback: T): Promise<
 
 const machineNameOf = (ticket: string): Promise<string | null> => settled('where the work is', machineOfProject(ticket).then((machine) => machine.name), null)
 
-const haltedNow = async (): Promise<World['halted']> => ((await isPaused()) ? 'paused' : limitToday())
+const haltedNow = async (): Promise<World['halted']> => ((await isPaused()) ? 'paused' : null)
 
 // `readHub`: what decides waits for the pull requests as they are now; a page shows the last reading at once.
 export const loadWorld = async (readHub: () => Promise<Hub> = () => loadHub(false)): Promise<World> => {

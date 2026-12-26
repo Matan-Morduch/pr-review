@@ -168,23 +168,27 @@ export const Machines = () => {
       </Group>
       <Trouble error={states.error} />
       <p className="sf-muted">When a machine does not answer, its work waits until it is back, and new work goes to the others. You can also move the work: another machine takes what is on GitHub, and what was not pushed is done again.</p>
-      <Label>Investigations</Label>
-      <Group>
-        <Row
-          title="Where alerts are investigated"
-          detail="Investigations already started stay on their machine"
-          actions={
-            <select aria-label="Machine for investigations" value={machines.investigations ?? ''} onChange={(event) => void saveOr(machines.chooseInvestigations(event.target.value || null))}>
-              <option value="">The team-account machine</option>
-              {machines.machines.map((machine) => (
-                <option key={machine.id} value={machine.id}>
-                  {machine.name}
-                </option>
-              ))}
-            </select>
-          }
-        />
-      </Group>
+      {machines.machines.length > 1 && (
+        <>
+          <Label>Investigations</Label>
+          <Group>
+            <Row
+              title="Where alerts are investigated"
+              detail="Investigations already started stay on their machine"
+              actions={
+                <select aria-label="Machine for investigations" value={machines.investigations ?? ''} onChange={(event) => void saveOr(machines.chooseInvestigations(event.target.value || null))}>
+                  <option value="">The team-account machine</option>
+                  {machines.machines.map((machine) => (
+                    <option key={machine.id} value={machine.id}>
+                      {machine.name}
+                    </option>
+                  ))}
+                </select>
+              }
+            />
+          </Group>
+        </>
+      )}
       {adding && <AddMachine add={machines.add} onClose={() => setAdding(false)} />}
       {editing && <EditMachine machine={editing} save={machines.setSettings} onClose={() => setEditing(null)} />}
     </>

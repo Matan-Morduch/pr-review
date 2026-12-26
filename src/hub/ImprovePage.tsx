@@ -117,7 +117,7 @@ const MessageCard = ({ message, onFull }: { message: ImproveMessage; onFull: () 
         </span>
         <span className="file-spacer" />
         {message.role === 'claude' && (
-          <button className="icon-button" onClick={onFull} title={`Full screen: only this answer${keyHint('fullScreen', 'fullScreenAlt')}`} aria-label="Full screen">
+          <button className="icon-button" onClick={onFull} title={`Full screen: only this answer${keyHint('fullScreen')}`} aria-label="Full screen">
             <ScreenFullIcon size={14} />
           </button>
         )}
@@ -205,7 +205,7 @@ export const ImproveContent = () => {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (document.querySelector('.menu-backdrop, .dialog-backdrop')) return
-      const toggles = keyPressed('fullScreen', event) || keyPressed('fullScreenAlt', event)
+      const toggles = keyPressed('fullScreen', event)
       if (fullAt !== null && (toggles || keyPressed('leaveFullScreen', event) || event.key === 'Escape')) {
         event.preventDefault()
         setFullAt(null)

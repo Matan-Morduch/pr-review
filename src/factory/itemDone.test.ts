@@ -23,13 +23,14 @@ describe('an item that is done', () => {
     expect([...doneTickets(items)]).toEqual(['ANCR-9078'])
   })
 
-  it('leaves no asks behind; a report you can still read stays, quiet; "Reopened" stays as it is', () => {
+  it('leaves no asks behind; a report you can still read stays, quiet; "Reopened" and the question about reopening stay as they are', () => {
     const left = afterDone(new Set(['bug:ANCR-9078', 'feature:ANCR-9078', 'bug:ANCR-9687']))
     expect(left({ item: 'feature:ANCR-9078', rule: 'wait-over', bucket: 'blocked' })).toEqual([])
     expect(left({ item: 'bug:ANCR-9687', rule: 'proposal', bucket: 'blocked' })).toEqual([])
     expect(left({ item: 'feature:ANCR-9078', rule: 'question', bucket: 'blocked' })).toEqual([])
     expect(left({ item: 'bug:ANCR-9687', rule: 'report', bucket: 'blocked' })).toEqual([{ item: 'bug:ANCR-9687', rule: 'report', bucket: 'new' }])
     expect(left({ item: 'feature:ANCR-9078', rule: 'reopened', bucket: 'blocked' })).toEqual([{ item: 'feature:ANCR-9078', rule: 'reopened', bucket: 'blocked' }])
+    expect(left({ item: 'feature:ANCR-9078', rule: 'reopen-ask', bucket: 'blocked' })).toEqual([{ item: 'feature:ANCR-9078', rule: 'reopen-ask', bucket: 'blocked' }])
     expect(left({ item: 'feature:ANCR-5', rule: 'wait-over', bucket: 'blocked' })).toEqual([{ item: 'feature:ANCR-5', rule: 'wait-over', bucket: 'blocked' }])
   })
 })

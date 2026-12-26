@@ -44,7 +44,7 @@ describe('the state of a check', () => {
   })
 })
 
-describe('the tag on Settings → Machines', () => {
+describe('the tag in the list of machines', () => {
   it('says VPN ok in green, and down with the time it went down and what to do', () => {
     expect(vpnTag({ address: 'a:1', up: true, since: AT, checkedAt: AT, detail: '' }, 'anchor-mac')).toEqual({ tone: 'done', text: 'VPN ok', hint: null })
     const down = vpnTag({ address: 'a:1', up: false, since: AT, checkedAt: AT, detail: '' }, 'anchor-mac')

@@ -208,7 +208,7 @@ await scene('Waiting to send: a message can still be stopped', async () => {
 })
 await scene('Pause all stops what starts by itself, and starts it again', async () => {
   const main = page.getByRole('main')
-  await main.getByRole('button', { name: 'Pause all' }).click()
+  await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Pause all' }).click()
   await see('Autopilot paused', main)
   await see('Autopilot paused', page.getByRole('navigation', { name: 'Places' }))
   assert.ok((await api('/autopilot')).paused)

@@ -158,7 +158,7 @@ export const settingsFrom = (raw: unknown): DeploySettings | { problem: string }
   const given = isObject(raw) ? raw : {}
   const machine = text(given.machine) ? given.machine.trim() : ''
   const folder = text(given.path) ? given.path.trim().replace(/\/+$/, '') : ''
-  if (!MACHINE_NAME.test(machine)) return { problem: 'Give the name of a machine from Settings › Machines' }
+  if (!MACHINE_NAME.test(machine)) return { problem: 'Give the name of a machine from Settings › Connections' }
   if (!SAFE_PATH.test(folder) || folder.split('/').some((part) => part === '..' || part === '.')) return { problem: 'The path must be absolute, like /Users/you/anchor-deployment' }
   return { machine, path: folder }
 }

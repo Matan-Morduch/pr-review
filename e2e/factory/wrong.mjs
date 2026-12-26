@@ -4,7 +4,7 @@ import path from 'node:path'
 import { answers, json } from '../answers.mjs'
 import { startFlow } from './scene.mjs'
 
-const { page, scene, see, gone, go, goWork, api, tick, finish } = await startFlow('wrong')
+const { page, scene, see, gone, go, goWork, api, tick, shot, finish } = await startFlow('wrong')
 const root = process.env.E2E_SANDBOX
 const FEATURE = 'ANCR-5737'
 const BUG = 'ANCR-9112'
@@ -89,10 +89,10 @@ await scene('The fix merged, but the check on demo failed', async () => {
   })
 })
 
-await scene('That drops "Open a draft fix PR" back to Ask me', async () => {
+await scene('That drops "Fix bugs it is sure about" back to Ask me', async () => {
   await page.getByRole('button', { name: /^Autopilot/ }).first().click()
   await see(/Back to Ask me: .*demo/)
-  const fix = page.getByRole('group', { name: 'Open a draft fix PR when confident', exact: true })
+  const fix = page.getByRole('group', { name: 'Fix bugs it is sure about', exact: true })
   if ((await fix.getByRole('button', { name: 'Ask me', exact: true }).getAttribute('aria-pressed')) !== 'true') throw new Error('It is not on Ask me')
 })
 
@@ -169,19 +169,36 @@ await scene('One click sets that row to Ask me', async () => {
   if (project.levels.move !== 'ask') throw new Error(`The row is on ${project.levels.move}`)
 })
 
-await scene('A new bug brings a closed and archived feature back', async () => {
+await scene('A new bug on a closed feature asks first: Ignore leaves it closed, Reopen brings it back', async () => {
   await go('/?item=feature:ANCR-7001')
   await page.getByRole('button', { name: 'More' }).first().click()
   await page.getByRole('button', { name: 'Archive', exact: true }).click()
   await until('it is archived', async () => (await api('/item?id=feature:ANCR-7001')).item.group === 'archived')
+  const asks = page.locator('[data-row]', { hasText: 'New bug on a closed feature' })
+  const isClosed = async () => (await api('/item?id=feature:ANCR-7001')).item.group === 'archived'
   outside((world) => {
     world.tickets.find((ticket) => ticket.id === 'ANCR-7001').completedAt = ago(73)
+    world.tickets.push({ id: 'ANCR-9139', title: 'The note field is too small', state: 'Todo', labels: ['Bug'], creator: 'Quinn Tester', createdAt: ago(0.2), description: 'Started with #13001.' })
+  })
+  await tick('reopened')
+  await goWork()
+  await asks.getByText(/ANCR-9139 points at #13001.*was closed 3 days ago/).waitFor()
+  if (!(await isClosed())) throw new Error('The feature was opened without asking')
+  await shot('reopen-ask')
+  await asks.getByRole('button', { name: 'Ignore' }).click()
+  await asks.waitFor({ state: 'detached' })
+  if (!(await isClosed())) throw new Error('Ignore opened the feature')
+  outside((world) => {
     world.tickets.push({ id: 'ANCR-9140', title: 'A note is gone after the client is renamed', state: 'Todo', labels: ['Bug'], creator: 'Quinn Tester', createdAt: ago(0.1), description: 'Started with #13001.' })
   })
   await tick('reopened')
   await goWork()
-  const back = page.locator('[data-row]', { hasText: /Reopened.*Client notes ANCR-7001/ }).first()
-  await back.getByText(/ANCR-9140 points at #13001.*was closed 3 days ago/).waitFor()
+  await asks.getByText(/ANCR-9140 points at #13001.*was closed 3 days ago/).waitFor()
+  await asks.getByRole('button', { name: 'Reopen' }).click()
+  const back = page.locator('[data-row]', { hasText: 'Reopened' }).first()
+  await back.getByText(/ANCR-9140 points at #13001/).waitFor()
+  // A row that just moved ignores clicks for a moment (src/lib/movedRow.ts).
+  await page.waitForTimeout(800)
   await back.getByRole('link', { name: 'Open' }).click()
   await see('Next: you, look at ANCR-9140, which reopened this', next)
   await page.locator('.sf-track li[aria-current]').getByText('Verify').waitFor()
@@ -235,6 +252,7 @@ await scene('Teammates count too', async () => {
   if (!blocked.some((entry) => entry.rule === 'changes-requested')) throw new Error('The change request is not under Blocked on you')
   if (!fresh.some((entry) => entry.rule === 'teammate-comment' && entry.pr.number === 14739)) throw new Error('The comment is not under New for you')
   await row('Changes requested by dana-dev').getByRole('link', { name: 'Open' }).click()
+  await page.getByRole('region', { name: 'State of this PR' }).getByRole('button', { name: /^\d+ more/ }).click()
   await see('Changes requested by a teammate')
 })
 

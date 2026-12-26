@@ -14,14 +14,15 @@ const tell = (said: string, work: () => Promise<unknown>) => async () => {
 }
 
 const SECTIONS: [string, string, string][] = [
-  ['general', 'General', 'autopilot pause all resume daily limits runs budget dollars work hours notifications mac menu bar bugs without a feature'],
-  ['projects', 'Projects', 'slack channel fullstack area archive'],
+  ['general', 'Autopilot', 'level off ask me first recommended custom work hours messages qa bugs without a project'],
+  ['integrations', 'Connections', 'linear key integrations'],
+  ['slack', 'Connections › Slack', 'alerts escalations channels'],
+  ['machines', 'Connections › Machines', 'ssh investigations load'],
   ['review', 'Review', 'fold never skip rules imports builders types'],
-  ['inbox', 'Inbox', 'muted quiet hours'],
-  ['integrations', 'Integrations', 'linear key mailbox qa'],
-  ['machines', 'Machines', 'ssh investigations load'],
-  ['keyboard', 'Keyboard', 'shortcuts keys'],
-  ['device', 'This device', 'text size comment width'],
+  ['device', 'Display', 'text size comment width this device'],
+  ['menu-bar', 'Mac menu bar', 'notifications'],
+  ['how-to-use', 'How to use', 'help guide video start'],
+  ['keyboard', 'Keys', 'keyboard shortcuts'],
 ]
 
 // What you could start by hand, without looking for the page it lives on.

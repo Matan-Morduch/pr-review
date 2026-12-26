@@ -13,7 +13,7 @@ registerHooks({ resolve: (name, context, next) => next(/^\.\.?\//.test(name) && 
 const { parsePatch } = await import('../src/lib/diff.ts')
 const { candidatesOf, planOf } = await import('../src/factory/autopilotWork.ts')
 const { reconcileProposals } = await import('../src/factory/proposals.ts')
-const { levelsOfToday, newLevels, START_LIMITS } = await import('../src/factory/autopilot.ts')
+const { levelsOfToday, newLevels } = await import('../src/factory/autopilot.ts')
 
 const { root, now, ago, uuid, data, save } = newSandbox(process.argv[2])
 
@@ -413,7 +413,7 @@ for (const entry of work) data(`work/${entry.id}.json`, entry)
 
 /* ---------- Autopilot ---------- */
 const automation = { projects: {}, rollouts, log: [] }
-const autopilot = { paused: null, limits: { ...START_LIMITS, runsPerDay: 80, budgetPerDay: 120 }, onForNew: true, standalone: { on: false, levels: newLevels(), since: null }, projects: {} }
+const autopilot = { paused: null, all: { on: true, levels: newLevels() }, standalone: { on: false, levels: newLevels(), since: null }, projects: {} }
 const bugTicket = ({ ticket, prs: fixes }, project) => ({ id: ticket.id, title: ticket.title, state: ticket.state, stateType: { Todo: 'unstarted', Backlog: 'backlog', Done: 'completed' }[ticket.state] ?? 'started', url: `https://linear.app/sandbox/issue/${ticket.id}`, assignee: ticket.assignee ?? null, creator: ticket.creator, createdAt: ticket.createdAt, parent: project.ticket.id, prs: fixes.map((fix) => fix.number), labels: ['Bug'], creatorId: `user-${ticket.creator}` })
 let proposals = []
 for (const project of [...projects, ...finished]) {
@@ -424,7 +424,7 @@ for (const project of [...projects, ...finished]) {
   const levels = project.at % 7 === 0 ? levelsOfToday(true) : { ...newLevels(), investigate: project.at % 3 === 0 ? 'ask' : 'self' }
   autopilot.projects[id] = { levels, since: null }
   const wanted = candidatesOf({ project: id, bugs: own, rollouts: rollouts.filter((entry) => entry.ticket === id), holds: {}, holdsEnded: {}, fullstack: FULLSTACK, jobs: jobs.filter((entry) => entry.ticket === id), watching: on, now })
-  const { propose } = planOf(wanted, { policy: { on, levels }, since: null, paused: false, today: { runs: 0, cost: 0 }, limits: autopilot.limits })
+  const { propose } = planOf(wanted, { policy: { on, levels }, since: null, paused: false })
   for (const candidate of propose) proposals = reconcileProposals(proposals, id, [...proposals.filter((known) => known.project === id), candidate], ago(spread(0.02, 1.5) * DAY), () => uuid(`proposal-${candidate.key}`)).proposals
 }
 data('automation.json', automation)

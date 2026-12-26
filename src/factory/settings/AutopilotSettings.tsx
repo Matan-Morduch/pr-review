@@ -1,181 +1,115 @@
 import { useState } from 'react'
-import { type ActionId, hasLimit, type Level, type Levels, type Limits, limitsWords, NO_LIMITS, rowOf } from '../autopilot'
-import type { WorkHours } from '../sendQueue'
+import { type AutopilotStatus, AutopilotTable } from '../AutopilotTable'
+import { AutopilotSheet } from '../AutopilotHead'
+import { levelOf } from '../autopilotLevels'
+import { ALL, STANDALONE } from '../autopilotWork'
 import { call, useResource } from '../shell/api'
-import { Btn, Chips, Group, Label, Loading, Pill, Row, Segmented, Switch, Trouble } from '../ui/kit'
-import { Field, FormSheet, saveOr } from './parts'
+import { Btn, Group, Label, Loading, Row, Trouble } from '../ui/kit'
+import { usePlaces } from '../usePlaces'
+import { HoursSheet, hoursNote, hoursTitle } from './HoursSheet'
+import { FormSheet } from './parts'
+import { QaRule } from './QaRule'
 
-interface Autopilot {
-  paused: string | null
-  limits: Limits
-  workHours: WorkHours
-  onForNew: boolean
-  standalone: { on: boolean; levels: Levels }
-}
+const useAutopilot = () => useResource<AutopilotStatus>('/autopilot')
 
-type Change = Partial<{ limits: Limits; workHours: Omit<WorkHours, 'zone'>; onForNew: boolean; standalone: { on?: boolean; levels?: Partial<Levels> } }>
-type Standalone = NonNullable<Change['standalone']>
-
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-const LEVEL_NAME: Record<Level, string> = { self: 'By itself', ask: 'Ask me', never: 'Never' }
-// The other rows do nothing for a bug without a feature yet, so they are not offered.
-const STANDALONE_ROWS: { id: ActionId; title: string; readOnly?: true }[] = [
-  { id: 'investigate', title: 'Investigate alerts with no feature', readOnly: true },
-  { id: 'run-command', title: 'Run commands for me' },
-]
-
-const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
-
-const HoursSheet = ({ hours, save, onClose }: { hours: WorkHours; save: (change: Change) => Promise<unknown>; onClose: () => void }) => {
-  const [days, setDays] = useState(new Set(hours.days.map(String)))
-  const [from, setFrom] = useState(hours.from)
-  const [to, setTo] = useState(hours.to)
-  return (
-    <FormSheet title="Work hours" canSave={days.size > 0 && from !== '' && to !== '' && from < to} onSave={() => save({ workHours: { days: [...days].map(Number).sort(), from, to } })} onClose={onClose}>
-      <p className="sf-muted">Messages Autopilot writes to people wait for these hours. Times are in {hours.zone}.</p>
-      <Chips
-        label="Days"
-        choices={DAYS.map((label, day) => ({ value: String(day), label }))}
-        on={days}
-        onToggle={(day) => setDays(new Set(days.has(day) ? [...days].filter((one) => one !== day) : [...days, day]))}
-      />
-      <div className="sf-two">
-        <Field label="From">
-          <input type="time" value={from} onChange={(event) => setFrom(event.target.value)} />
-        </Field>
-        <Field label="To">
-          <input type="time" value={to} onChange={(event) => setTo(event.target.value)} />
-        </Field>
-      </div>
-    </FormSheet>
-  )
-}
-
-const LimitsSheet = ({ limits, save, onClose }: { limits: Limits; save: (change: Change) => Promise<unknown>; onClose: () => void }) => {
-  const [limited, setLimited] = useState(hasLimit(limits))
-  const [runs, setRuns] = useState(String(limits.runsPerDay ?? 60))
-  const [budget, setBudget] = useState(String(limits.budgetPerDay ?? 40))
-  return (
-    <FormSheet
-      title="Daily limits"
-      canSave={!limited || (Number(runs) >= 1 && Number(budget) >= 1)}
-      onSave={() => save({ limits: limited ? { runsPerDay: Number(runs), budgetPerDay: Number(budget) } : NO_LIMITS })}
-      onClose={onClose}
-    >
-      <Row title="Limit Autopilot per day" detail={limited ? 'Reaching a limit pauses Autopilot until midnight' : 'No limit. Autopilot never pauses for runs or cost'} actions={<Switch on={limited} label="Limit Autopilot per day" onChange={setLimited} />} />
-      {limited && (
-        <>
-          <p className="sf-muted">For all projects together. Runs you start yourself do not count. Reaching either pauses Autopilot until midnight and tells you on Work.</p>
-          <div className="sf-two">
-            <Field label="Runs a day">
-              <input type="number" min={1} step={1} value={runs} onChange={(event) => setRuns(event.target.value)} />
-            </Field>
-            <Field label="Dollars a day">
-              <input type="number" min={1} step={1} value={budget} onChange={(event) => setBudget(event.target.value)} />
-            </Field>
-          </div>
-        </>
-      )}
-    </FormSheet>
-  )
-}
-
-const ConfirmSheet = ({ text, save, onClose }: { text: string; save: () => Promise<unknown>; onClose: () => void }) => (
-  <FormSheet title="What this does right now" onSave={save} onClose={onClose}>
-    <p>It {text}.</p>
-  </FormSheet>
-)
-
-const daysText = (days: number[]) => {
-  const inRow = days.length > 2 && days.every((day, at) => at === 0 || day === days[at - 1] + 1)
-  return inRow ? `${DAYS[days[0]]} to ${DAYS[days[days.length - 1]]}` : days.map((day) => DAYS[day]).join(', ')
-}
-
-export const AutopilotSettings = () => {
-  const { data, error, reload } = useResource<Autopilot>('/autopilot')
-  const [open, setOpen] = useState<'hours' | 'limits' | null>(null)
-  const [asking, setAsking] = useState<{ text: string; standalone: Standalone } | null>(null)
-  if (!data) return error ? <Trouble title="Autopilot could not be read." error={error} /> : <Loading />
-  const put = async (change: Change) => {
-    await call('/autopilot', change, 'PUT')
-    await reload()
-  }
-  // Starting something is shown before it is saved; stopping it is not worth a question.
-  const changeStandalone = (standalone: Standalone, mayStart: boolean) =>
-    saveOr(
-      mayStart
-        ? call<{ text: string }>('/autopilot/preview', { on: standalone.on ?? data.standalone.on, levels: { ...data.standalone.levels, ...standalone.levels } }).then(({ text }) => setAsking({ text, standalone }))
-        : put({ standalone }),
-    )
-  const pause = (paused: boolean) => saveOr(call('/autopilot/pause', { paused }).then(reload))
-  const { paused, limits, workHours, onForNew, standalone } = data
+export const AutopilotLevel = () => {
+  const { data, reload } = useAutopilot()
+  const following = data?.following ?? 0
   return (
     <>
-      <Label>Autopilot</Label>
-      <Group label="Autopilot">
+      <Label>How much may Autopilot do?</Label>
+      <p className="sf-muted">
+        For new projects, and for every project that does not have its own choice below.{following > 0 ? ` ${following === 1 ? '1 project follows' : `${following} projects follow`} it now.` : ''}
+      </p>
+      <AutopilotTable place={ALL} onChanged={reload} />
+    </>
+  )
+}
+
+export const MessageHours = () => {
+  const { data, reload } = useAutopilot()
+  const [open, setOpen] = useState(false)
+  if (!data) return null
+  const listed = levelOf(data.all) === 'custom'
+  return (
+    <>
+      <Label>Messages and tickets</Label>
+      <Group label="Messages and tickets">
         <Row
-          title="Autopilot for new projects"
-          detail={onForNew ? 'On. Read-only actions by themselves, every write asks you first.' : 'Off. A new project starts with every step as your click.'}
-          actions={<Switch on={onForNew} label="Autopilot for new projects" onChange={(on) => saveOr(put({ onForNew: on }))} />}
-        />
-        <Row
-          title="Pause all"
-          detail={paused ? `Paused at ${clock(paused)} · runs already started finish` : 'One switch for every project. Also in Activity.'}
+          title={hoursTitle(data.workHours)}
+          detail={hoursNote(data.workHours)}
           actions={
-            paused ? (
-              <Btn look="primary" onClick={() => pause(false)}>
-                Resume
-              </Btn>
-            ) : (
-              <Switch on={false} label="Pause all" onChange={() => pause(true)} />
-            )
-          }
-        />
-        <Row
-          title="Daily limits"
-          detail={hasLimit(limits) ? `${limits.runsPerDay ?? 'Any'} runs and ${limits.budgetPerDay === null ? 'any cost' : `$${limits.budgetPerDay}`} a day, for all projects` : `${limitsWords(limits)}, for all projects`}
-          actions={
-            <Btn onClick={() => setOpen('limits')} aria-label="Change the daily limits">
+            <Btn onClick={() => setOpen(true)} aria-label="Change when messages may go out">
               Change
             </Btn>
           }
         />
-        <Row
-          title="Work hours"
-          detail={`${daysText(workHours.days)}, ${workHours.from} to ${workHours.to} · messages to people wait for them`}
-          actions={
-            <Btn onClick={() => setOpen('hours')} aria-label="Change the work hours">
-              Change
-            </Btn>
-          }
-        />
+        {!listed && <Row title="When the check of a fix passes" why={<QaRule people={data.qaPeople} onSaved={reload} />} />}
       </Group>
-      <Label>Bugs without a feature</Label>
-      <Group label="Bugs without a feature">
-        <Row
-          title="Autopilot for these bugs"
-          detail={standalone.on ? 'On, with the levels below' : 'Off. They wait in New for you until you start them.'}
-          actions={<Switch on={standalone.on} label="Autopilot for bugs without a feature" onChange={(on) => changeStandalone({ on }, on)} />}
-        />
-        {STANDALONE_ROWS.map(({ id, title, readOnly }) => (
-          <Row
-            key={id}
-            title={title}
-            pill={readOnly && <Pill tone="done">read-only</Pill>}
-            actions={
-              <Segmented
-                label={title}
-                value={standalone.levels[id]}
-                choices={rowOf(id).levels.map((value) => ({ value, label: LEVEL_NAME[value] }))}
-                onChange={(level) => void changeStandalone({ levels: { [id]: level } }, standalone.on && level === 'self')}
+      {open && <HoursSheet hours={data.workHours} onSaved={reload} onClose={() => setOpen(false)} />}
+    </>
+  )
+}
+
+const FollowAll = ({ projects, onSaved, onClose }: { projects: number; onSaved: () => unknown; onClose: () => void }) => {
+  const preview = useResource<{ text: string }>('/autopilot/follow-preview')
+  return (
+    <FormSheet title="Use the same choice for every project?" saveText="Use it for every project" canSave={preview.data !== null} onSave={() => call('/autopilot', { followAll: true }, 'PUT').then(onSaved)} onClose={onClose}>
+      <p>{projects === 1 ? '1 project has its own choice.' : `${projects} projects have their own choice.`} The choice for all projects replaces it. A Custom list stays saved: choose Custom in that project to get it back.</p>
+      {preview.data ? <p>This {preview.data.text}.</p> : preview.error ? <Trouble error={preview.error} /> : <Loading>Checking what this starts…</Loading>}
+    </FormSheet>
+  )
+}
+
+export const OwnLevels = () => {
+  const { data, error, reload } = useAutopilot()
+  const places = usePlaces()
+  const [open, setOpen] = useState<string | null>(null)
+  const [following, setFollowing] = useState(false)
+  if (!data) return error ? <Trouble title="Autopilot could not be read." error={error} /> : null
+  const own = data.own ?? []
+  const nameOf = (place: string) => (place === STANDALONE ? 'work without a project' : places.nameOf(place) || place)
+  return (
+    <>
+      {own.length > 0 && (
+        <>
+          <div className="sf-line">
+            <Label>Projects with their own choice</Label>
+            <Btn look="ghost" onClick={() => setFollowing(true)}>
+              Use the same for every project
+            </Btn>
+          </div>
+          <Group label="Projects with their own choice">
+            {own.map(({ project, header }) => (
+              <Row
+                key={project}
+                id={project}
+                title={nameOf(project)}
+                detail={header}
+                actions={
+                  <Btn onClick={() => setOpen(project)} aria-label={`Change Autopilot of ${project}`}>
+                    Change
+                  </Btn>
+                }
               />
-            }
-          />
-        ))}
+            ))}
+          </Group>
+        </>
+      )}
+      <Label>Work without a project</Label>
+      <Group label="Work without a project">
+        <Row
+          title="Alerts, and bugs and tasks on their own"
+          detail={data.standalone.follows ? `Same as all projects: ${data.standalone.header}` : data.standalone.header}
+          actions={
+            <Btn onClick={() => setOpen(STANDALONE)} aria-label="Change Autopilot of work without a project">
+              Change
+            </Btn>
+          }
+        />
       </Group>
-      {open === 'hours' && <HoursSheet hours={workHours} save={put} onClose={() => setOpen(null)} />}
-      {open === 'limits' && <LimitsSheet limits={limits} save={put} onClose={() => setOpen(null)} />}
-      {asking && <ConfirmSheet text={asking.text} save={() => put({ standalone: asking.standalone })} onClose={() => setAsking(null)} />}
+      {open && <AutopilotSheet place={open} name={nameOf(open)} onChanged={reload} onClose={() => setOpen(null)} />}
+      {following && <FollowAll projects={own.length} onSaved={reload} onClose={() => setFollowing(false)} />}
     </>
   )
 }

@@ -44,7 +44,6 @@ const OWNER_ONLY = 0o600
 interface Config {
   linearApiKey?: string
   qaCreators?: { id: string; name: string }[]
-  devtestMailbox?: { user: string; appPassword: string }
 }
 
 interface StoredProjects {
@@ -79,31 +78,6 @@ const linearRequest = async <T>(key: string, query: string, variables: Record<st
   return payload.data
 }
 
-const MAILBOX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-
-export const devtestMailbox = async (): Promise<{ user: string; appPassword: string } | null> => (await readConfig()).devtestMailbox ?? null
-
-export const devtestMailboxView = async () => {
-  const saved = await devtestMailbox()
-  return { user: saved?.user ?? '', saved: saved !== null }
-}
-
-export const saveDevtestMailbox = async (body: Record<string, unknown>) => {
-  const config = await readConfig()
-  if (body.clear === true) {
-    const { devtestMailbox: _removed, ...rest } = config
-    await writeJson(CONFIG_FILE, rest, OWNER_ONLY)
-    return devtestMailboxView()
-  }
-  const user = typeof body.user === 'string' ? body.user.trim() : ''
-  if (!MAILBOX.test(user)) throw new HttpError(400, 'Enter the mailbox address, like agent@company.com')
-  const typed = typeof body.appPassword === 'string' ? body.appPassword.replace(/\s+/g, '') : ''
-  const appPassword = typed || config.devtestMailbox?.appPassword || ''
-  if (!appPassword) throw new HttpError(400, 'Enter the app password of that mailbox')
-  await writeJson(CONFIG_FILE, { ...config, devtestMailbox: { user, appPassword } }, OWNER_ONLY)
-  return devtestMailboxView()
-}
-
 export const commentsByOthers = async (ticket: string): Promise<{ who: string; at: string; text: string }[]> => {
   const key = (await readConfig()).linearApiKey
   if (!key) throw new Error('Linear is not connected')
@@ -124,6 +98,8 @@ export const qaSettings = async (): Promise<{ chosen: { id: string; name: string
   const { users } = await linearRequest<{ users: { nodes: { id: string; name: string; active: boolean }[] } }>(config.linearApiKey, 'query { users(first: 250) { nodes { id name active } } }', {})
   return { chosen, users: users.nodes.filter((user) => user.active).map(({ id, name }) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)) }
 }
+
+export const qaPeople = async (): Promise<string[]> => ((await readConfig()).qaCreators ?? []).map(({ name }) => name)
 
 export const saveQaCreators = async (body: Record<string, unknown>) => {
   const ids = Array.isArray(body.ids) ? body.ids.filter((id): id is string => typeof id === 'string') : null
@@ -246,10 +222,11 @@ interface LinearIssue {
   assignee?: { name: string } | null
   creator?: { id?: string; name: string } | null
   createdAt?: string
+  completedAt?: string | null
   children?: { nodes: LinearIssue[] }
 }
 
-const ISSUE_FIELDS = 'identifier title url createdAt state { name type } labels { nodes { name } } assignee { name } creator { id name } attachments(first: 100) { nodes { url } }'
+const ISSUE_FIELDS = 'identifier title url createdAt completedAt state { name type } labels { nodes { name } } assignee { name } creator { id name } attachments(first: 100) { nodes { url } }'
 const ISSUE_QUERY = `query($id: String!) { issue(id: $id) { ${ISSUE_FIELDS} children(first: 100) { nodes { ${ISSUE_FIELDS} children(first: 50) { nodes { ${ISSUE_FIELDS} } } } } } }`
 
 interface TicketSource extends Omit<HubTicket, 'prs'> {
@@ -276,6 +253,7 @@ export const ticketsFromLinear = (issue: LinearIssue): TicketSource[] =>
       creator: entry.creator?.name ?? null,
       creatorId: entry.creator?.id ?? null,
       createdAt: entry.createdAt ?? null,
+      completedAt: entry.completedAt ?? null,
       parent,
       links: entry.attachments.nodes.flatMap((attachment) => {
         const link = prFromUrl(attachment.url)

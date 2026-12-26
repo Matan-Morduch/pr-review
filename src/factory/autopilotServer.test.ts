@@ -221,21 +221,16 @@ describe('Autopilot on the server', { timeout: 30_000 }, () => {
     expect(chosen).not.toContain('feature-check')
   })
 
-  it('has no daily limit when none is stored, keeps a stored one, and can go back to none', async () => {
-    expect(await call('GET', '/autopilot')).toMatchObject({ limits: { runsPerDay: null, budgetPerDay: null }, limit: null })
-    write('autopilot.json', { ...data<object>('autopilot.json'), limits: { runsPerDay: 60, budgetPerDay: 40 } })
-    expect(await call('GET', '/autopilot')).toMatchObject({ limits: { runsPerDay: 60, budgetPerDay: 40 } })
-    await call('PUT', '/autopilot', { limits: { runsPerDay: null, budgetPerDay: null } })
-    expect(data<{ limits: unknown }>('autopilot.json').limits).toEqual({ runsPerDay: null, budgetPerDay: null })
-    expect(await call('GET', '/autopilot')).toMatchObject({ limits: { runsPerDay: null, budgetPerDay: null }, limit: null })
+  it('ignores daily limits that were saved before they were removed, and one an old tab sends', async () => {
+    const stored = { runsPerDay: 0, budgetPerDay: 0 }
+    write('autopilot.json', { ...data<object>('autopilot.json'), limits: stored })
+    const status = await call<object>('PUT', '/autopilot', { limits: { runsPerDay: -1 } })
+    expect(Object.keys(status)).not.toContain('limits')
+    const { mayStart } = await import('../../server/autopilot.ts')
+    expect(await mayStart(PROJECT, true, 'scan')).toEqual({ do: 'run' })
   })
 
-  it('pauses for the day at the cap and says so once', async () => {
-    await call('PUT', '/autopilot', { limits: { runsPerDay: 0 } })
-    expect(await call('GET', '/autopilot')).toMatchObject({ limit: { reached: 'cap' } })
-    await call('GET', '/autopilot')
-    expect(events().filter((event) => event.type === 'autopilot.limit')).toHaveLength(1)
-    await expect(call('PUT', '/autopilot', { limits: { runsPerDay: -1 } })).rejects.toThrow('from 0 to 1000')
+  it('refuses work hours without a day', async () => {
     await expect(call('PUT', '/autopilot', { workHours: { days: [], from: '09:00', to: '18:00' } })).rejects.toThrow('at least one day')
   })
 
@@ -284,7 +279,7 @@ describe('Autopilot on the server', { timeout: 30_000 }, () => {
     add('ANCR-9501')
     const asked = await cardLike((card) => card.action === 'handover' && card.subjects.includes('ANCR-9501'))
     const said = await call<{ text: string; undo: { path: string; body: Record<string, unknown> } }>('POST', '/proposals/act', { ids: asked.options[0].ids, act: 'always', key: 'always-click-1' })
-    expect(said.text).toContain('From now on "Hand frontend bugs over (Slack DM)" runs by itself in this project')
+    expect(said.text).toContain('From now on "Hand bugs to a teammate" runs by itself in this project')
     expect(said.undo).toMatchObject({ path: '/api/autopilot/ask-again', body: { project: PROJECT, action: 'handover' } })
     expect(await table()).toMatchObject({ levels: { handover: 'self', fix: 'never', ticket: 'never' }, since, chosen: ['fix', 'handover'] })
     await vi.waitFor(() => expect(fresh('handover')).toMatchObject([{ subject: 'ANCR-9501', by: 'you' }]))

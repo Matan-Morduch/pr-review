@@ -7,6 +7,9 @@ const ITEM_ID = /^(feature|bug|task|work|pr):[\w.:#/-]{1,200}$/
 const WORD = /^[a-z-]{1,30}$/
 const word = (value: string | null, fallback: string) => (value && WORD.test(value) ? value : fallback)
 
+// Parts of Settings that are now on the page they belong to. A part that moved inside Settings is found by its page list.
+const MOVED_SETTINGS: Partial<Record<string, Route>> = { deploy: { at: 'deploy', setup: true }, projects: { at: 'work', view: 'items' }, inbox: { at: 'work', view: 'items' } }
+
 export const routeOf = (search: string): Route | null => {
   const params = new URLSearchParams(search)
   const item = params.get('item')
@@ -19,8 +22,7 @@ export const routeOf = (search: string): Route | null => {
     case 'deploy':
       return params.get('setup') === '1' ? { at: 'deploy', setup: true } : { at: 'deploy' }
     case 'settings':
-      // Settings › Deploy became the setup on the Deploy page.
-      return params.get('section') === 'deploy' ? { at: 'deploy', setup: true } : { at: 'settings', section: word(params.get('section'), 'general') }
+      return MOVED_SETTINGS[params.get('section') ?? ''] ?? { at: 'settings', section: word(params.get('section'), 'autopilot') }
     default:
       return null
   }

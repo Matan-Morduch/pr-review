@@ -3,7 +3,6 @@ import { mergeShared, readStored, type SharedSettings, type StoredSettings } fro
 import type { ReviewSettings } from '../src/factory/reviewSettings.ts'
 import { archiveProject, projectSettings, restoreArchived, saveProjectSettings } from './projectSettings.ts'
 import { alertChannelsView, saveAlertChannels } from './alertChannels.ts'
-import { mutedSubjects, unmuteSubject } from './inbox.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 
 const FILE = path.join(DATA_DIR, 'settings.json')
@@ -38,7 +37,5 @@ export const settingsRoute = async (method: string, url: URL, body: () => Promis
   if (url.pathname === '/settings/projects/restore' && method === 'POST') return restoreArchived((await body()).ticket)
   if (url.pathname === '/settings/alert-channels' && method === 'GET') return alertChannelsView()
   if (url.pathname === '/settings/alert-channels' && method === 'PUT') return saveAlertChannels(await body())
-  if (url.pathname === '/settings/muted' && method === 'GET') return { muted: await mutedSubjects() }
-  if (url.pathname === '/settings/muted' && method === 'DELETE') return { muted: await unmuteSubject(url.searchParams.get('item')) }
   throw new HttpError(404, 'Unknown settings route')
 }

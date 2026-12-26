@@ -29,7 +29,7 @@ export const HowToUse = () => {
   return (
     <>
       {FLOW_GROUPS.map((group) => (
-        <section key={group} aria-label={group}>
+        <section key={group} className="sf-block" aria-label={group}>
           <Label>{group}</Label>
           <ul className="sf-group sf-how">
             {flowsIn(group).map((flow) => {

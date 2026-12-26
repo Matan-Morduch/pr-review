@@ -2,7 +2,6 @@ import path from 'node:path'
 import { carryDeskMarks, type InboxMarkError as MarkError, InboxMarkError, type MarkAction, type MarkRequest, readMarks, withMark } from '../src/factory/inboxMarks.ts'
 import { type InboxFacts, inboxOf, inboxRows, moreTicketsOf, strangeTickets, type InboxView, noFacts, type SourceFact } from '../src/factory/inbox.ts'
 import { type MoreTickets, type TicketFamily, teamsOf, ticketNamed } from '../src/factory/projectOf.ts'
-import type { MutedSubject } from '../src/factory/inboxTypes.ts'
 import { queueToShow } from '../src/factory/inbox/stillReading.ts'
 import { workOnMachines } from '../src/factory/placements.ts'
 import { plainSshReason } from '../src/lib/machineHealth.ts'
@@ -39,8 +38,8 @@ import { foldAuditFact } from './foldAudit.ts'
 import { preReviewFacts } from './preReview.ts'
 import { ruleProposalFacts } from './ruleProposals.ts'
 import { timerStates } from './timers.ts'
-import { openReopened } from './reopenStore.ts'
-import { reopenText } from '../src/factory/reopen.ts'
+import { readReopened } from './reopenStore.ts'
+import { NO_REOPENED, openEntries, reopenAsks, reopenText } from '../src/factory/reopen.ts'
 import { createFamilies } from './ticketFamilies.ts'
 import { stoppedUpdates } from './updates.ts'
 import { stampOf } from './topics.ts'
@@ -247,6 +246,7 @@ const gatherFacts = async (): Promise<{ facts: InboxFacts; loading: string[] }> 
   )
   const namedSessions = (sessions.value ?? []).map((session) => ({ ...session, machineName: named.find((machine) => machine.id === session.machine)?.name ?? session.machine ?? '' }))
   strange = strangeTickets({ projects, work: work.items, alerts: alerts.alerts, sessions: namedSessions, waits, prTickets })
+  const found = await settled('The reopened features', readReopened(), NO_REOPENED)
   const facts: InboxFacts = {
     ...noFacts(at.toISOString()),
     projects,
@@ -270,7 +270,9 @@ const gatherFacts = async (): Promise<{ facts: InboxFacts; loading: string[] }> 
     reviewRequests: reviewRequests(team.value?.asked ?? []),
     ...teamWords(mine, team.value?.viewer ?? '', at.getTime()),
     toolNotes: notes.value ? newNotes(notes.value.notes, notes.value.lastReviewAt).filter((note) => notes.value?.handled[noteKey(note)] === undefined) : [],
-    reopened: (await settled('The reopened features', openReopened(), [])).map((entry) => ({ ticket: entry.ticket, title: entry.title, by: entry.by, isBug: entry.bug !== null && entry.bug.stateType !== 'completed' && entry.bug.stateType !== 'canceled', detail: reopenText(entry, Date.now()), at: entry.at })),
+    reopened: openEntries(found.entries).map((entry) => ({ ticket: entry.ticket, title: entry.title, by: entry.by, isBug: entry.bug !== null && entry.bug.stateType !== 'completed' && entry.bug.stateType !== 'canceled', detail: reopenText(entry, Date.now()), at: entry.at })),
+    reopenAsks: reopenAsks(found.entries, at.getTime()),
+    ignoredBugs: found.entries.flatMap((entry) => (entry.ignored ? [entry.by] : [])),
     failedRuns: failedRuns([...projects.flatMap((project) => project.prs), ...loose], at.getTime()),
     updatesStopped: (await settled('The stopped updates', stoppedUpdates(), [])).map((stopped) => ({ repo: stopped.repo, number: stopped.number, reason: stopped.reason, at: stopped.at, resolve: { label: 'Let Claude resolve it', kind: 'request', href: prLink(stopped), request: { method: 'POST', path: `/api/updates/resolve?ref=${encodeURIComponent(`${stopped.repo}#${stopped.number}`)}`, body: {} } } })),
     machines: await settled('The machines', machineFacts(machines.value?.statuses ?? [], projects, work.items), []),
@@ -361,19 +363,6 @@ export const markInbox = async (body: Record<string, unknown>): Promise<InboxVie
     throw isMarkError(error) ? new HttpError(400, error.message) : error
   })
   return loadInbox()
-}
-
-// Also the ones with nothing to show right now, which no row can bring back.
-export const mutedSubjects = async (): Promise<MutedSubject[]> => {
-  const [{ muted }, { later }] = await Promise.all([readJson(FILE).then(readMarks), loadInbox()])
-  return Object.entries(muted)
-    .map(([item, since]) => ({ item, since, name: later.muted.find((row) => row.item === item)?.name ?? null }))
-    .sort((left, right) => (left.since < right.since ? 1 : -1))
-}
-
-export const unmuteSubject = async (item: unknown): Promise<MutedSubject[]> => {
-  await changeMarks((stored) => ({ ...stored, muted: Object.fromEntries(Object.entries(stored.muted).filter(([known]) => known !== item)) }))
-  return mutedSubjects()
 }
 
 export const refreshInbox = async (): Promise<InboxView> => {

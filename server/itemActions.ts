@@ -11,7 +11,7 @@ import { flagsInCode } from './closing.ts'
 import { events } from './events.ts'
 import { loadBugDetail, linearStates, loadHub, loadTickets, setTicketState } from './hub.ts'
 import { changeMarks, currentItems, loadWorld } from './items.ts'
-import { closedAgain } from './reopenStore.ts'
+import { closedAgain, openedByYou } from './reopenStore.ts'
 import { createRowRuns, requireKey } from './rowRuns.ts'
 import { DATA_DIR, HttpError } from './store.ts'
 import { change, loadWork, removeAlert, runKey, runStep, updateWork } from './work.ts'
@@ -161,6 +161,7 @@ export const markItem = async (body: Record<string, unknown>) => {
       await closedAgain(item.ticket, at)
       await loadHub(true).catch(() => undefined)
     }
+    if (!body.archived && item.ticket) await openedByYou(item.ticket)
     events.note({ type: 'item.archived', by: currentActor(), item: item.id, text: body.archived ? `Archived ${name}` : `Brought ${name} back` })
   }
   if (typeof body.hold === 'string' || body.hold === null) {
