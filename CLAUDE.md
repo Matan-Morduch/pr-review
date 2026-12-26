@@ -52,8 +52,8 @@ A project is the parent ticket; a sub-ticket never looks like a project. A ticke
 **The rule:**
 
 1. Before telling the user to reload, ask: what does the page hold right now that is not saved? If the answer is not "nothing", save it first (see 2) or say so plainly in the same message.
-2. State the user builds up by working is saved as they go, keyed by PR (and by review cycle where it belongs to one), in `localStorage` or on the server. Never only in `useState` / `useRef`. Already saved this way, keep it so:
-   - viewed lines (server), comments, questions and review cycles (server)
+2. State the user builds up by working is saved as they go, keyed by PR (and by review round where it belongs to one), in `localStorage` or on the server. Never only in `useState` / `useRef`. Already saved this way, keep it so:
+   - viewed lines (server), comments, questions and review rounds (server)
    - step history of the drill-in and step navigation (`pr-review.step-history`)
    - jump history of the drill-in inside the Files view, per PR (`pr-review.files-history`)
    - every box with Ask now and Request a change, the note for a stopped merge and the reason to prepare a review again, with their half-written text (`pr-review.drafts`, see `src/lib/drafts.ts`; `pr-review.console-drafts` is read once and moved here); a box closes only on Esc, Cancel or after it was sent
@@ -64,12 +64,14 @@ A project is the parent ticket; a sub-ticket never looks like a project. A ticke
    - full screen on or off, per browser tab (`pr-review.full-screen` in `sessionStorage`)
    - width of the comment and question boxes in full screen (`pr-review.comment-width`)
    - context lines hidden by hand, per PR and file (`pr-review.hidden-context`)
-   - the half-written message to a project's lead, per project (`pr-review.orchestrator-drafts`); the conversation itself (server, `data/orchestrators.json`)
+   - the half-written message to Claude on a project, per project (`pr-review.orchestrator-drafts`); the conversation itself (server, `data/orchestrators.json`)
    - a project's settings, bug tickets seen, rollouts, jobs and activity (server, `data/automation.json`, `data/jobs.json`)
    - whether "2 more" of the strip on a PR page is open, per browser tab (`pr-review.strip-open` in `sessionStorage`)
    - PRs where the builder-files notice was dismissed (`pr-review.skip-dismissed`); the skip rules themselves and the PRs they were applied to (server, `data/skip-review.json`)
    - the answers to How hands-off? in a create sheet, per kind, until the item is made (`pr-review.setup-answers`); your usual answers and the table (server, `data/autopilot.json`)
    - work items: the ask bar draft per item (`pr-review.work-drafts`), half-written own answers per question (`pr-review.work-answers`); notes, links, files, answers and the conversation (server, `data/work/`)
+   - New: what you wrote until you start (`pr-review.new-sheet`), and whether Options is open (`pr-review.new-options`)
+   - a half-edited table of Autopilot, per project (`pr-review.autopilot-drafts`); what you pinned (server, with a copy in `pr-review.favorites`)
    - a half-edited Linear ticket draft per work item (`pr-review.ticket-edits`), dropped when Claude drafts again
    - Activity: the open run, the view and the filter of the log (URL); a half-written message to a run (`pr-review.drafts`); messages that wait for a run to end (server, `waitingMessage` of a job in `data/jobs.json`, `data/run-messages.json` for a PR)
    - Work: the project it is filtered on (URL, `in=`), the choice of the Show menu (URL, `filter=`), which projects are open (`pr-review.work-open`); a half-written answer in a row (`pr-review.inbox-answers`)
