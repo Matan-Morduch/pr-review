@@ -182,9 +182,10 @@ describe('Autopilot on the server', { timeout: 30_000 }, () => {
     await run.passNow(FEATURE)
     expect(checks()).toEqual([])
     expect((await call<{ cards: ProposalCard[] }>('GET', `/proposals?project=${FEATURE}`)).cards.map((card) => card.action)).toContain('feature-check')
-    expect((await call<{ project: { unanswered: string[] } }>('GET', `/autopilot?project=${FEATURE}`)).project.unanswered).toEqual(['feature-check'])
+    const levelsOf = async () => (await call<{ project: { levels: Record<string, string> } }>('GET', `/autopilot?project=${FEATURE}`)).project.levels
+    expect((await levelsOf())['feature-check'], 'a project that never chose is asked').toBe('ask')
     await call('POST', '/autopilot/setup', { ticket: FEATURE, answers: { 'feature-check': 'self' } })
-    expect((await call<{ project: { unanswered: string[]; levels: Record<string, string> } }>('GET', `/autopilot?project=${FEATURE}`)).project).toMatchObject({ unanswered: [], levels: { 'feature-check': 'self' } })
+    expect((await levelsOf())['feature-check']).toBe('self')
     expect(checks()).toEqual([])
     write('items.json', { archived: {}, featureChecks: { [`feature:${FEATURE}`]: { on: false, at: new Date().toISOString(), why: 'backend refactor' } } })
     await run.passNow(FEATURE)
@@ -213,12 +214,11 @@ describe('Autopilot on the server', { timeout: 30_000 }, () => {
   })
 
   it('counts a row changed in the table as chosen, and only that row', async () => {
-    const FEATURE = 'ANCR-6668'
     await call('PUT', '/autopilot', { project: PROJECT, levels: { handover: 'never' } })
     const { readAutopilot } = await import('../../server/autopilot.ts')
-    expect((await readAutopilot()).projects[PROJECT].chosen).toContain('handover')
-    expect((await call<{ project: { unanswered: string[] } }>('GET', `/autopilot?project=${PROJECT}`)).project.unanswered).toEqual(['feature-check'])
-    expect((await call<{ project: { unanswered: string[] } }>('GET', `/autopilot?project=${FEATURE}`)).project.unanswered).toEqual([])
+    const { chosen } = (await readAutopilot()).projects[PROJECT]
+    expect(chosen).toContain('handover')
+    expect(chosen).not.toContain('feature-check')
   })
 
   it('has no daily limit when none is stored, keeps a stored one, and can go back to none', async () => {
