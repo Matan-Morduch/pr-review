@@ -14,7 +14,7 @@ const tell = (said: string, work: () => Promise<unknown>) => async () => {
 }
 
 const SECTIONS: [string, string, string][] = [
-  ['general', 'General', 'autopilot pause all resume work hours messages qa notifications mac menu bar bugs without a feature'],
+  ['general', 'General', 'autopilot work hours messages qa notifications mac menu bar bugs without a feature'],
   ['projects', 'Projects', 'slack channel fullstack area archive'],
   ['review', 'Review', 'fold never skip rules imports builders types'],
   ['inbox', 'Inbox', 'muted'],

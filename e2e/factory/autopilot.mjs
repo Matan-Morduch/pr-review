@@ -98,16 +98,16 @@ await scene('Pause all: nothing new starts', async () => {
   if ((await api('/jobs?ticket=ANCR-5737')).jobs.length !== before) throw new Error('Something started while paused')
 })
 
-await scene('Bugs without a feature follow their own policy, with Pause all beside it', async () => {
+await scene('Bugs without a feature follow their own policy', async () => {
   await go('/?at=settings')
-  await see(/Paused at \d\d:\d\d/)
+  if (await page.getByRole('main').getByText('Pause all').count()) throw new Error('Pause all belongs in the sidebar only')
   await page.getByRole('switch', { name: 'Autopilot for bugs without a feature' }).waitFor()
   await pressed('Investigate alerts with no feature', 'By itself')
 })
 
 await scene('Resume turns it back on', async () => {
-  await page.getByRole('list', { name: 'Autopilot' }).getByRole('button', { name: 'Resume' }).click()
-  await page.getByRole('switch', { name: 'Pause all' }).waitFor()
+  await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Resume' }).click()
+  await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Pause all' }).waitFor()
 })
 
 await finish()

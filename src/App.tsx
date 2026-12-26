@@ -1309,7 +1309,7 @@ export const App = () => {
     if (tab !== 'changes' || (!section && !showsFiles)) return
     const onKey = (event: KeyboardEvent) => {
       if (document.querySelector('.menu-backdrop, .dialog-backdrop')) return
-      if (keyPressed('fullScreen', event) || keyPressed('fullScreenAlt', event) || (focus && keyPressed('leaveFullScreen', event))) {
+      if (keyPressed('fullScreen', event) || (focus && keyPressed('leaveFullScreen', event))) {
         event.preventDefault()
         toggleFocus()
         return
@@ -1409,7 +1409,6 @@ export const App = () => {
   const item = (id: string, label: string, run: () => unknown, over: Partial<MoreItem> = {}): MoreItem => ({ id, label, run, ...over })
   const moreItems: MoreItem[][] = [
     [
-      item('walkthrough', walkthrough.news === 'ready' ? 'Walkthrough page · ready' : 'Walkthrough page', () => switchTab('walkthrough'), { hint: 'Claude explains the whole PR on one page' }),
       ...(prIsOpen && !preReview.running ? [item('pre-review', 'Run a pre-review', () => (setMoreOpen(true), preReview.start()), { hint: 'A fresh Claude session reads this PR and shows you what it finds. It changes nothing.' })] : []),
       item('reload', `Reload${keyHint('reloadPr')}`, reloadCurrent),
     ],
@@ -1873,7 +1872,7 @@ export const App = () => {
                 </button>
               )}
               {canFocus && (
-                <button className="icon-button" onClick={toggleFocus} title={`Full screen${keyHint('fullScreen', 'fullScreenAlt')}`} aria-label="Full screen">
+                <button className="icon-button" onClick={toggleFocus} title={`Full screen${keyHint('fullScreen')}`} aria-label="Full screen">
                   <ScreenFullIcon size={16} />
                 </button>
               )}
@@ -1889,7 +1888,7 @@ export const App = () => {
           </div>
           {stoppedUpdate && !review.busy && (barState?.id === 'update-stopped' || conflictShown) && <WhatHappened stopped={stoppedUpdate} isShown={conflictShown} />}
           {focus && (
-            <button className="pr-focus-float" onClick={toggleFocus} title={`Leave full screen${keyHint('leaveFullScreen', 'fullScreen', 'fullScreenAlt')}`} aria-label="Leave full screen" aria-pressed>
+            <button className="pr-focus-float" onClick={toggleFocus} title={`Leave full screen${keyHint('leaveFullScreen', 'fullScreen')}`} aria-label="Leave full screen" aria-pressed>
               <ScreenNormalIcon size={16} />
             </button>
           )}

@@ -146,8 +146,6 @@ export interface VmStatus {
   checkedAt: string
 }
 
-export const fetchVmStatus = (fresh: boolean) => request<VmStatus>(`/api/vm/status${fresh ? '?fresh=1' : ''}`)
-
 export const fetchOrderLog = () => request<{ entries: OrderEntry[] }>('/api/order-log')
 
 export const saveOrderEntry = (entry: Partial<OrderEntry> & { id: string }) =>
@@ -462,8 +460,6 @@ export const resetOrchestrator = (ticket: string) => request<OrchestratorView>(o
 const automationPath = (path: string, ticket: string) => `/api/automation${path}?ticket=${encodeURIComponent(ticket)}`
 
 export const saveBugHold = (ticket: string, bug: string, note: string | null) => request<AutomationView>(automationPath('/hold', ticket), { method: 'PUT', ...json({ bug, note }) })
-
-export const pollAutomation = (ticket: string) => request<AutomationView>(automationPath('/poll', ticket), { method: 'POST', ...json({}) })
 
 export const changeImprovement = (ticket: string, change: { id: string; ignored?: boolean; seen?: true; wait?: boolean }) => request<{ items: Improvement[] }>(automationPath('/improvements', ticket), { method: 'PUT', ...json(change) })
 

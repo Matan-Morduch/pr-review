@@ -147,24 +147,16 @@ export const AutopilotTable = ({ project, titled = true, onChanged }: { project:
       .then(reload)
       .then(() => onChanged?.())
       .catch((failure: unknown) => setProblem(reasonOf(failure)))
-  const pause = () =>
-    call('/autopilot/pause', { paused: data.paused === null })
-      .then(reload)
-      .then(() => onChanged?.())
-      .catch((failure: unknown) => setProblem(reasonOf(failure)))
   return (
     <section className="sf apt" aria-label={`Autopilot of ${project ?? 'bugs without a feature'}`}>
       <header className="apt-head">
         {titled && <h3>Autopilot · {project ?? 'bugs without a feature'}</h3>}
         <span className="sf-muted">{headerText(policy)}</span>
         <div className="sf-right">
-          <Btn onClick={pause} title={data.paused ? 'Autopilot goes on in every project' : 'In every project: what runs finishes, nothing new starts'}>
-            {data.paused ? 'Resume' : 'Pause all'}
-          </Btn>
           <Switch on={policy.on} label={`Autopilot of ${project ?? 'bugs without a feature'}`} onChange={(on) => setDraft({ ...draft, on })} />
         </div>
       </header>
-      {data.paused && <Strip title="Autopilot paused.">What already runs finishes; nothing new starts, in any project.</Strip>}
+      {data.paused && <Strip title="Autopilot paused.">What already runs finishes; nothing new starts, in any project. Resume is in the sidebar.</Strip>}
       {project && <AutopilotAsks project={project} onAnswered={onChanged} />}
       <ul className="sf-group" aria-label="What Autopilot may do">
         {ACTIONS.map((row) => {
