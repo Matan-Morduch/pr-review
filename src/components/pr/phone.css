@@ -48,7 +48,7 @@
   .cycle-block > summary { align-content: center; }
   .tl-commit > a { padding-block: var(--sp-12); }
   .tl-commit > .commit-sha { padding-block: var(--sp-16); }
-  .pr-claude-views .sf-seg { width: 100%; }
+  .pr-claude-views .sf-seg { flex: 1; min-width: 0; }
   .pr-claude-views .sf-seg button { flex: 1 0 auto; }
 
   .app .page-console { padding-bottom: var(--foot, 0px); }

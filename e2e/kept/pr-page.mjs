@@ -87,4 +87,30 @@ await scene('A session on a machine that is down is not called free', async () =
     rmSync(had ? path.join(down, 'homebox') : down, { recursive: true })
   }
 })
+await scene('The Claude tab is the conversation; History has the rounds and how it was prepared', async () => {
+  const history = page.getByRole('group', { name: 'History' })
+  const at = (show) => page.waitForURL((url) => url.searchParams.get('show') === show)
+  await go('/?pr=14737&tab=claude')
+  await page.locator('.console').waitFor()
+  if (await history.count()) throw new Error('the conversation shows the other views')
+  await button('History').click()
+  await page.locator('.cycle').first().waitFor()
+  await at('cycles')
+  await history.getByRole('button', { name: 'How it was prepared' }).click()
+  await page.locator('.history-table').waitFor()
+  await at('ordering')
+  await page.reload()
+  await page.locator('.history-table').waitFor()
+  await button('‹ Conversation').click()
+  await page.locator('.console').waitFor()
+  await at(null)
+})
+await scene('Old links open their view in History, and the Claude tab leads back to the conversation', async () => {
+  for (const [old, content] of [['tab=cycles', '.cycle-comment'], ['tab=claude&show=cycles', '.cycle-comment'], ['tab=claude&show=ordering', '.history-table']]) {
+    await go(`/?pr=14737&${old}`)
+    await page.locator(content).first().waitFor()
+  }
+  await button('Claude').click()
+  await page.locator('.console').waitFor()
+})
 await finish()

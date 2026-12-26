@@ -275,7 +275,7 @@ export const ConsoleTab = ({ review, pr, onBack, focus, onToggleFocus }: Props) 
       <div className="console-scroll" ref={scroller}>
       {failure && <div className="banner banner-error">Could not read the conversation. Press Refresh to try again. {failure}</div>}
       {transcript?.missing && (
-        <div className="muted console-empty">{target.started ? `${machines.nameOf(machines.prMachine)} no longer has this conversation. What you asked and what Claude did is under Rounds.` : 'Nothing here yet. It starts with your first request.'}</div>
+        <div className="muted console-empty">{target.started ? `${machines.nameOf(machines.prMachine)} no longer has this conversation. What you asked and what Claude did is under History.` : 'Nothing here yet. It starts with your first request.'}</div>
       )}
       {hidden > 0 && (
         <ActionButton

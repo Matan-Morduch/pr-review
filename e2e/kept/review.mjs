@@ -57,7 +57,7 @@ await scene('Files that build test data can be marked viewed from the strip', as
 })
 await scene('The feedback report of a review is one click', async () => {
   await button('Claude').click()
-  await page.getByRole('button', { name: /^Rounds/ }).click()
+  await button('History').click()
   await button('Write the report').click()
   await page.locator('.feedback-result').waitFor()
 })
