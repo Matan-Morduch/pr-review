@@ -37,7 +37,7 @@ Round 3 changed how the app looks, not what it does. Every screen now follows on
 
 What you will notice first:
 
-- Text is a little smaller: 13 px instead of 14. Change it in Settings › This device › Everything; 110 % is close to the old size. Lines of a diff kept their height.
+- Text is a little smaller: 13 px instead of 14. Change it in Settings › Display and keys › Everything; 110 % is close to the old size. Lines of a diff kept their height.
 - "Merged" is green on the GitHub tab too, not purple.
 - Inbox rows show the time and the effort in two short lines beside the button.
 - In Settings, Done moved to the title line.
@@ -76,7 +76,7 @@ These things happen without a click from you:
 - **Every Claude run now has tool limits.** Read-only runs cannot push, merge or write to Linear and Slack.
 - **The improvement scan runs once a day** instead of every 2 hours.
 
-**Pause all** is in the sidebar, in Activity and in Settings. No new Claude run starts by itself while it is on. One thing goes on that uses no Claude: bringing closed features back. What you clicked goes on too: a build, a queued merge or a sent review.
+**Pause all** is in the sidebar, in Activity and in a project's Autopilot window. No new Claude run starts by itself while it is on. One thing goes on that uses no Claude: bringing closed features back. What you clicked goes on too: a build, a queued merge or a sent review.
 
 **What to expect in the first hour**, judged from the copy of your data:
 

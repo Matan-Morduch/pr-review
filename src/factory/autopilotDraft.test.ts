@@ -12,6 +12,13 @@ describe('a half-edited Autopilot table', () => {
     expect(changesOf(withLevel({ on: true }, 'merge', 'self'), saved)).toBeNull()
   })
 
+  it('knows when a project starts or stops following the choice for all projects', () => {
+    expect(changesOf({ follows: true }, { ...saved, follows: false })).toEqual({ follows: true })
+    expect(changesOf({ follows: true }, { ...saved, follows: true })).toBeNull()
+    expect(changesOf({ follows: false, on: true, levels: newLevels() }, { ...saved, follows: true })).toEqual({ follows: false })
+    expect(changesOf({ custom: true }, saved)).toBeNull()
+  })
+
   it('survives a reload, per project, and a broken entry', () => {
     const values = new Map<string, string>()
     const box = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => void values.set(key, value) }
