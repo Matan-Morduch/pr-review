@@ -1067,12 +1067,6 @@ main {
   border-radius: var(--r-small);
 }
 
-.skip-banner {
-  display: grid;
-  gap: var(--sp-8);
-  border-color: var(--accent);
-}
-
 .skip-files {
   max-height: 220px;
   margin: 0;
