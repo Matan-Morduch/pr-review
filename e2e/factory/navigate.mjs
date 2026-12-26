@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { startFlow } from './scene.mjs'
 
-const { page, scene, see, gone, go, api, finish } = await startFlow('navigate')
+const { page, scene, see, gone, go, goWork, api, finish } = await startFlow('navigate')
 const palette = page.getByRole('dialog', { name: 'Open anything or run a command' })
 const box = palette.getByRole('combobox')
 const pins = () => page.locator('[data-pin] .sf-side-name').allInnerTexts()
@@ -25,7 +25,7 @@ const until = async (what, read, wanted) => {
 const values = async () => (await api('/settings')).values
 
 await scene('⌘K opens one box from any page', async () => {
-  await go('/?at=inbox')
+  await goWork()
   await page.locator('[data-pin]').first().waitFor()
   await page.keyboard.press('Meta+KeyK')
   await palette.waitFor()
@@ -49,7 +49,7 @@ await scene('A pasted PR link opens that PR', async () => {
   await page.keyboard.press('Enter')
   await page.waitForURL(/pr=.*14737/)
 })
-await go('/?at=inbox')
+await goWork()
 await page.getByRole('button', { name: /Open anything/ }).click()
 await box.fill('new')
 if (await palette.getByRole('option').filter({ hasText: 'New' }).count()) {
@@ -60,16 +60,15 @@ if (await palette.getByRole('option').filter({ hasText: 'New' }).count()) {
 await page.keyboard.press('Escape')
 await go('/?at=work')
 await page.getByRole('heading', { name: 'Work', exact: true }).waitFor()
-if (await page.getByText('Not built yet').count()) console.log('SKIP navigate Work filters: the Work page is not built yet')
-else {
-  await scene('Work filters: only bugs', async () => {
-    await page.getByRole('button', { name: 'Bugs', exact: true }).click()
-    await see(/Late fee rounding/, page.locator('main'))
-    await gone(/Bulk create: pricing from history/, page.locator('main'))
-  })
-}
+await scene('Show › Bugs and alerts: only those', async () => {
+  await page.getByRole('button', { name: /^Show: / }).click()
+  await page.getByRole('button', { name: 'Bugs and alerts', exact: true }).click()
+  await page.waitForURL(/filter=bug/)
+  await see(/Late fee rounding/, page.locator('main'))
+  await gone(/Bulk create: pricing from history/, page.locator('main'))
+})
 await scene('Dragging a pinned item to the top', async () => {
-  await go('/?at=inbox')
+  await goWork()
   await page.locator('[data-pin]').nth(1).waitFor()
   const before = await pins()
   await page.locator('[data-pin]').nth(1).dragTo(page.locator('[data-pin]').nth(0))
@@ -152,7 +151,7 @@ await scene('Something new that blocks you is told once, unless you look at it',
   const told = await api(`/notifications?since=${until}`)
   if (!/14736/.test(told.notice?.title ?? '')) throw new Error(`told ${JSON.stringify(told.notice)}`)
   expect('where it opens', new URLSearchParams(told.notice.link).get('pr'), 'anchor-g/mono#14736')
-  expect('while looking at the Inbox', (await api(`/notifications?since=${until}&viewing=${encodeURIComponent('at=inbox')}`)).notice, null)
+  expect('while looking at Work', (await api(`/notifications?since=${until}&viewing=${encodeURIComponent('at=work')}`)).notice, null)
   expect('the next answer', (await api(`/notifications?since=${told.until}`)).notice, null)
 })
 await scene('New… from the Mac app', async () => {
@@ -165,7 +164,7 @@ await scene('New… from the Mac app', async () => {
   await page.keyboard.press('Escape')
   await go('/?at=settings')
 })
-await scene('A muted subject is brought back in the Inbox', async () => {
+await scene('A muted subject is brought back on Work', async () => {
   const row = (await api('/inbox')).blocked.find((one) => one.mutable)
   await api('/inbox/mark', { key: row.key, action: 'mute' })
   await go('/?at=settings&section=inbox')
@@ -198,7 +197,8 @@ await scene('Archive a project on its page: it is in Work under Archived, and co
   await page.getByRole('button', { name: 'Archive the project ANCR-8052' }).click()
   await until('no such project', async () => (await api('/settings/projects')).archived.length, 1)
   await go('/?at=work')
-  await page.getByRole('group', { name: 'Filters' }).getByRole('button', { name: 'Archived' }).click()
+  await page.getByRole('button', { name: /^Show: / }).click()
+  await page.getByRole('button', { name: 'Archived', exact: true }).click()
   await page.getByRole('button', { name: 'Put ANCR-8052 back' }).click()
   await until('the projects', async () => (await api('/settings/projects')).projects.map((project) => project.ticket).slice(0, 2), ['ANCR-5737', 'ANCR-8052'])
   await go('/?at=settings')

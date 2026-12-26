@@ -14,7 +14,7 @@ answers([
   { match: 'Product answered these questions', text: 'Both answers are in the plan now.' },
   { match: 'Dev test project', delayMs: 4000, text: json('Tested.', { branch: 'devtest/ANCR-5737', runUrl: '', video: 'run.webm', passed: 9, failed: 3, cases: [{ id: 'TC-1', title: 'Return a paid invoice', passed: true, note: '' }, { id: 'TC-7', title: 'Return with a late fee', passed: false, note: 'The credit note shows a fee' }], bugs: [bug('Return keeps the late fee on the credit note', 'backend', true, 'The credit note shows a $10.01 fee'), bug('Return button shows on draft invoices', 'frontend', true, 'Seen in both runs'), bug('Return email arrives twice', 'backend', false, 'Seen once in 2 runs')], questions: QUESTIONS, setup: '' }) },
 ])
-const { page, scene, see, go, api, tick, finish } = await startFlow('devtest')
+const { page, scene, see, go, goWork, api, tick, finish } = await startFlow('devtest')
 const next = page.locator('.sf-next')
 const dialog = page.getByRole('dialog')
 const report = page.getByRole('region', { name: 'Dev test report' })
@@ -92,7 +92,7 @@ await scene('The posted questions become a Wait by themselves', async () => {
 })
 await scene('A reply arrives: it is blocked on you in the Inbox', async () => {
   await tick('waits')
-  await go('/?at=inbox')
+  await goWork()
   const row = page.locator('[data-row]', { hasText: 'Noa Product replied' })
   await row.waitFor({ timeout: 30_000 })
   await row.getByRole('link', { name: 'Open' }).click()

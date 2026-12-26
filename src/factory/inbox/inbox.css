@@ -32,7 +32,7 @@
 .sf-inbox .sf-row > :nth-child(2) { grid-column: 2 / 4; margin-right: var(--sp-8); }
 .sf-inbox .sf-row:has(> .sf-row-actions > .sf-inbox-extra:not(:empty)) > :nth-child(2) { grid-column: 2; }
 .sf-inbox .sf-row-actions { display: contents; }
-.sf-inbox-extra { grid-column: 3; display: flex; gap: var(--sp-8); justify-content: flex-end; }
+.sf-inbox-extra { grid-column: 3; position: relative; display: flex; gap: var(--sp-8); justify-content: flex-end; }
 .sf-inbox-extra:empty { display: none; }
 .sf-row > .sf-row-actions > .sf-inbox-extra:only-child { grid-column: 3 / -1; }
 .sf-inbox-dot { display: none; }
@@ -43,10 +43,11 @@
 .sf-inbox .sf-row:has(> div > .sf-row-why) { align-items: start; }
 .sf-inbox .sf-row:has(> div > .sf-row-why) > :is(.sf-mark, div), .sf-inbox-later .sf-row > :is(.sf-mark, div) { align-self: first baseline; }
 .sf-inbox .sf-row:has(> div > .sf-row-why) > .sf-row-actions > .sf-inbox-when { align-self: first baseline; }
-/* Snooze and Clear lie over the end of the text while the pointer is on the row, so nothing else moves. */
+/* Snooze and Clear stand between the text and the other buttons while the pointer is on the row. The text gets shorter, and nothing else moves. */
 .sf-on-hover { display: none; gap: var(--sp-8); position: absolute; right: 100%; top: 50%; transform: translateY(-50%); padding: 0 var(--sp-8); background: var(--card); }
 .sf-row.selected .sf-on-hover { background: linear-gradient(var(--accent-tint), var(--accent-tint)), var(--card); }
 .sf-row:is(:hover, :focus-within, .selected) .sf-on-hover { display: inline-flex; }
+@media (hover: hover) { @container inbox (min-width: 861px) { .sf-row:has(.sf-on-hover):is(:hover, :focus-within, .selected) > :nth-child(2) { padding-right: calc(3 * var(--sp-48) + var(--sp-12)); } } }
 @media (hover: none) { .sf-on-hover { display: none !important; } }
 @container inbox (max-width: 860px) {
   .sf-inbox { display: flex; }

@@ -28,7 +28,7 @@ const SECTIONS: [string, string, string][] = [
 // What you could start by hand, without looking for the page it lives on.
 export const commandsOf = (projects: readonly { ticket: string; title: string }[]): PaletteEntry[] => [
   { id: 'do-sync', title: 'Read GitHub and Linear again now', words: 'sync refresh reload', rank: 4, run: tell('The list is up to date.', () => refreshHub(true)) },
-  { id: 'do-alerts', title: 'Read the alert channels now', words: 'slack production escalations', rank: 4, run: tell('Claude reads the alert channels. New ones show in the Inbox.', () => call('/work/alerts', {})) },
+  { id: 'do-alerts', title: 'Read the alert channels now', words: 'slack production escalations', rank: 4, run: tell('Claude reads the alert channels. New ones show on Work.', () => call('/work/alerts', {})) },
   { id: 'do-waits', title: 'Check the wait threads now', words: 'waiting answer slack', rank: 4, run: tell('Claude reads the threads you wait on.', () => call('/waits/check', {})) },
   ...projects.map(({ ticket, title }) => ({ id: `do-requests-${ticket}`, title: `Look for requests in Slack · ${title}`, detail: ticket, words: `${ticket} improvement scan check channel`, rank: 5, run: tell('Claude reads the channel. New requests show in the Inbox.', () => call(`/jobs?ticket=${encodeURIComponent(ticket)}`, { kind: 'improvements', subject: ticket, input: {} })) })),
   { id: 'go-tickets', title: 'Tickets for you', words: 'linear assigned start work', href: placeLink('work', { view: 'tickets' }), rank: 4 },

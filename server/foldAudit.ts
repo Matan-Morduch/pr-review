@@ -40,7 +40,7 @@ const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1
 export const foldAuditFact = async (): Promise<FoldAuditFact | null> => {
   const audit = openAudit(await read())
   const [repo, number] = (audit?.step.pr ?? '').split('#')
-  return audit ? { repo, number: Number(number), step: lowerFirst(audit.step.note), at: audit.pickedAt, check: { label: 'Check', kind: 'open', href: '?at=inbox&check=fold' } } : null
+  return audit ? { repo, number: Number(number), step: lowerFirst(audit.step.note), at: audit.pickedAt, check: { label: 'Check', kind: 'open', href: '?at=work&check=fold' } } : null
 }
 
 const viewOf = (audit: Audit | null) => ({ audit: audit && { id: audit.id, pickedAt: audit.pickedAt, why: WHY_FOLDED[audit.step.kind], ...audit.step } })

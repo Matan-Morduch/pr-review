@@ -3,7 +3,7 @@ import { historyItemOf, historyLink, itemLink, placeLink, placeOf, routeOf } fro
 
 describe('addresses of the new places', () => {
   it('reads what it writes', () => {
-    expect(routeOf(placeLink('inbox'))).toEqual({ at: 'inbox' })
+    expect(routeOf(placeLink('work', { check: 'fold' }))).toEqual({ at: 'work', view: 'items', check: 'fold' })
     expect(routeOf(placeLink('work', { view: 'projects' }))).toEqual({ at: 'work', view: 'projects' })
     expect(routeOf(placeLink('deploy'))).toEqual({ at: 'deploy' })
     expect(routeOf(placeLink('deploy', { setup: '1' }))).toEqual({ at: 'deploy', setup: true })

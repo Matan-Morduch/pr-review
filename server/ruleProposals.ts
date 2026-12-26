@@ -79,7 +79,7 @@ const finish = async (id: string, status: 'done' | 'error', result: string): Pro
   const answer = status === 'done' ? parseRuleAnswer(result) : null
   if (!answer) {
     await changeRule(id, { state: 'open', note: 'The last try did not finish' })
-    return events.note({ type: 'rule.failed', by: 'app', text: `The rule "${rule.wish}" could not be written: ${result.split('\n')[0].slice(0, 200) || 'no answer'}. It is back in the Inbox` })
+    return events.note({ type: 'rule.failed', by: 'app', text: `The rule "${rule.wish}" could not be written: ${result.split('\n')[0].slice(0, 200) || 'no answer'}. It is back on Work` })
   }
   await changeRule(id, { state: 'made', note: answer.summary, ...(answer.prUrl ? { prUrl: answer.prUrl } : {}) })
   events.note({ type: 'rule.made', by: 'app', text: answer.prUrl ? `A pull request for the rule "${rule.wish}" waits for your review` : `No new rule for "${rule.wish}": ${answer.summary}`, ...(answer.prUrl ? { url: answer.prUrl, where: 'github' as const } : {}), data: { rule: id } })

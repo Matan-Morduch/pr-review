@@ -74,12 +74,12 @@ export const SHORTCUTS = define({
   newWork: { group: 'Pages and drawer', title: 'New…', text: 'Start a feature, bug, task or idea. In a browser ⌘N belongs to the browser: use ⌘K, then n.', keys: combo('KeyN', { meta: true }) },
   pageBack: { group: 'Pages and drawer', title: 'Page back', text: 'Back to the previous page: PR, project or hub.', keys: combo('BracketLeft', { meta: true }) },
   pageForward: { group: 'Pages and drawer', title: 'Page forward', text: 'Forward to the next page.', keys: combo('BracketRight', { meta: true }) },
-  inboxDown: { group: 'Desk', title: 'Inbox: next row', text: 'Go down one row in the Inbox.', keys: combo('KeyJ') },
-  inboxUp: { group: 'Desk', title: 'Inbox: previous row', text: 'Go up one row in the Inbox.', keys: combo('KeyK') },
+  inboxDown: { group: 'Desk', title: 'Work: next row', text: 'Go down one row on Work.', keys: combo('KeyJ') },
+  inboxUp: { group: 'Desk', title: 'Work: previous row', text: 'Go up one row on Work.', keys: combo('KeyK') },
   deskNext: { group: 'Desk', title: 'Next thing that needs you', text: 'Open the next thing blocked on you, from any screen. Wraps around.', keys: combo('KeyJ', { meta: true }) },
-  deskDown: { group: 'Desk', title: 'Next Inbox item', text: 'Open what is below the current one in the Inbox, from its page.', keys: combo('ArrowDown', { alt: true }) },
-  deskUp: { group: 'Desk', title: 'Previous Inbox item', text: 'Open what is above the current one in the Inbox, from its page.', keys: combo('ArrowUp', { alt: true }) },
-  deskDone: { group: 'Desk', title: 'Done with this item', text: 'Clears the row or the page you are on from the Inbox until something about it changes.', keys: combo('KeyE') },
+  deskDown: { group: 'Desk', title: 'Next thing for you', text: 'Open what is below the current one on Work, from its page.', keys: combo('ArrowDown', { alt: true }) },
+  deskUp: { group: 'Desk', title: 'Previous thing for you', text: 'Open what is above the current one on Work, from its page.', keys: combo('ArrowUp', { alt: true }) },
+  deskDone: { group: 'Desk', title: 'Done with this item', text: 'Clears the row or the page you are on from Work until something about it changes.', keys: combo('KeyE') },
   deskSnooze: { group: 'Desk', title: 'Snooze this item for an hour', text: 'Parks the item you are on for an hour.', keys: combo('KeyS') },
   find: { group: 'Find', title: 'Find on the page', text: 'Open the find bar.', keys: combo('KeyF', { meta: true }) },
   findNext: { group: 'Find', title: 'Next match', text: 'While the find bar is open.', keys: combo('KeyG', { meta: true }) },
@@ -154,10 +154,10 @@ const SHARED_ON_PURPOSE: [ShortcutId, ShortcutId][] = [
   ['fullScreen', 'leaveFullScreen'],
 ]
 
-// The Inbox and a pull request are never on screen together, so their keys cannot get in each other's way.
+// Work and a pull request are never on screen together, so their keys cannot get in each other's way.
 const PR_GROUPS: ReadonlySet<ShortcutGroup> = new Set(['Review steps', 'Lines and conversations'])
 const onInboxOnly = (id: ShortcutId) => id === 'inboxDown' || id === 'inboxUp'
-// The full-screen plan review covers the page it opens on, so it may reuse the keys of a pull request and the Inbox.
+// The full-screen plan review covers the page it opens on, so it may reuse the keys of a pull request and of Work.
 const onPlanReview = (id: ShortcutId) => SHORTCUTS[id].group === 'Plan review'
 const onOtherPages = (one: ShortcutId, other: ShortcutId) => (onInboxOnly(one) && PR_GROUPS.has(SHORTCUTS[other].group)) || (onPlanReview(one) && (PR_GROUPS.has(SHORTCUTS[other].group) || onInboxOnly(other)))
 

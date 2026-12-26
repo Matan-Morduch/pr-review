@@ -1,24 +1,22 @@
-export const PLACES = ['inbox', 'work', 'activity', 'deploy', 'settings'] as const
+export const PLACES = ['work', 'activity', 'deploy', 'settings'] as const
 export type Place = (typeof PLACES)[number]
 
-export type Route = { at: 'inbox'; check?: 'fold' } | { at: 'work'; view: string } | { at: 'activity'; view: string } | { at: 'deploy'; setup?: true } | { at: 'settings'; section: string } | { at: 'item'; id: string; show: string | null }
+export type Route = { at: 'work'; view: string; check?: 'fold' } | { at: 'activity'; view: string } | { at: 'deploy'; setup?: true } | { at: 'settings'; section: string } | { at: 'item'; id: string; show: string | null }
 
 const ITEM_ID = /^(feature|bug|task|work|pr):[\w.:#/-]{1,200}$/
 const WORD = /^[a-z-]{1,30}$/
 const word = (value: string | null, fallback: string) => (value && WORD.test(value) ? value : fallback)
 
 // Parts of Settings that are now on the page they belong to. A part that moved inside Settings is found by its page list.
-const MOVED_SETTINGS: Partial<Record<string, Route>> = { deploy: { at: 'deploy', setup: true }, projects: { at: 'work', view: 'projects' }, inbox: { at: 'inbox' } }
+const MOVED_SETTINGS: Partial<Record<string, Route>> = { deploy: { at: 'deploy', setup: true }, projects: { at: 'work', view: 'items' }, inbox: { at: 'work', view: 'items' } }
 
 export const routeOf = (search: string): Route | null => {
   const params = new URLSearchParams(search)
   const item = params.get('item')
   if (item && ITEM_ID.test(item)) return { at: 'item', id: item, show: params.get('show') }
   switch (params.get('at')) {
-    case 'inbox':
-      return params.get('check') === 'fold' ? { at: 'inbox', check: 'fold' } : { at: 'inbox' }
     case 'work':
-      return { at: 'work', view: word(params.get('view'), 'items') }
+      return { at: 'work', view: word(params.get('view'), 'items'), ...(params.get('check') === 'fold' ? { check: 'fold' } : {}) }
     case 'activity':
       return { at: 'activity', view: word(params.get('view'), 'now') }
     case 'deploy':
