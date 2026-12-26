@@ -65,6 +65,7 @@ A project is the parent ticket; a sub-ticket never looks like a project. A ticke
    - context lines hidden by hand, per PR and file (`pr-review.hidden-context`)
    - the half-written message to a project's lead, per project (`pr-review.orchestrator-drafts`); the conversation itself (server, `data/orchestrators.json`)
    - a project's settings, bug tickets seen, rollouts, jobs and activity (server, `data/automation.json`, `data/jobs.json`)
+   - whether "2 more" of the strip on a PR page is open, per browser tab (`pr-review.strip-open` in `sessionStorage`)
    - PRs where the builder-files notice was dismissed (`pr-review.skip-dismissed`); the skip rules themselves and the PRs they were applied to (server, `data/skip-review.json`)
    - the answers to How hands-off? in a create sheet, per kind, until the item is made (`pr-review.setup-answers`); your usual answers and the table (server, `data/autopilot.json`)
    - work items: the ask bar draft per item (`pr-review.work-drafts`), half-written own answers per question (`pr-review.work-answers`); notes, links, files, answers and the conversation (server, `data/work/`)
