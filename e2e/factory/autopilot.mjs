@@ -59,7 +59,7 @@ await scene('Save does exactly that', async () => {
 
 await scene('When messages may go out, for all projects', async () => {
   await see(/Sun to Thu. Claude keeps working at night/, table)
-  await table.getByRole('button', { name: 'Change' }).click()
+  await table.getByRole('button', { name: 'Change when messages may go out' }).click()
   await page.getByRole('button', { name: 'Thu', exact: true }).click()
   await page.getByRole('dialog', { name: 'When may messages go out?' }).getByRole('button', { name: 'Save' }).click()
   await see(/Sun to Wed. Claude keeps working at night/, table)

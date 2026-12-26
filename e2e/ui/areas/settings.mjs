@@ -30,6 +30,6 @@ export const states = [
   }, { edges: { of: '.sf-sheet .apt > *' }, buttons: { max: 2 } }),
   at('projects', 'autopilot-hours', async (page) => {
     await autopilot(page)
-    await page.locator('.sf-sheet .sf-next').getByRole('button', { name: 'Change' }).click()
+    await page.locator('.sf-sheet .sf-next').getByRole('button', { name: 'Change when messages may go out' }).click()
   }, { edges: { of: '.sf-overlay:last-of-type .sf-sheet > h2, .sf-overlay:last-of-type .sf-sheet-body > *' } }),
 ]

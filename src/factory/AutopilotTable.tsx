@@ -194,7 +194,9 @@ export const AutopilotTable = ({ project, titled = true, onChanged }: { project:
           </div>
         </div>
         <div className="sf-right">
-          <Btn onClick={() => setHours(true)}>Change</Btn>
+          <Btn onClick={() => setHours(true)} aria-label="Change when messages may go out">
+            Change
+          </Btn>
         </div>
       </div>
       {hours && <HoursSheet hours={data.workHours} onSaved={reload} onClose={() => setHours(false)} />}
