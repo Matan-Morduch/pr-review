@@ -131,7 +131,7 @@ await scene('Undo puts the order back, and it is in the log', async () => {
   const { events } = await api('/events?types=order.applied&pr=anchor-g/mono%2314737')
   is(events.length, 2, 'orders in the log')
   if (!events.at(-1).undoneAt) throw new Error('The log does not say that it was undone')
-  await see('New commits landed after this order was made')
+  await see('New commits after this order')
 })
 
 await scene('Reorder… offers the new lines, everything or a fresh session', async () => {
@@ -151,7 +151,7 @@ await scene('Every step viewed: approve and merge is one split button', async ()
   await page.getByRole('button', { name: 'Other ways to approve' }).click()
   await see('Approve only')
   await page.keyboard.press('Escape')
-  await button('Approve and merge when ready', bar).click()
+  await button('Approve and merge', bar).click()
   await says(bar, 'Merging')
   await button('Stop merging', bar).click()
   await says(bar, 'Merge when ready')

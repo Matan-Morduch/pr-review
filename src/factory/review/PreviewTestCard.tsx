@@ -7,6 +7,7 @@ import { MediaStrip } from '../../hub/MediaViewer'
 import { blockedByConflict, cardActionsOf, CHECK_LABEL, type Check, type ConflictFixShown, galleryOf, type Line, type MergeStage, mergeNoteOf, notGreenOf, phaseWords, type PreviewTest, reviewCommentOf, untestedMergeOf } from '../../hub/previewTest'
 import { closeDraft, draftId, draftText, openDraft, writeDraft } from '../../lib/drafts'
 import { useTopic } from '../../lib/stream/useTopic'
+import type { Notice } from '../../components/pr/StateBar'
 import { call } from '../shell/api'
 import { Btn, LinkBtn, Mark } from '../ui/kit'
 import { PreviewPictures } from './PreviewPictures'
@@ -266,6 +267,7 @@ const MergeState = ({ merge }: { merge: 'merging' | 'merged' }) =>
     <span className="pt-merging done">Merged</span>
   )
 
+const MERGE_ANYWAY_HINT = 'Approves the current commit and puts it in the merge queue like any PR, without the preview dev test'
 const MergeAnyway = ({ offer, onMerge }: { offer: { label: string; confirm: string | null }; onMerge: () => unknown }) => {
   const [asking, setAsking] = useState(false)
   if (asking && offer.confirm)
@@ -281,42 +283,34 @@ const MergeAnyway = ({ offer, onMerge }: { offer: { label: string; confirm: stri
       </span>
     )
   return (
-    <Btn look="ghost" title="Approves the current commit and puts it in the merge queue like any PR, without the preview dev test" onClick={offer.confirm ? () => setAsking(true) : onMerge}>
+    <Btn look="ghost" title={MERGE_ANYWAY_HINT} onClick={offer.confirm ? () => setAsking(true) : onMerge}>
       {offer.label}
     </Btn>
   )
 }
 
+/** Before there is a test: one line in the list of the strip that starts it. */
+export const previewOffer = ({ control, mine, onMerge, merge, onStart, approved }: Pick<Props, 'control' | 'mine' | 'onMerge' | 'merge' | 'onStart' | 'approved'>): Notice | null => {
+  const { view } = control
+  if (!view?.offered || view.test) return null
+  const facts = { stage: merge, tested: false, mergeEnabled: view.mergeEnabled, notGreen: 0 }
+  const untested = untestedMergeOf({ ...facts, offered: true, mine })
+  return {
+    id: 'preview-offer',
+    label: 'Preview dev test',
+    sub: mergeNoteOf(facts) ?? `${view.url?.replace('https://', '') ?? ''} · checks the backend and the preview first · never merges by itself`,
+    shape: 'waiting',
+    actions: merge ? [] : [...(untested ? [{ label: untested.label, look: 'ghost' as const, hint: MERGE_ANYWAY_HINT, run: onMerge }] : []), { label: approved ? 'Test on preview' : 'Approve · test on preview', run: onStart }],
+  }
+}
+
 export const PreviewTestCard = ({ refKey, control, mine, onMerge, merge, onStart, approved, onAddToReview, asked }: Props) => {
   const { view } = control
-  if (!view?.offered && !view?.test) return null
+  if (!view?.test) return null
   const { test } = view
-  const facts = { stage: merge, tested: test !== null, mergeEnabled: view.mergeEnabled, notGreen: notGreenOf(view.lines) }
+  const facts = { stage: merge, tested: true, mergeEnabled: view.mergeEnabled, notGreen: notGreenOf(view.lines) }
   const untested = untestedMergeOf({ ...facts, offered: view.offered, mine })
   const note = mergeNoteOf(facts)
-  if (!test)
-    return (
-      <section className="sf sf-card preview-test" aria-label="Preview dev test">
-        <header>
-          <Mark tone="waiting" />
-          <b>Preview dev test</b>
-          <span className="sf-muted">{view.url?.replace('https://', '')} · checks the backend and the preview first · never merges by itself</span>
-          <div className="sf-right">
-            {note && <em className="pt-merge-note">{note}</em>}
-            {merge ? (
-              <MergeState merge={merge} />
-            ) : (
-              <>
-                {untested && <MergeAnyway offer={untested} onMerge={onMerge} />}
-                <Btn look="primary" onClick={onStart}>
-                  {approved ? 'Test on preview' : 'Approve · test on preview'}
-                </Btn>
-              </>
-            )}
-          </div>
-        </header>
-      </section>
-    )
   const last = view.runs.at(-1)
   const conflict = blockedByConflict(test)
   const tone = view.working ? 'moving' : test.phase === 'blocked' || conflict ? 'stopped' : view.lines.some((line) => line.state === 'red' || line.state === 'setup') ? 'you' : view.mergeEnabled ? 'done' : 'waiting'

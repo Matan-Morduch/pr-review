@@ -2241,12 +2241,6 @@ body.drawer-open .app > .banner {
   margin-top: var(--sp-4);
 }
 
-.skip-banner {
-  display: grid;
-  gap: var(--sp-8);
-  border-color: var(--accent);
-}
-
 .skip-files {
   max-height: 220px;
   margin: 0;
