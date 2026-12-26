@@ -91,11 +91,3 @@ export const decide = (action: ActionId, context: DecideContext): Decision => {
   }
   return paused ? skip('paused') : { do: 'run' }
 }
-
-export const REASON_TEXT: Record<SkipReason, string> = {
-  never: 'this action is set to Never',
-  hold: 'another part of this bug is still open',
-  tries: `stopped after ${MAX_TRIES} tries that did not fix it on demo`,
-  off: 'Autopilot is off for this project',
-  paused: 'Autopilot is paused',
-}

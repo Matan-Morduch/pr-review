@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parsePatch } from './diff'
-import { autoViewed, importLineKeys, isBuilderFile, withImportsViewed } from './imports'
+import { autoViewed, importLineKeys, isBuilderFile, withKeysViewed } from './imports'
 
 const textsOf = (path: string, patch: string) => {
   const parsed = parsePatch(patch)
@@ -32,7 +32,8 @@ describe('import lines', () => {
   it('leaves other files alone and adds the keys to what is viewed', () => {
     const patch = ['@@ -1,2 +1,3 @@', ' package a', '+import "time"', '+func a() {}'].join('\n')
     expect(importLineKeys('notes.md', parsePatch(patch))).toEqual([])
-    const viewed = withImportsViewed([{ path: 'a.go', patch }, { path: 'b.go', patch: null }], { 'a.go': ['kept'], 'c.go': ['other'] })
+    const kept = { 'a.go': ['kept'], 'c.go': ['other'] }
+    const viewed = withKeysViewed(kept, autoViewed([{ path: 'a.go', patch }, { path: 'b.go', patch: null }], kept, { imports: true, builders: false }))
     expect(viewed['a.go']).toEqual(['kept', ...importLineKeys('a.go', parsePatch(patch))])
     expect(viewed['a.go']).toHaveLength(2)
     expect(viewed['c.go']).toEqual(['other'])

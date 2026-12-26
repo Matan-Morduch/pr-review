@@ -47,8 +47,6 @@ export const useToOrchestrator = (): ToOrchestrator | null => {
   return to?.ticket ? to : null
 }
 
-export const answerDraft = (answer: string): string => splitToOrchestrator(answer).text
-
 export const sendAnswer = async (to: ToOrchestrator, text: string): Promise<void> => {
   const message = text.trim()
   if (to.ticket && message) await to.send(message)

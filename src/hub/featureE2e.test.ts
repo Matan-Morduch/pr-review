@@ -4,7 +4,6 @@ import {
   E2E_KINDS,
   e2eBugTicket,
   e2eBugView,
-  e2eDirOf,
   e2eFixRequest,
   e2eFlowOf,
   e2eInputProblem,
@@ -81,7 +80,6 @@ describe('the two jobs', () => {
     expect(mayStartE2e('app')).toBe(false)
   })
   it('name the worktree after the ticket and the branch after the feature', () => {
-    expect(e2eDirOf(T)).toBe('pr-review-work/e2e/ANCR-2713')
     expect(e2eSlug(T, 'Team members ↔ contacts sync!')).toBe('ancr-2713-team-members-contacts-sync')
     expect(e2eSlug(T, 'A very long title that keeps going on and on and on without any end at all')).toMatch(/^ancr-2713-[a-z0-9-]{1,40}$/)
     expect(e2eSlug(T, '')).toBe('ancr-2713')

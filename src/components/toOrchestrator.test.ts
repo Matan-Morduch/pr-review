@@ -19,7 +19,7 @@ vi.mock('../api', async (load) => ({
 vi.mock('./Markdown', () => ({ ClaudeText: ({ text }: { text: string }) => createElement('div', { className: 'md' }, text) }))
 vi.mock('./ClaudeAnswer', () => ({ ClaudeAnswer: ({ text }: { text: string }) => createElement('div', { className: 'md' }, text) }))
 
-const { answerDraft, sendAnswer, ToOrchestratorProvider, toOrchestratorOf } = await import('./ToOrchestrator')
+const { sendAnswer, ToOrchestratorProvider, toOrchestratorOf } = await import('./ToOrchestrator')
 const { ChatLine } = await import('./Comments')
 const { BtwPanel } = await import('./BtwPanel')
 
@@ -101,11 +101,6 @@ describe('a side answer of a project PR', () => {
 })
 
 describe('the fallback composer', () => {
-  it('starts from the answer without its blocks', () => {
-    expect(answerDraft(ANSWER)).toBe('Here is the request for the orchestrator.')
-    expect(answerDraft(plain.text)).toBe(plain.text)
-  })
-
   it('sends the edited text through /orchestrator/from-pr with the PR number', async () => {
     const lists: string[][] = []
     const to = toOrchestratorOf({ ticket: 'ANCR-2713', name: '', pr: 15306, sent: [], onSent: (next) => lists.push(next) })

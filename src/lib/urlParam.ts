@@ -11,8 +11,6 @@ const subscribe = (listener: () => void) => {
   }
 }
 
-export const subscribeToUrl = subscribe
-
 const search = () => window.location.search
 
 export const useSearch = (): string => useSyncExternalStore(subscribe, search)

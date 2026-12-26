@@ -19,7 +19,6 @@ export const DEMO_URL = 'https://demo.anchor-hq.io'
 
 // Its own lane: the dev test of the same project runs under the ticket itself, so both can run at once.
 export const e2eSubject = (ticket: string): string => `e2e:${ticket}`
-export const e2eDirOf = (ticket: string): string => `${E2E_ROOT}/${ticket}`
 
 export const e2eSlug = (ticket: string, title: string): string => {
   const words = title

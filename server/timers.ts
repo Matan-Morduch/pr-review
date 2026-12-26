@@ -136,7 +136,6 @@ const timers = (holder.prReviewTimers ??= createTimers(process.env))
 
 export const registerTimer = timers.register
 export const startTimers = timers.startAll
-export const stopTimers = timers.stopAll
 export const runTimerOnce = timers.runOnce
 export const stallTimer = timers.stall
 export const timerStates = timers.states

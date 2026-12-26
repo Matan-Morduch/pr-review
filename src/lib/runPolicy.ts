@@ -3,18 +3,6 @@ import type { StepName } from '../work/work'
 
 export type Tier = 'ask' | 'read' | 'local-test' | 'test-writes' | 'qa-e2e' | 'one-write' | 'one-branch' | 'code' | 'as-you'
 
-export const TIER_LABEL: Record<Tier, string> = {
-  ask: 'Ask',
-  read: 'Read and check',
-  'local-test': 'Tests locally only',
-  'test-writes': 'Writes to test only',
-  'qa-e2e': 'E2E suite only',
-  'one-write': 'One outward write',
-  'one-branch': 'Pushes to one branch',
-  code: 'Writes code',
-  'as-you': 'Runs as you',
-}
-
 export interface RunPolicy {
   tier: Tier
   /** Outward tools this kind may use besides reading. */

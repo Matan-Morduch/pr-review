@@ -22,7 +22,6 @@ export interface PrFacts {
   skipped?: boolean
 }
 
-export const NO_PR_FACTS: PrFacts = { queue: null, rollout: null, check: null, checkedAt: null }
 export const CHECK_WITHIN_MS = 48 * 60 * 60 * 1000
 
 export const prHref = (pr: Pick<HubPr, 'repo' | 'number'>) => `?pr=${encodeURIComponent(`${pr.repo}#${pr.number}`)}`
@@ -139,4 +138,3 @@ export const nextOf = (candidates: readonly Candidate[], extra: readonly string[
 }
 
 export const pullId = (pr: Pick<HubPr, 'repo' | 'number'>) => prId(pr.repo, pr.number)
-export const isStage = (value: string): value is Stage => (STAGES as readonly string[]).includes(value)

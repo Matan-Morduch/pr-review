@@ -34,7 +34,7 @@ export const ItemHistory = ({ id }: { id: string }) => {
       </div>
       <Trouble error={error} />
       {!data && !error && <Loading />}
-      {data && <Timeline everything rows={data.timeline} act={act} read={(job) => openRun(`job:${job}`)} undo={(row) => tried(() => undoEvent(row.undo ?? '', row.policy)).then(reload)} />}
+      {data && <Timeline rows={data.timeline} act={act} read={(job) => openRun(`job:${job}`)} undo={(row) => tried(() => undoEvent(row.undo ?? '', row.policy)).then(reload)} />}
     </>
   )
 }

@@ -27,21 +27,6 @@ export interface TimelineRow {
   policy?: PolicyRow
 }
 
-export interface FoldedRow {
-  row: TimelineRow
-  // How many times the same thing happened in a row; `row` is the latest.
-  times: number
-}
-
-const isQuiet = (row: TimelineRow) => row.tone !== 'moving' && row.undo === undefined
-
-// Thirteen checks that all waited for the same rollout are one line.
-export const foldRepeats = (rows: readonly TimelineRow[]): FoldedRow[] =>
-  rows.reduce<FoldedRow[]>((folded, row) => {
-    const last = folded.at(-1)
-    return last && last.row.text === row.text && isQuiet(last.row) && isQuiet(row) ? [...folded.slice(0, -1), { ...last, times: last.times + 1 }] : [...folded, { row, times: 1 }]
-  }, [])
-
 export interface SessionHealth {
   percent: number | null
   since: string
