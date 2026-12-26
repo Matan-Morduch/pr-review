@@ -93,7 +93,6 @@ await scene('Read replies, then back to the steps', async () => {
 
 await scene('In the conversation the box to write is above the bar', async () => {
   await button('Claude').tap()
-  await button('Conversation').tap()
   const area = page.locator('.console-input')
   await area.waitFor()
   const [write, foot] = [await area.boundingBox(), await bar.boundingBox()]

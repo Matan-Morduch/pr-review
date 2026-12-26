@@ -1,7 +1,7 @@
 /* The Claude tab, the GitHub tab and the walkthrough page. One left edge with the state bar, and one kind of card. */
 :is(.cycle, .comment-box, .thread, .review-status, .console-item) { min-width: 0; background: var(--card); border-radius: var(--r-group); }
 
-/* Claude: review cycles and ordering history */
+/* Claude, History: the rounds and how it was prepared */
 .cycles { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-12); padding: 0 var(--sp-24) var(--sp-48); }
 .cycle { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-12); padding: var(--sp-16); }
 .cycle-head { display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-12); align-items: center; min-height: var(--control-height); }

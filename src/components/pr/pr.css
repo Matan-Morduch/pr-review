@@ -75,7 +75,9 @@ body:has(.pr-bar) { --tabs: 108px; }
 .pr-focus-float { position: fixed; top: 14px; right: 24px; z-index: 45; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r-small); background: var(--control); color: var(--text); }
 .app-focus .pr-top, .app-focus .page > .pr-bar, .app-focus .pr-merge-answer { display: none; }
 .app-focus .explain-head { padding-right: var(--sp-48); }
-.pr-claude-views { display: flex; padding: 0 var(--sp-24) var(--sp-12); }
+.pr-claude-views { display: flex; gap: var(--sp-8); padding: 0 var(--sp-24) var(--sp-12); }
+/* The words of the link start where the page starts. */
+.pr-claude-views > .sf-btn { flex: none; margin-left: calc(-1 * var(--sp-8)); }
 @media (max-width: 800px) {
   .page > .pr-bar { position: static; height: auto; margin-block: var(--sp-4); padding-block: var(--sp-8); }
   body:has(.pr-bar) { --tabs: 0px; }

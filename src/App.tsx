@@ -8,6 +8,7 @@ import { useStripOpen } from './components/pr/useStripOpen'
 import { startUpdateResolve, useReloadAfterUpdate, useStoppedUpdate, WhatHappened } from './components/pr/UpdateStopped'
 import { MergeAnswer } from './components/pr/MergeAnswer'
 import { SessionChip } from './components/pr/SessionChip'
+import { ClaudeViews } from './components/pr/ClaudeViews'
 import { ConversationKeys, type MoreItem, MoreMenu, PrTop } from './components/pr/PrTop'
 import { TrackPr } from './components/pr/TrackPr'
 import { DeployChip } from './deploy/DeployChip'
@@ -1863,7 +1864,7 @@ export const App = () => {
                   { value: 'walkthrough', label: walkthrough.news === 'ready' && tab !== 'walkthrough' ? 'Walkthrough · ready' : 'Walkthrough' },
                 ]}
                 value={tab}
-                onChange={(next) => switchTab(next)}
+                onChange={(next) => switchTab(next, next === 'claude' ? 'chat' : undefined)}
               />
               {walkthrough.running && <span className="sf-muted">Writing the walkthrough page…</span>}
               {newAnswerList.length > 0 && (
@@ -1914,20 +1915,7 @@ export const App = () => {
             <Conversation data={data} items={timeline} error={timelineError} />
           </div>
 
-          {tab === 'claude' && (
-            <div className="sf pr-claude-views">
-              <Segmented
-                label="Claude"
-                choices={[
-                  { value: 'chat', label: 'Conversation' },
-                  { value: 'cycles', label: `Rounds (${review.state.cycles.length})` },
-                  { value: 'ordering', label: 'How it was prepared' },
-                ]}
-                value={claudeView}
-                onChange={setClaudeView}
-              />
-            </div>
-          )}
+          {tab === 'claude' && <ClaudeViews view={claudeView} rounds={review.state.cycles.length} onView={setClaudeView} />}
           {tab === 'claude' && claudeView === 'cycles' && (
             <CyclesTab
               review={review}
