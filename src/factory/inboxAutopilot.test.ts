@@ -12,7 +12,7 @@ describe('proposalFacts', () => {
 
   it('makes one row with one click for a batch', () => {
     const [fact] = proposalFacts([card()])
-    expect(fact).toMatchObject({ item: 'feature:ANCR-1', policy: 'Create Linear tickets for dev-test bugs', yes: { label: 'Create 2 tickets', request: { path: '/api/proposals/act', body: { ids: ['p1', 'p2'], act: 'accept' } } }, no: { label: 'Not now', request: { body: { act: 'later' } } } })
+    expect(fact).toMatchObject({ item: 'feature:ANCR-1', policy: 'Create tickets for bugs it finds', yes: { label: 'Create 2 tickets', request: { path: '/api/proposals/act', body: { ids: ['p1', 'p2'], act: 'accept' } } }, no: { label: 'Not now', request: { body: { act: 'later' } } } })
     expect(proposalFacts([card()])[0].yes).toEqual(fact.yes)
     expect(proposalFacts([card({ at: '2026-12-14T12:00:00.000Z' })])[0].yes).not.toEqual(fact.yes)
   })
@@ -25,7 +25,7 @@ describe('proposalFacts', () => {
 
   it('opens the build whose next slices it asks about', () => {
     const slices = card({ action: 'next-slices', title: 'S1 opened its draft PR — start S2?', subjects: ['w-aaaaaaaa'], options: [{ label: 'Start', ids: ['p1'] }] })
-    expect(proposalFacts([slices])[0]).toMatchObject({ item: 'feature:ANCR-1', policy: 'Start the next slices when a slice opens its draft PR', yes: { label: 'Start' } })
+    expect(proposalFacts([slices])[0]).toMatchObject({ item: 'feature:ANCR-1', policy: 'Start the next part of the plan', yes: { label: 'Start' } })
     expect(proposalFacts([{ ...slices, project: 'standalone' }])[0]).toMatchObject({ item: 'work:w-aaaaaaaa', project: null })
   })
 })

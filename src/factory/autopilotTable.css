@@ -1,6 +1,4 @@
 .apt { display: flex; flex-direction: column; gap: var(--sp-12); }
-.apt-head { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; }
-.apt-head h3 { font-size: var(--text-strong); font-weight: 600; margin: 0; }
 .apt-changed { background: var(--accent-tint); }
 .apt-promote { color: var(--accent); padding: 0; text-align: left; }
 .apt-promote:hover { text-decoration: underline; }

@@ -18,7 +18,8 @@ const say = async (text) => {
 await scene('What the lead proposes stands under its answer, each with its own button', async () => {
   await go('/?item=feature:ANCR-5737')
   // With Autopilot on the app sends messages between sessions by itself.
-  await page.getByRole('switch', { name: 'Autopilot of ANCR-5737' }).click()
+  await page.getByRole('button', { name: /^Autopilot of ANCR-5737:/ }).click()
+  await page.getByRole('dialog').getByRole('radio', { name: /^Off/ }).check()
   await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
   await page.getByRole('dialog').getByText('Preview').waitFor({ state: 'hidden' })
   await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click()

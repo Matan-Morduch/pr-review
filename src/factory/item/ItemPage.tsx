@@ -26,6 +26,7 @@ import { useFavorites } from '../../hub/useFavorites'
 import { favoriteKey } from '../../hub/favorites'
 import { personName } from '../handOver'
 import { AutopilotHead } from '../AutopilotHead'
+import { ProjectSetup } from '../settings/ProjectSetup'
 import { DemoCheckAdvice, demoCheckLabel, DemoCheckSheet } from './DemoCheck'
 import { Audits, Cards } from './Cards'
 import { Chat, type ItemChat } from './Chat'
@@ -520,7 +521,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
         </div>
         {isProject && owner && (
           <div className="sf-item-auto">
-            <AutopilotHead project={owner} short />
+            <AutopilotHead project={owner} />
           </div>
         )}
         {menu}
@@ -620,6 +621,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       {report && owner && <Report job={report} jobs={allJobs} project={owner} saved={refresh} />}
       {tested?.state === 'done' && owner && <Report job={tested} jobs={allJobs} project={owner} title="Dev test of this request" saved={refresh} />}
       {item.kind === 'bug' && item.ticket && !finding && !item.workId && <TicketCard ticket={item.ticket} work={view} />}
+      {isProject && item.kind === 'feature' && item.ticket && <ProjectSetup ticket={item.ticket} />}
     </div>
   )
   return (
@@ -679,10 +681,10 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
           <Ask
           item={item.id}
             title={`Hand over to ${personName(automation.data?.settings.fullstack ?? 'a teammate')}`}
-            note={automation.data?.settings.fullstack ? `Writes outside the app: ${bug} is assigned to them in Linear with this finding, and they get one Slack DM from you.` : 'No teammate is set for this project. Set one in Settings first.'}
+            note={automation.data?.settings.fullstack ? `Writes outside the app: ${bug} is assigned to them in Linear with this finding, and they get one Slack DM from you.` : 'No teammate gets the frontend bugs of this project yet. Choose one on the project page, under Project setup.'}
             label="What they should know"
             initial={finding?.summary ?? ''}
-            go={{ label: 'Send and assign', run: (text) => (automation.data?.settings.fullstack ? mustJob({ kind: 'handover', subject: bug, input: { bug, summary: text, to: automation.data.settings.fullstack } }) : Promise.reject(new Error('Set a teammate in Settings first'))) }}
+            go={{ label: 'Send and assign', run: (text) => (automation.data?.settings.fullstack ? mustJob({ kind: 'handover', subject: bug, input: { bug, summary: text, to: automation.data.settings.fullstack } }) : Promise.reject(new Error('Choose a teammate on the project page first, under Project setup'))) }}
             onClose={() => setOpen(null)}
           />
         ) : (

@@ -20,7 +20,7 @@ What was lost or worse, and is back:
 | What is quiet because you wait for an answer (O10) | Inbox › Later | #164 |
 | What Claude writes while it works, and for how long (O11) | Chat | #164 |
 | Last run and result of each job (O12) | Run… | #164 |
-| Text sizes of conversations, side panels and items (O15) | Settings › This device | #169 |
+| Text sizes of conversations, side panels and items (O15) | Settings › Display and keys | #169 |
 | What came of a run (O16) | Activity › Now | #169 |
 | Notes, the design canvas and threads with a new feature (O19) | New… › Feature | #173 |
 | Several links at once, what kind they are, not read yet (O20) | Item › Context | #173 |
@@ -51,7 +51,7 @@ Changed on purpose, and fine:
 | Full screen | One button, F | kept keys, by hand | ok | same · one button instead of five |
 | Reload the PR | ⋯ › Reload, ⌘K, R | kept keys | ok | same |
 | Drill-in, uses, find | On the code; ⌘F ⌘G | by hand, kept keys | ok | same code |
-| Comment width | Settings › This device | by hand | ok | same |
+| Comment width | Settings › Display and keys | by hand | ok | same |
 | Builder files notice | One line above the steps | kept review | ok | same |
 | Skip rules, Types: approve last | Settings › Review | kept review, flow projects | ok | same |
 | Carry a request to another PR | Request ⋯ › Move to #… | kept review | ok | same |
@@ -78,7 +78,7 @@ Changed on purpose, and fine:
 | Run all project jobs list | ⋯ Run… | by hand | ok | was worse: no last run and no result (**O12**); now same |
 | Hold for a bug with more than one part | ⋯ Hold… / End the hold | kept item-actions | ok | same |
 | Merged-fix rollout list | Activity › Watching › Rollouts; for all at once (**built**) | kept bug, by hand | ok | same |
-| Area tag | Settings › Projects › Edit; a tag in Work (**built**) | kept small | ok | same |
+| Area tag | the project page, Project setup; a tag in Work (**built**) | kept small | ok | same |
 | Build mode, at most N | Always herdr, placed by load | as the design says | cut | cut on purpose |
 | Run it for me, and the lead's other proposals (**built**) | Under the answer in the chat; on a task, its own card | kept lead, flow task | ok | same |
 | Alert → idea | Bug ⋯ › Turn into an idea | kept item-actions | ok | same |
@@ -116,14 +116,14 @@ Changed on purpose, and fine:
 | Agent console: retry, message | Activity › Open a run | flow activity | ok | was worse: an ended run did not say what came of it (**O16**); now same |
 | Agent console: ask a copy on the side (**built**) | Run sheet › Ask | kept small | ok | same |
 | Read alert channels now | ⌘K (**built**), Activity › Watching | kept small | ok | same |
-| Linear key | Settings › Integrations | flow projects, by hand | ok | same |
-| Investigations machine | Settings › Machines | by hand | ok | same |
-| Text sizes | Settings › This device | flow projects | ok | **was lost**: three of the sizes changed nothing on the new pages (**O15**); now same |
+| Linear key | Settings › Connections | flow projects, by hand | ok | same |
+| Investigations machine | Settings › Connections | by hand | ok | same |
+| Text sizes | Settings › Display and keys | flow projects | ok | **was lost**: three of the sizes changed nothing on the new pages (**O15**); now same |
 | Tool notes | Work › This app | by hand | ok | same · it opened scrolled down (**O17**, fixed) |
 | Feedback review chat | Work › This app (a panel, not a task of its own) | by hand | ok | same |
 | Future ideas order | Work › This app › Future ideas, Up and Down (not a drag in Ideas) | by hand | ok | same |
 | Back when there are new replies | Inbox ⋯, and on the request (**built**) | kept devtest | ok | same |
-| Muted subjects | Settings › Inbox | flow projects, by hand | ok | better · per device before |
+| Muted subjects | Inbox › Later | flow projects, by hand | ok | better · per device before |
 | Machine down banner | Inbox and Activity › Machines, with Move to another machine | flow activity, flow wrong | ok | better |
 | Old addresses | Redirects | `redirects.test.ts`, by hand | ok | same · the alert tabs lead to the Alerts filter now |
 
@@ -196,7 +196,7 @@ Round 1 left these open. All three got one:
 
 ## Keyboard
 
-All shortcuts are listed in Settings › Keyboard and each has a button to change it (kept keys checks every one is there, and changes one).
+All shortcuts are listed in Settings › Display and keys and each has a button to change it (kept keys checks every one is there, and changes one).
 
 | Keys | Where | Checked | Result |
 |---|---|---|---|

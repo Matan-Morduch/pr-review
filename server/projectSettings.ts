@@ -43,7 +43,7 @@ export const projectSettings = async (): Promise<ProjectsView> => {
     stored.projects.map(async ({ ticket }): Promise<ProjectRow> => {
       const { settings } = await automationState(ticket)
       const known = hub.projects.find((project) => project.ticket === ticket)
-      return { ticket, title: known?.title ?? '', openPrs: (known?.prs ?? []).filter((pr) => pr.state === 'open').length, machine: machines.projects[ticket] ?? null, slackChannel: settings.slackChannel, readChannels: settings.readChannels, fullstack: settings.fullstack, area: areas[ticket] ?? null }
+      return { ticket, title: known?.title ?? '', machine: machines.projects[ticket] ?? null, slackChannel: settings.slackChannel, readChannels: settings.readChannels, fullstack: settings.fullstack, area: areas[ticket] ?? null }
     }),
   )
   const here = new Set(projects.map((project) => project.ticket))

@@ -89,10 +89,10 @@ await scene('The fix merged, but the check on demo failed', async () => {
   })
 })
 
-await scene('That drops "Open a draft fix PR" back to Ask me', async () => {
+await scene('That drops "Fix bugs it is sure about" back to Ask me', async () => {
   await page.getByRole('button', { name: /^Autopilot/ }).first().click()
   await see(/Back to Ask me: .*demo/)
-  const fix = page.getByRole('group', { name: 'Open a draft fix PR when confident', exact: true })
+  const fix = page.getByRole('group', { name: 'Fix bugs it is sure about', exact: true })
   if ((await fix.getByRole('button', { name: 'Ask me', exact: true }).getAttribute('aria-pressed')) !== 'true') throw new Error('It is not on Ask me')
 })
 

@@ -413,7 +413,7 @@ for (const entry of work) data(`work/${entry.id}.json`, entry)
 
 /* ---------- Autopilot ---------- */
 const automation = { projects: {}, rollouts, log: [] }
-const autopilot = { paused: null, onForNew: true, standalone: { on: false, levels: newLevels(), since: null }, projects: {} }
+const autopilot = { paused: null, all: { on: true, levels: newLevels() }, standalone: { on: false, levels: newLevels(), since: null }, projects: {} }
 const bugTicket = ({ ticket, prs: fixes }, project) => ({ id: ticket.id, title: ticket.title, state: ticket.state, stateType: { Todo: 'unstarted', Backlog: 'backlog', Done: 'completed' }[ticket.state] ?? 'started', url: `https://linear.app/sandbox/issue/${ticket.id}`, assignee: ticket.assignee ?? null, creator: ticket.creator, createdAt: ticket.createdAt, parent: project.ticket.id, prs: fixes.map((fix) => fix.number), labels: ['Bug'], creatorId: `user-${ticket.creator}` })
 let proposals = []
 for (const project of [...projects, ...finished]) {

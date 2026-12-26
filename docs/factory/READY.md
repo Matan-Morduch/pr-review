@@ -37,7 +37,7 @@ Round 3 changed how the app looks, not what it does. Every screen now follows on
 
 What you will notice first:
 
-- Text is a little smaller: 13 px instead of 14. Change it in Settings › This device › Everything; 110 % is close to the old size. Lines of a diff kept their height.
+- Text is a little smaller: 13 px instead of 14. Change it in Settings › Display and keys › Everything; 110 % is close to the old size. Lines of a diff kept their height.
 - "Merged" is green on the GitHub tab too, not purple.
 - Inbox rows show the time and the effort in two short lines beside the button.
 - In Settings, Done moved to the title line.

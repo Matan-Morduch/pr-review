@@ -17,19 +17,19 @@ export interface ActionRow {
 const ALL: Level[] = ['self', 'ask', 'never']
 
 export const ACTIONS: ActionRow[] = [
-  { id: 'investigate', name: 'Investigate new bugs', note: 'read-only · one 👀 reaction', levels: ALL, start: 'self' },
-  { id: 'check-demo', name: 'Watch rollouts, check fixes on demo', note: 'writes to test only · demo data, up to 3 CI runs', levels: ALL, start: 'self' },
-  { id: 'feature-check', name: 'Check the whole feature on demo when all its PRs are merged', note: 'once per finished plan · one feature at a time · up to 3 CI runs', levels: ALL, start: 'ask' },
-  { id: 'scan', name: 'Read Slack and production on a schedule', note: 'read-only · requests once a day, spec twice a day, production after release', levels: ['self', 'never'], start: 'self' },
-  { id: 'fix', name: 'Open a draft fix PR when confident', note: 'a failed check on demo drops it to Ask me', levels: ALL, start: 'ask' },
-  { id: 'ticket', name: 'Create Linear tickets for dev-test bugs', note: 'batched: "Create 3 tickets"', levels: ALL, start: 'ask' },
-  { id: 'handover', name: 'Hand frontend bugs over (Slack DM)', note: 'by itself it waits 10 minutes, and until messages may go out', levels: ALL, start: 'ask' },
+  { id: 'investigate', name: 'Look into new bugs', note: 'read-only · one 👀 reaction', levels: ALL, start: 'self' },
+  { id: 'check-demo', name: 'Check my fixes on demo', note: 'writes to test only · demo data, up to 3 CI runs', levels: ALL, start: 'self' },
+  { id: 'feature-check', name: 'Test the finished feature on demo', note: 'when all its PRs are merged · one feature at a time · up to 3 CI runs', levels: ALL, start: 'ask' },
+  { id: 'scan', name: 'Look for new requests and problems', note: 'read-only · Slack requests once a day, the spec twice a day, production after a release', levels: ['self', 'never'], start: 'self' },
+  { id: 'fix', name: 'Fix bugs it is sure about', note: 'opens a draft PR · a failed check on demo sets it back to Ask me', levels: ALL, start: 'ask' },
+  { id: 'ticket', name: 'Create tickets for bugs it finds', note: 'in Linear · several in one question', levels: ALL, start: 'ask' },
+  { id: 'handover', name: 'Hand bugs to a teammate', note: 'frontend bugs, with a Slack message · by itself it waits 10 minutes, and until messages may go out', levels: ALL, start: 'ask' },
   { id: 'move', name: 'Move my tickets when fixed', note: 'Undo from the log', levels: ALL, start: 'ask' },
-  { id: 'run-command', name: 'Run commands for me', note: 'runs as you · exact command shown first', levels: ['ask', 'never'], start: 'ask' },
+  { id: 'run-command', name: 'Run a command I approve', note: 'runs as you · you see the exact command first', levels: ['ask', 'never'], start: 'ask' },
   { id: 'ticket-fix', name: 'Ticket + fix: start the fix after the ticket', note: 'only after your click on Ticket + fix', levels: ALL, start: 'self', chain: true },
   { id: 'rollout-retry', name: 'Check again while demo still rolls out', note: 'every 5 minutes, for up to an hour', levels: ['self', 'never'], start: 'self', chain: true },
-  { id: 'next-slices', name: 'Start the next slices when a slice opens its draft PR', note: 'before you review or merge it', levels: ALL, start: 'ask', ownSwitch: true },
-  { id: 'restack', name: 'Restack a PR when its parent merges', note: 'rebases it onto the base without the parent\'s commits · pushes with --force-with-lease · a real conflict stops it', levels: ALL, start: 'ask' },
+  { id: 'next-slices', name: 'Start the next part of the plan', note: 'when a part opens its draft PR, before you review it', levels: ALL, start: 'ask', ownSwitch: true },
+  { id: 'restack', name: 'Update PRs after a merge', note: 'rebases a PR whose parent PR was merged · pushes with --force-with-lease · a real conflict stops it', levels: ALL, start: 'ask' },
   { id: 'prepare', name: 'Prepare the next review of each stack', note: 'read-only · once per commit, after its checks and pre-review', levels: ['self', 'never'], start: 'self' },
   { id: 'merge', name: 'Merge', note: 'only through the queue, after you approve', levels: ['never'], start: 'never' },
 ]
@@ -98,17 +98,4 @@ export const REASON_TEXT: Record<SkipReason, string> = {
   tries: `stopped after ${MAX_TRIES} tries that did not fix it on demo`,
   off: 'Autopilot is off for this project',
   paused: 'Autopilot is paused',
-}
-
-export const headerText = ({ on, levels }: Policy): string => {
-  if (!on) return 'off'
-  const count = (level: Level) => ACTIONS.filter((row) => !row.chain && levels[row.id] === level).length
-  return `${count('self')} by itself, ${count('ask')} ask`
-}
-
-// A page header has little room: there the line says only Autopilot (and paused), the counts are in the tooltip and the table it opens.
-export const chipLabel = (policy: Policy, { paused, short }: { paused: boolean; short: boolean }): { text: string; tip: string } => {
-  const counts = headerText(policy)
-  const detail = paused ? `paused (${counts})` : counts
-  return { text: short ? (paused ? 'Autopilot · paused' : 'Autopilot') : `Autopilot · ${paused ? 'paused' : counts}`, tip: `Autopilot: ${detail}` }
 }

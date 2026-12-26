@@ -1,4 +1,4 @@
-// What a new look must not take away: buttons in sight in a small window, the text sizes of Settings › This device, and the box you write in.
+// What a new look must not take away: buttons in sight in a small window, the text sizes of Settings › Display and keys, and the box you write in.
 import { startFlow } from '../factory/scene.mjs'
 
 const { page, scene, see, go, finish } = await startFlow('kept-looks')
@@ -37,13 +37,14 @@ for (const width of [761, 820, 900, 1000, 1100])
     })
     if (wrong.length > 0) throw new Error(wrong.join('; '))
   })
-await scene('Settings › Projects in a small window: every button is in it, beside its project', async () => {
+await scene('The setup of a project in a small window: every button is in it, beside its row', async () => {
   for (const width of [780, 820, 900]) {
     await page.setViewportSize({ width, height: 900 })
-    await go('/?at=settings&section=projects')
-    await page.getByRole('button', { name: 'Archive' }).first().waitFor()
-    const wrong = await page.locator('.sf-settings .sf-row button').evaluateAll((all) => all.filter((one) => one.getBoundingClientRect().right > innerWidth).map((one) => one.textContent))
-    const names = await page.locator('.sf-settings .sf-row-title').evaluateAll((all) => all.filter((one) => one.getBoundingClientRect().width < 60).map((one) => one.textContent))
+    await go('/?item=feature:ANCR-5737')
+    const rows = page.getByRole('region', { name: 'Project setup' })
+    await rows.getByRole('button', { name: /^Archive/ }).waitFor()
+    const wrong = await rows.locator('.sf-row button').evaluateAll((all) => all.filter((one) => one.getBoundingClientRect().right > innerWidth).map((one) => one.textContent))
+    const names = await rows.locator('.sf-row-title').evaluateAll((all) => all.filter((one) => one.scrollWidth > one.clientWidth + 1 && getComputedStyle(one).display !== 'inline').map((one) => one.textContent))
     if (wrong.length + names.length > 0) throw new Error(`${width} px: off the edge: ${wrong.join(', ')}; squeezed: ${names.join(', ')}`)
   }
 })

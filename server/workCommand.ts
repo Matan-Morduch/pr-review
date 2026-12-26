@@ -21,10 +21,10 @@ export const runTaskCommand = async (id: string) => {
   if (!view.task || !asked) throw new HttpError(400, 'Claude asks for no command here')
   const kept = keptForMatan(asked.command)
   if (kept) throw new HttpError(403, kept)
-  if (!(await mayRunCommands(view.ticket))) throw new HttpError(409, '"Run commands for me" is set to Never in Autopilot')
+  if (!(await mayRunCommands(view.ticket))) throw new HttpError(409, '"Run a command I approve" is set to Never in Autopilot')
   if (isLive(commandRunOf(view.task), Date.now())) throw new HttpError(409, 'The command is already running')
   const machine = await machineById(view.machine)
-  if (!machine) throw new HttpError(409, `The machine ${view.machine} is no longer in Settings → Machines`)
+  if (!machine) throw new HttpError(409, `The machine ${view.machine} is no longer in Settings → Connections`)
   const started: CommandRun = { cwd: asked.cwd, command: asked.command, status: 'running', exitCode: null, output: '', at: new Date().toISOString() }
   await change(id, withRun(started))
   void finish(id, machine.host, started)

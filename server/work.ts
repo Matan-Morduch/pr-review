@@ -196,9 +196,9 @@ const viewOf = async (item: WorkItem, known?: Machine[], channels?: StoredAlertC
     sessionsOpening: openingSessions(item.id),
     ...(item.kind === 'alert' ? { alertFrom: alertFrom(item.links, channels ?? (await alertChannels())) } : {}),
     warning: !main
-      ? `The machine ${item.machine} is no longer in Settings → Machines.`
+      ? `The machine ${item.machine} is no longer in Settings → Connections.`
       : needsTeam && !team
-        ? 'This work has a design canvas, and no team-account machine is set up to read it. Add one in Settings → Machines.'
+        ? 'This work has a design canvas, and no team-account machine is set up to read it. Add one in Settings → Connections.'
         : null,
   }
 }
@@ -920,7 +920,7 @@ export const runStep = async (id: string, body: Record<string, unknown>): Promis
   }
   if (currentRun(key)?.status === 'running') throw new HttpError(409, 'Claude is already working on this. Wait for the answer or press Stop.')
   const machine = team ? (await machineFor(step === 'check' ? 'check' : 'design', item.ticket)).machine : await machineById(item.machine)
-  if (!machine) throw new HttpError(409, `The machine ${item.machine} is no longer in Settings → Machines`)
+  if (!machine) throw new HttpError(409, `The machine ${item.machine} is no longer in Settings → Connections`)
   const at = new Date().toISOString()
   const payload: Record<string, unknown> = step === 'task-plan' && body.thenRun === true ? { thenRun: true } : step === 'ask' && body.thenBuild === true ? { thenBuild: true } : {}
   if (step === 'ask' && body.afterDesign === true) payload.afterDesign = true

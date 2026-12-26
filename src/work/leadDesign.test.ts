@@ -50,7 +50,7 @@ describe('what the lead is told about the design canvas', () => {
   })
 
   it('no team machine: Matan has to add one', () => {
-    expect(designRule(withCanvas(), null, DIR)).toMatch(/Settings → Machines/)
+    expect(designRule(withCanvas(), null, DIR)).toMatch(/Settings → Connections/)
   })
 })
 

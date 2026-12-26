@@ -7,7 +7,7 @@ export const isItemDone = (item: { group: string }): boolean => item.group === '
 
 export const doneItemIds = (items: readonly Pick<WorkItemView, 'id' | 'aliases' | 'group'>[]): Set<string> => new Set(items.filter(isItemDone).flatMap((item) => [item.id, ...item.aliases]))
 
-// A project archived in Settings is done with everything filed under its ticket.
+// A project you archived is done with everything filed under its ticket.
 export const idsOfArchivedProjects = (tickets: readonly string[]): string[] => tickets.flatMap((ticket) => [featureId(ticket), bugId(ticket)])
 
 // A ticket another item still works on is not done.

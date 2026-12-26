@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { fetchConfig, saveLinearKey } from '../../api'
 import { Btn, Group, Label, Pill, Row, showToast } from '../ui/kit'
 import { Field, FormSheet, saveOr, useLoaded } from './parts'
-import { SlackAlerts } from './SlackAlerts'
 
 const LinearSheet = ({ connected, onSaved, onClose }: { connected: boolean; onSaved: (on: boolean) => void; onClose: () => void }) => {
   const [key, setKey] = useState('')
@@ -33,7 +32,7 @@ export const Integrations = () => {
   const connected = linear.data?.linear === true
   return (
     <>
-      <Label>Services</Label>
+      <Label>Linear</Label>
       <Group label="Services">
         <Row
           title="Linear"
@@ -53,7 +52,6 @@ export const Integrations = () => {
           }
         />
       </Group>
-      <SlackAlerts />
       {open && (
         <LinearSheet
           connected={connected}
