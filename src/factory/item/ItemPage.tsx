@@ -104,7 +104,7 @@ const Track = ({ steps }: { steps: TrackStep[] }) => (
   <ol className="sf-track" aria-label="Stages">
     {steps.map((step) => (
       <li key={step.stage} className={step.state} title={step.note} aria-current={step.state === 'current' ? 'step' : undefined}>
-        {step.label} {step.count > 0 && <b>{step.count}</b>}
+        {step.label}
         {step.state === 'skipped' && <span className="sf-hidden"> (skipped)</span>}
       </li>
     ))}

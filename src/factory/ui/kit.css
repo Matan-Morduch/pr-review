@@ -91,10 +91,8 @@
 .sf-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-8); margin-top: var(--sp-12); }
 .sf-track { display: grid; grid-template-columns: repeat(8, minmax(min-content, 1fr)); gap: var(--sp-4); margin: 0; padding: 0; list-style: none; }
 .sf-track li { font-size: var(--text-small); color: var(--muted); padding-top: var(--sp-8); padding-right: var(--sp-4); border-top: 4px solid var(--control); overflow: hidden; text-overflow: ellipsis; }
-.sf-track li b { color: var(--text); }
 .sf-track li.passed { border-color: var(--green); color: var(--text); }
 .sf-track li.current { border-color: var(--accent); color: var(--text); font-weight: 600; }
-.sf-track li.some { border-color: var(--accent-tint-strong); color: var(--text); }
 .sf-track li.skipped { border-top-style: dashed; border-color: var(--muted); color: var(--muted); font-style: italic; }
 .sf-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--sp-8); }
 .sf-stat > b { font-variant-numeric: tabular-nums; }

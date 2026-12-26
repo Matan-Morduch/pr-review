@@ -110,7 +110,6 @@ export const readItems = (world: World): Items => {
 
   interface Parts {
     stage: ChildStage
-    stages: ChildStage[]
     candidates: Candidate[]
     feature: FeatureParts
     finished: boolean
@@ -233,7 +232,6 @@ export const readItems = (world: World): Items => {
     const others: Candidate[] = feature.waitingOn.length > 0 && !candidates.some((candidate) => candidate.who === 'you' || candidate.who === 'app') ? [{ who: 'others', stage: 'close', urgency: 2, what: feature.waitingOn.join(' · ') }] : []
     return {
       stage: settled,
-      stages: feature.stages,
       candidates: feature.finished && !under.openBug ? [] : [...candidates, ...closing, ...others],
       feature: { ...feature, extra: [...alsoWaits, ...feature.extra, ...(item && answeringOf(item) ? [ANSWERING] : [])] },
       finished: feature.finished && !under.openBug,
@@ -257,7 +255,6 @@ export const readItems = (world: World): Items => {
     const wait = waitCandidate(world, known.ticket)
     return {
       stage: parts.stage,
-      stages: [],
       // While a person is asked, the bug is quiet, as the wait sheet promises; only what stopped still asks for you.
       candidates: [...(wait?.who === 'others' && parts.candidate?.tone !== 'stopped' ? [] : parts.candidate ? [parts.candidate] : []), ...(wait ? [wait] : [])],
       feature: answeringParts(parts.answering),
@@ -278,14 +275,14 @@ export const readItems = (world: World): Items => {
     if (known.kind === 'bug') return bugOf(known, item)
     if (known.id.startsWith('task:imp:')) {
       const task = taskPartsOf(known)
-      return task && { ...task, stages: [], feature: EMPTY_PARTS, waitingOn: [], source: 'asked in Slack', error: null, prCount: task.prs.length, tones: [], children: [] }
+      return task && { ...task, feature: EMPTY_PARTS, waitingOn: [], source: 'asked in Slack', error: null, prCount: task.prs.length, tones: [], children: [] }
     }
     if (known.kind === 'feature' && (known.ticket || item)) return featureOf(known, item)
     if (!item) return null
     const own = workCandidate(item, reviews)
     const report = item.task?.report
     const number = report?.status === 'done' && report.prUrl ? Number(/\/pull\/(\d+)/.exec(report.prUrl)?.[1]) : null
-    const base = { stages: [], feature: answeringParts(answeringOf(item)), waitingOn: [], title: titleOf(item), updatedAt: item.updatedAt, source: null, error: null, tones: [], children: [] }
+    const base = { feature: answeringParts(answeringOf(item)), waitingOn: [], title: titleOf(item), updatedAt: item.updatedAt, source: null, error: null, tones: [], children: [] }
     if (number !== null && stateOfPr(world, number) === 'closed' && !own) return { ...base, stage: 'close', candidates: [{ who: 'you', stage: 'close', urgency: 2, what: 'close it', sub: `#${number} was closed without merging`, action: { label: 'Close…', do: 'close' } }], finished: false, prCount: 1 }
     if (number !== null) {
       const ended = prTask((stage, candidate, finished = false) => ({ stage, candidate, finished }), number)
@@ -341,7 +338,7 @@ export const readItems = (world: World): Items => {
         machine: item?.machineName ?? null,
         source: parts.source,
         stage: archived || parts.finished ? 'done' : parts.stage,
-        track: trackOf(archived || parts.finished ? 'done' : parts.stage, parts.stages, parts.feature.verifySkipped ? { verify: skipText(parts.feature.verifySkipped) } : {}),
+        track: trackOf(archived || parts.finished ? 'done' : parts.stage, parts.feature.verifySkipped ? { verify: skipText(parts.feature.verifySkipped) } : {}),
         next,
         bar: barOf(tones.map((tone) => ({ tone }))),
         prCount: parts.prCount,
