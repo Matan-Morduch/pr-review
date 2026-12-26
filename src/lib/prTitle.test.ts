@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { prTitleParts, shortPrTitle } from './prTitle'
+import { prTitleParts, shortPrTitle, sliceWord } from './prTitle'
 
 describe('a PR title in a list', () => {
   it.each([
@@ -19,7 +19,7 @@ describe('a PR title in a list', () => {
     'Show 3 of 4 columns',
   ])('keeps the words that are not noise: %s', (title) => expect(shortPrTitle(title)).toBe(title))
   it('says the slice once', () => {
-    expect(shortPrTitle('S4 feat(go): [ANCR-1] S4 — email the client (4 of 7)')).toBe('S4 email the client')
+    expect(shortPrTitle('S4 feat(go): [ANCR-1] S4 — email the client (4 of 7)')).toBe('Part 4 email the client')
     expect(shortPrTitle('feat(go): [ANCR-1] S4 — email the client', { slice: false })).toBe('email the client')
   })
   it('never ends up empty', () => {
@@ -27,4 +27,14 @@ describe('a PR title in a list', () => {
     expect(shortPrTitle('fix: [ANCR-1]')).toBe('fix: [ANCR-1]')
     expect(shortPrTitle('S3')).toBe('S3')
   })
+})
+
+describe('the name of a part of a plan', () => {
+  it.each([
+    ['S1', 'Part 1'],
+    ['S12b', 'Part 12b'],
+    ['F1', 'Frontend part 1'],
+    ['Setup', 'Setup'],
+    ['', ''],
+  ])('%s is %s', (slice, word) => expect(sliceWord(slice)).toBe(word))
 })

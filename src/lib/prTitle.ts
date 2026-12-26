@@ -5,15 +5,16 @@ const NOISE = [
   /\s*\[[A-Z][A-Z0-9]*-\d+\]$/i,
   /\s*\(\d+[a-z]?\s*(?:\/|of)\s*\d+\)$/i,
 ]
-const SLICE = /^([SF]\d+[a-z]?)(?:\s*[—–:.-]+\s*|\s+)(?=\S)/
+// "S3 bucket" is the storage of AWS, not a part.
+const SLICE = /^(?!S3 buckets?\b)([SF]\d+[a-z]?)(?:\s*[—–:.-]+\s*|\s+)(?=\S)/
 
 const withoutNoise = (title: string): string => {
   const next = NOISE.reduce((text, noise) => text.replace(noise, ''), title)
   return next === title ? title : withoutNoise(next)
 }
 
-/** "S3" in a title is "Part 3" on the screen. */
-export const sliceWord = (slice: string): string => slice.replace(/^[SF](?=\d)/i, 'Part ')
+/** "S3" in a title is "Part 3" on the screen. "F1" is the first frontend part of the same plan, so it never reads as a second "Part 1". */
+export const sliceWord = (slice: string): string => slice.replace(/^S(?=\d)/i, 'Part ').replace(/^F(?=\d)/i, 'Frontend part ')
 
 export interface PrTitleParts {
   slice: string
@@ -34,5 +35,5 @@ export const prTitleParts = (title: string): PrTitleParts => {
 // The name of a pull request in a list. Show the full title as the tooltip.
 export const shortPrTitle = (title: string, { slice = true }: { slice?: boolean } = {}): string => {
   const parts = prTitleParts(title)
-  return slice && parts.slice !== '' ? `${parts.slice} ${parts.text}` : parts.text
+  return slice && parts.slice !== '' ? `${sliceWord(parts.slice)} ${parts.text}` : parts.text
 }
