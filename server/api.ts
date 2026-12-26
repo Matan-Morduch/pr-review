@@ -85,7 +85,7 @@ import './buildReview.ts'
 import { afterWaits, checkWaits, endWait, isWaitFollowUp, keepWaiting, listWaits, sendPing, startWaiting } from './waits.ts'
 import { placeWork } from './place.ts'
 import { trackPr, trackView } from './trackPr.ts'
-import { addWorkFile, adoptFixTicket, promoteTask, afterAlerts, afterWork, unqueueMessage, startFreshLead, findLead, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
+import { addWorkFile, adoptFixTicket, promoteTask, afterAlerts, afterWork, unqueueMessage, startFreshLead, findLead, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
 import { runTaskCommand } from './workCommand.ts'
 import { prForkPrompt } from '../src/work/prompts.ts'
 import { placePrSession, sessionDeps, startPrSession } from './prSession.ts'
@@ -883,6 +883,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   }
   if (url.pathname === '/work/spec' && req.method === 'GET') return remote(loadWorkSpec(url.searchParams.get('id') ?? ''))
   if (url.pathname === '/work/agents' && req.method === 'GET') return remote(loadAgents(url.searchParams.get('id') ?? ''))
+  if (url.pathname === '/work/alerts' && req.method === 'GET') return loadAlerts()
   if (url.pathname === '/work/alerts' && req.method === 'POST') {
     await requireJson(req)
     return remote(refreshAlerts())
