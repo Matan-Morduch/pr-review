@@ -15,30 +15,6 @@ export const STATUS_LABEL: Record<PrStatus, string> = {
   waiting: 'Waiting on parent',
 }
 
-export const STATUS_SHORT: Record<PrStatus, string> = {
-  merged: 'Merged',
-  closed: 'Closed',
-  queued: 'Merge queue',
-  approved: 'Approved',
-  changed: 'Changed',
-  asks: 'Needs answer',
-  claude: 'With Claude',
-  ordering: 'Ordering',
-  review: 'In review',
-  ready: 'Ready',
-  waiting: 'Waiting',
-}
-
-export const STATUS_ACTION: Partial<Record<PrStatus, string>> = {
-  changed: 'Review changes',
-  asks: 'Answer Claude',
-  claude: 'Read replies',
-  review: 'Continue',
-  ready: 'Start',
-}
-
-export const BAR_ORDER: PrStatus[] = ['merged', 'queued', 'approved', 'changed', 'asks', 'review', 'ordering', 'claude', 'ready', 'waiting', 'closed']
-
 export interface HubPr {
   repo: string
   number: number
@@ -212,18 +188,6 @@ export const treeRows = <T extends { number: number; parent: number | null }>(pr
   return rows
 }
 
-export const hiddenStatuses = (selected: readonly PrStatus[]): PrStatus[] =>
-  selected.length === 0 ? [] : PR_STATUSES.filter((status) => !selected.includes(status) && !(status === 'ordering' && selected.includes('review')) && !(status === 'queued' && selected.includes('approved')))
-
-export const filterLabel = (selected: readonly PrStatus[]): string =>
-  selected.length === 0
-    ? 'All statuses'
-    : selected.length <= 2
-      ? BAR_ORDER.filter((status) => selected.includes(status))
-          .map((status) => STATUS_SHORT[status])
-          .join(', ')
-      : `${selected.length} statuses`
-
 export const keepingPrs = <T extends { number: number; parent: number | null }>(prs: T[], keep: (pr: T) => boolean): T[] => {
   const byNumber = new Map(prs.map((pr) => [pr.number, pr]))
   const keptAncestor = (pr: T): number | null => {
@@ -236,28 +200,6 @@ export const keepingPrs = <T extends { number: number; parent: number | null }>(
     return parent && keep(parent) ? parent.number : null
   }
   return prs.filter(keep).map((pr) => ({ ...pr, parent: keptAncestor(pr) }))
-}
-
-export const showingStatuses = <T extends { number: number; parent: number | null; status: PrStatus }>(
-  prs: T[],
-  hidden: readonly PrStatus[],
-  alwaysShow: number | null = null,
-): T[] => (hidden.length === 0 ? prs : keepingPrs(prs, (pr) => pr.number === alwaysShow || !hidden.includes(pr.status)))
-
-export const railsOf = (depth: number, last: boolean, guides: boolean[], origin = 22, step = 22, gap = 22, color = '#636e7b') => {
-  const column = (level: number) => origin + level * step
-  const lines: [left: number, top: string, width: string, height: string][] = [
-    ...guides.flatMap((on, position) => (on ? [[column(position), '0', '1px', '100%'] as [number, string, string, string]] : [])),
-    [column(depth), '0', '1px', last ? '50%' : '100%'],
-    [column(depth), '50%', `${Math.max(4, gap - 8)}px`, '1px'],
-  ]
-  return {
-    paddingLeft: column(depth) + gap,
-    backgroundImage: lines.map(() => `linear-gradient(${color},${color})`).join(', '),
-    backgroundPosition: lines.map(([left, top]) => `${left}px ${top}`).join(', '),
-    backgroundSize: lines.map(([, , width, height]) => `${width} ${height}`).join(', '),
-    backgroundRepeat: 'no-repeat',
-  }
 }
 
 const OPEN_FOR_REVIEW: ReadonlySet<PrStatus> = new Set(['review', 'ordering', 'asks', 'claude', 'ready', 'changed'])
@@ -301,14 +243,6 @@ export const restackPlan = <T extends { number: number; parent: number | null; b
   return steps
 }
 
-export const statusCounts = (prs: { status: PrStatus }[]): [PrStatus, number][] =>
-  BAR_ORDER.map((status) => [status, prs.filter((pr) => pr.status === status).length] as [PrStatus, number]).filter(
-    ([, count]) => count > 0,
-  )
-
-export const summaryOf = (prs: { status: PrStatus }[]): string =>
-  [`${prs.length} PR${prs.length === 1 ? '' : 's'}`, ...statusCounts(prs).map(([status, count]) => `${count} ${STATUS_SHORT[status].toLowerCase()}`)].join(' · ')
-
 const NEXT_ORDER: PrStatus[] = ['asks', 'claude', 'changed', 'review', 'ready']
 
 export const nextUp = <T extends { number: number; status: PrStatus }>(prs: T[]): T | null => {
@@ -317,15 +251,6 @@ export const nextUp = <T extends { number: number; status: PrStatus }>(prs: T[])
     if (found) return found
   }
   return null
-}
-
-export const shapeOf = (prs: { number: number; parent: number | null; status: PrStatus }[]): string => {
-  if (prs.length === 0) return 'no PRs yet'
-  const hasBranch = prs.some((pr) => prs.filter((other) => other.parent === pr.number).length > 1)
-  const roots = prs.filter((pr) => pr.parent === null).length
-  const shape = hasBranch ? 'tree' : roots > 1 ? `${roots} separate lines` : prs.length === 1 ? 'single PR' : `one line of ${prs.length}`
-  const parallel = parallelGroups(prs).reduce((sum, group) => sum + group.length, 0)
-  return parallel > 0 ? `${shape}, ${parallel} reviewable in parallel` : shape
 }
 
 export const TICKET_ID = /^[A-Za-z][A-Za-z0-9]{1,9}-\d{1,7}$/
@@ -345,17 +270,6 @@ export const prFromUrl = (url: string): { repo: string; number: number } | null 
 }
 
 export const prLink = (pr: { repo: string; number: number }) => `?pr=${encodeURIComponent(`${pr.repo}#${pr.number}`)}&view=review`
-const leadWork = new Map<string, string>()
-
-export const setLeadLinks = (leads: Record<string, string>) => {
-  leadWork.clear()
-  for (const [ticket, id] of Object.entries(leads)) leadWork.set(ticket.toUpperCase(), id)
-}
-
-export const projectLink = (ticket: string) => {
-  const lead = leadWork.get(ticket.toUpperCase())
-  return lead ? `?work=${encodeURIComponent(lead)}` : `?project=${encodeURIComponent(ticket)}`
-}
 
 export interface BugComment {
   id: string

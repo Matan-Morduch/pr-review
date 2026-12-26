@@ -739,7 +739,7 @@ const laterSteps = (context: Context): InboxRow[] => {
   const { facts } = context
   return [
     ...(facts.proposals ?? []).filter((proposal) => !proposal.afterCheck).map((proposal) =>
-      rowOf({ key: `ask:${proposal.id}`, item: proposal.item, project: proposal.project, rule: 'proposal', bucket: 'blocked', what: 'Autopilot asks', subject: namedTitle(proposal.title, context.places.nameOf), name: namedTitle(proposal.title, context.places.nameOf), detail: proposal.detail, since: proposal.at, blocks: proposal.blocks, why: `"${proposal.policy}" is set to Ask me`, effort: '~1 min', primary: proposal.yes, secondary: proposal.no ? [proposal.no] : [], signature: proposal.id }),
+      rowOf({ key: `ask:${proposal.id}`, item: proposal.item, project: proposal.project, rule: 'proposal', bucket: 'blocked', what: 'Autopilot asks', subject: namedTitle(proposal.title, context.places.nameOf), name: namedTitle(proposal.title, context.places.nameOf), detail: proposal.detail, since: proposal.at, blocks: proposal.blocks, why: `"${proposal.policy}" is set to Ask me`, effort: '~1 min', primary: proposal.yes, secondary: [proposal.no, proposal.always].filter((action) => action !== undefined), signature: proposal.id }),
     ),
     ...(facts.budget ? [rowOf({ key: 'budget', item: 'budget', rule: 'budget', bucket: 'blocked', what: 'Budget reached', subject: 'Autopilot paused', name: 'Daily limit', detail: facts.budget.text, since: facts.budget.at, blocks: facts.budget.waiting, blocksText: facts.budget.waiting > 0 ? `blocks ${plural(facts.budget.waiting, 'run')}` : null, tone: 'stopped', primary: facts.budget.raise })] : []),
     ...(facts.foldAudit
