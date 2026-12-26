@@ -53,8 +53,8 @@ export const SetupQuestions = ({ kind, answers, onChange, inherits = null }: { k
   if (questions.length === 0) return <p className="sf-muted">Autopilot does nothing by itself on a task: every step is your click.</p>
   const usual = data?.usual?.[kind] ? { ...firstAnswers(kind), ...cleanAnswers(kind, data.usual[kind]) } : null
   return (
-    <section className="sf-setup" aria-label="How hands-off?">
-      <Label>How hands-off?</Label>
+    <section className="sf-setup" aria-label="How much may Claude do by itself?">
+      <Label>How much may Claude do by itself?</Label>
       {questions.map(({ action, text }) => (
         <div className="sf-setup-row" key={action}>
           <span>{text}</span>

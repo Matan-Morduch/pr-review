@@ -45,7 +45,7 @@ export const MergingView = () => {
         actions={
           <>
             {entry.state === 'stopped' && <LinkBtn href={href}>Resolve</LinkBtn>}
-            <Btn onClick={() => tried(() => call(`/merge-queue?${new URLSearchParams({ ref: entry.key })}`, undefined, 'DELETE'), `#${entry.number} is out of the queue. Your approval stays.`).then(reload)}>{entry.state === 'stopped' ? 'Take it out' : 'Stop merging'}</Btn>
+            <Btn onClick={() => tried(() => call(`/merge-queue?${new URLSearchParams({ ref: entry.key })}`, undefined, 'DELETE'), `#${entry.number} is out of the queue. Your approval stays.`).then(reload)}>Stop merging</Btn>
           </>
         }
       />

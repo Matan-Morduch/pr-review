@@ -115,6 +115,7 @@ await scene('Merging: one PR at a time with its steps, and Stop merging', async 
   await see('Merging', current)
   await see('ANCR-5737', current)
   await row('#14166').getByRole('link', { name: 'Resolve' }).waitFor()
+  await row('#14166').getByRole('button', { name: 'Stop merging' }).waitFor()
   await current.getByRole('button', { name: 'Stop merging' }).click()
   await see('Your approval stays')
   await gone('#14736 Part 2 Event readers', section('Merging'))

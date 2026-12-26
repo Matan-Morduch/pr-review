@@ -1,6 +1,6 @@
 import { isEscalation } from '../hub/automation'
 import { emptyWork, type WorkItem, type WorkKind } from '../work/work'
-import { featureId, workItemId } from './ids'
+import { featureId, type ItemIds, type ItemKind, workItemId } from './ids'
 
 // A pull request you opened by hand, outside the app, made an item so the app carries it through review, merge, demo and close.
 
@@ -41,7 +41,7 @@ export interface TrackView {
   kind: TrackKind
   related: RelatedProject[]
   session: { machine: string } | null
-  tracked: { id: string; title: string } | null
+  tracked: { id: string; title: string; kind?: ItemKind } | null
   linearError: string | null
 }
 
@@ -119,6 +119,14 @@ export const trackedOf = (pr: { repo: string; number: number; ticket: string | n
   const project = projects.find((candidate) => candidate.prs.some((known) => `${known.repo}#${known.number}`.toLowerCase() === key)) ?? projects.find((candidate) => candidate.ticket === pr.ticket) ?? projects.find((candidate) => candidate.ticket === openedFor)
   return project ? { id: featureId(project.ticket), title: project.title || project.ticket } : null
 }
+
+const PAGE_WORD: Partial<Record<ItemKind, string>> = { feature: 'project', bug: 'bug', task: 'task', idea: 'idea' }
+
+// Says what the page is that opens. Without the kind it is a project, the page a ticket has.
+export const openText = (kind: ItemKind = 'feature'): string => `Open the ${PAGE_WORD[kind] ?? 'project'}`
+
+// The kind of the page an id opens: a task with a ticket opens the page of that ticket, which is a project.
+export const kindOfPage = (ids: Pick<ItemIds, 'items' | 'resolve'>, id: string): ItemKind | undefined => ids.items.get(ids.resolve(id))?.kind
 
 export const relatedOf = (ticket: Pick<TicketFacts, 'parent' | 'related'>, projects: readonly { ticket: string; title: string; tickets: readonly { id: string }[] }[]): RelatedProject[] => {
   const ownerOf = (id: string) => projects.find((project) => project.ticket === id || project.tickets.some((entry) => entry.id === id))

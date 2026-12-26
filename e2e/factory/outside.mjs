@@ -50,9 +50,9 @@ await scene('Create it: the item has the PR and the same Claude, and nothing wen
   await see(/review #15381|Review/)
 })
 
-await scene('The PR page now opens the item, and a second Track is refused', async () => {
+await scene('The PR page now opens the bug, and a second Track is refused', async () => {
   await go(`/?pr=${PR}`)
-  await page.getByRole('link', { name: 'Open the item' }).waitFor({ timeout: 20_000 })
+  await page.getByRole('link', { name: 'Open the bug' }).waitFor({ timeout: 20_000 })
   const again = await fetch(`${process.env.E2E_URL}/api/track-pr?ref=anchor-g/mono%23${PR}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'bug' }) })
   if (again.ok) throw new Error('A tracked PR was tracked twice')
 })

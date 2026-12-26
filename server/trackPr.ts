@@ -2,10 +2,12 @@ import { randomBytes } from 'node:crypto'
 import path from 'node:path'
 import { isEscalation } from '../src/hub/automation.ts'
 import type { PrRef } from '../src/lib/prRef.ts'
-import { type TicketFacts, type TrackView, isTrackKind, kindOfTicket, relatedOf, stageOfPrState, ticketOfPr, trackedOf, trackedWork } from '../src/factory/trackPr.ts'
+import { type TicketFacts, type TrackView, isTrackKind, kindOfTicket, relatedOf, stageOfPrState, ticketOfPr, trackedOf, kindOfPage, trackedWork } from '../src/factory/trackPr.ts'
+import { worldIds } from '../src/factory/itemWorld.ts'
 import { TICKET } from '../src/work/work.ts'
 import { watchStandaloneFix, watchNewProject } from './automation.ts'
 import { ensureProjectFor, loadHub, loadTicketFacts } from './hub.ts'
+import { loadWorld } from './items.ts'
 import { allJobs } from './jobs.ts'
 import { machineIdOfPr, placements, setProjectMachine } from './machines.ts'
 import { DATA_DIR, HttpError, readJson } from './store.ts'
@@ -56,6 +58,7 @@ const cleanTicket = (value: unknown): string | null => {
 export const trackView = async (ref: PrRef, pr: TrackPrFacts, typed: unknown, full = true): Promise<TrackView> => {
   const ticket = cleanTicket(typed) ?? ticketOfPr({ title: pr.title, headRef: pr.headRef, body: pr.bodyHtml })
   const [hub, { items }, { found, linearError }, session, stored, jobs] = await Promise.all([loadHub(false), listWork(), full ? readTicket(ticket) : { found: null, linearError: null }, sessionOf(ref), placements(), allJobs()])
+  const tracked = trackedOf({ repo: `${ref.owner}/${ref.repo}`, number: ref.number, ticket }, items, hub.projects, jobs)
   return {
     pr: { url: pr.url, state: pr.state, stage: stageOfPrState(pr) },
     ticket,
@@ -63,7 +66,8 @@ export const trackView = async (ref: PrRef, pr: TrackPrFacts, typed: unknown, fu
     kind: kindOfTicket(found ?? (ticket ? { labels: [] } : null)),
     related: found ? relatedOf(found, hub.projects).filter((project) => project.ticket !== ticket) : [],
     session: session ? { machine: machineIdOfPr(stored, ref) } : null,
-    tracked: trackedOf({ repo: `${ref.owner}/${ref.repo}`, number: ref.number, ticket }, items, hub.projects, jobs),
+    // Read as the item page reads it, so the link names the page that opens. Only an item of its own has the link.
+    tracked: tracked?.id.startsWith('work:') ? { ...tracked, kind: kindOfPage(worldIds(await loadWorld(async () => hub)), tracked.id) } : tracked,
     linearError,
   }
 }

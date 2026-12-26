@@ -232,7 +232,7 @@ export const SessionChip = ({ review, branch, prRef, project, open, onOpen, side
     <div className="pr-chip" ref={box}>
       <button type="button" className="sf-btn" onClick={() => onOpen(!open)} aria-expanded={open} title="Where Claude works on this PR, whether it is free, and how full its memory is">
         {(busy || (sideRun && !target)) && !down && <span className="sf-spin" />}
-        {words} <Caret />
+        <span className="pr-chip-words">{words}</span> <Caret />
       </button>
       {open && (
         <div className="pr-session" role="dialog" aria-label="Where Claude works">
