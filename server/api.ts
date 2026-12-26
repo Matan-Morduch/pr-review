@@ -1,5 +1,6 @@
 import { registerTimer, timerStates } from './timers.ts'
 import { attachPr } from './attachedPrs.ts'
+import { costsRoute } from './costs.ts'
 import { events, eventsRoute } from './events.ts'
 import { placeNewLines } from './placeOrder.ts'
 import { placeLandedCommits } from './landedCommits.ts'
@@ -710,6 +711,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/item/build' && req.method === 'POST') return remote(buildSlices(await requireJson(req)))
   if (url.pathname === '/item/plan-review' && req.method === 'POST') return remote(changePlanReview(await requireJson(req)))
   if (url.pathname === '/item/mark' && req.method === 'POST') return markItem(await requireJson(req))
+  if (url.pathname === '/costs') return costsRoute(req.method ?? 'GET')
   if (url.pathname === '/events/measures') return withReviewNumbers(await eventsRoute(req.method ?? 'GET', url, () => requireJson(req)))
   if (url.pathname === '/review-numbers') return reviewNumbersRoute(req.method ?? 'GET')
   if (url.pathname.startsWith('/events')) return eventsRoute(req.method ?? 'GET', url, () => requireJson(req))
