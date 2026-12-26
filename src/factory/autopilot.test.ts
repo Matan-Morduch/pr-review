@@ -11,11 +11,11 @@ const skip = (why: string) => ({ do: 'skip', why })
 
 describe('the table', () => {
   it('starts new projects with reads by itself and writes asking', () => {
-    expect(newLevels()).toEqual({ investigate: 'self', 'check-demo': 'self', 'feature-check': 'ask', scan: 'self', fix: 'ask', ticket: 'ask', handover: 'ask', move: 'ask', 'run-command': 'ask', 'ticket-fix': 'self', 'rollout-retry': 'self', 'next-slices': 'ask', restack: 'ask', merge: 'never' })
+    expect(newLevels()).toEqual({ investigate: 'self', 'check-demo': 'self', 'feature-check': 'ask', scan: 'self', fix: 'ask', ticket: 'ask', handover: 'ask', move: 'ask', 'run-command': 'ask', 'ticket-fix': 'self', 'rollout-retry': 'self', 'next-slices': 'ask', restack: 'ask', prepare: 'self', merge: 'never' })
   })
 
   it('keeps what auto did for an existing project, and the manual way for one with auto off', () => {
-    expect(levelsOfToday(true)).toEqual({ investigate: 'self', 'check-demo': 'self', 'feature-check': 'self', scan: 'self', fix: 'self', ticket: 'self', handover: 'self', move: 'self', 'run-command': 'ask', 'ticket-fix': 'self', 'rollout-retry': 'self', 'next-slices': 'ask', restack: 'self', merge: 'never' })
+    expect(levelsOfToday(true)).toEqual({ investigate: 'self', 'check-demo': 'self', 'feature-check': 'self', scan: 'self', fix: 'self', ticket: 'self', handover: 'self', move: 'self', 'run-command': 'ask', 'ticket-fix': 'self', 'rollout-retry': 'self', 'next-slices': 'ask', restack: 'self', prepare: 'self', merge: 'never' })
     expect(levelsOfToday(false)).toEqual(newLevels())
   })
 
@@ -29,19 +29,19 @@ describe('the table', () => {
   })
 
   it('says how many act and how many ask', () => {
-    expect(headerText({ on: true, levels: newLevels() })).toBe('3 by itself, 8 ask')
+    expect(headerText({ on: true, levels: newLevels() })).toBe('4 by itself, 8 ask')
     expect(headerText(off)).toBe('off')
   })
 
   it('a page header says only Autopilot, and the counts go in the tooltip', () => {
     const on = { on: true, levels: newLevels() }
-    expect(chipLabel(on, { paused: false, short: true })).toEqual({ text: 'Autopilot', tip: 'Autopilot: 3 by itself, 8 ask' })
+    expect(chipLabel(on, { paused: false, short: true })).toEqual({ text: 'Autopilot', tip: 'Autopilot: 4 by itself, 8 ask' })
     expect(chipLabel(off, { paused: false, short: true })).toEqual({ text: 'Autopilot', tip: 'Autopilot: off' })
-    expect(chipLabel(on, { paused: true, short: true })).toEqual({ text: 'Autopilot · paused', tip: 'Autopilot: paused (3 by itself, 8 ask)' })
+    expect(chipLabel(on, { paused: true, short: true })).toEqual({ text: 'Autopilot · paused', tip: 'Autopilot: paused (4 by itself, 8 ask)' })
   })
 
   it('the settings list keeps the counts in the line itself', () => {
-    expect(chipLabel({ on: true, levels: newLevels() }, { paused: false, short: false })).toEqual({ text: 'Autopilot · 3 by itself, 8 ask', tip: 'Autopilot: 3 by itself, 8 ask' })
+    expect(chipLabel({ on: true, levels: newLevels() }, { paused: false, short: false })).toEqual({ text: 'Autopilot · 4 by itself, 8 ask', tip: 'Autopilot: 4 by itself, 8 ask' })
     expect(chipLabel(off, { paused: true, short: false })).toEqual({ text: 'Autopilot · paused', tip: 'Autopilot: paused (off)' })
   })
 })
