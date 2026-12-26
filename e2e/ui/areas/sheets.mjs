@@ -60,8 +60,7 @@ const sheets = [
   { name: 'sheet-later', page: 'inbox', act: press('Show later') },
   { name: 'sheet-away', page: 'inbox', act: press(/^See all/) },
   { name: 'sheet-run-answer', page: 'activity-now', act: openRun },
-  { name: 'sheet-limits', page: 'settings-general', act: press(/^Change/) },
-  { name: 'sheet-quiet', page: 'settings-inbox', act: press('Change') },
+  { name: 'sheet-hours', page: 'settings-general', act: press(/^Change/) },
   { name: 'sheet-reorder', page: 'pr-open', act: press(/^Reorder…/) },
 ].map((state) => ({ checks: inSheet, ...state }))
 
@@ -88,10 +87,8 @@ const places = [
   ['machines', '/?at=activity&view=machines', /^\/api\/activity\/machines$/],
   ['week', '/?at=activity&view=week', /^\/api\/events\/measures$/],
   ['log', '/?at=activity&view=log', /^\/api\/events$/],
-  ['settings-general', '/?at=settings', /^\/api\/(autopilot|settings)/],
-  ['settings-projects', '/?at=settings&section=projects', /^\/api\/settings\/projects$/],
-  ['settings-inbox', '/?at=settings&section=inbox', /^\/api\/settings\/muted$/],
-  ['settings-integrations', '/?at=settings&section=integrations', /^\/api\/(config|settings|linear|qa)/],
+  ['settings-autopilot', '/?at=settings', /^\/api\/(autopilot|settings)/],
+  ['settings-connections', '/?at=settings&section=connections', /^\/api\/(config|settings|linear|qa)/],
   ['fold', '/?at=inbox&check=fold', /^\/api\/fold-audit$/],
 ]
 const waits = places.flatMap(([name, address, api]) => [

@@ -48,7 +48,7 @@ const NeverFold = ({ rules, onClose }: { rules: NeverFoldRule[]; onClose: () => 
 
 const SKIP: { key: keyof SkipReviewSettings; title: string; on: string; off: string }[] = [
   { key: 'imports', title: 'Imports', on: 'Never shown as a step: changed import lines are marked viewed when a PR loads', off: 'Off: you read import lines. Lines already marked viewed stay so.' },
-  { key: 'builders', title: 'Builder files', on: '*_builder.go, *-builder.ts and files in a builder folder are marked viewed', off: 'Off: you read builder files' },
+  { key: 'builders', title: 'Builder files', on: 'Files that only build test data or objects for other code (*_builder.go, *-builder.ts, files in a builder folder) are marked viewed', off: 'Off: you read files that only build test data or objects for other code (*_builder.go, *-builder.ts)' },
 ]
 
 export const Review = ({ values }: { values: SharedSettings }) => {
@@ -60,14 +60,14 @@ export const Review = ({ values }: { values: SharedSettings }) => {
       <Label>Fold by tag</Label>
       <Group>
         <Row
-          title="Fold proven mechanical steps"
+          title="Fold changes with no logic"
           detail="Renames identical apart from names, moved code, generated code that regenerates the same"
-          actions={<Switch on={values.review.foldProven} label="Fold proven mechanical steps" onChange={(foldProven) => changeShared((before) => ({ ...before, review: { ...before.review, foldProven } }))} />}
+          actions={<Switch on={values.review.foldProven} label="Fold changes with no logic" onChange={(foldProven) => changeShared((before) => ({ ...before, review: { ...before.review, foldProven } }))} />}
         />
         <StoppedFolds />
         <Row
           title="Never fold"
-          detail={values.review.neverFold.map((rule) => rule.name).join(', ') || 'Nothing: every proven mechanical step folds'}
+          detail={values.review.neverFold.map((rule) => rule.name).join(', ') || 'Nothing: every change with no logic folds'}
           actions={
             <Btn look="ghost" onClick={() => setEditing(true)} aria-label="Edit the paths that never fold">
               Edit

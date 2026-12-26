@@ -100,11 +100,11 @@ await scene('A row is snoozed until your own time', async () => {
   await dialog.locator('.sf-sheet-actions').getByRole('button', { name: 'Snooze' }).click()
   await see(/^Snoozed: /)
 })
-await scene('⌥F is the second key for full screen, ⇧⌘G the previous match', async () => {
+await scene('F is the key for full screen, ⇧⌘G the previous match', async () => {
   await go('/?pr=14737')
   await see('Viewed, next step')
   await page.waitForTimeout(1500)
-  await page.keyboard.press('Alt+KeyF')
+  await page.keyboard.press('KeyF')
   await page.getByRole('button', { name: 'Leave full screen' }).click()
   await page.keyboard.press('Meta+KeyF')
   await page.keyboard.type('return')

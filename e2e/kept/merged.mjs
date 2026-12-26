@@ -40,7 +40,7 @@ await scene('The request that never went out says so', async () => {
 
 await scene('The ⋯ menu and the palette offer no review either', async () => {
   await page.getByRole('button', { name: 'More about this PR' }).click()
-  await see('Walkthrough page')
+  await see(/^Reload/)
   await asksNothing('the menu')
   await page.keyboard.press('Escape')
   await page.getByText('Open anything or run a command').first().click()

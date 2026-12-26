@@ -86,7 +86,7 @@
   --slow: 250ms ease;
 }
 
-/* Settings > This device: every part has its own text size. */
+/* Settings > Display and keys: every part has its own text size. */
 :root {
   --fs-all: 1;
   --fs-code: 1;

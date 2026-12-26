@@ -146,8 +146,6 @@ export interface VmStatus {
   checkedAt: string
 }
 
-export const fetchVmStatus = (fresh: boolean) => request<VmStatus>(`/api/vm/status${fresh ? '?fresh=1' : ''}`)
-
 export const fetchOrderLog = () => request<{ entries: OrderEntry[] }>('/api/order-log')
 
 export const saveOrderEntry = (entry: Partial<OrderEntry> & { id: string }) =>
@@ -236,10 +234,6 @@ export const stopWait = (ticket: string) => request<WaitsView>('/api/waits/stop'
 export const waitAgainFor = (ticket: string, days: number) => request<WaitsView>('/api/waits/again', { method: 'POST', ...json({ ticket, days }) })
 export const pingSupport = (ticket: string, text: string) => request<WaitsView>('/api/waits/ping', { method: 'POST', ...json({ ticket, text }) })
 export const checkWaitsNow = () => request<WaitsView>('/api/waits/check', { method: 'POST' })
-
-export const fetchDevtestMailbox = () => request<{ user: string; saved: boolean }>('/api/devtest-mailbox')
-
-export const saveDevtestMailbox = (change: { user?: string; appPassword?: string; clear?: boolean }) => request<{ user: string; saved: boolean }>('/api/devtest-mailbox', { method: 'PUT', ...json(change) })
 
 export const fetchQaCreators = () => request<QaSettings>('/api/qa-creators')
 
@@ -466,8 +460,6 @@ export const resetOrchestrator = (ticket: string) => request<OrchestratorView>(o
 const automationPath = (path: string, ticket: string) => `/api/automation${path}?ticket=${encodeURIComponent(ticket)}`
 
 export const saveBugHold = (ticket: string, bug: string, note: string | null) => request<AutomationView>(automationPath('/hold', ticket), { method: 'PUT', ...json({ bug, note }) })
-
-export const pollAutomation = (ticket: string) => request<AutomationView>(automationPath('/poll', ticket), { method: 'POST', ...json({}) })
 
 export const changeImprovement = (ticket: string, change: { id: string; ignored?: boolean; seen?: true; wait?: boolean }) => request<{ items: Improvement[] }>(automationPath('/improvements', ticket), { method: 'PUT', ...json(change) })
 

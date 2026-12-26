@@ -16,7 +16,6 @@ it('asks the lead again only every half hour while no machine has room or its ru
       started.push(slices.join())
       throw new Error('the machine does not answer')
     },
-    mayStart: async () => true,
     byItself: async () => true,
     room: async () => 9,
     noRoom: async () => undefined,
@@ -38,15 +37,13 @@ it('asks the lead again only every half hour while no machine has room or its ru
 
 const deps = (over: Partial<Parameters<typeof createNextSlices>[0]> = {}) => {
   const started: string[] = []
-  return { started, tick: createNextSlices({ items: async () => [item()], start: async (id, slices) => void started.push(`${id}:${slices.join()}`), mayStart: async () => true, byItself: async () => true, room: async () => 9, noRoom: async () => undefined, started: async () => undefined, clock: () => 0, ...over }) }
+  return { started, tick: createNextSlices({ items: async () => [item()], start: async (id, slices) => void started.push(`${id}:${slices.join()}`), byItself: async () => true, room: async () => 9, noRoom: async () => undefined, started: async () => undefined, clock: () => 0, ...over }) }
 }
 
-it('starts nothing over the daily cap or budget, or while no machine has room', async () => {
-  const capped = deps({ mayStart: async () => false })
-  await capped.tick()
+it('starts nothing while no machine has room', async () => {
   const full = deps({ room: async () => 0 })
   await full.tick()
-  expect([...capped.started, ...full.started]).toEqual([])
+  expect(full.started).toEqual([])
 })
 
 it('counts each build it starts as a run of Autopilot, and one that failed not', async () => {

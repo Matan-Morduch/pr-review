@@ -37,14 +37,14 @@ Round 3 changed how the app looks, not what it does. Every screen now follows on
 
 What you will notice first:
 
-- Text is a little smaller: 13 px instead of 14. Change it in Settings › This device › Everything; 110 % is close to the old size. Lines of a diff kept their height.
+- Text is a little smaller: 13 px instead of 14. Change it in Settings › Display and keys › Everything; 110 % is close to the old size. Lines of a diff kept their height.
 - "Merged" is green on the GitHub tab too, not purple.
 - Inbox rows show the time and the effort in two short lines beside the button.
 - In Settings, Done moved to the title line.
 - A sheet that had no button now has Done.
 - On a phone, a tap anywhere on a row with a link opens it.
 
-Where the app differs from the flow player on purpose: Autopilot and ⋯ are beside the title of an item, because real header lines are too long; the step head on the PR page stays; Pause all in Activity is not blue; the sidebar keeps its arrows and status marks.
+Where the app differs from the flow player on purpose: Autopilot and ⋯ are beside the title of an item, because real header lines are too long; the step head on the PR page stays; the sidebar keeps its arrows and status marks.
 
 **Pictures**, on homebox: `~/factory/ui-shots/pairs/` has before and after side by side for 128 page views, on your real data (`copy`) and on 40 projects (`scale`). Open menus, sheets and states are in `ui-shots/after/`. In the Settings pictures "Not saved: Failed to fetch" comes from the camera script, which blocks every write.
 
@@ -52,7 +52,7 @@ Where the app differs from the flow player on purpose: Autopilot and ⋯ are bes
 
 **An independent review** compared old and new on 29 pages, what each click hits included. It found six faults that round 3 had made, for example Inbox buttons cut off in a narrow window, and text sizes that no longer reached Claude's replies. All are fixed, most with a test.
 
-Small things left: when Autopilot is paused, Settings shows two blue buttons (Resume and Done); the find bar on a PR covers part of the state bar, as before.
+Small things left: the find bar on a PR covers part of the state bar, as before.
 
 ## Deploy
 
@@ -72,12 +72,11 @@ These things happen without a click from you:
 
 - **Pre-reviews can push to your PR branches.** For projects with Autopilot on, a fresh Claude session reads a PR once its checks are green. Its findings can go to the PR's own session as a fix, which pushes to that branch, at most twice. PRs that are ready today are left alone until their next commit.
 - **Unfinished work is never pushed.** When a machine stops answering, its work waits until it is back. You can also move it: another machine takes what is on GitHub, and what was not pushed is redone.
-- **Autopilot has a daily limit:** 60 runs and $40, counting only what it starts itself. At the limit it pauses and tells you in the Inbox. Both numbers are in Settings › General. If $40 is too low for your ten projects, raise it there.
 - **Your projects keep what runs by itself today**, with two changes. Hand-overs, new tickets and comments wait 10 minutes first, and messages go out only in your work hours (Sunday to Thursday, 9:00 to 18:00). A new fix after a failed check on demo needs your click.
 - **Every Claude run now has tool limits.** Read-only runs cannot push, merge or write to Linear and Slack.
 - **The improvement scan runs once a day** instead of every 2 hours.
 
-**Pause all** is in the sidebar, in Activity and in Settings. No new Claude run starts by itself while it is on. One thing goes on that uses no Claude: bringing closed features back. What you clicked goes on too: a build, a queued merge or a sent review.
+**Pause all** is in the sidebar. No new Claude run starts by itself while it is on. One thing goes on that uses no Claude: bringing closed features back. What you clicked goes on too: a build, a queued merge or a sent review.
 
 **What to expect in the first hour**, judged from the copy of your data:
 
@@ -148,7 +147,6 @@ Run it from the main checkout on your Mac. It backs up the data, builds the vers
 - Two flow checks (`wrong`, and `rest` in `e2e/kept`) failed once or twice on a busy machine and passed on every later run.
 - If you switch a project off in the few seconds a job is being prepared, that job still starts. You can stop it in Activity.
 - If `config.json`, `projects.json` or `machines.json` is damaged, some pages show an error. The Inbox says which file it is.
-- The hourly reading of alerts and of waiting threads does not count towards the daily limit.
 - Files you picked in New… are lost on a reload.
 
 ## Different from the design

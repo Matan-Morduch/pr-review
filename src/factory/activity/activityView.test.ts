@@ -187,7 +187,7 @@ describe('this week', () => {
     expect(lines[4].detail).toBe('1 of 9 checks found the bug still there · last week: nothing yet')
   })
   it('says why Autopilot stands still', () => {
-    expect([pauseText(null), pauseText({ paused: null, limit: null }), pauseText({ paused: 'x', limit: null }), pauseText({ paused: null, limit: { reached: 'budget' } })]).toEqual(['', 'Autopilot on', 'Autopilot paused', 'Autopilot paused: budget reached'])
+    expect([pauseText(null), pauseText({ paused: null }), pauseText({ paused: 'x' })]).toEqual(['', 'Autopilot on', 'Autopilot paused'])
   })
   it('CI of today', () => {
     const ci = ciToday([{ status: 'queued', updated_at: iso('10:00:00') }, { status: 'completed', run_started_at: iso('09:00:00'), updated_at: iso('09:30:00') }, { status: 'in_progress', run_started_at: iso('10:22:00'), updated_at: iso('10:22:00') }], 3, now)

@@ -32,12 +32,6 @@ export const SHORTCUTS = define({
   nextStep: { group: 'Review steps', title: 'Next step', text: 'Open the next step of the review order.', keys: combo('KeyJ') },
   prevStep: { group: 'Review steps', title: 'Previous step', text: 'Open the previous step of the review order.', keys: combo('KeyK') },
   fullScreen: { group: 'Review steps', title: 'Full screen', text: 'Hide everything above the review and keep the steps or files list with the current step or files, and leave again.', keys: combo('KeyF') },
-  fullScreenAlt: {
-    group: 'Review steps',
-    title: 'Full screen, second shortcut',
-    text: 'Same action. A shortcut with ⌘, ⌃ or ⌥ also works while you type in a comment.',
-    keys: combo('KeyF', { alt: true }),
-  },
   leaveFullScreen: { group: 'Review steps', title: 'Leave full screen', text: 'Only does something while in full screen.', keys: combo('Escape') },
   fullScreenNext: { group: 'Review steps', title: 'Next step in full screen', text: 'Only in full screen.', keys: combo('ArrowRight') },
   fullScreenPrev: { group: 'Review steps', title: 'Previous step in full screen', text: 'Only in full screen.', keys: combo('ArrowLeft') },
@@ -157,9 +151,7 @@ export const worksWhileTyping = (keys: Combo | null): boolean => keys !== null &
 
 const SHARED_ON_PURPOSE: [ShortcutId, ShortcutId][] = [
   ['commentLine', 'toggleConversations'],
-  ['fullScreen', 'fullScreenAlt'],
   ['fullScreen', 'leaveFullScreen'],
-  ['fullScreenAlt', 'leaveFullScreen'],
 ]
 
 // The Inbox and a pull request are never on screen together, so their keys cannot get in each other's way.

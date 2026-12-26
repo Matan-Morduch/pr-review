@@ -487,11 +487,7 @@ export const measureLines = ({ thisWeek, lastWeek }: WeekAnswer): MeasureLine[] 
   ]
 }
 
-export const pauseText = (autopilot: { paused: string | null; limit: { reached: 'cap' | 'budget' } | null } | null): string => {
-  if (!autopilot) return ''
-  if (autopilot.paused !== null) return 'Autopilot paused'
-  return autopilot.limit ? `Autopilot paused: ${autopilot.limit.reached === 'cap' ? 'daily cap' : 'budget'} reached` : 'Autopilot on'
-}
+export const pauseText = (autopilot: { paused: string | null } | null): string => (!autopilot ? '' : autopilot.paused !== null ? 'Autopilot paused' : 'Autopilot on')
 
 export interface CiToday {
   waiting: number

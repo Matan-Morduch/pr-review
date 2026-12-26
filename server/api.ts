@@ -7,7 +7,7 @@ import { prepareWith } from './prepareNext.ts'
 import { prepareReview } from './prepareReview.ts'
 import { pickSession } from '../src/review/sessionPick.ts'
 import { placeLandedCommits } from './landedCommits.ts'
-import { isPaused, limitToday, noteRun } from './autopilot.ts'
+import { isPaused, noteRun } from './autopilot.ts'
 import { mayPlace, withOrderUndone } from '../src/review/orderUndo.ts'
 import { itemsRoute } from './items.ts'
 import { autopilotRoute } from './autopilotRun.ts'
@@ -17,7 +17,7 @@ import { turnIntoIdea } from './turnIntoIdea.ts'
 import { openStream } from './stream.ts'
 import { connections } from './topics.ts'
 import './watchers.ts'
-import './reopen.ts'
+import { answerReopen } from './reopen.ts'
 import './fixProgress.ts'
 import { movesRoute, readyToResume } from './moves.ts'
 import { afterUpdate, isUpdateFollowUp, readPrWith, updateFollowUp, updatesRoute } from './updates.ts'
@@ -57,7 +57,7 @@ import { changeImprovement, listImprovements } from './improvements.ts'
 import { browserMayStart, withReadyRule } from '../src/lib/runPolicy.ts'
 import { activeRuns, broadcastQueued, currentRun, fromBrowser, isValidRunRequest, type OnFinish, REMOTE_PATH, resumeKeptRuns, runningKeys, type RunRequest, startRun, stopRun, subscribe, UUID } from './claude.ts'
 import { endOf, stateFromGithub } from '../src/factory/prOver.ts'
-import { addProject, currentFingerprint, hubNow, loadHub, orderProjects, devtestMailboxView, publicConfig, qaSettings, removeProject, saveDevtestMailbox, saveLinearKey, saveQaCreators, shownHub } from './hub.ts'
+import { addProject, currentFingerprint, hubNow, loadHub, orderProjects, publicConfig, qaSettings, removeProject, saveLinearKey, saveQaCreators, shownHub } from './hub.ts'
 import { loadDesk, markDesk } from './desk.ts'
 import { loadFavorites, saveFavorites } from './favorites.ts'
 import { loadNames, saveNames } from './names.ts'
@@ -78,7 +78,7 @@ import { addMachine, hostOfPr, listMachines, machineById, machineLoads, machineO
 import { afterHandoff, afterOrchestrator, answerQuestion, isHandoffFollowUp, isOrchestratorFollowUp, listFromPr, relayOrchestratorAnswer, sendFromPr, orchestratorAction,
   sendOrchestratorHandoff, loadOrchestrator, orchestratorKey, requireTicket, runKeyOf, resetOrchestrator, runOrchestrator, stopOrchestrator } from './orchestrator.ts'
 import { afterRollout, automationNotices, dismissNotice, hideRollouts, isRolloutFollowUp, loadAutomation, pollNow, recheckRollouts, saveAutomationSettings, saveHold } from './automation.ts'
-import { linearPeople, linearStates, loadBugDetail, loadBugFile, moveProjectTicket } from './hub.ts'
+import { linearPeople, loadBugDetail, loadBugFile, moveProjectTicket } from './hub.ts'
 import { orchestratorRuleFor, withOrchestratorRule } from '../src/hub/orchestrator.ts'
 import { sessionRefs } from '../src/factory/stackUpdate.ts'
 import { planOfProject, startSessionWith, startStackUpdate } from './restack.ts'
@@ -92,7 +92,7 @@ import './buildReview.ts'
 import { afterWaits, checkWaits, endWait, isWaitFollowUp, keepWaiting, listWaits, sendPing, startWaiting } from './waits.ts'
 import { placeWork } from './place.ts'
 import { trackPr, trackView } from './trackPr.ts'
-import { addWorkFile, adoptFixTicket, promoteTask, afterAlerts, afterWork, unqueueMessage, startFreshLead, findLead, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
+import { addWorkFile, promoteTask, afterAlerts, afterWork, unqueueMessage, startFreshLead, findLead, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
 import { runTaskCommand } from './workCommand.ts'
 import { prForkPrompt } from '../src/work/prompts.ts'
 import { placePrSession, sessionDeps, startPrSession } from './prSession.ts'
@@ -653,7 +653,7 @@ const FIRST_WAIT_S = 30 * 60
 const landed = () =>
   placeLandedCommits({
     file: path.join(DATA_DIR, 'placed-heads.json'),
-    isStopped: async () => (await isPaused()) || (await limitToday()) !== null,
+    isStopped: isPaused,
     openPrs: async () => {
       const { projects } = await loadHub(false)
       if (projects.some((project) => project.error) && process.uptime() < FIRST_WAIT_S) return null
@@ -741,6 +741,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/item/to-idea' && req.method === 'POST') return remote(turnIntoIdea(await requireJson(req)))
   if (url.pathname === '/item/build' && req.method === 'POST') return remote(buildSlices(await requireJson(req)))
   if (url.pathname === '/item/plan-review' && req.method === 'POST') return remote(changePlanReview(await requireJson(req)))
+  if (url.pathname === '/reopened/answer' && req.method === 'POST') return remote(answerReopen(await requireJson(req)))
   if (url.pathname === '/item/mark' && req.method === 'POST') return markItem(await requireJson(req))
   if (url.pathname === '/costs') return costsRoute(req.method ?? 'GET')
   if (url.pathname === '/events/measures') return withReviewNumbers(await eventsRoute(req.method ?? 'GET', url, () => requireJson(req)))
@@ -836,7 +837,6 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/devtest-questions' && req.method === 'POST') return remote(markDevtestQuestions(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))
   if (url.pathname === '/jobs/dismiss-bug' && req.method === 'POST') return dismissBug(requireTicket(url.searchParams.get('ticket')), await requireJson(req))
   if (url.pathname === '/jobs/stop' && req.method === 'POST') return stopJob(requireTicket(url.searchParams.get('ticket')), await requireJson(req))
-  if (url.pathname === '/automation/linear-states' && req.method === 'GET') return remote(linearStates(requireTicket(url.searchParams.get('ticket'))).then((states) => ({ states })))
   if (url.pathname === '/orchestrator' && req.method === 'GET') return loadOrchestrator(requireTicket(url.searchParams.get('ticket')))
   if (url.pathname === '/orchestrator/run' && req.method === 'POST') return remote(runOrchestrator(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))
   if (url.pathname === '/orchestrator/from-pr' && req.method === 'GET') return listFromPr(requireTicket(url.searchParams.get('ticket')))
@@ -885,7 +885,6 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     return stopExplain(requireRef(url), kindOf(url))
   }
   if (url.pathname === '/work' && req.method === 'GET') return listWork(url.searchParams.get('all') === '1')
-  if (url.pathname === '/work/adopt-fix' && req.method === 'POST') return remote(adoptFixTicket(url.searchParams.get('id') ?? ''))
   if (url.pathname === '/work' && req.method === 'POST') return remote(createWork(await requireJson(req)))
   if (url.pathname === '/work/item' && req.method === 'GET') return loadWork(url.searchParams.get('id') ?? '')
   if (url.pathname === '/work/item' && req.method === 'PUT') return updateWork(url.searchParams.get('id') ?? '', await requireJson(req))
@@ -952,8 +951,6 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/waits/again' && req.method === 'POST') return keepWaiting(await requireJson(req))
   if (url.pathname === '/waits/ping' && req.method === 'POST') return sendPing(await requireJson(req))
   if (url.pathname === '/waits/check' && req.method === 'POST') return checkWaits().then(() => listWaits())
-  if (url.pathname === '/devtest-mailbox' && req.method === 'GET') return devtestMailboxView()
-  if (url.pathname === '/devtest-mailbox' && req.method === 'PUT') return saveDevtestMailbox(await requireJson(req))
   if (url.pathname === '/qa-creators' && req.method === 'GET') return qaSettings()
   if (url.pathname === '/qa-creators' && req.method === 'PUT') return saveQaCreators(await requireJson(req))
   if (url.pathname === '/config' && req.method === 'GET') return publicConfig()
