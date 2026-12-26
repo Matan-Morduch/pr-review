@@ -65,4 +65,20 @@ await scene('The chat is under the page, and can be typed in', async () => {
   await pressable(page.getByRole('button', { name: 'Send', exact: true }))
   await fits('main')
 })
+await scene('A link to a part of Settings lands on that part, also when the parts above it load later', async () => {
+  for (const part of ['machines', 'slack']) {
+    await go(`/?at=settings&section=${part}`)
+    await page.waitForFunction((id) => {
+      const [top, bar] = [document.getElementById(id)?.getBoundingClientRect().top, document.querySelector('.sf-main').getBoundingClientRect().top]
+      return top !== undefined && Math.abs(top - bar) < 2
+    }, `settings-${part}`, { timeout: 5000 })
+  }
+  await see('Watch for alerts')
+  await page.waitForTimeout(500)
+  // Whoever scrolls keeps the place.
+  await page.locator('.sf-main').dispatchEvent('wheel')
+  await page.locator('.sf-main').evaluate((main) => main.scrollTo(0, 0))
+  await page.waitForTimeout(300)
+  if ((await page.locator('.sf-main').evaluate((main) => main.scrollTop)) !== 0) throw new Error('the page moved by itself')
+})
 await finish()
