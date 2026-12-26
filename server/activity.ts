@@ -295,7 +295,7 @@ const loadWatching = async () => {
   const checks = states.flatMap(({ ticket, settings, done }) =>
     DAILY.flatMap(({ kind, hours, needsChannel }): DailyRow[] => {
       const run = last(ticket, kind)
-      const on = !done && settings.auto && (!needsChannel || settings.slackChannel !== null)
+      const on = !done && settings.auto && (!needsChannel || settings.readChannels.length > 0)
       if ((kind !== 'spec-sync' && kind !== 'improvements') || (!on && !run)) return []
       return [{ kind, ticket, hours, lastAt: run?.startedAt ?? daily[ticket]?.[kind] ?? null, said: run ? jobSummary(run) : '', on }]
     }),

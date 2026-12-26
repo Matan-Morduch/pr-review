@@ -14,6 +14,7 @@ import type { Improvement } from './hub/improvements'
 import type { FutureIdea } from './work/futureIdeas'
 import type { AlertEntry, StepName, WorkItem, WorkKind } from './work/work'
 import type { Job, JobRequest } from './hub/jobs'
+import type { AlertChannels, AlertFrom } from './hub/alertChannels'
 import type { SlackChannelsView } from './hub/slackChannels'
 import type { AutomationView, ProjectSettings, ServerNotice } from './hub/automation'
 import type { BuilderFinding } from './lib/builderCheck'
@@ -494,7 +495,7 @@ export const fetchPeople = () => request<{ people: string[] }>('/api/automation/
 
 export const fetchSlackChannels = () => request<SlackChannelsView>('/api/automation/slack-channels')
 
-export const loadSlackChannels = (ticket: string) => request<SlackChannelsView>(automationPath('/slack-channels', ticket), { method: 'POST', ...json({}) })
+export const loadSlackChannels = (ticket: string | null) => request<SlackChannelsView>(ticket === null ? '/api/automation/slack-channels' : automationPath('/slack-channels', ticket), { method: 'POST', ...json({}) })
 
 export interface JobView extends Job {
   title: string
@@ -551,6 +552,7 @@ export interface WorkView extends WorkItem {
   teamMachineName: string | null
   warning: string | null
   sessionsOpening?: string[]
+  alertFrom?: AlertFrom
 }
 
 export interface OpenTicket {
@@ -569,6 +571,7 @@ export interface AlertsView {
   loading: boolean
   machineName: string
   warning: string | null
+  channels: AlertChannels
 }
 
 const workPath = (route: string, id: string) => `/api/work${route}?id=${encodeURIComponent(id)}`

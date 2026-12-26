@@ -313,7 +313,7 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
               ticket={ticket}
               ticketStates={ticketStates}
               jobs={jobs}
-              channel={view?.settings.slackChannel ?? null}
+              channel={view?.settings.readChannels.join(', ') || null}
               ask={ask}
               asked={asked}
               onStop={(id) => stopJob(ticket, id).then((answer) => setJobs(answer.jobs))}
@@ -567,7 +567,7 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
               {ACTIONS.map((action) => {
                 const running = asked(action.kind, ticket)
                 const last = projectJobs.findLast((job) => job.kind === action.kind && job.subject === ticket && job.state !== 'queued' && job.state !== 'running') ?? null
-                const blocked = action.needsChannel && !view?.settings.slackChannel ? 'Set the Slack channel below first' : null
+                const blocked = action.needsChannel && !view?.settings.readChannels.length ? 'Choose the channels to read in Settings, Projects first' : null
                 return (
                   <div className={action.primary ? 'action-tile action-tile-main' : 'action-tile'} key={action.kind}>
                     <div className="action-name">{action.label}</div>
@@ -789,13 +789,13 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
                 </label>
                 <div className="opt-row">
                   <span className="opt-text">
-                    <span className="opt-name">Slack channel</span>
+                    <span className="opt-name">Ask product in</span>
                     <span className={channels?.error && !channels.loading ? 'opt-note action-last-problem' : 'opt-note'}>
                       {channels?.error && !channels.loading
                         ? channels.error
                         : channels?.loading
                           ? 'Claude is reading the channel list from Slack, about a minute…'
-                          : `Where the project is discussed. Used for the spec comparison, improvement requests and questions.${channels && channels.channels.length > 0 ? ` ${channels.channels.length} channels to choose from.` : ''}`}
+                          : `The one channel for questions to product. Choose the channels Claude reads in Settings, Projects.${channels && channels.channels.length > 0 ? ` ${channels.channels.length} channels to choose from.` : ''}`}
                     </span>
                   </span>
                   <span className="automation-channel">
@@ -805,7 +805,7 @@ export const AutomationPanel = ({ ticket, prs, teamPrs, ticketStates = {} }: { t
                       onChange={(event) => setDraft({ ...settings, slackChannel: event.target.value || null })}
                       placeholder={channels && channels.channels.length > 0 ? 'Type to search' : '#channel-name'}
                       spellCheck={false}
-                      aria-label="Slack channel"
+                      aria-label="Ask product in"
                     />
                     <datalist id={`slack-channels-${ticket}`}>
                       {(channels?.channels ?? []).map((name) => (
