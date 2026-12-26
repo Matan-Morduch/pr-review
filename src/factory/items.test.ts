@@ -251,16 +251,19 @@ describe('verify and close', () => {
     expect(found.next).toMatchObject({ text: 'Next: you, finish the review of S2 #2 · blocks 1', sub: expect.stringContaining('+1 more for you') })
   })
 
-  test('a finished parent ticket is finished, and an open bug brings it back to Verify', () => {
+  test('a finished parent ticket is finished, and a bug found after you closed it does not open it', () => {
     const done = { ...project([merged(1, 500)]), tickets: [ticket('AB-1', { stateType: 'completed', state: 'Done' })] }
     expect(item({ projects: [done] })).toMatchObject({ stage: 'done', group: 'finished', next: { text: 'Closed', sub: 'AB-1 is Done' } })
-    const reopened = { ...done, tickets: [...done.tickets, ticket('AB-9', { bug: true, state: 'Todo', stateType: 'unstarted' })] }
-    const found = item({ projects: [reopened], marks: { archived: { 'feature:AB-1': ago(70) }, holds: {}, handed: {}, ticks: {}, outcomes: {} }, automation: { 'AB-1': facts() } })
-    expect(found).toMatchObject({ stage: 'verify', group: 'active' })
-    expect(found.next.sub).toContain('reopened by a new bug')
-    const since = (createdAt: string) => item({ projects: [{ ...reopened, tickets: reopened.tickets.map((entry) => ({ ...entry, createdAt })) }], marks: { archived: { 'feature:AB-1': ago(70) }, holds: {}, handed: {}, ticks: {}, outcomes: {} }, automation: { 'AB-1': facts() } })
-    expect(since(ago(60)).next.sub).toContain('reopened by a new bug')
-    expect(since(ago(90))).toMatchObject({ group: 'archived', next: { text: 'Closed' } })
+    const withBug = (createdAt: string | null, completedAt: string | null, over: Partial<HubProject> = {}) => ({ ...done, tickets: [ticket('AB-1', { stateType: 'completed', state: 'Done', completedAt }), ticket('AB-9', { bug: true, state: 'Todo', stateType: 'unstarted', createdAt })], ...over })
+    const archived = { archived: { 'feature:AB-1': ago(70) }, holds: {}, handed: {}, ticks: {}, outcomes: {} }
+    for (const createdAt of [null, ago(60), ago(90)]) expect(item({ projects: [withBug(createdAt, ago(70))], marks: archived, automation: { 'AB-1': facts() } })).toMatchObject({ group: 'archived', next: { text: 'Closed' } })
+    const group = (project: HubProject) => item({ projects: [project], automation: { 'AB-1': facts() } }).group
+    expect(group(withBug(ago(60), ago(70)))).toBe('finished')
+    // Open when the ticket was finished: the feature never was over. Without the times it stays as it was.
+    expect(group(withBug(ago(90), ago(70)))).toBe('active')
+    expect(group(withBug(ago(60), null))).toBe('active')
+    // You chose Reopen.
+    expect(group(withBug(ago(60), ago(70), { reopened: true }))).toBe('active')
   })
 
   test('archived is one group, and a hold quiets the item', () => {

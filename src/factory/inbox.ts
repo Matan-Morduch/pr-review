@@ -44,7 +44,8 @@ const WHY: Record<InboxRule, [here: string, leaves: string]> = {
   'update-stopped': ['updating the stack stopped on a conflict', 'the conflict is resolved'],
   'changes-requested': ['a teammate asked for changes, which blocks the merge', 'they approve or dismiss their review'],
   'wait-over': ['something you waited for happened, or took too long', 'you stop waiting or wait again'],
-  reopened: ['a bug was linked to a closed feature, so it went back to Verify', 'you start on the bug, or close the feature again'],
+  'reopen-ask': ['something was found on a feature you closed, and it stays closed until you decide', 'you choose Reopen or Ignore, or the bug is closed'],
+  reopened: ['a feature you closed was opened again for a bug, so it is in Verify', 'you start on the bug, or close the feature again'],
   machine: ['the app cannot work on this machine', 'the machine answers again'],
   timer: ['a watchdog counts missed ticks', 'the timer ticks again'],
   unreachable: ['the app could not read this, so the Inbox may miss things', 'it can be read again'],
@@ -185,10 +186,10 @@ export const idsOfFacts = (facts: Pick<InboxFacts, 'projects' | 'work' | 'bugs' 
     improvements: Object.entries(facts.improvements).flatMap(([project, items]) => items.map((item) => ({ project, id: item.id }))),
   })
 
-type PlaceFacts = Pick<InboxFacts, 'projects' | 'work' | 'bugs' | 'reopened' | 'families' | 'prTickets'>
+type PlaceFacts = Pick<InboxFacts, 'projects' | 'work' | 'bugs' | 'reopened' | 'reopenAsks' | 'families' | 'prTickets'>
 
 export const moreTicketsOf = (facts: PlaceFacts): MoreTickets => ({
-  features: [...facts.work.flatMap((item) => (item.kind === 'ticket' && item.ticket ? [{ ticket: item.ticket, title: titleOf(item) }] : [])), ...(facts.reopened ?? [])],
+  features: [...facts.work.flatMap((item) => (item.kind === 'ticket' && item.ticket ? [{ ticket: item.ticket, title: titleOf(item) }] : [])), ...(facts.reopened ?? []), ...(facts.reopenAsks ?? [])],
   tickets: [
     ...facts.bugs.map((bug) => ({ ticket: bug.ticket, title: bug.title, project: bug.project })),
     ...facts.work.flatMap((item) => {
@@ -602,11 +603,13 @@ const reopenedNow = (facts: InboxFacts) => (facts.reopened ?? []).filter((item) 
 
 const newBugRows = (context: Context, taken: ReadonlySet<string>): InboxRow[] => {
   const { facts, ids } = context
+  // The row that asks about the closed feature speaks for these, and so does your Ignore.
+  const spokenFor = new Set([...(facts.reopenAsks ?? []).flatMap((asked) => asked.by), ...(facts.ignoredBugs ?? [])])
   const first = new Map<string, InboxFacts['bugs'][number]>()
   for (const bug of facts.bugs) if (bug.isNew && (!first.has(bug.ticket) || ids.items.get(ids.ofTicket(bug.ticket))?.project === bug.project)) first.set(bug.ticket, bug)
   return [...first.values()].flatMap((bug): InboxRow[] => {
     const item = ids.ofTicket(bug.ticket)
-    if (taken.has(item) || reopenedNow(facts).some((feature) => feature.by === bug.ticket)) return []
+    if (taken.has(item) || spokenFor.has(bug.ticket) || reopenedNow(facts).some((feature) => feature.by === bug.ticket)) return []
     const mine = facts.jobs.filter((job) => isBugJob(job) && laneOf(job) === bug.ticket)
     const working = mine.findLast((job) => job.state === 'queued' || job.state === 'running')
     const finding = mine.findLast((job) => job.kind === 'investigate' && job.state === 'done' && job.result !== null)
@@ -746,17 +749,21 @@ const laterSteps = (context: Context): InboxRow[] => {
       rowOf({ key: `rule:${rule.id}`, item: `rule:${rule.id}`, rule: 'make-a-rule', bucket: 'new', what: 'Make it a rule?', subject: '', name: rule.wish, detail: `You asked ${rule.times} times for "${rule.wish}" · ${rule.prs.map((number) => `#${number}`).join(', ')}`, since: rule.at, primary: rule.yes, secondary: [rule.no], signature: rule.id }),
     ),
     ...reopenedNow(facts).map((item) => rowOf({ key: `reopened:${item.ticket}:${item.by}`, item: context.ids.ofTicket(item.ticket), project: item.ticket, rule: 'reopened', bucket: 'blocked', what: 'Reopened', subject: item.title || item.ticket, name: item.title, detail: item.detail, since: item.at, tone: 'stopped', primary: open('Open', `?item=${encodeURIComponent(featureId(item.ticket))}`), signature: item.by })),
+    ...(facts.reopenAsks ?? []).map((asked) => {
+      const answer = (label: string, what: string) => ask(label, 'POST', '/api/reopened/answer', { ticket: asked.ticket, by: asked.by, answer: what })
+      return rowOf({ key: `reopen-ask:${asked.ticket}`, item: context.ids.ofTicket(asked.ticket), project: asked.ticket, rule: 'reopen-ask', bucket: 'blocked', what: asked.check ? 'Production check found something' : 'New bug on a closed feature', subject: asked.title || asked.ticket, name: asked.title, detail: asked.detail, since: asked.at, effort: '~1 min', primary: answer('Reopen', 'reopen'), secondary: [answer('Ignore', 'ignore'), open('Open', asked.check ? `?agent=${encodeURIComponent(asked.check)}` : `?item=${encodeURIComponent(`bug:${asked.by[0]}`)}`)], signature: asked.by.join() })
+    }),
   ]
 }
 
 /* ---------- all of it ---------- */
 
 // Work you parked with a Wait is quiet until the answer comes, except what has already stopped.
-const SPEAKS_WHILE_WAITING = new Set<InboxRule>(['merge-stopped', 'session', 'wait-over', 'machine', 'timer', 'unreachable', 'budget', 'reopened'])
+const SPEAKS_WHILE_WAITING = new Set<InboxRule>(['merge-stopped', 'session', 'wait-over', 'machine', 'timer', 'unreachable', 'budget', 'reopened', 'reopen-ask'])
 
 const age = (row: InboxRow) => (row.since ? Date.parse(row.since) : Number.MAX_SAFE_INTEGER)
 // Rows that hold up as much as each other go in the order the rule lists them, so a week-old failed run never sits above a question from today.
-const RULE_ORDER: readonly InboxRule[] = ['machine', 'timer', 'unreachable', 'merge-stopped', 'merge-waits', 'changed', 'question', 'replies', 'update-stopped', 'decision', 'session', 'proposal', 'budget', 'alert', 'review', 'changes-requested', 'wait-over', 'failed-check', 'reopened', 'failed-step']
+const RULE_ORDER: readonly InboxRule[] = ['machine', 'timer', 'unreachable', 'merge-stopped', 'merge-waits', 'changed', 'question', 'replies', 'update-stopped', 'decision', 'session', 'proposal', 'budget', 'alert', 'review', 'changes-requested', 'wait-over', 'failed-check', 'reopen-ask', 'reopened', 'failed-step']
 const rank = (row: InboxRow) => (RULE_ORDER.includes(row.rule) ? RULE_ORDER.indexOf(row.rule) : RULE_ORDER.length)
 const mostBlockingFirst = (left: InboxRow, right: InboxRow) => right.blocks - left.blocks || rank(left) - rank(right) || age(left) - age(right) || left.key.localeCompare(right.key)
 

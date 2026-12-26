@@ -77,6 +77,7 @@ export interface HubTicket {
   creator?: string | null
   creatorId?: string | null
   createdAt?: string | null
+  completedAt?: string | null
   parent?: string | null
 }
 

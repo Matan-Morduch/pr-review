@@ -16,12 +16,14 @@ export const doneTickets = (items: readonly Pick<WorkItemView, 'ticket' | 'group
   return new Set(items.flatMap((item) => (item.ticket && isItemDone(item) && !open.has(item.ticket) ? [item.ticket] : [])))
 }
 
-// What is left of a done item: its waits, questions, asks and alerts go; a report of a run you can still read stays as a quiet note, and "Reopened" is about a done item coming back.
-const STAYS: ReadonlySet<InboxRule> = new Set(['reopened', 'report'])
+// What is left of a done item: its waits, questions, asks and alerts go; a report of a run you can still read stays as a quiet note.
+const QUIET: ReadonlySet<InboxRule> = new Set(['report'])
+// These are about a done item coming back.
+const STAYS: ReadonlySet<InboxRule> = new Set(['reopened', 'reopen-ask'])
 
 export const afterDone =
   (done: ReadonlySet<string>) =>
   <Row extends { item: string; rule: InboxRule; bucket: InboxBucket }>(row: Row): Row[] => {
-    if (!done.has(row.item) || row.rule === 'reopened') return [row]
-    return STAYS.has(row.rule) ? [{ ...row, bucket: 'new' }] : []
+    if (!done.has(row.item) || STAYS.has(row.rule)) return [row]
+    return QUIET.has(row.rule) ? [{ ...row, bucket: 'new' }] : []
   }
