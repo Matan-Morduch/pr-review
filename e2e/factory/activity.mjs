@@ -180,6 +180,7 @@ await scene('Machines: the Claude sessions of a machine unfold, and an app sessi
   assert.equal(page.url(), before, 'copying does not open the session page')
   await sessions.getByRole('link', { name: /#14737/ }).click()
   await page.waitForURL(/pr=anchor-g%2Fmono%2314737/)
+  await page.getByRole('heading', { name: /Ad-hoc return flow/ }).waitFor()
   await page.goBack()
   await see('Weekly notes', page.getByRole('list', { name: 'Claude sessions on dev-vm' }))
 })

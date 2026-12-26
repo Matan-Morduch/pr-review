@@ -24,14 +24,14 @@ export const WaitRow = ({ wait, name, place, href = itemLink(featureId(wait.tick
           </PlaceLine>
         }
         actions={
-          <>
+          <span className="sf-inbox-extra">
             {wait.thread && (
               <LinkBtn href={wait.thread} external look="ghost">
                 Thread
               </LinkBtn>
             )}
             <Btn onClick={() => setRemind(true)}>Send a reminder…</Btn>
-          </>
+          </span>
         }
       />
       {remind && <ReminderSheet wait={wait} run={run} onClose={() => setRemind(false)} />}
