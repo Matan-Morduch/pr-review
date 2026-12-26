@@ -21,6 +21,7 @@ const SECTIONS: [string, string, string][] = [
   ['review', 'Review', 'fold never skip rules imports builders types'],
   ['device', 'Display', 'text size comment width this device'],
   ['menu-bar', 'Mac menu bar', 'notifications'],
+  ['how-to-use', 'How to use', 'help guide video start'],
   ['keyboard', 'Keys', 'keyboard shortcuts'],
 ]
 

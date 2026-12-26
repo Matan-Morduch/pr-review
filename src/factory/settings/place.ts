@@ -11,7 +11,7 @@ const PAGES = [
   { id: 'connections', name: 'Connections', parts: ['integrations', 'slack', 'machines'] },
   { id: 'review', name: 'Review', parts: ['folding'] },
   { id: 'display', name: 'Display and keys', parts: ['device', 'menu-bar', 'keyboard'] },
-  { id: 'help', name: 'How to use', parts: [] },
+  { id: 'help', name: 'How to use', parts: ['how-to-use'] },
 ] as const satisfies readonly SettingsPageInfo[]
 
 export type PartId = (typeof PAGES)[number]['parts'][number]

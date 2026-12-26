@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react'
 import { AutopilotLevel, MessageHours, OwnLevels } from './AutopilotSettings'
 import { Device } from './Device'
+import { HowToUse } from './HowToUse'
 import { Integrations } from './Integrations'
 import { Keyboard } from './Keyboard'
 import { Machines } from './Machines'
@@ -28,4 +29,5 @@ export const PARTS: Record<PartId, SettingsPart> = {
   device: { part: Device, own: true },
   'menu-bar': { part: MacMenuBar },
   keyboard: { part: Keyboard },
+  'how-to-use': { part: HowToUse },
 }

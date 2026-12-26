@@ -23,7 +23,7 @@ export interface AutopilotStatus {
   all: ChosenPolicy & { header: string }
   // Work that belongs to no project, like an alert.
   standalone: ChosenPolicy & { header: string }
-  project: (ChosenPolicy & { ticket: string; header: string; dropped: Partial<Record<ActionId, { at: string; why: string }>>; unanswered?: ActionId[]; records: Partial<Record<ActionId, RowRecord | null>> }) | null
+  project: (ChosenPolicy & { ticket: string; header: string; dropped: Partial<Record<ActionId, { at: string; why: string }>>; records: Partial<Record<ActionId, RowRecord | null>> }) | null
   // Only without a project: how many follow the choice, and the ones that do not.
   following?: number
   own?: { project: string; header: string }[]

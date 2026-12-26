@@ -7,7 +7,7 @@ const at = (section: string) => {
   return [page.name, part]
 }
 
-it('has four pages until something is written for How to use', () => expect(SHOWN_PAGES.map((page) => page.name)).toEqual(['Autopilot', 'Connections', 'Review', 'Display and keys']))
+it('has five pages', () => expect(SHOWN_PAGES.map((page) => page.name)).toEqual(['Autopilot', 'Connections', 'Review', 'Display and keys', 'How to use']))
 
 it('opens the right page for every old link', () => {
   expect(at('general')).toEqual(['Autopilot', null])
@@ -16,6 +16,7 @@ it('opens the right page for every old link', () => {
   expect(at('machines')).toEqual(['Connections', 'machines'])
   expect(at('device')).toEqual(['Display and keys', null])
   expect(at('keyboard')).toEqual(['Display and keys', 'keyboard'])
+  expect(at('how-to-use')).toEqual(['How to use', null])
   expect(at('something-else')).toEqual(['Autopilot', null])
   expect(routeOf('?at=settings&section=projects')).toEqual({ at: 'work', view: 'projects' })
   expect(routeOf('?at=settings&section=inbox')).toEqual({ at: 'inbox' })

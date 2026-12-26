@@ -34,9 +34,9 @@ const change = (work: (store: OrderRulesStore) => OrderRulesStore | Promise<Orde
 export const rulesText = async (): Promise<string> => textOf((await read()).rules, (await original('rules')).text)
 export const typesFirstText = async (): Promise<string> => textOf((await read()).typesFirst, (await original('typesFirst')).text)
 
-// What every order is sent: the rules in use, with the tag corrections the owner did not leave out.
-export const skillForOrder = async (): Promise<string> => {
-  const [store, text, listed] = await Promise.all([read(), rulesText(), listedCorrections()])
+// What every order is sent: the rules in use (or the ones given, for a try), with the tag corrections the owner did not leave out.
+export const skillForOrder = async (rules?: string): Promise<string> => {
+  const [store, text, listed] = await Promise.all([read(), rules ?? rulesText(), listedCorrections()])
   return withCorrections(text, usedCorrections(listed, store.leftOut))
 }
 

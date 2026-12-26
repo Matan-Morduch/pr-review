@@ -88,7 +88,7 @@ await scene('⌥↑ and ⌥↓ move a pinned item, and the focus stays on it', a
 })
 await scene('Settings is one page with a section list', async () => {
   await page.getByRole('navigation', { name: 'Places' }).getByRole('link', { name: 'Settings' }).click()
-  await until('the sections', () => page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link').allInnerTexts(), ['Autopilot', 'Connections', 'Review', 'Display and keys'])
+  await until('the sections', () => page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link').allInnerTexts(), ['Autopilot', 'Connections', 'Review', 'Display and keys', 'How to use'])
   await until('the first device brought its settings', async () => (await api('/settings')).importedAt !== null, true)
 })
 await scene('Autopilot: one choice for all projects, with a preview before it is saved', async () => {
