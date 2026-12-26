@@ -381,7 +381,7 @@ const open = (facts: PrFacts): Candidate[] => {
   add(facts.openParent && !queued, () => ({
     id: 'waiting-parent',
     label: 'Waiting on parent',
-    sub: facts.approval === 'current' ? 'It merges after its parent' : 'You can still review',
+    sub: facts.approval === 'current' ? 'Approved · it merges after its parent' : 'You can still review',
     shape: 'waiting',
     primary: { id: 'open-parent', label: `Open #${facts.openParent}` },
     side: facts.approval === 'current' && facts.mine && !facts.preview ? [{ id: 'merge', label: 'Merge when ready' }] : [],
