@@ -13,6 +13,8 @@ export interface NoticeAction {
   label: string
   hint?: string
   look?: 'primary' | 'ghost'
+  // What it starts shows on the page, so the list closes once it did.
+  leaves?: true
   run: () => unknown
 }
 
@@ -66,10 +68,10 @@ const useOwnHeight = () => {
 // These show something else on the page, so the list gets out of the way. After any other button it stays and shows what came of the click.
 const GOES_ELSEWHERE: ReadonlySet<PrActionId> = new Set(['open-log', 'tell-claude', 'show-conflict', 'reorder', 'answer', 'read-replies', 'open-requests', 'review-changes', 'watch', 'pick-session', 'order', 'next-step', 'open-parent', 'open-next', 'open-project'])
 
-const NoticeButtons = ({ notice, leads = false }: { notice: Notice; leads?: boolean }) => (
+const NoticeButtons = ({ notice, leads = false, onLeave }: { notice: Notice; leads?: boolean; onLeave: () => void }) => (
   <>
     {(notice.actions ?? []).map((action) => (
-      <Btn key={action.label} look={leads ? action.look : action.look === 'primary' ? undefined : action.look} onClick={action.run} title={action.hint}>
+      <Btn key={action.label} look={leads ? action.look : action.look === 'primary' ? undefined : action.look} onClick={() => (action.leaves ? Promise.resolve(action.run()).then(onLeave) : action.run())} title={action.hint}>
         {action.label}
       </Btn>
     ))}
@@ -154,7 +156,7 @@ export const StateBar = ({ state, notices, progress, onAction, open, onOpen, dis
             </span>
           )}
           {toggle}
-          {lead?.notice && <NoticeButtons notice={lead.notice} leads />}
+          {lead?.notice && <NoticeButtons notice={lead.notice} leads onLeave={() => onOpen(false)} />}
           {lead?.state?.side.map((action) => (
             <Btn key={action.id} look={action.id === 'reorder' ? 'ghost' : 'plain'} onClick={() => onAction(action.id)} title={action.hint} disabled={disabled}>
               {action.label}
@@ -184,7 +186,7 @@ export const StateBar = ({ state, notices, progress, onAction, open, onOpen, dis
             ))}
             {otherNotices.map((notice) => (
               <Line key={notice.id} tone={TONE[notice.shape]} label={notice.label} sub={notice.sub} below={notice.body}>
-                <NoticeButtons notice={notice} />
+                <NoticeButtons notice={notice} onLeave={() => onOpen(false)} />
               </Line>
             ))}
           </ul>

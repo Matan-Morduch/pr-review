@@ -300,7 +300,7 @@ export const previewOffer = ({ control, mine, onMerge, merge, onStart, approved 
     label: 'Preview dev test',
     sub: mergeNoteOf(facts) ?? `${view.url?.replace('https://', '') ?? ''} · checks the backend and the preview first · never merges by itself`,
     shape: 'waiting',
-    actions: merge ? [] : [...(untested ? [{ label: untested.label, look: 'ghost' as const, hint: MERGE_ANYWAY_HINT, run: onMerge }] : []), { label: approved ? 'Test on preview' : 'Approve · test on preview', run: onStart }],
+    actions: merge ? [] : [...(untested ? [{ label: untested.label, look: 'ghost' as const, hint: MERGE_ANYWAY_HINT, run: onMerge }] : []), { label: approved ? 'Test on preview' : 'Approve · test on preview', leaves: true, run: onStart }],
   }
 }
 
