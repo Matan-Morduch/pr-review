@@ -9,7 +9,7 @@ import { slicesAsk, buildProjectOf } from '../src/factory/nextSlicesAsk.ts'
 import { type AutopilotStore, trackedTickets, changeAutopilot, changedPolicy, cleanHours, dropToAsk, isPaused, missedNow, noteRun, policyOfProject, readAutopilot, saveSetup, todaysCount } from './autopilot.ts'
 import { unanswered } from '../src/factory/autopilotSetup.ts'
 import { events } from './events.ts'
-import { loadHub, postTicketComment, readProjects, setTicketState } from './hub.ts'
+import { loadHub, postTicketComment, qaPeople, readProjects, setTicketState } from './hub.ts'
 import { addJob, allJobs, changeResult, onAutopilot, pump } from './jobs.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { registerTimer } from './timers.ts'
@@ -284,6 +284,7 @@ export const autopilotStatus = async (project: string | null) => {
     today,
     workHours: store.workHours,
     onForNew: store.onForNew,
+    qaPeople: await qaPeople(),
     standalone: { on: store.standalone.on, levels: store.standalone.levels, header: headerText(store.standalone) },
     usual: store.usual ?? {},
     missed: missedNow(),

@@ -92,17 +92,17 @@ await scene('Settings is one page with a section list', async () => {
   await until('the sections', () => page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link').allInnerTexts(), ['General', 'Projects', 'Review', 'Inbox', 'Integrations', 'Machines', 'Deploy', 'Keyboard', 'This device'])
   await until('the first device brought its settings', async () => (await api('/settings')).importedAt !== null, true)
 })
-await scene('Autopilot: new projects, Pause all and work hours', async () => {
+await scene('Autopilot: new projects, Pause all and when messages may go out', async () => {
   await turn('Autopilot for new projects', false)
   await turn('Autopilot for new projects', true)
   await page.getByRole('switch', { name: 'Pause all' }).click()
   await see(/Paused at \d\d:\d\d/)
   await page.getByRole('list', { name: 'Autopilot' }).getByRole('button', { name: 'Resume' }).click()
   await page.getByRole('switch', { name: 'Pause all' }).waitFor()
-  await page.getByRole('button', { name: 'Change the work hours' }).click()
+  await page.getByRole('button', { name: 'Change when messages may go out' }).click()
   await page.getByRole('button', { name: 'Thu', exact: true }).click()
   await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await see(/Sun to Wed, 09:00 to 18:00/)
+  await see(/Sun to Wed. Claude keeps working at night/)
 })
 await scene('Bugs without a feature have their own policy', async () => {
   await page.getByRole('switch', { name: 'Autopilot for bugs without a feature' }).click()

@@ -3,7 +3,7 @@ import { type ActionId, type Level, type Levels, rowOf } from '../autopilot'
 import type { WorkHours } from '../sendQueue'
 import { call, useResource } from '../shell/api'
 import { Btn, Group, Label, Loading, Pill, Row, Segmented, Switch, Trouble } from '../ui/kit'
-import { daysText, HoursSheet } from './HoursSheet'
+import { HoursSheet, hoursNote, hoursTitle } from './HoursSheet'
 import { FormSheet, saveOr } from './parts'
 
 interface Autopilot {
@@ -72,10 +72,10 @@ export const AutopilotSettings = () => {
           }
         />
         <Row
-          title="Work hours"
-          detail={`${daysText(workHours.days)}, ${workHours.from} to ${workHours.to} · messages to people wait for them`}
+          title={hoursTitle(workHours)}
+          detail={hoursNote(workHours)}
           actions={
-            <Btn onClick={() => setOpen(true)} aria-label="Change the work hours">
+            <Btn onClick={() => setOpen(true)} aria-label="Change when messages may go out">
               Change
             </Btn>
           }

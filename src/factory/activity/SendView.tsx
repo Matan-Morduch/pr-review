@@ -59,7 +59,7 @@ export const SendView = ({ items, reload }: { items: SendEntry[]; reload: () => 
   const cancel = (id: string) => tried(() => call('/send-queue/cancel', { id }), 'Cancelled. Nothing was sent.').then((done) => (reload(), done))
   const when = (item: SendEntry) => {
     const left = Date.parse(item.sendAt) - now
-    return left <= 0 ? 'goes out within a minute' : left < 60 * 60_000 ? `goes out in ${lastedFor(left)}` : `goes out ${clockText(item.sendAt, now)}${item.message ? ', your work hours' : ''}`
+    return left <= 0 ? 'goes out within a minute' : left < 60 * 60_000 ? `goes out in ${lastedFor(left)}` : `goes out ${clockText(item.sendAt, now)}${item.message ? ', when messages may go out' : ''}`
   }
   return (
     <>

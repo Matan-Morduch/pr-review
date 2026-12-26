@@ -99,6 +99,8 @@ export const qaSettings = async (): Promise<{ chosen: { id: string; name: string
   return { chosen, users: users.nodes.filter((user) => user.active).map(({ id, name }) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)) }
 }
 
+export const qaPeople = async (): Promise<string[]> => ((await readConfig()).qaCreators ?? []).map(({ name }) => name)
+
 export const saveQaCreators = async (body: Record<string, unknown>) => {
   const ids = Array.isArray(body.ids) ? body.ids.filter((id): id is string => typeof id === 'string') : null
   if (!ids) throw new HttpError(400, 'ids must be a list of Linear user ids')

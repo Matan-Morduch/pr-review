@@ -156,7 +156,7 @@ registerTimer({ name: 'watchdog', label: 'Watchdog', everyMs: 60_000, safety: 'h
 
 export const cleanHours = (value: unknown, before: WorkHours): WorkHours => {
   const hours = cleanWorkHours(value, before)
-  if (!hours) throw new HttpError(400, 'Work hours need at least one day, and a start before the end')
+  if (!hours) throw new HttpError(400, 'The times for messages need at least one day, and a start before the end')
   return hours
 }
 

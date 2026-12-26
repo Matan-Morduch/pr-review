@@ -6,7 +6,8 @@ import { STANDALONE } from './autopilotWork'
 import type { ProposalCard } from './proposals'
 import type { WorkHours } from './sendQueue'
 import { call, useResource } from './shell/api'
-import { daysText, HoursSheet } from './settings/HoursSheet'
+import { HoursSheet, hoursNote, hoursTitle } from './settings/HoursSheet'
+import { QaRule } from './settings/QaRule'
 import { Btn, Group, Label, Loading, Problem, Row, Segmented, Strip, Switch } from './ui/kit'
 import './autopilotTable.css'
 
@@ -15,6 +16,8 @@ export interface AutopilotStatus {
   today: { runs: number; cost: number; costAll: number }
   workHours: WorkHours
   onForNew: boolean
+  // The people whose fixed bugs go to Ready for QA.
+  qaPeople: string[]
   standalone: { on: boolean; levels: Levels; header: string }
   project: { ticket: string; on: boolean; levels: Levels; header: string; dropped: Partial<Record<ActionId, { at: string; why: string }>>; unanswered?: ActionId[]; records: Partial<Record<ActionId, RowRecord | null>> } | null
 }
@@ -22,8 +25,6 @@ export interface AutopilotStatus {
 const LEVEL_TEXT: Record<Level, string> = { self: 'By itself', ask: 'Ask me', never: 'Never' }
 
 const reasonOf = (failure: unknown) => (failure instanceof Error ? failure.message : String(failure))
-
-export const hoursText = (hours: WorkHours): string => `Messages leave ${daysText(hours.days)}, ${hours.from} to ${hours.to}`
 
 export const AutopilotAsks = ({ project, onAnswered }: { project: string; onAnswered?: () => unknown }) => {
   const { data, reload } = useResource<{ cards: ProposalCard[] }>(`/proposals?project=${encodeURIComponent(project)}`)
@@ -145,6 +146,7 @@ export const AutopilotTable = ({ project, titled = true, onChanged }: { project:
                   <span className="sf-row-title">{row.name}</span>
                 </div>
                 <div className="sf-row-detail">{row.note}</div>
+                {row.id === 'move' && <QaRule people={data.qaPeople} onSaved={reload} />}
                 {record && <div className="sf-row-why">{record.text}</div>}
                 {dropped && level !== 'self' && (
                   <div className="sf-row-why">
@@ -186,9 +188,9 @@ export const AutopilotTable = ({ project, titled = true, onChanged }: { project:
       <Problem>{problem}</Problem>
       <div className="sf-next">
         <div>
-          <b>{hoursText(data.workHours)}</b>
+          <b>{hoursTitle(data.workHours)}</b>
           <div className="sf-row-detail">
-            For all projects. Autopilot started {data.today.runs} {data.today.runs === 1 ? 'run' : 'runs'} today, ${data.today.cost.toFixed(2)}
+            {hoursNote(data.workHours)} For all projects.
           </div>
         </div>
         <div className="sf-right">

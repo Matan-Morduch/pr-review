@@ -316,7 +316,7 @@ describe('CS escalations in the demo progress', () => {
     expect(demoProgress(onDemo, null, 'In Progress', null, 'Done')[3]).toEqual({
       title: 'Ticket moves to Done',
       state: 'later',
-      note: 'Now: In Progress. It moves after a dev test that passed: its creator is not on your Automatic to QA list in Settings.',
+      note: 'Now: In Progress. It moves after a dev test that passed: whoever opened it is not one of the people whose bugs go to Ready for QA.',
     })
   })
 
