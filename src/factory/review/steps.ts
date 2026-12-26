@@ -108,6 +108,7 @@ export const reviewProgress = (files: readonly { done: number; total: number }[]
 
 /** What a tag is called on the screen. The tags themselves are what Claude writes and what is saved. */
 export const TAG_WORD: Record<TagLabel, string> = { logic: 'logic', plumbing: 'wiring', mechanical: 'no logic changed', 'claimed mechanical': 'no logic changed? not proven' }
+export const tagWord = (tag: string): string => TAG_WORD[tag as TagLabel] ?? tag
 export const SHORT_TAG_WORD: Record<TagLabel, string> = { ...TAG_WORD, mechanical: 'no logic', 'claimed mechanical': 'not proven' }
 
 const TAG_MEANS: Record<TagLabel, string> = {

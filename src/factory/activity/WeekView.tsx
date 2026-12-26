@@ -2,6 +2,7 @@ import { itemLink } from '../shell/routes'
 import { Group, Label, LinkBtn, Row } from '../ui/kit'
 import { measureLines, type WeekAnswer } from './activityView'
 import { usePlaces } from '../usePlaces'
+import { tagWord } from '../review/steps'
 import { sayNamed } from '../projectOf'
 import { ProjectCosts } from './ProjectCosts'
 
@@ -27,13 +28,13 @@ export const WeekView = ({ data }: { data: WeekAnswer }) => {
           </div>
           <Group lines label="By kind of change">
             {read.tags.map(({ tag, lines, percent }) => (
-              <Row key={tag} tone={tag === 'logic' ? 'moving' : 'waiting'} title={tag} detail={`${lines.toLocaleString('en-US')} lines · you read ${percent}%`} actions={<span className={tag === 'logic' ? 'act-value logic' : 'act-value'}>{percent}%</span>} />
+              <Row key={tag} tone={tag === 'logic' ? 'moving' : 'waiting'} title={tagWord(tag)} detail={`${lines.toLocaleString('en-US')} lines · you read ${percent}%`} actions={<span className={tag === 'logic' ? 'act-value logic' : 'act-value'}>{percent}%</span>} />
             ))}
             {read.laterBugs && (
               <Row
                 tone={read.laterBugs.length > 0 ? 'you' : 'done'}
                 title="Bugs found later in lines you did not read"
-                detail={read.laterBugs.length > 0 ? read.laterBugs.map((bug) => `${sayNamed({ id: bug.ticket, name: places.nameOf(bug.ticket) })}, in a ${bug.tag} step`).join(' · ') : 'none this week'}
+                detail={read.laterBugs.length > 0 ? read.laterBugs.map((bug) => `${sayNamed({ id: bug.ticket, name: places.nameOf(bug.ticket) })}, in a step tagged ${tagWord(bug.tag)}`).join(' · ') : 'none this week'}
                 actions={read.laterBugs[0] && <LinkBtn href={itemLink(`bug:${read.laterBugs[0].ticket}`)}>Open</LinkBtn>}
               />
             )}

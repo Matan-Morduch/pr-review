@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import type { HubPr } from '../../hub/hub'
 import { STAGE_LABEL, STAGES, type WorkItemView } from '../itemTypes'
-import { alertLine, askedRow, areaWord, isBugRow, newestFirst, showOf, startedItem, viewOf, stageLine } from './workList'
+import { alertLine, askedRow, areaWord, isBugRow, newestFirst, pullSaid, showOf, startedItem, viewOf, stageLine } from './workList'
 
 const item = (id: string, over: Partial<WorkItemView> = {}, who: WorkItemView['next']['who'] = 'you', tone: WorkItemView['next']['tone'] = 'you'): WorkItemView => ({
   id,
@@ -83,4 +84,15 @@ describe('alerts', () => {
     expect(alertLine(all[1], 0)).toBe('')
     expect(alertLine(bug('open', 'from Slack', { workId: 'w-1' }), 0)).toBe('')
   })
+})
+
+describe('the state of a pull request in the list', () => {
+  const pr = (over: Partial<HubPr>) => ({ repo: 'o/r', number: 7, state: 'open', status: 'ready', behindParent: false, ...over }) as HubPr
+  const none = new Map()
+  it('says what the sidebar says', () => {
+    expect(pullSaid(pr({ status: 'approved' }), new Map([['o/r#7', { tone: 'stopped' as const, words: 'Merge stopped' }]]))).toEqual({ tone: 'stopped', words: 'Merge stopped' })
+    expect(pullSaid(pr({ status: 'waiting', behindParent: true }), none)).toEqual({ tone: 'stopped', words: 'Needs an update from the PR it is built on' })
+    expect(pullSaid(pr({ status: 'approved' }), none).words).toBe('Approved by you')
+  })
+  it('names what is ready', () => expect(pullSaid(pr({}), none)).toEqual({ tone: 'you', words: 'Ready to review' }))
 })
