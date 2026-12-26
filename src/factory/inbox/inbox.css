@@ -47,7 +47,7 @@
 .sf-on-hover { display: none; gap: var(--sp-8); position: absolute; right: 100%; top: 50%; transform: translateY(-50%); padding: 0 var(--sp-8); background: var(--card); }
 .sf-row.selected .sf-on-hover { background: linear-gradient(var(--accent-tint), var(--accent-tint)), var(--card); }
 .sf-row:is(:hover, :focus-within, .selected) .sf-on-hover { display: inline-flex; }
-@media (hover: hover) { @container inbox (min-width: 861px) { .sf-row:has(.sf-on-hover):is(:hover, :focus-within, .selected) > :nth-child(2) { padding-right: 156px; } } }
+@media (hover: hover) { @container inbox (min-width: 861px) { .sf-row:has(.sf-on-hover):is(:hover, :focus-within, .selected) > :nth-child(2) { padding-right: calc(3 * var(--sp-48) + var(--sp-12)); } } }
 @media (hover: none) { .sf-on-hover { display: none !important; } }
 @container inbox (max-width: 860px) {
   .sf-inbox { display: flex; }
