@@ -27,7 +27,7 @@ export const ItemHistory = ({ id }: { id: string }) => {
           {data ? ` · ${data.timeline.length}` : ''}
         </Label>
         <div className="sf-right">
-          <Btn look="ghost" onClick={() => openPage(placeLink('activity', { view: 'log' }))}>
+          <Btn look="ghost" onClick={() => openPage(placeLink('activity', { view: 'history' }))}>
             The whole log
           </Btn>
         </div>

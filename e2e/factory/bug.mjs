@@ -70,7 +70,7 @@ await scene('The move is in the log, and Undo puts the ticket back', async () =>
   const { events } = await api('/events?types=ticket.moved')
   const move = events.findLast((event) => event.ticket === BUG)
   if (move.where !== 'linear' || move.data.to !== 'Ready for QA' || !move.undo) throw new Error(`Not a move with Undo: ${JSON.stringify(move)}`)
-  await go('/?at=activity&view=log')
+  await go('/?at=activity&view=history')
   await page.locator('.sf-row').filter({ hasText: `Moved ${BUG} to Ready for QA` }).first().getByRole('button', { name: 'Undo' }).click()
   await until('the undo', async () => (await api('/events?types=ticket.moved')).events.findLast((event) => event.ticket === BUG).id !== move.id)
   const { events: after } = await api('/events?types=ticket.moved')

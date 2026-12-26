@@ -15,12 +15,23 @@ const ofProject = (ticket: string, params: URLSearchParams): string => {
   return itemLink(`feature:${ticket}`, params.get('orchestrator') ? 'chat' : undefined)
 }
 
+const isOldActivity = (params: URLSearchParams) => params.get('at') === 'activity' && !params.has('item') && ['merging', 'waiting', 'watching', 'machines', 'log', 'week'].includes(params.get('view') ?? '')
+
 export const redirectOf = (search: string): string | null => {
   const params = new URLSearchParams(search)
-  if (params.get('old') === '1' || params.has('pr') || routeOf(search)) return null
+  if (params.get('old') === '1' || params.has('pr') || (routeOf(search) && !isOldActivity(params))) return null
   // The Inbox is part of Work now. Its links are in notifications, in the menu bar of the Mac app and in bookmarks.
   if (params.get('at') === 'inbox') {
     params.set('at', 'work')
+    return `?${params}`
+  }
+  // Activity had seven tabs; the machines are in Settings.
+  if (params.get('at') === 'activity') {
+    if (params.get('view') === 'machines') {
+      params.delete('view')
+      return placeLink('settings', { section: 'machines', ...Object.fromEntries([...params].filter(([name]) => name !== 'at')) })
+    }
+    params.set('view', params.get('view') === 'log' || params.get('view') === 'week' ? 'history' : 'now')
     return `?${params}`
   }
   const work = params.get('work') ?? ''
@@ -30,7 +41,7 @@ export const redirectOf = (search: string): string | null => {
   const project = (params.get('project') ?? '').toUpperCase()
   if (TICKET.test(project)) return ofProject(project, params)
   if (params.has('prs')) return placeLink('work', { view: 'pulls' })
-  if (params.has('merge')) return placeLink('activity', { view: 'merging' })
+  if (params.has('merge')) return placeLink('activity')
   const agent = params.get('agent')
   if (agent) return placeLink('activity', { run: `job:${agent}` })
   if (params.has('agents')) return placeLink('activity')

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { EventRow } from '../events'
 import type { Measures } from '../measures'
-import { agoText, canOf, ciStat, ciToday, clockText, dailyLine, downText, everyText, filterLog, groupRuns, lastedFor, logLine, type MachineRow, machineLine, measureLines, mergeLines, moneyText, nextHour, pauseText, placeOfRun, type QueueRow, rolloutLine, type RunRow, runDetail, runTitle, runTone, runWhat, sortTimers, tierTag, timerLine, type TimerRow, waitLine, waitsForText } from './activityView'
+import { agoText, brokenLines, canOf, ciStat, ciToday, clockText, filterLog, groupRuns, lastedFor, logLine, type MachineRow, machineLine, measureLines, mergeLines, moneyText, pauseText, placeOfRun, type QueueRow, type RunRow, runDetail, runTitle, runTone, runWhat, tierTag, type TimerRow, waitsForText, weekStats } from './activityView'
 import { jobWrite } from './jobWrites'
 
 const at = (text: string) => new Date(`2026-12-14T${text}`)
@@ -70,65 +70,25 @@ describe('times', () => {
     expect(clockText(iso('09:05:00'), now)).toBe('09:05')
     expect(clockText(new Date(now - 24 * 3_600_000).toISOString(), now)).toBe('Sun 10:30')
     expect(clockText(new Date(now - 10 * 24 * 3_600_000).toISOString(), now)).toBe('Dec 4 10:30')
-    expect([everyText(20_000), everyText(60_000), everyText(600_000), everyText(6 * 3_600_000)]).toEqual(['every 20 s', 'every minute', 'every 10 minutes', 'every 6 hours'])
     expect([moneyText(0), moneyText(0.004), moneyText(14.5), moneyText(140)]).toEqual(['$0', 'under $0.01', '$14.50', '$140'])
-  })
-})
-
-describe('timers', () => {
-  const timer = (over: Partial<TimerRow> = {}): TimerRow => ({ name: 'jobs', label: 'Jobs', everyMs: 60_000, running: true, startedAt: iso('09:00:00'), lastAt: iso('10:29:40'), nextAt: iso('10:30:40'), error: null, ...over })
-  it('says the last and the next tick', () => {
-    expect(timerLine(timer(), now, '#14736 checks are running')).toEqual({ tone: 'done', title: 'Jobs', detail: 'last tick 20 s ago · next in 40 s · #14736 checks are running' })
-    expect(timerLine(timer({ lastAt: null, startedAt: iso('10:29:50'), nextAt: iso('10:30:50') }), now).detail).toBe('no tick yet · next in 50 s')
-  })
-  it('a timer that stopped ticking is red and says since when', () => {
-    expect(timerLine(timer({ lastAt: iso('10:26:30') }), now)).toEqual({ tone: 'stopped', title: 'Jobs timer missed 3 ticks', detail: 'last tick 3 min ago · should tick every minute · also on Work' })
-  })
-  it('an error and an off timer are their own states', () => {
-    expect(timerLine(timer({ error: 'no ssh' }), now).title).toBe('Jobs: the last tick failed')
-    expect(timerLine(timer({ running: false, nextAt: null, lastAt: null }), now)).toEqual({ tone: 'waiting', title: 'Jobs', detail: 'off on this server' })
-  })
-  it('puts trouble first', () => {
-    expect(sortTimers([timer({ name: 'off', running: false }), timer({ name: 'ok' }), timer({ name: 'late', lastAt: iso('10:10:00') })], now).map(({ name }) => name)).toEqual(['late', 'ok', 'off'])
   })
 })
 
 describe('merging', () => {
   const entry = (number: number, over: Partial<QueueRow> = {}): QueueRow => ({ key: `a/b#${number}`, owner: 'a', repo: 'b', number, title: 'T', queuedAt: iso('10:20:00'), state: 'queued', note: 'queued', needsYou: false, ...over })
-  it('shows one PR at work with its step, then the ones behind it, then what stopped', () => {
-    const { lines, merged } = mergeLines([entry(3, { state: 'stopped', note: 'conflict', needsYou: true }), entry(2, { queuedAt: iso('10:21:00'), note: 'waits for #1 to merge first' }), entry(1, { note: 'checks are running' }), entry(0, { state: 'merged', mergedAt: iso('08:30:00') })], now)
+  it('shows one PR at work with its step, then the ones behind it, then what stopped; what is merged is in the log', () => {
+    const lines = mergeLines([entry(3, { state: 'stopped', note: 'conflict', needsYou: true }), entry(2, { queuedAt: iso('10:21:00'), note: 'waits for #1 to merge first' }), entry(1, { note: 'checks are running' }), entry(0, { state: 'merged', mergedAt: iso('08:30:00') })], now)
     expect(lines.map((line) => [line.entry.number, line.pill])).toEqual([[1, 'Merging'], [2, 'Queued'], [3, 'Stopped']])
     expect(lines[0].steps.map((step) => step.state)).toEqual(['done', 'now', 'next'])
     expect(lines[1].detail).toBe('Approved 10:21 · waits for #1 to merge first')
     expect(lines[2].detail).toBe('Merge stopped · conflict')
-    expect(merged[0].detail).toBe('merged 08:30')
   })
   it('bringing master in is the first step, the merge itself the last', () => {
-    const step = (note: string) => mergeLines([entry(1, { note })], now).lines[0].steps.find(({ state }) => state === 'now')?.name
+    const step = (note: string) => mergeLines([entry(1, { note })], now)[0].steps.find(({ state }) => state === 'now')?.name
     expect([step('Claude is merging master in (behind)'), step('has conflicts with its base branch; Claude is busy on this PR'), step('checks failed; Claude is working on them (try 1 of 3)'), step('GitHub does not allow the merge yet (unstable)')]).toEqual(['Rebase', 'Rebase', 'Checks', 'Merge'])
   })
   it('a PR that waits for you is not the one merging', () => {
-    expect(mergeLines([entry(1, { needsYou: true, note: 'waits for your approval' }), entry(2, { note: 'checks are running' })], now).lines.map((line) => line.pill)).toEqual(['Merging', 'Needs you'])
-  })
-})
-
-describe('watching', () => {
-  it('rollouts', () => {
-    const rollout = { id: 'r', ticket: 'ANCR-1', repo: 'a/b', number: 14734, title: 'S1', bugTickets: ['ANCR-5790'], state: 'waiting', note: '', mergedAt: iso('09:00:00'), lastCheckAt: null, nextCheckAt: iso('10:40:00') }
-    expect(rolloutLine(rollout, now)).toEqual({ tone: 'moving', title: '#14734 · S1', detail: 'not on demo yet · merged 09:00 · next check 10:40' })
-    expect(rolloutLine({ ...rollout, state: 'on-demo' }, now).detail).toBe('on demo · merged 09:00')
-    expect(rolloutLine({ ...rollout, state: 'gave-up', note: 'never seen on demo' }, now).tone).toBe('stopped')
-  })
-  it('waits', () => {
-    const wait = { ticket: 'ANCR-8052', reason: 'Product, copy', thread: null, since: new Date(now - 25 * 3_600_000).toISOString(), until: iso('12:00:00'), state: 'waiting' as const, reply: null }
-    expect(waitLine(wait, now)).toEqual({ tone: 'waiting', title: 'Product, copy', detail: 'asked 1 day ago · until 12:00' })
-    expect(waitLine({ ...wait, state: 'answered', reply: { who: 'Pat', text: 'ok' } }, now).detail).toBe('Pat answered: ok')
-  })
-  it('scheduled reads', () => {
-    expect(nextHour([10, 18], now)).toBe(at('18:00:00').getTime())
-    expect(dailyLine({ kind: 'spec-sync', ticket: 'ANCR-1', hours: [10, 18], lastAt: iso('10:00:00'), said: 'the spec matches the channel', on: true }, now)).toEqual({ tone: 'done', title: 'Spec check', detail: 'daily at 10:00 and 18:00 · next 18:00 · last 10:00: the spec matches the channel' })
-    expect(dailyLine({ kind: 'improvements', ticket: 'ANCR-1', hours: [6], lastAt: null, said: '', on: true }, now).detail).toMatch(/^daily at 06:00 · next /)
-    expect(dailyLine({ kind: 'improvements', ticket: 'ANCR-1', hours: [0, 6, 12, 18], lastAt: null, said: '', on: false }, now).tone).toBe('waiting')
+    expect(mergeLines([entry(1, { needsYou: true, note: 'waits for your approval' }), entry(2, { note: 'checks are running' })], now).map((line) => line.pill)).toEqual(['Merging', 'Needs you'])
   })
 })
 
@@ -137,10 +97,32 @@ describe('machines', () => {
   it('an unreachable machine is its own state and says what waits for it', () => {
     const line = machineLine({ ...machine, reachable: false, downSince: iso('09:52:00'), waits: ['ANCR-8052'] }, [run({ machine: 'homebox', state: 'queued' }), run({ machine: 'homebox', state: 'queued' })], now)
     expect(line).toMatchObject({ tone: 'stopped', pill: 'Unreachable', detail: 'Unreachable since 09:52 · ANCR-8052 waits for it · 2 queued runs wait for it' })
-    expect(downText({ ...machine, problem: 'ssh timed out', downSince: iso('09:52:00') }, [run({ machine: 'homebox' })], now)).toEqual({ title: 'homebox is not answering', sub: 'since 09:52 · ssh timed out · 1 run cut off · its work waits until it is back' })
   })
   it('a machine that answers says its load', () => {
     expect(machineLine({ ...machine, forInvestigations: true }, [run({ machine: 'homebox' })], now)).toMatchObject({ pill: 'Up', detail: '1 run · CPU 62% · 12 GB memory free · investigations run here' })
+  })
+})
+
+describe('what is broken, on top of Now', () => {
+  const machine: MachineRow = { id: 'homebox', name: 'homebox', reachable: true, problem: '', downSince: null, cpu: 0.62, freeMemGb: 12, freeDiskGb: null, sessions: 0, forInvestigations: false, waits: [], takesNew: false }
+  const timer = (over: Partial<TimerRow> = {}): TimerRow => ({ name: 'jobs', label: 'Jobs', everyMs: 60_000, running: true, startedAt: iso('09:00:00'), lastAt: iso('10:29:40'), nextAt: iso('10:30:40'), error: null, ...over })
+  it('is nothing while everything works, is off, or is still being asked', () => {
+    expect(brokenLines([machine, { ...machine, checking: true, reachable: false }, { ...machine, vpn: { up: true, since: iso('09:00:00') } }], [timer(), timer({ running: false, lastAt: null })], now)).toEqual([])
+  })
+  it('a machine: no answer, no database, or a problem of its own', () => {
+    const lines = brokenLines([{ ...machine, reachable: false, downSince: iso('09:52:00') }, { ...machine, reachable: false, waits: ['A', 'B', 'C'] }, { ...machine, vpn: { up: false, since: iso('09:52:00') } }, { ...machine, problem: 'gh is not logged in' }], [], now)
+    expect(lines.map(({ tone, title, detail }) => [tone, title, detail])).toEqual([
+      ['stopped', 'homebox does not answer', 'since 09:52 · its work waits · the other machines carry on'],
+      ['stopped', 'homebox does not answer', 'A, B and 1 more wait for it · the other machines carry on'],
+      ['stopped', 'homebox cannot reach the database', 'since 09:52 · Connect the VPN (OpenVPN Connect) on homebox'],
+      ['you', 'homebox needs a look', 'gh is not logged in'],
+    ])
+  })
+  it('a timer that stands still or failed', () => {
+    expect(brokenLines([], [timer({ lastAt: iso('10:26:30') }), timer({ error: 'no ssh' })], now).map(({ id, title, detail }) => [id, title, detail])).toEqual([
+      ['timer:jobs', 'Jobs timer missed 3 ticks', 'it worked last 3 min ago · this work of the app stands still'],
+      ['timer:jobs', 'Jobs: the last time failed', 'no ssh · it worked last 20 s ago'],
+    ])
   })
 })
 
@@ -185,6 +167,13 @@ describe('this week', () => {
     expect(lines[1].detail).toContain('1 later reopened')
     expect(lines[2].detail).toContain('last week: 41')
     expect(lines[4].detail).toBe('1 of 9 checks found the bug still there · last week: nothing yet')
+  })
+  it('the short version is three numbers', () => {
+    expect(weekStats({ thisWeek: week, lastWeek: { ...week, mergedPrs: 5, cost: 0, leadMs: null } })).toEqual([
+      { label: 'Merged · 5 last week', value: '2' },
+      { label: 'Ticket to merged · nothing yet last week', value: '9 days' },
+      { label: 'Cost · $0 last week', value: '$8.20' },
+    ])
   })
   it('says why Autopilot stands still', () => {
     expect([pauseText(null), pauseText({ paused: null, limit: null }), pauseText({ paused: 'x', limit: null }), pauseText({ paused: null, limit: { reached: 'budget' } })]).toEqual(['', 'Autopilot on', 'Autopilot paused', 'Autopilot paused: budget reached'])

@@ -55,8 +55,8 @@ await scene('Without a thread the ping is yours to copy', async () => {
   await go('/?item=feature:ANCR-8052')
   await more('Wait for an answer…')
   await dialog.getByText(/There is no thread/).waitFor()
-  await dialog.getByRole('button', { name: 'Copy the ping' }).waitFor()
-  if (await dialog.getByRole('button', { name: 'Send the ping' }).count()) throw new Error('it offers to send without a thread')
+  await dialog.getByRole('button', { name: 'Copy the text' }).waitFor()
+  if (await dialog.getByRole('button', { name: 'Send the reminder' }).count()) throw new Error('it offers to send without a thread')
 })
 await scene('A pull request is pinned from its own page', async () => {
   await go('/?pr=13839')
@@ -93,7 +93,7 @@ await scene('A finished run is messaged with one Send, no Btw', async () => {
   if ((await dialog.getByRole('button', { name: 'Btw', exact: true }).count()) !== 0) throw new Error('Btw shows on a finished run')
 })
 await scene('The answer of a job is read from the timeline of its item', async () => {
-  await go('/?at=activity&view=log&history=feature:ANCR-5737')
+  await go('/?at=activity&view=history&history=feature:ANCR-5737')
   await page.getByRole('button', { name: 'Read the answer: Report what is still open' }).first().click()
   await dialog.getByText('Two bugs are open.').waitFor()
 })

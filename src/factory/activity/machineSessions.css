@@ -1,4 +1,4 @@
-/* The Claude sessions of one machine, unfolded under its row on Activity → Machines. */
+/* The Claude sessions of one machine, unfolded under its row on Settings → Machines. */
 .ms-lead { display: inline-flex; align-items: center; gap: var(--sp-4); }
 .ms-toggle, .ms-toggle-room { width: 24px; height: 24px; flex: none; }
 .ms-toggle { display: inline-flex; align-items: center; justify-content: center; padding: 0; margin-left: calc(-1 * var(--sp-8)); border: 0; border-radius: var(--r-small); background: none; color: var(--muted); cursor: pointer; }

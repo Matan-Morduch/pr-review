@@ -48,13 +48,4 @@ await scene('Several links go in at once with Enter, and each says what it is an
   await page.getByLabel('Add a link').press('Enter')
   await see(/"not" is not a web link/)
 })
-await scene('All rollouts are cleared at once', async () => {
-  const file = path.join(process.env.E2E_SANDBOX, 'data', 'automation.json')
-  const stored = JSON.parse(readFileSync(file, 'utf8'))
-  const [first] = stored.rollouts
-  writeFileSync(file, JSON.stringify({ ...stored, rollouts: [first, { ...first, id: 'anchor-g/mono#14735', number: 14735 }] }))
-  await go('/?at=activity&view=watching')
-  await page.getByRole('button', { name: 'Clear all on demo' }).click()
-  await see('No merged fix is on its way to demo')
-})
 await finish()

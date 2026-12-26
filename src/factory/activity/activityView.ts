@@ -1,8 +1,8 @@
 import type { Tone } from '../ui/kit'
 import type { EventRow } from '../events'
 import type { Measures } from '../measures'
-import { shortPrTitle } from '../../lib/prTitle'
 import { missedText, missedTimers } from '../watchdog'
+import { vpnHint } from '../../hub/vpn'
 import type { SessionRow } from './machineSessions'
 
 export type RunState = 'running' | 'queued' | 'done' | 'failed' | 'stopped'
@@ -197,33 +197,10 @@ export interface TimerRow {
   busySince?: string | null
 }
 
-export const everyText = (ms: number): string => {
-  if (ms < MINUTE) return `every ${Math.round(ms / SECOND)} s`
-  const minutes = Math.round(ms / MINUTE)
-  if (minutes === 1) return 'every minute'
-  if (ms < HOUR || ms % HOUR !== 0) return `every ${minutes} minutes`
-  return ms === HOUR ? 'every hour' : `every ${ms / HOUR} hours`
-}
-
 export interface Line {
   tone: Tone
   title: string
   detail: string
-}
-
-export const timerLine = (timer: TimerRow, now: number, more = ''): Line => {
-  const [missed] = missedTimers([timer], now)
-  const last = timer.lastAt ? `last tick ${agoText(timer.lastAt, now)}` : 'no tick yet'
-  if (missed) return { tone: 'stopped', title: missedText(missed), detail: joined([last, `should tick ${everyText(timer.everyMs)}`, 'also on Work', more]) }
-  if (timer.error) return { tone: 'stopped', title: `${timer.label}: the last tick failed`, detail: joined([timer.error, last, more]) }
-  if (!timer.running) return { tone: 'waiting', title: timer.label, detail: joined(['off on this server', timer.lastAt && last, more]) }
-  const left = timer.nextAt ? Date.parse(timer.nextAt) - now : 0
-  return { tone: timer.lastAt ? 'done' : 'waiting', title: timer.label, detail: joined([last, left > 0 ? `next in ${lastedFor(left)}` : 'next now', more]) }
-}
-
-export const sortTimers = <T extends TimerRow>(timers: readonly T[], now: number): T[] => {
-  const rank = (timer: T) => (timer.error || missedTimers([timer], now).length > 0 ? 0 : timer.running ? 1 : 2)
-  return timers.map((timer, at) => ({ timer, at })).sort((left, right) => rank(left.timer) - rank(right.timer) || left.at - right.at).map(({ timer }) => timer)
 }
 
 export interface QueueRow {
@@ -257,7 +234,7 @@ const stepsOf = (entry: QueueRow): MergeLine['steps'] => {
   return (['Rebase', 'Checks', 'Merge'] as const).map((name, index) => ({ name, state: index < at ? 'done' : index === at ? 'now' : 'next' }))
 }
 
-export const mergeLines = (entries: readonly QueueRow[], now: number): { lines: MergeLine[]; merged: MergeLine[] } => {
+export const mergeLines = (entries: readonly QueueRow[], now: number): MergeLine[] => {
   const waiting = entries.filter((entry) => entry.state === 'queued').sort((left, right) => left.queuedAt.localeCompare(right.queuedAt))
   const ready = (entry: QueueRow) => !entry.needsYou && !FIRST.test(entry.note)
   const current = waiting.find(ready)
@@ -268,82 +245,7 @@ export const mergeLines = (entries: readonly QueueRow[], now: number): { lines: 
   })
   const stopped = entries.filter((entry) => entry.state === 'stopped').map((entry): MergeLine => ({ entry, tone: 'stopped', pill: 'Stopped', detail: joined(['Merge stopped', entry.note]), steps: [] }))
   const order = (line: MergeLine) => (line.entry === current ? 0 : 1)
-  const merged = entries
-    .filter((entry) => entry.state === 'merged')
-    .sort((left, right) => (right.mergedAt ?? '').localeCompare(left.mergedAt ?? ''))
-    .map((entry): MergeLine => ({ entry, tone: 'done', pill: 'Merged', detail: entry.mergedAt ? `merged ${clockText(entry.mergedAt, now)}` : entry.note, steps: [] }))
-  return { lines: [...lines.sort((left, right) => order(left) - order(right)), ...stopped], merged }
-}
-
-export interface RolloutRow {
-  id: string
-  ticket: string
-  repo: string
-  number: number
-  title: string
-  bugTickets: string[]
-  state: string
-  note: string
-  mergedAt: string
-  lastCheckAt: string | null
-  nextCheckAt: string
-}
-
-export const rolloutLine = (rollout: RolloutRow, now: number): Line => {
-  const title = joined([`#${rollout.number}`, shortPrTitle(rollout.title)])
-  const merged = `merged ${clockText(rollout.mergedAt, now)}`
-  if (rollout.state === 'on-demo') return { tone: 'done', title, detail: joined(['on demo', merged]) }
-  const next = Date.parse(rollout.nextCheckAt) > now ? `next check ${clockText(rollout.nextCheckAt, now)}` : 'checks again soon'
-  if (rollout.state === 'waiting') return { tone: 'moving', title, detail: joined(['not on demo yet', merged, next]) }
-  return { tone: 'stopped', title, detail: joined([rollout.note || 'the check does not get through', merged, rollout.state === 'blocked' && next]) }
-}
-
-export interface WaitRow {
-  ticket: string
-  reason: string
-  thread: string | null
-  since: string
-  until: string
-  state: 'waiting' | 'answered' | 'timeout'
-  reply: { who: string; text: string } | null
-}
-
-export const waitLine = (wait: WaitRow, now: number): Line => {
-  const title = wait.reason || 'Waiting'
-  if (wait.state === 'answered') return { tone: 'you', title, detail: joined([wait.reply ? `${wait.reply.who} answered: ${wait.reply.text}` : 'answered']) }
-  if (wait.state === 'timeout') return { tone: 'you', title, detail: `no answer since ${agoText(wait.since, now)}` }
-  return { tone: 'waiting', title, detail: joined([`asked ${agoText(wait.since, now)}`, `until ${clockText(wait.until, now)}`]) }
-}
-
-export interface DailyRow {
-  kind: 'spec-sync' | 'improvements'
-  ticket: string
-  hours: number[]
-  lastAt: string | null
-  said: string
-  on: boolean
-}
-
-export const nextHour = (hours: readonly number[], now: number): number | null => {
-  const at = (day: number, hour: number) => {
-    const date = new Date(now)
-    return new Date(date.getFullYear(), date.getMonth(), date.getDate() + day, hour).getTime()
-  }
-  return [0, 1].flatMap((day) => hours.map((hour) => at(day, hour))).filter((slot) => slot > now).sort((left, right) => left - right)[0] ?? null
-}
-
-const hoursText = (hours: readonly number[]) => {
-  const sorted = [...hours].sort((left, right) => left - right)
-  const step = sorted.length > 2 ? sorted[1] - sorted[0] : 0
-  if (step > 0 && sorted.length * step === 24) return `every ${step} hours`
-  return `daily at ${sorted.map((hour) => `${two(hour)}:00`).join(' and ')}`
-}
-
-export const dailyLine = (row: DailyRow, now: number): Line => {
-  const next = nextHour(row.hours, now)
-  const title = runWhat(`job:${row.kind}`)
-  if (!row.on) return { tone: 'waiting', title, detail: joined(['not on a schedule: Autopilot is off or there is no Slack channel', row.lastAt && `last ${clockText(row.lastAt, now)}`]) }
-  return { tone: 'done', title, detail: joined([hoursText(row.hours), next !== null && `next ${clockText(new Date(next).toISOString(), now)}`, row.lastAt && `last ${clockText(row.lastAt, now)}${row.said && `: ${row.said}`}`]) }
+  return [...lines.sort((left, right) => order(left) - order(right)), ...stopped]
 }
 
 export interface MachineRow {
@@ -371,14 +273,6 @@ export interface MachineRow {
 
 const firstOf = (names: readonly string[], shown = 2) => (names.length <= shown ? names.join(' and ') : `${names.slice(0, shown).join(', ')} and ${names.length - shown} more`)
 
-export const downText = (machine: MachineRow, runs: readonly RunRow[], now: number): { title: string; sub: string } => {
-  const cut = runs.filter((run) => run.machine === machine.name && run.state === 'running').length
-  return {
-    title: `${machine.name} is not answering`,
-    sub: joined([machine.downSince && `since ${clockText(machine.downSince, now)}`, machine.problem, cut > 0 && `${cut} run${s(cut)} cut off`, 'its work waits until it is back']),
-  }
-}
-
 export const machineLine = (machine: MachineRow, runs: readonly RunRow[], now: number): Line & { pill: string } => {
   const here = (state: RunState) => runs.filter((run) => run.machine === machine.name && run.state === state).length
   const [running, queued] = [here('running'), here('queued')]
@@ -401,6 +295,35 @@ export const machineLine = (machine: MachineRow, runs: readonly RunRow[], now: n
     machine.problem,
   ])
   return { tone: machine.problem ? 'you' : 'done', title: machine.name, pill: machine.problem ? 'Needs a look' : 'Up', detail }
+}
+
+export interface BrokenLine {
+  id: string
+  tone: Tone
+  title: string
+  detail: string
+  // A machine is mended on its own page; a timer only on the server.
+  machine: boolean
+}
+
+// What stands on top of Now: each machine and each timer that does not work, and nothing when all of them do.
+export const brokenLines = (machines: readonly MachineRow[], timers: readonly TimerRow[], now: number): BrokenLine[] => {
+  const waitsFor = (machine: MachineRow) => machine.waits.length > 0 && `${firstOf(machine.waits)} wait${machine.waits.length === 1 ? 's' : ''} for it`
+  const ofMachine = (machine: MachineRow): BrokenLine[] => {
+    const line = (tone: Tone, title: string, detail: string): BrokenLine => ({ id: `machine:${machine.id}`, tone, title, detail, machine: true })
+    if (machine.checking) return []
+    if (!machine.reachable) return [line('stopped', `${machine.name} does not answer`, joined([machine.downSince && `since ${clockText(machine.downSince, now)}`, waitsFor(machine) || 'its work waits', 'the other machines carry on']))]
+    if (machine.vpn && !machine.vpn.up) return [line('stopped', `${machine.name} cannot reach the database`, joined([`since ${clockText(machine.vpn.since, now)}`, vpnHint(machine.name)]))]
+    return machine.problem ? [line('you', `${machine.name} needs a look`, machine.problem)] : []
+  }
+  const ofTimer = (timer: TimerRow): BrokenLine[] => {
+    const line = (title: string, detail: string): BrokenLine => ({ id: `timer:${timer.name}`, tone: 'stopped', title, detail, machine: false })
+    const last = timer.lastAt ? `it worked last ${agoText(timer.lastAt, now)}` : 'it did not work yet'
+    const [missed] = missedTimers([timer], now)
+    if (missed) return [line(missedText(missed), joined([last, 'this work of the app stands still']))]
+    return timer.error ? [line(`${timer.label}: the last time failed`, joined([timer.error, last]))] : []
+  }
+  return [...machines.flatMap(ofMachine), ...timers.flatMap(ofTimer)]
 }
 
 const WHERE: Record<NonNullable<EventRow['where']>, string> = { linear: 'Linear', github: 'GitHub', slack: 'Slack', app: 'this app' }
@@ -469,6 +392,13 @@ const roundText = (value: number) => (Number.isInteger(value) ? String(value) : 
 const percentOf = (part: number, all: number) => `${Math.round((part / all) * 100)}%`
 
 const daysFor = (ms: number) => (ms < 48 * HOUR ? lastedFor(ms) : `${Math.round(ms / (24 * HOUR))} days`)
+
+// The few numbers on top of History; the others are behind All numbers.
+export const weekStats = ({ thisWeek, lastWeek }: WeekAnswer): { label: string; value: string }[] => [
+  { label: `Merged · ${lastWeek.mergedPrs} last week`, value: String(thisWeek.mergedPrs) },
+  { label: `Ticket to merged · ${orNone(lastWeek.leadMs, daysFor)} last week`, value: orNone(thisWeek.leadMs, daysFor) },
+  { label: `Cost · ${moneyText(lastWeek.cost)} last week`, value: moneyText(thisWeek.cost) },
+]
 
 export const measureLines = ({ thisWeek, lastWeek }: WeekAnswer): MeasureLine[] => {
   const line = (name: string, say: (week: Measures) => string, more: string, bad = false): MeasureLine => ({ tone: bad ? 'you' : say(thisWeek) === NOTHING ? 'waiting' : 'done', name, value: say(thisWeek), detail: joined([more, `last week: ${say(lastWeek)}`]) })

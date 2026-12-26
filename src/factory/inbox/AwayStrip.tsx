@@ -65,7 +65,7 @@ export const Away = () => {
         {text}
       </Strip>
       {all && (
-        <Sheet title="While you were away" wide onClose={() => setAll(false)} actions={<><LinkBtn href={placeLink('activity', { view: 'log' })}>Open the log</LinkBtn><Btn onClick={() => setAll(false)}>Done</Btn></>}>
+        <Sheet title="While you were away" wide onClose={() => setAll(false)} actions={<><LinkBtn href={placeLink('activity', { view: 'history' })}>Open the log</LinkBtn><Btn onClick={() => setAll(false)}>Done</Btn></>}>
           <Group>
             {news.map((event) => (
               <Row

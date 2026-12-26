@@ -1,11 +1,10 @@
 import path from 'node:path'
 import { listAgents } from './agents.ts'
-import { automationState } from './automation.ts'
 import { ciNow } from './ciToday.ts'
 import { askedLast, currentRun, onRunEnd, type RunView, startRun, stopRun } from './claude.ts'
 import { events } from './events.ts'
-import { readProjects, shownHub } from './hub.ts'
-import { agentTranscript, allJobs, dailyRuns, jobSteps, markJobSeen, messageAgent, retryAgent, stopJob, takeWaitingMessage, waitingMessageOf } from './jobs.ts'
+import { shownHub } from './hub.ts'
+import { agentTranscript, allJobs, jobSteps, markJobSeen, messageAgent, retryAgent, stopJob, takeWaitingMessage, waitingMessageOf } from './jobs.ts'
 import { readVpnStates } from './vpn.ts'
 import { vpnStateOf } from '../src/hub/vpn.ts'
 import { allMachines, DEFAULT_MACHINE, hostOfPr, investigationMachine, knownLoads, machineLoads, machineOfProject, placements, shownLoads } from './machines.ts'
@@ -13,21 +12,20 @@ import { runOrchestrator, stopOrchestrator } from './orchestrator.ts'
 import { queuedKeys, queuedRun } from './runQueue.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { readTranscript } from './vm.ts'
-import { listWaits } from './waits.ts'
 import { sessionsByMachine } from './machineSessions.ts'
 import type { SessionRow } from '../src/factory/activity/machineSessions.ts'
 import { listWork, loadWork, runStep, stopWork, unqueueMessage } from './work.ts'
 import { aboutJob } from '../src/factory/activity/runNames.ts'
 import { latestUpdate } from '../src/factory/activity/runStatus.ts'
 import { placesOf } from '../src/factory/projectOf.ts'
-import { type DailyRow, canOf, type MachineRow, placeOfRun, type RunRow, runWhat, waitsForText } from '../src/factory/activity/activityView.ts'
+import { canOf, type MachineRow, placeOfRun, type RunRow, runWhat, waitsForText } from '../src/factory/activity/activityView.ts'
 import { shortPrTitle } from '../src/lib/prTitle.ts'
 import type { AppEvent } from '../src/factory/events.ts'
 import { runEnd } from '../src/factory/runText.ts'
 import { tierOf, withReadyRule } from '../src/lib/runPolicy.ts'
 import { machineOfHost } from '../src/hub/agentMachines.ts'
 import { describeRun } from '../src/hub/agentsView.ts'
-import { DAILY, type Job, jobSummary, laneOf, MAX_PARALLEL } from '../src/hub/jobs.ts'
+import { type Job, laneOf, MAX_PARALLEL } from '../src/hub/jobs.ts'
 import { workOnMachines } from '../src/factory/placements.ts'
 import { plainSshReason } from '../src/lib/machineHealth.ts'
 import { cpuBusy, recommendMachine } from '../src/hub/machinePick.ts'
@@ -285,22 +283,7 @@ const takeBack = async (id: string): Promise<{ text: string | null }> => {
   return { text: waiting.map((entry) => entry.text).join('\n\n') || null }
 }
 
-/* ---------- watching and machines ---------- */
-
-const loadWatching = async () => {
-  const [{ projects }, daily, jobs, waits] = await Promise.all([readProjects(), dailyRuns(), allJobs(), listWaits()])
-  const states = await Promise.all(projects.map(async ({ ticket }) => ({ ticket, ...(await automationState(ticket)) })))
-  const last = (ticket: string, kind: string) => jobs.filter((job) => job.ticket === ticket && job.kind === kind).at(-1)
-  const checks = states.flatMap(({ ticket, settings, done }) =>
-    DAILY.flatMap(({ kind, hours, needsChannel }): DailyRow[] => {
-      const run = last(ticket, kind)
-      const on = !done && settings.auto && (!needsChannel || settings.slackChannel !== null)
-      if ((kind !== 'spec-sync' && kind !== 'improvements') || (!on && !run)) return []
-      return [{ kind, ticket, hours, lastAt: run?.startedAt ?? daily[ticket]?.[kind] ?? null, said: run ? jobSummary(run) : '', on }]
-    }),
-  )
-  return { rollouts: states.flatMap((state) => state.rollouts).filter((rollout) => rollout.hidden !== true && !(rollout.state === 'on-demo' && rollout.dismissed)), waits: waits.waits, waitsError: waits.error, daily: checks }
-}
+/* ---------- machines ---------- */
 
 const workByMachine = async (): Promise<Map<string, string[]>> => {
   const [stored, hub, { items }] = await Promise.all([placements(), shownHub().catch(() => null), listWork()])
@@ -332,7 +315,6 @@ const answer = async (method: string, url: URL, body: () => Promise<Record<strin
   if (what === 'GET /activity') return loadActivity()
   if (what === 'GET /activity/run') return loadRun(url.searchParams.get('id') ?? '')
   if (what === 'GET /activity/session') return loadSession(url.searchParams.get('id') ?? '')
-  if (what === 'GET /activity/watching') return loadWatching()
   if (what === 'GET /activity/machines') return loadMachines(url.searchParams.get('fresh') === '1')
   if (method !== 'POST') throw new HttpError(404, 'Unknown activity route')
   const sent = await body()

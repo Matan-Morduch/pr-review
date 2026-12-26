@@ -90,8 +90,8 @@ await scene('Nobody answered in time: the ping is shown, and goes out once you s
   await page.reload()
   await see('Next: you, no answer yet, send a ping', next)
   await next.getByRole('button', { name: 'Open the ping' }).click()
-  await dialog.getByLabel('The ping').fill('Hi, could you confirm the copy?')
-  await dialog.getByRole('button', { name: 'Send the ping' }).click()
+  await dialog.getByLabel('The reminder').fill('Hi, could you confirm the copy?')
+  await dialog.getByRole('button', { name: 'Send the reminder' }).click()
   await until('one ping went out', async () => outward().filter((entry) => /could you confirm the copy/.test(entry.prompt ?? '')).length === 1)
 })
 await scene('A fresh lead: new session, the old one stays readable in Sessions', async () => {

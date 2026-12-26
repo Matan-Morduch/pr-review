@@ -1,12 +1,15 @@
 import { openPage } from '../../lib/pageHistory'
-import { call } from '../shell/api'
-import { Btn, Empty, Group, Label, LinkBtn, Pill, Row } from '../ui/kit'
-import { groupRuns, type RunRow, runDetail, runTitle, runTone, tierTag } from './activityView'
+import { call, useResource } from '../shell/api'
+import { placeLink } from '../shell/routes'
+import { Btn, Empty, Group, Label, LinkBtn, Loading, Pill, Row } from '../ui/kit'
+import { brokenLines, groupRuns, type MachineRow, type RunRow, runDetail, runTitle, runTone, tierTag, type TimerRow } from './activityView'
+import { MergingView } from './MergingView'
 import { type Place, titleInPlace } from '../projectOf'
 import { PlaceLine } from '../ui/ProjectPath'
 import { usePlaces } from '../usePlaces'
 import { placeOfRunRow } from './runNames'
-import { searchWith, tried, useNow } from './parts'
+import { searchWith, tried, Trouble, useAskAgain, useNow } from './parts'
+import { SendView } from './SendView'
 import { StopRun } from './StopRun'
 
 const RunLine = ({ run, now, place, reload }: { run: RunRow; now: number; place: Place; reload: () => unknown }) => {
@@ -32,33 +35,60 @@ const RunLine = ({ run, now, place, reload }: { run: RunRow; now: number; place:
   )
 }
 
-export const NowView = ({ runs, reload }: { runs: RunRow[]; reload: () => unknown }) => {
+export const RunLines = ({ runs, label, reload }: { runs: RunRow[]; label: string; reload: () => unknown }) => {
   const now = useNow(1000)
-  const groups = groupRuns(runs)
   const places = usePlaces()
-  const lines = (list: RunRow[], label: string) => (
+  return (
     <Group lines label={label}>
-      {list.map((run) => (
+      {runs.map((run) => (
         <RunLine key={run.id} run={run} now={now} place={placeOfRunRow(run, places)} reload={reload} />
       ))}
     </Group>
   )
+}
+
+const Broken = () => {
+  const now = useNow()
+  const machines = useResource<{ machines: MachineRow[] }>('/activity/machines', 30_000)
+  const timers = useResource<{ timers: TimerRow[] }>('/timers', 10_000)
+  useAskAgain(timers.reload, 10_000)
+  const places = usePlaces()
+  const named = (machines.data?.machines ?? []).map((machine) => ({ ...machine, waits: machine.waits.map((name) => places.nameOf(name) || name) }))
+  const lines = brokenLines(named, timers.data?.timers ?? [], now)
   return (
     <>
-      <Label>Now</Label>
-      {groups.now.length === 0 ? <Empty title="Nothing is running">Every Claude run shows here while it works: reviews, investigations, fixes and checks.</Empty> : lines(groups.now, 'Now')}
+      <Trouble error={machines.error ?? timers.error} />
+      {lines.length > 0 && (
+        <Group lines label="Does not work">
+          {lines.map((line) => (
+            <Row key={line.id} id={line.id} tone={line.tone} title={line.title} detail={line.detail} actions={line.machine && <LinkBtn href={placeLink('settings', { section: 'machines' })}>Open</LinkBtn>} />
+          ))}
+        </Group>
+      )}
+    </>
+  )
+}
+
+export const NowView = ({ runs, reload }: { runs: RunRow[] | null; reload: () => unknown }) => {
+  const groups = groupRuns(runs ?? [])
+  return (
+    <>
+      <Broken />
+      {!runs && <Loading />}
+      {runs && (
+        <>
+          <Label>Claude is working · {groups.now.length}</Label>
+          {groups.now.length === 0 ? <Empty title="Claude is not working on anything">Every review, fix and check shows here while Claude works on it. What ended is in History.</Empty> : <RunLines runs={groups.now} label="Claude is working" reload={reload} />}
+        </>
+      )}
       {groups.queued.length > 0 && (
         <>
-          <Label>Queued</Label>
-          {lines(groups.queued, 'Queued')}
+          <Label>Waiting to start · {groups.queued.length}</Label>
+          <RunLines runs={groups.queued} label="Waiting to start" reload={reload} />
         </>
       )}
-      {groups.finished.length > 0 && (
-        <>
-          <Label>Ended in the last day</Label>
-          {lines(groups.finished, 'Ended in the last day')}
-        </>
-      )}
+      <MergingView />
+      <SendView />
     </>
   )
 }

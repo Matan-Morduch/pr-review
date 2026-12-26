@@ -1,7 +1,7 @@
 import { shortPrTitle } from '../../lib/prTitle'
 import { call, useResource } from '../shell/api'
 import { prLink } from '../shell/routes'
-import { Btn, Empty, Group, Label, LinkBtn, Loading, Pill, Row } from '../ui/kit'
+import { Btn, Group, Label, LinkBtn, Pill, Row } from '../ui/kit'
 import { type MergeLine, mergeLines, type QueueRow } from './activityView'
 import { PlaceLine } from '../ui/ProjectPath'
 import { usePlaces } from '../usePlaces'
@@ -10,11 +10,12 @@ import { tried, Trouble, useNow } from './parts'
 const STEP_MARK = { done: '◆', now: '◐', next: '○' }
 const STEP_WORD = { done: 'finished', now: 'now', next: 'later' }
 
+// A section of Now, there only while something waits to merge.
 export const MergingView = () => {
   const now = useNow()
   const places = usePlaces()
   const { data, error, reload } = useResource<{ entries: QueueRow[] }>('/merge-queue', 15_000)
-  const { lines, merged } = mergeLines(data?.entries ?? [], now)
+  const lines = mergeLines(data?.entries ?? [], now)
   const row = ({ entry, tone, pill, detail, steps }: MergeLine) => {
     const repo = `${entry.owner}/${entry.repo}`
     const href = prLink(repo, entry.number)
@@ -44,7 +45,7 @@ export const MergingView = () => {
         actions={
           <>
             {entry.state === 'stopped' && <LinkBtn href={href}>Resolve</LinkBtn>}
-            {entry.state !== 'merged' && <Btn onClick={() => tried(() => call(`/merge-queue?${new URLSearchParams({ ref: entry.key })}`, undefined, 'DELETE'), `#${entry.number} is out of the queue. Your approval stays.`).then(reload)}>{entry.state === 'stopped' ? 'Take it out' : 'Stop merging'}</Btn>}
+            <Btn onClick={() => tried(() => call(`/merge-queue?${new URLSearchParams({ ref: entry.key })}`, undefined, 'DELETE'), `#${entry.number} is out of the queue. Your approval stays.`).then(reload)}>{entry.state === 'stopped' ? 'Take it out' : 'Stop merging'}</Btn>
           </>
         }
       />
@@ -52,15 +53,13 @@ export const MergingView = () => {
   }
   return (
     <>
-      <Label>Merge queue · one at a time</Label>
       <Trouble error={error} />
-      {!data && !error && <Loading />}
-      {data && lines.length === 0 ? <Empty title="Nothing waits to merge">Approve a pull request with "Approve and merge when ready" and it shows here.</Empty> : lines.length > 0 && <Group lines label="Merge queue">{lines.map(row)}</Group>}
-      <div className="sf-card sf-muted">Nothing merges except through this queue, and only after you approve. Autopilot can never merge.</div>
-      {merged.length > 0 && (
+      {lines.length > 0 && (
         <>
-          <Label>Merged in the last day</Label>
-          <Group lines label="Merged in the last day">{merged.map(row)}</Group>
+          <Label>Merging · {lines.length} · one at a time, only what you approved</Label>
+          <Group lines label="Merging">
+            {lines.map(row)}
+          </Group>
         </>
       )}
     </>

@@ -26,7 +26,7 @@ export const FoldCheckPage = () => {
   const answer = async (verdict: 'fine' | 'logic') => {
     try {
       await call('/fold-audit', { id: audit.id, verdict })
-      showToast(verdict === 'fine' ? 'Thanks, it counts in Activity › This week.' : 'That kind of step stays open now. Settings › Review turns folding it on again.')
+      showToast(verdict === 'fine' ? 'Thanks, it counts in Activity › History.' : 'That kind of step stays open now. Settings › Review turns folding it on again.')
       openPage(work)
     } catch (failure) {
       showToast(failure instanceof Error ? failure.message : String(failure))

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import type { MachineInfo } from '../../api'
-import { isReady, loadSummary, type MachineLoad, recommendMachine } from '../../hub/machinePick'
+import { isReady, type MachineLoad, recommendMachine } from '../../hub/machinePick'
 import { type MachineSettings, settingsText } from '../../hub/machineSettings'
 import { DEFAULT_VPN_ADDRESS, vpnAddressOf } from '../../hub/vpn'
 import { checkMachineLoads, useMachines } from '../../lib/machines'
-import { Btn, Group, Label, Pill, Row, showToast, type Tone } from '../ui/kit'
+import { Btn, Group, Label, Pill, Row, showToast, type Tone, Trouble } from '../ui/kit'
+import { MachineItem, useMachineStates } from './MachineItem'
 import { Field, FormSheet, saveOr } from './parts'
 
 const stateOf = (load: MachineLoad | undefined): { tone: Tone; text: string } =>
@@ -99,10 +100,15 @@ const EditMachine = ({ machine, save, onClose }: { machine: MachineInfo; save: (
 
 export const Machines = () => {
   const machines = useMachines()
+  const states = useMachineStates()
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<MachineInfo | null>(null)
   useEffect(() => checkMachineLoads(false), [])
   const best = machines.loads ? recommendMachine(machines.loads) : null
+  const checkNow = () => {
+    checkMachineLoads(true)
+    return states.checkAgain()
+  }
   const remove = async (machine: MachineInfo) => {
     if (await saveOr(machines.remove(machine.id))) showToast(`Removed ${machine.name}.`, { label: 'Undo', run: () => saveOr(machines.add(machine.name, machine.host, machine.account === 'team', { useLast: machine.useLast, cpuLimit: machine.cpuLimit, vpnCheck: machine.vpnCheck })) })
   }
@@ -111,7 +117,7 @@ export const Machines = () => {
       <div className="sf-line">
         <Label>Machines</Label>
         <span className="sf-right">
-          <Btn look="ghost" disabled={machines.loadsLoading} onClick={() => checkMachineLoads(true)}>
+          <Btn look="ghost" disabled={machines.loadsLoading} onClick={checkNow}>
             {machines.loadsLoading ? 'Checking…' : 'Check now'}
           </Btn>
           <Btn onClick={() => setAdding(true)}>Add a machine</Btn>
@@ -121,42 +127,47 @@ export const Machines = () => {
         {machines.machines.map((machine) => {
           const load = machines.loads?.find((one) => one.id === machine.id)
           const { tone, text } = stateOf(load)
+          const state = states.of.get(machine.id)
+          const about = (
+            <>
+              ssh {machine.host} · {machine.account === 'team' ? 'team account' : 'your account'}
+              {machine.builtIn ? ' · the default' : ''}
+              {settingsText(machine) && ` · ${settingsText(machine)}`}
+            </>
+          )
+          const buttons = (
+            <>
+              <Btn look="ghost" onClick={() => setEditing(machine)} aria-label={machine.builtIn ? `VPN check of ${machine.name}` : `Order, CPU limit and VPN check of ${machine.name}`}>
+                Edit
+              </Btn>
+              {!machine.builtIn && (
+                <Btn look="ghost" onClick={() => remove(machine)} aria-label={`Remove ${machine.name}`}>
+                  Remove
+                </Btn>
+              )}
+            </>
+          )
+          const pill = machine.id === best && <Pill>least busy</Pill>
+          if (state) return <MachineItem key={machine.id} machine={state} runs={states.runs} checkAgain={states.checkAgain} about={about} pill={pill} buttons={buttons} />
           return (
             <Row
               key={machine.id}
-              id={machine.id}
+              id={`machine:${machine.id}`}
               tone={tone}
               title={machine.name}
               pill={
                 <>
-                  <Pill tone={tone}>{text}</Pill> {machine.id === best && <Pill>least busy</Pill>}
+                  <Pill tone={tone}>{text}</Pill> {pill}
                 </>
               }
-              detail={
-                <>
-                  ssh {machine.host} · {machine.account === 'team' ? 'team account' : 'your account'}
-                  {machine.builtIn ? ' · the default' : ''}
-                  {settingsText(machine) && ` · ${settingsText(machine)}`}
-                  {load?.reachable && <div>{loadSummary(load)}</div>}
-                  {load?.problems.map((problem) => <div key={problem}>{problem}</div>)}
-                </>
-              }
-              actions={
-                <>
-                  <Btn look="ghost" onClick={() => setEditing(machine)} aria-label={machine.builtIn ? `VPN check of ${machine.name}` : `Order, CPU limit and VPN check of ${machine.name}`}>
-                    Edit
-                  </Btn>
-                  {!machine.builtIn && (
-                    <Btn look="ghost" onClick={() => remove(machine)} aria-label={`Remove ${machine.name}`}>
-                      Remove
-                    </Btn>
-                  )}
-                </>
-              }
+              detail={about}
+              actions={buttons}
             />
           )
         })}
       </Group>
+      <Trouble error={states.error} />
+      <p className="sf-muted">When a machine does not answer, its work waits until it is back, and new work goes to the others. You can also move the work: another machine takes what is on GitHub, and what was not pushed is done again.</p>
       <Label>Investigations</Label>
       <Group>
         <Row

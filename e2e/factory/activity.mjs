@@ -1,4 +1,4 @@
-// Flow "activity": see what the factory is doing. Runs, merging, timers, machines, the log and the week.
+// Flow "activity": see what the factory is doing. Now (runs, merging, what waits to go out, what is broken) and History (the week and the log).
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -33,10 +33,9 @@ await api('/jobs?ticket=ANCR-5737', { kind: 'fix', subject: 'ANCR-9112', input: 
 await scene('Activity shows what runs, what waits and what today cost', async () => {
   await goWork()
   await activityLink.click()
-  await see(/^Running$/)
-  for (const label of [/^Queued/, /^Autopilot runs today/, /^Cost today/]) await see(label)
+  for (const label of [/^Claude is working · 2/, /^Waiting to start · 1/, /^Autopilot runs today/, /^Cost today/]) await see(label)
   await see('Autopilot on')
-  await section('Now').waitFor()
+  await section('Claude is working').waitFor()
   // CI of today: the minutes are the value, what waits is beside the label.
   await see('CI today · 2 wait')
   await see(/^\d+ min$/)
@@ -44,11 +43,11 @@ await scene('Activity shows what runs, what waits and what today cost', async ()
   assert.doesNotMatch(await activityLink.innerText(), /\d/, 'Activity never shows a number in the sidebar')
 })
 await scene('Now: what, on what, machine, time and what it may write', async () => {
-  const run = section('Now').locator('.sf-row').filter({ hasText: 'Review run · #14737 S3 Ad-hoc return flow' })
+  const run = section('Claude is working').locator('.sf-row').filter({ hasText: 'Review run · #14737 S3 Ad-hoc return flow' })
   await see(/dev-vm · .* · 3 tool calls/, run)
   await see('writes code', run)
-  await see('read-only', section('Now').locator('.sf-row').filter({ hasText: /Investigate · Late fee rounding.*Return an ad-hoc invoice ANCR-5737 › ANCR-9112/ }))
-  const waiting = section('Queued').locator('.sf-row').filter({ hasText: /Draft fix · Late fee rounding.*ANCR-9112/ })
+  await see('read-only', section('Claude is working').locator('.sf-row').filter({ hasText: /Investigate · Late fee rounding.*Return an ad-hoc invoice ANCR-5737 › ANCR-9112/ }))
+  const waiting = section('Waiting to start').locator('.sf-row').filter({ hasText: /Draft fix · Late fee rounding.*ANCR-9112/ })
   await see(/starts when "Investigate .*" ends/, waiting)
 })
 const sheet = page.getByRole('dialog')
@@ -81,6 +80,7 @@ await scene('Stop keeps the transcript, Retry starts it again', async () => {
   await see(/Stopped by you/, sheet)
   await see('Read services/billing/return.go', sheet)
   await page.keyboard.press('Escape')
+  await chip('History')
   await see(/stopped \d\d:\d\d/, row('Review run · #14737'))
   await row('Review run · #14737').getByRole('button', { name: 'Open' }).click()
   await showToolCalls()
@@ -88,7 +88,8 @@ await scene('Stop keeps the transcript, Retry starts it again', async () => {
   await sheet.getByRole('button', { name: 'Retry' }).click()
   await sheet.getByRole('button', { name: 'Stop', exact: true }).waitFor()
   await page.keyboard.press('Escape')
-  await section('Now').locator('.sf-row').filter({ hasText: 'Review run · #14737' }).waitFor()
+  await chip('Now')
+  await section('Claude is working').locator('.sf-row').filter({ hasText: 'Review run · #14737' }).waitFor()
 })
 await scene('A message to a working run is sent when its turn ends', async () => {
   const other = 'anchor-g/mono#14738'
@@ -107,8 +108,8 @@ await scene('A message to a working run is sent when its turn ends', async () =>
   await page.keyboard.press('Escape')
 })
 await scene('Merging: one PR at a time with its steps, and Stop merging', async () => {
-  await chip('Merging')
-  await see('Nothing merges except through this queue')
+  await go('/?at=activity&view=merging')
+  await see(/Merging · \d · one at a time, only what you approved/)
   const current = row('#14736 S2 Event readers')
   await see(/Rebase/, current)
   await see('Merging', current)
@@ -116,21 +117,27 @@ await scene('Merging: one PR at a time with its steps, and Stop merging', async 
   await row('#14166').getByRole('link', { name: 'Resolve' }).waitFor()
   await current.getByRole('button', { name: 'Stop merging' }).click()
   await see('Your approval stays')
-  await gone('#14736 S2 Event readers', section('Merge queue'))
+  await gone('#14736 S2 Event readers', section('Merging'))
   assert.ok((await api(`/review?ref=${encodeURIComponent('anchor-g/mono#14736')}`)).review.approval, 'the approval is kept')
 })
-await scene('Watching: every timer with its last and next tick, missed ones in red', async () => {
+await scene('A broken timer is one line on top of Now; healthy ones are not shown', async () => {
+  await gone('Jobs timer')
   await api('/sandbox/stall?name=jobs&ticks=3', {})
   await tick('merge-queue')
-  await chip('Watching')
-  await see('Jobs timer missed 3 ticks')
-  await see(/last tick 3 min ago · should tick every minute · also on Work/)
-  await see(/last tick \d+ s ago/, row('Merge queue'))
-  await see(/next in/, row('Machine logins'))
-  await see(/#14734 · S1 Story 1 test and the return.*ANCR-5790/s, section('Rollouts'))
-  await see(/Product confirms the history window/, section('Waits'))
-  await see('Return an ad-hoc invoice', section('Scheduled reads').locator('.sf-row').filter({ hasText: 'Spec check' }).filter({ hasText: 'ANCR-5737' }))
-  await see('Return an ad-hoc invoice', section('Scheduled reads').locator('.sf-row').filter({ hasText: 'Improvement scan' }).filter({ hasText: 'ANCR-5737' }))
+  await go('/?at=activity&view=watching')
+  await see('Jobs timer missed 3 ticks', section('Does not work'))
+  await see(/it worked last 3 min ago/, section('Does not work'))
+  assert.equal(await section('Does not work').getByRole('listitem').count(), 1)
+})
+await scene('Somebody you wait for stands on Work, with a reminder to send', async () => {
+  await goWork()
+  const waits = section('Waiting on others')
+  await see(/Product confirms the history window/, waits)
+  assert.equal(await waits.getByText('Bulk create: pricing from history').count(), 1, 'the item is not told a second time')
+  await waits.getByRole('button', { name: 'Send a reminder…' }).click()
+  await see(/friendly ping/, sheet.getByLabel('The reminder'))
+  await page.keyboard.press('Escape')
+  await go('/?at=activity')
 })
 await scene('A missed timer is a red mark in the sidebar and a row on Work, never a number', async () => {
   await page.reload()
@@ -145,14 +152,16 @@ await scene('Machines: an unreachable one is its own state', async () => {
   mkdirSync(path.join(folder, 'down'), { recursive: true })
   writeFileSync(path.join(folder, 'down', 'homebox'), '')
   await api('/activity/machines?fresh=1')
-  await chip('Machines')
+  await go('/?at=activity')
+  await see('homebox does not answer', section('Does not work'))
+  await go('/?at=activity&view=machines')
+  await page.waitForURL(/at=settings&section=machines/)
   await see(/\d runs? · CPU \d+%/, row('dev-vm'))
   await see('Up', row('dev-vm'))
   await see('investigations run here', row('anchor-mac'))
-  await see('homebox is not answering')
   await see(/Unreachable since \d\d:\d\d · .* waits? for it/, page.locator('[data-row="machine:homebox"]'))
   rmSync(path.join(folder, 'down', 'homebox'))
-  await page.getByRole('button', { name: 'Check again' }).click()
+  await row('homebox').getByRole('button', { name: 'Check again' }).click()
   await see('Up', row('homebox'))
 })
 await scene('Machines: the Claude sessions of a machine unfold, and an app session opens its page', async () => {
@@ -178,7 +187,7 @@ await scene('The Log has every write and where it wrote; Undo moves the ticket b
   const state = () => JSON.parse(readFileSync(path.join(folder, 'world.json'), 'utf8')).tickets.find((ticket) => ticket.id === 'ANCR-5790').state
   await api('/ticket/move?ticket=ANCR-5737', { ticket: 'ANCR-5790', state: 'Ready for QA' })
   assert.equal(state(), 'Ready for QA')
-  await chip('Log')
+  await go('/?at=activity&view=log')
   const move = row('Moved ANCR-5790 to Ready for QA')
   await see(/Linear · (\w{3} )?\d\d:\d\d/, move)
   await page.getByLabel('Filter the log').fill('ANCR-5790')
@@ -191,12 +200,11 @@ await scene('The Log has every write and where it wrote; Undo moves the ticket b
 await scene('Waiting to send: a message can still be stopped', async () => {
   const item = { id: 'send-1', key: 'handover:ANCR-9112', action: 'handover', project: 'ANCR-5737', subject: 'ANCR-9112', title: 'Hand ANCR-9112 over to Dana Frontend', why: 'a frontend bug, confident', doing: { type: 'job', request: { kind: 'handover', subject: 'ANCR-9112', input: {} } }, message: true, queuedAt: new Date().toISOString(), state: 'waiting' }
   writeFileSync(path.join(folder, 'data', 'send-queue.json'), JSON.stringify({ items: [item] }))
-  await chip('Waiting to send')
-  await page.reload()
+  await go('/?at=activity&view=waiting')
   const line = row('Hand ANCR-9112 over to Dana Frontend')
   await see(/written \d\d:\d\d by Autopilot · goes out/, line)
   await line.getByRole('button', { name: 'Cancel' }).click()
-  await see('Nothing waits to go out')
+  await gone('Waiting to send')
 })
 await scene('Pause all stops what starts by itself, and starts it again', async () => {
   const main = page.getByRole('main')
@@ -209,7 +217,9 @@ await scene('Pause all stops what starts by itself, and starts it again', async 
   assert.equal((await api('/autopilot')).paused, null)
 })
 await scene('This week: the factory measures beside last week', async () => {
-  await chip('This week')
+  await go('/?at=activity&view=week')
+  await see(/^Merged · \d+ last week$/)
+  await page.getByRole('button', { name: 'All numbers' }).click()
   for (const name of ['Clicks per PR', 'Wait on Work', 'Check on demo fail rate', 'Cost per merged PR', 'Double runs']) await see(/last week: /, row(name))
 })
 for (const run of (await api('/activity')).runs.filter((entry) => entry.can.stop)) await api('/activity/stop', { id: run.id })

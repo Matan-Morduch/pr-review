@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { checkWaitsNow, pingSupport, startWait, stopWait, waitAgainFor } from '../../api'
-import { DEFAULT_WAIT_DAYS, type Wait } from '../../hub/waits'
+import { DEFAULT_WAIT_DAYS, pingDraft, type Wait } from '../../hub/waits'
 import { Btn, Sheet, showToast } from '../ui/kit'
 import { useKept } from './store'
 import { copyText } from '../../lib/copyText'
@@ -50,37 +50,38 @@ const WaitForm = ({ ticket, wait, run, onClose }: { ticket: string; wait: Wait |
   )
 }
 
-const Ping = ({ wait, run, onClose }: { wait: Wait; run: Run; onClose: () => void }) => {
-  const [text, setText] = useKept(`wait:${wait.ticket}`, 'ping', wait.ping ?? '')
+// Asks again: the text is yours to change, and nothing goes out before you press Send.
+export const ReminderSheet = ({ wait, run, onClose }: { wait: Wait; run: Run; onClose: () => void }) => {
+  const [text, setText] = useKept(`wait:${wait.ticket}`, 'ping', wait.ping || pingDraft(wait))
   const leave = () => {
     setText('')
     onClose()
   }
-  const copy = () => copyText(text).then(() => showToast('The ping is copied. Paste it where you asked.'))
+  const copy = () => copyText(text).then(() => showToast('The text is copied. Paste it where you asked.'))
   return (
     <Sheet
-      title="No answer yet"
+      title={wait.state === 'timeout' ? 'No answer yet' : 'Send a reminder'}
       onClose={onClose}
       actions={
         <>
           <Btn onClick={() => run(() => stopWait(wait.ticket)).then(leave)}>Stop waiting</Btn>
           <Btn onClick={() => run(() => waitAgainFor(wait.ticket, DEFAULT_WAIT_DAYS)).then(leave)}>Wait {DEFAULT_WAIT_DAYS} more days</Btn>
           <Btn look={wait.thread ? 'plain' : 'primary'} disabled={!text.trim()} onClick={copy}>
-            Copy the ping
+            Copy the text
           </Btn>
           {wait.thread && (
             <Btn look="primary" disabled={!text.trim()} onClick={() => run(() => pingSupport(wait.ticket, text.trim())).then(leave)}>
-              Send the ping
+              Send the reminder
             </Btn>
           )}
         </>
       }
     >
       <span className="sf-muted">
-        {wait.reason}. {wait.thread ? 'The ping is posted as you, in the thread.' : 'There is no thread, so the app cannot post it: copy it to where you asked.'}
+        {wait.reason}. {wait.thread ? 'The reminder is posted as you, in the thread.' : 'There is no thread, so the app cannot post it: copy it to where you asked.'}
       </span>
       <label className="sf-field">
-        <span className="sf-muted">The ping</span>
+        <span className="sf-muted">The reminder</span>
         <textarea rows={3} value={text} onChange={(event) => setText(event.target.value)} />
       </label>
     </Sheet>
@@ -90,7 +91,7 @@ const Ping = ({ wait, run, onClose }: { wait: Wait; run: Run; onClose: () => voi
 export const Waits = ({ ticket, wait, run, onClose }: { ticket: string; wait: Wait | null; run: Run; onClose: () => void }) => {
   const [edit, setEdit] = useState(false)
   if (!wait || edit) return <WaitForm ticket={ticket} wait={wait} run={run} onClose={onClose} />
-  if (wait.state === 'timeout') return <Ping wait={wait} run={run} onClose={onClose} />
+  if (wait.state === 'timeout') return <ReminderSheet wait={wait} run={run} onClose={onClose} />
   return (
     <Sheet
       title="Waiting for an answer"

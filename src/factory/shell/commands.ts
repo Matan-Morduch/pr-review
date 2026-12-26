@@ -32,6 +32,6 @@ export const commandsOf = (projects: readonly { ticket: string; title: string }[
   ...projects.map(({ ticket, title }) => ({ id: `do-requests-${ticket}`, title: `Look for requests in Slack · ${title}`, detail: ticket, words: `${ticket} improvement scan check channel`, rank: 5, run: tell('Claude reads the channel. New requests show in the Inbox.', () => call(`/jobs?ticket=${encodeURIComponent(ticket)}`, { kind: 'improvements', subject: ticket, input: {} })) })),
   { id: 'go-tickets', title: 'Tickets for you', words: 'linear assigned start work', href: placeLink('work', { view: 'tickets' }), rank: 4 },
   { id: 'go-this-app', title: 'This app: notes, feedback review, future ideas', words: 'improve the tool', href: placeLink('work', { filter: 'this-app' }), rank: 4 },
-  { id: 'go-watching', title: 'Watching: timers, rollouts, waits', words: 'activity demo', href: placeLink('activity', { view: 'watching' }), rank: 4 },
+  { id: 'go-history', title: 'History: what the app did', words: 'activity log undo week', href: placeLink('activity', { view: 'history' }), rank: 4 },
   ...SECTIONS.map(([section, name, words]) => ({ id: `go-settings-${section}`, title: `Settings › ${name}`, words, href: placeLink('settings', { section }), rank: 5 })),
 ]

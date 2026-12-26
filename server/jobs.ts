@@ -370,7 +370,6 @@ const tick = async () => {
 
 registerTimer({ name: 'jobs', label: 'Jobs', everyMs: TICK_MS, safety: 'outward', run: tick })
 
-export const dailyRuns = async () => (await read()).daily
 
 export const allJobs = async (): Promise<Job[]> => (await read()).jobs
 

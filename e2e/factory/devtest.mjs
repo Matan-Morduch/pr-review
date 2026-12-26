@@ -86,7 +86,7 @@ await scene('Questions for product wait on you too, and are posted when you conf
 await scene('The posted questions become a Wait by themselves', async () => {
   await see(/Waiting: Product answers 2 questions/, next)
   await next.getByRole('link', { name: 'Open the thread' }).waitFor()
-  await go('/?at=activity&view=log&history=feature:ANCR-5737')
+  await go('/?at=activity&view=history&history=feature:ANCR-5737')
   await see('Waiting: Product answers 2 questions', timeline)
   await go('/?item=feature:ANCR-5737')
 })

@@ -25,8 +25,8 @@ const placeEntries: PaletteEntry[] = [
   ...NEW_KINDS.map((kind) => ({ id: `new-${kind}`, title: `New ${kind}`, words: 'n create start new', run: () => openNew(kind), rank: 1 })),
   { id: 'go-work', title: 'Work', words: 'home inbox today desk items projects features bugs tasks ideas', href: placeLink('work'), rank: 1 },
   { id: 'go-prs', title: 'Pull requests', words: 'open prs', href: placeLink('work', { view: 'pulls' }), rank: 1 },
-  { id: 'go-activity', title: 'Activity', words: 'agents runs log machines timers', href: placeLink('activity'), rank: 1 },
-  { id: 'go-merging', title: 'Merge queue', words: 'merging activity', href: placeLink('activity', { view: 'merging' }), rank: 1 },
+  { id: 'go-activity', title: 'Activity', words: 'agents runs history', href: placeLink('activity'), rank: 1 },
+  { id: 'go-merging', title: 'Merge queue', words: 'merging activity', href: placeLink('activity'), rank: 1 },
   { id: 'go-settings', title: 'Settings', words: 'preferences keyboard machines linear', href: placeLink('settings'), rank: 1 },
   { id: 'go-keys', title: 'Keyboard shortcuts', words: 'help keys ? change', detail: 'Every key, and change it', href: placeLink('settings', { section: 'keyboard' }), rank: 1 },
 ]

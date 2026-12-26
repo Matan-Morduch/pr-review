@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import type { WaitsView } from '../../api'
 import { refreshDesk, showInbox, useDesk } from '../../hub/useDesk'
 import { snoozeChoices, snoozeNote } from '../../hub/snooze'
 import { createGate, runGated } from '../../lib/actionGate'
@@ -21,16 +22,17 @@ import type { InboxAction, InboxRow, InboxView, SnoozedRow } from '../inboxTypes
 import type { WorkItemView } from '../itemTypes'
 import { openNew } from '../new/openNew'
 import { type Named, placeText, titleInPlace } from '../projectOf'
-import { call } from '../shell/api'
+import { call, useResource } from '../shell/api'
 import { itemLink } from '../shell/routes'
 import { Btn, Empty, Group, Label, LinkBtn, Loading, Mark, Menu, Pill, Row, Sheet, showToast, Title, Trouble } from '../ui/kit'
 import { PickList } from '../ui/PickList'
 import { NamedTicket, ProjectPath } from '../ui/ProjectPath'
 import { usePlaces } from '../usePlaces'
 import { useUntracked } from '../useUntracked'
-import { type Board, boardOf, groupText, groupTone, isToRead, type ItemGroupLine, placeOfItem, readOpen, type RowGroup, shownRows, speakerOf } from './board'
+import { type Board, boardOf, groupText, groupTone, isToRead, type ItemGroupLine, placeOfItem, readOpen, type RowGroup, shownRows, speakerOf, withoutWaited } from './board'
 import { ItemRow } from './ItemRow'
 import { ShowMenu } from './ShowMenu'
+import { WaitRow } from './WaitRow'
 import { areaWord, isBugRow, type Show } from './workList'
 import '../inbox/inbox.css'
 import './board.css'
@@ -92,11 +94,22 @@ export const BoardView = ({ items, itemsError, show, onShow, tabs }: { items: Wo
     const isShown = (row: InboxRow) => (picked === null || choiceOf(row) === picked) && (show !== 'bug' || isBugRow(row))
     return { blocked: (view?.blocked ?? []).filter(isShown), fresh: (view?.fresh ?? []).filter(isShown), snoozed: (view?.later.snoozed ?? []).filter(isShown), muted: (view?.later.muted ?? []).filter(isShown), quiet: (view?.later.waiting ?? []).filter(isShown) }
   }, [view, picked, show])
+  const waiting = useResource<WaitsView>('/waits')
+  const waits = useMemo(() => {
+    const isBug = (ticket: string) => (items ?? []).some((item) => item.kind === 'bug' && item.ticket === ticket)
+    // One that got its answer, or that took too long, is a row of its project already.
+    return (waiting.data?.waits ?? []).filter((wait) => wait.state === 'waiting' && (show !== 'bug' || isBug(wait.ticket)) && (picked === null || places.of(wait.ticket).project?.id === picked))
+  }, [waiting.data, items, places, picked, show])
   const board: Board = useMemo(() => {
     // Before the names and parents are there a sub-ticket can look like a project, so the items wait for them.
     const shownItems = places.ready ? (items ?? []).filter((item) => (show !== 'bug' || item.kind === 'bug') && (picked === null || (placeOfItem(item, places).project?.id ?? NO_PROJECT) === picked)) : []
-    return boardOf({ blocked, fresh, holds: view?.holds }, shownItems, places)
-  }, [blocked, fresh, view, items, places, picked, show])
+    const waited = new Set(waits.map((wait) => wait.ticket))
+    return boardOf({ blocked, fresh, holds: view?.holds }, withoutWaited(shownItems, waited), places)
+  }, [blocked, fresh, view, items, places, picked, show, waits])
+  const runWait = async (work: () => Promise<unknown>) => {
+    await work()
+    await Promise.all([waiting.reload(), reload()])
+  }
   const isOneLine = (group: RowGroup) => group.project !== null && group.rows.length === 1
   const { isOpen, toggle } = useOpenProjects(board.needs.find((group) => !isOneLine(group))?.key ?? null, view !== null && !reading)
   const opened = (group: RowGroup) => picked !== null || group.project === null || isOneLine(group) || isOpen(group.key)
@@ -430,10 +443,15 @@ export const BoardView = ({ items, itemsError, show, onShow, tabs }: { items: Wo
               </Group>
             </>
           )}
-          {board.waiting.length > 0 && (
+          <Trouble title="The answers you wait for could not be read." error={waiting.error ?? waiting.data?.error} />
+          {waits.length + board.waiting.length > 0 && (
             <>
-              <Label>Waiting on others · {board.waiting.length}</Label>
+              <Label>Waiting on others · {waits.length + board.waiting.length}</Label>
               <Group lines label="Waiting on others">
+                {waits.map((wait) => {
+                  const item = (items ?? []).find((one) => one.ticket === wait.ticket)
+                  return <WaitRow key={wait.ticket} wait={wait} name={places.nameOf(wait.ticket) || item?.title || ''} place={places.of(wait.ticket)} href={item && itemLink(item.id)} run={runWait} />
+                })}
                 {board.waiting.map((group) => itemLine(group, 'others'))}
               </Group>
             </>

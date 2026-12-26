@@ -5,7 +5,7 @@ import type { InboxRow } from '../inboxTypes'
 import { STAGE_LABEL, STAGES, type WorkItemView } from '../itemTypes'
 import { nextStepsOf } from '../nextSteps'
 import { placesOf } from '../projectOf'
-import { type Board, boardOf, groupText, readOpen, rowGroups, rowsInOrder, shownRows, speakerOf } from './board'
+import { type Board, boardOf, groupText, readOpen, rowGroups, rowsInOrder, shownRows, speakerOf, withoutWaited } from './board'
 
 const NOW = '2026-12-13T12:00:00.000Z'
 const REPO = 'anchor-g/mono'
@@ -142,5 +142,13 @@ describe('steps only the item asks for', () => {
     expect(inboxOf(facts({ marks, nextSteps: counted })).fresh).toEqual([])
     const changed = nextStepsOf([{ ...close, next: { ...close.next, sub: 'All 3 pull requests merged' } }])
     expect(inboxOf(facts({ marks, nextSteps: changed })).fresh).toHaveLength(1)
+  })
+})
+
+describe('answers you wait for', () => {
+  const item = (ticket: string | null, who: 'you' | 'app' | 'others') => ({ ticket, next: { who } }) as Pick<WorkItemView, 'ticket' | 'next'>
+  it('take the place of the item that only waits; one that Claude works on or that needs you stays', () => {
+    const items = [item('A-1', 'others'), item('A-1', 'app'), item('A-1', 'you'), item('A-2', 'others'), item(null, 'others')]
+    expect(withoutWaited(items, new Set(['A-1'])).map(({ ticket, next }) => [ticket, next.who])).toEqual([['A-1', 'app'], ['A-1', 'you'], ['A-2', 'others'], [null, 'others']])
   })
 })

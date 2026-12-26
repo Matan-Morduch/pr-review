@@ -16,9 +16,9 @@ describe('addresses of the new places', () => {
     expect(placeOf({ at: 'item', id: 'feature:ANCR-1', show: null })).toBe('work')
   })
   it('opens the history of one item in the Activity log', () => {
-    expect(routeOf(historyLink('feature:ANCR-5737'))).toEqual({ at: 'activity', view: 'log' })
+    expect(routeOf(historyLink('feature:ANCR-5737'))).toEqual({ at: 'activity', view: 'history' })
     expect(historyItemOf(historyLink('feature:ANCR-5737'))).toBe('feature:ANCR-5737')
-    expect(historyItemOf('?at=activity&view=log&history=%3Cscript%3E')).toBeNull()
-    expect(historyItemOf('?at=activity&view=log')).toBeNull()
+    expect(historyItemOf('?at=activity&view=history&history=%3Cscript%3E')).toBeNull()
+    expect(historyItemOf('?at=activity&view=history')).toBeNull()
   })
 })
