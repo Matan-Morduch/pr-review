@@ -55,7 +55,7 @@ export const MergingView = () => {
       <Label>Merge queue · one at a time</Label>
       <Trouble error={error} />
       {!data && !error && <Loading />}
-      {data && lines.length === 0 ? <Empty title="Nothing waits to merge">Approve a pull request with "Approve and merge when ready" and it shows here.</Empty> : lines.length > 0 && <Group lines label="Merge queue">{lines.map(row)}</Group>}
+      {data && lines.length === 0 ? <Empty title="Nothing waits to merge">Approve a pull request with "Approve and merge" and it shows here.</Empty> : lines.length > 0 && <Group lines label="Merge queue">{lines.map(row)}</Group>}
       <div className="sf-card sf-muted">Nothing merges except through this queue, and only after you approve. Autopilot can never merge.</div>
       {merged.length > 0 && (
         <>

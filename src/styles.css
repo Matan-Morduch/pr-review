@@ -395,9 +395,12 @@ main {
 
 .toast {
   position: fixed;
-  bottom: 24px;
-  left: 50%;
-  transform: translateX(-50%);
+  /* The spot itself is worked out in src/lib/useToastPlace.ts, so it never covers a box you type in. */
+  bottom: var(--sp-8);
+  left: var(--sp-8);
+  box-sizing: border-box;
+  width: max-content;
+  overflow-wrap: anywhere;
   z-index: 30;
   display: flex;
   gap: var(--sp-12);
@@ -409,6 +412,8 @@ main {
 }
 
 .toast button {
+  flex: none;
+  white-space: nowrap;
   min-height: var(--control-height);
   padding: 0 var(--sp-8);
   border-radius: var(--r-small);
@@ -1060,12 +1065,6 @@ main {
   border: 1px solid var(--line);
   border-left-width: 3px;
   border-radius: var(--r-small);
-}
-
-.skip-banner {
-  display: grid;
-  gap: var(--sp-8);
-  border-color: var(--accent);
 }
 
 .skip-files {
