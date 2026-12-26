@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { call, useResource } from '../factory/shell/api'
 import { placeLink } from '../factory/shell/routes'
-import { Btn, Empty, Label, Loading, Pill, Problem, Title, Trouble } from '../factory/ui/kit'
+import { go } from '../factory/shell/Shell'
+import { Btn, Empty, Label, LinkBtn, Loading, Pill, Problem, Title, Trouble } from '../factory/ui/kit'
+import { DeploySetup } from './DeploySetup'
 import { DeploySheet } from './DeploySheet'
 import { type DeployRecord, type DeployView, PRODUCTION_STATUS, prUrl, type ShownCommit, sinceText, ticketUrl, wouldFail } from './deployState'
 import { LiveOutput } from './LiveOutput'
@@ -123,7 +125,7 @@ const Banners = ({ view }: { view: DeployView }) => (
     )}
     {view.machine.state === 'missing' && (
       <div className="sf-deploy-banner offline" role="status">
-        <b>{view.machine.detail}.</b> Pick the deploy machine in <a href={placeLink('settings', { section: 'deploy' })}>Settings › Deploy</a>.
+        <b>{view.machine.detail}.</b> <a href={placeLink('deploy', { setup: '1' })}>Set up Deploy again</a>.
       </div>
     )}
     {view.problem && <Problem>{view.problem}</Problem>}
@@ -155,11 +157,21 @@ const Waiting = ({ view }: { view: DeployView }) => {
   )
 }
 
-export const DeployPage = () => {
+export const DeployPage = ({ setup = false }: { setup?: boolean }) => {
   const deploy = useDeploy()
   const [confirming, setConfirming] = useState(false)
   const view = deploy.data
   if (!view) return <div className="sf-page">{deploy.error ? <Trouble title="The deploy page could not be read." error={deploy.error} /> : <Loading />}</div>
+  if (!view.settings || setup)
+    return (
+      <DeploySetup
+        view={view}
+        done={async () => {
+          await deploy.reload()
+          go(placeLink('deploy'))
+        }}
+      />
+    )
   const reachable = view.machine.state === 'ok' || view.machine.state === 'checking'
   const canRun = reachable && !view.running && !view.problem
   const canDeploy = canRun && !view.freeze?.on && !wouldFail(view) && view.list?.outcome === 'pending' && view.list.commits.length > 0
@@ -171,6 +183,7 @@ export const DeployPage = () => {
   return (
     <div className="sf-page sf-deploy">
       <Title title="Deploy" sub={`anchor to production, from ${view.machine.name}`}>
+        <LinkBtn href={placeLink('deploy', { setup: '1' })}>Change setup</LinkBtn>
         <Btn onClick={refresh} disabled={!canRun} busyText="Starting…" title="Runs yarn lifecycle deploy --dryRun on the deploy machine">
           Refresh
         </Btn>
