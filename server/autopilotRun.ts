@@ -225,7 +225,7 @@ onBugsPolled((project, before, after) => {
 })
 
 onAutopilot({ finished: afterFinished, tick: passNow })
-registerTimer({ name: 'standalone', label: 'Bugs without a feature', everyMs: 5 * 60_000, safety: 'outward', run: () => passNow(STANDALONE) })
+registerTimer({ name: 'standalone', label: 'Work without a project', everyMs: 5 * 60_000, safety: 'outward', run: () => passNow(STANDALONE) })
 
 const drain = async (): Promise<void> => {
   const store = await readAutopilot()

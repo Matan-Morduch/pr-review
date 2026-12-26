@@ -73,7 +73,7 @@ export const Keyboard = () => {
       <Label>Keys</Label>
       <div className="sf-line">
         <p className="sf-muted sf-small">Click a key to record a new one. A shortcut without ⌘, ⌃ or ⌥ is ignored while you type.</p>
-        <Btn look="ghost" disabled={Object.keys(settings.shortcuts).length === 0} onClick={resetShortcuts}>
+        <Btn look="ghost" aria-label="Reset all keys" disabled={Object.keys(settings.shortcuts).length === 0} onClick={resetShortcuts}>
           Reset all
         </Btn>
       </div>

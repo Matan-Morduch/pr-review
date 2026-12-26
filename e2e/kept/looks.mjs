@@ -44,7 +44,7 @@ await scene('The setup of a project in a small window: every button is in it, be
     const rows = page.getByRole('region', { name: 'Project setup' })
     await rows.getByRole('button', { name: /^Archive/ }).waitFor()
     const wrong = await rows.locator('.sf-row button').evaluateAll((all) => all.filter((one) => one.getBoundingClientRect().right > innerWidth).map((one) => one.textContent))
-    const names = await rows.locator('.sf-row-title').evaluateAll((all) => all.filter((one) => one.getBoundingClientRect().width < 30).map((one) => one.textContent))
+    const names = await rows.locator('.sf-row-title').evaluateAll((all) => all.filter((one) => one.scrollWidth > one.clientWidth + 1 && getComputedStyle(one).display !== 'inline').map((one) => one.textContent))
     if (wrong.length + names.length > 0) throw new Error(`${width} px: off the edge: ${wrong.join(', ')}; squeezed: ${names.join(', ')}`)
   }
 })

@@ -50,7 +50,7 @@ export const Device = () => {
     <>
       <div className="sf-line">
         <Label>Text size · only on this device</Label>
-        <Btn look="ghost" disabled={TEXT_SIZES.every(({ id }) => settings.textSizes[id] === 100)} onClick={resetTextSizes}>
+        <Btn look="ghost" aria-label="Reset all text sizes" disabled={TEXT_SIZES.every(({ id }) => settings.textSizes[id] === 100)} onClick={resetTextSizes}>
           Reset all
         </Btn>
       </div>
