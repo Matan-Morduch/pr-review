@@ -69,7 +69,7 @@ await scene('⌘[ and ⌘] go back and forward, ⌘K and ⌘N open their sheets,
   await page.getByRole('combobox').waitFor()
   await press('Escape')
   await press('Meta+KeyN')
-  await dialog.getByText('Kind of work').waitFor({ state: 'attached' })
+  await dialog.getByRole('textbox', { name: 'What should Claude work on?' }).waitFor()
   await press('Escape')
   await press('Meta+KeyB')
   await page.getByRole('navigation', { name: 'Places' }).waitFor({ state: 'hidden' })

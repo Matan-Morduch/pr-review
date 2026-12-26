@@ -82,8 +82,9 @@ await scene('A half-written wait and a half-written reply in Close survive a rel
 await scene('A file that did not arrive goes along on the second try', async () => {
   await go('/?at=work')
   await page.getByRole('button', { name: 'New…' }).first().click()
-  await dialog.getByText('Think it through with Claude').click()
+  await dialog.getByRole('button', { name: 'Just talk', exact: true }).click()
   await dialog.getByRole('textbox').first().fill('An idea with a picture')
+  await dialog.getByRole('button', { name: 'Options' }).click()
   await dialog.locator('input[type=file]').setInputFiles({ name: 'sketch.txt', mimeType: 'text/plain', buffer: Buffer.from('a sketch') })
   await page.route('**/api/work/file**', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"The disk is full"}' }))
   await dialog.locator('.sf-btn.primary').click()

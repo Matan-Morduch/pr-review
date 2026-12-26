@@ -1,8 +1,9 @@
-import type { NewDraft, NewKind } from './newWork'
+import type { NewKind } from './newWork'
 
 export interface AskedNew {
   kind: NewKind | true
-  with?: Partial<NewDraft>
+  // A ticket you started from, such as a row of your tickets.
+  with?: { ticket: string; track?: boolean }
 }
 
 let asked: AskedNew | null = null
@@ -13,7 +14,7 @@ const set = (next: typeof asked) => {
   listeners.forEach((listener) => listener())
 }
 
-export const openNew = (kind: NewKind | true = true, values?: Partial<NewDraft>) => set({ kind, with: values })
+export const openNew = (kind: NewKind | true = true, values?: AskedNew['with']) => set({ kind, with: values })
 export const closeNew = () => set(null)
 export const askedNew = () => asked
 export const subscribeToNew = (listener: () => void) => {

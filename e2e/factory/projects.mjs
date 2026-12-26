@@ -31,9 +31,11 @@ await scene('waiting on others, and finished projects are one click away', async
   await page.getByRole('button', { name: 'Show open work' }).click()
   await see(/^Needs you/)
 })
-await scene('New… › Feature › I already work on it', async () => {
+await scene('New… › a ticket › Options › I already work on it', async () => {
   await page.getByRole('button', { name: 'New…' }).click()
-  await page.getByRole('textbox', { name: 'Ticket' }).fill('ANCR-9301')
+  await page.getByRole('textbox', { name: 'What should Claude work on?' }).fill('ANCR-9301')
+  await see(/This looks like a feature, because it is a ticket/)
+  await page.getByRole('button', { name: 'Options' }).click()
   await page.getByText('I already work on it').click()
   await see('Track ANCR-9301')
 })
