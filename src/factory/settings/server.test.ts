@@ -16,7 +16,7 @@ beforeEach(() => writeFileSync(file, '{}'))
 
 describe('settings on the server', () => {
   it('starts with safe values and nothing imported', async () => {
-    expect(await server.loadSettings()).toMatchObject({ version: 1, revision: 0, importedAt: null, values: { typesFirst: false, macNotifications: true, quietHours: { from: '20:00', to: '08:00' }, review: { foldProven: true } } })
+    expect(await server.loadSettings()).toMatchObject({ version: 1, revision: 0, importedAt: null, values: { typesFirst: false, macNotifications: true, review: { foldProven: true } } })
   })
   it('keeps what an older tab does not send', async () => {
     await server.saveSettings({ revision: 0, values: { review: { foldProven: false, neverFold: [] } } })
@@ -28,10 +28,17 @@ describe('settings on the server', () => {
   it('refuses old revisions and broken values, and keeps the file', async () => {
     const both = await Promise.allSettled([server.saveSettings({ revision: 0, values: {} }), server.saveSettings({ revision: 0, values: {} })])
     expect(both.map((one) => one.status)).toEqual(['fulfilled', 'rejected'])
-    await expect(server.saveSettings({ revision: 1, values: { quietHours: { on: true, from: '8pm', to: '08:00', zone: 'UTC' } } })).rejects.toThrow('Quiet hours')
     await expect(server.saveSettings({ revision: 1, values: { drillKey: 'meta', usesKey: 'meta' } })).rejects.toThrow('clicks')
     await expect(server.saveSettings({ revision: 1, values: { review: { foldProven: true, neverFold: [{ name: 'x', paths: [] }] } } })).rejects.toThrow('never-fold')
     expect((await server.loadSettings()).revision).toBe(1)
+  })
+  it('ignores quiet hours, saved before they were removed or sent by an old tab', async () => {
+    const quietHours = { on: true, from: '20:00', to: '08:00', zone: 'Asia/Jerusalem' }
+    writeFileSync(file, JSON.stringify({ version: 1, revision: 4, importedAt: 'x', values: { typesFirst: true, macNotifications: false, quietHours } }))
+    expect((await server.loadSettings()).values).toMatchObject({ typesFirst: true, macNotifications: false })
+    const saved = await server.saveSettings({ revision: 4, values: { quietHours: { ...quietHours, from: '8pm' }, macNotifications: true } })
+    expect(saved).toMatchObject({ revision: 5, values: { typesFirst: true, macNotifications: true } })
+    expect(readFileSync(file, 'utf8')).not.toContain('quietHours')
   })
   it('drops shortcuts it does not know', async () => {
     const saved = await server.saveSettings({ revision: 0, values: { shortcuts: { nextStep: null, longGone: null } } })

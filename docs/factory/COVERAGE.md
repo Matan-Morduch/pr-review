@@ -116,7 +116,7 @@ Changed on purpose, and fine:
 | Agent console: retry, message | Activity › Open a run | flow activity | ok | was worse: an ended run did not say what came of it (**O16**); now same |
 | Agent console: ask a copy on the side (**built**) | Run sheet › Ask | kept small | ok | same |
 | Read alert channels now | ⌘K (**built**), Activity › Watching | kept small | ok | same |
-| Linear key, Automatic to QA, dev-test mailbox | Settings › Integrations | flow projects, by hand | ok | same |
+| Linear key, Automatic to QA | Settings › Integrations | flow projects, by hand | ok | same |
 | Investigations machine | Settings › Machines | by hand | ok | same |
 | Text sizes | Settings › This device | flow projects | ok | **was lost**: three of the sizes changed nothing on the new pages (**O15**); now same |
 | Tool notes | Work › This app | by hand | ok | same · it opened scrolled down (**O17**, fixed) |

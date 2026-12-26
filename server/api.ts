@@ -3,7 +3,7 @@ import { attachPr } from './attachedPrs.ts'
 import { events, eventsRoute } from './events.ts'
 import { placeNewLines } from './placeOrder.ts'
 import { placeLandedCommits } from './landedCommits.ts'
-import { isPaused, limitToday, noteRun } from './autopilot.ts'
+import { isPaused, noteRun } from './autopilot.ts'
 import { mayPlace, withOrderUndone } from '../src/review/orderUndo.ts'
 import { itemsRoute } from './items.ts'
 import { autopilotRoute } from './autopilotRun.ts'
@@ -52,7 +52,7 @@ import { changeImprovement, listImprovements } from './improvements.ts'
 import { browserMayStart, withReadyRule } from '../src/lib/runPolicy.ts'
 import { activeRuns, broadcastQueued, currentRun, fromBrowser, isValidRunRequest, type OnFinish, REMOTE_PATH, resumeKeptRuns, runningKeys, type RunRequest, startRun, stopRun, subscribe, UUID } from './claude.ts'
 import { endOf, stateFromGithub } from '../src/factory/prOver.ts'
-import { addProject, currentFingerprint, hubNow, loadHub, orderProjects, devtestMailboxView, publicConfig, qaSettings, removeProject, saveDevtestMailbox, saveLinearKey, saveQaCreators, shownHub } from './hub.ts'
+import { addProject, currentFingerprint, hubNow, loadHub, orderProjects, publicConfig, qaSettings, removeProject, saveLinearKey, saveQaCreators, shownHub } from './hub.ts'
 import { loadDesk, markDesk, tagProjectArea } from './desk.ts'
 import { loadFavorites, saveFavorites } from './favorites.ts'
 import { loadNames, saveNames } from './names.ts'
@@ -621,7 +621,7 @@ const FIRST_WAIT_S = 30 * 60
 const landed = () =>
   placeLandedCommits({
     file: path.join(DATA_DIR, 'placed-heads.json'),
-    isStopped: async () => (await isPaused()) || (await limitToday()) !== null,
+    isStopped: isPaused,
     openPrs: async () => {
       const { projects } = await loadHub(false)
       if (projects.some((project) => project.error) && process.uptime() < FIRST_WAIT_S) return null
@@ -929,8 +929,6 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/waits/again' && req.method === 'POST') return keepWaiting(await requireJson(req))
   if (url.pathname === '/waits/ping' && req.method === 'POST') return sendPing(await requireJson(req))
   if (url.pathname === '/waits/check' && req.method === 'POST') return checkWaits().then(() => listWaits())
-  if (url.pathname === '/devtest-mailbox' && req.method === 'GET') return devtestMailboxView()
-  if (url.pathname === '/devtest-mailbox' && req.method === 'PUT') return saveDevtestMailbox(await requireJson(req))
   if (url.pathname === '/qa-creators' && req.method === 'GET') return qaSettings()
   if (url.pathname === '/qa-creators' && req.method === 'PUT') return saveQaCreators(await requireJson(req))
   if (url.pathname === '/config' && req.method === 'GET') return publicConfig()

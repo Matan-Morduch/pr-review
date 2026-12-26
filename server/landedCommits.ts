@@ -14,7 +14,7 @@ export interface LandedPr {
 
 export interface LandedDeps {
   file: string
-  /** Autopilot is paused, or today's runs or budget are used up. */
+  /** Autopilot is paused. */
   isStopped: () => Promise<boolean>
   /** Null: some project could not be read, so the first look would miss its PRs. */
   openPrs: () => Promise<LandedPr[] | null>

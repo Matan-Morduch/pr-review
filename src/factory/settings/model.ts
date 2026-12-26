@@ -1,6 +1,5 @@
 import { type ClickKeys, readClickKeys } from '../../lib/clickKeys'
 import { readChoices, type ShortcutChoices } from '../../lib/shortcuts'
-import { type QuietHours, readQuietHours } from '../quietHours'
 import { readReviewSettings, type ReviewSettings } from '../reviewSettings'
 
 // The settings every browser used to keep for itself.
@@ -11,7 +10,6 @@ export interface Prefs extends ClickKeys {
 
 export interface SharedSettings extends Prefs {
   macNotifications: boolean
-  quietHours: QuietHours
   review: ReviewSettings
 }
 
@@ -35,7 +33,7 @@ export const readPrefs = (value: unknown): Prefs => {
 
 export const readShared = (value: unknown): SharedSettings => {
   const given = asObject(value)
-  return { ...readPrefs(given), macNotifications: given.macNotifications !== false, quietHours: readQuietHours(given.quietHours), review: readReviewSettings(given.review) }
+  return { ...readPrefs(given), macNotifications: given.macNotifications !== false, review: readReviewSettings(given.review) }
 }
 
 export const readStored = (value: unknown): StoredSettings => {
@@ -65,7 +63,6 @@ const NAMES: Partial<Record<keyof SharedSettings, string>> = {
   drillKey: 'Pick a click from the list',
   usesKey: 'The two clicks must be different, from the list',
   macNotifications: 'Notifications must be on or off',
-  quietHours: 'Quiet hours need two times like 20:00 and 08:00',
   review: 'Every never-fold rule needs a name and at least one path',
 }
 

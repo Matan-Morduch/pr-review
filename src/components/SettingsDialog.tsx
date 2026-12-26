@@ -1,6 +1,6 @@
 import { BeakerIcon, KeyIcon, PlugIcon, ServerIcon, SkipIcon, TypographyIcon, XIcon } from '@primer/octicons-react'
 import { useEffect, useState } from 'react'
-import { fetchConfig, fetchDevtestMailbox, fetchQaCreators, saveDevtestMailbox, fetchSkipReview, type QaSettings, saveLinearKey, saveQaCreators, saveSkipReview, type SkipReviewSettings } from '../api'
+import { fetchConfig, fetchQaCreators, fetchSkipReview, type QaSettings, saveLinearKey, saveQaCreators, saveSkipReview, type SkipReviewSettings } from '../api'
 import {
   type ClickAction,
   type ClickKey,
@@ -240,60 +240,6 @@ const LinearAccess = () => {
   )
 }
 
-const DevtestMailbox = () => {
-  const [saved, setSaved] = useState<{ user: string; saved: boolean } | null>(null)
-  const [user, setUser] = useState('')
-  const [password, setPassword] = useState('')
-  const [message, setMessage] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
-  useEffect(() => {
-    fetchDevtestMailbox()
-      .then((view) => {
-        setSaved(view)
-        setUser(view.user)
-      })
-      .catch((error: unknown) => setMessage(error instanceof Error ? error.message : String(error)))
-  }, [])
-  const save = (change: { user?: string; appPassword?: string; clear?: boolean }) => {
-    setSaving(true)
-    setMessage(null)
-    return saveDevtestMailbox(change)
-      .then((view) => {
-        setSaved(view)
-        setUser(view.user)
-        setPassword('')
-        setMessage(view.saved ? 'Saved. Dev tests get it on their machine when they start.' : 'Removed.')
-      })
-      .catch((error: unknown) => setMessage(error instanceof Error ? error.message : String(error)))
-      .finally(() => setSaving(false))
-  }
-  return (
-    <div className="settings-card">
-      <div className="settings-card-head">
-        <span className="setting-title">Dev test mailbox</span>
-        <span className={`pill ${saved?.saved ? 'pill-done' : ''}`}>{saved === null ? 'checking…' : saved.saved ? 'saved' : 'not set'}</span>
-      </div>
-      <div className="setting-text">
-        The mailbox the Playwright specs read emailed sign-in codes from (GMAIL_USER and GMAIL_APP_PASSWORD, the same as the CI secrets). With it, Claude runs a dev test on its machine in seconds before pushing to CI once.
-      </div>
-      <div className="setting-text muted">Stored only in data/config.json on the app machine. When a dev test starts, the app writes it to ~/.pr-review/devtest.env on that test machine (only you can read it). The password is never shown again.</div>
-      <div className="linear-row">
-        <input value={user} onChange={(event) => setUser(event.target.value)} placeholder="Mailbox address" autoComplete="off" spellCheck={false} aria-label="Mailbox address" />
-        <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder={saved?.saved ? 'New app password, or leave empty to keep it' : 'App password'} autoComplete="off" spellCheck={false} aria-label="Mailbox app password" />
-        <ActionButton className="btn btn-primary" disabled={saving || !user.trim() || (!saved?.saved && !password.trim())} onClick={() => save({ user, appPassword: password })}>
-          {saving ? 'Saving…' : 'Save'}
-        </ActionButton>
-        {saved?.saved && (
-          <ActionButton className="btn" disabled={saving} onClick={() => save({ clear: true })}>
-            Remove
-          </ActionButton>
-        )}
-      </div>
-      {message && <div className="setting-text">{message}</div>}
-    </div>
-  )
-}
-
 const AutomaticToQa = () => {
   const [qa, setQa] = useState<QaSettings | null>(null)
   const [search, setSearch] = useState('')
@@ -489,7 +435,6 @@ export const SettingsDialog = ({ settings, onToggle, onClickKey, onClose, onSkip
               <>
                 <LinearAccess />
                 <AutomaticToQa />
-                <DevtestMailbox />
               </>
             )}
             {section === 'machines' && <Machines />}

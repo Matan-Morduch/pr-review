@@ -215,7 +215,6 @@ export type PlanContext = Omit<DecideContext, 'held' | 'failedChecks' | 'clicked
 
 export const planOf = (candidates: readonly Candidate[], context: PlanContext): Plan => {
   const plan: Plan = { run: [], propose: [], skip: [] }
-  let runs = context.today.runs
   for (const candidate of candidates) {
     if (context.since && candidate.causeAt !== undefined && candidate.causeAt < context.since) continue
     const { held, failedChecks, clicked } = candidate
@@ -223,12 +222,10 @@ export const planOf = (candidates: readonly Candidate[], context: PlanContext): 
       if (context.policy.on && context.policy.levels[candidate.action] !== 'never') plan.propose.push(candidate)
       continue
     }
-    const decision = decide(candidate.action, { ...context, today: { ...context.today, runs }, held, failedChecks, clicked })
+    const decision = decide(candidate.action, { ...context, held, failedChecks, clicked })
     if (decision.do === 'skip') plan.skip.push({ candidate, why: decision.why })
-    else if (decision.do === 'run') {
-      plan.run.push(candidate)
-      if (candidate.countsAsRun !== false) runs += 1
-    } else if (!candidate.quiet) plan.propose.push(candidate)
+    else if (decision.do === 'run') plan.run.push(candidate)
+    else if (!candidate.quiet) plan.propose.push(candidate)
   }
   return plan
 }

@@ -2,7 +2,7 @@ import path from 'node:path'
 import { events } from './events.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { registerTimer, timerStates } from './timers.ts'
-import { type ActionId, cleanLevels, decide, type Decision, isAction, type Level, type Levels, levelsOfToday, type LimitReached, limitReached, type Limits, newLevels, type Policy, rowOf, START_LIMITS } from '../src/factory/autopilot.ts'
+import { type ActionId, cleanLevels, decide, type Decision, isAction, type Level, type Levels, levelsOfToday, newLevels, type Policy, rowOf } from '../src/factory/autopilot.ts'
 import { type Answers, chosenOf, cleanAnswers, type SetupKind, settledLevels, withAnswers, withChosen } from '../src/factory/autopilotSetup.ts'
 import { WORK_ID } from '../src/work/work.ts'
 import { STANDALONE } from '../src/factory/autopilotWork.ts'
@@ -29,7 +29,6 @@ export interface ProjectPolicy {
 
 export interface AutopilotStore {
   paused: string | null
-  limits: Limits
   workHours: WorkHours
   onForNew: boolean
   standalone: ProjectPolicy & { on: boolean }
@@ -47,7 +46,6 @@ export const firstStore = (automation: OldProjects | null, tracked: string[], no
   const tickets = automation ? [...new Set([...Object.keys(old), ...tracked])] : tracked
   return {
     paused: null,
-    limits: START_LIMITS,
     workHours: START_WORK_HOURS,
     onForNew: true,
     // A fix of an alert did everything by itself until now; only looking into new alerts is new, and that waits for your switch.
@@ -61,7 +59,7 @@ const load = async (): Promise<AutopilotStore> => {
   if (stored) {
     const fresh = firstStore(null, [], new Date().toISOString())
     const standalone = { ...fresh.standalone, on: false, ...stored.standalone }
-    return { ...fresh, ...stored, limits: { ...fresh.limits, ...stored.limits }, standalone: { ...standalone, levels: cleanLevels(standalone.levels, newLevels()) }, projects: stored.projects ?? {} }
+    return { ...fresh, ...stored, standalone: { ...standalone, levels: cleanLevels(standalone.levels, newLevels()) }, projects: stored.projects ?? {} }
   }
   const [automation, projects] = await Promise.all([readJson(path.join(DATA_DIR, 'automation.json')), readJson(path.join(DATA_DIR, 'projects.json'))])
   const first = firstStore((automation as { projects?: OldProjects } | null)?.projects ?? null, ((projects as { projects?: { ticket: string }[] } | null)?.projects ?? []).map((project) => project.ticket), new Date().toISOString())
@@ -109,8 +107,6 @@ export const giveTable = async (ticket: string, standalone = false, work: string
 
 export const todaysCount = async (now = Date.now()) => countToday(await events.all(), now)
 
-export const limitToday = async (): Promise<LimitReached> => limitReached(await todaysCount(), (await readAutopilot()).limits)
-
 export const isPaused = async (): Promise<boolean> => (await readAutopilot()).paused !== null
 
 // For the timers that start Claude without a project of Autopilot.
@@ -134,42 +130,14 @@ export const mayRunCommands = async (ticket: string | null): Promise<boolean> =>
 
 // For the few places that start a run outside the candidates: rollout watches and scheduled reads.
 export const mayStart = async (ticket: string, on: boolean, action: ActionId): Promise<Decision> => {
-  const [store, today] = await Promise.all([readAutopilot(), todaysCount()])
-  return decide(action, { policy: { on, levels: policyOfProject(store, ticket).levels }, paused: store.paused !== null, today, limits: store.limits })
+  const store = await readAutopilot()
+  return decide(action, { policy: { on, levels: policyOfProject(store, ticket).levels }, paused: store.paused !== null })
 }
 
 export const noteRun = (run: { project: string; action: ActionId | 'watch'; key: string; run: string; text: string; counts?: boolean; subject?: string }): Promise<unknown> =>
   events
     .append({ type: AUTOPILOT_RUN, by: 'app', ticket: run.project, text: run.text, data: { project: run.project, action: run.action, key: run.key, run: run.run, counts: run.counts !== false, subject: run.subject ?? null } })
     .catch((error: unknown) => console.error('[pr-review] could not write to the event log', error))
-
-const LIMIT_TEXT = { cap: 'Daily cap reached', budget: 'Budget reached' }
-export interface LimitNews {
-  reached: 'cap' | 'budget'
-  at: string
-  text: string
-}
-
-const sameDay = (left: string, right: number) => new Date(left).toDateString() === new Date(right).toDateString()
-
-// The first moment today's limit was reached is noted once; until midnight, or until you raise the limit, nothing new starts.
-let noting: Promise<unknown> = Promise.resolve()
-export const limitNews = (): Promise<LimitNews | null> => {
-  const next = noting.then(readLimitNews)
-  noting = next.catch(() => undefined)
-  return next
-}
-
-const readLimitNews = async (): Promise<LimitNews | null> => {
-  const now = Date.now()
-  const [store, today, all] = await Promise.all([readAutopilot(), todaysCount(now), events.all()])
-  const reached = limitReached(today, store.limits)
-  if (!reached) return null
-  const text = reached === 'cap' ? `${today.runs} of ${store.limits.runsPerDay} runs today` : `$${today.cost.toFixed(2)} of $${store.limits.budgetPerDay} today`
-  const noted = all.findLast((event) => event.type === 'autopilot.limit' && event.data?.reached === reached && sameDay(event.at, now))
-  const at = noted?.at ?? (await events.append({ type: 'autopilot.limit', by: 'app', text: `${LIMIT_TEXT[reached]} · Autopilot paused · ${text}`, data: { reached } })).at
-  return { reached, at, text }
-}
 
 export const missedNow = (): MissedTimer[] => missedTimers(timerStates(), Date.now())
 
@@ -185,19 +153,6 @@ const watch = () => {
   }
 }
 registerTimer({ name: 'watchdog', label: 'Watchdog', everyMs: 60_000, safety: 'harmless', run: watch })
-
-const numberIn = (value: unknown, low: number, high: number, before: number | null, what: string): number | null => {
-  if (value === undefined) return before
-  if (value === null) return null
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < low || value > high) throw new HttpError(400, `${what}: use a number from ${low} to ${high}`)
-  return value
-}
-
-export const cleanLimits = (value: unknown, before: Limits): Limits => {
-  const given = (value ?? {}) as Partial<Record<keyof Limits, unknown>>
-  const runs = numberIn(given.runsPerDay, 0, 1000, before.runsPerDay, 'Runs a day')
-  return { runsPerDay: runs === null ? null : Math.round(runs), budgetPerDay: numberIn(given.budgetPerDay, 0, 10_000, before.budgetPerDay, 'Budget a day') }
-}
 
 export const cleanHours = (value: unknown, before: WorkHours): WorkHours => {
   const hours = cleanWorkHours(value, before)

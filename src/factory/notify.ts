@@ -1,7 +1,6 @@
 import { parsePrRef } from '../lib/prRef'
 import { type AppEvent } from './events'
 import type { InboxRow } from './inboxTypes'
-import { isQuiet, type QuietHours } from './quietHours'
 import { itemLink, placeLink, prLink } from './shell/routes'
 
 export const ONCE_IN_MS = 10 * 60_000
@@ -24,7 +23,6 @@ export interface NotifyInput {
   // The page you have in front of you, as the part of its address after the ?. Null: you look at something else.
   viewing: string | null
   on: boolean
-  quietHours: QuietHours
 }
 
 export interface Notice {
@@ -66,14 +64,14 @@ export const enteredOf = (events: readonly AppEvent[], after: number): Entered[]
     return event.type === 'blocked.entered' && typeof key === 'string' && at >= after ? [{ key, subject: event.item ?? key, at }] : []
   })
 
-// The rows worth telling: outside quiet hours, and not a subject that was told in the ten minutes before.
-const worthTelling = ({ entered, quietHours }: Pick<NotifyInput, 'entered' | 'quietHours'>): Entered[] => {
+// The rows worth telling: not a subject that was told in the ten minutes before.
+const worthTelling = (entered: readonly Entered[]): Entered[] => {
   const told = new Map<string, number>()
   return [...entered]
     .sort((left, right) => left.at - right.at)
     .filter(({ subject, at }) => {
       const before = told.get(subject)
-      if (isQuiet(quietHours, at) || (before !== undefined && at - before < ONCE_IN_MS)) return false
+      if (before !== undefined && at - before < ONCE_IN_MS) return false
       told.set(subject, at)
       return true
     })
@@ -92,13 +90,13 @@ const noticeOf = (rows: readonly InboxRow[]): Notice | null => {
 }
 
 export const notificationsOf = (input: NotifyInput): Notifications => {
-  const { blocked, since, now, viewing, on, quietHours } = input
-  const fresh = new Set(worthTelling(input).filter(({ at }) => since !== null && at > since && at <= now).map(({ key }) => key))
+  const { blocked, since, now, viewing, on, entered } = input
+  const fresh = new Set(worthTelling(entered).filter(({ at }) => since !== null && at > since && at <= now).map(({ key }) => key))
   const bySubject = new Map(blocked.filter((row) => fresh.has(row.key) && !isLookingAt(row, viewing)).map((row) => [row.item, row]))
   return {
     count: blocked.length,
     until: new Date(now).toISOString(),
-    notice: on && !isQuiet(quietHours, now) ? noticeOf([...bySubject.values()]) : null,
+    notice: on ? noticeOf([...bySubject.values()]) : null,
     blocked: blocked.slice(0, LISTED).map((row) => ({ title: row.title, link: linkOf(row) })),
   }
 }

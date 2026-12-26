@@ -21,7 +21,6 @@ export type InboxRule =
   | 'alert'
   | 'session'
   | 'proposal'
-  | 'budget'
   | 'review'
   | 'failed-check'
   | 'update-stopped'
@@ -215,13 +214,6 @@ export interface ProposalFact {
   afterCheck?: { subject: string; ways: InboxAction[] }
 }
 
-export interface BudgetFact {
-  text: string
-  at: string
-  waiting: number
-  raise: InboxAction
-}
-
 export interface FoldAuditFact {
   repo: string
   number: number
@@ -302,7 +294,6 @@ export interface InboxFacts {
   unreachable: readonly SourceFact[]
   marks: InboxMarks
   proposals?: readonly ProposalFact[]
-  budget?: BudgetFact | null
   foldAudit?: FoldAuditFact | null
   ruleProposals?: readonly RuleProposalFact[]
   reopened?: readonly ReopenedFact[]

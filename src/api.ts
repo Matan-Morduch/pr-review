@@ -243,10 +243,6 @@ export const waitAgainFor = (ticket: string, days: number) => request<WaitsView>
 export const pingSupport = (ticket: string, text: string) => request<WaitsView>('/api/waits/ping', { method: 'POST', ...json({ ticket, text }) })
 export const checkWaitsNow = () => request<WaitsView>('/api/waits/check', { method: 'POST' })
 
-export const fetchDevtestMailbox = () => request<{ user: string; saved: boolean }>('/api/devtest-mailbox')
-
-export const saveDevtestMailbox = (change: { user?: string; appPassword?: string; clear?: boolean }) => request<{ user: string; saved: boolean }>('/api/devtest-mailbox', { method: 'PUT', ...json(change) })
-
 export const fetchQaCreators = () => request<QaSettings>('/api/qa-creators')
 
 export const saveQaCreators = (ids: string[]) => request<QaSettings>('/api/qa-creators', { method: 'PUT', ...json({ ids }) })

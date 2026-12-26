@@ -64,7 +64,7 @@ export interface World {
   machines: Record<string, string>
   marks: ItemMarks
   // Why nothing starts by itself now.
-  halted: 'paused' | 'cap' | 'budget' | null
+  halted: 'paused' | null
   // Machines that do not answer, and the machine of each feature.
   down?: readonly { id: string; name: string }[]
   // Closed features that a later bug brought back, by ticket.
