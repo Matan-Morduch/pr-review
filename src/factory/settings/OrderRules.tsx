@@ -6,6 +6,7 @@ import { orderPrompt } from '../../review/prompts'
 import { call, useResource } from '../shell/api'
 import { Btn, Group, Label, Problem, Row, Sheet, Switch } from '../ui/kit'
 import type { SharedSettings } from './model'
+import { OrderTry } from './OrderTry'
 import { FormSheet } from './parts'
 import './orderRules.css'
 
@@ -36,7 +37,7 @@ const Changed = ({ part, view, reload }: { part: RulePart; view: RuleView; reloa
     </div>
   ) : null
 
-const Editor = ({ part, view, reload, onClose }: { part: RulePart; view: RuleView; reload: () => Promise<void>; onClose: () => void }) => {
+const Editor = ({ part, view, typesFirst, reload, onClose }: { part: RulePart; view: RuleView; typesFirst: boolean; reload: () => Promise<void>; onClose: () => void }) => {
   const id = draftOf(part)
   const [text, setText] = useState(() => draftText(id) ?? view.text)
   const type = (next: string) => {
@@ -62,6 +63,7 @@ const Editor = ({ part, view, reload, onClose }: { part: RulePart; view: RuleVie
           Back to the original
         </Btn>
       </div>
+      <OrderTry part={part} text={text} typesFirst={typesFirst} />
       {view.mine && (
         <details className="sf-order-rules-original">
           <summary>Read the original</summary>
@@ -181,7 +183,7 @@ export const OrderRules = ({ values }: { values: SharedSettings }) => {
         />
       </Group>
       {loaded.error && !view && <Problem>{loaded.error}</Problem>}
-      {view && (open === 'rules' || open === 'typesFirst') && <Editor part={open} view={view[open]} reload={loaded.reload} onClose={() => setOpen(null)} />}
+      {view && (open === 'rules' || open === 'typesFirst') && <Editor part={open} view={view[open]} typesFirst={values.typesFirst} reload={loaded.reload} onClose={() => setOpen(null)} />}
       {view && open === 'corrections' && <Corrections view={view} reload={loaded.reload} onClose={() => setOpen(null)} />}
       {open === 'added' && <Added typesFirst={values.typesFirst} onClose={() => setOpen(null)} />}
     </>

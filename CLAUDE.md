@@ -72,7 +72,7 @@ A project is the parent ticket; a sub-ticket never looks like a project. A ticke
    - a half-edited Linear ticket draft per work item (`pr-review.ticket-edits`), dropped when Claude drafts again
    - Activity: the open run, the view and the filter of the log (URL); a half-written message to a run (`pr-review.drafts`); messages that wait for a run to end (server, `waitingMessage` of a job in `data/jobs.json`, `data/run-messages.json` for a PR)
    - the project the Inbox is filtered on (URL, `in=`)
-   - Settings › Review › How Claude orders a review: the half-edited rules (`pr-review.drafts`); the owner's version of the rules, the extra rule and the corrections left out (server, `data/order-rules.json`); the rules each order was sent (server, `data/order-rules-sent/`)
+   - Settings › Review › How Claude orders a review: the half-edited rules (`pr-review.drafts`); the owner's version of the rules, the extra rule and the corrections left out (server, `data/order-rules.json`); the rules each order was sent (server, `data/order-rules-sent/`); the pull request typed under Try on a pull request (`pr-review.drafts`) and the last try (server, `data/order-try.json`)
    - a preview dev test: its list, removed and added lines, Not a bug marks and fixes (server, `data/preview-tests.json`); the half-written Also test… text (`pr-review.drafts`)
    - the machines whose Claude sessions are unfolded on Activity → Machines (`pr-review.machine-sessions-open`)
    - the message of the deploy sheet (`pr-review.deploy-message`); the typed confirmation and `--force` are never kept, on purpose
