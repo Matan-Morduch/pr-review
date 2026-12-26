@@ -159,6 +159,6 @@ describe('marks and the approval', () => {
     expect(railLabel('unread', { open: 2, drafts: 1, questions: 0 })).toBe('2 open threads')
     expect(railLabel('good', { open: 1, drafts: 0, questions: 0 })).toBe('Looks good · 1 open')
     expect(railLabel('changed', { open: 1, drafts: 0, questions: 0 })).toBe('Changed since you looked')
-    expect(railLabel('asked', { open: 0, drafts: 0, questions: 0 })).toBe('Sent to the lead')
+    expect(railLabel('asked', { open: 0, drafts: 0, questions: 0 })).toBe('Sent to Claude')
   })
 })

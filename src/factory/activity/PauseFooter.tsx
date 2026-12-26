@@ -12,7 +12,7 @@ export interface AutopilotAnswer {
 export const useAutopilot = () => {
   const { data, reload } = useResource<AutopilotAnswer>('/autopilot', 30_000)
   const paused = data !== null && data.paused !== null
-  const toggle = () => tried(() => call('/autopilot/pause', { paused: !paused }), paused ? 'Autopilot works again.' : 'Autopilot is paused. What runs finishes, nothing new starts by itself.').then(reload)
+  const toggle = () => tried(() => call('/autopilot/pause', { paused: !paused }), paused ? 'Autopilot works again.' : 'Autopilot is paused. What Claude does now goes on. Nothing new starts by itself.').then(reload)
   return { data, paused, toggle, text: pauseText(data) }
 }
 
@@ -23,7 +23,7 @@ export const PauseFooter = () => {
     <footer>
       <span className="sf-side-note">{text}</span>
       <Btn look="ghost" onClick={toggle}>
-        {paused ? 'Resume' : 'Pause all'}
+        {paused ? 'Continue' : 'Pause all'}
       </Btn>
     </footer>
   )

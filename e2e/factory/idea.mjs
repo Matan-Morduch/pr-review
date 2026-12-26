@@ -42,7 +42,7 @@ await scene('New…: a question looks like something to talk about', async () =>
 })
 await scene('You talk on the right; Claude keeps "Idea so far" on the left', async () => {
   await page_.getByText('Product does not see which bugs got fixed each week.').waitFor({ timeout: 20_000 })
-  await see('Next: you, keep talking or ask for cards', next)
+  await see('Next: you, keep talking, or ask for the questions to settle', next)
   await see('nobody is building yet', next)
   await see('no ticket yet', head)
   await see(/Who reads it, and where should it go/, chat)
@@ -53,7 +53,7 @@ await scene('A detail in the chat changes the Shape line by itself', async () =>
   await page_.getByText(/Every Friday at 16:00/).waitFor({ timeout: 20_000 })
 })
 await scene('The open points become decision cards', async () => {
-  await next.getByRole('button', { name: 'Ask for decision cards' }).click()
+  await next.getByRole('button', { name: 'List the questions to settle' }).click()
   await page.getByRole('radio', { name: /#product-updates in Slack/ }).click({ timeout: 20_000 })
   await page.getByRole('radio', { name: /Bugs with a ticket only/ }).click()
   await page.locator('.sf-track li[aria-current]').getByText('Decide').waitFor()

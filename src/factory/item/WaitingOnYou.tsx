@@ -55,7 +55,7 @@ const Question = ({ card, channel, writing, draft, write, open, drop, sendAll, m
               rows={2}
               value={draft}
               aria-label={`Your answer to: ${card.question}`}
-              placeholder="Your answers go to the lead together, which acts on them and writes them into feature-notes.md"
+              placeholder="Claude gets your answers together, acts on them and keeps them in the notes of the feature"
               onChange={(event) => write(event.target.value)}
               onKeyDown={(event) => {
                 if (!sendKeys(event)) return
@@ -75,7 +75,7 @@ const Question = ({ card, channel, writing, draft, write, open, drop, sendAll, m
             <Btn look="ghost" disabled={!channel} title={channel ? `Posts this one question in ${channel}` : 'No Slack channel is set for this project. Choose one on the project page first.'} onClick={ask}>
               Ask product
             </Btn>
-            <Btn look="ghost" title="Hides it; the lead is told it needs no answer" busyText="Skipping…" onClick={() => mark({ action: 'skip' })}>
+            <Btn look="ghost" title="Hides it and tells Claude that it needs no answer" busyText="Skipping…" onClick={() => mark({ action: 'skip' })}>
               Skip
             </Btn>
           </div>
@@ -168,11 +168,11 @@ export const WaitingOnYou = ({ items, project, devtest, jobs, channel, replies, 
       </Group>
       {toSend.length > 0 && (
         <div className="sf-waiting-send" role="region" aria-label="Your answers">
-          <span className="sf-muted">One message to the lead with every answer</span>
+          <span className="sf-muted">One message to Claude with every answer</span>
           <Btn look="ghost" title="Drops every answer you wrote here" onClick={() => close(Object.keys(drafts))}>
             Discard
           </Btn>
-          <Btn look="primary" busyText="Sending…" title="Cmd+Enter in any answer sends them all" onClick={sendAll}>
+          <Btn look="primary" busyText="Sending…" title="⌘Enter in any answer sends them all" onClick={sendAll}>
             Send {plural(toSend.length, 'answer')}
           </Btn>
         </div>

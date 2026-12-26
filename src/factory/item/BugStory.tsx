@@ -10,11 +10,11 @@ import { useKept } from './store'
 
 // One bug of a dev test, with everything Claude wrote down and filmed.
 export const BugStory = ({ bug, job }: { bug: DevtestBug; job: JobView }) => (
-  <section className="sf-card" aria-label="What the dev test found">
+  <section className="sf-card" aria-label="What the test on demo found">
     <div className="sf-section-head">
       <h3>{bug.summary || bug.title}</h3>
       <Pill tone="moving">{bug.area}</Pill>
-      <Pill tone={bug.sure ? 'done' : 'you'}>{bug.sure ? 'confident' : 'not sure'}</Pill>
+      <Pill tone={bug.sure ? 'done' : 'you'}>{bug.sure ? 'confident' : 'Claude is not sure'}</Pill>
     </div>
     <MediaStrip jobId={job.id} media={bugMedia(bug)} limit={8} />
     {bug.actual && (
@@ -72,7 +72,7 @@ export const TicketSheet = ({ bug, job, fullstack, ask, onClose }: { bug: Devtes
         <>
           <Btn onClick={onClose}>Cancel</Btn>
           <Btn disabled={hands && !fullstack} title={hands && !fullstack ? 'Choose who gets the frontend bugs on the project page first' : undefined} onClick={() => create('fix')}>
-            {hands ? `Ticket + hand to ${personName(fullstack ?? 'a teammate')}` : 'Ticket + fix'}
+            {hands ? `Create the ticket and give it to ${personName(fullstack ?? 'a teammate')}` : 'Create the ticket and fix it'}
           </Btn>
           <Btn look="primary" onClick={() => create('none')}>
             Create ticket

@@ -29,8 +29,8 @@ export const nextGoal = (goal: BuildGoal, outcome: RunOutcome): { goal: BuildGoa
   if (outcome.blocked) return stop(goal, `Claude needs you: ${outcome.blocked}`)
   if (left.every((id) => outcome.inSessions?.includes(id))) return { goal: { ...goal, idle: 0, waiting: left }, continueWith: null }
   const idle = outcome.progressed ? 0 : goal.idle + 1
-  if (idle >= MAX_IDLE_RUNS) return stop({ ...goal, idle }, `Stopped: ${MAX_IDLE_RUNS} runs in a row made no progress. Ask Claude what is wrong.`)
-  if (goal.runs >= MAX_GOAL_RUNS) return stop(goal, `Stopped after ${MAX_GOAL_RUNS} runs without finishing. Ask Claude what is left.`)
+  if (idle >= MAX_IDLE_RUNS) return stop({ ...goal, idle }, `Stopped: ${MAX_IDLE_RUNS} tries in a row made no progress. Ask Claude what is wrong.`)
+  if (goal.runs >= MAX_GOAL_RUNS) return stop(goal, `Stopped after ${MAX_GOAL_RUNS} tries without finishing. Ask Claude what is left.`)
   return { goal: { ...goal, runs: goal.runs + 1, idle, waiting: undefined }, continueWith: left }
 }
 

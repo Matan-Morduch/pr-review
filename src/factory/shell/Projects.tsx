@@ -19,7 +19,7 @@ import { grownTasks } from '../grown'
 import { doneTickets } from '../itemDone'
 import { itemLink, prLink } from './routes'
 import { useWaits } from '../../hub/useWaits'
-import { type Current, cutSection, DEEPEST, findProjects, firstFound, isOpen, mergedText, needsOf, needsText, type Pin, type PlacedLine, placedUnder, projectKey, projectOfCurrent, prSaid, prsText, railStyle, type Said, saidOfPrs, sectionOf, sideProject, type SideProject, sideTitle, topProjects, type ShownProject, type TreeAsk, treeOf, withInboxProjects } from './sideProjects'
+import { type Current, cutSection, DEEPEST, findProjects, firstFound, isOpen, mergedText, needsOf, needsText, type Pin, type PlacedLine, placedUnder, projectKey, projectOfCurrent, prSaid, projectWord, prsText, prWord, railStyle, type Said, saidOfPrs, sectionOf, sideProject, type SideProject, sideTitle, topProjects, type ShownProject, type TreeAsk, treeOf, withInboxProjects } from './sideProjects'
 import { setQuery, toggleAll, toggleMerged, toggleOpen, useSideView } from './useSideView'
 import './projects.css'
 import { Caret } from '../ui/Caret'
@@ -67,11 +67,15 @@ const TreeView = memo(({ project, said, current, only = null, unfolded, mergedKe
             <Mark tone={tone} words={words} />
             <a href={prLink(pr.repo, pr.number)} aria-current={on ? 'page' : undefined} title={[`#${pr.number} ${pr.title}`, words, pr.parent !== null && `Built on #${pr.parent}`].filter(Boolean).join('\n')}>
               {place.level > DEEPEST && (
-                <span className="sf-tree-level" title={`Level ${place.level + 1} of the stack`}>
+                <span className="sf-tree-level" title={`Number ${place.level + 1} in the stack`}>
                   {place.level + 1}
                 </span>
               )}
-              <span className="sf-tree-number">#{pr.number}</span> {sideTitle(pr.title)}
+              <span className="sf-tree-number">
+                #{pr.number}
+                {prWord(pr, said) && ` · ${prWord(pr, said)}`}
+              </span>{' '}
+              {sideTitle(pr.title)}
             </a>
           </li>
         )
@@ -161,9 +165,7 @@ const ProjectRow = memo(({ side, open, unfolded, said, current, on, only = null,
         title={[full, project.untracked ? (grown.has(project.ticket) ? 'not tracked yet: opens the task it grew from' : 'not tracked yet') : mergedText(side), wait && `waits for an answer: ${wait.reason}`, needsText(needs)].filter(Boolean).join('\n')}
         ticket={project.untracked ? undefined : project.ticket}
         on={on}
-        badge={
-needs.blocked > 0 && <CountBadge ticket={project.ticket} count={needs.blocked} />
-        }
+        badge={needs.blocked > 0 ? <CountBadge ticket={project.ticket} count={needs.blocked} /> : !quiet && projectWord(side) && <small className="sf-side-word">{projectWord(side)}</small>}
         open={canOpen ? open : null}
         onToggle={() => onToggle(key)}
         opens={full}
@@ -311,7 +313,7 @@ export const Projects = memo(({ project = null, pr = null, autoFocus = false }: 
     if (pin.entry.kind === 'pr') {
       const { pr: entry } = pin.entry
       const { tone, words } = prSaid(entry, said)
-      return <RowView favorite={pin.entry.favorite} mark={<Mark tone={tone} words={words} />} name={sideTitle(entry.title)} href={prLink(entry.repo, entry.number)} title={`#${entry.number} ${entry.title}\nin ${under}\n${words}`} on={isCurrentPr(prRef(entry), pr)} open={null} />
+      return <RowView favorite={pin.entry.favorite} mark={<Mark tone={tone} words={words} />} name={sideTitle(entry.title)} href={prLink(entry.repo, entry.number)} title={`#${entry.number} ${entry.title}\nin ${under}\n${words}`} badge={prWord(entry, said) && <small className="sf-side-word">{prWord(entry, said)}</small>} on={isCurrentPr(prRef(entry), pr)} open={null} />
     }
     const { ticket, prs } = pin.entry
     const side = sideProject({ ...pin.project, ticket: ticket.id, tickets: pin.project.tickets.filter((entry) => entry.id === ticket.id), prs })
@@ -319,7 +321,7 @@ export const Projects = memo(({ project = null, pr = null, autoFocus = false }: 
     const bug = pin.project.tickets.find((entry) => entry.id === ticket.id)?.bug
     return (
       <>
-        <RowView favorite={pin.entry.favorite} mark={<Mark tone={side.tone} words={side.words} />} name={ticket.title} href={itemLink(bug ? bugId(ticket.id) : featureId(ticket.id))} title={`${bug ? 'Bug' : 'Sub-ticket'} ${ticket.id}: ${ticket.title}\nin ${under}\n${mergedText(side)}`} ticket={ticket.id} on={false} open={prs.length > 0 ? open : null} onToggle={() => toggle(pin.key)} opens={`${ticket.id} ${ticket.title}`} />
+        <RowView favorite={pin.entry.favorite} mark={<Mark tone={side.tone} words={side.words} />} name={ticket.title} href={itemLink(bug ? bugId(ticket.id) : featureId(ticket.id))} title={`${bug ? 'Bug' : 'Sub-ticket'} ${ticket.id}: ${ticket.title}\nin ${under}\n${mergedText(side)}`} ticket={ticket.id} badge={projectWord(side) && <small className="sf-side-word">{projectWord(side)}</small>} on={false} open={prs.length > 0 ? open : null} onToggle={() => toggle(pin.key)} opens={`${ticket.id} ${ticket.title}`} />
         {open && prs.length > 0 && <TreeView project={{ ...pin.project, ticket: ticket.id, title: ticket.title, tickets: [], prs }} said={said} current={pr} unfolded={view.unfolded.includes(pin.key)} mergedKey={pin.key} />}
       </>
     )
@@ -344,7 +346,7 @@ export const Projects = memo(({ project = null, pr = null, autoFocus = false }: 
         autoFocus={autoFocus}
         placeholder="Filter projects and PRs"
         aria-label="Filter projects and PRs"
-        title="Name, ticket, PR number or title. Esc clears it, Enter opens the first one."
+        title="Name, ticket, PR number or title. Esc empties the box, Enter opens the first one."
         onChange={(event) => setQuery(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === 'Enter') enter()
@@ -383,7 +385,7 @@ export const Projects = memo(({ project = null, pr = null, autoFocus = false }: 
               <Pins pins={shown.pinned}>{pinRow}</Pins>
             </>
           )}
-          {rows(shown.blocked, 'Blocked on you')}
+          {rows(shown.blocked, 'Needs you')}
           {rows(shown.active, 'Active')}
           {short.hidden > 0 && (
             <button type="button" className="sf-side-more" aria-expanded={view.all} onClick={toggleAll}>

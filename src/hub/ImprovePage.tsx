@@ -52,14 +52,14 @@ const NoteRow = ({ pr, note, isNew, inHistory, onMove }: { pr: string; note: Hub
       <div className="improve-note-head muted">
         <Fold collapsed={collapsed} onToggle={toggle} what="this note" />
         <span className="improve-note-where">
-          Cycle {note.cycle} · step {note.step} of {note.of}: {note.sectionTitle}
+          Round {note.cycle} · step {note.step} of {note.of}: {note.sectionTitle}
         </span>
         {isNew && <span className="improve-new">new</span>}
         <span className="improve-note-when">{timeAgo(note.createdAt)}</span>
         <ActionButton
           className="link-button improve-move"
           onClick={() => onMove([noteKey(note)], !inHistory)}
-          title={inHistory ? 'Back to Notes: the next feedback review reads it again' : 'Handled: move to History, the next feedback review skips it'}
+          title={inHistory ? 'Back to Notes: Claude reads it again next time' : 'Handled: move to History, Claude skips it next time'}
         >
           {inHistory ? 'Back to notes' : 'Done'}
         </ActionButton>
@@ -99,7 +99,7 @@ const NoteHistory = ({ notes, onMove }: { notes: HubToolNote[]; onMove: MoveNote
       <div className="improve-history-head">
         <Fold collapsed={collapsed} onToggle={toggle} what="the history" />
         <h3>History ({notes.length})</h3>
-        <span className="muted">handled, not sent to the feedback review</span>
+        <span className="muted">handled, Claude does not read them again</span>
       </div>
       {!collapsed && notesByPr(notes).map(([pr, group]) => <NoteGroup key={pr} pr={pr} notes={group} freshKeys={new Set()} inHistory onMove={onMove} />)}
     </div>
@@ -234,17 +234,16 @@ export const ImproveContent = () => {
     <>
       <main className="hub-page improve-page">
         <div className="hub-head">
-          <h1>Improving the tool</h1>
+          <h1>Improving this app</h1>
           <span className="muted">{view ? notesSummary(view.notes, view.lastReviewAt, view.handled) : ''}</span>
         </div>
         <p className="muted hub-lead">
-          Every note you wrote under a step in “Notes for improving the tool”, from all PRs. The feedback review sends the notes that are not in History to
-          Claude on the server of this app, inside its own repo, together with how each review session went and the tool’s current rules. It answers with ideas
-          and changes nothing until you tell it to implement something. Once a note is dealt with, move it to History.
+          Every note you wrote under a step in “Notes about this app”, from all PRs. Claude reads the notes that are not in History, looks at how each review
+          went, and answers with ideas. It changes nothing until you tell it to build something. Once a note is done, move it to History.
         </p>
-        <div className="tabs improve-tabs" role="tablist" aria-label="Improve the tool">
+        <div className="tabs improve-tabs" role="tablist" aria-label="Improve this app">
           <button role="tab" aria-selected={tab === 'review'} className={tab === 'review' ? 'tab tab-on' : 'tab'} onClick={() => chooseTab('review')}>
-            Notes and feedback review
+            Notes and Claude’s ideas
           </button>
           <button role="tab" aria-selected={tab === 'ideas'} className={tab === 'ideas' ? 'tab tab-on' : 'tab'} onClick={() => chooseTab('ideas')}>
             Future ideas
@@ -256,7 +255,7 @@ export const ImproveContent = () => {
         {tab === 'review' && view && (
           <div className="improve-layout">
             <CollapseProvider scope="improve-notes">
-            <section className="improve-notes" aria-label="Tool notes">
+            <section className="improve-notes" aria-label="Notes about this app">
               <div className="improve-chat-head">
                 <h2>Notes ({open.length})</h2>
                 <span className="file-spacer" />
@@ -264,9 +263,9 @@ export const ImproveContent = () => {
                   <ActionButton
                     className="btn"
                     onClick={() => move(reviewed.map(noteKey), true)}
-                    title="Every note the last feedback review already read goes to History; the next review skips them"
+                    title="Every note Claude already read goes to History, and Claude skips it next time"
                   >
-                    Move reviewed to history ({reviewed.length})
+                    Move the read ones to History ({reviewed.length})
                   </ActionButton>
                 )}
                 <FoldAll ids={notesByPr(open).map(([pr]) => groupFoldId(pr))} />
@@ -283,13 +282,13 @@ export const ImproveContent = () => {
             </section>
             </CollapseProvider>
             <CollapseProvider scope="improve-chat">
-            <section className="improve-chat claude-chat" aria-label="Feedback review">
+            <section className="improve-chat claude-chat" aria-label="Claude’s ideas">
               <div className="improve-chat-head">
-                <h2>Feedback review</h2>
+                <h2>Claude’s ideas</h2>
                 <span className="file-spacer" />
                 <FoldAll ids={view.messages.map(messageFoldId)} />
                 {started && !running && (
-                  <ActionButton className="btn" onClick={() => act(resetImprove)} title="Forget this conversation and start a new one with the next review">
+                  <ActionButton className="btn" onClick={() => act(resetImprove)} title="Forget this conversation and start a new one next time">
                     New conversation
                   </ActionButton>
                 )}
@@ -298,14 +297,14 @@ export const ImproveContent = () => {
                     Stop
                   </ActionButton>
                 ) : (
-                  <ActionButton className="btn btn-primary" onClick={() => act(() => runImprove(null))} disabled={open.length === 0} title={open.length === 0 ? 'No new notes to review' : undefined}>
-                    {started ? 'Run feedback review again' : 'Run feedback review'}
+                  <ActionButton className="btn btn-primary" onClick={() => act(() => runImprove(null))} disabled={open.length === 0} title={open.length === 0 ? 'No new notes to read' : undefined}>
+                    {started ? 'Let Claude read the notes again' : 'Let Claude read the notes'}
                   </ActionButton>
                 )}
               </div>
               {!started && !running && (
                 <p className="muted">
-                  Nothing yet. “Run feedback review” opens a conversation with Claude about {open.length} note{open.length === 1 ? '' : 's'}. After
+                  Nothing yet. “Let Claude read the notes” opens a conversation with Claude about {open.length} note{open.length === 1 ? '' : 's'}. After
                   the answer you can keep asking below.
                 </p>
               )}
@@ -342,11 +341,11 @@ export const ImproveContent = () => {
                     onKeyDown={(event) => {
                       if (keyPressed('send', event.nativeEvent, 'always')) void send()
                     }}
-                    placeholder={`Ask a follow-up, or push back on an idea${keysOf('send') ? ` (${keyLabel('send')} to send)` : ''}. /btw asks a copy on the side.`}
+                    placeholder={`Ask a follow-up, or push back on an idea${keysOf('send') ? ` (${keyLabel('send')} to send)` : ''}. Start with /btw to get an answer while Claude works.`}
                     rows={3}
                   />
                   <BusyButton className="btn btn-primary" type="submit" busy={sending.busy} disabled={(running && !isBtw(draft)) || !draft.trim()}>
-                    {isBtw(draft) ? (btw.running ? 'A /btw is answering…' : 'Ask /btw') : 'Send'}
+                    {isBtw(draft) ? (btw.running ? 'Claude is answering…' : 'Ask now') : 'Send'}
                   </BusyButton>
                 </form>
               )}

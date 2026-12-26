@@ -202,7 +202,7 @@ const jobsOf = async (test: PreviewTest): Promise<PreviewJob[]> => {
 
 const startRun = async (test: PreviewTest, sha: string, request = runRequest(test, sha), by: Job['by'] = 'you'): Promise<void> => {
   const job = await addJob(test.ticket, request, by)
-  if (!job) throw new HttpError(409, 'The dev test could not be queued')
+  if (!job) throw new HttpError(409, 'The preview test could not start')
   await changeTest(test.pr, (before) => ({ ...before, phase: 'testing', testedSha: request.input.sha ?? sha, runs: before.runs.includes(job.id) ? before.runs : [...before.runs, job.id], waitingSince: null }))
   void pump(test.ticket).catch((error: unknown) => console.error(`[pr-review] the preview dev test of ${test.pr} could not start`, error))
 }
@@ -223,10 +223,10 @@ const startTest = async (ref: PrRef, anyway = false) => {
   if (!offersPreviewTest(repo, comment, changed) || !comment) throw new HttpError(409, 'Only a frontend PR without backend code of its own is tested on its preview')
   if (pr.state !== 'open' || pr.merged) throw new HttpError(409, 'Only an open PR is tested on its preview')
   const before = stored.tests[key]
-  if (before && isWorking(before, await jobsOf(before))) throw new HttpError(409, 'Its dev test is still working')
+  if (before && isWorking(before, await jobsOf(before))) throw new HttpError(409, 'Its preview test is still working')
   const titleTicket = TICKET.exec(pr.title)?.[0] ?? ''
   const ticket = project?.ticket ?? titleTicket
-  if (!ticket) throw new HttpError(409, 'The PR names no ticket, so its jobs have no project')
+  if (!ticket) throw new HttpError(409, 'The PR names no ticket, so the app does not know its project')
   const self = project?.prs.find((candidate) => candidate.repo.toLowerCase() === repo.toLowerCase() && candidate.number === ref.number)
   const now = new Date().toISOString()
   const test: PreviewTest = {
@@ -275,13 +275,13 @@ const startTest = async (ref: PrRef, anyway = false) => {
 
 const testOf = async (ref: PrRef): Promise<PreviewTest> => {
   const test = (await read()).tests[formatPrRef(ref)]
-  if (!test) throw new HttpError(404, 'This PR has no preview dev test')
+  if (!test) throw new HttpError(404, 'This PR has no preview test')
   return test
 }
 
 const lineOf = async (test: PreviewTest, id: string): Promise<Line> => {
   const line = linesOf(test, await jobsOf(test)).find((candidate) => candidate.id === id)
-  if (!line) throw new HttpError(404, 'No such line')
+  if (!line) throw new HttpError(404, 'This line does not exist any more. Reload the page.')
   return line
 }
 
@@ -313,7 +313,7 @@ const fixLine = async (ref: PrRef, body: Record<string, unknown>) => {
   if (!test.mine) throw new HttpError(403, 'Only your own PR is fixed from here; add the bug to your review instead')
   const jobs = await jobsOf(test)
   const busy = jobs.some((job) => test.runs.includes(job.id) && (job.state === 'queued' || job.state === 'running'))
-  if (busy) throw new HttpError(409, 'Wait for the run to finish before a fix pushes to the branch')
+  if (busy) throw new HttpError(409, 'Wait until Claude is done before a fix goes to the branch')
   const line = await lineOf(test, typeof body.id === 'string' ? body.id : '')
   if (line.state !== 'red') throw new HttpError(409, 'Only a red line is fixed')
   const machine = await machineOfProject(test.ticket)
@@ -432,7 +432,7 @@ const tick = async () => {
   }
 }
 
-registerTimer({ name: 'preview-tests', label: 'Preview dev tests', everyMs: PREVIEW_POLL_MS, safety: 'outward', run: tick })
+registerTimer({ name: 'preview-tests', label: 'Preview tests', everyMs: PREVIEW_POLL_MS, safety: 'outward', run: tick })
 
 export const previewTestRoute = async (method: string, url: URL, body: () => Promise<Record<string, unknown>>, refOf: (url: URL) => PrRef): Promise<unknown> => {
   if (url.pathname === '/preview-test' && method === 'GET') return viewOf(refOf(url))

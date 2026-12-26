@@ -37,7 +37,7 @@ const Row = ({ row, depth, act, ticket }: { row: StackRow; depth: number; ticket
       <div className="sf-row-detail">{[row.number === null ? '' : `#${row.number}`, row.additions + row.deletions > 0 ? `+${row.additions} −${row.deletions}` : '', row.draft ? 'draft' : '', row.detail].filter(Boolean).join(' · ')}{ticket && <> · <NamedTicket id={ticket.id} name={ticket.title} /></>}</div>
     </div>
     <div className="sf-row-actions">
-      <Pill tone={row.behind ? 'stopped' : row.tone === 'waiting' ? undefined : row.tone}>{row.behind ? 'Behind' : row.statusText}</Pill>
+      <Pill tone={row.behind ? 'stopped' : row.tone === 'waiting' ? undefined : row.tone}>{row.behind ? 'Needs an update' : row.statusText}</Pill>
       {row.action && (row.action.do === 'open' && row.action.href ? <LinkBtn href={row.action.href}>{row.action.label}</LinkBtn> : <Btn onClick={() => act(row.action as ItemAction)}>{row.action.label}</Btn>)}
     </div>
   </li>
@@ -201,13 +201,13 @@ const PlanSheet = ({ item, onClose }: { item: ItemDetail; onClose: () => void })
         </>
       }
     >
-      <span className="sf-muted">Rebases in this order and pushes each PR. Nothing is merged.</span>
+      <span className="sf-muted">Brings each PR up to date in this order and pushes it. Nothing is merged.</span>
       <ol className="sf-group" aria-label="Plan">
         {item.behind?.plan.map((step, index) => (
           <li key={step.number} className="sf-row">
             <span className="sf-muted">{index + 1}</span>
             <span>
-              <b>{step.label}</b> onto {step.onto}
+              <b>{step.label}</b> on top of {step.onto}
             </span>
           </li>
         ))}
@@ -217,13 +217,13 @@ const PlanSheet = ({ item, onClose }: { item: ItemDetail; onClose: () => void })
           <span>
             Starts {steps.length} CI run{steps.length === 1 ? '' : 's'}.
           </span>
-          <span className="sf-muted">{session ? `Runs in the session of ${where}. ` : ''}If it is busy, the update waits its turn and starts by itself. A conflict it cannot resolve safely stops it there, and a branch somebody else pushed to is skipped.</span>
+          <span className="sf-muted">{session ? `Claude on ${where} does it. ` : ''}If Claude is busy, the update waits and starts by itself. It stops at a conflict it cannot solve safely, and it skips a branch somebody else pushed to.</span>
         </>
       )}
       <UpdateProgress state={state} where={where} />
-      {session === undefined && refs[0] && <span className="sf-muted">Looking for the session to run it in…</span>}
-      {session === null && refs[0] && state.at === 'ready' && <span className="sf-muted">None of these pull requests has a Claude session yet: the app opens one for {numberOf(refs[0])} and runs it there.</span>}
-      {steps.length === 0 && <Problem>The app no longer sees a pull request behind its parent. Refresh the page; if it still says so, the stack may already be up to date.</Problem>}
+      {session === undefined && refs[0] && <span className="sf-muted">Looking for the Claude that can do it…</span>}
+      {session === null && refs[0] && state.at === 'ready' && <span className="sf-muted">Claude did not work on these pull requests yet. It starts on {numberOf(refs[0])} and does the update there.</span>}
+      {steps.length === 0 && <Problem>The app sees no pull request that needs an update any more. Refresh the page; if it still says so, the stack may already be up to date.</Problem>}
       <Problem>{failure}</Problem>
     </Sheet>
   )
@@ -235,9 +235,9 @@ const UpdateProgress = ({ state, where }: { state: UpdateState; where: string })
   if (state.at === 'failed') return <Problem>{state.text}</Problem>
   if (state.at === 'done') return state.good ? <p role="status">Done. {state.text}</p> : <Problem>Finished, not all of it: {state.text}</Problem>
   const text =
-    state.at === 'sending' ? `Sent. Waiting for the session of ${where} to answer…`
+    state.at === 'sending' ? `Sent. Waiting for Claude on ${where} to answer…`
     : state.at === 'waiting' ? `Waits for "${state.on}" on ${where} to end, since ${clockText(state.since, now)}. It starts by itself then; you can close this.`
-    : `Updating the stack in the session of ${where}, since ${clockText(state.since, now)}…`
+    : `Claude on ${where} updates the stack, since ${clockText(state.since, now)}…`
   return (
     <p role="status" className="sf-update-progress">
       <span className="sf-spin" aria-hidden="true" /> {text}
@@ -298,7 +298,7 @@ export const Stack = ({ item, act, updating, setUpdating }: { item: ItemDetail; 
     <section aria-label="Stack" className="sf-item-part">
       <div className="sf-section-head sf-stack-head">
         <Label>
-          {prs > 0 ? 'Stack' : 'Plan'} · {prs > 0 ? `${prs} PR${prs === 1 ? '' : 's'}${item.rows.length > prs ? ` · ${item.rows.length - prs} to build` : ''}${item.fixPrs > 0 ? ` · ${item.fixPrs} more fix${item.fixPrs === 1 ? 'es' : ''} bugs` : ''}` : `${item.rows.length} slices`}
+          {prs > 0 ? 'Stack' : 'Plan'} · {prs > 0 ? `${prs} PR${prs === 1 ? '' : 's'}${item.rows.length > prs ? ` · ${item.rows.length - prs} to build` : ''}${item.fixPrs > 0 ? ` · ${item.fixPrs} more fix${item.fixPrs === 1 ? 'es' : ''} bugs` : ''}` : `${item.rows.length} parts`}
         </Label>
         {prs > 0 && !isFolded && (
           <div className="sf-right">
@@ -364,8 +364,8 @@ export const Stack = ({ item, act, updating, setUpdating }: { item: ItemDetail; 
         list(rows, false)
       )}
       {item.behind && (
-        <Strip title={item.behind.plan[0].merged ? `${item.behind.plan[0].label} still contains the commits of ${item.behind.plan[0].parent ?? 'its merged parent'}: its diff repeats them until it is restacked on ${item.behind.plan[0].onto}.` : `${item.behind.plan[0].label} sits on an old ${item.behind.plan[0].onto}.`} action={<Btn onClick={() => setUpdating(true)}>{item.behind.plan[0].merged ? 'Restack…' : 'Update the stack…'}</Btn>}>
-          {item.behind.plan.length > 1 ? `${item.behind.plan.length} PRs move.` : ''}
+        <Strip title={item.behind.plan[0].merged ? `${item.behind.plan[0].label} still shows the changes of ${item.behind.plan[0].parent ?? 'the merged one before it'} as its own. Update it on top of ${item.behind.plan[0].onto} to remove them.` : `${item.behind.plan[0].label} is built on an old version of ${item.behind.plan[0].onto}.`} action={<Btn onClick={() => setUpdating(true)}>{item.behind.plan[0].merged ? 'Update…' : 'Update the stack…'}</Btn>}>
+          {item.behind.plan.length > 1 ? `${item.behind.plan.length} PRs get the update.` : ''}
         </Strip>
       )}
       {apart.length === 1 && sideBySide(apart[0])}

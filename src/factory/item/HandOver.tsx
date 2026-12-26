@@ -52,7 +52,7 @@ export const HandOver = ({ item, onClose, onDone }: { item: ItemDetail; onClose:
     }
   }
   const ticket = first?.ticket ?? null
-  const label = (row: string) => (row === 'ticket' ? 'Create a Linear ticket' : row === 'assign' ? `Assign ${ticket ?? 'it'} to ${personName(draft?.to ?? '') || 'them'}` : `DM ${personName(draft?.to ?? '').split(' ')[0] || 'them'} in Slack`)
+  const label = (row: string) => (row === 'ticket' ? 'Create a Linear ticket' : row === 'assign' ? `Assign ${ticket ?? 'it'} to ${personName(draft?.to ?? '') || 'them'}` : `Send a Slack message to ${personName(draft?.to ?? '').split(' ')[0] || 'them'}`)
   return (
     <Sheet
       wide
@@ -67,7 +67,7 @@ export const HandOver = ({ item, onClose, onDone }: { item: ItemDetail; onClose:
           <>
             <Btn onClick={leave}>{run ? 'Not yet' : 'Cancel'}</Btn>
             <Btn look="primary" disabled={!draft?.to || !draft.message.trim() || run?.running === true} onClick={send}>
-              {run?.running ? 'Sending…' : failed.length > 0 ? 'Retry from the failed one' : ticket ? 'Send and assign' : 'Create, assign and send'}
+              {run?.running ? 'Sending…' : failed.length > 0 ? 'Try again from the failed one' : ticket ? 'Send and assign' : 'Create, assign and send'}
             </Btn>
           </>
         )

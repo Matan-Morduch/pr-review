@@ -100,7 +100,7 @@ export const knownTeamPrs = (): { repo: string; number: number }[] => {
 }
 
 const machineSource = createSource({ name: 'the machines', everyMs: MINUTE, load: () => machineStatuses(false) })
-const sessionSource = createSource({ name: 'the herdr sessions', everyMs: 0, load: () => herdrAgents() })
+const sessionSource = createSource({ name: 'Claude in the terminals', everyMs: 0, load: () => herdrAgents() })
 const noteSource = createSource({ name: 'the notes about the app', everyMs: MINUTE, load: () => loadImprove() })
 
 // Only names hang on it, so it is not among the sources: when Linear does not answer the ids stay, and nothing waits.
@@ -112,7 +112,7 @@ const SOURCES = [hubSource, teamSource, machineSource, sessionSource, noteSource
 
 /* ---------- facts ---------- */
 
-const WORDS_OF_SOURCE: Record<string, string> = { 'the projects': 'Your projects', 'the machines': 'The machines', 'the herdr sessions': 'The herdr sessions', 'the notes about the app': 'The notes about the app' }
+const WORDS_OF_SOURCE: Record<string, string> = { 'the projects': 'Your projects', 'the machines': 'The machines', 'Claude in the terminals': 'Claude in the terminals', 'the notes about the app': 'The notes about the app' }
 
 const readingsDown = (readings: readonly (Reading<unknown> & { name: string })[]): SourceFact[] =>
   readings.flatMap((reading) => (reading.error ? [{ source: WORDS_OF_SOURCE[reading.name] ?? reading.name, detail: `${reading.error}. ${reading.value ? 'Showing what was read before' : 'Nothing could be shown from it'}`, since: reading.since }] : []))
@@ -213,9 +213,9 @@ const gatherFacts = async (): Promise<{ facts: InboxFacts; loading: string[] }> 
     sessionSource.read(),
     noteSource.read(),
     settled('The merge queue', listMergeQueue(), { entries: [] }),
-    settled('The work items', listWork(true), { items: [] }),
-    settled('The jobs', allJobs(), []),
-    settled('The waits', activeWaits(), []),
+    settled('Your work', listWork(true), { items: [] }),
+    settled('What Claude did', allJobs(), []),
+    settled('The answers you wait for', activeWaits(), []),
     settled('The alerts', loadAlerts(), { alerts: [], loadedAt: null, error: null, loading: false, machineName: '', warning: null, channels: { alerts: [], escalations: [] } }),
     settled('The machines', allMachines(), []),
   ])
@@ -278,11 +278,11 @@ const gatherFacts = async (): Promise<{ facts: InboxFacts; loading: string[] }> 
     machines: await settled('The machines', machineFacts(machines.value?.statuses ?? [], projects, work.items), []),
     vpnDown: await settled('The VPN checks', vpnDownNow(), []),
     timers: timerStates(),
-    preReview: await settled('The pre-reviews', preReviewFacts(projects, hub.value?.viewer ?? ''), {}),
+    preReview: await settled('Claude’s first checks', preReviewFacts(projects, hub.value?.viewer ?? ''), {}),
     ...autopilot,
     foldAudit: await settled('The daily check of a folded step', foldAuditFact(), undefined),
-    ruleProposals: await settled('The rule proposals', ruleProposalFacts(), undefined),
-    ...(await settled('The items', itemsForInbox(), { doneItems: [], nextSteps: [] })),
+    ruleProposals: await settled('The proposed review rules', ruleProposalFacts(), undefined),
+    ...(await settled('Your items', itemsForInbox(), { doneItems: [], nextSteps: [] })),
     unreachable: [],
   }
   // Last, so a file that turned out to be broken just now is in it.
@@ -347,7 +347,7 @@ const isMarkError = (error: unknown): error is MarkError => error instanceof Inb
 const requestOf = (body: Record<string, unknown>): MarkRequest => {
   const { key, action, signature, until, untilWhat } = body
   if (typeof key !== 'string' || key === '' || key.length > 400) throw new HttpError(400, 'Which row?')
-  if (typeof action !== 'string' || !ACTIONS.has(action as MarkAction)) throw new HttpError(400, 'Unknown Inbox action')
+  if (typeof action !== 'string' || !ACTIONS.has(action as MarkAction)) throw new HttpError(400, 'The app does not know this action. Reload the page.')
   if (untilWhat !== undefined && (typeof untilWhat !== 'string' || !UNTIL.has(untilWhat))) throw new HttpError(400, 'Snooze until a time, a change or new replies')
   return { key, action: action as MarkAction, ...(typeof signature === 'string' ? { signature: signature.slice(0, 4000) } : {}), ...(typeof until === 'string' ? { until } : {}), ...(untilWhat ? { untilWhat: untilWhat as MarkRequest['untilWhat'] } : {}) }
 }
@@ -380,5 +380,5 @@ export const inboxRoute = async (method: string, url: URL, body: () => Promise<R
   if (url.pathname === '/inbox/places' && method === 'GET') return loadMoreTickets()
   if (url.pathname === '/inbox/mark' && method === 'POST') return markInbox(await body())
   if (url.pathname === '/inbox/refresh' && method === 'POST') return refreshInbox()
-  throw new HttpError(404, 'Unknown Inbox route')
+  throw new HttpError(404, 'The app does not know this address. Reload the page.')
 }

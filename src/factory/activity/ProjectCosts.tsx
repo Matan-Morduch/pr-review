@@ -25,7 +25,7 @@ export const ProjectCosts = () => {
             title={project ? <NamedTicket {...project} /> : 'No project'}
             full={project ? sayNamed(project) : undefined}
             href={project ? itemLink(`feature:${project.id}`) : undefined}
-            detail={`${runs} run${runs === 1 ? '' : 's'} · last week: ${moneyText(lastWeek)}`}
+            detail={`Claude worked ${runs} time${runs === 1 ? '' : 's'} ·  last week: ${moneyText(lastWeek)}`}
             actions={<span className="act-value">{moneyText(cost)}</span>}
           />
         ))}

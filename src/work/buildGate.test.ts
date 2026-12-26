@@ -7,8 +7,8 @@ const item = { audits: [audit('cross-spec', 'pass'), audit('implementation-readi
 
 describe('an open audit', () => {
   it('blocks the build and says which one', () => {
-    expect(buildBlock(item)).toBe('An audit is open: implementation-readiness. Answer it before the build starts.')
-    expect(buildBlock({ audits: [audit('a', 'needs-you'), audit('b', 'needs-you')] })).toBe('2 audits are open: a, b. Answer them before the build starts.')
+    expect(buildBlock(item)).toBe('A check before building waits for you: Check before building. Answer it before the build starts.')
+    expect(buildBlock({ audits: [audit('a', 'needs-you'), audit('b', 'needs-you')] })).toBe('2 checks before building wait for you: a, b. Answer them before the build starts.')
     expect(buildBlock({ audits: [audit('a', 'pass')] })).toBeNull()
     expect(buildBlock({ audits: [] })).toBeNull()
   })

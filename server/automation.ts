@@ -249,7 +249,7 @@ const checkRollout = async (rollout: Rollout): Promise<void> => {
   const followUp: RolloutFollowUp = { type: 'rollout', id: rollout.id }
   try {
     const cwd = (await repoRoot(rollout.repo, machine.host)).root
-    if (!cwd) throw new Error(`no clone of ${rollout.repo} on ${machine.name}`)
+    if (!cwd) throw new Error(`the code of ${rollout.repo} is not on ${machine.name}`)
     startRun(key, { kind: 'rollout', prompt: rolloutPrompt(rollout.mergeSha), path: cwd, sessionId: randomUUID(), resume: false, host: machine.host }, afterRollout(followUp), followUp)
   } catch (failure) {
     afterRollout(followUp)('error', failure instanceof Error ? failure.message : String(failure), { id: '', kind: 'rollout', status: 'error', startedAt: '', finishedAt: null, sessionId: '', result: null, events: [] })
@@ -291,7 +291,7 @@ export const hideRollouts = async (ticket: string, ids: string[]): Promise<void>
 export const fixSeenOnDemo = async (ticket: string, prNumber: number): Promise<void> => {
   await change((stored) => ({
     ...stored,
-    rollouts: stored.rollouts.map((rollout) => (rollout.ticket === ticket && rollout.number === prNumber && rollout.state !== 'on-demo' ? { ...rollout, state: 'on-demo' as const, note: 'the dev test saw the fix working on demo', dismissed: true } : rollout)),
+    rollouts: stored.rollouts.map((rollout) => (rollout.ticket === ticket && rollout.number === prNumber && rollout.state !== 'on-demo' ? { ...rollout, state: 'on-demo' as const, note: 'the test on demo saw the fix working', dismissed: true } : rollout)),
   }))
 }
 

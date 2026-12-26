@@ -54,7 +54,7 @@ await scene('A command that must run as you: the exact command, and where it run
   await see(/echo yarn test billing --env demo/, card)
   await see(/needs your demo login/, card)
   await card.getByRole('button', { name: 'Copy' }).waitFor()
-  await card.getByRole('button', { name: 'Run it for me on dev-vm' }).click()
+  await card.getByRole('button', { name: 'Run it on dev-vm' }).click()
 })
 await scene('Done with a PR: the Next line says what is done, no report card repeats it', async () => {
   await next.getByRole('link', { name: 'Review #14700' }).waitFor({ timeout: 30_000 })

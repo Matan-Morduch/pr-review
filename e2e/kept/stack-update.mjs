@@ -13,7 +13,7 @@ const { review } = await api(`/review?ref=${encodeURIComponent(REF)}`)
 const openSheet = async () => {
   await go('/?item=feature:ANCR-5737')
   await page.getByRole('button', { name: 'Update the stack…' }).first().click()
-  await see('Runs in the session of #14737', dialog)
+  await see('Claude on #14737', dialog)
 }
 await api('/hub?fresh=1')
 
@@ -44,7 +44,7 @@ await scene('A start the server refuses is said in the sheet, in plain words', a
 })
 await scene('A free session: progress, then the result, in the sheet', async () => {
   await dialog.getByRole('button', { name: 'Update 2 PRs' }).click()
-  await see(/Updating the stack in the session of #14737|Done\./, dialog)
-  await see('Done. #14738 rebased and pushed. #14739 rebased and pushed.', dialog)
+  await see(/Claude on #14737|Done\./, dialog)
+  await see('Done. #14738 updated and pushed. #14739 updated and pushed.', dialog)
 })
 await finish()

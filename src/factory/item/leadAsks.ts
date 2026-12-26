@@ -31,7 +31,7 @@ const ACTION: Record<ActionStatus, [Tone, string]> = {
   proposed: ['you', 'waits for your click'],
   running: ['moving', 'working…'],
   done: ['done', 'finished'],
-  started: ['moving', 'agent started'],
+  started: ['moving', 'another Claude started'],
   failed: ['stopped', 'failed'],
   skipped: ['waiting', 'skipped'],
 }
@@ -40,10 +40,10 @@ const titleOf = (action: OrchestratorAction): string => {
   if (action.kind === 'state') return `Move ${action.ticket} to ${action.state}`
   if (action.kind === 'comment') return `Comment on ${action.ticket} in Linear`
   if (action.kind === 'slack') return 'Reply in the Slack thread'
-  return action.kind === 'command' ? `Run as you: ${action.why || 'a command'}` : `New agent for ${action.ticket}`
+  return action.kind === 'command' ? `Run as you: ${action.why || 'a command'}` : `Start another Claude for ${action.ticket}`
 }
 
-const GO: Record<OrchestratorAction['kind'], string> = { state: 'Move', agent: 'Start the agent', comment: 'Post the comment', slack: 'Send the reply', command: 'Run it for me' }
+const GO: Record<OrchestratorAction['kind'], string> = { state: 'Move', agent: 'Start another Claude', comment: 'Post the comment', slack: 'Send the reply', command: 'Run it for me' }
 
 const ofAction = (action: OrchestratorAction, index: number): LeadAsk => {
   const [tone, state] = ACTION[action.status]
@@ -59,10 +59,10 @@ const ofAction = (action: OrchestratorAction, index: number): LeadAsk => {
     state,
     text: isCommand ? '' : action.text,
     ...(isCommand ? { code: `cd ${action.cwd}\n${action.text}` } : {}),
-    ...(kept ? { note: 'The repo keeps this command for you' } : action.detail ? { note: action.detail } : {}),
+    ...(kept ? { note: 'Only you may run this command' } : action.detail ? { note: action.detail } : {}),
     ...(action.thread ? { href: action.thread } : {}),
     ...(action.status === 'started' && action.jobId ? { watch: action.jobId } : {}),
-    ...(action.output === undefined ? {} : { output: { label: `Output · ${action.exitCode === null || action.exitCode === undefined ? 'stopped' : `exit ${action.exitCode}`}`, text: action.output || '(nothing printed)', open: action.status === 'failed' } }),
+    ...(action.output === undefined ? {} : { output: { label: `Output · ${action.exitCode === null || action.exitCode === undefined ? 'stopped' : (action.exitCode === 0 ? 'it worked' : `it failed with code ${action.exitCode}`)}`, text: action.output || '(nothing printed)', open: action.status === 'failed' } }),
     buttons: open ? [{ label: 'Skip', do: 'skip' }, ...(kept ? [] : [{ label: go, do: 'run' as const, primary: true, ...(isCommand ? { sure: 'Run it as you now?' } : {}) }])] : [],
   }
 }
@@ -75,14 +75,14 @@ const ofHandoff = (handoff: Handoff, index: number, busy: boolean): LeadAsk => {
   return {
     id: `handoff:${index}`,
     index,
-    title: `For the session of #${handoff.number}`,
+    title: `For Claude on #${handoff.number}`,
     tone,
-    state: handoff.relayed ? 'answered, the lead has it' : state,
+    state: handoff.relayed ? 'answered, Claude on the project has it' : state,
     text: handoff.text,
     ...(handoff.answer ? { answer: handoff.answer } : {}),
     buttons: [
       ...(handoff.state === 'proposed' || handoff.state === 'failed' ? [{ label: handoff.state === 'failed' ? 'Send again' : `Send to #${handoff.number}`, do: 'send' as const, primary: true }] : []),
-      ...(relay ? [{ label: 'Give the answer to the lead', do: 'relay' as const, disabled: busy }] : []),
+      ...(relay ? [{ label: 'Give the answer to Claude on the project', do: 'relay' as const, disabled: busy }] : []),
     ],
   }
 }

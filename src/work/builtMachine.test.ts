@@ -35,7 +35,7 @@ describe('the machine of a PR a work built', () => {
   })
 
   it('is not moved to the project machine by itself', async () => {
-    await expect(machines.setPrMachine(slicePr, { machine: 'homebox' })).rejects.toThrow('built in the session ancr-2713-s6 on dev-vm')
+    await expect(machines.setPrMachine(slicePr, { machine: 'homebox' })).rejects.toThrow('Claude built this PR on dev-vm (ancr-2713-s6), so it works there')
     expect((await machines.setPrMachine(slicePr, { machine: 'dev-vm' })).prMachine).toBe('dev-vm')
   })
 

@@ -121,9 +121,9 @@ process.stdout.write('\n@@RESULT@@' + JSON.stringify({ dir, branch }))
 const BRANCH = /^qa\/[a-z0-9][a-z0-9-]{0,80}$/
 
 export const prepareE2e = async (host: string, ticket: string, branch: string): Promise<{ dir: string; branch: string }> => {
-  if (!BRANCH.test(branch) || !/^[A-Z][A-Z0-9]*-\d+$/.test(ticket)) throw new Error('Bad branch or ticket for the E2E worktree')
+  if (!BRANCH.test(branch) || !/^[A-Z][A-Z0-9]*-\d+$/.test(ticket)) throw new Error('The branch or the ticket of the tests is not valid')
   const made = await runRemoteNode<{ dir: string; branch: string }>(PREPARE_SCRIPT, { root: E2E_ROOT, ticket, branch, remote: remote(), sshRemote: sshRemote() }, host, 5 * 60_000)
-  if (!REMOTE_PATH.test(made.dir) || made.dir.includes('..')) throw new Error('The E2E worktree has an unexpected path')
+  if (!REMOTE_PATH.test(made.dir) || made.dir.includes('..')) throw new Error('The folder of the tests is not where the app expects it')
   return { dir: made.dir, branch: BRANCH.test(made.branch) ? made.branch : branch }
 }
 
@@ -139,7 +139,7 @@ const planOf = (job: Job) => (job.kind === 'e2e-run' ? (parseE2eRun(job.result)?
 export const readE2ePlan = async (job: Job | undefined): Promise<{ text: string | null; file: string }> => {
   const file = job ? (planOf(job)?.plan ?? '') : ''
   const dir = job?.input.dir ?? ''
-  if (!job || !file || !REMOTE_PATH.test(dir) || dir.includes('..')) throw new HttpError(404, 'This job has no plan file')
+  if (!job || !file || !REMOTE_PATH.test(dir) || dir.includes('..')) throw new HttpError(404, 'These tests have no plan')
   const machine = await machineForE2e(job.machine)
   const { text } = await runRemoteNode<{ text: string | null }>(READ_PLAN_SCRIPT, { dir, plan: file }, machine.host)
   return { text, file }
@@ -152,7 +152,7 @@ const reviewFile = (owner: string, repo: string, number: number) => path.join(DA
 export const queueTestidRequest = async (job: Job | undefined, index: number): Promise<{ pr: string }> => {
   const ask = job ? planOf(job)?.testids[index] : undefined
   const key = ask ? PR_KEY.exec(ask.pr) : null
-  if (!job || !ask || !key) throw new HttpError(404, 'No such testid request, or it names no pull request')
+  if (!job || !ask || !key) throw new HttpError(404, 'This request does not exist any more, or it names no pull request')
   const [, owner, repo, number] = key
   const headSha = hubNow()?.projects.flatMap((project) => project.prs).find((pr) => pr.repo === `${owner}/${repo}` && pr.number === Number(number))?.headSha ?? ''
   const file = reviewFile(owner, repo, Number(number))

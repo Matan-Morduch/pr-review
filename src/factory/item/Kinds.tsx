@@ -34,9 +34,9 @@ const WaysForward = ({ finding, ticket, act }: { finding: Finding; ticket: boole
 export const FindingCard = ({ finding, ticket = false, act }: { finding: Finding; ticket?: boolean; act?: (action: ItemAction) => unknown }) => (
   <section className="sf-card" aria-label="Cause">
     <div className="sf-section-head">
-      <h3>{finding.sure ? 'Cause' : 'Claude is not sure'}</h3>
-      {(finding.area !== 'unclear' || !finding.sure) && <Pill tone="moving">{finding.area === 'unclear' ? 'area unclear' : finding.area}</Pill>}
-      <Pill tone={finding.sure ? 'done' : 'you'}>{finding.sure ? 'confident' : 'not sure'}</Pill>
+      <h3>{finding.sure ? 'Cause' : 'What Claude thinks'}</h3>
+      {(finding.area !== 'unclear' || !finding.sure) && <Pill tone="moving">{finding.area === 'unclear' ? 'place not known yet' : finding.area}</Pill>}
+      <Pill tone={finding.sure ? 'done' : 'you'}>{finding.sure ? 'Claude is sure' : 'Not sure'}</Pill>
     </div>
     <MarkdownDoc text={finding.summary} />
     {finding.example && (
@@ -64,7 +64,7 @@ export const IdeaSoFar = ({ work }: { work: WorkView }) => {
       <div className="sf-section-head">
         <h3>Idea so far</h3>
         <span className="sf-right sf-muted">
-          kept by Claude
+          Claude keeps this up to date
           {work.ideaDoc && (
             <button type="button" className="sf-btn ghost" onClick={() => setFull(true)}>
               Full screen
@@ -184,7 +184,7 @@ export const TaskPlan = ({ work, note, saved, act, closed = false, rows }: { not
           <div className="sf-card-actions">
             <Btn onClick={() => copyText(`cd ${asked.cwd} && ${asked.command}`)}>Copy</Btn>
             <Btn disabled={run?.status === 'running'} onClick={() => runAsYou(work.id).then(saved)}>
-              {run?.status === 'running' ? 'Running…' : `Run it for me on ${work.machineName}`}
+              {run?.status === 'running' ? 'Running…' : `Run it on ${work.machineName}`}
             </Btn>
           </div>
         </section>
@@ -193,7 +193,7 @@ export const TaskPlan = ({ work, note, saved, act, closed = false, rows }: { not
       {options.length > 0 && !work.running && (
         <section className="sf-card" id="task-options" aria-label="Claude waits for your choice">
           <h3>Claude needs your choice</h3>
-          <p className="sf-choice-question">{task.report?.waitingFor || 'How should I go on?'}</p>
+          <p className="sf-choice-question">{task.report?.waitingFor || 'How should Claude go on?'}</p>
           <ul className="sf-group">
             {options.map((option) => (
               <Row

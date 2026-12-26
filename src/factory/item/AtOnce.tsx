@@ -1,11 +1,12 @@
 import { type WorkView, updateWork } from '../../api'
 import { buildingSlices } from '../itemWork'
+import { sliceWord } from '../../lib/prTitle'
 import { AT_ONCE_CHOICES, type AtOnce as Choice } from '../../work/work'
 import { saveOr } from '../settings/parts'
 
 export const atOnceNote = (atOnce: Choice, building: readonly string[]): string => {
-  const now = building.length === 0 ? 'none building now' : `${building.join(', ')} building now`
-  return atOnce === 'fit' ? `As many as the machines have room for, under each one's CPU limit · ${now}` : `${building.length} of ${atOnce} used · ${now}`
+  const now = building.length === 0 ? 'none building now' : `${building.map(sliceWord).join(', ')} building now`
+  return atOnce === 'fit' ? `As many as the machines have room for · ${now}` : `${building.length} of ${atOnce} used · ${now}`
 }
 
 export const AtOnce = ({ work, saved }: { work: WorkView; saved: () => unknown }) => {
@@ -14,11 +15,11 @@ export const AtOnce = ({ work, saved }: { work: WorkView; saved: () => unknown }
   return (
     <div className="sf-at-once">
       <label>
-        <b>Slices at once</b>
-        <select aria-label="Slices at once" value={String(atOnce)} onChange={async (event) => (await saveOr(updateWork(work.id, { atOnce: event.target.value === 'fit' ? 'fit' : Number(event.target.value) }))) && saved()}>
+        <b>Parts at once</b>
+        <select aria-label="Parts at once" value={String(atOnce)} onChange={async (event) => (await saveOr(updateWork(work.id, { atOnce: event.target.value === 'fit' ? 'fit' : Number(event.target.value) }))) && saved()}>
           {choices.map((choice) => (
             <option key={choice} value={String(choice)}>
-              {choice === 'fit' ? 'As many as fit' : choice}
+              {choice === 'fit' ? 'As many as have room' : choice}
             </option>
           ))}
         </select>

@@ -1,3 +1,4 @@
+import { sliceWord } from './prTitle'
 const fileOf = (path: string): string => path.trim().split('/').filter(Boolean).at(-1) ?? path
 
 const SHELL_WORDS: [RegExp, string][] = [
@@ -137,7 +138,7 @@ export const plainAnswer = (answer: string): string => {
   return handed === null ? answer : text || jsonWords(handed) || 'Nothing to report.'
 }
 
-export const withoutMarks = (text: string): string => text.replace(/^\[step:[^\]]+\][ \t]*/gm, '').replace(/^\[slice:([^\]]+)\][ \t]*/gm, '$1: ')
+export const withoutMarks = (text: string): string => text.replace(/^\[step:[^\]]+\][ \t]*/gm, '').replace(/^\[slice:([^\]]+)\][ \t]*/gm, (_mark, slice: string) => `${sliceWord(slice)}: `)
 
 const MARK = /^\[(?:step|slice):([^\]]+)\][ \t]*/
 

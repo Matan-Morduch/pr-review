@@ -25,7 +25,7 @@ export const WeekView = ({ data }: { data: WeekAnswer }) => {
               )}
             </div>
           </div>
-          <Group lines label="By tag">
+          <Group lines label="By kind of change">
             {read.tags.map(({ tag, lines, percent }) => (
               <Row key={tag} tone={tag === 'logic' ? 'moving' : 'waiting'} title={tag} detail={`${lines.toLocaleString('en-US')} lines · you read ${percent}%`} actions={<span className={tag === 'logic' ? 'act-value logic' : 'act-value'}>{percent}%</span>} />
             ))}
@@ -40,9 +40,9 @@ export const WeekView = ({ data }: { data: WeekAnswer }) => {
           </Group>
         </>
       )}
-      <Label>This week · how the factory did</Label>
+      <Label>This week · the numbers</Label>
       <Group lines label="Measures">
-        {audit && <Row tone={audit.checked === 0 ? 'waiting' : audit.hiddenLogic > 0 ? 'you' : 'done'} title="Fold checks" detail="folded steps that hid logic, of the ones you checked" actions={<span className="act-value">{audit.checked === 0 ? 'nothing yet' : `${audit.hiddenLogic} of ${audit.checked}`}</span>} />}
+        {audit && <Row tone={audit.checked === 0 ? 'waiting' : audit.hiddenLogic > 0 ? 'you' : 'done'} title="Folded steps you checked" detail="how many of them changed logic after all" actions={<span className="act-value">{audit.checked === 0 ? 'nothing yet' : `${audit.hiddenLogic} of ${audit.checked}`}</span>} />}
         {measureLines(data).map((line) => (
           <Row key={line.name} tone={line.tone} title={line.name} detail={line.detail} actions={<span className="act-value">{line.value}</span>} />
         ))}

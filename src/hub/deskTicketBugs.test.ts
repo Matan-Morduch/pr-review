@@ -38,7 +38,7 @@ describe('bug tickets on the desk', () => {
   it('asks for you when the latest run needs you, and files a dev test on demo under its bug', () => {
     const verify = job({ id: 'v', kind: 'verify', subject: '#7', input: { bugs: 'ANCR-9', pr: '7' }, needsYou: true, summary: 'NOT fixed on demo: still there' })
     const [only] = ticketBugCandidates([job({}), verify], new Set(), titles)
-    expect([only.key, only.state, only.note, only.at]).toEqual(['tbug:ANCR-9', 'you', 'Dev test a fix on demo: NOT fixed on demo: still there', '2026-12-07T10:30:00Z'])
+    expect([only.key, only.state, only.note, only.at]).toEqual(['tbug:ANCR-9', 'you', 'Check a fix on demo: NOT fixed on demo: still there', '2026-12-07T10:30:00Z'])
   })
 
   it('keeps a finished run that does not need you idle, and skips finished projects and other job kinds', () => {

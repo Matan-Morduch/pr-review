@@ -154,8 +154,8 @@ export const waitNote = (wait: Wait, now: Date): string =>
   wait.state === 'answered' && wait.reply
     ? `${wait.reply.who} ${wait.reply.label === 'comment' ? 'commented' : `answered${wait.reply.label !== 'other' ? ` (${wait.reply.label})` : ''}`}: ${wait.reply.text}`
     : wait.state === 'timeout'
-      ? `${Math.round((Date.parse(wait.until) - Date.parse(wait.since)) / DAY_MS)} days, no answer: ping support`
-      : `${wait.reason} · ${daysSince(wait.since, now)}, wakes on ${[wait.thread ? 'a reply' : '', wait.onTicket ? `a comment on ${wait.ticket}` : ''].filter(Boolean).join(', ')}${wait.thread || wait.onTicket ? ' or ' : ''}${shortDate(wait.until)}`
+      ? `${Math.round((Date.parse(wait.until) - Date.parse(wait.since)) / DAY_MS)} days without an answer: send a reminder`
+      : `${wait.reason} · ${daysSince(wait.since, now)}, comes back on ${[wait.thread ? 'a reply' : '', wait.onTicket ? `a comment on ${wait.ticket}` : ''].filter(Boolean).join(', ')}${wait.thread || wait.onTicket ? ' or ' : ''}${shortDate(wait.until)}`
 
 export const waitCandidates = (waits: readonly Wait[], now: Date): DeskCandidate[] =>
   waits.filter((wait) => wait.state !== 'waiting').map((wait) => ({

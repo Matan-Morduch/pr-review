@@ -25,6 +25,7 @@ import { runCosts } from '../src/factory/runCost.ts'
 import { runEnd } from '../src/factory/runText.ts'
 import { tierOf, withReadyRule } from '../src/lib/runPolicy.ts'
 import { machineOfHost } from '../src/hub/agentMachines.ts'
+import { TRY_KEY_PREFIX } from '../src/review/orderTry.ts'
 import { describeRun } from '../src/hub/agentsView.ts'
 import { type Job, laneOf, MAX_PARALLEL } from '../src/hub/jobs.ts'
 import { workOnMachines } from '../src/factory/placements.ts'
@@ -72,7 +73,7 @@ const refOf = (key: string) => {
 const prSession = async (key: string) => {
   const ref = refOf(key)
   const review = (await readJson(path.join(DATA_DIR, `${ref.owner}__${ref.repo}__${ref.number}.review.json`))) as { target?: { cwd: string; sessionId: string } | null } | null
-  if (!review?.target) throw new HttpError(409, 'This pull request has no Claude session to continue')
+  if (!review?.target) throw new HttpError(409, 'Claude has no conversation about this pull request to continue')
   return { ref, target: review.target }
 }
 
@@ -137,7 +138,7 @@ const listRuns = async (): Promise<RunRow[]> => {
   const describe = (key: string, kind: string) => {
     const where = describeRun(key, kind, Object.fromEntries(items.map((item) => [item.id, item.title])))
     const pr = titles.get(key.replace(/^.*:/, ''))
-    return { what: runWhat(kind, where.title), on: pr ? `${where.subject} ${pr.title}` : (where.ticket && places.nameOf(where.ticket)) || where.subject, about: where.ticket, pr: placeOfRun(key).type === 'pr' ? key : null, ticket: where.ticket ?? pr?.ticket ?? '', href: where.href }
+    return { what: key.startsWith(TRY_KEY_PREFIX) ? where.title : runWhat(kind, where.title), on: pr ? `${where.subject} ${pr.title}` : (where.ticket && places.nameOf(where.ticket)) || where.subject, about: where.ticket, pr: placeOfRun(key).type === 'pr' ? key : null, ticket: where.ticket ?? pr?.ticket ?? '', href: where.href }
   }
   const row = (key: string, kind: string, state: RunRow['state'], hasSession: boolean, over: Partial<RunRow>): RunRow => {
     const { finished, started } = facts.get(key) ?? { finished: null, started: null }
@@ -178,7 +179,7 @@ const listRuns = async (): Promise<RunRow[]> => {
   const listed = new Set(shown.map((run) => run.id))
   const queued = queuedKeys().flatMap((key) => {
     const entry = queuedRun(key)
-    return entry ? [row(`queued:${key}`, entry.request.kind, 'queued', true, { ...describe(key, entry.request.kind), machine: machineOf(hostOfPr(refOf(key))), waitsFor: 'starts when the run on this pull request ends' })] : []
+    return entry ? [row(`queued:${key}`, entry.request.kind, 'queued', true, { ...describe(key, entry.request.kind), machine: machineOf(hostOfPr(refOf(key))), waitsFor: 'starts when Claude is done on this pull request' })] : []
   })
   const ended = [...facts]
     .filter(([key, { finished }]) => finished && !key.startsWith('job:') && !listed.has(key))
@@ -220,7 +221,7 @@ const loadRun = async (id: string) => {
   // The lines of a run are gone after a restart of the app, its answer is not.
   const job = place.type === 'job' ? (await allJobs()).find((candidate) => candidate.id === place.id) : undefined
   const answer = !kept ? (job?.answer ?? '') : ''
-  if (!run && !kept && !answer && job?.kind !== 'devtest') throw new HttpError(404, 'This run is no longer kept')
+  if (!run && !kept && !answer && job?.kind !== 'devtest') throw new HttpError(404, 'What Claude did here is no longer kept')
   const waiting = place.type === 'job' ? await waitingMessageOf(place.id) : place.type === 'pr' ? ((await readMessages())[id]?.text ?? null) : place.type === 'work' && !place.team ? ((await loadWork(place.id)).queued ?? []).map((message) => message.text).join('\n\n') || null : null
   const lines = answer ? [{ seq: 0, t: 'text' as const, text: answer }] : (kept?.events ?? []).filter((event) => event.t === 'tool' || event.t === 'text')
   const steps = place.type === 'job' ? await jobSteps(place.id) : null
@@ -232,22 +233,22 @@ const MAX_SESSION = 400
 const loadSession = async (id: string) => {
   const place = placeOfRun(id)
   if (place.type === 'job') return agentTranscript(place.id)
-  if (place.type !== 'pr') throw new HttpError(409, 'The whole session is on its own page')
+  if (place.type !== 'pr') throw new HttpError(409, 'The whole conversation is on its own page')
   const { target, ref } = await prSession(id)
   return readTranscript(target.cwd, target.sessionId, MAX_SESSION, hostOfPr(ref))
 }
 
 const requireId = (body: Record<string, unknown>): string => {
-  if (typeof body.id !== 'string' || body.id.length > 300) throw new HttpError(400, 'Which run?')
+  if (typeof body.id !== 'string' || body.id.length > 300) throw new HttpError(400, 'Choose what to stop or continue first')
   return body.id
 }
 
 const stop = async (id: string): Promise<void> => {
   const place = placeOfRun(id)
-  if (place.type === 'herdr') throw new HttpError(409, 'Stop this session in herdr')
+  if (place.type === 'herdr') throw new HttpError(409, 'Stop Claude in its terminal on that machine')
   if (place.type === 'job') {
     const job = (await allJobs()).find((candidate) => candidate.id === place.id)
-    if (!job) throw new HttpError(404, 'No such job')
+    if (!job) throw new HttpError(404, 'This work does not exist any more. Reload the page.')
     await stopJob(job.ticket, { id: place.id })
   } else if (place.type === 'work') await stopWork(place.id, place.team)
   else if (place.type === 'feature') await stopOrchestrator(place.ticket)
@@ -270,7 +271,7 @@ const message = async (id: string, text: string): Promise<{ waits: boolean }> =>
   else if (place.type === 'work' && !place.team) await runStep(place.id, { step: 'ask', text, queue: true })
   else if (place.type === 'feature') await runOrchestrator(place.ticket, { text })
   else if (place.type === 'pr') await (busy ? addPrMessage(id, text) : sendToPr(id, text))
-  else throw new HttpError(409, 'This run takes no messages')
+  else throw new HttpError(409, 'Claude takes no messages here. Write on its own page.')
   return { waits: busy }
 }
 

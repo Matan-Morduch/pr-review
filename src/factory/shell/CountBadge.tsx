@@ -68,7 +68,7 @@ export const CountBadge = ({ ticket, count }: { ticket: string; count: number })
     }
   }, [open])
 
-  const said = `${count} blocked on you`
+  const said = `${count} need${count === 1 ? 's' : ''} you`
   return (
     <>
       <a

@@ -9,20 +9,20 @@ describe('how alive a run looks', () => {
   const running = { state: 'running' as const, startedAt: iso(0), finishedAt: null }
 
   it('says how long it runs and when it last did something', () => {
-    expect(aliveLine(START + 44 * MIN, running, iso(44 * MIN - 20_000))).toEqual({ text: 'Running for 44 min · last activity 20 s ago', stuck: false })
+    expect(aliveLine(START + 44 * MIN, running, iso(44 * MIN - 20_000))).toEqual({ text: 'Working for 44 min · last did something 20 s ago', stuck: false })
   })
 
   it('counts from the start while nothing happened yet', () => {
-    expect(aliveLine(START + 2 * MIN, running, null)).toEqual({ text: 'Running for 2 min · last activity 2 min ago', stuck: false })
+    expect(aliveLine(START + 2 * MIN, running, null)).toEqual({ text: 'Working for 2 min · last did something 2 min ago', stuck: false })
   })
 
   it('says plainly when it looks stuck', () => {
-    expect(aliveLine(START + 60 * MIN, running, iso(60 * MIN - STUCK_MS))).toEqual({ text: 'Running for 1 h · looks stuck: no activity for 15 min', stuck: true })
+    expect(aliveLine(START + 60 * MIN, running, iso(60 * MIN - STUCK_MS))).toEqual({ text: 'Working for 1 h · looks stuck: nothing happened for 15 min', stuck: true })
     expect(aliveLine(START + 60 * MIN, running, iso(60 * MIN - STUCK_MS + 1000)).stuck).toBe(false)
   })
 
   it('says how long an ended run took, and that a queued one waits', () => {
-    expect(aliveLine(START + 99 * MIN, { state: 'done', startedAt: iso(0), finishedAt: iso(30 * MIN) }, iso(30 * MIN))).toEqual({ text: 'Ran for 30 min', stuck: false })
+    expect(aliveLine(START + 99 * MIN, { state: 'done', startedAt: iso(0), finishedAt: iso(30 * MIN) }, iso(30 * MIN))).toEqual({ text: 'Worked for 30 min', stuck: false })
     expect(aliveLine(START, { state: 'queued', startedAt: null, finishedAt: null }, null)).toEqual({ text: 'Waiting for its turn', stuck: false })
   })
 })

@@ -17,7 +17,7 @@ interface Work {
 
 const ON_ITS_OWN = ''
 
-const saidOf = (name: string, told: boolean | null, trouble: string | null) => (told === false ? `Put under ${name}. Its lead was not told: ${trouble ?? 'it did not answer'}` : told ? `Put under ${name}. Its lead was told.` : `Put under ${name}.`)
+const saidOf = (name: string, told: boolean | null, trouble: string | null) => (told === false ? `Put under ${name}. Claude on that project was not told: ${trouble ?? 'it did not answer'}` : told ? `Put under ${name}. Claude on that project was told.` : `Put under ${name}.`)
 
 const usePlace = (work: Work, done: () => Promise<void>) => {
   const { nameOf } = useNames()
@@ -47,7 +47,7 @@ export const PlaceCard = ({ work, place, done }: { work: Work; place: PlaceAsk; 
   return (
     <section className="sf-card sf-place" aria-label="Where it goes">
       <b>{guess ? `Put it under ${name(guess)} (${guess.ticket})?` : 'Put it under a project?'}</b>
-      <p className="sf-muted">Its lead gets one short message about it.</p>
+      <p className="sf-muted">Claude on that project gets one short message about it.</p>
       <div className="sf-card-actions">
         {guess && (
           <Btn look="primary" onClick={() => put(guess)}>
@@ -135,7 +135,7 @@ export const MoveSheet = ({ work, done, onClose }: { work: Work; done: () => Pro
           ))}
         </select>
       </label>
-      <span className="sf-muted">Under a project, its lead gets one short message about it.</span>
+      <span className="sf-muted">Under a project, Claude on that project gets one short message about it.</span>
     </Sheet>
   )
 }

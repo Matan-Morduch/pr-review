@@ -18,14 +18,14 @@ await api('/hub?fresh=1')
 
 await scene('All PRs merged: the Next card offers Skip the demo check next to Run…', async () => {
   await go('/?item=feature:ANCR-5737')
-  await see('Next: you, check the whole feature on demo', next)
+  await see('Next: you, test the whole feature on demo', next)
   await next.getByRole('button', { name: 'Run…' }).waitFor()
-  await next.getByRole('button', { name: 'Skip the demo check' }).click()
+  await next.getByRole('button', { name: 'Skip the test on demo' }).click()
 })
 await scene('It asks once, with an optional reason', async () => {
   await see('Verify is marked skipped, not passed', dialog)
   await dialog.getByRole('textbox').fill('Backend refactor, no behavior change')
-  await dialog.getByRole('button', { name: 'Skip the demo check' }).click()
+  await dialog.getByRole('button', { name: 'Skip the test on demo' }).click()
   await dialog.waitFor({ state: 'hidden' })
 })
 await scene('The feature is at Close, and Verify reads as skipped, not passed', async () => {
@@ -38,6 +38,6 @@ await scene('The feature is at Close, and Verify reads as skipped, not passed', 
 })
 await scene('The history keeps the skip and why', async () => {
   await go('/?at=activity&view=history&history=feature:ANCR-5737')
-  await see('Skipped the demo check of the whole feature: Backend refactor, no behavior change', page.getByRole('list', { name: 'Timeline' }))
+  await see('Skipped the test of the whole feature on demo: Backend refactor, no behavior change', page.getByRole('list', { name: 'Timeline' }))
 })
 await finish()

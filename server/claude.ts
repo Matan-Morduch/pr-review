@@ -103,7 +103,7 @@ const SSH_RETRY_WINDOW_MS = 15_000
 const RECONNECT_FOR_MS = 2 * 60 * 60 * 1000
 const START_WAIT_MS = 15 * 60 * 1000
 const SSH_NEVER_CONNECTED = /Connection closed by UNKNOWN port|kex_exchange_identification|Connection refused|Connection timed out|Connection reset by peer|Could not resolve hostname|failed its last ssh logins/
-const SERVER_STOPPED = 'The app server stopped while Claude was working, so the answer was not received. Run it again: the session keeps what Claude already did.'
+const SERVER_STOPPED = 'The app server stopped while Claude was working, so the answer was not received. Run it again: Claude still knows what it already did.'
 
 const runs = new Map<string, Run>()
 
@@ -442,7 +442,7 @@ const follow = ({ key, started, where, host, local, runId, open, firstMode, prom
     }
     if (!local && !run.stopped && run.status === 'running' && code === CUT_OFF_BY_RESTART) {
       lostAt = null
-      emit('text', `${where} restarted while Claude was working. Continuing by itself in the same session; Claude first checks what it already did.`)
+      emit('text', `${where} restarted while Claude was working. Claude goes on by itself and first checks what it already did.`)
       run.child = overSsh(continueCommand(runId, linesReceived), host)
       return attach(run.child, 'reattach')
     }
@@ -455,7 +455,7 @@ const follow = ({ key, started, where, host, local, runId, open, firstMode, prom
       setTimeout(reconnect, reconnectDelayMs(tries++))
       return
     }
-    if (connectionLost) return finish('error', `Lost the connection to ${where} for ${RECONNECT_FOR_MS / 3_600_000} hours, so the app stopped following this run. Claude may still have finished there; run the step again to pick it up from the same session.`)
+    if (connectionLost) return finish('error', `Lost the connection to ${where} for ${RECONNECT_FOR_MS / 3_600_000} hours, so the app stopped following this run. Claude may still have finished there; run the step again and Claude goes on where it was.`)
     if (turns.some((turn) => turn.trim()) || (turns.length > 0 && code === 0)) settle()
     finish('error', stderr.trim() || `Claude on ${where} exited with code ${code} before finishing.`)
   })

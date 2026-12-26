@@ -172,7 +172,7 @@ export const newRollout = (ticket: string, pr: MergedPr, bugTickets: string[], n
   mergeSha: pr.mergeSha,
   mergedAt: pr.mergedAt,
   state: 'waiting',
-  note: 'merged, waiting for the rollout to demo',
+  note: 'merged, not on demo yet',
   checks: 0,
   blockedChecks: 0,
   lastCheckAt: null,
@@ -225,7 +225,7 @@ export const noticesOf = (projects: { ticket: string; fresh: { id: string; title
       id: `rollout:${rollout.id}`,
       level: rollout.state === 'on-demo' ? ('info' as const) : ('warning' as const),
       title: rollout.state === 'on-demo' ? `The fix in #${rollout.number} is on demo` : `Could not tell whether #${rollout.number} is on demo`,
-      text: rollout.state === 'on-demo' ? `${rollout.bugTickets.join(', ')}: ready to be dev tested.` : rollout.note,
+      text: rollout.state === 'on-demo' ? `${rollout.bugTickets.join(', ')}: ready to be tested on demo.` : rollout.note,
       link: `?pr=${encodeURIComponent(`${rollout.repo}#${rollout.number}`)}`,
     })),
 ]
@@ -302,9 +302,9 @@ const SETTINGS_NOISE = /^Automatic actions turned o(n|ff)$/
 export const worthShowing = (entry: LogEntry): boolean => !SETTINGS_NOISE.test(entry.text)
 
 export const WORKING_TEXT: Record<string, string> = {
-  investigate: 'Investigating',
+  investigate: 'Looking into it',
   fix: 'Fixing',
   handover: 'Handing over',
-  verify: 'Dev testing on demo',
+  verify: 'Testing on demo',
   chat: 'Answering you',
 }

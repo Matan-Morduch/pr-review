@@ -14,7 +14,7 @@ await scene('Work has the one count', async () => {
   await see(/^Needs you · /)
   const same = async () => {
     const blocked = await count()
-    const said = [await page.locator('.sf-place-work .sf-count').innerText(), /^\((\d+)\)/.exec(await page.title())?.[1], /^(\d+) blocked/.exec(await page.locator('.sf-title .sf-muted').innerText())?.[1]]
+    const said = [await page.locator('.sf-place-work .sf-count').innerText(), /^\((\d+)\)/.exec(await page.title())?.[1], /^(\d+) needs? you/.exec(await page.locator('.sf-title .sf-muted').innerText())?.[1]]
     return said.every((text) => text === String(blocked)) ? null : `sidebar ${said[0]}, tab ${said[1]}, page ${said[2]}, server ${blocked}`
   }
   // The first answer comes before the slow sources are read, so give the counts a moment to settle.
@@ -37,7 +37,7 @@ await scene('the project that holds back the most is first', async () => {
 await scene('why is this here', async () => {
   await row('#14166').getByRole('button', { name: /^More for/ }).click()
   await page.getByRole('button', { name: 'Why is this here?' }).click()
-  await see(/Here because the merge queue stopped/)
+  await see(/Here because the merge stopped/)
 })
 await scene('Resolve opens the PR on the stopped merge', async () => {
   await row('#14166').getByText('Resolve', { exact: true }).click()
@@ -85,6 +85,6 @@ await scene('clear by keys: the next row is selected, and every count follows', 
   await page.locator(`.sf-row.selected[data-row="${third}"]`).waitFor()
   const after = String(before - 1)
   await page.waitForFunction((want) => document.querySelector('.sf-place-work .sf-count')?.textContent === want && document.title.startsWith(`(${want})`), after)
-  await see(new RegExp(`^${after} blocked on you`), page.locator('.sf-title'))
+  await see(new RegExp(`^${after} need you`), page.locator('.sf-title'))
 })
 await finish()

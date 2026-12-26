@@ -12,7 +12,7 @@ changeData('jobs.json', (data) => void (data.jobs = data.jobs.filter((job) => jo
 await scene('The ⋯ menu of a feature has the setting, On by default', async () => {
   await go('/?item=feature:ANCR-5737')
   await page.getByRole('button', { name: 'More for this item' }).click()
-  await page.getByRole('button', { name: 'Check the whole feature on demo: On…' }).click()
+  await page.getByRole('button', { name: 'Test the whole feature on demo: On…' }).click()
   await see('When all PRs are merged, Verify is skipped', dialog)
 })
 await scene('Off, with a reason', async () => {
@@ -21,7 +21,7 @@ await scene('Off, with a reason', async () => {
   await dialog.getByRole('button', { name: 'Save' }).click()
   await dialog.waitFor({ state: 'hidden' })
   await page.getByRole('button', { name: 'More for this item' }).click()
-  await page.getByRole('button', { name: 'Check the whole feature on demo: Off…' }).waitFor()
+  await page.getByRole('button', { name: 'Test the whole feature on demo: Off…' }).waitFor()
   await page.keyboard.press('Escape')
 })
 await scene('Every PR merges: no check is asked for, the feature is at Close and Verify reads as skipped', async () => {
@@ -34,14 +34,14 @@ await scene('Every PR merges: no check is asked for, the feature is at Close and
   await api('/hub?fresh=1')
   await go('/?item=feature:ANCR-5737')
   await see('Next: you, close it', next)
-  await see('Verify skipped: the demo check is Off · Backend refactor, no behavior change', next)
+  await see('Verify skipped: the test on demo is Off · Backend refactor, no behavior change', next)
   await verify.and(page.locator('.skipped')).waitFor()
   if ((await next.getByText('check the whole feature').count()) !== 0) throw new Error('it still asks for the check')
 })
 await scene('The history says the setting and why Verify was skipped', async () => {
   await go('/?at=activity&view=history&history=feature:ANCR-5737')
   const timeline = page.getByRole('list', { name: 'Timeline' })
-  await see('Check the whole feature on demo: Off · Backend refactor, no behavior change', timeline)
-  await see('Verify skipped: the demo check is Off', timeline)
+  await see('Test the whole feature on demo: Off · Backend refactor, no behavior change', timeline)
+  await see('Verify skipped: the test on demo is Off', timeline)
 })
 await finish()

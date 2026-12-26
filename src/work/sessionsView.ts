@@ -13,7 +13,7 @@ const herdrMessage = (json: string) => {
 }
 
 export const sessionProblem = (error: string) => {
-  if (HERDR_TIMEOUT.test(error.trim())) return 'herdr did not answer in time'
+  if (HERDR_TIMEOUT.test(error.trim())) return 'the machine did not answer in time'
   const json = error.match(HERDR_JSON)?.[0]
   const message = json ? herdrMessage(json) : null
   return message === null ? error : `${error.slice(0, error.length - (json?.length ?? 0))}${message}`
@@ -23,7 +23,7 @@ const sessionSummary = (json: string) => {
   try {
     const { name, machine, branch, base } = JSON.parse(json) as Record<string, unknown>
     if (typeof name !== 'string' || typeof machine !== 'string' || typeof branch !== 'string') return null
-    return `→ Opens session **${name}** on ${machine}: branch \`${branch}\`${typeof base === 'string' && base ? ` from \`${base}\`` : ''}`
+    return `→ Starts another Claude, **${name}**, on ${machine}: branch \`${branch}\`${typeof base === 'string' && base ? ` from \`${base}\`` : ''}`
   } catch {
     return null
   }

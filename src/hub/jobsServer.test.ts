@@ -116,7 +116,7 @@ describe('a feature E2E job', { timeout: 30_000 }, () => {
   it('is refused to server code that asks for a job, and taken from your click', async () => {
     await setJobs([])
     await expect(server.requestJob(PROJECT, { kind: 'e2e-run', input: { target: 'https://demo.anchor-hq.io', prs: 'anchor-g/mono#14737' } })).rejects.toThrow(/only from your click/)
-    await expect(server.requestJob(PROJECT, { kind: 'e2e-plan', input: { target: 'https://demo.anchor-hq.io', prs: 'anchor-g/mono#14737' } }, true)).rejects.toThrow(/Unknown kind/)
+    await expect(server.requestJob(PROJECT, { kind: 'e2e-plan', input: { target: 'https://demo.anchor-hq.io', prs: 'anchor-g/mono#14737' } }, true)).rejects.toThrow(/does not know this kind/)
     expect(jobs()).toEqual([])
   })
 

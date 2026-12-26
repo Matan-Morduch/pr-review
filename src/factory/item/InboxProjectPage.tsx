@@ -39,22 +39,22 @@ export const InboxProjectPage = ({ project }: { project: InboxProject }) => {
           <h1>{nameOf(ticket, project.title)}</h1>
           <div className="sf-item-meta">
             <Pill>Feature</Pill>
-            <span className="sf-muted">{ticket} · not tracked yet</span>
+            <span className="sf-muted">{ticket} · not in your work yet</span>
           </div>
         </header>
         <NextLine tone={next.tone} text={next.text} sub={next.sub} action={<ActionLink action={next.action} inbox={inbox} look="primary" />} />
         <section aria-label="Stack" className="sf-item-part">
-          <Rows label="Blocked on you" rows={project.blocked} inbox={inbox} />
+          <Rows label="Needs you" rows={project.blocked} inbox={inbox} />
           <Rows label="New for you" rows={project.fresh} inbox={inbox} />
         </section>
       </div>
-      <aside className="sf-chat" aria-label="Lead">
+      <aside className="sf-chat" aria-label="Chat with Claude">
         <header>
-          <span className="sf-chat-who">Lead</span>
+          <span className="sf-chat-who">Claude on the project</span>
         </header>
         <ol>
           <li>
-            <p className="sf-muted">No lead for this project yet. Track it to get one you can chat with. Nothing runs until you write to it.</p>
+            <p className="sf-muted">Claude has no conversation about this project yet. Add it to your work to get one. Nothing starts until you write.</p>
             <Btn look="primary" onClick={() => openNew('feature', { ticket, track: true })}>
               Track {ticket}…
             </Btn>

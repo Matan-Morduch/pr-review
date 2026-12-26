@@ -20,7 +20,7 @@ export const finishHerdrBuilds = async (): Promise<string[]> => {
     const opened = await Promise.all(
       Object.entries(sessions).map(async ([slice, session]): Promise<[string, SliceMark][]> => {
         const number = await branchPr(session.branch).catch(() => null)
-        return number ? [[slice, { state: 'done', pr: number, note: 'pull request opened by its session' }]] : []
+        return number ? [[slice, { state: 'done', pr: number, note: 'Claude opened its pull request' }]] : []
       }),
     )
     const found = { ...prMarks(item, prs), ...Object.fromEntries(opened.flat()) }
@@ -33,4 +33,4 @@ export const finishHerdrBuilds = async (): Promise<string[]> => {
   return reviewable
 }
 
-registerTimer({ name: 'herdr-builds', label: 'Builds in herdr sessions', everyMs: 2 * 60_000, safety: 'outward', run: finishHerdrBuilds })
+registerTimer({ name: 'herdr-builds', label: 'Look for pull requests of the builds', everyMs: 2 * 60_000, safety: 'outward', run: finishHerdrBuilds })

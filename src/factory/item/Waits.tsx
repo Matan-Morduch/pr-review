@@ -37,14 +37,14 @@ const WaitForm = ({ ticket, wait, run, onClose }: { ticket: string; wait: Wait |
       </label>
       <label className="sf-field">
         <span className="sf-muted">Slack thread (optional)</span>
-        <input value={thread} onChange={(event) => setThread(event.target.value)} placeholder="Empty: only the date wakes it" />
+        <input value={thread} onChange={(event) => setThread(event.target.value)} placeholder="Empty: it comes back only on the date" />
       </label>
       <label className="sf-field">
         <span className="sf-muted">Days without an answer</span>
         <input type="number" min={1} max={60} value={days} onChange={(event) => setDays(event.target.value)} />
       </label>
       <label className="sf-check">
-        <input type="checkbox" checked={onTicket} onChange={(event) => setOnTicket(event.target.checked)} /> Also wake on a comment on {ticket}
+        <input type="checkbox" checked={onTicket} onChange={(event) => setOnTicket(event.target.checked)} /> Also come back on a comment on {ticket}
       </label>
     </Sheet>
   )

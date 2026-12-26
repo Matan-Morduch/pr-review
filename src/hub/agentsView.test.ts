@@ -12,7 +12,7 @@ describe('naming a Claude run that is not a job', () => {
   const works = { 'w-0af72a5f502b': 'Billing skipped due to price increase' }
 
   it('a work step names the work item and opens its page', () => {
-    expect(describeRun('work:w-0af72a5f502b', 'work:investigate', works)).toEqual({ title: 'Investigate and assess', subject: 'Billing skipped due to price increase', href: '?work=w-0af72a5f502b', ticket: null })
+    expect(describeRun('work:w-0af72a5f502b', 'work:investigate', works)).toEqual({ title: 'Look for the cause', subject: 'Billing skipped due to price increase', href: '?work=w-0af72a5f502b', ticket: null })
   })
 
   it('a PR run names the PR and opens its console', () => {
@@ -20,10 +20,11 @@ describe('naming a Claude run that is not a job', () => {
   })
 
   it('the orchestrator and the alert read have their own names', () => {
-    expect(describeRun('work:w-abc123', 'orchestrator', works).title).toBe('Lead')
-    expect(describeRun('btw:pr:anchor-g/mono#14023', 'btw', works)).toEqual({ title: '/btw question', subject: '#14023', href: '?pr=anchor-g%2Fmono%2314023&tab=console', ticket: null })
-    expect(describeRun('btw:orchestrator:ANCR-1', 'btw', works).title).toBe('/btw question')
-    expect(describeRun('orchestrator:ancr-8052', 'orchestrator', works)).toEqual({ title: 'Orchestrator', subject: 'ANCR-8052', href: '?project=ANCR-8052', ticket: 'ANCR-8052' })
+    expect(describeRun('work:w-abc123', 'orchestrator', works).title).toBe('Claude on the project')
+    expect(describeRun('btw:pr:anchor-g/mono#14023', 'btw', works)).toEqual({ title: 'Your question', subject: '#14023', href: '?pr=anchor-g%2Fmono%2314023&tab=console', ticket: null })
+    expect(describeRun('btw:orchestrator:ANCR-1', 'btw', works).title).toBe('Your question')
+    expect(describeRun('orchestrator:ancr-8052', 'orchestrator', works)).toEqual({ title: 'Claude on the project', subject: 'ANCR-8052', href: '?project=ANCR-8052', ticket: 'ANCR-8052' })
+    expect(describeRun('order-try:anchor-g/mono#14023', 'order', works)).toMatchObject({ title: 'Try of the review rules', subject: '#14023' })
     expect(describeRun('work-alerts', 'work-alerts', works).title).toBe('Read the alert channels')
   })
 })

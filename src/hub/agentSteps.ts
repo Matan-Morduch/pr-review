@@ -10,7 +10,7 @@ export interface StepView {
 
 const WORK_ON_PR = [
   ['work', 'Working on the PR'],
-  ['polish', 'Polishing the branch'],
+  ['polish', 'Cleaning up the code'],
   ['pr', 'Draft pull request'],
 ] as const
 
@@ -21,24 +21,24 @@ const TEMPLATES: Record<string, readonly (readonly [string, string])[]> = {
   verify: [
     ['demo', 'Fix on demo'],
     ['plan', 'Test plan'],
-    ['local', 'Green on this machine'],
+    ['local', 'Passes on this machine'],
     ['ci', 'CI runs'],
     ['ticket', 'Ticket updated'],
   ],
   devtest: [
     ['plan', 'Plan'],
-    ['playwright', 'Playwright on demo'],
+    ['playwright', 'Tests on demo'],
     ['report', 'Report'],
   ],
   'e2e-run': [
     ['plan', 'Plan'],
-    ['specs', 'Specs written'],
+    ['specs', 'Tests written'],
     ['ci', 'Ran in CI on demo'],
-    ['triage', 'Triage'],
+    ['triage', 'Sort what failed'],
   ],
   'e2e-ship': [
     ['commit', 'Commits'],
-    ['ci', 'CI lane'],
+    ['ci', 'CI runs them'],
     ['pr', 'Draft pull request'],
   ],
   research: [

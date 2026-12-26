@@ -16,7 +16,7 @@ test('before a click, an update that already waits or runs is said; an old finis
 test('a click on a busy session waits for its run, by name', () => {
   const sent = { at: '2026-12-17T15:01:00Z', runId: null, sawQueue: false }
   expect(updateState({ sent, run: run({ kind: 'merge-fix', startedAt: '2026-12-17T14:53:00Z' }), queued: waits })).toEqual({ at: 'waiting', on: 'Your message', since: waits.queuedAt })
-  expect(updateState({ sent, run: run({ kind: 'merge-fix' }), queued: { ...waits, waitingOnKind: 'merge-fix' } })).toMatchObject({ at: 'waiting', on: 'Bring master in' })
+  expect(updateState({ sent, run: run({ kind: 'merge-fix' }), queued: { ...waits, waitingOnKind: 'merge-fix' } })).toMatchObject({ at: 'waiting', on: 'Bring in the newest master' })
   expect(updateState({ sent, run: run({ kind: 'chat', status: 'done' }), queued: { ...waits, skipped: 'The chat run it waited for ended with an error.' } })).toEqual({ at: 'failed', text: 'The chat run it waited for ended with an error.' })
 })
 
@@ -25,8 +25,8 @@ test('the run it started is followed to its end; an older restack is not taken f
   expect(updateState({ sent, run: run({ id: 'r1', status: 'done', result: answer([]) }), queued: null })).toEqual({ at: 'sending' })
   expect(updateState({ sent, run: run({ id: 'r2' }), queued: null })).toEqual({ at: 'running', since: '2026-12-17T15:00:00Z' })
   const done = answer([{ pr: 14738, status: 'restacked', note: '' }, { pr: 14739, status: 'conflict', note: 'go.mod' }])
-  expect(updateState({ sent, run: run({ id: 'r2', status: 'done', result: done }), queued: null })).toEqual({ at: 'done', text: '#14738 rebased and pushed. #14739 stopped on a conflict: go.mod.', good: false })
-  expect(updateState({ sent, run: run({ id: 'r2', status: 'done', result: answer([{ pr: 14738, status: 'restacked', note: '' }]) }), queued: null })).toEqual({ at: 'done', text: '#14738 rebased and pushed.', good: true })
+  expect(updateState({ sent, run: run({ id: 'r2', status: 'done', result: done }), queued: null })).toEqual({ at: 'done', text: '#14738 updated and pushed. #14739 stopped on a conflict: go.mod.', good: false })
+  expect(updateState({ sent, run: run({ id: 'r2', status: 'done', result: answer([{ pr: 14738, status: 'restacked', note: '' }]) }), queued: null })).toEqual({ at: 'done', text: '#14738 updated and pushed.', good: true })
   expect(updateState({ sent, run: run({ id: 'r2', status: 'done', result: 'All fine' }), queued: null })).toEqual({ at: 'done', text: 'All fine', good: true })
   expect(updateState({ sent, run: run({ id: 'r2', status: 'error', result: 'ssh: connect to host dev-vm\nmore' }), queued: null })).toEqual({ at: 'failed', text: 'ssh: connect to host dev-vm' })
 })

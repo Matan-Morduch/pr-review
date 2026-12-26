@@ -20,7 +20,7 @@ export const slackChannels = async (): Promise<SlackChannelsView> => ({ ...(awai
 const projectPlace = async (ticket: string): Promise<{ host: string; root: string }> => {
   const machine = await machineOfProject(ticket)
   const { root } = await repoRoot(DEFAULT_REPO, machine.host)
-  if (!root) throw new HttpError(409, `No clone of ${DEFAULT_REPO} on ${machine.name}, so Claude cannot run there`)
+  if (!root) throw new HttpError(409, `The code of ${DEFAULT_REPO} is not on ${machine.name}, so Claude cannot work there`)
   return { host: machine.host, root }
 }
 

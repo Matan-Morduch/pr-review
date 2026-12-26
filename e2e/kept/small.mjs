@@ -88,7 +88,7 @@ await scene('A finished run is messaged with one Send, no Ask now', async () => 
   await dialog.locator('li', { hasText: 'What is still open' }).getByRole('button', { name: 'Run' }).click()
   await go('/?at=activity&view=history')
   await page.locator('li', { hasText: /still open.*finished/ }).getByRole('button', { name: 'Open' }).first().click({ timeout: 30_000 })
-  await page.getByLabel('Message this run').fill('What did you check?')
+  await page.getByLabel('Message Claude').fill('What did you check?')
   await dialog.getByRole('button', { name: 'Send', exact: true }).waitFor()
   if ((await dialog.getByRole('button', { name: /^Ask now/ }).count()) !== 0) throw new Error('Ask now shows on a finished run')
 })

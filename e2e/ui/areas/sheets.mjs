@@ -44,7 +44,7 @@ const sheets = [
   { name: 'sheet-run', page: 'item-feature', act: itemMenu('Run…') },
   { name: 'sheet-wait', page: 'item-feature', act: itemMenu('Wait for an answer…') },
   { name: 'sheet-hold', page: 'item-feature', act: itemMenu('Hold…') },
-  { name: 'sheet-sessions', page: 'item-feature', act: itemMenu('Sessions') },
+  { name: 'sheet-sessions', page: 'item-feature', act: itemMenu('Conversations') },
   { name: 'sheet-close', page: 'item-feature', act: pressAll(itemMenu('Close…'), wait(1200)) },
   { name: 'sheet-close-bug', page: 'item-bug', act: pressAll(itemMenu('Close…'), wait(1200)) },
   { name: 'sheet-close-task', page: 'item-task', act: pressAll(itemMenu('Close…'), wait(1200)) },

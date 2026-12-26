@@ -23,7 +23,7 @@ describe('the question before the next slices start', () => {
       action: 'next-slices',
       project: 'ANCR-2713',
       subject: 'w-aaaaaaaa',
-      title: 'S1 opened its draft PR — start S2, S6 and S8?',
+      title: 'Part 1 opened its draft PR. Start Part 2, Part 6 and Part 8?',
       why: 'Team members <> contacts sync',
       doing: { type: 'slices', work: 'w-aaaaaaaa', slices: ['S2', 'S6', 'S8'] },
       countsAsRun: false,
@@ -38,7 +38,7 @@ describe('the question before the next slices start', () => {
 
   it('asks again with new slices, so a later question is a new one', () => {
     const later = slicesAsk(build({ launch: { mode: 'herdr', parallel: 2, started: ['S1', 'S2', 'S6', 'S8'], at: '' }, buildMarks: { S1: mark(412), S2: mark(415) } }), 'ANCR-2713')
-    expect(later).toMatchObject({ key: 'slices:w-aaaaaaaa:S9', title: 'S2 opened its draft PR — start S9?' })
+    expect(later).toMatchObject({ key: 'slices:w-aaaaaaaa:S9', title: 'Part 2 opened its draft PR. Start Part 9?' })
   })
 
   it('a build of an untracked ticket, or of none, is asked about with the bugs without a feature', () => {

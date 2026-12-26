@@ -8,7 +8,7 @@ describe('steps of an agent run', () => {
     expect(states(stepsView('devtest', {}, 'running'))).toEqual([['plan', 'now'], ['playwright', 'next'], ['report', 'next']])
     expect(states(stepsView('devtest', { ci: 'run 1 of 3: failed at login' }, 'running'))).toEqual([['plan', 'done'], ['playwright', 'now'], ['report', 'next']])
     expect(states(stepsView('devtest', { plan: '9 cases', playwright: 'green in CI' }, 'running'))).toEqual([['plan', 'done'], ['playwright', 'done'], ['report', 'now']])
-    expect(stepsView('devtest', {}, 'running')?.map((step) => step.label)).toEqual(['Plan', 'Playwright on demo', 'Report'])
+    expect(stepsView('devtest', {}, 'running')?.map((step) => step.label)).toEqual(['Plan', 'Tests on demo', 'Report'])
     expect(stepRule('devtest')).toContain('The keys, in this order: plan, playwright, report.')
   })
 

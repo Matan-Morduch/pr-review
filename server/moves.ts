@@ -155,8 +155,8 @@ const partsOf = async (scope: Scope, hosts: readonly Machine[]): Promise<MovePar
   const isPushed = (branch: string) => (pushed ? pushed.has(branch) : null)
   return [
     ...scope.prs.map((pr) => ({ id: partId.pr(pr.ref), group: pr.group, what: `#${pr.ref.number} ${pr.title}`, branch: pr.branch, isPushed: true })),
-    ...started.map(({ item, group }) => ({ id: partId.work(item.id), group, what: item.slices.length > 0 ? 'The lead' : 'The work itself', branch: item.branch as string, isPushed: isPushed(item.branch as string) })),
-    ...scope.sessions.map((session) => ({ id: partId.session(session.name), group: session.group, what: `Session ${session.name}`, branch: session.branch, isPushed: isPushed(session.branch) })),
+    ...started.map(({ item, group }) => ({ id: partId.work(item.id), group, what: item.slices.length > 0 ? 'Claude on the project' : 'The work itself', branch: item.branch as string, isPushed: isPushed(item.branch as string) })),
+    ...scope.sessions.map((session) => ({ id: partId.session(session.name), group: session.group, what: `Claude builds ${session.name}`, branch: session.branch, isPushed: isPushed(session.branch) })),
   ]
 }
 
@@ -194,7 +194,7 @@ const restore = async (to: Machine, input: { repo: string; branch: string; folde
   return { ...answer, path: answer.path }
 }
 
-const RESTORED = 'Restored from GitHub. What was not pushed has to be redone'
+const RESTORED = 'Restored from GitHub. What was not pushed has to be done again'
 const CUT_OFF = '. What Claude was doing was cut off: send it again'
 
 const movePr = async (pr: PrToMove, to: Machine): Promise<{ text: string; sessions: string[] }> => {
@@ -263,8 +263,8 @@ const move = async (of: string, body: Record<string, unknown>): Promise<MovePlan
       old.push(...(await restartJobs(ticket, `${scope.from.name}, the machine it ran on, stopped answering, so it starts again on ${to.name}. What was not pushed there has to be done again.`)))
     }
     for (const session of sessions)
-      await step(partId.session(session.name), `Session ${session.name}`, async () => {
-        if (pushed?.has(session.branch) === false) return { text: 'Nothing was pushed, so the lead has to build this part again', sessions: [] }
+      await step(partId.session(session.name), `Claude builds ${session.name}`, async () => {
+        if (pushed?.has(session.branch) === false) return { text: 'Nothing was pushed, so Claude has to build this part again', sessions: [] }
         await restore(to, { repo: REPO, branch: session.branch, folder: path.join('pr-review-worktrees', session.name) })
         return { text: RESTORED, sessions: [] }
       })
@@ -296,7 +296,7 @@ const remember = (machine: Machine, sessions: readonly string[]) => (sessions.le
 
 registerTimer({
   name: 'old-sessions',
-  label: 'Old sessions on a machine that came back',
+  label: 'Stop old work on a machine that came back',
   everyMs: 2 * 60_000,
   safety: 'outward',
   run: async () => {
@@ -315,12 +315,12 @@ registerTimer({
 // Before Resume: the session can only go on when its worktree is there. When it is gone, it comes back from its branch, in the same place.
 export const readyToResume = async (ref: PrRef): Promise<{ text: string | null }> => {
   const target = (await readReview(ref))?.target
-  if (!target || !UUID.test(target.sessionId)) throw new HttpError(409, 'This pull request has no Claude session to continue')
+  if (!target || !UUID.test(target.sessionId)) throw new HttpError(409, 'Claude has no conversation about this pull request to continue')
   const machine = await requireMachine(machineIdOfPr(await placements(), ref))
   const { there } = await runRemoteNode<{ there: boolean }>(IS_THERE_SCRIPT, { repo: REPO, path: target.worktree }, machine.host)
   if (there) return { text: null }
   const branch = (await branchOnGithub(ref))?.branch
-  if (!branch) throw new HttpError(409, 'The worktree is gone, and GitHub did not say which branch this pull request has')
+  if (!branch) throw new HttpError(409, 'The folder is gone, and GitHub did not say which branch this pull request has')
   const answer = await restore(machine, { repo: `${ref.owner}/${ref.repo}`, branch, folder: target.worktree, keepLocal: true })
   if (answer.path !== target.worktree) {
     await serialized(reviewFile(ref), async () => {
@@ -328,7 +328,7 @@ export const readyToResume = async (ref: PrRef): Promise<{ text: string | null }
       if (before?.target) await writeJson(reviewFile(ref), { ...emptyReview(), ...before, target: { ...before.target, cwd: answer.path, worktree: answer.path }, revision: (before.revision ?? 0) + 1 })
     })
   }
-  return { text: `Its worktree was gone. It is back with ${answer.ahead ? 'every commit, also those that were not pushed' : 'what was pushed to GitHub'}. Changes that were not committed have to be redone.` }
+  return { text: `Its folder was gone. It is back with ${answer.ahead ? 'every commit, also those that were not pushed' : 'what was pushed to GitHub'}. Changes that were not committed have to be done again.` }
 }
 
 export const movesRoute = async (method: string, url: URL, body: () => Promise<Record<string, unknown>>): Promise<unknown> => {

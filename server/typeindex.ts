@@ -210,7 +210,7 @@ export const loadTypeIndex = async (body: Record<string, unknown>, host?: string
   const worktree = String(body.worktree ?? '')
   const headSha = String(body.headSha ?? '')
   const asked = Array.isArray(body.files) ? body.files : []
-  if (!REMOTE_PATH.test(worktree) || worktree.includes('..') || !SHA.test(headSha)) throw new HttpError(400, 'Invalid checkout or commit')
+  if (!REMOTE_PATH.test(worktree) || worktree.includes('..') || !SHA.test(headSha)) throw new HttpError(400, 'The folder or the commit of this PR has a name the app cannot use')
   const files = [...new Set(asked.filter((file): file is string => typeof file === 'string' && INDEXED_FILE.test(file) && !file.includes('..')))].sort().slice(0, MAX_FILES)
   if (files.length === 0) return { headSha, uses: [], impls: [], errors: [], tookMs: 0 }
   const [source, tsSource] = await Promise.all([readFile(SOURCE_FILE, 'utf8'), readFile(TS_SOURCE_FILE, 'utf8')])

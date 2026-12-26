@@ -34,14 +34,14 @@ describe('timeline', () => {
 
   test('newest first, with the undo of a ticket move', () => {
     const rows = read([event({ ticket: 'AB-1', undo: { kind: 'ticket-state', data: {} } })])
-    expect(rows.map((row) => row.text)).toEqual(['Moved AB-2 to Done', '#1 merged', 'Tracked from 1 PR'])
+    expect(rows.map((row) => row.text)).toEqual(['Moved AB-2 to Done', '#1 merged', 'Added from 1 PR'])
     expect(rows[0].undo).toBe('e1')
   })
 
   test('a line that names only a number says what it is, and a failed run is not shown as done', () => {
-    const rows = read([event({ pr: `${REPO}#1`, text: 'Sent your review of #1' }), event({ id: 'e2', at: at(8), type: 'job.failed', ticket: 'AB-1', text: 'Dev test: failed' })])
+    const rows = read([event({ pr: `${REPO}#1`, text: 'Sent your review of #1' }), event({ id: 'e2', at: at(8), type: 'job.failed', ticket: 'AB-1', text: 'Test on demo: failed' })])
     expect(rows.find((row) => row.text === 'Sent your review of #1')?.detail).toBe('One')
-    expect(rows.find((row) => row.text === 'Dev test: failed')?.tone).toBe('stopped')
+    expect(rows.find((row) => row.text === 'Test on demo: failed')?.tone).toBe('stopped')
   })
 
   test('a line that is in the old log and in the event log shows once', () => {
@@ -58,7 +58,7 @@ describe('timeline', () => {
   })
 
   test('other projects stay out', () => {
-    expect(read([event({ ticket: 'AB-7' }), event({ id: 'e2', pr: `${REPO}#99` })]).map((row) => row.text)).toEqual(['#1 merged', 'Tracked from 1 PR'])
+    expect(read([event({ ticket: 'AB-7' }), event({ id: 'e2', pr: `${REPO}#99` })]).map((row) => row.text)).toEqual(['#1 merged', 'Added from 1 PR'])
   })
 
   test('a bug takes only the lines of its project that name it', () => {
@@ -101,6 +101,6 @@ test('a check skipped because it is Off says so in the history', () => {
   const off = { ...world, marks: { ...world.marks, featureChecks: { 'feature:AB-1': { on: false, at: at(1), why: 'backend refactor' } } } }
   const view = readItems(off).detail('feature:AB-1')
   if (!view) throw new Error('no item')
-  expect(timelineOf(off, view, [], []).find((row) => row.id === 'skipped:feature:AB-1')).toMatchObject({ at: at(5), text: 'Verify skipped: the demo check is Off', detail: 'backend refactor', tone: 'done', by: 'app' })
+  expect(timelineOf(off, view, [], []).find((row) => row.id === 'skipped:feature:AB-1')).toMatchObject({ at: at(5), text: 'Verify skipped: the test on demo is Off', detail: 'backend refactor', tone: 'done', by: 'app' })
   expect(read([]).some((row) => row.id.startsWith('skipped:'))).toBe(false)
 })

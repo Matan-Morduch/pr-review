@@ -12,7 +12,7 @@ await scene('A bug that is understood can still be investigated again', async ()
   await go('/?item=bug:ANCR-9112')
   await page.getByText('Next: you').first().waitFor({ timeout: 20_000 })
   await page.getByRole('button', { name: 'More for this item' }).click()
-  await page.getByRole('button', { name: 'Investigate again' }).click()
+  await page.getByRole('button', { name: 'Look into it again' }).click()
   await page.locator('.sf-next').getByText(/Next by itself/).waitFor({ timeout: 10_000 })
 })
 await scene('Its page names who reported it', async () => {

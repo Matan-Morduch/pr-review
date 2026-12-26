@@ -59,11 +59,11 @@ test('a feature keeps its skip under its ticket; a bug keeps the key it had', ()
 })
 
 test('the log says what was skipped and why', () => {
-  expect(skipEvent('feature', 'pure refactor')).toBe('Skipped the demo check of the whole feature: pure refactor')
-  expect(skipEvent('feature', '')).toBe('Skipped the demo check of the whole feature')
-  expect(skipEvent('bug', 'ignored')).toBe('Skipped the dev test on demo')
-  expect(choiceEvent(false, 'backend refactor')).toBe('Check the whole feature on demo: Off · backend refactor')
-  expect(choiceEvent(true, '')).toBe('Check the whole feature on demo: On')
+  expect(skipEvent('feature', 'pure refactor')).toBe('Skipped the test of the whole feature on demo: pure refactor')
+  expect(skipEvent('feature', '')).toBe('Skipped the test of the whole feature on demo')
+  expect(skipEvent('bug', 'ignored')).toBe('Skipped the test on demo')
+  expect(choiceEvent(false, 'backend refactor')).toBe('Test the whole feature on demo: Off · backend refactor')
+  expect(choiceEvent(true, '')).toBe('Test the whole feature on demo: On')
 })
 
 describe("Claude's suggestion in the plan", () => {

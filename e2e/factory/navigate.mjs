@@ -171,10 +171,10 @@ await scene('A muted subject is brought back on Work', async () => {
   await page.getByRole('button', { name: 'Show later' }).click()
   const unmute = page.getByRole('button', { name: 'Unmute' })
   await unmute.first().waitFor()
-  // One subject can have several rows.
-  for (let left = await unmute.count(); left > 0; left -= 1) {
+  // Several subjects can be muted, and one Unmute brings back every row of its subject.
+  for (let left = await unmute.count(); left > 0; left = await unmute.count()) {
     await unmute.first().click()
-    await until('one less', () => unmute.count(), left - 1)
+    await until('fewer rows', async () => (await unmute.count()) < left, true)
   }
   await until('the muted count', async () => (await api('/inbox')).later.muted.length, 0)
 })

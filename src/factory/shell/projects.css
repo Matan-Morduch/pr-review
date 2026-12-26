@@ -13,13 +13,15 @@
 .sf-side-row:hover { background: var(--hover); }
 .sf-side-row.on, .sf-tree-pr.on { background-color: var(--control); }
 /* The caret, the mark and the count are as high as the first line of the name, and the count ends where the counts of the places end. */
-.sf-side-row > :is(.sf-mark, .sf-side-caret, .sf-count) { height: var(--row-line); display: inline-flex; align-items: center; justify-content: center; }
+.sf-side-row > :is(.sf-mark, .sf-side-caret, .sf-side-word, .sf-count) { height: var(--row-line); display: inline-flex; align-items: center; justify-content: center; }
 .sf-side-row > .sf-mark { justify-self: center; }
 .sf-side-row > a:not(.sf-count) { grid-column: 3; color: var(--text); min-width: 0; margin-left: var(--sp-8); text-decoration: none; }
 /* One line a name, so the list stays calm; the whole name and the rest are in the tooltip, and a right click renames it. */
 .sf-side-name { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sf-side-row small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sf-side-row small { font-size: var(--text-caption); color: var(--muted); }
+/* The word of the mark, on the right edge in the first line; the name gives way to it. */
+.sf-side-row > .sf-side-word { grid-row: 1; grid-column: 4; margin-left: var(--sp-8); }
 .sf-side-row:has(> .sf-count) .sf-side-name { padding-right: var(--sp-32); }
 /* With one line the pin sits beside the count, not under it. */
 @media (min-width: 761px) {
@@ -40,7 +42,7 @@
 .sf-tree { font-size: var(--text-small); margin-bottom: var(--sp-4); }
 .sf-tree-pr { display: flex; align-items: flex-start; gap: var(--sp-4); padding-block: var(--sp-4); padding-right: var(--sp-8); border-radius: var(--r-small); }
 .sf-tree-pr > .sf-mark { height: calc(var(--lh) * var(--text-small)); display: inline-flex; align-items: center; justify-content: center; }
-.sf-tree-pr > a { color: var(--text); min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: var(--lh); text-decoration: none; }
+.sf-tree-pr > a { color: var(--text); min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; line-height: var(--lh); text-decoration: none; }
 .sf-tree-pr:hover { background-color: var(--hover); }
 .sf-tree-pr.on > a { color: var(--text); font-weight: 600; }
 .sf-tree-number, .sf-tree-ticket, .sf-tree-level { color: var(--muted); }

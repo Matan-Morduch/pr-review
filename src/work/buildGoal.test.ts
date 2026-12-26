@@ -51,7 +51,7 @@ describe('nextGoal', () => {
   it('stops after the most runs one build may take', () => {
     const next = nextGoal({ ...startGoal(), runs: MAX_GOAL_RUNS }, after())
     expect(next.continueWith).toBeNull()
-    expect(next.goal.stopped).toContain(`${MAX_GOAL_RUNS} runs`)
+    expect(next.goal.stopped).toContain(`${MAX_GOAL_RUNS} tries`)
   })
 
   it('does nothing once the goal is off', () => {

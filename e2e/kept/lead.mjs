@@ -24,14 +24,14 @@ await scene('What the lead proposes stands under its answer, each with its own b
   await page.getByRole('dialog').getByText('Preview').waitFor({ state: 'hidden' })
   await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
   await say('What would you do now?')
-  await ask('For the session of #14737').waitFor({ timeout: 30_000 })
+  await ask('For Claude on #14737').waitFor({ timeout: 30_000 })
   await ask('Comment on ANCR-5737 in Linear').waitFor()
   await ask('Run as you: shows that a command runs').getByText('echo ran as you').waitFor()
 })
 await scene('A message for the session of a PR is sent, and its answer goes back to the lead', async () => {
-  await ask('For the session of #14737').getByRole('button', { name: 'Send to #14737' }).click()
-  await ask('For the session of #14737').getByText('· answered', { exact: true }).waitFor({ timeout: 30_000 })
-  await ask('For the session of #14737').getByRole('button', { name: 'Give the answer to the lead' }).click()
+  await ask('For Claude on #14737').getByRole('button', { name: 'Send to #14737' }).click()
+  await ask('For Claude on #14737').getByText('· answered', { exact: true }).waitFor({ timeout: 30_000 })
+  await ask('For Claude on #14737').getByRole('button', { name: 'Give the answer to Claude on the project' }).click()
   await chat.getByText('Good, so S3 only needs the demo mailbox.').waitFor({ timeout: 30_000 })
 })
 await scene('A comment is posted after your click', async () => {
@@ -42,7 +42,7 @@ await scene('A command asks once more, then shows what it printed', async () => 
   const command = ask('Run as you: shows that a command runs')
   await command.getByRole('button', { name: 'Run it for me' }).click()
   await command.getByRole('button', { name: 'Yes, run it' }).click()
-  await command.getByText('Output · exit 0').waitFor({ timeout: 30_000 })
+  await command.getByText('Output · it worked').waitFor({ timeout: 30_000 })
 })
 await scene('A message that waits can be taken back, and Stop keeps what you are writing', async () => {
   await chat.getByText('Working…').waitFor({ state: 'hidden', timeout: 30_000 }).catch(() => undefined)

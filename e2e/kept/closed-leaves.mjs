@@ -22,7 +22,7 @@ await scene('A wait on ANCR-9078 that nobody answered puts it in Blocked on you'
   await until('the Inbox has the wait', async () => (await api('/inbox')).blocked.some((row) => row.key === 'wait:ANCR-9078'))
   before = (await api('/inbox')).count
   await go('/?item=bug:ANCR-9078')
-  await sideRow('Blocked on you').waitFor({ timeout: 15_000 })
+  await sideRow('Needs you').waitFor({ timeout: 15_000 })
 })
 
 await scene('Closed as Not a bug and archived: gone from the sidebar, the Inbox and its count', async () => {
@@ -38,7 +38,7 @@ await scene('Closed as Not a bug and archived: gone from the sidebar, the Inbox 
   })
   await page.reload()
   await page.locator('.sf-projects h3').first().waitFor()
-  for (const label of ['Blocked on you', 'Active']) if ((await sideRow(label).count()) > 0) throw new Error(`ANCR-9078 is still under ${label}`)
+  for (const label of ['Needs you', 'Active']) if ((await sideRow(label).count()) > 0) throw new Error(`ANCR-9078 is still under ${label}`)
   if ((await api('/waits')).waits.some((wait) => wait.ticket === 'ANCR-9078')) throw new Error('the wait is still there after the close')
 })
 

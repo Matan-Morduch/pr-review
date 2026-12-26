@@ -143,7 +143,7 @@ const send = async (ticket: string, text: string, model: string, retried: boolea
   const moved = before.machine !== null && before.machine !== machine.id
   const repo = project.prs[0]?.repo ?? process.env.PR_REVIEW_DEFAULT_REPO ?? 'anchor-g/mono'
   const cwd = !moved && before.cwd ? before.cwd : ((await repoRoot(repo, machine.host)).root ?? null)
-  if (!cwd) throw new HttpError(409, `No clone of ${repo} found on ${machine.name}`)
+  if (!cwd) throw new HttpError(409, `The code of ${repo} is not on ${machine.name}`)
   const first = moved || !before.started
   const sessionId = !moved && before.sessionId ? before.sessionId : randomUUID()
   const sessions = await sessionsOf(repo, project.prs.map((pr) => pr.number))
@@ -243,7 +243,7 @@ const changeHandoff = (ticket: string, at: string, position: number, apply: (han
 
 const handoffAt = async (ticket: string, at: string, position: number): Promise<Handoff> => {
   const handoff = (await readAll())[ticket]?.messages.find((message) => message.at === at)?.handoffs?.[position]
-  if (!handoff) throw new HttpError(404, 'That hand-off does not exist any more')
+  if (!handoff) throw new HttpError(404, 'That message does not exist any more')
   return handoff
 }
 
@@ -303,7 +303,7 @@ const sendHandoff = async (ticket: string, at: string, position: number, hop: nu
   const [owner, name] = pr.repo.split('/')
   const review = (await readJson(path.join(DATA_DIR, `${owner}__${name}__${pr.number}.review.json`))) as { target?: { cwd?: string; sessionId?: string } | null } | null
   const target = review?.target
-  if (!target?.cwd || !target.sessionId) throw new HttpError(409, `#${pr.number} has no Claude session yet. Open the PR and pick one.`)
+  if (!target?.cwd || !target.sessionId) throw new HttpError(409, `#${pr.number} has no conversation with Claude yet. Open the PR and choose one.`)
   const key = `${pr.repo}#${pr.number}`.toLowerCase()
   if (currentRun(key)?.status === 'running') throw new HttpError(409, `Claude is already working on #${pr.number}. Try again when it is done.`)
   const followUp: HandoffFollowUp = { type: 'handoff', ticket, at, position, hop }
@@ -341,8 +341,8 @@ const doAction = async (ticket: string, at: string, position: number): Promise<v
     }
     if (action.kind === 'slack') {
       if (!action.thread) throw new HttpError(400, 'The reply has no Slack thread')
-      if (await isBusy(ticket)) throw new HttpError(409, 'The orchestrator is working. Click again when it is done.')
-      await changeAction(ticket, at, position, (before) => ({ ...before, status: 'done', detail: 'Handed to the orchestrator to post; its answer below has the link' }))
+      if (await isBusy(ticket)) throw new HttpError(409, 'Claude on the project is working. Click again when it is done.')
+      await changeAction(ticket, at, position, (before) => ({ ...before, status: 'done', detail: 'Claude posts it; the answer below has the link' }))
       await send(ticket, slackPostText(action.thread, action.text), ORCHESTRATOR_MODEL, false, 0, true)
       return
     }
@@ -360,7 +360,7 @@ const doAction = async (ticket: string, at: string, position: number): Promise<v
     }
     const { jobs } = await requestJob(ticket, { kind: 'implement', subject: action.ticket, input: { task: action.ticket, instructions: action.text } })
     const job = jobs.findLast((candidate) => candidate.kind === 'implement' && candidate.subject === action.ticket)
-    await changeAction(ticket, at, position, (before) => ({ ...before, status: 'started', jobId: job?.id, detail: job?.state === 'running' || job?.state === 'queued' ? undefined : 'An agent was already working on it' }))
+    await changeAction(ticket, at, position, (before) => ({ ...before, status: 'started', jobId: job?.id, detail: job?.state === 'running' || job?.state === 'queued' ? undefined : 'Another Claude was already working on it' }))
   } catch (error) {
     await changeAction(ticket, at, position, (before) => ({ ...before, status: 'failed', detail: error instanceof Error ? error.message : String(error) }))
   }
@@ -375,7 +375,7 @@ const runCommand = async (ticket: string, at: string, position: number, action: 
   try {
     const machine = await machineOfProject(ticket)
     const { exitCode, output } = await runAsUser(machine.host, cwd, action.text, COMMAND_TIMEOUT_MS)
-    await changeAction(ticket, at, position, (before) => ({ ...before, status: exitCode === 0 ? 'done' : 'failed', exitCode, output, detail: exitCode === null ? 'Stopped after 10 minutes' : `Exit code ${exitCode}` }))
+    await changeAction(ticket, at, position, (before) => ({ ...before, status: exitCode === 0 ? 'done' : 'failed', exitCode, output, detail: exitCode === null ? 'Stopped after 10 minutes' : (exitCode === 0 ? 'it worked' : `it failed with code ${exitCode}`) }))
     await relayCommand(ticket, commandResultText(cwd, action.text, exitCode, output))
   } catch (error) {
     await changeAction(ticket, at, position, (before) => ({ ...before, status: 'failed', detail: error instanceof Error ? error.message : String(error) }))
@@ -405,7 +405,7 @@ export const orchestratorAction = async (ticket: string, body: Record<string, un
 }
 
 const handoffInput = (body: Record<string, unknown>) => {
-  if (typeof body.at !== 'string' || typeof body.position !== 'number' || !Number.isInteger(body.position) || body.position < 0) throw new HttpError(400, 'Which hand-off?')
+  if (typeof body.at !== 'string' || typeof body.position !== 'number' || !Number.isInteger(body.position) || body.position < 0) throw new HttpError(400, 'Choose the message first')
   return { at: body.at, position: body.position }
 }
 
@@ -417,7 +417,7 @@ export const sendOrchestratorHandoff = async (ticket: string, body: Record<strin
 
 export const relayOrchestratorAnswer = async (ticket: string, body: Record<string, unknown>): Promise<OrchestratorView> => {
   const { at, position } = handoffInput(body)
-  if (await isBusy(ticket)) throw new HttpError(409, 'The orchestrator is working. Try again when it is done.')
+  if (await isBusy(ticket)) throw new HttpError(409, 'Claude on the project is working. Try again when it is done.')
   await relayAnswer(ticket, at, position, MAX_RELAY_HOPS)
   return loadOrchestrator(ticket)
 }
@@ -432,7 +432,7 @@ export const runOrchestrator = async (ticket: string, body: Record<string, unkno
     await queueMessage(lead.id, text, 'lead')
     return loadOrchestrator(ticket)
   }
-  if (await isBusy(ticket)) throw new HttpError(409, 'The orchestrator is already working')
+  if (await isBusy(ticket)) throw new HttpError(409, 'Claude on the project is already working')
   starting.add(ticket)
   try {
     const stored = { ...EMPTY, ...(await readAll())[ticket] }
@@ -475,7 +475,7 @@ export const sendFromPr = async (ticket: string, body: Record<string, unknown>) 
   if (!pr || !text) throw new HttpError(400, 'A message needs its PR number and text')
   const project = (await loadHub(false)).projects.find((candidate) => candidate.ticket === ticket)
   if (!project?.prs.some((candidate) => candidate.number === pr)) throw new HttpError(400, `#${pr} is not a pull request of ${ticket}`)
-  if (await isBusy(ticket)) throw new HttpError(409, 'The orchestrator is working; send it once it stops')
+  if (await isBusy(ticket)) throw new HttpError(409, 'Claude on the project is working; send it once it stops')
   const key = fromPrKey(pr, text)
   starting.add(ticket)
   try {
@@ -497,7 +497,7 @@ export const stopOrchestrator = async (ticket: string): Promise<OrchestratorView
 }
 
 export const resetOrchestrator = async (ticket: string): Promise<OrchestratorView> => {
-  if (await isBusy(ticket)) throw new HttpError(409, 'Stop the orchestrator first')
+  if (await isBusy(ticket)) throw new HttpError(409, 'Stop Claude on the project first')
   await change(ticket, (stored) => ({ ...EMPTY, fallbackUntil: stored.fallbackUntil }))
   return loadOrchestrator(ticket)
 }

@@ -80,7 +80,7 @@ describe('Autopilot on the server', { timeout: 30_000 }, () => {
     const { pump } = await import('../../server/jobs.ts')
     await pump(PROJECT)
     await settled('investigate')
-    expect((await cards()).map((card) => card.title)).toEqual(['Create 3 tickets', 'Open a draft fix PR for ANCR-9112'])
+    expect((await cards()).map((card) => card.title)).toEqual(['Create 3 tickets', 'Open a draft PR that fixes ANCR-9112'])
     expect(jobs().filter((job) => job.kind === 'fix')).toHaveLength(0)
     expect((await call<{ today: { runs: number } }>('GET', '/autopilot')).today.runs).toBe(1)
   })
@@ -195,7 +195,7 @@ describe('Autopilot on the server', { timeout: 30_000 }, () => {
     await run.passNow(FEATURE)
     await run.passNow(FEATURE)
     expect(checks()).toMatchObject([{ subject: FEATURE, input: {}, by: 'app', action: 'feature-check' }])
-    expect(events().filter((event) => event.text === 'Autopilot started: Check the whole feature on demo').map((event) => event.ticket)).toEqual([FEATURE])
+    expect(events().filter((event) => event.text === 'Autopilot started: Test the whole feature on demo').map((event) => event.ticket)).toEqual([FEATURE])
     await automation.setSwitch(FEATURE, false)
   })
 
@@ -260,7 +260,7 @@ describe('Autopilot on the server', { timeout: 30_000 }, () => {
     const slices = [{ id: 'S1', title: 'Base', lane: 'backend', dependsOn: [], tasks: 1, summary: '' }, { id: 'S2', title: 'Next', lane: 'backend', dependsOn: ['S1'], tasks: 1, summary: '' }]
     write(`work/${id}.json`, { ...seededItem, id, guided: true, slices, launch: { mode: 'herdr', parallel: 2, started: ['S1'], at: '2026-12-16T10:00:00.000Z' }, buildMarks: { S1: { state: 'done', pr: 412, note: '' } }, sessions: [] })
     const asked = await cardLike((card) => card.action === 'next-slices')
-    expect(asked).toMatchObject({ title: 'S1 opened its draft PR — start S2?', options: [{ label: 'Start' }] })
+    expect(asked).toMatchObject({ title: 'Part 1 opened its draft PR. Start Part 2?', options: [{ label: 'Start' }] })
     expect(data<{ launch: { started: string[] } }>(`work/${id}.json`).launch.started).toEqual(['S1'])
     await answer(asked.options[0].ids)
     await vi.waitFor(() => expect(data<{ launch: { started: string[] } }>(`work/${id}.json`).launch.started).toContain('S2'), { timeout: 15_000, interval: 50 })

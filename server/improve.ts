@@ -110,7 +110,7 @@ export const runImprove = async (body: Record<string, unknown>): Promise<Improve
   const text = typeof body.text === 'string' ? body.text.trim().slice(0, MAX_TEXT) : ''
   const before = onThisMac(await readStored())
   const earlier = before.messages
-  if (text && !before.started && earlier.length === 0) throw new HttpError(400, 'Run the feedback review first; follow-ups continue that conversation.')
+  if (text && !before.started && earlier.length === 0) throw new HttpError(400, 'Let Claude read the notes first; your questions go on in that conversation.')
   const review = text ? null : await reviewPrompt(before.started, before.handled)
   if (review && review.noteCount === 0) throw new HttpError(400, 'There are no new tool notes. Write one under a step while reviewing; notes in History are not sent again.')
   const cwd = REPO_DIR
@@ -118,7 +118,7 @@ export const runImprove = async (body: Record<string, unknown>): Promise<Improve
   const sessionId = before.sessionId ?? randomUUID()
   const startedAt = new Date().toISOString()
   const shown = review
-    ? `Run feedback review: ${review.noteCount} note${review.noteCount === 1 ? '' : 's'} from ${review.prCount} PR${review.prCount === 1 ? '' : 's'}.`
+    ? `Read my notes about this app: ${review.noteCount} note${review.noteCount === 1 ? '' : 's'} from ${review.prCount} PR${review.prCount === 1 ? '' : 's'}.`
     : text
   await change((stored) => ({ ...onThisMac(stored), cwd, sessionId, messages: [...stored.messages, { role: 'me', text: shown, at: startedAt }] }))
   startRun(IMPROVE_KEY, { kind: 'improve', prompt, path: cwd, sessionId, resume: before.started, local: true }, (status, result) => {

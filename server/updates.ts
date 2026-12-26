@@ -64,7 +64,7 @@ const updated = async (ref: PrRef, answer: string, run: RunView): Promise<void> 
   await change((before) => withUpdate(before, repoOf(ref), results, run.finishedAt ?? new Date().toISOString()))
   for (const result of results.filter((entry) => entry.status === 'conflict')) events.note({ type: 'update.stopped', by: 'app', pr: updateKey(repoOf(ref), result.pr), where: 'app', text: `Updating #${result.pr} stopped on a conflict. Nothing was pushed` })
   const moved = results.filter((entry) => entry.status === 'restacked').map((entry) => `#${entry.pr}`)
-  if (moved.length > 0) events.note({ type: 'update.finished', by: 'app', pr: keyOf(ref), where: 'github', text: `Stack updated · ${moved.join(', ')} rebased and pushed` })
+  if (moved.length > 0) events.note({ type: 'update.finished', by: 'app', pr: keyOf(ref), where: 'github', text: `Stack updated · ${moved.join(', ')} updated and pushed` })
   await loadHub(true).catch(() => undefined)
 }
 
@@ -102,7 +102,7 @@ const targetOf = async (ref: PrRef, branch: string): Promise<NonNullable<ReviewS
   const known = (await listTargets(repoOf(ref), branch, host)).worktrees[0]?.path
   const made = known ? null : await createWorktree(repoOf(ref), branch, ref.number, host)
   const worktree = known ?? made?.path
-  if (!worktree) throw new HttpError(502, made?.error ?? `No checkout of ${branch} could be made`)
+  if (!worktree) throw new HttpError(502, made?.error ?? `The app could not make a folder with ${branch}. Try again`)
   const target = { cwd: worktree, worktree, sessionId: randomUUID(), started: false }
   return serialized(reviewFile(ref), async () => {
     const before = { ...emptyReview(), ...((await readJson(reviewFile(ref))) as Partial<ReviewState> | null) }

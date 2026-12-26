@@ -6,6 +6,7 @@ import type { Audit, Question } from '../../work/work'
 import { Btn, Label, Pill, showToast, told } from '../ui/kit'
 import { Board } from './ReadingPanel'
 import { useKeptText } from './store'
+import { checkPurpose } from '../../work/auditWords'
 import { copyText } from '../../lib/copyText'
 
 // One key per scope, the same as before the redesign.
@@ -147,14 +148,14 @@ export const Cards = ({ work, scope, send, saved }: { send: { label: string; run
 const AuditCard = ({ work, audit, saved }: { work: WorkView; audit: Audit; saved: () => Promise<void> }) => {
   const [text, setText] = useKeptText(WORK_ANSWERS, `${work.id}:audit:${audit.name}`, audit.answer ?? '')
   return (
-    <section className="sf-card" aria-label={`Audit: ${audit.name}`}>
+    <section className="sf-card" aria-label={`Check: ${checkPurpose(audit.name)}`} data-check>
       <div className="sf-section-head">
-        <Pill tone={audit.answer ? 'done' : 'you'}>Audit</Pill>
-        <h3>{audit.name}</h3>
+        <Pill tone={audit.answer ? 'done' : 'you'}>Needs you</Pill>
+        <h3>{checkPurpose(audit.name)}</h3>
         <span className="sf-right sf-muted">{audit.answer ? 'answered' : 'blocks the build'}</span>
       </div>
       {audit.note && <div className="sf-row-detail">{audit.note}</div>}
-      <textarea value={text} onChange={(event) => setText(event.target.value)} aria-label={`Your answer to ${audit.name}`} placeholder="Your answer. Claude follows it in the build." />
+      <textarea value={text} onChange={(event) => setText(event.target.value)} aria-label={`Your answer to ${checkPurpose(audit.name)}`} placeholder="Your answer. Claude follows it in the build." />
       <div className="sf-card-actions">
         <Btn disabled={!text.trim() || text.trim() === audit.answer} onClick={() => updateWork(work.id, { auditAnswer: { name: audit.name, text } }).then(saved)}>
           {audit.answer && text.trim() === audit.answer ? 'Saved' : 'Answer'}
@@ -170,7 +171,7 @@ export const Audits = ({ work, saved }: { work: WorkView; saved: () => Promise<v
   if (work.audits.length === 0) return null
   return (
     <>
-      <Label>Audits{passed > 0 ? ` · ${passed} passed` : ''}</Label>
+      <Label>Checks before building{passed > 0 ? ` · ${passed} passed` : ''}</Label>
       {open.map((audit) => (
         <AuditCard key={audit.name} work={work} audit={audit} saved={saved} />
       ))}

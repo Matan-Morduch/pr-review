@@ -106,7 +106,7 @@ describe('which machine runs what', () => {
   it('without a team machine it says so and uses the project machine, never silently', () => {
     const pick = pickMachine('alert', [devVm], devVm)
     expect(pick.machine).toBe(devVm)
-    expect(pick.warning).toContain('team-account machine')
+    expect(pick.warning).toContain('Alerts are investigated on the machine with the team account, and you have none. Add one in Settings › Connections and choose “The team account”. For now dev-vm does it, with your own account.')
   })
 })
 

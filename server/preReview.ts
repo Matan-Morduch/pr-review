@@ -92,7 +92,7 @@ const startFix = (followUp: FollowUp, entry: PreReview, session: { cwd: string; 
   const { ref, pr } = followUp
   const next: FollowUp = { ...followUp, type: 'pre-review-fix' }
   startRun(prKeyOf(ref), { kind: 'pre-review-fix', prompt: fixFindingsPrompt(pr, entry.findings), path: session.cwd, sessionId: session.sessionId, resume: true, host: hostOfPr(ref) }, afterPreReviewRun(next), next)
-  void noteRun({ project: entry.project, action: 'watch', key: prKeyOf(ref), run: prKeyOf(ref), text: `Claude fixes what the pre-review of #${ref.number} found` })
+  void noteRun({ project: entry.project, action: 'watch', key: prKeyOf(ref), run: prKeyOf(ref), text: `Claude fixes what its first check of #${ref.number} found` })
 }
 
 const isOver = async (ref: PrRef): Promise<boolean> => {
@@ -192,7 +192,7 @@ const look = (): Promise<void> | undefined => {
   lookedAt = Date.now()
   return tick()
 }
-registerTimer({ name: 'pre-review', label: 'Pre-reviews', everyMs: EVERY_MS, safety: 'outward', run: look })
+registerTimer({ name: 'pre-review', label: 'Claude checks pull requests before you', everyMs: EVERY_MS, safety: 'outward', run: look })
 
 export const preReviewFacts = async (projects: readonly HubProject[], viewer: string): Promise<Record<string, PreReviewFact>> => {
   const { at, prs, projects: waiting } = await read()

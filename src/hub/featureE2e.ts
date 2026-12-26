@@ -35,7 +35,7 @@ export const e2eSlug = (ticket: string, title: string): string => {
 const HTTPS = /^https:\/\/[A-Za-z0-9.-]+(:\d{1,5})?(\/[\w./%~-]*)?$/
 const LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1)([:/]|$)/
 const isAddress = (value: string) => HTTPS.test(value) && !LOCAL.test(value)
-const addressProblem = (value: string) => (LOCAL.test(value) ? 'The tests run in CI, which cannot reach a local stack: name an https address' : 'The target must be an https address')
+const addressProblem = (value: string) => (LOCAL.test(value) ? 'The tests run in CI, which cannot reach your own machine. Give an https address.' : 'The target must be an https address')
 const PR_REF = /^[\w.-]+\/[\w.-]+#\d{1,7}$/
 const MACHINE = /^[A-Za-z0-9][\w.-]{0,39}$/
 const JOB_ID = /^[\w-]{1,60}$/
@@ -317,10 +317,10 @@ export const prNumberOf = (url: string): string => /\/pull\/(\d+)$/.exec(url)?.[
 export const e2eSummary = (job: Pick<Job, 'kind' | 'result'>): string => {
   if (job.kind === 'e2e-run') {
     const run = parseE2eRun(job.result)
-    return run ? [`${run.passed} pass`, plural(run.productBugs, 'product bug'), `${run.flaky} flaky`].join(' · ') : 'finished, but the run could not be read; open it'
+    return run ? [`${run.passed} pass`, plural(run.productBugs, 'product bug'), `${run.flaky} flaky`].join(' · ') : 'finished, but the app could not read the answer. Open it'
   }
   const ship = parseE2eShip(job.result)
-  if (!ship) return 'finished, but the answer could not be read; open it'
+  if (!ship) return 'finished, but the app could not read the answer. Open it'
   return ship.prUrl ? `draft pull request #${prNumberOf(ship.prUrl)} in playwright-e2e${ship.lane ? ' · with a CI lane' : ''}` : `on ${ship.branch || 'its branch'}, pushed, no pull request`
 }
 
@@ -366,8 +366,8 @@ export interface E2eTarget {
 
 export const e2eTargetOf = ({ prs, onDemo, testedAfterMerge }: { prs: readonly { number: number; merged: boolean }[]; onDemo: readonly number[]; testedAfterMerge: boolean }): E2eTarget => {
   const merged = prs.length > 0 && prs.every((pr) => pr.merged)
-  if (merged && prs.every((pr) => onDemo.includes(pr.number))) return { known: true, url: DEMO_URL, why: `all ${plural(prs.length, 'PR')} reached demo (rollout check)` }
-  if (merged && testedAfterMerge) return { known: true, url: DEMO_URL, why: 'the dev test ran on demo after the last merge' }
+  if (merged && prs.every((pr) => onDemo.includes(pr.number))) return { known: true, url: DEMO_URL, why: `all ${plural(prs.length, 'PR')} are on demo` }
+  if (merged && testedAfterMerge) return { known: true, url: DEMO_URL, why: 'the test on demo ran after the last merge' }
   return { known: false, url: DEMO_URL, why: merged ? 'the app does not know whether every PR reached demo' : 'not every PR is merged' }
 }
 
@@ -431,9 +431,9 @@ const fixOf = (ticket: BugJob, id: string, jobs: readonly BugJob[], merged: read
   const fix = jobs.findLast((job) => job.kind === 'fix' && job.subject === id)
   if (!fix || fix.stopped) return !fix && ticket.input.then === 'fix' && now - Date.parse(ticket.finishedAt ?? '') < CHAIN_MS ? { state: 'starting' } : { state: 'none' }
   if (fix.state === 'queued' || fix.state === 'running') return { state: 'fixing' }
-  if (fix.state === 'failed') return { state: 'failed', why: fix.summary ?? 'The fix run failed' }
+  if (fix.state === 'failed') return { state: 'failed', why: fix.summary ?? 'Claude could not finish the fix' }
   const pr = FIX_PR.exec(text(fix.result?.prUrl))
-  if (!pr) return { state: 'failed', why: 'The fix run opened no pull request' }
+  if (!pr) return { state: 'failed', why: 'Claude opened no pull request for the fix' }
   const number = Number(pr[2])
   return { state: merged.includes(number) ? 'merged' : 'pr', number, href: `?pr=${encodeURIComponent(`${pr[1]}#${number}`)}` }
 }
@@ -443,9 +443,9 @@ export const e2eBugView = ({ title, dismissed, jobs, merged, now }: { title: str
   const ticket = jobs.findLast((job) => job.kind === 'ticket' && job.subject === bugSubject(title))
   if (!ticket) return { state: 'open', failure: '' }
   if (ticket.state === 'queued' || ticket.state === 'running') return { state: 'filing', fix: ticket.input.then === 'fix' }
-  if (ticket.state === 'failed') return { state: 'open', failure: ticket.summary ?? 'The ticket job failed' }
+  if (ticket.state === 'failed') return { state: 'open', failure: ticket.summary ?? 'The ticket could not be created' }
   const id = text(ticket.result?.id)
-  if (!id) return { state: 'open', failure: 'The ticket job named no ticket' }
+  if (!id) return { state: 'open', failure: 'Claude did not say which ticket it created' }
   return { state: 'filed', id, url: text(ticket.result?.url), fix: fixOf(ticket, id, jobs, merged, now) }
 }
 

@@ -3,6 +3,7 @@ import type { WorkView } from '../../api'
 import { Composer } from '../../components/Composer'
 import { InlineMarkdown, MarkdownDoc } from '../../components/Markdown'
 import { draftId, openDraft, useOpenDrafts } from '../../lib/drafts'
+import { sliceWord } from '../../lib/prTitle'
 import { keyHint } from '../../lib/settings'
 import { anchorOf, type Block, type DocId, DOCS_OF, locate } from '../../work/planBlocks'
 import type { ReviewPart } from '../../work/planReview'
@@ -10,13 +11,13 @@ import type { PlanThread } from '../../work/planThreads'
 import { COMPOSER_HINT, COMPOSER_WORDS, PlanThreadCard, type ThreadCtx } from './PlanThreadCard'
 import { Board } from './ReadingPanel'
 
-export const DOC_TITLE: Record<DocId, string> = { spec: 'spec.md', plan: 'plan.md', tasks: 'tasks.md', split: 'work-split.md', slices: 'Slices', design: 'Design boards' }
+export const DOC_TITLE: Record<DocId, string> = { spec: 'spec.md', plan: 'plan.md', tasks: 'tasks.md', split: 'work-split.md', slices: 'Parts', design: 'Design boards' }
 const EMPTY: Record<DocId, string> = {
-  spec: 'spec.md is not written yet.',
-  plan: 'plan.md is not written yet.',
-  tasks: 'tasks.md is not written yet.',
-  split: 'work-split.md is not written yet.',
-  slices: 'No slices yet.',
+  spec: 'The spec is not written yet.',
+  plan: 'The plan is not written yet.',
+  tasks: 'The tasks are not written yet.',
+  split: 'The work split is not written yet.',
+  slices: 'No parts yet.',
   design: 'Claude read no design for this feature. Mark it when that is right, or comment on another part.',
 }
 
@@ -61,7 +62,7 @@ const Body = ({ block, work }: { block: Block; work: WorkView }) => {
     return (
       <span>
         <b>{slice.id}</b> {slice.title}
-        <span className="muted"> · {slice.dependsOn.length > 0 ? `needs ${slice.dependsOn.join(', ')}` : 'no dependencies'}</span>
+        <span className="muted"> · {slice.dependsOn.length > 0 ? `needs ${slice.dependsOn.map(sliceWord).join(', ')}` : 'needs no other part'}</span>
       </span>
     )
   }
@@ -199,8 +200,8 @@ export const PlanDoc = ({ work, part, blocks, threads, changed, focused, setFocu
         )
       })}
       {gone.length > 0 && (
-        <section className="plan-doc-part plan-gone" aria-label="Outdated threads">
-          <h3 className="plan-doc-title">Outdated threads · their rows are gone</h3>
+        <section className="plan-doc-part plan-gone" aria-label="Older threads">
+          <h3 className="plan-doc-title">Older threads · their rows are gone</h3>
           {gone.map((thread) => (
             <PlanThreadCard key={thread.id} thread={thread} ctx={ctx} outdated="gone" />
           ))}

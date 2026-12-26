@@ -113,7 +113,7 @@ const answerRule = async (body: Record<string, unknown>) => {
     if (!ref || currentRun(keyOf(rule.id))?.status === 'running') throw new HttpError(409, 'Claude writes this rule already')
     const host = hostOfPr(ref)
     const { root } = await repoRoot(repo, host)
-    if (!root) throw new HttpError(502, `No checkout of ${repo} was found on ${host}`)
+    if (!root) throw new HttpError(502, `There is no folder with ${repo} on ${host}`)
     const followUp: RuleFollowUp = { type: 'rule-pr', id: rule.id }
     startRun(keyOf(rule.id), { kind: 'rule-pr', prompt: rulePrompt(rule, repo), path: root, sessionId: randomUUID(), resume: false, host }, afterRule(followUp), followUp)
   } catch (error) {

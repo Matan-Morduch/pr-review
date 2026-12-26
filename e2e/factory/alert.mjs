@@ -24,7 +24,7 @@ const history = async (check) => {
 }
 
 await scene('The app reads #production every hour, and an alert is a bug before any ticket', async () => {
-  if (!(await api('/timers')).timers.some((timer) => timer.label === 'Alert channels')) throw new Error('no timer reads the alert channels')
+  if (!(await api('/timers')).timers.some((timer) => timer.label === 'Read the alert channels')) throw new Error('no timer reads the alert channels')
   const { items } = await api('/items')
   const alert = items.find((item) => item.id.startsWith('bug:alert:'))
   if (alert?.kind !== 'bug' || alert.ticket !== null) throw new Error('the alert is not a bug item without a ticket')
@@ -41,12 +41,12 @@ await scene('It waits on Work under Other, and you open it', async () => {
   const tooltip = await head.locator('.sf-item-meta').getAttribute('title')
   if (!/from Slack #production/.test(tooltip ?? '')) throw new Error(`the head does not say where it came from: ${tooltip}`)
 })
-await scene('It is investigated read-only on the investigations machine, with 👀 on the alert', async () => {
+await scene('Claude looks into it on the machine for alerts, changes nothing, with 👀 on the alert', async () => {
   await page.getByRole('link', { name: 'Open the alert' }).waitFor()
   await page.getByRole('button', { name: 'Add a note for Claude…' }).click()
   await page.getByLabel('A note for Claude').fill('It started after the Tuesday deploy')
-  await next.getByRole('button', { name: 'Investigate' }).click()
-  await see(/Next by itself: investigate, read-only/, next)
+  await next.getByRole('button', { name: 'Look into it' }).click()
+  await see(/Next by itself: look for the cause, without changing anything/, next)
   await see(/on anchor-mac/, next)
   await see(/adds 👀 to it first/, page.getByLabel('The alert'))
 })
@@ -58,7 +58,7 @@ await scene('Frontend, confident: Fix it here, Hand over, or Not a bug', async (
   for (const name of ['Fix it here', 'Not a bug', 'Hand over', 'Draft a ticket']) await next.getByRole('button', { name }).waitFor()
   const cause = page.getByLabel('Cause', { exact: true })
   await see('frontend', cause)
-  await see('confident', cause)
+  await see('Claude is sure', cause)
   await see(/leading 0 is dropped/, cause)
 })
 await scene('You press Hand over', async () => {
@@ -86,7 +86,7 @@ await scene('The bug has its ticket and waits for Dana, in Close', async () => {
   await page.locator('.sf-track li[aria-current]').getByText('Close').waitFor()
   await history(async () => {
     await see('Assigned ANCR-9141 to Dana Frontend', timeline)
-    await see('DM sent to Dana Frontend', timeline)
+    await see('Slack message sent to Dana Frontend', timeline)
   })
 })
 await scene("Dana's fix merges, the app sees it and asks you to close", async () => {
@@ -107,13 +107,13 @@ await scene('The Close sheet: how it ended, one row per write, the reply drafted
   await dialog.getByRole('button', { name: 'Close it' }).click()
 })
 await scene('The move failed and the rest worked: you retry only what failed', async () => {
-  await dialog.getByRole('button', { name: 'Retry 1 failed' }).waitFor({ timeout: 40_000 })
+  await dialog.getByRole('button', { name: 'Try the 1 that failed again' }).waitFor({ timeout: 40_000 })
   await see(/Failed · Linear did not move ANCR-9141/, dialog)
   await see('Posted', dialog)
   await see('Canceled', dialog)
   await see('after the rest', dialog)
   changeWorld((world) => void (world.failMoves = []))
-  await dialog.getByRole('button', { name: 'Retry 1 failed' }).click()
+  await dialog.getByRole('button', { name: 'Try the 1 that failed again' }).click()
 })
 await scene('The retry worked: closed and archived, every write on the timeline, Undo for the move', async () => {
   await dialog.getByRole('button', { name: 'Finish' }).click({ timeout: 40_000 })

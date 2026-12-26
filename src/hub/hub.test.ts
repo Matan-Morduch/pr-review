@@ -28,11 +28,11 @@ describe('own status of a PR', () => {
   })
 
   it('is with Claude while a review is sent or answered, and in review otherwise', () => {
-    expect(ownStatus(open, local({ cycles: [cycle(1, 't', null)] }), null)).toEqual({ status: 'claude', detail: 'cycle 1 sent · Claude is working' })
-    expect(ownStatus(open, local({ cycles: [cycle(1, 't', 't')] }), null).detail).toBe('cycle 1 answered · replies to read')
+    expect(ownStatus(open, local({ cycles: [cycle(1, 't', null)] }), null)).toEqual({ status: 'claude', detail: 'round 1 sent · Claude is working' })
+    expect(ownStatus(open, local({ cycles: [cycle(1, 't', 't')] }), null).detail).toBe('round 1 answered · replies to read')
     expect(ownStatus(open, local({ cycles: [cycle(1, 't', 't'), cycle(2, null, null, 2)], viewedLines: 40 }), null)).toEqual({
       status: 'review',
-      detail: 'cycle 2 · some lines viewed · 2 comments not sent',
+      detail: 'round 2 · some lines viewed · 2 comments not sent',
     })
     expect(ownStatus(open, local({ viewedLines: 3 }), null).status).toBe('review')
     expect(ownStatus(open, NO_LOCAL, null).status).toBe('untouched')
@@ -83,7 +83,7 @@ describe('stack shape and unlocking', () => {
       [6, 1],
     ])
     expect(result[3].status).toBe('ready')
-    expect(result[3].detail).toBe('parent #2 is done')
+    expect(result[3].detail).toBe('#2 before it is done')
   })
 
   it('does not hang a PR under an open PR it was moved off', () => {

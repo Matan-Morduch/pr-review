@@ -12,17 +12,17 @@ export const StopRun = ({ id, onStopped, ghost }: { id: string; onStopped?: () =
       </Btn>
     )
   const stop = async () => {
-    const stopped = await tried(() => call('/activity/stop', { id }), 'Stopped. The transcript is kept.')
+    const stopped = await tried(() => call('/activity/stop', { id }), 'Stopped. What Claude did is kept.')
     setSure(false)
     if (stopped) await onStopped?.()
   }
   return (
-    <span className="act-sure" role="group" aria-label="Stop this run?">
-      <span>Stop this run? The transcript is kept.</span>
+    <span className="act-sure" role="group" aria-label="Stop Claude?">
+      <span>Stop Claude? What Claude did is kept.</span>
       <Btn look="danger" busyText="Stopping…" onClick={stop}>
         Stop
       </Btn>
-      <Btn onClick={() => setSure(false)}>Keep running</Btn>
+      <Btn onClick={() => setSure(false)}>Let it go on</Btn>
     </span>
   )
 }

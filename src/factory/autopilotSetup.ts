@@ -10,14 +10,14 @@ export interface Question {
 
 const QUESTIONS: Record<SetupKind, Question[]> = {
   project: [
-    { action: 'feature-check', text: 'Dev test the whole feature on demo when all its PRs are merged?' },
-    { action: 'investigate', text: 'Look into new bugs of this project? Read-only.' },
-    { action: 'check-demo', text: 'Check bug fixes on demo once they roll out?' },
-    { action: 'fix', text: 'Open a draft fix PR for a bug when confident?' },
+    { action: 'feature-check', text: 'Test the whole feature on demo when all its PRs are merged?' },
+    { action: 'investigate', text: 'Look into new bugs of this project? Claude only reads.' },
+    { action: 'check-demo', text: 'Check bug fixes on demo once they are there?' },
+    { action: 'fix', text: 'Open a draft PR with the fix when Claude is sure?' },
   ],
   bug: [
-    { action: 'fix', text: 'Open a draft fix PR when confident?' },
-    { action: 'check-demo', text: 'Check the fix on demo once it rolls out?' },
+    { action: 'fix', text: 'Open a draft PR with the fix when Claude is sure?' },
+    { action: 'check-demo', text: 'Check the fix on demo once it is there?' },
   ],
   task: [],
 }

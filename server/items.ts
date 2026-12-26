@@ -64,7 +64,7 @@ export const loadWorld = async (readHub: () => Promise<Hub> = () => loadHub(fals
   const [hub, work, jobs, queue, automation, waits, alerts, machines, marks] = await Promise.all([
     settled('the pull requests', readHub(), { projects: [], linear: false, viewer: '', syncedAt: '' }),
     settled('the work items', listWork(true), { items: [] }),
-    settled('the jobs', allJobs(), []),
+    settled('what Claude did', allJobs(), []),
     settled('the merge queue', listMergeQueue(), { entries: [] }),
     settled('Autopilot', automationFacts(), { projects: {}, rollouts: [], log: [] }),
     settled('the waits', activeWaits(), []),
@@ -73,7 +73,7 @@ export const loadWorld = async (readHub: () => Promise<Hub> = () => loadHub(fals
     settled('the marks of the items', readMarks(), NO_MARKS),
   ])
   const [reopened, stored, down, stopped, halted] = await Promise.all([settled('the reopened features', openReopened(), []), settled('where the work is', placements(), { machines: [], projects: {}, prs: {} }), settled('the machines that are down', knownDown(), []), settled('the stopped updates', stoppedUpdates(), []), settled('Autopilot', haltedNow(), null)])
-  const [asked, questions, pilot, devtestQuestions] = await Promise.all([settled('the requests', allImprovements(), {}), settled('the open questions', allQuestions(hub.projects.map((project) => project.ticket)), []), settled('Autopilot', readAutopilot(), null), settled('the dev test questions', allDevtestQuestionMarks(), [])])
+  const [asked, questions, pilot, devtestQuestions] = await Promise.all([settled('the requests', allImprovements(), {}), settled('the open questions', allQuestions(hub.projects.map((project) => project.ticket)), []), settled('Autopilot', readAutopilot(), null), settled('the questions of the test on demo', allDevtestQuestionMarks(), [])])
   const improvements = Object.fromEntries(hub.projects.map(({ ticket }) => [ticket, asked[ticket] ?? []]))
   const outside = await settled('pull requests outside your projects', prStates(outsidePrs({ projects: hub.projects, work: work.items, improvements, jobs })), {})
   return {
@@ -148,7 +148,7 @@ const chatOf = async (world: World, item: ItemDetail): Promise<ItemChat | null> 
     return { via: lead ? 'lead' : 'work', work: work.id, project: item.ticket, bug: null, machine: work.machineName, health: health(work.sessionId, work.createdAt) }
   }
   if (item.kind === 'bug' && item.ticket && item.project) {
-    const session = await settled('the jobs', jobLaneSession(item.project, item.ticket), null)
+    const session = await settled('what Claude did', jobLaneSession(item.project, item.ticket), null)
     return { via: 'bug', work: null, project: item.project, bug: item.ticket, machine: await machineNameOf(item.project), health: health(session, null) }
   }
   if (item.kind === 'feature' && item.ticket) return { via: 'project', work: null, project: item.ticket, bug: null, machine: await machineNameOf(item.ticket), health: health((await orchestratorSession(item.ticket).catch(() => null))?.sessionId ?? null, null) }

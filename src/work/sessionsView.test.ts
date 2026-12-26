@@ -13,7 +13,7 @@ describe('why a session could not open', () => {
   })
 
   it('says herdr did not answer when the call to it timed out', () => {
-    expect(sessionProblem('spawnSync /opt/homebrew/bin/herdr ETIMEDOUT')).toBe('herdr did not answer in time')
+    expect(sessionProblem('spawnSync /opt/homebrew/bin/herdr ETIMEDOUT')).toBe('the machine did not answer in time')
   })
 
   it('leaves any other text as it is', () => {
@@ -24,7 +24,7 @@ describe('why a session could not open', () => {
 describe('a [session] line in a chat answer', () => {
   it('shows who opens where, without the prompt', () => {
     const text = 'Both are ready.\n\n[session] {"machine": "homebox", "name": "ancr-1-s1", "branch": "matan/s1", "base": "matan/idea", "prompt": "You build slice S1.\\n\\nRULES: never merge."}\n\nDone.'
-    expect(readableSessionLines(text)).toBe('Both are ready.\n\n→ Opens session **ancr-1-s1** on homebox: branch `matan/s1` from `matan/idea`\n\nDone.')
+    expect(readableSessionLines(text)).toBe('Both are ready.\n\n→ Starts another Claude, **ancr-1-s1**, on homebox: branch `matan/s1` from `matan/idea`\n\nDone.')
   })
 
   it('drops a bare [session] mark', () => {
@@ -32,7 +32,7 @@ describe('a [session] line in a chat answer', () => {
   })
 
   it('reads the message out of a herdr error the app reported', () => {
-    expect(readableSessionLines('The app: Could not open w-s1: {"error":{"code":"x","message":"fatal: invalid reference"},"id":"y"}')).toBe('The app: Could not open w-s1: fatal: invalid reference')
+    expect(readableSessionLines('The app: Claude could not start w-s1: {"error":{"code":"x","message":"fatal: invalid reference"},"id":"y"}')).toBe('The app: Claude could not start w-s1: fatal: invalid reference')
   })
 
   it('leaves a line that is not a valid session as it is', () => {

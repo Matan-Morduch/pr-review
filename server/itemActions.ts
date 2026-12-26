@@ -84,7 +84,7 @@ export const afterStep = async (id: string, isThere: (work: Awaited<ReturnType<t
     if (work.step?.status === 'error') throw new Error(work.step.error ?? `Claude could not ${what}`)
     await new Promise((resolve) => setTimeout(resolve, REPLY_POLL_MS))
   }
-  throw new Error(`Could not tell whether Claude did ${what}. Look before you retry`)
+  throw new Error(`Could not tell whether Claude did ${what}. Look before you try again`)
 }
 
 const sendReply = async (id: string): Promise<string> => {

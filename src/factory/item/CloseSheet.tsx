@@ -63,7 +63,7 @@ export const CloseSheet = ({ item, onClose, onDone, openReport }: { item: ItemDe
           <>
             <Btn onClick={leave}>Not yet</Btn>
             <Btn look="primary" disabled={run?.running === true || (!run && !answer.data?.rows) || (!run && !shown.some(isOn))} onClick={start}>
-              {run?.running ? 'Closing…' : failed.length > 0 ? `Retry ${failed.length} failed` : 'Close it'}
+              {run?.running ? 'Closing…' : failed.length > 0 ? `Try the ${failed.length} that failed again` : 'Close it'}
             </Btn>
           </>
         )

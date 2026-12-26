@@ -31,4 +31,4 @@ export const missedTimers = (timers: readonly WatchedTimer[], now: number): Miss
     return missed >= MISSED_TICKS && quiet >= AT_LEAST_MS ? [{ name: timer.name, label: timer.label, missed, since }] : []
   })
 
-export const missedText = ({ label, missed }: MissedTimer): string => `${label} timer missed ${missed} ticks`
+export const missedText = ({ label }: MissedTimer): string => `This work of the app stopped: ${label}`

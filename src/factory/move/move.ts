@@ -49,17 +49,17 @@ export const isSession = (part: Pick<MovePart, 'id'>): boolean => part.id.starts
 // Nothing is pushed before it is finished, so a move takes what is on GitHub and the rest is done again.
 export const comesBack = (part: MovePart): string => {
   if (part.isPushed === null) return 'GitHub could not be asked what was pushed. Nothing is moved until it answers.'
-  if (part.isPushed) return 'The branch as it is on GitHub. What was not pushed is redone.'
-  return isSession(part) ? 'Nothing was pushed. Ask the lead to build this part again.' : 'Nothing was pushed. Claude redoes this part, starting from master.'
+  if (part.isPushed) return 'The branch as it is on GitHub. Claude does again what was not pushed.'
+  return isSession(part) ? 'Nothing was pushed. Ask Claude to build this part again.' : 'Nothing was pushed. Claude does this part again, starting from master.'
 }
 
 export const staysBehind = (plan: Pick<MovePlan, 'from' | 'parts' | 'sessions'>): string[] => {
   const { name } = plan.from
   return [
-    plan.parts.length === 0 ? '' : `Everything that was not pushed to GitHub. It is redone on the new machine. If you want to keep it, wait until ${name} is back.`,
-    'The conversations with Claude. It starts with a fresh session and reads the code and your requests again.',
-    plan.sessions.length > 0 ? `The herdr session${s(plan.sessions.length)} ${plan.sessions.join(', ')}. Only what they pushed moves; ask the lead to go on with it.` : '',
-    `Nothing is deleted on ${name}. When it answers again, its old sessions are stopped so that two never work on one branch.`,
+    plan.parts.length === 0 ? '' : `Everything that was not pushed to GitHub. Claude does it again on the new machine. If you want to keep it, wait until ${name} is back.`,
+    'The conversations with Claude. Claude starts a new one and reads the code and your requests again.',
+    plan.sessions.length > 0 ? `The terminal${s(plan.sessions.length)} where Claude builds ${plan.sessions.join(', ')}. Only what was pushed moves; ask Claude to go on with it.` : '',
+    `Nothing is deleted on ${name}. When it answers again, the app stops Claude there, so that two never work on one branch.`,
   ].filter(Boolean)
 }
 

@@ -58,19 +58,19 @@ const { page, scene, see, go, api, tick, finish } = await startFlow('kept-featur
 await api('/hub?fresh=1')
 const next = page.locator('.sf-next')
 const dialog = page.getByRole('dialog')
-const working = page.getByRole('region', { name: 'Feature E2E' })
-const results = page.getByRole('region', { name: 'Gate B: the E2E run' })
-const shipped = page.getByRole('region', { name: 'The E2E suite' })
+const working = page.getByRole('region', { name: 'End-to-end tests of the feature' })
+const results = page.getByRole('region', { name: 'The results of the end-to-end tests' })
+const shipped = page.getByRole('region', { name: 'The end-to-end tests' })
 const openRunSheet = async () => {
   await page.getByRole('button', { name: 'More for this item' }).click()
   await page.getByRole('button', { name: 'Run…', exact: true }).click()
-  await dialog.getByText('Feature E2E suite').waitFor()
+  await dialog.getByText('End-to-end tests of the feature').waitFor()
 }
-const runRow = () => dialog.locator('li', { hasText: 'Feature E2E suite' })
+const runRow = () => dialog.locator('li', { hasText: 'End-to-end tests of the feature' })
 
 await scene('After the green dev test the Next card offers Build an E2E suite as a quiet second action', async () => {
   await go(`/?item=feature:${PROJECT}`)
-  const offer = next.getByRole('button', { name: 'Build an E2E suite', exact: true })
+  const offer = next.getByRole('button', { name: 'Write end-to-end tests', exact: true })
   await offer.waitFor()
   if ((await offer.getAttribute('class'))?.includes('primary')) throw new Error('the offer is the main button')
 })
@@ -84,7 +84,7 @@ await scene('Nothing starts by itself: the jobs timer and Autopilot pass, and no
 
 await scene('The Run… sheet has a Feature E2E suite row with a plain Run button', async () => {
   await openRunSheet()
-  await dialog.getByText('lasting Playwright suite in playwright-e2e · runs in CI on demo · stops at the results and before shipping · ~2–4 h').waitFor()
+  await dialog.getByText('tests that stay in playwright-e2e · run in CI on demo · stops at the results and again before anything goes out · about 2 to 4 hours').waitFor()
   await runRow().getByRole('button', { name: 'Run', exact: true }).waitFor()
   if (await dialog.getByText(/asks you 3 times/).count()) throw new Error('the row still says it asks 3 times')
   await dialog.getByRole('button', { name: 'Cancel' }).click()
@@ -94,7 +94,7 @@ await scene('Where the app does not know the feature is on demo, Run asks only f
   await go('/?item=feature:ANCR-8725')
   await openRunSheet()
   await runRow().getByRole('button', { name: 'Run', exact: true }).click()
-  await see('Feature E2E suite · ANCR-8725', dialog)
+  await see('End-to-end tests of the feature · ANCR-8725', dialog)
   await see('Address of the app under test', dialog)
   await see('not every PR is merged', dialog)
   if (await dialog.getByText(/Design handoff|Plan only|Through triage|Machine/).count()) throw new Error('the small sheet asks for more than the address')
@@ -106,11 +106,11 @@ await scene('Where the app does not know the feature is on demo, Run asks only f
 
 await scene('Build an E2E suite starts at once with demo, the PRs and the ready machine filled in, and a dev test runs beside it', async () => {
   await go(`/?item=feature:${PROJECT}`)
-  await next.getByRole('button', { name: 'Build an E2E suite', exact: true }).click()
+  await next.getByRole('button', { name: 'Write end-to-end tests', exact: true }).click()
   await working.waitFor({ timeout: 20_000 })
   await api(`/jobs?ticket=${PROJECT}`, { kind: 'devtest', subject: PROJECT, input: {} })
   if (await dialog.count()) throw new Error('a sheet opened although the app knew everything')
-  await see('Feature E2E: plan, write and run in CI', working)
+  await see('End-to-end tests: plan, write and run in CI', working)
   await see('then stops at the results', working)
   let both = false
   for (let tries = 0; tries < 80 && !both; tries += 1) {
@@ -124,13 +124,13 @@ await scene('Build an E2E suite starts at once with demo, the PRs and the ready 
     await page.waitForTimeout(150)
     run = jobs().find((job) => job.kind === 'e2e-run')
   }
-  is([run.by, run.subject, run.machine, run.input.target, run.input.why, run.input.design], ['you', `e2e:${PROJECT}`, 'dev-vm', 'https://demo.anchor-hq.io', 'the dev test ran on demo after the last merge', undefined], "who started it, its lane, the project's ready machine, the target and no design")
+  is([run.by, run.subject, run.machine, run.input.target, run.input.why, run.input.design], ['you', `e2e:${PROJECT}`, 'dev-vm', 'https://demo.anchor-hq.io', 'the test on demo ran after the last merge', undefined], "who started it, its lane, the project's ready machine, the target and no design")
   if (!/^anchor-g\/mono#\d+( anchor-g\/mono#\d+)+$/.test(run.input.prs)) throw new Error(`the PRs: ${run.input.prs}`)
 })
 
 await scene('The results: CI link, counts, the plan and the questions, with no stop at a plan in between', async () => {
   await results.waitFor({ timeout: 30_000 })
-  await see('E2E run: 14 pass · 3 product bugs · 1 flaky', results)
+  await see('End-to-end tests: 14 passed · 3 product bugs · 1 sometimes failed', results)
   await see('Ran in CI:', results)
   await results.getByRole('link', { name: 'anchor-g/playwright-e2e/actions/runs/102' }).waitFor()
   await see('2 CI runs in all', results)
@@ -188,7 +188,7 @@ await scene('You answer the questions yourself: typing is the answer, it shows a
 
 await scene('Run again with my answers: a new run from the last one, with your answer, on the same branch and machine', async () => {
   await results.getByRole('button', { name: 'Run again with my answers' }).click()
-  await results.getByText('E2E run: 15 pass · 3 product bugs · 1 flaky').waitFor({ timeout: 30_000 })
+  await results.getByText('End-to-end tests: 15 passed · 3 product bugs · 1 sometimes failed').waitFor({ timeout: 30_000 })
   const [first, again] = e2eJobs()
   is([again.kind, again.by, again.input.from, again.input.branch, again.machine], ['e2e-run', 'you', first.id, first.input.branch, first.machine], 'the run again')
   const ran = prompts(/This is a run again/).at(-1)
@@ -199,17 +199,17 @@ const ticketJobs = (title) => jobs().filter((job) => job.kind === 'ticket' && ti
 const fixJobs = (id) => jobs().filter((job) => job.kind === 'fix' && job.subject === id)
 
 await scene('Gate B says in plain words what File, Fix it, Stop here and Ship do', async () => {
-  await see('File opens a Linear bug. Fix it files it and starts a fix PR.', results)
+  await see('Create the ticket makes a bug ticket in Linear. Fix it does that too, and Claude opens a draft PR with the fix.', results)
   const says = results.getByRole('list', { name: 'What the buttons do' })
   const branch = jobs().findLast((job) => job.kind === 'e2e-run').input.branch
-  await see(`Park the results. The suite stays pushed on ${branch}; nothing else happens. You can ship later.`, says)
-  await see(`Puts the suite in playwright-e2e: a draft PR, its CI lane, a comment on ${PROJECT}. It doesn't fix bugs.`, says)
+  await see(`Nothing else happens. The tests stay on the branch ${branch}, and you can send them out later.`, says)
+  await see(`Puts the tests in playwright-e2e: a draft PR, CI that runs them, and a comment on ${PROJECT}. It does not fix bugs.`, says)
 })
 
 await scene('File shows filing… at once, then the ticket link; Fix it on the filed bug starts its fix and shows its PR', async () => {
   const first = results.locator('li', { hasText: 'Return email keeps the old memo' })
-  await first.getByRole('button', { name: 'File', exact: true }).click()
-  await first.getByText('filing…').waitFor({ timeout: 2000 })
+  await first.getByRole('button', { name: 'Create the ticket', exact: true }).click()
+  await first.getByText('creating the ticket…').waitFor({ timeout: 2000 })
   await first.getByRole('link', { name: 'ANCR-9150' }).waitFor({ timeout: 20_000 })
   is(ticketJobs('[E2E] Return email keeps the old memo').map((job) => [job.by, job.input.then]), [['you', undefined]], 'one ticket job, without a fix after it')
   await page.waitForTimeout(1500)
@@ -224,7 +224,7 @@ await scene('File shows filing… at once, then the ticket link; Fix it on the f
 await scene('Fix it on a bug not filed yet: one ticket job, then the Ticket + fix chain starts the fix, and the row follows it', async () => {
   const second = results.locator('li', { hasText: 'Second return shows a blank page' })
   await second.getByRole('button', { name: 'Fix it', exact: true }).click()
-  await second.getByText('filing, then fixing…').waitFor({ timeout: 2000 })
+  await second.getByText('creating the ticket, then fixing…').waitFor({ timeout: 2000 })
   await second.getByRole('link', { name: 'ANCR-9151' }).waitFor({ timeout: 20_000 })
   await second.getByRole('link', { name: 'fix PR #14796' }).waitFor({ timeout: 30_000 })
   is(ticketJobs('[E2E] Second return shows a blank page').map((job) => [job.by, job.input.then]), [['you', 'fix']], 'one ticket job, with the fix after it')
@@ -234,30 +234,30 @@ await scene('Fix it on a bug not filed yet: one ticket job, then the Ticket + fi
 await scene('A refused request and a failed ticket job each show on the row, with File again', async () => {
   const third = results.locator('li', { hasText: 'Refund total is off by a cent' })
   await page.route('**/api/jobs?ticket=*', (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'The job list could not be saved' }) }) : route.fallback()))
-  await third.getByRole('button', { name: 'File', exact: true }).click()
+  await third.getByRole('button', { name: 'Create the ticket', exact: true }).click()
   await third.getByRole('alert').getByText('The job list could not be saved').waitFor()
-  await third.getByRole('button', { name: 'File again', exact: true }).waitFor()
+  await third.getByRole('button', { name: 'Create the ticket again', exact: true }).waitFor()
   is(ticketJobs('[E2E] Refund total is off by a cent').length, 0, 'ticket jobs after the refused request')
   await page.unroute('**/api/jobs?ticket=*')
-  await third.getByRole('button', { name: 'File again', exact: true }).click()
-  await third.getByText('filing…').waitFor({ timeout: 2000 })
+  await third.getByRole('button', { name: 'Create the ticket again', exact: true }).click()
+  await third.getByText('creating the ticket…').waitFor({ timeout: 2000 })
   await third.getByRole('alert').getByText(/failed: .*Linear refused the upload/).waitFor({ timeout: 20_000 })
-  await third.getByRole('button', { name: 'File again', exact: true }).waitFor()
+  await third.getByRole('button', { name: 'Create the ticket again', exact: true }).waitFor()
   await third.getByRole('button', { name: 'Drop' }).click()
   await third.getByText('dropped').waitFor()
 })
 
 await scene('Gate C: on the already pushed branch, draft PR, CI lane and the comment are each their own choice, all on', async () => {
-  await results.getByRole('button', { name: 'Ship…' }).click()
-  await see('Ship the E2E suite', dialog)
+  await results.getByRole('button', { name: 'Send out…' }).click()
+  await see('Send the tests out', dialog)
   await see('(already pushed)', dialog)
-  for (const name of ['Open a draft PR in playwright-e2e', 'Keep its CI lane', `Comment on ${PROJECT}`]) if (!(await dialog.getByRole('checkbox', { name }).isChecked())) throw new Error(`${name} is not on`)
+  for (const name of ['Open a draft PR in playwright-e2e', 'Let CI run the tests from now on', `Comment on ${PROJECT}`]) if (!(await dialog.getByRole('checkbox', { name }).isChecked())) throw new Error(`${name} is not on`)
 })
 
 await scene('Ship: the draft shows, and the comment goes to the ticket job with the PR and the filed bug', async () => {
-  await dialog.getByRole('button', { name: 'Ship', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Send out', exact: true }).click()
   await shipped.waitFor({ timeout: 30_000 })
-  await see('E2E suite: draft PR #77 in anchor-g/playwright-e2e', shipped)
+  await see('End-to-end tests: draft PR #77 in anchor-g/playwright-e2e', shipped)
   const ran = prompts(/--from=ci/).at(-1)
   if (!/TC-014 ANCR-9150/.test(ran?.prompt ?? '') || !/TC-020 ANCR-9151/.test(ran.prompt) || !/Refund total is off by a cent/.test(ran.prompt)) throw new Error('the ship did not get the filed and dropped bugs')
   if (!/is already pushed/.test(ran.prompt) || !ran.prompt.includes('actions/runs/103')) throw new Error('the ship does not know the branch is pushed and ran in CI')

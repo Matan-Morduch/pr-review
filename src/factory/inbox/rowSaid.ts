@@ -1,9 +1,9 @@
 const SAID: [RegExp, string][] = [
   [/^Seen$/, 'Marked as seen.'],
   [/^(Try|Fix) again\b/, 'Started again.'],
-  [/^Investigate$/, 'Investigation started.'],
+  [/^Investigate$/, 'Claude looks into it.'],
   [/^Write answers$/, 'Claude writes the answers.'],
-  [/^Stop merging$/, 'Out of the merge queue.'],
+  [/^Stop merging$/, 'It does not merge.'],
   [/^Check again$/, 'Read again.'],
 ]
 

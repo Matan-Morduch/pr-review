@@ -30,7 +30,7 @@ describe('a wait on a ticket', () => {
     const quiet = newWait('ANCR-1', 'Support OK', '  ', 7, new Date(AT))
     expect(quiet.thread).toBeNull()
     expect(checkPrompt([quiet])).toBe('')
-    expect(waitNote(quiet, new Date('2026-12-11T12:00:00.000Z'))).toBe('Support OK · 2 days, wakes on Dec 16')
+    expect(waitNote(quiet, new Date('2026-12-11T12:00:00.000Z'))).toBe('Support OK · 2 days, comes back on Dec 16')
     expect(dueWaits([quiet], new Date('2026-12-16T12:00:01.000Z'))[0]).toMatchObject({ state: 'timeout', ping: pingDraft(quiet) })
   })
 
@@ -80,11 +80,11 @@ describe('a wait on a ticket', () => {
 
   it('leaves a waiting ticket off the desk and puts a woken one on top', () => {
     expect(waitCandidates([wait()], new Date('2026-12-11T12:00:00.000Z'))).toEqual([])
-    expect(waitNote(wait(), new Date('2026-12-11T12:00:00.000Z'))).toBe('Support OK to run the migration · 2 days, wakes on a reply or Dec 16')
+    expect(waitNote(wait(), new Date('2026-12-11T12:00:00.000Z'))).toBe('Support OK to run the migration · 2 days, comes back on a reply or Dec 16')
     const [answered] = waitCandidates([wait({ state: 'answered', reply: { who: 'Dana', at: '2026-12-10T09:00:00Z', text: 'Approved, go ahead', label: 'approved' } })], new Date('2026-12-11T12:00:00.000Z'))
     expect(answered).toMatchObject({ state: 'you', note: 'Dana answered (approved): Approved, go ahead' })
     const [late] = waitCandidates([wait({ state: 'timeout' })], new Date('2026-12-16T13:00:00.000Z'))
-    expect(late).toMatchObject({ state: 'you', note: '7 days, no answer: ping support' })
+    expect(late).toMatchObject({ state: 'you', note: '7 days without an answer: send a reminder' })
   })
 })
 
@@ -93,7 +93,7 @@ describe('waiting for a comment on the Linear ticket', () => {
 
   it('watches the ticket without a Slack thread and says so', () => {
     expect(onTicket()).toMatchObject({ thread: null, onTicket: true })
-    expect(waitNote(onTicket(), new Date('2026-12-10T12:00:00.000Z'))).toBe('Nir confirms the client cleaned QuickBooks · 1 day, wakes on a comment on ANCR-9078 or Dec 16')
+    expect(waitNote(onTicket(), new Date('2026-12-10T12:00:00.000Z'))).toBe('Nir confirms the client cleaned QuickBooks · 1 day, comes back on a comment on ANCR-9078 or Dec 16')
     expect(checkPrompt([onTicket()])).toBe('')
   })
 

@@ -83,7 +83,7 @@ export const RunSheet = ({ id, onChange, onClose }: { id: string; onChange: () =
     sending.current = false
   }
   const ask = () => once((text) => side.ask(text))
-  const send = () => once((text) => act(() => call('/activity/message', { id, text }), busy ? 'Claude gets it when this turn ends' : 'Sent'))
+  const send = () => once((text) => act(() => call('/activity/message', { id, text }), busy ? 'Claude gets it when this answer ends' : 'Sent'))
   const takeBack = () =>
     act(async () => {
       const { text } = await call<{ text: string | null }>('/activity/take-back', { id })
@@ -92,12 +92,12 @@ export const RunSheet = ({ id, onChange, onClose }: { id: string; onChange: () =
   const close = onClose ?? (() => openPage(searchWith({ run: null })))
   const btw = composerVerbs({ ask: job !== null, add: false, send: true, canAdd: false, running: busy })?.buttons.includes('btw') ?? false
   return (
-    <Sheet title={run ? runTitle(run) : data?.devtest ? 'Dev test' : 'Run'} wide onClose={close} actions={
+    <Sheet title={run ? runTitle(run) : data?.devtest ? 'Test on demo' : 'What Claude did'} wide onClose={close} actions={
       <>
         {run && <LinkBtn href={run.href}>{placeOfRun(id).type === 'pr' ? 'Open the pull request' : 'Open its page'}</LinkBtn>}
         {run && (run.can.retry || busy) && (
           <Btn disabled={!run.can.retry} title={run.can.retry ? undefined : 'Stop it first'} onClick={() => act(() => call('/activity/retry', { id }))}>
-            Retry
+            Try again
           </Btn>
         )}
         {run?.can.stop && <StopRun id={id} onStopped={() => Promise.all([reload(), onChange()])} />}
@@ -114,7 +114,7 @@ export const RunSheet = ({ id, onChange, onClose }: { id: string; onChange: () =
       {count > 0 && !session && (
         <div className="act-foot">
           <Btn look="ghost" aria-expanded={showLog} onClick={() => setShowLog(!showLog)}>
-            {showLog ? 'Hide tool calls' : `Show tool calls (${run?.tools ?? count})`}
+            {showLog ? 'Hide the actions' : `Show the actions (${run?.tools ?? count})`}
           </Btn>
         </div>
       )}
@@ -123,11 +123,11 @@ export const RunSheet = ({ id, onChange, onClose }: { id: string; onChange: () =
         ref={box}
         className="act-lines"
         role="log"
-        aria-label="Transcript"
+        aria-label="What Claude did"
         tabIndex={0}
         onScroll={({ currentTarget }) => (atEnd.current = currentTarget.scrollTop + currentTarget.clientHeight > currentTarget.scrollHeight - 30)}
       >
-        {session?.missing && <div className="sf-muted">The session file is not on the machine.</div>}
+        {session?.missing && <div className="sf-muted">The conversation is not on the machine any more.</div>}
         {session?.entries.map((entry, at) => (
           <div key={at} className={entry.role === 'tool' ? 'tool' : entry.role === 'assistant' ? 'text md' : 'text'}>
             {entry.role === 'user' && <b>You: </b>}
@@ -141,28 +141,28 @@ export const RunSheet = ({ id, onChange, onClose }: { id: string; onChange: () =
             {line.t === 'text' ? <ClaudeText text={spokenAnswer(line.text)} /> : line.text}
           </div>
         ))}
-        {data && count === 0 && <div className="sf-muted">{busy ? 'Claude is starting…' : run?.said || 'Nothing was kept of this run.'}</div>}
+        {data && count === 0 && <div className="sf-muted">{busy ? 'Claude is starting…' : run?.said || 'Nothing was kept of what Claude did here.'}</div>}
         {data?.result && <div className="end">■ {data.result}</div>}
       </div>
       )}
       {data?.waiting && (
         <div className="sf-card act-foot">
           <span>
-            ○ Your message waits for this turn to end: <q>{data.waiting}</q>
+            ○ Your message waits for this answer to end: <q>{data.waiting}</q>
           </span>
           <Btn look="ghost" onClick={takeBack}>
             Take it back
           </Btn>
         </div>
       )}
-      {job && <BtwPanel btw={side} title="Asked on the side" about="answered by a copy of the session; nothing was changed" />}
+      {job && <BtwPanel btw={side} title="Asked now" about="only an answer; nothing was changed" />}
       {run?.can.message && (
         <div className="act-message">
           <textarea
             rows={1}
             value={draft}
-            aria-label="Message this run"
-            placeholder="Message this run…"
+            aria-label="Message Claude"
+            placeholder="Message Claude…"
             onChange={(event) => write(event.target.value)}
             onKeyDown={(event) => {
               const go = btw && keyPressed('askNow', event.nativeEvent, 'always') ? ask : keyPressed('send', event.nativeEvent, 'always') ? send : null
@@ -173,20 +173,20 @@ export const RunSheet = ({ id, onChange, onClose }: { id: string; onChange: () =
           />
           {btw && (
             <Btn disabled={!draft.trim() || side.running} title={`${BTW_TITLE}${keyHint('askNow')}`} onClick={ask}>
-              Btw
+              Ask now
             </Btn>
           )}
-          <Btn look="primary" disabled={!draft.trim()} title={`${busy ? 'Claude gets it when this turn ends' : 'Send'}${keyHint('send')}`} onClick={send}>
+          <Btn look="primary" disabled={!draft.trim()} title={`${busy ? 'Claude gets it when this answer ends' : 'Send'}${keyHint('send')}`} onClick={send}>
             Send
           </Btn>
         </div>
       )}
       {run && (busy || hasSession) && (
         <div className="act-foot">
-          {busy && <span className="sf-muted">Stop keeps the transcript.</span>}
+          {busy && <span className="sf-muted">What Claude did is kept after Stop.</span>}
           {hasSession && (
             <Btn look="ghost" busyText="Reading…" onClick={() => (session ? setSession(null) : showSession())}>
-              {session ? 'Only this turn' : 'The whole session'}
+              {session ? 'Only this answer' : 'The whole conversation'}
             </Btn>
           )}
         </div>

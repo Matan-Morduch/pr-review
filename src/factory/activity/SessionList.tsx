@@ -25,13 +25,13 @@ export const useSessionsOpen = (machine: string): [boolean, () => void] => {
 const listId = (machine: string) => `machine-sessions-${machine.replace(/[^A-Za-z0-9_-]/g, '-')}`
 
 export const SessionsToggle = ({ machine, name, rows, open, onToggle }: { machine: string; name: string; rows: readonly SessionRow[]; open: boolean; onToggle: () => void }) => (
-  <button type="button" className="ms-toggle" aria-expanded={open} aria-controls={listId(machine)} aria-label={`${open ? 'Hide' : 'Show'} the Claude sessions on ${name}`} title={sessionsSummary(rows)} onClick={onToggle} data-repeat>
+  <button type="button" className="ms-toggle" aria-expanded={open} aria-controls={listId(machine)} aria-label={`${open ? 'Hide' : 'Show'} the Claude conversations on ${name}`} title={sessionsSummary(rows)} onClick={onToggle} data-repeat>
     <Caret open={open} />
   </button>
 )
 
 const STATE_TONE: Record<SessionRow['state'], Tone> = { running: 'moving', idle: 'waiting', unknown: 'waiting' }
-const STATE_WORDS: Record<SessionRow['state'], string> = { running: 'running', idle: 'idle', unknown: 'state unknown' }
+const STATE_WORDS: Record<SessionRow['state'], string> = { running: 'running', idle: 'idle', unknown: 'not known what it does' }
 
 const COPIED_MS = 2000
 
@@ -58,7 +58,7 @@ const CopyResume = ({ command }: { command: string }) => {
       }}
       data-repeat
     >
-      <span aria-live="polite">{copied ? 'Copied' : 'Copy resume command'}</span>
+      <span aria-live="polite">{copied ? 'Copied' : 'Copy the command that continues it'}</span>
     </button>
   )
 }
@@ -68,7 +68,7 @@ export const MachineSessions = ({ machine, name, rows }: { machine: string; name
   const places = usePlaces()
   return (
     <li className="ms-sessions" id={listId(machine)}>
-      <ul aria-label={`Claude sessions on ${name}`}>
+      <ul aria-label={`Claude conversations on ${name}`}>
         {rows.map((row) => {
           const line = sessionLine(row, now, (ticket) => places.nameOf(ticket))
           const body = (
@@ -77,7 +77,7 @@ export const MachineSessions = ({ machine, name, rows }: { machine: string; name
               <span className="ms-text">
                 <span className="ms-title">
                   {line.title}
-                  {line.outside && line.title !== 'Outside the app' && <span className="ms-tag">outside the app</span>}
+                  {line.outside && line.title !== 'Not started by this app' && <span className="ms-tag">not started by this app</span>}
                 </span>
                 {line.name && <span className="ms-name">{line.name}</span>}
                 <span className="ms-detail">{line.detail}</span>

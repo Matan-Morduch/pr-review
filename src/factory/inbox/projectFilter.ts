@@ -31,8 +31,8 @@ export const projectChoices = (blocked: readonly Placed[], fresh: readonly Place
   return [...found.values()].sort((left, right) => Number(left.value === NO_PROJECT) - Number(right.value === NO_PROJECT) || right.blocked - left.blocked || right.fresh - left.fresh || (left.name || left.id).localeCompare(right.name || right.id))
 }
 
-export const countText = ({ blocked, fresh }: Pick<ProjectChoice, 'blocked' | 'fresh'>): string => [blocked > 0 && `${blocked} blocked`, fresh > 0 && `${fresh} new`].filter(Boolean).join(' · ') || 'nothing now'
+export const countText = ({ blocked, fresh }: Pick<ProjectChoice, 'blocked' | 'fresh'>): string => [blocked > 0 && `${blocked} need${blocked === 1 ? 's' : ''} you`, fresh > 0 && `${fresh} new`].filter(Boolean).join(' · ') || 'nothing now'
 
 // The sidebar and the tab always count every project, so a filtered page says it counts a part of that.
 export const headerText = (shown: { blocked: number; fresh: number }, all: { blocked: number; fresh: number }, isFiltered: boolean): string =>
-  isFiltered ? `${shown.blocked} of ${all.blocked} blocked on you · ${shown.fresh} of ${all.fresh} new` : `${all.blocked} blocked on you · ${all.fresh} new`
+  isFiltered ? `${shown.blocked} of ${all.blocked} need you · ${shown.fresh} of ${all.fresh} new` : `${all.blocked} need${all.blocked === 1 ? 's' : ''} you · ${all.fresh} new`

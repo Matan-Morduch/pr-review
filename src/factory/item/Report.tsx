@@ -7,7 +7,7 @@ import { openRun } from '../activity/openRun'
 import { devtestLine } from './devtestLine'
 import { timeAgo } from '../../lib/time'
 
-export const Report = ({ job, jobs, project, title = 'Dev test', saved }: { job: JobView; jobs: JobView[]; project: string; title?: string; saved: () => Promise<void> }) => {
+export const Report = ({ job, jobs, project, title = 'Test on demo', saved }: { job: JobView; jobs: JobView[]; project: string; title?: string; saved: () => Promise<void> }) => {
   const [creating, setCreating] = useState(false)
   const report = parseDevtest(job.result)
   if (!report) return null
@@ -20,7 +20,7 @@ export const Report = ({ job, jobs, project, title = 'Dev test', saved }: { job:
     await saved()
   }
   return (
-    <section id="report" aria-label="Dev test report" className="sf-item-part">
+    <section id="report" aria-label="Report of the test on demo" className="sf-item-part">
       <div className="sf-section-head">
         <button type="button" className="sf-btn ghost sf-flush sf-devtest-line" title="Open the run: test cases, setup and Claude's full answer" onClick={() => openRun(`job:${job.id}`)}>
           {devtestLine({ title, passed: report.passed, failed: report.failed, bugs: report.bugs.length, questions: report.questions.length, ago: timeAgo(job.finishedAt ?? job.createdAt) })}
@@ -33,7 +33,7 @@ export const Report = ({ job, jobs, project, title = 'Dev test', saved }: { job:
           )}
           {!isShortFormat(report) && job.sessionId && (
             <Btn look="ghost" title="Claude writes this report again, short and plain. It does not test again." onClick={() => tried(() => rewriteDevtest(job.id), 'Claude writes the report again. It shows here when it is ready.').then(saved)}>
-              Rewrite short
+              Write it shorter
             </Btn>
           )}
           <Btn look="ghost" onClick={() => openRun(`job:${job.id}`)}>

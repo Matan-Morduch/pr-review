@@ -60,7 +60,7 @@ const open = (pr: Pick<HubPr, 'repo' | 'number'>, label: string): ItemAction => 
 
 const mergedView = (pr: HubPr, facts: PrFacts, stage: ChildStage): PrView => {
   const base = { filter: 'merged' as const, action: null, statusText: 'Merged' }
-  if (stage === 'done') return { ...base, who: 'nobody', urgency: 2, tone: 'done', detail: isChecked(facts, pr.mergedAt) ? 'merged · checked on demo' : facts.skipped ? 'merged · demo check skipped' : 'merged', verb: '' }
+  if (stage === 'done') return { ...base, who: 'nobody', urgency: 2, tone: 'done', detail: isChecked(facts, pr.mergedAt) ? 'merged · checked on demo' : facts.skipped ? 'merged · test on demo skipped' : 'merged', verb: '' }
   if (facts.check?.state === 'queued' || facts.check?.state === 'running') return { ...base, who: 'app', urgency: 2, tone: 'moving', statusText: 'Checking', detail: 'merged · check on demo running', verb: 'check on demo of' }
   if (facts.check && facts.check.passed !== true) return { ...base, who: 'you', urgency: 0, tone: 'stopped', statusText: 'Check failed', detail: 'merged · the check on demo did not pass', verb: 'look at the failed check on demo of' }
   if (facts.rollout?.state === 'blocked' || facts.rollout?.state === 'gave-up') return { ...base, who: 'you', urgency: 1, tone: 'stopped', statusText: 'Not on demo', detail: `merged · ${facts.rollout.note}`, verb: 'look at the rollout of' }
@@ -85,7 +85,7 @@ export const viewOfPr = (pr: HubPr, facts: PrFacts, stage: ChildStage): PrView =
       case 'changed':
         return { who: 'you', urgency: 0, tone: 'you', statusText: 'Changed since approval', detail: pr.detail, filter: 'you', verb: 'review what changed in', action: open(pr, 'Review changes') }
       case 'ordering':
-        return { who: 'app', urgency: 2, tone: 'moving', statusText: 'Ordering', detail: 'Claude is ordering the changes', filter: 'claude', verb: 'order', action: null }
+        return { who: 'app', urgency: 2, tone: 'moving', statusText: 'Claude prepares the review', detail: 'Claude prepares the review', filter: 'claude', verb: 'order', action: null }
       case 'approved':
         return { who: 'you', urgency: 1, tone: 'you', statusText: 'Approved', detail: 'approved, not in the merge queue', filter: 'you', verb: 'merge', action: open(pr, 'Merge when ready') }
       case 'review':
@@ -93,11 +93,11 @@ export const viewOfPr = (pr: HubPr, facts: PrFacts, stage: ChildStage): PrView =
       case 'ready':
         return { who: 'you', urgency: 2, tone: 'you', statusText: 'Ready to review', detail: 'ready to review', filter: 'you', verb: 'review', action: open(pr, 'Start review') }
       default:
-        return { who: 'nobody', urgency: 2, tone: 'waiting', statusText: 'Waiting', detail: pr.parent === null ? 'waiting' : `waits on #${pr.parent}`, filter: 'waiting', verb: '', action: pr.draft ? null : open(pr, 'Start review') }
+        return { who: 'nobody', urgency: 2, tone: 'waiting', statusText: 'Waiting', detail: pr.parent === null ? 'waiting' : `waits for #${pr.parent}`, filter: 'waiting', verb: '', action: pr.draft ? null : open(pr, 'Start review') }
     }
   })()
   if (!behind) return status
-  const reason = pr.behindParent ? 'behind its parent' : 'its parent is merged'
+  const reason = pr.behindParent ? 'needs an update' : 'the one before it is merged'
   return { ...status, tone: 'stopped', detail: status.detail ? `${reason} · ${status.detail}` : reason }
 }
 
