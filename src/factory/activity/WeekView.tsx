@@ -5,6 +5,7 @@ import { measureLines, type WeekAnswer } from './activityView'
 import { usePlaces } from '../usePlaces'
 import { sayNamed } from '../projectOf'
 import { Trouble } from './parts'
+import { ProjectCosts } from './ProjectCosts'
 
 export const WeekView = () => {
   const places = usePlaces()
@@ -53,6 +54,7 @@ export const WeekView = () => {
           ))}
         </Group>
       )}
+      <ProjectCosts />
       {data?.thisWeek.since && <div className="sf-muted">Counted since {new Date(data.thisWeek.since).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}.</div>}
     </>
   )

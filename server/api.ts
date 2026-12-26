@@ -1,5 +1,6 @@
 import { registerTimer, timerStates } from './timers.ts'
 import { attachPr } from './attachedPrs.ts'
+import { costsRoute } from './costs.ts'
 import { events, eventsRoute } from './events.ts'
 import { placeNewLines } from './placeOrder.ts'
 import { prepareWith } from './prepareNext.ts'
@@ -46,6 +47,7 @@ import { loadPrChecks } from './prChecks.ts'
 import { createPrGithub, keyOfPr, refOfKey } from './prGithub.ts'
 import { giveStepDeps, judgeSteps, reviewStepsRoute } from './reviewSteps.ts'
 import { keepSentRules, orderRulesRoute, skillForOrder, typesFirstText } from './orderRules.ts'
+import { orderTryRoute } from './orderTry.ts'
 import { afterPreReviewRun, isPreReviewFollowUp, preReviewFacts, preReviewRoute } from './preReview.ts'
 import { foldAuditRoute } from './foldAudit.ts'
 import { afterRule, isRuleFollowUp, ruleProposalsRoute } from './ruleProposals.ts'
@@ -61,6 +63,8 @@ import { loadFavorites, saveFavorites } from './favorites.ts'
 import { loadNames, saveNames } from './names.ts'
 import { loadTypeIndex } from './typeindex.ts'
 import { afterExplain, EXPLAIN_PAGE_HEADERS, explainKey, isExplainFollowUp, loadExplain, readExplainPage, runExplain, stopExplain } from './explain.ts'
+import { loadEvidencePlugin } from './testEvidence.ts'
+import { walkthroughKind } from '../src/review/walkthroughKind.ts'
 import { IMPROVE_KEY, loadImprove, markImproveNotes, resetImprove, runImprove, stopImprove } from './improve.ts'
 import { DATA_DIR, forgetGithubToken, githubToken, HttpError, readJson, writeJson } from './store.ts'
 import { createWorktree, listTargets, readTranscript, restoreCheckout, syncSkill, vmStatus, worktreeState } from './vm.ts'
@@ -375,6 +379,8 @@ const requireRef = (url: URL): PrRef => {
   if (!ref) throw new HttpError(400, 'Enter a PR number, owner/repo#123, or a GitHub PR URL.')
   return ref
 }
+
+const kindOf = (url: URL) => walkthroughKind(url.searchParams.get('kind'))
 
 const loadPrGithub = async (ref: PrRef) => {
   const base = `/repos/${ref.owner}/${ref.repo}/pulls/${ref.number}`
@@ -736,6 +742,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/item/build' && req.method === 'POST') return remote(buildSlices(await requireJson(req)))
   if (url.pathname === '/item/plan-review' && req.method === 'POST') return remote(changePlanReview(await requireJson(req)))
   if (url.pathname === '/item/mark' && req.method === 'POST') return markItem(await requireJson(req))
+  if (url.pathname === '/costs') return costsRoute(req.method ?? 'GET')
   if (url.pathname === '/events/measures') return withReviewNumbers(await eventsRoute(req.method ?? 'GET', url, () => requireJson(req)))
   if (url.pathname === '/review-numbers') return reviewNumbersRoute(req.method ?? 'GET')
   if (url.pathname.startsWith('/events')) return eventsRoute(req.method ?? 'GET', url, () => requireJson(req))
@@ -752,6 +759,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/order-log' && req.method === 'GET') return { entries: await readOrderLog() }
   if (url.pathname === '/order-log' && req.method === 'PUT') return upsertOrderEntry(await requireJson(req))
   if (url.pathname === '/skill' && req.method === 'GET') return { text: await readSkill(), typesFirst: await typesFirstText(), reply: await readReplyRules() }
+  if (url.pathname === '/order-rules/try') return orderTryRoute(req.method ?? 'GET', () => requireJson(req))
   if (url.pathname === '/order-rules' || url.pathname.startsWith('/order-rules/')) return orderRulesRoute(req.method ?? 'GET', url, () => requireJson(req))
   if (url.pathname === '/merge-queue' && req.method === 'GET') return listMergeQueue()
   if (url.pathname === '/merge-queue' && req.method === 'POST') {
@@ -869,11 +877,12 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/names' && req.method === 'GET') return loadNames()
   if (url.pathname === '/names' && req.method === 'PUT') return saveNames(await requireJson(req))
   if (url.pathname === '/hub/projects' && req.method === 'DELETE') return removeProject(url.searchParams.get('ticket'))
-  if (url.pathname === '/explain' && req.method === 'GET') return loadExplain(requireRef(url))
-  if (url.pathname === '/explain/run' && req.method === 'POST') return runExplain(requireRef(url), await requireJson(req))
+  if (url.pathname === '/explain' && req.method === 'GET') return loadExplain(requireRef(url), kindOf(url))
+  if (url.pathname === '/explain/plugin' && req.method === 'GET') return remote(loadEvidencePlugin(requireRef(url)))
+  if (url.pathname === '/explain/run' && req.method === 'POST') return runExplain(requireRef(url), kindOf(url), await requireJson(req))
   if (url.pathname === '/explain/stop' && req.method === 'POST') {
     await requireJson(req)
-    return stopExplain(requireRef(url))
+    return stopExplain(requireRef(url), kindOf(url))
   }
   if (url.pathname === '/work' && req.method === 'GET') return listWork(url.searchParams.get('all') === '1')
   if (url.pathname === '/work/adopt-fix' && req.method === 'POST') return remote(adoptFixTicket(url.searchParams.get('id') ?? ''))
@@ -1096,11 +1105,11 @@ export const apiMiddleware = (req: IncomingMessage, res: ServerResponse) => {
   if ((url.pathname === '/explain/events' || url.pathname === '/explain/page') && req.method === 'GET') {
     const ref = parsePrRef(url.searchParams.get('ref') ?? '', DEFAULT_REPO)
     if (ref && url.pathname === '/explain/events') {
-      subscribe(explainKey(ref), res)
+      subscribe(explainKey(ref, kindOf(url)), res)
       return
     }
     if (ref) {
-      void readExplainPage(ref).then((html) => {
+      void readExplainPage(ref, kindOf(url)).then((html) => {
         res.writeHead(html === null ? 404 : 200, EXPLAIN_PAGE_HEADERS)
         res.end(html ?? '<!doctype html><title>Not generated</title>')
       })
