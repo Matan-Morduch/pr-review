@@ -13,7 +13,7 @@ registerHooks({ resolve: (name, context, next) => next(/^\.\.?\//.test(name) && 
 const { parsePatch } = await import('../src/lib/diff.ts')
 const { candidatesOf, planOf } = await import('../src/factory/autopilotWork.ts')
 const { reconcileProposals } = await import('../src/factory/proposals.ts')
-const { levelsOfToday, newLevels, START_LIMITS } = await import('../src/factory/autopilot.ts')
+const { levelsOfToday, newLevels } = await import('../src/factory/autopilot.ts')
 
 const { root, now, ago, uuid, data, save } = newSandbox(process.argv[2])
 
@@ -413,7 +413,7 @@ for (const entry of work) data(`work/${entry.id}.json`, entry)
 
 /* ---------- Autopilot ---------- */
 const automation = { projects: {}, rollouts, log: [] }
-const autopilot = { paused: null, limits: { ...START_LIMITS, runsPerDay: 80, budgetPerDay: 120 }, onForNew: true, standalone: { on: false, levels: newLevels(), since: null }, projects: {} }
+const autopilot = { paused: null, onForNew: true, standalone: { on: false, levels: newLevels(), since: null }, projects: {} }
 const bugTicket = ({ ticket, prs: fixes }, project) => ({ id: ticket.id, title: ticket.title, state: ticket.state, stateType: { Todo: 'unstarted', Backlog: 'backlog', Done: 'completed' }[ticket.state] ?? 'started', url: `https://linear.app/sandbox/issue/${ticket.id}`, assignee: ticket.assignee ?? null, creator: ticket.creator, createdAt: ticket.createdAt, parent: project.ticket.id, prs: fixes.map((fix) => fix.number), labels: ['Bug'], creatorId: `user-${ticket.creator}` })
 let proposals = []
 for (const project of [...projects, ...finished]) {
@@ -424,7 +424,7 @@ for (const project of [...projects, ...finished]) {
   const levels = project.at % 7 === 0 ? levelsOfToday(true) : { ...newLevels(), investigate: project.at % 3 === 0 ? 'ask' : 'self' }
   autopilot.projects[id] = { levels, since: null }
   const wanted = candidatesOf({ project: id, bugs: own, rollouts: rollouts.filter((entry) => entry.ticket === id), holds: {}, holdsEnded: {}, fullstack: FULLSTACK, jobs: jobs.filter((entry) => entry.ticket === id), watching: on, now })
-  const { propose } = planOf(wanted, { policy: { on, levels }, since: null, paused: false, today: { runs: 0, cost: 0 }, limits: autopilot.limits })
+  const { propose } = planOf(wanted, { policy: { on, levels }, since: null, paused: false })
   for (const candidate of propose) proposals = reconcileProposals(proposals, id, [...proposals.filter((known) => known.project === id), candidate], ago(spread(0.02, 1.5) * DAY), () => uuid(`proposal-${candidate.key}`)).proposals
 }
 data('automation.json', automation)
@@ -457,6 +457,7 @@ for (const [host, load] of Object.entries({ 'dev-vm': { cpus: 16, busy: 0.82, lo
 /* ---------- 30 days of events ---------- */
 const log = []
 const event = (age, type, over) => age < 30 * DAY && log.push({ id: `scale-${log.length}`, at: ago(Math.max(MIN, age)), type, by: 'app', ...over })
+const costOf = (spent) => ({ cost: Number(spent.toFixed(2)), added: Number(spent.toFixed(2)) })
 const titleOf = (pr) => worldOf.get(pr.number).title.replace(/ \[.*/, '')
 for (const pr of all.filter((entry) => entry.project)) {
   const key = `${REPO}#${pr.number}`
@@ -465,7 +466,7 @@ for (const pr of all.filter((entry) => entry.project)) {
     const age = (pr.mergedAge ?? 0) + spread(2, 40) * HOUR
     event(age, 'review.sent', { ...base, by: 'you', text: `Sent your review of #${pr.number}`, data: { comments: between(1, 9), cycle: at + 1 } })
     event(age - MIN, 'run.started', { ...base, text: 'review started', data: { key, kind: 'review' } })
-    event(age - between(5, 40) * MIN, 'run.finished', { ...base, text: 'review finished', data: { key, kind: 'review', status: chance(0.94) ? 'done' : 'error', host: onMachine(pr), session: uuid(`pr-${pr.number}`), ms: between(3, 35) * MIN, tools: between(10, 140), cost: Number(spread(0.1, 1.6).toFixed(2)), context: between(40, 600) * 1000 } })
+    event(age - between(5, 40) * MIN, 'run.finished', { ...base, text: 'review finished', data: { key, kind: 'review', status: chance(0.94) ? 'done' : 'error', host: onMachine(pr), session: uuid(`pr-${pr.number}`), ms: between(3, 35) * MIN, tools: between(10, 140), ...costOf(spread(0.1, 1.6)), context: between(40, 600) * 1000 } })
     event(age - HOUR, 'blocked.entered', { text: `Replies to read · #${pr.number}`, item: `pr:${key}`, data: { key: `replies:pr:${key}#${at}` } })
     event(age - HOUR - spread(0.1, 8) * HOUR, 'blocked.left', { text: `replies:pr:${key}`, data: { key: `replies:pr:${key}#${at}` } })
   }
@@ -489,7 +490,7 @@ for (let day = 0; day < 30; day += 1)
     const what = { investigate: 'Investigate a bug', 'check-demo': 'Check a fix on demo', scan: 'Collect improvement requests from Slack', fix: 'Open a draft fix PR', move: 'Move a ticket to Ready for QA' }[action]
     if (chance(0.6)) event(age, 'autopilot.run', { ticket: id, text: `Autopilot started: ${what}`, data: { project: id, action, key: `${action}:${day}`, run: `job:${uuid(`${id} ${day}`)}`, counts: action !== 'move', subject: null } })
     else event(age, chance(0.9) ? 'proposal.accepted' : 'proposal.dismissed', { by: 'you', ticket: id, text: `You said ${chance(0.9) ? 'yes' : 'no'}: ${what}`, data: { project: id, action, count: 1 } })
-    event(age - 20 * MIN, 'run.finished', { text: 'job finished', ticket: id, data: { key: `job:${uuid(`${id} ${day}`)}`, kind: `job:${action === 'check-demo' ? 'verify' : action}`, status: 'done', host: project.machine, session: uuid(`${id} ${day}`), ms: between(2, 25) * MIN, tools: between(5, 90), cost: Number(spread(0.05, 0.9).toFixed(2)), context: between(30, 300) * 1000 } })
+    event(age - 20 * MIN, 'run.finished', { text: 'job finished', ticket: id, data: { key: `job:${uuid(`${id} ${day}`)}`, kind: `job:${action === 'check-demo' ? 'verify' : action}`, status: 'done', host: project.machine, session: uuid(`${id} ${day}`), ms: between(2, 25) * MIN, tools: between(5, 90), ...costOf(spread(0.05, 0.9)), context: between(30, 300) * 1000 } })
   }
 for (let day = 0; day < 12; day += 1) event((day + 0.4) * DAY, 'fold.audit', { by: 'you', pr: `${REPO}#${pick(mine).number}`, text: 'You checked a folded step: it was mechanical', data: { kind: 'rename', hidLogic: false, step: 'helpers.go' } })
 for (const { title, createdAt } of work.filter((entry) => entry.kind === 'alert')) event(now - Date.parse(createdAt) - 10 * MIN, 'job.done', { by: 'you', text: `Investigated: ${title}`, data: { kind: 'investigate' } })

@@ -26,7 +26,6 @@ import { useFavorites } from '../../hub/useFavorites'
 import { favoriteKey } from '../../hub/favorites'
 import { personName } from '../handOver'
 import { AutopilotHead } from '../AutopilotHead'
-import { FeatureCheckAsk } from '../FeatureCheckAsk'
 import { DemoCheckAdvice, demoCheckLabel, DemoCheckSheet } from './DemoCheck'
 import { Audits, Cards } from './Cards'
 import { Chat, type ItemChat } from './Chat'
@@ -526,7 +525,6 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
         )}
         {menu}
       </header>
-      {isProject && owner && item.kind === 'feature' && <FeatureCheckAsk project={owner} />}
       {item.demoCheck && item.stage !== 'close' && item.stage !== 'done' && <DemoCheckAdvice item={item.id} check={item.demoCheck} done={refresh} />}
       <Track steps={item.track} />
       <NextLine

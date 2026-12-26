@@ -1,3 +1,4 @@
+import type { PluginState, WalkthroughKind } from './review/walkthroughKind'
 import type { BtwEntry, BtwTarget } from './lib/btw'
 import type { Wait } from './hub/waits'
 import type { StepView } from './hub/agentSteps'
@@ -145,8 +146,6 @@ export interface VmStatus {
   checkedAt: string
 }
 
-export const fetchVmStatus = (fresh: boolean) => request<VmStatus>(`/api/vm/status${fresh ? '?fresh=1' : ''}`)
-
 export const fetchOrderLog = () => request<{ entries: OrderEntry[] }>('/api/order-log')
 
 export const saveOrderEntry = (entry: Partial<OrderEntry> & { id: string }) =>
@@ -235,10 +234,6 @@ export const stopWait = (ticket: string) => request<WaitsView>('/api/waits/stop'
 export const waitAgainFor = (ticket: string, days: number) => request<WaitsView>('/api/waits/again', { method: 'POST', ...json({ ticket, days }) })
 export const pingSupport = (ticket: string, text: string) => request<WaitsView>('/api/waits/ping', { method: 'POST', ...json({ ticket, text }) })
 export const checkWaitsNow = () => request<WaitsView>('/api/waits/check', { method: 'POST' })
-
-export const fetchDevtestMailbox = () => request<{ user: string; saved: boolean }>('/api/devtest-mailbox')
-
-export const saveDevtestMailbox = (change: { user?: string; appPassword?: string; clear?: boolean }) => request<{ user: string; saved: boolean }>('/api/devtest-mailbox', { method: 'PUT', ...json(change) })
 
 export const fetchQaCreators = () => request<QaSettings>('/api/qa-creators')
 
@@ -341,16 +336,25 @@ export interface ExplainView {
   failure: string | null
 }
 
-export const fetchExplain = (ref: string) => request<ExplainView>(withRef('/explain', ref))
+const ofKind = (path: string, ref: string, kind: WalkthroughKind) => `${withRef(path, ref)}&kind=${kind}`
 
-export const runExplain = (ref: string, run: { worktree: string; headSha: string; baseRef: string; title: string }) =>
-  request<ExplainView>(withRef('/explain/run', ref), { method: 'POST', ...json(run) })
+export const fetchExplain = (ref: string, kind: WalkthroughKind) => request<ExplainView>(ofKind('/explain', ref, kind))
 
-export const stopExplain = (ref: string) => request<ExplainView>(withRef('/explain/stop', ref), { method: 'POST', ...json({}) })
+export interface EvidencePlugin {
+  machine: string
+  state: PluginState
+}
 
-export const explainEventsUrl = (ref: string) => withRef('/explain/events', ref)
+export const fetchEvidencePlugin = (ref: string) => request<EvidencePlugin>(withRef('/explain/plugin', ref))
 
-export const explainPageUrl = (ref: string, version: string) => `${withRef('/explain/page', ref)}&v=${encodeURIComponent(version)}`
+export const runExplain = (ref: string, kind: WalkthroughKind, run: { worktree: string; headSha: string; baseRef: string; title: string; install: boolean }) =>
+  request<ExplainView>(ofKind('/explain/run', ref, kind), { method: 'POST', ...json(run) })
+
+export const stopExplain = (ref: string, kind: WalkthroughKind) => request<ExplainView>(ofKind('/explain/stop', ref, kind), { method: 'POST', ...json({}) })
+
+export const explainEventsUrl = (ref: string, kind: WalkthroughKind) => ofKind('/explain/events', ref, kind)
+
+export const explainPageUrl = (ref: string, kind: WalkthroughKind, version: string) => `${ofKind('/explain/page', ref, kind)}&v=${encodeURIComponent(version)}`
 
 export interface WorktreeState {
   busy: boolean

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
-import { isPaused, limitToday, noteRun } from './autopilot.ts'
+import { isPaused, noteRun } from './autopilot.ts'
 import { projectSwitch } from './automation.ts'
 import { CLAUDE_MODEL, currentRun, type OnFinish, REMOTE_PATH, startRun, stopRun } from './claude.ts'
 import { events } from './events.ts'
@@ -146,11 +146,7 @@ const start = async (pr: Pick<HubPr, 'repo' | 'number' | 'title' | 'baseRef' | '
   tell(ref)
 }
 
-const stoppedBy = async (): Promise<string | null> => {
-  if (await isPaused()) return 'Autopilot is paused'
-  const reached = await limitToday()
-  return reached === 'cap' ? 'the daily cap of Autopilot runs is reached' : reached === 'budget' ? 'the Autopilot budget of today is used up' : null
-}
+const stoppedBy = async (): Promise<string | null> => ((await isPaused()) ? 'Autopilot is paused' : null)
 
 const pass = async (): Promise<void> => {
   const hub = await loadHub(false)

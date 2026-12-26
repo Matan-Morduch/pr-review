@@ -14,11 +14,11 @@ const tell = (said: string, work: () => Promise<unknown>) => async () => {
 }
 
 const SECTIONS: [string, string, string][] = [
-  ['general', 'General', 'autopilot daily limits runs budget dollars work hours notifications mac menu bar bugs without a feature'],
+  ['general', 'General', 'autopilot work hours messages qa notifications mac menu bar bugs without a feature'],
   ['projects', 'Projects', 'slack channel fullstack area archive'],
   ['review', 'Review', 'fold never skip rules imports builders types'],
-  ['inbox', 'Inbox', 'muted quiet hours'],
-  ['integrations', 'Integrations', 'linear key mailbox qa'],
+  ['inbox', 'Inbox', 'muted'],
+  ['integrations', 'Integrations', 'linear key'],
   ['machines', 'Machines', 'ssh investigations load'],
   ['keyboard', 'Keyboard', 'shortcuts keys'],
   ['device', 'This device', 'text size comment width'],

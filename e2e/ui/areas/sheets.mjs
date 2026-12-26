@@ -59,8 +59,7 @@ const sheets = [
   { name: 'sheet-later', page: 'inbox', act: press('Show later') },
   { name: 'sheet-away', page: 'inbox', act: press(/^See all/) },
   { name: 'sheet-run-answer', page: 'activity-now', act: openRun },
-  { name: 'sheet-limits', page: 'settings-general', act: press(/^Change/) },
-  { name: 'sheet-quiet', page: 'settings-inbox', act: press('Change') },
+  { name: 'sheet-hours', page: 'settings-general', act: press(/^Change/) },
   { name: 'sheet-reorder', page: 'pr-open', act: press(/^Reorder…/) },
 ].map((state) => ({ checks: inSheet, ...state }))
 

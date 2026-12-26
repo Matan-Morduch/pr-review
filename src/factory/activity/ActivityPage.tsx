@@ -33,7 +33,7 @@ export const ActivityPage = ({ view: asked }: { view: string }) => {
   const open = new URLSearchParams(window.location.search).get('run')
   const runs = data?.runs ?? []
   const groups = groupRuns(runs)
-  const { limits, today } = autopilot.data ?? {}
+  const { today } = autopilot.data ?? {}
   const ci = ciStat(data?.ci ?? null)
   const views = VIEWS.filter((name) => name !== 'waiting' || sends.data || view === 'waiting')
   return (
@@ -43,8 +43,8 @@ export const ActivityPage = ({ view: asked }: { view: string }) => {
         items={[
           { label: 'Running', value: data ? String(groups.now.length) : '…' },
           { label: 'Queued', value: data ? String(groups.queued.length) : '…' },
-          { label: limits && limits.runsPerDay !== null ? `Autopilot runs · of ${limits.runsPerDay}` : 'Autopilot runs today', value: today ? String(today.runs) : data ? String(data.today.byItself) : '…' },
-          { label: limits && limits.budgetPerDay !== null ? `Cost · of $${limits.budgetPerDay}` : 'Cost today', value: today ? moneyText(today.cost) : data ? moneyText(data.today.cost) : '…' },
+          { label: 'Autopilot runs today', value: today ? String(today.runs) : data ? String(data.today.byItself) : '…' },
+          { label: 'Cost today', value: today ? moneyText(today.cost) : data ? moneyText(data.today.cost) : '…' },
           ...(ci ? [ci] : []),
         ]}
       />

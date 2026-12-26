@@ -18,6 +18,7 @@ const PR_RUN: Record<string, string> = {
   review: 'Working through your review',
   order: 'Ordering the review',
   explain: 'Explaining a change',
+  evidence: 'Reading what the tests show',
   ask: 'Answering a question on a line',
   reply: 'Answering a comment',
   restack: 'Restacking',

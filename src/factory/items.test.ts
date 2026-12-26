@@ -251,16 +251,19 @@ describe('verify and close', () => {
     expect(found.next).toMatchObject({ text: 'Next: you, finish the review of S2 #2 · blocks 1', sub: expect.stringContaining('+1 more for you') })
   })
 
-  test('a finished parent ticket is finished, and an open bug brings it back to Verify', () => {
+  test('a finished parent ticket is finished, and a bug found after you closed it does not open it', () => {
     const done = { ...project([merged(1, 500)]), tickets: [ticket('AB-1', { stateType: 'completed', state: 'Done' })] }
     expect(item({ projects: [done] })).toMatchObject({ stage: 'done', group: 'finished', next: { text: 'Closed', sub: 'AB-1 is Done' } })
-    const reopened = { ...done, tickets: [...done.tickets, ticket('AB-9', { bug: true, state: 'Todo', stateType: 'unstarted' })] }
-    const found = item({ projects: [reopened], marks: { archived: { 'feature:AB-1': ago(70) }, holds: {}, handed: {}, ticks: {}, outcomes: {} }, automation: { 'AB-1': facts() } })
-    expect(found).toMatchObject({ stage: 'verify', group: 'active' })
-    expect(found.next.sub).toContain('reopened by a new bug')
-    const since = (createdAt: string) => item({ projects: [{ ...reopened, tickets: reopened.tickets.map((entry) => ({ ...entry, createdAt })) }], marks: { archived: { 'feature:AB-1': ago(70) }, holds: {}, handed: {}, ticks: {}, outcomes: {} }, automation: { 'AB-1': facts() } })
-    expect(since(ago(60)).next.sub).toContain('reopened by a new bug')
-    expect(since(ago(90))).toMatchObject({ group: 'archived', next: { text: 'Closed' } })
+    const withBug = (createdAt: string | null, completedAt: string | null, over: Partial<HubProject> = {}) => ({ ...done, tickets: [ticket('AB-1', { stateType: 'completed', state: 'Done', completedAt }), ticket('AB-9', { bug: true, state: 'Todo', stateType: 'unstarted', createdAt })], ...over })
+    const archived = { archived: { 'feature:AB-1': ago(70) }, holds: {}, handed: {}, ticks: {}, outcomes: {} }
+    for (const createdAt of [null, ago(60), ago(90)]) expect(item({ projects: [withBug(createdAt, ago(70))], marks: archived, automation: { 'AB-1': facts() } })).toMatchObject({ group: 'archived', next: { text: 'Closed' } })
+    const group = (project: HubProject) => item({ projects: [project], automation: { 'AB-1': facts() } }).group
+    expect(group(withBug(ago(60), ago(70)))).toBe('finished')
+    // Open when the ticket was finished: the feature never was over. Without the times it stays as it was.
+    expect(group(withBug(ago(90), ago(70)))).toBe('active')
+    expect(group(withBug(ago(60), null))).toBe('active')
+    // You chose Reopen.
+    expect(group(withBug(ago(60), ago(70), { reopened: true }))).toBe('active')
   })
 
   test('archived is one group, and a hold quiets the item', () => {
@@ -360,7 +363,7 @@ test('a build that may not go on says why', () => {
   const launch = { mode: 'herdr' as const, parallel: 2, started: ['S1'], at: ago(1) }
   const over = { work: [work({ slices, launch, guided: true, buildMarks: { S1: { state: 'done' as const, pr: 1, note: '' } } })], projects: [project([pr(1, { title: 'S1 Model [AB-1]', status: 'waiting' })])] }
   expect(item(over).next).toMatchObject({ who: 'app', sub: expect.stringContaining('1 ready to start') })
-  expect(item({ ...over, halted: 'budget' }).next).toMatchObject({ who: 'you', sub: "Today's budget is reached, so no new slice starts" })
+  expect(item({ ...over, halted: 'paused' }).next).toMatchObject({ who: 'you', sub: 'Autopilot is paused, so no new slice starts' })
 })
 
 test('a build from before the app went on by itself waits for your click, and says so', () => {
@@ -787,10 +790,10 @@ describe('a build says truthfully why a slice waits', () => {
     expect(found.next.text).not.toContain('restart S8')
   })
 
-  test("a stop by Autopilot's daily limit shows on the ready slices and the Next card, even while others build", () => {
-    const found = item({ work: [build({ launch: { mode: 'herdr', parallel: 5, started: ['S1', 'S2', 'S6'], at } })], projects: [project([s1])], halted: 'budget' })
-    expect(rowOf(found, 'S8')?.detail).toBe("ready · waits: today's Autopilot budget is used")
-    expect(found.next).toMatchObject({ who: 'you', text: expect.stringContaining('let the build go on'), sub: "Today's budget is reached, so no new slice starts" })
+  test("a paused Autopilot shows on the ready slices and the Next card, even while others build", () => {
+    const found = item({ work: [build({ launch: { mode: 'herdr', parallel: 5, started: ['S1', 'S2', 'S6'], at } })], projects: [project([s1])], halted: 'paused' })
+    expect(rowOf(found, 'S8')?.detail).toBe('ready · waits: Autopilot is paused')
+    expect(found.next).toMatchObject({ who: 'you', text: expect.stringContaining('let the build go on'), sub: 'Autopilot is paused, so no new slice starts' })
   })
 
   test('a ready slice with a free slot says it starts within minutes', () => {

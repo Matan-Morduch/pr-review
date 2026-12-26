@@ -3,12 +3,11 @@ import type { MutedSubject } from '../inboxTypes'
 import { call, useResource } from '../shell/api'
 import { itemLink } from '../shell/routes'
 import { Btn, Empty, Group, Label, Loading, Row, Trouble } from '../ui/kit'
-import type { SharedSettings } from './model'
-import { QuietRow, saveOr } from './parts'
+import { saveOr } from './parts'
 
 const shortId = (item: string) => item.replace(/^(feature|bug|pr|work):/, '')
 
-export const InboxSection = ({ values }: { values: SharedSettings }) => {
+export const InboxSection = () => {
   const { data, error, reload } = useResource<{ muted: MutedSubject[] }>('/settings/muted')
   const unmute = (item: string) => saveOr(call(`/settings/muted?item=${encodeURIComponent(item)}`, undefined, 'DELETE').then(reload))
   return (
@@ -34,10 +33,6 @@ export const InboxSection = ({ values }: { values: SharedSettings }) => {
           ))}
         </Group>
       )}
-      <Label>Notifications</Label>
-      <Group>
-        <QuietRow values={values} />
-      </Group>
     </>
   )
 }

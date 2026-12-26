@@ -12,5 +12,5 @@ it('finds what the old pages had a button for', () => {
   expect(found('linear key')).toContain('Settings › Integrations')
   expect(found('shortcuts')).toEqual(['Settings › Keyboard'])
   expect(found('pause all')).toEqual([])
-  for (const words of ['autopilot', 'work hours', 'budget', 'daily limits', 'menu bar']) expect(found(words)).toContain('Settings › General')
+  for (const words of ['autopilot', 'work hours', 'menu bar']) expect(found(words)).toContain('Settings › General')
 })

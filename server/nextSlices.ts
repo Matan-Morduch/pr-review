@@ -1,7 +1,7 @@
 import { freeSlots, startableSlices } from '../src/factory/itemWork.ts'
 import { titleOf, type WorkItem } from '../src/work/work.ts'
 import { STANDALONE } from '../src/factory/autopilotWork.ts'
-import { levelOfBuild, limitToday, noteRun, unlessPaused } from './autopilot.ts'
+import { levelOfBuild, noteRun, unlessPaused } from './autopilot.ts'
 import { machineRoom } from './machines.ts'
 import { HttpError } from './store.ts'
 import { registerTimer } from './timers.ts'
@@ -13,18 +13,16 @@ const BUILDS_PER_TICK = 2
 export interface NextSlicesDeps {
   items: () => Promise<(WorkItem & { running: boolean })[]>
   start: (id: string, slices: string[]) => Promise<unknown>
-  mayStart: () => Promise<boolean>
   // The row "Start the next slices" of the build's Autopilot table is By itself.
   byItself: (item: WorkItem) => Promise<boolean>
   // How many more sessions the machines have room for now.
   room: () => Promise<number>
   noRoom: (id: string) => Promise<unknown>
-  // Counts towards the daily cap and the budget.
   started: (item: WorkItem) => Promise<unknown>
   clock: () => number
 }
 
-export const createNextSlices = ({ items, start, mayStart, byItself, room, noRoom, started, clock }: NextSlicesDeps) => {
+export const createNextSlices = ({ items, start, byItself, room, noRoom, started, clock }: NextSlicesDeps) => {
   // Each try is a whole run of the lead, so a failed one is not asked for again right away.
   const tried = new Map<string, { slices: string; at: number }>()
   return async (): Promise<void> => {
@@ -35,7 +33,7 @@ export const createNextSlices = ({ items, start, mayStart, byItself, room, noRoo
     })
     const ready: typeof waiting = []
     for (const build of waiting) if (await byItself(build.item)) ready.push(build)
-    if (ready.length === 0 || !(await mayStart())) return
+    if (ready.length === 0) return
     let left = await room()
     let builds = 0
     for (const { item, id, slices } of ready) {
@@ -90,7 +88,6 @@ registerTimer({
     createNextSlices({
       items: async () => (await listWork()).items,
       start: startSlices,
-      mayStart: async () => (await limitToday()) === null,
       byItself: async (item) => (await levelOfBuild(item.ticket)) === 'self',
       room: machineRoom,
       noRoom: (id) => change(id, (current) => (current.launch && !current.launch.noRoom ? { ...current, launch: { ...current.launch, noRoom: true } } : current)),

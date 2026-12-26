@@ -1,12 +1,12 @@
 import { type ComponentType, type ReactNode, useEffect, useRef } from 'react'
 import { canGoBack } from '../../lib/pageHistory'
 import { useSharedSettings } from '../../lib/settings'
-import { START_QUIET_HOURS } from '../quietHours'
 import { go } from '../shell/Shell'
 import { placeLink } from '../shell/routes'
 import { Btn, Loading, Problem, Title, Trouble } from '../ui/kit'
 import { Device } from './Device'
 import { General } from './General'
+import { HowToUse } from './HowToUse'
 import { InboxSection } from './InboxSection'
 import { Integrations } from './Integrations'
 import { Keyboard } from './Keyboard'
@@ -25,6 +25,7 @@ const SECTIONS: { id: string; name: string; page: ComponentType<{ values: Shared
   { id: 'machines', name: 'Machines', page: Machines },
   { id: 'keyboard', name: 'Keyboard', page: Keyboard },
   { id: 'device', name: 'This device', page: Device, own: true },
+  { id: 'how-to-use', name: 'How to use', page: HowToUse },
 ]
 
 // Asked once per browser: the shortcuts and clicks here are not the ones the server has.
@@ -50,7 +51,7 @@ export const SettingsPage = ({ section }: { section: string }) => {
   const current = SECTIONS.find((one) => one.id === section) ?? SECTIONS[0]
   const { link, importMine } = shared
   useEffect(() => {
-    if (link === 'import') void importMine({ quietHours: { ...START_QUIET_HOURS, zone: Intl.DateTimeFormat().resolvedOptions().timeZone } })
+    if (link === 'import') void importMine()
   }, [link, importMine])
   const nav = useRef<HTMLElement>(null)
   // On a phone the sections are one line that scrolls sideways: the open one is in sight.

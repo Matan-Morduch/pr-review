@@ -3,13 +3,13 @@ import path from 'node:path'
 import { actingAs } from './actor.ts'
 import { automationState, onBugsPolled, pollProject, projectSwitch, setSwitch } from './automation.ts'
 import { startSlices } from './nextSlices.ts'
+import { prepareNow, preparesOf } from './prepareNext.ts'
 import { restackBusy, startStackUpdate } from './restack.ts'
 import { restackCandidates } from '../src/factory/restackWork.ts'
 import { slicesAsk, buildProjectOf } from '../src/factory/nextSlicesAsk.ts'
-import { askAgain, type AutopilotStore, trackedTickets, changeAutopilot, changedPolicy, cleanHours, cleanLimits, dropToAsk, isPaused, limitNews, missedNow, noteRun, policyOfProject, readAutopilot, saveSetup, setAlways, todaysCount } from './autopilot.ts'
-import { unanswered } from '../src/factory/autopilotSetup.ts'
+import { askAgain, type AutopilotStore, trackedTickets, changeAutopilot, changedPolicy, cleanHours, dropToAsk, isPaused, missedNow, noteRun, policyOfProject, readAutopilot, saveSetup, setAlways, todaysCount } from './autopilot.ts'
 import { events } from './events.ts'
-import { loadHub, postTicketComment, readProjects, setTicketState } from './hub.ts'
+import { loadHub, postTicketComment, qaPeople, readProjects, setTicketState } from './hub.ts'
 import { addJob, allJobs, changeResult, onAutopilot, pump } from './jobs.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { registerTimer } from './timers.ts'
@@ -25,7 +25,7 @@ import { featureLeftAlone, wholeFeatureDone } from '../src/factory/itemFeature.t
 import { featureDoneUnlessSkipped } from '../src/factory/featureCheck.ts'
 import { readMarks } from './items.ts'
 import { activeWaits } from './waits.ts'
-import { budgetFact, proposalFacts } from '../src/factory/inboxAutopilot.ts'
+import { proposalFacts } from '../src/factory/inboxAutopilot.ts'
 import type { InboxFacts } from '../src/factory/inboxTypes.ts'
 import { type ActsDone, isWaiting, type Proposal, proposalCards, reconcileProposals, withAct } from '../src/factory/proposals.ts'
 import { askAgainRequest, canAlways } from '../src/factory/alwaysDo.ts'
@@ -95,7 +95,7 @@ const restacks = async (project: string, policy: Policy): Promise<Candidate[]> =
   return restackCandidates(found, policy, { busy: restackBusy(found), tried })
 }
 
-const candidatesFor = async (project: string, policy: Policy): Promise<Candidate[]> => [...(await workCandidatesFor(project, policy)), ...(await slicesAsks(project, policy)), ...(await restacks(project, policy))]
+const candidatesFor = async (project: string, policy: Policy): Promise<Candidate[]> => [...(await workCandidatesFor(project, policy)), ...(await slicesAsks(project, policy)), ...(await restacks(project, policy)), ...(project === STANDALONE ? [] : await preparesOf(project, policy))]
 
 const workCandidatesFor = async (project: string, policy: Policy): Promise<Candidate[]> => {
   if (project === STANDALONE) return policy.on ? alertCandidates() : []
@@ -103,7 +103,7 @@ const workCandidatesFor = async (project: string, policy: Policy): Promise<Candi
   return candidatesOf({ project, bugs, rollouts, holds, holdsEnded, fullstack: settings.fullstack, jobs: jobs.filter((job) => job.ticket === project), watching: policy.on && policy.levels['check-demo'] === 'self', now: Date.now(), featureDone, featureCheckElsewhere: featureCheckBusy(jobs, project) })
 }
 
-const contextOf = async (store: AutopilotStore, policy: Policy, since: string | null) => ({ policy, since, paused: store.paused !== null, today: await todaysCount(), limits: store.limits })
+const contextOf = (store: AutopilotStore, policy: Policy, since: string | null) => ({ policy, since, paused: store.paused !== null })
 
 const answered = (project: string, proposals: Proposal[], queue: SendItem[]) =>
   new Set([...proposals.filter((entry) => entry.project === project && (entry.state === 'accepted' || entry.state === 'dismissed')), ...queue.filter((entry) => entry.project === project && entry.state !== 'gone')].map((entry) => entry.key))
@@ -145,6 +145,11 @@ const doIt = async (candidate: Pick<Candidate, 'doing' | 'project' | 'action' | 
     await ran(`restack:${started.ref}`)
     return
   }
+  if (doing.type === 'prepare') {
+    const run = await prepareNow(doing)
+    if (run) await ran(run)
+    return
+  }
   if (doing.type === 'slices') {
     await startSlices(doing.work, doing.slices, by)
     await ran(runKey(doing.work, false))
@@ -159,8 +164,6 @@ const enqueue = async (candidate: Candidate): Promise<void> => {
   await saveQueue([...(await readQueue()), item])
   events.note({ type: 'send.queued', by: 'app', ticket: candidate.project, text: `Waiting to send: ${candidate.title}`, data: { project: candidate.project, action: candidate.action, key: candidate.key } })
 }
-
-const stoppedByLimit = new Map<string, number>()
 
 // The next pass tries again, so the same failure is told once a day and not every minute.
 const noteFailure = async ({ title, project, action, key }: Candidate, error: unknown): Promise<void> => {
@@ -179,7 +182,7 @@ const pass = async (project: string): Promise<void> => {
     await saveQueue(queue.map((item) => (item.project === project && item.state === 'waiting' && !wanted.has(item.key) ? { ...item, state: 'gone', settledAt: now() } : item)))
   const before = await readProposals()
   const done = answered(project, before.proposals, await readQueue())
-  const plan = planOf(all.filter((candidate) => !done.has(candidate.key)), await contextOf(store, policy, since))
+  const plan = planOf(all.filter((candidate) => !done.has(candidate.key)), contextOf(store, policy, since))
   const after = reconcileProposals(before.proposals, project, plan.propose, now(), randomUUID)
   if (after.opened.length + after.gone.length > 0 || JSON.stringify(after.proposals) !== JSON.stringify(before.proposals)) await writeJson(PROPOSALS_FILE, { ...before, proposals: after.proposals })
   for (const proposal of after.opened) events.note({ type: 'proposal.opened', by: 'app', ticket: project, text: `Autopilot asks: ${proposal.title}`, data: { project, action: proposal.action, key: proposal.key } })
@@ -187,8 +190,6 @@ const pass = async (project: string): Promise<void> => {
     const waits = !candidate.clicked && candidate.action !== 'ticket-fix' && waitsToSend(candidate) !== null
     await (waits ? enqueue(candidate) : doIt(candidate, 'app')).catch((error: unknown) => noteFailure(candidate, error))
   }
-  stoppedByLimit.set(project, plan.skip.filter(({ why }) => why === 'cap' || why === 'budget').length)
-  await limitNews()
 }
 
 export const passNow = (project: string): Promise<void> => inTurn(() => actingAs('app', () => pass(project)))
@@ -236,9 +237,9 @@ const drain = async (): Promise<void> => {
     if (!isDue(item, store.workHours, Date.now())) continue
     const { policy } = await policyFor(item.project, store)
     const candidate = (await candidatesFor(item.project, policy)).find((found) => found.key === item.key)
-    const plan = candidate ? planOf([candidate], await contextOf(store, policy, null)) : null
+    const plan = candidate ? planOf([candidate], contextOf(store, policy, null)) : null
     const settle = async (state: SendItem['state']) => saveQueue((await readQueue()).map((entry) => (entry.id === item.id ? { ...entry, state, settledAt: now() } : entry)))
-    if (plan?.skip.some(({ why }) => why === 'paused' || why === 'cap' || why === 'budget')) continue
+    if (plan?.skip.some(({ why }) => why === 'paused')) continue
     if (!candidate || plan?.run.length !== 1) {
       await settle('gone')
       continue
@@ -274,7 +275,7 @@ const previewFor = async (project: string, policy: Policy): Promise<string> => {
   const { proposals } = await readProposals()
   const done = answered(project, proposals, await readQueue())
   const candidates = (await candidatesFor(project, policy)).filter((candidate) => !done.has(candidate.key))
-  const plan = planOf(candidates, await contextOf(store, policy, null))
+  const plan = planOf(candidates, contextOf(store, policy, null))
   // What you are asked already is not news.
   const asked = new Set(proposals.filter((proposal) => proposal.state === 'open').map((proposal) => proposal.key))
   return previewText({ ...plan, propose: plan.propose.filter((candidate) => !asked.has(candidate.key)) })
@@ -282,20 +283,19 @@ const previewFor = async (project: string, policy: Policy): Promise<string> => {
 
 export const autopilotStatus = async (project: string | null) => {
   const store = await readAutopilot()
-  const [today, limit, { proposals }, queue] = await Promise.all([todaysCount(), limitNews(), readProposals(), readQueue()])
+  const [today, { proposals }, queue] = await Promise.all([todaysCount(), readProposals(), readQueue()])
   const { policy } = project ? await policyFor(project, store) : { policy: null }
   return {
     paused: store.paused,
-    limit,
     today,
-    limits: store.limits,
     workHours: store.workHours,
     onForNew: store.onForNew,
+    qaPeople: await qaPeople(),
     standalone: { on: store.standalone.on, levels: store.standalone.levels, header: headerText(store.standalone) },
     usual: store.usual ?? {},
     missed: missedNow(),
     waiting: { proposals: proposals.filter((proposal) => isWaiting(proposal, now())).length, toSend: queue.filter((item) => item.state === 'waiting').length },
-    project: project && policy ? { ticket: project, ...policy, header: headerText(policy), dropped: policyOfProject(store, project).dropped ?? {}, unanswered: unanswered(policyOfProject(store, project)), records: await recordsOf(project, policy.levels) } : null,
+    project: project && policy ? { ticket: project, ...policy, header: headerText(policy), dropped: policyOfProject(store, project).dropped ?? {}, records: await recordsOf(project, policy.levels) } : null,
   }
 }
 
@@ -310,7 +310,6 @@ const saveAutopilot = async (body: Record<string, unknown>) => {
   const on = project && body.on !== undefined ? flag(body.on, true) : null
   await changeAutopilot((store) => ({
     ...store,
-    limits: cleanLimits(body.limits, store.limits),
     workHours: cleanHours(body.workHours, store.workHours),
     onForNew: flag(body.onForNew, store.onForNew),
     standalone: standalone ? { ...changedPolicy(store.standalone, standalone.levels ?? store.standalone.levels), on: flag(standalone.on, store.standalone.on) } : store.standalone,
@@ -427,9 +426,8 @@ const askAgainFor = async (body: Record<string, unknown>) => {
   return { text: `"${rowOf(action).name}" asks you first again. What already started goes on` }
 }
 
-export const autopilotFacts = async (): Promise<Pick<InboxFacts, 'proposals' | 'budget'>> => ({
+export const autopilotFacts = async (): Promise<Pick<InboxFacts, 'proposals'>> => ({
   proposals: proposalFacts((await listProposals(null)).cards),
-  budget: budgetFact(await limitNews(), [...stoppedByLimit.values()].reduce((sum, count) => sum + count, 0)),
 })
 
 export const listSendQueue = async () => {

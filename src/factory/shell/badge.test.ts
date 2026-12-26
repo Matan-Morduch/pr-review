@@ -17,7 +17,7 @@ describe('the count beside a project', () => {
   it('opens what a row would do by itself, and never sends its request from the sidebar', () => {
     const [fix] = badgeLines([row('c1', { rule: 'failed-check', primary: { label: 'Fix again (try 2 of 3)', kind: 'request', href: '?project=ANCR-1&ticket=ANCR-9', request: { method: 'POST', path: '/api/jobs' } } })], 'ANCR-1')
     expect(fix.open).toEqual({ label: 'Open', href: '?project=ANCR-1&ticket=ANCR-9' })
-    const [nowhere] = badgeLines([row('b1', { rule: 'budget', primary: { label: 'Raise', kind: 'request', request: { method: 'POST', path: '/api/budget' } } })], 'ANCR-1')
+    const [nowhere] = badgeLines([row('b1', { rule: 'timer', primary: { label: 'Try again', kind: 'request', request: { method: 'POST', path: '/api/try' } } })], 'ANCR-1')
     expect(nowhere.open).toEqual({ label: 'Show in the Inbox', href: INBOX })
   })
 

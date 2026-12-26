@@ -29,7 +29,8 @@ export const afterOrderRun = async (run: RunView, answer: string, mode: OrderMod
   const diffs = new Map(pr.files.map((file) => [file.path, parsePatch(file.patch ?? '')]))
   const viewed = Object.fromEntries(Object.entries(pr.viewed).map(([path, keys]) => [path, new Set(keys)]))
   const asked = await deps.orderEntry(run.id)
-  const auto = asked?.startedBy === 'server' && mode !== 'repair'
+  // A review prepared by itself replaces nothing, so there is nothing to undo.
+  const auto = asked?.startedBy === 'server' && mode !== 'repair' && asked.prepared !== true
   const applied = await deps.serialized(deps.reviewFile, async () => {
     const before = await stored(deps.reviewFile)
     if (before.handledRuns.includes(run.id)) return null

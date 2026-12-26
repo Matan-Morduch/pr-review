@@ -89,26 +89,16 @@ await scene('⌥↑ and ⌥↓ move a pinned item, and the focus stays on it', a
 await scene('Settings is one page with a section list', async () => {
   await page.getByRole('navigation', { name: 'Places' }).getByRole('link', { name: 'Settings' }).click()
   await see('Saved on the server, for every device')
-  await until('the sections', () => page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link').allInnerTexts(), ['General', 'Projects', 'Review', 'Inbox', 'Integrations', 'Machines', 'Keyboard', 'This device'])
+  await until('the sections', () => page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link').allInnerTexts(), ['General', 'Projects', 'Review', 'Inbox', 'Integrations', 'Machines', 'Keyboard', 'This device', 'How to use'])
   await until('the first device brought its settings', async () => (await api('/settings')).importedAt !== null, true)
 })
-await scene('Autopilot: new projects, limits and work hours', async () => {
+await scene('Autopilot: new projects and when messages may go out', async () => {
   await turn('Autopilot for new projects', false)
   await turn('Autopilot for new projects', true)
-  await see('No daily limit, for all projects')
-  await page.getByRole('button', { name: 'Change the daily limits' }).click()
-  await page.getByRole('switch', { name: 'Limit Autopilot per day' }).click()
-  await page.getByLabel('Runs a day').fill('50')
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await see('50 runs and $40 a day, for all projects')
-  await page.getByRole('button', { name: 'Change the daily limits' }).click()
-  await page.getByRole('switch', { name: 'Limit Autopilot per day' }).click()
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await see('No daily limit, for all projects')
-  await page.getByRole('button', { name: 'Change the work hours' }).click()
+  await page.getByRole('button', { name: 'Change when messages may go out' }).click()
   await page.getByRole('button', { name: 'Thu', exact: true }).click()
   await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await see(/Sun to Wed, 09:00 to 18:00/)
+  await see(/Sun to Wed. Claude keeps working at night/)
 })
 await scene('Bugs without a feature have their own policy', async () => {
   await page.getByRole('switch', { name: 'Autopilot for bugs without a feature' }).click()
@@ -119,14 +109,9 @@ await scene('Bugs without a feature have their own policy', async () => {
   await levels.locator('button[aria-pressed=true]', { hasText: 'Ask me' }).waitFor()
   expect('the saved level', (await api('/autopilot')).standalone.levels.investigate, 'ask')
 })
-await scene('Notifications: Mac menu bar and quiet hours', async () => {
+await scene('Notifications: Mac menu bar', async () => {
   await turn('Mac menu bar notifications', false)
   await turn('Mac menu bar notifications', true)
-  await page.getByRole('listitem').filter({ hasText: 'Quiet hours' }).getByRole('button', { name: 'Change' }).click()
-  await page.getByLabel('From', { exact: true }).fill('21:30')
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await see(/21:30 to 08:00/)
-  await until('the saved quiet hours', async () => (await values()).quietHours.from, '21:30')
 })
 await scene('The menu bar reads the same count as the Inbox, and starts without old news', async () => {
   const [inbox, bar] = [await api('/inbox'), await api('/notifications')]
@@ -134,8 +119,6 @@ await scene('The menu bar reads the same count as the Inbox, and starts without 
   expect('the first answer', bar.notice, null)
 })
 await scene('Something new that blocks you is told once, unless you look at it', async () => {
-  const settings = await api('/settings')
-  await api('/settings', { revision: settings.revision, values: { quietHours: { ...settings.values.quietHours, on: false } } }, 'PUT')
   const { until } = await api('/notifications')
   const file = path.join(process.env.E2E_SANDBOX, 'data', 'merge-queue.json')
   const queue = JSON.parse(readFileSync(file, 'utf8'))
@@ -172,9 +155,9 @@ await scene('Projects: edit one, archive one, Undo', async () => {
   await section('Projects')
   await page.getByRole('button', { name: 'Edit ANCR-5737' }).click()
   await page.getByLabel('Fullstack developer').fill('Dana Frontend')
-  await page.getByLabel('Slack channel').fill('#returns')
+  await page.getByLabel('Ask product in').fill('#returns')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await see(/Slack #returns · fullstack developer Dana Frontend/)
+  await see(/asks product in #returns · fullstack developer Dana Frontend/)
   await page.getByRole('button', { name: 'Archive ANCR-8052' }).click()
   await see(/^Archived Bulk create: pricing from history \(ANCR-8052\)/)
   await page.getByRole('button', { name: 'Put ANCR-8052 back' }).waitFor()
@@ -203,13 +186,8 @@ await scene('Review: what folds and what is skipped', async () => {
 await scene('Integrations never show a secret back', async () => {
   await section('Integrations')
   await see('connected')
-  await page.getByRole('button', { name: 'Set the dev test mailbox' }).click()
-  await page.getByLabel('Address').fill('agent@example.com')
-  await page.getByLabel('App password').fill('made-up-word')
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await see(/agent@example.com/)
-  await page.getByRole('button', { name: 'Change the dev test mailbox' }).click()
-  expect('the password box', await page.getByLabel('App password').inputValue(), '')
+  await page.getByRole('button', { name: 'Change the Linear key' }).click()
+  expect('the key box', await page.getByLabel('Personal API key').inputValue(), '')
   await page.getByRole('button', { name: 'Cancel' }).click()
 })
 await scene('Machines: load, add, remove', async () => {

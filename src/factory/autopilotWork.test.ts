@@ -11,7 +11,7 @@ const bug = (id: string, over: Partial<ProjectFacts['bugs'][number]> = {}) => ({
 const facts = (over: Partial<ProjectFacts> = {}): ProjectFacts => ({ project: 'ANCR-1', bugs: [], rollouts: [], holds: {}, holdsEnded: {}, fullstack: 'Dana', jobs: [], watching: true, now: NOW, ...over })
 const keys = (over: Partial<ProjectFacts>) => candidatesOf(facts(over)).map((candidate) => `${candidate.action} ${candidate.title}`)
 const sure = (area: string) => ({ result: { area, sure: true, summary: 'It rounds' } })
-const context = (levels: Partial<Record<ActionId, Level>> = {}, over = {}) => ({ policy: { on: true, levels: { ...newLevels(), ...levels } }, paused: false, today: { runs: 0, cost: 0 }, limits: { runsPerDay: 60, budgetPerDay: 40 }, ...over })
+const context = (levels: Partial<Record<ActionId, Level>> = {}, over = {}) => ({ policy: { on: true, levels: { ...newLevels(), ...levels } }, paused: false, ...over })
 const check = (pr: string, fixed: boolean | null, over: Partial<Job> = {}) => job('verify', `#${pr}`, { input: { bugs: 'ANCR-9', pr }, result: { fixed, detail: 'It still rounds up' }, ...over })
 
 describe('candidatesOf', () => {
@@ -87,12 +87,6 @@ describe('planOf', () => {
     expect(previewText(planOf(all, context()))).toBe('starts 3 investigations and proposes 1 fix now')
     expect(previewText(planOf(all, context({ fix: 'self' })))).toBe('starts 3 investigations and 1 fix now')
     expect(previewText(planOf([], context()))).toBe('starts nothing now')
-  })
-
-  it('stops at the cap inside one pass', () => {
-    const plan = planOf(all, context({}, { today: { runs: 58, cost: 0 } }))
-    expect(plan.run).toHaveLength(2)
-    expect(plan.skip.map((entry) => entry.why)).toEqual(['cap'])
   })
 
   it('leaves the follow-ups of old work alone for a project that just got its table', () => {

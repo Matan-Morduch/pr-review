@@ -43,7 +43,7 @@ import { type DragMode, type DrillClick, type DrillControl, FileDiff } from './c
 import { FileTree } from './components/FileTree'
 import { FindBar } from './components/FindBar'
 import { ExplainTab } from './components/ExplainTab'
-import { useExplain } from './review/useExplain'
+import { useWalkthrough } from './review/useWalkthrough'
 import { placeInQueue, QueueProvider, SideProvider } from './review/queue'
 import { ThreadActionsProvider } from './review/threadActions'
 import { type Verbs, VerbsProvider } from './review/verbs'
@@ -627,7 +627,7 @@ export const App = () => {
   const typesFirstRef = useRef(settings.typesFirst)
   typesFirstRef.current = settings.typesFirst
   const review = useReview({ data, parsed, viewedRef, reload: reloadCurrent, prFresh: !loading && !refreshing, stackedBranchesRef, typesFirstRef })
-  const explain = useExplain(data, tab === 'walkthrough')
+  const walkthrough = useWalkthrough(data, tab === 'walkthrough')
   const { sections, addComment } = review
   const offer = useMemo(() => offerOf(data?.pr.state), [data?.pr.state])
   const later = useMemo(() => changedLater(offer, sections, parsed), [offer, sections, parsed])
@@ -1296,8 +1296,8 @@ export const App = () => {
     if (!pushed) setToast({ id: Date.now(), message: `Claude finished cycle ${autoOrder.cycle} — no new commits` })
     if (!pushed) review.carryOrder()
   }, [autoOrder, data, loads, loading, refreshing, review.busy, review.replies.asks.length])
-  const { changesFocus, explainFocus, consoleFocus, focus, sideHidden } = fullScreenParts({ wanted: focusWanted, tab, onStep: section !== null, showsFiles, explainPage: explain.view?.page != null, claudeChat: claudeView === 'chat', sidebarCollapsed })
-  const canFocus = tab === 'changes' ? true : tab === 'walkthrough' ? explain.view?.page != null : tab === 'claude' && claudeView === 'chat'
+  const { changesFocus, explainFocus, consoleFocus, focus, sideHidden } = fullScreenParts({ wanted: focusWanted, tab, onStep: section !== null, showsFiles, explainPage: walkthrough.shown.view?.page != null, claudeChat: claudeView === 'chat', sidebarCollapsed })
+  const canFocus = tab === 'changes' ? true : tab === 'walkthrough' ? walkthrough.shown.view?.page != null : tab === 'claude' && claudeView === 'chat'
   useLineKeys(tab === 'changes')
   useTapLines(tab === 'changes')
   const toggleFocus = useCallback(() => {
@@ -1845,7 +1845,7 @@ export const App = () => {
               project={hub ? (hubProject?.ticket ?? null) : hubFailure ? null : undefined}
               open={sessionOpen}
               onOpen={setSessionOpen}
-              sideRun={explain.running ? 'writing the walkthrough' : null}
+              sideRun={walkthrough.running ? 'writing the walkthrough' : null}
             />
             <TrackPr prRef={prKey} />
             <DeployChip prRef={prKey} />
@@ -1859,12 +1859,12 @@ export const App = () => {
                   { value: 'changes', label: 'Changes' },
                   { value: 'claude', label: 'Claude' },
                   { value: 'github', label: 'GitHub' },
-                  { value: 'walkthrough', label: explain.news === 'ready' && tab !== 'walkthrough' ? 'Walkthrough · ready' : 'Walkthrough' },
+                  { value: 'walkthrough', label: walkthrough.news === 'ready' && tab !== 'walkthrough' ? 'Walkthrough · ready' : 'Walkthrough' },
                 ]}
                 value={tab}
                 onChange={(next) => switchTab(next)}
               />
-              {explain.running && <span className="sf-muted">Writing the walkthrough page…</span>}
+              {walkthrough.running && <span className="sf-muted">Writing the walkthrough page…</span>}
               {newAnswerList.length > 0 && (
                 <button type="button" className="sf-btn ghost pr-new-answers" onClick={goToNextAnswer} title="Opens the next question with an answer you have not seen">
                   <AnswerDot mark="new" />
@@ -1942,7 +1942,7 @@ export const App = () => {
               <OrderHistory entries={review.orderLog} pr={prKey} activeRunId={orderRunning ? (review.run?.id ?? null) : null} onStop={review.stop} onClose={review.closeOrder} />
             </div>
           )}
-          {tab === 'walkthrough' && <ExplainTab data={data} explain={explain} worktreePath={review.worktreePath} focus={explainFocus} onToggleFocus={toggleExplainFocus} />}
+          {tab === 'walkthrough' && <ExplainTab data={data} walkthrough={walkthrough} worktreePath={review.worktreePath} focus={explainFocus} onToggleFocus={toggleExplainFocus} />}
 
           {tab === 'claude' && claudeView === 'chat' && (
             <ConsoleTab review={review} pr={prKey} onBack={() => switchTab(beforeClaude.current)} focus={consoleFocus} onToggleFocus={toggleExplainFocus} />

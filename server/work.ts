@@ -1178,7 +1178,7 @@ const trackBuildPrs = async (ticket: string) => {
   }
 }
 
-export const adoptFixTicket = async (id: string): Promise<WorkView> => {
+const adoptFixTicket = async (id: string): Promise<WorkView> => {
   const item = await requireItem(requireId(id))
   const ticket = fixTicketOf(item)
   if (!ticket) throw new HttpError(409, 'No Linear ticket found for this fix')

@@ -112,10 +112,10 @@ export const createSettingsSync = (deps: SyncDeps) => {
   }
 
   // Never tried again on newer values: when another device was first, this one is asked instead.
-  const importNow = async (extra: Partial<SharedSettings>): Promise<void> => {
+  const importNow = async (): Promise<void> => {
     if (!server || link !== 'import') return
     try {
-      take(await deps.save(server.revision, { ...server.values, ...deps.mine(), ...extra }))
+      take(await deps.save(server.revision, { ...server.values, ...deps.mine() }))
       fail(null)
       publish()
     } catch (failure) {
@@ -129,7 +129,7 @@ export const createSettingsSync = (deps: SyncDeps) => {
     pull,
     change,
     useMine,
-    importMine: (extra: Partial<SharedSettings> = {}): Promise<void> => (importing ??= importNow(extra).finally(() => (importing = null))),
+    importMine: (): Promise<void> => (importing ??= importNow().finally(() => (importing = null))),
     keepServer: () => {
       linkNow()
       publish()
