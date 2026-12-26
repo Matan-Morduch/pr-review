@@ -57,12 +57,25 @@ await scene('Save does exactly that', async () => {
   await until('the fix PR', async () => (await jobs('fix')).some((job) => job.state === 'done' && job.by === 'app'))
 })
 
-await scene('Work hours, for all projects', async () => {
-  await see(/Messages leave Sun to Thu/, table)
-  await table.getByRole('button', { name: 'Change' }).click()
+await scene('When messages may go out, for all projects', async () => {
+  await see(/Sun to Thu. Claude keeps working at night/, table)
+  await table.getByRole('button', { name: 'Change when messages may go out' }).click()
   await page.getByRole('button', { name: 'Thu', exact: true }).click()
-  await page.getByRole('dialog', { name: 'Work hours' }).getByRole('button', { name: 'Save' }).click()
-  await see(/Messages leave Sun to Wed/, table)
+  await page.getByRole('dialog', { name: 'When may messages go out?' }).getByRole('button', { name: 'Save' }).click()
+  await see(/Sun to Wed. Claude keeps working at night/, table)
+})
+
+await scene('Whose bugs go to QA stands under the action that moves the tickets', async () => {
+  await table.getByRole('button', { name: 'Change whose bugs go to Ready for QA' }).click()
+  const people = page.getByRole('dialog', { name: 'Whose bugs go to Ready for QA?' })
+  const box = people.getByLabel('Find a Linear user')
+  await box.fill('a')
+  const first = people.getByRole('button', { name: /^\+ / }).first()
+  const name = (await first.innerText()).slice(2)
+  await first.click()
+  await people.getByRole('button', { name: `Remove ${name}` }).waitFor()
+  await people.getByRole('button', { name: 'Done' }).click()
+  await see(new RegExp(`Bugs opened by .*${name}.* go to Ready for QA. Others go to Done.`), table)
 })
 
 await scene('Ask me arrives in the Inbox as one click, batched: Create 3 tickets', async () => {

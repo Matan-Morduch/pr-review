@@ -15,7 +15,7 @@ const autopilot = async (page) => {
 }
 const at = (from, name, act, checks = sheet) => ({ name: `settings-${name}`, page: `settings-${from}`, act, checks })
 export const states = [
-  at('general', 'work-hours', click('Change the work hours')),
+  at('general', 'work-hours', click('Change when messages may go out')),
   at('review', 'never-fold', click('Edit the paths that never fold'), { edges: [{ of: '.sf-sheet > h2, .sf-sheet-body > *, .sf-rule' }] }),
   at('machines', 'add-machine', click('Add a machine')),
   at('projects', 'add-project', click('Add a project')),
@@ -30,6 +30,6 @@ export const states = [
   }, { edges: { of: '.sf-sheet .apt > *' }, buttons: { max: 2 } }),
   at('projects', 'autopilot-hours', async (page) => {
     await autopilot(page)
-    await page.locator('.sf-sheet .sf-next').getByRole('button', { name: 'Change' }).click()
+    await page.locator('.sf-sheet .sf-next').getByRole('button', { name: 'Change when messages may go out' }).click()
   }, { edges: { of: '.sf-overlay:last-of-type .sf-sheet > h2, .sf-overlay:last-of-type .sf-sheet-body > *' } }),
 ]
