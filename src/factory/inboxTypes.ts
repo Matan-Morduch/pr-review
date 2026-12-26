@@ -7,6 +7,7 @@ import type { OpenQuestion } from '../hub/openQuestions'
 import type { Wait } from '../hub/waits'
 import type { AlertEntry, WorkItem } from '../work/work'
 import type { Place, TicketFamily } from './projectOf'
+import type { ReopenAsk } from './reopen'
 import type { ReviewFact } from './reviewFact'
 import type { WatchedTimer } from './watchdog'
 
@@ -27,6 +28,7 @@ export type InboxRule =
   | 'changes-requested'
   | 'wait-over'
   | 'reopened'
+  | 'reopen-ask'
   | 'machine'
   | 'timer'
   | 'unreachable'
@@ -299,6 +301,9 @@ export interface InboxFacts {
   foldAudit?: FoldAuditFact | null
   ruleProposals?: readonly RuleProposalFact[]
   reopened?: readonly ReopenedFact[]
+  // Closed features on which something was found, and the bugs you left them closed for.
+  reopenAsks?: readonly ReopenAsk[]
+  ignoredBugs?: readonly string[]
   updatesStopped?: readonly UpdateStoppedFact[]
   failedRuns?: readonly PrRunFact[]
   preReview?: Readonly<Record<string, PreReviewFact>>
