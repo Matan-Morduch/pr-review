@@ -81,7 +81,7 @@ export const topicsOfFile = (relative: string): string[] => {
     return id && parts.length === 2 ? ['work', workTopic(id)] : []
   }
   const pr = PR_FILE.exec(name)
-  if (pr && (folder === '' || folder === 'explain')) return [prTopic({ repo: `${pr[1]}/${pr[2]}`, number: Number(pr[3]) }), ...(pr[4] && folder === '' ? ['reviews'] : [])]
+  if (pr && (folder === '' || folder === 'explain' || folder === 'evidence')) return [prTopic({ repo: `${pr[1]}/${pr[2]}`, number: Number(pr[3]) }), ...(pr[4] && folder === '' ? ['reviews'] : [])]
   if (folder !== '') return []
   const stem = name.replace(/\.jsonl?$/, '')
   if (stem === name || SILENT.has(stem)) return []

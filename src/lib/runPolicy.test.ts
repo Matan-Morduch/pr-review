@@ -12,7 +12,7 @@ import { AS_YOU, browserMayStart, denyRules, isKnownKind, isPushableBranch, perm
 import { deniedBy, watchDenied } from './runPolicyCheck'
 
 const TIERS: Record<string, Tier> = {
-  review: 'code', chat: 'code', restack: 'code', order: 'read', 'pre-review': 'read', 'pre-review-fix': 'code', 'rule-pr': 'code', btw: 'ask', explain: 'read', improve: 'read', rollout: 'read',
+  review: 'code', chat: 'code', restack: 'code', order: 'read', 'pre-review': 'read', 'pre-review-fix': 'code', 'rule-pr': 'code', btw: 'ask', explain: 'read', evidence: 'read', improve: 'read', rollout: 'read',
   'ask:12': 'ask', 'reply:12': 'ask', 'explain:s1:a/b.go': 'ask', 'fields:s1': 'ask',
   'work-alerts': 'read', 'waits-check': 'read', 'slack-channels': 'read', 'waits-ping': 'one-write', 'hand-over-dm': 'one-write',
   orchestrator: 'one-write', 'orchestrator-lead': 'code', 'merge-judge': 'read', 'merge-fix': 'code', 'merge-checks': 'code', 'herdr-session': 'code',
@@ -91,6 +91,12 @@ describe('runs that only read', () => {
     expect(denies('btw', 'Write', { file_path: '/home/m/x.md' })).toBe(true)
     expect(denies('explain', 'Write', { file_path: '/home/m/pr-review-explain/a.html' })).toBe(false)
     expect(denies('work:idea-decide', 'Write', { file_path: '~/.pr-review/work/w-1/files/idea.md' })).toBe(false)
+  })
+  it('a walkthrough page is never published, and the skill of the plugin can do its work', () => {
+    for (const kind of ['explain', 'evidence']) for (const tool of ['Artifact', 'mcp__claude-artifacts__publish_files', 'mcp__claude_ai_Artifacts__guide']) expect([kind, tool, denies(kind, tool)]).toEqual([kind, tool, true])
+    expect(denies('order', 'Artifact')).toBe(false)
+    expect(denies('evidence', 'Write', { file_path: '/home/m/pr-review-explain/a__b__1.tests/evidence.json' })).toBe(false)
+    for (const command of ['python3 -I /home/m/.claude/plugins/cache/x/skills/pr-test-evidence/scripts/pr-hunks https://github.com/a/b/pull/1 --out /home/m/pr-review-explain/a__b__1.tests', 'git -C /w show abc:go/a.go', 'git -C /w grep -n -e foo abc -- go', 'git fetch -q origin pull/1/head']) expect([command, bash('evidence', command)]).toEqual([command, false])
   })
   it('an alert investigation writes its assessment and adds only the eyes', () => {
     expect(denies('work:investigate', 'Write', { file_path: `${cwd}/.specify/bugs/x/assessment.md` })).toBe(false)

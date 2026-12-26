@@ -38,6 +38,7 @@ const RUN_LABEL: Record<string, string> = {
   review: 'Review',
   order: 'Review order',
   explain: 'Explanation',
+  evidence: 'Walkthrough from the tests',
   orchestrator: 'Orchestrator',
   improve: 'Feedback review',
   'work-alerts': 'Reading the alert channels',
