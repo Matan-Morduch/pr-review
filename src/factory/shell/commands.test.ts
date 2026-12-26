@@ -13,5 +13,5 @@ it('finds what the old pages had a button for', () => {
   expect(found('shortcuts')).toEqual(['Settings › Keys'])
   for (const words of ['autopilot', 'work hours']) expect(found(words)).toContain('Settings › Autopilot')
   expect(found('menu bar')).toEqual(['Settings › Mac menu bar'])
-  expect(found('pause all')).toEqual(['Pause Autopilot in all projects'])
+  expect(found('pause all')).toEqual([])
 })

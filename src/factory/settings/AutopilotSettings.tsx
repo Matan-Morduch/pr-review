@@ -19,9 +19,9 @@ export const AutopilotLevel = () => {
     <>
       <Label>How much may Autopilot do?</Label>
       <p className="sf-muted">
-        This is for all projects. New projects start with it{following > 0 ? `, and ${following === 1 ? '1 project follows' : `${following} projects follow`} it now` : ''}.
+        For new projects, and for every project that does not have its own choice below.{following > 0 ? ` ${following === 1 ? '1 project follows' : `${following} projects follow`} it now.` : ''}
       </p>
-      <AutopilotTable place={ALL} titled={false} onChanged={reload} />
+      <AutopilotTable place={ALL} onChanged={reload} />
     </>
   )
 }

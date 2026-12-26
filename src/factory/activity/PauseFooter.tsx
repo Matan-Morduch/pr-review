@@ -8,7 +8,7 @@ export interface AutopilotAnswer {
   today: { runs: number; cost: number }
 }
 
-// The sidebar and Activity show the same switch, so both read it here.
+// Activity says the same about Autopilot as the sidebar, which alone has the switch.
 export const useAutopilot = () => {
   const { data, reload } = useResource<AutopilotAnswer>('/autopilot', 30_000)
   const paused = data !== null && data.paused !== null

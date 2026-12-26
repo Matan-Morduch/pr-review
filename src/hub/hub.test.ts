@@ -432,7 +432,7 @@ describe('shortcuts', () => {
     expect(comboLabel(comboOf({}, 'findPrev'))).toBe('⇧⌘G')
     expect(comboLabel(null)).toBe('No shortcut')
     expect(worksWhileTyping(comboOf({}, 'fullScreen'))).toBe(false)
-    expect(worksWhileTyping(comboOf({}, 'fullScreenAlt'))).toBe(true)
+    expect(worksWhileTyping(comboOf({}, 'stepBack'))).toBe(true)
   })
 
   it('reports clashes, except the pairs that share a key on purpose', async () => {
@@ -451,6 +451,8 @@ describe('shortcuts', () => {
     expect(comboOf(old, 'drawer')).toBeNull()
     expect(readChoices({ historyKeys: 'altMetaArrows', drawerKey: 'metaB' })).toEqual({})
     expect(readChoices({ shortcuts: { nextStep: 'x', nope: null, askLine: null } })).toEqual({ askLine: null })
+    const removed = { code: 'KeyG', meta: true, ctrl: false, alt: false, shift: false }
+    expect(readChoices({ shortcuts: { fullScreenAlt: removed, focusMode: null, askLine: null } })).toEqual({ askLine: null })
   })
 
   it('has a title and a group for every shortcut, so each one shows up in settings', async () => {

@@ -131,7 +131,7 @@ const Choice = ({ name, checked, title, text, onPick }: { name: string; checked:
 )
 
 // How much Autopilot may do in one place: one of the levels, or a list to choose from for each action.
-export const AutopilotTable = ({ place, titled = true, onChanged }: { place: string; titled?: boolean; onChanged?: () => unknown }) => {
+export const AutopilotTable = ({ place, onChanged }: { place: string; onChanged?: () => unknown }) => {
   const project = place === ALL || place === STANDALONE ? null : place
   const { data, error, reload } = useResource<AutopilotStatus>(project ? `/autopilot?project=${encodeURIComponent(project)}` : '/autopilot')
   const [draft, setDraftState] = useState<PolicyDraft>(() => readDraft(window.localStorage, place))
@@ -167,30 +167,9 @@ export const AutopilotTable = ({ place, titled = true, onChanged }: { place: str
       .then(reload)
       .then(() => onChanged?.())
       .catch((failure: unknown) => setProblem(reasonOf(failure)))
-  const pause = () =>
-    call('/autopilot/pause', { paused: data.paused === null })
-      .then(reload)
-      .then(() => onChanged?.())
-      .catch((failure: unknown) => setProblem(reasonOf(failure)))
   return (
     <section className="sf apt" aria-label={`Autopilot of ${titleOf(place)}`}>
-      {(titled || project) && (
-        <header className="apt-head">
-          {titled && <h3>Autopilot of {titleOf(place)}</h3>}
-          {project && !data.paused && (
-            <div className="sf-right">
-              <Btn onClick={pause} title="In every project: what runs finishes, nothing new starts">
-                Pause all
-              </Btn>
-            </div>
-          )}
-        </header>
-      )}
-      {data.paused && (
-        <Strip title="Autopilot is paused." action={<Btn onClick={pause}>Resume</Btn>}>
-          What already runs finishes. Nothing new starts, in any project.
-        </Strip>
-      )}
+      {data.paused && <Strip title="Autopilot paused.">What already runs finishes; nothing new starts, in any project. Resume is in the sidebar.</Strip>}
       {project && <AutopilotAsks project={project} onAnswered={onChanged} />}
       <fieldset className="sf-choices">
         <legend className="sf-hidden">How much Autopilot may do</legend>

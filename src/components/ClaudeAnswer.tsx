@@ -9,7 +9,7 @@ import { readableSessionLines } from '../work/sessionsView'
 export const ClaudeFull = ({ text, onClose, title = 'Claude', children }: { text: string; onClose: () => void; title?: string; children?: ReactNode }) => {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' || keyPressed('leaveFullScreen', event, 'always') || keyPressed('fullScreen', event) || keyPressed('fullScreenAlt', event)) {
+      if (event.key === 'Escape' || keyPressed('leaveFullScreen', event, 'always') || keyPressed('fullScreen', event)) {
         event.preventDefault()
         event.stopPropagation()
         onClose()
@@ -24,7 +24,7 @@ export const ClaudeFull = ({ text, onClose, title = 'Claude', children }: { text
         <strong>{title}</strong>
         {children}
         <span className="file-spacer" />
-        <button className="icon-button" onClick={onClose} title={`Leave full screen${keyHint('leaveFullScreen', 'fullScreen', 'fullScreenAlt')}`} aria-label="Leave full screen">
+        <button className="icon-button" onClick={onClose} title={`Leave full screen${keyHint('leaveFullScreen', 'fullScreen')}`} aria-label="Leave full screen">
           <ScreenNormalIcon size={16} />
         </button>
       </header>

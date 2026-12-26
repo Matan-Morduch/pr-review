@@ -25,6 +25,6 @@ export const AutopilotHead = ({ project }: { project: string }) => {
 
 export const AutopilotSheet = ({ place, name, onChanged, onClose }: { place: string; name: string; onChanged: () => unknown; onClose: () => void }) => (
   <Sheet title={`Autopilot of ${name}`} wide onClose={onClose} actions={<Btn onClick={onClose}>Done</Btn>}>
-    <AutopilotTable place={place} titled={false} onChanged={onChanged} />
+    <AutopilotTable place={place} onChanged={onChanged} />
   </Sheet>
 )

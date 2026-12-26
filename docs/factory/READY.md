@@ -44,7 +44,7 @@ What you will notice first:
 - A sheet that had no button now has Done.
 - On a phone, a tap anywhere on a row with a link opens it.
 
-Where the app differs from the flow player on purpose: Autopilot and ⋯ are beside the title of an item, because real header lines are too long; the step head on the PR page stays; Pause all in Activity is not blue; the sidebar keeps its arrows and status marks.
+Where the app differs from the flow player on purpose: Autopilot and ⋯ are beside the title of an item, because real header lines are too long; the step head on the PR page stays; the sidebar keeps its arrows and status marks.
 
 **Pictures**, on homebox: `~/factory/ui-shots/pairs/` has before and after side by side for 128 page views, on your real data (`copy`) and on 40 projects (`scale`). Open menus, sheets and states are in `ui-shots/after/`. In the Settings pictures "Not saved: Failed to fetch" comes from the camera script, which blocks every write.
 
@@ -52,7 +52,7 @@ Where the app differs from the flow player on purpose: Autopilot and ⋯ are bes
 
 **An independent review** compared old and new on 29 pages, what each click hits included. It found six faults that round 3 had made, for example Inbox buttons cut off in a narrow window, and text sizes that no longer reached Claude's replies. All are fixed, most with a test.
 
-Small things left: when Autopilot is paused, Settings shows two blue buttons (Resume and Done); the find bar on a PR covers part of the state bar, as before.
+Small things left: the find bar on a PR covers part of the state bar, as before.
 
 ## Deploy
 
@@ -76,7 +76,7 @@ These things happen without a click from you:
 - **Every Claude run now has tool limits.** Read-only runs cannot push, merge or write to Linear and Slack.
 - **The improvement scan runs once a day** instead of every 2 hours.
 
-**Pause all** is in the sidebar, in Activity and in a project's Autopilot window. No new Claude run starts by itself while it is on. One thing goes on that uses no Claude: bringing closed features back. What you clicked goes on too: a build, a queued merge or a sent review.
+**Pause all** is in the sidebar. No new Claude run starts by itself while it is on. One thing goes on that uses no Claude: bringing closed features back. What you clicked goes on too: a build, a queued merge or a sent review.
 
 **What to expect in the first hour**, judged from the copy of your data:
 

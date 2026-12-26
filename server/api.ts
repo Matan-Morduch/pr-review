@@ -78,7 +78,7 @@ import { addMachine, hostOfPr, listMachines, machineById, machineLoads, machineO
 import { afterHandoff, afterOrchestrator, answerQuestion, isHandoffFollowUp, isOrchestratorFollowUp, listFromPr, relayOrchestratorAnswer, sendFromPr, orchestratorAction,
   sendOrchestratorHandoff, loadOrchestrator, orchestratorKey, requireTicket, runKeyOf, resetOrchestrator, runOrchestrator, stopOrchestrator } from './orchestrator.ts'
 import { afterRollout, automationNotices, dismissNotice, hideRollouts, isRolloutFollowUp, loadAutomation, pollNow, recheckRollouts, saveAutomationSettings, saveHold } from './automation.ts'
-import { linearPeople, linearStates, loadBugDetail, loadBugFile, moveProjectTicket } from './hub.ts'
+import { linearPeople, loadBugDetail, loadBugFile, moveProjectTicket } from './hub.ts'
 import { orchestratorRuleFor, withOrchestratorRule } from '../src/hub/orchestrator.ts'
 import { sessionRefs } from '../src/factory/stackUpdate.ts'
 import { planOfProject, startSessionWith, startStackUpdate } from './restack.ts'
@@ -92,7 +92,7 @@ import './buildReview.ts'
 import { afterWaits, checkWaits, endWait, isWaitFollowUp, keepWaiting, listWaits, sendPing, startWaiting } from './waits.ts'
 import { placeWork } from './place.ts'
 import { trackPr, trackView } from './trackPr.ts'
-import { addWorkFile, adoptFixTicket, promoteTask, afterAlerts, afterWork, unqueueMessage, startFreshLead, findLead, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
+import { addWorkFile, promoteTask, afterAlerts, afterWork, unqueueMessage, startFreshLead, findLead, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
 import { runTaskCommand } from './workCommand.ts'
 import { prForkPrompt } from '../src/work/prompts.ts'
 import { placePrSession, sessionDeps, startPrSession } from './prSession.ts'
@@ -837,7 +837,6 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/devtest-questions' && req.method === 'POST') return remote(markDevtestQuestions(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))
   if (url.pathname === '/jobs/dismiss-bug' && req.method === 'POST') return dismissBug(requireTicket(url.searchParams.get('ticket')), await requireJson(req))
   if (url.pathname === '/jobs/stop' && req.method === 'POST') return stopJob(requireTicket(url.searchParams.get('ticket')), await requireJson(req))
-  if (url.pathname === '/automation/linear-states' && req.method === 'GET') return remote(linearStates(requireTicket(url.searchParams.get('ticket'))).then((states) => ({ states })))
   if (url.pathname === '/orchestrator' && req.method === 'GET') return loadOrchestrator(requireTicket(url.searchParams.get('ticket')))
   if (url.pathname === '/orchestrator/run' && req.method === 'POST') return remote(runOrchestrator(requireTicket(url.searchParams.get('ticket')), await requireJson(req)))
   if (url.pathname === '/orchestrator/from-pr' && req.method === 'GET') return listFromPr(requireTicket(url.searchParams.get('ticket')))
@@ -886,7 +885,6 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     return stopExplain(requireRef(url), kindOf(url))
   }
   if (url.pathname === '/work' && req.method === 'GET') return listWork(url.searchParams.get('all') === '1')
-  if (url.pathname === '/work/adopt-fix' && req.method === 'POST') return remote(adoptFixTicket(url.searchParams.get('id') ?? ''))
   if (url.pathname === '/work' && req.method === 'POST') return remote(createWork(await requireJson(req)))
   if (url.pathname === '/work/item' && req.method === 'GET') return loadWork(url.searchParams.get('id') ?? '')
   if (url.pathname === '/work/item' && req.method === 'PUT') return updateWork(url.searchParams.get('id') ?? '', await requireJson(req))
