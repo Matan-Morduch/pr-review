@@ -89,8 +89,6 @@ export const spawnSsh = (args: string[], host: string, options: SpawnOptions = {
   return wrapper as unknown as ChildProcessWithoutNullStreams
 }
 
-export const sshGateCounts = () => gate.counts()
-
 const WATCH_MS = 60_000
 const TOO_MANY = 15
 registerTimer({

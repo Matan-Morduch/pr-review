@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import type { HubPr } from '../hub/hub'
 import type { EventRow } from './events'
-import { concerns, foldRepeats, healthOf, type TimelineRow, timelineOf } from './itemTimeline'
+import { concerns, healthOf, type TimelineRow, timelineOf } from './itemTimeline'
 import { readItems } from './items'
 import { EMPTY_WORLD, type World } from './itemWorld'
 
@@ -78,16 +78,7 @@ describe('session health', () => {
   })
 })
 
-describe('the same thing again and again', () => {
-  const row = (id: string, text: string, over: Partial<TimelineRow> = {}): TimelineRow => ({ id, at: at(1), tone: 'done', text, by: 'app', ...over })
-  test('is one line that counts, with the latest answer', () => {
-    const rows = [row('1', 'Check'), row('2', 'Check'), row('3', 'Check'), row('4', 'Merged'), row('5', 'Check')]
-    expect(foldRepeats(rows).map((folded) => [folded.row.id, folded.times])).toEqual([['1', 3], ['4', 1], ['5', 1]])
-  })
-  test('never hides a run that works now, or an Undo', () => {
-    expect(foldRepeats([row('1', 'Check', { tone: 'moving' }), row('2', 'Check')])).toHaveLength(2)
-    expect(foldRepeats([row('1', 'Moved'), row('2', 'Moved', { undo: 'e' })])).toHaveLength(2)
-  })
+describe('a check of a fix', () => {
   test('a check that could not tell is not shown as done', () => {
     const job = { id: 'j1', ticket: 'AB-1', kind: 'verify' as const, subject: '#1', input: { bugs: 'AB-9', pr: '1' }, state: 'done' as const, by: 'app' as const, createdAt: at(1), startedAt: at(1), finishedAt: at(2), result: { fixed: null, detail: 'Demo was busy.' }, answer: 'x', seen: true }
     const bug = { id: 'AB-9', title: 'Wrong', state: 'In Progress', stateType: 'started', url: '', prs: [1], bug: true, parent: 'AB-1' }

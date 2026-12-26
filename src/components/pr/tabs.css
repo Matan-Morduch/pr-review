@@ -85,7 +85,6 @@
 .review-status { display: grid; gap: var(--sp-8); margin-bottom: var(--sp-12); padding: var(--sp-12) var(--sp-16); }
 .review-status-title { display: flex; gap: var(--sp-8); align-items: center; font-size: var(--text-body); font-weight: 600; font-variant-numeric: tabular-nums; }
 .review-status-tool { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--text-code) var(--mono); }
-.review-status-actions { display: flex; flex-wrap: wrap; gap: var(--sp-8); align-items: center; }
 .review-status .link-button { justify-self: start; }
 .claude-replies { display: flex; flex-direction: column; gap: var(--sp-12); }
 .claude-replies-head { display: flex; gap: var(--sp-8); align-items: flex-start; }

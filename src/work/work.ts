@@ -135,8 +135,6 @@ export const atOnceOf = (raw: unknown, fallback: AtOnce = 'fit'): AtOnce => {
   return Number.isInteger(count) && count >= 1 && count <= MAX_AT_ONCE ? count : fallback
 }
 
-export const atOnceWords = (atOnce: AtOnce): string => (atOnce === 'fit' ? 'as many as fit' : `${atOnce} at once`)
-
 export interface LaunchState {
   mode: LaunchMode
   parallel: AtOnce
@@ -357,11 +355,6 @@ export const ticketOfLinks = (links: readonly { url: string }[]): string | null 
     if (match) return match[1].toUpperCase()
   }
   return null
-}
-
-export const ticketOfText = (text: string): string | null => {
-  const match = /\b([A-Z][A-Z0-9]{1,9}-\d{1,6})\b/.exec(text)
-  return match ? match[1] : null
 }
 
 export const SAFE_FILE = /^[A-Za-z0-9][A-Za-z0-9._ -]{0,119}$/
@@ -683,11 +676,6 @@ export const answersText = (questions: readonly Question[], answers: readonly An
       return `- ${answer.id}: ${question?.question ?? '(question)'}\n  ${reply}`
     })
     .join('\n')
-
-export const workSummary = (item: WorkItem): string => {
-  const step = item.step?.status === 'running' ? `${item.step.name} running` : STAGES[item.kind].find((stage) => stage.id === item.stage)?.label ?? item.stage
-  return `${item.kind} · ${step}`
-}
 
 export interface AlertEntry {
   channel: string

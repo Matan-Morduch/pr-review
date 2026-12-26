@@ -26,7 +26,6 @@ import {
   safeFileName,
   shapeWork,
   ticketOfLinks,
-  ticketOfText,
   titleOf,
   unsentContext,
   titleFromAnswer,
@@ -63,11 +62,9 @@ describe('links', () => {
     expect(cleanLink(42)).toBeNull()
   })
 
-  it('finds the ticket in a Linear link or in text', () => {
+  it('finds the ticket in a Linear link', () => {
     expect(ticketOfLinks([{ url: 'https://example.com' }, { url: 'https://linear.app/sayanchor/issue/ancr-8052/bulk' }])).toBe('ANCR-8052')
     expect(ticketOfLinks([{ url: 'https://example.com' }])).toBeNull()
-    expect(ticketOfText('see ANCR-9012 please')).toBe('ANCR-9012')
-    expect(ticketOfText('nothing here')).toBeNull()
   })
 })
 

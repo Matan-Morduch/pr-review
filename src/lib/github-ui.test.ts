@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { parsePatch } from './diff'
 import { highlightLines, languageFor } from './highlight'
 import { timeAgo } from './time'
-import { buildTimeline, countComments, type RawReviewComment } from './timeline'
+import { buildTimeline, type RawReviewComment } from './timeline'
 import { buildTree, treeOrder } from './tree'
 import { linkSymbols, symbolPattern } from '../review/sections'
 
@@ -183,9 +183,5 @@ describe('buildTimeline', () => {
   it('uses the git author name when the commit has no GitHub user, and only the title line', () => {
     const first = items[0]
     expect(first.kind === 'commits' && first.commits[0]).toMatchObject({ title: 'aaa title', author: { login: 'Ann' } })
-  })
-
-  it('counts comments like the tab badge', () => {
-    expect(countComments(items)).toBe(4)
   })
 })

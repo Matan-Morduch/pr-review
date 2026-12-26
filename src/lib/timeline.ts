@@ -208,12 +208,3 @@ export const buildTimeline = (raw: RawConversation): TimelineItem[] => {
 
   return groupCommits([...comments, ...reviews, ...orphans, ...commits].sort(byDate))
 }
-
-export const countComments = (items: TimelineItem[]): number =>
-  items.reduce((sum, item) => {
-    if (item.kind === 'comment') return sum + 1
-    if (item.kind === 'review') {
-      return sum + (item.bodyHtml ? 1 : 0) + item.threads.reduce((inner, thread) => inner + thread.comments.length, 0)
-    }
-    return sum
-  }, 0)

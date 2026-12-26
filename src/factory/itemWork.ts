@@ -6,7 +6,6 @@ import { waitingStep } from '../work/task'
 import { type AtOnce, STEP_LABEL, staleAfterDesign, unreadDesign, type WorkItem } from '../work/work'
 import type { WorkFacts } from './itemWorld'
 import type { Candidate, ChildStage, ItemAction } from './itemTypes'
-import { CHECK_WITHIN_MS } from './stage'
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
 const act = (label: string, name: ItemAction['do'], data?: Record<string, string>): ItemAction => ({ label, do: name, ...(data ? { data } : {}) })
@@ -219,5 +218,3 @@ export const startableSlices = (item: Live, now: number = Date.now()): string[] 
     .filter((slice) => !hasPr(item, slice.id) && canTry(item, slice.id) && (started.includes(slice.id) ? waitsForRoom(item, slice.id) || neverOpened(item, slice.id, now) : slice.dependsOn.every((id) => hasPr(item, id))))
     .map((slice) => slice.id)
 }
-
-export const recently = (at: string | null | undefined, now: number, within = CHECK_WITHIN_MS) => at !== null && at !== undefined && now - Date.parse(at) < within

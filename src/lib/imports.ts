@@ -128,6 +128,3 @@ export const withKeysViewed = (viewed: Record<string, string[]>, adds: Record<st
   for (const [path, keys] of Object.entries(adds)) next[path] = [...new Set([...(next[path] ?? []), ...keys])]
   return next
 }
-
-export const withImportsViewed = (files: FileWithPatch[], viewed: Record<string, string[]>): Record<string, string[]> =>
-  withKeysViewed(viewed, autoViewed(files, viewed, { imports: true, builders: false }))
