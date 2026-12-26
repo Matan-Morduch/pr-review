@@ -25,13 +25,17 @@ export const startFlow = async (name, options) => {
   const goWork = async (extra = '') => {
     await go(`/?at=work${extra}`)
     await page.locator('.sf-inbox :is(.sf-group, .sf-empty)').first().waitFor()
-    // In the page itself: forty clicks one by one wait for a still page each time.
+    // In the page itself: forty clicks one by one wait for a still page each time. A project whose rows come in later is opened too, each one once.
     await page.evaluate(async () => {
-      const closed = () => document.querySelector('.sf-board-head .ghost[aria-expanded="false"]') ?? document.querySelector('.sf-board-more button')
-      for (let button = closed(), tries = 0; button && tries < 200; button = closed(), tries += 1) {
-        button.click()
-        await new Promise((done) => setTimeout(done, 10))
+      const opened = new Set()
+      const next = () => {
+        const closed = [...document.querySelectorAll('.sf-board-head .ghost[aria-expanded="false"], .sf-board-more button')].find((button) => !opened.has(button.getAttribute('aria-label')))
+        if (closed) opened.add(closed.getAttribute('aria-label'))
+        closed?.click()
+        return Boolean(closed)
       }
+      while (next()) await new Promise((done) => setTimeout(done, 10))
+      setInterval(next, 100)
     })
   }
   const api = async (path, body, method = body === undefined ? 'GET' : 'POST') => {
