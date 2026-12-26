@@ -1,7 +1,7 @@
 export const PLACES = ['inbox', 'work', 'activity', 'deploy', 'settings'] as const
 export type Place = (typeof PLACES)[number]
 
-export type Route = { at: 'inbox'; check?: 'fold' } | { at: 'work'; view: string } | { at: 'activity'; view: string } | { at: 'deploy' } | { at: 'settings'; section: string } | { at: 'item'; id: string; show: string | null }
+export type Route = { at: 'inbox'; check?: 'fold' } | { at: 'work'; view: string } | { at: 'activity'; view: string } | { at: 'deploy'; setup?: true } | { at: 'settings'; section: string } | { at: 'item'; id: string; show: string | null }
 
 const ITEM_ID = /^(feature|bug|task|work|pr):[\w.:#/-]{1,200}$/
 const WORD = /^[a-z-]{1,30}$/
@@ -19,9 +19,10 @@ export const routeOf = (search: string): Route | null => {
     case 'activity':
       return { at: 'activity', view: word(params.get('view'), 'now') }
     case 'deploy':
-      return { at: 'deploy' }
+      return params.get('setup') === '1' ? { at: 'deploy', setup: true } : { at: 'deploy' }
     case 'settings':
-      return { at: 'settings', section: word(params.get('section'), 'general') }
+      // Settings › Deploy became the setup on the Deploy page.
+      return params.get('section') === 'deploy' ? { at: 'deploy', setup: true } : { at: 'settings', section: word(params.get('section'), 'general') }
     default:
       return null
   }

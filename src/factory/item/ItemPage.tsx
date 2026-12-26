@@ -19,10 +19,9 @@ import { EMPTY_WORLD } from '../itemWorld'
 import type { TimelineRow } from '../itemTimeline'
 import type { ItemAction, ItemDetail, NextMove, TrackStep } from '../itemTypes'
 import { call, useResource } from '../shell/api'
-import { oldPageOf } from '../shell/redirects'
 import { openNew } from '../new/openNew'
 import { historyLink, itemLink } from '../shell/routes'
-import { Btn, Empty, Label, LinkBtn, Loading, Menu, NextLine, Pill, Problem, Row, Sheet, showToast, told, Trouble } from '../ui/kit'
+import { Btn, Empty, LinkBtn, Loading, Menu, NextLine, Pill, Problem, Row, Sheet, showToast, told, Trouble } from '../ui/kit'
 import { useFavorites } from '../../hub/useFavorites'
 import { favoriteKey } from '../../hub/favorites'
 import { personName } from '../handOver'
@@ -58,7 +57,7 @@ import { Stack } from './Stack'
 import { Waits } from './Waits'
 import { readKept, saveKept } from './store'
 import { NOWHERE } from '../projectOf'
-import { NamedTicket, ProjectPath } from '../ui/ProjectPath'
+import { ProjectPath } from '../ui/ProjectPath'
 import { usePlaces } from '../usePlaces'
 import './item.css'
 import { copyText } from '../../lib/copyText'
@@ -103,7 +102,7 @@ const Track = ({ steps }: { steps: TrackStep[] }) => (
   <ol className="sf-track" aria-label="Stages">
     {steps.map((step) => (
       <li key={step.stage} className={step.state} title={step.note} aria-current={step.state === 'current' ? 'step' : undefined}>
-        {step.label} {step.count > 0 && <b>{step.count}</b>}
+        {step.label}
         {step.state === 'skipped' && <span className="sf-hidden"> (skipped)</span>}
       </li>
     ))}
@@ -381,8 +380,8 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       </Btn>
     )
   const archived = item.group === 'archived'
-  const oldPage = oldPageOf(item)
   const channel = automation.data?.settings.slackChannel ?? null
+  const reading = automation.data?.settings.readChannels.join(', ') ?? ''
   const menu = (
     <Menu label="More for this item">
       {item.kind === 'feature' && (isProject || item.workId) && (
@@ -459,7 +458,6 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
           {isPinned ? 'Unpin' : 'Pin'}
         </button>
       )}
-      {oldPage && <a href={oldPage}>Open the old page</a>}
       {(item.kind === 'bug' || item.kind === 'task') && !archived && (
         <button
           type="button"
@@ -639,8 +637,8 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
             {isProject && jobRow({ title: 'Dev test the feature', detail: 'plan, Playwright on demo, report · up to 3 CI runs', kind: 'devtest' })}
             {isProject && item.kind === 'feature' && <Row title={RUN_ROW.title} detail={RUN_ROW.detail} actions={<Btn disabled={e2e.blocked !== null} title={e2e.blocked ?? undefined} onClick={() => e2e.start().then(() => setOpen(null))} busyText="Starting…">Run</Btn>} />}
             {view?.specDir && <Row title="Compare spec now" detail="spec, design and Slack · read-only" actions={<Btn onClick={() => (setOpen(null), step('check'))}>Run</Btn>} />}
-            {isProject && channel && !view?.specDir && jobRow({ title: 'Compare the spec with Slack', detail: `where the spec and ${channel} disagree · read-only`, kind: 'spec-sync' })}
-            {isProject && channel && jobRow({ title: 'Look for requests in Slack', detail: `reads ${channel} again · read-only`, kind: 'improvements' })}
+            {isProject && reading && !view?.specDir && jobRow({ title: 'Compare the spec with Slack', detail: `where the spec and ${reading} disagree · read-only`, kind: 'spec-sync' })}
+            {isProject && reading && jobRow({ title: 'Look for requests in Slack', detail: `reads ${reading} again · read-only`, kind: 'improvements' })}
             {isProject && <Row title="Look for new bugs in Linear" detail="the app also does this every few minutes" actions={<Btn onClick={() => run(() => pollAutomation(item.ticket ?? ''))}>Run</Btn>} />}
             {isProject && jobRow({ title: 'What is still open', detail: 'bugs and requests · read-only', kind: 'done-report' })}
             {isProject && jobRow({ title: 'Check production', detail: 'is it used, is it healthy · read-only', kind: 'monitor' })}

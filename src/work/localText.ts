@@ -1,6 +1,4 @@
-export const WORK_DRAFTS = 'pr-review.work-drafts'
 export const WORK_ANSWERS = 'pr-review.work-answers'
-export const NEW_WORK = 'pr-review.new-work'
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>
 
@@ -27,20 +25,3 @@ export const saveText = (storage: Store, key: string, id: string, text: string) 
     return
   }
 }
-
-export interface NewWorkDraft {
-  links: string[]
-  notes: string
-}
-
-export const readNewWork = (storage: Store, kind: string): NewWorkDraft => {
-  try {
-    const parsed = JSON.parse(readText(storage, NEW_WORK, kind) || '{}') as Partial<NewWorkDraft>
-    return { links: Array.isArray(parsed.links) ? parsed.links.filter((link): link is string => typeof link === 'string') : [], notes: typeof parsed.notes === 'string' ? parsed.notes : '' }
-  } catch {
-    return { links: [], notes: '' }
-  }
-}
-
-export const saveNewWork = (storage: Store, kind: string, draft: NewWorkDraft) =>
-  saveText(storage, NEW_WORK, kind, draft.links.length === 0 && !draft.notes ? '' : JSON.stringify(draft))

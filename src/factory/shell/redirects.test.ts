@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { oldPageOf, redirectOf } from './redirects'
-import { itemLink, routeOf } from './routes'
+import { redirectOf } from './redirects'
+import { routeOf } from './routes'
 
 const to = (search: string) => {
   const target = redirectOf(search)
@@ -32,8 +32,14 @@ describe('old addresses', () => {
       '?item=feature:ANCR-1&show=chat',
     ])
   })
-  it('leaves pull requests, new places and the way back to an old page alone', () => {
-    for (const search of ['?pr=7', '?at=work', '?item=feature:ANCR-1', '?old=1', '?old=1&project=ANCR-1', '?pr=7&tab=console']) expect(redirectOf(search)).toBeNull()
+  it('leaves pull requests and new places alone', () => {
+    for (const search of ['?pr=7', '?at=work', '?item=feature:ANCR-1', '?pr=7&tab=console', '?old=1&pr=7']) expect(redirectOf(search)).toBeNull()
+  })
+  it('the old pages are gone, so an address that asked for one leads to the new place too', () => {
+    expect([to('?old=1'), to('?old=1&project=ANCR-1&classic=1'), to('?old=1&work=w-aaaa00005737'), to('?old=1&prs=1')]).toEqual(['?at=inbox', '?item=feature:ANCR-1', '?item=work:w-aaaa00005737', '?at=work&view=pulls'])
+  })
+  it('a pull request without a number leads to the Inbox', () => {
+    expect(to('?pr=')).toBe('?at=inbox')
   })
   it('never leads to an address that moves again or that nothing opens', () => {
     for (const old of ['', '?x=1', '?today=1', '?work=w-abcdef', '?work=bad', '?project=ANCR-1', '?project=<b>', '?agent=5d9c1c2e-aaaa-4bbb-8ccc-123456789012', '?new=odd', '?improve=1']) {
@@ -45,25 +51,8 @@ describe('old addresses', () => {
 })
 
 describe('an address nothing opens', () => {
-  it('leads to the Inbox, not to the old pages', () => {
+  it('leads to the Inbox', () => {
     for (const odd of ['?at=autopilot', '?at=', '?item=<b>']) expect(redirectOf(odd)).toBe('?at=inbox')
-    expect(redirectOf('?at=autopilot&old=1')).toBeNull()
     expect(redirectOf('?at=work&view=pulls')).toBeNull()
-  })
-})
-
-describe('the way back to an old page', () => {
-  const item = (id: string, over: { ticket?: string; project?: string; workId?: string } = {}) => ({ id, ticket: null, project: null, workId: null, ...over })
-  it('is the page that leads to the same item today', () => {
-    const items = [item('feature:ANCR-1', { ticket: 'ANCR-1' }), item('bug:ANCR-2', { ticket: 'ANCR-2', project: 'ANCR-1' }), item('bug:dt:f819cd87-4327-40fc-abd0-3206f76e1ff2:1', { project: 'ANCR-1' }), item('task:imp:ANCR-1:I-1', { project: 'ANCR-1' }), item('work:w-aaaa00000d1e', { workId: 'w-aaaa00000d1e' })]
-    for (const one of items) {
-      const old = oldPageOf(one)
-      expect(old).toContain('old=1')
-      expect(redirectOf(old ?? '')).toBeNull()
-      expect(redirectOf((old ?? '').replace('old=1&', ''))).toBe(itemLink(one.id))
-    }
-  })
-  it('is nothing for an alert nobody looked into', () => {
-    expect(oldPageOf(item('bug:alert:C1:17.3'))).toBeNull()
   })
 })

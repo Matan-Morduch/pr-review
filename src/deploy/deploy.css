@@ -29,3 +29,15 @@
 .sf-pill.waiting { background: var(--accent-tint); color: var(--accent); }
 .sf-deploy-chip { text-decoration: none; }
 .sf-place-deploy .sf-deploy-count { color: var(--muted); font-variant-numeric: tabular-nums; }
+.sf-deploy-setup { list-style: none; margin: var(--sp-12) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-12); }
+.sf-deploy-setup > li { display: flex; flex-direction: column; gap: var(--sp-8); min-width: 0; }
+.sf-deploy-setup h2 { margin: 0; font-size: var(--text-body); }
+.sf-deploy-setup p { margin: 0; }
+.sf-deploy-setup select { align-self: flex-start; max-width: 100%; }
+.sf-deploy-setup-line { display: flex; align-items: center; gap: var(--sp-8) var(--sp-12); flex-wrap: wrap; }
+.sf-deploy-setup-found { display: flex; flex-direction: column; gap: var(--sp-4); }
+.sf-deploy-setup-folder { display: flex; align-items: baseline; gap: var(--sp-8); min-width: 0; }
+.sf-deploy-setup-folder code, .sf-deploy-setup code { font-family: var(--mono); font-size: var(--text-small); overflow-wrap: anywhere; }
+.sf-deploy-setup-checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-8); }
+.sf-deploy-setup-checks li { display: flex; gap: var(--sp-8); align-items: baseline; min-width: 0; }
+.sf-deploy-setup-fix { color: var(--red); font-size: var(--text-small); overflow-wrap: anywhere; }

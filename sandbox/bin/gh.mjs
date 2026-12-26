@@ -1,4 +1,6 @@
-import { log, readJson } from './lib.mjs'
+import { execFileSync } from 'node:child_process'
+import path from 'node:path'
+import { log, readJson, root } from './lib.mjs'
 
 // deploy-fake.json ghAuthFails: the deploy machine's gh is not logged in, as the MacBook's was over ssh with a locked keychain.
 const args = process.argv.slice(2)
@@ -9,7 +11,11 @@ else if (args[0] === 'auth' && args[1] === 'status' && readJson('deploy-fake.jso
 } else if (args[0] === 'api' && args[1] === 'repos/anchor-g/mono/actions/workflows') console.log('12')
 // deploy-fake.json e2eNoPush: gh there may read playwright-e2e but not push to it.
 else if (args[0] === 'api' && args[1] === 'repos/anchor-g/playwright-e2e') console.log(JSON.stringify({ admin: false, maintain: false, push: readJson('deploy-fake.json', {}).e2eNoPush !== true, triage: true, pull: true }))
-else if (args[0] === 'auth') console.log("Logged in to github.com account you (sandbox)\n  - Token scopes: 'repo', 'workflow'")
+// The Deploy setup's Clone it: the made-up anchor-deployment origin, into a folder inside the sandbox.
+else if (args[0] === 'repo' && args[1] === 'clone' && args[2] === 'anchor-g/anchor-deployment' && path.resolve(args[3] ?? '/').startsWith(`${root}/`)) {
+  log({ to: 'gh', args })
+  execFileSync('git', ['clone', '-q', '-b', 'production', path.join(root, 'origin', 'anchor-deployment.git'), path.resolve(args[3])], { stdio: 'inherit' })
+} else if (args[0] === 'auth') console.log("Logged in to github.com account you (sandbox)\n  - Token scopes: 'repo', 'workflow'")
 else {
   log({ to: 'gh', args })
   console.log(args.includes('--json') ? '[]' : '')

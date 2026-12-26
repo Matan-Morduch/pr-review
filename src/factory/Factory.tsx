@@ -24,7 +24,7 @@ const pageOf = (route: Route) => {
   if (route.at === 'work') return <WorkPage view={route.view} />
   if (route.at === 'activity') return <ActivityPage key={route.view} view={route.view} />
   if (route.at === 'settings') return <SettingsPage section={route.section} />
-  if (route.at === 'deploy') return <DeployPage />
+  if (route.at === 'deploy') return <DeployPage setup={route.setup === true} />
   return <Soon route={route} />
 }
 

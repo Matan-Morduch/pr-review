@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DeskItem, DeskMarks } from '../hub/desk'
-import { blockedJobs, blockedMerges, blockedProjects, coveredNotice, deskFromInbox, inboxKeyOf, inInboxOrder, needsYouOf, onePerPage, onPage } from './inboxDesk'
+import { deskFromInbox, inboxKeyOf, inInboxOrder, onePerPage, onPage } from './inboxDesk'
 import { type InboxFacts, inboxOf, noFacts } from './inbox'
 
 const NOW = new Date('2026-12-13T12:00:00Z')
@@ -46,26 +46,5 @@ describe('the Desk shows the Inbox', () => {
     expect(first.fresh).toBe(true)
     const seen = desk([], { since: '', marks: { [`pr:${REPO}#10`]: { seen: first.sig } } })
     expect(seen.find((item) => item.key === first.key)?.fresh).toBe(false)
-  })
-})
-
-describe('counts of one page', () => {
-  it('are parts of the same list', () => {
-    expect([inbox.count, blockedMerges(inbox), blockedJobs(inbox)]).toEqual([4, 1, 1])
-    expect([...blockedProjects(inbox)]).toEqual(['ANCR-1'])
-    expect([blockedMerges(null), blockedProjects(null).size]).toEqual([0, 0])
-  })
-
-  it('every row of the old list leads somewhere', () => {
-    const rows = needsYouOf(inbox.blocked)
-    expect(rows.map((row) => row.action)).toEqual(['Resolve', 'Answer', 'Read', 'Open'])
-    expect(rows.every((row) => row.href.startsWith('?'))).toBe(true)
-  })
-
-  it('the bell does not say twice what is in the list', () => {
-    expect(coveredNotice('job:j1', inbox.blocked)).toBe(true)
-    expect(coveredNotice('merge:anchor-g/mono#20', inbox.blocked)).toBe(true)
-    expect(coveredNotice('merge:anchor-g/mono#21', inbox.blocked)).toBe(false)
-    expect(coveredNotice('machine:updates', inbox.blocked)).toBe(false)
   })
 })

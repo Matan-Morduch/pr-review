@@ -14,7 +14,6 @@ import {
   MAX_DEPLOYS,
   readDeployStore,
   sameList,
-  settingsFrom,
   withYours,
   yoursOf,
   wouldFail,
@@ -22,6 +21,7 @@ import {
 } from '../src/deploy/deployState.ts'
 import { currentActor } from './actor.ts'
 import { type CheckoutState, type RemoteAnswer, type RemoteRun, runDeployScript } from './deployRemote.ts'
+import { type SetupHooks, setupRoute } from './deploySetup.ts'
 import { shownHub } from './hub.ts'
 import { allMachines, type Machine } from './machines.ts'
 import { serialized } from './serialized.ts'
@@ -84,8 +84,9 @@ const sandboxProblem = (settings: DeploySettings): string | null => (SANDBOX && 
 
 const targetOf = async (): Promise<{ settings: DeploySettings; machine: Machine }> => {
   const { settings } = await read()
+  if (!settings) throw new HttpError(409, 'Deploy is not set up yet')
   const machine = machineOf(await allMachines(), settings)
-  if (!machine) throw new HttpError(409, `No machine named ${settings.machine} in Settings › Machines`)
+  if (!machine) throw new HttpError(409, `No machine named ${settings.machine}. Set up Deploy again.`)
   const wrong = sandboxProblem(settings)
   if (wrong) throw new HttpError(409, wrong)
   return { settings, machine }
@@ -221,14 +222,15 @@ const closeLostDeploys = () =>
 const backgroundDryRun = async () => {
   await closeLostDeploys()
   if (running) return
-  const store = await read()
-  const machine = machineOf(await allMachines(), store.settings)
-  if (!machine || sandboxProblem(store.settings)) return
+  const { settings } = await read()
+  if (!settings) return
+  const machine = machineOf(await allMachines(), settings)
+  if (!machine || sandboxProblem(settings)) return
   const status = await vmStatus(true, machine.host)
   if (status.state !== 'ok' || running) return
   const now = startRunning('dry', false, 'Dry run')
   try {
-    await dryRunOn(machine, store.settings, 'app', false, now)
+    await dryRunOn(machine, settings, 'app', false, now)
   } finally {
     stopRunning()
   }
@@ -236,9 +238,10 @@ const backgroundDryRun = async () => {
 
 registerTimer({ name: 'deploy-dry-run', label: 'Commits waiting for production (a dry run on the deploy machine)', everyMs: EVERY_MS, safety: 'outward', run: backgroundDryRun })
 
-const machineView = (machines: readonly Machine[], settings: DeploySettings) => {
+const machineView = (machines: readonly Machine[], settings: DeploySettings | null) => {
+  if (!settings) return { name: '', state: 'missing' as const, detail: 'Deploy is not set up yet' }
   const machine = machineOf(machines, settings)
-  if (!machine) return { name: settings.machine, state: 'missing' as const, detail: `No machine named ${settings.machine} in Settings › Machines` }
+  if (!machine) return { name: settings.machine, state: 'missing' as const, detail: `No machine named ${settings.machine} in your machines` }
   const status = knownStatus(machine.host, 60_000, () => bump('deploy'))
   return { name: machine.name, state: status === null ? ('checking' as const) : status.state === 'ok' ? ('ok' as const) : ('offline' as const), detail: status?.detail ?? '' }
 }
@@ -250,7 +253,7 @@ const deployView = async (): Promise<DeployView> => {
     settings: store.settings,
     machine: machineView(machines, store.settings),
     machines: machines.map((machine) => machine.name),
-    problem: sandboxProblem(store.settings),
+    problem: store.settings && sandboxProblem(store.settings),
     running: running ? { kind: running.kind, force: running.force, startedAt: running.startedAt, step: running.step } : null,
     count: deployCount(store),
     list: shown(store.list),
@@ -264,13 +267,13 @@ const deployView = async (): Promise<DeployView> => {
   }
 }
 
-const saveSettings = async (body: Record<string, unknown>) => {
-  const settings = settingsFrom(body)
-  if ('problem' in settings) throw new HttpError(400, settings.problem)
-  const wrong = sandboxProblem(settings)
-  if (wrong) throw new HttpError(400, wrong)
-  await change((store) => ({ ...store, settings }))
-  return deployView()
+const setupHooks: SetupHooks = {
+  shell: SHELL,
+  busy: () => (running ? 'Wait until the dry run or deploy has ended' : null),
+  wrongPath: sandboxProblem,
+  save: async (settings) => {
+    await change((store) => ({ ...store, settings }))
+  },
 }
 
 export const deployRoute = async (method: string, url: URL, body: () => Promise<Record<string, unknown>>): Promise<unknown> => {
@@ -282,6 +285,6 @@ export const deployRoute = async (method: string, url: URL, body: () => Promise<
     return deployView()
   }
   if (url.pathname === '/deploy/run' && method === 'POST') return startDeploy(await body())
-  if (url.pathname === '/deploy/settings' && method === 'PUT') return saveSettings(await body())
+  if (url.pathname.startsWith('/deploy/setup/')) return setupRoute(method, url, body, setupHooks)
   throw new HttpError(404, 'Unknown deploy route')
 }

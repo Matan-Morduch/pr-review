@@ -1,6 +1,5 @@
 import { type ReactNode, useEffect } from 'react'
 import type { JobView } from '../api'
-import { ActionButton } from '../components/ActionButton'
 import { ClaudeText } from '../components/Markdown'
 import { timeAgo } from '../lib/time'
 import { useLockScroll } from '../lib/useLockScroll'
@@ -22,14 +21,12 @@ const initials = (name: string) =>
 interface Props {
   id: string
   project: string | null
-  title?: string
   jobs: JobView[]
   status?: ReactNode
-  onSeen?: (job: JobView) => unknown
   onClose: () => void
 }
 
-export const BugSheet = ({ id, project, title, jobs, status, onSeen, onClose }: Props) => {
+export const BugSheet = ({ id, project, jobs, status, onClose }: Props) => {
   const loaded = useBugDetail(id)
   useLockScroll(true)
   useEffect(() => {
@@ -60,7 +57,7 @@ export const BugSheet = ({ id, project, title, jobs, status, onSeen, onClose }: 
                 </span>
               )}
             </div>
-            <h2 className="sheet-title">{title ?? bug?.title ?? id}</h2>
+            <h2 className="sheet-title">{bug?.title ?? id}</h2>
           </div>
           <div className="sheet-tools">
             {bug && (
@@ -101,11 +98,6 @@ export const BugSheet = ({ id, project, title, jobs, status, onSeen, onClose }: 
                         </span>
                       </summary>
                       <div className="sheet-run-body sheet-prose">
-                        {job.needsYou && onSeen && (
-                          <ActionButton className="btn" onClick={() => onSeen(job)}>
-                            Mark as seen
-                          </ActionButton>
-                        )}
                         <MediaStrip jobId={job.id} media={jobMedia(job.result)} />
                         {job.answer ? <ClaudeText text={readableAnswer(job.answer)} /> : <span className="muted">No answer.</span>}
                       </div>

@@ -6,11 +6,6 @@ import { type OpenQuestion, QUESTION_RULE } from './openQuestions'
 
 export const ORCHESTRATOR_MODEL = 'claude-opus-5-5'
 
-export const MODEL_LABEL: Record<string, string> = {
-  'claude-fable-5-2': 'Fable 5.2',
-  [ORCHESTRATOR_MODEL]: 'Opus 5.5',
-}
-
 export type HandoffState = 'proposed' | 'sent' | 'answered' | 'failed'
 
 export interface Handoff {

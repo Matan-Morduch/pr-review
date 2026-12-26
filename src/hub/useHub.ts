@@ -2,7 +2,7 @@ import { useMergeQueue } from '../lib/mergeQueue'
 import { withMergeQueue, withRunningClaude } from './hub'
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { addHubProject, fetchActiveRuns, orderHubProjects, fetchHub, fetchOrderingKeys, removeHubProject } from '../api'
-import { hiddenStatuses, type Hub, PR_STATUSES, type PrStatus } from './hub'
+import { type Hub } from './hub'
 import { clearNotice, setNotice } from '../lib/notices'
 import { keepLoadedProjects } from './keepLoaded'
 import { watchTopics } from '../lib/stream/useTopic'
@@ -14,7 +14,6 @@ interface Store {
 }
 
 const SNAPSHOT_KEY = 'pr-review.hub'
-const DRAWER_KEY = 'pr-review.drawer'
 
 const readStored = <T,>(key: string, fallback: T): T => {
   try {
@@ -171,66 +170,4 @@ export const useHub = () => {
   }, [])
   const remove = useCallback((ticket: string) => run(() => removeHubProject(ticket)), [])
   return { ...state, refresh: refreshHub, add, remove, reorder }
-}
-
-interface DrawerState {
-  open: boolean
-  closed: string[]
-}
-
-let drawer: DrawerState = { open: false, closed: [], ...readStored<Partial<DrawerState>>(DRAWER_KEY, {}) }
-const drawerListeners = new Set<() => void>()
-const setDrawer = (next: DrawerState) => {
-  drawer = next
-  remember(DRAWER_KEY, next)
-  drawerListeners.forEach((listener) => listener())
-}
-
-export const useDrawer = () => {
-  const state = useSyncExternalStore(
-    (listener) => {
-      drawerListeners.add(listener)
-      return () => drawerListeners.delete(listener)
-    },
-    () => drawer,
-  )
-  useEffect(() => {
-    document.body.classList.toggle('drawer-open', state.open)
-  }, [state.open])
-  return {
-    open: state.open,
-    toggle: () => setDrawer({ ...drawer, open: !drawer.open }),
-    isClosed: (key: string) => state.closed.includes(key),
-    toggleRow: (key: string) =>
-      setDrawer({ ...drawer, closed: drawer.closed.includes(key) ? drawer.closed.filter((entry) => entry !== key) : [...drawer.closed, key] }),
-  }
-}
-
-const FILTER_KEY = 'pr-review.hub-shown-statuses'
-
-let shownStatuses: PrStatus[] = readStored<string[]>(FILTER_KEY, []).filter((status): status is PrStatus =>
-  (PR_STATUSES as readonly string[]).includes(status),
-)
-const filterListeners = new Set<() => void>()
-const setShown = (next: PrStatus[]) => {
-  shownStatuses = next
-  remember(FILTER_KEY, next)
-  filterListeners.forEach((listener) => listener())
-}
-
-export const useStatusFilter = () => {
-  const selected = useSyncExternalStore(
-    (listener) => {
-      filterListeners.add(listener)
-      return () => filterListeners.delete(listener)
-    },
-    () => shownStatuses,
-  )
-  const hidden = useMemo(() => hiddenStatuses(selected), [selected])
-  return {
-    selected,
-    hidden,
-    toggle: (status: PrStatus) => setShown(selected.includes(status) ? selected.filter((entry) => entry !== status) : [...selected, status]),
-    clear: () => setShown([]),
-  }
 }

@@ -5,14 +5,6 @@ type LeadCandidate = Pick<WorkItem, 'id' | 'kind' | 'ticket' | 'archived' | 'sta
 export const isLeadOf = (item: LeadCandidate, ticket: string): boolean =>
   item.kind === 'ticket' && (item.ticket ?? '').toUpperCase() === ticket.toUpperCase() && !item.archived && (item.started || item.freshLead === true) && item.sessionId !== null && item.slices.length > 0
 
-export const leadsByTicket = <T extends LeadCandidate>(items: T[]): Record<string, string> =>
-  Object.fromEntries(
-    [...new Set(items.flatMap((item) => (item.ticket ? [item.ticket.toUpperCase()] : [])))].flatMap((ticket) => {
-      const lead = leadItem(items, ticket)
-      return lead ? [[ticket, lead.id]] : []
-    }),
-  )
-
 export const leadItem = <T extends LeadCandidate>(items: T[], ticket: string): T | null =>
   items.filter((item) => isLeadOf(item, ticket)).sort((left, right) => right.createdAt.localeCompare(left.createdAt))[0] ?? null
 

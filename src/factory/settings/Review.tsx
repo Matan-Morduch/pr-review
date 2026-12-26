@@ -1,10 +1,11 @@
 import { StoppedFolds } from '../review/StoppedFolds'
 import { useState } from 'react'
 import { fetchSkipReview, saveSkipReview, type SkipReviewSettings } from '../../api'
-import { changeShared, setFlag } from '../../lib/settings'
+import { changeShared } from '../../lib/settings'
 import { type NeverFoldRule, START_REVIEW } from '../reviewSettings'
 import { Btn, Group, Label, Row, Switch } from '../ui/kit'
 import type { SharedSettings } from './model'
+import { OrderRules } from './OrderRules'
 import { FormSheet, requireSaved, saveOr, useLoaded } from './parts'
 
 type Draft = { name: string; paths: string }[]
@@ -92,10 +93,7 @@ export const Review = ({ values }: { values: SharedSettings }) => {
           )
         })}
       </Group>
-      <Label>Order</Label>
-      <Group>
-        <Row title="Types: approve last" detail="Type-only steps go to the end of the order, from the next time you order a review" actions={<Switch on={values.typesFirst} label="Types: approve last" onChange={(on) => setFlag('typesFirst', on)} />} />
-      </Group>
+      <OrderRules values={values} />
       {editing && <NeverFold rules={values.review.neverFold} onClose={() => setEditing(false)} />}
     </>
   )
