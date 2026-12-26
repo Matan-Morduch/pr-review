@@ -1,3 +1,4 @@
+import { cleanChannel } from '../lib/channelNames'
 import { parseJobResult } from './jobs'
 
 export interface SlackChannelsView {
@@ -14,14 +15,9 @@ export const channelsPrompt = [
   '{"channels": ["channel-name", "other-channel"]}',
 ].join('\n')
 
-const NAME = /^[\p{L}\p{N}._-]{1,80}$/u
-
 export const parseChannels = (answer: string): string[] | null => {
   const listed = parseJobResult(answer)?.channels
   if (!Array.isArray(listed)) return null
-  const names = listed
-    .filter((entry): entry is string => typeof entry === 'string')
-    .map((entry) => entry.trim().replace(/^#/, ''))
-    .filter((entry) => NAME.test(entry))
-  return names.length > 0 ? [...new Set(names)].sort((left, right) => left.localeCompare(right)).map((name) => `#${name}`) : null
+  const names = listed.map(cleanChannel).filter((name): name is string => name !== null)
+  return names.length > 0 ? [...new Set(names)].sort((left, right) => left.localeCompare(right)) : null
 }

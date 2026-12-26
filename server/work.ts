@@ -5,6 +5,8 @@ import { acceptRecommended, answerDecision, DECISION_SCOPES, DecisionError, type
 import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { type AlertChannels, type AlertFrom, alertFrom, alertsShown, isWatching, type StoredAlertChannels } from '../src/hub/alertChannels.ts'
+import { alertChannels, alertChannelsView, channelsOnly, learnChannelIds } from './alertChannels.ts'
 import { watchNewProject, watchStandaloneFix } from './automation.ts'
 import { isPaused, unlessPaused } from './autopilot.ts'
 import { noteMovesOf, rememberStates } from './ticketMoves.ts'
@@ -27,9 +29,8 @@ import { planBlock, planReview, refreshedPrints } from '../src/work/planReview.t
 import { mergeMarks, sliceMarks } from '../src/work/buildProgress.ts'
 import { blockedIn, type BuildGoal, doneIn, nextGoal, PROGRESS_TOOL_CALLS, startGoal } from '../src/work/buildGoal.ts'
 import { parseTaskPlan, parseTaskReport } from '../src/work/task.ts'
-import { leadItem, leadsByTicket, takeQueue } from '../src/work/lead.ts'
+import { leadItem, takeQueue } from '../src/work/lead.ts'
 import {
-  ALERT_CHANNELS,
   type AlertEntry,
   answerText,
   titleFromAnswer,
@@ -92,7 +93,6 @@ import {
   answerPrompt,
   clarifyAgainPrompt,
   askPrompt,
-  sidePrompt,
   takeoverPrompt,
   withFeatureNotes,
   checkPrompt,
@@ -177,9 +177,11 @@ export interface WorkView extends WorkItem {
   teamMachineName: string | null
   warning: string | null
   sessionsOpening: string[]
+  // Which watched Slack channel an investigation came from.
+  alertFrom?: AlertFrom
 }
 
-const viewOf = async (item: WorkItem, known?: Machine[]): Promise<WorkView> => {
+const viewOf = async (item: WorkItem, known?: Machine[], channels?: StoredAlertChannels): Promise<WorkView> => {
   const machines = known ?? (await allMachines())
   const main = machines.find((machine) => machine.id === item.machine) ?? null
   const team = machines.find((machine) => machine.account === 'team') ?? null
@@ -192,6 +194,7 @@ const viewOf = async (item: WorkItem, known?: Machine[]): Promise<WorkView> => {
     machineName: main?.name ?? item.machine,
     teamMachineName: team?.name ?? null,
     sessionsOpening: openingSessions(item.id),
+    ...(item.kind === 'alert' ? { alertFrom: alertFrom(item.links, channels ?? (await alertChannels())) } : {}),
     warning: !main
       ? `The machine ${item.machine} is no longer in Settings → Machines.`
       : needsTeam && !team
@@ -201,8 +204,8 @@ const viewOf = async (item: WorkItem, known?: Machine[]): Promise<WorkView> => {
 }
 
 export const listWork = async (all = false): Promise<{ items: WorkView[] }> => {
-  const [items, machines] = await Promise.all([readItems(), allMachines()])
-  const views = await Promise.all(items.filter((item) => all || !item.archived).map((item) => viewOf(item, machines)))
+  const [items, machines, channels] = await Promise.all([readItems(), allMachines(), alertChannels()])
+  const views = await Promise.all(items.filter((item) => all || !item.archived).map((item) => viewOf(item, machines, channels)))
   return { items: views.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt)) }
 }
 
@@ -233,11 +236,6 @@ export const findLeads = async (tickets: readonly string[]): Promise<Map<string,
 }
 
 export const findLead = async (ticket: string): Promise<Lead | null> => (await findLeads([ticket])).get(ticket) ?? null
-
-export const listLeads = async (): Promise<{ leads: Record<string, string> }> => {
-  const items = await readItems()
-  return { leads: leadsByTicket(items) }
-}
 
 export const leadWorktree = async (lead: Lead): Promise<string> => ensureWorktree(await requireItem(lead.id), lead.machine)
 
@@ -1098,18 +1096,20 @@ const readAlerts = async (): Promise<StoredAlerts> => ((await readJson(ALERTS_FI
 const ALERTS_KEY = 'work-alerts'
 
 export const knownAlerts = async (): Promise<AlertEntry[]> => {
-  const stored = await readAlerts()
-  return visibleAlerts(stored.alerts, stored.removed ?? [])
+  const [stored, channels] = await Promise.all([readAlerts(), alertChannels()])
+  return alertsShown(visibleAlerts(stored.alerts, stored.removed ?? []), channels)
 }
 
-export const loadAlerts = async (): Promise<StoredAlerts & { loading: boolean; machineName: string; warning: string | null }> => {
-  const { removed = [], ...stored } = await readAlerts()
+export const loadAlerts = async (): Promise<StoredAlerts & { loading: boolean; machineName: string; warning: string | null; channels: AlertChannels }> => {
+  const [{ removed = [], ...stored }, channels] = await Promise.all([readAlerts(), alertChannels()])
   const { machine, warning } = await machineFor('alert', null)
-  return { ...stored, alerts: orderAlerts(visibleAlerts(stored.alerts, removed)), loading: currentRun(ALERTS_KEY)?.status === 'running', machineName: machine.name, warning }
+  return { ...stored, alerts: orderAlerts(alertsShown(visibleAlerts(stored.alerts, removed), channels)), loading: currentRun(ALERTS_KEY)?.status === 'running', machineName: machine.name, warning, channels: channelsOnly(channels) }
 }
 
 export const refreshAlerts = async () => {
   if (currentRun(ALERTS_KEY)?.status === 'running') return loadAlerts()
+  const channels = await alertChannelsView()
+  if (!isWatching(channels)) throw new HttpError(409, 'No Slack channel is chosen for alerts. Choose one in Settings.')
   const { machine } = await machineFor('alert', null)
   const root = await runRemoteNode<{ root: string | null }>(String.raw`${COMMON}
 finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host)
@@ -1119,13 +1119,8 @@ finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host
   const older = olderAlerts(before.alerts, Date.now()).filter((alert) => !removed.has(alert.link))
   await writeJson(ALERTS_FILE, { ...before, triedAt: new Date().toISOString() })
   const followUp: AlertsFollowUp = { type: 'work-alerts' }
-  startRun(ALERTS_KEY, { kind: 'work-alerts', prompt: alertsPrompt(ALERT_CHANNELS, ALERT_WINDOW_HOURS, older), path: root.root, sessionId: randomUUID(), resume: false, host: machine.host }, afterAlerts(followUp), followUp)
+  startRun(ALERTS_KEY, { kind: 'work-alerts', prompt: alertsPrompt(channels, ALERT_WINDOW_HOURS, older), path: root.root, sessionId: randomUUID(), resume: false, host: machine.host }, afterAlerts(followUp), followUp)
   return loadAlerts()
-}
-
-export const markResolved = async (id: string): Promise<WorkView> => {
-  const at = new Date().toISOString()
-  return viewOf(await change(requireId(id), (item) => ({ ...item, resolvedAt: at, archived: true, stage: 'close' })))
 }
 
 export const slackRunPlace = async (): Promise<{ host: string; root: string }> => {
@@ -1148,6 +1143,7 @@ export const afterAlerts =
     void (async () => {
       const fresh = status === 'done' ? parseAlerts(result) : null
       const before = await readAlerts()
+      if (fresh) await learnChannelIds(fresh)
       await writeJson(
         ALERTS_FILE,
         fresh
@@ -1160,7 +1156,7 @@ export const afterAlerts =
 const ALERTS_EVERY_MS = 60 * 60 * 1000
 
 export const readAlertsHourly = async () => {
-  if (await isPaused()) return
+  if ((await isPaused()) || !isWatching(await alertChannels())) return
   const { loadedAt, triedAt } = await readAlerts()
   if ([loadedAt, triedAt].some((at) => at && Date.now() - Date.parse(at) < ALERTS_EVERY_MS - 5 * 60 * 1000)) return
   await refreshAlerts()
@@ -1190,18 +1186,6 @@ export const adoptFixTicket = async (id: string): Promise<WorkView> => {
   if (project === 'added') await watchStandaloneFix(ticket, id)
   console.log(`[pr-review] fix of ${id}: ${ticket} ${project === 'added' ? 'added as a project' : 'already in a project'}${assigned ? ', assigned to you' : ''}`)
   return viewOf(await change(id, (current) => ({ ...current, fixTicket: { ticket, project, assigned } })))
-}
-
-export const closeInvestigation = async (id: string): Promise<WorkView> => {
-  requireId(id)
-  const item = await requireItem(id)
-  if (currentRun(runKey(id, false))?.status === 'running') throw new HttpError(409, 'Claude is still working on it; stop it first')
-  const slack = item.links.filter((link) => link.kind === 'slack').map((link) => link.url)
-  if (slack.length === 0) throw new HttpError(400, 'This work item has no Slack alert to close')
-  await runStep(id, { step: 'close' })
-  await change(id, (before) => ({ ...before, archived: true }))
-  for (const link of slack) await removeAlert({ link })
-  return viewOf(await requireItem(id))
 }
 
 export const investigateAlert = async (body: Record<string, unknown>): Promise<WorkView> => {

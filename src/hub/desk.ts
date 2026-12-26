@@ -388,7 +388,7 @@ interface WorkLike {
   alert: { next: string } | null
   fix: { verdict: string } | null
   step?: { name: string; status?: string } | null
-  links?: readonly { url: string }[]
+  alertFrom?: { escalation: boolean }
 }
 
 export const STEP_DONE_NOTE: Partial<Record<string, string>> = {
@@ -409,9 +409,7 @@ const workTurn = (item: WorkLike): Pick<DeskCandidate, 'state' | 'note' | 'at'> 
   return { state: 'idle', note: '', at: item.updatedAt }
 }
 
-const ESCALATION_CHANNEL = '/archives/C0601301CJV/'
-
-const workArea = (item: WorkLike): DeskArea => (item.kind !== 'alert' ? 'other' : (item.links ?? []).some((link) => link.url.includes(ESCALATION_CHANNEL)) ? 'escalation' : 'production')
+const workArea = (item: WorkLike): DeskArea => (item.kind !== 'alert' ? 'other' : item.alertFrom?.escalation ? 'escalation' : 'production')
 
 export const workCandidates = <W extends WorkLike>(items: W[], stateOf: (item: W) => { label: string; tone: string }): DeskCandidate[] =>
   items.map((item): DeskCandidate => {
@@ -494,24 +492,9 @@ export const projectArea = (items: DeskItem[], tags: ProjectAreas, project: stri
   return tag ? { area: tag, tagged: true } : { area: autoAreas(items).get(project) ?? 'other', tagged: false }
 }
 
-export const shownAreaOf = (items: DeskItem[], tags: ProjectAreas) => {
-  const ofProject = autoAreas(items)
-  return (item: DeskItem): DeskArea => (item.project === '' ? item.area : (tags[item.project] ?? ofProject.get(item.project) ?? item.area))
-}
-
 export const isDeskArea = (value: unknown): value is DeskArea => value === 'escalation' || value === 'production' || value === 'other'
 
 export const PROJECT_CODE = /^[A-Z][A-Z0-9]{0,9}-\d{1,7}$/
 
 export const cleanAreas = (value: unknown): ProjectAreas =>
   value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).filter((entry): entry is [string, DeskArea] => PROJECT_CODE.test(entry[0]) && isDeskArea(entry[1]))) : {}
-
-export const deskAreas = (items: DeskItem[], tags: ProjectAreas = {}): { area: DeskArea; label: string; items: DeskItem[] }[] => {
-  const areaOf = shownAreaOf(items, tags)
-  return AREAS.map((entry) => ({
-    ...entry,
-    items: items.filter((item) => areaOf(item) === entry.area),
-  })).filter((entry) => entry.items.length > 0)
-}
-
-export const inAreaOrder = (items: DeskItem[], tags: ProjectAreas = {}): DeskItem[] => deskAreas(items, tags).flatMap((entry) => entry.items)

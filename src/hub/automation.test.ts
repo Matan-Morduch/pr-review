@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { afterRolloutCheck, attentionOf, DEFAULT_SETTINGS, demoProgress, type BoardJob, bugCard, firstCheckAt, newBugs, noticesOf, parseRolloutAnswer, recheckedRollout, type Rollout, withBugsSeen, worthShowing, isEscalation } from './automation'
+import { afterRolloutCheck, DEFAULT_SETTINGS, type BoardJob, bugCard, firstCheckAt, newBugs, noticesOf, parseRolloutAnswer, recheckedRollout, type Rollout, withBugsSeen, worthShowing, isEscalation } from './automation'
 
 const bug = (id: string, stateType = 'started') => ({ id, title: `Bug ${id}`, stateType })
 
@@ -156,94 +156,16 @@ describe('bug board', () => {
 describe('what on the board needs you', () => {
   const ticket = (state = 'Failed QA', prs: number[] = []) => ({ id: 'A-1', state, prs })
   const job = (kind: string, state: BoardJob['state'], result: Record<string, unknown> | null = null): BoardJob => ({ id: `${kind}-${state}`, kind, subject: 'A-1', state, input: {}, result })
-  const need = (jobs: BoardJob[], automatic: boolean, prs: number[] = [], lastNeedsYou = false, state = 'Failed QA') => attentionOf(bugCard(ticket(state, prs), jobs, {}), automatic, 'Dana', lastNeedsYou)
 
   it('moves a bug to review as soon as its fix opened a pull request, before Linear knows the link', () => {
     const card = bugCard(ticket(), [job('fix', 'done', { prUrl: 'https://github.com/acme/mono/pull/41' })], {})
     expect([card.step, card.openPrs]).toEqual(['review', [41]])
-  })
-
-  it('asks you to review an open fix', () => {
-    expect(need([], true, [7])).toBe('review the fix')
-  })
-
-  it('asks nothing while Claude works, while it waits for QA, or while the app will take the next step itself', () => {
-    expect(need([job('investigate', 'running')], false)).toBeNull()
-    expect(need([], false, [], false, 'Ready for QA')).toBeNull()
-    expect(need([], true)).toBeNull()
-    expect(need([job('investigate', 'done', { area: 'backend', sure: true })], true)).toBeNull()
-  })
-
-  it('asks you to start things when the app does not act by itself', () => {
-    expect(need([], false)).toBe('not started')
-    expect(need([job('investigate', 'done', { area: 'backend', sure: true })], false)).toBe('start the fix')
-    expect(need([job('investigate', 'done', { area: 'frontend', sure: true })], false)).toBe('hand it over')
-  })
-
-  it('asks you to decide when Claude could not tell', () => {
-    expect(need([job('investigate', 'done', { area: 'unclear', sure: false })], true, [], true)).toBe('Claude is not sure, decide')
-  })
-
-  it('tells you about a failed run', () => {
-    expect(need([job('investigate', 'failed')], true, [], true)).toBe('the last run failed')
-  })
-})
-
-describe('the way of a merged fix to QA', () => {
-  const rollout = (state: Rollout['state'], note = 'two services still roll out') => ({ state, note, mergedAt: '2026-12-03T13:05:00.000Z', lastCheckAt: null, nextCheckAt: '2026-12-03T14:00:00.000Z' })
-  const check = (state: BoardJob['state'], fixed?: boolean | null): BoardJob => ({ id: 'v', kind: 'verify', subject: '#7', state, input: {}, result: fixed === undefined ? null : { fixed, detail: 'what was seen' } })
-  const states = (steps: ReturnType<typeof demoProgress>) => steps.map((step) => step.state)
-
-  it('shows the fix still rolling out as the current step', () => {
-    const steps = demoProgress(rollout('waiting'), null, 'Failed QA')
-    expect(states(steps)).toEqual(['done', 'now', 'later', 'later'])
-    expect(steps[1].note).toContain('two services still roll out')
-  })
-
-  it('warns when the test runs before the fix was seen on demo', () => {
-    expect(demoProgress(rollout('waiting'), check('running'), 'Failed QA')[2].note).toContain('may be about the old code')
-  })
-
-  it('shows a passed test and the moved ticket as done', () => {
-    const steps = demoProgress(rollout('on-demo'), check('done', true), 'Ready for QA')
-    expect(states(steps)).toEqual(['done', 'done', 'done', 'done'])
-    expect(steps[3].title).toBe('Ticket moved to Ready for QA')
-  })
-
-  it('tells a bug that is still there apart from a test that could not run', () => {
-    expect(demoProgress(rollout('on-demo'), check('done', false), 'Failed QA')[2].title).toBe('Dev tested on demo: the bug is still there')
-    expect(demoProgress(rollout('on-demo'), check('done', null), 'Failed QA')[2].title).toBe('Dev test on demo could not run')
-  })
-
-  it('says so when nobody watches the merge', () => {
-    expect(demoProgress(null, null, 'Failed QA')[1].note).toContain('not watching')
-  })
-})
-
-describe('a merged fix whose dev test passed', () => {
-  const waiting = { state: 'waiting' as const, note: 'old pods shutting down', mergedAt: '', lastCheckAt: null, nextCheckAt: '' }
-  const passed: BoardJob = { id: 'v', kind: 'verify', subject: '#7', state: 'done', input: {}, result: { fixed: true, detail: 'seen working', moved: ['A-1 -> Ready for QA'] } }
-
-  it('counts as on demo even when the rollout watch has not caught up', () => {
-    const steps = demoProgress(waiting, passed, 'Failed QA')
-    expect(steps.map((step) => step.state)).toEqual(['done', 'done', 'done', 'done'])
-    expect(steps[1].title).toBe('Reached demo')
-  })
-
-  it('shows the ticket as moved from what the test did, before Linear is read again', () => {
-    expect(demoProgress(waiting, passed, 'Failed QA')[3].title).toBe('Ticket moved to Ready for QA')
   })
 })
 
 describe('a bug with another part still open', () => {
   const waiting = { state: 'on-demo' as const, note: 'live', mergedAt: '', lastCheckAt: null, nextCheckAt: '' }
   const passed: BoardJob = { id: 'v', kind: 'verify', subject: '#7', state: 'done', input: { bugs: 'A-1' }, result: { fixed: true, detail: 'backend ok', moved: [] } }
-
-  it('says the ticket stays and what it waits for', () => {
-    const steps = demoProgress(waiting, passed, 'Failed QA', 'the frontend part by Dana')
-    expect(steps[2].title).toBe('Dev tested on demo: this part works')
-    expect(steps[3].title).toBe('Ticket stays where it is: waits for the frontend part by Dana')
-  })
 
   it('waits with the teammates once its own part is merged and tested', () => {
     expect(bugCard({ id: 'A-1', state: 'Failed QA', prs: [7] }, [passed], { 7: 'merged' }, 'the frontend part').step).toBe('others')
@@ -255,29 +177,22 @@ describe('a bug with another part still open', () => {
     expect(bugCard(bug, [], { 7: 'merged' }).step).toBe('demo')
     const onDemo = bugCard(bug, [], { 7: 'merged' }, null, new Set(), true)
     expect(onDemo.step).toBe('devtest')
-    expect(attentionOf(onDemo, false, null, false)).toBe('dev test it')
   })
 
-  it('blames the dev test only when a dev test ran, not an unseen fix', () => {
+  it('an unseen fix waits for demo, not for the dev test', () => {
     const bug = { id: 'A-1', state: 'Backlog', prs: [7] }
     const fixed: BoardJob = { id: 'f', kind: 'fix', subject: 'A-1', state: 'done', input: {}, result: { prUrl: 'https://github.com/acme/mono/pull/7' } }
     const waitingForDemo = bugCard(bug, [fixed], { 7: 'merged' })
     expect(waitingForDemo.step).toBe('demo')
-    expect(attentionOf(waitingForDemo, true, null, true)).toBeNull()
-    expect(attentionOf(waitingForDemo, false, null, true)).toBe('dev test it, the app is not watching this merge')
-    const failed: BoardJob = { ...passed, result: { fixed: false, detail: 'still there' } }
-    expect(attentionOf(bugCard(bug, [fixed, failed], { 7: 'merged' }), true, null, true)).toBe('the dev test did not pass')
   })
 
-  it('does not ask you to review a teammate pull request, and says when their part is merged', () => {
+  it('waits for others while a teammate pull request is open, and knows when their part is merged', () => {
     const theirs = new Set([9])
     const bug = { id: 'A-1', state: 'In Progress', prs: [9, 7] }
     const waiting = bugCard(bug, [passed], { 7: 'merged', 9: 'open' }, 'the frontend part', theirs)
     expect([waiting.step, waiting.openPrs, waiting.teamOpen, waiting.otherPartMerged]).toEqual(['others', [], [9], false])
-    expect(attentionOf(waiting, true, 'Dana', false)).toBeNull()
     const merged = bugCard(bug, [passed], { 7: 'merged', 9: 'merged' }, 'the frontend part', theirs)
     expect([merged.step, merged.mergedPrs, merged.teamMerged]).toEqual(['others', [7], [9]])
-    expect(attentionOf(merged, true, 'Dana', false)).toBe('the other part is merged (#9), end the hold')
     expect(bugCard({ id: 'A-1', state: 'In Progress', prs: [9] }, [], { 9: 'open' }, null, theirs).step).toBe('others')
     expect(bugCard(bug, [], { 7: 'open', 9: 'merged' }, null, theirs).step).toBe('review')
   })
@@ -302,45 +217,5 @@ describe('CS escalations in the demo progress', () => {
 
   it('knows an escalation by its label', () => {
     expect([isEscalation(['Bug', 'CS Escalation']), isEscalation(['Bug']), isEscalation(undefined)]).toEqual([true, false, false])
-  })
-
-  it('says an escalation stays In Progress instead of moving to Ready for QA', () => {
-    expect(demoProgress(onDemo, null, 'In Progress', null, 'escalation')[3]).toEqual({
-      title: 'Ticket stays In Progress',
-      state: 'later',
-      note: 'A CS escalation never goes to Ready for QA. Move it to Done yourself when all its work is done.',
-    })
-  })
-
-  it('says Done when the creator does not QA', () => {
-    expect(demoProgress(onDemo, null, 'In Progress', null, 'Done')[3]).toEqual({
-      title: 'Ticket moves to Done',
-      state: 'later',
-      note: 'Now: In Progress. It moves after a dev test that passed: its creator is not on your Automatic to QA list in Settings.',
-    })
-  })
-
-  it('still shows Done when the escalation was closed', () => {
-    expect(demoProgress(onDemo, null, 'Done', null, 'escalation')[3]).toEqual({ title: 'Ticket moved to Done', state: 'done', note: '' })
-  })
-})
-
-describe('a dev test that is running', () => {
-  const rollout = { state: 'on-demo' as const, note: 'on demo', mergedAt: '2026-12-09T10:00:00Z', lastCheckAt: null, nextCheckAt: '2026-12-09T10:05:00Z' }
-  const running = (steps: BoardJob['steps']): BoardJob => ({ id: 'v', kind: 'verify', subject: '#7', state: 'running', input: {}, result: null, steps })
-
-  it('shows the step it is on, with its last note', () => {
-    const steps = [
-      { label: 'Fix on demo', state: 'done', note: 'on abf9ff5' },
-      { label: 'Test plan', state: 'done', note: '2 cases' },
-      { label: 'Green on this machine', state: 'done', note: 'TC-001 and TC-002 pass' },
-      { label: 'CI runs', state: 'done', note: 'run 2 of 3: failed at resume' },
-      { label: 'Ticket updated', state: 'now', note: '' },
-    ]
-    expect(demoProgress(rollout, running(steps), 'In Progress')[2].note).toBe('CI runs: run 2 of 3: failed at resume')
-  })
-
-  it('falls back to the plain line without steps', () => {
-    expect(demoProgress(rollout, running(null), 'In Progress')[2].note).toBe('Claude is following the steps of the ticket on demo.')
   })
 })

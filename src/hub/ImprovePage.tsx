@@ -3,22 +3,20 @@ import { BtwPanel } from '../components/BtwPanel'
 import { BtwHint } from '../components/BtwHint'
 import { btwQuestion, isBtw } from '../lib/btw'
 import { useBtw } from '../lib/useBtw'
-import { ChevronDownIcon, ChevronRightIcon, ScreenFullIcon, ScreenNormalIcon } from '@primer/octicons-react'
+import { ChevronDownIcon, ChevronRightIcon, ScreenFullIcon } from '@primer/octicons-react'
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { CollapseProvider, useCollapse, useCollapsed } from '../components/Collapse'
 import { keyHint, keyLabel, keyPressed, keysOf } from '../lib/settings'
 import { fetchImprove, IMPROVE_EVENTS_URL, markImproveNotes, resetImprove, runImprove, stopImprove } from '../api'
 import { ActionButton, BusyButton, useAction } from '../components/ActionButton'
-import { FindBar } from '../components/FindBar'
 import { ClaudeFull } from '../components/ClaudeAnswer'
 import { ClaudeText } from '../components/Markdown'
 import { formatDuration, useElapsed } from '../lib/duration'
 import { timeAgo } from '../lib/time'
 import { useRunStream } from '../review/useClaudeRun'
-import { Drawer, HubTopBar } from './Chrome'
 import { FutureIdeasPanel } from '../work/FutureIdeasPanel'
 import { prLink } from './hub'
-import { type HubToolNote, IMPROVE_LINK, type ImproveMessage, type ImproveView, newNotes, noteKey, notesByPr, notesSummary, reviewedNotes, splitNotes } from './improve'
+import { type HubToolNote, type ImproveMessage, type ImproveView, newNotes, noteKey, notesByPr, notesSummary, reviewedNotes, splitNotes } from './improve'
 
 const oneLine = (text: string) => text.replace(/[#*`>_]/g, '').replace(/\s+/g, ' ').trim()
 
@@ -363,19 +361,5 @@ export const ImproveContent = () => {
         </FullAnswer>
       )}
     </>
-  )
-}
-
-export const ImprovePage = () => {
-  useEffect(() => {
-    document.title = 'Improving the tool — Software Factory'
-  }, [])
-  return (
-  <div className="app">
-    <HubTopBar crumbs={[{ label: 'Hub', href: '?' }, { label: 'Improving the tool' }]} />
-    <Drawer current={{}} />
-    <ImproveContent />
-    <FindBar />
-  </div>
   )
 }

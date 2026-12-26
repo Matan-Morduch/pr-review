@@ -19,8 +19,6 @@ export interface ImproveView {
   running: boolean
 }
 
-export const IMPROVE_LINK = '?improve=1'
-
 export const newNotes = (notes: readonly HubToolNote[], lastReviewAt: string | null): HubToolNote[] =>
   lastReviewAt === null ? [...notes] : notes.filter((note) => note.createdAt > lastReviewAt)
 

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { deskKeyOf, ticketBugCandidates, ticketBugHref } from './desk'
-import { inPageChange } from '../lib/urlParam'
 
 const job = (change: Record<string, unknown>) => ({
   id: 'j1',
@@ -48,9 +47,8 @@ describe('bug tickets on the desk', () => {
     expect(ticketBugCandidates([job({ kind: 'devtest', subject: 'ANCR-1' })], new Set(), titles)).toEqual([])
   })
 
-  it('opens the bug sheet in place and knows which desk item it is', () => {
+  it('knows which desk item an old bug address is', () => {
     expect(ticketBugHref('ANCR-1', 'ANCR-9')).toBe('?project=ANCR-1&ticket=ANCR-9')
     expect(deskKeyOf('?project=ANCR-1&ticket=ANCR-9')).toBe('tbug:ANCR-9')
-    expect(inPageChange('?project=ANCR-1', '?project=ANCR-1&ticket=ANCR-9')).toEqual({ bug: null, improvement: null, orchestrator: null, ticket: 'ANCR-9' })
   })
 })
