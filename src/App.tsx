@@ -19,6 +19,7 @@ import { mergeStageOf } from './hub/previewTest'
 import { StepTagLine } from './factory/review/StepTags'
 import { useSteps } from './factory/review/useSteps'
 import { fullScreenParts } from './lib/fullScreen'
+import { useToastPlace } from './lib/useToastPlace'
 import { type ClaudeView, crumbsOf, placeOf, placeParams, prPageTitle, type PrTab, savedTab } from './factory/prPlace'
 import { unorderedText } from './factory/prWords'
 import { type PrActionId, prState, walksInBar, whileAway } from './factory/prState'
@@ -375,6 +376,7 @@ export const App = () => {
   const [collapseOverrides, setCollapseOverrides] = useState<Record<string, boolean>>({})
   const [drag, setDrag] = useState<Drag | null>(null)
   const [toast, setToast] = useState<Toast | null>(null)
+  const toastBox = useToastPlace(toast)
   const [filesMode, setFilesMode] = useState<FilesMode>(() => initialPlace().changes)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(readSidebarCollapsed)
   const pendingStep = useRef<number | null>(initialStep())
@@ -2076,7 +2078,7 @@ export const App = () => {
       <FindBar />
 
       {toast && (
-        <div className="toast" key={toast.id}>
+        <div className="toast" key={toast.id} ref={toastBox}>
           {toast.message}
           {toast.undo && (
             <ActionButton

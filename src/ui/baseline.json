@@ -13,18 +13,7 @@
     "margin: 0 0.4em 0 -1.4em",
     "padding: 0 1em",
     "padding-top: 96px",
-    "padding-left: 60px",
-    "margin-left: calc(var(--drawer) + 24px)",
     "padding: var(--sp-24) var(--sp-24) 96px",
     "margin: 1.4em 0 0.5em"
-  ],
-  "work/WorkPages.tsx": [
-    "paddingLeft: `${12 + depth * 22"
-  ],
-  "work/work.css": [
-    "margin-bottom: -720px",
-    "margin-right: -1152px",
-    "padding-right: calc(var(--inspector) + 32px)",
-    "padding: 0 var(--sp-16) var(--sp-16) 54px"
   ]
 }

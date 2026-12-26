@@ -4,6 +4,7 @@ import { currentRun, startRun } from './claude.ts'
 import { machineOfProject } from './machines.ts'
 import { DATA_DIR, HttpError, readJson, writeJson } from './store.ts'
 import { repoRoot } from './vm.ts'
+import { slackRunPlace } from './work.ts'
 import { channelsPrompt, parseChannels, type SlackChannelsView } from '../src/hub/slackChannels.ts'
 
 const FILE = path.join(DATA_DIR, 'slack-channels.json')
@@ -16,12 +17,17 @@ const read = async (): Promise<Stored> => ({ channels: [], loadedAt: null, error
 
 export const slackChannels = async (): Promise<SlackChannelsView> => ({ ...(await read()), loading: currentRun(KEY)?.status === 'running' })
 
-export const loadSlackChannels = async (ticket: string): Promise<SlackChannelsView> => {
-  if (currentRun(KEY)?.status === 'running') return slackChannels()
+const projectPlace = async (ticket: string): Promise<{ host: string; root: string }> => {
   const machine = await machineOfProject(ticket)
-  const cwd = (await repoRoot(DEFAULT_REPO, machine.host)).root
-  if (!cwd) throw new HttpError(409, `No clone of ${DEFAULT_REPO} on ${machine.name}, so Claude cannot run there`)
-  startRun(KEY, { kind: 'slack-channels', prompt: channelsPrompt, path: cwd, sessionId: randomUUID(), resume: false, host: machine.host }, (status, result) => {
+  const { root } = await repoRoot(DEFAULT_REPO, machine.host)
+  if (!root) throw new HttpError(409, `No clone of ${DEFAULT_REPO} on ${machine.name}, so Claude cannot run there`)
+  return { host: machine.host, root }
+}
+
+export const loadSlackChannels = async (ticket: string | null): Promise<SlackChannelsView> => {
+  if (currentRun(KEY)?.status === 'running') return slackChannels()
+  const { host, root: cwd } = ticket === null ? await slackRunPlace() : await projectPlace(ticket)
+  startRun(KEY, { kind: 'slack-channels', prompt: channelsPrompt, path: cwd, sessionId: randomUUID(), resume: false, host }, (status, result) => {
     void (async () => {
       const channels = status === 'done' ? parseChannels(result) : null
       const before = await read()

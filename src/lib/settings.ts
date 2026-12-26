@@ -66,23 +66,6 @@ export interface Settings extends Prefs {
 
 export type FlagKey = 'typesFirst'
 
-export interface SettingInfo {
-  key: FlagKey
-  title: string
-  description: string
-  note: string
-}
-
-export const SETTINGS: SettingInfo[] = [
-  {
-    key: 'typesFirst',
-    title: 'Types: approve last',
-    description:
-      'A changed struct gets its own step after the code that uses it, so you judge the whole declaration once every field has been seen in use. That step has an on-demand field table. Clone, builders and other plumbing move to the end.',
-    note: 'Takes effect the next time you generate the review order.',
-  },
-]
-
 const STORAGE_KEY = 'pr-review.settings'
 
 const read = (): Settings => {

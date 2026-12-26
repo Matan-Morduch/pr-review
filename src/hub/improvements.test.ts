@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { combinedPrState, type Improvement, improvementColumn, prNumbersOf, improvementsForOrchestrator, knownForPrompt, mergeFound, parseFound, sections, stageOf } from './improvements'
+import { type Improvement, improvementsForOrchestrator, knownForPrompt, mergeFound, parseFound, stageOf } from './improvements'
 
 const NOW = '2026-12-04T10:00:00.000Z'
 const LATER = '2026-12-05T10:00:00.000Z'
@@ -45,29 +45,10 @@ describe('the kept list of improvement requests', () => {
     expect(knownForPrompt(list)).toBe('- I-1 [todo, Matan is not interested] Filter by reference field (https://slack/1)')
     expect(knownForPrompt([])).toBe('')
   })
-
-  it('shows what is open first, and puts built, declined and ignored ones aside', () => {
-    const all = mergeFound([], [...found({ status: 'built' }), ...found({ title: 'B', status: 'undecided' }), ...found({ title: 'C' }), ...found({ title: 'D' })], NOW).map((item): Improvement => ({ ...item, news: item.title === 'C' ? 'new' : null, ignored: item.title === 'D' }))
-    const { active, closed, ignored } = sections(all)
-    expect([active.map((item) => item.title), closed.map((item) => item.title), ignored.map((item) => item.title)]).toEqual([['C', 'B'], ['Filter by reference field'], ['D']])
-  })
 })
 
 describe('waiting for new replies', () => {
   const waiting = (since: string) => mergeFound([], found({ status: 'undecided' }), NOW).map((item): Improvement => ({ ...item, news: null, waitingSince: since }))
-
-  it('stays out of the list while the thread has nothing newer', () => {
-    const [still] = mergeFound(waiting(LATER), found({ id: 'I-1', status: 'undecided', lastReplyAt: NOW }), LATER)
-    expect([still.waitingSince, still.news]).toEqual([LATER, null])
-    expect(sections([still]).waiting.map((item) => item.id)).toEqual(['I-1'])
-    expect(sections([still]).active).toEqual([])
-  })
-
-  it('comes back, marked updated, once someone wrote in the thread after you set it aside', () => {
-    const [back] = mergeFound(waiting(NOW), found({ id: 'I-1', status: 'undecided', lastReplyAt: LATER }), LATER)
-    expect([back.waitingSince, back.news, back.update]).toEqual([null, 'updated', 'New replies in the Slack thread.'])
-    expect(sections([back]).active.map((item) => item.id)).toEqual(['I-1'])
-  })
 
   it('keeps Claude\'s own sentence about what changed when it gave one', () => {
     const [back] = mergeFound(waiting(NOW), found({ id: 'I-1', status: 'todo', lastReplyAt: LATER, update: 'Moran decided: build it.' }), LATER)
@@ -115,31 +96,5 @@ describe('what the orchestrator is told about improvement requests', () => {
     const text = improvementsForOrchestrator([{ ...item, ignored: true, research: 'the plan' }], [])
     expect(text).toContain('Matan is not interested')
     expect(text).not.toContain('the plan')
-  })
-})
-
-describe('improvementColumn', () => {
-  const item = { id: 'I-1', research: null, prUrl: null, status: 'todo' as const }
-  const pr = 'https://github.com/a/b/pull/5'
-  it('moves an improvement along the board', () => {
-    expect(improvementColumn(item, [], null, false)).toBe('todo')
-    expect(improvementColumn({ ...item, research: 'r' }, [], null, false)).toBe('understanding')
-    expect(improvementColumn(item, [{ kind: 'build', subject: 'I-1', state: 'running' }], null, false)).toBe('building')
-    expect(improvementColumn({ ...item, prUrl: pr }, [], 'open', false)).toBe('building')
-    expect(improvementColumn({ ...item, prUrl: pr }, [], 'merged', false)).toBe('demo')
-    expect(improvementColumn({ ...item, prUrl: pr }, [], 'merged', true)).toBe('devtest')
-    expect(improvementColumn({ ...item, prUrl: pr }, [{ kind: 'devtest', subject: 'I-1', state: 'done', result: { failed: 1 } }], 'merged', true)).toBe('devtest')
-    expect(improvementColumn({ ...item, prUrl: pr }, [{ kind: 'devtest', subject: 'I-1', state: 'done', result: { failed: 0, bugs: [] } }], 'merged', true)).toBe('done')
-    expect(improvementColumn({ ...item, status: 'built' }, [], null, false)).toBe('done')
-  })
-})
-
-describe('the pull requests of an improvement', () => {
-  it('finds every pull request the request names, and waits for all of them', () => {
-    expect(prNumbersOf({ prUrl: 'https://github.com/a/b/pull/14023', detail: 'Backend merged (PRs #14023 and #14026); the frontend PR #14047 is a draft.', update: '' })).toEqual([14023, 14026, 14047])
-    expect(combinedPrState(['merged', 'merged', 'open'])).toBe('open')
-    expect(combinedPrState(['merged', null, 'merged'])).toBe('merged')
-    expect(combinedPrState(['closed', 'merged'])).toBe('merged')
-    expect(combinedPrState([null])).toBeNull()
   })
 })

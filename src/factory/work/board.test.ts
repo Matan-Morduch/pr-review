@@ -67,7 +67,7 @@ describe('the order of the projects', () => {
     expect(fresh.map(({ key }) => key)).toEqual(['N-1'])
   })
   it('under Other what is blocked comes before news, and an escalation before what a monitor posted', () => {
-    const other = rowGroups({ blocked: [row('machine', null)], fresh: [news('monitor', null, { rule: 'new-bug', detail: '#production' }), news('person', null, { rule: 'new-bug', detail: '#rnd-escalations' })] }).other
+    const other = rowGroups({ blocked: [row('machine', null)], fresh: [news('monitor', null, { rule: 'new-bug' }), news('person', null, { rule: 'new-bug', escalation: true })] }).other
     expect(other?.rows.map(({ key }) => key)).toEqual(['machine', 'person', 'monitor'])
   })
 })

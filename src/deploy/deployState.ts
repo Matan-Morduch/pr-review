@@ -7,7 +7,8 @@ export interface DeploySettings {
   path: string
 }
 
-export const DEFAULT_DEPLOY_SETTINGS: DeploySettings = { machine: 'MacBook', path: '/Users/matanmorduch/Desktop/Projects/Anchor/anchor-deployment' }
+// What the app used before Deploy set itself up. Only a deploy.json saved by that version, without settings of its own, still means it.
+export const OLD_DEPLOY_SETTINGS: DeploySettings = { machine: 'MacBook', path: '/Users/matanmorduch/Desktop/Projects/Anchor/anchor-deployment' }
 
 export interface ListRecord {
   at: string
@@ -69,7 +70,8 @@ export interface Ready {
 }
 
 export interface DeployStore {
-  settings: DeploySettings
+  // null until the setup on the Deploy page passed its check.
+  settings: DeploySettings | null
   list: ListRecord | null
   forceList: ListRecord | null
   last: Attempt | null
@@ -168,7 +170,7 @@ export const readDeployStore = (raw: unknown): DeployStore => {
   const settings = settingsFrom(given.settings)
   const freeze = isObject(given.freeze) && typeof given.freeze.on === 'boolean' && text(given.freeze.at) ? { on: given.freeze.on, at: given.freeze.at } : null
   return {
-    settings: 'problem' in settings ? DEFAULT_DEPLOY_SETTINGS : settings,
+    settings: 'problem' in settings ? (Object.keys(given).some((key) => key !== 'settings') ? OLD_DEPLOY_SETTINGS : null) : settings,
     list: listFrom(given.list),
     forceList: listFrom(given.forceList),
     last: attemptFrom(given.last),
@@ -333,7 +335,7 @@ export const deployRequestFrom = (raw: unknown): DeployRequest | { problem: stri
 export type ShownList = Omit<ListRecord, 'commits'> & { commits: ShownCommit[] }
 
 export interface DeployView {
-  settings: DeploySettings
+  settings: DeploySettings | null
   machine: { name: string; state: 'ok' | 'offline' | 'checking' | 'missing'; detail: string }
   machines: string[]
   problem: string | null

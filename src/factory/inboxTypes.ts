@@ -92,6 +92,8 @@ export interface InboxRow {
   primary: InboxAction
   secondary: InboxAction[]
   mutable: boolean
+  // An alert from a channel you watch for escalations.
+  escalation?: true
   signature: string
   replies: string | null
   deskKey: string | null
@@ -214,6 +216,8 @@ export interface ProposalFact {
   blocks?: number
   yes: InboxAction
   no?: InboxAction
+  // Yes, and by itself from now on in this project.
+  always?: InboxAction
   // The ways out of a failed check on demo. They belong on that check's own row.
   afterCheck?: { subject: string; ways: InboxAction[] }
 }

@@ -1,3 +1,4 @@
+import type { AlertChannels } from '../hub/alertChannels'
 import { untrusted, UNTRUSTED_RULE } from '../lib/untrusted'
 import { DEMO_CHECK_ASK } from '../factory/featureCheck'
 import { RUN_AS_YOU_RULE } from './runAsYou'
@@ -375,16 +376,16 @@ export const checkPrompt = (canvasLinks: readonly string[], spec: string, slackL
     '{"check": {"status": "agree", "differences": [{"where": "", "spec": "", "design": "", "suggestion": ""}]}}',
   ].join('\n')
 
-export const alertsPrompt = (channels: readonly string[], sinceHours: number, older: readonly { link: string; title: string }[] = []) =>
+export const alertsPrompt = ({ alerts, escalations }: AlertChannels, sinceHours: number, older: readonly { link: string; title: string }[] = []) =>
   [
     'Read only. Post nothing, react to nothing.',
-    `Read the messages of the last ${sinceHours} hours in these Slack channels: ${channels.join(', ')}. Each top-level message is one alert (a Sentry alert, a bot post, or a person asking). Skip messages that are only "resolved" or bot noise about an alert already listed. In #rnd-escalations every top-level message is an escalation, including ones posted by a workflow or a bot.`,
-    'For each give: channel, the message link (permalink), when it was posted (ISO time), a one-line title, the source (sentry, aquaman, person, other), whether the thread says it is handled, and its mark: "done" if the top-level message has a green check reaction (white_check_mark or heavy_check_mark), "declined" if it has a red X reaction (x or heavy_multiplication_x), otherwise "none". Look at the reactions of each top-level message itself; when your Slack tool does not return reactions, open the message by its link to see them.',
+    `Read the messages of the last ${sinceHours} hours in these Slack channels: ${[...alerts, ...escalations].join(', ')}. Each top-level message is one alert (a Sentry alert, a bot post, or a person asking). Skip messages that are only "resolved" or bot noise about an alert already listed.${escalations.length > 0 ? ` In ${escalations.join(', ')} every top-level message is an escalation, including ones posted by a workflow or a bot.` : ''}`,
+    'For each give: the channel, named as above, the message link (permalink), when it was posted (ISO time), a one-line title, the source (sentry, aquaman, person, other), whether the thread says it is handled, and its mark: "done" if the top-level message has a green check reaction (white_check_mark or heavy_check_mark), "declined" if it has a red X reaction (x or heavy_multiplication_x), otherwise "none". Look at the reactions of each top-level message itself; when your Slack tool does not return reactions, open the message by its link to see them.',
     older.length > 0
       ? `Also check each of these older alerts by opening its link, and give its mark the same way (done, declined or none). Do not list them under "alerts":\n${older.map((alert) => `- ${alert.link} (${alert.title})`).join('\n')}`
       : '',
     ANSWER_LAST,
-    '{"alerts": [{"channel": "#production", "link": "https://...slack.com/archives/...", "at": "2026-12-05T10:00:00Z", "title": "", "source": "sentry", "handled": false, "mark": "none"}], "checked": [{"link": "https://...", "mark": "declined"}]}',
+    '{"alerts": [{"channel": "#channel-name", "link": "https://...slack.com/archives/...", "at": "2026-12-05T10:00:00Z", "title": "", "source": "sentry", "handled": false, "mark": "none"}], "checked": [{"link": "https://...", "mark": "declined"}]}',
   ]
     .filter(Boolean)
     .join('\n')

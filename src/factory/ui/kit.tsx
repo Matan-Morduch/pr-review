@@ -2,6 +2,7 @@ import { type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode, useEffec
 import { createPortal } from 'react-dom'
 import { ActionButton } from '../../components/ActionButton'
 import { useLockScroll } from '../../lib/useLockScroll'
+import { useToastPlace } from '../../lib/useToastPlace'
 import './kit.css'
 
 export type Tone = 'you' | 'moving' | 'stopped' | 'done' | 'waiting'
@@ -366,10 +367,11 @@ export const Toasts = () => {
     },
     () => toast,
   )
+  const box = useToastPlace(current)
   return (
     <div role="status" aria-live="polite" className="sf">
       {current && (
-        <div className="sf-toast" key={current.id}>
+        <div className="sf-toast" key={current.id} ref={box}>
           {current.text}
           {current.action && (
             <Btn

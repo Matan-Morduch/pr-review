@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { type Job, needsYou, rolloutRetries, waitsForRollout } from './jobs'
-import { demoProgress } from './automation'
 
 const ROLLING = 'Commit 72577231 is not fully rolled out on demo (one check). Still rolling out: frontend-service-parent (1 of 2 new replicas updated).'
 const NOW = Date.parse('2026-12-07T12:00:00Z')
@@ -45,11 +44,5 @@ describe('a dev test on demo that stopped because demo was still rolling out', (
   it('does not need Matan while it still retries, and does once it gave up', () => {
     expect(needsYou(verify({}))).toBe(false)
     expect(needsYou(verify({ input: { pr: '14133', rolloutTry: '12' } }))).toBe(true)
-  })
-
-  it('shows the dev test as waiting for demo, not as a problem', () => {
-    const tested = demoProgress(null, verify({}), 'Failed QA')[2]
-    expect(tested.state).toBe('now')
-    expect(tested.title).toBe('Dev test waits for demo to finish rolling out')
   })
 })

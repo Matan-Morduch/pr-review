@@ -70,6 +70,12 @@ set -a; . "$LOGIN_ENV_FILE"; set +a
 eval "$2"
 `
 
+// The real ps, with only the processes of this test: a lifecycle command that runs on this computer must not fail it.
+const FAKE_PS = `#!/bin/bash
+PATH=/usr/bin:/bin ps "$@" | grep -F "$(cd "$(dirname "$0")/.." && pwd -P)"
+exit 0
+`
+
 const ghLog = () => (existsSync(path.join(root, 'gh.log')) ? readFileSync(path.join(root, 'gh.log'), 'utf8').trim().split('\n') : [])
 
 const run = (input: Partial<DeployInput> = {}, extra: Record<string, string> = {}) => {
@@ -84,7 +90,7 @@ beforeEach(() => {
   mkdirSync(path.join(root, 'bin'))
   mkdirSync(path.join(root, 'home'))
   mkdirSync(path.join(root, 'tmp'))
-  for (const [name, script] of [['yarn', FAKE_YARN], ['gh', FAKE_GH], ['zsh', FAKE_ZSH]]) {
+  for (const [name, script] of [['yarn', FAKE_YARN], ['gh', FAKE_GH], ['zsh', FAKE_ZSH], ['ps', FAKE_PS]]) {
     writeFileSync(path.join(root, 'bin', name), script)
     chmodSync(path.join(root, 'bin', name), 0o755)
   }
@@ -188,7 +194,7 @@ describe('the script that runs lifecycle on the deploy machine', { timeout: 30_0
   it('refuses while a lifecycle command started by hand runs on the machine, not for a prompt that names one', () => {
     mkdirSync(path.join(root, 'by-hand', 'scripts'), { recursive: true })
     writeFileSync(path.join(root, 'by-hand', 'scripts', 'lifecycle.js'), 'setTimeout(() => {}, 20000)\n')
-    const prompt = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 20000)', 'run yarn lifecycle deploy with scripts/lifecycle.js'], { stdio: 'ignore' })
+    const prompt = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 20000)', `run yarn lifecycle deploy with scripts/lifecycle.js in ${root}`], { stdio: 'ignore' })
     expect(run().answer.refused).toBeUndefined()
     prompt.kill()
     const other = spawn(process.execPath, [path.join(root, 'by-hand', 'scripts', 'lifecycle.js'), 'deploy'], { stdio: 'ignore' })

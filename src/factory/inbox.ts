@@ -84,6 +84,7 @@ interface Draft {
   signature?: string
   replies?: string | null
   deskKey?: string | null
+  escalation?: boolean
 }
 
 const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`
@@ -130,6 +131,7 @@ const rowOf = (draft: Draft): HoldingRow => {
     primary: draft.primary,
     secondary: draft.secondary ?? [],
     mutable: draft.rule !== 'merge-stopped',
+    ...(draft.escalation ? { escalation: true as const } : {}),
     signature: `${draft.rule}|${draft.signature ?? `${detail}|${since ?? ''}`}`,
     replies: draft.replies ?? null,
     deskKey: draft.deskKey ?? null,
@@ -649,7 +651,7 @@ const slackAlertRows = (context: Context): HoldingRow[] => {
     .filter((alert) => !alert.handled && !links.has(alertId(alert.link) ?? alert.link))
     .map((alert) => {
       const id = alertId(alert.link)
-      return rowOf({ key: `slack:${id ?? alert.link}`, item: id ? context.ids.resolve(id) : `bug:alert:${alert.link}`, rule: 'new-bug', bucket: 'new', what: 'New bug from Slack', subject: alert.title, name: alert.title, detail: `${alert.channel} · no ticket yet · not investigated yet`, since: alert.at, why: `it was posted in ${alert.channel}`, primary: open('Open', id ? `?item=${encodeURIComponent(context.ids.resolve(id))}` : '?start=1&tab=alerts'), secondary: [ask('Investigate', 'POST', '/api/work/investigate', { link: alert.link, title: alert.title })] })
+      return rowOf({ key: `slack:${id ?? alert.link}`, item: id ? context.ids.resolve(id) : `bug:alert:${alert.link}`, rule: 'new-bug', bucket: 'new', what: 'New bug from Slack', subject: alert.title, name: alert.title, detail: `${alert.channel} · no ticket yet · not investigated yet`, since: alert.at, why: `it was posted in ${alert.channel}`, escalation: alert.escalation, primary: open('Open', id ? `?item=${encodeURIComponent(context.ids.resolve(id))}` : '?start=1&tab=alerts'), secondary: [ask('Investigate', 'POST', '/api/work/investigate', { link: alert.link, title: alert.title })] })
     })
 }
 
@@ -748,7 +750,7 @@ const laterSteps = (context: Context): HoldingRow[] => {
   const { facts } = context
   return [
     ...(facts.proposals ?? []).filter((proposal) => !proposal.afterCheck).map((proposal) =>
-      rowOf({ key: `ask:${proposal.id}`, item: proposal.item, project: proposal.project, rule: 'proposal', bucket: 'blocked', what: 'Autopilot asks', subject: namedTitle(proposal.title, context.places.nameOf), name: namedTitle(proposal.title, context.places.nameOf), detail: proposal.detail, since: proposal.at, blocks: proposal.blocks, why: `"${proposal.policy}" is set to Ask me`, effort: '~1 min', primary: proposal.yes, secondary: proposal.no ? [proposal.no] : [], signature: proposal.id }),
+      rowOf({ key: `ask:${proposal.id}`, item: proposal.item, project: proposal.project, rule: 'proposal', bucket: 'blocked', what: 'Autopilot asks', subject: namedTitle(proposal.title, context.places.nameOf), name: namedTitle(proposal.title, context.places.nameOf), detail: proposal.detail, since: proposal.at, blocks: proposal.blocks, why: `"${proposal.policy}" is set to Ask me`, effort: '~1 min', primary: proposal.yes, secondary: [proposal.no, proposal.always].filter((action) => action !== undefined), signature: proposal.id }),
     ),
     ...(facts.budget ? [rowOf({ key: 'budget', item: 'budget', rule: 'budget', bucket: 'blocked', what: 'Budget reached', subject: 'Autopilot paused', name: 'Daily limit', detail: facts.budget.text, since: facts.budget.at, blocks: facts.budget.waiting, blocksText: facts.budget.waiting > 0 ? `blocks ${plural(facts.budget.waiting, 'run')}` : null, tone: 'stopped', primary: facts.budget.raise })] : []),
     ...(facts.foldAudit
