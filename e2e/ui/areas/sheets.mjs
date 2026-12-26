@@ -39,8 +39,8 @@ const ITEM = /^\/api\/item$/
 const SEEDED = '/?item=feature:ANCR-5737'
 const sheets = [
   { name: 'sheet-new', page: 'work', act: pressAll(palette, type('new'), async (page) => void (await page.getByRole('option').first().click())) },
-  { name: 'sheet-new-bug', page: 'work-items', act: pressAll(press('New…'), async (page) => void (await page.getByRole('dialog').getByRole('button', { name: 'Bug', exact: true }).click())) },
-  { name: 'sheet-new-options', page: 'work-items', act: pressAll(press('New…'), async (page) => void (await page.getByRole('dialog').getByRole('textbox').fill('ANCR-9301 Resend')), press('Options')) },
+  { name: 'sheet-new-bug', page: 'work', act: pressAll(press('New…'), async (page) => void (await page.getByRole('dialog').getByRole('button', { name: 'Bug', exact: true }).click())) },
+  { name: 'sheet-new-options', page: 'work', act: pressAll(press('New…'), async (page) => void (await page.getByRole('dialog').getByRole('textbox').fill('ANCR-9301 Resend')), press('Options')) },
   { name: 'sheet-run', page: 'item-feature', act: itemMenu('Run…') },
   { name: 'sheet-wait', page: 'item-feature', act: itemMenu('Wait for an answer…') },
   { name: 'sheet-hold', page: 'item-feature', act: itemMenu('Hold…') },
@@ -60,7 +60,7 @@ const sheets = [
   { name: 'sheet-later', page: 'work', act: press('Show later') },
   { name: 'sheet-away', page: 'work', act: press(/^See all/) },
   { name: 'sheet-run-answer', page: 'activity-now', act: openRun },
-  { name: 'sheet-hours', page: 'settings-general', act: press(/^Change/) },
+  { name: 'sheet-hours', page: 'settings-autopilot', act: press('Change when messages may go out') },
   { name: 'sheet-reorder', page: 'pr-open', act: press(/^Prepare again…/) },
 ].map((state) => ({ checks: inSheet, ...state }))
 

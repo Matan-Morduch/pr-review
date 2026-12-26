@@ -33,6 +33,13 @@ const extra = Object.assign({}, ...areas.map((area) => area.extra ?? {}))
 const states = areas.flatMap((area) => area.states ?? [])
 const pages = await pagesOf(BASE)
 const unreached = []
+// A page that is gone must not take its checks with it in silence. A kind of item this data has none of is only said.
+const KINDS = /^(item|pr)-/
+for (const { name, page, address } of states) {
+  if (!is(name) || address || pages[page]) continue
+  if (KINDS.test(page)) console.log(`none ${name}: this data has no ${page}`)
+  else unreached.push(`${name}: there is no page called "${page}"`)
+}
 for (const [width, height] of [[1440, 900], [390, 844]]) {
   const { page, shot, close } = await open({ width, height, readOnly: true, touch: width < 761 })
   const go = async (address) => {
