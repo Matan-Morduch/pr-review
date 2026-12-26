@@ -86,6 +86,7 @@ for (const [name, width] of [['Phone', 390], ['Wide', 1280]])
   await scene(`${name}: what an item page says stays off the message box and Send`, async () => {
     await page.setViewportSize({ width, height: 844 })
     await go('/?item=feature:ANCR-5737')
+    if (width < 800) await page.getByRole('button', { name: 'Open the conversation' }).click()
     const box = page.locator('form', { has: page.getByRole('textbox', { name: 'Message', exact: true }) })
     await box.getByRole('textbox').fill('Is this one ready?')
     await page.getByRole('button', { name: 'More for this item' }).click()
