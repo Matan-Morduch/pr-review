@@ -36,6 +36,10 @@ describe('runs', () => {
     expect(groups.queued).toHaveLength(1)
     expect(groups.finished.map((entry) => entry.id)).toEqual(['y', 'x'])
   })
+  it('a session that waits for your answer is not counted as work of Claude', () => {
+    const groups = groupRuns([run({ id: 'a' }), run({ id: 'asks', needsYou: true })])
+    expect([groups.now, groups.asks].map((group) => group.map((entry) => entry.id))).toEqual([['a'], ['asks']])
+  })
   it('knows what a run works on from its key', () => {
     expect(placeOfRun('job:j-1')).toEqual({ type: 'job', id: 'j-1' })
     expect(placeOfRun('anchor-g/mono#14737')).toEqual({ type: 'pr', ref: 'anchor-g/mono#14737' })

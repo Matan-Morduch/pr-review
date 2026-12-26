@@ -81,6 +81,12 @@ export const NowView = ({ runs, reload }: { runs: RunRow[] | null; reload: () =>
           {groups.now.length === 0 ? <Empty title="Claude is not working on anything">Every review, fix and check shows here while Claude works on it. What ended is in History.</Empty> : <RunLines runs={groups.now} label="Claude is working" reload={reload} />}
         </>
       )}
+      {groups.asks.length > 0 && (
+        <>
+          <Label>Waiting for your answer · {groups.asks.length}</Label>
+          <RunLines runs={groups.asks} label="Waiting for your answer" reload={reload} />
+        </>
+      )}
       {groups.queued.length > 0 && (
         <>
           <Label>Waiting to start · {groups.queued.length}</Label>

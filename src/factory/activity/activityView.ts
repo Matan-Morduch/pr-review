@@ -167,7 +167,8 @@ export const tierTag = (tier: string): TierTag | null => TIER_TAG[tier] ?? null
 const byStart = (left: RunRow, right: RunRow) => (left.startedAt ?? '').localeCompare(right.startedAt ?? '')
 
 export const groupRuns = (runs: readonly RunRow[]) => ({
-  now: runs.filter((run) => run.state === 'running').sort(byStart),
+  now: runs.filter((run) => run.state === 'running' && !run.needsYou).sort(byStart),
+  asks: runs.filter((run) => run.state === 'running' && run.needsYou).sort(byStart),
   queued: runs.filter((run) => run.state === 'queued'),
   finished: runs.filter((run) => run.state !== 'running' && run.state !== 'queued').sort((left, right) => (right.finishedAt ?? '').localeCompare(left.finishedAt ?? '')),
 })
