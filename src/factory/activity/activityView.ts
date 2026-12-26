@@ -57,6 +57,7 @@ const RUN_WHAT: Record<string, string> = {
   'work-alerts': 'Read the alert channels',
   'slack-channels': 'List the Slack channels',
   btw: 'Ask',
+  evidence: 'Walkthrough from the tests',
   improve: 'Feedback review',
   herdr: 'Session',
   'job:devtest': 'Dev test',

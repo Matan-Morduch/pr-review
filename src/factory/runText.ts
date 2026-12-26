@@ -11,6 +11,7 @@ const RUN_NAME: Record<string, string> = {
   review: 'Your review',
   chat: 'Your message',
   explain: 'Explaining a change',
+  evidence: 'Reading what the tests show',
   ask: 'Answering a question',
   reply: 'Answering a question',
   fields: 'Listing the fields of a type',
@@ -22,7 +23,7 @@ const kindOf = (kind: string) => kind.split(':')[0]
 export const runName = (kind: string): string => RUN_NAME[kindOf(kind)] ?? kind
 
 // Answers on a line or a thread: they show in place, so they are never the state of the PR.
-const IN_PLACE = new Set(['explain', 'ask', 'reply', 'fields', 'btw'])
+const IN_PLACE = new Set(['explain', 'evidence', 'ask', 'reply', 'fields', 'btw'])
 export const answersInPlace = (kind: string): boolean => IN_PLACE.has(kindOf(kind))
 
 export type RunEnd = 'ok' | 'stopped-by-you' | 'stopped-by-restart' | 'failed'

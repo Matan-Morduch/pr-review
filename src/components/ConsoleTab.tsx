@@ -54,6 +54,7 @@ const RUN_LABEL: Record<string, string> = {
   review: 'Working through your review',
   chat: 'Answering your message',
   explain: 'Explaining a change',
+  evidence: 'Reading what the tests show',
   ask: 'Answering a question on a line',
   reply: 'Answering a follow-up on a comment',
   fields: 'Listing the fields of a type',
