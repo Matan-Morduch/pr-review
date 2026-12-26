@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { closeRuleOf, fixReasonOf, kindOfTicket, relatedOf, stageOfPrState, ticketOfPr, trackedOf, trackedWork, workStageOf } from './trackPr'
+import { itemIds } from './ids'
+import { closeRuleOf, fixReasonOf, kindOfPage, kindOfTicket, openText, relatedOf, stageOfPrState, ticketOfPr, trackedOf, trackedWork, workStageOf } from './trackPr'
 
 const PR = 'https://github.com/anchor-g/mono/pull/15381'
 
@@ -89,6 +90,19 @@ describe('trackedOf', () => {
   it('is null for a PR nothing tracks', () => {
     expect(trackedOf({ repo: 'anchor-g/mono', number: 15381, ticket: 'ANCR-9687' }, [work({ fix: { pr: PR.replace('15381', '1') } })], [project('ANCR-5737', [1])])).toBeNull()
   })
+})
+
+describe('the link to the page that holds a PR', () => {
+  const work = (id: string, kind: 'alert' | 'ticket' | 'task' | 'idea', ticket: string | null) => ({ id, kind, ticket, fixTicket: null, links: [], project: null, archived: false, createdAt: '2026-12-20T10:00:00Z' })
+  const ids = itemIds({ projects: ['ANCR-5737'], bugs: [], alerts: [], devtestBugs: [], improvements: [], work: [work('w-bug', 'alert', 'ANCR-9687'), work('w-own', 'alert', null), work('w-task', 'task', null), work('w-idea', 'idea', null), work('w-lead', 'ticket', 'ANCR-5737'), work('w-feature', 'task', 'ANCR-9301')] })
+  it.each([
+    ['work:w-bug', 'Open the bug'],
+    ['work:w-own', 'Open the bug'],
+    ['work:w-task', 'Open the task'],
+    ['work:w-idea', 'Open the idea'],
+    ['work:w-lead', 'Open the project'],
+    ['work:w-feature', 'Open the project'],
+  ])('%s: %s', (id, text) => expect(openText(kindOfPage(ids, id))).toBe(text))
 })
 
 describe('relatedOf', () => {

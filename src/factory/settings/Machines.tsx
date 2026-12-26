@@ -15,10 +15,10 @@ const withoutKey = <K extends keyof MachineSettings>(settings: MachineSettings, 
 
 const OrderAndLimit = ({ settings, change }: { settings: MachineSettings; change: (next: MachineSettings) => void }) => (
   <>
-    <Field label="Order" note="Used last: work goes here only when every other machine is full or down.">
-      <select aria-label="Order" value={settings.useLast ? 'last' : 'normal'} onChange={(event) => change(event.target.value === 'last' ? { ...settings, useLast: true } : withoutKey(settings, 'useLast'))}>
-        <option value="normal">Normal</option>
-        <option value="last">Use last</option>
+    <Field label="When Claude works here" note="New work goes to the least busy machine. Work that already started stays where it is.">
+      <select aria-label="When Claude works here" value={settings.useLast ? 'last' : 'normal'} onChange={(event) => change(event.target.value === 'last' ? { ...settings, useLast: true } : withoutKey(settings, 'useLast'))}>
+        <option value="normal">Like the other machines</option>
+        <option value="last">Only when the others are full or down</option>
       </select>
     </Field>
     <Field label="CPU limit %" note="No new work starts while the CPU is at or above this. Leave empty for the usual 90%.">
@@ -84,7 +84,7 @@ const EditMachine = ({ machine, save, onClose }: { machine: MachineInfo; save: (
   const [settings, setSettings] = useState<MachineSettings>({ ...(machine.useLast ? { useLast: true as const } : {}), ...(machine.cpuLimit === undefined ? {} : { cpuLimit: machine.cpuLimit }), ...(machine.vpnCheck === undefined ? {} : { vpnCheck: machine.vpnCheck }) })
   return (
     <FormSheet
-      title={machine.builtIn ? `${machine.name}: VPN check` : `${machine.name}: order, CPU limit and VPN check`}
+      title={machine.builtIn ? `${machine.name}: VPN check` : `${machine.name}: when Claude works here, CPU limit and VPN check`}
       canSave={vpnReady(settings)}
       onSave={async () => {
         await save(machine.id, settings)
@@ -137,7 +137,7 @@ export const Machines = () => {
           )
           const buttons = (
             <>
-              <Btn look="ghost" onClick={() => setEditing(machine)} aria-label={machine.builtIn ? `VPN check of ${machine.name}` : `Order, CPU limit and VPN check of ${machine.name}`}>
+              <Btn look="ghost" onClick={() => setEditing(machine)} aria-label={machine.builtIn ? `VPN check of ${machine.name}` : `When Claude works here, CPU limit and VPN check of ${machine.name}`}>
                 Edit
               </Btn>
               {!machine.builtIn && (

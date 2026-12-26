@@ -4,7 +4,7 @@ import { refreshHub, useHub } from '../../hub/useHub'
 import { isFinished } from '../../hub/hubFold'
 import { openPage } from '../../lib/pageHistory'
 import { itemLink } from '../../factory/shell/routes'
-import { closeRuleOf, STAGE_WORDS, TRACK_KINDS, type TrackKind, type TrackView } from '../../factory/trackPr'
+import { closeRuleOf, openText, STAGE_WORDS, TRACK_KINDS, type TrackKind, type TrackView } from '../../factory/trackPr'
 import { Btn, Pill, Segmented, Sheet, showToast } from '../../factory/ui/kit'
 import { NamedTicket } from '../../factory/ui/ProjectPath'
 import './trackPr.css'
@@ -28,7 +28,7 @@ export const TrackPr = ({ prRef }: { prRef: string }) => {
   }, [prRef])
   if (!view) return null
   // A project that holds it is named in the line above the title already.
-  if (view.tracked) return view.tracked.id.startsWith('work:') ? <a className="sf-btn ghost pr-track" href={itemLink(view.tracked.id)} title={`Tracked in ${view.tracked.title}`}>Open the item</a> : null
+  if (view.tracked) return view.tracked.id.startsWith('work:') ? <a className="sf-btn ghost pr-track" href={itemLink(view.tracked.id)} title={`Tracked in ${view.tracked.title}`}>{openText(view.tracked.kind)}</a> : null
   if (!view.pr.stage) return null
   return (
     <>

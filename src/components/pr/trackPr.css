@@ -5,3 +5,10 @@
 .track-ticket { display: flex; gap: var(--sp-8); margin-top: var(--sp-8); }
 .track-ticket input { flex: 1; min-width: 0; }
 .track-facts { margin: 0; padding-left: var(--sp-16); display: flex; flex-direction: column; gap: var(--sp-4); }
+/* On a phone the ⋯ stays beside the link: the name of the Claude session gives way first. */
+.pr-chip-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 800px) {
+  .pr-top > .sf-right:has(> a.pr-track):not(:has(> :nth-child(4))) { flex-wrap: nowrap; }
+  .pr-top > .sf-right:has(> a.pr-track) > :not(.pr-chip) { flex: none; }
+  a.pr-track { margin-inline: calc(-1 * var(--sp-8)); }
+}
