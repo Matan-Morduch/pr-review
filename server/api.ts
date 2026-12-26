@@ -57,6 +57,7 @@ import { changeImprovement, listImprovements } from './improvements.ts'
 import { browserMayStart, withReadyRule } from '../src/lib/runPolicy.ts'
 import { activeRuns, broadcastQueued, currentRun, fromBrowser, isValidRunRequest, type OnFinish, REMOTE_PATH, resumeKeptRuns, runningKeys, type RunRequest, startRun, stopRun, subscribe, UUID } from './claude.ts'
 import { endOf, stateFromGithub } from '../src/factory/prOver.ts'
+import { saysPreparing } from '../src/factory/outsidePrs.ts'
 import { addProject, currentFingerprint, hubNow, loadHub, orderProjects, publicConfig, qaSettings, removeProject, saveLinearKey, saveQaCreators, shownHub } from './hub.ts'
 import { loadDesk, markDesk } from './desk.ts'
 import { loadFavorites, saveFavorites } from './favorites.ts'
@@ -562,11 +563,15 @@ const isOrderFollowUp = (value: unknown): value is OrderFollowUp => {
   )
 }
 
+const showPrepared = (ref: PrRef) => {
+  if (saysPreparing(hubNow()?.projects ?? [], { repo: `${ref.owner}/${ref.repo}`, number: ref.number })) void loadHub(true).catch((error: unknown) => console.error(`[pr-review] the projects could not be read after the review of ${keyOf(ref)} was prepared`, error))
+}
+
 const afterOrder =
   ({ ref, mode }: OrderFollowUp): OnFinish =>
   (status, result, finished) => {
     const key = keyOf(ref)
-    if (status !== 'done') return
+    if (status !== 'done') return showPrepared(ref)
     afterOrderRun(finished, result, mode, {
       reviewFile: reviewFile(ref),
       label: formatPrRef(ref),
@@ -586,6 +591,7 @@ const afterOrder =
         return judgeSteps(ref)
       })
       .catch((error: unknown) => console.error(`[pr-review] ${key} after order failed, the page applies it when the PR is opened`, error))
+      .finally(() => showPrepared(ref))
   }
 
 const startOrderRun = (ref: PrRef, request: RunRequest, mode: OrderMode) => {
