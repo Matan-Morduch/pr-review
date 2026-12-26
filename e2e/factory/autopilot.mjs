@@ -57,16 +57,12 @@ await scene('Save does exactly that', async () => {
   await until('the fix PR', async () => (await jobs('fix')).some((job) => job.state === 'done' && job.by === 'app'))
 })
 
-await scene('Daily limits and work hours, for all projects', async () => {
-  await see('No daily limit', table)
+await scene('Work hours, for all projects', async () => {
+  await see(/Messages leave Sun to Thu/, table)
   await table.getByRole('button', { name: 'Change' }).click()
-  await page.getByRole('switch', { name: 'Limit Autopilot per day' }).click()
-  await page.getByLabel('Runs per day').fill('80')
-})
-
-await scene('The new limit shows in the table', async () => {
-  await page.getByRole('dialog', { name: /Daily limits/ }).getByRole('button', { name: 'Save' }).click()
-  await see('Daily limits · 80 runs, $40', table)
+  await page.getByRole('button', { name: 'Thu', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Work hours' }).getByRole('button', { name: 'Save' }).click()
+  await see(/Messages leave Sun to Wed/, table)
 })
 
 await scene('Ask me arrives in the Inbox as one click, batched: Create 3 tickets', async () => {
@@ -99,13 +95,6 @@ await scene('Bugs without a feature follow their own policy, with Pause all besi
 await scene('Resume turns it back on', async () => {
   await page.getByRole('list', { name: 'Autopilot' }).getByRole('button', { name: 'Resume' }).click()
   await page.getByRole('switch', { name: 'Pause all' }).waitFor()
-})
-
-await scene('Reaching the cap pauses it and puts one item in the Inbox', async () => {
-  await api('/autopilot', { limits: { runsPerDay: 1 } }, 'PUT')
-  await until('the Inbox knows', async () => (await api('/inbox')).blocked.some((entry) => entry.rule === 'budget'))
-  await go('/?at=inbox')
-  await see(/Budget reached · Autopilot paused/)
 })
 
 await finish()

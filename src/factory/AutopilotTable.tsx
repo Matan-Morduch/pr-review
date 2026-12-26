@@ -1,6 +1,6 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ALWAYS_LABEL, ALWAYS_TIP, canAlways, undoOf } from './alwaysDo'
-import { type ActionId, ACTIONS, hasLimit, headerText, type Level, type Levels, type Limits, limitsWords, NO_LIMITS } from './autopilot'
+import { type ActionId, ACTIONS, headerText, type Level, type Levels } from './autopilot'
 import { changesOf, type PolicyDraft, readDraft, withLevel, writeDraft } from './autopilotDraft'
 import type { RowRecord } from './autopilotRecord'
 import { STANDALONE } from './autopilotWork'
@@ -8,14 +8,13 @@ import type { InboxRequest } from './inboxTypes'
 import type { ProposalCard } from './proposals'
 import type { WorkHours } from './sendQueue'
 import { call, useResource } from './shell/api'
-import { Btn, Group, Label, Loading, Problem, Row, Segmented, Sheet, Strip, Switch } from './ui/kit'
+import { daysText, HoursSheet } from './settings/HoursSheet'
+import { Btn, Group, Label, Loading, Problem, Row, Segmented, Strip, Switch } from './ui/kit'
 import './autopilotTable.css'
 
 export interface AutopilotStatus {
   paused: string | null
-  limit: { reached: 'cap' | 'budget'; at: string; text: string } | null
   today: { runs: number; cost: number; costAll: number }
-  limits: Limits
   workHours: WorkHours
   onForNew: boolean
   standalone: { on: boolean; levels: Levels; header: string }
@@ -23,87 +22,10 @@ export interface AutopilotStatus {
 }
 
 const LEVEL_TEXT: Record<Level, string> = { self: 'By itself', ask: 'Ask me', never: 'Never' }
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-
-const daysText = (days: number[]): string => {
-  const isRun = days.length > 2 && days.every((day, position) => position === 0 || day === days[position - 1] + 1)
-  return isRun ? `${DAYS[days[0]]} to ${DAYS[days.at(-1) ?? 0]}` : days.map((day) => DAYS[day]).join(', ')
-}
 
 const reasonOf = (failure: unknown) => (failure instanceof Error ? failure.message : String(failure))
 
-export const limitsText = ({ limits }: Pick<AutopilotStatus, 'limits'>): string => limitsWords(limits)
 export const hoursText = (hours: WorkHours): string => `Messages leave ${daysText(hours.days)}, ${hours.from} to ${hours.to}`
-
-export const LimitsSheet = ({ status, onSaved, onClose }: { status: AutopilotStatus; onSaved: (next: AutopilotStatus) => void; onClose: () => void }) => {
-  const [limited, setLimited] = useState(hasLimit(status.limits))
-  const [runs, setRuns] = useState(String(status.limits.runsPerDay ?? 60))
-  const [budget, setBudget] = useState(String(status.limits.budgetPerDay ?? 40))
-  const [hours, setHours] = useState(status.workHours)
-  const [problem, setProblem] = useState<string | null>(null)
-  const id = useId()
-  const save = () =>
-    call<AutopilotStatus>('/autopilot', { limits: limited ? { runsPerDay: Number(runs), budgetPerDay: Number(budget) } : NO_LIMITS, workHours: { days: hours.days, from: hours.from, to: hours.to } }, 'PUT').then(
-      (next) => {
-        onSaved(next)
-        onClose()
-      },
-      (failure: unknown) => setProblem(reasonOf(failure)),
-    )
-  const toggle = (day: number) => setHours({ ...hours, days: (hours.days.includes(day) ? hours.days.filter((known) => known !== day) : [...hours.days, day]).sort() })
-  return (
-    <Sheet
-      title="Daily limits and work hours · all projects"
-      onClose={onClose}
-      actions={
-        <>
-          <Btn onClick={onClose}>
-            Cancel
-          </Btn>
-          <Btn look="primary" busyText="Saving…" onClick={save}>
-            Save
-          </Btn>
-        </>
-      }
-    >
-      <Row title="Limit Autopilot per day" detail={limited ? 'Reaching a limit pauses Autopilot until midnight' : 'No limit. Autopilot never pauses for runs or cost'} actions={<Switch on={limited} label="Limit Autopilot per day" onChange={setLimited} />} />
-      {limited && (
-        <>
-          <div className="sf-muted">For runs Autopilot starts by itself. Build slices and runs you start do not count. Reaching either one pauses Autopilot until midnight and puts one item in your Inbox.</div>
-          <div className="apt-fields">
-            <label className="sf-field" htmlFor={`${id}-runs`}>
-              Runs per day
-              <input id={`${id}-runs`} type="number" min={0} max={1000} value={runs} onChange={(event) => setRuns(event.target.value)} />
-            </label>
-            <label className="sf-field" htmlFor={`${id}-budget`}>
-              Budget per day, in dollars
-              <input id={`${id}-budget`} type="number" min={0} max={10000} value={budget} onChange={(event) => setBudget(event.target.value)} />
-            </label>
-          </div>
-        </>
-      )}
-      <div className="sf-muted">Messages Autopilot writes to people leave only inside these hours ({hours.zone}).</div>
-      <div className="sf-chips" role="group" aria-label="Work days">
-        {DAYS.map((name, day) => (
-          <button key={name} type="button" className="sf-chip" aria-pressed={hours.days.includes(day)} onClick={() => toggle(day)}>
-            {name}
-          </button>
-        ))}
-      </div>
-      <div className="apt-fields">
-        <label className="sf-field" htmlFor={`${id}-from`}>
-          From
-          <input id={`${id}-from`} type="time" value={hours.from} onChange={(event) => setHours({ ...hours, from: event.target.value })} />
-        </label>
-        <label className="sf-field" htmlFor={`${id}-to`}>
-          To
-          <input id={`${id}-to`} type="time" value={hours.to} onChange={(event) => setHours({ ...hours, to: event.target.value })} />
-        </label>
-      </div>
-      <Problem>{problem}</Problem>
-    </Sheet>
-  )
-}
 
 export const AutopilotAsks = ({ project, onAnswered }: { project: string; onAnswered?: () => unknown }) => {
   const { data, reload } = useResource<{ cards: ProposalCard[] }>(`/proposals?project=${encodeURIComponent(project)}`)
@@ -194,7 +116,7 @@ export const AutopilotTable = ({ project, titled = true, onChanged }: { project:
   const { data, error, reload } = useResource<AutopilotStatus>(project ? `/autopilot?project=${encodeURIComponent(project)}` : '/autopilot')
   const [draft, setDraftState] = useState<PolicyDraft>(() => readDraft(window.localStorage, place))
   const [preview, setPreview] = useState<{ of: string; text: string } | null>(null)
-  const [limits, setLimits] = useState(false)
+  const [hours, setHours] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const saved = project ? (data?.project ?? null) : (data?.standalone ?? null)
   const changes = saved ? changesOf(draft, saved) : null
@@ -242,7 +164,6 @@ export const AutopilotTable = ({ project, titled = true, onChanged }: { project:
         </div>
       </header>
       {data.paused && <Strip title="Autopilot paused.">What already runs finishes; nothing new starts, in any project.</Strip>}
-      {!data.paused && data.limit && <Strip title={data.limit.reached === 'cap' ? 'Daily cap reached · Autopilot paused.' : 'Budget reached · Autopilot paused.'}>{data.limit.text}. It goes on at midnight, or when you raise the limit.</Strip>}
       {project && <AutopilotAsks project={project} onAnswered={onChanged} />}
       <ul className="sf-group" aria-label="What Autopilot may do">
         {ACTIONS.map((row) => {
@@ -298,17 +219,16 @@ export const AutopilotTable = ({ project, titled = true, onChanged }: { project:
       <Problem>{problem}</Problem>
       <div className="sf-next">
         <div>
-          <b>{limitsText(data)}</b>
+          <b>{hoursText(data.workHours)}</b>
           <div className="sf-row-detail">
-            all projects · {data.today.runs} {data.today.runs === 1 ? 'run' : 'runs'}, ${data.today.cost.toFixed(2)} today · build slices and your own runs do not count
+            For all projects. Autopilot started {data.today.runs} {data.today.runs === 1 ? 'run' : 'runs'} today, ${data.today.cost.toFixed(2)}
           </div>
-          <div className="sf-row-detail">{hoursText(data.workHours)}</div>
         </div>
         <div className="sf-right">
-          <Btn onClick={() => setLimits(true)}>Change</Btn>
+          <Btn onClick={() => setHours(true)}>Change</Btn>
         </div>
       </div>
-      {limits && <LimitsSheet status={data} onSaved={() => void reload()} onClose={() => setLimits(false)} />}
+      {hours && <HoursSheet hours={data.workHours} onSaved={reload} onClose={() => setHours(false)} />}
     </section>
   )
 }

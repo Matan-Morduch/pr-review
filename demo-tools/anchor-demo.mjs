@@ -344,7 +344,7 @@ const list = async () => ({
   })),
 })
 
-const NOT_ON_DEMO = 'This route is not on demo yet (ANCR-9244, anchor-g/mono#14469). Until it is, read the code from the test mailbox.'
+const NOT_ON_DEMO = 'This route is not on demo now. Say so and stop: there is no other way to read the code.'
 
 const issuedMs = (value) => (typeof value === 'number' ? (value < 1e12 ? value * 1000 : value) : Date.parse(String(value)))
 

@@ -1,7 +1,6 @@
 import { type ComponentType, type ReactNode, useEffect, useRef } from 'react'
 import { canGoBack } from '../../lib/pageHistory'
 import { useSharedSettings } from '../../lib/settings'
-import { START_QUIET_HOURS } from '../quietHours'
 import { go } from '../shell/Shell'
 import { placeLink } from '../shell/routes'
 import { Btn, Loading, Problem, Title, Trouble } from '../ui/kit'
@@ -52,7 +51,7 @@ export const SettingsPage = ({ section }: { section: string }) => {
   const current = SECTIONS.find((one) => one.id === section) ?? SECTIONS[0]
   const { link, importMine } = shared
   useEffect(() => {
-    if (link === 'import') void importMine({ quietHours: { ...START_QUIET_HOURS, zone: Intl.DateTimeFormat().resolvedOptions().timeZone } })
+    if (link === 'import') void importMine()
   }, [link, importMine])
   const nav = useRef<HTMLElement>(null)
   // On a phone the sections are one line that scrolls sideways: the open one is in sight.

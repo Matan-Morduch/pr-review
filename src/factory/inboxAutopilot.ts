@@ -4,9 +4,8 @@ import { rowOf } from './autopilot'
 import { STANDALONE } from './autopilotWork'
 import { bugId, featureId, workItemId } from './ids'
 import { WORK_ID } from '../work/work'
-import type { BudgetFact, InboxAction, ProposalFact } from './inboxTypes'
+import type { InboxAction, ProposalFact } from './inboxTypes'
 import { isFailedCheck, type ProposalCard } from './proposals'
-import { placeLink } from './shell/routes'
 
 // The same row asked about again later is a new question, so its time is part of the click's name.
 const answer = (label: string, act: 'accept' | 'always' | 'later', card: ProposalCard, ids: string[]): InboxAction => ({
@@ -38,11 +37,6 @@ export const proposalFacts = (cards: readonly ProposalCard[]): ProposalFact[] =>
       ...(isFailedCheck(card) ? { afterCheck: { subject: card.subjects[0], ways: [first, ...rest].map((option) => answer(option.label, 'accept', card, option.ids)) } } : {}),
     }
   })
-
-const LIMIT = { cap: 'Today’s runs are used up', budget: 'Today’s budget is used up' }
-
-export const budgetFact = (limit: { reached: 'cap' | 'budget'; at: string; text: string } | null, waiting: number): BudgetFact | null =>
-  limit && { text: `${LIMIT[limit.reached]}: ${limit.text}. Autopilot goes on at midnight, or when you raise the limit`, at: limit.at, waiting, raise: { label: 'Change the limits', kind: 'open', href: placeLink('settings', { section: 'general' }) } }
 
 // "Move ANCR-7415 to Ready for QA" reads as "Move "Approver gets no email" to Ready for QA". With two ids the row says both by id.
 export const namedTitle = (title: string, nameOf: (ticket: string) => string): string => {

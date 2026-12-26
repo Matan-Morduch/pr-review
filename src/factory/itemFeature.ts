@@ -120,15 +120,13 @@ const SLICE_VIEW: Record<BuildRow['state'], { tone: ItemTone; text: string; who:
 
 const minutes = (ms: number) => (ms < 60 * 60_000 ? `${Math.max(1, Math.round(ms / 60_000))} min` : `${Math.round(ms / (60 * 60_000))} h`)
 
-const HALTED_WAIT = { paused: 'Autopilot is paused', cap: "today's Autopilot run cap is reached", budget: "today's Autopilot budget is used" }
-
 const needsText = (needs: readonly string[]) => `waits for ${needs.join(' and ')} to open ${needs.length === 1 ? 'its PR' : 'their PRs'}`
 
 // Why a slice that could start has not: the first reason that holds.
 export const readyWait = (item: WorkFacts, halted: World['halted']): string => {
   const atOnce = item.launch?.parallel ?? 'fit'
   const building = buildingSlices(item)
-  if (halted) return `ready · waits: ${HALTED_WAIT[halted]}`
+  if (halted) return 'ready · waits: Autopilot is paused'
   if (planBlock(item) !== null) return 'ready · waits: you approve the plan'
   if (atOnce !== 'fit' && building.length >= atOnce) return `ready · waits: ${building.length} of ${atOnce} at once used (${building.join(', ')} building)`
   if (item.launch?.noRoom) return 'ready · waiting for room on a machine'
@@ -271,7 +269,7 @@ export const featureParts = (world: World, project: HubProject | null, item: Wor
   // Slices that only wait are one line for the build, not one each.
   const build = candidates.filter((candidate) => candidate.who === 'app' && candidate.stage === 'build')
   const halted = world.halted !== null && !item?.running && pending.some((row) => row.detail.startsWith('ready'))
-  const buildLine: Candidate[] = launched && build.length > 0 && pending.length > 0 ? halted ? [{ who: 'you', stage: 'build', urgency: 1, what: 'let the build go on', sub: `${HALTED[world.halted ?? 'paused']}, so no new slice starts`, action: { label: 'Open Activity', do: 'open', href: '?at=activity' } }] : [{ who: 'app', stage: 'build', urgency: 0, what: `build ${pending.length === 1 ? pending[0].label : `${pending.length} slices`}`, sub: buildNote(pending), action: { label: 'Watch', do: 'watch' } }] : []
+  const buildLine: Candidate[] = launched && build.length > 0 && pending.length > 0 ? halted ? [{ who: 'you', stage: 'build', urgency: 1, what: 'let the build go on', sub: `Autopilot is paused, so no new slice starts`, action: { label: 'Open Activity', do: 'open', href: '?at=activity' } }] : [{ who: 'app', stage: 'build', urgency: 0, what: `build ${pending.length === 1 ? pending[0].label : `${pending.length} slices`}`, sub: buildNote(pending), action: { label: 'Watch', do: 'watch' } }] : []
   const own = item ? workCandidate(item, waitingReviewsOf(world)) : null
   const move = project ? behindCandidate(world, project, plan, full) : null
   const allMerged = project ? doneOf(full.map((row) => row.status), project) : null
@@ -307,8 +305,6 @@ const sideBySide = (rows: readonly StackRow[]): string[][] => {
   }
   return [...groups.values()].filter((group) => group.length > 1)
 }
-
-const HALTED = { paused: 'Autopilot is paused', cap: 'The daily cap of runs is reached', budget: "Today's budget is reached" }
 
 const buildNote = (rows: readonly StackRow[]) => {
   const building = rows.filter((row) => row.tone === 'moving').length

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { fetchConfig, fetchDevtestMailbox, fetchQaCreators, type QaSettings, saveDevtestMailbox, saveLinearKey, saveQaCreators } from '../../api'
+import { fetchConfig, fetchQaCreators, type QaSettings, saveLinearKey, saveQaCreators } from '../../api'
 import { Btn, Group, Label, Loading, Pill, Row, showToast, Trouble } from '../ui/kit'
 import { Field, FormSheet, saveOr, useLoaded } from './parts'
 import { SlackAlerts } from './SlackAlerts'
@@ -20,21 +20,6 @@ const LinearSheet = ({ connected, onSaved, onClose }: { connected: boolean; onSa
     >
       <Field label="Personal API key" note="Linear → Settings → Security & access → Personal API keys. It is checked, stored on the server only, and never shown again.">
         <input type="password" autoFocus autoComplete="off" spellCheck={false} value={key} placeholder={connected ? 'Paste a new key to replace it' : 'Paste your key'} onChange={(event) => setKey(event.target.value)} />
-      </Field>
-    </FormSheet>
-  )
-}
-
-const MailboxSheet = ({ saved, onSaved, onClose }: { saved: { user: string; saved: boolean }; onSaved: (view: { user: string; saved: boolean }) => void; onClose: () => void }) => {
-  const [user, setUser] = useState(saved.user)
-  const [password, setPassword] = useState('')
-  return (
-    <FormSheet title="Dev test mailbox" canSave={user.trim() !== '' && (saved.saved || password.trim() !== '')} onSave={async () => onSaved(await saveDevtestMailbox({ user, appPassword: password }))} onClose={onClose}>
-      <Field label="Address">
-        <input autoFocus autoComplete="off" spellCheck={false} value={user} onChange={(event) => setUser(event.target.value)} />
-      </Field>
-      <Field label="App password" note="The same as the CI secret GMAIL_APP_PASSWORD. It goes only to the test machine when a dev test starts, and is never shown again.">
-        <input type="password" autoComplete="off" spellCheck={false} value={password} placeholder={saved.saved ? 'Leave empty to keep the saved one' : ''} onChange={(event) => setPassword(event.target.value)} />
       </Field>
     </FormSheet>
   )
@@ -77,11 +62,9 @@ const state = (known: boolean, on: boolean, yes: string, no: string) => (!known 
 
 export const Integrations = () => {
   const linear = useLoaded(fetchConfig)
-  const mailbox = useLoaded(fetchDevtestMailbox)
   const [round, setRound] = useState(0)
-  const [open, setOpen] = useState<'linear' | 'mailbox' | null>(null)
+  const [open, setOpen] = useState(false)
   const connected = linear.data?.linear === true
-  const saved = mailbox.data?.saved === true
   return (
     <>
       <Label>Services</Label>
@@ -97,25 +80,8 @@ export const Integrations = () => {
                   Remove
                 </Btn>
               )}
-              <Btn onClick={() => setOpen('linear')} aria-label={connected ? 'Change the Linear key' : 'Connect Linear'}>
+              <Btn onClick={() => setOpen(true)} aria-label={connected ? 'Change the Linear key' : 'Connect Linear'}>
                 {connected ? 'Change' : 'Connect'}
-              </Btn>
-            </>
-          }
-        />
-        <Row
-          title="Dev test mailbox"
-          pill={state(mailbox.data !== null, saved, 'saved', 'not set')}
-          detail={mailbox.error ?? (saved ? `${mailbox.data?.user} · dev tests read their sign-in codes there` : 'Dev tests read their sign-in codes there. Without it they need a CI run.')}
-          actions={
-            <>
-              {saved && (
-                <Btn look="ghost" onClick={() => saveOr(saveDevtestMailbox({ clear: true }).then(mailbox.setData))} aria-label="Remove the dev test mailbox">
-                  Remove
-                </Btn>
-              )}
-              <Btn disabled={!mailbox.data} onClick={() => setOpen('mailbox')} aria-label={saved ? 'Change the dev test mailbox' : 'Set the dev test mailbox'}>
-                {saved ? 'Change' : 'Set'}
               </Btn>
             </>
           }
@@ -125,17 +91,16 @@ export const Integrations = () => {
       <Label>Automatic to QA</Label>
       <p className="sf-muted sf-small">When a check on demo passes, a bug opened by one of these people moves to Ready for QA. Every other bug moves to Done.</p>
       <QaLoader key={round} />
-      {open === 'linear' && (
+      {open && (
         <LinearSheet
           connected={connected}
           onSaved={(on) => {
             linear.setData({ linear: on })
             setRound(round + 1)
           }}
-          onClose={() => setOpen(null)}
+          onClose={() => setOpen(false)}
         />
       )}
-      {open === 'mailbox' && mailbox.data && <MailboxSheet saved={mailbox.data} onSaved={mailbox.setData} onClose={() => setOpen(null)} />}
     </>
   )
 }

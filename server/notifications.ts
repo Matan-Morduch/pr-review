@@ -21,6 +21,5 @@ export const notifications = async (params: URLSearchParams): Promise<Notificati
     now,
     viewing: params.get('viewing')?.slice(0, MAX_VIEWING) ?? null,
     on: settings.macNotifications,
-    quietHours: settings.quietHours,
   })
 }

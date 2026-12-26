@@ -72,7 +72,6 @@ These things happen without a click from you:
 
 - **Pre-reviews can push to your PR branches.** For projects with Autopilot on, a fresh Claude session reads a PR once its checks are green. Its findings can go to the PR's own session as a fix, which pushes to that branch, at most twice. PRs that are ready today are left alone until their next commit.
 - **Unfinished work is never pushed.** When a machine stops answering, its work waits until it is back. You can also move it: another machine takes what is on GitHub, and what was not pushed is redone.
-- **Autopilot has a daily limit:** 60 runs and $40, counting only what it starts itself. At the limit it pauses and tells you in the Inbox. Both numbers are in Settings › General. If $40 is too low for your ten projects, raise it there.
 - **Your projects keep what runs by itself today**, with two changes. Hand-overs, new tickets and comments wait 10 minutes first, and messages go out only in your work hours (Sunday to Thursday, 9:00 to 18:00). A new fix after a failed check on demo needs your click.
 - **Every Claude run now has tool limits.** Read-only runs cannot push, merge or write to Linear and Slack.
 - **The improvement scan runs once a day** instead of every 2 hours.
@@ -148,7 +147,6 @@ Run it from the main checkout on your Mac. It backs up the data, builds the vers
 - Two flow checks (`wrong`, and `rest` in `e2e/kept`) failed once or twice on a busy machine and passed on every later run.
 - If you switch a project off in the few seconds a job is being prepared, that job still starts. You can stop it in Activity.
 - If `config.json`, `projects.json` or `machines.json` is damaged, some pages show an error. The Inbox says which file it is.
-- The hourly reading of alerts and of waiting threads does not count towards the daily limit.
 - Files you picked in New… are lost on a reload.
 
 ## Different from the design
