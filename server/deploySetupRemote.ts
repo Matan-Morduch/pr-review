@@ -1,11 +1,11 @@
-import { DEPLOYMENT_REPO } from "../src/deploy/setupChecks.ts";
-import { DEPLOY_HELPERS } from "./deployRemote.ts";
+import { DEPLOYMENT_REPO } from '../src/deploy/setupChecks.ts'
+import { DEPLOY_HELPERS } from './deployRemote.ts'
 
 export interface SetupInput {
   // look: find anchor-deployment and mono in the home folder; clone: clone anchor-deployment into dir; check: what a deploy needs in dir.
-  mode: "look" | "clone" | "check";
-  dir: string;
-  shell: "login-zsh" | "none";
+  mode: 'look' | 'clone' | 'check'
+  dir: string
+  shell: 'login-zsh' | 'none'
 }
 
 // Runs on the machine the owner chose, with `node -`. Look and check only read (check fetches origin); clone writes only the new folder.
@@ -83,4 +83,4 @@ const check = () => {
 if (INPUT.mode === 'look') look()
 else if (INPUT.mode === 'clone') clone()
 else check()
-`;
+`
