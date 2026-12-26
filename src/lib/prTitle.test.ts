@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { prTitleParts, shortPrTitle } from './prTitle'
+import { prTitleParts, shortPrTitle, sliceWord } from './prTitle'
 
 describe('a PR title in a list', () => {
   it.each([
@@ -27,4 +27,14 @@ describe('a PR title in a list', () => {
     expect(shortPrTitle('fix: [ANCR-1]')).toBe('fix: [ANCR-1]')
     expect(shortPrTitle('S3')).toBe('S3')
   })
+})
+
+describe('the name of a part of a plan', () => {
+  it.each([
+    ['S1', 'Part 1'],
+    ['S12b', 'Part 12b'],
+    ['F1', 'Frontend part 1'],
+    ['Setup', 'Setup'],
+    ['', ''],
+  ])('%s is %s', (slice, word) => expect(sliceWord(slice)).toBe(word))
 })

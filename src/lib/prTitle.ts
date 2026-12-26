@@ -12,8 +12,8 @@ const withoutNoise = (title: string): string => {
   return next === title ? title : withoutNoise(next)
 }
 
-/** "S3" in a title is "Part 3" on the screen. */
-export const sliceWord = (slice: string): string => slice.replace(/^[SF](?=\d)/i, 'Part ')
+/** "S3" in a title is "Part 3" on the screen. "F1" is the first frontend part of the same plan, so it never reads as a second "Part 1". */
+export const sliceWord = (slice: string): string => slice.replace(/^S(?=\d)/i, 'Part ').replace(/^F(?=\d)/i, 'Frontend part ')
 
 export interface PrTitleParts {
   slice: string
