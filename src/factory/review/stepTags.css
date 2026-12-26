@@ -8,19 +8,13 @@
 .folded-steps li :is(b, span) { grid-column: 2; overflow-wrap: anywhere; }
 .folded-steps li b { color: var(--text); font-size: var(--text-body); font-weight: 400; }
 .step-tag-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-8); min-height: var(--control-height); margin-bottom: var(--sp-8); color: var(--muted); font-size: var(--text-small); }
-.pre-review { margin: 0 var(--sp-24) var(--sp-12); padding: var(--sp-8) var(--sp-8) var(--sp-8) var(--sp-16); display: grid; gap: var(--sp-8); }
-.pre-review header { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; }
-.pre-review ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-8); }
-.pre-review li { display: flex; gap: var(--sp-12); align-items: baseline; margin-left: calc(var(--sp-12) + var(--sp-8)); justify-content: space-between; }
-.pre-review li > span { min-width: 0; overflow-wrap: anywhere; color: var(--muted); }
-.pre-review li code { color: var(--text); }
-.pre-review li .sf-btn { flex: none; }
+.pre-review { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-8); }
+.pre-review > li { display: flex; gap: var(--sp-12); align-items: baseline; justify-content: space-between; }
+.pre-review > li > span { min-width: 0; overflow-wrap: anywhere; color: var(--muted); }
+.pre-review > li code { color: var(--text); }
+.pre-review > li .sf-btn { flex: none; }
 @media (max-width: 800px) {
   .folded-steps button { min-height: 44px; }
-  .pre-review { padding: var(--sp-12) var(--sp-16); }
-  .pre-review header > .sf-mark { align-self: flex-start; padding-top: var(--sp-4); }
-  .pre-review header > b { flex: 1 1 calc(100% - 100px); min-width: 0; }
-  .pre-review header > .sf-muted { flex-basis: 100%; order: 1; margin: calc(-1 * var(--sp-4)) 0 0 calc(var(--sp-12) + var(--sp-8)); }
-  .pre-review li { flex-direction: column; gap: var(--sp-8); align-items: stretch; }
-  .pre-review li .sf-btn { align-self: flex-end; }
+  .pre-review > li { flex-direction: column; gap: var(--sp-8); align-items: stretch; }
+  .pre-review > li .sf-btn { align-self: flex-end; }
 }

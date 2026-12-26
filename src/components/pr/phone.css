@@ -14,7 +14,14 @@
   .page .pr-state > .sf-right:empty { display: none; }
   .page .pr-state > .sf-right > .sf-btn { min-height: 44px; }
   .page .pr-state > .sf-right > .ghost:first-child { margin-left: calc(-1 * var(--sp-8)); }
-  .page .pr-state > .sf-right > :last-child { flex: 1; justify-content: center; text-align: center; }
+  .page .pr-state > .sf-right > :last-child { flex: 1 0 auto; justify-content: center; text-align: center; }
+  .page .pr-state > .sf-right > :is(.pr-read, .pr-more-toggle) { flex: none; }
+  .pr-more-list { position: fixed; inset: auto 0 var(--pr-state-height, 98px); z-index: 31; max-height: 60vh; padding-inline: var(--sp-16); border-width: 1px 0 0; border-radius: 0; }
+  .pr-more-line { flex-wrap: wrap; align-items: baseline; }
+  .pr-more-words { flex: 1 1 calc(100% - 32px); }
+  .pr-more-line > .sf-right { flex-wrap: wrap; margin-left: auto; }
+  .pr-more-line > .sf-right:empty { display: none; }
+  .pr-more-list .sf-btn { min-height: 44px; }
   .pr-state .pr-split > .sf-btn { flex: 1; }
   .pr-state .pr-split .sf-menu-list { top: auto; bottom: calc(100% + 4px); max-width: calc(100vw - 32px); }
   .pr-state .pr-split .sf-menu-list button { white-space: pre-wrap; }
@@ -29,7 +36,6 @@
   .pr-top h1 a { position: relative; z-index: 2; }
   .pr-crumbs > .sf-path { flex: 1 1 100%; justify-content: start; max-width: 100%; }
   .pr-crumbs > .sf-path + span { display: none; }
-  .pr-tabs .pr-read { order: 3; flex-basis: 100%; margin: 0; font-size: var(--text-small); white-space: normal; }
   .pr-tabs .sf-seg { max-width: calc(100% - 40px); }
   .pr-tabs .icon-button { position: relative; margin-left: auto; }
   .pr-tabs .icon-button::before { content: ''; position: absolute; inset: -8px; }
