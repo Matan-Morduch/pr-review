@@ -70,18 +70,18 @@ const bringBack = async (ticket: string): Promise<void> => {
 }
 
 // Your answer to "Production check found something". A second click, or one from an old page, changes nothing.
-export const answerReopen = async (body: Record<string, unknown>): Promise<{ ok: true }> => {
+export const answerReopen = async (body: Record<string, unknown>): Promise<{ text: string }> => {
   const { ticket, by, answer } = body
   if (typeof ticket !== 'string' || !Array.isArray(by) || (answer !== 'reopen' && answer !== 'ignore')) throw new HttpError(400, 'Say which feature, and Reopen or Ignore')
   const asked = waitingEntries((await readReopened()).entries).filter((entry) => entry.ticket === ticket && by.includes(entry.by))
-  if (asked.length === 0) return { ok: true }
+  if (asked.length === 0) return { text: 'This was already answered.' }
   const item = featureId(ticket)
   if (answer === 'ignore') {
     const at = new Date().toISOString()
     await changeReopened((store) => ({ ...store, entries: ignoredNow(store.entries, ticket, asked.map((entry) => entry.by), at) }))
     for (const entry of asked) if (!entry.bug) await markJobSeen(entry.by)
     events.note({ type: 'item.reopen-ignored', by: currentActor(), item, ticket, where: 'app', text: `Left ${ticket} closed: ${asked.map((entry) => (entry.bug ? entry.by : 'the check in production')).join(', ')}` })
-    return { ok: true }
+    return { text: `${ticket} stays closed.` }
   }
   // Noted as answered only when it is back: one that failed still asks.
   await bringBack(ticket)
@@ -90,7 +90,7 @@ export const answerReopen = async (body: Record<string, unknown>): Promise<{ ok:
   events.note({ type: 'item.reopened', by: currentActor(), item, ticket, where: 'app', text: first.bug ? `Reopened ${ticket}: ${first.by} points at ${first.pointsAt}` : `Reopened ${ticket}: the check in production found something`, ...(first.bug ? { url: first.bug.url } : {}) })
   await loadHub(true)
   await pollProject(ticket)
-  return { ok: true }
+  return { text: `${ticket} is open again, in Verify.` }
 }
 
 // It never opens a feature: what it finds waits as one row until you choose Reopen or Ignore.

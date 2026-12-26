@@ -197,6 +197,8 @@ await scene('A new bug on a closed feature asks first: Ignore leaves it closed, 
   await asks.getByRole('button', { name: 'Reopen' }).click()
   const back = page.locator('[data-row]', { hasText: /Reopened.*Client notes ANCR-7001/ }).first()
   await back.getByText(/ANCR-9140 points at #13001/).waitFor()
+  // A row that just moved ignores clicks for a moment (src/lib/movedRow.ts).
+  await page.waitForTimeout(800)
   await back.getByRole('link', { name: 'Open' }).click()
   await see('Next: you, look at ANCR-9140, which reopened this', next)
   await page.locator('.sf-track li[aria-current]').getByText('Verify').waitFor()
