@@ -59,7 +59,7 @@ export const startStackUpdate = async (ticket: string): Promise<{ ref: string; r
   const project = (await loadHub(true)).projects.find((candidate) => candidate.ticket === ticket)
   if (!project) throw new HttpError(404, `${ticket} is not one of your projects`)
   const steps = planOfProject(project)
-  if (steps.length === 0) throw new HttpError(409, 'Nothing to restack: every PR already sits on its parent')
+  if (steps.length === 0) throw new HttpError(409, 'Nothing to update: every pull request already follows the one before it')
   const { ref, target } = await sessionFor(steps)
   const key = keyOf(ref)
   const request = { kind: 'restack', prompt: restackPrompt(steps[0].onto.repo, steps), path: target.cwd, sessionId: target.sessionId, resume: target.started, host: hostOfPr(ref) }

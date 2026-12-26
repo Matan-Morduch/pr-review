@@ -164,10 +164,10 @@ const nextStepOf = ({ stepViewed }: Order): PrStateAction => ({ id: 'next-step',
 
 const APPROVE_ONLY: PrStateAction = { id: 'approve', label: 'Approve only', hint: 'merge later' }
 export const APPROVE_AND_MERGE: PrStateAction = { id: 'approve-merge', label: 'Approve and merge', hint: 'the app merges it when it can', menu: [APPROVE_ONLY] }
-export const APPROVE_TEST_PREVIEW: PrStateAction = { id: 'preview-test', label: 'Approve · test on preview', hint: 'Approves this commit and dev tests it on its preview. It never merges.', menu: [APPROVE_ONLY] }
-const TEST_ON_PREVIEW: PrStateAction = { id: 'preview-test', label: 'Test on preview', hint: 'Dev tests this commit on its preview. It never merges.' }
-const REORDER: PrStateAction = { id: 'reorder', label: 'Reorder…' }
-const ORDER_AGAIN: PrStateAction = { id: 'reorder', label: 'Order again…' }
+export const APPROVE_TEST_PREVIEW: PrStateAction = { id: 'preview-test', label: 'Approve · test on preview', hint: 'Approves this commit and tests it on its preview. It never merges.', menu: [APPROVE_ONLY] }
+const TEST_ON_PREVIEW: PrStateAction = { id: 'preview-test', label: 'Test on preview', hint: 'Tests this commit on its preview. It never merges.' }
+const REORDER: PrStateAction = { id: 'reorder', label: 'Prepare again…' }
+const ORDER_AGAIN: PrStateAction = { id: 'reorder', label: 'Prepare again…' }
 const WATCH: PrStateAction = { id: 'watch', label: 'Watch' }
 const STOP_MERGING: PrStateAction = { id: 'stop-merging', label: 'Stop merging', hint: 'Takes it out of the merge queue and keeps your approval' }
 
@@ -201,32 +201,32 @@ const open = (facts: PrFacts): Candidate[] => {
 
   add(machineDown, () => ({
     id: 'machine-down',
-    label: 'Machine down',
-    sub: `${machineDown?.name} does not answer · new items go to other machines · this work waits until it is back`,
+    label: 'The machine does not answer',
+    sub: `This work waits until ${machineDown?.name} is back · new work goes to other machines`,
     shape: 'stopped',
     primary: { id: 'check-machine', label: 'Check again' },
-    side: [{ id: 'move-machine', label: 'Move to another machine…', hint: 'Takes what is on GitHub; what was not pushed is redone' }],
+    side: [{ id: 'move-machine', label: 'Move to another machine…', hint: 'Moves what is on GitHub. Claude does again what was not pushed.' }],
   }))
   add(stoppedRun, () => ({
     id: 'run-stopped',
-    label: 'Run stopped by a restart',
+    label: 'Claude was stopped by a restart',
     sub: `${stoppedRun?.what} · goes on from where it stopped`,
     shape: 'stopped',
-    primary: { id: 'resume-run', label: 'Resume' },
-    side: [{ id: 'open-log', label: 'Open log' }],
+    primary: { id: 'resume-run', label: 'Continue' },
+    side: [{ id: 'open-log', label: 'See what happened' }],
   }))
   add(failedRun, () => ({
     id: 'run-failed',
-    label: 'Run failed',
+    label: 'Claude could not finish',
     sub: `${failedRun?.what} · ${firstLine(failedRun?.error ?? '').slice(0, 200)}`,
     shape: 'stopped',
-    primary: failedRun?.canRetry ? { id: 'retry-run', label: 'Try again' } : { id: 'open-log', label: 'Open log' },
-    side: failedRun?.canRetry ? [{ id: 'open-log', label: 'Open log' }] : [],
+    primary: failedRun?.canRetry ? { id: 'retry-run', label: 'Try again' } : { id: 'open-log', label: 'See what happened' },
+    side: failedRun?.canRetry ? [{ id: 'open-log', label: 'See what happened' }] : [],
   }))
   add(checks?.state === 'failed' && !checks.beingFixed && !queued, () => ({
     id: 'checks-failed',
     label: 'Checks failed',
-    sub: 'Claude reruns flaky ones and fixes what this PR broke',
+    sub: 'Try again lets Claude run them again and fix what this PR broke',
     shape: 'stopped',
     primary: { id: 'retry-checks', label: 'Try again' },
     side: [],
@@ -248,20 +248,20 @@ const open = (facts: PrFacts): Candidate[] => {
     side: updateStopped?.canShow ? [{ id: 'show-conflict', label: 'Show the conflict' }] : [],
   }))
   add(facts.parentMerged, () => {
-    const { pr, parent, parentNumber, base, restacking } = facts.parentMerged as NonNullable<PrFacts['parentMerged']>
+    const { parent, parentNumber, base, restacking } = facts.parentMerged as NonNullable<PrFacts['parentMerged']>
     const named = parent === `#${parentNumber}` ? parent : `${parent} #${parentNumber}`
-    const noise = `${pr} still contains ${parent}'s commits`
+    const noise = `This PR still shows the changes of ${parent}`
     return restacking
-      ? { id: 'parent-merged', label: `Restacking on ${base}`, sub: `${named} is merged into ${base}. ${noise} until it ends`, shape: 'moving', primary: null, side: [{ id: 'watch', label: 'Watch' }] }
-      : { id: 'parent-merged', label: `Still holds the commits of ${named}`, sub: `${named} is merged into ${base}. ${noise}; restack to see only ${pr}'s changes`, shape: 'stopped', primary: { id: 'restack', label: `Restack on ${base}` }, side: [] }
+      ? { id: 'parent-merged', label: `Claude updates this PR to ${base}`, sub: `${named} is merged into ${base}. ${noise} until it ends`, shape: 'moving', primary: null, side: [{ id: 'watch', label: 'Watch' }] }
+      : { id: 'parent-merged', label: 'Needs an update', sub: `${named} is merged into ${base}. ${noise}. Update it to see only its own`, shape: 'stopped', primary: { id: 'restack', label: `Update to ${base}` }, side: [] }
   })
   add(orderFailed, () => ({
     id: 'order-failed',
-    label: 'Order failed',
+    label: 'The review could not be prepared',
     sub: orderErrorText(firstLine(orderFailed?.error ?? '')).slice(0, 200),
     shape: 'stopped',
     primary: ORDER_AGAIN,
-    side: [{ id: 'open-log', label: 'Open log' }],
+    side: [{ id: 'open-log', label: 'See what happened' }],
   }))
   add(facts.questions > 0, () => ({
     id: 'question',
@@ -306,14 +306,14 @@ const open = (facts: PrFacts): Candidate[] => {
     shape: 'waiting',
     primary: { id: 'check-hold', label: 'Check now' },
     side: [
-      { id: 'send-anyway', label: 'Send anyway', hint: 'Claude still holds back when the checkout is busy' },
+      { id: 'send-anyway', label: 'Send anyway', hint: 'Claude still waits when somebody works in the folder of this PR' },
       { id: 'stop-waiting', label: 'Stop waiting', hint: 'Your requests stay; Send review works as usual' },
     ],
   }))
   add(sessionBusy || held?.waitsFor === 'session', () => ({
     id: 'session-busy',
-    label: 'Session busy',
-    sub: `${sessionBusy?.what ?? held?.reason} · ${held?.waitsFor === 'session' ? `${requests} sent by itself when it is free · ` : ''}Ask still works on the side`,
+    label: 'Claude is busy',
+    sub: `${sessionBusy?.what ?? held?.reason} · ${held?.waitsFor === 'session' ? `${requests} sent by itself when it is free · ` : ''}Ask now still works`,
     shape: 'waiting',
     primary: null,
     side: [WATCH, ...(held?.waitsFor === 'session' ? [{ id: 'stop-waiting' as const, label: 'Stop waiting' }] : [])],
@@ -321,27 +321,27 @@ const open = (facts: PrFacts): Candidate[] => {
   add(working, () => ({
     id: 'working',
     label: 'Claude is working',
-    sub: [working?.what, minutes(working?.forMs ?? 0), working?.tools ? plural(working.tools, 'tool call') : ''].filter(Boolean).join(' · '),
+    sub: [working?.what, minutes(working?.forMs ?? 0), working?.tools ? plural(working.tools, 'action') : ''].filter(Boolean).join(' · '),
     shape: 'moving',
     primary: null,
     side: [WATCH],
   }))
-  add(ordering, () => ({ id: 'ordering', label: 'Ordering', sub: ordering?.progress ?? '', shape: 'moving', primary: null, side: [{ id: 'stop-run', label: 'Stop' }] }))
+  add(ordering, () => ({ id: 'ordering', label: 'Claude prepares the review', sub: ordering?.progress ?? '', shape: 'moving', primary: null, side: [{ id: 'stop-run', label: 'Stop' }] }))
   const checksRun = checks?.state === 'running'
   const preReviewRuns = facts.preReview === 'running'
   add((checksRun || preReviewRuns) && !facts.started && !settled, () => ({
     id: 'checks-running',
-    label: checksRun && preReviewRuns ? 'Checks and pre-review running' : checksRun ? 'Checks running' : 'Pre-review running',
+    label: checksRun && preReviewRuns ? 'Checks are running · Claude checks it first' : checksRun ? 'Checks are running' : 'Claude checks it first',
     sub: 'Ready to review when they are done',
     shape: 'moving',
     primary: null,
-    side: preReviewRuns ? [{ id: 'stop-pre-review', label: 'Stop the pre-review' }] : [],
+    side: preReviewRuns ? [{ id: 'stop-pre-review', label: 'Stop Claude’s check' }] : [],
     noteOnly: true,
   }))
   const reviewing = !settled && !working && !ordering
   add(!facts.hasSession && facts.sessionWanted, () => ({
     id: 'needs-session',
-    label: 'Needs a session',
+    label: 'Claude needs a place to work',
     sub: facts.sessionWanted ?? '',
     shape: 'needs-you',
     primary: { id: 'pick-session', label: 'Choose where Claude works' },
@@ -350,10 +350,10 @@ const open = (facts: PrFacts): Candidate[] => {
   // With requests waiting, the next move is sending them: an order made now would be out of date after Claude's turn.
   add(facts.mine && reviewing && facts.requests === 0 && !order && !facts.allViewed && !orderFailed, () => ({
     id: 'no-order',
-    label: 'No order',
-    sub: 'Claude has not ordered this PR yet',
+    label: 'Not prepared yet',
+    sub: 'Claude splits it into small steps for you',
     shape: 'waiting',
-    primary: { id: 'order', label: 'Order the review' },
+    primary: { id: 'order', label: 'Prepare the review' },
     side: [],
   }))
   add(facts.requests > 0 && !held && !working, () => ({
@@ -362,33 +362,33 @@ const open = (facts: PrFacts): Candidate[] => {
     sub: requests,
     shape: 'needs-you',
     primary: { id: 'send', label: `Send review (${facts.requests})` },
-    side: [order ? REORDER : { id: 'order', label: 'Order the review' }],
+    side: [order ? REORDER : { id: 'order', label: 'Prepare the review' }],
   }))
   add((order || facts.allViewed || !facts.mine) && !settled, () => {
-    const cycle = order && order.cycle > 1 ? `Cycle ${order.cycle} · ` : ''
+    const cycle = order && order.cycle > 1 ? `Round ${order.cycle} · ` : ''
     const where = facts.allViewed
       ? order ? (order.steps === 1 ? 'The only step is viewed' : `All ${order.steps} steps viewed`) : 'Every changed line viewed'
       : order ? placeIn(order) : `${facts.author ?? 'A teammate'}’s PR`
     return {
       id: 'in-review',
       label: 'In review',
-      sub: `${cycle}${where}${facts.requests > 0 ? ` · ${requests}` : ''}${facts.state === 'draft' ? ' · draft until the queue marks it ready' : ''}`,
+      sub: `${cycle}${where}${facts.requests > 0 ? ` · ${requests}` : ''}${facts.state === 'draft' ? ' · a draft until the app marks it ready' : ''}`,
       shape: 'needs-you',
       primary: facts.allViewed ? approve : order ? nextStepOf(order) : null,
-      side: order ? [REORDER] : facts.mine || facts.allViewed ? [] : [{ id: 'order', label: 'Order the review' }],
+      side: order ? [REORDER] : facts.mine || facts.allViewed ? [] : [{ id: 'order', label: 'Prepare the review' }],
     }
   })
   add(facts.openParent && !queued, () => ({
     id: 'waiting-parent',
-    label: 'Waiting on parent',
-    sub: facts.approval === 'current' ? 'Approved · it merges after its parent' : 'You can still review',
+    label: `Waits for #${facts.openParent}`,
+    sub: facts.approval === 'current' ? `Approved · it merges after #${facts.openParent}` : 'You can already review it',
     shape: 'waiting',
     primary: { id: 'open-parent', label: `Open #${facts.openParent}` },
     side: facts.approval === 'current' && facts.mine && !facts.preview ? [{ id: 'merge', label: 'Merge when ready' }] : [],
   }))
   add(facts.needsApproval && facts.approval === 'current' && reviewers.length === 0, () => ({
     id: 'waiting-approval',
-    label: 'Waiting on a teammate’s approval',
+    label: 'Waits for a teammate’s approval',
     sub: 'Nothing for you to do',
     shape: 'waiting',
     primary: null,
@@ -398,7 +398,7 @@ const open = (facts: PrFacts): Candidate[] => {
   add(facts.state === 'draft' && !queued, () => ({
     id: 'draft',
     label: 'Draft',
-    sub: 'The queue marks it ready',
+    sub: 'The app marks it ready before it merges',
     shape: 'waiting',
     primary: null,
     side: [],
@@ -407,7 +407,7 @@ const open = (facts: PrFacts): Candidate[] => {
   add(facts.approval === 'current' && !merge, () => ({
     id: 'approved',
     label: 'Approved',
-    sub: facts.preview ? (facts.preview.tested ? 'Merge from the preview dev test below' : 'Not tested on its preview yet') : facts.mine ? 'Not in the merge queue' : '',
+    sub: facts.preview ? (facts.preview.tested ? 'Merge from the preview test below' : 'Not tested on its preview yet') : facts.mine ? 'It does not merge yet' : '',
     shape: 'done',
     primary: facts.preview ? (facts.preview.tested ? null : TEST_ON_PREVIEW) : facts.mine ? { id: 'merge', label: 'Merge when ready' } : null,
     side: [],
@@ -442,8 +442,8 @@ export const prState = (facts: PrFacts): PrState => {
       ...others.filter(saysMore).map(moreOf),
       ...(!isOpen && facts.working ? [fact('still-working', 'Claude is still working', 'moving')] : []),
       ...(isOpen && facts.checks?.state === 'failed' && !has('checks-failed') ? [fact('checks', 'Checks failed', 'stopped', facts.checks.beingFixed ? 'Claude is working on this pull request now' : 'The merge queue looks after them')] : []),
-      ...(isOpen && facts.checks?.state === 'running' && !has('checks-running') && winner.id !== 'merging' ? [fact('checks', 'Checks running', 'moving')] : []),
-      ...(isOpen && facts.checks?.state === 'passed' && facts.checks.passedOnRetry ? [fact('checks', 'Checks passed on retry', 'done')] : []),
+      ...(isOpen && facts.checks?.state === 'running' && !has('checks-running') && winner.id !== 'merging' ? [fact('checks', 'Checks are running', 'moving')] : []),
+      ...(isOpen && facts.checks?.state === 'passed' && facts.checks.passedOnRetry ? [fact('checks', 'Checks passed after a second try', 'done')] : []),
     ],
   }
 }

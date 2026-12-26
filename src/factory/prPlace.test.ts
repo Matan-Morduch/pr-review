@@ -36,7 +36,7 @@ const pr = (number: number, title: string, parent: number | null, over = {}) => 
 describe('the line above the title', () => {
   const stack = [pr(1, 'S1 first', null, { state: 'merged', status: 'merged' }), pr(2, 'S2 second', 1), pr(3, 'S3 third', 2), pr(9, 'Fix', null, { bug: true, tickets: ['A-1', 'A-9'] })]
   it('says the slice, the stack size and the child as next', () => {
-    expect(crumbsOf({ ticket: 'A-1', prs: stack }, 'o/r', 2)).toMatchObject({ ticket: 'A-1', text: 'S2 of 3', next: { number: 3 } })
+    expect(crumbsOf({ ticket: 'A-1', prs: stack }, 'o/r', 2)).toMatchObject({ ticket: 'A-1', text: 'Part 2 of 3', next: { number: 3 } })
   })
   it('counts PRs that have no slice name', () => {
     expect(crumbsOf({ ticket: 'A-1', prs: [pr(1, 'one', null), pr(2, 'two', 1)] }, 'o/r', 2)?.text).toBe('PR 2 of 2')
@@ -52,6 +52,6 @@ describe('the line above the title', () => {
 })
 
 it('a tab starts with the PR and ends with its project', () => {
-  expect(prPageTitle('S3 Ad-hoc return flow [ANCR-5737]', 14737, 'Return an ad-hoc invoice')).toBe('#14737 Ad-hoc return flow · Return an ad-hoc invoice')
-  expect(prPageTitle('Small cleanup', 7)).toBe('#7 Small cleanup')
+  expect(prPageTitle('S3 Ad-hoc return flow [ANCR-5737]', 14737, 'Return an ad-hoc invoice')).toBe('#14737 Ad-hoc return flow · Return an ad-hoc invoice · Software Factory')
+  expect(prPageTitle('Small cleanup', 7)).toBe('#7 Small cleanup · Software Factory')
 })

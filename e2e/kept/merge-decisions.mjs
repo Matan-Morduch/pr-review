@@ -98,24 +98,24 @@ await scene('Picking B sends the choice back to Claude, with the note', async ()
 await scene('A hook failure that is one of the external-api messages: no commit past it, Claude fixes it', async () => {
   await see('The merge itself is fine', card)
   await see('documented fix', card)
-  if ((await card.getByRole('button', { name: 'Commit the merge past the hook' }).count()) > 0) throw new Error('offered to skip an external-api hook')
-  await card.getByRole('button', { name: 'Ask Claude to fix the tooling' }).click()
+  if ((await card.getByRole('button', { name: 'Commit the merge without the check' }).count()) > 0) throw new Error('offered to skip an external-api hook')
+  await card.getByRole('button', { name: 'Ask Claude to fix the check' }).click()
   await settled((candidate) => candidate.decision?.kind === 'hook' && candidate.decision.offer?.commit === true)
 })
 
 await scene('The hook breaks on files that come unchanged from master: the app offers to commit the merge past it', async () => {
   await see('beyond a symbolic link', card)
   await see('come unchanged from master', card)
-  await card.getByRole('button', { name: 'Commit the merge past the hook' }).waitFor()
+  await card.getByRole('button', { name: 'Commit the merge without the check' }).waitFor()
 })
 
-await scene('Commit the merge past the hook: the app makes exactly that merge, pushes it, and the PR history says what was skipped', async () => {
+await scene('Commit the merge without the check: the app makes exactly that merge, pushes it, and the PR history says what was skipped', async () => {
   changeWorld((world) => {
     const pr = world.prs.find((candidate) => candidate.number === 14166)
     pr.mergeable = 'MERGEABLE'
     pr.mergeState = 'CLEAN'
   })
-  await card.getByRole('button', { name: 'Commit the merge past the hook' }).click()
+  await card.getByRole('button', { name: 'Commit the merge without the check' }).click()
   await card.waitFor({ state: 'hidden', timeout: 15_000 })
   const pushed = git(origin, 'rev-parse', 'pay-1')
   if (git(origin, 'rev-parse', 'pay-1^{tree}') !== prepared.tree) throw new Error('the pushed merge is not the prepared tree')

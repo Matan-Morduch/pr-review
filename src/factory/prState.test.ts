@@ -13,35 +13,35 @@ describe('a mono frontend PR with a preview', () => {
   })
   it('once approved, it offers the test until there is one, and never Merge when ready', () => {
     expect(prState({ ...quiet, approval: 'current', preview })).toMatchObject({ id: 'approved', primary: { id: 'preview-test', label: 'Test on preview' } })
-    expect(prState({ ...quiet, approval: 'current', preview: { tested: true } })).toMatchObject({ id: 'approved', primary: null, sub: 'Merge from the preview dev test below' })
+    expect(prState({ ...quiet, approval: 'current', preview: { tested: true } })).toMatchObject({ id: 'approved', primary: null, sub: 'Merge from the preview test below' })
     expect(prState({ ...quiet, approval: 'current', openParent: 14736, preview }).side.map((action) => action.id)).not.toContain('merge')
   })
 })
 
 const rows: [PrStateId, Partial<PrFacts>, string, string | null, string[]][] = [
-  ['machine-down', { machineDown: { name: 'dev-vm' } }, 'Machine down', 'Check again', ['Move to another machine…']],
-  ['run-stopped', { stoppedRun: { what: 'Your review' } }, 'Run stopped by a restart', 'Resume', ['Open log']],
-  ['run-failed', { failedRun: { what: 'Your review', error: 'boom', canRetry: true } }, 'Run failed', 'Try again', ['Open log']],
+  ['machine-down', { machineDown: { name: 'dev-vm' } }, 'The machine does not answer', 'Check again', ['Move to another machine…']],
+  ['run-stopped', { stoppedRun: { what: 'Your review' } }, 'Claude was stopped by a restart', 'Continue', ['See what happened']],
+  ['run-failed', { failedRun: { what: 'Your review', error: 'boom', canRetry: true } }, 'Claude could not finish', 'Try again', ['See what happened']],
   ['checks-failed', { checks: { state: 'failed' } }, 'Checks failed', 'Try again', []],
   ['merge-stopped', { merge: { state: 'stopped', note: 'needs a decision' }, approval: 'current' }, 'Merge stopped', 'Try again', ['Tell Claude how', 'Stop merging']],
   ['update-stopped', { updateStopped: { note: 'conflict in return.go' } }, 'Update stopped · conflict', 'Let Claude resolve it', []],
-  ['parent-merged', { parentMerged: { pr: 'S2', parent: 'S1', parentNumber: 1, base: 'master' } }, 'Still holds the commits of S1 #1', 'Restack on master', []],
-  ['order-failed', { order: null, orderFailed: { error: 'no json' } }, 'Order failed', 'Order again…', ['Open log']],
+  ['parent-merged', { parentMerged: { pr: 'Part 2', parent: 'Part 1', parentNumber: 1, base: 'master' } }, 'Needs an update', 'Update to master', []],
+  ['order-failed', { order: null, orderFailed: { error: 'no json' } }, 'The review could not be prepared', 'Prepare again…', ['See what happened']],
   ['question', { questions: 2 }, 'Question from Claude', 'Answer (2)', []],
   ['replies', { replies: { done: 5, total: 6 } }, 'Replies to read', 'Read replies', []],
   ['teammate-changes', { teammateChanges: ['dana'] }, 'Changes requested by a teammate', 'Open the requests', []],
   ['changed', { approval: 'changed' }, 'Changed since approval', 'Review changes', ['Approve again']],
   ['held', { held: { reason: 'a rebase is in progress', waitsFor: 'branch' }, requests: 2 }, 'Waiting for the branch', 'Check now', ['Send anyway', 'Stop waiting']],
-  ['session-busy', { sessionBusy: { what: 'used from a terminal' } }, 'Session busy', null, ['Watch']],
+  ['session-busy', { sessionBusy: { what: 'used from a terminal' } }, 'Claude is busy', null, ['Watch']],
   ['working', { working: { what: '', forMs: 4 * 60_000, tools: 23 } }, 'Claude is working', null, ['Watch']],
-  ['ordering', { order: null, ordering: { progress: 'about 2 min left' } }, 'Ordering', null, ['Stop']],
-  ['needs-session', { order: null, hasSession: false, sessionWanted: 'This PR’s folder has 2 sessions' }, 'Needs a session', 'Choose where Claude works', []],
-  ['checks-running', { order: null, started: false, checks: { state: 'running' }, preReview: 'running' }, 'Checks and pre-review running', 'Order the review', ['Stop the pre-review']],
-  ['no-order', { order: null }, 'No order', 'Order the review', []],
-  ['ready-to-send', { requests: 4 }, 'Ready to send', 'Send review (4)', ['Reorder…']],
-  ['in-review', {}, 'In review', 'Viewed, next step', ['Reorder…']],
-  ['waiting-parent', { approval: 'current', openParent: 14736 }, 'Waiting on parent', 'Open #14736', ['Merge when ready']],
-  ['waiting-approval', { approval: 'current', needsApproval: true, merge: { state: 'queued', note: 'x' } }, 'Waiting on a teammate’s approval', null, ['Stop merging']],
+  ['ordering', { order: null, ordering: { progress: 'about 2 min left' } }, 'Claude prepares the review', null, ['Stop']],
+  ['needs-session', { order: null, hasSession: false, sessionWanted: 'Claude has 2 conversations in this PR’s folder' }, 'Claude needs a place to work', 'Choose where Claude works', []],
+  ['checks-running', { order: null, started: false, checks: { state: 'running' }, preReview: 'running' }, 'Checks are running · Claude checks it first', 'Prepare the review', ['Stop Claude’s check']],
+  ['no-order', { order: null }, 'Not prepared yet', 'Prepare the review', []],
+  ['ready-to-send', { requests: 4 }, 'Ready to send', 'Send review (4)', ['Prepare again…']],
+  ['in-review', {}, 'In review', 'Viewed, next step', ['Prepare again…']],
+  ['waiting-parent', { approval: 'current', openParent: 14736 }, 'Waits for #14736', 'Open #14736', ['Merge when ready']],
+  ['waiting-approval', { approval: 'current', needsApproval: true, merge: { state: 'queued', note: 'x' } }, 'Waits for a teammate’s approval', null, ['Stop merging']],
   ['draft', { state: 'draft', approval: 'current' }, 'Draft', 'Merge when ready', []],
   ['approved', { approval: 'current' }, 'Approved', 'Merge when ready', []],
   ['merging', { approval: 'current', merge: { state: 'queued', note: 'waits for #14736 to merge first' } }, 'Merging', null, ['Stop merging']],
@@ -122,7 +122,7 @@ describe('the state of a PR', () => {
   })
 
   it('a draft says so but does not hide the review', () => {
-    expect(prState({ ...ready, state: 'draft' })).toMatchObject({ id: 'in-review', more: [], sub: 'All 5 steps viewed · draft until the queue marks it ready' })
+    expect(prState({ ...ready, state: 'draft' })).toMatchObject({ id: 'in-review', more: [], sub: 'All 5 steps viewed · a draft until the app marks it ready' })
   })
 
   it('a queued draft is merging: the queue marks it ready', () => {
@@ -147,7 +147,7 @@ describe('the state of a PR', () => {
 
   it('replies are read before the next order is followed', () => {
     const state = prState({ ...quiet, order: null, replies: { done: 1, total: 1 }, ordering: { progress: '' } })
-    expect([state.id, state.more.map((row) => row.label)]).toEqual(['replies', ['Ordering']])
+    expect([state.id, state.more.map((row) => row.label)]).toEqual(['replies', ['Claude prepares the review']])
   })
 
   it('a merged PR says by whom, when and where it is, and leads to the project', () => {
@@ -218,19 +218,19 @@ describe('the state of a PR', () => {
 })
 
 describe('a PR whose parent merged but whose branch still holds the parent', () => {
-  it('says the diff repeats the parent and offers the restack before the review', () => {
-    const state = prState({ ...quiet, parentMerged: { pr: 'S2', parent: 'S1', parentNumber: 1, base: 'master' } })
-    expect(state.sub).toBe("S1 #1 is merged into master. S2 still contains S1's commits; restack to see only S2's changes")
+  it('says the diff repeats the parent and offers the update before the review', () => {
+    const state = prState({ ...quiet, parentMerged: { pr: 'Part 2', parent: 'Part 1', parentNumber: 1, base: 'master' } })
+    expect(state.sub).toBe('Part 1 #1 is merged into master. This PR still shows the changes of Part 1. Update it to see only its own')
     expect(state.shape).toBe('stopped')
   })
 
-  it('says so while the restack runs, with nothing to press', () => {
-    const state = prState({ ...quiet, parentMerged: { pr: 'S2', parent: 'S1', parentNumber: 1, base: 'master', restacking: true } })
-    expect([state.label, state.shape, state.primary]).toEqual(['Restacking on master', 'moving', null])
-    expect(state.sub).toContain("S2 still contains S1's commits until it ends")
+  it('says so while the update runs, with nothing to press', () => {
+    const state = prState({ ...quiet, parentMerged: { pr: 'Part 2', parent: 'Part 1', parentNumber: 1, base: 'master', restacking: true } })
+    expect([state.label, state.shape, state.primary]).toEqual(['Claude updates this PR to master', 'moving', null])
+    expect(state.sub).toContain('This PR still shows the changes of Part 1 until it ends')
   })
 })
 
 it('names a parent without a slice label once', () => {
-  expect(prState({ ...quiet, parentMerged: { pr: '#2', parent: '#1', parentNumber: 1, base: 'master' } }).label).toBe('Still holds the commits of #1')
+  expect(prState({ ...quiet, parentMerged: { pr: '#2', parent: '#1', parentNumber: 1, base: 'master' } }).sub).toBe('#1 is merged into master. This PR still shows the changes of #1. Update it to see only its own')
 })

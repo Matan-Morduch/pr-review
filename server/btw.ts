@@ -129,7 +129,7 @@ const startNext = (target: BtwTarget): Promise<unknown> => {
     const entry = entries.find((candidate) => candidate.status === 'queued')
     if (!entry) return
     const session = await sessionOf(target)
-    if (!session) return change(key, (all) => all.map((candidate) => (candidate.id === entry.id ? { ...candidate, status: 'error', answer: 'This conversation has no Claude session any more.' } : candidate)))
+    if (!session) return change(key, (all) => all.map((candidate) => (candidate.id === entry.id ? { ...candidate, status: 'error', answer: 'Claude no longer has this conversation. Send a normal message to start again.' } : candidate)))
     await change(key, (all) => all.map((candidate) => (candidate.id === entry.id ? { ...candidate, status: 'running' } : candidate)))
     const followUp: BtwFollowUp = { type: 'btw', key, id: entry.id, target }
     const ticket = await projectOf(target).catch(() => null)
@@ -175,7 +175,7 @@ export const stopBtw = async (body: Record<string, unknown>) => {
 }
 
 export const askOnTheSide = async (target: BtwTarget, question: string, { id = randomUUID(), about, prompt }: { id?: string; about?: string; prompt?: string }) => {
-  if (!(await sessionOf(target))) throw new HttpError(409, 'This conversation has no Claude session yet. Send a normal message first.')
+  if (!(await sessionOf(target))) throw new HttpError(409, 'Claude has not started here yet. Send a normal message first.')
   await change(btwKey(target), (entries) => [...entries, { id, question, answer: '', status: 'queued', at: new Date().toISOString(), ...(about ? { about } : {}), ...(prompt ? { prompt } : {}), ...(target.kind === 'pr' ? { handed: false } : {}) }])
   await startNext(target)
   return id

@@ -17,7 +17,7 @@ for (const [width, height] of [[1440, 900], [1280, 800]]) {
   check(`review step text, ${name}`, what > 300, `${what}px wide`)
   await shot(`layout-step-${width}`)
   await page.goto(`${BASE}/?pr=14737&tab=claude`)
-  for (const [label, content] of [['Review cycles', '.cycle'], ['Ordering history', '.history-table']]) {
+  for (const [label, content] of [['Rounds', '.cycle'], ['How it was prepared', '.history-table']]) {
     await page.locator('button', { hasText: label }).first().click()
     await page.locator(content).first().waitFor()
     const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)

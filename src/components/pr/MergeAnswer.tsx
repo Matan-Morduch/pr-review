@@ -89,8 +89,8 @@ const Hook = ({ decision, onRetry, onCommitPastHook }: { decision: HookDecision;
   const refused = offer && !offer.commit ? offer.why : 'It is still checking the merge on the machine.'
   const files = decision.paths.slice(0, 6)
   return (
-    <section className="sf sf-card pr-merge-answer" aria-label="The commit hook stopped the merge">
-      <b>The merge itself is fine. The repository’s commit hook is what fails.</b>
+    <section className="sf sf-card pr-merge-answer" aria-label="A check before the commit stopped the merge">
+      <b>The merge itself is fine. A check that the repository runs before each commit (a commit hook) fails.</b>
       <p>{decision.summary}</p>
       <dl className="pr-merge-facts">
         <dt>What fails</dt>
@@ -119,22 +119,22 @@ const Hook = ({ decision, onRetry, onCommitPastHook }: { decision: HookDecision;
       </dl>
       {canCommit ? (
         <p>
-          The app checked the merge Claude prepared on the machine: these files come unchanged from {decision.baseRef}, this PR does not touch them, and the merged code differs from {decision.baseRef} only in this PR’s own files. Committing past the hook makes exactly that merge commit without running the repository’s commit hooks, pushes it, and writes what was skipped and why into this PR’s history.
+          The app checked the merge Claude prepared on the machine: these files come unchanged from {decision.baseRef}, this PR does not touch them, and the merged code differs from {decision.baseRef} only in this PR’s own files. If you go on, the app makes exactly that merge commit without this check, pushes it, and writes into this PR’s history what was skipped and why.
         </p>
       ) : (
-        <p>The app will not commit past the hook here. {refused}</p>
+        <p>The app cannot commit without this check here. {refused}</p>
       )}
-      <NoteBox value={note.text} onChange={note.change} onSend={() => void retry(toolingHint(decision, note.text))} label="Your note for Claude" placeholder="Optional: anything Claude should know about the tooling." />
+      <NoteBox value={note.text} onChange={note.change} onSend={() => void retry(toolingHint(decision, note.text))} label="Your note for Claude" placeholder="Optional: anything Claude should know about this check." />
       <div className="sf-sheet-actions">
-        <Btn onClick={() => retry(toolingHint(decision, note.text))} busyText="Starting…" title="Claude looks for the cause again and fixes it the normal way, never by skipping the hook">
-          Ask Claude to fix the tooling
+        <Btn onClick={() => retry(toolingHint(decision, note.text))} busyText="Starting…" title="Claude looks for the cause again and fixes it. It never skips the check.">
+          Ask Claude to fix the check
         </Btn>
-        <Btn onClick={() => retry(note.text)} busyText="Starting…" title="For when the hook was fixed on the base branch meanwhile">
+        <Btn onClick={() => retry(note.text)} busyText="Starting…" title="For when somebody has fixed the check on the base branch">
           Try the merge again
         </Btn>
         {canCommit && (
           <Btn look="primary" onClick={() => onCommitPastHook(decision.tree)} busyText="Committing…">
-            Commit the merge past the hook
+            Commit the merge without the check
           </Btn>
         )}
       </div>

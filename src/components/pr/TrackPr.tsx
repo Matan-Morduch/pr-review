@@ -32,7 +32,7 @@ export const TrackPr = ({ prRef }: { prRef: string }) => {
   if (!view.pr.stage) return null
   return (
     <>
-      <Btn look="ghost" className="pr-track" onClick={() => setOpen(true)} title="Make this PR an item, so the app carries it through review, merge, the check on demo and close">
+      <Btn look="ghost" className="pr-track" onClick={() => setOpen(true)} title="Add this PR to your work, so the app takes it through review, merge, the check on demo and close">
         Track it{view.ticket ? ` (${view.ticket})` : ''}
       </Btn>
       {open && <TrackSheet prRef={prRef} onClose={() => setOpen(false)} />}
@@ -73,7 +73,7 @@ const TrackSheet = ({ prRef, onClose }: { prRef: string; onClose: () => void }) 
   const others = (hub?.projects ?? []).filter((candidate) => !isFinished(candidate) && candidate.ticket !== view?.ticket && !view?.related.some((related) => related.ticket === candidate.ticket))
   const create = async () => {
     const made = await trackPr(prRef, { kind: chosen, ticket: view?.ticket ?? null, project: HOLDS_A_PROJECT.includes(chosen) && under ? under : null })
-    showToast('Tracked. Nothing ran and Linear was not changed.')
+    showToast('Added to your work. Nothing was started and Linear was not changed.')
     await refreshHub(true)
     openPage(itemLink(made.id))
   }
@@ -81,7 +81,7 @@ const TrackSheet = ({ prRef, onClose }: { prRef: string; onClose: () => void }) 
 
   return (
     <Sheet
-      title="Track this PR"
+      title="Add this PR to your work"
       onClose={onClose}
       focusField={false}
       actions={
@@ -112,7 +112,7 @@ const TrackSheet = ({ prRef, onClose }: { prRef: string; onClose: () => void }) 
                 <b>{view.ticket}</b> <span className="sf-muted">· {view.linearError ?? 'not read from Linear'}</span>
               </p>
             ) : (
-              <p className="sf-muted">This PR names no ticket. Paste one, or track it as a task.</p>
+              <p className="sf-muted">This PR names no ticket. Paste one, or add it as a task.</p>
             )}
             <form
               className="track-ticket"
@@ -153,11 +153,11 @@ const TrackSheet = ({ prRef, onClose }: { prRef: string; onClose: () => void }) 
             <li>
               Starts at <b>{STAGE_WORDS[view.pr.stage ?? 'review']}</b>, from the PR as it is now.
             </li>
-            <li>{view.session ? `Claude: the PR's own session on ${view.session.machine} becomes the item's, with all it knows.` : 'Claude: this PR has no session yet; the item starts one when you ask.'}</li>
+            <li>{view.session ? `Claude goes on with the conversation of this PR on ${view.session.machine}, with all it knows.` : 'Claude has not started on this PR yet. It starts when you ask.'}</li>
             <li>After the merge the app waits for demo, then checks it there, as for bugs.</li>
             <li>{closeRuleOf(chosen, ticket)}</li>
           </ul>
-          <p className="sf-muted">Nothing runs and Linear is not changed.</p>
+          <p className="sf-muted">Nothing is started and Linear is not changed.</p>
         </div>
       )}
     </Sheet>

@@ -6,7 +6,7 @@ const bar = page.getByRole('region', { name: 'State of this PR' })
 const is = (found, wanted, what) => {
   if (JSON.stringify(found) !== JSON.stringify(wanted)) throw new Error(`${what}: expected ${JSON.stringify(wanted)}, found ${JSON.stringify(found)}`)
 }
-const ASKS = /reorder|place the new lines|regenerate|order the review|add to review|send review|approve|pre-review|merge when ready|stop merging|new commits landed|no longer in the diff|0\/0|needs \d+ answer/i
+const ASKS = /reorder|place the new lines|regenerate|prepare the review|prepare again|request a change|send review|approve|check it first|merge when ready|stop merging|new commits landed|no longer in the diff|0\/0|needs \d+ answer/i
 const asksNothing = async (what) => {
   const found = ASKS.exec(await page.locator('.app').innerText())
   if (found) throw new Error(`${what} still says "${found[0]}"`)
@@ -62,7 +62,7 @@ await scene('Replies and the old question of Claude can be read, and nothing wai
 await scene('Asking a question still works, also when the checkout is gone', async () => {
   const box = page.locator('.question-card .composer')
   await box.locator('textarea').fill('And for generated files?')
-  await box.getByRole('button', { name: 'Ask' }).click()
+  await box.getByRole('button', { name: /^Ask now/ }).click()
   await see('And for generated files?')
   await page.waitForFunction(() => document.querySelectorAll('.question-card .chat-claude').length === 2, undefined, { timeout: 20_000 })
   const said = await page.locator('.question-card .chat-claude').last().innerText()

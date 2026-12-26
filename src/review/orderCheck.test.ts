@@ -48,7 +48,7 @@ describe('checkOrder', () => {
     const prompt = repairPrompt(['one', 'two'], true)
     expect(prompt).toContain('- one\n- two')
     expect(prompt).toContain('"kind":"code"')
-    expect(labelPrompt(prompt)).toBe('Order repair request')
+    expect(labelPrompt(prompt)).toBe('Repair the steps')
   })
 })
 
@@ -102,7 +102,7 @@ describe('placing new lines into a standing order', () => {
     expect(prompt).toContain('- s1 "Alpha" — a.go: 2')
     expect(prompt).toContain('- s2 (called by s1) "Gamma" — no lines left')
     expect(prompt).toContain('- a.go: 3-4, 6-7')
-    expect(labelPrompt(prompt)).toBe('Place new lines · cycle 3')
+    expect(labelPrompt(prompt)).toBe('Place the new lines · round 3')
   })
 })
 

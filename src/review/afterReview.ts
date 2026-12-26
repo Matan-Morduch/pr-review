@@ -141,7 +141,7 @@ export const failReview = (state: ReviewState, runId: string, result: string, fa
   const inUse = SESSION_IN_USE.test(result)
   return reopened(handled, at, (cycle) => ({
     ...cycle,
-    ...(inUse ? { held: { ...cycle.held, reason: 'this Claude session is in use on its machine', since: cycle.held?.since ?? failedAt, by: 'check' as const, waitsFor: 'session' as const } } : {}),
+    ...(inUse ? { held: { ...cycle.held, reason: 'Claude’s conversation is in use on its machine', since: cycle.held?.since ?? failedAt, by: 'check' as const, waitsFor: 'session' as const } } : {}),
   }))
 }
 

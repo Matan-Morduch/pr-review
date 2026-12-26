@@ -60,7 +60,7 @@ describe('what the page knows about a PR', () => {
   })
 
   it('counts a turn in minutes and tool calls', () => {
-    expect(prState(prFactsOf(input({ run: run('review', 'running') }))).sub).toBe('4 min · 1 tool call')
+    expect(prState(prFactsOf(input({ run: run('review', 'running') }))).sub).toBe('4 min · 1 action')
   })
 
   it('only the last word of each teammate blocks the merge', () => {
@@ -77,9 +77,9 @@ describe('what the page knows about a PR', () => {
 })
 
 describe('a parent merged under the PR', () => {
-  const parentMerged = { pr: 'S2', parent: 'S1', parentNumber: 1, base: 'master' }
-  it('comes before the review, and turns into Restacking while the restack runs here', () => {
+  const parentMerged = { pr: 'Part 2', parent: 'Part 1', parentNumber: 1, base: 'master' }
+  it('comes before the review, and says that Claude updates it while that runs here', () => {
     expect(stateOf({ parentMerged, review: review({ cycles: [cycle(1, { sections: [step] })] }), step: { at: 1, of: 1, viewed: 0 } })).toBe('parent-merged')
-    expect(prState(prFactsOf(input({ parentMerged, run: run('restack', 'running') }))).label).toBe('Restacking on master')
+    expect(prState(prFactsOf(input({ parentMerged, run: run('restack', 'running') }))).label).toBe('Claude updates this PR to master')
   })
 })

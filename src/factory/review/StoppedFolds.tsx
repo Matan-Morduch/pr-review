@@ -20,7 +20,7 @@ export const StoppedFolds = () => {
       key={kind}
       tone="stopped"
       title={`Folding a ${FOLD_LABEL[kind]} is stopped`}
-      detail={`"${step}" in #${pr.split('#')[1]} hid logic · ${timeAgo(at)}`}
+      detail={`"${step}" in #${pr.split('#')[1]} changed logic · ${timeAgo(at)}`}
       actions={
         <Btn look="ghost" onClick={() => turnOn(kind)}>
           Turn on again

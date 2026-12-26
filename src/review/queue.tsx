@@ -17,7 +17,7 @@ export interface QueuedJob {
 
 export const queueOrder = (queue: readonly QueuedJob[], order: QueuedOrder, id: string): QueuedJob[] => {
   const waiting = queue.find((job) => job.order)
-  const job = { id: waiting?.id ?? id, kind: 'order', prompt: '', text: 'Order the review', order }
+  const job = { id: waiting?.id ?? id, kind: 'order', prompt: '', text: 'Prepare the review', order }
   return waiting ? queue.map((candidate) => (candidate === waiting ? job : candidate)) : [...queue, job]
 }
 

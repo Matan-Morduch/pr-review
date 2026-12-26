@@ -110,22 +110,22 @@ export const Composer = ({ draft, placeholder = 'Ask about it, or write what sho
           </span>
         )}
         {shows('ask') && onAsk && (
-          <ActionButton className="btn" onClick={() => submit(onAsk)} disabled={empty} title={`${words.askTitle ?? 'Claude answers now and changes nothing. When its session is busy, a copy of it answers.'}${shortcut('askNow')}`}>
-            {words.ask ?? 'Ask'}<span className="composer-key">{shortcut('askNow')}</span>
+          <ActionButton className="btn" onClick={() => submit(onAsk)} disabled={empty} title={`${words.askTitle ?? 'Claude answers now and changes nothing. When it is busy, another Claude answers.'}${shortcut('askNow')}`}>
+            {words.ask ?? 'Ask now'}<span className="composer-key">{shortcut('askNow')}</span>
           </ActionButton>
         )}
         {shows('add') && onAdd && (
-          <ActionButton className="btn" onClick={() => submit(onAdd)} disabled={empty} title={words.addTitle ?? 'A request for Claude. It goes with your next Send review.'}>
-            {words.add ?? 'Add to review'}<span className="composer-key">{shortcut('send')}</span>
+          <ActionButton className="btn" onClick={() => submit(onAdd)} disabled={empty} title={words.addTitle ?? 'Claude changes the code after your next Send review.'}>
+            {words.add ?? 'Request a change'}<span className="composer-key">{shortcut('send')}</span>
           </ActionButton>
         )}
         {shows('btw') && onAsk && (
           <ActionButton className="btn" onClick={() => submit(onAsk)} disabled={empty} title={`${BTW_TITLE}${shortcut('askNow')}`}>
-            Btw<span className="composer-key">{shortcut('askNow')}</span>
+            Ask now<span className="composer-key">{shortcut('askNow')}</span>
           </ActionButton>
         )}
         {shows('send') && onSend && (
-          <ActionButton className="btn" onClick={() => submit(onSend)} disabled={empty} title={`Claude gets it in this PR’s session: a question is answered, a request is done.${shortcut('send')}`}>
+          <ActionButton className="btn" onClick={() => submit(onSend)} disabled={empty} title={`Claude answers a question, and does what you ask for.${shortcut('send')}`}>
             Send<span className="composer-key">{shortcut('send')}</span>
           </ActionButton>
         )}
@@ -142,11 +142,11 @@ export const Suggestions = ({ suggests, onAdd }: { suggests: { text: string; add
         <b>Claude suggests</b> {entry.text.split('`').map((part, at) => (at % 2 === 1 ? <code key={at}>{part}</code> : part))}
       </span>
       {entry.added ? (
-        <span className="muted">Added to review</span>
+        <span className="muted">Change requested</span>
       ) : (
         canAdd && (
           <button className="btn" onClick={() => void onAdd(entry.text)}>
-            Add to review
+            Request this change
           </button>
         )
       )}

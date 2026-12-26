@@ -81,7 +81,7 @@ await scene('A project says in Work that it is a production issue', async () => 
   await go('/?at=work')
   await page.locator('li', { hasText: 'Anchorlint: test bodies' }).getByText('Production issue').waitFor()
 })
-await scene('A finished run is messaged with one Send, no Btw', async () => {
+await scene('A finished run is messaged with one Send, no Ask now', async () => {
   await go('/?item=feature:ANCR-5737')
   await more('Run…')
   await dialog.locator('li', { hasText: 'What is still open' }).getByRole('button', { name: 'Run' }).click()
@@ -89,7 +89,7 @@ await scene('A finished run is messaged with one Send, no Btw', async () => {
   await page.locator('li', { hasText: /still open.*finished/ }).getByRole('button', { name: 'Open' }).first().click({ timeout: 30_000 })
   await page.getByLabel('Message this run').fill('What did you check?')
   await dialog.getByRole('button', { name: 'Send', exact: true }).waitFor()
-  if ((await dialog.getByRole('button', { name: 'Btw', exact: true }).count()) !== 0) throw new Error('Btw shows on a finished run')
+  if ((await dialog.getByRole('button', { name: /^Ask now/ }).count()) !== 0) throw new Error('Ask now shows on a finished run')
 })
 await scene('The answer of a job is read from the timeline of its item', async () => {
   await go('/?at=activity&view=log&history=feature:ANCR-5737')

@@ -96,7 +96,7 @@ export const sessionDeps = (fork: SessionDeps['fork']): SessionDeps => ({
     const known = (await listTargets(repo, branch, host)).worktrees[0]?.path
     const created = known ? null : await createWorktree(repo, branch, ref.number, host)
     const tree = known ?? created?.path
-    if (!tree || !REMOTE_PATH.test(tree) || tree.includes('..')) throw new HttpError(502, created?.error ?? `No checkout of ${branch} could be made`)
+    if (!tree || !REMOTE_PATH.test(tree) || tree.includes('..')) throw new HttpError(502, created?.error ?? `No folder for the branch ${branch} could be made`)
     return tree
   },
   fork,

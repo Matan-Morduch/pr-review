@@ -9,6 +9,7 @@ import { registerTimer } from './timers.ts'
 import { repoRoot } from './vm.ts'
 import type { RuleProposalFact } from '../src/factory/inboxTypes.ts'
 import { parseRuleAnswer, reconcileRules, repeatedRequests, type Request, rulePrompt, type RuleProposal, ruleRepo } from '../src/factory/review/repeatRequests.ts'
+import { isFromFirstCheck } from '../src/factory/review/preReview.ts'
 import { parsePrRef } from '../src/lib/prRef.ts'
 import type { ReviewState } from '../src/review/types.ts'
 
@@ -40,7 +41,7 @@ const requestsSince = async (since: number): Promise<Request[]> => {
     for (const cycle of state?.cycles ?? []) {
       if (!cycle.sentAt || Date.parse(cycle.sentAt) < since) continue
       // A follow-up continues one thread, so it is no new wish.
-      for (const comment of cycle.comments ?? []) if (comment.replyTo === undefined && comment.lineLabel !== 'From the pre-review') found.push({ pr: `${file[1]}/${file[2]}#${file[3]}`.toLowerCase(), cycle: cycle.number, text: comment.text, at: comment.createdAt })
+      for (const comment of cycle.comments ?? []) if (comment.replyTo === undefined && !isFromFirstCheck(comment.lineLabel)) found.push({ pr: `${file[1]}/${file[2]}#${file[3]}`.toLowerCase(), cycle: cycle.number, text: comment.text, at: comment.createdAt })
     }
   }
   return found

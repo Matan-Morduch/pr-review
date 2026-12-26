@@ -155,7 +155,7 @@ export const SectionView = ({
             )}
             <span className="section-name"><CodeName text={section.title} /></span>
             {section.kind && KIND_LABEL[section.kind] && <span className="pill pill-running">{KIND_LABEL[section.kind]}</span>}
-            {offer.review && section.changedSinceLastCycle && <span className="pill pill-pending">changed since last cycle</span>}
+            {offer.review && section.changedSinceLastCycle && <span className="pill pill-pending">changed since the last round</span>}
             {!detailsOpen && (
               <span className="section-inline-what" title={what}>
                 <InlineCode text={what} />
@@ -175,7 +175,7 @@ export const SectionView = ({
             </dd>
             <dt>Reached from</dt>
             <dd className="chip-row" title={ancestors.map((parent) => parent.title).join(' → ')}>
-              {ancestors.length === 0 && <span className="chip chip-root">entry point</span>}
+              {ancestors.length === 0 && <span className="chip chip-root">starts here</span>}
               {ancestors.map((parent, index) => (
                 <Fragment key={parent.id}>
                   {index > 0 && <span className="muted">›</span>}
@@ -187,7 +187,7 @@ export const SectionView = ({
             </dd>
             <dt>Also called by</dt>
             <dd className="chip-row" title={calledBy.join(', ')}>
-              {calledBy.length === 0 && <span className="muted">no one else</span>}
+              {calledBy.length === 0 && <span className="muted">nothing else</span>}
               {calledBy.map((caller) => (
                 <span className="chip" key={caller}>
                   {caller}
@@ -217,7 +217,7 @@ export const SectionView = ({
           className="icon-button section-toggle"
           onClick={toggleDetails}
           title={detailsOpen ? 'Hide details' : 'Show what it does and who calls it'}
-          aria-label={detailsOpen ? 'Hide section details' : 'Show section details'}
+          aria-label={detailsOpen ? 'Hide the details of this step' : 'Show the details of this step'}
         >
           {detailsOpen ? <ChevronUpIcon size={16} /> : <ChevronDownIcon size={16} />}
         </button>
@@ -319,12 +319,12 @@ export const SectionView = ({
               sectionId: section.id,
               path: null,
               lineKey: null,
-              lineLabel: `Section "${section.title}"`,
+              lineLabel: `Step "${section.title}"`,
               excerpt: '',
               text,
             })
           }
-          more={[{ label: 'Note for the tool', run: (text) => review.addToolNote(section, position + 1, count, text) }]}
+          more={[{ label: 'Note about this app', run: (text) => review.addToolNote(section, position + 1, count, text) }]}
         />
       </div>
     </div>
@@ -348,7 +348,7 @@ const ToolNoteCard = ({ text, onEdit, onDelete }: { text: string; onEdit: (text:
   return (
     <div className="comment-card tool-note">
       <div className="comment-card-head">
-        <span className="pill">Tool note</span>
+        <span className="pill">Note about this app</span>
         <span className="file-spacer" />
         <button className="link-button" onClick={() => setEditing(true)}>
           Edit

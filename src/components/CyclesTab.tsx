@@ -19,7 +19,7 @@ interface Props {
 }
 
 const statusOf = (cycle: ReviewCycle, isOver: boolean) =>
-  cycle.finishedAt ? 'answered' : cycle.sentAt ? (isOver ? 'sent' : 'sent — Claude is working') : isOver ? 'never sent' : 'open'
+  cycle.finishedAt ? 'answered' : cycle.sentAt ? (isOver ? 'sent' : 'sent · Claude is working') : isOver ? 'never sent' : 'open'
 
 const FeedbackCard = ({ review, pr }: { review: Review; pr: string }) => {
   const notes = review.state.toolNotes ?? []
@@ -27,7 +27,7 @@ const FeedbackCard = ({ review, pr }: { review: Review; pr: string }) => {
   const [failure, setFailure] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const prompt = report
-    ? `Read ${report.path}. It holds my notes about the PR review tool from one review, with the order Claude produced and how the review went. Propose concrete changes to the skill files it names (and to the app where a note is about the app), show them to me, and apply them after I agree.`
+    ? `Read ${report.path}. It holds my notes about Software Factory from one review, with the steps Claude made and how the review went. Propose concrete changes to the skill files it names (and to the app where a note is about the app), show them to me, and apply them after I agree.`
     : ''
   const write = () =>
     writeFeedbackReport(pr)
@@ -40,15 +40,15 @@ const FeedbackCard = ({ review, pr }: { review: Review; pr: string }) => {
   return (
     <section className="cycle feedback-card">
       <header className="cycle-head">
-        <h2>Tool feedback</h2>
+        <h2>Notes about this app</h2>
         <span className="pill">{notes.length} note{notes.length === 1 ? '' : 's'}</span>
-        <span className="muted">Notes you left under steps about the review tool itself</span>
+        <span className="muted">What you wrote under steps about Software Factory itself</span>
       </header>
       {notes.map((note) => (
         <div className="cycle-comment" key={note.id}>
           <div className="cycle-where">
             <span className="muted">
-              cycle {note.cycle} · step {note.step} of {note.of}
+              round {note.cycle} · step {note.step} of {note.of}
             </span>{' '}
             <code>{note.sectionTitle}</code>
           </div>
@@ -59,9 +59,9 @@ const FeedbackCard = ({ review, pr }: { review: Review; pr: string }) => {
       ))}
       <div className="feedback-actions">
         <ActionButton className="btn" onClick={write}>
-          Write feedback report
+          Write the report
         </ActionButton>
-        <span className="muted">One file with your notes, every order and its steps, comments, replies and questions — for an agent to improve the skills from.</span>
+        <span className="muted">One file with your notes, the steps, comments, replies and questions. Claude can improve the app from it.</span>
       </div>
       {failure && <div className="banner banner-error">{failure}</div>}
       {report && (
@@ -69,7 +69,7 @@ const FeedbackCard = ({ review, pr }: { review: Review; pr: string }) => {
           <div>
             Written: <code>{report.path}</code>
           </div>
-          <div className="muted">Open a Claude Code session in the pr-review folder and paste this:</div>
+          <div className="muted">Start Claude Code in the pr-review folder and paste this:</div>
           <pre className="cycle-excerpt">{prompt}</pre>
           <button
             className="btn"
@@ -94,13 +94,13 @@ export const CyclesTab = ({ review, onReply, pr }: Props) => {
     <div className="cycles">
       {cycles.length === 0 && (
         <div className="sf">
-          <Empty title="No review cycles yet.">A cycle starts with Order the review or with your first comment.</Empty>
+          <Empty title="No comments yet.">A round starts with Prepare the review or with your first comment.</Empty>
         </div>
       )}
       {cycles.map((cycle) => (
         <section className="cycle" key={cycle.number}>
           <header className="cycle-head">
-            <h2>Cycle {cycle.number}</h2>
+            <h2>Round {cycle.number}</h2>
             <span className={`pill pill-${cycle.finishedAt ? 'done' : isOver ? 'quiet' : cycle.sentAt ? 'running' : 'pending'}`}>
               {statusOf(cycle, isOver)}
             </span>
@@ -171,7 +171,7 @@ export const CyclesTab = ({ review, onReply, pr }: Props) => {
 
           {cycle.sections && cycle.sections.length > 0 && (
             <details className="cycle-block">
-              <summary>Review order ({cycle.sections.length} step{cycle.sections.length === 1 ? '' : 's'})</summary>
+              <summary>Steps of this round ({cycle.sections.length} step{cycle.sections.length === 1 ? '' : 's'})</summary>
               <ol className="cycle-order">
                 {cycle.sections.map((section) => (
                   <li key={section.id}>

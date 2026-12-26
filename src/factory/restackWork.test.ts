@@ -39,7 +39,7 @@ describe('restacking after a parent merged', () => {
 
 describe('what the PR page says about a merged parent', () => {
   it('names the PR, its parent and the base while the branch still holds the parent', () => {
-    expect(parentMergedOf(squashed, squashed.prs[1])).toEqual({ pr: 'S2', parent: 'S1', parentNumber: 1, base: 'master' })
+    expect(parentMergedOf(squashed, squashed.prs[1])).toEqual({ pr: 'Part 2', parent: 'Part 1', parentNumber: 1, base: 'master' })
     expect(parentMergedOf(squashed, squashed.prs[2])).toBeNull()
     expect(parentMergedOf(null, squashed.prs[1])).toBeNull()
   })

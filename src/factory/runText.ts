@@ -7,7 +7,7 @@ export const isStoppedByYou = (result: string | null): boolean => result === STO
 const STOPPED_BY_RESTART = /^The app server stopped while Claude was working|The machine restarted (?:while|\d+ times while) Claude was working|^Claude did not start on the machine: the app was probably restarted/
 
 const RUN_NAME: Record<string, string> = {
-  order: 'Ordering the review',
+  order: 'Preparing the review',
   review: 'Your review',
   chat: 'Your message',
   explain: 'Explaining a change',
@@ -16,7 +16,7 @@ const RUN_NAME: Record<string, string> = {
   reply: 'Answering a question',
   fields: 'Listing the fields of a type',
   restack: 'Updating the stack',
-  'pre-review-fix': 'Fixing what the pre-review found',
+  'pre-review-fix': 'Fixing what Claude’s first check found',
 }
 
 const kindOf = (kind: string) => kind.split(':')[0]

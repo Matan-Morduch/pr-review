@@ -8,7 +8,7 @@ import { copyText } from '../lib/copyText'
 const CHECK_EVERY_MS = 60_000
 const CHECK_WHEN_DOWN_MS = 10_000
 const LOGIN_COMMAND = '~/.local/bin/vm-login'
-const WHAT_WAITS = 'Reviewing goes on as usual: marks and comments are saved by the app. Claude runs, sessions and drill-in on this machine wait. Work already running there continues and is picked up after.'
+const WHAT_WAITS = 'Reviewing goes on as usual: marks and comments are saved by the app. What Claude does on this machine waits, and so does opening a declaration in the code. Work that runs there goes on.'
 
 const noticeId = (id: string) => `machine:${id}`
 const UPDATES_NOTICE = 'machine:updates'

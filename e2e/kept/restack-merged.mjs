@@ -36,9 +36,9 @@ await scene('S1 squash-merged: Next asks to restack its child on master and says
 await scene('The PR page says the same before the review, with Restack on master', async () => {
   await go(`/?pr=${encodeURIComponent('anchor-g/mono#14167')}`)
   const bar = page.getByRole('region', { name: 'State of this PR' })
-  await see(/Still holds the commits of .*#14166/, bar)
-  await see(/restack to see only .*'s changes/, bar)
-  await bar.getByRole('button', { name: 'Restack on master' }).waitFor()
+  await see(/Needs an update/, bar)
+  await see(/Update it to see only its own/, bar)
+  await bar.getByRole('button', { name: 'Update to master' }).waitFor()
 })
 await scene('No PR of the stack has a session: Restack opens one on the child and rebases --onto master from S1\'s last head', async () => {
   await go('/?item=feature:ANCR-8725')

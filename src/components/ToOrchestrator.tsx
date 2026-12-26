@@ -60,7 +60,7 @@ export const OrchestratorCard = ({ text, to }: { text: string; to: ToOrchestrato
   return (
     <div className="to-orchestrator">
       <div className="chat-who">
-        For the orchestrator{to.ticket ? ` of ${to.name || to.ticket}` : ''}
+        For {to.ticket ? `Claude on ${to.name || to.ticket}` : 'Claude on the project'}
         <span className="file-spacer" />
         {to.ticket ? (
           sent ? (
@@ -74,11 +74,11 @@ export const OrchestratorCard = ({ text, to }: { text: string; to: ToOrchestrato
                 return to.send(text).catch((failure: unknown) => setFailed(failure instanceof Error ? failure.message : String(failure)))
               }}
             >
-              Send to the orchestrator
+              Send to Claude on the project
             </ActionButton>
           )
         ) : (
-          <span className="muted">This PR is not in a project, so there is no orchestrator.</span>
+          <span className="muted">This PR is in no project, so there is nobody to send it to.</span>
         )}
       </div>
       <ClaudeText text={text} />
@@ -118,18 +118,18 @@ const SendAnswerLink = ({ text, draft, to }: { text: string; draft: string; to: 
     return (
       <div className="chat-actions">
         {done || to.sent.includes(fromPrKey(to.pr, text)) ? (
-          <span className="muted">Sent to the orchestrator</span>
+          <span className="muted">Sent to Claude on the project</span>
         ) : (
           <button
             className="link-button"
-            title={`Write to the orchestrator of ${to.name || to.ticket}, starting from this answer`}
+            title={`Write to Claude on ${to.name || to.ticket}, starting from this answer`}
             onClick={() => {
               setValue(text)
               writeDraft(id, text)
               setOpen(true)
             }}
           >
-            Send to orchestrator
+            Tell Claude on the project
           </button>
         )}
       </div>
@@ -137,7 +137,7 @@ const SendAnswerLink = ({ text, draft, to }: { text: string; draft: string; to: 
   }
   return (
     <div className="to-orchestrator">
-      <div className="chat-who">To the orchestrator of {to.name || to.ticket}</div>
+      <div className="chat-who">To Claude on {to.name || to.ticket}</div>
       <div className="composer">
         <textarea
           autoFocus

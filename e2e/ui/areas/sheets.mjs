@@ -60,7 +60,7 @@ const sheets = [
   { name: 'sheet-away', page: 'inbox', act: press(/^See all/) },
   { name: 'sheet-run-answer', page: 'activity-now', act: openRun },
   { name: 'sheet-hours', page: 'settings-general', act: press(/^Change/) },
-  { name: 'sheet-reorder', page: 'pr-open', act: press(/^Reorder…/) },
+  { name: 'sheet-reorder', page: 'pr-open', act: press(/^Prepare again…/) },
 ].map((state) => ({ checks: inSheet, ...state }))
 
 const menus = [

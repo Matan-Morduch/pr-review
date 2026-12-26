@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { HubPr } from '../../hub/hub'
-import { afterPreReview, checksOf, factOf, fixFindingsPrompt, gateFacts, MAX_FIXES, MAX_RUNS_A_DAY, nextPreReview, otherModel, parsePreReview, type PreReview, preReviewPrompt, type Seen, startEntry } from './preReview'
+import { afterPreReview, checksOf, factOf, fixFindingsPrompt, FROM_FIRST_CHECK, gateFacts, isFromFirstCheck, MAX_FIXES, MAX_RUNS_A_DAY, nextPreReview, otherModel, parsePreReview, preReviewPrompt, startEntry, type PreReview, type Seen } from './preReview'
 
 const now = '2026-12-13T10:00:00.000Z'
 const later = (minutes: number) => new Date(Date.parse(now) + minutes * 60_000).toISOString()
@@ -28,13 +28,13 @@ describe('it never holds a PR for ever', () => {
     expect(once).toMatchObject({ state: 'waiting', tries: 1 })
     expect(nextPreReview(once, seen()).start).toBe(true)
     const twice = afterPreReview({ ...once, state: 'running' }, { error: 'no answer' }, false, now).entry
-    expect(nextPreReview(twice, seen())).toMatchObject({ start: false, entry: { state: 'skipped', note: 'No pre-review: it failed 2 times. Last try: no answer' } })
+    expect(nextPreReview(twice, seen())).toMatchObject({ start: false, entry: { state: 'skipped', note: 'Claude did not check it first: that failed 2 times. Last try: no answer' } })
   })
   it('counts a run that got lost as a failed try', () => {
     expect(nextPreReview(entry({ state: 'running', startedAt: now }), seen())).toMatchObject({ start: true, entry: { tries: 1 } })
     expect(nextPreReview(entry({ state: 'running', startedAt: now, tries: 1 }), seen({ now: later(95), isRunning: true }))).toMatchObject({ entry: { state: 'skipped' } })
   })
-  it('lets it through when Autopilot may start nothing', () => expect(nextPreReview(null, seen({ stopped: 'Autopilot is paused' }))).toMatchObject({ start: false, entry: { state: 'skipped', note: 'No pre-review: Autopilot is paused' } }))
+  it('lets it through when Autopilot may start nothing', () => expect(nextPreReview(null, seen({ stopped: 'Autopilot is paused' }))).toMatchObject({ start: false, entry: { state: 'skipped', note: 'Claude did not check it first: Autopilot is paused' } }))
   it('lets it through after a few runs on one day', () => {
     const runs = Array.from({ length: MAX_RUNS_A_DAY }, (_, at) => later(-at * 60))
     expect(nextPreReview(entry({ sha: 'old', runs }), seen())).toMatchObject({ entry: { state: 'skipped' } })
@@ -53,7 +53,7 @@ describe('what happens with the findings', () => {
     expect(afterPreReview(ran, { findings: [finding] }, true, now)).toMatchObject({ fix: true, entry: { state: 'fixing', fixes: 1 } })
     expect(afterPreReview({ ...ran, fixes: MAX_FIXES }, { findings: [finding] }, true, now)).toMatchObject({ fix: false, entry: { state: 'passed', findings: [finding] } })
   })
-  it('shows them when no session can take them', () => expect(afterPreReview(ran, { findings: [finding] }, false, now)).toMatchObject({ fix: false, entry: { state: 'passed', note: 'The pre-review found 1 thing' } }))
+  it('shows them when no session can take them', () => expect(afterPreReview(ran, { findings: [finding] }, false, now)).toMatchObject({ fix: false, entry: { state: 'passed', note: 'Claude checked it first and found 1 thing' } }))
   it('reads the new commit after a fix, and passes when the fix changed nothing', () => {
     const fixing = entry({ state: 'fixing', startedAt: now, fixes: 1, findings: [finding] })
     expect(nextPreReview(fixing, seen({ headSha: 'b', isRunning: true }))).toMatchObject({ start: false, entry: { state: 'fixing' } })
@@ -100,4 +100,8 @@ describe('the run itself', () => {
     expect(parsePreReview('nothing')).toHaveProperty('error')
     expect(parsePreReview('```json\n{"ok":true}\n```')).toHaveProperty('error')
   })
+})
+
+it('knows a request made out of a finding, also one saved under the old words', () => {
+  expect([FROM_FIRST_CHECK, 'From the pre-review', 'line 12'].map(isFromFirstCheck)).toEqual([true, true, false])
 })

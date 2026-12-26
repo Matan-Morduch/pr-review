@@ -45,7 +45,7 @@ answers([
 ])
 
 const { page, scene, see, go, api, tick, finish } = await startFlow('kept-preview-devtest')
-const card = page.getByRole('region', { name: 'Preview dev test' })
+const card = page.getByRole('region', { name: 'Preview test' })
 const list = card.getByRole('list', { name: 'What it tests' })
 const line = (title) => list.locator('details', { hasText: title })
 const is = (found, wanted, what) => {
@@ -285,7 +285,7 @@ await scene('A PR with backend code of its own gets no preview card and the norm
   is(await card.count(), 0, 'the preview card')
 })
 
-await scene("A teammate's PR shows its bug with Add to my review instead of Fix", async () => {
+await scene("A teammate's PR shows its bug with Request a change instead of Fix", async () => {
   await go('/?pr=15417')
   await openList()
   await rest.getByRole('button', { name: 'Approve · test on preview' }).click()
@@ -293,8 +293,8 @@ await scene("A teammate's PR shows its bug with Add to my review instead of Fix"
   await until('the bug', async () => (await line('Resend shows a toast').getAttribute('class')) === 'pt-line red', 30_000)
   await line('Resend shows a toast').locator('summary').click()
   is(await line('Resend shows a toast').getByRole('button', { name: 'Fix it in this PR' }).count(), 0, 'Fix buttons')
-  await line('Resend shows a toast').getByRole('button', { name: 'Add to my review' }).click()
-  await line('Resend shows a toast').getByRole('button', { name: 'Added to my review' }).waitFor()
+  await line('Resend shows a toast').getByRole('button', { name: 'Request a change' }).click()
+  await line('Resend shows a toast').getByRole('button', { name: 'Change requested' }).waitFor()
   await line('Resend shows a toast').getByRole('button', { name: 'Not a bug' }).click()
   await until('marked', async () => (await line('Resend shows a toast').getAttribute('class')) === 'pt-line not-a-bug')
   is(await merge.count(), 0, "Merge on a teammate's PR")
@@ -341,7 +341,7 @@ await scene('A PR with merge conflicts gets no preview build: the card says so a
   await openList()
   await rest.getByRole('button', { name: 'Approve · test on preview' }).click()
   await card.getByText('Blocked: merge conflicts').waitFor({ timeout: 20_000 })
-  await see("#15430 has merge conflicts with master, so GitHub won't build a preview of 24f87f2. The live preview is c78cd03. Rebase and push", card)
+  await see("#15430 has merge conflicts with master, so GitHub won't build a preview of 24f87f2. The live preview is c78cd03. Fix the conflicts and push", card)
   is(await card.getByText('Waiting for the preview').count(), 0, 'Waiting for the preview while it has conflicts')
   await card.getByRole('button', { name: 'Check again' }).waitFor()
   is((await view(15430)).test.phase, 'waiting', 'phase: still watched for a rebased commit')

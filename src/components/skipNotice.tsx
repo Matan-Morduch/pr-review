@@ -6,7 +6,7 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 /** Builder files that can skip the review: a row of the strip, with the files under it. */
 export const skipNotice = (files: SkipFile[], onApply: () => void, onDismiss: () => void): Notice => ({
   id: 'skip-builders',
-  label: 'Builder files can skip review',
+  label: 'Files that build test data can skip review',
   sub: `${plural(files.reduce((sum, file) => sum + file.keys.length, 0), 'line')} in ${plural(files.length, 'file')}`,
   shape: 'waiting',
   actions: [

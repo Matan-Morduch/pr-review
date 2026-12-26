@@ -71,11 +71,11 @@ export const crumbsOf = (project: Pick<HubProject, 'ticket'> & { prs: StackPr[] 
   const slice = SLICE.exec(own.title)?.[1]
   const at = treeRows(stack.filter((pr) => pr.repo === repo)).findIndex((row) => row.pr.number === number)
   const total = slice ? stack.filter((pr) => SLICE.test(pr.title)).length : stack.length
-  return { ticket: project.ticket, project: project.ticket, text: total > 1 && (slice || at >= 0) ? (slice ? `S${slice} of ${Math.max(total, Number(slice))}` : `PR ${at + 1} of ${total}`) : null, next }
+  return { ticket: project.ticket, project: project.ticket, text: total > 1 && (slice || at >= 0) ? (slice ? `Part ${slice} of ${Math.max(total, Number(slice))}` : `PR ${at + 1} of ${total}`) : null, next }
 }
 
 // "S3 Ad-hoc return flow [ANCR-5737]" reads as "Ad-hoc return flow": the line above already says S3 and the ticket.
 export const shortTitle = (title: string): string => shortPrTitle(title, { slice: false })
 
 // Starts with what tells two tabs apart.
-export const prPageTitle = (title: string, number: number, project?: string): string => [`#${number} ${shortTitle(title)}`, project].filter(Boolean).join(' · ')
+export const prPageTitle = (title: string, number: number, project?: string): string => [`#${number} ${shortTitle(title)}`, project, 'Software Factory'].filter(Boolean).join(' · ')

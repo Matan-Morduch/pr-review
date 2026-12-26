@@ -21,7 +21,7 @@ export const OrderProgress = ({ run, expectedMs, hasHistory }: Props) => {
     <div className="order-progress">
       <div className="order-progress-head">
         <span className="spinner" />
-        <strong>{mode?.kind === 'repair' ? 'Claude is fixing the order' : mode?.kind === 'place' ? 'Claude is placing new lines' : 'Claude is ordering'}</strong>
+        <strong>{mode?.kind === 'repair' ? 'Claude is fixing the steps' : mode?.kind === 'place' ? 'Claude is placing the new lines' : 'Claude is preparing the review'}</strong>
         <span className="file-spacer" />
         <span className="order-timer">{formatDuration(elapsed)}</span>
       </div>
@@ -30,13 +30,13 @@ export const OrderProgress = ({ run, expectedMs, hasHistory }: Props) => {
       </div>
       {mode?.kind === 'repair' && (
         <div className="order-progress-why">
-          Second pass, not a restart: the app's check found {problems} problem{problems === 1 ? '' : 's'} in the first order. You can keep reviewing; viewed lines and comments stay. A few steps can merge or move.
+          The app found {problems} problem{problems === 1 ? '' : 's'} in the first steps, and Claude fixes {problems === 1 ? 'it' : 'them'}. You can go on reviewing: what you viewed and wrote stays. Some steps can move.
         </div>
       )}
       <div className="muted order-progress-note">
         {overdue ? 'Taking longer than usual' : `About ${formatDuration(expectedMs - elapsed)} left`} ·{' '}
-        {hasHistory ? `usually ${formatDuration(expectedMs)}` : `first run, guessing ${formatDuration(expectedMs)}`} · {tools.length}{' '}
-        step{tools.length === 1 ? '' : 's'} so far
+        {hasHistory ? `usually ${formatDuration(expectedMs)}` : `first time, maybe ${formatDuration(expectedMs)}`} · {tools.length}{' '}
+        action{tools.length === 1 ? '' : 's'} so far
       </div>
     </div>
   )

@@ -19,8 +19,8 @@ export const pluginState = ({ installed, enabled }: PluginAnswer): PluginState =
 export const evidenceSkill = (namespace: string | null): string => `${namespace && /^[\w-]{1,60}$/.test(namespace) ? namespace : 'pr-test-evidence'}:pr-test-evidence`
 
 export const PLUGIN_TEXT: Record<Exclude<PluginState, 'ready'>, { title: (machine: string) => string; body: string; button: string; busy: string }> = {
-  missing: { title: (machine) => `From the tests is not installed on ${machine}`, body: 'It is a Claude plugin from our own list. Installing takes one click.', button: 'Install and make it', busy: 'Installing…' },
-  off: { title: (machine) => `From the tests is turned off on ${machine}`, body: 'It is a Claude plugin from our own list. Turning it on takes one click.', button: 'Turn on and make it', busy: 'Turning on…' },
+  missing: { title: (machine) => `From the tests is not installed on ${machine}`, body: 'Claude needs a plugin from our own list for this page. Installing it takes one click.', button: 'Install and make it', busy: 'Installing…' },
+  off: { title: (machine) => `From the tests is turned off on ${machine}`, body: 'Claude needs a plugin from our own list for this page. Turning it on takes one click.', button: 'Turn on and make it', busy: 'Turning on…' },
 }
 
 /** A link of the page, when it is one the page may open: the PR's own repository on GitHub. */

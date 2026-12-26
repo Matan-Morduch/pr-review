@@ -9,14 +9,14 @@ const chip = page.getByText(/^Claude ·/).first()
 
 const generate = async (number) => {
   await go(`/?pr=${number}&tab=walkthrough`)
-  await chip.filter({ hasText: 'no session' }).waitFor({ timeout: 20_000 })
+  await chip.filter({ hasText: 'not started' }).waitFor({ timeout: 20_000 })
   await page.locator('.explain-head').getByRole('button', { name: 'Generate', exact: true }).click()
   await see('Claude is writing the walkthrough page')
 }
 
 await scene('Generate on a PR with no session starts its session, and the header shows it', async () => {
   await generate(14168)
-  await chip.filter({ hasNotText: /no session|walkthrough/ }).waitFor({ timeout: 20_000 })
+  await chip.filter({ hasNotText: /not started|walkthrough/ }).waitFor({ timeout: 20_000 })
 })
 
 await scene('When the PR folder already has sessions to choose from, the walkthrough runs on its own and the header says so', async () => {
@@ -28,6 +28,6 @@ await scene('When the PR folder already has sessions to choose from, the walkthr
     writeFileSync(path.join(sessions, `${id}.jsonl`), `${JSON.stringify({ sessionId: id, cwd: folder, timestamp: new Date().toISOString(), type: 'user', message: { role: 'user', content: 'Build S2.' } })}\n`)
   await generate(14167)
   await chip.filter({ hasText: /^Claude · writing the walkthrough on / }).waitFor({ timeout: 20_000 })
-  await chip.filter({ hasText: 'no session' }).waitFor({ timeout: 30_000 })
+  await chip.filter({ hasText: 'not started' }).waitFor({ timeout: 30_000 })
 })
 await finish()

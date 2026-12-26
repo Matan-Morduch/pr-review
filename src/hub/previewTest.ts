@@ -190,7 +190,7 @@ export const previewDecision = (state: PreviewState, sha: string, waitingSince: 
   const live = pr?.liveSha && pr.liveSha !== sha ? `. The live preview is ${short(pr.liveSha)}.` : ''
   if (state === 'failed') return { do: 'block', check: { name: 'preview', ok: false, text: `The preview build of ${short(sha)} failed${live}` } }
   if (state === 'missing' && pr?.mergeable === 'conflicting')
-    return { do: 'wait', check: { name: 'preview', ok: false, conflict: true, text: `#${pr.number} has merge conflicts with ${pr.base}, so GitHub won't build a preview of ${short(sha)}${live || '.'} Rebase and push; the test starts by itself once the preview is built.` } }
+    return { do: 'wait', check: { name: 'preview', ok: false, conflict: true, text: `#${pr.number} has merge conflicts with ${pr.base}, so GitHub won't build a preview of ${short(sha)}${live || '.'} Fix the conflicts and push. The test starts by itself once the preview is built.` } }
   const since = waitingSince ? Date.parse(waitingSince) : now
   if (now - since >= PREVIEW_WAIT_MS) return { do: 'block', check: { name: 'preview', ok: false, text: `The preview did not run ${short(sha)} within ${PREVIEW_WAIT_MS / 60_000} min${live}` } }
   return { do: 'wait', check: { name: 'preview', ok: false, text: `${state === 'building' ? `Waiting for the preview to build ${short(sha)}` : `Waiting for the preview build of ${short(sha)} to start`}${live}` } }
@@ -278,8 +278,8 @@ export const conflictFixOutcome = (answer: FixAnswer | null, raw: string): { sta
   const said = (text: string) => `${text} ${answer?.summary.trim() ?? ''}`.trim()
   if (!answer) return { state: 'failed', note: `Claude could not merge the base branch in: ${raw.trim().slice(0, 200) || 'no answer'}` }
   if (answer.result === 'pushed') return { state: 'pushed', note: said(answer.logicChanged ? 'Claude merged the base branch in and pushed, and it changes behaviour: review it.' : 'Claude merged the base branch in and pushed.') }
-  if (answer.result === 'blocked') return { state: 'failed', note: said('The PR’s checkout is busy, so Claude changed nothing.') }
-  if (answer.result === 'hook-blocked') return { state: 'failed', note: said('Claude stopped: a commit hook failed on files this PR does not change.') }
+  if (answer.result === 'blocked') return { state: 'failed', note: said('Somebody works in the folder of this PR, so Claude changed nothing. Try again later.') }
+  if (answer.result === 'hook-blocked') return { state: 'failed', note: said('Claude stopped: a check before the commit failed on files this PR does not change.') }
   return { state: 'failed', note: said('Claude stopped: resolving it needs a decision from you.') }
 }
 
@@ -511,7 +511,7 @@ export const retestRequest = (test: PreviewTest, jobs: readonly PreviewJob[], pr
 
 // Your Retest this line on a setup problem, once you fixed what was missing: only that line runs again, on the commit it was tested on.
 export const lineRetestRequest = (test: PreviewTest, jobs: readonly PreviewJob[], id: string, headSha: string): JobRequest | string => {
-  if (isWorking(test, jobs)) return 'Wait for the run to finish'
+  if (isWorking(test, jobs)) return 'Wait until the test has finished'
   const lines = linesOf(test, jobs)
   const line = lines.find((candidate) => candidate.id === id)
   if (line?.state !== 'setup') return 'Only a setup problem is retested on its own'

@@ -8,7 +8,7 @@ describe('startSessionFor', () => {
     const told = vi.fn()
     const start = vi.fn(async () => ({ target }))
     const started = await startSessionFor({ place: async () => ({ machine: { id: 'homebox', name: 'homebox' }, fork: false }), start, told })
-    expect(told).toHaveBeenCalledWith('Starting a session on homebox…')
+    expect(told).toHaveBeenCalledWith('Starting Claude on homebox…')
     expect(start).toHaveBeenCalledWith('homebox')
     expect(started).toEqual({ target, runId: null })
   })
@@ -21,12 +21,12 @@ describe('startSessionFor', () => {
   it('says plainly what failed when no machine answers', async () => {
     const start = vi.fn()
     const started = await startSessionFor({ place: async () => Promise.reject(new Error('No machine answers or has room right now')), start, told: () => undefined })
-    expect(started).toEqual({ failed: 'No session could start: No machine answers or has room right now' })
+    expect(started).toEqual({ failed: 'Claude could not start: No machine answers or has room right now' })
     expect(start).not.toHaveBeenCalled()
   })
 
   it('names the machine when starting there failed', async () => {
     const started = await startSessionFor({ place: async () => ({ machine: { id: 'homebox', name: 'homebox' }, fork: false }), start: async () => Promise.reject(new Error('No checkout of s4 could be made')), told: () => undefined })
-    expect(started).toEqual({ failed: 'No session could start on homebox: No checkout of s4 could be made' })
+    expect(started).toEqual({ failed: 'Claude could not start on homebox: No checkout of s4 could be made' })
   })
 })

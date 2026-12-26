@@ -85,7 +85,7 @@ body:has(.pr-bar) { --tabs: 108px; }
   .pr-top { flex-wrap: wrap; padding: var(--sp-24) var(--sp-16) 0; gap: var(--sp-12); }
   .pr-top-text { flex: 1 1 100%; }
   .pr-top h1 { font-size: var(--text-section); }
-  .pr-top > .sf-right { margin-left: 0; width: 100%; }
+  .pr-top > .sf-right { margin-left: 0; width: 100%; flex-wrap: wrap; justify-content: flex-end; }
   .pr-chip { margin-right: auto; }
   .pr-session { right: auto; left: 0; }
   .page > .pr-bar, .pr-claude-views { padding-inline: var(--sp-16); }

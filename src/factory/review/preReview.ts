@@ -62,7 +62,7 @@ export interface Step {
 }
 
 // The first time the app looks, it must not read every PR you already have, and change their branches. The next commit on one is read as usual.
-export const oldPr = (sha: string, project: string, now: string): PreReview => skipped(startEntry(sha, project, now, null), 'No pre-review: it was ready before the app started to do them', now).entry
+export const oldPr = (sha: string, project: string, now: string): PreReview => skipped(startEntry(sha, project, now, null), 'Claude did not check it first: it was ready before the app started to do this', now).entry
 
 const skipped = (entry: PreReview, note: string, now: string): Step => ({ entry: { ...entry, state: 'skipped', note, finishedAt: now }, start: false })
 
@@ -74,16 +74,16 @@ export const nextPreReview = (before: PreReview | null, seen: Seen): Step => {
   const isSame = before?.sha === seen.headSha
   const entry: PreReview = { ...(isSame && before ? before : startEntry(seen.headSha, seen.project, now, before)), checks: seen.checks }
   if (entry.state === 'passed' || entry.state === 'skipped') return { entry, start: false }
-  if (entry.state === 'fixing') return { entry: { ...entry, state: 'passed', note: 'Claude looked at what the pre-review found and changed nothing', finishedAt: now }, start: false }
+  if (entry.state === 'fixing') return { entry: { ...entry, state: 'passed', note: 'Claude checked it first, looked at what it found and changed nothing', finishedAt: now }, start: false }
   if (entry.state === 'running') {
     if (seen.isRunning && Date.parse(now) - Date.parse(entry.startedAt ?? now) < LOST_AFTER_MS) return { entry, start: false }
-    return nextPreReview(failed(entry, 'its run was lost'), { ...seen, isRunning: false })
+    return nextPreReview(failed(entry, 'it stopped without an answer'), { ...seen, isRunning: false })
   }
   if (seen.checks === 'failed') return { entry, start: false }
-  if (seen.checks === 'running') return Date.parse(now) - Date.parse(entry.seenAt) > CHECKS_PATIENCE_MS ? skipped(entry, 'No pre-review: its checks run for more than 6 hours', now) : { entry, start: false }
-  if (entry.tries >= MAX_TRIES) return skipped(entry, `No pre-review: it failed ${MAX_TRIES} times. ${entry.note}`.trim(), now)
-  if (seen.stopped) return skipped(entry, `No pre-review: ${seen.stopped}`, now)
-  if (entry.runs.length >= MAX_RUNS_A_DAY) return skipped(entry, `No pre-review: it had ${MAX_RUNS_A_DAY} today already`, now)
+  if (seen.checks === 'running') return Date.parse(now) - Date.parse(entry.seenAt) > CHECKS_PATIENCE_MS ? skipped(entry, 'Claude did not check it first: the checks on GitHub run for more than 6 hours', now) : { entry, start: false }
+  if (entry.tries >= MAX_TRIES) return skipped(entry, `Claude did not check it first: that failed ${MAX_TRIES} times. ${entry.note}`.trim(), now)
+  if (seen.stopped) return skipped(entry, `Claude did not check it first: ${seen.stopped}`, now)
+  if (entry.runs.length >= MAX_RUNS_A_DAY) return skipped(entry, `Claude did not check it first: it did that ${MAX_RUNS_A_DAY} times today already`, now)
   if (seen.running >= MAX_AT_ONCE) return { entry, start: false }
   return { entry: { ...entry, state: 'running', note: '', startedAt: now, runs: [...entry.runs, now] }, start: true }
 }
@@ -96,9 +96,9 @@ export const afterPreReview = (entry: PreReview, outcome: { findings: Finding[] 
   if ('error' in outcome) return { entry: failed(entry, outcome.error), fix: false }
   const { findings } = outcome
   const count = `${findings.length} thing${findings.length === 1 ? '' : 's'}`
-  if (findings.length === 0) return { entry: { ...entry, state: 'passed', findings, note: 'A fresh Claude session found nothing', finishedAt: now }, fix: false }
-  if (canFix && entry.fixes < MAX_FIXES) return { entry: { ...entry, state: 'fixing', findings, fixes: entry.fixes + 1, note: `Claude works on ${count} the pre-review found`, startedAt: now, finishedAt: null }, fix: true }
-  return { entry: { ...entry, state: 'passed', findings, note: `The pre-review found ${count}`, finishedAt: now }, fix: false }
+  if (findings.length === 0) return { entry: { ...entry, state: 'passed', findings, note: 'Claude checked it first and found nothing', finishedAt: now }, fix: false }
+  if (canFix && entry.fixes < MAX_FIXES) return { entry: { ...entry, state: 'fixing', findings, fixes: entry.fixes + 1, note: `Claude checked it first and works on ${count} it found`, startedAt: now, finishedAt: null }, fix: true }
+  return { entry: { ...entry, state: 'passed', findings, note: `Claude checked it first and found ${count}`, finishedAt: now }, fix: false }
 }
 
 export const factOf = (entry: PreReview): PreReviewFact => ({
@@ -190,6 +190,10 @@ export const parsePreReview = (answer: string): { findings: Finding[] } | { erro
     ),
   }
 }
+
+/** Where a request comes from when you made it out of a finding. Saved with the comment, so the older words still count. */
+export const FROM_FIRST_CHECK = 'From Claude’s first check'
+export const isFromFirstCheck = (lineLabel: string): boolean => lineLabel === FROM_FIRST_CHECK || lineLabel === 'From the pre-review'
 
 const placeOf = ({ path, line }: Finding) => (path ? `${path}${line ? `:${line}` : ''}` : 'the whole change')
 

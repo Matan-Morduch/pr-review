@@ -248,7 +248,8 @@ export interface MergeLine {
   steps: { name: 'Rebase' | 'Checks' | 'Merge'; state: 'done' | 'now' | 'next' }[]
 }
 
-const BEHIND = /behind its base|conflict|claude is merging|working out whether|the checkout is busy/i
+// The words about the base branch and the checkout are what a queue saved before 26 Dec 2026 still holds.
+const BEHIND = /needs an update from|behind its base|conflict|claude is merging|working out whether|works in the folder|the checkout is busy/i
 const CHECKS = /check/i
 const FIRST = /waits for #\d+|your approval|approved/i
 

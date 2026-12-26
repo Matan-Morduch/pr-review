@@ -42,7 +42,7 @@ const scrollBoxTo = (block) => composer.evaluate((box, where) => box.scrollIntoV
 
 await scene('Wide: at the bottom left, over the list of steps, with Undo', async () => {
   await go('/?pr=14737')
-  await button('Order the review').click()
+  await button('Prepare the review').click()
   await button('Viewed, next step').waitFor({ timeout: 20_000 })
   await viewNext()
   const [said, side] = [await boxOf(toast), await boxOf(page.locator('.sidebar'))]

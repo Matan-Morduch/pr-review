@@ -13,7 +13,7 @@ export const SentRules = ({ id }: { id: string }) => {
         text?: string
         error?: string
       }
-      if (!response.ok || answer.text === undefined) throw new Error(answer.error ?? `Server answered ${response.status}`)
+      if (!response.ok || answer.text === undefined) throw new Error(answer.error ?? `The rules could not be read (${response.status}). Try again.`)
       setText(answer.text)
     } catch (failure) {
       setProblem(failure instanceof Error ? failure.message : String(failure))

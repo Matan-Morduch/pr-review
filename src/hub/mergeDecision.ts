@@ -45,9 +45,9 @@ export const nextMergeStep = (facts: MergeFacts): MergeStep => {
   if (facts.mergeable === 'UNKNOWN') return wait('GitHub is still working out whether it can merge')
   const behind = facts.mergeState === 'BEHIND'
   if (facts.mergeable === 'CONFLICTING' || behind) {
-    const what = behind ? 'is behind its base branch' : 'has conflicts with its base branch'
+    const what = behind ? 'needs an update from its base branch' : 'has conflicts with its base branch'
     if (facts.busy) return wait(`${what}; Claude is busy on this PR`)
-    if (facts.fixAttempts >= MAX_FIXES) return { do: 'stop', note: `${what}, still, after Claude merged the base in ${MAX_FIXES} times` }
+    if (facts.fixAttempts >= MAX_FIXES) return { do: 'stop', note: `${what}, still, after Claude updated it ${MAX_FIXES} times` }
     return { do: 'fix', why: behind ? 'behind' : 'conflicts' }
   }
   if (facts.draft) return { do: 'ready' }
@@ -155,7 +155,7 @@ export type CheckFixOutcome = { keep: 'approval'; note: string } | { keep: 'noth
 export const afterCheckFix = (answer: FixAnswer | null, raw: string): CheckFixOutcome => {
   if (!answer) return { stop: true, note: `Claude could not work on the failed checks: ${raw.slice(0, 200) || 'no answer'}` }
   const said = answer.summary.trim()
-  if (answer.result === 'blocked') return { keep: 'nothing', note: `checks failed and the checkout is busy, trying again later. ${said}`.trim() }
+  if (answer.result === 'blocked') return { keep: 'nothing', note: `checks failed and somebody works in the folder of this PR, trying again later. ${said}`.trim() }
   if (answer.result === 'stopped') return { stop: true, note: `checks failed and Claude stopped: getting them green needs a decision from you. ${said}`.trim() }
   if (answer.result === 'rerun') return { keep: 'nothing', note: `Claude reran the failed checks: not caused by this PR. ${said}`.trim() }
   if (answer.logicChanged) return { keep: 'nothing', note: `Claude pushed a fix for the failed checks that changes behaviour: review and approve again. ${said}`.trim() }

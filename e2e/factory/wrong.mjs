@@ -67,7 +67,7 @@ for (const bug of [BUG, 'ANCR-9130', 'ANCR-9120']) await done('investigate', bug
 await tick('jobs')
 await done('fix', BUG)
 await go(`/?pr=${FIX}`)
-await page.getByRole('button', { name: 'Order the review' }).click()
+await page.getByRole('button', { name: 'Prepare the review' }).click()
 await page.getByRole('button', { name: 'Viewed, next step' }).first().click()
 await page.getByRole('button', { name: /^approve and merge/i }).first().click({ timeout: 20_000 })
 await until('the merge', async () => {

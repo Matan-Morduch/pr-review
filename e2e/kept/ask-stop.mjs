@@ -39,10 +39,10 @@ await scene('A three-letter follow-up is sent, and the answer can be stopped', a
 await scene('A question asked while the session is busy goes to a copy, and that can be stopped too', async () => {
   await askOnALine(1, 'Who calls this?')
   const other = page.locator('.question-card', { hasText: 'Who calls this?' })
-  await see('A copy of Claude is answering; the session works on.', other)
+  await see('Another Claude is answering, so the work goes on.', other)
   await other.getByRole('button', { name: 'Stop', exact: true }).click()
   await see('· Stopped', other)
-  await gone('A copy of Claude is answering; the session works on.', other)
+  await gone('Another Claude is answering, so the work goes on.', other)
 })
 await scene('Stop ends the answer: the message says Stopped and can be removed', async () => {
   await card.getByRole('button', { name: 'Stop', exact: true }).click()

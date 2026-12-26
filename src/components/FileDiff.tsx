@@ -473,7 +473,7 @@ export const FileDiff = memo(function FileDiff({
           ) : fileSource ? (
             <MarkdownDoc text={fileSource.lines.join('\n')} resolveHref={resolveHref} />
           ) : sourceError ? (
-            <p className="muted">Could not read the whole file: {sourceError}. Switch to Changes to see the diff.</p>
+            <p className="muted">Could not read the whole file: {sourceError}. Press Changes to see only the changed lines.</p>
           ) : (
             <p className="muted">Reading the file…</p>
           )}
@@ -482,8 +482,8 @@ export const FileDiff = memo(function FileDiff({
       {!collapsed && !reading && parsed.lines.length === 0 && (
         <div className="no-patch">
           {file.additions + file.deletions > 0 && file.patch
-            ? 'The lines this step points to are no longer in the diff: the code changed after the review order was made. Regenerate the order.'
-            : 'No text diff from GitHub (binary, rename only, or too large).'}
+            ? 'The lines this step points to are no longer in the diff: the code changed after the steps were made. Press Prepare again…'
+            : 'GitHub shows no text for this file: it is not text, only renamed, or too large.'}
         </div>
       )}
       {!collapsed && !reading && parsed.lines.length > 0 && (
@@ -677,7 +677,7 @@ export const FileDiff = memo(function FileDiff({
                   <div
                     className="gutter"
                     role="button"
-                    title={row.viewed ? 'Click or drag to un-view' : 'Click or drag to mark viewed'}
+                    title={row.viewed ? 'Click or drag to mark as not viewed' : 'Click or drag to mark viewed'}
                     onMouseDown={(event) => {
                       if (event.button !== 0) return
                       event.preventDefault()

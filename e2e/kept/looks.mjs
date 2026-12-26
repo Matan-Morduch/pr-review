@@ -79,7 +79,7 @@ for (const [width, height] of [[390, 844], [1440, 900]])
     const send = input.getByRole('button', { name: /^Send/ })
     await send.waitFor()
     await page.waitForTimeout(500)
-    if ((await input.getByRole('button', { name: /^(Ask|Btw)/ }).count()) > 0) throw new Error('A chat where Claude is not working has only Send')
+    if ((await input.getByRole('button', { name: /^Ask/ }).count()) > 0) throw new Error('A chat where Claude is not working has only Send')
     const seen = await send.evaluate((one) => {
       const { left, top, width: wide, height: high } = one.getBoundingClientRect()
       return one.contains(document.elementFromPoint(left + wide / 2, top + high / 2))

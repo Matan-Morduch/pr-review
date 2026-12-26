@@ -111,7 +111,7 @@ export const assignSections = (
 
   const described = [
     ...plans,
-    { id: UNSORTED_ID, parent: null, calledBy: [], kind: 'code' as const, defines: [], title: 'Unsorted changes', why: 'Changed lines the order did not place.', ranges: [] },
+    { id: UNSORTED_ID, parent: null, calledBy: [], kind: 'code' as const, defines: [], title: 'Changes in no step', why: 'Changed lines Claude put in no step.', ranges: [] },
   ]
   const idAt = (position: number) => (position === unsorted ? UNSORTED_ID : `s${position + 1}`)
   const isKept = (position: number) => buckets[position].size > 0
@@ -211,7 +211,7 @@ export const extractJson = (text: string): unknown => {
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
 const toRange = (value: unknown): SectionRange => {
-  if (!isRecord(value) || typeof value.path !== 'string') throw new Error('Claude’s answer is not a usable order: a step names no file.')
+  if (!isRecord(value) || typeof value.path !== 'string') throw new Error('Claude’s answer cannot be used: a step names no file.')
   const start = typeof value.start === 'number' ? value.start : undefined
   const end = typeof value.end === 'number' ? value.end : start
   return start === undefined ? { path: value.path } : { path: value.path, start, end }

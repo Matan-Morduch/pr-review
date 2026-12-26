@@ -12,4 +12,7 @@ export const composerVerbs = ({ ask, add, send, canAdd, running }: { ask: boolea
   return ask ? { buttons: ['ask'], primary: 'ask' } : null
 }
 
-export const BTW_TITLE = 'Ask on the side without stopping Claude'
+export const BTW_TITLE = 'Another Claude answers now, and the work goes on'
+
+/** The words of a box that answers a question from Claude. */
+export const ANSWER_WORDS = { add: 'Answer', addTitle: 'Your answer goes with your next Send review.' }

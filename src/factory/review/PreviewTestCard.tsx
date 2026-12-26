@@ -58,7 +58,7 @@ const STATE_WORDS: Record<Line['state'], string> = { grey: 'not tested yet', gre
 
 const runLink = (run: string) => `?at=activity&run=${encodeURIComponent(run)}`
 
-const FIX_HINT = 'Claude merges the base branch into this PR’s branch in its session, resolves the conflicts that leave what the PR does unchanged and pushes, never by force. Once the preview is built the test starts by itself.'
+const FIX_HINT = 'Claude brings the base branch into this PR and resolves the conflicts, without changing what the PR does. The test starts by itself once the preview is built.'
 
 const ConflictFix = ({ shown, fix }: { shown: ConflictFixShown; fix: () => unknown }) => {
   if (shown.show === 'running')
@@ -144,12 +144,12 @@ const LineRow = ({ line, test, working, edit, control, onAddToReview, asked }: L
               </Btn>
               {edit && <Btn onClick={() => act({ act: 'not-a-bug' })}>Not a bug</Btn>}
               {!edit ? null : test.mine ? (
-                <Btn look="primary" disabled={working} title={working ? 'Wait for the run to finish' : 'One commit on this PR’s branch, then it is tested again by itself'} onClick={() => control.post('/fix', { id: line.id })}>
+                <Btn look="primary" disabled={working} title={working ? 'Wait until the test has finished' : 'One commit on this PR’s branch, then it is tested again by itself'} onClick={() => control.post('/fix', { id: line.id })}>
                   Fix it in this PR
                 </Btn>
               ) : (
                 <Btn look="primary" disabled={asked.includes(review)} onClick={() => onAddToReview(review)}>
-                  {asked.includes(review) ? 'Added to my review' : 'Add to my review'}
+                  {asked.includes(review) ? 'Change requested' : 'Request a change'}
                 </Btn>
               )}
             </div>
@@ -165,7 +165,7 @@ const LineRow = ({ line, test, working, edit, control, onAddToReview, asked }: L
             {edit && (
               <div className="pt-buttons">
                 <Btn onClick={() => act({ act: 'not-a-bug' })}>Not a bug</Btn>
-                <Btn look="primary" disabled={working} title={working ? 'Wait for the run to finish' : 'Runs only this line again, on the same commit'} onClick={() => control.post('/retest-line', { id: line.id })}>
+                <Btn look="primary" disabled={working} title={working ? 'Wait until the test has finished' : 'Runs only this line again, on the same commit'} onClick={() => control.post('/retest-line', { id: line.id })}>
                   Retest this line
                 </Btn>
               </div>
@@ -297,7 +297,7 @@ export const previewOffer = ({ control, mine, onMerge, merge, onStart, approved 
   const untested = untestedMergeOf({ ...facts, offered: true, mine })
   return {
     id: 'preview-offer',
-    label: 'Preview dev test',
+    label: 'Preview test',
     sub: mergeNoteOf(facts) ?? `${view.url?.replace('https://', '') ?? ''} · checks the backend and the preview first · never merges by itself`,
     shape: 'waiting',
     actions: merge ? [] : [...(untested ? [{ label: untested.label, look: 'ghost' as const, hint: MERGE_ANYWAY_HINT, run: onMerge }] : []), { label: approved ? 'Test on preview' : 'Approve · test on preview', leaves: true, run: onStart }],
@@ -317,10 +317,10 @@ export const PreviewTestCard = ({ refKey, control, mine, onMerge, merge, onStart
   const phase = phaseWords(test)
   const actions = cardActionsOf({ stage: merge, offered: view.offered, mine, working: view.working, phase: test.phase, conflict, yellow: view.lines.some((line) => line.state === 'yellow') })
   return (
-    <section className="sf sf-card preview-test" aria-label="Preview dev test">
+    <section className="sf sf-card preview-test" aria-label="Preview test">
       <header>
         <Mark tone={tone} />
-        <b>Preview dev test{view.score ? ` · ${view.score}` : phase ? ` · ${phase}` : ''}</b>
+        <b>Preview test{view.score ? ` · ${view.score}` : phase ? ` · ${phase}` : ''}</b>
         <span className="sf-muted">
           {test.url.replace('https://', '')} · commit {test.testedSha.slice(0, 7)} · Playwright on {test.machine || 'the project’s machine'}
         </span>
@@ -339,7 +339,7 @@ export const PreviewTestCard = ({ refKey, control, mine, onMerge, merge, onStart
             ))}
         </ul>
       )}
-      {last?.failure && !view.working && <p className="pt-warn">The run failed: {last.failure}</p>}
+      {last?.failure && !view.working && <p className="pt-warn">The test could not finish: {last.failure}</p>}
       <PreviewPictures pictures={galleryOf(view.lines)} />
       {view.lines.length === 0 && view.working && test.phase === 'testing' && <p className="sf-muted">Claude is writing the list of what it tests…</p>}
       {view.lines.length > 0 && (
