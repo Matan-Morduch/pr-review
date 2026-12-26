@@ -5,6 +5,8 @@ import { refreshHub } from '../../hub/useHub'
 import { useMachines } from '../../lib/machines'
 import { personName } from '../handOver'
 import { call, useResource } from '../shell/api'
+import { placeLink } from '../shell/routes'
+import { go } from '../shell/Shell'
 import { Btn, Group, Label, Row, showToast, Trouble } from '../ui/kit'
 import { Field, FormSheet, saveOr, useLoaded } from './parts'
 import { changedChannelsOf, channelsDraft, ProjectChannels } from './ProjectChannels'
@@ -105,7 +107,8 @@ export const ProjectSetup = ({ ticket }: { ticket: string }) => {
   const archive = async () => {
     if (!(await saveOr(call(`${VIEW}/archive`, { ticket })))) return
     showToast(`Archived ${project.title || ticket}. It is in Work, under Archived.`, { label: 'Undo', run: () => restoreProject(ticket) })
-    await Promise.all([reload(), refreshHub(false)])
+    go(placeLink('work'))
+    await refreshHub(false)
   }
   const change = (what: keyof typeof SHEETS, label: string, about: string) => (
     <Btn onClick={() => setOpen(what)} aria-label={`${label} ${about}`}>

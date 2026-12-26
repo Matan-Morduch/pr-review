@@ -194,6 +194,7 @@ await scene('Archive a project on its page: it is in Work under Archived, and co
   await until('the pinned items without the archived one', async () => (await pins()).some((pin) => pin.includes('Bulk create')), false)
   await page.getByRole('button', { name: 'Undo' }).click()
   await until('the projects', async () => (await api('/settings/projects')).projects.map((project) => project.ticket).slice(0, 2), ['ANCR-5737', 'ANCR-8052'])
+  await go('/?item=feature:ANCR-8052')
   await page.getByRole('button', { name: 'Archive the project ANCR-8052' }).click()
   await until('no such project', async () => (await api('/settings/projects')).archived.length, 1)
   await go('/?at=work')
