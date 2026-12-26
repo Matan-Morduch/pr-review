@@ -1,13 +1,13 @@
 // Every sheet, menu and list that opens over a page, and what a page shows while it loads, when it is empty and when it fails.
 // Nothing is saved: the server gets only GET. What the data does not have is said as "none"; the seed (E2E_URL of scripts/sandbox.sh) has most of it.
+import { openItemMenu, pickInMenu } from '../../itemMenu.mjs'
+
 const button = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' }).first()
 const has = (found) => found.waitFor({ timeout: 2500 }).then(() => true, () => false)
 const press = (name) => async (page) => ((await has(button(page, name))) ? void (await button(page, name).click()) : false)
 const itemMenu = (entry) => async (page) => {
-  await button(page, 'More for this item').click()
-  if (!entry) return
-  const line = page.locator('.sf-menu-list').getByRole('button', { name: entry, exact: true })
-  return (await has(line)) ? void (await line.click()) : false
+  if (entry) return (await pickInMenu(page, entry)) ? undefined : false
+  await openItemMenu(page)
 }
 const pressAll = (...steps) => async (page) => {
   for (const step of steps) if ((await step(page)) === false) return false
@@ -67,6 +67,7 @@ const sheets = [
 const menus = [
   { name: 'menu-inbox', page: 'work', act: press(/^More for /) },
   { name: 'menu-item', page: 'item-feature', act: itemMenu() },
+  { name: 'menu-item-more', page: 'item-feature', act: async (page) => (await openItemMenu(page)).more.click() },
   { name: 'menu-pr', page: 'pr-open', act: press('More about this PR') },
   { name: 'menu-pick', page: 'work', act: press('Show one project') },
   { name: 'palette', page: 'work', act: pressAll(palette, wait(300)) },

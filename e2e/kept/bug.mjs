@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { answers, json } from '../answers.mjs'
 import { startFlow } from '../factory/scene.mjs'
+import { mustPick } from '../itemMenu.mjs'
 
 answers([{ match: 'Investigate (the )?bug|ANCR-9112', delayMs: 700, text: json('Found it.', { area: 'backend', sure: true, summary: 'The rounding happens twice.', example: '' }) }])
 const { page, scene, see, go, tick, finish } = await startFlow('kept-bug')
@@ -11,8 +12,7 @@ await scene('A bug that is understood can still be investigated again', async ()
   await tick('jobs')
   await go('/?item=bug:ANCR-9112')
   await page.getByText('Next: you').first().waitFor({ timeout: 20_000 })
-  await page.getByRole('button', { name: 'More for this item' }).click()
-  await page.getByRole('button', { name: 'Look into it again' }).click()
+  await mustPick(page, 'Look into it again')
   await page.locator('.sf-next').getByText(/Next by itself/).waitFor({ timeout: 10_000 })
 })
 await scene('Its page names who reported it', async () => {

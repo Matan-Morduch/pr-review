@@ -1,4 +1,5 @@
 import { startFlow } from '../factory/scene.mjs'
+import { mustPick } from '../itemMenu.mjs'
 
 // What must not get lost, go out twice, or hit the wrong row.
 const { page, scene, see, go, goWork, api, finish } = await startFlow('kept-safe')
@@ -6,10 +7,7 @@ const ok = (right, what) => {
   if (!right) throw new Error(what)
 }
 const dialog = page.getByRole('dialog')
-const more = async (name) => {
-  await page.getByRole('button', { name: 'More for this item' }).click()
-  await page.getByRole('button', { name, exact: true }).click()
-}
+const more = (name) => mustPick(page, name)
 const posts = (pattern) => {
   const seen = []
   const note = (request) => request.method() !== 'GET' && pattern.test(request.url()) && seen.push(request.url())

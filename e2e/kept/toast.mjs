@@ -2,6 +2,7 @@
 import { rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { startFlow } from '../factory/scene.mjs'
+import { mustPick } from '../itemMenu.mjs'
 
 const root = process.env.E2E_SANDBOX
 if (!root) throw new Error('This flow starts #14737 from nothing, so it needs the sandbox folder: E2E_SANDBOX')
@@ -89,8 +90,7 @@ for (const [name, width] of [['Phone', 390], ['Wide', 1280]])
     if (width < 800) await page.getByRole('button', { name: 'Open the conversation' }).click()
     const box = page.locator('form', { has: page.getByRole('textbox', { name: 'Message', exact: true }) })
     await box.getByRole('textbox').fill('Is this one ready?')
-    await page.getByRole('button', { name: 'More for this item' }).click()
-    await page.getByRole('button', { name: /^Copy/ }).first().click()
+    await mustPick(page, 'Copy for Linear')
     await toast.waitFor()
     for (const block of ['end', 'center']) {
       await box.evaluate((form, where) => form.scrollIntoView({ block: where }), block)

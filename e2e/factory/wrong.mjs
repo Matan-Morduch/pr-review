@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import path from 'node:path'
 import { answers, json } from '../answers.mjs'
 import { startFlow } from './scene.mjs'
+import { mustPick } from '../itemMenu.mjs'
 
 const { page, scene, see, gone, go, goWork, api, tick, shot, finish } = await startFlow('wrong')
 const root = process.env.E2E_SANDBOX
@@ -175,8 +176,7 @@ await scene('One click sets that row to Ask me', async () => {
 
 await scene('A new bug on a closed feature asks first: Ignore leaves it closed, Reopen brings it back', async () => {
   await go('/?item=feature:ANCR-7001')
-  await page.getByRole('button', { name: 'More' }).first().click()
-  await page.getByRole('button', { name: 'Archive', exact: true }).click()
+  await mustPick(page, 'Archive')
   await until('it is archived', async () => (await api('/item?id=feature:ANCR-7001')).item.group === 'archived')
   const asks = page.locator('[data-row]', { hasText: 'New bug on a closed feature' })
   const isClosed = async () => (await api('/item?id=feature:ANCR-7001')).item.group === 'archived'
