@@ -8,7 +8,7 @@ export const unorderedText = (files: number, left: number, end: PrEnd | null): s
 
 export const noStepsText = (left: number, end: PrEnd | null): string => {
   if (end) return `This PR was ${end} before its review was prepared. Its files are on the right.`
-  return left === 0 ? 'No steps: nothing is left to read.' : 'No steps yet. Press Prepare the review: Claude splits what you have not read into small steps.'
+  return left === 0 ? 'No steps: nothing is left to read.' : 'No steps yet. When Claude prepares the review, it splits what you have not read into small steps.'
 }
 
 export const stepStat = (lines: readonly DiffLine[]) => ({

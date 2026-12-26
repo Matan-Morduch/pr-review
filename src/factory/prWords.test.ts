@@ -11,6 +11,8 @@ describe('words of a PR without steps', () => {
 
   it('offers an order only while there is something to order', () => {
     expect(noStepsText(3, null)).toContain('No steps yet')
+    // While a PR merges, or its merge stopped, no button prepares the review.
+    expect(noStepsText(3, null)).not.toContain('Press')
     expect(noStepsText(0, null)).toBe('No steps: nothing is left to read.')
     expect(noStepsText(5, 'closed')).toBe('This PR was closed before its review was prepared. Its files are on the right.')
   })

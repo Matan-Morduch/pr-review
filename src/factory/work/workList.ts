@@ -1,9 +1,10 @@
 import { AREA_LABEL, type DeskItem, type ProjectAreas, projectArea } from '../../hub/desk'
-import { type PrStatus, STATUS_LABEL } from '../../hub/hub'
+import { type HubPr, type PrStatus, STATUS_LABEL } from '../../hub/hub'
 import { shortPrTitle } from '../../lib/prTitle'
 import { timeAgo } from '../../lib/time'
 import type { InboxRow } from '../inboxTypes'
 import type { ItemGroup, WorkItemView } from '../itemTypes'
+import { prSaid, type Said } from '../shell/sideProjects'
 
 export const WORK_VIEWS = { items: 'Work', pulls: 'Pull requests', tickets: 'Tickets' } as const
 export type WorkView = keyof typeof WORK_VIEWS
@@ -39,7 +40,12 @@ export const areaWord = (item: Pick<WorkItemView, 'kind' | 'ticket' | 'project'>
 }
 
 // "Ready to start" would read as a PR nobody has begun.
-export const pullStatus = (status: PrStatus): string => (status === 'ready' ? 'Ready to review' : STATUS_LABEL[status])
+const pullStatus = (status: PrStatus): string => (status === 'ready' ? 'Ready to review' : STATUS_LABEL[status])
+// The same words and colour as in the sidebar: a stopped merge is not "Approved by you".
+export const pullSaid = (pr: HubPr, said: ReadonlyMap<string, Said>): Said => {
+  const found = prSaid(pr, said)
+  return found.words === STATUS_LABEL[pr.status] ? { ...found, words: pullStatus(pr.status) } : found
+}
 
 // Its row on Work starts with who asks; in a list of requests the pull request comes first.
 export const askedRow = (row: { title: string; name: string; since: string | null; pr: { number: number } | null }): { title: string; full: string; detail: string } => {
