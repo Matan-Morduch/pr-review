@@ -1,6 +1,7 @@
 // Check the whole feature on demo: Off, chosen before Verify. Once every PR is merged the feature goes to Close by itself, and the history says why.
 import { changeData, changeWorld } from '../answers.mjs'
 import { startFlow } from '../factory/scene.mjs'
+import { mustPick, openItemMenu } from '../itemMenu.mjs'
 
 const { page, scene, see, go, api, finish } = await startFlow('demo-check-off')
 const next = page.locator('.sf-next')
@@ -11,8 +12,7 @@ changeData('jobs.json', (data) => void (data.jobs = data.jobs.filter((job) => jo
 
 await scene('The ⋯ menu of a feature has the setting, On by default', async () => {
   await go('/?item=feature:ANCR-5737')
-  await page.getByRole('button', { name: 'More for this item' }).click()
-  await page.getByRole('button', { name: 'Test the whole feature on demo: On…' }).click()
+  await mustPick(page, 'Test the whole feature on demo: On…')
   await see('When all PRs are merged, Verify is skipped', dialog)
 })
 await scene('Off, with a reason', async () => {
@@ -20,7 +20,7 @@ await scene('Off, with a reason', async () => {
   await dialog.getByRole('textbox').fill('Backend refactor, no behavior change')
   await dialog.getByRole('button', { name: 'Save' }).click()
   await dialog.waitFor({ state: 'hidden' })
-  await page.getByRole('button', { name: 'More for this item' }).click()
+  await (await openItemMenu(page)).more.click()
   await page.getByRole('button', { name: 'Test the whole feature on demo: Off…' }).waitFor()
   await page.keyboard.press('Escape')
 })

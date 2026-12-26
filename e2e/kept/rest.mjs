@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { answers, json } from '../answers.mjs'
 import { startFlow } from '../factory/scene.mjs'
+import { mustPick } from '../itemMenu.mjs'
 
 const file = (name) => path.join(process.env.E2E_SANDBOX, 'data', name)
 const edit = (name, apply) => writeFileSync(file(name), JSON.stringify(apply(JSON.parse(readFileSync(file(name), 'utf8')))))
@@ -20,10 +21,7 @@ const chat = page.getByLabel('Chat with Claude')
 const dialog = page.getByRole('dialog')
 const box = page.getByLabel('Message', { exact: true })
 const send = () => chat.getByRole('button', { name: 'Send', exact: true }).click()
-const more = async (name) => {
-  await page.getByRole('button', { name: 'More for this item' }).click()
-  await page.getByRole('button', { name, exact: true }).click()
-}
+const more = (name) => mustPick(page, name)
 const copied = async (wanted) => {
   const text = await page.evaluate(() => navigator.clipboard.readText())
   if (!text.includes(wanted)) throw new Error(`copied: ${text}`)

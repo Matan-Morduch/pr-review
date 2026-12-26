@@ -21,7 +21,7 @@ import type { ItemAction, ItemDetail, NextMove, TrackStep } from '../itemTypes'
 import { call, useResource } from '../shell/api'
 import { openNew } from '../new/openNew'
 import { historyLink, itemLink } from '../shell/routes'
-import { Btn, Empty, LinkBtn, Loading, Menu, NextLine, Pill, Problem, Row, Sheet, showToast, told, Trouble } from '../ui/kit'
+import { Btn, Empty, LinkBtn, Loading, NextLine, Pill, Problem, Row, Sheet, showToast, told, Trouble } from '../ui/kit'
 import { useFavorites } from '../../hub/useFavorites'
 import { favoriteKey } from '../../hub/favorites'
 import { personName } from '../handOver'
@@ -32,6 +32,8 @@ import { Audits, Cards } from './Cards'
 import { Chat, type ItemChat } from './Chat'
 import { WaitingOnYou } from './WaitingOnYou'
 import { CloseSheet } from './CloseSheet'
+import { ItemMenu } from './ItemMenu'
+import type { MenuEntry } from './menuEntries'
 import { BugPrs } from './BugPrs'
 import { DocsSheet } from './Docs'
 import { changeReview, firstOpenPart, PlanReview } from './PlanReview'
@@ -383,101 +385,40 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
   const archived = item.group === 'archived'
   const channel = automation.data?.settings.slackChannel ?? null
   const reading = automation.data?.settings.readChannels.join(', ') ?? ''
-  const menu = (
-    <Menu label="More for this item">
-      {item.kind === 'feature' && (isProject || item.workId) && (
-        <button type="button" onClick={() => setOpen('run')}>
-          Run…
-        </button>
-      )}
-      {item.ticket && (
-        <button type="button" onClick={() => setOpen('wait')}>
-          Wait for an answer…
-        </button>
-      )}
-      {item.demoCheck && (
-        <button type="button" onClick={() => setOpen('demo-check')}>
-          {demoCheckLabel(item.demoCheck)}
-        </button>
-      )}
-      <button type="button" onClick={() => (item.hold ? void perform({ label: '', do: 'end-hold' }) : setOpen('hold'))}>
-        {item.hold ? 'End the hold' : 'Hold…'}
-      </button>
-      {chat?.via === 'lead' && (
-        <button type="button" onClick={() => void run(() => startFreshLead(item.workId ?? '')).then((isDone) => isDone && showToast('Claude starts a new conversation with your next message. It reads the notes, the spec and the stack first.'))}>
-          Start a new conversation
-        </button>
-      )}
-      <button type="button" onClick={() => setOpen('sessions')}>
-        Conversations
-      </button>
-      {hasDocs(item.ticket, view ?? null) && (
-        <button type="button" onClick={() => setOpen('docs')}>
-          Docs…
-        </button>
-      )}
-      <a href={historyLink(item.id)}>History ({timeline.length})</a>
-      {(item.ticket || item.title) && (
-        <button type="button" onClick={() => void told(() => copyText(`${item.ticket ? `[${item.ticket}](${item.ticketUrl}) ` : ''}${item.title}`).then(() => showToast('Copied for Linear')))}>
-          Copy for Linear
-        </button>
-      )}
-      {item.kind === 'bug' && (item.ticket || view) && ['understand', 'decide', 'build'].includes(item.stage) && item.next.who !== 'app' && (
-        <>
-          <button type="button" onClick={() => void perform({ label: '', do: 'start' })}>
-            {finding ? 'Look into it again' : 'Look into it'}
-          </button>
-          {!finding && (
-            <button type="button" onClick={() => void perform({ label: '', do: 'fix' })}>
-              Fix it now
-            </button>
-          )}
-        </>
-      )}
-      {view && !item.ticket && view.title === item.title && (
-        <button type="button" onClick={() => setOpen('rename')}>
-          Rename…
-        </button>
-      )}
-      {view && item.kind !== 'feature' && !item.ticket && (
-        <button type="button" onClick={() => setOpen('move')}>
-          Move to project…
-        </button>
-      )}
-      {makeProject && !growth?.tickets && !growth?.prs && (
-        <button type="button" onClick={makeProject}>
-          Make it a project ({grownTicket})
-        </button>
-      )}
-      {item.ticket && (
-        <button type="button" onClick={() => setOpen('rename-ticket')}>
-          Rename…
-        </button>
-      )}
-      {pin && (
-        <button type="button" onClick={() => favorites.toggle(pin)}>
-          {isPinned ? 'Unpin' : 'Pin'}
-        </button>
-      )}
-      {(item.kind === 'bug' || item.kind === 'task') && !archived && (
-        <button
-          type="button"
-          onClick={() =>
-            void toIdea()
-          }
-        >
-          Turn into an idea
-        </button>
-      )}
-      <hr />
-      <button type="button" onClick={() => setOpen('close')}>
-        Close…
-      </button>
-      <button type="button" onClick={() => void run(() => (improvement ? changeImprovement(improvement.project, { id: improvement.id, ignored: !archived }) : call('/item/mark', { id: item.id, archived: !archived })))}>
-        {archived ? 'Bring it back' : 'Archive'}
-      </button>
-    </Menu>
-  )
+  const canLook = item.kind === 'bug' && Boolean(item.ticket || view) && ['understand', 'decide', 'build'].includes(item.stage) && item.next.who !== 'app'
+  const entries: (MenuEntry | false | null)[] = [
+    item.kind === 'feature' && (isProject || item.workId !== null) && { id: 'run', label: 'Run…', run: () => setOpen('run') },
+    item.ticket !== null && { id: 'wait', label: 'Wait for an answer…', run: () => setOpen('wait') },
+    item.demoCheck && { id: 'demo-check', label: demoCheckLabel(item.demoCheck), run: () => setOpen('demo-check') },
+    item.hold ? { id: 'end-hold', label: 'End the hold', run: () => perform({ label: '', do: 'end-hold' }) } : { id: 'hold', label: 'Hold…', run: () => setOpen('hold') },
+    chat?.via === 'lead' && {
+      id: 'fresh',
+      label: 'Start a new conversation',
+      run: () => run(() => startFreshLead(item.workId ?? '')).then((isDone) => isDone && showToast('Claude starts a new conversation with your next message. It reads the notes, the spec and the stack first.')),
+    },
+    { id: 'sessions', label: 'Conversations', run: () => setOpen('sessions') },
+    hasDocs(item.ticket, view ?? null) && { id: 'docs', label: 'Docs…', run: () => setOpen('docs') },
+    { id: 'history', label: `History (${timeline.length})`, href: historyLink(item.id) },
+    Boolean(item.ticket || item.title) && {
+      id: 'copy',
+      label: 'Copy for Linear',
+      run: () => told(() => copyText(`${item.ticket ? `[${item.ticket}](${item.ticketUrl}) ` : ''}${item.title}`).then(() => showToast('Copied for Linear'))),
+    },
+    canLook && { id: 'look', label: finding ? 'Look into it again' : 'Look into it', run: () => perform({ label: '', do: 'start' }) },
+    canLook && !finding && { id: 'fix', label: 'Fix it now', run: () => perform({ label: '', do: 'fix' }) },
+    Boolean(view && !item.ticket && view.title === item.title) && { id: 'rename', label: 'Rename…', run: () => setOpen('rename') },
+    Boolean(view && item.kind !== 'feature' && !item.ticket) && { id: 'move', label: 'Move to project…', run: () => setOpen('move') },
+    makeProject && !growth?.tickets && !growth?.prs && { id: 'make-project', label: `Make it a project (${grownTicket})`, run: makeProject },
+    item.ticket !== null && { id: 'rename', label: 'Rename…', run: () => setOpen('rename-ticket') },
+    pin && { id: 'pin', label: isPinned ? 'Unpin' : 'Pin', run: () => favorites.toggle(pin) },
+    (item.kind === 'bug' || item.kind === 'task') && !archived && { id: 'to-idea', label: 'Turn into an idea', run: toIdea },
+    { id: 'close', label: 'Close…', run: () => setOpen('close') },
+    {
+      id: 'archive',
+      label: archived ? 'Bring it back' : 'Archive',
+      run: () => run(() => (improvement ? changeImprovement(improvement.project, { id: improvement.id, ignored: !archived }) : call('/item/mark', { id: item.id, archived: !archived }))),
+    },
+  ]
   const runNow = (request: JobRequest) => async () => {
     setOpen(null)
     await job(request)
@@ -524,7 +465,7 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
             <AutopilotHead project={owner} />
           </div>
         )}
-        {menu}
+        <ItemMenu kind={item.kind} entries={entries.filter((entry): entry is MenuEntry => Boolean(entry))} />
       </header>
       {item.demoCheck && item.stage !== 'close' && item.stage !== 'done' && <DemoCheckAdvice item={item.id} check={item.demoCheck} done={refresh} />}
       <Track steps={item.track} />

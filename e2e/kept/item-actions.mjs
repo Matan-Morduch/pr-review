@@ -2,6 +2,7 @@
 //   npx vite build && E2E_PORT=5409 node e2e/factory/run.mjs --kept item-actions
 import { answers, changeData, changeWorld, json, outward } from '../answers.mjs'
 import { startFlow } from '../factory/scene.mjs'
+import { mustPick } from '../itemMenu.mjs'
 
 const fix = (number) => ({ prUrl: `https://github.com/anchor-g/mono/pull/${number}`, branch: `fix-${number}`, worktree: '/tmp', summary: 'Round by the currency.', tested: 'unit tests' })
 answers([
@@ -13,10 +14,7 @@ answers([
 const { page, scene, see, go, api, finish } = await startFlow('item-actions', { width: 1440, height: 900 })
 const next = page.locator('.sf-next')
 const dialog = page.getByRole('dialog')
-const menu = async (name) => {
-  await page.getByRole('button', { name: 'More for this item' }).click()
-  await page.locator('.sf-menu-list').getByRole('button', { name, exact: true }).click()
-}
+const menu = (name) => mustPick(page, name)
 const until = async (what, check) => {
   for (let tries = 0; tries < 100; tries += 1) {
     if (await check()) return

@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { answers } from '../answers.mjs'
 import { startFlow } from '../factory/scene.mjs'
+import { mustPick } from '../itemMenu.mjs'
 
 answers([{ match: 'What did you check', text: 'The logs and the code.' }, { match: 'still open', text: 'Two bugs are open.\n{"summary": "Two bugs are open"}' }])
 const file = path.join(process.env.E2E_SANDBOX, 'data', 'waits.json')
@@ -16,10 +17,7 @@ const command = async (typed, title) => {
   await page.getByRole('combobox').fill(typed)
   await page.getByRole('option', { name: title }).click()
 }
-const more = async (name) => {
-  await page.getByRole('button', { name: 'More for this item' }).click()
-  await page.getByRole('button', { name }).click()
-}
+const more = (name) => mustPick(page, name)
 
 await scene('⌘K reads the alert channels, and GitHub and Linear, now', async () => {
   await goWork()

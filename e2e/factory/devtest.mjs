@@ -1,6 +1,7 @@
 // Flow "Dev test a feature on demo": one scene here for each scene of the flow player.
 import { answers, changeData, changeWorld, json } from '../answers.mjs'
 import { startFlow } from './scene.mjs'
+import { openItemMenu } from '../itemMenu.mjs'
 
 const THREADS = ['https://sandbox.slack.com/archives/C1/p1700000000000901', 'https://sandbox.slack.com/archives/C1/p1700000000000902']
 const QUESTIONS = ['Can a partly paid invoice be returned?', 'Should the client get the return email too?']
@@ -36,7 +37,8 @@ await scene('All PRs are on demo: the Next line offers Run…, and so does ⋯',
   await see('merged · checked on demo', page.locator('[data-row$="#14734"]'))
   await see('Next: you, test the whole feature on demo', next)
   await next.getByRole('button', { name: 'Run…' }).waitFor()
-  await page.getByRole('button', { name: 'More for this item' }).click()
+  const { more } = await openItemMenu(page)
+  await more.click()
   for (const name of ['Wait for an answer…', 'Hold…', 'Start a new conversation', 'Close…', 'Archive']) await page.getByRole('button', { name, exact: true }).waitFor()
   await page.getByRole('button', { name: 'Run…' }).first().click()
 })
