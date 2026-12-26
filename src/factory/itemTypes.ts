@@ -180,6 +180,8 @@ export interface WorkItemView {
   workId: string | null
   machine: string | null
   source: string | null
+  // An alert from a channel you watch for escalations.
+  escalation?: true
   stage: ChildStage
   track: TrackStep[]
   next: NextMove

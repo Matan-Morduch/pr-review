@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { askSteps, BUG_TALK, DAILY, dueAtHours, failureLine, followUps, type Job, jobPrompt, jobSummary, laterSteps, needsYou, parseJobResult, chatOf, chatSize, keepsSession, readableAnswer, laneOf, monitorDue, nextToStart, keepStateOf, devtestBranchRule, moveTargetOf } from './jobs'
 
-const settings = { fullstack: 'Dana Levi', slackChannel: '#shop-checkout', auto: true }
+const settings = { fullstack: 'Dana Levi', slackChannel: '#shop-checkout', readChannels: ['#shop-checkout'], auto: true }
 
 const job = (change: Partial<Job>): Job => ({
   id: 'j1',
@@ -58,7 +58,7 @@ describe('followUps', () => {
   it('offers the dev test questions as a button Matan presses, even with automatic actions on', () => {
     const done = job({ kind: 'devtest', subject: 'SHOP-1', result: { questions: ['Is zero allowed?'] } })
     expect(askSteps(done, settings)).toEqual([{ kind: 'ask', subject: '1 questions', input: { questions: '1. Is zero allowed?' } }])
-    expect(askSteps(done, { ...settings, slackChannel: null })).toEqual([])
+    expect(askSteps(done, { ...settings, slackChannel: null, readChannels: [] })).toEqual([])
   })
 
   it('fixes the backend bug a new ticket was made for', () => {
@@ -157,7 +157,7 @@ describe('the daily production check', () => {
 })
 
 describe('the demo account script', () => {
-  const settings = { fullstack: null, slackChannel: null, auto: false }
+  const settings = { fullstack: null, slackChannel: null, readChannels: [], auto: false }
 
   it('is offered to the jobs that work on demo, before the closing instruction', () => {
     const prompt = jobPrompt({ ticket: 'SHOP-1', kind: 'devtest', input: {} }, settings, '/home/me/.pr-review/anchor-demo.mjs')
@@ -192,7 +192,7 @@ describe('running jobs side by side', () => {
 })
 
 describe('a check on demo that could not run', () => {
-  const settings = { fullstack: null, slackChannel: null, auto: true }
+  const settings = { fullstack: null, slackChannel: null, readChannels: [], auto: true }
   const checked = (fixed: boolean | null): Job => ({ id: 'v', ticket: 'SHOP-1', kind: 'verify', subject: '#7', input: { bugs: 'SHOP-2', pr: '7' }, state: 'done', by: 'app', createdAt: '', startedAt: null, finishedAt: null, result: { fixed, detail: 'no access' }, answer: null, seen: false })
 
   it('is not reported as a bug that is still there, and starts no new fix', () => {
@@ -208,7 +208,7 @@ describe('a check on demo that could not run', () => {
 
 describe('sending only the message of a hand-over', () => {
   it('leaves Linear alone when the ticket was handed over already', () => {
-    const prompt = jobPrompt({ ticket: 'SHOP-1', kind: 'handover', input: { bug: 'SHOP-9', summary: 'the table drops a column', only: 'message' } }, { fullstack: 'Dana', slackChannel: null, auto: false })
+    const prompt = jobPrompt({ ticket: 'SHOP-1', kind: 'handover', input: { bug: 'SHOP-9', summary: 'the table drops a column', only: 'message' } }, { fullstack: 'Dana', slackChannel: null, readChannels: [], auto: false })
     expect(prompt).toContain('change nothing in Linear')
     expect(prompt).not.toContain('assign SHOP-9')
     expect(prompt).toContain('Send Dana one short direct message')
@@ -229,7 +229,7 @@ describe('the chat about a bug', () => {
 
   it('shows the answer itself as the summary and asks for no JSON', () => {
     expect(jobSummary(turn('1', 'done', 'why?', 'Because the sheet is stale.'))).toBe('Because the sheet is stale.')
-    expect(jobPrompt({ ticket: 'SHOP-1', kind: 'chat', input: { bug: 'SHOP-2', message: 'why?' } }, { fullstack: null, slackChannel: null, auto: false })).not.toContain('Finish with one line of JSON')
+    expect(jobPrompt({ ticket: 'SHOP-1', kind: 'chat', input: { bug: 'SHOP-2', message: 'why?' } }, { fullstack: null, slackChannel: null, readChannels: [], auto: false })).not.toContain('Finish with one line of JSON')
   })
 })
 
@@ -277,7 +277,7 @@ describe('a run you stopped', () => {
 })
 
 describe('a check on demo while another part of the bug is still open', () => {
-  const settings = { fullstack: null, slackChannel: null, auto: true }
+  const settings = { fullstack: null, slackChannel: null, readChannels: [], auto: true }
 
   it('checks only this part and never moves the ticket', () => {
     const prompt = jobPrompt({ ticket: 'SHOP-1', kind: 'verify', input: { bugs: 'SHOP-2', pr: '7', hold: 'the frontend part by Dana' } }, settings)
@@ -300,7 +300,7 @@ describe('failureLine', () => {
 })
 
 describe('improvement requests', () => {
-  const settings = { fullstack: null, slackChannel: '#shop', auto: false }
+  const settings = { fullstack: null, slackChannel: '#shop', readChannels: ['#shop'], auto: false }
   const item = (change: Record<string, unknown>) => ({ id: 'I-1', title: 'Filter by field', detail: '', link: '', status: 'todo', update: '', ...change })
   const found = (...items: Record<string, unknown>[]) => job({ kind: 'improvements', state: 'done', result: { items } })
 
@@ -411,7 +411,7 @@ describe('where a dev-tested bug moves', () => {
 })
 
 describe('dev tests that do not loop in CI', () => {
-  const prompt = jobPrompt({ kind: 'verify', ticket: 'ANCR-8723', input: { bugs: 'ANCR-8725', pr: '14171', moves: 'ANCR-8725 to "Done"' } }, { fullstack: null, slackChannel: null, auto: true }, '/t/anchor-demo.mjs')
+  const prompt = jobPrompt({ kind: 'verify', ticket: 'ANCR-8723', input: { bugs: 'ANCR-8725', pr: '14171', moves: 'ANCR-8725 to "Done"' } }, { fullstack: null, slackChannel: null, readChannels: [], auto: true }, '/t/anchor-demo.mjs')
 
   it('starts a fresh session for every dev test, while a fix keeps the bug session', () => {
     expect(keepsSession('verify')).toBe(false)
@@ -441,5 +441,23 @@ describe('dev tests that do not loop in CI', () => {
 
   it('cleans up what it created on demo', () => {
     expect(prompt).toContain('Cancel the invoices')
+  })
+})
+
+describe('the Slack channels of a project', () => {
+  const settings = { fullstack: null, slackChannel: '#ask-product', readChannels: ['#returns', '#billing'], auto: true }
+  const prompt = (kind: 'ask' | 'improvements' | 'spec-sync' | 'done-report', over = {}) => jobPrompt({ ticket: 'SHOP-1', kind, input: { questions: '1. Why?' } }, { ...settings, ...over })
+
+  it('reads all of them and posts in one', () => {
+    for (const kind of ['improvements', 'spec-sync', 'done-report'] as const) {
+      expect(prompt(kind)).toContain('the Slack channels #returns, #billing')
+      expect(prompt(kind)).not.toContain('#ask-product')
+    }
+    expect(prompt('ask')).toContain('in the Slack channel #ask-product of project')
+    expect(prompt('ask')).not.toContain('#returns')
+  })
+  it('stops when none is set', () => {
+    expect(prompt('improvements', { readChannels: [] })).toContain('no channel set: stop and say so')
+    expect(prompt('ask', { slackChannel: null })).toContain('no channel set: stop and say so')
   })
 })

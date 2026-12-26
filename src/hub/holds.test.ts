@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { holdRechecks, withCurrentHold } from './holds'
 import { followUps, type Job } from './jobs'
 
-const settings = { fullstack: null, slackChannel: null, auto: true }
+const settings = { fullstack: null, slackChannel: null, readChannels: [], auto: true }
 const at = (minute: number) => `2026-12-07T12:${String(minute).padStart(2, '0')}:00.000Z`
 const check = (change: Partial<Job> = {}): Job => ({
   id: 'v1',

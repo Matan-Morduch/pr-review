@@ -318,7 +318,7 @@ const scheduleFor = async (ticket: string, stored: Stored): Promise<void> => {
     await scan('monitor')
   }
   for (const daily of DAILY) {
-    if (daily.needsChannel && !settings.slackChannel) continue
+    if (daily.needsChannel && settings.readChannels.length === 0) continue
     if (!dueAtHours(daily.hours, stored.daily[ticket]?.[daily.kind] ?? null, new Date())) continue
     await change((before) => ({ ...before, daily: { ...before.daily, [ticket]: { ...before.daily[ticket], [daily.kind]: new Date().toISOString() } } }))
     await scan(daily.kind)

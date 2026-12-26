@@ -12,6 +12,7 @@ import { DATA_DIR, githubToken, HttpError, readJson, writeJson } from './store.t
 import { openReopened } from './reopenStore.ts'
 import { repoRoot } from './vm.ts'
 import { trackedFixes } from './trackedPrs.ts'
+import { channelProblem, checkedChannels, cleanChannel } from '../src/lib/channelNames.ts'
 import { fixReasonOf } from '../src/factory/trackPr.ts'
 import {
   afterRolloutCheck,
@@ -29,6 +30,7 @@ import {
   parseRolloutAnswer,
   POLL_EVERY_MS,
   type ProjectSettings,
+  settingsFrom,
   type Rollout,
   recheckedRollout,
   rolloutPrompt,
@@ -68,7 +70,7 @@ const read = async (): Promise<Stored> => {
   return { projects: stored?.projects ?? {}, rollouts: stored?.rollouts ?? [], log: stored?.log ?? [] }
 }
 
-const projectOf = (stored: Stored, ticket: string): ProjectState => ({ ...EMPTY_PROJECT, ...stored.projects[ticket], settings: { ...DEFAULT_SETTINGS, ...stored.projects[ticket]?.settings } })
+const projectOf = (stored: Stored, ticket: string): ProjectState => ({ ...EMPTY_PROJECT, ...stored.projects[ticket], settings: settingsFrom(stored.projects[ticket]?.settings) })
 
 let writing: Promise<unknown> = Promise.resolve()
 const change = (apply: (stored: Stored) => Stored): Promise<Stored> => {
@@ -345,9 +347,16 @@ const cleanText = (value: unknown): string | null => {
 
 export const saveAutomationSettings = async (ticket: string, body: Record<string, unknown>): Promise<AutomationView> => {
   if (typeof body.auto !== 'boolean') throw new HttpError(400, 'auto must be true or false')
-  const settings: ProjectSettings = { fullstack: cleanText(body.fullstack), slackChannel: cleanText(body.slackChannel), auto: body.auto }
+  const auto = body.auto
+  const slackChannel = cleanText(body.slackChannel) === null ? null : cleanChannel(body.slackChannel)
+  if (slackChannel === null && cleanText(body.slackChannel) !== null) throw new HttpError(400, channelProblem(body.slackChannel))
+  // A page loaded before the update does not send the channels to read: they stay.
+  const reading = body.readChannels === undefined ? null : checkedChannels(body.readChannels)
+  if (reading && 'problem' in reading) throw new HttpError(400, reading.problem)
+  const fullstack = cleanText(body.fullstack)
   await change((stored) => {
     const before = projectOf(stored, ticket)
+    const settings: ProjectSettings = { fullstack, slackChannel, readChannels: reading?.channels ?? before.settings.readChannels, auto }
     return { ...stored, projects: { ...stored.projects, [ticket]: { ...before, settings } } }
   })
   return loadAutomation(ticket)

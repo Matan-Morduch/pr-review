@@ -1,4 +1,6 @@
+import { channelsInText, cleanChannels } from '../lib/channelNames'
 import type { MoveTarget } from './jobs'
+
 export interface BugTicket {
   id: string
   title: string
@@ -23,7 +25,10 @@ export interface KnownBug {
 
 export interface ProjectSettings {
   fullstack: string | null
+  // The one channel Claude posts in: questions for product.
   slackChannel: string | null
+  // The channels Claude only reads: improvement requests and what the spec is compared with.
+  readChannels: string[]
   auto: boolean
 }
 
@@ -75,7 +80,13 @@ export interface ServerNotice {
   link: string
 }
 
-export const DEFAULT_SETTINGS: ProjectSettings = { fullstack: null, slackChannel: null, auto: true }
+export const DEFAULT_SETTINGS: ProjectSettings = { fullstack: null, slackChannel: null, readChannels: [], auto: true }
+
+// Settings saved before there were two kinds have one channel, which was used for reading and for posting.
+export const settingsFrom = (stored: Partial<ProjectSettings> | undefined): ProjectSettings => {
+  const saved = channelsInText(stored?.slackChannel)
+  return { ...DEFAULT_SETTINGS, ...stored, slackChannel: saved.length === 1 ? saved[0] : null, readChannels: stored?.readChannels ? cleanChannels(stored.readChannels) : saved }
+}
 
 const OPEN_STATE = (stateType: string) => stateType !== 'completed' && stateType !== 'canceled'
 
