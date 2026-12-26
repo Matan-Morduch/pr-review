@@ -90,6 +90,8 @@ export interface ReviewCycle {
   repliesRead?: boolean
   before?: OrderBefore
   orderUndoneAt?: string
+  // Autopilot opened this cycle to order it before you looked.
+  preparedBy?: 'app'
 }
 
 export type OrderBefore = { sections: Section[]; lineKeys: Record<string, string[]>; headSha: string }

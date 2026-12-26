@@ -61,6 +61,8 @@ export interface HubPr {
   behindParent: boolean
   onMergedParent?: boolean
   hasSession: boolean
+  // The app ordered its first review and you did nothing in it yet.
+  prepared?: boolean
   bug?: boolean
 }
 
@@ -122,6 +124,8 @@ export interface LocalReview {
   hasSession: boolean
   asks?: number
   ordering?: boolean
+  // The app opened its only cycle, so an open cycle does not mean that you began.
+  preparedByApp?: boolean
 }
 
 export const NO_LOCAL: LocalReview = { approval: null, cycles: [], viewedLines: 0, hasSession: false }
@@ -147,6 +151,7 @@ export const ownStatus = (
   const asks = local.asks ?? 0
   if (asks > 0) return { status: 'asks', detail: `Claude asked ${asks} question${asks === 1 ? '' : 's'} and changed nothing for ${asks === 1 ? 'it' : 'them'} yet` }
   if (last?.sentAt && last.finishedAt) return { status: 'claude', detail: `cycle ${last.number} answered · replies to read` }
+  if (local.preparedByApp && local.cycles.length === 1 && local.viewedLines === 0 && last?.comments === 0) return { status: 'untouched', detail: '' }
   if (last || local.viewedLines > 0) {
     const pending = last?.comments ?? 0
     const parts = [

@@ -687,10 +687,10 @@ const fileStem = (repo: string, number: number) => path.join(DATA_DIR, `${repo.r
 interface StoredReview {
   approval?: Approval | null
   target?: unknown
-  cycles?: { number: number; sentAt: string | null; finishedAt: string | null; comments?: unknown[] }[]
+  cycles?: { number: number; sentAt: string | null; finishedAt: string | null; comments?: unknown[]; sections?: unknown[] | null; preparedBy?: 'app' }[]
 }
 
-export const readLocal = async (repo: string, number: number): Promise<LocalReview> => {
+export const readLocal = async (repo: string, number: number): Promise<LocalReview & { hasOrder?: boolean }> => {
   const [review, viewed] = await Promise.all([
     readJson(`${fileStem(repo, number)}.review.json`).catch(() => null) as Promise<StoredReview | null>,
     readJson(`${fileStem(repo, number)}.json`).catch(() => null) as Promise<Record<string, string[]> | null>,
@@ -705,6 +705,8 @@ export const readLocal = async (repo: string, number: number): Promise<LocalRevi
       finishedAt: cycle.finishedAt,
       comments: cycle.sentAt === null ? (cycle.comments?.length ?? 0) : 0,
     })),
+    preparedByApp: review?.cycles?.at(-1)?.preparedBy === 'app',
+    hasOrder: Array.isArray(review?.cycles?.at(-1)?.sections),
     asks: review?.cycles ? openAsks({ ...emptyReview(), ...(review as unknown as ReviewState) }) : 0,
     viewedLines: Object.values(viewed ?? {}).reduce((sum, keys) => sum + keys.length, 0),
   }
@@ -821,6 +823,7 @@ const loadProject = async (ticket: string, linearKey: string | undefined, defaul
         tickets: ticketsOf(node),
         bug: sources.some((source) => source.bug === true && ticketsOf(node).includes(source.id)),
         hasSession: local.hasSession,
+        prepared: local.preparedByApp === true && local.hasOrder === true,
         own: ownStatus({ state, headSha: node.headRefOid }, local, fingerprint),
       }
     }),
