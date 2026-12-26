@@ -16,11 +16,6 @@ const load = () =>
     })
     .catch(() => undefined)
 
-export const setWaits = (next: Wait[]) => {
-  waits = next
-  listeners.forEach((listener) => listener())
-}
-
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
   unwatch ??= watchTopics(['waits'], load, { downMs: POLL_MS })

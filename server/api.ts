@@ -14,6 +14,7 @@ import { openStream } from './stream.ts'
 import { connections } from './topics.ts'
 import './watchers.ts'
 import './reopen.ts'
+import './fixProgress.ts'
 import { movesRoute, readyToResume } from './moves.ts'
 import { afterUpdate, isUpdateFollowUp, readPrWith, updateFollowUp, updatesRoute } from './updates.ts'
 import { serialized } from './serialized.ts'
@@ -31,7 +32,6 @@ import { sandboxRoute } from './sandbox/route.ts'
 import { saveSecureAddress, secureAddress } from './secureAddress.ts'
 import { runningBuild } from './buildId.ts'
 import { randomUUID } from 'node:crypto'
-import { closeQuietly } from './workQuietClose.ts'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import path from 'node:path'
@@ -53,7 +53,7 @@ import { browserMayStart, withReadyRule } from '../src/lib/runPolicy.ts'
 import { activeRuns, broadcastQueued, currentRun, fromBrowser, isValidRunRequest, type OnFinish, REMOTE_PATH, resumeKeptRuns, runningKeys, type RunRequest, startRun, stopRun, subscribe, UUID } from './claude.ts'
 import { endOf, stateFromGithub } from '../src/factory/prOver.ts'
 import { addProject, currentFingerprint, hubNow, loadHub, orderProjects, devtestMailboxView, publicConfig, qaSettings, removeProject, saveDevtestMailbox, saveLinearKey, saveQaCreators, shownHub } from './hub.ts'
-import { loadDesk, markDesk, tagProjectArea } from './desk.ts'
+import { loadDesk, markDesk } from './desk.ts'
 import { loadFavorites, saveFavorites } from './favorites.ts'
 import { loadNames, saveNames } from './names.ts'
 import { loadTypeIndex } from './typeindex.ts'
@@ -81,13 +81,11 @@ import { nextQueueStep } from '../src/lib/queueStep.ts'
 import { loadSlackChannels, slackChannels } from './slackChannels.ts'
 import { changeFutureIdeas, loadFutureIdeas } from './futureIdeas.ts'
 import { loadDevtestQuestions, markDevtestQuestions } from './devtestQuestions.ts'
-import { loadFixProgress, refix, watchFix } from './fixProgress.ts'
 import './buildReview.ts'
-import { loadClosing, resolveInvestigation } from './closing.ts'
 import { afterWaits, checkWaits, endWait, isWaitFollowUp, keepWaiting, listWaits, sendPing, startWaiting } from './waits.ts'
 import { placeWork } from './place.ts'
 import { trackPr, trackView } from './trackPr.ts'
-import { addWorkFile, adoptFixTicket, promoteTask, afterAlerts, afterWork, listLeads, unqueueMessage, startFreshLead, closeInvestigation, findLead, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadAlerts, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, removeAlert, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
+import { addWorkFile, adoptFixTicket, promoteTask, afterAlerts, afterWork, unqueueMessage, startFreshLead, findLead, isAlertsFollowUp, createWork, investigateAlert, isWorkFollowUp, listWork, loadAgents, loadWork, loadWorkSpec, readWorkFile, refreshAlerts, runKey, runStep, stopWork, ticketsForMe, updateWork } from './work.ts'
 import { runTaskCommand } from './workCommand.ts'
 import { prForkPrompt } from '../src/work/prompts.ts'
 import { placePrSession, sessionDeps, startPrSession } from './prSession.ts'
@@ -95,7 +93,7 @@ import { afterBtw, askBtw, handSideTurns, isBtwFollowUp, listBtw, onSideAnswer, 
 import { withAnswer } from '../src/review/answers.ts'
 import { listAgents } from './agents.ts'
 import { serveMedia } from './media.ts'
-import { afterJob, agentTranscript, devtestStates, dismissBug, rewriteReport, isJobFollowUp, jobNotices, messageAgent, retryAgent, listJobs, markJobSeen, onFixOpenedPr, requestJob, stopJob } from './jobs.ts'
+import { afterJob, devtestStates, dismissBug, rewriteReport, isJobFollowUp, jobNotices, retryAgent, listJobs, markJobSeen, onFixOpenedPr, requestJob, stopJob } from './jobs.ts'
 import { markBuildersApplied, publicSkipReview, readSkipReview, saveSkipReview } from './skipReview.ts'
 import { type AfterReview, isAfterReview } from '../src/review/afterReview.ts'
 import { feedbackReport } from '../src/review/feedbackReport.ts'
@@ -786,7 +784,6 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/automation/people' && req.method === 'GET') return remote(linearPeople().then((people) => ({ people: people ?? [] })))
   if (url.pathname === '/automation/slack-channels' && req.method === 'GET') return slackChannels()
   if (url.pathname === '/automation/slack-channels' && req.method === 'POST') return remote(loadSlackChannels(requireTicket(url.searchParams.get('ticket'))))
-  if (url.pathname === '/agents' && req.method === 'GET') return listAgents()
   if (url.pathname === '/agents/counts' && req.method === 'GET') return { counts: (await listAgents()).counts, devtests: await devtestStates() }
   if (url.pathname === '/agents/seen' && req.method === 'POST') {
     const body = await requireJson(req)
@@ -794,8 +791,6 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     return { ok: true }
   }
   if (url.pathname === '/agents/retry' && req.method === 'POST') return remote(retryAgent(await requireJson(req)))
-  if (url.pathname === '/agents/message' && req.method === 'POST') return remote(messageAgent(await requireJson(req)))
-  if (url.pathname === '/agents/transcript' && req.method === 'GET') return remote(agentTranscript(url.searchParams.get('id') ?? ''))
   if (url.pathname.startsWith('/e2e/')) return remote(e2eRoute(url, req.method ?? 'GET', () => requireJson(req)))
   if (url.pathname === '/jobs' && req.method === 'GET') return listJobs(requireTicket(url.searchParams.get('ticket')))
   if (url.pathname === '/jobs' && req.method === 'POST') return remote(requestJob(requireTicket(url.searchParams.get('ticket')), await requireJson(req), true))
@@ -840,7 +835,6 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/open-prs' && req.method === 'GET') return loadOpenPrs()
   if (url.pathname === '/desk' && req.method === 'GET') return loadDesk()
   if (url.pathname === '/desk/mark' && req.method === 'POST') return markDesk(await requireJson(req))
-  if (url.pathname === '/desk/area' && req.method === 'POST') return tagProjectArea(await requireJson(req))
   if (url.pathname === '/favorites' && req.method === 'GET') return loadFavorites()
   if (url.pathname === '/favorites' && req.method === 'PUT') return saveFavorites(await requireJson(req))
   if (url.pathname === '/names' && req.method === 'GET') return loadNames()
@@ -854,12 +848,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   }
   if (url.pathname === '/work' && req.method === 'GET') return listWork(url.searchParams.get('all') === '1')
   if (url.pathname === '/work/adopt-fix' && req.method === 'POST') return remote(adoptFixTicket(url.searchParams.get('id') ?? ''))
-  if (url.pathname === '/work/close' && req.method === 'POST') return remote(closeInvestigation(url.searchParams.get('id') ?? ''))
-  if (url.pathname === '/work/close-quietly' && req.method === 'POST') return remote(closeQuietly(url.searchParams.get('id') ?? ''))
   if (url.pathname === '/work' && req.method === 'POST') return remote(createWork(await requireJson(req)))
-  if (url.pathname === '/work/fix-progress' && req.method === 'GET') return loadFixProgress(url.searchParams.get('id') ?? '')
-  if (url.pathname === '/work/fix-watch' && req.method === 'POST') return watchFix(url.searchParams.get('id') ?? '')
-  if (url.pathname === '/work/fix-again' && req.method === 'POST') return refix(url.searchParams.get('id') ?? '')
   if (url.pathname === '/work/item' && req.method === 'GET') return loadWork(url.searchParams.get('id') ?? '')
   if (url.pathname === '/work/item' && req.method === 'PUT') return updateWork(url.searchParams.get('id') ?? '', await requireJson(req))
   if (url.pathname === '/work/place' && req.method === 'POST') return remote(placeWork(url.searchParams.get('id') ?? '', await requireJson(req)))
@@ -878,7 +867,6 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     return work
   }
   if (url.pathname === '/work/file' && req.method === 'POST') return addWorkFile(url.searchParams.get('id') ?? '', await requireJson(req))
-  if (url.pathname === '/work/leads' && req.method === 'GET') return listLeads()
   if (url.pathname === '/work/unqueue' && req.method === 'POST') return unqueueMessage(url.searchParams.get('id') ?? '', await requireJson(req))
   if (url.pathname === '/btw' && req.method === 'GET') return listBtw(Object.fromEntries(url.searchParams))
   if (url.pathname === '/btw' && req.method === 'POST') return remote(askBtw(await requireJson(req)))
@@ -895,12 +883,10 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   }
   if (url.pathname === '/work/spec' && req.method === 'GET') return remote(loadWorkSpec(url.searchParams.get('id') ?? ''))
   if (url.pathname === '/work/agents' && req.method === 'GET') return remote(loadAgents(url.searchParams.get('id') ?? ''))
-  if (url.pathname === '/work/alerts' && req.method === 'GET') return loadAlerts()
   if (url.pathname === '/work/alerts' && req.method === 'POST') {
     await requireJson(req)
     return remote(refreshAlerts())
   }
-  if (url.pathname === '/work/alerts/remove' && req.method === 'POST') return removeAlert(await requireJson(req))
   if (url.pathname === '/work/investigate' && req.method === 'POST') return remote(investigateAlert(await requireJson(req)))
   if (url.pathname === '/work/tickets' && req.method === 'GET') return ticketsForMe(url.searchParams.get('fresh') === '1')
   if (url.pathname === '/future-ideas' && req.method === 'GET') return loadFutureIdeas()
@@ -921,8 +907,6 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
     const ref = parsePrRef(String(body.ref ?? ''), DEFAULT_REPO)
     return remote(loadTypeIndex(body, ref ? hostOfPr(ref) : undefined))
   }
-  if (url.pathname === '/work/closing' && req.method === 'GET') return loadClosing(url.searchParams.get('id') ?? '')
-  if (url.pathname === '/work/resolve' && req.method === 'POST') return resolveInvestigation(url.searchParams.get('id') ?? '')
   if (url.pathname === '/waits' && req.method === 'GET') return listWaits()
   if (url.pathname === '/waits' && req.method === 'PUT') return startWaiting(await requireJson(req))
   if (url.pathname === '/waits/stop' && req.method === 'POST') return endWait(await requireJson(req))

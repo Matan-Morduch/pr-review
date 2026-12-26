@@ -221,15 +221,6 @@ export const noticesOf = (projects: { ticket: string; fresh: { id: string; title
 
 export type BugStep = 'new' | 'investigated' | 'review' | 'demo' | 'devtest' | 'others'
 
-export const BUG_STEPS: { step: BugStep; title: string; hint: string }[] = [
-  { step: 'new', title: 'To look at', hint: 'No pull request and nobody investigated it yet' },
-  { step: 'investigated', title: 'Investigated', hint: 'The cause is known; it waits for a fix or a hand-over' },
-  { step: 'review', title: 'Fix in review', hint: 'A pull request is open' },
-  { step: 'demo', title: 'Merged, on the way to demo', hint: 'The fix is merged; the app watches it until it is fully on demo' },
-  { step: 'devtest', title: 'Dev test on demo', hint: 'The fix is on demo; Claude dev tests it there with Playwright, then moves the ticket' },
-  { step: 'others', title: 'With QA or a teammate', hint: 'Waiting for QA, or handed to the fullstack developer' },
-]
-
 export interface BoardJob {
   id: string
   kind: string
@@ -238,13 +229,6 @@ export interface BoardJob {
   input: Record<string, string>
   result: Record<string, unknown> | null
   steps?: { label: string; state: string; note: string }[] | null
-}
-
-const liveStep = (job: BoardJob): string => {
-  const now = job.steps?.find((step) => step.state === 'now')
-  const last = [...(job.steps ?? [])].reverse().find((step) => step.state === 'done' && step.note)
-  const shown = now?.note ? now : last ?? now
-  return shown ? `${shown.label}${shown.note ? `: ${shown.note}` : ''}` : ''
 }
 
 const STILL_ROLLING = /not (yet )?fully rolled out|still rolling out/i
@@ -312,63 +296,4 @@ export const WORKING_TEXT: Record<string, string> = {
   handover: 'Handing over',
   verify: 'Dev testing on demo',
   chat: 'Answering you',
-}
-
-export const attentionOf = <B, J extends BoardJob>(card: BugCard<B, J>, automatic: boolean, fullstack: string | null, lastNeedsYou: boolean): string | null => {
-  if (card.working) return null
-  if (card.last?.state === 'failed' && lastNeedsYou) return 'the last run failed'
-  if (card.step === 'others') return card.otherPartMerged ? `the other part is merged (${card.teamMerged.map((number) => `#${number}`).join(', ')}), end the hold` : null
-  if (card.step === 'review') return 'review the fix'
-  const testFailed = lastNeedsYou && card.last?.kind === 'verify'
-  if (card.step === 'demo') return testFailed ? 'the dev test did not pass' : automatic ? null : 'dev test it, the app is not watching this merge'
-  if (card.step === 'devtest') return testFailed ? 'the dev test did not pass' : automatic ? null : 'dev test it'
-  if (card.step === 'new') return automatic ? null : 'not started'
-  const area = card.finding?.result?.area
-  if (card.finding?.result?.sure !== true || (area !== 'backend' && area !== 'frontend')) return 'Claude is not sure, decide'
-  if (area === 'frontend') return fullstack && automatic && !lastNeedsYou ? null : 'hand it over'
-  return automatic && !lastNeedsYou ? null : 'start the fix'
-}
-
-export interface ProgressStep {
-  title: string
-  state: 'done' | 'now' | 'later' | 'problem'
-  note: string
-}
-
-const VERIFY_NOTE = (result: Record<string, unknown> | null): string => (typeof result?.detail === 'string' ? result.detail : '')
-
-export const demoProgress = (rollout: Pick<Rollout, 'state' | 'note' | 'mergedAt' | 'lastCheckAt' | 'nextCheckAt'> | null, check: BoardJob | null, bugState: string, hold: string | null = null, after: MoveTarget | 'escalation' = 'Ready for QA'): ProgressStep[] => {
-  const passed = check?.state === 'done' && check.result?.fixed === true
-  const onDemo = rollout?.state === 'on-demo' || passed
-  const reaches: ProgressStep = !rollout && passed
-    ? { title: 'Reached demo', state: 'done', note: 'The dev test saw the fix working there.' }
-    : !rollout
-    ? { title: 'Reaches demo', state: 'later', note: 'The app is not watching this merge (automatic actions were off when it merged, or it merged more than two days ago).' }
-    : onDemo
-      ? { title: 'Reached demo', state: 'done', note: rollout.state === 'on-demo' ? rollout.note : 'The dev test saw the fix working there.' }
-      : rollout.state === 'waiting'
-        ? { title: 'Reaches demo', state: 'now', note: `Not fully there yet. ${rollout.note}` }
-        : { title: 'Reaches demo', state: 'problem', note: rollout.note }
-  const running = check !== null && (check.state === 'queued' || check.state === 'running')
-  const fixed = check?.state === 'done' ? check.result?.fixed : undefined
-  const waiting = check !== null && waitsForRollout(check) && rolloutTriesOf(check) < MAX_ROLLOUT_TRIES
-  const tested: ProgressStep = waiting
-    ? { title: 'Dev test waits for demo to finish rolling out', state: 'now', note: `${VERIFY_NOTE(check.result)} It starts again by itself every 5 minutes, for up to an hour.` }
-    : running
-    ? { title: 'Dev test on demo', state: 'now', note: [liveStep(check), onDemo ? '' : 'The app has not seen the fix fully on demo yet, so the result may be about the old code.'].filter(Boolean).join(' · ') || 'Claude is following the steps of the ticket on demo.' }
-    : check === null
-      ? { title: 'Dev test on demo', state: 'later', note: onDemo ? 'Starts by itself within a minute when automatic actions are on.' : 'Starts once the fix is on demo.' }
-      : check.state === 'failed'
-        ? { title: 'Dev test on demo', state: 'problem', note: 'The run failed or was stopped.' }
-        : fixed === true
-          ? { title: hold ? 'Dev tested on demo: this part works' : 'Dev tested on demo: the bug is gone', state: 'done', note: VERIFY_NOTE(check.result) }
-          : fixed === false
-            ? { title: 'Dev tested on demo: the bug is still there', state: 'problem', note: VERIFY_NOTE(check.result) }
-            : { title: 'Dev test on demo could not run', state: 'problem', note: VERIFY_NOTE(check.result) }
-  const movedTo = (Array.isArray(check?.result?.moved) ? check.result.moved : []).map((entry) => (typeof entry === 'string' ? /->\s*(.+)$/.exec(entry)?.[1]?.trim() : undefined)).find(Boolean)
-  if (hold && !movedTo) return [{ title: 'Merged', state: 'done', note: '' }, reaches, tested, { title: `Ticket stays where it is: waits for ${hold}`, state: 'later', note: 'When that part has landed, press "The other part is done". The app checks on demo again; the ticket moves when that check passes.' }]
-  const moved: ProgressStep = movedTo
-    ? { title: `Ticket moved to ${movedTo}`, state: 'done', note: '' }
-    : WITH_QA(bugState) || /done/i.test(bugState) ? { title: `Ticket moved to ${bugState}`, state: 'done', note: '' } : after === 'escalation' ? { title: 'Ticket stays In Progress', state: 'later', note: 'A CS escalation never goes to Ready for QA. Move it to Done yourself when all its work is done.' } : { title: `Ticket moves to ${after}`, state: 'later', note: `Now: ${bugState}. It moves after a dev test that passed${after === 'Done' ? ': its creator is not on your Automatic to QA list in Settings' : ''}.` }
-  return [{ title: 'Merged', state: 'done', note: '' }, reaches, tested, moved]
 }

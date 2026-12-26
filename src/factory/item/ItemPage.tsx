@@ -19,10 +19,9 @@ import { EMPTY_WORLD } from '../itemWorld'
 import type { TimelineRow } from '../itemTimeline'
 import type { ItemAction, ItemDetail, NextMove, TrackStep } from '../itemTypes'
 import { call, useResource } from '../shell/api'
-import { oldPageOf } from '../shell/redirects'
 import { openNew } from '../new/openNew'
 import { historyLink, itemLink } from '../shell/routes'
-import { Btn, Empty, Label, LinkBtn, Loading, Menu, NextLine, Pill, Problem, Row, Sheet, showToast, told, Trouble } from '../ui/kit'
+import { Btn, Empty, LinkBtn, Loading, Menu, NextLine, Pill, Problem, Row, Sheet, showToast, told, Trouble } from '../ui/kit'
 import { useFavorites } from '../../hub/useFavorites'
 import { favoriteKey } from '../../hub/favorites'
 import { personName } from '../handOver'
@@ -59,7 +58,7 @@ import { Stack } from './Stack'
 import { Waits } from './Waits'
 import { readKept, saveKept } from './store'
 import { NOWHERE } from '../projectOf'
-import { NamedTicket, ProjectPath } from '../ui/ProjectPath'
+import { ProjectPath } from '../ui/ProjectPath'
 import { usePlaces } from '../usePlaces'
 import './item.css'
 import { copyText } from '../../lib/copyText'
@@ -382,7 +381,6 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
       </Btn>
     )
   const archived = item.group === 'archived'
-  const oldPage = oldPageOf(item)
   const channel = automation.data?.settings.slackChannel ?? null
   const menu = (
     <Menu label="More for this item">
@@ -460,7 +458,6 @@ const Page = ({ data, reload, show }: { data: Answer; reload: () => Promise<void
           {isPinned ? 'Unpin' : 'Pin'}
         </button>
       )}
-      {oldPage && <a href={oldPage}>Open the old page</a>}
       {(item.kind === 'bug' || item.kind === 'task') && !archived && (
         <button
           type="button"

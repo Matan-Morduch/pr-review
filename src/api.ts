@@ -1,21 +1,17 @@
 import type { BtwEntry, BtwTarget } from './lib/btw'
-import type { ClosingView } from './work/closing'
 import type { Wait } from './hub/waits'
 import type { StepView } from './hub/agentSteps'
-import type { AgentCounts } from './hub/agentsView'
-import type { DevtestBadge } from './hub/devtest'
 import type { InboxView } from './factory/inboxTypes'
-import type { DeskArea, DeskItem, ProjectAreas } from './hub/desk'
+import type { DeskItem, ProjectAreas } from './hub/desk'
 import type { OpenPr } from './hub/openPrs'
-import type { FixPrRow } from './work/fixProgress'
 import type { TrackKind, TrackView } from './factory/trackPr'
 import type { Favorite } from './hub/favorites'
 import type { Improvement } from './hub/improvements'
 import type { FutureIdea } from './work/futureIdeas'
-import type { AlertEntry, StepName, WorkItem, WorkKind } from './work/work'
+import type { StepName, WorkItem, WorkKind } from './work/work'
 import type { Job, JobRequest } from './hub/jobs'
 import type { SlackChannelsView } from './hub/slackChannels'
-import type { AutomationView, ProjectSettings, ServerNotice } from './hub/automation'
+import type { AutomationView, ServerNotice } from './hub/automation'
 import type { BuilderFinding } from './lib/builderCheck'
 import type { OrchestratorView } from './hub/orchestrator'
 import type { MachineLoad } from './hub/machinePick'
@@ -206,7 +202,6 @@ interface DeskAnswer {
 
 export const fetchDesk = () => request<DeskAnswer>('/api/desk')
 export const markDeskItem = (mark: { key: string; action: 'open' | 'done' | 'ignore' | 'unignore' | 'snooze' | 'unsnooze'; sig?: string; until?: string }) => request<DeskAnswer>('/api/desk/mark', { method: 'POST', ...json(mark) })
-export const tagProjectArea = (project: string, area: DeskArea | null) => request<DeskAnswer>('/api/desk/area', { method: 'POST', ...json({ project, area }) })
 export const fetchRunningBuild = () => request<{ build: string | null }>('/api/version', { cache: 'no-store' })
 export const fetchSecureAddress = () => request<{ url: string | null }>('/api/https-address')
 export const saveLocalState = (entries: Record<string, string>) => request<{ saved: number }>('/api/local-state', { method: 'PUT', ...json({ entries }) })
@@ -232,9 +227,6 @@ export interface WaitsView {
   error: string | null
   checking: boolean
 }
-
-export const fetchClosing = (id: string) => request<ClosingView>(`/api/work/closing?id=${encodeURIComponent(id)}`)
-export const resolveWork = (id: string) => request<ClosingView>(`/api/work/resolve?id=${encodeURIComponent(id)}`, { method: 'POST' })
 
 export const fetchWaits = () => request<WaitsView>('/api/waits')
 export const startWait = (body: { ticket: string; reason: string; thread: string; days: number; onTicket: boolean }) => request<WaitsView>('/api/waits', { method: 'PUT', ...json(body) })
@@ -462,15 +454,9 @@ export const resetOrchestrator = (ticket: string) => request<OrchestratorView>(o
 
 const automationPath = (path: string, ticket: string) => `/api/automation${path}?ticket=${encodeURIComponent(ticket)}`
 
-export const fetchAutomation = (ticket: string) => request<AutomationView>(automationPath('', ticket))
-
-export const saveAutomationSettings = (ticket: string, settings: ProjectSettings) => request<AutomationView>(automationPath('/settings', ticket), { method: 'PUT', ...json(settings) })
-
 export const saveBugHold = (ticket: string, bug: string, note: string | null) => request<AutomationView>(automationPath('/hold', ticket), { method: 'PUT', ...json({ bug, note }) })
 
 export const pollAutomation = (ticket: string) => request<AutomationView>(automationPath('/poll', ticket), { method: 'POST', ...json({}) })
-
-export const fetchImprovements = (ticket: string) => request<{ items: Improvement[] }>(automationPath('/improvements', ticket))
 
 export const changeImprovement = (ticket: string, change: { id: string; ignored?: boolean; seen?: true; wait?: boolean }) => request<{ items: Improvement[] }>(automationPath('/improvements', ticket), { method: 'PUT', ...json(change) })
 
@@ -506,36 +492,6 @@ export interface JobView extends Job {
 
 const jobsPath = (path: string, ticket: string) => `/api/jobs${path}?ticket=${encodeURIComponent(ticket)}`
 
-export interface AgentView {
-  id: string
-  ticket: string
-  kind: string
-  title: string
-  subject: string
-  state: 'queued' | 'running' | 'done' | 'failed' | 'stopped'
-  createdAt: string
-  startedAt: string | null
-  finishedAt: string | null
-  steps: StepView[] | null
-  activity: string
-  summary: string
-  prUrl: string | null
-  hasSession: boolean
-  failure: string
-  seen: boolean
-  needsYou: boolean
-  href: string
-  continuedIn: { label: string; href: string } | null
-  machine?: string | null
-}
-
-export const fetchAgents = () => request<{ jobs: AgentView[]; counts: AgentCounts }>('/api/agents')
-export const fetchAgentCounts = () => request<{ counts: AgentCounts; devtests?: Record<string, DevtestBadge> }>('/api/agents/counts')
-export const markAgentSeen = (id: string) => request<{ ok: true }>('/api/agents/seen', { method: 'POST', ...json({ id }) })
-export const retryAgent = (id: string) => request<{ ok: true }>('/api/agents/retry', { method: 'POST', ...json({ id }) })
-export const messageAgent = (id: string, text: string) => request<{ ok: true }>('/api/agents/message', { method: 'POST', ...json({ id, text }) })
-export const fetchAgentTranscript = (id: string) => request<Transcript>(`/api/agents/transcript?id=${encodeURIComponent(id)}`)
-
 export const fetchJobs = (ticket: string) => request<{ jobs: JobView[] }>(jobsPath('', ticket))
 
 export const requestJob = (ticket: string, job: JobRequest) => request<{ jobs: JobView[] }>(jobsPath('', ticket), { method: 'POST', ...json(job) })
@@ -562,28 +518,13 @@ export interface OpenTicket {
   parent?: { id: string; title: string; url: string } | null
 }
 
-export interface AlertsView {
-  alerts: AlertEntry[]
-  loadedAt: string | null
-  error: string | null
-  loading: boolean
-  machineName: string
-  warning: string | null
-}
-
 const workPath = (route: string, id: string) => `/api/work${route}?id=${encodeURIComponent(id)}`
 
 export const workEventsUrl = (id: string, team: boolean) => `${workPath('/events', id)}${team ? '&team=1' : ''}`
 
 export const workRawUrl = (id: string, name: string, folder: 'files' | 'design') => `${workPath('/raw', id)}&folder=${folder}&name=${encodeURIComponent(name)}`
 
-export const fetchWorkList = (all = false) => request<{ items: WorkView[] }>(all ? '/api/work?all=1' : '/api/work')
-export const closeInvestigation = (id: string) => request<WorkView>(`/api/work/close?id=${encodeURIComponent(id)}`, { method: 'POST', ...json({}) })
-export const closeQuietly = (id: string) => request<WorkView>(`/api/work/close-quietly?id=${encodeURIComponent(id)}`, { method: 'POST', ...json({}) })
-
 export const createWork = (body: { kind: WorkKind; links: string[]; notes: string; title?: string; ticket?: string }) => request<WorkView>('/api/work', { method: 'POST', ...json(body) })
-
-export const fetchWork = (id: string) => request<WorkView>(workPath('/item', id))
 export const runAsYou = (id: string) => request<WorkView>(workPath('/run-as-you', id), { method: 'POST' })
 
 export const updateWork = (id: string, change: Record<string, unknown>) => request<WorkView>(workPath('/item', id), { method: 'PUT', ...json(change) })
@@ -600,18 +541,10 @@ export const fetchBtw = (target: BtwTarget) => request<{ entries: BtwEntry[]; ru
 export const stopBtw = (target: BtwTarget, about: string) => request<{ entries: BtwEntry[]; running: boolean }>('/api/btw/stop', { method: 'POST', ...json({ target, about }) })
 export const askBtw = (target: BtwTarget, question: string, over: { about?: string; prompt?: string } = {}) => request<{ entries: BtwEntry[]; running: boolean }>('/api/btw', { method: 'POST', ...json({ target, question, ...over }) })
 export const unqueueWork = (id: string, at: string) => request<WorkView>(workPath('/unqueue', id), { method: 'POST', ...json({ at }) })
-export const fetchLeads = () => request<{ leads: Record<string, string> }>('/api/work/leads')
 
 export const stopWork = (id: string, team: boolean) => request<WorkView>(workPath('/stop', id), { method: 'POST', ...json({ team }) })
 
 export const fetchWorkSpec = (id: string) => request<{ spec: string; plan: string; tasks: string; split: string }>(workPath('/spec', id))
-
-export const fetchWorkAgents = (id: string) => request<{ agents: { name: string; state: string; machine: string }[] }>(workPath('/agents', id))
-
-export const fetchAlerts = () => request<AlertsView>('/api/work/alerts')
-
-export const removeAlert = (link: string) => request<AlertsView>('/api/work/alerts/remove', { method: 'POST', ...json({ link }) })
-export const refreshAlerts = () => request<AlertsView>('/api/work/alerts', { method: 'POST', ...json({}) })
 
 export const investigateAlert = (alert: { link: string; title: string; notes?: string }) => request<WorkView>('/api/work/investigate', { method: 'POST', ...json(alert) })
 
@@ -622,15 +555,3 @@ export const fetchFutureIdeas = () => request<{ ideas: FutureIdea[] }>('/api/fut
 export const changeFutureIdea = (change: Record<string, unknown>) => request<{ ideas: FutureIdea[] }>('/api/future-ideas', { method: 'PUT', ...json(change) })
 
 export const fetchActiveRuns = () => request<{ runs: { key: string; kind: string; startedAt: string; survivesRestart: boolean }[] }>('/api/runs/active')
-
-export interface FixProgressView {
-  ticket: string
-  main: FixPrRow | null
-  rows: FixPrRow[]
-}
-
-export const fetchFixProgress = (id: string) => request<FixProgressView>(`/api/work/fix-progress?id=${encodeURIComponent(id)}`)
-
-export const watchFix = (id: string) => request<FixProgressView>(`/api/work/fix-watch?id=${encodeURIComponent(id)}`, { method: 'POST', ...json({}) })
-
-export const fixAgain = (id: string) => request<FixProgressView>(`/api/work/fix-again?id=${encodeURIComponent(id)}`, { method: 'POST', ...json({}) })
