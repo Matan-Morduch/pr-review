@@ -5,6 +5,11 @@ import type { ProposalCard } from './proposals'
 const card = (over: Partial<ProposalCard> = {}): ProposalCard => ({ id: 'ticket:ticket:ANCR-1', project: 'ANCR-1', action: 'ticket', title: 'Create 2 tickets', why: 'a, b', at: '2026-12-13T12:00:00.000Z', subjects: ['a', 'b'], rows: [{ id: 'p1', title: 'a', why: '' }, { id: 'p2', title: 'b', why: '' }], options: [{ label: 'Create 2 tickets', ids: ['p1', 'p2'] }], ...over })
 
 describe('proposalFacts', () => {
+  it('offers to always do it, for a project only', () => {
+    expect(proposalFacts([card()])[0].always).toMatchObject({ label: 'Always do this for this project', request: { path: '/api/proposals/act', body: { ids: ['p1', 'p2'], act: 'always' } } })
+    expect(proposalFacts([card({ project: 'standalone' })])[0]).not.toHaveProperty('always')
+  })
+
   it('makes one row with one click for a batch', () => {
     const [fact] = proposalFacts([card()])
     expect(fact).toMatchObject({ item: 'feature:ANCR-1', policy: 'Create Linear tickets for dev-test bugs', yes: { label: 'Create 2 tickets', request: { path: '/api/proposals/act', body: { ids: ['p1', 'p2'], act: 'accept' } } }, no: { label: 'Not now', request: { body: { act: 'later' } } } })

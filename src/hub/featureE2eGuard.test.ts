@@ -65,7 +65,7 @@ describe('nothing automatic starts a feature E2E job', () => {
   })
 
   it('no follow-up of any finished job is one, with Autopilot on or off', () => {
-    for (const settings of [{ auto: true, fullstack: 'Dana', slackChannel: '#feature' }, { auto: false, fullstack: null, slackChannel: null }]) {
+    for (const settings of [{ auto: true, fullstack: 'Dana', slackChannel: '#feature', readChannels: ['#feature'] }, { auto: false, fullstack: null, slackChannel: null, readChannels: [] }]) {
       for (const finished of everyJob()) {
         noE2e(followUps(finished, settings))
         noE2e(askSteps(finished, settings))
@@ -75,13 +75,13 @@ describe('nothing automatic starts a feature E2E job', () => {
   })
 
   it('a finished gate never moves on to the next job by itself', () => {
-    for (const kind of E2E_KINDS) for (const settings of [{ auto: true, fullstack: 'Dana', slackChannel: '#feature' }]) expect(followUps(job(kind, { result: RESULTS[kind] }), settings)).toEqual([])
+    for (const kind of E2E_KINDS) for (const settings of [{ auto: true, fullstack: 'Dana', slackChannel: '#feature', readChannels: ['#feature'] }]) expect(followUps(job(kind, { result: RESULTS[kind] }), settings)).toEqual([])
   })
 
   it('Fix it on a bug of the run goes on to a fix of its ticket, never to a feature E2E job', () => {
     const [bug] = parseE2eRun(RUN)?.bugs ?? []
     const filed = job('ticket', { ...e2eBugTicket(bug, 'g-run', 'fix'), result: { id: 'ANCR-9001', url: 'https://linear.app/x' } })
-    for (const settings of [{ auto: true, fullstack: 'Dana', slackChannel: '#feature' }, { auto: false, fullstack: null, slackChannel: null }]) expect(followUps(filed, settings)).toEqual([e2eFixRequest('ANCR-9001', bug)])
+    for (const settings of [{ auto: true, fullstack: 'Dana', slackChannel: '#feature', readChannels: ['#feature'] }, { auto: false, fullstack: null, slackChannel: null, readChannels: [] }]) expect(followUps(filed, settings)).toEqual([e2eFixRequest('ANCR-9001', bug)])
     const doing = candidatesOf(facts({ jobs: [filed] })).flatMap((candidate) => (candidate.doing.type === 'job' ? [candidate.doing.request] : []))
     expect(doing).toContainEqual(e2eFixRequest('ANCR-9001', bug))
     noE2e(doing)

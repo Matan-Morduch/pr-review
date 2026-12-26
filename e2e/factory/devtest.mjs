@@ -31,7 +31,7 @@ await api('/hub?fresh=1')
 
 await scene('All PRs are on demo: the Next line offers Run…, and so does ⋯', async () => {
   await go('/?item=feature:ANCR-5737')
-  await page.locator('.sf-track li', { hasText: 'Verify' }).getByText('6').waitFor()
+  await page.locator('.sf-track li[aria-current]').getByText('Verify').waitFor()
   await page.getByRole('button', { name: '7 merged: show every PR' }).click()
   await see('merged · checked on demo', page.locator('[data-row$="#14734"]'))
   await see('Next: you, check the whole feature on demo', next)

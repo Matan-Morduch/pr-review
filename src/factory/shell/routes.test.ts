@@ -6,7 +6,11 @@ describe('addresses of the new places', () => {
     expect(routeOf(placeLink('work', { check: 'fold' }))).toEqual({ at: 'work', view: 'items', check: 'fold' })
     expect(routeOf(placeLink('work', { view: 'projects' }))).toEqual({ at: 'work', view: 'projects' })
     expect(routeOf(placeLink('deploy'))).toEqual({ at: 'deploy' })
+    expect(routeOf(placeLink('deploy', { setup: '1' }))).toEqual({ at: 'deploy', setup: true })
     expect(routeOf(itemLink('bug:alert:C2:17.3', 'report'))).toEqual({ at: 'item', id: 'bug:alert:C2:17.3', show: 'report' })
+  })
+  it('opens the setup on the Deploy page from the old Settings › Deploy', () => {
+    expect(routeOf('?at=settings&section=deploy')).toEqual({ at: 'deploy', setup: true })
   })
   it('leaves old addresses alone', () => {
     for (const old of ['', '?pr=7', '?project=ANCR-1', '?work=w-abcdef', '?at=nowhere', '?item=<script>']) expect(routeOf(old)).toBeNull()

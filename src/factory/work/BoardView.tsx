@@ -6,6 +6,7 @@ import { openPage } from '../../lib/pageHistory'
 import { keyPressed } from '../../lib/settings'
 import { timeAgo } from '../../lib/time'
 import { setUrlParams, useUrlParam } from '../../lib/urlParam'
+import { undoOf } from '../alwaysDo'
 import { grownTasks } from '../grown'
 import { AnswerBox } from '../inbox/AnswerBox'
 import { Away } from '../inbox/AwayStrip'
@@ -17,7 +18,7 @@ import { SnoozeSheet } from '../inbox/SnoozeSheet'
 import { stillReading } from '../inbox/stillReading'
 import { restOfDetail } from '../inboxDesk'
 import { projectLink } from '../inboxProject'
-import type { InboxAction, InboxRow, InboxView, SnoozedRow } from '../inboxTypes'
+import type { InboxAction, InboxRequest, InboxRow, InboxView, SnoozedRow } from '../inboxTypes'
 import type { WorkItemView } from '../itemTypes'
 import { openNew } from '../new/openNew'
 import { type Named, placeText, titleInPlace } from '../projectOf'
@@ -131,11 +132,14 @@ export const BoardView = ({ items, itemsError, show, onShow, tabs }: { items: Wo
   const clear = (row: InboxRow) => markWithUndo(row, 'clear', {}, 'Cleared until something about it changes.')
   const snooze = (row: InboxRow, until: string, label: string) => markWithUndo(row, 'snooze', { untilWhat: 'time', until }, `Snoozed: ${label}.`)
 
+  const send = (request: InboxRequest) => call<unknown>(request.path.replace(/^\/api/, ''), request.body ?? {}, request.method)
   const act = async (row: InboxRow, action: InboxAction) => {
     if (action.kind === 'answer' && action.request) return setAnswering(answering === row.key ? null : row.key)
     if (action.kind !== 'request' || !action.request) return action.href && openPage(action.href)
     try {
-      showToast(saidAfter(action.label, await call(action.request.path.replace(/^\/api/, ''), action.request.body ?? {}, action.request.method)))
+      const answer = await send(action.request)
+      const undo = undoOf(answer)
+      showToast(saidAfter(action.label, answer), undo ? { label: 'Undo', run: () => send(undo).then((said) => showToast(saidAfter('Undo', said))).then(reload) } : undefined)
       await reload()
     } catch (failure) {
       showToast(failure instanceof Error ? failure.message : String(failure))

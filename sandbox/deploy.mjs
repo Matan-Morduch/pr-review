@@ -16,7 +16,7 @@ const COMMITS = [
 
 const values = (sha) => `images:\n  anchor-scout: ${sha}\n  anchor-cato: ${sha}\n  anchor-frontend-server: ${sha}\n`
 
-export const seedDeploy = (root, data, save, host = 'macbook') => {
+export const seedDeploy = (root, save, host = 'macbook') => {
   const git = gitIn(root)
   const home = path.join(root, 'home', host)
   const mono = path.join(home, 'mono')
@@ -36,10 +36,13 @@ export const seedDeploy = (root, data, save, host = 'macbook') => {
   git(checkout, 'checkout', '-q', '-b', 'production')
   writeFileSync(path.join(checkout, 'values.yaml'), values(shas[0]))
   writeFileSync(path.join(checkout, 'deploy-settings.json'), `${JSON.stringify({ deployFreeze: false }, null, 4)}\n`)
+  writeFileSync(path.join(checkout, 'package.json'), `${JSON.stringify({ name: 'anchor-deployment', private: true, scripts: { lifecycle: 'node scripts/lifecycle.js' } }, null, 2)}\n`)
+  writeFileSync(path.join(checkout, '.gitignore'), 'node_modules\n')
   git(checkout, 'add', '-A')
   git(checkout, 'commit', '-qm', 'deploy anchor to production')
   git(checkout, 'push', '-q', '-u', 'origin', 'production')
+  mkdirSync(path.join(checkout, 'node_modules'))
   save('deploy-fake.json', { commits: COMMITS.map((entry, at) => ({ ...entry, sha: shas[at + 1] })).reverse(), failWith: null, delayMs: 120 })
-  data('deploy.json', { settings: { machine: 'MacBook', path: checkout } })
+  // No deploy.json: the Deploy page starts with its setup, as in a new copy.
   return { checkout, origin }
 }

@@ -8,7 +8,7 @@ import { Board } from './ReadingPanel'
 import { useKeptText } from './store'
 import { copyText } from '../../lib/copyText'
 
-// The same key as the old page, per scope.
+// One key per scope, the same as before the redesign.
 const draftKeyOf = (id: string, scope: DecisionScope) => (scope === 'clarify' ? id : `${id}:${scope}`)
 
 const Card = ({ work, scope, question, place, again = false, saved }: { again?: boolean; work: WorkView; scope: DecisionScope; question: Question; place: string; saved: () => Promise<void> }) => {

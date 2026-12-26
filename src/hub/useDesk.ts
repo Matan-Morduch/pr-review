@@ -1,11 +1,10 @@
 import { useSyncExternalStore } from 'react'
-import { fetchDesk, markDeskItem, tagProjectArea } from '../api'
+import { fetchDesk, markDeskItem } from '../api'
 import { watchTopics } from '../lib/stream/useTopic'
 import { DESK_TOPICS } from '../lib/topics'
 import type { InboxView } from '../factory/inboxTypes'
 import { inInboxOrder } from '../factory/inboxDesk'
-import { type DeskArea, type DeskItem, type ProjectAreas } from './desk'
-import { type DeskFilter, deskOrder, deskSections } from './deskSections'
+import { type DeskItem, type ProjectAreas } from './desk'
 
 interface DeskState {
   inbox: InboxView | null
@@ -58,62 +57,9 @@ const current = () => state
 
 export const useDesk = (): DeskState => useSyncExternalStore(subscribe, current)
 
-const FILTER_KEY = 'pr-review.desk-filter'
-const LATER_KEY = 'pr-review.desk-later-open'
-let filter: DeskFilter = window.localStorage.getItem(FILTER_KEY) === 'you' ? 'you' : 'all'
-let laterOpen = window.localStorage.getItem(LATER_KEY) === '1'
-const FOLDED_KEY = 'pr-review.desk-folded'
-const readFolded = (): ReadonlySet<string> => {
-  try {
-    const raw: unknown = JSON.parse(window.localStorage.getItem(FOLDED_KEY) ?? '[]')
-    return new Set(Array.isArray(raw) ? raw.filter((entry): entry is string => typeof entry === 'string') : [])
-  } catch {
-    return new Set()
-  }
-}
-let folded = readFolded()
-const viewListeners = new Set<() => void>()
-const subscribeView = (listener: () => void) => {
-  viewListeners.add(listener)
-  return () => viewListeners.delete(listener)
-}
-const emitView = () => viewListeners.forEach((listener) => listener())
-
-export const setDeskFilter = (next: DeskFilter) => {
-  filter = next
-  window.localStorage.setItem(FILTER_KEY, next)
-  emitView()
-}
-
-export const toggleLater = () => {
-  laterOpen = !laterOpen
-  window.localStorage.setItem(LATER_KEY, laterOpen ? '1' : '0')
-  emitView()
-}
-
-export const toggleFolded = (id: string) => {
-  const next = new Set(folded)
-  if (next.has(id)) next.delete(id)
-  else next.add(id)
-  folded = next
-  window.localStorage.setItem(FOLDED_KEY, JSON.stringify([...next]))
-  emitView()
-}
-
-export const useFolded = (): ReadonlySet<string> => useSyncExternalStore(subscribeView, () => folded)
-
-export const useDeskFilter = (): DeskFilter => useSyncExternalStore(subscribeView, () => filter)
-
-export const useLaterOpen = (): boolean => useSyncExternalStore(subscribeView, () => laterOpen)
-
-// An address without a place of the new shell, and no pull request, is a page with the Desk on it.
-const onOldPage = () => !['at', 'item', 'pr'].some((name) => new URLSearchParams(window.location.search).has(name))
-
-export const deskItems = (): DeskItem[] => (state.inbox && !onOldPage() ? inInboxOrder(state.items ?? [], state.inbox) : deskOrder(deskSections(state.items ?? [], state.areas, filter), laterOpen, folded))
+export const deskItems = (): DeskItem[] => (state.inbox ? inInboxOrder(state.items ?? [], state.inbox) : [])
 
 export const markDesk = (mark: Parameters<typeof markDeskItem>[0]): Promise<void> => markDeskItem(mark).then(showAnswer).catch(showFailure)
-
-export const setProjectArea = (project: string, area: DeskArea | null): Promise<void> => tagProjectArea(project, area).then(showAnswer).catch(showFailure)
 
 // A mark answers with the whole Inbox, so every count moves with the row you marked.
 export const showInbox = (inbox: InboxView) => set({ ...state, inbox, error: null })

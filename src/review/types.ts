@@ -127,6 +127,8 @@ export interface OrderEntry {
   unsortedLines?: number
   toolCalls?: number
   error?: string
+  // The hash of the rules text this run was sent (data/order-rules-sent/<hash>.md).
+  rules?: string
 }
 
 export interface Suggestion {

@@ -1,6 +1,6 @@
 import { itemLink, placeLink, routeOf } from './routes'
 
-// The old pages and the place each one moved to. `old=1` still shows the old page, for the day something is missing in the new one.
+// The addresses of the old pages, which are gone, and the place each one moved to. An `old=1` in front of one means nothing any more.
 const TICKET = /^[A-Z][A-Z0-9]*-\d+$/
 const WORK = /^w-[a-z0-9]{6,20}$/
 const FINDING = /^([\w-]+)\.(\d+)$/
@@ -17,7 +17,7 @@ const ofProject = (ticket: string, params: URLSearchParams): string => {
 
 export const redirectOf = (search: string): string | null => {
   const params = new URLSearchParams(search)
-  if (params.get('old') === '1' || params.has('pr') || routeOf(search)) return null
+  if (params.get('pr') || routeOf(search)) return null
   // The Inbox is part of Work now. Its links are in notifications, in the menu bar of the Mac app and in bookmarks.
   if (params.get('at') === 'inbox') {
     params.set('at', 'work')
@@ -37,16 +37,4 @@ export const redirectOf = (search: string): string | null => {
   if (params.has('start')) return ['alerts', 'investigations'].includes(params.get('tab') ?? '') ? placeLink('work', { filter: 'alert' }) : placeLink('work', { view: 'tickets' })
   if (params.has('improve')) return placeLink('work', { filter: 'this-app' })
   return placeLink('work')
-}
-
-// Where an item was before, for the day something is missing on its new page.
-export const oldPageOf = (item: { id: string; ticket: string | null; project: string | null; workId: string | null }): string | null => {
-  const at = (params: Record<string, string>) => `?${new URLSearchParams({ old: '1', ...params })}`
-  if (item.workId) return at({ work: item.workId })
-  const [kind, from, owner, name] = item.id.split(':')
-  if (kind === 'feature') return item.ticket && at({ project: item.ticket })
-  if (kind === 'task' && from === 'imp') return at({ project: owner, improvement: name })
-  if (!item.project) return null
-  if (kind === 'bug' && from === 'dt') return at({ project: item.project, bug: `${owner}.${name}` })
-  return kind === 'bug' && item.ticket ? at({ project: item.project, ticket: item.ticket }) : null
 }

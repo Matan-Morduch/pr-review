@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { STAGE_LABEL, STAGES, type WorkItemView } from '../itemTypes'
-import { alertLine, askedRow, areaWord, isBugRow, newestFirst, showOf, startedItem, viewOf } from './workList'
+import { alertLine, askedRow, areaWord, isBugRow, newestFirst, showOf, startedItem, viewOf, stageLine } from './workList'
 
 const item = (id: string, over: Partial<WorkItemView> = {}, who: WorkItemView['next']['who'] = 'you', tone: WorkItemView['next']['tone'] = 'you'): WorkItemView => ({
   id,
@@ -16,7 +16,7 @@ const item = (id: string, over: Partial<WorkItemView> = {}, who: WorkItemView['n
   machine: null,
   source: null,
   stage: 'review',
-  track: STAGES.map((stage) => ({ stage, label: STAGE_LABEL[stage], count: 0, state: stage === 'review' ? 'current' : 'todo' })),
+  track: STAGES.map((stage) => ({ stage, label: STAGE_LABEL[stage], state: stage === 'review' ? 'current' : 'todo' })),
   next: { who, tone, text: '', sub: '', action: null, more: [] },
   bar: [],
   prCount: 0,
@@ -43,6 +43,10 @@ describe('the Show menu', () => {
   })
   it('bugs are bugs, alerts and what Slack brought', () => {
     expect([{ item: 'bug:A-1', rule: 'question' }, { item: 'work:w-1', rule: 'alert' }, { item: 'pr:o/r#1', rule: 'review' }].map((row) => isBugRow(row as Parameters<typeof isBugRow>[0]))).toEqual([true, true, false])
+  })
+  it('says the phase in one word, without numbers', () => {
+    expect(stageLine(item('x'))).toBe('Review')
+    expect(stageLine(item('x', { track: [] }))).toBe('Finished')
   })
 })
 

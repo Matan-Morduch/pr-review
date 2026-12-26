@@ -33,8 +33,6 @@ export interface Board {
   quiet: ItemGroupLine[]
 }
 
-const isEscalation = (row: InboxRow) => row.rule === 'new-bug' && /^#?\S*escalation/.test(row.detail)
-
 const grouped = ({ blocked, fresh, holds = {} }: BoardRows): RowGroup[] => {
   const groups = new Map<string, RowGroup>()
   for (const row of [...blocked, ...fresh]) {
@@ -55,7 +53,7 @@ export const rowGroups = (rows: BoardRows): Pick<Board, 'needs' | 'other' | 'fre
   const projects = all.filter((group) => group.project !== null).sort(heaviestFirst)
   const other = all.find((group) => group.project === null) ?? null
   // Escalations come from people, so they stand before what a monitor posted.
-  const alertsInOrder = other && { ...other, rows: other.rows.map((row, at) => ({ row, at })).sort((left, right) => Number(right.row.bucket === 'blocked') - Number(left.row.bucket === 'blocked') || Number(isEscalation(right.row)) - Number(isEscalation(left.row)) || left.at - right.at).map(({ row }) => row) }
+  const alertsInOrder = other && { ...other, rows: other.rows.map((row, at) => ({ row, at })).sort((left, right) => Number(right.row.bucket === 'blocked') - Number(left.row.bucket === 'blocked') || Number(right.row.escalation === true) - Number(left.row.escalation === true) || left.at - right.at).map(({ row }) => row) }
   return { needs: projects.filter((group) => group.blocked > 0), other: alertsInOrder, fresh: projects.filter((group) => group.blocked === 0) }
 }
 

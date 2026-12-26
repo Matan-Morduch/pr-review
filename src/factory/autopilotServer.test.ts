@@ -272,6 +272,40 @@ describe('Autopilot on the server', { timeout: 30_000 }, () => {
     await atRest()
   })
 
+  it('always does it from one click: yes now, by itself from then on, and Undo asks again', async () => {
+    const since = '2026-12-02T00:00:00.000Z'
+    const known = new Set(jobs().map((job) => job.id))
+    const fresh = (kind: string) => jobs().filter((job) => job.kind === kind && !known.has(job.id))
+    const found = (bug: string): Job => ({ id: `always-${bug}`, ticket: PROJECT, kind: 'investigate', subject: bug, input: { bug }, state: 'done', by: 'app', createdAt: new Date().toISOString(), startedAt: null, finishedAt: new Date().toISOString(), result: { area: 'frontend', sure: true, summary: 'The button is hidden' }, answer: '', seen: true })
+    const add = (bug: string) => write('jobs.json', { ...data<object>('jobs.json'), jobs: [...jobs(), found(bug)] })
+    const table = async () => (await (await import('../../server/autopilot.ts')).readAutopilot()).projects[PROJECT]
+    await call('PUT', '/autopilot', { limits: { runsPerDay: null, budgetPerDay: null } })
+    write('autopilot.json', { ...data<{ projects: object }>('autopilot.json'), projects: { ...data<{ projects: object }>('autopilot.json').projects, [PROJECT]: { levels: { handover: 'ask', investigate: 'never', fix: 'never', ticket: 'never', 'next-slices': 'never' }, since, chosen: ['fix'] } } })
+    add('ANCR-9501')
+    const asked = await cardLike((card) => card.action === 'handover' && card.subjects.includes('ANCR-9501'))
+    const said = await call<{ text: string; undo: { path: string; body: Record<string, unknown> } }>('POST', '/proposals/act', { ids: asked.options[0].ids, act: 'always', key: 'always-click-1' })
+    expect(said.text).toContain('From now on "Hand frontend bugs over (Slack DM)" runs by itself in this project')
+    expect(said.undo).toMatchObject({ path: '/api/autopilot/ask-again', body: { project: PROJECT, action: 'handover' } })
+    expect(await table()).toMatchObject({ levels: { handover: 'self', fix: 'never', ticket: 'never' }, since, chosen: ['fix', 'handover'] })
+    await vi.waitFor(() => expect(fresh('handover')).toMatchObject([{ subject: 'ANCR-9501', by: 'you' }]))
+    await atRest()
+
+    add('ANCR-9502')
+    await run.passNow(PROJECT)
+    expect((await queue()).map((item) => item.subject)).toEqual(['ANCR-9502'])
+    expect((await cards()).some((card) => card.action === 'handover')).toBe(false)
+
+    await call('POST', said.undo.path.replace('/api', ''), said.undo.body)
+    expect(await queue()).toEqual([])
+    expect(await table()).toMatchObject({ levels: { handover: 'ask' }, since })
+    await cardLike((card) => card.action === 'handover' && card.subjects.includes('ANCR-9502'))
+    // The same click arriving again must not switch it on again.
+    await call('POST', '/proposals/act', { ids: asked.options[0].ids, act: 'always', key: 'always-click-1' })
+    expect(await table()).toMatchObject({ levels: { handover: 'ask' } })
+    expect(fresh('handover')).toHaveLength(1)
+    await expect(call('POST', '/autopilot/ask-again', { project: PROJECT, action: 'nope' })).rejects.toThrow('Which action?')
+  })
+
   it('never wrote to a real service', () => {
     expect(existsSync(path.join(root, 'outward.jsonl'))).toBe(true)
     expect(outward()).not.toContain('"action":"blocked"')
