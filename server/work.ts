@@ -29,7 +29,7 @@ import { planBlock, planReview, refreshedPrints } from '../src/work/planReview.t
 import { mergeMarks, sliceMarks } from '../src/work/buildProgress.ts'
 import { blockedIn, type BuildGoal, doneIn, nextGoal, PROGRESS_TOOL_CALLS, startGoal } from '../src/work/buildGoal.ts'
 import { parseTaskPlan, parseTaskReport } from '../src/work/task.ts'
-import { leadItem, leadsByTicket, takeQueue } from '../src/work/lead.ts'
+import { leadItem, takeQueue } from '../src/work/lead.ts'
 import {
   type AlertEntry,
   answerText,
@@ -93,7 +93,6 @@ import {
   answerPrompt,
   clarifyAgainPrompt,
   askPrompt,
-  sidePrompt,
   takeoverPrompt,
   withFeatureNotes,
   checkPrompt,
@@ -237,11 +236,6 @@ export const findLeads = async (tickets: readonly string[]): Promise<Map<string,
 }
 
 export const findLead = async (ticket: string): Promise<Lead | null> => (await findLeads([ticket])).get(ticket) ?? null
-
-export const listLeads = async (): Promise<{ leads: Record<string, string> }> => {
-  const items = await readItems()
-  return { leads: leadsByTicket(items) }
-}
 
 export const leadWorktree = async (lead: Lead): Promise<string> => ensureWorktree(await requireItem(lead.id), lead.machine)
 
@@ -1129,11 +1123,6 @@ finish({ root: roots.find(matchesRepo) || null })`, { repo: REPO }, machine.host
   return loadAlerts()
 }
 
-export const markResolved = async (id: string): Promise<WorkView> => {
-  const at = new Date().toISOString()
-  return viewOf(await change(requireId(id), (item) => ({ ...item, resolvedAt: at, archived: true, stage: 'close' })))
-}
-
 export const slackRunPlace = async (): Promise<{ host: string; root: string }> => {
   const { machine } = await machineFor('alert', null)
   const root = await runRemoteNode<{ root: string | null }>(String.raw`${COMMON}
@@ -1197,18 +1186,6 @@ export const adoptFixTicket = async (id: string): Promise<WorkView> => {
   if (project === 'added') await watchStandaloneFix(ticket, id)
   console.log(`[pr-review] fix of ${id}: ${ticket} ${project === 'added' ? 'added as a project' : 'already in a project'}${assigned ? ', assigned to you' : ''}`)
   return viewOf(await change(id, (current) => ({ ...current, fixTicket: { ticket, project, assigned } })))
-}
-
-export const closeInvestigation = async (id: string): Promise<WorkView> => {
-  requireId(id)
-  const item = await requireItem(id)
-  if (currentRun(runKey(id, false))?.status === 'running') throw new HttpError(409, 'Claude is still working on it; stop it first')
-  const slack = item.links.filter((link) => link.kind === 'slack').map((link) => link.url)
-  if (slack.length === 0) throw new HttpError(400, 'This work item has no Slack alert to close')
-  await runStep(id, { step: 'close' })
-  await change(id, (before) => ({ ...before, archived: true }))
-  for (const link of slack) await removeAlert({ link })
-  return viewOf(await requireItem(id))
 }
 
 export const investigateAlert = async (body: Record<string, unknown>): Promise<WorkView> => {

@@ -76,21 +76,4 @@ export const buildRows = (slices: readonly Slice[], marks: Record<string, SliceM
   })
 }
 
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
-
-export const buildSummary = (rows: readonly BuildRow[]): string => {
-  const done = rows.filter((row) => row.state === 'review' || row.state === 'done' || row.state === 'merged').length
-  const review = rows.filter((row) => row.state === 'review').length
-  const open = rows.filter((row) => row.pr?.state === 'open').length
-  const blocked = rows.filter((row) => row.state === 'blocked').length
-  return [`${done} of ${rows.length} done`, review > 0 ? `${review} ready for your review` : '', open > 0 ? plural(open, 'PR') + ' open' : '', blocked > 0 ? `${blocked} blocked` : ''].filter(Boolean).join(' · ')
-}
-
 export const startedMarks = (started: readonly string[]): Record<string, SliceMark> => Object.fromEntries(started.map((id) => [id, { state: 'started' as const, pr: null, note: '' }]))
-
-export const waitsFor = (rows: readonly BuildRow[], index: number, stacked: boolean): string =>
-  stacked ? (rows[index - 1]?.slice.id ?? '') : rows[index].slice.dependsOn.join(', ')
-
-const FINISHED: readonly RowState[] = ['review', 'done', 'merged']
-
-export const unfinished = (rows: readonly BuildRow[]): string[] => rows.filter((row) => !FINISHED.includes(row.state)).map((row) => row.slice.id)
