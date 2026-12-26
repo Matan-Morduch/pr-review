@@ -37,7 +37,7 @@ await scene('All PRs are on demo: the Next line offers Run…, and so does ⋯',
   await see('Next: you, check the whole feature on demo', next)
   await next.getByRole('button', { name: 'Run…' }).waitFor()
   await page.getByRole('button', { name: 'More for this item' }).click()
-  for (const name of ['Wait for an answer…', 'Hold…', 'Start a fresh lead', 'Close…', 'Archive']) await page.getByRole('button', { name }).waitFor()
+  for (const name of ['Wait for an answer…', 'Hold…', 'Start a fresh lead', 'Close…', 'Archive']) await page.getByRole('button', { name, exact: true }).waitFor()
   await page.getByRole('button', { name: 'Run…' }).first().click()
 })
 await scene('Run… lists the jobs you start by hand', async () => {
