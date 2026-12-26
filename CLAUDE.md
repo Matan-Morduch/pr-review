@@ -58,6 +58,7 @@ A project is the parent ticket; a sub-ticket never looks like a project. A ticke
    - jump history of the drill-in inside the Files view, per PR (`pr-review.files-history`)
    - every box with Ask and Add to review, the note for a stopped merge and the reason for a reorder, with their half-written text (`pr-review.drafts`, see `src/lib/drafts.ts`; `pr-review.console-drafts` is read once and moved here); a box closes only on Esc, Cancel or after it was sent
    - what kind of ordering run is in progress, per run id: a repair or "place new lines" (`pr-review.order-modes`, see `src/review/orderCheck.ts`)
+   - which walkthrough you look at, From the code or From the tests, per PR (`pr-review.walkthrough-kind`); both pages (server, `data/explain/` and `data/evidence/`)
    - last tab per PR (`pr-review.last-tab`), current step, Steps or Files, and the view of the Claude tab (URL); old tab names still open, see `src/factory/prPlace.ts`
    - failed runs whose log you opened (`pr-review.seen-runs`): they are no longer the state of the PR
    - full screen on or off, per browser tab (`pr-review.full-screen` in `sessionStorage`)
@@ -65,15 +66,17 @@ A project is the parent ticket; a sub-ticket never looks like a project. A ticke
    - context lines hidden by hand, per PR and file (`pr-review.hidden-context`)
    - the half-written message to a project's lead, per project (`pr-review.orchestrator-drafts`); the conversation itself (server, `data/orchestrators.json`)
    - a project's settings, bug tickets seen, rollouts, jobs and activity (server, `data/automation.json`, `data/jobs.json`)
+   - whether "2 more" of the strip on a PR page is open, per browser tab (`pr-review.strip-open` in `sessionStorage`)
    - PRs where the builder-files notice was dismissed (`pr-review.skip-dismissed`); the skip rules themselves and the PRs they were applied to (server, `data/skip-review.json`)
    - the answers to How hands-off? in a create sheet, per kind, until the item is made (`pr-review.setup-answers`); your usual answers and the table (server, `data/autopilot.json`)
    - work items: the ask bar draft per item (`pr-review.work-drafts`), half-written own answers per question (`pr-review.work-answers`); notes, links, files, answers and the conversation (server, `data/work/`)
    - a half-edited Linear ticket draft per work item (`pr-review.ticket-edits`), dropped when Claude drafts again
    - Activity: the open run, the view and the filter of the log (URL); a half-written message to a run (`pr-review.drafts`); messages that wait for a run to end (server, `waitingMessage` of a job in `data/jobs.json`, `data/run-messages.json` for a PR)
    - the project the Inbox is filtered on (URL, `in=`)
-   - Settings › Review › How Claude orders a review: the half-edited rules (`pr-review.drafts`); the owner's version of the rules, the extra rule and the corrections left out (server, `data/order-rules.json`); the rules each order was sent (server, `data/order-rules-sent/`)
+   - Settings › Review › How Claude orders a review: the half-edited rules (`pr-review.drafts`); the owner's version of the rules, the extra rule and the corrections left out (server, `data/order-rules.json`); the rules each order was sent (server, `data/order-rules-sent/`); the pull request typed under Try on a pull request (`pr-review.drafts`) and the last try (server, `data/order-try.json`)
    - a preview dev test: its list, removed and added lines, Not a bug marks and fixes (server, `data/preview-tests.json`); the half-written Also test… text (`pr-review.drafts`)
    - the machines whose Claude sessions are unfolded on Activity → Machines (`pr-review.machine-sessions-open`)
+   - the flows opened on Settings › How to use (`pr-review.how-to-use-open`)
    - the message of the deploy sheet (`pr-review.deploy-message`); the typed confirmation and `--force` are never kept, on purpose
    - the machine and folder chosen in the Deploy setup until its check passes (`pr-review.deploy-setup`); the setup itself (server, `data/deploy.json`)
    - the sidebar of the places hidden or shown (`pr-review.side-hidden`), its width (`pr-review.width.side`), the projects opened or closed in it, unfolded merged PRs and Show all (`pr-review.side-projects`; `pr-review.pinned-open` is read once), its filter (`pr-review.side-filter` in `sessionStorage`); filters, notes and half-written texts of an item page (`pr-review.item-view`)

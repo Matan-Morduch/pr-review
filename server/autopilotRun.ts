@@ -7,7 +7,6 @@ import { restackBusy, startStackUpdate } from './restack.ts'
 import { restackCandidates } from '../src/factory/restackWork.ts'
 import { slicesAsk, buildProjectOf } from '../src/factory/nextSlicesAsk.ts'
 import { askAgain, type AutopilotStore, trackedTickets, changeAutopilot, changedPolicy, cleanHours, dropToAsk, isPaused, missedNow, noteRun, policyOfProject, readAutopilot, saveSetup, setAlways, todaysCount } from './autopilot.ts'
-import { unanswered } from '../src/factory/autopilotSetup.ts'
 import { events } from './events.ts'
 import { loadHub, postTicketComment, readProjects, setTicketState } from './hub.ts'
 import { addJob, allJobs, changeResult, onAutopilot, pump } from './jobs.ts'
@@ -289,7 +288,7 @@ export const autopilotStatus = async (project: string | null) => {
     usual: store.usual ?? {},
     missed: missedNow(),
     waiting: { proposals: proposals.filter((proposal) => isWaiting(proposal, now())).length, toSend: queue.filter((item) => item.state === 'waiting').length },
-    project: project && policy ? { ticket: project, ...policy, header: headerText(policy), dropped: policyOfProject(store, project).dropped ?? {}, unanswered: unanswered(policyOfProject(store, project)), records: await recordsOf(project, policy.levels) } : null,
+    project: project && policy ? { ticket: project, ...policy, header: headerText(policy), dropped: policyOfProject(store, project).dropped ?? {}, records: await recordsOf(project, policy.levels) } : null,
   }
 }
 

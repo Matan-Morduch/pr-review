@@ -18,7 +18,7 @@ export interface AutopilotStatus {
   workHours: WorkHours
   onForNew: boolean
   standalone: { on: boolean; levels: Levels; header: string }
-  project: { ticket: string; on: boolean; levels: Levels; header: string; dropped: Partial<Record<ActionId, { at: string; why: string }>>; unanswered?: ActionId[]; records: Partial<Record<ActionId, RowRecord | null>> } | null
+  project: { ticket: string; on: boolean; levels: Levels; header: string; dropped: Partial<Record<ActionId, { at: string; why: string }>>; records: Partial<Record<ActionId, RowRecord | null>> } | null
 }
 
 const LEVEL_TEXT: Record<Level, string> = { self: 'By itself', ask: 'Ask me', never: 'Never' }

@@ -36,7 +36,7 @@ const rows: [PrStateId, Partial<PrFacts>, string, string | null, string[]][] = [
   ['working', { working: { what: '', forMs: 4 * 60_000, tools: 23 } }, 'Claude is working', null, ['Watch']],
   ['ordering', { order: null, ordering: { progress: 'about 2 min left' } }, 'Ordering', null, ['Stop']],
   ['needs-session', { order: null, hasSession: false, sessionWanted: 'This PR’s folder has 2 sessions' }, 'Needs a session', 'Choose where Claude works', []],
-  ['checks-running', { order: null, started: false, checks: { state: 'running' }, preReview: 'running' }, 'Checks and pre-review running', 'Order the review', []],
+  ['checks-running', { order: null, started: false, checks: { state: 'running' }, preReview: 'running' }, 'Checks and pre-review running', 'Order the review', ['Stop the pre-review']],
   ['no-order', { order: null }, 'No order', 'Order the review', []],
   ['ready-to-send', { requests: 4 }, 'Ready to send', 'Send review (4)', ['Reorder…']],
   ['in-review', {}, 'In review', 'Viewed, next step', ['Reorder…']],
@@ -64,13 +64,13 @@ describe('the state of a PR', () => {
   it.each(blocking.slice(0, -1).map((row, at) => [row, blocking[at + 1]] as const))('the earlier one wins and the other is a note', ([first, firstFacts], [, secondFacts, secondLabel]) => {
     const both = prState({ ...quiet, ...secondFacts, ...firstFacts })
     expect(both.id).toBe(first)
-    expect(both.notes.join()).toContain(secondLabel)
+    expect(both.more.map((row) => row.label)).toContain(secondLabel)
   })
 
   it('offers the split approve once every step is viewed', () => {
     const state = prState(ready)
     expect(state.sub).toBe('All 5 steps viewed')
-    expect(state.primary).toMatchObject({ label: 'Approve and merge when ready', menu: [{ label: 'Approve only' }] })
+    expect(state.primary).toMatchObject({ label: 'Approve and merge', menu: [{ label: 'Approve only' }] })
     expect(prState({ ...ready, mine: false }).primary).toMatchObject({ id: 'approve', label: 'Approve' })
   })
 
@@ -83,7 +83,7 @@ describe('the state of a PR', () => {
   })
 
   it('asks for a session only when something needs one', () => {
-    expect(prState({ ...quiet, order: null, hasSession: false })).toMatchObject({ id: 'no-order', notes: [] })
+    expect(prState({ ...quiet, order: null, hasSession: false })).toMatchObject({ id: 'no-order', more: [] })
   })
 
   it('what you asked for wins over checks that run', () => {
@@ -105,7 +105,8 @@ describe('the state of a PR', () => {
     const walking = prState(changed)
     expect([walking.id, walking.primary?.label, walking.sub]).toEqual(['changed', 'Viewed, next step', 'New commits landed after you approved · Step 3 of 5 · 2 viewed'])
     expect(walksInBar(walking)).toBe(true)
-    expect(prState({ ...changed, allViewed: true })).toMatchObject({ primary: { id: 'approve-again' }, side: [] })
+    expect(prState({ ...changed, allViewed: true })).toMatchObject({ primary: { id: 'approve-merge', label: 'Approve and merge' }, side: [] })
+    expect(prState({ ...changed, allViewed: true, merge: { state: 'queued', note: 'waits for you' } })).toMatchObject({ primary: { id: 'approve-again' }, side: [{ id: 'stop-merging' }] })
     expect(prState({ ...changed, stepsOnScreen: false }).primary?.id).toBe('review-changes')
   })
 
@@ -121,21 +122,32 @@ describe('the state of a PR', () => {
   })
 
   it('a draft says so but does not hide the review', () => {
-    expect(prState({ ...ready, state: 'draft' })).toMatchObject({ id: 'in-review', notes: [], sub: 'All 5 steps viewed · draft until the queue marks it ready' })
+    expect(prState({ ...ready, state: 'draft' })).toMatchObject({ id: 'in-review', more: [], sub: 'All 5 steps viewed · draft until the queue marks it ready' })
   })
 
   it('a queued draft is merging: the queue marks it ready', () => {
     expect(prState({ ...ready, state: 'draft', approval: 'current', merge: { state: 'queued', note: 'checks are running' } })).toMatchObject({ id: 'merging' })
   })
 
-  it('requests can go out before every question is answered', () => {
-    expect(prState({ ...quiet, questions: 1, requests: 2 }).side.map((action) => action.label)).toEqual(['Send review (2)'])
-    expect(prState({ ...quiet, questions: 1, requests: 2, working: { what: '', forMs: 0, tools: 0 } }).side).toEqual([])
+  it('requests can go out before every question is answered: from the list, not beside the first choice', () => {
+    const state = prState({ ...quiet, questions: 1, requests: 2 })
+    expect(state.side).toEqual([])
+    expect(state.more).toMatchObject([{ id: 'ready-to-send', label: 'Ready to send', sub: '2 requests', actions: [{ label: 'Send review (2)' }, { id: 'reorder' }] }])
+    expect(prState({ ...quiet, questions: 1, requests: 2, working: { what: '', forMs: 0, tools: 0 } }).more.map((row) => row.id)).toEqual(['working'])
+  })
+
+  it('once everything is read, approving is in the list when something else leads', () => {
+    expect(prState({ ...ready, questions: 1 }).more).toMatchObject([{ id: 'in-review', sub: 'All 5 steps viewed', actions: [{ id: 'approve-merge' }, { id: 'approve' }, { id: 'reorder' }] }])
+    expect(prState({ ...quiet, questions: 1 }).more).toEqual([])
+  })
+
+  it('a pre-review that runs can be stopped', () => {
+    expect(prState({ ...quiet, order: null, started: false, preReview: 'running' }).side.map((action) => action.id)).toContain('stop-pre-review')
   })
 
   it('replies are read before the next order is followed', () => {
     const state = prState({ ...quiet, order: null, replies: { done: 1, total: 1 }, ordering: { progress: '' } })
-    expect([state.id, state.notes]).toEqual(['replies', ['Ordering']])
+    expect([state.id, state.more.map((row) => row.label)]).toEqual(['replies', ['Ordering']])
   })
 
   it('a merged PR says by whom, when and where it is, and leads to the project', () => {
@@ -146,7 +158,7 @@ describe('the state of a PR', () => {
   })
 
   it('a run that still goes on after the merge can be watched', () => {
-    expect(prState({ ...quiet, state: 'merged', working: { what: '', forMs: 0, tools: 0 } })).toMatchObject({ id: 'merged', notes: ['Claude is still working'], side: [{ id: 'watch' }] })
+    expect(prState({ ...quiet, state: 'merged', working: { what: '', forMs: 0, tools: 0 } })).toMatchObject({ id: 'merged', more: [{ label: 'Claude is still working' }], side: [{ id: 'watch' }] })
   })
 
   // Whatever was true when it merged, a finished PR asks for nothing.
@@ -159,23 +171,21 @@ describe('the state of a PR', () => {
   })
 
   it('a merged PR has nothing else to say', () => {
-    expect(prState({ ...quiet, state: 'merged', questions: 3, requests: 2, checks: { state: 'failed' } })).toMatchObject({ id: 'merged', notes: [], primary: null })
+    expect(prState({ ...quiet, state: 'merged', questions: 3, requests: 2, checks: { state: 'failed' } })).toMatchObject({ id: 'merged', more: [], primary: null })
   })
 
   it('leaves failed checks to the merge queue and to a running turn', () => {
-    expect(prState({ ...quiet, approval: 'current', merge: { state: 'queued', note: '' }, checks: { state: 'failed' } })).toMatchObject({ id: 'merging', notes: ['Checks failed'] })
-    expect(prState({ ...quiet, checks: { state: 'failed', beingFixed: true }, working: { what: '', forMs: 0, tools: 0 } })).toMatchObject({ id: 'working', notes: ['Checks failed'] })
+    expect(prState({ ...quiet, approval: 'current', merge: { state: 'queued', note: '' }, checks: { state: 'failed' } })).toMatchObject({ id: 'merging', more: [{ label: 'Checks failed' }] })
+    expect(prState({ ...quiet, checks: { state: 'failed', beingFixed: true }, working: { what: '', forMs: 0, tools: 0 } })).toMatchObject({ id: 'working', more: [{ label: 'Checks failed' }] })
   })
 
   it('a review held for the branch says why beside any state, and offers what does something instead of a Send review that checks again in silence', () => {
     const state = prState({ ...quiet, replies: { done: 0, total: 2 }, requests: 2, held: { reason: '10 files have uncommitted changes', waitsFor: 'branch' } })
     expect(state.id).toBe('replies')
-    expect(state.notes).toContain('Waiting for the branch: 10 files have uncommitted changes')
-    expect(state.side.map((action) => [action.id, action.label])).toEqual([
-      ['send-anyway', 'Send anyway (2)'],
-      ['stop-waiting', 'Stop waiting'],
-    ])
-    expect(prState({ ...quiet, questions: 1, requests: 2, held: { reason: 'a rebase is in progress', waitsFor: 'branch' } }).side.map((action) => action.id)).toEqual(['send-anyway', 'stop-waiting'])
+    const row = state.more.find(({ id }) => id === 'held')
+    expect(row?.sub).toContain('10 files have uncommitted changes')
+    expect(row?.actions.map((action) => action.label)).toEqual(['Check now', 'Send anyway', 'Stop waiting'])
+    expect(state.more.map(({ id }) => id)).not.toContain('ready-to-send')
   })
 
   it('a review waiting for a busy session says it goes out by itself', () => {
@@ -195,7 +205,7 @@ describe('the state of a PR', () => {
     const state = prState(quiet)
     expect(whileAway(state, true)).toBe(state)
     expect(whileAway(state, false).primary).toMatchObject({ id: 'next-step', label: 'Back to the steps' })
-    expect(whileAway(prState(ready), false).primary).toMatchObject({ label: 'Approve and merge when ready' })
+    expect(whileAway(prState(ready), false).primary).toMatchObject({ label: 'Approve and merge' })
   })
 
   it('says in plain words that an ordering run was lost', () => {
