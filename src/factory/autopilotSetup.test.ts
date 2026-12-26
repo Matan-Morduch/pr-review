@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { newLevels } from './autopilot'
-import { answersOf, chosenOf, cleanAnswers, firstAnswers, inheritedFrom, questionsOf, settledLevels, unanswered, withAnswers } from './autopilotSetup'
+import { answersOf, chosenOf, cleanAnswers, firstAnswers, inheritedFrom, questionsOf, settledLevels, withAnswers } from './autopilotSetup'
 
 describe('the questions at the start', () => {
   it('asks a project about the dev test, new bugs, checks on demo and fix PRs', () => {
@@ -66,11 +66,8 @@ describe('the whole-feature dev test row', () => {
     expect(chosenOf({ levels: {}, chosen: ['fix', 'nonsense'] })).toEqual(['fix'])
   })
 
-  it('asks once on the project page until you chose', () => {
-    expect(unanswered({ levels: { 'feature-check': 'self' } })).toEqual(['feature-check'])
-    expect(unanswered({ levels: {}, chosen: ['fix'] })).toEqual(['feature-check'])
-    expect(unanswered({ levels: { 'feature-check': 'never' } })).toEqual([])
-    expect(unanswered({ levels: { 'feature-check': 'self' }, chosen: ['feature-check'] })).toEqual([])
+  it('stays Ask me for a project that chose only other rows', () => {
+    expect(settledLevels({ levels: { 'feature-check': 'self', fix: 'self' }, chosen: ['fix'] })).toMatchObject({ 'feature-check': 'ask', fix: 'self' })
   })
 })
 

@@ -68,15 +68,15 @@ await scene('On #14737 every step is viewed: approving and merging is one split 
     await viewed.click()
     await page.waitForTimeout(250)
   }
-  await page.getByRole('button', { name: 'Approve and merge when ready' }).first().waitFor()
+  await page.getByRole('button', { name: 'Approve and merge' }).first().waitFor()
 })
 await scene('The arrow holds Approve only', async () => {
   await page.getByRole('button', { name: 'Other ways to approve' }).click()
   await see('Approve only')
   await page.keyboard.press('Escape')
 })
-await scene('You press Approve and merge when ready', async () => {
-  await page.getByRole('button', { name: 'Approve and merge when ready' }).first().click()
+await scene('You press Approve and merge', async () => {
+  await page.getByRole('button', { name: 'Approve and merge' }).first().click()
   await until('#14737 is in the queue', async () => (await api('/merge-queue')).entries.some((entry) => entry.number === 14737 && entry.state === 'queued'))
 })
 await scene('The bar says Merging; Stop merging takes it out again', async () => {
