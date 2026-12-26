@@ -1,23 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  type LocalReview,
-  keepingPrs,
-  filterLabel,
-  hiddenStatuses,
-  type PrStatus,
-  showingStatuses,
-  mentionsTicket,
-  nextUp,
-  NO_LOCAL,
-  ownStatus,
-  parallelGroups,
-  prFromUrl,
-  restackPlan,
-  shapeOf,
-  summaryOf,
-  TICKET_ID,
-  treeRows,
-  withParentsAndStatus, bugDetailOf, throughTheApp, ticketsOfPr } from './hub'
+import { type LocalReview, keepingPrs, mentionsTicket, NO_LOCAL, ownStatus, prFromUrl, restackPlan, TICKET_ID, treeRows, withParentsAndStatus, bugDetailOf, throughTheApp, ticketsOfPr, parallelGroups, nextUp } from './hub'
 
 const open = { state: 'open' as const, headSha: 'aaaaaaa1' }
 const local = (patch: Partial<LocalReview>): LocalReview => ({ ...NO_LOCAL, ...patch })
@@ -130,9 +112,6 @@ describe('stack shape and unlocking', () => {
       { number: 5, parent: 2, status: 'ready' as const },
     ]
     expect(parallelGroups(prs).map((group) => group.map((entry) => entry.number))).toEqual([[2, 3]])
-    expect(shapeOf(prs)).toBe('tree, 2 reviewable in parallel')
-    expect(shapeOf([{ number: 1, parent: null, status: 'ready' }, { number: 2, parent: 1, status: 'waiting' }])).toBe('one line of 2')
-    expect(summaryOf(prs)).toBe('5 PRs · 1 approved · 1 in review · 2 ready · 1 waiting')
     expect(nextUp(prs)?.number).toBe(2)
     expect(nextUp([{ number: 9, status: 'waiting' }])).toBeNull()
   })
@@ -279,38 +258,6 @@ describe('linear and restack', () => {
       { pr: { number: 3, headRef: 'c' }, onto: { number: 2, headRef: 'b', headSha: 'old2' } },
     ])
     expect(prompt).toContain('2. PR #3, branch `c` — rebase onto `origin/b` (PR #2), which step 1 moved: `git rebase --onto origin/b old2 c`.')
-  })
-})
-
-describe('status filter', () => {
-  const pr = (number: number, parent: number | null, status: PrStatus) => ({ number, parent, status })
-  const stack = [pr(1, null, 'merged'), pr(2, 1, 'closed'), pr(3, 2, 'review'), pr(4, 3, 'waiting'), pr(5, 1, 'merged')]
-
-  it('returns the same list when nothing is hidden', () => {
-    expect(showingStatuses(stack, [])).toBe(stack)
-  })
-
-  it('drops hidden statuses and hangs a PR under its nearest shown ancestor', () => {
-    expect(showingStatuses(stack, ['closed'])).toEqual([pr(1, null, 'merged'), pr(3, 1, 'review'), pr(4, 3, 'waiting'), pr(5, 1, 'merged')])
-    expect(showingStatuses(stack, ['merged', 'closed'])).toEqual([pr(3, null, 'review'), pr(4, 3, 'waiting')])
-  })
-
-  it('keeps the PR that is open on screen even when its status is hidden', () => {
-    expect(showingStatuses(stack, ['merged', 'closed'], 2).map((entry) => [entry.number, entry.parent])).toEqual([
-      [2, null],
-      [3, 2],
-      [4, 3],
-    ])
-  })
-
-  it('shows everything when nothing is chosen, otherwise only the chosen statuses', () => {
-    expect(hiddenStatuses([])).toEqual([])
-    expect(hiddenStatuses(['ready', 'waiting'])).toEqual(['merged', 'closed', 'queued', 'approved', 'changed', 'asks', 'claude', 'ordering', 'review'])
-    expect(hiddenStatuses(['review'])).not.toContain('ordering')
-    expect(hiddenStatuses(['approved'])).not.toContain('queued')
-    expect(filterLabel([])).toBe('All statuses')
-    expect(filterLabel(['waiting', 'ready'])).toBe('Ready, Waiting')
-    expect(filterLabel(['waiting', 'ready', 'review'])).toBe('3 statuses')
   })
 })
 

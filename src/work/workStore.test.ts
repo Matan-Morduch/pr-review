@@ -79,7 +79,7 @@ describe('work store, with a scratch data folder', () => {
   })
 
   it('never touches the files that were already in the data folder', () => {
-    expect(readdirSync(dataDir).sort()).toEqual(['anchor-g__mono__1.review.json', 'config.json', 'work'])
+    expect(readdirSync(dataDir).sort()).toEqual(['alert-channels.json', 'anchor-g__mono__1.review.json', 'config.json', 'work'])
   })
 })
 

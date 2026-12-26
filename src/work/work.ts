@@ -332,11 +332,6 @@ export const cleanLink = (raw: unknown): string | null => {
   }
 }
 
-export const startLinks = (added: readonly string[], typed: string, notes: string): string[] => {
-  const found = [...typed.split(/\s+/), ...(notes.match(/https?:\/\/[^\s<>()]+/g) ?? [])].map(cleanLink).filter((url): url is string => url !== null)
-  return [...new Set([...added, ...found])]
-}
-
 export const IDEA_OPENING = 'Here is my idea (in the notes above). Help me think it through: what do you see in the code, what should stay, what would you change, what is still open?'
 
 export const firstStep = (kind: WorkKind, { canvas, team, now }: { canvas: boolean; team: boolean; now: boolean }): { step: StepName } & Record<string, unknown> => {
@@ -701,9 +696,9 @@ export interface AlertEntry {
   title: string
   source: 'sentry' | 'aquaman' | 'person' | 'other'
   handled: boolean
+  // From a channel you watch for escalations. Set when the list is shown, never saved.
+  escalation?: boolean
 }
-
-export const ALERT_CHANNELS = ['#production', '#rnd-escalations']
 
 export const parseAlerts = (answer: string): AlertEntry[] | null => {
   const parsed = parseJobResult(answer)
@@ -741,14 +736,8 @@ export const mergeAlerts = (previous: readonly AlertEntry[], fresh: readonly Ale
   return [...fresh, ...kept].sort((left, right) => right.at.localeCompare(left.at))
 }
 
-const CHANNEL_ORDER = ['#rnd-escalations', '#production']
-const channelRank = (channel: string) => {
-  const rank = CHANNEL_ORDER.indexOf(channel)
-  return rank < 0 ? CHANNEL_ORDER.length : rank
-}
-
-export const orderAlerts = <T extends Pick<AlertEntry, 'channel' | 'at'>>(alerts: readonly T[]): T[] =>
-  [...alerts].sort((left, right) => channelRank(left.channel) - channelRank(right.channel) || right.at.localeCompare(left.at))
+export const orderAlerts = <T extends Pick<AlertEntry, 'escalation' | 'at'>>(alerts: readonly T[]): T[] =>
+  [...alerts].sort((left, right) => Number(right.escalation === true) - Number(left.escalation === true) || right.at.localeCompare(left.at))
 
 export const visibleAlerts = (alerts: readonly AlertEntry[], removed: readonly string[]): AlertEntry[] => {
   const hidden = new Set(removed)

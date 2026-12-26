@@ -1,0 +1,2 @@
+.sent-rules summary { cursor: pointer; }
+.sent-rules pre { margin: var(--sp-8) 0 0; max-height: 360px; max-width: min(560px, 60vw); overflow: auto; padding: var(--sp-8); border-radius: var(--r-small); background: var(--bg); font-family: var(--mono); font-size: var(--text-small); white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; }
