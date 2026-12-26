@@ -5,7 +5,8 @@ const NOISE = [
   /\s*\[[A-Z][A-Z0-9]*-\d+\]$/i,
   /\s*\(\d+[a-z]?\s*(?:\/|of)\s*\d+\)$/i,
 ]
-const SLICE = /^([SF]\d+[a-z]?)(?:\s*[—–:.-]+\s*|\s+)(?=\S)/
+// "S3 bucket" is the storage of AWS, not a part.
+const SLICE = /^(?!S3 buckets?\b)([SF]\d+[a-z]?)(?:\s*[—–:.-]+\s*|\s+)(?=\S)/
 
 const withoutNoise = (title: string): string => {
   const next = NOISE.reduce((text, noise) => text.replace(noise, ''), title)
@@ -34,5 +35,5 @@ export const prTitleParts = (title: string): PrTitleParts => {
 // The name of a pull request in a list. Show the full title as the tooltip.
 export const shortPrTitle = (title: string, { slice = true }: { slice?: boolean } = {}): string => {
   const parts = prTitleParts(title)
-  return slice && parts.slice !== '' ? `${parts.slice} ${parts.text}` : parts.text
+  return slice && parts.slice !== '' ? `${sliceWord(parts.slice)} ${parts.text}` : parts.text
 }

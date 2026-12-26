@@ -19,7 +19,7 @@ describe('a PR title in a list', () => {
     'Show 3 of 4 columns',
   ])('keeps the words that are not noise: %s', (title) => expect(shortPrTitle(title)).toBe(title))
   it('says the slice once', () => {
-    expect(shortPrTitle('S4 feat(go): [ANCR-1] S4 — email the client (4 of 7)')).toBe('S4 email the client')
+    expect(shortPrTitle('S4 feat(go): [ANCR-1] S4 — email the client (4 of 7)')).toBe('Part 4 email the client')
     expect(shortPrTitle('feat(go): [ANCR-1] S4 — email the client', { slice: false })).toBe('email the client')
   })
   it('never ends up empty', () => {
