@@ -22,12 +22,12 @@ await tick('jobs')
 
 await scene('The header says what runs by itself and what asks', async () => {
   await go('/?at=settings&section=projects')
-  await page.getByRole('button', { name: 'Autopilot of ANCR-5737: 3 by itself, 8 ask' }).waitFor()
+  await page.getByRole('button', { name: 'Autopilot of ANCR-5737: 4 by itself, 8 ask' }).waitFor()
 })
 
 await scene('The switch, and what it lets Autopilot do', async () => {
   await page.getByRole('button', { name: /^Autopilot of ANCR-5737:/ }).click()
-  await see('3 by itself, 8 ask', table)
+  await see('4 by itself, 8 ask', table)
   if ((await table.getByRole('switch').getAttribute('aria-checked')) !== 'true') throw new Error('The switch is off')
 })
 
@@ -53,7 +53,7 @@ await scene('Promote draft fix PRs; a preview says what that starts', async () =
 
 await scene('Save does exactly that', async () => {
   await table.getByRole('button', { name: 'Save', exact: true }).click()
-  await see('4 by itself, 7 ask', table)
+  await see('5 by itself, 7 ask', table)
   await until('the fix PR', async () => (await jobs('fix')).some((job) => job.state === 'done' && job.by === 'app'))
 })
 
