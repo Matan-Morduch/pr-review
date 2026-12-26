@@ -84,7 +84,7 @@ export const viewOfPr = (pr: HubPr, facts: PrFacts, stage: ChildStage): PrView =
       case 'changed':
         return { who: 'you', urgency: 0, tone: 'you', statusText: 'Changed since approval', detail: pr.detail, filter: 'you', verb: 'review what changed in', action: open(pr, 'Review changes') }
       case 'ordering':
-        return { who: 'app', urgency: 2, tone: 'moving', statusText: 'Claude prepares the review', detail: 'Claude prepares the review', filter: 'claude', verb: 'order', action: null }
+        return { who: 'app', urgency: 2, tone: 'moving', statusText: 'Claude prepares the review', detail: 'Claude prepares the review', filter: 'claude', verb: 'prepare the review of', action: null }
       case 'approved':
         return { who: 'you', urgency: 1, tone: 'you', statusText: 'Approved', detail: 'approved, not in the merge queue', filter: 'you', verb: 'merge', action: open(pr, 'Merge when ready') }
       case 'review':
