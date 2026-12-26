@@ -51,7 +51,8 @@ await scene('Send review goes ahead when the only uncommitted changes are what i
 
 await scene('Changes somebody else made hold the review, and the bar says why and offers Send anyway', async () => {
   await bar.getByText('Claude is working').waitFor({ state: 'hidden', timeout: 20_000 })
-  await bar.getByText('Replies to read').first().waitFor({ timeout: 20_000 })
+  await openMore()
+  await more.getByText('Replies to read').first().waitFor({ timeout: 20_000 })
   await page.locator('.section-row').first().click()
   await page.locator('.diff-row.diff-add').first().hover()
   await page.keyboard.press('c')
