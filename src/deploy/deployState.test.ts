@@ -56,9 +56,9 @@ describe('the stored deploy state', () => {
   it('accepts a machine name and an absolute path, and nothing a shell could misread', () => {
     expect(settingsFrom({ machine: ' Mac mini ', path: '/Users/me/anchor-deployment/' })).toEqual({ machine: 'Mac mini', path: '/Users/me/anchor-deployment' })
     expect(settingsFrom({ machine: '', path: '/x' })).toEqual({ problem: 'Give the name of a machine from Settings › Connections' })
-    expect(settingsFrom({ machine: 'MacBook', path: 'relative/path' })).toEqual({ problem: 'The path must be absolute, like /Users/you/anchor-deployment' })
-    expect(settingsFrom({ machine: 'MacBook', path: '/a/../b' })).toEqual({ problem: 'The path must be absolute, like /Users/you/anchor-deployment' })
-    expect(settingsFrom({ machine: 'MacBook', path: '/a/$(rm)' })).toEqual({ problem: 'The path must be absolute, like /Users/you/anchor-deployment' })
+    expect(settingsFrom({ machine: 'MacBook', path: 'relative/path' })).toEqual({ problem: 'Type the whole path of the folder, like /Users/you/anchor-deployment' })
+    expect(settingsFrom({ machine: 'MacBook', path: '/a/../b' })).toEqual({ problem: 'Type the whole path of the folder, like /Users/you/anchor-deployment' })
+    expect(settingsFrom({ machine: 'MacBook', path: '/a/$(rm)' })).toEqual({ problem: 'Type the whole path of the folder, like /Users/you/anchor-deployment' })
   })
 })
 
@@ -138,8 +138,8 @@ describe('the chip on a project or PR page', () => {
   }
 
   it('a PR waiting in the list says so', () => {
-    expect(chipForPr(view, REPO, 15434, now)).toEqual({ kind: 'waiting', text: 'Waiting for prod deploy' })
-    expect(chipForPr(view, REPO, 7, now)).toEqual({ kind: 'waiting', text: 'Waiting for prod deploy' })
+    expect(chipForPr(view, REPO, 15434, now)).toEqual({ kind: 'waiting', text: 'Not in production yet' })
+    expect(chipForPr(view, REPO, 7, now)).toEqual({ kind: 'waiting', text: 'Not in production yet' })
   })
 
   it('a PR proved in production says since when', () => {
@@ -152,7 +152,7 @@ describe('the chip on a project or PR page', () => {
   })
 
   it('a project waits while any of its commits waits, and counts them', () => {
-    expect(chipForProject(view, 'ANCR-9722', now)).toEqual({ kind: 'waiting', text: 'Waiting for prod deploy · 2 commits' })
+    expect(chipForProject(view, 'ANCR-9722', now)).toEqual({ kind: 'waiting', text: 'Not in production yet · 2 commits' })
   })
 
   it('a project with nothing waiting shows its last deploy of the last three days', () => {
@@ -197,9 +197,9 @@ describe('a deploy request', () => {
 
   it('needs the word deploy typed, and the commits you saw', () => {
     expect(deployRequestFrom(ok)).toEqual({ message: 'deploy anchor to production', force: false, commits: ['abcdef123456'] })
-    expect(deployRequestFrom({ ...ok, confirm: 'Deploy ' })).toEqual({ problem: 'Type deploy to confirm' })
-    expect(deployRequestFrom({ ...ok, commits: [] })).toEqual({ problem: 'There is no list of commits to deploy' })
-    expect(deployRequestFrom({ ...ok, commits: ['nope'] })).toEqual({ problem: 'There is no list of commits to deploy' })
+    expect(deployRequestFrom({ ...ok, confirm: 'Deploy ' })).toEqual({ problem: 'Type the word deploy to confirm' })
+    expect(deployRequestFrom({ ...ok, commits: [] })).toEqual({ problem: 'There is no list of commits to deploy. Press Refresh first.' })
+    expect(deployRequestFrom({ ...ok, commits: ['nope'] })).toEqual({ problem: 'There is no list of commits to deploy. Press Refresh first.' })
   })
 
   it('takes the usual message when none is given, and refuses one lifecycle could read as an option', () => {

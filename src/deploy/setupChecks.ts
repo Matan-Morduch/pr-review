@@ -49,26 +49,26 @@ const check = (id: string, name: string, ok: boolean, fix: string): SetupCheck =
 
 export const setupChecks = (facts: SetupFacts, machine: string, dir: string): SetupCheck[] => {
   const machineWide = [
-    check('mono', 'mono is next to it', facts.mono, `Clone anchor-g/mono to ${parentOf(dir)}/mono on ${machine}. The app reads it to see what is in production.`),
-    check('login', 'The login shell starts', facts.login, `zsh -l fails on ${machine}. Fix ~/.zshrc there so it starts without errors.`),
+    check('mono', 'The mono folder is next to it', facts.mono, `Clone anchor-g/mono to ${parentOf(dir)}/mono on ${machine}. The app reads it to see what is in production.`),
+    check('login', 'A terminal starts there without errors', facts.login, `~/.zshrc on ${machine} gives an error. Run zsh -l there to see it, and fix it.`),
     check('yarn', 'yarn is installed', facts.yarn, `Install yarn on ${machine}: npm install -g yarn`),
     check('slack', 'Slack token is set', facts.slack, `Add export SLACK_REPORTER_TOKEN=… to ~/.zshrc on ${machine}. Ask your team for the token. A deploy posts to #production-updates with it.`),
-    check('github', 'GitHub login works', facts.gh.ok, `${facts.gh.reason ?? 'gh fails.'} Run gh auth login on ${machine}, or set GH_TOKEN in ~/.zshrc there.`),
+    check('github', 'GitHub login works', facts.gh.ok, `${facts.gh.reason ?? 'GitHub login does not work.'} Run gh auth login on ${machine}, or set GH_TOKEN in ~/.zshrc there.`),
   ]
-  if (!facts.checkout) return [check('folder', 'anchor-deployment is there', false, `There is no git checkout in ${dir} on ${machine}. Press Clone it, or type the right folder.`), ...machineWide]
+  if (!facts.checkout) return [check('folder', 'anchor-deployment is there', false, `${dir} on ${machine} is not a copy of a repository. Press Clone it, or type the right folder.`), ...machineWide]
   const changed = facts.changed ?? []
   return [
     check('folder', 'anchor-deployment is there', true, ''),
-    check('branch', 'It is on branch production', facts.branch === 'production', `It is on ${facts.branch ?? 'no branch'}. Run: git -C ${dir} checkout production`),
-    check('clean', 'No changes that are not committed', facts.changed !== null && changed.length === 0, facts.changed === null ? `git status fails in ${dir}.` : `Commit or undo these changes in ${dir}: ${changed.slice(0, 5).join(', ')}`),
+    check('branch', 'It is on the branch production', facts.branch === 'production', `It is on ${facts.branch ?? 'no branch'}. Run: git -C ${dir} checkout production`),
+    check('clean', 'Nobody left changes in it', facts.changed !== null && changed.length === 0, facts.changed === null ? `git status fails in ${dir}.` : `Commit or undo these changes in ${dir}: ${changed.slice(0, 5).join(', ')}`),
     check('fetch', 'It can read GitHub', facts.fetched, `git fetch fails in ${dir}. Check that ${machine} can reach GitHub with git.`),
     check(
       'ahead',
-      'No commits that are only here',
+      'It has no commits that are not on GitHub',
       facts.ahead === 0,
-      facts.ahead === null ? 'origin/production could not be read.' : `${facts.ahead} commits in ${dir} are not on origin/production, and a deploy would push them. Push them or remove them first.`,
+      facts.ahead === null ? 'The branch production could not be read from GitHub. Press Check to try again.' : `${facts.ahead} commits in ${dir} are not on GitHub, and a deploy would push them. Push them or remove them first.`,
     ),
-    check('lifecycle', 'It has the lifecycle script', facts.lifecycle, `package.json in ${dir} has no lifecycle script. Is this the anchor-deployment repository?`),
+    check('lifecycle', 'It can run a deploy', facts.lifecycle, `The deploy command (lifecycle) is not in ${dir}/package.json. Is this the anchor-deployment folder?`),
     check('installed', 'Its packages are installed', facts.installed, `Run: cd ${dir} && yarn install`),
     ...machineWide,
   ]

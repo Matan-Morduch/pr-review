@@ -87,9 +87,9 @@ const Repo = ({ machine, path, setPath }: { machine: string; path: string; setPa
       )}
       {look && look.folders.length === 0 && (
         <div className="sf-deploy-setup-line">
-          <span>Not on {machine} yet.</span>
+          <span>It is not on {machine} yet.</span>
           {look.cloneTo ? (
-            <Btn onClick={clone} busyText="Cloning…" title={`Clones ${DEPLOYMENT_REPO} on branch production`}>
+            <Btn onClick={clone} busyText="Cloning…" title={`Copies ${DEPLOYMENT_REPO} from GitHub to this machine`}>
               Clone it
             </Btn>
           ) : (
@@ -111,7 +111,9 @@ const Checks = ({ checks }: { checks: SetupCheck[] }) => (
       <li key={one.id}>
         <Mark tone={one.ok ? 'done' : 'stopped'} words={one.ok ? 'ok' : 'missing'} />
         <div>
-          <span>{one.name}</span>
+          <span>
+            {one.name} <span className="sf-muted">· {one.ok ? 'yes' : 'not yet'}</span>
+          </span>
           {!one.ok && <p className="sf-deploy-setup-fix">{one.fix}</p>}
         </div>
       </li>
@@ -167,17 +169,17 @@ export const DeploySetup = ({ view, done }: { view: DeployView; done: () => Prom
           </select>
         </li>
         <li className="sf-card">
-          <h2>2. Get the anchor-deployment repo</h2>
+          <h2>2. Get the anchor-deployment folder</h2>
           {draft.machine ? <Repo key={draft.machine} machine={draft.machine} path={draft.path} setPath={setPath} /> : <p className="sf-muted">Choose a machine first.</p>}
         </li>
         <li className="sf-card">
           <h2>3. Check that it can deploy</h2>
-          <p className="sf-muted sf-small">GitHub login, production branch, mono next to it. It changes nothing.</p>
+          <p className="sf-muted sf-small">Looks at the GitHub login, the Slack token, the branch and the mono folder. It changes nothing.</p>
           <div className="sf-deploy-setup-line">
             <Btn look="primary" onClick={check} disabled={!draft.machine || !draft.path.trim() || view.running !== null} busyText="Checking…">
               Check
             </Btn>
-            {view.running && <span className="sf-muted">Wait until the dry run or deploy has ended.</span>}
+            {view.running && <span className="sf-muted">Something runs there now. Wait until it is done.</span>}
           </div>
           {checks && <Checks checks={checks} />}
         </li>

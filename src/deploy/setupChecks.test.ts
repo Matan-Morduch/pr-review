@@ -57,13 +57,13 @@ describe('the check of a deploy folder', () => {
     expect(failing({ branch: 'main' })).toEqual([
       {
         id: 'branch',
-        name: 'It is on branch production',
+        name: 'It is on the branch production',
         ok: false,
         fix: 'It is on main. Run: git -C /home/me/Projects/anchor-deployment checkout production',
       },
     ])
     expect(failing({ changed: ['values.yaml'] })[0].fix).toBe('Commit or undo these changes in /home/me/Projects/anchor-deployment: values.yaml')
-    expect(failing({ ahead: 2 })[0].fix).toContain('2 commits in /home/me/Projects/anchor-deployment are not on origin/production')
+    expect(failing({ ahead: 2 })[0].fix).toContain('2 commits in /home/me/Projects/anchor-deployment are not on GitHub')
     expect(failing({ mono: false })[0].fix).toBe('Clone anchor-g/mono to /home/me/Projects/mono on dev-vm. The app reads it to see what is in production.')
     expect(failing({ installed: false })[0].fix).toBe('Run: cd /home/me/Projects/anchor-deployment && yarn install')
     expect(failing({ slack: false })[0].fix).toContain('SLACK_REPORTER_TOKEN')
@@ -81,7 +81,7 @@ describe('the check of a deploy folder', () => {
   it('skips the folder checks when there is no checkout, but still checks the machine', () => {
     const checks = setupChecks({ ...good, checkout: false, branch: null, changed: null, ahead: null }, 'dev-vm', '/home/me/anchor-deployment')
     expect(checks.map((one) => one.id)).toEqual(['folder', 'mono', 'login', 'yarn', 'slack', 'github'])
-    expect(checks[0].fix).toBe('There is no git checkout in /home/me/anchor-deployment on dev-vm. Press Clone it, or type the right folder.')
+    expect(checks[0].fix).toBe('/home/me/anchor-deployment on dev-vm is not a copy of a repository. Press Clone it, or type the right folder.')
     expect(allPass(checks)).toBe(false)
   })
 
