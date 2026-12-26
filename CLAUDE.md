@@ -73,6 +73,7 @@ A project is the parent ticket; a sub-ticket never looks like a project. A ticke
    - the project the Inbox is filtered on (URL, `in=`)
    - a preview dev test: its list, removed and added lines, Not a bug marks and fixes (server, `data/preview-tests.json`); the half-written Also test… text (`pr-review.drafts`)
    - the machines whose Claude sessions are unfolded on Activity → Machines (`pr-review.machine-sessions-open`)
+   - the flows opened on Settings › How to use (`pr-review.how-to-use-open`)
    - the message of the deploy sheet (`pr-review.deploy-message`); the typed confirmation and `--force` are never kept, on purpose
    - the machine and folder chosen in the Deploy setup until its check passes (`pr-review.deploy-setup`); the setup itself (server, `data/deploy.json`)
    - the sidebar of the places hidden or shown (`pr-review.side-hidden`), its width (`pr-review.width.side`), the projects opened or closed in it, unfolded merged PRs and Show all (`pr-review.side-projects`; `pr-review.pinned-open` is read once), its filter (`pr-review.side-filter` in `sessionStorage`); filters, notes and half-written texts of an item page (`pr-review.item-view`)
