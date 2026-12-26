@@ -5,13 +5,14 @@ import { keyPressed } from '../lib/settings'
 import type { KeyPress } from '../lib/shortcuts'
 import { formatDuration, useElapsed } from '../lib/duration'
 import { timeAgo } from '../lib/time'
-import type { Explain } from '../review/useExplain'
-import { Empty } from '../factory/ui/kit'
+import type { Walkthrough } from '../review/useWalkthrough'
+import { linkToOpen, PLUGIN_TEXT, type WalkthroughKind } from '../review/walkthroughKind'
+import { Empty, Segmented } from '../factory/ui/kit'
 import { ActionButton } from './ActionButton'
 
 interface Props {
   data: PrData
-  explain: Explain
+  walkthrough: Walkthrough
   worktreePath: () => Promise<string>
   focus: boolean
   onToggleFocus: () => void
@@ -29,8 +30,26 @@ const isKeyPress = (value: unknown): value is KeyPress => {
   )
 }
 
-export const ExplainTab = ({ data, explain, worktreePath, focus, onToggleFocus }: Props) => {
+const NAME: Record<WalkthroughKind, string> = { code: 'From the code', tests: 'From the tests' }
+const ABOUT: Record<WalkthroughKind, { question: string; body: string; working: string }> = {
+  code: {
+    question: 'How does this change work?',
+    body: 'Claude explains the change on one page: background, diagrams, a tour of the code and a short quiz. Best for code you do not know.',
+    working: 'Claude is writing the walkthrough page',
+  },
+  tests: {
+    question: 'What does it change for users, and what does no test show?',
+    body: 'Claude reads the tests and writes one page: before and after, what ships switched off, what the description says checked against the tests, and the changes no test covers. Best for deciding where to look hard.',
+    working: 'Claude is reading the tests and writing the page',
+  },
+}
+
+export const ExplainTab = ({ data, walkthrough, worktreePath, focus, onToggleFocus }: Props) => {
+  const { kind, shown: explain, plugin } = walkthrough
   const { view, run, running, starting, error, failure, ref } = explain
+  const lacking = kind === 'tests' && plugin && plugin.state !== 'ready' ? PLUGIN_TEXT[plugin.state] : null
+  const unknown = kind === 'tests' && plugin === null
+  const repo = `${data.ref.owner}/${data.ref.repo}`
   const elapsed = useElapsed(running ? (run?.startedAt ?? null) : null)
   const page = view?.page ?? null
   const stale = page !== null && page.headSha !== data.pr.headSha
@@ -47,7 +66,10 @@ export const ExplainTab = ({ data, explain, worktreePath, focus, onToggleFocus }
     }
     const onMessage = (event: MessageEvent) => {
       if (event.source !== frame.current?.contentWindow) return
-      const press = (event.data as { prReviewKey?: unknown } | null)?.prReviewKey
+      const said = event.data as { prReviewKey?: unknown; prReviewLink?: unknown } | null
+      const link = linkToOpen(said?.prReviewLink, repo)
+      if (link) window.open(link, '_blank', 'noopener')
+      const press = said?.prReviewKey
       if (isKeyPress(press) && wantsToggle(press)) onToggleFocus()
     }
     window.addEventListener('keydown', onKey)
@@ -56,13 +78,18 @@ export const ExplainTab = ({ data, explain, worktreePath, focus, onToggleFocus }
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('message', onMessage)
     }
-  }, [hasPage, focus, onToggleFocus])
+  }, [hasPage, focus, onToggleFocus, repo])
   const latestTool = running ? run?.events.filter((event) => event.t === 'tool').slice(-1)[0]?.text : undefined
 
   return (
     <div className="explain">
       <header className="explain-head">
-        <strong>Walkthrough page</strong>
+        <Segmented
+          label="Walkthrough"
+          choices={(['code', 'tests'] as const).map((value) => ({ value, label: value !== kind && walkthrough.newsOf(value) === 'ready' ? `${NAME[value]} · ready` : NAME[value] }))}
+          value={kind}
+          onChange={walkthrough.choose}
+        />
         {page && (
           <span className={stale ? 'hub-text-changed' : 'muted'}>
             Generated {timeAgo(page.generatedAt)} at {page.headSha.slice(0, 7)}
@@ -75,31 +102,36 @@ export const ExplainTab = ({ data, explain, worktreePath, focus, onToggleFocus }
             Stop
           </button>
         ) : (
-          <ActionButton className="btn" onClick={() => explain.generate(worktreePath)} disabled={starting || view === null}>
-            {starting ? 'Starting…' : page ? 'Generate again' : 'Generate'}
+          <ActionButton key={kind} className="btn" onClick={() => explain.generate(worktreePath, lacking !== null).then(() => (kind === 'tests' ? walkthrough.lookAgain() : undefined))} disabled={starting || view === null || unknown}>
+            {starting ? (lacking?.busy ?? 'Starting…') : (lacking?.button ?? (page ? 'Generate again' : 'Generate'))}
           </ActionButton>
         )}
       </header>
+      {unknown && walkthrough.pluginError && (
+        <div className="banner banner-error">
+          The machine of this pull request did not answer: {walkthrough.pluginError}{' '}
+          <ActionButton className="btn" onClick={walkthrough.lookAgain}>
+            Try again
+          </ActionButton>
+        </div>
+      )}
       {error && <div className="banner banner-error">{error}</div>}
       {failure && <div className="banner banner-error">The last run failed: {failure}</div>}
       {running && (
         <div className="review-status review-status-working">
           <div className="review-status-title">
             <span className="spinner" />
-            Claude is writing the walkthrough page · {formatDuration(elapsed)}
+            {ABOUT[kind].working} · {formatDuration(elapsed)}
           </div>
           <div className="muted review-status-tool" title={latestTool}>{latestTool ? plainTool(latestTool) : 'This usually takes several minutes. You can leave this page; it keeps going.'}</div>
         </div>
       )}
       {view && !page && !running && (
         <div className="sf">
-          <Empty title="No walkthrough page yet.">
-            Generate runs the explain-diff skill on this PR's machine and shows the page here: background, intuition with diagrams, a
-          code walkthrough and a five-question quiz.
-          </Empty>
+          <Empty title={lacking && plugin ? lacking.title(plugin.machine) : ABOUT[kind].question}>{lacking?.body ?? ABOUT[kind].body}</Empty>
         </div>
       )}
-      {page && ref && <iframe ref={frame} key={page.generatedAt} className="explain-frame" title="Explanation of this PR" sandbox="allow-scripts" src={explainPageUrl(ref, page.generatedAt)} />}
+      {page && ref && <iframe ref={frame} key={`${kind} ${page.generatedAt}`} className="explain-frame" title="Explanation of this PR" sandbox="allow-scripts" src={explainPageUrl(ref, kind, page.generatedAt)} />}
     </div>
   )
 }

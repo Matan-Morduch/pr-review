@@ -3,6 +3,9 @@ import { attachPr } from './attachedPrs.ts'
 import { costsRoute } from './costs.ts'
 import { events, eventsRoute } from './events.ts'
 import { placeNewLines } from './placeOrder.ts'
+import { prepareWith } from './prepareNext.ts'
+import { prepareReview } from './prepareReview.ts'
+import { pickSession } from '../src/review/sessionPick.ts'
 import { placeLandedCommits } from './landedCommits.ts'
 import { isPaused, limitToday, noteRun } from './autopilot.ts'
 import { mayPlace, withOrderUndone } from '../src/review/orderUndo.ts'
@@ -24,7 +27,7 @@ import { changePlanReview } from './planReview.ts'
 import { inboxRoute, loadOpenPrs } from './inbox.ts'
 import { actingAs } from './actor.ts'
 import { notifications } from './notifications.ts'
-import { settingsRoute } from './settings.ts'
+import { loadSettings, settingsRoute } from './settings.ts'
 import { deployRoute } from './deploy.ts'
 import { missedTimers } from '../src/factory/watchdog.ts'
 import { activityRoute } from './activity.ts'
@@ -45,7 +48,7 @@ import { createPrGithub, keyOfPr, refOfKey } from './prGithub.ts'
 import { giveStepDeps, judgeSteps, reviewStepsRoute } from './reviewSteps.ts'
 import { keepSentRules, orderRulesRoute, skillForOrder, typesFirstText } from './orderRules.ts'
 import { orderTryRoute } from './orderTry.ts'
-import { afterPreReviewRun, isPreReviewFollowUp, preReviewRoute } from './preReview.ts'
+import { afterPreReviewRun, isPreReviewFollowUp, preReviewFacts, preReviewRoute } from './preReview.ts'
 import { foldAuditRoute } from './foldAudit.ts'
 import { afterRule, isRuleFollowUp, ruleProposalsRoute } from './ruleProposals.ts'
 import { reviewNumbersRoute, withReviewNumbers } from './reviewNumbers.ts'
@@ -60,6 +63,8 @@ import { loadFavorites, saveFavorites } from './favorites.ts'
 import { loadNames, saveNames } from './names.ts'
 import { loadTypeIndex } from './typeindex.ts'
 import { afterExplain, EXPLAIN_PAGE_HEADERS, explainKey, isExplainFollowUp, loadExplain, readExplainPage, runExplain, stopExplain } from './explain.ts'
+import { loadEvidencePlugin } from './testEvidence.ts'
+import { walkthroughKind } from '../src/review/walkthroughKind.ts'
 import { IMPROVE_KEY, loadImprove, markImproveNotes, resetImprove, runImprove, stopImprove } from './improve.ts'
 import { DATA_DIR, forgetGithubToken, githubToken, HttpError, readJson, writeJson } from './store.ts'
 import { createWorktree, listTargets, readTranscript, restoreCheckout, syncSkill, vmStatus, worktreeState } from './vm.ts'
@@ -375,6 +380,8 @@ const requireRef = (url: URL): PrRef => {
   return ref
 }
 
+const kindOf = (url: URL) => walkthroughKind(url.searchParams.get('kind'))
+
 const loadPrGithub = async (ref: PrRef) => {
   const base = `/repos/${ref.owner}/${ref.repo}/pulls/${ref.number}`
   const [pr, files, seen] = await Promise.all([github<GithubPr>(base), fetchAll<GithubFile>(`${base}/files`), loadPrChecks(ref)])
@@ -619,6 +626,28 @@ const placeFor = (ref: PrRef) =>
     recordOrder: upsertOrderEntry,
   })
 
+const prepareFor = (ref: PrRef, sha: string, stackedBranches: string[]) =>
+  prepareReview(sha, {
+    reviewFile: reviewFile(ref),
+    label: formatPrRef(ref),
+    isBusy: () => currentRun(keyOf(ref))?.status === 'running',
+    serialized,
+    loadPr: async () => {
+      const loaded = await loadPr(ref)
+      return { ...loaded.pr, files: loaded.files, viewed: loaded.viewed }
+    },
+    orderedShas: async () => (await readOrderLog()).flatMap((entry) => (entry.pr === formatPrRef(ref) && typeof entry.headSha === 'string' ? [entry.headSha] : [])),
+    pick: async (branch) => pickSession(await listTargets(`${ref.owner}/${ref.repo}`, branch, hostOfPr(ref))),
+    startSession: async (branch) => (await startPrSession(ref, { branch }, sessionDeps(forkPrFromLead))).target,
+    pinMachine: () => pinPrMachine(ref),
+    typesFirst: async () => (await loadSettings()).values.typesFirst,
+    readSkill: async (typesFirst) => ({ text: await readSkill(), typesFirst: typesFirst ? await typesFirstText() : null }),
+    stackedBranches: async () => stackedBranches,
+    startRun: (request) => startOrderRun(ref, request, null),
+    recordOrder: upsertOrderEntry,
+  })
+prepareWith({ prepare: prepareFor, gates: preReviewFacts })
+
 // Commits that land while the page is closed. The hub already knows every head, so this asks GitHub nothing by itself.
 const FIRST_WAIT_S = 30 * 60
 const landed = () =>
@@ -848,11 +877,12 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/names' && req.method === 'GET') return loadNames()
   if (url.pathname === '/names' && req.method === 'PUT') return saveNames(await requireJson(req))
   if (url.pathname === '/hub/projects' && req.method === 'DELETE') return removeProject(url.searchParams.get('ticket'))
-  if (url.pathname === '/explain' && req.method === 'GET') return loadExplain(requireRef(url))
-  if (url.pathname === '/explain/run' && req.method === 'POST') return runExplain(requireRef(url), await requireJson(req))
+  if (url.pathname === '/explain' && req.method === 'GET') return loadExplain(requireRef(url), kindOf(url))
+  if (url.pathname === '/explain/plugin' && req.method === 'GET') return remote(loadEvidencePlugin(requireRef(url)))
+  if (url.pathname === '/explain/run' && req.method === 'POST') return runExplain(requireRef(url), kindOf(url), await requireJson(req))
   if (url.pathname === '/explain/stop' && req.method === 'POST') {
     await requireJson(req)
-    return stopExplain(requireRef(url))
+    return stopExplain(requireRef(url), kindOf(url))
   }
   if (url.pathname === '/work' && req.method === 'GET') return listWork(url.searchParams.get('all') === '1')
   if (url.pathname === '/work/adopt-fix' && req.method === 'POST') return remote(adoptFixTicket(url.searchParams.get('id') ?? ''))
@@ -1075,11 +1105,11 @@ export const apiMiddleware = (req: IncomingMessage, res: ServerResponse) => {
   if ((url.pathname === '/explain/events' || url.pathname === '/explain/page') && req.method === 'GET') {
     const ref = parsePrRef(url.searchParams.get('ref') ?? '', DEFAULT_REPO)
     if (ref && url.pathname === '/explain/events') {
-      subscribe(explainKey(ref), res)
+      subscribe(explainKey(ref, kindOf(url)), res)
       return
     }
     if (ref) {
-      void readExplainPage(ref).then((html) => {
+      void readExplainPage(ref, kindOf(url)).then((html) => {
         res.writeHead(html === null ? 404 : 200, EXPLAIN_PAGE_HEADERS)
         res.end(html ?? '<!doctype html><title>Not generated</title>')
       })

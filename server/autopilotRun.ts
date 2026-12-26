@@ -3,6 +3,7 @@ import path from 'node:path'
 import { actingAs } from './actor.ts'
 import { automationState, onBugsPolled, pollProject, projectSwitch, setSwitch } from './automation.ts'
 import { startSlices } from './nextSlices.ts'
+import { prepareNow, preparesOf } from './prepareNext.ts'
 import { restackBusy, startStackUpdate } from './restack.ts'
 import { restackCandidates } from '../src/factory/restackWork.ts'
 import { slicesAsk, buildProjectOf } from '../src/factory/nextSlicesAsk.ts'
@@ -94,7 +95,7 @@ const restacks = async (project: string, policy: Policy): Promise<Candidate[]> =
   return restackCandidates(found, policy, { busy: restackBusy(found), tried })
 }
 
-const candidatesFor = async (project: string, policy: Policy): Promise<Candidate[]> => [...(await workCandidatesFor(project, policy)), ...(await slicesAsks(project, policy)), ...(await restacks(project, policy))]
+const candidatesFor = async (project: string, policy: Policy): Promise<Candidate[]> => [...(await workCandidatesFor(project, policy)), ...(await slicesAsks(project, policy)), ...(await restacks(project, policy)), ...(project === STANDALONE ? [] : await preparesOf(project, policy))]
 
 const workCandidatesFor = async (project: string, policy: Policy): Promise<Candidate[]> => {
   if (project === STANDALONE) return policy.on ? alertCandidates() : []
@@ -142,6 +143,11 @@ const doIt = async (candidate: Pick<Candidate, 'doing' | 'project' | 'action' | 
   if (doing.type === 'restack') {
     const started = await startStackUpdate(doing.ticket)
     await ran(`restack:${started.ref}`)
+    return
+  }
+  if (doing.type === 'prepare') {
+    const run = await prepareNow(doing)
+    if (run) await ran(run)
     return
   }
   if (doing.type === 'slices') {
