@@ -1,5 +1,6 @@
 import { registerTimer, timerStates } from './timers.ts'
 import { attachPr } from './attachedPrs.ts'
+import { costsRoute } from './costs.ts'
 import { events, eventsRoute } from './events.ts'
 import { placeNewLines } from './placeOrder.ts'
 import { placeLandedCommits } from './landedCommits.ts'
@@ -43,6 +44,7 @@ import { loadPrChecks } from './prChecks.ts'
 import { createPrGithub, keyOfPr, refOfKey } from './prGithub.ts'
 import { giveStepDeps, judgeSteps, reviewStepsRoute } from './reviewSteps.ts'
 import { keepSentRules, orderRulesRoute, skillForOrder, typesFirstText } from './orderRules.ts'
+import { orderTryRoute } from './orderTry.ts'
 import { afterPreReviewRun, isPreReviewFollowUp, preReviewRoute } from './preReview.ts'
 import { foldAuditRoute } from './foldAudit.ts'
 import { afterRule, isRuleFollowUp, ruleProposalsRoute } from './ruleProposals.ts'
@@ -711,6 +713,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/item/build' && req.method === 'POST') return remote(buildSlices(await requireJson(req)))
   if (url.pathname === '/item/plan-review' && req.method === 'POST') return remote(changePlanReview(await requireJson(req)))
   if (url.pathname === '/item/mark' && req.method === 'POST') return markItem(await requireJson(req))
+  if (url.pathname === '/costs') return costsRoute(req.method ?? 'GET')
   if (url.pathname === '/events/measures') return withReviewNumbers(await eventsRoute(req.method ?? 'GET', url, () => requireJson(req)))
   if (url.pathname === '/review-numbers') return reviewNumbersRoute(req.method ?? 'GET')
   if (url.pathname.startsWith('/events')) return eventsRoute(req.method ?? 'GET', url, () => requireJson(req))
@@ -727,6 +730,7 @@ const route = async (req: IncomingMessage): Promise<unknown> => {
   if (url.pathname === '/order-log' && req.method === 'GET') return { entries: await readOrderLog() }
   if (url.pathname === '/order-log' && req.method === 'PUT') return upsertOrderEntry(await requireJson(req))
   if (url.pathname === '/skill' && req.method === 'GET') return { text: await readSkill(), typesFirst: await typesFirstText(), reply: await readReplyRules() }
+  if (url.pathname === '/order-rules/try') return orderTryRoute(req.method ?? 'GET', () => requireJson(req))
   if (url.pathname === '/order-rules' || url.pathname.startsWith('/order-rules/')) return orderRulesRoute(req.method ?? 'GET', url, () => requireJson(req))
   if (url.pathname === '/merge-queue' && req.method === 'GET') return listMergeQueue()
   if (url.pathname === '/merge-queue' && req.method === 'POST') {

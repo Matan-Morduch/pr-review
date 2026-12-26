@@ -18,7 +18,7 @@ import { prTopic } from '../src/lib/topics.ts'
 import type { ReviewState, Section } from '../src/review/types.ts'
 
 export interface LoadedPr {
-  pr: { headSha: string; baseRef: string }
+  pr: { headSha: string; baseRef: string; title?: string; headRef?: string }
   files: { path: string; previousPath: string | null; status: string; patch: string | null }[]
   viewed?: Record<string, string[]>
 }

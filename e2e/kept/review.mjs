@@ -36,7 +36,7 @@ await scene('The request waits in the open review of that PR', async () => {
   await bar.getByText('1 request').waitFor()
   await button('Send review (1)', bar).waitFor()
 })
-await scene('Builder files can be marked viewed from a notice above the steps', async () => {
+await scene('Builder files can be marked viewed from the strip', async () => {
   changeWorld((world) => {
     const pr = world.prs.find((candidate) => candidate.number === 14737)
     pr.files.push({ path: 'services/billing/price_builder.go', status: 'added', patch: '@@ -0,0 +1,2 @@\n+package billing\n+type PriceBuilder struct{}', content: 'package billing\ntype PriceBuilder struct{}' })
@@ -49,8 +49,8 @@ await scene('Builder files can be marked viewed from a notice above the steps', 
   const pending = async () => (await api(`/pr?ref=${encodeURIComponent('anchor-g/mono#14737')}`)).skipPending.some((file) => file.path === 'services/billing/price_builder.go')
   for (let tries = 0; tries < 40 && !(await pending()); tries += 1) await page.waitForTimeout(250)
   await go('/?pr=14737')
+  await bar.getByRole('button', { name: /^\d+ more/ }).click()
   await see(/Builder files can skip review/)
-  await button('Show the files').click()
   await see('services/billing/price_builder.go')
   await button('Mark them viewed').click()
   await page.getByText(/Builder files can skip review/).waitFor({ state: 'hidden' })
