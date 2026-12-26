@@ -2,14 +2,14 @@ import { useState } from 'react'
 import type { Doing } from '../autopilotWork'
 import { sendTextOf } from '../sendText'
 import { TICKET_ID } from '../../hub/hub'
-import { call } from '../shell/api'
-import { Btn, Empty, Group, Label, Row, Sheet } from '../ui/kit'
+import { call, useResource } from '../shell/api'
+import { Btn, Group, Label, Row, Sheet } from '../ui/kit'
 import { clockText, lastedFor } from './activityView'
 import { PlaceLine } from '../ui/ProjectPath'
 import { usePlaces } from '../usePlaces'
-import { searchWith, tried, useNow } from './parts'
+import { searchWith, tried, Trouble, useNow } from './parts'
 
-export interface SendEntry {
+interface SendEntry {
   id: string
   project: string
   subject: string
@@ -46,7 +46,10 @@ const ReadSheet = ({ item, when, onClose, cancel }: { item: SendEntry; when: str
   )
 }
 
-export const SendView = ({ items, reload }: { items: SendEntry[]; reload: () => unknown }) => {
+// A section of Now, there only while something waits to go out.
+export const SendView = () => {
+  const { data, error, reload } = useResource<{ items: SendEntry[] }>('/send-queue', 30_000)
+  const items = data?.items ?? []
   const now = useNow(5000)
   const places = usePlaces()
   const waiting = items.filter((item) => item.state === 'waiting')
@@ -63,28 +66,29 @@ export const SendView = ({ items, reload }: { items: SendEntry[]; reload: () => 
   }
   return (
     <>
-      <Label>Waiting to send · you can still stop these</Label>
-      {waiting.length === 0 ? (
-        <Empty title="Nothing waits to go out">Messages to people and new tickets that Autopilot writes by itself wait here for 10 minutes first.</Empty>
-      ) : (
-        <Group lines label="Waiting to send">
-          {waiting.map((item) => (
-            <Row
-              key={item.id}
-              id={`send:${item.id}`}
-              tone="you"
-              title={item.title}
-              detail={<PlaceLine place={places.of(TICKET_ID.test(item.subject) ? item.subject : item.project, item.project)} title={item.title}>{`written ${clockText(item.queuedAt, now)} by Autopilot · ${when(item)}`}</PlaceLine>}
-              why={item.why}
-              actions={
-                <>
-                  <Btn onClick={() => keep(item.id)}>Read</Btn>
-                  <Btn onClick={() => cancel(item.id)}>Cancel</Btn>
-                </>
-              }
-            />
-          ))}
-        </Group>
+      <Trouble error={error} />
+      {waiting.length > 0 && (
+        <>
+          <Label>Waiting to send · {waiting.length} · you can still stop these</Label>
+          <Group lines label="Waiting to send">
+            {waiting.map((item) => (
+              <Row
+                key={item.id}
+                id={`send:${item.id}`}
+                tone="you"
+                title={item.title}
+                detail={<PlaceLine place={places.of(TICKET_ID.test(item.subject) ? item.subject : item.project, item.project)} title={item.title}>{`written ${clockText(item.queuedAt, now)} by Autopilot · ${when(item)}`}</PlaceLine>}
+                why={item.why}
+                actions={
+                  <>
+                    <Btn onClick={() => keep(item.id)}>Read</Btn>
+                    <Btn onClick={() => cancel(item.id)}>Cancel</Btn>
+                  </>
+                }
+              />
+            ))}
+          </Group>
+        </>
       )}
       {reading && <ReadSheet item={reading} when={when(reading)} onClose={() => keep(null)} cancel={() => cancel(reading.id).then((done) => done && keep(null))} />}
     </>

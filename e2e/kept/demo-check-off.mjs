@@ -39,7 +39,7 @@ await scene('Every PR merges: no check is asked for, the feature is at Close and
   if ((await next.getByText('check the whole feature').count()) !== 0) throw new Error('it still asks for the check')
 })
 await scene('The history says the setting and why Verify was skipped', async () => {
-  await go('/?at=activity&view=log&history=feature:ANCR-5737')
+  await go('/?at=activity&view=history&history=feature:ANCR-5737')
   const timeline = page.getByRole('list', { name: 'Timeline' })
   await see('Check the whole feature on demo: Off · Backend refactor, no behavior change', timeline)
   await see('Verify skipped: the demo check is Off', timeline)

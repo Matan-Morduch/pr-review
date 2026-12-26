@@ -8,17 +8,10 @@ import { PlaceLine } from '../ui/ProjectPath'
 import { usePlaces } from '../usePlaces'
 import { placeOfEvent } from './runNames'
 import { searchWith, tried, Trouble, useNow } from './parts'
-import { historyItemOf } from '../shell/routes'
-import { ItemHistory } from './ItemHistory'
 
 const SHOWN = 200
 
 export const LogView = () => {
-  const history = historyItemOf(window.location.search)
-  return history ? <ItemHistory key={history} id={history} /> : <WholeLog />
-}
-
-const WholeLog = () => {
   const now = useNow(30_000)
   const places = usePlaces()
   const { data, error, reload } = useResource<{ events: EventRow[] }>('/events?limit=1000', 10_000)
@@ -30,7 +23,7 @@ const WholeLog = () => {
   return (
     <>
       <div className="act-filter">
-        <Label>Log · every automatic write and where it wrote</Label>
+        <Label>What the app wrote, and where</Label>
         <div className="sf-right">
           <input
             type="search"

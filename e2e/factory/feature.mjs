@@ -60,7 +60,7 @@ await scene('Start makes one item page for the ticket', async () => {
 await scene('Understand runs by itself, read-only', async () => {
   await see('Next by itself: understand it', next)
   await next.getByRole('button', { name: 'Watch' }).waitFor()
-  await go(`/?at=activity&view=log&history=${encodeURIComponent(item)}`)
+  await go(`/?at=activity&view=history&history=${encodeURIComponent(item)}`)
   await page.getByLabel('Timeline').getByText(/Read the ticket/).waitFor()
   await go(`/?item=${encodeURIComponent(item)}`)
   const { workId } = (await api(`/item?id=${encodeURIComponent(item)}`)).item

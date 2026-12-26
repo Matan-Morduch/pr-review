@@ -134,6 +134,9 @@ export const boardOf = (rows: BoardRows, items: readonly WorkItemView[], places:
   return { needs, other, fresh, working: all.filter((line) => whoOf(line) === 'app'), waiting: all.filter((line) => whoOf(line) === 'others'), quiet: all.filter((line) => whoOf(line) === 'quiet') }
 }
 
+// An answer you wait for has a line of its own, which says who and since when. Its item is not told a second time.
+export const withoutWaited = <T extends Pick<WorkItemView, 'ticket' | 'next'>>(items: readonly T[], tickets: ReadonlySet<string>): T[] => items.filter((item) => !(item.next.who === 'others' && item.ticket !== null && tickets.has(item.ticket)))
+
 // The item a line speaks with: the one that has the next step of that list.
 export const speakerOf = (line: ItemGroupLine, who: 'app' | 'others' | null): WorkItemView => line.items.find((item) => item.next.who === who) ?? line.items[0]
 

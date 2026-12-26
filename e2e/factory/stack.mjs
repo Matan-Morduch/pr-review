@@ -53,7 +53,7 @@ await scene('It runs in the background; Activity shows it with its machine', asy
   await see(/dev-vm/, run)
 })
 await scene('Done: the timeline says so, and Next goes back to S3', async () => {
-  await go('/?at=activity&view=log&history=feature:ANCR-5737')
+  await go('/?at=activity&view=history&history=feature:ANCR-5737')
   await timeline.getByText('Stack updated · #14738, #14739 rebased and pushed').waitFor({ timeout: 30_000 })
   await go('/?item=feature:ANCR-5737')
   await row(14738).getByText('Behind', { exact: true }).waitFor({ state: 'hidden', timeout: 20_000 })
@@ -99,7 +99,7 @@ await scene('Back on the item: both wait for their check on demo, and the timeli
   await stack.getByRole('button', { name: /^\d+ merged.*: show every PR$/ }).click()
   await see(/checked on demo/, row(14734))
   for (const number of [14736, 14737]) await see(/check on demo|on its way to demo/, row(number))
-  await go('/?at=activity&view=log&history=feature:ANCR-5737')
+  await go('/?at=activity&view=history&history=feature:ANCR-5737')
   for (const number of [14736, 14737]) await timeline.getByText(new RegExp(`#${number}.*merged|Merged #${number}`)).first().waitFor()
 })
 await finish()

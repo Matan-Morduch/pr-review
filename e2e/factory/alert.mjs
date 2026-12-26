@@ -24,8 +24,7 @@ const history = async (check) => {
 }
 
 await scene('The app reads #production every hour, and an alert is a bug before any ticket', async () => {
-  await go('/?at=activity&view=watching')
-  await see(/Alert channels/)
+  if (!(await api('/timers')).timers.some((timer) => timer.label === 'Alert channels')) throw new Error('no timer reads the alert channels')
   const { items } = await api('/items')
   const alert = items.find((item) => item.id.startsWith('bug:alert:'))
   if (alert?.kind !== 'bug' || alert.ticket !== null) throw new Error('the alert is not a bug item without a ticket')
