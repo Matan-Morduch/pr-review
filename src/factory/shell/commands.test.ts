@@ -11,5 +11,6 @@ it('finds what the old pages had a button for', () => {
   expect(found('requests ancr-1')[0]).toBe('Look for requests in Slack · Late fees')
   expect(found('linear key')).toContain('Settings › Integrations')
   expect(found('shortcuts')).toEqual(['Settings › Keyboard'])
-  for (const words of ['autopilot', 'pause all', 'work hours', 'budget', 'daily limits', 'menu bar']) expect(found(words)).toContain('Settings › General')
+  expect(found('pause all')).toEqual([])
+  for (const words of ['autopilot', 'work hours', 'budget', 'daily limits', 'menu bar']) expect(found(words)).toContain('Settings › General')
 })

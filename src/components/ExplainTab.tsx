@@ -39,7 +39,7 @@ export const ExplainTab = ({ data, explain, worktreePath, focus, onToggleFocus }
   useEffect(() => {
     if (!hasPage) return
     const wantsToggle = (press: KeyPress & { target?: EventTarget | null }) =>
-      keyPressed('fullScreen', press) || keyPressed('fullScreenAlt', press) || (focus && keyPressed('leaveFullScreen', press))
+      keyPressed('fullScreen', press) || (focus && keyPressed('leaveFullScreen', press))
     const onKey = (event: KeyboardEvent) => {
       if (document.querySelector('.menu-backdrop, .dialog-backdrop') || !wantsToggle(event)) return
       event.preventDefault()

@@ -456,8 +456,6 @@ const automationPath = (path: string, ticket: string) => `/api/automation${path}
 
 export const saveBugHold = (ticket: string, bug: string, note: string | null) => request<AutomationView>(automationPath('/hold', ticket), { method: 'PUT', ...json({ bug, note }) })
 
-export const pollAutomation = (ticket: string) => request<AutomationView>(automationPath('/poll', ticket), { method: 'POST', ...json({}) })
-
 export const changeImprovement = (ticket: string, change: { id: string; ignored?: boolean; seen?: true; wait?: boolean }) => request<{ items: Improvement[] }>(automationPath('/improvements', ticket), { method: 'PUT', ...json(change) })
 
 export const changeRollouts = (ticket: string, action: 'recheck' | 'hide', ids: string[]) => request<AutomationView>(automationPath('/rollouts', ticket), { method: 'POST', ...json({ action, ids }) })

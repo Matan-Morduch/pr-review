@@ -92,13 +92,9 @@ await scene('Settings is one page with a section list', async () => {
   await until('the sections', () => page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link').allInnerTexts(), ['General', 'Projects', 'Review', 'Inbox', 'Integrations', 'Machines', 'Deploy', 'Keyboard', 'This device'])
   await until('the first device brought its settings', async () => (await api('/settings')).importedAt !== null, true)
 })
-await scene('Autopilot: new projects, Pause all, limits and work hours', async () => {
+await scene('Autopilot: new projects, limits and work hours', async () => {
   await turn('Autopilot for new projects', false)
   await turn('Autopilot for new projects', true)
-  await page.getByRole('switch', { name: 'Pause all' }).click()
-  await see(/Paused at \d\d:\d\d/)
-  await page.getByRole('list', { name: 'Autopilot' }).getByRole('button', { name: 'Resume' }).click()
-  await page.getByRole('switch', { name: 'Pause all' }).waitFor()
   await see('No daily limit, for all projects')
   await page.getByRole('button', { name: 'Change the daily limits' }).click()
   await page.getByRole('switch', { name: 'Limit Autopilot per day' }).click()

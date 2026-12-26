@@ -6,7 +6,6 @@ import { Btn, Chips, Group, Label, Loading, Pill, Row, Segmented, Switch, Troubl
 import { Field, FormSheet, saveOr } from './parts'
 
 interface Autopilot {
-  paused: string | null
   limits: Limits
   workHours: WorkHours
   onForNew: boolean
@@ -23,8 +22,6 @@ const STANDALONE_ROWS: { id: ActionId; title: string; readOnly?: true }[] = [
   { id: 'investigate', title: 'Investigate alerts with no feature', readOnly: true },
   { id: 'run-command', title: 'Run commands for me' },
 ]
-
-const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 
 const HoursSheet = ({ hours, save, onClose }: { hours: WorkHours; save: (change: Change) => Promise<unknown>; onClose: () => void }) => {
   const [days, setDays] = useState(new Set(hours.days.map(String)))
@@ -107,8 +104,7 @@ export const AutopilotSettings = () => {
         ? call<{ text: string }>('/autopilot/preview', { on: standalone.on ?? data.standalone.on, levels: { ...data.standalone.levels, ...standalone.levels } }).then(({ text }) => setAsking({ text, standalone }))
         : put({ standalone }),
     )
-  const pause = (paused: boolean) => saveOr(call('/autopilot/pause', { paused }).then(reload))
-  const { paused, limits, workHours, onForNew, standalone } = data
+  const { limits, workHours, onForNew, standalone } = data
   return (
     <>
       <Label>Autopilot</Label>
@@ -117,19 +113,6 @@ export const AutopilotSettings = () => {
           title="Autopilot for new projects"
           detail={onForNew ? 'On. Read-only actions by themselves, every write asks you first.' : 'Off. A new project starts with every step as your click.'}
           actions={<Switch on={onForNew} label="Autopilot for new projects" onChange={(on) => saveOr(put({ onForNew: on }))} />}
-        />
-        <Row
-          title="Pause all"
-          detail={paused ? `Paused at ${clock(paused)} · runs already started finish` : 'One switch for every project. Also in Activity.'}
-          actions={
-            paused ? (
-              <Btn look="primary" onClick={() => pause(false)}>
-                Resume
-              </Btn>
-            ) : (
-              <Switch on={false} label="Pause all" onChange={() => pause(true)} />
-            )
-          }
         />
         <Row
           title="Daily limits"

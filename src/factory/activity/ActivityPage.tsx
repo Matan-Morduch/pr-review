@@ -1,7 +1,7 @@
 import { openPage } from '../../lib/pageHistory'
 import { useResource } from '../shell/api'
 import { placeLink } from '../shell/routes'
-import { Btn, Loading, Segmented, Stats, Title } from '../ui/kit'
+import { Loading, Segmented, Stats, Title } from '../ui/kit'
 import { type CiToday, ciStat, groupRuns, moneyText, type RunRow } from './activityView'
 import { LogView } from './LogView'
 import { MachinesView } from './MachinesView'
@@ -38,13 +38,7 @@ export const ActivityPage = ({ view: asked }: { view: string }) => {
   const views = VIEWS.filter((name) => name !== 'waiting' || sends.data || view === 'waiting')
   return (
     <div className="sf-page">
-      <Title title="Activity" sub={autopilot.text}>
-        {autopilot.data && (
-          <Btn onClick={autopilot.toggle}>
-            {autopilot.paused ? 'Resume' : 'Pause all'}
-          </Btn>
-        )}
-      </Title>
+      <Title title="Activity" sub={autopilot.text} />
       <Stats
         items={[
           { label: 'Running', value: data ? String(groups.now.length) : '…' },
