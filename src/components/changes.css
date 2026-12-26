@@ -335,6 +335,7 @@
 @media (max-width: 800px) {
   .page > .layout, .page > .layout.layout-wide { padding-inline: var(--sp-16); }
   .page > .layout > .sidebar-expand { min-height: 36px; }
+  .app-focus .page > .layout > .sidebar-expand { margin-top: var(--sp-4); }
   .sidebar-top { height: 44px; }
   .review-hint { padding-block: var(--sp-12); }
   .review-side { gap: var(--sp-8); }

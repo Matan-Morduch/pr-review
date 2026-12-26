@@ -2,6 +2,10 @@
 .ms-lead { display: inline-flex; align-items: center; gap: var(--sp-4); }
 .ms-toggle, .ms-toggle-room { width: 24px; height: 24px; flex: none; }
 .ms-toggle { display: inline-flex; align-items: center; justify-content: center; padding: 0; margin-left: calc(-1 * var(--sp-8)); border: 0; border-radius: var(--r-small); background: none; color: var(--muted); cursor: pointer; }
+@media (max-width: 760px) {
+  .ms-toggle { position: relative; }
+  .ms-toggle::before { content: ''; position: absolute; inset: -10px -12px -10px -10px; }
+}
 .ms-toggle-room { margin-left: calc(-1 * var(--sp-8)); }
 .ms-toggle:hover { background: var(--accent-tint); color: var(--text); }
 .ms-sessions { list-style: none; border-top: 1px solid var(--line); background: var(--inset); padding: var(--sp-4) 0; }

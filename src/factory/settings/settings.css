@@ -64,7 +64,7 @@
   /* Linear has two buttons, so both services keep theirs under the text. */
   .sf-settings .sf-group[aria-label='Services'] > .sf-row { grid-template-columns: minmax(0, 1fr) !important; }
   .sf-settings .sf-group[aria-label='Services'] .sf-row-actions > .sf-btn:only-child { margin-block: 0; }
-  .sf-line:has(> .sf-label) > .sf-btn.ghost::before { inset: -13px 0; }
+  .sf-line:has(> .sf-label) > .sf-btn.ghost::before { inset: -13px 0; z-index: 1; }
   /* The seven days fit on one line. */
   .sf-chips:is([aria-label='Days'], [aria-label='Work days']) { flex-wrap: nowrap; }
   .sf-chips:is([aria-label='Days'], [aria-label='Work days']) > .sf-chip { flex: 1 1 0; padding-inline: var(--sp-4); }
